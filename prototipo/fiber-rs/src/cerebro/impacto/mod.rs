@@ -118,8 +118,8 @@ fn analizar(t: &Tarea) -> Result<Informe, String> {
             agregar(&mut informe, p, Some(nombre), tipo, usuarios, Some(simbolo.linea));
         }
     }
-    if parcial {
-        informe.hallazgos.push(hallazgo(Nivel::Revisar, "Impacto parcial: hay archivos, firmas o relaciones omitidos por límites o ambigüedad; revisa los usos no resueltos.".into(), None, None));
+    if parcial || sin_resolver > 0 {
+        informe.hallazgos.push(hallazgo(Nivel::Revisar, "Impacto parcial: hay archivos, firmas o relaciones omitidos por límites o ambigüedad; revisa los usos no resueltos, incluidas las dependencias externas que el análisis local no puede distinguir.".into(), None, None));
     }
     Ok(informe)
 }

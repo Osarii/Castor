@@ -170,6 +170,23 @@ fn lecciones_reciben_reintento_relacionadas_caducan_y_se_olvidan() {
 }
 
 #[test]
+fn interrupciones_no_se_convierten_en_lecciones_en_ninguna_etapa() {
+    let e = Entorno::nuevo(); e.activar();
+    let _ambito = ambito(Some(&e.data));
+    let data = e.data.join("cerebro");
+    let ruta = almacen::ruta(&data, &e.repo).unwrap();
+    let anterior = fs::read(&ruta).unwrap();
+    let t = e.tarea("interrumpida");
+    for error in ["CEREBRO_CUPOS_ESPERA: sin cuota", "RUN_CANCELLED: cancelado"] {
+        lecciones::implementacion(Some(&t), &t.archivos, Some(error)).unwrap();
+        lecciones::pruebas(Some(&t), &t.archivos, &Err(error.into())).unwrap();
+        lecciones::auditoria(Some(&t), &t.archivos, &Err(error.into())).unwrap();
+        assert_eq!(fs::read(&ruta).unwrap(), anterior);
+    }
+    lecciones::auditoria(Some(&t), &t.archivos, &Err("AUDITOR_JSON_INVALID: respuesta ilegible".into())).unwrap();
+    assert!(crate::contratos::modulos().preparar(&t).0.contains("AUDITOR_JSON_INVALID"));
+}
+#[test]
 fn leccion_redactada_acotada_sin_duplicados_concurrencia_y_exito_sin_escritura() {
     use crate::mission_orchestration::ResultadoPruebasAisladas;
     let e = Entorno::nuevo(); e.activar();

@@ -1,5 +1,73 @@
 # Cerebro · punto de conexión
 
+## Tercera revisión de recorridos (1 de diciembre de 2026)
+
+Se continuó desde el árbol limpio del intento anterior. El plan sigue mandando:
+la tabla siguiente contrasta código, llamadas y pruebas, sin certificar sesiones
+reales por la mera existencia de archivos. Esta ronda modifica exclusivamente
+`fiber-rs/src/cerebro/` y esta nota: **ningún compartido, contrato ni carpeta B**.
+
+| Fila | Recorrido contrastado y resultado de esta ronda |
+| --- | --- |
+| A1 | Memoria → servicio → `cerebro` nativo → almacén/notas → `Modulo::contexto/al_terminar`. Se conservan entrega entre tareas, separación por proyecto, concurrencia y redacción; pruebas existentes de entrega y lectura. |
+| A2 | Memoria/lecciones → proveedor real en implementación, pruebas y auditoría → persistencia → siguiente prompt. **Corregido:** cuota y cancelación ya no se registran como fallos del código en pruebas/auditoría; se reutiliza la misma clasificación de implementación. La prueba confirma que no cambia el archivo y que un error real del auditor sí llega al contexto siguiente. |
+| A3 | Preguntas → responder/cancelar → objetivos y cola → despertar del despacho → nuevo implementador. Se conservan pausa, identidad de pregunta, respuesta persistente y continuación sin gastar reintentos por espera. |
+| A4 | Directorio → calcular/estado/desactivar → índice del commit → selección del vecindario → preparación del implementador. Se conservan límites, caché y exclusión del auditor. No se agregan recorridos de disco al inicio. |
+| A5 | Impacto → acción nativa → análisis local/candidato → comprobaciones del motor y veredicto previo a integrar. **Corregido:** las referencias sin resolver ahora producen `revisar`; antes se contaban pero podían dejar un `bien` al borrar un símbolo usado por un alias no resuelto. La prueba recorre análisis, comando del panel y registro de módulos. Los borrados con consumidores identificados siguen dando `rompe`. |
+| A6 | Seguridad → IPC → análisis de cambios → consulta OSV nativa explícita → caché → comprobación del candidato. Se conservan `rompe` para secretos, suplantaciones y respuesta vulnerable, y revisión ante consulta ausente/caducada. No se contactó OSV. |
+| A7 | FasesResumen → importación diferida de Veredicto → analizar/integrar → peor nivel del registro → huella del candidato/destino/aprobación. Impacto parcial llega por ese mismo registro, sin otro veredicto ni contrato. |
+| A8 | Cupos diferido → guardar/consultar/confirmar → reserva atómica antes de misión y CLI → espera o escalera del siguiente turno. **Corregido:** reemplazar modelo se detiene ante el delimitador del prompt; Gravity perdía el prompt `--model` y `--output-format`. La prueba conserva los argumentos completos en Claude, Codex y Gravity con cinco prompts que parecen opciones. El presupuesto monetario continúa siendo estimado y exclusivo de Claude; no se inventó soporte de facturación para otros proveedores. |
+| L1 | Skills → catálogo/detalle/archivo → servicios IPC → `biblioteca` nativa → esquema/consulta/caché del motor. Se conservan categorías, autor, licencia o ausencia, seguridad de terceros y respaldo GitHub mediante Tauri. |
+| L2 | Rankings y empresas → servicio → acciones nativas → consultas/caché del motor. Se conservan fuente, fecha, alcance de instalaciones del catálogo y distinción oficial/comunidad sin logotipos ni cifras inventadas. |
+| L3 | Preparar → revisar todos los archivos → aprobar commit/SHA-256 → instalar/actualizar/quitar por proyecto. Se conservan aprobación de uso único, candado, integridad y escritura atómica, sin instaladores. |
+| L4 | Mis instalados/Uso en agentes → estado → aportes/contexto → implementador del proveedor real con ejecutor aislado de prueba. Se mantiene exclusión de auditor/supervisor y advertencia de pruebas simuladas. No se ejecutaron sesiones reales de los tres proveedores. |
+| L5 | MCP/plugin → análisis de ejecución y conexiones → guardar apagado → segunda confirmación → configuración MCP del implementador de Claude. Se mantienen integridad y bloqueo de hooks/ajustes/mods. La interfaz declara la incompatibilidad MCP en Codex/Gravity; falta comprobar el CLI real de Claude. |
+
+### Decisiones y límites
+
+- Las tres regresiones se reprodujeron en rojo antes de corregirlas. No se
+  cambiaron las pruebas de permisos para ocultar fallos del entorno.
+- A5 es conservador: el analizador léxico no puede distinguir siempre un alias
+  local de una dependencia externa. Cualquier referencia sin resolver exige
+  revisión y lo explica en el hallazgo visible. Puede detener más candidatos
+  **si la persona activó Impacto**; con la función apagada no cambia el flujo.
+- No se añadieron dependencias, tareas residentes, lecturas al arrancar,
+  migraciones ni almacenamiento nuevo. Se conservan interfaz, tokens y chunks
+  diferidos. Las correcciones usan los servicios y comandos existentes.
+- No se garantiza el cierre total del plan: A8 sigue sin un límite estricto de
+  factura ni presupuesto monetario compatible con Codex/Gravity. L4/L5 conservan
+  pruebas de transporte simulado, no certificación de sesiones reales. No se
+  eluden esas limitaciones ejecutando servicios, descargando o usando llaveros.
+
+### Verificación de la tercera revisión
+
+- `bun test src`: **641 correctas, 0 fallos**.
+- `bun run check`: **0 errores, 0 avisos**; máximo 899 líneas, ningún archivo
+  supera 950. Repetido después de las correcciones Rust.
+- `bun run build` y `bun run build:movil`: correctos. Se conserva la carga
+  diferida de Cerebro, Cupos, Veredicto y Skills; no se modificó código frontend.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`: **385 correctas,
+  13 fallos de permisos y 2 ignoradas preexistentes**. La ejecución previa a los
+  cambios dio 382 correctas y los mismos 13 fallos. Las tres pruebas nuevas
+  pasan; no quedan fallos nuevos. La API repetida aparte sigue fallando en
+  `API_BIND_FAILED`, antes de iniciar la misión.
+- Integraciones Fiber (`cargo test --offline --manifest-path fiber-rs/Cargo.toml
+  --test '*'`): **71 correctas, 0 fallos en nueve suites**.
+- `cargo test --offline --manifest-path src-tauri/Cargo.toml`: **113 correctas,
+  7 fallos de listeners denegados**, iguales a los documentados anteriormente.
+  Fiber falla por listeners/`sandbox-exec` denegados (`Operation not permitted`);
+  no se alteraron ni saltaron esas comprobaciones.
+- `git diff --check`: correcto. Sin instalaciones, descargas, Node, Playwright,
+  Electron, Chromium, servicios reales, migraciones ni operaciones Git de
+  escritura en el árbol de trabajo. Se conservó `CARGO_TARGET_DIR`.
+- `cargo clippy --offline --all-targets` en ambos crates: **sin errores**,
+  12 avisos en Fiber y 29 en Tauri, en archivos ajenos a las correcciones.
+
+No se verificaron renderizado/teclado/lector de pantalla en WebKit/Tauri,
+Windows/Android físicos ni sesiones reales L4/L5. Tampoco se midieron arranque,
+memoria, binario o fluidez: los builds no prueban esas métricas. Riesgo explícito:
+Impacto activo exige revisión ante referencias sin resolver, incluso externas.
+
 ## Segunda revisión de A1–A8 y L1–L5 (1 de diciembre de 2026)
 
 El árbol estaba limpio al empezar: el intento anterior ya estaba guardado. Se

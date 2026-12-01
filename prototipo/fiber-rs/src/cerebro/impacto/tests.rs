@@ -112,6 +112,19 @@ fn firmas_ts_rust_python_svelte_y_comentarios() {
     assert_eq!(s.nombres["f"], 2);
 }
 #[test]
+fn referencias_sin_resolver_requieren_revision_en_panel_y_motor() {
+    let e = Entorno::nuevo(&[("a.ts", "export const valor = 1;"),
+        ("b.ts", "import { valor } from '#interno/a'; console.log(valor);")]);
+    e.activar();
+    e.escribir("a.ts", "// declaración borrada");
+    let informe = analizar(&e.tarea()).unwrap();
+    assert_eq!(informe.referencias_sin_resolver, 1);
+    assert_eq!(crate::contratos::veredicto(&informe.hallazgos), Nivel::Revisar);
+    let _ambito = crate::cerebro::ambito(e.data.parent());
+    assert_eq!(crate::contratos::veredicto(&crate::contratos::modulos().comprobar(&e.tarea())), Nivel::Revisar);
+    assert!(e.accion("impacto_analizar")["hallazgos"].as_array().unwrap().iter().any(|h| h["nivel"] == "revisar"));
+}
+#[test]
 fn limites_errores_y_candidato_exacto_antes_de_integrar() {
     let e = Entorno::nuevo(&[("a.ts", "export function f() {}"), ("b.ts", "import { f } from './a'; f();")]);
     e.activar(); let _ambito = crate::cerebro::ambito(e.data.parent());

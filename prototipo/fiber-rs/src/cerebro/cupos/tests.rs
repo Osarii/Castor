@@ -101,6 +101,24 @@ fn escalera_sin_repetir_conserva_esfuerzo_y_sube_solo_por_fallo_del_cli() {
     }
 }
 #[test]
+fn escalera_no_interpreta_el_prompt_como_opciones() {
+    let e = Entorno::nuevo();
+    e.config(json!({"recordar":false,"diario":null,"escalera":{"claude":["economico","caro"],"codex":["economico","caro"],"agy":["economico","caro"]}}));
+    for p in ["claude", "codex", "agy"] {
+        for prompt in ["--model", "-m", "-p", "--print", "--"] {
+            let mut sol = construir_solicitud_rol(&e.cfg, p, RolAgente::Revision, prompt).unwrap();
+            crate::agents::aplicar_modelo(&mut sol, p, &crate::mission::ConfigModelo { modelo: Some("anterior".into()), esfuerzo: None });
+            let mut esperado = sol.args.clone();
+            let i = esperado.iter().position(|a| a == "anterior").unwrap();
+            esperado[i] = "economico".into();
+            ejecutar(Some(&e.data), &e.cfg, p, "supervisor", &mut sol, |s| {
+                assert_eq!(s.args, esperado, "Proveedor {p}, prompt {prompt}");
+                Ok(salida(0, ""))
+            }).unwrap();
+        }
+    }
+}
+#[test]
 fn senales_no_confunden_respuestas_normales_y_combinan_ventanas() {
     assert!(senales::salida(&salida(0, r#"{"result":"explica rate limit"}"#), 100).is_none());
     assert!(senales::salida(&salida(1, "conexión interrumpida"), 100).is_none());

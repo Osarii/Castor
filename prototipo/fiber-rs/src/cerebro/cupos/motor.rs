@@ -66,7 +66,8 @@ pub(crate) fn ejecutar(
     let modelo = modelos.and_then(|m| m.get(paso.min(m.len() - 1))).cloned();
     if let Some(m) = &modelo {
         let mut i = 0;
-        while i + 1 < sol.args.len() {
+        // Gravity conserva opciones después del prompt: su contenido no es una opción.
+        while i + 1 < sol.args.len() && !matches!(sol.args[i].as_str(), "-p" | "--print" | "--") {
             if matches!(sol.args[i].as_str(), "--model" | "-m") { sol.args.drain(i..i + 2); } else { i += 1; }
         }
         crate::agents::aplicar_modelo(sol, p, &crate::mission::ConfigModelo { modelo: Some(m.clone()), esfuerzo: None });

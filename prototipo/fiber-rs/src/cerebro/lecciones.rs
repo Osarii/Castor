@@ -48,6 +48,7 @@ fn guardar(t: Option<&Tarea>, archivos: &[String], etapa: &str, salida: &str) ->
 }
 
 pub(crate) fn pruebas(t: Option<&Tarea>, archivos: &[String], r: &Result<ResultadoPruebasAisladas, String>) -> Result<(), String> {
+    if r.as_ref().err().is_some_and(|e| es_interrupcion(e)) { return Ok(()); }
     let salida = match r { Ok(p) if !p.ok => &p.output, Err(e) => e, _ => return Ok(()) };
     guardar(t, archivos, "la comprobación de pruebas", salida).or_else(fallo)
 }
@@ -58,12 +59,12 @@ fn fallo(e: String) -> Result<(), String> {
 
 pub(crate) fn implementacion(t: Option<&Tarea>, archivos: &[String], error: Option<&str>) -> Result<(), String> {
     let Some(error) = error else { return Ok(()) };
-    if super::preguntas::es_error(error) || error.starts_with("CEREBRO_CUPOS_ESPERA:")
-        || error.starts_with("RUN_CANCELLED:") { return Ok(()) }
+    if es_interrupcion(error) { return Ok(()) }
     guardar(t, archivos, "la implementación", error).or_else(fallo)
 }
 
 pub(crate) fn auditoria(t: Option<&Tarea>, archivos: &[String], r: &Result<RespuestaAuditor, String>) -> Result<(), String> {
+    if r.as_ref().err().is_some_and(|e| es_interrupcion(e)) { return Ok(()); }
     if t.is_none() || super::datos().is_none() { return Ok(()) }
     let salida = match r {
         Ok(a) if a.verdict != VeredictoAuditoria::Pass => {
@@ -74,4 +75,9 @@ pub(crate) fn auditoria(t: Option<&Tarea>, archivos: &[String], r: &Result<Respu
     };
     let salida = if salida.is_empty() { "El auditor rechazó el candidato sin explicar el motivo." } else { &salida };
     guardar(t, archivos, "la auditoría", salida).or_else(fallo)
+}
+
+fn es_interrupcion(error: &str) -> bool {
+    super::preguntas::es_error(error) || error.starts_with("CEREBRO_CUPOS_ESPERA:")
+        || error.starts_with("RUN_CANCELLED:")
 }
