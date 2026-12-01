@@ -9,7 +9,8 @@ use crate::biblioteca::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
-    fs,
+    fs::{self, File},
+    io::Read,
     path::{Component, Path, PathBuf},
     time::UNIX_EPOCH,
 };
@@ -18,19 +19,30 @@ pub(super) const MAX_MANIFIESTO_BYTES: u64 = 2 * 1024 * 1024;
 pub(super) const MAX_PROPUESTA_BYTES: u64 = 3 * 1024 * 1024;
 
 pub fn validar_raiz_datos_quimera(data: &Path) -> Result<(), String> {
+    if data.as_os_str().is_empty() {
+        return Err("BIBLIOTECA_DESTINO: carpeta de datos vacía.".into());
+    }
     for componente in data.components() {
-        if let Component::Normal(seg) = componente {
-            if let Some(texto) = seg.to_str() {
-                if [".claude", ".codex", ".gemini"]
-                    .iter()
-                    .any(|p| texto.eq_ignore_ascii_case(p))
-                {
-                    return Err(
-                        "BIBLIOTECA_DESTINO: Quimera nunca escribe en ~/.claude, ~/.codex ni ~/.gemini."
-                            .into(),
-                    );
+        match componente {
+            Component::ParentDir => {
+                return Err(
+                    "BIBLIOTECA_DESTINO: la carpeta de datos no puede contener '..'.".into(),
+                );
+            }
+            Component::Normal(seg) => {
+                if let Some(texto) = seg.to_str() {
+                    if [".claude", ".codex", ".gemini"]
+                        .iter()
+                        .any(|p| texto.eq_ignore_ascii_case(p))
+                    {
+                        return Err(
+                            "BIBLIOTECA_DESTINO: Quimera nunca escribe en ~/.claude, ~/.codex ni ~/.gemini."
+                                .into(),
+                        );
+                    }
                 }
             }
+            _ => {}
         }
     }
     validar_no_enlace(data)
@@ -54,6 +66,9 @@ pub(super) fn asegurar_carpeta_segura(raiz: &Path, segmentos: &[&str]) -> Result
         .map_err(|_| "BIBLIOTECA_DATOS: no se pudo preparar la carpeta de la biblioteca.".to_string())?;
     validar_no_enlace(&actual)?;
     for seg in segmentos {
+        if seg.is_empty() || *seg == "." || *seg == ".." || seg.contains(['/', '\\', '\0']) {
+            return Err("BIBLIOTECA_RUTA: segmento de carpeta de almacenamiento inválido.".into());
+        }
         actual.push(seg);
         validar_no_enlace(&actual)?;
         if !actual.exists() {
@@ -81,7 +96,12 @@ pub(super) fn leer_json<T: DeserializeOwned>(ruta: &Path, max_bytes: u64) -> Opt
     if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > max_bytes {
         return None;
     }
-    let bytes = fs::read(ruta).ok()?;
+    let archivo = File::open(ruta).ok()?;
+    let mut bytes = Vec::with_capacity((meta.len() as usize).min(max_bytes as usize));
+    archivo.take(max_bytes.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > max_bytes {
+        return None;
+    }
     serde_json::from_slice(&bytes).ok()
 }
 

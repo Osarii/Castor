@@ -5,7 +5,8 @@ use crate::biblioteca::esquema::{
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    fs,
+    fs::{self, File},
+    io::Read,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -107,7 +108,12 @@ fn leer_json<T: DeserializeOwned>(ruta: &Path, max_bytes: u64) -> Option<T> {
     if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > max_bytes {
         return None;
     }
-    let bytes = fs::read(ruta).ok()?;
+    let archivo = File::open(ruta).ok()?;
+    let mut bytes = Vec::with_capacity((meta.len() as usize).min(max_bytes as usize));
+    archivo.take(max_bytes.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > max_bytes {
+        return None;
+    }
     serde_json::from_slice(&bytes).ok()
 }
 

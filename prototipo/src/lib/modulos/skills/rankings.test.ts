@@ -272,6 +272,7 @@ test('servicio diferido no invoca al crearse y delega acciones de rankings y emp
       if (accion === 'rankings_resumen') return respuestaResumenEjemplo;
       if (accion === 'empresas') return respuestaEmpresasEjemplo;
       if (accion === 'empresa_detalle') return detalleEmpresaEjemplo;
+      if (accion === 'abrir_url_empresa') return { version: 1, abierta: true };
       throw new Error('acción inesperada');
     },
   });
@@ -301,6 +302,11 @@ test('servicio diferido no invoca al crearse y delega acciones de rankings y emp
   ]);
 
   await expect(servicio.obtenerDetalleEmpresa('../malo')).rejects.toThrow('Selecciona una empresa válida.');
+
+  await servicio.abrirUrlEmpresa('https://anthropic.com');
+  expect(llamadas[4]).toEqual(['abrir_url_empresa', { url: 'https://anthropic.com/' }]);
+  await expect(servicio.abrirUrlEmpresa('http://anthropic.com')).rejects.toThrow('HTTPS');
+  await expect(servicio.abrirUrlEmpresa('javascript:alert(1)')).rejects.toThrow('HTTPS');
 });
 
 test('utilidades de interfaz L2 generan iniciales sin logos, ordenan tipos y detectan estado sin conexión', () => {

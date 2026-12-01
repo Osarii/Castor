@@ -29,7 +29,7 @@ impl FuenteRemota {
             url_commit: red::URL_COMMIT_CLAUDE_TEMPLATES.into(),
             base_raw: red::BASE_RAW_CLAUDE_TEMPLATES_COMMIT.into(),
             politica_commit: red::POLITICA_API_GITHUB,
-            politica_raw: red::POLITICA_RAW_GITHUB,
+            politica_raw: red::POLITICA_RAW_INSTALACION,
             #[cfg(test)]
             local_prueba: false,
         }

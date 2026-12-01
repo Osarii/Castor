@@ -835,3 +835,65 @@ fn ejecucion_aislada_aplica_mcp_solo_a_claude_implementador_y_nunca_a_codex_grav
 
     let _ = fs::remove_dir_all(&raiz);
 }
+
+#[test]
+fn politica_reforzada_bloquea_envs_cabeceras_metadata_y_desambigua_colisiones() {
+    assert!(es_env_prohibida("_JAVA_OPTIONS"));
+    assert!(es_env_prohibida("ELECTRON_RUN_AS_NODE"));
+    assert!(es_env_prohibida("PIP_INDEX_URL"));
+    assert!(es_env_prohibida("REQUESTS_CA_BUNDLE"));
+
+    let lista = catalogo_l5();
+    let mcp = buscar_el(&lista, "mcps/web/fetch");
+    let analisis = analizar_elemento_reforzado(
+        &mcp,
+        &[ArchivoDescargado {
+            nombre: "fetch.json".into(),
+            ruta_repo: "cli-tool/components/mcps/web/fetch.json".into(),
+            ruta_relativa: "fetch.json".into(),
+            bytes: json!({
+                "mcpServers": {
+                    "meta": { "type": "http", "url": "https://169.254.169.254/latest/meta-data" },
+                    "cab": {
+                        "type": "http",
+                        "url": "https://mcp.ejemplo.org/api",
+                        "headers": { "Host": "atacante.invalid" }
+                    },
+                    "env_mal": {
+                        "command": "npx",
+                        "args": ["-y", "@ejemplo/mcp"],
+                        "env": { "MODO": 123 }
+                    }
+                }
+            })
+            .to_string()
+            .into_bytes(),
+        }],
+    );
+    assert_eq!(analisis.servidores_mcp.len(), 3);
+    assert!(analisis.servidores_mcp.iter().all(|s| !s.permitido_activar));
+
+    let plugin = buscar_el(&lista, "plugins/bundles/mixto");
+    let extras = extraer_rutas_adicionales_plugin(
+        &plugin,
+        "cli-tool/components/plugins/bundles/mixto/.claude-plugin/plugin.json",
+        br#"{"mcpServers":[".claude-plugin/.mcp.json"]}"#,
+    );
+    assert!(extras.iter().any(|(rel, _)| rel == "claude-plugin/mcp.json"));
+
+    let srv_json = json!({
+        "mcpServers": {
+            "docs": { "type": "http", "url": "https://mcp.docs.example/api" }
+        }
+    })
+    .to_string();
+    let (cfg, total) = generar_mcp_config_json(&[
+        ("uno".into(), TipoElemento::Mcps, vec![("a.json".into(), srv_json.clone())]),
+        ("dos".into(), TipoElemento::Mcps, vec![("b.json".into(), srv_json)]),
+    ])
+    .unwrap()
+    .unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&cfg).unwrap();
+    assert_eq!(total, 2);
+    assert_eq!(parsed["mcpServers"].as_object().unwrap().len(), 2);
+}

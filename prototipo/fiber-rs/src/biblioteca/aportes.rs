@@ -97,32 +97,37 @@ fn clave_prohibida_canonica(clave_min: &str) -> Option<&'static str> {
         "disallowed-tools" | "disallowed_tools" | "disallowedtools" => Some("disallowed-tools"),
         "permissionmode" | "permission-mode" | "permission_mode" => Some("permissionMode"),
         "permissions" => Some("permissions"),
+        "hooks" | "hook" => Some("hooks"),
+        "settings" | "setting" => Some("settings"),
+        "mods" | "mod" => Some("mods"),
+        "mcpservers" | "mcp-servers" | "mcp_servers" => Some("mcpServers"),
+        "sandbox" => Some("sandbox"),
         _ => None,
     }
 }
 
-/// Elimina campos prohibidos (`tools`, `model`, permisos) del frontmatter YAML de archivos
-/// del catálogo para que nunca puedan alterar herramientas, permisos ni modelo elegido.
+/// Elimina campos prohibidos (`tools`, `model`, permisos, hooks/settings/mcpServers) del frontmatter
+/// YAML de archivos del catálogo para que nunca puedan alterar herramientas, permisos ni modelo elegido.
 pub fn sanear_frontmatter_restringido(contenido: &str) -> ContenidoSaneado {
     let sin_bom = contenido.strip_prefix('\u{feff}').unwrap_or(contenido);
     let lineas: Vec<&str> = sin_bom.lines().collect();
     let mut campos_ignorados: Vec<String> = Vec::new();
 
-    let cierre = if lineas.first().map(|l| l.trim()) == Some("---") {
-        lineas
+    let inicio_fm = lineas.iter().position(|l| !l.trim().is_empty());
+    let cierre = match inicio_fm {
+        Some(ini) if lineas[ini].trim() == "---" => lineas
             .iter()
             .enumerate()
-            .skip(1)
-            .find_map(|(idx, l)| matches!(l.trim(), "---" | "...").then_some(idx))
-    } else {
-        None
+            .skip(ini + 1)
+            .find_map(|(idx, l)| matches!(l.trim(), "---" | "...").then_some((ini, idx))),
+        _ => None,
     };
 
-    let (archivo_crudo, cuerpo_crudo) = if let Some(fin) = cierre {
+    let (archivo_crudo, cuerpo_crudo) = if let Some((ini, fin)) = cierre {
         let mut cabecera_limpia: Vec<&str> = Vec::new();
         let mut saltando = false;
 
-        for &linea in &lineas[1..fin] {
+        for &linea in &lineas[ini + 1..fin] {
             let trimmed = linea.trim();
             let empieza_indentada = linea.starts_with(' ') || linea.starts_with('\t');
             let es_item_lista = trimmed.starts_with('-');
@@ -140,8 +145,9 @@ pub fn sanear_frontmatter_restringido(contenido: &str) -> ContenidoSaneado {
                 continue;
             }
             if trimmed.starts_with('#') {
-                saltando = false;
-                cabecera_limpia.push(linea);
+                if !saltando {
+                    cabecera_limpia.push(linea);
+                }
                 continue;
             }
 

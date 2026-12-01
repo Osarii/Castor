@@ -17,11 +17,13 @@
     item,
     lista,
     activo = false,
+    estadoProyecto = null,
     alAbrirDetalle,
   }: {
     item: ElementoRanking;
     lista: TipoRanking;
     activo?: boolean;
+    estadoProyecto?: 'instalado' | 'activo' | 'apagado' | null;
     alAbrirDetalle: (id: string) => void;
   } = $props();
 
@@ -53,6 +55,13 @@
           <span class="pil hecha">{item.category}</span>
         {/if}
         <span class={`pil ${seg.clase}`} title={seg.detalle}>{seg.etiqueta}</span>
+        {#if estadoProyecto === 'instalado'}
+          <span class="pil trabajando">Instalado</span>
+        {:else if estadoProyecto === 'activo'}
+          <span class="pil trabajando">Activo</span>
+        {:else if estadoProyecto === 'apagado'}
+          <span class="pil necesita">Apagado</span>
+        {/if}
       </div>
 
       <p class="ruta mono">{item.path}</p>

@@ -1,6 +1,6 @@
 //! Cliente HTTP seguro y exclusivo para la biblioteca (solo dominios permitidos, tamaño máximo y plazo).
 use reqwest::{header, redirect::Policy, Client, Url};
-use std::time::Duration;
+use std::{sync::OnceLock, time::Duration};
 
 pub const URL_COMPONENTS_AITMPL: &str = "https://www.aitmpl.com/components.json";
 pub const URL_TRENDING_AITMPL: &str = "https://www.aitmpl.com/trending-data.json";
@@ -43,6 +43,39 @@ pub const POLITICA_RAW_GITHUB: PoliticaRed = PoliticaRed {
     accept: "text/plain",
 };
 
+pub const POLITICA_RAW_INSTALACION: PoliticaRed = PoliticaRed {
+    hosts_permitidos: &["raw.githubusercontent.com"],
+    max_redirecciones: 0,
+    max_bytes: fiber_rs::biblioteca::instalacion::MAX_BYTES_ARCHIVO,
+    plazo: Duration::from_secs(12),
+    accept: "text/plain",
+};
+
+static CLIENTE_HTTP: OnceLock<Client> = OnceLock::new();
+
+fn cliente_http(plazo: Duration, permitir_http_local: bool) -> Result<Client, String> {
+    if !permitir_http_local {
+        if let Some(existente) = CLIENTE_HTTP.get() {
+            return Ok(existente.clone());
+        }
+        let construido = Client::builder()
+            .connect_timeout(Duration::from_secs(8))
+            .redirect(Policy::none())
+            .user_agent("Quimera-Biblioteca/0.1")
+            .build()
+            .map_err(|_| "BIBLIOTECA_RED: no se pudo iniciar el cliente HTTP".to_string())?;
+        return Ok(CLIENTE_HTTP.get_or_init(|| construido).clone());
+    }
+    Client::builder()
+        .connect_timeout(Duration::from_secs(8).min(plazo))
+        .timeout(plazo)
+        .redirect(Policy::none())
+        .user_agent("Quimera-Biblioteca/0.1")
+        .no_proxy()
+        .build()
+        .map_err(|_| "BIBLIOTECA_RED: no se pudo iniciar el cliente HTTP".to_string())
+}
+
 pub const POLITICA_API_GITHUB: PoliticaRed = PoliticaRed {
     hosts_permitidos: &["api.github.com"],
     max_redirecciones: 0,
@@ -71,7 +104,11 @@ pub fn validar_url(
         .ok_or("BIBLIOTECA_RED: la dirección no tiene dominio")?;
     let local = host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost");
     match url.scheme() {
-        "https" => {}
+        "https" => {
+            if url.port().is_some_and(|p| p != 443) {
+                return Err("BIBLIOTECA_RED: solo se permite el puerto HTTPS estándar".into());
+            }
+        }
         "http" if permitir_http_local && local => {}
         _ => return Err("BIBLIOTECA_RED: solo se permiten direcciones HTTPS".into()),
     }
@@ -122,23 +159,14 @@ async fn descargar_con_opciones(
         .map_err(|_| "BIBLIOTECA_RED: dirección de consulta inválida".to_string())?;
     validar_url(&actual, politica.hosts_permitidos, permitir_http_local)?;
 
-    let mut builder = Client::builder()
-        .connect_timeout(Duration::from_secs(8).min(politica.plazo))
-        .timeout(politica.plazo)
-        .redirect(Policy::none())
-        .user_agent("Quimera-Biblioteca/0.1");
-    if permitir_http_local {
-        builder = builder.no_proxy();
-    }
-    let cliente = builder
-        .build()
-        .map_err(|_| "BIBLIOTECA_RED: no se pudo iniciar el cliente HTTP".to_string())?;
+    let cliente = cliente_http(politica.plazo, permitir_http_local)?;
 
     let tarea = async {
         let mut saltos = 0usize;
         loop {
             let mut respuesta = cliente
                 .get(actual.clone())
+                .timeout(politica.plazo)
                 .header(header::ACCEPT, politica.accept)
                 .send()
                 .await
@@ -268,6 +296,7 @@ mod tests {
         }
         for mal in [
             "http://www.aitmpl.com/components.json",
+            "https://www.aitmpl.com:8443/components.json",
             "https://aitmpl.com.evil.example/components.json",
             "https://usuario:clave@aitmpl.com/components.json",
             "https://aitmpl.com/components.json#frag",

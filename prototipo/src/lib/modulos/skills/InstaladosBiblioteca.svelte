@@ -234,6 +234,7 @@
           <strong>Error en la acción</strong>
           <span>{errorAccion}</span>
         </div>
+        <button type="button" class="b chico fantasma" onclick={() => { errorAccion = ''; }}>Cerrar</button>
       </div>
     {/if}
 

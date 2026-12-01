@@ -5,8 +5,8 @@ use fiber_rs::biblioteca::{
     },
     consulta::{self, FiltroCatalogo},
     esquema::{
-        construir_consulta_github, parsear_catalogo, parsear_respuesta_github, CatalogoValidado,
-        VERSION_CATALOGO,
+        construir_consulta_github, parsear_catalogo, parsear_respuesta_github,
+        validar_url_web_segura, CatalogoValidado, VERSION_CATALOGO,
     },
 };
 use serde_json::{json, Value};
@@ -350,6 +350,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
     if !forzar {
         if let Some(ref c) = cacheado {
             if cache::es_vigente(c.actualizado_en, ahora, TTL_ARCHIVO_SEGS) {
+                let contenido_seguro = fiber_rs::secretos::redactar(&c.contenido);
                 return Ok(json!({
                     "version": VERSION_CATALOGO,
                     "id": det.id,
@@ -359,7 +360,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
                     "actualizadoEn": c.actualizado_en,
                     "sha256": c.sha256,
                     "bytes": c.bytes,
-                    "contenido": c.contenido,
+                    "contenido": contenido_seguro,
                     "desdeCache": true,
                     "aviso": "",
                 }));
@@ -372,9 +373,13 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
         let url = red::url_archivo_repo(candidato)?;
         match red::descargar_url(&url, red::POLITICA_RAW_GITHUB).await {
             Ok(resp) if (200..300).contains(&resp.estado) => {
-                let contenido = String::from_utf8(resp.cuerpo).map_err(|_| {
+                if resp.cuerpo.contains(&0) {
+                    return Err("BIBLIOTECA_ARCHIVO: el archivo remoto contiene bytes binarios no legibles".to_string());
+                }
+                let contenido_crudo = String::from_utf8(resp.cuerpo).map_err(|_| {
                     "BIBLIOTECA_ARCHIVO: el archivo remoto no es texto UTF-8 legible".to_string()
                 })?;
+                let contenido = fiber_rs::secretos::redactar(&contenido_crudo);
                 let bytes = contenido.len();
                 let sha256 = cache::sha256_hex(contenido.as_bytes());
                 let actualizado_en = cache::ahora_unix();
@@ -428,6 +433,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
     }
 
     if let Some(c) = cacheado {
+        let contenido_seguro = fiber_rs::secretos::redactar(&c.contenido);
         return Ok(json!({
             "version": VERSION_CATALOGO,
             "id": det.id,
@@ -437,7 +443,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
             "actualizadoEn": c.actualizado_en,
             "sha256": c.sha256,
             "bytes": c.bytes,
-            "contenido": c.contenido,
+            "contenido": contenido_seguro,
             "desdeCache": true,
             "aviso": format!("No se pudo refrescar el archivo ({ultimo_error}). Se muestra la copia guardada."),
         }));
@@ -574,6 +580,36 @@ fn respuesta_github_json(c: &CacheGithub, desde_cache: bool, aviso: &str) -> Val
     })
 }
 
+fn validar_url_abrir_empresa(raw: &str) -> Result<String, String> {
+    let limpia = validar_url_web_segura(raw)?;
+    let url = reqwest::Url::parse(&limpia)
+        .map_err(|_| "BIBLIOTECA_ENLACE: la dirección web de la empresa no es válida".to_string())?;
+    if url.scheme() != "https" {
+        return Err("BIBLIOTECA_ENLACE: solo se abren enlaces externos con HTTPS".into());
+    }
+    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+        return Err("BIBLIOTECA_ENLACE: la dirección externa contiene credenciales o fragmento no permitido".into());
+    }
+    match url.port() {
+        None | Some(443) => {}
+        Some(_) => return Err("BIBLIOTECA_ENLACE: el puerto de la dirección externa no está permitido".into()),
+    }
+    if url.host_str().is_none() {
+        return Err("BIBLIOTECA_ENLACE: falta el dominio del enlace externo".into());
+    }
+    Ok(url.to_string())
+}
+
+async fn accion_abrir_url_empresa(datos: Value) -> Result<Value, String> {
+    let raw = datos
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or("BIBLIOTECA_ENLACE: falta la dirección web a abrir")?;
+    let url = validar_url_abrir_empresa(raw)?;
+    crate::auth_github::abrir_navegador(url).await?;
+    Ok(json!({ "version": VERSION_CATALOGO, "abierta": true }))
+}
+
 fn carpeta_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
     Ok(app
@@ -594,6 +630,7 @@ pub async fn biblioteca(app: tauri::AppHandle, accion: String, datos: Value) -> 
         "rankings_resumen" => rankings::accion_rankings_resumen(&data, datos).await,
         "empresas" => rankings::accion_empresas(&data, datos).await,
         "empresa_detalle" => rankings::accion_empresa_detalle(&data, datos).await,
+        "abrir_url_empresa" => accion_abrir_url_empresa(datos).await,
         "preparar_instalacion" => instalacion::accion_preparar_instalacion(&data, datos).await,
         "preparar_reforzado" => reforzado::accion_preparar_reforzado(&data, datos).await,
         "github_buscar" => accion_github_buscar(&data, datos).await,
@@ -655,5 +692,23 @@ mod tests {
         assert_eq!(res["pendientePruebaReal"], true);
         assert_eq!(res["agentesSoportados"].as_array().unwrap().len(), 3);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validar_url_abrir_empresa_bloquea_esquemas_puertos_y_locales() {
+        assert_eq!(
+            validar_url_abrir_empresa("https://anthropic.com").unwrap(),
+            "https://anthropic.com/"
+        );
+        assert_eq!(
+            validar_url_abrir_empresa("https://github.com/anthropics").unwrap(),
+            "https://github.com/anthropics"
+        );
+        assert!(validar_url_abrir_empresa("http://anthropic.com").is_err());
+        assert!(validar_url_abrir_empresa("https://127.0.0.1").is_err());
+        assert!(validar_url_abrir_empresa("https://localhost/admin").is_err());
+        assert!(validar_url_abrir_empresa("https://anthropic.com:8443/x").is_err());
+        assert!(validar_url_abrir_empresa("https://user:pass@anthropic.com").is_err());
+        assert!(validar_url_abrir_empresa("javascript:alert(1)").is_err());
     }
 }

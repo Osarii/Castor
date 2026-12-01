@@ -32,7 +32,7 @@ impl FuenteRemotaReforzada {
             url_commit: red::URL_COMMIT_CLAUDE_TEMPLATES.into(),
             base_raw: red::BASE_RAW_CLAUDE_TEMPLATES_COMMIT.into(),
             politica_commit: red::POLITICA_API_GITHUB,
-            politica_raw: red::POLITICA_RAW_GITHUB,
+            politica_raw: red::POLITICA_RAW_INSTALACION,
             #[cfg(test)]
             local_prueba: false,
         }
@@ -180,20 +180,31 @@ async fn descargar_insumos_reforzados(
             );
             for (ruta_local, ruta_repo) in extra {
                 if descargados.len() >= MAX_ARCHIVOS_ELEMENTO {
-                    break;
+                    return Err(format!(
+                        "BIBLIOTECA_LIMITE: el plugin supera el máximo permitido de {MAX_ARCHIVOS_ELEMENTO} archivos."
+                    ));
                 }
                 if !rutas_vistas.insert(ruta_local.clone()) {
                     continue;
                 }
-                let Ok(url) = fuente.url_archivo_en_commit(&commit.sha, &ruta_repo) else {
-                    continue;
-                };
-                if let Ok(resp) = fuente.descargar(&url, fuente.politica_raw).await {
-                    if (200..300).contains(&resp.estado)
-                        && resp.cuerpo.len() <= MAX_BYTES_ARCHIVO
-                        && bytes_acumulados.saturating_add(resp.cuerpo.len()) <= MAX_BYTES_ELEMENTO
-                    {
+                let url = fuente.url_archivo_en_commit(&commit.sha, &ruta_repo)?;
+                let es_mcp_extra = ruta_local.to_ascii_lowercase().ends_with("mcp.json");
+                match fuente.descargar(&url, fuente.politica_raw).await {
+                    Ok(resp) if (200..300).contains(&resp.estado) => {
+                        if resp.cuerpo.len() > MAX_BYTES_ARCHIVO {
+                            return Err(format!(
+                                "BIBLIOTECA_LIMITE: el archivo '{}' supera el límite de {} KiB.",
+                                ruta_local,
+                                MAX_BYTES_ARCHIVO / 1024
+                            ));
+                        }
                         bytes_acumulados = bytes_acumulados.saturating_add(resp.cuerpo.len());
+                        if bytes_acumulados > MAX_BYTES_ELEMENTO {
+                            return Err(format!(
+                                "BIBLIOTECA_LIMITE: el plugin supera el máximo permitido de {} KiB en total.",
+                                MAX_BYTES_ELEMENTO / 1024
+                            ));
+                        }
                         let nombre = ruta_local
                             .rsplit('/')
                             .next()
@@ -206,6 +217,27 @@ async fn descargar_insumos_reforzados(
                             bytes: resp.cuerpo,
                         });
                     }
+                    Ok(resp) if resp.estado == 404 => continue,
+                    Ok(resp) if resp.estado == 403 || resp.estado == 429 => {
+                        return Err(
+                            "BIBLIOTECA_LIMITE: GitHub limitó la descarga de archivos del plugin. Espera un minuto y vuelve a intentar."
+                                .into(),
+                        );
+                    }
+                    Ok(_) if es_mcp_extra => {
+                        return Err(format!(
+                            "BIBLIOTECA_ARCHIVO: no se pudo descargar la configuración MCP declarada ('{ruta_local}')."
+                        ));
+                    }
+                    Ok(_) => continue,
+                    Err(err)
+                        if es_mcp_extra
+                            || err.starts_with("BIBLIOTECA_TAMANO:")
+                            || err.starts_with("BIBLIOTECA_LIMITE:") =>
+                    {
+                        return Err(err);
+                    }
+                    Err(_) => continue,
                 }
             }
         }

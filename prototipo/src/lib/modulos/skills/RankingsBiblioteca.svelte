@@ -113,6 +113,14 @@
     return `${item.posicion}-${item.tipo ?? 'otro'}-${item.path}-${item.name}`;
   }
 
+  function estadoEnProyecto(catalogoId: string | null): 'instalado' | 'activo' | 'apagado' | null {
+    if (!catalogoId || !contextoInstalacion) return null;
+    if (contextoInstalacion.instaladosPorId[catalogoId]) return 'instalado';
+    const ref = contextoInstalacion.reforzado?.reforzadosPorId[catalogoId];
+    if (ref) return ref.activo ? 'activo' : 'apagado';
+    return null;
+  }
+
   const infoListaActiva = $derived(
     listasRanking.find(opcion => opcion.id === lista) ?? listasRanking[0],
   );
@@ -295,6 +303,7 @@
                 {item}
                 lista={respuesta.lista}
                 activo={seleccionId !== null && seleccionId === item.catalogoId}
+                estadoProyecto={estadoEnProyecto(item.catalogoId)}
                 alAbrirDetalle={abrirDetalle}
               />
             {/each}

@@ -259,6 +259,12 @@ fn parsea_tendencias_y_empresas_estricto_y_rechaza_rotos() {
     bad_web["companies"][0]["website"] = json!("javascript:alert(1)");
     assert!(parsear_empresas(&serde_json::to_vec(&bad_web).unwrap()).is_err());
 
+    bad_web["companies"][0]["website"] = json!("http://127.0.0.1:8080/panel");
+    assert!(parsear_empresas(&serde_json::to_vec(&bad_web).unwrap()).is_err());
+
+    bad_web["companies"][0]["website"] = json!("https://localhost/interno");
+    assert!(parsear_empresas(&serde_json::to_vec(&bad_web).unwrap()).is_err());
+
     let mut bad_gh = empresas_json();
     bad_gh["companies"][0]["github"] = json!("https://evil.example/org");
     assert!(parsear_empresas(&serde_json::to_vec(&bad_gh).unwrap()).is_err());

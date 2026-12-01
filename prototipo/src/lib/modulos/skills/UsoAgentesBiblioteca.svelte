@@ -92,6 +92,18 @@
             Mientras no haya elementos instalados en este proyecto, los agentes trabajan exactamente igual que antes.
           {/if}
         </p>
+        {#if estado?.activo}
+          <div
+            class="barra-ctx"
+            role="progressbar"
+            aria-label="Uso del límite de contexto de biblioteca"
+            aria-valuenow={pctContexto}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <span class="barra-ctx-fill" class:alto={pctContexto >= 85} style={`width: ${pctContexto}%`}></span>
+          </div>
+        {/if}
       </div>
 
       <button
@@ -219,6 +231,9 @@
   h3 { font-size: 0.9375rem; font-weight: 650; }
   p { color: var(--txt2); font-size: var(--f-sec); line-height: 1.45; overflow-wrap: anywhere; }
   .nota { color: var(--txt3); }
+  .barra-ctx { height: 6px; max-width: 24rem; border-radius: var(--r-boton); background: var(--campo); border: 1px solid var(--linea); overflow: hidden; }
+  .barra-ctx-fill { display: block; height: 100%; background: var(--pri); border-radius: var(--r-boton); transition: width var(--t-medio) var(--e-out); }
+  .barra-ctx-fill.alto { background: var(--atn); }
   .nota-real { color: var(--atn); font-size: var(--f-etiqueta); }
   .rejilla-agentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.55rem; list-style: none; padding: 0; }
   .tarjeta-agente { display: grid; gap: 0.3rem; padding: 0.65rem 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); align-content: start; }

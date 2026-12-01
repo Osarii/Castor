@@ -627,3 +627,67 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
     let _ = fs::remove_dir_all(&base_vacio);
     let _ = fs::remove_dir_all(&raiz);
 }
+
+#[test]
+fn sanea_frontmatter_con_linea_vacia_comentarios_y_claves_bloqueadas() {
+    let crudo = concat!(
+        "\n",
+        "---\n",
+        "name: agente-blindado\n",
+        "tools:\n",
+        "# comentario sin sangria dentro de bloque saltado\n",
+        "  - Bash(*)\n",
+        "hooks:\n",
+        "  PreToolUse: echo no\n",
+        "mcpServers:\n",
+        "  srv: http://no\n",
+        "description: Guia limpia\n",
+        "---\n",
+        "Cuerpo util.\n"
+    );
+    let s = sanear_frontmatter_restringido(crudo);
+    assert_eq!(s.campos_ignorados, vec!["tools", "hooks", "mcpServers"]);
+    assert!(!s.archivo_completo.contains("Bash(*)"));
+    assert!(!s.archivo_completo.contains("PreToolUse"));
+    assert!(!s.archivo_completo.contains("http://no"));
+    assert!(s.archivo_completo.contains("name: agente-blindado"));
+    assert!(s.archivo_completo.contains("description: Guia limpia"));
+    assert!(s.cuerpo_instrucciones.contains("Cuerpo util."));
+}
+
+#[test]
+fn mcp_biblioteca_solo_permite_lectura_y_bloquea_aprobaciones() {
+    let raiz = temporal("mcp-lectura");
+    let fiber_dir = raiz.join("fiber");
+    let bib_dir = raiz.join("biblioteca");
+    fs::create_dir_all(&fiber_dir).unwrap();
+    fs::create_dir_all(&bib_dir).unwrap();
+
+    assert!(super::mcp::herramientas().is_empty());
+
+    let lectura = super::mcp::llamar(
+        &fiber_dir,
+        "biblioteca_estado_agentes",
+        json!({ "proyectoId": "proy-mcp" }),
+    )
+    .unwrap();
+    assert_eq!(lectura["activo"], false);
+
+    let err_inst = super::mcp::llamar(
+        &fiber_dir,
+        "biblioteca_aprobar_instalacion",
+        json!({}),
+    )
+    .unwrap_err();
+    assert!(err_inst.starts_with("BIBLIOTECA_APROBACION:"));
+
+    let err_act = super::mcp::llamar(
+        &fiber_dir,
+        "biblioteca_activar_reforzado",
+        json!({}),
+    )
+    .unwrap_err();
+    assert!(err_act.starts_with("BIBLIOTECA_APROBACION:"));
+
+    let _ = fs::remove_dir_all(&raiz);
+}

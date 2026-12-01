@@ -51,8 +51,16 @@ pub fn extraer_rutas_adicionales_plugin(
     }
 
     let mut candidatos_rel: Vec<String> = Vec::new();
-    if let Some(Value::String(ruta_mcp)) = obj.get("mcpServers") {
-        candidatos_rel.push(ruta_mcp.clone());
+    match obj.get("mcpServers") {
+        Some(Value::String(ruta_mcp)) => candidatos_rel.push(ruta_mcp.clone()),
+        Some(Value::Array(arr)) => {
+            for item in arr.iter().take(8) {
+                if let Some(s) = item.as_str() {
+                    candidatos_rel.push(s.to_string());
+                }
+            }
+        }
+        _ => {}
     }
     for clave in ["skills", "agents", "commands"] {
         match obj.get(clave) {
@@ -92,10 +100,12 @@ pub fn extraer_rutas_adicionales_plugin(
         if validar_ruta_relativa(&ruta_repo).is_err() {
             continue;
         }
-        // Para `.mcp.json` en la raíz del plugin, el nombre relativo instalado es `mcp.json`
-        // (sin punto inicial) para respetar `validar_ruta_instalacion`.
+        // Para `.mcp.json` o `.claude-plugin/.mcp.json`, el nombre relativo instalado omite puntos
+        // iniciales en segmentos para respetar `validar_ruta_instalacion`.
         let ruta_local = if rel_repo == ".mcp.json" {
             "mcp.json".to_string()
+        } else if rel_repo == ".claude-plugin/.mcp.json" {
+            "claude-plugin/mcp.json".to_string()
         } else {
             rel_repo.clone()
         };

@@ -1,5 +1,6 @@
 import type { Invocador } from './catalogoServicio';
 import {
+  urlExternaSegura,
   validarDetalleEmpresa,
   validarRespuestaEmpresas,
   validarRespuestaRanking,
@@ -82,11 +83,24 @@ export function crearServicioRankings({ invocar = invocarTauri }: { invocar?: In
     return validarDetalleEmpresa(respuesta);
   }
 
+  async function abrirUrlEmpresa(url: string): Promise<void> {
+    const segura = urlExternaSegura(url);
+    if (!segura || !segura.startsWith('https://')) {
+      throw new Error('Solo se abren enlaces externos con HTTPS.');
+    }
+    if (invocar === invocarTauri && (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window))) {
+      if (typeof window !== 'undefined') window.open(segura, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    await invocar('abrir_url_empresa', { url: segura });
+  }
+
   return {
     consultarRanking,
     consultarResumenRankings,
     consultarEmpresas,
     obtenerDetalleEmpresa,
+    abrirUrlEmpresa,
   };
 }
 

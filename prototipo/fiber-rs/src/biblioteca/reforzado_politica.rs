@@ -14,6 +14,35 @@ const ENVS_PROHIBIDAS_EXTRA: &[&str] = &[
     "HTTPS_PROXY",
     "ALL_PROXY",
     "NO_PROXY",
+    "_JAVA_OPTIONS",
+    "JDK_JAVA_OPTIONS",
+    "ELECTRON_RUN_AS_NODE",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+    "UV_INDEX_URL",
+    "UV_EXTRA_INDEX_URL",
+    "PIP_INDEX_URL",
+    "PIP_EXTRA_INDEX_URL",
+    "PIP_CONFIG_FILE",
+    "DENO_DIR",
+    "DENO_CERT",
+    "GOPATH",
+    "GOBIN",
+    "CGO_CFLAGS",
+    "CGO_LDFLAGS",
+    "DOTNET_STARTUP_HOOKS",
+    "PHP_INI_SCAN_DIR",
+];
+
+const CABECERAS_MCP_PROHIBIDAS: &[&str] = &[
+    "host",
+    "content-length",
+    "transfer-encoding",
+    "connection",
+    "upgrade",
+    "te",
+    "trailer",
+    "proxy-authorization",
 ];
 
 const PREFIJOS_ENV_PROHIBIDOS: &[&str] = &[
@@ -153,6 +182,10 @@ pub(super) fn motivo_bloqueo_categoria(categoria: &str) -> String {
     }
 }
 
+pub(super) fn es_cabecera_mcp_prohibida(clave: &str) -> bool {
+    CABECERAS_MCP_PROHIBIDAS.contains(&clave.trim().to_ascii_lowercase().as_str())
+}
+
 pub(super) fn validar_url_mcp_remota(cruda: &str) -> Result<(String, String, String), String> {
     let limpia = cruda.trim();
     if limpia.is_empty() || limpia.len() > 512 || contiene_control_peligroso(limpia) {
@@ -169,26 +202,47 @@ pub(super) fn validar_url_mcp_remota(cruda: &str) -> Result<(String, String, Str
     if autoridad.is_empty() || autoridad.contains('@') {
         return Err("URL remota sin host válido o con credenciales incrustadas.".into());
     }
-    let host = if autoridad.starts_with('[') {
-        autoridad
-            .split(']')
-            .next()
-            .map(|h| h.trim_start_matches('['))
-            .unwrap_or("")
-            .to_ascii_lowercase()
+    let (host, puerto_opt) = if let Some(sin_ini) = autoridad.strip_prefix('[') {
+        let Some((ipv6, cola)) = sin_ini.split_once(']') else {
+            return Err("Host IPv6 mal formado en la URL remota.".into());
+        };
+        let puerto = if cola.is_empty() {
+            None
+        } else if let Some(p) = cola.strip_prefix(':') {
+            Some(p)
+        } else {
+            return Err("Puerto mal formado en la URL remota.".into());
+        };
+        (ipv6.to_ascii_lowercase(), puerto)
+    } else if let Some((h, p)) = autoridad.split_once(':') {
+        (h.to_ascii_lowercase(), Some(p))
     } else {
-        autoridad
-            .split(':')
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase()
+        (autoridad.to_ascii_lowercase(), None)
     };
+    if let Some(p) = puerto_opt {
+        let Ok(num) = p.parse::<u16>() else {
+            return Err("Puerto inválido en la URL remota.".into());
+        };
+        if num == 0 {
+            return Err("Puerto inválido en la URL remota.".into());
+        }
+    }
     if host.is_empty()
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.contains("..")
         || !host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'))
     {
         return Err("Host remoto fuera de formato seguro.".into());
+    }
+    if matches!(
+        host.as_str(),
+        "0.0.0.0" | "::" | "169.254.169.254" | "metadata.google.internal" | "::ffff:169.254.169.254"
+    ) || host.starts_with("169.254.")
+    {
+        return Err("Dirección de metadatos o comodín bloqueada por seguridad.".into());
     }
     let es_local = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
     let protocolo = match esquema_min.as_str() {
@@ -278,17 +332,25 @@ pub(super) fn nombre_binario_base(comando: &str) -> String {
 
 pub(super) fn registro_implicito_comando(comando: &str) -> Option<(&'static str, &'static str)> {
     match nombre_binario_base(comando).as_str() {
-        "npx" | "npx.cmd" | "pnpx" | "bunx" => Some((
+        "npx" | "npx.cmd" | "pnpx" | "bunx" | "npm" | "npm.cmd" | "pnpm" | "yarn" => Some((
             "registry.npmjs.org (vía lanzador de paquetes)",
             "Descarga y ejecuta paquetes npm en tiempo de ejecución.",
         )),
-        "uvx" | "pipx" => Some((
+        "uvx" | "pipx" | "uv" | "pip" | "pip3" => Some((
             "pypi.org (vía lanzador de paquetes Python)",
             "Descarga y ejecuta paquetes Python en tiempo de ejecución.",
+        )),
+        "deno" => Some((
+            "jsr.io / deno.land (vía lanzador Deno)",
+            "Puede descargar y ejecutar módulos remotos en tiempo de ejecución.",
         )),
         "docker" | "podman" => Some((
             "Registro de contenedores (docker/podman)",
             "Puede descargar o ejecutar imágenes de contenedores.",
+        )),
+        "curl" | "wget" => Some((
+            "Red externa (cliente HTTP directo)",
+            "Realiza descargas o peticiones directas por red.",
         )),
         _ => None,
     }

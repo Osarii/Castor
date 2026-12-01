@@ -124,6 +124,17 @@
   </header>
 
   <div class="contenido">
+    <ol class="pasos-ind" aria-label="Progreso de activación">
+      <li class:actual={paso === 1} class:hecho={paso === 2}>
+        <span class="num mono">{paso === 2 ? '✓' : '1'}</span>
+        <span>Revisión de riesgos y aislamiento</span>
+      </li>
+      <li class:actual={paso === 2}>
+        <span class="num mono">2</span>
+        <span>Confirmación escrita ({PALABRA_CONFIRMACION_ACTIVAR})</span>
+      </li>
+    </ol>
+
     <ResumenAnalisisReforzado analisis={elemento.analisis} compacto />
 
     {#if paso === 1}
@@ -223,6 +234,11 @@
   h3 { font-size: var(--f-dialogo); overflow-wrap: anywhere; }
   h4 { font-size: var(--f-base); font-weight: 650; }
   .contenido { overflow: auto; padding: 1rem 1.25rem; display: grid; gap: 0.85rem; align-content: start; }
+  .pasos-ind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+  .pasos-ind li { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.7rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); color: var(--txt3); font-size: var(--f-sec); font-weight: 550; }
+  .pasos-ind li.actual { background: var(--sel); border-color: var(--pri); color: var(--pri-t); }
+  .pasos-ind li.hecho { background: var(--okf); border-color: var(--ok); color: var(--ok); }
+  .pasos-ind .num { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: var(--r-boton); border: 1px solid currentColor; font-size: var(--f-etiqueta); flex: none; }
   .paso-bloque { display: grid; gap: 0.65rem; padding: 0.85rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); }
   .paso-bloque.segunda { border-color: var(--pri); }
   .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: pointer; }

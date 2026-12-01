@@ -187,6 +187,22 @@
       <div><dt>Archivos</dt><dd class="mono">{propuesta.archivos.length} · {formatearBytes(propuesta.bytesTotales)}</dd></div>
     </dl>
 
+    {#if propuesta.esActualizacion}
+      <div class="banda aviso" role="status">
+        <Icono nombre="ordenar" />
+        <div class="tx">
+          <strong>{propuesta.hayCambios ? 'Comparación con la versión instalada' : 'Ya tienes esta misma versión'}</strong>
+          <span class="mono">
+            Commit: {formatearCommitCorto(propuesta.commitAnterior)} → {formatearCommitCorto(propuesta.commitSha)} ·
+            Huella: {formatearShaCorto(propuesta.sha256Anterior)} → {formatearShaCorto(propuesta.sha256Total)}
+            {#if propuesta.archivosEliminados.length > 0}
+              · Eliminados: {propuesta.archivosEliminados.join(', ')}
+            {/if}
+          </span>
+        </div>
+      </div>
+    {/if}
+
     <section class="visor-seccion" aria-label="Revisión obligatoria de archivos">
       <div class="visor-cabecera">
         <div>

@@ -45,6 +45,7 @@
 
   let errorInstalacion = $state('');
   let avisoInstalacion = $state('');
+  let desactivandoId = $state<string | null>(null);
   let turnoInstalados = 0;
   let turnoReforzados = 0;
 
@@ -180,10 +181,13 @@
   }
 
   async function desactivarReforzado(id: string) {
-    if (!proyectoActivo) return;
-    const el = await servicioReforzado().desactivarReforzado(proyectoActivo.id, id);
-    avisoInstalacion = `Se desactivó «${el.name}» en ${proyectoActivo.nombre}.`;
-    await cargarReforzados(proyectoActivo.id);
+    if (!proyectoActivo || desactivandoId) return;
+    desactivandoId = id;
+    try {
+      const el = await servicioReforzado().desactivarReforzado(proyectoActivo.id, id);
+      avisoInstalacion = `Se desactivó «${el.name}» en ${proyectoActivo.nombre}.`;
+      await cargarReforzados(proyectoActivo.id);
+    } finally { desactivandoId = null; }
   }
 
   async function quitarElemento(id: string) {
@@ -290,6 +294,7 @@
   <div class="barra-proyecto" aria-label="Proyecto destino de instalación">
     {#if listaProyectos.length > 0 && proyectoActivo}
       <label class="selector-proyecto">
+        <Icono nombre="maletin" />
         <span>Proyecto destino</span>
         <select value={proyectoActivo.id} onchange={(e) => { seleccionManualId = (e.currentTarget as HTMLSelectElement).value; }}>
           {#each listaProyectos as p (p.id)}

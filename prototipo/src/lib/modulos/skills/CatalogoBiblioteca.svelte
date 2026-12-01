@@ -129,6 +129,16 @@
     void cargarCatalogo(false, 1);
   }
 
+  function limpiarFiltros() {
+    if (temporizadorBusqueda) clearTimeout(temporizadorBusqueda);
+    tipo = 'todos';
+    categoria = 'todas';
+    seguridad = 'todos';
+    texto = '';
+    pagina = 1;
+    void cargarCatalogo(false, 1);
+  }
+
   function irAPagina(nueva: number) {
     if (!respuesta) return;
     const destino = Math.max(1, Math.min(respuesta.totalPaginas, nueva));
@@ -136,6 +146,10 @@
     pagina = destino;
     void cargarCatalogo(false, destino);
   }
+
+  const hayFiltrosActivos = $derived(
+    tipo !== 'todos' || categoria !== 'todas' || seguridad !== 'todos' || texto.trim() !== '',
+  );
 
   const tiposVisibles = $derived([
     ...tiposPrincipales,
@@ -160,7 +174,7 @@
 </script>
 
 <section class="catalogo" aria-label="Catálogo completo de la biblioteca">
-  <div class="resumen-fuente">
+  <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
       <p>
         Fuente: <strong>aitmpl.com</strong> (<span class="mono">davila7/claude-code-templates</span>, MIT).
@@ -305,6 +319,9 @@
             <div class="circ"><Icono nombre="buscar" /></div>
             <strong>No hay elementos que coincidan</strong>
             <p>Prueba cambiando las palabras de búsqueda, la categoría o el filtro de seguridad.</p>
+            {#if hayFiltrosActivos}
+              <button type="button" class="b chico" onclick={limpiarFiltros}>Limpiar filtros</button>
+            {/if}
           </div>
         {:else}
           <ul class="lista" aria-busy={cargando}>
@@ -330,6 +347,10 @@
                         <span class={`pil ${refItem.activo ? 'trabajando' : 'necesita'}`}>
                           {refItem.activo ? 'Activo' : 'Apagado'}
                         </span>
+                      {:else if item.politica === 'solo_lectura'}
+                        <span class="pil dormida">Solo lectura</span>
+                      {:else if item.politica === 'requiere_aprobacion_reforzada'}
+                        <span class="pil necesita">Aprobación reforzada</span>
                       {/if}
                     </div>
                     <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
@@ -402,6 +423,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem 1rem;
+    padding: 0.75rem 0.95rem;
   }
   .meta-fuente { display: grid; gap: 0.2rem; min-width: 0; }
   .tipos {

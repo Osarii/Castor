@@ -359,6 +359,7 @@
             cargando={cargandoEmpresa}
             error={errorEmpresa}
             elementoActivoId={elementoId}
+            {contextoInstalacion}
             alCerrar={cerrarEmpresa}
             alReintentar={() => { if (empresaSlug) void abrirEmpresa(empresaSlug, true); }}
             alSeleccionarComponente={abrirElemento}

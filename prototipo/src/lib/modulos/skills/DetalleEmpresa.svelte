@@ -6,6 +6,8 @@
     nombreTipoSingular,
     type ResumenElemento,
   } from './catalogoModelo';
+  import { limpiarErrorBiblioteca } from './catalogoServicio';
+  import type { ContextoInstalacionUi } from './instalacionModelo';
   import {
     formatearFechaDato,
     formatearNumero,
@@ -16,6 +18,7 @@
     urlExternaSegura,
     type DetalleEmpresa,
   } from './rankingsModelo';
+  import { servicioRankings } from './rankingsServicio';
   import { inicialesEmpresa } from './rankingsUi';
 
   let {
@@ -23,6 +26,7 @@
     cargando = false,
     error = '',
     elementoActivoId = null,
+    contextoInstalacion,
     alCerrar,
     alReintentar,
     alSeleccionarComponente,
@@ -31,10 +35,14 @@
     cargando?: boolean;
     error?: string;
     elementoActivoId?: string | null;
+    contextoInstalacion?: ContextoInstalacionUi;
     alCerrar: () => void;
     alReintentar: () => void;
     alSeleccionarComponente: (id: string) => void;
   } = $props();
+
+  let abriendoUrl = $state<string | null>(null);
+  let errorEnlace = $state('');
 
   const empresa = $derived(detalle?.empresa ?? null);
   const insigniaOrigen = $derived(empresa ? insigniaOrigenEmpresa(empresa.official) : null);
@@ -49,11 +57,43 @@
         )
       : null,
   );
-  const urlSitio = $derived(urlExternaSegura(empresa?.website));
-  const urlGithub = $derived(urlExternaSegura(empresa?.githubUrl));
+  const urlSitio = $derived.by(() => {
+    const u = urlExternaSegura(empresa?.website);
+    return u && u.startsWith('https://') ? u : null;
+  });
+  const urlGithub = $derived.by(() => {
+    const u = urlExternaSegura(empresa?.githubUrl);
+    return u && u.startsWith('https://') ? u : null;
+  });
 
   function textoSeguridadComponente(comp: ResumenElemento) {
     return insigniaSeguridad(comp.skillspector);
+  }
+
+  function estadoInstalacionComponente(id: string): { etiqueta: string; clase: string } | null {
+    if (contextoInstalacion?.instaladosPorId[id]) {
+      return { etiqueta: 'Instalado', clase: 'trabajando' };
+    }
+    const ref = contextoInstalacion?.reforzado?.reforzadosPorId[id];
+    if (ref) {
+      return ref.activo
+        ? { etiqueta: 'Activo', clase: 'trabajando' }
+        : { etiqueta: 'Apagado', clase: 'necesita' };
+    }
+    return null;
+  }
+
+  async function abrirExterno(url: string) {
+    if (abriendoUrl) return;
+    abriendoUrl = url;
+    errorEnlace = '';
+    try {
+      await servicioRankings().abrirUrlEmpresa(url);
+    } catch (e) {
+      errorEnlace = limpiarErrorBiblioteca(e, 'No se pudo abrir el enlace externo.');
+    } finally {
+      abriendoUrl = null;
+    }
   }
 </script>
 
@@ -140,18 +180,33 @@
       {#if urlSitio || urlGithub}
         <div class="enlaces">
           {#if urlSitio}
-            <a class="b chico enlace" href={urlSitio} target="_blank" rel="noopener noreferrer">
+            <button
+              type="button"
+              class="b chico"
+              disabled={abriendoUrl !== null}
+              title={urlSitio}
+              onclick={() => void abrirExterno(urlSitio)}
+            >
               <Icono nombre="globo" />
-              Sitio web
-            </a>
+              {abriendoUrl === urlSitio ? 'Abriendo…' : 'Sitio web'}
+            </button>
           {/if}
           {#if urlGithub}
-            <a class="b chico enlace" href={urlGithub} target="_blank" rel="noopener noreferrer">
+            <button
+              type="button"
+              class="b chico"
+              disabled={abriendoUrl !== null}
+              title={urlGithub}
+              onclick={() => void abrirExterno(urlGithub)}
+            >
               <Icono nombre="codigo" />
-              GitHub
-            </a>
+              {abriendoUrl === urlGithub ? 'Abriendo…' : 'GitHub'}
+            </button>
           {/if}
         </div>
+        {#if errorEnlace}
+          <p class="ayuda mal" role="alert">{errorEnlace}</p>
+        {/if}
       {/if}
     </section>
 
@@ -182,6 +237,7 @@
         <ul class="lista-componentes">
           {#each detalle.componentes as comp (comp.id)}
             {@const seg = textoSeguridadComponente(comp)}
+            {@const estadoProy = estadoInstalacionComponente(comp.id)}
             <li>
               <button
                 type="button"
@@ -192,7 +248,12 @@
               >
                 <div class="item-comp-top">
                   <strong>{comp.name}</strong>
-                  <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
+                  <div class="etiquetas">
+                    {#if estadoProy}
+                      <span class={`pil ${estadoProy.clase}`}>{estadoProy.etiqueta}</span>
+                    {/if}
+                    <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
+                  </div>
                 </div>
                 <div class="item-comp-meta">
                   <span>{nombreTipoSingular(comp.tipo)}</span>
@@ -249,7 +310,6 @@
   dt { color: var(--txt3); }
   dd { color: var(--txt); font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .enlaces { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .enlace { text-decoration: none; }
   .comp-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem; }
   .lista-componentes { display: grid; gap: 0.45rem; list-style: none; padding: 0; min-width: 0; }
   .item-comp {

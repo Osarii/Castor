@@ -28,11 +28,35 @@ pub fn validar_slug_empresa(slug: &str) -> Result<String, String> {
     Ok(limpio)
 }
 
+fn es_host_privado_o_local(host_min: &str) -> bool {
+    if matches!(
+        host_min,
+        "localhost" | "0.0.0.0" | "::" | "::1" | "metadata.google.internal"
+    ) || host_min.ends_with(".localhost")
+        || host_min.ends_with(".local")
+        || host_min.starts_with("127.")
+        || host_min.starts_with("10.")
+        || host_min.starts_with("169.254.")
+        || host_min.starts_with("192.168.")
+    {
+        return true;
+    }
+    if let Some(resto) = host_min.strip_prefix("172.") {
+        if let Some(oct) = resto.split('.').next().and_then(|s| s.parse::<u8>().ok()) {
+            if (16..=31).contains(&oct) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub fn validar_url_web_segura(url: &str) -> Result<String, String> {
     let limpia = url.trim();
     if limpia.is_empty()
         || limpia.len() > 240
         || limpia.chars().any(|c| c.is_whitespace() || c.is_control())
+        || limpia.contains('#')
     {
         return Err("BIBLIOTECA_FORMATO: URL web de empresa inválida".into());
     }
@@ -40,8 +64,33 @@ pub fn validar_url_web_segura(url: &str) -> Result<String, String> {
         .strip_prefix("https://")
         .or_else(|| limpia.strip_prefix("http://"))
         .ok_or("BIBLIOTECA_FORMATO: la URL web de empresa debe usar https:// o http://")?;
-    let autoridad = resto.split('/').next().unwrap_or("");
-    if autoridad.is_empty() || autoridad.contains('@') || !autoridad.contains('.') {
+    let autoridad = resto.split(['/', '?']).next().unwrap_or("");
+    if autoridad.is_empty() || autoridad.contains('@') || autoridad.starts_with('[') {
+        return Err("BIBLIOTECA_FORMATO: dominio web de empresa inválido".into());
+    }
+    let (host, puerto) = match autoridad.split_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (autoridad, None),
+    };
+    if let Some(p) = puerto {
+        let Ok(num) = p.parse::<u16>() else {
+            return Err("BIBLIOTECA_FORMATO: puerto web de empresa inválido".into());
+        };
+        if num == 0 {
+            return Err("BIBLIOTECA_FORMATO: puerto web de empresa inválido".into());
+        }
+    }
+    let host_min = host.to_ascii_lowercase();
+    if host_min.is_empty()
+        || host_min.starts_with('.')
+        || host_min.ends_with('.')
+        || host_min.contains("..")
+        || !host_min.contains('.')
+        || !host_min
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        || es_host_privado_o_local(&host_min)
+    {
         return Err("BIBLIOTECA_FORMATO: dominio web de empresa inválido".into());
     }
     Ok(limpia.to_string())

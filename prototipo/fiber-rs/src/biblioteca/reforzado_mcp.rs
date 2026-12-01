@@ -2,10 +2,11 @@
 use crate::biblioteca::{
     esquema::TipoElemento,
     reforzado_politica::{
-        categoria_clave_bloqueada, contiene_control_peligroso, es_env_prohibida,
-        es_ruta_bloqueada_por_politica, extraer_placeholders_env, extraer_urls_en_texto,
-        limpiar_texto, motivo_bloqueo_categoria, nombre_binario_base, nombre_servidor_valido,
-        registro_implicito_comando, validar_url_mcp_remota, INTERPRETES_SHELL,
+        categoria_clave_bloqueada, contiene_control_peligroso, es_cabecera_mcp_prohibida,
+        es_env_prohibida, es_ruta_bloqueada_por_politica, extraer_placeholders_env,
+        extraer_urls_en_texto, limpiar_texto, motivo_bloqueo_categoria, nombre_binario_base,
+        nombre_servidor_valido, registro_implicito_comando, validar_url_mcp_remota,
+        INTERPRETES_SHELL,
     },
     reforzado_tipos::{
         ComponenteBloqueado, ServidorMcpAnalizado, TransporteMcp, MAX_ARGS_SERVIDOR_MCP,
@@ -133,6 +134,10 @@ fn analizar_objeto_servidor(
                             hosts.insert(host);
                         }
                         env_seguras.insert(clave.to_string(), crate::secretos::redactar(val_str));
+                    } else {
+                        bloqueos.push(format!(
+                            "El valor de la variable de entorno '{clave}' debe ser texto."
+                        ));
                     }
                 }
             }
@@ -149,6 +154,12 @@ fn analizar_objeto_servidor(
                         bloqueos.push("Cabecera HTTP inválida en el servidor MCP.".into());
                         continue;
                     }
+                    if es_cabecera_mcp_prohibida(clave) {
+                        bloqueos.push(format!(
+                            "Cabecera HTTP reservada no permitida: '{clave}'."
+                        ));
+                        continue;
+                    }
                     cabeceras.insert(limpiar_texto(clave, 64));
                     if let Some(val_str) = v.as_str() {
                         if contiene_control_peligroso(val_str) || val_str.len() > 512 {
@@ -158,6 +169,10 @@ fn analizar_objeto_servidor(
                         extraer_placeholders_env(val_str, &mut vars_env);
                         cabeceras_seguras
                             .insert(clave.to_string(), crate::secretos::redactar(val_str));
+                    } else {
+                        bloqueos.push(format!(
+                            "El valor de la cabecera '{clave}' debe ser texto."
+                        ));
                     }
                 }
             }
@@ -188,7 +203,7 @@ fn analizar_objeto_servidor(
                         "Ejecuta un proceso local como subproceso del agente dentro del aislamiento."
                             .into(),
                     );
-                    comando_final = Some(cmd);
+                    comando_final = Some(crate::secretos::redactar(&cmd));
                 }
             } else {
                 bloqueos.push("El servidor MCP local no declara ningún comando ('command').".into());
@@ -331,7 +346,13 @@ pub fn generar_mcp_config_json(
                 }
                 let mut clave = def.analizado.nombre.clone();
                 if mapa.contains_key(&clave) {
-                    clave = format!("{slug}_{clave}");
+                    let base_col = format!("{slug}_{clave}");
+                    clave = base_col.clone();
+                    let mut sufijo = 2usize;
+                    while mapa.contains_key(&clave) {
+                        clave = format!("{base_col}_{sufijo}");
+                        sufijo += 1;
+                    }
                 }
                 let mut entrada = Map::new();
                 match def.analizado.transporte {
