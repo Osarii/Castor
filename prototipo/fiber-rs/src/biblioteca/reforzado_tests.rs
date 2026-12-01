@@ -846,12 +846,12 @@ fn politica_reforzada_bloquea_envs_cabeceras_metadata_y_desambigua_colisiones() 
     let lista = catalogo_l5();
     let mcp = buscar_el(&lista, "mcps/web/fetch");
     let analisis = analizar_elemento_reforzado(
-        &mcp,
-        &[ArchivoDescargado {
-            nombre: "fetch.json".into(),
-            ruta_repo: "cli-tool/components/mcps/web/fetch.json".into(),
-            ruta_relativa: "fetch.json".into(),
-            bytes: json!({
+        mcp.tipo,
+        mcp.contains.as_ref(),
+        mcp.install_command.as_deref(),
+        &[(
+            "fetch.json".into(),
+            json!({
                 "mcpServers": {
                     "meta": { "type": "http", "url": "https://169.254.169.254/latest/meta-data" },
                     "cab": {
@@ -866,9 +866,8 @@ fn politica_reforzada_bloquea_envs_cabeceras_metadata_y_desambigua_colisiones() 
                     }
                 }
             })
-            .to_string()
-            .into_bytes(),
-        }],
+            .to_string(),
+        )],
     );
     assert_eq!(analisis.servidores_mcp.len(), 3);
     assert!(analisis.servidores_mcp.iter().all(|s| !s.permitido_activar));
