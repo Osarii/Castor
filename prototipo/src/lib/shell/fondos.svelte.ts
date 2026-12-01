@@ -1,4 +1,6 @@
 import { CLAVE_FONDO, FONDO_INICIAL, leerFondo, normalizarFondo, type Fondo } from './fondos';
+import { operarImagen as operar, migrarImagen, pantallaFisica } from '$lib/modulos/escritorio/fondoImagenServicio';
+import { usarReducida, type ImagenGuardada, type Pixeles } from '$lib/modulos/escritorio/fondoImagenModelo';
 import { crearUrlsFondo, liberarUrlsFondo } from '$lib/modulos/escritorio/imagenesFondo';
 
 function cargar() {
@@ -7,37 +9,16 @@ function cargar() {
 }
 
 export const fondo = $state(cargar());
-export const estadoFondo = $state({ url: '', quieto: '', error: '' });
+export const estadoFondo = $state({ url: '', quieto: '', registro: null as ImagenGuardada | null, error: '' });
 let iniciado = false;
 let url = '';
 let quieto = '';
-
-function abrirBase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('quimera-fondos', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('imagen');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function operar(modo: IDBTransactionMode, accion: (store: IDBObjectStore) => IDBRequest) {
-  const db = await abrirBase();
-  try {
-    return await new Promise<unknown>((resolve, reject) => {
-      const tx = db.transaction('imagen', modo);
-      const req = accion(tx.objectStore('imagen'));
-      let resultado: unknown;
-      req.onsuccess = () => { resultado = req.result; };
-      tx.oncomplete = () => resolve(resultado);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally { db.close(); }
-}
+let registroActual: ImagenGuardada | null = null;
+let imagenActual: Blob | null = null;
 
 function urls(imagen: Blob | null, fija: Blob | null) {
   liberarUrlsFondo(url, quieto);
+  imagenActual = imagen;
   ({ url, quieto } = imagen ? crearUrlsFondo(imagen, fija ?? imagen) : { url: '', quieto: '' });
   estadoFondo.url = url;
   estadoFondo.quieto = quieto;
@@ -45,10 +26,11 @@ function urls(imagen: Blob | null, fija: Blob | null) {
 
 export async function cargarImagenFondo() {
   try {
-    const registro = await operar('readonly', store => store.get('actual')) as { imagen: Blob; fija: Blob } | undefined;
+    const registro = await operar('readonly', store => store.get('actual')) as ImagenGuardada | undefined;
     if (!registro?.imagen) { if (fondo.tipo === 'imagen') throw new Error('No se encontró la imagen guardada.'); return; }
     if (fondo.tipo === 'predeterminado') return;
-    urls(registro.imagen, registro.fija ?? registro.imagen);
+    mostrarRegistro(registro);
+    if (!registro.preparada) programarMigracion(registro);
     estadoFondo.error = '';
   } catch (e) { estadoFondo.error = String(e); }
 }
@@ -62,7 +44,7 @@ export function iniciarFondo() {
     Object.assign(fondo, leerFondo(e.newValue));
     if (fondo.tipo === 'imagen') void cargarImagenFondo();
   });
-  window.addEventListener('pagehide', () => urls(null, null));
+  window.addEventListener('pagehide', limpiarImagen);
 }
 
 export function aplicarFondo(cambio: Partial<Fondo>) {
@@ -71,14 +53,56 @@ export function aplicarFondo(cambio: Partial<Fondo>) {
   catch { estadoFondo.error = 'No se pudo guardar la preferencia de fondo.'; }
 }
 
-export async function guardarImagenFondo(imagen: Blob, fija: Blob) {
-  await operar('readwrite', store => store.put({ imagen, fija }, 'actual'));
-  urls(imagen, fija);
+export async function guardarImagenFondo(registro: ImagenGuardada) {
+  await operar('readwrite', store => store.put(registro, 'actual'));
+  mostrarRegistro(registro);
   aplicarFondo({ tipo: 'imagen' });
 }
 
 export function restaurarFondo() {
   aplicarFondo(FONDO_INICIAL);
-  urls(null, null);
+  limpiarImagen();
   void operar('readwrite', store => store.delete('actual')).catch(() => { estadoFondo.error = 'No se pudo borrar la imagen anterior.'; });
+}
+
+function mostrarRegistro(registro: ImagenGuardada) {
+  estadoFondo.registro = registro;
+  registroActual = registro;
+  seleccionarImagenFondo(fondo.ajuste, pantallaFisica());
+}
+
+export function seleccionarImagenFondo(ajuste: string, pantalla: Pixeles) {
+  if (!registroActual) return;
+  const registro = registroActual;
+  const imagen = usarReducida(registro, ajuste, pantalla) ? registro.fija : registro.imagen;
+  if (imagen === imagenActual) return;
+  urls(imagen, registro.imagen.type === 'image/gif' ? registro.fija ?? imagen : imagen);
+}
+
+function limpiarImagen() {
+  estadoFondo.registro = null;
+  registroActual = null;
+  urls(null, null);
+}
+
+let migracionPendiente = false;
+function programarMigracion(registro: ImagenGuardada) {
+  if (migracionPendiente) return;
+  migracionPendiente = true;
+  // Solo registros antiguos: fuera del primer pintado; ningún trabajo en inicios habituales.
+  setTimeout(() => {
+    const ejecutar = async () => {
+      try {
+        if (registroActual !== registro || document.hidden) return;
+        const preparada = await migrarImagen(registro);
+        if (preparada && registroActual === registro) {
+          estadoFondo.registro = preparada;
+          registroActual = preparada;
+        }
+      } catch { /* La transacción conserva el original si falla preparación o almacenamiento. */ }
+      finally { migracionPendiente = false; }
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(() => void ejecutar());
+    else void ejecutar();
+  }, 2000);
 }

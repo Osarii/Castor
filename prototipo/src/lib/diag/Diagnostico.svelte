@@ -1,21 +1,40 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { recorrerAcordeones, type FilaDiagnostico } from '$lib/modulos/diagnostico/servicio';
+  import { fondo, estadoFondo } from '$lib/shell/fondos.svelte';
+  import { describirEscenario, dimensionesImagen } from '$lib/modulos/diagnostico/escenario';
 
   let filas = $state<FilaDiagnostico[]>([]);
   let estado = $state('Listo para medir');
   let midiendo = $state(false);
   let controlador: AbortController | undefined;
+  let escenario = $state('');
   onMount(() => () => controlador?.abort());
+  function escenarioActual() {
+    return JSON.stringify([fondo, innerWidth, innerHeight, devicePixelRatio, document.documentElement.dataset.theme,
+      document.documentElement.dataset.tema, document.querySelector<HTMLElement>('.fondo-escritorio .imagen-fondo')?.style.getPropertyValue('--imagen')]);
+  }
 
   async function iniciar() {
     controlador = new AbortController();
     filas = [];
+    escenario = '';
     midiendo = true;
     estado = 'Midiendo los dos acordeones…';
     try {
       await import('$lib/shell/UsoIa.svelte');
-      await recorrerAcordeones(controlador.signal, fila => filas.push(fila));
+      const original = escenarioActual();
+      const registro = estadoFondo.registro;
+      const estilo = document.querySelector<HTMLElement>('.fondo-escritorio .imagen-fondo')?.style.getPropertyValue('--imagen');
+      const url: string = estilo ? JSON.parse(estilo.slice(4, -1)) : '';
+      const dimensiones = await dimensionesImagen(url);
+      escenario = describirEscenario(fondo, fondo.tipo === 'imagen' ? registro?.imagen.type ?? 'desconocido' : '', dimensiones,
+        { ancho: innerWidth, alto: innerHeight }, devicePixelRatio, document.documentElement.dataset.theme ?? document.documentElement.dataset.tema ?? 'oscuro');
+      if (registro?.original && fondo.tipo === 'imagen') escenario += ` · original ${registro.original.ancho} × ${registro.original.alto} px`;
+      await recorrerAcordeones(controlador.signal, fila => {
+        if (escenarioActual() !== original) throw new Error('Cambió el fondo o la ventana; repite la medición.');
+        filas.push(fila);
+      });
       estado = 'Listo · estado original restaurado';
     } catch (error) {
       estado = error instanceof Error ? error.message : 'No se pudo medir';
@@ -26,6 +45,7 @@
 <div class="diag">
   <b role="status">Diagnóstico · {estado}</b>
   <p>3 rondas · IA precargada · muestreo: duración del acordeón + 100 ms. Mantén la app visible.</p>
+  <p>{escenario || 'El escenario se registra al iniciar la medición. Mantén iguales fondo y tamaño durante las tres rondas.'}</p>
   <button class="b" disabled={midiendo} onclick={iniciar}>Medir acordeones</button>
   <table>
     <thead><tr><th>Acción</th><th>FPS promedio</th><th>Peor (ms)</th><th>&gt;25 ms</th><th>Cuadros</th></tr></thead>

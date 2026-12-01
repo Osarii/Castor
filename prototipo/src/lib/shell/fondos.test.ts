@@ -11,6 +11,7 @@ test('la preferencia persiste y los datos corruptos vuelven a valores seguros', 
 });
 
 test('aplicar escribe la preferencia para el siguiente inicio', async () => {
+  if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (valor: unknown) => valor;
   const previo = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const datos = new Map<string, string>();
   Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:{ getItem:(k:string) => datos.get(k) ?? null, setItem:(k:string,v:string) => datos.set(k,v) } });
