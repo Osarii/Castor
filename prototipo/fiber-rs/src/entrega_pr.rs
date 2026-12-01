@@ -74,6 +74,9 @@ fn verificar_commit(repo: &Path, base: &str, sha: &str, ev: &crate::evidence::Ev
     let partes: Vec<_> = padres.split_whitespace().collect();
     if partes.len() != 2 || partes[0] != sha || partes[1] != base { return Err("El commit debe tener exactamente un padre igual a la base del manifiesto".into()); }
     let rutas = git_seguro_crudo(repo, &["diff", "--no-renames", "--name-only", "-z", base, sha, "--"])?;
+    if rutas.split_terminator('\0').any(crate::contratos::es_reservado) {
+        return Err("MODULOS_RESERVADO: .quimera/ nunca se publica".into());
+    }
     let actual: BTreeSet<String> = rutas.split_terminator('\0').filter(|p| !crate::evidence::es_basura_del_sistema(p)).map(str::to_owned).collect();
     let guardado: BTreeSet<String> = ev.file_diffs.iter().filter(|d| !crate::evidence::es_basura_del_sistema(&d.path)).map(|d| d.path.clone()).collect();
     if actual != guardado || guardado.len() != ev.file_diffs.iter().filter(|d| !crate::evidence::es_basura_del_sistema(&d.path)).count() {

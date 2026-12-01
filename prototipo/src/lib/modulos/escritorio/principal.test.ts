@@ -115,8 +115,8 @@ test('las reglas de reflujo escalan con texto al 150 %, sin ocultar acciones', (
 });
 
 test('herramientas distintas, registradas y cargadas solo al abrir', async () => {
-  expect(panelesHerramientas.map(p => p.id)).toEqual(['automatizaciones', 'terminal', 'inspector', 'notas', 'skills']);
-  expect(new Set(panelesHerramientas.map(p => p.icono)).size).toBe(5);
+  expect(panelesHerramientas.map(p => p.id)).toEqual(['cerebro', 'apps', 'automatizaciones', 'terminal', 'inspector', 'notas', 'skills']);
+  expect(new Set(panelesHerramientas.map(p => p.icono)).size).toBe(7);
   expect(Object.keys(cargadoresPaneles).sort()).toEqual([...panelesHerramientas, ...panelesCuotas].map(p => p.id).sort());
   const paneles = await leer('../../shell/PanelesEscritorio.svelte');
   expect(paneles).toContain('cargadoresPaneles[id]');

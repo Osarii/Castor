@@ -203,6 +203,7 @@ struct PlanSupervisorJson {
 }
 
 pub struct ProveedorMisionReal {
+    tarea_modulos: Option<crate::contratos::Tarea>,
     turno: crate::turno_operador::TurnoOperador,
     config: ConfigAgentes,
     aislamiento: Arc<dyn Aislamiento>,
@@ -233,6 +234,7 @@ impl ProveedorMisionReal {
         cancelado: Arc<AtomicBool>,
     ) -> Self {
         Self {
+            tarea_modulos: None,
             turno: Default::default(),
             config,
             aislamiento: Arc::new(crate::secretos::AislamientoRedactado(aislamiento)),
@@ -252,6 +254,11 @@ impl ProveedorMisionReal {
             preparacion: None,
             ultimo_dictamen: Mutex::new(None),
         }
+    }
+
+    pub fn con_tarea_modulos(mut self, tarea: crate::contratos::Tarea) -> Self {
+        self.tarea_modulos = Some(tarea);
+        self
     }
 
     /// Adjunta el commit base y la lista de archivos autorizados para que el auditor
@@ -428,7 +435,15 @@ impl ProveedorMision for ProveedorMisionReal {
         ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
         self.verificar_no_cancelado()?;
-        let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones), &self.turno);
+        let mut tarea = self.tarea_modulos.clone().unwrap_or_else(|| crate::contratos::Tarea {
+            repo: self.config.worktree.clone(), copia: self.config.worktree.clone(),
+            base_commit: self.base_commit.clone().unwrap_or_default(),
+            tarea_id: asignacion.id.clone(), objetivo: objetivo.into(), archivos: vec![],
+        });
+        tarea.archivos = asignacion.write_scope.clone();
+        let (informacion, hallazgos) = crate::contratos::modulos().preparar(&tarea);
+        crate::contratos::exigir_bien(&hallazgos)?;
+        let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones), &self.turno) + &informacion;
         if asignacion.agent == self.auditor {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }
@@ -455,6 +470,8 @@ impl ProveedorMision for ProveedorMisionReal {
             .cloned().collect::<std::collections::BTreeSet<_>>()
             .into_iter().collect();
         crate::secretos::revisar_archivos(&self.config.worktree, &archivos)?;
+        let tarea = crate::contratos::Tarea { archivos: archivos.clone(), ..tarea };
+        crate::contratos::exigir_bien(&crate::contratos::modulos().comprobar(&tarea))?;
 
         Ok(SalidaImplementador {
             archivos_modificados: archivos,
@@ -474,6 +491,12 @@ impl ProveedorMision for ProveedorMisionReal {
         if self.comando_pruebas.is_empty() { return Err("TESTS_COMMAND_EMPTY".into()); }
         let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
         let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
+        let tarea = crate::contratos::Tarea {
+            repo: self.config.worktree.clone(), copia: repo.clone(), base_commit: base.into(),
+            tarea_id: self.tarea_modulos.as_ref().map(|t| t.tarea_id.clone()).unwrap_or_default(),
+            objetivo: self.objetivo_auditoria.clone(), archivos: archivos_modificados(repo)?,
+        };
+        crate::contratos::exigir_bien(&crate::contratos::modulos().comprobar(&tarea))?;
         // Incluye restos de intentos anteriores, no solo lo cambiado en este ciclo.
         crate::secretos::revisar_archivos(repo, &archivos_modificados(repo)?)?;
         let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
@@ -528,7 +551,25 @@ impl ProveedorMision for ProveedorMisionReal {
         };
         let prompt = prompt_auditor(&self.objetivo_auditoria, archivos, &self.authorized_files, pruebas, &diff_seccion, ciclo);
         let agente = self.auditor.clone();
-        let mut sol = construir_solicitud_rol(&self.config, &agente, RolAgente::Revision, &prompt)?;
+        // Si hay notas o aportes, el auditor trabaja en otra copia sin esos datos.
+        let copia_auditor = match fs::symlink_metadata(self.config.worktree.join(".quimera")) {
+            Ok(_) => {
+                let base = self.base_commit.as_deref().ok_or("AUDITOR_BASE_UNAVAILABLE")?;
+                let ruta = std::env::temp_dir().join(format!("fiber-auditor-{}", Uuid::new_v4()));
+                git_seguro(&self.config.worktree, &["worktree", "add", "--detach", ruta.to_str().ok_or("AUDITOR_PATH_INVALID")?, base])?;
+                let copia = CandidatoTemporal { repo: self.config.worktree.clone(), ruta };
+                if copia.ruta.join(".quimera").symlink_metadata().is_ok() {
+                    return Err("AUDITOR_BASE_RESERVADA: la base contiene datos de módulos".into());
+                }
+                Some(copia)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("AUDITOR_APORTES: {e}")),
+        };
+        let mut config_auditor = self.config.clone();
+        if let Some(copia) = &copia_auditor { config_auditor.worktree = copia.ruta.clone(); }
+        let mut sol = construir_solicitud_rol(&config_auditor, &agente, RolAgente::Revision, &prompt)?;
+        sol.denegadas.push(self.config.worktree.join(".quimera"));
         aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
         let t_ini = self.iniciar_invocacion(&agente, "auditor");

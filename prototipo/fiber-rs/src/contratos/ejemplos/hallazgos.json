@@ -1,0 +1,23 @@
+[
+  {
+    "origen": "cerebro.secretos",
+    "nivel": "bien",
+    "mensaje": "Sin hallazgos en este ejemplo de contrato.",
+    "archivo": null,
+    "linea": null
+  },
+  {
+    "origen": "apps.consola",
+    "nivel": "revisar",
+    "mensaje": "Falta comprobar la consola.",
+    "archivo": null,
+    "linea": null
+  },
+  {
+    "origen": "apps.protegidos",
+    "nivel": "rompe",
+    "mensaje": "Se modificó una prueba protegida.",
+    "archivo": "pruebas/app.ts",
+    "linea": 1
+  }
+]

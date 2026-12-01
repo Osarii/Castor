@@ -7,7 +7,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 pub fn es_basura_del_sistema(ruta: &str) -> bool {
-    Path::new(ruta).file_name().is_some_and(|nombre| nombre == ".DS_Store")
+    crate::contratos::es_reservado(ruta)
+        || Path::new(ruta).file_name().is_some_and(|nombre| nombre == ".DS_Store")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

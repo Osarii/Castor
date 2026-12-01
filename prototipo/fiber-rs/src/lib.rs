@@ -9,6 +9,11 @@ pub mod bridge_inbox;
 pub mod broker;
 pub mod chat;
 pub mod contracts;
+pub mod contratos;
+pub mod cerebro;
+pub mod apps;
+pub mod biblioteca;
+
 pub mod dag;
 pub mod director;
 pub mod evidence;

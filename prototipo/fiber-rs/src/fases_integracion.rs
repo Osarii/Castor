@@ -59,6 +59,11 @@ pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &
         return Err(format!("La rama {rama} cambió después de verificarse; no se integra"));
     }
 
+    let manifiesto: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone())
+        .map_err(|e| format!("MODULOS_MANIFIESTO: {e}"))?;
+    crate::contratos::motor::comprobar_integracion(
+        crate::contratos::motor::tarea(&manifiesto, repo, tid, vec![]), &tip)?;
+
     let mensaje = format!("Integra la fase {tid} ({rama})");
     let fusion = git_seguro(repo, &["-c", "user.name=Quimera Fiber", "-c", "user.email=fiber@local.invalid",
         "merge", "--no-ff", "-m", &mensaje, &rama]);

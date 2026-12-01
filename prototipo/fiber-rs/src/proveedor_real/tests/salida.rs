@@ -1,6 +1,45 @@
 use super::*;
 
     #[test]
+    fn fase0_vacia_conserva_prompt_y_resultado_y_no_entrega_aportes_al_auditor() {
+        struct Captura;
+        impl Aislamiento for Captura {
+            fn nombre(&self) -> &'static str { "contratos-vacios" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let stdout = if sol.programa == "fake-codex" {
+                    let asig = AsignacionMision { id: "tarea".into(), agent: "codex".into(), write_scope: vec!["src/a.js".into()], config: None };
+                    assert_eq!(sol.args.last().unwrap(), &prompt_implementador(&asig, "objetivo", "hazlo"));
+                    fs::write(sol.cwd.join("src/a.js"), "cambio\n").unwrap();
+                    fs::create_dir_all(sol.cwd.join(".quimera/aportes")).unwrap();
+                    fs::write(sol.cwd.join(".quimera/aportes/nota"), "dato-privado-del-modulo").unwrap();
+                    "ok"
+                } else if sol.programa == "fake-test" {
+                    assert!(!sol.cwd.join(".quimera").exists());
+                    "passed=1 failed=0"
+                } else {
+                    let prompt = sol.args.last().unwrap();
+                    assert!(!prompt.contains("dato-privado-del-modulo"));
+                    assert!(!prompt.contains(".quimera/aportes"));
+                    assert!(!sol.cwd.join(".quimera").exists());
+                    assert!(sol.denegadas.iter().any(|p| p.ends_with(".quimera")));
+                    r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#
+                };
+                Ok(SalidaAislada { exit_code: 0, stdout: stdout.into(), stderr: String::new() })
+            }
+        }
+        let (cfg, base, dir) = cfg_con_repo();
+        let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Captura), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base, vec!["**".into()]);
+        let asig = AsignacionMision { id: "tarea".into(), agent: "codex".into(), write_scope: vec!["src/a.js".into()], config: None };
+        let salida = proveedor.implementar(&asig, "objetivo", "hazlo", 0).unwrap();
+        assert_eq!(salida.archivos_modificados, ["src/a.js"]); assert_eq!(salida.exit_code, 0);
+        let pruebas = proveedor.correr_pruebas(&salida.archivos_modificados).unwrap();
+        assert!(pruebas.ok); assert_eq!((pruebas.passed, pruebas.failed), (1, 0));
+        assert_eq!(proveedor.auditar(&salida.archivos_modificados, &pruebas, 0).unwrap().verdict, VeredictoAuditoria::Pass);
+        drop(proveedor); fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn textos_jsonl_conserva_prioridad_inversa_y_arma_deltas() {
         let stdout = concat!(
             "{\"item\":{\"text\":\"primero\"}}\n",

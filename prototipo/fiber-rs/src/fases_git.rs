@@ -74,7 +74,11 @@ impl FaseWorktree {
     /// Registra en la rama de la fase lo que dejó el agente y devuelve el SHA del commit.
     pub fn confirmar(&self, mensaje: &str) -> Result<String, String> {
         let wt = self.ruta();
-        git_seguro(wt, &["add", "-A"])?;
+        git_seguro(wt, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**"])?;
+        let reservados = git_seguro(wt, &["diff", "--cached", "--name-only", "-z"])?;
+        if reservados.split_terminator('\0').any(crate::contratos::es_reservado) {
+            return Err("MODULOS_RESERVADO: .quimera/ nunca se confirma".into());
+        }
         let mut args: Vec<&str> = IDENTIDAD.to_vec();
         args.extend(["commit", "--allow-empty", "-m", mensaje]);
         git_seguro(wt, &args)?;

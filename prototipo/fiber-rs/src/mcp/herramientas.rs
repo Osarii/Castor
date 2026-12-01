@@ -7,7 +7,7 @@ pub(super) fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type":"object","properties":props,"required":required,"additionalProperties":false})
 }
 pub(super) fn herramientas() -> Vec<Value> {
-    vec![
+    let mut lista = vec![
         herramienta(
             "objetivos_listar",
             "Lista objetivos y estado de tareas.",
@@ -115,6 +115,8 @@ pub(super) fn herramientas() -> Vec<Value> {
         herramienta("ui_tecla", "Envía una tecla o combinación de hasta cuatro modificadores (Control/Ctrl, Meta/Cmd/⌘, Shift, Alt) y una tecla permitida; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"tecla":{"type":"string","minLength":1,"maxLength":32}}), &["tecla"])),
         herramienta("ui_esperar", "Espera texto visible hasta timeout_ms (1..=30000); requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"texto":{"type":"string","minLength":1,"maxLength":1000},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000}}), &["texto"])),
         herramienta("ui_texto", "Lee el texto visible de la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
-    ]
+    ];
+    lista.extend(crate::contratos::mcp::herramientas());
+    lista
 }
 

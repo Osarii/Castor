@@ -59,7 +59,11 @@ pub fn preparar_carpeta(ruta: &Path) -> Result<Value, String> {
     if !ruta.join(".git").exists() {
         git_seguro(ruta, &["init", "-b", "main"])?;
     }
-    git_seguro(ruta, &["add", "-A"])?;
+    git_seguro(ruta, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**"])?;
+    let preparados = git_seguro(ruta, &["diff", "--cached", "--name-only", "-z"])?;
+    if preparados.split_terminator('\0').any(crate::contratos::es_reservado) {
+        return Err("MODULOS_RESERVADO: .quimera/ nunca se confirma".into());
+    }
     if git_seguro(ruta, &["status", "--porcelain"])?.is_empty() {
         return Err("No hay archivos que guardar: la carpeta solo tiene carpetas vacías. Agrega al menos un archivo.".into());
     }

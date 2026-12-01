@@ -39,7 +39,7 @@ pub fn patron_valido(patron: &str) -> bool {
     if patron == "**" { return true; }
     let ruta = patron.strip_suffix("/**").or_else(|| patron.strip_suffix("/*"))
         .or_else(|| patron.strip_suffix('/')).unwrap_or(patron);
-    ruta_relativa_valida(ruta) && !es_ruta_protegida(ruta)
+    ruta_relativa_valida(ruta) && !es_ruta_protegida(ruta) && !crate::contratos::es_reservado(ruta)
 }
 
 /// Resuelve una ruta concreta sin seguir enlaces, incluidos destinos aún no creados.
@@ -63,7 +63,7 @@ pub fn ruta_segura(raiz: &std::path::Path, relativa: &str) -> Result<std::path::
 pub fn coincide_alcance(ruta: &str, patron: &str) -> bool {
     let r = ruta;
     let p = patron;
-    if !ruta_relativa_valida(r) || es_ruta_protegida(r) || !patron_valido(p) {
+    if crate::contratos::es_reservado(r) || !ruta_relativa_valida(r) || es_ruta_protegida(r) || !patron_valido(p) {
         return false;
     }
     if p == "**" { return true; }
@@ -94,6 +94,7 @@ pub fn auditar_alcance(archivos_modificados: &[String], write_scope: &[String]) 
 
     for archivo in archivos_modificados {
         let norm = archivo.as_str();
+        if ruta_relativa_valida(norm) && crate::contratos::es_reservado(norm) { continue; }
         if !ruta_relativa_valida(norm) {
             violations.push(ViolacionAlcance {
                 path: archivo.clone(),

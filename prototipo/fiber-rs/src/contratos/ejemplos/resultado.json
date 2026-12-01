@@ -1,0 +1,14 @@
+{
+  "tarea_id": "tarea-1",
+  "paso": false,
+  "resumen": "Hace falta revisión.",
+  "hallazgos": [
+    {
+      "origen": "apps.consola",
+      "nivel": "revisar",
+      "mensaje": "No se pudo comprobar.",
+      "archivo": null,
+      "linea": null
+    }
+  ]
+}

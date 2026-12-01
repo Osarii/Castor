@@ -13,6 +13,8 @@ export const pestanasProyecto: { id: PestanaProyecto; titulo: string }[] = [
 export const panelesCuotas = [{ id: 'cuotas', nombre: 'Cuotas por cuenta', icono: 'onda' }] as const;
 // Solo funciones: importar el registro no monta vistas ni inicia sus servicios.
 export const cargadoresPaneles = {
+  cerebro: () => import('./cerebro/Panel.svelte'),
+  apps: () => import('./apps/Panel.svelte'),
   automatizaciones: () => import('./automatizaciones/Automatizaciones.svelte'),
   terminal: () => import('./terminal/TerminalPanel.svelte'),
   inspector: () => import('./inspector/PanelInspector.svelte'),
@@ -21,6 +23,8 @@ export const cargadoresPaneles = {
   cuotas: () => import('./cuotas/PanelCuotas.svelte'),
 };
 export const mensajesPaneles: Record<keyof typeof cargadoresPaneles, readonly [string, string]> = {
+  cerebro: ['Abriendo Cerebro…', 'No se pudo abrir Cerebro.'],
+  apps: ['Abriendo Apps…', 'No se pudo abrir Apps.'],
   automatizaciones: ['Abriendo automatizaciones…', 'No se pudieron abrir las automatizaciones.'],
   terminal: ['Abriendo terminales…', 'No se pudieron abrir las terminales.'],
   inspector: ['Abriendo inspector…', 'No se pudo abrir el inspector.'],
@@ -33,6 +37,8 @@ export const herramientasAsistente = [
 ] as const;
 
 export const panelesHerramientas = [
+  { id: 'cerebro', nombre: 'Cerebro', icono: 'nodo' },
+  { id: 'apps', nombre: 'Apps', icono: 'ventanas' },
   { id: 'automatizaciones', nombre: 'Automatizaciones', icono: 'reloj' },
   { id: 'terminal', nombre: 'Terminales', icono: 'portatil' },
   { id: 'inspector', nombre: 'Inspector', icono: 'codigo' },

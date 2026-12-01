@@ -486,6 +486,7 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.authorized_files.clone(),
         )
         .con_objetivo_auditoria(&manifiesto.objective)
+        .con_tarea_modulos(crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id, vec![]))
         .con_auditor(manifiesto.agente_auditor())
         .con_turno(manifiesto.turno.clone())
         .con_config_auditor(manifiesto.auditor_config.clone());
@@ -499,16 +500,29 @@ impl EjecutorMision for EjecutorAgentes {
             (Some(_), None) => Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".to_string()),
             (None, _) => Ok(ejecutar_mision_s0(&manifiesto, &proveedor)),
         };
-        let (mut res, cierre) = if es_fase {
-            proveedor.envolver_preparacion(&self.config.worktree, true, mision)?
+        let resultado_mision = if es_fase {
+            proveedor.envolver_preparacion(&self.config.worktree, true, mision)
         } else {
-            (mision()?, Default::default())
+            mision().map(|r| (r, Default::default()))
+        };
+        let (mut res, cierre) = match resultado_mision {
+            Ok(r) => r,
+            Err(e) => {
+                let t = crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id, vec![]);
+                let r = crate::contratos::ResultadoTarea { tarea_id: run_id.into(), paso: false,
+                    resumen: e.clone(), hallazgos: vec![] };
+                let h = crate::contratos::modulos().al_terminar(&t, &r);
+                return Err(match crate::contratos::exigir_bien(&h) { Ok(()) => e, Err(h) => format!("{e}; {h}") });
+            }
         };
         if let Some(motivo) = cierre.arbol_alterado {
             res.status = "FAILED".into();
             res.reason = "LIMPIEZA_INTEGRIDAD".into();
             res.error = Some(motivo);
         }
+        let tarea_modulos = crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id,
+            crate::safe_git::archivos_modificados(&self.config.worktree)?);
+        crate::contratos::motor::terminar(&tarea_modulos, &mut res);
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
         let dictamen = proveedor.ultimo_dictamen().unwrap_or_else(|| json!({
             "audit_findings": [], "audit_raw_verdict": null, "audit_response_excerpt": "",

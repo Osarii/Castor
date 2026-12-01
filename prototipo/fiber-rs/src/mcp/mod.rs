@@ -411,7 +411,8 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
         }
         "captura_pantalla" => capturar(data, &args),
         "ui_snapshot" | "ui_click" | "ui_escribir" | "ui_tecla" | "ui_esperar" | "ui_texto" => ui_llamar(data, name, &args),
-        _ => Err(format!("Herramienta desconocida: {name}")),
+        _ => crate::contratos::mcp::llamar(data, name, args)
+            .unwrap_or_else(|| Err(format!("Herramienta desconocida: {name}"))),
     }
 }
 

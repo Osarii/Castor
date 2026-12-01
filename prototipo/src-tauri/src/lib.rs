@@ -2,6 +2,10 @@ mod internet;
 mod internet_policy;
 mod auth_github;
 mod skills;
+mod cerebro;
+mod apps;
+mod biblioteca;
+
 mod browser_lifecycle;
 mod capture_export;
 mod design;
@@ -163,6 +167,9 @@ pub fn run() {
             escucha::hashear_clave_seguimiento,
             escucha::validar_adjuntos_escucha,
             escucha::preparar_propuesta_mision,
+            cerebro::cerebro,
+            apps::apps,
+            biblioteca::biblioteca,
             objetivos::objetivos,
             entrega_pr::entrega_pr,
             objetivos::fase_evidencia,

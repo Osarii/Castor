@@ -1,0 +1,10 @@
+{
+  "repo": "/proyecto",
+  "copia": "/copia",
+  "base_commit": "0000000000000000000000000000000000000000",
+  "tarea_id": "tarea-1",
+  "objetivo": "Comprobar contratos",
+  "archivos": [
+    "src/app.ts"
+  ]
+}
