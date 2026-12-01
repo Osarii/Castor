@@ -201,7 +201,7 @@
     display: grid;
     place-items: center;
     position: relative;
-    transition: transform 0.15s, background-color 0.2s;
+    transition:transform 0.15s;
   }
   .rec-btn:active { transform: scale(0.96); }
   .rec-btn::after {

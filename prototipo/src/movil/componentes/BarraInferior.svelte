@@ -73,7 +73,7 @@
     gap: 3px;
     font-size: 0.75rem;
     font-weight: 500;
-    transition: background-color 0.16s, color 0.16s;
+    transition:none;
   }
   .tab-inf:hover { background: var(--hover); color: var(--txt); }
   .tab-inf.activa {

@@ -295,7 +295,7 @@
     background: var(--panel);
     border: 1px solid var(--linea);
     overflow: hidden;
-    transition: border-color 0.16s, background-color 0.16s;
+    transition:none;
   }
   .fila:hover { border-color: var(--linea2); }
   .fila-btn {

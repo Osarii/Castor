@@ -71,7 +71,7 @@
   border: 1px solid var(--linea2);
   font-weight: 600;
   font-size: 0.84375rem;
-  transition: background-color 0.16s, border-color 0.16s;
+  transition:none;
 }
 
 .trab-sec:hover { background: var(--hover); border-color: var(--linea2); }

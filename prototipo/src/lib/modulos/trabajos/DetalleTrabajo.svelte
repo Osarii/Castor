@@ -419,7 +419,7 @@
     color: var(--txt);
     font-size: 0.75rem;
     font-weight: 600;
-    transition: background-color 0.15s, border-color 0.15s;
+    transition:none;
   }
   .btn-persistente:hover {
     background: var(--hover);

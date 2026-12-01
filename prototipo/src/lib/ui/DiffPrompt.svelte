@@ -262,7 +262,7 @@
     font-size: var(--f-sec);
     font-weight: 600;
     color: var(--txt3);
-    transition: background-color var(--t-rapido), color var(--t-rapido);
+    transition:none;
   }
 
   .seg-btn:hover {

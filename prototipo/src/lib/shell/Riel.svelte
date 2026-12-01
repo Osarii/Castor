@@ -26,7 +26,7 @@
   .riel { display:flex; flex-direction:column; align-self:center; height:fit-content; max-height:100%; gap:12px; padding:12px 7px; background:var(--riel); border:1px solid var(--linea2); border-radius:16px; box-shadow:var(--sombra-ventana); min-height:0; color:var(--sidebar-texto); }
   .dock-title { padding:0 4px; font-size:.6875rem; font-weight:650; color:var(--txt3); text-align:left; }
   .accesos { display:flex; flex-direction:column; gap:5px; flex:1; min-height:0; overflow:auto; }
-  .riel button { position:relative; display:flex; align-items:center; gap:9px; width:100%; min-height:46px; padding:8px 10px; border:1px solid transparent; border-radius:9px; color:inherit; font-size: 0.8125rem; text-align:left; transition:background-color var(--t-rapido),color var(--t-rapido); }
+  .riel button { position:relative; display:flex; align-items:center; gap:9px; width:100%; min-height:46px; padding:8px 10px; border:1px solid transparent; border-radius:9px; color:inherit; font-size: 0.8125rem; text-align:left; transition:none; }
   .riel button:hover { background:var(--hover); color:var(--txt); }
   .riel button.on { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--focus-line); font-weight:650; }
 

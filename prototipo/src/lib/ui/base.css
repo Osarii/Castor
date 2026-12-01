@@ -99,10 +99,10 @@ kbd, .tecla {
 .esqueleto i {
   display: block; height: var(--h-fila); border-radius: var(--r-control);
   background: linear-gradient(90deg, var(--hover), color-mix(in srgb, var(--txt3) 14%, transparent), var(--hover));
-  background-size: 200% 100%; animation: brillo 1.4s ease-in-out infinite;
+  animation: brillo 1.4s ease-in-out infinite;
 }
 .esqueleto i:nth-child(2) { width: 82%; } .esqueleto i:nth-child(3) { width: 64%; }
-@keyframes brillo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes brillo { from { opacity:.45; } to { opacity:1; } }
 .banda { display: flex; align-items: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--txt); font-size: var(--f-sec); animation: entrar var(--t-medio) var(--e-out) both; }
 .banda > .ic { color: var(--rojo); }
 .banda.aviso { border-color: color-mix(in srgb, var(--atn) 25%, transparent); } .banda.aviso > .ic { color: var(--atn); }
@@ -119,7 +119,7 @@ kbd, .tecla {
 /* ---------- Fila de lista ---------- */
 .filas { display: grid; }
 .fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; border-radius: var(--r-panel); }
-.fila-lista { transition: background-color var(--t-rapido); }
+.fila-lista { transition:none; }
 .fila-lista:hover { background: var(--hover); box-shadow: 0 0 0 1px var(--linea) inset; }
 .fila-lista .t { min-width: 0; display: grid; gap: 1px; }
 .fila-lista .t strong, .fila-lista .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

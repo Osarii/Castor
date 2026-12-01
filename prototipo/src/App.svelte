@@ -22,7 +22,6 @@
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import EntradaAsistente from '$lib/modulos/asistente/EntradaAsistente.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import Diagnostico from '$lib/diag/Diagnostico.svelte';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { tareasUI } from '$lib/estado/tareas.svelte';
   import { escritorio } from '$lib/shell/escritorio.svelte';
@@ -162,7 +161,7 @@
     <Recorrido />
   </div>
 {/if}
-{#if diag}<Diagnostico />{/if}
+{#if diag}{#await import('$lib/diag/Diagnostico.svelte') then modulo}<modulo.default />{/await}{/if}
 
 <style>
   .avisos-flotantes{position:fixed;right:1rem;bottom:calc(var(--borde-barra-inferior,72px) + 3.5rem);max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 4rem);overflow:auto;width:min(360px,calc(100vw - 2rem));z-index:50;display:grid;gap:.75rem}

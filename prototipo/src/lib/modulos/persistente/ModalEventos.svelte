@@ -152,8 +152,8 @@
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.65);
-    backdrop-filter: var(--blur, blur(12px));
-    -webkit-backdrop-filter: var(--blur, blur(12px));
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
     display: grid;
     place-items: center;
     padding: 20px;

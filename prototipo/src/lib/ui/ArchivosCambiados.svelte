@@ -233,7 +233,7 @@
     padding: 5px 8px;
     border-radius: var(--r-panel);
     text-align: left;
-    transition: background-color var(--t-rapido);
+    transition:none;
   }
 
   .fila:hover {

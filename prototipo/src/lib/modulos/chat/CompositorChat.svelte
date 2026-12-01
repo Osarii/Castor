@@ -113,7 +113,7 @@
     box-shadow: inset 0 0 0 1px var(--linea);
     color: var(--txt2);
     font-size: 0.75rem;
-    transition: background-color 0.2s, color 0.2s;
+    transition:none;
   }
   .chip:hover {
     background: var(--linea2);

@@ -156,7 +156,7 @@
     justify-items: center;
     align-content: center;
     gap: 2px;
-    transition: border-color 0.16s, background-color 0.16s;
+    transition:none;
   }
   .cifra:hover { border-color: var(--linea2); background: var(--hover); }
   .cifra b { font-size: 1.625rem; font-weight: 700; line-height: 1.05; color: var(--t-punt); font-variant-numeric: tabular-nums; }
@@ -210,7 +210,7 @@
     text-align: left;
     display: grid;
     gap: 4px;
-    transition: border-color 0.16s, background-color 0.16s;
+    transition:none;
   }
   .retomar-btn:hover { border-color: var(--linea2); background: var(--hover); }
   .retomar-top { display: flex; align-items: center; gap: 8px; }

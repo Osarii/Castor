@@ -24,7 +24,7 @@
 
 <style>
   .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--panel); margin-bottom: 14px; }
-  .seg button { padding: 5px 12px; border-radius: 9px; color: var(--txt2); font-size: 0.78125rem; transition: background-color 0.2s; }
+  .seg button { padding: 5px 12px; border-radius: 9px; color: var(--txt2); font-size: 0.78125rem; transition:none; }
   .seg button[aria-pressed='true'] { background: var(--panel); color: var(--txt); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
   .chat { display: flex; flex-direction: column; gap: 10px; }
   .msj { max-width: 72%; padding: 10px 14px; border-radius: 16px; transition: opacity var(--t-medio); }

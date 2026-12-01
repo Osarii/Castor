@@ -226,9 +226,7 @@
   color: var(--txt);
 }
 .design-workspace button {
-  transition:
-    background 0.12s,
-    border-color 0.12s;
+  transition:none;
   font-size: 0.75rem;
 }
 .design-workspace button:not(:disabled):hover {
