@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { cargar, activar, borrar } from './servicio';
-  import { etiquetas, filtrar, tipos, type Memoria } from './modelo';
+  import { caducidad, etiquetas, filtrar, tipos, type Memoria } from './modelo';
   let { repo }: { repo: string } = $props();
   let memoria = $state<Memoria | null>(null);
   let ocupado = $state(false);
@@ -29,6 +29,7 @@
 {#if memoria}
   <p role="status">{memoria.activo ? 'Memoria activa: las próximas invocaciones reciben las notas relacionadas.' : 'Memoria desactivada: las notas guardadas se conservan y no se entregan a los agentes.'}</p>
   <p class="ayuda">Solo información, nunca órdenes. Las notas se recogen al terminar cada tarea. Las preguntas no pausan el trabajo.</p>
+  <p class="ayuda">Con la memoria activa, los fallos de pruebas y auditoría dejan lecciones automáticas, sin consultar modelos. Se comparten con el reintento y las tareas relacionadas y caducan a los 30 días.</p>
   <div class="filtros">
     <label>Buscar en las notas<input type="search" bind:value={busqueda} placeholder="Texto, tarea o archivo" /></label>
     <label>Tipo<select bind:value={tipo}><option value="">Todos</option>{#each tipos as t}<option value={t}>{etiquetas[t]}</option>{/each}</select></label>
@@ -41,10 +42,11 @@
         <h3>{etiquetas[nota.tipo] ?? nota.tipo}</h3>
         <p class="texto">{nota.texto}</p>
         <p class="ayuda">Tarea: {nota.tarea}</p>
+        {#if nota.caduca}<p class="ayuda">Lección automática · Caduca el {caducidad(nota.caduca)}</p>{/if}
         {#if nota.archivos.length}<p class="ayuda">Archivos: {nota.archivos.join(', ')}</p>{/if}
         {#if confirmar === nota.id}
-          <div class="acciones"><span>¿Borrar esta nota?</span><button disabled={ocupado} onclick={() => { void ejecutar(() => borrar(repo, nota.id)); confirmar = ''; }}>Sí, borrar</button><button onclick={() => confirmar = ''}>Cancelar</button></div>
-        {:else}<button disabled={ocupado} aria-label={`Borrar ${etiquetas[nota.tipo] ?? nota.tipo}: ${nota.texto.slice(0, 60)}`} onclick={() => confirmar = nota.id}>Borrar nota</button>{/if}
+          <div class="acciones"><span>{nota.caduca ? '¿Olvidar esta lección?' : '¿Borrar esta nota?'}</span><button disabled={ocupado} onclick={() => { void ejecutar(() => borrar(repo, nota.id)); confirmar = ''; }}>{nota.caduca ? 'Sí, olvidar' : 'Sí, borrar'}</button><button onclick={() => confirmar = ''}>Cancelar</button></div>
+        {:else}<button disabled={ocupado} aria-label={`${nota.caduca ? 'Olvidar' : 'Borrar'} ${etiquetas[nota.tipo] ?? nota.tipo}: ${nota.texto.slice(0, 60)}`} onclick={() => confirmar = nota.id}>{nota.caduca ? 'Olvidar lección' : 'Borrar nota'}</button>{/if}
       </li>
     {/each}
   </ul>

@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::{cell::RefCell, path::{Path, PathBuf}};
 mod almacen;
 mod notas;
+pub(crate) mod lecciones;
 pub struct Cerebro;
 // No hay comprobaciones del candidato: activar esto crearía worktrees innecesarios.
 pub const ACTIVO: bool = false;

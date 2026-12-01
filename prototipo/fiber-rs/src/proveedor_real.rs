@@ -480,6 +480,7 @@ impl ProveedorMision for ProveedorMisionReal {
     }
 
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+        let resultado = (|| {
         self.verificar_no_cancelado()?;
         let base = self
             .base_commit
@@ -520,6 +521,9 @@ impl ProveedorMision for ProveedorMisionReal {
         let (mut pruebas, cierre) = self.envolver_preparacion(&candidato.ruta, false, || self.probar_candidato(repo, &candidato.ruta, archivos))?;
         if let Some(e) = cierre.error_limpieza { pruebas.output.push_str(&format!("\nLimpieza: {e}")); }
         Ok(pruebas)
+        })();
+        crate::cerebro::lecciones::pruebas(self.tarea_modulos.as_ref(), archivos, &resultado)?;
+        resultado
     }
 
     fn auditar(
@@ -528,6 +532,7 @@ impl ProveedorMision for ProveedorMisionReal {
         pruebas: &ResultadoPruebasAisladas,
         ciclo: u32,
     ) -> Result<RespuestaAuditor, String> {
+        let resultado = (|| {
         self.verificar_no_cancelado()?;
         let (diff_seccion, diff_truncado, diff_caracteres) = if let Some(ref base) = self.base_commit {
             let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
@@ -602,6 +607,9 @@ impl ProveedorMision for ProveedorMisionReal {
         let verdict = verdict?;
         if let Some(respuesta) = bloquear_pass_diff_truncado(verdict, diff_truncado, diff_caracteres) { return Ok(respuesta); }
         Ok(RespuestaAuditor { verdict, findings })
+        })();
+        crate::cerebro::lecciones::auditoria(self.tarea_modulos.as_ref(), archivos, &resultado)?;
+        resultado
     }
 }
 

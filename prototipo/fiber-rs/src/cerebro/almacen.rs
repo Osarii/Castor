@@ -35,6 +35,7 @@ pub fn leer(data: &Path, ruta: &Path) -> Result<Documento, String> {
     let mut d: Documento = serde_json::from_slice(&leer_limitado(ruta, MAX_ARCHIVO)?).map_err(|_| "Memoria dañada; se conserva el archivo")?;
     if d.version != 1 || d.notas.len() > MAX_NOTAS { return Err("Versión o tamaño de memoria incompatible".into()); }
     for n in &mut d.notas { n.validar()?; n.redactar(); n.validar()?; }
+    d.notas.retain(|n| n.caduca.is_none_or(|c| c > super::lecciones::ahora()));
     Ok(d)
 }
 pub fn cambiar(data: &Path, ruta: &Path, f: impl FnOnce(&mut Documento) -> Result<(), String>) -> Result<Documento, String> {

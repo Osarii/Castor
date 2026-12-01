@@ -11,3 +11,13 @@ test('filtra por tipo, texto, tarea y archivo sin cambiar el orden guardado', ()
   expect(filtrar(notas, 'avance', 'tarea-dos')).toEqual([]);
   expect(notas[0].id).toBe('1');
 });
+test('oculta lecciones caducadas sin ocultar notas anteriores ni mutarlas', () => {
+  const notas: Nota[] = [
+    { id: '1', tipo: 'leccion', texto: 'Fallo de pruebas', tarea: 'uno', archivos: [], caduca: 100 },
+    { id: '2', tipo: 'leccion', texto: 'Fallo de auditoría', tarea: 'dos', archivos: [], caduca: 101 },
+    { id: '3', tipo: 'decision', texto: 'Nota anterior', tarea: 'tres', archivos: [] },
+  ];
+  expect(filtrar(notas, '', '', 100).map(n => n.id)).toEqual(['3', '2']);
+  expect(filtrar(notas, 'leccion', 'auditoría', 100).map(n => n.id)).toEqual(['2']);
+  expect(notas).toHaveLength(3);
+});
