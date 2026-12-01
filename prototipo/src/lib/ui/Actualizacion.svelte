@@ -259,7 +259,7 @@
     padding: 0.25rem 0.625rem;
     border-radius: 0.25rem;
     cursor: pointer;
-    transition: background-color 0.15s ease;
+    transition:none;
   }
 
   .btn-accion:hover {

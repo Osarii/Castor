@@ -1,13 +1,33 @@
 import { cubicOut } from 'svelte/easing';
-import { slide } from 'svelte/transition';
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
 
-/** Anima también el espacio que ocupa; Svelte revierte desde el progreso actual. */
-export function desplegar(elemento: Element) {
-  return slide(elemento, {
+/** El layout cambia al montar/desmontar; el plegado visual no vuelve a medirlo. */
+export function desplegar(elemento: HTMLElement) {
+  const grupo = elemento.parentElement!.parentElement!;
+  const cabecera = grupo.querySelector<HTMLElement>('.plegar-barra')!;
+  const superficie = grupo.querySelector<HTMLElement>('.superficie-plegado')!;
+  const alto = elemento.offsetHeight;
+  const total = grupo.offsetHeight;
+  // Evitar que la transición de hover persiga cada posición del plegado.
+  cabecera.style.transition = 'none';
+  return {
     duration: movimientoReducido() ? 0 : parseFloat(getComputedStyle(elemento).getPropertyValue('--t-acordeon')),
     easing: cubicOut,
-  });
+    css: (t: number) => `opacity:${t};transform:scaleY(${t});transform-origin:bottom`,
+    // Svelte entrega el mismo progreso al invertir; solo dos escrituras, sin lecturas por cuadro.
+    tick: (t: number) => {
+      cabecera.style.transform = t === 1 ? '' : `translateY(${alto * (1 - t)}px)`;
+      superficie.style.transform = t === 1 ? '' : `scaleY(${total ? (total - alto * (1 - t)) / total : 1})`;
+    },
+  };
+}
+
+export function terminarDespliegue(elemento: HTMLElement) {
+  const grupo = elemento.parentElement!.parentElement!;
+  grupo.querySelector<HTMLElement>('.plegar-barra')!.style.transition = '';
+  for (const selector of ['.plegar-barra', '.superficie-plegado']) {
+    grupo.querySelector<HTMLElement>(selector)!.style.transform = '';
+  }
 }
 
 /** cubicOut equivale a --e-out; se mide el estilo solo al comenzar, nunca por cuadro. */

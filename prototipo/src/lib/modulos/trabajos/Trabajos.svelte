@@ -267,7 +267,7 @@
     gap: 3px;
     font-size: 0.71875rem;
     font-weight: 500;
-    transition: background-color 0.16s, color 0.16s;
+    transition:none;
   }
   .tab-btn:hover { background: var(--hover); color: var(--txt); }
   .tab-btn.activa {
@@ -312,7 +312,7 @@
     padding: 18px;
     box-shadow: var(--sombra-panel);
   }
-  .indice::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: var(--blur, blur(12px)); }
+  .indice::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter:none; }
   .indice-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .indice-cab h2 { font-size: 1rem; }
   .indice-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }

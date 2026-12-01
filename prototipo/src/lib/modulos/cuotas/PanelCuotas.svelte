@@ -37,7 +37,7 @@
 </section>
 
 <style>
-  section { display:grid; gap:10px; min-width:0; padding:12px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--cuotas-fondo,var(--panel)); backdrop-filter:var(--glass-filter,none); -webkit-backdrop-filter:var(--glass-filter,none); }
+  section { display:grid; gap:10px; min-width:0; padding:12px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--cuotas-fondo,var(--panel)); backdrop-filter:none; -webkit-backdrop-filter:none; }
   header { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   h2,h3,p { margin:0; } h2 { font-size:1rem; }
   h3 { display:flex; align-items:center; gap:8px; font-size:var(--f-sec); margin-bottom:8px; overflow-wrap:anywhere; }

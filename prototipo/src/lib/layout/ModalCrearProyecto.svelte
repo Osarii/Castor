@@ -156,8 +156,8 @@
     inset: 0;
     z-index: 50;
     background: rgba(0, 0, 0, 0.65);
-    backdrop-filter: var(--blur, blur(12px));
-    -webkit-backdrop-filter: var(--blur, blur(12px));
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
     animation:none;
   }
   .modal-caja {
@@ -209,7 +209,7 @@
     background: var(--campo);
     color: var(--txt2);
     border: 1px solid var(--linea);
-    transition: background-color 0.2s, color 0.2s;
+    transition:none;
   }
   .btn-cerrar:hover:not(:disabled) {
     background: var(--hover);
@@ -244,7 +244,7 @@
     font-size: 0.84375rem;
     font-weight: 400;
     outline: none;
-    transition: border-color var(--t-medio);
+    transition:none;
   }
   .campo input:focus {
     border-color: var(--pri-t);
@@ -291,7 +291,7 @@
     font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.2s, opacity 0.2s;
+    transition:opacity 0.2s;
   }
   .btn-sec {
     background: var(--campo);

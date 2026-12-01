@@ -67,7 +67,8 @@ for (const [i, tema, base] of [[0, 'oscuro', tokensOscuro], [1, 'claro', tokensC
 test('ambos temas reciben tinte y el marco móvil no necesita desenfoque', async () => {
   expect(bloques[1][1]).toContain(":root[data-theme='light']:not([data-solido]):not(.solido)");
   expect(bloques[1][1]).toContain(":root[data-tema='claro']:not([data-solido]):not(.solido)");
-  expect(css.match(/--glass-filter:blur\(10px\)/g)).toHaveLength(2);
+  expect(css.match(/--glass-filter:none/g)).toHaveLength(2);
+  expect(css).not.toMatch(/backdrop-filter:\s*(?:var|blur)\([^;{}]+\);/);
   const ventana = await Bun.file(new URL('../shell/VentanaEscritorio.svelte', import.meta.url)).text();
   const marco = ventana.match(/\.cristal \{([^}]+)\}/)?.[1] ?? '';
   expect(marco).toContain('background:var(--centro)');

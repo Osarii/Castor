@@ -804,7 +804,7 @@
     display: grid;
     gap: 8px;
     text-align: left;
-    transition: border-color 0.15s, background-color 0.15s;
+    transition:none;
   }
   .tarjeta-obj:hover {
     border-color: var(--linea2);
