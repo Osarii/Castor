@@ -1,9 +1,11 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
   import CatalogoBiblioteca from './CatalogoBiblioteca.svelte';
+  import EmpresasBiblioteca from './EmpresasBiblioteca.svelte';
   import ExploradorGithub from './ExploradorGithub.svelte';
+  import RankingsBiblioteca from './RankingsBiblioteca.svelte';
 
-  type SeccionPanel = 'catalogo' | 'github';
+  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'github';
   let seccion = $state<SeccionPanel>('catalogo');
 </script>
 
@@ -12,12 +14,13 @@
     <div class="intro">
       <h2>Skills y plugins</h2>
       <p>
-        Explora el catálogo completo de skills, agentes, comandos, MCPs, plugins, ajustes, hooks y mods,
+        Explora el catálogo completo, consulta rankings de tendencia y colecciones por empresa,
         o busca repositorios públicos directamente en GitHub.
       </p>
     </div>
     <nav class="modos" aria-label="Origen de exploración">
       <button
+        type="button"
         class="b"
         aria-pressed={seccion === 'catalogo'}
         onclick={() => { seccion = 'catalogo'; }}
@@ -26,6 +29,25 @@
         Catálogo completo
       </button>
       <button
+        type="button"
+        class="b"
+        aria-pressed={seccion === 'rankings'}
+        onclick={() => { seccion = 'rankings'; }}
+      >
+        <Icono nombre="onda" />
+        Rankings
+      </button>
+      <button
+        type="button"
+        class="b"
+        aria-pressed={seccion === 'empresas'}
+        onclick={() => { seccion = 'empresas'; }}
+      >
+        <Icono nombre="maletin" />
+        Por empresa
+      </button>
+      <button
+        type="button"
         class="b"
         aria-pressed={seccion === 'github'}
         onclick={() => { seccion = 'github'; }}
@@ -38,6 +60,10 @@
 
   {#if seccion === 'catalogo'}
     <CatalogoBiblioteca alIrAGithub={() => { seccion = 'github'; }} />
+  {:else if seccion === 'rankings'}
+    <RankingsBiblioteca alIrAGithub={() => { seccion = 'github'; }} />
+  {:else if seccion === 'empresas'}
+    <EmpresasBiblioteca alIrAGithub={() => { seccion = 'github'; }} />
   {:else}
     <ExploradorGithub />
   {/if}

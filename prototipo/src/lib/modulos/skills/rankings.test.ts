@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { parse } from 'svelte/compiler';
 import {
   NOTA_ALCANCE_CIFRAS,
   etiquetaFuente,
@@ -27,6 +28,12 @@ import {
   type ResumenEmpresa,
 } from './rankingsModelo';
 import { crearServicioRankings } from './rankingsServicio';
+import {
+  esErrorSinConexion,
+  iconoListaRanking,
+  inicialesEmpresa,
+  tiposFiltroRanking,
+} from './rankingsUi';
 
 const itemA: ElementoRanking = {
   posicion: 1,
@@ -294,4 +301,52 @@ test('servicio diferido no invoca al crearse y delega acciones de rankings y emp
   ]);
 
   await expect(servicio.obtenerDetalleEmpresa('../malo')).rejects.toThrow('Selecciona una empresa válida.');
+});
+
+test('utilidades de interfaz L2 generan iniciales sin logos, ordenan tipos y detectan estado sin conexión', () => {
+  expect(inicialesEmpresa('Anthropic')).toBe('AN');
+  expect(inicialesEmpresa('Vercel Comunidad')).toBe('VC');
+  expect(inicialesEmpresa('claude-code')).toBe('CC');
+  expect(inicialesEmpresa('   ')).toBe('?');
+
+  expect(iconoListaRanking('dia')).toBe('fijar');
+  expect(iconoListaRanking('semana')).toBe('cal');
+  expect(iconoListaRanking('subida')).toBe('onda');
+  expect(iconoListaRanking('instalados')).toBe('descargar');
+
+  expect(tiposFiltroRanking(['mcps', 'skills', 'agents'])).toEqual([
+    { id: 'skills', nombre: 'Skills' },
+    { id: 'agents', nombre: 'Agentes' },
+    { id: 'mcps', nombre: 'MCPs' },
+  ]);
+
+  expect(esErrorSinConexion('Error cualquiera', true)).toBe(true);
+  expect(esErrorSinConexion('Sin conexión con aitmpl.com', false)).toBe(true);
+  expect(esErrorSinConexion('No se pudo conectar al servidor', false)).toBe(true);
+  expect(esErrorSinConexion('Formato inesperado', false)).toBe(false);
+});
+
+test('componentes de rankings y empresas son Svelte 5 válidos, sin logos, sin HTML inseguro y solo con tokens', async () => {
+  const archivos = [
+    './Skills.svelte',
+    './BannerFuenteRankings.svelte',
+    './FilaRanking.svelte',
+    './RankingsBiblioteca.svelte',
+    './TarjetaEmpresa.svelte',
+    './DetalleEmpresa.svelte',
+    './EmpresasBiblioteca.svelte',
+  ];
+
+  for (const archivo of archivos) {
+    const codigo = await Bun.file(new URL(archivo, import.meta.url)).text();
+    expect(() => parse(codigo, { modern: true })).not.toThrow();
+    expect(codigo).not.toContain('{@html');
+    expect(codigo).not.toMatch(/setInterval|<img/);
+    const estilo = codigo.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+    expect(estilo).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|rgba\(|hsl\(/);
+    expect(codigo.split('\n').length).toBeLessThan(400);
+  }
+
+  const skills = await Bun.file(new URL('./Skills.svelte', import.meta.url)).text();
+  expect(skills).toContain("$state<SeccionPanel>('catalogo')");
 });
