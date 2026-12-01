@@ -220,13 +220,23 @@ mod tests {
     }
     #[test]
     fn cancelacion_y_plazo_liberan_listener() {
+        // Un fork de las pruebas de PTY puede retener el socket hasta cerrar sus descriptores.
+        if std::env::var_os("QUIMERA_TEST_AUTH_LISTENER").is_none() {
+            let salida = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "auth_github::tests::cancelacion_y_plazo_liberan_listener", "--nocapture"])
+                .env("QUIMERA_TEST_AUTH_LISTENER", "1")
+                .output().unwrap();
+            assert!(salida.status.success(), "{}\n{}",
+                String::from_utf8_lossy(&salida.stdout), String::from_utf8_lossy(&salida.stderr));
+            return;
+        }
         for cancelado in [false, true] {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
             let direccion = listener.local_addr().unwrap();
             listener.set_nonblocking(true).unwrap();
             let error = esperar(listener, "abc", &AtomicBool::new(cancelado), Instant::now(), Duration::from_millis(5)).unwrap_err();
             assert!(error.contains(if cancelado { "cancelado" } else { "tiempo" }));
-            assert!(TcpListener::bind(direccion).is_ok());
+            TcpListener::bind(direccion).expect("el listener debe liberar el puerto al cancelar o agotar el plazo");
         }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let direccion = listener.local_addr().unwrap();

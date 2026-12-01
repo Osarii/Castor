@@ -6,9 +6,6 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::contracts::sha256_hex;
-use crate::safe_git::es_sha_git;
-
 pub const MUTATION_KINDS: &[&str] = &["prepend", "replace"];
 pub const MUTATION_EXPECTATIONS: &[&str] = &["castor_guide", "castor_silent", "no_consult"];
 const ALLOWED_KEYS: &[&str] = &[

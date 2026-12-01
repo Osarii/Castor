@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // Windows necesita estas rutas para iniciar procesos y localizar datos del CLI.
+#[cfg(any(target_os = "windows", test))]
 pub(super) fn entorno_base_windows(overrides: &[(String, String)]) -> Vec<(String, String)> {
     let permitidas = ["SystemRoot", "WINDIR", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA"];
     let mut entorno = std::collections::BTreeMap::new();
