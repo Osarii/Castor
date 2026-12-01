@@ -1,5 +1,5 @@
 //! Captura acotada que vacía ambas tuberías mientras el hijo está ejecutándose.
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -37,10 +37,18 @@ impl Drop for Hijo {
 }
 
 pub(crate) fn ejecutar(cmd: &mut Command, limite: usize, timeout: Option<Duration>) -> io::Result<Salida> {
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    ejecutar_con_entrada(cmd, limite, timeout, None)
+}
+
+pub(crate) fn ejecutar_con_entrada(cmd: &mut Command, limite: usize, timeout: Option<Duration>, entrada: Option<Vec<u8>>) -> io::Result<Salida> {
+    cmd.stdin(if entrada.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
     let mut hijo = Hijo(cmd.spawn()?);
+    let escritor = entrada.map(|bytes| {
+        let mut stdin = hijo.0.stdin.take().unwrap();
+        std::thread::spawn(move || stdin.write_all(&bytes))
+    });
     let (tx, rx) = mpsc::channel();
     let leer = |i, mut pipe: Box<dyn Read + Send>, tx: mpsc::Sender<_>| {
         std::thread::spawn(move || {
@@ -85,6 +93,7 @@ pub(crate) fn ejecutar(cmd: &mut Command, limite: usize, timeout: Option<Duratio
     }
     let _ = stdout.join();
     let _ = stderr.join();
+    if let Some(escritor) = escritor { escritor.join().map_err(|_| io::Error::other("Falló la entrada del proceso"))??; }
     let [stdout, stderr] = streams;
     Ok(Salida { status, stdout, stderr, truncada })
 }
@@ -92,6 +101,17 @@ pub(crate) fn ejecutar(cmd: &mut Command, limite: usize, timeout: Option<Duratio
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entrada_por_tuberia_vacia_ambas_direcciones_sin_bloquear() {
+        let bytes = vec![b'x'; 128 * 1024];
+        let salida = ejecutar_con_entrada(&mut Command::new("/bin/cat"), bytes.len(),
+            Some(Duration::from_secs(2)), Some(bytes.clone())).unwrap();
+        assert!(salida.status.success()); assert!(!salida.truncada); assert_eq!(salida.stdout, bytes);
+        let salida = ejecutar_con_entrada(&mut Command::new("/bin/cat"), 1024,
+            Some(Duration::from_secs(2)), Some(bytes)).unwrap();
+        assert!(salida.status.success()); assert!(salida.truncada); assert_eq!(salida.stdout.len(), 1024);
+    }
 
     #[test]
     fn pid_vivo_y_pid_invalido_no_permiten_robar_candado() {

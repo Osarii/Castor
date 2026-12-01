@@ -2,6 +2,7 @@
   import { proyectos, chats, nav } from '$lib/estado';
   import Memoria from './Memoria.svelte';
   import Preguntas from './Preguntas.svelte';
+  import Directorio from './Directorio.svelte';
   let elegido = $state('');
   const id = $derived(elegido || nav.proyecto || proyectos.lista[0]?.id || '');
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
@@ -10,13 +11,13 @@
 
 <section aria-label="Cerebro">
   <h2>Cerebro</h2>
-  <p>Preguntas pendientes y notas que conectan el trabajo de los agentes de este proyecto.</p>
+  <p>Preguntas, memoria y archivos relacionados con el trabajo de los agentes de este proyecto.</p>
   <label>Proyecto
     <select value={id} onchange={e => elegido = e.currentTarget.value}>
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
   </label>
-  {#if repo}{#key repo}<Preguntas {repo} /><Memoria {repo} />{/key}
+  {#if repo}{#key repo}<Preguntas {repo} /><Memoria {repo} /><Directorio {repo} />{/key}
   {:else}<p role="status">Selecciona un proyecto con una carpeta local para ver sus preguntas y memoria.</p>{/if}
 </section>
 

@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::{cell::RefCell, path::{Path, PathBuf}};
 mod almacen;
 mod notas;
+mod directorio;
 pub(crate) mod lecciones;
 pub(crate) mod preguntas;
 pub struct Cerebro;
@@ -20,7 +21,12 @@ fn datos() -> Option<PathBuf> { DATOS.with(|d| d.borrow().clone()) }
 impl Modulo for Cerebro {
     fn contexto(&self, t: &Tarea) -> Vec<BloqueContexto> {
         let Some(data) = datos() else { return vec![] };
-        notas::contexto(&data, t).unwrap_or_else(|e| panic!("{}", crate::secretos::redactar(&e)))
+        let contexto = || {
+            let mut bloques = notas::contexto(&data, t)?;
+            bloques.extend(directorio::contexto(&data, t)?);
+            Ok::<_, String>(bloques)
+        };
+        contexto().unwrap_or_else(|e| panic!("{}", crate::secretos::redactar(&e)))
     }
     fn al_terminar(&self, t: &Tarea, _: &ResultadoTarea) {
         if let Some(data) = datos() { notas::recoger(&data, t).unwrap_or_else(|e| panic!("{}", crate::secretos::redactar(&e))); }
@@ -29,6 +35,8 @@ impl Modulo for Cerebro {
 pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
     let r = if matches!(accion, "preguntas" | "responder" | "cancelar_pregunta") {
         preguntas::comando(data, accion, datos)
+    } else if accion.starts_with("directorio_") {
+        directorio::comando(data, accion, datos)
     } else { almacen::comando(data, accion, datos) };
     r.map_err(|e| crate::secretos::redactar(&format!("CEREBRO_ERROR: {e}")))
 }
