@@ -24,7 +24,7 @@ test('plegar solo cierra el menú, guarda la preferencia y conserva el foco y lo
     expect(guardada).toBeUndefined();
   }
   expect(dock).toContain('aria-expanded={desplegada} aria-controls="contenido-barra-inferior"');
-  expect(dock).toContain('id="contenido-barra-inferior" inert={!desplegada}');
+  expect(dock).toContain('id="contenido-barra-inferior" ancla={plegar} abierta={desplegada}');
   const atencion = dock.split('<div class="grupo-atencion"')[1];
   for (const objetivo of ['necesitan', 'trabajando']) expect(atencion).toContain(`data-recorrido={!atencionDesplegada ? '${objetivo}' : undefined}`);
   expect(dock.match(/<svelte:window[^>]+>/)?.[0]).not.toContain('onkeydown');
@@ -32,7 +32,7 @@ test('plegar solo cierra el menú, guarda la preferencia y conserva el foco y lo
 
 test('atención se pliega con preferencia propia, foco y contadores visibles para el recorrido', () => {
   const cuerpo = dock.replaceAll("import.meta.env.VITE_DIAG !== '1' || ", '').split('  function alternarAtencion(evento?: MouseEvent) {')[1].split('\n  }')[0];
-  const ejecutar = new Function('evento', 'alternarBarra', 'guardarBarra', 'CLAVE_ATENCION', 'plegarAtencion', 'estado', `let atencionDesplegada = estado; ${cuerpo}; return atencionDesplegada;`);
+  const ejecutar = new Function('evento', 'alternarBarra', 'guardarBarra', 'CLAVE_ATENCION', 'plegarAtencion', 'estado', `let usoSolicitado = false; let atencionDesplegada = estado; ${cuerpo}; return atencionDesplegada;`);
   for (const inicial of [true, false]) {
     let guardada: unknown, foco = 0;
     expect(ejecutar(undefined, alternarBarra, (valor: boolean, clave: string) => guardada = [valor, clave], 'atencion', { focus: () => foco++ }, inicial)).toBe(!inicial);
@@ -44,7 +44,7 @@ test('atención se pliega con preferencia propia, foco y contadores visibles par
   }
   expect(dock).toContain('$state(cargarBarra(CLAVE_ATENCION))');
   expect(dock).toContain('aria-expanded={atencionDesplegada} aria-controls="contenido-barra-atencion"');
-  expect(dock).toContain('id="contenido-barra-atencion" inert={!atencionDesplegada}');
+  expect(dock).toContain('id="contenido-barra-atencion" ancla={plegarAtencion} abierta={atencionDesplegada}');
   const resumen = dock.split('class="plegar-barra resumen-atencion"')[1].split('</button>')[0];
   expect(resumen).toContain('onclick={alternarAtencion}');
   expect(resumen).toContain('{resumenAtencion}');
@@ -54,25 +54,38 @@ test('atención se pliega con preferencia propia, foco y contadores visibles par
     expect(dock).toContain(`data-recorrido={atencionDesplegada ? '${objetivo}' : undefined}`);
   }
   const contenido = dock.split('id="contenido-barra-atencion"')[1].split('</nav>')[0];
-  expect(contenido).toContain('{#if atencionDesplegada}');
-  expect(contenido).toContain('class="contenido-atencion" transition:desplegar');
+  expect(contenido).toContain('{#if usoSolicitado}');
+  expect(contenido).toContain('class="contenido-atencion"');
   expect(contenido).toContain("import('./UsoIa.svelte')");
   expect(uso).not.toMatch(/setInterval|setTimeout|onMount|consultar/);
 });
 
-test('ambos acordeones pliegan su superficie sin saltar de ancho ni desmontarse antes de la salida', () => {
-  expect(dock).toContain('class="contenido-barra" transition:desplegar');
-  expect(dock).toContain('class="contenido-atencion" transition:desplegar');
-  expect(dock).not.toMatch(/\.grupo-(?:lanzador|atencion)\.plegada[^}]*width:auto/);
-  expect(dock).toContain('.grupo-lanzador,.grupo-atencion{gap:0}');
+test('ambos acordeones flotan y conservan el contenido entre aperturas', async () => {
+  expect(dock.match(/<FlotanteBarra /g)).toHaveLength(2);
+  expect(dock).not.toMatch(/transition:desplegar|terminarDespliegue|\{#if desplegada\}/);
   expect(dock).toContain('.resumen-abierto,.resumen-cerrado{grid-area:1/1;');
   expect(dock).toContain('class="resumen-abierto" aria-hidden={!atencionDesplegada}');
   expect(dock).toContain('class="resumen-cerrado" aria-hidden={atencionDesplegada}');
-  expect(dock).not.toContain('.grupo-atencion{align-self:stretch}');
-  const atencion = dock.split('id="contenido-barra-atencion"')[1];
-  expect(atencion.indexOf("{#await import('./UsoIa.svelte')}" )).toBeLessThan(atencion.indexOf('class="contenido-atencion" transition:desplegar'));
-  expect(atencion.match(/transition:desplegar\|global/g)).toHaveLength(2);
-  expect(dock).toContain('.cargando-uso{position:absolute;opacity:0;pointer-events:none}');
+  expect(dock).toContain('if (atencionDesplegada) usoSolicitado = true;');
+  expect(dock).toContain('<modulo.default visible={atencionDesplegada} />');
+  const flotante = await leer('./FlotanteBarra.svelte');
+  expect(flotante).toContain('position:fixed;');
+  expect(flotante).toContain('popover="manual"');
+  expect(flotante).toContain('inert={!abierta} aria-hidden={!abierta}');
+  expect(flotante).toContain('background:var(--panel)');
+  expect(flotante).toContain('overflow:auto;');
+  expect(flotante).toContain('prefers-reduced-motion:reduce');
+  expect(flotante).not.toMatch(/getComputedStyle|offsetHeight|\{#if abierta\}|will-change/);
+  expect(flotante).toContain('transition:transform var(--t-acordeon) var(--e-out),opacity var(--t-acordeon) var(--e-out)');
+  expect(flotante).toContain('return esperarSalida(capa, () => saliendo = false)');
+  expect(uso).toContain('if (!visible) abierto = false;');
+});
+
+test('el recorrido sigue por encima de los acordeones en la capa superior', async () => {
+  const guiado = await leer('../../shell/Recorrido.svelte');
+  expect(guiado).toContain('<Portal>');
+  expect(guiado).toContain('</Portal>');
+  expect(() => parse(guiado, { modern: true })).not.toThrow();
 });
 
 // Contratos de disposición del CSS de producción; no sustituyen una medición en WebKit.
@@ -170,8 +183,6 @@ test('abrir proyectos no deja el menú móvil abierto en escritorio', async () =
 
 test('los clics del diagnóstico no guardan preferencias y se carga solo con su bandera', async () => {
   expect(dock.match(/VITE_DIAG !== '1' \|\| evento\?\.isTrusted !== false/g)).toHaveLength(2);
-  expect(dock.match(/onoutroend=\{\(e\) => terminarDespliegue\(e.currentTarget\)\}/g)).toHaveLength(3);
-  expect(dock.match(/onintroend=\{\(e\) => terminarDespliegue\(e.currentTarget\)\}/g)).toHaveLength(3);
   const app = await leer('../../../App.svelte');
   expect(app).not.toContain("import Diagnostico from");
   expect(app).toContain("const diag = import.meta.env.VITE_DIAG === '1'");

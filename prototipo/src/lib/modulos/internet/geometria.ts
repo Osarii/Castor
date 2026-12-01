@@ -19,8 +19,8 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   const medir = () => {
     cuadro = 0;
     const animando = ventana?.getAnimations().some(a => a.playState === 'running');
-    const tapada = document.querySelector('[aria-modal="true"], dialog[open], [role="menu"], .ventana > .cuerpo > aside:not([inert])')
-      || (admitePopover && document.querySelector('[popover]:popover-open > :not(.resplandor)'));
+    const tapada = document.querySelector('[data-superpuesta], [aria-modal="true"], dialog[open], [role="menu"], .ventana > .cuerpo > aside:not([inert])')
+      || (admitePopover && document.querySelector('[popover]:popover-open:not([data-acordeon]) > :not(.resplandor)'));
     const area = areaWeb(elemento.getBoundingClientRect(), innerWidth, innerHeight);
     const admiteVisibilidad = typeof elemento.checkVisibility === 'function';
     const estilo = admiteVisibilidad ? null : getComputedStyle(elemento);
@@ -39,7 +39,7 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   const cambios = new MutationObserver(registros => {
     if (registros.some(r => r.type === 'attributes' ? relevante(r.target) : [...r.addedNodes, ...r.removedNodes].some(relevante))) programar();
   });
-  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'aria-modal', 'aria-hidden', 'hidden', 'inert'] });
+  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'aria-modal', 'aria-hidden', 'hidden', 'inert', 'data-superpuesta'] });
   const tamano = new ResizeObserver(programar);
   tamano.observe(elemento);
   window.addEventListener('resize', programar);
