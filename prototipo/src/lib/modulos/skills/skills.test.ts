@@ -1,12 +1,18 @@
 import { expect, test } from 'bun:test';
 import { parse } from 'svelte/compiler';
 import { consultaGithub, repositorios, TTL } from './modelo';
-import { crearServicio, type Peticion } from './servicio';
+import { crearServicio, servicioSkills, type Peticion } from './servicio';
 
 // Respuestas aisladas de prueba; nunca se incorporan al catálogo de producción.
 const item = { name: 'habilidad', owner: { login: 'autor' }, description: '<img src=x onerror=alert(1)>',
   stargazers_count: 10, license: { spdx_id: 'MIT' }, created_at: '2026-01-01T00:00:00Z', pushed_at: '2026-11-28T00:00:00Z' };
 const respuesta = () => Response.json({ items: [item], incomplete_results: false });
+
+test('la búsqueda de producción requiere el motor nativo y no consulta desde la interfaz', async () => {
+  await expect(servicioSkills().consultar({ vista: 'estrellas' })).rejects.toThrow('motor local');
+  const fuente = await Bun.file(new URL('./servicio.ts', import.meta.url)).text();
+  expect(fuente).not.toMatch(/\bfetch\b/);
+});
 function entorno() {
   let tiempo = Date.parse('2026-11-29T12:00:00Z');
   let online = true;

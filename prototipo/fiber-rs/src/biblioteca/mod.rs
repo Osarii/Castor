@@ -32,6 +32,8 @@ mod rankings_tests;
 mod instalacion_tests;
 #[cfg(test)]
 mod reforzado_tests;
+#[cfg(test)]
+mod persistencia_tests;
 
 pub use reforzado::ruta_mcp_config_activo;
 
@@ -47,14 +49,28 @@ fn contexto_biblioteca() -> Option<(std::path::PathBuf, String)> {
     Some((carpeta, proyecto_id))
 }
 
+pub(crate) fn comprobaciones_activas() -> bool {
+    let Some((carpeta, proyecto)) = contexto_biblioteca() else { return false };
+    let Ok(proyecto) = instalacion_tipos::validar_proyecto_id(&proyecto) else { return true };
+    // Un proyecto sin instalados no necesita otra copia aunque otros proyectos sí los usen.
+    [instalacion_disco::ruta_manifiesto_proyecto(&carpeta, &proyecto),
+        reforzado::ruta_manifiesto_reforzados(&carpeta, &proyecto)].iter()
+        .any(|p| !std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
+}
+
+fn entrega_agente(carpeta: &Path, proyecto: &str) -> aportes::EntregaBiblioteca {
+    let entrega = aportes::preparar_entrega_proyecto(carpeta, proyecto)
+        .and_then(|e| if e.problemas_integridad.is_empty() { Ok(e) } else { Err(e.problemas_integridad.join("; ")) });
+    // El registro convierte el fallo en revisar antes de invocar al implementador.
+    entrega.unwrap_or_else(|e| panic!("{}", crate::secretos::redactar(&e)))
+}
+
 impl Modulo for Biblioteca {
     fn contexto(&self, _t: &Tarea) -> Vec<BloqueContexto> {
         let Some((carpeta, proyecto_id)) = contexto_biblioteca() else {
             return vec![];
         };
-        aportes::preparar_entrega_proyecto(&carpeta, &proyecto_id)
-            .map(|e| e.bloques)
-            .unwrap_or_default()
+        entrega_agente(&carpeta, &proyecto_id).bloques
     }
 
     fn archivos(&self, t: &Tarea) -> Vec<ArchivoAportado> {
@@ -64,9 +80,7 @@ impl Modulo for Biblioteca {
         let Some((carpeta, proyecto_id)) = contexto_biblioteca() else {
             return vec![];
         };
-        aportes::preparar_entrega_proyecto(&carpeta, &proyecto_id)
-            .map(|e| e.archivos)
-            .unwrap_or_default()
+        entrega_agente(&carpeta, &proyecto_id).archivos
     }
 
     fn comprobar(&self, _t: &Tarea) -> Vec<Hallazgo> {

@@ -53,12 +53,13 @@ pub(super) fn leer_manifiesto_reforzados(
     validar_no_enlace(&carpeta_proy)?;
     let ruta = ruta_manifiesto_reforzados(data, proyecto_id);
     validar_no_enlace(&ruta)?;
-    let Some(manifiesto): Option<ManifiestoReforzados> = leer_json(&ruta, MAX_MANIFIESTO_BYTES)
-    else {
+    if !ruta.try_exists().map_err(|_| "BIBLIOTECA_DATOS: no se pudo consultar el manifiesto")? {
         return Ok(None);
-    };
+    }
+    let manifiesto: ManifiestoReforzados = leer_json(&ruta, MAX_MANIFIESTO_BYTES)
+        .ok_or("BIBLIOTECA_DATOS: manifiesto de MCPs y plugins dañado o ilegible; se conserva sin modificar")?;
     if manifiesto.version != VERSION_REFORZADOS || manifiesto.proyecto_id != proyecto_id {
-        return Ok(None);
+        return Err("BIBLIOTECA_DATOS: manifiesto de MCPs y plugins incompatible; se conserva sin modificar".into());
     }
     Ok(Some(manifiesto))
 }
@@ -142,6 +143,7 @@ pub fn activar_reforzado(
         return Err(format!("BIBLIOTECA_POLITICA: {motivo}"));
     }
 
+    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
     let mut manifiesto = leer_manifiesto_reforzados(data, &proyecto_id)?.ok_or_else(|| {
         "BIBLIOTECA_NO_ENCONTRADO: no hay MCPs ni plugins instalados en este proyecto.".to_string()
     })?;
@@ -188,6 +190,7 @@ pub fn desactivar_reforzado(
     if id_limpio.is_empty() {
         return Err("BIBLIOTECA_DATOS: falta el identificador del elemento a desactivar.".into());
     }
+    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
     let mut manifiesto = leer_manifiesto_reforzados(data, &proyecto_id)?.ok_or_else(|| {
         "BIBLIOTECA_NO_ENCONTRADO: no hay MCPs ni plugins instalados en este proyecto.".to_string()
     })?;
@@ -376,6 +379,7 @@ pub fn quitar_reforzado(
     if id_limpio.is_empty() {
         return Err("BIBLIOTECA_DATOS: falta el identificador del elemento a quitar.".into());
     }
+    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
     let Some(mut manifiesto) = leer_manifiesto_reforzados(data, &proyecto_id)? else {
         return Ok(false);
     };

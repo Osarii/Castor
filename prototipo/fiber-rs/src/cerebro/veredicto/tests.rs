@@ -122,5 +122,27 @@ fn fallo_de_comprobacion_no_da_bien_y_reservados_no_se_autorizan() {
     e.git(&["add", "."]); e.git(&["commit", "-qm", "Reservado"]);
     let tip = e.git(&["rev-parse", "HEAD"]);
     let t = Tarea { repo:e.repo.clone(), copia:e.repo.clone(), base_commit:e.base.clone(), tarea_id:"a".into(), objetivo:String::new(), archivos:vec![] };
-    assert!(evaluar(e.data.parent().unwrap(), t, &tip, &e.id, 0).unwrap_err().contains("MODULOS_RESERVADO"));
+    assert!(evaluar(e.data.parent().unwrap(), t, &tip, &e.id, 0, "p").unwrap_err().contains("MODULOS_RESERVADO"));
+}
+
+#[test]
+fn biblioteca_se_comprueba_en_pantalla_y_al_integrar_con_el_proyecto_correcto() {
+    let e = Entorno::nuevo("export function f(x: string) { return x + 'nuevo'; }");
+    let i = e.analizar();
+    assert_eq!(i["nivel"], "bien");
+    let biblioteca = e.data.parent().unwrap().join("biblioteca");
+    let carpeta = biblioteca.join("proyectos").join(crate::biblioteca::cache::sha256_hex(b"p"));
+    fs::create_dir_all(&carpeta).unwrap();
+    fs::write(carpeta.join("instalados.json"), "{dañado").unwrap();
+    // Cambiar instalados después de revisar invalida también una aprobación anterior.
+    assert!(e.aprobar(&i, false).is_err());
+    assert_eq!(e.git(&["rev-parse", "HEAD"]), e.base);
+    let informe = e.analizar();
+    assert_eq!(informe["nivel"], "revisar");
+    assert!(informe["hallazgos"].as_array().unwrap().iter()
+        .any(|h| h["origen"] == "biblioteca.integridad"));
+    // El camino sin revisión humana también conserva la compuerta del módulo.
+    let mut store = JsonObjetivosStore::abrir(e.data.parent().unwrap()).unwrap();
+    assert!(crate::fases_integracion::integrar_fase(&mut store, e.data.parent().unwrap(), &e.id, "a").is_err());
+    assert_eq!(e.git(&["rev-parse", "HEAD"]), e.base);
 }

@@ -1,5 +1,81 @@
 # Cerebro · punto de conexión
 
+## Cierre de recorridos A1–A8 y L1–L5 (1 de diciembre de 2026)
+
+Esta revisión continúa el trabajo parcial encontrado al comenzar. El estado de abajo
+prevalece sobre las descripciones históricas de Fase 0. Se siguieron interfaz,
+servicio, comando nativo, motor y sus llamadas; no se usó la existencia de archivos
+como prueba de funcionamiento. No se modificaron carpetas de Persona B.
+
+| Fila | Recorrido contrastado contra «Listo cuando» |
+| --- | --- |
+| A1 | `Memoria.svelte` → servicio de Cerebro → `cerebro(listar/activar/desactivar/borrar)` → `almacen.rs` y `notas.rs` → preparación y fin de misión. Las pruebas entregan notas de una tarea a otra, incluidas escrituras concurrentes, y excluyen proyectos/archivos ajenos. Optativo por proyecto. |
+| A2 | Memoria presenta las lecciones del motor. `ProveedorMisionReal` registra fallos de implementación, pruebas y auditoría; `lecciones.rs` redacta, acota y entrega evidencia al siguiente implementador. Se completó el enganche que faltaba para implementación (salida no nula y errores del proveedor/comprobaciones). Preguntas, esperas por cuota y cancelaciones no se convierten en lecciones. Las pruebas comprueban el siguiente prompt y la separación del auditor. |
+| A3 | `Preguntas.svelte` → `cerebro(preguntas/responder/cancelar_pregunta)` → evidencia/conciliación del objetivo → cola del operador → despacho nativo. Las pruebas recorren detención, reinicio, respuesta y una nueva pregunta, sin gastar un reintento por esperar. La descripción del canal se entrega con la memoria habilitada; no se agrega una instrucción a proyectos que no la usan. |
+| A4 | `Directorio.svelte` → acciones `directorio_*` → índice del commit y selección de relaciones → `Modulo::contexto` del implementador. Prueba con el proveedor de producción y aislamiento de prueba: recibe el vecindario pertinente, sin archivos ajenos ni contexto del auditor. Cálculo explícito, límites y caché por commit. |
+| A5 | `Impacto.svelte` → `impacto_*` → análisis del candidato → comprobaciones de misión e integración. Las pruebas borran archivos/símbolos usados y obtienen `rompe`; el análisis parcial requiere revisión. Es un análisis estático acotado, con limitaciones visibles. |
+| A6 | `Seguridad.svelte` → `seguridad_*` → cambios/secretos/paquetes → consulta OSV únicamente en el adaptador nativo → caché y comprobaciones del candidato exacto. Las pruebas obtienen `rompe` por secreto, suplantación de nombres y vulnerabilidad informada; una respuesta ausente o caducada requiere revisión. No se consultó OSV real. |
+| A7 | Botón existente de revisión de fase → importación diferida de `Veredicto.svelte` → `veredicto_analizar/integrar` → peor nivel de `contratos/` → comprobación del candidato y aprobación ligada a su huella. Se completó el contexto de Biblioteca tanto en la pantalla como en la integración sin aprobación. Prueba nueva: dañar instalados invalida una revisión anterior, aparece como `revisar` y bloquea el camino automático sin cambiar HEAD. |
+| A8 | `Cupos.svelte` diferido → `cupos_*` → cuenta/cuota nativa y control antes de misión y de cada invocación. Pruebas de bloqueo por perfil/proveedor, reserva atómica, espera sin sustitución, reinicio y escalera sin repetir una llamada. Decisión conservada: el tope mide invocaciones por día UTC, no dinero; no se inventan precios ni equivalencias monetarias. Las escaleras y la memoria de cuotas empiezan apagadas. |
+| L1 | `Skills.svelte` → catálogo/detalle → servicios IPC → `biblioteca` nativa → esquema, consultas y caché del motor. Las ocho categorías muestran contenido, autor, licencia (o ausencia) y revisión de terceros. Se cerró la salida heredada que aún podía consultar GitHub con `fetch` desde la interfaz: producción usa siempre el adaptador nativo; sin Tauri informa que requiere el motor local. |
+| L2 | Rankings y empresas → `rankingsServicio.ts` → acciones nativas → `rankings.rs`/`empresas.rs`. Las cuatro listas y las empresas muestran fuente/fecha/alcance del dato; distinguen oficial/comunidad y ausencia de componentes. Pruebas de filtros, respaldo de caché y datos parciales, sin inventar cifras. |
+| L3 | Catálogo o Mis instalados → preparar propuesta fijada a commit → mostrar todos los archivos → aprobación de SHA-256 → instalar/actualizar/quitar en datos del proyecto. Se completó la protección de escrituras concurrentes y de manifiestos dañados; las propuestas se consumen una sola vez incluso entre hilos. Se reutiliza el reemplazo atómico existente, incluido Windows, en lugar de borrar el destino antes de renombrar. |
+| L4 | Mis instalados → estado de uso → contexto y archivos aportados → implementador del ejecutor real. Las pruebas aisladas cubren Claude, Codex y Gravity; el auditor y supervisor no reciben las instrucciones ni permisos del catálogo. Un fallo de lectura o integridad ahora requiere revisión antes de invocar, en vez de omitirse silenciosamente. Falta ejecución con las tres sesiones reales; la interfaz ya informa esa limitación. |
+| L5 | MCPs y plugins → contenido y análisis de ejecución/conexiones → aprobación para guardar apagado → segunda confirmación para activar → configuración MCP del implementador de Claude aislado. Las pruebas cubren actualización apagada, integridad, hooks/ajustes/mods bloqueados y ausencia de MCPs en Codex, Gravity y auditor. Se completó el mismo bloqueo de escritura en aprobación/activación/desactivación/borrado. Falta el CLI real de Claude. |
+
+### Cambios de conexión y decisiones nocturnas
+
+- Compartidos mínimos: `proveedor_real.rs` completa el registro de fallos de
+  implementación en el enganche A2 existente; `fases_integracion.rs` transporta
+  proyecto/datos hasta las dos rutas de comprobación; `contratos/motor.rs`
+  consulta la activación de Biblioteca del proyecto actual. No cambia `Tarea`,
+  `Modulo`, los ejemplos JSON, los registros ni los contratos entre A y B.
+- `biblioteca::comprobaciones_activas` no materializa una copia si el proyecto
+  no tiene manifiestos de instalados, aunque otro proyecto use Biblioteca.
+  Los errores del almacén conservan la comprobación y producen revisión.
+- Se mantiene el patrón de aislamiento de fallos del registro: la preparación
+  fallida no entrega archivos/instrucciones parciales ni se trata como éxito.
+- El candado de Biblioteca abarca lectura de propuesta, lectura del manifiesto,
+  cambio de contenido, escritura atómica y consumo de propuesta. Se libera el
+  archivo antes del cerrojo de hilo para evitar rechazos espurios del siguiente
+  hilo. No hay un trabajador ni un candado persistente nuevo al arrancar.
+- El comando nativo de Biblioteca respeta `ORCHESTOR_DATA_DIR`/`CASTOR_DATA_DIR`,
+  igual que el motor: con raíz configurada usa `<raíz>/biblioteca`; sin ella
+  conserva `<app_data_dir>/biblioteca`, hermana del `fiber` predeterminado.
+  No se migran ni borran datos de una raíz anterior.
+- No se añadieron dependencias, inicializadores, sondeos, efectos, recursos
+  visuales ni cambios de tokens. Se conserva el texto de Memoria actualizado
+  para explicar las lecciones de implementación. Sin instalaciones, descargas,
+  credenciales, servicios reales ni operaciones Git de escritura sobre este árbol.
+
+### Verificación de esta revisión
+
+- `bun test src`: **639 correctas, 0 fallos**.
+- `bun run check`: **0 errores, 0 avisos**; 779 archivos, máximo 899 líneas.
+- `bun run build` y `bun run build:movil`: correctos. El build de escritorio
+  mantiene los chunks diferidos de Cerebro, Cupos, Veredicto y Skills.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`: **376 correctas,
+  13 fallos de entorno y dos ignoradas preexistentes**. Coinciden con la línea
+  base: listeners locales y `sandbox-exec` denegados. Repetir aisladamente la
+  API vuelve a dar `API_BIND_FAILED` antes de ejecutar una misión.
+- Cerebro: **54 correctas**; las cuatro pruebas nuevas de persistencia de
+  Biblioteca también pasan. Cubren concurrencia, propuesta de uso único,
+  manifiesto dañado conservado, candado de otra instancia y proyectos sin uso.
+- Las nueve suites de integración de Fiber, ejecutadas aparte porque Cargo se
+  detiene tras los fallos unitarios, pasan: **71 correctas, 0 fallos**.
+- Tauri: la suite completa, repetida después del ajuste de carpeta de Biblioteca,
+  mantiene los **113 éxitos y siete fallos por listeners denegados** documentados
+  en la unión. No se alteraron ni omitieron pruebas por permisos.
+- `cargo clippy --offline --all-targets` de ambos crates: **sin errores**;
+  12 avisos en Fiber y 29 en Tauri. `git diff --check`: correcto.
+
+Pendiente de verificación permitida por el entorno: repetir las pruebas de
+listeners/aislamiento fuera de este sandbox; sesiones reales de Claude, Codex
+y Gravity, MCP real de Claude, OSV y fuentes del catálogo; renderizado/foco/
+lector de pantalla en Tauri/WebKit y Windows/Android reales; mediciones de
+arranque, memoria, binario y fluidez en hardware. No se ejecutó Playwright,
+Chromium, Electron ni Node. El build no certifica esos recorridos ni mediciones.
+
 ## Unión de Cerebro y Biblioteca (1 de diciembre de 2026)
 
 - Se conservan las decisiones y verificaciones de A1–A8 junto con los enganches L4/L5. La unión automática de `agents.rs`, `proveedor_real.rs` y `contratos/motor.rs` mantiene tanto el ámbito de Cerebro y su control de cupos como el contexto de proyecto/datos de Biblioteca; no cambia los tipos ni ejemplos del contrato.

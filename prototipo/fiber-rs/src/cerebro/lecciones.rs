@@ -56,6 +56,13 @@ fn fallo(e: String) -> Result<(), String> {
     crate::contratos::exigir_bien(&[crate::contratos::revisar("cerebro.lecciones", &format!("CEREBRO_LECCION: {e}"))])
 }
 
+pub(crate) fn implementacion(t: Option<&Tarea>, archivos: &[String], error: Option<&str>) -> Result<(), String> {
+    let Some(error) = error else { return Ok(()) };
+    if super::preguntas::es_error(error) || error.starts_with("CEREBRO_CUPOS_ESPERA:")
+        || error.starts_with("RUN_CANCELLED:") { return Ok(()) }
+    guardar(t, archivos, "la implementación", error).or_else(fallo)
+}
+
 pub(crate) fn auditoria(t: Option<&Tarea>, archivos: &[String], r: &Result<RespuestaAuditor, String>) -> Result<(), String> {
     if t.is_none() || super::datos().is_none() { return Ok(()) }
     let salida = match r {

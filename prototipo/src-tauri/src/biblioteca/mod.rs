@@ -612,11 +612,13 @@ async fn accion_abrir_url_empresa(datos: Value) -> Result<Value, String> {
 
 fn carpeta_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
-    Ok(app
+    let raiz = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("BIBLIOTECA_DATOS: {e}"))?
-        .join("biblioteca"))
+        .map_err(|e| format!("BIBLIOTECA_DATOS: {e}"))?;
+    Ok(std::env::var_os("ORCHESTOR_DATA_DIR")
+        .or_else(|| std::env::var_os("CASTOR_DATA_DIR"))
+        .map(PathBuf::from).unwrap_or(raiz).join("biblioteca"))
 }
 
 #[tauri::command]

@@ -7,9 +7,9 @@ export type Peticion = (url: URL, opciones?: RequestInit) => Promise<Response>;
 export type Resultado = Entrada & { cache: boolean; aviso: string };
 const CLAVE = 'quimera-skills-v1';
 
-export function crearServicio({ peticion = fetch, almacen, ahora = Date.now, conectado = () => navigator.onLine }: {
-  peticion?: Peticion; almacen?: Almacen; ahora?: () => number; conectado?: () => boolean;
-} = {}) {
+export function crearServicio({ peticion, almacen, ahora = Date.now, conectado = () => navigator.onLine }: {
+  peticion: Peticion; almacen?: Almacen; ahora?: () => number; conectado?: () => boolean;
+}) {
   let entradas: Record<string, Entrada> = {};
   let intentos: number[] = [];
   let bloqueo = 0;
@@ -104,27 +104,21 @@ export function crearServicio({ peticion = fetch, almacen, ahora = Date.now, con
 let servicio: { consultar: (consulta: Consulta, signal?: AbortSignal) => Promise<Resultado> } | undefined;
 export function servicioSkills() {
   if (!servicio) {
-    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-      servicio = {
-        async consultar(consulta: Consulta, signal?: AbortSignal): Promise<Resultado> {
+    servicio = {
+      async consultar(consulta: Consulta, signal?: AbortSignal): Promise<Resultado> {
+        signal?.throwIfAborted();
+        // Valida los parámetros en el cliente antes de invocar el backend nativo.
+        consultaGithub(consulta, Date.now());
+        try {
+          const resultado = await servicioCatalogo().consultarGithub(consulta, false);
           signal?.throwIfAborted();
-          // Valida los parámetros en el cliente antes de invocar el backend nativo.
-          consultaGithub(consulta, Date.now());
-          try {
-            const resultado = await servicioCatalogo().consultarGithub(consulta, false);
-            signal?.throwIfAborted();
-            return resultado;
-          } catch (e) {
-            signal?.throwIfAborted();
-            throw new Error(limpiarErrorBiblioteca(e, 'No se pudo consultar GitHub.'));
-          }
-        },
-      };
-    } else {
-      let almacen: Storage | undefined;
-      try { almacen = localStorage; } catch { /* Sigue disponible en memoria. */ }
-      servicio = crearServicio({ almacen });
-    }
+          return resultado;
+        } catch (e) {
+          signal?.throwIfAborted();
+          throw new Error(limpiarErrorBiblioteca(e, 'No se pudo consultar GitHub.'));
+        }
+      },
+    };
   }
   return servicio;
 }

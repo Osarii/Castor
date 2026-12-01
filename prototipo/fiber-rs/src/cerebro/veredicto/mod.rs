@@ -28,7 +28,7 @@ impl Informe {
     }
 }
 
-pub(crate) fn evaluar(data: &Path, t: Tarea, candidato: &str, objetivo: &str, revision: u64) -> Result<Informe, String> {
+pub(crate) fn evaluar(data: &Path, t: Tarea, candidato: &str, objetivo: &str, revision: u64, proyecto: &str) -> Result<Informe, String> {
     let _ambito = super::ambito(Some(data));
     let destino = crate::safe_git::head_sha(&t.repo)?;
     let rama_destino = crate::safe_git::git_seguro(&t.repo, &["symbolic-ref", "--quiet", "HEAD"])
@@ -47,7 +47,12 @@ pub(crate) fn evaluar(data: &Path, t: Tarea, candidato: &str, objetivo: &str, re
     let base = t.base_commit.clone();
     let tarea = t.tarea_id.clone();
     let repo = crate::safe_git::git_seguro(&t.repo, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
-    let hallazgos = crate::contratos::motor::hallazgos_integracion(t, candidato)?;
+    let contexto = crate::contratos::motor::ContextoModulo {
+        proyecto_id: Some(proyecto.into()), datos_dir: Some(data.into()),
+    };
+    let hallazgos = crate::contratos::motor::con_contexto(Some(contexto), || {
+        crate::contratos::motor::hallazgos_integracion(t, candidato)
+    })?;
     let nivel = crate::contratos::veredicto(&hallazgos);
     let mut i = Informe { nivel, hallazgos, no_ejecutadas, base, candidato: candidato.into(), destino,
         rama_destino: crate::secretos::redactar(&rama_destino), huella: String::new() };
@@ -77,7 +82,7 @@ pub fn comando(data: &Path, accion: &str, v: Value) -> Result<Value, String> {
             let candidato = crate::safe_git::git_seguro(repo, &["rev-parse", "--verify", &format!("refs/heads/{rama}^{{commit}}")])?;
             if tarea.commit_fase.as_deref().is_some_and(|c| c != candidato) { return Err("La rama cambió después de verificarse".into()); }
             let t = crate::contratos::motor::tarea(&m, repo, tid, vec![]);
-            serde_json::to_value(evaluar(raiz, t, &candidato, id, o.revision_plan)?).map_err(|e| e.to_string())
+            serde_json::to_value(evaluar(raiz, t, &candidato, id, o.revision_plan, &m.project.id)?).map_err(|e| e.to_string())
         }
         _ => Err("Acción de veredicto desconocida".into()),
     }

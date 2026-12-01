@@ -18,6 +18,22 @@ use std::{
 pub(super) const MAX_MANIFIESTO_BYTES: u64 = 2 * 1024 * 1024;
 pub(super) const MAX_PROPUESTA_BYTES: u64 = 3 * 1024 * 1024;
 
+pub(super) fn bloquear_proyecto(
+    data: &Path,
+    proyecto: &str,
+) -> Result<(crate::objetivos_store::BloqueoArchivo, std::sync::MutexGuard<'static, ()>), String> {
+    static CERROJO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let hilo = CERROJO.lock()
+        .map_err(|_| "BIBLIOTECA_OCUPADA: falló una escritura anterior; vuelve a abrir Quimera")?;
+    let carpeta = asegurar_carpeta_segura(data, &["proyectos", &clave_proyecto(proyecto)])?;
+    let ruta = carpeta.join("instalacion.lock");
+    validar_no_enlace(&ruta)?;
+    let archivo = crate::objetivos_store::BloqueoArchivo::adquirir(&ruta)
+        .map_err(|_| "BIBLIOTECA_OCUPADA: otra instancia está modificando este proyecto; vuelve a intentarlo")?;
+    // Liberar primero el archivo evita que el siguiente hilo encuentre un candado propio.
+    Ok((archivo, hilo))
+}
+
 pub fn validar_raiz_datos_quimera(data: &Path) -> Result<(), String> {
     if data.as_os_str().is_empty() {
         return Err("BIBLIOTECA_DESTINO: carpeta de datos vacía.".into());
@@ -114,18 +130,8 @@ pub(super) fn escribir_bytes_atomico(ruta: &Path, bytes: &[u8]) -> Result<(), St
         .map_err(|_| "BIBLIOTECA_DATOS: no se pudo crear la carpeta destino.".to_string())?;
     validar_no_enlace(carpeta)?;
     validar_no_enlace(ruta)?;
-    let temporal = carpeta.join(format!(".tmp-{}", uuid::Uuid::new_v4()));
-    fs::write(&temporal, bytes)
-        .map_err(|_| "BIBLIOTECA_DATOS: no se pudo escribir archivo temporal.".to_string())?;
-    #[cfg(windows)]
-    if ruta.exists() {
-        let _ = fs::remove_file(ruta);
-    }
-    if fs::rename(&temporal, ruta).is_err() {
-        let _ = fs::remove_file(&temporal);
-        return Err("BIBLIOTECA_DATOS: no se pudo confirmar la escritura del archivo.".into());
-    }
-    Ok(())
+    crate::objetivos_store::JsonObjetivosStore::escribir_atomico(ruta, bytes)
+        .map_err(|_| "BIBLIOTECA_DATOS: no se pudo confirmar la escritura del archivo".into())
 }
 
 pub(super) fn escribir_json_atomico<T: Serialize>(ruta: &Path, valor: &T) -> Result<(), String> {
@@ -202,11 +208,13 @@ pub(super) fn leer_manifiesto(
     validar_no_enlace(&carpeta_proy)?;
     let ruta = ruta_manifiesto_proyecto(data, proyecto_id);
     validar_no_enlace(&ruta)?;
-    let Some(manifiesto): Option<ManifiestoProyecto> = leer_json(&ruta, MAX_MANIFIESTO_BYTES) else {
+    if !ruta.try_exists().map_err(|_| "BIBLIOTECA_DATOS: no se pudo consultar el manifiesto")? {
         return Ok(None);
-    };
+    }
+    let manifiesto: ManifiestoProyecto = leer_json(&ruta, MAX_MANIFIESTO_BYTES)
+        .ok_or("BIBLIOTECA_DATOS: manifiesto de instalados dañado o ilegible; se conserva sin modificar")?;
     if manifiesto.version != VERSION_INSTALADOS || manifiesto.proyecto_id != proyecto_id {
-        return Ok(None);
+        return Err("BIBLIOTECA_DATOS: manifiesto de instalados incompatible; se conserva sin modificar".into());
     }
     Ok(Some(manifiesto))
 }

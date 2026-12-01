@@ -228,7 +228,25 @@ fn proveedor_real_guarda_el_fallo_y_lo_entrega_al_siguiente_prompt() {
     let pruebas = crate::mission_orchestration::ResultadoPruebasAisladas { ok:true, passed:1, failed:0, output:"ok".into() };
     assert_eq!(proveedor.auditar(&["src/panel.ts".into()], &pruebas, 0).unwrap().verdict, crate::mission::VeredictoAuditoria::Repair);
     assert!(crate::contratos::modulos().preparar(&e.tarea("uno")).0.contains("Validar entrada del panel"));
-    assert_eq!(comando(&e.data.join("cerebro"), "listar", json!({"repo":e.repo})).unwrap()["notas"].as_array().unwrap().len(), 2);
+    assert_eq!(comando(&e.data.join("cerebro"), "listar", json!({"repo":e.repo})).unwrap()["notas"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn implementacion_guarda_diagnostico_y_omite_esperas_cancelacion_y_exito() {
+    let e = Entorno::nuevo(); let _ambito = ambito(Some(&e.data));
+    let t = e.tarea("reintento");
+    lecciones::implementacion(Some(&t), &t.archivos, Some("fallo antes de activar")).unwrap();
+    assert!(!e.data.exists());
+    e.activar();
+    lecciones::implementacion(Some(&t), &t.archivos, Some("SCOPE_VIOLATION: cambió un archivo ajeno")).unwrap();
+    let contexto = crate::contratos::modulos().preparar(&t).0;
+    assert!(contexto.contains("la implementación") && contexto.contains("SCOPE_VIOLATION"));
+    let data = e.data.join("cerebro"); let ruta = almacen::ruta(&data, &e.repo).unwrap();
+    let antes = fs::read(&ruta).unwrap();
+    for error in [None, Some("RUN_CANCELLED: cancelada"), Some("CEREBRO_PREGUNTA: ¿Qué ruta?"), Some("CEREBRO_CUPOS_ESPERA: sin cuota")] {
+        lecciones::implementacion(Some(&t), &t.archivos, error).unwrap();
+    }
+    assert_eq!(fs::read(&ruta).unwrap(), antes);
 }
 
 #[test]

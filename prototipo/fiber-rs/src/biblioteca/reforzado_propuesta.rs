@@ -248,6 +248,7 @@ pub fn aprobar_propuesta_reforzada(
     let propuesta_id = validar_propuesta_id(&solicitud.propuesta_id)?;
     let commit_pedido = validar_commit_sha(&solicitud.commit_sha)?;
     let sha_pedido = validar_sha256_hex(&solicitud.sha256_total)?;
+    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
 
     let ruta_prop = ruta_propuesta_reforzada(data, &propuesta_id);
     validar_no_enlace(&data.join("propuestas-reforzadas"))?;

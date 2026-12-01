@@ -445,12 +445,14 @@ impl ProveedorMision for ProveedorMisionReal {
         instrucciones: &str,
         ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
-        self.verificar_no_cancelado()?;
-        let mut tarea = self.tarea_modulos.clone().unwrap_or_else(|| crate::contratos::Tarea {
+        let tarea = self.tarea_modulos.clone().unwrap_or_else(|| crate::contratos::Tarea {
             repo: self.config.worktree.clone(), copia: self.config.worktree.clone(),
             base_commit: self.base_commit.clone().unwrap_or_default(),
             tarea_id: asignacion.id.clone(), objetivo: objetivo.into(), archivos: vec![],
         });
+        let resultado = (|| {
+        self.verificar_no_cancelado()?;
+        let mut tarea = tarea.clone();
         tarea.archivos = asignacion.write_scope.clone();
         let (informacion, hallazgos) = crate::contratos::motor::con_contexto(
             self.contexto_modulos.clone(),
@@ -476,6 +478,10 @@ impl ProveedorMision for ProveedorMisionReal {
         crate::cerebro::preguntas::preparar(&self.config.worktree)?;
         let rol = if ciclo == 0 { "implementer" } else { "reparación" };
         let salida = self.ejecutar_agente(&mut sol, &asignacion.agent, rol)?;
+        if salida.exit_code != 0 {
+            crate::cerebro::lecciones::implementacion(Some(&tarea), &asignacion.write_scope,
+                Some(&format!("El CLI terminó con código {}.\n{}\n{}", salida.exit_code, salida.stdout, salida.stderr)))?;
+        }
 
         let despues = instantanea_archivos(&self.config.worktree)?;
         let archivos: Vec<String> = antes.keys().chain(despues.keys())
@@ -503,6 +509,10 @@ impl ProveedorMision for ProveedorMisionReal {
             archivos_modificados: archivos,
             exit_code: salida.exit_code,
         })
+        })();
+        crate::cerebro::lecciones::implementacion(Some(&tarea), &asignacion.write_scope,
+            resultado.as_ref().err().map(String::as_str))?;
+        resultado
     }
 
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {

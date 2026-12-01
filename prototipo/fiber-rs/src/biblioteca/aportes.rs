@@ -335,7 +335,8 @@ pub fn resolver_carpeta_biblioteca(datos_dir: &Path) -> Option<PathBuf> {
         }
     }
     for cand in candidatos {
-        if cand.join("proyectos").is_dir() && validar_raiz_datos_quimera(&cand).is_ok() {
+        if !fs::symlink_metadata(cand.join("proyectos"))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
             return Some(cand);
         }
     }
@@ -552,10 +553,7 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
 }
 
 pub fn comprobar_integridad_proyecto(data: &Path, proyecto_id_crudo: &str) -> Vec<Hallazgo> {
-    let Ok(proyecto_id) = validar_proyecto_id(proyecto_id_crudo) else {
-        return Vec::new();
-    };
-    match preparar_entrega_proyecto(data, &proyecto_id) {
+    match preparar_entrega_proyecto(data, proyecto_id_crudo) {
         Ok(entrega) => entrega
             .problemas_integridad
             .into_iter()

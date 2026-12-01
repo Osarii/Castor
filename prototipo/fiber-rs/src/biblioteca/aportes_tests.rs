@@ -406,9 +406,9 @@ fn limites_utf8_integridad_comando_y_limpieza_de_aportes() {
         }),
         || modulos().preparar(&t),
     );
-    assert!(h.is_empty());
-    assert!(texto.contains(".quimera/aportes/biblioteca/"));
-    assert!(copia.join(".quimera/aportes/biblioteca").is_dir());
+    assert_eq!(crate::contratos::veredicto(&h), Nivel::Revisar);
+    assert!(texto.is_empty());
+    assert!(!copia.join(".quimera/aportes/biblioteca").exists());
 
     for id in [
         "skills/development/rust-expert",

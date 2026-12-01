@@ -187,6 +187,7 @@ pub fn aprobar_propuesta(
     let propuesta_id = validar_propuesta_id(&solicitud.propuesta_id)?;
     let commit_pedido = validar_commit_sha(&solicitud.commit_sha)?;
     let sha_pedido = validar_sha256_hex(&solicitud.sha256_total)?;
+    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
 
     let ruta_prop = ruta_propuesta(data, &propuesta_id);
     validar_no_enlace(&data.join("propuestas"))?;
@@ -548,6 +549,7 @@ pub fn quitar_instalado(
     if id_limpio.is_empty() {
         return Err("BIBLIOTECA_DATOS: falta el identificador del elemento a quitar.".into());
     }
+    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
     let Some(mut manifiesto) = leer_manifiesto(data, &proyecto_id)? else {
         return Ok(false);
     };

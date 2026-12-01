@@ -69,7 +69,7 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
         .map_err(|e| format!("MODULOS_MANIFIESTO: {e}"))?;
     let t = crate::contratos::motor::tarea(&manifiesto, repo, tid, vec![]);
     if let Some(aprobacion) = aprobacion {
-        let informe = crate::cerebro::veredicto::evaluar(data, t, &tip, &o.id, o.revision_plan)?;
+        let informe = crate::cerebro::veredicto::evaluar(data, t, &tip, &o.id, o.revision_plan, &manifiesto.project.id)?;
         informe.validar(aprobacion)?;
         if head_sha(repo)? != informe.destino || crate::secretos::redactar(&git_seguro(repo, &["symbolic-ref", "--quiet", "HEAD"])?) != informe.rama_destino
             || git_seguro(repo, &["rev-parse", "--verify", &format!("refs/heads/{rama}^{{commit}}")])? != tip {
@@ -79,7 +79,12 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
             return Err("CEREBRO_VEREDICTO_CAMBIO: aparecieron cambios locales durante la comprobación; guárdalos antes de integrar.".into());
         }
     } else {
-        crate::contratos::motor::comprobar_integracion(t, &tip)?;
+        let contexto = crate::contratos::motor::ContextoModulo {
+            proyecto_id: Some(manifiesto.project.id.clone()), datos_dir: Some(data.into()),
+        };
+        crate::contratos::motor::con_contexto(Some(contexto), || {
+            crate::contratos::motor::comprobar_integracion(t, &tip)
+        })?;
     }
 
     let mensaje = format!("Integra la fase {tid} ({rama})");
