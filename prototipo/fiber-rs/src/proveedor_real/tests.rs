@@ -348,8 +348,8 @@ mod candidato;
         let (cfg, base, dir) = cfg_con_repo();
         let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(Escritor), vec![], false, Arc::new(AtomicBool::new(false)))
             .con_contexto_auditoria(base, vec![]).con_registro_actividad(dir.clone(), "fake".into());
-        let sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Revision, "prueba").unwrap();
-        proveedor.ejecutar_agente(&sol, "codex", "implementer").unwrap();
+        let mut sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Revision, "prueba").unwrap();
+        proveedor.ejecutar_agente(&mut sol, "codex", "implementer").unwrap();
         let actividad = crate::actividad_corrida::leer(&dir, "fake", 0).unwrap();
         let diff = actividad.pasos.iter().find(|p| p.ruta.as_deref() == Some("nuevo.txt")).unwrap();
         assert_eq!(diff.cuerpo_tipo.as_deref(), Some("diff"));
@@ -379,8 +379,8 @@ mod candidato;
         let cancelado = Arc::new(AtomicBool::new(false));
         let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(LoginPendiente), vec![], false, cancelado.clone())
             .con_registro_actividad(dir.clone(), "agy-login-test".into());
-        let sol = construir_solicitud_rol(&cfg, "agy", RolAgente::Revision, "prueba").unwrap();
-        let error = proveedor.ejecutar_agente(&sol, "agy", "supervisor").unwrap_err();
+        let mut sol = construir_solicitud_rol(&cfg, "agy", RolAgente::Revision, "prueba").unwrap();
+        let error = proveedor.ejecutar_agente(&mut sol, "agy", "supervisor").unwrap_err();
         assert!(error.starts_with("AGY_AUTH_REQUIRED:"), "{error}");
         assert!(!cancelado.load(Ordering::SeqCst));
         let jsonl = fs::read_to_string(dir.join("objetivos-actividad/agy-login-test.jsonl")).unwrap();

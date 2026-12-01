@@ -1,4 +1,12 @@
 import { cerebro } from '$lib/servicios/cerebro';
+import type { ConfigCupos, EstadoCupos, CuentaCupos } from './cupos';
+import type { Proveedor } from '../cuotas/modelo';
+export function estadoCupos() { return cerebro<EstadoCupos>('cupos_estado', {}); }
+export function guardarCupos(config: ConfigCupos) { return cerebro<EstadoCupos>('cupos_guardar', { config }); }
+export function cuentaCupos(proveedor: Proveedor, cuenta: string, consultar = false) {
+  return cerebro<CuentaCupos>(consultar ? 'cupos_consultar' : 'cupos_cuenta', { proveedor, cuenta });
+}
+export function confirmarCupo(clave: string) { return cerebro<EstadoCupos>('cupos_confirmar', { clave, confirmado: true }); }
 import { aprobacionVeredicto, type Veredicto } from './veredicto';
 export function analizarVeredicto(id: string, tarea: string) { return cerebro<Veredicto>('veredicto_analizar', { id, tarea }); }
 export function integrarVeredicto(id: string, tarea: string, informe: Veredicto, aceptarRompe: boolean) {

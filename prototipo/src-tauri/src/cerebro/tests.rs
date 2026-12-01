@@ -4,6 +4,19 @@ use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
 use serde_json::json;
 
 #[test]
+fn cupos_se_delega_sin_despertar_agentes_y_no_escribe_al_consultar() {
+    let raiz = std::env::temp_dir().join(format!("cupos-tauri-{}", uuid::Uuid::new_v4()));
+    let estado = ejecutar(&raiz, "cupos_estado", json!({}), |_, _| panic!("Consultar no inicia agentes")).unwrap();
+    assert_eq!(estado["config"]["recordar"], false);
+    assert!(!raiz.exists());
+    let config = json!({"recordar":true,"diario":12,"escalera":{}});
+    let estado = ejecutar(&raiz, "cupos_guardar", json!({"config":config}), |_, _| panic!("Configurar no inicia agentes")).unwrap();
+    assert_eq!(estado["config"], config);
+    assert!(ejecutar(&raiz, "cupos_confirmar", json!({}), |_, _| panic!("Confirmar no inicia agentes")).is_err());
+    std::fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
 fn veredicto_se_delega_sin_despertar_agentes_y_exige_identificadores() {
     let raiz = std::env::temp_dir().join(format!("veredicto-tauri-{}", uuid::Uuid::new_v4()));
     for accion in ["veredicto_analizar", "veredicto_integrar"] {

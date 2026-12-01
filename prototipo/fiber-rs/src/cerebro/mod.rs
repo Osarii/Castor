@@ -3,6 +3,7 @@ use crate::contratos::{BloqueContexto, Modulo, ResultadoTarea, Tarea};
 use serde_json::Value;
 use std::{cell::RefCell, path::{Path, PathBuf}};
 mod almacen;
+pub mod cupos;
 mod notas;
 mod directorio;
 mod impacto;
@@ -25,7 +26,7 @@ impl Drop for Ambito { fn drop(&mut self) { DATOS.with(|d| *d.borrow_mut() = sel
 pub fn ambito(data: Option<&Path>) -> Ambito {
     Ambito(DATOS.with(|d| d.replace(data.map(|p| p.join("cerebro")))))
 }
-fn datos() -> Option<PathBuf> { DATOS.with(|d| d.borrow().clone()) }
+pub(crate) fn datos() -> Option<PathBuf> { DATOS.with(|d| d.borrow().clone()) }
 impl Modulo for Cerebro {
     fn comprobar(&self, t: &Tarea) -> Vec<crate::contratos::Hallazgo> {
         datos().map_or_else(Vec::new, |data| {
@@ -49,6 +50,8 @@ impl Modulo for Cerebro {
 pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
     let r = if matches!(accion, "preguntas" | "responder" | "cancelar_pregunta") {
         preguntas::comando(data, accion, datos)
+    } else if accion.starts_with("cupos_") {
+        cupos::comando(data, accion, datos)
     } else if accion.starts_with("veredicto_") {
         veredicto::comando(data, accion, datos)
     } else if accion.starts_with("seguridad_") {

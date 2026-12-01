@@ -376,9 +376,7 @@ impl ProveedorMision for ProveedorMisionReal {
         self.verificar_no_cancelado()?;
         let mut sol = construir_solicitud_claude(&self.config, prompt)?;
         sol.timeout_ms = self.timeout_ms;
-        let inicio = self.iniciar_invocacion("claude", "redactor");
-        let salida = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado).map_err(|e| { self.registrar_recibo("claude", "redactor", &sol, -1, inicio, ""); e })?;
-        self.registrar_recibo("claude", "redactor", &sol, salida.exit_code, inicio, &salida.stdout);
+        let salida = self.ejecutar_agente(&mut sol, "claude", "redactor")?;
         if salida.exit_code != 0 { return Err(format!("REDACTOR_EXIT_NONZERO: {}", salida.exit_code)); }
         let valor: Value = serde_json::from_str(&claude_final_text(&salida.stdout))
             .map_err(|e| format!("REDACTOR_JSON_INVALID: {e}"))?;
@@ -413,9 +411,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .budget
             .as_ref()
             .and_then(|b| b.timeout_per_invocation_ms);
-        let t_ini = self.iniciar_invocacion(agente, "supervisor");
-        let salida = self.ejecutar_agente(&sol, agente, "supervisor")?;
-        self.registrar_recibo(agente, "supervisor", &sol, salida.exit_code, t_ini, &salida.stdout);
+        let salida = self.ejecutar_agente(&mut sol, agente, "supervisor")?;
         if salida.exit_code != 0 {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
         }
@@ -454,16 +450,7 @@ impl ProveedorMision for ProveedorMisionReal {
         let antes = instantanea_archivos(&self.config.worktree)?;
         crate::cerebro::preguntas::preparar(&self.config.worktree)?;
         let rol = if ciclo == 0 { "implementer" } else { "reparación" };
-        let t_ini = self.iniciar_invocacion(&asignacion.agent, rol);
-        let salida = self.ejecutar_agente(&sol, &asignacion.agent, rol)?;
-        self.registrar_recibo(
-            &asignacion.agent,
-            rol,
-            &sol,
-            salida.exit_code,
-            t_ini,
-            &salida.stdout,
-        );
+        let salida = self.ejecutar_agente(&mut sol, &asignacion.agent, rol)?;
 
         let despues = instantanea_archivos(&self.config.worktree)?;
         let archivos: Vec<String> = antes.keys().chain(despues.keys())
@@ -587,9 +574,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.denegadas.push(self.config.worktree.join(".quimera"));
         aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
-        let t_ini = self.iniciar_invocacion(&agente, "auditor");
-        let salida = self.ejecutar_agente(&sol, &agente, "auditor")?;
-        self.registrar_recibo(&agente, "auditor", &sol, salida.exit_code, t_ini, &salida.stdout);
+        let salida = self.ejecutar_agente(&mut sol, &agente, "auditor")?;
         clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
         if salida.exit_code != 0 {
             return Err(error_de_salida("AUDITOR", salida.exit_code, &salida.stdout, &salida.stderr));

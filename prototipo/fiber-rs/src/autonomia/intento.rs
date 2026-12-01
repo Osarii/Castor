@@ -104,7 +104,7 @@ pub(super) fn completar_evidencia(
         evidencia.error = Some("El HEAD o la rama del repositorio cambiaron durante la fase".into());
     }
 
-    if let Some(nombre) = prueba_aceptacion.filter(|_| !crate::cerebro::preguntas::es_pregunta(evidencia)) {
+    if let Some(nombre) = prueba_aceptacion.filter(|_| !crate::cerebro::preguntas::es_pregunta(evidencia) && !crate::cerebro::cupos::es_espera(evidencia)) {
         let aceptada = evidencia.extra.get("test_output").and_then(Value::as_str)
             .is_some_and(|salida| super::despacho::salida_prueba_exitosa(salida, nombre));
         if !aceptada && evidencia.reason.as_deref() != Some("HEAD_CAMBIO_DURANTE_FASE") {
@@ -145,6 +145,7 @@ pub(super) fn aplicar_resultado(
         }
     }
     if crate::cerebro::preguntas::conciliar(obj, i, evidencia, fase.is_some_and(|f| f.cancelada)) { return Ok(()) }
+    if !fase.is_some_and(|f| f.cancelada) && crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
     let exito = es_exito(evidencia, manifiesto);
 
     if exito {

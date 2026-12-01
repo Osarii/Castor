@@ -1,7 +1,21 @@
 use super::*;
 
 impl ProveedorMisionReal {
-    pub(super) fn ejecutar_agente(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
+    pub(super) fn ejecutar_agente(&self, sol: &mut SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
+        let data = super::super::cerebro::datos().or_else(|| self.registro_actividad.as_ref().map(|(d, _)| d.join("cerebro")));
+        crate::cerebro::cupos::ejecutar(data.as_deref(), &self.config, agente, rol, sol, |sol| {
+            let inicio = self.iniciar_invocacion(agente, rol);
+            let salida = if rol == "redactor" { self.aislamiento.ejecutar_cancelable(sol, &self.cancelado) }
+                else { self.ejecutar_sin_control(sol, agente, rol) };
+            match &salida {
+                Ok(s) => self.registrar_recibo(agente, rol, sol, s.exit_code, inicio, &s.stdout),
+                Err(_) => self.registrar_recibo(agente, rol, sol, -1, inicio, ""),
+            }
+            salida
+        })
+    }
+
+    fn ejecutar_sin_control(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
         let Some((data, mision)) = &self.registro_actividad else { return self.aislamiento.ejecutar_cancelable(sol, &self.cancelado); };
         let emitir = |tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, en_curso: bool| {
             let paso = crate::actividad_corrida::PasoActividad {
@@ -78,7 +92,7 @@ impl ProveedorMisionReal {
         });
         match &salida {
             Ok(s) => emitir("fin", None, Some(s.exit_code), false),
-            Err(error) => { emitir("fin", Some(error.clone()), None, false); self.registrar_recibo(agente, rol, sol, -1, self.vivo.t0.elapsed().as_millis() as u64, ""); },
+            Err(error) => emitir("fin", Some(error.clone()), None, false),
         }
         salida
     }

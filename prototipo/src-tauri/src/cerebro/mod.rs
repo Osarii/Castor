@@ -1,6 +1,7 @@
 //! Acciones nativas de cerebro bajo demanda, fuera del hilo de la ventana.
 use serde_json::Value;
 mod seguridad;
+mod cupos;
 #[tauri::command]
 pub async fn cerebro(app: tauri::AppHandle, accion: String, datos: Value) -> Result<Value, String> {
     use tauri::Manager;
@@ -9,6 +10,7 @@ pub async fn cerebro(app: tauri::AppHandle, accion: String, datos: Value) -> Res
         .unwrap_or(app.path().app_data_dir().map_err(|e| format!("CEREBRO_DATOS: {e}"))?.join("fiber"))
         .join("cerebro");
     if accion == "seguridad_consultar" { return seguridad::consultar(data, datos).await; }
+    if matches!(accion.as_str(), "cupos_cuenta" | "cupos_consultar") { return cupos::ejecutar(app, data, accion, datos).await; }
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = matches!(accion.as_str(), "responder" | "cancelar_pregunta" | "veredicto_integrar")
             .then(|| crate::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner()));

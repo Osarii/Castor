@@ -463,6 +463,7 @@ impl EjecutorMision for EjecutorAgentes {
         if !objetivo.trim().is_empty() {
             manifiesto.objective = objetivo.to_string();
         }
+        crate::cerebro::cupos::comprobar_mision(&self.config, &manifiesto)?;
         // Se verifica una sola vez, antes de cualquier agente; después el plan no se vuelve a leer.
         let plan = crate::preparacion::plan_aprobado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())?;
         // Solo se prepara un worktree creado por Quimera para la fase, nunca el repo del usuario.
