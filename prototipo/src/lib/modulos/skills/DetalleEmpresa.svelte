@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
+  import { plegable, suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     insigniaSeguridad,
@@ -206,7 +206,7 @@
       {/if}
 
       {#if detalle.componentesNoResueltos.length > 0}
-        <details class="no-resueltos">
+        <details use:plegable class="no-resueltos">
           <summary>
             Referencias sin coincidencia exacta ({detalle.componentesNoResueltos.length})
           </summary>
