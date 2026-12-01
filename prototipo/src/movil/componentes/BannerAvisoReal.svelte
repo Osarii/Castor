@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import type { AvisoDb } from '../datos/tipos';
   let procesando = $state(false);
@@ -24,7 +25,7 @@
 </script>
 
 {#if aviso}
-  <aside class="banner-real" role="alert" aria-live="polite">
+  <aside transition:suave|global class="banner-real" role="alert" aria-live="polite">
     <div class="b-top">
       <span class="b-etq"><Icono nombre="campana" />Nuevo aviso</span>
       <button type="button" class="b-cerrar" aria-label="Cerrar aviso" onclick={oncerrar}>
@@ -55,7 +56,7 @@
     box-shadow: var(--sombra-panel);
     display: grid;
     gap: 6px;
-    animation: entra 0.2s var(--e-out);
+    animation:none;
   }
   .b-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .b-etq {

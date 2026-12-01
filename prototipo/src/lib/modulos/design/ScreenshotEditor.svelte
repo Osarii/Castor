@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { drawingBounds, type Drawing, type Snapshot } from "./service";
   import DrawingLayer from "./DrawingLayer.svelte";
   let {
@@ -107,8 +108,8 @@
   }
 </script>
 
-<div class="scrim" role="presentation">
-  <div
+<div transition:suave|global class="scrim" role="presentation">
+  <div transition:suave|global
     role="dialog"
     tabindex="-1"
     aria-modal="true"

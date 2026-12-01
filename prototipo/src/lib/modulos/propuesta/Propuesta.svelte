@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { abrirEnLienzo } = usarNavegacion();
   import { propuesta, crearDesdePropuesta } from '$lib/estado';
@@ -38,7 +39,7 @@
             <Icono nombre="mas" />{propuesta.fase === 'creando' ? 'Creando…' : 'Crear proyecto'}
           </button>
           {#if propuesta.error}
-            <div class="err-msg" role="alert">
+            <div transition:suave|global class="err-msg" role="alert">
               <Icono nombre="alerta" />
               <span>{propuesta.error}</span>
             </div>

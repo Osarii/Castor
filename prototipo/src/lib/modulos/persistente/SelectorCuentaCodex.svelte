@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { servicioCuentasCodex, type CuentaCodex, type ServicioCuentasCodex } from '$lib/servicios/cuentasCodex';
 
@@ -37,7 +38,7 @@
   </label>
   <p>Se aplica a los roles que usen {proveedor} en este objetivo. Gestiona las cuentas en Ajustes · Agentes.</p>
   {#if cargando}<p role="status">Cargando cuentas…</p>
-  {:else if error}<p class="error" role="alert">{error} <button type="button" disabled={deshabilitado} onclick={cargar}>Reintentar</button></p>
+  {:else if error}<p transition:suave|global class="error" role="alert">{error} <button type="button" disabled={deshabilitado} onclick={cargar}>Reintentar</button></p>
   {:else if cuentas.length === 0}<p>No hay cuentas disponibles. Crea una en Ajustes · Agentes o conserva el comportamiento por defecto.</p>{/if}
 </div>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import Portal from '$lib/ui/Portal.svelte';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import { onMount } from 'svelte';
@@ -88,7 +89,7 @@
 </script>
 
 <Portal>
-<div class="modal-telon" role="dialog" tabindex="-1" use:focoDialogo={alCerrar} aria-modal="true" aria-labelledby="diag-titulo">
+<div transition:suave|global class="modal-telon" role="dialog" tabindex="-1" use:focoDialogo={alCerrar} aria-modal="true" aria-labelledby="diag-titulo">
   <div class="modal-caja">
     <div class="modal-cab">
       <div>
@@ -183,7 +184,7 @@
         </div>
 
         {#if objetivoId}
-          <details class="plegable-obs">
+          <details use:plegable class="plegable-obs">
             <summary>Registrar validación observada en el host</summary>
             <form class="form-obs" onsubmit={registrarObservacion}>
               <label class="campo">

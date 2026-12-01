@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { abrirChat, nav } = usarNavegacion();
   import "./design-mode.css";
@@ -426,7 +427,7 @@
   class:focus-browser={focusBrowser}
   aria-busy={busy}
 >
-  <details class="project-setup" open={!ready}>
+  <details use:plegable class="project-setup" open={!ready}>
     <summary
       ><span class="project-mark"
         >{(source?.nombre ?? "P").slice(0, 1).toUpperCase()}</span
@@ -592,7 +593,7 @@
       >
     </div>
   </div>
-  {#if error}<p role="alert" class="error">
+  {#if error}<p transition:suave|global role="alert" class="error">
       <strong>No se pudo completar la acción.</strong>
       {error}<button
         class="quiet-button"
@@ -752,11 +753,11 @@
                       null;
                 })}>Seleccionar padre</button
             >
-            <details>
+            <details use:plegable>
               <summary>HTML acotado y saneado</summary>
               <pre>{selected.html}</pre>
             </details>
-            <details open>
+            <details use:plegable open>
               <summary>Estilos computados</summary>
               <dl>
                 {#each Object.entries(selected.computed) as [key, value]}<dt>
@@ -789,7 +790,7 @@
                   .writeText(JSON.stringify(selected, null, 2))
                   .catch((e) => (error = String(e)))}>Copiar elemento</button
             >
-            <details>
+            <details use:plegable>
               <summary>Inline, valores del padre y reglas del proyecto</summary>
               <pre>{JSON.stringify(styles, null, 2)}</pre>
             </details>
@@ -873,7 +874,7 @@
             (annotations.length === 0 && captures.length === 0)}
           onclick={() => (confirmRun = true)}>Preparar ejecución con Fiber</button
         >
-        {#if confirmRun}<div role="alert">
+        {#if confirmRun}<div transition:suave|global role="alert">
             <p>
               Fiber modificará los archivos autorizados y utilizará cuota de los
               proveedores configurados.
@@ -900,7 +901,7 @@
                 await command(project, "agent_cancel");
               })}>Cancelar misión</button
           >{/if}
-        <details>
+        <details use:plegable>
           <summary>Progreso y resultado</summary>
           <pre>{JSON.stringify(agent, null, 2)}</pre>
         </details>

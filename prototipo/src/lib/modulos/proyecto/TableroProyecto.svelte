@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   const formularioId = $props.id();
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea } = usarNavegacion();
@@ -61,14 +62,14 @@
   }
 </script>
 
-<section class="tablero" aria-label={`Proyecto ${proyecto.nombre}`}>
+<section transition:suave|global={{ soloOpacidad:true }} class="tablero" aria-label={`Proyecto ${proyecto.nombre}`}>
   <div class="principal">
     <div class="cab">
       <span class="lbl">Tareas</span><span class="cnt">{tareas.length}</span>
       {#if git}<span class="git" title={`${git.cambios} cambios sin guardar · ${git.adelante} por subir · ${git.atras} por bajar`}><Icono nombre="nodo" />{git.rama}{#if git.cambios}<b>· {git.cambios} cambios</b>{/if}{#if git.adelante}<b>↑{git.adelante}</b>{/if}{#if git.atras}<b>↓{git.atras}</b>{/if}</span>{/if}
       <button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button>
     </div>
-    {#if error}<div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo completar la acción</strong><details><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>{/if}
+    {#if error}<div transition:suave|global class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo completar la acción</strong><details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>{/if}
     {#if !tareas.length}
       <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto todavía no tiene tareas</strong><p>Crea una: Quimera propone las fases. Al continuar se aplica el modo de permisos elegido.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
     {:else}

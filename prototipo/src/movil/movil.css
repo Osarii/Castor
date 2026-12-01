@@ -32,6 +32,9 @@ body.app-movil-body {
   padding-bottom: calc(28px + env(safe-area-inset-bottom));
 }
 
+.vistas-moviles { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; }
+.vistas-moviles > * { grid-area:1/1; min-width:0; }
+
 body.teclado-movil .barra-inf { display: none; }
 body.teclado-movil .movil-cuerpo { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 

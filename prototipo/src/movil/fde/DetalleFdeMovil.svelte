@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onDestroy } from 'svelte';
   import { estaEnLinea, reintentarConexion } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -176,7 +177,7 @@
 </script>
 
 {#if trabajo}
-  <section class="movil-card det">
+  <section transition:suave|global={{ soloOpacidad:true }} class="movil-card det">
     <button type="button" class="volver" onclick={onvolver}>
       <Icono nombre="atras" />Volver a trabajos
     </button>
@@ -204,7 +205,7 @@
           </button>
         </div>
         {#if errorTitulo}
-          <p class="renombrar-err" role="alert">{errorTitulo}</p>
+          <p transition:suave|global class="renombrar-err" role="alert">{errorTitulo}</p>
         {/if}
       </form>
     {:else}
@@ -276,7 +277,7 @@
             </button>
           </div>
           {#if errorLanzar}
-            <p class="renombrar-err" role="alert">{errorLanzar}</p>
+            <p transition:suave|global class="renombrar-err" role="alert">{errorLanzar}</p>
           {/if}
         </form>
       {:else}

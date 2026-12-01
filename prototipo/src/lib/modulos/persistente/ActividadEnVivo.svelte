@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { getContext, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
   import Icono from '$lib/ui/Icono.svelte';
@@ -227,7 +228,7 @@
   </header>
 
   {#if sondeoDetenido}
-    <div class="vivo-alerta" role="alert">
+    <div transition:suave|global class="vivo-alerta" role="alert">
       <Icono nombre="alerta" />
       <div class="vivo-alerta-tx">
         <strong>Se pausó la lectura en vivo tras {MAX_FALLOS_SONDEO} errores seguidos</strong>

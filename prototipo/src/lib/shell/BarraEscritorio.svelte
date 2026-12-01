@@ -97,11 +97,11 @@
   <div class="ventanas-abiertas">
     {#each escritorio.trabajos as ventana (ventana.id)}
       {@const titulo = tareasVisibles().find(t => t.id === ventana.navegacion.nav.tarea)?.titulo ?? 'Área de trabajo'}
-      <button data-ventana={ventana.id} title={titulo} class="abierta" class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {titulo}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{titulo}</span></button>
+      <button transition:suave={{ lista:escritorio.trabajos.length + escritorio.paneles.length }} data-ventana={ventana.id} title={titulo} class="abierta" class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {titulo}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{titulo}</span></button>
     {/each}
     {#each escritorio.paneles as panel (panel.id)}
       {@const app = datosPanel(panel.id)}
-      <button data-ventana={panel.id} title={[app.nombre, app.estado].filter(Boolean).join(' · ')} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label={`Mostrar ${app.nombre}${app.estado ? ` · ${app.estado}` : ''}`} aria-pressed={escritorio.activa === panel.id && !panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}{#if app.estado}<small>{panel.minimizada ? 'Minimizada · ' : ''}{app.estado}</small>{/if}</span></button>
+      <button transition:suave={{ lista:escritorio.trabajos.length + escritorio.paneles.length }} data-ventana={panel.id} title={[app.nombre, app.estado].filter(Boolean).join(' · ')} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label={`Mostrar ${app.nombre}${app.estado ? ` · ${app.estado}` : ''}`} aria-pressed={escritorio.activa === panel.id && !panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}{#if app.estado}<small>{panel.minimizada ? 'Minimizada · ' : ''}{app.estado}</small>{/if}</span></button>
     {/each}
   </div>
   <button class="ordenar herramienta" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /><span>Organizar</span></button>

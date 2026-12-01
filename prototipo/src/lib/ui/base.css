@@ -103,7 +103,7 @@ kbd, .tecla {
 }
 .esqueleto i:nth-child(2) { width: 82%; } .esqueleto i:nth-child(3) { width: 64%; }
 @keyframes brillo { from { opacity:.45; } to { opacity:1; } }
-.banda { display: flex; align-items: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--txt); font-size: var(--f-sec); animation: entrar var(--t-medio) var(--e-out) both; }
+.banda { display: flex; align-items: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--txt); font-size: var(--f-sec); }
 .banda > .ic { color: var(--rojo); }
 .banda.aviso { border-color: color-mix(in srgb, var(--atn) 25%, transparent); } .banda.aviso > .ic { color: var(--atn); }
 .banda .tx { flex: 1; min-width: 0; display: grid; gap: 1px; }

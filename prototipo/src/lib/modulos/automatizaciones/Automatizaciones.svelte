@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { automatizaciones } from './estado';
   import { fechaUtc, type Frecuencia } from './modelo';
@@ -54,7 +55,7 @@
     <div class="fecha"><label>Primera fecha (UTC)<input type="date" bind:value={fecha} required /></label><label>Hora (UTC)<input type="time" bind:value={hora} required /></label></div>
     <button class="b primario" disabled={ocupado || (tipo === 'agente' && !elegido)}>Crear automatización</button>
   </form>
-  {#if error || $automatizaciones.error}<p role="alert">{error || $automatizaciones.error}</p><button class="b" disabled={ocupado} onclick={() => accion(automatizaciones.revisar)}>Reintentar lectura local</button>{/if}
+  {#if error || $automatizaciones.error}<p transition:suave|global role="alert">{error || $automatizaciones.error}</p><button class="b" disabled={ocupado} onclick={() => accion(automatizaciones.revisar)}>Reintentar lectura local</button>{/if}
   <h2>Programadas ({$automatizaciones.lista.length}/100)</h2>
   <p>Pausar detiene nuevos avisos programados; no cancela trabajos ya autorizados ni solicitudes pendientes. «Ejecutar ahora» solicita aprobación si hay un agente.</p>
   {#if !$automatizaciones.lista.length}<p>No hay automatizaciones. Crea un recordatorio o vincula un objetivo para solicitar su aprobación a una hora.</p>{/if}
@@ -73,7 +74,7 @@
       {#if borrar === a.id}
         <div class="confirmacion"><p>¿Borrar «{a.titulo}» y su historial local? No borra ni detiene el objetivo.</p><button class="b" disabled={ocupado} onclick={() => accion(async () => { await automatizaciones.borrar(a.id); borrar = null; })}>Confirmar borrado</button><button class="b" onclick={() => borrar = null}>Conservar</button></div>
       {/if}
-      <details open={a.historial.some(e => e.estado === 'pendiente' || e.estado === 'enviada')}><summary>Historial ({a.historial.length}/30)</summary>
+      <details use:plegable open={a.historial.some(e => e.estado === 'pendiente' || e.estado === 'enviada')}><summary>Historial ({a.historial.length}/30)</summary>
         {#if !a.historial.length}<p>Aún no hay ejecuciones.</p>{/if}
         <ol>{#each a.historial as e (e.id)}<li>
           <strong>{nombres[e.estado]}</strong><p>Prevista: {formato(e.prevista)} · Registrada: {formato(e.registrada)}</p><p>{e.detalle}</p>
@@ -93,7 +94,7 @@
   {#if verEjecucion}
     <section aria-label="Detalle de ejecución">
       <button class="b" onclick={() => verEjecucion = null}>Cerrar detalle de ejecución</button>
-      {#key verEjecucion}{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo ejecución…</p>{:then modulo}<modulo.default objetivoId={verEjecucion} />{:catch}<p role="alert">No se pudo abrir la ejecución. Revisa el objetivo desde Fases.</p>{/await}{/key}
+      {#key verEjecucion}{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo ejecución…</p>{:then modulo}<modulo.default objetivoId={verEjecucion} />{:catch}<p transition:suave|global role="alert">No se pudo abrir la ejecución. Revisa el objetivo desde Fases.</p>{/await}{/key}
     </section>
   {/if}
 </section>

@@ -30,6 +30,7 @@
   let interactuando = $state<'' | 'mover' | 'tamano'>('');
   let cuadroGesto = 0;
   let cerrando = $state(false);
+  let cierreFinalizado = false;
   let ultimaOrganizacion = -1;
   let ajusteManual: number | null = null;
   onMount(() => {
@@ -48,7 +49,7 @@
     if (movimientoReducido() || sinMovimiento) untrack(finalizarSalida);
   });
   function finalizarSalida() {
-    if (cerrando) { cerrando = false; alCerrar?.(); devolverFoco(); }
+    if (cerrando) { if (cierreFinalizado) return; cierreFinalizado = true; alCerrar?.(); devolverFoco(); }
     else if (minimizada) { oculta = true; terminarSalida(id); }
   }
   function cerrarAnimado() {

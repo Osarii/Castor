@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
+  import { cubrirSalida } from '$lib/shell/movimiento';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana, irProyecto, irSeccion } = usarNavegacion();
 
@@ -67,19 +69,19 @@
       <button class="b" disabled={!contextoReal?.repo} onclick={terminal}>Abrir terminal</button>
       {#if !tarea}<button class="b" onclick={() => cambiar(nav.pestana === 'codigo' ? 'lienzo' : 'codigo')}>{nav.pestana === 'codigo' ? 'Volver al tablero' : 'Código'}</button>{/if}
     </header>
-    {#if errorTerminal}<p role="alert">{errorTerminal}</p>{/if}
+    {#if errorTerminal}<p transition:suave|global role="alert">{errorTerminal}</p>{/if}
     {#if tarea}<nav class="pestanas" aria-label="Vistas de la tarea">{#each pestanasProyecto as p, i}<button type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>{/each}</nav>{/if}
     <div class="cuerpo-proyecto">
     <div class="vista">
-    {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<p role="status">Abriendo código…</p>{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} />{:catch}<p role="alert">No se pudo abrir el inspector.</p>{/await}{/key}
+    {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<p role="status">Abriendo código…</p>{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el inspector.</p>{/await}{/key}
     {:else if !tarea}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{#key proyecto.id}<TableroProyecto {proyecto} />{/key}
-    {:else if nav.pestana === 'chat'}<ChatTarea />
-    {:else if nav.pestana === 'fases'}<PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} />{:catch}<p role="alert">No se pudieron abrir las fases.</p>{/await}</div>
-    {:else if nav.pestana === 'diff'}{#key tarea.id}{#await import('./DiffTarea.svelte')}<p role="status">Abriendo cambios…</p>{:then modulo}<modulo.default objetivo={tarea} />{:catch}<p role="alert">No se pudieron abrir los cambios.</p>{/await}{/key}
+    {:else if nav.pestana === 'chat'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}><ChatTarea /></div>
+    {:else if nav.pestana === 'fases'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}><PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} />{:catch}<p transition:suave|global role="alert">No se pudieron abrir las fases.</p>{/await}</div></div>
+    {:else if nav.pestana === 'diff'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}>{#key tarea.id}{#await import('./DiffTarea.svelte')}<p role="status">Abriendo cambios…</p>{:then modulo}<modulo.default objetivo={tarea} />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los cambios.</p>{/await}{/key}</div>
     {:else}<DisenoVentana />{/if}
     </div>
     {#if tarea && nav.pestana !== 'diseno'}
-      <details class="fases-ventana" bind:open={fasesAbiertas}>
+      <details use:plegable class="fases-ventana" bind:open={fasesAbiertas}>
         <summary>Fases de la tarea</summary>
         {#if fasesAbiertas}{#await import('$lib/shell/PanelDerecho.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el panel de fases.</p>{/await}{/if}
       </details>
@@ -103,7 +105,8 @@
   .fases-ventana[open]{width:20rem}
   .fases-ventana summary{cursor:pointer;padding:12px;font-size:var(--f-sec);color:var(--txt2)}
   @container ventana (max-width:759px){.cuerpo-proyecto{flex-direction:column}.fases-ventana,.fases-ventana[open]{width:auto;max-width:none;max-height:45%;border-left:0;border-top:1px solid var(--linea)}.cab{flex-wrap:wrap}.cab .pil{margin-left:auto}.miga{max-width:40%}.cab h1{flex:1}.vista{padding:12px}}
-  .vista{min-width:0;flex:1;min-height:0;overflow:auto;padding:20px 24px 24px}
+  .vista{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-width:0;flex:1;min-height:0;overflow:auto;padding:20px 24px 24px}
+  .contenido-pestana{grid-area:1/1;min-width:0}
   .tarea-fases :global(.cabecera),.tarea-fases :global(.herramientas),.tarea-fases :global(.col-lista),.tarea-fases :global(.fases),.tarea-fases :global(.banner-operador),.tarea-fases :global(.blq-cab){display:none}
   .tarea-fases :global(.modulo-persistente){padding:0}
   .tarea-fases :global(.panel-contenido){display:block}

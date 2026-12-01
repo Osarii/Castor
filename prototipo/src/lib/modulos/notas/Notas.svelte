@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { leerNotas, guardarNotas, copiarNotas, exportarNotas } from './servicio';
   import { leerVersiones, guardarVersion, eliminarVersion, conHistorialExclusivo } from './notasVersiones';
@@ -103,13 +104,13 @@
   <p>Solo en este dispositivo. Se guardan al escribir.</p>
   <label for="notas-rapidas">Apuntes</label>
   <textarea id="notas-rapidas" value={contenido} oninput={(e) => actualizar(e.currentTarget.value)} placeholder="Escribe aquí tus apuntes…"></textarea>
-  {#if error}<p role="alert">No se pudieron guardar las notas en este dispositivo.</p>{/if}
+  {#if error}<p transition:suave|global role="alert">No se pudieron guardar las notas en este dispositivo.</p>{/if}
   <div class="acciones">
     <button type="button" disabled={contenido.length === 0 || copiando} onclick={copiar}>{copiando ? 'Copiando…' : 'Copiar'}</button>
     <button type="button" disabled={contenido.length === 0} onclick={exportar}>Exportar Markdown</button>
   </div>
   <p role="status">{aviso}</p>
-  {#if errorAccion}<p role="alert">{errorAccion}</p>{/if}
+  {#if errorAccion}<p transition:suave|global role="alert">{errorAccion}</p>{/if}
   <section class="versiones" aria-labelledby="titulo-versiones">
     <h3 id="titulo-versiones">Versiones locales</h3>
     <p>Guardado manual. Hasta 10 versiones, 64 KiB por versión y 256 KiB en total (UTF-8).</p>
@@ -118,7 +119,7 @@
       <button type="button" disabled={!cargado || !!historial.error || contenido.length === 0} onclick={guardarRevision}>Guardar versión</button>
     </div>
     {#if historial.error}
-      <p role="alert">{historial.error}</p>
+      <p transition:suave|global role="alert">{historial.error}</p>
     {:else if cargado}
       <label for="notas-versiones">Revisiones ({historial.versiones.length}/10)</label>
       <select id="notas-versiones" bind:this={selector} bind:value={seleccionId} onchange={() => { confirmarEliminacion = false; limpiarAvisoVersion(); }}>
@@ -137,7 +138,7 @@
           <button type="button" bind:this={botonEliminar} onclick={() => { confirmarEliminacion = true; limpiarAvisoVersion(); }}>Eliminar versión…</button>
         </div>
         {#if confirmarEliminacion}
-          <div class="confirmacion" role="group" aria-label="Confirmar eliminación">
+          <div transition:suave class="confirmacion" role="group" aria-label="Confirmar eliminación">
             <p>¿Eliminar la versión {numero}? No podrás recuperarla. Los apuntes se conservan.</p>
             <div class="acciones">
               <button type="button" onclick={eliminarRevision}>Confirmar eliminación</button>
@@ -148,7 +149,7 @@
       {/if}
     {/if}
     <p role="status">{avisoVersion}</p>
-    {#if errorVersion}<p role="alert">{errorVersion}</p>{/if}
+    {#if errorVersion}<p transition:suave|global role="alert">{errorVersion}</p>{/if}
   </section>
 </section>
 <style>

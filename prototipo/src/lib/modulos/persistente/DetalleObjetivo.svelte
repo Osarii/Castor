@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
   import FasesPrevistas from './FasesPrevistas.svelte';
@@ -212,7 +213,7 @@
 
   <!-- Reordenación del Plan (cuando esté en pausa) -->
   {#if objetivo.pausado && !objetivo.cancelado && objetivo.tareas.length > 1}
-    <details class="plegable-plan">
+    <details use:plegable class="plegable-plan">
       <summary>Reordenar plan de tareas (Revisión {objetivo.revision_plan})</summary>
       <form class="form-reordenar" onsubmit={manejarReordenar}>
         <label class="campo-reordenar">
@@ -234,7 +235,7 @@
   {/if}
 
   <!-- Guardar como plantilla -->
-  <details class="plegable-plantilla">
+  <details use:plegable class="plegable-plantilla">
     <summary>Guardar configuración como plantilla</summary>
     <form class="form-reordenar" onsubmit={manejarGuardarPlantilla}>
       <label class="campo-reordenar">
@@ -355,7 +356,7 @@
 
           <!-- Desglose de uso -->
           {#if t.uso_intentos && t.uso_intentos.length > 0}
-            <details class="plegable-uso">
+            <details use:plegable class="plegable-uso">
               <summary>Desglose de uso por intento ({t.uso_intentos.length})</summary>
               <ul class="lista-uso">
                 {#each t.uso_intentos as u (u.mision)}

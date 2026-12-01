@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import { suave } from '$lib/ui/transicion';
   import { onMount, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -159,7 +160,7 @@
         {#each proveedores as p}<option value={p}>{p === 'codex' ? 'Codex · ChatGPT' : `Claude Code ${version}`}</option>{/each}
       </select>
     </label>
-    <details class="alcance"><summary>Alcance y privacidad</summary>
+    <details use:plegable class="alcance"><summary>Alcance y privacidad</summary>
     <p class="ayuda">Usa tu suscripción y puede consumir su cuota. Se envían tu mensaje y los nombres y estados visibles de hasta 100 proyectos y tareas. No se envían archivos ni rutas.</p>
     <p class="ayuda">Cada mensaje es independiente; no se envía el historial. Puedes navegar, gestionar ventanas, buscar nombres, cambiar el tema o preparar un borrador. No puede buscar en Internet, clonar, editar archivos ni iniciar agentes.</p>
     <p class="ayuda">Codex no está habilitado aquí: todavía no hay una barrera verificada para desactivar todas sus herramientas. Puedes usar Claude Code compatible con una sesión de suscripción.</p>

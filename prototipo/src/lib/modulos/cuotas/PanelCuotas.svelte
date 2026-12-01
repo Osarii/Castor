@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import CuotaCuenta from './CuotaCuenta.svelte';
   import IconoIa from '$lib/ui/IconoIa.svelte';
@@ -19,14 +20,14 @@
 
 <section class="panel-cuotas" aria-label="Cuotas por cuenta">
   <header><h2>Cuotas por cuenta</h2><button class="b" disabled={cargando} onclick={listar}>Actualizar cuentas</button></header>
-  <details>
+  <details use:plegable>
     <summary>Cómo se leen las cuotas</summary>
     <p>Porcentajes usados, sin sumar perfiles: pueden compartir suscripción. La píldora muestra la Sesión de la última cuenta consultada por proveedor.</p>
     <p>Codex se consulta a pedido; mínimo cinco minutos entre consultas por perfil. Puede contactar a OpenAI. Abrir este panel no consulta Codex.</p>
     <p>«Recibido» es la hora local de recepción, no la de medición. La lectura se conserva durante esta sesión de Quimera; no se estima con el consumo histórico. Fuente de Codex: app-server del perfil indicado.</p>
   </details>
   {#if cargando}<p role="status">Leyendo cuentas…</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
   {#each cuentas as cuenta (`${cuenta.proveedor}:${cuenta.id}`)}
     <article>
       <h3><IconoIa proveedor={cuenta.proveedor === 'agy' ? 'antigravity-gemini' : cuenta.proveedor} tamano={18} /><span>{nombres[cuenta.proveedor]} · {cuenta.nombre}<small>{cuenta.id}</small></span></h3>

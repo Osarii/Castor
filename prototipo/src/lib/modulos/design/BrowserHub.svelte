@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import { onDestroy, type Snippet } from "svelte";
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import Icono from "$lib/ui/Icono.svelte";
@@ -120,7 +121,7 @@
       ><Icono nombre="globo" /><span>Inicio</span></button
     >
     <span class="context">{name || "Navegador de proyecto"}</span>
-    <details class="shields" bind:this={panel}>
+    <details use:plegable class="shields" bind:this={panel}>
       <summary aria-label="Protecciones del navegador"
         ><Icono nombre="escudo" /><span>Protecciones</span>{#if status}<b
             >{status.adblock_blocked + status.policy_blocked}</b
@@ -176,7 +177,7 @@
           <Icono nombre="candado" />El acceso sigue limitado a servidores
           locales, incluso al pausar el bloqueo.
         </p>
-        <details class="advanced">
+        <details use:plegable class="advanced">
           <summary>Filtros adicionales</summary><label
             >Reglas de red Adblock<textarea
               bind:value={rules}
@@ -197,7 +198,7 @@
             >Guardar filtros</button
           >
         </details>
-        <details class="activity">
+        <details use:plegable class="activity">
           <summary>Actividad por dominio</summary>{#if status?.hosts.length}<ul>
               {#each status.hosts as entry}<li>
                   <code>{entry.host}</code><small

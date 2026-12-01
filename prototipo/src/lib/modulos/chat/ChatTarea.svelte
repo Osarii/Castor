@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { cargarVistaChat } from './cargaVista';
   let carga = $state(cargarVistaChat());
   const detalle = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -10,7 +11,7 @@
   {:then modulo}
     <modulo.default />
   {:catch error}
-    <p role="alert">No se pudo abrir el chat: {detalle(error)}</p>
+    <p transition:suave|global role="alert">No se pudo abrir el chat: {detalle(error)}</p>
     <button class="b" onclick={() => carga = cargarVistaChat()}>Reintentar</button>
   {/await}
   {#snippet failed(error, reset)}

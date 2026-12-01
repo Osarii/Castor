@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { enTauri, servicios } from '$lib/servicios';
   import type { Caso } from '$lib/tipos';
@@ -24,7 +25,7 @@
   const formato = (n: number) => n.toFixed(2).replace('.', ',');
 </script>
 
-<section class="vista-app">
+<section transition:suave|global={{ soloOpacidad:true }} class="vista-app">
   <header class="barra-vista">
     <h1>Biblioteca</h1>
     <span class="sub">Casos anteriores, solo visibles para ti</span>
@@ -43,7 +44,7 @@
     <div class="grupo-cab"><span class="lbl">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}` : 'Recientes'}</span></div>
     <div class="filas filas-registros">
       {#each lista as c (c.titulo)}
-        <div class="fila-lista">
+        <div transition:suave={{ lista:lista.length }} class="fila-lista">
           <span class="sim" title="Parecido con tu búsqueda"><span class="dato">{formato(c.sim)}</span><span class="bar"><i style:width="{c.sim * 100}%"></i></span></span>
           <span class="t"><strong title={c.titulo}>{c.titulo}</strong><small>{c.meta}</small></span>
           <span></span>

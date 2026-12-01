@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irPestana, nav } = usarNavegacion();
 
@@ -65,9 +66,11 @@
   <div class="publicacion">
     <button class="b fantasma" aria-expanded={mostrarEntrega} onclick={() => mostrarEntrega = !mostrarEntrega}>Subir rama y abrir PR</button>
     {#if mostrarEntrega}
+      <div transition:suave>
       {#await import('./EntregaPR.svelte')}<p role="status">Abriendo entrega…</p>
       {:then modulo}<modulo.default {objetivo} />
-      {:catch}<p role="alert">No se pudo abrir la entrega. Cierra y vuelve a desplegarla.</p>{/await}
+      {:catch}<p transition:suave|global role="alert">No se pudo abrir la entrega. Cierra y vuelve a desplegarla.</p>{/await}
+      </div>
     {/if}
   </div>
   <header class="cab">
@@ -77,7 +80,7 @@
     </button>
   </header>
   {#if error}
-    <div class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron leer los cambios</strong><span>El motor no respondió. Revisa que la app de escritorio esté abierta.</span><details><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>
+    <div transition:suave|global class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron leer los cambios</strong><span>El motor no respondió. Revisa que la app de escritorio esté abierta.</span><details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>
   {/if}
   {#if sinEvidencia && !error}<p class="nota" role="status">Una o más corridas todavía no tienen evidencia disponible.</p>{/if}
   {#if cargando}<div class="esqueleto" role="status" aria-label="Cargando cambios"><i></i><i></i><i></i></div>{/if}

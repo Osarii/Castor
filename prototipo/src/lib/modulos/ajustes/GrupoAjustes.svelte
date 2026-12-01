@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import type { Snippet } from 'svelte';
   import type { NombreIcono } from '$lib/iconos';
   import Icono from '$lib/ui/Icono.svelte';
   let { titulo, icono, abierto = false, children }: { titulo: string; icono: NombreIcono; abierto?: boolean; children: Snippet } = $props();
 </script>
 
-<details open={abierto}>
+<details use:plegable open={abierto}>
   <summary><Icono nombre={icono} /><span>{titulo}</span><Icono nombre="sig" /></summary>
   <div class="contenido">{@render children()}</div>
 </details>

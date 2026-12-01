@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import Carpeta from './Carpeta.svelte';
   import { arbol, type Entrada } from './servicio';
@@ -14,7 +15,7 @@
   }
   onMount(() => { void cargar(); });
 </script>
-<ul aria-label={ruta || 'Archivos del proyecto'}>
+<ul transition:suave|global={{ soloOpacidad:true, lista:entradas.length }} aria-label={ruta || 'Archivos del proyecto'}>
   {#if cargando}<li role="status">Leyendo carpeta…</li>{/if}
   {#if error}<li><p role="alert">{error}</p><button class="b" onclick={cargar}>Reintentar</button></li>{/if}
   {#each entradas as entrada (entrada.ruta)}

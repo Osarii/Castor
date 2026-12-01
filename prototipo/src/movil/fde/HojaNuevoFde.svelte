@@ -58,7 +58,7 @@
 <svelte:window onkeydown={tecla} />
 
 {#if fde.hojaNuevoAbierta}
-  <div class="hoja-fondo" role="presentation" onclick={cerrar}></div>
+  <div transition:suave|global class="hoja-fondo" role="presentation" onclick={cerrar}></div>
   <div bind:this={panel} class="hoja-panel" transition:suave|global role="dialog" aria-modal="true" aria-labelledby="hoja-fde-titulo">
     <div class="asa" aria-hidden="true"></div>
     <div class="hoja-cab">

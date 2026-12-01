@@ -42,7 +42,7 @@
 </script>
 
 {#if trabajos.hojaNuevoAbierta}
-  <div class="hoja-fondo" role="presentation" onclick={cerrarHojaNuevo}></div>
+  <div transition:suave|global class="hoja-fondo" role="presentation" onclick={cerrarHojaNuevo}></div>
   <div
     class="hoja-panel"
     transition:suave|global role="dialog"
@@ -133,7 +133,7 @@
     inset: 0;
     z-index: 40;
     background: rgba(0, 0, 0, 0.45);
-    animation: entra 0.16s var(--e-out);
+    animation:none;
   }
   .hoja-panel {
     position: fixed;

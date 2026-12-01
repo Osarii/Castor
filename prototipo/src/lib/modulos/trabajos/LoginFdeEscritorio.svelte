@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import { authFde, entrarConGithub, cancelarAccesoGithub } from '$lib/estado/authEscritorio.svelte';
@@ -25,7 +26,7 @@
         <p role="status">{authFde.completandoGithub ? 'Completando tu sesión…' : 'Esperando al navegador del sistema… Completá el acceso y volvé a Quimera.'}</p>
         {#if !authFde.completandoGithub}<button type="button" class="b ancho" onclick={cancelarAccesoGithub}>Cancelar</button>{/if}
       {/if}
-      {#if authFde.error}<p class="error" role="alert">{authFde.error}</p>{/if}
+      {#if authFde.error}<p transition:suave|global class="error" role="alert">{authFde.error}</p>{/if}
       <div class="portal"><button type="button" class="b fantasma ancho" onclick={abrirPortal}>Abrir el portal público de reportes</button></div>
     </div>
   </section>

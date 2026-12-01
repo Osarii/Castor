@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
+  import { cubrirSalida } from './movimiento';
   import { onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { nav } from '$lib/estado';
@@ -49,7 +51,7 @@
   <header class="barra-superior" bind:this={superior}><div class="titulo-contenido">{@render titulo()}</div></header>
   <div class="cuerpo">
     {@render riel()}
-    <aside inert={!mostrarArbol}>{@render arbol()}</aside>
+    <aside use:cubrirSalida={mostrarArbol} inert={!mostrarArbol} aria-hidden={!mostrarArbol}>{@render arbol()}</aside>
     <div class="espacio-ventanas" bind:this={superficie}>
       {#if escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada)}
         <EscritorioVacio />
@@ -57,7 +59,7 @@
       {#each escritorio.trabajos as ventana, indice (ventana.id)}
         <TrabajoVentana {ventana} {area} {indice} />
       {/each}
-      {#if escritorio.aviso}<p class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
+      {#if escritorio.aviso}<p transition:suave|global class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
       <PanelesEscritorio {area} />
     </div>
   </div>
@@ -75,9 +77,10 @@
   .cuerpo { position:relative; display:grid; grid-template-columns:var(--ancho-menu) minmax(0,1fr); gap:16px; min-height:0; }
   .cuerpo > aside { position:absolute; z-index:44; inset:0 auto 0 calc(var(--ancho-menu) + 12px); width:min(22rem,calc(100% - var(--ancho-menu) - 12px)); min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:var(--r-lg); box-shadow:var(--sombra-ventana); }
   .espacio-ventanas { position:relative; min-width:0; min-height:0; }
+  .cuerpo > aside { transition:transform var(--t-medio) var(--e-out),opacity var(--t-medio) var(--e-out); }
+  .sin-arbol .cuerpo > aside { opacity:0; transform:translateY(4px); pointer-events:none; }
   .aviso-ventanas { position:absolute; z-index:44; bottom:12px; left:12px; right:12px; padding:12px; border:1px solid var(--linea2); border-radius:12px; background:var(--panel); }
   .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }
-  .sin-arbol .cuerpo > aside:nth-of-type(1) { display:none; }
   .barra-inferior { position:relative; align-items:center; gap:12px; flex-wrap:wrap; }
   @media(max-width:720px) {
     .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); padding:6px; gap:6px; }

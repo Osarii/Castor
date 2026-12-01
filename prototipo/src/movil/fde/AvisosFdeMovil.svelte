@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { estaEnLinea } from '$lib/estado/conexion.svelte';
   import { bandejaMovil } from '../estado/resumen';
@@ -20,7 +21,7 @@
   }
 </script>
 
-<div class="bandeja">
+<div transition:suave|global={{ soloOpacidad:true }} class="bandeja">
   <section class="movil-card bandeja-card">
     <div class="cab">
       <div>

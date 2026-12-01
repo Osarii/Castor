@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana } = usarNavegacion();
@@ -114,7 +115,7 @@
           <button type="button" class="accion-fase" disabled={ocupado} onclick={() => ampliar(tarea.id)}>Permitir todo el proyecto</button>
         {/if}
         {#if abierta === tarea.id}
-          <div class="detalle">
+          <div class="detalle" transition:suave>
             <p><strong>Se pidió:</strong> {tarea.criterio}</p>
             <p><strong>Agentes registrados:</strong> {tarea.agentes?.length ? tarea.agentes.join(', ') : 'Sin agente informado'}</p>
             {#if tarea.cuenta}<p role="status"><strong>Cuenta de esta fase:</strong> {tarea.cuenta}</p>{/if}
@@ -135,7 +136,7 @@
                     <p role="status">No hay evidencia disponible para esta corrida.</p>
                     <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                   {:else}
-                    <p role="alert">No se pudo leer la evidencia: {errores[id]}</p>
+                    <p transition:suave|global role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}
                 {:else if tarea.estado === 'en_curso' && !vista}
                   <ActividadEnVivo mision={id} activa={true} criterio={tarea.criterio} promptBase={objetivo.titulo} />
@@ -158,7 +159,7 @@
                   {:else}<button type="button" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
                   <h4>Cambios por archivo</h4>
                   {#each vista.evidence.file_diffs ?? [] as diff (diff.path)}
-                    <details><summary><code>{diff.path}</code> <span class="sumas">+{diff.added_lines} / −{diff.removed_lines}</span></summary><pre>{diff.patch}</pre>{#if diff.truncated}<p>Parche truncado a 32 KiB.</p>{/if}</details>
+                    <details use:plegable><summary><code>{diff.path}</code> <span class="sumas">+{diff.added_lines} / −{diff.removed_lines}</span></summary><pre>{diff.patch}</pre>{#if diff.truncated}<p>Parche truncado a 32 KiB.</p>{/if}</details>
                   {:else}<p>Esta corrida no registró cambios de líneas.</p>{/each}
                 {/if}
               </article>

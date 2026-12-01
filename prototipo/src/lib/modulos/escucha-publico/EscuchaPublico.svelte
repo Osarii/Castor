@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import Logo from '$lib/ui/Logo.svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import "./escucha-publico.css";
@@ -348,7 +349,7 @@
     {#if pestana === 'reportar'}
       {#if comprobanteGenerado}
         <!-- Pantalla de confirmación y entrega única de la clave privada -->
-        <section class="tarjeta comprobante-exito" role="alert" aria-live="assertive">
+        <section transition:suave|global class="tarjeta comprobante-exito" role="alert" aria-live="assertive">
           <div class="icono-exito" aria-hidden="true">
             <Icono nombre="hecho" />
           </div>
@@ -404,7 +405,7 @@
         <!-- Formulario de envío de reporte -->
         <form class="tarjeta form-reporte" onsubmit={enviarReporte}>
           {#if errorEnvio}
-            <div class="alerta-error" role="alert">{errorEnvio}</div>
+            <div transition:suave|global class="alerta-error" role="alert">{errorEnvio}</div>
           {/if}
 
           <!-- Selector de tipo -->
@@ -499,7 +500,7 @@
           </div>
 
           <!-- Metadatos técnicos opcionales -->
-          <details class="bloque-desplegable">
+          <details use:plegable class="bloque-desplegable">
             <summary class="desplegable-resumen">Detalles del entorno (opcional)</summary>
             <div class="desplegable-contenido fila-dos">
               <div class="campo">
@@ -685,7 +686,7 @@
           </div>
 
           {#if errorSeguimiento}
-            <div class="alerta-error" role="alert">{errorSeguimiento}</div>
+            <div transition:suave|global class="alerta-error" role="alert">{errorSeguimiento}</div>
           {/if}
 
           <div class="acciones-consulta">

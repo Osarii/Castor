@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cambioVista } from '$lib/ui/cambioVista';
+  import { suave } from '$lib/ui/transicion';
   import CuentaCorreoMovil from '../componentes/CuentaCorreoMovil.svelte';
   import { onDestroy, onMount } from 'svelte';
   import BannerAvisoReal from '../componentes/BannerAvisoReal.svelte';
@@ -44,7 +44,7 @@
 </script>
 
 <CuentaCorreoMovil abrir={() => irTab('yo')} />
-<main class="movil-cuerpo" use:cambioVista={tab}>
+<main class="movil-cuerpo">
   <BannerAvisoReal
     aviso={empresario.bannerAviso}
     onresolver={resolverAvisoEmpresario}
@@ -53,9 +53,10 @@
   />
 
   {#if empresario.error}
-    <p class="err-emp" role="alert">{empresario.error}</p>
+    <p transition:suave|global class="err-emp" role="alert">{empresario.error}</p>
   {/if}
 
+  <div class="vistas-moviles">
   {#if tab === 'inicio'}
     <InicioEmpresario oncontar={() => irTab('contar')} ontrabajo={() => irTab('trabajo')} />
   {:else if tab === 'contar'}
@@ -65,6 +66,7 @@
   {:else}
     <YoEmpresario />
   {/if}
+  </div>
 </main>
 
 <BarraInferior items={DESTINOS} activo={tab} onelegir={(id) => irTab(id as TabEmpresario)} />

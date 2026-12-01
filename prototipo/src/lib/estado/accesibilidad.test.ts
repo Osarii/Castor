@@ -21,3 +21,18 @@ describe('preferencias de accesibilidad guardadas', () => {
     expect(normalizarAccesibilidad({ texto: 150, colores: 'rojo-verde', reducirMovimiento: false, otra: 'no se guarda' })).toEqual({ texto: 150, colores: 'rojo-verde', reducirMovimiento: false });
   });
 });
+
+test('cambiar movimiento reducido del sistema cancela las animaciones en curso sin reiniciar la app', async () => {
+  const fuente = await Bun.file(new URL('./accesibilidad.svelte.ts', import.meta.url)).text();
+  const codigo = new Bun.Transpiler({ loader:'ts' }).transformSync(fuente
+    .replace(/^import[\s\S]*?;\n/, '').replaceAll('export ', ''));
+  let cambiar!: () => void, canceladas = 0, escuchas = 0;
+  const consulta = { matches:false, addEventListener:(_evento:string, f:() => void) => { cambiar = f; escuchas++; } };
+  const documento = { documentElement:{ style:{ setProperty() {} }, dataset:{}, toggleAttribute() {} }, getAnimations:() => [{ cancel:() => canceladas++ }] };
+  const crear = new Function('$state','matchMedia','document','window','localStorage','ACCESIBILIDAD_PREDETERMINADA','CLAVE_ACCESIBILIDAD','leerAccesibilidad', `${codigo}; return { iniciarAccesibilidad, movimientoReducido };`);
+  const estado = crear((v:unknown) => v, () => consulta, documento, { addEventListener() {} }, { getItem:() => null }, ACCESIBILIDAD_PREDETERMINADA, 'accesibilidad', leerAccesibilidad);
+  estado.iniciarAccesibilidad(); estado.iniciarAccesibilidad(); expect(escuchas).toBe(1);
+  expect(estado.movimientoReducido()).toBe(false); expect(canceladas).toBe(0);
+  consulta.matches = true; cambiar();
+  expect(estado.movimientoReducido()).toBe(true); expect(canceladas).toBe(1);
+});

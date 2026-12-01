@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import { onDestroy, onMount } from 'svelte';
   import {
     avisos,
@@ -158,10 +159,11 @@
     </nav>
 
     {#if trabajos.error}
-      <p class="error" role="alert">{trabajos.error}</p>
+      <p transition:suave|global class="error" role="alert">{trabajos.error}</p>
     {/if}
 
     <div class="vista">
+      {#key trabajos.vista}<div class="contenido-vista" transition:suave={{ soloOpacidad:true }}>
       {#if trabajos.vista === 'inicio'}
         <InicioFde />
       {:else if trabajos.vista === 'tablero'}
@@ -177,6 +179,7 @@
       {:else}
         <PerfilFde />
       {/if}
+      </div>{/key}
     </div>
 
     <div class="pie">
@@ -292,7 +295,8 @@
   }
   .tab-etq { line-height: 1; }
 
-  .vista { animation: entra 0.18s var(--e-out); }
+  .vista { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; }
+  .contenido-vista { grid-area:1/1; min-width:0; }
   .error {
     margin: 0;
     padding: 10px 12px;

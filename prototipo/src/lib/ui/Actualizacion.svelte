@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import {
     servicioActualizacion,
@@ -79,7 +80,7 @@
       </div>
     </aside>
   {:else if estado.fase === 'disponible'}
-    <aside class="actualizador actualizador-disponible" role="alert">
+    <aside transition:suave|global class="actualizador actualizador-disponible" role="alert">
       <div class="actualizador-fila">
         <div class="actualizador-info">
           <Icono nombre="descargar" clase="icono-destacado" />
@@ -135,7 +136,7 @@
       </div>
     </aside>
   {:else if estado.fase === 'error'}
-    <aside class="actualizador actualizador-error" role="alert">
+    <aside transition:suave|global class="actualizador actualizador-error" role="alert">
       <div class="actualizador-col">
         <div class="actualizador-fila">
           <div class="actualizador-info">
@@ -149,7 +150,7 @@
           </button>
         </div>
         {#if estado.error}
-          <details class="actualizador-detalle"><summary>Ver detalle</summary><pre>{estado.error}</pre></details>
+          <details use:plegable class="actualizador-detalle"><summary>Ver detalle</summary><pre>{estado.error}</pre></details>
         {/if}
         <div class="actualizador-acciones">
           <button type="button" class="btn-reintentar" onclick={reintentar}>

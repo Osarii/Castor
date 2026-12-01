@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { ir } = usarNavegacion();
   import "./escucha.css";
@@ -437,7 +438,7 @@
   }
 </script>
 
-<div class="escucha-ambito">
+<div transition:suave|global={{ soloOpacidad:true }} class="escucha-ambito">
 <div class="escucha-modulo tablero">
   <!-- Cabecera principal -->
   <header class="barra-vista escucha-cab">
@@ -469,7 +470,7 @@
   </header>
 
   {#if avisoExito}
-    <div class="alerta exito" role="status">
+    <div transition:suave|global class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
       <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (avisoExito = null)}>✕</button>
@@ -477,7 +478,7 @@
   {/if}
 
   {#if errorGeneral}
-    <div class="alerta error" role="alert">
+    <div transition:suave|global class="alerta error" role="alert">
       <Icono nombre="alerta" />
       <span>{errorGeneral}</span>
       <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (errorGeneral = null)}>✕</button>
@@ -622,7 +623,7 @@
 
             <!-- Historial de estados -->
             {#if seleccionado.history && seleccionado.history.length > 0}
-              <details class="acordeon-historial">
+              <details use:plegable class="acordeon-historial">
                 <summary class="mono">Historial de cambios de estado ({seleccionado.history.length})</summary>
                 <ol class="linea-historial">
                   {#each seleccionado.history as h, idx (idx)}

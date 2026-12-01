@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import type { GrupoActividad, PasoLineaActividad } from '$lib/servicios/vistaCambios';
 
@@ -92,7 +93,7 @@
           {#if visibles.length < grupo.pasos.length}
             <button type="button" class="b chico fantasma" onclick={() => (verAnteriores = true)}>Ver {grupo.pasos.length - visibles.length} pasos anteriores</button>
           {/if}
-          <ol id="grupo-cuerpo-{grupo.id}" class="arbol">
+          <ol transition:suave={{ soloOpacidad:true }} id="grupo-cuerpo-{grupo.id}" class="arbol">
             {#each visibles as paso, idx (paso.id)}
               {@const esUltimo = idx === visibles.length - 1}
               {@const desplegable = tieneCuerpo(paso)}
@@ -163,7 +164,7 @@
                   {/if}
 
                   {#if desplegable && pasoAbierto}
-                    <div id="paso-cuerpo-{paso.id}" class="paso-cuerpo cuerpo-{paso.cuerpoTipo ?? 'texto'}">
+                    <div transition:suave id="paso-cuerpo-{paso.id}" class="paso-cuerpo cuerpo-{paso.cuerpoTipo ?? 'texto'}">
                       {#if paso.cuerpoTipo === 'terminal'}
                         {#if paso.comando}
                           <div class="cmd mono">

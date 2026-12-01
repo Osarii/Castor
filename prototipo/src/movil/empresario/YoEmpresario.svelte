@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave } from '$lib/ui/transicion';
   import Correo from '$lib/modulos/ajustes/Correo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { borrarAudioEmpresario, reiniciarEstadoEmpresario } from '../estado/empresario.svelte';
@@ -18,7 +19,7 @@
   }
 </script>
 
-<div class="yo-emp">
+<div transition:suave|global={{ soloOpacidad:true }} class="yo-emp">
   <section class="movil-card">
     <span class="mono">Cuenta de empresario</span>
     <h1 class="movil-h1">{sesion.perfil?.nombre || 'Empresario'}</h1>

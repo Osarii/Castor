@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { suave, plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav } = usarNavegacion();
 
@@ -327,7 +328,7 @@
 
   <!-- Banner de operador humano cuando se exige intervención -->
   {#if objetivosRequierenOperador.length > 0}
-    <div class="banner-operador" role="alert">
+    <div transition:suave|global class="banner-operador" role="alert">
       <div class="banner-icono">
         <Icono nombre="alerta" />
       </div>
@@ -348,7 +349,7 @@
   {/if}
 
   {#if avisoExito}
-    <div class="alerta exito" role="status">
+    <div transition:suave|global class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
       <button type="button" class="btn-cerrar-alerta" onclick={() => (avisoExito = null)}>✕</button>
@@ -356,12 +357,12 @@
   {/if}
 
   {#if errorGeneral}
-    <div class="banda" role="alert">
+    <div transition:suave|global class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo hablar con el motor de Quimera</strong>
         <span>{objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}</span>
-        <details><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
+        <details use:plegable><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
       </div>
       <button type="button" class="b" disabled={cargando || ocupado} onclick={cargarObjetivos}>Reintentar</button>
       <button type="button" class="b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
