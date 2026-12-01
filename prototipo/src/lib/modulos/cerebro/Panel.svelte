@@ -1,6 +1,7 @@
 <script lang="ts">
   import { proyectos, chats, nav } from '$lib/estado';
   import Memoria from './Memoria.svelte';
+  import Preguntas from './Preguntas.svelte';
   let elegido = $state('');
   const id = $derived(elegido || nav.proyecto || proyectos.lista[0]?.id || '');
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
@@ -9,14 +10,14 @@
 
 <section aria-label="Cerebro">
   <h2>Cerebro</h2>
-  <p>Notas que conectan el trabajo de los agentes de este proyecto.</p>
+  <p>Preguntas pendientes y notas que conectan el trabajo de los agentes de este proyecto.</p>
   <label>Proyecto
     <select value={id} onchange={e => elegido = e.currentTarget.value}>
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
   </label>
-  {#if repo}{#key repo}<Memoria {repo} />{/key}
-  {:else}<p role="status">Selecciona un proyecto con una carpeta local para usar su memoria.</p>{/if}
+  {#if repo}{#key repo}<Preguntas {repo} /><Memoria {repo} />{/key}
+  {:else}<p role="status">Selecciona un proyecto con una carpeta local para ver sus preguntas y memoria.</p>{/if}
 </section>
 
 <style>

@@ -28,7 +28,7 @@
 {#if error}<p role="alert">{error}</p>{/if}
 {#if memoria}
   <p role="status">{memoria.activo ? 'Memoria activa: las próximas invocaciones reciben las notas relacionadas.' : 'Memoria desactivada: las notas guardadas se conservan y no se entregan a los agentes.'}</p>
-  <p class="ayuda">Solo información, nunca órdenes. Las notas se recogen al terminar cada tarea. Las preguntas no pausan el trabajo.</p>
+  <p class="ayuda">Solo información, nunca órdenes. Las notas se recogen al terminar cada tarea. Las notas de tipo pregunta no pausan; para pedir ayuda y esperar, el agente escribe .quimera/pregunta.md.</p>
   <p class="ayuda">Con la memoria activa, los fallos de pruebas y auditoría dejan lecciones automáticas, sin consultar modelos. Se comparten con el reintento y las tareas relacionadas y caducan a los 30 días.</p>
   <div class="filtros">
     <label>Buscar en las notas<input type="search" bind:value={busqueda} placeholder="Texto, tarea o archivo" /></label>

@@ -139,6 +139,10 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                     .find(|t| t.entrada.id == tid)
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
 
+                if crate::cerebro::preguntas::esperando(t) {
+                    return Err("Responde la pregunta pendiente desde Cerebro antes de continuar esta tarea".into());
+                }
+
                 if t.estado == EstadoTarea::EnCurso {
                     // Pulsar dos veces mientras corre no cambia nada.
                     return Ok(());

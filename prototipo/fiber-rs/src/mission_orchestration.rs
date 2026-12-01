@@ -358,9 +358,10 @@ pub fn ejecutar_mision_s0(
             let salida = match proveedor.implementar(asig, &manifiesto.objective, instr, ciclo) {
                 Ok(s) => s,
                 Err(e) => {
+                    let pregunta = crate::cerebro::preguntas::es_error(&e);
                     return ResultadoMisionS0 {
-                        status: "FAILED".into(),
-                        reason: "IMPLEMENTER_FAILED".into(),
+                        status: if pregunta { "BLOCKED" } else { "FAILED" }.into(),
+                        reason: if pregunta { crate::cerebro::preguntas::MOTIVO } else { "IMPLEMENTER_FAILED" }.into(),
                         cycles: ciclo + 1,
                         provider_invocations: invocaciones,
                         changed_files: archivos_acumulados.into_iter().collect(),

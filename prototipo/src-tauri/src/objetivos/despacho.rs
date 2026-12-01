@@ -59,7 +59,7 @@ impl EjecutorMision for EjecutorPorManifiesto {
     }
 }
 
-/// Sólo se llama tras `continuar` con `confirmado:true`; nunca al arrancar la app.
+/// Sólo se llama tras una autorización humana (continuar, aprobar o responder); nunca al arrancar.
 pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
     {
         let mut activos = activos().lock().unwrap_or_else(|e| e.into_inner());
@@ -72,35 +72,46 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
         let misiones = misiones();
         let mut store = StorePorOperacion::nuevo(data.clone());
         let ejecutor = EjecutorPorManifiesto::nuevo(data.clone());
-        let mut completo = false;
         for _ in 0..100 {
-            let objetivo = match store.obtener(&id_hilo) { Ok(o) => o, Err(_) => break };
+            let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+            let objetivo = match store.obtener(&id_hilo) {
+                Ok(o) => o,
+                Err(_) => {
+                    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+                    return;
+                }
+            };
             if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
-                completo = true;
-                break;
+                activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+                return;
             }
             if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
-                completo = true;
-                break;
+                activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+                return;
             }
+            drop(turno);
             match paso_objetivo(&mut store, &ejecutor, &data, &misiones, &id_hilo) {
                 Ok(true) => continue,
                 Ok(false) => {
+                    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+                    // Una respuesta llegada durante el último paso no puede perder su despertar.
+                    if store.obtener(&id_hilo).is_ok_and(|o| o.tareas.iter().zip(&objetivo.tareas)
+                        .any(|(a, b)| a.estado != b.estado && a.estado == fiber_rs::objetivos::EstadoTarea::Pendiente)) { continue; }
                     pausar_sin_despacho(&mut store, &id_hilo, "No había una tarea despachable o el proyecto estaba ocupado; confirme de nuevo tras revisar el estado.");
-                    completo = true;
-                    break;
+                    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+                    return;
                 }
                 Err(e) => {
+                    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
                     let _ = fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, &data, &id_hilo);
                     pausar_sin_despacho(&mut store, &id_hilo, &format!("Despacho detenido: {e}"));
-                    completo = true;
-                    break;
+                    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+                    return;
                 }
             }
         }
-        if !completo {
-            pausar_sin_despacho(&mut store, &id_hilo, "Despacho detenido tras alcanzar el límite de 100 tareas por autorización.");
-        }
+        let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        pausar_sin_despacho(&mut store, &id_hilo, "Despacho detenido tras alcanzar el límite de 100 tareas por autorización.");
         activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
     });
     if let Err(e) = lanzamiento {

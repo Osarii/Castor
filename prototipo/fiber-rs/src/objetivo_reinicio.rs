@@ -92,6 +92,7 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                     Ok(Some(ev)) => {
                         // Resultado válido encontrado: aplicar una sola vez
                         store.cambiar(&o.id, "resultado_recuperado", &mut |obj| {
+                            if crate::cerebro::preguntas::conciliar(obj, i, &ev, false) { return Ok(()) }
                             let tarea = &mut obj.tareas[i];
                             if ev.status == "VERIFIED" {
                                 tarea.estado = EstadoTarea::Verificada;

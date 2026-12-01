@@ -5,6 +5,7 @@ use std::{cell::RefCell, path::{Path, PathBuf}};
 mod almacen;
 mod notas;
 pub(crate) mod lecciones;
+pub(crate) mod preguntas;
 pub struct Cerebro;
 // No hay comprobaciones del candidato: activar esto crearía worktrees innecesarios.
 pub const ACTIVO: bool = false;
@@ -26,7 +27,10 @@ impl Modulo for Cerebro {
     }
 }
 pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
-    almacen::comando(data, accion, datos).map_err(|e| crate::secretos::redactar(&format!("CEREBRO_ERROR: {e}")))
+    let r = if matches!(accion, "preguntas" | "responder" | "cancelar_pregunta") {
+        preguntas::comando(data, accion, datos)
+    } else { almacen::comando(data, accion, datos) };
+    r.map_err(|e| crate::secretos::redactar(&format!("CEREBRO_ERROR: {e}")))
 }
 
 pub mod mcp;

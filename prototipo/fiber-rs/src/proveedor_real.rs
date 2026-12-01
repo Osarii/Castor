@@ -452,6 +452,7 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "implementador").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
         let antes = instantanea_archivos(&self.config.worktree)?;
+        crate::cerebro::preguntas::preparar(&self.config.worktree)?;
         let rol = if ciclo == 0 { "implementer" } else { "reparación" };
         let t_ini = self.iniciar_invocacion(&asignacion.agent, rol);
         let salida = self.ejecutar_agente(&sol, &asignacion.agent, rol)?;
@@ -472,6 +473,15 @@ impl ProveedorMision for ProveedorMisionReal {
         crate::secretos::revisar_archivos(&self.config.worktree, &archivos)?;
         let tarea = crate::contratos::Tarea { archivos: archivos.clone(), ..tarea };
         crate::contratos::exigir_bien(&crate::contratos::modulos().comprobar(&tarea))?;
+
+        self.verificar_no_cancelado()?;
+        if salida.exit_code == 0 {
+            if let Some(pregunta) = crate::cerebro::preguntas::recoger(&self.config.worktree)? {
+                let alcance = crate::scope_audit::auditar_alcance(&archivos, &asignacion.write_scope);
+                if !alcance.ok { return Err(format!("SCOPE_VIOLATION: pregunta con cambios fuera de alcance: {:?}", alcance.violations)); }
+                return Err(pregunta);
+            }
+        }
 
         Ok(SalidaImplementador {
             archivos_modificados: archivos,
