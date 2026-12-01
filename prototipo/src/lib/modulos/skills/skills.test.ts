@@ -113,11 +113,14 @@ test('almacenamiento corrupto o bloqueado permite consultar y avisa si no guarda
 });
 
 test('interfaz válida, diferida y texto remoto sin HTML', async () => {
-  const ui = await Bun.file(new URL('./Skills.svelte', import.meta.url)).text();
-  expect(() => parse(ui, { modern: true })).not.toThrow();
-  expect(ui).not.toContain('{@html');
-  expect(ui).not.toMatch(/setInterval|<img/);
-  expect(ui).toContain('{repo.descripcion');
+  for (const archivo of ['./Skills.svelte', './ExploradorGithub.svelte', './CatalogoBiblioteca.svelte', './DetalleElemento.svelte']) {
+    const ui = await Bun.file(new URL(archivo, import.meta.url)).text();
+    expect(() => parse(ui, { modern: true })).not.toThrow();
+    expect(ui).not.toContain('{@html');
+    expect(ui).not.toMatch(/setInterval|<img/);
+  }
+  const gh = await Bun.file(new URL('./ExploradorGithub.svelte', import.meta.url)).text();
+  expect(gh).toContain('{repo.descripcion');
   const paneles = await Bun.file(new URL('../../shell/PanelesEscritorio.svelte', import.meta.url)).text();
   expect(paneles).toContain('cargadoresPaneles[id]');
 });

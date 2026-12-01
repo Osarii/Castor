@@ -16,3 +16,21 @@ El comando nuevo todavía devuelve `BIBLIOTECA_NO_IMPLEMENTADO`. No se consulta 
 Al agregar enganches, poner `ACTIVO = true` en el `mod.rs` del motor. Los datos futuros van en `<datos de la app>/biblioteca/`, con JSON versionado; MCP recibe su subcarpeta `biblioteca/`. Los archivos aportados van bajo `.quimera/aportes/biblioteca/`, solo al implementador. Rigen los límites, la redacción de secretos y el aislamiento de fallos descritos en [Cerebro](cerebro.md).
 
 El registro compartido ya enlaza el módulo, el comando y MCP. Cada área agrega sus acciones y herramientas en su propia carpeta, sin modificar `lib.rs` ni `mcp/` compartidos.
+
+## Estado L4 · Uso de instalados por agentes
+
+- `ACTIVO = true` en `prototipo/fiber-rs/src/biblioteca/mod.rs` y enganches `Modulo::archivos`, `Modulo::contexto` y `Modulo::comprobar` implementados en `prototipo/fiber-rs/src/biblioteca/aportes.rs`.
+- Al iniciar una tarea del implementador con elementos instalados en el proyecto, se copian a `.quimera/aportes/biblioteca/` (verificando SHA-256 y redactando secretos) y se informa al implementador mediante bloques de contexto acotados (<= 4 KiB por bloque, <= 8 KiB total).
+- Un agente del catálogo solo aporta instrucciones al implementador (nunca al auditor ni al supervisor), y sus campos `tools`, `model`, `allowed-tools`, `disallowed-tools`, `permissionMode` y `permissions` del frontmatter se eliminan y se ignoran.
+- Acción de comando `biblioteca("estado_agentes", { proyectoId })` y tarjeta diferida `UsoAgentesBiblioteca.svelte` en «Mis instalados».
+- Probado con el ejecutor simulado para **Claude**, **Codex** y **Gravity** (`antigravity`). **Pendiente:** prueba con los tres agentes reales.
+
+## Estado L5 · MCPs y plugins con aprobación reforzada
+
+- Motor puro en `prototipo/fiber-rs/src/biblioteca/reforzado_tipos.rs`, `reforzado_analisis.rs`, `reforzado.rs` y pruebas en `reforzado_tests.rs`; descarga fijada a commit en `prototipo/src-tauri/src/biblioteca/reforzado.rs`.
+- Antes de guardar y antes de activar, analiza y muestra qué ejecuta (`command`, `args`, avisos de lanzadores/intérpretes) y a qué se conecta (URLs, hosts, registros de paquetes, variables de entorno declaradas).
+- Se guarda por proyecto en `<datos>/biblioteca/proyectos/<hash>/reforzados.json` y `contenido-reforzado/` (nunca en `~/.claude`, `~/.codex` ni `~/.gemini`), **siempre apagado por defecto** (incluso tras actualizar).
+- Activar exige **segunda confirmación** (dos casillas de revisión + confirmación explícita + palabra `ACTIVAR` + verificación de commit y SHA-256 en disco).
+- **Hooks, ajustes y mods nunca se activan**, tampoco los que vengan dentro de un plugin (`contains`, claves JSON o rutas de archivo); un plugin que solo contenga hooks/ajustes/mods queda bloqueado para activación.
+- Servidores MCP activos solo se entregan al implementador de **Claude** dentro del aislamiento (`--strict-mcp-config --mcp-config .quimera/aportes/biblioteca/mcp-config.json`), nunca al supervisor ni al auditor. En **Codex** y **Gravity** los servidores MCP no se activan por seguridad y la interfaz lo explica.
+- **Pendiente:** compilación/ejecución de pruebas de la sección 6 y prueba real con el CLI de Claude.

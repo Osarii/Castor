@@ -474,6 +474,15 @@ impl EjecutorMision for EjecutorAgentes {
         if let Ok(mut m) = self.vivos.lock() {
             m.insert(run_id.to_string(), vivo.clone());
         }
+        let proyecto_modulos = if project_id.trim().is_empty() {
+            manifiesto.project.id.clone()
+        } else {
+            project_id.to_string()
+        };
+        let contexto_modulos = crate::contratos::motor::ContextoModulo {
+            proyecto_id: (!proyecto_modulos.trim().is_empty()).then_some(proyecto_modulos.clone()),
+            datos_dir: self.actividad_data_dir.clone(),
+        };
         let proveedor = ProveedorMisionReal::nuevo(
             self.config.clone(),
             self.aislamiento.clone(),
@@ -489,6 +498,7 @@ impl EjecutorMision for EjecutorAgentes {
         )
         .con_objetivo_auditoria(&manifiesto.objective)
         .con_tarea_modulos(crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id, vec![]))
+        .con_contexto_modulos(proyecto_modulos, self.actividad_data_dir.clone())
         .con_auditor(manifiesto.agente_auditor())
         .con_turno(manifiesto.turno.clone())
         .con_config_auditor(manifiesto.auditor_config.clone());
@@ -513,7 +523,9 @@ impl EjecutorMision for EjecutorAgentes {
                 let t = crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id, vec![]);
                 let r = crate::contratos::ResultadoTarea { tarea_id: run_id.into(), paso: false,
                     resumen: e.clone(), hallazgos: vec![] };
-                let h = crate::contratos::modulos().al_terminar(&t, &r);
+                let h = crate::contratos::motor::con_contexto(Some(contexto_modulos), || {
+                    crate::contratos::modulos().al_terminar(&t, &r)
+                });
                 return Err(match crate::contratos::exigir_bien(&h) { Ok(()) => e, Err(h) => format!("{e}; {h}") });
             }
         };
@@ -524,7 +536,9 @@ impl EjecutorMision for EjecutorAgentes {
         }
         let tarea_modulos = crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id,
             crate::safe_git::archivos_modificados(&self.config.worktree)?);
-        crate::contratos::motor::terminar(&tarea_modulos, &mut res);
+        crate::contratos::motor::con_contexto(Some(contexto_modulos), || {
+            crate::contratos::motor::terminar(&tarea_modulos, &mut res);
+        });
         let audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
         let dictamen = proveedor.ultimo_dictamen().unwrap_or_else(|| json!({
             "audit_findings": [], "audit_raw_verdict": null, "audit_response_excerpt": "",

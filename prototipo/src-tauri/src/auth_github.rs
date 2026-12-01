@@ -173,6 +173,7 @@ fn recibir(stream: &mut TcpStream, cancelar: &AtomicBool) -> Option<String> {
 }
 
 fn esperar(listener: TcpListener, id: &str, cancelar: &AtomicBool, inicio: Instant, plazo: Duration) -> Result<String, String> {
+    if cancelar.load(Ordering::Relaxed) { return Err("Acceso cancelado.".into()); }
     while inicio.elapsed() < plazo {
         if cancelar.load(Ordering::Relaxed) { return Err("Acceso cancelado.".into()); }
         match listener.accept() {
@@ -218,6 +219,30 @@ mod tests {
         assert!(url_retorno(&peticion("/auth/callback?intento=abc&intento=abc"), "abc").is_none());
         assert!(validar_retorno(&peticion("/auth/callback?intento=abc&error=oauth_error"), "abc").unwrap().is_err());
     }
+    fn asegurar_puerto_libre(direccion: std::net::SocketAddr) {
+        // En pruebas paralelas en macOS, un subproceso recién bifurcado (fork -> exec)
+        // puede retener brevemente el descriptor duplicado hasta completar exec.
+        let limite = Instant::now() + Duration::from_secs(2);
+        loop {
+            match TcpListener::bind(direccion) {
+                Ok(_) => return,
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && Instant::now() < limite => {
+                    std::thread::sleep(Duration::from_millis(15));
+                }
+                Err(e) => panic!("El listener en {direccion} no quedó libre: {e}"),
+            }
+        }
+    }
+    fn asegurar_puerto_cerrado(direccion: std::net::SocketAddr) {
+        let limite = Instant::now() + Duration::from_secs(2);
+        loop {
+            if TcpStream::connect_timeout(&direccion, Duration::from_millis(100)).is_err() {
+                return;
+            }
+            assert!(Instant::now() < limite, "El listener en {direccion} siguió aceptando conexiones");
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
     #[test]
     fn cancelacion_y_plazo_liberan_listener() {
         // Un fork de las pruebas de PTY puede retener el socket hasta cerrar sus descriptores.
@@ -236,7 +261,7 @@ mod tests {
             listener.set_nonblocking(true).unwrap();
             let error = esperar(listener, "abc", &AtomicBool::new(cancelado), Instant::now(), Duration::from_millis(5)).unwrap_err();
             assert!(error.contains(if cancelado { "cancelado" } else { "tiempo" }));
-            TcpListener::bind(direccion).expect("el listener debe liberar el puerto al cancelar o agotar el plazo");
+            asegurar_puerto_libre(direccion);
         }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let direccion = listener.local_addr().unwrap();
@@ -252,7 +277,7 @@ mod tests {
             assert!(!respuesta.contains("valido"));
         }
         assert_eq!(receptor.join().unwrap(), Ok("valido".into()));
-        assert!(TcpStream::connect(direccion).is_err());
+        asegurar_puerto_cerrado(direccion);
     }
     #[test]
     fn solo_abre_autorizacion_https_github() {

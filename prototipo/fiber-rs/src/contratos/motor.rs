@@ -1,6 +1,36 @@
 //! Adaptadores del motor; los módulos vacíos no añaden instrucciones ni acceso a disco.
 use super::*;
 use crate::{mission::ManifiestoMision, mission_orchestration::ResultadoMisionS0};
+use std::cell::RefCell;
+
+/// Contexto de ejecución por hilo (no altera el contrato fijo de `Tarea` ni `Modulo`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ContextoModulo {
+    pub proyecto_id: Option<String>,
+    pub datos_dir: Option<PathBuf>,
+}
+
+thread_local! {
+    static CONTEXTO_ACTUAL: RefCell<Option<ContextoModulo>> = const { RefCell::new(None) };
+}
+
+pub fn contexto_actual() -> Option<ContextoModulo> {
+    CONTEXTO_ACTUAL.with(|celda| celda.borrow().clone())
+}
+
+pub fn con_contexto<R>(ctx: Option<ContextoModulo>, f: impl FnOnce() -> R) -> R {
+    struct Restaura(Option<ContextoModulo>);
+    impl Drop for Restaura {
+        fn drop(&mut self) {
+            CONTEXTO_ACTUAL.with(|celda| {
+                *celda.borrow_mut() = self.0.take();
+            });
+        }
+    }
+    let previo = CONTEXTO_ACTUAL.with(|celda| std::mem::replace(&mut *celda.borrow_mut(), ctx));
+    let _guard = Restaura(previo);
+    f()
+}
 
 pub fn tarea(m: &ManifiestoMision, copia: &std::path::Path, id: &str, archivos: Vec<String>) -> Tarea {
     Tarea { repo: PathBuf::from(&m.project.repo), copia: copia.into(), base_commit: m.project.base_commit.clone(),
