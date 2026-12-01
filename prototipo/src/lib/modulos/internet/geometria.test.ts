@@ -20,13 +20,18 @@ test('WebKit sin popover no lanza y el árbol visible oculta la webview', () => 
     originales.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
     Object.defineProperty(globalThis, k, { configurable: true, writable: true, value });
   };
-  let medir!: FrameRequestCallback, arbol = false, oculta = false, inerte = false, cuadros = 0;
+  let medir!: FrameRequestCallback, arbol = false, oculta = false, inerte = false, acordeon = false, cuadros = 0;
+  let soportaPopover = false, portal = false;
   let mutar!: MutationCallback;
   const escuchas = new Map<string, EventListener>();
   const eventos = { addEventListener(tipo: string, f: EventListener) { escuchas.set(tipo, f); }, removeEventListener(tipo: string) { escuchas.delete(tipo); } };
   const doc = { ...eventos, body: {}, hidden: false, querySelector(s: string) {
-    if (s.includes(':popover-open')) throw new SyntaxError('Selector no soportado');
-    return s.includes('aside') && arbol ? {} : null;
+    if (s.includes(':popover-open')) {
+      if (!soportaPopover) throw new SyntaxError('Selector no soportado');
+      expect(s).toContain(':not([data-acordeon])');
+      return portal ? {} : null;
+    }
+    return (s.includes('aside') && arbol) || (s.includes('[data-superpuesta]') && acordeon) ? {} : null;
   } };
   const observador = class { constructor(f: MutationCallback) { mutar = f; } observe() {} disconnect() {} };
   const tamano = class { observe() {} disconnect() {} };
@@ -42,11 +47,14 @@ test('WebKit sin popover no lanza y el árbol visible oculta la webview', () => 
   let area: unknown;
   try {
     for (const [k, v] of Object.entries({ document: doc, window: eventos, innerWidth: 500, innerHeight: 500,
-      CSS: { supports: () => false }, Element: Elemento, MutationObserver: observador, ResizeObserver: tamano,
+      CSS: { supports: () => soportaPopover }, Element: Elemento, MutationObserver: observador, ResizeObserver: tamano,
       requestAnimationFrame: (f: FrameRequestCallback) => { cuadros++; medir = f; return 1; }, cancelAnimationFrame() {} })) sustituir(k, v);
     const detener = seguirVista(new Elemento() as unknown as HTMLElement, a => { area = a; });
     try {
       medir(0); expect(area).toEqual(rect);
+      // La superficie nativa se oculta también sin soporte de popover.
+      acordeon = true; medir(0); expect(area).toBeNull();
+      acordeon = false; medir(0); expect(area).toEqual(rect);
       arbol = true; medir(0); expect(area).toBeNull();
       arbol = false; oculta = true; medir(0); expect(area).toBeNull();
       oculta = false; inerte = true; medir(0); expect(area).toBeNull();
@@ -60,6 +68,15 @@ test('WebKit sin popover no lanza y el árbol visible oculta la webview', () => 
       escuchas.get('visibilitychange')!(new Event('visibilitychange'));
       expect(area).toBeNull();
     } finally { detener(); }
+    soportaPopover = true;
+    const detenerPopover = seguirVista(new Elemento() as unknown as HTMLElement, a => { area = a; });
+    try {
+      doc.hidden = false;
+      medir(0); expect(area).toEqual(rect);
+      acordeon = true; medir(0); expect(area).toBeNull();
+      acordeon = false; medir(0); expect(area).toEqual(rect);
+      portal = true; medir(0); expect(area).toBeNull();
+    } finally { detenerPopover(); }
     expect(escuchas.size).toBe(0);
   } finally {
     for (const [k, descriptor] of originales) {

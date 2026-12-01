@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { pasosRecorrido, recorrido, terminarRecorrido } from './estadoRecorrido.svelte';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
+  import Portal from '$lib/ui/Portal.svelte';
 
   type Caja = { x: number; y: number; w: number; h: number };
   const MARGEN = 6, ANCHO = 340;
@@ -50,6 +51,7 @@
 <svelte:window onkeydowncapture={teclas} onresize={() => recorrido.activo && medir()} />
 
 {#if recorrido.activo && paso}
+  <Portal>
   <div class="capa" role="presentation">
     {#if caja}
       <div class="foco" style:left="{caja.x}px" style:top="{caja.y}px" style:width="{caja.w}px" style:height="{caja.h}px"></div>
@@ -74,6 +76,7 @@
       </div>
     </div>
   </div>
+  </Portal>
 {/if}
 
 <style>

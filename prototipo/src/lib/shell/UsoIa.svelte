@@ -10,6 +10,8 @@
   import Portal from '$lib/ui/Portal.svelte';
 
   let abierto = $state(false);
+  let { visible = true }: { visible?: boolean } = $props();
+  $effect(() => { if (!visible) abierto = false; });
   function cerrar() { abierto = false; }
 </script>
 

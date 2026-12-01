@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import { suave, desplegar, terminarDespliegue } from '$lib/ui/transicion';
+  import { tick, untrack } from 'svelte';
+  import { suave } from '$lib/ui/transicion';
+  import FlotanteBarra from '$lib/modulos/escritorio/FlotanteBarra.svelte';
+  import { entrarFlotante } from '$lib/modulos/escritorio/flotanteServicio';
   import { alternarBarra, CLAVE_ATENCION, textoVentanas } from '$lib/modulos/escritorio/barraModelo';
   import { cargarBarra, guardarBarra } from '$lib/modulos/escritorio/barraServicio';
   import type { Snippet } from 'svelte';
@@ -13,13 +15,15 @@
   let { mascota }: { mascota: Snippet } = $props();
   let abierto = $state(false);
   let desplegada = $state(cargarBarra());
-  let plegar: HTMLButtonElement;
+  let plegar = $state<HTMLButtonElement>();
   let atencionDesplegada = $state(cargarBarra(CLAVE_ATENCION));
-  let plegarAtencion: HTMLButtonElement;
+  let plegarAtencion = $state<HTMLButtonElement>();
+  let usoSolicitado = $state(untrack(() => atencionDesplegada));
   function alternarAtencion(evento?: MouseEvent) {
     atencionDesplegada = alternarBarra(atencionDesplegada);
     if (import.meta.env.VITE_DIAG !== '1' || evento?.isTrusted !== false) guardarBarra(atencionDesplegada, CLAVE_ATENCION);
-    plegarAtencion.focus();
+    if (atencionDesplegada) usoSolicitado = true;
+    plegarAtencion?.focus({ preventScroll: true });
   }
   const cantidadVentanas = $derived(escritorio.trabajos.length + escritorio.paneles.length);
   const resumenVentanas = $derived(textoVentanas(cantidadVentanas));
@@ -28,7 +32,7 @@
     abierto = false;
     desplegada = alternarBarra(desplegada);
     if (import.meta.env.VITE_DIAG !== '1' || evento?.isTrusted !== false) guardarBarra(desplegada);
-    plegar.focus();
+    plegar?.focus({ preventScroll: true });
   }
   const trabajando = $derived(tareasVisibles().filter(t => t.estado === 'trabajando').length);
   const necesitan = $derived(tareasVisibles().filter(t => t.estado === 'necesita').length);
@@ -69,13 +73,12 @@
 <nav class="barra-escritorio" aria-label="Ventanas del escritorio">
   <div class="grupo-lanzador" class:plegada={!desplegada}>
   <div class="superficie-plegado" aria-hidden="true"></div>
-  <button class="plegar-barra" bind:this={plegar} aria-expanded={desplegada} aria-controls="contenido-barra-inferior" aria-label={`${desplegada ? 'Plegar' : 'Desplegar'} barra de ventanas. ${resumenVentanas}${avisosPaneles ? ` · ${avisosPaneles}` : ''}`} title={avisosPaneles || 'Barra de ventanas'} onclick={alternarDespliegue}>
+  <button class="plegar-barra" bind:this={plegar} aria-expanded={desplegada} aria-controls="contenido-barra-inferior" aria-label={`${desplegada ? 'Plegar' : 'Desplegar'} barra de ventanas. ${resumenVentanas}${avisosPaneles ? ` · ${avisosPaneles}` : ''}`} title={avisosPaneles || 'Barra de ventanas'} onclick={alternarDespliegue} onkeydown={(e) => entrarFlotante(e, desplegada, 'contenido-barra-inferior')}>
     <Icono nombre="ventanas" /><span>{resumenVentanas}</span>{#if avisosPaneles}<Icono nombre="onda" />{/if}
     <span class="chevron" aria-hidden="true"><Icono nombre="sig" /></span>
   </button>
-  <div id="contenido-barra-inferior" inert={!desplegada}>
-  {#if desplegada}
-  <div class="contenido-barra" transition:desplegar onintroend={(e) => terminarDespliegue(e.currentTarget)} onoutroend={(e) => terminarDespliegue(e.currentTarget)}>
+  <FlotanteBarra id="contenido-barra-inferior" ancla={plegar} abierta={desplegada} cerrar={() => { if (desplegada) alternarDespliegue(); }}>
+  <div class="contenido-barra">
   <div class="lanzador" bind:this={lanzador}>
     <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" title="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
     {#if abierto}
@@ -104,13 +107,12 @@
   <button class="ordenar herramienta" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /><span>Organizar</span></button>
   <button class="herramienta" aria-label="Mostrar escritorio" title="Minimizar todas las ventanas" onclick={mostrarEscritorio}><Icono nombre="monitor" /><span>Escritorio</span></button>
   </div>
-  {/if}
-  </div>
+  </FlotanteBarra>
   </div>
   <div class="centro-asistente">{@render mascota()}</div>
   <div class="grupo-atencion" class:plegada={!atencionDesplegada}>
   <div class="superficie-plegado" aria-hidden="true"></div>
-  <button class="plegar-barra resumen-atencion" bind:this={plegarAtencion} aria-expanded={atencionDesplegada} aria-controls="contenido-barra-atencion" aria-label={`${atencionDesplegada ? 'Plegar' : 'Desplegar'} atención y uso de IA. ${resumenAtencion}. ${trabajando} trabajando`} onclick={alternarAtencion}>
+  <button class="plegar-barra resumen-atencion" bind:this={plegarAtencion} aria-expanded={atencionDesplegada} aria-controls="contenido-barra-atencion" aria-label={`${atencionDesplegada ? 'Plegar' : 'Desplegar'} atención y uso de IA. ${resumenAtencion}. ${trabajando} trabajando`} onpointerenter={() => usoSolicitado = true} onfocus={() => usoSolicitado = true} onclick={alternarAtencion} onkeydown={(e) => entrarFlotante(e, atencionDesplegada, 'contenido-barra-atencion')}>
     <span class="chevron" aria-hidden="true"><Icono nombre="sig" /></span>
     <span class="resumen-etiquetas">
       <span class="resumen-abierto" aria-hidden={!atencionDesplegada}><Icono nombre="campana" /><span>Atención y uso de IA</span></span>
@@ -120,25 +122,21 @@
       </span>
     </span>
   </button>
-  <div id="contenido-barra-atencion" inert={!atencionDesplegada}>
-  {#if atencionDesplegada}
-  {#await import('./UsoIa.svelte')}
-    <span class="cargando-uso" role="status">Abriendo uso de IA…</span>
-  {:then modulo}
-  <div class="contenido-atencion" transition:desplegar|global onintroend={(e) => terminarDespliegue(e.currentTarget)} onoutroend={(e) => terminarDespliegue(e.currentTarget)}>
+  <FlotanteBarra id="contenido-barra-atencion" ancla={plegarAtencion} abierta={atencionDesplegada} cerrar={() => { if (atencionDesplegada) alternarAtencion(); }}>
+  <div class="contenido-atencion">
   <button class="necesitan" data-recorrido={atencionDesplegada ? 'necesitan' : undefined} disabled={!necesitan} aria-label={tareasUI.cargado ? `${necesitan} tareas te necesitan. Ir a la siguiente` : 'Tareas todavía sin cargar'} onclick={irANecesita}><Icono nombre="campana" /><span>{!tareasUI.cargado ? 'Cargando tareas…' : necesitan ? `${necesitan} te necesitan` : tareasUI.error ? 'Sin actualizar' : 'Todo al día'}</span></button>
-  <modulo.default />
+  {#if usoSolicitado}
+    {#await import('./UsoIa.svelte')}
+      <button class="b" onclick={() => abrirPanel('cuotas')}>Abrir cuotas de IA</button>
+    {:then modulo}
+      <modulo.default visible={atencionDesplegada} />
+    {:catch}
+      <button class="b" onclick={() => abrirPanel('cuotas')}>Abrir cuotas de IA</button>
+    {/await}
+  {/if}
   <span title={`${trabajando} agentes trabajando`} class="trabajando" data-recorrido={atencionDesplegada ? 'trabajando' : undefined} role="status" aria-label={`${trabajando} agentes trabajando`}><Icono nombre="onda" /><span>{trabajando} trabajando</span></span>
   </div>
-  {:catch}
-  <div class="contenido-atencion" transition:desplegar|global onintroend={(e) => terminarDespliegue(e.currentTarget)} onoutroend={(e) => terminarDespliegue(e.currentTarget)}>
-    <button class="necesitan" data-recorrido="necesitan" disabled={!necesitan} aria-label={tareasUI.cargado ? `${necesitan} tareas te necesitan. Ir a la siguiente` : 'Tareas todavía sin cargar'} onclick={irANecesita}><Icono nombre="campana" /><span>{resumenAtencion}</span></button>
-    <button class="b" onclick={() => abrirPanel('cuotas')}>Abrir cuotas de IA</button>
-    <span class="trabajando" data-recorrido="trabajando" role="status"><Icono nombre="onda" />{trabajando} trabajando</span>
-  </div>
-  {/await}
-  {/if}
-  </div>
+  </FlotanteBarra>
   </div>
 </nav>
 
@@ -149,11 +147,7 @@
   .grupo-lanzador{flex-direction:column;align-items:stretch;justify-content:flex-start;justify-self:start;width:100%}.contenido-barra{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}.plegar-barra{align-self:flex-start}.grupo-atencion{display:grid;grid-template-columns:minmax(0,1fr);justify-self:end;width:min(100%,24rem);gap:6px}.centro-asistente{min-width:0;align-self:end}.herramientas{display:flex;flex-wrap:wrap;gap:3px;min-width:0}.grupo-lanzador .ventanas-abiertas{flex-basis:100%}.necesitan{justify-content:flex-start;white-space:normal;text-align:left}.grupo-atencion :global(.isla){width:100%;min-width:0}
   /* El ancho y el resumen estables evitan saltos al invertir el despliegue. */
   .grupo-lanzador,.grupo-atencion{gap:0}
-  .contenido-barra{padding-top:4px}
-  .contenido-atencion{padding-top:6px}
   .contenido-atencion{display:grid;gap:6px;min-width:0}
-  /* La carga diferida no reserva una altura provisional antes del plegado. */
-  .cargando-uso{position:absolute;opacity:0;pointer-events:none}
   .resumen-atencion{justify-self:start;flex-wrap:wrap;white-space:normal;text-align:left}
   .resumen-etiquetas{display:grid;min-width:0}
   .resumen-abierto,.resumen-cerrado{grid-area:1/1;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
