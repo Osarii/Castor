@@ -6,10 +6,13 @@ use std::{collections::BTreeMap, path::{Path, PathBuf}};
 mod almacen;
 mod motor;
 mod senales;
+mod gasto;
+pub use gasto::Presupuesto;
 pub(crate) use motor::ejecutar;
 pub(crate) use motor::comprobar_mision;
 #[cfg(test)] mod tests;
 #[cfg(test)] mod flujo_tests;
+#[cfg(test)] mod gasto_tests;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -17,10 +20,13 @@ pub struct Config {
     pub recordar: bool,
     pub diario: Option<u32>,
     pub escalera: BTreeMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gasto: Option<Presupuesto>,
 }
 impl Config {
-    fn activa(&self) -> bool { self.recordar || self.diario.is_some() || !self.escalera.is_empty() }
+    fn activa(&self) -> bool { self.recordar || self.diario.is_some() || !self.escalera.is_empty() || self.gasto.is_some() }
     fn validar(&self) -> Result<(), String> {
+        if let Some(gasto) = &self.gasto { gasto.validar()?; }
         if self.diario.is_some_and(|n| n == 0 || n > 1_000_000) { return Err("El tope debe estar entre 1 y 1000000".into()); }
         for (p, modelos) in &self.escalera {
             proveedor(p)?;
@@ -52,10 +58,11 @@ pub struct Estado {
     pub config: Config,
     pub dia: u64,
     pub invocaciones: u32,
+    #[serde(default)] pub reservado_centavos: u32,
     pub cuentas: BTreeMap<String, Cuenta>,
 }
 impl Default for Estado {
-    fn default() -> Self { Self { version: 1, config: Config::default(), dia: 0, invocaciones: 0, cuentas: BTreeMap::new() } }
+    fn default() -> Self { Self { version: 1, config: Config::default(), dia: 0, invocaciones: 0, reservado_centavos: 0, cuentas: BTreeMap::new() } }
 }
 impl Estado {
     fn validar(&self) -> Result<(), String> {
@@ -72,7 +79,7 @@ impl Estado {
     }
     fn renovar(&mut self, ahora: u64) {
         // No devolver presupuesto si el reloj retrocede.
-        if ahora / 86400 > self.dia { self.dia = ahora / 86400; self.invocaciones = 0; }
+        if ahora / 86400 > self.dia { self.dia = ahora / 86400; self.invocaciones = 0; self.reservado_centavos = 0; }
     }
 }
 fn proveedor(p: &str) -> Result<(), String> {

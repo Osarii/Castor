@@ -4,6 +4,8 @@
   import { nombres, ventanas, type CuentaCuota, type Lectura, type Proveedor } from '../cuotas/modelo';
   import { configurarCupos, estadoBloqueo, type EstadoCupos } from './cupos';
   import { estadoCupos, guardarCupos, cuentaCupos, confirmarCupo } from './servicio';
+  import Gasto from './Gasto.svelte';
+  import { presupuestoGasto, importeEditable } from './gasto';
   let estado = $state<EstadoCupos | null>(null);
   let cuentas = $state<CuentaCuota[]>([]);
   let seleccion = $state('');
@@ -14,6 +16,10 @@
   let usarTope = $state(false);
   let tope = $state<number | undefined>();
   let usarEscalera = $state(false);
+  let usarGasto = $state(false);
+  let diarioGasto = $state('');
+  let invocacionGasto = $state('');
+  let aceptadoGasto = $state(false);
   let modelos = $state<Record<Proveedor, string>>({ codex: '', claude: '', agy: '' });
   let confirmado = $state(false);
   let ocupado = $state(false);
@@ -31,6 +37,10 @@
     estado = e; recordar = e.config.recordar; usarTope = e.config.diario !== null;
     tope = e.config.diario ?? undefined; usarEscalera = Object.keys(e.config.escalera).length > 0;
     modelos = { codex: e.config.escalera.codex?.join(', ') ?? '', claude: e.config.escalera.claude?.join(', ') ?? '', agy: e.config.escalera.agy?.join(', ') ?? '' };
+    usarGasto = !!e.config.gasto;
+    diarioGasto = e.config.gasto ? importeEditable(e.config.gasto.diario_centavos) : '';
+    invocacionGasto = e.config.gasto ? importeEditable(e.config.gasto.invocacion_centavos) : '';
+    aceptadoGasto = e.config.gasto?.estimacion_aceptada ?? false;
   }
   async function identificar(consultar = false) {
     clave = ''; lectura = null; confirmado = false;
@@ -52,6 +62,7 @@
   }
   async function guardar() {
     const config = configurarCupos(recordar, usarTope, tope, usarEscalera, modelos);
+    if (usarGasto) config.gasto = presupuestoGasto(diarioGasto, invocacionGasto, aceptadoGasto);
     const e = await guardarCupos(config);
     if (montado) { aplicar(e); mensaje = 'Configuración guardada para las misiones de todos los proyectos de esta PC.'; }
   }
@@ -76,6 +87,7 @@
         <label class="opcion"><input type="checkbox" bind:checked={usarTope} />Limitar invocaciones por día</label>
         {#if usarTope}<label>Tope diario (00:00 UTC)<input type="number" min="1" max="1000000" step="1" required bind:value={tope} /></label>{/if}
         <p class="ayuda">{estado.invocaciones} invocaciones reservadas hoy mientras estos controles estuvieron activos. Incluye supervisor, implementador, auditor y redactor de plantillas; una reserva cuenta aunque el proceso falle al arrancar. No es un límite en dinero.</p>
+        <Gasto bind:activo={usarGasto} bind:diario={diarioGasto} bind:invocacion={invocacionGasto} bind:aceptado={aceptadoGasto} reservado={estado.reservado_centavos} />
         <label class="opcion"><input type="checkbox" bind:checked={usarEscalera} />Usar una escalera de modelos</label>
         {#if usarEscalera}
           <p class="ayuda">Ordena de menor a mayor costo, con comas (entre 2 y 8 modelos por proveedor). Deja vacío para conservar su modelo habitual. Quimera no consulta precios. Reemplaza el modelo elegido para cada rol y sube un peldaño en el próximo turno si el CLI falla; nunca repite aquí la ejecución ni escala por falta de cuota o sesión.</p>

@@ -5,6 +5,7 @@ fn perfil<'a>(cfg: &'a ConfigAgentes, p: &str) -> &'a Path {
     match p { "codex" => &cfg.codex_home, "claude" => &cfg.claude_config_dir, _ => &cfg.agy_home }
 }
 fn comprobar(d: &Estado, p: &str, k: &str, ahora: u64) -> Result<(), String> {
+    if let Some(gasto) = &d.config.gasto { gasto.comprobar(p, d.reservado_centavos)?; }
     if d.config.recordar {
         if let Some(b) = d.cuentas.get(k).and_then(|c| c.bloqueo.as_ref()) {
             if b.hasta.is_none_or(|t| t > ahora) {
@@ -46,13 +47,20 @@ pub(crate) fn ejecutar(
     let k = clave(p, perfil(cfg, p));
     let rol = if rol == "reparación" { "implementer" } else { rol };
     let ahora = super::super::lecciones::ahora();
+    let mut reserva = None;
     let d = almacen::cambiar(data, |d| {
         if !d.config.activa() { return Ok(()); }
         d.renovar(ahora);
         comprobar(d, p, &k, ahora)?;
+        if let Some(gasto) = &d.config.gasto {
+            let centavos = gasto.reserva(d.reservado_centavos);
+            d.reservado_centavos = d.reservado_centavos.checked_add(centavos).ok_or("Presupuesto reservado agotado")?;
+            reserva = Some(centavos);
+        }
         d.invocaciones = d.invocaciones.checked_add(1).ok_or("Contador de invocaciones agotado")?;
         Ok(())
     }).map_err(error_almacen)?;
+    if let Some(centavos) = reserva { gasto::aplicar(sol, centavos); }
     let paso = d.cuentas.get(&k).and_then(|c| c.pasos.get(rol)).copied().unwrap_or(0);
     let modelos = d.config.escalera.get(p);
     let modelo = modelos.and_then(|m| m.get(paso.min(m.len() - 1))).cloned();
@@ -64,6 +72,10 @@ pub(crate) fn ejecutar(
         crate::agents::aplicar_modelo(sol, p, &crate::mission::ConfigModelo { modelo: Some(m.clone()), esfuerzo: None });
     }
     let resultado = invocar(sol);
+    if reserva.is_some() && resultado.as_ref().is_ok_and(gasto::agotado) {
+        // No convertir el límite monetario en un fallo que escale a un modelo más caro.
+        return Err("CEREBRO_CUPOS_ESPERA: Claude alcanzó el presupuesto estimado de la invocación; revisa las reservas y las reglas de Cupos antes de continuar".into());
+    }
     let cuota = (d.config.recordar || modelo.is_some()).then(|| resultado.as_ref().ok().and_then(|s| senales::salida(s, super::super::lecciones::ahora()))).flatten();
     let fallo = modelo.is_some() && resultado.as_ref().is_ok_and(|s| s.exit_code != 0 && !crate::proveedor_real::es_error_auth_claude(&format!("{}\n{}", s.stdout, s.stderr)));
     let exito = resultado.as_ref().is_ok_and(|s| s.exit_code == 0);

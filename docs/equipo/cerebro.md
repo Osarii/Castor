@@ -1,5 +1,92 @@
 # Cerebro · punto de conexión
 
+## Segunda revisión de A1–A8 y L1–L5 (1 de diciembre de 2026)
+
+El árbol estaba limpio al empezar: el intento anterior ya estaba guardado. Se
+volvieron a seguir los recorridos desde las vistas y servicios hasta los comandos,
+los enganches del proveedor y las comprobaciones de integración. Esta revisión
+prevalece sobre el cierre anterior en lo relativo a A8 y sus verificaciones.
+
+| Fila | Contraste con el código y «Listo cuando» |
+| --- | --- |
+| A1 | `Memoria` → `listar/activar/borrar` → almacén y notas → `Modulo::contexto/al_terminar`; entrega entre tareas, concurrencia, redacción y separación por proyecto cubiertas por pruebas. |
+| A2 | `lecciones::{implementacion,pruebas,auditoria}` está llamado por el proveedor de producción; los fallos llegan al siguiente prompt del implementador. No se registran esperas por cuota, preguntas ni cancelaciones como fallos. |
+| A3 | `Preguntas` → `responder/cancelar_pregunta` → almacén de objetivos → despertar del despacho. Las pruebas recorren pausa, persistencia, respuesta, continuación y pregunta repetida sin consumir reintentos por esperar. |
+| A4 | `Directorio` → acciones del índice → vecindario del commit → preparación del implementador. Se verifica la selección de archivos relacionados y que el auditor no recibe ese contexto. |
+| A5 | `Impacto` → análisis del candidato → comprobación de misión y de integración exacta; borrar un archivo o símbolo usado produce `rompe`, y un análisis incompleto no da `bien`. |
+| A6 | `Seguridad` → adaptador OSV nativo → caché del motor → candidato exacto. Secretos, suplantaciones y vulnerabilidades conocidas producen `rompe`; el fallo o caducidad de la consulta requiere revisión. No se consultó OSV real. |
+| A7 | `FasesResumen` importa `Veredicto` al revisar → analizar/integrar → peor nivel del registro; la aprobación se liga al candidato, destino y hallazgos. Biblioteca participa también en la vía automática. |
+| A8 | Se confirmó el guardia antes de la misión y de cada CLI, con reserva atómica, bloqueo por cuenta y escalera sin repetir la llamada. **Faltaba dinero:** se añadió presupuesto estimado en USD para Claude, con interfaz, validación, persistencia y pruebas. Codex/Gravity quedan bloqueados mientras ese presupuesto está activo. Sigue pendiente un tope monetario compatible con esos proveedores y un límite estricto de facturación. |
+| L1 | `Skills` → catálogo/detalle → IPC → adaptador nativo y esquema del motor. Las ocho categorías muestran contenido, autor, licencia o su ausencia y revisión de terceros; GitHub de respaldo también pasa por Tauri. |
+| L2 | Rankings/empresas → servicio → acciones nativas → consultas y caché del motor. Las listas muestran fuente, fecha y alcance; las empresas distinguen oficial/comunidad sin inventar componentes. |
+| L3 | Preparar → revisar todos los archivos → aprobar commit/SHA-256 → instalar/actualizar/quitar por proyecto. El candado protege propuesta, manifiesto, escritura y consumo único. No se ejecutan instaladores. |
+| L4 | Instalados → estado de uso → archivos y contexto → proveedor real del implementador. La suite aislada pasa por Claude, Codex y Gravity y excluye auditor/supervisor. La pantalla declara que falta verificar las sesiones reales; no se certifican aquí. |
+| L5 | Preparar MCP/plugin → mostrar ejecución/conexiones → guardar apagado → confirmación reforzada → configuración MCP de Claude aislado. Codex/Gravity no activan MCPs y la interfaz lo indica. Falta el recorrido con el CLI real de Claude. |
+
+### A8: presupuesto agregado y límites explícitos
+
+- Cambios solo en carpetas A (`cerebro/cupos` del motor y `modulos/cerebro` de
+  interfaz). No se tocaron compartidos, contratos fijos, registro ni carpetas B.
+  El comando `cerebro` y `guardarCupos` ya transportan la configuración completa;
+  no necesitan otro enganche nativo ni otra ruta de ejecución.
+- `gasto.rs` mantiene centavos enteros; `gasto.ts` valida importes decimales sin
+  redondeos de coma flotante. `Gasto.svelte` conserva tokens, etiquetas, foco y
+  bloqueo del formulario existente. Se importa dentro del chunk diferido Cupos.
+- El campo opcional `config.gasto` acepta presupuesto diario y por invocación,
+  más aceptación explícita de la estimación. El estado anterior sigue leyendo
+  con gasto desactivado y `reservado_centavos = 0`, sin migraciones ni escrituras
+  al arrancar. Se conserva versión 1 por ser una ampliación optativa del almacén
+  propio; no cambia ningún tipo de `contratos/`.
+- La reserva y el contador usan el mismo candado/archivo atómico existente. Se
+  reserva el menor valor entre máximo por invocación y saldo diario antes de
+  lanzar el CLI; no se devuelve dinero reservado aunque el proceso falle. Al
+  cambiar reglas, desactivar o reiniciar se conserva la reserva del día. Solo
+  avanzar al próximo día UTC la renueva; retroceder el reloj no la devuelve.
+- Se inserta `--max-budget-usd` antes de `-p`, preservando prompt, aislamiento y
+  modelos. El resultado `error_max_budget_usd` pausa con el mecanismo existente
+  `CEREBRO_CUPOS_ESPERA`, conserva el recibo real y no escala a un modelo más caro.
+  No se reintenta ni se cambia de proveedor. Una misión mixta se detiene antes
+  del supervisor si algún participante es incompatible con el presupuesto.
+- Decisión nocturna: no inventar tarifas ni convertir tokens/invocaciones en
+  dinero. El [límite documentado por Claude](https://code.claude.com/docs/en/cli-reference)
+  se basa en su estimación de API, puede sobrepasarse y requiere Claude Code
+  2.1.217 o posterior para el comportamiento de corte indicado. La interfaz pide
+  aceptar esa limitación y aclara que no cubre MCPs/servicios externos ni detiene
+  llamadas ya iniciadas. Un presupuesto reservado **no es un cobro observado**.
+  No se promete un tope estricto de factura ni soporte monetario para los otros
+  dos CLIs. No se consultaron precios, sesiones o servicios reales.
+
+### Verificación de esta segunda revisión
+
+- `bun test src`: **641 correctas, 0 fallos** (dos nuevas pruebas de dinero).
+- `bun run check`: **0 errores, 0 avisos**; 784 archivos, máximo 899 líneas.
+- `bun run build` y `bun run build:movil`: correctos. El presupuesto permanece
+  dentro de Cupos diferido; no hay dependencias, temporizadores, sondeos o
+  inicializadores nuevos. Detector mecánico de los dos componentes: sin hallazgos.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`: **382 correctas,
+  13 fallos de entorno, 2 ignoradas preexistentes**. La línea base ejecutada antes
+  de editar tenía 376 correctas y los mismos 13 fallos: listeners denegados y
+  `sandbox-exec: sandbox_apply: Operation not permitted`.
+- Las seis pruebas Rust nuevas cubren concurrencia, saldo final, fallo al iniciar,
+  proveedores incompatibles, precomprobación de misión mixta, cambio de reglas,
+  renovación UTC/reloj atrasado, lectura de datos anteriores, validación y
+  preservación de argumentos. Una usa el proveedor de producción con aislamiento
+  de prueba y comprueba recibos y ausencia de escalada al llegar al límite.
+- `cargo test --offline --manifest-path src-tauri/Cargo.toml`: **113 correctas,
+  7 fallos por listeners denegados**, iguales a la línea base documentada.
+- Suites de integración Fiber ejecutadas aparte (`--test '*'`): **71 correctas
+  en nueve suites**. Repetir aisladamente el flujo API conocido vuelve a fallar
+  en `API_BIND_FAILED`, antes de ejecutar la misión. `git diff --check`: correcto.
+- No se ejecutaron instalaciones, descargas de dependencias, proveedores reales,
+  Playwright, Chromium, Electron, Node ni operaciones Git de escritura.
+
+Pendiente: repetir pruebas Rust con permisos de listeners/aislamiento; sesiones
+reales L4 y MCP real L5; renderizado, teclado y lector de pantalla en WebKit/Tauri,
+Windows/Android físicos y mediciones de arranque/memoria/binario/fluidez. El build
+y el detector no certifican estos puntos. A8 conserva una limitación funcional:
+presupuesto monetario solo estimado en Claude; faltan soporte en Codex/Gravity y
+un tope estricto de facturación que los adaptadores actuales puedan garantizar.
+
 ## Cierre de recorridos A1–A8 y L1–L5 (1 de diciembre de 2026)
 
 Esta revisión continúa el trabajo parcial encontrado al comenzar. El estado de abajo

@@ -1,8 +1,9 @@
 import type { Lectura, Proveedor } from '../cuotas/modelo';
-export type ConfigCupos = { recordar: boolean; diario: number | null; escalera: Partial<Record<Proveedor, string[]>> };
+import type { PresupuestoGasto } from './gasto';
+export type ConfigCupos = { recordar: boolean; diario: number | null; escalera: Partial<Record<Proveedor, string[]>>; gasto?: PresupuestoGasto };
 export type BloqueoCupo = { hasta: number | null; desde_ms: number };
 export type EstadoCupos = {
-  version: 1; config: ConfigCupos; dia: number; invocaciones: number;
+  version: 1; config: ConfigCupos; dia: number; invocaciones: number; reservado_centavos: number;
   cuentas: Record<string, { proveedor: Proveedor; bloqueo: BloqueoCupo | null; pasos: Record<string, number> }>;
 };
 export type CuentaCupos = { clave: string; estado: EstadoCupos; lectura: Lectura | null };
