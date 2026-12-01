@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
+  import { plegable, suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { formatearBytes, nombreTipoSingular } from './catalogoModelo';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
@@ -157,7 +157,7 @@
         </div>
       {/if}
 
-      <details class="desplegable">
+      <details use:plegable class="desplegable">
         <summary>
           <Icono nombre="codigo" />
           <span>
