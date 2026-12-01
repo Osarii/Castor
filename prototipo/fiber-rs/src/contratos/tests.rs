@@ -36,7 +36,7 @@ fn registro_vacio_es_identidad_y_no_crea_archivos() {
         error: None, test_output: Some("passed=1".into()) };
     let antes = r.clone(); motor::terminar(&t, &mut r); assert_eq!(antes, r);
     assert_eq!(fs::read_dir(&t.copia).unwrap().count(), 0);
-    assert!(mcp::herramientas().is_empty());
+    assert!(mcp::herramientas().iter().any(|h| h["name"] == "cerebro_listar"));
     assert!(mcp::llamar(&t.copia, "otra_herramienta", serde_json::json!({})).is_none());
     for area in ["cerebro_", "apps_", "biblioteca_"] {
         assert!(mcp::llamar(&t.copia, &format!("{area}inexistente"), serde_json::json!({})).unwrap().is_err());

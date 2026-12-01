@@ -458,6 +458,7 @@ impl EjecutorMision for EjecutorAgentes {
         objetivo: &str,
         cancelado: &Arc<AtomicBool>,
     ) -> Result<EvidenciaCorrida, String> {
+        let _memoria = crate::cerebro::ambito(self.actividad_data_dir.as_deref());
         let mut manifiesto = self.manifiesto.clone();
         if !objetivo.trim().is_empty() {
             manifiesto.objective = objetivo.to_string();
