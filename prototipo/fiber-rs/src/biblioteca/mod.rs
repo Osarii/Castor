@@ -14,6 +14,9 @@ mod instalacion_disco;
 mod instalacion_tipos;
 pub mod mcp;
 pub mod rankings;
+pub mod reforzado;
+pub mod reforzado_analisis;
+pub mod reforzado_tipos;
 
 #[cfg(test)]
 mod aportes_tests;
@@ -23,6 +26,10 @@ mod tests;
 mod rankings_tests;
 #[cfg(test)]
 mod instalacion_tests;
+#[cfg(test)]
+mod reforzado_tests;
+
+pub use reforzado::ruta_mcp_config_activo;
 
 pub struct Biblioteca;
 /// Activo desde L4: aporta archivos y contexto de elementos instalados al implementador.
@@ -246,6 +253,13 @@ pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String>
         | "aprobar_instalacion"
         | "descartar_propuesta"
         | "quitar_instalado" => instalacion::comando_instalacion(data, accion, datos),
+        "listar_reforzados"
+        | "detalle_reforzado"
+        | "aprobar_reforzado"
+        | "descartar_propuesta_reforzada"
+        | "activar_reforzado"
+        | "desactivar_reforzado"
+        | "quitar_reforzado" => reforzado::comando_reforzado(data, accion, datos),
         "estado_agentes" => aportes::comando_estado_agentes(data, datos),
         _ => Err("BIBLIOTECA_ACCION: acción desconocida de biblioteca".into()),
     }

@@ -1,0 +1,378 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { suave } from '$lib/ui/transicion';
+  import Icono from '$lib/ui/Icono.svelte';
+  import DetalleReforzadoPanel from './DetalleReforzado.svelte';
+  import { formatearBytes, insigniaSeguridad, nombreTipoSingular, textoAutor, textoLicencia } from './catalogoModelo';
+  import { limpiarErrorBiblioteca } from './catalogoServicio';
+  import { NOTA_ALMACENAMIENTO_QUIMERA, formatearCommitCorto, formatearShaCorto, type ProyectoDestino } from './instalacionModelo';
+  import {
+    NOTA_APROBACION_REFORZADA, etiquetaEstadoAgenteMcp, tiposReforzados,
+    type DetalleReforzado, type ElementoReforzado, type FiltroTipoReforzado, type RespuestaReforzados,
+  } from './reforzadoModelo';
+  import { servicioReforzado } from './reforzadoServicio';
+
+  let {
+    proyecto, respuesta, cargando = false, error = '', preparandoId = null, focoId = null,
+    alRecargar, alSolicitarActualizacion, alSolicitarActivacion, alDesactivar, alQuitarElemento, alIrACatalogo, alLimpiarFoco,
+  }: {
+    proyecto: ProyectoDestino | null; respuesta: RespuestaReforzados | null; cargando?: boolean; error?: string;
+    preparandoId?: string | null; focoId?: string | null; alRecargar: () => void;
+    alSolicitarActualizacion: (id: string) => void; alSolicitarActivacion: (elemento: ElementoReforzado) => void;
+    alDesactivar: (id: string) => Promise<void>; alQuitarElemento: (id: string) => Promise<void>;
+    alIrACatalogo: () => void; alLimpiarFoco: () => void;
+  } = $props();
+
+  let tipo = $state<FiltroTipoReforzado>('todos');
+  let texto = $state('');
+  let seleccionId = $state<string | null>(null);
+  let detalle = $state<DetalleReforzado | null>(null);
+  let cargandoDetalle = $state(false);
+  let errorDetalle = $state('');
+  let confirmarQuitarId = $state<string | null>(null);
+  let operandoId = $state<string | null>(null);
+  let errorAccion = $state('');
+  let turnoDetalle = 0;
+
+  async function abrirDetalle(id: string) {
+    if (!proyecto) return;
+    seleccionId = id;
+    const actual = ++turnoDetalle;
+    cargandoDetalle = true;
+    errorDetalle = '';
+    try {
+      const datos = await servicioReforzado().obtenerDetalleReforzado(proyecto.id, id);
+      if (actual === turnoDetalle) detalle = datos;
+    } catch (e) {
+      if (actual === turnoDetalle) {
+        detalle = null;
+        errorDetalle = limpiarErrorBiblioteca(e, 'No se pudo leer el MCP o plugin instalado.');
+      }
+    } finally {
+      if (actual === turnoDetalle) cargandoDetalle = false;
+    }
+  }
+
+  function cerrarDetalle() {
+    ++turnoDetalle;
+    seleccionId = null;
+    detalle = null;
+    errorDetalle = '';
+    cargandoDetalle = false;
+  }
+
+  async function desactivar(id: string) {
+    if (operandoId) return;
+    operandoId = id;
+    errorAccion = '';
+    try {
+      await alDesactivar(id);
+      if (seleccionId === id) void abrirDetalle(id);
+    } catch (e) {
+      errorAccion = limpiarErrorBiblioteca(e, 'No se pudo desactivar el elemento.');
+    } finally {
+      operandoId = null;
+    }
+  }
+
+  async function confirmarQuitar(id: string) {
+    if (operandoId) return;
+    operandoId = id;
+    errorAccion = '';
+    try {
+      await alQuitarElemento(id);
+      if (seleccionId === id) cerrarDetalle();
+      confirmarQuitarId = null;
+    } catch (e) {
+      errorAccion = limpiarErrorBiblioteca(e, 'No se pudo quitar el elemento.');
+    } finally {
+      operandoId = null;
+    }
+  }
+
+  let ultimoProyectoId: string | null = null;
+  $effect(() => {
+    const proyId = proyecto?.id ?? null;
+    const elementosActuales = respuesta?.elementos ?? null;
+    untrack(() => {
+      if (proyId !== ultimoProyectoId) {
+        ultimoProyectoId = proyId;
+        cerrarDetalle();
+        confirmarQuitarId = null;
+        errorAccion = '';
+        return;
+      }
+      if (seleccionId && elementosActuales) {
+        const actualizado = elementosActuales.find(el => el.id === seleccionId);
+        if (!actualizado) {
+          cerrarDetalle();
+        } else if (detalle && detalle.elemento.id === seleccionId) {
+          detalle = { ...detalle, elemento: actualizado };
+        }
+      }
+    });
+  });
+
+  $effect(() => {
+    const id = focoId;
+    const proyId = proyecto?.id;
+    untrack(() => {
+      if (id && proyId) {
+        void abrirDetalle(id);
+        alLimpiarFoco();
+      }
+    });
+  });
+
+  const filtrados = $derived.by(() => {
+    const lista = respuesta?.elementos ?? [];
+    const palabras = texto.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    return lista.filter(el => {
+      if (tipo !== 'todos' && el.tipo !== tipo) return false;
+      if (!palabras.length) return true;
+      const bolsa = `${el.name} ${el.description} ${el.category} ${el.path} ${el.author ?? ''}`.toLowerCase();
+      return palabras.every(p => bolsa.includes(p));
+    });
+  });
+</script>
+
+<section class="reforzados" aria-label="MCPs y plugins con aprobación reforzada">
+  {#if !proyecto}
+    <div class="vacio tarjeta">
+      <div class="circ"><Icono nombre="escudo" /></div>
+      <strong>Selecciona o crea un proyecto</strong>
+      <p>
+        Los MCPs y plugins se aprueban y activan por proyecto. {NOTA_APROBACION_REFORZADA}
+        {NOTA_ALMACENAMIENTO_QUIMERA}
+      </p>
+      <button type="button" class="b chico primario" onclick={alIrACatalogo}>Explorar catálogo</button>
+    </div>
+  {:else}
+    <div class="resumen-cabecera">
+      <div class="meta">
+        <p>
+          MCPs y plugins en <strong>{proyecto.nombre}</strong>
+          {#if respuesta}
+            · <span class="mono">{respuesta.totalActivos} {respuesta.totalActivos === 1 ? 'activo' : 'activos'}</span>
+            de <span class="mono">{respuesta.elementos.length}</span>
+          {/if}
+        </p>
+        <p class="nota">{NOTA_APROBACION_REFORZADA} {NOTA_ALMACENAMIENTO_QUIMERA}</p>
+      </div>
+      <button type="button" class="b chico" disabled={cargando} onclick={alRecargar}>
+        <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
+        Actualizar lista
+      </button>
+    </div>
+
+    {#if respuesta?.compatibilidadAgentes.length}
+      <section class="tarjeta panel-agentes" aria-label="Seguridad de MCPs por agente">
+        <div class="linea-titulo">
+          <Icono nombre="escudo" />
+          <strong>Aislamiento y agentes compatibles para MCPs</strong>
+        </div>
+        <ul class="rejilla-agentes">
+          {#each respuesta.compatibilidadAgentes as ag (ag.id)}
+            {@const badge = etiquetaEstadoAgenteMcp(ag.estado)}
+            <li class="agente-card">
+              <div class="top-agente">
+                <strong>{ag.nombre}</strong>
+                <span class={`pil ${badge.clase}`}>{badge.texto}</span>
+              </div>
+              <p class="nota">{ag.motivo}</p>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    <div class="barra-filtros">
+      <nav class="tipos" aria-label="Filtrar MCPs y plugins">
+        <button type="button" class="b chico" aria-pressed={tipo === 'todos'} onclick={() => { tipo = 'todos'; }}>
+          Todos {#if respuesta}<span class="cuenta mono">{respuesta.elementos.length}</span>{/if}
+        </button>
+        {#each tiposReforzados as t (t.id)}
+          <button type="button" class="b chico" aria-pressed={tipo === t.id} onclick={() => { tipo = t.id; }}>
+            {t.nombre} {#if respuesta}<span class="cuenta mono">{respuesta.conteos[t.id] ?? 0}</span>{/if}
+          </button>
+        {/each}
+      </nav>
+
+      <div class="campo buscador">
+        <label for="busqueda-reforzados">Buscar MCP o plugin</label>
+        <div class="entrada">
+          <Icono nombre="buscar" />
+          <input id="busqueda-reforzados" type="search" bind:value={texto} maxlength="80" placeholder="Nombre, categoría o ruta" />
+          {#if texto}
+            <button type="button" onclick={() => { texto = ''; }} aria-label="Limpiar búsqueda">
+              <Icono nombre="cerrar" />
+            </button>
+          {/if}
+        </div>
+      </div>
+    </div>
+
+    {#if error}
+      <div class="banda" role="alert" transition:suave|global>
+        <Icono nombre="alerta" />
+        <div class="tx"><strong>No se pudo leer «MCPs y plugins»</strong><span>{error}</span></div>
+        <button type="button" class="b chico" onclick={alRecargar}>Reintentar</button>
+      </div>
+    {/if}
+
+    {#if errorAccion}
+      <div class="banda" role="alert" transition:suave|global>
+        <Icono nombre="alerta" />
+        <div class="tx"><strong>Error en la acción</strong><span>{errorAccion}</span></div>
+      </div>
+    {/if}
+
+    {#if cargando && !respuesta}
+      <div class="esqueleto" role="status" aria-label="Cargando MCPs y plugins"><i></i><i></i><i></i></div>
+    {:else if respuesta && respuesta.elementos.length === 0}
+      <div class="vacio tarjeta">
+        <div class="circ"><Icono nombre="escudo" /></div>
+        <strong>Sin MCPs ni plugins en {proyecto.nombre}</strong>
+        <p>
+          Inspecciona MCPs o plugins desde el catálogo: verás qué ejecuta y a qué se conecta antes de
+          guardar, quedará apagado por defecto y exigirá una segunda confirmación para activarse.
+        </p>
+        <button type="button" class="b chico primario" onclick={alIrACatalogo}>Ir al catálogo</button>
+      </div>
+    {:else if respuesta}
+      <div class="cuerpo" class:con-detalle={seleccionId !== null}>
+        <div class="columna-lista">
+          {#if filtrados.length === 0}
+            <div class="vacio tarjeta">
+              <div class="circ"><Icono nombre="buscar" /></div>
+              <strong>Sin coincidencias</strong>
+              <p>Cambia el filtro de tipo o limpia la búsqueda.</p>
+              <button type="button" class="b chico" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</button>
+            </div>
+          {:else}
+            <ul class="lista">
+              {#each filtrados as el (el.id)}
+                {@const seg = insigniaSeguridad(el.skillspector)}
+                {@const preparandoEste = preparandoId === el.id}
+                {@const ocup = preparandoId !== null || operandoId !== null}
+                <li class="tarjeta item" class:activo={seleccionId === el.id}>
+                  <button type="button" class="item-principal" aria-current={seleccionId === el.id ? 'true' : undefined} onclick={() => abrirDetalle(el.id)}>
+                    <div class="item-top">
+                      <div class="item-titulo">
+                        <strong>{el.name}</strong>
+                        <span class="pil hecha">{nombreTipoSingular(el.tipo)}</span>
+                        <span class={`pil ${el.activo ? 'trabajando' : 'necesita'}`}>
+                          {el.activo ? 'Activo (Claude aislado)' : 'Apagado'}
+                        </span>
+                      </div>
+                      <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
+                    </div>
+                    <p class="desc">{el.description || 'Sin descripción indicada.'}</p>
+                    <div class="item-meta">
+                      <span>Ejecuta: <strong>{el.analisis.ejecuciones.length}</strong></span>
+                      <span>Conexiones: <strong>{el.analisis.conexiones.length}</strong></span>
+                      {#if el.analisis.componentesBloqueados.length > 0}
+                        <span class="bloq">Bloqueados: <strong>{el.analisis.componentesBloqueados.length}</strong></span>
+                      {/if}
+                      <span>Autor: <strong>{textoAutor(el.author)}</strong></span>
+                      <span>Licencia: <strong>{textoLicencia(el.license)}</strong></span>
+                      <span class="mono" title={el.commitSha}>commit:{formatearCommitCorto(el.commitSha)}</span>
+                      <span class="mono" title={el.sha256Total}>sha256:{formatearShaCorto(el.sha256Total)}</span>
+                      <span class="mono">{formatearBytes(el.bytesTotales)}</span>
+                    </div>
+                  </button>
+
+                  <div class="item-acciones">
+                    {#if el.activo}
+                      <button type="button" class="b chico peligro" disabled={ocup} onclick={() => desactivar(el.id)}>
+                        <Icono nombre="candado" />
+                        Desactivar
+                      </button>
+                    {:else if el.analisis.tieneContenidoActivable}
+                      <button type="button" class="b chico primario" disabled={ocup} onclick={() => alSolicitarActivacion(el)}>
+                        <Icono nombre="escudo" />
+                        Activar (2.ª confirmación)
+                      </button>
+                    {:else}
+                      <span class="pil error">Solo lectura (hooks/ajustes/mods bloqueados)</span>
+                    {/if}
+                    <button type="button" class="b chico" onclick={() => abrirDetalle(el.id)}>
+                      <Icono nombre="ojo" />
+                      Inspeccionar
+                    </button>
+                    <button type="button" class="b chico" disabled={ocup} onclick={() => alSolicitarActualizacion(el.id)}>
+                      <Icono nombre="girando" clase={preparandoEste ? 'gira' : ''} />
+                      {preparandoEste ? 'Comprobando…' : 'Actualizar'}
+                    </button>
+                    {#if confirmarQuitarId === el.id}
+                      <button type="button" class="b chico peligro" disabled={operandoId !== null} onclick={() => confirmarQuitar(el.id)}>
+                        Confirmar quitar
+                      </button>
+                      <button type="button" class="b chico fantasma" disabled={operandoId !== null} onclick={() => { confirmarQuitarId = null; }}>
+                        Cancelar
+                      </button>
+                    {:else}
+                      <button type="button" class="b chico peligro" disabled={ocup} onclick={() => { confirmarQuitarId = el.id; }}>
+                        <Icono nombre="cerrar" />
+                        Quitar
+                      </button>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+
+        {#if seleccionId !== null}
+          <DetalleReforzadoPanel
+            {detalle}
+            cargando={cargandoDetalle}
+            error={errorDetalle}
+            preparandoActualizacion={preparandoId === seleccionId}
+            operando={operandoId === seleccionId}
+            alCerrar={cerrarDetalle}
+            alReintentar={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
+            {alSolicitarActivacion}
+            alDesactivar={desactivar}
+            alActualizar={alSolicitarActualizacion}
+            alQuitar={confirmarQuitar}
+          />
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .reforzados { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
+  p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
+  .nota { font-size: var(--f-sec); color: var(--txt3); }
+  .resumen-cabecera, .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.6rem 1rem; }
+  .meta { display: grid; gap: 0.2rem; min-width: 0; }
+  .panel-agentes { display: grid; gap: 0.6rem; padding: 0.8rem 0.95rem; }
+  .linea-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: var(--f-base); }
+  .rejilla-agentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+  .agente-card { display: grid; gap: 0.25rem; padding: 0.6rem 0.7rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); align-content: start; }
+  .top-agente { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
+  .tipos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .tipos [aria-pressed='true'] { background: var(--sel); color: var(--pri-t); border-color: var(--pri); }
+  .cuenta { color: var(--txt3); font-size: var(--f-etiqueta); }
+  .buscador { flex: 1 1 14rem; max-width: 24rem; }
+  .cuerpo { display: grid; gap: 0.875rem; min-width: 0; align-items: start; }
+  .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem); }
+  .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
+  .lista { display: grid; gap: 0.55rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
+  .item { display: grid; gap: 0.6rem; padding: 0.85rem 1rem; }
+  .item.activo { background: var(--sel); border-color: var(--pri); box-shadow: inset 3px 0 0 var(--pri); }
+  .item-principal { display: grid; gap: 0.45rem; text-align: left; width: 100%; color: var(--txt); }
+  .item-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
+  .item-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
+  .item-titulo strong { font-size: 0.9375rem; overflow-wrap: anywhere; }
+  .desc { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
+  .item-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; font-size: var(--f-sec); color: var(--txt3); }
+  .item-meta strong { color: var(--txt2); font-weight: 600; }
+  .bloq strong { color: var(--rojo); }
+  .item-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding-top: 0.5rem; border-top: 1px solid var(--linea); }
+  @media (max-width: 960px) { .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); } }
+</style>

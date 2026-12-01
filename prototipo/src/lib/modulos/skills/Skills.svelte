@@ -7,21 +7,22 @@
   import EmpresasBiblioteca from './EmpresasBiblioteca.svelte';
   import ExploradorGithub from './ExploradorGithub.svelte';
   import InstaladosBiblioteca from './InstaladosBiblioteca.svelte';
+  import ModalActivarReforzado from './ModalActivarReforzado.svelte';
   import ModalAprobacionInstalacion from './ModalAprobacionInstalacion.svelte';
+  import ModalAprobacionReforzada from './ModalAprobacionReforzada.svelte';
   import RankingsBiblioteca from './RankingsBiblioteca.svelte';
+  import ReforzadosBiblioteca from './ReforzadosBiblioteca.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
   import {
-    NOTA_ALMACENAMIENTO_QUIMERA,
-    resolverProyectoDestino,
-    type ContextoInstalacionUi,
-    type ElementoInstalado,
-    type PropuestaInstalacion,
-    type ProyectoDestino,
-    type RespuestaInstalados,
+    NOTA_ALMACENAMIENTO_QUIMERA, resolverProyectoDestino,
+    type ContextoInstalacionUi, type ElementoInstalado, type PropuestaInstalacion,
+    type ProyectoDestino, type RespuestaInstalados,
   } from './instalacionModelo';
   import { servicioInstalacion } from './instalacionServicio';
+  import type { ContextoReforzadoUi, ElementoReforzado, PropuestaReforzada, RespuestaReforzados } from './reforzadoModelo';
+  import { servicioReforzado } from './reforzadoServicio';
 
-  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'github';
+  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github';
   const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   let seccion = $state<SeccionPanel>('catalogo');
@@ -30,13 +31,22 @@
   let respuestaInstalados = $state<RespuestaInstalados | null>(null);
   let cargandoInstalados = $state(false);
   let errorInstalados = $state('');
-
   let preparandoId = $state<string | null>(null);
   let propuestaActiva = $state<PropuestaInstalacion | null>(null);
+  let focoInstaladoId = $state<string | null>(null);
+
+  let respuestaReforzados = $state<RespuestaReforzados | null>(null);
+  let cargandoReforzados = $state(false);
+  let errorReforzados = $state('');
+  let preparandoRefId = $state<string | null>(null);
+  let propuestaRefActiva = $state<PropuestaReforzada | null>(null);
+  let activarObjetivo = $state<ElementoReforzado | null>(null);
+  let focoRefId = $state<string | null>(null);
+
   let errorInstalacion = $state('');
   let avisoInstalacion = $state('');
-  let focoInstaladoId = $state<string | null>(null);
   let turnoInstalados = 0;
+  let turnoReforzados = 0;
 
   const listaProyectos = $derived<ProyectoDestino[]>(
     proyectos.lista.map(p => ({ id: p.id, nombre: p.nombre })),
@@ -49,17 +59,19 @@
       (respuestaInstalados?.elementos ?? []).map(el => [el.id, el]),
     ) as Record<string, ElementoInstalado>,
   );
+  const reforzadosPorId = $derived(
+    Object.fromEntries(
+      (respuestaReforzados?.elementos ?? []).map(el => [el.id, el]),
+    ) as Record<string, ElementoReforzado>,
+  );
 
   async function cargarInstalados(proyectoId: string | null = proyectoActivo?.id ?? null) {
     const actual = ++turnoInstalados;
     if (!proyectoId) {
-      respuestaInstalados = null;
-      errorInstalados = '';
-      cargandoInstalados = false;
+      respuestaInstalados = null; errorInstalados = ''; cargandoInstalados = false;
       return;
     }
-    cargandoInstalados = true;
-    errorInstalados = '';
+    cargandoInstalados = true; errorInstalados = '';
     try {
       const datos = await servicioInstalacion().listarInstalados(proyectoId);
       if (actual === turnoInstalados) respuestaInstalados = datos;
@@ -73,70 +85,129 @@
     }
   }
 
+  async function cargarReforzados(proyectoId: string | null = proyectoActivo?.id ?? null) {
+    const actual = ++turnoReforzados;
+    if (!proyectoId) {
+      respuestaReforzados = null; errorReforzados = ''; cargandoReforzados = false;
+      return;
+    }
+    cargandoReforzados = true; errorReforzados = '';
+    try {
+      const datos = await servicioReforzado().listarReforzados(proyectoId);
+      if (actual === turnoReforzados) respuestaReforzados = datos;
+    } catch (e) {
+      if (actual === turnoReforzados) {
+        respuestaReforzados = null;
+        errorReforzados = limpiarErrorBiblioteca(e, 'No se pudo cargar «MCPs y plugins».');
+      }
+    } finally {
+      if (actual === turnoReforzados) cargandoReforzados = false;
+    }
+  }
+
   $effect(() => {
     const proyectoId = proyectoActivo?.id ?? null;
     untrack(() => {
-      errorInstalacion = '';
-      avisoInstalacion = '';
+      errorInstalacion = ''; avisoInstalacion = '';
       if (!proyectoId) {
-        respuestaInstalados = null;
-        errorInstalados = '';
+        respuestaInstalados = null; errorInstalados = '';
+        respuestaReforzados = null; errorReforzados = '';
         return;
       }
-      if (enTauri) void cargarInstalados(proyectoId);
+      if (enTauri) {
+        void cargarInstalados(proyectoId);
+        void cargarReforzados(proyectoId);
+      }
     });
   });
 
   async function solicitarInstalacion(id: string, esActualizacion: boolean) {
-    if (!proyectoActivo) {
-      errorInstalacion = 'Crea o selecciona un proyecto antes de instalar.';
-      return;
-    }
-    if (preparandoId) return;
-    preparandoId = id;
-    errorInstalacion = '';
-    avisoInstalacion = '';
+    if (!proyectoActivo) { errorInstalacion = 'Crea o selecciona un proyecto antes de instalar.'; return; }
+    if (preparandoId || preparandoRefId) return;
+    preparandoId = id; errorInstalacion = ''; avisoInstalacion = '';
     try {
-      const propuesta = await servicioInstalacion().prepararInstalacion(proyectoActivo.id, id, {
+      propuestaActiva = await servicioInstalacion().prepararInstalacion(proyectoActivo.id, id, {
         proyectoNombre: proyectoActivo.nombre,
         forzarCatalogo: esActualizacion,
       });
-      propuestaActiva = propuesta;
     } catch (e) {
-      errorInstalacion = limpiarErrorBiblioteca(
-        e,
-        'No se pudieron descargar los archivos para revisar la instalación.',
-      );
+      errorInstalacion = limpiarErrorBiblioteca(e, 'No se pudieron descargar los archivos para revisar la instalación.');
     } finally {
       preparandoId = null;
     }
   }
 
+  async function solicitarReforzado(id: string, esActualizacion: boolean) {
+    if (!proyectoActivo) { errorInstalacion = 'Crea o selecciona un proyecto antes de revisar MCPs o plugins.'; return; }
+    if (preparandoId || preparandoRefId) return;
+    preparandoRefId = id; errorInstalacion = ''; avisoInstalacion = '';
+    try {
+      propuestaRefActiva = await servicioReforzado().prepararReforzado(proyectoActivo.id, id, {
+        proyectoNombre: proyectoActivo.nombre,
+        forzarCatalogo: esActualizacion,
+      });
+    } catch (e) {
+      errorInstalacion = limpiarErrorBiblioteca(e, 'No se pudieron analizar los archivos del MCP o plugin.');
+    } finally {
+      preparandoRefId = null;
+    }
+  }
+
   function alAprobarInstalacion(instalado: ElementoInstalado) {
-    const fueActualizacion = propuestaActiva?.esActualizacion === true;
+    const fueAct = propuestaActiva?.esActualizacion === true;
     propuestaActiva = null;
-    avisoInstalacion = fueActualizacion
+    avisoInstalacion = fueAct
       ? `Se actualizó «${instalado.name}» en ${proyectoActivo?.nombre ?? 'el proyecto'}.`
       : `Se instaló «${instalado.name}» en ${proyectoActivo?.nombre ?? 'el proyecto'}.`;
     if (seccion === 'instalados') focoInstaladoId = instalado.id;
     if (proyectoActivo) void cargarInstalados(proyectoActivo.id);
   }
 
+  function alAprobarReforzado(instalado: ElementoReforzado) {
+    const fueAct = propuestaRefActiva?.esActualizacion === true;
+    propuestaRefActiva = null;
+    avisoInstalacion = fueAct
+      ? `Se actualizó «${instalado.name}» en estado apagado. Actívalo con segunda confirmación si deseas usarlo.`
+      : `Se guardó «${instalado.name}» apagado por defecto en ${proyectoActivo?.nombre ?? 'el proyecto'}.`;
+    if (seccion === 'reforzados') focoRefId = instalado.id;
+    if (proyectoActivo) void cargarReforzados(proyectoActivo.id);
+  }
+
+  function alActivadoReforzado(activado: ElementoReforzado) {
+    activarObjetivo = null;
+    avisoInstalacion = `Se activó «${activado.name}» en ${proyectoActivo?.nombre ?? 'el proyecto'} (solo implementador de Claude dentro del aislamiento).`;
+    if (proyectoActivo) void cargarReforzados(proyectoActivo.id);
+  }
+
+  async function desactivarReforzado(id: string) {
+    if (!proyectoActivo) return;
+    const el = await servicioReforzado().desactivarReforzado(proyectoActivo.id, id);
+    avisoInstalacion = `Se desactivó «${el.name}» en ${proyectoActivo.nombre}.`;
+    await cargarReforzados(proyectoActivo.id);
+  }
+
   async function quitarElemento(id: string) {
     if (!proyectoActivo) return;
     const quitado = await servicioInstalacion().quitarInstalado(proyectoActivo.id, id);
-    if (quitado) {
-      avisoInstalacion = `Se quitó el elemento de ${proyectoActivo.nombre}.`;
-    }
+    if (quitado) avisoInstalacion = `Se quitó el elemento de ${proyectoActivo.nombre}.`;
     await cargarInstalados(proyectoActivo.id);
   }
 
+  async function quitarReforzado(id: string) {
+    if (!proyectoActivo) return;
+    const quitado = await servicioReforzado().quitarReforzado(proyectoActivo.id, id);
+    if (quitado) avisoInstalacion = `Se quitó el MCP o plugin de ${proyectoActivo.nombre}.`;
+    await cargarReforzados(proyectoActivo.id);
+  }
+
   function abrirEnInstalados(id: string) {
-    focoInstaladoId = id;
-    seccion = 'instalados';
-    if (proyectoActivo && !respuestaInstalados && !cargandoInstalados) {
-      void cargarInstalados(proyectoActivo.id);
-    }
+    focoInstaladoId = id; seccion = 'instalados';
+    if (proyectoActivo && !respuestaInstalados && !cargandoInstalados) void cargarInstalados(proyectoActivo.id);
+  }
+
+  function abrirEnReforzados(id: string) {
+    focoRefId = id; seccion = 'reforzados';
+    if (proyectoActivo && !respuestaReforzados && !cargandoReforzados) void cargarReforzados(proyectoActivo.id);
   }
 
   function irAInstalados() {
@@ -144,12 +215,32 @@
     if (proyectoActivo) void cargarInstalados(proyectoActivo.id);
   }
 
+  function irAReforzados() {
+    seccion = 'reforzados';
+    if (proyectoActivo) void cargarReforzados(proyectoActivo.id);
+  }
+
+  const contextoReforzado = $derived<ContextoReforzadoUi>({
+    proyecto: proyectoActivo,
+    reforzadosPorId,
+    preparandoId: preparandoRefId,
+    alSolicitarRevision: (id, esAct) => { void solicitarReforzado(id, esAct); },
+    alSolicitarActivacion: (el) => { activarObjetivo = el; },
+    alDesactivar: (id) => {
+      void desactivarReforzado(id).catch((e) => {
+        errorInstalacion = limpiarErrorBiblioteca(e, 'No se pudo desactivar el MCP o plugin.');
+      });
+    },
+    alVerReforzado: abrirEnReforzados,
+  });
+
   const contextoInstalacion = $derived<ContextoInstalacionUi>({
     proyecto: proyectoActivo,
     instaladosPorId,
     preparandoId,
-    alSolicitarInstalacion: (id, esActualizacion) => { void solicitarInstalacion(id, esActualizacion); },
+    alSolicitarInstalacion: (id, esAct) => { void solicitarInstalacion(id, esAct); },
     alVerInstalado: abrirEnInstalados,
+    reforzado: contextoReforzado,
   });
 </script>
 
@@ -158,8 +249,8 @@
     <div class="intro">
       <h2>Skills y plugins</h2>
       <p>
-        Explora el catálogo completo, consulta rankings y colecciones por empresa, o instala skills,
-        agentes y comandos por proyecto revisando todos sus archivos.
+        Explora el catálogo completo, instala skills, agentes y comandos por proyecto, o revisa MCPs
+        y plugins con aprobación reforzada (apagados por defecto y dentro del aislamiento).
       </p>
     </div>
     <nav class="modos" aria-label="Origen de exploración">
@@ -182,6 +273,13 @@
           <span class="cuenta mono">{respuestaInstalados.elementos.length}</span>
         {/if}
       </button>
+      <button type="button" class="b" aria-pressed={seccion === 'reforzados'} onclick={irAReforzados}>
+        <Icono nombre="escudo" />
+        MCPs y plugins
+        {#if respuestaReforzados && respuestaReforzados.elementos.length > 0}
+          <span class="cuenta mono">{respuestaReforzados.totalActivos}/{respuestaReforzados.elementos.length}</span>
+        {/if}
+      </button>
       <button type="button" class="b" aria-pressed={seccion === 'github'} onclick={() => { seccion = 'github'; }}>
         <Icono nombre="globo" />
         Explorar GitHub
@@ -193,10 +291,7 @@
     {#if listaProyectos.length > 0 && proyectoActivo}
       <label class="selector-proyecto">
         <span>Proyecto destino</span>
-        <select
-          value={proyectoActivo.id}
-          onchange={(e) => { seleccionManualId = (e.currentTarget as HTMLSelectElement).value; }}
-        >
+        <select value={proyectoActivo.id} onchange={(e) => { seleccionManualId = (e.currentTarget as HTMLSelectElement).value; }}>
           {#each listaProyectos as p (p.id)}
             <option value={p.id}>{p.nombre}</option>
           {/each}
@@ -205,8 +300,7 @@
       <span class="nota">{NOTA_ALMACENAMIENTO_QUIMERA}</span>
     {:else}
       <span class="nota">
-        Sin proyecto activo: crea o abre un proyecto para instalar skills, agentes o comandos.
-        {NOTA_ALMACENAMIENTO_QUIMERA}
+        Sin proyecto activo: crea o abre un proyecto para instalar elementos. {NOTA_ALMACENAMIENTO_QUIMERA}
       </span>
     {/if}
   </div>
@@ -214,10 +308,7 @@
   {#if errorInstalacion}
     <div class="banda" role="alert" transition:suave|global>
       <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>No se pudo preparar la instalación</strong>
-        <span>{errorInstalacion}</span>
-      </div>
+      <div class="tx"><strong>No se pudo preparar la revisión</strong><span>{errorInstalacion}</span></div>
       <button type="button" class="b chico fantasma" onclick={() => { errorInstalacion = ''; }}>Cerrar</button>
     </div>
   {/if}
@@ -225,13 +316,7 @@
   {#if avisoInstalacion}
     <div class="banda aviso" role="status" transition:suave|global>
       <Icono nombre="hecho" />
-      <div class="tx">
-        <strong>Biblioteca actualizada</strong>
-        <span>{avisoInstalacion}</span>
-      </div>
-      {#if seccion !== 'instalados'}
-        <button type="button" class="b chico" onclick={irAInstalados}>Ver Mis instalados</button>
-      {/if}
+      <div class="tx"><strong>Biblioteca actualizada</strong><span>{avisoInstalacion}</span></div>
       <button type="button" class="b chico fantasma" onclick={() => { avisoInstalacion = ''; }}>Cerrar</button>
     </div>
   {/if}
@@ -256,16 +341,34 @@
       alIrACatalogo={() => { seccion = 'catalogo'; }}
       alLimpiarFoco={() => { focoInstaladoId = null; }}
     />
+  {:else if seccion === 'reforzados'}
+    <ReforzadosBiblioteca
+      proyecto={proyectoActivo}
+      respuesta={respuestaReforzados}
+      cargando={cargandoReforzados}
+      error={errorReforzados}
+      preparandoId={preparandoRefId}
+      focoId={focoRefId}
+      alRecargar={() => { void cargarReforzados(); }}
+      alSolicitarActualizacion={(id) => { void solicitarReforzado(id, true); }}
+      alSolicitarActivacion={(el) => { activarObjetivo = el; }}
+      alDesactivar={desactivarReforzado}
+      alQuitarElemento={quitarReforzado}
+      alIrACatalogo={() => { seccion = 'catalogo'; }}
+      alLimpiarFoco={() => { focoRefId = null; }}
+    />
   {:else}
     <ExploradorGithub />
   {/if}
 
   {#if propuestaActiva}
-    <ModalAprobacionInstalacion
-      propuesta={propuestaActiva}
-      alAprobar={alAprobarInstalacion}
-      alCancelar={() => { propuestaActiva = null; }}
-    />
+    <ModalAprobacionInstalacion propuesta={propuestaActiva} alAprobar={alAprobarInstalacion} alCancelar={() => { propuestaActiva = null; }} />
+  {/if}
+  {#if propuestaRefActiva}
+    <ModalAprobacionReforzada propuesta={propuestaRefActiva} alAprobar={alAprobarReforzado} alCancelar={() => { propuestaRefActiva = null; }} />
+  {/if}
+  {#if activarObjetivo && proyectoActivo}
+    <ModalActivarReforzado proyecto={proyectoActivo} elemento={activarObjetivo} alActivado={alActivadoReforzado} alCancelar={() => { activarObjetivo = null; }} />
   {/if}
 </section>
 

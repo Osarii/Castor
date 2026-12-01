@@ -325,6 +325,11 @@
                       <span class="pil hecha">{item.category}</span>
                       {#if contextoInstalacion?.instaladosPorId[item.id]}
                         <span class="pil trabajando">Instalado</span>
+                      {:else if contextoInstalacion?.reforzado?.reforzadosPorId[item.id]}
+                        {@const refItem = contextoInstalacion.reforzado.reforzadosPorId[item.id]}
+                        <span class={`pil ${refItem.activo ? 'trabajando' : 'necesita'}`}>
+                          {refItem.activo ? 'Activo' : 'Apagado'}
+                        </span>
                       {/if}
                     </div>
                     <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>

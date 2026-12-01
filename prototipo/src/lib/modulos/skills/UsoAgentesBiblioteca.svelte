@@ -157,6 +157,21 @@
         </div>
       {/if}
 
+      <div class="nota-mcp">
+        <Icono nombre="candado" />
+        <span>
+          <strong>MCPs y plugins:</strong>
+          {#if (estado.reforzadosActivos ?? 0) > 0}
+            {estado.reforzadosActivos} {estado.reforzadosActivos === 1 ? 'activo' : 'activos'}
+            ({estado.servidoresMcpActivos ?? 0} {estado.servidoresMcpActivos === 1 ? 'servidor MCP' : 'servidores MCP'}).
+          {:else}
+            ninguno activo en este proyecto (apagados por defecto).
+          {/if}
+          Los servidores MCP solo se entregan al implementador de Claude dentro del aislamiento;
+          en Codex y Gravity quedan bloqueados por seguridad.
+        </span>
+      </div>
+
       <details use:plegable class="desplegable">
         <summary>
           <Icono nombre="codigo" />
@@ -220,4 +235,5 @@
   .aporte-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
   .aporte-top strong { color: var(--txt); font-size: var(--f-sec); }
   .rutas { color: var(--txt3); font-size: var(--f-etiqueta); overflow-wrap: anywhere; }
+  .nota-mcp { display: flex; align-items: start; gap: 0.45rem; padding: 0.55rem 0.7rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); color: var(--txt2); line-height: 1.45; }
 </style>

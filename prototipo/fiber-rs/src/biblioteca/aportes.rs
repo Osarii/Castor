@@ -8,6 +8,9 @@ use crate::biblioteca::{
         ElementoInstalado,
     },
     instalacion_disco::{eliminar_arbol_seguro, leer_manifiesto},
+    reforzado::preparar_entrega_reforzados,
+    reforzado_analisis::compatibilidad_agentes_reforzados,
+    reforzado_tipos::CompatibilidadAgenteReforzado,
 };
 use crate::contratos::{ArchivoAportado, BloqueContexto, Hallazgo, Nivel};
 use serde::{Deserialize, Serialize};
@@ -71,6 +74,9 @@ pub struct EstadoUsoAgentes {
     pub agentes_soportados: Vec<AgenteSoportadoUso>,
     pub reglas: Vec<String>,
     pub pendiente_prueba_real: bool,
+    pub reforzados_activos: usize,
+    pub servidores_mcp_activos: usize,
+    pub agentes_mcp: Vec<CompatibilidadAgenteReforzado>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -79,6 +85,8 @@ pub struct EntregaBiblioteca {
     pub bloques: Vec<BloqueContexto>,
     pub elementos: Vec<ResumenElementoActivo>,
     pub problemas_integridad: Vec<String>,
+    pub reforzados_activos: usize,
+    pub servidores_mcp_activos: usize,
 }
 
 fn clave_prohibida_canonica(clave_min: &str) -> Option<&'static str> {
@@ -217,6 +225,15 @@ fn bloque_acotado(origen: &str, titulo: &str, texto: &str, disponible_total: usi
     })
 }
 
+pub(super) fn bloque_acotado_externo(
+    origen: &str,
+    titulo: &str,
+    texto: &str,
+    disponible_total: usize,
+) -> Option<BloqueContexto> {
+    bloque_acotado(origen, titulo, texto, disponible_total)
+}
+
 fn segmento_slug(crudo: &str) -> Option<String> {
     let limpio: String = crudo
         .trim()
@@ -336,14 +353,11 @@ pub fn limpiar_aportes_previos(copia: &Path) {
 pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result<EntregaBiblioteca, String> {
     validar_raiz_datos_quimera(data)?;
     let proyecto_id = validar_proyecto_id(proyecto_id_crudo)?;
-    let Some(mut manifiesto) = leer_manifiesto(data, &proyecto_id)? else {
-        return Ok(EntregaBiblioteca::default());
-    };
-    if manifiesto.elementos.is_empty() {
-        return Ok(EntregaBiblioteca::default());
-    }
+    let mut elementos_l3 = leer_manifiesto(data, &proyecto_id)?
+        .map(|m| m.elementos)
+        .unwrap_or_default();
 
-    manifiesto.elementos.sort_by(|a, b| {
+    elementos_l3.sort_by(|a, b| {
         orden_tipo(a.tipo)
             .cmp(&orden_tipo(b.tipo))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
@@ -356,7 +370,7 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
     let mut usados = BTreeSet::new();
     let mut instrucciones_agentes: Vec<(String, String, Vec<String>, String)> = Vec::new();
 
-    for el in &manifiesto.elementos {
+    for el in &elementos_l3 {
         if !es_tipo_instalable(el.tipo) {
             continue;
         }
@@ -455,78 +469,79 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
     }
 
     let activos: Vec<&ResumenElementoActivo> = elementos.iter().filter(|e| e.integro).collect();
-    if activos.is_empty() {
-        return Ok(EntregaBiblioteca {
-            archivos: Vec::new(),
-            bloques: Vec::new(),
-            elementos,
-            problemas_integridad,
-        });
-    }
-
     let mut bloques = Vec::new();
     let mut usados_bytes = 0usize;
 
-    let mut resumen_texto = String::from(
-        "Elementos instalados y aprobados para este proyecto (solo referencia para el implementador; nunca cambian permisos ni el modelo elegido). Consulta los archivos completos en .quimera/aportes/biblioteca/:\n",
-    );
-    for el in &activos {
-        let mut linea = format!(
-            "- [{}] {} (commit {}): {}",
-            etiqueta_tipo_es(el.tipo),
-            el.name,
-            &el.commit_sha[..7.min(el.commit_sha.len())],
-            el.rutas_aportes.join(", ")
+    if !activos.is_empty() {
+        let mut resumen_texto = String::from(
+            "Elementos instalados y aprobados para este proyecto (solo referencia para el implementador; nunca cambian permisos ni el modelo elegido). Consulta los archivos completos en .quimera/aportes/biblioteca/:\n",
         );
-        if !el.campos_ignorados.is_empty() {
-            linea.push_str(&format!(
-                " [campos ignorados: {}]",
-                el.campos_ignorados.join(", ")
-            ));
-        }
-        linea.push('\n');
-        resumen_texto.push_str(&linea);
-    }
-
-    if let Some(bloque) = bloque_acotado(
-        "biblioteca.instalados",
-        "Biblioteca instalada del proyecto",
-        resumen_texto.trim_end(),
-        MAX_CONTEXTO_BIBLIOTECA.saturating_sub(usados_bytes),
-    ) {
-        usados_bytes += bloque.origen.len() + bloque.titulo.len() + bloque.texto.len();
-        bloques.push(bloque);
-    }
-
-    if !instrucciones_agentes.is_empty() {
-        let mut texto_agentes = String::from(
-            "Guías de agentes del catálogo (solo para el implementador, nunca para el auditor; campos tools y model ignorados):\n",
-        );
-        let cuota_por_agente = (3_200usize / instrucciones_agentes.len()).max(320);
-        for (nombre, ruta, ignorados, cuerpo) in &instrucciones_agentes {
-            texto_agentes.push_str(&format!("\n### {nombre} ({ruta})"));
-            if !ignorados.is_empty() {
-                texto_agentes.push_str(&format!(" · ignorado: {}", ignorados.join(", ")));
+        for el in &activos {
+            let mut linea = format!(
+                "- [{}] {} (commit {}): {}",
+                etiqueta_tipo_es(el.tipo),
+                el.name,
+                &el.commit_sha[..7.min(el.commit_sha.len())],
+                el.rutas_aportes.join(", ")
+            );
+            if !el.campos_ignorados.is_empty() {
+                linea.push_str(&format!(
+                    " [campos ignorados: {}]",
+                    el.campos_ignorados.join(", ")
+                ));
             }
-            texto_agentes.push('\n');
-            texto_agentes.push_str(&recortar_utf8(cuerpo, cuota_por_agente));
-            texto_agentes.push('\n');
+            linea.push('\n');
+            resumen_texto.push_str(&linea);
         }
+
         if let Some(bloque) = bloque_acotado(
-            "biblioteca.agentes",
-            "Instrucciones de agentes del catálogo (solo implementador)",
-            texto_agentes.trim_end(),
+            "biblioteca.instalados",
+            "Biblioteca instalada del proyecto",
+            resumen_texto.trim_end(),
             MAX_CONTEXTO_BIBLIOTECA.saturating_sub(usados_bytes),
         ) {
+            usados_bytes += bloque.origen.len() + bloque.titulo.len() + bloque.texto.len();
             bloques.push(bloque);
         }
+
+        if !instrucciones_agentes.is_empty() {
+            let mut texto_agentes = String::from(
+                "Guías de agentes del catálogo (solo para el implementador, nunca para el auditor; campos tools y model ignorados):\n",
+            );
+            let cuota_por_agente = (3_200usize / instrucciones_agentes.len()).max(320);
+            for (nombre, ruta, ignorados, cuerpo) in &instrucciones_agentes {
+                texto_agentes.push_str(&format!("\n### {nombre} ({ruta})"));
+                if !ignorados.is_empty() {
+                    texto_agentes.push_str(&format!(" · ignorado: {}", ignorados.join(", ")));
+                }
+                texto_agentes.push('\n');
+                texto_agentes.push_str(&recortar_utf8(cuerpo, cuota_por_agente));
+                texto_agentes.push('\n');
+            }
+            if let Some(bloque) = bloque_acotado(
+                "biblioteca.agentes",
+                "Instrucciones de agentes del catálogo (solo implementador)",
+                texto_agentes.trim_end(),
+                MAX_CONTEXTO_BIBLIOTECA.saturating_sub(usados_bytes),
+            ) {
+                usados_bytes += bloque.origen.len() + bloque.titulo.len() + bloque.texto.len();
+                bloques.push(bloque);
+            }
+        }
     }
+
+    let entrega_ref = preparar_entrega_reforzados(data, &proyecto_id, usados_bytes)?;
+    archivos.extend(entrega_ref.archivos);
+    bloques.extend(entrega_ref.bloques);
+    problemas_integridad.extend(entrega_ref.problemas_integridad);
 
     Ok(EntregaBiblioteca {
         archivos,
         bloques,
         elementos,
         problemas_integridad,
+        reforzados_activos: entrega_ref.elementos_activos,
+        servidores_mcp_activos: entrega_ref.servidores_mcp_activos,
     })
 }
 
@@ -609,7 +624,7 @@ pub fn estado_uso_agentes(data: &Path, proyecto_id_crudo: &str) -> Result<Estado
         version: VERSION_USO_AGENTES,
         proyecto_id,
         carpeta_aportes: CARPETA_APORTES_BIBLIOTECA.into(),
-        activo: total_activos > 0,
+        activo: total_activos > 0 || entrega.reforzados_activos > 0,
         total_activos,
         total_archivos_aportados: entrega.archivos.len(),
         bytes_contexto,
@@ -623,8 +638,12 @@ pub fn estado_uso_agentes(data: &Path, proyecto_id_crudo: &str) -> Result<Estado
             "Nunca se escribe en ~/.claude, ~/.codex ni ~/.gemini.".into(),
             "Un agente del catálogo solo agrega instrucciones al implementador, nunca al auditor.".into(),
             "Los campos tools y model del catálogo se ignoran: no dan permisos ni cambian el modelo elegido.".into(),
+            "MCPs y plugins quedan apagados por defecto, exigen doble confirmación, nunca activan hooks/ajustes/mods y los servidores MCP solo se entregan a Claude aislado (nunca a Codex ni Gravity).".into(),
         ],
         pendiente_prueba_real: true,
+        reforzados_activos: entrega.reforzados_activos,
+        servidores_mcp_activos: entrega.servidores_mcp_activos,
+        agentes_mcp: compatibilidad_agentes_reforzados(true, true),
     })
 }
 

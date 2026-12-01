@@ -24,3 +24,13 @@ El registro compartido ya enlaza el módulo, el comando y MCP. Cada área agrega
 - Un agente del catálogo solo aporta instrucciones al implementador (nunca al auditor ni al supervisor), y sus campos `tools`, `model`, `allowed-tools`, `disallowed-tools`, `permissionMode` y `permissions` del frontmatter se eliminan y se ignoran.
 - Acción de comando `biblioteca("estado_agentes", { proyectoId })` y tarjeta diferida `UsoAgentesBiblioteca.svelte` en «Mis instalados».
 - Probado con el ejecutor simulado para **Claude**, **Codex** y **Gravity** (`antigravity`). **Pendiente:** prueba con los tres agentes reales.
+
+## Estado L5 · MCPs y plugins con aprobación reforzada
+
+- Motor puro en `prototipo/fiber-rs/src/biblioteca/reforzado_tipos.rs`, `reforzado_analisis.rs`, `reforzado.rs` y pruebas en `reforzado_tests.rs`; descarga fijada a commit en `prototipo/src-tauri/src/biblioteca/reforzado.rs`.
+- Antes de guardar y antes de activar, analiza y muestra qué ejecuta (`command`, `args`, avisos de lanzadores/intérpretes) y a qué se conecta (URLs, hosts, registros de paquetes, variables de entorno declaradas).
+- Se guarda por proyecto en `<datos>/biblioteca/proyectos/<hash>/reforzados.json` y `contenido-reforzado/` (nunca en `~/.claude`, `~/.codex` ni `~/.gemini`), **siempre apagado por defecto** (incluso tras actualizar).
+- Activar exige **segunda confirmación** (dos casillas de revisión + confirmación explícita + palabra `ACTIVAR` + verificación de commit y SHA-256 en disco).
+- **Hooks, ajustes y mods nunca se activan**, tampoco los que vengan dentro de un plugin (`contains`, claves JSON o rutas de archivo); un plugin que solo contenga hooks/ajustes/mods queda bloqueado para activación.
+- Servidores MCP activos solo se entregan al implementador de **Claude** dentro del aislamiento (`--strict-mcp-config --mcp-config .quimera/aportes/biblioteca/mcp-config.json`), nunca al supervisor ni al auditor. En **Codex** y **Gravity** los servidores MCP no se activan por seguridad y la interfaz lo explica.
+- **Pendiente:** compilación/ejecución de pruebas de la sección 6 y prueba real con el CLI de Claude.

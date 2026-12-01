@@ -1,4 +1,5 @@
 import type { TipoElemento } from './catalogoModelo';
+import type { CompatibilidadAgenteReforzado } from './reforzadoModelo';
 
 export type AgenteSoportadoUso = {
   id: string;
@@ -35,6 +36,9 @@ export type EstadoUsoAgentes = {
   agentesSoportados: AgenteSoportadoUso[];
   reglas: string[];
   pendientePruebaReal: boolean;
+  reforzadosActivos?: number;
+  servidoresMcpActivos?: number;
+  agentesMcp?: CompatibilidadAgenteReforzado[];
 };
 
 export function etiquetaEstadoAgente(

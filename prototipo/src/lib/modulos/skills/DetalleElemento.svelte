@@ -15,6 +15,7 @@
   } from './catalogoModelo';
   import { limpiarErrorBiblioteca, servicioCatalogo } from './catalogoServicio';
   import AccionInstalacionDetalle from './AccionInstalacionDetalle.svelte';
+  import AccionReforzadaDetalle from './AccionReforzadaDetalle.svelte';
   import type { ContextoInstalacionUi } from './instalacionModelo';
   import { abrirRepositorio } from './servicio';
 
@@ -167,6 +168,7 @@
     <p class="politica">{descripcionPolitica(detalle.politica, seguridad.bloqueado)}</p>
 
     <AccionInstalacionDetalle {detalle} {contextoInstalacion} />
+    <AccionReforzadaDetalle {detalle} contextoReforzado={contextoInstalacion?.reforzado} />
 
     <section class="bloque" aria-label="Descripción y metadatos">
       <p class="descripcion">{detalle.description || 'Sin descripción indicada en el catálogo.'}</p>

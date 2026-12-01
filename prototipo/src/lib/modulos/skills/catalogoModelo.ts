@@ -157,7 +157,7 @@ export function descripcionPolitica(politica: string, bloqueado: boolean): strin
     case 'inspeccionable_texto':
       return 'Archivos de texto instalables por proyecto. Revisa todos sus archivos antes de aprobar la instalación.';
     case 'requiere_aprobacion_reforzada':
-      return 'Solo exploración: puede ejecutar programas o conectarse a internet y requiere aprobación reforzada.';
+      return 'Aprobación reforzada: muestra qué ejecuta y a qué se conecta, queda apagado por defecto y exige segunda confirmación dentro del aislamiento.';
     default:
       return 'Solo lectura: modifica permisos o ejecuta código específico de Claude Code; no se instala en Quimera.';
   }

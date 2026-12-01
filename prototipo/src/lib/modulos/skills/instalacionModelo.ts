@@ -1,4 +1,5 @@
 import type { RevisionSeguridad, TipoElemento } from './catalogoModelo';
+import type { ContextoReforzadoUi } from './reforzadoModelo';
 
 export type TipoInstalable = 'skills' | 'agents' | 'commands';
 export type FiltroTipoInstalado = 'todos' | TipoInstalable;
@@ -125,6 +126,7 @@ export type ContextoInstalacionUi = {
   preparandoId: string | null;
   alSolicitarInstalacion: (id: string, esActualizacion: boolean) => void;
   alVerInstalado: (id: string) => void;
+  reforzado?: ContextoReforzadoUi;
 };
 
 export const tiposInstalables: readonly { id: TipoInstalable; nombre: string }[] = [

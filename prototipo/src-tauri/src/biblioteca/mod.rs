@@ -18,6 +18,7 @@ use std::{
 mod instalacion;
 mod rankings;
 mod red;
+mod reforzado;
 
 #[derive(Clone)]
 pub(super) struct CatalogoEnMemoria {
@@ -594,6 +595,7 @@ pub async fn biblioteca(app: tauri::AppHandle, accion: String, datos: Value) -> 
         "empresas" => rankings::accion_empresas(&data, datos).await,
         "empresa_detalle" => rankings::accion_empresa_detalle(&data, datos).await,
         "preparar_instalacion" => instalacion::accion_preparar_instalacion(&data, datos).await,
+        "preparar_reforzado" => reforzado::accion_preparar_reforzado(&data, datos).await,
         "github_buscar" => accion_github_buscar(&data, datos).await,
         "limpiar_cache" => {
             if let Ok(mut g) = estado().catalogo.lock() {
