@@ -60,7 +60,7 @@ pub fn extraer_rutas_adicionales_plugin(
             Some(Value::Array(arr)) => {
                 for item in arr.iter().take(16) {
                     if let Some(s) = item.as_str() {
-                        candidatos_rel.push(s.clone());
+                        candidatos_rel.push(s.to_string());
                     }
                 }
             }
