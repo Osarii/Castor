@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, path::{Path, PathBuf}, sync::Mutex, time::{Duration, Instant}};
-mod lectura;
-mod relaciones;
+pub(crate) mod lectura;
+pub(crate) mod relaciones;
 #[cfg(test)] mod tests;
 const MAX_ARCHIVOS: usize = 256;
 const MAX_RELACIONES: usize = 2048;
@@ -26,7 +26,7 @@ pub struct Indice {
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Documento { version: u8, activo: bool, indices: Vec<Indice> }
+struct Documento { version: u8, activo: bool, #[serde(default)] impacto: bool, indices: Vec<Indice> }
 fn ruta(data: &Path, repo: &Path) -> Result<PathBuf, String> {
     let comun = lectura::comun(repo)?;
     Ok(data.join("directorio").join(format!("{:x}.json", Sha256::digest(comun.to_string_lossy().as_bytes()))))
@@ -40,13 +40,18 @@ fn leer(data: &Path, ruta: &Path) -> Result<Documento, String> {
         }
     }
     if !ruta.try_exists().map_err(|e| e.to_string())? {
-        return Ok(Documento { version: 1, activo: false, indices: vec![] });
+        return Ok(Documento { version: 1, activo: false, impacto: false, indices: vec![] });
     }
     let d: Documento = serde_json::from_slice(&almacen::leer_limitado(ruta, MAX_CACHE)?)
         .map_err(|_| "Directorio inteligente dañado; se conserva el archivo")?;
     if d.version != 1 || d.indices.len() > 3 { return Err("Versión o tamaño de directorio incompatible".into()); }
     for i in &d.indices { validar(i)?; }
     Ok(d)
+}
+pub(super) fn activo(data: &Path, repo: &Path) -> Result<bool, String> {
+    if !data.join("directorio").try_exists().map_err(|e| e.to_string())? { return Ok(false); }
+    let d = leer(data, &ruta(data, repo)?)?;
+    Ok(d.activo && d.impacto)
 }
 fn validar(i: &Indice) -> Result<(), String> {
     let segura = |p: &String| p.len() <= 512 && crate::scope_audit::ruta_relativa_valida(p);
@@ -79,20 +84,26 @@ pub fn comando(data: &Path, accion: &str, v: Value) -> Result<Value, String> {
     let repo = v["repo"].as_str().filter(|s| !s.is_empty() && s.len() <= 4096).ok_or("Falta el proyecto")?;
     let repo = Path::new(repo);
     if accion == "directorio_estado" && !data.join("directorio").try_exists().map_err(|e| e.to_string())? {
-        return Ok(json!({"activo":false,"indice":null}));
+        return Ok(json!({"activo":false,"impacto":false,"indice":null}));
     }
     let ruta = ruta(data, repo)?;
     let _hilo = CERROJO.lock().map_err(|_| "Directorio ocupado")?;
     if accion == "directorio_estado" {
         let d = leer(data, &ruta)?;
-        return Ok(json!({"activo":d.activo,"indice":d.indices.last()}));
+        return Ok(json!({"activo":d.activo,"impacto":d.impacto,"indice":d.indices.last()}));
     }
-    if !matches!(accion, "directorio_calcular" | "directorio_desactivar") { return Err("Acción de directorio desconocida".into()); }
+    if !matches!(accion, "directorio_calcular" | "directorio_desactivar" | "directorio_impacto_activar" | "directorio_impacto_desactivar") { return Err("Acción de directorio desconocida".into()); }
     leer(data, &ruta)?;
     let _bloqueo = BloqueoArchivo::adquirir(&ruta.with_extension("lock"))?;
     let mut d = leer(data, &ruta)?;
-    if accion == "directorio_desactivar" {
+    if accion == "directorio_impacto_activar" {
+        if !d.activo { return Err("Calcula y activa primero el directorio inteligente".into()); }
+        d.impacto = true;
+    } else if accion == "directorio_impacto_desactivar" {
+        d.impacto = false;
+    } else if accion == "directorio_desactivar" {
         d.activo = false;
+        d.impacto = false;
     } else {
         let inicio = Instant::now();
         let commit = lectura::head(repo, inicio)?;
@@ -102,7 +113,7 @@ pub fn comando(data: &Path, accion: &str, v: Value) -> Result<Value, String> {
         d.activo = true;
     }
     guardar(data, &ruta, &d)?;
-    Ok(json!({"activo":d.activo,"indice":d.indices.last()}))
+    Ok(json!({"activo":d.activo,"impacto":d.impacto,"indice":d.indices.last()}))
 }
 pub fn contexto(data: &Path, t: &Tarea) -> Result<Vec<BloqueContexto>, String> {
     if !data.join("directorio").try_exists().map_err(|e| e.to_string())? { return Ok(vec![]); }

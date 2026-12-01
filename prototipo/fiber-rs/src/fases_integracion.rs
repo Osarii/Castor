@@ -31,6 +31,7 @@ pub fn es_integracion_de_fase(store: &dyn ObjetivosStore, objetivo_id: &str, tid
 
 /// Integra la rama de la fase `tid`. Devuelve el objetivo actualizado.
 pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
+    let _cerebro = crate::cerebro::ambito(Some(data));
     let _turno = INTEGRACION.lock().unwrap_or_else(|e| e.into_inner());
     let o = store.obtener(objetivo_id)?;
     if o.cancelado || o.vencido {

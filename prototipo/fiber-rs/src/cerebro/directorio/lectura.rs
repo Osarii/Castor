@@ -2,7 +2,7 @@ use super::*;
 use std::process::Command;
 const MAX_FUENTE: usize = 64 * 1024;
 const MAX_FUENTES: usize = 4 * 1024 * 1024;
-fn git(repo: &Path, args: &[&str], max: usize, inicio: Instant) -> Result<Vec<u8>, String> {
+pub(crate) fn git(repo: &Path, args: &[&str], max: usize, inicio: Instant) -> Result<Vec<u8>, String> {
     git_entrada(repo, args, max, inicio, None)
 }
 fn git_entrada(repo: &Path, args: &[&str], max: usize, inicio: Instant, entrada: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
@@ -18,7 +18,7 @@ fn git_entrada(repo: &Path, args: &[&str], max: usize, inicio: Instant, entrada:
     if !s.status.success() || s.truncada { return Err("Directorio: Git falló o superó el límite de lectura".into()); }
     Ok(s.stdout)
 }
-pub(super) fn head(repo: &Path, inicio: Instant) -> Result<String, String> {
+pub(crate) fn head(repo: &Path, inicio: Instant) -> Result<String, String> {
     let sha = String::from_utf8(git(repo, &["rev-parse", "HEAD"], 128, inicio)?).map_err(|_| "Commit inválido")?.trim().to_owned();
     if !crate::safe_git::es_sha_git(&sha) { return Err("Commit inválido".into()); }
     Ok(sha)
@@ -28,11 +28,15 @@ pub(super) fn comun(repo: &Path) -> Result<PathBuf, String> {
     let p = std::str::from_utf8(&bytes).map_err(|_| "Ruta Git inválida")?;
     fs::canonicalize(p.trim()).map_err(|_| "No se pudo identificar el proyecto".into())
 }
-fn codigo(p: &str) -> bool {
+pub(crate) fn codigo(p: &str) -> bool {
     [".ts", ".tsx", ".svelte", ".rs", ".py"].iter().any(|e| p.ends_with(e))
         && !p.split('/').any(|c| ["node_modules", "target", "dist", ".git", ".quimera", ".svelte-kit", "vendor", "__pycache__"].contains(&c))
 }
 pub(super) fn calcular(repo: &Path, commit: &str, inicio: Instant) -> Result<Indice, String> {
+    let (fuentes, omitidos) = fuentes(repo, commit, inicio)?;
+    Ok(indexar(commit, &fuentes, omitidos, inicio))
+}
+pub(crate) fn fuentes(repo: &Path, commit: &str, inicio: Instant) -> Result<(Vec<(String, String)>, usize), String> {
     if !crate::safe_git::es_sha_git(commit) { return Err("Commit inválido".into()); }
     let arbol = git(repo, &["ls-tree", "-r", "-l", "-z", commit], 2 * 1024 * 1024, inicio)?;
     let arbol = std::str::from_utf8(&arbol).map_err(|_| "El árbol contiene rutas que no son UTF-8")?;
@@ -71,12 +75,15 @@ pub(super) fn calcular(repo: &Path, commit: &str, inicio: Instant) -> Result<Ind
         fuentes.push((p.to_owned(), texto.to_owned()));
     }
     fuentes.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok((fuentes, omitidos))
+}
+pub(crate) fn indexar(commit: &str, fuentes: &[(String, String)], omitidos: usize, inicio: Instant) -> Indice {
     let archivos: Vec<_> = fuentes.iter().map(|(p, _)| p.clone()).collect();
     let mut relaciones = Vec::new();
     let mut sin_resolver = 0;
     let mut parcial = omitidos > 0;
     let mut peso = archivos.iter().map(|p| p.len() * 2 + 8).sum::<usize>() + 512;
-    for (p, texto) in &fuentes {
+    for (p, texto) in fuentes {
         if inicio.elapsed() >= PLAZO { parcial = true; break; }
         let (enlaces, faltantes, limitado) = relaciones::extraer(p, texto, &archivos);
         parcial |= limitado;
@@ -89,5 +96,5 @@ pub(super) fn calcular(repo: &Path, commit: &str, inicio: Instant) -> Result<Ind
     }
     relaciones.sort_by(|a, b| (&a.desde, &a.hacia, &a.tipo).cmp(&(&b.desde, &b.hacia, &b.tipo)));
     relaciones.dedup_by(|a, b| a.desde == b.desde && a.hacia == b.hacia && a.tipo == b.tipo);
-    Ok(Indice { commit: commit.into(), archivos, relaciones, parcial, omitidos, sin_resolver })
+    Indice { commit: commit.into(), archivos, relaciones, parcial, omitidos, sin_resolver }
 }

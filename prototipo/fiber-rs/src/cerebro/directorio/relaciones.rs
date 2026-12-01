@@ -1,8 +1,8 @@
 //! Analizador léxico acotado: referencias locales explícitas, sin ejecutar resolutores ni código.
 use std::collections::BTreeSet;
-#[derive(Debug, PartialEq)]
-enum Token { Nombre(String), Texto(String), Signo(char), Salto }
-fn tokens(s: &str, python: bool) -> Vec<Token> {
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Token { Nombre(String), Texto(String), Signo(char), Salto }
+pub(crate) fn tokens(s: &str, python: bool, rust: bool) -> Vec<Token> {
     let c: Vec<_> = s.chars().collect();
     let mut t = vec![];
     let mut i = 0;
@@ -15,9 +15,14 @@ fn tokens(s: &str, python: bool) -> Vec<Token> {
             while i < c.len() && nivel > 0 {
                 if c[i] == '/' && c.get(i + 1) == Some(&'*') { nivel += 1; i += 2; }
                 else if c[i] == '*' && c.get(i + 1) == Some(&'/') { nivel -= 1; i += 2; }
-                else { i += 1; }
+                else { if c[i] == '\n' { t.push(Token::Salto); } i += 1; }
             }
+        } else if rust && a == '\'' && c.get(i + 1).is_some_and(|c| c.is_alphabetic() || *c == '_')
+            && c.get(i + 2) != Some(&'\'') {
+            // Lifetime Rust, no una cadena que absorba el resto de la firma.
+            t.push(Token::Signo(a)); i += 1;
         } else if a == '\'' || a == '"' || a == '`' {
+            let inicio = i;
             let triple = python && c.get(i + 1) == Some(&a) && c.get(i + 2) == Some(&a);
             i += if triple { 3 } else { 1 };
             let mut texto = String::new();
@@ -30,6 +35,7 @@ fn tokens(s: &str, python: bool) -> Vec<Token> {
                 else { texto.push(c[i]); i += 1; }
             }
             t.push(Token::Texto(texto));
+            t.extend(c[inicio..i].iter().filter(|c| **c == '\n').map(|_| Token::Salto));
         } else if a.is_alphabetic() || a == '_' || a == '$' {
             let inicio = i; i += 1;
             while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_' || c[i] == '$') { i += 1; }
@@ -140,7 +146,7 @@ fn python(p: &str, destino: &str, archivos: &[String]) -> Option<String> {
         .or_else(|| encontrar(&format!("{src}/{modulo}"), &[".py", "/__init__.py"], archivos))
         .or_else(|| encontrar(&format!("{}/{modulo}", padre(p)), &[".py", "/__init__.py"], archivos))
 }
-pub(super) fn extraer(p: &str, texto: &str, archivos: &[String]) -> (Vec<(String, String)>, usize, bool) {
+pub(crate) fn extraer(p: &str, texto: &str, archivos: &[String]) -> (Vec<(String, String)>, usize, bool) {
     let python_fuente = p.ends_with(".py");
     let texto = if p.ends_with(".svelte") {
         let mut scripts = String::new(); let mut resto = texto;
@@ -152,7 +158,7 @@ pub(super) fn extraer(p: &str, texto: &str, archivos: &[String]) -> (Vec<(String
         }
         scripts
     } else { texto.into() };
-    let t = tokens(&texto, python_fuente);
+    let t = tokens(&texto, python_fuente, p.ends_with(".rs"));
     let mut enlaces = BTreeSet::new(); let mut faltantes = 0; let mut limitado = false;
     let mut agregar = |r: Option<String>, tipo: &str| {
         if let Some(r) = r { if r != p { enlaces.insert((r, tipo.to_owned())); } }

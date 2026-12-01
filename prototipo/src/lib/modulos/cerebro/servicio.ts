@@ -2,6 +2,10 @@ import { cerebro } from '$lib/servicios/cerebro';
 import type { Memoria } from './modelo';
 import type { Pregunta } from './preguntas';
 import type { Directorio } from './directorio';
+import type { EstadoImpacto, InformeImpacto } from './impacto';
+export function estadoImpacto(repo: string) { return cerebro<EstadoImpacto>('impacto_estado', { repo }); }
+export function activarImpacto(repo: string, activo: boolean) { return cerebro<EstadoImpacto>(activo ? 'impacto_activar' : 'impacto_desactivar', { repo }); }
+export function analizarImpacto(repo: string) { return cerebro<InformeImpacto>('impacto_analizar', { repo }); }
 export function estadoDirectorio(repo: string) { return cerebro<Directorio>('directorio_estado', { repo }); }
 export function calcularDirectorio(repo: string) { return cerebro<Directorio>('directorio_calcular', { repo }); }
 export function desactivarDirectorio(repo: string) { return cerebro<Directorio>('directorio_desactivar', { repo }); }

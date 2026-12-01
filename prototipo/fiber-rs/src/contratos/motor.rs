@@ -28,7 +28,7 @@ pub fn comprobar_integracion(mut t: Tarea, commit: &str) -> Result<(), String> {
     t.archivos = rutas.split_terminator('\0').map(str::to_owned).collect();
     if t.archivos.iter().any(|p| es_reservado(p)) { return Err("MODULOS_RESERVADO: .quimera/ nunca se integra".into()); }
     // Las áreas vacías no necesitan materializar otra copia del candidato.
-    if !crate::cerebro::ACTIVO && !crate::apps::ACTIVO && !crate::biblioteca::ACTIVO { return Ok(()); }
+    if !crate::cerebro::comprobaciones_activas(&t.repo) && !crate::apps::ACTIVO && !crate::biblioteca::ACTIVO { return Ok(()); }
     let copia = std::env::temp_dir().join(format!("quimera-comprobar-{}", uuid::Uuid::new_v4()));
     git_seguro(&t.repo, &["worktree", "add", "--detach", copia.to_str().ok_or("MODULOS_RUTA: ruta inválida")?, commit])?;
     struct Copia { repo: PathBuf, ruta: PathBuf }

@@ -5,11 +5,16 @@ use std::{cell::RefCell, path::{Path, PathBuf}};
 mod almacen;
 mod notas;
 mod directorio;
+mod impacto;
 pub(crate) mod lecciones;
 pub(crate) mod preguntas;
 pub struct Cerebro;
-// No hay comprobaciones del candidato: activar esto crearía worktrees innecesarios.
-pub const ACTIVO: bool = false;
+pub const ACTIVO: bool = true;
+/// No materializar candidatos cuando la persona no activó comprobaciones.
+pub fn comprobaciones_activas(repo: &Path) -> bool {
+    // Un almacén dañado debe pasar por comprobar y producir un hallazgo revisar.
+    datos().is_some_and(|data| impacto::habilitado(&data, repo).unwrap_or(true))
+}
 thread_local! { static DATOS: RefCell<Option<PathBuf>> = const { RefCell::new(None) }; }
 pub struct Ambito(Option<PathBuf>);
 impl Drop for Ambito { fn drop(&mut self) { DATOS.with(|d| *d.borrow_mut() = self.0.take()); } }
@@ -19,6 +24,9 @@ pub fn ambito(data: Option<&Path>) -> Ambito {
 }
 fn datos() -> Option<PathBuf> { DATOS.with(|d| d.borrow().clone()) }
 impl Modulo for Cerebro {
+    fn comprobar(&self, t: &Tarea) -> Vec<crate::contratos::Hallazgo> {
+        datos().map_or_else(Vec::new, |data| impacto::comprobar(&data, t))
+    }
     fn contexto(&self, t: &Tarea) -> Vec<BloqueContexto> {
         let Some(data) = datos() else { return vec![] };
         let contexto = || {
@@ -35,6 +43,8 @@ impl Modulo for Cerebro {
 pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
     let r = if matches!(accion, "preguntas" | "responder" | "cancelar_pregunta") {
         preguntas::comando(data, accion, datos)
+    } else if accion.starts_with("impacto_") {
+        impacto::comando(data, accion, datos)
     } else if accion.starts_with("directorio_") {
         directorio::comando(data, accion, datos)
     } else { almacen::comando(data, accion, datos) };
