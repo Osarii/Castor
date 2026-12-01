@@ -3,6 +3,10 @@ import type { Memoria } from './modelo';
 import type { Pregunta } from './preguntas';
 import type { Directorio } from './directorio';
 import type { EstadoImpacto, InformeImpacto } from './impacto';
+import type { EstadoSeguridad, InformeSeguridad } from './seguridad';
+export function estadoSeguridad(repo: string) { return cerebro<EstadoSeguridad>('seguridad_estado', { repo }); }
+export function activarSeguridad(repo: string, activo: boolean) { return cerebro<EstadoSeguridad>(activo ? 'seguridad_activar' : 'seguridad_desactivar', { repo }); }
+export function analizarSeguridad(repo: string, consultar: boolean) { return cerebro<InformeSeguridad>(consultar ? 'seguridad_consultar' : 'seguridad_analizar', { repo }); }
 export function estadoImpacto(repo: string) { return cerebro<EstadoImpacto>('impacto_estado', { repo }); }
 export function activarImpacto(repo: string, activo: boolean) { return cerebro<EstadoImpacto>(activo ? 'impacto_activar' : 'impacto_desactivar', { repo }); }
 export function analizarImpacto(repo: string) { return cerebro<InformeImpacto>('impacto_analizar', { repo }); }

@@ -23,7 +23,7 @@ pub(crate) fn head(repo: &Path, inicio: Instant) -> Result<String, String> {
     if !crate::safe_git::es_sha_git(&sha) { return Err("Commit inválido".into()); }
     Ok(sha)
 }
-pub(super) fn comun(repo: &Path) -> Result<PathBuf, String> {
+pub(crate) fn comun(repo: &Path) -> Result<PathBuf, String> {
     let bytes = git(repo, &["rev-parse", "--path-format=absolute", "--git-common-dir"], 8192, Instant::now())?;
     let p = std::str::from_utf8(&bytes).map_err(|_| "Ruta Git inválida")?;
     fs::canonicalize(p.trim()).map_err(|_| "No se pudo identificar el proyecto".into())

@@ -4,6 +4,7 @@
   import Preguntas from './Preguntas.svelte';
   import Directorio from './Directorio.svelte';
   import Impacto from './Impacto.svelte';
+  import Seguridad from './Seguridad.svelte';
   let elegido = $state('');
   const id = $derived(elegido || nav.proyecto || proyectos.lista[0]?.id || '');
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
@@ -18,7 +19,7 @@
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
   </label>
-  {#if repo}{#key repo}<Preguntas {repo} /><Memoria {repo} /><Directorio {repo} /><Impacto {repo} />{/key}
+  {#if repo}{#key repo}<Preguntas {repo} /><Memoria {repo} /><Directorio {repo} /><Impacto {repo} /><Seguridad {repo} />{/key}
   {:else}<p role="status">Selecciona un proyecto con una carpeta local para ver sus preguntas y memoria.</p>{/if}
 </section>
 
