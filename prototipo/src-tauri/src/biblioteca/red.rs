@@ -115,9 +115,10 @@ async fn descargar_con_opciones(
                 .await
                 .map_err(|e| {
                     if e.is_timeout() {
-                        "BIBLIOTECA_PLAZO: se agotó el tiempo de espera al consultar el catálogo".into()
+                        "BIBLIOTECA_PLAZO: se agotó el tiempo de espera al consultar el catálogo"
+                            .to_string()
                     } else {
-                        "BIBLIOTECA_RED: no se pudo conectar con el servidor remoto".into()
+                        "BIBLIOTECA_RED: no se pudo conectar con el servidor remoto".to_string()
                     }
                 })?;
 
