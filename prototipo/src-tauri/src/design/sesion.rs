@@ -1,0 +1,126 @@
+use super::*;
+
+#[derive(Clone)]
+pub(super) struct Session {
+    pub(super) root: PathBuf,
+    pub(super) preview_id: String,
+    pub(super) generation: String,
+    pub(super) cancel: CancellationToken,
+    pub(super) page: Option<Arc<Snapshot>>,
+    pub(super) pending_capture: Option<Arc<Snapshot>>,
+    pub(super) dynamic: bool,
+    pub(super) browser: Option<Arc<Mutex<ManagedBrowser>>>,
+    pub(super) navigation: Option<Arc<NavigationControl>>,
+    pub(super) server: Arc<Mutex<Option<DevServer>>>,
+    pub(super) agent: Arc<Mutex<Option<crate::design_agent::AgentRun>>>,
+}
+
+impl Session {
+    pub(super) fn close_owned(&mut self, preview_id: &str) -> Option<Arc<Mutex<ManagedBrowser>>> {
+        if self.preview_id != preview_id { return None; }
+        self.close_preview()
+    }
+    pub(super) fn close_preview(&mut self) -> Option<Arc<Mutex<ManagedBrowser>>> {
+        self.cancel.cancel();
+        if let Some(navigation) = &self.navigation {
+            navigation.cancel();
+        }
+        self.page = None;
+        self.pending_capture = None;
+        self.generation = uuid::Uuid::new_v4().to_string();
+        // Preview lifetime is independent of agent missions and the dev server.
+        self.browser.take()
+    }
+}
+#[derive(Default, Clone)]
+pub struct DesignState(pub(super) Arc<Mutex<HashMap<String, Session>>>);
+
+impl DesignState {
+    pub fn close(&self) {
+        let sessions = std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()));
+        for session in sessions.values() {
+            session.cancel.cancel();
+            if let Some(navigation) = &session.navigation {
+                navigation.cancel();
+            }
+        }
+        drop(sessions);
+    }
+
+    pub fn expire(&self) {
+        let mut expired = Vec::new();
+        if let Ok(mut sessions) = self.0.try_lock() {
+            let ids: Vec<_> = sessions
+                .iter()
+                .filter_map(|(id, s)| {
+                    let browser = s.browser.as_ref()?;
+                    if Arc::strong_count(browser) != 1 {
+                        return None;
+                    }
+                    let idle = browser.try_lock().ok()?.expired(std::time::Instant::now());
+                    let agent = s.agent.try_lock().ok()?;
+                    let running = match agent.as_ref() {
+                        Some(run) => run.result.try_lock().ok()?["status"] == "running",
+                        None => false,
+                    };
+                    (idle && !running).then(|| id.clone())
+                })
+                .collect();
+            for id in ids {
+                if let Some(session) = sessions.get_mut(&id)
+                    && let Some(browser) = session.close_preview()
+                {
+                    expired.push(browser);
+                }
+            }
+        }
+        drop(expired);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_clones_share_captures_and_close_cancels_navigation() {
+        let page: Snapshot = serde_json::from_value(json!({
+            "session_id":"test", "url":"http://localhost", "title":"Prueba",
+            "width":1000, "height":700, "elements":[], "paint":[], "capabilities":[],
+            "screenshot":"captura"
+        }))
+        .unwrap();
+        let state = DesignState::default();
+        let session = Session {
+            root: PathBuf::from("/tmp"),
+            preview_id: "owner".into(),
+            generation: "test".into(),
+            cancel: CancellationToken::new(),
+            page: Some(Arc::new(page)),
+            pending_capture: None,
+            dynamic: false,
+            browser: None,
+            navigation: None,
+            server: Arc::default(),
+            agent: Arc::default(),
+        };
+        let copy = session.clone();
+        assert!(Arc::ptr_eq(
+            session.page.as_ref().unwrap(),
+            copy.page.as_ref().unwrap()
+        ));
+        let mut preview = session.clone();
+        preview.close_owned("old-owner");
+        assert!(preview.page.is_some());
+        preview.close_preview();
+        assert!(preview.page.is_none());
+        assert!(Arc::ptr_eq(&preview.agent, &session.agent));
+        assert!(Arc::ptr_eq(&preview.server, &session.server));
+        assert_eq!(preview.dynamic, session.dynamic);
+        state.0.lock().unwrap().insert("test".into(), session);
+        state.close();
+        assert!(state.0.lock().unwrap().is_empty());
+        assert!(copy.cancel.is_cancelled());
+        assert_eq!(copy.page.unwrap().screenshot.as_deref(), Some("captura"));
+    }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { construirSolicitud } from './crearModelo';
 import {
   parsearHoraUtc, presentarVentanas, presentarVencimiento,
   validarHorarioFormulario, vencimientoLocalAUtc,
@@ -88,13 +89,16 @@ describe('vencimiento local y UTC', () => {
 const fuente = readFileSync(new URL('./CrearObjetivo.svelte', import.meta.url), 'utf8');
 const funciones = fuente.slice(fuente.indexOf('  function construirSolicitud()'), fuente.indexOf('</script>'));
 const ejecutable = new Bun.Transpiler({ loader: 'ts' }).transformSync(funciones);
-const crearFormulario = new Function('validarHorarioFormulario', 'servicioObjetivos', 'datos', `
+const crearFormulario = new Function('construirEntrada', 'servicioObjetivos', 'datos', `
   let { habilitarVentana, horaInicio, horaFin, diasVentana, venceEn } = datos;
   let error = null, vistaPrevia = null, validando = false, guardando = false;
   const modoAvanzadoJson = true, planJson = '[{"id":"t1","variantes":[]}]';
   const solicitudId = 'aislado', titulo = 'Borrador', cuentaCodex = '', cuentaClaude = '', cuentaAgy = '';
   const permisos = 'medio', modo = 'supervisado', intentosAgente = 3, intentosTotales = 6, estancamiento = 2;
   const maxInvocaciones = undefined, maxFasesPorCorrida = undefined, concurrenciaFases = 1, repartirCuentas = false;
+  const roles = {}, manifiestoJson = '', agentePrimario = 'codex', incluirReemplazo = false;
+  const manifiestoReemplazoJson = '', agenteReemplazo = 'antigravity', dependenciasTexto = '', archivosAceptacionTexto = '';
+  const tareaId = 't1', criterio = '', revisionManual = false, cuentaFase = '';
   let cierres = 0;
   const alCrear = () => {}, alCerrar = () => { cierres++; };
   ${ejecutable}
@@ -112,7 +116,7 @@ describe('rutas del formulario antes del servicio', () => {
         const datos = { ...datosValidos, ...cambio };
         let invocaciones = 0;
         const servicio = { previsualizar: async () => { invocaciones++; }, crear: async () => { invocaciones++; } };
-        const formulario = crearFormulario(validarHorarioFormulario, servicio, datos);
+        const formulario = crearFormulario(construirSolicitud, servicio, datos);
         const antes = formulario.estado();
         await formulario[ruta]();
         expect(invocaciones).toBe(0);
@@ -124,7 +128,7 @@ describe('rutas del formulario antes del servicio', () => {
     test(`${ruta}: envía el horario validado y conserva los errores reales del servicio`, async () => {
       const solicitudes: any[] = [];
       const recibir = async (solicitud: unknown) => { solicitudes.push(solicitud); throw new Error('Mensaje real del motor'); };
-      const formulario = crearFormulario(validarHorarioFormulario, { previsualizar: recibir, crear: recibir }, datosValidos);
+      const formulario = crearFormulario(construirSolicitud, { previsualizar: recibir, crear: recibir }, datosValidos);
       await formulario[ruta]();
       expect(solicitudes).toHaveLength(1);
       expect(solicitudes[0].politica.ventanas_utc).toEqual([{ inicio: 1320, fin: 120, dias: [1] }]);

@@ -1,0 +1,127 @@
+use super::*;
+
+impl ProveedorMisionReal {
+    pub(super) fn ejecutar_agente(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
+        let Some((data, mision)) = &self.registro_actividad else { return self.aislamiento.ejecutar_cancelable(sol, &self.cancelado); };
+        let emitir = |tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, en_curso: bool| {
+            let paso = crate::actividad_corrida::PasoActividad {
+                id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
+                titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms: None,
+                fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
+                comando: None, codigo_salida: codigo, rol: Some(rol.into()), agente: Some(agente.into()),
+                ts: None, truncado: false,
+            };
+            if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+                eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
+            }
+        };
+        let salida = std::thread::scope(|scope| {
+            let (fin, esperar) = std::sync::mpsc::channel::<()>();
+            scope.spawn(move || {
+                let mut anteriores: BTreeMap<String, String> = BTreeMap::new();
+                loop {
+                    let terminado = !matches!(esperar.recv_timeout(std::time::Duration::from_millis(500)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+                    if let Some(base) = &self.base_commit {
+                        match crate::evidence::diff_fase(&sol.cwd, base) {
+                            Ok(mut diffs) => {
+                                for (path, patch) in &anteriores {
+                                    if !patch.is_empty() && !diffs.iter().any(|d| &d.path == path) {
+                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false });
+                                    }
+                                }
+                                for diff in diffs {
+                                    if anteriores.get(&diff.path) == Some(&diff.patch) { continue; }
+                                    anteriores.insert(diff.path.clone(), diff.patch.clone());
+                                    let paso = crate::actividad_corrida::PasoActividad {
+                                        id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
+                                        tipo: "archivo".into(), titulo: format!("{agente} · {rol}"),
+                                        subtitulo: diff.truncated.then(|| "Diff truncado a 32 KiB".into()),
+                                        ruta: Some(diff.path), duracion_ms: None, fallo: false, en_curso: !terminado,
+                                        cuerpo_tipo: Some("diff".into()), cuerpo: Some(diff.patch), comando: None, codigo_salida: None,
+                                        rol: Some(rol.into()), agente: Some(agente.into()), ts: None, truncado: diff.truncated,
+                                    };
+                                    if let Err(e) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+                                        eprintln!("No se pudo registrar diff de misión {mision}: {e}");
+                                    }
+                                }
+                            },
+                            Err(e) => eprintln!("No se pudo leer diff de misión {mision}: {e}"),
+                        }
+                    }
+                    if terminado { break; }
+                }
+            });
+            let autenticacion_agy = Arc::new(AtomicBool::new(false));
+            let avisos_agy = Arc::new(AtomicBool::new(false));
+            let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_canal: CanalSalida, linea| {
+                if agente == "agy" || agente == "antigravity" {
+                    if linea.contains("Authentication required. Please visit the URL to log in:")
+                        || linea.contains("Waiting for authentication (timeout 60s)...")
+                        || linea.contains("Or, paste the authorization code here and press Enter:") {
+                        avisos_agy.store(true, Ordering::SeqCst);
+                    }
+                    if avisos_agy.load(Ordering::SeqCst) && (linea.starts_with("http") || linea.contains("oauth-callback")) {
+                        autenticacion_agy.store(true, Ordering::SeqCst);
+                    }
+                    if autenticacion_agy.load(Ordering::SeqCst) {
+                        self.cancelado.store(true, Ordering::SeqCst);
+                        return;
+                    }
+                }
+                if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
+            });
+            let _ = fin.send(());
+            if autenticacion_agy.load(Ordering::SeqCst) {
+                self.cancelado.store(false, Ordering::SeqCst);
+                Err("AGY_AUTH_REQUIRED: Antigravity no tiene sesión iniciada; inicia sesión una vez y vuelve a lanzar".into())
+            } else { salida }
+        });
+        match &salida {
+            Ok(s) => emitir("fin", None, Some(s.exit_code), false),
+            Err(error) => { emitir("fin", Some(error.clone()), None, false); self.registrar_recibo(agente, rol, sol, -1, self.vivo.t0.elapsed().as_millis() as u64, ""); },
+        }
+        salida
+    }
+
+    /// Marca el inicio de una invocación y devuelve su desplazamiento en ms desde el inicio de la corrida.
+    pub(super) fn iniciar_invocacion(&self, agent: &str, role: &str) -> u64 {
+        let inicio = self.vivo.t0.elapsed().as_millis() as u64;
+        if let Ok(mut g) = self.vivo.activa.lock() {
+            *g = Some(InvocacionActiva { agent: agent.into(), role: role.into(), start_ms: inicio });
+        }
+        inicio
+    }
+
+    pub(super) fn verificar_no_cancelado(&self) -> Result<(), String> {
+        if self.cancelado.load(Ordering::SeqCst) {
+            return Err("RUN_CANCELLED: corrida cancelada por el operador".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str) {
+        let exe = Path::new(&sol.programa)
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| sol.programa.to_string());
+        let fin = self.vivo.t0.elapsed().as_millis() as u64;
+        let modelo = sol.args.windows(2).find(|a| matches!(a[0].as_str(), "--model" | "-m"))
+            .map(|a| a[1].clone())
+            .or_else(|| crate::provider_usage::modelo_reportado(agent, stdout));
+        if let Ok(mut a) = self.vivo.activa.lock() { *a = None; }
+        if let Ok(mut g) = self.vivo.recibos.lock() {
+            g.push(ReciboInvocacion {
+                agent: agent.into(),
+                role: role.into(),
+                executable: exe,
+                exit_code,
+                termination: "CONFIRMED".into(),
+                start_ms: Some(start_ms),
+                end_ms: Some(fin),
+                uso: crate::provider_usage::parsear_uso_proveedor(agent, stdout),
+                modelo,
+                fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
+            });
+        }
+    }
+}
