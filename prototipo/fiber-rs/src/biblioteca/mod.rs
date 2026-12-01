@@ -16,6 +16,10 @@ pub mod mcp;
 pub mod rankings;
 pub mod reforzado;
 pub mod reforzado_analisis;
+mod reforzado_entrega;
+mod reforzado_mcp;
+mod reforzado_politica;
+mod reforzado_propuesta;
 pub mod reforzado_tipos;
 
 #[cfg(test)]
