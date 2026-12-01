@@ -475,7 +475,7 @@ mod tests {
     use crate::evidence::{EvidenciaCorrida, ReciboInvocacion};
     use std::sync::atomic::AtomicBool;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     struct EjecutorFalso;
     impl EjecutorMision for EjecutorFalso {
@@ -607,8 +607,17 @@ mod tests {
         let run_id = body_run["run_id"].as_str().unwrap().to_string();
         assert_eq!(body_run["status"], "RUNNING");
 
-        // Espera breve a que el hilo en segundo plano complete la corrida falsa
-        thread::sleep(Duration::from_millis(40));
+        // El SSE devuelve una instantánea: esperar la finalización, no un plazo fijo.
+        let limite = Instant::now() + Duration::from_secs(5);
+        loop {
+            let corrida = estado.lock().unwrap().runner.obtener_corrida(&run_id).unwrap();
+            if corrida.status != "RUNNING" {
+                assert_eq!(corrida.status, "VERIFIED");
+                break;
+            }
+            assert!(Instant::now() < limite, "La corrida {run_id} no terminó: {corrida:?}");
+            thread::sleep(Duration::from_millis(5));
+        }
 
         // 5. Leer SSE de eventos
         let r_sse = http_raw(

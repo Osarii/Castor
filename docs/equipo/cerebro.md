@@ -1,5 +1,14 @@
 # Cerebro · punto de conexión
 
+## Comprobaciones tras mp-a3 (1 de diciembre de 2026)
+
+- Causa del fallo intermitente de API: la prueba esperaba 40 ms antes de leer el SSE, que devuelve una instantánea. El hilo podía seguir en `RUNNING`. Ahora espera el estado terminal con plazo monotónico de 5 segundos y exige `VERIFIED` antes de consultar SSE; conserva todas las aserciones HTTP y SSE. Solo cambia código de prueba, sin coste en producción.
+- `bun test src`: 609 correctas. `bun run check`: 0 errores y avisos, ningún archivo supera 950 líneas. `bun run build`: correcto. Sin instalación de dependencias.
+- `cargo test --offline` de Fiber: 312 correctas, 13 fallos del entorno, 2 ignoradas existentes. La API falla al enlazar loopback (`Operation not permitted`), antes de alcanzar la espera corregida; el resto coincide con las restricciones de listeners y `sandbox-exec` de la línea base. Reproducción individual: misma denegación del listener.
+- `cargo test --offline` de Tauri: 103 correctas, 2 fallos de listeners ya documentados (`auth_github` y `quimera::transporte`). No se desactivaron ni modificaron esas pruebas.
+- Integraciones de Fiber ejecutadas aparte (`cargo test --offline --test '*'`): 71 correctas en nueve suites. `git diff --check`: correcto.
+- Pendiente verificar el flujo API corregido en una ejecución que permita loopback. Decisión nocturna: conservar el contrato actual de instantánea SSE y sincronizar la prueba con la finalización real, sin cambiar el servidor ni aumentar una espera fija.
+
 ## A3 · preguntar si se atasca
 
 Se continuó el intento parcial encontrado en este árbol. El implementador puede escribir `.quimera/pregunta.md` (archivo regular, UTF-8, de 1 a 2048 bytes, sin NUL) y terminar su turno con código 0. El proveedor recoge y redacta la pregunta, después de las comprobaciones existentes de secretos y módulos y de comprobar cancelación. También comprueba el alcance antes de devolver la pregunta: salir por este camino no permite saltarse la validación normal del orquestador. No se ejecutan pruebas ni auditoría mientras espera; tampoco se registra una lección de fallo. Un archivo inválido conserva el error y las validaciones habituales: no se convierte en una pregunta válida.
