@@ -10,7 +10,7 @@ pub async fn cerebro(app: tauri::AppHandle, accion: String, datos: Value) -> Res
         .join("cerebro");
     if accion == "seguridad_consultar" { return seguridad::consultar(data, datos).await; }
     tauri::async_runtime::spawn_blocking(move || {
-        let _turno = matches!(accion.as_str(), "responder" | "cancelar_pregunta")
+        let _turno = matches!(accion.as_str(), "responder" | "cancelar_pregunta" | "veredicto_integrar")
             .then(|| crate::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner()));
         ejecutar(&data, &accion, datos, crate::objetivos::despacho::despertar)
     })

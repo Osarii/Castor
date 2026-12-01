@@ -21,14 +21,19 @@ pub fn terminar(t: &Tarea, res: &mut ResultadoMisionS0) {
 }
 
 /// Recomprueba el candidato exacto antes del merge, nunca el árbol de la persona.
-pub fn comprobar_integracion(mut t: Tarea, commit: &str) -> Result<(), String> {
+pub fn comprobar_integracion(t: Tarea, commit: &str) -> Result<(), String> {
+    exigir_bien(&hallazgos_integracion(t, commit)?)
+}
+
+/// La pantalla humana usa exactamente la misma comprobación que la compuerta.
+pub fn hallazgos_integracion(mut t: Tarea, commit: &str) -> Result<Vec<Hallazgo>, String> {
     use crate::safe_git::{es_sha_git, git_seguro, git_seguro_crudo};
     if !es_sha_git(&t.base_commit) || !es_sha_git(commit) { return Err("MODULOS_BASE: SHA inválido".into()); }
     let rutas = git_seguro_crudo(&t.repo, &["diff", "--no-renames", "--name-only", "-z", &t.base_commit, commit, "--"])?;
     t.archivos = rutas.split_terminator('\0').map(str::to_owned).collect();
     if t.archivos.iter().any(|p| es_reservado(p)) { return Err("MODULOS_RESERVADO: .quimera/ nunca se integra".into()); }
     // Las áreas vacías no necesitan materializar otra copia del candidato.
-    if !crate::cerebro::comprobaciones_activas(&t.repo) && !crate::apps::ACTIVO && !crate::biblioteca::ACTIVO { return Ok(()); }
+    if !crate::cerebro::comprobaciones_activas(&t.repo) && !crate::apps::ACTIVO && !crate::biblioteca::ACTIVO { return Ok(vec![]); }
     let copia = std::env::temp_dir().join(format!("quimera-comprobar-{}", uuid::Uuid::new_v4()));
     git_seguro(&t.repo, &["worktree", "add", "--detach", copia.to_str().ok_or("MODULOS_RUTA: ruta inválida")?, commit])?;
     struct Copia { repo: PathBuf, ruta: PathBuf }
@@ -39,5 +44,12 @@ pub fn comprobar_integracion(mut t: Tarea, commit: &str) -> Result<(), String> {
     }
     let copia = Copia { repo: t.repo.clone(), ruta: copia };
     t.copia = copia.ruta.clone();
-    exigir_bien(&modulos().comprobar(&t))
+    Ok(modulos().comprobar(&t))
+}
+
+pub fn areas_sin_comprobacion() -> Vec<String> {
+    let mut areas = vec![];
+    if !crate::apps::ACTIVO { areas.push("Apps: no se ejecutó; módulo todavía sin comprobaciones.".into()); }
+    if !crate::biblioteca::ACTIVO { areas.push("Biblioteca: no se ejecutó; módulo todavía sin comprobaciones.".into()); }
+    areas
 }

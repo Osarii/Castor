@@ -4,6 +4,16 @@ use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
 use serde_json::json;
 
 #[test]
+fn veredicto_se_delega_sin_despertar_agentes_y_exige_identificadores() {
+    let raiz = std::env::temp_dir().join(format!("veredicto-tauri-{}", uuid::Uuid::new_v4()));
+    for accion in ["veredicto_analizar", "veredicto_integrar"] {
+        let error = ejecutar(&raiz.join("cerebro"), accion, json!({}), |_, _| panic!("Revisar no inicia agentes")).unwrap_err();
+        assert!(error.contains("Falta el objetivo"));
+    }
+    assert!(!raiz.exists());
+}
+
+#[test]
 fn responder_despierta_el_objetivo_y_conserva_la_respuesta_si_no_arranca() {
     let raiz = std::env::temp_dir().join(format!("cerebro-tauri-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&raiz).unwrap();

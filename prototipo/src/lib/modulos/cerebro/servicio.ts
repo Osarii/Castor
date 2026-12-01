@@ -1,4 +1,9 @@
 import { cerebro } from '$lib/servicios/cerebro';
+import { aprobacionVeredicto, type Veredicto } from './veredicto';
+export function analizarVeredicto(id: string, tarea: string) { return cerebro<Veredicto>('veredicto_analizar', { id, tarea }); }
+export function integrarVeredicto(id: string, tarea: string, informe: Veredicto, aceptarRompe: boolean) {
+  return cerebro('veredicto_integrar', { id, tarea, ...aprobacionVeredicto(informe, aceptarRompe) });
+}
 import type { Memoria } from './modelo';
 import type { Pregunta } from './preguntas';
 import type { Directorio } from './directorio';

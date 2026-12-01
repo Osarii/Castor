@@ -6,7 +6,7 @@
   import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
-  import { duracionCorrida, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
+  import { duracionCorrida, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import { alcanceTarea, puedeAmpliarAlcance } from './alcance';
@@ -20,6 +20,8 @@
   let vistas = $state<Record<string, VistaEvidenciaFase>>({});
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
+  let revisionFase = $state<string | null>(null);
+  let vistaVeredicto = $state<Promise<typeof import('$lib/modulos/cerebro/Veredicto.svelte')> | null>(null);
   const proyecto = $derived(nav.proyecto ?? '');
   const resumen = $derived(resumirFases(objetivo));
 
@@ -44,14 +46,14 @@
   }
 
   function integrar(tareaId: string) {
-    if (!window.confirm(`¿Integrar la fase «${tareaId}» en la rama actual del repositorio?`)) return;
-    ejecutarAccion(async () => {
-      try { await servicioObjetivos.integrarFase(objetivo.id, tareaId); }
-      catch (error) {
-        if (esConflictoIntegracion(error)) throw new Error(`CONFLICTO_INTEGRACION: ${String(error)}`);
-        throw error;
-      }
-    }, `Fase «${tareaId}» integrada.`);
+    revisionFase = tareaId;
+    vistaVeredicto = import('$lib/modulos/cerebro/Veredicto.svelte');
+  }
+
+  function cerrarRevision(id: string) {
+    revisionFase = null;
+    Array.from(seccion?.querySelectorAll<HTMLButtonElement>('[data-fase-id]') ?? [])
+      .find(b => b.dataset.faseId === id)?.focus({ preventScroll: true });
   }
 
   function reejecutar(tareaId: string) {
@@ -121,6 +123,14 @@
             {#if tarea.cuenta}<p role="status"><strong>Cuenta de esta fase:</strong> {tarea.cuenta}</p>{/if}
             {#if puedeIntegrarFase(tarea)}
               <button type="button" class="accion-fase" disabled={ocupado} aria-label={`Integrar fase ${tarea.criterio || tarea.id}`} onclick={() => integrar(tarea.id)}>Integrar fase</button>
+              {#if revisionFase === tarea.id && vistaVeredicto}
+                {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>
+                {:then vista}
+                  {#key `${objetivo.id}:${tarea.id}`}
+                    <vista.default objetivo={objetivo.id} tarea={tarea.id} {ocupado} {ejecutarAccion} cerrar={() => cerrarRevision(tarea.id)} />
+                  {/key}
+                {:catch}<p role="alert">No se pudo abrir la revisión. Pulsa Integrar fase para reintentar.</p>{/await}
+              {/if}
               {#if puedeReejecutarFase(tarea)}
                 <button type="button" class="accion-fase" disabled={ocupado} aria-label={`Reejecutar fase ${tarea.criterio || tarea.id}`} onclick={() => reejecutar(tarea.id)}>Reejecutar fase</button>
               {/if}

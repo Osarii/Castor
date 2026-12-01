@@ -7,6 +7,7 @@ mod notas;
 mod directorio;
 mod impacto;
 pub mod seguridad;
+pub mod veredicto;
 pub(crate) mod lecciones;
 pub(crate) mod preguntas;
 pub struct Cerebro;
@@ -48,6 +49,8 @@ impl Modulo for Cerebro {
 pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
     let r = if matches!(accion, "preguntas" | "responder" | "cancelar_pregunta") {
         preguntas::comando(data, accion, datos)
+    } else if accion.starts_with("veredicto_") {
+        veredicto::comando(data, accion, datos)
     } else if accion.starts_with("seguridad_") {
         seguridad::comando(data, accion, datos)
     } else if accion.starts_with("impacto_") {
