@@ -52,7 +52,8 @@ const OUTPUT_LIMIT: usize = 8_000_000;
 type OutputCallback = Arc<dyn Fn(CanalSalida, &str) + Send + Sync + 'static>;
 
 fn validar_sesion(solicitud: &SolicitudAislada) -> Result<Option<&str>, String> {
-    if solicitud.permitir_llavero_agy {
+    // Solo Gravity (agy) puede abrir el llavero, y únicamente con el opt-in por corrida.
+    if solicitud.permitir_llavero_agy && solicitud.modo != crate::isolation::ModoAislamiento::TokenRestringidoAgy {
         return Err("KEYCHAIN_ISOLATION_UNSUPPORTED: el llavero está bloqueado en el proceso aislado".into());
     }
     let valor = |clave| solicitud.env.iter().rev().find(|(k, _)| k == clave).map(|(_, v)| v.as_str());

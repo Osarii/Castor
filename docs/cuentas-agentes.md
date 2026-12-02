@@ -60,9 +60,14 @@ cuenta explícita siempre gana. Ver [informe_cuentas_por_fase.md](informe_cuenta
   que `agy` no respeta un directorio de configuración alternativo; por eso Quimera
   no pasa variables de ruta no documentadas y solo intenta cambiar `HOME`. Esto
   **no garantiza** que login y ejecución usen una sesión distinta: la UI muestra
-  esta limitación y no confirma el estado de la sesión. En macOS el CLI puede
-  requerir Keychain; el sandbox bloquea `/usr/bin/security` salvo
-  `ORCHESTOR_AGY_KEYCHAIN_CLI=1` (se conserva para compatibilidad). En Windows `APPDATA` tampoco se separa. El
+  esta limitación y no confirma el estado de la sesión. En macOS Gravity lee su token
+  ejecutando `/usr/bin/security` (no usa `~/.gemini/oauth_creds.json`), así que con el llavero
+  cerrado pide iniciar sesión. El sandbox lo bloquea por defecto. Con
+  `ORCHESTOR_AGY_KEYCHAIN_CLI=1`, **solo en esa corrida y solo para Gravity**, se permite
+  ejecutar `/usr/bin/security`, leer `~/Library/Keychains` y `/Library/Keychains` y usar el servicio
+  de llavero. **Riesgo:** el agente puede entonces leer cualquier ítem del llavero que no pida
+  confirmación (por ejemplo, sesiones guardadas por otras herramientas de línea de comandos como
+  Claude Code). Actívalo solo con proyectos de confianza. Claude y Codex nunca reciben esta excepción. En Windows `APPDATA` tampoco se separa. El
   aislamiento por cuenta Gravity es parcial y la credencial o los datos del
   sistema podrían seguir compartidos.
 

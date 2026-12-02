@@ -34,6 +34,9 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     let home = env("HOME").or_else(|| std::env::var_os("HOME").map(Into::into)).unwrap_or_default();
     let sesion = env("CLAUDE_CONFIG_DIR");
     let tmp = env("TMPDIR").unwrap_or_else(std::env::temp_dir);
+    // Gravity (agy) lee su token ejecutando /usr/bin/security: es la única excepción al bloqueo del llavero,
+    // solo con el opt-in por corrida (`ORCHESTOR_AGY_KEYCHAIN_CLI=1`) y nunca para otros agentes.
+    let llavero_agy = sol.permitir_llavero_agy && sol.modo == super::ModoAislamiento::TokenRestringidoAgy;
     // La lectura se concede por rutas: nunca por todo HOME ni por todo el disco.
     let mut reglas = String::from("(deny file-read*)\n");
     // dyld-support.sb: libignition abre / para openat y consulta los padres de Cryptex.
@@ -108,7 +111,8 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     }
     for ruta in [".ssh", ".gnupg", ".aws", ".config/gh", ".git-credentials", ".gitconfig", ".netrc", ".codex", ".gemini", ".antigravity", "Library/Keychains", "Library/Mail", "Library/Messages", "Library/Safari", "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox", "Library/Application Support/Microsoft Edge", "Library/Application Support/BraveSoftware"] {
         let propia = (ruta == ".codex" && env("CODEX_HOME").as_ref() == Some(&home.join(ruta)))
-            || (ruta == ".gemini" && sol.modo == super::ModoAislamiento::TokenRestringidoAgy);
+            || (ruta == ".gemini" && sol.modo == super::ModoAislamiento::TokenRestringidoAgy)
+            || (ruta == "Library/Keychains" && llavero_agy);
         if !propia {
             reglas.push_str(&format!("(deny file-read* file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
         }
@@ -118,6 +122,16 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
 (deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.secd"))
 (deny process-exec (literal "/usr/bin/security"))
 "#);
+    if llavero_agy {
+        for linea in [
+            "(deny file-read* file-write* (subpath \"/Library/Keychains\"))\n",
+            "(deny mach-lookup (global-name \"com.apple.securityd\") (global-name \"com.apple.secd\"))\n",
+            "(deny process-exec (literal \"/usr/bin/security\"))\n",
+        ] { reglas = reglas.replace(linea, ""); }
+        reglas.push_str(&format!(
+            "(allow file-read* (subpath \"{}\"))\n(allow file-read* (subpath \"/Library/Keychains\"))\n(allow process-exec (literal \"/usr/bin/security\"))\n",
+            literal(&home.join("Library/Keychains"))));
+    }
     reglas
 }
 
@@ -170,6 +184,24 @@ mod tests {
         }));
         sol.env.retain(|(k, _)| k != "CLAUDE_CONFIG_DIR");
         assert!(super::super::macos::construir_perfil_seatbelt(&sol).contains("developer_dir"), "la regla vale para todos los agentes: un git dentro del sandbox no debe abrir el aviso de macOS");
+    }
+
+    #[test]
+    fn llavero_solo_se_abre_para_gravity_con_opt_in() {
+        let mut sol = solicitud(std::path::Path::new("/private/var/folders/prueba"));
+        for modo in [ModoAislamiento::ProyectoPrivado, ModoAislamiento::ContenedorEstricto, ModoAislamiento::NativoDelAgente, ModoAislamiento::TokenRestringidoAgy] {
+            sol.modo = modo;
+            sol.permitir_llavero_agy = false;
+            let cerrado = super::super::macos::construir_perfil_seatbelt(&sol);
+            assert!(cerrado.contains(r#"(deny process-exec (literal "/usr/bin/security"))"#));
+            assert!(cerrado.contains(r#"(deny mach-lookup (global-name "com.apple.securityd")"#));
+            sol.permitir_llavero_agy = true;
+            let perfil = super::super::macos::construir_perfil_seatbelt(&sol);
+            let abierto = modo == ModoAislamiento::TokenRestringidoAgy;
+            assert_eq!(perfil.contains(r#"(allow process-exec (literal "/usr/bin/security"))"#), abierto, "{modo:?}");
+            assert_eq!(!perfil.contains(r#"(deny process-exec (literal "/usr/bin/security"))"#), abierto, "{modo:?}");
+            assert_eq!(!perfil.contains(r#"(deny mach-lookup (global-name "com.apple.securityd")"#), abierto, "{modo:?}");
+        }
     }
 
     #[test]
