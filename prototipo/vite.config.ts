@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [svelte()],
   resolve: { alias: { $lib: fileURLToPath(new URL('./src/lib', import.meta.url)) } },
   server: { port: 5199, strictPort: true, host: '127.0.0.1' },
+  // Evita que en desarrollo Vite recargue toda la página al descubrir esta dependencia al abrir el asistente.
+  optimizeDeps: { include: ['@tauri-apps/api/event'] },
   // Tauri 2 sirve los archivos desde una ruta relativa
   base: './',
   build: {

@@ -17,9 +17,11 @@ test('el indicador distingue datos heredados y modos nuevos', () => {
   expect(nombreGuardado('desconocido')).toBe('Medio');
 });
 
-test('los avisos explican la excepción de Claude con sesión en el llavero', () => {
+test('los avisos ya no prometen una excepción del llavero para Claude', () => {
   for (const texto of [CONFIRMACION_COMPLETO, LIMITACION_MOTOR]) {
     expect(texto).toContain('sesión por archivo');
-    expect(texto).toContain('Con sesión en el llavero, Claude trabaja con las reglas de siempre y sin el bloqueo privado');
+    expect(texto).not.toContain('Con sesión en el llavero');
+    expect(texto).not.toContain('sin el bloqueo privado');
   }
+  expect(LIMITACION_MOTOR).toContain('El llavero de macOS siempre queda bloqueado para Claude');
 });
