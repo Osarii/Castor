@@ -147,9 +147,11 @@
 
 <style>
   .accion-reforzada { display: grid; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--linea); min-width: 0; }
-  .caja-estado { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); }
-  .caja-estado.activo { border-color: var(--ok); background: var(--okf); }
+  .caja-estado { display: grid; gap: 0.5rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); }
+  .caja-estado.activo { border-color: color-mix(in srgb, var(--ok) 45%, var(--linea)); background: var(--okf); }
   .linea-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: var(--f-base); color: var(--txt); }
+  .linea-titulo :global(.ic) { color: var(--pri-t); flex: none; }
+  .caja-estado.activo .linea-titulo :global(.ic) { color: var(--ok); }
   .acciones { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   p { margin: 0; }
   .nota { font-size: var(--f-sec); color: var(--txt2); line-height: 1.45; overflow-wrap: anywhere; }

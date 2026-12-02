@@ -150,9 +150,9 @@
   );
 </script>
 
-<section class="instalados" aria-label="Mis instalados por proyecto">
+<section class="instalados" aria-label="Mis instalados por proyecto" in:suave={{ soloOpacidad: true }}>
   {#if !proyecto}
-    <div class="vacio tarjeta">
+    <div class="vacio tarjeta" in:suave>
       <div class="circ"><Icono nombre="maletin" /></div>
       <strong>Selecciona o crea un proyecto</strong>
       <p>
@@ -164,7 +164,7 @@
       </button>
     </div>
   {:else}
-    <div class="resumen-cabecera">
+    <div class="resumen-cabecera tarjeta">
       <div class="meta">
         <p>
           Instalados en <strong>{proyecto.nombre}</strong>
@@ -239,11 +239,11 @@
     {/if}
 
     {#if cargando && !respuesta}
-      <div class="esqueleto" role="status" aria-label="Cargando elementos instalados">
+      <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando elementos instalados">
         <i></i><i></i><i></i>
       </div>
     {:else if respuesta && respuesta.elementos.length === 0}
-      <div class="vacio tarjeta">
+      <div class="vacio tarjeta" in:suave>
         <div class="circ"><Icono nombre="descargar" /></div>
         <strong>Sin elementos instalados en {proyecto.nombre}</strong>
         <p>
@@ -258,7 +258,7 @@
       <div class="cuerpo" class:con-detalle={seleccionId !== null}>
         <div class="columna-lista">
           {#if filtrados.length === 0}
-            <div class="vacio tarjeta">
+            <div class="vacio tarjeta" in:suave>
               <div class="circ"><Icono nombre="buscar" /></div>
               <strong>Sin coincidencias en instalados</strong>
               <p>Cambia el filtro de tipo o limpia el texto de búsqueda.</p>
@@ -272,7 +272,7 @@
                 {@const seg = insigniaSeguridad(el.skillspector)}
                 {@const preparandoEste = preparandoId === el.id}
                 {@const quitandoEste = quitandoId === el.id}
-                <li class="tarjeta item-instalado" class:activo={seleccionId === el.id}>
+                <li class="tarjeta tarjeta-interactiva item-instalado" class:activo={seleccionId === el.id}>
                   <button
                     type="button"
                     class="item-principal"
@@ -314,22 +314,24 @@
                     </button>
 
                     {#if confirmarQuitarId === el.id}
-                      <button
-                        type="button"
-                        class="b chico peligro"
-                        disabled={quitandoId !== null}
-                        onclick={() => confirmarQuitar(el.id)}
-                      >
-                        {quitandoEste ? 'Quitando…' : 'Confirmar quitar'}
-                      </button>
-                      <button
-                        type="button"
-                        class="b chico fantasma"
-                        disabled={quitandoId !== null}
-                        onclick={() => { confirmarQuitarId = null; }}
-                      >
-                        Cancelar
-                      </button>
+                      <span class="grupo-confirmar" in:suave>
+                        <button
+                          type="button"
+                          class="b chico peligro"
+                          disabled={quitandoId !== null}
+                          onclick={() => confirmarQuitar(el.id)}
+                        >
+                          {quitandoEste ? 'Quitando…' : 'Confirmar quitar'}
+                        </button>
+                        <button
+                          type="button"
+                          class="b chico fantasma"
+                          disabled={quitandoId !== null}
+                          onclick={() => { confirmarQuitarId = null; }}
+                        >
+                          Cancelar
+                        </button>
+                      </span>
                     {:else}
                       <button
                         type="button"
@@ -369,26 +371,24 @@
 <style>
   .instalados { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); }
-  .resumen-cabecera, .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.6rem 1rem; }
-  .meta { display: grid; gap: 0.2rem; min-width: 0; }
+  .resumen-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.75rem 0.95rem; }
+  .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.6rem 1rem; }
+  .meta { display: grid; gap: 0.2rem; min-width: 0; flex: 1 1 18rem; }
   .tipos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .tipos [aria-pressed='true'] { background: var(--sel); color: var(--pri-t); border-color: var(--pri); }
-  .cuenta { color: var(--txt3); font-size: var(--f-etiqueta); }
   .buscador { flex: 1 1 14rem; max-width: 24rem; }
-  .cuerpo { display: grid; gap: 0.875rem; min-width: 0; align-items: start; }
-  .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr) minmax(20rem, 29rem); }
   .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
   .lista { display: grid; gap: 0.55rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
   .item-instalado { display: grid; gap: 0.6rem; padding: 0.85rem 1rem; }
-  .item-instalado.activo { background: var(--sel); border-color: var(--pri); box-shadow: inset 3px 0 0 var(--pri); }
-  .item-principal { display: grid; gap: 0.45rem; text-align: left; width: 100%; color: var(--txt); }
+  .item-principal { display: grid; gap: 0.45rem; text-align: left; width: 100%; color: var(--txt); border-radius: var(--r-sm); }
   .item-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
   .item-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
-  .item-titulo strong { font-size: 0.9375rem; overflow-wrap: anywhere; }
+  .item-titulo strong { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
   .desc { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
   .item-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; font-size: var(--f-sec); color: var(--txt3); }
   .item-meta strong { color: var(--txt2); font-weight: 600; }
-  .item-acciones { display: flex; flex-wrap: wrap; gap: 0.45rem; padding-top: 0.5rem; border-top: 1px solid var(--linea); }
-  @media (max-width: 960px) { .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); } }
+  .item-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding-top: 0.5rem; border-top: 1px solid color-mix(in srgb, var(--linea) 70%, transparent); }
+  @container biblioteca (max-width: 520px) {
+    .buscador { max-width: none; width: 100%; }
+    .item-instalado { padding: 0.75rem 0.85rem; }
+  }
 </style>

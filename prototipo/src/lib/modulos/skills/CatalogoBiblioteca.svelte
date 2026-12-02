@@ -173,7 +173,7 @@
   });
 </script>
 
-<section class="catalogo" aria-label="Catálogo completo de la biblioteca">
+<section class="catalogo" aria-label="Catálogo completo de la biblioteca" in:suave={{ soloOpacidad: true }}>
   <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
       <p>
@@ -188,7 +188,7 @@
         </p>
       {/if}
     </div>
-    <button class="b chico" disabled={cargando} onclick={() => cargarCatalogo(true, pagina)}>
+    <button type="button" class="b chico" disabled={cargando} onclick={() => cargarCatalogo(true, pagina)}>
       <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
       Actualizar catálogo
     </button>
@@ -205,13 +205,13 @@
   {/if}
 
   <nav class="tipos" aria-label="Categorías del catálogo">
-    <button class="b chico" aria-pressed={tipo === 'todos'} onclick={() => elegirTipo('todos')}>
+    <button type="button" class="b chico" aria-pressed={tipo === 'todos'} onclick={() => elegirTipo('todos')}>
       Todos
       {#if respuesta}<span class="cuenta mono">{respuesta.totalCatalogo.toLocaleString('es')}</span>{/if}
     </button>
     {#each tiposVisibles as t (t.id)}
       {@const totalTipo = respuesta?.conteos[t.id] ?? 0}
-      <button class="b chico" aria-pressed={tipo === t.id} onclick={() => elegirTipo(t.id)}>
+      <button type="button" class="b chico" aria-pressed={tipo === t.id} onclick={() => elegirTipo(t.id)}>
         {t.nombre}
         {#if respuesta}<span class="cuenta mono">{totalTipo.toLocaleString('es')}</span>{/if}
       </button>
@@ -279,8 +279,8 @@
         <span>{error}</span>
       </div>
       <div class="acciones-error">
-        <button class="b chico" onclick={() => cargarCatalogo(true, 1)}>Reintentar</button>
-        <button class="b chico primario" onclick={alIrAGithub}>Explorar en GitHub</button>
+        <button type="button" class="b chico" onclick={() => cargarCatalogo(true, 1)}>Reintentar</button>
+        <button type="button" class="b chico primario" onclick={alIrAGithub}>Explorar en GitHub</button>
       </div>
     </div>
   {:else if error}
@@ -290,12 +290,12 @@
         <strong>Error al consultar</strong>
         <span>{error}</span>
       </div>
-      <button class="b chico" onclick={() => cargarCatalogo(true, pagina)}>Reintentar</button>
+      <button type="button" class="b chico" onclick={() => cargarCatalogo(true, pagina)}>Reintentar</button>
     </div>
   {/if}
 
   {#if cargando && !respuesta}
-    <div class="esqueleto" role="status" aria-label="Cargando catálogo">
+    <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando catálogo">
       <i></i><i></i><i></i><i></i>
     </div>
   {:else if respuesta}
@@ -315,7 +315,7 @@
     <div class="cuerpo" class:con-detalle={seleccionId !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta">
+          <div class="vacio tarjeta" in:suave>
             <div class="circ"><Icono nombre="buscar" /></div>
             <strong>No hay elementos que coincidan</strong>
             <p>Prueba cambiando las palabras de búsqueda, la categoría o el filtro de seguridad.</p>
@@ -330,7 +330,7 @@
               <li>
                 <button
                   type="button"
-                  class="elemento tarjeta"
+                  class="elemento tarjeta tarjeta-interactiva"
                   class:activo={seleccionId === item.id}
                   aria-current={seleccionId === item.id ? 'true' : undefined}
                   onclick={() => abrirDetalle(item.id)}
@@ -371,6 +371,7 @@
             {@const paginaActual = respuesta.pagina}
             <nav class="paginacion" aria-label="Paginación del catálogo">
               <button
+                type="button"
                 class="b chico"
                 disabled={cargando || paginaActual <= 1}
                 onclick={() => irAPagina(paginaActual - 1)}
@@ -382,6 +383,7 @@
                 Página {paginaActual} de {respuesta.totalPaginas}
               </span>
               <button
+                type="button"
                 class="b chico"
                 disabled={cargando || paginaActual >= respuesta.totalPaginas}
                 onclick={() => irAPagina(paginaActual + 1)}
@@ -409,128 +411,45 @@
 </section>
 
 <style>
-  .catalogo {
-    display: grid;
-    gap: 0.875rem;
-    min-width: 0;
-    color: var(--txt);
-  }
+  .catalogo { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); }
   .resumen-fuente {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    padding: 0.75rem 0.95rem;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 0.55rem 1rem; padding: 0.75rem 0.95rem;
   }
-  .meta-fuente { display: grid; gap: 0.2rem; min-width: 0; }
-  .tipos {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .tipos [aria-pressed='true'] {
-    background: var(--sel);
-    color: var(--pri-t);
-    border-color: var(--pri);
-  }
-  .cuenta {
-    color: var(--txt3);
-    font-size: var(--f-etiqueta);
-  }
+  .meta-fuente { display: grid; gap: 0.2rem; min-width: 0; flex: 1 1 18rem; }
+  .tipos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .controles {
-    display: grid;
-    grid-template-columns: minmax(14rem, 1.8fr) repeat(2, minmax(10rem, 1fr));
-    gap: 0.65rem;
-    align-items: end;
+    display: grid; grid-template-columns: minmax(14rem, 1.8fr) repeat(2, minmax(10rem, 1fr));
+    gap: 0.65rem; align-items: end;
   }
   .controles select { height: 36px; width: 100%; }
   .acciones-error { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .barra-resultados {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  .cuerpo {
-    display: grid;
-    gap: 0.875rem;
-    min-width: 0;
-    align-items: start;
-  }
-  .cuerpo.con-detalle {
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, 29rem);
-  }
+  .barra-resultados { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  .lista {
-    display: grid;
-    gap: 0.55rem;
-    min-width: 0;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
+  .lista { display: grid; gap: 0.55rem; min-width: 0; list-style: none; margin: 0; padding: 0; }
   .elemento {
-    display: grid;
-    gap: 0.45rem;
-    width: 100%;
-    padding: 0.85rem 1rem;
-    text-align: left;
-    color: var(--txt);
-    content-visibility: auto;
-    contain-intrinsic-size: auto 112px;
+    display: grid; gap: 0.45rem; width: 100%; padding: 0.85rem 1rem; text-align: left; color: var(--txt);
+    content-visibility: auto; contain-intrinsic-size: auto 116px;
   }
-  .elemento:hover {
-    background: var(--hover);
-    border-color: var(--linea2);
-  }
-  .elemento.activo {
-    background: var(--sel);
-    border-color: var(--pri);
-    box-shadow: inset 3px 0 0 var(--pri);
-  }
-  .elemento-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem 0.75rem;
-  }
-  .elemento-titulo {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    min-width: 0;
-  }
-  .elemento-titulo strong {
-    font-size: 0.9375rem;
-    overflow-wrap: anywhere;
-  }
-  .desc {
-    font-size: var(--f-base);
-    color: var(--txt2);
-    line-height: 1.45;
-  }
+  .elemento-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
+  .elemento-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
+  .elemento-titulo strong { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
+  .desc { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
   .elemento-pie {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem 0.9rem;
-    font-size: var(--f-sec);
-    color: var(--txt3);
+    display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem;
+    padding-top: 0.4rem; border-top: 1px solid color-mix(in srgb, var(--linea) 65%, transparent);
+    font-size: var(--f-sec); color: var(--txt3);
   }
   .elemento-pie strong { color: var(--txt2); font-weight: 600; }
-  .paginacion {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding-top: 0.25rem;
+  .paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding-top: 0.25rem; }
+  @container biblioteca (max-width: 720px) {
+    .controles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .buscador { grid-column: 1 / -1; }
   }
-  @media (max-width: 960px) {
-    .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); }
+  @container biblioteca (max-width: 480px) {
     .controles { grid-template-columns: minmax(0, 1fr); }
+    .elemento { padding: 0.75rem 0.85rem; }
   }
+  @media (max-width: 480px) { .controles { grid-template-columns: minmax(0, 1fr); } }
 </style>

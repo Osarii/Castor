@@ -34,7 +34,7 @@
 </script>
 
 <li>
-  <article class="fila-ranking tarjeta" class:activo>
+  <article class="fila-ranking tarjeta tarjeta-interactiva" class:activo>
     <span
       class="posicion mono"
       class:podio-uno={item.posicion === 1}
@@ -135,11 +135,6 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 96px;
   }
-  .fila-ranking.activo {
-    background: var(--sel);
-    border-color: var(--pri);
-    box-shadow: inset 3px 0 0 var(--pri);
-  }
   .posicion {
     display: grid;
     place-items: center;
@@ -173,14 +168,31 @@
   .metrica.positiva strong { color: var(--ok); }
   .metrica.negativa strong { color: var(--rojo); }
   .metrica span { font-size: var(--f-etiqueta); color: var(--txt3); }
+  @container biblioteca (max-width: 600px) {
+    .fila-ranking { grid-template-columns: auto minmax(0, 1fr); padding: 0.75rem 0.85rem; gap: 0.65rem 0.75rem; }
+    .columna-metrica {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding-top: 0.5rem;
+      border-top: 1px solid color-mix(in srgb, var(--linea) 70%, transparent);
+    }
+    .metrica { justify-items: start; text-align: left; }
+  }
   @media (max-width: 680px) {
     .fila-ranking { grid-template-columns: auto minmax(0, 1fr); }
     .columna-metrica {
       grid-column: 1 / -1;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       width: 100%;
+      padding-top: 0.5rem;
+      border-top: 1px solid color-mix(in srgb, var(--linea) 70%, transparent);
     }
     .metrica { justify-items: start; text-align: left; }
   }

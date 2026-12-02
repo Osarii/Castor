@@ -1,0 +1,347 @@
+/* Estilos compartidos de la Biblioteca (Skills y plugins).
+   Solo tokens de prototipo/src/app.css. Alcance limitado a .panel-skills y sus modales. */
+
+.panel-skills {
+  container: biblioteca / inline-size;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  color: var(--txt);
+}
+
+:is(.panel-skills, .modal-biblioteca) .mono { font-variant-numeric: tabular-nums; }
+:is(.panel-skills, .modal-biblioteca) .nota {
+  font-size: var(--f-sec);
+  color: var(--txt3);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+:is(.panel-skills, .modal-biblioteca) .nota strong { color: var(--txt2); font-weight: 600; }
+:is(.panel-skills, .modal-biblioteca) .aviso-texto { color: var(--atn); }
+
+/* ---------- Botones, pestañas secundarias y chips ---------- */
+:is(.panel-skills, .modal-biblioteca) .b.peligro:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rojo) 22%, transparent);
+  border-color: color-mix(in srgb, var(--rojo) 60%, transparent);
+}
+
+.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b:not(.primario, .fantasma, .peligro) {
+  background: var(--panel);
+  border-color: var(--linea);
+  color: var(--txt2);
+}
+
+.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b:not(.primario, .fantasma, .peligro):hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--linea2);
+  color: var(--txt);
+}
+
+.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b[aria-pressed='true'],
+.panel-skills .pestana-ranking[aria-pressed='true'] {
+  background: var(--prif);
+  color: var(--pri-t);
+  border-color: color-mix(in srgb, var(--pri) 55%, var(--linea));
+  font-weight: 650;
+}
+
+.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b[aria-pressed='true']:hover:not(:disabled),
+.panel-skills .pestana-ranking[aria-pressed='true']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pri) 22%, var(--panel));
+  border-color: var(--pri);
+  color: var(--pri-t);
+}
+
+.panel-skills .cuenta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0 0.36rem;
+  border-radius: var(--r-boton);
+  background: var(--campo);
+  border: 1px solid var(--linea);
+  color: var(--txt3);
+  font-size: var(--f-etiqueta);
+  line-height: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-skills [aria-pressed='true'] .cuenta {
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--pri) 35%, transparent);
+  color: var(--pri-t);
+}
+
+:is(.panel-skills, .modal-biblioteca) .entrada > button {
+  border-radius: var(--r-boton);
+  color: var(--txt3);
+}
+:is(.panel-skills, .modal-biblioteca) .entrada > button:hover {
+  background: var(--hover);
+  color: var(--txt);
+}
+
+.panel-skills select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--txt3) 45%, transparent);
+}
+.panel-skills select:focus-visible {
+  outline: 2px solid var(--focus-line);
+  outline-offset: 1px;
+}
+
+.panel-skills .grupo-confirmar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.25rem;
+  border-radius: var(--r-boton);
+  background: var(--rojof);
+  border: 1px solid color-mix(in srgb, var(--rojo) 35%, transparent);
+}
+
+/* ---------- Bandas de estado (error, aviso, éxito) ---------- */
+:is(.panel-skills, .modal-biblioteca) .banda {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.65rem 0.85rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: var(--r-md);
+}
+
+:is(.panel-skills, .modal-biblioteca) .banda:not(.aviso):not(.exito) {
+  background: color-mix(in srgb, var(--rojof) 55%, var(--panel));
+  border-color: color-mix(in srgb, var(--rojo) 40%, var(--linea));
+}
+
+:is(.panel-skills, .modal-biblioteca) .banda.aviso {
+  background: var(--atnf);
+  border-color: color-mix(in srgb, var(--atn) 35%, var(--linea));
+}
+
+:is(.panel-skills, .modal-biblioteca) .banda.exito {
+  background: var(--okf);
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--linea));
+}
+:is(.panel-skills, .modal-biblioteca) .banda.exito > :is(.ic, svg) { color: var(--ok); }
+:is(.panel-skills, .modal-biblioteca) .banda > :is(.ic, svg) { margin-top: 2px; flex: none; }
+:is(.panel-skills, .modal-biblioteca) .banda .tx { flex: 1 1 14rem; gap: 0.2rem; line-height: 1.45; }
+:is(.panel-skills, .modal-biblioteca) .banda .tx strong { color: var(--txt); font-weight: 650; }
+
+/* ---------- Estados vacíos y carga ---------- */
+.panel-skills div.vacio {
+  width: 100%;
+  margin: 0;
+  padding: 2.25rem 1.5rem;
+  min-height: 13rem;
+  gap: 0.7rem;
+}
+
+.panel-skills div.vacio .circ {
+  background: var(--campo);
+  color: var(--pri-t);
+  border-color: var(--linea);
+  box-shadow: none;
+}
+
+.panel-skills div.vacio.vacio-alerta {
+  border-color: color-mix(in srgb, var(--atn) 40%, var(--linea));
+  background: color-mix(in srgb, var(--atnf) 35%, var(--panel));
+}
+.panel-skills div.vacio.vacio-alerta .circ {
+  background: var(--atnf);
+  border-color: color-mix(in srgb, var(--atn) 45%, transparent);
+  color: var(--atn);
+}
+
+.panel-skills div.vacio.vacio-error {
+  border-color: color-mix(in srgb, var(--rojo) 40%, var(--linea));
+  background: color-mix(in srgb, var(--rojof) 35%, var(--panel));
+}
+.panel-skills div.vacio.vacio-error .circ {
+  background: var(--rojof);
+  border-color: color-mix(in srgb, var(--rojo) 45%, transparent);
+  color: var(--rojo);
+}
+
+.panel-skills .esqueleto.esqueleto-lista { gap: 0.55rem; }
+.panel-skills .esqueleto.esqueleto-lista i {
+  height: 5.25rem;
+  width: 100%;
+  border-radius: var(--r-md);
+  border: 1px solid var(--linea);
+}
+
+.panel-skills .esqueleto.esqueleto-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.65rem;
+}
+.panel-skills .esqueleto.esqueleto-tarjetas i {
+  height: 9rem;
+  width: 100%;
+  border-radius: var(--r-md);
+  border: 1px solid var(--linea);
+}
+
+/* ---------- Tarjetas interactivas y selección ---------- */
+:is(.panel-skills, .modal-biblioteca) .tarjeta-interactiva:hover {
+  background: color-mix(in srgb, var(--hover) 55%, var(--panel));
+  border-color: var(--linea2);
+}
+
+:is(.panel-skills, .modal-biblioteca) .tarjeta-interactiva.activo {
+  background: color-mix(in srgb, var(--pri) 8%, var(--panel));
+  border-color: color-mix(in srgb, var(--pri) 65%, var(--linea));
+  box-shadow: inset 3px 0 0 var(--pri);
+}
+
+:is(.panel-skills, .modal-biblioteca) .tarjeta-interactiva.activo:hover {
+  background: color-mix(in srgb, var(--pri) 13%, var(--panel));
+  border-color: var(--pri);
+}
+
+:is(.panel-skills, .modal-biblioteca) .tarjeta-interactiva:focus-visible {
+  outline: 2px solid var(--focus-line);
+  outline-offset: 2px;
+}
+
+/* ---------- Visor de código con cabecera integrada ---------- */
+:is(.panel-skills, .modal-biblioteca) .marco-codigo {
+  display: grid;
+  min-width: 0;
+  border: 1px solid var(--linea);
+  border-radius: var(--r-sm);
+  background: var(--campo);
+  overflow: hidden;
+}
+
+:is(.panel-skills, .modal-biblioteca) .marco-codigo > :is(.archivo-meta, .codigo-meta) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--linea);
+  background: color-mix(in srgb, var(--panel) 65%, var(--campo));
+  font-size: var(--f-etiqueta);
+  color: var(--txt3);
+}
+
+:is(.panel-skills, .modal-biblioteca) .marco-codigo > pre.codigo {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* ---------- Indicador de desplegables (solo transform) ---------- */
+.panel-skills details > summary.con-flecha {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--r-sm);
+  padding: 0.25rem 0.35rem;
+  margin-left: -0.35rem;
+}
+.panel-skills details > summary.con-flecha::-webkit-details-marker { display: none; }
+.panel-skills details > summary.con-flecha::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--t-rapido) var(--e-out);
+  opacity: 0.75;
+}
+.panel-skills details[open] > summary.con-flecha::before { transform: rotate(45deg); }
+.panel-skills details > summary.con-flecha:hover { background: var(--hover); color: var(--txt); }
+
+/* ---------- Modales compartidos de la Biblioteca ---------- */
+.modal-biblioteca {
+  margin: auto;
+  padding: 0;
+  max-height: calc(100dvh - 2rem);
+  color: var(--txt);
+  background: var(--panel);
+  border: 1px solid var(--linea2);
+  border-radius: var(--r-dialogo);
+  box-shadow: var(--sombra-panel);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.modal-biblioteca::backdrop { background: color-mix(in srgb, var(--bg) 74%, transparent); }
+
+.modal-biblioteca .cabecera,
+.modal-biblioteca .pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.95rem 1.2rem;
+  background: var(--panel);
+}
+.modal-biblioteca .cabecera { border-bottom: 1px solid var(--linea); align-items: start; }
+.modal-biblioteca .pie {
+  border-top: 1px solid var(--linea);
+  background: color-mix(in srgb, var(--campo) 45%, var(--panel));
+}
+
+.modal-biblioteca .contenido {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1.2rem;
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+}
+.modal-biblioteca .ficha > div { display: grid; gap: 0.15rem; min-width: 0; }
+.modal-biblioteca :is(.casilla, .casilla-caution) input[type='checkbox'] { margin-top: 2px; }
+
+@media (max-width: 640px) {
+  dialog.modal-biblioteca.modal-biblioteca {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+    border-radius: var(--r-md);
+  }
+  .modal-biblioteca :is(.cabecera, .pie, .contenido) { padding: 0.8rem 0.9rem; }
+  .modal-biblioteca .acciones-pie { width: 100%; justify-content: flex-end; }
+}
+
+/* ---------- Distribución lista + detalle ---------- */
+.panel-skills .cuerpo {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+  align-items: start;
+}
+.panel-skills .cuerpo.con-detalle {
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 29.5rem);
+}
+
+/* ---------- Adaptación a ventana angosta ---------- */
+@container biblioteca (max-width: 860px) {
+  .panel-skills .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); }
+  .panel-skills .cuerpo.con-detalle > :not(.columna-lista) { order: -1; }
+}
+
+@media (max-width: 960px) {
+  .panel-skills .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); }
+  .panel-skills .cuerpo.con-detalle > :not(.columna-lista) { order: -1; }
+}
+
+@container ventana (max-width: 600px) {
+  .panel-skills { gap: 0.8rem; }
+}
+
+@container biblioteca (max-width: 560px) {
+  .panel-skills div.vacio { padding: 1.5rem 1rem; min-height: 10.5rem; }
+  .panel-skills .banda { padding: 0.7rem 0.8rem; }
+}

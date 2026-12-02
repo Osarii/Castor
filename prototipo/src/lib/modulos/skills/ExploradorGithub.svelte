@@ -73,7 +73,7 @@
   });
 </script>
 
-<section class="github" aria-label="Explorador de GitHub">
+<section class="github" aria-label="Explorador de GitHub" in:suave={{ soloOpacidad: true }}>
   <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
       <p>
@@ -167,10 +167,10 @@
   {/if}
 
   {#if cargando && !resultado}
-    <div class="esqueleto" role="status" aria-label="Consultando GitHub"><i></i><i></i><i></i><i></i></div>
+    <div class="esqueleto esqueleto-tarjetas" role="status" aria-label="Consultando GitHub"><i></i><i></i><i></i><i></i></div>
   {:else if resultado}
     {#if !resultado.repos.length}
-      <div class="vacio tarjeta">
+      <div class="vacio tarjeta" in:suave>
         <div class="circ"><Icono nombre="buscar" /></div>
         <strong>Sin repositorios encontrados</strong>
         <p>No se encontraron repositorios públicos para esta consulta.</p>
@@ -192,14 +192,22 @@
               <div><dt>Creado</dt><dd>{fecha(repo.creado)}</dd></div>
               <div><dt>Último cambio</dt><dd>{fecha(repo.actualizado)}</dd></div>
             </dl>
-            <button type="button" class="b chico abrir" onclick={() => abrir(repo)} aria-label={`Abrir ${repo.autor}/${repo.nombre} en el navegador`}>
-              <Icono nombre="globo" />
-              Abrir repositorio
-            </button>
+            <div class="repo-pie">
+              <button type="button" class="b chico abrir" onclick={() => abrir(repo)} aria-label={`Abrir ${repo.autor}/${repo.nombre} en el navegador`}>
+                <Icono nombre="globo" />
+                Abrir repositorio
+              </button>
+            </div>
           </article>
         {/each}
       </div>
     {/if}
+  {:else if vista === 'busqueda' && !error}
+    <div class="vacio tarjeta" in:suave>
+      <div class="circ"><Icono nombre="globo" /></div>
+      <strong>Busca en repositorios públicos de GitHub</strong>
+      <p>Escribe palabras clave arriba y pulsa Buscar para consultar hasta 30 repositorios públicos.</p>
+    </div>
   {/if}
 </section>
 
@@ -208,24 +216,28 @@
   h3, p, dl, dd { margin: 0; }
   h3 { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
   p { color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); }
   .resumen-fuente { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.75rem 0.95rem; }
-  .meta-fuente { display: grid; gap: 0.2rem; min-width: 0; flex: 1 1 20rem; }
+  .meta-fuente { display: grid; gap: 0.2rem; min-width: 0; flex: 1 1 18rem; }
   .vistas { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .vistas [aria-pressed='true'] { background: var(--sel); color: var(--pri-t); border-color: var(--pri); }
   .categoria-campo { max-width: 20rem; }
   .categoria-campo select { height: 36px; width: 100%; }
   .busqueda { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: end; }
   .busqueda .campo { flex: 1 1 16rem; }
   .repositorios { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.7rem; }
   .repo-card { display: flex; flex-direction: column; gap: 0.65rem; padding: 0.9rem 1rem; min-width: 0; }
-  .repo-card:hover { background: var(--hover); border-color: var(--linea2); }
-  .repo-top { display: flex; align-items: start; justify-content: space-between; gap: 0.5rem; }
-  .repo-titulos { display: grid; gap: 0.15rem; min-width: 0; }
+  .repo-card:hover { border-color: var(--linea2); }
+  .repo-top { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.45rem 0.55rem; }
+  .repo-titulos { display: grid; gap: 0.15rem; min-width: 0; flex: 1 1 11rem; }
   .autor { font-size: var(--f-etiqueta); color: var(--txt3); overflow-wrap: anywhere; }
   .desc { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
-  .meta { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; font-size: var(--f-sec); }
-  dt { color: var(--txt3); }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: 0.45rem 0.75rem; font-size: var(--f-sec); }
+  .meta > div { display: grid; gap: 0.1rem; min-width: 0; }
+  dt { font-size: var(--f-etiqueta); color: var(--txt3); }
   dd { color: var(--txt); font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-  .abrir { align-self: start; margin-top: auto; }
+  .repo-pie { margin-top: auto; padding-top: 0.55rem; border-top: 1px solid color-mix(in srgb, var(--linea) 65%, transparent); }
+  @container biblioteca (max-width: 520px) {
+    .categoria-campo { max-width: none; }
+    .busqueda > button { width: 100%; }
+    .repo-card { padding: 0.75rem 0.85rem; }
+  }
 </style>

@@ -62,7 +62,7 @@
   );
 </script>
 
-<aside class="detalle-instalado tarjeta" aria-label="Detalle del elemento instalado">
+<aside class="detalle-instalado tarjeta" aria-label="Detalle del elemento instalado" in:suave>
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if elemento}
@@ -97,7 +97,7 @@
       <button type="button" class="b chico" onclick={alReintentar}>Reintentar</button>
     </div>
   {:else if detalle && elemento}
-    <section class="bloque integridad" aria-label="Integridad y fijación">
+    <section class="integridad" class:alerta={!todosIntegros} aria-label="Integridad y fijación">
       <div class="linea-integridad">
         <Icono nombre={todosIntegros ? 'escudo' : 'alerta'} />
         <strong>Integridad local</strong>
@@ -151,22 +151,24 @@
         </button>
 
         {#if confirmandoQuitar}
-          <button
-            type="button"
-            class="b chico peligro"
-            disabled={quitando}
-            onclick={() => alQuitar(elemento.id)}
-          >
-            {quitando ? 'Quitando…' : 'Confirmar quitar'}
-          </button>
-          <button
-            type="button"
-            class="b chico fantasma"
-            disabled={quitando}
-            onclick={() => { confirmandoQuitar = false; }}
-          >
-            Cancelar
-          </button>
+          <span class="grupo-confirmar" in:suave>
+            <button
+              type="button"
+              class="b chico peligro"
+              disabled={quitando}
+              onclick={() => alQuitar(elemento.id)}
+            >
+              {quitando ? 'Quitando…' : 'Confirmar quitar'}
+            </button>
+            <button
+              type="button"
+              class="b chico fantasma"
+              disabled={quitando}
+              onclick={() => { confirmandoQuitar = false; }}
+            >
+              Cancelar
+            </button>
+          </span>
         {:else}
           <button
             type="button"
@@ -201,92 +203,47 @@
       {/if}
 
       {#if archivoActual}
-        <div class="archivo-meta mono">
-          <span>{archivoActual.rutaRelativa}</span>
-          <span>{formatearBytes(archivoActual.bytes)}</span>
-          <span title={archivoActual.sha256}>sha256:{formatearShaCorto(archivoActual.sha256)}</span>
-          <span class={`pil ${archivoActual.integro ? 'trabajando' : 'error'}`}>
-            {archivoActual.integro ? 'Íntegro' : 'Modificado localmente'}
-          </span>
+        <div class="marco-codigo">
+          <div class="archivo-meta mono">
+            <span>{archivoActual.rutaRelativa}</span>
+            <span>{formatearBytes(archivoActual.bytes)}</span>
+            <span title={archivoActual.sha256}>sha256:{formatearShaCorto(archivoActual.sha256)}</span>
+            <span class={`pil ${archivoActual.integro ? 'trabajando' : 'error'}`}>
+              {archivoActual.integro ? 'Íntegro' : 'Modificado localmente'}
+            </span>
+          </div>
+          <pre class="codigo"><code>{archivoActual.contenido}</code></pre>
         </div>
-        <pre class="codigo"><code>{archivoActual.contenido}</code></pre>
       {/if}
     </section>
   {/if}
 </aside>
 
 <style>
-  .detalle-instalado {
-    display: grid;
-    gap: 0.875rem;
-    padding: 1rem;
-    align-content: start;
-    min-width: 0;
-  }
-  .cabecera {
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
+  .detalle-instalado { display: grid; gap: 0.875rem; padding: 1rem; align-content: start; min-width: 0; }
+  .cabecera { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; }
   .titulo-grupo { display: grid; gap: 0.35rem; min-width: 0; }
   .etiquetas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   h3, h4, p, dl, dd { margin: 0; }
-  h3 { font-size: 1.0625rem; overflow-wrap: anywhere; }
+  h3 { font-size: 1.0625rem; font-weight: 650; overflow-wrap: anywhere; }
   h4 { font-size: var(--f-base); font-weight: 650; }
-  .ruta { color: var(--txt3); overflow-wrap: anywhere; }
-  .bloque {
-    display: grid;
-    gap: 0.6rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--linea);
-    min-width: 0;
-  }
-  .integridad {
-    padding: 0.75rem;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--campo);
-  }
-  .linea-integridad {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .metadatos {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-    gap: 0.5rem 0.75rem;
-    font-size: var(--f-sec);
-  }
-  dt { color: var(--txt3); }
-  dd { color: var(--txt); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-  .acciones, .selector-archivos, .archivo-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-  }
-  .selector-archivos [aria-pressed='true'] {
-    background: var(--sel);
-    color: var(--pri-t);
-    border-color: var(--pri);
-  }
-  .archivo-meta { font-size: var(--f-etiqueta); color: var(--txt3); }
+  .ruta { font-size: var(--f-etiqueta); color: var(--txt3); overflow-wrap: anywhere; }
+  .bloque { display: grid; gap: 0.6rem; padding-top: 0.75rem; border-top: 1px solid var(--linea); min-width: 0; }
+  .integridad { display: grid; gap: 0.55rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); min-width: 0; }
+  .integridad.alerta { border-color: color-mix(in srgb, var(--rojo) 45%, var(--linea)); background: var(--rojof); }
+  .linea-integridad { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+  .linea-integridad :global(.ic) { color: var(--ok); flex: none; }
+  .integridad.alerta .linea-integridad :global(.ic) { color: var(--rojo); }
+  .metadatos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 0.5rem 0.75rem; font-size: var(--f-sec); }
+  .metadatos > div { display: grid; gap: 0.15rem; min-width: 0; }
+  dt { font-size: var(--f-etiqueta); color: var(--txt3); }
+  dd { color: var(--txt); font-weight: 550; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .acciones, .selector-archivos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+  .selector-archivos .b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .codigo {
-    margin: 0;
-    padding: 0.75rem;
-    max-height: 22rem;
-    overflow: auto;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--campo);
-    color: var(--txt);
-    font: 400 0.75rem/1.5 var(--mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    user-select: text;
+    margin: 0; padding: 0.75rem; max-height: 22rem; overflow: auto;
+    color: var(--txt); font: 400 0.75rem/1.5 var(--mono);
+    white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
   }
-  .nota { font-size: var(--f-sec); color: var(--txt3); line-height: 1.45; }
+  @container biblioteca (max-width: 520px) { .detalle-instalado { padding: 0.85rem; } }
 </style>

@@ -35,7 +35,7 @@
 <li>
   <button
     type="button"
-    class="empresa-card tarjeta"
+    class="empresa-card tarjeta tarjeta-interactiva"
     class:activo={activa}
     aria-current={activa ? 'true' : undefined}
     onclick={() => alSeleccionar(empresa.slug)}
@@ -99,19 +99,14 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 168px;
   }
-  .empresa-card:hover { background: var(--hover); border-color: var(--linea2); }
-  .empresa-card.activo {
-    background: var(--sel);
-    border-color: var(--pri);
-    box-shadow: inset 3px 0 0 var(--pri);
-  }
   .card-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: start;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.45rem 0.6rem;
   }
-  .identidad { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+  .identidad { display: flex; align-items: center; gap: 0.65rem; min-width: 0; flex: 1 1 11rem; }
   .monograma {
     display: grid;
     place-items: center;
@@ -124,9 +119,9 @@
     color: var(--txt2);
     font: 700 0.8125rem var(--mono);
   }
-  .monograma.oficial { background: var(--okf); border-color: var(--ok); color: var(--ok); }
+  .monograma.oficial { background: var(--okf); border-color: color-mix(in srgb, var(--ok) 55%, var(--linea)); color: var(--ok); }
   .nombre-grupo { display: grid; gap: 0.1rem; min-width: 0; }
-  .nombre-grupo strong { font-size: 0.9375rem; overflow-wrap: anywhere; }
+  .nombre-grupo strong { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
   .slug { font-size: var(--f-etiqueta); color: var(--txt3); overflow-wrap: anywhere; }
   .desc {
     font-size: var(--f-base);
@@ -156,8 +151,12 @@
   }
   .estado-comp {
     margin-top: auto;
-    padding-top: 0.2rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid color-mix(in srgb, var(--linea) 65%, transparent);
     font-size: var(--f-etiqueta);
     color: var(--txt3);
+  }
+  @container biblioteca (max-width: 480px) {
+    .empresa-card { padding: 0.75rem 0.85rem; }
   }
 </style>

@@ -122,13 +122,13 @@
   .caja-estado {
     display: grid;
     gap: 0.5rem;
-    padding: 0.75rem;
+    padding: 0.75rem 0.85rem;
     border: 1px solid var(--linea);
     border-radius: var(--r-sm);
     background: var(--campo);
   }
   .caja-estado.instalado {
-    border-color: var(--ok);
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--linea));
     background: var(--okf);
   }
   .linea-titulo {
@@ -138,6 +138,13 @@
     gap: 0.45rem;
     font-size: var(--f-base);
     color: var(--txt);
+  }
+  .linea-titulo :global(.ic) {
+    color: var(--pri-t);
+    flex: none;
+  }
+  .caja-estado.instalado .linea-titulo :global(.ic) {
+    color: var(--ok);
   }
   .acciones {
     display: flex;

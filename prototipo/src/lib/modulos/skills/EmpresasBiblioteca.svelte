@@ -188,7 +188,7 @@
   </ul>
 {/snippet}
 
-<section class="empresas" aria-label="Colecciones por empresa">
+<section class="empresas" aria-label="Colecciones por empresa" in:suave={{ soloOpacidad: true }}>
   <BannerFuenteRankings
     {metadatos}
     {resumenExtra}
@@ -248,7 +248,7 @@
 
   {#if error && !respuesta}
     {#if falloSinRed}
-      <div class="vacio tarjeta" role="alert" transition:suave|global>
+      <div class="vacio tarjeta vacio-alerta" role="alert" transition:suave|global>
         <div class="circ"><Icono nombre="wifi" /></div>
         <strong>Sin conexión y sin caché local</strong>
         <p>{error}</p>
@@ -282,7 +282,7 @@
   {/if}
 
   {#if cargando && !respuesta}
-    <div class="esqueleto" role="status" aria-label="Cargando empresas">
+    <div class="esqueleto esqueleto-tarjetas" role="status" aria-label="Cargando empresas">
       <i></i><i></i><i></i><i></i>
     </div>
   {:else if respuesta}
@@ -303,14 +303,14 @@
     <div class="cuerpo" class:con-detalle={empresaSlug !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta">
+          <div class="vacio tarjeta" in:suave>
             <div class="circ"><Icono nombre="maletin" /></div>
             <strong>No hay empresas disponibles</strong>
             <p>La fuente no informó colecciones por empresa en este corte.</p>
             <button type="button" class="b chico" onclick={() => cargarEmpresas(true)}>Actualizar</button>
           </div>
         {:else if filtradas.length === 0}
-          <div class="vacio tarjeta">
+          <div class="vacio tarjeta" in:suave>
             <div class="circ"><Icono nombre="buscar" /></div>
             <strong>No hay empresas que coincidan</strong>
             <p>Prueba cambiando el texto de búsqueda o el filtro de origen.</p>
@@ -374,15 +374,10 @@
   .empresas { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   h3, p { margin: 0; }
   .origenes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .origenes [aria-pressed='true'] { background: var(--sel); color: var(--pri-t); border-color: var(--pri); }
-  .cuenta { color: var(--txt3); font-size: var(--f-etiqueta); }
   .controles { display: grid; grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr); gap: 0.65rem; align-items: end; }
   .controles select { height: 36px; width: 100%; }
   .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); line-height: 1.45; }
-  .cuerpo { display: grid; gap: 0.875rem; min-width: 0; align-items: start; }
-  .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr) minmax(20rem, 29rem); }
   .columna-lista { display: grid; gap: 1rem; min-width: 0; }
   .grupo-empresas { display: grid; gap: 0.55rem; min-width: 0; }
   .grupo-cabecera { display: flex; align-items: center; gap: 0.5rem; }
@@ -390,5 +385,6 @@
   .grid-empresas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.65rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
   .panel-elemento { display: grid; gap: 0.5rem; min-width: 0; }
   .volver { justify-self: start; }
-  @media (max-width: 960px) { .cuerpo.con-detalle, .controles { grid-template-columns: minmax(0, 1fr); } }
+  @container biblioteca (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } }
 </style>

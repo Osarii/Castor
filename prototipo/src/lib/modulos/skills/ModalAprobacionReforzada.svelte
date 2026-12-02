@@ -117,7 +117,7 @@
 </script>
 
 <dialog
-  class="modal-reforzado tarjeta"
+  class="modal-reforzado modal-biblioteca tarjeta"
   use:modalNativo
   transition:suave|global
   aria-modal="true"
@@ -205,8 +205,13 @@
 
     <section class="visor-seccion" aria-label="Revisión obligatoria de archivos">
       <div class="visor-cabecera">
-        <div>
-          <h4>Todos los archivos ({progreso.revisados}/{progreso.total} revisados)</h4>
+        <div class="visor-titulo">
+          <div class="visor-titulo-linea">
+            <h4>Todos los archivos</h4>
+            <span class={`pil mono ${progreso.completo ? 'trabajando' : 'necesita'}`}>
+              {progreso.revisados}/{progreso.total} revisados
+            </span>
+          </div>
           <p class="nota">Debes inspeccionar todos los archivos fijados antes de guardar.</p>
         </div>
         {#if !progreso.completo && progreso.siguientePendiente}
@@ -225,7 +230,7 @@
             <li>
               <button
                 type="button"
-                class="item-archivo"
+                class="item-archivo tarjeta-interactiva"
                 class:activo={archivoActual?.rutaRelativa === arch.rutaRelativa}
                 aria-current={archivoActual?.rutaRelativa === arch.rutaRelativa ? 'true' : undefined}
                 onclick={() => seleccionarArchivo(arch.rutaRelativa)}
@@ -249,7 +254,7 @@
         </ul>
 
         {#if archivoActual}
-          <div class="panel-codigo">
+          <div class="marco-codigo">
             <div class="codigo-meta mono">
               <span>{archivoActual.rutaRelativa}</span>
               <span>{formatearBytes(archivoActual.bytes)}</span>
@@ -292,43 +297,32 @@
 </dialog>
 
 <style>
-  .modal-reforzado {
-    width: min(68rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0;
-    color: var(--txt); background: var(--panel); border: 1px solid var(--linea);
-    border-radius: var(--r-dialogo); box-shadow: var(--sombra-panel);
-    display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
-  }
-  .modal-reforzado::backdrop { background: color-mix(in srgb, var(--bg) 72%, transparent); }
-  .cabecera, .pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--panel); }
-  .cabecera { border-bottom: 1px solid var(--linea); align-items: start; }
-  .pie { border-top: 1px solid var(--linea); }
+  .modal-reforzado { width: min(68rem, calc(100vw - 2rem)); }
   .titulos { display: grid; gap: 0.35rem; min-width: 0; flex: 1; }
   .etiquetas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   h3, h4, p, dl, dd, ul { margin: 0; }
-  h3 { font-size: var(--f-dialogo); overflow-wrap: anywhere; }
+  h3 { font-size: var(--f-dialogo); font-weight: 650; overflow-wrap: anywhere; }
   h4 { font-size: var(--f-base); font-weight: 650; }
-  .contenido { overflow: auto; padding: 1rem 1.25rem; display: grid; gap: 0.85rem; align-content: start; }
-  .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0.5rem 0.9rem; padding: 0.7rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); }
-  dt { color: var(--txt3); }
+  .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0.5rem 0.9rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); }
+  dt { font-size: var(--f-etiqueta); color: var(--txt3); }
   dd { color: var(--txt); font-weight: 600; overflow-wrap: anywhere; }
   .visor-seccion { display: grid; gap: 0.55rem; min-width: 0; }
   .visor-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .visor-titulo { display: grid; gap: 0.2rem; }
+  .visor-titulo-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
   .visor-grid { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); gap: 0.75rem; min-width: 0; align-items: start; }
   .lista-archivos { display: grid; gap: 0.4rem; list-style: none; padding: 0; max-height: 18rem; overflow: auto; }
   .item-archivo { display: grid; gap: 0.25rem; width: 100%; padding: 0.55rem 0.65rem; text-align: left; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); color: var(--txt); }
-  .item-archivo:hover { background: var(--hover); border-color: var(--linea2); }
-  .item-archivo.activo { background: var(--sel); border-color: var(--pri); box-shadow: inset 3px 0 0 var(--pri); }
   .item-top, .item-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
   .item-meta { font-size: var(--f-etiqueta); color: var(--txt3); }
   .ruta { overflow-wrap: anywhere; font-size: var(--f-sec); }
-  .panel-codigo { display: grid; gap: 0.35rem; min-width: 0; }
-  .codigo-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; font-size: var(--f-etiqueta); color: var(--txt3); }
-  .codigo { margin: 0; padding: 0.7rem; max-height: 18rem; overflow: auto; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); color: var(--txt); font: 400 0.75rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .codigo { padding: 0.7rem; max-height: 18rem; overflow: auto; color: var(--txt); font: 400 0.75rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: pointer; }
-  .caja-confirmacion { padding: 0.75rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); font-weight: 550; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); line-height: 1.45; }
-  .nota strong { color: var(--txt2); }
-  .aviso-texto { color: var(--atn); }
+  .caja-confirmacion { padding: 0.75rem 0.85rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); font-weight: 550; }
+  .caja-confirmacion:has(input:checked) { border-color: color-mix(in srgb, var(--pri) 55%, var(--linea)); background: var(--prif); }
   .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  @media (max-width: 820px) { .visor-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 820px) {
+    .visor-grid { grid-template-columns: minmax(0, 1fr); }
+    .lista-archivos { max-height: 11rem; }
+  }
 </style>

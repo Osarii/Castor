@@ -97,7 +97,7 @@
   }
 </script>
 
-<aside class="detalle-empresa tarjeta" aria-label="Detalle de empresa">
+<aside class="detalle-empresa tarjeta" aria-label="Detalle de empresa" in:suave>
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if empresa && insigniaOrigen}
@@ -147,7 +147,7 @@
       <p class="nota" role="status">Actualizando datos de la empresa…</p>
     {/if}
 
-    <section class="bloque origen" aria-label="Origen y fuente del dato">
+    <section class="origen" aria-label="Origen y fuente del dato">
       <p class="detalle-origen">{insigniaOrigen.detalle}</p>
       <p class="nota">
         Fuente: <strong class="mono">{metadatos.nombreFuente}</strong> · Fecha del dato:
@@ -205,7 +205,7 @@
           {/if}
         </div>
         {#if errorEnlace}
-          <p class="ayuda mal" role="alert">{errorEnlace}</p>
+          <p class="ayuda mal" role="alert" transition:suave|global>{errorEnlace}</p>
         {/if}
       {/if}
     </section>
@@ -241,7 +241,7 @@
             <li>
               <button
                 type="button"
-                class="item-comp"
+                class="item-comp tarjeta-interactiva"
                 class:activo={elementoActivoId === comp.id}
                 aria-current={elementoActivoId === comp.id ? 'true' : undefined}
                 onclick={() => alSeleccionarComponente(comp.id)}
@@ -268,7 +268,7 @@
 
       {#if detalle.componentesNoResueltos.length > 0}
         <details use:plegable class="no-resueltos">
-          <summary>
+          <summary class="con-flecha">
             Referencias sin coincidencia exacta ({detalle.componentesNoResueltos.length})
           </summary>
           <ul>
@@ -289,25 +289,23 @@
   .identidad { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
   .monograma {
     display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none;
-    border-radius: var(--r-sm); background: var(--hover); border: 1px solid var(--linea);
+    border-radius: var(--r-sm); background: var(--campo); border: 1px solid var(--linea);
     color: var(--txt2); font: 700 0.875rem var(--mono);
   }
-  .monograma.oficial { background: var(--okf); border-color: var(--ok); color: var(--ok); }
+  .monograma.oficial { background: var(--okf); border-color: color-mix(in srgb, var(--ok) 55%, var(--linea)); color: var(--ok); }
   .titulos { display: grid; gap: 0.25rem; min-width: 0; }
   .etiquetas { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
   .slug { font-size: var(--f-etiqueta); color: var(--txt3); }
   h3, h4, p, dl, dd, ul { margin: 0; }
-  h3 { font-size: 1.0625rem; overflow-wrap: anywhere; }
+  h3 { font-size: 1.0625rem; font-weight: 650; overflow-wrap: anywhere; }
   h4 { font-size: var(--f-base); font-weight: 650; }
   .bloque { display: grid; gap: 0.55rem; padding-top: 0.75rem; border-top: 1px solid var(--linea); min-width: 0; }
-  .origen { padding: 0.7rem 0.8rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); }
+  .origen { display: grid; gap: 0.45rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); min-width: 0; }
   .detalle-origen { font-size: var(--f-sec); color: var(--txt); line-height: 1.45; }
   .descripcion { color: var(--txt); line-height: 1.55; overflow-wrap: anywhere; }
-  .metricas {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-    gap: 0.5rem 0.75rem; font-size: var(--f-sec);
-  }
-  dt { color: var(--txt3); }
+  .metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 0.5rem 0.75rem; font-size: var(--f-sec); }
+  .metricas > div { display: grid; gap: 0.15rem; min-width: 0; }
+  dt { font-size: var(--f-etiqueta); color: var(--txt3); }
   dd { color: var(--txt); font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .enlaces { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .comp-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem; }
@@ -316,15 +314,11 @@
     display: grid; gap: 0.3rem; width: 100%; padding: 0.65rem 0.75rem; text-align: left;
     border-radius: var(--r-sm); border: 1px solid var(--linea); background: var(--campo); color: var(--txt);
   }
-  .item-comp:hover { background: var(--hover); border-color: var(--linea2); }
-  .item-comp.activo { background: var(--sel); border-color: var(--pri); box-shadow: inset 3px 0 0 var(--pri); }
   .item-comp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
-  .item-comp-top strong { font-size: var(--f-base); overflow-wrap: anywhere; }
+  .item-comp-top strong { font-size: var(--f-base); font-weight: 650; overflow-wrap: anywhere; }
   .item-comp-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.7rem; font-size: var(--f-etiqueta); color: var(--txt3); }
   .no-resueltos { font-size: var(--f-sec); color: var(--txt2); }
-  .no-resueltos summary { cursor: pointer; color: var(--txt3); }
+  .no-resueltos summary { color: var(--txt3); font-weight: 550; }
   .no-resueltos ul { padding-left: 1.1rem; margin-top: 0.35rem; display: grid; gap: 0.2rem; max-height: 8rem; overflow: auto; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); line-height: 1.45; }
-  .nota strong { color: var(--txt2); font-weight: 600; }
-  .aviso-texto { color: var(--atn); }
+  @container biblioteca (max-width: 520px) { .detalle-empresa { padding: 0.85rem; } }
 </style>

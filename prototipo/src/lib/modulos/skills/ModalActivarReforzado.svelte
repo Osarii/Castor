@@ -98,7 +98,7 @@
 </script>
 
 <dialog
-  class="modal-activar tarjeta"
+  class="modal-activar modal-biblioteca tarjeta"
   use:modalNativo
   transition:suave|global
   aria-modal="true"
@@ -138,7 +138,7 @@
     <ResumenAnalisisReforzado analisis={elemento.analisis} compacto />
 
     {#if paso === 1}
-      <section class="paso-bloque" aria-label="Primera confirmación">
+      <section class="paso-bloque" aria-label="Primera confirmación" in:suave>
         <h4>1. Primera confirmación obligatoria</h4>
         <label class="casilla">
           <input type="checkbox" bind:checked={confEjecucionRed} disabled={activando || !elemento.analisis.tieneContenidoActivable} />
@@ -153,7 +153,7 @@
         </label>
       </section>
     {:else}
-      <section class="paso-bloque segunda" aria-label="Segunda confirmación definitiva">
+      <section class="paso-bloque segunda" aria-label="Segunda confirmación definitiva" in:suave>
         <h4>2. Segunda confirmación definitiva</h4>
         <p class="nota">
           Al confirmar, Quimera volverá a verificar la huella <span class="mono">{formatearShaCorto(elemento.sha256Total)}</span>
@@ -218,31 +218,20 @@
 </dialog>
 
 <style>
-  .modal-activar {
-    width: min(56rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0;
-    color: var(--txt); background: var(--panel); border: 1px solid var(--linea);
-    border-radius: var(--r-dialogo); box-shadow: var(--sombra-panel);
-    display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
-  }
-  .modal-activar::backdrop { background: color-mix(in srgb, var(--bg) 72%, transparent); }
-  .cabecera, .pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.25rem; background: var(--panel); }
-  .cabecera { border-bottom: 1px solid var(--linea); align-items: start; }
-  .pie { border-top: 1px solid var(--linea); }
+  .modal-activar { width: min(56rem, calc(100vw - 2rem)); }
   .titulos { display: grid; gap: 0.3rem; min-width: 0; flex: 1; }
   .etiquetas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   h3, h4, p { margin: 0; }
-  h3 { font-size: var(--f-dialogo); overflow-wrap: anywhere; }
+  h3 { font-size: var(--f-dialogo); font-weight: 650; overflow-wrap: anywhere; }
   h4 { font-size: var(--f-base); font-weight: 650; }
-  .contenido { overflow: auto; padding: 1rem 1.25rem; display: grid; gap: 0.85rem; align-content: start; }
   .pasos-ind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
-  .pasos-ind li { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.7rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); color: var(--txt3); font-size: var(--f-sec); font-weight: 550; }
-  .pasos-ind li.actual { background: var(--sel); border-color: var(--pri); color: var(--pri-t); }
-  .pasos-ind li.hecho { background: var(--okf); border-color: var(--ok); color: var(--ok); }
+  .pasos-ind li { display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); color: var(--txt3); font-size: var(--f-sec); font-weight: 550; }
+  .pasos-ind li.actual { background: var(--prif); border-color: color-mix(in srgb, var(--pri) 55%, var(--linea)); color: var(--pri-t); font-weight: 650; }
+  .pasos-ind li.hecho { background: var(--okf); border-color: color-mix(in srgb, var(--ok) 45%, var(--linea)); color: var(--ok); }
   .pasos-ind .num { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: var(--r-boton); border: 1px solid currentColor; font-size: var(--f-etiqueta); flex: none; }
-  .paso-bloque { display: grid; gap: 0.65rem; padding: 0.85rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); }
-  .paso-bloque.segunda { border-color: var(--pri); }
+  .paso-bloque { display: grid; gap: 0.65rem; padding: 0.85rem 0.95rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); }
+  .paso-bloque.segunda { border-color: color-mix(in srgb, var(--pri) 65%, var(--linea)); }
   .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: pointer; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); line-height: 1.45; }
-  .nota strong { color: var(--txt2); }
   .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  @media (max-width: 560px) { .pasos-ind { grid-template-columns: minmax(0, 1fr); } }
 </style>

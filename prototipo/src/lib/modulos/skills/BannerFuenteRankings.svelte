@@ -147,4 +147,7 @@
     color: var(--txt3);
     line-height: 1.45;
   }
+  @container biblioteca (max-width: 520px) {
+    .resumen-fuente { padding: 0.65rem 0.8rem; }
+  }
 </style>

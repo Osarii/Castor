@@ -149,8 +149,11 @@
   .bloque-dato { display: grid; gap: 0.45rem; padding: 0.7rem 0.8rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); align-content: start; min-width: 0; }
   .bloque-dato.peligro { border-color: color-mix(in srgb, var(--rojo) 45%, var(--linea)); background: var(--rojof); }
   .cab { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: var(--f-base); color: var(--txt); }
-  .lista-items { display: grid; gap: 0.45rem; list-style: none; margin: 0; padding: 0; font-size: var(--f-sec); color: var(--txt2); }
+  .cab :global(.ic) { color: var(--txt3); flex: none; }
+  .bloque-dato.peligro .cab :global(.ic) { color: var(--rojo); }
+  .lista-items { display: grid; gap: 0.5rem; list-style: none; margin: 0; padding: 0; font-size: var(--f-sec); color: var(--txt2); }
   .lista-items li { display: grid; gap: 0.25rem; min-width: 0; }
+  .lista-items li + li { padding-top: 0.5rem; border-top: 1px solid color-mix(in srgb, var(--linea) 65%, transparent); }
   .linea-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
   .destino { color: var(--txt); overflow-wrap: anywhere; }
   .cmd { margin: 0; padding: 0.45rem 0.6rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--panel); color: var(--txt); font: 400 0.75rem/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

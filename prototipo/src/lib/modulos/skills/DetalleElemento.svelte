@@ -108,7 +108,7 @@
   );
 </script>
 
-<aside class="detalle tarjeta" aria-label="Detalle del elemento">
+<aside class="detalle tarjeta" aria-label="Detalle del elemento" in:suave>
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if detalle}
@@ -123,7 +123,7 @@
         <h3>Detalle</h3>
       {/if}
     </div>
-    <button class="b chico fantasma" onclick={alCerrar} aria-label="Cerrar detalle">
+    <button type="button" class="b chico fantasma" onclick={alCerrar} aria-label="Cerrar detalle">
       <Icono nombre="cerrar" />
       Cerrar
     </button>
@@ -140,11 +140,16 @@
         <strong>No se pudo cargar el detalle</strong>
         <span>{errorDetalle}</span>
       </div>
-      <button class="b chico" onclick={alReintentarDetalle}>Reintentar</button>
+      <button type="button" class="b chico" onclick={alReintentarDetalle}>Reintentar</button>
     </div>
   {:else if detalle}
     {@const idDetalle = detalle.id}
-    <section class="bloque seguridad" aria-label="Revisión de seguridad">
+    <section
+      class="seguridad"
+      class:bloqueado={seguridad.bloqueado}
+      class:precaucion={seguridad.clase === 'necesita'}
+      aria-label="Revisión de seguridad"
+    >
       <div class="seg-linea">
         <Icono nombre="escudo" />
         <strong>Revisión de seguridad</strong>
@@ -225,6 +230,7 @@
         </div>
         {#if archivoActivo}
           <button
+            type="button"
             class="b chico"
             disabled={cargandoArchivo}
             onclick={() => cargarArchivo(idDetalle, archivoActivo, true)}
@@ -239,6 +245,7 @@
         <nav class="selector-archivos" aria-label="Seleccionar archivo">
           {#each detalle.archivos as archivo (archivo.rutaRepo)}
             <button
+              type="button"
               class="b chico"
               aria-pressed={archivoActivo === archivo.rutaRepo}
               onclick={() => seleccionarArchivo(archivo.rutaRepo)}
@@ -260,188 +267,81 @@
             <strong>No se pudo leer el archivo</strong>
             <span>{errorArchivo}</span>
           </div>
-          <button class="b chico" onclick={() => cargarArchivo(idDetalle, archivoActivo, true)}>
+          <button type="button" class="b chico" onclick={() => cargarArchivo(idDetalle, archivoActivo, true)}>
             Reintentar
           </button>
         </div>
       {:else if archivoCargado}
-        <div class="archivo-meta">
-          <span class="mono">{archivoCargado.rutaRepo}</span>
-          <span class="mono">{formatearBytes(archivoCargado.bytes)}</span>
-          <span class="mono" title={archivoCargado.sha256}>sha256:{archivoCargado.sha256.slice(0, 12)}</span>
-          <span>{archivoCargado.desdeCache ? 'Caché local' : 'Descargado'} · {formatearFechaUnix(archivoCargado.actualizadoEn)}</span>
-        </div>
         {#if archivoCargado.aviso}
           <p class="nota aviso-texto">{archivoCargado.aviso}</p>
         {/if}
-        <pre class="codigo visor"><code>{archivoCargado.contenido}</code></pre>
+        <div class="marco-codigo">
+          <div class="archivo-meta">
+            <span class="mono">{archivoCargado.rutaRepo}</span>
+            <span class="mono">{formatearBytes(archivoCargado.bytes)}</span>
+            <span class="mono" title={archivoCargado.sha256}>sha256:{archivoCargado.sha256.slice(0, 12)}</span>
+            <span>{archivoCargado.desdeCache ? 'Caché local' : 'Descargado'} · {formatearFechaUnix(archivoCargado.actualizadoEn)}</span>
+          </div>
+          <pre class="codigo visor"><code>{archivoCargado.contenido}</code></pre>
+        </div>
       {/if}
     </section>
 
     <footer class="acciones-pie">
       {#if detalle.repoGithub}
         {@const [autorRepo, nombreRepo] = detalle.repoGithub}
-        <button class="b chico" onclick={() => abrirGithub(autorRepo, nombreRepo)}>
+        <button type="button" class="b chico" onclick={() => abrirGithub(autorRepo, nombreRepo)}>
           <Icono nombre="globo" />
           Abrir {autorRepo}/{nombreRepo}
         </button>
       {/if}
-      <button class="b chico" onclick={() => abrirGithub('davila7', 'claude-code-templates')}>
+      <button type="button" class="b chico" onclick={() => abrirGithub('davila7', 'claude-code-templates')}>
         <Icono nombre="libro" />
         Ver repositorio fuente
       </button>
     </footer>
     {#if errorEnlace}
-      <p class="ayuda mal" role="alert">{errorEnlace}</p>
+      <p class="ayuda mal" role="alert" transition:suave|global>{errorEnlace}</p>
     {/if}
   {/if}
 </aside>
 
 <style>
-  .detalle {
-    display: grid;
-    gap: 0.875rem;
-    padding: 1rem;
-    align-content: start;
-    min-width: 0;
-  }
-  .cabecera {
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-  .titulo-grupo {
-    display: grid;
-    gap: 0.35rem;
-    min-width: 0;
-  }
-  .etiquetas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
+  .detalle { display: grid; gap: 0.875rem; padding: 1rem; align-content: start; min-width: 0; }
+  .cabecera { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; }
+  .titulo-grupo { display: grid; gap: 0.35rem; min-width: 0; }
+  .etiquetas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   h3, h4, p, dl, dd, ul { margin: 0; }
-  h3 { font-size: 1.0625rem; overflow-wrap: anywhere; }
+  h3 { font-size: 1.0625rem; font-weight: 650; overflow-wrap: anywhere; }
   h4 { font-size: var(--f-base); font-weight: 650; }
-  .ruta { color: var(--txt3); overflow-wrap: anywhere; }
-  .bloque {
-    display: grid;
-    gap: 0.6rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--linea);
-    min-width: 0;
-  }
-  .seguridad {
-    padding: 0.75rem;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--campo);
-  }
-  .seg-linea {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .politica {
-    font-size: var(--f-sec);
-    color: var(--txt2);
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--r-sm);
-    background: var(--hover);
-  }
-  .descripcion {
-    color: var(--txt);
-    line-height: 1.55;
-    overflow-wrap: anywhere;
-    user-select: text;
-  }
-  .metadatos, .metricas {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-    gap: 0.5rem 0.75rem;
-    font-size: var(--f-sec);
-  }
-  dt { color: var(--txt3); }
-  dd { color: var(--txt); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-  .palabras {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    list-style: none;
-    padding: 0;
-  }
-  .palabras li {
-    font-size: var(--f-etiqueta);
-    color: var(--txt2);
-    background: var(--campo);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-boton);
-    padding: 0.15rem 0.55rem;
-  }
-  .lista-contiene {
-    padding-left: 1.1rem;
-    display: grid;
-    gap: 0.2rem;
-    max-height: 8rem;
-    overflow: auto;
-    color: var(--txt2);
-  }
+  .ruta { font-size: var(--f-etiqueta); color: var(--txt3); overflow-wrap: anywhere; }
+  .bloque { display: grid; gap: 0.6rem; padding-top: 0.75rem; border-top: 1px solid var(--linea); min-width: 0; }
+  .seguridad { display: grid; gap: 0.55rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); min-width: 0; }
+  .seguridad.bloqueado { border-color: color-mix(in srgb, var(--rojo) 45%, var(--linea)); background: var(--rojof); }
+  .seguridad.precaucion { border-color: color-mix(in srgb, var(--atn) 40%, var(--linea)); background: var(--atnf); }
+  .seg-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+  .seg-linea :global(.ic) { color: var(--pri-t); flex: none; }
+  .seguridad.bloqueado .seg-linea :global(.ic) { color: var(--rojo); }
+  .seguridad.precaucion .seg-linea :global(.ic) { color: var(--atn); }
+  .politica { font-size: var(--f-sec); color: var(--txt2); padding: 0.55rem 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); line-height: 1.45; }
+  .descripcion { color: var(--txt); line-height: 1.55; overflow-wrap: anywhere; user-select: text; }
+  .metadatos, .metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 0.5rem 0.75rem; font-size: var(--f-sec); }
+  .metadatos > div, .metricas > div { display: grid; gap: 0.15rem; min-width: 0; }
+  dt { font-size: var(--f-etiqueta); color: var(--txt3); }
+  dd { color: var(--txt); font-weight: 550; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .palabras { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; padding: 0; }
+  .palabras li { font-size: var(--f-etiqueta); color: var(--txt2); background: var(--campo); border: 1px solid var(--linea); border-radius: var(--r-boton); padding: 0.15rem 0.55rem; }
+  .lista-contiene { padding-left: 1.1rem; display: grid; gap: 0.2rem; max-height: 8rem; overflow: auto; color: var(--txt2); }
   .comando-info { display: grid; gap: 0.35rem; }
-  .archivos-cabecera {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .selector-archivos {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .selector-archivos [aria-pressed='true'] {
-    background: var(--sel);
-    color: var(--pri-t);
-    border-color: var(--pri);
-  }
-  .archivo-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem 0.75rem;
-    font-size: var(--f-etiqueta);
-    color: var(--txt3);
-  }
+  .archivos-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  .selector-archivos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .selector-archivos .b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .codigo {
-    margin: 0;
-    padding: 0.75rem;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--linea);
-    background: var(--campo);
-    color: var(--txt);
-    font: 400 0.75rem/1.5 var(--mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    user-select: text;
-    overflow: auto;
+    margin: 0; padding: 0.75rem; border-radius: var(--r-sm); border: 1px solid var(--linea);
+    background: var(--campo); color: var(--txt); font: 400 0.75rem/1.5 var(--mono);
+    white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; overflow: auto;
   }
-  .visor {
-    max-height: 24rem;
-  }
-  .nota {
-    font-size: var(--f-sec);
-    color: var(--txt3);
-    line-height: 1.45;
-  }
-  .aviso-texto {
-    color: var(--atn);
-  }
-  .acciones-pie {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--linea);
-  }
+  .visor { max-height: 24rem; }
+  .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.65rem; border-top: 1px solid var(--linea); }
+  @container biblioteca (max-width: 520px) { .detalle { padding: 0.85rem; } }
 </style>

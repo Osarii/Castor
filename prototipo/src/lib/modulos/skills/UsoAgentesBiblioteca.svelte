@@ -101,7 +101,7 @@
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            <span class="barra-ctx-fill" class:alto={pctContexto >= 85} style={`width: ${pctContexto}%`}></span>
+            <span class="barra-ctx-fill" class:alto={pctContexto >= 85} style={`transform: scaleX(${Math.max(0, Math.min(100, pctContexto)) / 100})`}></span>
           </div>
         {/if}
       </div>
@@ -185,7 +185,7 @@
       </div>
 
       <details use:plegable class="desplegable">
-        <summary>
+        <summary class="con-flecha">
           <Icono nombre="codigo" />
           <span>
             Ver detalles de entrega ({elementosActivos.length}
@@ -225,14 +225,14 @@
 <style>
   .uso-agentes { display: grid; gap: 0.75rem; padding: 0.85rem 1rem; min-width: 0; }
   .cabecera { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.5rem 0.75rem; }
-  .titulo-grupo { display: grid; gap: 0.3rem; min-width: 0; flex: 1 1 18rem; }
+  .titulo-grupo { display: grid; gap: 0.35rem; min-width: 0; flex: 1 1 18rem; }
   .fila-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+  .fila-titulo :global(.ic) { color: var(--pri-t); flex: none; }
   h3, p, ul { margin: 0; }
   h3 { font-size: 0.9375rem; font-weight: 650; }
   p { color: var(--txt2); font-size: var(--f-sec); line-height: 1.45; overflow-wrap: anywhere; }
-  .nota { color: var(--txt3); }
   .barra-ctx { height: 6px; max-width: 24rem; border-radius: var(--r-boton); background: var(--campo); border: 1px solid var(--linea); overflow: hidden; }
-  .barra-ctx-fill { display: block; height: 100%; background: var(--pri); border-radius: var(--r-boton); transition: width var(--t-medio) var(--e-out); }
+  .barra-ctx-fill { display: block; width: 100%; height: 100%; background: var(--pri); border-radius: var(--r-boton); transform-origin: left center; transition: transform var(--t-medio) var(--e-out); }
   .barra-ctx-fill.alto { background: var(--atn); }
   .nota-real { color: var(--atn); font-size: var(--f-etiqueta); }
   .rejilla-agentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.55rem; list-style: none; padding: 0; }
@@ -240,9 +240,7 @@
   .agente-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
   .agente-top strong { color: var(--txt); font-size: var(--f-base); }
   .desplegable { border-top: 1px solid var(--linea); padding-top: 0.6rem; }
-  .desplegable summary { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: var(--f-sec); font-weight: 600; color: var(--txt2); list-style: none; }
-  .desplegable summary::-webkit-details-marker { display: none; }
-  .desplegable summary:hover { color: var(--txt); }
+  .desplegable summary { font-size: var(--f-sec); font-weight: 600; color: var(--txt2); }
   .detalle-cuerpo { display: grid; gap: 0.65rem; padding-top: 0.6rem; }
   .reglas { display: grid; gap: 0.25rem; padding-left: 1.1rem; color: var(--txt2); font-size: var(--f-sec); line-height: 1.45; }
   .lista-aportes { display: grid; gap: 0.4rem; list-style: none; padding: 0; }
@@ -250,5 +248,9 @@
   .aporte-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
   .aporte-top strong { color: var(--txt); font-size: var(--f-sec); }
   .rutas { color: var(--txt3); font-size: var(--f-etiqueta); overflow-wrap: anywhere; }
-  .nota-mcp { display: flex; align-items: start; gap: 0.45rem; padding: 0.55rem 0.7rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); color: var(--txt2); line-height: 1.45; }
+  .nota-mcp { display: flex; align-items: start; gap: 0.5rem; padding: 0.6rem 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); color: var(--txt2); line-height: 1.45; }
+  .nota-mcp :global(.ic) { flex: none; margin-top: 2px; color: var(--txt3); }
+  @container biblioteca (max-width: 520px) {
+    .uso-agentes { padding: 0.75rem 0.85rem; }
+  }
 </style>

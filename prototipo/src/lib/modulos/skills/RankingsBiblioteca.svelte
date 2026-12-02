@@ -151,7 +151,7 @@
   });
 </script>
 
-<section class="rankings" aria-label="Rankings de la biblioteca">
+<section class="rankings" aria-label="Rankings de la biblioteca" in:suave={{ soloOpacidad: true }}>
   <nav class="listas" aria-label="Tipo de ranking">
     {#each listasRanking as opcion (opcion.id)}
       <button
@@ -220,7 +220,7 @@
 
   {#if error && !respuesta}
     {#if falloSinRed}
-      <div class="vacio tarjeta" role="alert" transition:suave|global>
+      <div class="vacio tarjeta vacio-alerta" role="alert" transition:suave|global>
         <div class="circ"><Icono nombre="wifi" /></div>
         <strong>Sin conexión y sin caché local</strong>
         <p>{error}</p>
@@ -254,7 +254,7 @@
   {/if}
 
   {#if cargando && !respuesta}
-    <div class="esqueleto" role="status" aria-label="Cargando rankings">
+    <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando rankings">
       <i></i><i></i><i></i><i></i><i></i>
     </div>
   {:else if respuesta}
@@ -274,7 +274,7 @@
     <div class="cuerpo" class:con-detalle={seleccionId !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta">
+          <div class="vacio tarjeta" in:suave>
             <div class="circ"><Icono nombre="onda" /></div>
             <strong>No hay elementos en este ranking</strong>
             <p>
@@ -329,22 +329,28 @@
   .rankings { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   p { margin: 0; }
   .listas { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .pestana-ranking[aria-pressed='true'], .tipos [aria-pressed='true'] {
-    background: var(--sel); color: var(--pri-t); border-color: var(--pri);
+  .pestana-ranking {
+    background: var(--panel);
+    border-color: var(--linea);
+    color: var(--txt2);
+    font-weight: 550;
+  }
+  .pestana-ranking:hover:not(:disabled) {
+    background: var(--hover);
+    border-color: var(--linea2);
+    color: var(--txt);
   }
   .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1rem; }
-  .filtros-izq { display: grid; gap: 0.5rem; min-width: 0; flex: 1 1 24rem; }
+  .filtros-izq { display: grid; gap: 0.5rem; min-width: 0; flex: 1 1 20rem; }
   .descripcion-lista { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
   .tipos { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .limite { min-width: 7.5rem; }
   .limite select { height: 36px; width: 100%; }
   .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .nota { font-size: var(--f-sec); color: var(--txt3); }
-  .nota strong { color: var(--txt2); font-weight: 600; }
-  .cuerpo { display: grid; gap: 0.875rem; min-width: 0; align-items: start; }
-  .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr) minmax(20rem, 29rem); }
   .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
   .lista-ranking { display: grid; gap: 0.55rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
-  @media (max-width: 960px) { .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); } }
+  @container biblioteca (max-width: 520px) {
+    .limite { width: 100%; }
+  }
 </style>
