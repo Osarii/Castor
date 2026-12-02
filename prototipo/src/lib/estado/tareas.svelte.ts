@@ -29,7 +29,12 @@ function guardar() {
 
 const MARCA_DERIVADO_TEST = Symbol('derivado-test');
 const globalActual = globalThis as Record<string, unknown>;
-if (typeof globalActual['$state'] === 'function' && typeof globalActual['$derived'] === 'undefined') {
+/** En desarrollo Svelte hace que leer `globalThis.$state` lance `rune_outside_svelte`: aquí solo detecta el entorno de pruebas. */
+function hayRunasDePrueba(): boolean {
+  try { return typeof globalActual['$state'] === 'function' && typeof globalActual['$derived'] === 'undefined'; }
+  catch { return false; }
+}
+if (hayRunasDePrueba()) {
   globalActual['$derived'] = Object.assign((v: unknown) => v, {
     by: <T>(fn: () => T) => ({ [MARCA_DERIVADO_TEST]: fn }) as unknown as T,
   });
