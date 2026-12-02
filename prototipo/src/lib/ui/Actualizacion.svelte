@@ -44,7 +44,11 @@
 
   async function reintentar(): Promise<void> {
     descartadoManualmente = false;
-    await servicio.reintentar();
+    try {
+      await servicio.reintentar();
+    } catch {
+      // El error se gestiona internamente y se emite en el estado
+    }
   }
 
   onMount(() => {

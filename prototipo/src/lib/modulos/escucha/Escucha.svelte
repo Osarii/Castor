@@ -74,6 +74,7 @@
   let nuevoEmail = $state('');
   let nuevoConsentimiento = $state(false);
   let nuevosArchivos = $state<AdjuntoEscucha[]>([]);
+  let cargandoArchivos = $state(false);
   let nuevoEnviando = $state(false);
   let nuevoError = $state<string | null>(null);
 
@@ -297,48 +298,70 @@
     }
   }
 
+  function leerArchivoBase64(f: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const resultado = typeof reader.result === 'string' ? reader.result : '';
+        resolve(resultado.split(',')[1] || '');
+      };
+      reader.onerror = () => reject(new Error(`No se pudo leer el archivo ${f.name}.`));
+      reader.onabort = () => reject(new Error(`Lectura cancelada para ${f.name}.`));
+      reader.readAsDataURL(f);
+    });
+  }
+
   // Carga de adjuntos en formulario nuevo
   async function alSeleccionarArchivos(e: Event) {
     const input = e.target as HTMLInputElement;
     const files = input.files;
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || cargandoArchivos) return;
 
-    if (nuevosArchivos.length + files.length > 3) {
+    const lista = Array.from(files);
+    if (nuevosArchivos.length + lista.length > 3) {
       nuevoError = 'Se admite un máximo de tres adjuntos por reporte.';
       input.value = '';
       return;
     }
 
     nuevoError = null;
-    for (const f of Array.from(files)) {
-      if (f.size > 3 * 1024 * 1024) {
-        nuevoError = `El archivo ${f.name} excede el límite de 3 MiB.`;
-        continue;
+    cargandoArchivos = true;
+    try {
+      const agregados: AdjuntoEscucha[] = [];
+      let bytesAcumulados = nuevosArchivos.reduce((acc, a) => acc + a.tamano, 0);
+      for (const f of lista) {
+        if (f.size > 3 * 1024 * 1024 || bytesAcumulados + f.size > 3 * 1024 * 1024) {
+          nuevoError = `El archivo ${f.name} excede el límite de 3 MiB.`;
+          continue;
+        }
+        const mime = /\.(txt|log)$/i.test(f.name) ? 'text/plain' : f.type;
+        if (!['image/png', 'image/jpeg', 'image/webp', 'text/plain'].includes(mime)) {
+          nuevoError = `Tipo no admitido para ${f.name}. Solo PNG, JPEG, WebP y texto/logs.`;
+          continue;
+        }
+        if (nuevosArchivos.length + agregados.length >= 3) {
+          nuevoError = 'Se admite un máximo de tres adjuntos por reporte.';
+          break;
+        }
+        const b64 = await leerArchivoBase64(f);
+        bytesAcumulados += f.size;
+        agregados.push({
+          id: crypto.randomUUID(),
+          nombre: f.name,
+          mime,
+          datos: b64,
+          tamano: f.size,
+        });
       }
-      const mime = /\.(txt|log)$/i.test(f.name) ? 'text/plain' : f.type;
-      if (!['image/png', 'image/jpeg', 'image/webp', 'text/plain'].includes(mime)) {
-        nuevoError = `Tipo no admitido para ${f.name}. Solo PNG, JPEG, WebP y texto/logs.`;
-        continue;
+      if (agregados.length > 0) {
+        nuevosArchivos = [...nuevosArchivos, ...agregados];
       }
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        const resultado = reader.result as string;
-        const b64 = resultado.split(',')[1] || '';
-        nuevosArchivos = [
-          ...nuevosArchivos,
-          {
-            id: crypto.randomUUID(),
-            nombre: f.name,
-            mime,
-            datos: b64,
-            tamano: f.size,
-          },
-        ];
-      };
-      reader.readAsDataURL(f);
+    } catch (err) {
+      nuevoError = err instanceof Error ? err.message : 'No se pudieron leer los archivos adjuntos.';
+    } finally {
+      cargandoArchivos = false;
+      input.value = '';
     }
-    input.value = '';
   }
 
   function eliminarAdjuntoNuevo(id: string) {
@@ -347,7 +370,7 @@
 
   async function enviarNuevoReporte(e: SubmitEvent) {
     e.preventDefault();
-    if (nuevoEnviando) return;
+    if (nuevoEnviando || cargandoArchivos) return;
     nuevoError = null;
 
     if (!nuevoTitulo.trim()) {
@@ -516,7 +539,7 @@
   <ModalNuevoReporte
     bind:nuevoTipo bind:nuevoTitulo bind:nuevaDescripcion bind:nuevosPasos bind:nuevoEsperado
     bind:nuevoNombre bind:nuevoEmail bind:nuevoConsentimiento
-    {nuevosArchivos} {nuevoError} {nuevoEnviando} {enviarNuevoReporte}
+    {nuevosArchivos} {cargandoArchivos} {nuevoError} {nuevoEnviando} {enviarNuevoReporte}
     {alSeleccionarArchivos} {eliminarAdjuntoNuevo} alCerrar={() => (modalNuevo = false)}
   />
 {/if}

@@ -147,7 +147,9 @@ pub async fn crear_objetivo_por_fases(
         );
         let mut datos = serde_json::to_value(objetivo).map_err(|e| e.to_string())?;
         datos["permisos_confirmados"] = serde_json::Value::Bool(permisos_confirmados);
-        fiber_rs::autonomia::comando(
+        crate::objetivos::esperar_recuperacion();
+        let _turno = crate::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        crate::objetivos::comando_con_reintento(
             &data,
             ejecutor,
             "crear",

@@ -176,7 +176,7 @@ fn recuperar_con_reservas(misiones: &MisionesActivas, data: &Path, store: &mut S
         proyectos.insert(manifiesto.project.id);
     }
     for proyecto in proyectos {
-        let _reserva = misiones.reservar_en_almacen(&proyecto, data, &uuid::Uuid::new_v4().to_string())
+        let _reserva = misiones.reservar_recuperacion_en_almacen(&proyecto, data, &uuid::Uuid::new_v4().to_string())
             .map_err(|e| format!("No se puede continuar: otra misión o un bloqueo pendiente impide recuperación segura ({e})"))?;
         fiber_rs::objetivo_reinicio::recuperar_proyecto(store, data, id, &proyecto)?;
     }
@@ -187,7 +187,7 @@ fn recuperar_con_reservas(misiones: &MisionesActivas, data: &Path, store: &mut S
 pub fn cancelar_fase(data: &Path, datos: &Value) -> Result<Value, String> {
     let id = datos.get("id").and_then(Value::as_str).ok_or("Falta parámetro 'id'")?;
     let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
-    let objetivo = StorePorOperacion::nuevo(data.to_path_buf()).obtener(id)?;
+    let objetivo = fiber_rs::objetivos_store::JsonObjetivosStore::obtener_solo_lectura(data, id)?;
     let tarea = objetivo.tareas.iter().find(|t| t.entrada.id == tid)
         .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
     if tarea.estado != fiber_rs::objetivos::EstadoTarea::EnCurso {
@@ -234,6 +234,11 @@ mod tests {
         store.crear(&objetivo).unwrap();
         let _a = misiones.reservar_en_almacen("a", &data, "run-a").unwrap();
         recuperar_con_reservas(&misiones, &data, &mut store, &objetivo.id).unwrap();
+        // También con concurrencia 1 ocupada por otro proyecto, recuperar "b" no debe bloquearse.
+        let misiones_uno = MisionesActivas::nueva(1);
+        let _a1 = misiones_uno.reservar_en_almacen("a-uno", &data, "run-a1").unwrap();
+        recuperar_con_reservas(&misiones_uno, &data, &mut store, &objetivo.id).unwrap();
+        drop(_a1);
         let otra_instancia = MisionesActivas::nueva(2);
         let b = otra_instancia.reservar_en_almacen("b", &data, "run-b").unwrap();
         assert!(recuperar_con_reservas(&misiones, &data, &mut store, &objetivo.id).is_err());

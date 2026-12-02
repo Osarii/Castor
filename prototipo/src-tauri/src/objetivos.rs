@@ -44,10 +44,10 @@ pub async fn objetivos(
         }
         let id = datos.get("id").and_then(Value::as_str).map(str::to_owned);
         esperar_recuperacion();
+        let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
         if accion == "continuar" {
             despacho::prevalidar(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?)?;
         }
-        let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
         let resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
         // Aprobar en la tarjeta también reanuda el objetivo: hay que despachar igual que con «continuar».
         let reanudado = matches!(accion.as_str(), "aprobar_tarea" | "reejecutar_fase") && resultado.get("pausado") == Some(&Value::Bool(false));
@@ -72,7 +72,7 @@ fn validar_confirmacion(accion: &str, datos: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn comando_con_reintento(data: &std::path::Path, ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision>, accion: &str, datos: Value) -> Result<Value, String> {
+pub(crate) fn comando_con_reintento(data: &std::path::Path, ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision>, accion: &str, datos: Value) -> Result<Value, String> {
     for _ in 0..20 {
         match fiber_rs::autonomia::comando(data, ejecutor.clone(), accion, datos.clone()) {
             Err(e) if e.starts_with("STORE_LOCKED:") => std::thread::sleep(std::time::Duration::from_millis(20)),

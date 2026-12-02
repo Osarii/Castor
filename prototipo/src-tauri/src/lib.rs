@@ -227,6 +227,20 @@ pub fn run() {
                 app.state::<terminal::Terminales>().cerrar_todas();
                 asistente::cancelar_activa();
                 asistente_proceso::cancelar_todos();
+                let fiber = app.try_state::<fiber::Fiber>();
+                let misiones = objetivos::despacho::misiones();
+                let mut listo_misiones = misiones.cerrar();
+                let mut listo_fiber = fiber.as_ref().map(|f| f.cancelar_activas()).unwrap_or(true);
+                let limite = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                while (!listo_misiones || !listo_fiber) && std::time::Instant::now() < limite {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                    if !listo_misiones {
+                        listo_misiones = misiones.cerrar();
+                    }
+                    if !listo_fiber {
+                        listo_fiber = fiber.as_ref().map(|f| f.cancelar_activas()).unwrap_or(true);
+                    }
+                }
                 app.state::<design::DesignState>().close();
             }
         });

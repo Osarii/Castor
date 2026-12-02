@@ -21,9 +21,18 @@ export const avisos = $state({
 });
 
 let cancelarRealtime: (() => void) | null = null;
+let seqRealtime = 0;
+
+function limpiarRealtime() {
+  if (cancelarRealtime) {
+    cancelarRealtime();
+    cancelarRealtime = null;
+  }
+}
 
 export async function cargarAvisos() {
   const usuario = authFde.usuario;
+  const seq = ++seqRealtime;
   avisos.error = null;
   try {
     const lista = await servicios.listarAvisos();
@@ -35,18 +44,17 @@ export async function cargarAvisos() {
     avisos.error = err instanceof Error ? err.message : String(err);
   }
 
-  if (usuario !== authFde.usuario) return;
+  if (seq !== seqRealtime || usuario !== authFde.usuario) return;
   // Suscripción Realtime si hay sesión de Supabase activa.
-  if (cancelarRealtime) {
-    cancelarRealtime();
-    cancelarRealtime = null;
-  }
+  limpiarRealtime();
   if (!esConsultor()) return;
   try {
     const ses = await servicioSupabaseMovil.obtenerSesion();
+    if (seq !== seqRealtime) return;
     if (usuario === authFde.usuario && ses?.userId && ses.userId === authFde.usuario?.id && esConsultor()) {
+      limpiarRealtime();
       cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(ses.userId, (nuevoDb) => {
-        if (usuario !== authFde.usuario || ses.userId !== authFde.usuario?.id || !esConsultor()) return;
+        if (seq !== seqRealtime || usuario !== authFde.usuario || ses.userId !== authFde.usuario?.id || !esConsultor()) return;
         const nuevo = mapearAvisoDb(nuevoDb);
         if (!avisos.lista.some((a) => a.id === nuevo.id)) {
           avisos.lista = [nuevo, ...avisos.lista];
@@ -60,10 +68,8 @@ export async function cargarAvisos() {
 }
 
 export function detenerRealtimeAvisos() {
-  if (cancelarRealtime) {
-    cancelarRealtime();
-    cancelarRealtime = null;
-  }
+  seqRealtime++;
+  limpiarRealtime();
 }
 
 export function avisosPendientes(): AvisoFde[] {

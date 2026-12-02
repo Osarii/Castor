@@ -168,6 +168,7 @@ export async function crearDesdePropuesta() {
   propuesta.fase = 'creando';
   propuesta.error = null;
   propuesta.aviso = null;
+  propuesta.pasosHechos = [];
   for (const d of p.datos) {
     await esperar(280);
     propuesta.pasosHechos.push(d.paso);

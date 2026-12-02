@@ -5,9 +5,13 @@ let inicio: Promise<number> | undefined;
 let orden = 0;
 export function limpiarVistasInternet() {
   if (isTauri()) {
-    inicio = invoke<number>('internet_browser', { action: 'reset', data: {} });
-    // El primer comando vuelve a propagar el fallo; evita un rechazo sin consumidor al arrancar.
-    void inicio.catch(console.error);
+    const promesa = invoke<number>('internet_browser', { action: 'reset', data: {} });
+    inicio = promesa;
+    // El primer comando vuelve a propagar el fallo; si falla, limpia la caché para no bloquear toda la sesión.
+    void promesa.catch((err) => {
+      if (inicio === promesa) inicio = undefined;
+      console.error(err);
+    });
   }
 }
 
@@ -20,10 +24,18 @@ export function crearNavegador() {
   const session = crypto.randomUUID();
   const sequence = ++orden;
   let abierta = false;
-  const arranque = inicio;
+  let arranque = inicio;
   return crearCiclo<PaginaInternet>(async (action, data) => {
     if (!isTauri()) throw new Error('La navegación integrada está disponible en la aplicación de escritorio de Quimera.');
-    const generation = await arranque;
+    let generation: number | undefined;
+    if (arranque) {
+      try {
+        generation = await arranque;
+      } catch (err) {
+        arranque = undefined;
+        throw err;
+      }
+    }
     if (!abierta && action !== 'close') {
       await invoke('internet_browser', { action: 'open', data: { session, generation, sequence } });
       abierta = true;

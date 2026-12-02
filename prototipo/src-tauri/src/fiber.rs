@@ -114,6 +114,14 @@ pub fn iniciar(app: &tauri::AppHandle) -> Result<Fiber, String> {
     })
 }
 
+impl Fiber {
+    /// Señaliza cancelación a todas las corridas activas de Fiber. Devuelve `true` si ya no quedan corridas activas.
+    pub fn cancelar_activas(&self) -> bool {
+        let estado = self.estado.lock().unwrap_or_else(|e| e.into_inner());
+        estado.runner.cancelar_todas()
+    }
+}
+
 #[tauri::command]
 pub fn estado_fiber(fiber: tauri::State<Fiber>) -> Value {
     json!({"conectado": true, "configurado": manifiesto_base().is_ok(), "puerto": fiber.puerto})

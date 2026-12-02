@@ -7,12 +7,14 @@
     nuevoTipo = $bindable(), nuevoTitulo = $bindable(), nuevaDescripcion = $bindable(),
     nuevosPasos = $bindable(), nuevoEsperado = $bindable(), nuevoNombre = $bindable(),
     nuevoEmail = $bindable(), nuevoConsentimiento = $bindable(), nuevosArchivos,
+    cargandoArchivos = false,
     nuevoError, nuevoEnviando, enviarNuevoReporte, alSeleccionarArchivos,
     eliminarAdjuntoNuevo, alCerrar,
   }: {
     nuevoTipo: TipoReporte; nuevoTitulo: string; nuevaDescripcion: string;
     nuevosPasos: string; nuevoEsperado: string; nuevoNombre: string;
     nuevoEmail: string; nuevoConsentimiento: boolean; nuevosArchivos: AdjuntoEscucha[];
+    cargandoArchivos?: boolean;
     nuevoError: string | null; nuevoEnviando: boolean;
     enviarNuevoReporte: (e: SubmitEvent) => void | Promise<void>;
     alSeleccionarArchivos: (e: Event) => void | Promise<void>;
@@ -86,7 +88,7 @@
               <span>Adjuntos (PNG, JPEG, WebP o registros .log/.txt, máx 3 archivos, 3 MiB sumados):</span>
               <label class="btn-subir">
                 <Icono nombre="mas" />Añadir archivos
-                <input type="file" multiple accept=".png,.jpg,.jpeg,.webp,.txt,.log" onchange={alSeleccionarArchivos} hidden />
+                <input type="file" multiple accept=".png,.jpg,.jpeg,.webp,.txt,.log" onchange={alSeleccionarArchivos} disabled={cargandoArchivos || nuevoEnviando} hidden />
               </label>
             </div>
 
@@ -105,8 +107,8 @@
 
         <div class="modal-pie">
           <button type="button" class="b" onclick={alCerrar}>Cancelar</button>
-          <button type="submit" class="b primario" disabled={nuevoEnviando}>
-            {nuevoEnviando ? 'Guardando…' : 'Crear reporte y descargar comprobante'}
+          <button type="submit" class="b primario" disabled={nuevoEnviando || cargandoArchivos}>
+            {nuevoEnviando ? 'Guardando…' : cargandoArchivos ? 'Leyendo adjuntos…' : 'Crear reporte y descargar comprobante'}
           </button>
         </div>
       </form>

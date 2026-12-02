@@ -95,20 +95,47 @@ fn dimensiones_png(bytes: &[u8]) -> Result<(u32, u32), String> {
     Ok((ancho, alto))
 }
 
-/// Inspecciona las dimensiones de una imagen JPEG parseando sus marcadores SOF.
+/// Inspecciona las dimensiones de una imagen JPEG recorriendo sus segmentos hasta el marcador SOF.
 fn dimensiones_jpeg(bytes: &[u8]) -> Result<(u32, u32), String> {
     if bytes.len() < 4 || !bytes.starts_with(&[0xff, 0xd8, 0xff]) || !bytes.ends_with(&[0xff, 0xd9]) {
         return Err("Cabecera JPEG no reconocida.".into());
     }
-    for (i, par) in bytes.windows(2).enumerate() {
-        if par[0] == 0xff && matches!(par[1], 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
-            let segmento = bytes.get(i + 2..i + 11).ok_or("SOF JPEG truncado.")?;
-            let longitud = u16::from_be_bytes([segmento[0], segmento[1]]) as usize;
-            if longitud < 7 || i + 2 + longitud > bytes.len() { return Err("SOF JPEG truncado.".into()); }
+    let mut i = 2usize;
+    while i < bytes.len() {
+        if bytes[i] != 0xff {
+            return Err("Estructura de marcadores JPEG inválida.".into());
+        }
+        while i < bytes.len() && bytes[i] == 0xff {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let marcador = bytes[i];
+        i += 1;
+        // Marcadores sin longitud (byte stuffing, TEM, RST0..RST7, SOI)
+        if marcador == 0x00 || marcador == 0x01 || marcador == 0xd8 || (0xd0..=0xd7).contains(&marcador) {
+            continue;
+        }
+        // EOI o inicio de datos de imagen (SOS): el SOF siempre debe aparecer antes.
+        if marcador == 0xd9 || marcador == 0xda {
+            break;
+        }
+        let cab_len = bytes.get(i..i + 2).ok_or("Segmento JPEG truncado.")?;
+        let longitud = u16::from_be_bytes([cab_len[0], cab_len[1]]) as usize;
+        if longitud < 2 || i.checked_add(longitud).is_none_or(|fin| fin > bytes.len()) {
+            return Err("SOF JPEG truncado.".into());
+        }
+        if matches!(marcador, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
+            if longitud < 7 {
+                return Err("SOF JPEG truncado.".into());
+            }
+            let segmento = &bytes[i..i + 7];
             let alto = u16::from_be_bytes([segmento[3], segmento[4]]) as u32;
             let ancho = u16::from_be_bytes([segmento[5], segmento[6]]) as u32;
             return Ok((ancho, alto));
         }
+        i += longitud;
     }
     Err("No se pudieron determinar las dimensiones del archivo JPEG.".into())
 }
@@ -438,7 +465,7 @@ mod pruebas {
     fn jpeg_real_y_truncado() {
         let jpeg = STANDARD.decode(concat!(
             "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/",
-            "2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/",
+            "2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/",
             "8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/",
             "8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/",
             "9oADAMBAAIRAxEAPwD5/ooooA//2Q=="
@@ -448,5 +475,25 @@ mod pruebas {
         }];
         assert_eq!(validar_adjuntos_escucha(entrada(jpeg.clone())).unwrap()[0].alto, Some(1));
         assert!(validar_adjuntos_escucha(entrada(jpeg[..24].to_vec())).is_err());
+    }
+
+    #[test]
+    fn jpeg_ignora_sof_falso_dentro_de_exif() {
+        let mut jpeg = vec![0xff, 0xd8];
+        // Segmento APP1 (EXIF) con una miniatura/SOF falso (9999x9999) embebido
+        let exif_payload = [
+            b'E', b'x', b'i', b'f', 0x00, 0x00,
+            0xff, 0xc0, 0x00, 0x0b, 0x08, 0x27, 0x0f, 0x27, 0x0f, 0x01,
+        ];
+        let exif_len = (exif_payload.len() + 2) as u16;
+        jpeg.extend_from_slice(&[0xff, 0xe1]);
+        jpeg.extend_from_slice(&exif_len.to_be_bytes());
+        jpeg.extend_from_slice(&exif_payload);
+        // SOF0 real: 320x240 (alto=240=0x00f0, ancho=320=0x0140)
+        jpeg.extend_from_slice(&[0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0xf0, 0x01, 0x40, 0x01, 0x01, 0x11, 0x00]);
+        // EOI
+        jpeg.extend_from_slice(&[0xff, 0xd9]);
+
+        assert_eq!(dimensiones_jpeg(&jpeg).unwrap(), (320, 240));
     }
 }

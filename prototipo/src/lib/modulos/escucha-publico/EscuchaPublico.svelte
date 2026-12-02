@@ -103,18 +103,20 @@
         throw new Error(`Se permite un máximo de ${MAX_ADJUNTOS} archivos adjuntos.`);
       }
 
+      const candidatos = [...adjuntos];
       for (const f of nuevosArchivos) {
         if (f.size > MAX_BYTES_TOTAL) {
           throw new Error(`El archivo ${f.name} excede el límite total de 3 MiB.`);
         }
         const adj = await leerArchivoParaAdjunto(f);
-        adjuntos = [...adjuntos, adj];
+        candidatos.push(adj);
       }
 
-      const validacion = validarAdjuntosPublicos(adjuntos);
+      const validacion = validarAdjuntosPublicos(candidatos);
       if (!validacion.valido) {
         throw new Error(validacion.error);
       }
+      adjuntos = candidatos;
     } catch (err) {
       errorAdjuntos = err instanceof Error ? err.message : 'Error al procesar archivos adjuntos.';
     } finally {
@@ -130,7 +132,7 @@
 
   async function enviarReporte(e: Event) {
     e.preventDefault();
-    if (enviando) return;
+    if (enviando || cargandoArchivos) return;
 
     errorEnvio = '';
     const validacion = validarDatosReportePublico({

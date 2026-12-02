@@ -377,7 +377,9 @@ export const servicioEscucha = {
         tamano: a.tamano,
       }));
       const { error: errAdj } = await db.from('escucha_adjuntos').insert(filasAdjuntos);
-      if (errAdj) console.error('Aviso: no se pudieron guardar los adjuntos:', errAdj);
+      if (errAdj) {
+        throw new Error(errAdj.message || 'El reporte se creó, pero no se pudieron guardar los adjuntos.');
+      }
     }
 
     // Auditoría
@@ -550,10 +552,14 @@ export const servicioEscucha = {
     });
 
     // 3. Vincular trabajo_id en el reporte de Escucha
-    await db
+    const { error: errVinculo } = await db
       .from('escucha_reportes')
       .update({ trabajo_id: trabajo.id, actualizado: new Date().toISOString() })
       .eq('id', reporte.id);
+
+    if (errVinculo) {
+      throw new Error(errVinculo.message || 'Se creó el trabajo, pero no se pudo vincular al reporte.');
+    }
 
     // 4. Registrar en la auditoría de Escucha
     await db.from('escucha_auditoria').insert({

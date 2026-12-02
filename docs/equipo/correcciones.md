@@ -76,3 +76,12 @@ Verificación del lote 21: `bun test src` 671/671; `bun run check` sin errores n
 - `datosPanel(id)` lanzaba `TypeError` con IDs desconocidos · corregido · prototipo/src/lib/shell/escritorio.svelte.ts, prototipo/src/lib/shell/escritorio.test.ts.
 
 Verificación del lote 22: `bun test src` (674/674), `bun run check` (0 errores, 0 advertencias; ningún archivo supera 950 líneas). No se tocó código Rust ni carpetas excluidas.
+
+- `NuevaTarea.svelte` permitía cerrar el modal mientras `ocupado = true` · corregido · prototipo/src/lib/layout/NuevaTarea.svelte.
+- Race conditions y fugas de suscripción en stores (`trabajos`, `avisos`, `proyectos`, `internet`, `actualizacion`) · corregido · prototipo/src/lib/estado/{trabajos.svelte.ts,avisos.svelte.ts,proyectos.svelte.ts}, prototipo/src/lib/modulos/internet/servicio.ts, prototipo/src/lib/ui/Actualizacion.svelte.
+- Validación asíncrona rota y errores silenciados en adjuntos de Escucha (privado y público) · corregido · prototipo/src/lib/modulos/escucha/{Escucha.svelte,ModalNuevoReporte.svelte}, prototipo/src/lib/servicios/escucha.ts, prototipo/src/lib/modulos/escucha-publico/EscuchaPublico.svelte.
+- Acceso al almacén de objetivos sin `CERROJO`/reintento ante `STORE_LOCKED:` y contención en `prevalidar` · corregido (`actividad_corrida` ya usaba lectura sin candado; `crear_objetivo_por_fases` y `prevalidar` quedaron bajo `CERROJO` con reintento, `cancelar_fase` usa lectura sin candado y la recuperación de `prevalidar` usa reserva por proyecto sin consumir cupo global) · prototipo/fiber-rs/src/misiones_activas.rs, prototipo/src-tauri/src/{objetivos.rs,objetivos/despacho.rs,vista_fases.rs}.
+- Procesos hijos de Fiber no se cancelaban al cerrar la app (`RunEvent::Exit`) · corregido · prototipo/fiber-rs/src/runner.rs, prototipo/src-tauri/src/{fiber.rs,lib.rs}.
+- Parser JPEG en `src-tauri/src/escucha.rs` producía falsos positivos con EXIF/miniaturas · corregido · prototipo/src-tauri/src/escucha.rs.
+
+Verificación del lote 23: `bun test src` (674/674), `bun run check` (0 errores, 0 advertencias; ningún archivo supera 950 líneas), `cargo test --offline` en `fiber-rs` (unitarias e integración en verde) y `src-tauri` (137/137 en verde). No se tocaron las carpetas excluidas.

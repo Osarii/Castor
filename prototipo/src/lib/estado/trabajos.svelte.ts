@@ -125,6 +125,7 @@ export function resumenTrabajos() {
 export function abrirTrabajo(id: string) {
   trabajos.seleccionadoId = id;
   trabajos.ultimoTrabajoId = id;
+  trabajos.ultimoLanzamiento = null;
   trabajos.vista = 'detalle';
   cargarUltimoLanzamientoActual(id);
 }
@@ -240,6 +241,8 @@ export function limpiarDatosLocalesTrabajos() {
   trabajos.datosBorrados = true;
 }
 
+let seqLanzamiento = 0;
+
 export async function crearLanzamientoActual(
   trabajoId: string,
   fdeId: string,
@@ -251,7 +254,10 @@ export async function crearLanzamientoActual(
   trabajos.lanzando = true;
   try {
     const nuevo = await servicioSupabaseMovil.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
-    trabajos.ultimoLanzamiento = nuevo;
+    if (trabajos.seleccionadoId === trabajoId) {
+      seqLanzamiento++;
+      trabajos.ultimoLanzamiento = nuevo;
+    }
     return nuevo;
   } catch (err) {
     trabajos.error = err instanceof Error ? err.message : String(err);
@@ -263,10 +269,11 @@ export async function crearLanzamientoActual(
 
 export async function cargarUltimoLanzamientoActual(trabajoId: string): Promise<LanzamientoDb | null> {
   if (!esConsultor()) return null;
+  const seq = ++seqLanzamiento;
   try {
     const usuario = authFde.usuario;
     const ult = await servicioSupabaseMovil.obtenerUltimoLanzamiento(trabajoId);
-    if (usuario !== authFde.usuario) return null;
+    if (seq !== seqLanzamiento || usuario !== authFde.usuario || trabajos.seleccionadoId !== trabajoId) return null;
     trabajos.ultimoLanzamiento = ult;
     return ult;
   } catch {

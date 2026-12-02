@@ -40,6 +40,11 @@
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
 
+  function cerrar() {
+    if (ocupado) return;
+    alCerrar();
+  }
+
   type EstadoCarpeta = 'repositorio' | 'sin_git' | 'vacia' | 'no_existe' | '';
   let estadoCarpeta = $state<EstadoCarpeta>('');
   let preparando = $state(false);
@@ -136,9 +141,9 @@
 
 {#if abierto}
 <Portal>
-  <div class="velo" transition:suave|global><button class="fondo" aria-label="Cerrar nueva tarea" onclick={alCerrar}></button>
-    <div transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" use:focoDialogo={alCerrar}>
-      <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={alCerrar}>×</button></header>
+  <div class="velo" transition:suave|global><button class="fondo" aria-label="Cerrar nueva tarea" onclick={cerrar}></button>
+    <div transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" use:focoDialogo={cerrar}>
+      <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={cerrar} disabled={ocupado}>×</button></header>
       <p>Alcance por defecto: todo el proyecto. Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
       <form onsubmit={crear}>
         <SelectorPermisos valor={permisos} deshabilitado={ocupado} alCambiar={valor => { permisos = valor; }} />
@@ -160,7 +165,7 @@
           </div>
         </details>
         {#if error}<p role="alert" class="error">{error}</p>{/if}
-        <footer><button type="button" onclick={alCerrar} disabled={ocupado}>Cancelar</button><button class="primario" type="submit" disabled={ocupado}>{ocupado ? 'Preparando…' : 'Crear tarea en pausa'}</button></footer>
+        <footer><button type="button" onclick={cerrar} disabled={ocupado}>Cancelar</button><button class="primario" type="submit" disabled={ocupado}>{ocupado ? 'Preparando…' : 'Crear tarea en pausa'}</button></footer>
       </form>
     </div>
   </div>

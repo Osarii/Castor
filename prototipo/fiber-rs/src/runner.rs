@@ -184,6 +184,7 @@ impl LiveRunner {
         }
 
         let runs_bg = self.runs.clone();
+        let cancelaciones_bg = self.cancelaciones.clone();
         let inv_bg = self.provider_invocations.clone();
         let ejecutor_bg = ejecutor;
         let data_dir_bg = self.data_dir.clone();
@@ -283,6 +284,10 @@ impl LiveRunner {
                     run.events.push(evento_final);
                 }
             }
+            drop(mapa);
+            if let Ok(mut c) = cancelaciones_bg.lock() {
+                c.remove(&run_id_bg);
+            }
         });
 
         Ok(inicial)
@@ -325,6 +330,36 @@ impl LiveRunner {
             }
         }
         cancelada
+    }
+
+    /// Señaliza la cancelación de todas las corridas activas. Devuelve `true` si no queda ninguna en curso.
+    pub fn cancelar_todas(&self) -> bool {
+        if let Ok(mut mapa) = self.runs.lock() {
+            if let Ok(c) = self.cancelaciones.lock() {
+                for (run_id, run) in mapa.iter_mut() {
+                    if run.status == "RUNNING" {
+                        if let Some(flag) = c.get(run_id) {
+                            flag.store(true, Ordering::SeqCst);
+                        }
+                        run.status = "CANCELLED".into();
+                        run.events.push(EventoCorrida {
+                            tipo: "cancelled".into(),
+                            status: "CANCELLED".into(),
+                            message: Some("Cancelado al cerrar la aplicación".into()),
+                            result: None,
+                        });
+                    }
+                }
+            }
+        }
+        if let Ok(c) = self.cancelaciones.lock() {
+            for flag in c.values() {
+                flag.store(true, Ordering::SeqCst);
+            }
+            c.is_empty()
+        } else {
+            true
+        }
     }
 }
 
