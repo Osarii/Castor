@@ -1,3 +1,76 @@
+# Repetición de QA por MCP · Persona A · 2 de diciembre de 2026
+
+Esta es la última ronda interactiva del archivo. Se conserva debajo el
+historial de QA y revisiones, sin dar sus resultados por repetidos hoy.
+Se leyó el plan y se consultaron las notas del equipo. Árbol limpio al
+comenzar; único archivo editado: `docs/equipo/errores-tester.md`.
+
+## QA-08 · Alta para QA · Superficie MCP vacía, reproducido
+
+- **Pasos:** con la app de desarrollo abierta, ejecutar `ui_snapshot`,
+  `ui_texto` y `ui_esperar({texto:"Añadir panel",timeout_ms:5000})`.
+  Repetir después `ui_snapshot` y `ui_texto`.
+- **Esperado:** obtener texto y referencias de controles visibles para abrir
+  Cerebro, el veredicto, Skills y plugins y las demás vistas.
+- **Obtenido:** ambos snapshots devolvieron exactamente
+  `{"elementos":[],"ok":true,"titulo":"Quimera","url":"http://127.0.0.1:5199/"}`;
+  ambas lecturas devolvieron `{"ok":true,"texto":""}`. La espera devolvió
+  `{"encontrado":false,"ok":true}`.
+- **Gravedad:** alta como bloqueo del recorrido completo. El servidor MCP
+  responde; no se informa como caído. No hay evidencia para atribuir el
+  vacío al montaje de la app, al puente, al servidor de desarrollo o a la
+  sesión. Tampoco demuestra que falten proyectos.
+- **Decisión:** no ejecutar `ui_click` ni `ui_escribir` sin referencias
+  válidas. No inventar controles ni reiniciar, recargar, abrir o cerrar la
+  app. Se conservó el estado recibido y no se intentaron vías alternativas.
+
+## Qué no se pudo probar
+
+- **Cerebro:** apertura y desplegables; preguntas, memoria, lecciones,
+  directorio, impacto, secretos/dependencias y cupos/modelos. Ningún
+  «Listo cuando» de A1–A8 queda certificado por esta ronda.
+- **Veredicto A7:** acceso desde una fase existente, los tres niveles,
+  grupos de hallazgos, omisiones, commits, huella y aceptación adicional.
+  No se crearon misiones ni se integraron cambios para obtener una fase.
+- **Catálogo:** Todos, Skills, Agentes, Comandos, MCPs, Plugins, Ajustes,
+  Hooks y Mods; búsqueda, detalle, archivos, autor, licencia y seguridad.
+- **Rankings:** Top del día, Top de la semana, En subida, Más instalados
+  y Por empresa; filtros Todas/Oficiales/Comunidad, fuente, fecha, cifras
+  y detalles. Tampoco se pudieron abrir Mis instalados, MCPs y plugins
+  ni Explorar GitHub. L1–L5 quedan sin validación interactiva nueva.
+- **Resto de la app:** navegación, respuesta de controles y carga de
+  proyectos. QA-01–QA-07 no se reprodujeron ni se declararon corregidos.
+- **Excluido por consigna:** modo/agentes reales, instalaciones de terceros,
+  activación de MCPs/plugins, cambios de sesión, consultas de cuota,
+  actualización de cuentas, sincronización y subidas. No se pulsó ningún
+  botón «Actualizar», «Consultar cuota» o «Actualizar cuentas»; no se cambió
+  el fondo ni se crearon o borraron proyectos.
+- **Sin evidencia:** apariencia, tokens, foco y accesibilidad, carga
+  diferida efectiva, ausencia de efectos antes del uso, arranque, memoria,
+  tamaño y fluidez, Windows y Android físico. Los checks locales no
+  sustituyen estas verificaciones de la app abierta.
+
+## Comprobaciones locales de esta repetición
+
+Desde `prototipo/`, con las dependencias ya presentes y prefijo `rtk`:
+
+| Comando | Resultado |
+| --- | --- |
+| `bun test src` | Salida 0; 682 correctas, 0 fallos, 146 archivos. |
+| `bun run check` | Salida 0; 0 errores y 0 avisos; 819 archivos revisados, máximo 939 líneas, ninguno sobre 950. |
+
+No se compiló ni se ejecutó Cargo: no se tocó Rust y la consigna prohíbe
+compilar. No se instalaron ni descargaron dependencias, no se usaron Node,
+Playwright, Electron o Chromium, ni se alteraron código, carpetas de B,
+enganches compartidos, contratos, configuración MCP, `CARGO_TARGET_DIR`,
+credenciales o servicios reales. Sin operaciones Git de escritura.
+
+**Pendiente:** repetir el recorrido cuando el MCP exponga texto y controles.
+La duda sobre la causa de QA-08 permanece abierta; esta ronda reproduce el
+bloqueo y no aprueba funcionalmente Cerebro, Biblioteca ni el resto de la app.
+
+---
+
 # Revisión de código de los errores · Persona A · 2 de diciembre de 2026
 
 Esta revisión es posterior a la QA por MCP conservada abajo. Se recibió un
