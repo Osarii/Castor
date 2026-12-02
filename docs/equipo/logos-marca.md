@@ -14,6 +14,7 @@
 - `bun run iconos`: correcto; generó los iconos de escritorio, móviles y web.
 - `bun run check`: correcto; Svelte encontró 0 errores y 0 advertencias.
 - `bun run build`: compilación web de escritorio correcta.
+- La compilación web informó una advertencia no bloqueante de Vite sobre `NuevaTarea.svelte`, que tiene importación estática y dinámica.
 - `bun run build:movil`: compilación web móvil correcta.
 - `cargo check --manifest-path src-tauri/Cargo.toml`: correcto, con advertencias existentes de Fiber y Quimera.
 - `bun test`: 639 aprobadas y 4 fallidas de 643. Fallaron la prueba de enlaces simbólicos por `EPERM` en Windows, una prueba de movimiento reducido que reporta un error de sintaxis al construir la función, y las pruebas de arranque de `App` y de diálogos/menús HTML. Ninguna de esas cuatro pruebas valida el cambio de logos.
