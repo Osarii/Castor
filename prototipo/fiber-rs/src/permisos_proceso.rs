@@ -1,4 +1,4 @@
-//! Capacidades efectivas por proveedor. No modifica las solicitudes heredadas.
+//! Protección privada de procesos y capacidades efectivas por proveedor.
 use crate::agents::ConfigAgentes;
 use crate::isolation::{ModoAislamiento, SolicitudAislada};
 use crate::permisos::ModoPermisos;
@@ -7,7 +7,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 use crate::isolation::{Aislamiento, SalidaAislada, CanalSalida};
 
 pub(crate) fn envolver(aislamiento: Arc<dyn Aislamiento>, cfg: ConfigAgentes, modo: Option<ModoPermisos>) -> Arc<dyn Aislamiento> {
-    if matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) {
+    if matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) || (cfg!(target_os = "macos") && modo.is_some()) {
         Arc::new(Proteccion { aislamiento, cfg, modo })
     } else { aislamiento }
 }
@@ -49,12 +49,11 @@ pub(crate) fn preparar(
     sol: &mut SolicitudAislada, cfg: &ConfigAgentes,
     modo: Option<ModoPermisos>, agente: &str, rol: &str,
 ) -> Result<Option<Temporal>, String> {
-    if !matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) { return Ok(None); }
-    // Codex nativo y los proveedores sin bloqueo verificable conservan sus herramientas actuales.
+    if modo.is_none() { return Ok(None); }
+    // Codex y Agy conservan sus opciones; la política común de macOS protege también sus procesos.
     if !cfg!(target_os = "macos") || !matches!(agente, "claude" | "herramienta") { return Ok(None); }
     let es_claude = sol.programa == cfg.claude_bin;
-    // Solo se comprueba la existencia; nunca se lee la sesión.
-    if es_claude && !cfg.claude_config_dir.join(".credentials.json").exists() { return Ok(None); }
+    // La sesión se comprueba al ejecutar en macOS; su ausencia nunca desactiva la protección.
     let tmp = std::env::temp_dir().join(format!("quimera-privado-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&tmp).map_err(|e| format!("No se pudo crear el temporal privado: {e}"))?;
     let temporal = Temporal(tmp.clone());
@@ -68,7 +67,7 @@ pub(crate) fn preparar(
     if es_claude { sol.escritura_rw.push(cfg.claude_config_dir.clone()); }
     else { sol.denegadas.push(cfg.claude_config_dir.clone()); }
     if escribe_proyecto { sol.escritura_rw.insert(0, sol.cwd.clone()); }
-    if es_claude && (rol == "implementer" || rol == "reparación") {
+    if es_claude && matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) && (rol == "implementer" || rol == "reparación") {
         if let Some(i) = sol.args.iter().position(|a| a == "--disallowedTools") {
             sol.args.drain(i..i + 2);
         }
@@ -114,19 +113,16 @@ mod tests {
     }
 
     #[test]
-    fn sin_sesion_por_archivo_no_modifica_ninguna_opcion_del_cli() {
-        let (mut cfg, _base) = config();
-        for propia in [false, true] {
-            if propia { cfg.claude_config_dir = cfg.home_dir.join("cuenta-propia"); }
-            let mut sol = crate::agents::construir_solicitud_claude(&cfg, "p").unwrap();
-            sol.env.push(("TOKEN_PRESTADO".into(), "sin-cambio".into()));
-            let antes = format!("{sol:?}");
-            for modo in [ModoPermisos::Completo, ModoPermisos::Medio] {
-                let (despues, temporal) = proteccion(cfg.clone(), modo).solicitud(&sol).unwrap();
-                assert!(temporal.is_none());
-                assert_eq!(format!("{despues:?}"), antes);
-                assert_eq!(despues.env.iter().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"), propia);
-            }
+    fn sin_sesion_por_archivo_falla_sin_degradar_en_todos_los_modos() {
+        if !cfg!(target_os = "macos") { return; }
+        let (cfg, _base) = config();
+        let sol = crate::agents::construir_solicitud_claude(&cfg, "p").unwrap();
+        for modo in [ModoPermisos::Completo, ModoPermisos::Medio, ModoPermisos::Estricto] {
+            let (protegida, temporal) = proteccion(cfg.clone(), modo).solicitud(&sol).unwrap();
+            assert!(temporal.is_some());
+            assert_eq!(protegida.modo, ModoAislamiento::ProyectoPrivado);
+            #[cfg(target_os = "macos")]
+            assert!(crate::isolation::macos::AislamientoMacOs.ejecutar(&protegida).unwrap_err().contains("CLAUDE_PRIVATE_SESSION_REQUIRED"));
         }
     }
 

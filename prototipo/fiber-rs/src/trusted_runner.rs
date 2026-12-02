@@ -6,6 +6,32 @@ use std::process::Command;
 
 pub const COMANDOS_PERMITIDOS_DEFECTO: &[&str] = &["true", "false", "cargo", "git", "echo"];
 
+/// Un argv literal: los operadores, expansiones y comillas de shell no se interpretan.
+pub fn argv_pruebas(comando: &str) -> Result<Vec<String>, String> {
+    if comando.chars().any(|c| !(c.is_ascii_alphanumeric() || " /._-:=@+,".contains(c))) {
+        return Err("El comando de pruebas debe ser un ejecutable con argumentos, sin operadores ni expansiones de shell".into());
+    }
+    let argv: Vec<String> = comando.split_whitespace().map(str::to_owned).collect();
+    if argv.is_empty() { return Err("Falta el comando de pruebas".into()); }
+    Ok(argv)
+}
+
+/// Comandos que puede proponer el planificador, con opciones de pruebas acotadas.
+pub fn validar_pruebas_planificador(comando: &str) -> Result<(), String> {
+    let argv = argv_pruebas(comando)?;
+    let args: Vec<_> = argv.iter().map(String::as_str).collect();
+    let (resto, flags): (&[&str], &[&str]) = match args.as_slice() {
+        ["cargo", "test", resto @ ..] => (resto, &["--offline", "--locked", "--frozen", "--workspace", "--all-targets", "--all-features", "--no-default-features", "--lib", "--bins", "--tests", "--benches", "--doc", "--release", "--quiet", "-q", "--package", "-p", "--test", "--bin", "--features"]),
+        ["bun", "test", resto @ ..] | ["bun", "run", "test", resto @ ..] | ["bun", "--bun", "run", "test", resto @ ..] =>
+            (resto, &["--timeout", "--bail", "--coverage", "--only", "--todo", "--test-name-pattern", "-t"]),
+        _ => return Err("Indica cargo test, bun test o bun run test sin shell ni descargas en Avanzado".into()),
+    };
+    if resto.iter().any(|a| a.starts_with('-') && !flags.contains(a)) {
+        return Err("El comando incluye una opción de pruebas no autorizada".into());
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResultadoComando {
     pub exit_code: i32,
@@ -63,6 +89,17 @@ pub fn ejecutar_verificacion(
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn pruebas_sin_shell_y_planificador_con_lista_positiva() {
+        for comando in ["cargo test --offline", "bun test", "bun --bun run test", "cargo test -p fiber-rs --lib"] {
+            assert!(validar_pruebas_planificador(comando).is_ok(), "{comando}");
+            assert!(!argv_pruebas(comando).unwrap().iter().any(|a| a == "sh" || a == "cmd"));
+        }
+        for comando in ["", "rm archivo", "sh -c true", "cargo run", "bun x paquete", "bun test; id", "bun test && id", "bun test | cat", "bun test $(id)", "bun test >archivo", "bun test\nid", "cargo test --config runner=malicioso", "bun test --preload archivo", "bun test --eval codigo"] {
+            assert!(validar_pruebas_planificador(comando).is_err(), "{comando}");
+        }
+    }
 
     #[test]
     fn ejecuta_comando_en_lista_blanca_y_rechaza_desconocidos() {

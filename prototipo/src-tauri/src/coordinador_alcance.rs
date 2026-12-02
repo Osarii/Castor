@@ -1,4 +1,4 @@
-//! El planificador propone archivos; el alcance admite todo el proyecto de forma explícita.
+//! Valida rutas y comandos del borrador antes de su aprobación.
 use std::{fs, path::Path};
 
 pub fn validar_plan(plan: &fiber_rs::objetivos::NuevoObjetivo) -> Result<(), String> {
@@ -18,10 +18,7 @@ pub fn validar_plan(plan: &fiber_rs::objetivos::NuevoObjetivo) -> Result<(), Str
 }
 
 pub fn validar_comando(comando: &str) -> Result<(), String> {
-    if comando.trim().is_empty() || comando.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|p| matches!(p, "node" | "npm" | "npx" | "yarn" | "pnpm")) {
-        return Err("¿Cómo verificas este proyecto con Bun, Cargo u otra herramienta sin Node? Puedes indicarlo en Avanzado.".into());
-    }
-    Ok(())
+    fiber_rs::trusted_runner::validar_pruebas_planificador(comando)
 }
 
 pub fn validar(repo: &str, ruta: &str) -> Result<(), String> {

@@ -170,7 +170,7 @@
         <button onclick={() => { try { texto = JSON.stringify(asignar(JSON.parse(texto)), null, 2); revision = null; } catch (e) { error = String(e); } }}>Aplicar roles y cuentas al borrador</button>
       </details>
       <details use:plegable><summary>Avanzado · editar el plan</summary><EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} /></details>
-      <p>Se aplicará el modo de permisos de Ajustes. Revisa la política efectiva y los ámbitos de escritura antes de guardar.</p>
+      <p>El borrador usa permisos estrictos para conservar los archivos de cada fase. Revisa la política efectiva antes de guardar.</p>
       <button onclick={revisar}>Validar y revisar plan con Fiber</button>
     </fieldset>
     {#if revision}

@@ -1,5 +1,4 @@
-//! Lista de bloqueo Seatbelt de mejor esfuerzo, sin recorrer el proyecto.
-// shortcut: las credenciales fuera de estas rutas y la sesión propia siguen accesibles; ampliar la lista ante nuevos casos.
+//! Lectura Seatbelt por lista positiva y bloqueo de secretos, sin recorrer el proyecto.
 use super::SolicitudAislada;
 
 fn literal(ruta: &std::path::Path) -> String {
@@ -8,29 +7,39 @@ fn literal(ruta: &std::path::Path) -> String {
 
 pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     let env = |k: &str| sol.env.iter().find(|(key, _)| key == k).map(|(_, v)| std::path::PathBuf::from(v));
-    let home = env("HOME").unwrap_or_default();
+    let home = env("HOME").or_else(|| std::env::var_os("HOME").map(Into::into)).unwrap_or_default();
     let sesion = env("CLAUDE_CONFIG_DIR");
-    let tmp = env("TMPDIR").unwrap_or_else(|| sol.cwd.clone());
-    let config = if sesion.as_ref() == Some(&home.join(".claude")) {
-        format!(" (require-not (literal \"{}\"))", literal(&home.join(".claude.json")))
-    } else { String::new() };
-    let runtime: String = [".bun/bin", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup", ".local/bin", ".local/share/claude/versions", ".nvm/versions", ".local/share/mise/installs"].iter()
-        .map(|ruta| format!(" (require-not (subpath \"{}\"))", literal(&home.join(ruta))))
-        .collect();
-    // Se bloquea el resto del hogar, incluidos otros proyectos, proveedores y datos de Quimera.
-    let mut reglas = String::new();
-    let mut privados = vec![home.clone()];
-    privados.extend(["Library/Application Support/cr.castor.fde", ".quimera", ".castor"].map(|p| home.join(p)));
-    for clave in ["ORCHESTOR_DATA_DIR", "CASTOR_DATA_DIR"] {
-        if let Some(ruta) = std::env::var_os(clave) { privados.push(ruta.into()); }
+    let tmp = env("TMPDIR").unwrap_or_else(std::env::temp_dir);
+    // La lectura se concede por rutas: nunca por todo HOME ni por todo el disco.
+    let mut reglas = String::from("(deny file-read*)\n");
+    let mut permitidas = vec![sol.cwd.clone(), tmp.clone()];
+    permitidas.extend(sol.lectura_rx.iter().chain(&sol.escritura_rw).cloned());
+    permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
+    permitidas.extend([".bun/bin", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup", ".local/bin", ".local/share/claude/versions", ".nvm/versions", ".local/share/mise/installs"].map(|p| home.join(p)));
+    for ruta in permitidas {
+        let ruta = ruta.canonicalize().unwrap_or(ruta);
+        if ruta.is_absolute() && !home.starts_with(&ruta) && ruta.parent().is_some() {
+            reglas.push_str(&format!("(allow file-read* (subpath \"{}\"))\n", literal(&ruta)));
+        }
     }
-    for privado in privados {
-        let excepciones: String = [&sol.cwd, &tmp].into_iter().chain(sesion.iter()).filter(|p| p.starts_with(&privado))
+    for ruta in ["/private/etc/hosts", "/private/etc/resolv.conf", "/private/etc/localtime", "/private/etc/services"] {
+        reglas.push_str(&format!("(allow file-read* (literal \"{ruta}\"))\n"));
+    }
+    let programa = std::path::Path::new(&sol.programa);
+    if programa.is_absolute() {
+        reglas.push_str(&format!("(allow file-read* (literal \"{}\"))\n", literal(programa)));
+    }
+    // Los datos de Quimera siguen privados aunque el proyecto contenga su almacén.
+    let mut datos: Vec<_> = ["Library/Application Support/cr.castor.fde", ".quimera", ".castor"].map(|p| home.join(p)).into();
+    for clave in ["ORCHESTOR_DATA_DIR", "CASTOR_DATA_DIR"] {
+        if let Some(ruta) = std::env::var_os(clave) { datos.push(ruta.into()); }
+    }
+    let sesion_agy = (sol.modo == super::ModoAislamiento::TokenRestringidoAgy).then(|| home.join(".gemini"));
+    for ruta in datos {
+        let excepciones: String = [&sol.cwd, &tmp].into_iter().chain(sesion.iter())
+            .chain(env("CODEX_HOME").iter()).chain(sesion_agy.iter()).filter(|p| p.starts_with(&ruta))
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).collect();
-        reglas.push_str(&format!(
-            "(deny file-read* file-write* (require-all (subpath \"{}\"){excepciones}{config} (require-not (literal \"{}\")){runtime}))\n",
-            literal(&privado), literal(std::path::Path::new(&sol.programa))
-        ));
+        reglas.push_str(&format!("(deny file-read* file-write* (require-all (subpath \"{}\"){excepciones}))\n", literal(&ruta)));
     }
     for ruta in [".cargo/registry", ".cargo/git", ".cargo/bin"] {
         reglas.push_str(&format!("(deny file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
@@ -39,6 +48,9 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
         reglas.push_str(&format!("(deny file-read* file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
     }
     if let Some(sesion) = sesion {
+        if sesion == home.join(".claude") {
+            reglas.push_str(&format!("(allow file-read* (literal \"{}\"))\n", literal(&home.join(".claude.json"))));
+        }
         for ruta in ["settings.json", "settings.local.json", "hooks", "plugins", "skills", "commands", "agents", "CLAUDE.md"] {
             reglas.push_str(&format!("(deny file-write* (subpath \"{}\"))\n", literal(&sesion.join(ruta))));
         }
@@ -48,9 +60,13 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
         }
     }
     for ruta in [".ssh", ".gnupg", ".aws", ".config/gh", ".git-credentials", ".gitconfig", ".netrc", ".codex", ".gemini", ".antigravity", "Library/Keychains", "Library/Mail", "Library/Messages", "Library/Safari", "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox", "Library/Application Support/Microsoft Edge", "Library/Application Support/BraveSoftware"] {
-        reglas.push_str(&format!("(deny file-read* file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
+        let propia = (ruta == ".codex" && env("CODEX_HOME").as_ref() == Some(&home.join(ruta)))
+            || (ruta == ".gemini" && sol.modo == super::ModoAislamiento::TokenRestringidoAgy);
+        if !propia {
+            reglas.push_str(&format!("(deny file-read* file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
+        }
     }
-    reglas.push_str(r#"(deny file-read* file-write* (regex #"(^|/)\.env($|[./])" #"\.(pem|key|p12|pfx|keystore)$" #"(^|/)(id_rsa|id_ed25519|id_ecdsa)(\.|$)" #"(^|/)\.git/(config|credentials)$" #"(^|/)(\.netrc|\.git-credentials|\.gitconfig)$"))
+    reglas.push_str(r#"(deny file-read* file-write* (regex #"(^|/)\.[eE][nN][vV]($|[./])" #"\.([pP][eE][mM]|[kK][eE][yY]|[pP]12|[pP][fF][xX]|[kK][eE][yY][sS][tT][oO][rR][eE])$" #"(^|/)([iI][dD]_[rR][sS][aA]|[iI][dD]_[eE][dD]25519|[iI][dD]_[eE][cC][dD][sS][aA])(\.|$)" #"(^|/)\.[gG][iI][tT]/([cC][oO][nN][fF][iI][gG]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]|[hH][oO][oO][kK][sS](/.*)?)$" #"(^|/)(\.[nN][eE][tT][rR][cC]|\.[gG][iI][tT]-[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]|\.[gG][iI][tT][cC][oO][nN][fF][iI][gG])$"))
 (deny file-read* file-write* (subpath "/Library/Keychains"))
 (deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.secd"))
 (deny process-exec (literal "/usr/bin/security"))
@@ -63,10 +79,21 @@ mod tests {
     use super::*;
     use crate::isolation::ModoAislamiento;
     #[test]
+    fn todos_los_modos_denegan_lectura_fuera_de_la_lista() {
+        for modo in [ModoAislamiento::ProyectoPrivado, ModoAislamiento::ContenedorEstricto, ModoAislamiento::NativoDelAgente, ModoAislamiento::TokenRestringidoAgy] {
+            let mut sol = solicitud(std::path::Path::new("/tmp/prueba-privada"));
+            sol.modo = modo;
+            let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+            assert!(perfil.contains("(deny file-read*)"));
+            assert!(perfil.contains("[hH][oO][oO][kK][sS]"));
+            assert!(!perfil.contains("(allow file-read* (subpath \"/tmp/prueba-privada\"))"));
+        }
+    }
+    #[test]
     fn perfil_incluye_denegaciones_tras_permisos_de_escritura() {
         let sol = solicitud(std::path::Path::new("/tmp/prueba-privada"));
         let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
-        for ruta in [".ssh", ".aws", ".gnupg", ".netrc", ".config/gh", "Keychains", "Mail", "Messages", "Chrome", "Firefox", "\\.env", "pem|key", "securityd"] {
+        for ruta in [".ssh", ".aws", ".gnupg", ".netrc", ".config/gh", "Keychains", "Mail", "Messages", "Chrome", "Firefox", "[eE][nN][vV]", "[pP][eE][mM]", "securityd"] {
             assert!(perfil.contains(ruta), "{ruta}");
         }
         assert!(perfil.rfind("deny file-read*").unwrap() > perfil.find("allow file-write*").unwrap());
@@ -78,7 +105,7 @@ mod tests {
         }
         for ruta in [".cargo/registry", ".cargo/git", ".cargo/bin"] {
             let ruta = literal(&std::path::Path::new("/tmp/prueba-privada").join(ruta));
-            assert!(perfil.contains(&format!("(require-not (subpath \"{ruta}\"))")));
+            assert!(perfil.contains(&format!("(allow file-read* (subpath \"{ruta}\"))")));
             assert!(perfil.contains(&format!("(deny file-write* (subpath \"{ruta}\"))")));
         }
         for ruta in [".cargo/credentials", ".cargo/credentials.toml"] {
@@ -110,7 +137,7 @@ mod tests {
 
     fn comprobar_sandbox_real(es_claude: bool) {
         let base = std::env::temp_dir().join(format!("quimera-bloqueo-{}", uuid::Uuid::new_v4()));
-        let bloqueados = ["proyecto/.env", "proyecto/sub/.env.local", "proyecto/llave.pem", "proyecto/cert.p12", "proyecto/.git/config", ".ssh/clave", ".gnupg/clave", ".aws/credentials", ".config/gh/hosts.yml", ".git-credentials", ".netrc", ".codex/auth.json", ".gemini/token", "Library/Keychains/prueba", "Library/Mail/prueba", "Library/Messages/prueba", "Library/Safari/prueba", "Library/Application Support/Google/Chrome/prueba", "Library/Application Support/Firefox/prueba", "Library/Application Support/cr.castor.fde/ajeno", "otro-proveedor/token", ".cargo/credentials", ".cargo/credentials.toml", "proyecto/cuenta-codex/auth.json", "proyecto/cuenta-agy/token"];
+        let bloqueados = ["proyecto/.env", "proyecto/.ENV", "proyecto/LLAVE.PEM", "proyecto/.GIT/CONFIG", "proyecto/.git/hooks/pre-commit", "otro-proyecto/normal", "proyecto/sub/.env.local", "proyecto/llave.pem", "proyecto/cert.p12", "proyecto/.git/config", ".ssh/clave", ".gnupg/clave", ".aws/credentials", ".config/gh/hosts.yml", ".git-credentials", ".netrc", ".codex/auth.json", ".gemini/token", "Library/Keychains/prueba", "Library/Mail/prueba", "Library/Messages/prueba", "Library/Safari/prueba", "Library/Application Support/Google/Chrome/prueba", "Library/Application Support/Firefox/prueba", "Library/Application Support/cr.castor.fde/ajeno", "otro-proveedor/token", ".cargo/credentials", ".cargo/credentials.toml", "proyecto/cuenta-codex/auth.json", "proyecto/cuenta-agy/token"];
         let configuracion = ["settings.json", "settings.local.json", "hooks/prueba", "plugins/prueba", "skills/prueba", "commands/prueba", "agents/prueba", "CLAUDE.md"];
         let cache_cargo = [".cargo/registry/prueba", ".cargo/git/prueba", ".cargo/bin/prueba"];
         for dir in ["proyecto", "sesion", "tmp"] {

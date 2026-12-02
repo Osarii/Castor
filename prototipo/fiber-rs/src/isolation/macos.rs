@@ -1,5 +1,5 @@
 //! Implementación de aislamiento en macOS mediante `sandbox-exec` (Seatbelt)
-//! y acceso opt-in al llavero vía `/usr/bin/security` para agentes compatibles.
+//! con lectura por lista positiva y sin acceso al llavero del usuario.
 
 use std::io::Read;
 use std::os::unix::process::CommandExt;
@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::isolation::{Aislamiento, CanalSalida, ModoAislamiento, SalidaAislada, SolicitudAislada};
+use crate::isolation::{Aislamiento, CanalSalida, SalidaAislada, SolicitudAislada};
 
 pub struct AislamientoMacOs;
 
@@ -36,13 +36,11 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push("(deny network*)".to_string());
     }
 
-    if solicitud.modo != ModoAislamiento::NativoDelAgente && !solicitud.permitir_llavero_agy {
+    if !solicitud.permitir_llavero_agy {
         lineas.push("(deny process-exec (literal \"/usr/bin/security\"))".to_string());
     }
 
-    if solicitud.modo == ModoAislamiento::ProyectoPrivado {
-        lineas.push(super::privado::perfil(solicitud));
-    }
+    lineas.push(super::privado::perfil(solicitud));
     for ruta in &solicitud.denegadas {
         lineas.push(format!("(deny file-read* file-write* (subpath \"{}\"))", escapar_sb(&ruta.to_string_lossy())));
     }
@@ -132,14 +130,18 @@ impl Aislamiento for AislamientoMacOs {
 impl AislamientoMacOs {
     fn ejecutar_cancelable_interno(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool, callback: Option<OutputCallback>) -> Result<SalidaAislada, String> {
         if cancelado.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
-        // Codex crea su sandbox; envolverlo en sandbox-exec impide aplicar Seatbelt anidado.
-        let mut cmd = if solicitud.modo == ModoAislamiento::NativoDelAgente {
-            Command::new(&solicitud.programa)
-        } else {
-            let mut cmd = Command::new("/usr/bin/sandbox-exec");
-            cmd.arg("-p").arg(construir_perfil_seatbelt(solicitud)).arg(&solicitud.programa);
-            cmd
-        };
+        if let Some((_, sesion)) = solicitud.env.iter().find(|(k, _)| k == "CLAUDE_CONFIG_DIR") {
+            if !std::path::Path::new(sesion).join(".credentials.json").is_file() {
+                return Err("CLAUDE_PRIVATE_SESSION_REQUIRED: usa una sesión por archivo; se mantiene el bloqueo de carpetas privadas".into());
+            }
+        }
+        if solicitud.permitir_llavero_agy {
+            return Err("KEYCHAIN_ISOLATION_UNSUPPORTED: usa una sesión por archivo; el llavero no puede exponerse al proceso aislado".into());
+        }
+        // También cubre el proceso padre del sandbox nativo; nunca se degrada sin Seatbelt.
+        // shortcut: Codex puede rechazar Seatbelt anidado; habilitar compatibilidad solo con protección equivalente.
+        let mut cmd = Command::new("/usr/bin/sandbox-exec");
+        cmd.arg("-p").arg(construir_perfil_seatbelt(solicitud)).arg(&solicitud.programa);
         cmd.args(&solicitud.args).current_dir(&solicitud.cwd).stdin(Stdio::null())
             .stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).env_clear();
         for clave in ["PATH", "HOME", "TMPDIR", "USER", "LOGNAME"] {
@@ -189,6 +191,7 @@ impl AislamientoMacOs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::isolation::ModoAislamiento;
     use std::path::PathBuf;
 
     fn solicitud(programa: &str, args: &[&str]) -> SolicitudAislada {
@@ -216,12 +219,13 @@ mod tests {
     }
 
     #[test]
-    fn perfil_solo_permite_security_con_opt_in_explicito() {
+    fn llavero_falla_cerrado_incluso_con_opt_in() {
         let mut sol = solicitud("claude", &[]);
         let apagado = construir_perfil_seatbelt(&sol);
         assert!(apagado.contains("(deny process-exec (literal \"/usr/bin/security\"))"));
         sol.permitir_llavero_agy = true;
-        assert!(!construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
+        assert!(construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
+        assert!(AislamientoMacOs.ejecutar(&sol).unwrap_err().contains("KEYCHAIN_ISOLATION_UNSUPPORTED"));
     }
 
     #[test]
@@ -246,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn modo_nativo_ejecuta_directamente_con_entorno_limpio_y_timeout() {
+    fn modo_nativo_conserva_seatbelt_entorno_limpio_y_timeout() {
         let clave = format!("FIBER_SECRET_NATIVE_{}", std::process::id());
         std::env::set_var(&clave, "secreto");
         let mut sol = solicitud("/bin/sh", &["-c", "printf '%s|' \"$0\"; /usr/bin/env", "marcador"]);
@@ -291,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn perfil_agy_bloquea_security_sin_opt_in() {
+    fn perfil_agy_bloquea_security_en_ambos_casos() {
         let mut sol = SolicitudAislada {
             programa: "/bin/true".into(),
             args: vec![],
@@ -307,7 +311,7 @@ mod tests {
         assert!(construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
 
         sol.permitir_llavero_agy = true;
-        assert!(!construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
+        assert!(construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
     }
 
     #[test]

@@ -127,11 +127,10 @@ fn directorio_usuario_darwin_rw() -> Result<PathBuf, String> {
 }
 
 /// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
-/// Entorno de Claude Code. `CLAUDE_CONFIG_DIR` solo se fija para cuentas con carpeta propia: aunque apunte
-/// a `~/.claude`, el CLI buscaría otra entrada del llavero y perdería la sesión de la cuenta predeterminada.
+/// En macOS la sesión por archivo debe quedar explícita en la lista de lectura de Seatbelt.
 fn entorno_claude(cfg: &ConfigAgentes) -> Vec<(String, String)> {
     let mut env = vec![("HOME".to_string(), cfg.home_dir.to_string_lossy().to_string())];
-    if cfg.claude_config_dir != cfg.home_dir.join(".claude") {
+    if cfg!(target_os = "macos") || cfg.claude_config_dir != cfg.home_dir.join(".claude") {
         env.push(("CLAUDE_CONFIG_DIR".to_string(), cfg.claude_config_dir.to_string_lossy().to_string()));
     }
     env
@@ -410,11 +409,16 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
         .or_else(|| crate::objetivo_completar::detectar_comando_pruebas(std::path::Path::new(&manifiesto.project.repo)))
         .or_else(|| crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo)))
         .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
-    let pruebas = pruebas.as_str();
-    #[cfg(windows)]
-    let comando = vec!["cmd".into(), "/C".into(), pruebas.into()];
-    #[cfg(not(windows))]
-    let comando = vec!["sh".into(), "-c".into(), pruebas.into()];
+    // Solo la comprobación interna de HTML conserva su shell fijo; nunca texto del modelo.
+    let comando = match crate::trusted_runner::argv_pruebas(&pruebas) {
+        Ok(argv) => argv,
+        Err(error) => {
+            let estatica = crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo));
+            if estatica.as_deref() != Some(pruebas.as_str()) { return Err(error); }
+            if cfg!(windows) { vec!["cmd".into(), "/C".into(), pruebas] }
+            else { vec!["sh".into(), "-c".into(), pruebas] }
+        }
+    };
     let plantillas = env.get("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     let actividad = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     Ok(Arc::new(

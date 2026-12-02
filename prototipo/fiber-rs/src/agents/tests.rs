@@ -39,11 +39,11 @@ use super::*;
     }
 
     #[test]
-    fn claude_predeterminado_no_fija_config_dir_y_cuenta_propia_si() {
+    fn claude_declara_sesion_por_archivo_en_macos_y_cuenta_propia() {
         let mut cfg = cfg_prueba();
         cfg.claude_config_dir = cfg.home_dir.join(".claude");
         let env = entorno_claude(&cfg);
-        assert!(!env.iter().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"), "la cuenta predeterminada pierde su sesión del llavero si se fija");
+        assert_eq!(env.iter().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"), cfg!(target_os = "macos"));
         cfg.claude_config_dir = PathBuf::from("/tmp/cuenta-claude");
         assert!(entorno_claude(&cfg).contains(&("CLAUDE_CONFIG_DIR".to_string(), "/tmp/cuenta-claude".to_string())));
     }
