@@ -49,3 +49,35 @@ test('cargarTareas comparte la petición activa y permite reintentar tras un fal
     (globalThis as any).window = ventana;
   }
 });
+
+test('cargarTareas evita reemplazar tareasUI.objetivos cuando la respuesta no cambia', async () => {
+  const original = servicioObjetivos.listar;
+  const ventana = globalThis.window;
+  const objetivosPrevios = tareasUI.objetivos;
+  const cargadoPrevio = tareasUI.cargado;
+  (globalThis as any).window = { __TAURI_INTERNALS__: {} };
+  const muestra = [{
+    id: 'obj-1', titulo: 'Objetivo estable', estado: 'en_curso', revision_plan: 1, avisos: [],
+    tareas: [{ id: 't1', estado: 'en_curso', intentos: 1, motivo: '', agentes: ['codex'], criterio: '', revision_manual: false }],
+  }] as unknown as Awaited<ReturnType<typeof original>>;
+  try {
+    tareasUI.cargado = false;
+    servicioObjetivos.listar = async () => structuredClone(muestra);
+    await cargarTareas();
+    const refInicial = tareasUI.objetivos;
+    expect(refInicial).toHaveLength(1);
+
+    await cargarTareas();
+    expect(tareasUI.objetivos).toBe(refInicial);
+
+    servicioObjetivos.listar = async () => structuredClone([{ ...muestra[0], revision_plan: 2 }]);
+    await cargarTareas();
+    expect(tareasUI.objetivos).not.toBe(refInicial);
+    expect(tareasUI.objetivos[0].revision_plan).toBe(2);
+  } finally {
+    servicioObjetivos.listar = original;
+    (globalThis as any).window = ventana;
+    tareasUI.objetivos = objetivosPrevios;
+    tareasUI.cargado = cargadoPrevio;
+  }
+});

@@ -54,7 +54,7 @@ pub async fn eliminar_proyecto(app: AppHandle, id: String) -> Result<Value, Erro
 
 #[tauri::command]
 pub async fn propuesta_pendiente(app: AppHandle) -> Result<Value, ErrorServicio> {
-    let listado = cliente::pedir(&app, Method::GET, "/sesiones", None, true).await?;
+    let listado = cliente::pedir(&app, Method::GET, "/sesiones?estado=pendiente", None, true).await?;
     let id = listado["sesiones"]
         .as_array()
         .and_then(|sesiones| {

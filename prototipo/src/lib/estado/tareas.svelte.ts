@@ -26,19 +26,79 @@ function guardar() {
   catch { /* La navegación sigue disponible sin almacenamiento local. */ }
 }
 
+const MARCA_DERIVADO_TEST = Symbol('derivado-test');
+const globalActual = globalThis as Record<string, unknown>;
+if (typeof globalActual['$state'] === 'function' && typeof globalActual['$derived'] === 'undefined') {
+  globalActual['$derived'] = Object.assign((v: unknown) => v, {
+    by: <T>(fn: () => T) => ({ [MARCA_DERIVADO_TEST]: fn }) as unknown as T,
+  });
+}
+
+type ProyectoLista = (typeof proyectos.lista)[number];
+export type TareaVisible = {
+  id: string;
+  proyecto: ProyectoLista;
+  objetivo: ObjetivoPersistente;
+  titulo: string;
+  estado: ReturnType<typeof estadoTarea>;
+  agente: string;
+  firma: string;
+  fijada: boolean;
+};
+
 export function idsObjetivosProyecto(proyectoId: string): string[] {
   const conversacion = chats.porProyecto[proyectoId];
   if (!conversacion) return [];
   return [...new Set([conversacion.objetivoActivoId, ...conversacion.mensajes.flatMap((m) => [m.planObjetivoCreadoId, m.objetivoId])].filter((id): id is string => !!id))];
 }
 
-export function tareasVisibles() {
-  const vinculadas = proyectos.lista.flatMap((p) => idsObjetivosProyecto(p.id).map((id) => ({ proyecto: p, id })));
-  return ordenarSalto(vinculadas.flatMap(({ proyecto, id }) => {
-    const objetivo = tareasUI.objetivos.find((o) => o.id === id);
-    const ultimoMensaje = chats.porProyecto[proyecto.id]?.mensajes.filter((m) => m.objetivoId === id || m.planObjetivoCreadoId === id).at(-1)?.id ?? '';
-    return objetivo ? [{ id, proyecto, objetivo, titulo: objetivo.titulo, estado: estadoTarea(objetivo), agente: [...new Set(objetivo.tareas.flatMap((t) => t.agentes))].join(', '), firma: `${firmaTarea(objetivo)}:${ultimoMensaje}`, fijada: tareasUI.fijadas.includes(id) }] : [];
-  }));
+function calcularTareasVisibles(): TareaVisible[] {
+  const objetivosPorId = new Map(tareasUI.objetivos.map((o) => [o.id, o]));
+  const fijadas = new Set(tareasUI.fijadas);
+  const resultado: TareaVisible[] = [];
+  for (const proyecto of proyectos.lista) {
+    const conversacion = chats.porProyecto[proyecto.id];
+    if (!conversacion) continue;
+    const ids = new Set<string>();
+    const ultimoMensajePorId = new Map<string, string>();
+    if (conversacion.objetivoActivoId) ids.add(conversacion.objetivoActivoId);
+    for (const m of conversacion.mensajes) {
+      if (m.planObjetivoCreadoId) {
+        ids.add(m.planObjetivoCreadoId);
+        ultimoMensajePorId.set(m.planObjetivoCreadoId, m.id);
+      }
+      if (m.objetivoId) {
+        ids.add(m.objetivoId);
+        ultimoMensajePorId.set(m.objetivoId, m.id);
+      }
+    }
+    for (const id of ids) {
+      const objetivo = objetivosPorId.get(id);
+      if (!objetivo) continue;
+      const ultimoMensaje = ultimoMensajePorId.get(id) ?? '';
+      resultado.push({
+        id,
+        proyecto,
+        objetivo,
+        titulo: objetivo.titulo,
+        estado: estadoTarea(objetivo),
+        agente: [...new Set(objetivo.tareas.flatMap((t) => t.agentes))].join(', '),
+        firma: `${firmaTarea(objetivo)}:${ultimoMensaje}`,
+        fijada: fijadas.has(id),
+      });
+    }
+  }
+  return ordenarSalto(resultado);
+}
+
+const tareasVisiblesDerivadas = $derived.by(calcularTareasVisibles);
+
+export function tareasVisibles(): TareaVisible[] {
+  const actual = tareasVisiblesDerivadas as unknown;
+  if (actual && typeof actual === 'object' && MARCA_DERIVADO_TEST in actual) {
+    return (actual as { [MARCA_DERIVADO_TEST]: typeof calcularTareasVisibles })[MARCA_DERIVADO_TEST]();
+  }
+  return tareasVisiblesDerivadas;
 }
 
 let cargaEnCurso: Promise<void> | null = null;
@@ -47,7 +107,14 @@ export function cargarTareas(actualizarTrasCurso = false): Promise<void> {
   if (cargaEnCurso) return actualizarTrasCurso ? cargaEnCurso.then(() => cargarTareas()) : cargaEnCurso;
   tareasUI.cargando = true;
   cargaEnCurso = (async () => {
-    try { tareasUI.objetivos = await servicioObjetivos.listar(); tareasUI.cargado = true; tareasUI.error = ''; }
+    try {
+      const nuevos = await servicioObjetivos.listar();
+      if (!tareasUI.cargado || JSON.stringify(nuevos) !== JSON.stringify(tareasUI.objetivos)) {
+        tareasUI.objetivos = nuevos;
+      }
+      tareasUI.cargado = true;
+      tareasUI.error = '';
+    }
     catch (e) { tareasUI.error = e instanceof Error ? e.message : String(e); }
     finally { tareasUI.cargando = false; cargaEnCurso = null; }
   })();

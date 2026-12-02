@@ -166,3 +166,65 @@ async fn buscar_casos_responde_200_y_encuentra_sesiones_guardadas() {
     assert!(casos[0]["fingerprint"].as_str().is_some_and(|s| !s.is_empty()));
     assert!(casos[0]["similitud"].as_f64().is_some_and(|s| s > 0.0));
 }
+
+#[tokio::test]
+async fn listar_sesiones_usa_resumen_precalculado_y_filtra_por_estado() {
+    let (url, token, dir) = iniciar().await;
+    let cliente = reqwest::Client::new();
+    let sesion: Value = serde_json::from_str(include_str!("sesion.json")).unwrap();
+    let id = sesion["id"].as_str().unwrap();
+
+    let alta = cliente
+        .post(format!("{url}/sesiones"))
+        .bearer_auth(&token)
+        .json(&sesion)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(alta.status(), 201);
+
+    // Verifica WAL, índices y que listar_sesiones no depende de documento_json.
+    {
+        let db = rusqlite::Connection::open(dir.path().join("castor.db")).unwrap();
+        let modo: String = db
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(modo.to_lowercase(), "wal");
+        let idx_count: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN ('idx_sesiones_usuario_estado_recibida','idx_sesiones_usuario_recibida','idx_proyectos_usuario_creado')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(idx_count, 3);
+        // Corrompemos documento_json para comprobar que GET /sesiones no lo lee ni parsea.
+        db.execute("UPDATE sesiones SET documento_json='NO_JSON' WHERE id=?1", [id])
+            .unwrap();
+    }
+
+    let pendientes: Value = cliente
+        .get(format!("{url}/sesiones?estado=pendiente"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(pendientes["sesiones"].as_array().unwrap().len(), 1);
+    assert_eq!(pendientes["sesiones"][0]["id"], id);
+    assert_eq!(pendientes["sesiones"][0]["estado"], "pendiente");
+    assert_eq!(pendientes["sesiones"][0]["hallazgos"], 7);
+
+    let aceptadas: Value = cliente
+        .get(format!("{url}/sesiones?estado=aceptada"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(aceptadas["sesiones"].as_array().unwrap().len(), 0);
+}

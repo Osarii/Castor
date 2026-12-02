@@ -32,6 +32,34 @@ fn interno() -> (StatusCode, Json<Value>) {
         "Error interno del servidor",
     )
 }
+async fn en_bloqueo<T: Send + 'static, F>(f: F) -> Result<T, (StatusCode, Json<Value>)>
+where
+    F: FnOnce() -> Result<T, (StatusCode, Json<Value>)> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f).await.map_err(|_| interno())?
+}
+fn migrar_resumen_sesiones(db: &Connection) -> Result<(), String> {
+    let tiene_col: bool = db
+        .prepare("PRAGMA table_info(sesiones)").map_err(|e| e.to_string())?
+        .query_map([], |r| r.get::<_, String>(1)).map_err(|e| e.to_string())?
+        .filter_map(Result::ok).any(|c| c == "resumen_json");
+    if !tiene_col {
+        db.execute("ALTER TABLE sesiones ADD COLUMN resumen_json TEXT", []).map_err(|e| e.to_string())?;
+    }
+    let pendientes: Vec<(i64, String, String, String)> = db
+        .prepare("SELECT usuario_id, id, documento_json, estado FROM sesiones WHERE resumen_json IS NULL")
+        .map_err(|e| e.to_string())?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    for (uid, id, doc, est) in pendientes {
+        if let Ok(v) = serde_json::from_str::<Value>(&doc) {
+            db.execute("UPDATE sesiones SET resumen_json=?1 WHERE usuario_id=?2 AND id=?3", params![resumen(&v, &est).to_string(), uid, id])
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
 fn ahora() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
@@ -71,12 +99,18 @@ impl Servidor {
         restringir_permisos_unix(ruta, 0o600)?;
         db.busy_timeout(Duration::from_secs(5))
             .map_err(|e| e.to_string())?;
-        db.execute_batch("PRAGMA foreign_keys=ON;
+        db.execute_batch("PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
+            PRAGMA foreign_keys=ON;
             CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, nombre TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL UNIQUE, activo INTEGER NOT NULL DEFAULT 1);
-            CREATE TABLE IF NOT EXISTS sesiones(usuario_id INTEGER NOT NULL, id TEXT NOT NULL, documento_json TEXT NOT NULL, estado TEXT NOT NULL, recibida TEXT NOT NULL, proyecto_id TEXT, PRIMARY KEY(usuario_id,id));
+            CREATE TABLE IF NOT EXISTS sesiones(usuario_id INTEGER NOT NULL, id TEXT NOT NULL, documento_json TEXT NOT NULL, estado TEXT NOT NULL, recibida TEXT NOT NULL, proyecto_id TEXT, resumen_json TEXT, PRIMARY KEY(usuario_id,id));
             CREATE TABLE IF NOT EXISTS proyectos(usuario_id INTEGER NOT NULL, id TEXT NOT NULL, sesion_id TEXT, datos_json TEXT NOT NULL, creado TEXT NOT NULL, PRIMARY KEY(usuario_id,id), UNIQUE(usuario_id,sesion_id));
-            CREATE TABLE IF NOT EXISTS dispositivos(usuario_id INTEGER NOT NULL, id TEXT NOT NULL, nombre TEXT NOT NULL, sistema TEXT NOT NULL, ultimo_latido TEXT NOT NULL, PRIMARY KEY(usuario_id,id));")
+            CREATE TABLE IF NOT EXISTS dispositivos(usuario_id INTEGER NOT NULL, id TEXT NOT NULL, nombre TEXT NOT NULL, sistema TEXT NOT NULL, ultimo_latido TEXT NOT NULL, PRIMARY KEY(usuario_id,id));
+            CREATE INDEX IF NOT EXISTS idx_sesiones_usuario_estado_recibida ON sesiones(usuario_id, estado, recibida DESC, id ASC);
+            CREATE INDEX IF NOT EXISTS idx_sesiones_usuario_recibida ON sesiones(usuario_id, recibida DESC, id ASC);
+            CREATE INDEX IF NOT EXISTS idx_proyectos_usuario_creado ON proyectos(usuario_id, creado DESC, id ASC);")
             .map_err(|e| e.to_string())?;
+        migrar_resumen_sesiones(&db)?;
         Ok(Self {
             db: Arc::new(Mutex::new(db)),
         })
@@ -410,8 +444,13 @@ fn proyecto_sesion(v: &Value) -> Value {
     };
     json!({"id":format!("proy-{}",texto(v,"id")),"sesion_id":v["id"],"nombre":nombre,"cliente":v["cliente"],"dispositivo_id":v["dispositivo"]["id"],"dispositivo":v["dispositivo"]["id"],"iniciales":iniciales,"color":"#7CB342","estado":"nuevo","estado_texto":"Requisitos listos","subtitulo":"Requisitos listos","creado":ahora(),"resumen":{"texto":resumen,"pasos":2,"filas":filas_p},"etapas":[{"id":"e1","tipo":"ENTREVISTA","estado":"ok","titulo":format!("Entrevista con {nombre}"),"meta":v["origen"]["modo"],"resumen":{"texto":"Sesión importada desde el bot de reuniones.","filas":filas_e}},{"id":"e2","tipo":"REQUISITOS","estado":"curso","mono":nr.to_string(),"titulo":format!("Lo que necesita {nombre}"),"meta":if nc==0{plural}else if nc==1{"1 contradicción abierta".into()}else{format!("{nc} contradicciones abiertas")},"arista":"ok","resumen":{"texto":if primero.is_empty(){resumen}else{primero.to_string()},"filas":filas_r}}],"tareas":[{"id":"t1","texto":"Transcripción de la entrevista","estado":"hecha","cuando":"ahora"}]})
 }
+fn resumen_desde_guardado(resumen_json: &str, estado: &str) -> Result<Value, (StatusCode, Json<Value>)> {
+    let mut v: Value = serde_json::from_str(resumen_json).map_err(|_| interno())?;
+    v["estado"] = json!(estado);
+    Ok(v)
+}
 async fn crear_sesion(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Response {
-    let result = (|| -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    en_bloqueo(move || -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
         let uid = s.usuario(&h)?;
         let v = cuerpo(&h, &b, 2 * 1024 * 1024)?;
         validar_sesion(&v).map_err(|e| fallo(StatusCode::BAD_REQUEST, &e))?;
@@ -434,63 +473,84 @@ async fn crear_sesion(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Resp
             }
             return Ok((StatusCode::OK, Json(resumen(&v, &estado))));
         }
-        db.execute("INSERT INTO sesiones(usuario_id,id,documento_json,estado,recibida) VALUES(?1,?2,?3,'pendiente',?4)",params![uid,texto(&v,"id"),v.to_string(),ahora()]).map_err(|_|interno())?;
-        Ok((StatusCode::CREATED, Json(resumen(&v, "pendiente"))))
-    })();
-    result.into_response()
+        let res = resumen(&v, "pendiente");
+        db.execute(
+            "INSERT INTO sesiones(usuario_id,id,documento_json,estado,recibida,resumen_json) VALUES(?1,?2,?3,'pendiente',?4,?5)",
+            params![uid, texto(&v, "id"), v.to_string(), ahora(), res.to_string()],
+        )
+        .map_err(|_| interno())?;
+        Ok((StatusCode::CREATED, Json(res)))
+    })
+    .await
+    .into_response()
 }
 async fn listar_sesiones(
     State(s): State<Servidor>,
     h: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> Resultado {
-    let uid = s.usuario(&h)?;
-    let estado = q.get("estado").map(String::as_str).unwrap_or("");
-    if !estado.is_empty() && !["pendiente", "aceptada", "descartada"].contains(&estado) {
-        return Err(fallo(StatusCode::BAD_REQUEST, "estado de sesión inválido"));
-    }
-    let db = s.db.lock().map_err(|_| interno())?;
-    let mut stmt=db.prepare("SELECT documento_json,estado FROM sesiones WHERE usuario_id=?1 AND (?2='' OR estado=?2) ORDER BY recibida DESC,id ASC").map_err(|_|interno())?;
-    let rows = stmt
-        .query_map(params![uid, estado], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })
-        .map_err(|_| interno())?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (doc, est) = row.map_err(|_| interno())?;
-        let v: Value = serde_json::from_str(&doc).map_err(|_| interno())?;
-        out.push(resumen(&v, &est));
-    }
-    Ok(Json(json!({"sesiones":out})))
+    en_bloqueo(move || {
+        let uid = s.usuario(&h)?;
+        let estado = q.get("estado").map(String::as_str).unwrap_or("");
+        if !estado.is_empty() && !["pendiente", "aceptada", "descartada"].contains(&estado) {
+            return Err(fallo(StatusCode::BAD_REQUEST, "estado de sesión inválido"));
+        }
+        let db = s.db.lock().map_err(|_| interno())?;
+        let filas: Vec<(String, String)> = if estado.is_empty() {
+            let mut stmt = db
+                .prepare("SELECT resumen_json,estado FROM sesiones WHERE usuario_id=?1 ORDER BY recibida DESC,id ASC")
+                .map_err(|_| interno())?;
+            stmt.query_map([uid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map_err(|_| interno())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| interno())?
+        } else {
+            let mut stmt = db
+                .prepare("SELECT resumen_json,estado FROM sesiones WHERE usuario_id=?1 AND estado=?2 ORDER BY recibida DESC,id ASC")
+                .map_err(|_| interno())?;
+            stmt.query_map(params![uid, estado], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map_err(|_| interno())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| interno())?
+        };
+        let mut out = Vec::with_capacity(filas.len());
+        for (res_json, est) in filas {
+            out.push(resumen_desde_guardado(&res_json, &est)?);
+        }
+        Ok(Json(json!({"sesiones":out})))
+    })
+    .await
 }
 async fn detalle_sesion(
     State(s): State<Servidor>,
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Resultado {
-    let uid = s.usuario(&h)?;
-    let db = s.db.lock().map_err(|_| interno())?;
-    let row:Option<(String,String,String,Option<String>)>=db.query_row("SELECT documento_json,estado,recibida,proyecto_id FROM sesiones WHERE usuario_id=?1 AND id=?2",params![uid,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional().map_err(|_|interno())?;
-    let (doc, estado, recibida, pid) =
-        row.ok_or_else(|| fallo(StatusCode::NOT_FOUND, "Sesión no encontrada"))?;
-    Ok(Json(
-        json!({"sesion":serde_json::from_str::<Value>(&doc).map_err(|_|interno())?,"estado":estado,"recibida":recibida,"proyecto_id":pid}),
-    ))
+    en_bloqueo(move || {
+        let uid = s.usuario(&h)?;
+        let db = s.db.lock().map_err(|_| interno())?;
+        let row:Option<(String,String,String,Option<String>)>=db.query_row("SELECT documento_json,estado,recibida,proyecto_id FROM sesiones WHERE usuario_id=?1 AND id=?2",params![uid,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional().map_err(|_|interno())?;
+        let (doc, estado, recibida, pid) =
+            row.ok_or_else(|| fallo(StatusCode::NOT_FOUND, "Sesión no encontrada"))?;
+        Ok(Json(
+            json!({"sesion":serde_json::from_str::<Value>(&doc).map_err(|_|interno())?,"estado":estado,"recibida":recibida,"proyecto_id":pid}),
+        ))
+    })
+    .await
 }
 async fn aceptar_sesion(
     State(s): State<Servidor>,
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Resultado {
-    cambiar_sesion(s, h, id, true)
+    en_bloqueo(move || cambiar_sesion(s, h, id, true)).await
 }
 async fn descartar_sesion(
     State(s): State<Servidor>,
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Resultado {
-    cambiar_sesion(s, h, id, false)
+    en_bloqueo(move || cambiar_sesion(s, h, id, false)).await
 }
 fn cambiar_sesion(s: Servidor, h: HeaderMap, id: String, aceptar: bool) -> Resultado {
     let uid = s.usuario(&h)?;
@@ -538,43 +598,49 @@ fn cambiar_sesion(s: Servidor, h: HeaderMap, id: String, aceptar: bool) -> Resul
     Ok(Json(resumen(&v, nuevo)))
 }
 async fn listar_proyectos(State(s): State<Servidor>, h: HeaderMap) -> Resultado {
-    let uid = s.usuario(&h)?;
-    let db = s.db.lock().map_err(|_| interno())?;
-    let mut stmt = db
-        .prepare("SELECT datos_json FROM proyectos WHERE usuario_id=?1 ORDER BY creado DESC,id ASC")
-        .map_err(|_| interno())?;
-    let rows = stmt
-        .query_map([uid], |r| r.get::<_, String>(0))
-        .map_err(|_| interno())?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(
-            serde_json::from_str::<Value>(&row.map_err(|_| interno())?).map_err(|_| interno())?,
-        );
-    }
-    Ok(Json(json!({"proyectos":out})))
+    en_bloqueo(move || {
+        let uid = s.usuario(&h)?;
+        let db = s.db.lock().map_err(|_| interno())?;
+        let mut stmt = db
+            .prepare("SELECT datos_json FROM proyectos WHERE usuario_id=?1 ORDER BY creado DESC,id ASC")
+            .map_err(|_| interno())?;
+        let rows = stmt
+            .query_map([uid], |r| r.get::<_, String>(0))
+            .map_err(|_| interno())?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(
+                serde_json::from_str::<Value>(&row.map_err(|_| interno())?).map_err(|_| interno())?,
+            );
+        }
+        Ok(Json(json!({"proyectos":out})))
+    })
+    .await
 }
 async fn detalle_proyecto(
     State(s): State<Servidor>,
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Resultado {
-    let uid = s.usuario(&h)?;
-    let db = s.db.lock().map_err(|_| interno())?;
-    let doc: Option<String> = db
-        .query_row(
-            "SELECT datos_json FROM proyectos WHERE usuario_id=?1 AND id=?2",
-            params![uid, id],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|_| interno())?;
-    Ok(Json(
-        serde_json::from_str(
-            &doc.ok_or_else(|| fallo(StatusCode::NOT_FOUND, "Proyecto no encontrado"))?,
-        )
-        .map_err(|_| interno())?,
-    ))
+    en_bloqueo(move || {
+        let uid = s.usuario(&h)?;
+        let db = s.db.lock().map_err(|_| interno())?;
+        let doc: Option<String> = db
+            .query_row(
+                "SELECT datos_json FROM proyectos WHERE usuario_id=?1 AND id=?2",
+                params![uid, id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|_| interno())?;
+        Ok(Json(
+            serde_json::from_str(
+                &doc.ok_or_else(|| fallo(StatusCode::NOT_FOUND, "Proyecto no encontrado"))?,
+            )
+            .map_err(|_| interno())?,
+        ))
+    })
+    .await
 }
 /// Elimina un proyecto de la cuenta. Las tareas viven en Fiber y la app las borra aparte.
 async fn eliminar_proyecto(
@@ -582,18 +648,21 @@ async fn eliminar_proyecto(
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Resultado {
-    let uid = s.usuario(&h)?;
-    let db = s.db.lock().map_err(|_| interno())?;
-    let n = db
-        .execute("DELETE FROM proyectos WHERE usuario_id=?1 AND id=?2", params![uid, id])
-        .map_err(|_| interno())?;
-    if n == 0 {
-        return Err(fallo(StatusCode::NOT_FOUND, "Proyecto no encontrado"));
-    }
-    Ok(Json(json!({ "id": id, "eliminado": true })))
+    en_bloqueo(move || {
+        let uid = s.usuario(&h)?;
+        let db = s.db.lock().map_err(|_| interno())?;
+        let n = db
+            .execute("DELETE FROM proyectos WHERE usuario_id=?1 AND id=?2", params![uid, id])
+            .map_err(|_| interno())?;
+        if n == 0 {
+            return Err(fallo(StatusCode::NOT_FOUND, "Proyecto no encontrado"));
+        }
+        Ok(Json(json!({ "id": id, "eliminado": true })))
+    })
+    .await
 }
 async fn crear_proyecto(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Response {
-    let result = (|| -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    en_bloqueo(move || -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
         let uid = s.usuario(&h)?;
         let v = cuerpo(&h, &b, 16 * 1024)?;
         if !objeto(&v) || !no_blanco(texto(&v, "nombre")) {
@@ -624,38 +693,42 @@ async fn crear_proyecto(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Re
         let db = s.db.lock().map_err(|_| interno())?;
         db.execute("INSERT INTO proyectos(usuario_id,id,sesion_id,datos_json,creado) VALUES(?1,?2,NULL,?3,?4)",params![uid,id,p.to_string(),creado]).map_err(|_|interno())?;
         Ok((StatusCode::CREATED, Json(p)))
-    })();
-    result.into_response()
+    })
+    .await
+    .into_response()
 }
 async fn listar_dispositivos(State(s): State<Servidor>, h: HeaderMap) -> Resultado {
-    let uid = s.usuario(&h)?;
-    let db = s.db.lock().map_err(|_| interno())?;
-    let mut stmt=db.prepare("SELECT id,nombre,sistema,ultimo_latido FROM dispositivos WHERE usuario_id=?1 ORDER BY id ASC").map_err(|_|interno())?;
-    let rows = stmt
-        .query_map([uid], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-            ))
-        })
-        .map_err(|_| interno())?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (id, nombre, sistema, ultimo_latido) = row.map_err(|_| interno())?;
-        let en_linea = DateTime::parse_from_rfc3339(&ultimo_latido)
-            .ok()
-            .is_some_and(|t| {
-                let delta = Utc::now().signed_duration_since(t);
-                delta.num_seconds() >= 0 && delta.num_seconds() < 120
-            });
-        out.push(json!({"id":id,"nombre":nombre,"sistema":sistema,"ultimo_latido":ultimo_latido,"en_linea":en_linea}));
-    }
-    Ok(Json(json!({"dispositivos":out})))
+    en_bloqueo(move || {
+        let uid = s.usuario(&h)?;
+        let db = s.db.lock().map_err(|_| interno())?;
+        let mut stmt=db.prepare("SELECT id,nombre,sistema,ultimo_latido FROM dispositivos WHERE usuario_id=?1 ORDER BY id ASC").map_err(|_|interno())?;
+        let rows = stmt
+            .query_map([uid], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(|_| interno())?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, nombre, sistema, ultimo_latido) = row.map_err(|_| interno())?;
+            let en_linea = DateTime::parse_from_rfc3339(&ultimo_latido)
+                .ok()
+                .is_some_and(|t| {
+                    let delta = Utc::now().signed_duration_since(t);
+                    delta.num_seconds() >= 0 && delta.num_seconds() < 120
+                });
+            out.push(json!({"id":id,"nombre":nombre,"sistema":sistema,"ultimo_latido":ultimo_latido,"en_linea":en_linea}));
+        }
+        Ok(Json(json!({"dispositivos":out})))
+    })
+    .await
 }
 async fn latido(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Response {
-    let result = (|| -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    en_bloqueo(move || -> Result<Json<Value>, (StatusCode, Json<Value>)> {
         let uid = s.usuario(&h)?;
         let v = cuerpo(&h, &b, 16 * 1024)?;
         if !objeto(&v) {
@@ -698,8 +771,9 @@ async fn latido(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Response {
         Ok(Json(
             json!({"id":v["id"],"nombre":v["nombre"],"sistema":v["sistema"],"ultimo_latido":ahora,"en_linea":true}),
         ))
-    })();
-    result.into_response()
+    })
+    .await
+    .into_response()
 }
 
 fn tokens_busqueda(texto: &str) -> std::collections::HashSet<String> {
@@ -731,6 +805,9 @@ fn similitud_texto(consulta_lower: &str, consulta_tokens: &std::collections::Has
 }
 
 async fn buscar_casos(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Resultado {
+    en_bloqueo(move || buscar_casos_sync(s, h, b)).await
+}
+fn buscar_casos_sync(s: Servidor, h: HeaderMap, b: Bytes) -> Resultado {
     let uid = s.usuario(&h)?;
     let v = cuerpo(&h, &b, 16 * 1024)?;
     if !objeto(&v) {

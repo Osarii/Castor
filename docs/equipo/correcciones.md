@@ -25,3 +25,5 @@
 - `listar_consumo` releía evidencias y `.jsonl` cada 5 s incluso con el acordeón cerrado · corregido · prototipo/src/lib/modulos/ajustes/{GrupoAjustes.svelte,PanelConsumo.svelte}, prototipo/src-tauri/src/consumo.rs.
 - Sondeo IPC cada 60 ms en terminal PTY con arrays JSON de enteros · corregido · prototipo/src-tauri/src/terminal/{mod.rs,sesion.rs,tests.rs}, prototipo/src-tauri/src/lib.rs, prototipo/src/lib/modulos/terminal/{servicio.ts,sesion.ts,sesion.test.ts}.
 - Recuperación síncrona del almacén y comandos `git` bloqueando el arranque de Tauri · corregido · prototipo/src-tauri/src/{lib.rs,objetivos.rs}, prototipo/fiber-rs/src/fases_reconciliar.rs.
+- `tareasVisibles()` sin memoización recalculado en cada tick de 5 s · corregido · prototipo/src/lib/estado/{tareas.svelte.ts,tareasCarga.test.ts}.
+- `servidor-rs`: SQLite síncrono en Tokio sin WAL ni índices, parseo de `documento_json` al listar y `propuesta_pendiente` sin filtro de estado · corregido · prototipo/servidor-rs/src/lib.rs, prototipo/servidor-rs/tests/http.rs, prototipo/src-tauri/src/quimera/comandos.rs.
