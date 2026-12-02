@@ -350,7 +350,7 @@ export function siguientePasoTarea(t: TareaObjetivo, limiteTotales: number): str
       return 'Límite total de intentos alcanzado. Se requiere ajustar política o descartar tarea.';
     }
     if (t.motivo?.startsWith('BLOQUEO:')) {
-      return 'Bloqueo crítico reportado. Requiere diagnóstico previo del operador.';
+      return 'Corrija la causa del bloqueo y use la revisión de recuperación antes de autorizar otro intento.';
     }
     if (t.diagnostico === 'pruebas') {
       return 'Revise las pruebas fallidas antes de autorizar el siguiente intento.';

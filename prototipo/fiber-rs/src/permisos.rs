@@ -38,8 +38,11 @@ pub fn aplicar(entrada: &mut NuevoObjetivo, _confirmado: bool) -> Result<(), Str
                     return Err("Las pruebas de aceptación protegidas requieren Estricto con archivos exactos".into());
                 }
                 if m.assignments.len() != 1 { return Err("Todo el proyecto requiere un implementador por fase".into()); }
-                m.authorized_files = vec!["**".into()];
-                m.assignments[0].write_scope = m.authorized_files.clone();
+                // La concurrencia exige conservar el alcance real de cada fase para detectar choques.
+                if entrada.politica.concurrencia_maxima_fases <= 1 {
+                    m.authorized_files = vec!["**".into()];
+                    m.assignments[0].write_scope = m.authorized_files.clone();
+                }
             }
             let timeout = m.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms);
             m.budget = Some(crate::mission::PresupuestoManifiesto {

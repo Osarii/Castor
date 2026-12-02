@@ -380,7 +380,7 @@
                 <span>{t.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'}</span>
               </button>
             {/if}
-            {#if t.estado === 'bloqueada'}
+            {#if t.estado === 'bloqueada' || (t.estado === 'esperando_aprobacion' && t.motivo?.startsWith('BLOQUEO:'))}
               <button
                 type="button"
                 class="btn-pri"
@@ -392,7 +392,7 @@
               </button>
             {/if}
 
-            {#if t.estado === 'esperando_aprobacion' || (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0)}
+            {#if (t.estado === 'esperando_aprobacion' && !t.motivo?.startsWith('BLOQUEO:')) || (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0)}
               <button
                 type="button"
                 class="btn-pri"

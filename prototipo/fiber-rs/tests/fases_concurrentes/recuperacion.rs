@@ -9,6 +9,101 @@ use uuid::Uuid;
 
 use super::ayuda::*;
 
+#[test]
+fn bloqueo_de_presupuesto_serial_y_concurrente_admite_revision_y_aprobacion() {
+    use fiber_rs::autonomia::{comando, paso_objetivo};
+    use fiber_rs::misiones_activas::MisionesActivas;
+    use serde_json::json;
+
+    for limite in [1, 2] {
+        let e = Entorno::nuevo();
+        let id = e.objetivo(limite, vec![e.tarea("a", "src/a.rs", &[])]);
+        let ejecutor = EjecutorFases::con_pausa(0);
+        let mut store = e.store();
+        store.cambiar(&id, "agotar", &mut |o| {
+            o.invocaciones_reservadas = 89;
+            Ok(())
+        }).unwrap();
+        assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+        let datos = json!({"id": id, "tarea": "a", "confirmado": true});
+        let bloqueada = e.tarea_de(&id, "a");
+        assert_eq!(bloqueada.estado, EstadoTarea::EsperandoAprobacion);
+        assert!(bloqueada.motivo.starts_with("BLOQUEO:"));
+        assert!(comando(&e.data, ejecutor.clone(), "aprobar_tarea", datos.clone()).unwrap_err().contains("bloqueada"));
+        assert!(comando(&e.data, ejecutor.clone(), "revisar_recuperacion", datos.clone()).is_err());
+        assert_eq!(e.tarea_de(&id, "a"), bloqueada);
+        store.cambiar(&id, "corregir_presupuesto", &mut |o| {
+            o.politica.max_invocaciones = Some(100);
+            Ok(())
+        }).unwrap();
+        comando(&e.data, ejecutor.clone(), "revisar_recuperacion", datos.clone()).unwrap();
+        let revisada = e.tarea_de(&id, "a");
+        assert_eq!(revisada.estado, EstadoTarea::EsperandoAprobacion);
+        assert!(!revisada.intento_aprobado);
+        assert_eq!(revisada.intentos, bloqueada.intentos);
+        assert_eq!(store.obtener(&id).unwrap().invocaciones_reservadas, 89);
+        comando(&e.data, ejecutor.clone(), "aprobar_tarea", datos).unwrap();
+        assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Pendiente);
+        assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+        assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Verificada);
+    }
+}
+
+#[test]
+fn revision_no_limpia_manifiesto_invalido_ni_base_sin_integrar() {
+    use fiber_rs::autonomia::comando;
+    use serde_json::json;
+
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[])]);
+    let ejecutor = EjecutorFases::con_pausa(0);
+    let datos = json!({"id": id, "tarea": "a", "confirmado": true});
+    for caso in ["manifiesto", "base"] {
+        e.store().cambiar(&id, "bloquear", &mut |o| {
+            let t = &mut o.tareas[0];
+            t.estado = EstadoTarea::EsperandoAprobacion;
+            t.motivo = "BLOQUEO: requiere diagnóstico".into();
+            t.entrada.variantes[0].manifiesto = e.manifiesto("a", "src/a.rs");
+            if caso == "manifiesto" {
+                t.entrada.variantes[0].manifiesto["authorized_files"] = json!(["../fuera"]);
+            } else {
+                t.entrada.depende_de = vec!["previa".into()];
+            }
+            Ok(())
+        }).unwrap();
+        let antes = e.tarea_de(&id, "a");
+        assert!(comando(&e.data, ejecutor.clone(), "revisar_recuperacion", datos.clone()).is_err());
+        assert_eq!(e.tarea_de(&id, "a"), antes);
+    }
+}
+
+#[test]
+fn fallo_de_worktree_se_puede_revisar_y_reintentar_sin_gastar_antes() {
+    use fiber_rs::autonomia::{comando, paso_objetivo};
+    use fiber_rs::misiones_activas::MisionesActivas;
+    use serde_json::json;
+
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[])]);
+    let ejecutor = EjecutorFases::con_pausa(0);
+    let mut store = e.store();
+    let obstaculo = e.data.join("fases-worktrees");
+    std::fs::write(&obstaculo, "impide crear el directorio").unwrap();
+    assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+    let bloqueada = e.tarea_de(&id, "a");
+    assert!(bloqueada.motivo.starts_with("BLOQUEO:"));
+    assert!(bloqueada.motivo.contains("worktree"));
+    assert_eq!(bloqueada.intentos, 0);
+    assert_eq!(store.obtener(&id).unwrap().invocaciones_reservadas, 0);
+    std::fs::remove_file(obstaculo).unwrap();
+    let datos = json!({"id": id, "tarea": "a", "confirmado": true});
+    comando(&e.data, ejecutor.clone(), "revisar_recuperacion", datos.clone()).unwrap();
+    assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+    comando(&e.data, ejecutor.clone(), "aprobar_tarea", datos).unwrap();
+    assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+    assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Verificada);
+}
+
 fn en_curso(e: &Entorno, id: &str, tid: &str, run: &str) {
     e.store().cambiar(id, "simular_arranque", &mut |o| {
         let t = o.tareas.iter_mut().find(|t| t.entrada.id == tid).unwrap();

@@ -201,16 +201,29 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
         "revisar_recuperacion" => {
             let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
             store.cambiar(id, "revisar_recuperacion", &mut |o| {
-                let t = o
+                let i = o
                     .tareas
-                    .iter_mut()
-                    .find(|t| t.entrada.id == tid)
+                    .iter()
+                    .position(|t| t.entrada.id == tid)
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
-
-                if t.estado != EstadoTarea::Bloqueada {
+                let t = &o.tareas[i];
+                let bloqueo = t.estado == EstadoTarea::EsperandoAprobacion && t.motivo.starts_with("BLOQUEO:");
+                if t.estado != EstadoTarea::Bloqueada && !bloqueo {
                     return Err("La tarea no se encuentra en estado bloqueado de recuperación".into());
                 }
+                if bloqueo {
+                    let v = t.entrada.variantes.get(t.variante).ok_or("Variante no disponible")?;
+                    let m: ManifiestoMision = serde_json::from_value(v.manifiesto.clone())
+                        .map_err(|e| format!("Manifiesto inválido: {e}"))?;
+                    validar_manifiesto(&m)?;
+                    if !o.permite_intento(i) { return Err("El presupuesto sigue agotado".into()); }
+                    if !t.entrada.depende_de.is_empty() && t.base_integrada.is_none() {
+                        return Err("Confirme primero la base Git integrada de las dependencias".into());
+                    }
+                }
+                let t = &mut o.tareas[i];
                 t.estado = EstadoTarea::EsperandoAprobacion;
+                t.intento_aprobado = false;
                 t.motivo = "Desbloqueada manualmente por el operador tras diagnóstico de recuperación".into();
                 Ok(())
             })?

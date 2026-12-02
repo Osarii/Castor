@@ -68,6 +68,32 @@ fn dos_fases_disjuntas_corren_a_la_vez_en_worktrees_propios() {
 }
 
 #[test]
+fn crear_con_permisos_conserva_alcances_y_despacha_dos_fases() {
+    use fiber_rs::objetivos::{NuevoObjetivo, Politica};
+    use fiber_rs::permisos::ModoPermisos;
+    use serde_json::json;
+
+    for modo in [None, Some(ModoPermisos::Completo), Some(ModoPermisos::Medio)] {
+        let e = Entorno::nuevo();
+        let entrada = NuevoObjetivo {
+            solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "Dos fases".into(),
+            cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
+            politica: Politica { permisos: modo, concurrencia_maxima_fases: 2, ..Default::default() },
+            tareas: vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])],
+        };
+        let id = entrada.solicitud_id.clone();
+        let ejecutor = EjecutorFases::con_cita(2);
+        fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "crear", serde_json::to_value(entrada).unwrap()).unwrap();
+        fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "continuar", json!({"id": id})).unwrap();
+        let mut store = e.store();
+        assert!(fiber_rs::fase_concurrencia::concurrentes(&store.obtener(&id).unwrap(), 0, 1));
+        assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+        assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 2);
+        verificar_aisladas(&e, &id, &["a", "b"], &ejecutor);
+    }
+}
+
+#[test]
 fn cuatro_fases_corren_a_la_vez() {
     let (e, id, ejecutor) = correr(4, 4, 4, 4);
     assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 4);
