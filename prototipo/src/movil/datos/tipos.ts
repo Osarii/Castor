@@ -93,6 +93,11 @@ export type LanzamientoDb = {
   actualizado: string;
 };
 
+export interface PaginacionConsulta {
+  limite?: number;
+  desde?: number;
+}
+
 export interface ServicioMovil {
   readonly configurado: boolean;
   obtenerSesion(): Promise<SesionAuth | null>;
@@ -110,20 +115,20 @@ export interface ServicioMovil {
 
   obtenerPerfil(userId: string): Promise<PerfilDb | null>;
 
-  listarTrabajos(): Promise<TrabajoDb[]>;
+  listarTrabajos(paginacion?: PaginacionConsulta): Promise<TrabajoDb[]>;
   crearTrabajoEmpresario(userId: string, titulo: string, resumen: string): Promise<TrabajoDb>;
   crearTrabajoFde(userId: string, cliente: string, titulo?: string): Promise<TrabajoDb>;
   aceptarTrabajoFde(trabajoId: string, fdeId: string): Promise<TrabajoDb>;
   renombrarTrabajo(trabajoId: string, titulo: string): Promise<TrabajoDb>;
   aceptarPropuestaEmpresario(trabajoId: string): Promise<TrabajoDb>;
 
-  listarEventos(trabajoId: string): Promise<EventoTrabajoDb[]>;
+  listarEventos(trabajoId: string, paginacion?: PaginacionConsulta): Promise<EventoTrabajoDb[]>;
   crearEvento(trabajoId: string, tipo: string, texto: string): Promise<EventoTrabajoDb>;
 
   subirAudio(userId: string, archivo: Blob, nombre: string): Promise<AudioSubido>;
   borrarAudio(ruta: string): Promise<void>;
 
-  listarAvisos(userId: string): Promise<AvisoDb[]>;
+  listarAvisos(userId: string, paginacion?: PaginacionConsulta): Promise<AvisoDb[]>;
   resolverAviso(avisoId: string): Promise<AvisoDb>;
   suscribirAvisos(
     userId: string,

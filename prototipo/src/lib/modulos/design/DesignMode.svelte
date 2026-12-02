@@ -325,7 +325,7 @@
     confirmRun = false;
     await refreshData();
   }
-  let completionPending = false;
+  let completionPending = $state(false);
   onMount(() => {
     const detener = alCompletarAgente(id => { if (id === project) completionPending = true; });
     return () => { preview.dispose(); detener(); };
@@ -362,7 +362,7 @@
       })
       .catch((e) => (error = String(e)))
       .finally(() => (polling = false));
-  }, 1500, undefined, false);
+  }, 1500, () => nav.pantalla === "design" && ready && engine === "cdp" && !!page && !home && !draw && !enabled, false);
   sondearVisible(async () => {
     if (!ready || busy || !serverStarted) return;
     const current = project;
@@ -371,7 +371,7 @@
         if (project === current) serverStarted = status.running;
       })
       .catch(() => {});
-  }, 5000, undefined, false);
+  }, 5000, () => ready && serverStarted, false);
   sondearVisible(async () => {
     if (completionPending && ready && !busy) {
       completionPending = false;
@@ -405,7 +405,7 @@
           agent = value;
         })
         .catch((e) => (error = String(e)));
-  }, 1500, undefined, false);
+  }, 1500, () => ready && (completionPending || agent.status === "running"), false);
 </script>
 <svelte:window
   onkeydowncapture={(e) => {

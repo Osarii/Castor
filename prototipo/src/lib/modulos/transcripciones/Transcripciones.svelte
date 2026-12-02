@@ -2,7 +2,6 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav } = usarNavegacion();
 
-  import { onMount } from 'svelte';
   import { servicios } from '$lib/servicios';
   import { propuesta, proyectos, buscarProyecto, cargarProyectos } from '$lib/estado';
   import type { Turno } from '$lib/tipos';
@@ -80,8 +79,6 @@
       turnos = [];
     }
   }
-
-  onMount(cargarTranscripcion);
 
   $effect(() => {
     // Si cambia el proyecto abierto o la propuesta activa, refrescar transcripción

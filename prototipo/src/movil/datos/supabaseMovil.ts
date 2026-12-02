@@ -173,12 +173,15 @@ export const servicioSupabaseMovil: ServicioMovil = {
     return (data as PerfilDb | null) ?? null;
   },
 
-  async listarTrabajos() {
+  async listarTrabajos(paginacion) {
     const db = cliente();
-    const { data, error } = await db
+    const limite = Math.max(1, Math.min(200, paginacion?.limite ?? 100));
+    const desde = Math.max(0, paginacion?.desde ?? 0);
+    const base = db
       .from('trabajos')
       .select('id, empresario_id, fde_id, titulo, resumen, estado, reparaciones, creado, actualizado')
       .order('actualizado', { ascending: false });
+    const { data, error } = await (desde > 0 ? base.range(desde, desde + limite - 1) : base.limit(limite));
     if (error) throw traducirError(error, 'No se pudieron cargar los trabajos.');
     return adjuntarPerfilesEmpresarios((data as TrabajoDb[]) ?? []);
   },
@@ -291,13 +294,16 @@ export const servicioSupabaseMovil: ServicioMovil = {
     return data as TrabajoDb;
   },
 
-  async listarEventos(trabajoId) {
+  async listarEventos(trabajoId, paginacion) {
     const db = cliente();
-    const { data, error } = await db
+    const limite = Math.max(1, Math.min(500, paginacion?.limite ?? 200));
+    const desde = Math.max(0, paginacion?.desde ?? 0);
+    const base = db
       .from('eventos_trabajo')
       .select('id, trabajo_id, tipo, texto, creado')
       .eq('trabajo_id', trabajoId)
       .order('creado', { ascending: true });
+    const { data, error } = await (desde > 0 ? base.range(desde, desde + limite - 1) : base.limit(limite));
     if (error) throw traducirError(error, 'No se pudo cargar la línea de tiempo.');
     return (data as EventoTrabajoDb[]) ?? [];
   },
@@ -328,13 +334,16 @@ export const servicioSupabaseMovil: ServicioMovil = {
     if (error) throw traducirError(error, 'No se pudo borrar el audio.');
   },
 
-  async listarAvisos(userId) {
+  async listarAvisos(userId, paginacion) {
     const db = cliente();
-    const { data, error } = await db
+    const limite = Math.max(1, Math.min(200, paginacion?.limite ?? 100));
+    const desde = Math.max(0, paginacion?.desde ?? 0);
+    const base = db
       .from('avisos')
       .select('id, destinatario_id, trabajo_id, tipo, titulo, detalle, resuelto, creado')
       .eq('destinatario_id', userId)
       .order('creado', { ascending: false });
+    const { data, error } = await (desde > 0 ? base.range(desde, desde + limite - 1) : base.limit(limite));
     if (error) throw traducirError(error, 'No se pudieron cargar los avisos.');
     return (data as AvisoDb[]) ?? [];
   },

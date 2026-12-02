@@ -12,6 +12,7 @@
     dispositivos,
     estaEnLinea,
     iniciarMonitorConexion,
+    iniciarRealtimeAvisos,
     irVistaTrabajos,
     reintentarConexion,
     reportarEstadoRealtime,
@@ -20,7 +21,6 @@
   } from '$lib/estado';
   import type { NombreIcono } from '$lib/iconos';
   import Icono from '$lib/ui/Icono.svelte';
-  import { servicioSupabaseMovil } from '../../../movil/datos/supabaseMovil';
   import './trabajos.css';
   import BandejaAvisos from './BandejaAvisos.svelte';
   import BannerAviso from './BannerAviso.svelte';
@@ -54,37 +54,12 @@
   const pendientes = $derived(conteoAvisosPendientes());
   const enLinea = $derived(estaEnLinea());
   let indiceAbierto = $state(false);
-  let cancelarRealtime: (() => void) | null = null;
   let montado = $state(false);
-  let suscripcionVersion = 0;
-
-  async function suscribirRealtimeEscritorio() {
-    const version = ++suscripcionVersion;
-    if (cancelarRealtime) {
-      cancelarRealtime();
-      cancelarRealtime = null;
-    }
-    try {
-      const ses = await servicioSupabaseMovil.obtenerSesion();
-      if (!ses || version !== suscripcionVersion || !visible) return;
-      cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(
-        ses.userId,
-        () => {
-          void cargarAvisos();
-        },
-        (conectado) => {
-          reportarEstadoRealtime(conectado);
-        }
-      );
-    } catch {
-      // Sin sesión o sin configuración; se mantiene estado según navigator.onLine.
-    }
-  }
 
   async function reintentar() {
     await reintentarConexion(async () => {
       await Promise.all([cargarTrabajos(), cargarAvisos()]);
-      await suscribirRealtimeEscritorio();
+      await iniciarRealtimeAvisos(reportarEstadoRealtime);
     });
   }
 
@@ -98,17 +73,11 @@
 
   $effect(() => {
     if (!montado) return;
-    if (visible) void suscribirRealtimeEscritorio();
-    else {
-      suscripcionVersion++;
-      cancelarRealtime?.();
-      cancelarRealtime = null;
-    }
+    if (visible) void iniciarRealtimeAvisos(reportarEstadoRealtime);
+    else detenerRealtimeAvisos();
   });
 
   onDestroy(() => {
-    suscripcionVersion++;
-    if (cancelarRealtime) cancelarRealtime();
     detenerMonitorConexion();
     detenerRealtimeAvisos();
   });

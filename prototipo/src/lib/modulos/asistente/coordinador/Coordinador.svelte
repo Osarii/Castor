@@ -29,6 +29,7 @@
   let revision = $state<Awaited<ReturnType<typeof servicio.revisar>> | null>(null);
   let roles = $state(crearConfigRolesPorDefecto());
   let cuentaCodex = $state(''), cuentaClaude = $state(''), cuentaAgy = $state('');
+  let cuotasAbiertas = $state(false);
   $effect(() => { if (revision && revision.texto !== texto) revision = null; });
   const vinculados = $derived(tareasVisibles().filter(t => t.proyecto.id === proyecto));
   const lineas = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
@@ -200,7 +201,7 @@
       </li>{/each}</ol>
     </article>
   {:else}<p>No hay objetivos vinculados a este proyecto.</p>{/each}
-  {#if cuentasUsadas.length}<details use:plegable><summary>Cuota de las cuentas de ejecución</summary>{#each cuentasUsadas as c (`${c.proveedor}:${c.id}`)}<h4>{c.nombre} · {c.id}</h4><CuotaCuenta proveedor={c.proveedor} cuenta={c.id} />{/each}</details>{/if}
+  {#if cuentasUsadas.length}<details use:plegable bind:open={cuotasAbiertas}><summary>Cuota de las cuentas de ejecución</summary>{#if cuotasAbiertas}{#each cuentasUsadas as c (`${c.proveedor}:${c.id}`)}<h4>{c.nombre} · {c.id}</h4><CuotaCuenta proveedor={c.proveedor} cuenta={c.id} />{/each}{/if}</details>{/if}
   {#if ocupado}<p role="status">{consulta ? 'Planificando…' : 'Consultando el motor…'}</p>{/if}
   {#if aviso}<p role="status">{aviso}</p>{/if}{#if error}<p transition:suave|global role="alert">{error}</p>{/if}
 </section>

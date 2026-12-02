@@ -74,54 +74,40 @@ pub struct DiffArchivo {
     pub truncated: bool,
 }
 
-/// Compara el candidato de la misión con su commit inicial; los archivos nuevos
-/// se marcan intent-to-add para que aparezcan en el diff sin crear un commit.
-pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
-    use crate::safe_git::{es_sha_git, git_seguro_crudo_con_indice};
-    if !es_sha_git(base) { return Err("Base Git inválida".into()); }
-    let git_dir = crate::safe_git::git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
-    let indice_real = if Path::new(&git_dir).is_absolute() { PathBuf::from(git_dir) } else { repo.join(git_dir) };
-    let indice_temporal = std::env::temp_dir().join(format!("fiber-index-{}", uuid::Uuid::new_v4()));
-    if indice_real.exists() { std::fs::copy(&indice_real, &indice_temporal).map_err(|e| format!("No se pudo copiar el índice Git: {e}"))?; }
-    else { std::fs::File::create(&indice_temporal).map_err(|e| format!("No se pudo crear índice temporal: {e}"))?; }
-    let resultado = (|| {
-    for path in git_seguro_crudo_con_indice(repo, &["ls-files", "--others", "--exclude-standard", "-z"], Some(&indice_temporal))?.split_terminator('\0') {
-        if es_basura_del_sistema(path) { continue; }
-        git_seguro_crudo_con_indice(repo, &["add", "-N", "--", path], Some(&indice_temporal))?;
+fn separar_parches_git(salida: &str) -> std::collections::HashMap<String, String> {
+    let mut mapa = std::collections::HashMap::new();
+    let mut inicio: Option<usize> = None;
+    let mut offset = 0;
+    for linea in salida.split_inclusive('\n') {
+        if linea.starts_with("diff --git ") {
+            if let Some(prev) = inicio {
+                registrar_parche(&mut mapa, &salida[prev..offset]);
+            }
+            inicio = Some(offset);
+        }
+        offset += linea.len();
     }
-    let stats = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"], Some(&indice_temporal))?;
-    let mut diffs = Vec::new();
-    for row in stats.split_terminator('\0') {
-        let mut parts = row.splitn(3, '\t');
-        let added = parts.next().unwrap_or_default();
-        let removed = parts.next().unwrap_or_default();
-        let path = parts.next().ok_or("Diff Git inválido")?;
-        if path.is_empty() { return Err("Ruta de diff vacía".into()); }
-        if es_basura_del_sistema(path) { continue; }
-        let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
-        // Redactar antes de truncar: un corte no debe dejar media clave.
-        let patch = crate::secretos::redactar(&patch);
-        let limit = 32 * 1024;
-        let truncated = patch.len() > limit;
-        let mut cut = patch.len().min(limit);
-        // Preserve UTF-8 boundaries on the declared Rust 1.90 toolchain.
-        while !patch.is_char_boundary(cut) { cut -= 1; }
-        diffs.push(DiffArchivo {
-            path: crate::secretos::redactar(path),
-            added_lines: added.parse().unwrap_or(0),
-            removed_lines: removed.parse().unwrap_or(0),
-            patch: patch[..cut].into(),
-            truncated,
-        });
+    if let Some(prev) = inicio {
+        registrar_parche(&mut mapa, &salida[prev..]);
     }
-    Ok(diffs)
-    })();
-    let _ = std::fs::remove_file(indice_temporal);
-    resultado
+    mapa
 }
 
-/// Diff acotado para el auditor; excluye del índice temporal y del resultado las rutas no autorizadas.
-pub fn diff_fase_autorizado(repo: &Path, base: &str, autorizados: &[String]) -> Result<Vec<DiffArchivo>, String> {
+fn registrar_parche(mapa: &mut std::collections::HashMap<String, String>, bloque: &str) {
+    let cabecera = bloque.lines().next().unwrap_or_default();
+    let Some(resto) = cabecera.strip_prefix("diff --git ") else { return; };
+    if resto.len() >= 5 && (resto.len() - 5) % 2 == 0 {
+        let mitad = (resto.len() - 5) / 2;
+        if resto.starts_with("a/")
+            && resto.as_bytes().get(2 + mitad..5 + mitad) == Some(b" b/")
+            && &resto[2..2 + mitad] == &resto[5 + mitad..]
+        {
+            mapa.insert(resto[2..2 + mitad].to_string(), bloque.to_string());
+        }
+    }
+}
+
+fn diff_fase_filtrado(repo: &Path, base: &str, autorizados: Option<&[String]>) -> Result<Vec<DiffArchivo>, String> {
     use crate::safe_git::{es_sha_git, git_seguro, git_seguro_crudo_con_indice};
     if !es_sha_git(base) { return Err("Base Git inválida".into()); }
     let git_dir = git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
@@ -130,32 +116,71 @@ pub fn diff_fase_autorizado(repo: &Path, base: &str, autorizados: &[String]) -> 
     if indice_real.exists() { std::fs::copy(&indice_real, &indice_temporal).map_err(|e| format!("No se pudo copiar el índice Git: {e}"))?; }
     else { std::fs::File::create(&indice_temporal).map_err(|e| format!("No se pudo crear índice temporal: {e}"))?; }
     let resultado = (|| {
-        for path in git_seguro_crudo_con_indice(repo, &["ls-files", "--others", "--exclude-standard", "-z"], Some(&indice_temporal))?.split_terminator('\0') {
-            if es_basura_del_sistema(path) || !crate::scope_audit::ruta_autorizada(path, autorizados) { continue; }
-            git_seguro_crudo_con_indice(repo, &["add", "-N", "--", path], Some(&indice_temporal))?;
+        let sin_seguir = git_seguro_crudo_con_indice(repo, &["ls-files", "--others", "--exclude-standard", "-z"], Some(&indice_temporal))?;
+        let nuevos: Vec<&str> = sin_seguir
+            .split_terminator('\0')
+            .filter(|path| !es_basura_del_sistema(path) && autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)))
+            .collect();
+        for bloque in nuevos.chunks(200) {
+            let mut args = Vec::with_capacity(bloque.len() + 3);
+            args.extend(["add", "-N", "--"]);
+            args.extend(bloque.iter().copied());
+            git_seguro_crudo_con_indice(repo, &args, Some(&indice_temporal))?;
         }
         let stats = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--numstat", "-z", base, "--"], Some(&indice_temporal))?;
-        let mut diffs = Vec::new();
+        let mut filas: Vec<(&str, u64, u64)> = Vec::new();
         for row in stats.split_terminator('\0') {
             let mut parts = row.splitn(3, '\t');
             let added = parts.next().unwrap_or_default();
             let removed = parts.next().unwrap_or_default();
             let path = parts.next().ok_or("Diff Git inválido")?;
             if path.is_empty() { return Err("Ruta de diff vacía".into()); }
-            if es_basura_del_sistema(path) || !crate::scope_audit::ruta_autorizada(path, autorizados) { continue; }
-            let patch = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?;
-            // Redactar antes de truncar: un corte no debe dejar media clave.
-        let patch = crate::secretos::redactar(&patch);
-        let limit = 32 * 1024;
-            let truncated = patch.len() > limit;
-            let mut cut = patch.len().min(limit);
-            while !patch.is_char_boundary(cut) { cut -= 1; }
-            diffs.push(DiffArchivo { path: crate::secretos::redactar(path), added_lines: added.parse().unwrap_or(0), removed_lines: removed.parse().unwrap_or(0), patch: patch[..cut].into(), truncated });
+            if es_basura_del_sistema(path) || !autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)) { continue; }
+            filas.push((path, added.parse().unwrap_or(0), removed.parse().unwrap_or(0)));
+        }
+        let mut diffs = Vec::with_capacity(filas.len());
+        for bloque in filas.chunks(200) {
+            let mut args = Vec::with_capacity(bloque.len() + 8);
+            args.extend(["-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--"]);
+            args.extend(bloque.iter().map(|(path, _, _)| *path));
+            let combinado = git_seguro_crudo_con_indice(repo, &args, Some(&indice_temporal))?;
+            let mut parches = separar_parches_git(&combinado);
+            for &(path, added_lines, removed_lines) in bloque {
+                let crudo = match parches.remove(path) {
+                    Some(p) => p,
+                    None => git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--unified=3", base, "--", path], Some(&indice_temporal))?,
+                };
+                // Redactar antes de truncar: un corte no debe dejar media clave.
+                let patch = crate::secretos::redactar(&crudo);
+                let limit = 32 * 1024;
+                let truncated = patch.len() > limit;
+                let mut cut = patch.len().min(limit);
+                // Preserve UTF-8 boundaries on the declared Rust 1.90 toolchain.
+                while !patch.is_char_boundary(cut) { cut -= 1; }
+                diffs.push(DiffArchivo {
+                    path: crate::secretos::redactar(path),
+                    added_lines,
+                    removed_lines,
+                    patch: patch[..cut].into(),
+                    truncated,
+                });
+            }
         }
         Ok(diffs)
     })();
     let _ = std::fs::remove_file(indice_temporal);
     resultado
+}
+
+/// Compara el candidato de la misión con su commit inicial; los archivos nuevos
+/// se marcan intent-to-add para que aparezcan en el diff sin crear un commit.
+pub fn diff_fase(repo: &Path, base: &str) -> Result<Vec<DiffArchivo>, String> {
+    diff_fase_filtrado(repo, base, None)
+}
+
+/// Diff acotado para el auditor; excluye del índice temporal y del resultado las rutas no autorizadas.
+pub fn diff_fase_autorizado(repo: &Path, base: &str, autorizados: &[String]) -> Result<Vec<DiffArchivo>, String> {
+    diff_fase_filtrado(repo, base, Some(autorizados))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

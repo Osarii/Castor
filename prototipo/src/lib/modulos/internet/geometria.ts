@@ -35,15 +35,31 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   };
   const terminar = () => { gesto = false; programar(); };
   const visibilidad = () => { if (document.hidden) cambio(null); else terminar(); };
-  const relevante = (nodo: Node) => nodo instanceof Element && (nodo.contains(elemento) || nodo.matches(superposicion) || !!nodo.querySelector(superposicion));
+  const relevanteAtributo = (nodo: Node) => nodo instanceof Element && (nodo.contains(elemento) || nodo.matches(superposicion) || nodo.hasAttribute?.('data-superpuesta'));
+  const relevanteNodo = (nodo: Node) => nodo instanceof Element && (nodo.contains(elemento) || nodo.matches(superposicion) || (nodo.childElementCount !== 0 && !!nodo.querySelector(superposicion)));
   const cambios = new MutationObserver(registros => {
-    if (registros.some(r => r.type === 'attributes' ? relevante(r.target) : [...r.addedNodes, ...r.removedNodes].some(relevante))) programar();
+    if (registros.some(r => r.type === 'attributes' ? relevanteAtributo(r.target) : [...r.addedNodes, ...r.removedNodes].some(relevanteNodo))) programar();
   });
-  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'open', 'aria-modal', 'aria-hidden', 'hidden', 'inert', 'data-superpuesta'] });
+  cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'data-superpuesta'] });
+  for (let actual: Element | null = elemento; actual && actual !== document.body && actual !== document.documentElement; actual = actual.parentElement) {
+    cambios.observe(actual, { attributes: true, attributeFilter: ['class', 'style', 'inert', 'hidden', 'aria-hidden'] });
+  }
+  const barraArbol = document.querySelector('.ventana > .cuerpo > aside');
+  if (barraArbol instanceof Element) {
+    cambios.observe(barraArbol, { attributes: true, attributeFilter: ['inert', 'aria-hidden', 'hidden', 'class'] });
+  }
+  const alDesplazar = (evento: Event) => {
+    const blanco = evento.target;
+    if (blanco === document || blanco === window || (blanco instanceof Element && blanco.contains(elemento))) programar();
+  };
+  const alAlternar = (evento: Event) => {
+    if (evento.target instanceof Element && evento.target.matches('[popover]')) programar();
+  };
   const tamano = new ResizeObserver(programar);
   tamano.observe(elemento);
   window.addEventListener('resize', programar);
-  window.addEventListener('scroll', programar, true);
+  window.addEventListener('scroll', alDesplazar, true);
+  document.addEventListener('toggle', alAlternar, true);
   document.addEventListener('visibilitychange', visibilidad);
   window.addEventListener('blur', terminar);
   document.addEventListener('pointerdown', empezar, true);
@@ -53,7 +69,8 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   return () => {
     cancelAnimationFrame(cuadro); cambios.disconnect(); tamano.disconnect();
     window.removeEventListener('resize', programar);
-    window.removeEventListener('scroll', programar, true);
+    window.removeEventListener('scroll', alDesplazar, true);
+    document.removeEventListener('toggle', alAlternar, true);
     document.removeEventListener('visibilitychange', visibilidad);
     window.removeEventListener('blur', terminar);
     document.removeEventListener('pointerdown', empezar, true);

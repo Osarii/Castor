@@ -74,8 +74,8 @@ export {
 import { invoke } from '@tauri-apps/api/core';
 import { prepararPermisos } from '$lib/modulos/permisos/servicio';
 
-export async function leerFase(runId: string, projectId: string): Promise<VistaEvidenciaFase> {
-  return invoke('fase_evidencia', { runId, projectId });
+export async function leerFase(runId: string, projectId: string, incluirCapturas?: boolean): Promise<VistaEvidenciaFase> {
+  return invoke('fase_evidencia', incluirCapturas === undefined ? { runId, projectId } : { runId, projectId, incluirCapturas });
 }
 export async function adjuntarCapturaFase(runId: string, projectId: string, captureId: string, momento: 'antes' | 'despues'): Promise<VistaEvidenciaFase> {
   return invoke('fase_evidencia', { runId, projectId, captureId, momento });

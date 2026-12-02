@@ -195,16 +195,31 @@ fn ruta_fase(dir: &std::path::Path, run_id: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub async fn fase_evidencia(app: tauri::AppHandle, run_id: String, project_id: String, capture_id: Option<String>, momento: Option<String>) -> Result<Value, String> {
+pub async fn fase_evidencia(
+    app: tauri::AppHandle,
+    run_id: String,
+    project_id: String,
+    capture_id: Option<String>,
+    momento: Option<String>,
+    incluir_capturas: Option<bool>,
+) -> Result<Value, String> {
     let dir = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
         .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
         .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
     let design_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("design-mode");
+    let cargar_capturas = incluir_capturas.unwrap_or(false) || capture_id.is_some();
     tauri::async_runtime::spawn_blocking(move || {
         esperar_recuperacion();
-        let _guard = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = if capture_id.is_some() {
+            Some(CERROJO.lock().unwrap_or_else(|e| e.into_inner()))
+        } else {
+            None
+        };
         let path = ruta_fase(&dir, &run_id)?;
         let mut ev: EvidenciaCorrida = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        if !cargar_capturas {
+            return Ok(serde_json::json!({"evidence": ev, "captures": [], "before": null, "after": null}));
+        }
         std::fs::create_dir_all(&design_dir).map_err(|e| e.to_string())?;
         let store = Store::open(&design_dir.join("annotations.sqlite"))?;
         let captures = store.captures(&project_id)?;

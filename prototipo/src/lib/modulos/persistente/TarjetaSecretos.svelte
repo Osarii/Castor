@@ -1,6 +1,5 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
-  import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { aprobarSecreto, borrarSecreto, guardarSecreto, listarSecretos, nombrePermitido, revocarSecreto, valorPermitido, type Destino, type ListaSecretos, type Permiso } from '$lib/servicios/secretos';
 
@@ -12,14 +11,17 @@
   let tarea = $state('');
   let destino = $state<Destino>('pruebas');
   let error = $state('');
+  let abierto = $state(false);
 
   async function actualizar() { lista = await listarSecretos(); }
   const permisos = $derived(lista.permisos.filter((p) => p.objetivo === objetivo));
-  onMount(() => {
-    void actualizar().catch(() => { error = 'No se pudo consultar la bóveda'; });
-  });
-  // Un permiso se consume al despachar: la lista se refresca sola.
-  sondearVisible(actualizar, 5000, undefined, false);
+  // Un permiso se consume al despachar: la lista se refresca solo mientras la tarjeta está abierta.
+  sondearVisible(
+    () => actualizar().catch(() => { error = 'No se pudo consultar la bóveda'; }),
+    5000,
+    () => abierto,
+    true,
+  );
   async function guardar(e: SubmitEvent) {
     e.preventDefault();
     const copia = valor;
@@ -41,7 +43,7 @@
   async function revocar(p: Permiso) { try { await revocarSecreto(p); await actualizar(); } catch (e) { error = String(e); } }
 </script>
 
-<details use:plegable class="tarjeta-secretos">
+<details use:plegable class="tarjeta-secretos" bind:open={abierto}>
   <summary>Claves privadas para una fase</summary>
   <p>Escribe claves solo aquí, nunca en el chat ni en las notas. El código de pruebas o el agente que la reciba puede leerla. Solo en memoria: se pierden al cerrar Quimera. Máximo 20 claves; cada valor admite 8–4096 bytes. El permiso vale para el próximo intento de la fase exacta y no inicia una ejecución.</p>
   <form onsubmit={guardar}>

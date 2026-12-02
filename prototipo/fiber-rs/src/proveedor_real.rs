@@ -337,16 +337,29 @@ impl ProveedorMisionReal {
     }
 }
 
+fn hash_archivo_streaming(archivo: &Path) -> Result<Vec<u8>, String> {
+    use std::io::{BufReader, Read};
+    let mut lector = match fs::File::open(archivo) {
+        Ok(f) => BufReader::new(f),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("IMPLEMENTER_FINGERPRINT: {e}")),
+    };
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let leidos = lector.read(&mut buf).map_err(|e| format!("IMPLEMENTER_FINGERPRINT: {e}"))?;
+        if leidos == 0 { break; }
+        hasher.update(&buf[..leidos]);
+    }
+    Ok(hasher.finalize().to_vec())
+}
+
 fn instantanea_archivos(repo: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     archivos_modificados(repo)?
         .into_iter()
         .map(|ruta| {
             let archivo = ruta_segura(repo, &ruta)?;
-            let huella = match fs::read(archivo) {
-                Ok(bytes) => Sha256::digest(bytes).to_vec(),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(format!("IMPLEMENTER_FINGERPRINT: {e}")),
-            };
+            let huella = hash_archivo_streaming(&archivo)?;
             Ok((ruta, huella))
         })
         .collect()

@@ -60,7 +60,7 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
   };
   tema();
   const temas = new MutationObserver(tema);
-  temas.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-daltonismo', 'style'] });
+  temas.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-tema', 'data-daltonismo', 'data-escala-texto'] });
   function medir() {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {

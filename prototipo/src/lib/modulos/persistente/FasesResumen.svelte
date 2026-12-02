@@ -72,14 +72,19 @@
   }
 
   async function cargar(id: string) {
-    try { vistas[id] = await leerFase(id, proyecto); delete errores[id]; }
+    try { vistas[id] = await leerFase(id, proyecto, true); delete errores[id]; }
     catch (e) { errores[id] = String(e).includes('os error 2') ? 'No hay evidencia disponible para esta corrida.' : String(e); }
   }
   async function abrir(id: string, forzar = false) {
     abierta = !forzar && abierta === id ? null : id;
-    if (abierta) for (const run of objetivo.tareas.find((t) => t.id === id)?.historial_misiones ?? []) await cargar(run);
-    const actual = objetivo.tareas.find((t) => t.id === id)?.mision;
-    if (abierta && actual && !vistas[actual]) await cargar(actual);
+    if (!abierta) return;
+    const tarea = objetivo.tareas.find((t) => t.id === id);
+    const pendientes = new Set<string>();
+    for (const run of tarea?.historial_misiones ?? []) {
+      if (!vistas[run]) pendientes.add(run);
+    }
+    if (tarea?.mision && !vistas[tarea.mision]) pendientes.add(tarea.mision);
+    if (pendientes.size) await Promise.all([...pendientes].map((run) => cargar(run)));
   }
   async function adjuntar(run: string, momento: 'antes' | 'despues') {
     try { vistas[run] = await adjuntarCapturaFase(run, proyecto, seleccion[run], momento); delete errores[run]; }

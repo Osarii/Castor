@@ -21,6 +21,8 @@ export const avisos = $state({
 });
 
 let cancelarRealtime: (() => void) | null = null;
+let usuarioSuscrito: string | null = null;
+let alEstadoRealtime: ((conectado: boolean) => void) | undefined;
 let seqRealtime = 0;
 
 function limpiarRealtime() {
@@ -28,11 +30,11 @@ function limpiarRealtime() {
     cancelarRealtime();
     cancelarRealtime = null;
   }
+  usuarioSuscrito = null;
 }
 
 export async function cargarAvisos() {
   const usuario = authFde.usuario;
-  const seq = ++seqRealtime;
   avisos.error = null;
   try {
     const lista = await servicios.listarAvisos();
@@ -43,25 +45,38 @@ export async function cargarAvisos() {
     if (usuario !== authFde.usuario) return;
     avisos.error = err instanceof Error ? err.message : String(err);
   }
+}
 
-  if (seq !== seqRealtime || usuario !== authFde.usuario) return;
-  // Suscripción Realtime si hay sesión de Supabase activa.
-  limpiarRealtime();
-  if (!esConsultor()) return;
+export async function iniciarRealtimeAvisos(alEstado?: (conectado: boolean) => void) {
+  alEstadoRealtime = alEstado;
+  if (!esConsultor()) {
+    detenerRealtimeAvisos();
+    return;
+  }
+  const usuario = authFde.usuario;
+  if (usuario?.id && usuarioSuscrito === usuario.id && cancelarRealtime) return;
+  const seq = ++seqRealtime;
   try {
     const ses = await servicioSupabaseMovil.obtenerSesion();
     if (seq !== seqRealtime) return;
-    if (usuario === authFde.usuario && ses?.userId && ses.userId === authFde.usuario?.id && esConsultor()) {
-      limpiarRealtime();
-      cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(ses.userId, (nuevoDb) => {
+    if (usuario !== authFde.usuario || !ses?.userId || ses.userId !== authFde.usuario?.id || !esConsultor()) return;
+    if (usuarioSuscrito === ses.userId && cancelarRealtime) return;
+    limpiarRealtime();
+    usuarioSuscrito = ses.userId;
+    cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(
+      ses.userId,
+      (nuevoDb) => {
         if (seq !== seqRealtime || usuario !== authFde.usuario || ses.userId !== authFde.usuario?.id || !esConsultor()) return;
         const nuevo = mapearAvisoDb(nuevoDb);
-        if (!avisos.lista.some((a) => a.id === nuevo.id)) {
-          avisos.lista = [nuevo, ...avisos.lista];
-        }
+        const idx = avisos.lista.findIndex((a) => a.id === nuevo.id);
+        if (idx === -1) avisos.lista = [nuevo, ...avisos.lista];
+        else avisos.lista = avisos.lista.map((a, i) => (i === idx ? nuevo : a));
         avisos.bannerActivo = nuevo;
-      });
-    }
+      },
+      (conectado) => {
+        if (seq === seqRealtime) alEstadoRealtime?.(conectado);
+      }
+    );
   } catch {
     // Sin sesión activa todavía
   }
@@ -69,6 +84,7 @@ export async function cargarAvisos() {
 
 export function detenerRealtimeAvisos() {
   seqRealtime++;
+  alEstadoRealtime = undefined;
   limpiarRealtime();
 }
 

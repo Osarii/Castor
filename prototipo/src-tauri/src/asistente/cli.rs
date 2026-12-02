@@ -79,22 +79,34 @@ pub(super) fn capacidades(base: &Command, dir: &Carpeta, cancel: &Arc<AtomicBool
         cmd.current_dir(&dir.0).args(args);
         ejecutar(&mut cmd, cancel, Duration::from_secs(5))
     };
-    let salida = correr(&["--version"])?;
+    let (res_ver, res_help, res_max, res_desc) = std::thread::scope(|s| {
+        let h_ver = s.spawn(|| correr(&["--version"]));
+        let h_help = s.spawn(|| correr(&["--help"]));
+        // auth help solo procesa argumentos: no lee una sesión ni consulta al modelo.
+        let h_max = s.spawn(|| correr(&["--max-turns", "1", "auth", "help"]));
+        let h_desc = s.spawn(|| correr(&["--quimera-opcion-inexistente", "auth", "help"]));
+        (
+            h_ver.join().unwrap_or_else(|_| Err("Fallo interno al verificar versión de Claude Code".into())),
+            h_help.join().unwrap_or_else(|_| Err("Fallo interno al verificar ayuda de Claude Code".into())),
+            h_max.join().unwrap_or_else(|_| Err("Fallo interno al verificar --max-turns".into())),
+            h_desc.join().unwrap_or_else(|_| Err("Fallo interno al verificar opciones desconocidas".into())),
+        )
+    });
+    let salida = res_ver?;
     let version = salida.split_whitespace().next().filter(|v| v.len() <= 40 && v.chars().all(|c| c.is_ascii_digit() || c == '.'))
         .ok_or("Versión de Claude Code no reconocida. Actualiza el CLI y vuelve a comprobar.")?.to_string();
-    let help = correr(&["--help"])?;
+    let help = res_help?;
     let flags = ["--safe-mode", "--tools", "--strict-mcp-config", "--mcp-config", "--no-session-persistence", "--setting-sources", "--settings", "--disable-slash-commands", "--json-schema", "--output-format", "--system-prompt"];
     if flags.iter().any(|f| !help.contains(f)) {
         return Err(format!("Claude Code {version} incompatible: faltan barreras o salida estructurada. Actualiza el CLI y vuelve a comprobar."));
     }
-    // auth help solo procesa argumentos: no lee una sesión ni consulta al modelo.
-    let prueba = correr(&["--max-turns", "1", "auth", "help"]).map_err(|e| {
+    let prueba = res_max.map_err(|e| {
         if e == crate::asistente_proceso::FALLO_CLI { format!("Claude Code {version} incompatible: el parser rechaza --max-turns. Actualiza el CLI.") } else { e }
     })?;
     if !prueba.contains("auth") || !prueba.contains("status") {
         return Err(format!("Claude Code {version} incompatible: no se pudo verificar --max-turns. Actualiza el CLI."));
     }
-    match correr(&["--quimera-opcion-inexistente", "auth", "help"]) {
+    match res_desc {
         Err(e) if e == crate::asistente_proceso::FALLO_CLI => {},
         Err(e) => return Err(e),
         Ok(_) => return Err(format!("Claude Code {version} incompatible: el parser no rechaza opciones desconocidas.")),

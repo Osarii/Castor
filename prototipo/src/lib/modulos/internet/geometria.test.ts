@@ -64,6 +64,14 @@ test('WebKit sin popover no lanza y el árbol visible oculta la webview', () => 
       const anteriores = cuadros;
       mutar([{ type: 'attributes', target: new Elemento() } as unknown as MutationRecord], {} as MutationObserver);
       expect(cuadros).toBe(anteriores);
+      // Scroll en un panel ajeno no reprograma la medición.
+      escuchas.get('scroll')!({ target: new Elemento() } as unknown as Event);
+      expect(cuadros).toBe(anteriores);
+      // Scroll en un ancestro del visor sí reprograma la medición.
+      const ancestro = new Elemento();
+      ancestro.contains = () => true;
+      escuchas.get('scroll')!({ target: ancestro } as unknown as Event);
+      expect(cuadros).toBe(anteriores + 1);
       doc.hidden = true;
       escuchas.get('visibilitychange')!(new Event('visibilitychange'));
       expect(area).toBeNull();

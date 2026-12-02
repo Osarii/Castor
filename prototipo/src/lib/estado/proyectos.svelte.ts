@@ -60,32 +60,40 @@ export async function cargarProyectos(): Promise<boolean> {
   let falloPrevio = false;
 
   try {
-    try {
-      await conPlazo(cargarDispositivos(), 'Sin respuesta al cargar dispositivos. Reintenta.');
-      if (!vigente()) return false;
-    } catch (err) {
-      if (!vigente()) return false;
-      proyectos.error = normalizarErrorServidor(err);
-      falloPrevio = true;
-    }
+    const [resDisp, resProyectos, resProp, resEnlaces] = await Promise.allSettled([
+      conPlazo(cargarDispositivos(), 'Sin respuesta al cargar dispositivos. Reintenta.'),
+      conPlazo(servicios.listarProyectos(), 'Sin respuesta al cargar proyectos. Reintenta.'),
+      conPlazo(servicios.propuestaPendiente().catch(() => null), 'Sin respuesta al cargar propuesta. Reintenta.'),
+      conPlazo(cargarEnlacesProyecto(), 'Sin respuesta al cargar enlaces. Reintenta.'),
+    ]);
+    if (!vigente()) return false;
 
-    if (dispositivos.error) {
+    if (resProyectos.status === 'rejected') throw resProyectos.reason;
+    const lista = resProyectos.value;
+    const prop = resProp.status === 'fulfilled'
+      ? resProp.value
+      : (() => {
+          proyectos.error = normalizarErrorServidor(resProp.reason);
+          falloPrevio = true;
+          return null;
+        })();
+
+    if (resDisp.status === 'rejected') {
+      proyectos.error = normalizarErrorServidor(resDisp.reason);
+      falloPrevio = true;
+    } else if (dispositivos.error) {
       proyectos.error = normalizarErrorServidor(dispositivos.error);
       falloPrevio = true;
     }
 
-    const [lista, prop] = await conPlazo(Promise.all([
-      servicios.listarProyectos(),
-      servicios.propuestaPendiente().catch(() => null),
-    ]), 'Sin respuesta al cargar proyectos. Reintenta.');
-    if (!vigente()) return false;
-    const enlaces = await conPlazo(cargarEnlacesProyecto(), 'Sin respuesta al cargar enlaces. Reintenta.')
-      .catch(err => {
-        if (vigente()) proyectos.error = normalizarErrorServidor(err);
-        falloPrevio = true;
-        return {} as Record<string, string>;
-      });
-    if (!vigente()) return false;
+    const enlaces = resEnlaces.status === 'fulfilled'
+      ? resEnlaces.value
+      : (() => {
+          proyectos.error = normalizarErrorServidor(resEnlaces.reason);
+          falloPrevio = true;
+          return {} as Record<string, string>;
+        })();
+
     proyectos.lista = aplicarEnlaces(lista, enlaces);
     if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
       propuesta.datos = prop;
@@ -159,8 +167,6 @@ export function obtenerErrorServidorBarra(): ErrorServidorQuimera | null {
   return null;
 }
 
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /** Crea el proyecto que Quimera ya preparó: un clic, nada que llenar. */
 export async function crearDesdePropuesta() {
   const p = propuesta.datos;
@@ -168,18 +174,12 @@ export async function crearDesdePropuesta() {
   propuesta.fase = 'creando';
   propuesta.error = null;
   propuesta.aviso = null;
-  propuesta.pasosHechos = [];
-  for (const d of p.datos) {
-    await esperar(280);
-    propuesta.pasosHechos.push(d.paso);
-  }
-  await esperar(250);
+  propuesta.pasosHechos = p.datos.map((d) => d.paso);
 
   try {
     const sesionId = p.proyecto.sesion_id ?? (p.proyecto.id.startsWith('proy-') ? p.proyecto.id.slice(5) : p.proyecto.id);
     await servicios.aceptarSesion(sesionId);
     await cargarProyectos();
-    await cargarDispositivos();
     const creado = proyectos.lista.find((pr) => pr.sesion_id === sesionId || pr.id === 'proy-' + sesionId || pr.id === p.proyecto.id);
     if (creado) {
       p.proyecto = creado;

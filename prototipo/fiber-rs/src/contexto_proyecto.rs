@@ -53,8 +53,18 @@ fn recolectar(repo: &Path, dir: &Path, rutas: &mut Vec<String>, restantes: &mut 
 }
 
 fn es_texto(path: &Path) -> bool {
+    use std::io::Read;
+    const MUESTRA: usize = 8 * 1024;
     if !fs::metadata(path).is_ok_and(|m| m.len() <= 1_048_576) { return false; }
-    fs::read(path).map(|b| !b.contains(&0) && std::str::from_utf8(&b).is_ok()).unwrap_or(false)
+    let Ok(archivo) = fs::File::open(path) else { return false; };
+    let mut muestra = Vec::with_capacity(MUESTRA);
+    if archivo.take(MUESTRA as u64).read_to_end(&mut muestra).is_err() { return false; }
+    if muestra.contains(&0) { return false; }
+    match std::str::from_utf8(&muestra) {
+        Ok(_) => true,
+        // Un corte en 8 KiB puede partir un carácter UTF-8 multibyte al final.
+        Err(e) => e.error_len().is_none(),
+    }
 }
 
 fn es_prueba(ruta: &str) -> bool {

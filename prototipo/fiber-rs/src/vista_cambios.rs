@@ -11,23 +11,48 @@ pub struct LineaDiff { pub tipo: TipoLineaDiff, pub contenido: String, pub num_a
 pub fn diff_lineas(antes: &str, despues: &str) -> Vec<LineaDiff> {
     let a: Vec<_> = antes.lines().collect();
     let d: Vec<_> = despues.lines().collect();
-    let mut lcs = vec![vec![0; d.len() + 1]; a.len() + 1];
-    for i in (0..a.len()).rev() { for j in (0..d.len()).rev() {
-        lcs[i][j] = if a[i] == d[j] { lcs[i + 1][j + 1] + 1 } else { lcs[i + 1][j].max(lcs[i][j + 1]) };
-    }}
-    let (mut i, mut j, mut na, mut nd) = (0, 0, 1, 1);
-    let mut resultado = Vec::with_capacity(a.len() + d.len());
-    while i < a.len() || j < d.len() {
-        if i < a.len() && j < d.len() && a[i] == d[j] {
-            resultado.push(LineaDiff { tipo: TipoLineaDiff::Igual, contenido: a[i].into(), num_antes: Some(na), num_despues: Some(nd) });
-            (i, j, na, nd) = (i + 1, j + 1, na + 1, nd + 1);
-        } else if i < a.len() && (j == d.len() || lcs[i + 1][j] >= lcs[i][j + 1]) {
-            resultado.push(LineaDiff { tipo: TipoLineaDiff::Quitada, contenido: a[i].into(), num_antes: Some(na), num_despues: None });
-            (i, na) = (i + 1, na + 1);
-        } else {
-            resultado.push(LineaDiff { tipo: TipoLineaDiff::Agregada, contenido: d[j].into(), num_antes: None, num_despues: Some(nd) });
-            (j, nd) = (j + 1, nd + 1);
+    let prefijo = a.iter().zip(d.iter()).take_while(|(x, y)| x == y).count();
+    let max_sufijo = (a.len() - prefijo).min(d.len() - prefijo);
+    let sufijo = a[prefijo..].iter().rev().zip(d[prefijo..].iter().rev()).take(max_sufijo).take_while(|(x, y)| x == y).count();
+    let am = &a[prefijo..a.len() - sufijo];
+    let dm = &d[prefijo..d.len() - sufijo];
+
+    let mut resultado = Vec::with_capacity(a.len() + d.len() - prefijo - sufijo);
+    for (k, &linea) in a[..prefijo].iter().enumerate() {
+        resultado.push(LineaDiff { tipo: TipoLineaDiff::Igual, contenido: linea.into(), num_antes: Some(k + 1), num_despues: Some(k + 1) });
+    }
+
+    if !am.is_empty() || !dm.is_empty() {
+        let cols = dm.len() + 1;
+        let mut lcs = vec![0u32; (am.len() + 1) * cols];
+        for i in (0..am.len()).rev() {
+            for j in (0..dm.len()).rev() {
+                lcs[i * cols + j] = if am[i] == dm[j] {
+                    lcs[(i + 1) * cols + j + 1] + 1
+                } else {
+                    lcs[(i + 1) * cols + j].max(lcs[i * cols + j + 1])
+                };
+            }
         }
+        let (mut i, mut j, mut na, mut nd) = (0, 0, prefijo + 1, prefijo + 1);
+        while i < am.len() || j < dm.len() {
+            if i < am.len() && j < dm.len() && am[i] == dm[j] {
+                resultado.push(LineaDiff { tipo: TipoLineaDiff::Igual, contenido: am[i].into(), num_antes: Some(na), num_despues: Some(nd) });
+                (i, j, na, nd) = (i + 1, j + 1, na + 1, nd + 1);
+            } else if i < am.len() && (j == dm.len() || lcs[(i + 1) * cols + j] >= lcs[i * cols + j + 1]) {
+                resultado.push(LineaDiff { tipo: TipoLineaDiff::Quitada, contenido: am[i].into(), num_antes: Some(na), num_despues: None });
+                (i, na) = (i + 1, na + 1);
+            } else {
+                resultado.push(LineaDiff { tipo: TipoLineaDiff::Agregada, contenido: dm[j].into(), num_antes: None, num_despues: Some(nd) });
+                (j, nd) = (j + 1, nd + 1);
+            }
+        }
+    }
+
+    let inicio_a = a.len() - sufijo;
+    let inicio_d = d.len() - sufijo;
+    for k in 0..sufijo {
+        resultado.push(LineaDiff { tipo: TipoLineaDiff::Igual, contenido: a[inicio_a + k].into(), num_antes: Some(inicio_a + k + 1), num_despues: Some(inicio_d + k + 1) });
     }
     resultado
 }

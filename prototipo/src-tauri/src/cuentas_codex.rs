@@ -67,13 +67,12 @@ fn entorno_comprobacion(proveedor: Proveedor, ruta: &Path, predeterminada: bool)
     } else { std::collections::HashMap::new() }
 }
 
-fn estado_agente(proveedor: Proveedor, ruta: &Path, predeterminada: bool) -> EstadoCuenta {
+fn estado_agente_con_bin(proveedor: Proveedor, bin: Option<&Path>, ruta: &Path, predeterminada: bool) -> EstadoCuenta {
     let (id, nombre) = bin_agente(proveedor);
-    let bin = proveedores::resolver_binario(id, None);
     let categoria = match proveedor {
-        Proveedor::Codex => proveedores::sesion_codex_en(bin.as_deref(), ruta),
-        Proveedor::Claude => proveedores::sesion_con_entorno(id, bin.as_deref(), Some(&entorno_comprobacion(proveedor, ruta, predeterminada))),
-        Proveedor::Agy => proveedores::sesion_agy(bin.as_deref()),
+        Proveedor::Codex => proveedores::sesion_codex_en(bin, ruta),
+        Proveedor::Claude => proveedores::sesion_con_entorno(id, bin, Some(&entorno_comprobacion(proveedor, ruta, predeterminada))),
+        Proveedor::Agy => proveedores::sesion_agy(bin),
     };
     let (sesion_iniciada, detalle) = match categoria {
         proveedores::SESION_ACTIVA => (true, "Sesión iniciada".into()),
@@ -85,6 +84,12 @@ fn estado_agente(proveedor: Proveedor, ruta: &Path, predeterminada: bool) -> Est
     EstadoCuenta { sesion_iniciada, estado_sesion: categoria, detalle }
 }
 
+fn estado_agente(proveedor: Proveedor, ruta: &Path, predeterminada: bool) -> EstadoCuenta {
+    let (id, _) = bin_agente(proveedor);
+    let bin = proveedores::resolver_binario(id, None);
+    estado_agente_con_bin(proveedor, bin.as_deref(), ruta, predeterminada)
+}
+
 fn cuenta_agente(store: &AlmacenAgente, proveedor: Proveedor, id: String, nombre: String, elegida: Option<&str>) -> Result<CuentaAgente, String> {
     let ruta = store.ruta(&id)?; let estado = estado_agente(proveedor, &ruta, id == PREDETERMINADA);
     Ok(CuentaAgente { predeterminada: id == PREDETERMINADA, elegida: elegida == Some(id.as_str()), id, nombre, ruta: ruta.to_string_lossy().into_owned(), sesion_iniciada: estado.sesion_iniciada, estado_sesion: estado.estado_sesion, detalle: estado.detalle })
@@ -93,7 +98,43 @@ fn cuenta_agente(store: &AlmacenAgente, proveedor: Proveedor, id: String, nombre
 #[tauri::command]
 pub async fn cuentas_agente_listar(app: tauri::AppHandle, proveedor: String) -> Result<Vec<CuentaAgente>, String> {
     let proveedor = proveedor_agente(&proveedor)?; let store = almacen_agente(&app, proveedor)?;
-    tauri::async_runtime::spawn_blocking(move || { let elegida = store.elegida()?; let mut filas = vec![cuenta_agente(&store, proveedor, PREDETERMINADA.into(), "Predeterminada".into(), elegida.as_deref())?]; for c in store.listar()? { filas.push(cuenta_agente(&store, proveedor, c.id, c.nombre, elegida.as_deref())?); } Ok(filas) }).await.map_err(|_| "Fallo interno al listar cuentas del agente")?
+    tauri::async_runtime::spawn_blocking(move || {
+        let elegida = store.elegida()?;
+        let bin = proveedores::resolver_binario(bin_agente(proveedor).0, None);
+        let mut entradas = vec![(PREDETERMINADA.to_string(), "Predeterminada".to_string(), store.ruta(PREDETERMINADA)?)];
+        for c in store.listar()? {
+            let ruta = store.ruta(&c.id)?;
+            entradas.push((c.id, c.nombre, ruta));
+        }
+        let bin_ref = bin.as_deref();
+        let elegida_ref = elegida.as_deref();
+        std::thread::scope(|s| {
+            let handles: Vec<_> = entradas
+                .into_iter()
+                .map(|(id, nombre, ruta)| {
+                    s.spawn(move || {
+                        let predeterminada = id == PREDETERMINADA;
+                        let estado = estado_agente_con_bin(proveedor, bin_ref, &ruta, predeterminada);
+                        CuentaAgente {
+                            predeterminada,
+                            elegida: elegida_ref == Some(id.as_str()),
+                            id,
+                            nombre,
+                            ruta: ruta.to_string_lossy().into_owned(),
+                            sesion_iniciada: estado.sesion_iniciada,
+                            estado_sesion: estado.estado_sesion,
+                            detalle: estado.detalle,
+                        }
+                    })
+                })
+                .collect();
+            let mut filas = Vec::with_capacity(handles.len());
+            for h in handles {
+                filas.push(h.join().map_err(|_| "Fallo interno al comprobar cuentas del agente".to_string())?);
+            }
+            Ok(filas)
+        })
+    }).await.map_err(|_| "Fallo interno al listar cuentas del agente")?
 }
 #[tauri::command]
 pub async fn cuentas_agente_crear(app: tauri::AppHandle, proveedor: String, nombre: String) -> Result<CuentaAgente, String> {
@@ -125,9 +166,8 @@ pub async fn cuentas_agente_iniciar_sesion(app: tauri::AppHandle, proveedor: Str
 
 fn proveedor_agente(nombre: &str) -> Result<Proveedor, String> { match nombre { "codex" => Ok(Proveedor::Codex), "claude" => Ok(Proveedor::Claude), "agy" => Ok(Proveedor::Agy), _ => Err("Proveedor de agente inválido".into()) } }
 
-fn estado(ruta: &Path) -> EstadoCuenta {
-    let bin = proveedores::resolver_binario("codex", None);
-    let categoria = proveedores::sesion_codex_en(bin.as_deref(), ruta);
+fn estado_con_bin(bin: Option<&Path>, ruta: &Path) -> EstadoCuenta {
+    let categoria = proveedores::sesion_codex_en(bin, ruta);
     let detalle = match categoria {
         proveedores::SESION_ACTIVA => "Sesión iniciada",
         proveedores::SIN_SESION => "Sin sesión iniciada",
@@ -140,6 +180,11 @@ fn estado(ruta: &Path) -> EstadoCuenta {
         estado_sesion: categoria,
         detalle: detalle.into(),
     }
+}
+
+fn estado(ruta: &Path) -> EstadoCuenta {
+    let bin = proveedores::resolver_binario("codex", None);
+    estado_con_bin(bin.as_deref(), ruta)
 }
 
 fn cuenta(
@@ -167,16 +212,39 @@ pub async fn cuentas_codex_listar(app: tauri::AppHandle) -> Result<Vec<CuentaCod
     let store = almacen(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let elegida = store.elegida()?;
-        let mut cuentas = vec![cuenta(
-            &store,
-            PREDETERMINADA.into(),
-            "Predeterminada".into(),
-            elegida.as_deref(),
-        )?];
+        let bin = proveedores::resolver_binario("codex", None);
+        let mut entradas = vec![(PREDETERMINADA.to_string(), "Predeterminada".to_string(), store.ruta(PREDETERMINADA)?)];
         for c in store.listar()? {
-            cuentas.push(cuenta(&store, c.id, c.nombre, elegida.as_deref())?);
+            let ruta = store.ruta(&c.id)?;
+            entradas.push((c.id, c.nombre, ruta));
         }
-        Ok(cuentas)
+        let bin_ref = bin.as_deref();
+        let elegida_ref = elegida.as_deref();
+        std::thread::scope(|s| {
+            let handles: Vec<_> = entradas
+                .into_iter()
+                .map(|(id, nombre, ruta)| {
+                    s.spawn(move || {
+                        let estado = estado_con_bin(bin_ref, &ruta);
+                        CuentaCodex {
+                            predeterminada: id == PREDETERMINADA,
+                            elegida: elegida_ref == Some(id.as_str()),
+                            id,
+                            nombre,
+                            ruta: ruta.to_string_lossy().into_owned(),
+                            sesion_iniciada: estado.sesion_iniciada,
+                            estado_sesion: estado.estado_sesion,
+                            detalle: estado.detalle,
+                        }
+                    })
+                })
+                .collect();
+            let mut cuentas = Vec::with_capacity(handles.len());
+            for h in handles {
+                cuentas.push(h.join().map_err(|_| "Fallo interno al comprobar las cuentas Codex".to_string())?);
+            }
+            Ok(cuentas)
+        })
     })
     .await
     .map_err(|_| "Fallo interno al listar las cuentas Codex")?

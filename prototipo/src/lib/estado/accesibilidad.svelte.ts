@@ -26,6 +26,7 @@ function aplicar() {
   if (typeof document === 'undefined') return;
   const raiz = document.documentElement;
   raiz.style.setProperty('--escala-texto', String(accesibilidad.texto / 100));
+  raiz.dataset.escalaTexto = String(accesibilidad.texto);
   raiz.dataset.daltonismo = accesibilidad.colores;
   raiz.dataset.estimulacion = accesibilidad.reducirMovimiento ? 'reducida' : 'normal';
   raiz.toggleAttribute?.('data-solido', typeof matchMedia === 'function' && matchMedia('(prefers-reduced-transparency: reduce)').matches);
