@@ -577,8 +577,8 @@
     gap: 6px;
   }
   .btn-peligro {
-    color: var(--error);
-    border-color: var(--error);
+    color: var(--rojo);
+    border-color: var(--rojo);
   }
   .btn-peligro-sm {
     min-height: 36px;
@@ -589,8 +589,8 @@
   }
 
   .plegable-plan, .plegable-plantilla {
-    background: var(--superficie);
-    border: 1px solid var(--borde);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-sm);
     padding: 10px 12px;
   }
@@ -642,8 +642,8 @@
     gap: 12px;
   }
   .item-tarea {
-    background: var(--superficie);
-    border: 1px solid var(--borde);
+    background: var(--panel);
+    border: 1px solid var(--linea);
     border-radius: var(--r-md);
     padding: 14px;
     display: flex;
@@ -651,7 +651,7 @@
     gap: 8px;
   }
   .item-tarea.tarea-urgente {
-    border-color: var(--atencion);
+    border-color: var(--atn);
   }
   .tarea-cab {
     display: flex;

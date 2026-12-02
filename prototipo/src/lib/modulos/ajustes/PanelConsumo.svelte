@@ -157,21 +157,21 @@
   h3 { display:flex; align-items:center; gap:8px; font-size: 1rem; }
   p { color: var(--txt2); }
   .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
-  .cifras > div { display: grid; align-content: space-between; gap: 8px; padding: 16px; border: 1px solid var(--borde); border-radius: var(--r-control); background: var(--panel-2); }
+  .cifras > div { display: grid; align-content: space-between; gap: 8px; padding: 16px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel-2); }
   .cifras span { color: var(--txt2); }
   .cifras strong { font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .agentes { display: grid; gap: 10px; }
-  .agente { padding: 14px 16px; border: 1px solid var(--borde); border-radius: var(--r-control); background: var(--superficie); }
+  .agente { padding: 14px 16px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel); }
   .agente-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
   .agente-cabecera strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
   .agente-cabecera small { font-size: .875rem; font-weight: 400; color: var(--txt2); }
-  .barra { height: 8px; margin: 8px 0; border-radius: 9px; background: var(--acento-fondo); overflow: hidden; }
-  .barra span { display: block; height: 100%; border-radius: inherit; background: var(--acento); }
-  .nota { padding: 12px 14px; border: 1px solid var(--borde);border-radius:var(--r-control); background: var(--superficie-secundaria); }
-  details { border-top: 1px solid var(--borde); padding-top: 10px; min-width: 0; }
+  .barra { height: 8px; margin: 8px 0; border-radius: 9px; background: var(--sel); overflow: hidden; }
+  .barra span { display: block; height: 100%; border-radius: inherit; background: var(--pri); }
+  .nota { padding: 12px 14px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--panel); }
+  details { border-top: 1px solid var(--linea); padding-top: 10px; min-width: 0; }
   summary { cursor: pointer; font-weight: 700; }
   details > p { margin-top: 10px; }
-  .fila { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--borde); overflow-wrap: anywhere; }
+  .fila { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--linea); overflow-wrap: anywhere; }
   .fila strong { flex-basis: 100%; }
   .fila span { color: var(--txt2); }
   .fila p { flex-basis: 100%; }

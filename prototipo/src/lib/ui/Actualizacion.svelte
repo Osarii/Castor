@@ -71,7 +71,7 @@
   {#if estado.fase === 'buscando'}
     <aside class="actualizador actualizador-buscando" aria-live="polite">
       <div class="actualizador-fila">
-        <Icono nombre="girando" clase="icono-giro" />
+        <Icono nombre="girando" clase="gira icono-giro" />
         <span class="actualizador-texto">Buscando actualizaciones...</span>
       </div>
     </aside>
@@ -133,7 +133,7 @@
   {:else if estado.fase === 'instalando'}
     <aside class="actualizador actualizador-instalando" aria-live="assertive">
       <div class="actualizador-fila">
-        <Icono nombre="girando" clase="icono-giro" />
+        <Icono nombre="girando" clase="gira icono-giro" />
         <span class="actualizador-texto">
           Instalando actualización... La aplicación se reiniciará en un momento.
         </span>
@@ -342,7 +342,6 @@
   }
 
   :global(.icono-giro) {
-    animation: giro 1s linear infinite;
     width: 1rem;
     height: 1rem;
   }
@@ -366,15 +365,6 @@
     width: 1rem;
     height: 1rem;
     color: var(--rojo);
-  }
-
-  @keyframes giro {
-    from {
-      transform: rotate(0deg);
-    }
-    to {
-      transform: rotate(360deg);
-    }
   }
 
   @keyframes pulso {

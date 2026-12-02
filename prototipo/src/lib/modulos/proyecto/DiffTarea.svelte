@@ -96,7 +96,7 @@
 </section>
 
 <style>
-  .nota { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--texto-2, inherit); background: var(--superficie-2, transparent); font-size: 0.8125rem; }
+  .nota { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--txt2); background: var(--panel-2); font-size: 0.8125rem; }
   .diff{display:grid;gap:12px;max-width:1120px;min-width:0}
   .cab{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .cab .tx{display:grid;gap:1px;min-width:0}.cab .tx span{font-size: var(--f-sec);color:var(--txt3)}

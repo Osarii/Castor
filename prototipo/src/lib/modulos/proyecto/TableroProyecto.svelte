@@ -157,7 +157,7 @@
   .paso label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--f-base); }
   .paso label span { overflow-wrap: anywhere; }
   .paso.hecho label span { color: var(--txt3); text-decoration: line-through; }
-  .paso input { accent-color: var(--pri); margin: 0; }
+  .paso input { margin: 0; }
   .quitar { width: 22px; min-height: 1.75rem;max-width:100%;overflow-wrap:anywhere; display: grid; place-items: center; border-radius: 4px; color: var(--txt3); opacity: 0; }
   .paso:hover .quitar, .quitar:focus-visible { opacity: 1; }
   .quitar:hover { background: var(--hover); color: var(--txt); }

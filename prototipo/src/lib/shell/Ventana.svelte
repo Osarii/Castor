@@ -46,7 +46,7 @@
   }
 </script>
 <svelte:window oncontextmenu={menuContextual} />
-<div class="ventana" class:menu-compacto={true} class:sin-arbol={!mostrarArbol} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
+<div class="ventana" class:sin-arbol={!mostrarArbol} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
   <header class="barra-superior" bind:this={superior}><div class="titulo-contenido">{@render titulo()}</div></header>
   <div class="cuerpo">
@@ -70,18 +70,14 @@
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
   .ventana.fondo-solido { background:var(--fondo-elegido); }
   .ventana.fondo-solido::before { display:none; }
-  .menu-compacto { --ancho-menu:5rem; }
   .titulo-contenido { flex:1; min-width:0; }
   .barra-superior { position:relative; display:flex; align-items:center; gap:8px; min-width:0; z-index:46; container:barra-titulo / inline-size; padding-left:env(titlebar-area-x, 0px); }
-  .barra-inferior { min-width:0; z-index:45; container:barra-ventanas / inline-size; display:flex; justify-content:center; }
+  .barra-inferior { position:relative; min-width:0; z-index:45; container:barra-ventanas / inline-size; display:flex; justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; }
   .cuerpo { position:relative; display:grid; grid-template-columns:var(--ancho-menu) minmax(0,1fr); gap:16px; min-height:0; }
-  .cuerpo > aside { position:absolute; z-index:44; inset:0 auto 0 calc(var(--ancho-menu) + 12px); width:min(22rem,calc(100% - var(--ancho-menu) - 12px)); min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:var(--r-lg); box-shadow:var(--sombra-ventana); }
+  .cuerpo > aside { position:absolute; z-index:44; inset:0 auto 0 calc(var(--ancho-menu) + 12px); width:min(22rem,calc(100% - var(--ancho-menu) - 12px)); min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:var(--r-lg); box-shadow:var(--sombra-ventana); transition:transform var(--t-medio) var(--e-out),opacity var(--t-medio) var(--e-out); }
   .espacio-ventanas { position:relative; min-width:0; min-height:0; }
-  .cuerpo > aside { transition:transform var(--t-medio) var(--e-out),opacity var(--t-medio) var(--e-out); }
   .sin-arbol .cuerpo > aside { opacity:0; transform:translateY(4px); pointer-events:none; }
   .aviso-ventanas { position:absolute; z-index:44; bottom:12px; left:12px; right:12px; padding:12px; border:1px solid var(--linea2); border-radius:12px; background:var(--panel); }
-  .sin-arbol .cuerpo { grid-template-columns:var(--ancho-menu) minmax(0,1fr); }
-  .barra-inferior { position:relative; align-items:center; gap:12px; flex-wrap:wrap; }
   @media(max-width:720px) {
     .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); padding:6px; gap:6px; }
     .barra-superior { padding-left:0; }

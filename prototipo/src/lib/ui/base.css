@@ -9,12 +9,12 @@
 .b {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: var(--h-control-g); height:auto; padding: 0 12px; border-radius: var(--r-boton); font-size: var(--f-base); white-space: nowrap; letter-spacing: -.005em;
+  min-height: var(--h-control-g); height:auto; padding: 0 12px; border-radius: var(--r-boton); font-size: var(--f-base); font-weight: 550; white-space: nowrap; letter-spacing: -.005em;
   color: var(--txt);
   background: var(--panel);
   border: 1px solid var(--linea2);
   box-shadow: none;
-  transition: transform var(--t-rapido) var(--e-resorte);
+  transition: transform var(--t-rapido) var(--e-out);
 }
 .b:not(.primario, .fantasma, .peligro) { color:var(--sobre-secundario); background:var(--control-suave); border-color:transparent; }
 .b:not(.primario, .fantasma, .peligro):hover:not(:disabled) { background:var(--secundario-hover); }
@@ -43,6 +43,7 @@
   background: var(--panel);
   border: 1px solid var(--linea);
   border-radius: 12px;
+  box-shadow: var(--sombra-tarjeta);
 }
 
 kbd, .tecla {
@@ -68,17 +69,19 @@ kbd, .tecla {
   background: transparent; color: var(--txt); font-size: var(--f-base); user-select: text;
 }
 .entrada input::placeholder { color: var(--txt3); }
-.entrada > button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; }
+.entrada > button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--txt2); }
 .entrada > button:hover { color: var(--txt); background: var(--hover); }
 .ayuda { font-size: var(--f-sec); color: var(--txt3); }
 .ayuda.mal { color: var(--rojo); }
 
 /* ---------- Pildora de estado ---------- */
 .pil {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 1.5rem; padding: 0 7px 0 5px; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px; min-height: 1.5rem; padding: 0 7px 0 5px;
+  border-radius: 999px; font-size: 0.6875rem; font-weight: 600; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) inset;
 }
 .pil .ic, .pil svg { width: 12px; height: 12px; }
-.pil { box-shadow: 0 0 0 1px currentColor inset; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) inset; }
 .pil.necesita { color: var(--atn); background: var(--atnf); }
 .pil.trabajando { color: var(--ok); background: var(--okf); }
 .pil.sin-ver { color: var(--ok); background: var(--okf); }
@@ -88,16 +91,16 @@ kbd, .tecla {
 
 /* ---------- Barra de vista ---------- */
 .barra-vista {
-  display: flex; align-items: center; gap: 10px; min-height: var(--h-barra); padding: 0 16px; flex: none; min-width: 0;
-  min-height: 52px;
+  display: flex; align-items: center; gap: 10px; min-height: var(--h-barra); padding: 0 22px; flex: none; min-width: 0;
+  background: var(--panel); border-bottom: 1px solid var(--linea);
 }
-.barra-vista h1, .barra-vista h2 { margin: 0; letter-spacing: -.02em; white-space: normal; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
+.barra-vista h1, .barra-vista h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -.02em; white-space: normal; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 50%; }
 .barra-vista .sub { color: var(--txt3); font-size: var(--f-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0; }
 .barra-vista .acciones { margin-left: auto; display: flex; gap: 6px; flex: none; }
 
 /* ---------- Vacio, cargando y error ---------- */
-.vacio { display: grid; justify-items: center; padding: 32px 16px; text-align: center; color: var(--txt2); }
-.vacio .circ { display: grid; place-items: center; border: 1px solid var(--linea2); box-shadow: var(--sombra-tarjeta); margin-bottom: 4px; }
+.vacio { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 240px; padding: 32px 16px; text-align: center; color: var(--txt2); }
+.vacio .circ { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--sel); color: var(--pri-t); border: 1px solid var(--focus-line); box-shadow: var(--sombra-tarjeta); margin-bottom: 4px; }
 .vacio strong { color: var(--txt); font-size: 0.875rem; letter-spacing: -.01em; }
 .vacio p { margin: 0; font-size: var(--f-sec); max-width: 40ch; }
 .esqueleto { display: grid; gap: 6px; }
@@ -108,9 +111,9 @@ kbd, .tecla {
 }
 .esqueleto i:nth-child(2) { width: 82%; } .esqueleto i:nth-child(3) { width: 64%; }
 @keyframes brillo { from { opacity:.45; } to { opacity:1; } }
-.banda { display: flex; align-items: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--rojo) 25%, transparent); color: var(--txt); font-size: var(--f-sec); }
+.banda { display: flex; align-items: center; gap: 10px; border-radius: 10px; padding: 14px 16px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--rojo) 35%, var(--linea)); color: var(--txt); font-size: var(--f-sec); }
 .banda > .ic { color: var(--rojo); }
-.banda.aviso { border-color: color-mix(in srgb, var(--atn) 25%, transparent); } .banda.aviso > .ic { color: var(--atn); }
+.banda.aviso { background: var(--atnf); border-color: color-mix(in srgb, var(--atn) 25%, transparent); } .banda.aviso > .ic { color: var(--atn); }
 .banda .tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .banda .tx span { color: var(--txt2); }
 .banda details { color: var(--txt3); font: 0.6875rem var(--mono); }
@@ -118,23 +121,18 @@ kbd, .tecla {
 
 /* ---------- Vista de app: barra fija arriba y cuerpo que desplaza ---------- */
 .vista-app { display: flex; flex-direction: column; height: calc(100% + 42px); margin: -18px -24px -24px; min-width: 0; }
-.vista-app > .cuerpo-vista { flex: 1; min-height: 0; overflow: auto; }
-@media (max-width: 720px) { .vista-app { margin: -14px; height: calc(100% + 28px); } }
+.vista-app > .cuerpo-vista { flex: 1; min-height: 0; overflow: auto; padding: 22px; }
+@media (max-width: 720px) { .vista-app { margin: -14px; height: calc(100% + 28px); } .barra-vista { padding-inline: 14px; } .vista-app > .cuerpo-vista { padding: 14px; } }
 
 /* ---------- Fila de lista ---------- */
-.filas { display: grid; }
-.fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; border-radius: var(--r-panel); }
-.fila-lista { transition:none; }
+.filas { display: grid; gap: 8px; }
+.fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 58px; padding: 10px 14px; border: 1px solid var(--linea); border-radius: var(--r-panel); background: var(--panel); transition: none; }
 .fila-lista:hover { background: var(--hover); box-shadow: 0 0 0 1px var(--linea) inset; }
 .fila-lista .t { min-width: 0; display: grid; gap: 1px; }
 .fila-lista .t strong, .fila-lista .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fila-lista .t strong { font-weight: 600; }
 .fila-lista .t small { font-size: var(--f-sec); color: var(--txt3); }
 .fila-lista .dato { font: 500 var(--f-sec) var(--mono); color: var(--txt2); font-variant-numeric: tabular-nums; }
-
-/* ---------- Movimiento ---------- */
-@keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes aparecer { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
 
 /* ---------- Botones heredados de módulos viejos: mismo aspecto que .b ---------- */
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) {
@@ -143,7 +141,7 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn
   font: 600 var(--f-base)/1.2 var(--sans); white-space: nowrap; letter-spacing: -.005em;
   color: var(--txt); background: var(--panel);
   border: 1px solid var(--linea2); box-shadow: none;
-  transition: transform var(--t-rapido) var(--e-resorte);
+  transition: transform var(--t-rapido) var(--e-out);
 }
 button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
   color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);
@@ -159,28 +157,6 @@ button.btn-sec.btn-sm, button.btn-sec.btn-peligro-sm { min-height: var(--h-contr
 button.btn-sec:is(.btn-peligro, .btn-peligro-sm) { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); background: var(--rojof); }
 button.btn-principal.grande { min-height: 36px; padding: 0 16px; }
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.lucide) { width: 15px; height: 15px; }
-
-/* Shared presentation used by the library, reports, meetings and dialogs. */
-.barra-vista { padding-inline: 22px; }
-.barra-vista h1, .barra-vista h2 { font-size: 1.0625rem; font-weight: 650; }
-.vista-app > .cuerpo-vista { padding: 22px; }
-.fila-lista { min-height: 58px; padding: 10px 14px; border: 1px solid var(--linea); background: var(--panel); }
-.filas { gap: 8px; }
-.banda { border-radius: 10px; padding: 14px 16px; }
-.vacio { min-height: 240px; align-content: center; gap: 12px; }
-.vacio .circ { width: 48px; height: 48px; border-radius: 14px; background: var(--sel); color: var(--pri-t); border-color: var(--focus-line); }
-.pil { border-radius: 999px; font-size: 0.6875rem; }
-@media (max-width: 720px) { .barra-vista { padding-inline: 14px; } .vista-app > .cuerpo-vista { padding: 14px; } }
-
-.entrada > button { color: var(--txt2); }
-
-/* Compact desktop controls and inset panels share the warm workspace palette. */
-.barra-vista { background:var(--panel); border-bottom:1px solid var(--linea); }
-.b { font-weight:550; }
-.pil { border:1px solid color-mix(in srgb,currentColor 20%,transparent); }
-.tarjeta { box-shadow:var(--sombra-tarjeta); }
-.banda { background:var(--panel); border-color:color-mix(in srgb,var(--rojo) 35%,var(--linea)); }
-.banda.aviso { background:var(--atnf); }
 
 /* Las listas de registros comparten una sola superficie; otras .filas conservan su diseño. */
 .filas-registros { gap:0; overflow:hidden; border:1px solid var(--linea); border-radius:var(--r-md); background:var(--panel); }

@@ -68,7 +68,7 @@
   dd.al { color: var(--atn); }
   .datos :global(.ok) {
     position: absolute; right: 10px; top: 10px; width: 16px; height: 16px; color: var(--ok);
-    opacity: 0; transform: scale(0.3) rotate(-30deg); transition: opacity var(--t-medio), transform var(--t-medio) var(--e-res);
+    opacity: 0; transform: scale(0.3) rotate(-30deg); transition: opacity var(--t-medio), transform var(--t-medio) var(--e-out);
   }
   .hecho :global(.ok) { opacity: 1; transform: none; }
   .hecho { background: color-mix(in srgb, var(--ok) 18%, transparent); }
@@ -76,7 +76,7 @@
   .err-msg { display: flex; align-items: center; gap: 6px; color: var(--rojo); font-size: 0.8125rem; }
   .err-msg :global(.ic) { width: 14px; height: 14px; flex: none; }
   .nota { font-size: 0.78125rem; color: var(--txt3); line-height: 1.4; }
-  .hecho-msg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; animation: entra var(--t-medio) var(--e-res); }
+  .hecho-msg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; animation: entra var(--t-medio) var(--e-out); }
   .hecho-msg b { display: flex; gap: 6px; align-items: center; color: var(--ok); font-size: 0.9375rem; }
   .hecho-msg span { color: var(--txt2); font-size: 0.8125rem; }
   .hecho-msg .btn { margin-top: 4px; }

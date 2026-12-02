@@ -137,7 +137,7 @@
           disabled={guardando || !nombre.trim()}
         >
           {#if guardando}
-            <Icono nombre="girando" />
+            <Icono nombre="girando" clase="gira" />
             <span>Creando…</span>
           {:else}
             <Icono nombre="mas" />
@@ -158,7 +158,6 @@
     background: rgba(0, 0, 0, 0.65);
     backdrop-filter:none;
     -webkit-backdrop-filter:none;
-    animation:none;
   }
   .modal-caja {
     position: fixed;
@@ -172,15 +171,6 @@
     background: var(--panel);
     border: 1px solid var(--linea2);
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
-    animation:none;
-  }
-  @keyframes aparecer {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-  @keyframes entrar {
-    from { transform: translate(-50%, calc(-50% + 20px)); opacity: 0; }
-    to { transform: translate(-50%, -50%); opacity: 1; }
   }
   .modal-cab {
     display: flex;
@@ -320,11 +310,5 @@
   .btn-sec :global(.ic) {
     width: 15px;
     height: 15px;
-  }
-  .btn-pri :global(.girando) {
-    animation: girar 0.9s linear infinite;
-  }
-  @keyframes girar {
-    to { transform: rotate(360deg); }
   }
 </style>

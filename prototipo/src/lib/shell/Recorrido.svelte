@@ -82,7 +82,7 @@
 
 <style>
   .capa { position: fixed; inset: 0; z-index: 80; }
-  .velo { position: absolute; inset: 0; background: rgba(0, 0, 0, .58); animation:none; }
+  .velo { position: absolute; inset: 0; background: rgba(0, 0, 0, .58); }
   .foco {
     position: absolute; border-radius: 12px; pointer-events: none;
     box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
@@ -91,9 +91,8 @@
     position: absolute; display: grid; gap: 12px; max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; outline: none;
     border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2);
     box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .6), 0 1px 0 var(--resalte) inset;
-    animation:none;
   }
-  .contenido { display: grid; gap: 6px; animation:none; }
+  .contenido { display: grid; gap: 6px; }
   h2 { margin: 2px 0 0; font-size: 1rem; letter-spacing: -.015em; }
   p { margin: 0; color: var(--txt2); font-size: var(--f-base); line-height: 1.55; }
   .teclas { display: flex; gap: 4px; margin-top: 2px; }
@@ -102,7 +101,4 @@
   .puntos i { width: 6px; height: 6px; border-radius: 3px; background: var(--linea2); }
   .puntos i.visto { background: color-mix(in srgb, var(--txt3) 60%, transparent); }
   .puntos i.on { width: 16px; background: var(--pri); }
-  @keyframes fundido { from { opacity: 0; } }
-  @keyframes emerger { from { opacity: 0; transform: translateY(6px) scale(.98); } }
-  @media (prefers-reduced-motion: reduce) { .foco, .tarjeta { transition: none; } }
 </style>
