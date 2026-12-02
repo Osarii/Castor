@@ -204,6 +204,13 @@ pub fn preparar_entrega_reforzados(
 /// doble confirmación e integridad SHA-256 verificada.
 /// Para Codex, Gravity (`antigravity`/`agy`) o proyectos sin MCPs activos devuelve `Ok(None)`.
 pub fn ruta_mcp_config_activo(copia: &Path, agente: &str) -> Result<Option<PathBuf>, String> {
+    Ok(config_mcp_activa(copia, agente)?.map(|(ruta, _)| ruta))
+}
+
+pub(crate) fn config_mcp_activa(
+    copia: &Path,
+    agente: &str,
+) -> Result<Option<(PathBuf, Vec<String>)>, String> {
     if agente != "claude" {
         return Ok(None);
     }
@@ -246,5 +253,34 @@ pub fn ruta_mcp_config_activo(copia: &Path, agente: &str) -> Result<Option<PathB
     if bytes != esperado.contenido.as_bytes() {
         return Err("BIBLIOTECA_INTEGRIDAD: cambió la configuración MCP de la copia; vuelve a preparar los aportes antes de ejecutar.".into());
     }
-    Ok(Some(ruta))
+    let config: serde_json::Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "BIBLIOTECA_MCP: la configuración MCP aprobada no es JSON válido.")?;
+    let servidores = config["mcpServers"].as_object().filter(|mapa| !mapa.is_empty())
+        .ok_or("BIBLIOTECA_MCP: la configuración aprobada no contiene servidores.")?;
+    Ok(Some((ruta, servidores.keys().cloned().collect())))
+}
+
+pub(crate) fn ajustar_args_mcp(
+    args: &mut Vec<String>,
+    config: Option<(&Path, &[String])>,
+) -> Result<(), String> {
+    let Some((ruta, servidores)) = config else { return Ok(()); };
+    if servidores.is_empty() || servidores.iter().any(|nombre| {
+        nombre.trim() != nombre || !super::reforzado_politica::nombre_servidor_valido(nombre)
+    }) {
+        return Err("BIBLIOTECA_MCP: nombre de servidor MCP inválido.".into());
+    }
+    let ruta = ruta.to_str().ok_or("BIBLIOTECA_MCP: ruta de configuración MCP inválida.")?;
+    let pos = args.iter().position(|arg| arg == "-p")
+        .ok_or("BIBLIOTECA_MCP: falta el argumento -p de Claude.")?;
+    if !args[..pos].windows(2).any(|w| w == ["--permission-mode", "acceptEdits"]) {
+        return Err("BIBLIOTECA_MCP: se requiere una solicitud de Claude implementador.".into());
+    }
+    let safe_mode = args[..pos].iter().position(|arg| arg == "--safe-mode")
+        .ok_or("BIBLIOTECA_MCP: falta el argumento --safe-mode de Claude.")?;
+    let flags = ["--mcp-config", ruta, "--setting-sources", "", "--allowedTools"];
+    args.remove(safe_mode);
+    args.splice(pos - 1..pos - 1, flags.map(String::from).into_iter()
+        .chain(servidores.iter().map(|nombre| format!("mcp__{nombre}"))));
+    Ok(())
 }

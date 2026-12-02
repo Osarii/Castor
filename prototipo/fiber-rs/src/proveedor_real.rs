@@ -478,14 +478,15 @@ impl ProveedorMision for ProveedorMisionReal {
             return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
         }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
-        aplicar_modelo(&mut sol, &asignacion.agent, asignacion.config.as_ref().unwrap_or(&ConfigModelo::default()));
-        if let Some(mcp_cfg) = crate::contratos::motor::con_contexto(
+        let mcp = crate::contratos::motor::con_contexto(
             self.contexto_modulos.clone(),
-            || crate::biblioteca::ruta_mcp_config_activo(&tarea.copia, &asignacion.agent),
-        )? {
-            let pos = sol.args.iter().position(|a| a == "-p").unwrap_or(sol.args.len());
-            sol.args.splice(pos..pos, ["--mcp-config".to_string(), mcp_cfg.to_string_lossy().into_owned()]);
-        }
+            || crate::biblioteca::config_mcp_activa(&tarea.copia, &asignacion.agent),
+        )?;
+        crate::biblioteca::ajustar_args_mcp(
+            &mut sol.args,
+            mcp.as_ref().map(|(ruta, servidores)| (ruta.as_path(), servidores.as_slice())),
+        )?;
+        aplicar_modelo(&mut sol, &asignacion.agent, asignacion.config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
         sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "implementador").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
         let antes = instantanea_archivos(&self.config.worktree)?;

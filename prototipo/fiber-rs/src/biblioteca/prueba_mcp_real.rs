@@ -4,6 +4,7 @@
 use crate::{
     agents::{construir_solicitud_rol, ConfigAgentes, RolAgente},
     biblioteca::{
+        ajustar_args_mcp, config_mcp_activa,
         aportes::estado_uso_agentes,
         esquema::parsear_catalogo,
         instalacion::{ArchivoDescargado, CommitRemoto},
@@ -409,31 +410,25 @@ pub fn preparar_tarea_claude_mcp(
     cfg.worktree = copia.clone();
     let mut solicitud =
         construir_solicitud_rol(&cfg, "claude", RolAgente::Implementacion, &prompt_completo)?;
-    let ruta_mcp_config = con_contexto(contexto, || ruta_mcp_config_activo(&copia, "claude"))?
+    let (ruta_mcp_config, servidores) = con_contexto(contexto, || config_mcp_activa(&copia, "claude"))?
         .ok_or(
             "BIBLIOTECA_PRUEBA_L5: el motor no entregó la ruta de mcp-config.json para Claude.",
         )?;
 
-    let pos = solicitud
-        .args
-        .iter()
-        .position(|a| a == "-p")
-        .unwrap_or(solicitud.args.len());
-    solicitud.args.splice(
-        pos..pos,
-        [
-            "--mcp-config".to_string(),
-            ruta_mcp_config.to_string_lossy().into_owned(),
-        ],
-    );
+    ajustar_args_mcp(&mut solicitud.args, Some((&ruta_mcp_config, &servidores)))?;
     solicitud.timeout_ms = Some(TIMEOUT_INVOCACION_MS);
 
+    let herramienta_permitida = format!("mcp__{NOMBRE_SERVIDOR_MCP_REAL}");
     if solicitud.modo != ModoAislamiento::ContenedorEstricto
         || !solicitud.args.iter().any(|a| a == "--strict-mcp-config")
         || !solicitud.args.iter().any(|a| a == "--mcp-config")
+        || solicitud.args.iter().any(|a| a == "--safe-mode")
+        || !solicitud.args.windows(5).any(|w| {
+            w == ["--setting-sources", "", "--allowedTools", herramienta_permitida.as_str(), "-p"]
+        })
     {
         return Err(
-            "BIBLIOTECA_PRUEBA_L5: la solicitud de Claude no cumple el aislamiento estricto con --strict-mcp-config y --mcp-config."
+            "BIBLIOTECA_PRUEBA_L5: la solicitud de Claude no cumple el aislamiento estricto o los permisos del servidor de prueba."
                 .into(),
         );
     }

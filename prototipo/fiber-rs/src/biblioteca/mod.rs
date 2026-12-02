@@ -40,6 +40,7 @@ mod reforzado_tests;
 mod persistencia_tests;
 
 pub use reforzado::ruta_mcp_config_activo;
+pub(crate) use reforzado_entrega::{ajustar_args_mcp, config_mcp_activa};
 
 pub struct Biblioteca;
 /// Activo desde L4: aporta archivos y contexto de elementos instalados al implementador.

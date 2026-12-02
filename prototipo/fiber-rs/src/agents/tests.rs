@@ -427,3 +427,38 @@ use super::*;
         let _ = std::fs::remove_dir_all(&cfg_hallazgos.worktree);
         let _ = std::fs::remove_dir_all(&cfg_real.worktree);
     }
+
+    #[test]
+    fn argumentos_claude_mcp_solo_autorizan_servidores_activos() {
+        use crate::biblioteca::ajustar_args_mcp;
+        let base = [
+            "--disallowedTools", "Bash", "--permission-mode", "acceptEdits", "--restricted",
+            "--safe-mode", "--disable-slash-commands", "--strict-mcp-config",
+            "--output-format", "json", "-p", "--safe-mode",
+        ].map(String::from).to_vec();
+        let ruta = std::path::Path::new("/tmp/con espacios/mcp.json");
+        let nombres = ["eco_local".into(), "docs-2".into()];
+        let mut args = base.clone();
+        ajustar_args_mcp(&mut args, None).unwrap();
+        assert_eq!(args, base);
+
+        ajustar_args_mcp(&mut args, Some((ruta, &nombres))).unwrap();
+        assert_eq!(args, [
+            "--disallowedTools", "Bash", "--permission-mode", "acceptEdits", "--restricted",
+            "--disable-slash-commands", "--strict-mcp-config", "--output-format", "json",
+            "--mcp-config", "/tmp/con espacios/mcp.json", "--setting-sources", "",
+            "--allowedTools", "mcp__eco_local", "mcp__docs-2", "-p", "--safe-mode",
+        ]);
+
+        for invalido in ["", "eco Bash", "eco\"Bash", "eco,Bash", "*", " eco"] {
+            let mut args = base.clone();
+            assert!(ajustar_args_mcp(&mut args, Some((ruta, &[invalido.into()]))).is_err());
+            assert_eq!(args, base);
+        }
+        let mut revision = base;
+        revision[3] = "plan".into();
+        let original = revision.clone();
+        assert!(ajustar_args_mcp(&mut revision, Some((ruta, &nombres))).is_err());
+        assert_eq!(revision, original);
+    }
+

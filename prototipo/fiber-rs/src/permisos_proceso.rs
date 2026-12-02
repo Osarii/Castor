@@ -67,7 +67,11 @@ pub(crate) fn preparar(
     if es_claude { sol.escritura_rw.push(cfg.claude_config_dir.clone()); }
     else { sol.denegadas.push(cfg.claude_config_dir.clone()); }
     if escribe_proyecto { sol.escritura_rw.insert(0, sol.cwd.clone()); }
-    if es_claude && matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) && (rol == "implementer" || rol == "reparación") {
+    // La autorización de MCP requiere mantener los límites del CLI de Claude.
+    if es_claude && matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio))
+        && (rol == "implementer" || rol == "reparación")
+        && !sol.args.iter().take_while(|a| *a != "-p").any(|a| a == "--mcp-config")
+    {
         if let Some(i) = sol.args.iter().position(|a| a == "--disallowedTools") {
             sol.args.drain(i..i + 2);
         }
@@ -191,6 +195,21 @@ mod tests {
         assert!(!sol.env.iter().any(|(k, _)| matches!(k.as_str(), "CLAUDE_CONFIG_DIR" | "CODEX_HOME" | "CARGO_HOME")));
         assert!(sol.env.contains(&("CARGO_TARGET_DIR".into(), "destino-existente".into())));
         assert!(!sol.args.contains(&"bypassPermissions".into()));
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn mcp_reforzado_conserva_los_limites_del_cli_con_permisos_ampliados() {
+        let (cfg, _base) = config();
+        let mut sol = crate::agents::construir_solicitud_rol(
+            &cfg, "claude", crate::agents::RolAgente::Implementacion, "p",
+        ).unwrap();
+        let ruta = cfg.worktree.join("mcp.json");
+        crate::biblioteca::ajustar_args_mcp(&mut sol.args, Some((&ruta, &["eco".into()]))).unwrap();
+        for modo in [ModoPermisos::Completo, ModoPermisos::Medio] {
+            let (protegida, _temporal) = proteccion(cfg.clone(), modo).solicitud(&sol).unwrap();
+            assert_eq!(protegida.args, sol.args);
+        }
     }
 
     #[test]

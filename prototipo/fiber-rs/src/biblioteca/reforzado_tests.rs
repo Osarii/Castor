@@ -788,6 +788,7 @@ fn ejecucion_aislada_aplica_mcp_solo_a_claude_implementador_y_nunca_a_codex_grav
     let llamadas_apagado = ejecutar_corrida_l5(&fiber_dir, "proy-l5", "claude", "codex");
     assert_eq!(llamadas_apagado.len(), 3);
     assert!(!llamadas_apagado[1].args.iter().any(|a| a == "--mcp-config"));
+    assert!(llamadas_apagado[1].args.iter().any(|a| a == "--safe-mode"));
     assert!(llamadas_apagado[1].mcp_config_contenido.is_none());
 
     // 2. Activar con segunda confirmación.
@@ -819,6 +820,10 @@ fn ejecucion_aislada_aplica_mcp_solo_a_claude_implementador_y_nunca_a_codex_grav
     assert_eq!(imp_claude.modo, ModoAislamiento::ContenedorEstricto);
     assert!(imp_claude.args.iter().any(|a| a == "--strict-mcp-config"));
     assert!(imp_claude.args.iter().any(|a| a == "--mcp-config"));
+    assert!(!imp_claude.args.iter().any(|a| a == "--safe-mode"));
+    assert!(imp_claude.args.windows(5).any(|w| {
+        w == ["--setting-sources", "", "--allowedTools", "mcp__docs", "--model"]
+    }));
     assert!(imp_claude.args.windows(2).any(|w| w[0] == "--disallowedTools" && w[1] == "Bash"));
     let cfg_mcp = imp_claude.mcp_config_contenido.as_deref().unwrap();
     assert!(cfg_mcp.contains("https://mcp.docs.example/api"));
@@ -836,6 +841,8 @@ fn ejecucion_aislada_aplica_mcp_solo_a_claude_implementador_y_nunca_a_codex_grav
     let aud_claude = &llamadas_codex[2];
     assert!(!sup_claude.args.iter().any(|a| a == "--mcp-config"));
     assert!(!aud_claude.args.iter().any(|a| a == "--mcp-config"));
+    assert!(sup_claude.args.iter().any(|a| a == "--safe-mode"));
+    assert!(aud_claude.args.iter().any(|a| a == "--safe-mode"));
     assert_ne!(aud_claude.cwd, imp_codex.cwd);
     assert!(!imp_codex.args.iter().any(|a| a == "--mcp-config"));
     assert!(imp_codex.mcp_config_contenido.is_none());

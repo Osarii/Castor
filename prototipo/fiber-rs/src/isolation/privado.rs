@@ -5,6 +5,30 @@ fn literal(ruta: &std::path::Path) -> String {
     ruta.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"")
 }
 
+fn permitir_paquete_npm(reglas: &mut String, programa: &std::path::Path) {
+    if programa.read_link().is_err() {
+        return;
+    }
+    let Ok(destino) = programa.canonicalize() else { return };
+    let Some(paquete) = destino.ancestors().skip(1).find(|ruta| {
+        let Some(padre) = ruta.parent() else { return false };
+        if padre.ends_with("node_modules") {
+            return ruta.file_name().is_some_and(|nombre| !nombre.as_encoded_bytes().starts_with(b"@"));
+        }
+        padre.file_name().is_some_and(|nombre| {
+            let nombre = nombre.as_encoded_bytes();
+            nombre.len() > 1 && nombre.starts_with(b"@")
+        }) && padre.parent().is_some_and(|ruta| ruta.ends_with("node_modules"))
+    }) else { return };
+
+    reglas.push_str(&format!("(allow file-read* (subpath \"{}\"))\n", literal(paquete)));
+    reglas.push_str("(allow file-read-metadata");
+    for ancestro in paquete.ancestors().skip(1) {
+        reglas.push_str(&format!(" (literal \"{}\")", literal(ancestro)));
+    }
+    reglas.push_str(")\n");
+}
+
 pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     let env = |k: &str| sol.env.iter().find(|(key, _)| key == k).map(|(_, v)| std::path::PathBuf::from(v));
     let home = env("HOME").or_else(|| std::env::var_os("HOME").map(Into::into)).unwrap_or_default();
@@ -25,16 +49,16 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
             reglas.push_str(&format!("(allow file-read* (subpath \"{}\"))\n", literal(&ruta)));
         }
     }
+    reglas.push_str("(allow file-read-metadata (literal \"/etc\"))\n");
     for ruta in ["/private/etc/hosts", "/private/etc/resolv.conf", "/private/etc/localtime", "/private/etc/services"] {
         reglas.push_str(&format!("(allow file-read* (literal \"{ruta}\"))\n"));
     }
-    if sesion.is_some() {
-        // xcode-select (atajo de git) y python3 (realpath de /Library/Developer) necesitan ver estos metadatos y este enlace; sin él macOS muestra el aviso falso de «herramientas de desarrollador».
-        reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\"))\n");
-    }
+    // xcode-select (atajo de git) y python3 (realpath de /Library/Developer) necesitan ver estos metadatos y este enlace; sin ellos macOS muestra el aviso falso de «herramientas de desarrollador».
+    reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\"))\n");
     let programa = std::path::Path::new(&sol.programa);
     if programa.is_absolute() {
         reglas.push_str(&format!("(allow file-read* (literal \"{}\"))\n", literal(programa)));
+        permitir_paquete_npm(&mut reglas, programa);
     }
     // Los datos de Quimera siguen privados aunque el proyecto contenga su almacén.
     let mut datos: Vec<_> = ["Library/Application Support/cr.castor.fde", ".quimera", ".castor"].map(|p| home.join(p)).into();
@@ -124,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn perfil_claude_solo_lee_el_enlace_de_xcode_select() {
+    fn perfil_solo_lee_el_enlace_de_xcode_select() {
         let mut sol = solicitud(std::path::Path::new("/private/var/folders/prueba"));
         let perfil = super::super::macos::construir_perfil_seatbelt(&sol);
         assert!(perfil.contains(r#"(allow file-read* (literal "/private/var/select/developer_dir"))"#));
@@ -134,7 +158,7 @@ mod tests {
             !regla.contains("\"/tmp") && !regla.contains("\"/private/tmp")
         }));
         sol.env.retain(|(k, _)| k != "CLAUDE_CONFIG_DIR");
-        assert!(!super::super::macos::construir_perfil_seatbelt(&sol).contains("developer_dir"));
+        assert!(super::super::macos::construir_perfil_seatbelt(&sol).contains("developer_dir"), "la regla vale para todos los agentes: un git dentro del sandbox no debe abrir el aviso de macOS");
     }
 
     #[test]
@@ -144,10 +168,51 @@ mod tests {
             sol.modo = modo;
             let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
             assert!(perfil.contains("(deny file-read*)"));
+            assert!(perfil.lines().any(|regla| regla == r#"(allow file-read-metadata (literal "/etc"))"#));
             assert!(perfil.contains("[hH][oO][oO][kK][sS]"));
             assert!(!perfil.contains("(allow file-read* (subpath \"/tmp/prueba-privada\"))"));
         }
     }
+
+    #[test]
+    fn perfil_permite_solo_el_paquete_npm_del_enlace() {
+        let base = std::env::temp_dir().join(format!("quimera-npm-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&base).unwrap();
+        let base = base.canonicalize().unwrap();
+        let nodos = base.join("lib/node_modules");
+        for nombre in ["@ambito/paquete", "paquete"] {
+            let paquete = nodos.join(nombre);
+            let script = paquete.join("bin/herramienta.js");
+            let nativo = paquete.join("node_modules/@ambito/paquete-darwin-x64/vendor/herramienta");
+            for archivo in [&script, &nativo] {
+                std::fs::create_dir_all(archivo.parent().unwrap()).unwrap();
+                std::fs::write(archivo, "").unwrap();
+            }
+            let enlace = base.join("bin/herramienta");
+            std::fs::create_dir_all(enlace.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(&script, &enlace).unwrap();
+            let mut sol = solicitud(&base);
+            sol.programa = enlace.to_string_lossy().into_owned();
+            let con_enlace = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+            let regla = format!("(allow file-read* (subpath \"{}\"))", literal(&paquete));
+            assert!(con_enlace.lines().any(|linea| linea == regla));
+            assert!(nativo.canonicalize().unwrap().starts_with(&paquete));
+            let metadatos = con_enlace.lines().find(|linea| {
+                linea.starts_with("(allow file-read-metadata ") && linea.contains(&literal(&nodos))
+            }).unwrap();
+            for ancestro in paquete.ancestors().skip(1) {
+                assert!(metadatos.contains(&format!("(literal \"{}\")", literal(ancestro))));
+                assert!(!con_enlace.contains(&format!("(subpath \"{}\")", literal(ancestro))));
+            }
+            sol.programa = script.to_string_lossy().into_owned();
+            let sin_enlace = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+            assert!(!sin_enlace.contains(&regla));
+            assert!(!sin_enlace.contains(metadatos));
+            std::fs::remove_file(enlace).unwrap();
+        }
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn perfil_incluye_denegaciones_tras_permisos_de_escritura() {
         let sol = solicitud(std::path::Path::new("/tmp/prueba-privada"));
