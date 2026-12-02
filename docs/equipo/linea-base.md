@@ -76,3 +76,27 @@ Los enganches compartidos están en `proveedor_real.rs` (implementador, aportes,
 - No se agregaron dependencias, procesos de fondo, sondeos, fuentes, imágenes ni consultas al abrir los paneles. Los dos componentes nuevos se cargan al abrirlos. No se midieron arranque, memoria, tamaño del binario ni fluidez en hardware.
 - Falta repetir la sección 6 fuera de estas restricciones y en la segunda PC. No se verificaron Windows, Android real ni la interfaz renderizada en Tauri/WebKit; no se ejecutaron Playwright, Chromium ni Electron. Cuando existe `.quimera/`, el auditor recibe otra copia del commit base sin esos datos, además de la denegación del mecanismo de aislamiento existente. Sin notas ni aportes no se crea esa copia. No se certifica aquí la ejecución real de los aisladores en Windows.
 - Los módulos permanecen vacíos. No hay memoria, lecciones, ejecución de apps, plantillas de producto, instalación de biblioteca ni aprobaciones nuevas.
+
+## Comprobaciones tras co-01 (2026-12-01)
+
+La prueba `integrar_no_retiene_el_candado_del_almacen_durante_la_fusion` fallaba al leer
+una marca que debía escribir `pre-merge-commit`. `safe_git` desactiva esos hooks por seguridad.
+Se reprodujo el fallo y se sustituyó esa observación por un ejecutable de prueba que registra
+el estado del candado al invocar `git merge` y delega al Git real con los mismos argumentos.
+Su PATH solo se cambia en un subproceso de la prueba, sin afectar las pruebas paralelas.
+También se comprueba que el hook permanezca desactivado y que la fase quede integrada.
+No se cambió código de producción, configuración de seguridad ni dependencias.
+
+- `bun test src`: 652 correctas; `bun run check`: sin errores ni advertencias y límite de líneas correcto.
+- `bun run build`: correcto.
+- `cargo clippy --offline --all-targets` en ambos crates: sin errores; 14 advertencias
+  en Fiber y 29 en Tauri, en código ajeno a esta corrección.
+- `cargo test --offline --test fases_concurrentes` en Fiber: 19 correctas, incluido el caso corregido.
+- `cargo test --offline` en Fiber: 404 correctas, 13 fallos y 2 ignoradas existentes.
+  Los 13 fallos corresponden a las restricciones de listeners y `sandbox-exec` detalladas arriba.
+  Se repitió la prueba de API por separado: sigue fallando con `API_BIND_FAILED: Operation not permitted`.
+- `cargo test --offline` en Tauri: 113 correctas y 7 fallos por listeners locales denegados
+  (auth GitHub, transporte y cinco pruebas de red/instalación de Biblioteca).
+
+Pendiente: repetir las suites completas fuera del sandbox anfitrión y en la otra PC.
+No se instalaron paquetes ni se verificó Windows o Android. No hay decisiones funcionales pendientes.

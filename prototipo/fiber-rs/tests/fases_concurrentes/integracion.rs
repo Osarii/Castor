@@ -154,19 +154,51 @@ fn integrar_mientras_otra_fase_espera_actualiza_la_base_de_su_fallo() {
 #[test]
 fn integrar_no_retiene_el_candado_del_almacen_durante_la_fusion() {
     use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    // El PATH instrumentado vive solo en el subproceso, sin afectar las pruebas paralelas.
+    if let Some(data) = std::env::var_os("QUIMERA_PRUEBA_FUSION_DATA") {
+        let ejecutor: Arc<dyn EjecutorMision> = EjecutorFases::con_pausa(0);
+        comando(std::path::Path::new(&data), ejecutor, "confirmar_integracion",
+            json!({"id": std::env::var("QUIMERA_PRUEBA_FUSION_ID").unwrap(), "tarea": "a"})).unwrap();
+        return;
+    }
+
     let e = Entorno::nuevo();
     let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])]);
     ejecutar(&e, &id, 4);
-    // Un hook de la fusión anota si el candado del almacén está tomado en ese momento.
+    let path = std::env::var_os("PATH").unwrap();
+    let git = std::env::split_paths(&path).map(|p| p.join("git"))
+        .find(|p| p.is_file()).unwrap().canonicalize().unwrap();
+    let bin = e.data.join("bin-prueba");
+    std::fs::create_dir_all(&bin).unwrap();
     let marca = e.data.join("candado-durante-fusion");
+    let citar = |p: &std::path::Path| format!("'{}'", p.to_str().unwrap().replace('\'', "'\\''"));
+    // Git seguro desactiva los hooks: observamos la llamada real sin cambiar sus argumentos.
+    let observador = bin.join("git");
+    std::fs::write(&observador, format!(
+        "#!/bin/sh\nfor arg do\n  if [ \"$arg\" = merge ]; then\n    if [ -e {} ]; then echo tomado; else echo libre; fi > {}\n    break\n  fi\ndone\nexec {} \"$@\"\n",
+        citar(&e.data.join("objetivos.worker.lock")), citar(&marca), citar(&git))).unwrap();
+    std::fs::set_permissions(&observador, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Conservamos además una trampa para comprobar que los hooks siguen desactivados.
+    let marca_hook = e.data.join("hook-ejecutado");
     let hook = e.repo.join(".git/hooks/pre-merge-commit");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    std::fs::write(&hook, format!(
-        "#!/bin/sh\nif [ -e '{}' ]; then echo tomado > '{}'; else echo libre > '{}'; fi\n",
-        e.data.join("objetivos.worker.lock").display(), marca.display(), marca.display())).unwrap();
+    std::fs::write(&hook, format!("#!/bin/sh\necho ejecutado > {}\n", citar(&marca_hook))).unwrap();
     std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-    integrar(&e, &id, "a").unwrap();
+    let path_hijo = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&path))).unwrap();
+    let salida = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "integracion::integrar_no_retiene_el_candado_del_almacen_durante_la_fusion", "--nocapture"])
+        .env("PATH", path_hijo)
+        .env("QUIMERA_PRUEBA_FUSION_DATA", &e.data)
+        .env("QUIMERA_PRUEBA_FUSION_ID", &id)
+        .output().unwrap();
+    assert!(salida.status.success(), "{}\n{}", String::from_utf8_lossy(&salida.stdout), String::from_utf8_lossy(&salida.stderr));
     assert_eq!(std::fs::read_to_string(&marca).unwrap().trim(), "libre");
+    assert!(!marca_hook.exists(), "la integración no debe ejecutar hooks del repositorio");
+    assert_eq!(std::fs::read_to_string(e.repo.join("src/a.rs")).unwrap(), "contenido de a\n");
+    assert!(e.tarea_de(&id, "a").integrada_en.is_some());
 }
 
 #[test]
