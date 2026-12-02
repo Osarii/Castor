@@ -406,7 +406,7 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     verificar_agentes_instalados(&config, &manifiesto.agentes_usados())?;
     // Sin comando en el manifiesto se deduce del repositorio; una web sin pruebas (o aún vacía) solo exige que exista una página.
     let pruebas = manifiesto.project.test_command.clone().filter(|c| !c.trim().is_empty())
-        .or_else(|| crate::objetivo_completar::detectar_comando_pruebas(std::path::Path::new(&manifiesto.project.repo)))
+        .or_else(|| crate::contexto_proyecto::comando_pruebas(std::path::Path::new(&manifiesto.project.repo)))
         .or_else(|| crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo)))
         .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
     // Solo la comprobación interna de HTML conserva su shell fijo; nunca texto del modelo.

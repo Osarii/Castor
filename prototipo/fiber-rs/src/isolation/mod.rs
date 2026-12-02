@@ -1,7 +1,6 @@
 //! Aislamiento de procesos de agentes detrás de un `trait` con implementaciones por sistema operativo.
 //! - macOS: `sandbox-exec` (Seatbelt) y llavero opt-in (`ORCHESTOR_AGY_KEYCHAIN_CLI=1`).
-//! - Windows: AppContainer para Codex y Claude Code; token restringido para Antigravity (`agy`),
-//!   reutilizando el código probado en `prototipo/puente-windows`.
+//! - Windows: AppContainer para Codex y Claude Code; token restringido para Antigravity (`agy`).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};

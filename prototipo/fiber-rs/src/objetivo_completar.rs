@@ -41,7 +41,7 @@ fn completar_proyecto(p: &mut Value) -> Result<(), String> {
     }
     let sin_comando = p.get("test_command").and_then(Value::as_str).is_none_or(|c| c.trim().is_empty());
     if sin_comando {
-        if let Some(comando) = detectar_comando_pruebas(ruta) {
+        if let Some(comando) = crate::contexto_proyecto::comando_pruebas(ruta) {
             p["test_command"] = Value::String(comando);
         }
     }
@@ -59,34 +59,6 @@ pub fn comando_pagina_estatica(repo: &Path) -> Option<String> {
         .is_some_and(|n| n.starts_with('.') || n.eq_ignore_ascii_case("README.md") || n == "LICENSE"));
     if !tiene_html && !sin_codigo { return None; }
     Some(if cfg!(windows) { "dir /s /b *.html >nul".into() } else { "find . -name '*.html' -not -path './.git/*' | grep -q .".into() })
-}
-
-/// Deduce el comando de pruebas por los archivos de la raíz del repositorio.
-pub fn detectar_comando_pruebas(repo: &Path) -> Option<String> {
-    let hay = |f: &str| repo.join(f).exists();
-    // Prioridad: Bun, pytest, unittest, Cargo, Make y Go.
-    if hay("package.json") {
-        let tiene_script = std::fs::read_to_string(repo.join("package.json")).ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .and_then(|j| j.pointer("/scripts/test").and_then(Value::as_str).map(str::to_string))
-            .is_some_and(|s| !s.trim().is_empty());
-        let bun = hay("bun.lock") || hay("bun.lockb");
-        return Some(match (bun, tiene_script) {
-            (true, true) => "bun run test",
-            (true, false) => "bun test",
-            (false, true) if hay("pnpm-lock.yaml") => "pnpm test",
-            (false, true) if hay("yarn.lock") => "yarn test",
-            (false, true) => "npm test",
-            (false, false) => return None,
-        }.into());
-    }
-    if hay("pytest.ini") || hay("pyproject.toml") || hay("conftest.py") { return Some("python3 -m pytest -q".into()); }
-    if hay("tests/__init__.py") { return Some("python3 -m unittest discover -s tests -t .".into()); }
-    if repo.join("tests").is_dir() && std::fs::read_dir(repo.join("tests")).ok().is_some_and(|it| it.flatten().any(|e| e.path().extension().is_some_and(|x| x == "py"))) { return Some("python3 -m unittest discover -s tests".into()); }
-    if hay("Cargo.toml") { return Some("cargo test".into()); }
-    if hay("Makefile") && std::fs::read_to_string(repo.join("Makefile")).is_ok_and(|s| s.lines().any(|l| l.trim() == "test:")) { return Some("make test".into()); }
-    if hay("go.mod") { return Some("go test ./...".into()); }
-    None
 }
 
 #[cfg(test)]
@@ -111,7 +83,7 @@ mod tests {
         completar_objetivo(&mut datos).unwrap();
         let p = &datos["tareas"][0]["variantes"][0]["manifiesto"]["project"];
         assert!(es_sha_git(p["base_commit"].as_str().unwrap()));
-        assert_eq!(p["test_command"], "cargo test");
+        assert_eq!(p["test_command"], "cargo test --offline");
     }
 
     #[test]
@@ -126,13 +98,19 @@ mod tests {
     }
 
     #[test]
-    fn bun_con_y_sin_script() {
+    fn bun_con_y_sin_script_y_sin_node() {
         let d = repo_temporal();
         std::fs::write(d.join("bun.lock"), "").unwrap();
         std::fs::write(d.join("package.json"), "{}").unwrap();
-        assert_eq!(detectar_comando_pruebas(&d).as_deref(), Some("bun test"));
+        assert_eq!(crate::contexto_proyecto::comando_pruebas(&d).as_deref(), Some("bun test"));
         std::fs::write(d.join("package.json"), r#"{"scripts":{"test":"vitest"}}"#).unwrap();
-        assert_eq!(detectar_comando_pruebas(&d).as_deref(), Some("bun run test"));
+        assert_eq!(crate::contexto_proyecto::comando_pruebas(&d).as_deref(), Some("bun --bun run test"));
+        std::fs::remove_file(d.join("bun.lock")).unwrap();
+        std::fs::write(d.join("pnpm-lock.yaml"), "").unwrap();
+        std::fs::write(d.join("package.json"), r#"{"scripts":{"test":"pnpm test"}}"#).unwrap();
+        assert_eq!(crate::contexto_proyecto::comando_pruebas(&d), None);
+        std::fs::write(d.join("package.json"), r#"{"scripts":{"test":"npm run test"}}"#).unwrap();
+        assert_eq!(crate::contexto_proyecto::comando_pruebas(&d), None);
     }
 
     #[test]

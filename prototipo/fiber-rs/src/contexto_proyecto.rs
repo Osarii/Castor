@@ -68,13 +68,22 @@ fn es_codigo(ruta: &str) -> bool {
     matches!(ext.as_str(), "rs" | "js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs" | "py" | "go" | "java" | "kt" | "swift" | "c" | "h" | "cc" | "cpp" | "hpp" | "cs" | "php" | "rb" | "vue" | "svelte") && (lower.starts_with("src/") || lower.starts_with("app/") || lower.starts_with("lib/") || !lower.contains('/'))
 }
 
-fn comando_pruebas(repo: &Path) -> Option<String> {
+pub fn comando_pruebas(repo: &Path) -> Option<String> {
     // Solo detectar: nunca ejecutar pruebas durante la preparación.
     if let Ok(pkg) = fs::read_to_string(repo.join("package.json")) {
-        if let Some(test) = serde_json::from_str::<serde_json::Value>(&pkg).ok().and_then(|v| v.pointer("/scripts/test").and_then(|v| v.as_str()).map(str::to_owned)) {
-            if !test.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|p| matches!(p, "node" | "npm" | "npx" | "yarn" | "pnpm")) {
-                return Some("bun --bun run test".into());
+        let script = serde_json::from_str::<serde_json::Value>(&pkg)
+            .ok()
+            .and_then(|v| v.pointer("/scripts/test").and_then(|v| v.as_str()).map(str::to_owned));
+        match script.as_deref().map(str::trim) {
+            Some(test) if !test.is_empty() => {
+                if !test.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|p| matches!(p, "node" | "npm" | "npx" | "yarn" | "pnpm")) {
+                    return Some("bun --bun run test".into());
+                }
             }
+            _ if repo.join("bun.lock").is_file() || repo.join("bun.lockb").is_file() => {
+                return Some("bun test".into());
+            }
+            _ => {}
         }
     }
     if repo.join("pytest.ini").is_file() || repo.join("pyproject.toml").is_file() || repo.join("conftest.py").is_file() {

@@ -2,7 +2,6 @@
 //! - AppContainer para Codex y Claude Code (`ModoAislamiento::ContenedorEstricto`).
 //! - Token restringido para Antigravity (`ModoAislamiento::TokenRestringidoAgy`),
 //!   conservando el Administrador de credenciales.
-//! Reutiliza el diseño y llamadas Win32 probadas en `prototipo/puente-windows/src/main.rs`.
 
 use std::ffi::c_void;
 use std::mem::size_of;
