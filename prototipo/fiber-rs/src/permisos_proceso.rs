@@ -1,5 +1,5 @@
 //! Protección privada de procesos y capacidades efectivas por proveedor.
-use crate::agents::ConfigAgentes;
+use crate::agents::{ConfigAgentes, CLAUDE_TMPDIR};
 use crate::isolation::{ModoAislamiento, SolicitudAislada};
 use crate::permisos::ModoPermisos;
 use std::path::PathBuf;
@@ -80,6 +80,7 @@ pub(crate) fn preparar(
     sol.env.retain(|(k, _)| match k.as_str() {
         "CARGO_TARGET_DIR" | "LANG" => true,
         crate::agents::CLAUDE_OAUTH => es_claude,
+        CLAUDE_TMPDIR => false,
         _ => agente == "herramienta" && claves_pruebas.contains(k),
     });
     sol.env.extend([
@@ -97,6 +98,7 @@ pub(crate) fn preparar(
     ]);
     if es_claude {
         sol.env.push(("CLAUDE_CONFIG_DIR".into(), cfg.claude_config_dir.to_string_lossy().into_owned()));
+        sol.env.push((CLAUDE_TMPDIR.into(), tmp.to_string_lossy().into_owned()));
     }
     Ok(Some(temporal))
 }
@@ -145,13 +147,21 @@ mod tests {
                     (crate::agents::CLAUDE_OAUTH.into(), "token-sintetico".into()),
                 ]);
                 let mut proteccion = proteccion(cfg.clone(), modo);
-                proteccion.claves_pruebas = vec!["DATABASE_URL".into(), "API_KEY".into()];
+                proteccion.claves_pruebas = vec!["DATABASE_URL".into(), "API_KEY".into(), CLAUDE_TMPDIR.into()];
                 let (sol, _temporal) = proteccion.solicitud(&sol).unwrap();
                 for nombre in ["DATABASE_URL", "API_KEY"] {
                     assert_eq!(sol.env.iter().any(|(k, v)| k == nombre && v == "aprobado-pruebas"), herramienta);
                 }
                 assert!(!sol.env.iter().any(|(k, _)| k == "OTRO_SECRETO"));
                 assert_eq!(sol.env.iter().any(|(k, _)| k == crate::agents::CLAUDE_OAUTH), !herramienta);
+                let bases: Vec<_> = sol.env.iter().filter(|(k, _)| k == CLAUDE_TMPDIR).map(|(_, v)| v).collect();
+                if herramienta {
+                    assert!(bases.is_empty());
+                } else {
+                    let (_, tmp) = sol.env.iter().find(|(k, _)| k == "TMPDIR").unwrap();
+                    assert_eq!(bases, vec![tmp]);
+                    assert!(sol.escritura_rw.contains(&PathBuf::from(tmp)));
+                }
             }
         }
     }

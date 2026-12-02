@@ -150,9 +150,14 @@ use super::*;
     fn claude_y_agy_solicitan_directorio_usuario_darwin_pero_codex_no() {
         let cfg = cfg_prueba();
         let ruta = directorio_usuario_darwin_rw().unwrap();
-        assert!(construir_solicitud_claude(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
-        assert!(construir_solicitud_agy(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
-        assert!(!construir_solicitud_codex(&cfg, "Objetivo").unwrap().escritura_rw.contains(&ruta));
+        let claude = construir_solicitud_claude(&cfg, "Objetivo").unwrap();
+        let agy = construir_solicitud_agy(&cfg, "Objetivo").unwrap();
+        let codex = construir_solicitud_codex(&cfg, "Objetivo").unwrap();
+        assert!(claude.escritura_rw.contains(&ruta));
+        assert!(claude.env.contains(&(CLAUDE_TMPDIR.into(), ruta.to_string_lossy().into_owned())));
+        assert!(agy.escritura_rw.contains(&ruta));
+        assert!(!codex.escritura_rw.contains(&ruta));
+        assert!([agy, codex].iter().all(|sol| sol.env.iter().all(|(k, _)| k != CLAUDE_TMPDIR)));
     }
 
     #[test]

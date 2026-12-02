@@ -28,6 +28,10 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     for ruta in ["/private/etc/hosts", "/private/etc/resolv.conf", "/private/etc/localtime", "/private/etc/services"] {
         reglas.push_str(&format!("(allow file-read* (literal \"{ruta}\"))\n"));
     }
+    if sesion.is_some() {
+        // xcode-select (atajo de git) y python3 (realpath de /Library/Developer) necesitan ver estos metadatos y este enlace; sin él macOS muestra el aviso falso de «herramientas de desarrollador».
+        reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\"))\n");
+    }
     let programa = std::path::Path::new(&sol.programa);
     if programa.is_absolute() {
         reglas.push_str(&format!("(allow file-read* (literal \"{}\"))\n", literal(programa)));
@@ -117,6 +121,20 @@ mod tests {
             }
             assert!(!perfil.contains(&format!("(allow file-write* (subpath \"{}\"))", literal(&os))));
         }
+    }
+
+    #[test]
+    fn perfil_claude_solo_lee_el_enlace_de_xcode_select() {
+        let mut sol = solicitud(std::path::Path::new("/private/var/folders/prueba"));
+        let perfil = super::super::macos::construir_perfil_seatbelt(&sol);
+        assert!(perfil.contains(r#"(allow file-read* (literal "/private/var/select/developer_dir"))"#));
+        assert!(perfil.contains(r#"(allow file-read-metadata (literal "/var") (literal "/private/var") (literal "/private/var/select") (literal "/Library"))"#));
+        assert!(!perfil.contains("/var/db"));
+        assert!(perfil.lines().filter(|regla| regla.starts_with("(allow file-write*")).all(|regla| {
+            !regla.contains("\"/tmp") && !regla.contains("\"/private/tmp")
+        }));
+        sol.env.retain(|(k, _)| k != "CLAUDE_CONFIG_DIR");
+        assert!(!super::super::macos::construir_perfil_seatbelt(&sol).contains("developer_dir"));
     }
 
     #[test]

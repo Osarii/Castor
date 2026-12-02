@@ -42,6 +42,11 @@ pub const PROMPT_MCP_REAL: &str =
     "Llamá a la herramienta eco_quimera y respondé SOLO con lo que devuelve";
 pub const PROYECTO_ID_MCP_REAL: &str = "prueba-real-biblioteca-l5";
 pub const ELEMENTO_ID_MCP_REAL: &str = "mcps/testing/eco-quimera-l5";
+/// En macOS el sandbox solo deja ejecutar intérpretes del sistema: el `python3` de python.org (Frameworks) queda fuera de la lista de lectura.
+#[cfg(target_os = "macos")]
+const PYTHON_MCP: &str = "/usr/bin/python3";
+#[cfg(not(target_os = "macos"))]
+const PYTHON_MCP: &str = "python3";
 const COMMIT_MCP_PRUEBA: &str = "2222222222222222222222222222222222222222";
 
 /// Entorno desechable en `std::env::temp_dir()` que se borra al salir del ámbito.
@@ -234,7 +239,7 @@ pub fn ejecutar_flujo_reforzado(
     let mcp_json = json!({
         "mcpServers": {
             NOMBRE_SERVIDOR_MCP_REAL: {
-                "command": "python3",
+                "command": PYTHON_MCP,
                 "args": ["-u", "-B", ruta_script]
             }
         }

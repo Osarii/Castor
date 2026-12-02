@@ -144,6 +144,8 @@ fn entorno_claude(cfg: &ConfigAgentes) -> Vec<(String, String)> {
     env
 }
 
+pub(crate) const CLAUDE_TMPDIR: &str = "CLAUDE_CODE_TMPDIR";
+
 pub fn construir_solicitud_claude(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
     construir_solicitud_claude_con_cache(cfg, prompt, None)
 }
@@ -154,8 +156,15 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         None => cache_darwin_rw("CLAUDE")?,
     };
     escritura_rw.push(cfg.claude_config_dir.clone());
+    let env = entorno_claude(cfg);
     #[cfg(target_os = "macos")]
-    escritura_rw.push(directorio_usuario_darwin_rw()?);
+    let env = {
+        let tmp = directorio_usuario_darwin_rw()?;
+        let mut env = env;
+        env.push((CLAUDE_TMPDIR.into(), tmp.to_string_lossy().into_owned()));
+        escritura_rw.push(tmp);
+        env
+    };
     Ok(SolicitudAislada {
         programa: cfg.claude_bin.clone(),
         args: vec![
@@ -176,7 +185,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
         denegadas: vec![], permitir_llavero_agy: false,
-        env: entorno_claude(cfg),
+        env,
         timeout_ms: None,
     })
 }
