@@ -12,6 +12,8 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     let tmp = env("TMPDIR").unwrap_or_else(std::env::temp_dir);
     // La lectura se concede por rutas: nunca por todo HOME ni por todo el disco.
     let mut reglas = String::from("(deny file-read*)\n");
+    // dyld-support.sb: libignition abre / para openat y consulta los padres de Cryptex.
+    reglas.push_str("(allow file-read* (literal \"/\") (path-ancestors \"/System/Cryptexes/OS\") (path-ancestors \"/System/Volumes/Preboot/Cryptexes/OS\"))\n");
     let mut permitidas = vec![sol.cwd.clone(), tmp.clone()];
     permitidas.extend(sol.lectura_rx.iter().chain(&sol.escritura_rw).cloned());
     // OS es un enlace a Preboot: autorizar su padre no permite leer la caché de dyld en la ruta física.
@@ -79,6 +81,22 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
 mod tests {
     use super::*;
     use crate::isolation::ModoAislamiento;
+    #[test]
+    fn perfil_permite_arranque_libignition_sin_abrir_subarboles() {
+        for modo in [ModoAislamiento::ProyectoPrivado, ModoAislamiento::ContenedorEstricto, ModoAislamiento::NativoDelAgente, ModoAislamiento::TokenRestringidoAgy] {
+            let mut sol = solicitud(std::path::Path::new("/tmp/prueba-privada"));
+            sol.modo = modo;
+            let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+            let arranque = "(allow file-read* (literal \"/\") (path-ancestors \"/System/Cryptexes/OS\") (path-ancestors \"/System/Volumes/Preboot/Cryptexes/OS\"))";
+            assert!(perfil.find(arranque).unwrap() > perfil.find("(deny file-read*)").unwrap());
+            for ruta in ["/", "/System", "/System/Volumes", "/System/Volumes/Preboot"] {
+                assert!(!perfil.contains(&format!("(allow file-read* (subpath \"{ruta}\"))")));
+                assert!(!perfil.contains(&format!("(allow file-write* (subpath \"{ruta}\"))")));
+            }
+            assert!(!perfil.contains("(allow file-read*)"));
+        }
+    }
+
     #[test]
     fn perfil_permite_lectura_del_cryptex_os_en_su_ruta_fisica() {
         let os = std::path::PathBuf::from("/System/Cryptexes/OS");
@@ -171,6 +189,8 @@ mod tests {
         let mut sol = solicitud(&std::fs::canonicalize(&base).unwrap());
         sol.args = vec!["-c".into(), r#"
 set -eu
+exec 3</
+exec 3<&-
 cat normal >/dev/null
 if [ -n "${CLAUDE_CONFIG_DIR-}" ]; then
   cat "$CLAUDE_CONFIG_DIR/.credentials.json" >/dev/null
