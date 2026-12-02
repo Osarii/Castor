@@ -7,7 +7,7 @@
   import { escritorio, enfocarVentana, minimizarVentana, mostrarVentana, ventanasVisibles, terminarSalida } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { limitarVentana, guardarVentana, repartirVentana, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
-  import { despuesDePintar } from './movimiento';
+  import { despuesDePintar, esperarSalida } from './movimiento';
   let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children, estado, agente }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean; trabajo?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
@@ -23,6 +23,7 @@
   let montada = $state(false);
   let contenidoListo = $state(false);
   let cancelarContenido = () => {};
+  let cancelarCierre = () => {};
   let elemento: HTMLElement;
   let contorno: HTMLDivElement;
   let oculta = $state(false);
@@ -38,15 +39,22 @@
     const medir = () => estrecha = media.matches; medir(); media.addEventListener('change', medir);
     oculta = minimizada; montada = true;
     if (minimizada) terminarSalida(id);
-    return () => { montada = false; terminarSalida(id); cancelarContenido(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); };
+    return () => { montada = false; terminarSalida(id); cancelarContenido(); cancelarCierre(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); };
   });
+  function salidaInmediata() {
+    if (movimientoReducido() || sinMovimiento || !elemento) return true;
+    if (elemento.classList.contains('inactiva-estrecha')) return true;
+    const estiloActual = getComputedStyle(elemento);
+    return estiloActual.display === 'none' || estiloActual.opacity === '0';
+  }
   $effect(() => {
     const ahora = minimizada;
     if (montada && !contenidoListo) { cancelarContenido(); if (!ahora) cancelarContenido = despuesDePintar(() => contenidoListo = true); }
     if (!montada) return;
     salida = ahora;
-    if (!ahora) oculta = false;
-    if (movimientoReducido() || sinMovimiento) untrack(finalizarSalida);
+    if (!ahora) { oculta = false; return; }
+    if (salidaInmediata()) { untrack(finalizarSalida); return; }
+    return esperarSalida(elemento, () => untrack(finalizarSalida));
   });
   function finalizarSalida() {
     if (cerrando) { if (cierreFinalizado) return; cierreFinalizado = true; alCerrar?.(); devolverFoco(); }
@@ -55,7 +63,9 @@
   function cerrarAnimado() {
     if (!alCerrar || cerrando) return;
     cerrando = true;
-    if (movimientoReducido() || sinMovimiento) finalizarSalida();
+    cancelarCierre();
+    if (salidaInmediata()) finalizarSalida();
+    else cancelarCierre = esperarSalida(elemento, finalizarSalida);
   }
   $effect(() => {
     const a = { ancho:area.ancho, alto:area.alto }, distribucion = escritorio.distribucion;

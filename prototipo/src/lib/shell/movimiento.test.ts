@@ -56,3 +56,19 @@ test('terminar o cancelar la salida cierra una vez y no oculta una ventana resta
   expect(liberadas).toEqual(['notas', 'notas']);
   expect(ejecutar(false, false, () => {}, () => {}, () => {}).oculta).toBe(false);
 });
+
+test('minimizar una ventana oculta o sin animaciones finaliza la salida sin bloquear el mosaico', async () => {
+  const fuente = await Bun.file(new URL('./VentanaEscritorio.svelte', import.meta.url)).text();
+  const cuerpo = fuente.match(/function salidaInmediata\(\) \{([\s\S]*?)\n  \}/)![1];
+  const evaluar = new Function('movimientoReducido', 'sinMovimiento', 'elemento', 'getComputedStyle', `
+    function salidaInmediata() {${cuerpo}}
+    return salidaInmediata();
+  `);
+  const nodo = (clases: string[]) => ({ classList: { contains: (c: string) => clases.includes(c) } });
+  expect(evaluar(() => false, false, nodo(['inactiva-estrecha']), () => ({ display: 'flex', opacity: '1' }))).toBe(true);
+  expect(evaluar(() => false, false, nodo([]), () => ({ display: 'none', opacity: '1' }))).toBe(true);
+  expect(evaluar(() => false, false, nodo([]), () => ({ display: 'flex', opacity: '0' }))).toBe(true);
+  expect(evaluar(() => false, false, nodo([]), () => ({ display: 'flex', opacity: '1' }))).toBe(false);
+  expect(fuente).toContain('return esperarSalida(elemento, () => untrack(finalizarSalida));');
+  expect(fuente).toContain('cancelarCierre = esperarSalida(elemento, finalizarSalida);');
+});

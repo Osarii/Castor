@@ -12,3 +12,5 @@
 - HOME de la cuenta predeterminada de Antigravity · corregido · prototipo/fiber-rs/src/{cuentas_agente.rs,cuentas_codex/tests.rs,agents/tests.rs}.
 - Cancelación serial y concurrente contabilizada como fallo o éxito · corregido · prototipo/fiber-rs/src/autonomia/{despacho.rs,intento.rs,intento_tests.rs,concurrente.rs}, prototipo/fiber-rs/tests/{objetivos_persistentes/creacion_validacion.rs,fases_concurrentes/despacho.rs}.
 - Permisos sobrescribían supervisión y aprobación del Coordinador · corregido · prototipo/fiber-rs/src/{permisos.rs,permisos/tests.rs}, prototipo/fiber-rs/tests/{fases_concurrentes/despacho.rs,objetivos_dominio.rs}.
+- Minimizar ventanas inactivas en modo compacto bloqueaba `programarOrganizacion()` · corregido · prototipo/src/lib/shell/{VentanaEscritorio.svelte,movimiento.test.ts}.
+- Botón «Ir al trabajo creado» en `Escucha.svelte` abría Proyectos en lugar del panel de Trabajos · corregido · prototipo/src/lib/modulos/escucha/{Escucha.svelte,navegacionTrabajo.test.ts}.

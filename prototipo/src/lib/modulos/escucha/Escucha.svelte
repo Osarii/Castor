@@ -1,8 +1,7 @@
 <script lang="ts">
   import DetalleReporte from './DetalleReporte.svelte';
   import { suave, plegable } from '$lib/ui/transicion';
-  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { ir } = usarNavegacion();
+  import { abrirPanel } from '$lib/shell/escritorio.svelte';
   import "./escucha.css";
   import { onMount } from 'svelte';
 
@@ -282,7 +281,7 @@
 
   function irAlTrabajoCreado() {
     if (!seleccionado?.trabajo_id) return;
-    ir('trabajos');
+    abrirPanel('trabajos');
     abrirTrabajo(seleccionado.trabajo_id);
   }
 
