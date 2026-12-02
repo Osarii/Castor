@@ -52,8 +52,8 @@ export function actividadCorrida(mision: string, desde: number): Promise<Respues
   return invoke<RespuestaActividadCorrida>('actividad_corrida', { mision, desde });
 }
 
-export function planificarFases(prompt: string, repo: string): Promise<FasePrevista[]> {
-  return invoke<FasePrevista[]>('planificar_fases', { prompt, repo });
+export function planificarFases(prompt: string, repo: string, agente: 'codex' | 'claude' | 'agy', cuenta: string, confirmado: boolean): Promise<FasePrevista[]> {
+  return invoke<FasePrevista[]>('planificar_fases', { prompt, repo, agente, cuenta, confirmado });
 }
 
 /** Crea el objetivo por fases; `cuentasFases` (fase→cuenta) gana siempre sobre el reparto. */

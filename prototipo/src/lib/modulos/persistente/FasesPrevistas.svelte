@@ -46,13 +46,18 @@
       const validas = new Set(lista.map((c) => c.id));
       cuentasFases = Object.fromEntries(Object.entries(cuentasFases).filter(([, id]) => validas.has(id)));
     } catch {
-      errorCuentas = 'No se pudieron cargar las cuentas; las fases usarán la cuenta por defecto.';
+      todasCuentas = { ...todasCuentas, [p]: [] };
+      errorCuentas = 'No se pudieron cargar las cuentas. Vuelve a abrir este panel para intentarlo de nuevo.';
     } finally {
       cargandoCuentas = false;
     }
   }
-  $effect(() => { if (proveedor && fases.length > 0 && !todasCuentas[proveedor]) void cargarCuentas(proveedor); });
+  $effect(() => { if (proveedor && !todasCuentas[proveedor]) void cargarCuentas(proveedor); });
 
+  let cuentaPlanificacion = $state('');
+  let confirmado = $state(false);
+  $effect(() => { proveedor; cuentaPlanificacion = ''; confirmado = false; });
+  $effect(() => { prompt; repo; confirmado = false; });
   let cargando = $state(false);
   let error = $state<string | null>(null);
   let fases = $state<FasePrevista[]>([]);
@@ -70,13 +75,13 @@
   };
 
   async function detallar() {
-    if (cargando) return;
+    if (cargando || !proveedor || !cuentaPlanificacion || !confirmado) return;
     const texto = prompt.trim();
     if (!texto) return;
     cargando = true;
     error = null;
     try {
-      const resultado = await planificarFases(texto, repo.trim());
+      const resultado = await planificarFases(texto, repo.trim(), proveedor, cuentaPlanificacion, confirmado);
       fases = Array.isArray(resultado) ? resultado : [];
       consultado = true;
     } catch (e) {
@@ -117,11 +122,21 @@
 </script>
 
 <div class="fases-previstas">
+  {#if proveedor}
+    <label>Cuenta para planificar
+      <select bind:value={cuentaPlanificacion} disabled={cargando || creando || cargandoCuentas} onchange={() => (confirmado = false)}>
+        <option value="">Elige una cuenta de {NOMBRE_PROVEEDOR[proveedor]}</option>
+        {#each elegibles as cuenta (cuenta.id)}<option value={cuenta.id}>{cuenta.nombre}</option>{/each}
+      </select>
+    </label>
+    <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo planificar con esta cuenta y consumir cuota.</label>
+  {/if}
+  {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
   <div class="fp-cab">
     <button
       type="button"
       class="btn-detallar"
-      disabled={cargando || creando || !prompt.trim()}
+      disabled={cargando || creando || !prompt.trim() || !proveedor || !cuentaPlanificacion || !confirmado}
       onclick={() => void detallar()}
     >
       <Icono nombre={cargando ? 'girando' : 'nodo'} clase={cargando ? 'gira' : ''} />
@@ -175,7 +190,6 @@
       <Icono nombre={creando ? 'girando' : 'nodo'} clase={creando ? 'gira' : ''} />
       <span>{creando ? 'Creando objetivo…' : 'Crear objetivo con estas fases'}</span>
     </button>
-    {#if errorCuentas}<p transition:suave|global class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {:else if consultado && !cargando && !error}
     <p class="fp-vacio">No se sugirieron fases adicionales para este objetivo.</p>
   {/if}

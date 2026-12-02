@@ -1,42 +1,17 @@
-//! Only the project's explicit `dev` script is launched, after the operator requests it.
+//! El inicio falla cerrado hasta disponer de aislamiento y aprobación del contenido.
 use crate::source::project_root;
 use std::{
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, Command},
 };
 pub struct DevServer {
     child: Child,
 }
 impl DevServer {
     pub fn start(root: &Path, log: &Path) -> Result<Self, String> {
-        let root = project_root(root)?;
-        let package: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(root.join("package.json")).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
-        if package["scripts"]["dev"].as_str().is_none() {
-            return Err("El proyecto no tiene script dev en package.json".into());
-        }
-        let output = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log)
-            .map_err(|e| e.to_string())?;
-        let mut cmd = Command::new("bun");
-        cmd.args(["run", "dev"])
-            .current_dir(root)
-            .stdin(Stdio::null())
-            .stdout(output.try_clone().map_err(|e| e.to_string())?)
-            .stderr(output);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
-        let child = cmd
-            .spawn()
-            .map_err(|e| format!("No se pudo iniciar bun run dev: {e}"))?;
-        Ok(Self { child })
+        let _ = (project_root(root)?, log);
+        // shortcut: falta un lanzador persistente con aislamiento y aprobación por hash; nunca ejecutar en el host.
+        Err("El servidor de Diseño está bloqueado hasta integrar aislamiento de procesos y aprobación de package.json por hash. Inicia un servidor de confianza fuera de Quimera y abre su dirección local.".into())
     }
     pub fn running(&mut self) -> Result<bool, String> {
         Ok(self.child.try_wait().map_err(|e| e.to_string())?.is_none())
@@ -65,5 +40,25 @@ impl DevServer {
 impl Drop for DevServer {
     fn drop(&mut self) {
         let _ = self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rechaza_script_dev_sin_ejecutarlo_ni_crear_log() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".git")).unwrap();
+        std::fs::write(dir.path().join("package.json"), r#"{"scripts":{"dev":"touch ejecutado"}}"#).unwrap();
+        let log = dir.path().join("server.log");
+        let error = match DevServer::start(dir.path(), &log) {
+            Ok(_) => panic!("No debe iniciar scripts sin aislamiento"),
+            Err(error) => error,
+        };
+        assert!(error.contains("aislamiento"));
+        assert!(!log.exists());
+        assert!(!dir.path().join("ejecutado").exists());
     }
 }

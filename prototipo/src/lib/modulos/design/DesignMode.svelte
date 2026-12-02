@@ -468,14 +468,8 @@
     </div>
   </details>
   {#if ready}<div class="project-bar server-controls">
+      <small>El inicio desde Diseño está deshabilitado por seguridad. Inicia un servidor de confianza fuera de Quimera y abre su dirección local.</small>
       <button
-        disabled={blocked || serverStarted}
-        onclick={() =>
-          run(async () => {
-            await command(project, "server_start");
-            serverStarted = true;
-          })}>Iniciar servidor</button
-      ><button
         disabled={blocked || !serverStarted}
         onclick={() =>
           run(async () => {

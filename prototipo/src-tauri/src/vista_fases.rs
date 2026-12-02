@@ -5,9 +5,9 @@ use fiber_rs::{
     safe_git::head_sha,
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::PathBuf,
-    sync::{Mutex, OnceLock, atomic::AtomicBool},
+    sync::atomic::AtomicBool,
 };
 use tauri::Manager;
 
@@ -79,10 +79,15 @@ pub async fn planificar_fases(
     app: tauri::AppHandle,
     prompt: String,
     repo: String,
+    agente: String,
+    cuenta: Option<String>,
+    confirmado: Option<bool>,
 ) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+    crate::coordinador::validar_confirmacion(cuenta.as_deref(), confirmado)?;
+    proveedor_planificador(&agente)?;
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        planificar_fases_bloqueante(prompt, repo, Some(&data))
+        planificar_fases_bloqueante(prompt, repo, &data, &agente, cuenta.as_deref().ok_or("Elige una cuenta para planificar.")?)
     })
         .await
         .map_err(|e| format!("Fallo interno del hilo de planificación: {e}"))?
@@ -155,45 +160,6 @@ pub async fn crear_objetivo_por_fases(
     .map_err(|e| format!("Fallo interno al crear objetivo por fases: {e}"))?
 }
 
-pub(crate) fn preparar_en_segundo_plano(data: PathBuf, prompt: String, repo: String) {
-    let Ok(head) = head_sha(&PathBuf::from(&repo)) else {
-        return;
-    };
-    let key = clave_cache(&prompt, &repo, &head);
-    if !pendientes()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(key.clone())
-    {
-        return;
-    }
-    let key_hilo = key.clone();
-    let lanzamiento = std::thread::Builder::new()
-        .name("quimera-fases-previstas".into())
-        .spawn(move || {
-        if leer_cache_clave(&data, &key_hilo).ok().flatten().is_none()
-            && let Err(e) = planificar_fases_bloqueante(prompt, repo, Some(&data)) {
-            eprintln!("No se pudieron preparar las fases: {e}");
-        }
-            pendientes()
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&key_hilo);
-    });
-    if let Err(e) = lanzamiento {
-        pendientes()
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remove(&key);
-        eprintln!("No se pudo iniciar preparación de fases: {e}");
-    }
-}
-
-static PLANES_PENDIENTES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-fn pendientes() -> &'static Mutex<HashSet<String>> {
-    PLANES_PENDIENTES.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
 fn clave_cache(prompt: &str, repo: &str, head: &str) -> String {
     use sha2::{Digest, Sha256};
     format!(
@@ -247,36 +213,39 @@ fn instrucciones_planificacion(prompt: &str) -> String {
         "Descompón esta solicitud en 2 a 6 fases. Devuelve SOLO JSON como array; cada objeto tendrá id, titulo, area (backend/frontend/pruebas/docs/datos/otro), detalle (2-4 frases que expliquen qué hará y cómo se verifica), archivos (rutas previstas relativas, explícitas, sin comodines). Cada fase de código debe poder verificarse por sí sola: incluye en sus archivos las pruebas que la cubren (por ejemplo tests/...) junto al código que cambia, y valida en el detalle los casos límite; no dejes las pruebas de una fase para otra posterior. Reserva la fase de area pruebas solo para pruebas de integración o de varios módulos que ya existen. Incluye depende_de como lista de ids solo cuando existan fases realmente independientes que puedan avanzar en paralelo; omítelo en las fases que sigan una secuencia, para conservar la dependencia de la fase anterior. Solicitud: {prompt}"
     )
 }
+fn proveedor_planificador(agente: &str) -> Result<(fiber_rs::cuentas_agente::Proveedor, &'static str), String> {
+    use fiber_rs::cuentas_agente::Proveedor;
+    match agente {
+        "codex" => Ok((Proveedor::Codex, "CASTOR_CUENTA_CODEX")),
+        "claude" => Ok((Proveedor::Claude, "CASTOR_CUENTA_CLAUDE")),
+        "agy" => Ok((Proveedor::Agy, "CASTOR_CUENTA_AGY")),
+        _ => Err("Proveedor de planificación inválido".into()),
+    }
+}
+
 fn planificar_fases_bloqueante(
     prompt: String,
     repo: String,
-    data: Option<&std::path::Path>,
+    data: &std::path::Path,
+    agente: &str,
+    cuenta: &str,
 ) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+    let (proveedor, clave) = proveedor_planificador(agente)?;
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
+    fiber_rs::cuentas_agente::AlmacenCuentas::para(data, &PathBuf::from(home), proveedor).ruta(cuenta)?;
     let repo = PathBuf::from(repo);
     let head = head_sha(&repo).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     let repo_str = repo.to_string_lossy().into_owned();
-    if let Some(data) = data
-        && let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? {
+    if let Some(fases) = leer_cache_clave(data, &clave_cache(&prompt, &repo_str, &head))? {
         return Ok(fases);
     }
     let mut env: HashMap<String, String> = std::env::vars().collect();
-    if let Some(data) = data {
-        env.insert(
-            "ORCHESTOR_DATA_DIR".into(),
-            data.to_string_lossy().into_owned(),
-        );
-    }
+    env.insert(clave.into(), cuenta.into());
+    env.insert("ORCHESTOR_DATA_DIR".into(), data.to_string_lossy().into_owned());
     let mut cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
-    cfg.permitir_llavero_claude |= crate::config_agentes::permitir_llavero_claude(data.unwrap_or_else(|| std::path::Path::new(".")))?;
+    cfg.permitir_llavero_claude |= crate::config_agentes::permitir_llavero_claude(data)?;
     let instrucciones = instrucciones_planificacion(&prompt);
     let aislamiento = aislamiento_nativo();
-    let agente = if std::path::Path::new(&cfg.claude_bin).is_file() {
-        "claude"
-    } else if std::path::Path::new(&cfg.codex_bin).is_file() {
-        "codex"
-    } else {
-        "agy"
-    };
     let cancelado = AtomicBool::new(false);
     for intento in 0..2 {
         let solicitud = construir_solicitud_rol(&cfg, agente, RolAgente::Revision, &instrucciones)?;
@@ -284,7 +253,7 @@ fn planificar_fases_bloqueante(
         let salida = aislamiento
             .ejecutar_cancelable(&solicitud, &cancelado)
             .map_err(|e| format!("No se pudo invocar al agente {agente}: {e}"))?;
-        if let Some(data) = data {
+        {
             let recibo = fiber_rs::evidence::ReciboInvocacion {
                 agent: agente.into(), role: "planificador".into(), executable: solicitud.programa.clone(),
                 exit_code: salida.exit_code, termination: "CONFIRMED".into(),
@@ -309,9 +278,7 @@ fn planificar_fases_bloqueante(
         let texto = extraer_texto(agente, &salida.stdout);
         match fiber_rs::planificacion_fases::validar_fases(&texto) {
             Ok(f) => {
-                if let Some(data) = data {
-                    escribir_cache(data, &prompt, &repo_str, &head, &f)?;
-                }
+                escribir_cache(data, &prompt, &repo_str, &head, &f)?;
                 return Ok(f);
             }
             Err(e) => {
@@ -362,6 +329,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn planificador_rechaza_proveedor_y_cuentas_antes_de_acceder_al_repo() {
+        assert!(proveedor_planificador("automatico").is_err());
+        for agente in ["codex", "claude", "agy"] {
+            assert!(proveedor_planificador(agente).is_ok());
+            let error = planificar_fases_bloqueante(
+                "pedido".into(), "/repo-inexistente".into(),
+                std::path::Path::new("/almacen-inexistente"), agente, "../otra",
+            ).unwrap_err();
+            assert!(error.contains("ID de cuenta inválido"), "{error}");
+            let error = planificar_fases_bloqueante(
+                "pedido".into(), "/repo-inexistente".into(),
+                std::path::Path::new("/almacen-inexistente"), agente, "inexistente",
+            ).unwrap_err();
+            assert!(error.contains("Cuenta no encontrada"), "{error}");
+        }
+    }
+
+    #[test]
     fn clave_cache_depende_de_prompt_repo_y_head() {
         let base = clave_cache("pedido", "/repo", "head1");
         assert_eq!(base, clave_cache("pedido", "/repo", "head1"));
@@ -393,12 +378,13 @@ mod tests {
     }
 
     #[test]
-    fn preparacion_coalesce_claves_iguales() {
-        let key = clave_cache("same", "/repo", "head");
-        let mut pending = pendientes().lock().unwrap();
-        assert!(pending.insert(key.clone()));
-        assert!(!pending.insert(key.clone()));
-        pending.remove(&key);
+    fn preparacion_del_chat_no_invoca_planificador_en_segundo_plano() {
+        let chat = include_str!("chat.rs");
+        assert!(!chat.contains("preparar_en_segundo_plano"));
+        assert!(!chat.contains("planificar_fases"));
+        for confirmado in [None, Some(false)] {
+            assert!(crate::coordinador::validar_confirmacion(Some("predeterminada"), confirmado).is_err());
+        }
     }
 }
 
