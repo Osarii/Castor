@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "tipo": "web-servidor",
+  "preparar": [["bun", "install", "--frozen-lockfile", "--ignore-scripts"]],
+  "arrancar": { "argv": ["bun", "run", "dev"], "url": "http://127.0.0.1:3000", "espera_segundos": 60 },
+  "probar": ["bun", "test"],
+  "protegidos": ["quimera-app.json", "pruebas/"],
+  "red": true
+}

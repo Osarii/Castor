@@ -1,0 +1,1 @@
+{"version":1,"tipo":"consola","preparar":[["bun","install","--frozen-lockfile","--ignore-scripts"]],"arrancar":{"argv":["bun","run","start"],"espera_segundos":10},"probar":["bun","test"],"protegidos":["quimera-app.json","pruebas/"],"red":false}

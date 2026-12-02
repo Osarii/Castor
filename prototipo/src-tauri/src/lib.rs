@@ -236,6 +236,7 @@ pub fn run() {
                 app.state::<terminal::Terminales>().cerrar_todas();
                 asistente::cancelar_activa();
                 asistente_proceso::cancelar_todos();
+                apps::cerrar_todo();
                 app.state::<design::DesignState>().close();
             }
         });

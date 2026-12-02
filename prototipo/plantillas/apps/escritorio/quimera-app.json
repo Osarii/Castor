@@ -1,0 +1,1 @@
+{"version":1,"tipo":"escritorio","preparar":[["bun","install","--frozen-lockfile","--ignore-scripts"]],"arrancar":{"argv":["bun","run","tauri","dev"],"url":"http://127.0.0.1:1420","espera_segundos":90},"probar":["bun","test"],"protegidos":["quimera-app.json","pruebas/"],"red":true}
