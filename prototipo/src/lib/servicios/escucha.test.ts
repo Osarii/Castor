@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
   calcularSha256,
+  crearBlobDescarga,
+  decodificarBase64,
   ETIQUETAS_ESTADO,
   ETIQUETAS_TIPO,
   generarClave,
@@ -138,5 +140,37 @@ describe('servicio Escucha: diccionarios y etiquetas', () => {
     expect(ETIQUETAS_ESTADO.resuelto).toBe('Resuelto');
     expect(ETIQUETAS_TIPO.bug).toBe('Error de software');
     expect(ETIQUETAS_TIPO.recomendacion).toBe('Idea o mejora');
+  });
+});
+
+describe('servicio Escucha: descarga y decodificación de adjuntos', () => {
+  test('preserva bytes binarios PNG (>= 0x80) sin recodificar en UTF-8', async () => {
+    const firmaPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00, 0xfe]);
+    const base64 = btoa(String.fromCharCode(...firmaPng));
+    const decodificado = decodificarBase64(base64);
+    expect(Array.from(decodificado)).toEqual(Array.from(firmaPng));
+
+    const blob = crearBlobDescarga(decodificado, 'image/png');
+    expect(blob.type).toBe('image/png');
+    const bytesBlob = new Uint8Array(await blob.arrayBuffer());
+    expect(Array.from(bytesBlob)).toEqual(Array.from(firmaPng));
+  });
+
+  test('preserva texto UTF-8 con acentos y caracteres no ASCII', async () => {
+    const original = '¡Error en año nuevo! ñáéíóú €';
+    const utf8 = new TextEncoder().encode(original);
+    const base64 = btoa(String.fromCharCode(...utf8));
+    const blob = crearBlobDescarga(decodificarBase64(base64), 'text/plain;charset=utf-8');
+    expect(await blob.text()).toBe(original);
+  });
+
+  test('lanza error claro ante base64 truncado o inválido', () => {
+    expect(() => decodificarBase64('%%%no-es-base64%%%')).toThrow('no es válido');
+  });
+
+  test('serializa objetos JSON como antes', async () => {
+    const blob = crearBlobDescarga({ ok: true });
+    expect(blob.type).toStartWith('application/json');
+    expect(JSON.parse(await blob.text())).toEqual({ ok: true });
   });
 });

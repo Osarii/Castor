@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { crearServicioCoordinador } from './servicio';
-import { avisoObjetivo, cambiarAgente, cuentasDelPlan, leerPlan, mensajePlanificacion } from './modelo';
+import { avisoObjetivo, cambiarAgente, combinarContextoPreparado, cuentasDelPlan, leerPlan, mensajePlanificacion } from './modelo';
 import { servicioObjetivos, type NuevoObjetivoInput, type ObjetivoPersistente } from '$lib/servicios/objetivos';
 import type { invoke } from '@tauri-apps/api/core';
 
@@ -153,4 +153,32 @@ test('acota el inventario para proyectos grandes sin exigir que el usuario lo re
   expect(new TextEncoder().encode(mensaje).length).toBeLessThanOrEqual(4000);
   expect(mensaje).toContain('src/modulo-0.ts');
   expect(mensaje).toContain('archivos nuevos');
+});
+
+test('preparar contexto preserva archivos autorizados y carpeta_docs guardados del proyecto', () => {
+  const previo = {
+    repo: '/viejo',
+    base_commit: 'b'.repeat(40),
+    archivos_codigo: ['src/app.ts', 'src/api.ts'],
+    archivos_pruebas: ['src/app.test.ts'],
+    carpeta_docs: 'docs/especificaciones',
+    test_command: 'bun test src',
+  };
+  const detectado = {
+    proyecto_id: 'p',
+    repo: '/proyecto',
+    base_commit: 'a'.repeat(40),
+    archivos_codigo: ['src/otro.ts'],
+    archivos_pruebas: ['tests/otro.test.ts'],
+    test_command: '',
+  };
+  const combinado = combinarContextoPreparado(previo, detectado);
+  expect(combinado).toEqual({
+    repo: '/proyecto',
+    base_commit: 'a'.repeat(40),
+    archivos_codigo: ['src/app.ts', 'src/api.ts'],
+    archivos_pruebas: ['src/app.test.ts'],
+    carpeta_docs: 'docs/especificaciones',
+    test_command: 'bun test src',
+  });
 });

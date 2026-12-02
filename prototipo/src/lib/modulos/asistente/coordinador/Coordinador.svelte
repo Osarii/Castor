@@ -14,7 +14,7 @@
   import { aplicarRolesAManifiesto, crearConfigRolesPorDefecto } from '$lib/util/rolesAgentes';
   import { etiquetaEstadoObjetivo, etiquetaEstadoTarea, type NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import { servicioCoordinador as servicio } from './servicio';
-  import { avisoObjetivo, cuentasDelPlan, resumenCuentas, type ContextoCoordinador } from './modelo';
+  import { avisoObjetivo, combinarContextoPreparado, cuentasDelPlan, resumenCuentas, type ContextoCoordinador } from './modelo';
   import type { Estado } from '../modelo';
   import EditorPlan from './EditorPlan.svelte';
 
@@ -50,13 +50,19 @@
   function aplicarContexto(c: ContextoCoordinador) {
     repo = c.repo; base = c.base_commit; pruebas = c.test_command;
     codigo = c.archivos_codigo.join('\n'); archivosPruebas = c.archivos_pruebas.join('\n');
-    guardarContextoLocal(proyecto, c);
+    guardarContextoLocal(proyecto, { ...obtenerContextoLocal(proyecto), ...c });
   }
   async function preparar() {
     const id = proyecto;
     const c = await servicio.preparar(id, repo);
     if (!vigente || id !== proyecto) return;
-    aplicarContexto({ ...c, archivos_codigo: [], archivos_pruebas: [] });
+    const combinado = combinarContextoPreparado(obtenerContextoLocal(id), c);
+    repo = combinado.repo;
+    base = combinado.base_commit;
+    pruebas = combinado.test_command;
+    codigo = combinado.archivos_codigo.join('\n');
+    archivosPruebas = combinado.archivos_pruebas.join('\n');
+    guardarContextoLocal(id, combinado);
   }
   function contexto(): ContextoCoordinador {
     if (!proyecto) throw new Error('¿Para qué proyecto preparo el plan?');

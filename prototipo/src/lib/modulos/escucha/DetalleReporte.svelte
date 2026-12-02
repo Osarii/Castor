@@ -1,7 +1,7 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
-  import { descargarArchivo, ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type ReporteEscucha, type EstadoReporte, type PrioridadReporte } from '$lib/servicios/escucha';
+  import { decodificarBase64, descargarArchivo, ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type AdjuntoEscucha, type ReporteEscucha, type EstadoReporte, type PrioridadReporte } from '$lib/servicios/escucha';
   let { seleccionado, estadoEditado = $bindable(), prioridadEditada = $bindable(), notasEditadas = $bindable(), objetivoFiber = $bindable(), criteriosFiber = $bindable(), cambiosPendientes, guardandoSeguimiento, guardandoFiber, creandoTrabajo, ocupado, guardarSeguimiento, guardarPropuestaFiber, exportarJsonFiber, transferirATrabajoFiber, irAlTrabajoCreado, rotarClave, verAuditoria }: {
     seleccionado: ReporteEscucha;
     estadoEditado: EstadoReporte;
@@ -22,6 +22,22 @@
     rotarClave: () => Promise<void>;
     verAuditoria: () => Promise<void>;
   } = $props();
+
+  let errorAdjunto = $state<string | null>(null);
+  $effect(() => {
+    void seleccionado.id;
+    errorAdjunto = null;
+  });
+
+  function descargarAdjunto(adj: AdjuntoEscucha) {
+    errorAdjunto = null;
+    try {
+      const bytes = decodificarBase64(adj.datos);
+      descargarArchivo(adj.nombre, bytes, adj.mime);
+    } catch {
+      errorAdjunto = `No se pudo descargar "${adj.nombre}": el archivo adjunto está dañado o incompleto.`;
+    }
+  }
 </script>
         <article class="detalle-contenido">
           <!-- Encabezado del reporte -->
@@ -69,6 +85,13 @@
             <!-- Adjuntos -->
             {#if seleccionado.adjuntos && seleccionado.adjuntos.length > 0}
               <h4 class="seccion-subsubtitulo">Archivos adjuntos ({seleccionado.adjuntos.length})</h4>
+              {#if errorAdjunto}
+                <div class="alerta error" role="alert">
+                  <Icono nombre="alerta" />
+                  <span>{errorAdjunto}</span>
+                  <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (errorAdjunto = null)}>✕</button>
+                </div>
+              {/if}
               <div class="lista-adjuntos">
                 {#each seleccionado.adjuntos as adj (adj.id)}
                   <div class="item-adjunto">
@@ -80,7 +103,7 @@
                     <button
                       type="button"
                       class="b chico"
-                      onclick={() => descargarArchivo(adj.nombre, atob(adj.datos), adj.mime)}
+                      onclick={() => descargarAdjunto(adj)}
                     >
                       <Icono nombre="descargar" />Descargar
                     </button>

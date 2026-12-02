@@ -7,6 +7,24 @@ export type ContextoCoordinador = {
   archivos_codigo: string[]; archivos_pruebas: string[]; test_command: string;
 };
 
+export function combinarContextoPreparado<T extends {
+  repo: string;
+  base_commit: string;
+  archivos_codigo: string[];
+  archivos_pruebas: string[];
+  carpeta_docs?: string;
+  test_command?: string;
+}>(previo: T, detectado: ContextoCoordinador): T & { test_command: string } {
+  return {
+    ...previo,
+    repo: detectado.repo || previo.repo,
+    base_commit: detectado.base_commit || previo.base_commit,
+    test_command: detectado.test_command || previo.test_command || '',
+    archivos_codigo: [...previo.archivos_codigo],
+    archivos_pruebas: [...previo.archivos_pruebas],
+  };
+}
+
 export function cambiarAgente(plan: NuevoObjetivoInput, id: string, agente: Agente): NuevoObjetivoInput {
   return { ...plan, tareas: plan.tareas.map(t => t.id !== id ? t : { ...t, cuenta: undefined, variantes: t.variantes.map(v => {
     const manifiesto = { ...v.manifiesto };

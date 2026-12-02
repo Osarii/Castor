@@ -14,3 +14,5 @@
 - Permisos sobrescribían supervisión y aprobación del Coordinador · corregido · prototipo/fiber-rs/src/{permisos.rs,permisos/tests.rs}, prototipo/fiber-rs/tests/{fases_concurrentes/despacho.rs,objetivos_dominio.rs}.
 - Minimizar ventanas inactivas en modo compacto bloqueaba `programarOrganizacion()` · corregido · prototipo/src/lib/shell/{VentanaEscritorio.svelte,movimiento.test.ts}.
 - Botón «Ir al trabajo creado» en `Escucha.svelte` abría Proyectos en lugar del panel de Trabajos · corregido · prototipo/src/lib/modulos/escucha/{Escucha.svelte,navegacionTrabajo.test.ts}.
+- Descarga de adjuntos en `DetalleReporte.svelte` corrompía binarios y UTF-8 · corregido · prototipo/src/lib/servicios/{escucha.ts,escucha.test.ts}, prototipo/src/lib/modulos/escucha/DetalleReporte.svelte.
+- `Coordinador.svelte` borraba `archivos_codigo` y `archivos_pruebas` del proyecto en `localStorage` al abrirse · corregido · prototipo/src/lib/modulos/asistente/coordinador/{Coordinador.svelte,modelo.ts,coordinador.test.ts}.

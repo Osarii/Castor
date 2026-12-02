@@ -230,11 +230,35 @@ export function parsearComprobante(texto: string): ComprobanteSeguimiento {
   return { id, tracking_token: token };
 }
 
-/** Descarga un objeto como archivo en el equipo. */
+/** Decodifica una cadena base64 a sus bytes originales sin recodificar en UTF-8. */
+export function decodificarBase64(base64: string): Uint8Array<ArrayBuffer> {
+  try {
+    const binario = atob(base64);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i++) {
+      bytes[i] = binario.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    throw new Error('El contenido base64 del archivo adjunto no es válido.');
+  }
+}
+
+/** Construye un Blob preservando bytes binarios o serializando objetos como JSON. */
+export function crearBlobDescarga(datos: unknown, mime = 'application/json'): Blob {
+  const contenido: BlobPart =
+    datos instanceof Uint8Array
+      ? new Uint8Array(datos)
+      : datos instanceof ArrayBuffer || datos instanceof Blob || typeof datos === 'string'
+        ? datos
+        : JSON.stringify(datos, null, 2);
+  return new Blob([contenido], { type: mime });
+}
+
+/** Descarga un archivo binario, de texto o JSON en el equipo. */
 export function descargarArchivo(nombre: string, datos: unknown, mime = 'application/json'): void {
   if (typeof window === 'undefined') return;
-  const contenido = typeof datos === 'string' ? datos : JSON.stringify(datos, null, 2);
-  const blob = new Blob([contenido], { type: mime });
+  const blob = crearBlobDescarga(datos, mime);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
