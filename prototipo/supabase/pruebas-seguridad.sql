@@ -1,4 +1,4 @@
--- Ejecutar en una base de pruebas después de cambios-13.sql.
+-- Ejecutar en una base de pruebas después de cambios-14.sql.
 begin;
 
 do $$
@@ -26,6 +26,21 @@ begin
   if v_permitido is distinct from true
       or (select intentos from public.escucha_limites_origen where origen = v_origen) <> 1 then
     raise exception 'El límite persistente no reinicia al vencer la ventana';
+  end if;
+
+  -- El canje tiene un contador independiente y persistente.
+  for i in 1..6 loop
+    v_permitido := public.verificar_y_registrar_limite_escucha('canje:' || v_origen, 5, 60);
+    if v_permitido is distinct from (i <= 5) then
+      raise exception 'El canje no limita a cinco intentos';
+    end if;
+  end loop;
+  update public.escucha_limites_origen
+    set ultima_peticion = clock_timestamp() - interval '2 days'
+    where origen = 'canje:' || v_origen;
+  perform public.verificar_y_registrar_limite_escucha(v_origen, 2, 600);
+  if exists (select 1 from public.escucha_limites_origen where origen = 'canje:' || v_origen) then
+    raise exception 'No se limpió el contador vencido';
   end if;
 
   if public.verificar_y_registrar_limite_escucha(repeat('a', 65), 2, 600)

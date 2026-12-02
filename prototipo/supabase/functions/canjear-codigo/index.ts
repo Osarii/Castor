@@ -38,6 +38,18 @@ Deno.serve(protegerPost(Deno.env.get('CASTOR_ORIGENES_PERMITIDOS'), async (req) 
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  try {
+    const { data, error } = await admin.rpc('verificar_y_registrar_limite_escucha', {
+      p_origen: `canje:${ipCliente(req)}`,
+      p_max_intentos: 5,
+      p_ventana_seg: 60,
+    });
+    if (!error && data === false) return responder(429, { error: 'Demasiados intentos. Espera un minuto y vuelve a intentar.' });
+    if (error || data !== true) return responder(503, { error: 'El canje no está disponible temporalmente.' });
+  } catch {
+    return responder(503, { error: 'El canje no está disponible temporalmente.' });
+  }
+
   // Marca el código como usado de forma atómica solo si no está usado y no ha vencido.
   const ahoraIso = new Date().toISOString();
   const { data: fila, error: errCodigo } = await admin

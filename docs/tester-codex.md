@@ -58,3 +58,19 @@ Reglas: repetir una vez antes de reportar; separar «falla del motor» de «fall
 2. Registrar `castor-mcp` con el mismo `CASTOR_DATA_DIR` y `CASTOR_MCP_PERMITIR_UI=1` (y `CASTOR_MCP_PERMITIR_CAPTURA=1`).
 3. En desarrollo el proceso se llama `quimera`: la captura de ventana usa `{"tipo":"ventana","app":"quimera"}`.
 4. Flujo: `ui_snapshot` → `ui_click`/`ui_escribir` con los `ref` devueltos → `ui_esperar` (texto) → `ui_texto` o captura.
+
+### Seguridad del puente de UI
+
+El puente solo se activa en debug con `CASTOR_UI_BRIDGE=1`. Usa `CASTOR_DATA_DIR`
+o el directorio de datos de la aplicación; si no puede obtenerlo o guardar la
+credencial privada, no arranca. No existe respaldo en `/tmp/castor`. En Unix el
+directorio se restringe a `0700` y `ui-bridge.json` se publica como `0600` sin
+seguir enlaces del archivo anterior. En Windows queda pendiente verificar y
+restringir explícitamente las ACL de un `CASTOR_DATA_DIR` personalizado.
+Las peticiones deben enviar un único `Host: 127.0.0.1:<puerto>` y autorización Bearer.
+
+La terminal interactiva ejecuta órdenes con todos los permisos del usuario del
+sistema. La carpeta inicial no la confina: puede cambiar de directorio y ejecutar
+programas. Se bloquean ubicaciones sensibles y se exige una carpeta explícita;
+falta un registro nativo confiable de proyectos para aplicar una lista blanca.
+Un frontend comprometido sigue pudiendo dar órdenes a una terminal autorizada.

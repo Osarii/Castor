@@ -1,4 +1,4 @@
-mod rutas;
+pub(crate) mod rutas;
 mod git;
 mod lectura;
 mod directorio;

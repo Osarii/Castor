@@ -48,3 +48,8 @@ Arranque en Windows, la interfaz de plantillas dentro de la app (pide sesión de
 
 ## Arrancar la app en desarrollo
 `bunx tauri dev --config '{"build":{"beforeDevCommand":"bun --bun vite --config vite.tauri.config.ts"}}'` (desde `prototipo/`). `vite.tauri.config.ts` existe porque el plugin de Cloudflare de la configuración de despliegue deja colgada la ruta `/` dentro de Tauri; esta rama no lo incluye, pero conserva la configuración por si Osarii lo añade al desplegar.
+
+Para abrir el acceso OAuth de GitHub, Rust exige que la URL pertenezca al origen
+Supabase configurado mediante `ORCHESTOR_SUPABASE_URL` en ejecución o
+`VITE_SUPABASE_URL` en el entorno de compilación de Cargo. Si falta esa
+configuración, se rechaza la apertura del navegador.

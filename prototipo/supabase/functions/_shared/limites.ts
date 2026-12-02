@@ -1,8 +1,9 @@
 import { isIP } from 'node:net';
 
 export function ipCliente(req: Request): string {
-  const ip = (req.headers.get('x-forwarded-for')?.split(',', 1)[0]
-    ?? req.headers.get('x-real-ip'))?.trim();
+  // El gateway debe añadir el salto observado al final; nunca confiar en el prefijo del cliente.
+  // shortcut: identifica el último salto, revisar la cadena de proxies antes de otro despliegue.
+  const ip = req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
   return ip && isIP(ip) ? ip.toLowerCase() : 'desconocida';
 }
 
@@ -21,7 +22,7 @@ export function limitarIntentos(maximo: number, ventanaMs: number, capacidad = 4
       actual.intentos++;
       return true;
     }
-    if (ventanas.size >= capacidad) return false;
+    if (ventanas.size >= capacidad) ventanas.delete(ventanas.keys().next().value!);
     ventanas.set(origen, { vence: ahora + ventanaMs, intentos: 1 });
     return true;
   };

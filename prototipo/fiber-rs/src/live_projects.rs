@@ -33,6 +33,14 @@ impl LiveProjects {
         &self.proyectos
     }
 
+    pub(crate) fn para_creacion(&self) -> Self {
+        Self { base_dir: self.base_dir.clone(), proyectos: Vec::new() }
+    }
+
+    pub(crate) fn registrar(&mut self, proyecto: ProyectoLive) {
+        self.proyectos.push(proyecto);
+    }
+
     pub fn crear(&mut self, nombre: &str) -> Result<ProyectoLive, String> {
         let limpio = nombre.trim();
         if limpio.is_empty() || limpio.chars().count() > 64 {

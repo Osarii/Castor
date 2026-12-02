@@ -1,6 +1,7 @@
 //! Puente de UI para pruebas (solo debug + CASTOR_UI_BRIDGE=1). Ver docs/tester-codex.md.
 mod js;
 mod servidor;
+mod credencial;
 #[cfg(test)]
 mod tests;
 
@@ -16,10 +17,11 @@ pub fn iniciar(app: tauri::AppHandle) {
     let Ok(window) = app.get_webview_window("main").ok_or(()) else { return; };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     let token = uuid::Uuid::new_v4().simple().to_string();
-    let path = std::env::var_os("CASTOR_DATA_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/tmp/castor")));
-    if std::fs::create_dir_all(&path).is_err() { return; }
-    let file = path.join("ui-bridge.json");
-    if std::fs::write(&file,json!({"puerto":port,"token":token}).to_string()).is_err() { return; }
+    let path = match std::env::var_os("CASTOR_DATA_DIR") {
+        Some(path) => std::path::PathBuf::from(path),
+        None => match app.path().app_data_dir() { Ok(path) => path, Err(_) => return },
+    };
+    let Ok(file) = credencial::guardar(&path, &json!({"puerto":port,"token":token}).to_string()) else { return; };
     let lock = Arc::new(Mutex::new(()));
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let thread_stop = stop.clone();

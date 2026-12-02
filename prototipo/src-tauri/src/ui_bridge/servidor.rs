@@ -18,6 +18,7 @@ fn respuesta(window: &WebviewWindow, js: String) -> Result<Value, String> {
 
 pub(super) fn atender(mut stream: TcpStream, token: &str, window: &WebviewWindow, lock: &Mutex<()>) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(3)))?;
     let mut request = Vec::new(); let mut buf = [0; 2048];
     while !request.windows(4).any(|w| w == b"\r\n\r\n") && request.len() <= 4096 {
         let n = stream.read(&mut buf)?; if n == 0 { return Ok(()) } request.extend_from_slice(&buf[..n]);
@@ -26,7 +27,13 @@ pub(super) fn atender(mut stream: TcpStream, token: &str, window: &WebviewWindow
     let Some(head_end) = head_end else { return escribir(&mut stream, 413, json!({"ok":false,"error":"Petición demasiado grande"})) };
     if head_end > 4096 { return escribir(&mut stream,413,json!({"ok":false,"error":"Cabeceras demasiado grandes"})); }
     let headers = String::from_utf8_lossy(&request[..head_end]);
-    let autorizado = headers.lines().any(|l| l.trim().strip_prefix("Authorization: Bearer ").or_else(|| l.trim().strip_prefix("authorization: Bearer ")).is_some_and(|t| valida_token(t, token)));
+    let host = format!("127.0.0.1:{}", stream.local_addr()?.port());
+    if !cabecera_unica(&headers, "host").is_some_and(|h| h == host) {
+        return escribir(&mut stream, 421, json!({"ok":false,"error":"Host no permitido"}));
+    }
+    let autorizado = cabecera_unica(&headers, "authorization")
+        .and_then(|v| v.split_once(' '))
+        .is_some_and(|(esquema, valor)| esquema.eq_ignore_ascii_case("Bearer") && valida_token(valor, token));
     if !autorizado { return escribir(&mut stream, 401, json!({"ok":false,"error":"No autorizado"})) }
     if !headers.starts_with("POST /ui HTTP/1.") { return escribir(&mut stream, 404, json!({"ok":false,"error":"Ruta inválida"})) }
     let longitud = headers.lines().find_map(|l| { let (name,value)=l.split_once(':')?; (name.eq_ignore_ascii_case("content-length")).then(|| value.trim().parse::<usize>().ok()).flatten() }).unwrap_or(MAX_BODY + 1);
@@ -57,3 +64,23 @@ fn escribir(stream: &mut TcpStream, code: u16, value: Value) -> std::io::Result<
     write!(stream,"HTTP/1.1 {code} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", if code==200{"OK"}else if code==401{"Unauthorized"}else if code==404{"Not Found"}else{"Bad Request"},body.len(),body)
 }
 
+
+fn cabecera_unica<'a>(headers: &'a str, nombre: &str) -> Option<&'a str> {
+    let mut valores = headers.lines().skip(1).filter_map(|l| l.split_once(':'))
+        .filter(|(k, _)| k.eq_ignore_ascii_case(nombre)).map(|(_, v)| v.trim());
+    let valor = valores.next()?;
+    if valores.next().is_some() { return None; }
+    Some(valor)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cabeceras_insensibles_a_mayusculas_y_sin_duplicados() {
+        let h = "POST /ui HTTP/1.1\r\nhOsT: 127.0.0.1:1234\r\nAUTHORIZATION: Bearer token\r\n\r\n";
+        assert_eq!(cabecera_unica(h, "host"), Some("127.0.0.1:1234"));
+        assert_eq!(cabecera_unica(h, "authorization"), Some("Bearer token"));
+        assert_eq!(cabecera_unica(&(h.to_owned() + "Host: ajeno\r\n"), "host"), None);
+    }
+}

@@ -1,4 +1,5 @@
 mod entorno;
+mod rutas;
 mod procesos;
 mod sesion;
 use sesion::{Sesion, iniciar_con_emisor, tamano};
@@ -9,6 +10,7 @@ mod tests;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use portable_pty::CommandBuilder;
+use tauri::Manager;
 use serde::Serialize;
 use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex}};
 
@@ -36,8 +38,9 @@ pub async fn terminal_abrir(
     tauri::async_runtime::spawn_blocking(move || {
         if cfg!(target_os = "android") || cfg!(target_os = "ios") { return Err("La terminal requiere Quimera de escritorio.".into()); }
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
-        let carpeta = std::fs::canonicalize(repo.filter(|r| !r.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(&home))).map_err(|_| "Carpeta de proyecto no disponible")?;
-        if !carpeta.is_dir() { return Err("El proyecto debe ser una carpeta".into()); }
+        let datos = app.path().app_data_dir().map_err(|_| "Carpeta de datos no disponible")?;
+        let datos_fiber = crate::vista_fases::directorio_datos(&app)?;
+        let carpeta = rutas::validar(repo.as_deref(), &PathBuf::from(home), &[datos, datos_fiber])?;
         let shell = if cfg!(windows) { PathBuf::from(std::env::var_os("SystemRoot").ok_or("No se encontró SystemRoot")?).join("System32/cmd.exe") } else { PathBuf::from("/bin/sh") };
         let mut cmd = CommandBuilder::new(shell);
         cmd.arg(if cfg!(windows) { "/D" } else { "-i" });

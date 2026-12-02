@@ -10,15 +10,29 @@ pub fn url(value: &str) -> Result<Url, String> {
         || url.host_str().is_none()
         || !url.username().is_empty()
         || url.password().is_some()
-        || url.host_str().is_some_and(|host| {
-            host == "tauri.localhost"
-                || host == "ipc.localhost"
-                || host.ends_with(".tauri.localhost")
-        })
+        || url.host_str().is_some_and(host_local)
     {
         return Err("Solo se admiten direcciones HTTP/HTTPS sin credenciales.".into());
     }
     Ok(url)
+}
+
+fn host_local(host: &str) -> bool {
+    let host = host.trim_end_matches('.');
+    if host == "localhost" || host.ends_with(".localhost") { return true; }
+    match host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => ipv4_local(ip),
+        Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unspecified()
+            || (ip.segments()[0] & 0xfe00) == 0xfc00
+            || (ip.segments()[0] & 0xffc0) == 0xfe80
+            || ip.to_ipv4_mapped().is_some_and(ipv4_local),
+        Err(_) => false,
+    }
+}
+
+fn ipv4_local(ip: std::net::Ipv4Addr) -> bool {
+    ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+        || ip.is_broadcast() || ip.is_multicast() || (ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1]))
 }
 
 pub fn builder(app: tauri::AppHandle, label: &str, target: Url) -> WebviewBuilder<tauri::Wry> {
@@ -55,10 +69,14 @@ mod tests {
     use super::*;
     #[test]
     fn only_web_addresses_without_credentials_or_app_protocols() {
-        for valid in ["https://example.org/a?q=b", "http://localhost:8080/"] {
+        for valid in ["https://example.org/a?q=b", "https://8.8.8.8/"] {
             assert!(url(valid).is_ok());
         }
         for invalid in [
+            "http://localhost:8080/", "http://localhost./", "http://a.ipc.localhost/",
+            "http://127.1/", "http://10.1.2.3/", "http://172.16.0.1/", "http://192.168.0.1/",
+            "http://169.254.169.254/", "http://[::1]/", "http://[::ffff:127.0.0.1]/",
+            "http://[fc00::1]/", "http://[fe80::1]/",
             "file:///etc/passwd",
             "javascript:alert(1)",
             "data:text/html,a",

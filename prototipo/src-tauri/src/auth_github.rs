@@ -83,8 +83,12 @@ pub async fn github_esperar(id: String, estado: tauri::State<'_, AuthGithub>) ->
     resultado
 }
 
-fn validar_url(valor: &str) -> Result<reqwest::Url, String> {
+fn validar_url(valor: &str, supabase: &str) -> Result<reqwest::Url, String> {
     let url = reqwest::Url::parse(valor).map_err(|_| "La dirección de acceso no es válida.")?;
+    let esperado = reqwest::Url::parse(supabase).map_err(|_| "Configura la dirección de Supabase para entrar con GitHub.")?;
+    if esperado.scheme() != "https" || esperado.host_str().is_none() || url.origin() != esperado.origin() {
+        return Err("El acceso debe usar el proyecto Supabase configurado.".into());
+    }
     let parametros: Vec<_> = url.query_pairs().collect();
     let retorno = parametros.iter().find(|(k, _)| k == "redirect_to")
         .and_then(|(_, v)| reqwest::Url::parse(v).ok());
@@ -100,7 +104,10 @@ fn validar_url(valor: &str) -> Result<reqwest::Url, String> {
 
 #[tauri::command]
 pub async fn github_abrir(url: String) -> Result<(), String> {
-    let url = validar_url(&url)?.to_string();
+    let supabase = std::env::var("ORCHESTOR_SUPABASE_URL")
+        .ok().or_else(|| option_env!("VITE_SUPABASE_URL").map(str::to_owned))
+        .ok_or("Configura ORCHESTOR_SUPABASE_URL para entrar con GitHub.")?;
+    let url = validar_url(&url, &supabase)?.to_string();
     abrir_navegador(url).await
 }
 
@@ -206,6 +213,14 @@ fn esperar(listener: TcpListener, id: &str, cancelar: &AtomicBool, inicio: Insta
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn autorizar_solo_en_el_origen_configurado() {
+        let url = format!("https://proyecto.supabase.co/auth/v1/authorize?provider=github&redirect_to={RETORNO}?intento=abc");
+        assert!(validar_url(&url, "https://proyecto.supabase.co").is_ok());
+        assert!(validar_url(&url, "https://otro.supabase.co").is_err());
+        assert!(validar_url(&url.replace(".co/auth", ".co:444/auth"), "https://proyecto.supabase.co").is_err());
+        assert!(validar_url(&url, "").is_err());
+    }
     fn peticion(destino: &str) -> String { format!("GET {destino} HTTP/1.1\r\nHost: 127.0.0.1:47613\r\n\r\n") }
     #[test]
     fn valida_ruta_host_metodo_intento_y_codigo() {
@@ -282,7 +297,7 @@ mod tests {
     #[test]
     fn solo_abre_autorizacion_https_github() {
         let url = format!("https://proyecto.supabase.co/auth/v1/authorize?provider=github&redirect_to={RETORNO}?intento=abc");
-        assert!(validar_url(&url).is_ok());
-        for invalida in [url.replace("https:", "http:"), url.replace("provider=github", "provider=google"), url.replace("127.0.0.1", "localhost"), "file:///etc/passwd".into()] { assert!(validar_url(&invalida).is_err()); }
+        assert!(validar_url(&url, "https://proyecto.supabase.co").is_ok());
+        for invalida in [url.replace("https:", "http:"), url.replace("provider=github", "provider=google"), url.replace("127.0.0.1", "localhost"), "file:///etc/passwd".into()] { assert!(validar_url(&invalida, "https://proyecto.supabase.co").is_err()); }
     }
 }

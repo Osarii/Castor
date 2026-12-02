@@ -173,8 +173,18 @@ impl Guard {
     pub fn client_from_cookie(&self, cookie_header: Option<&str>) -> Option<String> {
         let map = parsear_cookies(cookie_header);
         map.get(COOKIE_NAME)
-            .filter(|c| cid_valido(c))
+            .filter(|c| self.cid_emitido(c))
             .cloned()
+    }
+
+    fn cid_emitido(&self, cid: &str) -> bool {
+        if !cid_valido(cid) { return false; }
+        let Ok(bytes) = URL_SAFE_NO_PAD.decode(cid) else { return false; };
+        if bytes.len() != 32 { return false; }
+        let mut mac = HmacSha256::new_from_slice(&self.secret).expect("Clave HMAC");
+        mac.update(b"orchestor.cid/v1\n");
+        mac.update(&bytes[..16]);
+        mac.verify_truncated_left(&bytes[16..]).is_ok()
     }
 
     /// Emite (o conserva) `orch_cid` y devuelve `(cid, set_cookie_opt, csrf, paired)`.
@@ -188,7 +198,12 @@ impl Guard {
             return (cid, None, csrf, paired);
         }
         let mut bytes = [0u8; 32];
-        rand::thread_rng().fill_bytes(&mut bytes);
+        rand::thread_rng().fill_bytes(&mut bytes[..16]);
+        // La firma acredita emisión sin mantener una tabla ilimitada de clientes.
+        let mut mac = HmacSha256::new_from_slice(&self.secret).expect("Clave HMAC");
+        mac.update(b"orchestor.cid/v1\n");
+        mac.update(&bytes[..16]);
+        bytes[16..].copy_from_slice(&mac.finalize().into_bytes()[..16]);
         let cid = URL_SAFE_NO_PAD.encode(bytes);
         let set_cookie = format!("{COOKIE_NAME}={cid}; Path=/api; HttpOnly; SameSite=Strict");
         let csrf = self.csrf_for(&cid);
@@ -217,8 +232,10 @@ impl Guard {
                 "Recarga la página para iniciar el cliente local.",
             )
         })?;
-        let esperado = self.csrf_for(&cid);
-        if csrf_header != Some(esperado.as_str()) {
+        let mut mac = HmacSha256::new_from_slice(&self.secret).expect("Clave HMAC");
+        mac.update(format!("orchestor.csrf/v1\n{cid}").as_bytes());
+        let firma = URL_SAFE_NO_PAD.decode(csrf_header.unwrap_or("")).unwrap_or_default();
+        if mac.verify_slice(&firma).is_err() {
             return Err(ApiError::new(
                 403,
                 "CSRF_REJECTED",
@@ -248,7 +265,11 @@ impl Guard {
     }
 
     pub fn pair(&mut self, cid: &str, code: &str) -> Result<(), ApiError> {
+        if !self.cid_emitido(cid) {
+            return Err(ApiError::new(401, "CLIENT_REQUIRED", "Cliente requerido."));
+        }
         let ahora = Instant::now();
+        self.attempts.retain(|_, ts| ts.iter().any(|t| ahora.duration_since(*t) < Duration::from_secs(60)));
         let ventana = Duration::from_secs(60);
         self.failures.retain(|t| ahora.duration_since(*t) < ventana);
         let intentos = self.attempts.entry(cid.to_string()).or_default();
@@ -263,7 +284,11 @@ impl Guard {
         }
         intentos.push(ahora);
 
-        if code.trim().to_ascii_uppercase() != self.pairing_code {
+        let mut esperado = HmacSha256::new_from_slice(&self.secret).expect("Clave HMAC");
+        esperado.update(self.pairing_code.as_bytes());
+        let mut recibido = HmacSha256::new_from_slice(&self.secret).expect("Clave HMAC");
+        recibido.update(code.trim().to_ascii_uppercase().as_bytes());
+        if recibido.verify_slice(&esperado.finalize().into_bytes()).is_err() {
             self.failures.push(ahora);
             return Err(ApiError::new(
                 403,
@@ -280,6 +305,16 @@ impl Guard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cookie_debe_estar_firmada_por_este_servidor() {
+        let g = Guard::nuevo(vec![], "ABCD-EFGH".into(), false).unwrap();
+        assert!(g.client_from_cookie(Some(&format!("{COOKIE_NAME}={}", "a".repeat(43)))).is_none());
+        let (cid, _, _, _) = g.bootstrap(None);
+        assert!(g.client_from_cookie(Some(&format!("{COOKIE_NAME}={cid}"))).is_some());
+        let otro = Guard::nuevo(vec![], "ABCD-EFGH".into(), false).unwrap();
+        assert!(otro.client_from_cookie(Some(&format!("{COOKIE_NAME}={cid}"))).is_none());
+    }
 
     #[test]
     fn bypass_solo_se_permite_en_loopback() {

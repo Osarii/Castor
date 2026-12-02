@@ -5,9 +5,8 @@ use std::path::PathBuf;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::thread;
 
-use fiber_rs::api::{atender_conexion, crear_estado_api, enlazar_loopback};
+use fiber_rs::api::{lanzar_conexion, crear_estado_api, enlazar_loopback};
 use fiber_rs::runner::EjecutorFailClosed;
 use fiber_rs::runner::EjecutorMision;
 use fiber_rs::agents::ejecutor_desde_env;
@@ -87,7 +86,7 @@ fn main() {
 
     for stream in listener.incoming().flatten() {
         let st = estado.clone();
-        thread::spawn(move || atender_conexion(stream, st));
+        lanzar_conexion(stream, st);
     }
 }
 

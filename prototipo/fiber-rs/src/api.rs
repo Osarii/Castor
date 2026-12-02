@@ -2,7 +2,7 @@
 //! Usa únicamente `std::net::TcpListener` (cero dependencias async pesadas).
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{mpsc, Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::{thread, time::Duration};
@@ -39,14 +39,26 @@ struct SolicitudHttp {
     body: Vec<u8>,
 }
 
-fn leer_solicitud(stream: &mut TcpStream) -> Result<SolicitudHttp, ApiError> {
-    let mut reader = BufReader::new(stream.try_clone().map_err(|_| {
-        ApiError::new(500, "IO_ERROR", "No se pudo clonar el socket.")
-    })?);
-    let mut primera = String::new();
-    reader
-        .read_line(&mut primera)
-        .map_err(|_| ApiError::new(400, "BAD_REQUEST", "Solicitud inválida."))?;
+fn leer_linea_acotada(reader: &mut impl Read, total: &mut usize, inicio: std::time::Instant) -> Result<String, ApiError> {
+    let mut linea = Vec::new();
+    loop {
+        if *total >= 16 * 1024 || inicio.elapsed() >= Duration::from_secs(5) {
+            return Err(ApiError::new(413, "HEADERS_TOO_LARGE", "Cabeceras fuera de límite."));
+        }
+        let mut byte = [0];
+        reader.read_exact(&mut byte).map_err(|_| ApiError::new(400, "BAD_REQUEST", "Solicitud incompleta."))?;
+        *total += 1;
+        linea.push(byte[0]);
+        if byte[0] == b'\n' { break; }
+    }
+    String::from_utf8(linea).map_err(|_| ApiError::new(400, "BAD_REQUEST", "Cabecera inválida."))
+}
+
+fn leer_solicitud(stream: &mut impl Read) -> Result<SolicitudHttp, ApiError> {
+    let mut reader = BufReader::new(stream);
+    let inicio = std::time::Instant::now();
+    let mut bytes_cabecera = 0;
+    let primera = leer_linea_acotada(&mut reader, &mut bytes_cabecera, inicio)?;
     let partes: Vec<&str> = primera.split_whitespace().collect();
     if partes.len() < 2 {
         return Err(ApiError::new(400, "BAD_REQUEST", "Línea de solicitud inválida."));
@@ -55,17 +67,18 @@ fn leer_solicitud(stream: &mut TcpStream) -> Result<SolicitudHttp, ApiError> {
     let ruta = partes[1].split('?').next().unwrap_or("/").to_string();
 
     let mut headers = HashMap::new();
+    let mut cantidad = 0;
     loop {
-        let mut linea = String::new();
-        reader
-            .read_line(&mut linea)
-            .map_err(|_| ApiError::new(400, "BAD_REQUEST", "Error leyendo cabeceras."))?;
+        let linea = leer_linea_acotada(&mut reader, &mut bytes_cabecera, inicio)?;
         let limpia = linea.trim_end_matches(&['\r', '\n'][..]);
         if limpia.is_empty() {
             break;
         }
-        if let Some((k, v)) = limpia.split_once(':') {
-            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        cantidad += 1;
+        if cantidad > 64 { return Err(ApiError::new(413, "HEADERS_TOO_LARGE", "Demasiadas cabeceras.")); }
+        let (k, v) = limpia.split_once(':').ok_or_else(|| ApiError::new(400, "BAD_REQUEST", "Cabecera inválida."))?;
+        if headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string()).is_some() {
+            return Err(ApiError::new(400, "BAD_REQUEST", "Cabecera duplicada."));
         }
     }
 
@@ -77,10 +90,12 @@ fn leer_solicitud(stream: &mut TcpStream) -> Result<SolicitudHttp, ApiError> {
         return Err(ApiError::new(413, "BODY_TOO_LARGE", "Cuerpo demasiado grande."));
     }
     let mut body = vec![0u8; content_len];
-    if content_len > 0 {
-        reader
-            .read_exact(&mut body)
-            .map_err(|_| ApiError::new(400, "BODY_ERROR", "Error al leer el cuerpo."))?;
+    let mut leidos = 0;
+    while leidos < content_len {
+        if inicio.elapsed() >= Duration::from_secs(5) { return Err(ApiError::new(400, "TIMEOUT", "Plazo agotado.")); }
+        let n = reader.read(&mut body[leidos..]).map_err(|_| ApiError::new(400, "BODY_ERROR", "Error al leer el cuerpo."))?;
+        if n == 0 { return Err(ApiError::new(400, "BODY_ERROR", "Cuerpo incompleto.")); }
+        leidos += n;
     }
 
     Ok(SolicitudHttp {
@@ -92,7 +107,7 @@ fn leer_solicitud(stream: &mut TcpStream) -> Result<SolicitudHttp, ApiError> {
 }
 
 fn escribir_json(
-    stream: &mut TcpStream,
+    stream: &mut impl Write,
     status: u16,
     valor: &Value,
     set_cookie: Option<&str>,
@@ -126,13 +141,11 @@ fn escribir_json(
     let _ = stream.flush();
 }
 
-fn escribir_sse(stream: &mut TcpStream, eventos: &[crate::runner::EventoCorrida]) {
-    let (tx, rx) = mpsc::channel();
+fn escribir_sse(stream: &mut impl Write, eventos: &[crate::runner::EventoCorrida]) {
+    let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: close\r\n\r\n: connected\n\n");
     for ev in eventos {
-        let _ = tx.send(ev.clone());
+        if let Ok(j) = serde_json::to_string(ev) { let _ = writeln!(stream, "data: {j}\n"); }
     }
-    drop(tx);
-    escribir_sse_desde_canal(stream, rx);
 }
 
 /// Emite eventos SSE incrementalmente desde un canal `mpsc::Receiver` hasta su cierre
@@ -157,6 +170,8 @@ pub fn escribir_sse_desde_canal(
 }
 
 pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
+    if stream.set_read_timeout(Some(Duration::from_secs(5))).is_err()
+        || stream.set_write_timeout(Some(Duration::from_secs(5))).is_err() { return; }
     let req = match leer_solicitud(&mut stream) {
         Ok(r) => r,
         Err(e) => {
@@ -170,6 +185,25 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
         }
     };
 
+    let mut respuesta = None;
+    preparar_respuesta(req, estado, &mut respuesta);
+    match respuesta {
+        Some(Respuesta::Json(status, valor, cookie)) => escribir_json(&mut stream, status, &valor, cookie.as_deref()),
+        Some(Respuesta::Eventos(eventos)) => escribir_sse(&mut stream, &eventos),
+        None => {},
+    }
+}
+
+enum Respuesta {
+    Json(u16, Value, Option<String>),
+    Eventos(Vec<crate::runner::EventoCorrida>),
+}
+
+fn preparar_json(salida: &mut Option<Respuesta>, status: u16, valor: Value, cookie: Option<&str>) {
+    *salida = Some(Respuesta::Json(status, valor, cookie.map(str::to_owned)));
+}
+
+fn preparar_respuesta(req: SolicitudHttp, estado: Arc<Mutex<EstadoApi>>, mut stream: &mut Option<Respuesta>) {
     let host = req.headers.get("host").map(String::as_str);
     let origin = req.headers.get("origin").map(String::as_str);
     let cookie = req.headers.get("cookie").map(String::as_str);
@@ -179,21 +213,21 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
     let mut st = match estado.lock() {
         Ok(g) => g,
         Err(_) => {
-            escribir_json(&mut stream, 500, &json!({ "error": "LOCK_ERROR" }), None);
+            preparar_json(&mut stream, 500, json!({ "error": "LOCK_ERROR" }), None);
             return;
         }
     };
 
     if req.metodo == "GET" && req.ruta == "/api/health" {
-        escribir_json(&mut stream, 200, &json!({ "ok": true, "engine": "fiber-rs" }), None);
+        preparar_json(&mut stream, 200, json!({ "ok": true, "engine": "fiber-rs" }), None);
         return;
     }
 
     if let Err(e) = st.guard.check_request(host, origin) {
-        escribir_json(
+        preparar_json(
             &mut stream,
             e.status,
-            &json!({ "error": e.code, "message": e.message }),
+            json!({ "error": e.code, "message": e.message }),
             None,
         );
         return;
@@ -202,10 +236,10 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
     if req.metodo == "GET" && req.ruta == "/api/bootstrap" {
         let (_cid, set_cookie, csrf_tok, paired) = st.guard.bootstrap(cookie);
         let auth = st.guard.operator_auth();
-        escribir_json(
+        preparar_json(
             &mut stream,
             200,
-            &json!({
+            json!({
                 "csrf": csrf_tok,
                 "paired": paired,
                 "operator_auth": auth,
@@ -220,10 +254,10 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
         let cid = match st.guard.client_from_cookie(cookie) {
             Some(c) => c,
             None => {
-                escribir_json(
+                preparar_json(
                     &mut stream,
                     401,
-                    &json!({ "error": "CLIENT_REQUIRED", "message": "Cliente requerido." }),
+                    json!({ "error": "CLIENT_REQUIRED", "message": "Cliente requerido." }),
                     None,
                 );
                 return;
@@ -231,7 +265,7 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
         };
 
         if req.ruta == "/api/live-projects" {
-            escribir_json(&mut stream, 200, &json!({ "projects": st.projects.listar() }), None);
+            preparar_json(&mut stream, 200, json!({ "projects": st.projects.listar() }), None);
             return;
         }
 
@@ -239,16 +273,16 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
             if let Some(run_id) = resto.strip_suffix("/events") {
                 match st.runner.obtener_corrida(run_id) {
                     Some(run) if run.owner == cid => {
-                        let evs = run.events.clone();
+                        let evs = run.events;
                         drop(st);
-                        escribir_sse(&mut stream, &evs);
+                        *stream = Some(Respuesta::Eventos(evs));
                         return;
                     }
                     _ => {
-                        escribir_json(
+                        preparar_json(
                             &mut stream,
                             404,
-                            &json!({ "error": "RUN_NOT_FOUND", "message": "La ejecución no existe." }),
+                            json!({ "error": "RUN_NOT_FOUND", "message": "La ejecución no existe." }),
                             None,
                         );
                         return;
@@ -257,22 +291,22 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
             }
         }
 
-        escribir_json(&mut stream, 404, &json!({ "error": "NOT_FOUND" }), None);
+        preparar_json(&mut stream, 404, json!({ "error": "NOT_FOUND" }), None);
         return;
     }
 
     if req.metodo != "POST" {
-        escribir_json(&mut stream, 405, &json!({ "error": "METHOD_NOT_ALLOWED" }), None);
+        preparar_json(&mut stream, 405, json!({ "error": "METHOD_NOT_ALLOWED" }), None);
         return;
     }
 
     let cid = match st.guard.require_mutation(origin, cookie, csrf, content_type) {
         Ok(c) => c,
         Err(e) => {
-            escribir_json(
+            preparar_json(
                 &mut stream,
                 e.status,
-                &json!({ "error": e.code, "message": e.message }),
+                json!({ "error": e.code, "message": e.message }),
                 None,
             );
             return;
@@ -285,7 +319,7 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
         match serde_json::from_slice(&req.body) {
             Ok(v) => v,
             Err(_) => {
-                escribir_json(&mut stream, 400, &json!({ "error": "JSON_INVALID" }), None);
+                preparar_json(&mut stream, 400, json!({ "error": "JSON_INVALID" }), None);
                 return;
             }
         }
@@ -294,11 +328,11 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
     if req.ruta == "/api/pair" {
         let code = body.get("code").and_then(Value::as_str).unwrap_or("");
         match st.guard.pair(&cid, code) {
-            Ok(()) => escribir_json(&mut stream, 200, &json!({ "paired": true }), None),
-            Err(e) => escribir_json(
+            Ok(()) => preparar_json(&mut stream, 200, json!({ "paired": true }), None),
+            Err(e) => preparar_json(
                 &mut stream,
                 e.status,
-                &json!({ "error": e.code, "message": e.message }),
+                json!({ "error": e.code, "message": e.message }),
                 None,
             ),
         }
@@ -308,20 +342,31 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
     if req.ruta == "/api/sessions/open" {
         let sid = Uuid::new_v4().to_string();
         st.sessions.insert(sid.clone(), cid);
-        escribir_json(
+        preparar_json(
             &mut stream,
             201,
-            &json!({ "outcome": "CREATED", "session": { "id": sid }, "grants": [], "provider_invocations": 0 }),
+            json!({ "outcome": "CREATED", "session": { "id": sid }, "grants": [], "provider_invocations": 0 }),
             None,
         );
         return;
     }
 
     if req.ruta == "/api/live-projects" {
+        if let Err(e) = st.guard.require_operator(&cid) {
+            preparar_json(&mut stream, e.status, json!({ "error": e.code }), None);
+            return;
+        }
         let nombre = body.get("name").and_then(Value::as_str).unwrap_or("");
-        match st.projects.crear(nombre) {
-            Ok(p) => escribir_json(&mut stream, 201, &json!({ "project": p }), None),
-            Err(e) => escribir_json(&mut stream, 422, &json!({ "error": e }), None),
+        let mut proyectos = st.projects.para_creacion();
+        drop(st);
+        let resultado = proyectos.crear(nombre);
+        if let Ok(p) = &resultado {
+            let Ok(mut st) = estado.lock() else { preparar_json(&mut stream, 500, json!({"error":"LOCK_ERROR"}), None); return; };
+            st.projects.registrar(p.clone());
+        }
+        match resultado {
+            Ok(p) => preparar_json(&mut stream, 201, json!({ "project": p }), None),
+            Err(e) => preparar_json(&mut stream, 422, json!({ "error": e }), None),
         }
         return;
     }
@@ -329,41 +374,33 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
     if let Some(resto) = req.ruta.strip_prefix("/api/sessions/") {
         if let Some(session_id) = resto.strip_suffix("/runs") {
             if st.sessions.get(session_id).map(String::as_str) != Some(cid.as_str()) {
-                escribir_json(&mut stream, 404, &json!({ "error": "SESSION_NOT_FOUND" }), None);
+                preparar_json(&mut stream, 404, json!({ "error": "SESSION_NOT_FOUND" }), None);
                 return;
             }
-            let mode = body.get("mode").and_then(Value::as_str).unwrap_or("single");
-            if mode != "single" {
-                if let Err(e) = st.guard.require_operator(&cid) {
-                    escribir_json(
-                        &mut stream,
-                        e.status,
-                        &json!({ "error": e.code, "message": e.message }),
-                        None,
-                    );
-                    return;
-                }
+            if let Err(e) = st.guard.require_operator(&cid) {
+                preparar_json(&mut stream, e.status, json!({ "error": e.code, "message": e.message }), None);
+                return;
             }
             let project_id = match body.get("project_id").and_then(Value::as_str) {
                 Some(id) => id,
                 None => {
-                    escribir_json(&mut stream, 400, &json!({ "error": "PROJECT_REQUIRED" }), None);
+                    preparar_json(&mut stream, 400, json!({ "error": "PROJECT_REQUIRED" }), None);
                     return;
                 }
             };
             let texto = body.get("text").and_then(Value::as_str).unwrap_or("").trim();
             if texto.is_empty() || texto.chars().count() > 2000 {
-                escribir_json(&mut stream, 400, &json!({ "error": "TEXT_INVALID" }), None);
+                preparar_json(&mut stream, 400, json!({ "error": "TEXT_INVALID" }), None);
                 return;
             }
 
             match st.runner.iniciar_mision(&cid, project_id, texto) {
                 Ok(run) => {
                     let inv = st.runner.total_invocaciones();
-                    escribir_json(
+                    preparar_json(
                         &mut stream,
                         202,
-                        &json!({
+                        json!({
                             "run_id": run.id,
                             "status": run.status,
                             "project_id": run.project_id,
@@ -372,7 +409,7 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
                         None,
                     );
                 }
-                Err(e) => escribir_json(&mut stream, 422, &json!({ "error": e }), None),
+                Err(e) => preparar_json(&mut stream, 422, json!({ "error": e }), None),
             }
             return;
         }
@@ -381,29 +418,42 @@ pub fn atender_conexion(mut stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
     if let Some(resto) = req.ruta.strip_prefix("/api/runs/") {
         if let Some(run_id) = resto.strip_suffix("/cancel") {
             if let Err(e) = st.guard.require_operator(&cid) {
-                escribir_json(
+                preparar_json(
                     &mut stream,
                     e.status,
-                    &json!({ "error": e.code, "message": e.message }),
+                    json!({ "error": e.code, "message": e.message }),
                     None,
                 );
                 return;
             }
             if st.runner.cancelar_mision(run_id, &cid) {
-                escribir_json(
+                preparar_json(
                     &mut stream,
                     200,
-                    &json!({ "run_id": run_id, "status": "CANCELLED", "provider_invocations": st.runner.total_invocaciones() }),
+                    json!({ "run_id": run_id, "status": "CANCELLED", "provider_invocations": st.runner.total_invocaciones() }),
                     None,
                 );
             } else {
-                escribir_json(&mut stream, 409, &json!({ "error": "RUN_NOT_ACTIVE" }), None);
+                preparar_json(&mut stream, 409, json!({ "error": "RUN_NOT_ACTIVE" }), None);
             }
             return;
         }
     }
 
-    escribir_json(&mut stream, 404, &json!({ "error": "NOT_FOUND" }), None);
+    preparar_json(&mut stream, 404, json!({ "error": "NOT_FOUND" }), None);
+}
+
+static CONEXIONES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+pub fn lanzar_conexion(stream: TcpStream, estado: Arc<Mutex<EstadoApi>>) {
+    if CONEXIONES.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < 32).then_some(n + 1)).is_err() { return; }
+    struct Conexion;
+    impl Drop for Conexion { fn drop(&mut self) { CONEXIONES.fetch_sub(1, Ordering::Relaxed); } }
+    let conexion = Conexion;
+    let _ = thread::Builder::new().spawn(move || {
+        let _conexion = conexion;
+        atender_conexion(stream, estado);
+    });
 }
 
 /// Inicia el servidor HTTP loopback y devuelve `(dirección_real, listener)`.
@@ -442,7 +492,7 @@ pub fn servir_hasta_parar(
             match listener.accept() {
                 Ok((stream, _)) => {
                     let estado = estado.clone();
-                    thread::spawn(move || atender_conexion(stream, estado));
+                    lanzar_conexion(stream, estado);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(50));
@@ -521,6 +571,54 @@ mod tests {
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
         out
+    }
+
+    #[test]
+    fn cabeceras_acotadas_sin_socket() {
+        let inicio = std::time::Instant::now();
+        assert!(leer_linea_acotada(&mut std::io::Cursor::new(vec![b'a'; 17000]), &mut 0, inicio).is_err());
+        assert_eq!(leer_linea_acotada(&mut std::io::Cursor::new(b"Host: local\r\n"), &mut 0, inicio).unwrap(), "Host: local\r\n");
+        let cabeceras = (0..64).map(|i| format!("x-{i}: valor\r\n")).collect::<String>();
+        assert!(leer_solicitud(&mut std::io::Cursor::new(format!("GET / HTTP/1.1\r\n{cabeceras}\r\n"))).is_ok());
+        for request in [
+            format!("GET / HTTP/1.1\r\n{cabeceras}extra: valor\r\n\r\n"),
+            "GET / HTTP/1.1\r\nHost: local\r\nhOsT: otro\r\n\r\n".into(),
+            "POST / HTTP/1.1\r\nContent-Length: 16385\r\n\r\n".into(),
+            "GET / HTTP/1.1\r\nHost: local\r\n".into(),
+        ] {
+            assert!(leer_solicitud(&mut std::io::Cursor::new(request)).is_err());
+        }
+    }
+
+    #[test]
+    fn crear_proyectos_y_cualquier_modo_exigen_operador() {
+        let dir = std::env::temp_dir().join(format!("api-auth-{}", Uuid::new_v4()));
+        let estado = crear_estado_api(4327, dir.clone(), "ABCD-EFGH".into(), false, Arc::new(EjecutorFalso)).unwrap();
+        let (cid, _, csrf, _) = estado.lock().unwrap().guard.bootstrap(None);
+        estado.lock().unwrap().sessions.insert("sesion".into(), cid.clone());
+        for (ruta, body) in [
+            ("/api/live-projects", json!({"name":"denegado"})),
+            ("/api/sessions/sesion/runs", json!({"project_id":"p", "text":"objetivo"})),
+            ("/api/sessions/sesion/runs", json!({"project_id":"p", "text":"objetivo", "mode":"single"})),
+            ("/api/sessions/sesion/runs", json!({"project_id":"p", "text":"objetivo", "mode":"mission"})),
+        ] {
+            let req = SolicitudHttp {
+                metodo: "POST".into(), ruta: ruta.into(), body: serde_json::to_vec(&body).unwrap(),
+                headers: HashMap::from([
+                    ("host".into(), "127.0.0.1:4327".into()),
+                    ("origin".into(), "http://127.0.0.1:4327".into()),
+                    ("cookie".into(), format!("orch_cid={cid}")),
+                    (CSRF_HEADER.into(), csrf.clone()),
+                    ("content-type".into(), "application/json".into()),
+                ]),
+            };
+            let mut respuesta = None;
+            preparar_respuesta(req, estado.clone(), &mut respuesta);
+            let Some(Respuesta::Json(status, body, _)) = respuesta else { panic!("Respuesta JSON requerida"); };
+            assert_eq!(status, 403);
+            assert_eq!(body["error"], "PAIRING_REQUIRED");
+        }
+        assert!(!dir.exists());
     }
 
     #[test]
