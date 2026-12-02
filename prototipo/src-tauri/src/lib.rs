@@ -220,6 +220,7 @@ pub fn run() {
                         listo_fiber = fiber.as_ref().map(|f| f.cancelar_activas()).unwrap_or(true);
                     }
                 }
+                apps::cerrar_todo();
                 app.state::<design::DesignState>().close();
             }
         });

@@ -1,0 +1,1 @@
+{"name":"mi-app-estatica","private":true,"scripts":{"dev":"bun --watch server.ts","test":"bun test"}}

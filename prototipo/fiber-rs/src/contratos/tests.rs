@@ -28,6 +28,9 @@ fn ejemplos_roundtrip_y_peor_nivel() {
 #[test]
 fn registro_vacio_es_identidad_y_no_crea_archivos() {
     let mut t = tarea(); t.copia = temporal();
+    // Sin base de Git no hay manifiesto que leer: el módulo real de Apps no genera hallazgos (con una base válida
+    // pero un repositorio inexistente avisaría «revisar»).
+    t.base_commit = "sin-base".into();
     let (texto, h) = modulos().preparar(&t);
     assert!(texto.is_empty() && h.is_empty());
     assert!(modulos().comprobar(&t).is_empty());
@@ -36,8 +39,19 @@ fn registro_vacio_es_identidad_y_no_crea_archivos() {
         error: None, test_output: Some("passed=1".into()) };
     let antes = r.clone(); motor::terminar(&t, &mut r); assert_eq!(antes, r);
     assert_eq!(fs::read_dir(&t.copia).unwrap().count(), 0);
-    assert!(mcp::herramientas().iter().any(|h| h["name"] == "cerebro_listar"));
+    let herramientas = mcp::herramientas();
+    assert!(herramientas.iter().any(|h| h["name"] == "cerebro_listar"));
+    assert!(herramientas.iter().all(|h| {
+        h["name"].as_str().is_some_and(|n| {
+            ["cerebro_", "apps_", "biblioteca_"]
+                .iter()
+                .any(|prefijo| n.starts_with(prefijo))
+        })
+    }));
+    assert!(herramientas.iter().any(|h| h["name"] == "apps_tipos"));
     assert!(mcp::llamar(&t.copia, "otra_herramienta", serde_json::json!({})).is_none());
+    let tipos = mcp::llamar(&t.copia, "apps_tipos", serde_json::json!({})).unwrap().unwrap();
+    assert_eq!(tipos.as_array().unwrap().len(), 5);
     for area in ["cerebro_", "apps_", "biblioteca_"] {
         assert!(mcp::llamar(&t.copia, &format!("{area}inexistente"), serde_json::json!({})).unwrap().is_err());
     }

@@ -1,0 +1,1 @@
+{"name":"mi-app-escritorio","private":true,"scripts":{"dev":"bun --bun vite --host 127.0.0.1 --port 1420","build":"bun --bun vite build","tauri":"tauri","test":"bun test"},"devDependencies":{"@tauri-apps/cli":"^2","vite":"^8"}}
