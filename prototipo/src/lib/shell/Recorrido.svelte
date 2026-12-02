@@ -62,7 +62,7 @@
     <div transition:suave|global class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" use:focoDialogo={terminarRecorrido} aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
       style:left="{pos.x}px" style:top="{pos.y}px" style:width="{anchoTarjeta}px">
       {#key recorrido.paso}
-        <div class="contenido" transition:suave>
+        <div class="contenido" in:suave>
           <span class="lbl">Paso {recorrido.paso + 1} de {pasosRecorrido.length}</span>
           <h2 id="rec-titulo">{paso.titulo}</h2>
           <p id="rec-texto">{paso.texto}</p>

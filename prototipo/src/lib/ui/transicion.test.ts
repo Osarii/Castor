@@ -72,12 +72,14 @@ class Elemento {
   inert = false;
   opacity = '1';
   base = '1';
-  pendientes: { finished:Promise<void>; cancelada:boolean; cancel:() => void; terminar:() => void; fotogramas:Keyframe[] }[] = [];
-  animate(fotogramas:Keyframe[]) {
+  fallarAnimacion = false;
+  pendientes: { finished:Promise<void>; cancelada:boolean; cancel:() => void; terminar:() => void; fotogramas:Keyframe[]; opciones?:KeyframeAnimationOptions }[] = [];
+  animate(fotogramas:Keyframe[], opciones?:KeyframeAnimationOptions) {
+    if (this.fallarAnimacion) throw new TypeError('easing inválido');
     let resolver!:() => void;
     const finished = new Promise<void>(r => resolver = r);
     let cancelada = false;
-    const animacion = { finished, get cancelada() { return cancelada; }, cancel:() => { cancelada = true; resolver(); }, terminar:() => resolver(), fotogramas };
+    const animacion = { finished, get cancelada() { return cancelada; }, cancel:() => { cancelada = true; resolver(); }, terminar:() => resolver(), fotogramas, opciones };
     this.pendientes.push(animacion);
     return animacion;
   }
@@ -85,20 +87,21 @@ class Elemento {
   focus() {}
 }
 
-function detalles(reducido = false, cantidad = 2) {
+function detalles(reducido = false, cantidad = 2, curva = 'linear') {
   const resumen = new Elemento();
   const hijos = Array.from({ length:cantidad }, () => new Elemento());
-  let clic!: (evento:unknown) => Promise<void>;
+  const escuchas = new Map<string, (evento:unknown) => unknown>();
   const nodo = Object.assign(new Elemento(), {
     open:false, children:[resumen,...hijos], querySelector:() => resumen,
     contains:() => false,
-    addEventListener:(_t:string, f:typeof clic) => clic = f,
-    removeEventListener:() => {},
+    addEventListener:(tipo:string, f:(evento:unknown) => unknown) => escuchas.set(tipo, f),
+    removeEventListener:(tipo:string, f:(evento:unknown) => unknown) => { if (escuchas.get(tipo) === f) escuchas.delete(tipo); },
   });
   const crearPlegable = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'HTMLElement', 'Element', 'document', `${codigo}; return plegable;`);
-  const accion = crearPlegable((h:Elemento) => ({ opacity:h.pendientes.at(-1)?.cancelada === false ? h.opacity : h.base, getPropertyValue:(t:string) => t === '--e-out' ? 'linear' : '150ms' }), () => reducido, cubicOut, Elemento, Elemento, { activeElement:null })(nodo);
-  const pulsar = () => clic({ target:resumen, defaultPrevented:false, preventDefault() {} });
-  return { nodo, hijos, accion, pulsar };
+  const accion = crearPlegable((h:Elemento) => ({ opacity:h.pendientes.at(-1)?.cancelada === false ? h.opacity : h.base, getPropertyValue:(t:string) => t === '--e-out' ? curva : '150ms' }), () => reducido, cubicOut, Elemento, Elemento, { activeElement:null })(nodo);
+  const pulsar = () => (escuchas.get('click') as (evento:unknown) => Promise<void>)({ target:resumen, defaultPrevented:false, preventDefault() {} });
+  const alternarNativo = () => escuchas.get('toggle')?.({});
+  return { nodo, hijos, accion, pulsar, alternarNativo };
 }
 
 test('details abre enseguida, conserva inert previo y cierra tras la salida', async () => {
@@ -141,6 +144,36 @@ test('destruir details durante la salida libera las animaciones e inert sin cerr
   const { nodo, hijos, accion, pulsar } = detalles(); nodo.open = true;
   const salida = pulsar(); accion.destroy(); await salida;
   expect(nodo.open).toBe(true); expect(hijos.every(h => !h.inert)).toBe(true);
+});
+
+test('details usa ease-out si falta --e-out, revierte inert si animate falla y sincroniza toggle', async () => {
+  const { nodo, hijos, accion, pulsar, alternarNativo } = detalles(false, 2, '');
+  const entrada = pulsar();
+  expect(hijos[0].pendientes.at(-1)!.opciones?.easing).toBe('ease-out');
+  hijos.forEach(h => h.pendientes.at(-1)!.terminar()); await entrada;
+
+  hijos[1].fallarAnimacion = true;
+  await pulsar();
+  expect(nodo.open).toBe(false);
+  expect(hijos[0].inert).toBe(false);
+  expect(hijos[1].inert).toBe(false);
+  expect(hijos[0].pendientes.at(-1)!.cancelada).toBe(true);
+
+  hijos[1].fallarAnimacion = false;
+  nodo.open = true;
+  alternarNativo();
+  const cierre = pulsar();
+  expect(hijos[0].inert).toBe(true);
+  hijos.forEach(h => h.pendientes.at(-1)!.terminar()); await cierre;
+  expect(nodo.open).toBe(false);
+  accion.destroy();
+});
+
+test('details sin hijos alterna open sin animar', async () => {
+  const { nodo, accion, pulsar } = detalles(false, 0);
+  await pulsar(); expect(nodo.open).toBe(true);
+  await pulsar(); expect(nodo.open).toBe(false);
+  accion.destroy();
 });
 
 test('cada fase reevalúa cierre, minimización y movimiento reducido conservando la matriz inicial', () => {

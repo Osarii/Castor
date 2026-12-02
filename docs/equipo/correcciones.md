@@ -67,3 +67,12 @@ Verificación del lote 20: `bun test src` 667/667; `bun run check` sin errores n
 - Supresión global de transiciones y tiempos de tema · corregido · prototipo/src/lib/ui/base.css, prototipo/src/lib/estado/tema.svelte.ts, prototipo/src/lib/estado/tema.test.ts.
 
 Verificación del lote 21: `bun test src` 671/671; `bun run check` sin errores ni advertencias y ningún archivo supera 950 líneas. Regresiones Rust: orquestación 10/10, dominio de objetivos 13/13 y contrato del supervisor 1/1. `cargo test --offline` en Fiber termina en la suite de biblioteca con 409 aprobadas, 14 fallidas y 2 ignoradas; las fallas corresponden a listeners locales y `sandbox-exec` denegados (`Operation not permitted`), como en lotes anteriores. Las suites de integración posteriores no se ejecutan tras ese fallo; dominio de objetivos se corrió por separado. No se verificaron Windows, Android físico ni agentes reales. No se contactaron servicios reales ni se tocaron las carpetas excluidas.
+
+- `plegable` sin fallback de easing, recuperación ante error de WAAPI ni sincronización `toggle` · corregido · prototipo/src/lib/ui/transicion.ts, prototipo/src/lib/ui/transicion.test.ts.
+- Salto vertical, IDs duplicados y posición errónea al cambiar de paso en `Recorrido.svelte` · corregido · prototipo/src/lib/shell/Recorrido.svelte.
+- Grilla de 2 columnas rota en `TrabajoPersistente.svelte` con 3 hijos directos · corregido · prototipo/src/lib/modulos/persistente/TrabajoPersistente.svelte.
+- `EntregaPR.svelte` ocultaba errores de carga inicial tras el estado vacío · corregido · prototipo/src/lib/modulos/proyecto/EntregaPR.svelte.
+- `Asistente.svelte` no cerraba ventanas de terminal (`terminal-<uuid>`) · corregido · prototipo/src/lib/modulos/asistente/Asistente.svelte.
+- `datosPanel(id)` lanzaba `TypeError` con IDs desconocidos · corregido · prototipo/src/lib/shell/escritorio.svelte.ts, prototipo/src/lib/shell/escritorio.test.ts.
+
+Verificación del lote 22: `bun test src` (674/674), `bun run check` (0 errores, 0 advertencias; ningún archivo supera 950 líneas). No se tocó código Rust ni carpetas excluidas.

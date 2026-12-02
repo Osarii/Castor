@@ -6,7 +6,7 @@
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { proyectos, tareasVisibles, irProyecto, irTarea, irSeccion, abrirPestanaTarea } from '$lib/estado';
   import { tema, cambiarTema } from '$lib/estado/tema.svelte';
-  import { aplicaciones, escritorio, abrirPanel, mostrarVentana, minimizarVentana, cerrarPanel, cerrarTrabajo } from '$lib/shell/escritorio.svelte';
+  import { datosPanel, escritorio, abrirPanel, mostrarVentana, minimizarVentana, cerrarPanel, cerrarTrabajo } from '$lib/shell/escritorio.svelte';
   import { olvidarVentanas } from '$lib/shell/ventanasModelo';
   import { elegirProveedor, proveedoresValidos, validarRespuesta, describir, resumirContexto, type Proveedor, type Respuesta, type Contexto, type Accion, type Estado } from './modelo';
   import Panda from './Panda.svelte';
@@ -45,7 +45,7 @@
     const ps = proyectos.lista.slice(0, 100).map(p => ({ id: p.id, nombre: p.nombre.slice(0, 70) }));
     const ts = tareasVisibles().slice(0, 100).map(t => ({ id: t.id, proyecto: t.proyecto.id, nombre: t.titulo.slice(0, 70), estado: t.estado }));
     const vs = [...escritorio.trabajos.map(v => ({ id: v.id, nombre: v.id === 'principal' ? 'Trabajo principal' : `Trabajo: ${v.navegacion.nav.proyecto ? proyectos.lista.find(p => p.id === v.navegacion.nav.proyecto)?.nombre?.slice(0, 50) ?? 'Proyecto' : 'Sin proyecto'}` })),
-      ...escritorio.paneles.map(v => ({ id: v.id, nombre: aplicaciones.find(p => p.id === v.id)?.nombre ?? v.id }))].slice(0, 20);
+      ...escritorio.paneles.map(v => ({ id: v.id, nombre: datosPanel(v.id).nombre }))].slice(0, 20);
     const contexto: Contexto = { proyectos: ps.map(p => p.nombre), tareas: ts.map(t => ({ nombre: t.nombre, estado: t.estado })), ventanas: vs.map(v => v.nombre) };
     return { ps, ts, vs, contexto };
   }
@@ -125,7 +125,7 @@
         const v = captura.vs[a.ventana].id;
         if (v === 'principal') minimizarVentana(v);
         else if (escritorio.trabajos.some(t => t.id === v)) cerrarTrabajo(v);
-        else { const panel = aplicaciones.find(p => p.id === v); if (panel) cerrarPanel(panel.id); }
+        else { const panel = escritorio.paneles.find(p => p.id === v); if (panel) cerrarPanel(panel.id); }
         break;
       }
       case 'organizar': olvidarVentanas(); escritorio.organizar++; break;

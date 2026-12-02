@@ -71,8 +71,8 @@
       </article>
     {/if}
     {#if pr}<p role="status">PR abierto: <a href={pr} target="_blank" rel="noopener noreferrer">{pr}</a></p>{/if}
-    {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
-  {:else}<p>No hay tareas verificadas para publicar.</p>{/if}
+  {:else if !error}<p>No hay tareas verificadas para publicar.</p>{/if}
+  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
 </section>
 
 <style>

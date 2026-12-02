@@ -46,6 +46,9 @@ export function plegable(nodo: HTMLDetailsElement) {
     animaciones.forEach(a => a.cancel()); animaciones = [];
     restaurar.forEach(f => f()); restaurar = [];
   }
+  function sincronizar() {
+    if (!animaciones.length) destino = nodo.open;
+  }
   async function alternar(evento: MouseEvent) {
     const resumen = nodo.querySelector('summary');
     if (!(evento.target instanceof Element) || evento.target.closest('summary') !== resumen ||
@@ -58,19 +61,26 @@ export function plegable(nodo: HTMLDetailsElement) {
     const estados = hijos.map(h => getComputedStyle(h).opacity);
     cancelar(); destino = abrir;
     evento.preventDefault();
-    if (!duracion || hijos.length > 8 || !nodo.animate) { nodo.open = abrir; return; }
+    if (!duracion || !hijos.length || hijos.length > 8 || !nodo.animate) { nodo.open = abrir; return; }
     const actual = revision;
     const estabaAbierto = nodo.open;
+    const curva = estilo.getPropertyValue('--e-out').trim() || 'ease-out';
     nodo.open = true;
     if (!abrir && nodo.contains(document.activeElement) && document.activeElement !== resumen) resumen?.focus();
-    for (const [i, hijo] of hijos.entries()) {
-      const inert = hijo.inert;
-      const opacidad = getComputedStyle(hijo).opacity;
-      hijo.inert = !abrir || inert;
-      restaurar.push(() => hijo.inert = inert);
-      animaciones.push(hijo.animate([
-        { opacity: estabaAbierto ? estados[i] : '0' }, { opacity: abrir ? opacidad : '0' },
-      ], { duration: duracion, easing: estilo.getPropertyValue('--e-out').trim(), fill: 'both' }));
+    try {
+      for (const [i, hijo] of hijos.entries()) {
+        const inert = hijo.inert;
+        const opacidad = getComputedStyle(hijo).opacity;
+        hijo.inert = !abrir || inert;
+        restaurar.push(() => hijo.inert = inert);
+        animaciones.push(hijo.animate([
+          { opacity: estabaAbierto ? estados[i] : '0' }, { opacity: abrir ? opacidad : '0' },
+        ], { duration: duracion, easing: curva, fill: 'both' }));
+      }
+    } catch {
+      cancelar();
+      nodo.open = abrir;
+      return;
     }
     await Promise.all(animaciones.map(a => a.finished.catch(() => {})));
     if (actual !== revision) return;
@@ -78,5 +88,6 @@ export function plegable(nodo: HTMLDetailsElement) {
     cancelar();
   }
   nodo.addEventListener('click', alternar);
-  return { destroy() { cancelar(); nodo.removeEventListener('click', alternar); } };
+  nodo.addEventListener('toggle', sincronizar);
+  return { destroy() { cancelar(); nodo.removeEventListener('click', alternar); nodo.removeEventListener('toggle', sincronizar); } };
 }

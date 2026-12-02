@@ -216,3 +216,7 @@ test('navegar desde el árbol restaura el contexto válido después de cerrar la
   expect(escritorio.trabajos[0].minimizada).toBe(false);
   expect(nav.proyecto).toBe('desde-arbol');
 });
+
+test('datosPanel devuelve un descriptor seguro para un ID desconocido', () => {
+  expect(datosPanel('panel-retirado')).toEqual({ id: 'panel-retirado', nombre: 'panel-retirado', icono: 'panel', estado: undefined });
+});

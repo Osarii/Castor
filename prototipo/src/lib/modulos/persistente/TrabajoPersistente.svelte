@@ -416,26 +416,28 @@
 <ListaObjetivos {objetivosFiltrados} {seleccionado} bind:seleccionadoId />
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
-        <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} ejecutarAccion={ejecutarAccion} />
-        <DetalleObjetivo
-          objetivo={seleccionado}
-          repo={contexto?.repo ?? ''}
-          alCrearObjetivoPorFases={(plantilla, opciones) => crearObjetivoPorFases(plantilla, opciones)}
-          {ocupado}
-          alContinuar={autorizarYContinuar}
-          alPausar={pausarObjetivo}
-          alCancelar={cancelarObjetivo}
-          alVerEventos={(id) => (modalEventosId = id)}
-          alReordenarPlan={reordenarPlan}
-          alGuardarPlantilla={guardarComoPlantilla}
-          alAprobarTarea={aprobarIntentoTarea}
-          alDescartarTarea={descartarTarea}
-          alRevisarRecuperacion={revisarRecuperacion}
-          alConfirmarBase={confirmarIntegracionBase}
-          alPrepararReversion={prepararReversionTarea}
-          alRecuperarUltima={recuperarUltima}
-          alAbrirDivision={(objId, tareaId, revision) => (modalDivisionParams = { objId, tareaId, revision })}
-        />
+        <div class="col-detalle">
+          <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} ejecutarAccion={ejecutarAccion} />
+          <DetalleObjetivo
+            objetivo={seleccionado}
+            repo={contexto?.repo ?? ''}
+            alCrearObjetivoPorFases={(plantilla, opciones) => crearObjetivoPorFases(plantilla, opciones)}
+            {ocupado}
+            alContinuar={autorizarYContinuar}
+            alPausar={pausarObjetivo}
+            alCancelar={cancelarObjetivo}
+            alVerEventos={(id) => (modalEventosId = id)}
+            alReordenarPlan={reordenarPlan}
+            alGuardarPlantilla={guardarComoPlantilla}
+            alAprobarTarea={aprobarIntentoTarea}
+            alDescartarTarea={descartarTarea}
+            alRevisarRecuperacion={revisarRecuperacion}
+            alConfirmarBase={confirmarIntegracionBase}
+            alPrepararReversion={prepararReversionTarea}
+            alRecuperarUltima={recuperarUltima}
+            alAbrirDivision={(objId, tareaId, revision) => (modalDivisionParams = { objId, tareaId, revision })}
+          />
+        </div>
       {/if}
     </div>
   {/if}
@@ -614,6 +616,11 @@
     grid-template-columns: minmax(320px, 380px) 1fr;
     gap: 16px;
     align-items: start;
+  }
+  .col-detalle {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
   }
   .btn-pri {
     height: 36px;

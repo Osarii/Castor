@@ -72,7 +72,7 @@ export function abrirTerminal(datos?: Omit<SolicitudTerminal, 'clave'>) {
   return id;
 }
 export function datosPanel(id: string) {
-  const app = aplicaciones.find(a => a.id === (esTerminal(id) ? 'terminal' : id))!;
+  const app = aplicaciones.find(a => a.id === (esTerminal(id) ? 'terminal' : id)) ?? { id, nombre: id, icono: 'panel' as NombreIcono };
   const terminal = terminalesUI.solicitudes.find(s => s.clave === id);
   return { ...app, nombre: terminal?.titulo ?? app.nombre, estado: terminal?.estado };
 }
