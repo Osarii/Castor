@@ -25,6 +25,22 @@ mod operaciones;
 use sesion::Session;
 pub use sesion::DesignState;
 
+enum CdpResult {
+    Value(Value),
+    Snapshot(Snapshot),
+    Empty,
+}
+
+fn mismo_fotograma(prev: &Snapshot, next: &Snapshot) -> bool {
+    prev.url == next.url
+        && prev.title == next.title
+        && prev.width == next.width
+        && prev.height == next.height
+        && prev.scroll_x == next.scroll_x
+        && prev.scroll_y == next.scroll_y
+        && prev.screenshot == next.screenshot
+}
+
 #[tauri::command]
 pub async fn design_mode(
     app: tauri::AppHandle,
@@ -67,7 +83,6 @@ pub async fn design_mode(
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("design-mode");
-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     if action == "open" {
         let preview_id = data["preview_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 200)
             .ok_or("Vista previa requerida")?.to_owned();
@@ -114,6 +129,7 @@ pub async fn design_mode(
             );
         }
         let browser = if data["engine"] == "cdp" {
+            std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
             let dir = directory.clone();
             Some(Arc::new(Mutex::new(
                 tauri::async_runtime::spawn_blocking(move || ManagedBrowser::launch(&dir, false))
@@ -225,20 +241,21 @@ pub async fn design_mode(
                 .map_err(|e| e.to_string())?;
             snapshot(&page, width, generation.clone())
         };
+        let snap = Arc::new(snap);
         {
             let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
             let s = sessions.get_mut(&project).ok_or("Sesión cerrada")?;
             if s.generation != generation || cancel.is_cancelled() {
                 return Err("Navegación reemplazada".into());
             }
-            s.page = Some(Arc::new(snap.clone()));
+            s.page = Some(Arc::clone(&snap));
         }
         app.emit(
             "browser:navigated",
             json!({"project_id":project,"session_id":generation}),
         )
         .map_err(|e| e.to_string())?;
-        return serde_json::to_value(snap).map_err(|e| e.to_string());
+        return serde_json::to_value(snap.as_ref()).map_err(|e| e.to_string());
     }
     let session = state
         .0
@@ -292,12 +309,12 @@ pub async fn design_mode(
             None
         };
         let args = data.clone();
-        let result = tauri::async_runtime::spawn_blocking(move || {
+        let result = tauri::async_runtime::spawn_blocking(move || -> Result<CdpResult, String> {
             let mut b = browser.lock().map_err(|e| e.to_string())?;
             let b = b.get(operation != "poll");
             match operation.as_str() {
-                "inspect" => b.inspect(args["point"].clone()),
-                "tabs" => b.tabs(),
+                "inspect" => b.inspect(args["point"].clone()).map(CdpResult::Value),
+                "tabs" => b.tabs().map(CdpResult::Value),
                 "protection_status" | "protection_enabled" | "protection_rules"
                 | "protection_reset" => {
                     match operation.as_str() {
@@ -314,10 +331,12 @@ pub async fn design_mode(
                         "protection_reset" => b.protections.reset_counts(),
                         _ => {}
                     }
-                    serde_json::to_value(b.protections.status()).map_err(|e| e.to_string())
+                    serde_json::to_value(b.protections.status())
+                        .map(CdpResult::Value)
+                        .map_err(|e| e.to_string())
                 }
-                "viewport" => serde_json::to_value(
-                    b.resize(
+                "viewport" => b
+                    .resize(
                         args["width"]
                             .as_u64()
                             .and_then(|v| u32::try_from(v).ok())
@@ -326,43 +345,41 @@ pub async fn design_mode(
                             .as_u64()
                             .and_then(|v| u32::try_from(v).ok())
                             .ok_or("Alto inválido")?,
-                    )?,
-                )
-                .map_err(|e| e.to_string()),
-                "element_capture" => serde_json::to_value(
-                    b.capture_element(element_selector.as_deref().ok_or("Elemento requerido")?)?,
-                )
-                .map_err(|e| e.to_string()),
-                "tab_new" => {
-                    serde_json::to_value(b.new_tab(args["url"].as_str().ok_or("URL requerida")?)?)
-                        .map_err(|e| e.to_string())
-                }
-                "tab_switch" => serde_json::to_value(
-                    b.switch_tab(args["id"].as_str().ok_or("Pestaña requerida")?)?,
-                )
-                .map_err(|e| e.to_string()),
-                "tab_close" => serde_json::to_value(
-                    b.close_tab(args["id"].as_str().ok_or("Pestaña requerida")?)?,
-                )
-                .map_err(|e| e.to_string()),
-                "history_back" => serde_json::to_value(b.go(-1)?).map_err(|e| e.to_string()),
-                "history_forward" => serde_json::to_value(b.go(1)?).map_err(|e| e.to_string()),
-                "poll" => serde_json::to_value(b.poll()?).map_err(|e| e.to_string()),
-                "input" => serde_json::to_value(
-                    b.input(args["kind"].as_str().unwrap_or(""), args.clone())?,
-                )
-                .map_err(|e| e.to_string()),
-                _ => serde_json::to_value(b.capture()?).map_err(|e| e.to_string()),
+                    )
+                    .map(CdpResult::Snapshot),
+                "element_capture" => b
+                    .capture_element(element_selector.as_deref().ok_or("Elemento requerido")?)
+                    .map(CdpResult::Snapshot),
+                "tab_new" => b
+                    .new_tab(args["url"].as_str().ok_or("URL requerida")?)
+                    .map(CdpResult::Snapshot),
+                "tab_switch" => b
+                    .switch_tab(args["id"].as_str().ok_or("Pestaña requerida")?)
+                    .map(CdpResult::Snapshot),
+                "tab_close" => b
+                    .close_tab(args["id"].as_str().ok_or("Pestaña requerida")?)
+                    .map(CdpResult::Snapshot),
+                "history_back" => b.go(-1).map(CdpResult::Snapshot),
+                "history_forward" => b.go(1).map(CdpResult::Snapshot),
+                "poll" => Ok(match b.poll()? {
+                    Some(snap) => CdpResult::Snapshot(snap),
+                    None => CdpResult::Empty,
+                }),
+                "input" => b
+                    .input(args["kind"].as_str().unwrap_or(""), args.clone())
+                    .map(CdpResult::Snapshot),
+                _ => b.capture().map(CdpResult::Snapshot),
             }
         })
         .await
         .map_err(|e| e.to_string())??;
-        if action == "tabs" || action.starts_with("protection_") {
-            return Ok(result);
-        }
-        if action == "poll" && result.is_null() {
-            return Ok(Value::Null);
-        }
+        let result = match result {
+            CdpResult::Empty => return Ok(Value::Null),
+            CdpResult::Value(value) if action == "tabs" || action.starts_with("protection_") => {
+                return Ok(value);
+            }
+            other => other,
+        };
         let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
         let s = sessions.get_mut(&project).ok_or("Sesión cerrada")?;
         if s.generation != session.generation {
@@ -370,42 +387,52 @@ pub async fn design_mode(
         }
         drop(session.page);
         drop(session.pending_capture);
-        if action == "inspect" {
-            let mut value = result;
-            let mut e: quimera_design_mode::inspection::Element =
-                serde_json::from_value(value["element"].clone()).map_err(|e| e.to_string())?;
-            let page = Arc::make_mut(s.page.as_mut().ok_or("Carga una página primero")?);
-            e.node = page
-                .elements
-                .iter()
-                .find(|old| old.selector == e.selector)
-                .map(|old| old.node)
-                .unwrap_or_else(|| {
-                    page.elements
-                        .iter()
-                        .map(|e| e.node)
-                        .max()
-                        .unwrap_or(0)
-                        .saturating_add(1)
-                });
-            page.elements.retain(|old| old.node != e.node);
-            page.elements.push(e.clone());
-            if page.elements.len() > 500 {
-                page.elements.remove(0);
+        match result {
+            CdpResult::Value(mut value) => {
+                let mut e: quimera_design_mode::inspection::Element =
+                    serde_json::from_value(value["element"].clone()).map_err(|e| e.to_string())?;
+                let page = Arc::make_mut(s.page.as_mut().ok_or("Carga una página primero")?);
+                e.node = page
+                    .elements
+                    .iter()
+                    .find(|old| old.selector == e.selector)
+                    .map(|old| old.node)
+                    .unwrap_or_else(|| {
+                        page.elements
+                            .iter()
+                            .map(|e| e.node)
+                            .max()
+                            .unwrap_or(0)
+                            .saturating_add(1)
+                    });
+                page.elements.retain(|old| old.node != e.node);
+                page.elements.push(e.clone());
+                if page.elements.len() > 500 {
+                    page.elements.remove(0);
+                }
+                value["element"] = serde_json::to_value(e).map_err(|e| e.to_string())?;
+                return Ok(value);
             }
-            value["element"] = serde_json::to_value(e).map_err(|e| e.to_string())?;
-            return Ok(value);
+            CdpResult::Snapshot(mut snap) => {
+                if action == "element_capture" {
+                    snap.session_id = uuid::Uuid::new_v4().to_string();
+                    let snap = Arc::new(snap);
+                    s.pending_capture = Some(Arc::clone(&snap));
+                    return serde_json::to_value(snap.as_ref()).map_err(|e| e.to_string());
+                }
+                if action == "poll"
+                    && s.page.as_deref().is_some_and(|prev| mismo_fotograma(prev, &snap))
+                {
+                    return Ok(Value::Null);
+                }
+                s.generation = uuid::Uuid::new_v4().to_string();
+                snap.session_id = s.generation.clone();
+                let snap = Arc::new(snap);
+                s.page = Some(Arc::clone(&snap));
+                return serde_json::to_value(snap.as_ref()).map_err(|e| e.to_string());
+            }
+            CdpResult::Empty => return Ok(Value::Null),
         }
-        let mut snap: Snapshot = serde_json::from_value(result).map_err(|e| e.to_string())?;
-        if action == "element_capture" {
-            snap.session_id = uuid::Uuid::new_v4().to_string();
-            s.pending_capture = Some(Arc::new(snap.clone()));
-            return serde_json::to_value(snap).map_err(|e| e.to_string());
-        }
-        s.generation = uuid::Uuid::new_v4().to_string();
-        snap.session_id = s.generation.clone();
-        s.page = Some(Arc::new(snap.clone()));
-        return serde_json::to_value(snap).map_err(|e| e.to_string());
     }
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -434,4 +461,40 @@ pub async fn export_design_capture(app: tauri::AppHandle, png: String) -> Result
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot_prueba(screenshot: &str, scroll_y: f32) -> Snapshot {
+        serde_json::from_value(json!({
+            "session_id": "s1",
+            "url": "http://localhost:3000",
+            "title": "Prueba",
+            "width": 1280.0,
+            "height": 720.0,
+            "elements": [],
+            "paint": [],
+            "capabilities": [],
+            "screenshot": screenshot,
+            "scroll_x": 0.0,
+            "scroll_y": scroll_y
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn mismo_fotograma_detecta_cambios_y_omisiones() {
+        let a = snapshot_prueba("AAA", 0.0);
+        let mut b = snapshot_prueba("AAA", 0.0);
+        b.session_id = "s2".into();
+        assert!(mismo_fotograma(&a, &b));
+
+        let c = snapshot_prueba("BBB", 0.0);
+        assert!(!mismo_fotograma(&a, &c));
+
+        let d = snapshot_prueba("AAA", 120.0);
+        assert!(!mismo_fotograma(&a, &d));
+    }
 }

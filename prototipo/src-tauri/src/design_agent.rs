@@ -62,6 +62,7 @@ pub fn start(
     validar_manifiesto(&manifest)?;
     let environment: HashMap<String, String> = std::env::vars().collect();
     let executor = ejecutor_desde_env(manifest.clone(), &environment)?;
+    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let store = Store::open(&directory.join("annotations.sqlite"))?;
     let operation = store.begin_operation(
         project,
@@ -104,10 +105,10 @@ pub fn start(
         } else {
             "failed"
         };
-        let _ = Store::open(&directory.join("annotations.sqlite"))
-            .and_then(|store| store.set_status(&project, &annotations, annotation_status));
-        let persist = Store::open(&directory.join("annotations.sqlite"))
-            .and_then(|s| s.finish_operation(&project, &operation.id, value.clone()));
+        let persist = Store::open(&directory.join("annotations.sqlite")).and_then(|store| {
+            let _ = store.set_status(&project, &annotations, annotation_status);
+            store.finish_operation(&project, &operation.id, value.clone())
+        });
         let mut value = value;
         if let Err(e) = persist {
             value["persistence_error"] = json!(e);

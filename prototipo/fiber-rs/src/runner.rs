@@ -1,6 +1,5 @@
 //! Motor de corridas en memoria y utilidades de `server/live-runner.mjs`:
-//! `claude_final_text`, `diagnostic_text`, `resolve_executable`, perfiles de sandbox,
-//! `credential_probe`, `test_canary_expected`, `runtime_identity` y `LiveRunner`.
+//! `claude_final_text`, `diagnostic_text`, `test_canary_expected` y `LiveRunner`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -42,69 +41,9 @@ pub fn diagnostic_text(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
 
-/// Resuelve un ejecutable en `path_env` (separado por `:` en Unix o `;` en Windows).
-pub fn resolve_executable(name: &str, path_env: &str) -> Option<PathBuf> {
-    if name.trim().is_empty() {
-        return None;
-    }
-    let sep = if cfg!(windows) { ';' } else { ':' };
-    for dir in path_env.split(sep).filter(|d| !d.is_empty()) {
-        let candidato = Path::new(dir).join(name);
-        if candidato.is_file() {
-            return Some(candidato);
-        }
-    }
-    None
-}
-
-/// Perfil Seatbelt de sandbox de pruebas (solo escritura en `tmp_dir`, sin red).
-pub fn build_test_sandbox_profile(worktree: &Path, tmp_dir: &Path) -> String {
-    let wt = worktree.to_string_lossy().replace('"', "\\\"");
-    let tmp = tmp_dir.to_string_lossy().replace('"', "\\\"");
-    format!(
-        "(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write* (subpath \"{tmp}\"))\n(allow file-read* (subpath \"{wt}\"))\n(deny network*)"
-    )
-}
-
-/// Perfil Seatbelt de solo lectura para Claude Supervisor/Auditor (sin escritura en el worktree).
-pub fn build_claude_read_only_profile(worktree: &Path, tmp_dir: &Path) -> String {
-    let wt = worktree.to_string_lossy().replace('"', "\\\"");
-    let tmp = tmp_dir.to_string_lossy().replace('"', "\\\"");
-    format!(
-        "(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write* (subpath \"{tmp}\"))\n(allow file-read* (subpath \"{wt}\"))"
-    )
-}
-
-/// Detecta nombres de variables de credenciales que no deberían heredarse en un sandbox limpio.
-pub fn credential_probe(env: &HashMap<String, String>) -> Vec<String> {
-    const SENSIBLES: &[&str] = &[
-        "ANTHROPIC_API_KEY",
-        "OPENAI_API_KEY",
-        "SUPABASE_SERVICE_ROLE_KEY",
-        "AWS_SECRET_ACCESS_KEY",
-        "GITHUB_TOKEN",
-    ];
-    let mut halladas: Vec<String> = env
-        .keys()
-        .filter(|k| SENSIBLES.contains(&k.as_str()))
-        .cloned()
-        .collect();
-    halladas.sort();
-    halladas
-}
-
 /// Verifica si la salida contiene el marcador exacto del canario de pruebas.
 pub fn test_canary_expected(stdout: &str) -> bool {
     stdout.contains("ORCHESTOR_CANARY_V1")
-}
-
-/// Identidad del entorno de ejecución actual.
-pub fn runtime_identity() -> Value {
-    json!({
-        "engine": "fiber-rs",
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH,
-    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -430,21 +369,6 @@ mod tests {
         assert_eq!(diagnostic_text("abcdef", 3), "abc");
         assert!(test_canary_expected("salida ORCHESTOR_CANARY_V1 fin"));
         assert!(!test_canary_expected("otra salida"));
-
-        let mut env = HashMap::new();
-        env.insert("OPENAI_API_KEY".into(), "x".into());
-        env.insert("HOME".into(), "/tmp".into());
-        assert_eq!(credential_probe(&env), vec!["OPENAI_API_KEY"]);
-
-        let sb = build_test_sandbox_profile(Path::new("/tmp/wt"), Path::new("/tmp/t"));
-        assert!(sb.contains("(deny file-write*)"));
-        assert!(sb.contains("(deny network*)"));
-
-        let cl = build_claude_read_only_profile(Path::new("/tmp/wt"), Path::new("/tmp/t"));
-        assert!(cl.contains("(deny file-write*)"));
-        assert!(!cl.contains("(deny network*)"));
-
-        assert_eq!(runtime_identity()["engine"], "fiber-rs");
     }
 
     #[test]

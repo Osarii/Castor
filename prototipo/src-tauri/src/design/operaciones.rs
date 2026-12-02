@@ -1,8 +1,10 @@
 use super::*;
 
 pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project: String, session: Session, action: String, data: Value) -> Result<Value, String> {
-        std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-        let store = Store::open(&directory.join("annotations.sqlite"))?;
+        let open_store = || -> Result<Store, String> {
+            std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+            Store::open(&directory.join("annotations.sqlite"))
+        };
         let id = data["id"].as_str().unwrap_or("");
         let comment = data["comment"].as_str().unwrap_or("");
         match action.as_str() {
@@ -19,7 +21,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                         .map_err(|e| e.to_string())?;
                 let captures: Vec<String> = serde_json::from_value(data["capture_ids"].clone())
                     .map_err(|e| e.to_string())?;
-                store.prepare_context(&project, &session.root, &annotations, &captures)
+                open_store()?.prepare_context(&project, &session.root, &annotations, &captures)
             }
             "agent_start" => {
                 if data["confirmed"] != true {
@@ -70,6 +72,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                     return Err("El servidor ya está iniciado".into());
                 }
                 server.take();
+                std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
                 let log = directory.join(format!("dev-{}.log", uuid::Uuid::new_v4()));
                 *server = Some(DevServer::start(&session.root, &log)?);
                 Ok(json!({"started":true,"log":log}))
@@ -90,7 +93,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 Ok(json!(true))
             }
             "captures" => {
-                serde_json::to_value(store.captures(&project)?).map_err(|e| e.to_string())
+                serde_json::to_value(open_store()?.captures(&project)?).map_err(|e| e.to_string())
             }
             "capture_save" => {
                 let page = session
@@ -104,7 +107,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 }
                 let drawings =
                     serde_json::from_value(data["drawings"].clone()).map_err(|e| e.to_string())?;
-                serde_json::to_value(store.save_capture(
+                serde_json::to_value(open_store()?.save_capture(
                     &project,
                     (*page).clone(),
                     drawings,
@@ -113,11 +116,11 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 .map_err(|e| e.to_string())
             }
             "capture_delete" => {
-                store.delete_capture(&project, id)?;
+                open_store()?.delete_capture(&project, id)?;
                 Ok(json!(true))
             }
             "operations" => {
-                serde_json::to_value(store.operations(&project)?).map_err(|e| e.to_string())
+                serde_json::to_value(open_store()?.operations(&project)?).map_err(|e| e.to_string())
             }
             "operation_begin" => {
                 let paths: Vec<String> =
@@ -125,7 +128,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 let annotations: Vec<String> =
                     serde_json::from_value(data["annotation_ids"].clone())
                         .map_err(|e| e.to_string())?;
-                serde_json::to_value(store.begin_operation(
+                serde_json::to_value(open_store()?.begin_operation(
                     &project,
                     &session.root,
                     &paths,
@@ -134,6 +137,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 .map_err(|e| e.to_string())
             }
             "operation_capture_after" => {
+                let store = open_store()?;
                 let operation = store
                     .operations(&project)?
                     .into_iter()
@@ -181,23 +185,25 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 )?)
                 .map_err(|e| e.to_string())
             }
-            "operation_finish" => serde_json::to_value(store.finish_operation(
+            "operation_finish" => serde_json::to_value(open_store()?.finish_operation(
                 &project,
                 id,
                 data["verification"].clone(),
             )?)
             .map_err(|e| e.to_string()),
-            "operation_diff" => Ok(json!(store.operation_diff(&project, id)?)),
+            "operation_diff" => Ok(json!(open_store()?.operation_diff(&project, id)?)),
             "operation_revert" => {
-                serde_json::to_value(store.revert_operation(&project, id, &session.root)?)
+                serde_json::to_value(open_store()?.revert_operation(&project, id, &session.root)?)
                     .map_err(|e| e.to_string())
             }
-            "annotations" => serde_json::to_value(store.list(&project)?).map_err(|e| e.to_string()),
+            "annotations" => {
+                serde_json::to_value(open_store()?.list(&project)?).map_err(|e| e.to_string())
+            }
             "delete" => {
-                store.delete(&project, id)?;
+                open_store()?.delete(&project, id)?;
                 Ok(json!(true))
             }
-            "update" => serde_json::to_value(store.update(&project, id, comment)?)
+            "update" => serde_json::to_value(open_store()?.update(&project, id, comment)?)
                 .map_err(|e| e.to_string()),
             "annotate" | "locate" => {
                 let page = session.page.ok_or("Carga una página primero")?;
@@ -215,7 +221,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                     return serde_json::to_value(source::locate(&session.root, &e)?)
                         .map_err(|e| e.to_string());
                 }
-                serde_json::to_value(store.create(
+                serde_json::to_value(open_store()?.create(
                     &project,
                     &page.session_id,
                     &page.url,
