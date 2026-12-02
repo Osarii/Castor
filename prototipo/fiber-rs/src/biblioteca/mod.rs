@@ -13,6 +13,7 @@ pub mod instalacion;
 mod instalacion_disco;
 mod instalacion_tipos;
 pub mod mcp;
+pub mod prueba_real;
 pub mod rankings;
 pub mod reforzado;
 pub mod reforzado_analisis;

@@ -693,7 +693,58 @@ fn mcp_biblioteca_solo_permite_lectura_y_bloquea_aprobaciones() {
     fs::create_dir_all(&fiber_dir).unwrap();
     fs::create_dir_all(&bib_dir).unwrap();
 
-    assert!(super::mcp::herramientas().is_empty());
+    let anunciadas = super::mcp::herramientas();
+    let nombres: Vec<&str> = anunciadas
+        .iter()
+        .map(|h| h["name"].as_str().expect("herramienta sin nombre"))
+        .collect();
+    let esperadas = [
+        "biblioteca_estado_cache",
+        "biblioteca_buscar_cache",
+        "biblioteca_detalle_cache",
+        "biblioteca_ranking_cache",
+        "biblioteca_rankings_resumen_cache",
+        "biblioteca_empresas_cache",
+        "biblioteca_empresa_detalle_cache",
+        "biblioteca_listar_instalados",
+        "biblioteca_detalle_instalado",
+        "biblioteca_listar_reforzados",
+        "biblioteca_detalle_reforzado",
+        "biblioteca_estado_agentes",
+    ];
+    assert_eq!(nombres, esperadas);
+    for h in &anunciadas {
+        assert!(!h["description"].as_str().unwrap_or("").trim().is_empty());
+        assert_eq!(h["inputSchema"]["type"], "object");
+        assert_eq!(h["inputSchema"]["additionalProperties"], false);
+        assert!(h["inputSchema"]["properties"].is_object());
+        assert!(h["inputSchema"]["required"].is_array());
+    }
+    for prohibida in [
+        "biblioteca_preparar_instalacion",
+        "biblioteca_aprobar_instalacion",
+        "biblioteca_descartar_propuesta",
+        "biblioteca_quitar_instalado",
+        "biblioteca_preparar_reforzado",
+        "biblioteca_aprobar_reforzado",
+        "biblioteca_descartar_propuesta_reforzada",
+        "biblioteca_activar_reforzado",
+        "biblioteca_desactivar_reforzado",
+        "biblioteca_quitar_reforzado",
+        "biblioteca_limpiar_cache",
+    ] {
+        assert!(
+            !nombres.contains(&prohibida),
+            "No debe anunciarse la acción humana {prohibida}"
+        );
+    }
+    let globales = crate::contratos::mcp::herramientas();
+    for esperada in esperadas {
+        assert!(
+            globales.iter().any(|h| h["name"] == esperada),
+            "tools/list debe anunciar {esperada}"
+        );
+    }
 
     let lectura = super::mcp::llamar(
         &fiber_dir,

@@ -23,7 +23,15 @@ El registro compartido ya enlaza el módulo, el comando y MCP. Cada área agrega
 - Al iniciar una tarea del implementador con elementos instalados en el proyecto, se copian a `.quimera/aportes/biblioteca/` (verificando SHA-256 y redactando secretos) y se informa al implementador mediante bloques de contexto acotados (<= 4 KiB por bloque, <= 8 KiB total).
 - Un agente del catálogo solo aporta instrucciones al implementador (nunca al auditor ni al supervisor), y sus campos `tools`, `model`, `allowed-tools`, `disallowed-tools`, `permissionMode` y `permissions` del frontmatter se eliminan y se ignoran.
 - Acción de comando `biblioteca("estado_agentes", { proyectoId })` y tarjeta diferida `UsoAgentesBiblioteca.svelte` en «Mis instalados».
-- Probado con el ejecutor simulado para **Claude**, **Codex** y **Gravity** (`antigravity`). **Pendiente:** prueba con los tres agentes reales.
+- Probado con el ejecutor simulado para **Claude**, **Codex** y **Gravity** (`antigravity`).
+- Herramientas MCP de solo lectura anunciadas en `tools/list` (`prototipo/fiber-rs/src/biblioteca/mcp.rs`); las acciones de aprobación, instalación, activación, borrado y limpieza siguen bloqueadas y no se anuncian.
+- **Prueba real con los tres agentes** (`prototipo/fiber-rs/examples/biblioteca_agentes_reales.rs`, no se ejecuta en `cargo test`): crea un repositorio git desechable y una carpeta temporal de datos en `std::env::temp_dir()`, instala sin red una skill sintética con una palabra clave (`QUIMERA-VERDE-4821`), prepara aportes y bloques de contexto por el camino del motor e invoca una vez cada CLI (`claude`, `codex`, `agy`, tope de 180 s). Para ejecutarla desde `prototipo/fiber-rs/`:
+
+```bash
+QUIMERA_PRUEBA_REAL=1 cargo run --offline --example biblioteca_agentes_reales
+```
+
+Sin `QUIMERA_PRUEBA_REAL=1` sale enseguida sin hacer nada. Devuelve código `0` si los tres pasan (`PASS`) y `1` si alguno falla (`FAIL`), imprimiendo tabla y JSON final. **Pendiente:** ejecución manual por la persona con las sesiones reales de los tres agentes.
 
 ## Estado L5 · MCPs y plugins con aprobación reforzada
 
