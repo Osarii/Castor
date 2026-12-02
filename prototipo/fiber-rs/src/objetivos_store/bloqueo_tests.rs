@@ -2,6 +2,27 @@ use super::*;
 use std::io::{BufRead, Read};
 use std::process::{Command, Stdio};
 
+#[cfg(unix)]
+#[test]
+fn libera_guardia_aunque_otro_descriptor_siga_abierto() {
+    let dir = std::env::temp_dir().join(format!("fiber-guardia-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let ruta = dir.join("datos.lock");
+    let archivo = OpenOptions::new().read(true).write(true).create_new(true)
+        .open(dir.join("datos.lock.guard")).unwrap();
+    archivo.try_lock().unwrap();
+    // dup comparte el bloqueo como el descriptor heredado entre fork y exec.
+    let heredado = archivo.try_clone().unwrap();
+    let guardia = GuardiaAdquisicion(archivo);
+    assert!(BloqueoArchivo::adquirir(&ruta).is_err());
+    drop(guardia);
+    let candado = BloqueoArchivo::adquirir(&ruta).unwrap();
+    assert!(BloqueoArchivo::adquirir(&ruta).is_err());
+    drop(candado);
+    drop(heredado);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn proceso_candado() {
     let Some(ruta) = std::env::var_os("QUIMERA_TEST_CANDADO") else { return; };

@@ -47,6 +47,15 @@ pub struct BloqueoArchivo {
     adquirido: bool,
 }
 
+struct GuardiaAdquisicion(File);
+
+impl Drop for GuardiaAdquisicion {
+    fn drop(&mut self) {
+        // Cerrar no basta si un hijo heredó el descriptor entre fork y exec.
+        let _ = self.0.unlock();
+    }
+}
+
 impl BloqueoArchivo {
     pub fn adquirir(ruta: &Path) -> Result<Self, String> {
         let pid = std::process::id();
@@ -60,6 +69,7 @@ impl BloqueoArchivo {
         let guardia = OpenOptions::new().read(true).write(true).create(true).truncate(false)
             .open(Path::new(&ruta_guardia)).map_err(|e| format!("LOCK_ERROR: {e}"))?;
         guardia.try_lock().map_err(|e| format!("STORE_LOCKED: otra instancia está adquiriendo el candado: {e}"))?;
+        let _guardia = GuardiaAdquisicion(guardia);
 
         // Intento atómico con create_new(true)
         match OpenOptions::new()
