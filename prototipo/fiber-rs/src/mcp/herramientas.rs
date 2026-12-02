@@ -92,20 +92,15 @@ pub(super) fn herramientas() -> Vec<Value> {
         ),
         herramienta(
             "tarea_recuperar_ultima",
-            "Recupera una entrega parcial verificando el checkpoint; requiere escritura habilitada.",
-            obj(json!({"id":{"type":"string"},"tarea":{"type":"string"}}), &["id", "tarea"]),
+            "Recupera una entrega parcial verificando el checkpoint; requiere escritura habilitada y confirmación explícita.",
+            obj(json!({"id":{"type":"string"},"tarea":{"type":"string"},"confirmado":{"const":true}}), &["id", "tarea", "confirmado"]),
         ),
         herramienta(
             "captura_pantalla",
-            "Captura una ventana nombrada de macOS o una URL local en un navegador headless; requiere CASTOR_MCP_PERMITIR_CAPTURA=1.",
+            "Captura exclusivamente una ventana de Quimera en macOS; la captura por URL está deshabilitada; requiere CASTOR_MCP_PERMITIR_CAPTURA=1.",
             obj(json!({
-                "objetivo":{"oneOf":[
-                    {"type":"object","properties":{"tipo":{"const":"ventana"},"app":{"type":"string","minLength":1}},"required":["tipo","app"],"additionalProperties":false},
-                    {"type":"object","properties":{"tipo":{"const":"url"},"url":{"type":"string"},"ancho":{"type":"integer","minimum":320,"maximum":3840},"alto":{"type":"integer","minimum":240,"maximum":2400}},"required":["tipo","url"],"additionalProperties":false}
-                ]},
+                "objetivo":{"type":"object","properties":{"tipo":{"const":"ventana"},"app":{"const":"Quimera"}},"required":["tipo","app"],"additionalProperties":false},
                 "espera_ms":{"type":"integer","minimum":0,"maximum":10000},
-                "ancho":{"type":"integer","minimum":320,"maximum":3840},
-                "alto":{"type":"integer","minimum":240,"maximum":2400},
                 "etiqueta":{"type":"string","pattern":"^[a-z0-9_-]{1,40}$"}
             }), &["objetivo"]),
         ),

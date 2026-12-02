@@ -7,6 +7,65 @@ use std::sync::{MutexGuard, OnceLock};
 
 static ENTORNO: OnceLock<Mutex<()>> = OnceLock::new();
 
+#[test]
+fn recuperar_ultima_exige_confirmacion_antes_de_tocar_el_almacen() {
+    let _guard = entorno();
+    std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA", "1");
+    let data = std::env::temp_dir().join(format!("mcp-confirmacion-{}", Uuid::new_v4()));
+    for confirmado in [Value::Null, json!(false), json!("true")] {
+        let error = llamar(&data, "tarea_recuperar_ultima",
+            json!({"id":Uuid::new_v4().to_string(),"tarea":"principal","confirmado":confirmado})).unwrap_err();
+        assert!(error.contains("confirmarla"), "{error}");
+    }
+    assert!(llamar(&data, "tarea_recuperar_ultima", json!({"confirmado":true})).unwrap_err().contains("id"));
+    assert!(!data.exists());
+    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA");
+}
+
+#[test]
+fn objetivo_guardado_y_despacho_real_revalidan_repositorios() {
+    let _guard = entorno();
+    let raiz = std::env::temp_dir().join(format!("mcp-revalidar-{}", Uuid::new_v4()));
+    let (data, permitido, externo) = (raiz.join("data"), raiz.join("permitido"), raiz.join("externo"));
+    for dir in [&data, &permitido, &externo] { fs::create_dir_all(dir).unwrap(); }
+    let id = crear_objetivo(&data, &externo);
+    std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &permitido);
+    let servidor = ServidorMcp::nuevo(Arc::new(EjecutorFailClosed));
+    assert!(lanzar(&data, &id, &servidor).unwrap_err().contains("Repo no permitido"));
+    assert!(servidor.trabajadores.lock().unwrap().is_empty());
+    let m: ManifiestoMision = serde_json::from_value(solicitud_repo(&externo)["tareas"][0]["variantes"][0]["manifiesto"].clone()).unwrap();
+    let ejecutor = ejecutor_real::EjecutorReal::nuevo(data.clone());
+    assert!(ejecutor.ejecutar_manifiesto_con_cuenta(&m, &Uuid::new_v4().to_string(),
+        &Arc::new(AtomicBool::new(false)), [None; 3], &data)
+        .unwrap_err().contains("Repo no permitido"));
+    std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS");
+    assert!(lanzar(&data, &id, &servidor).is_err());
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
+fn despacho_permite_worktree_de_fase_solo_de_repo_autorizado() {
+    let _guard = entorno();
+    let raiz = std::env::temp_dir().join(format!("mcp-worktree-{}", Uuid::new_v4()));
+    let (data, repo, externo) = (raiz.join("data"), raiz.join("repo"), raiz.join("externo"));
+    let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+    fs::create_dir_all(&externo).unwrap();
+    let run = Uuid::new_v4().to_string();
+    let fase = crate::fases_git::FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
+    std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &repo);
+    assert!(repos::validar_despacho(&fase.ruta, &data, &run).is_ok());
+    assert!(repos::validar_despacho(&fase.ruta, &data, &Uuid::new_v4().to_string()).is_err());
+    std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &externo);
+    assert!(repos::validar_despacho(&fase.ruta, &data, &run).is_err());
+    std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &repo);
+    fase.quitar_worktree();
+    fs::create_dir_all(&fase.ruta).unwrap();
+    assert!(repos::validar_despacho(&fase.ruta, &data, &run).is_err());
+    fase.eliminar_todo(&data);
+    std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
 fn entorno() -> MutexGuard<'static, ()> {
     ENTORNO
         .get_or_init(|| Mutex::new(()))
@@ -238,7 +297,7 @@ fn servidor_inyecta_ejecutor_y_unifica_doble_continuar() {
     std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA","1");
     std::env::set_var("CASTOR_MCP_EJECUTOR","real");
     let dir=std::env::temp_dir().join(format!("mcp-inyectado-{}",Uuid::new_v4())); fs::create_dir_all(&dir).unwrap();
-    let repo=std::env::current_dir().unwrap(); let id=crear_objetivo(&dir,&repo);
+    let repo=std::env::current_dir().unwrap(); std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &repo); let id=crear_objetivo(&dir,&repo);
     let servidor=ServidorMcp::nuevo(Arc::new(EjecutorSimulado{cancelar:None}));
     let args=json!({"id":id,"confirmado":true});
     llamar_con_servidor(&dir,"objetivo_continuar",args.clone(),None,&servidor).unwrap();
@@ -251,14 +310,14 @@ fn servidor_inyecta_ejecutor_y_unifica_doble_continuar() {
     assert_eq!(estado["tareas"][0]["estado"],"verificada");
     servidor.activos.cerrar();
     while !servidor.trabajadores.lock().unwrap().is_empty(){thread::sleep(Duration::from_millis(10));}
-    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA"); std::env::remove_var("CASTOR_MCP_EJECUTOR"); let _=fs::remove_dir_all(dir);
+    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA"); std::env::remove_var("CASTOR_MCP_EJECUTOR"); std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS"); let _=fs::remove_dir_all(dir);
 }
 
 #[test]
 fn cancelar_mision_activa_llega_al_ejecutor_inyectado() {
     let _guard=entorno(); std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA","1"); std::env::set_var("CASTOR_MCP_EJECUTOR","real");
     let dir=std::env::temp_dir().join(format!("mcp-cancel-{}",Uuid::new_v4())); fs::create_dir_all(&dir).unwrap();
-    let repo=std::env::current_dir().unwrap(); let id=crear_objetivo(&dir,&repo); let slot=Arc::new(Mutex::new(None));
+    let repo=std::env::current_dir().unwrap(); std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &repo); let id=crear_objetivo(&dir,&repo); let slot=Arc::new(Mutex::new(None));
     let servidor=ServidorMcp::nuevo(Arc::new(EjecutorSimulado{cancelar:Some(slot.clone())}));
     llamar_con_servidor(&dir,"objetivo_continuar",json!({"id":id,"confirmado":true}),None,&servidor).unwrap();
     for _ in 0..100 { if slot.lock().unwrap().is_some(){break} thread::sleep(Duration::from_millis(10)); }
@@ -266,7 +325,7 @@ fn cancelar_mision_activa_llega_al_ejecutor_inyectado() {
     cancelar_objetivo(&dir,&id,&servidor);
     assert!(slot.lock().unwrap().as_ref().unwrap().load(Ordering::SeqCst));
     servidor.activos.cerrar(); while !servidor.trabajadores.lock().unwrap().is_empty(){thread::sleep(Duration::from_millis(10));}
-    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA"); std::env::remove_var("CASTOR_MCP_EJECUTOR"); let _=fs::remove_dir_all(dir);
+    std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA"); std::env::remove_var("CASTOR_MCP_EJECUTOR"); std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS"); let _=fs::remove_dir_all(dir);
 }
 
 #[cfg(unix)]
@@ -290,27 +349,24 @@ fn signal_child_stdio() { if let Some(ready)=std::env::var_os("CASTOR_MCP_SIGNAL
 
 #[test]
 fn captura_valida_destino_parametros_y_permiso() {
-    assert!(validar_url_local("http://localhost:5173/").is_ok());
-    assert!(validar_url_local("https://127.0.0.1:8443/").is_ok());
-    assert!(validar_url_local("http://[::1]:5173/").is_ok());
-    assert!(validar_url_local("http://example.com/").is_err());
-    assert!(validar_url_local("http://localhost.example.com/").is_err());
-    assert!(validar_url_local("http://[::1]evil/").is_err());
-    assert!(validar_url_local("file:///etc/passwd").is_err());
-    assert!(validar_url_local("data:text/html,x").is_err());
-    assert!(validar_url_local("javascript:alert(1)").is_err());
-    assert!(dimension(&json!({"ancho":319}), &json!({}), "ancho", 1280, 320, 3840).is_err());
-    assert!(dimension(&json!({}), &json!({"alto":2401}), "alto", 800, 240, 2400).is_err());
-    let args = json!({"objetivo":{"tipo":"url","url":"http://localhost"},"espera_ms":10001});
-    assert!(capturar(&std::env::temp_dir(), &args)
-        .unwrap_err()
-        .contains("CASTOR_MCP_PERMITIR_CAPTURA=1"));
-    assert!(llamar(
-        &std::env::temp_dir(),
-        "captura_pantalla",
-        json!({"objetivo":{"tipo":"url","url":"http://localhost"},"etiqueta":"Bad label"})
-    )
-    .is_err());
+    let _guard = entorno();
+    let data = std::env::temp_dir().join(format!("mcp-captura-{}", Uuid::new_v4()));
+    std::env::remove_var("CASTOR_MCP_PERMITIR_CAPTURA");
+    let args = json!({"objetivo":{"tipo":"ventana","app":"Quimera"}});
+    assert!(capturar(&data, &args).unwrap_err().contains("CASTOR_MCP_PERMITIR_CAPTURA=1"));
+    std::env::set_var("CASTOR_MCP_PERMITIR_CAPTURA", "1");
+    for url in ["http://localhost:5173/", "https://127.0.0.1:8443/", "http://[::1]:5173/",
+        "http://example.com/", "http://localhost.example.com/", "http://[::1]evil/",
+        "file:///etc/passwd", "data:text/html,x", "javascript:alert(1)"] {
+        assert!(capturar(&data, &json!({"objetivo":{"tipo":"url","url":url}}))
+            .unwrap_err().contains("deshabilitada"));
+    }
+    assert!(capturar(&data, &json!({"objetivo":{"tipo":"ventana","app":"Terminal"}}))
+        .unwrap_err().contains("Solo se permite"));
+    assert!(capturar(&data, &json!({"objetivo":{"tipo":"ventana","app":"Quimera"},"espera_ms":10001})).is_err());
+    assert!(llamar(&data, "captura_pantalla", json!({"objetivo":{"tipo":"ventana","app":"Quimera"},"etiqueta":"Bad label"})).is_err());
+    assert!(!data.exists(), "un destino rechazado no debe crear archivos ni iniciar procesos");
+    std::env::remove_var("CASTOR_MCP_PERMITIR_CAPTURA");
 }
 
 /// Escribe su archivo en el worktree recibido y espera a que haya dos fases a la vez; la de
@@ -348,6 +404,7 @@ fn mcp_corre_fases_a_la_vez_cancela_una_e_integra_la_otra() {
     let (data, repo) = (raiz.join("data"), raiz.join("repo"));
     crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
     fs::create_dir_all(&data).unwrap();
+    std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &repo);
     fs::write(data.join("concurrencia_fases.json"), "2").unwrap();
     let tarea = |id: &str| {
         let mut t = solicitud_repo(&repo)["tareas"][0].clone();
@@ -385,5 +442,6 @@ fn mcp_corre_fases_a_la_vez_cancela_una_e_integra_la_otra() {
 
     std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA");
     std::env::remove_var("CASTOR_MCP_EJECUTOR");
+    std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS");
     let _ = fs::remove_dir_all(raiz);
 }

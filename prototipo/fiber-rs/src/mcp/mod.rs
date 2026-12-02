@@ -19,6 +19,7 @@ use crate::{
 mod captura;
 mod ejecutor_real;
 mod herramientas;
+mod repos;
 mod ui;
 #[cfg(test)]
 mod tests;
@@ -403,6 +404,7 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
             Ok(con_aviso_ejecucion(result))
         }
         "tarea_recuperar_ultima" => {
+            confirmar(&args)?;
             let result = modificar(data, "recuperar_ultima", &args, Some("tarea"))?;
             if modo_ejecucion().0 == ModoEjecucion::Real {
                 lanzar(data, string(&args, "id")?, servidor)?;
@@ -450,7 +452,6 @@ fn modificar(
 }
 
 fn validar_repo_nuevo(args: &Value) -> Result<(), String> {
-    let permitidos = std::env::var("CASTOR_MCP_REPOS_PERMITIDOS").unwrap_or_default();
     let solicitud: crate::objetivos::NuevoObjetivo =
         serde_json::from_value(args.clone()).map_err(|e| format!("NuevoObjetivo inválido: {e}"))?;
     solicitud.validar()?;
@@ -461,22 +462,15 @@ fn validar_repo_nuevo(args: &Value) -> Result<(), String> {
                 .pointer("/project/repo")
                 .and_then(Value::as_str)
                 .ok_or("La tarea no declara project.repo")?;
-            let ruta = fs::canonicalize(repo)
-                .map_err(|e| format!("No se pudo resolver el repo permitido: {e}"))?;
-            // Separador del sistema: `:` en macOS/Linux y `;` en Windows (donde `C:\` contiene dos puntos).
-            let permitido = std::env::split_paths(&permitidos)
-                .filter(|p| p.is_absolute())
-                .filter_map(|p| fs::canonicalize(p).ok())
-                .any(|p| ruta.starts_with(p));
-            if !permitido {
-                return Err(format!("Repo no permitido para modo real: {repo}"));
-            }
+            repos::validar_repo(repo)?;
         }
     }
     Ok(())
 }
 
 fn lanzar(data: &Path, id: &str, servidor: &ServidorMcp) -> Result<(), String> {
+    let objetivo = StorePorOperacion::nuevo(data.to_path_buf()).obtener(id)?;
+    repos::validar_objetivo(&objetivo)?;
     let control = {
         let mut activos = servidor.trabajadores.lock().unwrap_or_else(|e| e.into_inner());
         if activos.contains_key(id) {

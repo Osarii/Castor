@@ -1,15 +1,9 @@
-use std::{fs, path::Path, process::{Command, Stdio}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{fs, path::Path, time::{SystemTime, UNIX_EPOCH}};
+#[cfg(target_os = "macos")]
+use std::{process::Command, thread, time::Duration};
 use base64::Engine;
 use serde_json::{json, Value};
 use super::*;
-
-#[path = "../../../../navegador/process_group.rs"]
-mod process_group;
-
-struct PerfilTemporal(std::path::PathBuf);
-impl Drop for PerfilTemporal {
-    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
-}
 
 pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
     if std::env::var("CASTOR_MCP_PERMITIR_CAPTURA").as_deref() != Ok("1") {
@@ -19,6 +13,7 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
         );
     }
     let objetivo = args.get("objetivo").ok_or("Falta objetivo")?;
+    validar_objetivo(objetivo)?;
     let espera = args.get("espera_ms").and_then(Value::as_u64).unwrap_or(0);
     if espera > 10_000 {
         return Err("espera_ms debe estar entre 0 y 10000".into());
@@ -48,54 +43,6 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
         .as_nanos();
     let path = dir.join(format!("{etiqueta}-{stamp}.png"));
     match objetivo.get("tipo").and_then(Value::as_str) {
-        Some("url") => {
-            let url = string(objetivo, "url")?;
-            validar_url_local(url)?;
-            let ancho = dimension(args, objetivo, "ancho", 1280, 320, 3840)?;
-            let alto = dimension(args, objetivo, "alto", 800, 240, 2400)?;
-            let bin = [
-                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-            ]
-            .iter()
-            .find(|p| Path::new(p).is_file())
-            .ok_or("No se encontró Google Chrome ni Brave en /Applications")?;
-            let perfil = dir.join(format!("perfil-{stamp}"));
-            fs::create_dir(&perfil).map_err(|e| e.to_string())?;
-            let _perfil = PerfilTemporal(perfil.clone());
-            let mut comando = Command::new(bin);
-            comando
-                .arg("--headless=new")
-                .arg("--disable-gpu")
-                .arg("--no-proxy-server")
-                .arg("--no-first-run")
-                .arg("--no-default-browser-check")
-                // El perfil es temporal: no hay nada que cifrar, y sin esto macOS abre el aviso
-                // «No se encuentra un llavero para guardar el navegador».
-                .arg("--use-mock-keychain")
-                .arg("--password-store=basic");
-            // Con presupuesto 0 el navegador no termina de cargar la página: solo se usa si se pidió espera.
-            if espera > 0 {
-                comando.arg(format!("--virtual-time-budget={espera}"));
-            }
-            comando
-                .arg(format!("--user-data-dir={}", perfil.display()))
-                .arg(format!("--screenshot={}", path.display()))
-                .arg(format!("--window-size={ancho},{alto}"))
-                .arg(url)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            let mut child = process_group::ProcessGroup::spawn(&mut comando)
-                .map_err(|e| format!("No se pudo iniciar el navegador: {e}"))?;
-            let status = esperar_captura(&mut child, &path, Duration::from_secs(30))?;
-            if let Some(status) = status.filter(|s| !s.success()) {
-                return Err(format!("El navegador terminó con código {}", status));
-            }
-            let png = fs::read(&path).map_err(|e| format!("No se pudo leer la captura: {e}"))?;
-            if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
-                return Err("El navegador no generó una captura PNG válida".into());
-            }
-        }
         Some("ventana") => {
             #[cfg(target_os = "macos")]
             {
@@ -141,12 +88,12 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
                 return Err("La captura de ventana solo está disponible en macOS".into());
             }
         }
-        _ => return Err("objetivo.tipo debe ser 'ventana' o 'url'".into()),
+        _ => return Err("objetivo.tipo debe ser 'ventana'".into()),
     }
     let bytes = fs::read(&path).map_err(|e| format!("No se pudo leer PNG de captura: {e}"))?;
     if bytes.len() < 24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         let _ = fs::remove_file(&path);
-        return Err("El navegador no produjo una captura PNG válida".into());
+        return Err("No se produjo una captura PNG válida".into());
     }
     let bytes_len = bytes.len();
     let image = (bytes_len <= 5 * 1024 * 1024).then(|| json!({"type":"image","mimeType":"image/png","data":base64::engine::general_purpose::STANDARD.encode(&bytes)}));
@@ -157,28 +104,71 @@ pub(super) fn capturar(data: &Path, args: &Value) -> Result<Value, String> {
     Ok(json!({"_mcp_content":content}))
 }
 
-fn esperar_captura(child: &mut process_group::ProcessGroup, path: &Path, timeout: Duration)
-    -> Result<Option<std::process::ExitStatus>, String>
-{
-    let inicio = std::time::Instant::now();
-    loop {
-        if child.exited().map_err(|e| e.to_string())? {
-            return child.close().map_err(|e| e.to_string());
-        }
-        if fs::metadata(path).is_ok_and(|m| m.len() > 8) {
-            child.close().map_err(|e| e.to_string())?;
-            return Ok(None);
-        }
-        if inicio.elapsed() >= timeout {
-            return Err("La captura excedió el límite de 30 segundos".into());
-        }
-        thread::sleep(Duration::from_millis(100));
+// Sin una barrera de red por origen, capturar URLs permite acceder a servicios ajenos.
+fn validar_objetivo(objetivo: &Value) -> Result<(), String> {
+    match objetivo.get("tipo").and_then(Value::as_str) {
+        Some("ventana") if string(objetivo, "app")? == "Quimera" => Ok(()),
+        Some("ventana") => Err("Solo se permite capturar la ventana de Quimera".into()),
+        Some("url") => Err("Captura por URL deshabilitada: falta aislamiento de red por origen".into()),
+        _ => Err("objetivo.tipo debe ser 'ventana'".into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn solo_admite_la_ventana_de_quimera() {
+        assert!(validar_objetivo(&json!({"tipo":"ventana", "app":"Quimera"})).is_ok());
+        for app in ["Terminal", "Safari", "1Password", "quimera", "Quimera\"", ""] {
+            assert!(validar_objetivo(&json!({"tipo":"ventana", "app":app})).is_err());
+        }
+        assert!(validar_objetivo(&json!({"tipo":"ventana"})).is_err());
+    }
+}
+
+pub(super) fn recortar_capturas(dir: &Path) -> Result<(), String> {
+    let mut files = fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
+        .collect::<Vec<_>>();
+    files.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+    for e in files.into_iter().rev().skip(50) {
+        fs::remove_file(e.path()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+// Se conserva la regresión del cierre de procesos, sin incluirla en producción.
+#[cfg(all(test, unix))]
+#[path = "../../../../navegador/process_group.rs"]
+mod process_group;
 
 #[cfg(all(test, unix))]
 mod pruebas_procesos {
     use super::*;
+    use std::{process::{Command, Stdio}, thread, time::Duration};
+
+    fn esperar_captura(child: &mut process_group::ProcessGroup, path: &Path, timeout: Duration)
+        -> Result<Option<std::process::ExitStatus>, String>
+    {
+        let inicio = std::time::Instant::now();
+        loop {
+            if child.exited().map_err(|e| e.to_string())? {
+                return child.close().map_err(|e| e.to_string());
+            }
+            if fs::metadata(path).is_ok_and(|m| m.len() > 8) {
+                child.close().map_err(|e| e.to_string())?;
+                return Ok(None);
+            }
+            if inicio.elapsed() >= timeout {
+                return Err("La captura excedió el límite de 30 segundos".into());
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
 
     #[test]
     fn captura_falsa_cierra_en_exito_error_y_timeout() {
@@ -203,58 +193,3 @@ mod pruebas_procesos {
     }
 }
 
-pub(super) fn dimension(
-    args: &Value,
-    objetivo: &Value,
-    key: &str,
-    default: u64,
-    min: u64,
-    max: u64,
-) -> Result<u64, String> {
-    let n = args
-        .get(key)
-        .or_else(|| objetivo.get(key))
-        .and_then(Value::as_u64)
-        .unwrap_or(default);
-    if !(min..=max).contains(&n) {
-        return Err(format!("{key} debe estar entre {min} y {max}"));
-    }
-    Ok(n)
-}
-pub(super) fn validar_url_local(url: &str) -> Result<(), String> {
-    let (scheme, rest) = url
-        .split_once("://")
-        .ok_or("URL inválida: solo se permiten http:// o https:// locales")?;
-    if !matches!(scheme, "http" | "https") {
-        return Err("URL inválida: solo se permiten http:// o https:// locales".into());
-    }
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let local_authority = ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
-        authority == *host
-            || authority
-                .strip_prefix(&format!("{host}:"))
-                .is_some_and(|port| {
-                    !port.is_empty()
-                        && port.bytes().all(|b| b.is_ascii_digit())
-                        && port.parse::<u16>().is_ok()
-                })
-    });
-    if !local_authority {
-        return Err(
-            "Por seguridad, solo se permiten URLs locales: localhost, 127.0.0.1 o [::1]".into(),
-        );
-    }
-    Ok(())
-}
-pub(super) fn recortar_capturas(dir: &Path) -> Result<(), String> {
-    let mut files = fs::read_dir(dir)
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
-        .collect::<Vec<_>>();
-    files.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
-    for e in files.into_iter().rev().skip(50) {
-        fs::remove_file(e.path()).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}

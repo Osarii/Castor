@@ -34,6 +34,9 @@ impl EjecutorMision for EjecutorReal {
         cuentas: [Option<&str>; 3],
         _: &Path,
     ) -> Result<EvidenciaCorrida, String> {
+        let repo = super::repos::validar_despacho(&m.project.repo, &self.data, run)?;
+        let mut manifiesto = m.clone();
+        manifiesto.project.repo = repo.to_str().ok_or("Ruta de repositorio inválida")?.to_owned();
         let mut env: HashMap<String, String> = std::env::vars().collect();
         env.insert(
             "ORCHESTOR_DATA_DIR".into(),
@@ -41,7 +44,7 @@ impl EjecutorMision for EjecutorReal {
         );
         permitir_llavero_guardado(&self.data, &mut env);
         for (clave, id) in [("CASTOR_CUENTA_CODEX", cuentas[0]), ("CASTOR_CUENTA_CLAUDE", cuentas[1]), ("CASTOR_CUENTA_AGY", cuentas[2])] { if let Some(id) = id { env.insert(clave.into(), id.into()); } }
-        ejecutor_desde_env(m.clone(), &env)?.ejecutar(run, &m.project.id, &m.objective, c)
+        ejecutor_desde_env(manifiesto, &env)?.ejecutar(run, &m.project.id, &m.objective, c)
     }
 }
 
