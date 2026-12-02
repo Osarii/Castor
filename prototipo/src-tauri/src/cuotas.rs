@@ -43,8 +43,16 @@ pub async fn cuotas_cuentas(app: tauri::AppHandle) -> Result<Vec<Cuenta>, String
     }).await.map_err(|_| "No se pudieron listar las cuentas")?
 }
 
+fn motivo_sin_cuenta(proveedor: &str) -> Option<&'static str> {
+    match proveedor {
+        "claude" => Some("El CLI de Claude no acredita la cuenta de su respuesta de uso; su sesión puede compartirse mediante el llavero. No se consulta ni se atribuye a este perfil."),
+        "agy" => Some("Gravity no garantiza aislamiento de sesión ni identidad de cuenta en su respuesta de uso. No se consulta ni se atribuye a este perfil."),
+        _ => None,
+    }
+}
+
 fn lectura_sin_dato(proveedor: &str, cuenta: &str) -> Lectura {
-    Lectura { proveedor: proveedor.into(), cuenta: cuenta.into(), recibido_en: None, datos: None, motivo: crate::uso_ia::motivo_sin_cuenta(proveedor).map(str::to_owned) }
+    Lectura { proveedor: proveedor.into(), cuenta: cuenta.into(), recibido_en: None, datos: None, motivo: motivo_sin_cuenta(proveedor).map(str::to_owned) }
 }
 
 fn con_cache(cache: &Mutex<Cache>, clave: String, ahora: Instant, consultar: impl FnOnce() -> Lectura) -> Result<Lectura, String> {

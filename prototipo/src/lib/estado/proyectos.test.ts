@@ -82,7 +82,6 @@ function crearDobleServicios(fallarAceptar = false, errorListar: any = null): Se
     async listarReuniones() { return []; },
     async obtenerTranscripcion() { return []; },
     async buscarCasos() { return []; },
-    async recientesQuimera() { return []; },
     async aceptarSesion(id) {
       if (fallarAceptar) throw new Error('Sesión descartada o conflicto');
       if (!lista.some((p) => p.id === proyectoPrueba.id)) lista.unshift(structuredClone(proyectoPrueba));

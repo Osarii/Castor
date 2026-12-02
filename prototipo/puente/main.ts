@@ -47,7 +47,6 @@ async function main() {
     repo,
     fiber,
     intervaloMs: config.intervaloMs,
-    manifestPlantilla: config.manifestPlantilla,
     alError: (err) => logger.error('Error en ciclo:', err),
   });
   logger.info('Puente listo. Esperando lanzamientos pendientes...');

@@ -146,11 +146,6 @@ export const serviciosReales: Servicios = {
     return [];
   },
 
-  async recientesQuimera() {
-    if (enTauri()) return serviciosTauri.recientesQuimera();
-    return [];
-  },
-
   async aceptarSesion(id) {
     if (enTauri()) return serviciosTauri.aceptarSesion(id);
     throw new Error('Disponible en la app de escritorio de Quimera.');

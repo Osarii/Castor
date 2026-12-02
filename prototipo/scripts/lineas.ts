@@ -17,10 +17,11 @@ async function* archivosRust(raiz: string, carpeta: string): AsyncGenerator<stri
 
 export async function* archivosCodigo(raiz = '.'): AsyncGenerator<string> {
   yield* new Glob('src/**/*.{ts,svelte,css,js}').scan(raiz);
+  yield* new Glob('puente/**/*.ts').scan(raiz);
   for (const entrada of await readdir(raiz, { withFileTypes: true })) {
-    if (entrada.isDirectory() && (
-      ['src-tauri', 'fiber-rs', 'servidor-rs'].includes(entrada.name) || entrada.name.startsWith('puente')
-    )) yield* archivosRust(raiz, entrada.name);
+    if (entrada.isDirectory() && ['src-tauri', 'fiber-rs', 'servidor-rs'].includes(entrada.name)) {
+      yield* archivosRust(raiz, entrada.name);
+    }
   }
 }
 

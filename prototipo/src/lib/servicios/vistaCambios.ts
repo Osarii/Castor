@@ -64,7 +64,3 @@ export function diffLineas(antes: string, despues: string): Promise<LineaDiff[]>
 export function resumenActividad(pasos: PasoActividadResumen[]): Promise<string> {
   return invoke<string>('resumen_actividad', { pasos });
 }
-
-export function churnCuadros(agregadas: number, borradas: number): Promise<ChurnCuadros> {
-  return invoke<ChurnCuadros>('churn_cuadros', { agregadas, borradas });
-}

@@ -304,50 +304,6 @@ pub async fn cuentas_codex_iniciar_sesion(app: tauri::AppHandle, id: String) -> 
     }).await.map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn agy_iniciar_sesion() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let bin = proveedores::resolver_binario("agy", None).ok_or("Antigravity no está instalado")?;
-        let mut comando = comando_terminal_agy(&bin)?;
-        comando.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        let mut proceso = comando.spawn().map_err(|_| "No se pudo abrir la Terminal para iniciar sesión en Antigravity")?;
-        std::thread::spawn(move || { let _ = proceso.wait(); });
-        Ok(())
-    }).await.map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub fn agy_estado_sesion() -> EstadoCuenta {
-    let categoria = proveedores::sesion_agy(proveedores::resolver_binario("agy", None).as_deref());
-    let detalle = match categoria {
-        proveedores::NO_INSTALADO => "Antigravity no está instalado",
-        _ => "No se puede comprobar la sesión de Antigravity sin iniciar una interacción",
-    };
-    EstadoCuenta { sesion_iniciada: false, estado_sesion: categoria, detalle: detalle.into() }
-}
-
-#[cfg(target_os = "macos")]
-fn comando_terminal_agy(bin: &Path) -> Result<Command, String> {
-    let shell = citar_shell(&bin.to_string_lossy());
-    let script = format!("tell application \"Terminal\"\nactivate\ndo script {}\nend tell", citar_applescript(&shell));
-    let mut comando = Command::new("/usr/bin/osascript");
-    comando.args(["-e", &script]);
-    Ok(comando)
-}
-
-#[cfg(windows)]
-fn comando_terminal_agy(bin: &Path) -> Result<Command, String> {
-    use std::os::windows::process::CommandExt;
-    let mut comando = Command::new("cmd");
-    comando.raw_arg(argumentos_terminal_windows(bin, "")?);
-    Ok(comando)
-}
-
-#[cfg(not(any(target_os = "macos", windows)))]
-fn comando_terminal_agy(_: &Path) -> Result<Command, String> {
-    Err("Inicio de sesión en Terminal disponible solo en macOS y Windows".into())
-}
-
 #[cfg(target_os = "macos")]
 fn comando_terminal(bin: &Path, ruta: &Path) -> Result<Command, String> {
     let shell = format!(

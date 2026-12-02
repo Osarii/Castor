@@ -133,7 +133,7 @@ pub async fn design_mode(
             std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
             let dir = directory.clone();
             Some(Arc::new(Mutex::new(
-                tauri::async_runtime::spawn_blocking(move || ManagedBrowser::launch(&dir, false))
+                tauri::async_runtime::spawn_blocking(move || ManagedBrowser::launch(&dir))
                     .await
                     .map_err(|e| e.to_string())??,
             )))

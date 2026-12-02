@@ -14,15 +14,11 @@ pub struct ManagedBrowser {
 }
 
 impl ManagedBrowser {
-    pub fn launch(root: &Path, internet: bool) -> Result<Self, String> {
+    pub fn launch(root: &Path) -> Result<Self, String> {
         let directory = root.join(format!("quimera-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
         let guard = ProfileGuard(directory.canonicalize().map_err(|e| e.to_string())?);
-        let browser = if internet {
-            Browser::launch_internet(&guard.0)
-        } else {
-            Browser::launch(&guard.0)
-        }?;
+        let browser = Browser::launch(&guard.0)?;
         Ok(Self {
             _guard: guard,
             browser,

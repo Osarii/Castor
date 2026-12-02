@@ -1,24 +1,14 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
-  import { onMount } from 'svelte';
   import { enTauri, servicios } from '$lib/servicios';
   import type { Caso } from '$lib/tipos';
   import Icono from '$lib/ui/Icono.svelte';
   import SinCaso from './SinCaso.svelte';
 
   let consulta = $state('');
-  let recientes = $state<Caso[]>([]);
   let resultados = $state<Caso[] | null>(null); // null = sin búsqueda
   let error = $state<string | null>(null);
   let turno = 0;
-
-  onMount(async () => {
-    try {
-      recientes = await servicios.recientesQuimera();
-    } catch (e) {
-      error = e instanceof Error ? e.message : 'No se pudieron cargar los casos recientes.';
-    }
-  });
 
   // Búsqueda reactiva con debounce; descarta respuestas viejas si se sigue escribiendo
   $effect(() => {
@@ -49,7 +39,7 @@
     return () => clearTimeout(temporizador);
   });
 
-  const lista = $derived(resultados ?? recientes);
+  const lista = $derived(resultados ?? []);
   const formato = (n: number) => n.toFixed(2).replace('.', ',');
 </script>
 
@@ -71,7 +61,7 @@
   {:else if !lista.length}
     <div class="vacio"><span class="circ"><Icono nombre="libro" /></span><strong>La biblioteca está vacía</strong><p>Los casos se guardan aquí al cerrar un trabajo con un cliente.</p></div>
   {:else}
-    <div class="grupo-cab"><span class="lbl">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}` : 'Recientes'}</span></div>
+    <div class="grupo-cab"><span class="lbl">{`${lista.length} ${lista.length === 1 ? 'resultado' : 'resultados'}`}</span></div>
     <div class="filas filas-registros">
       {#each lista as c, i (`${c.k || c.titulo}-${i}`)}
         <div transition:suave={{ lista:lista.length }} class="fila-lista">

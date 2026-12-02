@@ -157,7 +157,7 @@
     <label>Herramienta de IA
       <select bind:value={proveedor} onchange={recordar} disabled={ocupado || aplicando || comprobando || !proveedores.length}>
         {#if !proveedores.length}<option value="">{comprobando ? 'Comprobando sesiones…' : 'No disponible'}</option>{/if}
-        {#each proveedores as p}<option value={p}>{p === 'codex' ? 'Codex · ChatGPT' : `Claude Code ${version}`}</option>{/each}
+        {#each proveedores as p}<option value={p}>{`Claude Code ${version}`}</option>{/each}
       </select>
     </label>
     <details use:plegable class="alcance"><summary>Alcance y privacidad</summary>

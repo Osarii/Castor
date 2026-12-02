@@ -31,7 +31,6 @@ export interface Servicios {
   obtenerTranscripcion(id: string): Promise<Turno[]>;
   /** Biblioteca PRIVADA del FDE. Devuelve solo casos por encima del umbral. */
   buscarCasos(consulta: string): Promise<Caso[]>;
-  recientesQuimera(): Promise<Caso[]>;
   /** Acepta una sesión pendiente y crea su proyecto en el servidor. */
   aceptarSesion(id: string): Promise<unknown>;
   /** Lista trabajos del mercado Quimera Trabajos. */

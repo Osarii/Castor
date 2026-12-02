@@ -4,7 +4,7 @@
 // y maneja errores sin dejar filas colgadas.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventoFiber, IClienteFiber } from './fiber';
-import { generarManifiestoDesdeArchivo, slugDesdeTexto } from './manifiesto';
+import { slugDesdeTexto } from './manifiesto';
 
 export type LanzamientoPuente = {
   id: string;
@@ -89,11 +89,9 @@ export function crearRepositorioSupabase(supabase: SupabaseClient): IRepositorio
 export async function procesarSiguienteLanzamiento({
   repo,
   fiber,
-  manifestPlantilla,
 }: {
   repo: IRepositorioPuente;
   fiber: IClienteFiber;
-  manifestPlantilla?: string;
 }): Promise<boolean> {
   const pendiente = await repo.buscarPendiente();
   if (!pendiente) return false;
@@ -113,20 +111,6 @@ export async function procesarSiguienteLanzamiento({
     const sessionId = await fiber.abrirSesion();
     const slug = slugDesdeTexto(`trabajo-${tomado.trabajo_id.slice(0, 8)}`);
     const proyecto = await fiber.crearProyecto(slug);
-
-    if (manifestPlantilla) {
-      try {
-        generarManifiestoDesdeArchivo(manifestPlantilla, {
-          proyectoId: proyecto.id,
-          repoPath: proyecto.repo_root,
-          baseCommit: proyecto.head,
-          objetivo: tomado.objetivo,
-          nombreTrabajo: tomado.trabajo_id,
-        });
-      } catch {
-        // En entornos sin plantilla física se procede con la misión.
-      }
-    }
 
     const run = await fiber.iniciarMision(sessionId, proyecto.id, tomado.objetivo);
     await repo.actualizarLanzamiento(tomado.id, { run_id: run.run_id });
@@ -199,13 +183,11 @@ export function iniciarCicloPuente({
   repo,
   fiber,
   intervaloMs = 5000,
-  manifestPlantilla,
   alError,
 }: {
   repo: IRepositorioPuente;
   fiber: IClienteFiber;
   intervaloMs?: number;
-  manifestPlantilla?: string;
   alError?: (err: unknown) => void;
 }): { detener: () => void } {
   let ocupado = false;
@@ -213,7 +195,7 @@ export function iniciarCicloPuente({
     if (ocupado) return;
     ocupado = true;
     try {
-      await procesarSiguienteLanzamiento({ repo, fiber, manifestPlantilla });
+      await procesarSiguienteLanzamiento({ repo, fiber });
     } catch (err) {
       alError?.(err);
     } finally {

@@ -7,10 +7,10 @@ use tauri::Manager;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
-pub enum IA { #[serde(skip_deserializing)] Codex, Claude }
+pub enum IA { Claude }
 impl IA {
-    fn nombre(self) -> &'static str { match self { Self::Codex => "codex", Self::Claude => "claude" } }
-    fn proveedor(self) -> Proveedor { match self { Self::Codex => Proveedor::Codex, Self::Claude => Proveedor::Claude } }
+    fn nombre(self) -> &'static str { match self { Self::Claude => "claude" } }
+    fn proveedor(self) -> Proveedor { match self { Self::Claude => Proveedor::Claude } }
 }
 pub(super) struct Carpeta(pub(super) PathBuf);
 impl Carpeta {
@@ -25,7 +25,6 @@ impl Carpeta {
 }
 impl Drop for Carpeta { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
 pub(super) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) -> Result<Command, String> {
-    if ia == IA::Codex { return Err("Codex no ofrece una barrera verificada para desactivar todas sus herramientas en este asistente.".into()); }
     let bin = resolver_binario(ia.nombre(), None).ok_or("Claude Code no está instalado. Instálalo por separado y vuelve a comprobar.")?;
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
     let data = std::env::var_os("ORCHESTOR_DATA_DIR").or_else(|| std::env::var_os("CASTOR_DATA_DIR")).map(PathBuf::from)
@@ -52,7 +51,6 @@ pub(super) fn configurar_consulta(cmd: &mut Command, instrucciones: &str, datos:
 }
 fn suscripcion(ia: IA, s: &str) -> bool {
     match ia {
-        IA::Codex => s.to_ascii_lowercase().contains("logged in using chatgpt"),
         IA::Claude => serde_json::from_str::<serde_json::Value>(s).ok().is_some_and(|v| v["loggedIn"] == true && v["authMethod"] == "claude.ai"),
     }
 }

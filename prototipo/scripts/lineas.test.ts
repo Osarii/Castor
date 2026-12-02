@@ -6,11 +6,10 @@ import { archivosCodigo } from './lineas';
 
 test('revisa interfaz y todos los crates pedidos sin recorrer target ni enlaces', async () => {
   const raiz = await mkdtemp(join(tmpdir(), 'quimera-lineas-'));
-  const incluidos = ['src/vista.svelte', 'src/modelo.ts', 'src-tauri/build.rs',
-    'src-tauri/src/lib.rs', 'fiber-rs/src/modulo/tests.rs', 'servidor-rs/src/lib.rs',
-    'puente/src/lib.rs', 'puente-windows/src/lib.rs', 'puente-nuevo/tests/contrato.rs'];
+  const incluidos = ['src/vista.svelte', 'src/modelo.ts', 'puente/main.ts', 'puente/ciclo.ts',
+    'src-tauri/build.rs', 'src-tauri/src/lib.rs', 'fiber-rs/src/modulo/tests.rs', 'servidor-rs/src/lib.rs'];
   const excluidos = ['fiber-rs/target/debug/generado.rs', 'src-tauri/src/target/generado.rs',
-    'otro/src/lib.rs', 'puente/main.ts'];
+    'otro/src/lib.rs', 'puente-windows/src/lib.rs'];
   try {
     for (const ruta of [...incluidos, ...excluidos]) {
       await mkdir(join(raiz, ruta, '..'), { recursive: true });

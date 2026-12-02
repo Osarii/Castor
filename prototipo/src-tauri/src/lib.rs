@@ -19,9 +19,7 @@ mod asistente_acciones;
 mod asistente_proceso;
 mod cuentas_codex;
 mod consumo;
-mod limites_codex;
 mod cuotas;
-mod uso_ia;
 mod config_agentes;
 pub mod escucha;
 mod fiber;
@@ -119,14 +117,9 @@ pub fn run() {
             cuentas_codex::cuentas_agente_elegir,
             cuentas_codex::cuentas_agente_eliminar,
             cuentas_codex::cuentas_agente_iniciar_sesion,
-            cuentas_codex::agy_iniciar_sesion,
-            cuentas_codex::agy_estado_sesion,
             consumo::listar_consumo,
-            limites_codex::limites_codex,
             cuotas::cuotas_cuentas,
             cuotas::cuota_cuenta,
-            uso_ia::uso_claude,
-            uso_ia::uso_antigravity,
             config_agentes::claude_llavero,
             config_agentes::guardar_claude_llavero,
             config_agentes::sistema_macos,
@@ -140,7 +133,6 @@ pub fn run() {
             quimera::comandos::listar_reuniones,
             quimera::comandos::obtener_transcripcion,
             quimera::comandos::buscar_casos,
-            quimera::comandos::recientes_quimera,
             quimera::comandos::guardar_token,
             quimera::comandos::borrar_token,
             quimera::comandos::estado_conexion,
@@ -174,7 +166,6 @@ pub fn run() {
             design::design_mode,
             vista_cambios::diff_lineas,
             vista_cambios::resumen_actividad,
-            vista_cambios::churn_cuadros,
             vista_fases::git_head,
             preparacion::preparacion_estado,
             preparacion::preparacion_aprobar,

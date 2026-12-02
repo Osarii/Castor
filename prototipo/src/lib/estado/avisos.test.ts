@@ -43,7 +43,6 @@ function crearDobleAvisos(): Servicios {
     async listarReuniones() { return []; },
     async obtenerTranscripcion() { return []; },
     async buscarCasos() { return []; },
-    async recientesQuimera() { return []; },
     async aceptarSesion() { return {}; },
     async listarTrabajos() { return []; },
     async obtenerPerfilFde() { throw new Error('no usado'); },

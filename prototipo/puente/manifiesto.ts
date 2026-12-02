@@ -1,5 +1,4 @@
 // Generador de manifiestos de misión para Fiber a partir de la plantilla E2E_MANIFEST_006.
-import { readFileSync } from 'node:fs';
 
 export const MAX_OBJETIVO_MANIFIESTO = 1200;
 
@@ -94,14 +93,4 @@ export function generarManifiestoDesdeObjeto(
   copia.authorized_files = [...archivosCodex, ...archivosAntigravity];
 
   return copia;
-}
-
-/** Carga la plantilla JSON desde disco y genera el manifiesto del lanzamiento. */
-export function generarManifiestoDesdeArchivo(
-  rutaPlantilla: string,
-  params: ParametrosManifiesto
-): ManifiestoMision {
-  const contenido = readFileSync(rutaPlantilla, 'utf8');
-  const plantilla = JSON.parse(contenido) as Record<string, unknown>;
-  return generarManifiestoDesdeObjeto(plantilla, params);
 }
