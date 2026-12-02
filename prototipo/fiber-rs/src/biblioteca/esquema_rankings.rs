@@ -223,6 +223,18 @@ fn parsear_componentes_empresa(valor: Option<&Value>) -> Result<(Vec<String>, Op
     }
 }
 
+fn ruta_tendencia(m: &serde_json::Map<String, Value>) -> Result<String, String> {
+    if let Some(path) = campo_texto_opcional(m, "path", 240)? {
+        return validar_ruta_relativa(&path);
+    }
+    // La fuente publica categoría y nombre, sin path; no se usan como URL de descarga.
+    let categoria = campo_texto_opcional(m, "category", 80)?
+        .ok_or("BIBLIOTECA_FORMATO: tendencia sin path ni categoría")?;
+    let nombre = campo_texto_opcional(m, "name", 160)?
+        .ok_or("BIBLIOTECA_FORMATO: tendencia sin nombre")?;
+    validar_ruta_relativa(&format!("{categoria}/{nombre}"))
+}
+
 pub fn parsear_tendencias(bytes: &[u8]) -> Result<DatosTendencias, String> {
     let raiz: Value = serde_json::from_slice(bytes)
         .map_err(|_| "BIBLIOTECA_FORMATO: trending-data.json no es un JSON válido".to_string())?;
@@ -254,10 +266,7 @@ pub fn parsear_tendencias(bytes: &[u8]) -> Result<DatosTendencias, String> {
                 .ok_or("BIBLIOTECA_FORMATO: entrada de tendencia inválida")?;
             let name = campo_texto_opcional(m, "name", 160)?
                 .ok_or("BIBLIOTECA_FORMATO: falta name en tendencia")?;
-            let path = validar_ruta_relativa(
-                &campo_texto_opcional(m, "path", 240)?
-                    .ok_or("BIBLIOTECA_FORMATO: falta path en tendencia")?,
-            )?;
+            let path = ruta_tendencia(m)?;
             let id = campo_texto_opcional(m, "id", 160)?;
             let tipo = match campo_texto_opcional(m, "type", 40)? {
                 Some(rt) => Some(
@@ -271,7 +280,7 @@ pub fn parsear_tendencias(bytes: &[u8]) -> Result<DatosTendencias, String> {
                 }
                 None => id
                     .as_deref()
-                    .and_then(|raw| raw.split_once('/'))
+                    .and_then(|raw| raw.split_once('/').or_else(|| raw.split_once('-')))
                     .and_then(|(prefijo, _)| TipoElemento::desde_clave(prefijo))
                     .map(|t| t.clave().to_string()),
             };
@@ -309,10 +318,7 @@ pub fn parsear_tendencias(bytes: &[u8]) -> Result<DatosTendencias, String> {
                     .to_string();
                 let name = campo_texto_opcional(m, "name", 160)?
                     .ok_or("BIBLIOTECA_FORMATO: falta name en rising")?;
-                let path = validar_ruta_relativa(
-                    &campo_texto_opcional(m, "path", 240)?
-                        .ok_or("BIBLIOTECA_FORMATO: falta path en rising")?,
-                )?;
+                let path = ruta_tendencia(m)?;
                 rising.push(EntradaEnSubida {
                     tipo,
                     name,
@@ -358,10 +364,14 @@ pub fn parsear_empresas(bytes: &[u8]) -> Result<DatosEmpresas, String> {
         }
         let name = campo_texto_opcional(m, "name", 120)?
             .ok_or("BIBLIOTECA_FORMATO: falta name de empresa")?;
-        let official = match m.get("official") {
-            None | Some(Value::Null) => false,
-            Some(Value::Bool(b)) => *b,
-            Some(_) => return Err("BIBLIOTECA_FORMATO: 'official' debe ser booleano".into()),
+        let (official, componentes_oficiales) = match m.get("official") {
+            None | Some(Value::Null) => (false, None),
+            Some(Value::Bool(b)) => (*b, None),
+            Some(Value::Number(n)) => {
+                let cantidad = n.as_u64().ok_or("BIBLIOTECA_FORMATO: conteo 'official' inválido")?;
+                (cantidad > 0, Some(cantidad))
+            }
+            Some(_) => return Err("BIBLIOTECA_FORMATO: 'official' debe ser booleano o conteo".into()),
         };
         let website = match campo_texto_opcional(m, "website", 240)? {
             Some(w) => Some(validar_url_web_segura(&w)?),
@@ -372,6 +382,11 @@ pub fn parsear_empresas(bytes: &[u8]) -> Result<DatosEmpresas, String> {
             None => None,
         };
         let (components, total_componentes) = parsear_componentes_empresa(m.get("components"))?;
+        let componentes_comunidad = match (componentes_oficiales, total_componentes) {
+            (Some(oficiales), Some(total)) => Some(total.checked_sub(oficiales)
+                .ok_or("BIBLIOTECA_FORMATO: hay más oficiales que componentes")?),
+            _ => None,
+        };
         let mut counts = BTreeMap::new();
         match m.get("counts") {
             None | Some(Value::Null) => {}
@@ -397,6 +412,8 @@ pub fn parsear_empresas(bytes: &[u8]) -> Result<DatosEmpresas, String> {
             components,
             total_componentes,
             official,
+            componentes_oficiales,
+            componentes_comunidad,
             installs: campo_u64_opcional(m, "installs")?,
             counts,
             last_added: campo_texto_opcional(m, "lastAdded", 64)?,

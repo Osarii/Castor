@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import { filtrar, type Nota } from './modelo';
+import { filtrar, repositorioProyecto, type Nota } from './modelo';
+test('no analiza un contexto de chat sin proyecto vigente y conserva la carpeta del proyecto', () => {
+  expect(repositorioProyecto(undefined, '/proyecto-eliminado')).toBe('');
+  expect(repositorioProyecto({ repo: '/actual' }, '/anterior')).toBe('/actual');
+  expect(repositorioProyecto({}, '/local')).toBe('/local');
+  expect(repositorioProyecto({})).toBe('');
+});
 test('filtra por tipo, texto, tarea y archivo sin cambiar el orden guardado', () => {
   const notas: Nota[] = [
     { id: '1', tipo: 'avance', texto: 'Cambio local', tarea: 'tarea-uno', archivos: ['src/panel.ts'] },

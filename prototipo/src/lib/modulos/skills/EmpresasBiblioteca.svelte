@@ -153,7 +153,7 @@
   );
   const resumenExtra = $derived.by(() => {
     if (!respuesta) return '';
-    return `${respuesta.totalEmpresas.toLocaleString('es')} empresas (${respuesta.totalOficiales.toLocaleString('es')} oficiales · ${respuesta.totalComunidad.toLocaleString('es')} comunidad)`;
+    return `${respuesta.totalEmpresas.toLocaleString('es')} empresas (${respuesta.totalOficiales.toLocaleString('es')} con oficiales · ${respuesta.totalComunidad.toLocaleString('es')} con comunidad; pueden coincidir)`;
   });
   const falloSinRed = $derived(error !== '' && esErrorSinConexion(error, sinConexion));
 
@@ -292,7 +292,7 @@
           Sin empresas para los filtros actuales.
         {:else}
           Mostrando {filtradas.length.toLocaleString('es')} de {respuesta.totalEmpresas.toLocaleString('es')} empresas.
-          Se distingue entre colecciones oficiales y de la comunidad, sin logotipos externos.
+          Se distingue el contenido oficial del de la comunidad. Una empresa puede incluir ambos.
         {/if}
       </p>
       {#if cargando}
@@ -319,7 +319,7 @@
         {:else if mostrarPorSecciones}
           <div class="grupo-empresas">
             <div class="grupo-cabecera">
-              <h3>Colecciones oficiales</h3>
+              <h3>Con contenido oficial</h3>
               <span class="pil trabajando">{agrupadas.oficiales.length}</span>
             </div>
             {@render listaEmpresas(agrupadas.oficiales)}

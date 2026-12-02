@@ -27,6 +27,8 @@ mod aportes_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod formato_tester_tests;
+#[cfg(test)]
 mod rankings_tests;
 #[cfg(test)]
 mod instalacion_tests;

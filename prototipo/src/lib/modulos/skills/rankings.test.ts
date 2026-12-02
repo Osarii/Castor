@@ -211,6 +211,16 @@ test('cubre las cuatro listas de ranking, métricas, crecimiento y metadatos de 
   expect(porSubida[0].path).toBe('team/frontend');
 });
 
+test('el conteo oficial distingue colecciones mixtas y permite el filtro comunidad', () => {
+  const mixta = { ...empresaOficial, official: true, componentesOficiales: 1, componentesComunidad: 28 };
+  expect(insigniaOrigenEmpresa(true, 1, 28).etiqueta).toBe('Oficiales y comunidad');
+  expect(insigniaOrigenEmpresa(true, 1, 28).detalle).toContain('no a toda la colección');
+  expect(filtrarYOrdenarEmpresas([mixta], { origen: 'comunidad' })).toHaveLength(1);
+  expect(filtrarYOrdenarEmpresas([mixta], { origen: 'oficial' })).toHaveLength(1);
+  expect(validarRespuestaEmpresas({ ...respuestaEmpresasEjemplo, items: [mixta] }).items[0].componentesComunidad).toBe(28);
+  expect(() => validarRespuestaEmpresas({ ...respuestaEmpresasEjemplo, items: [{ ...mixta, componentesOficiales: -1 }] })).toThrow();
+});
+
 test('distingue empresas oficiales y comunidad, filtra y nunca inventa componentes', () => {
   expect(insigniaOrigenEmpresa(true)).toMatchObject({ clase: 'trabajando', etiqueta: 'Oficial' });
   expect(insigniaOrigenEmpresa(false)).toMatchObject({ clase: 'hecha', etiqueta: 'Comunidad' });

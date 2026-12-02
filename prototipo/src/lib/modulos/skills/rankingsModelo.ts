@@ -81,6 +81,8 @@ export type ResumenEmpresa = {
   github: string | null;
   githubUrl: string | null;
   official: boolean;
+  componentesOficiales?: number | null;
+  componentesComunidad?: number | null;
   origen: OrigenEmpresa;
   installs: number;
   counts: Record<string, number>;
@@ -313,7 +315,14 @@ export function metricaPrincipalRanking(
   }
 }
 
-export function insigniaOrigenEmpresa(official: boolean): InsigniaOrigenEmpresa {
+export function insigniaOrigenEmpresa(official: boolean, oficiales?: number | null, comunidad?: number | null): InsigniaOrigenEmpresa {
+  if (oficiales !== undefined && oficiales !== null) {
+    return {
+      clase: official ? 'trabajando' : 'hecha',
+      etiqueta: comunidad ? 'Oficiales y comunidad' : official ? 'Incluye oficiales' : 'Comunidad',
+      detalle: `${formatearNumero(oficiales)} componentes oficiales${comunidad !== undefined && comunidad !== null ? ` y ${formatearNumero(comunidad)} de la comunidad` : '; resto sin atribución disponible'}. El origen corresponde a los componentes, no a toda la colección.`,
+    };
+  }
   if (official) {
     return {
       clase: 'trabajando',
@@ -416,7 +425,7 @@ export function filtrarYOrdenarEmpresas(
 
   const lista = empresas.filter(emp => {
     if (origen === 'oficial' && !emp.official) return false;
-    if (origen === 'comunidad' && emp.official) return false;
+    if (origen === 'comunidad' && emp.official && !emp.componentesComunidad) return false;
     if (palabras.length === 0) return true;
     const base = `${emp.name} ${emp.slug} ${emp.description}`.toLowerCase();
     return palabras.every(p => base.includes(p));
@@ -514,6 +523,7 @@ function esResumenEmpresa(valor: unknown): valor is ResumenEmpresa {
     typeof valor.name === 'string' &&
     typeof valor.description === 'string' &&
     typeof valor.official === 'boolean' &&
+    [valor.componentesOficiales, valor.componentesComunidad].every(n => n === undefined || n === null || (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0)) &&
     (valor.origen === 'oficial' || valor.origen === 'comunidad') &&
     typeof valor.installs === 'number' &&
     Number.isFinite(valor.installs) &&

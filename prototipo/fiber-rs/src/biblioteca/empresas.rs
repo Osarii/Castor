@@ -41,6 +41,8 @@ pub struct ResumenEmpresa {
     pub github: Option<String>,
     pub github_url: Option<String>,
     pub official: bool,
+    pub componentes_oficiales: Option<u64>,
+    pub componentes_comunidad: Option<u64>,
     pub origen: String,
     pub installs: u64,
     pub counts: BTreeMap<String, u64>,
@@ -179,6 +181,8 @@ fn construir_resumen(
         github: empresa.github.clone(),
         github_url: github_url_empresa(empresa.github.as_deref()),
         official: empresa.official,
+        componentes_oficiales: empresa.componentes_oficiales,
+        componentes_comunidad: empresa.componentes_comunidad,
         origen: if empresa.official { "oficial" } else { "comunidad" }.into(),
         installs: empresa.installs,
         counts: empresa.counts.clone(),
@@ -248,7 +252,8 @@ pub fn consultar_empresas(
 
     let total_empresas = datos.companies.len();
     let total_oficiales = datos.companies.iter().filter(|e| e.official).count();
-    let total_comunidad = total_empresas.saturating_sub(total_oficiales);
+    let total_comunidad = datos.companies.iter()
+        .filter(|e| !e.official || e.componentes_comunidad.is_some_and(|n| n > 0)).count();
     let indice = catalogo.map(IndiceEmpresaCatalogo::construir);
 
     let mut filtradas: Vec<ResumenEmpresa> = datos
@@ -256,7 +261,7 @@ pub fn consultar_empresas(
         .iter()
         .filter(|e| match origen {
             "oficial" => e.official,
-            "comunidad" => !e.official,
+            "comunidad" => !e.official || e.componentes_comunidad.is_some_and(|n| n > 0),
             _ => true,
         })
         .filter(|e| coincide_texto_empresa(e, &palabras))

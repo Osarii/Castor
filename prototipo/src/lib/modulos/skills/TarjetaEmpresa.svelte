@@ -21,7 +21,7 @@
     alSeleccionar: (slug: string) => void;
   } = $props();
 
-  const origenInfo = $derived(insigniaOrigenEmpresa(empresa.official));
+  const origenInfo = $derived(insigniaOrigenEmpresa(empresa.official, empresa.componentesOficiales, empresa.componentesComunidad));
   const conteos = $derived(resumenConteosEmpresa(empresa.counts));
   const estadoComp = $derived(
     mensajeComponentesEmpresa(

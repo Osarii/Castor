@@ -8,6 +8,7 @@ import { guardarContextoLocal, seleccionarChatProyecto } from './chats.svelte';
 import { irProyecto } from './navegacion.svelte';
 import { reuniones, cargarReuniones } from './reuniones.svelte';
 import { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
+import { conPlazo } from '$lib/util/conPlazo';
 
 export { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
 
@@ -49,34 +50,42 @@ export async function enlazarProyectoConTrabajo(proyectoId: string, trabajoId: s
   }
 }
 
+let cargaProyectos = 0;
 export async function cargarProyectos(): Promise<boolean> {
+  const carga = ++cargaProyectos;
   const usuario = authFde.usuario;
+  const vigente = () => carga === cargaProyectos && usuario === authFde.usuario;
   proyectos.cargando = true;
   proyectos.error = null;
   let falloPrevio = false;
 
   try {
-    await cargarDispositivos();
-    if (usuario !== authFde.usuario) return false;
-  } catch (err) {
-    if (usuario !== authFde.usuario) return false;
-    proyectos.error = normalizarErrorServidor(err);
-    falloPrevio = true;
-  }
+    try {
+      await conPlazo(cargarDispositivos(), 'Sin respuesta al cargar dispositivos. Reintenta.');
+      if (!vigente()) return false;
+    } catch (err) {
+      if (!vigente()) return false;
+      proyectos.error = normalizarErrorServidor(err);
+      falloPrevio = true;
+    }
 
-  if (dispositivos.error) {
-    proyectos.error = normalizarErrorServidor(dispositivos.error);
-    falloPrevio = true;
-  }
+    if (dispositivos.error) {
+      proyectos.error = normalizarErrorServidor(dispositivos.error);
+      falloPrevio = true;
+    }
 
-  try {
-    const [lista, prop] = await Promise.all([
+    const [lista, prop] = await conPlazo(Promise.all([
       servicios.listarProyectos(),
       servicios.propuestaPendiente().catch(() => null),
-    ]);
-    if (usuario !== authFde.usuario) return false;
-    const enlaces = await cargarEnlacesProyecto().catch(() => ({}) as Record<string, string>);
-    if (usuario !== authFde.usuario) return false;
+    ]), 'Sin respuesta al cargar proyectos. Reintenta.');
+    if (!vigente()) return false;
+    const enlaces = await conPlazo(cargarEnlacesProyecto(), 'Sin respuesta al cargar enlaces. Reintenta.')
+      .catch(err => {
+        if (vigente()) proyectos.error = normalizarErrorServidor(err);
+        falloPrevio = true;
+        return {} as Record<string, string>;
+      });
+    if (!vigente()) return false;
     proyectos.lista = aplicarEnlaces(lista, enlaces);
     if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
       propuesta.datos = prop;
@@ -86,12 +95,12 @@ export async function cargarProyectos(): Promise<boolean> {
     }
     return !falloPrevio;
   } catch (err) {
-    if (usuario !== authFde.usuario) return false;
+    if (!vigente()) return false;
     proyectos.error = normalizarErrorServidor(err);
     proyectos.lista = [];
     return false;
   } finally {
-    if (usuario === authFde.usuario) {
+    if (carga === cargaProyectos) {
       proyectos.cargado = true;
       proyectos.cargando = false;
     }

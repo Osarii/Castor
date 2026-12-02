@@ -14,7 +14,62 @@ cuotas, fondos, sincronización, publicación ni operaciones Git de escritura.
 No se pulsaron botones «Actualizar» ni sus variantes. Los errores son evidencia
 de esta sesión, no una determinación de su causa interna o del estado del servidor remoto.
 
-## Errores observados
+## Estado de las correcciones · Persona A · 1 de diciembre de 2026
+
+Se revisó el código desde un árbol limpio. Las correcciones conservan los
+comandos existentes, límites, respaldo GitHub y carga diferida; no activan
+funciones ni usan servicios de cuenta. No se tocaron carpetas de B.
+
+| Error | Estado y evidencia local |
+| --- | --- |
+| QA-01 | **Corregido en código y probado.** `parsear_catalogo` exigía texto para `plugins[].source`, pero el generador público publica un objeto con `repo`, `path` y `commit`. Se conserva el contrato de presentación: se muestra `repo` como origen declarado, sin ejecutar ni descargar desde esos metadatos. Prueba de objeto válido, repositorio de tipo inválido y objeto incompleto. |
+| QA-02 | **Corregido en código y probado.** El parser exigía `path` donde la fuente publica categoría/nombre e identificadores como `skill-frontend-design`. Se construye la referencia relativa validada y se reconoce el prefijo singular; `path` explícito sigue teniendo prioridad y debe ser seguro. La prueba recorre las cuatro consultas, su identificación y licencia del catálogo; rechaza rutas y tipos inválidos. No se inventa una lista «En subida» si la fuente no la publica. |
+| QA-03 | **Compatibilidad corregida y probada; pendiente confirmar con el JSON de la sesión QA.** Se admite `official` como conteo no negativo además del booleano anterior. Si `components` declara un total, se conserva cuántos son oficiales y cuántos de comunidad; la empresa mixta aparece en ambos filtros y se identifica en tarjeta/detalle. Se rechazan negativos, fracciones, texto y conteos mayores que el total. El sitio público confirma que una empresa agrupa ambos orígenes, pero `companies.json` no fue accesible con el lector web: no se afirma haber reproducido su respuesta completa actual. |
+| QA-04 | **Defectos reales corregidos y probados; causa exacta de la sesión QA no confirmada.** Había esperas sin cota en dispositivos, proyectos/propuesta y enlaces, y un retorno por cambio de sesión fuera de `finally`. Se reutiliza `conPlazo` (15 s por etapa), se finaliza el estado y se descartan respuestas anteriores. Enlaces fallidos conservan la lista obtenida y muestran error. Las pruebas aíslan las cuatro esperas y verifican recuperación, salida de sesión y cargas superpuestas, sin tocar red. No se consultaron proyectos reales. |
+| QA-05 | **Corregido en código y probado.** El panel resolvía una carpeta del chat aun sin proyecto vigente. Ahora solo monta secciones por repositorio si el proyecto existe en la lista; descarta IDs de selección obsoletos y presenta nombre/ruta antes de los controles. Se mantiene la carpeta local guardada en el chat cuando su proyecto sí existe. Cupos conserva su alcance por PC. |
+
+Regresiones nuevas: `biblioteca/formato_tester_tests.rs`,
+`estado/proyectosCarga.test.ts`, `cerebro/modelo.test.ts` y
+`skills/rankings.test.ts`. Las pruebas de carga ejecutan la función de
+producción con lecturas aisladas y plazos cortos; no reemplazan servicios en
+la app. Los ejemplos de pruebas no se presentan como datos del catálogo.
+
+Fuentes públicas leídas, sin copiar su implementación:
+[generador del catálogo](https://raw.githubusercontent.com/davila7/claude-code-templates/main/scripts/generate_components_json.py),
+[tendencias publicadas](https://raw.githubusercontent.com/davila7/claude-code-templates/main/docs/trending-data.json) y
+[listado de empresas](https://app.aitmpl.com/companies/).
+El lector devuelve versiones cacheadas: no equivalen a capturar la respuesta
+de la app probada por el tester.
+
+La aprobación funcional completa sigue pendiente de repetir el recorrido en
+Tauri/WebKit y confirmar QA-03 con su respuesta remota. Los «Listo cuando»
+que requerían agentes, instalaciones o servicios reales siguen sin certificarse.
+
+### Comprobaciones tras las correcciones
+
+- `bun test src`: **648 correctas, 0 fallos**, 137 archivos.
+- `bun run check`: **0 errores, 0 avisos**, 794 archivos; máximo 902 líneas.
+- `bun run build` y `bun run build:movil`: correctos. Cerebro/Skills siguen
+  en fragmentos diferidos; no se reemplazaron estilos ni tokens.
+- Biblioteca de Fiber: **31 correctas**, incluidas las tres regresiones nuevas.
+- Fiber completo: **392 correctas, 13 fallos, 2 ignoradas anteriores**. Los
+  fallos requieren listeners o `sandbox-exec` denegados por el entorno;
+  coinciden con los casos documentados previamente en `cerebro.md`. La prueba
+  API repetida sola falla antes de la misión con `API_BIND_FAILED: Operation
+  not permitted`. No se omitieron ni debilitaron pruebas para ponerlas verdes.
+- Integraciones Fiber (`cargo test --offline --manifest-path fiber-rs/Cargo.toml
+  --test '*'`): **71 correctas** en nueve suites.
+- Tauri completo: **113 correctas, 7 fallos** al abrir listeners locales
+  (`Operation not permitted`), coincidentes con la limitación ya documentada.
+- `git diff --check`: correcto. No se instalaron dependencias, descargaron
+  paquetes, ejecutaron agentes reales ni hicieron operaciones Git de escritura.
+
+No se comprobó la app renderizada en WebKit, Windows/Android físico ni tiempos
+de arranque, memoria, tamaño de binario o FPS. Los builds no certifican esas
+métricas. No se usaron Node, Playwright, Chromium ni Electron; no se modificó
+`CARGO_TARGET_DIR`, configuración privada, llaveros o servicios de cuenta.
+
+## Errores observados por el tester
 
 ### QA-01 · Alta · Catálogo completo inutilizable en todas las categorías
 

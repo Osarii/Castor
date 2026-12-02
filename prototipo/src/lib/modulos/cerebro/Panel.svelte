@@ -2,10 +2,11 @@
   import { proyectos, chats, nav } from "$lib/estado";
   import Seccion from "./Seccion.svelte";
   import "./cerebro.css";
+  import { repositorioProyecto } from "./modelo";
   let elegido = $state("");
-  const id = $derived(elegido || nav.proyecto || proyectos.lista[0]?.id || "");
+  const id = $derived([elegido, nav.proyecto].find(id => proyectos.lista.some(p => p.id === id)) || proyectos.lista[0]?.id || "");
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
-  const repo = $derived(proyecto?.repo || chats.contextos[id]?.repo || "");
+  const repo = $derived(repositorioProyecto(proyecto, chats.contextos[id]?.repo));
 </script>
 <section class="cerebro-panel" aria-label="Cerebro">
   <header><h2>Cerebro</h2><p>Preguntas, memoria y comprobaciones del trabajo de los agentes.</p></header>
@@ -15,6 +16,7 @@
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
   </label>
+  {#if proyecto && repo}<p class="ayuda">{proyecto.nombre} · {repo}</p>{/if}
   <p class="ayuda">Abre solo lo que necesites. Las secciones cerradas no consultan datos; los análisis se ejecutan al pedirlos.</p>
   {#if repo}{#key repo}
     <Seccion titulo="Preguntas pendientes" descripcion="Responde al agente para que pueda continuar." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Preguntas })} />

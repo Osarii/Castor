@@ -209,6 +209,10 @@ pub struct EmpresaCatalogo {
     #[serde(default)]
     pub total_componentes: Option<u64>,
     pub official: bool,
+    #[serde(default)]
+    pub componentes_oficiales: Option<u64>,
+    #[serde(default)]
+    pub componentes_comunidad: Option<u64>,
     pub installs: u64,
     pub counts: BTreeMap<String, u64>,
     pub last_added: Option<String>,
@@ -449,7 +453,13 @@ pub fn parsear_catalogo(bytes: &[u8]) -> Result<CatalogoValidado, String> {
                 None
             };
             let source = if tipo == TipoElemento::Plugins {
-                campo_texto_opcional(item, "source", 200)?
+                match item.get("source") {
+                    Some(Value::Object(origen)) => Some(
+                        campo_texto_opcional(origen, "repo", 200)?
+                            .ok_or("BIBLIOTECA_FORMATO: source del plugin sin repo")?,
+                    ),
+                    _ => campo_texto_opcional(item, "source", 200)?,
+                }
             } else {
                 None
             };

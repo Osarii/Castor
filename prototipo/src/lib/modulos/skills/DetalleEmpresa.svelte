@@ -45,7 +45,7 @@
   let errorEnlace = $state('');
 
   const empresa = $derived(detalle?.empresa ?? null);
-  const insigniaOrigen = $derived(empresa ? insigniaOrigenEmpresa(empresa.official) : null);
+  const insigniaOrigen = $derived(empresa ? insigniaOrigenEmpresa(empresa.official, empresa.componentesOficiales, empresa.componentesComunidad) : null);
   const metadatos = $derived(detalle ? resumirFuenteFecha(detalle) : null);
   const conteos = $derived(empresa ? resumenConteosEmpresa(empresa.counts) : []);
   const estadoComponentes = $derived(

@@ -1,5 +1,52 @@
 # Cerebro · punto de conexión
 
+## Corrección del informe del tester (1 de diciembre de 2026)
+
+Se corrigieron los cinco casos contrastables del informe; su estado, evidencia
+y límites se mantienen en [errores-tester.md](errores-tester.md). QA-03 tiene
+compatibilidad probada para conteos oficiales, pendiente confirmar el JSON
+completo de aquella sesión, que el lector web no pudo obtener. QA-04 no tiene
+una traza que determine cuál de las esperas quedó pendiente en la app.
+
+- Biblioteca adapta metadatos `source` de plugins y referencias de tendencias
+  sin `path`, conservando validaciones, seguridad, límites y respaldo. Los
+  conteos oficiales no convierten una colección mixta en enteramente oficial:
+  tarjetas, detalle y filtros conservan esa distinción. Los campos opcionales
+  nuevos de empresas aceptan cachés anteriores; no se cambian contratos de
+  `contratos/`, permisos de instalación ni configuración de agentes.
+- Cerebro solo acepta carpetas de proyectos presentes en la lista. Descarta
+  selecciones obsoletas y muestra nombre/ruta antes de permitir análisis; no
+  hay consultas adicionales. Cupos continúa disponible por PC.
+- **Enganche compartido mínimo avisado:** `src/lib/estado/proyectos.svelte.ts`
+  y su prueba nueva `proyectosCarga.test.ts`. Se acotan las lecturas existentes
+  con el helper `conPlazo`, se incluye la espera de dispositivos en `finally`
+  y se impide que una carga anterior sustituya otra nueva. No cambia la firma
+  `cargarProyectos(): Promise<boolean>`, los servicios ni la navegación. Si falla
+  el enlace opcional se conservan proyectos y se expone el error recuperable.
+  No se tocó `App.svelte`, ningún archivo de B ni el transporte de cuenta.
+- No hay nueva inicialización de Biblioteca/Cerebro ni activación por defecto.
+  La carga compartida conserva las mismas llamadas: únicamente crea un plazo
+  temporal durante cada espera existente y lo libera al terminar. Se reutiliza
+  un helper ya instalado; no se agregaron dependencias, sondeos ni cachés.
+  El helper no cancela IPC/red: el retorno tardío de proyectos/enlaces se
+  descarta y no escribe estado. Dispositivos conserva su protección de sesión.
+- Las regresiones de Biblioteca recorren consultas puras que ya consume el
+  comando Tauri; sus servicios y acciones no precisaron cambios. No se
+  duplicaron parsers en la interfaz ni se modificó el motor de misiones.
+
+Decisión nocturna: conservar el error ante metadatos inválidos, sin aceptar
+cualquier tipo ni adivinar URLs, componentes, cifras o permisos. No se ejecutan
+instaladores externos ni se contactan servicios de cuenta. No se declara
+superada la QA interactiva, ni los límites previos de A8/L4/L5.
+
+Verificación: Bun **648 correctas**, check **0 errores/avisos**, builds de
+escritorio/móvil correctos, Biblioteca **31 correctas** e integraciones Fiber
+**71 correctas**. Fiber completo: **392 correctas, 13 fallos por permisos,
+2 ignoradas**; Tauri: **113 correctas, 7 fallos de listeners denegados**.
+La repetición aislada de API vuelve a fallar al enlazar el puerto. Detalle y
+límites en el informe del tester; no se midieron rendimiento ni hardware.
+
+
 ## Optimización y pulido (1 de diciembre de 2026)
 
 Se revisó y continuó la implementación recibida (`09698f33`). Esta ronda solo
