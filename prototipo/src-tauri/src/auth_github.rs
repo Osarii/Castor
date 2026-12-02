@@ -255,13 +255,34 @@ async fn esperar(listener: TcpListener, id: &str, cancelar: CancellationToken, i
         let (estado, tipo, mensaje) = if puente {
             ("200 OK", "text/html", format!("<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Volver a Quimera</title><p>Volviendo a Quimera…</p><script nonce=\"{id}\">location.replace(location.pathname+location.search+'&error=oauth_error')</script><noscript>Habilita JavaScript o cancela el intento en Quimera.</noscript></html>"))
         } else if resultado.is_some() {
-            ("200 OK", "text/plain", "Retorno recibido. Puedes volver a Quimera para ver el resultado y cerrar esta pestaña.".to_string())
-        } else { ("400 Bad Request", "text/plain", "Retorno no válido. Vuelve a Quimera e intenta de nuevo.".to_string()) };
-        let respuesta = format!("HTTP/1.1 {estado}\r\nContent-Type: {tipo}; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'nonce-{id}'; base-uri 'none'\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{mensaje}", mensaje.len());
+            ("200 OK", "text/html", pagina_retorno(id, true))
+        } else { ("400 Bad Request", "text/html", pagina_retorno(id, false)) };
+        let respuesta = format!("HTTP/1.1 {estado}\r\nContent-Type: {tipo}; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'nonce-{id}'; style-src 'nonce-{id}'; base-uri 'none'\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{mensaje}", mensaje.len());
         escribir_todo(&mut stream, respuesta.as_bytes()).await;
         if cancelar.is_cancelled() { return Err("Acceso cancelado.".into()); }
         if let Some(resultado) = resultado { return resultado; }
     }
+}
+
+/// Página que ve la persona en el navegador al volver de GitHub. El estilo y el script llevan el `nonce` del intento
+/// porque la política de seguridad de la respuesta no permite nada más.
+fn pagina_retorno(nonce: &str, correcto: bool) -> String {
+    let (titulo, texto, marca) = if correcto {
+        ("Listo, ya iniciaste sesión", "Puedes cerrar esta pestaña y volver a Quimera.", "\u{2713}")
+    } else {
+        ("No se pudo completar", "Vuelve a Quimera e intenta de nuevo.", "!")
+    };
+    let cierre = if correcto { format!("<script nonce=\"{nonce}\">setTimeout(function(){{window.close()}},1500)</script>") } else { String::new() };
+    format!(
+        "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>Quimera</title><style nonce=\"{nonce}\">\
+body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#111113;color:#f2f2f3;font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}}\
+main{{max-width:26rem;padding:2rem;text-align:center}}\
+.sello{{width:58px;height:58px;border-radius:50%;background:#e5484d;color:#111113;display:grid;place-items:center;margin:0 auto 1.1rem;font-size:30px;font-weight:700}}\
+.marca{{font-weight:800;letter-spacing:.02em;color:#e5484d;font-size:1.1rem}}\
+h1{{font-size:1.55rem;margin:.35rem 0 .6rem}}p{{color:#a9a9b0;margin:.3rem 0}}</style>\
+<main><div class=\"sello\">{marca}</div><div class=\"marca\">Quimera</div><h1>{titulo}</h1><p>{texto}</p></main>{cierre}</html>"
+    )
 }
 
 #[cfg(test)]
@@ -278,6 +299,17 @@ mod tests {
         assert!(validar_url(&url, "").is_err());
     }
     fn peticion(destino: &str) -> String { format!("GET {destino} HTTP/1.1\r\nHost: 127.0.0.1:47613\r\n\r\n") }
+    #[test]
+    fn la_pagina_de_retorno_es_html_con_nonce_y_sin_datos_del_usuario() {
+        let ok = pagina_retorno("intento-123", true);
+        assert!(ok.contains("Listo, ya iniciaste sesión") && ok.contains("Quimera"));
+        assert!(ok.contains("<style nonce=\"intento-123\">") && ok.contains("<script nonce=\"intento-123\">"));
+        let mal = pagina_retorno("intento-123", false);
+        assert!(mal.contains("No se pudo completar") && !mal.contains("<script"));
+        for pagina in [&ok, &mal] {
+            assert!(!pagina.contains("code=") && !pagina.contains("token"));
+        }
+    }
     #[test]
     fn valida_ruta_host_metodo_intento_y_codigo() {
         let valida = peticion("/auth/callback?intento=abc&code=code-123_A");
