@@ -1,3 +1,74 @@
+# QA por MCP · Persona A · 2 de diciembre de 2026
+
+Esta es la ronda más reciente. El historial de abajo se conserva, pero sus
+recorridos y correcciones no se dan por verificados nuevamente. Se consultaron
+`docs/plan-equipo.md` y las notas de `docs/equipo/`. Árbol limpio al comenzar.
+Único archivo editado en esta ronda: `docs/equipo/errores-tester.md`.
+
+## QA-08 · Alta como bloqueo de QA · MCP devuelve una superficie sin controles
+
+- **Pasos:** con la app de desarrollo ya abierta, llamar a `ui_snapshot`;
+  leer `ui_texto`; ejecutar `ui_esperar` con texto «Cerebro» y plazo de
+  15.000 ms; repetir `ui_snapshot` y `ui_texto`.
+- **Esperado:** el MCP permite leer los controles de la app y sus referencias
+  para abrir Cerebro, el veredicto y Skills y plugins, y recorrer las demás
+  vistas sin activar servicios ni agentes.
+- **Obtenido:** los dos snapshots responden
+  `{"elementos":[],"ok":true,"titulo":"Quimera","url":"http://127.0.0.1:5199/"}`.
+  Las dos lecturas de texto responden `{"ok":true,"texto":""}`.
+  La espera responde `{"encontrado":false,"ok":true}`.
+- **Gravedad e impacto:** alta para la validación: bloquea todo el recorrido
+  solicitado. El transporte MCP sí responde; no se informa como servidor
+  caído. Estas respuestas no permiten decidir si la interfaz está vacía,
+  no terminó de cargar o la captura MCP no la representa. No se atribuye
+  una causa al código, a la sesión o al servidor de desarrollo.
+- **Decisión:** sin referencias válidas no se ejecutaron `ui_click` ni
+  `ui_escribir`. No se inventaron referencias ni se recargó, abrió o cerró
+  la app para intentar recuperar el recorrido. No se usaron herramientas
+  alternativas para saltarse las restricciones.
+
+## Qué no se pudo probar
+
+- Cerebro completo: preguntas, memoria, lecciones, directorio, impacto,
+  seguridad y cupos/modelos. No se cambiaron reglas ni se consultaron cuotas.
+- Veredicto A7: acceso a una fase, los tres niveles, hallazgos y aceptación.
+  No se creó ni ejecutó una misión para obtener ese estado.
+- Skills y plugins: Todos, Skills, Agentes, Comandos, MCPs, Plugins, Ajustes,
+  Hooks y Mods; búsqueda, contenido, autor, licencia y revisión de seguridad.
+- Rankings: Top del día, Top de la semana, En subida, Más instalados y Por
+  empresa; sus filtros, detalles, fuente y fecha. Tampoco Mis instalados,
+  MCPs y plugins ni el respaldo Explorar GitHub.
+- Respuesta de las demás vistas, recuperación de proyectos y reproducción
+  de QA-01 a QA-07. No se declaran corregidos ni reproducidos por esta ronda.
+- Instalación/actualización de terceros, activación de MCPs/plugins y uso de
+  agentes reales: excluidos expresamente. También quedan sin verificar
+  apariencia, tokens, accesibilidad, Android/Windows, carga diferida y
+  rendimiento; los textos/snapshots vacíos no aportan evidencia de ello.
+
+## Comprobaciones locales
+
+Desde `prototipo/`, con las dependencias presentes y prefijo `rtk`:
+
+| Comando | Resultado de esta ronda |
+| --- | --- |
+| `bun test src` | Salida 0; 682 correctas, 0 fallos, 146 archivos. |
+| `bun run check` | Salida 0; 0 errores y 0 avisos. 819 archivos revisados, máximo 939 líneas, ninguno sobre 950. |
+
+No se ejecutó build ni Cargo: está prohibido compilar y no se tocó Rust.
+Los checks verdes no certifican la app abierta ni los «Listo cuando».
+No hubo cambios de código, agentes/modo real, instalaciones, descargas,
+activaciones, cambios de sesión o fondo, consultas de cuota, pulsaciones de
+Actualizar/Consultar cuota/Actualizar cuentas, borrados, sincronización ni
+subidas. No se usaron Node, Playwright, Electron o Chromium; no se modificaron
+configuración MCP, `CARGO_TARGET_DIR`, carpetas de B ni servicios reales.
+No se hicieron operaciones Git de escritura. La app se dejó como estaba.
+
+**Pendiente:** repetir el recorrido cuando la superficie UI del MCP exponga
+texto y controles. Esta ronda aporta un bloqueo reproducido y checks locales;
+no una aprobación funcional de Cerebro o Biblioteca.
+
+---
+
 # Corrección tras repetición de QA · Persona A · 1 de diciembre de 2026
 
 Estado más reciente de **código**. La repetición interactiva y el historial
