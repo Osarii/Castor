@@ -1,3 +1,43 @@
+# Verificación local posterior a la última QA · Persona A · 2 de diciembre de 2026
+
+Se recibió el árbol limpio, con las correcciones anteriores incorporadas. Se
+contrastaron nuevamente los ocho errores con código y pruebas existentes.
+No se encontró un defecto nuevo demostrable: solo se actualiza este informe,
+sin cambios en código, carpetas de B, enganches compartidos ni arranque.
+
+| Error | Estado de esta verificación |
+| --- | --- |
+| QA-01 | **Corrección conservada y regresiones verdes.** El parser admite `source.repo` y omite plantillas sin `path`, validando las rutas explícitas. El comando Tauri usa ese parser para catálogo y detalle; no se repitió el detalle remoto en la app. |
+| QA-02 | **Corrección conservada y regresión verde.** Las tendencias sin `path` resuelven categoría/nombre y mantienen la asociación al catálogo en las cuatro listas. |
+| QA-03 | **Corrección conservada y regresión verde.** Conteo oficial, empresas mixtas y los tres filtros funcionan con entradas locales; los conteos inválidos se rechazan. Falta la respuesta completa de la sesión afectada. |
+| QA-04 | **Recuperación local probada; bloqueo funcional pendiente.** Las cuatro lecturas tienen plazo, la carga finaliza y las respuestas antiguas no reemplazan las nuevas. Pasan los casos de reintento, salida de sesión y diagnóstico `sin_token`; Arbol muestra el error recibido y ofrece reintentar. Sin la traza afectada no se atribuye una causa a la indisponibilidad de proyectos. |
+| QA-05 | **Corrección conservada y regresión verde.** Cerebro exige un proyecto vigente, identifica nombre/ruta y no obtiene repositorio de un chat sin proyecto. Las secciones por repositorio permanecen diferidas y condicionadas a esa selección. |
+| QA-06 | **Corrección conservada y regresión SSR verde.** Tablero distingue error, carga pendiente, reintento y vacío confirmado. |
+| QA-07 | **Corrección conservada y regresión verde.** Se normaliza la zona duplicada del valor reportado y se presenta fecha/hora en UTC. |
+| QA-08 | **Pendiente, sin causa demostrada.** El puente evalúa el webview `main`; snapshot filtra controles visibles y texto/espera leen `body.innerText`. La app contiene encabezados incluso durante carga o configuración pendiente: la ausencia de proyectos no explica por sí sola una superficie totalmente vacía. No hay herramientas `ui_snapshot`, `ui_texto` ni `ui_esperar` disponibles aquí para repetir la captura. No se alteró el puente basándose en una hipótesis. |
+
+Comprobaciones ejecutadas desde `prototipo/`, con dependencias presentes:
+
+- `bun test src`: **682 correctas, 0 fallos**, 146 archivos; salida 0.
+- `bun run check`: **0 errores, 0 avisos**, 819 archivos, máximo 939 líneas;
+  salida 0.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml biblioteca::formato_tester_tests`:
+  **4 correctas**, salida 0. Son las regresiones de QA-01–QA-03, no la suite
+  completa del crate.
+- `git diff --check`: correcto.
+
+No se modificó Rust ni se repitieron suites Cargo completas o builds. No se
+usaron servicios reales, credenciales, agentes, instalaciones, descargas,
+Node, Playwright, Electron ni Chromium. Se conservó `CARGO_TARGET_DIR` y no
+hubo operaciones Git de escritura.
+
+**Pendiente:** diagnóstico de QA-04, superficie utilizable de QA-08 y recorrido
+funcional en Tauri/WebKit. No se certifican los «Listo cuando» que requieren
+ese recorrido, proveedores reales o hardware. Tampoco se midieron arranque,
+memoria, tamaño o fluidez; al no cambiar código no se introduce costo nuevo.
+
+---
+
 # Repetición de QA por MCP · Persona A · 2 de diciembre de 2026
 
 Esta es la última ronda interactiva del archivo. Se conserva debajo el
