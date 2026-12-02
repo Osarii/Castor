@@ -1,0 +1,2 @@
+- Aislamiento Windows: argumentos, plazos, cancelación, salida acotada, perfiles únicos y entorno saneado · corregido (rutas denegadas fallan cerrado; pendiente ejecución en Windows real) · prototipo/fiber-rs/Cargo.toml, prototipo/fiber-rs/src/isolation/{mod.rs,windows.rs,windows_command.rs,windows_process.rs}, prototipo/puente-windows/{Cargo.toml,src/main.rs}.
+- Git local ejecutaba configuración de repositorios no confiables · corregido · prototipo/fiber-rs/src/{safe_git.rs,preparacion.rs,preparacion/tests.rs,entrega_pr.rs}, prototipo/src-tauri/src/git_resumen.rs.

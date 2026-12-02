@@ -138,9 +138,10 @@ fn github(url: &str, permitir_local: bool) -> Result<Option<(String, bool)>, Str
 }
 
 fn hooks(repo: &Path) -> Vec<String> {
-    let Ok(path) = git_seguro(repo, &["rev-parse", "--git-path", "hooks"]) else { return vec![]; };
+    // core.hooksPath se anula al ejecutar Git; inspeccionamos los hooks originales sin activarlos.
+    let Ok(path) = git_seguro(repo, &["rev-parse", "--git-common-dir"]) else { return vec![]; };
     let dir = if Path::new(&path).is_absolute() { PathBuf::from(path) } else { repo.join(path) };
-    let Ok(items) = std::fs::read_dir(dir) else { return vec![]; };
+    let Ok(items) = std::fs::read_dir(dir.join("hooks")) else { return vec![]; };
     items.flatten().filter_map(|item| {
         let name = item.file_name().to_string_lossy().into_owned();
         if name.ends_with(".sample") || !item.path().is_file() { return None; }

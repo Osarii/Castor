@@ -6,7 +6,7 @@
 
 use std::ffi::c_void;
 use std::mem::size_of;
-use std::ptr::{null, null_mut};
+use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::core::{Result as WinResult, PCWSTR, PWSTR};
@@ -16,6 +16,9 @@ use windows::Win32::Security::Isolation::*;
 use windows::Win32::Security::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Pipes::CreatePipe;
+use super::windows_command::{bloque_entorno, citar_argumento};
+#[path = "windows_process.rs"]
+mod proceso;
 use windows::Win32::System::Threading::*;
 
 use crate::isolation::{Aislamiento, ModoAislamiento, SalidaAislada, SolicitudAislada};
@@ -89,21 +92,12 @@ fn construir_linea_comando(solicitud: &SolicitudAislada) -> String {
     partes.extend(solicitud.args.iter().cloned());
     partes
         .into_iter()
-        .map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a })
+        .map(|a| citar_argumento(&a))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-fn bloque_entorno(overrides: &[(String, String)]) -> Vec<u16> {
-    let mut bloque: Vec<u16> = super::entorno_base_windows(overrides).iter()
-        .flat_map(|(clave, valor)| format!("{clave}={valor}").encode_utf16().chain(Some(0)).collect::<Vec<_>>())
-        .collect();
-    if bloque.is_empty() { bloque.push(0); }
-    bloque.push(0);
-    bloque
-}
-
-unsafe fn lanzar_token(comando: &str, cwd: Option<&str>, entorno: &[u16]) -> WinResult<SalidaAislada> {
+unsafe fn lanzar_token(comando: &str, cwd: Option<&str>, entorno: &[u16], timeout_ms: Option<u64>, cancelado: Option<&AtomicBool>) -> WinResult<SalidaAislada> {
     let mut actual = HANDLE::default();
     OpenProcessToken(
         GetCurrentProcess(),
@@ -141,7 +135,7 @@ unsafe fn lanzar_token(comando: &str, cwd: Option<&str>, entorno: &[u16]) -> Win
         None,
         None,
         true,
-        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
         Some(entorno.as_ptr() as *const c_void),
         wcwd.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
         &si,
@@ -149,26 +143,12 @@ unsafe fn lanzar_token(comando: &str, cwd: Option<&str>, entorno: &[u16]) -> Win
     )?;
     CloseHandle(stdin_nulo)?;
     CloseHandle(escribe)?;
-    let mut salida = Vec::new();
-    let mut trozo = [0u8; 4096];
-    loop {
-        let mut n = 0u32;
-        if ReadFile(lee, Some(&mut trozo), Some(&mut n), None).is_err() || n == 0 {
-            break;
-        }
-        salida.extend_from_slice(&trozo[..n as usize]);
-    }
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    let mut codigo = 0u32;
-    GetExitCodeProcess(pi.hProcess, &mut codigo)?;
-    CloseHandle(pi.hProcess)?;
-    CloseHandle(pi.hThread)?;
-    CloseHandle(lee)?;
-    CloseHandle(nuevo)?;
-    CloseHandle(actual)?;
-    Ok(SalidaAislada {
+    let resultado = proceso::capturar(pi, lee, timeout_ms, cancelado);
+    let _ = CloseHandle(nuevo);
+    let _ = CloseHandle(actual);
+    resultado.map(|(codigo, salida)| SalidaAislada {
         exit_code: codigo as i32,
-        stdout: String::from_utf8_lossy(&salida).to_string(),
+        stdout: String::from_utf8_lossy(&salida).into_owned(),
         stderr: String::new(),
     })
 }
@@ -179,6 +159,8 @@ unsafe fn lanzar_appcontainer(
     comando: &str,
     cwd: Option<&str>,
     entorno: &[u16],
+    timeout_ms: Option<u64>,
+    cancelado: Option<&AtomicBool>,
 ) -> WinResult<SalidaAislada> {
     let mut caps: Vec<SID_AND_ATTRIBUTES> = vec![];
     if red {
@@ -234,7 +216,7 @@ unsafe fn lanzar_appcontainer(
         None,
         None,
         true,
-        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
         Some(entorno.as_ptr() as *const c_void),
         wcwd.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
         &si.StartupInfo,
@@ -242,45 +224,13 @@ unsafe fn lanzar_appcontainer(
     )?;
     CloseHandle(stdin_nulo)?;
     CloseHandle(escribe)?;
-    let mut salida = Vec::new();
-    let mut trozo = [0u8; 4096];
-    loop {
-        let mut n = 0u32;
-        if ReadFile(lee, Some(&mut trozo), Some(&mut n), None).is_err() || n == 0 {
-            break;
-        }
-        salida.extend_from_slice(&trozo[..n as usize]);
-    }
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    let mut codigo = 0u32;
-    GetExitCodeProcess(pi.hProcess, &mut codigo)?;
-    CloseHandle(pi.hProcess)?;
-    CloseHandle(pi.hThread)?;
-    CloseHandle(lee)?;
+    let resultado = proceso::capturar(pi, lee, timeout_ms, cancelado);
     DeleteProcThreadAttributeList(lista);
-    let _ = null::<u8>();
-    Ok(SalidaAislada {
+    resultado.map(|(codigo, salida)| SalidaAislada {
         exit_code: codigo as i32,
-        stdout: String::from_utf8_lossy(&salida).to_string(),
+        stdout: String::from_utf8_lossy(&salida).into_owned(),
         stderr: String::new(),
     })
-}
-
-unsafe fn esperar_o_cancelar(proceso: HANDLE, cancelado: Option<&AtomicBool>) -> Result<u32, String> {
-    loop {
-        if let Some(flag) = cancelado {
-            if flag.load(Ordering::SeqCst) {
-                let _ = TerminateProcess(proceso, 1);
-                return Err("CANCELLED".into());
-            }
-        }
-        let w = WaitForSingleObject(proceso, 50);
-        if w == WAIT_OBJECT_0 {
-            let mut codigo = 0u32;
-            GetExitCodeProcess(proceso, &mut codigo).map_err(|e| format!("WIN_EXIT_CODE: {e}"))?;
-            return Ok(codigo);
-        }
-    }
 }
 
 impl Aislamiento for AislamientoWindows {
@@ -302,8 +252,6 @@ impl Aislamiento for AislamientoWindows {
 }
 
 impl AislamientoWindows {
-    // shortcut: las rutas Win32 leen la tubería antes de esperar al proceso;
-    // mover lectura a un hilo y usar Job Object antes de activar timeout_ms en Windows.
     fn ejecutar_con_cancelacion(
         &self,
         solicitud: &SolicitudAislada,
@@ -314,19 +262,26 @@ impl AislamientoWindows {
                 return Err("CANCELLED".into());
             }
         }
-        let _ = esperar_o_cancelar;
+        if !solicitud.denegadas.is_empty() {
+            return Err("WIN_DENIED_PATHS_UNSUPPORTED: no se pueden garantizar las rutas denegadas".into());
+        }
+        if solicitud.programa.is_empty() || solicitud.programa.contains(['\0', '"'])
+            || solicitud.args.iter().any(|a| a.contains('\0'))
+            || solicitud.env.iter().any(|(k, v)| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0'))
+        {
+            return Err("WIN_INVALID_ARGUMENT: comando o entorno inválido".into());
+        }
         let comando = construir_linea_comando(solicitud);
         let cwd = solicitud.cwd.to_string_lossy().to_string();
         let entorno = bloque_entorno(&solicitud.env);
 
         if solicitud.modo == ModoAislamiento::TokenRestringidoAgy {
-            return unsafe { lanzar_token(&comando, Some(&cwd), &entorno) }
-                .map_err(|e| format!("WIN_TOKEN_ERROR: {e}"));
+            return unsafe { lanzar_token(&comando, Some(&cwd), &entorno, solicitud.timeout_ms, cancelado) }
+                .map_err(|e| if e.message() == "CANCELLED" { "CANCELLED".into() } else { format!("WIN_TOKEN_ERROR: {e}") });
         }
 
         unsafe {
-            let nombre = format!("quimera.fiber.{}", std::process::id());
-            let _ = DeleteAppContainerProfile(PCWSTR(w(&nombre).as_ptr()));
+            let nombre = format!("quimera.fiber.{}.{}", std::process::id(), uuid::Uuid::new_v4().simple());
             let sid_ac = CreateAppContainerProfile(
                 PCWSTR(w(&nombre).as_ptr()),
                 PCWSTR(w("Quimera Fiber").as_ptr()),
@@ -353,14 +308,14 @@ impl AislamientoWindows {
                         if !aplicados.contains(&s) { modificar_acl(&s, sid_ac, FILE_ALL_ACCESS.0, GRANT_ACCESS)?; aplicados.push(s); }
                     }
                 }
-                lanzar_appcontainer(sid_ac, solicitud.permitir_red, &comando, Some(&cwd), &entorno)
+                lanzar_appcontainer(sid_ac, solicitud.permitir_red, &comando, Some(&cwd), &entorno, solicitud.timeout_ms, cancelado)
             })();
 
             for d in &aplicados {
                 let _ = modificar_acl(d, sid_ac, 0, REVOKE_ACCESS);
             }
             let _ = DeleteAppContainerProfile(PCWSTR(w(&nombre).as_ptr()));
-            resultado.map_err(|e| format!("WIN_APPCONTAINER_RUN: {e}"))
+            resultado.map_err(|e| if e.message() == "CANCELLED" { "CANCELLED".into() } else { format!("WIN_APPCONTAINER_RUN: {e}") })
         }
     }
 }

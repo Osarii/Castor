@@ -3,6 +3,24 @@
 use std::path::Path;
 use std::process::Command;
 
+/// Comando local: la configuración del repositorio no puede ejecutar monitores, hooks ni transportes.
+pub fn comando_git_local(cwd: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(cwd).env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", std::env::var_os("HOME").unwrap_or_default())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+            "-c", "core.sshCommand=false", "-c", "protocol.ext.allow=never"]);
+    #[cfg(windows)]
+    for clave in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
+        if let Some(valor) = std::env::var_os(clave) { cmd.env(clave, valor); }
+    }
+    cmd
+}
+
 /// Ejecuta una operación de red con entorno controlado y límite de tiempo.
 pub fn git_red(cwd: &Path, args: &[&str], permitir_file: bool, helper: Option<&str>) -> Result<String, String> {
     use std::process::Stdio;
@@ -50,14 +68,8 @@ pub fn git_seguro_crudo(cwd: &Path, args: &[&str]) -> Result<String, String> {
 
 /// Ejecuta Git con un índice alternativo para aislar operaciones de staging.
 pub fn git_seguro_crudo_con_indice(cwd: &Path, args: &[&str], indice: Option<&Path>) -> Result<String, String> {
-    let mut cmd = Command::new("git");
-    cmd.current_dir(cwd)
-        .args(args)
-        .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
-        .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_CONFIG_NOSYSTEM", "1");
+    let mut cmd = comando_git_local(cwd);
+    cmd.args(args);
     if let Some(indice) = indice {
         cmd.env("GIT_INDEX_FILE", indice);
     }
@@ -144,14 +156,8 @@ pub fn es_ancestro(repo: &Path, posible_ancestro: &str, descendiente: &str) -> R
     if posible_ancestro == descendiente {
         return Ok(true);
     }
-    let mut cmd = Command::new("git");
-    cmd.current_dir(repo)
-        .args(["merge-base", "--is-ancestor", posible_ancestro, descendiente])
-        .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
-        .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_CONFIG_NOSYSTEM", "1");
+    let mut cmd = comando_git_local(repo);
+    cmd.args(["merge-base", "--is-ancestor", posible_ancestro, descendiente]);
     let salida = cmd
         .output()
         .map_err(|e| format!("ORCH_GIT_EXEC: no se pudo ejecutar git: {e}"))?;
@@ -192,14 +198,8 @@ pub fn commit_tree(
         return Err("ORCH_GIT_ARGS: mensaje de commit inválido".into());
     }
 
-    let mut cmd = Command::new("git");
-    cmd.current_dir(repo)
-        .args(["commit-tree", tree_sha, "-p", parent_sha, "-m", mensaje])
-        .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
-        .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
+    let mut cmd = comando_git_local(repo);
+    cmd.args(["commit-tree", tree_sha, "-p", parent_sha, "-m", mensaje])
         .env("GIT_AUTHOR_NAME", "Quimera Fiber")
         .env("GIT_AUTHOR_EMAIL", "fiber@local.invalid")
         .env("GIT_COMMITTER_NAME", "Quimera Fiber")
@@ -331,12 +331,8 @@ pub fn comprobar_repo_limpio_y_head(repo: &Path, head_esperado: &str) -> Result<
 
 /// Comprueba que el ejecutable `git` del host esté disponible y operativo.
 pub fn comprobar_git_del_host() -> Result<(), String> {
-    let mut cmd = Command::new("git");
-    cmd.arg("--version")
-        .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
-        .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env("GIT_CONFIG_NOSYSTEM", "1");
+    let mut cmd = comando_git_local(Path::new("."));
+    cmd.arg("--version");
     let salida = cmd.output().map_err(|e| {
         format!("ORCH_GIT_HOST_UNAVAILABLE: no se pudo invocar el ejecutable git: {e}")
     })?;
@@ -356,6 +352,39 @@ pub fn motivo_git_no_confiable() -> &'static str {
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn comando_local_no_hereda_configuracion_git() {
+        let cmd = comando_git_local(Path::new("."));
+        let entorno: std::collections::BTreeMap<_, _> = cmd.get_envs().collect();
+        assert_eq!(entorno.get(std::ffi::OsStr::new("GIT_CONFIG_NOSYSTEM")), Some(&Some(std::ffi::OsStr::new("1"))));
+        assert_eq!(entorno.get(std::ffi::OsStr::new("GIT_CONFIG_GLOBAL")), Some(&Some(std::ffi::OsStr::new(if cfg!(windows) { "NUL" } else { "/dev/null" }))));
+        assert!(!entorno.contains_key(std::ffi::OsStr::new("GIT_CONFIG_COUNT")));
+        let args: Vec<_> = cmd.get_args().collect();
+        for config in ["core.fsmonitor=false", "core.hooksPath=/dev/null", "core.sshCommand=false", "protocol.ext.allow=never"] {
+            assert!(args.contains(&std::ffi::OsStr::new(config)));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn repositorio_no_puede_ejecutar_fsmonitor_ni_hooks() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("fiber-git-no-ejecuta-{}", Uuid::new_v4()));
+        inicializar_repo_desechable(&dir).unwrap();
+        let script = dir.join(".git/monitor");
+        std::fs::write(&script, "#!/bin/sh\nprintf ejecutado > ejecutado\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        git_seguro(&dir, &["config", "core.fsmonitor", script.to_str().unwrap()]).unwrap();
+        let hooks = dir.join(".git/hooks-no-confiables");
+        std::fs::create_dir(&hooks).unwrap();
+        std::fs::copy(&script, hooks.join("pre-commit")).unwrap();
+        git_seguro(&dir, &["config", "core.hooksPath", hooks.to_str().unwrap()]).unwrap();
+        git_seguro(&dir, &["status", "--porcelain"]).unwrap();
+        git_seguro(&dir, &["commit", "--allow-empty", "-m", "Prueba sin hooks"]).unwrap();
+        assert!(!dir.join("ejecutado").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn inicializa_repo_desechable_y_detecta_archivos_modificados() {

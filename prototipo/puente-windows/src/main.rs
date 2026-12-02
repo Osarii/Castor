@@ -9,6 +9,13 @@
 //! --red  capacidades internetClient y privateNetworkClientServer
 //! Al terminar revoca los permisos y borra el perfil del contenedor.
 
+#[cfg(any(windows, test))]
+#[path = "../../fiber-rs/src/isolation/windows_command.rs"]
+mod windows_command;
+#[cfg(windows)]
+#[path = "../../fiber-rs/src/isolation/windows_process.rs"]
+mod windows_process;
+
 #[cfg(not(windows))]
 fn main() {
     eprintln!("Solo Windows.");
@@ -26,7 +33,8 @@ fn main() {
 mod win {
     use std::ffi::c_void;
     use std::mem::size_of;
-    use std::ptr::{null, null_mut};
+    use std::ptr::null_mut;
+    use crate::windows_command::{bloque_entorno, citar_argumento};
     use windows::core::{Result, PCWSTR, PWSTR};
     use windows::Win32::Foundation::*;
     use windows::Win32::Security::Authorization::*;
@@ -114,19 +122,23 @@ mod win {
             }
             i += 1;
         }
+        let argumentos = args.get(i + 1..).unwrap_or(&[]);
+        if argumentos.first().is_some_and(|a| a.is_empty() || a.contains('"')) {
+            eprintln!("programa inválido"); std::process::exit(2);
+        }
+        let entorno = bloque_entorno(&[]);
         let comando = args.get(i + 1..).unwrap_or(&[]).iter()
-            .map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() })
+            .map(|a| citar_argumento(a))
             .collect::<Vec<_>>().join(" ");
         if comando.is_empty() { eprintln!("falta el comando tras --"); std::process::exit(2) }
 
         if token {
-            let codigo = unsafe { lanzar_token(&comando, cwd.as_deref())? };
+            let codigo = unsafe { lanzar_token(&comando, cwd.as_deref(), &entorno)? };
             eprintln!("[puente-windows] salida del proceso: {codigo}");
             std::process::exit(codigo as i32);
         }
         unsafe {
-            let nombre = format!("quimera.fiber.{}", std::process::id());
-            let _ = DeleteAppContainerProfile(PCWSTR(w(&nombre).as_ptr()));
+            let nombre = format!("quimera.fiber.{}.{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
             let sid_ac = CreateAppContainerProfile(
                 PCWSTR(w(&nombre).as_ptr()),
                 PCWSTR(w("Quimera Fiber").as_ptr()),
@@ -143,7 +155,7 @@ mod win {
                     modificar_acl(d, sid_ac, FILE_ALL_ACCESS.0, GRANT_ACCESS)?;
                     aplicados.push(d.clone());
                 }
-                lanzar(sid_ac, red, &comando, cwd.as_deref())
+                lanzar(sid_ac, red, &comando, cwd.as_deref(), &entorno)
             })();
             for d in &aplicados {
                 let _ = modificar_acl(d, sid_ac, 0, REVOKE_ACCESS);
@@ -157,7 +169,7 @@ mod win {
 
     /// Modo token restringido: mismo usuario (conserva el Administrador de credenciales),
     /// sin el grupo Administradores y sin privilegios. No limita carpetas.
-    unsafe fn lanzar_token(comando: &str, cwd: Option<&str>) -> Result<u32> {
+    unsafe fn lanzar_token(comando: &str, cwd: Option<&str>, entorno: &[u16]) -> Result<u32> {
         let mut actual = HANDLE::default();
         OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY, &mut actual)?;
         let admins = [SID_AND_ATTRIBUTES { Sid: sid_de("S-1-5-32-544")?, Attributes: 0 }];
@@ -176,31 +188,20 @@ mod win {
         let mut cmd = w(comando);
         let wcwd = cwd.map(w);
         CreateProcessAsUserW(
-            nuevo, PCWSTR::null(), PWSTR(cmd.as_mut_ptr()), None, None, true, CREATE_NO_WINDOW, None,
+            nuevo, PCWSTR::null(), PWSTR(cmd.as_mut_ptr()), None, None, true, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED, Some(entorno.as_ptr() as *const c_void),
             wcwd.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
             &si, &mut pi,
         )?;
         CloseHandle(escribe)?;
-        let mut salida = Vec::new();
-        let mut trozo = [0u8; 4096];
-        loop {
-            let mut n = 0u32;
-            if ReadFile(lee, Some(&mut trozo), Some(&mut n), None).is_err() || n == 0 { break; }
-            salida.extend_from_slice(&trozo[..n as usize]);
-        }
-        WaitForSingleObject(pi.hProcess, INFINITE);
-        let mut codigo = 0u32;
-        GetExitCodeProcess(pi.hProcess, &mut codigo)?;
-        CloseHandle(pi.hProcess)?;
-        CloseHandle(pi.hThread)?;
-        CloseHandle(lee)?;
-        CloseHandle(nuevo)?;
-        CloseHandle(actual)?;
+        let resultado = crate::windows_process::capturar(pi, lee, None, None);
+        let _ = CloseHandle(nuevo);
+        let _ = CloseHandle(actual);
+        let (codigo, salida) = resultado?;
         print!("{}", String::from_utf8_lossy(&salida));
         Ok(codigo)
     }
 
-    unsafe fn lanzar(sid_ac: PSID, red: bool, comando: &str, cwd: Option<&str>) -> Result<u32> {
+    unsafe fn lanzar(sid_ac: PSID, red: bool, comando: &str, cwd: Option<&str>, entorno: &[u16]) -> Result<u32> {
         // Capacidades de red.
         let mut caps: Vec<SID_AND_ATTRIBUTES> = vec![];
         if red {
@@ -240,27 +241,15 @@ mod win {
         let wcwd = cwd.map(w);
         CreateProcessW(
             PCWSTR::null(), PWSTR(cmd.as_mut_ptr()), None, None, true,
-            EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, None,
+            EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED, Some(entorno.as_ptr() as *const c_void),
             wcwd.as_ref().map(|v| PCWSTR(v.as_ptr())).unwrap_or(PCWSTR::null()),
             &si.StartupInfo, &mut pi,
         )?;
         CloseHandle(escribe)?;
-        let mut salida = Vec::new();
-        let mut trozo = [0u8; 4096];
-        loop {
-            let mut n = 0u32;
-            if ReadFile(lee, Some(&mut trozo), Some(&mut n), None).is_err() || n == 0 { break; }
-            salida.extend_from_slice(&trozo[..n as usize]);
-        }
-        WaitForSingleObject(pi.hProcess, INFINITE);
-        let mut codigo = 0u32;
-        GetExitCodeProcess(pi.hProcess, &mut codigo)?;
-        CloseHandle(pi.hProcess)?;
-        CloseHandle(pi.hThread)?;
-        CloseHandle(lee)?;
+        let resultado = crate::windows_process::capturar(pi, lee, None, None);
         DeleteProcThreadAttributeList(lista);
+        let (codigo, salida) = resultado?;
         print!("{}", String::from_utf8_lossy(&salida));
-        let _ = null::<u8>();
         Ok(codigo)
     }
 }

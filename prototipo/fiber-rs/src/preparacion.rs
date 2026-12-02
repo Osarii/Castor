@@ -1,5 +1,5 @@
 //! Preparación aprobada por el usuario, ligada a los bytes del commit base.
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, process::Command, sync::{atomic::AtomicBool, Mutex, MutexGuard}, time::{Duration, Instant}};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::AtomicBool, Mutex, MutexGuard}, time::{Duration, Instant}};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -34,10 +34,8 @@ pub struct Estado {
 }
 
 fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let output = Command::new("git").current_dir(repo).args(args).env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
-        .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env("GIT_TERMINAL_PROMPT", "0").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_NO_REPLACE_OBJECTS", "1")
+    let output = crate::safe_git::comando_git_local(repo).args(args)
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
         .output().map_err(|e| format!("PREPARACION_GIT: {e}"))?;
     if !output.status.success() { return Err("PREPARACION_GIT: no se pudo leer el commit base".into()); }
     Ok(output.stdout)

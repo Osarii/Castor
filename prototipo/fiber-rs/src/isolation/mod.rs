@@ -6,21 +6,10 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-// Windows necesita estas rutas para iniciar procesos y localizar datos del CLI.
 #[cfg(any(target_os = "windows", test))]
-pub(super) fn entorno_base_windows(overrides: &[(String, String)]) -> Vec<(String, String)> {
-    let permitidas = ["SystemRoot", "WINDIR", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA"];
-    let mut entorno = std::collections::BTreeMap::new();
-    for clave in permitidas {
-        if let Some(valor) = std::env::var_os(clave) {
-            entorno.insert(clave.to_uppercase(), (clave.to_string(), valor.to_string_lossy().into_owned()));
-        }
-    }
-    for (clave, valor) in overrides {
-        entorno.insert(clave.to_uppercase(), (clave.clone(), valor.clone()));
-    }
-    entorno.into_values().collect()
-}
+mod windows_command;
+#[cfg(test)]
+use windows_command::entorno_base_windows;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanalSalida { Stdout, Stderr }

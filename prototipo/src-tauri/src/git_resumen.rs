@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::process::Command;
+use std::path::Path;
 
 #[derive(Serialize)]
 pub struct ResumenGit {
@@ -27,8 +27,8 @@ fn interpretar_estado(salida: &str) -> Result<ResumenGit, String> {
 pub async fn estado_git(repo: String) -> Result<ResumenGit, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if repo.trim().is_empty() { return Err("Configura la ruta del repositorio.".into()); }
-        let resultado = Command::new("git")
-            .args(["--no-optional-locks", "-C", &repo, "status", "--porcelain=v1", "--branch", "--untracked-files=normal"])
+        let resultado = fiber_rs::safe_git::comando_git_local(Path::new(&repo))
+            .args(["--no-optional-locks", "status", "--porcelain=v1", "--branch", "--untracked-files=normal"])
             .output()
             .map_err(|e| format!("No se pudo leer Git: {e}"))?;
         if !resultado.status.success() { return Err(String::from_utf8_lossy(&resultado.stderr).trim().to_string()); }
