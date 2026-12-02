@@ -186,6 +186,10 @@ fn control_durante_mision(accion: &str) {
     let final_obj = StorePorOperacion::nuevo(dir.clone()).obtener(&id).unwrap();
     assert!(final_obj.pausado);
     assert_eq!(final_obj.cancelado, accion == "cancelar");
+    let tarea = &final_obj.tareas[0];
+    assert_eq!(tarea.estado, if accion == "cancelar" { EstadoTarea::Descartada } else { EstadoTarea::EsperandoAprobacion });
+    assert_eq!(tarea.repetidos, objetivo.tareas[0].repetidos);
+    assert_eq!(tarea.firma_error, objetivo.tareas[0].firma_error);
     let _ = fs::remove_dir_all(&dir);
 }
 

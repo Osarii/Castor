@@ -70,7 +70,8 @@ fn crear_objetivo_fija_cuenta_elegida_respeta_explicita_y_es_idempotente() {
     cuentas.crear("uno").unwrap();
     cuentas.crear("dos").unwrap();
     cuentas.elegir("uno").unwrap();
-    let datos = serde_json::to_value(entrada()).unwrap();
+    let mut datos = serde_json::to_value(entrada()).unwrap();
+    datos["permisos_confirmados"] = json!(true);
     let resultado = comando(&tmp.0, Arc::new(SinMision), "crear", datos.clone()).unwrap();
     assert_eq!(resultado["cuenta_codex"], "uno");
     assert_eq!(resultado["pausado"], true);
@@ -79,7 +80,9 @@ fn crear_objetivo_fija_cuenta_elegida_respeta_explicita_y_es_idempotente() {
     assert_eq!(repetido, resultado);
     let mut explicita = entrada();
     explicita.cuenta_codex = Some("uno".into());
-    let resultado = comando(&tmp.0, Arc::new(SinMision), "crear", serde_json::to_value(explicita).unwrap()).unwrap();
+    let mut datos = serde_json::to_value(explicita).unwrap();
+    datos["permisos_confirmados"] = json!(true);
+    let resultado = comando(&tmp.0, Arc::new(SinMision), "crear", datos).unwrap();
     assert_eq!(resultado["cuenta_codex"], "uno");
     let mut invalida = entrada();
     invalida.cuenta_codex = Some("../fuera".into());

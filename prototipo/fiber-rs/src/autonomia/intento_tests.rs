@@ -1,0 +1,46 @@
+use super::*;
+
+#[test]
+fn cancelacion_prevalece_sobre_exito_y_fallo_sin_contarlos() {
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id": uuid::Uuid::new_v4().to_string(), "titulo": "Cancelación",
+        "politica": {"modo": "autonomo_controlado", "intentos_por_agente": 3,
+            "intentos_totales": 6, "sustituciones": 0, "estancamiento": 2},
+        "tareas": [{"id": "fase", "criterio": "Cambiar archivo", "variantes": [{
+            "agente": "codex", "manifiesto": {
+                "schema": "orchestor.mission/v1", "objective": "Cambiar archivo",
+                "project": {"id": "prueba", "repo": "/tmp/prueba", "base_commit": "a".repeat(40)},
+                "authorized_files": ["src/main.rs"],
+                "assignments": [{"id": "fase", "agent": "codex", "write_scope": ["src/main.rs"]}]
+            }
+        }]}]
+    })).unwrap();
+    let manifiesto = serde_json::from_value(entrada.tareas[0].variantes[0].manifiesto.clone()).unwrap();
+    let fase = ResultadoFase { rama: "fase".into(), commit: Some("b".repeat(40)) };
+    for concurrente in [false, true] {
+        for cancelado in [false, true] {
+            for exito in [false, true] {
+                let mut obj = entrada.clone().construir();
+                obj.cancelado = cancelado;
+                let t = &mut obj.tareas[0];
+                t.estado = EstadoTarea::EnCurso;
+                t.mision = Some("mision".into());
+                t.repetidos = 1;
+                t.firma_error = Some("fallo anterior".into());
+                let mut evidencia = evidencia_fallida("mision", &manifiesto, "CANCELLED".into());
+                if exito {
+                    evidencia.status = "VERIFIED".into();
+                    evidencia.audit_verdict = Some("PASS".into());
+                }
+                aplicar_resultado(&mut obj, 0, &evidencia, &manifiesto, "mision",
+                    &Ok(("a".repeat(40), "main".into())), concurrente.then_some(&fase), !cancelado).unwrap();
+                let t = &obj.tareas[0];
+                assert_eq!(t.estado, if cancelado { EstadoTarea::Descartada } else { EstadoTarea::EsperandoAprobacion });
+                assert_eq!(t.repetidos, 1);
+                assert_eq!(t.firma_error.as_deref(), Some("fallo anterior"));
+                assert_eq!(obj.fases_verificadas_corrida, 0);
+                assert!(t.commit_fase.is_none());
+            }
+        }
+    }
+}

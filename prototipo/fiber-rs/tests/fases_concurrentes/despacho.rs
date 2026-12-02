@@ -78,13 +78,22 @@ fn crear_con_permisos_conserva_alcances_y_despacha_dos_fases() {
         let entrada = NuevoObjetivo {
             solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "Dos fases".into(),
             cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
-            politica: Politica { permisos: modo, concurrencia_maxima_fases: 2, ..Default::default() },
+            politica: Politica { modo: fiber_rs::objetivos::Modo::AutonomoControlado,
+                permisos: modo, concurrencia_maxima_fases: 2, ..Default::default() },
             tareas: vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])],
         };
         let id = entrada.solicitud_id.clone();
         let ejecutor = EjecutorFases::con_cita(2);
-        fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "crear", serde_json::to_value(entrada).unwrap()).unwrap();
+        let mut datos = serde_json::to_value(entrada).unwrap();
+        datos["permisos_confirmados"] = json!(true);
+        fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "crear", datos).unwrap();
         fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "continuar", json!({"id": id})).unwrap();
+        if modo == Some(ModoPermisos::Medio) {
+            for tarea in ["a", "b"] {
+                fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "aprobar_tarea",
+                    json!({"id": id, "tarea": tarea, "confirmado": true})).unwrap();
+            }
+        }
         let mut store = e.store();
         assert!(fiber_rs::fase_concurrencia::concurrentes(&store.obtener(&id).unwrap(), 0, 1));
         assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
@@ -219,6 +228,45 @@ fn cancelar_una_fase_borra_solo_su_worktree() {
     assert!(!e.rama_existe(&format!("castor/fase/{}", a.mision.unwrap())));
     assert_eq!(e.tarea_de(&id, "b").estado, EstadoTarea::Verificada);
     assert!(e.rama_existe(&e.tarea_de(&id, "b").rama_fase.unwrap()));
+}
+
+#[test]
+fn cancelar_al_devolver_verified_descarta_la_entrega_concurrente() {
+    use fiber_rs::{evidence::EvidenciaCorrida, mission::ManifiestoMision, runner::EjecutorMision};
+    use std::sync::atomic::AtomicBool;
+    struct CancelarAlTerminar<'a> { entorno: &'a Entorno, id: &'a str, objetivo_entero: bool }
+    impl EjecutorMision for CancelarAlTerminar<'_> {
+        fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+            panic!("Se requiere el manifiesto de la fase")
+        }
+        fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, cancelar: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+            let evidencia = EjecutorFases::con_pausa(0).ejecutar_manifiesto(m, run, cancelar)?;
+            assert_eq!(evidencia.status, "VERIFIED");
+            if self.objetivo_entero {
+                self.entorno.store().cambiar(self.id, "cancelar", &mut |o| {
+                    o.cancelado = true;
+                    o.pausado = true;
+                    Ok(())
+                })?;
+            }
+            cancelar.store(true, Ordering::SeqCst);
+            Ok(evidencia)
+        }
+    }
+    for objetivo_entero in [false, true] {
+        let e = Entorno::nuevo();
+        let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[])]);
+        let ejecutor = CancelarAlTerminar { entorno: &e, id: &id, objetivo_entero };
+        paso_objetivo(&mut e.store(), &ejecutor, &e.data, &MisionesActivas::nueva(2), &id).unwrap();
+        let t = e.tarea_de(&id, "a");
+        assert_eq!(t.estado, if objetivo_entero { EstadoTarea::Descartada } else { EstadoTarea::EsperandoAprobacion });
+        assert_eq!(t.repetidos, 0);
+        assert!(t.firma_error.is_none());
+        assert!(t.rama_fase.is_none() && t.commit_fase.is_none());
+        let run = t.mision.unwrap();
+        assert!(!e.rama_existe(&format!("castor/fase/{run}")));
+        assert!(!e.data.join("fases-worktrees").join(run).exists());
+    }
 }
 
 #[test]

@@ -180,7 +180,8 @@ fn paso_filtrado(
 
             // Reconciliar y procesar resultado final en el store
             store.cambiar(&o.id, "resultado_intento", &mut |obj| {
-                aplicar_resultado(obj, i, &evidencia, &manifiesto, &mision_id_para_ejecutar, &identidad_git_antes, None)
+                aplicar_resultado(obj, i, &evidencia, &manifiesto, &mision_id_para_ejecutar, &identidad_git_antes, None,
+                    reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst))
             })?;
 
             return Ok(true);

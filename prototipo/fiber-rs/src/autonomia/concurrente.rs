@@ -261,7 +261,7 @@ fn lanzar<'scope, 'env, 'a>(
 fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str, vuelo: Vuelo, mut evidencia: EvidenciaCorrida) -> Result<(), String> {
     let cancelada = vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
     let mut commit = None;
-    if es_exito(&evidencia, &vuelo.manifiesto) {
+    if !cancelada && es_exito(&evidencia, &vuelo.manifiesto) {
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
         let confirmado = crate::safe_git::archivos_modificados(vuelo.fase.ruta())
             .and_then(|archivos| crate::secretos::revisar_archivos(vuelo.fase.ruta(), &archivos))
@@ -295,12 +295,15 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
         None
     };
     let fallo_sin_commit = commit.is_none();
-    let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit, cancelada };
+    let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit };
+    let mut descartada = false;
     let guardado = store.cambiar(objetivo_id, "resultado_intento", &mut |obj| {
         let i = obj.tareas.iter().position(|t| t.entrada.id == vuelo.tarea_id)
             .ok_or("La tarea desapareció antes de reconciliar su resultado")?;
-        aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado))?;
-        if fallo_sin_commit && obj.tareas.iter().any(|t| t.integrada_en.is_some()) {
+        let cancelada = vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
+        descartada = obj.cancelado || cancelada;
+        aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado), cancelada)?;
+        if !descartada && fallo_sin_commit && obj.tareas.iter().any(|t| t.integrada_en.is_some()) {
             if let Some(base) = &nueva_base {
                 let tarea = &mut obj.tareas[i];
                 let mut invalido = None;
@@ -318,6 +321,9 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
         }
         Ok(())
     });
+    if guardado.is_ok() && descartada && resultado.commit.is_some() {
+        vuelo.fase.eliminar_todo(data_dir);
+    }
     drop(vuelo.reserva);
     guardado.map(|_| ())
 }

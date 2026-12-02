@@ -7,7 +7,6 @@ pub(super) struct ResultadoFase {
     pub rama: String,
     /// Commit con el resultado en la rama de la fase (solo si la misión fue verificada).
     pub commit: Option<String>,
-    pub cancelada: bool,
 }
 
 /// Registra el intento (presupuesto, misión y estado) antes de entregarlo al ejecutor.
@@ -124,6 +123,7 @@ pub(super) fn es_exito(evidencia: &EvidenciaCorrida, manifiesto: &ManifiestoMisi
 
 /// Aplica el resultado de un intento al objetivo. Con `fase` (despacho concurrente) la tarea
 /// guarda su rama en vez de dejar cambios sueltos en el repositorio.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn aplicar_resultado(
     obj: &mut Objetivo,
     i: usize,
@@ -132,6 +132,7 @@ pub(super) fn aplicar_resultado(
     mision_id: &str,
     identidad_git_antes: &Result<(String, String), String>,
     fase: Option<&ResultadoFase>,
+    cancelada: bool,
 ) -> Result<(), String> {
     if obj.tareas[i].mision.as_deref() != Some(mision_id) {
         return Err("La misión cambió antes de reconciliar su resultado".into());
@@ -144,8 +145,16 @@ pub(super) fn aplicar_resultado(
             uso.uso_observado = Some(UsoObservado::desde_recibos(&evidencia.receipts));
         }
     }
-    if crate::cerebro::preguntas::conciliar(obj, i, evidencia, fase.is_some_and(|f| f.cancelada)) { return Ok(()) }
-    if !fase.is_some_and(|f| f.cancelada) && crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
+    if obj.cancelado || cancelada {
+        let t = &mut obj.tareas[i];
+        t.estado = if obj.cancelado { EstadoTarea::Descartada } else { EstadoTarea::EsperandoAprobacion };
+        t.intento_aprobado = false;
+        t.motivo = if obj.cancelado { "Objetivo cancelado por el operador" }
+            else { "Misión cancelada por el operador; requiere aprobación para reintentar" }.into();
+        return Ok(());
+    }
+    if crate::cerebro::preguntas::conciliar(obj, i, evidencia, false) { return Ok(()) }
+    if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
     let exito = es_exito(evidencia, manifiesto);
 
     if exito {
@@ -166,13 +175,6 @@ pub(super) fn aplicar_resultado(
             obj.pausado = true;
             obj.tareas[i].motivo = "Límite de fases por corrida alcanzado".into();
         }
-        return Ok(());
-    }
-
-    if fase.is_some_and(|f| f.cancelada) {
-        let t = &mut obj.tareas[i];
-        t.estado = EstadoTarea::EsperandoAprobacion;
-        t.motivo = "Fase cancelada por el operador; su worktree se eliminó".into();
         return Ok(());
     }
 
@@ -207,3 +209,7 @@ pub(super) fn aplicar_resultado(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "intento_tests.rs"]
+mod tests;

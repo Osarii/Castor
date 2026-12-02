@@ -20,13 +20,18 @@ impl ModoPermisos {
 }
 
 /// Solo se llama al crear o al cambiar explícitamente; nunca al leer un objetivo guardado.
-pub fn aplicar(entrada: &mut NuevoObjetivo, _confirmado: bool) -> Result<(), String> {
+pub fn aplicar(entrada: &mut NuevoObjetivo, confirmado: bool) -> Result<(), String> {
     let modo = entrada.politica.permisos.unwrap_or(ModoPermisos::Completo);
+    if modo == ModoPermisos::Completo && !confirmado {
+        return Err("El modo Completo requiere confirmación explícita".into());
+    }
     let (reparaciones, llamadas) = modo.limites();
     if entrada.politica.max_invocaciones == Some(0) { return Err("El tope de uso debe ser mayor que cero".into()); }
     let mut tareas = entrada.tareas.clone();
     for t in &mut tareas {
-        t.revision_manual = modo == ModoPermisos::Estricto;
+        let conservar_alcance = entrada.politica.modo == Modo::Supervisado || t.revision_manual;
+        t.revision_manual |= modo == ModoPermisos::Estricto
+            || (modo == ModoPermisos::Medio && t.depende_de.is_empty());
         for v in &mut t.variantes {
             let mut m: crate::mission::ManifiestoMision = serde_json::from_value(v.manifiesto.clone()).map_err(|e| e.to_string())?;
             if modo == ModoPermisos::Estricto {
@@ -39,7 +44,7 @@ pub fn aplicar(entrada: &mut NuevoObjetivo, _confirmado: bool) -> Result<(), Str
                 }
                 if m.assignments.len() != 1 { return Err("Todo el proyecto requiere un implementador por fase".into()); }
                 // La concurrencia exige conservar el alcance real de cada fase para detectar choques.
-                if entrada.politica.concurrencia_maxima_fases <= 1 {
+                if !conservar_alcance && entrada.politica.concurrencia_maxima_fases <= 1 {
                     m.authorized_files = vec!["**".into()];
                     m.assignments[0].write_scope = m.authorized_files.clone();
                 }
@@ -55,7 +60,7 @@ pub fn aplicar(entrada: &mut NuevoObjetivo, _confirmado: bool) -> Result<(), Str
     }
     entrada.tareas = tareas;
     entrada.politica.permisos = Some(modo);
-    entrada.politica.modo = if modo == ModoPermisos::Estricto { Modo::Supervisado } else { Modo::AutonomoControlado };
+    if modo == ModoPermisos::Estricto { entrada.politica.modo = Modo::Supervisado; }
     entrada.politica.max_invocaciones = Some(entrada.politica.max_invocaciones.unwrap_or(600));
     if modo == ModoPermisos::Estricto { entrada.politica.max_fases_por_corrida = Some(1); }
     Ok(())
