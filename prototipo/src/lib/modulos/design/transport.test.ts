@@ -1,5 +1,15 @@
 import { test, expect } from "bun:test";
-import { createDesignTransport, type Invoker } from "./transport";
+import { createDesignTransport, designError, type Invoker } from "./transport";
+
+test("traduce conexión rechazada e indica cómo abrir la vista", async () => {
+  const send = createDesignTransport(async () => { throw new Error("net::ERR_CONNECTION_REFUSED"); });
+  await expect(send("proyecto", "navigate")).rejects.toThrow("No hay un servidor disponible");
+  const message = designError("net::ERR_CONNECTION_REFUSED");
+  expect(message).toContain("vuelve a abrir el proyecto");
+  expect(message).toContain("terminal en la carpeta del proyecto");
+  expect(message).not.toContain("ERR_CONNECTION_REFUSED");
+  expect(designError("Otro error")).toBe("Otro error");
+});
 test("background polling cannot race input; cancellation and other projects remain responsive", async () => {
   const started: string[] = [];
   let release!: () => void;

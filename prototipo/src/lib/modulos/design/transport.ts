@@ -5,6 +5,13 @@ export type Invoker = <T>(
   command: string,
   args?: Record<string, unknown>,
 ) => Promise<T>;
+export function designError(error: unknown): string {
+  const message = String(error);
+  if (/ERR_CONNECTION_REFUSED|connection refused|conexión rechazada/i.test(message)) {
+    return "No hay un servidor disponible en esa dirección. Si es una página estática, vuelve a abrir el proyecto en Diseño. Si usa un servidor de desarrollo, inicia el comando indicado en el panel desde una terminal en la carpeta del proyecto y abre la dirección que muestre.";
+  }
+  return message;
+}
 const browserActions = new Set([
   "open",
   "close",
@@ -34,7 +41,12 @@ export function createDesignTransport(invoke: Invoker) {
     data: Record<string, unknown> = {},
   ): Promise<T> {
     const send = () =>
-      invoke<T>("design_mode", { action, data: { ...data, project_id } });
+      invoke<T>("design_mode", { action, data: { ...data, project_id } })
+        .catch((error: unknown) => {
+          const message = designError(error);
+          if (message === String(error)) throw error;
+          throw new Error(message);
+        });
     if (!browserActions.has(action)) return send();
     const previous = queues.get(project_id) ?? Promise.resolve();
     const result = previous.then(send);

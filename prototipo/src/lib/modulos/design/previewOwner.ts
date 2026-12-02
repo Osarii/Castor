@@ -5,6 +5,8 @@ export interface OpenedPreview {
   server_running?: boolean;
   agent?: Record<string, unknown>;
   landing_path?: string | null;
+  static_url?: string | null;
+  dev_command?: string | null;
 }
 
 export function createPreviewOwner(send: Send) {

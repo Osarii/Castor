@@ -170,15 +170,6 @@ use super::*;
     }
 
     #[test]
-    fn diff_truncado_bloquea_un_pass_del_auditor() {
-        let respuesta = super::bloquear_pass_diff_truncado(VeredictoAuditoria::Pass, true, 45_001).unwrap();
-        assert_eq!(respuesta.verdict, VeredictoAuditoria::Block);
-        assert!(respuesta.findings[0].message.contains("AUDIT_DIFF_TRUNCADO"));
-        assert!(respuesta.findings[0].message.contains("45001"));
-        assert!(super::bloquear_pass_diff_truncado(VeredictoAuditoria::Pass, false, 100).is_none());
-    }
-
-    #[test]
     fn extrae_respuestas_reales_sin_aceptar_basura() {
         let casos = [
             r#"{"verdict":"PASS","findings":[]}"#.to_string(),

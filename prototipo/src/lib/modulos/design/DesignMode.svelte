@@ -63,6 +63,7 @@
     agent = $state<Record<string, unknown>>({ status: "idle" }),
     serverStarted = $state(false);
   let landingPath = $state("");
+  let staticProject = $state(false), devCommand = $state("");
   let directoryListing = $derived(page ? isDirectoryListing(page) : false);
   let history = $state<string[]>([]),
     index = $state(-1);
@@ -108,6 +109,7 @@
     exportMessage = "";
     enabled = false;
     landingPath = "";
+    staticProject = false; devCommand = "";
     styles = null;
     candidates = [];
     history = [];
@@ -150,6 +152,10 @@
     home = !page;
     serverStarted = restored.server_running ?? false;
     landingPath = restored.landing_path ?? "";
+    staticProject = !!restored.static_url;
+    devCommand = restored.dev_command ?? "";
+    if (restored.static_url) url = restored.static_url;
+    else if (!resuming) url = "http://127.0.0.1:5173";
     if (!restored.page && landingPath) {
       url = landingUrl(url, landingPath);
     }
@@ -162,10 +168,16 @@
     selected = null;
     history = [];
     index = -1;
+    if (!page && restored.static_url) await navigate(restored.static_url);
     return true;
   }
   async function navigate(target = url, position?: number) {
-    if (expired) { if (!await open()) return; expired = false; }
+    if (expired) {
+      const previous = url;
+      if (!await open()) return;
+      expired = false;
+      if (staticProject && target === previous) target = url;
+    }
     const next = await command<Snapshot>(project, "navigate", {
       url: target,
       width: 1000,
@@ -464,15 +476,17 @@
     </div>
   </details>
   {#if ready}<div class="project-bar server-controls">
-      <small>El inicio desde Diseño está deshabilitado por seguridad. Inicia un servidor de confianza fuera de Quimera y abre su dirección local.</small>
-      <button
+      <small>{#if staticProject}Esta página estática se muestra directamente desde la carpeta del proyecto. No necesitas iniciar un servidor externo.
+        {:else if devCommand}En una terminal, abre la carpeta del proyecto y ejecuta <code>{devCommand}</code>. La dirección esperada es <code>http://127.0.0.1:5173</code>; si la terminal muestra otra, ábrela aquí. Quimera no ejecuta ese comando.
+        {:else}No encontramos una página index.html ni un comando de desarrollo. Agrega la página o inicia un servidor de confianza fuera de Quimera y abre aquí su dirección local.{/if}</small>
+      {#if serverStarted}<button
         disabled={blocked || !serverStarted}
         onclick={() =>
           run(async () => {
             await command(project, "server_stop");
             serverStarted = false;
           })}>Detener servidor</button
-      ><small>Abre la dirección local de tu proyecto.</small>
+      >{/if}
     </div>{/if}
   <div class="browser-frame">
   {#if ready}<Pestanas tabs={browserTabs} ocupado={blocked} limite={5} puedeCrear={!!page} puedeCerrar={browserTabs.length > 1}

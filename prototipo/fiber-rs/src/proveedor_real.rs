@@ -25,12 +25,13 @@ use crate::mission_orchestration::{
     HallazgoAuditor, PlanSupervisor, ProveedorMision, RespuestaAuditor, ResultadoPruebasAisladas,
     SalidaImplementador,
 };
-use crate::runner::{claude_final_text, diagnostic_text, test_canary_expected};
+use crate::runner::{claude_final_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
 mod preparacion;
 mod invocacion;
 mod dictamen;
+mod lotes;
 use dictamen::{AuditorJson, DictamenAuditor, prompt_auditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
 
 struct CandidatoTemporal {
@@ -96,15 +97,6 @@ fn error_de_salida(rol: &str, exit_code: i32, stdout: &str, stderr: &str) -> Str
         return format!("CLAUDE_AUTH_FAILED: {ERROR_AUTH_CLAUDE}; stdout: {salida}; stderr: {error}; respuesta: {respuesta}");
     }
     format!("{rol}_EXIT_NONZERO: {exit_code}: stdout: {salida}; stderr: {error}; respuesta: {respuesta}")
-}
-
-fn bloquear_pass_diff_truncado(verdict: VeredictoAuditoria, truncado: bool, caracteres: usize) -> Option<RespuestaAuditor> {
-    (truncado && verdict == VeredictoAuditoria::Pass).then(|| RespuestaAuditor {
-        verdict: VeredictoAuditoria::Block,
-        findings: vec![HallazgoAuditor { file: String::new(), severity: Some("high".into()), message: format!(
-            "AUDIT_DIFF_TRUNCADO: el diff tenía {caracteres} caracteres y fue truncado; no se puede aprobar."
-        ) }],
-    })
 }
 
 fn prompt_implementador(asignacion: &AsignacionMision, objetivo: &str, instrucciones: &str) -> String {
@@ -589,27 +581,30 @@ impl ProveedorMision for ProveedorMisionReal {
     ) -> Result<RespuestaAuditor, String> {
         let resultado = (|| {
         self.verificar_no_cancelado()?;
-        let (diff_seccion, diff_truncado, diff_caracteres) = if let Some(ref base) = self.base_commit {
+        let (lotes, archivos_fase) = if let Some(ref base) = self.base_commit {
             let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
             let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
             let diffs = crate::evidence::diff_fase_autorizado(repo, base, &self.authorized_files)
                 .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
-            let diff_crudo = diffs.iter().map(|d| d.patch.as_str()).collect::<Vec<_>>().join("\n");
             crate::secretos::revisar_archivos(repo, archivos)?;
-            let caracteres = diff_crudo.chars().count();
-            let truncado = caracteres > MAX_DIFF_AUDITOR_CHARS || diffs.iter().any(|d| d.truncated);
-            let seccion = if truncado { format!(
-                    "{}\n[DIFF TRUNCADO]",
-                    diagnostic_text(&diff_crudo, MAX_DIFF_AUDITOR_CHARS)
-                )
-            } else {
-                diff_crudo
+            let lotes = match lotes::partir(&diffs) {
+                Ok(lotes) => lotes,
+                Err(bloqueo) => {
+                    *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+                        audit_findings: bloqueo.findings.clone(), audit_raw_verdict: Some("BLOCK".into()),
+                        audit_response_excerpt: String::new(),
+                    });
+                    return Ok(bloqueo);
+                }
             };
-            (seccion, truncado, caracteres)
+            let mut archivos_fase = archivos.to_vec();
+            for diff in &diffs {
+                if !archivos_fase.contains(&diff.path) { archivos_fase.push(diff.path.clone()); }
+            }
+            (lotes, archivos_fase)
         } else {
             return Err("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión".into());
         };
-        let prompt = prompt_auditor(&self.objetivo_auditoria, archivos, &self.authorized_files, pruebas, &diff_seccion, ciclo);
         let agente = self.auditor.clone();
         // Si hay notas o aportes, el auditor trabaja en otra copia sin esos datos.
         let copia_auditor = match fs::symlink_metadata(self.config.worktree.join(".quimera")) {
@@ -628,38 +623,50 @@ impl ProveedorMision for ProveedorMisionReal {
         };
         let mut config_auditor = self.config.clone();
         if let Some(copia) = &copia_auditor { config_auditor.worktree = copia.ruta.clone(); }
-        let mut sol = construir_solicitud_rol(&config_auditor, &agente, RolAgente::Revision, &prompt)?;
-        sol.denegadas.push(self.config.worktree.join(".quimera"));
-        aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
-        sol.timeout_ms = self.timeout_ms;
-        let salida = self.ejecutar_agente(&mut sol, &agente, "auditor")?;
-        clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
-        if salida.exit_code != 0 {
-            return Err(error_de_salida("AUDITOR", salida.exit_code, &salida.stdout, &salida.stderr));
+        let mut combinado = RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] };
+        let mut extractos = Vec::new();
+        for (i, diff_seccion) in lotes.iter().enumerate() {
+            self.verificar_no_cancelado()?;
+            let prompt = format!("{}\nAuditoría por archivos: parte {} de {}. Evalúa el diff de esta parte; la lista de archivos corresponde a TODA la fase.",
+                prompt_auditor(&self.objetivo_auditoria, &archivos_fase, &self.authorized_files, pruebas, diff_seccion, ciclo), i + 1, lotes.len());
+            let mut sol = construir_solicitud_rol(&config_auditor, &agente, RolAgente::Revision, &prompt)?;
+            sol.denegadas.push(self.config.worktree.join(".quimera"));
+            aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
+            sol.timeout_ms = self.timeout_ms;
+            let salida = self.ejecutar_agente(&mut sol, &agente, "auditor")?;
+            clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
+            if salida.exit_code != 0 {
+                return Err(error_de_salida("AUDITOR", salida.exit_code, &salida.stdout, &salida.stderr));
+            }
+            let texto = texto_final(&agente, &salida.stdout);
+            // Si el último mensaje no trae el veredicto (agy a veces cierra con un resumen), se busca
+            // en los mensajes anteriores y en la salida completa antes de rendirse.
+            let parsed: AuditorJson = extraer_json(&texto)
+                .or_else(|e| textos_jsonl(&salida.stdout).rev().find_map(|t| extraer_json(&t).ok()).ok_or(e))
+                .or_else(|e| extraer_json(&salida.stdout).map_err(|_| e))
+                .map_err(|e| {
+                    let excerpt = sanear_texto(&texto, 2000);
+                    *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+                        audit_findings: vec![], audit_raw_verdict: None, audit_response_excerpt: excerpt.clone(),
+                    });
+                    format!("AUDITOR_JSON_INVALID: {e}; respuesta: {excerpt}")
+                })?;
+            let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings);
+            let findings = sanear_hallazgos(parsed.findings);
+            let raw_verdict = sanear_texto(&parsed.verdict, 200);
+            *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+                audit_findings: findings.clone(), audit_raw_verdict: Some(raw_verdict.clone()),
+                audit_response_excerpt: sanear_texto(&texto, 2000),
+            });
+            let verdict = verdict?;
+            extractos.push(sanear_texto(&texto, 2000));
+            lotes::combinar(&mut combinado, RespuestaAuditor { verdict, findings });
         }
-        let texto = texto_final(&agente, &salida.stdout);
-        // Si el último mensaje no trae el veredicto (agy a veces cierra con un resumen), se busca
-        // en los mensajes anteriores y en la salida completa antes de rendirse.
-        let parsed: AuditorJson = extraer_json(&texto)
-            .or_else(|e| textos_jsonl(&salida.stdout).rev().find_map(|t| extraer_json(&t).ok()).ok_or(e))
-            .or_else(|e| extraer_json(&salida.stdout).map_err(|_| e))
-            .map_err(|e| {
-                let excerpt = sanear_texto(&texto, 2000);
-                *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
-                    audit_findings: vec![], audit_raw_verdict: None, audit_response_excerpt: excerpt.clone(),
-                });
-                format!("AUDITOR_JSON_INVALID: {e}; respuesta: {excerpt}")
-            })?;
-        let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings);
-        let findings = sanear_hallazgos(parsed.findings);
-        let raw_verdict = sanear_texto(&parsed.verdict, 200);
         *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
-            audit_findings: findings.clone(), audit_raw_verdict: Some(raw_verdict.clone()),
-            audit_response_excerpt: sanear_texto(&texto, 2000),
+            audit_findings: combinado.findings.clone(), audit_raw_verdict: Some(format!("{:?}", combinado.verdict).to_uppercase()),
+            audit_response_excerpt: extractos.join("\n"),
         });
-        let verdict = verdict?;
-        if let Some(respuesta) = bloquear_pass_diff_truncado(verdict, diff_truncado, diff_caracteres) { return Ok(respuesta); }
-        Ok(RespuestaAuditor { verdict, findings })
+        Ok(combinado)
         })();
         crate::cerebro::lecciones::auditoria(self.tarea_modulos.as_ref(), archivos, &resultado)?;
         resultado

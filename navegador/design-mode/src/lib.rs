@@ -15,3 +15,5 @@ pub mod protections;
 
 #[path = "../../process_group.rs"]
 pub mod process_group;
+
+pub mod static_server;

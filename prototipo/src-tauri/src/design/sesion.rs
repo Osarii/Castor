@@ -11,11 +11,19 @@ pub(super) struct Session {
     pub(super) dynamic: bool,
     pub(super) browser: Option<Arc<Mutex<ManagedBrowser>>>,
     pub(super) navigation: Option<Arc<NavigationControl>>,
+    pub(super) static_server: Arc<Mutex<Option<StaticServer>>>,
     pub(super) server: Arc<Mutex<Option<DevServer>>>,
     pub(super) agent: Arc<Mutex<Option<crate::design_agent::AgentRun>>>,
 }
 
 impl Session {
+    pub(super) fn static_url(&self, enabled: bool, landing: Option<&str>) -> Result<Option<String>, String> {
+        let mut server = self.static_server.lock().map_err(|e| e.to_string())?;
+        if !enabled { server.take(); return Ok(None); }
+        if server.is_none() { *server = Some(StaticServer::start(&self.root)?); }
+        Ok(server.as_ref().map(|s| format!("{}{}", s.url, landing.unwrap_or("/"))))
+    }
+
     pub(super) fn close_owned(&mut self, preview_id: &str) -> Option<Arc<Mutex<ManagedBrowser>>> {
         if self.preview_id != preview_id { return None; }
         self.close_preview()
@@ -28,7 +36,8 @@ impl Session {
         self.page = None;
         self.pending_capture = None;
         self.generation = uuid::Uuid::new_v4().to_string();
-        // Preview lifetime is independent of agent missions and the dev server.
+        self.static_server.lock().unwrap_or_else(|e| e.into_inner()).take();
+        // Las misiones conservan su estado al cerrar la vista previa.
         self.browser.take()
     }
 }
@@ -60,6 +69,7 @@ impl DesignState {
         let sessions = std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()));
         for session in sessions.values() {
             session.cancel.cancel();
+            session.static_server.lock().unwrap_or_else(|e| e.into_inner()).take();
             if let Some(navigation) = &session.navigation {
                 navigation.cancel();
             }
@@ -132,6 +142,7 @@ mod tests {
             browser: None,
             navigation: None,
             server: Arc::default(),
+            static_server: Arc::default(),
             agent: Arc::default(),
         };
         let copy = session.clone();
