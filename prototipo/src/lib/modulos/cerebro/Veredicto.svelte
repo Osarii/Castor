@@ -17,6 +17,7 @@
   const grupos = $derived(agruparHallazgos(informe?.hallazgos ?? []));
 
   async function analizar() {
+    if (cargando || integrando || ocupado) return;
     cargando = true; informe = null; error = ''; aceptarRompe = false;
     try { informe = await analizarVeredicto(objetivo, tarea); }
     catch (e) { error = String(e); }
@@ -40,23 +41,30 @@
 </script>
 
 <section class="veredicto" aria-label={`Revisión antes de integrar la fase ${tarea}`} aria-busy={cargando || integrando}>
-  <h3 bind:this={titulo} tabindex="-1">{informe ? titulosVeredicto[informe.nivel] : 'Revisión antes de integrar'}</h3>
+  <header data-nivel={informe?.nivel}>
+    <h3 bind:this={titulo} tabindex="-1">{informe ? titulosVeredicto[informe.nivel] : 'Revisión antes de integrar'}</h3>
+    <p>Fase «{tarea}»</p>
+  </header>
   {#if cargando}<p role="status">Comprobando el commit de la fase…</p>{/if}
   {#if error}<p class="error" role="alert">{error} Vuelve a comprobar antes de integrar.</p>{/if}
   {#if informe}
-    <p>Fase «{tarea}». El resultado corresponde a las comprobaciones habilitadas; no garantiza ausencia de problemas.</p>
-    <p class="referencias">Candidato <code>{informe.candidato}</code><br />Base <code>{informe.base}</code><br />Rama destino <code>{informe.rama_destino}</code><br />Destino actual <code>{informe.destino}</code></p>
+    <p role="status">{informe.hallazgos.length} hallazgos · {informe.no_ejecutadas.length} comprobaciones sin ejecutar.</p>
+    <p>El resultado corresponde a las comprobaciones habilitadas; no garantiza ausencia de problemas.</p>
+    <details use:plegable>
+      <summary>Commits y rama de esta revisión</summary>
+      <dl><dt>Candidato</dt><dd><code>{informe.candidato}</code></dd><dt>Base</dt><dd><code>{informe.base}</code></dd><dt>Rama destino</dt><dd><code>{informe.rama_destino}</code></dd><dt>Destino actual</dt><dd><code>{informe.destino}</code></dd></dl>
+    </details>
     {#if informe.no_ejecutadas.length}
       <h4>Comprobaciones que no corrieron</h4>
       <ul>{#each informe.no_ejecutadas as motivo}<li>{motivo}</li>{/each}</ul>
     {/if}
     <p>Las pruebas y la auditoría pertenecen a la verificación previa de la fase. Esta revisión no las vuelve a ejecutar ni arranca la app.</p>
     {#each grupos as grupo (grupo.origen)}
-      <details use:plegable>
+      <details use:plegable open={grupo.hallazgos.some(h => h.nivel === 'rompe')}>
         <summary>{grupo.origen} · {grupo.hallazgos.length} hallazgos</summary>
         <ul>{#each grupo.hallazgos as h}<li><strong>{h.nivel === 'rompe' ? 'Rompe' : h.nivel === 'revisar' ? 'Revisar' : 'Información'}:</strong> {h.mensaje}{#if h.archivo}<br /><code>{h.archivo}{h.linea ? `:${h.linea}` : ''}</code>{/if}</li>{/each}</ul>
       </details>
-    {:else}<p>Sin hallazgos en lo comprobado.</p>{/each}
+    {:else}<p class="sin-hallazgos">Sin hallazgos en lo comprobado. Revisa también las comprobaciones que no corrieron antes de decidir.</p>{/each}
     {#if informe.nivel === 'rompe'}
       <p class="error">Hay hallazgos que rompen. Recomendamos corregirlos antes de integrar.</p>
       <label><input type="checkbox" bind:checked={aceptarRompe} disabled={integrando || ocupado} /> Entiendo los hallazgos «rompe» y acepto integrar con ese riesgo.</label>
@@ -72,19 +80,28 @@
 </section>
 
 <style>
-  .veredicto { padding: 1rem; background: var(--campo); border: 1px solid var(--linea2); border-radius: var(--r-panel); overflow-wrap: anywhere; color: var(--txt); font-size: var(--f-sec); }
-  h3 { font-size: var(--f-base); margin: 0 0 .75rem; }
+  .veredicto { padding: 1rem; background: var(--campo); border: 1px solid var(--linea2); border-radius: var(--r-panel); overflow-wrap: anywhere; color: var(--txt); font-size: var(--f-sec); min-width:0; }
+  header { display:grid;gap:.35rem;margin-bottom:1rem; }
+  header p { color:var(--txt2);margin:0; }
+  header[data-nivel='rompe'] h3 { color:var(--rojo); }
+  header[data-nivel='revisar'] h3 { color:var(--atn); }
+  h3 { font-size: var(--f-base); margin: 0; }
   h4 { font-size: var(--f-sec); margin: 1.25rem 0 .5rem; }
   p, li { line-height: 1.5; }
   li + li { margin-top: .5rem; }
-  .referencias { color: var(--txt2); }
+  dl { display:grid;gap:.25rem; }
+  dt { color:var(--txt2);margin-top:.5rem; }
+  dd { margin:0;min-width:0; }
   code { font-family: var(--mono); font-size: inherit; overflow-wrap: anywhere; }
   details { border-top: 1px solid var(--linea); padding: .75rem 0; }
-  summary { cursor: pointer; min-height: 2rem; }
+  summary { cursor: pointer; min-height: 2.75rem;align-content:center; }
+  summary:hover { color:var(--pri-t); }
+  .sin-hallazgos { padding:.75rem;background:var(--panel);border-radius:var(--r-control); }
   label { display: flex; align-items: flex-start; gap: .5rem; line-height: 1.5; margin: .75rem 0; }
   input { margin-top: .25rem; accent-color: var(--pri); }
-  button { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--linea2); border-radius: var(--r-control); background: var(--panel); color: var(--txt); cursor: pointer; font-size: inherit; }
-  button:hover { background: var(--hover); }
+  button { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--linea2); border-radius: var(--r-control); background: var(--panel); color: var(--txt); cursor: pointer; font: inherit;max-width:100%;overflow-wrap:anywhere; }
+  button:hover:not(:disabled) { background: var(--hover); }
+  button:active:not(:disabled) { border-color:var(--txt); }
   .principal, .principal:hover { margin-top: .75rem; background: var(--pri); color: var(--sobre-pri); border-color: var(--pri); }
   .acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
   .error { color: var(--rojo); }

@@ -218,8 +218,8 @@
 
   function cambiarSeccion(nueva: SeccionPanel) {
     seccion = nueva;
-    if (nueva === 'instalados' && proyectoActivo) void cargarInstalados(proyectoActivo.id);
-    if (nueva === 'reforzados' && proyectoActivo) void cargarReforzados(proyectoActivo.id);
+    if (nueva === 'instalados' && proyectoActivo && !respuestaInstalados && !cargandoInstalados) void cargarInstalados(proyectoActivo.id);
+    if (nueva === 'reforzados' && proyectoActivo && !respuestaReforzados && !cargandoReforzados) void cargarReforzados(proyectoActivo.id);
   }
 
   const contextoReforzado = $derived<ContextoReforzadoUi>({

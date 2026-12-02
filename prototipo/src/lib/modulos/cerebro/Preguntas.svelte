@@ -16,6 +16,7 @@
     ocupado = true; error = ''; aviso = '';
     try {
       if (accion) await accion();
+      if (!montado) return;
       if (montado && mensaje) aviso = mensaje;
       const resultado = await preguntas(repo);
       if (montado) {
@@ -61,20 +62,7 @@
 </section>
 
 <style>
-  section,form,label { display:grid;gap:10px;min-width:0; }
-  section { border-top:1px solid var(--linea);padding-top:20px; }
-  form { padding-block:16px;border-top:1px solid var(--linea); }
-  h3,h4,p { margin:0;overflow-wrap:anywhere; }
-  h3,h4 { font-size:var(--f-base); }
-  p { line-height:1.5; }
-  .pregunta { white-space:pre-wrap;max-width:72ch; }
-  .ayuda,label { color:var(--txt2);font-size:var(--f-sec); }
-  .acciones { display:flex;flex-wrap:wrap;gap:10px;align-items:center; }
-  textarea,button { font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);padding:8px 12px;min-height:2.75rem;max-width:100%; }
-  textarea { width:100%;box-sizing:border-box;resize:vertical; }
-  button { cursor:pointer; }
-  button:hover:not(:disabled) { background:var(--hover); }
-  button:disabled { opacity:.6;cursor:default; }
-  .principal,.principal:hover:not(:disabled) { background:var(--pri);color:var(--sobre-pri); }
-  :is(textarea,button):focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
+  form { padding-block:1rem;border-top:1px solid var(--linea); }
+  .pregunta { white-space:pre-wrap; }
+  textarea { resize:vertical; }
 </style>

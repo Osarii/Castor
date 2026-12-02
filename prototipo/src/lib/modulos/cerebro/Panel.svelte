@@ -1,43 +1,36 @@
 <script lang="ts">
-  import { proyectos, chats, nav } from '$lib/estado';
-  import Memoria from './Memoria.svelte';
-  import Preguntas from './Preguntas.svelte';
-  import Directorio from './Directorio.svelte';
-  import Impacto from './Impacto.svelte';
-  import Seguridad from './Seguridad.svelte';
-  let elegido = $state('');
-  let cupos = $state(false);
-  const id = $derived(elegido || nav.proyecto || proyectos.lista[0]?.id || '');
+  import { proyectos, chats, nav } from "$lib/estado";
+  import Seccion from "./Seccion.svelte";
+  import "./cerebro.css";
+  let elegido = $state("");
+  const id = $derived(elegido || nav.proyecto || proyectos.lista[0]?.id || "");
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
-  const repo = $derived(proyecto?.repo || chats.contextos[id]?.repo || '');
+  const repo = $derived(proyecto?.repo || chats.contextos[id]?.repo || "");
 </script>
-
-<section aria-label="Cerebro">
-  <h2>Cerebro</h2>
-  <p>Preguntas, memoria, archivos relacionados e impacto del trabajo de los agentes de este proyecto.</p>
+<section class="cerebro-panel" aria-label="Cerebro">
+  <header><h2>Cerebro</h2><p>Preguntas, memoria y comprobaciones del trabajo de los agentes.</p></header>
   <label>Proyecto
-    <select value={id} onchange={e => elegido = e.currentTarget.value}>
+    <select value={id} disabled={!proyectos.lista.length} onchange={e => elegido = e.currentTarget.value}>
+      {#if !proyectos.lista.length}<option value="">Sin proyectos</option>{/if}
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
   </label>
-  <button aria-expanded={cupos} onclick={() => cupos = !cupos}>{cupos ? 'Cerrar cupos y modelos' : 'Abrir cupos y modelos'}</button>
-  {#if cupos}
-    {#await import('./Cupos.svelte')}<p role="status">Cargando cupos…</p>
-    {:then modulo}<modulo.default />
-    {:catch}<p role="alert">No se pudo cargar Cupos. Cierra y vuelve a abrir esta sección.</p>{/await}
+  <p class="ayuda">Abre solo lo que necesites. Las secciones cerradas no consultan datos; los análisis se ejecutan al pedirlos.</p>
+  {#if repo}{#key repo}
+    <Seccion titulo="Preguntas pendientes" descripcion="Responde al agente para que pueda continuar." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Preguntas })} />
+    <Seccion titulo="Memoria y lecciones" descripcion="Notas compartidas y aprendizajes de los reintentos." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Memoria })} />
+    <Seccion titulo="Directorio inteligente" descripcion="Archivos de código y relaciones de importación." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Directorio })} />
+    <Seccion titulo="Impacto" descripcion="Revisa quién usa lo que cambió antes de integrarlo." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Impacto })} />
+    <Seccion titulo="Secretos y dependencias" descripcion="Analiza los cambios locales y decide si consultar OSV." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Seguridad })} />
+  {/key}{:else}
+    <p class="vacio" role="status">{proyectos.lista.length ? "Selecciona un proyecto con una carpeta local para consultar sus preguntas, memoria y comprobaciones." : "Abre o crea un proyecto con una carpeta local para empezar. Los cupos están disponibles para toda esta PC."}</p>
   {/if}
-  {#if repo}{#key repo}<Preguntas {repo} /><Memoria {repo} /><Directorio {repo} /><Impacto {repo} /><Seguridad {repo} />{/key}
-  {:else}<p role="status">Selecciona un proyecto con una carpeta local para ver sus preguntas y memoria.</p>{/if}
+  <Seccion titulo="Cupos y modelos" descripcion="Reglas de las misiones de todos los proyectos de esta PC." propiedades={{}} cargar={async () => ({ default: (await import("./vistas")).Cupos })} />
 </section>
-
 <style>
-  h2 { margin:0 0 12px; font-size:1rem; }
-  p { margin:0; color:var(--txt2); line-height:1.5; }
-  section { display:grid;gap:16px;min-width:0; }
-  label { display:grid;gap:6px;font-size:var(--f-sec);color:var(--txt2); }
-  select { min-width:0;width:100%;min-height:2.75rem;padding:8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit; }
-  select:focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
-  button { justify-self:start;min-height:2.75rem;padding:8px 12px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit;cursor:pointer; }
-  button:hover { background:var(--hover); }
-  button:focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
+  .cerebro-panel { display:grid;gap:1rem;min-width:0; }
+  header { display:grid;gap:.4rem; }
+  h2 { margin:0;font-size:1.1875rem;letter-spacing:-.02em; }
+  header p { color:var(--txt2); }
+  .vacio { padding:1rem;background:var(--campo);border:1px solid var(--linea);border-radius:var(--r-control); }
 </style>

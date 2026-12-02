@@ -1,5 +1,58 @@
 # Cerebro · punto de conexión
 
+## Optimización y pulido (1 de diciembre de 2026)
+
+Se revisó y continuó la implementación recibida (`09698f33`). Esta ronda solo
+toca interfaz y pruebas de las carpetas A; no cambia motor, comando nativo,
+carpetas B, enganches compartidos ni contratos.
+
+- Cerebro abre con las seis secciones cerradas: ninguna monta su vista ni
+  consulta datos hasta abrirla. Las vistas comparten un grupo diferido para
+  reducir fragmentos y compresión repetida; cargar el código del grupo no
+  monta las otras vistas ni dispara sus consultas. El registro existente
+  sigue cargando el panel bajo demanda. No hay nuevos temporizadores.
+- Se mantiene el ciclo motor → comando → servicio → interfaz de A1–A8;
+  no se agregan comprobaciones ni comportamiento a las tareas desactivadas.
+  Preguntas e Impacto evitan una consulta posterior si la vista ya se desmontó.
+  Una operación explícita iniciada antes del cierre puede terminar; no se
+  agrega cancelación ficticia de comandos nativos ni se interrumpe una escritura.
+- Se quitaron estilos repetidos de las seis vistas y se comparten únicamente
+  bajo `.cerebro-panel`, cargados con el panel. Se conservan tokens de Grafito
+  y rojo, controles de 44 px, foco, ajuste del texto, envoltura de rutas y
+  formularios estrechos. Los errores tienen color y mensaje, el selector vacío
+  explica cómo comenzar y las secciones presentan una descripción antes de abrir.
+- El veredicto destaca el resultado y la fase, resume hallazgos y omisiones,
+  muestra abiertos los grupos con `rompe` y permite desplegar los commits.
+  Conserva la huella, la aceptación adicional y el comando de integración.
+  Los botones responden a hover, pulsación, foco y bloqueo; los desplegables
+  usan la acción nativa existente que respeta movimiento reducido.
+- Biblioteca reutiliza las listas de instalados/reforzados que acaba de leer
+  en vez de pedirlas otra vez al cambiar de sección. Actualizar, instalar,
+  quitar y cambiar de proyecto conservan sus lecturas correspondientes.
+- Las pruebas nuevas comprueban con el AST de Svelte la frontera diferida y
+  el montaje condicionado al `details` abierto. No sustituyen una prueba
+  interactiva: el servicio de inspección de escritorio/WebKit no estuvo disponible.
+
+Tamaños, método y resultados: [optimizacion.md](optimizacion.md).
+Se descartó dividir todas las vistas de Biblioteca porque la medición aumentaba
+el total de JS/CSS y el gzip. No se incorporaron dependencias ni se cambiaron
+registros, estilos globales o configuración del build.
+
+### Dudas y límites conservados
+
+El estado funcional de A1–A8/L1–L5 sigue siendo el de la quinta revisión de abajo.
+No se declara completo A8 como tope estricto de factura, ni L4/L5 como pruebas
+con sesiones reales: hacerlo exige evidencia que esta sesión no puede obtener
+sin usar CLIs, credenciales o servicios reales. L5 sigue siendo incompatible
+con MCPs en Codex/Gravity y la interfaz lo dice. No se inventaron tarifas,
+instalaciones, cuotas, datos de catálogo ni resultados remotos.
+
+No se verificaron renderizado en ambos temas/ventana angosta, teclado y lector
+de pantalla en WebKit, Android físico, Windows, memoria, arranque en tiempo real,
+fluidez ni FPS. Las ratios de tokens y los builds no certifican esas mediciones.
+Las secciones se desmontan al cerrarlas; sus campos sin guardar no se persisten.
+
+
 ## Quinta revisión de recorridos (1 de diciembre de 2026)
 
 Se continuó desde el intento anterior, con árbol limpio. Se siguieron vistas,

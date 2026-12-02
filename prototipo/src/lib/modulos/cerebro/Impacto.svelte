@@ -28,7 +28,7 @@
     if (montado) informe = null;
     const nuevo = await analizarImpacto(repo);
     if (montado) informe = nuevo;
-    await consultar();
+    if (montado) await consultar();
   }
   onMount(() => { void ejecutar(consultar); return () => { montado = false; }; });
 </script>
@@ -44,7 +44,7 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if estado}
     <p class="ayuda" role="status">{estado.activo ? 'Activa: comprueba los candidatos de los agentes y antes de integrar. Un hallazgo rompe o revisar detiene el avance automático.' : 'Desactivada: las tareas siguen sin esta comprobación. Puedes analizar manualmente sin activarla.'}</p>
-    {#if !estado.directorio_activo}<p class="ayuda">Para activar la comprobación, calcula y activa primero el directorio inteligente de arriba. Después actualiza este estado.</p>{/if}
+    {#if !estado.directorio_activo}<p class="ayuda">Para activar la comprobación, calcula y activa primero la sección Directorio inteligente. Después actualiza este estado.</p>{/if}
   {/if}
   {#if informe}
     <p role="status">{resumenImpacto(informe)}</p>
@@ -70,18 +70,5 @@
 </section>
 
 <style>
-  section { display:grid;gap:12px;min-width:0;padding-block:20px;border-top:1px solid var(--linea); }
-  h3,p { margin:0; }
-  h3 { font-size:var(--f-base); }
-  p,li { line-height:1.5;overflow-wrap:anywhere;max-width:72ch; }
-  .ayuda { color:var(--txt2);font-size:var(--f-sec); }
-  .acciones { display:flex;flex-wrap:wrap;gap:10px; }
-  button { font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);min-height:2.75rem;padding:8px 12px;max-width:100%;cursor:pointer; }
-  button:hover:not(:disabled) { background:var(--hover); }
-  button:disabled { opacity:.6;cursor:default; }
-  :is(button,summary):focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
-  ul { list-style:none;padding:0;margin:0;display:grid;gap:12px; }
-  li { display:grid;gap:4px; }
-  summary { cursor:pointer;padding-block:10px; }
-  code { font-size:var(--f-sec); }
+  ul { display:grid;gap:.75rem; }
 </style>

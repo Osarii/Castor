@@ -123,22 +123,8 @@
 </section>
 
 <style>
-  section,fieldset { display:grid;gap:12px;min-width:0; }
-  section { padding-block:20px;border-top:1px solid var(--linea); }
-  h3,h4,p { margin:0; }
-  h3,h4 { font-size:var(--f-base); }
-  p { line-height:1.5;max-width:72ch;overflow-wrap:anywhere; }
-  .ayuda { color:var(--txt2);font-size:var(--f-sec); }
   fieldset { border:0;padding:0;margin:0; }
-  legend { margin-bottom:12px;font-size:var(--f-sec);color:var(--txt2); }
-  label { display:grid;gap:6px;font-size:var(--f-sec);color:var(--txt2); }
-  .opcion { display:flex;align-items:center;gap:10px;min-height:2.75rem;color:var(--txt); }
-  input[type='checkbox'] { flex:none;accent-color:var(--pri); }
-  input:not([type='checkbox']),select,button { font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);min-height:2.75rem;padding:8px 12px;max-width:100%;min-width:0; }
-  input:not([type='checkbox']),select { width:100%;box-sizing:border-box; }
-  button { cursor:pointer;justify-self:start; }
-  button:hover:not(:disabled) { background:var(--hover); }
-  :disabled { opacity:.6;cursor:default; }
-  :is(input,select,button):focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
-  .acciones { display:flex;flex-wrap:wrap;gap:10px; }
+  legend { margin-bottom:.75rem;font-size:var(--f-sec);color:var(--txt2); }
+  .opcion { display:flex;align-items:center;gap:.625rem;min-height:2.75rem;color:var(--txt); }
+  button { justify-self:start; }
 </style>

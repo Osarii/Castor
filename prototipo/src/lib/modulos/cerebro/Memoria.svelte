@@ -53,18 +53,7 @@
 {/if}
 
 <style>
-  p { margin:0;line-height:1.5;overflow-wrap:anywhere; }
-  .ayuda { color:var(--txt2);font-size:var(--f-sec); }
-  .acciones,.filtros { display:flex;gap:10px;flex-wrap:wrap;align-items:center; }
-  label { display:grid;gap:6px;flex:1;min-width:10rem;font-size:var(--f-sec);color:var(--txt2); }
-  input,select,button { font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);min-height:2.75rem;padding:8px 12px;max-width:100%; }
-  input,select { width:100%;min-width:0;box-sizing:border-box; }
-  button { cursor:pointer; }
-  button:hover:not(:disabled) { background:var(--hover); }
-  button:disabled { opacity:.6;cursor:default; }
-  :is(input,select,button):focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
-  ul { list-style:none;padding:0;margin:0; }
-  li { display:grid;gap:10px;padding:20px 0;border-top:1px solid var(--linea); }
-  h3 { font-size:var(--f-base);margin:0; }
-  .texto { white-space:pre-wrap;max-width:72ch; }
+  .filtros label { flex:1 1 10rem; }
+  li { gap:.625rem;padding:1.25rem 0;border-top:1px solid var(--linea); }
+  .texto { white-space:pre-wrap; }
 </style>

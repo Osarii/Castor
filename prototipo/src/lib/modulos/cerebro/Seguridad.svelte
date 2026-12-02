@@ -65,18 +65,5 @@
 </section>
 
 <style>
-  section { display:grid;gap:12px;min-width:0;padding-block:20px;border-top:1px solid var(--linea); }
-  h3,p { margin:0; }
-  h3 { font-size:var(--f-base); }
-  p,li { line-height:1.5;overflow-wrap:anywhere;max-width:72ch; }
-  .ayuda { color:var(--txt2);font-size:var(--f-sec); }
-  .acciones { display:flex;flex-wrap:wrap;gap:10px; }
-  button { font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);min-height:2.75rem;padding:8px 12px;max-width:100%;cursor:pointer; }
-  button:hover:not(:disabled) { background:var(--hover); }
-  button:disabled { opacity:.6;cursor:default; }
-  :is(button,summary):focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
-  ul { list-style:none;padding:0;margin:0;display:grid;gap:12px; }
-  li { display:grid;gap:4px; }
-  summary { cursor:pointer;padding-block:10px; }
-  code { font-size:var(--f-sec); }
+  ul { display:grid;gap:.75rem; }
 </style>
