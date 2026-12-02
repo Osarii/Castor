@@ -169,6 +169,13 @@ jobs:
         working-directory: prototipo
         run: bun install --frozen-lockfile
 
+      # prototipo/ tiene dos apps Tauri (src-tauri y movil-tauri). tauri-action elige la
+      # primera tauri.conf.json que encuentra (movil-tauri) y busca los instaladores en la
+      # app móvil. Se quita solo dentro del runner para que use la de escritorio.
+      - name: Ocultar la app móvil a tauri-action
+        shell: bash
+        run: rm -f prototipo/movil-tauri/tauri.conf.json
+
       - name: Compilar y publicar con tauri-action
         uses: tauri-apps/tauri-action@v0
         env:
