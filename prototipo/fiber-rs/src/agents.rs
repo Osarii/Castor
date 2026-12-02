@@ -567,7 +567,14 @@ impl EjecutorMision for EjecutorAgentes {
         let dictamen = proveedor.ultimo_dictamen().unwrap_or_else(|| json!({
             "audit_findings": [], "audit_raw_verdict": null, "audit_response_excerpt": "",
         }));
-        let file_diffs = crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit)?;
+        let (file_diffs, diff_error) = match crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit) {
+            Ok(diffs) => (diffs, None),
+            Err(error) => {
+                let aviso = crate::secretos::redactar(&error);
+                eprintln!("No se pudo adjuntar el diff de la misión: {aviso}");
+                (Vec::new(), Some(aviso))
+            }
+        };
 
         Ok(EvidenciaCorrida {
             file_diffs,
@@ -589,6 +596,7 @@ impl EjecutorMision for EjecutorAgentes {
                 "cycles": res.cycles,
                 "test_output": res.test_output,
                 "limpieza_error": cierre.error_limpieza,
+                "diff_error": diff_error,
                 "audit_findings": dictamen["audit_findings"],
                 "audit_raw_verdict": dictamen["audit_raw_verdict"],
                 "audit_response_excerpt": dictamen["audit_response_excerpt"],

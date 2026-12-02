@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn fallo_al_publicar_eventos_compensa_el_snapshot() {
+    let dir = std::env::temp_dir().join(format!("fiber-compensacion-{}", Uuid::new_v4()));
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let objetivo = NuevoObjetivo {
+        cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
+        solicitud_id: "obj".into(), titulo: "Original".into(),
+        politica: crate::objetivos::Politica::default(), tareas: vec![],
+    }.construir();
+    store.crear(&objetivo).unwrap();
+    let original = fs::read(&store.ruta_objetivos).unwrap();
+    let mut doc = store.leer_documento().unwrap();
+    doc.objetivos[0].titulo = "Cambio".into();
+    assert!(store.guardar_cambio(&doc, &dir.join("temporal_inexistente")).is_err());
+    assert_eq!(fs::read(&store.ruta_objetivos).unwrap(), original);
+    assert_eq!(store.obtener("obj").unwrap().titulo, "Original");
+    store.cambiar_con_detalle("obj", "detalle", json!({"titulo":"Ajeno", "id":"otro"}), &mut |_| Ok(())).unwrap();
+    let eventos = store.eventos("obj").unwrap();
+    assert_eq!(eventos[1]["documento"]["titulo"], "Original");
+    assert_eq!(eventos[1]["documento"]["detalle"]["titulo"], "Ajeno");
+    drop(store);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn eventos_se_anexan_y_filtran_con_el_mismo_json_pretty() {
     let dir = std::env::temp_dir().join(format!("fiber-eventos-{}", Uuid::new_v4()));
     let store = JsonObjetivosStore::abrir(&dir).unwrap();

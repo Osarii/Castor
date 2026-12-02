@@ -139,7 +139,7 @@
         .unwrap();
         assert_eq!(template.salida.as_deref(), Some("src/app"));
         assert!(String::from_utf8_lossy(&files["site/index.html"]).contains("&lt;uno&gt;"));
-        assert!(String::from_utf8_lossy(&files["site/config.json"]).contains("<\\/script>"));
+        assert!(String::from_utf8_lossy(&files["site/config.json"]).contains("\\u003c/script>"));
     }
     #[test]
     fn rejects_list_keys_and_remote_resources() {

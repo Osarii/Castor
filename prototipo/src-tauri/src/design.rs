@@ -130,7 +130,7 @@ pub async fn design_mode(
             );
         }
         let browser = if data["engine"] == "cdp" {
-            std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+            fiber_rs::datos_locales::crear_directorio(&directory).map_err(|e| e.to_string())?;
             let dir = directory.clone();
             Some(Arc::new(Mutex::new(
                 tauri::async_runtime::spawn_blocking(move || ManagedBrowser::launch(&dir))
@@ -457,7 +457,7 @@ pub async fn export_design_capture(app: tauri::AppHandle, png: String) -> Result
             .decode(png)
             .map_err(|_| "Captura PNG inválida")?;
         let directory = app.path().download_dir().map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+        fiber_rs::datos_locales::crear_directorio(&directory).map_err(|e| e.to_string())?;
         let path = directory.join(format!("quimera-capture-{}.png", uuid::Uuid::new_v4()));
         crate::capture_export::write_png(&path, &bytes)?;
         Ok(path.to_string_lossy().into_owned())

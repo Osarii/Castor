@@ -94,11 +94,23 @@ fn ejecutar_stdio_con_servidor(data: PathBuf, servidor: ServidorMcp) -> Result<(
     let senal = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     {
-        let s = senal.clone();
-        unsafe { libc::signal(libc::SIGTERM, manejar_senal as *const () as libc::sighandler_t); libc::signal(libc::SIGINT, manejar_senal as *const () as libc::sighandler_t); }
-        SIGNAL.store(Arc::as_ptr(&s) as *mut AtomicBool, Ordering::SeqCst);
+        SIGNAL.store(Arc::as_ptr(&senal) as *mut AtomicBool, Ordering::SeqCst);
+        unsafe {
+            let mut accion: libc::sigaction = std::mem::zeroed();
+            accion.sa_sigaction = manejar_senal as *const () as libc::sighandler_t;
+            libc::sigemptyset(&mut accion.sa_mask);
+            // Sin SA_RESTART: SIGTERM debe interrumpir la lectura de stdin.
+            accion.sa_flags = 0;
+            for signal in [libc::SIGTERM, libc::SIGINT] {
+                if libc::sigaction(signal, &accion, std::ptr::null_mut()) != 0 {
+                    SIGNAL.store(std::ptr::null_mut(), Ordering::SeqCst);
+                    return Err(io::Error::last_os_error().to_string());
+                }
+            }
+        }
     }
     loop {
+        recoger_solicitudes(&solicitudes);
         if senal.load(Ordering::SeqCst) { break; }
         let mut bytes = Vec::with_capacity(1024);
         let mut grande = false;
@@ -665,17 +677,15 @@ fn resumen(o: &Objetivo) -> Value {
 }
 
 fn leer_objetivos(data: &Path) -> Result<Vec<Objetivo>, String> {
-    let p = data.join("objetivos.json");
-    if !p.exists() {
-        return Ok(vec![]);
-    }
-    if fs::metadata(&p).map_err(|e| e.to_string())?.len() as usize > LIMITE {
-        return Err("objetivos.json supera el máximo de lectura de 256 KiB".into());
-    }
-    let bytes = fs::read(p).map_err(|e| format!("No se pudo leer objetivos.json: {e}"))?;
-    let doc: Value =
-        serde_json::from_slice(&bytes).map_err(|e| format!("objetivos.json inválido: {e}"))?;
-    serde_json::from_value(doc.get("objetivos").cloned().unwrap_or_else(|| json!([])))
-        .map_err(|e| format!("Almacén de objetivos inválido: {e}"))
+    crate::objetivos_store::JsonObjetivosStore::listar_solo_lectura(data)
 }
 
+fn recoger_solicitudes(solicitudes: &Mutex<Vec<JoinHandle<()>>>) {
+    let mut pendientes = solicitudes.lock().unwrap_or_else(|e| e.into_inner());
+    let mut i = 0;
+    while i < pendientes.len() {
+        if pendientes[i].is_finished() {
+            let _ = pendientes.swap_remove(i).join();
+        } else { i += 1; }
+    }
+}

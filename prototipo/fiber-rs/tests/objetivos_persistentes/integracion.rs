@@ -162,7 +162,8 @@ fn empalme_registrar_validacion_host() {
         "observacion": {
             "comprobacion": "recuperacion",
             "aprobada": true,
-            "notas": "Recuperación tras cierre probada correctamente"
+            "notas": "Recuperación tras cierre probada correctamente",
+            "fecha": "2026-12-02T03:00:00Z"
         }
         }),
     )
@@ -171,6 +172,8 @@ fn empalme_registrar_validacion_host() {
     assert_eq!(res["observaciones_host"].as_array().unwrap().len(), 1);
     assert_eq!(res["observaciones_host"][0]["comprobacion"], "recuperacion");
     assert_eq!(res["observaciones_host"][0]["aprobada"], true);
+
+    assert_eq!(res["observaciones_host"][0]["fecha"], "2026-12-02T03:00:00Z");
 
     // Intentar registrar con caracteres de control debe fallar
     let err_control = comando(

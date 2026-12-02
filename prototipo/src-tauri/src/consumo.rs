@@ -89,11 +89,14 @@ fn firma_de_ruta(ruta: &Path) -> Option<FirmaArchivo> {
 
 pub(crate) fn guardar_planificador(dir: &Path, repo: &Path, recibo: &fiber_rs::evidence::ReciboInvocacion) -> Result<(), String> {
     let carpeta = dir.join("consumo-directo");
-    std::fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
+    fiber_rs::datos_locales::crear_directorio(&carpeta).map_err(|e| e.to_string())?;
     let proyecto = repo.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Proyecto".into());
     let registro = RegistroDirecto { proyecto, recibo: recibo.clone() };
     let bytes = serde_json::to_vec(&registro).map_err(|e| e.to_string())?;
-    std::fs::write(carpeta.join(format!("{}.json", uuid::Uuid::new_v4())), bytes).map_err(|e| e.to_string())
+    use std::io::Write;
+    fiber_rs::datos_locales::opciones_archivo().write(true).create_new(true)
+        .open(carpeta.join(format!("{}.json", uuid::Uuid::new_v4())))
+        .and_then(|mut archivo| archivo.write_all(&bytes)).map_err(|e| e.to_string())
 }
 
 fn leer_evidencia_cacheada(dir: &Path, ruta: &Path, id: &str, meta: &std::fs::Metadata) -> EvidenciaCacheada {

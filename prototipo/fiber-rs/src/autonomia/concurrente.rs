@@ -223,7 +223,7 @@ fn lanzar<'scope, 'env, 'a>(
             return Ok(Lanzamiento::SinPlaza);
         }
     };
-    let mut turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), manifiesto.plantilla.is_none()) {
+    let mut turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), &manifiesto) {
         Ok(turno) => turno,
         Err(e) => {
             fase.eliminar_todo(data_dir);

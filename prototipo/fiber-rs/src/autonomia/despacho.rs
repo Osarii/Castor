@@ -164,7 +164,7 @@ fn paso_filtrado(
                 Err(_) => continue,
             };
 
-            manifiesto.turno = registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, costo, &agente_nombre, ahora_secs, manifiesto.plantilla.is_none())?;
+            manifiesto.turno = registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, costo, &agente_nombre, ahora_secs, &manifiesto)?;
             manifiesto.turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &mision_id_para_ejecutar);
             let _prestamo = crate::secretos::Prestamo::de(&mision_id_para_ejecutar);
 

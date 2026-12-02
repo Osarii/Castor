@@ -87,7 +87,8 @@
   });
 
   onDestroy(() => {
-    detenerMonitoreo();
+    limpiarSeguimiento();
+    comprobanteGenerado = null;
   });
 
   async function manejarSeleccionArchivos(evento: Event) {
@@ -231,18 +232,30 @@
     }
   }
 
+  function limpiarSeguimiento() {
+    detenerMonitoreo();
+    monitoreoActivo = false;
+    trackToken = '';
+    trackId = '';
+    seguimiento = null;
+    errorSeguimiento = '';
+  }
+
   async function consultarSeguimiento(silencioso = false) {
+    const id = trackId;
+    const token = trackToken;
     if (!silencioso) {
       errorSeguimiento = '';
       consultando = true;
     }
 
     try {
-      const resultado = await servicioEscuchaPublico.consultarSeguimiento(trackId, trackToken);
+      const resultado = await servicioEscuchaPublico.consultarSeguimiento(id, token);
+      if (trackId !== id || trackToken !== token) return;
       seguimiento = resultado;
       ultimaConsulta = new Date().toLocaleTimeString('es-ES', { timeStyle: 'medium' });
     } catch (err) {
-      if (!silencioso) {
+      if (!silencioso && trackId === id && trackToken === token) {
         errorSeguimiento = err instanceof Error ? err.message : 'No se pudo consultar el seguimiento.';
         seguimiento = null;
       }
@@ -313,7 +326,7 @@
       type="button"
       class="nav-tab"
       class:activo={pestana === 'reportar'}
-      onclick={() => (pestana = 'reportar')}
+      onclick={() => { limpiarSeguimiento(); pestana = 'reportar'; }}
     >
       <Icono nombre="campana" />
       <span>Enviar reporte</span>

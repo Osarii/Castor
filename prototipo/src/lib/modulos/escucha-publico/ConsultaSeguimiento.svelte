@@ -45,6 +45,7 @@
             <label for="trackId" class="campo-label">Identificador de reporte (UUID)</label>
             <input
               id="trackId"
+              autocomplete="off"
               type="text"
               class="input-texto mono"
               placeholder="ej.: 87654321-4321-4321-4321-cba987654321"
@@ -57,6 +58,7 @@
             <label for="trackToken" class="campo-label">Clave privada de seguimiento (token hex)</label>
             <input
               id="trackToken"
+              autocomplete="off"
               type="password"
               class="input-texto mono"
               placeholder="Token de 64 caracteres"

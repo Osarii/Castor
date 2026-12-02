@@ -471,10 +471,15 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             })?
         }
         "registrar_validacion_host" => {
-            let obs_val = datos.get("observacion").ok_or("Falta 'observacion'")?;
+            let mut obs_val = datos.get("observacion").ok_or("Falta 'observacion'")?.clone();
+            let fecha = obs_val.as_object_mut().and_then(|obj| obj.remove("fecha"));
+            let fecha_opt = match &fecha {
+                Some(Value::String(f)) => Some(f.as_str()),
+                Some(Value::Null) | None => None,
+                _ => return Err("La fecha de observación debe ser texto".into()),
+            };
             let entrada: crate::objetivo_validacion::ObservacionInput = serde_json::from_value(obs_val.clone())
                 .map_err(|e| format!("Formato de observación de host inválido: {e}"))?;
-            let fecha_opt = obs_val.get("fecha").and_then(Value::as_str);
             let obs_host = match fecha_opt {
                 Some(f) if !f.trim().is_empty() => entrada.registrar_con_fecha(f.to_string())?,
                 _ => entrada.registrar()?,

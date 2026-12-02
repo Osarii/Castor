@@ -448,3 +448,17 @@ fn mcp_corre_fases_a_la_vez_cancela_una_e_integra_la_otra() {
     std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS");
     let _ = fs::remove_dir_all(raiz);
 }
+#[test]
+fn lectura_del_store_supera_limite_de_mensajes_y_recoge_hilos() {
+    let dir = std::env::temp_dir().join(format!("mcp-grande-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let doc = json!({"esquema":crate::objetivos_store::ESQUEMA_OBJETIVOS_JSON, "version":1, "objetivos":[], "relleno":"x".repeat(LIMITE)});
+    fs::write(dir.join("objetivos.json"), doc.to_string()).unwrap();
+    assert!(leer_objetivos(&dir).unwrap().is_empty());
+    let hilo = thread::spawn(|| {});
+    while !hilo.is_finished() { thread::yield_now(); }
+    let solicitudes = Mutex::new(vec![hilo]);
+    recoger_solicitudes(&solicitudes);
+    assert!(solicitudes.lock().unwrap().is_empty());
+    fs::remove_dir_all(dir).unwrap();
+}

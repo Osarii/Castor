@@ -3,7 +3,7 @@
 //! Implementación atómica basada en JSON con versión de esquema, protección
 //! estricta contra sobreescritura de archivos corruptos y bloqueo de archivo exclusivo.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
@@ -62,19 +62,19 @@ impl BloqueoArchivo {
     pub fn adquirir(ruta: &Path) -> Result<Self, String> {
         let pid = std::process::id();
         if let Some(padre) = ruta.parent() {
-            fs::create_dir_all(padre).map_err(|e| format!("LOCK_MKDIR: {e}"))?;
+            crate::datos_locales::crear_directorio(padre).map_err(|e| format!("LOCK_MKDIR: {e}"))?;
         }
 
         // Un archivo estable serializa la recuperación; nunca se borra mientras otro proceso lo abre.
         let mut ruta_guardia = ruta.as_os_str().to_os_string();
         ruta_guardia.push(".guard");
-        let guardia = OpenOptions::new().read(true).write(true).create(true).truncate(false)
+        let guardia = crate::datos_locales::opciones_archivo().read(true).write(true).create(true).truncate(false)
             .open(Path::new(&ruta_guardia)).map_err(|e| format!("LOCK_ERROR: {e}"))?;
         guardia.try_lock().map_err(|e| format!("STORE_LOCKED: otra instancia está adquiriendo el candado: {e}"))?;
         let _guardia = GuardiaAdquisicion(guardia);
 
         // Intento atómico con create_new(true)
-        match OpenOptions::new()
+        match crate::datos_locales::opciones_archivo()
             .write(true)
             .create_new(true)
             .open(ruta)
@@ -94,7 +94,7 @@ impl BloqueoArchivo {
                         if !crate::proceso::vivo(bloqueo_pid) {
                             // Proceso muerto anterior, podemos removerlo y reintentar una vez
                             let _ = fs::remove_file(ruta);
-                            if let Ok(mut file) = OpenOptions::new()
+                            if let Ok(mut file) = crate::datos_locales::opciones_archivo()
                                 .write(true)
                                 .create_new(true)
                                 .open(ruta)
@@ -198,7 +198,7 @@ impl JsonObjetivosStore {
 
     /// Abre el almacén con bloqueo exclusivo sin releer ni descartar los archivos de antemano.
     pub(crate) fn abrir_escritura(data_dir: &Path) -> Result<Self, String> {
-        fs::create_dir_all(data_dir).map_err(|e| format!("STORE_MKDIR: {e}"))?;
+        crate::datos_locales::crear_directorio(data_dir).map_err(|e| format!("STORE_MKDIR: {e}"))?;
         let lock_path = data_dir.join("objetivos.worker.lock");
         let lock = BloqueoArchivo::adquirir(&lock_path)?;
 
@@ -276,11 +276,11 @@ impl JsonObjetivosStore {
         let padre = destino
             .parent()
             .ok_or_else(|| "Ruta sin directorio padre".to_string())?;
-        fs::create_dir_all(padre).map_err(|e| format!("STORE_MKDIR: {e}"))?;
+        crate::datos_locales::crear_directorio(padre).map_err(|e| format!("STORE_MKDIR: {e}"))?;
 
         let tmp_ruta = padre.join(format!(".tmp.{}.{}", destino.file_name().unwrap().to_string_lossy(), Uuid::new_v4()));
 
-        let mut tmp_file = OpenOptions::new()
+        let mut tmp_file = crate::datos_locales::opciones_archivo()
             .write(true)
             .create_new(true)
             .open(&tmp_ruta)
@@ -318,10 +318,32 @@ impl JsonObjetivosStore {
         Ok(())
     }
 
-    fn guardar_documento(&self, doc: &DocumentoObjetivos) -> Result<(), String> {
-        Self::guardar_json(&self.ruta_objetivos, doc)?;
-        lectura::actualizar_cache(&self.ruta_objetivos, &doc.objetivos);
-        Ok(())
+    // shortcut: compensa errores de escritura; un corte entre ambos rename requiere un journal transaccional.
+    fn guardar_cambio(&self, doc: &DocumentoObjetivos, tmp_eventos: &Path) -> Result<(), String> {
+        let respaldo = self.data_dir.join(format!(".respaldo.{}", Uuid::new_v4()));
+        let existia = self.ruta_objetivos.exists();
+        let resultado = (|| {
+            if existia {
+                fs::hard_link(&self.ruta_objetivos, &respaldo).map_err(|e| format!("STORE_BACKUP: {e}"))?;
+            }
+            Self::guardar_json(&self.ruta_objetivos, doc)?;
+            if let Err(error) = Self::finalizar_atomico(tmp_eventos, &self.ruta_eventos) {
+                let restaurar = if existia { fs::rename(&respaldo, &self.ruta_objetivos) }
+                    else { fs::remove_file(&self.ruta_objetivos) };
+                if let Err(e) = restaurar {
+                    return Err(format!("{error}; STORE_ROLLBACK: {e}; respaldo: {}", respaldo.display()));
+                }
+                return Err(error);
+            }
+            lectura::actualizar_cache(&self.ruta_objetivos, &doc.objetivos);
+            Ok(())
+        })();
+        let _ = fs::remove_file(tmp_eventos);
+        // Conservar el respaldo si una compensación falló.
+        if !resultado.as_ref().is_err_and(|e| e.contains("STORE_ROLLBACK:")) {
+            let _ = fs::remove_file(&respaldo);
+        }
+        resultado
     }
 
     fn preparar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<PathBuf, String> {
@@ -463,11 +485,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         }
         doc.objetivos.remove(pos);
         let tmp_eventos = self.preparar_evento(id, "eliminado", Value::Null)?;
-        if let Err(e) = self.guardar_documento(&doc) {
-            let _ = fs::remove_file(&tmp_eventos);
-            return Err(e);
-        }
-        Self::finalizar_atomico(&tmp_eventos, &self.ruta_eventos)?;
+        self.guardar_cambio(&doc, &tmp_eventos)?;
         lectura::notificar_cambio();
         Ok(())
     }
@@ -494,11 +512,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         doc.objetivos.push(objetivo.clone());
         let doc_json = serde_json::to_value(objetivo).unwrap_or(Value::Null);
         let tmp_eventos = self.preparar_evento(&objetivo.id, "creado", doc_json)?;
-        if let Err(e) = self.guardar_documento(&doc) {
-            let _ = fs::remove_file(&tmp_eventos);
-            return Err(e);
-        }
-        Self::finalizar_atomico(&tmp_eventos, &self.ruta_eventos)?;
+        self.guardar_cambio(&doc, &tmp_eventos)?;
         lectura::notificar_cambio();
         Ok(())
     }
@@ -524,17 +538,15 @@ impl ObjetivosStore for JsonObjetivosStore {
         let modificado = doc.objetivos[pos].clone();
 
         let mut doc_json = serde_json::to_value(&modificado).unwrap_or(Value::Null);
-        if let (Some(obj), Some(det)) = (doc_json.as_object_mut(), detalle.as_object()) {
-            obj.extend(det.clone());
+        if !detalle.is_null() {
+            if let Some(obj) = doc_json.as_object_mut() {
+                obj.insert("detalle".into(), detalle);
+            }
         }
         // Prepara el temporal de eventos antes de guardar objetivos.json para detectar corrupción sin tocar objetivos.json
         // y evitar recorrer objetivos_eventos.json dos veces.
         let tmp_eventos = self.preparar_evento(id, evento_tipo, doc_json)?;
-        if let Err(e) = self.guardar_documento(&doc) {
-            let _ = fs::remove_file(&tmp_eventos);
-            return Err(e);
-        }
-        Self::finalizar_atomico(&tmp_eventos, &self.ruta_eventos)?;
+        self.guardar_cambio(&doc, &tmp_eventos)?;
         lectura::notificar_cambio();
         Ok(modificado)
     }

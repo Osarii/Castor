@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project: String, session: Session, action: String, data: Value) -> Result<Value, String> {
         let open_store = || -> Result<Store, String> {
-            std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+            fiber_rs::datos_locales::crear_directorio(&directory).map_err(|e| e.to_string())?;
             Store::open(&directory.join("annotations.sqlite"))
         };
         let id = data["id"].as_str().unwrap_or("");
@@ -72,7 +72,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                     return Err("El servidor ya está iniciado".into());
                 }
                 server.take();
-                std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+                fiber_rs::datos_locales::crear_directorio(&directory).map_err(|e| e.to_string())?;
                 let log = directory.join(format!("dev-{}.log", uuid::Uuid::new_v4()));
                 *server = Some(DevServer::start(&session.root, &log)?);
                 Ok(json!({"started":true,"log":log}))

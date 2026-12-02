@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::{fs::{self, OpenOptions}, io::{BufRead, BufReader, Write}, path::Path};
+use std::{fs, io::{BufRead, BufReader, Write}, path::Path};
 
 const LIMITE: usize = 4096;
 
@@ -48,10 +48,15 @@ pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> 
     let _guard = ESCRITURA.lock().map_err(|e| e.to_string())?;
     if eventos.is_empty() { return Ok(()); }
     let dir = data.join("objetivos-actividad");
-    fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear el registro de actividad: {e}"))?;
+    crate::datos_locales::crear_directorio(&dir).map_err(|e| format!("No se pudo crear el registro de actividad: {e}"))?;
     let ruta = dir.join(format!("{}.jsonl", nombre_seguro(mision)?));
-    let mut archivo = OpenOptions::new().create(true).append(true).open(ruta)
+    let mut archivo = crate::datos_locales::opciones_archivo().create(true).append(true).open(ruta)
         .map_err(|e| format!("No se pudo abrir el registro de actividad: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        archivo.set_permissions(fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    }
     for evento in eventos {
         // Redactar antes de truncar: un corte no debe dejar media clave.
         let mut seguro = serde_json::to_value(evento).map_err(|e| e.to_string())?;
@@ -115,7 +120,7 @@ mod tests {
         assert_eq!(r.total, 2); assert_eq!(r.pasos[0].id, "2"); assert_eq!(r.pasos[0].cuerpo.as_ref().unwrap().len(), LIMITE); assert!(!r.alcance.definido);
         assert!(r.pasos[0].ts.is_some());
         let ruta = dir.join("objetivos-actividad/m1.jsonl");
-        OpenOptions::new().append(true).open(&ruta).unwrap().write_all(b"\nbasura\n{\"id\":").unwrap();
+        fs::OpenOptions::new().append(true).open(&ruta).unwrap().write_all(b"\nbasura\n{\"id\":").unwrap();
         let r = leer(&dir, "m1", 2).unwrap();
         assert_eq!(r.total, 2);
         assert!(r.pasos.is_empty());

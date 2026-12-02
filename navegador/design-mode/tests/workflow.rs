@@ -62,6 +62,13 @@ fn annotations_survive_restart_and_are_project_scoped() {
         .unwrap()
         .clone();
     let store = Store::open(&path).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for ruta in [path.clone(), path.with_extension("db-wal"), path.with_extension("db-shm")] {
+            assert_eq!(std::fs::metadata(ruta).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+    }
     assert!(
         store
             .create("p", "s", "local", element.clone(), "")

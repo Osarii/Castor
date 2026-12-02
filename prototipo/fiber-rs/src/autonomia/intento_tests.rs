@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn reserva_suma_proveedores_repetidos_y_respeta_roles_del_manifiesto() {
+    let dir = std::env::temp_dir().join(format!("reserva-{}", Uuid::new_v4()));
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id":"reserva", "titulo":"Reserva",
+        "politica":{"modo":"autonomo_controlado","intentos_por_agente":3,
+            "intentos_totales":6,"sustituciones":0,"estancamiento":2},
+        "tareas":[{"id":"fase","criterio":"ok","variantes":[{"agente":"claude","manifiesto":null}]}]
+    })).unwrap();
+    let mut obj = entrada.construir();
+    obj.pausado = false;
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    store.crear(&obj).unwrap();
+    let manifiesto: ManifiestoMision = serde_json::from_value(json!({
+        "schema":"orchestor.mission/v1", "objective":"Reserva",
+        "project":{"id":"p", "repo":"/tmp/p", "base_commit":"a".repeat(40)},
+        "authorized_files":["a.rs"], "supervisor":"claude", "auditor":"codex",
+        "assignments":[{"id":"a","agent":"claude","write_scope":["a.rs"]}]
+    })).unwrap();
+    registrar_intento(&mut store, "reserva", 0, "mision", 3, "claude", 0, &manifiesto).unwrap();
+    let reserva = &store.obtener("reserva").unwrap().tareas[0].uso_intentos[0];
+    assert_eq!(reserva.reservadas_por_proveedor.get("claude"), Some(&2));
+    assert_eq!(reserva.reservadas_por_proveedor.get("codex"), Some(&1));
+    assert_eq!(reserva.reservadas_por_proveedor.values().sum::<u64>(), 3);
+    drop(store);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn sin_hilo_revierte_solo_su_reserva_y_pausa() {
     let entrada: NuevoObjetivo = serde_json::from_value(json!({
         "solicitud_id":"sin-hilo", "titulo":"Prueba",

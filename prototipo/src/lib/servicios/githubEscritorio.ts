@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '$lib/supabase';
+import { urlSupabaseValida } from '$lib/util/urlSupabase';
 import { enTauri } from '$lib/util/tauri';
 
 export const RETORNO_GITHUB = 'http://127.0.0.1:47613/auth/callback';
@@ -12,7 +13,9 @@ export async function comprobarProveedorGithub(signal: AbortSignal) {
   try {
     signal.throwIfAborted();
     // signInWithOAuth construye la URL sin consultar si el proveedor está habilitado.
-    const respuesta = await fetch(`${(import.meta.env.VITE_SUPABASE_URL ?? '').trim()}/auth/v1/settings`, {
+    const base = urlSupabaseValida((import.meta.env.VITE_SUPABASE_URL ?? '').trim(), import.meta.env.DEV);
+    if (!base) throw new Error('configuracion');
+    const respuesta = await fetch(new URL('/auth/v1/settings', base), {
       headers: { apikey: (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim() }, signal: control.signal,
     });
     if (!respuesta.ok) throw new Error('configuracion');

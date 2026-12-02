@@ -66,7 +66,7 @@ pub fn start(
         .reservar_en_almacen(project, &data_dir, &id)?;
     let environment = crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data_dir).entorno();
     let executor = ejecutor_desde_env(manifest.clone(), &environment)?;
-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    fiber_rs::datos_locales::crear_directorio(&directory).map_err(|e| e.to_string())?;
     let store = Store::open(&directory.join("annotations.sqlite"))?;
     let operation = store.begin_operation(
         project,

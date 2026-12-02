@@ -20,6 +20,25 @@ pub struct Annotation {
 pub struct Store(pub(crate) Connection);
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
+        #[cfg(unix)]
+        {
+            use std::{fs, os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt}};
+            if let Some(padre) = path.parent().filter(|p| !p.as_os_str().is_empty() && !p.exists()) {
+                fs::DirBuilder::new().recursive(true).mode(0o700).create(padre).map_err(|e| e.to_string())?;
+            }
+            let archivo = fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600)
+                .open(path).map_err(|e| e.to_string())?;
+            archivo.set_permissions(fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+            for sufijo in ["-wal", "-shm"] {
+                let mut auxiliar = path.as_os_str().to_os_string();
+                auxiliar.push(sufijo);
+                match fs::set_permissions(Path::new(&auxiliar), fs::Permissions::from_mode(0o600)) {
+                    Ok(()) => {},
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                    Err(e) => return Err(e.to_string()),
+                }
+            }
+        }
         let c = Connection::open(path).map_err(|e| e.to_string())?;
         c.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS design_annotations(id TEXT PRIMARY KEY, project TEXT NOT NULL, data TEXT NOT NULL);").map_err(|e|e.to_string())?;
         Ok(Self(c))

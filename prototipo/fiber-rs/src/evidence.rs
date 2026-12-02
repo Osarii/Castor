@@ -216,14 +216,14 @@ pub fn ruta_evidencia(data_dir: &Path, run_id: &str) -> PathBuf {
 pub fn guardar_evidencia(data_dir: &Path, ev: &EvidenciaCorrida) -> Result<PathBuf, String> {
     let ruta = ruta_evidencia(data_dir, &ev.run_id);
     if let Some(padre) = ruta.parent() {
-        std::fs::create_dir_all(padre)
+        crate::datos_locales::crear_directorio(padre)
             .map_err(|e| format!("EVIDENCE_MKDIR: no se pudo crear carpeta de evidencia: {e}"))?;
     }
     let mut seguro = serde_json::to_value(ev).map_err(|e| format!("EVIDENCE_SERIALIZE: {e}"))?;
     crate::secretos::redactar_json(&mut seguro);
     let json = serde_json::to_string_pretty(&seguro)
         .map_err(|e| format!("EVIDENCE_SERIALIZE: {e}"))?;
-    std::fs::write(&ruta, json)
+    crate::objetivos_store::JsonObjetivosStore::escribir_atomico(&ruta, json.as_bytes())
         .map_err(|e| format!("EVIDENCE_WRITE: no se pudo escribir evidencia: {e}"))?;
     Ok(ruta)
 }

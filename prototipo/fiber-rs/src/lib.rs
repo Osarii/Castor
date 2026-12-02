@@ -13,6 +13,7 @@ pub mod apps;
 pub mod biblioteca;
 
 pub mod evidence;
+pub mod datos_locales;
 pub mod entrega_pr;
 pub mod isolation;
 pub mod live_projects;

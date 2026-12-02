@@ -19,7 +19,7 @@ pub(super) fn registrar_intento(
     costo: u64,
     agente_nombre: &str,
     ahora_secs: u64,
-    consumir_notas: bool,
+    manifiesto: &ManifiestoMision,
 ) -> Result<crate::turno_operador::TurnoOperador, String> {
     let mut turno = crate::turno_operador::TurnoOperador::default();
     store.cambiar(objetivo_id, "intento_reservado", &mut |obj| {
@@ -28,7 +28,7 @@ pub(super) fn registrar_intento(
         {
             return Err("El objetivo cambió antes del despacho; no se inició misión".into());
         }
-        if consumir_notas {
+        if manifiesto.plantilla.is_none() {
             turno = crate::mensajes_cola::tomar(obj, &obj.tareas[i].entrada.id.clone(), mision_id);
         }
         turno.permisos = obj.politica.permisos;
@@ -44,9 +44,12 @@ pub(super) fn registrar_intento(
         t.motivo = "Ejecutando misión autorizada".into();
 
         let mut por_prov = BTreeMap::new();
-        if costo == 3 {
-            por_prov.insert("claude".to_string(), 2);
-            por_prov.insert(agente_nombre.to_string(), 1);
+        if manifiesto.plantilla.is_none() {
+            for agente in [manifiesto.agente_supervisor(), manifiesto.agente_auditor()].into_iter()
+                .chain(manifiesto.assignments.iter().map(|a| a.agent.as_str()))
+            {
+                *por_prov.entry(agente.to_string()).or_insert(0) += 1;
+            }
         }
         t.uso_intentos.push(UsoIntento {
             mision: mision_id.to_string(),

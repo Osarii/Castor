@@ -36,8 +36,8 @@ fn aprobar_tarea_registra_origen_y_es_idempotente() {
     let eventos = store.eventos("objetivo-prueba").unwrap();
     let aprobaciones: Vec<_> = eventos.as_array().unwrap().iter().filter(|e| e["tipo"] == "aprobar_tarea").collect();
     assert_eq!(aprobaciones.len(), 1);
-    assert_eq!(aprobaciones[0]["documento"]["origen"], "boton:TarjetaAprobacion");
-    assert!(aprobaciones[0]["documento"]["hora"].as_str().is_some());
+    assert_eq!(aprobaciones[0]["documento"]["detalle"]["origen"], "boton:TarjetaAprobacion");
+    assert!(aprobaciones[0]["documento"]["detalle"]["hora"].as_str().is_some());
     store.cambiar("objetivo-prueba", "pausa_entre_fases", &mut |o| {
         o.pausado = true;
         o.fases_verificadas_corrida = 1;

@@ -210,7 +210,7 @@ pub async fn fase_evidencia(
         if !cargar_capturas {
             return Ok(serde_json::json!({"evidence": ev, "captures": [], "before": null, "after": null}));
         }
-        std::fs::create_dir_all(&design_dir).map_err(|e| e.to_string())?;
+        fiber_rs::datos_locales::crear_directorio(&design_dir).map_err(|e| e.to_string())?;
         let store = Store::open(&design_dir.join("annotations.sqlite"))?;
         let captures = store.captures(&project_id)?;
         if let Some(id) = capture_id {

@@ -1,8 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { comprobarProveedorGithub, errorGithub } from './githubEscritorio';
 
 const fetchOriginal = globalThis.fetch;
-afterEach(() => { globalThis.fetch = fetchOriginal; });
+const urlOriginal = process.env.VITE_SUPABASE_URL;
+beforeEach(() => { process.env.VITE_SUPABASE_URL = 'https://supabase.example/base///'; });
+afterEach(() => { globalThis.fetch = fetchOriginal;
+  if (urlOriginal === undefined) delete process.env.VITE_SUPABASE_URL;
+  else process.env.VITE_SUPABASE_URL = urlOriginal; });
 
 describe('configuración de GitHub sin servicios reales', () => {
   test('detecta proveedor desactivado antes de abrir el navegador', async () => {
@@ -20,6 +24,18 @@ describe('configuración de GitHub sin servicios reales', () => {
     }
     expect(errorGithub(new Error('Unsupported provider: secret=privado'))).toContain('no está activado');
     expect(errorGithub(new Error('token=privado'))).not.toContain('privado');
+  });
+  test('URL inválida no envía la clave y la ruta no conserva el prefijo', async () => {
+    globalThis.fetch = (async (url: URL) => {
+      expect(url.href).toBe('https://supabase.example/auth/v1/settings');
+      return Response.json({ external: { github: true } });
+    }) as unknown as typeof fetch;
+    await comprobarProveedorGithub(new AbortController().signal);
+    process.env.VITE_SUPABASE_URL = 'http://remoto.example';
+    let llamadas = 0;
+    globalThis.fetch = (async () => { llamadas++; return Response.json({}); }) as unknown as typeof fetch;
+    await expect(comprobarProveedorGithub(new AbortController().signal)).rejects.toThrow();
+    expect(llamadas).toBe(0);
   });
   test('cancelado no inicia una consulta', async () => {
     let llamadas = 0;

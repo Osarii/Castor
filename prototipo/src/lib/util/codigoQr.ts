@@ -21,8 +21,11 @@ export function generarCodigoSeguro(): string {
 export function construirCargaQr(codigo: string, urlMovil?: string): string {
   const base = (urlMovil ?? '').trim();
   if (!base) return codigo;
-  const sep = base.includes('?') ? '&' : '?';
-  const url = `${base}${sep}c=${encodeURIComponent(codigo)}`;
+  let destino: URL;
+  try { destino = new URL(base); } catch { return codigo; }
+  if (destino.protocol !== 'https:' || destino.username || destino.password) return codigo;
+  destino.searchParams.set('c', codigo);
+  const url = destino.toString();
   // El generador local solo admite 53 bytes: una URL más larga se cortaba y el QR quedaba roto.
   // En ese caso el QR lleva solo el código, que es lo que lee el escáner de la app móvil.
   return new TextEncoder().encode(url).length <= CAPACIDAD_QR_BYTES ? url : codigo;
