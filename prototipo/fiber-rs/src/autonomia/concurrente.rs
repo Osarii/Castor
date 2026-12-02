@@ -267,7 +267,7 @@ fn lanzar<'scope, 'env, 'a>(
     if let Err(e) = lanzado {
         fase.eliminar_todo(data_dir);
         store.cambiar(&o.id, "fase_sin_hilo", &mut |obj| {
-            crate::mensajes_cola::devolver_sin_recibos(obj, &run_id);
+            super::intento::revertir_sin_hilo(obj, o, i, &run_id);
             Ok(())
         })?;
         return Err(format!("No se pudo iniciar el hilo de la fase: {e}"));

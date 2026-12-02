@@ -131,7 +131,9 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             let origen = datos.get("origen").and_then(Value::as_str)
                 .map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 80).unwrap_or("desconocido");
             let previo = store.obtener(id)?;
-            if previo.tareas.iter().any(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente && t.intento_aprobado) {
+            if !previo.pausado && !previo.cancelado && !previo.vencio(ahora_secs)
+                && previo.fases_verificadas_corrida == 0
+                && previo.tareas.iter().any(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente && t.intento_aprobado) {
                 return serde_json::to_value(previo).map_err(|e| e.to_string());
             }
             store.cambiar_con_detalle(id, "aprobar_tarea", json!({ "origen": origen, "hora": crate::objetivos::tiempo_actual_rfc3339() }), &mut |o| {
@@ -152,10 +154,11 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                     // Pulsar dos veces mientras corre no cambia nada.
                     return Ok(());
                 }
-                if t.estado == EstadoTarea::Pendiente && t.entrada.revision_manual {
+                if t.estado == EstadoTarea::Pendiente && (t.entrada.revision_manual || t.intento_aprobado) {
                     // Autorizar y despachar son el mismo gesto: también reanuda el objetivo.
                     t.intento_aprobado = true;
                     o.pausado = false;
+                    o.fases_verificadas_corrida = 0;
                     return Ok(());
                 }
                 if !matches!(t.estado, EstadoTarea::EsperandoAprobacion | EstadoTarea::Parcial)
@@ -166,6 +169,7 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                     t.reanudar()?;
                     t.intento_aprobado = true;
                     o.pausado = false;
+                    o.fases_verificadas_corrida = 0;
                     return Ok(());
                 }
                 if t.motivo.starts_with("BLOQUEO:") {
@@ -182,6 +186,7 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                 t.estado = EstadoTarea::Pendiente;
                 t.motivo = "Nuevo intento autorizado explícitamente por el operador".into();
                 o.pausado = false;
+                o.fases_verificadas_corrida = 0;
                 Ok(())
             })?
         }

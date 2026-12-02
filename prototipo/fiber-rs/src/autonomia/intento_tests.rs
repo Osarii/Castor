@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn sin_hilo_revierte_solo_su_reserva_y_pausa() {
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id":"sin-hilo", "titulo":"Prueba",
+        "politica":{"modo":"autonomo_controlado","intentos_por_agente":3,
+            "intentos_totales":6,"sustituciones":0,"estancamiento":2},
+        "tareas":[{"id":"fase","criterio":"ok","variantes":[{"agente":"codex","manifiesto":null}]}]
+    })).unwrap();
+    let mut previo = entrada.construir();
+    previo.pausado = false;
+    let mut obj = previo.clone();
+    obj.tareas[0].estado = EstadoTarea::EnCurso;
+    obj.tareas[0].mision = Some("otra-mision".into());
+    let ajeno = obj.clone();
+    revertir_sin_hilo(&mut obj, &previo, 0, "sin-hilo");
+    assert_eq!(obj, ajeno);
+    obj.tareas[0].mision = Some("sin-hilo".into());
+    obj.tareas[0].intentos += 1;
+    obj.tareas[0].intentos_agente += 1;
+    obj.invocaciones_reservadas = 7 + previo.costo_intento(0);
+    revertir_sin_hilo(&mut obj, &previo, 0, "sin-hilo");
+    assert_eq!(obj.tareas[0], previo.tareas[0]);
+    assert_eq!(obj.invocaciones_reservadas, 7);
+    assert!(obj.pausado);
+}
+
+#[test]
 fn cancelacion_prevalece_sobre_exito_y_fallo_sin_contarlos() {
     let entrada: NuevoObjetivo = serde_json::from_value(json!({
         "solicitud_id": uuid::Uuid::new_v4().to_string(), "titulo": "Cancelación",

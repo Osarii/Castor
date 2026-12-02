@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 static MISIONES: OnceLock<Arc<MisionesActivas>> = OnceLock::new();
 static OBJETIVOS_ACTIVOS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
-fn misiones() -> Arc<MisionesActivas> {
-    MISIONES.get_or_init(|| Arc::new(MisionesActivas::nueva(1))).clone()
+pub(crate) fn misiones() -> &'static MisionesActivas {
+    MISIONES.get_or_init(|| Arc::new(MisionesActivas::nueva(1))).as_ref()
 }
 
 fn activos() -> &'static Mutex<HashSet<String>> {
@@ -90,7 +90,7 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
                 return;
             }
             drop(turno);
-            match paso_objetivo(&mut store, &ejecutor, &data, &misiones, &id_hilo) {
+            match paso_objetivo(&mut store, &ejecutor, &data, misiones, &id_hilo) {
                 Ok(true) => continue,
                 Ok(false) => {
                     let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
@@ -138,7 +138,7 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
     }
     let mut store = StorePorOperacion::nuevo(data.to_path_buf());
     let misiones = misiones();
-    recuperar_con_reservas(&misiones, data, &mut store, id)?;
+    recuperar_con_reservas(misiones, data, &mut store, id)?;
     let objetivo = store.obtener(id)?;
     if objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada) {
         return Err("La ejecución anterior quedó incierta; revise el objetivo antes de continuar. No se repetirá automáticamente.".into());

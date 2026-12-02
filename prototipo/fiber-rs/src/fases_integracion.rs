@@ -233,6 +233,7 @@ pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id:
         }
         t.motivo = format!("Reejecución autorizada tras conflicto, sobre la base {base}");
         obj.pausado = false;
+        obj.fases_verificadas_corrida = 0;
         obj.revision_plan += 1;
         Ok(())
     })?;

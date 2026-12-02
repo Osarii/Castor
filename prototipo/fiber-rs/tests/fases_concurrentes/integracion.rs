@@ -228,7 +228,16 @@ fn una_fase_en_conflicto_se_reejecuta_sobre_la_base_nueva_y_se_integra() {
 
     assert!(reejecutar(json!({"id": id, "tarea": "a"})).unwrap_err().contains("confirmado"));
     assert!(e.rama_existe(&rama_vieja));
+    e.store().cambiar(&id, "pausa_por_limite", &mut |o| {
+        o.pausado = true;
+        o.fases_verificadas_corrida = 1;
+        o.politica.max_fases_por_corrida = Some(1);
+        Ok(())
+    }).unwrap();
     reejecutar(pedido).unwrap();
+    let reanudado = e.store().obtener(&id).unwrap();
+    assert!(!reanudado.pausado);
+    assert_eq!(reanudado.fases_verificadas_corrida, 0);
     assert!(!e.rama_existe(&rama_vieja));
     let a = e.tarea_de(&id, "a");
     assert_eq!(a.estado, EstadoTarea::Pendiente);

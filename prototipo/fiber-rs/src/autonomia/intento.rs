@@ -60,6 +60,15 @@ pub(super) fn registrar_intento(
     Ok(turno)
 }
 
+pub(super) fn revertir_sin_hilo(obj: &mut Objetivo, previo: &Objetivo, i: usize, run_id: &str) {
+    crate::mensajes_cola::devolver_sin_recibos(obj, run_id);
+    if obj.tareas[i].mision.as_deref() == Some(run_id) {
+        obj.tareas[i] = previo.tareas[i].clone();
+        obj.invocaciones_reservadas = obj.invocaciones_reservadas.saturating_sub(previo.costo_intento(i));
+        obj.pausado = true;
+    }
+}
+
 pub(super) fn evidencia_fallida(run_id: &str, manifiesto: &ManifiestoMision, err: String) -> EvidenciaCorrida {
     EvidenciaCorrida {
         file_diffs: vec![],

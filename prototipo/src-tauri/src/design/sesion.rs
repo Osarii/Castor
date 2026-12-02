@@ -33,9 +33,29 @@ impl Session {
     }
 }
 #[derive(Default, Clone)]
-pub struct DesignState(pub(super) Arc<Mutex<HashMap<String, Session>>>);
+pub struct DesignState(
+    pub(super) Arc<Mutex<HashMap<String, Session>>>,
+    Arc<Mutex<std::collections::HashSet<String>>>,
+);
+
+pub(super) struct Opening {
+    projects: Arc<Mutex<std::collections::HashSet<String>>>,
+    project: String,
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        self.projects.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.project);
+    }
+}
 
 impl DesignState {
+    pub(super) fn reserve_open(&self, project: &str) -> Result<Opening, String> {
+        if !self.1.lock().map_err(|e| e.to_string())?.insert(project.to_owned()) {
+            return Err("El proyecto ya se está abriendo".into());
+        }
+        Ok(Opening { projects: self.1.clone(), project: project.to_owned() })
+    }
     pub fn close(&self) {
         let sessions = std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()));
         for session in sessions.values() {
@@ -81,6 +101,16 @@ impl DesignState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_is_exclusive_per_project_and_released_on_error() {
+        let state = DesignState::default();
+        let opening = state.reserve_open("a").unwrap();
+        assert!(state.clone().reserve_open("a").is_err());
+        assert!(state.reserve_open("b").is_ok());
+        drop(opening);
+        assert!(state.reserve_open("a").is_ok());
+    }
 
     #[test]
     fn session_clones_share_captures_and_close_cancels_navigation() {

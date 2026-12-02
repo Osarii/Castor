@@ -68,20 +68,33 @@ fn modos_autonomos_respetan_revision_y_medio_aprueba_todas_las_raices() {
 }
 
 #[test]
-fn predeterminado_completo_desconocido_medio_y_legacy_no_se_migra() {
-    for valor in [None, Some(json!("desconocido")), Some(json!(null))] {
+fn predeterminado_completo_y_legacy_no_se_migra() {
+    for valor in [None, Some(json!(null))] {
         let e = entrada();
         let mut json = serde_json::to_value(e).unwrap();
-        let esperado = if valor == Some(json!("desconocido")) { ModoPermisos::Medio } else { ModoPermisos::Completo };
         if let Some(valor) = valor { json["politica"]["permisos"] = valor; }
         let mut nuevo = serde_json::from_value(json).unwrap();
         aplicar(&mut nuevo, true).unwrap();
-        assert_eq!(nuevo.politica.permisos, Some(esperado));
+        assert_eq!(nuevo.politica.permisos, Some(ModoPermisos::Completo));
     }
     let original = entrada().construir();
     let releido: Objetivo = serde_json::from_value(serde_json::to_value(&original).unwrap()).unwrap();
     assert_eq!(original, releido);
     assert!(releido.politica.permisos.is_none());
+}
+
+#[test]
+fn modos_desconocidos_se_rechazan_sin_ampliar_permisos() {
+    for modo in ["strict", "estricto ", "desconocido"] {
+        let mut datos = serde_json::to_value(entrada()).unwrap();
+        datos["politica"]["permisos"] = json!(modo);
+        assert!(serde_json::from_value::<NuevoObjetivo>(datos).is_err());
+        let mut objetivo = entrada().construir();
+        let previo = objetivo.clone();
+        assert!(cambiar_datos(&mut objetivo, &json!({"modo":modo,"confirmado":true,"archivos":["src/a.rs"]}))
+            .unwrap_err().contains("Modo inválido"));
+        assert_eq!(objetivo, previo);
+    }
 }
 
 #[test]

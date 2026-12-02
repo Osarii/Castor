@@ -101,6 +101,14 @@ pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
             Some(ruta.to_owned())
             })
             .collect();
+        let mut archivos = std::mem::take(&mut f.archivos);
+        archivos.sort();
+        archivos.dedup();
+        for ruta in archivos {
+            if !f.archivos.last().is_some_and(|prev| prev.ends_with('/') && ruta.starts_with(prev)) {
+                f.archivos.push(ruta);
+            }
+        }
     }
     let indices: HashMap<_, _> = fases
         .iter()
@@ -221,7 +229,13 @@ mod tests {
         let fase = &validar_fases(entrada).unwrap()[0];
         assert_eq!(fase.area, "otro");
         assert_eq!(fase.detalle, "Una sola frase.");
-        assert_eq!(fase.archivos, ["src/", "src/", "src/lib.rs"]);
+        assert_eq!(fase.archivos, ["src/"]);
+    }
+
+    #[test]
+    fn compacta_directorios_sin_confundir_prefijos_de_nombres() {
+        let entrada = r#"[{"id":"1","titulo":"Base","area":"backend","detalle":"","archivos":["src/a.ts","src/","src/sub/b.ts","src2/a.ts","LEEME.md","LEEME.md"]}]"#;
+        assert_eq!(validar_fases(entrada).unwrap()[0].archivos, ["LEEME.md", "src/", "src2/a.ts"]);
     }
 
     #[test]

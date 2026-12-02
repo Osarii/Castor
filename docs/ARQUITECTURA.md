@@ -87,7 +87,7 @@ Objetivo de tamaño: menos de 400 líneas cuando la responsabilidad lo permita; 
 
 ## Modos de permisos (p43)
 
-`fiber-rs/src/permisos.rs` compila la política humana y `src/lib/modulos/permisos/` separa modelo, servicio y selectores. Las tareas guardadas conservan su política; nuevas entradas sin elección usan Completo y valores desconocidos caen en Medio. `autonomia/intento.rs` transmite el modo al ejecutor mediante `TurnoOperador`. `permisos_proceso.rs` adapta los procesos y `isolation/privado.rs` genera el bloqueo Seatbelt de mejor esfuerzo para Claude en macOS, sin recorridos al arrancar. Codex mantiene su sandbox nativo y Antigravity las herramientas restringidas existentes: no se les da libertad sin protección equivalente. Estricto e heredadas conservan sus reglas. Capacidades, límites y pruebas: [p43](noche/p43-permisos.md); estado histórico: [p42](noche/p42-permisos.md).
+`fiber-rs/src/permisos.rs` compila la política humana y `src/lib/modulos/permisos/` separa modelo, servicio y selectores. Las tareas guardadas conservan su política; nuevas entradas sin elección usan Completo y los valores desconocidos se rechazan. `autonomia/intento.rs` transmite el modo al ejecutor mediante `TurnoOperador`. `permisos_proceso.rs` adapta los procesos y `isolation/privado.rs` genera el bloqueo Seatbelt de mejor esfuerzo para Claude en macOS, sin recorridos al arrancar. Codex mantiene su sandbox nativo y Antigravity las herramientas restringidas existentes: no se les da libertad sin protección equivalente. Estricto e heredadas conservan sus reglas. Capacidades, límites y pruebas: [p43](noche/p43-permisos.md); estado histórico: [p42](noche/p42-permisos.md).
 
 ## Alcance de tareas (p41)
 

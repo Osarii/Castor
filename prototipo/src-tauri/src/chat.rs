@@ -92,6 +92,12 @@ pub async fn chat_quimera(
         };
         let datos = if accion == "listar" { json!({}) } else { json!({"id":id}) };
         let mut resultado = fiber_rs::autonomia::comando(&data_dir, ejecutor, accion, datos)?;
+        if accion == "pausar" {
+            super::objetivos::despacho::cancelar_misiones_del_objetivo(&resultado);
+            let objetivo: fiber_rs::objetivos::Objetivo = serde_json::from_value(resultado)
+                .map_err(|e| format!("Objetivo inválido: {e}"))?;
+            resultado = json!({"titulo":objetivo.titulo,"estado":objetivo.estado()});
+        }
         if accion == "listar" {
             resultado = resultado.as_array().and_then(|a| a.iter().find(|o| o["id"] == id)).cloned()
                 .ok_or_else(|| format!("No se encontró el objetivo {id}"))?;

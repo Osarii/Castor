@@ -84,6 +84,7 @@ pub async fn design_mode(
         .map_err(|e| e.to_string())?
         .join("design-mode");
     if action == "open" {
+        let _opening = state.reserve_open(&project)?;
         let preview_id = data["preview_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 200)
             .ok_or("Vista previa requerida")?.to_owned();
         let root = source::project_root(&PathBuf::from(
@@ -425,7 +426,9 @@ pub async fn design_mode(
                 {
                     return Ok(Value::Null);
                 }
-                s.generation = uuid::Uuid::new_v4().to_string();
+                if action != "poll" {
+                    s.generation = uuid::Uuid::new_v4().to_string();
+                }
                 snap.session_id = s.generation.clone();
                 let snap = Arc::new(snap);
                 s.page = Some(Arc::clone(&snap));

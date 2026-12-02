@@ -7,14 +7,13 @@ use fiber_rs::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
 };
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 pub struct AgentRun {
     pub id: String,
     pub operation_id: String,
@@ -60,7 +59,16 @@ pub fn start(
     }
     manifest.project.id = project.into();
     validar_manifiesto(&manifest)?;
-    let environment: HashMap<String, String> = std::env::vars().collect();
+    let _turno = crate::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    let data_dir = match std::env::var_os("ORCHESTOR_DATA_DIR")
+        .or_else(|| std::env::var_os("CASTOR_DATA_DIR")) {
+        Some(dir) => PathBuf::from(dir),
+        None => app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"),
+    };
+    let id = uuid::Uuid::new_v4().to_string();
+    let reserva = crate::objetivos::despacho::misiones()
+        .reservar_en_almacen(project, &data_dir, &id)?;
+    let environment = crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data_dir).entorno();
     let executor = ejecutor_desde_env(manifest.clone(), &environment)?;
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let store = Store::open(&directory.join("annotations.sqlite"))?;
@@ -74,8 +82,7 @@ pub fn start(
         store.link_before_capture(project, &operation.id, &before)?;
     }
     store.set_status(project, &annotations, "running")?;
-    let id = uuid::Uuid::new_v4().to_string();
-    let cancel = Arc::new(AtomicBool::new(false));
+    let cancel = reserva.cancelar.clone();
     let result = Arc::new(Mutex::new(json!({"status":"running"})));
     let run = AgentRun {
         id: id.clone(),
@@ -86,6 +93,7 @@ pub fn start(
     };
     let project = project.to_owned();
     std::thread::spawn(move || {
+        let _reserva = reserva;
         let _ = app.emit(
             "agent:started",
             json!({"project_id":project,"run_id":id,"operation_id":operation.id}),

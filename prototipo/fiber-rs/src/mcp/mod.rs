@@ -379,7 +379,11 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
             }
             Ok(con_aviso_ejecucion(result))
         }
-        "objetivo_pausar" => modificar(data, "pausar", &args, None),
+        "objetivo_pausar" => {
+            let result = modificar(data, "pausar", &args, None)?;
+            cancelar_objetivo(data, string(&args, "id")?, servidor);
+            Ok(result)
+        }
         "objetivo_cancelar" => {
             let result = modificar(data, "cancelar", &args, None)?;
             cancelar_objetivo(data, string(&args, "id")?, servidor);
@@ -520,6 +524,7 @@ fn lanzar(data: &Path, id: &str, servidor: &ServidorMcp) -> Result<(), String> {
                     }
                     Ok(false) => break,
                     Err(error) => {
+                        let _ = crate::objetivo_reinicio::recuperar_objetivo(&mut store, &data, &id_thread);
                         let _ = store.cambiar(&id_thread, "fallo_despacho", &mut |o| {
                             o.pausado = true;
                             if o.avisos.len() < 100 {

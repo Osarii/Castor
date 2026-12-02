@@ -9,7 +9,6 @@ pub enum ModoPermisos {
     Completo,
     Estricto,
     #[default]
-    #[serde(other)]
     Medio,
 }
 

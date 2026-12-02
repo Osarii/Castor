@@ -199,6 +199,8 @@ impl LiveRunner {
                 &flag_cancelado,
             );
 
+            // La cancelación y la publicación final comparten el mismo candado.
+            let mut mapa = runs_bg.lock().unwrap_or_else(|e| e.into_inner());
             let fue_cancelada = flag_cancelado.load(Ordering::SeqCst);
             let (status_final, evento_final, evidencia) = if fue_cancelada {
                 (
@@ -275,12 +277,10 @@ impl LiveRunner {
 
             let _ = guardar_evidencia(&data_dir_bg, &evidencia);
 
-            if let Ok(mut mapa) = runs_bg.lock() {
-                if let Some(run) = mapa.get_mut(&run_id_bg) {
-                    if run.status != "CANCELLED" {
-                        run.status = status_final;
-                        run.events.push(evento_final);
-                    }
+            if let Some(run) = mapa.get_mut(&run_id_bg) {
+                if run.status != "CANCELLED" {
+                    run.status = status_final;
+                    run.events.push(evento_final);
                 }
             }
         });
@@ -308,6 +308,11 @@ impl LiveRunner {
         if let Ok(mut mapa) = self.runs.lock() {
             if let Some(run) = mapa.get_mut(run_id) {
                 if run.owner == owner && run.status == "RUNNING" {
+                    if let Ok(c) = self.cancelaciones.lock() {
+                        if let Some(flag) = c.get(run_id) {
+                            flag.store(true, Ordering::SeqCst);
+                        }
+                    }
                     run.status = "CANCELLED".into();
                     run.events.push(EventoCorrida {
                         tipo: "cancelled".into(),
@@ -316,13 +321,6 @@ impl LiveRunner {
                         result: None,
                     });
                     cancelada = true;
-                }
-            }
-        }
-        if cancelada {
-            if let Ok(c) = self.cancelaciones.lock() {
-                if let Some(flag) = c.get(run_id) {
-                    flag.store(true, Ordering::SeqCst);
                 }
             }
         }
@@ -420,9 +418,14 @@ mod tests {
         // El dueño sí puede cancelar
         assert!(runner.cancelar_mision(&corrida.id, "owner-1"));
 
-        thread::sleep(Duration::from_millis(40));
+        let evidencia = (0..100).find_map(|_| {
+            let ev = crate::evidence::leer_evidencia(&dir, &corrida.id).ok();
+            if ev.is_none() { thread::sleep(Duration::from_millis(10)); }
+            ev
+        }).expect("El trabajador debe guardar la cancelación");
         let final_run = runner.obtener_corrida(&corrida.id).unwrap();
         assert_eq!(final_run.status, "CANCELLED");
+        assert_eq!(evidencia.status, final_run.status);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

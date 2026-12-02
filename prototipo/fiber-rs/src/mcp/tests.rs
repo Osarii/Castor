@@ -315,17 +315,19 @@ fn servidor_inyecta_ejecutor_y_unifica_doble_continuar() {
 
 #[test]
 fn cancelar_mision_activa_llega_al_ejecutor_inyectado() {
+    for accion in ["objetivo_cancelar", "objetivo_pausar"] {
     let _guard=entorno(); std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA","1"); std::env::set_var("CASTOR_MCP_EJECUTOR","real");
     let dir=std::env::temp_dir().join(format!("mcp-cancel-{}",Uuid::new_v4())); fs::create_dir_all(&dir).unwrap();
     let repo=std::env::current_dir().unwrap(); std::env::set_var("CASTOR_MCP_REPOS_PERMITIDOS", &repo); let id=crear_objetivo(&dir,&repo); let slot=Arc::new(Mutex::new(None));
     let servidor=ServidorMcp::nuevo(Arc::new(EjecutorSimulado{cancelar:Some(slot.clone())}));
     llamar_con_servidor(&dir,"objetivo_continuar",json!({"id":id,"confirmado":true}),None,&servidor).unwrap();
     for _ in 0..100 { if slot.lock().unwrap().is_some(){break} thread::sleep(Duration::from_millis(10)); }
-    llamar_con_servidor(&dir,"objetivo_cancelar",json!({"id":id}),None,&servidor).unwrap();
-    cancelar_objetivo(&dir,&id,&servidor);
+    llamar_con_servidor(&dir,accion,json!({"id":id}),None,&servidor).unwrap();
     assert!(slot.lock().unwrap().as_ref().unwrap().load(Ordering::SeqCst));
+    assert!(StorePorOperacion::nuevo(dir.clone()).obtener(&id).unwrap().pausado);
     servidor.activos.cerrar(); while !servidor.trabajadores.lock().unwrap().is_empty(){thread::sleep(Duration::from_millis(10));}
     std::env::remove_var("CASTOR_MCP_PERMITIR_ESCRITURA"); std::env::remove_var("CASTOR_MCP_EJECUTOR"); std::env::remove_var("CASTOR_MCP_REPOS_PERMITIDOS"); let _=fs::remove_dir_all(dir);
+    }
 }
 
 #[cfg(unix)]
