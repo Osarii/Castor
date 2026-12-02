@@ -17,7 +17,8 @@ pub(super) fn lectura(v: &Value) -> Option<Option<Bloqueo>> {
 }
 fn agotado(s: &str) -> bool {
     let s = s.to_ascii_lowercase();
-    ["insufficient_quota", "usage_limit_reached", "rate_limit_exceeded", "quota_exceeded", "resource_exhausted", "quota exhausted", "quota exceeded", "usage limit", "rate limit", "cuota agotada", "out of credits", "credit balance is too low", "you've hit your limit", "out of extra usage"].iter().any(|p| s.contains(p))
+    s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|p| matches!(p, "quota" | "429"))
+        || ["insufficient_quota", "usage_limit_reached", "rate_limit_exceeded", "quota_exceeded", "resource_exhausted", "quota exhausted", "quota exceeded", "usage limit", "rate limit", "cuota agotada", "out of credits", "credit balance is too low", "you've hit your limit", "out of extra usage"].iter().any(|p| s.contains(p))
 }
 fn bloqueo(v: &Value, ahora: u64) -> Option<Bloqueo> {
     if !agotado(&v.to_string()) { return None; }

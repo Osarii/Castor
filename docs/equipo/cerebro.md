@@ -1,5 +1,75 @@
 # Cerebro · punto de conexión
 
+## A8 · cierre según el criterio del plan (2 de diciembre de 2026)
+
+Estado vigente: cubierto «no insiste con un proveedor sin cuota» con controles
+activados y ejecutor simulado para Claude, Codex y Gravity. Este cierre sustituye
+la consideración de soporte monetario Codex/Gravity como implementación pendiente:
+las ayudas locales no ofrecen un control verificable. No significa tope estricto
+de factura ni certificación con sesiones reales.
+
+- Investigación ejecutada, solo ayuda: `codex exec --help`, `codex --help` y
+  `agy --help`. Ninguna documenta una opción ni clave de configuración para
+  limitar dinero, tokens o turnos. `--config` de Codex y `--settings` de Gravity
+  permiten ajustes genéricos, pero no documentan una clave de esos límites;
+  no se inventó ninguna. `--print-timeout` de Gravity limita tiempo, no gasto.
+  Codex imprimió una advertencia de permisos al intentar crear alias PATH;
+  las dos ayudas se mostraron y finalizaron correctamente. No se inició modelo,
+  consulta de cuota, autenticación ni servicio real.
+- Cupos informa siempre: **tope en dinero: solo Claude (estimado); Codex y
+  Gravity: solo tope de invocaciones**. El contador diario es compartido por los
+  tres proveedores, con reserva atómica y renovación a las 00:00 UTC. Se conserva
+  `--max-budget-usd` de Claude y su aceptación de estimación; no garantiza factura
+  ni cubre servicios externos. Activar ese presupuesto sigue bloqueando misiones
+  con Codex/Gravity antes del primer proveedor, como explica el formulario.
+- El detector compartido reconoce el mensaje literal de Codex
+  `ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 10:06 PM.`
+  con salida no cero. Se añadieron `429` y `quota` como palabras completas a las
+  señales existentes `usage limit`, `rate limit` y `RESOURCE_EXHAUSTED`. Solo una
+  salida fallida o un evento JSON marcado como error bloquea; respuestas exitosas
+  que explican cuotas, errores comunes, `14290` y `quotations` no lo hacen.
+- Las pruebas de motor cruzan las seis cadenas literales con los tres
+  proveedores: guardan bloqueo sin fecha, no escalan ni vuelven al ejecutor y
+  conservan una sola invocación. No se deduce una fecha absoluta de «10:06 PM»
+  sin zona/fecha: requiere comprobar disponibilidad y confirmar manualmente.
+- La prueba con `ProveedorMisionReal` e aislamiento simulado recorre cada
+  proveedor: comando → señal → recibo con modelo/código real → precomprobación
+  bloqueada → conciliación idempotente → tarea pausada en EsperandoAprobacion,
+  intentos e intentos por agente devueltos a cero → aprobación explícita sin
+  sustitución. Una nueva llamada sigue bloqueada mientras no se confirme cuota.
+  Otras pruebas verifican por proveedor fallo común → modelo siguiente → éxito
+  → modelo inicial, una llamada por turno y tope agotado por cualquiera de los
+  tres que impide ejecutar a todos. Se conservan pruebas de reinicio y confirmación.
+- Alcance: solo `fiber-rs/src/cerebro/cupos/`, texto en `Cupos.svelte` y este
+  registro. Sin enganches compartidos, cambios IPC/configuración, dependencias,
+  migraciones, temporizadores ni trabajo de arranque. Todo sigue apagado por
+  defecto y el panel conserva su carga diferida.
+
+Verificación de esta ronda, desde `prototipo/`:
+
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml cerebro::cupos`:
+  **19 correctas**; repetidas con `--lib` tras ajustar la prueba de misión mixta,
+  también **19 correctas**.
+- `bun test src`: **682 correctas, 0 fallos**; `bun run check`: **0 errores y
+  0 avisos**, ningún archivo supera 950 líneas; `bun run build`: correcto.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`: **419 correctas,
+  14 fallos y 2 ignoradas**. Los fallos son listeners locales y `sandbox-exec`
+  denegados (`Operation not permitted`), como en los registros previos. La prueba
+  API indicada en el plan se repitió sola: mismo `API_BIND_FAILED` al abrir puerto.
+  Cargo no continúa a integraciones tras esos fallos: ejecutadas aparte con
+  `--test '*'`, **80 correctas en nueve suites**.
+- `cargo test --offline --manifest-path src-tauri/Cargo.toml`: **129 correctas
+  y 7 fallos** por listeners denegados de Biblioteca, transporte y autenticación.
+  No se alteraron esas pruebas ni las carpetas correspondientes.
+- `git diff --check`: correcto. Sin instalaciones, cambios de rama ni operaciones
+  Git de escritura; `CARGO_TARGET_DIR` se conservó.
+
+No cubre: límites monetarios/tokens/turnos no documentados por Codex/Gravity,
+factura estricta de Claude, cuotas reales ni cambios futuros de mensajes de los
+CLIs. Pendientes de verificación fuera de esta sesión: interfaz en WebKit/Tauri,
+Windows/Android físicos y mediciones de arranque, memoria, tamaño y fluidez.
+No se lanzaron modelos ni se instalaron dependencias o usaron Node/Playwright.
+
 ## Resolución Goldfish (1 de diciembre de 2026)
 
 Se revisó el árbol limpio recibido y los once hallazgos de `auditoria-goldfish.md`;

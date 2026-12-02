@@ -77,6 +77,7 @@
 <section aria-label="Cupos y modelos" aria-busy={ocupado}>
   <h3>Cupos y modelos</h3>
   <p>Control local de las misiones de todos los proyectos de esta PC. Todo comienza desactivado. No cambia el chat ni las terminales manuales.</p>
+  <p class="ayuda">Tope en dinero: solo Claude (estimado); Codex y Gravity: solo tope de invocaciones. El tope diario de invocaciones es compartido por los tres proveedores.</p>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if mensaje}<p role="status">{mensaje}</p>{/if}
   {#if estado}

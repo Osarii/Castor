@@ -129,6 +129,54 @@ fn senales_no_confunden_respuestas_normales_y_combinan_ventanas() {
     v["datos"]["secondary"]["resetsAt"] = json!(super::super::lecciones::ahora()+120);
     assert_eq!(senales::lectura(&v).unwrap().unwrap().hasta, v["datos"]["secondary"]["resetsAt"].as_u64());
 }
+
+#[test]
+fn senales_literales_bloquean_los_tres_proveedores_sin_escalar() {
+    for p in ["codex", "claude", "agy"] {
+        for texto in [
+            "ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 10:06 PM.",
+            "usage limit", "rate limit", "429", "RESOURCE_EXHAUSTED", "quota",
+        ] {
+            let e = Entorno::nuevo();
+            e.config(json!({"recordar":true,"diario":null,"escalera":{(p):["economico","caro"]}}));
+            assert!(e.llamar(p, SalidaAislada { exit_code:1, stdout:String::new(), stderr:texto.into() }).unwrap_err().starts_with("CEREBRO_CUPOS_ESPERA:"), "{p}: {texto}");
+            let mut sol = construir_solicitud_rol(&e.cfg, p, RolAgente::Revision, "p").unwrap();
+            assert!(ejecutar(Some(&e.data), &e.cfg, p, "supervisor", &mut sol, |_| panic!("No repetir {p}")).is_err());
+            let d = almacen::leer(&e.data).unwrap();
+            assert_eq!(d.invocaciones, 1);
+            assert!(d.cuentas.values().all(|c| c.bloqueo.is_some() && c.pasos.is_empty()));
+        }
+    }
+    for texto in ["conexión interrumpida", "archivo 14290 ausente", "quotations inválidas"] {
+        assert!(senales::salida(&salida(1, texto), 100).is_none(), "{texto}");
+    }
+    for texto in ["usage limit", "rate limit", "429", "RESOURCE_EXHAUSTED", "quota"] {
+        assert!(senales::salida(&salida(0, texto), 100).is_none(), "Una explicación exitosa no bloquea: {texto}");
+    }
+}
+
+#[test]
+fn tope_compartido_y_escalera_con_ejecutor_simulado_para_cada_proveedor() {
+    for p in ["codex", "claude", "agy"] {
+        let e = Entorno::nuevo();
+        e.config(json!({"recordar":true,"diario":3,"escalera":{(p):["economico","caro"]}}));
+        for (modelo, codigo) in [("economico",1),("caro",0),("economico",0)] {
+            let mut sol = construir_solicitud_rol(&e.cfg, p, RolAgente::Revision, "prompt").unwrap();
+            let mut llamadas = 0;
+            ejecutar(Some(&e.data), &e.cfg, p, "supervisor", &mut sol, |s| {
+                llamadas += 1;
+                assert!(s.args.windows(2).any(|a| matches!(a[0].as_str(), "-m" | "--model") && a[1] == modelo), "{p}: {modelo}");
+                Ok(salida(codigo, "resultado común"))
+            }).unwrap();
+            assert_eq!(llamadas, 1);
+        }
+        for siguiente in ["codex", "claude", "agy"] {
+            let mut sol = construir_solicitud_rol(&e.cfg, siguiente, RolAgente::Revision, "p").unwrap();
+            assert!(ejecutar(Some(&e.data), &e.cfg, siguiente, "supervisor", &mut sol, |_| panic!("Tope agotado por {p}")).unwrap_err().starts_with("CEREBRO_CUPOS_ESPERA:"));
+        }
+        assert_eq!(almacen::leer(&e.data).unwrap().invocaciones, 3);
+    }
+}
 #[test]
 fn valida_configuracion_y_conserva_almacen_danado() {
     let e = Entorno::nuevo();
