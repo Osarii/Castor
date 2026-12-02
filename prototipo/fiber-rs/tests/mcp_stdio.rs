@@ -68,7 +68,24 @@ fn proceso_stdio_crea_objetivo_y_respeta_confirmaciones_y_solo_lectura() {
         "schema":"orchestor.mission/v1","project":{"id":"p","repo":"/tmp/repo","base_commit":"0123456789abcdef0123456789abcdef01234567","test_command":"true"},
         "objective":"objetivo","assignments":[{"id":"a","agent":"codex","write_scope":["src/a.rs"]}],"authorized_files":["src/a.rs"],"budget":{"max_provider_invocations":3,"max_repairs":0}
     });
-    let obj = serde_json::json!({"solicitud_id":sid,"titulo":"Prueba MCP","tareas":[{"id":"principal","criterio":"Cambiar archivo","revision_manual":true,"variantes":[{"agente":"codex","manifiesto":man}]}]});
+    let mut obj = serde_json::json!({"solicitud_id":sid,"titulo":"Prueba MCP","tareas":[{"id":"principal","criterio":"Cambiar archivo","revision_manual":true,"variantes":[{"agente":"codex","manifiesto":man}]}]});
+    let mut rechazos = vec![call(20, "objetivo_crear", obj.clone())];
+    for valor in [serde_json::json!(false), serde_json::json!("true")] {
+        let mut sin_confirmacion = obj.clone();
+        sin_confirmacion["permisos_confirmados"] = valor;
+        rechazos.push(call(21, "objetivo_crear", sin_confirmacion));
+    }
+    let respuestas = enviar(&dir, true, &rechazos);
+    assert_eq!(respuestas.len(), rechazos.len());
+    for respuesta in respuestas {
+        assert_eq!(respuesta["result"]["isError"], true, "{respuesta}");
+        assert_eq!(
+            respuesta["result"]["content"][0]["text"],
+            "El modo Completo requiere confirmación explícita",
+            "{respuesta}"
+        );
+    }
+    obj["permisos_confirmados"] = serde_json::json!(true);
     let mut out = enviar(
         &dir,
         true,
@@ -81,6 +98,16 @@ fn proceso_stdio_crea_objetivo_y_respeta_confirmaciones_y_solo_lectura() {
     );
     assert_eq!(out[0]["result"]["protocolVersion"], "2025-03-26");
     assert!(!out[1]["result"]["tools"].as_array().unwrap().is_empty());
+    let crear = out[1]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "objetivo_crear")
+        .unwrap();
+    assert_eq!(
+        crear["inputSchema"]["properties"]["permisos_confirmados"]["type"],
+        "boolean"
+    );
     assert!(
         !out[2]["result"]["isError"].as_bool().unwrap_or(false),
         "{}",
@@ -100,6 +127,9 @@ fn proceso_stdio_crea_objetivo_y_respeta_confirmaciones_y_solo_lectura() {
         .unwrap()["id"],
         sid
     );
+    let estado: serde_json::Value =
+        serde_json::from_str(out[3]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(estado["politica"]["permisos"], "completo");
     std::fs::write(
         dir.join("objetivos.worker.lock"),
         std::process::id().to_string(),

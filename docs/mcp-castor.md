@@ -19,7 +19,7 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 | `objetivo_esperar` | `id`, `timeout_s` opcional (1–120, predeterminado 30) | Espera un avance de la ejecución o devuelve el estado al vencer el plazo |
 | `fase_resultado` | `run_id` UUID | Estado, reason, archivos cambiados, diffs y capturas |
 | `actividad_corrida` | `mision`, `desde` opcional | Eventos de actividad desde el índice indicado |
-| `objetivo_crear` | argumentos de `NuevoObjetivo` (`solicitud_id`, `titulo`, `tareas`; política opcional) | Crea un objetivo pausado |
+| `objetivo_crear` | argumentos de `NuevoObjetivo` (`solicitud_id`, `titulo`, `tareas`; política opcional) y `permisos_confirmados: true` tras aprobación explícita para Completo (predeterminado) | Crea un objetivo pausado |
 | `objetivo_continuar` | `id`, `confirmado: true` | Reanuda y puede consumir cuota |
 | `objetivo_pausar` | `id` | Pausa |
 | `objetivo_cancelar` | `id` | Cancela |

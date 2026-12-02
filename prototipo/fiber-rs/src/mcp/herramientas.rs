@@ -34,12 +34,13 @@ pub(super) fn herramientas() -> Vec<Value> {
         ),
         herramienta(
             "objetivo_crear",
-            "Crea objetivo pausado (contrato NuevoObjetivo). Ejemplo: {\"solicitud_id\":\"<uuid v4>\",\"titulo\":\"T\",\"tareas\":[{\"id\":\"principal\",\"criterio\":\"texto\",\"revision_manual\":true,\"variantes\":[{\"agente\":\"codex\",\"manifiesto\":{\"schema\":\"orchestor.mission/v1\",\"project\":{\"id\":\"p\",\"repo\":\"/ruta/abs/repo\",\"base_commit\":\"<sha HEAD de 40 hex>\",\"test_command\":\"python3 -m unittest\"},\"objective\":\"texto\",\"assignments\":[{\"id\":\"a\",\"agent\":\"codex\",\"write_scope\":[\"src/saludo.py\"]}],\"authorized_files\":[\"src/saludo.py\"],\"budget\":{\"max_provider_invocations\":3,\"max_repairs\":0}}}]}]}. El patrón ** autoriza todo el proyecto excepto rutas protegidas; también se admiten rutas relativas y dir/**. El repo debe ser git y base_commit su HEAD.",
+            "Crea objetivo pausado (contrato NuevoObjetivo). Completo es el modo predeterminado y exige permisos_confirmados: true tras aprobación explícita de la persona. Ejemplo tras esa aprobación: {\"solicitud_id\":\"<uuid v4>\",\"titulo\":\"T\",\"permisos_confirmados\":true,\"tareas\":[{\"id\":\"principal\",\"criterio\":\"texto\",\"revision_manual\":true,\"variantes\":[{\"agente\":\"codex\",\"manifiesto\":{\"schema\":\"orchestor.mission/v1\",\"project\":{\"id\":\"p\",\"repo\":\"/ruta/abs/repo\",\"base_commit\":\"<sha HEAD de 40 hex>\",\"test_command\":\"python3 -m unittest\"},\"objective\":\"texto\",\"assignments\":[{\"id\":\"a\",\"agent\":\"codex\",\"write_scope\":[\"src/saludo.py\"]}],\"authorized_files\":[\"src/saludo.py\"],\"budget\":{\"max_provider_invocations\":3,\"max_repairs\":0}}}]}]}. El patrón ** autoriza todo el proyecto excepto rutas protegidas; también se admiten rutas relativas y dir/**. El repo debe ser git y base_commit su HEAD.",
             obj(
                 json!({
                     "solicitud_id":{"type":"string","format":"uuid"},
                     "titulo":{"type":"string"},
                     "politica":{"type":"object"},
+                    "permisos_confirmados":{"type":"boolean","description":"Debe ser true solo tras aprobación explícita de la persona para Completo (modo predeterminado)."},
                     "tareas":{"type":"array","items":{"type":"object"}},
                     "cuenta_codex":{"type":["string","null"]}
                 }),
