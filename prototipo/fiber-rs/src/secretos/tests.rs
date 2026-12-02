@@ -33,6 +33,10 @@ fn redacta_codificaciones_y_archivos() {
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(dir.join("prueba.txt"), format!("dato={valor}")).unwrap();
     assert!(revisar_archivos(&dir, &["prueba.txt".into()]).unwrap_err().starts_with("SECRETO_EN_ARCHIVO:"));
+    let mut grande = vec![b'a'; 256 * 1024 - 5];
+    grande.extend_from_slice(valor.as_bytes());
+    std::fs::write(dir.join("grande.txt"), grande).unwrap();
+    assert!(revisar_archivos(&dir, &["grande.txt".into()]).unwrap_err().starts_with("SECRETO_EN_ARCHIVO:"));
     std::fs::remove_dir_all(dir).unwrap();
     borrar("CLAVE_FALSA_2");
 }

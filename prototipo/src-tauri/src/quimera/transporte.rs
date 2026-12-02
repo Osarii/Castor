@@ -1,11 +1,17 @@
 use reqwest::{Client, Url, redirect::Policy};
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    sync::OnceLock,
     time::Duration,
 };
 
 pub(super) const URL_LOCAL: &str = "http://127.0.0.1:8080";
 
+static CLIENTE_REMOTO: OnceLock<Client> = OnceLock::new();
+static CLIENTE_LOCAL_IP: OnceLock<Client> = OnceLock::new();
+static CLIENTE_LOCAL_HOST: OnceLock<Client> = OnceLock::new();
+
+#[derive(Clone)]
 pub(super) struct Destino {
     base: Url,
     local: bool,
@@ -47,6 +53,16 @@ impl Destino {
     }
 
     pub(super) fn cliente(&self) -> Result<Client, reqwest::Error> {
+        let slot = if !self.local {
+            &CLIENTE_REMOTO
+        } else if self.base.host_str() == Some("localhost") {
+            &CLIENTE_LOCAL_HOST
+        } else {
+            &CLIENTE_LOCAL_IP
+        };
+        if let Some(cliente) = slot.get() {
+            return Ok(cliente.clone());
+        }
         let mut builder = Client::builder()
             .timeout(Duration::from_secs(10))
             .redirect(Policy::none());
@@ -62,7 +78,9 @@ impl Destino {
                 ],
             );
         }
-        builder.build()
+        let cliente = builder.build()?;
+        let _ = slot.set(cliente.clone());
+        Ok(cliente)
     }
 }
 

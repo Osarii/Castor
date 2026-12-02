@@ -84,6 +84,29 @@ pub trait Aislamiento: Send + Sync {
     }
 }
 
+/// Indica si el aislamiento nativo está disponible en el sistema actual y, si no, el motivo.
+pub fn aislamiento_disponible() -> (bool, Option<String>) {
+    #[cfg(target_os = "macos")]
+    {
+        if std::path::Path::new("/usr/bin/sandbox-exec").is_file() {
+            (true, None)
+        } else {
+            (false, Some("Falta el ejecutable sandbox-exec de macOS.".to_string()))
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        (true, None)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        (
+            false,
+            Some("El aislamiento nativo requiere macOS sandbox-exec o Windows AppContainer.".to_string()),
+        )
+    }
+}
+
 /// Devuelve la implementación nativa de aislamiento del sistema operativo actual.
 pub fn aislamiento_nativo() -> Box<dyn Aislamiento> {
     #[cfg(target_os = "macos")]
@@ -131,9 +154,18 @@ mod tests {
     #[test]
     fn devuelve_aislamiento_nativo_del_sistema() {
         let a = aislamiento_nativo();
+        let (disponible, motivo) = aislamiento_disponible();
         #[cfg(target_os = "macos")]
-        assert_eq!(a.nombre(), "macos-sandbox-exec");
+        {
+            assert_eq!(a.nombre(), "macos-sandbox-exec");
+            assert_eq!(disponible, std::path::Path::new("/usr/bin/sandbox-exec").is_file());
+            assert_eq!(motivo.is_none(), disponible);
+        }
         #[cfg(target_os = "windows")]
-        assert_eq!(a.nombre(), "windows-appcontainer-token");
+        {
+            assert_eq!(a.nombre(), "windows-appcontainer-token");
+            assert!(disponible);
+            assert!(motivo.is_none());
+        }
     }
 }

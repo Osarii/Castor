@@ -1,8 +1,10 @@
 //! Claves efímeras de la interfaz. No se serializan ni se entregan al puente.
 use std::collections::BTreeMap;
-use std::fmt;
+use std::fmt::{self, Write as _};
+use std::io::Read as _;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::{engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD}, Engine as _};
 use serde::Serialize;
@@ -21,10 +23,31 @@ pub struct Prestado { pub nombre: String, pub destino: String, pub valor: Valor 
 pub struct Permiso { pub nombre: String, pub objetivo: String, pub tarea: String, pub destino: String }
 
 #[derive(Default)]
-struct Boveda { valores: BTreeMap<String, Valor>, permisos: Vec<Permiso>, activos: BTreeMap<String, Vec<Prestado>> }
+struct Boveda {
+    valores: BTreeMap<String, Valor>,
+    permisos: Vec<Permiso>,
+    activos: BTreeMap<String, Vec<Prestado>>,
+    pares_cache: Arc<Vec<(String, String)>>,
+}
+impl Boveda {
+    fn actualizar_cache(&mut self) {
+        let mut lista = pares(self);
+        lista.sort_by_key(|(s, _)| std::cmp::Reverse(s.len()));
+        HAY_SECRETOS.store(!lista.is_empty(), Ordering::Release);
+        self.pares_cache = Arc::new(lista);
+    }
+}
 static BOVEDA: OnceLock<Mutex<Boveda>> = OnceLock::new();
+static HAY_SECRETOS: AtomicBool = AtomicBool::new(false);
 fn boveda() -> &'static Mutex<Boveda> { BOVEDA.get_or_init(|| Mutex::new(Boveda::default())) }
 fn cierre() -> std::sync::MutexGuard<'static, Boveda> { boveda().lock().unwrap_or_else(|e| e.into_inner()) }
+fn pares_activos() -> Option<Arc<Vec<(String, String)>>> {
+    if !HAY_SECRETOS.load(Ordering::Acquire) {
+        return None;
+    }
+    let pares = cierre().pares_cache.clone();
+    if pares.is_empty() { None } else { Some(pares) }
+}
 
 // Variables de carga, rutas, entorno, herramientas, credenciales heredadas y endpoints
 // alteran el comportamiento del proceso o de sus hijos; quedan reservadas.
@@ -50,9 +73,15 @@ pub fn guardar(nombre: &str, valor: &str) -> Result<(), String> {
     if !b.valores.contains_key(nombre) && b.valores.len() >= 20 { return Err("La bóveda admite 20 claves como máximo".into()); }
     b.permisos.retain(|p| p.nombre != nombre);
     b.valores.insert(nombre.into(), Valor(valor.into()));
+    b.actualizar_cache();
     Ok(())
 }
-pub fn borrar(nombre: &str) { let mut b = cierre(); b.valores.remove(nombre); b.permisos.retain(|p| p.nombre != nombre); }
+pub fn borrar(nombre: &str) {
+    let mut b = cierre();
+    let cambio = b.valores.remove(nombre).is_some();
+    b.permisos.retain(|p| p.nombre != nombre);
+    if cambio { b.actualizar_cache(); }
+}
 pub fn listar() -> (Vec<String>, Vec<Permiso>) { let b = cierre(); (b.valores.keys().cloned().collect(), b.permisos.clone()) }
 pub fn aprobar(nombre: &str, objetivo: &str, tarea: &str, destino: &str, confirmado: bool) -> Result<(), String> {
     if !confirmado { return Err("Confirme el permiso para un solo uso".into()); }
@@ -76,10 +105,18 @@ pub fn tomar(objetivo: &str, tarea: &str, mision: &str) -> Vec<Prestado> {
             if let Some(valor) = b.valores.get(&p.nombre) { prestados.push(Prestado { nombre: p.nombre.clone(), destino: p.destino.clone(), valor: valor.clone() }); }
         } else { b.permisos.push(p); }
     }
-    if !prestados.is_empty() { b.activos.insert(mision.into(), prestados.clone()); }
+    if !prestados.is_empty() {
+        b.activos.insert(mision.into(), prestados.clone());
+        b.actualizar_cache();
+    }
     prestados
 }
-pub fn terminar(mision: &str) { cierre().activos.remove(mision); }
+pub fn terminar(mision: &str) {
+    let mut b = cierre();
+    if b.activos.remove(mision).is_some() {
+        b.actualizar_cache();
+    }
+}
 
 /// Mantiene redactados los valores prestados a una misión hasta que su resultado queda persistido.
 pub struct Prestamo(String);
@@ -88,11 +125,32 @@ impl Drop for Prestamo { fn drop(&mut self) { terminar(&self.0); } }
 
 fn formas(valor: &str) -> Vec<String> {
     let bytes = valor.as_bytes();
-    let mut v = vec![valor.into(), STANDARD.encode(bytes), STANDARD_NO_PAD.encode(bytes), URL_SAFE.encode(bytes), URL_SAFE_NO_PAD.encode(bytes),
-        bytes.iter().map(|b| format!("{b:02x}")).collect(), bytes.iter().map(|b| format!("{b:02X}")).collect()];
-    for mayus in [false, true] {
-        v.push(bytes.iter().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(b) { (*b as char).to_string() } else if mayus { format!("%{b:02X}") } else { format!("%{b:02x}") }).collect());
+    let mut hex_min = String::with_capacity(bytes.len() * 2);
+    let mut hex_may = String::with_capacity(bytes.len() * 2);
+    let mut pct_min = String::with_capacity(bytes.len() * 3);
+    let mut pct_may = String::with_capacity(bytes.len() * 3);
+    for &b in bytes {
+        let _ = write!(hex_min, "{b:02x}");
+        let _ = write!(hex_may, "{b:02X}");
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            pct_min.push(b as char);
+            pct_may.push(b as char);
+        } else {
+            let _ = write!(pct_min, "%{b:02x}");
+            let _ = write!(pct_may, "%{b:02X}");
+        }
     }
+    let mut v = vec![
+        valor.into(),
+        STANDARD.encode(bytes),
+        STANDARD_NO_PAD.encode(bytes),
+        URL_SAFE.encode(bytes),
+        URL_SAFE_NO_PAD.encode(bytes),
+        hex_min,
+        hex_may,
+        pct_min,
+        pct_may,
+    ];
     let json = serde_json::to_string(valor).unwrap_or_default();
     v.push(json.trim_matches('"').to_string());
     v.sort_by_key(|s| std::cmp::Reverse(s.len())); v.dedup(); v
@@ -102,41 +160,87 @@ fn pares(b: &Boveda) -> Vec<(String, String)> {
     todos.extend(b.activos.values().flatten().map(|p| (p.nombre.clone(), p.valor.clone())));
     todos.into_iter().flat_map(|(n,v)| formas(v.as_str()).into_iter().filter(move |s| s.len() >= 8).map(move |s| (s, format!("[SECRETO:{n}]")))).collect()
 }
-pub fn redactar(texto: &str) -> String {
+fn redactar_con(texto: &str, reemplazos: &[(String, String)]) -> String {
     let mut salida = texto.to_string();
-    let mut reemplazos = pares(&cierre());
-    reemplazos.sort_by_key(|(s,_)| std::cmp::Reverse(s.len()));
-    for (forma, etiqueta) in reemplazos { salida = salida.replace(&forma, &etiqueta); }
+    for (forma, etiqueta) in reemplazos {
+        if salida.contains(forma.as_str()) {
+            salida = salida.replace(forma.as_str(), etiqueta);
+        }
+    }
     salida
 }
-pub fn contiene(texto: &str) -> bool { let b = cierre(); pares(&b).iter().any(|(f,_)| texto.contains(f)) }
+fn contiene_con(texto: &str, reemplazos: &[(String, String)]) -> bool {
+    reemplazos.iter().any(|(f, _)| texto.contains(f.as_str()))
+}
+pub fn redactar(texto: &str) -> String {
+    let Some(reemplazos) = pares_activos() else { return texto.to_string(); };
+    redactar_con(texto, &reemplazos)
+}
+pub fn contiene(texto: &str) -> bool {
+    let Some(reemplazos) = pares_activos() else { return false; };
+    contiene_con(texto, &reemplazos)
+}
 /// Redacta la evidencia en memoria, antes de guardarla o copiar textos al objetivo.
 pub fn redactar_evidencia(ev: &mut crate::evidence::EvidenciaCorrida) {
+    let Some(reemplazos) = pares_activos() else { return; };
     let Ok(mut valor) = serde_json::to_value(&*ev) else { return };
-    redactar_json(&mut valor);
+    redactar_json_con(&mut valor, &reemplazos);
     if let Ok(limpia) = serde_json::from_value(valor) { *ev = limpia; }
 }
-/// Solo redacta valores: las claves son nombres de campos y deben conservarse.
-pub fn redactar_json(valor: &mut serde_json::Value) {
+fn redactar_json_con(valor: &mut serde_json::Value, reemplazos: &[(String, String)]) {
     match valor {
-        serde_json::Value::String(s) => *s = redactar(s),
-        serde_json::Value::Array(a) => for v in a { redactar_json(v); },
-        serde_json::Value::Object(o) => for v in o.values_mut() { redactar_json(v); },
+        serde_json::Value::String(s) => {
+            if contiene_con(s, reemplazos) {
+                *s = redactar_con(s, reemplazos);
+            }
+        }
+        serde_json::Value::Array(a) => for v in a { redactar_json_con(v, reemplazos); },
+        serde_json::Value::Object(o) => for v in o.values_mut() { redactar_json_con(v, reemplazos); },
         _ => {}
     }
 }
+/// Solo redacta valores: las claves son nombres de campos y deben conservarse.
+pub fn redactar_json(valor: &mut serde_json::Value) {
+    let Some(reemplazos) = pares_activos() else { return; };
+    redactar_json_con(valor, &reemplazos);
+}
+fn archivo_contiene_secreto(ruta: &Path, reemplazos: &[(String, String)]) -> Result<bool, String> {
+    const CHUNK: usize = 256 * 1024;
+    let mut archivo = std::fs::File::open(ruta).map_err(|_| "No se pudo revisar un archivo cambiado".to_string())?;
+    let solape = reemplazos.first().map_or(0, |(f, _)| f.len());
+    let mut cola: Vec<u8> = Vec::new();
+    let mut buf = vec![0u8; CHUNK];
+    loop {
+        let n = archivo.read(&mut buf).map_err(|_| "No se pudo revisar un archivo cambiado".to_string())?;
+        if n == 0 { return Ok(false); }
+        cola.extend_from_slice(&buf[..n]);
+        if contiene_con(&String::from_utf8_lossy(&cola), reemplazos) {
+            return Ok(true);
+        }
+        if solape > 0 && cola.len() > solape {
+            let inicio = cola.len() - solape;
+            cola.drain(..inicio);
+        } else if solape == 0 {
+            cola.clear();
+        }
+    }
+}
 pub fn revisar_archivos(repo: &Path, archivos: &[String]) -> Result<(), String> {
+    let Some(reemplazos) = pares_activos() else { return Ok(()); };
     for ruta in archivos {
-        if contiene(ruta) { return Err(format!("SECRETO_EN_ARCHIVO: {}", redactar(ruta))); }
+        if contiene_con(ruta, &reemplazos) { return Err(format!("SECRETO_EN_ARCHIVO: {}", redactar_con(ruta, &reemplazos))); }
         let ruta_abs = repo.join(ruta);
         let Ok(meta) = std::fs::symlink_metadata(&ruta_abs) else { continue };
         // De un enlace simbólico solo se revisa su destino textual; nunca se sigue.
-        let bytes = if meta.file_type().is_symlink() {
-            Some(std::fs::read_link(&ruta_abs).map(|d| d.to_string_lossy().into_owned().into_bytes()))
-        } else if meta.is_file() { Some(std::fs::read(&ruta_abs)) } else { None };
-        if let Some(bytes) = bytes {
-            let bytes = bytes.map_err(|_| "No se pudo revisar un archivo cambiado".to_string())?;
-            if contiene(&String::from_utf8_lossy(&bytes)) { return Err(format!("SECRETO_EN_ARCHIVO: {}", redactar(ruta))); }
+        if meta.file_type().is_symlink() {
+            let bytes = std::fs::read_link(&ruta_abs)
+                .map(|d| d.to_string_lossy().into_owned().into_bytes())
+                .map_err(|_| "No se pudo revisar un archivo cambiado".to_string())?;
+            if contiene_con(&String::from_utf8_lossy(&bytes), &reemplazos) {
+                return Err(format!("SECRETO_EN_ARCHIVO: {}", redactar_con(ruta, &reemplazos)));
+            }
+        } else if meta.is_file() && archivo_contiene_secreto(&ruta_abs, &reemplazos)? {
+            return Err(format!("SECRETO_EN_ARCHIVO: {}", redactar_con(ruta, &reemplazos)));
         }
     }
     Ok(())

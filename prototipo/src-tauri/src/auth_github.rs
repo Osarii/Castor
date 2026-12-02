@@ -13,6 +13,7 @@ struct Intento {
     id: String,
     cancelar: Arc<AtomicBool>,
     resultado: Arc<Mutex<Option<Result<String, String>>>>,
+    tarea: Option<tauri::async_runtime::JoinHandle<()>>,
     esperando: bool,
     inicio: Instant,
 }
@@ -21,12 +22,24 @@ struct Intento {
 pub struct AuthGithub(Mutex<Option<Intento>>);
 
 #[tauri::command]
-pub fn github_preparar(estado: tauri::State<'_, AuthGithub>) -> Result<String, String> {
+pub async fn github_preparar(estado: tauri::State<'_, AuthGithub>) -> Result<String, String> {
+    let anterior = {
+        let mut actual = estado.0.lock().map_err(|_| "No se pudo preparar el acceso.")?;
+        if actual.as_ref().is_some_and(|i| i.inicio.elapsed() < PLAZO) {
+            return Err("Ya hay un acceso a GitHub en curso.".into());
+        }
+        actual.take().map(|mut anterior| {
+            anterior.cancelar.store(true, Ordering::Relaxed);
+            anterior.tarea.take()
+        })
+    };
+    if let Some(Some(tarea)) = anterior {
+        let _ = tarea.await;
+    }
     let mut actual = estado.0.lock().map_err(|_| "No se pudo preparar el acceso.")?;
     if actual.as_ref().is_some_and(|i| i.inicio.elapsed() < PLAZO) {
         return Err("Ya hay un acceso a GitHub en curso.".into());
     }
-    if let Some(anterior) = actual.take() { anterior.cancelar.store(true, Ordering::Relaxed); }
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 47613)).map_err(|e| {
         if e.kind() == std::io::ErrorKind::AddrInUse {
             "El puerto 47613 está ocupado. Cierra el otro intento o la aplicación que lo usa y reintenta."
@@ -39,11 +52,11 @@ pub fn github_preparar(estado: tauri::State<'_, AuthGithub>) -> Result<String, S
     let (id_worker, cancelar_worker, resultado_worker) = (id.clone(), cancelar.clone(), resultado.clone());
     let inicio = Instant::now();
     // Empieza el plazo al abrir el puerto, incluso si la interfaz se cierra antes de esperar.
-    tauri::async_runtime::spawn_blocking(move || {
+    let tarea = tauri::async_runtime::spawn_blocking(move || {
         let retorno = esperar(listener, &id_worker, &cancelar_worker, inicio, PLAZO);
         if let Ok(mut salida) = resultado_worker.lock() { *salida = Some(retorno); }
     });
-    *actual = Some(Intento { id: id.clone(), cancelar, resultado, esperando: false, inicio });
+    *actual = Some(Intento { id: id.clone(), cancelar, resultado, tarea: Some(tarea), esperando: false, inicio });
     Ok(id)
 }
 

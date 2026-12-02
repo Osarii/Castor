@@ -163,9 +163,11 @@ fn identidad_dispositivo() -> (String, String, &'static str) {
 pub fn iniciar_latido(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let (id, nombre, sistema) = identidad_dispositivo();
+        let mut primer_intento = true;
         loop {
-            if token::leer().ok().flatten().is_some() {
-                let _ = cliente::pedir(
+            let mut espera = std::time::Duration::from_secs(60);
+            if token::leer_async().await.ok().flatten().is_some() {
+                let res = cliente::pedir(
                     &app,
                     Method::POST,
                     "/dispositivos/latido",
@@ -173,8 +175,12 @@ pub fn iniciar_latido(app: AppHandle) {
                     true,
                 )
                 .await;
+                if primer_intento && res.is_err() {
+                    espera = std::time::Duration::from_secs(2);
+                }
+                primer_intento = false;
             }
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            tokio::time::sleep(espera).await;
         }
     });
 }

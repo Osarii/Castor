@@ -216,15 +216,23 @@ where
     }
 }
 
+static CLIENTE_SUPABASE: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+
 fn cliente_supabase(url: &str) -> Result<reqwest::Client, String> {
     let url = reqwest::Url::parse(url).map_err(|_| "URL de Supabase inválida")?;
     if url.scheme() != "https" || url.host_str().is_none() {
         return Err("Supabase debe usar HTTPS".into());
     }
-    reqwest::Client::builder()
+    if let Some(cliente) = CLIENTE_SUPABASE.get() {
+        return Ok(cliente.clone());
+    }
+    let cliente = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(15))
-        .build().map_err(|e| e.to_string())
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = CLIENTE_SUPABASE.set(cliente.clone());
+    Ok(cliente)
 }
 
 async fn tomar_lanzamiento(token: &str, id: &str) -> Result<(), String> {
@@ -289,27 +297,31 @@ async fn validar_sesion(
             .query(&[("select", "*"), ("id", filtro.as_str())])
             .build()
     };
-    let perfil = consultar("perfiles", format!("eq.{uid}"))
-        .map_err(|e| e.to_string())?;
-    let perfil: Value = cliente.execute(perfil).await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|_| "No se pudo validar el perfil")?
-        .json().await.map_err(|e| e.to_string())?;
+    let req_perfil = consultar("perfiles", format!("eq.{uid}")).map_err(|e| e.to_string())?;
+    let req_trabajo = consultar("trabajos", format!("eq.{trabajo_id}")).map_err(|e| e.to_string())?;
+    let req_lanzamiento = consultar("lanzamientos", format!("eq.{lanzamiento_id}")).map_err(|e| e.to_string())?;
+    let obtener = |req: reqwest::Request, err_estado: &'static str| {
+        let cliente = cliente.clone();
+        async move {
+            cliente.execute(req).await.map_err(|e| e.to_string())?
+                .error_for_status().map_err(|_| err_estado.to_string())?
+                .json::<Value>().await.map_err(|e| e.to_string())
+        }
+    };
+    let (res_perfil, res_trabajo, res_lanzamiento) = tokio::join!(
+        obtener(req_perfil, "No se pudo validar el perfil"),
+        obtener(req_trabajo, "No se pudo validar el trabajo"),
+        obtener(req_lanzamiento, "No se pudo validar el lanzamiento"),
+    );
+    let perfil = res_perfil?;
     if perfil[0]["rol"] != "fde" {
         return Err("Se requiere una sesión FDE".into());
     }
-    let trabajo = consultar("trabajos", format!("eq.{trabajo_id}"))
-        .map_err(|e| e.to_string())?;
-    let trabajo: Value = cliente.execute(trabajo).await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|_| "No se pudo validar el trabajo")?
-        .json().await.map_err(|e| e.to_string())?;
+    let trabajo = res_trabajo?;
     if trabajo[0]["fde_id"] != uid {
         return Err("El trabajo no está asignado al FDE".into());
     }
-    let lanzamiento = consultar("lanzamientos", format!("eq.{lanzamiento_id}"))
-        .map_err(|e| e.to_string())?;
-    let lanzamiento: Value = cliente.execute(lanzamiento).await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|_| "No se pudo validar el lanzamiento")?
-        .json().await.map_err(|e| e.to_string())?;
+    let lanzamiento = res_lanzamiento?;
     if lanzamiento[0]["fde_id"] != uid || lanzamiento[0]["trabajo_id"] != trabajo_id
         || lanzamiento[0]["objetivo"] != objetivo || lanzamiento[0]["estado"] != "pendiente" {
         return Err("Lanzamiento inválido o ya tomado".into());

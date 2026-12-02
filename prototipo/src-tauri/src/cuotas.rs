@@ -60,7 +60,7 @@ fn con_cache(cache: &Mutex<Cache>, clave: String, ahora: Instant, consultar: imp
         if ahora.saturating_duration_since(*fecha) < INTERVALO { return Ok(lectura.clone()) }
     }
     let lectura = consultar();
-    *dato = Some((Instant::now(), lectura.clone()));
+    *dato = Some((ahora, lectura.clone()));
     Ok(lectura)
 }
 

@@ -24,7 +24,7 @@ pub async fn pedir(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo:
         .map_err(|e| error("servidor", e.to_string()))?;
     let mut solicitud = cliente.request(metodo, destino.endpoint(ruta));
     if autenticado {
-        let token = token::leer().map_err(|e| error("servidor", e))?
+        let token = token::leer_async().await.map_err(|e| error("servidor", e))?
             .ok_or_else(|| error("sin_token", "Guarda el token de Quimera"))?;
         solicitud = solicitud.bearer_auth(token);
     }
@@ -33,6 +33,9 @@ pub async fn pedir(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo:
     let codigo = respuesta.status();
     let texto = respuesta.text().await.map_err(|e| error("servidor", e.to_string()))?;
     if !codigo.is_success() {
+        if autenticado && codigo == reqwest::StatusCode::UNAUTHORIZED {
+            token::invalidar_cache();
+        }
         let mensaje = serde_json::from_str::<Value>(&texto).ok()
             .and_then(|v| v.get("error")?.as_str().map(str::to_owned))
             .unwrap_or_else(|| format!("El servidor respondió {codigo}"));

@@ -81,8 +81,8 @@ pub fn run() {
                 .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(std::path::PathBuf::from))
                 .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/tmp/castor")).join("fiber"));
             objetivos::iniciar_recuperacion(data_dir);
-            quimera::comandos::iniciar_latido(app.handle().clone());
             quimera::servidor::iniciar(app.handle().clone());
+            quimera::comandos::iniciar_latido(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
             Ok(())
         })

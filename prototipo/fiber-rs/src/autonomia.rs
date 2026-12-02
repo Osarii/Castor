@@ -38,19 +38,7 @@ pub fn comando(
         } else {
             None
         };
-        #[cfg(target_os = "macos")]
-        let aislamiento = std::path::Path::new("/usr/bin/sandbox-exec").is_file();
-        #[cfg(not(target_os = "macos"))]
-        let aislamiento = false;
-        let motivo_aislamiento = if !aislamiento {
-            if cfg!(target_os = "macos") {
-                Some("Falta el ejecutable sandbox-exec de macOS.".to_string())
-            } else {
-                Some("El aislamiento nativo requiere macOS sandbox-exec.".to_string())
-            }
-        } else {
-            None
-        };
+        let (aislamiento, motivo_aislamiento) = crate::isolation::aislamiento_disponible();
 
         return Ok(json!({
             "codex": diag.codex.disponible,
@@ -272,10 +260,7 @@ pub fn comando(
 
     if accion == "comprobar_plan_host" {
         let git_confiable = crate::safe_git::comprobar_git_del_host().is_ok();
-        #[cfg(target_os = "macos")]
-        let aislamiento = std::path::Path::new("/usr/bin/sandbox-exec").is_file();
-        #[cfg(not(target_os = "macos"))]
-        let aislamiento = false;
+        let (aislamiento, _) = crate::isolation::aislamiento_disponible();
 
         let mut sesiones = Vec::new();
         let mut espera = false;

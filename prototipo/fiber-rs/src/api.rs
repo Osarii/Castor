@@ -467,6 +467,7 @@ pub fn enlazar_loopback(puerto: u16) -> Result<(SocketAddr, TcpListener), String
 }
 
 pub struct ServidorFiber {
+    addr: SocketAddr,
     parar: Arc<AtomicBool>,
     hilo: Option<thread::JoinHandle<()>>,
 }
@@ -474,6 +475,7 @@ pub struct ServidorFiber {
 impl Drop for ServidorFiber {
     fn drop(&mut self) {
         self.parar.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect_timeout(&self.addr, Duration::from_millis(200));
         if let Some(hilo) = self.hilo.take() {
             let _ = hilo.join();
         }
@@ -484,24 +486,26 @@ pub fn servir_hasta_parar(
     listener: TcpListener,
     estado: Arc<Mutex<EstadoApi>>,
 ) -> Result<ServidorFiber, String> {
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    listener.set_nonblocking(false).map_err(|e| e.to_string())?;
     let parar = Arc::new(AtomicBool::new(false));
     let senal = parar.clone();
     let hilo = thread::spawn(move || {
-        while !senal.load(Ordering::SeqCst) {
+        loop {
             match listener.accept() {
                 Ok((stream, _)) => {
+                    if senal.load(Ordering::SeqCst) {
+                        break;
+                    }
                     let estado = estado.clone();
                     lanzar_conexion(stream, estado);
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(50));
-                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(_) => break,
             }
         }
     });
-    Ok(ServidorFiber { parar, hilo: Some(hilo) })
+    Ok(ServidorFiber { addr, parar, hilo: Some(hilo) })
 }
 
 /// Helper para crear un `EstadoApi` listo para pruebas o servidor.
