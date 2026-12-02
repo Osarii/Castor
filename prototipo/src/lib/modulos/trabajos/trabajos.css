@@ -9,12 +9,6 @@
   gap: 14px;
 }
 
-:root[data-theme='dark'] .trab-flujo {
-  --t-punt: var(--pri);
-  --t-peligro: var(--rojo);
-  --t-peligro-bg: color-mix(in srgb, var(--rojo) 14%, transparent);
-}
-
 .trab-hoja {
   background: var(--panel);
   border-radius: 16px;
@@ -71,7 +65,6 @@
   border: 1px solid var(--linea2);
   font-weight: 600;
   font-size: 0.84375rem;
-  transition:none;
 }
 
 .trab-sec:hover { background: var(--hover); border-color: var(--linea2); }
@@ -205,15 +198,6 @@
 
 .punto-estado.abierto {
   background: var(--pri);
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

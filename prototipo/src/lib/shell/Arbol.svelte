@@ -73,7 +73,7 @@
   .filtros [aria-pressed='true']{background:var(--sidebar-activo);color:var(--sidebar-activo-texto);border-color:var(--linea2)}
   .grupo{padding-block:6px 10px;border-bottom:1px solid var(--linea)}.proyecto-activo .fila,.activa{background:var(--panel-2);border-radius:var(--r-control)}
   .nombre,.tarea .abrir{flex:1;min-width:0;text-align:left}.nombre,.abrir span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nombre{font-weight:700;color:var(--txt)}
-  .resumen-proyecto{font-size:.6875rem;color:var(--txt2);font-variant-numeric:tabular-nums}.resumen-proyecto{margin:2px 0 4px 34px}
+  .resumen-proyecto{font-size:.6875rem;color:var(--txt2);font-variant-numeric:tabular-nums;margin:2px 0 4px 34px}
   .plegar :global(.ic){transform:rotate(90deg);width:14px;height:14px}.plegado :global(.ic){transform:none}
   .tarea{margin-left:20px;border-radius:var(--r-control)}.tarea .abrir{display:flex;justify-content:flex-start;padding:4px}.abrir :global(svg){flex:none}
   .tarea>button:last-child{opacity:0}.tarea:hover>button:last-child,.tarea>button:focus-visible,.tarea>button.fijada{opacity:1}.fijada{color:var(--pri-t)}

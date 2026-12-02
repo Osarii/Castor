@@ -38,8 +38,8 @@ try {
   copyFileSync(join(temporal, 'logo/192x192.png'), join(root, 'src/lib/assets/quimera-panda.png'));
   copyFileSync(join(movil, '180x180.png'), join(root, 'public/iconos/apple-touch-icon.png'));
   for (const [size, destinos] of [
-    [192, ['iconos/quimera-192.png', 'iconos/castor-192.png']],
-    [512, ['iconos/quimera-512.png', 'iconos/castor-512.png']],
+    [192, ['iconos/quimera-192.png']],
+    [512, ['iconos/quimera-512.png']],
     [64, ['favicon.png']],
   ] as const) {
     for (const destino of destinos) {

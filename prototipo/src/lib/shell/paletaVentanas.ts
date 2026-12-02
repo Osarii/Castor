@@ -6,7 +6,7 @@ type Ventanas = {
 };
 type Aplicacion = { id: string; nombre: string; icono: NombreIcono };
 export type FilaVentana = { id: string; titulo: string; detalle: string; icono: NombreIcono };
-const norm = (texto: string) => texto.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+export const norm = (texto: string) => texto.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
 
 export function filasVentanas(
   escritorio: Ventanas,

@@ -240,62 +240,12 @@
 </Portal>
 
 <style>
-  .modal-telon {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.45);
-    display: grid;
-    place-items: center;
-    padding: 20px;
-    z-index: 1000;
-  }
   .modal-caja {
-    width: 100%;
     max-width: 620px;
     max-height: 88vh;
-    overflow-y: auto;
-    background: var(--panel);
-    border-radius: var(--r-lg);
-    box-shadow: var(--sombra-panel);
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    border: 1px solid var(--linea2);
-  }
-  .modal-cab {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
   }
   .modal-cab h2 {
     font-size: 1.125rem;
-    margin: 4px 0 0;
-    color: var(--txt);
-  }
-  .modal-desc {
-    margin: 0;
-    font-size: 0.84375rem;
-    color: var(--txt2);
-    line-height: 1.45;
-  }
-  .alerta {
-    padding: 10px 14px;
-    border-radius: var(--r-sm);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.8125rem;
-  }
-  .alerta.exito {
-    background: color-mix(in srgb, var(--ok) 16%, transparent);
-    color: var(--ok);
-    border: 1px solid var(--ok);
-  }
-  .alerta.error {
-    background: var(--atnf);
-    color: var(--atn);
-    border: 1px solid color-mix(in srgb, var(--atn) 25%, transparent);
   }
   .vacio {
     padding: 40px 20px;
@@ -416,38 +366,8 @@
     padding: 8px 10px;
   }
   .modal-pie {
-    display: flex;
-    justify-content: flex-end;
     gap: 8px;
-    border-top: 1px solid var(--linea);
     padding-top: 12px;
     margin-top: auto;
-  }
-  .btn-pri {
-    height: 34px;
-    padding: 0 16px;
-    border-radius: 9px;
-    background: var(--pri);
-    color: var(--sobre-pri);
-    font-weight: 600;
-    font-size: 0.8125rem;
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
-  }
-  .btn-sec {
-    height: 34px;
-    padding: 0 14px;
-    border-radius: 9px;
-    background: var(--panel);
-    border: 1px solid var(--linea2);
-    color: var(--txt);
-    font-weight: 600;
-    font-size: 0.8125rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .btn-pri:disabled, .btn-sec:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 </style>

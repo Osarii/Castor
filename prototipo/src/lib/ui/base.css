@@ -126,7 +126,7 @@ kbd, .tecla {
 
 /* ---------- Fila de lista ---------- */
 .filas { display: grid; gap: 8px; }
-.fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 58px; padding: 10px 14px; border: 1px solid var(--linea); border-radius: var(--r-panel); background: var(--panel); transition: none; }
+.fila-lista { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 58px; padding: 10px 14px; border: 1px solid var(--linea); border-radius: var(--r-panel); background: var(--panel); }
 .fila-lista:hover { background: var(--hover); box-shadow: 0 0 0 1px var(--linea) inset; }
 .fila-lista .t { min-width: 0; display: grid; gap: 1px; }
 .fila-lista .t strong, .fila-lista .t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -169,3 +169,26 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario) :is(.ic, svg.luci
 div.vacio { width:min(100%,680px); margin:16px auto; padding:40px 24px; }
 div.vacio .circ { border-color:var(--linea); }
 div.vacio p { max-width:48ch; line-height:1.55; }
+
+/* ---------- Modales y alertas compartidos ---------- */
+.modal-telon {
+  position: fixed; inset: 0; z-index: 1000;
+  display: grid; place-items: center; padding: 20px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.modal-telon > .modal-caja {
+  width: 100%; max-width: 760px; max-height: 90vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 16px; padding: 24px;
+  background: var(--panel); border: 1px solid var(--linea2);
+  border-radius: var(--r-lg); box-shadow: var(--sombra-panel);
+}
+.modal-telon .modal-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.modal-telon .modal-cab h2 { margin: 4px 0 0; font-size: 1.25rem; color: var(--txt); }
+.modal-telon .modal-desc { margin: 0; font-size: 0.84375rem; color: var(--txt2); line-height: 1.45; }
+.modal-telon .modal-pie { display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--linea); padding-top: 14px; }
+.alerta:is(.exito, .error) {
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  border-radius: var(--r-sm); font-size: 0.8125rem;
+}
+.alerta.exito { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); border: 1px solid var(--ok); }
+.alerta.error { background: var(--atnf); color: var(--atn); border: 1px solid color-mix(in srgb, var(--atn) 25%, transparent); }

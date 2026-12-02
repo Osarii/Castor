@@ -60,9 +60,8 @@
   .anillo{width:15px;height:15px;flex:none;border-radius:50%;background:conic-gradient(var(--pri-t) var(--uso),var(--linea2) 0);mask:radial-gradient(farthest-side,transparent 54%,#000 59%)}
   .anillo.sin-dato{background:var(--linea2)}
   .fuera{position:fixed;inset:0;width:100%;height:100%;cursor:default;background:transparent}
-  .detalle{position:fixed;bottom:var(--borde-barra-inferior,72px);left:50%;transform:translateX(-50%);width:min(38rem,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px));overflow:auto;padding:12px;border:1px solid var(--linea2);border-radius:16px;background:var(--panel);color:var(--txt);box-shadow:var(--sombra-menu);font-size:var(--f-sec)}
+  .detalle{position:fixed;bottom:var(--borde-barra-inferior,72px);left:50%;transform:translateX(-50%);transform-origin:bottom center;width:min(38rem,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,72px) - var(--borde-barra-inferior,72px));overflow:auto;padding:12px;border:1px solid var(--linea2);border-radius:16px;background:var(--panel);color:var(--txt);box-shadow:var(--sombra-menu);font-size:var(--f-sec)}
   header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}h2{margin:0;font-size:1.125rem;flex:1}
-  .detalle{transform-origin:bottom center;backdrop-filter:none;-webkit-backdrop-filter:none}
-  .detalle :global(.panel-cuotas){padding:0;border:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .detalle :global(.panel-cuotas){padding:0;border:0;background:transparent}
   button:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
 </style>

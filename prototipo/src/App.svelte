@@ -187,6 +187,7 @@
     position: fixed;
     top: 14px;
     right: 14px;
+    z-index: 2;
     background: transparent;
   }
   .puerta-card {
@@ -213,7 +214,6 @@
     font-size: 0.75rem;
   }
   .puerta-login { padding:0; display:block; }
-  .puerta-tema { z-index:2; }
   @media(max-width: 720px) { :global(.app-content){padding:14px}:global(.app-main){height:100%}.saltar { left: 16px; } }
   .puerta-escucha-publico {
     display: block;

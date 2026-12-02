@@ -479,55 +479,6 @@
 </Portal>
 
 <style>
-  .modal-telon {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    display: grid;
-    place-items: center;
-    padding: 20px;
-    z-index: 1000;
-  }
-  .modal-caja {
-    width: 100%;
-    max-width: 760px;
-    max-height: 90vh;
-    overflow-y: auto;
-    background: var(--panel);
-    border-radius: var(--r-lg);
-    box-shadow: var(--sombra-panel);
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    border: 1px solid var(--linea2);
-  }
-  .modal-cab {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-  }
-  .modal-cab h2 {
-    font-size: 1.25rem;
-    margin: 4px 0 0;
-    color: var(--txt);
-  }
-  .modal-desc {
-    margin: 0;
-    font-size: 0.84375rem;
-    color: var(--txt2);
-    line-height: 1.45;
-  }
-  .alerta.error {
-    padding: 10px 14px;
-    border-radius: var(--r-sm);
-    background: var(--atnf);
-    color: var(--atn);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.8125rem;
-  }
   .form-crear {
     display: grid;
     gap: 16px;
@@ -644,36 +595,5 @@
     flex-wrap: wrap;
     font-size: 0.71875rem;
     color: var(--txt3);
-  }
-  .modal-pie {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    border-top: 1px solid var(--linea);
-    padding-top: 14px;
-  }
-  .btn-pri {
-    height: 38px;
-    padding: 0 18px;
-    border-radius: 9px;
-    background: var(--pri);
-    color: var(--sobre-pri);
-    font-weight: 600;
-    font-size: 0.8125rem;
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
-  }
-  .btn-sec {
-    height: 38px;
-    padding: 0 14px;
-    border-radius: 9px;
-    background: var(--panel);
-    border: 1px solid var(--linea2);
-    color: var(--txt);
-    font-weight: 600;
-    font-size: 0.8125rem;
-  }
-  .btn-pri:disabled, .btn-sec:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 </style>

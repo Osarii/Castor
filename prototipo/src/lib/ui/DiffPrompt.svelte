@@ -193,8 +193,6 @@
 </section>
 
 <style>
-  /* Código con fondo sólido y capa propia: desplazarlo no repinta el cristal ni el desenfoque de debajo. */
-  .cuerpo { background:var(--bg); transform:translateZ(0); contain:paint; overscroll-behavior:contain; }
   .diff-prompt {
     background:var(--bg);
     overflow: hidden;
@@ -262,7 +260,6 @@
     font-size: var(--f-sec);
     font-weight: 600;
     color: var(--txt3);
-    transition:none;
   }
 
   .seg-btn:hover {
@@ -275,7 +272,12 @@
     box-shadow: inset 0 0 0 1px var(--linea2);
   }
 
+  /* Código con fondo sólido y capa propia: desplazarlo no repinta el cristal ni el desenfoque de debajo. */
   .cuerpo {
+    background: var(--bg);
+    transform: translateZ(0);
+    contain: paint;
+    overscroll-behavior: contain;
     overflow: auto;
     max-height: 420px;
     font-size: 0.75rem;

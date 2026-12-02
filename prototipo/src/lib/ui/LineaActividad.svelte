@@ -239,7 +239,6 @@
     width: 100%;
     padding: 9px 12px;
     text-align: left;
-    transition:none;
   }
 
   .grupo-cabeza:hover {

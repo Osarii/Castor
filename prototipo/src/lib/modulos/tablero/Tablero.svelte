@@ -176,7 +176,6 @@
   .sin-tareas { display:flex; overflow:auto; white-space:nowrap; align-items:center; gap:.25rem .5rem; margin-top:.75rem; color:var(--txt2); font-size:var(--f-sec); }
   .sin-tareas > * { flex-shrink:0; }
   .sin-tareas button { min-height:2.75rem; padding:.375rem; text-decoration:underline; text-underline-offset:.2em; }
-  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   @container tablero (max-width:44rem) {
     table, tbody, tr, th, td { display:block; }
     table { min-width:0; }

@@ -7,8 +7,10 @@
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
   import { nav, buscarProyecto, chats } from '$lib/estado';
   import { crearServicioCuentasAgente, type CuentaCodex, type ServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
+  import { nombres, type Proveedor } from '$lib/modulos/cuotas/modelo';
 
-  let { servicio = crearServicioCuentasAgente('codex'), proveedor = 'Codex', titulo = 'Cuentas de Codex', limitacion = '' }: { servicio?: ServicioCuentasAgente; proveedor?: string; titulo?: string; limitacion?: string } = $props();
+  let { servicio = crearServicioCuentasAgente('codex'), proveedor = 'codex', titulo = 'Cuentas de Codex', limitacion = '' }: { servicio?: ServicioCuentasAgente; proveedor?: Proveedor; titulo?: string; limitacion?: string } = $props();
+  const nombreProveedor = $derived(nombres[proveedor]);
   let cuentas = $state<CuentaCodex[]>([]);
   let nombre = $state('');
   let ocupado = $state(false);
@@ -20,7 +22,7 @@
   async function abrirTerminal(e: Event, cuenta: CuentaCodex) {
     try {
       const repo = nav.proyecto ? buscarProyecto(nav.proyecto)?.repo || chats.contextos[nav.proyecto]?.repo : undefined;
-      await abrirTerminalHumana(e, { repo, proveedor: proveedor === 'Claude' ? 'claude' : proveedor === 'Gravity' ? 'agy' : 'codex', cuenta: cuenta.id, nombreCuenta: cuenta.nombre });
+      await abrirTerminalHumana(e, { repo, proveedor, cuenta: cuenta.id, nombreCuenta: cuenta.nombre });
     } catch (e) { error = String(e); }
   }
 
@@ -55,12 +57,12 @@
 
   function iniciar(e: Event, cuenta: CuentaCodex) {
     if (!e.isTrusted) return;
-    if (proveedor !== 'Gravity') return abrirTerminal(e, cuenta);
+    if (proveedor !== 'agy') return abrirTerminal(e, cuenta);
     return ejecutar(async () => {
       await servicio.iniciarSesion(cuenta.id);
       esperando = [...new Set([...esperando, cuenta.id])];
       aviso = 'Se ha solicitado abrir una Terminal nueva. Completa allí el inicio de sesión, vuelve a Quimera y pulsa «Comprobar».';
-    }, `No se pudo abrir el inicio de sesión. Comprueba que ${proveedor} y Terminal estén disponibles y vuelve a intentarlo.`);
+    }, `No se pudo abrir el inicio de sesión. Comprueba que ${nombreProveedor} y Terminal estén disponibles y vuelve a intentarlo.`);
   }
 
   function comprobar(cuenta: CuentaCodex) {
@@ -69,14 +71,14 @@
       cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
       if (estado.sesion_iniciada) esperando = esperando.filter((id) => id !== cuenta.id);
       aviso = estado.sesion_iniciada ? `Sesión iniciada en «${cuenta.nombre}».` : estado.detalle || etiquetaSesion(estado);
-    }, `No se pudo comprobar la sesión de ${proveedor}. Comprueba que esté instalado y vuelve a pulsar «Comprobar».`);
+    }, `No se pudo comprobar la sesión de ${nombreProveedor}. Comprueba que esté instalado y vuelve a pulsar «Comprobar».`);
   }
 
   function elegir(cuenta: CuentaCodex) {
     return ejecutar(async () => {
       await servicio.elegir(cuenta.id);
       cuentas = cuentas.map((c) => ({ ...c, elegida: c.id === cuenta.id }));
-      aviso = `«${cuenta.nombre}» se usará por defecto para ${proveedor} en los nuevos objetivos.`;
+      aviso = `«${cuenta.nombre}» se usará por defecto para ${nombreProveedor} en los nuevos objetivos.`;
     }, 'No se pudo elegir la cuenta. Pulsa «Actualizar» y vuelve a intentarlo.');
   }
 
@@ -100,7 +102,7 @@
     <div><h2 id={idTitulo}>{titulo}</h2><p>Elige la cuenta por defecto o selecciona otra al crear un objetivo.</p></div>
     <button type="button" class="b" disabled={ocupado} onclick={cargar}>Actualizar</button>
   </header>
-  <p class="instruccion">{proveedor === 'Gravity' ? '«Iniciar sesión» abre la Terminal del sistema.' : 'Abre la terminal, escribe el comando de acceso y pulsa «Comprobar» al terminar.'} {limitacion}</p>
+  <p class="instruccion">{proveedor === 'agy' ? '«Iniciar sesión» abre la Terminal del sistema.' : 'Abre la terminal, escribe el comando de acceso y pulsa «Comprobar» al terminar.'} {limitacion}</p>
   <form onsubmit={crear}>
     <label>Nombre de la cuenta<input bind:value={nombre} disabled={ocupado} required autocomplete="off" placeholder="Por ejemplo, Trabajo" /></label>
     <button type="submit" class="b primario" disabled={ocupado || !nombre.trim()}><Icono nombre="mas" />Crear cuenta</button>
@@ -118,12 +120,12 @@
             <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{etiquetaSesion(cuenta)}</p>
             {#if cuenta.detalle && cuenta.detalle !== etiquetaSesion(cuenta)}<p>{cuenta.detalle}</p>{/if}
             <code>{cuenta.ruta}</code>
-            <CuotaCuenta proveedor={proveedor === 'Claude' ? 'claude' : proveedor === 'Gravity' ? 'agy' : 'codex'} cuenta={cuenta.id} />
+            <CuotaCuenta {proveedor} cuenta={cuenta.id} />
             {#if cuenta.predeterminada}<p>Cuenta predeterminada del equipo. No se puede eliminar.</p>{/if}
             {#if esperando.includes(cuenta.id)}<p class="instruccion">Completa el acceso en Terminal y pulsa «Comprobar».</p>{/if}
           </div>
           <div class="acciones">
-            {#if proveedor !== 'Gravity'}<button type="button" class="b" disabled={ocupado} aria-label={`Abrir terminal de ${proveedor}, ${cuenta.nombre}`} onclick={(e) => abrirTerminal(e, cuenta)}>Abrir terminal</button>{/if}
+            {#if proveedor !== 'agy'}<button type="button" class="b" disabled={ocupado} aria-label={`Abrir terminal de ${nombreProveedor}, ${cuenta.nombre}`} onclick={(e) => abrirTerminal(e, cuenta)}>Abrir terminal</button>{/if}
             <button type="button" class="b" disabled={ocupado} aria-label={`Iniciar sesión en ${cuenta.nombre}`} onclick={(e) => iniciar(e, cuenta)}>Iniciar sesión</button>
             <button type="button" class="b" disabled={ocupado} aria-label={`Comprobar ${cuenta.nombre}`} onclick={() => comprobar(cuenta)}>Comprobar</button>
             <button type="button" class="b" disabled={ocupado || cuenta.elegida} aria-label={`Elegir ${cuenta.nombre} por defecto`} onclick={() => elegir(cuenta)}>Elegir por defecto</button>

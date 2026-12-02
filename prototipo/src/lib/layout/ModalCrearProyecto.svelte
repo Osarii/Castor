@@ -156,8 +156,6 @@
     inset: 0;
     z-index: 50;
     background: rgba(0, 0, 0, 0.65);
-    backdrop-filter:none;
-    -webkit-backdrop-filter:none;
   }
   .modal-caja {
     position: fixed;
@@ -199,7 +197,6 @@
     background: var(--campo);
     color: var(--txt2);
     border: 1px solid var(--linea);
-    transition:none;
   }
   .btn-cerrar:hover:not(:disabled) {
     background: var(--hover);
@@ -234,7 +231,6 @@
     font-size: 0.84375rem;
     font-weight: 400;
     outline: none;
-    transition:none;
   }
   .campo input:focus {
     border-color: var(--pri-t);
@@ -269,46 +265,5 @@
     margin-top: 8px;
     padding-top: 14px;
     border-top: 1px solid var(--linea);
-  }
-  .btn-sec,
-  .btn-pri {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 38px;
-    padding: 0 14px;
-    border-radius: 10px;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition:opacity 0.2s;
-  }
-  .btn-sec {
-    background: var(--campo);
-    color: var(--txt2);
-    border: 1px solid var(--linea2);
-  }
-  .btn-sec:hover:not(:disabled) {
-    background: var(--hover);
-    color: var(--txt);
-  }
-  .btn-pri {
-    background: var(--pri);
-    color: var(--sobre-pri);
-    border: none;
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
-  }
-  .btn-pri:hover:not(:disabled) {
-    filter: brightness(1.08);
-  }
-  .btn-pri:disabled,
-  .btn-sec:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .btn-pri :global(.ic),
-  .btn-sec :global(.ic) {
-    width: 15px;
-    height: 15px;
   }
 </style>

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { filasVentanas, seleccionarVentana } from './paletaVentanas';
+import { filasVentanas, norm, seleccionarVentana } from './paletaVentanas';
 
 const aplicaciones = [{ id: 'notas', nombre: 'Notas rápidas', icono: 'libro' }] as const;
 const proyectos = [{ id: 'p', nombre: 'Árbol' }];
@@ -13,6 +13,10 @@ function datos() {
     paneles: [{ id: 'notas', minimizada: true }],
   };
 }
+
+test('norm quita diacríticos y pasa a minúsculas', () => {
+  expect(norm('Árbol · Revisión Ñandú')).toBe('arbol · revision nandu');
+});
 
 test('incluye visibles y minimizadas y distingue títulos repetidos del mismo proyecto', () => {
   const filas = filasVentanas(datos(), aplicaciones, proyectos, tareas);

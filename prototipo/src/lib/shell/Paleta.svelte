@@ -13,7 +13,7 @@
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
   import { abrirPanel, datosPanel, escritorio, abrirVentanaVacia, mostrarVentana, enfocarVentanaActiva } from './escritorio.svelte';
-  import { filasVentanas, seleccionarVentana } from './paletaVentanas';
+  import { filasVentanas, norm, seleccionarVentana } from './paletaVentanas';
   import { olvidarVentanas } from './ventanasModelo';
 
   type Opcion = { id: string; grupo: 'Internet' | 'Ventanas' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: () => void };
@@ -22,7 +22,6 @@
   let origen: HTMLElement | null = null;
   let modalTarea = $state(false), modalProyecto = $state(false);
   const tareas = $derived(tareasVisibles());
-  const norm = (t: string) => t.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
 
   function cerrar() { const activa = escritorio.activa; tareasUI.buscarAbierto = false; consulta = ''; sel = 0; queueMicrotask(() => escritorio.activa === activa && origen?.isConnected && origen.focus()); }
   function nuevaVentana() {

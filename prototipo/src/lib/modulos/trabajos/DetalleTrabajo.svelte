@@ -424,7 +424,6 @@
     color: var(--txt);
     font-size: 0.75rem;
     font-weight: 600;
-    transition:none;
   }
   .btn-persistente:hover {
     background: var(--hover);
@@ -506,9 +505,7 @@
     background: var(--pri);
     border: 2px solid var(--panel);
   }
-  .card-lt.emp::before { background: var(--pri); }
   .card-lt.sistema { background: var(--sel); border-color: transparent; }
-  .card-lt.sistema::before { background: var(--pri); }
   .card-cab {
     display: flex;
     justify-content: space-between;

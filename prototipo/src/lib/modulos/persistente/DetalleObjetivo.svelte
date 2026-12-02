@@ -548,34 +548,6 @@
     border-bottom: 1px solid var(--linea);
     padding-bottom: 14px;
   }
-  .btn-pri {
-    min-height: 40px;
-    height: auto;
-    padding: 8px 14px;
-    border-radius: 8px;
-    background: var(--pri);
-    color: var(--sobre-pri);
-    font-weight: 600;
-    font-size: 0.8125rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
-  }
-  .btn-sec {
-    min-height: 40px;
-    height: auto;
-    padding: 8px 14px;
-    border-radius: 8px;
-    background: var(--panel);
-    border: 1px solid var(--linea2);
-    color: var(--txt);
-    font-weight: 600;
-    font-size: 0.8125rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
   .btn-peligro {
     color: var(--rojo);
     border-color: var(--rojo);

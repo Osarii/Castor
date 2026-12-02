@@ -196,12 +196,7 @@
     border: 1px solid color-mix(in srgb, var(--ok) 20%, transparent);
   }
 
-  .actualizador-disponible {
-    background-color: color-mix(in srgb, var(--txt2) 8%, transparent);
-    color: var(--pri-t);
-    border: 1px solid color-mix(in srgb, var(--txt2) 25%, transparent);
-  }
-
+  .actualizador-disponible,
   .actualizador-descargando {
     background-color: color-mix(in srgb, var(--txt2) 8%, transparent);
     color: var(--pri-t);
@@ -264,11 +259,6 @@
     padding: 0.25rem 0.625rem;
     border-radius: 0.25rem;
     cursor: pointer;
-    transition:none;
-  }
-
-  .btn-accion:hover {
-    background-color: var(--pri);
   }
 
   .btn-cerrar {

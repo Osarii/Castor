@@ -149,11 +149,10 @@
 
 <style>
   .barra-escritorio { position:relative; z-index:45; display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,24rem) minmax(0,1fr); align-items:end; gap:12px; width:100%; min-width:0; max-height:42dvh; overflow-y:auto; scrollbar-width:thin; padding:3px; }
-  .grupo-lanzador,.grupo-atencion { display:flex; align-items:center; gap:4px; min-width:0; padding:6px; border:1px solid var(--linea); border-radius:var(--r-capsula); position:relative; isolation:isolate; border-color:transparent; }
-  .superficie-plegado { position:absolute; inset:-1px; z-index:-1; pointer-events:none; border:1px solid var(--linea); border-radius:inherit; background:var(--barra-cristal); box-shadow:var(--sombra-tarjeta); transform-origin:bottom; }
-  .grupo-lanzador{flex-direction:column;align-items:stretch;justify-content:flex-start;justify-self:start;width:100%}.contenido-barra{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}.plegar-barra{align-self:flex-start}.grupo-atencion{display:grid;grid-template-columns:minmax(0,1fr);justify-self:end;width:min(100%,24rem);gap:6px}.centro-asistente{min-width:0;align-self:end}.herramientas{display:flex;flex-wrap:wrap;gap:3px;min-width:0}.grupo-lanzador .ventanas-abiertas{flex-basis:100%}.necesitan{justify-content:flex-start;white-space:normal;text-align:left}.grupo-atencion :global(.isla){width:100%;min-width:0}
   /* El ancho y el resumen estables evitan saltos al invertir el despliegue. */
-  .grupo-lanzador,.grupo-atencion{gap:0}
+  .grupo-lanzador,.grupo-atencion { display:flex; align-items:center; gap:0; min-width:0; padding:6px; border:1px solid transparent; border-radius:var(--r-capsula); position:relative; isolation:isolate; }
+  .superficie-plegado { position:absolute; inset:-1px; z-index:-1; pointer-events:none; border:1px solid var(--linea); border-radius:inherit; background:var(--barra-cristal); box-shadow:var(--sombra-tarjeta); transform-origin:bottom; }
+  .grupo-lanzador{flex-direction:column;align-items:stretch;justify-content:flex-start;justify-self:start;width:100%}.contenido-barra{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}.plegar-barra{align-self:flex-start}.grupo-atencion{display:grid;grid-template-columns:minmax(0,1fr);justify-self:end;width:min(100%,24rem)}.centro-asistente{min-width:0;align-self:end}.herramientas{display:flex;flex-wrap:wrap;gap:3px;min-width:0}.grupo-lanzador .ventanas-abiertas{flex-basis:100%}.necesitan{justify-content:flex-start;white-space:normal;text-align:left}.grupo-atencion :global(.isla){width:100%;min-width:0}
   .contenido-atencion{display:grid;gap:6px;min-width:0}
   .resumen-atencion{justify-self:start;flex-wrap:wrap;white-space:normal;text-align:left}
   .resumen-etiquetas{display:grid;min-width:0}
