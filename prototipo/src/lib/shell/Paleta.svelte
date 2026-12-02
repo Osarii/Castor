@@ -12,7 +12,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
-  import { abrirPanel, datosPanel, escritorio, abrirVentanaVacia, aplicaciones, mostrarVentana, enfocarVentanaActiva } from './escritorio.svelte';
+  import { abrirPanel, datosPanel, escritorio, abrirVentanaVacia, mostrarVentana, enfocarVentanaActiva } from './escritorio.svelte';
   import { filasVentanas, seleccionarVentana } from './paletaVentanas';
   import { olvidarVentanas } from './ventanasModelo';
 

@@ -112,10 +112,6 @@ export async function resolverAvisoActual(avisoId: string, accionId: string) {
   }
 }
 
-export async function atenderAviso(avisoId: string, accionId: string) {
-  return resolverAvisoActual(avisoId, accionId);
-}
-
 export function cerrarBannerAviso() {
   avisos.bannerActivo = null;
 }

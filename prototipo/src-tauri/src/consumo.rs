@@ -287,15 +287,9 @@ fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
 #[tauri::command]
 pub async fn listar_consumo(app: tauri::AppHandle) -> Result<ListadoConsumo, String> {
     let dir = crate::rutas_datos::directorio_datos(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        for _ in 0..20 {
-            match listar(&dir) {
-                Err(e) if e.starts_with("STORE_LOCKED:") => std::thread::sleep(std::time::Duration::from_millis(20)),
-                resultado => return resultado,
-            }
-        }
-        listar(&dir)
-    }).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || crate::objetivos::reintentar_si_bloqueado(|| listar(&dir)))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

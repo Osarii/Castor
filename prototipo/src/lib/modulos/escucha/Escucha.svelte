@@ -1,6 +1,6 @@
 <script lang="ts">
   import DetalleReporte from './DetalleReporte.svelte';
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { suave } from '$lib/ui/transicion';
   import { abrirPanel } from '$lib/shell/escritorio.svelte';
   import "./escucha.css";
   import { onMount } from 'svelte';

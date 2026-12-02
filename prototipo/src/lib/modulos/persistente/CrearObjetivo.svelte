@@ -8,7 +8,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from './SelectorRoles.svelte';
   import SelectorCuentaAgente from './SelectorCuentaAgente.svelte';
-  import { DIAS_ISO, validarHorarioFormulario } from './horarioPresentacion';
+  import { DIAS_ISO } from './horarioPresentacion';
   import {
     servicioObjetivos,
     type ModoObjetivo,
@@ -18,10 +18,7 @@
   import {
     AGENTES,
     NOMBRE_AGENTE,
-    aplicarRolesAManifiesto,
-    auditorIndependiente,
     crearConfigRolesPorDefecto,
-    validarConfigRolesMision,
     type Agente,
     type ConfigRolesMision,
   } from '$lib/util/rolesAgentes';
@@ -30,8 +27,6 @@
     proyectoId = '',
     repoPath = '',
     baseCommit = '',
-    archivos = [],
-    pruebas = [],
     comandoPruebas = '',
     alCerrar,
     alCrear,
@@ -39,8 +34,6 @@
     proyectoId?: string;
     repoPath?: string;
     baseCommit?: string;
-    archivos?: string[];
-    pruebas?: string[];
     comandoPruebas?: string;
     alCerrar: () => void;
     alCrear: () => void;
@@ -80,7 +73,6 @@
   let cuentaClaude = $state('');
   let cuentaAgy = $state('');
   let cuentaFase = $state('');
-  let cuentasFases = $state<Record<string, string>>({});
   const agentePrimario = $derived<Agente>(roles.implementador.agente);
   const agenteReemplazo = $derived<Agente>(
     AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',
@@ -91,13 +83,10 @@
     return generarManifiesto({ proyectoId, repoPath, baseCommit, comandoPruebas }, agente, cfgRoles);
   }
 
-  let manifiestoJson = $state(generarManifiestoPorDefecto(ROLES_INICIALES().implementador.agente, ROLES_INICIALES()));
+  const rolesIniciales = crearConfigRolesPorDefecto();
+  let manifiestoJson = $state(generarManifiestoPorDefecto(rolesIniciales.implementador.agente, rolesIniciales));
   let incluirReemplazo = $state(false);
-  let manifiestoReemplazoJson = $state(generarManifiestoPorDefecto('antigravity', ROLES_INICIALES()));
-
-  function ROLES_INICIALES(): ConfigRolesMision {
-    return crearConfigRolesPorDefecto();
-  }
+  let manifiestoReemplazoJson = $state(generarManifiestoPorDefecto('antigravity', rolesIniciales));
 
   // Estados de carga y validación
   const EJEMPLO_PLAN_JSON = '[{ "id": "t1", "criterio": "...", "variantes": [...] }]';

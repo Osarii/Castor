@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { asegurarBorrador } from '$lib/estado/chats.svelte';
   import ContextoChat from './ContextoChat.svelte';
-  import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos } from '$lib/estado';
+  import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos, tareasVisibles } from '$lib/estado';
   import {
     esMensajeControl,
     esRespuestaConPlan,
@@ -23,7 +23,6 @@
   import AvanceObjetivo from './AvanceObjetivo.svelte';
   import MensajesEnCola from './MensajesEnCola.svelte';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
-  import { tareasVisibles } from '$lib/estado';
 
   const proyecto = $derived(
     proyectos.lista.find((p) => p.id === nav.proyecto) ?? null,

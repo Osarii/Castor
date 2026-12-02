@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { plegable } from '$lib/ui/transicion';
-  import { suave } from '$lib/ui/transicion';
+  import { plegable, suave } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea } = usarNavegacion();
 

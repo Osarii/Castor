@@ -2,7 +2,12 @@
   import { suave, plegable } from '$lib/ui/transicion';
   import {
     aceptarTrabajoActual,
+    actualizarSeguimiento,
+    cargarCorridas,
+    detenerSeguimiento,
     estaEnLinea,
+    fiber,
+    iniciarSeguimiento,
     irVistaTrabajos,
     renombrarTrabajoActual,
     trabajos,
@@ -24,7 +29,6 @@
   import CajaInstruccion from './CajaInstruccion.svelte';
   import SelectorPlantilla from './SelectorPlantilla.svelte';
   import { datosDeTrabajo, datosParaManifiesto, type DatosPlanos } from '$lib/servicios/plantillas';
-  import { fiber, cargarCorridas, iniciarSeguimiento, detenerSeguimiento, actualizarSeguimiento } from '$lib/estado';
   import { onMount } from 'svelte';
   import TrazaAgente from '$lib/modulos/lienzo/TrazaAgente.svelte';
   import { crearTraza } from '$lib/modulos/lienzo/trazaModelo';

@@ -72,10 +72,8 @@
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus(); }
   }
   function mostrarEscritorio() {
-    minimizarVentana('principal');
     for (const p of [...escritorio.trabajos, ...escritorio.paneles]) minimizarVentana(p.id);
   }
-  function abrirDesdeBarra(id: string) { mostrarVentana(id); }
 </script>
 
 <svelte:window onpointerdown={(e) => { if (abierto && !lanzador?.contains(e.target as Node) && !menu?.contains(e.target as Node)) abierto = false; }} />
@@ -110,7 +108,7 @@
     {/each}
     {#each escritorio.paneles as panel (panel.id)}
       {@const app = datosPanel(panel.id)}
-      <button transition:suave={{ lista:escritorio.trabajos.length + escritorio.paneles.length }} data-ventana={panel.id} title={[app.nombre, app.estado].filter(Boolean).join(' · ')} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label={`Mostrar ${app.nombre}${app.estado ? ` · ${app.estado}` : ''}`} aria-pressed={escritorio.activa === panel.id && !panel.minimizada} onclick={() => abrirDesdeBarra(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}{#if app.estado}<small>{panel.minimizada ? 'Minimizada · ' : ''}{app.estado}</small>{/if}</span></button>
+      <button transition:suave={{ lista:escritorio.trabajos.length + escritorio.paneles.length }} data-ventana={panel.id} title={[app.nombre, app.estado].filter(Boolean).join(' · ')} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label={`Mostrar ${app.nombre}${app.estado ? ` · ${app.estado}` : ''}`} aria-pressed={escritorio.activa === panel.id && !panel.minimizada} onclick={() => mostrarVentana(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}{#if app.estado}<small>{panel.minimizada ? 'Minimizada · ' : ''}{app.estado}</small>{/if}</span></button>
     {/each}
   </div>
   <button class="ordenar herramienta" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /><span>Organizar</span></button>

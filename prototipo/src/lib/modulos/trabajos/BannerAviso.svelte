@@ -1,7 +1,7 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
   import {
-    atenderAviso,
+    resolverAvisoActual,
     avisos,
     cerrarBannerAviso,
     dispositivos,
@@ -17,7 +17,7 @@
     if (!banner || procesando) return;
     if (!dispositivos.escritorioConectado) return;
     procesando = true;
-    const res = await atenderAviso(banner.id, accionId);
+    const res = await resolverAvisoActual(banner.id, accionId);
     procesando = false;
     if (res && accionId === 'ver') {
       abrirTrabajo(res.trabajoId);

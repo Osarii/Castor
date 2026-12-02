@@ -126,21 +126,12 @@ fn cuenta_agente(
     })
 }
 
-fn proveedor_agente(nombre: &str) -> Result<Proveedor, String> {
-    match nombre {
-        "codex" => Ok(Proveedor::Codex),
-        "claude" => Ok(Proveedor::Claude),
-        "agy" => Ok(Proveedor::Agy),
-        _ => Err("Proveedor de agente inválido".into()),
-    }
-}
-
 #[tauri::command]
 pub async fn cuentas_agente_listar(
     app: tauri::AppHandle,
     proveedor: String,
 ) -> Result<Vec<CuentaAgente>, String> {
-    let proveedor = proveedor_agente(&proveedor)?;
+    let proveedor = proveedor.parse::<Proveedor>()?;
     let store = almacen_agente(&app, proveedor)?;
     tauri::async_runtime::spawn_blocking(move || {
         let elegida = store.elegida()?;
@@ -196,7 +187,7 @@ pub async fn cuentas_agente_crear(
     proveedor: String,
     nombre: String,
 ) -> Result<CuentaAgente, String> {
-    let proveedor = proveedor_agente(&proveedor)?;
+    let proveedor = proveedor.parse::<Proveedor>()?;
     let store = almacen_agente(&app, proveedor)?;
     tauri::async_runtime::spawn_blocking(move || {
         let c = store.crear(&nombre)?;
@@ -212,7 +203,7 @@ pub async fn cuentas_agente_estado(
     proveedor: String,
     id: String,
 ) -> Result<EstadoCuenta, String> {
-    let proveedor = proveedor_agente(&proveedor)?;
+    let proveedor = proveedor.parse::<Proveedor>()?;
     let ruta = almacen_agente(&app, proveedor)?.ruta(&id)?;
     tauri::async_runtime::spawn_blocking(move || Ok(estado_agente(proveedor, &ruta, id == PREDETERMINADA)))
         .await
@@ -226,7 +217,7 @@ pub async fn cuentas_agente_elegir(
     id: String,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        almacen_agente(&app, proveedor_agente(&proveedor)?)?.elegir(&id)
+        almacen_agente(&app, proveedor.parse::<Proveedor>()?)?.elegir(&id)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -239,7 +230,7 @@ pub async fn cuentas_agente_eliminar(
     id: String,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        almacen_agente(&app, proveedor_agente(&proveedor)?)?.eliminar(&id)
+        almacen_agente(&app, proveedor.parse::<Proveedor>()?)?.eliminar(&id)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -252,7 +243,7 @@ pub async fn cuentas_agente_iniciar_sesion(
     id: String,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let proveedor = proveedor_agente(&proveedor)?;
+        let proveedor = proveedor.parse::<Proveedor>()?;
         let ruta = almacen_agente(&app, proveedor)?.ruta(&id)?;
         let bin = proveedores::resolver_binario(bin_agente(proveedor).0, None)
             .ok_or("El CLI del agente no está instalado")?;

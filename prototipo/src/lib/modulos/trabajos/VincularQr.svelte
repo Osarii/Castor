@@ -2,7 +2,7 @@
   import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
-  import { irVistaTrabajos } from '$lib/estado';
+  import { irSeccion, irVistaTrabajos } from '$lib/estado';
   import {
     actualizarCuentaRegresivaQr,
     authFde,
@@ -12,7 +12,6 @@
     generarCodigoQrReal,
     verificarCanjeCodigo,
   } from '$lib/estado/authEscritorio.svelte';
-  import { irSeccion } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import { generarMatrizQr } from '$lib/util/qr';
 

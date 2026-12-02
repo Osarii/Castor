@@ -3,6 +3,7 @@ import { configurarServicios, restablecerServicios, servicios, type Servicios } 
 import type { Propuesta, Proyecto } from '$lib/tipos';
 import { nav } from './navegacion.svelte';
 import { chats } from './chats.svelte';
+import { normalizarErrorServidor } from './servidor';
 
 if (typeof (globalThis as any).$state === 'undefined') {
   const s = ((val: any) => val) as any;
@@ -15,7 +16,6 @@ const {
   crearDesdePropuesta,
   crearProyectoPropio,
   eliminarProyecto,
-  normalizarErrorServidor,
   propuesta,
   proyectos,
   reintentarCargaServidor,

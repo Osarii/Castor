@@ -3,11 +3,10 @@
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana } = usarNavegacion();
-  import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
+  import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, servicioObjetivos, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
   import { duracionCorrida, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
-  import { servicioObjetivos } from '$lib/servicios/objetivos';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import { alcanceTarea, puedeAmpliarAlcance } from './alcance';
   import { resumirFases } from './resumenFases';

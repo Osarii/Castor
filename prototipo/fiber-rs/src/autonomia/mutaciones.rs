@@ -320,7 +320,7 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                 let repo_str = v.manifiesto.pointer("/project/repo").and_then(Value::as_str).ok_or("Falta repo en manifiesto")?;
                 let repo_path = Path::new(repo_str);
 
-                let rollback = crate::objetivo_reversion::preparar(repo_path, base, cand, mision_id)?;
+                let rollback = crate::objetivo_reversion::preparar_reversion(repo_path, base, cand, mision_id)?;
                 t.candidato_reversion = Some(rollback);
                 t.motivo = format!("Reversión preparada con commit {cand}");
                 Ok(())

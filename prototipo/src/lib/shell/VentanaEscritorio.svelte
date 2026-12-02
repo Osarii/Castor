@@ -8,8 +8,8 @@
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { limitarVentana, guardarVentana, repartirVentana, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
   import { despuesDePintar, esperarSalida } from './movimiento';
-  let { id, titulo, icono = 'panel', area, indice = 0, principal = false, trabajo = false, minimizada = false, alCerrar, children, estado, agente }: {
-    id: string; titulo: string; icono?: NombreIcono; area: Limites; indice?: number; principal?: boolean; trabajo?: boolean;
+  let { id, titulo, icono = 'panel', area, trabajo = false, minimizada = false, alCerrar, children, estado, agente }: {
+    id: string; titulo: string; icono?: NombreIcono; area: Limites; trabajo?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
     estado?: EstadoTarjeta; agente?: string;
   } = $props();
@@ -145,7 +145,6 @@
   function teclas(e: KeyboardEvent, modo: 'mover' | 'tamano') {
     if (!e.key.startsWith('Arrow') || maximizada || compacta) return;
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
-    if (cerrando) cerrando = false;
     if (minimizada) { mostrarVentana(id); }
     cerrando = false;
     const paso = e.shiftKey ? 40 : 12;
@@ -160,7 +159,7 @@
   }
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:principal class:trabajo class:sin-movimiento={sinMovimiento} class:salida={salida || cerrando} class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
+<section bind:this={elemento} class="ventana-escritorio" class:trabajo class:sin-movimiento={sinMovimiento} class:salida={salida || cerrando} class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
   aria-label="Ventana {titulo}" inert={cerrando || minimizada || (compacta && escritorio.activa !== id)} style="{estilo};z-index:{10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} ontransitionend={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} ontransitioncancel={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} onpointerdowncapture={() => { if (cerrando) cerrando = false; if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <div bind:this={contorno} class="contorno" aria-hidden="true"></div>

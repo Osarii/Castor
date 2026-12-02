@@ -56,8 +56,8 @@
       {#if escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada)}
         <EscritorioVacio />
       {/if}
-      {#each escritorio.trabajos as ventana, indice (ventana.id)}
-        <TrabajoVentana {ventana} {area} {indice} />
+      {#each escritorio.trabajos as ventana (ventana.id)}
+        <TrabajoVentana {ventana} {area} />
       {/each}
       {#if escritorio.aviso}<p transition:suave|global class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
       <PanelesEscritorio {area} />

@@ -10,8 +10,6 @@ import { reuniones, cargarReuniones } from './reuniones.svelte';
 import { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
 import { conPlazo } from '$lib/util/conPlazo';
 
-export { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
-
 export const proyectos = $state({
   lista: [] as Proyecto[],
   cargado: false,

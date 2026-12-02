@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     abrirTrabajo,
-    atenderAviso,
+    resolverAvisoActual,
     avisos,
     avisosPendientes,
     dispositivos,
@@ -16,7 +16,7 @@
   async function responder(avisoId: string, accionId: string) {
     if (!dispositivos.escritorioConectado || procesandoId) return;
     procesandoId = avisoId;
-    const res = await atenderAviso(avisoId, accionId);
+    const res = await resolverAvisoActual(avisoId, accionId);
     procesandoId = null;
     if (res && accionId === 'ver') {
       abrirTrabajo(res.trabajoId);

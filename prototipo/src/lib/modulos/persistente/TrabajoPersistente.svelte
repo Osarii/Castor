@@ -10,7 +10,6 @@
   const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
   import Icono from '$lib/ui/Icono.svelte';
   import {
-    etiquetaEstadoObjetivo,
     requiereAtencionOperador,
     servicioObjetivos,
     type ObjetivoPersistente,
@@ -449,8 +448,6 @@
     proyectoId={trabajoId}
     repoPath={contexto?.repo ?? ''}
     baseCommit={contexto?.base_commit ?? ''}
-    archivos={contexto?.archivos ?? []}
-    pruebas={contexto?.pruebas ?? []}
     comandoPruebas={contexto?.test_command ?? ''}
     alCerrar={() => (modalCrear = false)}
     alCrear={() => {

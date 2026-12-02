@@ -23,16 +23,6 @@ use crate::safe_git::{
 /// coincida con la base y su padre sea el candidato, devolviéndola de forma idempotente.
 /// Si no existe, crea un nuevo commit hijo con el árbol de la base y guarda la referencia
 /// en `refs/castor/reversiones/<id-de-mision>` sin mover HEAD ni tocar archivos de trabajo.
-pub fn preparar(
-    repo: &Path,
-    base: &str,
-    candidato: &str,
-    mision_id: &str,
-) -> Result<CandidatoReversion, String> {
-    preparar_reversion(repo, base, candidato, mision_id)
-}
-
-/// Función idéntica a `preparar` con nombre explícito.
 pub fn preparar_reversion(
     repo: &Path,
     base: &str,
@@ -139,7 +129,7 @@ mod tests {
         let mision_id = Uuid::new_v4().to_string();
 
         // Ejecutar preparar reversión
-        let res = preparar(&dir, &base, &candidato, &mision_id).expect("debe preparar reversión");
+        let res = preparar_reversion(&dir, &base, &candidato, &mision_id).expect("debe preparar reversión");
         assert_eq!(res.referencia, format!("refs/castor/reversiones/{mision_id}"));
         assert!(es_sha_git(&res.commit));
 
@@ -159,7 +149,7 @@ mod tests {
         assert_eq!(arbol_rev, arbol_base);
 
         // 5. Idempotencia: invocar de nuevo para la misma misión devuelve el mismo commit
-        let res_idempotente = preparar(&dir, &base, &candidato, &mision_id).expect("idempotente");
+        let res_idempotente = preparar_reversion(&dir, &base, &candidato, &mision_id).expect("idempotente");
         assert_eq!(res_idempotente, res);
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -181,7 +171,7 @@ mod tests {
 
         let mision_id = Uuid::new_v4().to_string();
         // Intentamos revertir c1 pero HEAD está en c2
-        let err = preparar(&dir, &base, &c1, &mision_id).unwrap_err();
+        let err = preparar_reversion(&dir, &base, &c1, &mision_id).unwrap_err();
         assert!(err.contains("candidato en HEAD") || err.contains("HEAD actual"));
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -201,7 +191,7 @@ mod tests {
         std::fs::write(dir.join("sucio.txt"), "no confirmado").unwrap();
 
         let mision_id = Uuid::new_v4().to_string();
-        let err = preparar(&dir, &base, &candidato, &mision_id).unwrap_err();
+        let err = preparar_reversion(&dir, &base, &candidato, &mision_id).unwrap_err();
         assert!(err.contains("proyecto limpio") || err.contains("modificados"));
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -223,7 +213,7 @@ mod tests {
 
         let mision_id = Uuid::new_v4().to_string();
         // c2 tiene padre c1, pero pasamos base como padre esperado
-        let err = preparar(&dir, &base, &c2, &mision_id).unwrap_err();
+        let err = preparar_reversion(&dir, &base, &c2, &mision_id).unwrap_err();
         assert!(err.contains("único padre igual a la base verificada"));
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -236,9 +226,9 @@ mod tests {
 
         let sha_invalido = "corto";
         let mision_ok = Uuid::new_v4().to_string();
-        assert!(preparar(&dir, sha_invalido, &base, &mision_ok).is_err());
-        assert!(preparar(&dir, &base, sha_invalido, &mision_ok).is_err());
-        assert!(preparar(&dir, &base, &base, "no-es-uuid").is_err());
+        assert!(preparar_reversion(&dir, sha_invalido, &base, &mision_ok).is_err());
+        assert!(preparar_reversion(&dir, &base, sha_invalido, &mision_ok).is_err());
+        assert!(preparar_reversion(&dir, &base, &base, "no-es-uuid").is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

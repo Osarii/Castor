@@ -8,7 +8,6 @@
   import Icono from '$lib/ui/Icono.svelte';
   import IconoEstado from './IconoEstado.svelte';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
-  import { abrirPestanaTarea } from '$lib/estado';
   const tareas = $derived(tareasVisibles());
   const abiertas = $derived(tareasUI.abiertas.map((id) => tareas.find((t) => t.id === id)).filter((t): t is (typeof tareas)[number] => !!t));
   const proyecto = $derived(proyectos.lista.find((p) => p.id === nav.proyecto));

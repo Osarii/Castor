@@ -64,14 +64,21 @@ fn validar_confirmacion(accion: &str, datos: &Value) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn comando_con_reintento(data: &std::path::Path, ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision>, accion: &str, datos: Value) -> Result<Value, String> {
+pub(crate) fn reintentar_si_bloqueado<T, F>(mut op: F) -> Result<T, String>
+where
+    F: FnMut() -> Result<T, String>,
+{
     for _ in 0..20 {
-        match fiber_rs::autonomia::comando(data, ejecutor.clone(), accion, datos.clone()) {
+        match op() {
             Err(e) if e.starts_with("STORE_LOCKED:") => std::thread::sleep(std::time::Duration::from_millis(20)),
             resultado => return resultado,
         }
     }
-    fiber_rs::autonomia::comando(data, ejecutor, accion, datos)
+    op()
+}
+
+pub(crate) fn comando_con_reintento(data: &std::path::Path, ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision>, accion: &str, datos: Value) -> Result<Value, String> {
+    reintentar_si_bloqueado(|| fiber_rs::autonomia::comando(data, ejecutor.clone(), accion, datos.clone()))
 }
 
 #[cfg(test)]
@@ -96,6 +103,24 @@ mod tests {
             let _ = std::fs::remove_file(fuera);
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reintentar_si_bloqueado_reintenta_solo_errores_de_bloqueo() {
+        let mut intentos = 0;
+        let ok = reintentar_si_bloqueado(|| {
+            intentos += 1;
+            if intentos < 3 { Err("STORE_LOCKED: ocupado".into()) } else { Ok(intentos) }
+        });
+        assert_eq!(ok, Ok(3));
+
+        let mut fallos = 0;
+        let err: Result<(), String> = reintentar_si_bloqueado(|| {
+            fallos += 1;
+            Err("otro error".into())
+        });
+        assert_eq!(err, Err("otro error".into()));
+        assert_eq!(fallos, 1);
     }
 
     #[test]

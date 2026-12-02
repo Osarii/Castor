@@ -101,8 +101,6 @@ export function crearNavegacion() {
   }
 
   function abrirChat() { if (nav.abierto) nav.tarea ? irTarea(nav.abierto, nav.tarea, 'chat') : irProyecto(nav.abierto, 'chat'); }
-  function abrirEnLienzo(id: string) { irProyecto(id, 'lienzo'); }
-  function alternarProyecto(id: string) { irProyecto(id); }
   function cerrarProyecto() { irSeccion('proyectos'); }
   function retroceder() {
     if (nav.menuMovil) nav.menuMovil = false;
@@ -117,7 +115,7 @@ export function crearNavegacion() {
     if (restaurar(siguientes[siguientes.length - 1])) { siguientes.pop(); apilar(anteriores, actual); actualizarHistorial(); }
   }
 
-  return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, ir, abrirChat, abrirEnLienzo, alternarProyecto, cerrarProyecto, retroceder, avanzar };
+  return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, ir, abrirChat, cerrarProyecto, retroceder, avanzar };
 }
 
 export type Navegacion = ReturnType<typeof crearNavegacion>;
@@ -146,11 +144,9 @@ export const irTarea: Navegacion["irTarea"] = (...args) => foco.navegacion.irTar
 export const irPestana: Navegacion["irPestana"] = (...args) => foco.navegacion.irPestana(...args);
 export const ir: Navegacion["ir"] = (...args) => foco.navegacion.ir(...args);
 export const abrirChat: Navegacion["abrirChat"] = (...args) => foco.navegacion.abrirChat(...args);
-export const abrirEnLienzo: Navegacion["abrirEnLienzo"] = (...args) => foco.navegacion.abrirEnLienzo(...args);
-export const alternarProyecto: Navegacion["alternarProyecto"] = (...args) => foco.navegacion.alternarProyecto(...args);
 export const cerrarProyecto: Navegacion["cerrarProyecto"] = (...args) => foco.navegacion.cerrarProyecto(...args);
 export const retroceder: Navegacion["retroceder"] = (...args) => foco.navegacion.retroceder(...args);
 export const avanzar: Navegacion["avanzar"] = (...args) => foco.navegacion.avanzar(...args);
-const navegacionGlobal: Navegacion = { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, ir, abrirChat, abrirEnLienzo, alternarProyecto, cerrarProyecto, retroceder, avanzar };
+const navegacionGlobal: Navegacion = { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, ir, abrirChat, cerrarProyecto, retroceder, avanzar };
 
 export function esNavegacionEnfocada(estado: EstadoNavegacion) { return estado === nav || foco.navegacion.nav === estado; }

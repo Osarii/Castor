@@ -193,8 +193,6 @@ pub fn run() {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::Terminales>().cerrar_todas();
                 asistente::cancelar_activa();
-            }
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 let design = window.state::<design::DesignState>().inner().clone();
                 let internet = window.state::<internet::InternetState>().inner().clone();
                 tauri::async_runtime::spawn_blocking(move || {

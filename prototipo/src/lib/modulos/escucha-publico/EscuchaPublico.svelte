@@ -1,6 +1,6 @@
 <script lang="ts">
   import ConsultaSeguimiento from './ConsultaSeguimiento.svelte';
-  import { formatearTamano, formatearFecha } from './presentacion';
+  import { formatearTamano } from './presentacion';
   import { suave, plegable } from '$lib/ui/transicion';
   import Logo from '$lib/ui/Logo.svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
@@ -14,8 +14,6 @@
     parsearComprobante,
     descargarComprobante,
     leerArchivoParaAdjunto,
-    ETIQUETAS_ESTADO,
-    ETIQUETAS_TIPO,
     MAX_ADJUNTOS,
     MAX_BYTES_TOTAL,
     type TipoReporte,

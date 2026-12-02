@@ -3,14 +3,12 @@
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount, untrack } from 'svelte';
-  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos } from '$lib/estado';
+  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder, irSeccion } from '$lib/estado';
   import { supabase } from '$lib/supabase';
-  import { nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder } from '$lib/estado';
   import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio, invalidarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
   import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
   import { datosCorreo } from '$lib/estado/correo';
-  import { mostrarPrincipal } from '$lib/shell/escritorio.svelte';
-  import { irSeccion } from '$lib/estado';
+  import { escritorio, mostrarPrincipal } from '$lib/shell/escritorio.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import Ventana from './lib/shell/Ventana.svelte';
   import BarraTitulo from '$lib/shell/BarraTitulo.svelte';
@@ -26,7 +24,6 @@
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { reiniciarAvisosRemotos } from '$lib/servicios/avisosRemotos';
   import { tareasUI } from '$lib/estado/tareas.svelte';
-  import { escritorio } from '$lib/shell/escritorio.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 

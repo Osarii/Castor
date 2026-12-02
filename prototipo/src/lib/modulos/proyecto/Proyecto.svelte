@@ -1,15 +1,14 @@
 <script lang="ts">
   import { suave, plegable } from '$lib/ui/transicion';
   import { cubrirSalida } from '$lib/shell/movimiento';
-  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  import { esNavegacionEnfocada, usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana, irProyecto, irSeccion } = usarNavegacion();
 
-  import { buscarProyecto, tareasUI, marcarVista, recordarPestana } from '$lib/estado';
+  import { buscarProyecto, chats, tareasUI, marcarVista, recordarPestana } from '$lib/estado';
   import IconoEstado from '$lib/shell/IconoEstado.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { pestanasProyecto } from '$lib/modulos/registro';
   import { getContext } from 'svelte';
-  import { esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
   import DisenoVentana from '$lib/shell/DisenoVentana.svelte';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
   let errorTerminal = $state('');
@@ -35,7 +34,6 @@
   import ChatTarea from '../chat/ChatTarea.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import { estadoTarea } from '$lib/estado/tareasModelo';
-  import { chats } from '$lib/estado';
 
   const proyecto = $derived(nav.proyecto ? buscarProyecto(nav.proyecto) : null);
   const contextoReal = $derived.by(() => { if (!proyecto) return null; const c = chats.contextos[proyecto.id]; return { repo: proyecto.repo || c?.repo || "", base_commit: proyecto.base_commit || c?.base_commit || "", archivos: c?.archivos_codigo ?? [], pruebas: c?.archivos_pruebas ?? [], test_command: c?.test_command || "" }; });

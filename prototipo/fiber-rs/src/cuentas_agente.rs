@@ -9,6 +9,18 @@ static MUTACIONES: Mutex<()> = Mutex::new(());
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Proveedor { Codex, Claude, Agy }
 
+impl std::str::FromStr for Proveedor {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "codex" => Ok(Self::Codex),
+            "claude" => Ok(Self::Claude),
+            "agy" => Ok(Self::Agy),
+            _ => Err("Proveedor de agente inválido".into()),
+        }
+    }
+}
+
 impl Proveedor {
     fn nombre(self) -> &'static str { match self { Self::Codex => "codex", Self::Claude => "claude", Self::Agy => "agy" } }
     fn directorio(self) -> &'static str { match self { Self::Codex => "cuentas-codex", Self::Claude => "cuentas-claude", Self::Agy => "cuentas-agy" } }

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
   import { onDestroy, onMount } from 'svelte';
-  import Icono from '$lib/ui/Icono.svelte';
   import { extraerCodigoQr } from '$lib/util/codigoQr';
   import { canjearCodigoMovil, sesion } from '../estado/sesion.svelte';
 

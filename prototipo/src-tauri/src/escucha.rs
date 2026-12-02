@@ -237,9 +237,6 @@ pub fn validar_adjuntos_escucha(
                 alto = Some(h);
             }
             "image/jpeg" => {
-                if !bytes.ends_with(&[0xff, 0xd9]) {
-                    return Err(format!("El archivo {nombre} no es un JPEG completo."));
-                }
                 let (w, h) = dimensiones_jpeg(&bytes)?;
                 ancho = Some(w);
                 alto = Some(h);

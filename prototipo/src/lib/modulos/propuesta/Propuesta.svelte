@@ -1,7 +1,7 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { abrirEnLienzo } = usarNavegacion();
+  const { irProyecto } = usarNavegacion();
   import { propuesta, crearDesdePropuesta } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
 
@@ -32,7 +32,7 @@
             <b><Icono nombre="check" />Proyecto creado</b>
             <span>Ya está en tu lienzo y en la barra de proyectos.</span>
             {#if propuesta.aviso}<span class="nota" role="status">{propuesta.aviso}</span>{/if}
-            <button class="btn btn-pri" onclick={() => abrirEnLienzo(p.proyecto.id)}>Abrir en el lienzo<Icono nombre="sig" /></button>
+            <button class="btn btn-pri" onclick={() => irProyecto(p.proyecto.id, 'lienzo')}>Abrir en el lienzo<Icono nombre="sig" /></button>
           </div>
         {:else}
           <button class="btn btn-pri" disabled={propuesta.fase === 'creando'} onclick={crearDesdePropuesta}>

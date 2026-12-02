@@ -23,17 +23,13 @@ pub struct Lectura {
     pub(crate) datos: Option<LimitesCodex>,
 }
 
-fn proveedor(id: &str) -> Result<Proveedor, String> {
-    match id { "codex" => Ok(Proveedor::Codex), "claude" => Ok(Proveedor::Claude), "agy" => Ok(Proveedor::Agy), _ => Err("Proveedor no integrado".into()) }
-}
-
 // Lee únicamente los metadatos de Quimera; no comprueba sesiones ni abre credenciales.
 #[tauri::command]
 pub async fn cuotas_cuentas(app: tauri::AppHandle) -> Result<Vec<Cuenta>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut cuentas = Vec::new();
         for id in ["codex", "claude", "agy"] {
-            let almacen = almacen_agente(&app, proveedor(id)?)?;
+            let almacen = almacen_agente(&app, id.parse::<Proveedor>()?)?;
             cuentas.push(Cuenta { proveedor: id.into(), id: PREDETERMINADA.into(), nombre: "Predeterminada".into() });
             for cuenta in almacen.listar()? {
                 cuentas.push(Cuenta { proveedor: id.into(), id: cuenta.id, nombre: cuenta.nombre });
@@ -75,7 +71,7 @@ fn con_cache(cache: &Mutex<Cache>, clave: String, ahora: Instant, consultar: imp
 #[tauri::command]
 pub async fn cuota_cuenta(app: tauri::AppHandle, proveedor: String, cuenta: String) -> Result<Lectura, String> {
     validar_id(&cuenta)?;
-    let tipo = self::proveedor(&proveedor)?;
+    let tipo = proveedor.parse::<Proveedor>()?;
     tauri::async_runtime::spawn_blocking(move || {
         let almacen = almacen_agente(&app, tipo)?;
         let ruta = almacen.ruta(&cuenta)?;
@@ -133,7 +129,7 @@ mod tests {
         assert_eq!(otro.cuenta, "dos");
         let nuevo = con_cache(&cache, "uno".into(), ahora + INTERVALO + Duration::from_secs(1), || lectura_sin_dato("codex", "uno"));
         assert!(nuevo.unwrap().motivo.is_none());
-        assert!(proveedor("otro").is_err());
+        assert!("otro".parse::<Proveedor>().is_err());
         assert!(validar_id("../otra").is_err());
     }
 }
