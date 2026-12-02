@@ -53,7 +53,7 @@
 
 <section aria-label="Tablero de fases">
   <header><h1>Tablero</h1><p>Fases reales, en el orden de cada plan. Primero, las tareas que te necesitan.</p></header>
-  {#if proyectos.error || tareasUI.error}<p transition:suave|global role="alert">No se pudo actualizar el tablero. Se muestran los últimos datos disponibles.</p>{/if}
+  {#if proyectos.error || tareasUI.error}<p transition:suave|global role="alert">No se pudo actualizar el tablero.{proyectos.lista.length ? ' Se muestran los últimos datos disponibles.' : ''}</p>{/if}
   {#if proyectos.cargando || tareasUI.cargando}<p role="status">Actualizando proyectos y tareas…</p>{/if}
   <label class="buscador"><Icono nombre="buscar" /><span class="sr-only">Buscar por proyecto o tarea</span><input type="search" placeholder="Buscar proyecto o tarea" bind:value={busqueda} /></label>
   <div class="filtros" role="group" aria-label="Filtrar tareas por estado">
@@ -66,7 +66,9 @@
   <p class="ayuda">Los contadores indican tareas; una tarea puede tener fases en varios estados. ⌘ o Ctrl + clic abre otra ventana.</p>
   {#if avisoGuardado}<p role="status">{avisoGuardado}</p>{/if}
   {#if !proyectos.lista.length}
-    <p>{proyectos.cargado ? 'Todavía no hay proyectos.' : 'Los proyectos aún no se han cargado.'}</p>
+    {#if !proyectos.cargando}
+    <p>{proyectos.error ? 'No se pudo confirmar si hay proyectos. Reintenta la carga desde Proyectos.' : proyectos.cargado ? 'Todavía no hay proyectos.' : 'Los proyectos aún no se han cargado.'}</p>
+    {/if}
   {:else if !vista.grupos.length && !vista.sinTareas.length}
     <p role="status">No hay tareas que coincidan con la búsqueda y el filtro.</p>
   {:else}

@@ -80,7 +80,7 @@
     {#if !proyectos.cargado && !proyectos.lista.length}
       <div class="esqueleto" role="status" aria-label="Cargando tareas"><i></i><i></i><i></i></div>
     {:else if proyectos.error}
-      <div transition:suave|global class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron cargar los proyectos</strong><span>Revisa la conexión con el servidor local.</span></div></div>
+      <div transition:suave|global class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudieron cargar los proyectos</strong><span>{proyectos.error.mensaje}</span></div></div>
     {:else if !proyectos.lista.length}
       <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Todavía no hay proyectos</strong><p>Un proyecto agrupa las tareas de un mismo repositorio. Después creas una tarea y revisas sus fases antes de iniciar un agente.</p><button class="b primario" onclick={() => (modalProyecto = true)}><Icono nombre="mas" />Añadir proyecto</button></div>
     {:else if !tareas.length && todas.length}

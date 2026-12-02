@@ -3,6 +3,29 @@ use super::{esquema::{parsear_catalogo, parsear_tendencias, parsear_empresas}, r
 use serde_json::json;
 
 #[test]
+fn plantillas_sin_ruta_no_bloquean_las_ocho_categorias() {
+    let mut dato = json!({"templates":[{
+        "name":"typescript", "id":"typescript", "type":"template", "subtype":"language",
+        "category":"languages", "files":["CLAUDE.md"], "downloads":12
+    }]});
+    for tipo in super::esquema::TipoElemento::PRINCIPALES {
+        dato[tipo.clave()] = json!([{"name":"demo", "path":"dev/demo"}]);
+    }
+    let catalogo = parsear_catalogo(&serde_json::to_vec(&dato).unwrap()).unwrap();
+    assert_eq!(catalogo.elementos.len(), 8);
+    assert_eq!(catalogo.conteos["templates"], 0);
+    assert!(catalogo.elementos.iter().any(|e| e.id == "skills/dev/demo"));
+    // Una ruta explícita sigue siendo obligatoriamente segura, también en categorías extra.
+    for ruta in [json!("../fuera"), json!(42), json!(null)] {
+        dato["templates"][0]["path"] = ruta;
+        assert!(parsear_catalogo(&serde_json::to_vec(&dato).unwrap()).is_err());
+    }
+    dato["skills"][0].as_object_mut().unwrap().remove("path");
+    dato["templates"] = json!([]);
+    assert!(parsear_catalogo(&serde_json::to_vec(&dato).unwrap()).is_err());
+}
+
+#[test]
 fn plugin_con_origen_estructurado_no_bloquea_el_catalogo() {
     let mut dato = json!({"plugins":[{
         "name":"plugin", "path":"dev/plugin",

@@ -181,6 +181,17 @@ const detalleEmpresaEjemplo: DetalleEmpresa = {
   componentesNoResueltos: [],
 };
 
+test('fecha del dato con zona duplicada se presenta legible y con zona explícita', () => {
+  const fecha = formatearFechaDato('2026-12-01T03:14:12.382674+00:00Z', 0);
+  expect(fecha).toBe(formatearFechaDato('2026-12-01T03:14:12.382674+00:00', 0));
+  expect(fecha).toContain('1 dic 2026');
+  expect(fecha).toMatch(/\b0?3:14 UTC$/);
+  expect(fecha).not.toContain('382674');
+  expect(formatearFechaDato('2026-12-01T05:14:12+02:00Z', 0)).toBe(fecha);
+  expect(formatearFechaDato('2026-11-30', 0)).toBe('30 nov 2026');
+  expect(formatearFechaDato('fecha desconocida', 0)).toBe('fecha desconocida');
+});
+
 test('cubre las cuatro listas de ranking, métricas, crecimiento y metadatos de fuente y fecha', () => {
   expect(listasRanking.map(l => l.id)).toEqual(['dia', 'semana', 'subida', 'instalados']);
   expect(nombreListaRanking('subida')).toBe('En subida');

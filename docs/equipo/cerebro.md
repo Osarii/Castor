@@ -1,5 +1,49 @@
 # Cerebro · punto de conexión
 
+## Corrección tras repetición del tester (1 de diciembre de 2026)
+
+El estado vigente de QA-01 a QA-07 está al principio de
+[errores-tester.md](errores-tester.md). Esta ronda corrige el bloqueo de L1
+por plantillas sin ruta, la fecha con zona duplicada y el vacío engañoso de
+Tablero. QA-04 conserva pendiente su causa: se mejora el diagnóstico visible
+y la recuperación sin consultar datos reales ni modificar autenticación.
+
+- `biblioteca/esquema.rs` omite únicamente las plantillas sin `path`, fuera de
+  las ocho categorías de L1. Conserva rutas explícitas validadas, seguridad,
+  tipos, caché y respaldos. No fabrica rutas de contenido; no instala plantillas.
+  La regresión cubre las ocho categorías juntas, la identidad del skill y
+  errores de rutas/tipos. El comando Tauri existente utiliza este parser tanto
+  para catálogo como para detalle; no necesita acciones ni contratos nuevos.
+- `skills/rankingsModelo.ts` tolera la `Z` redundante tras un desplazamiento
+  horario y presenta UTC explícito. Conserva fechas sin hora y el dato crudo
+  en motor/caché/IPC; pruebas de fecha reportada y desplazamientos equivalentes.
+- **Enganches compartidos mínimos avisados antes de editar:**
+  `src/lib/shell/Arbol.svelte` reutiliza `cargarProyectos` del estado ya cargado
+  para un reintento manual y muestra `proyectos.error.mensaje`;
+  `src/lib/modulos/proyecto/Lista.svelte` muestra ese mismo diagnóstico en vez
+  de atribuir todo error al servidor local. La prueba existente de carga en
+  `src/lib/estado/proyectosCarga.test.ts` añade error tipado y recuperación.
+  No se altera el cargador, transporte, sesión, datos ni firma del servicio.
+- `src/lib/modulos/tablero/Tablero.svelte` diferencia fallo/vacío y no afirma
+  disponer de datos previos con lista vacía; durante una carga no confirma
+  ausencia de proyectos. `Tablero.test.ts` renderiza el componente real con
+  Svelte SSR y lecturas aisladas, siguiendo el patrón ya usado en Internet.
+  Sin navegador, red ni dependencias nuevas. Se conservan diseño, tokens,
+  contadores, filtros y navegación.
+- No se tocaron carpetas de B, `contratos/`, `App.svelte`, CSS, registros,
+  dependencias ni configuración privada. Ningún proceso, consulta automática,
+  temporizador o importación de paneles nuevos al arrancar. El filtrado del
+  catálogo evita procesar entradas sin contenido resoluble. No se midieron
+  arranque, memoria, tamaño del binario ni fluidez: no se certifican esas métricas.
+
+Decisión nocturna: el bloqueo de proyectos no justifica sustituir el servicio,
+crear proyectos de prueba en la cuenta ni leer sus credenciales. Se conserva
+la causa como duda pendiente; el próximo recorrido podrá ver el diagnóstico
+y reintentar desde Proyectos. Tampoco se declara completado el recorrido real
+de A1–A8/L1–L5 solo por pasar pruebas locales.
+
+Verificación final: ver el encabezado vigente de errores-tester.md.
+
 ## Corrección del informe del tester (1 de diciembre de 2026)
 
 Se corrigieron los cinco casos contrastables del informe; su estado, evidencia

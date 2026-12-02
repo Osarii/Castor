@@ -61,6 +61,20 @@ test('salir durante dispositivos finaliza la carga sin publicar datos de la sesi
   expect(deps.proyectos.lista).toEqual([]);
 });
 
+test('conserva el diagnóstico del servicio para mostrarlo y permite recuperar la carga', async () => {
+  const { deps, cargar } = await preparar();
+  deps.servicios.listarProyectos = async () => {
+    throw { tipo: 'sin_token', mensaje: 'Guarda el token de Quimera' };
+  };
+  expect(await cargar()).toBe(false);
+  expect(deps.proyectos.error).toEqual({ tipo: 'sin_token', mensaje: 'Guarda el token de Quimera' });
+  expect(deps.proyectos.cargando).toBe(false);
+  deps.servicios.listarProyectos = async () => [{ id: 'recuperado' }];
+  expect(await cargar()).toBe(true);
+  expect(deps.proyectos.error).toBeNull();
+  expect(deps.proyectos.lista).toEqual([{ id: 'recuperado' }]);
+});
+
 test('una respuesta vieja no pisa una carga nueva ni su estado', async () => {
   const { deps, cargar } = await preparar();
   let resolver!: (lista: unknown[]) => void;

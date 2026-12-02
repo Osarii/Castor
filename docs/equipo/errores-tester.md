@@ -1,3 +1,57 @@
+# Corrección tras repetición de QA · Persona A · 1 de diciembre de 2026
+
+Estado más reciente de **código**. La repetición interactiva y el historial
+siguen abajo; no se presentan como un recorrido posterior a estos cambios.
+Árbol limpio al comenzar; no había cambios parciales que continuar.
+
+| Error | Verificación y estado |
+| --- | --- |
+| QA-01 | **Corregido el bloqueo por `templates`, con regresión.** El parser recorría las once secciones y exigía `path` a todas. El [generador público](https://raw.githubusercontent.com/davila7/claude-code-templates/main/scripts/generate_components_json.py) publica plantillas sin ese campo (directorios bajo `cli-tool/templates`, distintos de los componentes). Se omiten esas entradas adicionales, fuera de las ocho categorías de L1, sin inventar rutas ni relajar las categorías instalables. Una ruta explícita de plantilla sigue validándose. La prueba carga juntas las ocho categorías y plantillas sin ruta, comprueba identidad del skill y rechaza rutas inseguras, nulas o de tipo incorrecto y skills sin ruta. El mismo parser alimenta catálogo, detalle y asociación desde rankings por el comando existente. Pendiente repetir el detalle real en Tauri con la respuesta completa de aquella sesión. |
+| QA-02 | **No reproducido en la última QA; sin cambio nuevo.** Conservadas la corrección anterior y las regresiones de las cuatro consultas, identificadores y asociación al catálogo. |
+| QA-03 | **No reproducido en la última QA; sin cambio nuevo.** Se conserva el tratamiento probado de empresas mixtas, conteos y filtros. El recorrido favorable del tester figura abajo. |
+| QA-04 | **Mejorado diagnóstico y recuperación; causa del bloqueo pendiente.** Se siguió la cadena carga → servicios Tauri → `quimera::comandos::listar_proyectos` → cliente HTTP autenticado. El error ya llega con tipo/mensaje, pero Arbol lo ocultaba y Trabajo siempre sugería fallo de conexión, incluso ante falta de token. Ahora ambas superficies muestran el mensaje recibido y la barra Proyectos permite reintentar la carga existente, manualmente, sin solaparla desde el botón. Prueba adicional de error `sin_token` y recuperación de la carga. No se sabe qué error devolvió aquella sesión: no se consultaron credenciales, proyectos ni servicios reales. No se declara resuelto el bloqueo funcional por falta de proyectos. |
+| QA-05 | **No reproducido en la última QA; sin cambio nuevo.** Se conserva la selección restringida a proyectos vigentes y las regresiones de Cerebro. Cupos mantiene alcance por PC. |
+| QA-06 | **Corregido y probado en el componente real.** Tablero distingue error de lista vacía confirmada; tampoco afirma tener datos anteriores si no hay proyectos ni muestra vacío durante el reintento. Se indica reintentar desde Proyectos. Regresión SSR con Svelte, sin navegador: error, vacío confirmado, lectura aún pendiente y reintento. No se cambian contadores, filtros, tareas ni estilos. |
+| QA-07 | **Corregido y probado.** `Date.parse` rechazaba el sufijo duplicado `+00:00Z` y la interfaz devolvía el texto crudo. El formateador elimina solamente la `Z` redundante tras un desplazamiento y muestra fecha/hora en UTC explícito, sin fracción. La prueba cubre el valor exacto reportado, desplazamiento distinto de cero, fecha sin hora y texto desconocido conservado. No cambia cifras ni fecha original en caché/IPC. |
+
+Cambios compartidos mínimos avisados y detallados en
+[cerebro.md](cerebro.md): presentación del error/reintento en Arbol y Trabajo,
+estado vacío de Tablero y pruebas locales. Sin cambios en carpetas de B,
+contratos, comandos, registros, dependencias ni arranque. Las lecturas de
+Biblioteca continúan bajo demanda; el reintento solo actúa al pulsarlo.
+El detector de interfaz no encontró hallazgos en las tres vistas modificadas.
+
+Comprobaciones desde `prototipo/`, sin instalar ni descargar dependencias:
+
+- `bun test src`: **651 correctas, 0 fallos, 138 archivos**.
+- `bun run check`: **0 errores, 0 avisos**; 795 archivos, máximo 902 líneas.
+- `bun run build` y `bun run build:movil`: correctos. Skills/Cerebro continúan
+  separados del arranque en fragmentos diferidos.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`:
+  **393 correctas, 13 fallos, 2 ignoradas previas**. Coinciden con los 13
+  casos documentados de listeners y `sandbox-exec` denegados por el entorno
+  (`Operation not permitted`). La prueba API repetida sola vuelve a fallar
+  en `API_BIND_FAILED`, antes de ejecutar la misión.
+- Biblioteca Fiber: **32 correctas**. Integraciones Fiber (`--test '*'`):
+  **71 correctas en nueve suites**; ejecutadas aparte porque los fallos del
+  entorno detienen el comando completo tras las pruebas de biblioteca.
+- `cargo test --offline --manifest-path src-tauri/Cargo.toml`:
+  **113 correctas, 7 fallos** conocidos al abrir listeners locales: dos de
+  instalación Biblioteca, dos de red Biblioteca, uno de aprobación reforzada,
+  transporte Quimera y cancelación/plazo de autenticación GitHub. No se
+  modificaron ni debilitaron pruebas para ponerlas verdes.
+- `git diff --check`: correcto. Detector de interfaz: sin hallazgos.
+
+Pendientes: causa de QA-04 y repetición funcional en Tauri/WebKit con proyecto
+disponible; recorrido con contenido completo del catálogo, proveedores y
+aprobaciones reales, Windows/Android físico y mediciones de arranque, memoria,
+tamaño y fluidez. La prueba SSR verifica el contenido de Tablero, no su
+disposición visual. No se usaron Node, Playwright, Chromium ni Electron, ni
+se modificó `CARGO_TARGET_DIR`, configuración privada o servicios reales.
+No hubo operaciones Git de escritura en el árbol de trabajo.
+
+---
+
 # Repetición de QA por MCP · Persona A · 1 de diciembre de 2026
 
 Esta sección es la evidencia **más reciente**. El informe anterior y las notas

@@ -422,6 +422,10 @@ pub fn parsear_catalogo(bytes: &[u8]) -> Result<CatalogoValidado, String> {
             let item = entrada
                 .as_object()
                 .ok_or_else(|| format!("BIBLIOTECA_FORMATO: elemento inválido en '{clave}'"))?;
+            // La fuente publica plantillas sin ruta; quedan fuera de las ocho categorías de L1.
+            if tipo == TipoElemento::Templates && !item.contains_key("path") {
+                continue;
+            }
             let name = campo_texto_opcional(item, "name", 160)?
                 .ok_or_else(|| format!("BIBLIOTECA_FORMATO: falta 'name' en '{clave}'"))?;
             let raw_path = campo_texto_opcional(item, "path", 240)?

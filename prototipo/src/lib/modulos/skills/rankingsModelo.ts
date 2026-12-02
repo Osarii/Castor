@@ -239,7 +239,7 @@ export function formatearFechaDato(
   fechaIso: string | null | undefined,
   actualizadoEnUnix: number,
 ): string {
-  const limpia = fechaIso?.trim() ?? '';
+  const limpia = (fechaIso?.trim() ?? '').replace(/([+-]\d{2}:\d{2})Z$/i, '$1');
   if (limpia) {
     const ms = Date.parse(limpia);
     if (Number.isFinite(ms)) {
@@ -247,7 +247,7 @@ export function formatearFechaDato(
       if (limpia.length <= 10) {
         return d.toLocaleDateString('es', { dateStyle: 'medium', timeZone: 'UTC' });
       }
-      return `${d.toLocaleDateString('es', { dateStyle: 'medium' })} · ${d.toLocaleTimeString('es', { timeStyle: 'short' })}`;
+      return `${d.toLocaleDateString('es', { dateStyle: 'medium', timeZone: 'UTC' })} · ${d.toLocaleTimeString('es', { timeStyle: 'short', timeZone: 'UTC' })} UTC`;
     }
     return limpia;
   }

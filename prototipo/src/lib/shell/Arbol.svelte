@@ -3,7 +3,7 @@
   import { gruposArbol, type FiltroArbol } from './arbolModelo';
   import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { irProyecto, irTarea, nav, proyectos, tareasUI, tareasVisibles, fijarTarea, abrirPestanaTarea, cerrarMenuMovil } from '$lib/estado';
+  import { irProyecto, irTarea, nav, proyectos, cargarProyectos, tareasUI, tareasVisibles, fijarTarea, abrirPestanaTarea, cerrarMenuMovil } from '$lib/estado';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import { abrirTrabajo } from './escritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -49,7 +49,7 @@
       <button aria-pressed={filtro === opcion.id} onclick={() => filtro = opcion.id}>{opcion.nombre} <span>{opcion.cantidad}</span></button>
     {/each}
   </div>
-  {#if !proyectos.cargado && !proyectos.lista.length}<p role="status">Cargando proyectos…</p>{:else if proyectos.error}<p transition:suave|global role="alert">No se pudieron cargar los proyectos.</p>{:else if !proyectos.lista.length}<p>Aún no hay proyectos. Añade un proyecto para empezar.</p>{/if}
+  {#if !proyectos.cargado && !proyectos.lista.length}<p role="status">Cargando proyectos…</p>{:else if proyectos.error}<p transition:suave|global role="alert">No se pudieron cargar los proyectos. {proyectos.error.mensaje}</p><button disabled={proyectos.cargando} onclick={() => void cargarProyectos()}>Reintentar carga de proyectos</button>{:else if !proyectos.lista.length}<p>Aún no hay proyectos. Añade un proyecto para empezar.</p>{/if}
   {#each grupos as grupo (grupo.proyecto.id)}
     {@const p = grupo.proyecto}
     <section class="grupo" class:proyecto-activo={nav.proyecto === p.id} aria-label={p.nombre}><div class="fila"><button class="plegar" class:plegado={cerrados[p.id]} aria-expanded={!cerrados[p.id]} aria-controls={`tareas-${p.id}`} aria-label={`${cerrados[p.id] ? 'Expandir' : 'Plegar'} ${p.nombre}`} onclick={() => cerrados[p.id] = !cerrados[p.id]}><Icono nombre="sig" /></button><button class="nombre" aria-current={nav.proyecto === p.id && !nav.tarea ? 'page' : undefined} title={p.nombre} aria-haspopup="menu" onclick={() => irProyecto(p.id)} oncontextmenu={(e) => menuProyecto(e, p)} onkeydown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) menuProyecto(e, p); }}>{p.nombre}</button><button aria-label={`Nueva tarea en ${p.nombre}`} onclick={() => nueva(p.id)}><Icono nombre="mas" /></button></div>
