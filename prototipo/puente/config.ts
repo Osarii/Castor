@@ -80,6 +80,9 @@ export function cargarConfigPuente(
   ).trim();
 
   if (!supabaseUrl) throw new Error('Falta SUPABASE_URL en puente/.env.');
+  if (!URL.canParse(supabaseUrl) || new URL(supabaseUrl).protocol !== 'https:') {
+    throw new Error('SUPABASE_URL debe usar HTTPS.');
+  }
   if (!supabaseServiceRoleKey) throw new Error('Falta SUPABASE_SERVICE_ROLE_KEY en puente/.env.');
 
   const fiberUrl = validarUrlLoopback(fiberUrlCruda);

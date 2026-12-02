@@ -117,28 +117,35 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
         obj.tareas[i].integrada_en = Some(nueva_base.clone());
         obj.tareas[i].rama_fase = None;
         obj.tareas[i].motivo = format!("Fase integrada; la base vigente es {nueva_base}");
-        let integradas: Vec<String> = obj.tareas.iter().filter(|t| t.integrada_en.is_some()).map(|t| t.entrada.id.clone()).collect();
+        let integradas: Vec<String> = obj.tareas.iter().filter(|t| t.integrada_en.is_some() || (t.estado == EstadoTarea::Verificada && t.rama_fase.is_none())).map(|t| t.entrada.id.clone()).collect();
         // Todo lo que no conserva trabajo sobre la base vieja (sin empezar, cancelado o fallido) pasa a
         // la nueva: un reintento serial exige que la base sea el HEAD actual.
         for t in obj.tareas.iter_mut().filter(|t| t.checkpoint.is_none() && t.rama_fase.is_none()
             && matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion | EstadoTarea::Fallida))
         {
+            let mismo_proyecto = |v: &crate::objetivos::Variante| {
+                v.manifiesto.pointer("/project/repo").and_then(Value::as_str) == Some(repo_txt.as_str())
+                    && v.manifiesto.pointer("/project/id").and_then(Value::as_str) == Some(manifiesto.project.id.as_str())
+            };
+            if !t.entrada.variantes.get(t.variante).is_some_and(&mismo_proyecto) { continue; }
             let mut invalido = None;
-            for v in &mut t.entrada.variantes {
+            for v in t.entrada.variantes.iter_mut().filter(|v| mismo_proyecto(v)) {
                 v.manifiesto["project"]["base_commit"] = Value::String(nueva_base.clone());
                 let valido = serde_json::from_value::<ManifiestoMision>(v.manifiesto.clone())
                     .map_err(|e| e.to_string()).and_then(|m| validar_manifiesto(&m));
                 if let Err(e) = valido { invalido = Some(e); }
             }
+            if t.base_integrada.is_some() { t.base_integrada = Some(nueva_base.clone()); }
             if let Some(e) = invalido {
-                t.estado = EstadoTarea::EsperandoAprobacion;
+                if t.estado == EstadoTarea::Pendiente { t.estado = EstadoTarea::EsperandoAprobacion; }
                 t.motivo = format!("BLOQUEO: el manifiesto no es válido contra la nueva base {nueva_base}: {e}");
-            } else if t.base_integrada.is_none() && !t.entrada.depende_de.is_empty()
+            } else if !t.entrada.depende_de.is_empty()
                 && t.entrada.depende_de.iter().all(|d| integradas.contains(d))
             {
                 t.base_integrada = Some(nueva_base.clone());
-                t.estado = EstadoTarea::Pendiente;
-                t.motivo = format!("Base Git integrada por la compuerta: {nueva_base}");
+                if t.estado == EstadoTarea::Pendiente {
+                    t.motivo = format!("Base Git integrada por la compuerta: {nueva_base}");
+                }
                 t.intento_aprobado = false;
             }
         }

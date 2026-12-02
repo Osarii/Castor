@@ -2,6 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { cargarConfigPuente, parsearEnv, validarUrlLoopback } from './config';
 
 describe('puente/config', () => {
+  test('rechaza Supabase sin HTTPS', () => {
+    for (const SUPABASE_URL of ['http://demo.supabase.co', 'no-url', 'ftp://demo.supabase.co']) {
+      expect(() => cargarConfigPuente({ SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: 'prueba' })).toThrow(/HTTPS/);
+    }
+  });
   test('acepta URLs loopback válidas', () => {
     expect(validarUrlLoopback('http://127.0.0.1:4327')).toBe('http://127.0.0.1:4327');
     expect(validarUrlLoopback('http://localhost:4327/api')).toBe('http://localhost:4327');

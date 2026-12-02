@@ -1,7 +1,7 @@
 // Cliente HTTP local para la API de Fiber (loopback únicamente).
 // Maneja cookie orch_cid, cabecera CSRF x-orchestor-csrf, Origin y lectura de SSE/evidencia.
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { validarUrlLoopback } from './config';
 
 export type RespuestaBootstrap = {
@@ -190,6 +190,7 @@ export class ClienteFiber implements IClienteFiber {
   }
 
   leerEvidencia(runId: string): Record<string, unknown> | null {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId)) return null;
     const rutas = [
       resolve(this.fiberDir, 'evidence', `${runId}.json`),
       resolve(this.fiberDir, 'orchestor', '.data', 'evidence', `${runId}.json`),
@@ -197,6 +198,7 @@ export class ClienteFiber implements IClienteFiber {
     for (const ruta of rutas) {
       if (existsSync(ruta)) {
         try {
+          if (dirname(realpathSync(ruta)) !== realpathSync(dirname(ruta))) return null;
           return JSON.parse(readFileSync(ruta, 'utf8')) as Record<string, unknown>;
         } catch {
           return null;

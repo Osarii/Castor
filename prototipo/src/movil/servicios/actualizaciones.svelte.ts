@@ -1,47 +1,18 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { verificarFirmaActualizacion } from './firmaActualizacion';
 
-type Manifiesto = { version: string; archivo: string; notas: string };
+import { compararVersiones, validarManifiesto, type Manifiesto } from './actualizacionesModelo';
+export { compararVersiones, validarManifiesto } from './actualizacionesModelo';
+
 export const actualizacion = $state<{ instalada: string; disponible: Manifiesto | null }>({ instalada: '', disponible: null });
-
-const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const BASE = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '');
 let ultimaConsulta = 0;
 let descartada = '';
 
-export function compararVersiones(a: string, b: string): number {
-  if (!VERSION.test(a) || !VERSION.test(b)) throw new Error('Versión inválida');
-  const [, mayorA, menorA, parcheA, previoA] = VERSION.exec(a)!;
-  const [, mayorB, menorB, parcheB, previoB] = VERSION.exec(b)!;
-  const partesA = [mayorA, menorA, parcheA], partesB = [mayorB, menorB, parcheB];
-  for (let i = 0; i < 3; i++) {
-    const diferencia = BigInt(partesA[i]) - BigInt(partesB[i]);
-    if (diferencia) return diferencia > 0n ? 1 : -1;
-  }
-  if (!previoA || !previoB) return previoA ? -1 : previoB ? 1 : 0;
-  const previosA = previoA.split('.'), previosB = previoB.split('.');
-  for (let i = 0; i < Math.max(previosA.length, previosB.length); i++) {
-    if (previosA[i] === undefined || previosB[i] === undefined) return previosA[i] === undefined ? -1 : 1;
-    if (previosA[i] === previosB[i]) continue;
-    const numericoA = /^\d+$/.test(previosA[i]), numericoB = /^\d+$/.test(previosB[i]);
-    if (numericoA && numericoB) return BigInt(previosA[i]) > BigInt(previosB[i]) ? 1 : -1;
-    if (numericoA !== numericoB) return numericoA ? -1 : 1;
-    return previosA[i] > previosB[i] ? 1 : -1;
-  }
-  return 0;
-}
-
-export function validarManifiesto(valor: unknown): Manifiesto | null {
-  if (!valor || typeof valor !== 'object') return null;
-  const { version, archivo, notas } = valor as Record<string, unknown>;
-  if (typeof version !== 'string' || !VERSION.test(version)
-    || typeof archivo !== 'string' || archivo !== `quimera-${version}.apk`
-    || typeof notas !== 'string') return null;
-  return { version, archivo, notas };
-}
-
 export async function consultarActualizacion() {
-  if (!isTauri() || !/Android/i.test(navigator.userAgent) || !BASE || Date.now() - ultimaConsulta < 15 * 60_000) return;
+  if (!isTauri() || !/Android/i.test(navigator.userAgent) || !BASE?.startsWith('https://')
+    || !import.meta.env.VITE_ACTUALIZACIONES_CLAVE_PUBLICA || Date.now() - ultimaConsulta < 15 * 60_000) return;
   ultimaConsulta = Date.now();
   try {
     actualizacion.instalada ||= await getVersion();
@@ -50,7 +21,9 @@ export async function consultarActualizacion() {
     });
     if (!respuesta.ok) return;
     const manifiesto = validarManifiesto(await respuesta.json());
-    actualizacion.disponible = manifiesto && manifiesto.version !== descartada
+    actualizacion.disponible = manifiesto
+      && await verificarFirmaActualizacion(manifiesto, import.meta.env.VITE_ACTUALIZACIONES_CLAVE_PUBLICA)
+      && manifiesto.version !== descartada
       && compararVersiones(manifiesto.version, actualizacion.instalada) > 0 ? manifiesto : null;
   } catch { /* Sin conexión o manifiesto inválido: no interrumpir la app. */ }
 }
@@ -61,10 +34,13 @@ export function descartarActualizacion() {
 }
 
 export async function abrirActualizacion() {
-  if (!BASE || !actualizacion.disponible) return false;
+  const manifiesto = actualizacion.disponible;
+  if (!BASE?.startsWith('https://') || !manifiesto
+    || !await verificarFirmaActualizacion(manifiesto, import.meta.env.VITE_ACTUALIZACIONES_CLAVE_PUBLICA ?? '')) return false;
   try {
+    // shortcut: el navegador descarga el APK sin cotejar el digest; verificar bytes al implementar instalación nativa.
     await invoke('plugin:opener|open_url', {
-      url: `${BASE}/storage/v1/object/public/actualizaciones/${actualizacion.disponible.archivo}`
+      url: `${BASE}/storage/v1/object/public/actualizaciones/${manifiesto.archivo}`
     });
     return true;
   } catch { return false; }

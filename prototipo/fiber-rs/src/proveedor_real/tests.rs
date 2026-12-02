@@ -395,3 +395,35 @@ mod candidato;
         assert!(clasificar_denegacion_auditor("", "Tool permission denied: command").is_err());
         assert!(clasificar_denegacion_auditor("{\"verdict\":\"PASS\"}", "").is_ok());
     }
+
+    #[test]
+    fn auth_sin_actividad_conserva_cancelacion_del_operador_y_registra_duracion() {
+        struct Login { operador: Arc<AtomicBool>, cancelar: bool }
+        impl Aislamiento for Login {
+            fn nombre(&self) -> &'static str { "prueba-auth" }
+            fn ejecutar(&self, _: &SolicitudAislada) -> Result<SalidaAislada, String> { unreachable!() }
+            fn ejecutar_cancelable_con_lineas(&self, _: &SolicitudAislada, aborto: &AtomicBool, linea: &(dyn Fn(CanalSalida, &str) + Send + Sync)) -> Result<SalidaAislada, String> {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                linea(CanalSalida::Stderr, "AGY_AUTH_REQUIRED");
+                assert!(aborto.load(Ordering::SeqCst));
+                assert!(!self.operador.load(Ordering::SeqCst));
+                if self.cancelar { self.operador.store(true, Ordering::SeqCst); }
+                Err("CANCELLED".into())
+            }
+        }
+        for cancelar in [false, true] {
+            let (cfg, _, dir) = cfg_con_repo();
+            let operador = Arc::new(AtomicBool::new(false));
+            let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(Login { operador: operador.clone(), cancelar }), vec![], false, operador.clone());
+            let mut sol = construir_solicitud_rol(&cfg, "agy", RolAgente::Revision, "prueba").unwrap();
+            let err = proveedor.ejecutar_agente(&mut sol, "agy", "supervisor").unwrap_err();
+            assert!(err.starts_with(if cancelar { "RUN_CANCELLED:" } else { "AGY_AUTH_REQUIRED:" }), "{err}");
+            assert_eq!(operador.load(Ordering::SeqCst), cancelar);
+            assert!(proveedor.vivo.activa.lock().unwrap().is_none());
+            let recibos = proveedor.vivo.recibos.lock().unwrap();
+            assert_eq!(recibos.len(), 1);
+            assert_eq!(recibos[0].exit_code, -1);
+            assert!(recibos[0].end_ms.unwrap() > recibos[0].start_ms.unwrap());
+            let _ = fs::remove_dir_all(dir);
+        }
+    }

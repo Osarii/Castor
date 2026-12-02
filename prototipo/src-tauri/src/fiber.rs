@@ -208,10 +208,21 @@ where
     }
 }
 
+fn cliente_supabase(url: &str) -> Result<reqwest::Client, String> {
+    let url = reqwest::Url::parse(url).map_err(|_| "URL de Supabase inválida")?;
+    if url.scheme() != "https" || url.host_str().is_none() {
+        return Err("Supabase debe usar HTTPS".into());
+    }
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(15))
+        .build().map_err(|e| e.to_string())
+}
+
 async fn tomar_lanzamiento(token: &str, id: &str) -> Result<(), String> {
     let url = std::env::var("ORCHESTOR_SUPABASE_URL").map_err(|_| "Falta ORCHESTOR_SUPABASE_URL")?;
     let clave = std::env::var("ORCHESTOR_SUPABASE_ANON_KEY").map_err(|_| "Falta ORCHESTOR_SUPABASE_ANON_KEY")?;
-    let filas: Value = reqwest::Client::new()
+    let filas: Value = cliente_supabase(&url)?
         .patch(format!("{url}/rest/v1/lanzamientos"))
         .header("apikey", clave).bearer_auth(token)
         .header("Prefer", "return=representation")
@@ -233,7 +244,8 @@ async fn liberar_lanzamiento(token: &str, id: &str) {
     ) else {
         return;
     };
-    let _ = reqwest::Client::new()
+    let Ok(cliente) = cliente_supabase(&url) else { return; };
+    let _ = cliente
         .patch(format!("{url}/rest/v1/lanzamientos"))
         .header("apikey", clave)
         .bearer_auth(token)
@@ -257,7 +269,7 @@ async fn validar_sesion(
     if !url.starts_with("https://") || token.trim().is_empty() {
         return Err("Configuración de Supabase o sesión inválida".into());
     }
-    let cliente = reqwest::Client::new();
+    let cliente = cliente_supabase(&url)?;
     let usuario: Value = cliente.get(format!("{url}/auth/v1/user"))
         .header("apikey", &clave).bearer_auth(token).send().await
         .map_err(|e| e.to_string())?.error_for_status().map_err(|_| "Sesión FDE inválida")?
@@ -381,6 +393,13 @@ pub async fn corridas_fiber(fiber: tauri::State<'_, Fiber>) -> Result<Value, Str
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn cliente_supabase_exige_https() {
+        assert!(cliente_supabase("http://example.test").is_err());
+        assert!(cliente_supabase("invalida").is_err());
+        assert!(cliente_supabase("https://example.test").is_ok());
+    }
 
     fn manifiesto_prueba() -> ManifiestoMision {
         serde_json::from_value(json!({

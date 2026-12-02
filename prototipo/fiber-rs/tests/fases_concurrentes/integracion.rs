@@ -5,6 +5,7 @@ use fiber_rs::autonomia::{comando, paso_objetivo};
 use fiber_rs::fases_integracion::integrar_fase;
 use fiber_rs::misiones_activas::MisionesActivas;
 use fiber_rs::objetivos::EstadoTarea;
+use fiber_rs::objetivos_store::ObjetivosStore;
 use fiber_rs::runner::EjecutorMision;
 use fiber_rs::safe_git::{archivos_modificados, git_seguro, head_sha};
 use std::sync::atomic::Ordering;
@@ -47,7 +48,11 @@ fn la_compuerta_integra_la_rama_y_mueve_la_base_de_las_pendientes() {
     assert_eq!(manual.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
     let dep = e.tarea_de(&id, "dep");
     assert_eq!(dep.base_integrada.as_deref(), Some(nueva_base.as_str()));
-    assert_eq!(dep.estado, EstadoTarea::Pendiente);
+    assert_eq!(dep.estado, EstadoTarea::EsperandoAprobacion);
+    assert!(dep.motivo.starts_with("BLOQUEO:"));
+    let ejecutor: Arc<dyn EjecutorMision> = EjecutorFases::con_pausa(0);
+    comando(&e.data, ejecutor.clone(), "revisar_recuperacion", json!({"id": id, "tarea": "dep"})).unwrap();
+    comando(&e.data, ejecutor, "aprobar_tarea", json!({"id": id, "tarea": "dep", "confirmado": true})).unwrap();
 
     // La dependiente ahora corre sobre la base integrada y ve el archivo de su dependencia.
     ejecutar(&e, &id, 4);
@@ -233,5 +238,54 @@ fn una_fase_en_conflicto_se_reejecuta_sobre_la_base_nueva_y_se_integra() {
     assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Verificada);
     integrar(&e, &id, "a").unwrap();
     assert_eq!(std::fs::read_to_string(e.repo.join("src/a.rs")).unwrap(), "contenido de a\n");
-    assert_eq!(e.tarea_de(&id, "dep").estado, EstadoTarea::Pendiente);
+    assert_eq!(e.tarea_de(&id, "dep").estado, EstadoTarea::EsperandoAprobacion);
+    assert!(e.tarea_de(&id, "dep").base_integrada.is_some());
+}
+
+#[test]
+fn integrar_respeta_proyectos_estados_y_bases_con_dependencias_seriales() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("dep", "src/dep.rs", &["a"])]);
+    ejecutar(&e, &id, 4);
+    e.store().cambiar(&id, "preparar_regresion", &mut |o| {
+        let mut plantilla = o.tareas[1].clone();
+        plantilla.entrada.depende_de = vec!["serial".into()];
+        plantilla.estado = EstadoTarea::Pendiente;
+        let mut serial = plantilla.clone();
+        serial.entrada.id = "serial".into();
+        serial.estado = EstadoTarea::Verificada;
+        serial.entrada.depende_de.clear();
+        o.tareas.push(serial);
+        for (nombre, estado) in [("pendiente", EstadoTarea::Pendiente), ("fallida", EstadoTarea::Fallida), ("aprobacion", EstadoTarea::EsperandoAprobacion)] {
+            let mut t = plantilla.clone();
+            t.entrada.id = nombre.into();
+            t.estado = estado;
+            t.base_integrada = Some(e.base.clone());
+            o.tareas.push(t);
+        }
+        let mut serial_pendiente = plantilla.clone();
+        serial_pendiente.entrada.id = "serial_pendiente".into();
+        o.tareas.push(serial_pendiente);
+        for nombre in ["otro_repo", "otro_id"] {
+            let mut t = plantilla.clone();
+            t.entrada.id = nombre.into();
+            t.entrada.variantes[0].manifiesto["project"][if nombre == "otro_repo" { "repo" } else { "id" }] = json!("otro");
+            o.tareas.push(t);
+        }
+        Ok(())
+    }).unwrap();
+    integrar(&e, &id, "a").unwrap();
+    let base = head_sha(&e.repo).unwrap();
+    for (nombre, estado) in [("pendiente", EstadoTarea::Pendiente), ("fallida", EstadoTarea::Fallida), ("aprobacion", EstadoTarea::EsperandoAprobacion)] {
+        let t = e.tarea_de(&id, nombre);
+        assert_eq!(t.estado, estado);
+        assert_eq!(t.base_integrada.as_deref(), Some(base.as_str()));
+        assert_eq!(t.entrada.variantes[0].manifiesto["project"]["base_commit"], base);
+    }
+    assert_eq!(e.tarea_de(&id, "serial_pendiente").base_integrada.as_deref(), Some(base.as_str()));
+    for nombre in ["otro_repo", "otro_id"] {
+        let t = e.tarea_de(&id, nombre);
+        assert_eq!(t.entrada.variantes[0].manifiesto["project"]["base_commit"], e.base);
+        assert!(t.base_integrada.is_none());
+    }
 }
