@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::{path::Path, time::Instant};
 mod lectura;
 mod paquetes;
+mod bloqueos;
 mod almacen;
 #[cfg(test)] mod tests;
 
@@ -62,7 +63,7 @@ pub fn analizar(data: &Path, t: &Tarea) -> Result<Informe, String> {
         if paquetes::manifiesto(&c.ruta) {
             let (antes, parcial_antes) = paquetes::extraer(&c.ruta, &c.antes);
             let (despues, parcial) = paquetes::extraer(&c.ruta, &c.despues);
-            if parcial || parcial_antes { informe.hallazgos.push(hallazgo(Nivel::Revisar, "Manifiesto con formato o versiones no resolubles: revisa sus dependencias manualmente.", Some(&c.ruta), None)); }
+            if parcial || parcial_antes { informe.hallazgos.push(hallazgo(Nivel::Revisar, "Manifiesto o archivo de bloqueo con formato o versiones no resolubles: revisa sus dependencias manualmente.", Some(&c.ruta), None)); }
             for p in despues.into_iter().filter(|p| !antes.contains(p)) {
                 if !seguro(&p.nombre) || !seguro(&p.version) {
                     informe.hallazgos.push(hallazgo(Nivel::Rompe, "Posible secreto en los datos de una dependencia; no se enviaron a OSV.", Some(&c.ruta), None));

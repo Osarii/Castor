@@ -1,5 +1,78 @@
 # Cerebro · punto de conexión
 
+## Quinta revisión de recorridos (1 de diciembre de 2026)
+
+Se continuó desde el intento anterior, con árbol limpio. Se siguieron vistas,
+servicios, acciones nativas, llamadas del motor y pruebas; la presencia de un
+archivo no se tomó como prueba de funcionamiento.
+
+| Fila | Contraste con su «Listo cuando» |
+| --- | --- |
+| A1 | Memoria → `cerebro` → notas/almacén → `contexto/al_terminar`. La prueba de lectura entre tareas y las concurrentes siguen ejecutándose en la suite. |
+| A2 | Lecciones de implementación, pruebas y auditoría → persistencia → prompt siguiente. Se mantienen redacción y exclusión de interrupciones, supervisor y auditor. |
+| A3 | Preguntas → responder/cancelar → objetivo y cola → despertar del despacho → implementador. Las pruebas recorren pausa, reinicio, respuesta, continuación e identidad de la pregunta. |
+| A4 | Directorio → acciones nativas → índice del commit y relaciones → selección del contexto del implementador. Se conserva la prueba que excluye archivos ajenos y al auditor. |
+| A5 | Impacto → análisis local → comprobación del candidato y veredicto. Los consumidores de borrados producen `rompe`; relaciones ambiguas/incompletas producen `revisar`. |
+| A6 | Seguridad → comando → extracción → caché OSV → compuerta del candidato. **Faltaba analizar dependencias cuando solo cambiaba un bloqueo; corregido en esta ronda**, también para dependencias transitivas. |
+| A7 | Revisión de fase → Veredicto diferido → analizar/integrar → peor nivel de contratos. Se conserva aprobación ligada al candidato, destino y comprobaciones. |
+| A8 | Cupos diferido → cuenta/configuración → comprobación de misión y reserva antes de cada CLI → pausa/escalera. El presupuesto existente limita una estimación de Claude; sigue faltando un tope estricto de factura y soporte monetario para Codex/Gravity. |
+| L1 | Skills → catálogo/detalle/contenido → adaptador nativo → esquema/consulta/caché; categorías, autor, licencia o ausencia, seguridad y respaldo GitHub. |
+| L2 | Rankings/empresas → servicios/acciones → consultas/caché; fuente y fecha visibles, alcance del dato y oficial/comunidad explícitos. |
+| L3 | Preparar → revisar todos los archivos → aprobar commit/SHA-256 → instalar/actualizar/quitar por proyecto. Se mantienen consumo único, candado e integridad. |
+| L4 | Mis instalados/Uso en agentes → aportes/contexto → implementador. La prueba usa el ejecutor de producción con aislamiento simulado para Claude/Codex/Gravity; sigue faltando comprobar sus sesiones reales. |
+| L5 | Análisis de ejecución/conexiones → guardar apagado → doble confirmación → configuración MCP verificada del implementador Claude. Codex/Gravity continúan declarados incompatibles con MCP; falta probar el CLI real de Claude. |
+
+### Corrección A6 y decisiones
+
+- `seguridad/bloqueos.rs` extrae nombre real y versión de `bun.lock` de texto
+  v1/v2 (incluidas comas finales), `Cargo.lock` canónico v3/v4 y bloqueos JSON
+  npm v2/v3. Compara contra la base y reutiliza exactamente la validación de
+  paquetes, detección de suplantaciones, respuestas OSV y hallazgos existentes.
+  Los aliases no ocultan el nombre real ni las dependencias transitivas.
+- Bloqueos no interpretables (incluidos Yarn, pnpm, uv, Poetry y Pipfile),
+  versiones desconocidas, fuentes no resolubles y TOML complejo solicitan
+  revisión. No se ejecuta ningún gestor. No se inventan versiones ni resultados
+  de vulnerabilidades. Los límites de archivos/paquetes/red siguen vigentes.
+- La regresión falló antes de editar: un cambio solo en `bun.lock` devolvía
+  cero paquetes. Las pruebas nuevas recorren comando del panel, módulo activo
+  e integración del candidato exacto con una respuesta OSV aislada vulnerable;
+  también validan los bloqueos reales de este repositorio, aliases, escapes,
+  archivos dañados y formatos no soportados. Con la función desactivada se
+  conserva el recorrido sin comprobaciones.
+- Solo se tocaron carpetas A y esta nota. No hizo falta ningún enganche
+  compartido ni cambio de contrato, dependencia, registro o carpeta B. La
+  interfaz únicamente aclara cobertura y límites en el panel diferido, con
+  sus tokens y controles existentes. No se agregan tareas, cachés ni lecturas
+  al arranque. No se midieron cambios de tamaño del binario ni hardware.
+- Decisión nocturna: conservar explícitos los límites pendientes de A8/L4/L5;
+  no sustituirlos por tarifas inventadas, sesiones simuladas presentadas como
+  reales ni llamadas a servicios o credenciales prohibidas por esta tarea.
+
+### Verificación de esta ronda
+
+- `bun test src`: **641 correctas, 0 fallos**; `bun run check`: **0 errores,
+  0 avisos**, 786 archivos revisados, máximo 902 líneas. Builds de escritorio
+  y móvil correctos, con Cerebro, Cupos, Veredicto y Skills diferidos.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`: **389 correctas,
+  13 fallos de permisos y 2 ignoradas previas**. La línea base ejecutada antes
+  de editar dio 386 correctas y los mismos 13 fallos. Las tres pruebas nuevas
+  pasan; A6 suma **10 correctas**. El flujo API repetido aisladamente vuelve a
+  fallar en `API_BIND_FAILED: Operation not permitted`, antes de la misión.
+- Integraciones Fiber (`--test '*'`): **71 correctas en nueve suites**.
+  Suite completa Tauri: **113 correctas y los mismos 7 fallos de listeners
+  denegados** que antes de editar. No se omitieron ni debilitaron pruebas.
+- Clippy de Fiber (`--offline --all-targets`): **0 errores**, 12 avisos fuera
+  de los archivos modificados.
+- `git diff --check`: correcto. Sin instalaciones, descargas, servicios reales,
+  migraciones, Node, Playwright, Chromium, Electron ni operaciones Git de
+  escritura en el árbol. Se conservó `CARGO_TARGET_DIR`.
+
+No se verificaron sesiones reales L4/L5, OSV ni fuentes remotas del catálogo,
+renderizado/teclado en WebKit, Windows/Android físicos ni métricas de arranque,
+memoria, tamaño del binario y fluidez. No se garantiza un tope estricto de
+facturación con la estimación monetaria disponible de Claude. Estos límites
+impiden declarar todo el plan completo.
+
 ## Cuarta revisión de recorridos (1 de diciembre de 2026)
 
 Se continuó el intento anterior desde un árbol limpio. Se contrastaron de nuevo

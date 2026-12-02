@@ -1,7 +1,8 @@
 use super::Paquete;
 pub fn manifiesto(p: &str) -> bool {
     let n = p.rsplit('/').next().unwrap_or(p);
-    n == "package.json" || n == "Cargo.toml" || (n.starts_with("requirements") && n.ends_with(".txt"))
+    n == "package.json" || n == "Cargo.toml" || super::bloqueos::reconocido(n)
+        || (n.starts_with("requirements") && n.ends_with(".txt"))
 }
 pub fn valido(p: &Paquete) -> bool {
     ["npm", "crates.io", "PyPI"].contains(&p.ecosistema.as_str()) && !p.nombre.is_empty() && p.nombre.len() <= 214
@@ -17,7 +18,7 @@ fn version_exacta(eco: &str, v: &str) -> bool {
     caracteres && principal.split('.').count() == 3
         && principal.split('.').all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()))
 }
-fn agregar(salida: &mut Vec<Paquete>, parcial: &mut bool, eco: &str, nombre: &str, version: &str) {
+pub(super) fn agregar(salida: &mut Vec<Paquete>, parcial: &mut bool, eco: &str, nombre: &str, version: &str) {
     let version = if version_exacta(eco, version) { version } else { *parcial = true; "sin-version-exacta" };
     let p = Paquete { ecosistema: eco.into(), nombre: nombre.into(), version: version.into() };
     if valido(&p) { salida.push(p); } else { *parcial = true; }
@@ -26,6 +27,8 @@ pub fn extraer(ruta: &str, texto: &str) -> (Vec<Paquete>, bool) {
     let mut salida = vec![];
     let mut parcial = false;
     if texto.is_empty() { return (salida, false); }
+    let nombre = ruta.rsplit('/').next().unwrap_or(ruta);
+    if super::bloqueos::reconocido(nombre) { return super::bloqueos::extraer(nombre, texto); }
     if ruta.ends_with("package.json") {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(texto) else { return (salida, true); };
         if !v.is_object() { return (salida, true); }

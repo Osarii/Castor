@@ -74,6 +74,66 @@ fn dependencias_nuevas_osv_simulado_error_y_caducidad() {
     assert_eq!(crate::contratos::veredicto(&e.informe().hallazgos),Nivel::Revisar);
 }
 #[test]
+fn cambios_solo_en_bloqueos_llegan_al_panel_y_a_la_compuerta() {
+    for (ruta, antes, despues, nombre, eco) in [
+        ("bun.lock", r#"{"lockfileVersion":1,"packages":{"react":["react@1.0.0","",{}]},}"#,
+            r#"{"lockfileVersion":1,"packages":{"react":["react@1.0.0","",{}],"alias":["reactt@1.2.3","",{}],},}"#, "reactt", "npm"),
+        ("package-lock.json", r#"{"lockfileVersion":3,"packages":{"":{},"node_modules/react":{"version":"1.0.0"}}}"#,
+            r#"{"lockfileVersion":3,"packages":{"":{},"node_modules/react":{"version":"1.0.0"},"node_modules/axios":{"version":"1.2.3"}}}"#, "axios", "npm"),
+        ("Cargo.lock", "version = 4\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+            "version = 4\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"reqwest\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n", "reqwest", "crates.io"),
+    ] {
+        let e = Entorno::nuevo(&[(ruta, antes)]);
+        e.escribir(ruta, despues);
+        let i = e.informe();
+        assert_eq!(i.paquetes.len(), 1, "{ruta}");
+        assert_eq!(i.paquetes[0], Paquete { ecosistema:eco.into(), nombre:nombre.into(), version:"1.2.3".into() });
+        guardar_respuestas(&e.data, &e.repo, vec![Respuesta { paquete:i.paquetes[0].clone(), vulnerable:true, consultado:super::super::lecciones::ahora() }]).unwrap();
+        assert_eq!(e.accion("seguridad_analizar")["hallazgos"].as_array().unwrap().last().unwrap()["nivel"], "rompe");
+        let _ambito = crate::cerebro::ambito(e.data.parent());
+        assert!(crate::contratos::modulos().comprobar(&e.tarea()).is_empty());
+        e.accion("seguridad_activar");
+        assert_eq!(crate::contratos::veredicto(&crate::contratos::modulos().comprobar(&e.tarea())), Nivel::Rompe);
+        e.git(&["add", "."]); e.git(&["commit", "-qm", "Bloqueo"]);
+        let candidato = e.git(&["rev-parse", "HEAD"]);
+        assert!(crate::contratos::motor::comprobar_integracion(e.tarea(), &candidato).unwrap_err().contains("rompe"));
+    }
+}
+#[test]
+fn bloqueos_no_interpretables_no_dan_bien() {
+    for (ruta, texto) in [("bun.lock", "{roto"), ("Cargo.lock", "version = 99"),
+        ("package-lock.json", r#"{"lockfileVersion":1,"dependencies":{}}"#),
+        ("yarn.lock", "# cambio"), ("pnpm-lock.yaml", "lockfileVersion: '9.0'"), ("uv.lock", "version = 1")] {
+        let e = Entorno::nuevo(&[("base.txt", "base")]);
+        e.escribir(ruta, texto);
+        assert_eq!(crate::contratos::veredicto(&e.informe().hallazgos), Nivel::Revisar, "{ruta}");
+    }
+}
+#[test]
+fn bloqueos_del_proyecto_y_aliases_conservan_la_identidad_real() {
+    for (ruta, texto) in [("bun.lock", include_str!("../../../../bun.lock")),
+        ("Cargo.lock", include_str!("../../../Cargo.lock"))] {
+        let (paquetes, parcial) = paquetes::extraer(ruta, texto);
+        assert!(!parcial, "{ruta}"); assert!(!paquetes.is_empty());
+        assert!(paquetes.iter().all(paquetes::valido));
+    }
+    let texto = r#"{"lockfileVersion":3,"packages":{"node_modules/alias":{"name":"reactt","version":"1.2.3"},"node_modules/a/node_modules/@scope/pkg":{"version":"2.0.0"}}}"#;
+    let (p, parcial) = paquetes::extraer("npm-shrinkwrap.json", texto);
+    assert!(!parcial);
+    assert!(p.iter().any(|p| p.nombre == "reactt" && paquetes::parecido(p)));
+    assert!(p.iter().any(|p| p.nombre == "@scope/pkg"));
+    for texto in [r#"{"lockfileVersion":2,"packages":{"pkg":["pkg@https://local.invalid/a", "", {}]}}"#,
+        r#"{"lockfileVersion":2,"packages":{"pkg":["pkg@1.2.3", "", {"literal":"a,}\\\""}]},}"#] {
+        let (p, parcial) = paquetes::extraer("bun.lock", texto);
+        assert_eq!(p.len(), 1);
+        assert_eq!(parcial, texto.contains("https://"));
+    }
+    for texto in ["version = 4\n[[package]]\nname = \"pkg\"", "version = 4\n[[package]]\nname = \"pkg\"\nversion = \"1.2.3\"\nsource = \"git+https://local.invalid\"",
+        "version = 4\n[[package]]\nname = \"pkg\"\nversion = \"1.2.3\"\ndependencies = ["] {
+        assert!(paquetes::extraer("Cargo.lock", texto).1);
+    }
+}
+#[test]
 fn manifiestos_y_nombres_populares_no_prometen_versiones_de_rangos() {
     for v in ["^1.2.3","1","1.2","latest","file:../local","npm:otro@1.2.3"] {
         let (p, parcial) = paquetes::extraer("package.json", &json!({"dependencies":{"react":v}}).to_string());

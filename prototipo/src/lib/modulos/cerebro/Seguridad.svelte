@@ -34,7 +34,7 @@
 
 <section aria-label="Secretos y dependencias" aria-busy={ocupado}>
   <h3>Secretos y dependencias</h3>
-  <p>Revisa secretos en líneas agregadas y dependencias nuevas o modificadas. Los valores de los secretos nunca se muestran.</p>
+  <p>Revisa secretos en líneas agregadas y dependencias nuevas o modificadas, incluidas las transitivas de archivos de bloqueo. Los valores de los secretos nunca se muestran.</p>
   <div class="acciones">
     <button disabled={ocupado} onclick={() => ejecutar(() => analizar(false))}>Analizar sin red</button>
     <button disabled={ocupado} onclick={() => ejecutar(() => analizar(true))}>Analizar y consultar OSV</button>
@@ -61,7 +61,7 @@
       </details>
     {/if}
   {:else}<p class="ayuda">Abrir el panel solo consulta la activación. No analiza archivos ni usa la red.</p>{/if}
-  <p class="ayuda">Detección aproximada: claves registradas y patrones conocidos; similitud de una letra con una lista local de paquetes populares. No garantiza detectar todos los secretos ni nombres falsos. Rangos, TOML complejo, binarios, enlaces o límites excedidos requieren revisión. Hasta 256 archivos, 256 KiB por archivo y 4 MiB de cambios.</p>
+  <p class="ayuda">Detección aproximada: claves registradas y patrones conocidos; similitud de una letra con una lista local de paquetes populares. Lee bun.lock de texto (v1/v2), Cargo.lock canónico (v3/v4) y package-lock.json o npm-shrinkwrap.json (v2/v3). Otros bloqueos, rangos, TOML complejo, binarios, enlaces o límites excedidos requieren revisión. No garantiza detectar todos los secretos ni nombres falsos. Hasta 256 archivos, 256 KiB por archivo y 4 MiB de cambios.</p>
 </section>
 
 <style>
