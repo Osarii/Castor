@@ -24,6 +24,7 @@
   import EntradaAsistente from '$lib/modulos/asistente/EntradaAsistente.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
+  import { reiniciarAvisosRemotos } from '$lib/servicios/avisosRemotos';
   import { tareasUI } from '$lib/estado/tareas.svelte';
   import { escritorio } from '$lib/shell/escritorio.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
@@ -82,6 +83,11 @@
   });
 
   sondearVisible(cargarTareas, 5000, () => !!authFde.usuario && [...escritorio.trabajos, ...escritorio.paneles].some(v => !v.minimizada), false);
+
+  $effect(() => {
+    void authFde.usuario?.id;
+    reiniciarAvisosRemotos();
+  });
 
   $effect(() => {
     if (enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);

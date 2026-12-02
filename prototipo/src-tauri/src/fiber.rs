@@ -138,22 +138,74 @@ pub async fn iniciar_mision_fiber(
     }
     validar_manifiesto(&manifiesto)?;
     let ejecutor = ejecutor(manifiesto.clone(), &fiber.data_dir)?;
+    let ocupado = hay_mision_en_curso(&fiber)?;
+    reclamar_e_iniciar(
+        ocupado,
+        || tomar_lanzamiento(&access_token, &lanzamiento_id),
+        || iniciar_mision_local(&fiber, &manifiesto, ejecutor),
+        || liberar_lanzamiento(&access_token, &lanzamiento_id),
+    )
+    .await
+}
+
+fn hay_mision_en_curso(fiber: &Fiber) -> Result<bool, String> {
+    let activo = fiber.activo.lock().map_err(|e| e.to_string())?;
+    let estado = fiber.estado.lock().map_err(|e| e.to_string())?;
+    Ok(activo
+        .as_ref()
+        .and_then(|id| estado.runner.obtener_corrida(id))
+        .is_some_and(|corrida| corrida.status == "RUNNING"))
+}
+
+fn iniciar_mision_local(
+    fiber: &Fiber,
+    manifiesto: &ManifiestoMision,
+    ejecutor: Arc<dyn EjecutorMision>,
+) -> Result<Value, String> {
     let ejecutor_vivo = ejecutor.clone();
-    tomar_lanzamiento(&access_token, &lanzamiento_id).await?;
     let mut activo = fiber.activo.lock().map_err(|e| e.to_string())?;
     let estado = fiber.estado.lock().map_err(|e| e.to_string())?;
-    if activo.as_ref().and_then(|id| estado.runner.obtener_corrida(id))
-        .is_some_and(|corrida| corrida.status == "RUNNING") {
+    if activo
+        .as_ref()
+        .and_then(|id| estado.runner.obtener_corrida(id))
+        .is_some_and(|corrida| corrida.status == "RUNNING")
+    {
         return Err("Ya hay una misión Fiber en curso".into());
     }
     let corrida = estado
         .runner
-        .iniciar_mision_con_manifiesto("tauri", &manifiesto, ejecutor)?;
+        .iniciar_mision_con_manifiesto("tauri", manifiesto, ejecutor)?;
     *activo = Some(corrida.id.clone());
     if let Ok(mut vivo) = fiber.ejecutor_activo.lock() {
         *vivo = Some(ejecutor_vivo);
     }
     Ok(json!({"run_id": corrida.id, "status": corrida.status, "project_id": corrida.project_id}))
+}
+
+async fn reclamar_e_iniciar<FTomar, FIniciar, FLiberar, FutTomar, FutLiberar>(
+    ocupado: bool,
+    tomar: FTomar,
+    iniciar: FIniciar,
+    liberar: FLiberar,
+) -> Result<Value, String>
+where
+    FTomar: FnOnce() -> FutTomar,
+    FutTomar: std::future::Future<Output = Result<(), String>>,
+    FIniciar: FnOnce() -> Result<Value, String>,
+    FLiberar: FnOnce() -> FutLiberar,
+    FutLiberar: std::future::Future<Output = ()>,
+{
+    if ocupado {
+        return Err("Ya hay una misión Fiber en curso".into());
+    }
+    tomar().await?;
+    match iniciar() {
+        Ok(res) => Ok(res),
+        Err(err) => {
+            liberar().await;
+            Err(err)
+        }
+    }
 }
 
 async fn tomar_lanzamiento(token: &str, id: &str) -> Result<(), String> {
@@ -172,6 +224,23 @@ async fn tomar_lanzamiento(token: &str, id: &str) -> Result<(), String> {
         return Err("El lanzamiento ya fue tomado".into());
     }
     Ok(())
+}
+
+async fn liberar_lanzamiento(token: &str, id: &str) {
+    let (Ok(url), Ok(clave)) = (
+        std::env::var("ORCHESTOR_SUPABASE_URL"),
+        std::env::var("ORCHESTOR_SUPABASE_ANON_KEY"),
+    ) else {
+        return;
+    };
+    let _ = reqwest::Client::new()
+        .patch(format!("{url}/rest/v1/lanzamientos"))
+        .header("apikey", clave)
+        .bearer_auth(token)
+        .query(&[("id", format!("eq.{id}")), ("estado", "eq.tomado".into())])
+        .json(&json!({"estado": "pendiente"}))
+        .send()
+        .await;
 }
 
 async fn validar_sesion(
@@ -374,5 +443,68 @@ mod pruebas {
         assert_eq!(lista.len(), 1);
         assert_eq!(lista[0].run_id, "a");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_reclama_lanzamiento_si_ya_hay_mision_en_curso() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let tomo = AtomicBool::new(false);
+        let inicio = AtomicBool::new(false);
+        let libero = AtomicBool::new(false);
+        let err = tauri::async_runtime::block_on(reclamar_e_iniciar(
+            true,
+            || async { tomo.store(true, Ordering::SeqCst); Ok(()) },
+            || { inicio.store(true, Ordering::SeqCst); Ok(json!({})) },
+            || async { libero.store(true, Ordering::SeqCst); },
+        ))
+        .unwrap_err();
+        assert_eq!(err, "Ya hay una misión Fiber en curso");
+        assert!(!tomo.load(Ordering::SeqCst));
+        assert!(!inicio.load(Ordering::SeqCst));
+        assert!(!libero.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn libera_lanzamiento_si_falla_el_inicio_local() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let tomo = AtomicBool::new(false);
+        let libero = AtomicBool::new(false);
+        let err = tauri::async_runtime::block_on(reclamar_e_iniciar(
+            false,
+            || async { tomo.store(true, Ordering::SeqCst); Ok(()) },
+            || Err("Fallo al crear corrida en disco".into()),
+            || async { libero.store(true, Ordering::SeqCst); },
+        ))
+        .unwrap_err();
+        assert_eq!(err, "Fallo al crear corrida en disco");
+        assert!(tomo.load(Ordering::SeqCst));
+        assert!(libero.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn no_libera_si_el_inicio_local_funciona_o_si_falla_tomar() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let libero = AtomicBool::new(false);
+        let ok = tauri::async_runtime::block_on(reclamar_e_iniciar(
+            false,
+            || async { Ok(()) },
+            || Ok(json!({"run_id": "r1"})),
+            || async { libero.store(true, Ordering::SeqCst); },
+        ))
+        .unwrap();
+        assert_eq!(ok["run_id"], "r1");
+        assert!(!libero.load(Ordering::SeqCst));
+
+        let inicio = AtomicBool::new(false);
+        let err = tauri::async_runtime::block_on(reclamar_e_iniciar(
+            false,
+            || async { Err("El lanzamiento ya fue tomado".into()) },
+            || { inicio.store(true, Ordering::SeqCst); Ok(json!({})) },
+            || async { libero.store(true, Ordering::SeqCst); },
+        ))
+        .unwrap_err();
+        assert_eq!(err, "El lanzamiento ya fue tomado");
+        assert!(!inicio.load(Ordering::SeqCst));
+        assert!(!libero.load(Ordering::SeqCst));
     }
 }

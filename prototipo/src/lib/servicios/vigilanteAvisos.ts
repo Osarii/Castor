@@ -1,7 +1,7 @@
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import type { ObjetivoPersistente } from './objetivos';
 import { CLAVE_ACTIVOS, CLAVE_FOTO, transicionesAvisos, type AvisoSistema, type FotoAvisos } from './avisosSistema';
-import { sincronizarAvisosRemotos } from './avisosRemotos';
+import { reiniciarAvisosRemotos, sincronizarAvisosRemotos } from './avisosRemotos';
 
 let foto: FotoAvisos | null | undefined;
 let permisoPedido = false;
@@ -46,7 +46,6 @@ export async function enviarAvisosSistema(avisos: AvisoSistema[]): Promise<void>
 
 /** Recibe cada listado correcto de objetivos. La foto se guarda antes de avisar para no repetir tras recargar. */
 export function procesarAvisos(objetivos: ObjetivoPersistente[], entregar = enviarAvisosSistema): void {
-  void sincronizarAvisosRemotos(objetivos).catch(() => { /* sin sesión o red, los avisos locales siguen funcionando */ });
   if (foto === undefined) foto = leerFoto();
   const resultado = transicionesAvisos(foto, objetivos);
   const cambio = !mismaFoto(foto, resultado.foto);
@@ -54,6 +53,7 @@ export function procesarAvisos(objetivos: ObjetivoPersistente[], entregar = envi
   if (cambio) {
     try { localStorage.setItem(CLAVE_FOTO, JSON.stringify(foto)); } catch { /* se mantiene en memoria */ }
   }
+  void sincronizarAvisosRemotos(objetivos).catch(() => { /* sin sesión o red, los avisos locales siguen funcionando */ });
   if (avisosActivos() && resultado.avisos.length) void entregar(resultado.avisos);
 }
 
@@ -61,4 +61,5 @@ export function procesarAvisos(objetivos: ObjetivoPersistente[], entregar = envi
 export function reiniciarAvisos(): void {
   foto = undefined;
   permisoPedido = false;
+  reiniciarAvisosRemotos();
 }

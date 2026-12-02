@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '$lib/supabase';
 import { puedeIntegrarFase } from '$lib/modulos/persistente/faseModelo';
 import type { ObjetivoPersistente } from './objetivos';
@@ -11,6 +12,35 @@ type FilaAviso = {
   detalle: string;
   resuelto: false;
 };
+
+type UltimaSincronizacion = {
+  usuarioId: string;
+  firma: string;
+  claves: Set<string>;
+  objetivosIds: Set<string>;
+};
+
+let ultimaSincronizacion: UltimaSincronizacion | null = null;
+let enVuelo: Promise<void> | null = null;
+let pendientes: ObjetivoPersistente[] | null = null;
+let epoca = 0;
+
+function construirEstadoLocal(objetivos: ObjetivoPersistente[]) {
+  const filasBase = avisosQueRequierenPersona(objetivos, '');
+  const objetivosIds = [...new Set(objetivos.map((o) => o.id))].sort();
+  const claves = filasBase.map((f) => `${f.clave_origen}\0${f.detalle}`).sort();
+  return {
+    objetivosIds: new Set(objetivosIds),
+    firma: JSON.stringify([objetivosIds, claves]),
+  };
+}
+
+/** Olvida la última huella sincronizada (al cerrar/cambiar sesión o en pruebas). */
+export function reiniciarAvisosRemotos(): void {
+  epoca++;
+  ultimaSincronizacion = null;
+  pendientes = null;
+}
 
 export function avisosQueRequierenPersona(objetivos: ObjetivoPersistente[], usuarioId: string): FilaAviso[] {
   const filas: FilaAviso[] = [];
@@ -54,34 +84,91 @@ export function idsAvisosObsoletos(
     && prefijos.some((prefijo) => aviso.clave_origen!.startsWith(prefijo))).map((aviso) => aviso.id);
 }
 
-export async function sincronizarAvisosRemotos(objetivos: ObjetivoPersistente[]): Promise<void> {
-  if (!supabase) return;
-  const { data: sesion } = await supabase.auth.getSession();
+async function ejecutarSincronizacion(
+  objetivos: ObjetivoPersistente[],
+  cliente: SupabaseClient,
+): Promise<void> {
+  const epocaInicial = epoca;
+  const estadoLocal = construirEstadoLocal(objetivos);
+  if (ultimaSincronizacion && ultimaSincronizacion.firma === estadoLocal.firma) return;
+  const { data: sesion } = await cliente.auth.getSession();
   const usuarioId = sesion.session?.user.id;
   if (!usuarioId) return;
+  const previa = ultimaSincronizacion && ultimaSincronizacion.usuarioId === usuarioId
+    ? ultimaSincronizacion
+    : null;
+  if (previa && previa.firma === estadoLocal.firma) return;
+
   const filas = avisosQueRequierenPersona(objetivos, usuarioId);
-  if (filas.length) {
-    const { error } = await supabase.from('avisos').upsert(filas, {
+  const clavesActuales = new Set(filas.map((f) => f.clave_origen));
+  const filasNuevas = previa
+    ? filas.filter((f) => !previa.claves.has(f.clave_origen))
+    : filas;
+  if (filasNuevas.length) {
+    const { error } = await cliente.from('avisos').upsert(filasNuevas, {
       onConflict: 'destinatario_id,clave_origen',
       ignoreDuplicates: true,
     });
     if (error) throw error;
   }
-  if (!objetivos.length) return;
-  const avisos: { id: string; clave_origen: string | null }[] = [];
-  for (let desde = 0; ; desde += 500) {
-    const { data, error } = await supabase.from('avisos').select('id,clave_origen')
-      .eq('destinatario_id', usuarioId).is('trabajo_id', null).eq('resuelto', false)
-      .order('id').range(desde, desde + 499);
-    if (error) throw error;
-    avisos.push(...(data ?? []));
-    if (!data || data.length < 500) break;
+
+  const desaparecioAlgunaClave = previa
+    ? [...previa.claves].some((clave) => !clavesActuales.has(clave))
+    : true;
+  const hayObjetivoNuevo = previa
+    ? [...estadoLocal.objetivosIds].some((id) => !previa.objetivosIds.has(id))
+    : true;
+  if (objetivos.length && (desaparecioAlgunaClave || hayObjetivoNuevo)) {
+    const avisos: { id: string; clave_origen: string | null }[] = [];
+    for (let desde = 0; ; desde += 500) {
+      const { data, error } = await cliente.from('avisos').select('id,clave_origen')
+        .eq('destinatario_id', usuarioId).is('trabajo_id', null).eq('resuelto', false)
+        .order('id').range(desde, desde + 499);
+      if (error) throw error;
+      avisos.push(...(data ?? []));
+      if (!data || data.length < 500) break;
+    }
+    const obsoletos = idsAvisosObsoletos(objetivos, filas, avisos);
+    for (let indice = 0; indice < obsoletos.length; indice += 100) {
+      const { error } = await cliente.from('avisos').update({ resuelto: true })
+        .eq('destinatario_id', usuarioId).is('trabajo_id', null).eq('resuelto', false)
+        .in('id', obsoletos.slice(indice, indice + 100));
+      if (error) throw error;
+    }
   }
-  const obsoletos = idsAvisosObsoletos(objetivos, filas, avisos);
-  for (let indice = 0; indice < obsoletos.length; indice += 100) {
-    const { error } = await supabase.from('avisos').update({ resuelto: true })
-      .eq('destinatario_id', usuarioId).is('trabajo_id', null).eq('resuelto', false)
-      .in('id', obsoletos.slice(indice, indice + 100));
-    if (error) throw error;
+
+  if (epoca === epocaInicial) {
+    ultimaSincronizacion = {
+      usuarioId,
+      firma: estadoLocal.firma,
+      claves: clavesActuales,
+      objetivosIds: estadoLocal.objetivosIds,
+    };
   }
+}
+
+export function sincronizarAvisosRemotos(
+  objetivos: ObjetivoPersistente[],
+  cliente: SupabaseClient | null = supabase,
+): Promise<void> {
+  if (!cliente) return Promise.resolve();
+  if (!enVuelo && ultimaSincronizacion && construirEstadoLocal(objetivos).firma === ultimaSincronizacion.firma) {
+    return Promise.resolve();
+  }
+  if (enVuelo) {
+    pendientes = objetivos;
+    return enVuelo;
+  }
+  enVuelo = (async () => {
+    let actual: ObjetivoPersistente[] | null = objetivos;
+    while (actual) {
+      await ejecutarSincronizacion(actual, cliente);
+      actual = pendientes;
+      pendientes = null;
+    }
+  })().finally(() => {
+    enVuelo = null;
+    pendientes = null;
+  });
+  return enVuelo;
 }
