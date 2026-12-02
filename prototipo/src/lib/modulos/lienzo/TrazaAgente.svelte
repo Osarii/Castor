@@ -2,7 +2,7 @@
   import { getContext, onMount } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { accesibilidad } from '$lib/estado/accesibilidad.svelte';
-  import IconoClaude from './IconoClaude.svelte';
+  import IconoIa from '$lib/ui/IconoIa.svelte';
   import { formatMs, marcasTiempo, type Span } from './trazaModelo';
 
   let { spans, duracion, enVivo, corridaId, rotulo }: { spans: Span[]; duracion: number; enVivo: boolean; corridaId: string; rotulo: string } = $props();
@@ -70,7 +70,7 @@
       {#each spans as span (span.id)}
         {@const fin = span.estado === 'corriendo' ? Math.max(span.fin, ahora) : span.fin}
         <div class="fila" class:activa={span.estado === 'corriendo'}>
-          <span class="nombre"><b class="icono">{#if span.agente === 'codex'}Cx{:else if span.agente === 'antigravity'}Ag{:else}<IconoClaude />{/if}</b><span><code>{span.etiqueta}</code><small>{span.rol}</small></span></span>
+          <span class="nombre"><b class="icono">{#if span.agente === 'codex'}Cx{:else if span.agente === 'antigravity'}Ag{:else}<IconoIa proveedor="claude" tamano={14} />{/if}</b><span><code>{span.etiqueta}</code><small>{span.rol}</small></span></span>
           <div class="riel" role="img" aria-label="{span.agente}, {span.rol}: {span.estado === 'error' ? 'error' : span.estado === 'corriendo' ? 'en curso' : 'hecho'}, de {formatMs(span.inicio)} a {formatMs(span.fin)}">
             <i class="fantasma" style:left="{span.inicio / total * 100}%" style:width="{Math.max(0, (fin - span.inicio) / total * 100)}%"></i>
             <i class="barra" class:error={span.estado === 'error'} style:left="{span.inicio / total * 100}%" style:width="{Math.max(0, (Math.min(fin, tiempo) - span.inicio) / total * 100)}%"></i>

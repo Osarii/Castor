@@ -6,6 +6,5 @@ import base from "./vite.config.ts";
 export default mergeConfig(base, defineConfig({
   optimizeDeps: {
     entries: ["tests/design/*.html", "movil.html"],
-    include: ["@xyflow/svelte"],
   },
 }));

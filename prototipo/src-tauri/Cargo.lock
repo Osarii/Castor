@@ -3450,7 +3450,6 @@ dependencies = [
  "serde_json",
  "servidor-rs",
  "sha2 0.10.9",
- "subtle",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

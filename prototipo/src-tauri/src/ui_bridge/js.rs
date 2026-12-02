@@ -1,11 +1,16 @@
-use subtle::ConstantTimeEq;
 use serde_json::Value;
 
 pub(super) const MAX_TEXT: usize = 8_000;
 pub(super) const MAX_WAIT: u64 = 30_000;
 
 pub(super) fn valida_token(token: &str, esperado: &str) -> bool {
-    token.len() == esperado.len() && token.as_bytes().ct_eq(esperado.as_bytes()).into()
+    let (a, b) = (token.as_bytes(), esperado.as_bytes());
+    if a.len() != b.len() { return false; }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= std::hint::black_box(x ^ y);
+    }
+    std::hint::black_box(diff) == 0
 }
 
 pub(super) fn accion_valida(v: &Value) -> Result<&str, &'static str> {

@@ -30,7 +30,7 @@
           {#await import('$lib/modulos/tablero/Tablero.svelte')}<p role="status">Abriendo tablero…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudo abrir el tablero. Ciérralo y vuelve a intentarlo.</p>{/await}
         {/if}
       {:else if panel.id === 'navegador'}
-        {#await import('./NavegadorInternet.svelte')}<p role="status">Abriendo navegador…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el navegador.</p>{/await}
+        {#await import('$lib/modulos/internet/Navegador.svelte')}<p role="status">Abriendo navegador…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el navegador.</p>{/await}
       {:else if panel.id === 'ajustes'}
         {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los ajustes.</p>{/await}
       {:else if panel.id === 'reuniones'}
