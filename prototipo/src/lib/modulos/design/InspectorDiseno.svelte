@@ -5,7 +5,7 @@
   import HistoryPanel from './HistoryPanel.svelte';
   import { exportPreview } from './exportPreview';
   import { command, type Element, type Snapshot, type Annotation, type Capture, type Operation, type Candidate } from './service';
-  let { project, ready, inspectorVisible, focusBrowser, blocked, tab = $bindable(), visualPending = $bindable(), selected = $bindable(), page, annotations = $bindable(), captures, operations, excludedAnnotations = $bindable(), excludedCaptures = $bindable(), selectorText = $bindable(), engine, drawPage = $bindable(), draw = $bindable(), styles, candidates, comment = $bindable(), editing = $bindable(), exportMessage = $bindable(), error = $bindable(), enabled = $bindable(), incluirDetallesPagina = $bindable(), confirmRun = $bindable(), agent, run, refreshData, selectElement, navigate, locate, save, send, executeAgent }: {
+  let { project, ready, inspectorVisible, focusBrowser, blocked, tab = $bindable(), visualPending = $bindable(), selected = $bindable(), page, annotations = $bindable(), captures, operations, excludedAnnotations = $bindable(), excludedCaptures = $bindable(), selectorText = $bindable(), drawPage = $bindable(), draw = $bindable(), styles, candidates, comment = $bindable(), editing = $bindable(), exportMessage = $bindable(), error = $bindable(), enabled = $bindable(), incluirDetallesPagina = $bindable(), confirmRun = $bindable(), agent, run, refreshData, selectElement, navigate, locate, save, send, executeAgent }: {
     project: string;
     ready: boolean;
     inspectorVisible: boolean;
@@ -21,7 +21,6 @@
     excludedAnnotations: string[];
     excludedCaptures: string[];
     selectorText: string;
-    engine: string;
     drawPage: Snapshot | null;
     draw: boolean;
     styles: unknown;
@@ -104,7 +103,6 @@
           ><button
             disabled={blocked ||
               !page ||
-              engine !== "cdp" ||
               !selectorText.trim()}
             onclick={() =>
               run(async () => {
@@ -124,7 +122,7 @@
             <button
               onclick={() =>
                 run(async () => {
-                  if (engine === "cdp" && selected) {
+                  if (selected) {
                     const result = await command<{
                       element: Element;
                       styles: unknown;
@@ -132,10 +130,7 @@
                       point: { selector: selected.selector, parent: true },
                     });
                     selectElement(result.element, result.styles);
-                  } else
-                    selected =
-                      page?.elements.find((e) => e.node === selected?.parent) ??
-                      null;
+                  }
                 })}>Seleccionar padre</button
             >
             <details use:plegable>
@@ -152,7 +147,7 @@
               </dl>
             </details>
             <button
-              disabled={blocked || engine !== "cdp"}
+              disabled={blocked}
               onclick={() =>
                 run(async () => {
                   drawPage = await command<Snapshot>(

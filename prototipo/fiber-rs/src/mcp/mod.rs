@@ -580,14 +580,7 @@ fn cancelar_fase(data: &Path, id: &str, tarea: &str, servidor: &ServidorMcp) -> 
         return Err("Servidor de solo lectura. Para permitir cambios, configure CASTOR_MCP_PERMITIR_ESCRITURA=1".into());
     }
     validar_id_obj(id)?;
-    let objetivo = StorePorOperacion::nuevo(data.to_path_buf()).obtener(id)?;
-    let t = objetivo.tareas.iter().find(|t| t.entrada.id == tarea)
-        .ok_or_else(|| format!("Tarea '{tarea}' desconocida"))?;
-    if t.estado != crate::objetivos::EstadoTarea::EnCurso {
-        return Err("Solo se puede cancelar una fase en curso".into());
-    }
-    let run = t.mision.clone().ok_or("La fase no tiene misión activa")?;
-    Ok(json!({"cancelada": servidor.activos.cancelar(&run), "mision": run, "tarea": tarea}))
+    crate::despacho_real::cancelar_fase_activa(&servidor.activos, data, id, tarea)
 }
 
 fn esperar(

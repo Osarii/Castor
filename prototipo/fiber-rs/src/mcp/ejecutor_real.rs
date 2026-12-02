@@ -1,9 +1,10 @@
 use crate::{
-    agents::ejecutor_desde_env, evidence::EvidenciaCorrida, mission::ManifiestoMision,
+    despacho_real::{aplicar_cuentas, ejecutar_manifiesto_real, entorno_base},
+    evidence::EvidenciaCorrida,
+    mission::ManifiestoMision,
     runner::EjecutorMision,
 };
 use std::{
-    collections::HashMap,
     path::{Path, PathBuf},
     sync::{atomic::AtomicBool, Arc},
 };
@@ -37,26 +38,9 @@ impl EjecutorMision for EjecutorReal {
         let repo = super::repos::validar_despacho(&m.project.repo, &self.data, run)?;
         let mut manifiesto = m.clone();
         manifiesto.project.repo = repo.to_str().ok_or("Ruta de repositorio inválida")?.to_owned();
-        let mut env: HashMap<String, String> = std::env::vars().collect();
-        env.insert(
-            "ORCHESTOR_DATA_DIR".into(),
-            self.data.to_string_lossy().into_owned(),
-        );
-        permitir_llavero_guardado(&self.data, &mut env);
-        for (clave, id) in [("CASTOR_CUENTA_CODEX", cuentas[0]), ("CASTOR_CUENTA_CLAUDE", cuentas[1]), ("CASTOR_CUENTA_AGY", cuentas[2])] { if let Some(id) = id { env.insert(clave.into(), id.into()); } }
-        ejecutor_desde_env(manifiesto, &env)?.ejecutar(run, &m.project.id, &m.objective, c)
-    }
-}
-
-/// Mismo ajuste «Permitir que Claude use el llavero» que guarda la app en su carpeta de datos.
-/// Sin archivo (o si no dice `true`) el sandbox sigue bloqueando el llavero.
-fn permitir_llavero_guardado(data: &Path, env: &mut HashMap<String, String>) {
-    let activo = cfg!(target_os = "macos")
-        && std::fs::read(data.join("permitir_llavero_claude.json")).ok()
-            .and_then(|b| serde_json::from_slice::<bool>(&b).ok())
-            .unwrap_or(false);
-    if activo {
-        env.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
+        let mut env = entorno_base(&self.data, true);
+        aplicar_cuentas(&mut env, cuentas);
+        ejecutar_manifiesto_real(manifiesto, run, c, &env)
     }
 }
 
@@ -74,7 +58,7 @@ mod tests {
         std::fs::create_dir_all(&data).unwrap();
         let leer = || {
             let mut env = HashMap::new();
-            super::permitir_llavero_guardado(&data, &mut env);
+            crate::despacho_real::permitir_llavero_guardado(&data, &mut env);
             env.contains_key("CASTOR_CLAUDE_KEYCHAIN")
         };
         assert!(!leer());

@@ -3,7 +3,7 @@
   import { proyectos, chats, nav } from '$lib/estado';
   import { terminalesUI } from './estado.svelte';
   import { gestoHumano, tituloTerminal, type ProveedorTerminal } from './modelo';
-  import { servicioCuentasCodex, crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
+  import { crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
   let { visible = true, id = 'terminal' }: { visible?: boolean; id?: string } = $props();
   const ventanaVisible = getContext<(() => boolean) | undefined>('quimera:ventana-visible');
   const actual = $derived(terminalesUI.solicitudes.find(s => s.clave === id));
@@ -19,7 +19,7 @@
     let vigente = true;
     cuenta = ''; cuentas = []; error = ''; cargando = !!elegido;
     if (elegido) {
-      const servicio = elegido === 'codex' ? servicioCuentasCodex : crearServicioCuentasAgente(elegido);
+      const servicio = crearServicioCuentasAgente(elegido);
       void servicio.listar().then(lista => { if (vigente) { cuentas = lista; cuenta = lista.find(c => c.elegida)?.id ?? lista[0]?.id ?? ''; } })
         .catch(() => { if (vigente) error = 'No se pudieron cargar los perfiles. Vuelve a seleccionar el proveedor para reintentar.'; })
         .finally(() => { if (vigente) cargando = false; });

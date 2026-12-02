@@ -7,7 +7,6 @@
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from './SelectorRoles.svelte';
-  import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
   import SelectorCuentaAgente from './SelectorCuentaAgente.svelte';
   import { DIAS_ISO, validarHorarioFormulario } from './horarioPresentacion';
   import {
@@ -327,7 +326,7 @@
         </div>
 
         {#if modoAvanzadoJson}
-          <SelectorCuentaCodex bind:cuentaCodex proveedor="Codex" deshabilitado={guardando || validando} />
+          <SelectorCuentaAgente proveedor="codex" bind:cuenta={cuentaCodex} deshabilitado={guardando || validando} />
           <SelectorCuentaAgente proveedor="claude" bind:cuenta={cuentaClaude} deshabilitado={guardando || validando} />
           <SelectorCuentaAgente proveedor="agy" bind:cuenta={cuentaAgy} deshabilitado={guardando || validando} />
           <label class="campo">
@@ -341,7 +340,7 @@
             ></textarea>
           </label>
         {:else}
-          {#if agentePrimario === 'codex'}<SelectorCuentaCodex bind:cuentaCodex={cuentaFase} deshabilitado={guardando || validando} />
+          {#if agentePrimario === 'codex'}<SelectorCuentaAgente proveedor="codex" bind:cuenta={cuentaFase} deshabilitado={guardando || validando} />
           {:else if agentePrimario === 'claude'}<SelectorCuentaAgente proveedor="claude" bind:cuenta={cuentaFase} deshabilitado={guardando || validando} />
           {:else}<SelectorCuentaAgente proveedor="agy" bind:cuenta={cuentaFase} deshabilitado={guardando || validando} />{/if}
           <div class="grid-2">

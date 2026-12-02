@@ -15,8 +15,6 @@
   import ModalSeguimiento from './ModalSeguimiento.svelte';
   import {
     descargarArchivo,
-    ETIQUETAS_ESTADO,
-    ETIQUETAS_TIPO,
     parsearComprobante,
     servicioEscucha,
     type AdjuntoEscucha,
@@ -26,6 +24,11 @@
     type ReporteEscucha,
     type TipoReporte,
   } from '$lib/servicios/escucha';
+  import {
+    leerArchivoParaAdjunto,
+    MAX_ADJUNTOS,
+    MAX_BYTES_TOTAL,
+  } from '$lib/servicios/escuchaComun';
 
   // Estados principales de la vista
   let reportes = $state<ReporteEscucha[]>([]);
@@ -68,8 +71,6 @@
   let nuevaDescripcion = $state('');
   let nuevosPasos = $state('');
   let nuevoEsperado = $state('');
-  let nuevaVersion = $state('');
-  let nuevaPlataforma = $state('');
   let nuevoNombre = $state('');
   let nuevoEmail = $state('');
   let nuevoConsentimiento = $state(false);
@@ -298,19 +299,6 @@
     }
   }
 
-  function leerArchivoBase64(f: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const resultado = typeof reader.result === 'string' ? reader.result : '';
-        resolve(resultado.split(',')[1] || '');
-      };
-      reader.onerror = () => reject(new Error(`No se pudo leer el archivo ${f.name}.`));
-      reader.onabort = () => reject(new Error(`Lectura cancelada para ${f.name}.`));
-      reader.readAsDataURL(f);
-    });
-  }
-
   // Carga de adjuntos en formulario nuevo
   async function alSeleccionarArchivos(e: Event) {
     const input = e.target as HTMLInputElement;
@@ -318,7 +306,7 @@
     if (!files || files.length === 0 || cargandoArchivos) return;
 
     const lista = Array.from(files);
-    if (nuevosArchivos.length + lista.length > 3) {
+    if (nuevosArchivos.length + lista.length > MAX_ADJUNTOS) {
       nuevoError = 'Se admite un máximo de tres adjuntos por reporte.';
       input.value = '';
       return;
@@ -330,28 +318,21 @@
       const agregados: AdjuntoEscucha[] = [];
       let bytesAcumulados = nuevosArchivos.reduce((acc, a) => acc + a.tamano, 0);
       for (const f of lista) {
-        if (f.size > 3 * 1024 * 1024 || bytesAcumulados + f.size > 3 * 1024 * 1024) {
+        if (f.size > MAX_BYTES_TOTAL || bytesAcumulados + f.size > MAX_BYTES_TOTAL) {
           nuevoError = `El archivo ${f.name} excede el límite de 3 MiB.`;
           continue;
         }
-        const mime = /\.(txt|log)$/i.test(f.name) ? 'text/plain' : f.type;
-        if (!['image/png', 'image/jpeg', 'image/webp', 'text/plain'].includes(mime)) {
-          nuevoError = `Tipo no admitido para ${f.name}. Solo PNG, JPEG, WebP y texto/logs.`;
-          continue;
-        }
-        if (nuevosArchivos.length + agregados.length >= 3) {
+        if (nuevosArchivos.length + agregados.length >= MAX_ADJUNTOS) {
           nuevoError = 'Se admite un máximo de tres adjuntos por reporte.';
           break;
         }
-        const b64 = await leerArchivoBase64(f);
-        bytesAcumulados += f.size;
-        agregados.push({
-          id: crypto.randomUUID(),
-          nombre: f.name,
-          mime,
-          datos: b64,
-          tamano: f.size,
-        });
+        try {
+          const adjunto = await leerArchivoParaAdjunto(f);
+          bytesAcumulados += f.size;
+          agregados.push(adjunto);
+        } catch (err) {
+          nuevoError = err instanceof Error ? err.message : `No se pudo leer el archivo ${f.name}.`;
+        }
       }
       if (agregados.length > 0) {
         nuevosArchivos = [...nuevosArchivos, ...agregados];
@@ -391,8 +372,6 @@
           description: nuevaDescripcion,
           steps: nuevosPasos,
           expected: nuevoEsperado,
-          version: nuevaVersion,
-          platform: nuevaPlataforma,
           name: nuevoNombre,
           email: nuevoEmail,
           consent: nuevoConsentimiento,
@@ -411,8 +390,6 @@
       nuevaDescripcion = '';
       nuevosPasos = '';
       nuevoEsperado = '';
-      nuevaVersion = '';
-      nuevaPlataforma = '';
       nuevoNombre = '';
       nuevoEmail = '';
       nuevoConsentimiento = false;

@@ -6,9 +6,9 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
   import { nav, buscarProyecto, chats } from '$lib/estado';
-  import { servicioCuentasCodex, type CuentaCodex, type ServicioCuentasCodex, type ServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
+  import { crearServicioCuentasAgente, type CuentaCodex, type ServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
 
-  let { servicio = servicioCuentasCodex, proveedor = 'Codex', titulo = 'Cuentas de Codex', limitacion = '' }: { servicio?: ServicioCuentasCodex | ServicioCuentasAgente; proveedor?: string; titulo?: string; limitacion?: string } = $props();
+  let { servicio = crearServicioCuentasAgente('codex'), proveedor = 'Codex', titulo = 'Cuentas de Codex', limitacion = '' }: { servicio?: ServicioCuentasAgente; proveedor?: string; titulo?: string; limitacion?: string } = $props();
   let cuentas = $state<CuentaCodex[]>([]);
   let nombre = $state('');
   let ocupado = $state(false);

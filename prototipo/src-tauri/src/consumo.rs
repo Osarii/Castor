@@ -7,7 +7,6 @@ use std::{
     sync::{Mutex, OnceLock},
     time::SystemTime,
 };
-use tauri::Manager;
 
 #[derive(Serialize)]
 pub struct FilaConsumo {
@@ -284,9 +283,7 @@ fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
 
 #[tauri::command]
 pub async fn listar_consumo(app: tauri::AppHandle) -> Result<ListadoConsumo, String> {
-    let dir = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
-        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
+    let dir = crate::rutas_datos::directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         for _ in 0..20 {
             match listar(&dir) {

@@ -19,15 +19,7 @@ pub async fn objetivos(
     datos: Value,
 ) -> Result<Value, String> {
     validar_confirmacion(&accion, &datos)?;
-    let data_dir = std::env::var_os("ORCHESTOR_DATA_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
-        .unwrap_or_else(|| {
-            app.path()
-                .app_data_dir()
-                .unwrap_or_else(|_| PathBuf::from("/tmp/castor"))
-                .join("fiber")
-        });
+    let data_dir = crate::rutas_datos::directorio_datos_o_temporal(&app);
 
     let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> =
         Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()));
@@ -203,9 +195,7 @@ pub async fn fase_evidencia(
     momento: Option<String>,
     incluir_capturas: Option<bool>,
 ) -> Result<Value, String> {
-    let dir = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
-        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
+    let dir = crate::rutas_datos::directorio_datos(&app)?;
     let design_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("design-mode");
     let cargar_capturas = incluir_capturas.unwrap_or(false) || capture_id.is_some();
     tauri::async_runtime::spawn_blocking(move || {

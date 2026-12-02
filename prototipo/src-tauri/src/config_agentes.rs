@@ -1,14 +1,9 @@
 use std::path::Path;
-use tauri::Manager;
 
 const AJUSTE: &str = "permitir_llavero_claude.json";
 const CONCURRENCIA: &str = "concurrencia_fases.json";
 
-fn directorio_datos(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(std::env::var_os("ORCHESTOR_DATA_DIR").map(Into::into)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(Into::into))
-        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber")))
-}
+use crate::rutas_datos::directorio_datos;
 
 #[tauri::command]
 pub fn claude_llavero(app: tauri::AppHandle) -> Result<bool, String> {

@@ -13,7 +13,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 pub struct AgentRun {
     pub id: String,
     pub operation_id: String,
@@ -60,11 +60,7 @@ pub fn start(
     manifest.project.id = project.into();
     validar_manifiesto(&manifest)?;
     let _turno = crate::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-    let data_dir = match std::env::var_os("ORCHESTOR_DATA_DIR")
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR")) {
-        Some(dir) => PathBuf::from(dir),
-        None => app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"),
-    };
+    let data_dir = crate::rutas_datos::directorio_datos(&app)?;
     let id = uuid::Uuid::new_v4().to_string();
     let reserva = crate::objetivos::despacho::misiones()
         .reservar_en_almacen(project, &data_dir, &id)?;

@@ -29,6 +29,7 @@ mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
+mod rutas_datos;
 mod preparacion;
 mod terminal;
 mod inspector;
@@ -74,10 +75,7 @@ pub fn run() {
                         .build(),
                 )?;
             }
-            let data_dir = std::env::var_os("ORCHESTOR_DATA_DIR")
-                .map(std::path::PathBuf::from)
-                .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(std::path::PathBuf::from))
-                .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/tmp/castor")).join("fiber"));
+            let data_dir = rutas_datos::directorio_datos_o_temporal(app.handle());
             objetivos::iniciar_recuperacion(data_dir);
             quimera::servidor::iniciar(app.handle().clone());
             quimera::comandos::iniciar_latido(app.handle().clone());
@@ -105,12 +103,6 @@ pub fn run() {
             skills::skills_abrir_repositorio,
             secretos::secretos,
             internet::internet_browser,
-            cuentas_codex::cuentas_codex_listar,
-            cuentas_codex::cuentas_codex_crear,
-            cuentas_codex::cuentas_codex_iniciar_sesion,
-            cuentas_codex::cuentas_codex_estado,
-            cuentas_codex::cuentas_codex_eliminar,
-            cuentas_codex::cuentas_codex_elegir,
             cuentas_codex::cuentas_agente_listar,
             cuentas_codex::cuentas_agente_crear,
             cuentas_codex::cuentas_agente_estado,

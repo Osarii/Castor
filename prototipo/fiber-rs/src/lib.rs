@@ -54,6 +54,7 @@ pub mod fases_integracion;
 pub mod fases_reconciliar;
 pub mod objetivo_validacion;
 pub mod cuentas_agente;
+pub mod despacho_real;
 pub mod mcp;
 
 mod permisos_proceso;

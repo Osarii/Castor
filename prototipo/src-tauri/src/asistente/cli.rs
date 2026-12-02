@@ -3,7 +3,6 @@ use crate::asistente_proceso::ejecutar;
 use fiber_rs::{cuentas_agente::{AlmacenCuentas, Proveedor, PREDETERMINADA}, objetivo_proveedores::resolver_binario};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, process::Command, sync::{Arc, Mutex, atomic::AtomicBool}, time::Duration};
-use tauri::Manager;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -27,8 +26,8 @@ impl Drop for Carpeta { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&se
 pub(super) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) -> Result<Command, String> {
     let bin = resolver_binario(ia.nombre(), None).ok_or("Claude Code no está instalado. Instálalo por separado y vuelve a comprobar.")?;
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
-    let data = std::env::var_os("ORCHESTOR_DATA_DIR").or_else(|| std::env::var_os("CASTOR_DATA_DIR")).map(PathBuf::from)
-        .unwrap_or(app.path().app_data_dir().map_err(|_| "No se pudo localizar la configuración de Quimera")?.join("fiber"));
+    let data = crate::rutas_datos::directorio_datos(app)
+        .map_err(|_| "No se pudo localizar la configuración de Quimera".to_string())?;
     let store = AlmacenCuentas::para(&data, &PathBuf::from(home), ia.proveedor());
     let cuenta = match cuenta { Some(cuenta) => cuenta, None => store.elegida().map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?.unwrap_or(PREDETERMINADA.into()) };
     let ruta = store.ruta(&cuenta).map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?;

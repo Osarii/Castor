@@ -3,15 +3,36 @@ import { esConsultor, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte'
 // adjuntos validados en Rust y creación de trabajos para Fiber.
 import { supabase } from '$lib/supabase';
 import { invoke } from '@tauri-apps/api/core';
+import {
+  consultarSeguimientoRpc,
+  crearBlobDescarga,
+  descargarArchivo,
+  ETIQUETAS_ESTADO,
+  ETIQUETAS_TIPO,
+  MAX_ADJUNTOS,
+  MAX_BYTES_TOTAL,
+  MIMES_PERMITIDOS,
+  parsearComprobante,
+  type ComprobanteSeguimiento,
+  type EstadoReporte,
+  type HistorialEstado,
+  type ReporteSeguimientoPublico,
+  type TipoReporte,
+} from './escuchaComun';
 
-export type TipoReporte = 'bug' | 'recomendacion' | 'experiencia';
-export type EstadoReporte = 'nuevo' | 'en_revision' | 'planificado' | 'resuelto' | 'cerrado';
+export {
+  crearBlobDescarga,
+  descargarArchivo,
+  ETIQUETAS_ESTADO,
+  ETIQUETAS_TIPO,
+  parsearComprobante,
+  type ComprobanteSeguimiento,
+  type EstadoReporte,
+  type HistorialEstado,
+  type TipoReporte,
+};
+
 export type PrioridadReporte = 'baja' | 'media' | 'alta';
-
-export interface HistorialEstado {
-  status: EstadoReporte;
-  at: string;
-}
 
 export interface PropuestaMisionFiber {
   schema: string;
@@ -68,25 +89,6 @@ export interface AuditoriaEscucha {
   creado: string;
 }
 
-export interface ComprobanteSeguimiento {
-  id: string;
-  tracking_token: string;
-}
-
-export const ETIQUETAS_ESTADO: Record<EstadoReporte, string> = {
-  nuevo: 'Nuevo',
-  en_revision: 'En revisión',
-  planificado: 'Planificado',
-  resuelto: 'Resuelto',
-  cerrado: 'Cerrado',
-};
-
-export const ETIQUETAS_TIPO: Record<TipoReporte, string> = {
-  bug: 'Error de software',
-  recomendacion: 'Idea o mejora',
-  experiencia: 'Experiencia de uso',
-};
-
 export const ETIQUETAS_ACCIONES: Record<string, string> = {
   create_report: 'Reporte registrado',
   triage_report: 'Seguimiento actualizado',
@@ -134,10 +136,10 @@ export async function generarClave(): Promise<{ token: string; hash: string }> {
 /** Valida los adjuntos mediante el analizador de seguridad en Rust. */
 export async function validarAdjuntos(adjuntos: AdjuntoEscucha[]): Promise<AdjuntoEscucha[]> {
   if (adjuntos.length === 0) return [];
-  if (adjuntos.length > 3) throw new Error('Se admite un máximo de tres adjuntos por reporte.');
+  if (adjuntos.length > MAX_ADJUNTOS) throw new Error('Se admite un máximo de tres adjuntos por reporte.');
 
   const total = adjuntos.reduce((acc, a) => acc + (a.tamano || 0), 0);
-  if (total > 3 * 1024 * 1024) throw new Error('Los adjuntos no deben exceder 3 MiB en total.');
+  if (total > MAX_BYTES_TOTAL) throw new Error('Los adjuntos no deben exceder 3 MiB en total.');
 
   if (esEntornoTauri()) {
     const validados = await invoke<Array<{
@@ -166,7 +168,7 @@ export async function validarAdjuntos(adjuntos: AdjuntoEscucha[]): Promise<Adjun
 
   // Fallback para pruebas unitarias / navegador
   for (const a of adjuntos) {
-    if (!['image/png', 'image/jpeg', 'image/webp', 'text/plain'].includes(a.mime)) {
+    if (!MIMES_PERMITIDOS.includes(a.mime)) {
       throw new Error(`Tipo de archivo no admitido: ${a.mime}`);
     }
     if (a.nombre.includes('/') || a.nombre.includes('\\')) {
@@ -211,25 +213,6 @@ export async function prepararPropuestaMision(
   };
 }
 
-/** Parsea el archivo JSON de un comprobante de seguimiento. */
-export function parsearComprobante(texto: string): ComprobanteSeguimiento {
-  if (new TextEncoder().encode(texto).length > 4096) {
-    throw new Error('El comprobante es demasiado grande.');
-  }
-  let data: Record<string, unknown>;
-  try {
-    data = JSON.parse(texto);
-  } catch {
-    throw new Error('El comprobante no es un archivo JSON válido.');
-  }
-  const id = typeof data?.id === 'string' ? data.id : '';
-  const token = typeof data?.tracking_token === 'string' ? data.tracking_token : '';
-  if (!/^[a-f0-9-]{36}$/i.test(id) || !/^[a-f0-9]{64}$/i.test(token)) {
-    throw new Error('El comprobante no contiene una referencia y una clave válidas.');
-  }
-  return { id, tracking_token: token };
-}
-
 /** Decodifica una cadena base64 a sus bytes originales sin recodificar en UTF-8. */
 export function decodificarBase64(base64: string): Uint8Array<ArrayBuffer> {
   try {
@@ -242,31 +225,6 @@ export function decodificarBase64(base64: string): Uint8Array<ArrayBuffer> {
   } catch {
     throw new Error('El contenido base64 del archivo adjunto no es válido.');
   }
-}
-
-/** Construye un Blob preservando bytes binarios o serializando objetos como JSON. */
-export function crearBlobDescarga(datos: unknown, mime = 'application/json'): Blob {
-  const contenido: BlobPart =
-    datos instanceof Uint8Array
-      ? new Uint8Array(datos)
-      : datos instanceof ArrayBuffer || datos instanceof Blob || typeof datos === 'string'
-        ? datos
-        : JSON.stringify(datos, null, 2);
-  return new Blob([contenido], { type: mime });
-}
-
-/** Descarga un archivo binario, de texto o JSON en el equipo. */
-export function descargarArchivo(nombre: string, datos: unknown, mime = 'application/json'): void {
-  if (typeof window === 'undefined') return;
-  const blob = crearBlobDescarga(datos, mime);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ---------------------------------------------------------------------------
@@ -576,37 +534,8 @@ export const servicioEscucha = {
   async consultarSeguimientoPublico(
     id: string,
     token: string,
-  ): Promise<{
-    id: string;
-    title: string;
-    kind: TipoReporte;
-    status: EstadoReporte;
-    history: HistorialEstado[];
-    creado: string;
-    actualizado: string;
-  }> {
-    const db = obtenerCliente();
-    const { data, error } = await db.rpc('consultar_seguimiento_escucha', {
-      p_reporte_id: id,
-      p_clave: token.trim(),
-    });
-
-    if (error) throw new Error(error.message || 'No se pudo consultar el seguimiento.');
-
-    const fila = Array.isArray(data) ? data[0] : data;
-    if (!fila) {
-      throw new Error('Comprobante no encontrado o clave privada incorrecta.');
-    }
-
-    return {
-      id: fila.id,
-      title: fila.title,
-      kind: fila.kind,
-      status: fila.status,
-      history: Array.isArray(fila.history) ? fila.history : [],
-      creado: fila.creado,
-      actualizado: fila.actualizado,
-    };
+  ): Promise<ReporteSeguimientoPublico> {
+    return consultarSeguimientoRpc(obtenerCliente(), id, token);
   },
 
   /** Lista la auditoría de acciones del FDE. */

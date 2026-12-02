@@ -15,7 +15,6 @@ use fiber_rs::{
     security::generar_codigo_operador,
 };
 use serde_json::{Value, json};
-use tauri::Manager;
 
 pub struct Fiber {
     estado: Arc<Mutex<EstadoApi>>,
@@ -97,9 +96,7 @@ fn aplicar_plantilla(
 }
 
 pub fn iniciar(app: &tauri::AppHandle) -> Result<Fiber, String> {
-    let data_dir = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
-        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
+    let data_dir = crate::rutas_datos::directorio_datos(app)?;
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
     let (addr, listener) = enlazar_loopback(0)?;
     let estado = crear_estado_api(

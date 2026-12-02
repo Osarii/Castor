@@ -2,8 +2,7 @@
 use fiber_rs::chat::{clasificar, plan_por_fases, ContextoChat, Intencion};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::Arc};
-use tauri::Manager;
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub struct EntradaChat {
@@ -74,15 +73,7 @@ pub async fn chat_quimera(
         };
         return Ok(json!({"intencion":nombre,"respuesta":respuesta,"plan":null,"objetivo_id":id}));
     }
-    let data_dir = std::env::var_os("ORCHESTOR_DATA_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
-        .unwrap_or_else(|| {
-            app.path()
-                .app_data_dir()
-                .unwrap_or_else(|_| PathBuf::from("/tmp/castor"))
-                .join("fiber")
-        });
+    let data_dir = crate::rutas_datos::directorio_datos_o_temporal(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = super::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
         let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = Arc::new(super::objetivos::despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()));

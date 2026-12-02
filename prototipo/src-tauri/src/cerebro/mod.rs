@@ -4,10 +4,8 @@ mod seguridad;
 mod cupos;
 #[tauri::command]
 pub async fn cerebro(app: tauri::AppHandle, accion: String, datos: Value) -> Result<Value, String> {
-    use tauri::Manager;
-    let data = std::env::var_os("ORCHESTOR_DATA_DIR").or_else(|| std::env::var_os("CASTOR_DATA_DIR"))
-        .map(std::path::PathBuf::from)
-        .unwrap_or(app.path().app_data_dir().map_err(|e| format!("CEREBRO_DATOS: {e}"))?.join("fiber"))
+    let data = crate::rutas_datos::directorio_datos(&app)
+        .map_err(|e| format!("CEREBRO_DATOS: {e}"))?
         .join("cerebro");
     if accion == "seguridad_consultar" { return seguridad::consultar(data, datos).await; }
     if matches!(accion.as_str(), "cupos_cuenta" | "cupos_consultar") { return cupos::ejecutar(app, data, accion, datos).await; }

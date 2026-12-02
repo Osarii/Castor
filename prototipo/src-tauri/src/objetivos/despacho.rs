@@ -32,22 +32,15 @@ impl EjecutorPorManifiesto {
     pub(crate) fn nuevo(data_dir: PathBuf) -> Self { Self { data_dir } }
 
     pub(crate) fn entorno(&self) -> HashMap<String, String> {
-        let mut entorno: HashMap<String, String> = std::env::vars().collect();
-        entorno.entry("ORCHESTOR_DATA_DIR".into())
-            .or_insert_with(|| self.data_dir.to_string_lossy().into_owned());
-        if crate::config_agentes::permitir_llavero_claude(&self.data_dir).unwrap_or(false) {
-            entorno.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
-        }
-        entorno
+        fiber_rs::despacho_real::entorno_base(&self.data_dir, false)
     }
 }
 
 impl EjecutorMision for EjecutorPorManifiesto {
     fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], _: &Path) -> Result<EvidenciaCorrida, String> {
         let mut entorno = self.entorno();
-        for (clave, id) in [("CASTOR_CUENTA_CODEX", cuentas[0]), ("CASTOR_CUENTA_CLAUDE", cuentas[1]), ("CASTOR_CUENTA_AGY", cuentas[2])] { if let Some(id) = id { entorno.insert(clave.into(), id.into()); } }
-        let ejecutor = fiber_rs::agents::ejecutor_desde_env(manifiesto.clone(), &entorno)?;
-        ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelar)
+        fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, cuentas);
+        fiber_rs::despacho_real::ejecutar_manifiesto_real(manifiesto.clone(), run_id, cancelar, &entorno)
     }
 
     fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
@@ -144,7 +137,7 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
         return Err("La ejecución anterior quedó incierta; revise el objetivo antes de continuar. No se repetirá automáticamente.".into());
     }
     let mut entorno = EjecutorPorManifiesto::nuevo(data.to_path_buf()).entorno();
-    for (clave, id) in [("CASTOR_CUENTA_CODEX", objetivo.cuenta_codex.as_ref()), ("CASTOR_CUENTA_CLAUDE", objetivo.cuenta_claude.as_ref()), ("CASTOR_CUENTA_AGY", objetivo.cuenta_agy.as_ref())] { if let Some(id) = id { entorno.insert(clave.into(), id.clone()); } }
+    fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, [objetivo.cuenta_codex.as_deref(), objetivo.cuenta_claude.as_deref(), objetivo.cuenta_agy.as_deref()]);
     let mut candidato = objetivo.clone();
     candidato.pausado = false;
     let mut hay_lista = false;
@@ -191,14 +184,7 @@ pub fn cancelar_fase(data: &Path, datos: &Value) -> Result<Value, String> {
 fn cancelar_fase_en(misiones: &MisionesActivas, data: &Path, datos: &Value) -> Result<Value, String> {
     let id = datos.get("id").and_then(Value::as_str).ok_or("Falta parámetro 'id'")?;
     let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
-    let objetivo = fiber_rs::objetivos_store::JsonObjetivosStore::obtener_solo_lectura(data, id)?;
-    let tarea = objetivo.tareas.iter().find(|t| t.entrada.id == tid)
-        .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
-    if tarea.estado != fiber_rs::objetivos::EstadoTarea::EnCurso {
-        return Err("Solo se puede cancelar una fase en curso".into());
-    }
-    let run = tarea.mision.clone().ok_or("La fase no tiene misión activa")?;
-    Ok(serde_json::json!({"cancelada": misiones.cancelar(&run), "mision": run, "tarea": tid}))
+    fiber_rs::despacho_real::cancelar_fase_activa(misiones, data, id, tid)
 }
 
 pub fn cancelar_misiones_del_objetivo(objetivo: &Value) {

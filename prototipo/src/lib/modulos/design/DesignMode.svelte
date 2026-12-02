@@ -54,8 +54,7 @@
   >([]);
   let selectorText = $state("");
   let drawPage = $state<Snapshot | null>(null);
-  let engine = $state("cdp"),
-    tab = $state("visual"),
+  let tab = $state("visual"),
     draw = $state(false),
     styles = $state<unknown>(null),
     captures = $state<Capture[]>([]),
@@ -139,7 +138,7 @@
     if (page) page.elements = [...page.elements.filter(old => old.node !== element.node), element];
   }
   async function open(resuming = false) {
-    const loaded = await preview.open(project, repo, engine);
+    const loaded = await preview.open(project, repo, "cdp");
     if (!loaded) return false;
     const { restored } = loaded;
     if (resuming && page && restored.page?.session_id === page.session_id) return true;
@@ -155,7 +154,7 @@
       url = landingUrl(url, landingPath);
     }
     agent = restored.agent ?? { status: "idle" };
-    if (page && engine === "cdp") {
+    if (page) {
       url = page.url;
       viewport = `${page.width}x${page.height}`;
       browserTabs = await command(project, "tabs");
@@ -177,7 +176,7 @@
     url = next.url;
     selected = null;
     candidates = [];
-    if (engine === "cdp") browserTabs = await command(project, "tabs");
+    browserTabs = await command(project, "tabs");
     if (position !== undefined) index = position;
     else {
       history = [...history.slice(0, index + 1), url];
@@ -260,13 +259,11 @@
   }
   async function refresh() {
     if (expired) return navigate(url);
-    if (engine === "cdp") {
-      page = await command<Snapshot>(project, "refresh");
-      selected = null;
-    } else await navigate(url, index);
+    page = await command<Snapshot>(project, "refresh");
+    selected = null;
   }
   async function executeAgent() {
-    const tareaDestino = nav.tarea, context = chats.contextos[project];
+    const context = chats.contextos[project];
     if (!context?.test_command)
       throw new Error(
         "Configura el repositorio, commit base, archivos y comando de pruebas en el chat antes de ejecutar.",
@@ -336,7 +333,6 @@
       nav.pantalla !== "design" ||
       !ready ||
       busy ||
-      engine !== "cdp" ||
       !page ||
       home ||
       draw ||
@@ -362,7 +358,7 @@
       })
       .catch((e) => (error = String(e)))
       .finally(() => (polling = false));
-  }, 1500, () => nav.pantalla === "design" && ready && engine === "cdp" && !!page && !home && !draw && !enabled, false);
+  }, 1500, () => nav.pantalla === "design" && ready && !!page && !home && !draw && !enabled, false);
   sondearVisible(async () => {
     if (!ready || busy || !serverStarted) return;
     const current = project;
@@ -479,7 +475,7 @@
       ><small>Abre la dirección local de tu proyecto.</small>
     </div>{/if}
   <div class="browser-frame">
-  {#if ready && engine === "cdp"}<Pestanas tabs={browserTabs} ocupado={blocked} limite={5} puedeCrear={!!page} puedeCerrar={browserTabs.length > 1}
+  {#if ready}<Pestanas tabs={browserTabs} ocupado={blocked} limite={5} puedeCrear={!!page} puedeCerrar={browserTabs.length > 1}
     alAbrir={id => void run(() => browserAction("tab_switch", { id }))}
     alCerrar={id => void run(() => browserAction("tab_close", { id }))}
     alCrear={() => void run(() => browserAction("tab_new", { url }))} />{/if}
@@ -487,24 +483,13 @@
   <div class="toolbar browser-navigation" hidden={!ready}>
     <button
       aria-label="Atrás"
-      disabled={blocked || (engine === "cdp" ? !page : index <= 0)}
-      onclick={() =>
-        run(() =>
-          engine === "cdp"
-            ? browserAction("history_back")
-            : navigate(history[index - 1], index - 1),
-        )}><Icono nombre="atras" /></button
+      disabled={blocked || !page}
+      onclick={() => run(() => browserAction("history_back"))}><Icono nombre="atras" /></button
     >
     <button
       aria-label="Adelante"
-      disabled={blocked ||
-        (engine === "cdp" ? !page : index >= history.length - 1)}
-      onclick={() =>
-        run(() =>
-          engine === "cdp"
-            ? browserAction("history_forward")
-            : navigate(history[index + 1], index + 1),
-        )}><Icono nombre="sig" /></button
+      disabled={blocked || !page}
+      onclick={() => run(() => browserAction("history_forward"))}><Icono nombre="sig" /></button
     >
     <button
       aria-label="Recargar"
@@ -534,7 +519,7 @@
     <label
       >Tamaño<select
         bind:value={viewport}
-        disabled={blocked || !page || engine !== "cdp"}
+        disabled={blocked || !page}
         onchange={() =>
           run(async () => {
             const [width, height] = viewport.split("x").map(Number);
@@ -667,7 +652,6 @@
       bind:excludedAnnotations
       bind:excludedCaptures
       bind:selectorText
-      {engine}
       bind:drawPage
       bind:draw
       {styles}

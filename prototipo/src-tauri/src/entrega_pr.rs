@@ -1,13 +1,8 @@
-use std::path::PathBuf;
-
 use serde_json::{json, Value};
-use tauri::Manager;
 
 #[tauri::command]
 pub async fn entrega_pr(app: tauri::AppHandle, accion: String, datos: Value) -> Result<Value, String> {
-    let data = std::env::var_os("ORCHESTOR_DATA_DIR").map(PathBuf::from)
-        .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(PathBuf::from))
-        .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
+    let data = crate::rutas_datos::directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let id = datos.get("id").and_then(Value::as_str).ok_or("Falta el objetivo")?;
         if accion == "candidatos" { return Ok(json!(fiber_rs::entrega_pr::candidatos(&data, id)?)); }

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
-  import SelectorCuentaCodex from './SelectorCuentaCodex.svelte';
   import SelectorCuentaAgente from './SelectorCuentaAgente.svelte';
   import {
     AGENTES,
@@ -204,7 +203,7 @@
       {/if}
     </fieldset>
   {/each}
-  {#if Object.entries(roles).some(([rol, agente]) => agente.agente === 'codex' && rol !== 'auditor')}<SelectorCuentaCodex bind:cuentaCodex {deshabilitado} />{/if}
+  {#if Object.entries(roles).some(([rol, agente]) => agente.agente === 'codex' && rol !== 'auditor')}<SelectorCuentaAgente proveedor="codex" bind:cuenta={cuentaCodex} {deshabilitado} />{/if}
   {#if Object.entries(roles).some(([rol, agente]) => agente.agente === 'claude' && rol !== 'auditor')}<SelectorCuentaAgente proveedor="claude" bind:cuenta={cuentaClaude} {deshabilitado} />{/if}
   {#if Object.entries(roles).some(([rol, agente]) => agente.agente === 'antigravity' && rol !== 'auditor')}<SelectorCuentaAgente proveedor="agy" bind:cuenta={cuentaAgy} {deshabilitado} />{/if}
 </div>

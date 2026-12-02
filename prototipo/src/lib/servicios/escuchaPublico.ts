@@ -3,14 +3,37 @@
 // y consulte el avance de su reporte mediante la clave privada y la función RPC de Supabase.
 
 import { supabase } from '$lib/supabase';
+import {
+  consultarSeguimientoRpc,
+  descargarArchivo,
+  ETIQUETAS_ESTADO,
+  ETIQUETAS_TIPO,
+  leerArchivoParaAdjunto,
+  MAX_ADJUNTOS,
+  MAX_BYTES_TOTAL,
+  MIMES_PERMITIDOS,
+  parsearComprobante,
+  type ComprobanteSeguimiento,
+  type EstadoReporte,
+  type HistorialEstado,
+  type ReporteSeguimientoPublico,
+  type TipoReporte,
+} from './escuchaComun';
 
-export type TipoReporte = 'bug' | 'recomendacion' | 'experiencia';
-export type EstadoReporte = 'nuevo' | 'en_revision' | 'planificado' | 'resuelto' | 'cerrado';
-
-export interface HistorialEstado {
-  status: EstadoReporte;
-  at: string;
-}
+export {
+  ETIQUETAS_ESTADO,
+  ETIQUETAS_TIPO,
+  leerArchivoParaAdjunto,
+  MAX_ADJUNTOS,
+  MAX_BYTES_TOTAL,
+  MIMES_PERMITIDOS,
+  parsearComprobante,
+  type ComprobanteSeguimiento,
+  type EstadoReporte,
+  type HistorialEstado,
+  type ReporteSeguimientoPublico,
+  type TipoReporte,
+};
 
 export interface AdjuntoPublicoEntrada {
   id?: string;
@@ -18,11 +41,6 @@ export interface AdjuntoPublicoEntrada {
   mime: string;
   datos: string; // Base64
   tamano: number;
-}
-
-export interface ComprobanteSeguimiento {
-  id: string;
-  tracking_token: string;
 }
 
 export interface DatosReportePublico {
@@ -38,34 +56,6 @@ export interface DatosReportePublico {
   consent?: boolean;
   attachments?: AdjuntoPublicoEntrada[];
 }
-
-export interface ReporteSeguimientoPublico {
-  id: string;
-  title: string;
-  kind: TipoReporte;
-  status: EstadoReporte;
-  history: HistorialEstado[];
-  creado: string;
-  actualizado: string;
-}
-
-export const ETIQUETAS_ESTADO: Record<EstadoReporte, string> = {
-  nuevo: 'Nuevo',
-  en_revision: 'En revisión',
-  planificado: 'Planificado',
-  resuelto: 'Resuelto',
-  cerrado: 'Cerrado',
-};
-
-export const ETIQUETAS_TIPO: Record<TipoReporte, string> = {
-  bug: 'Error de software',
-  recomendacion: 'Idea o mejora',
-  experiencia: 'Experiencia de uso',
-};
-
-export const MIMES_PERMITIDOS = ['image/png', 'image/jpeg', 'image/webp', 'text/plain'];
-export const MAX_ADJUNTOS = 3;
-export const MAX_BYTES_TOTAL = 3 * 1024 * 1024; // 3 MiB
 
 function tieneCaracteresDeControl(s: string): boolean {
   return /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(s);
@@ -164,64 +154,9 @@ export function validarAdjuntosPublicos(adjuntos: AdjuntoPublicoEntrada[]): { va
   return { valido: true };
 }
 
-/** Parsea e inspecciona un archivo de comprobante JSON. */
-export function parsearComprobante(texto: string): ComprobanteSeguimiento {
-  if (new TextEncoder().encode(texto).length > 4096) {
-    throw new Error('El comprobante es demasiado grande.');
-  }
-  let data: Record<string, unknown>;
-  try {
-    data = JSON.parse(texto);
-  } catch {
-    throw new Error('El comprobante no es un archivo JSON válido.');
-  }
-  const id = typeof data?.id === 'string' ? data.id.trim() : '';
-  const token = typeof data?.tracking_token === 'string' ? data.tracking_token.trim() : '';
-  if (!/^[a-f0-9-]{36}$/i.test(id) || !/^[a-f0-9]{64}$/i.test(token)) {
-    throw new Error('El comprobante no contiene una referencia y una clave válidas.');
-  }
-  return { id, tracking_token: token };
-}
-
 /** Descarga el comprobante JSON en el dispositivo del usuario. */
 export function descargarComprobante(comprobante: ComprobanteSeguimiento): void {
-  if (typeof window === 'undefined') return;
-  const contenido = JSON.stringify(comprobante, null, 2);
-  const blob = new Blob([contenido], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `quimera-comprobante-${comprobante.id.slice(0, 8)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** Lee un objeto File del navegador y lo convierte a estructura base64 para adjunto. */
-export async function leerArchivoParaAdjunto(file: File): Promise<AdjuntoPublicoEntrada> {
-  const mime = /\.(txt|log)$/i.test(file.name) ? 'text/plain' : file.type;
-  if (!MIMES_PERMITIDOS.includes(mime)) {
-    throw new Error(`Tipo de archivo no admitido: ${file.name}. Solo PNG, JPEG, WebP y texto UTF-8.`);
-  }
-
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = reader.result as string;
-      const partes = res.split(',');
-      const base64 = partes.length > 1 ? partes[1] : res;
-      resolve({
-        id: crypto.randomUUID(),
-        nombre: file.name,
-        mime,
-        datos: base64,
-        tamano: file.size,
-      });
-    };
-    reader.onerror = () => reject(new Error(`No se pudo leer el archivo ${file.name}.`));
-    reader.readAsDataURL(file);
-  });
+  descargarArchivo(`quimera-comprobante-${comprobante.id.slice(0, 8)}.json`, comprobante);
 }
 
 let clientePersonalizado: unknown = null;
@@ -309,29 +244,11 @@ export const servicioEscuchaPublico = {
       throw new Error('La clave privada de seguimiento debe ser válida.');
     }
 
-    const db = clienteDb();
-    const { data, error } = await db.rpc('consultar_seguimiento_escucha', {
-      p_reporte_id: idLimpio,
-      p_clave: claveLimpia,
-    });
-
-    if (error) {
-      throw new Error(error.message || 'Error al consultar el seguimiento.');
-    }
-
-    const fila = Array.isArray(data) ? data[0] : data;
-    if (!fila || !fila.id) {
-      throw new Error('No se encontró ningún reporte con esa referencia y clave privada.');
-    }
-
-    return {
-      id: fila.id,
-      title: fila.title,
-      kind: fila.kind,
-      status: fila.status,
-      history: Array.isArray(fila.history) ? fila.history : [],
-      creado: fila.creado,
-      actualizado: fila.actualizado,
-    };
+    return consultarSeguimientoRpc(
+      clienteDb(),
+      idLimpio,
+      claveLimpia,
+      'No se encontró ningún reporte con esa referencia y clave privada.',
+    );
   },
 };

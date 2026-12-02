@@ -20,7 +20,8 @@
   type Nota = { id: string; texto: string };
   type Paso = { id: string; texto: string; hecho: boolean };
   // Se conservan las tarjetas de kanban guardadas antes para no perder datos, aunque ya no se muestran.
-  let notas = $state<Nota[]>([]), pasos = $state<Paso[]>([]), kanban = $state<unknown[]>([]);
+  let notas = $state<Nota[]>([]), pasos = $state<Paso[]>([]);
+  let kanban: unknown[] = [];
   let nuevoPaso = $state(''), error = $state(''), continuando = $state(''), modalTarea = $state(false);
   let recuperando = $state('');
   let git = $state<{ rama: string; cambios: number; adelante: number; atras: number } | null>(null);
@@ -46,7 +47,7 @@
   }
   function guardar() {
     cancelarGuardadoPendiente();
-    try { localStorage.setItem(clave, JSON.stringify({ notas: $state.snapshot(notas), pasos: $state.snapshot(pasos), kanban: $state.snapshot(kanban) })); }
+    try { localStorage.setItem(clave, JSON.stringify({ notas: $state.snapshot(notas), pasos: $state.snapshot(pasos), kanban })); }
     catch { error = 'No se pudieron guardar las notas en este equipo.'; }
   }
   function guardarSiPendiente() {

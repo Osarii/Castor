@@ -3,7 +3,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
   import { cuentasElegibles, cuentasFasesParaEnvio, cuentasParaReparto, NOMBRE_PROVEEDOR, proveedorDeAgente, type CuentasPorProveedor } from './cuentasFaseModelo';
-  import { servicioCuentasCodex, crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
+  import { crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
   import {
     planificarFases,
     type AreaFasePrevista,
@@ -40,7 +40,7 @@
     errorCuentas = '';
     cargandoCuentas = true;
     try {
-      const lista = p === 'codex' ? await servicioCuentasCodex.listar() : await crearServicioCuentasAgente(p).listar();
+      const lista = await crearServicioCuentasAgente(p).listar();
       todasCuentas = { ...todasCuentas, [p]: lista };
       // Una cuenta que ya no existe no se envía.
       const validas = new Set(lista.map((c) => c.id));
