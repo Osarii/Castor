@@ -34,9 +34,11 @@ export function crearNavegacion() {
   function actualizarHistorial() { historial.atras = anteriores.length > 0; historial.adelante = siguientes.length > 0; }
   function registrar() { alActivar?.(nav); apilar(anteriores, destino()); siguientes.length = 0; actualizarHistorial(); }
   function restaurar(d: Destino) {
+    if (d.proyecto && d.tarea && alIrTarea?.(d.proyecto, d.tarea, nav)) return false;
     nav.fase = null;
-    if (!(d.proyecto && d.tarea && alIrTarea?.(d.proyecto, d.tarea, nav))) { alActivar?.(nav); Object.assign(nav, d); }
-    nav.menuMovil = false; actualizarHistorial();
+    alActivar?.(nav); Object.assign(nav, d);
+    nav.menuMovil = false;
+    return true;
   }
 
   function alternarMenuMovil() { nav.menuMovil = !nav.menuMovil; }
@@ -104,9 +106,16 @@ export function crearNavegacion() {
   function cerrarProyecto() { irSeccion('proyectos'); }
   function retroceder() {
     if (nav.menuMovil) nav.menuMovil = false;
-    else if (anteriores.length) { apilar(siguientes, destino()); restaurar(anteriores.pop()!); }
+    else if (anteriores.length) {
+      const actual = destino();
+      if (restaurar(anteriores[anteriores.length - 1])) { anteriores.pop(); apilar(siguientes, actual); actualizarHistorial(); }
+    }
   }
-  function avanzar() { if (siguientes.length) { apilar(anteriores, destino()); restaurar(siguientes.pop()!); } }
+  function avanzar() {
+    if (!siguientes.length) return;
+    const actual = destino();
+    if (restaurar(siguientes[siguientes.length - 1])) { siguientes.pop(); apilar(anteriores, actual); actualizarHistorial(); }
+  }
 
   return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, ir, abrirChat, abrirEnLienzo, alternarProyecto, cerrarProyecto, retroceder, avanzar };
 }

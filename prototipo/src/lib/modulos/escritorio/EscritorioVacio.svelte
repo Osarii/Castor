@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { nav, proyectos, irSeccion } from '$lib/estado';
   import { mostrarPrincipal } from '$lib/shell/escritorio.svelte';
+  import { solicitarPaneles } from './barraEstado.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   let tarea = $state(false), fondo = $state(false);
@@ -10,9 +11,6 @@
     mostrarPrincipal(); irSeccion('proyectos');
     if (window.matchMedia('(max-width: 720px)').matches) nav.menuMovil = true; else nav.arbolVisible = true;
     await tick(); document.querySelector<HTMLButtonElement>('[data-recorrido="arbol"] .nombre, [aria-label="Añadir proyecto"]')?.focus();
-  }
-  async function abrirPaneles() {
-    await tick(); document.querySelector<HTMLButtonElement>('.anadir-panel')?.click();
   }
 </script>
 
@@ -23,7 +21,7 @@
   <div class="acciones">
     <button class="principal" onclick={abrirProyectos}><Icono nombre="maletin" />Abrir proyecto</button>
     <button bind:this={origen} disabled={!proyectos.lista.length} title={!proyectos.lista.length ? 'Primero abre o crea un proyecto' : 'Crear una tarea en pausa'} onclick={() => tarea = true}><Icono nombre="mas" />Nueva tarea</button>
-    <button onclick={abrirPaneles}><Icono nombre="ventanas" />Añadir panel</button>
+    <button onclick={solicitarPaneles}><Icono nombre="ventanas" />Añadir panel</button>
   </div>
   <div class="secundarias"><button onclick={mostrarPrincipal}>Recuperar área de trabajo</button><button onclick={() => fondo = !fondo} aria-expanded={fondo}>Cambiar fondo</button></div>
   {#if fondo}<div class="selector">{#await import('$lib/shell/SelectorFondo.svelte') then modulo}<modulo.default />{/await}</div>{/if}

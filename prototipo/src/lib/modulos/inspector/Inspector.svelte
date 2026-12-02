@@ -49,7 +49,7 @@
       <aside aria-label="Exploración del proyecto"><nav aria-label="Vista del inspector"><button class="b" aria-pressed={modo === 'archivos'} onclick={() => cambiar('archivos')}>Archivos</button><button class="b" aria-pressed={modo === 'cambios'} onclick={() => cambiar('cambios')}>Cambios</button></nav>
         {#if modo === 'archivos'}{#key `${repo}:${revision}`}<Carpeta {repo} {elegir} />{/key}
         {:else}
-          <label><input type="checkbox" checked={indice} onchange={e => { indice = e.currentTarget.checked; if (ruta) void elegir(ruta, null); }} /> Ver versión del índice</label>
+          <label><input type="checkbox" checked={indice} onchange={e => { indice = e.currentTarget.checked; if (ruta) void elegir(ruta, lista.find(c => c.ruta === ruta)?.aviso ?? null); }} /> Ver versión del índice</label>
           {#if leyendoCambios}<p role="status">Leyendo cambios…</p>{/if}
           {#if errorCambios}<p transition:suave|global role="alert">{errorCambios}</p>{/if}
           {#each lista as c (c.ruta)}<button class="cambio" onclick={() => elegir(c.ruta, c.aviso)}><code>{c.estado}</code> {c.ruta}{c.aviso ? ' · Protegido' : ''}</button>{/each}

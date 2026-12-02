@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BrowserInputQueue } from "./inputQueue";
+  import { previewPoint } from "./previewGeometry";
   import { onDestroy, onMount } from "svelte";
   import { command, type Snapshot, type Element } from "./service";
   let {
@@ -25,8 +26,9 @@
   } = $props();
   let stage: HTMLDivElement | undefined;
   let space = $state({ width: 0, height: 0 });
+  const validSize = $derived(page.width > 0 && page.height > 0);
   const fittedWidth = $derived(
-    space.width && space.height
+    !validSize ? 0 : space.width > 0 && space.height > 0
       ? Math.min(space.width, (space.height * page.width) / page.height)
       : page.width,
   );
@@ -59,10 +61,7 @@
   });
   function point(e: MouseEvent | PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return {
-      x: ((e.clientX - r.x) * page.width) / r.width,
-      y: ((e.clientY - r.y) * page.height) / r.height,
-    };
+    return previewPoint(page, r, e);
   }
   async function inspect(p: { x: number; y: number }, select = false) {
     if ((inspecting || selecting) && !select) return;
@@ -81,7 +80,7 @@
         if (select) onselect(r.element, r.styles);
       }
     } catch (e) {
-      if (select) onerror(String(e));
+      if (!disposed && select) onerror(String(e));
     } finally {
       inspecting = false;
       if (select) selecting = false;
@@ -92,16 +91,18 @@
       const next = await dispatch<Snapshot>(project, "input", { kind, ...data });
       if (!disposed) onpage(next);
     },
-    (error) => onerror(String(error)),
-    (active) => onactivity(active),
+    (error) => { if (!disposed) onerror(String(error)); },
+    (active) => { if (!disposed) onactivity(active); },
   );
   function input(kind: string, data: Record<string, unknown>) {
     queue.push(kind, data);
   }
   function click(e: MouseEvent) {
-    if (enabled) void inspect(point(e), true);
+    const p = point(e);
+    if (!p) return;
+    if (enabled) void inspect(p, true);
     else {
-      input("click", point(e));
+      input("click", p);
       keyboardCapture?.focus({ preventScroll: true });
     }
   }
@@ -135,8 +136,10 @@
   function wheel(e: WheelEvent) {
     if (!enabled) {
       e.preventDefault();
+      const p = point(e);
+      if (!p) return;
       input("scroll", {
-        ...point(e),
+        ...p,
         delta:
           e.deltaY *
           (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? page.height : 1),
@@ -148,14 +151,15 @@
 <div class="viewport-stage" bind:this={stage}>
   <div
     class="viewport"
-    style={`width:min(100%,${fittedWidth}px);aspect-ratio:${page.width}/${page.height}`}
+    style={`width:min(100%,${fittedWidth}px);aspect-ratio:${validSize ? `${page.width}/${page.height}` : "1/1"}`}
     role="button"
     aria-label="Navegador del proyecto"
     tabindex="0"
     onpointermove={(e) => {
       if (enabled && performance.now() - lastHover > 100) {
         lastHover = performance.now();
-        void inspect(point(e));
+        const p = point(e);
+        if (p) void inspect(p);
       }
     }}
     onpointerleave={() => (hover = null)}
@@ -182,7 +186,7 @@
       alt={page.title}
       draggable="false"
     />
-    {#if enabled && (hover || selected)}{@const element = hover ?? selected!}
+    {#if validSize && enabled && (hover || selected)}{@const element = hover ?? selected!}
       <div
         class="highlight"
         style={`left:${(100 * element.rect.x) / page.width}%;top:${(100 * element.rect.y) / page.height}%;width:${(100 * element.rect.width) / page.width}%;height:${(100 * element.rect.height) / page.height}%`}

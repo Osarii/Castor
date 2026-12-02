@@ -5,6 +5,7 @@
   import { entrarFlotante } from '$lib/modulos/escritorio/flotanteServicio';
   import { alternarBarra, CLAVE_ATENCION, textoVentanas } from '$lib/modulos/escritorio/barraModelo';
   import { cargarBarra, guardarBarra } from '$lib/modulos/escritorio/barraServicio';
+  import { barra } from '$lib/modulos/escritorio/barraEstado.svelte';
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasUI, tareasVisibles, abrirPestanaTarea, irTarea } from '$lib/estado';
@@ -44,6 +45,14 @@
   let lanzador = $state<HTMLDivElement>();
   let menu = $state<HTMLDivElement>();
   let boton = $state<HTMLButtonElement>();
+  $effect(() => {
+    if (!barra.panelesSolicitados) return;
+    desplegada = true;
+    abierto = true;
+    let vigente = true;
+    void tick().then(() => { if (vigente) menu?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus(); });
+    return () => { vigente = false; };
+  });
   async function alternar() {
     abierto = !abierto;
     if (abierto) { await tick(); menu?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus(); }

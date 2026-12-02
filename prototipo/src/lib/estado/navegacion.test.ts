@@ -1,5 +1,31 @@
 import { expect, test } from 'bun:test';
 
+test('delegar Atrás o Adelante conserva la vista y las pilas de origen', async () => {
+  const { crearNavegacion, alNavegarTarea } = await import('./navegacion.svelte');
+  const n = crearNavegacion();
+  n.irTarea('proyecto', 'tarea');
+  n.irSeccion('hoy');
+  try {
+    alNavegarTarea(() => true);
+    n.retroceder();
+    expect(n.nav.seccion).toBe('hoy');
+    expect(n.historial).toEqual({ atras: true, adelante: false });
+    alNavegarTarea(undefined);
+    n.retroceder();
+    expect(n.nav.tarea).toBe('tarea');
+    n.retroceder();
+    alNavegarTarea(() => true);
+    n.avanzar();
+    expect(n.nav.tarea).toBeNull();
+    expect(n.historial).toEqual({ atras: false, adelante: true });
+    alNavegarTarea(undefined);
+    n.avanzar();
+    expect(n.nav.tarea).toBe('tarea');
+    n.avanzar();
+    expect(n.nav.seccion).toBe('hoy');
+  } finally { alNavegarTarea(undefined); }
+});
+
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (value: unknown) => value;
 const { nav, historial, irSeccion, irProyecto, irPestana, retroceder, avanzar } = await import('./navegacion.svelte');
 

@@ -1,7 +1,6 @@
-<script lang="ts">
+<script module lang="ts">
   import { Activity, Bell, Check, CircleCheck, CircleHelp, Clock3, MessageSquare, Globe, Settings, Download, Expand, Eye, FolderKanban, Hand, LibraryBig, LockKeyhole, Menu, Mic, MicOff, Minus, MoreHorizontal, MousePointer2, Network, PanelLeft, Paperclip, Play, Plus, QrCode, RotateCw, Search, Send, ShieldCheck, Smartphone, Sun, Moon, Users, Video, Wifi, X, Zap, ChevronLeft, ChevronRight, Terminal, Monitor, FileCode2, StickyNote, PanelsTopLeft, Grid2X2 } from 'lucide-svelte';
   import type { NombreIcono } from '$lib/iconos';
-  let { nombre, clase = '' }: { nombre: NombreIcono; clase?: string } = $props();
   const mapa: Record<NombreIcono, any> = {
     panel: PanelLeft, cal: Clock3, onda: Activity, libro: LibraryBig, mas: Plus, menos: Minus, buscar: Search, sol: Sun, luna: Moon,
     atras: ChevronLeft, sig: ChevronRight, ajustar: Expand, play: Play, escudo: ShieldCheck, cursor: MousePointer2, mano: Hand,
@@ -11,6 +10,9 @@
     ordenar: MoreHorizontal, wifi: Wifi, usuario: Users, chat: MessageSquare, globo: Globe, ajustes: Settings,
     codigo: FileCode2, notas: StickyNote, ventanas: PanelsTopLeft, mosaico: Grid2X2,
   };
+</script>
+<script lang="ts">
+  let { nombre, clase = '' }: { nombre: NombreIcono; clase?: string } = $props();
   const Icon = $derived(mapa[nombre] ?? CircleHelp);
 </script>
 <Icon class="ic {clase}" size={18} strokeWidth={1.75} aria-hidden="true" />

@@ -67,19 +67,9 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<usize, ContractError> {
     Ok(u32::from_le_bytes(value) as usize)
 }
 fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xffff_ffffu32;
-    for &byte in bytes {
-        let mut x = (crc ^ byte as u32) & 0xff;
-        for _ in 0..8 {
-            x = if x & 1 != 0 {
-                0xedb8_8320 ^ (x >> 1)
-            } else {
-                x >> 1
-            };
-        }
-        crc = (crc >> 8) ^ x;
-    }
-    !crc
+    let mut crc = flate2::Crc::new();
+    crc.update(bytes);
+    crc.sum()
 }
 fn safe_name(name: &str) -> bool {
     !name.is_empty()

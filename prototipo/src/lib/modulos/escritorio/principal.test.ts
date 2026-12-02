@@ -170,7 +170,7 @@ test('las cápsulas conservan superficie cuando el modo sólido quita el reflejo
 
 test('abrir proyectos no deja el menú móvil abierto en escritorio', async () => {
   const vacio = await leer('./EscritorioVacio.svelte');
-  const cuerpo = vacio.split('async function abrirProyectos() {')[1].split('  async function abrirPaneles')[0];
+  const cuerpo = vacio.split('async function abrirProyectos() {')[1].split('</script>')[0];
   const ejecutar = new Function('window', 'nav', 'mostrarPrincipal', 'irSeccion', 'tick', 'document', `return (async () => {${cuerpo.slice(0, cuerpo.lastIndexOf('}')).replace('<HTMLButtonElement>', '')}})()`);
   for (const movil of [false, true]) {
     const nav = { arbolVisible: false, menuMovil: false };

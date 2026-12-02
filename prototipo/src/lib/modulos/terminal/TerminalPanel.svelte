@@ -53,7 +53,7 @@
       <label>Proveedor<select bind:value={proveedor}><option value="">Terminal del proyecto</option><option value="codex">Codex</option><option value="claude">Claude</option></select></label>
       {#if proveedor}<label>Perfil<select bind:value={cuenta} disabled={cargando} required><option value="">{cargando ? 'Cargando perfiles…' : 'Selecciona un perfil'}</option>{#each cuentas as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}</select></label>{/if}
       {#if error}<p role="alert">{error}</p>{/if}
-      <button class="b pri" type="submit" disabled={cargando || !proyectoId || (!!proveedor && !cuenta)}>Abrir terminal</button>
+      <button class="b primario" type="submit" disabled={cargando || !proyectoId || (!!proveedor && !cuenta)}>Abrir terminal</button>
       <p>Cerrar esta ventana termina su proceso. Minimizar conserva la sesión.</p>
     </form>
   {/if}

@@ -135,7 +135,8 @@
   <details use:plegable ontoggle={(e) => { verLlamadas = e.currentTarget.open; }}><summary>Por llamada</summary>
     {#if verLlamadas}
       {#each resumen.llamadasDetalle as { fila, recibo, total, costo }}
-        <div class="fila"><strong>{etiquetas[recibo.agent] ?? recibo.agent} · {roles[recibo.role] ?? recibo.role}</strong>{#if recibo.fecha_ms}<span>{new Date(recibo.fecha_ms).toLocaleString('es')}</span>{/if}<span>{fila.objetivo_titulo ?? 'Corrida directa'}{fila.fase ? ` · ${fila.fase}` : ''}</span>{#if recibo.modelo}<span>{recibo.modelo}</span>{/if}{#if costo.disponible}<span>USD {costo.valor.toFixed(4)}</span>{/if}{#if detalle(total)}<p>{detalle(total)}</p>{/if}
+        {@const textoDetalle = detalle(total)}
+        <div class="fila"><strong>{etiquetas[recibo.agent] ?? recibo.agent} · {roles[recibo.role] ?? recibo.role}</strong>{#if recibo.fecha_ms}<span>{new Date(recibo.fecha_ms).toLocaleString('es')}</span>{/if}<span>{fila.objetivo_titulo ?? 'Corrida directa'}{fila.fase ? ` · ${fila.fase}` : ''}</span>{#if recibo.modelo}<span>{recibo.modelo}</span>{/if}{#if costo.disponible}<span>USD {costo.valor.toFixed(4)}</span>{/if}{#if textoDetalle}<p>{textoDetalle}</p>{/if}
         {#if !recibo.uso && recibo.exit_code && recibo.exit_code !== 0}<p>La llamada terminó con error.</p>{/if}</div>
       {/each}
     {/if}

@@ -27,20 +27,25 @@ function alCambiarVisibilidad() {
   void leerProgreso(++generacion);
 }
 
-async function leerProgreso(version: number) {
+async function leerProgreso(version: number, reintento = 1500) {
   if (oculto()) return;
   try {
     const anterior = fiber.activa;
     const actual = await invoke<CorridaActiva | null>('progreso_fiber');
     if (version !== generacion) return;
     fiber.activa = actual;
+    fiber.error = null;
     if (actual?.status === 'RUNNING') {
       if (!oculto()) temporizador = setTimeout(() => void leerProgreso(version), 1500);
     } else if (anterior?.status === 'RUNNING' || actual) {
       await cargarCorridas();
     }
   } catch (e) {
-    if (version === generacion) fiber.error = e instanceof Error ? e.message : String(e);
+    if (version !== generacion) return;
+    fiber.error = e instanceof Error ? e.message : String(e);
+    if (seguidores && !oculto()) {
+      temporizador = setTimeout(() => void leerProgreso(version, Math.min(reintento * 2, 30000)), reintento);
+    }
   }
 }
 
