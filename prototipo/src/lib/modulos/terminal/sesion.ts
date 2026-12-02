@@ -1,9 +1,17 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { sinSolapar, sondear } from '$lib/util/sondeo';
 import { conPlazo } from '$lib/util/conPlazo';
 import * as servicio from './servicio';
+import type { SalidaTerminal } from './servicio';
 import { gestoHumano, entradaPermitida, type SolicitudTerminal, type TerminalAbierta } from './modelo';
+
+function decodificarBase64(b64: string): Uint8Array {
+  if (!b64) return new Uint8Array(0);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
 
 export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal, eventos: {
   alAbrir: (sesion: TerminalAbierta) => void;
@@ -15,10 +23,10 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
   let composicion = '';
   let esperaComposicion: ReturnType<typeof setTimeout>;
   let id = '';
-  let detenerSondeo = () => {};
   let visible = false, finalizada = false;
   let raf = 0;
   let cola = Promise.resolve();
+  let colaSalida = Promise.resolve();
   const term = new Terminal({ scrollback: 500, fontFamily: 'monospace', fontSize: 14, cursorBlink: false, screenReaderMode: true, allowProposedApi: false, theme: {} });
   const fit = new FitAddon();
   try { term.loadAddon(fit); term.open(host); }
@@ -66,42 +74,41 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
     });
   }
   const observer = new ResizeObserver(medir); observer.observe(host);
-  const leerSalida = sinSolapar(async () => {
-    if (destruida || finalizada || !visible) return;
-    try {
-      const salida = await conPlazo(servicio.leer(id), 'La terminal no respondió a la lectura.');
-      if (destruida) return;
-      if (salida.bytes.length) await new Promise<void>(resolve => term.write(new Uint8Array(salida.bytes), resolve));
-      if (destruida) return;
-      if (salida.fin) { finalizada = true; detenerSondeo(); eventos.alFinalizar(); await servicio.cerrar(id); }
-    } catch (e) {
-      fallar(e);
-    }
-  });
+  function recibirSalida(salida: SalidaTerminal) {
+    if (destruida || finalizada) return;
+    colaSalida = colaSalida.then(async () => {
+      if (destruida || finalizada) return;
+      const bytes = decodificarBase64(salida.datos);
+      if (bytes.length) await new Promise<void>(resolve => term.write(bytes, resolve));
+      if (destruida || finalizada) return;
+      if (salida.fin) {
+        finalizada = true;
+        eventos.alFinalizar();
+        if (id) await servicio.cerrar(id);
+      }
+    }).catch(fallar);
+  }
   function fallar(error: unknown) {
     if (destruida || finalizada) return;
-    finalizada = true; detenerSondeo();
+    finalizada = true;
     eventos.alError(String(error)); eventos.alFinalizar();
     if (id) void servicio.cerrar(id).catch(() => {});
   }
   function actualizarVisibilidad(valor: boolean) {
     visible = valor;
-    detenerSondeo();
-    if (visible && id && !finalizada && !destruida) detenerSondeo = sondear(leerSalida, 60);
     if (visible) medir();
   }
-  const apertura = servicio.abrir(solicitud).then(async abierta => {
+  const apertura = servicio.abrir(solicitud, recibirSalida).then(async abierta => {
     id = abierta.id;
     if (destruida || finalizada) { await servicio.cerrar(id); return; }
     eventos.alAbrir(abierta);
     void conPlazo(servicio.redimensionar(id, term.cols, term.rows), 'La terminal no respondió al cambio de tamaño.').catch(fallar);
     medir();
     if (visible) term.focus();
-    actualizarVisibilidad(visible);
   });
   void conPlazo(apertura, 'La terminal tardó demasiado en abrirse.').catch(fallar);
   return { actualizarVisibilidad, destruir() {
-    destruida = true; detenerSondeo(); clearTimeout(esperaComposicion); cancelAnimationFrame(raf);
+    destruida = true; clearTimeout(esperaComposicion); cancelAnimationFrame(raf);
     observer.disconnect(); temas.disconnect(); entrada.dispose();
     for (const nombre of eventosEntrada) host.removeEventListener(nombre, autorizar, true);
     term.dispose();

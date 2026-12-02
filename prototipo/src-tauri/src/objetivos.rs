@@ -43,6 +43,7 @@ pub async fn objetivos(
             return despacho::cancelar_fase(&data_dir, &datos);
         }
         let id = datos.get("id").and_then(Value::as_str).map(str::to_owned);
+        esperar_recuperacion();
         if accion == "continuar" {
             despacho::prevalidar(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?)?;
         }
@@ -129,9 +130,59 @@ mod tests {
         assert!(validar_confirmacion("recuperar_ultima", &json!({"id":"uno","tarea":"fase-1"})).is_err());
         assert!(validar_confirmacion("recuperar_ultima", &json!({"id":"uno","tarea":"fase-1","confirmado":true})).is_ok());
     }
+
+    #[test]
+    fn esperar_recuperacion_coordina_arranque_en_segundo_plano() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        *RECUPERACION.0.lock().unwrap() = true;
+        let fin = FinRecuperacion;
+        let hilo = std::thread::spawn(move || {
+            esperar_recuperacion();
+            tx.send(()).unwrap();
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_millis(30)).is_err());
+        drop(fin);
+        rx.recv_timeout(std::time::Duration::from_secs(1)).expect("debe despertar al terminar la recuperación");
+        hilo.join().unwrap();
+    }
 }
 
 pub(crate) static CERROJO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static RECUPERACION: (std::sync::Mutex<bool>, std::sync::Condvar) =
+    (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+struct FinRecuperacion;
+impl Drop for FinRecuperacion {
+    fn drop(&mut self) {
+        let mut pendiente = RECUPERACION.0.lock().unwrap_or_else(|e| e.into_inner());
+        *pendiente = false;
+        RECUPERACION.1.notify_all();
+    }
+}
+
+pub(crate) fn esperar_recuperacion() {
+    let mut pendiente = RECUPERACION.0.lock().unwrap_or_else(|e| e.into_inner());
+    while *pendiente {
+        pendiente = RECUPERACION.1.wait(pendiente).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+pub(crate) fn iniciar_recuperacion(data_dir: PathBuf) {
+    *RECUPERACION.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _fin = FinRecuperacion;
+        let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let recuperacion = (|| -> Result<(), String> {
+            let mut store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data_dir)?;
+            fiber_rs::objetivo_reinicio::recuperar(&mut store, &data_dir)?;
+            // Después de recuperar los intentos: confirma resultados sin commit y borra worktrees de fase sobrantes.
+            fiber_rs::fases_reconciliar::reconciliar(&mut store, &data_dir).map(|_| ())
+        })();
+        if let Err(error) = recuperacion {
+            eprintln!("No se pudieron recuperar misiones pendientes al arrancar: {error}");
+        }
+    });
+}
 
 fn ruta_fase(dir: &std::path::Path, run_id: &str) -> Result<PathBuf, String> {
     uuid::Uuid::parse_str(run_id).map_err(|_| "ID de corrida inválido".to_string())?;
@@ -150,6 +201,7 @@ pub async fn fase_evidencia(app: tauri::AppHandle, run_id: String, project_id: S
         .unwrap_or(app.path().app_data_dir().map_err(|e| e.to_string())?.join("fiber"));
     let design_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("design-mode");
     tauri::async_runtime::spawn_blocking(move || {
+        esperar_recuperacion();
         let _guard = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
         let path = ruta_fase(&dir, &run_id)?;
         let mut ev: EvidenciaCorrida = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;

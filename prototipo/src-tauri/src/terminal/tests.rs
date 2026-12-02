@@ -112,3 +112,29 @@ fn gravity_no_finge_aislamiento() {
     let mut cmd = CommandBuilder::new("sh");
     assert!(entorno::preparar(&mut cmd, std::iter::empty(), Some(("agy", Path::new("/cuenta"), Path::new("/cli/agy")))).is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn emisor_empuja_salida_en_lotes_y_notifica_fin_sin_sondeo() {
+    let mut cmd = CommandBuilder::new("/bin/sh");
+    cmd.args(["-c", "printf 'HOLA_CANAL\\n'; head -c 25000 /dev/zero | tr '\\0' 'x'; printf '\\nFIN_CANAL\\n'"]);
+    entorno::preparar(&mut cmd, std::env::vars_os(), None).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let sesion = iniciar_con_emisor(cmd, 80, 24, Some(Box::new(move |bytes, fin| tx.send((bytes, fin)).is_ok()))).unwrap();
+    let mut acumulado = Vec::new();
+    let mut vio_fin = false;
+    let inicio = Instant::now();
+    while !vio_fin && inicio.elapsed() < Duration::from_secs(5) {
+        if let Ok((lote, fin)) = rx.recv_timeout(Duration::from_millis(200)) {
+            assert!(lote.len() <= MAX_LOTE, "Cada lote debe respetar MAX_LOTE");
+            acumulado.extend(lote);
+            if fin { vio_fin = true; }
+        }
+    }
+    assert!(vio_fin, "El emisor debe notificar fin al terminar el proceso");
+    let texto = String::from_utf8_lossy(&acumulado);
+    assert!(texto.contains("HOLA_CANAL"));
+    assert!(texto.contains("FIN_CANAL"));
+    assert!(texto.matches('x').count() >= 25000);
+    drop(sesion);
+}

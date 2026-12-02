@@ -19,17 +19,21 @@ pub struct InformeReconciliacion {
     pub carpetas_sobrantes: usize,
 }
 
-fn dueno<'a>(objetivos: &'a [Objetivo], run_id: &str) -> Option<(&'a Objetivo, usize)> {
-    objetivos.iter().find_map(|o| {
+fn dueno(objetivos: &[Objetivo], run_id: &str) -> Option<(usize, usize)> {
+    objetivos.iter().enumerate().find_map(|(oi, o)| {
         o.tareas.iter().position(|t| t.mision.as_deref() == Some(run_id) || t.historial_misiones.iter().any(|m| m == run_id))
-            .map(|i| (o, i))
+            .map(|ti| (oi, ti))
     })
 }
 
 pub fn reconciliar(store: &mut dyn ObjetivosStore, data: &Path) -> Result<InformeReconciliacion, String> {
     let mut informe = InformeReconciliacion::default();
-    for fase in listar_fases(data) {
-        reconciliar_fase(store, data, &fase, &mut informe)?;
+    let fases = listar_fases(data);
+    if !fases.is_empty() {
+        let mut objetivos = store.listar()?;
+        for fase in &fases {
+            reconciliar_fase(store, data, fase, &mut objetivos, &mut informe)?;
+        }
     }
     for carpeta in carpetas_sin_meta(data) {
         if std::fs::remove_dir_all(&carpeta).is_ok() {
@@ -44,19 +48,27 @@ pub fn recuperar_fases_muertas(store: &mut dyn ObjetivosStore, data: &Path) -> R
     for fase in listar_fases(data) {
         if fase.pid.is_none_or(crate::proceso::vivo) { continue; }
         crate::objetivo_reinicio::recuperar_mision(store, data, &fase.run_id)?;
-        reconciliar_fase(store, data, &fase, &mut InformeReconciliacion::default())?;
+        let mut objetivos = store.listar()?;
+        reconciliar_fase(store, data, &fase, &mut objetivos, &mut InformeReconciliacion::default())?;
     }
     Ok(())
 }
 
-fn reconciliar_fase(store: &mut dyn ObjetivosStore, data: &Path, fase: &FaseWorktree, informe: &mut InformeReconciliacion) -> Result<(), String> {
-    let objetivos = store.listar()?;
-    let Some((o, i)) = dueno(&objetivos, &fase.run_id) else {
+fn reconciliar_fase(
+    store: &mut dyn ObjetivosStore,
+    data: &Path,
+    fase: &FaseWorktree,
+    objetivos: &mut [Objetivo],
+    informe: &mut InformeReconciliacion,
+) -> Result<(), String> {
+    let Some((oi, ti)) = dueno(objetivos, &fase.run_id) else {
         fase.eliminar_todo(data);
         informe.eliminadas.push(fase.run_id.clone());
         return Ok(());
     };
-    let t = &o.tareas[i];
+    let o_id = objetivos[oi].id.clone();
+    let t = &objetivos[oi].tareas[ti];
+    let tid = t.entrada.id.clone();
     let es_su_intento = t.mision.as_deref() == Some(fase.run_id.as_str());
     match t.estado {
         EstadoTarea::EnCurso => {}
@@ -64,7 +76,9 @@ fn reconciliar_fase(store: &mut dyn ObjetivosStore, data: &Path, fase: &FaseWork
             fase.eliminar_todo(data);
             informe.eliminadas.push(fase.run_id.clone());
         }
-        EstadoTarea::Verificada if t.rama_fase.is_none() => confirmar_huerfana(store, data, &o.id, &t.entrada.id, fase, informe)?,
+        EstadoTarea::Verificada if t.rama_fase.is_none() => {
+            confirmar_huerfana(store, data, &o_id, &tid, fase, &mut objetivos[oi].tareas[ti], informe)?;
+        }
         EstadoTarea::Verificada => fase.quitar_worktree(),
         _ => {
             fase.eliminar_todo(data);
@@ -76,34 +90,110 @@ fn reconciliar_fase(store: &mut dyn ObjetivosStore, data: &Path, fase: &FaseWork
 
 /// El resultado se verificó pero el proceso murió antes del commit: se confirma ahora o se pide revisión.
 fn confirmar_huerfana(
-    store: &mut dyn ObjetivosStore, data: &Path, objetivo: &str, tid: &str, fase: &FaseWorktree, informe: &mut InformeReconciliacion,
+    store: &mut dyn ObjetivosStore,
+    data: &Path,
+    objetivo: &str,
+    tid: &str,
+    fase: &FaseWorktree,
+    tarea_cache: &mut crate::objetivos::Tarea,
+    informe: &mut InformeReconciliacion,
 ) -> Result<(), String> {
     let commit = if fase.ruta().is_dir() { fase.confirmar(&format!("Fase {tid} ({}) recuperada", fase.run_id)).ok() } else { None };
     match commit {
         Some(sha) => {
             fase.quitar_worktree();
             let rama = fase.rama.clone();
+            let motivo = format!("Resultado recuperado en la rama {rama} a la espera de integración");
             store.cambiar(objetivo, "fase_recuperada", &mut |obj| {
                 if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
                     t.rama_fase = Some(rama.clone());
                     t.commit_fase = Some(sha.clone());
-                    t.motivo = format!("Resultado recuperado en la rama {rama} a la espera de integración");
+                    t.motivo = motivo.clone();
                 }
                 Ok(())
             })?;
+            tarea_cache.rama_fase = Some(rama);
+            tarea_cache.commit_fase = Some(sha);
+            tarea_cache.motivo = motivo;
             informe.confirmadas.push(fase.run_id.clone());
         }
         None => {
             fase.eliminar_todo(data);
+            let motivo = "El worktree de la fase se perdió; revise y vuelva a ejecutarla".to_string();
             store.cambiar(objetivo, "fase_perdida", &mut |obj| {
                 if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
                     t.estado = EstadoTarea::EsperandoAprobacion;
-                    t.motivo = "El worktree de la fase se perdió; revise y vuelva a ejecutarla".into();
+                    t.motivo = motivo.clone();
                 }
                 Ok(())
             })?;
+            tarea_cache.estado = EstadoTarea::EsperandoAprobacion;
+            tarea_cache.motivo = motivo;
             informe.eliminadas.push(fase.run_id.clone());
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct StoreContador {
+        listar_llamadas: AtomicUsize,
+    }
+    impl ObjetivosStore for StoreContador {
+        fn crear(&mut self, _: &Objetivo) -> Result<(), String> { Ok(()) }
+        fn obtener(&self, _: &str) -> Result<Objetivo, String> { Err("no existe".into()) }
+        fn listar(&self) -> Result<Vec<Objetivo>, String> {
+            self.listar_llamadas.fetch_add(1, Ordering::SeqCst);
+            Ok(vec![])
+        }
+        fn cambiar(&mut self, _: &str, _: &str, _: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
+            Err("no implementado".into())
+        }
+        fn cambiar_con_detalle(&mut self, _: &str, _: &str, _: serde_json::Value, _: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
+            Err("no implementado".into())
+        }
+        fn eventos(&self, _: &str) -> Result<serde_json::Value, String> { Ok(serde_json::json!([])) }
+        fn eliminar(&mut self, _: &str) -> Result<(), String> { Ok(()) }
+        fn reporte(&self, _: &str) -> Result<serde_json::Value, String> { Ok(serde_json::json!({})) }
+        fn guardar_plantilla(&mut self, _: &str, _: &Objetivo) -> Result<serde_json::Value, String> { Ok(serde_json::json!({})) }
+        fn listar_plantillas(&self) -> Result<serde_json::Value, String> { Ok(serde_json::json!([])) }
+        fn obtener_plantilla(&self, _: &str) -> Result<crate::objetivos::NuevoObjetivo, String> { Err("no implementado".into()) }
+    }
+
+    #[test]
+    fn reconciliar_lee_objetivos_una_sola_vez_fuera_del_bucle() {
+        let dir = std::env::temp_dir().join(format!("fiber-reconciliar-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("fases-meta")).unwrap();
+        let mut store = StoreContador { listar_llamadas: AtomicUsize::new(0) };
+
+        // Sin fases: no debe leer el almacén en absoluto.
+        reconciliar(&mut store, &dir).unwrap();
+        assert_eq!(store.listar_llamadas.load(Ordering::SeqCst), 0);
+
+        // Con múltiples fases huérfanas: debe llamar a listar() una sola vez.
+        for _ in 0..3 {
+            let id = uuid::Uuid::new_v4().to_string();
+            let meta = FaseWorktree {
+                run_id: id.clone(),
+                repo: dir.to_string_lossy().into_owned(),
+                ruta: dir.join("fases-worktrees").join(&id).to_string_lossy().into_owned(),
+                rama: format!("castor/fase/{id}"),
+                base_commit: "0000000000000000000000000000000000000000".into(),
+                pid: None,
+            };
+            std::fs::write(
+                dir.join("fases-meta").join(format!("{id}.json")),
+                serde_json::to_vec(&meta).unwrap(),
+            ).unwrap();
+        }
+        let informe = reconciliar(&mut store, &dir).unwrap();
+        assert_eq!(store.listar_llamadas.load(Ordering::SeqCst), 1);
+        assert_eq!(informe.eliminadas.len(), 3);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

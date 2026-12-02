@@ -49,25 +49,23 @@ function prepararEntorno() {
   } };
 }
 
-test('entrada humana, pausa sin solapar y cierre de la sesión', async () => {
-  const { doc, pintar, restaurar } = prepararEntorno();
+test('entrada humana, salida por canal base64 y cierre de la sesión sin sondeo', async () => {
+  const { pintar, restaurar } = prepararEntorno();
   pintados.length = 0; mediciones = 0;
-  let lecturas = 0, cierres = 0, abiertas = 0, finalizadas = 0;
-  let resolver: ((salida: { bytes: number[]; fin: boolean }) => void) | undefined;
+  let cierres = 0, abiertas = 0, finalizadas = 0;
+  let emitirSalida: ((salida: servicioTerminal.SalidaTerminal) => void) | undefined;
   const errores: string[] = [];
   const entradas: string[] = [];
   const servicio = {
-    abrir: async () => ({ id: 'sesion', titulo: 'Terminal', carpeta: '/proyecto', cli: null }),
-    leer: async () => {
-      lecturas++;
-      return new Promise<{ bytes: number[]; fin: boolean }>(resolve => { resolver = resolve; });
+    abrir: async (_solicitud: unknown, alSalida: (salida: servicioTerminal.SalidaTerminal) => void) => {
+      emitirSalida = alSalida;
+      return { id: 'sesion', titulo: 'Terminal', carpeta: '/proyecto', cli: null };
     },
     cerrar: async () => { cierres++; },
     escribir: async (_id: string, texto: string) => { entradas.push(texto); }, redimensionar: async () => {},
   };
   const espias = [
     spyOn(servicioTerminal, 'abrir').mockImplementation(servicio.abrir),
-    spyOn(servicioTerminal, 'leer').mockImplementation(servicio.leer),
     spyOn(servicioTerminal, 'cerrar').mockImplementation(servicio.cerrar),
     spyOn(servicioTerminal, 'escribir').mockImplementation(servicio.escribir),
     spyOn(servicioTerminal, 'redimensionar').mockImplementation(servicio.redimensionar),
@@ -81,7 +79,7 @@ test('entrada humana, pausa sin solapar y cierre de la sesión', async () => {
     });
   try {
     await Bun.sleep(10);
-    expect(abiertas).toBe(1); expect(lecturas).toBe(0);
+    expect(abiertas).toBe(1);
     pintar(); expect(mediciones).toBe(0);
     const evento = { isTrusted: true, type: 'keydown', eventPhase: Event.AT_TARGET as number };
     capturas.get('keydown')!(evento as Event);
@@ -99,31 +97,20 @@ test('entrada humana, pausa sin solapar y cierre de la sesión', async () => {
     host.clientWidth = 0; pintar(); expect(mediciones).toBe(0);
     host.clientWidth = 100; sesion.actualizarVisibilidad(true); pintar();
     await Bun.sleep(10);
-    expect(lecturas).toBe(1);
     expect(mediciones).toBe(1);
-    expect(espias[4]).toHaveBeenCalledWith('sesion', 100, 30);
-    sesion.actualizarVisibilidad(false);
-    sesion.actualizarVisibilidad(true);
+    expect(espias[3]).toHaveBeenCalledWith('sesion', 100, 30);
+    emitirSalida!({ datos: btoa('A'), fin: false });
+    emitirSalida!({ datos: btoa('BC'), fin: false });
     await Bun.sleep(10);
-    expect(lecturas).toBe(1);
-    sesion.actualizarVisibilidad(false);
-    resolver!({ bytes: [65], fin: false });
-    await Bun.sleep(80);
-    expect(lecturas).toBe(1); expect(cierres).toBe(0);
-    expect(pintados).toEqual([[65]]);
-    sesion.actualizarVisibilidad(true);
+    expect(cierres).toBe(0);
+    expect(pintados).toEqual([[65], [66, 67]]);
+    emitirSalida!({ datos: '', fin: true });
     await Bun.sleep(10);
-    expect(lecturas).toBe(2);
-    doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange'));
-    resolver!({ bytes: [], fin: false });
-    await Bun.sleep(80);
-    expect(lecturas).toBe(2);
-    doc.hidden = false; doc.dispatchEvent(new Event('visibilitychange'));
+    expect(finalizadas).toBe(1); expect(cierres).toBe(1);
+    // Cualquier salida posterior al fin se ignora.
+    emitirSalida!({ datos: btoa('Z'), fin: false });
     await Bun.sleep(10);
-    expect(lecturas).toBe(3);
-    resolver!({ bytes: [], fin: true });
-    await Bun.sleep(80);
-    expect(finalizadas).toBe(1); expect(cierres).toBe(1); expect(lecturas).toBe(3);
+    expect(pintados).toEqual([[65], [66, 67]]);
     expect(errores).toEqual([]);
   } finally {
     sesion.destruir();
@@ -138,7 +125,6 @@ test('cada ventana redimensiona y cierra su propia PTY; minimizar conserva la ot
   const abrir = spyOn(servicioTerminal, 'abrir').mockImplementation(async () => ({ id: `pty-${++abiertas}`, titulo: 'Terminal', carpeta: '/proyecto', cli: null }));
   const cerrar = spyOn(servicioTerminal, 'cerrar').mockResolvedValue();
   const resize = spyOn(servicioTerminal, 'redimensionar').mockResolvedValue();
-  const leer = spyOn(servicioTerminal, 'leer').mockResolvedValue({ bytes: [], fin: false });
   const hosts = [0, 1].map(() => Object.assign(new EventTarget(), { clientWidth: 300, clientHeight: 200 }) as unknown as HTMLDivElement);
   const sesiones = hosts.map((host, i) => montarSesion(host, { clave: `terminal-${i}` }, { alAbrir() {}, alError() {}, alFinalizar() {} }));
   try {
@@ -161,17 +147,20 @@ test('cada ventana redimensiona y cierra su propia PTY; minimizar conserva la ot
     expect(cerrar.mock.calls).toEqual([['pty-2'], ['pty-1']]);
   } finally {
     dimensiones = { cols: 100, rows: 30 };
-    abrir.mockRestore(); cerrar.mockRestore(); resize.mockRestore(); leer.mockRestore(); entorno.restaurar();
+    abrir.mockRestore(); cerrar.mockRestore(); resize.mockRestore(); entorno.restaurar();
   }
 });
 
 test('un fallo de apertura se informa y el siguiente intento abre otra sesión', async () => {
   const { restaurar } = prepararEntorno();
+  let emitirSalida: ((salida: servicioTerminal.SalidaTerminal) => void) | undefined;
   const abrir = spyOn(servicioTerminal, 'abrir').mockRejectedValueOnce(new Error('Permiso denegado'))
-    .mockResolvedValue({ id: 'nueva', titulo: 'Terminal', carpeta: '/proyecto', cli: null });
+    .mockImplementation(async (_s, alSalida) => {
+      emitirSalida = alSalida;
+      return { id: 'nueva', titulo: 'Terminal', carpeta: '/proyecto', cli: null };
+    });
   const cerrar = spyOn(servicioTerminal, 'cerrar').mockResolvedValue();
   const resize = spyOn(servicioTerminal, 'redimensionar').mockResolvedValue();
-  const leer = spyOn(servicioTerminal, 'leer').mockRejectedValue(new Error('Salida no disponible'));
   const errores: string[] = [], abiertas: string[] = [];
   const montar = () => montarSesion(Object.assign(new EventTarget(), { clientWidth: 0, clientHeight: 0 }) as unknown as HTMLDivElement,
     { clave: 'solicitud' }, { alError: e => errores.push(e), alAbrir: s => abiertas.push(s.id), alFinalizar() {} });
@@ -182,11 +171,12 @@ test('un fallo de apertura se informa y el siguiente intento abre otra sesión',
     actual.destruir(); actual = montar();
     await Bun.sleep(5);
     expect(abiertas).toEqual(['nueva']);
-    actual.actualizarVisibilidad(true); await Bun.sleep(5);
-    expect(errores).toEqual(['Error: Permiso denegado', 'Error: Salida no disponible']);
+    emitirSalida!({ datos: '%%%invalido%%%', fin: false });
+    await Bun.sleep(5);
+    expect(errores.length).toBe(2);
     expect(cerrar).toHaveBeenCalledWith('nueva');
   } finally {
-    actual.destruir(); abrir.mockRestore(); cerrar.mockRestore(); resize.mockRestore(); leer.mockRestore(); restaurar();
+    actual.destruir(); abrir.mockRestore(); cerrar.mockRestore(); resize.mockRestore(); restaurar();
   }
 });
 

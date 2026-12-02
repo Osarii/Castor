@@ -80,15 +80,7 @@ pub fn run() {
                 .map(std::path::PathBuf::from)
                 .or_else(|| std::env::var_os("CASTOR_DATA_DIR").map(std::path::PathBuf::from))
                 .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/tmp/castor")).join("fiber"));
-            let recuperacion = (|| -> Result<(), String> {
-                let mut store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data_dir)?;
-                fiber_rs::objetivo_reinicio::recuperar(&mut store, &data_dir)?;
-                // Después de recuperar los intentos: confirma resultados sin commit y borra worktrees de fase sobrantes.
-                fiber_rs::fases_reconciliar::reconciliar(&mut store, &data_dir).map(|_| ())
-            })();
-            if let Err(error) = recuperacion {
-                eprintln!("No se pudieron recuperar misiones pendientes al arrancar: {error}");
-            }
+            objetivos::iniciar_recuperacion(data_dir);
             quimera::comandos::iniciar_latido(app.handle().clone());
             quimera::servidor::iniciar(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
@@ -101,7 +93,6 @@ pub fn run() {
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             terminal::terminal_abrir,
-            terminal::terminal_leer,
             terminal::terminal_escribir,
             terminal::terminal_redimensionar,
             terminal::terminal_cerrar,

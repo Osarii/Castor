@@ -1,12 +1,13 @@
 mod entorno;
 mod procesos;
 mod sesion;
-use sesion::{Sesion, iniciar, tamano};
+use sesion::{Sesion, iniciar_con_emisor, tamano};
 #[cfg(test)]
-use sesion::MAX_SALIDA;
+use sesion::{MAX_LOTE, MAX_SALIDA, iniciar};
 #[cfg(test)]
 mod tests;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use portable_pty::CommandBuilder;
 use serde::Serialize;
 use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex}};
@@ -20,8 +21,17 @@ impl Terminales {
 
 #[derive(Serialize)]
 pub struct Abierta { id: String, titulo: String, carpeta: String, cli: Option<String> }
+#[derive(Serialize, Clone)]
+pub struct SalidaTerminal { datos: String, fin: bool }
 #[tauri::command]
-pub async fn terminal_abrir(app: tauri::AppHandle, estado: tauri::State<'_, Terminales>, repo: Option<String>, proveedor: Option<String>, cuenta: Option<String>) -> Result<Abierta, String> {
+pub async fn terminal_abrir(
+    app: tauri::AppHandle,
+    estado: tauri::State<'_, Terminales>,
+    repo: Option<String>,
+    proveedor: Option<String>,
+    cuenta: Option<String>,
+    canal: tauri::ipc::Channel<SalidaTerminal>,
+) -> Result<Abierta, String> {
     let estado = estado.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         if cfg!(target_os = "android") || cfg!(target_os = "ios") { return Err("La terminal requiere Quimera de escritorio.".into()); }
@@ -51,25 +61,17 @@ pub async fn terminal_abrir(app: tauri::AppHandle, estado: tauri::State<'_, Term
         }
         let mut sesiones = estado.0.lock().map_err(|_| "No se pudo acceder a las terminales")?;
         if sesiones.len() >= MAX_SESIONES { return Err("Máximo de cuatro terminales. Cierra una para abrir otra.".into()); }
-        let sesion = iniciar(cmd, 80, 24)?;
+        let emisor = Box::new(move |bytes: Vec<u8>, fin: bool| {
+            let datos = if bytes.is_empty() { String::new() } else { BASE64.encode(bytes) };
+            canal.send(SalidaTerminal { datos, fin }).is_ok()
+        });
+        let sesion = iniciar_con_emisor(cmd, 80, 24, Some(emisor))?;
         let id = uuid::Uuid::new_v4().to_string();
         sesiones.insert(id.clone(), sesion);
         Ok(Abierta { id, titulo, carpeta: carpeta.to_string_lossy().into_owned(), cli })
     }).await.map_err(|e| e.to_string())?
 }
 
-#[derive(Serialize)]
-pub struct Lectura { bytes: Vec<u8>, fin: bool }
-#[tauri::command]
-pub async fn terminal_leer(estado: tauri::State<'_, Terminales>, id: String) -> Result<Lectura, String> {
-    let sesiones = estado.0.lock().map_err(|_| "Terminal no disponible")?;
-    let sesion = sesiones.get(&id).ok_or("Terminal cerrada")?;
-    let mut b = sesion.salida.0.lock().map_err(|_| "Salida no disponible")?;
-    let cantidad = b.bytes.len().min(32768);
-    let bytes = b.bytes.drain(..cantidad).collect();
-    sesion.salida.1.notify_one();
-    Ok(Lectura { bytes, fin: b.fin && b.bytes.is_empty() })
-}
 #[tauri::command]
 pub async fn terminal_escribir(estado: tauri::State<'_, Terminales>, id: String, texto: String) -> Result<(), String> {
     if texto.len() > 8192 { return Err("Entrada demasiado larga; pega hasta 8 KiB a la vez.".into()); }
