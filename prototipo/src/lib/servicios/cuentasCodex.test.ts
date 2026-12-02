@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { crearServicioCuentasCodex, idCuentaCodexValido } from './cuentasCodex';
+import { crearServicioCuentasCodex, crearServicioCuentasAgente, idCuentaCodexValido } from './cuentasCodex';
 import type { invoke } from '@tauri-apps/api/core';
 
 describe('cuentas de Codex sin Tauri', () => {
@@ -48,4 +48,22 @@ describe('cuentas de Codex sin Tauri', () => {
     await expect(servicio.crear('Trabajo')).rejects.toThrow('ya existe');
     await expect(servicio.listar()).rejects.toThrow();
   });
+});
+
+test('cuentas Claude y Agy rechazan IDs inválidos antes de invocar y envían IDs válidos', async () => {
+  for (const proveedor of ['claude', 'agy'] as const) {
+    const llamadas: unknown[] = [];
+    const servicio = crearServicioCuentasAgente(proveedor, async <T>(comando: string, args?: unknown) => {
+      llamadas.push([comando, args]);
+      return undefined as T;
+    });
+    for (const accion of [servicio.iniciarSesion, servicio.estado, servicio.eliminar, servicio.elegir]) {
+      for (const id of ['', 'A', '../cuenta', 'a'.repeat(33)]) {
+        await expect(accion(id)).rejects.toThrow('ID de cuenta inválido');
+      }
+    }
+    expect(llamadas).toEqual([]);
+    await servicio.estado('cuenta-2');
+    expect(llamadas).toEqual([['cuentas_agente_estado', { proveedor, id: 'cuenta-2' }]]);
+  }
 });

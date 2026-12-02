@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte';
 import { movimientoReducido } from './accesibilidad.svelte';
+import { tiempoMovimiento } from '$lib/ui/transicion';
 
 export type Tema = 'light' | 'dark';
 const CLAVE = 'castor-tema';
@@ -40,7 +41,7 @@ export function cambiarTema(origen?: HTMLElement) {
     const estilo = getComputedStyle(raiz);
     raiz.animate(
       { opacity: [0, 1] },
-      { duration: parseFloat(estilo.getPropertyValue('--t-medio')), easing: estilo.getPropertyValue('--e-out').trim(), pseudoElement: '::view-transition-new(root)' },
+      { duration: tiempoMovimiento(estilo), easing: estilo.getPropertyValue('--e-out').trim() || 'ease-out', pseudoElement: '::view-transition-new(root)' },
     );
   }).catch(() => {});
   const terminar = () => raiz.classList.remove('sin-trans');

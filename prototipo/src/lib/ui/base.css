@@ -1,5 +1,10 @@
 /* Componentes base de Quimera (docs/diseno/bases.md). Solo tokens de app.css. */
 
+:root.sin-trans, :root.sin-trans *, :root.sin-trans *::before, :root.sin-trans *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
 /* ---------- Boton ---------- */
 .b {
   position: relative;

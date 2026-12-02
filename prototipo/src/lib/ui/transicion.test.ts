@@ -20,7 +20,7 @@ test('el portal se mide después de abrir y una inversión reutiliza la matriz i
   expect(entrada.duration).toBe(200);
   expect(entrada.css(1)).toContain('matrix(1, 0, 0, 1, -300, 0)');
   expect(iniciar()).toBe(entrada);
-  expect(lecturas).toBe(1);
+  expect(lecturas).toBe(2);
 });
 
 test('el modal abre en la capa nativa y se cierra al destruirse tras la salida', () => {
@@ -141,4 +141,19 @@ test('destruir details durante la salida libera las animaciones e inert sin cerr
   const { nodo, hijos, accion, pulsar } = detalles(); nodo.open = true;
   const salida = pulsar(); accion.destroy(); await salida;
   expect(nodo.open).toBe(true); expect(hijos.every(h => !h.inert)).toBe(true);
+});
+
+test('cada fase reevalúa cierre, minimización y movimiento reducido conservando la matriz inicial', () => {
+  for (const causa of ['salida', 'minimizada', 'reducido']) {
+    let salida = false;
+    const diferir = new Function('getComputedStyle', 'movimientoReducido', 'cubicOut', 'elemento', `${codigo}; return suave(elemento);`);
+    const iniciar = diferir(() => ({ transform: salida ? 'matrix(.98, 0, 0, .98, 0, 4)' : 'none', getPropertyValue: () => '180ms' }),
+      () => salida && causa === 'reducido', cubicOut,
+      { matches: () => false, closest: (selector: string) => salida && selector.includes(`.${causa}`) ? {} : null });
+    expect(iniciar().duration).toBe(180);
+    salida = true;
+    const final = iniciar();
+    expect(final.duration).toBe(0);
+    expect(final.css(1)).not.toContain('matrix');
+  }
 });

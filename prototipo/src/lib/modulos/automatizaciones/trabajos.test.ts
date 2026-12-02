@@ -28,7 +28,8 @@ test('cada recurrencia crea un objetivo distinto, aun cuando el original termin�
 
 test('conserva cuentas, presupuesto, horarios, aceptación, permisos y revisiones manuales', () => {
   const o = origen(), entrada = prepararTrabajo(o, 'nueva');
-  expect(entrada.politica).toEqual(o.politica);
+  expect(entrada.politica).toEqual({ ...o.politica, vence_en: undefined });
+  expect(o.politica.vence_en).toBe('2030-01-01T00:00:00Z');
   expect(entrada.cuenta_codex).toBe('principal'); expect(entrada.cuenta_claude).toBe('revision');
   expect(entrada.tareas[0].cuenta).toBe('principal');
   expect(entrada.tareas[0].prueba_aceptacion).toBe('bun test prueba.ts');
@@ -61,10 +62,10 @@ test('aprobar un trabajo crea una ejecución nueva y autoriza solo la primera fa
 });
 
 test('sin revisión manual se usa continuar con confirmación explícita y nunca el ID original', async () => {
-  const o = origen(); o.tareas[0].revision_manual = false;
+  const o = origen();
   let llamadas = 0;
   await ejecutarTrabajo(o.id, 'nueva', {
-    listar: async () => [o], crear: async () => ({ ...o, id: 'nueva' }),
+    listar: async () => [o], crear: async () => ({ ...o, id: 'nueva', tareas: o.tareas.map(t => ({ ...t, revision_manual: false })) }),
     aprobarTarea: async () => { throw new Error('No hay revisión manual'); },
     continuar: async (id, confirmado) => { expect([id, confirmado]).toEqual(['nueva', true]); llamadas++; return o; },
   }, () => async () => {});
@@ -118,4 +119,12 @@ test('el recorrido real registra el objetivo en el chat y tareasVisibles antes d
     estado.proyectos.lista = proyectosAntes; estado.tareasUI.objetivos = objetivosAntes;
     if (anterior) estado.chats.porProyecto[proyectoId] = anterior; else delete estado.chats.porProyecto[proyectoId];
   }
+});
+
+test('una repetición de un objetivo vencido nace sin fecha límite heredada', () => {
+  const o = origen();
+  o.politica.vence_en = '2020-01-01T00:00:00Z';
+  o.vencido = true;
+  expect(prepararTrabajo(o, 'otra').politica.vence_en).toBeUndefined();
+  expect(o.politica.vence_en).toBe('2020-01-01T00:00:00Z');
 });

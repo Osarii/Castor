@@ -13,17 +13,19 @@ export function suave(elemento: Element, opciones: { soloOpacidad?: boolean; lis
   let configuracion: TransitionConfig | undefined;
   // Las acciones conectan y abren el portal antes de medir su estilo y crear la animación.
   return () => {
-    if (configuracion) return configuracion;
     const estilo = getComputedStyle(elemento);
-    const transformacion = estilo.transform === 'none' ? '' : estilo.transform;
-    const fondo = opciones.soloOpacidad || elemento.matches('.modal-fondo,.modal-telon,.hoja-fondo,.velo,.fondo,.scrim');
-    return configuracion = {
-      // shortcut: las listas largas cambian al instante; perfilar antes de animar más de ocho filas.
-      duration: elemento.closest?.('.ventana-escritorio.salida,.ventana-escritorio.minimizada') ||
-        opciones.lista !== undefined && opciones.lista > 8 ? 0 : tiempoMovimiento(estilo),
-      css: (t: number) => fondo ? `opacity:${t}` : `opacity:${t};transform:${transformacion} translateY(${(1 - t) * 4}px) scale(${.98 + t * .02})`,
-      easing: cubicOut,
-    };
+    if (!configuracion) {
+      const transformacion = estilo.transform === 'none' ? '' : estilo.transform;
+      const fondo = opciones.soloOpacidad || elemento.matches('.modal-fondo,.modal-telon,.hoja-fondo,.velo,.fondo,.scrim');
+      configuracion = {
+        css: (t: number) => fondo ? `opacity:${t}` : `opacity:${t};transform:${transformacion} translateY(${(1 - t) * 4}px) scale(${.98 + t * .02})`,
+        easing: cubicOut,
+      };
+    }
+    // shortcut: las listas largas cambian al instante; perfilar antes de animar más de ocho filas.
+    configuracion.duration = elemento.closest?.('.ventana-escritorio.salida,.ventana-escritorio.minimizada') ||
+      opciones.lista !== undefined && opciones.lista > 8 ? 0 : tiempoMovimiento(estilo);
+    return configuracion;
   };
 }
 

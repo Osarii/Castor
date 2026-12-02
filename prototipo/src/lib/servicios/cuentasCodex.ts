@@ -43,8 +43,10 @@ export type ServicioCuentasCodex = ReturnType<typeof crearServicioCuentasCodex>;
 
 export type ProveedorCuenta = 'claude' | 'agy';
 export function crearServicioCuentasAgente(proveedor: ProveedorCuenta, invocar: typeof invoke = invoke) {
-  const validar = (id: string) => { if (!idCuentaCodexValido(id)) return Promise.reject(new Error('ID de cuenta inválido.')); return id; };
-  const llamar = <T>(comando: string, id: string) => invocar<T>(comando, { proveedor, id: validar(id) });
+  const llamar = <T>(comando: string, id: string): Promise<T> => {
+    if (!idCuentaCodexValido(id)) return Promise.reject(new Error('ID de cuenta inválido.'));
+    return invocar<T>(comando, { proveedor, id });
+  };
   return {
     listar: () => invocar<CuentaCodex[]>('cuentas_agente_listar', { proveedor }),
     crear: (nombre: string) => invocar<CuentaCodex>('cuentas_agente_crear', { proveedor, nombre: nombre.trim() }),

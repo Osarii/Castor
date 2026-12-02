@@ -338,6 +338,9 @@ impl Objetivo {
                 .all(|t| t.estado == EstadoTarea::Verificada || t.estado == EstadoTarea::Descartada)
             && self.tareas.iter().any(|t| t.estado == EstadoTarea::Verificada)
         {
+            if self.tareas.iter().any(|t| t.rama_fase.is_some() && t.integrada_en.is_none()) {
+                return EstadoObjetivo::EsperandoOperador;
+            }
             return EstadoObjetivo::Verificado;
         }
         if self.tareas.iter().any(|t| t.estado == EstadoTarea::EnCurso) {
@@ -352,6 +355,11 @@ impl Objetivo {
         }
         if self.pausado {
             return EstadoObjetivo::Pausado;
+        }
+        if !self.tareas.iter().any(|t| t.estado == EstadoTarea::Pendiente)
+            && self.tareas.iter().any(|t| matches!(t.estado, EstadoTarea::Fallida | EstadoTarea::Parcial))
+        {
+            return EstadoObjetivo::EsperandoOperador;
         }
         EstadoObjetivo::EnCurso
     }

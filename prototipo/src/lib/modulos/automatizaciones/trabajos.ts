@@ -8,7 +8,7 @@ export function prepararTrabajo(origen: ObjetivoPersistente, solicitud: string):
     cuenta_codex: origen.cuenta_codex ?? undefined,
     cuenta_claude: origen.cuenta_claude ?? undefined,
     cuenta_agy: origen.cuenta_agy ?? undefined,
-    politica: origen.politica,
+    politica: { ...origen.politica, vence_en: undefined },
     tareas: origen.tareas.map(t => {
       if (!t.variantes?.length) throw new Error(`La fase «${t.criterio}» no tiene un contrato reutilizable.`);
       return {
@@ -30,7 +30,7 @@ export async function ejecutarTrabajo(origenId: string, solicitud: string,
   const vincular = prepararVinculo(origenId);
   const nueva = await motor.crear(prepararTrabajo(origen, solicitud));
   await vincular(nueva);
-  const primera = origen.tareas.find(t => t.depende_de.length === 0);
+  const primera = nueva.tareas.find(t => t.depende_de.length === 0);
   // El clic autoriza el inicio; las revisiones manuales posteriores siguen en Fases.
   const resultado = primera?.revision_manual
     ? await motor.aprobarTarea(nueva.id, primera.id, 'boton:automatizaciones')

@@ -189,12 +189,12 @@ struct DobleMision {
 }
 
 impl ProveedorMision for DobleMision {
-    fn supervisar(&self, _m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+    fn supervisar(&self, m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
         if self.fallar_supervisor {
             return Err("plan inparseable".into());
         }
         Ok(PlanSupervisor {
-            instrucciones_por_agente: BTreeMap::new(),
+            instrucciones_por_agente: m.assignments.iter().map(|a| (a.id.clone(), a.id.clone())).collect(),
         })
     }
 
@@ -202,12 +202,13 @@ impl ProveedorMision for DobleMision {
         &self,
         asig: &AsignacionMision,
         _objetivo: &str,
-        _instr: &str,
+        instr: &str,
         ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
+        assert!(instr.starts_with(&asig.id), "{instr}");
         self.llamadas_impl
             .borrow_mut()
-            .push((asig.agent.clone(), ciclo));
+            .push((asig.id.clone(), ciclo));
         let archivos = if self.llamar_fuera_de_scope && asig.agent == "codex" {
             vec!["src/b.js".into()] // pertenece a antigravity
         } else {
@@ -288,7 +289,7 @@ fn pass_del_auditor_no_verifica_pruebas_fallidas() {
 fn sin_cambios_bloquea_antes_de_pruebas_y_auditoria() {
     struct SinCambios;
     impl ProveedorMision for SinCambios {
-        fn supervisar(&self, _m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+        fn supervisar(&self, m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
             Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
         }
         fn implementar(&self, _a: &AsignacionMision, _o: &str, _i: &str, _c: u32) -> Result<SalidaImplementador, String> {
@@ -387,11 +388,12 @@ fn hallazgo_fuera_de_alcance_y_repair_sin_hallazgos_explican_bloqueo() {
     assert_eq!(res.reason, "FINDING_OUT_OF_SCOPE");
     assert!(res.error.as_deref().unwrap().contains("[high] otro/archivo.js: Cambio inseguro"));
 
-    let mut manifiesto = manifiesto_s0();
-    manifiesto.budget.as_mut().unwrap().max_repairs = Some(0);
+    let manifiesto = manifiesto_s0();
     let sin_hallazgos = crear(vec![]);
     let res = ejecutar_mision_s0(&manifiesto, &sin_hallazgos);
-    assert_eq!(res.reason, "MAX_REPAIRS_EXCEEDED");
+    assert_eq!(res.reason, "AUDIT_UNPARSEABLE");
+    assert_eq!(res.cycles, 1);
+    assert_eq!(res.provider_invocations, 4);
     assert!(res.error.as_deref().unwrap().contains("REPAIR sin hallazgos"));
 }
 
@@ -407,6 +409,8 @@ fn violacion_de_alcance_y_auditor_block_y_fallo_de_supervisor() {
         ejecutar_mision_s0(&manifiesto_s0(), &doble_scope).reason,
         "SCOPE_VIOLATION"
     );
+
+    assert_eq!(*doble_scope.llamadas_impl.borrow(), vec![("codex-1".into(), 0)]);
 
     let doble_block = DobleMision {
         veredictos: vec![RespuestaAuditor {
@@ -435,4 +439,22 @@ fn violacion_de_alcance_y_auditor_block_y_fallo_de_supervisor() {
         ejecutar_mision_s0(&manifiesto_s0(), &doble_sup).status,
         "FAILED"
     );
+}
+
+#[test]
+fn asignaciones_del_mismo_agente_reciben_instrucciones_y_reparaciones_separadas() {
+    let mut m = manifiesto_s0();
+    m.assignments[1].agent = "codex".into();
+    let doble = DobleMision {
+        veredictos: vec![RespuestaAuditor {
+            verdict: VeredictoAuditoria::Repair,
+            findings: vec![HallazgoAuditor { file: "src/b.js".into(), message: "Reparar b".into(), severity: None }],
+        }],
+        llamar_fuera_de_scope: false,
+        fallar_supervisor: false,
+        llamadas_impl: RefCell::new(vec![]),
+    };
+    let res = ejecutar_mision_s0(&m, &doble);
+    assert_eq!(res.status, "VERIFIED");
+    assert_eq!(*doble.llamadas_impl.borrow(), vec![("codex-1".into(), 0), ("agy-1".into(), 0), ("agy-1".into(), 1)]);
 }

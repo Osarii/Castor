@@ -14,6 +14,7 @@ use crate::scope_audit::{auditar_alcance, coincide_alcance};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanSupervisor {
+    /// Instrucciones por ID de asignación (un agente puede tener varias).
     pub instrucciones_por_agente: BTreeMap<String, String>,
 }
 
@@ -238,7 +239,7 @@ fn dueno_de_archivo<'a>(manifiesto: &'a ManifiestoMision, archivo: &str) -> Opti
         .assignments
         .iter()
         .find(|a| a.write_scope.iter().any(|p| coincide_alcance(archivo, p)))
-        .map(|a| a.agent.as_str())
+        .map(|a| a.id.as_str())
 }
 
 /// Ejecuta el ciclo completo de una misión S0 respetando presupuesto, alcances y límite de reparaciones.
@@ -310,7 +311,7 @@ pub fn ejecutar_mision_s0(
     let mut objetivos_ciclo: Vec<String> = manifiesto
         .assignments
         .iter()
-        .map(|a| a.agent.clone())
+        .map(|a| a.id.clone())
         .collect();
     let mut archivos_acumulados: BTreeSet<String> = BTreeSet::new();
     let mut hallazgos_reparacion: Vec<(String, String)> = Vec::new();
@@ -320,7 +321,7 @@ pub fn ejecutar_mision_s0(
         let mut violacion_alcance: Option<String> = None;
 
         for asig in &manifiesto.assignments {
-            if !objetivos_ciclo.contains(&asig.agent) {
+            if !objetivos_ciclo.contains(&asig.id) {
                 continue;
             }
             if invocaciones >= presupuesto {
@@ -338,13 +339,13 @@ pub fn ejecutar_mision_s0(
             invocaciones += 1;
             let instrucciones = plan
                 .instrucciones_por_agente
-                .get(&asig.agent)
+                .get(&asig.id)
                 .map(String::as_str)
                 .unwrap_or(&manifiesto.objective);
             let instr_reparacion = if ciclo > 0 {
                 let mut texto = format!("{instrucciones}\n\nHallazgos del auditor a corregir:");
                 for (archivo, mensaje) in &hallazgos_reparacion {
-                    if dueno_de_archivo(manifiesto, archivo) == Some(asig.agent.as_str()) {
+                    if dueno_de_archivo(manifiesto, archivo) == Some(asig.id.as_str()) {
                         let linea = format!("\n- {archivo}: {mensaje}");
                         let restante = 2000usize.saturating_sub(texto.chars().count());
                         if restante == 0 { break; }
@@ -389,7 +390,7 @@ pub fn ejecutar_mision_s0(
 
             if salida.archivos_modificados.is_empty()
                 && (ciclo == 0 || hallazgos_reparacion.iter().any(|(archivo, _)| {
-                    dueno_de_archivo(manifiesto, archivo) == Some(asig.agent.as_str())
+                    dueno_de_archivo(manifiesto, archivo) == Some(asig.id.as_str())
                 }))
             {
                 return ResultadoMisionS0 {
@@ -410,6 +411,7 @@ pub fn ejecutar_mision_s0(
                     "Violación de alcance de {}: {:?}",
                     asig.agent, scope.violations
                 ));
+                break;
             } else {
                 for f in salida.archivos_modificados {
                     archivos_acumulados.insert(f);
@@ -559,6 +561,18 @@ pub fn ejecutar_mision_s0(
                 };
             }
             VeredictoAuditoria::Repair => {
+                if aud.findings.is_empty() {
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(),
+                        reason: "AUDIT_UNPARSEABLE".into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: lista_archivos,
+                        audit_verdict: Some(VeredictoAuditoria::Repair),
+                        error: Some("El auditor pidió REPAIR sin hallazgos.".into()),
+                        test_output: Some(pruebas.output),
+                    };
+                }
                 if ciclo >= max_repairs {
                     return ResultadoMisionS0 {
                         status: "BLOCKED".into(),
@@ -567,11 +581,7 @@ pub fn ejecutar_mision_s0(
                         provider_invocations: invocaciones,
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Repair),
-                        error: Some(if aud.findings.is_empty() {
-                            "Se alcanzó el límite máximo de reparaciones. El auditor pidió REPAIR sin hallazgos.".into()
-                        } else {
-                            format!("Se alcanzó el límite máximo de reparaciones. {}", resumir_hallazgos(&aud.findings))
-                        }),
+                        error: Some(format!("Se alcanzó el límite máximo de reparaciones. {}", resumir_hallazgos(&aud.findings))),
                         test_output: Some(pruebas.output),
                     };
                 }

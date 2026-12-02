@@ -264,3 +264,31 @@ fn uso_observado_cuenta_recibos_y_no_inventa_tiempos() {
     recibos[1].end_ms = None;
     assert_eq!(UsoObservado::desde_recibos(&recibos).duracion_ms, None);
 }
+
+#[test]
+fn estado_espera_integracion_de_fases_verificadas() {
+    let mut o = entrada().construir();
+    o.tareas[0].estado = EstadoTarea::Verificada;
+    assert_eq!(o.estado(), EstadoObjetivo::Verificado);
+    o.tareas[0].rama_fase = Some("fase-a".into());
+    assert_eq!(o.estado(), EstadoObjetivo::EsperandoOperador);
+    o.tareas[0].integrada_en = Some("commit-integrado".into());
+    assert_eq!(o.estado(), EstadoObjetivo::Verificado);
+}
+
+#[test]
+fn estado_sin_trabajo_despachable_espera_operador_y_respeta_pausa() {
+    let mut o = entrada().construir();
+    o.pausado = false;
+    for estado in [EstadoTarea::Fallida, EstadoTarea::Parcial] {
+        o.tareas[0].estado = estado;
+        assert_eq!(o.estado(), EstadoObjetivo::EsperandoOperador);
+    }
+    o.pausado = true;
+    assert_eq!(o.estado(), EstadoObjetivo::Pausado);
+    o.pausado = false;
+    o.tareas[0].estado = EstadoTarea::Pendiente;
+    assert_eq!(o.estado(), EstadoObjetivo::EnCurso);
+    o.tareas[0].estado = EstadoTarea::EnCurso;
+    assert_eq!(o.estado(), EstadoObjetivo::EnCurso);
+}

@@ -88,9 +88,10 @@ mod salida;
             }
             let prompt = sol.args.last().cloned().unwrap_or_default();
             if sol.programa == "fake-claude" && prompt.starts_with("Genera el plan") {
+                assert!(prompt.contains("Usa cada valor de id como clave exacta."));
                 return Ok(SalidaAislada {
                     exit_code: 0,
-                    stdout: r#"{"result":"{\"instrucciones_por_agente\":{\"codex\":\"haz a\",\"antigravity\":\"haz b\"}}"}"#.into(),
+                    stdout: r#"{"result":"{\"instrucciones_por_agente\":{\"codex-1\":\"haz a\",\"agy-1\":\"haz b\"}}"}"#.into(),
                     stderr: String::new(),
                 });
             }
@@ -426,4 +427,27 @@ mod candidato;
             assert!(recibos[0].end_ms.unwrap() > recibos[0].start_ms.unwrap());
             let _ = fs::remove_dir_all(dir);
         }
+    }
+
+    #[test]
+    fn supervisor_indexa_instrucciones_por_id_de_asignacion() {
+        let (cfg, sha, dir) = cfg_con_repo();
+        let manifiesto = manifiesto_prueba(sha);
+        let proveedor = ProveedorMisionReal::nuevo(
+            cfg,
+            Arc::new(AislamientoGuion {
+                auditor_stdout: String::new(),
+                codex_archivos: vec!["src/a.js".into()],
+                prompts_auditor: Arc::new(Mutex::new(Vec::new())),
+                comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
+            }),
+            vec!["fake-test".into()],
+            true,
+            Arc::new(AtomicBool::new(false)),
+        );
+        let plan = proveedor.supervisar(&manifiesto).unwrap();
+        assert_eq!(plan.instrucciones_por_agente["codex-1"], "haz a");
+        assert_eq!(plan.instrucciones_por_agente["agy-1"], "haz b");
+        drop(proveedor);
+        fs::remove_dir_all(dir).unwrap();
     }

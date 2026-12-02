@@ -415,7 +415,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .collect::<Vec<_>>()
             .join("\n");
         let prompt = format!(
-            "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: agent de cada asignación, no id>\":\"<instrucción>\"}}}}. Usa cada valor de agent como clave exacta.",
+            "Genera el plan para el objetivo: {}\nAsignaciones:\n{}\nResponde SOLO JSON, sin prosa ni cercas: {{\"instrucciones_por_agente\":{{\"<clave exacta: id de cada asignación, no agent>\":\"<instrucción>\"}}}}. Usa cada valor de id como clave exacta.",
             manifiesto.objective, asignaciones
         );
         let prompt = crate::turno_operador::con_notas(prompt, &self.turno);
