@@ -14,7 +14,8 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     let mut reglas = String::from("(deny file-read*)\n");
     let mut permitidas = vec![sol.cwd.clone(), tmp.clone()];
     permitidas.extend(sol.lectura_rx.iter().chain(&sol.escritura_rw).cloned());
-    permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
+    // OS es un enlace a Preboot: autorizar su padre no permite leer la caché de dyld en la ruta física.
+    permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/System/Cryptexes/OS", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
     permitidas.extend([".bun/bin", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup", ".local/bin", ".local/share/claude/versions", ".nvm/versions", ".local/share/mise/installs"].map(|p| home.join(p)));
     for ruta in permitidas {
         let ruta = ruta.canonicalize().unwrap_or(ruta);
@@ -78,6 +79,23 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
 mod tests {
     use super::*;
     use crate::isolation::ModoAislamiento;
+    #[test]
+    fn perfil_permite_lectura_del_cryptex_os_en_su_ruta_fisica() {
+        let os = std::path::PathBuf::from("/System/Cryptexes/OS");
+        let os = os.canonicalize().unwrap_or(os);
+        for modo in [ModoAislamiento::ProyectoPrivado, ModoAislamiento::ContenedorEstricto, ModoAislamiento::NativoDelAgente, ModoAislamiento::TokenRestringidoAgy] {
+            let mut sol = solicitud(std::path::Path::new("/tmp/prueba-privada"));
+            sol.modo = modo;
+            let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+            assert!(perfil.contains(&format!("(allow file-read* (subpath \"{}\"))", literal(&os))));
+            for ruta in ["/", "/System/Volumes/Preboot"] {
+                assert!(!perfil.contains(&format!("(allow file-read* (subpath \"{ruta}\"))")));
+                assert!(!perfil.contains(&format!("(allow file-write* (subpath \"{ruta}\"))")));
+            }
+            assert!(!perfil.contains(&format!("(allow file-write* (subpath \"{}\"))", literal(&os))));
+        }
+    }
+
     #[test]
     fn todos_los_modos_denegan_lectura_fuera_de_la_lista() {
         for modo in [ModoAislamiento::ProyectoPrivado, ModoAislamiento::ContenedorEstricto, ModoAislamiento::NativoDelAgente, ModoAislamiento::TokenRestringidoAgy] {
