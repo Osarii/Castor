@@ -205,16 +205,35 @@ mod tests {
 
     #[test]
     fn streaming_emite_lineas_antes_del_fin_y_conserva_stdout() {
-        let sol = solicitud("/bin/sh", &["-c", "printf 'uno\\n'; sleep 0.15; printf 'dos\\n'; sleep 0.15; printf 'tres\\n'"]);
-        let inicio = std::time::Instant::now();
+        let dir = std::env::temp_dir().join(format!("quimera-stream-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        let mut sol = solicitud(
+            "/bin/sh",
+            &[
+                "-c",
+                "printf 'uno\\n'; while [ ! -f \"$1/paso1\" ]; do sleep 0.01; done; printf 'dos\\n'; while [ ! -f \"$1/paso2\" ]; do sleep 0.01; done; printf 'tres\\n'",
+                "stream-test",
+                &dir.to_string_lossy(),
+            ],
+        );
+        sol.lectura_rx.push(dir.clone());
+        sol.timeout_ms = Some(5000);
         let vistos = std::sync::Mutex::new(Vec::new());
-        let salida = AislamientoMacOs.ejecutar_cancelable_con_lineas(&sol, &AtomicBool::new(false), &|canal, linea| {
-            if canal == CanalSalida::Stdout { vistos.lock().unwrap().push((linea.to_owned(), inicio.elapsed())); }
-        }).unwrap();
+        let resultado = AislamientoMacOs.ejecutar_cancelable_con_lineas(&sol, &AtomicBool::new(false), &|canal, linea| {
+            if canal == CanalSalida::Stdout {
+                vistos.lock().unwrap().push(linea.to_owned());
+                if linea == "uno" {
+                    std::fs::write(dir.join("paso1"), b"1").unwrap();
+                } else if linea == "dos" {
+                    std::fs::write(dir.join("paso2"), b"1").unwrap();
+                }
+            }
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        let salida = resultado.unwrap();
         let vistos = vistos.into_inner().unwrap();
-        assert_eq!(vistos.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), ["uno", "dos", "tres"]);
-        assert!(vistos[0].1 < Duration::from_millis(150));
-        assert!(vistos[1].1 < Duration::from_millis(300));
+        assert_eq!(vistos, ["uno", "dos", "tres"]);
         assert_eq!(salida.stdout, "uno\ndos\ntres\n");
     }
 
