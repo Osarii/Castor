@@ -15,11 +15,11 @@ function generar(args: string[]) {
   if (result.status !== 0) throw new Error('No se pudieron generar los iconos de Quimera.');
 }
 try {
-  const escritorio = '../marca/quimera/app.png';
+  const escritorio = './src/lib/assets/quimera-logo-oscuro.png';
   const movil = join(temporal, 'movil');
   generar([escritorio]);
   // iOS y Android recortan con su propia máscara: usan el dibujo a sangre.
-  generar(['../marca/quimera/app-movil.png', '--output', movil, '--ios-color', FONDO]);
+  generar(['./src/lib/assets/quimera-logo-claro.png', '--output', movil, '--ios-color', FONDO]);
   for (const carpeta of ['android', 'ios']) {
     cpSync(join(movil, carpeta), join(root, 'src-tauri/icons', carpeta), { recursive: true });
   }
@@ -33,8 +33,8 @@ try {
   }
 
   generar([escritorio, '--output', temporal, '--png', '192', '--png', '512', '--png', '64']);
-  generar(['../marca/quimera/app-movil.png', '--output', movil, '--png', '180']);
-  generar(['../marca/quimera/panda.png', '--output', join(temporal, 'logo'), '--png', '192']);
+  generar(['./src/lib/assets/quimera-logo-claro.png', '--output', movil, '--png', '180']);
+  generar([escritorio, '--output', join(temporal, 'logo'), '--png', '192']);
   copyFileSync(join(temporal, 'logo/192x192.png'), join(root, 'src/lib/assets/quimera-panda.png'));
   copyFileSync(join(movil, '180x180.png'), join(root, 'public/iconos/apple-touch-icon.png'));
   for (const [size, destinos] of [

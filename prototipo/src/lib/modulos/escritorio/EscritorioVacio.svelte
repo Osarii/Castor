@@ -15,7 +15,7 @@
 </script>
 
 <section class="escritorio-vacio" aria-labelledby="escritorio-titulo">
-  <div class="emblema"><Logo recortado /></div>
+  <div class="emblema"><Logo /></div>
   <h1 id="escritorio-titulo">Tu espacio para construir</h1>
   <p>Un proyecto, una tarea y tus herramientas.<br />Retoma el trabajo o prepara lo siguiente.</p>
   <div class="acciones">
