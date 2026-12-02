@@ -36,6 +36,12 @@ use super::*;
         assert!(agy.env.contains(&("HOME".into(), "/tmp/cuenta-agy".into())));
         assert!(agy.env.iter().any(|(key, value)| key == "HOME" && value == "/tmp/cuenta-agy"));
         assert!(!agy.env.iter().any(|(key, _)| key == "GEMINI_CLI_HOME" || key.starts_with("ANTIGRAVITY_")));
+        cfg.agy_home = crate::cuentas_agente::AlmacenCuentas::para(&cache, &cfg.home_dir, crate::cuentas_agente::Proveedor::Agy)
+            .ruta(crate::cuentas_agente::PREDETERMINADA).unwrap();
+        let predeterminada = construir_solicitud_rol_con_cache(&cfg, "agy", RolAgente::Revision, "p", Some(cache.to_str().unwrap())).unwrap();
+        assert!(predeterminada.env.contains(&("HOME".into(), cfg.home_dir.to_string_lossy().into_owned())));
+        assert!(predeterminada.lectura_rx.contains(&cfg.home_dir.join(".gemini")));
+        assert!(!predeterminada.lectura_rx.contains(&cfg.home_dir.join(".gemini/.gemini")));
     }
 
     #[test]

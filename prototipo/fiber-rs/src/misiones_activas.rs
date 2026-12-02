@@ -90,6 +90,16 @@ impl MisionesActivas {
         Ok(ReservaMision { cola: self, proyecto: proyecto.to_owned(), fase: Some(id.to_owned()), cancelar, lock_path: None })
     }
 
+    /// Candado por proyecto, fuera del checkout para no alterar las evidencias Git.
+    pub fn reservar_en_almacen<'a>(
+        &'a self, proyecto: &str, data: &Path, id: &str,
+    ) -> Result<ReservaMision<'a>, String> {
+        let clave = crate::contracts::sha256_hex(proyecto);
+        let raiz = data.join("locks-misiones").join(clave);
+        fs::create_dir_all(&raiz).map_err(|e| format!("No se pudo preparar el candado de misión: {e}"))?;
+        self.reservar(proyecto, &raiz, id).map_err(str::to_owned)
+    }
+
     pub fn reservar<'a>(
         &'a self,
         proyecto: &str,

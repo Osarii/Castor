@@ -138,9 +138,7 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
     }
     let mut store = StorePorOperacion::nuevo(data.to_path_buf());
     let misiones = misiones();
-    let _reserva = misiones.reservar("__recuperacion__", data, &uuid::Uuid::new_v4().to_string())
-        .map_err(|e| format!("No se puede continuar: otra misión o un bloqueo pendiente impide recuperación segura ({e})"))?;
-    fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, data, id)?;
+    recuperar_con_reservas(&misiones, data, &mut store, id)?;
     let objetivo = store.obtener(id)?;
     if objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada) {
         return Err("La ejecución anterior quedó incierta; revise el objetivo antes de continuar. No se repetirá automáticamente.".into());
@@ -163,6 +161,24 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
     }
     if !hay_lista {
         return Err("No hay una tarea lista para despachar; revise aprobaciones, dependencias y horario antes de continuar.".into());
+    }
+    Ok(())
+}
+
+fn recuperar_con_reservas(misiones: &MisionesActivas, data: &Path, store: &mut StorePorOperacion, id: &str) -> Result<(), String> {
+    let objetivo = store.obtener(id)?;
+    let mut proyectos = std::collections::BTreeSet::new();
+    for tarea in &objetivo.tareas {
+        let variante = tarea.entrada.variantes.get(tarea.variante).ok_or("Variante de misión inválida")?;
+        let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
+            .map_err(|e| format!("Manifiesto inválido: {e}"))?;
+        fiber_rs::mission::validar_manifiesto(&manifiesto)?;
+        proyectos.insert(manifiesto.project.id);
+    }
+    for proyecto in proyectos {
+        let _reserva = misiones.reservar_en_almacen(&proyecto, data, &uuid::Uuid::new_v4().to_string())
+            .map_err(|e| format!("No se puede continuar: otra misión o un bloqueo pendiente impide recuperación segura ({e})"))?;
+        fiber_rs::objetivo_reinicio::recuperar_proyecto(store, data, id, &proyecto)?;
     }
     Ok(())
 }
@@ -196,6 +212,51 @@ pub fn cancelar_misiones_del_objetivo(objetivo: &Value) {
 mod tests {
     use super::*;
     use fiber_rs::objetivos::{Modo, NuevoObjetivo, Politica};
+
+    #[test]
+    fn recuperacion_reserva_el_proyecto_real_y_no_un_centinela_global() {
+        use fiber_rs::objetivos::{TareaInput, Variante};
+        let data = std::env::temp_dir().join(format!("quimera-reserva-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&data).unwrap();
+        let manifiesto = serde_json::json!({
+            "schema":"orchestor.mission/v1", "project":{"id":"b", "repo":data.join("repo"), "base_commit":"a".repeat(40), "test_command":"true"},
+            "objective":"prueba", "assignments":[{"id":"a", "agent":"codex", "write_scope":["src/a.rs"]}],
+            "authorized_files":["src/a.rs"], "budget":{"max_provider_invocations":3,"max_repairs":0}
+        });
+        let tarea = TareaInput { id: "t".into(), criterio: "prueba".into(), depende_de: vec![], revision_manual: false,
+            archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,
+            variantes: vec![Variante { agente: "codex".into(), manifiesto }] };
+        let objetivo = NuevoObjetivo { solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "prueba".into(),
+            cuenta_codex: None, cuenta_claude: None, cuenta_agy: None, politica: Politica::default(),
+            tareas: vec![tarea.clone(), TareaInput { id: "t2".into(), ..tarea }] }.construir();
+        let misiones = MisionesActivas::nueva(2);
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        store.crear(&objetivo).unwrap();
+        let _a = misiones.reservar_en_almacen("a", &data, "run-a").unwrap();
+        recuperar_con_reservas(&misiones, &data, &mut store, &objetivo.id).unwrap();
+        let otra_instancia = MisionesActivas::nueva(2);
+        let b = otra_instancia.reservar_en_almacen("b", &data, "run-b").unwrap();
+        assert!(recuperar_con_reservas(&misiones, &data, &mut store, &objetivo.id).is_err());
+        assert!(misiones.disponible("b"));
+        drop(b);
+        assert!(recuperar_con_reservas(&misiones, &data, &mut store, &objetivo.id).is_ok());
+        drop(_a);
+        store.cambiar(&objetivo.id, "otro_proyecto", &mut |o| {
+            o.tareas[1].entrada.variantes[0].manifiesto["project"]["id"] = "c".into();
+            for tarea in &mut o.tareas { tarea.estado = fiber_rs::objetivos::EstadoTarea::EnCurso; }
+            Ok(())
+        }).unwrap();
+        let c = otra_instancia.reservar_en_almacen("c", &data, "run-c").unwrap();
+        assert!(recuperar_con_reservas(&MisionesActivas::nueva(1), &data, &mut store, &objetivo.id).is_err());
+        let parcial = store.obtener(&objetivo.id).unwrap();
+        assert_eq!(parcial.tareas[0].estado, fiber_rs::objetivos::EstadoTarea::EsperandoAprobacion);
+        assert_eq!(parcial.tareas[1].estado, fiber_rs::objetivos::EstadoTarea::EnCurso);
+        drop(c);
+        recuperar_con_reservas(&MisionesActivas::nueva(1), &data, &mut store, &objetivo.id).unwrap();
+        assert!(store.obtener(&objetivo.id).unwrap().tareas.iter()
+            .all(|t| t.estado == fiber_rs::objetivos::EstadoTarea::EsperandoAprobacion));
+        std::fs::remove_dir_all(data).unwrap();
+    }
 
     #[test]
     fn preflight_no_arranca_y_sin_despacho_vuelve_a_pausa() {

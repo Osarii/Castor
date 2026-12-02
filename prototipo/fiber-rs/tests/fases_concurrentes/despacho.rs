@@ -111,6 +111,30 @@ fn el_limite_de_la_politica_y_el_global_acotan_la_concurrencia() {
 }
 
 #[test]
+fn objetivos_seriales_de_repos_distintos_comparten_almacen_sin_bloquearse() {
+    let a = Entorno::nuevo();
+    let mut b = Entorno::nuevo();
+    b.data = a.data.clone();
+    let id_a = a.objetivo(1, vec![a.tarea("a", "src/a.rs", &[])]);
+    let mut tarea_b = b.tarea("b", "src/b.rs", &[]);
+    tarea_b.variantes[0].manifiesto["project"]["id"] = "otro-proyecto".into();
+    let id_b = b.objetivo(1, vec![tarea_b]);
+    let ejecutor = EjecutorFases::con_cita(2);
+    let misiones = MisionesActivas::nueva(2);
+    std::thread::scope(|s| {
+        let hilo = s.spawn(|| paso_objetivo(&mut a.store(), ejecutor.as_ref(), &a.data, &misiones, &id_a).unwrap());
+        ejecutor.esperar_activos(1);
+        assert!(paso_objetivo(&mut b.store(), ejecutor.as_ref(), &b.data, &misiones, &id_b).unwrap());
+        assert!(hilo.join().unwrap());
+    });
+    assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 2);
+    assert_eq!(a.tarea_de(&id_a, "a").estado, EstadoTarea::Verificada);
+    assert_eq!(b.tarea_de(&id_b, "b").estado, EstadoTarea::Verificada);
+    assert!(!a.data.join(".castor-mision.lock").exists());
+    assert!(!a.repo.join(".castor-mision.lock").exists());
+}
+
+#[test]
 fn con_concurrencia_uno_no_hay_ramas_ni_worktrees_de_fase() {
     let e = Entorno::nuevo();
     let id = e.objetivo(1, vec![e.tarea("f0", "src/a.rs", &[])]);

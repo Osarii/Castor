@@ -32,7 +32,9 @@ pub fn validar_id(id: &str) -> Result<(), String> {
 impl AlmacenCuentas {
     pub fn nuevo(data: &Path, home: &Path) -> Self { Self::para(data, home, Proveedor::Codex) }
     pub fn para(data: &Path, home: &Path, proveedor: Proveedor) -> Self {
-        Self { data: data.to_path_buf(), predeterminada: home.join(proveedor.carpeta_nativa()), proveedor }
+        // Gravity recibe HOME; los demás CLI reciben su carpeta de configuración.
+        let predeterminada = if proveedor == Proveedor::Agy { home.to_path_buf() } else { home.join(proveedor.carpeta_nativa()) };
+        Self { data: data.to_path_buf(), predeterminada, proveedor }
     }
     pub fn listar(&self) -> Result<Vec<MetadatosCuenta>, String> {
         let cuentas: Vec<MetadatosCuenta> = match fs::read(self.data.join(self.proveedor.archivo())) {

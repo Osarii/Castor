@@ -65,6 +65,27 @@ fn crea_slug_y_metadatos_sin_tocar_la_predeterminada() {
 }
 
 #[test]
+fn agy_predeterminada_usa_home_y_la_cuenta_aislada_conserva_su_raiz() {
+    use crate::cuentas_agente::{AlmacenCuentas, Proveedor};
+    let tmp = Temporal::nuevo();
+    let home = tmp.0.join("usuario");
+    let store = AlmacenCuentas::para(&tmp.0.join("data"), &home, Proveedor::Agy);
+    assert_eq!(store.ruta(PREDETERMINADA).unwrap(), home);
+    assert_eq!(AlmacenCuentas::para(&tmp.0.join("data"), &home, Proveedor::Claude).ruta(PREDETERMINADA).unwrap(), home.join(".claude"));
+    let aislada = store.crear("trabajo").unwrap();
+    let mut env = tmp.entorno();
+    env.insert("CASTOR_CUENTA_AGY".into(), PREDETERMINADA.into());
+    let explicita = ConfigAgentes::desde_env(&env, tmp.0.join("repo")).unwrap();
+    assert_eq!(explicita.agy_home, home);
+    env.remove("CASTOR_CUENTA_AGY");
+    store.elegir(PREDETERMINADA).unwrap();
+    assert_eq!(ConfigAgentes::desde_env(&env, tmp.0.join("repo")).unwrap().agy_home, home);
+    store.elegir(&aislada.id).unwrap();
+    assert_eq!(ConfigAgentes::desde_env(&env, tmp.0.join("repo")).unwrap().agy_home, store.ruta(&aislada.id).unwrap());
+    assert!(!home.exists());
+}
+
+#[test]
 fn almacen_parametrizado_conserva_nombres_de_cuenta_y_permisos() {
     let tmp = Temporal::nuevo();
     for (proveedor, directorio) in [(crate::cuentas_agente::Proveedor::Claude, "cuentas-claude"), (crate::cuentas_agente::Proveedor::Agy, "cuentas-agy")] {

@@ -145,7 +145,7 @@ fn paso_filtrado(
             let repo = Path::new(&manifiesto.project.repo);
             let identidad_git_antes = identidad_git_fase(repo);
             let archivos_antes = crate::safe_git::archivos_modificados(repo);
-            let reserva = match misiones.reservar(pid, data_dir, &run_id) {
+            let reserva = match misiones.reservar_en_almacen(pid, data_dir, &run_id) {
                 Ok(reserva) => reserva,
                 Err(_) => continue,
             };
