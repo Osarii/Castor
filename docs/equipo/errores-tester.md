@@ -1,4 +1,162 @@
-# QA por MCP · Persona A · 1 de diciembre de 2026
+# Repetición de QA por MCP · Persona A · 1 de diciembre de 2026
+
+Esta sección es la evidencia **más reciente**. El informe anterior y las notas
+de correcciones se conservan abajo como historial; sus resultados no se dan
+por reproducidos en esta ronda. Se leyó `docs/plan-equipo.md` y la documentación
+de `docs/equipo/`. Árbol limpio al comenzar. Único archivo editado: este informe.
+
+La app ya estaba abierta: título «Quimera», URL comunicada por el MCP
+`http://127.0.0.1:5199/`. `quimera` respondió durante todo el recorrido. Se
+usaron exclusivamente `ui_snapshot`, `ui_click`, `ui_escribir`, `ui_esperar` y
+`ui_texto` para interactuar con la app, renovando referencias antes de operar.
+No se inició/cerró la app, no se reinició ni recargó para sortear fallos y no
+se cambió la configuración MCP. No hubo agentes reales, modo real,
+instalaciones, activaciones, cambios de sesión, consultas de cuota, botones
+Actualizar (incluidas sus variantes), cambios de fondo, sincronización,
+publicación, borrado de proyectos ni operaciones Git de escritura.
+
+## Errores reproducidos en esta ronda
+
+### QA-01 · Alta · El catálogo sigue bloqueado; ahora falla `templates`
+
+- **Pasos:** Añadir panel → Skills y plugins → Catálogo completo. Pulsar
+  Todos, Skills, Agentes, Comandos, MCPs, Plugins, Ajustes, Hooks y Mods;
+  comprobar cada estado con `ui_esperar` y `ui_texto`. Escribir «seguridad»
+  en Buscar en el catálogo, sin enviar ni instalar. Después ir a Rankings →
+  Top del día → Ver detalle del primer resultado (`frontend-design`).
+- **Esperado:** L1 permite explorar las ocho categorías, buscar y abrir
+  contenido, autor, licencia y revisión. Los resultados del ranking permiten
+  acceder a su detalle o explican por qué no está disponible.
+- **Obtenido:** las nueve selecciones del catálogo terminan en «No se pudo
+  abrir el catálogo de aitmpl.com» / «falta 'path' en 'templates'». La búsqueda
+  conserva el texto y el mismo error. El detalle del ranking abre «Detalle»
+  pero muestra «No se pudo cargar el detalle» y el mismo mensaje de `templates`.
+  Se pudo cerrar el detalle y continuar navegando. No se pulsó Reintentar.
+- **Impacto:** bloquea L1 y el acceso al contenido desde rankings, aunque las
+  listas L2 sí cargan. El fallo anterior sobre `source` no se reprodujo: esto
+  no certifica que todo el catálogo esté corregido. Causa interna pendiente;
+  no se inspeccionó ni modificó el adaptador ni su respuesta remota.
+
+### QA-04 · Alta como bloqueo de QA · No se cargan proyectos
+
+- **Pasos:** observar la barra de proyectos al inicio; abrir Cerebro, Trabajo
+  y Tablero; volver a comprobar al final, tras recorrer Biblioteca y los checks.
+- **Esperado:** proyectos seleccionables, estado vacío confirmado o un error
+  que permita entender la indisponibilidad y recuperar la carga.
+- **Obtenido:** «No se pudieron cargar los proyectos.», contador 0. Trabajo
+  añade «Revisa la conexión con el servidor local.»; Cerebro presenta selector
+  vacío/deshabilitado y pide abrir o crear un proyecto con carpeta local.
+  El error persiste al final. No hay fase accesible para abrir el veredicto.
+- **Impacto:** bloquea QA de A1–A7 por proyecto y L3–L5 con instalados. A
+  diferencia del informe anterior, la espera ya termina en error visible;
+  no se reprodujo un spinner permanente. No se atribuye el fallo a Supabase,
+  al servidor local o al código sin una traza. No se crearon proyectos reales.
+
+### QA-06 · Media · Tablero afirma ausencia de proyectos tras fallar la carga
+
+- **Pasos:** con el error de proyectos anterior, abrir Tablero desde Vistas.
+- **Esperado:** distinguir carga fallida de una lista vacía confirmada.
+- **Obtenido:** aparecen juntos «No se pudo actualizar el tablero. Se
+  muestran los últimos datos disponibles.» y «Todavía no hay proyectos.»,
+  con los cinco contadores a 0, mientras la barra informa error de carga.
+- **Impacto:** el estado vacío puede interpretarse como ausencia confirmada
+  de datos. No se sabe si realmente existen proyectos o una caché anterior.
+
+### QA-07 · Baja · Fecha de rankings sin formato legible
+
+- **Pasos:** abrir las cuatro listas de Rankings y leer su encabezado.
+- **Esperado:** fecha del dato legible y zona inequívoca, conservando la fuente.
+- **Obtenido:** «Fecha del dato: 2026-12-01T03:14:12.382674+00:00Z» en las
+  cuatro listas; conserva fracción extensa y dos sufijos de zona (`+00:00Z`).
+  Empresas sí presenta «30 nov 2026».
+- **Impacto:** defecto de presentación; las listas siguen utilizables. No se
+  determinó si el valor ya llega así desde la fuente o se transforma en la app.
+
+## Recorridos que respondieron y contraste con el historial
+
+- **QA-02 ya no se reproduce como fallo de listas:** Top del día y Top de la
+  semana muestran 10 resultados en Todos, En subida 8 y Más instalados 10.
+  Se recorrieron todos los filtros ofrecidos en cada lista: Todos y las ocho
+  categorías del plan, más Plantillas y Bucles en día/semana/instalados;
+  En subida ofrece Todos, Skills, Agentes, Comandos y Hooks. Los filtros cambian
+  los elementos; los vacíos de Plantillas/Bucles en el día dicen 0 de 0. Tras
+  volver a Todos en En subida se esperó y confirmó de nuevo 8 de 8.
+  Se muestran fuente `www.aitmpl.com/trending-data.json`, fecha, estado
+  Actualizado/Caché local y alcance exclusivo del catálogo. Ejemplos observados:
+  `frontend-design` encabeza día (28), semana (727) e instalados (55.386);
+  `vulnerability-scanner` encabeza subida (+107, +123 %). Son cifras de la app,
+  no validación independiente del servidor ni garantía de ranking global.
+- **QA-03 ya no se reproduce:** Por empresa muestra fuente
+  `www.aitmpl.com/companies.json`, fecha y 11 empresas, 11 con oficiales y 10
+  con comunidad. Se pulsaron Todas, Oficiales y Comunidad; Comunidad muestra
+  10 y excluye Railway. Búsqueda «Vercel» reduce la lista a 1 de 11. Su detalle
+  muestra 1 componente oficial y 28 comunitarios, sin atribuir toda la colección
+  a origen oficial. Explica que la fuente no detalla qué componentes pertenecen
+  a la empresa. No se abrieron sus enlaces externos.
+- **QA-05 no se reproduce en el estado disponible:** Cerebro sin proyecto
+  impide acceder a Preguntas, Memoria, Directorio, Impacto y Seguridad. Solo
+  ofrece Cupos y modelos; abrir/cerrar responde y explica su alcance por PC,
+  estimación monetaria solo Claude y ausencia de garantía de cuota. No se
+  guardaron reglas, marcaron casillas ni consultó disponibilidad.
+- Mis instalados y MCPs y plugins piden seleccionar o crear un proyecto. La
+  segunda vista explica apagado por defecto y exclusión de hooks/ajustes/mods.
+  Explorar GitHub presenta su interfaz y advertencia de terceros; no se enviaron
+  búsquedas, consultó de nuevo ni abrieron repositorios. Abrir estas vistas
+  puede disparar sus lecturas normales; no se capturó tráfico de la app.
+- Trabajo acepta texto en Buscar tareas (`qa-mcp-sin-agentes`) y responde a
+  Activas. La navegación a Reuniones, Reportes, Biblioteca y Ajustes responde;
+  Biblioteca llega a su estado vacío. Esto comprueba navegación básica, no
+  funcionamiento con datos, ni éxito de lecturas de cuenta. No se tocaron los
+  controles de cuentas ni apariencia de Ajustes.
+- Minimizar/restaurar Cerebro y maximizar/restaurar Skills responden. Las
+  primeras aperturas permanecieron en «Abriendo ventana…» durante esperas
+  de 15 s y luego terminaron abriendo durante el recorrido. No se midió la
+  latencia ni se determinó su causa; no se informa como bloqueo permanente.
+  Al terminar se cerraron solo los tres paneles agregados en esta ronda
+  (Cerebro, Skills y Tablero), dejando la app abierta en Trabajo, con 1 ventana
+  y Buscar tareas vacío. No se borraron datos para recuperar el entorno.
+
+## Checks de esta ronda
+
+Desde `prototipo/`, con dependencias ya presentes y comandos prefijados con
+`rtk`: `bun test src` dio **648 correctas, 0 fallos, 137 archivos**, salida 0;
+`bun run check` dio **0 errores y 0 avisos**, salida 0. Se revisaron 794 archivos,
+máximo 902 líneas. No se compiló ni se ejecutó Cargo: no se tocó Rust y la
+consigna prohíbe compilar. Sin Node, Playwright, Chromium ni Electron, sin
+instalar/descargar dependencias ni cambiar `CARGO_TARGET_DIR`.
+
+## Qué no se pudo probar
+
+- **A7:** no se abrió el veredicto por falta de proyecto/fase accesible. Quedan
+  pendientes los tres niveles, grupos, huella, aceptación adicional e integración.
+  No se creó una misión ni se consumió cuota para fabricar ese estado.
+- **A1–A6:** sin proyecto no se pudieron abrir sus secciones ni probar memoria
+  entre tareas, lecciones en reintentos, preguntas/respuestas, selección del
+  directorio, impacto o hallazgos `rompe`. No se alteró código para provocarlos,
+  no se activaron funciones ni se consultó OSV.
+- **A8:** no se probaron agotamiento, escalera, presupuesto, guardado o
+  reanudación; no se cambiaron reglas ni se consultaron cuentas/cuotas.
+- **L1/L3–L5:** QA-01 impide revisar contenidos, autor/licencia completos y
+  seguridad del catálogo. No se probaron instalaciones, actualización,
+  desinstalación, commit/SHA-256, compatibilidad con agentes ni activación
+  reforzada: estaban prohibidas. No se certifica ese «Listo cuando».
+- No se comprobó correspondencia de cifras con la fuente, paginación completa,
+  todos los detalles, orden alternativo de empresas, caducidad/fallo de caché,
+  ni recuperación mediante Actualizar/Reintentar. Los rankings funcionando
+  no prueban que la caché de catálogo esté sana.
+- Los snapshots y textos no certifican contraste, tokens, tipografía,
+  solapamientos, teclado, lector de pantalla, temas o ventana angosta.
+  Tampoco arranque, memoria, tamaño, FPS, carga diferida efectiva, ausencia
+  de lecturas con secciones cerradas ni funcionamiento en Windows/Android.
+
+**Resultado:** QA funcional completa sigue bloqueada por QA-01 y QA-04.
+Los checks locales verdes no sustituyen los recorridos pendientes. Las
+correcciones anteriores de rankings y empresas sí tienen ahora evidencia
+interactiva favorable, limitada a las listas y filtros descritos.
+
+---
+
+# Historial de QA y correcciones · 1 de diciembre de 2026
 
 Prueba sobre la app de desarrollo ya abierta, título «Quimera», URL informada
 por MCP `http://127.0.0.1:5199/`. Se usaron `ui_snapshot`, `ui_click`,
