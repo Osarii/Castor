@@ -41,6 +41,9 @@ const COMMIT_B: &str = "fedcba9876543210fedcba9876543210fedcba98";
 #[path = "reforzado_copia_tests.rs"]
 mod copia;
 
+#[path = "reforzado_auditoria_tests.rs"]
+mod auditoria;
+
 fn temporal(prefijo: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("quimera-l5-{prefijo}-{}", Uuid::new_v4()));
     fs::create_dir_all(&dir).unwrap();
@@ -465,6 +468,14 @@ fn ciclo_completo_apagado_por_defecto_doble_confirmacion_actualizacion_e_integri
     )
     .unwrap();
     assert!(!inst_v2.activo, "actualizar debe apagar hasta nueva doble confirmación");
+
+    let anterior = activar_reforzado(&dir, &SolicitudActivacionReforzada {
+        proyecto_id: "proy-1".into(), id: mcp_caution.id.clone(),
+        commit_sha: COMMIT_A.into(), sha256_total: prop_mcp.sha256_total.clone(),
+        primera_confirmacion: true, segunda_confirmacion: true, confirmacion_texto: "ACTIVAR".into(),
+    }, 1_215).unwrap_err();
+    assert!(anterior.starts_with("BIBLIOTECA_INTEGRIDAD:"));
+    assert!(!leer_reforzado(&dir, "proy-1", &mcp_caution.id).unwrap().elemento.activo);
 
     // Activar v2 y luego manipular el archivo en disco -> falla integridad con Nivel::Revisar.
     let act_v2 = activar_reforzado(

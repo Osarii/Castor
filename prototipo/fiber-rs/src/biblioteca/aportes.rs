@@ -25,6 +25,15 @@ pub const VERSION_USO_AGENTES: u32 = 1;
 pub const CARPETA_APORTES_BIBLIOTECA: &str = ".quimera/aportes/biblioteca/";
 pub const MAX_BLOQUE_CONTEXTO: usize = 4 * 1024;
 pub const MAX_CONTEXTO_BIBLIOTECA: usize = 8 * 1024;
+pub const MAX_BYTES_ENTREGA_L3: usize = 4 * 1024 * 1024;
+pub const MAX_ARCHIVOS_ENTREGA_L3: usize = 256;
+
+pub(super) fn validar_limite_entrega(bytes: usize, archivos: usize) -> Result<(), String> {
+    if bytes > MAX_BYTES_ENTREGA_L3 || archivos > MAX_ARCHIVOS_ENTREGA_L3 {
+        return Err("BIBLIOTECA_LIMITE: la entrega supera 4 MiB o 256 archivos; quita elementos de «Mis instalados» antes de continuar. No se entrega contenido parcial.".into());
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContenidoSaneado {
@@ -364,6 +373,16 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
         .map(|m| m.elementos)
         .unwrap_or_default();
 
+    let mut bytes_declarados = 0usize;
+    let mut archivos_declarados = 0usize;
+    for el in elementos_l3.iter().filter(|el| es_tipo_instalable(el.tipo)) {
+        archivos_declarados = archivos_declarados.saturating_add(el.archivos.len());
+        for archivo in &el.archivos {
+            bytes_declarados = bytes_declarados.saturating_add(archivo.bytes);
+        }
+    }
+    validar_limite_entrega(bytes_declarados, archivos_declarados)?;
+
     elementos_l3.sort_by(|a, b| {
         orden_tipo(a.tipo)
             .cmp(&orden_tipo(b.tipo))
@@ -376,6 +395,7 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
     let mut problemas_integridad = Vec::new();
     let mut usados = BTreeSet::new();
     let mut instrucciones_agentes: Vec<(String, String, Vec<String>, String)> = Vec::new();
+    let mut bytes_leidos = 0usize;
 
     for el in &elementos_l3 {
         if !es_tipo_instalable(el.tipo) {
@@ -398,6 +418,11 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
                 continue;
             }
         };
+
+        for archivo in &detalle.archivos {
+            bytes_leidos = bytes_leidos.saturating_add(archivo.contenido.len());
+        }
+        validar_limite_entrega(bytes_leidos, archivos.len().saturating_add(detalle.archivos.len()))?;
 
         let alterados: Vec<&str> = detalle
             .archivos

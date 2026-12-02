@@ -18,6 +18,13 @@ use serde_json::json;
 use std::{fs, path::PathBuf};
 
 const COMMIT_A: &str = "0123456789abcdef0123456789abcdef01234567";
+
+#[test]
+fn huella_publica_v1_usa_utf8_lf_rutas_ordenadas_y_bytes_decimales() {
+    let archivos = vec![("z.md".into(), "b".repeat(64), 12), ("a.md".into(), "a".repeat(64), 3)];
+    assert_eq!(super::instalacion_tipos::calcular_sha256_conjunto(COMMIT_A, &archivos),
+        "4698d4a94b89d0bce7a0d044e089251dcbd87cc7d7f4bfa6225e4b913ead3884");
+}
 const COMMIT_B: &str = "fedcba9876543210fedcba9876543210fedcba98";
 
 fn temporal() -> PathBuf {

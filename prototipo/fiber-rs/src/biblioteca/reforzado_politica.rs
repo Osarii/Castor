@@ -237,6 +237,23 @@ pub(super) fn validar_url_mcp_remota(cruda: &str) -> Result<(String, String, Str
     {
         return Err("Host remoto fuera de formato seguro.".into());
     }
+    let ultimo = host.rsplit('.').next().unwrap_or("");
+    let termina_en_numero = ultimo.bytes().all(|b| b.is_ascii_digit())
+        || ultimo.strip_prefix("0x").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_hexdigit()));
+    if termina_en_numero && host.parse::<std::net::Ipv4Addr>()
+        .map_or(true, |ip| ip.to_string() != host) {
+        return Err("Usa una dirección IPv4 decimal completa, sin ceros iniciales ni otras bases.".into());
+    }
+    let ip = host.parse::<std::net::IpAddr>().ok();
+    let ipv4 = match ip {
+        Some(std::net::IpAddr::V4(ip)) => Some(ip),
+        Some(std::net::IpAddr::V6(ip)) => ip.to_ipv4_mapped(),
+        None => None,
+    };
+    if ip.is_some_and(|ip| ip.is_unspecified())
+        || ipv4.is_some_and(|ip| ip.is_unspecified() || ip.is_link_local()) {
+        return Err("Dirección de metadatos o comodín bloqueada por seguridad.".into());
+    }
     if matches!(
         host.as_str(),
         "0.0.0.0" | "::" | "169.254.169.254" | "metadata.google.internal" | "::ffff:169.254.169.254"

@@ -21,6 +21,7 @@
     type ProyectoDestino, type RespuestaInstalados,
   } from './instalacionModelo';
   import { servicioInstalacion } from './instalacionServicio';
+  import { respuestaDelProyecto } from './proyectoRespuesta';
   import type { ContextoReforzadoUi, ElementoReforzado, PropuestaReforzada, RespuestaReforzados } from './reforzadoModelo';
   import { servicioReforzado } from './reforzadoServicio';
 
@@ -57,14 +58,16 @@
   const proyectoActivo = $derived(
     resolverProyectoDestino(listaProyectos, nav.proyecto, seleccionManualId),
   );
+  const instaladosActuales = $derived(respuestaDelProyecto(respuestaInstalados, proyectoActivo));
+  const reforzadosActuales = $derived(respuestaDelProyecto(respuestaReforzados, proyectoActivo));
   const instaladosPorId = $derived(
     Object.fromEntries(
-      (respuestaInstalados?.elementos ?? []).map(el => [el.id, el]),
+      (instaladosActuales?.elementos ?? []).map(el => [el.id, el]),
     ) as Record<string, ElementoInstalado>,
   );
   const reforzadosPorId = $derived(
     Object.fromEntries(
-      (respuestaReforzados?.elementos ?? []).map(el => [el.id, el]),
+      (reforzadosActuales?.elementos ?? []).map(el => [el.id, el]),
     ) as Record<string, ElementoReforzado>,
   );
 
@@ -77,7 +80,7 @@
     cargandoInstalados = true; errorInstalados = '';
     try {
       const datos = await servicioInstalacion().listarInstalados(proyectoId);
-      if (actual === turnoInstalados) respuestaInstalados = datos;
+      if (actual === turnoInstalados && proyectoActivo?.id === proyectoId) respuestaInstalados = datos;
     } catch (e) {
       if (actual === turnoInstalados) {
         respuestaInstalados = null;
@@ -97,7 +100,7 @@
     cargandoReforzados = true; errorReforzados = '';
     try {
       const datos = await servicioReforzado().listarReforzados(proyectoId);
-      if (actual === turnoReforzados) respuestaReforzados = datos;
+      if (actual === turnoReforzados && proyectoActivo?.id === proyectoId) respuestaReforzados = datos;
     } catch (e) {
       if (actual === turnoReforzados) {
         respuestaReforzados = null;
@@ -112,11 +115,7 @@
     const proyectoId = proyectoActivo?.id ?? null;
     untrack(() => {
       errorInstalacion = ''; avisoInstalacion = '';
-      if (!proyectoId) {
-        respuestaInstalados = null; errorInstalados = '';
-        respuestaReforzados = null; errorReforzados = '';
-        return;
-      }
+      activarObjetivo = null;
       if (enTauri) {
         void cargarInstalados(proyectoId);
         void cargarReforzados(proyectoId);
@@ -126,6 +125,7 @@
 
   async function solicitarInstalacion(id: string, esActualizacion: boolean) {
     if (!proyectoActivo) { errorInstalacion = 'Crea o selecciona un proyecto antes de instalar.'; return; }
+    if (esActualizacion && !instaladosPorId[id]) return;
     if (preparandoId || preparandoRefId) return;
     preparandoId = id; errorInstalacion = ''; avisoInstalacion = '';
     try {
@@ -142,6 +142,7 @@
 
   async function solicitarReforzado(id: string, esActualizacion: boolean) {
     if (!proyectoActivo) { errorInstalacion = 'Crea o selecciona un proyecto antes de revisar MCPs o plugins.'; return; }
+    if (esActualizacion && !reforzadosPorId[id]) return;
     if (preparandoId || preparandoRefId) return;
     preparandoRefId = id; errorInstalacion = ''; avisoInstalacion = '';
     try {
@@ -183,27 +184,33 @@
   }
 
   async function desactivarReforzado(id: string) {
-    if (!proyectoActivo || desactivandoId) return;
+    const proyecto = proyectoActivo;
+    if (!proyecto || !reforzadosPorId[id] || desactivandoId) return;
     desactivandoId = id;
     try {
-      const el = await servicioReforzado().desactivarReforzado(proyectoActivo.id, id);
-      avisoInstalacion = `Se desactivó «${el.name}» en ${proyectoActivo.nombre}.`;
-      await cargarReforzados(proyectoActivo.id);
+      const el = await servicioReforzado().desactivarReforzado(proyecto.id, id);
+      if (proyectoActivo?.id !== proyecto.id) return;
+      avisoInstalacion = `Se desactivó «${el.name}» en ${proyecto.nombre}.`;
+      await cargarReforzados(proyecto.id);
     } finally { desactivandoId = null; }
   }
 
   async function quitarElemento(id: string) {
-    if (!proyectoActivo) return;
-    const quitado = await servicioInstalacion().quitarInstalado(proyectoActivo.id, id);
-    if (quitado) avisoInstalacion = `Se quitó el elemento de ${proyectoActivo.nombre}.`;
-    await cargarInstalados(proyectoActivo.id);
+    const proyecto = proyectoActivo;
+    if (!proyecto || !instaladosPorId[id]) return;
+    const quitado = await servicioInstalacion().quitarInstalado(proyecto.id, id);
+    if (proyectoActivo?.id !== proyecto.id) return;
+    if (quitado) avisoInstalacion = `Se quitó el elemento de ${proyecto.nombre}.`;
+    await cargarInstalados(proyecto.id);
   }
 
   async function quitarReforzado(id: string) {
-    if (!proyectoActivo) return;
-    const quitado = await servicioReforzado().quitarReforzado(proyectoActivo.id, id);
-    if (quitado) avisoInstalacion = `Se quitó el MCP o plugin de ${proyectoActivo.nombre}.`;
-    await cargarReforzados(proyectoActivo.id);
+    const proyecto = proyectoActivo;
+    if (!proyecto || !reforzadosPorId[id]) return;
+    const quitado = await servicioReforzado().quitarReforzado(proyecto.id, id);
+    if (proyectoActivo?.id !== proyecto.id) return;
+    if (quitado) avisoInstalacion = `Se quitó el MCP o plugin de ${proyecto.nombre}.`;
+    await cargarReforzados(proyecto.id);
   }
 
   function abrirEnInstalados(id: string) {
@@ -251,9 +258,9 @@
     {seccion}
     {listaProyectos}
     {proyectoActivo}
-    totalInstalados={respuestaInstalados?.elementos.length ?? 0}
-    totalReforzados={respuestaReforzados?.elementos.length ?? 0}
-    totalReforzadosActivos={respuestaReforzados?.totalActivos ?? 0}
+    totalInstalados={instaladosActuales?.elementos.length ?? 0}
+    totalReforzados={reforzadosActuales?.elementos.length ?? 0}
+    totalReforzadosActivos={reforzadosActuales?.totalActivos ?? 0}
     alCambiarSeccion={cambiarSeccion}
     alSeleccionarProyecto={(id) => { seleccionManualId = id; }}
   />
@@ -283,7 +290,7 @@
   {:else if seccion === 'instalados'}
     <InstaladosBiblioteca
       proyecto={proyectoActivo}
-      respuesta={respuestaInstalados}
+      respuesta={instaladosActuales}
       cargando={cargandoInstalados}
       error={errorInstalados}
       {preparandoId}
@@ -297,7 +304,7 @@
   {:else if seccion === 'reforzados'}
     <ReforzadosBiblioteca
       proyecto={proyectoActivo}
-      respuesta={respuestaReforzados}
+      respuesta={reforzadosActuales}
       cargando={cargandoReforzados}
       error={errorReforzados}
       preparandoId={preparandoRefId}

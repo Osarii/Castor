@@ -1,5 +1,50 @@
 # Cerebro · punto de conexión
 
+## Resolución Goldfish (1 de diciembre de 2026)
+
+Se revisó el árbol limpio recibido y los once hallazgos de `auditoria-goldfish.md`;
+no había archivos `auditoria-goldfish-*.md` ni reparaciones sin guardar.
+Resultado y evidencia actual: [auditoria-resuelta.md](auditoria-resuelta.md).
+
+- Enganche compartido mínimo GF-03: `fiber-rs/src/objetivos_store.rs::BloqueoArchivo::adquirir`
+  toma una guardia exclusiva OS con `File::try_lock` antes de crear/recuperar el
+  candado PID. El archivo `<ruta-del-candado>.guard` permanece estable y vacío:
+  no se borra ni se usa como indicador de ocupación. El descriptor libera la
+  guardia al terminar la adquisición, también si el proceso muere. Esto serializa
+  la lectura del PID muerto, borrado y creación para todas las instancias nuevas.
+  Se conservan API, candados PID, `Drop`, errores `STORE_LOCKED` y reintentos
+  existentes. `objetivos_store/bloqueo_tests.rs` reproduce procesos competidores
+  y una recuperación en curso. Requiere std con `File::try_lock` (Rust ≥1.89;
+  herramienta local 1.99.1); no se añadió dependencia ni cambió Cargo.
+- GF-01: el candado de proyecto ahora abarca la lectura, validación y escritura
+  de activación reforzada. La aprobación sigue ligada a commit y huella; no se
+  cambian solicitudes, comandos, contratos ni segunda confirmación.
+- GF-02: las respuestas visibles, mapas de acciones y contadores se derivan de
+  la coincidencia de `proyectoId`. Las mutaciones capturan su proyecto al comenzar;
+  una respuesta tardía no rellena ni recarga otro. Se conserva carga diferida,
+  selectores y tokens. No se añaden sondeos, dependencias o trabajo de arranque.
+- GF-04: IPv4 numéricas ambiguas se rechazan, en lugar de implementar otro parser
+  URL. Las direcciones IP canónicas se comparan por valor, incluidas IPv4 mapeadas
+  en IPv6; se bloquean comodines y link-local. No se demuestra bloqueo de DNS
+  rebinding ni aislamiento efectivo del CLI con estas pruebas sin red.
+- GF-05–08 y GF-10: el diseño explicita las raíces distintas, selección exacta
+  de memoria, bytes de huella y respuestas L3, alternativas y descubrimiento A3.
+- GF-09: entrega L3 limitada a 4 MiB y 256 archivos antes de leer cuerpos, con
+  comprobación adicional de bytes leídos. Exceso devuelve `BIBLIOTECA_LIMITE` al
+  comando y `revisar` al motor. No hay truncamiento, eliminación ni selección
+  parcial. Decisión nocturna: cuatro elementos del tamaño máximo caben; quien
+  exceda el agregado debe quitar instalados. El tope es preventivo, no deriva de
+  una medición de hardware. No se agrega caché con invalidación nueva.
+- GF-11 queda pendiente para B: `apps.md` promete patrones que el lector de
+  manifiesto no admite. No se tocaron sus carpetas ni el contrato para resolver
+  anticipadamente B4. Antes de conectarlo deben alinear promesa y validación.
+
+Pendientes: recorrido WebKit/Tauri, Android/Windows reales, CLI y servicios
+reales y mediciones de arranque, RSS, binario y fluidez. El coste repetido entre
+enganches L4 sigue existiendo dentro del nuevo límite. No se certifica mejora
+de esas métricas por tener pruebas o carga diferida. Los resultados de esta
+ronda quedan en el informe; las secciones siguientes conservan su fecha histórica.
+
 ## Corrección tras repetición del tester (1 de diciembre de 2026)
 
 El estado vigente de QA-01 a QA-07 está al principio de

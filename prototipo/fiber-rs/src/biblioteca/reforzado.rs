@@ -94,6 +94,8 @@ pub fn activar_reforzado(
         return Err("BIBLIOTECA_DATOS: falta el identificador del elemento a activar.".into());
     }
 
+    // La confirmación y los bytes deben pertenecer a la misma versión durante toda la activación.
+    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
     let detalle = leer_reforzado(data, &proyecto_id, id_limpio)?;
     let _ = validar_politica_reforzada(
         detalle.elemento.tipo,
@@ -143,7 +145,6 @@ pub fn activar_reforzado(
         return Err(format!("BIBLIOTECA_POLITICA: {motivo}"));
     }
 
-    let _escritura = super::instalacion_disco::bloquear_proyecto(data, &proyecto_id)?;
     let mut manifiesto = leer_manifiesto_reforzados(data, &proyecto_id)?.ok_or_else(|| {
         "BIBLIOTECA_NO_ENCONTRADO: no hay MCPs ni plugins instalados en este proyecto.".to_string()
     })?;

@@ -5,6 +5,10 @@ L1–L5 en el código de esta carpeta de trabajo; no propone funciones nuevas ni
 autoriza cambios de código. La autoridad de alcance es [plan-equipo.md](../plan-equipo.md).
 La arquitectura general está en [ARQUITECTURA.md](../ARQUITECTURA.md).
 
+Actualizado tras resolver Goldfish: precisiones y límites nuevos se detallan en
+[auditoria-resuelta.md](auditoria-resuelta.md). Las verificaciones del cierre
+original se conservan como historial y no sustituyen las de esa resolución.
+
 Quimera, antes Castor, es una aplicación Svelte 5 y Tauri 2. Su motor Rust,
 Fiber, ejecuta misiones con supervisor, implementador y auditor en copias Git
 aisladas. Un objetivo persistente contiene tareas y fases; una fase verificada
@@ -17,8 +21,9 @@ pero eso no demuestra que estos recorridos del escritorio funcionen en Android.
 Persona A mantiene Cerebro, Biblioteca y el panel existente Skills y plugins.
 Persona B mantiene Apps, su motor, adaptador, interfaz y plantillas. Las áreas
 se comunican mediante `contratos/`; A no importa el motor de B. En esta ronda
-se agrega únicamente este documento: no se modifica código, contratos,
-configuración, datos de proyecto ni archivos de B.
+original se agregó únicamente este documento. La resolución posterior corrige
+los defectos de A y un candado compartido mínimo, registrados en `cerebro.md`,
+sin modificar contratos, configuración, datos reales ni archivos de B.
 
 Las carpetas propias son `prototipo/fiber-rs/src/cerebro/` y `biblioteca/`,
 `prototipo/src-tauri/src/cerebro/` y `biblioteca/`,
@@ -119,7 +124,10 @@ Un aporte no modifica el alcance autorizado ni convierte su texto en permiso.
 
 La raíz del motor se obtiene de `ORCHESTOR_DATA_DIR`, después `CASTOR_DATA_DIR`
 y, en su ausencia, `<app_data_dir>/fiber`. En lo siguiente `<datos>` significa
-esa raíz. Los datos son locales por PC, con JSON versionado; no se sincronizan
+esa raíz. Biblioteca tiene otra raíz, `<biblioteca>`: si hay una de esas variables,
+usa `<variable>/biblioteca`; sin ellas usa `<app_data_dir>/biblioteca`, hermana de
+`fiber/`. `aportes::resolver_carpeta_biblioteca` reconoce esa carpeta hermana;
+no se trasladan datos ni se cambia el formato. Los datos son locales por PC, con JSON versionado; no se sincronizan
 entre compañeros. No se usa Supabase para memoria o instalaciones.
 
 | Ubicación | Contenido y clave de separación |
@@ -129,8 +137,8 @@ entre compañeros. No se usa Supabase para memoria o instalaciones.
 | `<datos>/cerebro/seguridad/<hash>.json` | Activación y respuestas OSV de A6 por repositorio. |
 | `<datos>/cerebro/cupos/estado.json` | Configuración, contadores y cuentas A8 para toda la PC. |
 | Almacenes existentes de objetivos/evidencias | Espera A3, identidad de misión, mensajes de pregunta/respuesta y consumo observado. |
-| `<datos>/biblioteca/` | Cachés de catálogo, contenido, búsqueda GitHub, tendencias y empresas. |
-| `<datos>/biblioteca/proyectos/<hash>/` | Manifiestos `instalados.json` y `reforzados.json`, contenido y `contenido-reforzado/`; hash del ID validado de proyecto. |
+| `<biblioteca>/` | Cachés de catálogo, contenido, búsqueda GitHub, tendencias y empresas. |
+| `<biblioteca>/proyectos/<hash>/` | Manifiestos `instalados.json` y `reforzados.json`, contenido y `contenido-reforzado/`; hash del ID validado de proyecto. |
 | Propuestas de Biblioteca | Documentos temporales previos a aprobar; no equivalen a una instalación activa. |
 | `.quimera/notas.json`, `.quimera/pregunta.md`, `.quimera/aportes/biblioteca/` | Intercambio dentro de la copia aislada, nunca datos a entregar al repositorio. |
 
@@ -175,7 +183,12 @@ si la entrega es inválida o no puede persistirse.
 instantánea atómica permite que la invocación siguiente lea notas ya entregadas
 por otra tarea, incluidas paralelas; no modifica invocaciones en vuelo. Selecciona
 notas recientes de archivos relacionados con el alcance y notas sin archivo,
-que son del proyecto. La interfaz filtra tipo, texto, tarea y archivo; borrar
+que son del proyecto. Se excluyen notas manuales de la misma tarea; sus lecciones
+con caducidad sí se admiten. Se recorren primero las notas con caducidad en orden
+inverso de inserción y luego las manuales en ese mismo orden. Se reserva 1024 bytes
+para el protocolo y se cuenta el JSON UTF-8 más 128 bytes por nota. Al superar
+12 KiB se corta el recorrido: no se buscan notas posteriores más pequeñas.
+La interfaz filtra tipo, texto, tarea y archivo; borrar
 pide confirmación y afecta al siguiente contexto, sin sondeos.
 
 **Límites.** Entrega: 16 notas/32 KiB; nota: 2 KiB de texto y 3000 bytes JSON,
@@ -208,6 +221,11 @@ No se entrega memoria al auditor ni se crea almacén si A1 no se activó.
 **Problema.** Seguir reintentando sin información humana consume cuota y puede
 producir decisiones incorrectas. Preguntar es un uso explícito independiente
 de la activación de memoria.
+
+Con memoria activa, `notas::contexto` explica también el protocolo de pregunta.
+Con memoria apagada el proveedor sigue recogiendo preguntas, pero ese bloque no
+se entrega: el agente debe conocer el canal por otro medio. A3 no garantiza que
+descubra por sí solo cómo preguntar cuando A1 está apagado.
 
 **Recorrido y contrato.** El implementador escribe `.quimera/pregunta.md`,
 archivo regular UTF-8 de 1–2048 bytes, sin NUL, y termina con código 0. Antes de
@@ -485,6 +503,27 @@ licencia y revisión. `aprobar_instalacion` exige `proyectoId`, `propuestaId`,
 `aceptoPrecaucion:true`. El motor vuelve a validar contenido y conjunto de hashes.
 No basta la casilla de un único archivo para aprobar el conjunto.
 
+La huella de conjunto es SHA-256 hexadecimal minúscula de los bytes UTF-8 de
+`v1\ncommit:<commitSha>\n`, seguidos por una línea
+`<rutaRelativa>\t<sha256>\t<bytes>\n` por archivo, ordenado por ruta con el orden
+de `String` de Rust. Los saltos son LF, el tamaño es decimal sin relleno y cuenta
+bytes del texto, no caracteres. No se hashea JSON ni el orden original de descarga.
+
+Las respuestas usan camelCase (opcionales serializados como `null`):
+
+| Estructura | Campos observables |
+| --- | --- |
+| Archivo propuesto | `nombre`, `rutaRelativa`, `rutaRepo`, `sha256`, `bytes`, `contenido`, `estadoCambio` (`nuevo`, `modificado`, `sin_cambios`, `eliminado`). |
+| Propuesta | `version`, `propuestaId`, `proyectoId`, `proyectoNombre`, `elementoId`, `tipo`, `name`, `path`, `category`, `description`, `author`, `repo`, `versionElemento`, `license`, `skillspector`, `requiereConfirmarPrecaucion`, `fuenteRepo`, `commitSha`, `commitFecha`, `sha256Total`, `bytesTotales`, `creadaEn`, `esActualizacion`, `hayCambios`, `commitAnterior`, `sha256Anterior`, `archivos`, `archivosEliminados`. |
+| Elemento instalado | `id`, `tipo`, `name`, `path`, `category`, `description`, `author`, `repo`, `version`, `license`, `skillspector`, `fuenteRepo`, `commitSha`, `commitFecha`, `sha256Total`, `bytesTotales`, `instaladoEn`, `actualizadoEn`, `archivos` (metadatos sin `contenido` ni `estadoCambio`). |
+| Listado | `version`, `proyectoId`, `proyectoNombre`, `ubicacion`, `total`, `conteos`, `elementos`. |
+| Detalle | `version`, `proyectoId`, `proyectoNombre`, `ubicacion`, `elemento`, `archivos` (metadatos, `contenido` y `integro`). |
+
+Los tipos exactos están en `biblioteca/instalacion_tipos.rs` y los valida
+`skills/instalacionModelo.ts`. Preparar/detalle/listar devuelven esas estructuras;
+aprobar devuelve el elemento instalado. Quitar devuelve `{version:1, quitado, id}`
+y descartar devuelve `{version:1, descartada}`, con indicadores booleanos.
+
 `listar_instalados`, `detalle_instalado`, `descartar_propuesta` y
 `quitar_instalado` completan Mis instalados. Actualizar crea otra propuesta,
 descarga fijada y aprobación; nunca sustituye automáticamente lo aprobado.
@@ -523,6 +562,26 @@ limpian aportes anteriores para no reutilizar otra entrega; problemas de
 integridad producen hallazgos de revisión. Sin instalados no se crea contenido
 de Biblioteca en la copia. No se activa nada globalmente en el proveedor.
 
+Antes de la resolución GF-09, 100 elementos de 1 MiB/32 archivos permitían
+aproximadamente 100 MiB y 3200 archivos por preparación L3. `Modulo::contexto`,
+`archivos` y `comprobar` preparan por separado: repiten lectura, hashes y saneamiento,
+también entre tareas concurrentes. Los 8 KiB del contexto no limitaban esos cuerpos.
+No era una medida de memoria pico ni de degradación observada.
+
+Ahora `aportes::preparar_entrega_proyecto` limita L3 a **4 MiB y 256 archivos**
+por entrega. Suma los metadatos con saturación antes de abrir contenido y vuelve
+a comprobar los bytes realmente leídos antes de acumular el contenido saneado.
+Al exceder devuelve `BIBLIOTECA_LIMITE`: `estado_agentes` muestra error y el
+enganche común produce `revisar`; la persona puede quitar elementos. No borra
+instalados ni entrega un subconjunto silencioso. Los límites de instalación L3
+siguen vigentes y L5 conserva sus propios límites.
+
+Esto acota el contenido L3 retenido por preparación, no el RSS: hay copias de
+texto, manifiestos, una lectura transitoria del elemento y serialización. N tareas
+siguen multiplicando el coste; no se añade caché persistente ni estado al arranque.
+Queda pendiente medir latencia y memoria con concurrencia real antes de elevar
+estos topes o declarar aceptable el rendimiento máximo.
+
 **Compatibilidad.** La prueba usa el ejecutor de producción con aislamiento
 inyectado para Claude, Codex y Gravity (`antigravity`), y verifica entrega al
 implementador y exclusión del auditor. La UI declara que las sesiones reales
@@ -543,6 +602,8 @@ la precaución aplicable. Se guarda **apagado**, también tras actualizar.
 `primeraConfirmacion`, `segundaConfirmacion` y `confirmacionTexto:"ACTIVAR"`.
 Se revalidan política, análisis e integridad. Listar/detalle, desactivar, quitar
 y descartar propuesta tienen acciones propias del mismo comando Biblioteca.
+La lectura de versión, validación y escritura de activación ocurren bajo el mismo
+candado que actualizar: una confirmación de V1 no puede activar V2.
 
 **Política.** Se bloquean `DO_NOT_INSTALL`, hooks, ajustes y mods, incluso
 anidados por ruta/claves/`contains` de plugin. Se rechazan variables peligrosas,
@@ -585,6 +646,9 @@ a consultar lo necesario. No se afirma que esas lecturas esperen a abrir Mis
 instalados. Las secciones de Cerebro consultan al abrir y manualmente; calcular,
 consultar OSV, responder, instalar o integrar son acciones explícitas. Una
 escritura ya autorizada puede terminar tras cerrar; no se simula cancelación IPC.
+Las respuestas solo se muestran si su `proyectoId` coincide con el selector;
+filas, contadores y acciones dejan de usar la respuesta anterior inmediatamente.
+Las mutaciones capturan el proyecto al iniciarse y no recargan otro al terminar.
 
 Controles y mensajes usan español y tokens de [app.css](../../prototipo/src/app.css),
 paleta [Grafito y rojo](../noche/paleta-c.md), conservando el diseño de
@@ -604,6 +668,16 @@ ningún tamaño **no está demostrado** y la medición histórica de
 a `integrado`: 290676 bytes JS/CSS y 73037 bytes gzip. No se midió binario,
 memoria, arranque real o fluidez. No se presenta carga diferida como prueba de
 que esas cuatro métricas mejoraron.
+
+## Alternativas evaluadas retrospectivamente
+
+| Decisión | Alternativa viable y coste | Motivo de la solución actual |
+| --- | --- | --- |
+| A4/A5: índice léxico limitado | Compilador o servidor de lenguaje: mejores referencias semánticas, pero dependencias, procesos y configuración por lenguaje. | Se prioriza análisis local acotado y sin ejecución de terceros; se informa ambigüedad como `revisar`. No se promete exactitud semántica. |
+| L4: archivos completos aprobados | Solo fragmentos en prompt: menos disco/memoria, pero puede omitir referencias necesarias. Selección manual de activos: más estado, controles y combinaciones que validar. | Se conserva el contenido revisado y se limita la entrega agregada a 4 MiB/256 archivos; exceder pide reducir instalados. No se agrega selección nueva. |
+| L4: preparación repetida | Caché o preparación única: reduce lecturas, pero requiere invalidación por manifiesto, bytes, proyecto, proveedor y contexto concurrente. | El límite agregado es una corrección pequeña sin riesgo de reutilizar una aprobación antigua; queda trabajo repetido y medición pendiente. |
+| Persistencia local | Base de datos/servicio remoto: transacciones centralizadas, pero migraciones, arranque, dependencia y datos fuera de la PC. | JSON versionado y reemplazo atómico reutilizan el almacén; una guardia OS estable serializa recuperar candados huérfanos sin depender de PID solamente. |
+| Cerebro diferido por grupo de vistas | Un fragmento por sección: descarga inicial menor al abrir una, pero más fragmentos y coste total. | La comparación registrada en `optimizacion.md` descartó la fragmentación completa por aumentar ambos totales; no prueba rendimiento en hardware. |
 
 ## Detailed Implementation Plan
 
@@ -791,7 +865,7 @@ condicionado de las seis secciones; los tests de módulos no certifican foco ni
 lector de pantalla real. `bun run check` incluye `scripts/lineas.ts`: máximo
 950 líneas por archivo de código, sin alterar archivos para pasar el control.
 
-## Verificación de esta documentación y pendientes
+## Verificación original de esta documentación y pendientes
 
 Se contrastaron documentos de equipo con motores, despachos, servicios, vistas,
 llamadores y pruebas indicados arriba. Árbol limpio al iniciar, sin documento

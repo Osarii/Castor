@@ -20,6 +20,42 @@ impl Entorno {
     }
 }
 impl Drop for Entorno { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.raiz); } }
+
+#[test]
+fn seleccion_prioriza_lecciones_excluye_manuales_propias_y_corta_sin_saltar() {
+    let e = Entorno::nuevo(); e.activar();
+    let data = e.data.join("cerebro");
+    let ruta = almacen::ruta(&data, &e.repo).unwrap();
+    let nota = |id: &str, texto: String, tarea: &str, caduca: Option<u64>| notas::Nota {
+        id: id.into(), tipo: if caduca.is_some() { "leccion" } else { "decision" }.into(),
+        texto, tarea: tarea.into(), caduca, archivos: vec![],
+    };
+    almacen::cambiar(&data, &ruta, |d| {
+        d.notas = vec![nota("leccion", "Error previo".into(), "actual", Some(lecciones::ahora() + 1000)),
+            nota("propia", "Nota propia".into(), "actual", None),
+            nota("ajena", "Nota ajena reciente".into(), "otra", None)];
+        Ok(())
+    }).unwrap();
+    let contexto = notas::contexto(&data, &e.tarea("actual")).unwrap();
+    assert_eq!(contexto.len(), 3);
+    assert!(contexto[1].texto.contains("Error previo"));
+    assert!(contexto[2].texto.contains("Nota ajena reciente"));
+    assert!(!contexto.iter().any(|b| b.texto.contains("Nota propia")));
+    almacen::cambiar(&data, &ruta, |d| {
+        d.notas = vec![nota("breve", "Nota breve que cabría al final".into(), "otra", None),
+            nota("propia", "Nota manual de esta tarea".into(), "actual", None)];
+        for i in 0..6 {
+            d.notas.push(nota(&format!("leccion-{i}"), format!("{i}{}", "x".repeat(1899)),
+                "actual", Some(lecciones::ahora() + 1000)));
+        }
+        Ok(())
+    }).unwrap();
+    let contexto = notas::contexto(&data, &e.tarea("actual")).unwrap();
+    let ids: Vec<_> = contexto.iter().skip(1).map(|b| serde_json::from_str::<Value>(&b.texto).unwrap()["id"].as_str().unwrap().to_string()).collect();
+    assert_eq!(ids, ["leccion-5", "leccion-4", "leccion-3", "leccion-2", "leccion-1"]);
+    // La nota breve cabe en el margen restante, pero no se salta la lección que excedió el presupuesto.
+    assert!(!contexto.iter().any(|b| b.texto.contains("Nota breve") || b.texto.contains("Nota manual")));
+}
 #[test]
 fn un_agente_lee_lo_que_dejo_otro_y_borrado_llega_al_contexto() {
     let e = Entorno::nuevo(); let _ambito = ambito(Some(&e.data));

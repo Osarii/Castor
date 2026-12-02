@@ -35,6 +35,36 @@ use uuid::Uuid;
 
 const COMMIT_A: &str = "0123456789abcdef0123456789abcdef01234567";
 
+#[test]
+fn entrega_agregada_se_limita_antes_de_abrir_contenidos_y_llega_al_comando() {
+    use super::{aportes::*, instalacion_disco::*};
+    assert!(validar_limite_entrega(MAX_BYTES_ENTREGA_L3, MAX_ARCHIVOS_ENTREGA_L3).is_ok());
+    assert!(validar_limite_entrega(MAX_BYTES_ENTREGA_L3 + 1, 1).is_err());
+    assert!(validar_limite_entrega(1, MAX_ARCHIVOS_ENTREGA_L3 + 1).is_err());
+    let dir = temporal("limite-agregado");
+    instalar_paquete_prueba(&dir, "proy-l4");
+    let original = leer_manifiesto(&dir, "proy-l4").unwrap().unwrap();
+    for por_bytes in [true, false] {
+        let mut manifiesto = original.clone();
+        let archivo = &mut manifiesto.elementos[0].archivos[0];
+        archivo.ruta_relativa = "ausente.md".into();
+        if por_bytes {
+            archivo.bytes = MAX_BYTES_ENTREGA_L3 + 1;
+        } else {
+            manifiesto.elementos[0].archivos = vec![archivo.clone(); MAX_ARCHIVOS_ENTREGA_L3 + 1];
+        }
+        escribir_json_atomico(&ruta_manifiesto_proyecto(&dir, "proy-l4"), &manifiesto).unwrap();
+        assert!(preparar_entrega_proyecto(&dir, "proy-l4").unwrap_err().starts_with("BIBLIOTECA_LIMITE:"));
+        let hallazgos = comprobar_integridad_proyecto(&dir, "proy-l4");
+        assert!(hallazgos.iter().all(|h| h.nivel == Nivel::Revisar));
+        assert!(comando(&dir, "estado_agentes", json!({"proyectoId":"proy-l4"}))
+            .unwrap_err().starts_with("BIBLIOTECA_LIMITE:"));
+    }
+    escribir_json_atomico(&ruta_manifiesto_proyecto(&dir, "proy-l4"), &original).unwrap();
+    assert_eq!(preparar_entrega_proyecto(&dir, "proy-l4").unwrap().archivos.len(), 4);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 fn temporal(prefijo: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("quimera-l4-{prefijo}-{}", Uuid::new_v4()));
     fs::create_dir_all(&dir).unwrap();

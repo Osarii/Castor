@@ -54,6 +54,13 @@ impl BloqueoArchivo {
             fs::create_dir_all(padre).map_err(|e| format!("LOCK_MKDIR: {e}"))?;
         }
 
+        // Un archivo estable serializa la recuperación; nunca se borra mientras otro proceso lo abre.
+        let mut ruta_guardia = ruta.as_os_str().to_os_string();
+        ruta_guardia.push(".guard");
+        let guardia = OpenOptions::new().read(true).write(true).create(true).truncate(false)
+            .open(Path::new(&ruta_guardia)).map_err(|e| format!("LOCK_ERROR: {e}"))?;
+        guardia.try_lock().map_err(|e| format!("STORE_LOCKED: otra instancia está adquiriendo el candado: {e}"))?;
+
         // Intento atómico con create_new(true)
         match OpenOptions::new()
             .write(true)
@@ -514,3 +521,6 @@ impl ObjetivosStore for JsonObjetivosStore {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod bloqueo_tests;
