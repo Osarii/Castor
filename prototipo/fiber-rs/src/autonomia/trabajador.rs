@@ -1,7 +1,7 @@
 //! Bucle de objetivos persistentes.
 use super::{paso, EjecutorMision, MisionesActivas};
 use crate::objetivo_reinicio::recuperar;
-use crate::objetivos_store::{JsonObjetivosStore, StorePorOperacion};
+use crate::objetivos_store::{esperar_cambio, notificar_cambio, version_cambios, JsonObjetivosStore, StorePorOperacion};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -16,6 +16,7 @@ pub struct Trabajador {
 impl Drop for Trabajador {
     fn drop(&mut self) {
         self.parar.store(true, Ordering::SeqCst);
+        notificar_cambio();
         if let Some(h) = self.hilo.take() {
             let _ = h.join();
         }
@@ -31,6 +32,7 @@ pub fn iniciar(
     let mut store = JsonObjetivosStore::abrir(&data_dir)?;
     recuperar(&mut store, &data_dir)?;
     crate::fases_reconciliar::reconciliar(&mut store, &data_dir)?;
+    drop(store);
 
     let parar = Arc::new(AtomicBool::new(false));
     let parar_hilo = parar.clone();
@@ -40,9 +42,12 @@ pub fn iniciar(
     let hilo = std::thread::spawn(move || {
         let misiones = MisionesActivas::nueva(concurrencia);
         while !parar_hilo.load(Ordering::SeqCst) {
+            let version = version_cambios();
             let mut st = StorePorOperacion::nuevo(data_dir_hilo.clone());
             let _ = paso(&mut st, ejecutor_hilo.as_ref(), &data_dir_hilo, &misiones);
-            std::thread::sleep(Duration::from_millis(400));
+            if !parar_hilo.load(Ordering::SeqCst) {
+                esperar_cambio(version, Duration::from_secs(2));
+            }
         }
     });
 

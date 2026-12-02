@@ -15,6 +15,8 @@ use crate::objetivos::{tiempo_actual_rfc3339, NuevoObjetivo, Objetivo};
 
 mod transaccional;
 mod eventos;
+mod lectura;
+pub use lectura::{esperar_cambio, notificar_cambio, version_cambios};
 pub use transaccional::StorePorOperacion;
 
 pub const ESQUEMA_OBJETIVOS_JSON: &str = "castor.objetivos/v1";
@@ -79,7 +81,6 @@ impl BloqueoArchivo {
         {
             Ok(mut file) => {
                 let _ = writeln!(file, "{pid}");
-                let _ = file.sync_all();
                 Ok(Self {
                     ruta: ruta.to_path_buf(),
                     pid,
@@ -99,7 +100,6 @@ impl BloqueoArchivo {
                                 .open(ruta)
                             {
                                 let _ = writeln!(file, "{pid}");
-                                let _ = file.sync_all();
                                 return Ok(Self {
                                     ruta: ruta.to_path_buf(),
                                     pid,
@@ -177,23 +177,14 @@ impl JsonObjetivosStore {
     pub fn data_dir(&self) -> &Path {
         &self.data_dir
     }
-    /// Abre o inicializa el almacén en `data_dir` con bloqueo exclusivo.
+    /// Abre o inicializa el almacén en `data_dir` con bloqueo exclusivo y validación inicial.
     pub fn abrir(data_dir: &Path) -> Result<Self, String> {
-        fs::create_dir_all(data_dir).map_err(|e| format!("STORE_MKDIR: {e}"))?;
-        let lock_path = data_dir.join("objetivos.worker.lock");
-        let lock = BloqueoArchivo::adquirir(&lock_path)?;
-
-        let store = Self {
-            data_dir: data_dir.to_path_buf(),
-            ruta_objetivos: data_dir.join("objetivos.json"),
-            ruta_eventos: data_dir.join("objetivos_eventos.json"),
-            ruta_plantillas: data_dir.join("plantillas_objetivos.json"),
-            _lock: lock,
-        };
+        let store = Self::abrir_escritura(data_dir)?;
 
         // Comprobar integridad previa sin sobreescribir si está corrupto
         if store.ruta_objetivos.exists() {
-            store.leer_documento()?;
+            let doc = store.leer_documento()?;
+            lectura::actualizar_cache(&store.ruta_objetivos, &doc.objetivos);
         }
         if store.ruta_eventos.exists() {
             eventos::recorrer(&store.ruta_eventos, |_| {})?;
@@ -205,32 +196,63 @@ impl JsonObjetivosStore {
         Ok(store)
     }
 
+    /// Abre el almacén con bloqueo exclusivo sin releer ni descartar los archivos de antemano.
+    pub(crate) fn abrir_escritura(data_dir: &Path) -> Result<Self, String> {
+        fs::create_dir_all(data_dir).map_err(|e| format!("STORE_MKDIR: {e}"))?;
+        let lock_path = data_dir.join("objetivos.worker.lock");
+        let lock = BloqueoArchivo::adquirir(&lock_path)?;
+
+        Ok(Self {
+            data_dir: data_dir.to_path_buf(),
+            ruta_objetivos: data_dir.join("objetivos.json"),
+            ruta_eventos: data_dir.join("objetivos_eventos.json"),
+            ruta_plantillas: data_dir.join("plantillas_objetivos.json"),
+            _lock: lock,
+        })
+    }
+
+    /// Lectura de objetivos sin candado ni `fsync` (las escrituras son atómicas por `rename`),
+    /// reutilizando una caché en memoria validada por metadatos del archivo.
+    pub fn listar_solo_lectura(data_dir: &Path) -> Result<Vec<Objetivo>, String> {
+        lectura::leer_objetivos_cacheados(&data_dir.join("objetivos.json"))
+    }
+
+    pub fn obtener_solo_lectura(data_dir: &Path, id: &str) -> Result<Objetivo, String> {
+        Self::listar_solo_lectura(data_dir)?
+            .into_iter()
+            .find(|o| o.id == id)
+            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))
+    }
+
+    pub fn eventos_solo_lectura(data_dir: &Path, id: &str) -> Result<Value, String> {
+        Self::leer_eventos_de(&data_dir.join("objetivos_eventos.json"), id)
+    }
+
+    pub fn reporte_solo_lectura(data_dir: &Path, id: &str) -> Result<Value, String> {
+        let o = Self::obtener_solo_lectura(data_dir, id)?;
+        Ok(Self::construir_reporte(&o))
+    }
+
+    pub fn listar_plantillas_solo_lectura(data_dir: &Path) -> Result<Value, String> {
+        let plantillas = Self::leer_plantillas_desde(&data_dir.join("plantillas_objetivos.json"))?;
+        let lista: Vec<Value> = plantillas
+            .into_iter()
+            .map(|p| json!({ "id": p.id, "nombre": p.nombre }))
+            .collect();
+        Ok(Value::Array(lista))
+    }
+
+    pub fn obtener_plantilla_solo_lectura(data_dir: &Path, id: &str) -> Result<NuevoObjetivo, String> {
+        let plantillas = Self::leer_plantillas_desde(&data_dir.join("plantillas_objetivos.json"))?;
+        plantillas
+            .into_iter()
+            .find(|p| p.id == id)
+            .map(|p| p.documento)
+            .ok_or_else(|| format!("Plantilla '{id}' no encontrada"))
+    }
+
     fn leer_documento(&self) -> Result<DocumentoObjetivos, String> {
-        if !self.ruta_objetivos.exists() {
-            return Ok(DocumentoObjetivos {
-                esquema: ESQUEMA_OBJETIVOS_JSON.to_string(),
-                version: 1,
-                objetivos: Vec::new(),
-            });
-        }
-        let archivo = File::open(&self.ruta_objetivos)
-            .map_err(|e| format!("STORE_READ_FAILED: no se pudo leer objetivos.json: {e}"))?;
-
-        let doc: DocumentoObjetivos = serde_json::from_reader(BufReader::new(archivo)).map_err(|e| {
-            format!(
-                "STORE_CORRUPTED: el archivo '{}' contiene JSON inválido o corrupto ({e}). NO se sobrescribe para proteger datos.",
-                self.ruta_objetivos.display()
-            )
-        })?;
-
-        if doc.esquema != ESQUEMA_OBJETIVOS_JSON {
-            return Err(format!(
-                "STORE_SCHEMA_MISMATCH: versión de esquema incompatible '{}' (esperada: '{}'). Archivo conservado sin sobreescribir.",
-                doc.esquema, ESQUEMA_OBJETIVOS_JSON
-            ));
-        }
-
-        Ok(doc)
+        lectura::leer_documento_desde(&self.ruta_objetivos)
     }
 
     pub(crate) fn escribir_atomico(destino: &Path, contenido_json: &[u8]) -> Result<(), String> {
@@ -246,6 +268,11 @@ impl JsonObjetivosStore {
     }
 
     fn escribir_atomico_con(destino: &Path, escribir: impl FnOnce(&mut dyn Write) -> Result<(), String>) -> Result<(), String> {
+        let tmp_ruta = Self::preparar_atomico_con(destino, escribir)?;
+        Self::finalizar_atomico(&tmp_ruta, destino)
+    }
+
+    fn preparar_atomico_con(destino: &Path, escribir: impl FnOnce(&mut dyn Write) -> Result<(), String>) -> Result<PathBuf, String> {
         let padre = destino
             .parent()
             .ok_or_else(|| "Ruta sin directorio padre".to_string())?;
@@ -272,27 +299,34 @@ impl JsonObjetivosStore {
             return Err(error);
         }
         drop(tmp_file);
+        Ok(tmp_ruta)
+    }
 
-        fs::rename(&tmp_ruta, destino).map_err(|e| {
-            let _ = fs::remove_file(&tmp_ruta);
+    fn finalizar_atomico(tmp_ruta: &Path, destino: &Path) -> Result<(), String> {
+        fs::rename(tmp_ruta, destino).map_err(|e| {
+            let _ = fs::remove_file(tmp_ruta);
             format!("STORE_RENAME: no se pudo renombrar atómicamente a destino: {e}")
         })?;
 
         #[cfg(unix)]
-        if let Ok(dir) = File::open(padre) {
-            let _ = dir.sync_all();
+        if let Some(padre) = destino.parent() {
+            if let Ok(dir) = File::open(padre) {
+                let _ = dir.sync_all();
+            }
         }
 
         Ok(())
     }
 
     fn guardar_documento(&self, doc: &DocumentoObjetivos) -> Result<(), String> {
-        Self::guardar_json(&self.ruta_objetivos, doc)
+        Self::guardar_json(&self.ruta_objetivos, doc)?;
+        lectura::actualizar_cache(&self.ruta_objetivos, &doc.objetivos);
+        Ok(())
     }
 
-    fn registrar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<(), String> {
+    fn preparar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<PathBuf, String> {
         use serde::ser::{SerializeSeq, Serializer};
-        Self::escribir_atomico_con(&self.ruta_eventos, |writer| {
+        Self::preparar_atomico_con(&self.ruta_eventos, |writer| {
             let error_json = |e| format!("STORE_SERIALIZE_EVENTS: {e}");
             let mut serializer = serde_json::Serializer::pretty(writer);
             let mut arreglo = serializer.serialize_seq(None).map_err(error_json)?;
@@ -314,96 +348,15 @@ impl JsonObjetivosStore {
         })
     }
 
-    fn leer_plantillas(&self) -> Result<Vec<PlantillaGuardada>, String> {
-        if !self.ruta_plantillas.exists() {
-            return Ok(Vec::new());
-        }
-        let archivo = File::open(&self.ruta_plantillas)
-            .map_err(|e| format!("STORE_READ_TEMPLATES: {e}"))?;
-        serde_json::from_reader(BufReader::new(archivo)).map_err(|e| {
-            format!("STORE_TEMPLATES_CORRUPTED: archivo de plantillas corrupto: {e}")
-        })
+    #[cfg(test)]
+    fn registrar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<(), String> {
+        let tmp = self.preparar_evento(objetivo_id, tipo, documento)?;
+        Self::finalizar_atomico(&tmp, &self.ruta_eventos)
     }
 
-    fn guardar_plantillas(&self, plantillas: &[PlantillaGuardada]) -> Result<(), String> {
-        Self::guardar_json(&self.ruta_plantillas, plantillas)
-    }
-}
-
-impl ObjetivosStore for JsonObjetivosStore {
-    fn eliminar(&mut self, id: &str) -> Result<(), String> {
-        let mut doc = self.leer_documento()?;
-        let pos = doc.objetivos.iter().position(|o| o.id == id)
-            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))?;
-        if doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
-            return Err("No se puede eliminar una tarea con un agente trabajando: cancélala primero.".into());
-        }
-        doc.objetivos.remove(pos);
-        self.guardar_documento(&doc)?;
-        self.registrar_evento(id, "eliminado", Value::Null)
-    }
-
-    fn listar(&self) -> Result<Vec<Objetivo>, String> {
-        let doc = self.leer_documento()?;
-        Ok(doc.objetivos)
-    }
-
-    fn obtener(&self, id: &str) -> Result<Objetivo, String> {
-        let doc = self.leer_documento()?;
-        doc.objetivos
-            .into_iter()
-            .find(|o| o.id == id)
-            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))
-    }
-
-    fn crear(&mut self, objetivo: &Objetivo) -> Result<(), String> {
-        let mut doc = self.leer_documento()?;
-        if let Some(existente) = doc.objetivos.iter().find(|o| o.id == objetivo.id) {
-            if existente.firma_solicitud != objetivo.firma_solicitud {
-                return Err("solicitud_id ya utilizado con otros parámetros".into());
-            }
-            return Ok(());
-        }
-        doc.objetivos.push(objetivo.clone());
-        self.guardar_documento(&doc)?;
-        let doc_json = serde_json::to_value(objetivo).unwrap_or(Value::Null);
-        self.registrar_evento(&objetivo.id, "creado", doc_json)?;
-        Ok(())
-    }
-
-    fn cambiar(
-        &mut self,
-        id: &str,
-        evento_tipo: &str,
-        f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
-    ) -> Result<Objetivo, String> {
-        self.cambiar_con_detalle(id, evento_tipo, Value::Null, f)
-    }
-
-    fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
-        eventos::recorrer(&self.ruta_eventos, |_| {})?;
-        let mut doc = self.leer_documento()?;
-        let pos = doc
-            .objetivos
-            .iter()
-            .position(|o| o.id == id)
-            .ok_or_else(|| format!("Objetivo desconocido: '{id}'"))?;
-
-        f(&mut doc.objetivos[pos])?;
-        let modificado = doc.objetivos[pos].clone();
-        self.guardar_documento(&doc)?;
-
-        let mut doc_json = serde_json::to_value(&modificado).unwrap_or(Value::Null);
-        if let (Some(obj), Some(det)) = (doc_json.as_object_mut(), detalle.as_object()) {
-            obj.extend(det.clone());
-        }
-        self.registrar_evento(id, evento_tipo, doc_json)?;
-        Ok(modificado)
-    }
-
-    fn eventos(&self, id: &str) -> Result<Value, String> {
+    fn leer_eventos_de(ruta: &Path, id: &str) -> Result<Value, String> {
         let mut filtrados = Vec::new();
-        eventos::recorrer(&self.ruta_eventos, |e| {
+        eventos::recorrer(ruta, |e| {
             if e.objetivo_id == id {
                 filtrados.push(json!({
                     "secuencia": e.secuencia,
@@ -417,8 +370,26 @@ impl ObjetivosStore for JsonObjetivosStore {
         Ok(Value::Array(filtrados))
     }
 
-    fn reporte(&self, id: &str) -> Result<Value, String> {
-        let o = self.obtener(id)?;
+    fn leer_plantillas_desde(ruta: &Path) -> Result<Vec<PlantillaGuardada>, String> {
+        if !ruta.exists() {
+            return Ok(Vec::new());
+        }
+        let archivo = File::open(ruta)
+            .map_err(|e| format!("STORE_READ_TEMPLATES: {e}"))?;
+        serde_json::from_reader(BufReader::new(archivo)).map_err(|e| {
+            format!("STORE_TEMPLATES_CORRUPTED: archivo de plantillas corrupto: {e}")
+        })
+    }
+
+    fn leer_plantillas(&self) -> Result<Vec<PlantillaGuardada>, String> {
+        Self::leer_plantillas_desde(&self.ruta_plantillas)
+    }
+
+    fn guardar_plantillas(&self, plantillas: &[PlantillaGuardada]) -> Result<(), String> {
+        Self::guardar_json(&self.ruta_plantillas, plantillas)
+    }
+
+    fn construir_reporte(o: &Objetivo) -> Value {
         let total_tareas = o.tareas.len();
         let verificadas = o
             .tareas
@@ -446,7 +417,7 @@ impl ObjetivosStore for JsonObjetivosStore {
             .filter(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso)
             .count();
 
-        Ok(json!({
+        json!({
             "id": o.id,
             "titulo": o.titulo,
             "estado": o.estado(),
@@ -478,7 +449,103 @@ impl ObjetivosStore for JsonObjetivosStore {
                 "historial_misiones": t.historial_misiones,
             })).collect::<Vec<_>>(),
             "avisos": o.avisos,
-        }))
+        })
+    }
+}
+
+impl ObjetivosStore for JsonObjetivosStore {
+    fn eliminar(&mut self, id: &str) -> Result<(), String> {
+        let mut doc = self.leer_documento()?;
+        let pos = doc.objetivos.iter().position(|o| o.id == id)
+            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))?;
+        if doc.objetivos[pos].tareas.iter().any(|t| t.estado == crate::objetivos::EstadoTarea::EnCurso) {
+            return Err("No se puede eliminar una tarea con un agente trabajando: cancélala primero.".into());
+        }
+        doc.objetivos.remove(pos);
+        let tmp_eventos = self.preparar_evento(id, "eliminado", Value::Null)?;
+        if let Err(e) = self.guardar_documento(&doc) {
+            let _ = fs::remove_file(&tmp_eventos);
+            return Err(e);
+        }
+        Self::finalizar_atomico(&tmp_eventos, &self.ruta_eventos)?;
+        lectura::notificar_cambio();
+        Ok(())
+    }
+
+    fn listar(&self) -> Result<Vec<Objetivo>, String> {
+        lectura::leer_objetivos_cacheados(&self.ruta_objetivos)
+    }
+
+    fn obtener(&self, id: &str) -> Result<Objetivo, String> {
+        self.listar()?
+            .into_iter()
+            .find(|o| o.id == id)
+            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))
+    }
+
+    fn crear(&mut self, objetivo: &Objetivo) -> Result<(), String> {
+        let mut doc = self.leer_documento()?;
+        if let Some(existente) = doc.objetivos.iter().find(|o| o.id == objetivo.id) {
+            if existente.firma_solicitud != objetivo.firma_solicitud {
+                return Err("solicitud_id ya utilizado con otros parámetros".into());
+            }
+            return Ok(());
+        }
+        doc.objetivos.push(objetivo.clone());
+        let doc_json = serde_json::to_value(objetivo).unwrap_or(Value::Null);
+        let tmp_eventos = self.preparar_evento(&objetivo.id, "creado", doc_json)?;
+        if let Err(e) = self.guardar_documento(&doc) {
+            let _ = fs::remove_file(&tmp_eventos);
+            return Err(e);
+        }
+        Self::finalizar_atomico(&tmp_eventos, &self.ruta_eventos)?;
+        lectura::notificar_cambio();
+        Ok(())
+    }
+
+    fn cambiar(
+        &mut self,
+        id: &str,
+        evento_tipo: &str,
+        f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
+    ) -> Result<Objetivo, String> {
+        self.cambiar_con_detalle(id, evento_tipo, Value::Null, f)
+    }
+
+    fn cambiar_con_detalle(&mut self, id: &str, evento_tipo: &str, detalle: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> {
+        let mut doc = self.leer_documento()?;
+        let pos = doc
+            .objetivos
+            .iter()
+            .position(|o| o.id == id)
+            .ok_or_else(|| format!("Objetivo desconocido: '{id}'"))?;
+
+        f(&mut doc.objetivos[pos])?;
+        let modificado = doc.objetivos[pos].clone();
+
+        let mut doc_json = serde_json::to_value(&modificado).unwrap_or(Value::Null);
+        if let (Some(obj), Some(det)) = (doc_json.as_object_mut(), detalle.as_object()) {
+            obj.extend(det.clone());
+        }
+        // Prepara el temporal de eventos antes de guardar objetivos.json para detectar corrupción sin tocar objetivos.json
+        // y evitar recorrer objetivos_eventos.json dos veces.
+        let tmp_eventos = self.preparar_evento(id, evento_tipo, doc_json)?;
+        if let Err(e) = self.guardar_documento(&doc) {
+            let _ = fs::remove_file(&tmp_eventos);
+            return Err(e);
+        }
+        Self::finalizar_atomico(&tmp_eventos, &self.ruta_eventos)?;
+        lectura::notificar_cambio();
+        Ok(modificado)
+    }
+
+    fn eventos(&self, id: &str) -> Result<Value, String> {
+        Self::leer_eventos_de(&self.ruta_eventos, id)
+    }
+
+    fn reporte(&self, id: &str) -> Result<Value, String> {
+        let o = self.obtener(id)?;
+        Ok(Self::construir_reporte(&o))
     }
 
     fn guardar_plantilla(&mut self, nombre: &str, objetivo: &Objetivo) -> Result<Value, String> {

@@ -71,8 +71,14 @@ pub(super) fn paso_concurrente(
     let mut error: Option<String> = None;
 
     std::thread::scope(|s| {
+        let mut revisar = true;
+        let mut version_vista = crate::objetivos_store::version_cambios();
+        let mut ultima_revision = std::time::Instant::now();
         loop {
-            if error.is_none() {
+            if error.is_none() && revisar {
+                version_vista = crate::objetivos_store::version_cambios();
+                ultima_revision = std::time::Instant::now();
+                revisar = false;
                 if let Err(e) = llenar(s, store, ejecutor, data_dir, misiones, objetivo_id, &tx, &mut en_vuelo, &mut lanzadas) {
                     error = Some(e);
                 }
@@ -80,15 +86,22 @@ pub(super) fn paso_concurrente(
             if en_vuelo.is_empty() {
                 break;
             }
-            match rx.recv_timeout(Duration::from_millis(100)) {
+            match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(terminado) => {
                     let Some(pos) = en_vuelo.iter().position(|v| v.run_id == terminado.run_id) else { continue };
                     let vuelo = en_vuelo.swap_remove(pos);
                     if let Err(e) = finalizar(store, data_dir, objetivo_id, vuelo, terminado.evidencia) {
                         error.get_or_insert(e);
                     }
+                    revisar = true;
                 }
-                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    if crate::objetivos_store::version_cambios() != version_vista
+                        || ultima_revision.elapsed() >= Duration::from_secs(1)
+                    {
+                        revisar = true;
+                    }
+                }
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         }

@@ -73,10 +73,19 @@ pub fn comando(
         return resultado;
     }
 
-    let mut store = JsonObjetivosStore::abrir(data)?;
+    if matches!(accion, "estado_carpeta" | "preparar_carpeta") {
+        let ruta = datos.get("ruta").and_then(Value::as_str).map(str::trim).filter(|r| !r.is_empty())
+            .ok_or("Falta la carpeta del repositorio.")?;
+        let ruta = Path::new(ruta);
+        return if accion == "estado_carpeta" {
+            Ok(crate::objetivo_carpeta::estado_carpeta(ruta))
+        } else {
+            crate::objetivo_carpeta::preparar_carpeta(ruta)
+        };
+    }
 
     if accion == "listar" {
-        let objetivos = store.listar()?;
+        let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
         let mut filas = Vec::new();
         for o in objetivos {
             let estado_obj = o.estado();
@@ -135,20 +144,21 @@ pub fn comando(
         return Ok(Value::Array(filas));
     }
 
-    if matches!(accion, "estado_carpeta" | "preparar_carpeta") {
-        let ruta = datos.get("ruta").and_then(Value::as_str).map(str::trim).filter(|r| !r.is_empty())
-            .ok_or("Falta la carpeta del repositorio.")?;
-        let ruta = Path::new(ruta);
-        return if accion == "estado_carpeta" {
-            Ok(crate::objetivo_carpeta::estado_carpeta(ruta))
-        } else {
-            crate::objetivo_carpeta::preparar_carpeta(ruta)
-        };
+    if accion == "listar_plantillas" {
+        return JsonObjetivosStore::listar_plantillas_solo_lectura(data);
     }
 
-    if accion == "listar_plantillas" {
-        return store.listar_plantillas();
+    if accion == "eventos" {
+        let id = datos["id"].as_str().ok_or("Falta id")?;
+        return JsonObjetivosStore::eventos_solo_lectura(data, id);
     }
+
+    if accion == "reporte" {
+        let id = datos["id"].as_str().ok_or("Falta id")?;
+        return JsonObjetivosStore::reporte_solo_lectura(data, id);
+    }
+
+    let mut store = JsonObjetivosStore::abrir_escritura(data)?;
 
     if accion == "guardar_plantilla" {
         let id = datos["id"].as_str().ok_or("Falta id")?;
@@ -224,16 +234,6 @@ pub fn comando(
         store.crear(&o)?;
         return serde_json::to_value(&o)
             .map_err(|e| format!("Error serializando nuevo objetivo: {e}"));
-    }
-
-    if accion == "eventos" {
-        let id = datos["id"].as_str().ok_or("Falta id")?;
-        return store.eventos(id);
-    }
-
-    if accion == "reporte" {
-        let id = datos["id"].as_str().ok_or("Falta id")?;
-        return store.reporte(id);
     }
 
     if accion == "memoria" {

@@ -42,9 +42,7 @@ pub async fn actividad_corrida(
     tauri::async_runtime::spawn_blocking(move || {
         let patrones = match (objetivo_id, tarea_id) {
             (Some(objetivo_id), Some(tarea_id)) => {
-                use fiber_rs::objetivos_store::ObjetivosStore;
-                let store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data)?;
-                let objetivo = store.obtener(&objetivo_id)?;
+                let objetivo = fiber_rs::objetivos_store::JsonObjetivosStore::obtener_solo_lectura(&data, &objetivo_id)?;
                 let tarea = objetivo
                     .tareas
                     .iter()

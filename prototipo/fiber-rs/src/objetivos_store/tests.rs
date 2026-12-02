@@ -52,3 +52,46 @@ fn escritura_fallida_conserva_destino_y_limpia_temporal() {
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn lectura_sin_candado_no_crea_lock_y_refleja_cambios() {
+    let dir = std::env::temp_dir().join(format!("fiber-lectura-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let lock = dir.join("objetivos.worker.lock");
+
+    // Lectura en directorio vacío: no crea archivo de bloqueo
+    assert!(JsonObjetivosStore::listar_solo_lectura(&dir).unwrap().is_empty());
+    assert!(!lock.exists());
+
+    // Incluso con un candado exclusivo activo, las lecturas solo lectura funcionan sin bloquear
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    assert!(lock.exists());
+    assert!(JsonObjetivosStore::listar_solo_lectura(&dir).unwrap().is_empty());
+
+    let v0 = version_cambios();
+    let objetivo = NuevoObjetivo {
+        cuenta_codex: None,
+        cuenta_claude: None,
+        cuenta_agy: None,
+        solicitud_id: "obj-lectura".into(),
+        titulo: "Objetivo lectura".into(),
+        politica: crate::objetivos::Politica::default(),
+        tareas: vec![],
+    }.construir();
+    store.crear(&objetivo).unwrap();
+    assert_ne!(version_cambios(), v0);
+
+    // La caché refleja inmediatamente el nuevo objetivo y las actualizaciones
+    let leidos = JsonObjetivosStore::listar_solo_lectura(&dir).unwrap();
+    assert_eq!(leidos.len(), 1);
+    assert_eq!(leidos[0].titulo, "Objetivo lectura");
+
+    store.cambiar("obj-lectura", "renombrar", &mut |o| {
+        o.titulo = "Renombrado".into();
+        Ok(())
+    }).unwrap();
+    assert_eq!(JsonObjetivosStore::obtener_solo_lectura(&dir, "obj-lectura").unwrap().titulo, "Renombrado");
+
+    drop(store);
+    fs::remove_dir_all(dir).unwrap();
+}
