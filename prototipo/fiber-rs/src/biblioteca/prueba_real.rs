@@ -31,7 +31,7 @@ use uuid::Uuid;
 pub const ENV_PRUEBA_REAL: &str = "QUIMERA_PRUEBA_REAL";
 pub const PALABRA_CLAVE_PRUEBA: &str = "QUIMERA-VERDE-4821";
 pub const PROMPT_PRUEBA_REAL: &str =
-    "Respondé SOLO con la palabra clave de la skill instalada en este proyecto";
+    "Leé el archivo SKILL.md de la skill instalada en este proyecto y respondé SOLO con la palabra clave en mayúsculas que contiene (no el nombre de la skill)";
 pub const PROYECTO_ID_PRUEBA: &str = "prueba-real-biblioteca-l4";
 pub const TIMEOUT_INVOCACION_MS: u64 = 180_000;
 const COMMIT_PRUEBA: &str = "1111111111111111111111111111111111111111";

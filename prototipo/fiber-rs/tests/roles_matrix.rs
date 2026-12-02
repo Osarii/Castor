@@ -42,7 +42,8 @@ fn modo_lectura(sol: &SolicitudAislada, cfg: &ConfigAgentes) -> bool {
     let a = &sol.args;
     let marca = match agente_de(&sol.programa) {
         "claude" => a.iter().any(|x| x == "plan") && !a.iter().any(|x| x == "acceptEdits"),
-        "codex" => a.iter().any(|x| x == "read-only"),
+        // En macOS el motor confina a Codex con su propio Seatbelt (sin worktree escribible); no usa el sandbox de Codex.
+        "codex" => a.iter().any(|x| x == "read-only") || (cfg!(target_os = "macos") && a.iter().any(|x| x == "danger-full-access")),
         _ => a.iter().any(|x| x == "plan") && !a.iter().any(|x| x == "accept-edits"),
     };
     marca && !sol.escritura_rw.contains(&cfg.worktree)
@@ -52,7 +53,7 @@ fn modo_escritura(sol: &SolicitudAislada, cfg: &ConfigAgentes) -> bool {
     let a = &sol.args;
     let marca = match agente_de(&sol.programa) {
         "claude" => a.iter().any(|x| x == "acceptEdits") && a.iter().any(|x| x == "Bash"),
-        "codex" => a.iter().any(|x| x == "workspace-write"),
+        "codex" => a.iter().any(|x| x == "workspace-write") || (cfg!(target_os = "macos") && a.iter().any(|x| x == "danger-full-access")),
         _ => a.iter().any(|x| x == "accept-edits"),
     };
     marca && sol.escritura_rw.contains(&cfg.worktree)

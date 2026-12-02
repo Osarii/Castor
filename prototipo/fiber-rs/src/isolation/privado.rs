@@ -43,18 +43,29 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     // OS es un enlace a Preboot: autorizar su padre no permite leer la caché de dyld en la ruta física.
     permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/System/Cryptexes/OS", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
     permitidas.extend([".bun/bin", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup", ".local/bin", ".local/share/claude/versions", ".nvm/versions", ".local/share/mise/installs"].map(|p| home.join(p)));
+    // Los programas resuelven rutas con realpath/lstat: sin ver los metadatos de cada directorio ancestro
+    // fallan con «Operation not permitted» aunque la ruta final esté permitida. Es solo metadato, no contenido.
+    let mut ancestros = std::collections::BTreeSet::new();
     for ruta in permitidas {
         let ruta = ruta.canonicalize().unwrap_or(ruta);
         if ruta.is_absolute() && !home.starts_with(&ruta) && ruta.parent().is_some() {
             reglas.push_str(&format!("(allow file-read* (subpath \"{}\"))\n", literal(&ruta)));
+            ancestros.extend(ruta.ancestors().skip(1).filter(|a| a.parent().is_some()).map(std::path::Path::to_path_buf));
         }
     }
+    if !ancestros.is_empty() {
+        reglas.push_str("(allow file-read-metadata");
+        for ancestro in &ancestros { reglas.push_str(&format!(" (literal \"{}\")", literal(ancestro))); }
+        reglas.push_str(")\n");
+    }
     reglas.push_str("(allow file-read-metadata (literal \"/etc\"))\n");
+    // Security.framework valida los certificados HTTPS con esta base (solo lectura); sin ella Codex no conecta («error sending request»).
+    reglas.push_str("(allow file-read* (subpath \"/private/var/db/mds\"))\n");
     for ruta in ["/private/etc/hosts", "/private/etc/resolv.conf", "/private/etc/localtime", "/private/etc/services"] {
         reglas.push_str(&format!("(allow file-read* (literal \"{ruta}\"))\n"));
     }
     // xcode-select (atajo de git) y python3 (realpath de /Library/Developer) necesitan ver estos metadatos y este enlace; sin ellos macOS muestra el aviso falso de «herramientas de desarrollador».
-    reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\"))\n");
+    reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\"))\n");
     let programa = std::path::Path::new(&sol.programa);
     if programa.is_absolute() {
         reglas.push_str(&format!("(allow file-read* (literal \"{}\"))\n", literal(programa)));
@@ -152,8 +163,8 @@ mod tests {
         let mut sol = solicitud(std::path::Path::new("/private/var/folders/prueba"));
         let perfil = super::super::macos::construir_perfil_seatbelt(&sol);
         assert!(perfil.contains(r#"(allow file-read* (literal "/private/var/select/developer_dir"))"#));
-        assert!(perfil.contains(r#"(allow file-read-metadata (literal "/var") (literal "/private/var") (literal "/private/var/select") (literal "/Library"))"#));
-        assert!(!perfil.contains("/var/db"));
+        assert!(perfil.contains(r#"(allow file-read-metadata (literal "/var") (literal "/private") (literal "/private/var") (literal "/private/var/select") (literal "/Library"))"#));
+        assert!(!perfil.lines().any(|regla| regla.contains("/var/db") && !regla.contains("/var/db/mds")));
         assert!(perfil.lines().filter(|regla| regla.starts_with("(allow file-write*")).all(|regla| {
             !regla.contains("\"/tmp") && !regla.contains("\"/private/tmp")
         }));
@@ -169,6 +180,7 @@ mod tests {
             let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
             assert!(perfil.contains("(deny file-read*)"));
             assert!(perfil.lines().any(|regla| regla == r#"(allow file-read-metadata (literal "/etc"))"#));
+            assert!(perfil.lines().any(|regla| regla == r#"(allow file-read* (subpath "/private/var/db/mds"))"#));
             assert!(perfil.contains("[hH][oO][oO][kK][sS]"));
             assert!(!perfil.contains("(allow file-read* (subpath \"/tmp/prueba-privada\"))"));
         }

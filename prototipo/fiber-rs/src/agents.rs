@@ -193,6 +193,13 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
 /// Construye la solicitud aislada para Codex (AppContainer en Windows / sandbox nativo en macOS).
 /// Incluye `HOME`, `CODEX_HOME` y permisos de escritura en `codex_home` y `codex_home/auth.json`
 /// (necesario en Windows porque la DACL de `auth.json` no hereda).
+/// En macOS el aislamiento Seatbelt del motor ya confina a Codex (lectura por lista positiva y escritura solo
+/// en worktree y `CODEX_HOME`); un sandbox propio de Codex encima fallaría con `Operation not permitted`
+/// (macOS no permite anidar sandboxes). En otros sistemas Codex mantiene el suyo.
+pub(crate) fn sandbox_propio_codex() -> &'static str {
+    if cfg!(target_os = "macos") { "danger-full-access" } else { "workspace-write" }
+}
+
 pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
     let auth_json = cfg.codex_home.join("auth.json");
     let escritura_rw = vec![cfg.worktree.clone(), cfg.codex_home.clone(), auth_json];
@@ -203,7 +210,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
             "--json".into(),
             "--ignore-user-config".into(),
             "--sandbox".into(),
-            "workspace-write".into(),
+            sandbox_propio_codex().into(),
             "--cd".into(),
             cfg.worktree.to_string_lossy().to_string(),
             "--ephemeral".into(),
@@ -335,8 +342,9 @@ fn construir_solicitud_rol_con_cache(
             sol.escritura_rw.insert(0, cfg.worktree.clone());
         }
         ("codex", RolAgente::Revision) => {
-            let i = sol.args.iter().position(|a| a == "workspace-write").ok_or("CODEX_ARGS_INVALID")?;
-            sol.args[i] = "read-only".into();
+            let i = sol.args.iter().position(|a| a == sandbox_propio_codex()).ok_or("CODEX_ARGS_INVALID")?;
+            // En macOS la revisión es de solo lectura porque el motor quita la escritura del worktree.
+            if !cfg!(target_os = "macos") { sol.args[i] = "read-only".into(); }
             sol.escritura_rw.retain(|r| r != &cfg.worktree);
         }
         ("antigravity" | "agy", RolAgente::Revision) => {
