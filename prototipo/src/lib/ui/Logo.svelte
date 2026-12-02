@@ -1,14 +1,17 @@
 <script lang="ts">
-  import panda from '$lib/assets/quimera-panda.png';
-  import pandaRecortado from '$lib/assets/quimera-panda-recortado.png';
-  let { recortado = false }: { recortado?: boolean } = $props();
+  import logoOscuro from '$lib/assets/quimera-logo-oscuro.png';
+  import logoClaro from '$lib/assets/quimera-logo-claro.png';
 </script>
 
 <span class="logo">
-  <img src={recortado ? pandaRecortado : panda} alt="" draggable="false" />
+  <img class="oscuro" src={logoOscuro} alt="" draggable="false" />
+  <img class="claro" src={logoClaro} alt="" draggable="false" />
 </span>
 
 <style>
   .logo { display:block; width:100%; height:100%; }
   img { display:block; width:100%; height:100%; object-fit:contain; user-select:none; }
+  .claro { display:none; }
+  :global(html[data-theme='light']) .oscuro { display:none; }
+  :global(html[data-theme='light']) .claro { display:block; }
 </style>
