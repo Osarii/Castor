@@ -9,16 +9,41 @@
   let consulta = $state('');
   let recientes = $state<Caso[]>([]);
   let resultados = $state<Caso[] | null>(null); // null = sin búsqueda
+  let error = $state<string | null>(null);
   let turno = 0;
 
-  onMount(async () => { recientes = await servicios.recientesQuimera(); });
+  onMount(async () => {
+    try {
+      recientes = await servicios.recientesQuimera();
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'No se pudieron cargar los casos recientes.';
+    }
+  });
 
   // Búsqueda reactiva; descarta respuestas viejas si se sigue escribiendo
   $effect(() => {
     const q = consulta.trim();
     const mio = ++turno;
-    if (!q) { resultados = null; return; }
-    servicios.buscarCasos(q).then((r) => { if (mio === turno) resultados = r; });
+    if (!q) {
+      resultados = null;
+      error = null;
+      return;
+    }
+    error = null;
+    servicios
+      .buscarCasos(q)
+      .then((r) => {
+        if (mio === turno) {
+          resultados = r;
+          error = null;
+        }
+      })
+      .catch((e) => {
+        if (mio === turno) {
+          resultados = null;
+          error = e instanceof Error ? e.message : 'No se pudo buscar en la biblioteca.';
+        }
+      });
   });
 
   const lista = $derived(resultados ?? recientes);
@@ -36,6 +61,8 @@
   <div class="cuerpo-vista">
   {#if !enTauri()}
     <div class="vacio"><span class="circ"><Icono nombre="libro" /></span><strong>Solo en la app de escritorio</strong><p>La biblioteca vive en tu computadora y no se abre desde el navegador.</p></div>
+  {:else if error}
+    <div class="vacio" role="alert"><span class="circ error-icono"><Icono nombre="alerta" /></span><strong>No se pudo consultar la biblioteca</strong><p>{error}</p></div>
   {:else if resultados && resultados.length === 0}
     <SinCaso consulta={consulta.trim()} />
   {:else if !lista.length}
@@ -43,7 +70,7 @@
   {:else}
     <div class="grupo-cab"><span class="lbl">{resultados ? `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}` : 'Recientes'}</span></div>
     <div class="filas filas-registros">
-      {#each lista as c (c.titulo)}
+      {#each lista as c, i (`${c.k || c.titulo}-${i}`)}
         <div transition:suave={{ lista:lista.length }} class="fila-lista">
           <span class="sim" title="Parecido con tu búsqueda"><span class="dato">{formato(c.sim)}</span><span class="bar"><i style:width="{c.sim * 100}%"></i></span></span>
           <span class="t"><strong title={c.titulo}>{c.titulo}</strong><small>{c.meta}</small></span>
@@ -58,6 +85,7 @@
 <style>
   .buscar { width: min(320px, 40vw); height: var(--h-control); }
   .buscar :global(.ic) { width: 15px; height: 15px; }
+  .error-icono { color: var(--rojo); }
   .grupo-cab { display: flex; align-items: center; height: 28px; padding: 0 10px; }
   .sim { display: grid; gap: 4px; width: 48px; }
   .bar { height: 3px; border-radius: 2px; background: var(--linea2); overflow: hidden; }

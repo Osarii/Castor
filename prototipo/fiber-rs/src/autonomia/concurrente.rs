@@ -185,7 +185,12 @@ fn lanzar<'scope, 'env, 'a>(
     en_vuelo: &mut Vec<Vuelo<'a>>,
 ) -> Result<Lanzamiento, String> {
     let tarea = &o.tareas[i];
-    let variante = &tarea.entrada.variantes[tarea.variante];
+    let variante = tarea.entrada.variantes.get(tarea.variante).ok_or_else(|| {
+        format!(
+            "Variante {} no disponible para la tarea '{}'",
+            tarea.variante, tarea.entrada.id
+        )
+    })?;
     let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
         .map_err(|e| format!("Manifiesto inválido en despacho: {e}"))?;
     validar_manifiesto(&manifiesto)?;

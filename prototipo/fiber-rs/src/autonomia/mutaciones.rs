@@ -45,7 +45,12 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                 return Err("recuperar_ultima solo admite tareas Parcial o Fallida".into());
             }
             let checkpoint = tarea.checkpoint.as_ref().ok_or("La tarea no tiene checkpoint recuperable")?;
-            let manifiesto: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone())
+            let variante = tarea
+                .entrada
+                .variantes
+                .get(tarea.variante)
+                .ok_or_else(|| format!("Variante {} no disponible para la tarea '{tid}'", tarea.variante))?;
+            let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
                 .map_err(|e| format!("Manifiesto inválido: {e}"))?;
             let identidad = crate::autonomia::despacho::identidad_git_fase(Path::new(&manifiesto.project.repo))
                 .map_err(|e| format!("No se pudo comprobar HEAD/rama; plan obsoleto: {e}"))?;
@@ -382,7 +387,12 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                     return Err("Los manifiestos de plantilla se ejecutan como una sola tarea".into());
                 }
 
-                let manifiesto: ManifiestoMision = serde_json::from_value(origen.entrada.variantes[0].manifiesto.clone())
+                let primera_variante = origen
+                    .entrada
+                    .variantes
+                    .first()
+                    .ok_or_else(|| format!("La tarea '{tid}' no tiene variantes disponibles"))?;
+                let manifiesto: ManifiestoMision = serde_json::from_value(primera_variante.manifiesto.clone())
                     .map_err(|e| format!("Manifiesto inválido en tarea '{tid}': {e}"))?;
 
                 let rutas = crate::objetivo_division::extraer_rutas_escritura(&manifiesto);

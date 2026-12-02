@@ -120,3 +120,49 @@ async fn api_nativa_rechaza_origen_de_navegador() {
         .unwrap();
     assert_eq!(respuesta.status(), 403);
 }
+
+#[tokio::test]
+async fn buscar_casos_responde_200_y_encuentra_sesiones_guardadas() {
+    let (url, token, _dir) = iniciar().await;
+    let cliente = reqwest::Client::new();
+
+    // Sin datos: devuelve 200 con hay_caso = false y lista vacía (nunca 404).
+    let vacio: Value = cliente
+        .post(format!("{url}/search"))
+        .bearer_auth(&token)
+        .json(&json!({ "texto": "panadería", "k": 10 }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(vacio["hay_caso"], false);
+    assert_eq!(vacio["casos"].as_array().unwrap().len(), 0);
+
+    // Con una sesión guardada: encuentra coincidencias con el contrato esperado.
+    let sesion: Value = serde_json::from_str(include_str!("sesion.json")).unwrap();
+    let alta = cliente
+        .post(format!("{url}/sesiones"))
+        .bearer_auth(&token)
+        .json(&sesion)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(alta.status(), 201);
+
+    let respuesta = cliente
+        .post(format!("{url}/search"))
+        .bearer_auth(&token)
+        .json(&json!({ "texto": "Panadería", "k": 5 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(respuesta.status(), 200);
+    let cuerpo: Value = respuesta.json().await.unwrap();
+    assert_eq!(cuerpo["hay_caso"], true);
+    let casos = cuerpo["casos"].as_array().unwrap();
+    assert!(!casos.is_empty());
+    assert!(casos[0]["fingerprint"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(casos[0]["similitud"].as_f64().is_some_and(|s| s > 0.0));
+}

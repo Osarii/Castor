@@ -65,7 +65,13 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
         return Err(format!("La rama {rama} cambió después de verificarse; no se integra"));
     }
 
-    let manifiesto: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone())
+    let variante = tarea.entrada.variantes.get(tarea.variante).ok_or_else(|| {
+        format!(
+            "MODULOS_MANIFIESTO: variante {} no disponible para la tarea '{tid}'",
+            tarea.variante
+        )
+    })?;
+    let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
         .map_err(|e| format!("MODULOS_MANIFIESTO: {e}"))?;
     let t = crate::contratos::motor::tarea(&manifiesto, repo, tid, vec![]);
     if let Some(aprobacion) = aprobacion {

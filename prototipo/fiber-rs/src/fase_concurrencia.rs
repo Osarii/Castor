@@ -32,9 +32,15 @@ pub fn independientes(objetivo: &Objetivo, a: usize, b: usize) -> bool {
     let (Some(ta), Some(tb)) = (objetivo.tareas.get(a), objetivo.tareas.get(b)) else { return false };
     if depende_de(objetivo, &ta.entrada.id, &tb.entrada.id, &mut vec![])
         || depende_de(objetivo, &tb.entrada.id, &ta.entrada.id, &mut vec![]) { return false; }
+    let (Some(va), Some(vb)) = (
+        ta.entrada.variantes.get(ta.variante),
+        tb.entrada.variantes.get(tb.variante),
+    ) else {
+        return false;
+    };
     let (Ok(ma), Ok(mb)) = (
-        serde_json::from_value::<ManifiestoMision>(ta.entrada.variantes[ta.variante].manifiesto.clone()),
-        serde_json::from_value::<ManifiestoMision>(tb.entrada.variantes[tb.variante].manifiesto.clone()),
+        serde_json::from_value::<ManifiestoMision>(va.manifiesto.clone()),
+        serde_json::from_value::<ManifiestoMision>(vb.manifiesto.clone()),
     ) else { return false };
     ma.project.id == mb.project.id && write_scopes_disjuntos(&ma, &mb)
 }
@@ -64,7 +70,12 @@ pub fn elegibles(objetivo: &Objetivo, indice: usize) -> bool {
 
 pub fn cuenta_para_tarea(objetivo: &Objetivo, indice: usize) -> [Option<String>; 3] {
     let tarea = &objetivo.tareas[indice];
-    let agente = tarea.entrada.variantes[tarea.variante].agente.as_str();
+    let agente = tarea
+        .entrada
+        .variantes
+        .get(tarea.variante)
+        .map(|v| v.agente.as_str())
+        .unwrap_or("");
     let mut cuentas = [objetivo.cuenta_codex.clone(), objetivo.cuenta_claude.clone(), objetivo.cuenta_agy.clone()];
     if let Some(id) = &tarea.cuenta {
         let i = match agente { "codex" => 0, "claude" => 1, "agy" | "antigravity" => 2, _ => return cuentas };

@@ -152,6 +152,7 @@ impl Servidor {
             .route("/proyectos/{id}", get(detalle_proyecto).delete(eliminar_proyecto))
             .route("/dispositivos", get(listar_dispositivos))
             .route("/dispositivos/latido", axum::routing::post(latido))
+            .route("/search", axum::routing::post(buscar_casos))
             .fallback(|| async { fallo(StatusCode::NOT_FOUND, "Ruta no encontrada") })
             .layer(middleware::from_fn(solo_clientes_nativos))
             .with_state(self)
@@ -699,6 +700,144 @@ async fn latido(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Response {
         ))
     })();
     result.into_response()
+}
+
+fn tokens_busqueda(texto: &str) -> std::collections::HashSet<String> {
+    texto
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| t.chars().count() >= 2)
+        .map(str::to_string)
+        .collect()
+}
+
+fn similitud_texto(consulta_lower: &str, consulta_tokens: &std::collections::HashSet<String>, candidato: &str) -> f64 {
+    let cand_lower = candidato.to_lowercase();
+    if cand_lower.contains(consulta_lower) {
+        return 1.0;
+    }
+    if consulta_tokens.is_empty() {
+        return 0.0;
+    }
+    let cand_tokens = tokens_busqueda(&cand_lower);
+    if cand_tokens.is_empty() {
+        return 0.0;
+    }
+    let comunes = consulta_tokens.intersection(&cand_tokens).count();
+    if comunes == 0 {
+        return 0.0;
+    }
+    ((comunes as f64) / (consulta_tokens.len() as f64)).clamp(0.0, 1.0)
+}
+
+async fn buscar_casos(State(s): State<Servidor>, h: HeaderMap, b: Bytes) -> Resultado {
+    let uid = s.usuario(&h)?;
+    let v = cuerpo(&h, &b, 16 * 1024)?;
+    if !objeto(&v) {
+        return Err(fallo(
+            StatusCode::BAD_REQUEST,
+            "el cuerpo debe ser un objeto JSON",
+        ));
+    }
+    let consulta = texto(&v, "texto").trim();
+    if consulta.is_empty() {
+        return Ok(Json(json!({ "hay_caso": false, "casos": [] })));
+    }
+    let k = v
+        .get("k")
+        .and_then(Value::as_u64)
+        .unwrap_or(10)
+        .clamp(1, 50) as usize;
+    let consulta_lower = consulta.to_lowercase();
+    let consulta_tokens = tokens_busqueda(consulta);
+
+    let db = s.db.lock().map_err(|_| interno())?;
+    let mut resultados: Vec<(f64, Value)> = Vec::new();
+
+    {
+        let mut stmt = db
+            .prepare("SELECT id, documento_json FROM sesiones WHERE usuario_id=?1 ORDER BY recibida DESC, id ASC")
+            .map_err(|_| interno())?;
+        let rows = stmt
+            .query_map([uid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|_| interno())?;
+        for row in rows {
+            let (sid, doc) = row.map_err(|_| interno())?;
+            let Ok(sesion) = serde_json::from_str::<Value>(&doc) else {
+                continue;
+            };
+            let cliente = texto(&sesion["cliente"], "nombre");
+            let tool = if no_blanco(cliente) { cliente } else { "sesion" };
+            if let Some(items) = sesion["requisitos"]["items"].as_array() {
+                for (idx, item) in items.iter().enumerate() {
+                    let msg = texto(item, "texto");
+                    if !no_blanco(msg) {
+                        continue;
+                    }
+                    let corpus = format!("{tool} {msg}");
+                    let sim = similitud_texto(&consulta_lower, &consulta_tokens, &corpus);
+                    if sim > 0.0 {
+                        resultados.push((
+                            sim,
+                            json!({
+                                "fingerprint": format!("sesion:{sid}:{idx}"),
+                                "mensaje": msg,
+                                "tool": tool,
+                                "error_class": texto(item, "tipo"),
+                                "similitud": sim,
+                            }),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    {
+        let mut stmt = db
+            .prepare("SELECT id, datos_json FROM proyectos WHERE usuario_id=?1 ORDER BY creado DESC, id ASC")
+            .map_err(|_| interno())?;
+        let rows = stmt
+            .query_map([uid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|_| interno())?;
+        for row in rows {
+            let (pid, doc) = row.map_err(|_| interno())?;
+            let Ok(proy) = serde_json::from_str::<Value>(&doc) else {
+                continue;
+            };
+            let nombre = texto(&proy, "nombre");
+            let resumen_txt = texto(&proy["resumen"], "texto");
+            let corpus = format!("{nombre} {resumen_txt}");
+            if !no_blanco(&corpus) {
+                continue;
+            }
+            let sim = similitud_texto(&consulta_lower, &consulta_tokens, &corpus);
+            if sim > 0.0 {
+                let mensaje = if no_blanco(resumen_txt) && resumen_txt != "Proyecto creado" {
+                    format!("{nombre} — {resumen_txt}")
+                } else {
+                    nombre.to_string()
+                };
+                resultados.push((
+                    sim,
+                    json!({
+                        "fingerprint": format!("proyecto:{pid}"),
+                        "mensaje": mensaje,
+                        "tool": "proyecto",
+                        "error_class": texto(&proy, "estado_texto"),
+                        "similitud": sim,
+                    }),
+                ));
+            }
+        }
+    }
+
+    resultados.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let casos: Vec<Value> = resultados.into_iter().take(k).map(|(_, v)| v).collect();
+    Ok(Json(json!({
+        "hay_caso": !casos.is_empty(),
+        "casos": casos,
+    })))
 }
 
 #[cfg(all(test, unix))]

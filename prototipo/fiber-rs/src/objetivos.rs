@@ -394,9 +394,11 @@ impl Objetivo {
     /// Estima el costo en invocaciones de un intento para la tarea `i`.
     pub fn costo_intento(&self, i: usize) -> u64 {
         let tarea = &self.tareas[i];
-        tarea.entrada.variantes[tarea.variante]
-            .manifiesto
-            .pointer("/budget/max_provider_invocations")
+        tarea
+            .entrada
+            .variantes
+            .get(tarea.variante)
+            .and_then(|v| v.manifiesto.pointer("/budget/max_provider_invocations"))
             .and_then(Value::as_u64)
             .unwrap_or(3)
     }

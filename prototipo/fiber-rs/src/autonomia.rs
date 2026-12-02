@@ -405,7 +405,12 @@ pub fn comando(
             return Err("Los manifiestos de plantilla se ejecutan como una sola tarea".into());
         }
 
-        let manifiesto: ManifiestoMision = serde_json::from_value(origen.entrada.variantes[0].manifiesto.clone())
+        let primera_variante = origen
+            .entrada
+            .variantes
+            .first()
+            .ok_or_else(|| format!("La tarea '{tid}' no tiene variantes disponibles"))?;
+        let manifiesto: ManifiestoMision = serde_json::from_value(primera_variante.manifiesto.clone())
             .map_err(|e| format!("Manifiesto inválido en tarea '{tid}': {e}"))?;
 
         let rutas = crate::objetivo_division::extraer_rutas_escritura(&manifiesto);

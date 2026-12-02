@@ -91,7 +91,20 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                     }
                 };
 
-                let variante = &t.entrada.variantes[t.variante];
+                let variante = match t.entrada.variantes.get(t.variante) {
+                    Some(v) => v,
+                    None => {
+                        let idx = t.variante;
+                        store.cambiar(&o.id, "variante_invalida", &mut |obj| {
+                            if let Some(tarea) = obj.tareas.get_mut(i) {
+                                tarea.estado = EstadoTarea::Fallida;
+                                tarea.motivo = format!("BLOQUEO: variante {idx} no disponible para la tarea '{tid}'");
+                            }
+                            Ok(())
+                        })?;
+                        continue;
+                    }
+                };
                 let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
                     .map_err(|e| format!("Manifiesto inválido en recuperación de tarea '{tid}': {e}"))?;
 
@@ -135,4 +148,57 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::objetivos::{NuevoObjetivo, Politica, TareaInput, Variante};
+    use crate::objetivos_store::JsonObjetivosStore;
+    use serde_json::json;
+
+    #[test]
+    fn recuperar_no_hace_panico_si_variante_esta_fuera_de_rango() {
+        let dir = std::env::temp_dir().join(format!("fiber-reinicio-var-{}", uuid::Uuid::new_v4()));
+        let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+        let entrada = NuevoObjetivo {
+            cuenta_codex: None,
+            cuenta_claude: None,
+            cuenta_agy: None,
+            solicitud_id: "sol-corrupta".into(),
+            titulo: "Objetivo con variante corrupta".into(),
+            politica: Politica::default(),
+            tareas: vec![TareaInput {
+                id: "t1".into(),
+                criterio: "criterio".into(),
+                depende_de: vec![],
+                revision_manual: false,
+                archivos_aceptacion: vec![],
+                prueba_aceptacion: None,
+                cuenta: None,
+                variantes: vec![Variante {
+                    agente: "codex".into(),
+                    manifiesto: json!({ "project": { "id": "p1" } }),
+                }],
+            }],
+        };
+        let creado = entrada.construir();
+        store.crear(&creado).unwrap();
+        store
+            .cambiar(&creado.id, "corromper_estado", &mut |obj| {
+                obj.tareas[0].estado = EstadoTarea::EnCurso;
+                obj.tareas[0].mision = Some("mision-1".into());
+                obj.tareas[0].variante = 5; // índice fuera de rango
+                Ok(())
+            })
+            .unwrap();
+
+        recuperar(&mut store, &dir).expect("la recuperación no debe abortar por variante inválida");
+
+        let tras = store.obtener(&creado.id).unwrap();
+        assert_eq!(tras.tareas[0].estado, EstadoTarea::Fallida);
+        assert!(tras.tareas[0].motivo.contains("variante 5 no disponible"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

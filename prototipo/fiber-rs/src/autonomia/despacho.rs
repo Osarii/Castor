@@ -97,7 +97,21 @@ fn paso_filtrado(
             }
 
             let tarea = &o.tareas[i];
-            let variante = &tarea.entrada.variantes[tarea.variante];
+            let variante = match tarea.entrada.variantes.get(tarea.variante) {
+                Some(v) => v,
+                None => {
+                    let tid = tarea.entrada.id.clone();
+                    let idx = tarea.variante;
+                    store.cambiar(&o.id, "variante_invalida", &mut |obj| {
+                        if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
+                            t.estado = EstadoTarea::Fallida;
+                            t.motivo = format!("BLOQUEO: variante {idx} no disponible para la tarea '{tid}'");
+                        }
+                        Ok(())
+                    })?;
+                    continue;
+                }
+            };
             let pid = match variante.manifiesto.pointer("/project/id").and_then(Value::as_str) {
                 Some(p) => p,
                 None => continue,
