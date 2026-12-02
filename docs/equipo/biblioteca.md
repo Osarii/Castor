@@ -41,4 +41,11 @@ Sin `QUIMERA_PRUEBA_REAL=1` sale enseguida sin hacer nada. Devuelve código `0` 
 - Activar exige **segunda confirmación** (dos casillas de revisión + confirmación explícita + palabra `ACTIVAR` + verificación de commit y SHA-256 en disco).
 - **Hooks, ajustes y mods nunca se activan**, tampoco los que vengan dentro de un plugin (`contains`, claves JSON o rutas de archivo); un plugin que solo contenga hooks/ajustes/mods queda bloqueado para activación.
 - Servidores MCP activos solo se entregan al implementador de **Claude** dentro del aislamiento (`--strict-mcp-config --mcp-config .quimera/aportes/biblioteca/mcp-config.json`), nunca al supervisor ni al auditor. En **Codex** y **Gravity** los servidores MCP no se activan por seguridad y la interfaz lo explica.
-- **Pendiente:** compilación/ejecución de pruebas de la sección 6 y prueba real con el CLI de Claude.
+- **Qué parte de L5 es solo con Claude:** únicamente la ejecución de servidores MCP (locales stdio o remotos) aplica a **Claude** implementador dentro del aislamiento (`ContenedorEstricto` + `--strict-mcp-config` + `--mcp-config`). **Codex** y **Gravity** nunca reciben servidores MCP por seguridad (y tanto el motor como el informe/interfaz lo declaran como `no_seguro_mcp`), aunque sí pueden recibir las guías de texto saneadas de un plugin mediante `.quimera/aportes/biblioteca/`. **Hooks, ajustes y mods nunca se activan** en ningún agente.
+- **Prueba real de MCP reforzado** (`prototipo/fiber-rs/examples/biblioteca_mcp_real.rs`, no se ejecuta en `cargo test`): crea en `std::env::temp_dir()` un servidor MCP local mínimo por stdio en `python3` (herramienta `eco_quimera` que devuelve `QUIMERA-AZUL-7310`, sin red ni terceros) y un repositorio git desechable, lo pasa por el flujo reforzado del motor (análisis de ejecución/conexiones, guardado apagado por defecto, verificación de apagado y activación con segunda confirmación), invoca una vez al implementador real de **Claude** con `--strict-mcp-config` y `--mcp-config` (tope de 180 s) y comprueba sin invocar modelos que **Codex** y **Gravity** no reciben ese MCP y que el informe/interfaz lo declaran. Para ejecutarla desde `prototipo/fiber-rs/`:
+
+```bash
+QUIMERA_PRUEBA_REAL=1 cargo run --offline --example biblioteca_mcp_real
+```
+
+Sin `QUIMERA_PRUEBA_REAL=1` sale enseguida sin hacer nada. Imprime tabla y JSON final con `PASS`/`FAIL` y motivo, devolviendo `0` si todo pasa y `1` si algo falla. **Pendiente:** ejecución manual por la persona con la sesión real de Claude.
