@@ -300,7 +300,8 @@ impl ProveedorMisionReal {
     }
 
     pub fn con_turno(mut self, turno: crate::turno_operador::TurnoOperador) -> Self {
-        self.aislamiento = crate::permisos_proceso::envolver(self.aislamiento, self.config.clone(), turno.permisos);
+        self.aislamiento = crate::permisos_proceso::envolver(self.aislamiento, self.config.clone(), turno.permisos,
+            turno.secretos.iter().filter(|s| s.destino == "pruebas").map(|s| s.nombre.clone()).collect());
         self.turno = turno;
         self
     }

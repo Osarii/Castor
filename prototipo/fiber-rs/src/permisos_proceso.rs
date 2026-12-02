@@ -6,13 +6,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, atomic::AtomicBool};
 use crate::isolation::{Aislamiento, SalidaAislada, CanalSalida};
 
-pub(crate) fn envolver(aislamiento: Arc<dyn Aislamiento>, cfg: ConfigAgentes, modo: Option<ModoPermisos>) -> Arc<dyn Aislamiento> {
+pub(crate) fn envolver(aislamiento: Arc<dyn Aislamiento>, cfg: ConfigAgentes, modo: Option<ModoPermisos>, claves_pruebas: Vec<String>) -> Arc<dyn Aislamiento> {
     if matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) || (cfg!(target_os = "macos") && modo.is_some()) {
-        Arc::new(Proteccion { aislamiento, cfg, modo })
+        Arc::new(Proteccion { aislamiento, cfg, modo, claves_pruebas })
     } else { aislamiento }
 }
 
-struct Proteccion { aislamiento: Arc<dyn Aislamiento>, cfg: ConfigAgentes, modo: Option<ModoPermisos> }
+struct Proteccion { aislamiento: Arc<dyn Aislamiento>, cfg: ConfigAgentes, modo: Option<ModoPermisos>, claves_pruebas: Vec<String> }
 impl Proteccion {
     fn solicitud(&self, sol: &SolicitudAislada) -> Result<(SolicitudAislada, Option<Temporal>), String> {
         let mut sol = sol.clone();
@@ -20,7 +20,7 @@ impl Proteccion {
             else if sol.programa == self.cfg.codex_bin { "codex" }
             else if sol.programa == self.cfg.agy_bin { "agy" } else { "herramienta" };
         let rol = if sol.args.iter().any(|a| a == "acceptEdits") { "implementer" } else { "herramienta" };
-        let temporal = preparar(&mut sol, &self.cfg, self.modo, agente, rol)?;
+        let temporal = preparar(&mut sol, &self.cfg, self.modo, agente, rol, &self.claves_pruebas)?;
         Ok((sol, temporal))
     }
 }
@@ -47,7 +47,7 @@ impl Drop for Temporal {
 
 pub(crate) fn preparar(
     sol: &mut SolicitudAislada, cfg: &ConfigAgentes,
-    modo: Option<ModoPermisos>, agente: &str, rol: &str,
+    modo: Option<ModoPermisos>, agente: &str, rol: &str, claves_pruebas: &[String],
 ) -> Result<Option<Temporal>, String> {
     if modo.is_none() { return Ok(None); }
     // Codex y Agy conservan sus opciones; la política común de macOS protege también sus procesos.
@@ -76,8 +76,9 @@ pub(crate) fn preparar(
             sol.args[i + 1] = "bypassPermissions".into();
         }
     }
-    // Lista positiva: también elimina préstamos de secretos para el implementador.
-    sol.env.retain(|(k, _)| k == "CARGO_TARGET_DIR" || k == "LANG");
+    // Los préstamos para pruebas solo se conservan en herramientas, nunca en agentes.
+    sol.env.retain(|(k, _)| k == "CARGO_TARGET_DIR" || k == "LANG"
+        || (agente == "herramienta" && claves_pruebas.contains(k)));
     sol.env.extend([
         ("HOME".into(), cfg.home_dir.to_string_lossy().into_owned()),
         ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
@@ -109,7 +110,7 @@ mod tests {
     }
 
     fn proteccion(cfg: ConfigAgentes, modo: ModoPermisos) -> Proteccion {
-        Proteccion { aislamiento: Arc::from(crate::isolation::aislamiento_nativo()), cfg, modo: Some(modo) }
+        Proteccion { aislamiento: Arc::from(crate::isolation::aislamiento_nativo()), cfg, modo: Some(modo), claves_pruebas: vec![] }
     }
 
     #[test]
@@ -123,6 +124,30 @@ mod tests {
             assert_eq!(protegida.modo, ModoAislamiento::ProyectoPrivado);
             #[cfg(target_os = "macos")]
             assert!(crate::isolation::macos::AislamientoMacOs.ejecutar(&protegida).unwrap_err().contains("CLAUDE_PRIVATE_SESSION_REQUIRED"));
+        }
+    }
+
+    #[test]
+    fn pruebas_conservan_solo_secretos_aprobados_sin_prestarlos_a_claude() {
+        if !cfg!(target_os = "macos") { return; }
+        let (cfg, _base) = config();
+        for modo in [ModoPermisos::Completo, ModoPermisos::Medio] {
+            for herramienta in [true, false] {
+                let mut sol = crate::agents::construir_solicitud_claude(&cfg, "p").unwrap();
+                if herramienta { sol.programa = "/bin/sh".into(); }
+                sol.env.extend([
+                    ("DATABASE_URL".into(), "aprobado-pruebas".into()),
+                    ("API_KEY".into(), "aprobado-pruebas".into()),
+                    ("OTRO_SECRETO".into(), "sin-permiso".into()),
+                ]);
+                let mut proteccion = proteccion(cfg.clone(), modo);
+                proteccion.claves_pruebas = vec!["DATABASE_URL".into(), "API_KEY".into()];
+                let (sol, _temporal) = proteccion.solicitud(&sol).unwrap();
+                for nombre in ["DATABASE_URL", "API_KEY"] {
+                    assert_eq!(sol.env.iter().any(|(k, v)| k == nombre && v == "aprobado-pruebas"), herramienta);
+                }
+                assert!(!sol.env.iter().any(|(k, _)| k == "OTRO_SECRETO"));
+            }
         }
     }
 
@@ -158,7 +183,7 @@ mod tests {
         let (cfg, _base) = config();
         let mut sol = crate::agents::construir_solicitud_codex(&cfg, "p").unwrap();
         let antes = format!("{sol:?}");
-        assert!(preparar(&mut sol, &cfg, Some(ModoPermisos::Completo), "codex", "implementer").unwrap().is_none());
+        assert!(preparar(&mut sol, &cfg, Some(ModoPermisos::Completo), "codex", "implementer", &[]).unwrap().is_none());
         assert_eq!(format!("{sol:?}"), antes);
         if !cfg!(target_os = "macos") { return; }
         // El contenido no es una credencial válida: la decisión depende solo de que exista.
@@ -166,7 +191,7 @@ mod tests {
         sol.programa = cfg.claude_bin.clone();
         sol.args = vec!["--permission-mode".into(), "acceptEdits".into(), "--disallowedTools".into(), "Bash".into(), "--restricted".into(), "--safe-mode".into()];
         sol.env.push(("GITHUB_TOKEN".into(), "no-heredar".into()));
-        let temporal = preparar(&mut sol, &cfg, Some(ModoPermisos::Completo), "claude", "implementer").unwrap().unwrap();
+        let temporal = preparar(&mut sol, &cfg, Some(ModoPermisos::Completo), "claude", "implementer", &[]).unwrap().unwrap();
         let ruta = temporal.0.clone();
         assert!(ruta.is_dir());
         assert!(sol.args.contains(&"bypassPermissions".into()));

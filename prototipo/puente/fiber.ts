@@ -152,41 +152,56 @@ export class ClienteFiber implements IClienteFiber {
     runId: string,
     alEvento: (ev: EventoFiber) => void | Promise<void>
   ): Promise<EventoFiber | null> {
-    const res = await this.fetchImpl(`${this.baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, {
-      method: 'GET',
-      headers: this.cabecerasBase(),
-    });
-    if (!res.ok || !res.body) {
-      throw new Error(`No se pudo abrir el flujo SSE de Fiber (${res.status}).`);
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
+    let recibidos = 0;
     let ultimo: EventoFiber | null = null;
-
+    // La API entrega snapshots SSE cerrados; su cierre no significa fin de misión.
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const bloques = buffer.split('\n\n');
-      buffer = bloques.pop() ?? '';
-      for (const bloque of bloques) {
-        for (const linea of bloque.split('\n')) {
-          if (!linea.startsWith('data:')) continue;
-          const payload = linea.slice(5).trim();
-          if (!payload) continue;
-          try {
-            const ev = JSON.parse(payload) as EventoFiber;
-            ultimo = ev;
-            await alEvento(ev);
-          } catch {
-            // Ignora líneas SSE no JSON (comentarios o latidos).
+      const res = await this.fetchImpl(`${this.baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, {
+        method: 'GET',
+        headers: this.cabecerasBase(),
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`No se pudo abrir el flujo SSE de Fiber (${res.status}).`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let indice = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const bloques = buffer.split('\n\n');
+          buffer = bloques.pop() ?? '';
+          for (const bloque of bloques) {
+            for (const linea of bloque.split('\n')) {
+              if (!linea.startsWith('data:')) continue;
+              const payload = linea.slice(5).trim();
+              if (!payload) continue;
+              let ev: EventoFiber;
+              try {
+                ev = JSON.parse(payload) as EventoFiber;
+              } catch {
+                continue;
+              }
+              if (indice++ < recibidos) continue;
+              ultimo = ev;
+              await alEvento(ev);
+            }
           }
         }
+      } finally {
+        await reader.cancel();
+        reader.releaseLock();
       }
+      recibidos = indice;
+      if (ultimo?.status && ['VERIFIED', 'FAILED', 'CANCELLED'].includes(ultimo.status)) {
+        return ultimo;
+      }
+      await Bun.sleep(1000);
     }
-    return ultimo;
   }
 
   leerEvidencia(runId: string): Record<string, unknown> | null {

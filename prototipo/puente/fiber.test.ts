@@ -4,6 +4,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ClienteFiber } from './fiber';
 
+for (const estado of ['VERIFIED', 'FAILED', 'CANCELLED']) {
+  test(`espera snapshots hasta ${estado} sin repetir eventos`, async () => {
+    let consultas = 0;
+    const eventos: string[] = [];
+    const cliente = new ClienteFiber('http://localhost:4327', '/tmp', (async () => {
+      consultas++;
+      const snapshot = [{ type: 'run_started', status: 'RUNNING' }];
+      if (consultas > 1) snapshot.push({ type: 'finished', status: estado });
+      return new Response(snapshot.map((ev) => `data: ${JSON.stringify(ev)}\n\n`).join(''));
+    }) as unknown as typeof fetch);
+    const final = await cliente.escucharEventos('run', (ev) => { eventos.push(ev.status!); });
+    expect(consultas).toBe(2);
+    expect(eventos).toEqual(['RUNNING', estado]);
+    expect(final?.status).toBe(estado);
+  });
+}
+
 test('evidencia solo lee UUID dentro del directorio físico de evidencia', () => {
   const dir = mkdtempSync(join(tmpdir(), 'puente-evidencia-'));
   const id = '12345678-1234-1234-1234-123456789abc';

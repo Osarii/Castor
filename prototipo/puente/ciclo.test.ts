@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   procesarSiguienteLanzamiento,
+  iniciarCicloPuente,
   type IRepositorioPuente,
   type LanzamientoPuente,
 } from './ciclo';
@@ -81,7 +82,7 @@ function crearFiberSimulado(modo: 'exito' | 'fallo' | 'caido'): IClienteFiber {
       return ultimo;
     },
     leerEvidencia() {
-      return modo === 'exito' ? { verdict: 'PASS', run_id: 'run-12345678' } : null;
+      return modo === 'exito' ? { status: 'VERIFIED', audit_verdict: 'PASS', run_id: 'run-12345678' } : null;
     },
   };
 }
@@ -99,6 +100,50 @@ function filaBase(id = 'lanz-1'): LanzamientoPuente {
     error: null,
   };
 }
+
+test('detener espera la actualización en vuelo y no toma otro lanzamiento', async () => {
+  const { repo, filas } = crearRepoEnMemoria([filaBase(), filaBase('lanz-2')]);
+  const fiber = crearFiberSimulado('exito');
+  const escuchar = fiber.escucharEventos;
+  let liberar!: () => void;
+  let notificarInicio!: () => void;
+  const bloqueo = new Promise<void>((resolve) => { liberar = resolve; });
+  const inicio = new Promise<void>((resolve) => { notificarInicio = resolve; });
+  fiber.escucharEventos = async (...args) => {
+    notificarInicio();
+    await bloqueo;
+    return escuchar(...args);
+  };
+  const ciclo = iniciarCicloPuente({ repo, fiber, intervaloMs: 1 });
+  await inicio;
+  let detenido = false;
+  const parada = ciclo.detener().then(() => { detenido = true; });
+  await Bun.sleep(10);
+  expect(detenido).toBe(false);
+  expect(filas.get('lanz-1')?.estado).toBe('en_curso');
+  liberar();
+  await parada;
+  expect(filas.get('lanz-1')?.estado).toBe('verificado');
+  expect(filas.get('lanz-2')?.estado).toBe('pendiente');
+});
+
+for (const status of ['FAILED', 'CANCELLED']) {
+  test(`${status} prevalece sobre una evidencia PASS`, async () => {
+    const { repo, filas } = crearRepoEnMemoria([filaBase()]);
+    const fiber = crearFiberSimulado('exito');
+    fiber.escucharEventos = async () => ({ status });
+    await procesarSiguienteLanzamiento({ repo, fiber });
+    expect(filas.get('lanz-1')?.estado).toBe(status === 'CANCELLED' ? 'cancelado' : 'fallido');
+  });
+}
+
+test('lee audit_verdict de la evidencia verificada', async () => {
+  const { repo, filas } = crearRepoEnMemoria([filaBase()]);
+  const fiber = crearFiberSimulado('exito');
+  fiber.escucharEventos = async () => null;
+  await procesarSiguienteLanzamiento({ repo, fiber });
+  expect(filas.get('lanz-1')?.estado).toBe('verificado');
+});
 
 describe('puente/ciclo', () => {
   test('toma atómica: dos invocaciones concurrentes solo procesan la fila una vez', async () => {
@@ -126,7 +171,7 @@ describe('puente/ciclo', () => {
     expect(fila.estado).toBe('verificado');
     expect(fila.run_id).toBe('run-12345678');
     expect(fila.error).toBeNull();
-    expect(fila.resultado.evidencia).toEqual({ verdict: 'PASS', run_id: 'run-12345678' });
+    expect(fila.resultado.evidencia).toEqual({ status: 'VERIFIED', audit_verdict: 'PASS', run_id: 'run-12345678' });
     expect(eventos.some((e) => e.tipo === 'lanzamiento_verificado')).toBe(true);
   });
 

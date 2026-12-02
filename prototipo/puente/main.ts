@@ -51,10 +51,10 @@ async function main() {
   });
   logger.info('Puente listo. Esperando lanzamientos pendientes...');
 
-  const apagar = () => {
+  const apagar = async () => {
     logger.info('Señal de terminación recibida. Deteniendo puente...');
-    controlador.detener();
-    process.exit(0);
+    await controlador.detener();
+    process.exitCode = 0;
   };
 
   process.on('SIGINT', apagar);

@@ -3,7 +3,7 @@
 // ejecuta la misión en Fiber, copia estado/eventos/resultado a lanzamientos y eventos_trabajo,
 // y maneja errores sin dejar filas colgadas.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { EventoFiber, IClienteFiber } from './fiber';
+import type { IClienteFiber } from './fiber';
 import { slugDesdeTexto } from './manifiesto';
 
 export type LanzamientoPuente = {
@@ -120,20 +120,15 @@ export async function procesarSiguienteLanzamiento({
       `Misión iniciada en Fiber (run ${run.run_id}).`
     );
 
-    let ultimoEvento: EventoFiber | null = null;
-    try {
-      ultimoEvento = await fiber.escucharEventos(run.run_id, async (ev) => {
-        if (ev.type === 'phase' || ev.type === 'finished') {
-          await repo.registrarEvento(
-            tomado.trabajo_id,
-            'evento_fiber',
-            `Fiber [${ev.phase ?? ev.type}]: ${ev.status ?? ''}`
-          );
-        }
-      });
-    } catch {
-      // SSE cerrado o concluido
-    }
+    const ultimoEvento = await fiber.escucharEventos(run.run_id, async (ev) => {
+      if (ev.type === 'phase' || ev.type === 'finished') {
+        await repo.registrarEvento(
+          tomado.trabajo_id,
+          'evento_fiber',
+          `Fiber [${ev.phase ?? ev.type}]: ${ev.status ?? ''}`
+        );
+      }
+    });
 
     const evidencia = fiber.leerEvidencia(run.run_id);
     const resultadoGuardar: Record<string, unknown> = {
@@ -143,10 +138,11 @@ export async function procesarSiguienteLanzamiento({
 
     const esVerificado =
       ultimoEvento?.status === 'VERIFIED' ||
-      (evidencia as Record<string, unknown> | null)?.verdict === 'PASS';
+      (ultimoEvento?.status !== 'FAILED' && ultimoEvento?.status !== 'CANCELLED' &&
+        evidencia?.status === 'VERIFIED' && evidencia.audit_verdict === 'PASS');
 
-    const estadoFinal: 'verificado' | 'fallido' = esVerificado ? 'verificado' : 'fallido';
-    const errorFinal = ultimoEvento?.error ?? (!esVerificado ? 'La misión no superó la verificación.' : null);
+    const estadoFinal = ultimoEvento?.status === 'CANCELLED' ? 'cancelado' : esVerificado ? 'verificado' : 'fallido';
+    const errorFinal = ultimoEvento?.error ?? (estadoFinal === 'fallido' ? 'La misión no superó la verificación.' : null);
 
     await repo.actualizarLanzamiento(tomado.id, {
       estado: estadoFinal,
@@ -156,7 +152,7 @@ export async function procesarSiguienteLanzamiento({
 
     await repo.registrarEvento(
       tomado.trabajo_id,
-      estadoFinal === 'verificado' ? 'lanzamiento_verificado' : 'lanzamiento_fallido',
+      `lanzamiento_${estadoFinal}`,
       `Misión de Fiber finalizada con estado ${estadoFinal}.`
     );
 
@@ -189,21 +185,20 @@ export function iniciarCicloPuente({
   fiber: IClienteFiber;
   intervaloMs?: number;
   alError?: (err: unknown) => void;
-}): { detener: () => void } {
-  let ocupado = false;
-  const timer = setInterval(async () => {
-    if (ocupado) return;
-    ocupado = true;
-    try {
-      await procesarSiguienteLanzamiento({ repo, fiber });
-    } catch (err) {
-      alError?.(err);
-    } finally {
-      ocupado = false;
-    }
+}): { detener: () => Promise<void> } {
+  let enCurso: Promise<void> | null = null;
+  const timer = setInterval(() => {
+    if (enCurso) return;
+    enCurso = procesarSiguienteLanzamiento({ repo, fiber })
+      .then(() => {})
+      .catch((err) => { alError?.(err); })
+      .finally(() => { enCurso = null; });
   }, intervaloMs);
 
   return {
-    detener: () => clearInterval(timer),
+    detener: async () => {
+      clearInterval(timer);
+      await enCurso;
+    },
   };
 }

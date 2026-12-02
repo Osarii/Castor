@@ -228,7 +228,7 @@ echo BLOQUEO_OK
             home_dir: base_real.clone(), claude_config_dir: base_real.join("sesion"), codex_home: base_real.join("proyecto/cuenta-codex"),
             agy_home: base_real.join("proyecto/cuenta-agy"), worktree: sol.cwd.clone(), permitir_llavero_agy: false, permitir_llavero_claude: false,
         };
-        let aislamiento = crate::permisos_proceso::envolver(std::sync::Arc::new(crate::isolation::macos::AislamientoMacOs), cfg, Some(crate::permisos::ModoPermisos::Completo));
+        let aislamiento = crate::permisos_proceso::envolver(std::sync::Arc::new(crate::isolation::macos::AislamientoMacOs), cfg, Some(crate::permisos::ModoPermisos::Completo), vec![]);
         let resultado = aislamiento.ejecutar(&sol);
         std::fs::remove_dir_all(base).unwrap();
         let salida = resultado.unwrap();
