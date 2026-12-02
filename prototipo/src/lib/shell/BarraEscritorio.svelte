@@ -8,7 +8,7 @@
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { nav, tareasUI, tareasVisibles, abrirPestanaTarea, irTarea } from '$lib/estado';
-  import { aplicaciones, datosPanel, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana, abrirVentanaVacia } from './escritorio.svelte';
+  import { aplicaciones, datosPanel, escritorio, abrirPanel, minimizarVentana, mostrarPrincipal, type Aplicacion, mostrarVentana, abrirVentanaVacia, enfocarVentanaActiva } from './escritorio.svelte';
   import Portal from '$lib/ui/Portal.svelte';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import { olvidarVentanas, MAX_TRABAJO } from './ventanasModelo';
@@ -52,7 +52,7 @@
     abierto = false;
     const actual = !nav.proyecto && (nav.seccion === id || (nav.seccion === 'entradas' && nav.entrada === id));
     if (actual) mostrarPrincipal(); else abrirPanel(id);
-    void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
+    enfocarVentanaActiva();
   }
   function teclado(e: KeyboardEvent) {
     const bs = [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
@@ -84,7 +84,7 @@
     {#if abierto}
       <!-- svelte-ignore a11y_interactive_supports_focus -->
       <Portal><div transition:suave|global bind:this={menu} class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
-        <button role="menuitem" aria-disabled={escritorio.trabajos.length >= MAX_TRABAJO} onclick={() => { abierto = false; abrirVentanaVacia(); void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus()); }}><Icono nombre="ventanas" />Nueva ventana de trabajo</button>
+        <button role="menuitem" aria-disabled={escritorio.trabajos.length >= MAX_TRABAJO} onclick={() => { abierto = false; abrirVentanaVacia(); enfocarVentanaActiva(); }}><Icono nombre="ventanas" />Nueva ventana de trabajo</button>
         {#each aplicaciones as app (app.id)}<button role="menuitem" onclick={() => abrir(app.id)}><Icono nombre={app.icono} />{app.nombre}</button>{/each}
       </div></Portal>
     {/if}

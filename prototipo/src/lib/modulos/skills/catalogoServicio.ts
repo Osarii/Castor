@@ -1,3 +1,4 @@
+import { enTauri } from '$lib/util/tauri';
 import {
   validarDetalleElemento,
   validarRespuestaArchivo,
@@ -13,7 +14,7 @@ import type { Resultado } from './servicio';
 export type Invocador = (accion: string, datos: Record<string, unknown>) => Promise<unknown>;
 
 async function invocarTauri(accion: string, datos: Record<string, unknown>): Promise<unknown> {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+  if (!enTauri()) {
     throw new Error('El catálogo completo requiere el motor local de Quimera (Tauri).');
   }
   const { invoke } = await import('@tauri-apps/api/core');

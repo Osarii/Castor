@@ -14,8 +14,6 @@
 
         {#if nav.proyecto}
           {#await import('$lib/modulos/proyecto/Proyecto.svelte')}<p role="status">Abriendo proyecto…</p>{:then modulo}{#key `${nav.proyecto}:${nav.tarea}`}<modulo.default />{/key}{:catch}<p transition:suave|global role="alert">No se pudo abrir el proyecto.</p>{/await}
-        {:else if nav.seccion === 'hoy'}
-          {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir las tareas.</p>{/await}
         {:else if nav.seccion === 'entradas'}
           {#if nav.entrada === 'reportes'}
             {#if authFde.usuario?.esFde}{#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los reportes.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}

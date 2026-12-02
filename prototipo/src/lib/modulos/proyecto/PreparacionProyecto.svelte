@@ -1,10 +1,11 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
   import { preparacionProyecto, type EstadoPreparacion } from '$lib/servicios/preparacion';
+  import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
   // Siempre sobre HEAD: es el commit base que el motor exige al lanzar la misión.
   let { repo }: { repo: string } = $props();
-  const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const enTauri = esEntornoTauri();
   let estado = $state<EstadoPreparacion | null>(null);
   let error = $state('');
   let ocupado = $state(false);

@@ -1,4 +1,5 @@
 import { servicioObjetivos, type ObjetivoPersistente } from '$lib/servicios/objetivos';
+import { enTauri } from '$lib/util/tauri';
 import { chats } from './chats.svelte';
 import { proyectos } from './proyectos.svelte';
 import { estadoTarea, firmaTarea, ordenarSalto, type PestanaTarea } from './tareasModelo';
@@ -103,7 +104,7 @@ export function tareasVisibles(): TareaVisible[] {
 
 let cargaEnCurso: Promise<void> | null = null;
 export function cargarTareas(actualizarTrasCurso = false): Promise<void> {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return Promise.resolve();
+  if (!enTauri()) return Promise.resolve();
   if (cargaEnCurso) return actualizarTrasCurso ? cargaEnCurso.then(() => cargarTareas()) : cargaEnCurso;
   tareasUI.cargando = true;
   cargaEnCurso = (async () => {

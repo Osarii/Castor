@@ -5,7 +5,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { irProyecto, irTarea, nav, proyectos, cargarProyectos, tareasUI, tareasVisibles, fijarTarea, abrirPestanaTarea, cerrarMenuMovil } from '$lib/estado';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
-  import { abrirTrabajo } from './escritorio.svelte';
+  import { abrirTrabajo, enfocarVentanaActiva } from './escritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import IconoEstado from './IconoEstado.svelte';
   import MenuTarea, { type DatosMenuTarea } from './MenuTarea.svelte';
@@ -36,7 +36,7 @@
   function abrir(t: (typeof tareas)[number]) { abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, 'chat'); tareasUI.buscarAbierto = false; cerrarMenuMovil(); }
   function abrirOtra(t: (typeof tareas)[number]) {
     abrirPestanaTarea(t.id); abrirTrabajo(t.proyecto.id, t.id); cerrarMenuMovil();
-    void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
+    enfocarVentanaActiva();
   }
   function nueva(proyecto = '') { proyectoInicial = proyecto; modalTarea = true; }
   function siguiente() { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrir(t); }

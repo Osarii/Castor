@@ -7,7 +7,7 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea, irProyecto, irSeccion, nav, cerrarMenuMovil } = usarNavegacion();
 
-  import { abrirTrabajo } from './escritorio.svelte';
+  import { abrirTrabajo, enfocarVentanaActiva } from './escritorio.svelte';
   import { tick } from 'svelte';
   import { abrirPestanaTarea, fijarTarea, eliminarProyecto } from '$lib/estado';
   import { eliminarTarea } from '$lib/estado/tareas.svelte';
@@ -23,7 +23,7 @@
     { etiqueta: 'Eliminar proyecto', icono: 'cerrar' as const, peligro: true, hacer: borrarProyecto },
   ] : [
     { etiqueta: 'Abrir', icono: 'sig' as const, hacer: (m: DatosMenuTarea) => ir(m, 'chat') },
-    { etiqueta: 'Abrir en ventana nueva', icono: 'monitor' as const, hacer: (m: DatosMenuTarea) => { abrirPestanaTarea(m.id); abrirTrabajo(m.proyecto, m.id); cerrarMenuMovil(); void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus()); } },
+    { etiqueta: 'Abrir en ventana nueva', icono: 'monitor' as const, hacer: (m: DatosMenuTarea) => { abrirPestanaTarea(m.id); abrirTrabajo(m.proyecto, m.id); cerrarMenuMovil(); enfocarVentanaActiva(); } },
     { etiqueta: 'Ver fases', icono: 'check' as const, hacer: (m: DatosMenuTarea) => ir(m, 'fases') },
     { etiqueta: 'Ver cambios', icono: 'ajustar' as const, hacer: (m: DatosMenuTarea) => ir(m, 'diff') },
     { etiqueta: menu.fijada ? 'Desfijar' : 'Fijar', icono: 'fijar' as const, hacer: (m: DatosMenuTarea) => fijarTarea(m.id) },

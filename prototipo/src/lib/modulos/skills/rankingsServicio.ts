@@ -1,3 +1,4 @@
+import { enTauri } from '$lib/util/tauri';
 import type { Invocador } from './catalogoServicio';
 import {
   urlExternaSegura,
@@ -15,7 +16,7 @@ import {
 } from './rankingsModelo';
 
 async function invocarTauri(accion: string, datos: Record<string, unknown>): Promise<unknown> {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+  if (!enTauri()) {
     throw new Error('Los rankings y empresas requieren el motor local de Quimera (Tauri).');
   }
   const { invoke } = await import('@tauri-apps/api/core');
@@ -88,7 +89,7 @@ export function crearServicioRankings({ invocar = invocarTauri }: { invocar?: In
     if (!segura || !segura.startsWith('https://')) {
       throw new Error('Solo se abren enlaces externos con HTTPS.');
     }
-    if (invocar === invocarTauri && (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window))) {
+    if (invocar === invocarTauri && !enTauri()) {
       if (typeof window !== 'undefined') window.open(segura, '_blank', 'noopener,noreferrer');
       return;
     }

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { flushSync, onMount, setContext, tick, untrack, type Snippet } from 'svelte';
+  import { flushSync, onMount, setContext, untrack, type Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import IconoEstado from './IconoEstado.svelte';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
   import type { NombreIcono } from '$lib/iconos';
-  import { escritorio, enfocarVentana, minimizarVentana, mostrarVentana, ventanasVisibles, terminarSalida } from './escritorio.svelte';
+  import { escritorio, enfocarVentana, enfocarVentanaActiva, minimizarVentana, mostrarVentana, ventanasVisibles, terminarSalida } from './escritorio.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { limitarVentana, guardarVentana, repartirVentana, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
   import { despuesDePintar, esperarSalida } from './movimiento';
@@ -156,7 +156,7 @@
     ajusteManual = escritorio.distribucion.revision;
   }
   function devolverFoco() {
-    void tick().then(() => (document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre') ?? document.querySelector<HTMLElement>('.barra-escritorio button'))?.focus());
+    enfocarVentanaActiva('.barra-escritorio button');
   }
 </script>
 

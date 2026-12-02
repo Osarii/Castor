@@ -1,5 +1,6 @@
 // Corridas de Fiber guardadas en disco (evidencia real). Solo existen dentro de la app de escritorio.
 import { invoke } from '@tauri-apps/api/core';
+import { enTauri } from '$lib/util/tauri';
 import type { Evidencia } from '$lib/modulos/lienzo/orquestacion';
 import type { ProgresoTraza } from '$lib/modulos/lienzo/trazaModelo';
 
@@ -44,7 +45,7 @@ async function leerProgreso(version: number) {
 }
 
 export function iniciarSeguimiento() {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+  if (!enTauri()) return;
   seguidores++;
   if (seguidores === 1) {
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', alCambiarVisibilidad);
@@ -67,7 +68,7 @@ export function detenerSeguimiento() {
 }
 
 export async function cargarCorridas() {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+  if (!enTauri()) {
     fiber.cargado = true;
     return;
   }

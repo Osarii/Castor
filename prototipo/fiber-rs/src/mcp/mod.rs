@@ -26,6 +26,7 @@ mod tests;
 use captura::*;
 use herramientas::*;
 use ui::*;
+pub use ui::{analizar_tecla, normaliza_tecla};
 use crate::misiones_activas::MisionesActivas;
 use crate::objetivos_store::{ObjetivosStore, StorePorOperacion};
 

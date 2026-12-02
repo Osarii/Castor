@@ -64,8 +64,15 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
     Ok(result)
 }
 
-// Debe coincidir con la lista cerrada y los alias de src-tauri/src/ui_bridge/js.rs.
-pub(super) fn normaliza_tecla(input: &str) -> Option<String> {
+/// Analiza y valida una combinación de tecla y modificadores (`[Control, Meta, Shift, Alt]`).
+pub fn analizar_tecla(input: &str) -> Option<(String, [bool; 4])> {
+    let input = if input == " " {
+        input
+    } else if input.ends_with("+ ") {
+        input.trim_start()
+    } else {
+        input.trim()
+    };
     if input.is_empty() || input.len() > 32 { return None; }
     let mut parts = input.split('+').collect::<Vec<_>>();
     let mut mods = [false; 4];
@@ -82,15 +89,22 @@ pub(super) fn normaliza_tecla(input: &str) -> Option<String> {
         parts.remove(0);
     }
     let key = parts.join("+");
+    if key.is_empty() { return None; }
     let key = match key.to_ascii_lowercase().as_str() {
         "esc" => "Escape".to_owned(), "return" => "Enter".to_owned(),
         "del" => "Delete".to_owned(), "space" => " ".to_owned(),
         "control"|"ctrl"|"meta"|"cmd"|"command"|"shift"|"alt"|"option"|"⌘" => return None,
+        _ if key == " " => " ".to_owned(),
         _ if key.len() == 1 && key.as_bytes()[0].is_ascii_alphanumeric() => key,
         _ if matches!(key.as_str(), "Enter"|"Tab"|"Escape"|"Backspace"|"Delete"|"Home"|"End"|"PageUp"|"PageDown"|"ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight") => key,
         _ if key.strip_prefix('F').is_some_and(|n| n.parse::<u8>().is_ok_and(|n| (1..=12).contains(&n))) => key,
         _ => return None,
     };
+    Some((key, mods))
+}
+
+pub fn normaliza_tecla(input: &str) -> Option<String> {
+    let (key, mods) = analizar_tecla(input)?;
     // Se conservan los modificadores: el puente los interpreta (Control, Meta, Shift, Alt).
     let mut salida = String::new();
     for (activo, nombre) in mods.iter().zip(["Control", "Meta", "Shift", "Alt"]) {

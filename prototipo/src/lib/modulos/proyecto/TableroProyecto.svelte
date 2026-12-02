@@ -6,6 +6,7 @@
 
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { enTauri } from '$lib/util/tauri';
   import { tareasVisibles, cargarTareas, chats, tareasUI, abrirPestanaTarea } from '$lib/estado';
   import { resumenTarea } from '$lib/estado/tareasModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
@@ -35,7 +36,7 @@
     try { const datos = JSON.parse(localStorage.getItem(clave) ?? '{}'); notas = datos.notas ?? []; pasos = datos.pasos ?? []; kanban = datos.kanban ?? []; }
     catch { /* Sin datos guardados: notas vacías. */ }
     const repo = proyecto.repo || chats.contextos[proyecto.id]?.repo;
-    if (repo && '__TAURI_INTERNALS__' in window) void invoke<typeof git>('estado_git', { repo }).then((res) => { git = res; gitProyecto[proyecto.id] = res; }).catch(() => { git = null; gitProyecto[proyecto.id] = null; });
+    if (repo && enTauri()) void invoke<typeof git>('estado_git', { repo }).then((res) => { git = res; gitProyecto[proyecto.id] = res; }).catch(() => { git = null; gitProyecto[proyecto.id] = null; });
     return () => guardarSiPendiente();
   });
   function cancelarGuardadoPendiente() {

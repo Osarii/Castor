@@ -1,7 +1,6 @@
 import { esConsultor, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
 // Servicios reales del escritorio: Supabase para FDE/trabajos/avisos/dispositivos
 // y Tauri (servidor Go local) para proyectos, reuniones, transcripciones y casos.
-import { supabase } from '$lib/supabase';
 import type {
   AvisoFde,
   CodigoVinculacion,
@@ -14,14 +13,14 @@ import type {
 } from '$lib/tipos';
 import { construirCargaQr, generarCodigoSeguro, VIGENCIA_QR_MS } from '$lib/util/codigoQr';
 import { etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
-import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
+import { guardarCodigoVinculacion, repositorioSupabase } from './supabaseRepositorio';
 import type { AvisoDb, EstadoTrabajoDb, TrabajoDb } from '../../movil/datos/tipos';
 import { serviciosTauri } from './tauri';
 import type { Servicios } from './tipos';
 
-export function enTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
+import { enTauri } from '$lib/util/tauri';
+
+export { enTauri };
 
 function mapearEstadoTrabajo(est: EstadoTrabajoDb): EstadoTrabajo {
   if (est === 'terminado') return 'cerrado';
@@ -90,7 +89,7 @@ export function mapearAvisoDb(a: AvisoDb): AvisoFde {
 
 async function obtenerUsuarioId(): Promise<string> {
   if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-  const ses = await servicioSupabaseMovil.obtenerSesion();
+  const ses = await repositorioSupabase.obtenerSesion();
   if (!ses) throw new Error('Inicia sesión como FDE para continuar.');
   return ses.userId;
 }
@@ -99,9 +98,9 @@ export const serviciosReales: Servicios = {
   async listarDispositivos(): Promise<Dispositivo[]> {
     if (enTauri()) return serviciosTauri.listarDispositivos();
     if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-    const ses = await servicioSupabaseMovil.obtenerSesion();
+    const ses = await repositorioSupabase.obtenerSesion();
     if (!ses) return [];
-    const lista = await servicioSupabaseMovil.listarDispositivos(ses.userId);
+    const lista = await repositorioSupabase.listarDispositivos(ses.userId);
     return lista.map((d) => ({
       id: d.id,
       nombre: d.nombre,
@@ -153,9 +152,9 @@ export const serviciosReales: Servicios = {
 
   async listarTrabajos(): Promise<Trabajo[]> {
     if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-    const ses = await servicioSupabaseMovil.obtenerSesion();
+    const ses = await repositorioSupabase.obtenerSesion();
     if (!ses) return [];
-    const filas = await servicioSupabaseMovil.listarTrabajos();
+    const filas = await repositorioSupabase.listarTrabajos();
     const conteo = new Map<string, number>();
     for (const f of filas) {
       conteo.set(f.empresario_id, (conteo.get(f.empresario_id) ?? 0) + 1);
@@ -165,7 +164,7 @@ export const serviciosReales: Servicios = {
 
   async obtenerPerfilFde(): Promise<PerfilFde> {
     const uid = await obtenerUsuarioId();
-    const perfil = await servicioSupabaseMovil.obtenerPerfil(uid);
+    const perfil = await repositorioSupabase.obtenerPerfil(uid);
     const nombre = perfil?.nombre?.trim() || 'Consultor FDE';
     const iniciales = nombre
       .split(/\s+/)
@@ -189,19 +188,19 @@ export const serviciosReales: Servicios = {
 
   async aceptarTrabajo(id: string): Promise<Trabajo> {
     const uid = await obtenerUsuarioId();
-    const actualizado = await servicioSupabaseMovil.aceptarTrabajoFde(id, uid);
+    const actualizado = await repositorioSupabase.aceptarTrabajoFde(id, uid);
     return mapearTrabajoDb(actualizado);
   },
 
   async renombrarTrabajo(id: string, titulo: string): Promise<Trabajo> {
     if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-    const actualizado = await servicioSupabaseMovil.renombrarTrabajo(id, titulo);
+    const actualizado = await repositorioSupabase.renombrarTrabajo(id, titulo);
     return mapearTrabajoDb(actualizado);
   },
 
   async crearTrabajo(entrada: NuevoTrabajoEntrada): Promise<Trabajo> {
     const uid = await obtenerUsuarioId();
-    const creado = await servicioSupabaseMovil.crearTrabajoFde(uid, entrada.cliente, entrada.titulo);
+    const creado = await repositorioSupabase.crearTrabajoFde(uid, entrada.cliente, entrada.titulo);
     return mapearTrabajoDb(creado);
   },
 
@@ -211,7 +210,7 @@ export const serviciosReales: Servicios = {
     origen: 'texto' | 'voz'
   ): Promise<MensajeTrabajo> {
     if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-    const ev = await servicioSupabaseMovil.crearEvento(
+    const ev = await repositorioSupabase.crearEvento(
       id,
       origen === 'voz' ? 'instruccion_voz' : 'instruccion',
       texto
@@ -227,30 +226,23 @@ export const serviciosReales: Servicios = {
 
   async listarAvisos(): Promise<AvisoFde[]> {
     if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-    const ses = await servicioSupabaseMovil.obtenerSesion();
+    const ses = await repositorioSupabase.obtenerSesion();
     if (!ses) return [];
-    const filas = await servicioSupabaseMovil.listarAvisos(ses.userId);
+    const filas = await repositorioSupabase.listarAvisos(ses.userId);
     return filas.map(mapearAvisoDb);
   },
 
   async resolverAviso(avisoId: string): Promise<AvisoFde> {
     if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-    const res = await servicioSupabaseMovil.resolverAviso(avisoId);
+    const res = await repositorioSupabase.resolverAviso(avisoId);
     return mapearAvisoDb(res);
   },
 
   async generarCodigoVinculacion(): Promise<CodigoVinculacion> {
     const uid = await obtenerUsuarioId();
-    if (!supabase) throw new Error('Falta configurar Supabase.');
     const codigo = generarCodigoSeguro();
     const expiraMs = Date.now() + VIGENCIA_QR_MS;
-    const { error } = await supabase.from('codigos_vinculacion').insert({
-      codigo,
-      usuario_id: uid,
-      expira: new Date(expiraMs).toISOString(),
-      usado: false,
-    });
-    if (error) throw new Error('No se pudo generar el código QR.');
+    await guardarCodigoVinculacion(uid, codigo, new Date(expiraMs).toISOString());
     return {
       codigo,
       cargaQr: construirCargaQr(codigo, (import.meta.env.VITE_URL_MOVIL ?? '').trim()),
@@ -265,6 +257,6 @@ export const serviciosReales: Servicios = {
 
   async desvincularDispositivo(id: string): Promise<void> {
     if (!esConsultor()) throw new Error(AVISO_CONSULTOR);
-    await servicioSupabaseMovil.desvincularDispositivo(id);
+    await repositorioSupabase.desvincularDispositivo(id);
   },
 };

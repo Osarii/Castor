@@ -3,7 +3,7 @@ import { authFde, esConsultor } from '$lib/estado/authEscritorio.svelte';
 import { servicios } from '$lib/servicios';
 import { mapearAvisoDb } from '$lib/servicios/supabaseEscritorio';
 import type { AvisoFde } from '$lib/tipos';
-import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
+import { repositorioSupabase } from '$lib/servicios/supabaseRepositorio';
 
 export type PermisoNotificacion = 'default' | 'granted' | 'denied' | 'no_soportado';
 
@@ -57,13 +57,13 @@ export async function iniciarRealtimeAvisos(alEstado?: (conectado: boolean) => v
   if (usuario?.id && usuarioSuscrito === usuario.id && cancelarRealtime) return;
   const seq = ++seqRealtime;
   try {
-    const ses = await servicioSupabaseMovil.obtenerSesion();
+    const ses = await repositorioSupabase.obtenerSesion();
     if (seq !== seqRealtime) return;
     if (usuario !== authFde.usuario || !ses?.userId || ses.userId !== authFde.usuario?.id || !esConsultor()) return;
     if (usuarioSuscrito === ses.userId && cancelarRealtime) return;
     limpiarRealtime();
     usuarioSuscrito = ses.userId;
-    cancelarRealtime = servicioSupabaseMovil.suscribirAvisos(
+    cancelarRealtime = repositorioSupabase.suscribirAvisos(
       ses.userId,
       (nuevoDb) => {
         if (seq !== seqRealtime || usuario !== authFde.usuario || ses.userId !== authFde.usuario?.id || !esConsultor()) return;

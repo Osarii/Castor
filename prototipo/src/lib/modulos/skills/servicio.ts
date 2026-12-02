@@ -1,3 +1,4 @@
+import { enTauri } from '$lib/util/tauri';
 import { consultaGithub, TTL, validarCache, nombreValido, type Consulta, type Repositorio, repositorios } from './modelo';
 import { servicioCatalogo, limpiarErrorBiblioteca } from './catalogoServicio';
 
@@ -126,7 +127,7 @@ export function servicioSkills() {
 export async function abrirRepositorio(repo: Repositorio) {
   if (!nombreValido(repo.autor, repo.nombre)) throw new Error('Repositorio no válido.');
   const url = `https://github.com/${repo.autor}/${repo.nombre}`;
-  if ('__TAURI_INTERNALS__' in window) {
+  if (enTauri()) {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('skills_abrir_repositorio', { autor: repo.autor, nombre: repo.nombre });
   } else window.open(url, '_blank', 'noopener,noreferrer');

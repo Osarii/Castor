@@ -3,6 +3,7 @@ import { esConsultor, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte'
 // adjuntos validados en Rust y creación de trabajos para Fiber.
 import { supabase } from '$lib/supabase';
 import { invoke } from '@tauri-apps/api/core';
+import { enTauri } from '$lib/util/tauri';
 import {
   consultarSeguimientoRpc,
   crearBlobDescarga,
@@ -97,13 +98,11 @@ export const ETIQUETAS_ACCIONES: Record<string, string> = {
   create_job_fiber: 'Trabajo creado para Fiber',
 };
 
-export function esEntornoTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
+export { enTauri as esEntornoTauri };
 
 /** Calcula el hash SHA-256 de una cadena UTF-8 en formato hexadecimal. */
 export async function calcularSha256(cadena: string): Promise<string> {
-  if (esEntornoTauri()) {
+  if (enTauri()) {
     try {
       return await invoke<string>('hashear_clave_seguimiento', { token: cadena });
     } catch (err) {
@@ -119,7 +118,7 @@ export async function calcularSha256(cadena: string): Promise<string> {
 
 /** Genera un par de clave de seguimiento y hash seguro. */
 export async function generarClave(): Promise<{ token: string; hash: string }> {
-  if (esEntornoTauri()) {
+  if (enTauri()) {
     try {
       return await invoke<{ token: string; hash: string }>('generar_clave_seguimiento');
     } catch (err) {
@@ -141,7 +140,7 @@ export async function validarAdjuntos(adjuntos: AdjuntoEscucha[]): Promise<Adjun
   const total = adjuntos.reduce((acc, a) => acc + (a.tamano || 0), 0);
   if (total > MAX_BYTES_TOTAL) throw new Error('Los adjuntos no deben exceder 3 MiB en total.');
 
-  if (esEntornoTauri()) {
+  if (enTauri()) {
     const validados = await invoke<Array<{
       id: string;
       nombre: string;
@@ -185,7 +184,7 @@ export async function prepararPropuestaMision(
   objetivo: string,
   criterios: string,
 ): Promise<PropuestaMisionFiber> {
-  if (esEntornoTauri()) {
+  if (enTauri()) {
     try {
       return await invoke<PropuestaMisionFiber>('preparar_propuesta_mision', {
         reporteId,

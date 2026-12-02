@@ -1,6 +1,11 @@
 // Estado de sesión real del FDE en escritorio y vinculación QR real con Supabase.
 import { datosCorreo, errorCorreo, urlConfirmacionCorreo, type DatosCorreo } from './correo';
 import { iniciarGithub } from '$lib/servicios/githubEscritorio';
+import {
+  consultarCodigoVinculacionUsado,
+  guardarCodigoVinculacion,
+  repositorioSupabase,
+} from '$lib/servicios/supabaseRepositorio';
 import { supabase, supabaseConfigurado } from '$lib/supabase';
 import { construirCargaQr, generarCodigoSeguro, VIGENCIA_QR_MS } from '$lib/util/codigoQr';
 
@@ -45,11 +50,8 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
     const { data, error } = await supabase.auth.getSession();
     if (error || !data.session?.user) return null;
     const u = data.session.user;
-    const { data: perfil } = await supabase
-      .from('perfiles')
-      .select('rol, nombre')
-      .eq('id', u.id)
-      .maybeSingle();
+    let perfil = null;
+    try { perfil = await repositorioSupabase.obtenerPerfil(u.id); } catch { perfil = null; }
     return { id: u.id, ...datosCorreo(u), nombre: perfil?.nombre || 'Usuario de Quimera', esFde: perfil?.rol === 'fde' };
   },
 
@@ -78,47 +80,26 @@ const servicioSupabaseEscritorio: ServicioAuthEscritorio = {
   },
 
   async cerrarSesion() {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) throw new Error('No se pudo cerrar la sesión. Reintenta.');
+    await repositorioSupabase.cerrarSesion();
   },
 
   async guardarCodigo(usuarioId, codigo, expiraIso) {
-    if (!supabase) throw new Error('Falta configurar Supabase.');
-    const { error } = await supabase.from('codigos_vinculacion').insert({
-      codigo,
-      usuario_id: usuarioId,
-      expira: expiraIso,
-      usado: false,
-    });
-    if (error) throw new Error('No se pudo generar el código QR en Supabase.');
+    await guardarCodigoVinculacion(usuarioId, codigo, expiraIso);
   },
 
   async consultarCodigoUsado(codigo) {
-    if (!supabase) return false;
-    const { data } = await supabase
-      .from('codigos_vinculacion')
-      .select('usado')
-      .eq('codigo', codigo)
-      .maybeSingle();
-    return Boolean(data?.usado);
+    return consultarCodigoVinculacionUsado(codigo);
   },
 
   async listarDispositivos(usuarioId) {
     if (!supabase) return [];
-    const { data, error } = await supabase
-      .from('dispositivos')
-      .select('id, nombre, vinculado')
-      .eq('usuario_id', usuarioId)
-      .order('vinculado', { ascending: false });
-    if (error) throw new Error('No se pudieron cargar los dispositivos vinculados.');
-    return (data as DispositivoReal[]) ?? [];
+    const lista = await repositorioSupabase.listarDispositivos(usuarioId);
+    return lista.map(({ id, nombre, vinculado }) => ({ id, nombre, vinculado }));
   },
 
   async eliminarDispositivo(id) {
     if (!supabase) return;
-    const { error } = await supabase.from('dispositivos').delete().eq('id', id);
-    if (error) throw new Error('No se pudo desvincular el dispositivo.');
+    await repositorioSupabase.desvincularDispositivo(id);
   },
 };
 

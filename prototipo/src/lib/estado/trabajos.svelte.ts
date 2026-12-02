@@ -3,7 +3,7 @@ import { authFde, esConsultor, AVISO_CONSULTOR } from '$lib/estado/authEscritori
 import { servicios } from '$lib/servicios';
 import type { NuevoTrabajoEntrada, PerfilFde, SectorTrabajo, Trabajo } from '$lib/tipos';
 import { validarNuevoTitulo } from '$lib/util/tituloSolicitud';
-import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
+import { repositorioSupabase } from '$lib/servicios/supabaseRepositorio';
 import type { LanzamientoDb, OrigenLanzamientoDb } from '../../movil/datos/tipos';
 
 export type VistaTrabajos =
@@ -253,7 +253,7 @@ export async function crearLanzamientoActual(
   if (!esConsultor()) { trabajos.error = AVISO_CONSULTOR; return null; }
   trabajos.lanzando = true;
   try {
-    const nuevo = await servicioSupabaseMovil.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
+    const nuevo = await repositorioSupabase.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
     if (trabajos.seleccionadoId === trabajoId) {
       seqLanzamiento++;
       trabajos.ultimoLanzamiento = nuevo;
@@ -272,7 +272,7 @@ export async function cargarUltimoLanzamientoActual(trabajoId: string): Promise<
   const seq = ++seqLanzamiento;
   try {
     const usuario = authFde.usuario;
-    const ult = await servicioSupabaseMovil.obtenerUltimoLanzamiento(trabajoId);
+    const ult = await repositorioSupabase.obtenerUltimoLanzamiento(trabajoId);
     if (seq !== seqLanzamiento || usuario !== authFde.usuario || trabajos.seleccionadoId !== trabajoId) return null;
     trabajos.ultimoLanzamiento = ult;
     return ult;

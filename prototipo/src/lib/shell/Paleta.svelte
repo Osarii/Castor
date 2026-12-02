@@ -12,7 +12,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
-  import { abrirPanel, datosPanel, escritorio, abrirVentanaVacia, aplicaciones, mostrarVentana } from './escritorio.svelte';
+  import { abrirPanel, datosPanel, escritorio, abrirVentanaVacia, aplicaciones, mostrarVentana, enfocarVentanaActiva } from './escritorio.svelte';
   import { filasVentanas, seleccionarVentana } from './paletaVentanas';
   import { olvidarVentanas } from './ventanasModelo';
 
@@ -26,11 +26,11 @@
 
   function cerrar() { const activa = escritorio.activa; tareasUI.buscarAbierto = false; consulta = ''; sel = 0; queueMicrotask(() => escritorio.activa === activa && origen?.isConnected && origen.focus()); }
   function nuevaVentana() {
-    if (abrirVentanaVacia()) void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
+    if (abrirVentanaVacia()) enfocarVentanaActiva();
   }
   function abrirTarea(id: string, proyecto: string) { abrirPestanaTarea(id); irTarea(proyecto, id, tareasUI.pestanas[id] ?? 'chat'); cerrarMenuMovil(); }
   function recuperarVentana(id: string) {
-    if (seleccionarVentana(id, escritorio, mostrarVentana)) void tick().then(() => document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')?.focus());
+    if (seleccionarVentana(id, escritorio, mostrarVentana)) enfocarVentanaActiva();
   }
 
   const comandos = $derived<Opcion[]>([

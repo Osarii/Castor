@@ -2,6 +2,7 @@
   import { suave } from '$lib/ui/transicion';
   import { abrirPestanaTarea, cargarTareas, irTarea, tareasUI, tareasVisibles } from '$lib/estado';
   import { resumenTarea } from '$lib/estado/tareasModelo';
+  import { enTauri } from '$lib/util/tauri';
   import IconoEstado from './IconoEstado.svelte';
 
   const tareas = $derived(tareasVisibles());
@@ -14,7 +15,7 @@
 </script>
 
 <section class="actividad" aria-label="Actividad de tareas">
-  <header><div><small>ESTADO ACTUAL</small><h2>Actividad</h2></div><button onclick={() => void cargarTareas(true)} disabled={tareasUI.cargando || !('__TAURI_INTERNALS__' in window)}>{tareasUI.cargando ? 'Actualizando…' : 'Actualizar'}</button></header>
+  <header><div><small>ESTADO ACTUAL</small><h2>Actividad</h2></div><button onclick={() => void cargarTareas(true)} disabled={tareasUI.cargando || !enTauri()}>{tareasUI.cargando ? 'Actualizando…' : 'Actualizar'}</button></header>
   {#if tareasUI.error}<p transition:suave|global role="alert">No se pudo actualizar: {tareasUI.error}</p>{/if}
   {#if !tareasUI.cargado && tareasUI.cargando}<p role="status">Cargando tareas…</p>{/if}
   {#if !tareasUI.cargado && !tareasUI.cargando}<p role="status">Todavía no hay datos de tareas disponibles.</p>{/if}

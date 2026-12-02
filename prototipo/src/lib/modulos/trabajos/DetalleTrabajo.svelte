@@ -19,7 +19,7 @@
   import { MAX_TITULO_TRABAJO } from '$lib/util/tituloSolicitud';
   import { tituloCorto } from '$lib/util/tituloCorto';
   import { lanzarTrabajoFiber, seguirLanzamientoFiber } from '$lib/servicios/fiberLanzamiento';
-  import { servicioSupabaseMovil } from '../../../movil/datos/supabaseMovil';
+  import { repositorioSupabase } from '$lib/servicios/supabaseRepositorio';
   import type { LanzamientoDb } from '../../../movil/datos/tipos';
   import CajaInstruccion from './CajaInstruccion.svelte';
   import SelectorPlantilla from './SelectorPlantilla.svelte';
@@ -60,11 +60,11 @@
 
   $effect(() => {
     const id = trabajo?.id;
-    if (!id || !servicioSupabaseMovil.configurado) {
+    if (!id || !repositorioSupabase.configurado) {
       ultimoLanzamiento = null;
       return;
     }
-    void servicioSupabaseMovil
+    void repositorioSupabase
       .obtenerUltimoLanzamiento(id)
       .then((res) => {
         if (trabajo?.id === id) {

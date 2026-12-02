@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '$lib/supabase';
+import { enTauri } from '$lib/util/tauri';
 
 export const RETORNO_GITHUB = 'http://127.0.0.1:47613/auth/callback';
 
@@ -40,7 +41,7 @@ export function errorGithub(error: unknown): string {
 
 export async function iniciarGithub(signal: AbortSignal, alIntercambiar: () => void) {
   if (!supabase) throw new Error('Falta configurar Supabase.');
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+  if (!enTauri()) {
     throw new Error('Para entrar con GitHub, abre la app de escritorio de Quimera.');
   }
   const id = await invoke<string>('github_preparar');

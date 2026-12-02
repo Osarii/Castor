@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { authFde, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
   import { nav } from '$lib/estado';
   import { cargadoresPaneles, mensajesPaneles } from '$lib/modulos/registro';
@@ -10,6 +9,61 @@
   import { esTerminal } from '$lib/modulos/terminal/modelo';
   import type { Limites } from './ventanasModelo';
   let { area }: { area: Limites } = $props();
+
+  type CargadorPanel = () => Promise<{ default: Component<{ visible?: boolean; id?: string }> }>;
+  type PanelAdicional = {
+    cargar: CargadorPanel;
+    mensajes: readonly [string, string];
+    soloFde?: boolean;
+    soloVisible?: boolean;
+  };
+
+  const panelesAdicionales: Record<string, PanelAdicional> = {
+    tablero: {
+      cargar: (() => import('$lib/modulos/tablero/Tablero.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo tablero…', 'No se pudo abrir el tablero. Ciérralo y vuelve a intentarlo.'],
+      soloVisible: true,
+    },
+    navegador: {
+      cargar: (() => import('$lib/modulos/internet/Navegador.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo navegador…', 'No se pudo abrir el navegador.'],
+    },
+    ajustes: {
+      cargar: (() => import('$lib/modulos/ajustes/Ajustes.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo ajustes…', 'No se pudieron abrir los ajustes.'],
+    },
+    reuniones: {
+      cargar: (() => import('$lib/modulos/reuniones/Reuniones.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo reuniones…', 'No se pudieron abrir las reuniones.'],
+    },
+    reportes: {
+      cargar: (() => import('$lib/modulos/escucha/Escucha.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo reportes…', 'No se pudieron abrir los reportes.'],
+      soloFde: true,
+    },
+    trabajos: {
+      cargar: (() => import('$lib/modulos/trabajos/Trabajos.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo trabajos…', 'No se pudieron abrir los trabajos.'],
+      soloFde: true,
+    },
+    concentracion: {
+      cargar: (() => import('./Concentracion.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo concentración…', 'No se pudo abrir concentración.'],
+    },
+    actividad: {
+      cargar: (() => import('./Actividad.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo actividad…', 'No se pudo abrir la actividad.'],
+    },
+    consumo: {
+      cargar: (() => import('$lib/modulos/ajustes/PanelConsumo.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo consumo…', 'No se pudo abrir el consumo.'],
+    },
+    biblioteca: {
+      cargar: (() => import('$lib/modulos/quimera/Quimera.svelte')) as CargadorPanel,
+      mensajes: ['Abriendo biblioteca…', 'No se pudo abrir la biblioteca.'],
+    },
+  };
+
   // Una sola instancia de cada vista evita duplicar formularios e identificadores.
   $effect(() => {
     const actual = nav.proyecto ? null : nav.seccion === 'ajustes' ? 'ajustes' : nav.seccion === 'biblioteca' ? 'biblioteca' : nav.seccion === 'entradas' ? nav.entrada : null;
@@ -23,30 +77,15 @@
     <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador' || esTerminal(panel.id)}>
       {#if esTerminal(panel.id) || panel.id in cargadoresPaneles}
         {@const id = (esTerminal(panel.id) ? 'terminal' : panel.id) as keyof typeof cargadoresPaneles}
-        {@const cargar = cargadoresPaneles[id] as () => Promise<{ default: Component<{ visible?: boolean; id?: string }> }>}
+        {@const cargar = cargadoresPaneles[id] as CargadorPanel}
         <PanelDiferido {cargar} mensajes={mensajesPaneles[id]} visible={!panel.minimizada} id={panel.id} />
-      {:else if panel.id === 'tablero'}
-        {#if !panel.minimizada}
-          {#await import('$lib/modulos/tablero/Tablero.svelte')}<p role="status">Abriendo tablero…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudo abrir el tablero. Ciérralo y vuelve a intentarlo.</p>{/await}
-        {/if}
-      {:else if panel.id === 'navegador'}
-        {#await import('$lib/modulos/internet/Navegador.svelte')}<p role="status">Abriendo navegador…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el navegador.</p>{/await}
-      {:else if panel.id === 'ajustes'}
-        {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los ajustes.</p>{/await}
-      {:else if panel.id === 'reuniones'}
-        {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir las reuniones.</p>{/await}
-      {:else if panel.id === 'reportes'}
-        {#if authFde.usuario?.esFde}{#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los reportes.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}
-      {:else if panel.id === 'trabajos'}
-        {#if authFde.usuario?.esFde}{#await import('$lib/modulos/trabajos/Trabajos.svelte')}<p role="status">Abriendo trabajos…</p>{:then modulo}<modulo.default visible={!panel.minimizada} />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los trabajos.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}
-      {:else if panel.id === 'concentracion'}
-        {#await import('./Concentracion.svelte')}<p role="status">Abriendo concentración…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudo abrir concentración.</p>{/await}
-      {:else if panel.id === 'actividad'}
-        {#await import('./Actividad.svelte')}<p role="status">Abriendo actividad…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudo abrir la actividad.</p>{/await}
-      {:else if panel.id === 'consumo'}
-        {#await import('$lib/modulos/ajustes/PanelConsumo.svelte')}<p role="status">Abriendo consumo…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudo abrir el consumo.</p>{/await}
       {:else}
-        {#await import('$lib/modulos/quimera/Quimera.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudo abrir la biblioteca.</p>{/await}
+        {@const extra = panelesAdicionales[panel.id] ?? panelesAdicionales.biblioteca}
+        {#if extra.soloFde && !authFde.usuario?.esFde}
+          <p role="status">{AVISO_CONSULTOR}</p>
+        {:else if !extra.soloVisible || !panel.minimizada}
+          <PanelDiferido cargar={extra.cargar} mensajes={extra.mensajes} visible={!panel.minimizada} id={panel.id} />
+        {/if}
       {/if}
     </div>
   </VentanaEscritorio>

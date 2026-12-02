@@ -5,6 +5,7 @@
   import { formatearBytes, nombreTipoSingular } from './catalogoModelo';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
   import { servicioInstalacion } from './instalacionServicio';
+  import { enTauri as esEntornoTauri } from '$lib/util/tauri';
   import {
     elementosConCamposIgnorados,
     etiquetaEstadoAgente,
@@ -20,7 +21,7 @@
     firmaInstalados?: string;
   } = $props();
 
-  const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const enTauri = esEntornoTauri();
 
   let estado = $state<EstadoUsoAgentes | null>(null);
   let cargando = $state(false);

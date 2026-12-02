@@ -28,6 +28,7 @@
   import { tareasUI } from '$lib/estado/tareas.svelte';
   import { escritorio } from '$lib/shell/escritorio.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
+  import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
   let verPortalPublico = $state(
     typeof window !== 'undefined' &&
@@ -40,7 +41,7 @@
   // Solo en la compilación de diagnóstico (VITE_DIAG=1); en la normal no se incluye.
   const diag = import.meta.env.VITE_DIAG === '1';
   // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
-  const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const enTauri = esEntornoTauri();
 
   let entradaElegida = false;
 

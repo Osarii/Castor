@@ -127,9 +127,10 @@ fn ui_tecla_normaliza_alias_y_rechaza_combinaciones_invalidas() {
         ("Control+n", "Control+n"), ("Ctrl+N", "Control+N"), ("Meta+k", "Meta+k"),
         ("Cmd+K", "Meta+K"), ("⌘K", "Meta+K"), ("Shift+Tab", "Shift+Tab"),
         ("Alt+ArrowLeft", "Alt+ArrowLeft"), ("ESC", "Escape"), ("Shift+Meta+j", "Meta+Shift+j"),
-        ("Return", "Enter"), ("Del", "Delete"), ("Space", " "),
+        ("Return", "Enter"), ("Del", "Delete"), ("Space", " "), (" ", " "),
+        ("Meta+Space", "Meta+ "), ("Meta+ ", "Meta+ "), ("  Escape  ", "Escape"),
     ] { assert_eq!(super::ui::normaliza_tecla(input).as_deref(), Some(expected), "{input}"); }
-    for input in ["", "Control+", "Control+Control+n", "Ctrl+Meta+Shift+Alt+Control+F1", "alert(1)", "F13", "Control+Control"] {
+    for input in ["", "   ", "Control+", "Control+Control+n", "Ctrl+Meta+Shift+Alt+Control+F1", "alert(1)", "F13", "Control+Control"] {
         assert!(super::ui::normaliza_tecla(input).is_none(), "{input}");
     }
 }

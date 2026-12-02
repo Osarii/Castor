@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '$lib/supabase';
-import { servicioSupabaseMovil } from '../../movil/datos/supabaseMovil';
+import { repositorioSupabase } from './supabaseRepositorio';
 import type { LanzamientoDb, OrigenLanzamientoDb } from '../../movil/datos/tipos';
 
 type Corrida = { run_id: string; status: string };
@@ -36,7 +36,7 @@ export function seguirLanzamientoFiber(
       if (error) throw error;
       detener();
       alCambiar?.({ ...lanzamiento, estado });
-      await servicioSupabaseMovil.crearEvento(lanzamiento.trabajo_id, 'evento_fiber',
+      await repositorioSupabase.crearEvento(lanzamiento.trabajo_id, 'evento_fiber',
         `Fiber finalizó: ${eventos.status}.`);
     } catch (err) {
       fallosConsecutivos += 1;
@@ -73,7 +73,7 @@ export async function lanzarTrabajoFiber(
     if (errRenovar || !nueva.session) throw new Error('Tu sesión caducó. Cierra sesión y vuelve a entrar.');
     sesion = nueva.session;
   }
-  const lanzamiento = await servicioSupabaseMovil.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
+  const lanzamiento = await repositorioSupabase.crearLanzamiento(trabajoId, fdeId, objetivo, origen);
   const actualizar = async (cambios: Record<string, unknown>) => {
     const { error: err } = await cliente.from('lanzamientos').update(cambios).eq('id', lanzamiento.id);
     if (err) throw err;

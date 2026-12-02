@@ -42,6 +42,8 @@ fn tecla_normaliza_alias_y_modificadores_y_rechaza_entrada_fuera_de_lista() {
         ("Return", "Enter", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
         ("Del", "Delete", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
         ("Space", " ", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
+        (" ", " ", "ctrlKey:false,metaKey:false,shiftKey:false,altKey:false"),
+        ("Meta+ ", " ", "ctrlKey:false,metaKey:true,shiftKey:false,altKey:false"),
     ] {
         let js = js_accion(&json!({"accion":"tecla","tecla":input})).unwrap();
         assert!(js.contains(&format!("k={:?}", key)), "{input}: {js}");

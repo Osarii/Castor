@@ -1,3 +1,4 @@
+import { enTauri } from '$lib/util/tauri';
 import type { Invocador } from './catalogoServicio';
 import { validarProyectoIdCliente } from './instalacionModelo';
 import {
@@ -16,7 +17,7 @@ import {
 } from './reforzadoModelo';
 
 async function invocarTauri(accion: string, datos: Record<string, unknown>): Promise<unknown> {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+  if (!enTauri()) {
     throw new Error('La gestión de MCPs y plugins requiere el motor local de Quimera (Tauri).');
   }
   const { invoke } = await import('@tauri-apps/api/core');

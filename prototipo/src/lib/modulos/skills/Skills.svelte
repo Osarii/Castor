@@ -24,9 +24,10 @@
   import { respuestaDelProyecto } from './proyectoRespuesta';
   import type { ContextoReforzadoUi, ElementoReforzado, PropuestaReforzada, RespuestaReforzados } from './reforzadoModelo';
   import { servicioReforzado } from './reforzadoServicio';
+  import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
   type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github';
-  const enTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const enTauri = esEntornoTauri();
 
   let seccion = $state<SeccionPanel>('catalogo');
   let seleccionManualId = $state<string | null>(null);

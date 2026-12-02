@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { crearNavegacion, navegacionPrincipal, enfocarNavegacion, alNavegarTarea, alActivarNavegacion, type Navegacion, type PestanaProyecto } from '$lib/estado/navegacion.svelte';
 import { leerTrabajo, MAX_TRABAJO, olvidarVentana } from './ventanasModelo';
 import type { NombreIcono } from '$lib/iconos';
@@ -54,6 +55,12 @@ export function enfocarVentana(id: string) {
   if (trabajo) enfocarNavegacion(trabajo.navegacion);
   escritorio.activa = id;
   escritorio.orden = [...escritorio.orden.filter(v => v !== id), id];
+}
+export function enfocarVentanaActiva(respaldo?: string) {
+  void tick().then(() =>
+    (document.querySelector<HTMLElement>('.ventana-escritorio.activa .ventana-arrastre')
+      ?? (respaldo ? document.querySelector<HTMLElement>(respaldo) : null))?.focus()
+  );
 }
 export function mostrarPrincipal() {
   mostrarVentana('principal');
