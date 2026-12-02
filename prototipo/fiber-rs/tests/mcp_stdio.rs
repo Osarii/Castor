@@ -1,8 +1,6 @@
 use std::{
-    io::{Read, Write},
-    net::TcpListener,
+    io::Write,
     process::{Command, Stdio},
-    thread,
 };
 use uuid::Uuid;
 
@@ -147,7 +145,7 @@ fn proceso_stdio_crea_objetivo_y_respeta_confirmaciones_y_solo_lectura() {
             call(
                 11,
                 "tarea_recuperar_ultima",
-                serde_json::json!({"id":sid,"tarea":"principal"}),
+                serde_json::json!({"id":sid,"tarea":"principal","confirmado":true}),
             ),
         ],
     );
@@ -161,98 +159,97 @@ fn proceso_stdio_crea_objetivo_y_respeta_confirmaciones_y_solo_lectura() {
         .as_str()
         .unwrap()
         .contains("CASTOR_MCP_PERMITIR_ESCRITURA=1"));
+    out = enviar(
+        &dir,
+        true,
+        &[
+            call(
+                12,
+                "tarea_recuperar_ultima",
+                serde_json::json!({"id":sid,"tarea":"principal"}),
+            ),
+            call(
+                13,
+                "tarea_recuperar_ultima",
+                serde_json::json!({"id":sid,"tarea":"principal","confirmado":false}),
+            ),
+            call(
+                14,
+                "tarea_recuperar_ultima",
+                serde_json::json!({"id":sid,"tarea":"principal","confirmado":"true"}),
+            ),
+        ],
+    );
+    assert_eq!(out.len(), 3);
+    for respuesta in out {
+        assert_eq!(respuesta["result"]["isError"], true, "{respuesta}");
+        assert!(
+            respuesta["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("confirmarla"),
+            "{respuesta}"
+        );
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
-fn proceso_stdio_captura_local_y_rechaza_sin_permiso() {
+fn proceso_stdio_captura_exige_permiso_y_rechaza_urls_y_ventanas_ajenas() {
     let dir = std::env::temp_dir().join(format!("mcp-captura-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
-    let listener = match TcpListener::bind("127.0.0.1:0") {
-        Ok(listener) => listener,
-        Err(error) => {
-            eprintln!("Saltando captura PNG: el sandbox impide abrir TcpListener: {error}");
-            let out = enviar_con_captura(
-                &dir,
-                false,
-                false,
-                &[
-                    serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
-                    call(
-                        2,
-                        "captura_pantalla",
-                        serde_json::json!({"objetivo":{"tipo":"url","url":"http://127.0.0.1:1/"}}),
-                    ),
-                ],
-            );
-            assert!(out[0]["result"]["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|t| t["name"] == "captura_pantalla"));
-            assert!(out[1]["result"]["isError"].as_bool().unwrap());
-            assert!(out[1]["result"]["content"][0]["text"]
-                .as_str()
-                .unwrap()
-                .contains("CASTOR_MCP_PERMITIR_CAPTURA=1"));
-            let _ = std::fs::remove_dir_all(dir);
-            return;
-        }
-    };
-    let addr = listener.local_addr().unwrap();
-    // El navegador abre varias conexiones (precarga, favicon): se atienden todas hasta que termine la prueba.
-    let _server = thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut req = [0; 1024];
-            let _ = stream.read(&mut req);
-            let body = b"<html><body><h1>Quimera test</h1></body></html>";
-            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-            let _ = stream.write_all(body);
-        }
-    });
-    let args = serde_json::json!({"objetivo":{"tipo":"url","url":format!("http://{addr}/"),"ancho":640,"alto":480},"etiqueta":"test"});
-    let msgs = [
-        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
-        call(2, "captura_pantalla", args),
+    let objetivos = [
+        serde_json::json!({"tipo":"ventana","app":"Quimera"}),
+        serde_json::json!({"tipo":"url","url":"http://127.0.0.1:1/"}),
+        serde_json::json!({"tipo":"url","url":"http://localhost:5173/"}),
+        serde_json::json!({"tipo":"url","url":"http://[::1]:5173/"}),
+        serde_json::json!({"tipo":"url","url":"https://example.invalid/"}),
+        serde_json::json!({"tipo":"ventana","app":"Terminal"}),
     ];
-    let out = enviar_con_captura(&dir, false, false, &msgs);
-    assert!(out[0]["result"]["tools"]
+    let mensajes: Vec<_> =
+        std::iter::once(serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
+            .chain(objetivos.iter().enumerate().map(|(i, objetivo)| {
+                call(
+                    i as u64 + 2,
+                    "captura_pantalla",
+                    serde_json::json!({"objetivo":objetivo}),
+                )
+            }))
+            .collect();
+    let out = enviar_con_captura(&dir, false, false, &mensajes);
+    let herramienta = out[0]["result"]["tools"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|t| t["name"] == "captura_pantalla"));
-    assert!(out[1]["result"]["isError"].as_bool().unwrap());
-    assert!(out[1]["result"]["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("CASTOR_MCP_PERMITIR_CAPTURA=1"));
-    let browser = [
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-    ]
-    .iter()
-    .any(|p| std::path::Path::new(p).is_file());
-    if browser {
-        let out = enviar_con_captura(&dir, false, true, &[msgs[1].clone()]);
-        if out[0]["result"]["content"][0]["text"]
-            .as_str()
-            .is_some_and(|m| m.contains("excedió el límite de 30 segundos"))
-        {
-            eprintln!("Saltando comprobación de PNG: el navegador headless no produce capturas en este host");
-            let _ = std::fs::remove_dir_all(&dir);
-            return;
-        }
-        let content = out[0]["result"]["content"].as_array().unwrap();
-        assert!(content.iter().any(|c| c["type"] == "image"), "contenido: {content:?}");
-        let data = content.iter().find(|c| c["type"] == "image").unwrap()["data"]
-            .as_str()
-            .unwrap();
-        let bytes =
-            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data).unwrap();
-        assert!(bytes.starts_with(b"\x89PNG"));
-    } else {
-        eprintln!("Saltando comprobación de PNG: Chrome/Brave no está instalado en /Applications");
+        .find(|t| t["name"] == "captura_pantalla")
+        .unwrap();
+    let esquema = &herramienta["inputSchema"]["properties"]["objetivo"];
+    assert_eq!(esquema["properties"]["tipo"]["const"], "ventana");
+    assert_eq!(esquema["properties"]["app"]["const"], "Quimera");
+    assert_eq!(out.len(), mensajes.len());
+    for respuesta in &out[1..] {
+        assert_eq!(respuesta["result"]["isError"], true, "{respuesta}");
+        assert!(
+            respuesta["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("CASTOR_MCP_PERMITIR_CAPTURA=1"),
+            "{respuesta}"
+        );
     }
-    let _ = std::fs::remove_dir_all(dir);
+    let out = enviar_con_captura(&dir, false, true, &mensajes[2..]);
+    assert_eq!(out.len(), objetivos.len() - 1);
+    for (respuesta, objetivo) in out.iter().zip(&objetivos[1..]) {
+        assert_eq!(respuesta["result"]["isError"], true, "{respuesta}");
+        let contenido = respuesta["result"]["content"].as_array().unwrap();
+        assert!(contenido.iter().all(|c| c["type"] == "text"), "{respuesta}");
+        let esperado = if objetivo["tipo"] == "url" {
+            "Captura por URL deshabilitada: falta aislamiento de red por origen"
+        } else {
+            "Solo se permite capturar la ventana de Quimera"
+        };
+        assert_eq!(contenido[0]["text"], esperado);
+    }
+    assert!(!dir.join("capturas-mcp").exists());
+    std::fs::remove_dir_all(dir).unwrap();
 }

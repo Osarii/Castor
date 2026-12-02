@@ -27,8 +27,8 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 | `integracion_confirmar` | `id`, `tarea`, `base_commit` opcional | Sin `base_commit`, integra la rama de una fase verificada; con él, confirma el SHA integrado a mano |
 | `fase_cancelar` | `id`, `tarea` | Cancela solo esa fase en curso |
 | `fase_reejecutar` | `id`, `tarea`, `confirmado: true` | Tras un conflicto, descarta la rama y ejecuta la fase sobre el HEAD actual |
-| `tarea_recuperar_ultima` | `id`, `tarea` | Revisa el checkpoint y recupera una entrega parcial/fallida si las compuertas deterministas pasan; requiere `CASTOR_MCP_PERMITIR_ESCRITURA=1` |
-| `captura_pantalla` | `objetivo`, `espera_ms` opcional, `ancho`/`alto` opcional, `etiqueta` opcional | Captura una ventana concreta de macOS o una URL local y devuelve PNG como bloque `image`; requiere `CASTOR_MCP_PERMITIR_CAPTURA=1` |
+| `tarea_recuperar_ultima` | `id`, `tarea`, `confirmado: true` | Revisa el checkpoint y recupera una entrega parcial/fallida si las compuertas deterministas pasan; requiere `CASTOR_MCP_PERMITIR_ESCRITURA=1` |
+| `captura_pantalla` | `objetivo`, `espera_ms` opcional, `etiqueta` opcional | Captura exclusivamente una ventana de Quimera en macOS y devuelve PNG como bloque `image`; requiere `CASTOR_MCP_PERMITIR_CAPTURA=1` |
 | `ui_snapshot` | ninguno | Lee título, URL y referencias de elementos interactivos de la ventana de Quimera; requiere `CASTOR_MCP_PERMITIR_UI=1`. Las refs se asocian al DOM y duran mientras exista el elemento. |
 | `ui_click` | `ref` | Desplaza y activa un elemento visible del snapshot. Si la referencia ya no existe o no está visible, solicita ejecutar otro `ui_snapshot`. |
 | `ui_escribir` | `ref`, `texto`, `enviar` opcional | Escribe en inputs, textareas o contenido editable y dispara `input`/`change` (texto máximo 10000 bytes). Si la referencia ya no existe o no está visible, solicita ejecutar otro `ui_snapshot`. |
@@ -40,16 +40,15 @@ El ejecutor predeterminado es `fail_closed`. Para habilitar ejecución real conf
 
 Las seis herramientas UI requieren `CASTOR_MCP_PERMITIR_UI=1`. Leen `$CASTOR_DATA_DIR/ui-bridge.json` (`{"puerto":N,"token":"..."}`) y envían solicitudes HTTP solo a `127.0.0.1`, con token Bearer. El puente existe únicamente en builds debug de la app cuando `CASTOR_UI_BRIDGE=1`. Sin archivo de configuración, token correcto o permiso, las herramientas devuelven un error claro. Las conexiones tienen límites de tiempo y las respuestas se limitan a 128 KiB.
 
-`captura_pantalla` acepta objetivos como `{"tipo":"ventana","app":"Quimera"}` o `{"tipo":"url","url":"http://localhost:5173/","ancho":1280,"alto":800}`. Las URLs solo admiten `http`/`https` con host `localhost`, `127.0.0.1` o `[::1]`; `ancho` va de 320 a 3840, `alto` de 240 a 2400, `espera_ms` de 0 a 10000 y `etiqueta` solo admite `[a-z0-9_-]` hasta 40 caracteres. Se usa Chrome o Brave instalado en `/Applications`, en modo headless con perfil temporal y límite de 30 segundos. Las imágenes se guardan en `capturas-mcp/` dentro de la carpeta de datos, con permisos de directorio 0700; se conservan las 50 más recientes y PNG mayores de 5 MiB se devuelven solo como ruta.
+`captura_pantalla` acepta únicamente el objetivo `{"tipo":"ventana","app":"Quimera"}`. La captura por URL, incluso local, está deshabilitada por falta de aislamiento de red por origen. No requiere Chrome ni Brave. `espera_ms` va de 0 a 10000 y `etiqueta` solo admite `[a-z0-9_-]` hasta 40 caracteres. Las imágenes se guardan en `capturas-mcp/` dentro de la carpeta de datos, con permisos de directorio 0700; se conservan las 50 más recientes y PNG mayores de 5 MiB se devuelven solo como ruta.
 
 En macOS, la captura de ventana intenta traer la app al frente con System Events y luego obtiene `kCGWindowNumber` mediante JXA (CoreGraphics), filtra por nombre exacto del propietario y ventanas visibles de nivel normal, y elige la de mayor área. Después ejecuta `/usr/sbin/screencapture -l <windowID> -o -x`; nunca captura toda la pantalla. La activación requiere permiso de Accesibilidad y la captura requiere Grabación de pantalla; si falta alguno, el error indica el permiso correspondiente en Ajustes del Sistema > Privacidad y seguridad.
 
 Ejemplos de uso desde Codex:
 
 ```text
-Usa captura_pantalla con objetivo {"tipo":"url","url":"http://127.0.0.1:5173/","ancho":1280,"alto":800}, etiqueta "inicio".
 Usa captura_pantalla con objetivo {"tipo":"ventana","app":"Quimera"}, espera_ms 500.
-Usa tarea_recuperar_ultima con el id del objetivo y tarea "principal" (requiere escritura habilitada).
+Usa tarea_recuperar_ultima con el id del objetivo y tarea "principal", confirmado true (requiere escritura habilitada y aprobación explícita del operador).
 ```
 
 Los IDs `before_capture_id` y `after_capture_id` de `fase_resultado` se muestran si existen, pero `captura_fase` no está disponible: `fiber-rs` no tiene una ruta de lectura reutilizable al almacén de imágenes del módulo Diseño y los IDs guardados no señalan archivos accesibles aquí.
