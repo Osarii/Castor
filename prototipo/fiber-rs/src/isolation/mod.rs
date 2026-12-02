@@ -33,7 +33,7 @@ pub enum ModoAislamiento {
     TokenRestringidoAgy,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SolicitudAislada {
     pub programa: String,
     pub args: Vec<String>,
@@ -47,6 +47,16 @@ pub struct SolicitudAislada {
     pub permitir_llavero_agy: bool,
     pub env: Vec<(String, String)>,
     pub timeout_ms: Option<u64>,
+}
+
+impl std::fmt::Debug for SolicitudAislada {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SolicitudAislada")
+            .field("programa", &self.programa)
+            .field("cwd", &self.cwd)
+            .field("modo", &self.modo)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

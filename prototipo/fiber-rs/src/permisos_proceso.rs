@@ -77,8 +77,11 @@ pub(crate) fn preparar(
         }
     }
     // Los préstamos para pruebas solo se conservan en herramientas, nunca en agentes.
-    sol.env.retain(|(k, _)| k == "CARGO_TARGET_DIR" || k == "LANG"
-        || (agente == "herramienta" && claves_pruebas.contains(k)));
+    sol.env.retain(|(k, _)| match k.as_str() {
+        "CARGO_TARGET_DIR" | "LANG" => true,
+        crate::agents::CLAUDE_OAUTH => es_claude,
+        _ => agente == "herramienta" && claves_pruebas.contains(k),
+    });
     sol.env.extend([
         ("HOME".into(), cfg.home_dir.to_string_lossy().into_owned()),
         ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
@@ -139,6 +142,7 @@ mod tests {
                     ("DATABASE_URL".into(), "aprobado-pruebas".into()),
                     ("API_KEY".into(), "aprobado-pruebas".into()),
                     ("OTRO_SECRETO".into(), "sin-permiso".into()),
+                    (crate::agents::CLAUDE_OAUTH.into(), "token-sintetico".into()),
                 ]);
                 let mut proteccion = proteccion(cfg.clone(), modo);
                 proteccion.claves_pruebas = vec!["DATABASE_URL".into(), "API_KEY".into()];
@@ -147,6 +151,7 @@ mod tests {
                     assert_eq!(sol.env.iter().any(|(k, v)| k == nombre && v == "aprobado-pruebas"), herramienta);
                 }
                 assert!(!sol.env.iter().any(|(k, _)| k == "OTRO_SECRETO"));
+                assert_eq!(sol.env.iter().any(|(k, _)| k == crate::agents::CLAUDE_OAUTH), !herramienta);
             }
         }
     }

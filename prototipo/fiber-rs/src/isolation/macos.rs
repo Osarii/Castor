@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::agents::CLAUDE_OAUTH;
 use crate::isolation::{Aislamiento, CanalSalida, SalidaAislada, SolicitudAislada};
 
 pub struct AislamientoMacOs;
@@ -50,6 +51,27 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
 const OUTPUT_LIMIT: usize = 8_000_000;
 type OutputCallback = Arc<dyn Fn(CanalSalida, &str) + Send + Sync + 'static>;
 
+fn validar_sesion(solicitud: &SolicitudAislada) -> Result<Option<&str>, String> {
+    if solicitud.permitir_llavero_agy {
+        return Err("KEYCHAIN_ISOLATION_UNSUPPORTED: el llavero está bloqueado en el proceso aislado".into());
+    }
+    let valor = |clave| solicitud.env.iter().rev().find(|(k, _)| k == clave).map(|(_, v)| v.as_str());
+    let token = valor(CLAUDE_OAUTH).filter(|v| !v.trim().is_empty());
+    if let Some(dir) = valor("CLAUDE_CONFIG_DIR") {
+        if token.is_none() && !std::path::Path::new(dir).join(".credentials.json").is_file() {
+            return Err("CLAUDE_PRIVATE_SESSION_REQUIRED: genera un token con claude setup-token y guárdalo en la carpeta de la cuenta con scripts/guardar-token-claude.sh, o usa una sesión propia por archivo".into());
+        }
+    }
+    Ok(token)
+}
+
+fn redactar<'a>(texto: std::borrow::Cow<'a, str>, token: Option<&str>) -> std::borrow::Cow<'a, str> {
+    match token {
+        Some(token) if texto.contains(token) => texto.replace(token, "[redactado]").into(),
+        _ => texto,
+    }
+}
+
 unsafe extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
 }
@@ -79,7 +101,7 @@ fn terminar_grupo(pgid: i32, child: &mut std::process::Child, timeout: bool) -> 
     Ok(())
 }
 
-fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, canal: CanalSalida, callback: Option<OutputCallback>) -> std::thread::JoinHandle<Vec<u8>> {
+fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, canal: CanalSalida, callback: Option<OutputCallback>, token: Option<Arc<str>>) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut salida = Vec::new();
         let mut trozo = [0; 8192];
@@ -94,14 +116,14 @@ fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::
             if let Some(callback) = &callback {
                 for byte in &trozo[..n] {
                     if *byte == b'\n' {
-                        callback(canal, &String::from_utf8_lossy(&linea));
+                        callback(canal, &redactar(String::from_utf8_lossy(&linea), token.as_deref()));
                         linea.clear();
                     } else { linea.push(*byte); }
                 }
             }
         }
-        if !linea.is_empty() { if let Some(callback) = &callback { callback(canal, &String::from_utf8_lossy(&linea)); } }
-        salida
+        if !linea.is_empty() { if let Some(callback) = &callback { callback(canal, &redactar(String::from_utf8_lossy(&linea), token.as_deref())); } }
+        redactar(String::from_utf8_lossy(&salida), token.as_deref()).into_owned()
     })
 }
 
@@ -130,14 +152,7 @@ impl Aislamiento for AislamientoMacOs {
 impl AislamientoMacOs {
     fn ejecutar_cancelable_interno(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool, callback: Option<OutputCallback>) -> Result<SalidaAislada, String> {
         if cancelado.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
-        if let Some((_, sesion)) = solicitud.env.iter().find(|(k, _)| k == "CLAUDE_CONFIG_DIR") {
-            if !std::path::Path::new(sesion).join(".credentials.json").is_file() {
-                return Err("CLAUDE_PRIVATE_SESSION_REQUIRED: usa una sesión por archivo; se mantiene el bloqueo de carpetas privadas".into());
-            }
-        }
-        if solicitud.permitir_llavero_agy {
-            return Err("KEYCHAIN_ISOLATION_UNSUPPORTED: usa una sesión por archivo; el llavero no puede exponerse al proceso aislado".into());
-        }
+        let token = validar_sesion(solicitud)?.map(Arc::<str>::from);
         // También cubre el proceso padre del sandbox nativo; nunca se degrada sin Seatbelt.
         // shortcut: Codex puede rechazar Seatbelt anidado; habilitar compatibilidad solo con protección equivalente.
         let mut cmd = Command::new("/usr/bin/sandbox-exec");
@@ -154,8 +169,8 @@ impl AislamientoMacOs {
         let pgid = child.id() as i32;
         let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let excedido = std::sync::Arc::new(AtomicBool::new(false));
-        let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stdout, callback.clone());
-        let stderr = leer_salida(child.stderr.take().unwrap(), bytes, excedido.clone(), CanalSalida::Stderr, callback);
+        let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stdout, callback.clone(), token.clone());
+        let stderr = leer_salida(child.stderr.take().unwrap(), bytes, excedido.clone(), CanalSalida::Stderr, callback, token);
         let inicio = std::time::Instant::now();
         let estado = loop {
             let motivo = if cancelado.load(Ordering::SeqCst) { Some("CANCELLED".to_string()) }
@@ -184,7 +199,7 @@ impl AislamientoMacOs {
         let stdout = stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
         let stderr = stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
         if excedido.load(Ordering::SeqCst) { return Err("OUTPUT_LIMIT".into()); }
-        Ok(SalidaAislada { exit_code: estado.code().unwrap_or(-1), stdout: String::from_utf8_lossy(&stdout).to_string(), stderr: String::from_utf8_lossy(&stderr).to_string() })
+        Ok(SalidaAislada { exit_code: estado.code().unwrap_or(-1), stdout, stderr })
     }
 }
 
@@ -201,6 +216,76 @@ mod tests {
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
             denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None,
         }
+    }
+
+    #[test]
+    fn claude_admite_token_sin_archivo_de_sesion_y_bloquea_llavero() {
+        let mut sol = solicitud("/bin/sh", &[]);
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        sol.env.push(("CLAUDE_CONFIG_DIR".into(), dir.to_string_lossy().into_owned()));
+        sol.env.push((CLAUDE_OAUTH.into(), "  ".into()));
+        let error = validar_sesion(&sol).unwrap_err();
+        assert!(error.contains("CLAUDE_PRIVATE_SESSION_REQUIRED") && error.contains("claude setup-token"));
+
+        let token = "token-sintetico-seatbelt";
+        sol.env.push((CLAUDE_OAUTH.into(), token.into()));
+        assert!(validar_sesion(&sol).is_ok_and(|valor| valor == Some(token)));
+        let perfil = construir_perfil_seatbelt(&sol);
+        assert!(!perfil.contains(token));
+        assert!(perfil.contains("/oauth-token"));
+        assert!(perfil.contains("(deny process-exec (literal \"/usr/bin/security\"))"));
+        sol.permitir_llavero_agy = true;
+        let error = AislamientoMacOs.ejecutar(&sol).unwrap_err();
+        assert!(error.contains("KEYCHAIN_ISOLATION_UNSUPPORTED"));
+        assert!(!error.contains(token));
+
+        sol.permitir_llavero_agy = false;
+        sol.env.retain(|(k, _)| k != CLAUDE_OAUTH);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join(".credentials.json"), "{}").unwrap();
+        let resultado = validar_sesion(&sol);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(resultado.is_ok_and(|valor| valor.is_none()));
+    }
+
+    #[test]
+    fn salida_y_lineas_redactan_el_token() {
+        let token = "token-sintetico-salida";
+        let entrada = format!("antes {token}\ndespués {token}");
+        let lineas = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let copia = lineas.clone();
+        let salida = leer_salida(
+            std::io::Cursor::new(entrada.into_bytes()),
+            Arc::default(), Arc::default(), CanalSalida::Stderr,
+            Some(Arc::new(move |_, linea| copia.lock().unwrap().push(linea.to_owned()))),
+            Some(Arc::from(token)),
+        ).join().unwrap();
+        assert_eq!(salida, "antes [redactado]\ndespués [redactado]");
+        assert_eq!(*lineas.lock().unwrap(), ["antes [redactado]", "después [redactado]"]);
+    }
+
+    #[test]
+    fn seatbelt_entrega_token_por_entorno_sin_abrir_el_archivo() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        let token = "token-sintetico-del-hijo";
+        std::fs::write(dir.join(crate::agents::claude_oauth::ARCHIVO), token).unwrap();
+        std::fs::write(dir.join(".oauth-token.prueba"), token).unwrap();
+        let mut sol = solicitud("/bin/sh", &["-c", r#"
+            if (exec 3<"$CLAUDE_CONFIG_DIR/oauth-token") 2>/dev/null; then exit 41; fi
+            if (exec 3<"$CLAUDE_CONFIG_DIR/.oauth-token.prueba") 2>/dev/null; then exit 43; fi
+            test -n "$CLAUDE_CODE_OAUTH_TOKEN" || exit 42
+            printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN"
+        "#]);
+        sol.escritura_rw.push(dir.clone());
+        sol.env.push(("CLAUDE_CONFIG_DIR".into(), dir.to_string_lossy().into_owned()));
+        sol.env.push((CLAUDE_OAUTH.into(), token.into()));
+        let salida = AislamientoMacOs.ejecutar(&sol);
+        std::fs::remove_dir_all(dir).unwrap();
+        let salida = salida.unwrap();
+        assert_eq!(salida.exit_code, 0, "{}", salida.stderr);
+        assert_eq!(salida.stdout, "[redactado]");
     }
 
     #[test]

@@ -18,6 +18,10 @@ use crate::runner::EjecutorMision;
 use crate::isolation::aislamiento_nativo;
 use crate::safe_git::head_sha;
 
+pub(crate) const CLAUDE_OAUTH: &str = "CLAUDE_CODE_OAUTH_TOKEN";
+#[cfg(target_os = "macos")]
+pub(crate) mod claude_oauth;
+
 #[derive(Debug, Clone)]
 pub struct ConfigAgentes {
     pub claude_bin: String,
@@ -127,11 +131,15 @@ fn directorio_usuario_darwin_rw() -> Result<PathBuf, String> {
 }
 
 /// Construye la solicitud aislada para Claude Code (Supervisor o Auditor, solo lectura en worktree).
-/// En macOS la sesión por archivo debe quedar explícita en la lista de lectura de Seatbelt.
+/// En macOS la sesión y su directorio se declaran explícitamente.
 fn entorno_claude(cfg: &ConfigAgentes) -> Vec<(String, String)> {
     let mut env = vec![("HOME".to_string(), cfg.home_dir.to_string_lossy().to_string())];
     if cfg!(target_os = "macos") || cfg.claude_config_dir != cfg.home_dir.join(".claude") {
         env.push(("CLAUDE_CONFIG_DIR".to_string(), cfg.claude_config_dir.to_string_lossy().to_string()));
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(token) = claude_oauth::leer(&cfg.claude_config_dir) {
+        env.push((CLAUDE_OAUTH.into(), token));
     }
     env
 }
@@ -167,7 +175,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto,
-        denegadas: vec![], permitir_llavero_agy: cfg.permitir_llavero_claude,
+        denegadas: vec![], permitir_llavero_agy: false,
         env: entorno_claude(cfg),
         timeout_ms: None,
     })

@@ -57,6 +57,11 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
         for ruta in ["settings.json", "settings.local.json", "hooks", "plugins", "skills", "commands", "agents", "CLAUDE.md"] {
             reglas.push_str(&format!("(deny file-write* (subpath \"{}\"))\n", literal(&sesion.join(ruta))));
         }
+        let sesion = sesion.canonicalize().unwrap_or(sesion);
+        let token = sesion.join(crate::agents::claude_oauth::ARCHIVO);
+        reglas.push_str(&format!("(deny file-read* file-write* (literal \"{}\"))\n", literal(&token)));
+        reglas.push_str(&format!(r#"(deny file-read* file-write* (require-all (subpath "{}") (regex #"/\.oauth-token\.[A-Za-z0-9]+$")))"#, literal(&sesion)));
+        reglas.push('\n');
     } else {
         for ruta in [".claude", ".claude.json"] {
             reglas.push_str(&format!("(deny file-read* file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));

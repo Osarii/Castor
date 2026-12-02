@@ -280,6 +280,13 @@ pub fn sesion_con_entorno(id: &str, binario: Option<&Path>, env: Option<&HashMap
         return NO_INSTALADO;
     };
 
+    #[cfg(target_os = "macos")]
+    if id == "claude" && env.and_then(|env| env.get("CLAUDE_CONFIG_DIR"))
+        .and_then(|dir| crate::agents::claude_oauth::leer(Path::new(dir))).is_some()
+    {
+        return SESION_ACTIVA;
+    }
+
     let args: &[&str] = match id {
         "claude" => &["auth", "status", "--json"],
         "codex" => &["login", "status"],
@@ -505,6 +512,21 @@ exit 1
 
         let _ = fs::remove_dir_all(script_activo.parent().unwrap());
         let _ = fs::remove_dir_all(script_inactivo.parent().unwrap());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sesion_claude_detecta_token_local_para_la_cuenta() {
+        use std::os::unix::fs::PermissionsExt;
+        let script = crear_script_falso("echo '{\"loggedIn\":false}'");
+        let dir = script.parent().unwrap();
+        let env = HashMap::from([("CLAUDE_CONFIG_DIR".into(), dir.to_string_lossy().into_owned())]);
+        assert_eq!(sesion_con_entorno("claude", Some(&script), Some(&env)), SIN_SESION);
+        let archivo = dir.join(crate::agents::claude_oauth::ARCHIVO);
+        fs::write(&archivo, "token-sintetico").unwrap();
+        fs::set_permissions(&archivo, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(sesion_con_entorno("claude", Some(&script), Some(&env)), SESION_ACTIVA);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     // Usa un script `sh` falso: solo se ejecuta en sistemas Unix.

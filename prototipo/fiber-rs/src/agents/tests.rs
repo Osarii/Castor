@@ -69,15 +69,45 @@ use super::*;
     }
 
     #[test]
-    fn claude_respeta_ajuste_y_variable_del_llavero() {
+    fn claude_conserva_el_ajuste_heredado_sin_solicitar_llavero() {
         let mut cfg = cfg_prueba();
         assert!(!construir_solicitud_claude_con_cache(&cfg, "p", Some(std::env::temp_dir().to_str().unwrap())).unwrap().permitir_llavero_agy);
         cfg.permitir_llavero_claude = true;
-        assert!(construir_solicitud_claude_con_cache(&cfg, "p", Some(std::env::temp_dir().to_str().unwrap())).unwrap().permitir_llavero_agy);
+        assert!(!construir_solicitud_claude_con_cache(&cfg, "p", Some(std::env::temp_dir().to_str().unwrap())).unwrap().permitir_llavero_agy);
         let mut env = HashMap::from([("HOME".into(), "/tmp".into()), ("ORCHESTOR_AGY_KEYCHAIN_CLI".into(), "1".into())]);
         assert!(ConfigAgentes::desde_env(&env, PathBuf::from("/tmp")).unwrap().permitir_llavero_agy);
         env.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
         assert!(ConfigAgentes::desde_env(&env, PathBuf::from("/tmp")).unwrap().permitir_llavero_claude);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn claude_solo_carga_token_de_archivo_privado_regular() {
+        use std::fs;
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        let cfg = cfg_prueba();
+        fs::create_dir_all(&cfg.claude_config_dir).unwrap();
+        let ruta = cfg.claude_config_dir.join(claude_oauth::ARCHIVO);
+        let real = cfg.claude_config_dir.join("archivo-real");
+        let token = "token-sintetico-de-prueba";
+        let leer = || entorno_claude(&cfg).into_iter().find(|(k, _)| k == CLAUDE_OAUTH);
+        assert!(leer().is_none());
+        fs::write(&real, format!("  {token}\n")).unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
+        symlink(&real, &ruta).unwrap();
+        assert!(leer().is_none());
+        fs::remove_file(&ruta).unwrap();
+        fs::rename(&real, &ruta).unwrap();
+        fs::set_permissions(&ruta, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(leer().is_none());
+        fs::set_permissions(&ruta, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(leer().is_some_and(|(_, v)| v == token));
+
+        let cache = cfg.claude_config_dir.to_str().unwrap();
+        let sol = construir_solicitud_claude_con_cache(&cfg, "p", Some(cache)).unwrap();
+        assert!(!format!("{sol:?}").contains(token));
+        fs::remove_dir_all(cfg.home_dir.parent().unwrap()).unwrap();
     }
     use crate::isolation::{CanalSalida, SalidaAislada};
     use uuid::Uuid;
