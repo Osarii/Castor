@@ -1,6 +1,5 @@
 use fiber_rs::{
-    cuentas_codex::{AlmacenCuentas, PREDETERMINADA},
-    cuentas_agente::{AlmacenCuentas as AlmacenAgente, Proveedor},
+    cuentas_agente::{AlmacenCuentas, AlmacenCuentas as AlmacenAgente, Proveedor, PREDETERMINADA},
     objetivo_proveedores as proveedores,
 };
 use serde::Serialize;

@@ -64,7 +64,7 @@ impl EjecutorMision for SinMision {
 
 #[test]
 fn crear_objetivo_fija_cuenta_elegida_respeta_explicita_y_es_idempotente() {
-    use fiber_rs::cuentas_codex::AlmacenCuentas;
+    use fiber_rs::cuentas_agente::AlmacenCuentas;
     let tmp = Temporal::nuevo();
     let cuentas = AlmacenCuentas::nuevo(&tmp.0, &tmp.0.join("usuario-falso"));
     cuentas.crear("uno").unwrap();

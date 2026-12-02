@@ -53,7 +53,6 @@ pub mod fases_git;
 pub mod fases_integracion;
 pub mod fases_reconciliar;
 pub mod objetivo_validacion;
-pub mod cuentas_codex;
 pub mod cuentas_agente;
 pub mod mcp;
 

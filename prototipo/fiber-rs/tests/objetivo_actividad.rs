@@ -59,7 +59,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
         authorized_files: vec!["src/main.rs".into()], budget: Some(PresupuestoManifiesto { max_provider_invocations: 3, max_repairs: Some(0), timeout_per_invocation_ms: Some(1000) }),
         supervisor: Some("codex".into()), auditor: Some("antigravity".into()), supervisor_config: None, auditor_config: None };
     let id = Uuid::new_v4().to_string();
-    let cuentas = fiber_rs::cuentas_codex::AlmacenCuentas::nuevo(&data, &data.join("home"));
+    let cuentas = fiber_rs::cuentas_agente::AlmacenCuentas::nuevo(&data, &data.join("home"));
     cuentas.crear("trabajo").unwrap();
     let codex_home = cuentas.ruta("trabajo").unwrap();
     let objetivo = NuevoObjetivo { cuenta_codex: Some("trabajo".into()), cuenta_claude: None, cuenta_agy: None, solicitud_id: id.clone(), titulo: "Actividad".into(),

@@ -6,9 +6,9 @@ use super::*;
 impl NuevoObjetivo {
     /// Valida exhaustivamente la solicitud de creación de un objetivo.
     pub fn validar(&self) -> Result<(), String> {
-        if let Some(id) = &self.cuenta_codex { crate::cuentas_codex::validar_id(id)?; }
-        if let Some(id) = &self.cuenta_claude { crate::cuentas_codex::validar_id(id)?; }
-        if let Some(id) = &self.cuenta_agy { crate::cuentas_codex::validar_id(id)?; }
+        if let Some(id) = &self.cuenta_codex { crate::cuentas_agente::validar_id(id)?; }
+        if let Some(id) = &self.cuenta_claude { crate::cuentas_agente::validar_id(id)?; }
+        if let Some(id) = &self.cuenta_agy { crate::cuentas_agente::validar_id(id)?; }
         uuid::Uuid::parse_str(&self.solicitud_id)
             .map_err(|_| "El parámetro 'solicitud_id' debe ser un UUID válido")?;
 
@@ -45,7 +45,7 @@ impl NuevoObjetivo {
         let mut ids_vistos = HashSet::new();
         for t in &self.tareas {
             if let Some(id) = &t.cuenta {
-                crate::cuentas_codex::validar_id(id)?;
+                crate::cuentas_agente::validar_id(id)?;
             }
             let tid = t.id.trim();
             if tid.is_empty() || tid.len() > 64 {

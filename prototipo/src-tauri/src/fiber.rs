@@ -53,9 +53,7 @@ fn dir_plantillas() -> Option<PathBuf> {
     cfg!(debug_assertions).then(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plantillas"))
 }
 
-/// Plantillas disponibles con sus huecos: cuáles se rellenan directo con un dato del proyecto y cuáles redacta el agente.
-#[tauri::command]
-pub fn listar_plantillas_fiber() -> Value {
+fn listar_plantillas_fiber_sync() -> Value {
     let Some(dir) = dir_plantillas() else {
         return json!({"plantillas": [], "errores": [], "configurada": false});
     };
@@ -66,6 +64,14 @@ pub fn listar_plantillas_fiber() -> Value {
         "errores": errores.iter().map(|(n, e)| json!({"nombre": n, "error": e})).collect::<Vec<_>>(),
         "configurada": true,
     })
+}
+
+/// Plantillas disponibles con sus huecos: cuáles se rellenan directo con un dato del proyecto y cuáles redacta el agente.
+#[tauri::command]
+pub async fn listar_plantillas_fiber() -> Value {
+    tauri::async_runtime::spawn_blocking(listar_plantillas_fiber_sync)
+        .await
+        .unwrap_or_else(|_| json!({"plantillas": [], "errores": [], "configurada": false}))
 }
 
 /// Aplica la plantilla elegida al manifiesto: nombre, datos del proyecto y alcance exacto de los archivos que escribe.
@@ -123,8 +129,12 @@ impl Fiber {
 }
 
 #[tauri::command]
-pub fn estado_fiber(fiber: tauri::State<Fiber>) -> Value {
-    json!({"conectado": true, "configurado": manifiesto_base().is_ok(), "puerto": fiber.puerto})
+pub async fn estado_fiber(fiber: tauri::State<'_, Fiber>) -> Result<Value, String> {
+    let puerto = fiber.puerto;
+    let configurado = tauri::async_runtime::spawn_blocking(|| manifiesto_base().is_ok())
+        .await
+        .unwrap_or(false);
+    Ok(json!({"conectado": true, "configurado": configurado, "puerto": puerto}))
 }
 
 #[tauri::command]
@@ -138,14 +148,20 @@ pub async fn iniciar_mision_fiber(
     datos_proyecto: Option<Value>,
 ) -> Result<Value, String> {
     validar_sesion(&access_token, &trabajo_id, &lanzamiento_id, &objetivo).await?;
-    let mut manifiesto = manifiesto_base()?;
-    manifiesto.project.id = trabajo_id;
-    manifiesto.objective = objetivo;
-    if let Some(nombre) = plantilla.filter(|n| !n.is_empty()) {
-        aplicar_plantilla(&mut manifiesto, &nombre, datos_proyecto.unwrap_or(Value::Null))?;
-    }
-    validar_manifiesto(&manifiesto)?;
-    let ejecutor = ejecutor(manifiesto.clone(), &fiber.data_dir)?;
+    let data_dir = fiber.data_dir.clone();
+    let (manifiesto, ejecutor) = tauri::async_runtime::spawn_blocking(move || {
+        let mut manifiesto = manifiesto_base()?;
+        manifiesto.project.id = trabajo_id;
+        manifiesto.objective = objetivo;
+        if let Some(nombre) = plantilla.filter(|n| !n.is_empty()) {
+            aplicar_plantilla(&mut manifiesto, &nombre, datos_proyecto.unwrap_or(Value::Null))?;
+        }
+        validar_manifiesto(&manifiesto)?;
+        let ejecutor = ejecutor(manifiesto.clone(), &data_dir)?;
+        Ok::<_, String>((manifiesto, ejecutor))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let ocupado = hay_mision_en_curso(&fiber)?;
     reclamar_e_iniciar(
         ocupado,
@@ -454,7 +470,7 @@ mod pruebas {
 
     #[test]
     fn lista_la_plantilla_crm_con_sus_huecos() {
-        let v = listar_plantillas_fiber();
+        let v = listar_plantillas_fiber_sync();
         let p = v["plantillas"].as_array().unwrap().iter().find(|p| p["nombre"] == "crm-basico").unwrap();
         assert_eq!(p["huecos"].as_array().unwrap().len(), 6);
     }

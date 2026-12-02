@@ -1,18 +1,20 @@
 use std::{
-    io::{Read, Write},
-    net::{Ipv4Addr, TcpListener, TcpStream},
+    net::Ipv4Addr,
     process::Command,
-    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
+    sync::Mutex,
     time::{Duration, Instant},
 };
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 const RETORNO: &str = "http://127.0.0.1:47613/auth/callback";
 const PLAZO: Duration = Duration::from_secs(180);
 
 struct Intento {
     id: String,
-    cancelar: Arc<AtomicBool>,
-    resultado: Arc<Mutex<Option<Result<String, String>>>>,
+    cancelar: CancellationToken,
+    resultado: watch::Receiver<Option<Result<String, String>>>,
     tarea: Option<tauri::async_runtime::JoinHandle<()>>,
     esperando: bool,
     inicio: Instant,
@@ -29,32 +31,31 @@ pub async fn github_preparar(estado: tauri::State<'_, AuthGithub>) -> Result<Str
             return Err("Ya hay un acceso a GitHub en curso.".into());
         }
         actual.take().map(|mut anterior| {
-            anterior.cancelar.store(true, Ordering::Relaxed);
+            anterior.cancelar.cancel();
             anterior.tarea.take()
         })
     };
     if let Some(Some(tarea)) = anterior {
         let _ = tarea.await;
     }
-    let mut actual = estado.0.lock().map_err(|_| "No se pudo preparar el acceso.")?;
-    if actual.as_ref().is_some_and(|i| i.inicio.elapsed() < PLAZO) {
-        return Err("Ya hay un acceso a GitHub en curso.".into());
-    }
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 47613)).map_err(|e| {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 47613)).await.map_err(|e| {
         if e.kind() == std::io::ErrorKind::AddrInUse {
             "El puerto 47613 está ocupado. Cierra el otro intento o la aplicación que lo usa y reintenta."
         } else { "No se pudo abrir el retorno local de GitHub." }.to_string()
     })?;
-    listener.set_nonblocking(true).map_err(|_| "No se pudo preparar el retorno local.")?;
+    let mut actual = estado.0.lock().map_err(|_| "No se pudo preparar el acceso.")?;
+    if actual.as_ref().is_some_and(|i| i.inicio.elapsed() < PLAZO) {
+        return Err("Ya hay un acceso a GitHub en curso.".into());
+    }
     let id = uuid::Uuid::new_v4().to_string();
-    let cancelar = Arc::new(AtomicBool::new(false));
-    let resultado = Arc::new(Mutex::new(None));
-    let (id_worker, cancelar_worker, resultado_worker) = (id.clone(), cancelar.clone(), resultado.clone());
+    let cancelar = CancellationToken::new();
+    let (tx, resultado) = watch::channel(None);
+    let (id_worker, cancelar_worker) = (id.clone(), cancelar.clone());
     let inicio = Instant::now();
     // Empieza el plazo al abrir el puerto, incluso si la interfaz se cierra antes de esperar.
-    let tarea = tauri::async_runtime::spawn_blocking(move || {
-        let retorno = esperar(listener, &id_worker, &cancelar_worker, inicio, PLAZO);
-        if let Ok(mut salida) = resultado_worker.lock() { *salida = Some(retorno); }
+    let tarea = tauri::async_runtime::spawn(async move {
+        let retorno = esperar(listener, &id_worker, cancelar_worker, inicio, PLAZO).await;
+        let _ = tx.send(Some(retorno));
     });
     *actual = Some(Intento { id: id.clone(), cancelar, resultado, tarea: Some(tarea), esperando: false, inicio });
     Ok(id)
@@ -62,17 +63,22 @@ pub async fn github_preparar(estado: tauri::State<'_, AuthGithub>) -> Result<Str
 
 #[tauri::command]
 pub async fn github_cancelar(id: String, estado: tauri::State<'_, AuthGithub>) -> Result<(), String> {
-    let resultado = {
-        let actual = estado.0.lock().map_err(|_| "No se pudo cancelar el acceso.")?;
-        actual.as_ref().filter(|i| i.id == id).map(|i| {
-            i.cancelar.store(true, Ordering::Relaxed);
-            i.resultado.clone()
-        })
-    };
-    if let Some(resultado) = resultado {
-        while resultado.lock().map_err(|_| "No se pudo cancelar el acceso.")?.is_none() {
-            tokio::time::sleep(Duration::from_millis(25)).await;
+    let (mut resultado, tarea) = {
+        let mut actual = estado.0.lock().map_err(|_| "No se pudo cancelar el acceso.")?;
+        match actual.as_mut().filter(|i| i.id == id) {
+            Some(i) => {
+                i.cancelar.cancel();
+                (Some(i.resultado.clone()), i.tarea.take())
+            }
+            None => (None, None),
         }
+    };
+    if let Some(tarea) = tarea {
+        let _ = tarea.await;
+    } else if let Some(ref mut rx) = resultado {
+        let _ = rx.wait_for(|v| v.is_some()).await;
+    }
+    if resultado.is_some() {
         let mut actual = estado.0.lock().map_err(|_| "No se pudo cancelar el acceso.")?;
         if actual.as_ref().is_some_and(|i| i.id == id) { actual.take(); }
     }
@@ -81,17 +87,20 @@ pub async fn github_cancelar(id: String, estado: tauri::State<'_, AuthGithub>) -
 
 #[tauri::command]
 pub async fn github_esperar(id: String, estado: tauri::State<'_, AuthGithub>) -> Result<String, String> {
-    let salida = {
+    let mut salida = {
         let mut actual = estado.0.lock().map_err(|_| "No se pudo recibir el retorno.")?;
         let intento = actual.as_mut().filter(|i| i.id == id).ok_or("El acceso ya no está activo.")?;
         if intento.esperando { return Err("El retorno es de un solo uso.".into()); }
         intento.esperando = true;
         intento.resultado.clone()
     };
-    let resultado = loop {
-        if let Some(resultado) = salida.lock().map_err(|_| "No se pudo recibir el retorno.")?.as_ref().cloned() { break resultado; }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    };
+    let resultado = salida
+        .wait_for(|v| v.is_some())
+        .await
+        .map_err(|_| "No se pudo recibir el retorno.".to_string())?
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "No se pudo recibir el retorno.".to_string())?;
     github_cancelar(id, estado).await?;
     resultado
 }
@@ -176,56 +185,90 @@ fn validar_retorno(peticion: &str, id: &str) -> Option<Result<String, String>> {
     Some(Ok(codigos[0].to_string()))
 }
 
-fn recibir(stream: &mut TcpStream, cancelar: &AtomicBool) -> Option<String> {
-    stream.set_read_timeout(Some(Duration::from_millis(100))).ok()?;
-    let inicio = Instant::now();
+async fn recibir(stream: &mut TcpStream, cancelar: &CancellationToken) -> Option<String> {
+    let limite = Instant::now() + Duration::from_secs(2);
     let mut datos = Vec::new();
-    let mut bloque = [0; 1024];
-    while datos.len() < 8192 && inicio.elapsed() < Duration::from_secs(2) && !cancelar.load(Ordering::Relaxed) {
-        match stream.read(&mut bloque) {
-            Ok(0) => return None,
-            Ok(n) => { datos.extend_from_slice(&bloque[..n]); if datos.ends_with(b"\r\n\r\n") { return String::from_utf8(datos).ok(); } }
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {},
-            Err(_) => return None,
+    let mut bloque = [0u8; 1024];
+    while datos.len() < 8192 {
+        let restante = limite.checked_duration_since(Instant::now())?;
+        tokio::select! {
+            _ = cancelar.cancelled() => return None,
+            _ = tokio::time::sleep(restante) => return None,
+            listo = stream.readable() => {
+                listo.ok()?;
+                match stream.try_read(&mut bloque) {
+                    Ok(0) => return None,
+                    Ok(n) => {
+                        datos.extend_from_slice(&bloque[..n]);
+                        if datos.ends_with(b"\r\n\r\n") {
+                            return String::from_utf8(datos).ok();
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                    Err(_) => return None,
+                }
+            }
         }
     }
     None
 }
 
-fn esperar(listener: TcpListener, id: &str, cancelar: &AtomicBool, inicio: Instant, plazo: Duration) -> Result<String, String> {
-    if cancelar.load(Ordering::Relaxed) { return Err("Acceso cancelado.".into()); }
-    while inicio.elapsed() < plazo {
-        if cancelar.load(Ordering::Relaxed) { return Err("Acceso cancelado.".into()); }
-        match listener.accept() {
-            Ok((mut stream, direccion)) => {
-                if direccion.ip() != Ipv4Addr::LOCALHOST { continue; }
-                let peticion = recibir(&mut stream, cancelar);
-                let resultado = peticion.as_ref().and_then(|p| validar_retorno(p, id));
-                // Los fragmentos de error OAuth no viajan por HTTP. El navegador los descarta
-                // y comunica un error fijo; nunca envía tokens ni textos del fragmento a Rust.
-                let puente = peticion.as_ref().and_then(|p| url_retorno(p, id))
-                    .is_some_and(|u| u.query_pairs().count() == 1);
-                let (estado, tipo, mensaje) = if puente {
-                    ("200 OK", "text/html", format!("<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Volver a Quimera</title><p>Volviendo a Quimera…</p><script nonce=\"{id}\">location.replace(location.pathname+location.search+'&error=oauth_error')</script><noscript>Habilita JavaScript o cancela el intento en Quimera.</noscript></html>"))
-                } else if resultado.is_some() {
-                    ("200 OK", "text/plain", "Retorno recibido. Puedes volver a Quimera para ver el resultado y cerrar esta pestaña.".to_string())
-                } else { ("400 Bad Request", "text/plain", "Retorno no válido. Vuelve a Quimera e intenta de nuevo.".to_string()) };
-                let respuesta = format!("HTTP/1.1 {estado}\r\nContent-Type: {tipo}; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'nonce-{id}'; base-uri 'none'\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{mensaje}", mensaje.len());
-                let _ = stream.set_write_timeout(Some(Duration::from_millis(100)));
-                let _ = stream.write_all(respuesta.as_bytes());
-                if cancelar.load(Ordering::Relaxed) { return Err("Acceso cancelado.".into()); }
-                if let Some(resultado) = resultado { return resultado; }
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(25)),
-            Err(_) => return Err("No se pudo recibir el retorno local.".into()),
+async fn escribir_todo(stream: &mut TcpStream, mut bytes: &[u8]) {
+    let limite = Instant::now() + Duration::from_millis(200);
+    while !bytes.is_empty() {
+        let Some(restante) = limite.checked_duration_since(Instant::now()) else { break };
+        if tokio::time::timeout(restante, stream.writable()).await.ok().and_then(Result::ok).is_none() {
+            break;
+        }
+        match stream.try_write(bytes) {
+            Ok(0) => break,
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+            Err(_) => break,
         }
     }
-    Err("Se agotó el tiempo para entrar con GitHub. Reintenta.".into())
+}
+
+async fn esperar(listener: TcpListener, id: &str, cancelar: CancellationToken, inicio: Instant, plazo: Duration) -> Result<String, String> {
+    if cancelar.is_cancelled() { return Err("Acceso cancelado.".into()); }
+    loop {
+        let Some(restante) = plazo.checked_sub(inicio.elapsed()) else {
+            return Err("Se agotó el tiempo para entrar con GitHub. Reintenta.".into());
+        };
+        let aceptado = tokio::select! {
+            biased;
+            _ = cancelar.cancelled() => return Err("Acceso cancelado.".into()),
+            _ = tokio::time::sleep(restante) => return Err("Se agotó el tiempo para entrar con GitHub. Reintenta.".into()),
+            res = listener.accept() => res,
+        };
+        let (mut stream, direccion) = match aceptado {
+            Ok(par) => par,
+            Err(_) => return Err("No se pudo recibir el retorno local.".into()),
+        };
+        if direccion.ip() != Ipv4Addr::LOCALHOST { continue; }
+        let peticion = recibir(&mut stream, &cancelar).await;
+        let resultado = peticion.as_ref().and_then(|p| validar_retorno(p, id));
+        // Los fragmentos de error OAuth no viajan por HTTP. El navegador los descarta
+        // y comunica un error fijo; nunca envía tokens ni textos del fragmento a Rust.
+        let puente = peticion.as_ref().and_then(|p| url_retorno(p, id))
+            .is_some_and(|u| u.query_pairs().count() == 1);
+        let (estado, tipo, mensaje) = if puente {
+            ("200 OK", "text/html", format!("<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Volver a Quimera</title><p>Volviendo a Quimera…</p><script nonce=\"{id}\">location.replace(location.pathname+location.search+'&error=oauth_error')</script><noscript>Habilita JavaScript o cancela el intento en Quimera.</noscript></html>"))
+        } else if resultado.is_some() {
+            ("200 OK", "text/plain", "Retorno recibido. Puedes volver a Quimera para ver el resultado y cerrar esta pestaña.".to_string())
+        } else { ("400 Bad Request", "text/plain", "Retorno no válido. Vuelve a Quimera e intenta de nuevo.".to_string()) };
+        let respuesta = format!("HTTP/1.1 {estado}\r\nContent-Type: {tipo}; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'nonce-{id}'; base-uri 'none'\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{mensaje}", mensaje.len());
+        escribir_todo(&mut stream, respuesta.as_bytes()).await;
+        if cancelar.is_cancelled() { return Err("Acceso cancelado.".into()); }
+        if let Some(resultado) = resultado { return resultado; }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener as StdTcpListener, TcpStream as StdTcpStream};
     #[test]
     fn autorizar_solo_en_el_origen_configurado() {
         let url = format!("https://proyecto.supabase.co/auth/v1/authorize?provider=github&redirect_to={RETORNO}?intento=abc");
@@ -252,7 +295,7 @@ mod tests {
         // puede retener brevemente el descriptor duplicado hasta completar exec.
         let limite = Instant::now() + Duration::from_secs(2);
         loop {
-            match TcpListener::bind(direccion) {
+            match StdTcpListener::bind(direccion) {
                 Ok(_) => return,
                 Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && Instant::now() < limite => {
                     std::thread::sleep(Duration::from_millis(15));
@@ -264,7 +307,7 @@ mod tests {
     fn asegurar_puerto_cerrado(direccion: std::net::SocketAddr) {
         let limite = Instant::now() + Duration::from_secs(2);
         loop {
-            if TcpStream::connect_timeout(&direccion, Duration::from_millis(100)).is_err() {
+            if StdTcpStream::connect_timeout(&direccion, Duration::from_millis(100)).is_err() {
                 return;
             }
             assert!(Instant::now() < limite, "El listener en {direccion} siguió aceptando conexiones");
@@ -284,19 +327,28 @@ mod tests {
             return;
         }
         for cancelado in [false, true] {
-            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-            let direccion = listener.local_addr().unwrap();
-            listener.set_nonblocking(true).unwrap();
-            let error = esperar(listener, "abc", &AtomicBool::new(cancelado), Instant::now(), Duration::from_millis(5)).unwrap_err();
+            let (direccion, error) = tauri::async_runtime::block_on(async {
+                let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+                let direccion = listener.local_addr().unwrap();
+                let token = CancellationToken::new();
+                if cancelado { token.cancel(); }
+                let error = esperar(listener, "abc", token, Instant::now(), Duration::from_millis(5)).await.unwrap_err();
+                (direccion, error)
+            });
             assert!(error.contains(if cancelado { "cancelado" } else { "tiempo" }));
             asegurar_puerto_libre(direccion);
         }
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let listener = StdTcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let direccion = listener.local_addr().unwrap();
         listener.set_nonblocking(true).unwrap();
-        let receptor = std::thread::spawn(move || esperar(listener, "abc", &AtomicBool::new(false), Instant::now(), Duration::from_secs(5)));
+        let receptor = std::thread::spawn(move || {
+            tauri::async_runtime::block_on(async move {
+                let listener = TcpListener::from_std(listener).unwrap();
+                esperar(listener, "abc", CancellationToken::new(), Instant::now(), Duration::from_secs(5)).await
+            })
+        });
         for (destino, estado) in [("/otra?intento=abc&code=ignorado", "400 Bad Request"), ("/auth/callback?intento=abc&code=valido", "200 OK")] {
-            let mut stream = TcpStream::connect(direccion).unwrap();
+            let mut stream = StdTcpStream::connect(direccion).unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
             stream.write_all(peticion(destino).as_bytes()).unwrap();
             let mut respuesta = String::new();

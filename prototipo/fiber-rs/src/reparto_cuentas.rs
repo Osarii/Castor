@@ -30,7 +30,7 @@ pub fn normalizar(entrada: &CuentasDisponibles) -> Result<CuentasDisponibles, St
         };
         let lista = salida.entry(canon.to_string()).or_default();
         for id in ids {
-            crate::cuentas_codex::validar_id(id)?;
+            crate::cuentas_agente::validar_id(id)?;
             if !lista.contains(id) {
                 lista.push(id.clone());
             }

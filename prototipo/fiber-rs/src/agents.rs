@@ -48,7 +48,7 @@ impl ConfigAgentes {
         let mut claude_config_dir = home_dir.join(".claude");
         let mut agy_home = home_dir.clone();
         if let Some(data) = env.get("ORCHESTOR_DATA_DIR").or_else(|| env.get("CASTOR_DATA_DIR")) {
-            let cuentas = crate::cuentas_codex::AlmacenCuentas::nuevo(std::path::Path::new(data), &home_dir);
+            let cuentas = crate::cuentas_agente::AlmacenCuentas::nuevo(std::path::Path::new(data), &home_dir);
             let id = match env.get("CASTOR_CUENTA_CODEX") {
                 Some(id) => Some(id.clone()),
                 None => cuentas.elegida()?,
@@ -350,13 +350,33 @@ pub fn verificar_agentes_instalados(cfg: &ConfigAgentes, agentes: &[String]) -> 
     Ok(())
 }
 
+const MAX_VIVOS_EN_MEMORIA: usize = 32;
+
+#[derive(Default)]
+struct EstadoVivos {
+    mapa: HashMap<String, VivoCorrida>,
+    orden: std::collections::VecDeque<String>,
+}
+
+impl EstadoVivos {
+    fn insertar(&mut self, run_id: String, vivo: VivoCorrida) {
+        if self.mapa.insert(run_id.clone(), vivo).is_none() {
+            self.orden.push_back(run_id);
+        }
+        while self.mapa.len() > MAX_VIVOS_EN_MEMORIA {
+            let Some(viejo) = self.orden.pop_front() else { break };
+            self.mapa.remove(&viejo);
+        }
+    }
+}
+
 pub struct EjecutorAgentes {
     pub config: ConfigAgentes,
     pub manifiesto: ManifiestoMision,
     pub comando_pruebas: Vec<String>,
     pub exigir_canario: bool,
     pub aislamiento: Arc<dyn Aislamiento>,
-    vivos: Arc<std::sync::Mutex<HashMap<String, VivoCorrida>>>,
+    vivos: Arc<std::sync::Mutex<EstadoVivos>>,
     /// Carpeta de plantillas `.zip` (`ORCHESTOR_PLANTILLAS_DIR`) para misiones con `plantilla`.
     pub plantillas_dir: Option<PathBuf>,
     pub actividad_data_dir: Option<PathBuf>,
@@ -440,7 +460,7 @@ impl EjecutorMision for EjecutorAgentes {
     fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], data: &std::path::Path) -> Result<EvidenciaCorrida, String> {
         let mut config = config_para_manifiesto(&self.config, manifiesto);
         if let Some(id) = cuentas[0] {
-            config.codex_home = crate::cuentas_codex::AlmacenCuentas::nuevo(data, &config.home_dir).ruta(id)?;
+            config.codex_home = crate::cuentas_agente::AlmacenCuentas::nuevo(data, &config.home_dir).ruta(id)?;
         }
         if let Some(id) = cuentas[1] { config.claude_config_dir = crate::cuentas_agente::AlmacenCuentas::para(data, &config.home_dir, crate::cuentas_agente::Proveedor::Claude).ruta(id)?; }
         if let Some(id) = cuentas[2] { config.agy_home = crate::cuentas_agente::AlmacenCuentas::para(data, &config.home_dir, crate::cuentas_agente::Proveedor::Agy).ruta(id)?; }
@@ -452,7 +472,7 @@ impl EjecutorMision for EjecutorAgentes {
     }
 
     fn progreso(&self, run_id: &str) -> Option<serde_json::Value> {
-        self.vivos.lock().ok()?.get(run_id).map(VivoCorrida::instantanea)
+        self.vivos.lock().ok()?.mapa.get(run_id).map(VivoCorrida::instantanea)
     }
 
     fn ejecutar(
@@ -476,7 +496,7 @@ impl EjecutorMision for EjecutorAgentes {
                 == crate::fases_git::nombre_rama(run_id);
         let vivo = VivoCorrida::nuevo();
         if let Ok(mut m) = self.vivos.lock() {
-            m.insert(run_id.to_string(), vivo.clone());
+            m.insertar(run_id.to_string(), vivo.clone());
         }
         let proyecto_modulos = if project_id.trim().is_empty() {
             manifiesto.project.id.clone()

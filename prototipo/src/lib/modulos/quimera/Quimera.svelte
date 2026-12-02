@@ -20,7 +20,7 @@
     }
   });
 
-  // Búsqueda reactiva; descarta respuestas viejas si se sigue escribiendo
+  // Búsqueda reactiva con debounce; descarta respuestas viejas si se sigue escribiendo
   $effect(() => {
     const q = consulta.trim();
     const mio = ++turno;
@@ -30,20 +30,23 @@
       return;
     }
     error = null;
-    servicios
-      .buscarCasos(q)
-      .then((r) => {
-        if (mio === turno) {
-          resultados = r;
-          error = null;
-        }
-      })
-      .catch((e) => {
-        if (mio === turno) {
-          resultados = null;
-          error = e instanceof Error ? e.message : 'No se pudo buscar en la biblioteca.';
-        }
-      });
+    const temporizador = setTimeout(() => {
+      servicios
+        .buscarCasos(q)
+        .then((r) => {
+          if (mio === turno) {
+            resultados = r;
+            error = null;
+          }
+        })
+        .catch((e) => {
+          if (mio === turno) {
+            resultados = null;
+            error = e instanceof Error ? e.message : 'No se pudo buscar en la biblioteca.';
+          }
+        });
+    }, 300);
+    return () => clearTimeout(temporizador);
   });
 
   const lista = $derived(resultados ?? recientes);

@@ -12,6 +12,7 @@ import { proxy } from 'svelte/internal/client';
 }
 
 const {
+  MAX_MENSAJES_POR_PROYECTO,
   actualizarMensajeChat,
   agregarMensajeChat,
   asegurarConversacion,
@@ -115,6 +116,41 @@ describe('estado de chats por proyecto', () => {
     expect(ctx.archivos_pruebas).toEqual(['tests/crm.test.ts']);
     expect(ctx.carpeta_docs).toBe('docs/fases');
     expect(ctx.test_command).toBe('bun test');
+  });
+
+  test('guarda cada proyecto en su propia clave y poda el historial al límite', () => {
+    agregarMensajeChat('proy-a', { rol: 'usuario', texto: 'hola A' });
+    const claveA = localStorage.getItem('castor:chats:v2:proy-a');
+    expect(claveA).toContain('hola A');
+
+    for (let i = 0; i < MAX_MENSAJES_POR_PROYECTO + 15; i += 1) {
+      agregarMensajeChat('proy-b', { rol: 'usuario', texto: `msg-${i}` });
+    }
+    expect(chats.porProyecto['proy-b'].mensajes).toHaveLength(MAX_MENSAJES_POR_PROYECTO);
+    expect(chats.porProyecto['proy-b'].mensajes[0].texto).toBe('msg-15');
+    expect(localStorage.getItem('castor:chats:v2:proy-a')).toBe(claveA);
+
+    chats.porProyecto = {};
+    recargarChatsDesdeAlmacen();
+    expect(chats.porProyecto['proy-b'].mensajes).toHaveLength(MAX_MENSAJES_POR_PROYECTO);
+    expect(chats.porProyecto['proy-a'].mensajes[0].texto).toBe('hola A');
+  });
+
+  test('mantiene compatibilidad leyendo conversaciones legadas de castor:chats:v1', () => {
+    localStorage.setItem(
+      'castor:chats:v1',
+      JSON.stringify({
+        legado: {
+          proyectoId: 'legado',
+          creadoEn: '2026-01-01T00:00:00.000Z',
+          actualizadoEn: '2026-01-01T00:00:00.000Z',
+          mensajes: [{ id: 'm1', rol: 'usuario', texto: 'antes', creadoEn: '2026-01-01T00:00:00.000Z' }],
+        },
+      }),
+    );
+    chats.porProyecto = {};
+    recargarChatsDesdeAlmacen();
+    expect(chats.porProyecto.legado.mensajes[0].texto).toBe('antes');
   });
 });
 

@@ -22,12 +22,17 @@ export function crearNavegacion() {
     pantalla: 'panel' as Pantalla,
   });
   type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana' | 'entrada' | 'pantalla' | 'abierto'>;
+  const MAX_HISTORIAL = 100;
   const anteriores: Destino[] = [];
   const siguientes: Destino[] = [];
   const historial = $state({ atras: false, adelante: false });
   function destino(): Destino { const { seccion, proyecto, tarea, pestana, entrada, pantalla, abierto } = nav; return { seccion, proyecto, tarea, pestana, entrada, pantalla, abierto }; }
+  function apilar(pila: Destino[], valor: Destino) {
+    pila.push(valor);
+    if (pila.length > MAX_HISTORIAL) pila.splice(0, pila.length - MAX_HISTORIAL);
+  }
   function actualizarHistorial() { historial.atras = anteriores.length > 0; historial.adelante = siguientes.length > 0; }
-  function registrar() { alActivar?.(nav); anteriores.push(destino()); siguientes.length = 0; actualizarHistorial(); }
+  function registrar() { alActivar?.(nav); apilar(anteriores, destino()); siguientes.length = 0; actualizarHistorial(); }
   function restaurar(d: Destino) {
     nav.fase = null;
     if (!(d.proyecto && d.tarea && alIrTarea?.(d.proyecto, d.tarea, nav))) { alActivar?.(nav); Object.assign(nav, d); }
@@ -99,9 +104,9 @@ export function crearNavegacion() {
   function cerrarProyecto() { irSeccion('proyectos'); }
   function retroceder() {
     if (nav.menuMovil) nav.menuMovil = false;
-    else if (anteriores.length) { siguientes.push(destino()); restaurar(anteriores.pop()!); }
+    else if (anteriores.length) { apilar(siguientes, destino()); restaurar(anteriores.pop()!); }
   }
-  function avanzar() { if (siguientes.length) { anteriores.push(destino()); restaurar(siguientes.pop()!); } }
+  function avanzar() { if (siguientes.length) { apilar(anteriores, destino()); restaurar(siguientes.pop()!); } }
 
   return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, ir, abrirChat, abrirEnLienzo, alternarProyecto, cerrarProyecto, retroceder, avanzar };
 }

@@ -99,3 +99,6 @@ fn crear_privado(ruta: &Path) -> Result<(), String> {
     #[cfg(not(unix))]
     { fs::DirBuilder::new().create(ruta).map_err(|e| e.to_string()) }
 }
+
+#[cfg(test)]
+mod tests;

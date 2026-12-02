@@ -36,12 +36,17 @@ impl InternetState {
     }
 
     pub fn close_invalidated(&self, generation: u64) {
-        let mut session = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if self.1.load(Ordering::SeqCst) == generation {
-            for tab in std::mem::take(&mut *session).tabs {
-                hide(&tab);
-                let _ = tab.close();
+        let tabs = {
+            let mut session = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            if self.1.load(Ordering::SeqCst) == generation {
+                std::mem::take(&mut *session).tabs
+            } else {
+                Vec::new()
             }
+        };
+        for tab in tabs {
+            hide(&tab);
+            let _ = tab.close();
         }
     }
 
@@ -114,38 +119,43 @@ pub async fn internet_browser(
     if window.label() != "main" {
         return Err("Acceso exclusivo de Quimera".into());
     }
-    if action == "reset" {
-        state.close();
-        // También recoge vistas cuya creación falló antes de registrarlas en Session.
-        for (label, tab) in window.app_handle().webviews() {
-            if label.starts_with("internet-") {
-                hide(&tab);
-                let _ = tab.close();
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if action == "reset" {
+            state.close();
+            // También recoge vistas cuya creación falló antes de registrarlas en Session.
+            for (label, tab) in window.app_handle().webviews() {
+                if label.starts_with("internet-") {
+                    hide(&tab);
+                    let _ = tab.close();
+                }
             }
+            return Ok(json!(state.1.load(Ordering::SeqCst)));
         }
-        return Ok(json!(state.1.load(Ordering::SeqCst)));
-    }
-    let owner = data["session"].as_str().ok_or("Sesión requerida")?;
-    uuid::Uuid::parse_str(owner).map_err(|_| "Sesión inválida")?;
-    let mut session = state.0.lock().map_err(|e| e.to_string())?;
-    if data["generation"].as_u64() != Some(state.1.load(Ordering::SeqCst)) {
-        return Err("Interfaz de navegador recargada".into());
-    }
-    if action == "open" && owner != session.owner {
-        claim(
-            &mut session,
-            data["sequence"]
-                .as_u64()
-                .ok_or("Orden de sesión requerido")?,
-        )?;
-    } else if owner != session.owner && action != "close" {
-        return Err("Sesión de navegador cerrada".into());
-    }
-    let result = operate(&window, &mut session, &action, &data, owner);
-    if result.is_err() || data["generation"].as_u64() != Some(state.1.load(Ordering::SeqCst)) {
-        hide_all(&mut session);
-    }
-    result
+        let owner = data["session"].as_str().ok_or("Sesión requerida")?;
+        uuid::Uuid::parse_str(owner).map_err(|_| "Sesión inválida")?;
+        let mut session = state.0.lock().map_err(|e| e.to_string())?;
+        if data["generation"].as_u64() != Some(state.1.load(Ordering::SeqCst)) {
+            return Err("Interfaz de navegador recargada".into());
+        }
+        if action == "open" && owner != session.owner {
+            claim(
+                &mut session,
+                data["sequence"]
+                    .as_u64()
+                    .ok_or("Orden de sesión requerido")?,
+            )?;
+        } else if owner != session.owner && action != "close" {
+            return Err("Sesión de navegador cerrada".into());
+        }
+        let result = operate(&window, &mut session, &action, &data, owner);
+        if result.is_err() || data["generation"].as_u64() != Some(state.1.load(Ordering::SeqCst)) {
+            hide_all(&mut session);
+        }
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn claim(session: &mut Session, sequence: u64) -> Result<(), String> {

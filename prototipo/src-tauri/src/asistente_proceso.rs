@@ -33,14 +33,26 @@ pub fn cancelar_todos() {
     if let Ok(procesos) = PROCESOS.lock() { for pid in procesos.iter() { matar_grupo(*pid); } }
 }
 
-pub(crate) struct Hijo(pub(crate) Child);
+pub(crate) struct Hijo(pub(crate) Child, bool, bool);
+impl Hijo {
+    fn marcar_terminado(&mut self, pipes_cerrados: bool) {
+        self.1 = true;
+        self.2 = pipes_cerrados;
+    }
+}
 impl Drop for Hijo {
     fn drop(&mut self) {
-        let mut procesos = PROCESOS.lock().ok();
-        matar_grupo(self.0.id());
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-        if let Some(procesos) = procesos.as_mut() { procesos.retain(|pid| *pid != self.0.id()); }
+        let pid = self.0.id();
+        if !(self.1 && self.2) {
+            matar_grupo(pid);
+        }
+        if !self.1 {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+        if let Ok(mut procesos) = PROCESOS.lock() {
+            procesos.retain(|p| *p != pid);
+        }
     }
 }
 pub(crate) fn iniciar(cmd: &mut Command, cancel: Option<&AtomicBool>) -> Result<Hijo, String> {
@@ -48,7 +60,7 @@ pub(crate) fn iniciar(cmd: &mut Command, cancel: Option<&AtomicBool>) -> Result<
     std::os::unix::process::CommandExt::process_group(cmd, 0);
     let mut procesos = PROCESOS.lock().map_err(|_| "No se pudo registrar la herramienta de IA")?;
     if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) { return Err("Consulta cancelada".into()); }
-    let hijo = Hijo(cmd.spawn().map_err(|_| "No se pudo iniciar la herramienta de IA")?);
+    let hijo = Hijo(cmd.spawn().map_err(|_| "No se pudo iniciar la herramienta de IA")?, false, false);
     procesos.push(hijo.0.id());
     Ok(hijo)
 }
@@ -76,14 +88,27 @@ pub fn ejecutar(cmd: &mut Command, cancel: &Arc<AtomicBool>, plazo: Duration) ->
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
         if inicio.elapsed() >= plazo { return Err("La herramienta excedió el tiempo límite".into()); }
         if let Some(status) = hijo.0.try_wait().map_err(|_| "No se pudo consultar la herramienta")? {
+            while let Ok((i, resultado)) = rx.try_recv() {
+                let bytes = resultado.map_err(|_| "No se pudo leer la respuesta")?;
+                if bytes.len() > 65536 { return Err("Salida del proveedor demasiado larga".into()); }
+                streams[i] = Some(bytes);
+            }
+            hijo.marcar_terminado(streams.iter().all(Option::is_some));
             break status;
         }
-        if let Ok((i, resultado)) = rx.try_recv() {
-            let bytes = resultado.map_err(|_| "No se pudo leer la respuesta")?;
-            if bytes.len() > 65536 { return Err("Salida del proveedor demasiado larga".into()); }
-            streams[i] = Some(bytes);
+        if streams.iter().any(Option::is_none) {
+            match rx.recv_timeout(Duration::from_millis(20)) {
+                Ok((i, resultado)) => {
+                    let bytes = resultado.map_err(|_| "No se pudo leer la respuesta")?;
+                    if bytes.len() > 65536 { return Err("Salida del proveedor demasiado larga".into()); }
+                    streams[i] = Some(bytes);
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {}
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(20));
         }
-        std::thread::sleep(Duration::from_millis(20));
     };
     drop(hijo);
     while streams.iter().any(Option::is_none) {

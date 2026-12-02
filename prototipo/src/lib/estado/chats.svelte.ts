@@ -4,8 +4,11 @@
 import type { IntencionChatQuimera } from '$lib/servicios/chatQuimera';
 import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
 
-const CLAVE_CHATS = 'castor:chats:v1';
+const CLAVE_CHATS_LEGADO = 'castor:chats:v1';
+const CLAVE_INDICE_CHATS = 'castor:chats:indice:v2';
+const PREFIJO_CHAT_PROYECTO = 'castor:chats:v2:';
 const CLAVE_CONTEXTOS = 'castor:chats-contexto:v1';
+export const MAX_MENSAJES_POR_PROYECTO = 200;
 
 export interface AccionPendienteChat {
   intencion: 'cancelar' | 'continuar';
@@ -63,15 +66,52 @@ function escribirAlmacen(clave: string, valor: unknown): void {
   }
 }
 
+function claveChatProyecto(proyectoId: string): string {
+  return `${PREFIJO_CHAT_PROYECTO}${proyectoId}`;
+}
+
+function podarMensajes(mensajes: MensajeChat[]): MensajeChat[] {
+  if (mensajes.length <= MAX_MENSAJES_POR_PROYECTO) return mensajes;
+  return mensajes.slice(-MAX_MENSAJES_POR_PROYECTO);
+}
+
+function leerTodosLosChats(): Record<string, ConversacionProyecto> {
+  const resultado: Record<string, ConversacionProyecto> = {};
+  const legado = leerAlmacen<Record<string, ConversacionProyecto>>(CLAVE_CHATS_LEGADO, {});
+  for (const [id, conv] of Object.entries(legado)) {
+    if (conv && Array.isArray(conv.mensajes)) {
+      resultado[id] = { ...conv, mensajes: podarMensajes(conv.mensajes) };
+    }
+  }
+  const indice = leerAlmacen<string[]>(CLAVE_INDICE_CHATS, []);
+  if (Array.isArray(indice)) {
+    for (const id of indice) {
+      if (typeof id !== 'string' || !id) continue;
+      const conv = leerAlmacen<ConversacionProyecto | null>(claveChatProyecto(id), null);
+      if (conv && Array.isArray(conv.mensajes)) {
+        resultado[id] = { ...conv, mensajes: podarMensajes(conv.mensajes) };
+      }
+    }
+  }
+  return resultado;
+}
+
 export const chats = $state({
-  porProyecto: leerAlmacen<Record<string, ConversacionProyecto>>(CLAVE_CHATS, {}),
+  porProyecto: leerTodosLosChats(),
   contextos: leerAlmacen<Record<string, ContextoLocalProyecto>>(CLAVE_CONTEXTOS, {}),
   activoProyectoId: null as string | null,
   borradores: {} as Record<string, string>,
 });
 
-function persistirChats() {
-  escribirAlmacen(CLAVE_CHATS, chats.porProyecto);
+function persistirChatProyecto(proyectoId: string) {
+  const conv = chats.porProyecto[proyectoId];
+  if (!conv) return;
+  escribirAlmacen(claveChatProyecto(proyectoId), conv);
+  const indice = leerAlmacen<string[]>(CLAVE_INDICE_CHATS, []);
+  if (!Array.isArray(indice) || !indice.includes(proyectoId)) {
+    const siguiente = Array.isArray(indice) ? [...indice, proyectoId] : [proyectoId];
+    escribirAlmacen(CLAVE_INDICE_CHATS, siguiente);
+  }
 }
 
 function persistirContextos() {
@@ -97,7 +137,7 @@ export function asegurarConversacion(proyectoId: string): ConversacionProyecto {
     objetivoActivoId: null,
   };
   chats.porProyecto[proyectoId] = nueva;
-  persistirChats();
+  persistirChatProyecto(proyectoId);
   return chats.porProyecto[proyectoId];
 }
 
@@ -119,11 +159,14 @@ export function agregarMensajeChat(
     creadoEn: ahora,
   };
   conv.mensajes.push(mensaje);
+  if (conv.mensajes.length > MAX_MENSAJES_POR_PROYECTO) {
+    conv.mensajes.splice(0, conv.mensajes.length - MAX_MENSAJES_POR_PROYECTO);
+  }
   conv.actualizadoEn = ahora;
   if (entrada.objetivoId) {
     conv.objetivoActivoId = entrada.objetivoId;
   }
-  persistirChats();
+  persistirChatProyecto(proyectoId);
   return mensaje;
 }
 
@@ -141,7 +184,7 @@ export function actualizarMensajeChat(
     conv.objetivoActivoId = cambios.planObjetivoCreadoId;
   }
   conv.actualizadoEn = new Date().toISOString();
-  persistirChats();
+  persistirChatProyecto(proyectoId);
 }
 
 export function obtenerContextoLocal(proyectoId: string): ContextoLocalProyecto {
@@ -175,7 +218,7 @@ export function ultimoMensajeDe(proyectoId: string): MensajeChat | null {
 }
 
 export function recargarChatsDesdeAlmacen(): void {
-  chats.porProyecto = leerAlmacen<Record<string, ConversacionProyecto>>(CLAVE_CHATS, {});
+  chats.porProyecto = leerTodosLosChats();
   chats.contextos = leerAlmacen<Record<string, ContextoLocalProyecto>>(CLAVE_CONTEXTOS, {});
 }
 

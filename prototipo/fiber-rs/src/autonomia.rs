@@ -212,7 +212,7 @@ pub fn comando(
 
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
             .ok_or("No se pudo resolver el directorio de usuario para Codex")?;
-        let cuentas = crate::cuentas_codex::AlmacenCuentas::nuevo(data, Path::new(&home));
+        let cuentas = crate::cuentas_agente::AlmacenCuentas::nuevo(data, Path::new(&home));
         if o.cuenta_codex.is_none() { o.cuenta_codex = cuentas.elegida()?; }
         if let Some(id) = &o.cuenta_codex { cuentas.ruta(id)?; }
         if o.cuenta_claude.is_none() { o.cuenta_claude = crate::cuentas_agente::AlmacenCuentas::para(data, Path::new(&home), crate::cuentas_agente::Proveedor::Claude).elegida()?; }

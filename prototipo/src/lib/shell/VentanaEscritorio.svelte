@@ -34,12 +34,27 @@
   let cierreFinalizado = false;
   let ultimaOrganizacion = -1;
   let ajusteManual: number | null = null;
+  let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
+  function guardarVentanaPendiente() {
+    if (temporizadorGuardado !== null) {
+      clearTimeout(temporizadorGuardado);
+      temporizadorGuardado = null;
+      guardarVentana(id, rect);
+    }
+  }
+  function programarGuardadoVentana() {
+    if (temporizadorGuardado !== null) clearTimeout(temporizadorGuardado);
+    temporizadorGuardado = setTimeout(() => {
+      temporizadorGuardado = null;
+      guardarVentana(id, rect);
+    }, 250);
+  }
   onMount(() => {
     const media = matchMedia('(max-width:720px)');
     const medir = () => estrecha = media.matches; medir(); media.addEventListener('change', medir);
     oculta = minimizada; montada = true;
     if (minimizada) terminarSalida(id);
-    return () => { montada = false; terminarSalida(id); cancelarContenido(); cancelarCierre(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); };
+    return () => { guardarVentanaPendiente(); montada = false; terminarSalida(id); cancelarContenido(); cancelarCierre(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); };
   });
   function salidaInmediata() {
     if (movimientoReducido() || sinMovimiento || !elemento) return true;
@@ -117,6 +132,10 @@
           y: r.y < umbral ? 0 : area.alto-r.y-r.alto < umbral ? area.alto-r.alto : r.y });
         elemento.style.transform = '';
       } else rect = r;
+      if (temporizadorGuardado !== null) {
+        clearTimeout(temporizadorGuardado);
+        temporizadorGuardado = null;
+      }
       guardarVentana(id, rect);
       ajusteManual = escritorio.distribucion.revision;
     }
@@ -133,7 +152,7 @@
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
     rect = limitarVentana(modo === 'mover' ? {...rect,x:rect.x+dx,y:rect.y+dy} : {...rect,ancho:rect.ancho+dx,alto:rect.alto+dy},area);
-    guardarVentana(id, rect);
+    programarGuardadoVentana();
     ajusteManual = escritorio.distribucion.revision;
   }
   function devolverFoco() {

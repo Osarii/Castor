@@ -20,13 +20,33 @@
   let botonEliminar = $state<HTMLButtonElement>();
   const seleccion = $derived(seleccionarVersion(historial, seleccionId));
   const numero = $derived(historial.versiones.findIndex(version => version.id === seleccionId) + 1);
+  let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
+  let guardadoPendiente = false;
   onMount(() => {
     contenido = leerNotas();
     historial = leerVersiones();
     cargado = true;
+    return () => guardarPendiente();
   });
+  function persistirNotasAhora() {
+    if (temporizadorGuardado !== null) {
+      clearTimeout(temporizadorGuardado);
+      temporizadorGuardado = null;
+    }
+    guardadoPendiente = false;
+    error = !guardarNotas(contenido);
+  }
+  function guardarPendiente() {
+    if (guardadoPendiente) persistirNotasAhora();
+  }
+  function programarGuardado() {
+    if (temporizadorGuardado !== null) clearTimeout(temporizadorGuardado);
+    guardadoPendiente = true;
+    temporizadorGuardado = setTimeout(persistirNotasAhora, 300);
+  }
   function limpiarAvisoVersion() { avisoVersion = ''; errorVersion = ''; }
   async function guardarRevision() {
+    guardarPendiente();
     limpiarAvisoVersion();
     try {
       const texto = contenido;
@@ -73,9 +93,9 @@
   }
   function actualizar(valor: string) {
     contenido = valor;
-    error = !guardarNotas(valor);
     aviso = '';
     errorAccion = '';
+    programarGuardado();
   }
   async function copiar() {
     aviso = '';
@@ -103,7 +123,7 @@
   <h2>Notas rápidas</h2>
   <p>Solo en este dispositivo. Se guardan al escribir.</p>
   <label for="notas-rapidas">Apuntes</label>
-  <textarea id="notas-rapidas" value={contenido} oninput={(e) => actualizar(e.currentTarget.value)} placeholder="Escribe aquí tus apuntes…"></textarea>
+  <textarea id="notas-rapidas" value={contenido} oninput={(e) => actualizar(e.currentTarget.value)} onblur={guardarPendiente} placeholder="Escribe aquí tus apuntes…"></textarea>
   {#if error}<p transition:suave|global role="alert">No se pudieron guardar las notas en este dispositivo.</p>{/if}
   <div class="acciones">
     <button type="button" disabled={contenido.length === 0 || copiando} onclick={copiar}>{copiando ? 'Copiando…' : 'Copiar'}</button>

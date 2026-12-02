@@ -28,19 +28,38 @@
   const clave = $derived(`castor:tablero:${proyecto.id}`);
   const nota = $derived(notas[0]?.texto ?? '');
 
+  let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
+  let guardadoPendiente = false;
   onMount(() => {
     try { const datos = JSON.parse(localStorage.getItem(clave) ?? '{}'); notas = datos.notas ?? []; pasos = datos.pasos ?? []; kanban = datos.kanban ?? []; }
     catch { /* Sin datos guardados: notas vacías. */ }
     const repo = proyecto.repo || chats.contextos[proyecto.id]?.repo;
     if (repo && '__TAURI_INTERNALS__' in window) void invoke<typeof git>('estado_git', { repo }).then((res) => { git = res; gitProyecto[proyecto.id] = res; }).catch(() => { git = null; gitProyecto[proyecto.id] = null; });
+    return () => guardarSiPendiente();
   });
+  function cancelarGuardadoPendiente() {
+    if (temporizadorGuardado !== null) {
+      clearTimeout(temporizadorGuardado);
+      temporizadorGuardado = null;
+    }
+    guardadoPendiente = false;
+  }
   function guardar() {
+    cancelarGuardadoPendiente();
     try { localStorage.setItem(clave, JSON.stringify({ notas: $state.snapshot(notas), pasos: $state.snapshot(pasos), kanban: $state.snapshot(kanban) })); }
     catch { error = 'No se pudieron guardar las notas en este equipo.'; }
   }
+  function guardarSiPendiente() {
+    if (guardadoPendiente) guardar();
+  }
+  function programarGuardado() {
+    if (temporizadorGuardado !== null) clearTimeout(temporizadorGuardado);
+    guardadoPendiente = true;
+    temporizadorGuardado = setTimeout(guardar, 300);
+  }
   function escribirNota(texto: string) {
     notas = notas.length ? [{ ...notas[0], texto }, ...notas.slice(1)] : [{ id: crypto.randomUUID(), texto }];
-    guardar();
+    programarGuardado();
   }
   function agregarPaso() { if (nuevoPaso.trim()) { pasos = [...pasos, { id: crypto.randomUUID(), texto: nuevoPaso.trim(), hecho: false }]; nuevoPaso = ''; guardar(); } }
   function quitarPaso(id: string) { pasos = pasos.filter((p) => p.id !== id); guardar(); }
@@ -100,7 +119,7 @@
   <aside class="lateral" aria-label="Notas del proyecto">
     <div class="bloque">
       <label class="lbl" for={`${formularioId}-nota-proyecto`}>Notas</label>
-      <textarea id={`${formularioId}-nota-proyecto`} value={nota} oninput={(e) => escribirNota(e.currentTarget.value)} placeholder="Acuerdos con el cliente, accesos, ideas…" rows="6"></textarea>
+      <textarea id={`${formularioId}-nota-proyecto`} value={nota} oninput={(e) => escribirNota(e.currentTarget.value)} onblur={guardarSiPendiente} placeholder="Acuerdos con el cliente, accesos, ideas…" rows="6"></textarea>
     </div>
     <div class="bloque">
       <span class="lbl">Pendientes {#if pasos.length}<span class="cnt">{pasos.filter((p) => p.hecho).length}/{pasos.length}</span>{/if}</span>

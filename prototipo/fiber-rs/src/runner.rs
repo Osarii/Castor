@@ -1,7 +1,7 @@
 //! Motor de corridas en memoria y utilidades de `server/live-runner.mjs`:
 //! `claude_final_text`, `diagnostic_text`, `test_canary_expected` y `LiveRunner`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -116,10 +116,41 @@ impl EjecutorMision for EjecutorFailClosed {
     }
 }
 
+const MAX_CORRIDAS_EN_MEMORIA: usize = 50;
+
+#[derive(Default)]
+struct EstadoCorridas {
+    mapa: HashMap<String, CorridaActiva>,
+    orden: VecDeque<String>,
+}
+
+impl EstadoCorridas {
+    fn insertar(&mut self, run_id: String, corrida: CorridaActiva) {
+        self.mapa.insert(run_id.clone(), corrida);
+        self.orden.push_back(run_id);
+        self.podar();
+    }
+
+    fn podar(&mut self) {
+        while self.mapa.len() > MAX_CORRIDAS_EN_MEMORIA {
+            let Some(pos) = self
+                .orden
+                .iter()
+                .position(|id| self.mapa.get(id).is_none_or(|r| r.status != "RUNNING"))
+            else {
+                break;
+            };
+            if let Some(vieja) = self.orden.remove(pos) {
+                self.mapa.remove(&vieja);
+            }
+        }
+    }
+}
+
 pub struct LiveRunner {
     data_dir: PathBuf,
     ejecutor: Arc<dyn EjecutorMision>,
-    runs: Arc<Mutex<HashMap<String, CorridaActiva>>>,
+    runs: Arc<Mutex<EstadoCorridas>>,
     cancelaciones: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     provider_invocations: Arc<AtomicU32>,
 }
@@ -129,7 +160,7 @@ impl LiveRunner {
         Self {
             data_dir,
             ejecutor,
-            runs: Arc::new(Mutex::new(HashMap::new())),
+            runs: Arc::new(Mutex::new(EstadoCorridas::default())),
             cancelaciones: Arc::new(Mutex::new(HashMap::new())),
             provider_invocations: Arc::new(AtomicU32::new(0)),
         }
@@ -140,7 +171,7 @@ impl LiveRunner {
     }
 
     pub fn obtener_corrida(&self, run_id: &str) -> Option<CorridaActiva> {
-        self.runs.lock().ok()?.get(run_id).cloned()
+        self.runs.lock().ok()?.mapa.get(run_id).cloned()
     }
 
     /// Inicia la misión en un hilo en segundo plano (`std::thread`), devolviendo inmediatamente
@@ -177,7 +208,7 @@ impl LiveRunner {
 
         let flag_cancelado = Arc::new(AtomicBool::new(false));
         if let Ok(mut m) = self.runs.lock() {
-            m.insert(run_id.clone(), inicial.clone());
+            m.insertar(run_id.clone(), inicial.clone());
         }
         if let Ok(mut c) = self.cancelaciones.lock() {
             c.insert(run_id.clone(), flag_cancelado.clone());
@@ -278,12 +309,13 @@ impl LiveRunner {
 
             let _ = guardar_evidencia(&data_dir_bg, &evidencia);
 
-            if let Some(run) = mapa.get_mut(&run_id_bg) {
+            if let Some(run) = mapa.mapa.get_mut(&run_id_bg) {
                 if run.status != "CANCELLED" {
                     run.status = status_final;
                     run.events.push(evento_final);
                 }
             }
+            mapa.podar();
             drop(mapa);
             if let Ok(mut c) = cancelaciones_bg.lock() {
                 c.remove(&run_id_bg);
@@ -311,7 +343,7 @@ impl LiveRunner {
     pub fn cancelar_mision(&self, run_id: &str, owner: &str) -> bool {
         let mut cancelada = false;
         if let Ok(mut mapa) = self.runs.lock() {
-            if let Some(run) = mapa.get_mut(run_id) {
+            if let Some(run) = mapa.mapa.get_mut(run_id) {
                 if run.owner == owner && run.status == "RUNNING" {
                     if let Ok(c) = self.cancelaciones.lock() {
                         if let Some(flag) = c.get(run_id) {
@@ -336,7 +368,7 @@ impl LiveRunner {
     pub fn cancelar_todas(&self) -> bool {
         if let Ok(mut mapa) = self.runs.lock() {
             if let Ok(c) = self.cancelaciones.lock() {
-                for (run_id, run) in mapa.iter_mut() {
+                for (run_id, run) in mapa.mapa.iter_mut() {
                     if run.status == "RUNNING" {
                         if let Some(flag) = c.get(run_id) {
                             flag.store(true, Ordering::SeqCst);
@@ -463,5 +495,35 @@ mod tests {
         assert_eq!(evidencia.status, final_run.status);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn poda_corridas_terminadas_sin_descartar_las_activas() {
+        let mut estado = EstadoCorridas::default();
+        let activa = CorridaActiva {
+            id: "activa".into(),
+            owner: "op".into(),
+            project_id: "p1".into(),
+            status: "RUNNING".into(),
+            events: vec![],
+        };
+        estado.insertar("activa".into(), activa);
+        for i in 0..(MAX_CORRIDAS_EN_MEMORIA + 10) {
+            let id = format!("fin-{i}");
+            estado.insertar(
+                id.clone(),
+                CorridaActiva {
+                    id,
+                    owner: "op".into(),
+                    project_id: "p1".into(),
+                    status: "VERIFIED".into(),
+                    events: vec![],
+                },
+            );
+        }
+        assert_eq!(estado.mapa.len(), MAX_CORRIDAS_EN_MEMORIA);
+        assert!(estado.mapa.contains_key("activa"));
+        assert!(!estado.mapa.contains_key("fin-0"));
+        assert!(estado.mapa.contains_key(&format!("fin-{}", MAX_CORRIDAS_EN_MEMORIA + 9)));
     }
 }
