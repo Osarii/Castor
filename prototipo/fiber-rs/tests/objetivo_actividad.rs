@@ -70,7 +70,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
     store.cambiar(&id, "continuar_test", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
 
     let cfg = ConfigAgentes { claude_bin: "fake-claude".into(), codex_bin: "fake-codex".into(), agy_bin: "fake-agy".into(),
-        home_dir: data.join("home"), codex_home: data.join("codex-home"), claude_config_dir: data.join("claude-config"), agy_home: data.join("agy-home"), worktree: PathBuf::from(&manifiesto.project.repo), permitir_llavero_agy: false, permitir_llavero_claude: false };
+        home_dir: data.join("home"), codex_home: data.join("codex-home"), claude_config_dir: data.join("claude-config"), agy_home: data.join("agy-home"), worktree: PathBuf::from(&manifiesto.project.repo), permitir_llavero_agy: false};
     let ejecutor = EjecutorAgentes::nuevo(cfg, manifiesto, vec!["true".into()], false, Arc::new(AislamientoFalso { codex_home }))
         .con_directorio_actividad(Some(data.clone()));
     assert!(paso_objetivo(&mut store, &ejecutor, &data, &fiber_rs::misiones_activas::MisionesActivas::nueva(1), &id).unwrap());

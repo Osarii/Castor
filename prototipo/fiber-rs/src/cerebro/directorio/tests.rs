@@ -90,7 +90,7 @@ fn proveedor_real_entrega_solo_el_vecindario_al_implementador() {
     let _ambito = crate::cerebro::ambito(e.data.parent());
     let cfg = ConfigAgentes { claude_bin:"captura".into(), codex_bin:"captura".into(), agy_bin:"captura".into(),
         home_dir:e.raiz.clone(), codex_home:e.raiz.clone(), claude_config_dir:e.raiz.clone(), agy_home:e.raiz.clone(),
-        worktree:e.repo.clone(), permitir_llavero_agy:false, permitir_llavero_claude:false };
+        worktree:e.repo.clone(), permitir_llavero_agy:false};
     let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Captura), vec![], false, Arc::new(AtomicBool::new(false)))
         .con_contexto_auditoria(sha.clone(), vec!["src/panel.ts".into()]).con_tarea_modulos(e.tarea(&sha));
     let asig = AsignacionMision { id:"tarea".into(), agent:"codex".into(), write_scope:vec!["src/panel.ts".into()], config:None };

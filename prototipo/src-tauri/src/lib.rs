@@ -112,8 +112,6 @@ pub fn run() {
             consumo::listar_consumo,
             cuotas::cuotas_cuentas,
             cuotas::cuota_cuenta,
-            config_agentes::claude_llavero,
-            config_agentes::guardar_claude_llavero,
             config_agentes::sistema_macos,
             config_agentes::concurrencia_fases_global,
             config_agentes::guardar_concurrencia_fases_global,

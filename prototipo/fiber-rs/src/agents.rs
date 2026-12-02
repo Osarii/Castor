@@ -33,7 +33,6 @@ pub struct ConfigAgentes {
     pub agy_home: PathBuf,
     pub worktree: PathBuf,
     pub permitir_llavero_agy: bool,
-    pub permitir_llavero_claude: bool,
 }
 
 impl ConfigAgentes {
@@ -82,7 +81,6 @@ impl ConfigAgentes {
             .get("ORCHESTOR_AGY_KEYCHAIN_CLI")
             .map(|v| v == "1")
             .unwrap_or(false);
-        let permitir_llavero_claude = env.get("CASTOR_CLAUDE_KEYCHAIN").is_some_and(|v| v == "1");
 
         Ok(Self {
             claude_bin: bin("ORCHESTOR_CLAUDE_BIN", "claude"),
@@ -94,7 +92,6 @@ impl ConfigAgentes {
             agy_home,
             worktree,
             permitir_llavero_agy,
-            permitir_llavero_claude,
         })
     }
 }

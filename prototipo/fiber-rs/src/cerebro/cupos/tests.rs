@@ -8,7 +8,7 @@ impl Entorno {
         let raiz = std::env::temp_dir().join(format!("cupos-{}", uuid::Uuid::new_v4()));
         let cfg = ConfigAgentes { claude_bin: "no-ejecutar".into(), codex_bin: "no-ejecutar".into(), agy_bin: "no-ejecutar".into(),
             home_dir: raiz.clone(), codex_home: raiz.join("codex"), claude_config_dir: raiz.join("claude"), agy_home: raiz.join("agy"),
-            worktree: raiz.clone(), permitir_llavero_agy: false, permitir_llavero_claude: false };
+            worktree: raiz.clone(), permitir_llavero_agy: false};
         Self { data: raiz.join("cerebro"), raiz, cfg }
     }
     fn config(&self, config: Value) {

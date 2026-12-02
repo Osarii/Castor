@@ -55,7 +55,7 @@ impl Entorno {
         }
         let cfg = ConfigAgentes { claude_bin:"supervisor-prueba".into(), codex_bin:"implementador-prueba".into(), agy_bin:"no-usar".into(),
             home_dir:self.raiz.clone(), codex_home:self.raiz.clone(), claude_config_dir:self.raiz.clone(), agy_home:self.raiz.clone(),
-            worktree:self.repo.clone(), permitir_llavero_agy:false, permitir_llavero_claude:false };
+            worktree:self.repo.clone(), permitir_llavero_agy:false};
         let mut m = self.m.clone(); m.turno = turno;
         EjecutorAgentes::nuevo(cfg, m, vec!["pruebas-prueba".into()], false, Arc::new(AgentePregunta))
             .con_directorio_actividad(Some(self.data.clone()))

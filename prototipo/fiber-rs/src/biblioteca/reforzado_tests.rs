@@ -653,7 +653,6 @@ fn ejecutar_corrida_l5(
         agy_home: base.join("agy-home"),
         worktree: worktree.clone(),
         permitir_llavero_agy: false,
-        permitir_llavero_claude: false,
     };
     let manifiesto = ManifiestoMision {
         turno: Default::default(),

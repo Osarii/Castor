@@ -19,7 +19,7 @@ mod tests {
     #[test]
     fn solo_el_prompt_cambia() {
         let ruta = std::env::temp_dir();
-        let cfg = crate::agents::ConfigAgentes { claude_bin: "claude".into(), codex_bin: "codex".into(), agy_bin: "agy".into(), home_dir: ruta.clone(), codex_home: ruta.clone(), claude_config_dir: ruta.clone(), agy_home: ruta.clone(), worktree: ruta, permitir_llavero_agy: false, permitir_llavero_claude: false };
+        let cfg = crate::agents::ConfigAgentes { claude_bin: "claude".into(), codex_bin: "codex".into(), agy_bin: "agy".into(), home_dir: ruta.clone(), codex_home: ruta.clone(), claude_config_dir: ruta.clone(), agy_home: ruta.clone(), worktree: ruta, permitir_llavero_agy: false};
         let normal = crate::agents::construir_solicitud_rol(&cfg, "codex", crate::agents::RolAgente::Revision, "instrucción").unwrap();
         let notas = con_notas("instrucción".into(), &TurnoOperador { permisos: None, notas: vec!["detalle".into()], secretos: vec![] });
         let mut con = crate::agents::construir_solicitud_rol(&cfg, "codex", crate::agents::RolAgente::Revision, &notas).unwrap();

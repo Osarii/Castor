@@ -44,9 +44,10 @@ Pruebas de regresión con ejecutores falsos: 1, 2 y 3 (`mcp_corre_fases_a_la_vez
 
 ## Cambio de configuración local
 
-Con autorización del operador se activó de forma permanente «Permitir que Claude use el llavero de
-macOS» en la carpeta de datos de la app de esta Mac (`permitir_llavero_claude.json`). El valor por
-defecto del código sigue apagado.
+*(Histórico, ya no aplica.)* En aquella fecha se activó «Permitir que Claude use el llavero de macOS»
+(`permitir_llavero_claude.json`). Ese ajuste se **eliminó**: desde las correcciones de seguridad Claude
+corre aislado con un token propio (`claude setup-token`, ver `docs/cuentas-agentes.md`) y el llavero
+queda bloqueado. El archivo `permitir_llavero_claude.json` que quede en la carpeta de datos se ignora.
 
 ## Pendiente (sin cambiar)
 

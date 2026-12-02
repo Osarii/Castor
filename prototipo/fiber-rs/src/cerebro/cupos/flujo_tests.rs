@@ -27,7 +27,7 @@ fn comprobar_flujo(p: &str, texto: &str, codigo: i32) {
     comando(&data, "cupos_guardar", json!({"config":{"recordar":true,"diario":10,"escalera":{(p):["economico","caro"]}}})).unwrap();
     let cfg = ConfigAgentes { claude_bin:"no-ejecutar".into(), codex_bin:"no-ejecutar".into(), agy_bin:"no-ejecutar".into(),
         home_dir:raiz.clone(), codex_home:raiz.join("codex"), claude_config_dir:raiz.join("claude"), agy_home:raiz.join("agy"),
-        worktree:raiz.clone(), permitir_llavero_agy:false, permitir_llavero_claude:false };
+        worktree:raiz.clone(), permitir_llavero_agy:false};
     let m: ManifiestoMision = serde_json::from_value(json!({"schema":"orchestor.e2e-manifest/v1","project":{
         "id":"p","repo":raiz,"base_commit":"a".repeat(40),"test_command":"true"},"objective":"Resolver",
         "supervisor":p,"auditor":p,

@@ -69,15 +69,11 @@ use super::*;
     }
 
     #[test]
-    fn claude_conserva_el_ajuste_heredado_sin_solicitar_llavero() {
-        let mut cfg = cfg_prueba();
+    fn claude_nunca_solicita_llavero_y_gravity_solo_con_opt_in() {
+        let cfg = cfg_prueba();
         assert!(!construir_solicitud_claude_con_cache(&cfg, "p", Some(std::env::temp_dir().to_str().unwrap())).unwrap().permitir_llavero_agy);
-        cfg.permitir_llavero_claude = true;
-        assert!(!construir_solicitud_claude_con_cache(&cfg, "p", Some(std::env::temp_dir().to_str().unwrap())).unwrap().permitir_llavero_agy);
-        let mut env = HashMap::from([("HOME".into(), "/tmp".into()), ("ORCHESTOR_AGY_KEYCHAIN_CLI".into(), "1".into())]);
+        let env = HashMap::from([("HOME".into(), "/tmp".into()), ("ORCHESTOR_AGY_KEYCHAIN_CLI".into(), "1".into())]);
         assert!(ConfigAgentes::desde_env(&env, PathBuf::from("/tmp")).unwrap().permitir_llavero_agy);
-        env.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
-        assert!(ConfigAgentes::desde_env(&env, PathBuf::from("/tmp")).unwrap().permitir_llavero_claude);
     }
 
     #[cfg(target_os = "macos")]
@@ -124,7 +120,6 @@ use super::*;
             agy_home: base.join("agy-home"),
             worktree: base.join("wt"),
             permitir_llavero_agy: false,
-            permitir_llavero_claude: false,
         }
     }
 

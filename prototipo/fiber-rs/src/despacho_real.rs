@@ -16,19 +16,6 @@ use std::{
     sync::{atomic::AtomicBool, Arc},
 };
 
-/// Mismo ajuste «Permitir que Claude use el llavero» que guarda la app en su carpeta de datos.
-/// Sin archivo (o si no dice `true`) el sandbox sigue bloqueando el llavero.
-pub fn permitir_llavero_guardado(data: &Path, env: &mut HashMap<String, String>) {
-    let activo = cfg!(target_os = "macos")
-        && std::fs::read(data.join("permitir_llavero_claude.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<bool>(&b).ok())
-            .unwrap_or(false);
-    if activo {
-        env.insert("CASTOR_CLAUDE_KEYCHAIN".into(), "1".into());
-    }
-}
-
 /// Construye el entorno base heredado para ejecutar o prevalidar un manifiesto.
 pub fn entorno_base(data: &Path, forzar_data_dir: bool) -> HashMap<String, String> {
     let mut env: HashMap<String, String> = std::env::vars().collect();
@@ -41,7 +28,6 @@ pub fn entorno_base(data: &Path, forzar_data_dir: bool) -> HashMap<String, Strin
         env.entry("ORCHESTOR_DATA_DIR".into())
             .or_insert_with(|| data.to_string_lossy().into_owned());
     }
-    permitir_llavero_guardado(data, &mut env);
     env
 }
 

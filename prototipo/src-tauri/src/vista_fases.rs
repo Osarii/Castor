@@ -242,7 +242,6 @@ fn planificar_fases_bloqueante(
     env.insert(clave.into(), cuenta.into());
     env.insert("ORCHESTOR_DATA_DIR".into(), data.to_string_lossy().into_owned());
     let mut cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
-    cfg.permitir_llavero_claude |= crate::config_agentes::permitir_llavero_claude(data)?;
     let instrucciones = instrucciones_planificacion(&prompt);
     let aislamiento = aislamiento_nativo();
     let cancelado = AtomicBool::new(false);

@@ -25,7 +25,6 @@ mod salida;
             agy_home: PathBuf::from("/tmp/agy-home"),
             worktree: dir.clone(),
             permitir_llavero_agy: false,
-            permitir_llavero_claude: false,
         };
         (cfg, sha, dir)
     }

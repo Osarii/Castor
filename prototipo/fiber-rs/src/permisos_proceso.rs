@@ -114,7 +114,7 @@ mod tests {
         let base = std::env::temp_dir().join(format!("quimera-permisos-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(base.join(".claude")).unwrap();
         let base = base.canonicalize().unwrap();
-        let cfg = ConfigAgentes { claude_bin: "claude".into(), codex_bin: "codex".into(), agy_bin: "agy".into(), home_dir: base.clone(), codex_home: base.join("codex"), claude_config_dir: base.join(".claude"), agy_home: base.join("agy"), worktree: base.join("proyecto"), permitir_llavero_agy: true, permitir_llavero_claude: true };
+        let cfg = ConfigAgentes { claude_bin: "claude".into(), codex_bin: "codex".into(), agy_bin: "agy".into(), home_dir: base.clone(), codex_home: base.join("codex"), claude_config_dir: base.join(".claude"), agy_home: base.join("agy"), worktree: base.join("proyecto"), permitir_llavero_agy: true};
         (cfg, Temporal(base))
     }
 

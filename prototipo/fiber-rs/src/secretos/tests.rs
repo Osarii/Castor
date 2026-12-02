@@ -159,7 +159,7 @@ fn mision_completa_no_deja_la_clave_en_ningun_archivo_y_sigue_redactando_si_se_b
     let falso = Arc::new(Eco { vistos: Default::default() });
     let config = ConfigAgentes { claude_bin: "fake-claude".into(), codex_bin: "fake-codex".into(), agy_bin: "fake-agy".into(), home_dir: raiz.join("home"),
         codex_home: raiz.join("codex"), claude_config_dir: raiz.join("claude"), agy_home: raiz.join("agy"), worktree: repo.clone(),
-        permitir_llavero_agy: false, permitir_llavero_claude: false };
+        permitir_llavero_agy: false};
     let ejecutor = EjecutorAgentes::nuevo(config, serde_json::from_value(manifiesto).unwrap(), vec!["fake-test".into()], false, falso.clone())
         .con_directorio_actividad(Some(data.clone()));
     crate::autonomia::paso(&mut store, &ejecutor, &data, &crate::misiones_activas::MisionesActivas::nueva(1)).unwrap();

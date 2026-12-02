@@ -358,7 +358,7 @@ echo BLOQUEO_OK
         let cfg = crate::agents::ConfigAgentes {
             claude_bin: if es_claude { "/bin/sh" } else { "/cli/claude" }.into(), codex_bin: "/cli/codex".into(), agy_bin: "/cli/agy".into(),
             home_dir: base_real.clone(), claude_config_dir: base_real.join("sesion"), codex_home: base_real.join("proyecto/cuenta-codex"),
-            agy_home: base_real.join("proyecto/cuenta-agy"), worktree: sol.cwd.clone(), permitir_llavero_agy: false, permitir_llavero_claude: false,
+            agy_home: base_real.join("proyecto/cuenta-agy"), worktree: sol.cwd.clone(), permitir_llavero_agy: false,
         };
         let aislamiento = crate::permisos_proceso::envolver(std::sync::Arc::new(crate::isolation::macos::AislamientoMacOs), cfg, Some(crate::permisos::ModoPermisos::Completo), vec![]);
         let resultado = aislamiento.ejecutar(&sol);

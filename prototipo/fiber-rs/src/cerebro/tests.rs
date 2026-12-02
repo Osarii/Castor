@@ -272,7 +272,7 @@ fn proveedor_real_guarda_el_fallo_y_lo_entrega_al_siguiente_prompt() {
     e.activar(); let _ambito = ambito(Some(&e.data));
     let cfg = ConfigAgentes { claude_bin:"captura-auditor".into(), codex_bin:"captura".into(), agy_bin:"captura".into(),
         home_dir:e.raiz.clone(), codex_home:e.raiz.clone(), claude_config_dir:e.raiz.clone(), agy_home:e.raiz.clone(),
-        worktree:e.repo.clone(), permitir_llavero_agy:false, permitir_llavero_claude:false };
+        worktree:e.repo.clone(), permitir_llavero_agy:false};
     let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Captura), vec![], false, Arc::new(AtomicBool::new(false)))
         .con_contexto_auditoria(base, vec!["src/panel.ts".into()]).con_tarea_modulos(e.tarea("uno"));
     assert_eq!(proveedor.correr_pruebas(&["src/panel.ts".into()]).unwrap_err(), "TESTS_COMMAND_EMPTY");

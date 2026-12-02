@@ -728,7 +728,6 @@ mod tests {
             agy_home: raiz.join("home"),
             worktree: raiz.join("repo"),
             permitir_llavero_agy: false,
-            permitir_llavero_claude: false,
         }
     }
 

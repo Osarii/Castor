@@ -253,7 +253,7 @@ fn el_ejecutor_falla_cerrado_y_solo_prepara_el_worktree_de_fase() {
             claude_bin: "fake-claude".into(), codex_bin: "fake-codex".into(), agy_bin: "fake-agy".into(),
             home_dir: base.join("home"), codex_home: base.join("codex"), claude_config_dir: base.join("claude"),
             agy_home: base.join("agy"), worktree: worktree.into(),
-            permitir_llavero_agy: false, permitir_llavero_claude: false,
+            permitir_llavero_agy: false,
         };
         let registro = Arc::new(Registro::default());
         let ejecutor = EjecutorAgentes::nuevo(config, manifiesto, vec!["fake-test".into()], false, registro.clone())

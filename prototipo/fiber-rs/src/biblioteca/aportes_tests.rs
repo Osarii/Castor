@@ -490,7 +490,6 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
             agy_home: base_caso.join("agy-home"),
             worktree: worktree.clone(),
             permitir_llavero_agy: false,
-            permitir_llavero_claude: false,
         };
         let manifiesto = ManifiestoMision {
             turno: Default::default(),
@@ -601,7 +600,6 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
         agy_home: base_vacio.join("agy-home"),
         worktree: worktree.clone(),
         permitir_llavero_agy: false,
-        permitir_llavero_claude: false,
     };
     let manifiesto = ManifiestoMision {
         turno: Default::default(),

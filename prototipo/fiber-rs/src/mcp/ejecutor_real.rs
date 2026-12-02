@@ -53,23 +53,6 @@ mod tests {
     use std::{collections::HashMap, process::Command};
 
     #[test]
-    fn el_ajuste_guardado_del_llavero_solo_se_aplica_si_esta_activo() {
-        let data = std::env::temp_dir().join(format!("quimera-mcp-llavero-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&data).unwrap();
-        let leer = || {
-            let mut env = HashMap::new();
-            crate::despacho_real::permitir_llavero_guardado(&data, &mut env);
-            env.contains_key("CASTOR_CLAUDE_KEYCHAIN")
-        };
-        assert!(!leer());
-        std::fs::write(data.join("permitir_llavero_claude.json"), "false").unwrap();
-        assert!(!leer());
-        std::fs::write(data.join("permitir_llavero_claude.json"), "true").unwrap();
-        assert_eq!(leer(), cfg!(target_os = "macos"));
-        std::fs::remove_dir_all(data).unwrap();
-    }
-
-    #[test]
     fn preflight_real_falla_cerrado_si_repo_o_agente_no_estan_disponibles() {
         let repo = std::env::temp_dir().join(format!("quimera-mcp-real-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&repo).unwrap();
