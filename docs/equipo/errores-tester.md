@@ -1,3 +1,65 @@
+# Revisión de código de los errores · Persona A · 2 de diciembre de 2026
+
+Esta revisión es posterior a la QA por MCP conservada abajo. Se recibió un
+árbol limpio: las correcciones anteriores ya estaban incorporadas. Se revisó
+cada error contra su implementación y sus pruebas; no se encontraron nuevos
+defectos demostrables que justificaran cambiar el comportamiento. No se
+modificó código, carpetas de B, enganches compartidos, contratos ni arranque.
+Las pruebas usan datos locales de prueba, no respuestas actuales del catálogo
+ni proyectos de una cuenta real.
+
+| Error | Estado verificado en el código recibido |
+| --- | --- |
+| QA-01 | **Corrección previa conservada.** `fiber-rs/src/biblioteca/esquema.rs::parsear_catalogo` admite `source.repo` en plugins y omite plantillas sin `path`; sigue rechazando rutas explícitas inseguras y tipos inválidos. Las regresiones de `formato_tester_tests.rs` cubren ambos errores y las ocho categorías. El catálogo y el detalle pasan por este parser desde el comando Biblioteca. Falta repetir el detalle en Tauri con la respuesta completa que provocó el fallo. |
+| QA-02 | **Corrección previa conservada.** `esquema_rankings.rs` resuelve tendencias sin `path`; `formato_tester_tests.rs` comprueba las cuatro listas y su asociación con el catálogo. El servicio de rankings conserva los comandos existentes. La QA interactiva favorable anterior no se presenta como repetida hoy. |
+| QA-03 | **Corrección previa conservada.** `esquema_rankings.rs::parsear_empresas` acepta el conteo oficial; la regresión verifica empresa mixta en los tres filtros y rechaza conteos inválidos, sin inventar componentes. Pendiente contrastar la respuesta remota completa de la sesión afectada. |
+| QA-04 | **Recuperación y diagnóstico comprobados; bloqueo funcional pendiente.** `estado/proyectos.svelte.ts::cargarProyectos` acota las cuatro lecturas, descarta respuestas viejas y finaliza la carga en `finally`. `proyectosCarga.test.ts` ejercita plazos, reintento, salida de sesión, error `sin_token` y cargas superpuestas. Arbol muestra el mensaje recibido y permite reintentar. No hay traza de la sesión afectada para atribuir una causa al error de servicio; no se consultaron proyectos ni credenciales reales. |
+| QA-05 | **Corrección previa conservada.** `cerebro/Panel.svelte` selecciona solo proyectos vigentes e identifica nombre/ruta; `modelo.ts::repositorioProyecto` impide usar el contexto de chat sin proyecto. Su regresión cubre selección ausente y prioridades de carpeta. Las secciones por repositorio siguen condicionadas a `repo`, con importación diferida; Cupos mantiene su alcance por PC. |
+| QA-06 | **Corrección previa conservada.** `tablero/Tablero.svelte` distingue error, carga pendiente y vacío confirmado. `Tablero.test.ts` renderiza el componente real y comprueba esos estados; ya no afirma ausencia confirmada de proyectos tras fallar su carga. |
+| QA-07 | **Corrección previa conservada.** `skills/rankingsModelo.ts::formatearFechaDato` normaliza la zona duplicada antes de convertir la fecha y presenta UTC. `rankings.test.ts` cubre el valor exacto informado, otra zona horaria, fecha sin hora y texto desconocido. |
+| QA-08 | **Pendiente; causa no demostrada.** `src-tauri/src/ui_bridge` consulta exclusivamente el webview `main`. Snapshot filtra controles visibles; texto y espera leen `document.body.innerText`. Por ello las tres respuestas vacías no permiten distinguir un montaje fallido de una superficie sin contenido representable. `App.svelte` tiene texto y encabezados también en configuración pendiente, carga de sesión y login: la ausencia de proyectos por sí sola no explica una captura completamente vacía. `data-oculta` solo pausa animaciones, no oculta la interfaz. En esta sesión no están disponibles las herramientas `ui_snapshot`, `ui_texto` ni `ui_esperar` para reproducirlo. Se conserva el bloqueo y no se cambia el puente ni se inventan controles. |
+
+No se ejecutaron agentes, servicios reales, instalaciones, descargas,
+Playwright, Node, Electron ni Chromium. No se modificaron la sesión de la app,
+la configuración MCP, `CARGO_TARGET_DIR` ni Git. La consigna vigente autoriza
+los checks Cargo; la prohibición de compilar mencionada en informes anteriores
+corresponde a aquellas rondas de QA, no a esta revisión.
+
+## Comprobaciones de esta revisión
+
+- `bun test src`: **682 correctas, 0 fallos**, 146 archivos; salida 0.
+- `bun run check`: **0 errores y 0 avisos**, 819 archivos, máximo 939 líneas;
+  salida 0.
+- `cargo test --offline --manifest-path fiber-rs/Cargo.toml`:
+  **424 correctas, 14 fallos y 2 ignoradas**, salida 101. Los 13 casos
+  enumerados en `linea-base.md` siguen fallando por listeners o `sandbox-exec`
+  denegados. Además falla `isolation::macos::tests::modo_nativo_conserva_seatbelt_entorno_limpio_y_timeout`
+  al exigir el marcador en stdout (recibe salida vacía); no estaba enumerado
+  en aquella línea base. Usa el mismo aislador macOS, pero su diagnóstico no
+  imprime stderr: no se lo presenta como un fallo previamente documentado.
+- Regresiones Fiber `biblioteca::formato_tester_tests`: **4 correctas**,
+  salida 0; cubren QA-01–QA-03 sin red.
+- Integraciones Fiber (`cargo test --offline --manifest-path
+  fiber-rs/Cargo.toml --test '*'`): **80 correctas en nueve suites**, salida 0.
+  Se ejecutaron aparte porque los fallos unitarios detienen el comando completo.
+- Prueba API de Fiber repetida sola: falla antes de la misión con
+  `API_BIND_FAILED: Operation not permitted` al enlazar `127.0.0.1:0`.
+- `cargo test --offline --manifest-path src-tauri/Cargo.toml`:
+  **129 correctas, 7 fallos**, salida 101. Los siete fallan con
+  `PermissionDenied: Operation not permitted` al abrir listeners: dos de red,
+  dos de instalación y uno de aprobación reforzada de Biblioteca, transporte
+  Quimera y cancelación/plazo de autenticación GitHub. No se debilitaron las
+  pruebas para sortear el sandbox anfitrión.
+- `git diff --check`: correcto. No se ejecutaron builds: solo cambió
+  documentación; no se midieron arranque, memoria, tamaño ni fluidez.
+
+**Pendiente funcional:** recuperar una superficie MCP utilizable (QA-08),
+obtener el diagnóstico de la carga de proyectos afectada (QA-04) y repetir
+los recorridos pendientes. Esta revisión de código no certifica los «Listo
+cuando» que requieren agentes reales, aprobaciones, servicios o hardware.
+
+---
+
 # QA por MCP · Persona A · 2 de diciembre de 2026
 
 Esta es la ronda más reciente. El historial de abajo se conserva, pero sus

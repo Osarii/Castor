@@ -1,5 +1,25 @@
 # Cerebro · punto de conexión
 
+## Revisión de errores del tester (2 de diciembre de 2026)
+
+Se contrastaron QA-01–QA-08 con el código del árbol limpio recibido y las
+regresiones existentes. Estado y resultados de esta revisión en
+[errores-tester.md](errores-tester.md), al principio del archivo. Las
+correcciones previas ya estaban presentes; no se modificó código ni ningún
+enganche compartido o carpeta de B. Se conserva la carga diferida y no cambia
+el comportamiento ni el costo de arranque.
+
+Dudas conservadas: QA-04 necesita el error de la sesión afectada para explicar
+la indisponibilidad de proyectos; los plazos y la recuperación local ya están
+probados. QA-08 no demuestra que el puente sea la causa: sus tres operaciones
+de lectura pueden informar vacío si el documento no contiene interfaz montada.
+La app presenta encabezados incluso sin sesión o configuración; la falta de
+proyectos no basta para explicar ese vacío. No hay herramientas `ui_*`
+disponibles en esta sesión para repetir la captura. Se decidió no añadir
+instrumentación al arranque ni alterar el puente basándose en una hipótesis.
+Ambos bloqueos siguen pendientes de recorrido en Tauri/WebKit; esta revisión
+no certifica los «Listo cuando» de extremo a extremo.
+
 ## A8 · cierre según el criterio del plan (2 de diciembre de 2026)
 
 Estado vigente: cubierto «no insiste con un proveedor sin cuota» con controles
