@@ -24,7 +24,7 @@ describe('preferencias de accesibilidad guardadas', () => {
 
 test('cambiar movimiento reducido del sistema cancela las animaciones en curso sin reiniciar la app', async () => {
   const fuente = await Bun.file(new URL('./accesibilidad.svelte.ts', import.meta.url)).text();
-  const codigo = new Bun.Transpiler({ loader:'ts' }).transformSync(fuente
+  const codigo = new Bun.Transpiler({ loader:'ts' }).transformSync(fuente.replace(/\r\n?/g, '\n')
     .replace(/^import[\s\S]*?;\n/, '').replaceAll('export ', ''));
   let cambiar!: () => void, canceladas = 0, escuchas = 0;
   const consulta = { matches:false, addEventListener:(_evento:string, f:() => void) => { cambiar = f; escuchas++; } };

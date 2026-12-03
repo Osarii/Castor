@@ -1,11 +1,8 @@
 import { expect, test } from 'bun:test';
+import { prepararRunasSvelteEnBun } from '$lib/test/runesBun';
 import { servicioObjetivos } from '$lib/servicios/objetivos';
 
-if (typeof (globalThis as any).$state === 'undefined') {
-  const state = ((value: unknown) => value) as any;
-  state.snapshot = (value: unknown) => value;
-  (globalThis as any).$state = state;
-}
+prepararRunasSvelteEnBun();
 
 const { cargarTareas, tareasUI } = await import('./tareas.svelte');
 

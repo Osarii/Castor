@@ -6,6 +6,7 @@
   import { escritorio } from './escritorio.svelte';
   import ImagenFondo from '$lib/modulos/escritorio/ImagenFondo.svelte';
   import { pantallaFisica } from '$lib/modulos/escritorio/fondoImagenServicio';
+  import ReproductorFondoVideo from '$lib/modulos/fondo-video/ReproductorFondoVideo.svelte';
   let pantalla = $state(pantallaFisica());
   let visible = $state(true);
   let cuadro = $state(0);
@@ -36,6 +37,7 @@
   {:else if fondo.tipo === 'ascii'}
     <pre>{cuadros[movimientoReducido() ? 0 : cuadro % cuadros.length] ?? ''}</pre>
   {/if}
+  <ReproductorFondoVideo />
 </div>
 
 <style>

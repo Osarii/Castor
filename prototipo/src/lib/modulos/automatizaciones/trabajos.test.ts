@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { prepararRunasSvelteEnBun } from '$lib/test/runesBun';
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 import { prepararTrabajo, ejecutarTrabajo } from './trabajos';
 
@@ -92,9 +93,7 @@ test('sin proyecto no crea; si falla el despacho conserva el vínculo creado', a
 });
 
 test('el recorrido real registra el objetivo en el chat y tareasVisibles antes de un despacho fallido', async () => {
-  if (typeof (globalThis as any).$state === 'undefined') {
-    (globalThis as any).$state = Object.assign((v: unknown) => v, { snapshot: (v: unknown) => v });
-  }
+  prepararRunasSvelteEnBun();
   const estado = await import('$lib/estado');
   const proyectosAntes = estado.proyectos.lista, objetivosAntes = estado.tareasUI.objetivos;
   const proyectoId = 'proyecto-recurrencia-prueba';

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { prepararRunasSvelteEnBun } from '$lib/test/runesBun';
 
-if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (value: unknown) => value;
+prepararRunasSvelteEnBun();
 const { tareasUI, abrirPestanaTarea, cerrarPestanaTarea } = await import('./tareas.svelte');
 
 test('abre sin duplicar y al cerrar selecciona el vecino anterior (o siguiente primero)', () => {

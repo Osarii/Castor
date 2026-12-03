@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { parse } from 'svelte/compiler';
+import { fileURLToPath } from 'node:url';
 
 test('diálogos y menús HTML tienen entrada/salida y los details comparten la acción nativa', async () => {
-  const raiz = new URL('../../', import.meta.url).pathname;
+  const raiz = fileURLToPath(new URL('../../', import.meta.url));
   const faltantes:string[] = [];
   let superficies = 0, plegables = 0;
   for await (const archivo of new Bun.Glob('**/*.svelte').scan(raiz)) {

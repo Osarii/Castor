@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
+import { prepararRunasSvelteEnBun } from '$lib/test/runesBun';
 import { configurarServicios, restablecerServicios, servicios } from '$lib/servicios';
 import type { Trabajo, AvisoFde, Reunion, Dispositivo, PerfilFde } from '$lib/tipos';
 
-if (typeof (globalThis as any).$state === 'undefined') {
-  (globalThis as any).$state = Object.assign((v: unknown) => v, { snapshot: (v: unknown) => v });
-}
+prepararRunasSvelteEnBun();
 const { authFde, invalidarSesionEscritorio } = await import('./authEscritorio.svelte');
 const { cargarTrabajos, trabajos } = await import('./trabajos.svelte');
 const { cargarAvisos, avisos, detenerRealtimeAvisos } = await import('./avisos.svelte');
@@ -44,7 +43,7 @@ test('salir de A, entrar con B y volver a A descarta datos y errores de las carg
 });
 
 test('la cadena inicial de App no carga tareas ni cambia navegación después de salir', async () => {
-  const fuente = await Bun.file(new URL('../../App.svelte', import.meta.url)).text();
+  const fuente = (await Bun.file(new URL('../../App.svelte', import.meta.url)).text()).replace(/\r\n?/g, '\n');
   const inicio = fuente.indexOf('  $effect(() => {\n    const usuario');
   const efecto = fuente.slice(inicio, fuente.indexOf('  // La primera vez', inicio));
   const carga = diferida<boolean>();

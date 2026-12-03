@@ -21,7 +21,19 @@ for (const estado of ['VERIFIED', 'FAILED', 'CANCELLED']) {
   });
 }
 
-test('evidencia solo lee UUID dentro del directorio físico de evidencia', () => {
+let permiteEnlacesSimbolicos = true;
+{
+  const prueba = mkdtempSync(join(tmpdir(), 'puente-symlink-'));
+  try {
+    writeFileSync(join(prueba, 'origen'), 'x');
+    symlinkSync(join(prueba, 'origen'), join(prueba, 'enlace'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EPERM') permiteEnlacesSimbolicos = false;
+    else throw error;
+  } finally { rmSync(prueba, { recursive: true, force: true }); }
+}
+
+test.skipIf(!permiteEnlacesSimbolicos)('evidencia solo lee UUID dentro del directorio físico de evidencia', () => {
   const dir = mkdtempSync(join(tmpdir(), 'puente-evidencia-'));
   const id = '12345678-1234-1234-1234-123456789abc';
   try {

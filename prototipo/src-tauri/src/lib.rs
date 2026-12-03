@@ -34,6 +34,7 @@ mod rutas_datos;
 mod preparacion;
 mod terminal;
 mod inspector;
+mod integraciones;
 #[cfg(debug_assertions)]
 mod ui_bridge;
 use tauri::Manager;
@@ -129,6 +130,22 @@ pub fn run() {
             quimera::comandos::borrar_token,
             quimera::comandos::estado_conexion,
             quimera::comandos::aceptar_sesion,
+            integraciones::integraciones_estado,
+            integraciones::integraciones_desconectar,
+            integraciones::oauth::integraciones_oauth_conectar,
+            integraciones::trello::trello_conectar,
+            integraciones::trello::trello_tableros,
+            integraciones::trello::trello_listas,
+            integraciones::trello::trello_tarjetas,
+            integraciones::trello::trello_crear_tarjeta,
+            integraciones::trello::trello_mover_tarjeta,
+            integraciones::trello::trello_editar_tarjeta,
+            integraciones::gmail::gmail_listar,
+            integraciones::gmail::gmail_leer,
+            integraciones::gmail::gmail_enviar,
+            integraciones::spotify::spotify_actual,
+            integraciones::spotify::spotify_control,
+            integraciones::spotify::spotify_buscar,
             fiber::estado_fiber,
             fiber::iniciar_mision_fiber,
             fiber::listar_plantillas_fiber,
