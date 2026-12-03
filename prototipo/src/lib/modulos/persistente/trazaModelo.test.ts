@@ -54,6 +54,7 @@ test('Codex conserva fallos, atribuye reintentos y acumula el uso', () => {
   expect(spans[1]).toBe(antes[1]);
   expect(spans[2]).toMatchObject({ attempt: 2, label: 'Ejecutó pruebas', status: 'ok' });
   expect(spans[3]).toMatchObject({ label: 'Editó 1 archivo', detail: 'src/app.ts' });
+  expect(spans[3].resumen).toBe('Editó «src/app.ts»');
   expect(spans[0]).toMatchObject({ status: 'ok', tokens: 1305, start: 0, end: 90 });
   expect(spans.at(-1)).toMatchObject({ status: 'error', detail: 'Sin conexión', start: 100, end: 110 });
   expect(traza.instantanea()).toBe(spans);
@@ -79,6 +80,7 @@ test('Claude enlaza resultados y eventos de Task y usa la duración informada', 
   expect(tarea).toMatchObject({ kind: 'agent', parentId: inv.id, status: 'ok', detail: 'Revisión lista' });
   expect(pensando).toMatchObject({ label: 'Razonó', parentId: tarea.id });
   expect(read).toMatchObject({ status: 'error', parentId: tarea.id, start: 20, end: 30, detail: 'No se encontró el archivo' });
+  expect(read.resumen).toBe('Leyó «src/app.ts»');
   expect(respuesta).toMatchObject({ label: 'Respondió', parentId: inv.id });
 });
 
@@ -97,7 +99,24 @@ test('mezcla títulos, agrupa rachas y diffs, y usa tiempos sintéticos para reg
   expect(redactor).toMatchObject({ status: 'running', start: 2, end: 5 });
   expect(mensaje.parentId).toBe(redactor.id);
   expect(parche).toMatchObject({ parentId: supervisor.id, label: 'Editó src/a.ts', detail: '+2 −0' });
+  expect(parche.resumen).toBe('Editó «src/a.ts» (+2 −0)');
   expect(parche.attempt).toBeUndefined();
+});
+
+test('completa el resumen con la salida nueva y conserva el comando para el detalle técnico', () => {
+  const titulo = 'codex · ejecutor';
+  const traza = new AcumuladorTraza();
+  const comando = '/bin/zsh -lc "rtk bun test src"';
+  const item = { type: 'command_execution', id: 'pruebas' };
+  traza.agregar([salida(1, { type: 'item.started', item: { ...item, command: comando } }, titulo)]);
+  expect(traza.instantanea()[1]).toMatchObject({ resumen: 'Corrió las pruebas', comando });
+  const salidaPruebas = '24 pass\n0 fail\n' + 'x\n'.repeat(50);
+  traza.agregar([salida(2, { type: 'item.completed',
+    item: { ...item, aggregated_output: salidaPruebas, exit_code: 0, duration_ms: 8 } }, titulo)]);
+  const accion = traza.instantanea()[1];
+  expect(accion).toMatchObject({ resumen: 'Corrió las pruebas (24 pasaron, 0 fallaron)', comando, end: 8 });
+  expect(accion.salida?.split('\n')).toHaveLength(40);
+  expect(accion.crudo).toContain('"type":"item.completed"');
 });
 
 test('un diff intercalado no cierra el paso que todavía recibe texto', () => {

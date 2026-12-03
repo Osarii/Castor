@@ -4,12 +4,14 @@
   import type { NombreIcono } from '$lib/iconos';
   import { resumenTraza, type SpanTraza } from '$lib/modulos/persistente/trazaModelo';
   import Icono from './Icono.svelte';
+  import DetalleTecnicoTraza from './DetalleTecnicoTraza.svelte';
   import { ALTO_FILA, formatoDuracion, limitar, marcasTiempo, ordenarFilas, pintarFila, ventanaTraza } from './trazaTiempo';
 
   let { spans, corrida, activa, detenida = false, vacioTexto }: {
     spans: SpanTraza[]; corrida: string; activa: boolean; detenida?: boolean; vacioTexto: string;
   } = $props();
   const idDetalle = $props.id();
+  const formatoTokens = new Intl.NumberFormat('es-CR');
   const iconos: Record<SpanTraza['kind'], NombreIcono> = { agent: 'agente', model: 'modelo', tool: 'herramienta', io: 'codigo' };
   const filas = $derived(ordenarFilas(spans));
   const total = $derived(spans.reduce((max, s) => Math.max(max, s.end), 0));
@@ -214,7 +216,7 @@
               <span class="resultado">
                 {#if fila.estado === 'error'}<Icono nombre="alerta" />{:else if fila.estado === 'cached'}<Icono nombre="fijar" />{/if}
                 <span class="solo-lector">{fila.estadoTexto}</span>
-                <span class="ellipses" title={fila.resultado}>{fila.resultado}</span>
+                {#if span.tokens != null}<span class="ellipses" title={fila.resultado}>{fila.resultado}</span>{/if}
                 <span class="duracion">{fila.duracion}</span>
               </span>
             </button>
@@ -236,14 +238,14 @@
       {#if manual && activa}<button class="presente" type="button" onclick={presente}>Volver al presente</button>{/if}
     </div>
     {#if detalle}
-      <section id={idDetalle} class="detalle" aria-label={`Detalle de ${detalle.label}`}>
-        <strong>{detalle.label}</strong>
-        {#if detalle.detail}<p>{detalle.detail}</p>{/if}
-        {#if detalle.crudo}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex (El registro tiene desplazamiento propio.) -->
-          <pre tabindex="0" aria-label="Registro original">{detalle.crudo}</pre>
-        {/if}
-      </section>
+      {#key detalle.id}
+        {@const fila = pintarFila(detalle, detalle.end, true)}
+        <section id={idDetalle} class="detalle" aria-label="Detalle de la acción">
+          <strong>{detalle.resumen ?? detalle.label}</strong>
+          <p>{fila.estadoTexto} · {formatoDuracion(detalle.end - detalle.start)} · {detalle.tokens == null ? 'Tokens sin registro' : `${formatoTokens.format(detalle.tokens)} tokens`}</p>
+          <DetalleTecnicoTraza comando={detalle.comando} salida={detalle.salida} crudo={detalle.crudo ?? detalle.detail} />
+        </section>
+      {/key}
     {/if}
   {/if}
 </div>
@@ -298,11 +300,10 @@
   .progreso{right:auto;width:var(--cursor);background:var(--pri)}
   .perilla{position:absolute;left:var(--cursor);width:12px;height:12px;border:2px solid var(--panel);border-radius:50%;background:var(--pri);transform:translateX(-50%)}
   .presente{padding:4px 8px;border:1px solid var(--linea2);border-radius:var(--r-control);font:inherit}
-  :is(button,.riel,pre):focus-visible{outline:2px solid var(--focus-line);outline-offset:-2px}
+  :is(button,.riel):focus-visible{outline:2px solid var(--focus-line);outline-offset:-2px}
   .detalle,.vacio{padding:10px;margin:0;font-size:var(--f-sec)}
   .detalle{border-top:1px solid var(--linea);overflow-wrap:anywhere}
   .detalle p{margin:4px 0}
-  pre{max-height:11rem;overflow:auto;margin:6px 0 0;padding:8px;border-radius:var(--r-sm);background:var(--campo);white-space:pre-wrap;font:var(--f-sec) var(--mono)}
   .solo-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @container (max-width:460px){.acciones,.resultado .ellipses,.marca:nth-of-type(even){display:none}}
   @media(prefers-reduced-motion:reduce){[data-estado='running'] .relleno{animation:none}}
