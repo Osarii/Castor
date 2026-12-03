@@ -17,3 +17,6 @@ prototipo/dist-movil/
 *.apk
 *.apk.idsig
 .serena/
+
+# Dependencias de las plantillas: se instalan al generar la app
+node_modules/
