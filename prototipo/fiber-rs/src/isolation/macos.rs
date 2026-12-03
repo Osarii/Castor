@@ -171,16 +171,18 @@ impl AislamientoMacOs {
         let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let excedido = std::sync::Arc::new(AtomicBool::new(false));
         let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stdout, callback.clone(), token.clone());
-        let stderr = leer_salida(child.stderr.take().unwrap(), bytes, excedido.clone(), CanalSalida::Stderr, callback, token);
+        let stderr = leer_salida(child.stderr.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stderr, callback, token);
         let inicio = std::time::Instant::now();
+        let mut silencio = super::silencio::Vigilancia::nueva(solicitud.silence_timeout_ms);
         let estado = loop {
             let motivo = if cancelado.load(Ordering::SeqCst) { Some("CANCELLED".to_string()) }
                 else if excedido.load(Ordering::SeqCst) { Some("OUTPUT_LIMIT".to_string()) }
                 else if solicitud.timeout_ms.is_some_and(|ms| inicio.elapsed() >= Duration::from_millis(ms)) {
                     Some(format!("TIMEOUT: {} excedió {} ms", solicitud.programa, solicitud.timeout_ms.unwrap()))
-                } else { None };
+                } else { silencio.comprobar(bytes.load(Ordering::SeqCst)) };
             if let Some(motivo) = motivo {
-                terminar_grupo(pgid, &mut child, motivo.starts_with("TIMEOUT:"))?;
+                terminar_grupo(pgid, &mut child, motivo.starts_with("TIMEOUT:") || motivo.starts_with("SILENCIO:"))
+                    .map_err(|e| if motivo.starts_with("SILENCIO:") { format!("{motivo}; {e}") } else { e })?;
                 stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
                 stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
                 return Err(motivo);
@@ -215,8 +217,25 @@ mod tests {
             programa: programa.into(), args: args.iter().map(|s| (*s).into()).collect(),
             cwd: PathBuf::from("/tmp"), lectura_rx: vec![], escritura_rw: vec![],
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
-            denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None,
+            denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None, silence_timeout_ms: None,
         }
+    }
+
+    #[test]
+    fn silencio_termina_el_grupo_y_los_bytes_sin_salto_de_linea_lo_mantienen_vivo() {
+        let mut sol = solicitud("/bin/sh", &["-c", "sleep 30"]);
+        sol.silence_timeout_ms = Some(150);
+        sol.timeout_ms = Some(10_000);
+        let err = AislamientoMacOs.ejecutar(&sol).unwrap_err();
+        assert!(err.starts_with("SILENCIO:"), "{err}");
+        sol.args = vec!["-c".into(), "for i in 1 2 3 4 5; do printf x; sleep 0.1; done".into()];
+        sol.silence_timeout_ms = Some(400);
+        let salida = AislamientoMacOs.ejecutar(&sol).unwrap();
+        assert_eq!(salida.exit_code, 0, "{}", salida.stderr);
+        assert_eq!(salida.stdout, "xxxxx");
+        sol.args = vec!["-c".into(), "for i in 1 2 3 4 5; do printf e >&2; sleep 0.1; done".into()];
+        // sandbox-exec puede anteponer un aviso propio de /bin/sh; lo que importa es que stderr cuente como actividad.
+        assert!(AislamientoMacOs.ejecutar(&sol).unwrap().stderr.ends_with("eeeee"));
     }
 
     #[test]
@@ -388,7 +407,7 @@ mod tests {
             modo: ModoAislamiento::ContenedorEstricto,
             denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
-            timeout_ms: None,
+            timeout_ms: None, silence_timeout_ms: None,
         };
         let perfil = construir_perfil_seatbelt(&sol);
         assert!(perfil.contains("(deny file-write*)"));
@@ -411,7 +430,7 @@ mod tests {
             modo: ModoAislamiento::TokenRestringidoAgy,
             denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
-            timeout_ms: None,
+            timeout_ms: None, silence_timeout_ms: None,
         };
         assert!(construir_perfil_seatbelt(&sol).contains("/usr/bin/security"));
 
@@ -431,7 +450,7 @@ mod tests {
             modo: ModoAislamiento::ContenedorEstricto,
             denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
-            timeout_ms: None,
+            timeout_ms: None, silence_timeout_ms: None,
         };
         let res = AislamientoMacOs.ejecutar(&sol).expect("debe ejecutar echo");
         assert_eq!(res.exit_code, 0);
@@ -453,7 +472,7 @@ mod tests {
             modo: ModoAislamiento::ContenedorEstricto,
             denegadas: vec![], permitir_llavero_agy: false,
             env: vec![],
-            timeout_ms: None,
+            timeout_ms: None, silence_timeout_ms: None,
         };
         let cancelado = Arc::new(AtomicBool::new(false));
         let c_hilo = cancelado.clone();
@@ -483,7 +502,7 @@ mod tests {
                 modo: ModoAislamiento::ContenedorEstricto,
                 denegadas: vec![], permitir_llavero_agy: false,
                 env: vec![],
-            timeout_ms: None,
+            timeout_ms: None, silence_timeout_ms: None,
             };
             for resultado in [
                 AislamientoMacOs.ejecutar(&sol),

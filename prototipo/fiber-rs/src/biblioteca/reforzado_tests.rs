@@ -684,7 +684,7 @@ fn ejecutar_corrida_l5(
         budget: Some(PresupuestoManifiesto {
             max_provider_invocations: 5,
             max_repairs: Some(0),
-            timeout_per_invocation_ms: Some(30_000),
+            timeout_per_invocation_ms: Some(30_000), silence_timeout_ms: None,
         }),
     };
     let registro = Arc::new(Mutex::new(Vec::new()));

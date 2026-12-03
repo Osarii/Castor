@@ -2,6 +2,7 @@ import type { ObjetivoPersistente, TareaObjetivo } from './contrato';
 import { siguientePasoTarea } from './modelo';
 import { puedeAmpliarAlcance } from './alcance';
 import { puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
+import { motivoCorrida } from './corridaDetenida';
 
 export type ResultadoAccion = { texto: string; error?: boolean };
 export type EjecutarAccion = (fn: () => Promise<unknown>, mensaje?: string) => void;
@@ -93,7 +94,7 @@ export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjet
   if (objetivo.politica.permisos == null && objetivo.pausado && !objetivo.cancelado &&
       !objetivo.tareas.some(puedeCancelarFase) && puedeAmpliarAlcance(t)) mas.push('ampliar');
 
-  const informe = t.estado === 'descartada' ? '' : t.motivo?.trim() ?? '';
+  const informe = t.estado === 'descartada' ? '' : motivoCorrida(t.motivo?.trim() ?? '');
   return { principal, motivo, informe, deshabilitada, mas, confirmarBase, porIntegrar };
 }
 

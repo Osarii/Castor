@@ -244,8 +244,42 @@ pub(crate) fn crear_manifiesto_multi_archivos(project_id: &str, archivos: Vec<&s
         budget: Some(PresupuestoManifiesto {
             max_provider_invocations: 3,
             max_repairs: Some(0),
-            timeout_per_invocation_ms: Some(60000),
+            timeout_per_invocation_ms: Some(60000), silence_timeout_ms: None,
         }),
     }
 }
 
+
+#[test]
+fn silencio_deja_checkpoint_sin_reintento_y_reanuda_solo_al_aprobar() {
+    let dir = std::env::temp_dir().join(format!("quimera-silencio-{}", Uuid::new_v4()));
+    let sid = Uuid::new_v4().to_string();
+    let ejecutor = Arc::new(EjecutorPrueba::nuevo(false));
+    *ejecutor.error_personalizado.lock().unwrap() = Some("SILENCIO: El agente dejó de responder hace 20 min [desde_ms=1234]".into());
+    let mut entrada = crear_entrada_prueba(&sid);
+    entrada.politica.modo = Modo::AutonomoControlado;
+    guardar_heredado(&dir, entrada);
+    comando(&dir, ejecutor.clone(), "continuar", json!({"id":sid})).unwrap();
+    let misiones = MisionesActivas::nueva(1);
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
+    let detenido = store.obtener(&sid).unwrap();
+    assert_eq!(detenido.tareas[0].estado, EstadoTarea::Parcial);
+    assert!(detenido.pausado);
+    assert!(!detenido.tareas[0].intento_aprobado);
+    assert!(detenido.tareas[0].checkpoint.is_some());
+    assert!(detenido.tareas[0].motivo.starts_with("SILENCIO:"));
+    paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
+    assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 1);
+    drop(store);
+    comando(&dir, ejecutor.clone(), "aprobar_tarea", json!({"id":sid,"tarea":"tarea-1","confirmado":true})).unwrap();
+    ejecutor.debe_pasar.store(true, Ordering::SeqCst);
+    *ejecutor.veredicto_auditoria.lock().unwrap() = Some("PASS".into());
+    *ejecutor.error_personalizado.lock().unwrap() = None;
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    paso(&mut store, ejecutor.as_ref(), &dir, &misiones).unwrap();
+    assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 2);
+    assert_eq!(store.obtener(&sid).unwrap().tareas[0].estado, EstadoTarea::Verificada);
+    drop(store);
+    fs::remove_dir_all(dir).unwrap();
+}

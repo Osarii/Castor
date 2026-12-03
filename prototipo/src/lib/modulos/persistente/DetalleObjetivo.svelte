@@ -51,7 +51,7 @@
   const hayAprobacionEnTarjeta = $derived(objetivo.tareas.some(reservaContinuarFase));
   const promptFaseUnica = $derived(
     objetivo.tareas.length === 1
-      ? (objetivo.tareas[0]?.criterio || objetivo.titulo || '').trim()
+      ? (objetivo.tareas[0]?.objetivo_agente || objetivo.tareas[0]?.criterio || objetivo.titulo || '').trim()
       : '',
   );
 

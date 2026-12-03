@@ -10,6 +10,7 @@ use crate::{
     objetivos_store::JsonObjetivosStore,
 };
 use serde_json::{json, Value};
+pub use crate::corrida_silencio::solicitar_reanudacion;
 use std::{
     collections::HashMap,
     path::Path,

@@ -141,7 +141,7 @@ pub(crate) fn crear_manifiesto_prueba(project_id: &str, archivo_escritura: &str)
         budget: Some(PresupuestoManifiesto {
             max_provider_invocations: 3,
             max_repairs: Some(0),
-            timeout_per_invocation_ms: Some(60000),
+            timeout_per_invocation_ms: Some(60000), silence_timeout_ms: None,
         }),
     }
 }

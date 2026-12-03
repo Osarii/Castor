@@ -138,3 +138,12 @@ test('deja el plan cerrado si está vacío o no requiere atención', () => {
   expect(faseAbiertaInicial(resumirFases({ tareas: [] }))).toBeNull();
   expect(faseAbiertaInicial(resumirFases({ tareas: [fase('pendiente')] }))).toBeNull();
 });
+
+test('muestra la cuenta heredada del proveedor actual sin perder la selección de fase', () => {
+  const resumen = resumirFases({ cuenta_codex: 'codex-equipo', cuenta_claude: 'claude-equipo', tareas: [
+    fase('heredada', { agentes: ['codex'] }),
+    fase('propia', { agentes: ['codex'], cuenta: 'fase-equipo' }),
+    fase('reemplazo', { agentes: ['codex', 'claude'], uso_intentos: [{ agente: 'claude' } as never] }),
+  ] });
+  expect(resumen.fases.map(f => f.cuenta)).toEqual(['Cuenta: codex-equipo', 'Cuenta: fase-equipo', 'Cuenta: claude-equipo']);
+});

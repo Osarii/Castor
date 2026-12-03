@@ -208,6 +208,7 @@ pub struct ProveedorMisionReal {
     objetivo_auditoria: String,
     vivo: VivoCorrida,
     timeout_ms: Option<u64>,
+    silence_timeout_ms: Option<u64>,
     candidato_plantilla: Mutex<Option<CandidatoTemporal>>,
     /// Agente que audita; nunca puede implementar en la misma misión.
     auditor: String,
@@ -240,6 +241,7 @@ impl ProveedorMisionReal {
             objetivo_auditoria: String::new(),
             vivo: VivoCorrida::nuevo(),
             timeout_ms: None,
+            silence_timeout_ms: None,
             candidato_plantilla: Mutex::new(None),
             auditor: crate::mission::AUDITOR_POR_DEFECTO.into(),
             auditor_config: None,
@@ -324,6 +326,11 @@ impl ProveedorMisionReal {
         self
     }
 
+    pub fn con_silencio(mut self, limite_ms: Option<u64>) -> Self {
+        self.silence_timeout_ms = limite_ms;
+        self
+    }
+
     pub fn con_timeout(mut self, timeout_ms: Option<u64>) -> Self {
         self.timeout_ms = timeout_ms;
         self
@@ -397,6 +404,7 @@ impl ProveedorMision for ProveedorMisionReal {
         self.verificar_no_cancelado()?;
         let mut sol = construir_solicitud_claude(&self.config, prompt)?;
         sol.timeout_ms = self.timeout_ms;
+        sol.silence_timeout_ms = self.silence_timeout_ms;
         let salida = self.ejecutar_agente(&mut sol, "claude", "redactor")?;
         if salida.exit_code != 0 { return Err(format!("REDACTOR_EXIT_NONZERO: {}", salida.exit_code)); }
         let valor: Value = serde_json::from_str(&claude_final_text(&salida.stdout))
@@ -432,6 +440,7 @@ impl ProveedorMision for ProveedorMisionReal {
             .budget
             .as_ref()
             .and_then(|b| b.timeout_per_invocation_ms);
+        sol.silence_timeout_ms = manifiesto.budget.as_ref().and_then(|b| b.silence_timeout_ms);
         let salida = self.ejecutar_agente(&mut sol, agente, "supervisor")?;
         if salida.exit_code != 0 {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
@@ -480,6 +489,7 @@ impl ProveedorMision for ProveedorMisionReal {
         )?;
         aplicar_modelo(&mut sol, &asignacion.agent, asignacion.config.as_ref().unwrap_or(&ConfigModelo::default()));
         sol.timeout_ms = self.timeout_ms;
+        sol.silence_timeout_ms = self.silence_timeout_ms;
         sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "implementador").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
         let antes = instantanea_archivos(&self.config.worktree)?;
         crate::cerebro::preguntas::preparar(&self.config.worktree)?;
@@ -645,6 +655,7 @@ impl ProveedorMision for ProveedorMisionReal {
             aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
             sol.timeout_ms = self.timeout_ms;
             *disponibles -= 1;
+            sol.silence_timeout_ms = self.silence_timeout_ms;
             let salida = self.ejecutar_agente(&mut sol, &agente, "auditor")?;
             clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
             if salida.exit_code != 0 {

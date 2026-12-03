@@ -76,7 +76,7 @@ pub fn crear_por_fases(
         for variante in &mut tarea.variantes {
             let mut manifiesto: ManifiestoMision =
                 serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
-            manifiesto.objective = tarea.criterio.clone();
+            manifiesto.objective = crate::objetivo_texto::componer(&plantilla.titulo, &tarea.criterio);
             let alcance = if manifiesto.authorized_files.iter().any(|p| p == "**") {
                 vec!["**".into()]
             } else { fase.archivos.clone() };
@@ -130,7 +130,7 @@ mod tests {
             budget: Some(PresupuestoManifiesto {
                 max_provider_invocations: 3,
                 max_repairs: Some(0),
-                timeout_per_invocation_ms: Some(1000),
+                timeout_per_invocation_ms: Some(1000), silence_timeout_ms: None,
             }),
         };
         NuevoObjetivo {
@@ -172,12 +172,15 @@ mod tests {
     #[test]
     fn las_fases_heredan_todo_el_proyecto_si_la_plantilla_lo_autoriza() {
         let mut base = plantilla();
+        base.titulo = "Tienda de airpods".into();
         let m = &mut base.tareas[0].variantes[0].manifiesto;
         m["authorized_files"] = json!(["**"]);
         m["assignments"][0]["write_scope"] = json!(["**"]);
         let fases = vec![FasePrevista { id:"web".into(), titulo:"Web".into(), area:"frontend".into(), detalle:"Crear web".into(), archivos:vec!["index.html".into()], depende_de:None, cuenta:None }];
         let plan = crear_por_fases(base, &fases).unwrap();
         let m = &plan.tareas[0].variantes[0].manifiesto;
+        assert!(m["objective"].as_str().unwrap().contains("airpods"));
+        assert!(m["objective"].as_str().unwrap().contains("Crear web"));
         assert_eq!(m["authorized_files"], json!(["**"]));
         assert_eq!(m["assignments"][0]["write_scope"], json!(["**"]));
         assert!(plan.tareas[0].revision_manual);
@@ -210,7 +213,7 @@ mod tests {
         assert_eq!(objetivo.tareas[2].depende_de, ["fase-2"]);
         for (tarea, fase) in objetivo.tareas.iter().zip(fases) {
             assert!(tarea.revision_manual);
-            assert_eq!(tarea.variantes[0].manifiesto["objective"], tarea.criterio);
+            assert_eq!(tarea.variantes[0].manifiesto["objective"], crate::objetivo_texto::componer(&objetivo.titulo, &tarea.criterio));
             assert_eq!(
                 tarea.variantes[0].manifiesto["authorized_files"],
                 json!(fase.archivos)
