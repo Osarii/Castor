@@ -27,10 +27,11 @@ test('171 actualizaciones de Antigravity producen tres pasos y una invocación',
   const spans = traza.instantanea();
   expect(incremental.instantanea()).toEqual(spans);
   expect(spans.map(s => [s.label, s.kind, s.status])).toEqual([
-    ['Supervisor (antigravity)', 'agent', 'ok'], ['Planificó', 'model', 'ok'],
+    ['Invocación del agente', 'agent', 'ok'], ['Planificó', 'model', 'ok'],
     ['Leyó archivo', 'io', 'ok'], ['Respondió', 'model', 'ok'],
   ]);
   expect(spans[3]).toMatchObject({ parentId: spans[0].id, detail: 'Revisé el archivo.', start: 1140, end: 1720 });
+  expect(spans.every(s => s.agente?.nombre === 'Antigravity' && s.agente.rol === 'supervisor')).toBe(true);
   expect(resumenTraza(spans)).toBe('1 lectura');
 });
 
@@ -81,7 +82,8 @@ test('Claude enlaza resultados y eventos de Task y usa la duración informada', 
   expect(pensando).toMatchObject({ label: 'Razonó', parentId: tarea.id });
   expect(read).toMatchObject({ status: 'error', parentId: tarea.id, start: 20, end: 30, detail: 'No se encontró el archivo' });
   expect(read.resumen).toBe('Leyó «src/app.ts»');
-  expect(respuesta).toMatchObject({ label: 'Respondió', parentId: inv.id });
+  expect(respuesta).toMatchObject({ label: 'Respondió', parentId: inv.id, agente: { nombre: 'Claude', rol: 'auditor' } });
+  expect(read.agente).toEqual(respuesta.agente);
 });
 
 test('mezcla títulos, agrupa rachas y diffs, y usa tiempos sintéticos para registros viejos', () => {
@@ -98,9 +100,17 @@ test('mezcla títulos, agrupa rachas y diffs, y usa tiempos sintéticos para reg
   expect(racha.crudo?.length).toBe(2000);
   expect(redactor).toMatchObject({ status: 'running', start: 2, end: 5 });
   expect(mensaje.parentId).toBe(redactor.id);
+  expect(racha.agente).toEqual({ nombre: 'Antigravity', rol: 'supervisor' });
+  expect(mensaje.agente).toEqual({ nombre: 'Claude', rol: 'redactor' });
   expect(parche).toMatchObject({ parentId: supervisor.id, label: 'Editó src/a.ts', detail: '+2 −0' });
   expect(parche.resumen).toBe('Editó «src/a.ts» (+2 −0)');
   expect(parche.attempt).toBeUndefined();
+});
+
+test('un mensaje sin agente conserva sus filas sin etiqueta', () => {
+  const traza = new AcumuladorTraza();
+  traza.agregar([salida(1, 'En espera', 'Registro')]);
+  expect(traza.instantanea().map(span => span.agente)).toEqual([undefined, undefined]);
 });
 
 test('completa el resumen con la salida nueva y conserva el comando para el detalle técnico', () => {

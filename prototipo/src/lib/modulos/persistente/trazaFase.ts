@@ -1,5 +1,5 @@
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
-import { etiquetaInvocacion } from './trazaModelo';
+import { leerAgenteTraza, type AgenteTraza } from './trazaAgente';
 import { leerLlamadas } from './trazaEventos';
 import { recortarDetalle } from './trazaResumen';
 
@@ -12,7 +12,7 @@ export function puedeConsultarActividad(ahora: number, ultimaConsulta: number) {
 
 interface LlamadaFase {
   id: number;
-  etiqueta: string;
+  agente?: AgenteTraza;
   resumen: string;
   crudo?: string;
   inicio?: number;
@@ -36,18 +36,18 @@ interface Invocacion {
 const marca = (valor?: number | null) => typeof valor === 'number' && Number.isFinite(valor) && valor >= 0 ? valor : undefined;
 const duracion = (inicio?: number, fin?: number) =>
   inicio != null && fin != null ? Math.max(0, fin - inicio) : undefined;
-const resumenRol: Record<string, string> = {
+const resumenRol: Record<NonNullable<AgenteTraza['rol']>, string> = {
   supervisor: 'Supervisión de la corrida', redactor: 'Redacción de la consigna',
   ejecutor: 'Ejecución de la fase', auditor: 'Auditoría de la fase',
   verificador: 'Verificación de la fase', planificador: 'Planificación de la fase',
-  implementer: 'Implementación de la fase',
+  implementador: 'Implementación de la fase',
 };
 
 /** Una misión pertenece a una fase. Los intentos del motor se consultan por su propia misión. */
 export class TrazaFase {
   private invocaciones = new Map<string, Invocacion>();
   private recientes: LlamadaFase[] = [];
-  private principales = new Set<string>();
+  private participantes = new Map<string, AgenteTraza>();
   private cantidad = 0;
   private tokens?: number;
   private sinTokens = 0;
@@ -57,7 +57,10 @@ export class TrazaFase {
 
   agregar(pasos: readonly PasoActividadRust[]) {
     for (const paso of pasos) {
-      if (paso.tipo !== 'salida' && paso.tipo !== 'fin') continue;
+      if (paso.tipo !== 'salida' && paso.tipo !== 'fin') {
+        this.registrarAgente(paso.titulo);
+        continue;
+      }
       const ts = marca(paso.ts);
       if (ts != null) {
         if (paso.tipo === 'salida') this.inicio = Math.min(this.inicio ?? ts, ts);
@@ -65,11 +68,9 @@ export class TrazaFase {
       }
       let inv = this.invocaciones.get(paso.titulo);
       if (!inv) {
-        const etiqueta = etiquetaInvocacion(paso.titulo);
-        this.principales.add(etiqueta);
-        const rol = paso.titulo.split(' · ')[1];
-        const resumen = Object.hasOwn(resumenRol, rol) ? resumenRol[rol] : 'Invocación del agente';
-        const llamada = this.nueva(etiqueta, resumen, paso.tipo === 'salida' ? ts : undefined);
+        const agente = this.registrarAgente(paso.titulo);
+        const resumen = agente?.rol ? resumenRol[agente.rol] : 'Invocación del agente';
+        const llamada = this.nueva(agente, resumen, paso.tipo === 'salida' ? ts : undefined);
         inv = { llamada, turnos: 0, subagentes: new Map() };
         this.invocaciones.set(paso.titulo, inv);
       }
@@ -100,11 +101,11 @@ export class TrazaFase {
             llamada.error ||= evento.error;
             break;
           case 'turno-inicio':
-            if (!inv.turno) inv.turno = this.nueva(`${llamada.etiqueta} · turno de modelo`, 'Turno del modelo', ts);
+            if (!inv.turno) inv.turno = this.nueva(llamada.agente, 'Turno del modelo', ts);
             break;
           case 'turno-fin': {
             if (!inv.turno && inv.turnos > 0) break;
-            const turno = inv.turno ?? this.nueva(`${llamada.etiqueta} · turno de modelo`, 'Turno del modelo');
+            const turno = inv.turno ?? this.nueva(llamada.agente, 'Turno del modelo');
             const crudo = recortarDetalle(paso.cuerpo ?? undefined);
             Object.assign(turno, { fin: ts, cerrada: true, duracion: marca(evento.duracion), tokens: evento.tokens, error: evento.error, crudo });
             if (turno.tokens != null) inv.tokensTurnos = (inv.tokensTurnos ?? 0) + turno.tokens;
@@ -124,7 +125,7 @@ export class TrazaFase {
               const anterior = inv.subagentes.keys().next().value;
               if (anterior !== undefined) inv.subagentes.delete(anterior);
             }
-            const subagente = this.nueva(evento.detalle ? `Subagente · ${evento.detalle}` : 'Subagente',
+            const subagente = this.nueva(llamada.agente,
               evento.detalle ? `Delegó una tarea («${evento.detalle}»)` : 'Delegó una tarea', ts);
             subagente.crudo = recortarDetalle(paso.cuerpo ?? undefined);
             inv.subagentes.set(evento.id, subagente);
@@ -155,20 +156,26 @@ export class TrazaFase {
     }
     const observado = duracion(this.inicio, activa && this.inicio != null ? Math.max(this.fin ?? ahora, ahora) : this.fin);
     return {
-      agentes: [...this.principales],
+      agentes: [...this.participantes.values()],
       tokens, tokensParciales,
       duracion: duracionMedida == null ? observado : Math.max(duracionMedida, observado ?? 0),
       omitidas: this.cantidad - this.recientes.length,
       llamadas: this.recientes.map(l => ({
-        id: l.id, etiqueta: l.etiqueta, resumen: l.resumen, crudo: l.crudo, tokens: l.tokens, tokensParciales: l.tokensParciales,
+        id: l.id, agente: l.agente, resumen: l.resumen, crudo: l.crudo, tokens: l.tokens, tokensParciales: l.tokensParciales,
         duracion: l.duracion ?? duracion(l.inicio, enCurso.has(l.id) ? ahora : l.fin),
         estado: l.error ? 'Falló' : l.cerrada ? 'Terminó' : enCurso.has(l.id) ? 'En curso' : 'Sin cierre registrado',
       })),
     };
   }
 
-  private nueva(etiqueta: string, resumen: string, inicio?: number) {
-    const llamada: LlamadaFase = { id: ++this.cantidad, etiqueta, resumen, inicio };
+  private registrarAgente(titulo: string) {
+    const agente = leerAgenteTraza(titulo);
+    if (agente) this.participantes.set(`${agente.nombre}:${agente.rol ?? ''}`, agente);
+    return agente;
+  }
+
+  private nueva(agente: AgenteTraza | undefined, resumen: string, inicio?: number) {
+    const llamada: LlamadaFase = { id: ++this.cantidad, agente, resumen, inicio };
     this.recientes.push(llamada);
     if (this.recientes.length > LIMITE_LLAMADAS_FASE) this.recientes.shift();
     return llamada;

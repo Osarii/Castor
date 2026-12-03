@@ -1,6 +1,6 @@
 import type { SpanTraza } from '$lib/modulos/persistente/trazaModelo';
 
-export const ALTO_FILA = 34;
+export const ALTO_FILA = 40;
 const NICE_TICKS = [50, 100, 250, 500, 1000, 2000, 2500, 5000, 10_000, 15_000, 30_000, 60_000,
   120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000, 7_200_000, 14_400_000, 28_800_000, 86_400_000];
 const formatoTokens = new Intl.NumberFormat('es-CR');

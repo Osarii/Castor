@@ -5,6 +5,9 @@ import { INTERVALO_ACTIVIDAD_MS, LIMITE_LLAMADAS_FASE, TrazaFase, puedeConsultar
 const ejecutor = 'codex · ejecutor';
 const auditor = 'claude · auditor';
 const verificador = 'agy · verificador';
+const codex = { nombre: 'Codex', rol: 'ejecutor' } as const;
+const claude = { nombre: 'Claude', rol: 'auditor' } as const;
+const antigravity = { nombre: 'Antigravity', rol: 'verificador' } as const;
 const paso = (ts: number | undefined, campos: Partial<PasoActividadRust> = {}): PasoActividadRust => ({
   id: String(ts), ts, titulo: ejecutor, tipo: 'salida', en_curso: true, fallo: false, ...campos,
 });
@@ -48,23 +51,37 @@ test('una corrida agrupa ejecutor, auditor y verificador en su fase y filtra lec
   otraFase.agregar([fin(1900, auditor)]);
   const resumen = fase.instantanea(false, 9500);
   expect(resumen).toMatchObject({
-    agentes: ['Ejecutor (codex)', 'Auditor (claude)', 'Verificador (antigravity)'],
+    agentes: [codex, claude, antigravity],
     tokens: 51, tokensParciales: false, duracion: 2800, omitidas: 0,
   });
-  expect(resumen.llamadas.map(({ etiqueta, tokens, duracion }) => [etiqueta, tokens, duracion])).toEqual([
-    ['Ejecutor (codex)', 30, 1300],
-    ['Ejecutor (codex) · turno de modelo', 15, 500],
-    ['Ejecutor (codex) · turno de modelo', 15, 400],
-    ['Auditor (claude)', 15, 480],
-    ['Subagente · Revisar cambios', undefined, 200],
-    ['Verificador (antigravity)', 6, 110],
+  expect(resumen.llamadas.map(({ agente, tokens, duracion }) => [agente, tokens, duracion])).toEqual([
+    [codex, 30, 1300],
+    [codex, 15, 500],
+    [codex, 15, 400],
+    [claude, 15, 480],
+    [claude, undefined, 200],
+    [antigravity, 6, 110],
   ]);
   expect(resumen.llamadas.map(llamada => llamada.resumen)).toEqual([
     'Ejecución de la fase', 'Turno del modelo', 'Turno del modelo',
     'Auditoría de la fase', 'Delegó una tarea («Revisar cambios»)', 'Verificación de la fase',
   ]);
   expect(resumen.llamadas[1].crudo).toContain('"type":"turn.completed"');
-  expect(otraFase.instantanea(false, 9500)).toMatchObject({ agentes: ['Auditor (claude)'], tokens: undefined, duracion: undefined });
+  expect(otraFase.instantanea(false, 9500)).toMatchObject({ agentes: [claude], tokens: undefined, duracion: undefined });
+});
+
+test('resume participaciones de archivos, unifica alias y conserva llamadas sin agente', () => {
+  const fase = new TrazaFase();
+  fase.agregar([
+    paso(1000, { titulo: verificador, tipo: 'archivo' }),
+    fin(2000, 'antigravity · verificador'),
+    fin(2500, 'Registro'),
+    fin(3000, 'claude · supervisor'),
+    fin(3500, auditor),
+  ]);
+  const resumen = fase.instantanea(false, 4000);
+  expect(resumen.agentes).toEqual([antigravity, { nombre: 'Claude', rol: 'supervisor' }, claude]);
+  expect(resumen.llamadas[1].agente).toBeUndefined();
 });
 
 test('preserva tokens parciales, cero medido y llamadas sin hora de inicio', () => {
@@ -116,7 +133,7 @@ test('procesa 100 000 eventos incrementales con una consulta por segundo y un de
   expect(lotes).toBe(100);
   expect(eventosProcesados).toBe(100_000);
   expect(fase.instantanea(false, 110_000)).toMatchObject({
-    agentes: ['Ejecutor (codex)'], tokens: 1500, duracion: 99_500, omitidas: 200 - LIMITE_LLAMADAS_FASE,
+    agentes: [codex], tokens: 1500, duracion: 99_500, omitidas: 200 - LIMITE_LLAMADAS_FASE,
   });
   console.info(`Traza sintética: ${eventosProcesados} eventos en ${totalMs.toFixed(1)} ms, lote máximo ${loteMaxMs.toFixed(1)} ms.`);
 });

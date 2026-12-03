@@ -5,6 +5,7 @@
   import { resumenTraza, type SpanTraza } from '$lib/modulos/persistente/trazaModelo';
   import Icono from './Icono.svelte';
   import DetalleTecnicoTraza from './DetalleTecnicoTraza.svelte';
+  import EtiquetaAgenteTraza from './EtiquetaAgenteTraza.svelte';
   import { ALTO_FILA, formatoDuracion, limitar, marcasTiempo, ordenarFilas, pintarFila, ventanaTraza } from './trazaTiempo';
 
   let { spans, corrida, activa, detenida = false, vacioTexto }: {
@@ -16,7 +17,7 @@
   const filas = $derived(ordenarFilas(spans));
   const total = $derived(spans.reduce((max, s) => Math.max(max, s.end), 0));
   const llamadas = $derived(spans.filter(s => s.parentId).length);
-  const agentes = $derived([...new Set(spans.filter(s => !s.parentId).map(s => s.label))]);
+  const agentes = $derived([...new Set(spans.flatMap(s => s.agente ? [s.agente.nombre] : []))]);
   const resumen = $derived(resumenTraza(spans));
   let anchoEje = $state(600);
   // Una marca cada ~80 px: en columnas angostas se muestran menos para que no se pisen.
@@ -173,7 +174,10 @@
     <header class="cabecera">
       <span class="punto" class:activo={activa} aria-hidden="true"></span>
       <strong title={corrida}>{corrida.slice(0, 12)}</strong>
-      <span class="resumen" title={agentes.join(', ')}>{agentes.length} {agentes.length === 1 ? 'agente' : 'agentes'} · {llamadas} {llamadas === 1 ? 'llamada' : 'llamadas'}</span>
+      <span class="resumen" title={agentes.join(', ') || undefined}>
+        {#if agentes.length}{agentes.length} {agentes.length === 1 ? 'agente' : 'agentes'} · {/if}
+        {llamadas} {llamadas === 1 ? 'llamada' : 'llamadas'}
+      </span>
       {#if resumen !== `${llamadas} ${llamadas === 1 ? 'llamada' : 'llamadas'}`}<span class="resumen acciones">{resumen}</span>{/if}
       <span class="chip" role="status">{detenida ? 'Sondeo detenido' : activa ? 'En vivo' : 'Terminada'}</span>
     </header>
@@ -202,11 +206,14 @@
               data-indice={ventana.desde + i} aria-expanded={seleccionado === span.id}
               aria-controls={seleccionado === span.id ? idDetalle : undefined}
               onclick={(evento) => seleccionar(span, evento)} onkeydown={(evento) => navegarFilas(evento, ventana.desde + i)}>
-              <span class="nombre" title={span.label} style:--nivel={Math.min(nivel, 4)}>
-                {#if nivel}<span aria-hidden="true" class="sangria"></span>{/if}
-                <Icono nombre={iconos[span.kind]} />
-                <span class="ellipses">{span.label}</span>
-                {#if span.attempt && span.attempt > 1}<small class="chip intento" aria-label={`Intento ${span.attempt}`}>×{span.attempt}</small>{/if}
+              <span class="nombre">
+                <span class="accion" title={span.label} style:--nivel={Math.min(nivel, 4)}>
+                  {#if nivel}<span aria-hidden="true" class="sangria"></span>{/if}
+                  <Icono nombre={iconos[span.kind]} />
+                  <span class="ellipses">{span.label}</span>
+                  {#if span.attempt && span.attempt > 1}<small class="chip intento" aria-label={`Intento ${span.attempt}`}>×{span.attempt}</small>{/if}
+                </span>
+                {#if span.agente}<EtiquetaAgenteTraza agente={span.agente} />{/if}
               </span>
               <span class="eje tramo" use:arrastrable={true} aria-hidden="true">
                 <span class="barra" style:left={porcentaje(span.start)} style:width={porcentaje(span.end - span.start)}>
@@ -241,7 +248,10 @@
       {#key detalle.id}
         {@const fila = pintarFila(detalle, detalle.end, true)}
         <section id={idDetalle} class="detalle" aria-label="Detalle de la acción">
-          <strong>{detalle.resumen ?? detalle.label}</strong>
+          <h4>
+            {detalle.resumen ?? detalle.label}
+            {#if detalle.agente}<EtiquetaAgenteTraza agente={detalle.agente} />{/if}
+          </h4>
           <p>{fila.estadoTexto} · {formatoDuracion(detalle.end - detalle.start)} · {detalle.tokens == null ? 'Tokens sin registro' : `${formatoTokens.format(detalle.tokens)} tokens`}</p>
           <DetalleTecnicoTraza comando={detalle.comando} salida={detalle.salida} crudo={detalle.crudo ?? detalle.detail} />
         </section>
@@ -251,7 +261,7 @@
 </div>
 
 <style>
-  .traza{--nombre:clamp(7rem,35%,13rem);--resultado:clamp(5rem,26%,11rem);container-type:inline-size;min-width:0;overflow:hidden;padding:0;background:var(--panel);border:1px solid var(--linea);color:var(--txt)}
+  .traza{--nombre:clamp(9rem,35%,13rem);--resultado:clamp(5rem,26%,11rem);container-type:inline-size;min-width:0;overflow:hidden;padding:0;background:var(--panel);border:1px solid var(--linea);color:var(--txt)}
   .cabecera,.reproductor{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px}
   .cabecera{border-bottom:1px solid var(--linea);font:var(--f-sec) var(--mono)}
   .punto{width:7px;height:7px;border-radius:50%;background:var(--txt2)}
@@ -276,8 +286,9 @@
   .fila{width:100%;height:var(--fila);align-items:center;text-align:left;font:var(--f-sec) var(--mono);color:var(--txt)}
   .fila:hover,.fila.seleccionada{background:var(--hover)}
   .fila[data-estado='queued']{color:var(--txt2)}
-  .nombre,.resultado{position:relative;display:flex;align-items:center;gap:5px;min-width:0}
-  .nombre{height:100%;padding-right:6px;padding-left:calc(var(--nivel) * 11px + 2px)}
+  .accion,.resultado{position:relative;display:flex;align-items:center;gap:5px;min-width:0}
+  .nombre{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:start;gap:2px;min-width:0;padding-inline:2px 6px}
+  .accion{width:100%;padding-left:calc(var(--nivel) * 11px)}
   .sangria{position:absolute;inset:0 auto 0 0;width:calc(var(--nivel) * 11px);background:repeating-linear-gradient(to right,transparent 0 5px,var(--linea2) 5px 6px,transparent 6px 11px)}
   .resultado{justify-content:flex-end;padding-left:7px;color:var(--txt2);font-size:var(--f-micro,.625rem)}
   .nombre :global(.ic),.resultado :global(.ic){flex:none;width:14px;height:14px;color:var(--txt2)}
@@ -303,6 +314,7 @@
   :is(button,.riel):focus-visible{outline:2px solid var(--focus-line);outline-offset:-2px}
   .detalle,.vacio{padding:10px;margin:0;font-size:var(--f-sec)}
   .detalle{border-top:1px solid var(--linea);overflow-wrap:anywhere}
+  .detalle h4{margin:0;font-size:inherit}
   .detalle p{margin:4px 0}
   .solo-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @container (max-width:460px){.acciones,.resultado .ellipses,.marca:nth-of-type(even){display:none}}
