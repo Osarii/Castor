@@ -148,7 +148,7 @@
             {#each resultados as opcion, indice (opcion.id)}
               <article class="aplicacion" style:--orden={indice}>
                 <button class="abrir-aplicacion" data-liquid-glass-control title={opcion.detalle} onclick={() => ejecutar(opcion.abrir)}>
-                  <LiquidGlass class="icono-aplicacion" tint={opcion.tono} interactive controlPadre>
+                  <LiquidGlass class="icono-aplicacion" material="regular" appearance="dark" interactive controlPadre>
                     {#if opcion.logo}<Logo />{:else}<Icono nombre={opcion.icono} />{/if}
                   </LiquidGlass>
                   <span class="nombre-aplicacion">{opcion.titulo}</span>
@@ -213,7 +213,7 @@
   .aplicacion:hover .favorito,.favorito:focus-visible,.favorito.marcado { opacity:1; }
   .favorito:hover { transform:scale(1.12); color:var(--pri-t); }
   .favorito.marcado { color:var(--pri-t); }
-  .abrir-aplicacion :global(.icono-aplicacion) { place-items:center; width:68px; height:68px; padding:15px; color:var(--txt); }
+  .abrir-aplicacion :global(.icono-aplicacion) { place-items:center; width:68px; height:68px; padding:15px; color:#f2f2f4; }
   .abrir-aplicacion :global(.icono-aplicacion .ic) { width:34px; height:34px; stroke-width:2; }
   .abrir-aplicacion :global(.icono-aplicacion .logo) { width:100%; height:100%; border-radius:18px; box-shadow:0 2px 8px #0008; }
   .vacio { align-self:center; justify-self:center; color:var(--txt2); }
