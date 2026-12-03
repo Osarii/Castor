@@ -7,7 +7,6 @@
   import { escritorio, restaurarTrabajo, programarOrganizacion } from './escritorio.svelte';
   import FondoEscritorio from './FondoEscritorio.svelte';
   import { fondo } from './fondos.svelte';
-  import EscritorioVacio from '$lib/modulos/escritorio/EscritorioVacio.svelte';
   import MenuInicio from './MenuInicio.svelte';
   let superficie: HTMLDivElement;
   let area = $state({ ancho:0, alto:0 });
@@ -33,9 +32,6 @@
   <MenuInicio />
   <div class="cuerpo">
     <div class="espacio-ventanas" bind:this={superficie}>
-      {#if escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada)}
-        <EscritorioVacio />
-      {/if}
       {#each escritorio.trabajos as ventana (ventana.id)}
         <TrabajoVentana {ventana} {area} />
       {/each}
