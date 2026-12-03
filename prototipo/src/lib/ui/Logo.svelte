@@ -9,8 +9,8 @@
 </span>
 
 <style>
-  .logo { display:block; width:100%; height:100%; }
-  img { display:block; width:100%; height:100%; object-fit:contain; user-select:none; }
+  .logo { display:block; width:100%; height:100%; overflow:hidden; border-radius:16%; }
+  img { display:block; width:100%; height:100%; object-fit:contain; border-radius:inherit; user-select:none; }
   .claro { display:none; }
   :global(html[data-theme='light']) .oscuro { display:none; }
   :global(html[data-theme='light']) .claro { display:block; }
