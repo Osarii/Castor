@@ -68,6 +68,11 @@ pub fn git_seguro_crudo(cwd: &Path, args: &[&str]) -> Result<String, String> {
 
 /// Ejecuta Git con un índice alternativo para aislar operaciones de staging.
 pub fn git_seguro_crudo_con_indice(cwd: &Path, args: &[&str], indice: Option<&Path>) -> Result<String, String> {
+    git_seguro_bytes_con_indice(cwd, args, indice)
+        .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+pub(crate) fn git_seguro_bytes_con_indice(cwd: &Path, args: &[&str], indice: Option<&Path>) -> Result<Vec<u8>, String> {
     let mut cmd = comando_git_local(cwd);
     cmd.args(args);
     if let Some(indice) = indice {
@@ -82,7 +87,7 @@ pub fn git_seguro_crudo_con_indice(cwd: &Path, args: &[&str], indice: Option<&Pa
         let stderr = String::from_utf8_lossy(&salida.stderr).trim().to_string();
         return Err(format!("ORCH_GIT_FAILED ({}): {stderr}", salida.status));
     }
-    Ok(String::from_utf8_lossy(&salida.stdout).into_owned())
+    Ok(salida.stdout)
 }
 
 /// Valida que un texto sea un SHA hexadecimal de Git de 40 caracteres.

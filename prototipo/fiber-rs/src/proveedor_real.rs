@@ -579,6 +579,17 @@ impl ProveedorMision for ProveedorMisionReal {
         pruebas: &ResultadoPruebasAisladas,
         ciclo: u32,
     ) -> Result<RespuestaAuditor, String> {
+        let mut disponibles = lotes::MAX_LOTES_AUDITOR;
+        self.auditar_con_presupuesto(archivos, pruebas, ciclo, &mut disponibles)
+    }
+
+    fn auditar_con_presupuesto(
+        &self,
+        archivos: &[String],
+        pruebas: &ResultadoPruebasAisladas,
+        ciclo: u32,
+        disponibles: &mut u32,
+    ) -> Result<RespuestaAuditor, String> {
         let resultado = (|| {
         self.verificar_no_cancelado()?;
         let (lotes, archivos_fase) = if let Some(ref base) = self.base_commit {
@@ -587,7 +598,7 @@ impl ProveedorMision for ProveedorMisionReal {
             let diffs = crate::evidence::diff_fase_autorizado(repo, base, &self.authorized_files)
                 .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
             crate::secretos::revisar_archivos(repo, archivos)?;
-            let lotes = match lotes::partir(&diffs) {
+            let lotes = match lotes::partir(&diffs, *disponibles) {
                 Ok(lotes) => lotes,
                 Err(bloqueo) => {
                     *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
@@ -627,12 +638,13 @@ impl ProveedorMision for ProveedorMisionReal {
         let mut extractos = Vec::new();
         for (i, diff_seccion) in lotes.iter().enumerate() {
             self.verificar_no_cancelado()?;
-            let prompt = format!("{}\nAuditoría por archivos: parte {} de {}. Evalúa el diff de esta parte; la lista de archivos corresponde a TODA la fase.",
+            let prompt = format!("{}\nAuditoría por lotes: parte {} de {}. Evalúa el diff de esta parte. La lista de archivos corresponde a toda la fase. Las entradas marcadas «no revisado línea por línea» aportan solo metadatos. Un hunk fragmentado conserva su cabecera original e indica dónde empieza cada fragmento.",
                 prompt_auditor(&self.objetivo_auditoria, &archivos_fase, &self.authorized_files, pruebas, diff_seccion, ciclo), i + 1, lotes.len());
             let mut sol = construir_solicitud_rol(&config_auditor, &agente, RolAgente::Revision, &prompt)?;
             sol.denegadas.push(self.config.worktree.join(".quimera"));
             aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
             sol.timeout_ms = self.timeout_ms;
+            *disponibles -= 1;
             let salida = self.ejecutar_agente(&mut sol, &agente, "auditor")?;
             clasificar_denegacion_auditor(&salida.stdout, &salida.stderr)?;
             if salida.exit_code != 0 {
@@ -647,20 +659,22 @@ impl ProveedorMision for ProveedorMisionReal {
                 .map_err(|e| {
                     let excerpt = sanear_texto(&texto, 2000);
                     *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
-                        audit_findings: vec![], audit_raw_verdict: None, audit_response_excerpt: excerpt.clone(),
+                        audit_findings: combinado.findings.clone(), audit_raw_verdict: None, audit_response_excerpt: excerpt.clone(),
                     });
                     format!("AUDITOR_JSON_INVALID: {e}; respuesta: {excerpt}")
                 })?;
             let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings);
             let findings = sanear_hallazgos(parsed.findings);
             let raw_verdict = sanear_texto(&parsed.verdict, 200);
-            *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
-                audit_findings: findings.clone(), audit_raw_verdict: Some(raw_verdict.clone()),
-                audit_response_excerpt: sanear_texto(&texto, 2000),
-            });
-            let verdict = verdict?;
             extractos.push(sanear_texto(&texto, 2000));
-            lotes::combinar(&mut combinado, RespuestaAuditor { verdict, findings });
+            lotes::combinar(&mut combinado, RespuestaAuditor {
+                verdict: verdict.as_ref().copied().unwrap_or(VeredictoAuditoria::Block), findings,
+            });
+            *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
+                audit_findings: combinado.findings.clone(), audit_raw_verdict: Some(raw_verdict),
+                audit_response_excerpt: extractos.join("\n"),
+            });
+            verdict?;
         }
         *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
             audit_findings: combinado.findings.clone(), audit_raw_verdict: Some(format!("{:?}", combinado.verdict).to_uppercase()),
