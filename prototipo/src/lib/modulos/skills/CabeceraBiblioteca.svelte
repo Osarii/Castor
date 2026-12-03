@@ -2,7 +2,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { NOTA_ALMACENAMIENTO_QUIMERA, type ProyectoDestino } from './instalacionModelo';
 
-  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github';
+  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github' | 'locales';
 
   let {
     seccion,
@@ -45,6 +45,10 @@
     <button type="button" class="b" aria-pressed={seccion === 'empresas'} onclick={() => alCambiarSeccion('empresas')}>
       <Icono nombre="maletin" />
       Por empresa
+    </button>
+    <button type="button" class="b" aria-pressed={seccion === 'locales'} onclick={() => alCambiarSeccion('locales')}>
+      <Icono nombre="descargar" />
+      Skills locales
     </button>
     <button type="button" class="b" aria-pressed={seccion === 'instalados'} onclick={() => alCambiarSeccion('instalados')}>
       <Icono nombre="descargar" />

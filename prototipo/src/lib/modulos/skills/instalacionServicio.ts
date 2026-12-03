@@ -13,6 +13,7 @@ import {
   type RespuestaInstalados,
   type SolicitudAprobacion,
 } from './instalacionModelo';
+import { validarSkillsLocales, type CambioSkillLocal } from './skillsLocalesModelo';
 import { validarEstadoUsoAgentes, type EstadoUsoAgentes } from './usoAgentesModelo';
 
 async function invocarTauri(accion: string, datos: Record<string, unknown>): Promise<unknown> {
@@ -119,7 +120,18 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
     return validarEstadoUsoAgentes(respuesta);
   }
 
+  async function consultarSkillsLocales(proyectoId: string | null, repo: string | null, cambios?: CambioSkillLocal[]) {
+    const proy = proyectoId === null ? null : validarProyectoIdCliente(proyectoId);
+    if (cambios && !proy) throw new Error('Selecciona un proyecto antes de activar skills.');
+    const respuesta = await invocar(cambios ? 'seleccionar_skills_locales' : 'detectar_skills_locales',
+      cambios ? { proyectoId: proy, repo, cambios } : { proyectoId: proy, repo });
+    const datos = validarSkillsLocales(respuesta);
+    if (datos.proyectoId !== proy) throw new Error('La selección pertenece a otro proyecto.');
+    return datos;
+  }
+
   return {
+    consultarSkillsLocales,
     prepararInstalacion,
     aprobarInstalacion,
     descartarPropuesta,

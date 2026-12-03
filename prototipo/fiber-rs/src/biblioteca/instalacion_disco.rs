@@ -47,12 +47,12 @@ pub fn validar_raiz_datos_quimera(data: &Path) -> Result<(), String> {
             }
             Component::Normal(seg) => {
                 if let Some(texto) = seg.to_str() {
-                    if [".claude", ".codex", ".gemini"]
+                    if [".claude", ".codex", ".agents", ".gemini"]
                         .iter()
                         .any(|p| texto.eq_ignore_ascii_case(p))
                     {
                         return Err(
-                            "BIBLIOTECA_DESTINO: Quimera nunca escribe en ~/.claude, ~/.codex ni ~/.gemini."
+                            "BIBLIOTECA_DESTINO: Quimera nunca escribe en ~/.claude, ~/.codex, ~/.agents ni ~/.gemini."
                                 .into(),
                         );
                     }

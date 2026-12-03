@@ -12,6 +12,7 @@
   import ModalActivarReforzado from './ModalActivarReforzado.svelte';
   import ModalAprobacionInstalacion from './ModalAprobacionInstalacion.svelte';
   import ModalAprobacionReforzada from './ModalAprobacionReforzada.svelte';
+  import SkillsLocalesBiblioteca from './SkillsLocalesBiblioteca.svelte';
   import RankingsBiblioteca from './RankingsBiblioteca.svelte';
   import ReforzadosBiblioteca from './ReforzadosBiblioteca.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
@@ -26,7 +27,7 @@
   import { servicioReforzado } from './reforzadoServicio';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
-  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github';
+  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github' | 'locales';
   const enTauri = esEntornoTauri();
 
   let seccion = $state<SeccionPanel>('catalogo');
@@ -59,6 +60,7 @@
   const proyectoActivo = $derived(
     resolverProyectoDestino(listaProyectos, nav.proyecto, seleccionManualId),
   );
+  const repoActivo = $derived(proyectos.lista.find(p => p.id === proyectoActivo?.id)?.repo ?? null);
   const instaladosActuales = $derived(respuestaDelProyecto(respuestaInstalados, proyectoActivo));
   const reforzadosActuales = $derived(respuestaDelProyecto(respuestaReforzados, proyectoActivo));
   const instaladosPorId = $derived(
@@ -282,6 +284,9 @@
     </div>
   {/if}
 
+  <SkillsLocalesBiblioteca proyectoId={proyectoActivo?.id ?? null} repo={repoActivo}
+    visible={seccion === 'locales'} {enTauri} />
+
   {#if seccion === 'catalogo'}
     <CatalogoBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
   {:else if seccion === 'rankings'}
@@ -318,7 +323,7 @@
       alIrACatalogo={() => { seccion = 'catalogo'; }}
       alLimpiarFoco={() => { focoRefId = null; }}
     />
-  {:else}
+  {:else if seccion === 'github'}
     <ExploradorGithub />
   {/if}
 
