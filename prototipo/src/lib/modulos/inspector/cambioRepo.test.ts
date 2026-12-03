@@ -14,6 +14,8 @@ test('cambiar carpeta borra selección e invalida una lectura pendiente de la an
       return { elegir, cambiarRepo(r: string) { repo = r; }, estado: () => ({ ruta, texto, error, cargando, lista }) };`));
   const inspector = crear((v: unknown) => v, (e: () => void) => efectos.push(e), (f: () => void) => f(),
     () => new Promise<string>(r => { resolver = r; }), async () => [], async () => []);
+  expect(fuente).toContain('rutaActiva={ruta}');
+  expect(fuente).toContain("aria-current={c.ruta === ruta ? 'true' : undefined}");
   efectos.forEach(e => e());
   const pendiente = inspector.elegir('archivo.ts', null);
   expect(inspector.estado().ruta).toBe('archivo.ts');
