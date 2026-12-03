@@ -7,6 +7,7 @@
   import { escritorio, restaurarTrabajo, programarOrganizacion } from './escritorio.svelte';
   import FondoEscritorio from './FondoEscritorio.svelte';
   import { fondo } from './fondos.svelte';
+  import EntradaAsistente from '$lib/modulos/asistente/EntradaAsistente.svelte';
   import MenuInicio from './MenuInicio.svelte';
   let superficie: HTMLDivElement;
   let area = $state({ ancho:0, alto:0 });
@@ -30,6 +31,7 @@
 <div class="ventana" class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
   <MenuInicio />
+  <EntradaAsistente soloEscucha />
   <div class="cuerpo">
     <div class="espacio-ventanas" bind:this={superficie}>
       {#each escritorio.trabajos as ventana (ventana.id)}

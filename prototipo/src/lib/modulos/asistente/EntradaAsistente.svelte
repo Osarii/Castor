@@ -8,10 +8,11 @@
   import type { Estado } from '$lib/modulos/asistente/modelo';
   import { tareasVisibles, irTarea, abrirPestanaTarea } from '$lib/estado';
 
+  let { soloEscucha = false }: { soloEscucha?: boolean } = $props();
   let abierto = $state(false), foco = $state(false), visible = $state(false);
   let estado = $state<Estado>('reposo'), texto = $state('Disponible');
   let borrador = $state('');
-  let aviso = $state<Hecho | null>(null), boton: HTMLButtonElement;
+  let aviso = $state<Hecho | null>(null), boton = $state<HTMLButtonElement>();
   let ultimoAviso = 0;
   const anteriores = new Map<string, string>();
   function cerrar() { abierto = false; estado = 'reposo'; texto = 'Disponible'; queueMicrotask(() => boton?.focus()); }
@@ -56,7 +57,8 @@
 
 <svelte:window onkeydown={teclado} />
 <Portal><div class="resplandor" class:encendido={mostrarResplandor(abierto, foco, visible, estado)} aria-hidden="true"></div></Portal>
-<div data-panda data-estado={estado} class="entrada-asistente">
+<div data-panda data-estado={estado} class="entrada-asistente" class:solo-escucha={soloEscucha} aria-hidden={soloEscucha}>
+  {#if !soloEscucha}
   <button bind:this={boton} data-panda-acceso class="acceso" class:oculto={panda.oculto} type="button" aria-label={`Abrir asistente · ${texto}`} aria-expanded={abierto} aria-keyshortcuts="Control+Alt+P Meta+Alt+P" title={`${texto} · Ctrl/⌘ + Alt + P`} onclick={alternar}>
     <span class="orbe"><Panda {estado} /></span>
   </button>
@@ -67,6 +69,7 @@
     <button type="submit" aria-label="Preparar mensaje en el asistente" disabled={abierto || !borrador.trim()} title="Revisar antes de enviar"><Icono nombre="enviar" /></button>
   </form>
   </div>
+  {/if}
   {#if abierto}
     <Portal><div class="globo">
       {#await import('$lib/modulos/asistente/Asistente.svelte')}<p role="status">Abriendo asistente…</p><button onclick={cerrar}>Cerrar</button>{:then modulo}<modulo.default {cerrar} mensajeInicial={borrador} alEstado={(nuevo, etiqueta) => { estado = nuevo; texto = etiqueta; }} />{:catch}<p role="alert">No se pudo abrir el asistente. Cierra y vuelve a abrir.</p><button onclick={cerrar}>Cerrar</button>{/await}
@@ -85,6 +88,7 @@
   @media(prefers-reduced-motion:reduce){.resplandor{transition:none}}
   :global([data-estimulacion='reducida']) .resplandor{transition:none}
   .entrada-asistente{display:flex;align-items:center;gap:10px;min-width:0;color:var(--txt);padding:10px;border:1px solid var(--linea2);border-radius:var(--r-capsula);background:var(--glass-reflejo,none),var(--barra-cristal);box-shadow:var(--sombra-ventana)}
+  .solo-escucha{display:none!important}
   .acceso{display:flex;flex:none;align-items:center;min-height:48px;border-radius:var(--r-control);color:var(--txt);text-align:left}
   .acceso:hover{background:var(--hover)}.orbe{display:block;width:4.5rem;height:4.5rem;flex:none;padding:4px;border:1px solid var(--linea2);border-radius:16px;background:var(--campo)}
   .panel-entrada{display:grid;flex:1;gap:8px;min-width:0}.identidad{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0}.identidad strong{font-size:var(--f-base);line-height:1.2}
