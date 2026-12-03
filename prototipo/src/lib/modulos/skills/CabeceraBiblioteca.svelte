@@ -6,6 +6,7 @@
 
   let {
     seccion,
+    modoComplementos = false,
     listaProyectos,
     proyectoActivo,
     totalInstalados = 0,
@@ -15,6 +16,7 @@
     alSeleccionarProyecto,
   }: {
     seccion: SeccionPanel;
+    modoComplementos?: boolean;
     listaProyectos: ProyectoDestino[];
     proyectoActivo: ProyectoDestino | null;
     totalInstalados?: number;
@@ -27,12 +29,26 @@
 
 <header class="cabecera">
   <div class="intro">
-    <h2>Skills y plugins</h2>
+    <h2>{modoComplementos ? 'Complementos' : 'Skills y plugins'}</h2>
     <p>
-      Explora el catálogo completo, instala skills, agentes y comandos por proyecto, o revisa MCPs
-      y plugins con aprobación reforzada (apagados por defecto y dentro del aislamiento).
+      {modoComplementos
+        ? 'Consulta los MCPs y plugins instalados en este proyecto o explora complementos disponibles para instalar.'
+        : 'Explora el catálogo completo, instala skills, agentes y comandos por proyecto, o revisa MCPs y plugins con aprobación reforzada (apagados por defecto y dentro del aislamiento).'}
     </p>
   </div>
+  {#if modoComplementos}
+    <nav class="modos" aria-label="Complementos instalables e instalados">
+      <button type="button" class="b" aria-pressed={seccion === 'catalogo'} onclick={() => alCambiarSeccion('catalogo')}>
+        <Icono nombre="descargar" />
+        Disponibles
+      </button>
+      <button type="button" class="b" aria-pressed={seccion === 'reforzados'} onclick={() => alCambiarSeccion('reforzados')}>
+        <Icono nombre="herramienta" />
+        Instalados
+        {#if totalReforzados > 0}<span class="cuenta mono">{totalReforzados}</span>{/if}
+      </button>
+    </nav>
+  {:else}
   <nav class="modos" aria-label="Origen de exploración">
     <button type="button" class="b" aria-pressed={seccion === 'catalogo'} onclick={() => alCambiarSeccion('catalogo')}>
       <Icono nombre="libro" />
@@ -69,6 +85,7 @@
       Explorar GitHub
     </button>
   </nav>
+  {/if}
 </header>
 
 <div class="barra-proyecto" class:sin-destino={!proyectoActivo} aria-label="Proyecto destino de instalación">

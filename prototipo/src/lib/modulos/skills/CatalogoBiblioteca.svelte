@@ -22,9 +22,11 @@
   let {
     alIrAGithub,
     contextoInstalacion,
+    soloComplementos = false,
   }: {
     alIrAGithub: () => void;
     contextoInstalacion?: ContextoInstalacionUi;
+    soloComplementos?: boolean;
   } = $props();
 
   const LIMITE_PAGINA = 48;
@@ -152,8 +154,9 @@
   );
 
   const tiposVisibles = $derived([
-    ...tiposPrincipales,
-    ...tiposExtra.filter(t => (respuesta?.conteos[t.id] ?? 0) > 0),
+    ...(soloComplementos
+      ? tiposPrincipales.filter(t => t.id === 'mcps' || t.id === 'plugins')
+      : [...tiposPrincipales, ...tiposExtra.filter(t => (respuesta?.conteos[t.id] ?? 0) > 0)]),
   ]);
 
   const rango = $derived.by(() => {
@@ -164,6 +167,7 @@
   });
 
   onMount(() => {
+    if (soloComplementos) tipo = 'plugins';
     void cargarCatalogo(false, 1);
     return () => {
       ++turnoLista;
@@ -173,7 +177,7 @@
   });
 </script>
 
-<section class="catalogo" aria-label="Catálogo completo de la biblioteca" in:suave={{ soloOpacidad: true }}>
+<section class="catalogo" aria-label={soloComplementos ? 'Complementos disponibles para instalar' : 'Catálogo completo de la biblioteca'} in:suave={{ soloOpacidad: true }}>
   <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
       <p>
@@ -204,11 +208,13 @@
     </div>
   {/if}
 
-  <nav class="tipos" aria-label="Categorías del catálogo">
+  <nav class="tipos" aria-label={soloComplementos ? 'Filtrar complementos disponibles' : 'Categorías del catálogo'}>
+    {#if !soloComplementos}
     <button type="button" class="b chico" aria-pressed={tipo === 'todos'} onclick={() => elegirTipo('todos')}>
       Todos
       {#if respuesta}<span class="cuenta mono">{respuesta.totalCatalogo.toLocaleString('es')}</span>{/if}
     </button>
+    {/if}
     {#each tiposVisibles as t (t.id)}
       {@const totalTipo = respuesta?.conteos[t.id] ?? 0}
       <button type="button" class="b chico" aria-pressed={tipo === t.id} onclick={() => elegirTipo(t.id)}>
