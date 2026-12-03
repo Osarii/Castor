@@ -27,6 +27,8 @@
   import { servicioReforzado } from './reforzadoServicio';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
+  let { modoComplementos = false }: { modoComplementos?: boolean } = $props();
+
   type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github' | 'locales';
   const enTauri = esEntornoTauri();
 
@@ -258,6 +260,7 @@
 
 <section class="panel-skills" aria-label="Skills y plugins" transition:suave|global={{ soloOpacidad: true }}>
   <CabeceraBiblioteca
+    {modoComplementos}
     {seccion}
     {listaProyectos}
     {proyectoActivo}
@@ -288,7 +291,7 @@
     visible={seccion === 'locales'} {enTauri} />
 
   {#if seccion === 'catalogo'}
-    <CatalogoBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
+    <CatalogoBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} soloComplementos={modoComplementos} />
   {:else if seccion === 'rankings'}
     <RankingsBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
   {:else if seccion === 'empresas'}
