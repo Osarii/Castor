@@ -7,12 +7,23 @@
   import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, servicioObjetivos, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
-  import { duracionCorrida, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
+  import { duracionCorrida, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
-  import { alcanceTarea, puedeAmpliarAlcance } from './alcance';
+  import AccionesFase from './AccionesFase.svelte';
+  import { extractoConsigna, type EjecutarAccionFase, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
+  import { alcanceTarea } from './alcance';
   import { faseAbiertaInicial, resumirFases, textoProgreso } from './resumenFases';
+  import { cargarTareas } from '$lib/estado/tareas.svelte';
 
-  let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, ejecutarAccion = (fn) => void fn() }: { objetivo: ObjetivoPersistente; avisos?: string[]; ocupado?: boolean; seguirNavegacion?: boolean; ejecutarAccion?: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
+  let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, gestion, ejecutarAccion, resultado }: {
+    objetivo: ObjetivoPersistente;
+    avisos?: string[];
+    ocupado?: boolean;
+    seguirNavegacion?: boolean;
+    gestion?: GestionFase;
+    ejecutarAccion?: EjecutarAccionFase;
+    resultado?: ResultadoAccion & { fase: string };
+  } = $props();
   const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
   let seccion: HTMLElement;
   let abierta = $state<string | null>(null);
@@ -20,8 +31,10 @@
   let vistas = $state<Record<string, VistaEvidenciaFase>>({});
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
-  let revisionFase = $state<string | null>(null);
-  let vistaVeredicto = $state<Promise<typeof import('$lib/modulos/cerebro/Veredicto.svelte')> | null>(null);
+  let actividadSolicitada = $state<string | null>(null);
+  let actividad: HTMLElement | undefined = $state();
+  let ejecutando = $state(false);
+  let resultadoLocal = $state<typeof resultado>();
   const proyecto = $derived(nav.proyecto ?? '');
   const resumen = $derived(resumirFases(objetivo));
   const progreso = $derived(textoProgreso(resumen, objetivo.tareas.length));
@@ -52,30 +65,30 @@
     boton?.scrollIntoView({ block: 'nearest' });
   }
 
-  function integrar(tareaId: string) {
-    revisionFase = tareaId;
-    vistaVeredicto = import('$lib/modulos/cerebro/Veredicto.svelte');
+  async function verActividad(id: string) {
+    actividadSolicitada = id;
+    await tick();
+    actividad?.focus();
   }
 
   function cerrarRevision(id: string) {
-    revisionFase = null;
     Array.from(seccion?.querySelectorAll<HTMLButtonElement>('[data-fase-id]') ?? [])
       .find(b => b.dataset.faseId === id)?.focus({ preventScroll: true });
   }
 
-  function reejecutar(tareaId: string) {
-    if (!window.confirm(`¿Reejecutar la fase «${tareaId}»? Se descarta el trabajo de su rama, se ejecuta de nuevo sobre la base actual y consume cuota.`)) return;
-    ejecutarAccion(() => servicioObjetivos.reejecutarFase(objetivo.id, tareaId), `Fase «${tareaId}» enviada a reejecutar.`);
-  }
-
-  function ampliar(tareaId: string) {
-    if (!window.confirm('¿Permitir crear y modificar archivos en todo el proyecto? Git, secretos, enlaces y rutas externas siguen protegidos. La tarea seguirá en pausa y requerirá aprobación para ejecutar.')) return;
-    ejecutarAccion(() => servicioObjetivos.ampliarAlcance(objetivo.id, tareaId), 'Alcance ampliado a todo el proyecto.');
-  }
-
-  function cancelar(tareaId: string) {
-    if (!window.confirm(`¿Cancelar la fase en curso «${tareaId}»?`)) return;
-    ejecutarAccion(() => servicioObjetivos.cancelarFase(objetivo.id, tareaId), `Fase «${tareaId}» cancelada.`);
+  async function ejecutar(id: string, fn: () => Promise<unknown>, mensaje?: string) {
+    if (ejecutarAccion) return ejecutarAccion(id, fn, mensaje);
+    if (ejecutando) return;
+    ejecutando = true;
+    resultadoLocal = undefined;
+    try {
+      await fn();
+      await cargarTareas(true);
+      if (mensaje) resultadoLocal = { fase: id, texto: mensaje };
+    } catch (e) {
+      if (esConflictoIntegracion(e)) await cargarTareas(true);
+      resultadoLocal = { fase: id, texto: e instanceof Error ? e.message : String(e), error: true };
+    } finally { ejecutando = false; }
   }
 
   async function cargar(id: string) {
@@ -109,38 +122,60 @@
     {#each objetivo.tareas as tarea, i (tarea.id)}
       {@const fase = resumen.fases[i]}
       {@const ids = [...new Set([...(tarea.historial_misiones ?? []), tarea.mision].filter((id): id is string => !!id))]}
+      {@const { extracto, completa } = extractoConsigna(tarea.criterio ?? '')}
+      {@const aviso = resultado ?? resultadoLocal}
       <li>
         <button type="button" class="fase" data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
           <span class="consigna-fase">
             <strong>Fase {i + 1}</strong>
-            <span class="extracto">{tarea.criterio?.trim() || 'Sin consigna registrada'}</span>
+            <span class="extracto">{extracto || 'Sin consigna registrada'}</span>
           </span>
-          <span class="pil estado-fase {tarea.estado}">{etiquetaEstadoTarea(tarea.estado)}</span>
+          <span class="estados">
+            <span class="pil estado-fase {tarea.estado}">{etiquetaEstadoTarea(tarea.estado)}</span>
+            {#if puedeIntegrarFase(tarea)}<span class="pil por-integrar">Por integrar</span>{/if}
+          </span>
           <span class="indicador"><Icono nombre={abierta === tarea.id ? 'menos' : 'mas'} /></span>
         </button>
         {#if abierta === tarea.id}
           <div class="detalle" in:suave>
-            <p class="consigna-completa"><strong>Se pidió:</strong> {tarea.criterio}</p>
-            <p class="datos-fase">Proveedores registrados: {fase.proveedores} · {fase.cuenta}</p>
-            <p>Escritura: {alcanceTarea(tarea)}</p>
-            {#if objetivo.politica.permisos == null && objetivo.pausado && !objetivo.cancelado && !objetivo.tareas.some(t => t.estado === 'en_curso') && puedeAmpliarAlcance(tarea)}
-              <button type="button" class="b accion-fase" disabled={ocupado} onclick={() => ampliar(tarea.id)}>Permitir todo el proyecto</button>
+            <AccionesFase {objetivo} {tarea} {gestion} ocupado={ocupado || ejecutando}
+              ejecutarAccion={(fn, mensaje) => void ejecutar(tarea.id, fn, mensaje)}
+              resultado={aviso?.fase === tarea.id ? aviso : undefined}
+              alVerCambios={seguirNavegacion && (ids.length || tarea.rama_fase || tarea.integrada_en) ? () => irPestana('diff') : undefined}
+              alVerActividad={() => { if (tarea.mision) void verActividad(tarea.mision); }}
+              alCerrarRevision={() => cerrarRevision(tarea.id)} />
+            <details use:plegable>
+              <summary>{completa ? 'Consigna y condiciones' : 'Condiciones de la fase'}</summary>
+              {#if completa}<p class="consigna-completa">{completa}</p>{/if}
+              <p>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</p>
+              <p>Escritura: {alcanceTarea(tarea)}</p>
+              <p>Intentos usados: {tarea.intentos_agente} de {objetivo.politica.intentos_por_agente} para este agente · {tarea.intentos} de {objetivo.politica.intentos_totales} en total</p>
+              {#if tarea.depende_de?.length}<p>Depende de: {tarea.depende_de.join(', ')}</p>{/if}
+              {#if tarea.revision_manual}<p>Revisión manual activa</p>{/if}
+              {#if tarea.archivos_aceptacion?.length}<p>Aceptación: {tarea.archivos_aceptacion.join(', ')}</p>{/if}
+              {#if tarea.prueba_aceptacion}<p>Prueba de aceptación: <code>{tarea.prueba_aceptacion}</code></p>{/if}
+              {#if tarea.candidato_reversion}
+                <p>Reversión preparada: <code>{tarea.candidato_reversion.commit}</code> · <code>{tarea.candidato_reversion.referencia}</code></p>
+              {/if}
+            </details>
+            {#if actividadSolicitada && ids.includes(actividadSolicitada)}
+              <div class="corrida" tabindex="-1" bind:this={actividad}>
+                {#key actividadSolicitada}
+                  <ActividadEnVivo mision={actividadSolicitada} activa={tarea.estado === 'en_curso' && tarea.mision === actividadSolicitada}
+                    titulo={tarea.estado === 'en_curso' && tarea.mision === actividadSolicitada ? 'Actividad en vivo' : 'Actividad de la corrida'}
+                    criterio={tarea.criterio} promptBase={objetivo.titulo} />
+                {/key}
+              </div>
             {/if}
-            {#if puedeIntegrarFase(tarea)}
-              <button type="button" class="b accion-fase" disabled={ocupado} aria-label={`Integrar fase ${tarea.criterio || tarea.id}`} onclick={() => integrar(tarea.id)}>Integrar fase</button>
-              {#if revisionFase === tarea.id && vistaVeredicto}
-                {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>
-                {:then vista}
-                  {#key `${objetivo.id}:${tarea.id}`}
-                    <vista.default objetivo={objetivo.id} tarea={tarea.id} {ocupado} {ejecutarAccion} cerrar={() => cerrarRevision(tarea.id)} />
-                  {/key}
-                {:catch}<p role="alert">No se pudo abrir la revisión. Pulsa Integrar fase para reintentar.</p>{/await}
-              {/if}
-              {#if puedeReejecutarFase(tarea)}
-                <button type="button" class="b accion-fase" disabled={ocupado} aria-label={`Reejecutar fase ${tarea.criterio || tarea.id}`} onclick={() => reejecutar(tarea.id)}>Reejecutar fase</button>
-              {/if}
-            {:else if puedeCancelarFase(tarea)}
-              <button type="button" class="b accion-fase cancelar-fase" disabled={ocupado} aria-label={`Cancelar fase ${tarea.criterio || tarea.id}`} onclick={() => cancelar(tarea.id)}>Cancelar fase</button>
+            {#if tarea.uso_intentos?.length}
+              <details use:plegable>
+                <summary>Desglose de uso por intento ({tarea.uso_intentos.length})</summary>
+                <ul>{#each tarea.uso_intentos as uso (uso.mision)}
+                  <li>{uso.agente} · {uso.reservadas} invocaciones reservadas
+                    {#if uso.uso_observado} · Duración: {((uso.uso_observado.duracion_ms ?? 0) / 1000).toFixed(1)} s{/if}
+                  </li>
+                {/each}</ul>
+              </details>
             {/if}
             {#each ids as id (id)}
               {@const vista = vistas[id]}
@@ -149,12 +184,12 @@
                 {#if errores[id]}
                   {#if errores[id] === 'No hay evidencia disponible para esta corrida.'}
                     <p role="status">No hay evidencia disponible para esta corrida.</p>
-                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} criterio={tarea.criterio} promptBase={objetivo.titulo} />
+                    {#if id !== actividadSolicitada && !(tarea.estado === 'en_curso' && id === tarea.mision)}
+                      <ActividadEnVivo mision={id} activa={false} titulo="Actividad de la corrida" criterio={tarea.criterio} promptBase={objetivo.titulo} />
+                    {/if}
                   {:else}
                     <p transition:suave|global role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}
-                {:else if tarea.estado === 'en_curso' && !vista}
-                  <ActividadEnVivo mision={id} activa={true} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                 {/if}
                 {#if vista}
                   <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>
@@ -180,6 +215,8 @@
               </article>
             {:else}<p>Esta fase todavía no tiene una corrida Fiber vinculada.</p>{/each}
           </div>
+        {:else if aviso?.fase === tarea.id}
+          <p class="resultado-fase" class:error={aviso.error} role={aviso.error ? 'alert' : 'status'}>{aviso.texto}</p>
         {/if}
       </li>
     {/each}
@@ -201,21 +238,19 @@
   .fase:hover { background:var(--hover); }
   .fase[aria-expanded=true] { background:var(--campo); }
   .consigna-fase { display:grid; gap:2px; min-width:0; font-size:var(--f-base); }
-  .extracto {
-    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2;
-    overflow:hidden; color:var(--txt2);
-  }
+  .extracto { color:var(--txt2); }
   .indicador { color:var(--txt2); display:grid; place-items:center; }
-  .estado-fase { justify-self:start; white-space:normal; }
+  .estados { display:flex; flex-wrap:wrap; gap:6px; }
+  .estados .pil { white-space:normal; }
+  .por-integrar { background:var(--atnf); color:var(--atn); }
   .estado-fase.verificada { background:var(--okf); color:var(--ok); }
   .estado-fase.esperando_aprobacion, .estado-fase.bloqueada, .estado-fase.parcial { background:var(--atnf); color:var(--atn); }
   .estado-fase.en_curso { background:var(--prif); color:var(--pri-t); }
   .estado-fase.fallida { background:var(--rojof); color:var(--rojo); }
   .detalle { min-width:0; padding:4px 12px 12px; font-size:var(--f-sec); user-select:text; }
   .consigna-completa { max-width:75ch; white-space:pre-wrap; }
-  .datos-fase { color:var(--txt2); }
-  .accion-fase { margin:0 0 8px; }
-  .accion-fase.cancelar-fase { color:var(--rojo); }
+  .resultado-fase { margin:8px 12px; color:var(--ok); }
+  .resultado-fase.error { color:var(--rojo); }
   .corrida { border-top:1px solid var(--linea); padding-top:12px; margin-top:12px; }
   .corrida h3 { font-size:0.9375rem; }
   .corrida h4 { margin:20px 0 8px; }

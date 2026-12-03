@@ -28,7 +28,7 @@
           {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir las tareas.</p>{/await}
         {/if}
       </div>
-      {#if nav.proyecto && tareaActual && paso.accion}
+      {#if nav.proyecto && tareaActual && paso.accion && !(nav.pestana === 'fases' && paso.accion === 'diff')}
         <div class="app-next" role="region" aria-label="Siguiente paso"><span class="pil {tareaActual?.estado ?? 'dormida'}">{paso.titulo}</span><p>{paso.texto}</p><button class="b" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
       {/if}
       </main>
