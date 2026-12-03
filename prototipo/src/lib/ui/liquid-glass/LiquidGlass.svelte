@@ -216,6 +216,9 @@
   }
 
   .lig-reflejo { background: color-mix(in srgb, var(--lg-tint, white) 55%, white); }
+  /* Vidrio oscuro: sin aro ni destello blancos, solo el cuerpo empañado. */
+  .liquid-glass[data-appearance='dark'] > .lig-aro,
+  .liquid-glass[data-appearance='dark'] > .lig-brillo { display: none; }
   .lig-contenido { position: relative; display: grid; place-self: stretch; place-items: inherit; min-width: 0; }
   .liquid-glass[data-solid] > .lig-lente { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .liquid-glass[data-solid] > .lig-tinte, .liquid-glass[data-solid] > .lig-brillo { display: none; }
