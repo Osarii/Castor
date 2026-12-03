@@ -4,6 +4,7 @@
   import { sondear } from '$lib/util/sondeo';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleTecnicoTraza from '$lib/ui/DetalleTecnicoTraza.svelte';
+  import EtiquetaAgenteTraza from '$lib/ui/EtiquetaAgenteTraza.svelte';
   import TrazaAgente from '$lib/ui/TrazaAgente.svelte';
   import { formatoDuracion } from '$lib/ui/trazaTiempo';
   import { INTERVALO_ACTIVIDAD_MS, TrazaFase, puedeConsultarActividad } from './trazaFase';
@@ -268,7 +269,7 @@
     </div>
   {/if}
 
-  {#if traza && traza.agentes.length}
+  {#if traza && (traza.llamadas.length || traza.agentes.length)}
     <details class="traza-fase" use:plegable bind:open={faseAbierta}>
       <summary>
         <span class="fase-fila">
@@ -278,7 +279,14 @@
             <span>{traza.duracion == null ? 'Duración sin registro' : formatoDuracion(traza.duracion)}</span>
           </span>
           <span>{textoTokens(traza.tokens, traza.tokensParciales)}</span>
-          <span class="agentes">{#if intento}Intento {intento} · {/if}{traza.agentes.join(' · ')}</span>
+          {#if intento || traza.agentes.length}
+            <span class="agentes">
+              {#if intento}<span>Intento {intento}</span>{/if}
+              {#each traza.agentes as agente (`${agente.nombre}:${agente.rol ?? ''}`)}
+                <EtiquetaAgenteTraza {agente} />
+              {/each}
+            </span>
+          {/if}
         </span>
       </summary>
       {#if faseAbierta}
@@ -287,7 +295,10 @@
         <ul role="list">
           {#each traza.llamadas as llamada (llamada.id)}
             <li>
-              <strong>{llamada.resumen} <small>{llamada.etiqueta}</small></strong>
+              <strong>
+                {llamada.resumen}
+                {#if llamada.agente}<EtiquetaAgenteTraza agente={llamada.agente} />{/if}
+              </strong>
               <span>{llamada.duracion == null ? 'Duración sin registro' : formatoDuracion(llamada.duracion)}</span>
               <span>{textoTokens(llamada.tokens, llamada.tokensParciales)}</span>
               <span>{llamada.estado}</span>
@@ -456,7 +467,7 @@
   .tiempo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .barra { flex: 1 1 2rem; height: 8px; border-radius: var(--r-capsula); background: var(--linea2); }
   .barra.medida { background: var(--pri); }
-  .agentes { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .agentes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .tiempo, .agentes, .llamadas, .traza-vacia { color: var(--txt2); font-size: var(--f-sec); }
   .llamadas { border-top: 1px solid var(--linea); padding: 10px 12px; }
   .llamadas h4, .traza-vacia { margin: 0; }

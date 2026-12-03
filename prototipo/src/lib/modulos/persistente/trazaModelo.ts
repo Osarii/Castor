@@ -1,10 +1,12 @@
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
+import { leerAgenteTraza, type AgenteTraza } from './trazaAgente';
 import { breve, comandoLimpio, etiquetaComando, leerEventos, rutaCorta, type EventoTraza } from './trazaEventos';
 import { recortarDetalle as crudo, resumenArchivo, resumenComando } from './trazaResumen';
 
 export interface SpanTraza {
   id: string;
   label: string;
+  agente?: AgenteTraza;
   start: number;
   end: number;
   kind: 'agent' | 'model' | 'tool' | 'io';
@@ -21,6 +23,7 @@ export interface SpanTraza {
 
 interface Invocacion {
   id: string;
+  agente?: AgenteTraza;
   claves: Map<string, string>;
   pendientes: Set<string>;
   transitorio?: string;
@@ -29,15 +32,6 @@ interface Invocacion {
   duracion?: number;
 }
 
-const roles: Record<string, string> = {
-  supervisor: 'Supervisor', redactor: 'Redactor', ejecutor: 'Ejecutor', auditor: 'Auditor',
-  verificador: 'Verificador', planificador: 'Planificador', implementer: 'Implementador',
-};
-export function etiquetaInvocacion(titulo: string) {
-  const [agente, rol] = titulo.split(' · ');
-  return rol && Object.hasOwn(roles, rol) ? `${roles[rol]} (${agente === 'agy' ? 'antigravity' : agente})`
-    : titulo || 'Agente';
-}
 export class AcumuladorTraza {
   private spans = new Map<string, SpanTraza>();
   private invocaciones = new Map<string, Invocacion>();
@@ -95,8 +89,10 @@ export class AcumuladorTraza {
   private invocacion(titulo: string) {
     let inv = this.invocaciones.get(titulo);
     if (inv) return inv;
-    const id = this.crear({ label: etiquetaInvocacion(titulo), kind: 'agent', status: 'running' }, this.inicioPorTitulo.get(titulo));
-    inv = { id, claves: new Map(), pendientes: new Set(), ultimaHerramienta: new Map() };
+    const agente = leerAgenteTraza(titulo);
+    const label = agente ? 'Invocación del agente' : titulo || 'Invocación';
+    const id = this.crear({ label, agente, kind: 'agent', status: 'running' }, this.inicioPorTitulo.get(titulo));
+    inv = { id, agente, claves: new Map(), pendientes: new Set(), ultimaHerramienta: new Map() };
     this.invocaciones.set(titulo, inv);
     this.abiertos.add(id);
     return inv;
@@ -174,7 +170,7 @@ export class AcumuladorTraza {
     if (!inv.racha) {
       this.transitorio(inv);
       const primera = breve(cuerpo.split('\n')[0]);
-      const id = this.crear({ parentId: inv.id, label: '', kind: 'io', status: 'running',
+      const id = this.crear({ parentId: inv.id, agente: inv.agente, label: '', kind: 'io', status: 'running',
         detail: primera && /^[{\[]/.test(primera) ? 'Salida parcial' : primera });
       inv.racha = { id, lineas: 0 };
       inv.transitorio = id;
@@ -219,7 +215,7 @@ export class AcumuladorTraza {
       const ultima = registraHerramienta ? inv.ultimaHerramienta.get(parentId) : undefined;
       const previa = ultima && ultima.firma === firma ? this.spans.get(ultima.id) : undefined;
       const attempt = previa?.status === 'error' ? (previa.attempt ?? 1) + 1 : undefined;
-      id = this.crear({ parentId, kind: evento.kind, label: evento.label, status: evento.estado, attempt });
+      id = this.crear({ parentId, agente: inv.agente, kind: evento.kind, label: evento.label, status: evento.estado, attempt });
       inv.claves.set(evento.clave, id);
       if (registraHerramienta) inv.ultimaHerramienta.set(parentId, { id, firma });
     }
