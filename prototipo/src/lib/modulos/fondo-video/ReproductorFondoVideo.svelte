@@ -4,14 +4,12 @@
   import { cerrarVideoFondo, iniciarVideoFondo, videoFondo } from './estado.svelte';
   import { pausarReproductor } from './modelo';
   import { getContext } from 'svelte';
-  import { escritorio } from '$lib/shell/escritorio.svelte';
   const ventanaVisible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
   let documentoVisible = $state(true);
   let elemento = $state<HTMLVideoElement>();
   let fallo = $state(false);
   let listo = $state(false);
-  const minimizado = $derived(escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada));
-  const pausado = $derived(pausarReproductor({ documentoVisible, ventanaVisible: ventanaVisible() && !minimizado, movimientoReducido: movimientoReducido() }));
+  const pausado = $derived(pausarReproductor({ documentoVisible, ventanaVisible: ventanaVisible(), movimientoReducido: movimientoReducido() }));
 
   onMount(() => {
     void iniciarVideoFondo();
