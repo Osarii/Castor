@@ -185,10 +185,10 @@
   .aplicacion:hover .favorito,.favorito:focus-visible,.favorito.marcado { opacity:1; }
   .favorito:hover { transform:scale(1.12); color:var(--pri-t); }
   .favorito.marcado { color:var(--pri-t); }
-  .icono-aplicacion { position:relative; isolation:isolate; display:grid; place-items:center; width:68px; height:68px; padding:15px; overflow:hidden; border:1px solid color-mix(in srgb,var(--tono) 34%,white); border-radius:23px; background:linear-gradient(145deg,color-mix(in srgb,white 67%,var(--tono) 15%),color-mix(in srgb,var(--tono) 24%,transparent) 48%,color-mix(in srgb,var(--panel) 52%,transparent)); color:var(--txt); backdrop-filter:blur(18px) saturate(1.45); box-shadow:inset 0 1px 2px #ffffffa8,inset 0 -9px 18px color-mix(in srgb,var(--tono) 18%,transparent),0 10px 24px #0002; }
-  .icono-aplicacion::before { content:''; position:absolute; inset:0 0 48%; z-index:-1; border-radius:inherit; background:linear-gradient(#ffffff78,transparent); pointer-events:none; }
-  .icono-aplicacion :global(.ic) { width:34px; height:34px; stroke-width:1.7; }
-  .icono-aplicacion :global(.logo) { width:100%; height:100%; border-radius:50%; box-shadow:0 2px 8px #0003; }
+  .icono-aplicacion { position:relative; isolation:isolate; display:grid; place-items:center; width:68px; height:68px; padding:15px; overflow:hidden; border:1px solid #ffffff75; border-radius:23px; background:radial-gradient(ellipse at 28% 5%,#ffffff38,transparent 38%),linear-gradient(145deg,#424750a8,#15181ddd 50%,#30353dcc),color-mix(in srgb,var(--tono) 13%,#101216); color:#f4f7fb; backdrop-filter:blur(18px) saturate(1.2); box-shadow:inset 0 1px 2px #ffffffa8,inset 0 -9px 18px #0009,0 10px 24px #0005; }
+  .icono-aplicacion::before { content:''; position:absolute; inset:0 0 46%; z-index:2; border-radius:inherit; background:linear-gradient(#ffffff3b,transparent); pointer-events:none; }
+  .icono-aplicacion :global(.ic) { width:34px; height:34px; color:#f5f8fc; stroke-width:2; filter:drop-shadow(0 1px 2px #0009); }
+  .icono-aplicacion :global(.logo) { width:100%; height:100%; border-radius:18px; box-shadow:0 2px 8px #0008; }
   .icono-aplicacion :global(.logo img) { border-radius:inherit; }
   .vacio { align-self:center; justify-self:center; color:var(--txt2); }
   footer { display:flex; align-items:center; justify-content:center; gap:10px; padding-top:6px; color:var(--txt2); font-size:var(--f-sec); }
@@ -199,7 +199,7 @@
   @keyframes icono-aparece { from { opacity:0; transform:scale(.76) translateY(10px); } to { opacity:1; transform:scale(1) translateY(0); } }
   @media(prefers-reduced-motion:reduce) { .boton-launchpad,.abrir-aplicacion,.favorito { transition:none; }.launchpad,.aplicacion { animation:none; } }
   @media(max-width:850px) { .rejilla { grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px 8px; }.launchpad-fondo { padding:20px; } }
-  @media(max-width:620px) { .launchpad-shell { left:10px; bottom:10px; }.boton-launchpad { width:46px; height:46px; }.launchpad-fondo { padding:16px; }.launchpad { gap:14px; }.rejilla { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 4px; }.icono-aplicacion { width:58px; height:58px; padding:12px; border-radius:20px; }.icono-aplicacion :global(.ic) { width:30px; height:30px; }.aplicacion { border-radius:18px; }header { align-items:flex-start; flex-direction:column; gap:12px; }.controles { align-items:stretch; flex-direction:column; width:100%; gap:8px; }.busqueda { width:100%; }.ordenar { justify-content:space-between; }.ordenar select { flex:1; max-width:none; } }
+  @media(max-width:620px) { .launchpad-shell { left:10px; bottom:10px; }.boton-launchpad { width:46px; height:46px; }.launchpad-fondo { padding:16px; }.launchpad { gap:14px; }.rejilla { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 4px; }.icono-aplicacion { width:58px; height:58px; padding:12px; border-radius:20px; }.icono-aplicacion :global(.ic) { width:30px; height:30px; }.icono-aplicacion :global(.logo) { border-radius:15px; }.aplicacion { border-radius:18px; }header { align-items:flex-start; flex-direction:column; gap:12px; }.controles { align-items:stretch; flex-direction:column; width:100%; gap:8px; }.busqueda { width:100%; }.ordenar { justify-content:space-between; }.ordenar select { flex:1; max-width:none; } }
   @media(hover:none) { .favorito { opacity:.85; } }
   @media(max-width:390px) { .rejilla { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 </style>
