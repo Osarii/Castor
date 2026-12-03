@@ -43,6 +43,7 @@ pub struct Tarea {
 pub struct ResultadoTarea { pub tarea_id: String, pub paso: bool, pub resumen: String, pub hallazgos: Vec<Hallazgo> }
 
 pub trait Modulo {
+    fn aportes_juntos(&self, _t: &Tarea) -> Option<(Vec<BloqueContexto>, Vec<ArchivoAportado>)> { None }
     fn contexto(&self, _t: &Tarea) -> Vec<BloqueContexto> { vec![] }
     fn comprobar(&self, _t: &Tarea) -> Vec<Hallazgo> { vec![] }
     fn al_terminar(&self, _t: &Tarea, _r: &ResultadoTarea) {}

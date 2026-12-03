@@ -36,6 +36,7 @@ export type EstadoUsoAgentes = {
   agentesSoportados: AgenteSoportadoUso[];
   reglas: string[];
   pendientePruebaReal: boolean;
+  skillsLocalesActivas?: number;
   reforzadosActivos?: number;
   servidoresMcpActivos?: number;
   agentesMcp?: CompatibilidadAgenteReforzado[];

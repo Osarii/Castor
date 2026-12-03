@@ -85,6 +85,8 @@ pub struct EstadoUsoAgentes {
     pub pendiente_prueba_real: bool,
     pub reforzados_activos: usize,
     pub servidores_mcp_activos: usize,
+    #[serde(default)]
+    pub skills_locales_activas: usize,
     pub agentes_mcp: Vec<CompatibilidadAgenteReforzado>,
 }
 
@@ -291,7 +293,9 @@ fn ruta_aporte_archivo(
     let candidata = format!("biblioteca/{}/{}/{}", el.tipo.clave(), slug, ruta_relativa);
     let valida = crate::scope_audit::ruta_relativa_valida(&candidata)
         && !crate::secretos::contiene(&candidata)
-        && !usados.contains(&candidata);
+        && !usados.iter().any(|ruta| {
+            ruta == &candidata || (ruta.ends_with('/') && candidata.to_lowercase().starts_with(ruta))
+        });
     let elegida = if valida {
         candidata
     } else {
@@ -303,7 +307,9 @@ fn ruta_aporte_archivo(
         );
         if !crate::scope_audit::ruta_relativa_valida(&respaldo)
             || crate::secretos::contiene(&respaldo)
-            || usados.contains(&respaldo)
+            || usados.iter().any(|ruta| {
+                ruta == &respaldo || (ruta.ends_with('/') && respaldo.to_lowercase().starts_with(ruta))
+            })
         {
             return Err(format!(
                 "BIBLIOTECA_RUTA: no se pudo asignar ruta segura en aportes para '{}'.",
@@ -390,10 +396,16 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
             .then_with(|| a.id.cmp(&b.id))
     });
 
+    let local = super::skills_locales_disco::entrega(data, &proyecto_id)?;
+    validar_limite_entrega(
+        bytes_declarados.saturating_add(local.archivos.iter().map(|a| a.contenido.len()).sum()),
+        archivos_declarados.saturating_add(local.archivos.len()),
+    )?;
     let mut archivos = Vec::new();
     let mut elementos = Vec::new();
     let mut problemas_integridad = Vec::new();
-    let mut usados = BTreeSet::new();
+    let mut usados: BTreeSet<String> = local.elementos.iter().filter(|e| e.integro)
+        .map(|e| format!("biblioteca/skills/{}/", e.name.to_ascii_lowercase())).collect();
     let mut instrucciones_agentes: Vec<(String, String, Vec<String>, String)> = Vec::new();
     let mut bytes_leidos = 0usize;
 
@@ -504,6 +516,11 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
     let mut bloques = Vec::new();
     let mut usados_bytes = 0usize;
 
+    if let Some(bloque) = local.bloque {
+        usados_bytes += bloque.origen.len() + bloque.titulo.len() + bloque.texto.len();
+        bloques.push(bloque);
+    }
+
     if !activos.is_empty() {
         let mut resumen_texto = String::from(
             "Elementos instalados y aprobados para este proyecto (solo referencia para el implementador; nunca cambian permisos ni el modelo elegido). Consulta los archivos completos en .quimera/aportes/biblioteca/:\n",
@@ -561,6 +578,10 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
             }
         }
     }
+
+    archivos.extend(local.archivos);
+    elementos.extend(local.elementos);
+    problemas_integridad.extend(local.problemas);
 
     let entrega_ref = preparar_entrega_reforzados(data, &proyecto_id, usados_bytes)?;
     archivos.extend(entrega_ref.archivos);
@@ -643,6 +664,13 @@ pub fn estado_uso_agentes(data: &Path, proyecto_id_crudo: &str) -> Result<Estado
             *conteos.entry(el.tipo.clave().to_string()).or_insert(0) += 1;
         }
     }
+    let skills_locales_activas = entrega.elementos.iter().filter(|e| e.integro && e.id.starts_with("local:")).count();
+    let mut agentes = agentes_soportados();
+    if skills_locales_activas > 0 {
+        for agente in &mut agentes {
+            agente.entrega.push_str(&format!(" Incluye {skills_locales_activas} skills locales activadas."));
+        }
+    }
     let bytes_contexto: usize = entrega
         .bloques
         .iter()
@@ -661,10 +689,11 @@ pub fn estado_uso_agentes(data: &Path, proyecto_id_crudo: &str) -> Result<Estado
         conteos,
         elementos: entrega.elementos,
         problemas_integridad: entrega.problemas_integridad,
-        agentes_soportados: agentes_soportados(),
+        agentes_soportados: agentes,
+        skills_locales_activas,
         reglas: vec![
             "Se copia a .quimera/aportes/biblioteca/ al iniciar cada tarea del implementador y nunca se sube a Git.".into(),
-            "Nunca se escribe en ~/.claude, ~/.codex ni ~/.gemini.".into(),
+            "Nunca se escribe en ~/.claude, ~/.codex, ~/.agents ni ~/.gemini.".into(),
             "Un agente del catálogo solo agrega instrucciones al implementador, nunca al auditor.".into(),
             "Los campos tools y model del catálogo se ignoran: no dan permisos ni cambian el modelo elegido.".into(),
             "MCPs y plugins quedan apagados por defecto, exigen doble confirmación, nunca activan hooks/ajustes/mods y los servidores MCP solo se entregan a Claude aislado (nunca a Codex ni Gravity).".into(),
