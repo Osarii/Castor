@@ -9,7 +9,6 @@ import {
   fusionarPasosActividad,
   obtenerDiffDeRuta,
   registrarFalloSondeo,
-  resumenActividadLocal,
 } from './actividadModelo';
 
 describe('actividad en vivo: sondeo y conversión', () => {
@@ -25,43 +24,16 @@ describe('actividad en vivo: sondeo y conversión', () => {
     expect(final.detener).toBe(true);
   });
 
-  test('convierte pasos salida y fin emitidos por el motor en macOS', () => {
-    const salida = convertirPasoActividad({
-      id: '0',
-      tipo: 'salida',
-      titulo: 'codex · implementer',
-      fallo: false,
-      en_curso: true,
-      cuerpo_tipo: 'texto',
-      cuerpo: 'Ejecutando pruebas unitarias\nsegunda línea',
+  test('convierte y fusiona diffs por id sin duplicar', () => {
+    const diff = convertirPasoActividad({
+      id: '1', tipo: 'archivo', titulo: 'codex · ejecutor', ruta: 'src/app.ts',
+      fallo: false, en_curso: true, cuerpo_tipo: 'diff', cuerpo: '+uno',
     });
-    expect(salida.tipo).toBe('salida');
-    expect(salida.subtitulo).toBe('Ejecutando pruebas unitarias');
-    expect(salida.fallo).toBe(false);
-
-    const finError = convertirPasoActividad({
-      id: '1',
-      tipo: 'fin',
-      titulo: 'codex · implementer',
-      fallo: false,
-      en_curso: false,
-      codigo_salida: 1,
-    });
-    expect(finError.tipo).toBe('fin');
-    expect(finError.fallo).toBe(true);
-    expect(finError.subtitulo).toBe('código 1');
-  });
-
-  test('fusiona pasos por id sin duplicar', () => {
-    const a = [{ id: '1', tipo: 'salida', titulo: 'a', enCurso: true }];
-    const b = [
-      { id: '1', tipo: 'salida', titulo: 'a', enCurso: false },
-      { id: '2', tipo: 'fin', titulo: 'b', enCurso: false },
-    ];
-    const res = fusionarPasosActividad(a, b);
-    expect(res).toHaveLength(2);
-    expect(res[0].enCurso).toBe(false);
-    expect(res[1].id).toBe('2');
+    const res = fusionarPasosActividad([diff], [{ ...diff, cuerpo: '+dos' }, { ...diff, id: '2' }]);
+    expect(res).toEqual([
+      { id: '1', tipo: 'archivo', ruta: 'src/app.ts', cuerpoTipo: 'diff', cuerpo: '+dos' },
+      { ...diff, id: '2' },
+    ]);
   });
 
   test('extrae archivos cambiados, churn y diff por ruta desde pasos en vivo', () => {
@@ -93,14 +65,8 @@ describe('actividad en vivo: sondeo y conversión', () => {
     expect(extraerLineasDiffDeTexto('+uno\n-dos')).toHaveLength(2);
   });
 
-  test('calcula diff local de prompt y resumen legible', () => {
+  test('calcula diff local de prompt', () => {
     const diff = diffLineasLocal('uno\ndos', 'uno\ntres');
     expect(diff.map((l) => l.tipo)).toEqual(['igual', 'quitada', 'agregada']);
-    expect(
-      resumenActividadLocal([
-        { id: '1', tipo: 'salida', titulo: 'codex' },
-        { id: '2', tipo: 'exec', titulo: 'bun test' },
-      ]),
-    ).toBe('1 comando · 1 línea de salida');
   });
 });

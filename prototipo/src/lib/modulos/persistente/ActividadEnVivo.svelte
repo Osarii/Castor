@@ -3,15 +3,13 @@
   import { getContext, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
   import Icono from '$lib/ui/Icono.svelte';
-  import LineaActividad from '$lib/ui/LineaActividad.svelte';
+  import TrazaAgente from '$lib/ui/TrazaAgente.svelte';
+  import { AcumuladorTraza, type SpanTraza } from './trazaModelo';
   import ArchivosCambiados from '$lib/ui/ArchivosCambiados.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
   import {
     diffLineas,
-    resumenActividad,
-    type GrupoActividad,
     type LineaDiff,
-    type PasoActividadResumen,
     type PasoLineaActividad,
   } from '$lib/servicios/vistaCambios';
   import { actividadCorrida, convertirPasoActividad } from '$lib/servicios/vistaFases';
@@ -22,7 +20,6 @@
     fusionarPasosActividad,
     obtenerDiffDeRuta,
     registrarFalloSondeo,
-    resumenActividadLocal,
   } from './actividadModelo';
 
   let {
@@ -40,7 +37,7 @@
   } = $props();
 
   let pasos = $state<PasoLineaActividad[]>([]);
-  let resumen = $state('Actividad en curso');
+  let spans = $state.raw<SpanTraza[]>([]);
   let sondeoDetenido = $state(false);
   let errorSondeo = $state<string | null>(null);
   let reintento = $state(0);
@@ -91,48 +88,33 @@
     const idMision = mision.trim();
     void reintento;
     pasos = [];
-    resumen = 'Actividad en curso';
+    spans = [];
     sondeoDetenido = false;
     errorSondeo = null;
-    if (!idMision || !activa) return;
+    if (!idMision) return;
+    const traza = new AcumuladorTraza();
 
     let cancelado = false;
-    let consultando = false;
+    let enVuelo: Promise<void> | undefined;
     let desde = 0;
     let fallosConsecutivos = 0;
 
     let detenerSondeo = () => {};
 
     async function consultar() {
-      if (cancelado || consultando || sondeoDetenido) return;
+      if (cancelado || sondeoDetenido) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      consultando = true;
       try {
         const res = await actividadCorrida(idMision, desde);
         if (cancelado) return;
         fallosConsecutivos = 0;
         errorSondeo = null;
         if (Array.isArray(res?.pasos) && res.pasos.length > 0) {
-          const convertidos = res.pasos.map(convertirPasoActividad);
-          const actualizados = fusionarPasosActividad(pasos, convertidos);
-          pasos = actualizados;
-          desde = typeof res.total === 'number' ? res.total : actualizados.length;
-
-          const paraResumen: PasoActividadResumen[] = actualizados.map((p) => ({
-            tipo: p.tipo,
-            ruta: p.ruta ?? null,
-            fallo: Boolean(p.fallo),
-          }));
-          try {
-            const texto = await resumenActividad(paraResumen);
-            if (!cancelado) {
-              resumen = texto && texto !== 'sin actividad' ? texto : resumenActividadLocal(actualizados);
-            }
-          } catch {
-            if (!cancelado) {
-              resumen = resumenActividadLocal(actualizados);
-            }
-          }
+          traza.agregar(res.pasos);
+          spans = traza.instantanea();
+          const convertidos = res.pasos.filter(p => p.tipo !== 'salida').map(convertirPasoActividad);
+          if (convertidos.length) pasos = fusionarPasosActividad(pasos, convertidos);
+          desde = typeof res.total === 'number' ? res.total : desde + res.pasos.length;
         }
       } catch (err) {
         if (cancelado) return;
@@ -143,14 +125,21 @@
           errorSondeo = err instanceof Error ? err.message : String(err);
           detenerSondeo();
         }
-      } finally {
-        consultando = false;
       }
+    }
+
+    function consultarUnaVez() {
+      return enVuelo ??= consultar().finally(() => { enVuelo = undefined; });
     }
 
     $effect(() => {
       if (!ventanaVisible()) return;
-      detenerSondeo = untrack(() => sondear(consultar, 2000));
+      if (!activa) {
+        let vigente = true;
+        void Promise.resolve(enVuelo).then(() => { if (vigente) return consultarUnaVez(); });
+        return () => { vigente = false; };
+      }
+      detenerSondeo = untrack(() => sondear(consultarUnaVez, 2000));
       return detenerSondeo;
     });
     return () => {
@@ -158,20 +147,6 @@
       detenerSondeo();
     };
   });
-
-  const grupos = $derived<GrupoActividad[]>(
-    pasos.length === 0
-      ? []
-      : [
-          {
-            id: `vivo-${mision}`,
-            etiqueta: activa && !sondeoDetenido ? 'En vivo' : 'Registro',
-            resumen,
-            pasos,
-            abiertoInicial: true,
-          },
-        ],
-  );
 
   const vacioTexto = $derived.by(() => {
     if (!mision.trim()) {
@@ -240,7 +215,9 @@
     </div>
   {/if}
 
-  <LineaActividad {grupos} {titulo} {vacioTexto} />
+  {#key `${mision}:${reintento}`}
+    <TrazaAgente {spans} corrida={mision} activa={activa && !sondeoDetenido} detenida={sondeoDetenido} {vacioTexto} />
+  {/key}
 
   <div class="vivo-panel-cambios">
     <ArchivosCambiados
