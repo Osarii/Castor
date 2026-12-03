@@ -7,6 +7,9 @@
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import Portal from '$lib/ui/Portal.svelte';
+  import LiquidGlass from '$lib/ui/liquid-glass/LiquidGlass.svelte';
+  import BotonVidrio from '$lib/ui/liquid-glass/BotonVidrio.svelte';
+  import { duracionAccesible } from '$lib/estado/accesibilidad.svelte';
   import type { NombreIcono } from '$lib/iconos';
 
   type Opcion = { id: string; titulo: string; detalle: string; icono: NombreIcono; buscar: string; tono: string; abrir: () => void; logo?: boolean };
@@ -26,7 +29,7 @@
   let favoritos = $state(leerFavoritos());
   let raiz: HTMLDivElement;
   let superficie = $state<HTMLDialogElement>();
-  let boton: HTMLButtonElement;
+  let boton = $state<HTMLButtonElement>();
   let campo = $state<HTMLInputElement>();
   let botonSalir = $state<HTMLButtonElement>();
   let errorSalida = $state<string | null>(null);
@@ -126,7 +129,7 @@
 
 <div class="launchpad-shell" bind:this={raiz}>
   {#if abierto}
-    <Portal><dialog bind:this={superficie} class="launchpad-fondo" open aria-label="Launchpad de Quimera" aria-modal="true" transition:fade={{ duration: 180 }} onclick={(evento) => { if (abierto && evento.target === evento.currentTarget) void cerrar(true); }}>
+    <Portal><dialog bind:this={superficie} class="launchpad-fondo" open aria-label="Launchpad de Quimera" aria-modal="true" transition:fade={{ duration: duracionAccesible(180) }} onclick={(evento) => { if (abierto && evento.target === evento.currentTarget) void cerrar(true); }}>
       <section class="launchpad" aria-labelledby="titulo-launchpad">
         <header>
           <div class="identidad"><span class="logo-titulo"><Logo /></span><div><h2 id="titulo-launchpad">Launchpad</h2><p>Aplicaciones y opciones de Quimera</p></div></div>
@@ -143,9 +146,11 @@
         {#if resultados.length}
           <div class="rejilla" aria-label="Opciones de Quimera">
             {#each resultados as opcion, indice (opcion.id)}
-              <article class="aplicacion" style={`--tono:${opcion.tono};--orden:${indice}`}>
-                <button class="abrir-aplicacion" title={opcion.detalle} onclick={() => ejecutar(opcion.abrir)}>
-                  <span class="icono-aplicacion">{#if opcion.logo}<Logo />{:else}<Icono nombre={opcion.icono} />{/if}</span>
+              <article class="aplicacion" style:--orden={indice}>
+                <button class="abrir-aplicacion" data-liquid-glass-control title={opcion.detalle} onclick={() => ejecutar(opcion.abrir)}>
+                  <LiquidGlass class="icono-aplicacion" tint={opcion.tono} interactive controlPadre>
+                    {#if opcion.logo}<Logo />{:else}<Icono nombre={opcion.icono} />{/if}
+                  </LiquidGlass>
                   <span class="nombre-aplicacion">{opcion.titulo}</span>
                 </button>
                 <button class="favorito" class:marcado={favoritos.includes(opcion.id)} aria-label={favoritos.includes(opcion.id) ? `Quitar ${opcion.titulo} de favoritos` : `Añadir ${opcion.titulo} a favoritos`} aria-pressed={favoritos.includes(opcion.id)} title={favoritos.includes(opcion.id) ? 'Quitar de favoritos' : 'Añadir a favoritos'} onclick={() => alternarFavorito(opcion.id)}><span aria-hidden="true">{favoritos.includes(opcion.id) ? '★' : '☆'}</span></button>
@@ -170,19 +175,19 @@
   </dialog></Portal>
   {/if}
 
-  <button bind:this={boton} class="boton-launchpad" aria-label={abierto ? 'Cerrar Launchpad' : 'Abrir Launchpad'} aria-haspopup="dialog" aria-expanded={abierto} title={abierto ? 'Cerrar Launchpad' : 'Launchpad de Quimera'} onclick={() => void alternar()}>
+  <BotonVidrio bind:elemento={boton} class="boton-launchpad" radius={16} interactive aria-label={abierto ? 'Cerrar Launchpad' : 'Abrir Launchpad'} aria-haspopup="dialog" aria-expanded={abierto} title={abierto ? 'Cerrar Launchpad' : 'Launchpad de Quimera'} onclick={() => void alternar()}>
     <Logo />
-  </button>
+  </BotonVidrio>
 </div>
 
 <style>
   .launchpad-shell { position:fixed; z-index:120; left:14px; bottom:14px; color:var(--txt); font-family:var(--sans); }
-  .boton-launchpad { display:grid; place-items:center; width:50px; height:50px; padding:7px; border:1px solid var(--linea2); border-radius:16px; background:var(--glass-reflejo,none),var(--barra-cristal); box-shadow:var(--sombra-ventana); transition:transform .16s ease, background .16s ease; }
-  .boton-launchpad:hover { transform:translateY(-3px) scale(1.04); background:var(--hover); }
-  .boton-launchpad :global(.logo) { width:100%; height:100%; border-radius:50%; box-shadow:0 2px 9px #0003; }
-  .boton-launchpad:focus-visible,.abrir-aplicacion:focus-visible,.favorito:focus-visible { outline:2px solid var(--focus-line); outline-offset:4px; }
-  .launchpad-fondo { position:fixed; inset:0; z-index:110; display:grid; place-items:center; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:24px; border:0; overflow:auto; background:color-mix(in srgb,var(--bg) 48%,transparent); color:var(--txt); backdrop-filter:blur(25px) saturate(1.15); }
-  .launchpad { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:20px; width:min(1120px,100%); max-height:100%; animation:zoom-in .28s cubic-bezier(.2,.8,.2,1) both; }
+  .launchpad-shell :global(.boton-launchpad) { width:50px; height:50px; border-radius:16px; --lg-button-padding:7px; }
+  :global(.boton-launchpad .logo) { width:100%; height:100%; border-radius:50%; box-shadow:0 2px 9px #0003; }
+  .abrir-aplicacion:focus-visible,.favorito:focus-visible { outline:2px solid var(--focus-line); outline-offset:4px; }
+  .launchpad-fondo { position:fixed; inset:0; z-index:110; display:grid; place-items:center; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:24px; border:0; overflow:auto; background:transparent; color:var(--txt); }
+  .launchpad-fondo::before { content:''; position:fixed; inset:0; pointer-events:none; background:color-mix(in srgb,var(--bg) 48%,transparent); backdrop-filter:blur(25px) saturate(1.15); }
+  .launchpad { position:relative; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:20px; width:min(1120px,100%); max-height:100%; animation:zoom-in .28s cubic-bezier(.2,.8,.2,1) both; }
   header { display:flex; align-items:center; justify-content:space-between; gap:24px; }
   .identidad { display:flex; align-items:center; gap:12px; }
   .logo-titulo { display:grid; place-items:center; width:42px; height:42px; padding:5px; border:1px solid var(--linea2); border-radius:13px; background:var(--panel); }
@@ -202,18 +207,15 @@
   .rejilla { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-content:center; gap:20px 12px; overflow:auto; padding:8px 10px; }
   .aplicacion { position:relative; display:grid; justify-items:center; min-width:0; border:1px solid transparent; border-radius:20px; animation:icono-aparece .32s cubic-bezier(.2,.8,.2,1) both; animation-delay:calc(min(var(--orden),16) * 16ms); }
   .aplicacion:hover { border-color:var(--linea); background:color-mix(in srgb,var(--panel) 40%,transparent); }
-  .abrir-aplicacion { display:grid; justify-items:center; align-content:start; gap:9px; width:100%; min-width:0; padding:10px 6px; border:0; border-radius:inherit; background:transparent; color:var(--txt); font:var(--f-sec) var(--sans); text-align:center; overflow-wrap:anywhere; transition:transform .16s ease; }
-  .abrir-aplicacion:hover { transform:translateY(-3px); }
+  .abrir-aplicacion { display:grid; justify-items:center; align-content:start; gap:9px; width:100%; min-width:0; padding:10px 6px; border:0; border-radius:inherit; background:transparent; color:var(--txt); font:var(--f-sec) var(--sans); text-align:center; overflow-wrap:anywhere; }
   .nombre-aplicacion { max-width:100%; }
   .favorito { position:absolute; top:4px; right:4px; display:grid; place-items:center; width:28px; height:28px; border:1px solid color-mix(in srgb,var(--linea2) 55%,white); border-radius:50%; background:color-mix(in srgb,var(--panel) 42%,transparent); color:var(--txt2); font-size:1.05rem; line-height:1; opacity:0; backdrop-filter:blur(12px); transition:opacity .14s ease,transform .14s ease,color .14s ease; }
   .aplicacion:hover .favorito,.favorito:focus-visible,.favorito.marcado { opacity:1; }
   .favorito:hover { transform:scale(1.12); color:var(--pri-t); }
   .favorito.marcado { color:var(--pri-t); }
-  .icono-aplicacion { position:relative; isolation:isolate; display:grid; place-items:center; width:68px; height:68px; padding:15px; overflow:hidden; border:1px solid #ffffff75; border-radius:23px; background:radial-gradient(ellipse at 28% 5%,#ffffff38,transparent 38%),linear-gradient(145deg,#424750a8,#15181ddd 50%,#30353dcc),color-mix(in srgb,var(--tono) 13%,#101216); color:#f4f7fb; backdrop-filter:blur(18px) saturate(1.2); box-shadow:inset 0 1px 2px #ffffffa8,inset 0 -9px 18px #0009,0 10px 24px #0005; }
-  .icono-aplicacion::before { content:''; position:absolute; inset:0 0 46%; z-index:2; border-radius:inherit; background:linear-gradient(#ffffff3b,transparent); pointer-events:none; }
-  .icono-aplicacion :global(.ic) { width:34px; height:34px; color:#f5f8fc; stroke-width:2; filter:drop-shadow(0 1px 2px #0009); }
-  .icono-aplicacion :global(.logo) { width:100%; height:100%; border-radius:18px; box-shadow:0 2px 8px #0008; }
-  .icono-aplicacion :global(.logo img) { border-radius:inherit; }
+  .abrir-aplicacion :global(.icono-aplicacion) { place-items:center; width:68px; height:68px; padding:15px; color:var(--txt); }
+  .abrir-aplicacion :global(.icono-aplicacion .ic) { width:34px; height:34px; stroke-width:2; }
+  .abrir-aplicacion :global(.icono-aplicacion .logo) { width:100%; height:100%; border-radius:18px; box-shadow:0 2px 8px #0008; }
   .vacio { align-self:center; justify-self:center; color:var(--txt2); }
   footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding-top:8px; border-top:1px solid var(--linea2); color:var(--txt2); font-size:var(--f-sec); }
   .marca { margin-inline-end:auto; }
@@ -221,9 +223,11 @@
   .error-sesion { flex-basis:100%; padding:8px 12px; border-radius:var(--r-control); color:var(--rojo); background:var(--rojof); overflow-wrap:anywhere; }
   @keyframes zoom-in { from { opacity:0; transform:scale(.88) translateY(16px); } to { opacity:1; transform:scale(1) translateY(0); } }
   @keyframes icono-aparece { from { opacity:0; transform:scale(.76) translateY(10px); } to { opacity:1; transform:scale(1) translateY(0); } }
-  @media(prefers-reduced-motion:reduce) { .boton-launchpad,.abrir-aplicacion,.favorito { transition:none; }.launchpad,.aplicacion { animation:none; } }
+  @media(prefers-reduced-motion:reduce) { .favorito { transition:none; transform:none; }.launchpad,.aplicacion { animation:none; } }
+  :global([data-estimulacion='reducida']) :is(.launchpad,.aplicacion) { animation:none; }
+  :global([data-estimulacion='reducida']) .favorito { transition:none; transform:none; }
   @media(max-width:850px) { .rejilla { grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px 8px; }.launchpad-fondo { padding:20px; } }
-  @media(max-width:620px) { .launchpad-shell { left:10px; bottom:10px; }.boton-launchpad { width:46px; height:46px; }.launchpad-fondo { padding:16px; }.launchpad { gap:14px; }.rejilla { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 4px; }.icono-aplicacion { width:58px; height:58px; padding:12px; border-radius:20px; }.icono-aplicacion :global(.ic) { width:30px; height:30px; }.icono-aplicacion :global(.logo) { border-radius:15px; }.aplicacion { border-radius:18px; }header { align-items:flex-start; flex-direction:column; gap:12px; }.controles { align-items:stretch; flex-direction:column; width:100%; gap:8px; }.busqueda { width:100%; }.ordenar { justify-content:space-between; }.ordenar select { flex:1; max-width:none; } }
+  @media(max-width:620px) { .launchpad-shell { left:10px; bottom:10px; }.launchpad-shell :global(.boton-launchpad) { width:46px; height:46px; }.launchpad-fondo { padding:16px; }.launchpad { gap:14px; }.rejilla { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 4px; }.abrir-aplicacion :global(.icono-aplicacion) { width:58px; height:58px; padding:12px; }.abrir-aplicacion :global(.icono-aplicacion .ic) { width:30px; height:30px; }.abrir-aplicacion :global(.icono-aplicacion .logo) { border-radius:15px; }.aplicacion { border-radius:18px; }header { align-items:flex-start; flex-direction:column; gap:12px; }.controles { align-items:stretch; flex-direction:column; width:100%; gap:8px; }.busqueda { width:100%; }.ordenar { justify-content:space-between; }.ordenar select { flex:1; max-width:none; } }
   @media(hover:none) { .favorito { opacity:.85; } }
   @media(max-width:390px) { .rejilla { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 </style>
