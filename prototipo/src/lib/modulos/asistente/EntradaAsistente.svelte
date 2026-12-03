@@ -77,6 +77,7 @@
 <style>
   .resplandor{position:fixed;inset:0;z-index:90;pointer-events:none!important;border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 18%,transparent),inset 0 0 22px 3px color-mix(in srgb,var(--pri) 12%,transparent);opacity:0;transition:opacity 160ms ease-out}
   .resplandor.encendido{opacity:1}
+  :global([data-panda].solo-escucha){display:contents}
   :global([data-panda].solo-escucha .entrada-asistente){display:none!important}
   @media(prefers-reduced-motion:reduce){.resplandor{transition:none}}
   :global([data-estimulacion='reducida']) .resplandor{transition:none}
