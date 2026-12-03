@@ -18,7 +18,7 @@ test('los errores de validación, rechazo tardío y cancelación permanecen en l
     servicioObjetivos: { cancelar: async () => { throw Error('Sin conexión'); } },
     actualizarMensajeChat: () => {}, irPestana: () => {},
   };
-  const handlers = new Function(...Object.keys(deps), transpilar.transformSync(`let enviando = false, editandoContexto = false, refrescarAvance = 0;
+  const handlers = new Function(...Object.keys(deps), transpilar.transformSync(`let enviando = false, editandoContexto = false;
     ${envio}
 ${cancelacion}
 return { enviar: manejarEnvioMensaje, cancelar: manejarConfirmarAccion };`))(...Object.values(deps));

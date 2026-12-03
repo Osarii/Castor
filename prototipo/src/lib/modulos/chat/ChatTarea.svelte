@@ -7,15 +7,28 @@
 
 <svelte:boundary>
   {#await carga}
-    <p role="status">Abriendo chat…</p>
+    <div role="status">
+      <span>Abriendo chat…</span>
+      <div class="esqueleto" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
   {:then modulo}
     <modulo.default />
   {:catch error}
-    <p transition:suave|global role="alert">No se pudo abrir el chat: {detalle(error)}</p>
-    <button class="b" onclick={() => carga = cargarVistaChat()}>Reintentar</button>
+    <div class="banda" transition:suave|global>
+      <div class="tx" role="alert">No se pudo abrir el chat: {detalle(error)}</div>
+      <button class="b" onclick={() => carga = cargarVistaChat()}>Reintentar</button>
+    </div>
   {/await}
   {#snippet failed(error, reset)}
-    <p role="alert">No se pudo mostrar el chat: {detalle(error)}</p>
-    <button class="b" onclick={reset}>Reintentar</button>
+    <div class="banda">
+      <div class="tx" role="alert">No se pudo mostrar el chat: {detalle(error)}</div>
+      <button class="b" onclick={reset}>Reintentar</button>
+    </div>
   {/snippet}
 </svelte:boundary>
+
+<style>
+  .esqueleto { margin-top: 8px; }
+  .banda { flex-wrap: wrap; }
+  .banda .tx { flex-basis: 14rem; overflow-wrap: anywhere; }
+</style>

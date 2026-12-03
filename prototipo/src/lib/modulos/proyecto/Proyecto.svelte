@@ -77,7 +77,7 @@
     {:else if nav.pestana === 'diff'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}>{#key tarea.id}{#await import('./DiffTarea.svelte')}<p role="status">Abriendo cambios…</p>{:then modulo}<modulo.default objetivo={tarea} />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los cambios.</p>{/await}{/key}</div>
     {:else}<DisenoVentana />{/if}
     </div>
-    {#if tarea && nav.pestana !== 'diseno' && nav.pestana !== 'fases'}
+    {#if tarea && nav.pestana !== 'chat' && nav.pestana !== 'diff' && nav.pestana !== 'diseno' && nav.pestana !== 'fases'}
       <details use:plegable class="fases-ventana" bind:open={fasesAbiertas}>
         <summary>Fases de la tarea</summary>
         {#if fasesAbiertas}{#await import('$lib/shell/PanelDerecho.svelte')}<p role="status">Abriendo fases…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir el panel de fases.</p>{/await}{/if}

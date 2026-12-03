@@ -46,9 +46,11 @@ test('la vista inicializa antes del enlace y captura errores de montaje con Rein
   const vista = await Bun.file(new URL('./VistaChat.svelte', import.meta.url)).text();
   expect(vista).toContain("untrack(() => asegurarBorrador(nav.proyecto ?? '', nav.tarea))");
   const chat = await Bun.file(new URL('./ChatTarea.svelte', import.meta.url)).text();
+  expect(chat).toContain('<div role="status">');
+  expect(chat).toContain('class="esqueleto" aria-hidden="true"');
   expect(chat).toContain('<svelte:boundary>');
   expect(chat).toContain('{#snippet failed(error, reset)}');
   expect(chat).toContain('onclick={reset}>Reintentar');
-  expect(chat).toContain('carga = cargarVistaChat()');
+  expect(chat).toContain('onclick={() => carga = cargarVistaChat()}>Reintentar');
   expect(() => compile(chat, { generate: 'client' })).not.toThrow();
 });

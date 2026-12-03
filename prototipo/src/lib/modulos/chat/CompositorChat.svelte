@@ -74,7 +74,7 @@
       <span class="ayuda-teclado mono">Continuar consulta al agente y consume cuota.</span>
       <button
         type="submit"
-        class="btn btn-pri"
+        class="b primario"
         disabled={deshabilitado || enviando || !borrador.trim()}
         aria-label="Continuar y enviar mensaje al agente"
       >
@@ -93,9 +93,9 @@
 <style>
   .compositor-titulo { display:flex; align-items:center; gap:7px; font-size:.75rem; font-weight:600; color:var(--txt2); }
   .compositor-titulo :global(.ic) { width:15px; height:15px; color:var(--pri-t); }
-  .acciones .btn { border-radius:999px; flex-shrink:0; }
+  .acciones .b { border-radius:999px; flex-shrink:0; }
   .ayuda-teclado { font-size:.625rem; line-height:1.5; }
-  @container ventana (max-width:480px) { .acciones { flex-wrap:wrap; } .acciones .btn { margin-left:auto; } }
+  @container ventana (max-width:480px) { .acciones { flex-wrap:wrap; } .acciones .b { margin-left:auto; } }
   .compositor {
     display: flex;
     flex-direction: column;

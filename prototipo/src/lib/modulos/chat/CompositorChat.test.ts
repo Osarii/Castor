@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 
 // Prueba el manejador real sin DOM ni consultas a agentes.
-const fuente = readFileSync(new URL('./CompositorChat.svelte', import.meta.url), 'utf8');
+const fuente = await Bun.file(new URL('./CompositorChat.svelte', import.meta.url)).text();
 const cuerpo = fuente.split('async function enviar() {')[1].split('\n  function aplicarSugerencia')[0];
 const crear = new Function('onEnviar', `
   let borrador = '  mi consulta  ', deshabilitado = false, enviando = false;
@@ -12,6 +11,7 @@ const crear = new Function('onEnviar', `
 `);
 
 test('conserva el borrador cuando la validación rechaza el envío', async () => {
+  expect(fuente).toMatch(/type="submit"\s+class="b primario"\s+disabled=\{deshabilitado \|\| enviando \|\| !borrador\.trim\(\)\}/);
   const componente = crear(async (texto: string) => { expect(texto).toBe('mi consulta'); return false; });
   await componente.enviar();
   expect(componente.texto()).toBe('  mi consulta  ');
