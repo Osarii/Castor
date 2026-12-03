@@ -5,6 +5,7 @@
   import { aplicaciones, abrirPanel, enfocarVentanaActiva, mostrarPrincipal, type Aplicacion } from './escritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
+  import Portal from '$lib/ui/Portal.svelte';
   import type { NombreIcono } from '$lib/iconos';
 
   type Opcion = { id: string; titulo: string; detalle: string; icono: NombreIcono; buscar: string; tono: string; abrir: () => void; logo?: boolean };
@@ -12,6 +13,7 @@
   let abierto = $state(false);
   let filtro = $state('');
   let raiz: HTMLDivElement;
+  let superficie = $state<HTMLDialogElement>();
   let boton: HTMLButtonElement;
   let campo = $state<HTMLInputElement>();
 
@@ -72,7 +74,8 @@
   }
 
   function cerrarFuera(evento: MouseEvent) {
-    if (abierto && !raiz?.contains(evento.target as Node)) void cerrar();
+    const destino = evento.target as Node;
+    if (abierto && !raiz?.contains(destino) && !superficie?.contains(destino)) void cerrar();
   }
 
   function tecla(evento: KeyboardEvent) {
@@ -87,7 +90,7 @@
 
 <div class="launchpad-shell" bind:this={raiz}>
   {#if abierto}
-    <dialog class="launchpad-fondo" open aria-label="Launchpad de Quimera" aria-modal="true" transition:fade={{ duration: 180 }} onclick={(evento) => { if (evento.target === evento.currentTarget) void cerrar(true); }}>
+    <Portal><dialog bind:this={superficie} class="launchpad-fondo" open aria-label="Launchpad de Quimera" aria-modal="true" transition:fade={{ duration: 180 }} onclick={(evento) => { if (evento.target === evento.currentTarget) void cerrar(true); }}>
       <section class="launchpad" aria-labelledby="titulo-launchpad">
         <header>
           <div class="identidad"><span class="logo-titulo"><Logo /></span><div><h2 id="titulo-launchpad">Launchpad</h2><p>Aplicaciones y opciones de Quimera</p></div></div>
@@ -107,7 +110,7 @@
         {/if}
         <footer><span>Quimera</span><span class="puntos" aria-hidden="true"><i></i><i></i></span></footer>
       </section>
-    </dialog>
+    </dialog></Portal>
   {/if}
 
   <button bind:this={boton} class="boton-launchpad" aria-label={abierto ? 'Cerrar Launchpad' : 'Abrir Launchpad'} aria-haspopup="dialog" aria-expanded={abierto} title={abierto ? 'Cerrar Launchpad' : 'Launchpad de Quimera'} onclick={() => void alternar()}>
