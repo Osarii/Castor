@@ -11,15 +11,10 @@
   import { escritorio, mostrarPrincipal } from '$lib/shell/escritorio.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import Ventana from './lib/shell/Ventana.svelte';
-  import BarraTitulo from '$lib/shell/BarraTitulo.svelte';
-  import Arbol from '$lib/shell/Arbol.svelte';
-  import Riel from '$lib/shell/Riel.svelte';
   import Paleta from '$lib/shell/Paleta.svelte';
   import Recorrido from '$lib/shell/Recorrido.svelte';
   import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
-  import BarraEscritorio from '$lib/shell/BarraEscritorio.svelte';
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
-  import EntradaAsistente from '$lib/modulos/asistente/EntradaAsistente.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { reiniciarAvisosRemotos } from '$lib/servicios/avisosRemotos';
@@ -148,13 +143,7 @@
 {:else}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Ventana arbolVisible={nav.arbolVisible || nav.menuMovil}>
-      {#snippet titulo()}<BarraTitulo />{/snippet}
-      {#snippet escritorioBarra(mascota)}<BarraEscritorio {mascota} />{/snippet}
-      {#snippet riel()}<Riel />{/snippet}
-      {#snippet arbol()}<Arbol />{/snippet}
-      {#snippet mascota()}{#if enTauri}<EntradaAsistente />{/if}{/snippet}
-    </Ventana>
+    <Ventana />
     <div class="avisos-flotantes">
       {#if enTauri}
         {#await import('$lib/modulos/automatizaciones/AvisoAutomatizaciones.svelte') then modulo}<modulo.default />{/await}

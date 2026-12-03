@@ -1,9 +1,6 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
-  import { cubrirSalida } from './movimiento';
   import { onMount } from 'svelte';
-  import { MediaQuery } from 'svelte/reactivity';
-  import { nav } from '$lib/estado';
   import TrabajoVentana from './TrabajoVentana.svelte';
   import { guardarTrabajo } from './ventanasModelo';
   import PanelesEscritorio from './PanelesEscritorio.svelte';
@@ -11,34 +8,18 @@
   import FondoEscritorio from './FondoEscritorio.svelte';
   import { fondo } from './fondos.svelte';
   import EscritorioVacio from '$lib/modulos/escritorio/EscritorioVacio.svelte';
-  import type { Snippet } from 'svelte';
-  let { titulo, escritorioBarra, riel, arbol, mascota, arbolVisible = true }: { titulo: Snippet; escritorioBarra: Snippet<[Snippet]>; riel: Snippet; arbol: Snippet; mascota: Snippet; arbolVisible?: boolean } = $props();
-  const movil = new MediaQuery('(max-width: 720px)');
-  const mostrarArbol = $derived(movil.current ? nav.menuMovil : arbolVisible);
   let superficie: HTMLDivElement;
-  let superior: HTMLElement;
-  let inferior: HTMLElement;
   let area = $state({ ancho:0, alto:0 });
   restaurarTrabajo();
   $effect(() => programarOrganizacion());
   $effect(() => {
     guardarTrabajo(escritorio.trabajos.map(v => ({ id:v.id, minimizada:v.minimizada, proyecto:v.navegacion.nav.proyecto, tarea:v.navegacion.nav.tarea, pestana:v.navegacion.nav.pestana })));
   });
-  $effect(() => {
-    const abierta = nav.arbolVisible;
-    try { localStorage.setItem('quimera:proyectos-visible', abierta ? '1' : '0'); } catch { /* Preferencia de sesión. */ }
-  });
   onMount(() => {
     const medir = () => { const ancho = superficie.clientWidth, alto = superficie.clientHeight; if (ancho !== area.ancho || alto !== area.alto) area = { ancho, alto }; };
-    const medirBarras = () => {
-      const arriba = superior.getBoundingClientRect().bottom + 12, abajo = window.innerHeight - inferior.getBoundingClientRect().top + 12;
-      document.documentElement.style.setProperty('--borde-barra-superior', `${arriba}px`);
-      document.documentElement.style.setProperty('--borde-barra-inferior', `${abajo}px`);
-    };
-    medir(); medirBarras();
-    const observer = new ResizeObserver(() => { medir(); medirBarras(); });
-    observer.observe(superficie); observer.observe(superior); observer.observe(inferior);
-    return () => { observer.disconnect(); document.documentElement.style.removeProperty('--borde-barra-superior'); document.documentElement.style.removeProperty('--borde-barra-inferior'); };
+    const observer = new ResizeObserver(medir);
+    medir(); observer.observe(superficie);
+    return () => observer.disconnect();
   });
   function menuContextual(e: MouseEvent) {
     const blanco = e.target as HTMLElement;
@@ -46,12 +27,9 @@
   }
 </script>
 <svelte:window oncontextmenu={menuContextual} />
-<div class="ventana" class:sin-arbol={!mostrarArbol} class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
+<div class="ventana" class:fondo-solido={fondo.tipo === 'color'} style={fondo.tipo === 'color' ? `--fondo-elegido:var(--fondo-par-${fondo.color})` : ''}>
   <FondoEscritorio />
-  <header class="barra-superior" bind:this={superior}><div class="titulo-contenido">{@render titulo()}</div></header>
   <div class="cuerpo">
-    {@render riel()}
-    <aside use:cubrirSalida={mostrarArbol} inert={!mostrarArbol} aria-hidden={!mostrarArbol}>{@render arbol()}</aside>
     <div class="espacio-ventanas" bind:this={superficie}>
       {#if escritorio.trabajos.every(v => v.minimizada) && escritorio.paneles.every(p => p.minimizada)}
         <EscritorioVacio />
@@ -63,27 +41,13 @@
       <PanelesEscritorio {area} />
     </div>
   </div>
-  <footer class="barra-inferior" bind:this={inferior}>{@render escritorioBarra(mascota)}</footer>
 </div>
 <style>
-  .ventana { --ancho-menu:5rem; height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:12px; padding:12px; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
+  .ventana { height:100dvh; position:relative; isolation:isolate; display:grid; grid-template-rows:minmax(0,1fr); padding:0; overflow:hidden; background:radial-gradient(ellipse at 12% 5%,var(--halo-escritorio),transparent 60%),radial-gradient(ellipse at 90% 85%,var(--sombra-escritorio),transparent 55%),var(--escritorio); }
   .ventana::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url('../assets/workspace-grain.svg') repeat; opacity:.42; }
   .ventana.fondo-solido { background:var(--fondo-elegido); }
   .ventana.fondo-solido::before { display:none; }
-  .titulo-contenido { flex:1; min-width:0; }
-  .barra-superior { position:relative; display:flex; align-items:center; gap:8px; min-width:0; z-index:46; container:barra-titulo / inline-size; padding-left:env(titlebar-area-x, 0px); }
-  .barra-inferior { position:relative; min-width:0; z-index:45; container:barra-ventanas / inline-size; display:flex; justify-content:center; align-items:center; gap:12px; flex-wrap:wrap; }
-  .cuerpo { position:relative; display:grid; grid-template-columns:var(--ancho-menu) minmax(0,1fr); gap:16px; min-height:0; }
-  .cuerpo > aside { position:absolute; z-index:44; inset:0 auto 0 calc(var(--ancho-menu) + 12px); width:min(22rem,calc(100% - var(--ancho-menu) - 12px)); min-height:0; overflow:auto; border:1px solid var(--linea2); border-radius:var(--r-lg); box-shadow:var(--sombra-ventana); transition:transform var(--t-medio) var(--e-out),opacity var(--t-medio) var(--e-out); }
+  .cuerpo { position:relative; display:grid; grid-template-columns:minmax(0,1fr); min-height:0; }
   .espacio-ventanas { position:relative; min-width:0; min-height:0; }
-  .sin-arbol .cuerpo > aside { opacity:0; transform:translateY(4px); pointer-events:none; }
   .aviso-ventanas { position:absolute; z-index:44; bottom:12px; left:12px; right:12px; padding:12px; border:1px solid var(--linea2); border-radius:12px; background:var(--panel); }
-  @media(max-width:720px) {
-    .ventana { --h-navegacion:max(56px, calc(56px * var(--escala-texto, 1))); padding:6px; gap:6px; }
-    .barra-superior { padding-left:0; }
-    .ventana.ventana .cuerpo { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) var(--h-navegacion); gap:6px; position:relative; }
-    .cuerpo :global(> .riel) { grid-row:2; }
-    .espacio-ventanas { grid-area:1/1; }
-    .cuerpo > aside:first-of-type { z-index:44; inset:0 auto calc(var(--h-navegacion) + 6px) 0; width:min(22rem,100%); overflow:hidden; }
-  }
 </style>
