@@ -110,12 +110,16 @@ pub(super) fn completar_evidencia(
 
     let identidad_despues = super::despacho::identidad_git_fase(repo);
     if !super::despacho::misma_identidad_git(identidad_antes, &identidad_despues) {
+        let previo = evidencia.error.clone().or_else(|| evidencia.reason.clone());
         evidencia.status = "FAILED".into();
         evidencia.reason = Some("HEAD_CAMBIO_DURANTE_FASE".into());
-        evidencia.error = Some("El HEAD o la rama del repositorio cambiaron durante la fase".into());
+        evidencia.error = Some(format!("El HEAD o la rama del repositorio cambiaron durante la fase{}",
+            previo.map(|s| format!("; {s}")).unwrap_or_default()));
     }
 
-    if let Some(nombre) = prueba_aceptacion.filter(|_| !crate::cerebro::preguntas::es_pregunta(evidencia) && !crate::cerebro::cupos::es_espera(evidencia)) {
+    if let Some(nombre) = prueba_aceptacion.filter(|_| crate::corrida_silencio::motivo(evidencia).is_none()
+        && evidencia.error.as_deref().is_none_or(|e| !e.contains("TERMINATION_UNCONFIRMED") && !e.contains("CANCELLED"))
+        && !crate::cerebro::preguntas::es_pregunta(evidencia) && !crate::cerebro::cupos::es_espera(evidencia)) {
         let aceptada = evidencia.extra.get("test_output").and_then(Value::as_str)
             .is_some_and(|salida| super::despacho::salida_prueba_exitosa(salida, nombre));
         if !aceptada && evidencia.reason.as_deref() != Some("HEAD_CAMBIO_DURANTE_FASE") {
@@ -157,6 +161,11 @@ pub(super) fn aplicar_resultado(
             uso.uso_observado = Some(UsoObservado::desde_recibos(&evidencia.receipts));
         }
     }
+    if !obj.cancelado && cancelada && crate::corrida_silencio::reanudacion_solicitada(obj, &obj.tareas[i].entrada.id) {
+        crate::corrida_silencio::conciliar_reanudacion(obj, i, evidencia, manifiesto,
+            identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.as_str()));
+        return Ok(());
+    }
     if obj.cancelado || cancelada {
         let t = &mut obj.tareas[i];
         t.estado = if obj.cancelado { EstadoTarea::Descartada } else { EstadoTarea::EsperandoAprobacion };
@@ -165,6 +174,8 @@ pub(super) fn aplicar_resultado(
             else { "Misión cancelada por el operador; requiere aprobación para reintentar" }.into();
         return Ok(());
     }
+    if crate::corrida_silencio::conciliar(obj, i, evidencia, manifiesto,
+        identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.as_str())) { return Ok(()) }
     if crate::cerebro::preguntas::conciliar(obj, i, evidencia, false) { return Ok(()) }
     if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
     let exito = es_exito(evidencia, manifiesto);

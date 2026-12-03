@@ -2,6 +2,7 @@
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
+  import { motivoCorrida } from './corridaDetenida';
   import FasesPrevistas from './FasesPrevistas.svelte';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import TarjetaSecretos from './TarjetaSecretos.svelte';
@@ -72,7 +73,7 @@
   const verificadas = $derived(objetivo.tareas.filter((t) => t.estado === 'verificada').length);
   const promptFaseUnica = $derived(
     objetivo.tareas.length === 1
-      ? (objetivo.tareas[0]?.criterio || objetivo.titulo || '').trim()
+      ? (objetivo.tareas[0]?.objetivo_agente || objetivo.tareas[0]?.criterio || objetivo.titulo || '').trim()
       : '',
   );
 
@@ -327,7 +328,7 @@
           {#if t.motivo}
             <div class="tarea-motivo">
               <span class="mono">Último informe:</span>
-              <p>{t.motivo}</p>
+              <p>{motivoCorrida(t.motivo)}</p>
             </div>
           {/if}
 

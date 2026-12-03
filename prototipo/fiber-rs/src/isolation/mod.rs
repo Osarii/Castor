@@ -2,6 +2,8 @@
 //! - macOS: `sandbox-exec` (Seatbelt) y llavero opt-in (`ORCHESTOR_AGY_KEYCHAIN_CLI=1`).
 //! - Windows: AppContainer para Codex y Claude Code; token restringido para Antigravity (`agy`).
 
+pub mod silencio;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -47,6 +49,7 @@ pub struct SolicitudAislada {
     pub permitir_llavero_agy: bool,
     pub env: Vec<(String, String)>,
     pub timeout_ms: Option<u64>,
+    pub silence_timeout_ms: Option<u64>,
 }
 
 impl std::fmt::Debug for SolicitudAislada {

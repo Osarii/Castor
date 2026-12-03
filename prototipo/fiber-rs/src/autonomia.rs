@@ -84,6 +84,7 @@ pub fn comando(
                     json!({
                         "id": t.entrada.id,
                         "criterio": t.entrada.criterio,
+                        "objetivo_agente": (o.tareas.len() == 1).then(|| crate::objetivo_texto::componer(&o.titulo, &t.entrada.criterio)),
                         "estado": t.estado,
                         "intentos": t.intentos,
                         "intentos_agente": t.intentos_agente,
@@ -210,6 +211,7 @@ pub fn comando(
                 .map_err(|e| format!("Error serializando objetivo existente: {e}"));
         }
 
+        crate::objetivo_texto::completar(&mut o)?;
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
             .ok_or("No se pudo resolver el directorio de usuario para Codex")?;
         let cuentas = crate::cuentas_agente::AlmacenCuentas::nuevo(data, Path::new(&home));

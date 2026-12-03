@@ -110,7 +110,7 @@ async fn ejecutar_pruebas(datos: Value) -> Result<Value, String> {
             lectura_rx: vec![repo_run.clone()], escritura_rw: vec![repo_run.clone(), temporal.clone()], denegadas: vec![],
             permitir_red: false, modo: fiber_rs::isolation::ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
             env: vec![("PATH".into(), std::env::var("PATH").unwrap_or_default()), ("TMPDIR".into(), temporal.to_string_lossy().into_owned())],
-            timeout_ms: Some(600_000),
+            timeout_ms: Some(600_000), silence_timeout_ms: None,
         };
         let r = fiber_rs::isolation::aislamiento_nativo().ejecutar_cancelable(&solicitud, &AtomicBool::new(false));
         let _ = std::fs::remove_dir_all(temporal);
@@ -158,7 +158,7 @@ async fn preparar(datos: Value) -> Result<Value, String> {
                     env: vec![("PATH".into(), std::env::var("PATH").unwrap_or_default()),
                         ("BUN_INSTALL_CACHE_DIR".into(), cache.to_string_lossy().into_owned()),
                         ("npm_config_cache".into(), cache.to_string_lossy().into_owned())],
-                    timeout_ms: Some(600_000),
+                    timeout_ms: Some(600_000), silence_timeout_ms: None,
                 };
                 let salida = aislamiento.ejecutar_cancelable(&solicitud, &cancelado)?;
                 if salida.exit_code != 0 { return Err(format!("APPS_PREPARAR: Bun terminó con código {}", salida.exit_code)); }
@@ -226,7 +226,7 @@ fn iniciar_prueba(app: tauri::AppHandle, datos: Value) -> Result<Value, String> 
                 temporal.to_string_lossy().into_owned(),
             ),
         ],
-        timeout_ms: None,
+        timeout_ms: None, silence_timeout_ms: None,
     };
     let id = uuid::Uuid::new_v4().to_string();
     let cancelado = Arc::new(AtomicBool::new(false));

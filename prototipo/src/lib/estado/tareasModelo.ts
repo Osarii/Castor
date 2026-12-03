@@ -1,10 +1,13 @@
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 import { requiereAtencionOperador } from '$lib/servicios/objetivos';
 
+import { hayCorridaDetenida } from '$lib/modulos/persistente/corridaDetenida';
+
 export type EstadoTarjeta = 'trabajando' | 'necesita' | 'hecha' | 'error' | 'dormida';
 export type PestanaTarea = 'chat' | 'fases' | 'diff' | 'diseno';
 
 export function estadoTarea(objetivo: ObjetivoPersistente): EstadoTarjeta {
+  if (hayCorridaDetenida(objetivo)) return 'necesita';
   if (requiereAtencionOperador(objetivo)) return 'necesita';
   if (objetivo.estado === 'en_curso') return 'trabajando';
   if (objetivo.estado === 'verificado') return 'hecha';
@@ -54,6 +57,7 @@ export function pasoSiguiente(estado: EstadoTarjeta, pestana: PestanaTarea): Pas
 
 /** Frase corta para la fila de la bandeja, sacada solo de las fases reales del objetivo. */
 export function resumenTarea(objetivo: ObjetivoPersistente, estado: EstadoTarjeta = estadoTarea(objetivo)): string {
+  if (hayCorridaDetenida(objetivo)) return 'Corrida detenida · Reanudar o Cancelar';
   const fases = objetivo.tareas;
   const total = fases.length;
   const n = (i: number) => (total > 1 ? `fase ${i + 1} de ${total}` : 'la fase');

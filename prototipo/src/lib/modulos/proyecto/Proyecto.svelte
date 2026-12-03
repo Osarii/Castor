@@ -32,6 +32,8 @@
   }
   import TableroProyecto from './TableroProyecto.svelte';
   import ChatTarea from '../chat/ChatTarea.svelte';
+  import CorridaDetenida from '../persistente/CorridaDetenida.svelte';
+  import { hayCorridaDetenida } from '../persistente/corridaDetenida';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import { estadoTarea } from '$lib/estado/tareasModelo';
 
@@ -60,7 +62,7 @@
         <button class="b fantasma miga" onclick={() => irProyecto(proyecto.id)} title="Ver el tablero del proyecto">{proyecto.nombre}</button>
         <span class="sep" aria-hidden="true">/</span>
         <h1 title={tarea.titulo}>{tarea.titulo}</h1>
-        {#if estado}<span class="pil {estado}"><IconoEstado estado={estado} />{etiquetas[estado]}</span>{/if}
+        {#if estado}<span class="pil {estado}"><IconoEstado estado={estado} />{tarea && hayCorridaDetenida(tarea) ? 'Detenida' : etiquetas[estado]}</span>{/if}
       {:else}
         <h1>{proyecto.nombre}</h1><span class="sub">Proyecto</span>
       {/if}
@@ -69,6 +71,7 @@
     </header>
     {#if errorTerminal}<p transition:suave|global role="alert">{errorTerminal}</p>{/if}
     {#if tarea}<nav class="pestanas" aria-label="Vistas de la tarea">{#each pestanasProyecto as p, i}<button type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>{/each}</nav>{/if}
+    {#if tarea}<div hidden={nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto">
     <div class="vista">
     {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<p role="status">Abriendo código…</p>{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el inspector.</p>{/await}{/key}

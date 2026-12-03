@@ -15,6 +15,7 @@ export type TipoPasoActividadRust =
   | (string & {});
 
 export interface PasoActividadRust {
+  ts?: number | null;
   id: string;
   tipo: TipoPasoActividadRust;
   titulo: string;

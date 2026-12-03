@@ -102,6 +102,7 @@ export function construirSolicitud(datos: DatosCrearObjetivo): NuevoObjetivoInpu
       if (!p.id || !p.repo || !p.base_commit) throw new Error('Falta el proyecto, el repositorio o el commit base en el manifiesto. Complétalos en la configuración del proyecto.');
       if (!manObj?.authorized_files?.length) throw new Error('Indica en el manifiesto qué archivos puede modificar el agente.');
       const manPrimario = aplicarRolesAManifiesto(manObj, roles);
+      if (manPrimario.objective === 'Implementar funcionalidad persistente verificable') manPrimario.objective = criterio.trim() || titulo.trim();
       const variantes = [{ agente: agentePrimario, manifiesto: manPrimario }];
 
       if (incluirReemplazo) {
@@ -116,6 +117,7 @@ export function construirSolicitud(datos: DatosCrearObjetivo): NuevoObjetivoInpu
           implementador: { ...roles.implementador, agente: agenteReemplazo, modelo: '' },
           auditor: { ...roles.auditor, agente: auditorIndependiente(agenteReemplazo, roles.auditor.agente) },
         };
+        if (manReemplazo.objective === 'Implementar funcionalidad persistente verificable') manReemplazo.objective = criterio.trim() || titulo.trim();
         variantes.push({
           agente: agenteReemplazo,
           manifiesto: aplicarRolesAManifiesto(manReemplazo, rolesReemplazo),

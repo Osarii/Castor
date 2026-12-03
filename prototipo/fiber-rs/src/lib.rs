@@ -39,6 +39,7 @@ pub mod objetivos_store;
 pub mod autonomia;
 pub mod objetivo_resultado;
 pub mod objetivo_fases;
+pub mod objetivo_texto;
 pub mod reparto_cuentas;
 pub mod objetivo_carpeta;
 pub mod objetivo_completar;
@@ -59,3 +60,7 @@ pub mod despacho_real;
 pub mod mcp;
 
 mod permisos_proceso;
+
+pub(crate) mod corrida_silencio;
+
+mod fase_silencio;

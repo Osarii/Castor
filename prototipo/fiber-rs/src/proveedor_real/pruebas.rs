@@ -94,7 +94,7 @@ impl ProveedorMisionReal {
                     ruta_candidato.join("target").to_string_lossy().into_owned(),
                 ),
             ],
-            timeout_ms: self.timeout_ms,
+            timeout_ms: self.timeout_ms, silence_timeout_ms: self.silence_timeout_ms,
         };
         if self.exigir_canario { self.sonda_canario(ruta_candidato, &tmp, &sol)?; }
         sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "pruebas").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));

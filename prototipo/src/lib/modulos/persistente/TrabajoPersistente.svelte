@@ -262,7 +262,7 @@
     try {
       const { crearObjetivoPorFases: crear } = await import('$lib/servicios/vistaFases');
       const tarea = (plantilla.tareas as Array<{ criterio: string }>)[0];
-      await crear((tarea?.criterio || seleccionado?.titulo || '').trim(), contexto?.repo ?? '', plantilla, opciones);
+      await crear((seleccionado?.tareas[0]?.objetivo_agente || tarea?.criterio || seleccionado?.titulo || '').trim(), contexto?.repo ?? '', plantilla, opciones);
       await cargarObjetivos();
       avisoExito = 'Objetivo por fases creado en pausa.';
     } catch (err) {

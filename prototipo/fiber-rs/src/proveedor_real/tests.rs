@@ -67,7 +67,7 @@ mod lotes;
             budget: Some(PresupuestoManifiesto {
                 max_provider_invocations: 10,
                 max_repairs: Some(2),
-                timeout_per_invocation_ms: Some(60_000),
+                timeout_per_invocation_ms: Some(60_000), silence_timeout_ms: None,
             }),
         }
     }

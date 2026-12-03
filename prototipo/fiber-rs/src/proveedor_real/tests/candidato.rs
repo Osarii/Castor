@@ -174,7 +174,7 @@ use super::*;
             programa: String::new(), args: vec![], cwd: dir.clone(),
             lectura_rx: vec![dir.clone()], escritura_rw: vec![dir.clone()],
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
-            denegadas: vec![], permitir_llavero_agy: false, env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: Some(10_000),
+            denegadas: vec![], permitir_llavero_agy: false, env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: Some(10_000), silence_timeout_ms: None,
         };
         proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap();
         solicitud.escritura_rw.push(dir.parent().unwrap().to_path_buf());
@@ -204,7 +204,7 @@ use super::*;
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.parent().unwrap().to_path_buf()], permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,
-            env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: None,
+            env: vec![("TMPDIR".into(), tmp.to_string_lossy().into_owned())], timeout_ms: None, silence_timeout_ms: None,
         };
         assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("TEST_SANDBOX_CANARY_FAILED"));
         let _ = fs::remove_dir_all(dir);
@@ -230,7 +230,7 @@ use super::*;
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.clone()], permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,
-            env: vec![], timeout_ms: None,
+            env: vec![], timeout_ms: None, silence_timeout_ms: None,
         };
         assert!(proveedor.sonda_canario(&dir, &tmp, &solicitud).unwrap_err().contains("network allowed"));
         let _ = fs::remove_dir_all(dir);

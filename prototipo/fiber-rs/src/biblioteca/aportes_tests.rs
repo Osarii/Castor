@@ -521,7 +521,7 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
             budget: Some(PresupuestoManifiesto {
                 max_provider_invocations: 5,
                 max_repairs: Some(0),
-                timeout_per_invocation_ms: Some(30_000),
+                timeout_per_invocation_ms: Some(30_000), silence_timeout_ms: None,
             }),
         };
 
@@ -628,7 +628,7 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
         budget: Some(PresupuestoManifiesto {
             max_provider_invocations: 5,
             max_repairs: Some(0),
-            timeout_per_invocation_ms: Some(30_000),
+            timeout_per_invocation_ms: Some(30_000), silence_timeout_ms: None,
         }),
     };
     let registro_vacio = Arc::new(Mutex::new(Vec::new()));

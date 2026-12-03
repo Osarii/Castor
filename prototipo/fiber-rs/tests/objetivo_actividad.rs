@@ -56,7 +56,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
         project: ProyectoManifiesto { id: "proyecto".into(), repo: repo.to_string_lossy().into_owned(), base_commit, test_command: Some("true".into()) },
         objective: "Registrar actividad".into(), plantilla: None, datos_proyecto: None,
         assignments: vec![AsignacionMision { id: "impl".into(), agent: "codex".into(), write_scope: vec!["src/main.rs".into()], config: None }],
-        authorized_files: vec!["src/main.rs".into()], budget: Some(PresupuestoManifiesto { max_provider_invocations: 3, max_repairs: Some(0), timeout_per_invocation_ms: Some(1000) }),
+        authorized_files: vec!["src/main.rs".into()], budget: Some(PresupuestoManifiesto { max_provider_invocations: 3, max_repairs: Some(0), timeout_per_invocation_ms: Some(1000), silence_timeout_ms: None }),
         supervisor: Some("codex".into()), auditor: Some("antigravity".into()), supervisor_config: None, auditor_config: None };
     let id = Uuid::new_v4().to_string();
     let cuentas = fiber_rs::cuentas_agente::AlmacenCuentas::nuevo(&data, &data.join("home"));

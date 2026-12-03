@@ -100,3 +100,13 @@ test('actualizar el objetivo termina una fase y activa otra sin retener datos an
   expect(actual.enCurso).toBe(1);
   expect(actual.verificadas).toBe(1);
 });
+
+
+test('muestra la cuenta heredada del proveedor actual sin perder la selección de fase', () => {
+  const resumen = resumirFases({ cuenta_codex: 'codex-equipo', cuenta_claude: 'claude-equipo', tareas: [
+    fase('heredada', { agentes: ['codex'] }),
+    fase('propia', { agentes: ['codex'], cuenta: 'fase-equipo' }),
+    fase('reemplazo', { agentes: ['codex', 'claude'], uso_intentos: [{ agente: 'claude' } as never] }),
+  ] });
+  expect(resumen.fases.map(f => f.cuenta)).toEqual(['Cuenta: codex-equipo', 'Cuenta: fase-equipo', 'Cuenta: claude-equipo']);
+});
