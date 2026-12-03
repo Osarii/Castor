@@ -346,4 +346,9 @@
       grid-template-columns: 1fr;
     }
   }
+  @container ventana (max-width: 720px) {
+    .vivo-panel-cambios {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
 </style>

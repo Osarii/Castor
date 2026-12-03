@@ -30,6 +30,7 @@
     objetivoId,
     inicial = null,
     contexto = null,
+    seguirNavegacion = false,
     alCerrar,
   }: {
     trabajoId?: string;
@@ -39,6 +40,7 @@
     inicial?: ObjetivoPersistente | null;
     /** Repositorio, commit base y archivos reales del proyecto para el manifiesto. */
     contexto?: { repo: string; base_commit: string; archivos: string[]; pruebas: string[]; test_command: string } | null;
+    seguirNavegacion?: boolean;
     alCerrar?: () => void;
   } = $props();
 
@@ -416,12 +418,15 @@
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
         <div class="col-detalle">
-          <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} ejecutarAccion={ejecutarAccion} />
+          {#key seleccionado.id}
+            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} {ejecutarAccion} {seguirNavegacion} />
+          {/key}
           <DetalleObjetivo
             objetivo={seleccionado}
             repo={contexto?.repo ?? ''}
             alCrearObjetivoPorFases={(plantilla, opciones) => crearObjetivoPorFases(plantilla, opciones)}
             {ocupado}
+            {ejecutarAccion}
             alContinuar={autorizarYContinuar}
             alPausar={pausarObjetivo}
             alCancelar={cancelarObjetivo}

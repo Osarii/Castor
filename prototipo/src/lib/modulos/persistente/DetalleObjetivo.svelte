@@ -1,7 +1,7 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
-  import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
+  import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
   import FasesPrevistas from './FasesPrevistas.svelte';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import TarjetaSecretos from './TarjetaSecretos.svelte';
@@ -19,6 +19,7 @@
     objetivo,
     repo = '',
     ocupado,
+    ejecutarAccion,
     alContinuar,
     alPausar,
     alCancelar,
@@ -37,6 +38,7 @@
     objetivo: ObjetivoPersistente;
     repo?: string;
     ocupado: boolean;
+    ejecutarAccion: (fn: () => Promise<unknown>, mensaje?: string) => void;
     alContinuar: (obj: ObjetivoPersistente) => void;
     alPausar: (obj: ObjetivoPersistente) => void;
     alCancelar: (obj: ObjetivoPersistente) => void;
@@ -106,51 +108,54 @@
     </span>
   </div>
 
-  <!-- Resumen de Política -->
-  <div class="politica-resumen">
-    <div class="dato-pol"><span>Permisos de la IA</span><strong>{nombreGuardado(objetivo.politica.permisos)}</strong></div>
-    <p>{LIMITACION_MOTOR}</p>
-    <div class="dato-pol">
-      <span class="mono">Modo de autonomía</span>
-      <strong>{etiquetaModo(objetivo.politica.modo)}</strong>
-    </div>
-    <div class="dato-pol">
-      <span class="mono">Intentos por agente / Totales</span>
-      <strong>{objetivo.politica.intentos_por_agente} / {objetivo.politica.intentos_totales}</strong>
-    </div>
-    <div class="dato-pol">
-      <span class="mono">Pausa por estancamiento</span>
-      <strong>{objetivo.politica.estancamiento} errores idénticos</strong>
-    </div>
-    {#if objetivo.politica.max_invocaciones}
-      <div class="dato-pol">
-        <span class="mono">Invocaciones reservadas</span>
-        <strong>{objetivo.invocaciones_reservadas} / {objetivo.politica.max_invocaciones}</strong>
-      </div>
-    {/if}
-    {#if objetivo.politica.vence_en !== undefined}
-      <div class="dato-pol">
-        <span class="mono">Vencimiento</span>
-        {#if vencimiento}
-          <strong>Hora local del equipo: {vencimiento.local}</strong>
-          <strong>Instante UTC: {vencimiento.utc}</strong>
-        {:else}
-          <strong>Vencimiento guardado inválido; no se puede interpretar como una fecha válida.</strong>
+  <details use:plegable class="tarjeta permisos-autonomia">
+    <summary>Permisos y autonomía</summary>
+    <div class="contenido-permisos">
+      <PermisosTarea {objetivo} {ocupado} {ejecutarAccion} />
+      <div class="politica-resumen">
+        <div class="dato-pol">
+          <span class="mono">Modo de autonomía</span>
+          <strong>{etiquetaModo(objetivo.politica.modo)}</strong>
+        </div>
+        <div class="dato-pol">
+          <span class="mono">Intentos por agente / Totales</span>
+          <strong>{objetivo.politica.intentos_por_agente} / {objetivo.politica.intentos_totales}</strong>
+        </div>
+        <div class="dato-pol">
+          <span class="mono">Pausa por estancamiento</span>
+          <strong>{objetivo.politica.estancamiento} errores idénticos</strong>
+        </div>
+        {#if objetivo.politica.max_invocaciones}
+          <div class="dato-pol">
+            <span class="mono">Invocaciones reservadas</span>
+            <strong>{objetivo.invocaciones_reservadas} / {objetivo.politica.max_invocaciones}</strong>
+          </div>
+        {/if}
+        {#if objetivo.politica.vence_en !== undefined}
+          <div class="dato-pol">
+            <span class="mono">Vencimiento</span>
+            {#if vencimiento}
+              <strong>Hora local del equipo: {vencimiento.local}</strong>
+              <strong>Instante UTC: {vencimiento.utc}</strong>
+            {:else}
+              <strong>Vencimiento guardado inválido; no se puede interpretar como una fecha válida.</strong>
+            {/if}
+          </div>
         {/if}
       </div>
-    {/if}
-  </div>
 
-  <section class="horario-resumen" aria-label="Restricciones horarias">
-    <strong>Ventanas de nuevos intentos</strong>
-    <ul>{#each ventanas as ventana}<li>{ventana}</li>{/each}</ul>
-    <p>Las ventanas limitan nuevos intentos de trabajo pendiente. No detienen una misión activa al llegar
-      la hora final ni programan repeticiones. Las automatizaciones recurrentes siguen pendientes.</p>
-    <p>Quimera y el equipo deben estar funcionando; el equipo dormido no ejecuta trabajo y no se recuperan
-      automáticamente ejecuciones perdidas.</p>
-    <p>Con o sin ventana, siguen vigentes la pausa, las dependencias, el vencimiento y los límites del motor.
-      Una ventana abierta no garantiza un inicio inmediato.</p>
-  </section>
+      <section class="horario-resumen" aria-label="Restricciones horarias">
+        <strong>Ventanas de nuevos intentos</strong>
+        <ul>{#each ventanas as ventana}<li>{ventana}</li>{/each}</ul>
+        <p>Las ventanas limitan nuevos intentos de trabajo pendiente. No detienen una misión activa al llegar
+          la hora final ni programan repeticiones. Las automatizaciones recurrentes siguen pendientes.</p>
+        <p>Quimera y el equipo deben estar funcionando; el equipo dormido no ejecuta trabajo y no se recuperan
+          automáticamente ejecuciones perdidas.</p>
+        <p>Con o sin ventana, siguen vigentes la pausa, las dependencias, el vencimiento y los límites del motor.
+          Una ventana abierta no garantiza un inicio inmediato.</p>
+      </section>
+    </div>
+  </details>
 
   {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} />{/key}
 
@@ -504,9 +509,22 @@
     color: var(--ok);
   }
 
+  .permisos-autonomia {
+    padding: 12px 16px;
+    overflow-wrap: anywhere;
+  }
+  .permisos-autonomia > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .contenido-permisos {
+    display: grid;
+    gap: 16px;
+    margin-top: 12px;
+  }
   .politica-resumen {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
     gap: 10px;
   }
   .dato-pol {
@@ -708,6 +726,7 @@
     flex: 1;
   }
   .confirmar-base-bloque input {
+    min-width: 0;
     height: 32px;
     padding: 0 8px;
     border-radius: 7px;
@@ -716,6 +735,10 @@
     color: var(--txt);
     font: 0.71875rem var(--mono);
     flex: 1;
+  }
+  @container ventana (max-width: 520px) {
+    .confirmar-base-bloque { flex-wrap: wrap; flex-basis: 100%; }
+    .confirmar-base-bloque input { flex-basis: 100%; }
   }
 </style>
 

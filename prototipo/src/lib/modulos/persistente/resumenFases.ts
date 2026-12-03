@@ -34,3 +34,19 @@ export function resumirFases(objetivo: Pick<ObjetivoPersistente, 'tareas'>) {
     accesos: fases.filter(f => f.categoria !== null),
   };
 }
+
+type ResumenFases = ReturnType<typeof resumirFases>;
+
+export function textoProgreso({ verificadas, revision, enCurso, bloqueadas }: ResumenFases, total: number) {
+  if (total === 0) return ['0 fases'];
+  const cantidad = verificadas === total ? String(verificadas) : `${verificadas} de ${total}`;
+  const textos = [`${cantidad} ${verificadas === 1 ? 'verificada' : 'verificadas'}`];
+  if (revision > 0) textos.push(`${revision} por revisar`);
+  if (enCurso > 0) textos.push(`${enCurso} ${enCurso === 1 ? 'fase' : 'fases'} en curso`);
+  if (bloqueadas > 0) textos.push(`${bloqueadas} ${bloqueadas === 1 ? 'bloqueada' : 'bloqueadas'}`);
+  return textos;
+}
+
+export function faseAbiertaInicial(resumen: ResumenFases): string | null {
+  return resumen.accesos[0]?.id ?? null;
+}
