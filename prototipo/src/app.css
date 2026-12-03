@@ -433,17 +433,17 @@ button, a, input, select, textarea, summary { -webkit-tap-highlight-color: trans
 
 /* Respuesta transitoria: los estados ARIA no dejan capas transformadas en reposo.
    La especificidad vence los transition:none locales; los velos solo animan su superficie. */
-:root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim,[data-liquid-glass-control]):not(:where(.terminal-panel .pantalla, .internet .pagina) *) {
+:root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) {
   transition:transform var(--t-rapido) var(--e-out),translate var(--t-rapido) var(--e-out),scale var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out);
 }
-:root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim,[data-liquid-glass-control]):not(:where(.terminal-panel .pantalla, .internet .pagina) *):disabled { opacity:.45; }
+:root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):disabled { opacity:.45; }
 @media (prefers-reduced-motion:no-preference) {
-  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim,[data-liquid-glass-control]):not(:where(.terminal-panel .pantalla, .internet .pagina) *):active:not(:disabled) { scale:.98; }
+  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):active:not(:disabled) { scale:.98; }
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim,[data-liquid-glass-control]):not(:where(.terminal-panel .pantalla, .internet .pagina) *):hover:not(:disabled):not(:active) { translate:0 -1px; }
+  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):hover:not(:disabled):not(:active) { translate:0 -1px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  :root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim,[data-liquid-glass-control]):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { translate:none; scale:none; }
+  :root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { translate:none; scale:none; }
 }
-:root:root[data-estimulacion='reducida'] :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim,[data-liquid-glass-control]):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { translate:none; scale:none; }
+:root:root[data-estimulacion='reducida'] :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { translate:none; scale:none; }
