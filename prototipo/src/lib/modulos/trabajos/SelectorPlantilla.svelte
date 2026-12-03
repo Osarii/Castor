@@ -117,11 +117,10 @@
     gap: 4px;
     padding: 10px 12px;
     border: 1px solid var(--linea);
-    border-left-width: 3px;
     border-radius: var(--r-sm);
     background: var(--panel);
   }
-  .hueco.listo { border-left-color: var(--pri-t); }
+  .hueco.listo { border-color: var(--pri-t); box-shadow: 0 0 0 1px var(--pri-t); }
   .hueco.falta { border-left-color: var(--atn); background: var(--atnf); }
   .hueco.opcional, .hueco.redactar { border-left-color: var(--linea2); }
   .hueco-cab { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
