@@ -68,7 +68,8 @@ test('clic derecho sin pointerup no puede ocultar el acceso; pausa no cambia su 
   // Regresión estructural: se retiró el mecanismo completo, no otro evento para repararlo.
   expect(entrada).not.toMatch(/pointerdown|pointerup|pointercancel|visibility\s*:|z-index\s*:\s*9\b|interactuando|MutationObserver|\.animate\(|animation\s*:/);
   const ventana = await Bun.file(new URL('../../shell/Ventana.svelte', import.meta.url)).text();
-  expect(ventana).toMatch(/<footer[^>]*barra-inferior[^>]*>[^\n]*\{@render escritorioBarra\(mascota\)\}/);
+  expect(ventana).not.toContain('barra-inferior');
+  expect(ventana).not.toContain('escritorioBarra');
   const barra = await Bun.file(new URL('../../shell/BarraEscritorio.svelte', import.meta.url)).text();
   expect(barra).toContain('<div class="centro-asistente">{@render mascota()}</div>');
   expect(entrada).toContain('min-height:48px');

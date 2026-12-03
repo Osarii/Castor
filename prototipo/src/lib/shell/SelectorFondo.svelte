@@ -7,6 +7,7 @@
   import ImagenFondo from '$lib/modulos/escritorio/ImagenFondo.svelte';
   import { prepararImagen } from '$lib/modulos/escritorio/fondoImagenPreparacion';
   import type { ImagenGuardada } from '$lib/modulos/escritorio/fondoImagenModelo';
+  import SelectorFondoVideo from '$lib/modulos/fondo-video/SelectorFondoVideo.svelte';
   let preparada: ImagenGuardada | null = null;
   let borrador = $state<Fondo>({ ...fondo });
   let archivo = $state<Blob | null>(null);
@@ -113,6 +114,7 @@
   {#if error || estadoFondo.error}<p role="alert">{error || estadoFondo.error}</p>{/if}
   <div class="acciones"><button type="button" class="b primario" onclick={aplicar}>Aplicar fondo</button><button type="button" class="b" onclick={restaurar}>Restaurar predeterminado</button></div>
 </section>
+<SelectorFondoVideo />
 
 <style>
   .selector-fondo { display:grid; gap:14px; padding:24px; border:1px solid var(--linea); border-radius:11px; background:var(--panel); box-shadow:var(--sombra-tarjeta); }

@@ -15,9 +15,9 @@ test('revisa interfaz y todos los crates pedidos sin recorrer target ni enlaces'
       await mkdir(join(raiz, ruta, '..'), { recursive: true });
       await Bun.write(join(raiz, ruta), '// prueba\n');
     }
-    await symlink(join(raiz, 'otro'), join(raiz, 'fiber-rs', 'enlace'));
+    await symlink(join(raiz, 'otro'), join(raiz, 'fiber-rs', 'enlace'), process.platform === 'win32' ? 'junction' : 'dir');
     const encontrados = [];
-    for await (const ruta of archivosCodigo(raiz)) encontrados.push(ruta);
+    for await (const ruta of archivosCodigo(raiz)) encontrados.push(ruta.replaceAll('\\', '/'));
     expect(encontrados.sort()).toEqual(incluidos.sort());
   } finally {
     await rm(raiz, { recursive: true, force: true });

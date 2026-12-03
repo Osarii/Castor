@@ -11,6 +11,8 @@
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
+  import IntegracionesPanel from '$lib/modulos/integraciones/IntegracionesPanel.svelte';
+  import PreferenciasUiNuevo from '$lib/ui/PreferenciasUiNuevo.svelte';
   import { isPermissionGranted } from '@tauri-apps/plugin-notification';
   import { avisosActivos, fijarAvisosActivos, permisoAvisos as pedirPermisoAvisos } from '$lib/servicios/vigilanteAvisos';
   const cuentasClaude = crearServicioCuentasAgente('claude');
@@ -64,6 +66,8 @@
   <section aria-labelledby="avisos-sistema"><h2 id="avisos-sistema">Avisos del sistema</h2><label><input type="checkbox" checked={avisos} onchange={cambiarAvisos} /> Avisar cuando una fase o un objetivo termine o necesite atención</label>{#if permitidos === false}<p>El sistema no ha concedido permiso para avisos. Si lo denegaste, actívalo en los ajustes del sistema.</p>{/if}</section>
   </GrupoAjustes>
   <GrupoAjustes icono="onda" titulo="Consumo de IA"><PanelConsumo /></GrupoAjustes>
+  <GrupoAjustes icono="nodo" titulo="Integraciones"><IntegracionesPanel /></GrupoAjustes>
+  <GrupoAjustes icono="sol" titulo="Estilo visual adicional"><PreferenciasUiNuevo /></GrupoAjustes>
 </div>
 
 <style>
