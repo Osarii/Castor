@@ -59,6 +59,11 @@ test('una corrida agrupa ejecutor, auditor y verificador en su fase y filtra lec
     ['Subagente · Revisar cambios', undefined, 200],
     ['Verificador (antigravity)', 6, 110],
   ]);
+  expect(resumen.llamadas.map(llamada => llamada.resumen)).toEqual([
+    'Ejecución de la fase', 'Turno del modelo', 'Turno del modelo',
+    'Auditoría de la fase', 'Delegó una tarea («Revisar cambios»)', 'Verificación de la fase',
+  ]);
+  expect(resumen.llamadas[1].crudo).toContain('"type":"turn.completed"');
   expect(otraFase.instantanea(false, 9500)).toMatchObject({ agentes: ['Auditor (claude)'], tokens: undefined, duracion: undefined });
 });
 

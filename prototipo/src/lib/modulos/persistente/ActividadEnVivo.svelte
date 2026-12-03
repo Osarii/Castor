@@ -3,8 +3,11 @@
   import { getContext, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
   import Icono from '$lib/ui/Icono.svelte';
+  import DetalleTecnicoTraza from '$lib/ui/DetalleTecnicoTraza.svelte';
+  import TrazaAgente from '$lib/ui/TrazaAgente.svelte';
   import { formatoDuracion } from '$lib/ui/trazaTiempo';
   import { INTERVALO_ACTIVIDAD_MS, TrazaFase, puedeConsultarActividad } from './trazaFase';
+  import { AcumuladorTraza } from './trazaModelo';
   import ArchivosCambiados from '$lib/ui/ArchivosCambiados.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
   import {
@@ -48,6 +51,10 @@
   let pasos = $state.raw<PasoLineaActividad[]>([]);
   let archivosLimitados = $state(false);
   let traza = $state.raw<ReturnType<TrazaFase['instantanea']>>();
+  let modeloAcciones = $state.raw<AcumuladorTraza>();
+  let faseAbierta = $state(false);
+  let accionesAbiertas = $state(false);
+  const acciones = $derived(traza && faseAbierta && accionesAbiertas ? modeloAcciones?.instantanea() : undefined);
   let sondeoDetenido = $state(false);
   let errorSondeo = $state<string | null>(null);
   let reintento = $state(0);
@@ -102,10 +109,13 @@
     pasos = [];
     archivosLimitados = false;
     traza = undefined;
+    modeloAcciones = undefined;
     sondeoDetenido = false;
     errorSondeo = null;
     if (!idMision) return;
     const modelo = new TrazaFase();
+    const acumulador = new AcumuladorTraza();
+    modeloAcciones = acumulador;
     const porRuta = new Map<string, PasoLineaActividad>();
 
     let cancelado = false;
@@ -131,6 +141,7 @@
         errorSondeo = null;
         if (Array.isArray(res?.pasos) && res.pasos.length > 0) {
           modelo.agregar(res.pasos);
+          acumulador.agregar(res.pasos);
           let cambiaronArchivos = false;
           for (const paso of res.pasos) {
             const ruta = paso.ruta;
@@ -258,7 +269,7 @@
   {/if}
 
   {#if traza && traza.agentes.length}
-    <details class="traza-fase" use:plegable>
+    <details class="traza-fase" use:plegable bind:open={faseAbierta}>
       <summary>
         <span class="fase-fila">
           <strong>{fase}</strong>
@@ -270,21 +281,34 @@
           <span class="agentes">{#if intento}Intento {intento} · {/if}{traza.agentes.join(' · ')}</span>
         </span>
       </summary>
+      {#if faseAbierta}
       <div class="llamadas">
         <h4>Llamadas relevantes</h4>
         <ul role="list">
           {#each traza.llamadas as llamada (llamada.id)}
             <li>
-              <strong>{llamada.etiqueta}</strong>
+              <strong>{llamada.resumen} <small>{llamada.etiqueta}</small></strong>
               <span>{llamada.duracion == null ? 'Duración sin registro' : formatoDuracion(llamada.duracion)}</span>
               <span>{textoTokens(llamada.tokens, llamada.tokensParciales)}</span>
               <span>{llamada.estado}</span>
+              {#if llamada.crudo}
+                <div class="tecnico-llamada">
+                  <DetalleTecnicoTraza crudo={llamada.crudo} />
+                </div>
+              {/if}
             </li>
           {/each}
         </ul>
         {#if traza.omitidas}<p>Se muestran las últimas {traza.llamadas.length} llamadas. Hay {traza.omitidas} anteriores.</p>{/if}
         <p>La duración usa el tiempo informado o el intervalo observado en el registro. Los tokens de los turnos se incluyen en el total del agente cuando están disponibles.</p>
       </div>
+      <details class="acciones-fase" use:plegable bind:open={accionesAbiertas}>
+        <summary>Acciones de la corrida</summary>
+        {#if acciones}
+          <TrazaAgente spans={acciones} corrida={mision} {activa} detenida={sondeoDetenido} {vacioTexto} />
+        {/if}
+      </details>
+      {/if}
     </details>
   {:else}
     <p class="traza-vacia" role="status">{vacioTexto}</p>
@@ -447,6 +471,8 @@
     overflow-wrap: anywhere;
   }
   .llamadas li strong { flex: 1 1 12rem; color: var(--txt); }
+  .tecnico-llamada { flex: 0 0 100%; min-width: 0; }
+  .acciones-fase { border-top: 1px solid var(--linea); }
   .cambios > summary { padding-inline: 2px; }
 
   .vivo-panel-cambios {

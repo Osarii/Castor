@@ -1,9 +1,10 @@
 import type { SpanTraza } from './trazaModelo';
+import { resumenArchivo } from './trazaResumen';
 
-export type DatosSpan = Pick<SpanTraza, 'label' | 'kind' | 'detail'>;
+export type DatosSpan = Pick<SpanTraza, 'label' | 'kind' | 'detail' | 'resumen' | 'comando' | 'salida' | 'tokens'>;
 export type EventoTraza =
   | ({ tipo: 'span'; clave: string; estado: SpanTraza['status']; padre?: string; argumento?: string;
-      delta?: string; implicito?: boolean; paralelo?: boolean; duracion?: number } & DatosSpan)
+      delta?: string; implicito?: boolean; paralelo?: boolean; duracion?: number; codigo?: number } & DatosSpan)
   | { tipo: 'resultado'; clave: string; estado: 'ok' | 'error'; detalle?: string }
   | { tipo: 'invocacion'; estado?: 'error'; detalle?: string; tokens?: number; duracion?: number };
 
@@ -98,12 +99,12 @@ function agy(tipo: string): DatosSpan {
 function agyHerramienta(nombre: string, parametros: Record<string, unknown>): DatosSpan {
   const ruta = rutaCorta(texto(parametros.Path) ?? texto(parametros.AbsolutePath) ?? texto(parametros.TargetFile));
   switch (nombre) {
-    case 'write_file': return { kind: 'io', label: 'Escribió archivo', detail: ruta };
-    case 'read_file': return { kind: 'io', label: 'Leyó archivo', detail: ruta };
-    case 'edit_file': return { kind: 'io', label: 'Editó archivo', detail: ruta };
+    case 'write_file': return { kind: 'io', label: 'Escribió archivo', detail: ruta, resumen: resumenArchivo('Escribió', ruta) };
+    case 'read_file': return { kind: 'io', label: 'Leyó archivo', detail: ruta, resumen: resumenArchivo('Leyó', ruta) };
+    case 'edit_file': return { kind: 'io', label: 'Editó archivo', detail: ruta, resumen: resumenArchivo('Editó', ruta) };
     case 'run_command': {
       const comando = comandoLimpio(texto(parametros.CommandLine));
-      return { kind: 'tool', label: etiquetaComando(comando), detail: comando };
+      return { kind: 'tool', label: etiquetaComando(comando), detail: comando, comando: texto(parametros.CommandLine) };
     }
     case 'search_web': return { kind: 'tool', label: 'Buscó en la web', detail: texto(parametros.query) };
     case 'update_steps': {
@@ -115,19 +116,24 @@ function agyHerramienta(nombre: string, parametros: Record<string, unknown>): Da
   }
 }
 
-function codex(item: Record<string, unknown>): DatosSpan & { argumento?: string } {
+function codex(item: Record<string, unknown>): DatosSpan & { argumento?: string; codigo?: number } {
   const tipo = texto(item.type) ?? 'acción';
   switch (tipo) {
     case 'command_execution': {
       const comando = comandoLimpio(texto(item.command));
       const codigo = numero(item.exit_code);
+      const salida = texto(item.aggregated_output);
       return { kind: 'tool', label: etiquetaComando(comando), argumento: comando,
+        comando: texto(item.command), salida, codigo,
         detail: codigo != null && codigo !== 0 ? `código ${codigo} · ${comando ?? ''}` : comando };
     }
     case 'file_change': {
       const cambios = lista(item.changes);
+      const cambio = objeto(cambios[0]);
+      const resumen = cambios.length > 1 ? `Editó ${cambios.length} archivos` : resumenArchivo('Editó',
+        rutaCorta(texto(cambio.path)), numero(cambio.added_lines), numero(cambio.removed_lines));
       return { kind: 'io', label: `Editó ${cambios.length} ${cambios.length === 1 ? 'archivo' : 'archivos'}`,
-        detail: cambios.map(c => rutaCorta(texto(objeto(c).path))).filter(Boolean).join(', ') };
+        resumen, detail: cambios.map(c => rutaCorta(texto(objeto(c).path))).filter(Boolean).join(', ') };
     }
     case 'agent_message': return { kind: 'model', label: 'Respondió', detail: texto(item.text) };
     case 'reasoning': return { kind: 'model', label: 'Razonó', detail: texto(item.text) };
@@ -141,7 +147,7 @@ function codex(item: Record<string, unknown>): DatosSpan & { argumento?: string 
       const consulta = texto(item.query) || texto(objeto(item.action).url);
       return { kind: 'tool', label: accion === 'open_page' ? 'Abrió una página web' : 'Buscó en la web', argumento: consulta, detail: consulta };
     }
-    default: return { kind: 'io', label: tipo.replaceAll('_', ' '), detail: texto(item.text) };
+    default: return { kind: 'io', label: tipo.replaceAll('_', ' '), resumen: 'Registró una acción', detail: texto(item.text) };
   }
 }
 
@@ -151,11 +157,11 @@ function claudeHerramienta(nombre: string, entrada: unknown): DatosSpan & { argu
   const argumento = texto(datos.command) ?? ruta ?? texto(datos.pattern) ?? texto(datos.query)
     ?? texto(datos.url) ?? texto(datos.description) ?? JSON.stringify(entrada);
   switch (nombre) {
-    case 'Read': return { kind: 'io', label: 'Leyó archivo', detail: ruta, argumento };
-    case 'Write': return { kind: 'io', label: 'Escribió archivo', detail: ruta, argumento };
+    case 'Read': return { kind: 'io', label: 'Leyó archivo', detail: ruta, argumento, resumen: resumenArchivo('Leyó', rutaCorta(ruta)) };
+    case 'Write': return { kind: 'io', label: 'Escribió archivo', detail: ruta, argumento, resumen: resumenArchivo('Escribió', rutaCorta(ruta)) };
     case 'Edit':
-    case 'MultiEdit': return { kind: 'io', label: 'Editó archivo', detail: ruta, argumento };
-    case 'Bash': return { kind: 'tool', label: etiquetaComando(argumento), detail: argumento, argumento };
+    case 'MultiEdit': return { kind: 'io', label: 'Editó archivo', detail: ruta, argumento, resumen: resumenArchivo('Editó', rutaCorta(ruta)) };
+    case 'Bash': return { kind: 'tool', label: etiquetaComando(argumento), detail: argumento, argumento, comando: texto(datos.command) };
     case 'Grep':
     case 'Glob': return { kind: 'tool', label: 'Buscó', detail: argumento, argumento };
     case 'WebSearch':
@@ -178,16 +184,24 @@ export function leerEventos(cuerpo: string, id: string): EventoTraza[] | null {
     if (!tipo || numero(paso.step_index) == null || tipo === 'user_input' || tipo === 'system_message') return [];
     const info = objeto(paso.tool_info);
     const herramienta = texto(paso.tool_name) ?? texto(info.name);
-    const datos = tipo === 'tool' && herramienta ? agyHerramienta(herramienta, objeto(info.parameters)) : agy(tipo);
+    const parametros = objeto(info.parameters);
+    const datos = tipo === 'tool' && herramienta ? agyHerramienta(herramienta, parametros) : agy(tipo);
     const estadoAgy = texto(paso.state)?.toUpperCase();
     const status = paso.status ?? evento.status;
     const codigo = numero(paso.exit_code);
     const error = estadoAgy === 'ERROR' || status === 'failed' || status === 'error' || (codigo != null && codigo !== 0);
     const terminado = estadoAgy === 'DONE' || status === 'completed' || status === 'ok' || status === 'success' || codigo != null;
     const segundos = numero(paso.duration_seconds);
+    const comando = datos.comando ?? texto(paso.command);
+    const salida = texto(paso.output) ?? texto(info.output);
+    const ruta = rutaCorta(texto(paso.path) ?? texto(parametros.Path));
+    const accionArchivo = datos.label.split(' ')[0];
+    const resumen = ruta && ['Leyó', 'Editó', 'Escribió'].includes(accionArchivo)
+      ? resumenArchivo(accionArchivo, ruta) : datos.resumen;
     return [{ tipo: 'span', ...datos,
       clave: `agy:${paso.conversation_id ?? ''}:${paso.step_index}`,
       estado: error ? 'error' : terminado ? 'ok' : 'running', delta: texto(paso.text_delta),
+      resumen, comando, salida, codigo, tokens: tokens(paso.usage),
       detail: texto(paso.error) ?? (error && codigo != null ? `código ${codigo}` : datos.detail),
       argumento: datos.detail, implicito: true, duracion: numero(paso.duration_ms) ?? (segundos != null ? segundos * 1000 : undefined) }];
   }
@@ -206,7 +220,7 @@ export function leerEventos(cuerpo: string, id: string): EventoTraza[] | null {
         ? 'error' : item.status === 'cached' ? 'cached' : evento.type === 'item.completed' ? 'ok'
           : item.status === 'queued' ? 'queued' : 'running';
       return [{ tipo: 'span', ...codex(item), clave: `codex:${texto(item.id) ?? id}`, estado,
-        duracion: numero(item.duration_ms) }];
+        tokens: tokens(item.usage), duracion: numero(item.duration_ms) }];
     }
     case 'turn.completed': return [{ tipo: 'invocacion', tokens: tokens(evento.usage) }];
     case 'turn.failed':
@@ -237,7 +251,7 @@ export function leerEventos(cuerpo: string, id: string): EventoTraza[] | null {
         const clave = texto(bloque.tool_use_id);
         if (bloque.type !== 'tool_result' || !clave) return [];
         const detalle = texto(bloque.content) ?? lista(bloque.content)
-          .map(p => texto(objeto(p).text)).filter(Boolean).join(' ');
+          .map(p => texto(objeto(p).text)).filter(Boolean).join('\n');
         return [{ tipo: 'resultado', clave: `claude:${clave}`, estado: bloque.is_error === true ? 'error' : 'ok', detalle }];
       });
     default: return [];

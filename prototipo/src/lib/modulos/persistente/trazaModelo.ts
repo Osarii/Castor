@@ -1,5 +1,6 @@
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
-import { breve, etiquetaComando, leerEventos, type EventoTraza } from './trazaEventos';
+import { breve, comandoLimpio, etiquetaComando, leerEventos, rutaCorta, type EventoTraza } from './trazaEventos';
+import { recortarDetalle as crudo, resumenArchivo, resumenComando } from './trazaResumen';
 
 export interface SpanTraza {
   id: string;
@@ -13,6 +14,9 @@ export interface SpanTraza {
   tokens?: number;
   attempt?: number;
   crudo?: string;
+  resumen?: string;
+  comando?: string;
+  salida?: string;
 }
 
 interface Invocacion {
@@ -34,9 +38,6 @@ export function etiquetaInvocacion(titulo: string) {
   return rol && Object.hasOwn(roles, rol) ? `${roles[rol]} (${agente === 'agy' ? 'antigravity' : agente})`
     : titulo || 'Agente';
 }
-const LIMITE_CRUDO = 2000;
-const crudo = (texto: string) => texto.length > LIMITE_CRUDO ? `${texto.slice(0, LIMITE_CRUDO - 1)}…` : texto || undefined;
-
 export class AcumuladorTraza {
   private spans = new Map<string, SpanTraza>();
   private invocaciones = new Map<string, Invocacion>();
@@ -150,6 +151,7 @@ export class AcumuladorTraza {
       const sumas = cambios.filter(l => l.startsWith('+')).length;
       const restas = cambios.filter(l => l.startsWith('-')).length;
       this.evento(inv, { tipo: 'span', clave, estado, kind: 'io', label: ruta ? `Editó ${ruta}` : 'Editó archivo',
+        resumen: resumenArchivo('Editó', rutaCorta(ruta), cuerpo ? sumas : undefined, cuerpo ? restas : undefined),
         detail: `+${sumas} −${restas}`, paralelo: true, duracion: paso.duracion_ms ?? undefined }, cuerpo);
       return;
     }
@@ -159,6 +161,10 @@ export class AcumuladorTraza {
       : paso.tipo === 'pensamiento' ? { label: 'Razonó', kind: 'model' as const }
       : { label: 'Mensaje del agente', kind: 'io' as const };
     this.evento(inv, { tipo: 'span', clave: `paso:${paso.id}`, estado, ...datos,
+      comando: paso.comando ?? undefined, salida: paso.tipo === 'comando' ? cuerpo : undefined,
+      resumen: paso.tipo === 'comando' ? resumenComando(comandoLimpio(paso.comando ?? undefined), cuerpo, codigo ?? undefined)
+        : paso.tipo === 'lectura' ? resumenArchivo('Leyó', rutaCorta(ruta))
+          : paso.tipo === 'edicion' ? resumenArchivo('Editó', rutaCorta(ruta)) : undefined,
       argumento: paso.comando ?? undefined, duracion: paso.duracion_ms ?? undefined,
       detail: error && codigo != null ? `código ${codigo}` : ruta ?? paso.subtitulo ?? (cuerpo || undefined) }, cuerpo);
   }
@@ -187,7 +193,8 @@ export class AcumuladorTraza {
       this.transitorio(inv);
       if (evento.tokens != null) this.actualizar(inv.id, { tokens: evento.tokens });
       if (evento.duracion != null) inv.duracion = evento.duracion;
-      if (evento.estado === 'error') this.actualizar(inv.id, { status: 'error', detail: breve(evento.detalle), crudo: crudo(cuerpo) });
+      if (cuerpo) this.actualizar(inv.id, { crudo: crudo(cuerpo) });
+      if (evento.estado === 'error') this.actualizar(inv.id, { status: 'error', detail: breve(evento.detalle) });
       return;
     }
     let id = inv.claves.get(evento.clave);
@@ -199,7 +206,9 @@ export class AcumuladorTraza {
       const resultado = breve(evento.detalle);
       const detalle = evento.estado === 'ok' && span.kind === 'io' ? span.detail ?? resultado : resultado ?? span.detail;
       this.actualizar(id, { detail: detalle,
-        crudo: crudo([span.crudo, cuerpo].filter(Boolean).join('\n')) });
+        resumen: span.comando ? resumenComando(comandoLimpio(span.comando), evento.detalle) : span.resumen,
+        salida: crudo(evento.detalle ?? '') ?? span.salida,
+        crudo: crudo(cuerpo) ?? span.crudo });
       this.cerrar(inv, id, evento.estado);
       return;
     }
@@ -218,7 +227,13 @@ export class AcumuladorTraza {
     if (evento.delta && (this.deltas.get(id)?.length ?? 0) < 200) {
       this.deltas.set(id, ((this.deltas.get(id) ?? '') + evento.delta).slice(0, 200));
     }
-    this.actualizar(id, { detail: breve(this.deltas.get(id) ?? evento.detail) ?? span.detail, crudo: crudo(cuerpo) });
+    const comando = evento.comando ?? span.comando;
+    const salidaFinal = evento.estado !== 'running' && evento.estado !== 'queued' ? evento.salida : undefined;
+    const resumen = evento.resumen ?? (comando && (comando !== span.comando || salidaFinal != null || evento.codigo != null)
+      ? resumenComando(comandoLimpio(comando), salidaFinal, evento.codigo) : span.resumen);
+    this.actualizar(id, { detail: breve(this.deltas.get(id) ?? evento.detail) ?? span.detail, resumen, comando,
+      salida: crudo(evento.salida ?? '') ?? span.salida, tokens: evento.tokens ?? span.tokens,
+      crudo: crudo(cuerpo) ?? span.crudo });
     if (evento.estado === 'running' || evento.estado === 'queued') {
       if (tardio) {
         if (span.status === 'ok') this.actualizar(id, { end: this.tiempo });
