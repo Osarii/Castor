@@ -7,6 +7,7 @@
   import type { Estado } from '$lib/modulos/asistente/modelo';
   import { tareasVisibles, irTarea, abrirPestanaTarea } from '$lib/estado';
 
+  let { soloEscucha = false }: { soloEscucha?: boolean } = $props();
   let abierto = $state(false), foco = $state(false), visible = $state(false);
   let estado = $state<Estado>('reposo'), texto = $state('Disponible');
   let borrador = $state(''), respuesta = $state(''), enfocar = $state(0);
@@ -58,7 +59,7 @@
 
 <svelte:window onkeydown={teclado} />
 <Portal><div class="resplandor" class:encendido={mostrarResplandor(abierto, foco, visible, estado)} aria-hidden="true"></div></Portal>
-<div data-panda data-estado={estado}>
+<div data-panda data-estado={estado} class:solo-escucha={soloEscucha}>
   <OrbeEntrada bind:borrador {abierto} {estado} {texto} {respuesta} activo={visible && foco}
     {enfocar} {alternar} preparar={() => { aviso = null; abierto = true; }} />
   {#if abierto}
@@ -76,6 +77,7 @@
 <style>
   .resplandor{position:fixed;inset:0;z-index:90;pointer-events:none!important;border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 18%,transparent),inset 0 0 22px 3px color-mix(in srgb,var(--pri) 12%,transparent);opacity:0;transition:opacity 160ms ease-out}
   .resplandor.encendido{opacity:1}
+  :global([data-panda].solo-escucha .entrada-asistente){display:none!important}
   @media(prefers-reduced-motion:reduce){.resplandor{transition:none}}
   :global([data-estimulacion='reducida']) .resplandor{transition:none}
   .globo{position:fixed;left:50%;bottom:var(--borde-barra-inferior,84px);transform:translateX(-50%);z-index:55;width:min(48rem,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,80px) - var(--borde-barra-inferior,84px));color:var(--txt)}
