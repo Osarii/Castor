@@ -429,7 +429,7 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                     ent.criterio = st.objetivo.clone();
                     ent.depende_de = st.depende_de.clone();
                     for v in &mut ent.variantes {
-                        v.manifiesto["objective"] = json!(st.objetivo);
+                        v.manifiesto["objective"] = json!(crate::objetivo_texto::componer(&o.titulo, &st.objetivo));
                         v.manifiesto["authorized_files"] = json!(st.archivos);
                         if let Some(asigns) = v.manifiesto.get_mut("assignments").and_then(Value::as_array_mut) {
                             for a in asigns {

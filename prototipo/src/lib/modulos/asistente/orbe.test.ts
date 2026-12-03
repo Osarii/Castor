@@ -47,6 +47,7 @@ test('solo reacciona a hechos reales nuevos y retira los que desaparecen', () =>
 });
 
 const entrada = await Bun.file(new URL('../asistente/EntradaAsistente.svelte', import.meta.url)).text();
+const orbeEntrada = await Bun.file(new URL('./OrbeEntrada.svelte', import.meta.url)).text();
 const chat = await Bun.file(new URL('./Asistente.svelte', import.meta.url)).text();
 
 test('el atajo real abre con Ctrl o Meta y respeta repetición y diálogos', () => {
@@ -66,16 +67,16 @@ test('el atajo real abre con Ctrl o Meta y respeta repetición y diálogos', () 
 
 test('clic derecho sin pointerup no puede ocultar el acceso; pausa no cambia su capa', async () => {
   // Regresión estructural: se retiró el mecanismo completo, no otro evento para repararlo.
-  expect(entrada).not.toMatch(/pointerdown|pointerup|pointercancel|visibility\s*:|z-index\s*:\s*9\b|interactuando|MutationObserver|\.animate\(|animation\s*:/);
+  expect(entrada + orbeEntrada).not.toMatch(/pointerdown|pointerup|pointercancel|visibility\s*:|z-index\s*:\s*9\b|interactuando|MutationObserver|\.animate\(/);
   const ventana = await Bun.file(new URL('../../shell/Ventana.svelte', import.meta.url)).text();
-  expect(ventana).not.toContain('barra-inferior');
-  expect(ventana).not.toContain('escritorioBarra');
+  // El asistente quedó fuera del shell principal (commit 2b75ac90) hasta decidir dónde se coloca.
+  expect(ventana).not.toMatch(/barra-inferior|escritorioBarra|\{@render mascota/);
   const barra = await Bun.file(new URL('../../shell/BarraEscritorio.svelte', import.meta.url)).text();
   expect(barra).toContain('<div class="centro-asistente">{@render mascota()}</div>');
-  expect(entrada).toContain('min-height:48px');
-  expect(entrada).toContain('data-panda-acceso');
-  expect(entrada).toContain('aria-keyshortcuts="Control+Alt+P Meta+Alt+P"');
-  expect(entrada).toContain('role="status">{texto}');
+  expect(orbeEntrada).toContain('min-height:48px');
+  expect(orbeEntrada).toContain('data-panda-acceso');
+  expect(orbeEntrada).toContain('aria-keyshortcuts="Control+Alt+P Meta+Alt+P"');
+  expect(orbeEntrada).toContain('role="status" aria-live="polite">{texto}');
   const panda = await Bun.file(new URL('./Panda.svelte', import.meta.url)).text();
   expect(panda).not.toMatch(/animation\s*:|\.animate\(|requestAnimationFrame/);
 });

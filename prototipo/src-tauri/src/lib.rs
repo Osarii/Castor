@@ -1,3 +1,4 @@
+mod despertar;
 mod internet;
 mod internet_policy;
 mod auth_github;
@@ -78,6 +79,7 @@ pub fn run() {
             }
             let data_dir = rutas_datos::directorio_datos_o_temporal(app.handle());
             objetivos::iniciar_recuperacion(data_dir);
+            app.manage(despertar::iniciar(app.handle().clone())?);
             quimera::servidor::iniciar(app.handle().clone());
             quimera::comandos::iniciar_latido(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
@@ -220,6 +222,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<despertar::Vigilante>().detener();
                 app.state::<terminal::Terminales>().cerrar_todas();
                 asistente::cancelar_activa();
                 asistente_proceso::cancelar_todos();

@@ -6,7 +6,7 @@
 </script>
 <button type="button" class="contexto-toggle" aria-expanded={abierto} onclick={() => abierto = !abierto}>Contexto y alcance</button>
 {#if abierto}
-        <section transition:suave class="blq contexto-panel" aria-label="Contexto del repositorio y alcance">
+        <section transition:suave class="tarjeta contexto-panel" aria-label="Contexto del repositorio y alcance">
           <div class="ctx-grid">
             <label>
               <span class="mono">REPOSITORIO (repo)</span>
@@ -85,7 +85,7 @@
             {:else}
               <span class="ctx-ok mono">Contexto y alcance listos para construir y consultar.</span>
       {/if}
-            <button type="button" class="btn" onclick={guardarContexto}>Guardar contexto</button>
+            <button type="button" class="b" onclick={guardarContexto}>Guardar contexto</button>
           </div>
         </section>
 {/if}

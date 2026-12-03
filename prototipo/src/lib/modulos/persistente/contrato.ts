@@ -83,6 +83,7 @@ export interface UsoIntento {
 }
 
 export interface TareaObjetivo {
+  objetivo_agente?: string | null;
   id: string;
   criterio: string;
   cuenta?: string | null;

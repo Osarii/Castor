@@ -17,16 +17,16 @@ enum Escenario {
     PassInicial, RepairPass, RepairSiempre, AuditorBlock, AuditorVacio, JsonEnProsa,
     AuditorExit1, SupervisorExit1, SupervisorJsonInvalido, FueraDeAlcance, SinCambios,
     PruebasFallan, TimeoutImplementador, Cancelacion, ScopeDirectorioRepair,
-    DiffEnormePass, DsStore, AuditorImplementador,
+    DiffEnormePass, DiffSinPresupuesto, LockfileEnorme, DsStore, AuditorImplementador,
 }
 
-const ESCENARIOS: [Escenario; 18] = [
+const ESCENARIOS: [Escenario; 20] = [
     Escenario::PassInicial, Escenario::RepairPass, Escenario::RepairSiempre,
     Escenario::AuditorBlock, Escenario::AuditorVacio, Escenario::JsonEnProsa,
     Escenario::AuditorExit1, Escenario::SupervisorExit1, Escenario::SupervisorJsonInvalido,
     Escenario::FueraDeAlcance, Escenario::SinCambios, Escenario::PruebasFallan,
     Escenario::TimeoutImplementador, Escenario::Cancelacion, Escenario::ScopeDirectorioRepair,
-    Escenario::DiffEnormePass, Escenario::DsStore, Escenario::AuditorImplementador,
+    Escenario::DiffEnormePass, Escenario::DiffSinPresupuesto, Escenario::LockfileEnorme, Escenario::DsStore, Escenario::AuditorImplementador,
 ];
 
 impl Escenario {
@@ -40,6 +40,7 @@ impl Escenario {
             Self::SinCambios => "sin_diff", Self::PruebasFallan => "pruebas_fallan",
             Self::TimeoutImplementador => "timeout_implementador", Self::Cancelacion => "cancelacion",
             Self::ScopeDirectorioRepair => "repair_scope_directorio", Self::DiffEnormePass => "diff_enorme_pass",
+            Self::DiffSinPresupuesto => "diff_sin_presupuesto", Self::LockfileEnorme => "lockfile_enorme",
             Self::DsStore => "ds_store", Self::AuditorImplementador => "auditor_implementador",
         }
     }
@@ -105,8 +106,12 @@ impl Aislamiento for Falso {
             fs::write(sol.cwd.join("src/a.js"), "export const a = 1;\n").unwrap();
             return ok(salida(who, "listo"));
         }
-        let contenido = if self.escenario == Escenario::DiffEnormePass { (0..45_000).map(|i| (b'a' + (i % 26) as u8) as char).collect() } else { format!("export const a = '{}';\n", self.implementadores.lock().unwrap().len()) };
-        fs::write(sol.cwd.join("src/a.js"), contenido).unwrap();
+        let (ruta, contenido) = match self.escenario {
+            Escenario::DiffEnormePass | Escenario::DiffSinPresupuesto => ("src/a.js", "// contenido\n".repeat(10_000)),
+            Escenario::LockfileEnorme => ("package-lock.json", "contenido excluido\n".repeat(20_000)),
+            _ => ("src/a.js", format!("export const a = '{}';\n", self.implementadores.lock().unwrap().len())),
+        };
+        fs::write(sol.cwd.join(ruta), contenido).unwrap();
         if self.escenario == Escenario::FueraDeAlcance { fs::write(sol.cwd.join("docs/afuera.txt"), "fuera").unwrap(); }
         if self.escenario == Escenario::RepairPass || self.escenario == Escenario::RepairSiempre || self.escenario == Escenario::ScopeDirectorioRepair {
             // Diferencia el contenido en cada reparación para que git registre el segundo ciclo.
@@ -115,7 +120,7 @@ impl Aislamiento for Falso {
     }
 }
 
-struct Corrida { resultado: fiber_rs::mission_orchestration::ResultadoMisionS0, fuera: Vec<String>, prompts_impl: Vec<String> }
+struct Corrida { resultado: fiber_rs::mission_orchestration::ResultadoMisionS0, fuera: Vec<String>, prompts_impl: Vec<String>, auditorias: u32, resumen_lockfile: bool }
 
 fn correr(e: Escenario) -> Corrida {
     let dir = std::env::temp_dir().join(format!("fiber-simulacion-{}", Uuid::new_v4()));
@@ -132,22 +137,27 @@ fn correr(e: Escenario) -> Corrida {
     let sha = git_seguro(&dir, &["rev-parse", "HEAD"]).unwrap();
     let cfg = ConfigAgentes { claude_bin:"fake-claude".into(), codex_bin:"fake-codex".into(), agy_bin:"fake-agy".into(), home_dir:PathBuf::from("/tmp"), codex_home:PathBuf::from("/tmp/codex-home"), claude_config_dir:PathBuf::from("/tmp/claude-config"), agy_home:PathBuf::from("/tmp/agy-home"), worktree:dir.clone(), permitir_llavero_agy:false};
     let (scope, imp, aud, repairs) = match e {
+        Escenario::LockfileEnorme => (vec!["package-lock.json".into()], "codex", "antigravity", 0),
         Escenario::ScopeDirectorioRepair => (vec!["src/**".into()], "codex", "claude", 1),
         Escenario::AuditorImplementador => (vec!["src/a.js".into()], "claude", "claude", 1),
         _ => (vec!["src/a.js".into()], "codex", "antigravity", if e == Escenario::RepairSiempre { 2 } else if e == Escenario::RepairPass { 1 } else { 0 }),
     };
     let supervisor="claude";
     let auditor=aud;
-    let m = ManifiestoMision { turno: Default::default(), schema:"orchestor.mission/v1".into(), name:None, project:ProyectoManifiesto{id:"p".into(),repo:dir.to_string_lossy().into_owned(),base_commit:sha.clone(),test_command:None}, objective:"Cambiar a".into(), plantilla:None, datos_proyecto:None, assignments:vec![AsignacionMision{id:"uno".into(),agent:imp.into(),write_scope:scope.clone(),config:None}], authorized_files:scope, budget:Some(PresupuestoManifiesto{max_provider_invocations:20,max_repairs:Some(repairs),timeout_per_invocation_ms:None}), supervisor:Some(supervisor.into()), auditor:Some(auditor.into()), supervisor_config:None,auditor_config:None };
+    let m = ManifiestoMision { turno: Default::default(), schema:"orchestor.mission/v1".into(), name:None, project:ProyectoManifiesto{id:"p".into(),repo:dir.to_string_lossy().into_owned(),base_commit:sha.clone(),test_command:None}, objective:"Cambiar a".into(), plantilla:None, datos_proyecto:None, assignments:vec![AsignacionMision{id:"uno".into(),agent:imp.into(),write_scope:scope.clone(),config:None}], authorized_files:scope, budget:Some(PresupuestoManifiesto{max_provider_invocations:if matches!(e, Escenario::DiffSinPresupuesto | Escenario::LockfileEnorme) { 3 } else { 20 },max_repairs:Some(repairs),timeout_per_invocation_ms:None,silence_timeout_ms:None}), supervisor:Some(supervisor.into()), auditor:Some(auditor.into()), supervisor_config:None,auditor_config:None };
     let cancelado=Arc::new(AtomicBool::new(false));
     let falso=Arc::new(Falso{escenario:e,cancelado:cancelado.clone(),auditorias:Mutex::new(0),implementadores:Mutex::new(vec![]),prompts_impl:Mutex::new(vec![])});
-    let proveedor=ProveedorMisionReal::nuevo(cfg,falso.clone(),vec!["fake-test".into()],false,cancelado).con_contexto_auditoria(sha,m.authorized_files.clone()).con_auditor(m.agente_auditor());
+    let proveedor=ProveedorMisionReal::nuevo(cfg,falso.clone(),vec!["fake-test".into()],false,cancelado).con_contexto_auditoria(sha.clone(),m.authorized_files.clone()).con_auditor(m.agente_auditor());
     let resultado=ejecutar_mision_s0(&m,&proveedor);
-    let fuera=archivos_modificados(&dir).unwrap_or_default().into_iter().filter(|p| p!="src/a.js" && !fiber_rs::evidence::es_basura_del_sistema(p)).collect();
+    let fuera=archivos_modificados(&dir).unwrap_or_default().into_iter().filter(|p| p!="src/a.js" && !(e == Escenario::LockfileEnorme && p == "package-lock.json") && !fiber_rs::evidence::es_basura_del_sistema(p)).collect();
     let prompts_impl=falso.prompts_impl.lock().unwrap().clone();
+    let auditorias = *falso.auditorias.lock().unwrap();
+    let resumen_lockfile = e == Escenario::LockfileEnorme && fiber_rs::evidence::diff_fase(&dir, &sha).unwrap().iter().any(|diff| {
+        diff.path == "package-lock.json" && diff.patch.contains("no revisado línea por línea") && !diff.truncated
+    });
     let _=fs::remove_dir_all(&dir); let _=fs::remove_dir_all(&bin);
     if let Some(path) = path_original { std::env::set_var("PATH", path); } else { std::env::remove_var("PATH"); }
-    Corrida{resultado,fuera,prompts_impl}
+    Corrida{resultado,fuera,prompts_impl,auditorias,resumen_lockfile}
 }
 
 fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
@@ -159,7 +169,8 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
         Escenario::SupervisorExit1|Escenario::SupervisorJsonInvalido|Escenario::TimeoutImplementador => ("FAILED",if e==Escenario::TimeoutImplementador {"IMPLEMENTER_FAILED"} else {"SUPERVISOR_PLAN_FAILED"}),
         Escenario::FueraDeAlcance => ("BLOCKED","SCOPE_VIOLATION"), Escenario::SinCambios => ("BLOCKED","IMPLEMENTER_NO_CHANGES"),
         Escenario::PruebasFallan => ("BLOCKED","TESTS_REQUIRED_FOR_PASS"), Escenario::Cancelacion => ("FAILED","IMPLEMENTER_FAILED"),
-        Escenario::ScopeDirectorioRepair => ("VERIFIED","AUDITOR_PASS"), Escenario::DiffEnormePass => ("BLOCKED","AUDIT_DIFF_TRUNCADO"),
+        Escenario::ScopeDirectorioRepair => ("VERIFIED","AUDITOR_PASS"), Escenario::DiffEnormePass | Escenario::LockfileEnorme => ("VERIFIED","AUDITOR_PASS"),
+        Escenario::DiffSinPresupuesto => ("BLOCKED","AUDIT_BUDGET_EXHAUSTED"),
         Escenario::AuditorImplementador => ("FAILED","MANIFEST_INVALID"),
     };
     if (r.status.as_str(),r.reason.as_str()) != esperado { return Err(format!("esperado {:?}, observado {}:{} ({:?})",esperado,r.status,r.reason,r.error)); }
@@ -169,6 +180,10 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
     if e != Escenario::FueraDeAlcance && !c.fuera.is_empty() { return Err(format!("archivos no esperados en repo: {:?}",c.fuera)); }
     if e == Escenario::FueraDeAlcance && !c.fuera.iter().any(|p| p == "docs/afuera.txt") { return Err("no se detectó el archivo fuera de alcance".into()); }
     match e {
+        Escenario::DiffEnormePass if c.auditorias != 4 || r.provider_invocations != 6 => return Err("no se registraron las cuatro auditorías".into()),
+        Escenario::DiffSinPresupuesto if c.auditorias != 0 || r.provider_invocations != 2
+            || !r.error.as_deref().unwrap_or_default().contains("max_provider_invocations") => return Err("el auditor no respetó el presupuesto".into()),
+        Escenario::LockfileEnorme if c.auditorias != 1 || r.provider_invocations != 3 || !c.resumen_lockfile => return Err("el lockfile no quedó resumido en la evidencia".into()),
         Escenario::RepairPass if c.prompts_impl.len()!=2 || !c.prompts_impl[1].contains("falta corregir") => return Err("la reparación no recibió el hallazgo".into()),
         Escenario::SupervisorExit1 if !r.error.as_deref().unwrap_or("").contains("SUPERVISOR_STDOUT_ERROR") => return Err("error no incluye stdout del supervisor".into()),
         Escenario::AuditorVacio if !r.error.as_deref().unwrap_or("").contains("AUDITOR_JSON_INVALID") => return Err("falta diagnóstico JSON inválido".into()),

@@ -41,7 +41,7 @@
   function nueva(proyecto = '') { proyectoInicial = proyecto; modalTarea = true; }
   function siguiente() { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrir(t); }
 </script>
-<svelte:window onkeydown={(e) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); siguiente(); } }} onkeydowncapture={(e) => { if (e.key === 'Escape' && (movil.current ? nav.menuMovil : nav.arbolVisible) && !menu && !modalProyecto && !modalTarea && !document.querySelector('[role="dialog"], [role="menu"]')) { e.preventDefault(); e.stopPropagation(); cerrarProyectos(); } }} />
+<svelte:window onkeydown={(e) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); siguiente(); } }} onkeydowncapture={(e) => { if (e.key === 'Escape' && (movil.current ? nav.menuMovil : nav.arbolVisible) && !menu && !modalProyecto && !modalTarea && !document.querySelector('[role="dialog"], dialog[open], [role="menu"]')) { e.preventDefault(); e.stopPropagation(); cerrarProyectos(); } }} />
 <aside data-recorrido="arbol" class="arbol app-sidebar" class:menu-abierto={nav.menuMovil} inert={movil.current && !nav.menuMovil} aria-label="Proyectos y tareas">
   <header class="cabecera-proyectos"><div class="sec"><Icono nombre="maletin" /><h2>Proyectos</h2><span>{proyectos.lista.length}</span><button title="Añadir proyecto" aria-label="Añadir proyecto" onclick={() => modalProyecto = true}><Icono nombre="mas" /></button><button aria-label="Cerrar proyectos" onclick={cerrarProyectos}><Icono nombre="cerrar" /></button></div></header>
   <div class="filtros" role="group" aria-label="Estado de las tareas">

@@ -9,10 +9,11 @@
   import { olvidarVentanas } from '$lib/shell/ventanasModelo';
   import { elegirProveedor, proveedoresValidos, validarRespuesta, describir, resumirContexto, type Proveedor, type Respuesta, type Contexto, type Accion, type Estado } from './modelo';
   import Panda from './Panda.svelte';
+  import TextoRespuesta from './TextoRespuesta.svelte';
   import { aplicarAcciones } from './orbe';
   import { herramientasAsistente } from '$lib/modulos/registro';
 
-  let { cerrar, alEstado, mensajeInicial = '' }: { cerrar: () => void; alEstado: (estado: Estado, texto: string) => void; mensajeInicial?: string } = $props();
+  let { cerrar, alEstado, mensajeInicial = '' }: { cerrar: () => void; alEstado: (estado: Estado, texto: string, respuesta?: string) => void; mensajeInicial?: string } = $props();
   let aplicando = $state(false), interrumpida = $state(false), turno = 0;
   const clave = 'quimera-asistente-proveedor-v1';
   let proveedores = $state<Proveedor[]>([]), proveedor = $state<Proveedor | ''>('');
@@ -34,7 +35,10 @@
   const etiqueta = $derived(error ? error : estado === 'comprobando' ? 'Comprobando sesión…' : ocupado ? 'Pensando…' : aplicando ? accionActual : estado === 'leyendo' ? 'Leyendo tu mensaje' : estado === 'esperando' ? 'Revisa la propuesta' : aplicada ? 'Acciones aplicadas' : respuesta ? 'Respuesta lista' : 'Disponible');
   const estadoPanda = $derived(coordinando ? estadoCoordinador : estado);
   const etiquetaPanda = $derived(coordinando ? textoCoordinador : etiqueta);
-  $effect(() => alEstado(estadoPanda, etiquetaPanda));
+  $effect(() => {
+    const actual = estadoPanda, texto = etiquetaPanda, contenido = coordinando ? undefined : respuesta?.texto;
+    untrack(() => alEstado(actual, texto, contenido));
+  });
   const resultados = $derived(busqueda ? [
     ...proyectos.lista.filter(p => p.nombre.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es'))).slice(0, 20).map(p => ({ nombre: p.nombre, abrir: () => irProyecto(p.id) })),
     ...tareasVisibles().filter(t => t.titulo.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es'))).slice(0, 20).map(t => ({ nombre: t.titulo, abrir: () => irTarea(t.proyecto.id, t.id) })),
@@ -146,7 +150,7 @@
   });
 </script>
 
-<div class="asistente" transition:suave|global role="dialog" aria-modal="false" tabindex="-1" aria-label="Asistente Quimera" onkeydown={(e) => { if (e.key === 'Escape' && !formulario) { e.preventDefault(); e.stopPropagation(); cerrar(); } }}>
+<div class="asistente" transition:suave|global role="dialog" aria-modal="false" tabindex="-1" aria-label="Asistente Quimera" onkeydown={(e) => { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); if (!formulario) { e.preventDefault(); cerrar(); } } }}>
   <header><Panda estado={estadoPanda} /><div><h2>Tu asistente Quimera</h2><p role="status">{etiquetaPanda}</p></div><button type="button" aria-label="Cerrar asistente" onclick={cerrar}>Cerrar</button></header>
   <div class="contenido">
     <button type="button" aria-expanded={coordinando} disabled={ocupado || aplicando || comprobando} onclick={() => coordinando = !coordinando}>{coordinando ? 'Volver al asistente' : 'Coordinador de agentes'}</button>
@@ -168,7 +172,7 @@
     <button type="button" onclick={comprobar} disabled={comprobando || ocupado || aplicando}>Volver a comprobar</button>
     {#if ocupado || aplicando}<div class="actividad" role="status"><span class="indicador"></span>{etiqueta}</div>{/if}
     {#if respuesta}
-      <p class="respuesta">{respuesta.texto}</p>
+      <div class="respuesta">{#key respuesta.texto}<TextoRespuesta texto={respuesta.texto} />{/key}</div>
       {#if respuesta.acciones.length}<h3>Propuesta</h3><ol>{#each respuesta.acciones as a}<li>{describir(a, captura.contexto)}</li>{/each}</ol>
         <button class="primario" type="button" onclick={aplicar} disabled={aplicada || aplicando || interrumpida}>{aplicando ? 'Aplicando acciones…' : aplicada ? 'Propuesta aplicada' : interrumpida ? 'Propuesta interrumpida' : 'Confirmar y aplicar propuesta'}</button>
         {#if aplicando}<button type="button" onclick={cancelar}>Detener</button>{/if}
@@ -196,7 +200,8 @@
   .asistente{position:relative;width:100%;max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 16px);display:flex;flex-direction:column;background:var(--panel);color:var(--txt);border:1px solid var(--linea2);border-radius:var(--r-dialogo);box-shadow:var(--sombra-ventana);font-size:var(--f-base)}
   .alcance{font-size:var(--f-sec);color:var(--txt2)}.alcance summary{cursor:pointer;padding:.5rem 0}.alcance p + p{margin-top:.5rem}.actividad{display:flex;align-items:center;gap:.6rem;padding:.8rem;border-radius:var(--r-control);background:var(--prif);color:var(--pri-t)}.indicador{width:.4rem;height:.4rem;border-radius:50%;background:currentColor;flex:none}
   header :global(svg){width:3.5rem;height:3.5rem}header{display:flex;gap:.5rem;align-items:center;padding:1rem;border-bottom:1px solid var(--linea)}header div{flex:1;min-width:0}h2{font-size:1rem;margin:0}h3{font-size:.9375rem;margin:1rem 0 .5rem}header p{margin:.25rem 0 0;color:var(--txt2);font-size:var(--f-sec)}
-  .contenido{overflow:auto;padding:1rem;display:grid;gap:.75rem}label,.borrador,form{display:grid;gap:.5rem}input,select,textarea{width:100%;font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);padding:.6rem}textarea{resize:vertical;min-height:4rem}textarea::placeholder{color:var(--txt2)}p{margin:0;line-height:1.5;overflow-wrap:anywhere}.ayuda{font-size:var(--f-sec);color:var(--txt2)}.respuesta{white-space:pre-wrap}ol{padding-left:1.3rem;margin:0;line-height:1.6;overflow-wrap:anywhere}
+  .contenido{overflow:auto;padding:1rem;display:grid;gap:.75rem}label,.borrador,form{display:grid;gap:.5rem}input,select,textarea{width:100%;font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);border-radius:var(--r-control);padding:.6rem}textarea{resize:vertical;min-height:4rem}textarea::placeholder{color:var(--txt2)}p{margin:0;line-height:1.5;overflow-wrap:anywhere}.ayuda{font-size:var(--f-sec);color:var(--txt2)}.respuesta{padding:12px;border:1px solid var(--linea2);border-radius:var(--r-panel);background:var(--panel-2)}ol{padding-left:1.3rem;margin:0;line-height:1.6;overflow-wrap:anywhere}
   button{min-height:2.25rem;padding:.4rem .75rem;border:1px solid var(--linea2);border-radius:var(--r-control);color:var(--txt);background:var(--campo)}button:hover:not(:disabled){background:var(--hover)}button:disabled{opacity:.55;cursor:default}.primario{background:var(--pri);color:var(--sobre-pri)}.primario:hover:not(:disabled){filter:brightness(1.08)}.resultado{display:block;width:100%;text-align:left;margin-top:.5rem}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}[role='alert']{color:var(--rojo)}
 
+  @media(pointer:coarse){button{min-height:44px}}
 </style>

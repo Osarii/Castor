@@ -61,6 +61,9 @@ pub struct PresupuestoManifiesto {
     pub max_repairs: Option<u32>,
     #[serde(default)]
     pub timeout_per_invocation_ms: Option<u64>,
+    /// Ausente: 20 minutos sin bytes por stdout/stderr.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silence_timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -167,6 +170,9 @@ pub fn cargar_y_validar_manifiesto(ruta: &Path) -> Result<(ManifiestoMision, Str
 
 /// Valida las invariantes de S0 de un manifiesto de misión.
 pub fn validar_manifiesto(m: &ManifiestoMision) -> Result<(), String> {
+    if m.budget.as_ref().is_some_and(|b| b.silence_timeout_ms == Some(0)) {
+        return Err("MANIFEST_SILENCE_INVALID: silence_timeout_ms debe ser mayor que cero".into());
+    }
     let obj = m.objective.trim();
     if obj.is_empty() || obj.chars().count() > MAX_OBJECTIVE_CHARS {
         return Err(format!(
@@ -261,7 +267,7 @@ mod tests {
             budget: Some(PresupuestoManifiesto {
                 max_provider_invocations: 10,
                 max_repairs: Some(2),
-                timeout_per_invocation_ms: Some(900_000),
+                timeout_per_invocation_ms: Some(900_000), silence_timeout_ms: None,
             }),
         }
     }
@@ -286,6 +292,18 @@ mod tests {
         m.assignments[0].write_scope = vec!["**".into()];
         m.authorized_files = m.assignments.iter().flat_map(|a| a.write_scope.clone()).collect();
         assert!(validar_manifiesto(&m).unwrap_err().contains("OVERLAP"));
+    }
+
+    #[test]
+    fn silencio_lee_presupuestos_anteriores_y_respeta_configuracion() {
+        let previo = serde_json::json!({"max_provider_invocations":3});
+        let b: PresupuestoManifiesto = serde_json::from_value(previo.clone()).unwrap();
+        assert_eq!(b.silence_timeout_ms, None);
+        let mut configurado = previo;
+        configurado["silence_timeout_ms"] = serde_json::json!(12345);
+        let b: PresupuestoManifiesto = serde_json::from_value(configurado).unwrap();
+        assert_eq!(b.silence_timeout_ms, Some(12345));
+        assert_eq!(serde_json::to_value(b).unwrap()["silence_timeout_ms"], 12345);
     }
 
     #[test]

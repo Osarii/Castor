@@ -75,6 +75,10 @@
     opacity: 1;
   }
 
+  @media (pointer: coarse) {
+    .escucha-ambito .btn-cerrar-aviso { width:44px; min-height:44px; }
+  }
+
   /* Barra de herramientas y filtros */
   .escucha-ambito .barra-herramientas {
     display: flex;

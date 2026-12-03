@@ -7,6 +7,7 @@
   let { objetivo, ocupado, ejecutarAccion }: { objetivo: ObjetivoPersistente; ocupado: boolean; ejecutarAccion: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
   let modo = $state<ModoPermisos>('medio');
   let archivos = $state('');
+  let editorAbierto = $state(false);
   $effect(() => { modo = normalizarModo(objetivo.politica.permisos); });
   const editable = $derived(objetivo.pausado && !objetivo.cancelado && !objetivo.tareas.some(t => t.estado === 'en_curso' || t.estado === 'verificada' || t.commit_fase || t.checkpoint));
   function guardar() {
@@ -16,8 +17,8 @@
 </script>
 <div class="permisos-tarea">
   <p><strong>Permisos activos: {nombreGuardado(objetivo.politica.permisos)}</strong></p>
-  <p>{LIMITACION_MOTOR}</p>
-  <details use:plegable>
+  {#if !editorAbierto}<p>{LIMITACION_MOTOR}</p>{/if}
+  <details use:plegable bind:open={editorAbierto}>
     <summary>Cambiar permisos de esta tarea</summary>
     <SelectorPermisos valor={modo} deshabilitado={ocupado || !editable} alCambiar={valor => { modo = valor; }} />
     {#if modo === 'estricto'}<label>Archivos exactos autorizados, uno por línea<textarea bind:value={archivos} rows="3" disabled={ocupado || !editable} placeholder="src/main.ts"></textarea></label>{/if}

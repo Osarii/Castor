@@ -5,4 +5,5 @@ export type NombreIcono =
   | "monitor" | "girando" | "reloj" | "hecho" | "alerta" | "maletin" | "adjunto"
   | "enviar" | "descargar" | "ojo" | "micOff" | "mic" | "celular" | "qr"
   | "campana" | "fijar" | "menu" | "cerrar" | "ordenar" | "wifi" | "usuario"
-  | "chat" | "globo" | "ajustes" | "codigo" | "notas" | "ventanas" | "mosaico";
+  | "chat" | "globo" | "ajustes" | "codigo" | "notas" | "ventanas" | "mosaico"
+  | "pausa" | "agente" | "modelo" | "herramienta" | "destellos" | "arriba";

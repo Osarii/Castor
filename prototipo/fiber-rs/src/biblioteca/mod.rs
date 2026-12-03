@@ -23,9 +23,15 @@ mod reforzado_mcp;
 mod reforzado_politica;
 mod reforzado_propuesta;
 pub mod reforzado_tipos;
+mod skills_locales;
+mod skills_locales_disco;
+
+pub(crate) use skills_locales_disco::{CONSIGNA as CONSIGNA_SKILLS_LOCALES, ORIGEN_INDICE as ORIGEN_SKILLS_LOCALES};
 
 #[cfg(test)]
 mod aportes_tests;
+#[cfg(test)]
+mod skills_locales_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -59,7 +65,8 @@ pub(crate) fn comprobaciones_activas() -> bool {
     let Ok(proyecto) = instalacion_tipos::validar_proyecto_id(&proyecto) else { return true };
     // Un proyecto sin instalados no necesita otra copia aunque otros proyectos sí los usen.
     [instalacion_disco::ruta_manifiesto_proyecto(&carpeta, &proyecto),
-        reforzado::ruta_manifiesto_reforzados(&carpeta, &proyecto)].iter()
+        reforzado::ruta_manifiesto_reforzados(&carpeta, &proyecto),
+        skills_locales_disco::ruta_seleccion(&carpeta, &proyecto)].iter()
         .any(|p| !std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
 }
 
@@ -71,6 +78,17 @@ fn entrega_agente(carpeta: &Path, proyecto: &str) -> aportes::EntregaBiblioteca 
 }
 
 impl Modulo for Biblioteca {
+    fn aportes_juntos(&self, t: &Tarea) -> Option<(Vec<BloqueContexto>, Vec<ArchivoAportado>)> {
+        if crate::contratos::motor::contexto_actual().is_some() {
+            aportes::limpiar_aportes_previos(&t.copia);
+        }
+        let Some((carpeta, proyecto_id)) = contexto_biblioteca() else {
+            return Some((vec![], vec![]));
+        };
+        let entrega = entrega_agente(&carpeta, &proyecto_id);
+        Some((entrega.bloques, entrega.archivos))
+    }
+
     fn contexto(&self, _t: &Tarea) -> Vec<BloqueContexto> {
         let Some((carpeta, proyecto_id)) = contexto_biblioteca() else {
             return vec![];
@@ -283,6 +301,9 @@ pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String>
         | "activar_reforzado"
         | "desactivar_reforzado"
         | "quitar_reforzado" => reforzado::comando_reforzado(data, accion, datos),
+        "detectar_skills_locales" | "seleccionar_skills_locales" => {
+            skills_locales_disco::comando(data, accion, datos)
+        }
         "estado_agentes" => aportes::comando_estado_agentes(data, datos),
         _ => Err("BIBLIOTECA_ACCION: acción desconocida de biblioteca".into()),
     }

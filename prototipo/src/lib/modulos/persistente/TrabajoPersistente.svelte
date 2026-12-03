@@ -22,7 +22,10 @@
   import DiagnosticoProveedores from './DiagnosticoProveedores.svelte';
   import MemoriaSemantica from './MemoriaSemantica.svelte';
   import { capturarTransiciones, leerSesionDiseno, transicionesCaptura } from '$lib/servicios/capturaFase';
+  import { esConflictoIntegracion } from './faseModelo';
+  import type { GestionFase, ResultadoAccion } from './accionesFaseModelo';
 
+  type DestinoAccion = { objId: string; fase?: string };
 
   let {
     trabajoId,
@@ -30,6 +33,7 @@
     objetivoId,
     inicial = null,
     contexto = null,
+    seguirNavegacion = false,
     alCerrar,
   }: {
     trabajoId?: string;
@@ -39,6 +43,7 @@
     inicial?: ObjetivoPersistente | null;
     /** Repositorio, commit base y archivos reales del proyecto para el manifiesto. */
     contexto?: { repo: string; base_commit: string; archivos: string[]; pruebas: string[]; test_command: string } | null;
+    seguirNavegacion?: boolean;
     alCerrar?: () => void;
   } = $props();
 
@@ -48,6 +53,7 @@
   let ocupado = $state(false);
   let errorGeneral = $state<string | null>(null);
   let avisoExito = $state<string | null>(null);
+  let resultadoContextual = $state<(DestinoAccion & ResultadoAccion) | null>(null);
 
   // Filtros y selección
   let filtro = $state<'todos' | 'activos' | 'requiere_operador' | 'pausados' | 'verificados'>('todos');
@@ -145,19 +151,24 @@
     }
   }
 
-  async function ejecutarAccion(fn: () => Promise<unknown>, mensajeExito?: string) {
+  async function ejecutarAccion(fn: () => Promise<unknown>, mensajeExito?: string, destino?: DestinoAccion) {
     if (ocupado) return;
     ocupado = true;
     errorGeneral = null;
     avisoExito = null;
+    resultadoContextual = null;
     try {
       await fn();
       await recargarSilencioso();
       if (mensajeExito) {
-        avisoExito = mensajeExito;
+        if (destino) resultadoContextual = { ...destino, texto: mensajeExito };
+        else avisoExito = mensajeExito;
       }
     } catch (err) {
-      errorGeneral = err instanceof Error ? err.message : String(err);
+      if (destino?.fase && esConflictoIntegracion(err)) await recargarSilencioso();
+      const texto = err instanceof Error ? err.message : String(err);
+      if (destino) resultadoContextual = { ...destino, texto, error: true };
+      else errorGeneral = texto;
     } finally {
       ocupado = false;
     }
@@ -172,6 +183,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.continuar(obj.id, true),
       `Objetivo «${obj.titulo}» autorizado y en marcha.`,
+      { objId: obj.id },
     );
   }
 
@@ -179,6 +191,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.pausar(obj.id),
       `Nuevos intentos pausados para «${obj.titulo}». La misión activa continúa hasta terminar.`,
+      { objId: obj.id },
     );
   }
 
@@ -190,48 +203,54 @@
     void ejecutarAccion(
       () => servicioObjetivos.cancelar(obj.id),
       `Objetivo «${obj.titulo}» cancelado por el operador.`,
+      { objId: obj.id },
     );
   }
 
   // Acciones por tarea
-  function aprobarIntentoTarea(objId: string, tareaId: string, origen = 'boton:DetalleObjetivo') {
+  function aprobarIntentoTarea(objId: string, tareaId: string, origen: string) {
     const objetivo = objetivosDelProyecto.find(o => o.id === objId);
     if (objetivo?.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     void ejecutarAccion(
       () => servicioObjetivos.aprobarTarea(objId, tareaId, origen),
-      `Intento autorizado para la tarea «${tareaId}».`,
+      'Intento autorizado para esta fase.',
+      { objId, fase: tareaId },
     );
   }
 
   function descartarTarea(objId: string, tareaId: string) {
     const confirmar = window.confirm(
-      `¿Deseas descartar la tarea «${tareaId}»? Se conservará su historial previo.`,
+      `¿Deseas descartar la fase «${tareaId}»? Se conservará su historial previo.`,
     );
     if (!confirmar) return;
     void ejecutarAccion(
       () => servicioObjetivos.descartarTarea(objId, tareaId),
-      `Tarea «${tareaId}» descartada.`,
+      'Fase descartada. Se conserva su historial.',
+      { objId, fase: tareaId },
     );
   }
 
   function revisarRecuperacion(objId: string, tareaId: string) {
     void ejecutarAccion(
       () => servicioObjetivos.revisarRecuperacion(objId, tareaId),
-      `Tarea «${tareaId}» desbloqueada tras revisión de recuperación.`,
+      'Fase desbloqueada tras la revisión de recuperación.',
+      { objId, fase: tareaId },
     );
   }
 
   function confirmarIntegracionBase(objId: string, tareaId: string, base: string) {
     void ejecutarAccion(
       () => servicioObjetivos.confirmarIntegracion(objId, tareaId, base),
-      `Base commit integrada y autorizada para la tarea «${tareaId}».`,
+      'Base Git integrada y autorizada para esta fase.',
+      { objId, fase: tareaId },
     );
   }
 
   function prepararReversionTarea(objId: string, tareaId: string, candidato: string) {
     void ejecutarAccion(
       () => servicioObjetivos.prepararReversion(objId, tareaId, candidato),
-      `Reversión preparada para la tarea «${tareaId}» en refs/castor/reversiones.`,
+      'Reversión preparada para esta fase en refs/castor/reversiones.',
+      { objId, fase: tareaId },
     );
   }
 
@@ -239,14 +258,26 @@
     if (!window.confirm('Se comprobarán el checkpoint, HEAD y la auditoría sin iniciar agentes. ¿Recuperar última entrega?')) return;
     void ejecutarAccion(
       () => servicioObjetivos.recuperarUltima(objId, tareaId),
-      `Entrega recuperada para la fase «${tareaId}».`,
+      'Entrega recuperada para esta fase.',
+      { objId, fase: tareaId },
     );
   }
+
+  const gestionFase: GestionFase = {
+    alAprobarTarea: aprobarIntentoTarea,
+    alDescartarTarea: descartarTarea,
+    alRevisarRecuperacion: revisarRecuperacion,
+    alConfirmarBase: confirmarIntegracionBase,
+    alPrepararReversion: prepararReversionTarea,
+    alRecuperarUltima: recuperarUltima,
+    alAbrirDivision: (objId, tareaId, revision) => (modalDivisionParams = { objId, tareaId, revision }),
+  };
 
   function reordenarPlan(obj: ObjetivoPersistente, orden: string[]) {
     void ejecutarAccion(
       () => servicioObjetivos.reordenarPlan(obj.id, obj.revision_plan, orden),
       'Orden de tareas actualizado en el plan persistente.',
+      { objId: obj.id },
     );
   }
 
@@ -254,6 +285,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.guardarPlantilla(obj.id, nombre),
       `Plantilla «${nombre}» guardada con éxito.`,
+      { objId: obj.id },
     );
   }
 
@@ -262,7 +294,7 @@
     try {
       const { crearObjetivoPorFases: crear } = await import('$lib/servicios/vistaFases');
       const tarea = (plantilla.tareas as Array<{ criterio: string }>)[0];
-      await crear((tarea?.criterio || seleccionado?.titulo || '').trim(), contexto?.repo ?? '', plantilla, opciones);
+      await crear((seleccionado?.tareas[0]?.objetivo_agente || tarea?.criterio || seleccionado?.titulo || '').trim(), contexto?.repo ?? '', plantilla, opciones);
       await cargarObjetivos();
       avisoExito = 'Objetivo por fases creado en pausa.';
     } catch (err) {
@@ -415,26 +447,28 @@
 <ListaObjetivos {objetivosFiltrados} {seleccionado} bind:seleccionadoId />
       <!-- Columna derecha: Detalle del objetivo seleccionado -->
       {#if seleccionado}
+        {@const resultado = resultadoContextual?.objId === seleccionado.id ? resultadoContextual : undefined}
+        {@const objId = seleccionado.id}
         <div class="col-detalle">
-          <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[seleccionado.id] ?? []} {ocupado} ejecutarAccion={ejecutarAccion} />
+          {#key objId}
+            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion}
+              gestion={gestionFase}
+              ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
+              resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />
+          {/key}
           <DetalleObjetivo
             objetivo={seleccionado}
             repo={contexto?.repo ?? ''}
             alCrearObjetivoPorFases={(plantilla, opciones) => crearObjetivoPorFases(plantilla, opciones)}
             {ocupado}
+            {ejecutarAccion}
             alContinuar={autorizarYContinuar}
             alPausar={pausarObjetivo}
             alCancelar={cancelarObjetivo}
             alVerEventos={(id) => (modalEventosId = id)}
             alReordenarPlan={reordenarPlan}
             alGuardarPlantilla={guardarComoPlantilla}
-            alAprobarTarea={aprobarIntentoTarea}
-            alDescartarTarea={descartarTarea}
-            alRevisarRecuperacion={revisarRecuperacion}
-            alConfirmarBase={confirmarIntegracionBase}
-            alPrepararReversion={prepararReversionTarea}
-            alRecuperarUltima={recuperarUltima}
-            alAbrirDivision={(objId, tareaId, revision) => (modalDivisionParams = { objId, tareaId, revision })}
+            resultado={resultado?.fase === undefined ? resultado : undefined}
           />
         </div>
       {/if}
@@ -480,14 +514,15 @@
 {/if}
 
 {#if modalDivisionParams}
+  {@const { objId, tareaId, revision } = modalDivisionParams}
   <ModalDivision
-    objetivoId={modalDivisionParams.objId}
-    tareaId={modalDivisionParams.tareaId}
-    revision={modalDivisionParams.revision}
+    objetivoId={objId}
+    {tareaId}
+    {revision}
     alCerrar={() => (modalDivisionParams = null)}
     alAplicar={() => {
-      void cargarObjetivos();
-      avisoExito = 'División aplicada al plan con éxito.';
+      resultadoContextual = { objId, fase: tareaId, texto: 'División aplicada al plan.' };
+      void recargarSilencioso();
     }}
   />
 {/if}

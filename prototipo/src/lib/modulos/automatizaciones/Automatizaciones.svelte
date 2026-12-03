@@ -44,6 +44,7 @@
     {#if tipo === 'agente'}
       <label>Objetivo existente<select bind:value={objetivo} required disabled={cargando}><option value="">Selecciona un objetivo</option>{#each objetivos as o (o.id)}<option value={o.id}>{o.titulo}</option>{/each}</select></label>
       <button type="button" class="b" disabled={cargando || ocupado} onclick={cargar}>Actualizar objetivos</button>
+      {#if cargando}<p role="status">Cargando objetivos…</p>{/if}
       <p>Cada aprobación crea un objetivo nuevo con las fases, cuentas, base y límites vigentes de este objetivo de referencia. Créalo primero desde el chat o Fases. No modifica el original.</p>
       {#if elegido}
         <p>Presupuesto del motor: {elegido.politica.max_invocaciones ?? 'sin límite explícito'} invocaciones; {elegido.politica.max_fases_por_corrida ?? 'sin límite explícito'} fases por corrida. Reservadas: {elegido.invocaciones_reservadas}. Modo: {elegido.politica.modo}.</p>

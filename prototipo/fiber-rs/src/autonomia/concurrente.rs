@@ -209,24 +209,29 @@ fn lanzar<'scope, 'env, 'a>(
     validar_manifiesto(&manifiesto)?;
     let run_id = Uuid::new_v4().to_string();
 
-    let fase = match FaseWorktree::crear(data_dir, Path::new(&manifiesto.project.repo), &run_id, &manifiesto.project.base_commit) {
+    let reserva = match misiones.reservar_fase(&manifiesto.project.id, &run_id) {
+        Ok(r) => r,
+        Err(_) => return Ok(Lanzamiento::SinPlaza),
+    };
+    let retomada = match tarea.checkpoint.as_ref().map(|c| crate::fase_silencio::retomar(data_dir, Path::new(&manifiesto.project.repo), c, &run_id)).transpose() {
+        Ok(fase) => fase.flatten(),
+        Err(e) => {
+            bloquear(store, &o.id, &tarea.entrada.id, "checkpoint_no_disponible", format!("BLOQUEO: no se pudo retomar el checkpoint: {e}"))?;
+            return Ok(Lanzamiento::Saltada);
+        }
+    };
+    let checkpoint_retomado = retomada.as_ref().and(tarea.checkpoint.as_ref());
+    let fase = match retomada.map(Ok).unwrap_or_else(|| FaseWorktree::crear(data_dir, Path::new(&manifiesto.project.repo), &run_id, &manifiesto.project.base_commit)) {
         Ok(f) => f,
         Err(e) => {
             bloquear(store, &o.id, &tarea.entrada.id, "fase_sin_worktree", format!("BLOQUEO: no se pudo crear el worktree de la fase: {e}"))?;
             return Ok(Lanzamiento::Saltada);
         }
     };
-    let reserva = match misiones.reservar_fase(&manifiesto.project.id, &run_id) {
-        Ok(r) => r,
-        Err(_) => {
-            fase.eliminar_todo(data_dir);
-            return Ok(Lanzamiento::SinPlaza);
-        }
-    };
     let mut turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), &manifiesto) {
         Ok(turno) => turno,
         Err(e) => {
-            fase.eliminar_todo(data_dir);
+            crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
             return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
         }
     };
@@ -265,7 +270,7 @@ fn lanzar<'scope, 'env, 'a>(
         let _ = tx.send(Terminado { run_id: hilo_run, evidencia });
     });
     if let Err(e) = lanzado {
-        fase.eliminar_todo(data_dir);
+        crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
         store.cambiar(&o.id, "fase_sin_hilo", &mut |obj| {
             super::intento::revertir_sin_hilo(obj, o, i, &run_id);
             Ok(())
@@ -278,6 +283,7 @@ fn lanzar<'scope, 'env, 'a>(
 
 fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str, vuelo: Vuelo, mut evidencia: EvidenciaCorrida) -> Result<(), String> {
     let cancelada = vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
+    let reanudar = cancelada && crate::corrida_silencio::reanudacion_solicitada(&store.obtener(objetivo_id)?, &vuelo.tarea_id);
     let mut commit = None;
     if !cancelada && es_exito(&evidencia, &vuelo.manifiesto) {
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
@@ -296,7 +302,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     }
     if commit.is_some() {
         vuelo.fase.quitar_worktree(); // la rama conserva el resultado hasta la compuerta de integración
-    } else {
+    } else if !reanudar && (crate::corrida_silencio::motivo(&evidencia).is_none() || cancelada) {
         vuelo.fase.eliminar_todo(data_dir);
     }
     let nueva_base = if commit.is_none() {

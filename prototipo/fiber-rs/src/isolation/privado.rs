@@ -289,7 +289,7 @@ mod tests {
             permitir_red: true, modo: ModoAislamiento::ProyectoPrivado, denegadas: vec![], permitir_llavero_agy: false,
             env: vec![("HOME".into(), base.to_string_lossy().into_owned()),
                 ("CLAUDE_CONFIG_DIR".into(), base.join("sesion").to_string_lossy().into_owned()),
-                ("TMPDIR".into(), base.join("tmp").to_string_lossy().into_owned())], timeout_ms: Some(10_000),
+                ("TMPDIR".into(), base.join("tmp").to_string_lossy().into_owned())], timeout_ms: Some(10_000), silence_timeout_ms: None,
         }
     }
 

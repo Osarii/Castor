@@ -169,16 +169,14 @@ pub fn proponer_division(
     let mut dependencias_actuales = dependencias_previas.to_vec();
 
     let prefijo: String = tarea_id.chars().take(50).collect();
-    let objetivo_resumen: String = manifiesto.objective.chars().take(800).collect();
 
     for (n, archivos_parte) in particiones.into_iter().enumerate() {
         let sub_id = format!("{prefijo}-r{}-p{}", revision_plan, n + 1);
-        let sub_objetivo = format!(
-            "Etapa {} de {}. Implementa la parte del objetivo que corresponde a la lista de archivos autorizados. Objetivo completo: {}",
+        let sub_objetivo = crate::objetivo_texto::componer(&format!(
+            "Etapa {} de {}. Implementa la parte del objetivo que corresponde a los archivos autorizados.",
             n + 1,
             grupos,
-            objetivo_resumen
-        );
+        ), &manifiesto.objective);
 
         subtareas.push(SubtareaPropuesta {
             id: sub_id.clone(),

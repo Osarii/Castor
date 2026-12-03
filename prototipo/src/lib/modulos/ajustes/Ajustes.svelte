@@ -82,4 +82,5 @@
   h1 { margin: 0 0 8px; font-size: 1.5rem; }
   h2 { margin: 0 0 8px; font-size: 1rem; }
   p { margin: 0; color: var(--txt2); font-size: 0.8125rem; line-height: 1.65; }
+  @media(pointer:coarse) { .ajustes label:has(input[type="checkbox"]) { min-height:44px; } }
 </style>

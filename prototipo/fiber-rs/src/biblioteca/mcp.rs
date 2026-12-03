@@ -29,6 +29,7 @@ const ACCIONES_SOLO_HUMANO: &[&str] = &[
     "activar_reforzado",
     "desactivar_reforzado",
     "quitar_reforzado",
+    "seleccionar_skills_locales",
     "limpiar_cache",
 ];
 

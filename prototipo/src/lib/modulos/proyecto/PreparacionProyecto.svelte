@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
+  import { plegable, suave } from '$lib/ui/transicion';
   import { preparacionProyecto, type EstadoPreparacion } from '$lib/servicios/preparacion';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
@@ -47,20 +47,32 @@
 <svelte:window onfocus={() => void cargar(repo)} />
 
 {#if estado?.presente}
-  <section class="preparacion" aria-label="Preparación del proyecto">
-    <div class="cab"><strong>Preparación del worktree</strong><span class="pil">{estado.aprobado ? 'Aprobada' : 'Sin aprobar'}</span></div>
-    <p>Commit base: <code class="mono">{estado.commit}</code></p>
-    <p>{estado.aprobado ? 'Hash aprobado' : 'Hash por aprobar'}: <code class="mono">{estado.hash}</code></p>
-    <p>Red durante instalación: <strong>{estado.red ? 'Sí' : 'No'}</strong> · Tiempo máximo: {estado.timeout_segundos} s</p>
-    {#if estado.red}<p>Con red, los scripts de dependencias pueden leer archivos accesibles al sandbox y enviarlos fuera.</p>{/if}
-    {#if estado.preparacion.length}<strong>Preparación</strong>{/if}
-    {#each estado.preparacion as comando}<pre class="mono">{comando}</pre>{/each}
-    {#if estado.limpieza.length}<strong>Limpieza (sin red)</strong>{/if}
-    {#each estado.limpieza as comando}<pre class="mono">{comando}</pre>{/each}
-    <div class="acciones">
-      {#if estado.aprobado}<button class="b" disabled={ocupado} onclick={() => void cambiar(false)}>Revocar</button>
-      {:else}<button class="b primario" disabled={ocupado} onclick={() => void cambiar(true)}>Aprobar</button>{/if}
+  {#snippet detalle(preparacion: EstadoPreparacion)}
+    <div class="detalle">
+      <p>Commit base: <code class="mono">{preparacion.commit}</code></p>
+      <p>{preparacion.aprobado ? 'Hash aprobado' : 'Hash por aprobar'}: <code class="mono">{preparacion.hash}</code></p>
+      <p>Red durante instalación: <strong>{preparacion.red ? 'Sí' : 'No'}</strong> · Tiempo máximo: {preparacion.timeout_segundos} s</p>
+      {#if preparacion.red}<p>Con red, los scripts de dependencias pueden leer archivos accesibles al sandbox y enviarlos fuera.</p>{/if}
+      {#if preparacion.preparacion.length}<strong>Preparación</strong>{/if}
+      {#each preparacion.preparacion as comando}<pre class="mono">{comando}</pre>{/each}
+      {#if preparacion.limpieza.length}<strong>Limpieza (sin red)</strong>{/if}
+      {#each preparacion.limpieza as comando}<pre class="mono">{comando}</pre>{/each}
+      <div>
+        {#if preparacion.aprobado}<button class="b" disabled={ocupado} onclick={() => void cambiar(false)}>Revocar</button>
+        {:else}<button class="b primario" disabled={ocupado} onclick={() => void cambiar(true)}>Aprobar preparación</button>{/if}
+      </div>
     </div>
+  {/snippet}
+  <section class="preparacion" aria-label="Preparación del entorno">
+    {#if estado.aprobado}
+      <details use:plegable>
+        <summary><strong>Preparación del entorno</strong> <span class="pil hecha">Aprobada</span> <span>{estado.red ? 'Con red' : 'Sin red'}</span> <span>· Ver comandos y hashes</span></summary>
+        {@render detalle(estado)}
+      </details>
+    {:else}
+      <div class="cab"><strong>Preparación del entorno</strong><span class="pil necesita">Requiere aprobación</span></div>
+      {@render detalle(estado)}
+    {/if}
     {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
   </section>
 {:else if error}
@@ -68,8 +80,12 @@
 {/if}
 
 <style>
-  .preparacion{border:1px solid var(--linea);border-radius:8px;padding:12px;display:grid;gap:8px;margin-bottom:16px;color:var(--txt2)}
-  .cab,.acciones{display:flex;align-items:center;gap:8px}.cab strong{color:var(--txt)}
+  .preparacion{border:1px solid var(--linea);border-radius:var(--r-panel);padding:8px 12px;display:grid;gap:8px;margin-bottom:16px;color:var(--txt2)}
+  summary{cursor:pointer;min-height:24px;line-height:24px}
+  summary strong,.cab strong{color:var(--txt)}
+  .cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .detalle{display:grid;gap:8px;min-width:0}
+  details[open] .detalle{margin-top:8px}
   p{margin:0}.preparacion code{overflow-wrap:anywhere}/* bidi-override: los comandos se ven en el mismo orden en que se ejecutan. */
   pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--txt);user-select:text;direction:ltr;unicode-bidi:bidi-override}
 </style>

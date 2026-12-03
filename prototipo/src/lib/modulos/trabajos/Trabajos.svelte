@@ -306,7 +306,7 @@
     font-weight: 600;
   }
 
-  @media (max-width: 720px) {
+  @container ventana (max-width: 720px) {
     .tablero { padding: 66px 12px 36px; }
   }
 </style>

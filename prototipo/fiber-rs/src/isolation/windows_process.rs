@@ -23,7 +23,7 @@ fn fallo(mensaje: &str) -> Error {
     Error::new(HRESULT(0x80004004u32 as i32), mensaje)
 }
 
-pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<u64>, cancelado: Option<&AtomicBool>) -> Result<(u32, Vec<u8>)> {
+pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<u64>, silence_timeout_ms: Option<u64>, cancelado: Option<&AtomicBool>) -> Result<(u32, Vec<u8>)> {
     let proceso = Proceso(pi.hProcess);
     let hilo = Recurso(pi.hThread);
     let lee = Recurso(lee);
@@ -43,11 +43,13 @@ pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<
     };
     if ResumeThread(hilo.0) == u32::MAX { return Err(Error::from_win32()); }
     let inicio = Instant::now();
+    let mut silencio = crate::isolation::silencio::Vigilancia::nueva(silence_timeout_ms);
     let mut salida = Vec::new();
     let mut trozo = [0u8; 4096];
     let mut terminado = false;
     loop {
         if cancelado.is_some_and(|c| c.load(Ordering::SeqCst)) { return Err(fallo("CANCELLED")); }
+        if let Some(motivo) = silencio.comprobar(salida.len()) { return Err(fallo(&motivo)); }
         if timeout_ms.is_some_and(|ms| inicio.elapsed() >= Duration::from_millis(ms)) { return Err(fallo("TIMEOUT")); }
         let mut disponibles = 0;
         match PeekNamedPipe(lee.0, None, 0, None, Some(&mut disponibles), None) {
@@ -77,6 +79,7 @@ pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<
     // Un hijo puede cerrar stdout y seguir ejecutándose: seguimos vigilando su plazo.
     while !terminado {
         if cancelado.is_some_and(|c| c.load(Ordering::SeqCst)) { return Err(fallo("CANCELLED")); }
+        if let Some(motivo) = silencio.comprobar(salida.len()) { return Err(fallo(&motivo)); }
         if timeout_ms.is_some_and(|ms| inicio.elapsed() >= Duration::from_millis(ms)) { return Err(fallo("TIMEOUT")); }
         match WaitForSingleObject(proceso.0, 10) {
             WAIT_OBJECT_0 => terminado = true,
@@ -113,7 +116,7 @@ mod tests {
             CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
             Some(entorno.as_ptr() as *const c_void), PCWSTR::null(), &si, &mut pi)?;
         CloseHandle(escribe)?;
-        capturar(pi, lee, timeout, cancelado)
+        capturar(pi, lee, timeout, None, cancelado)
     }
 
     #[test]

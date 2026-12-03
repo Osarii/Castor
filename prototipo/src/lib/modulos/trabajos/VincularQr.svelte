@@ -67,8 +67,8 @@
           <button type="button" class="b" onclick={() => irSeccion('ajustes')}>Cuenta · {authFde.usuario.correo || 'Vincular correo'}</button>
           <h2 class="trab-h2">Vincular mi celular</h2>
         </div>
-        <button type="button" class="btn-salir" onclick={() => void cerrarSesionEscritorio()}>
-          Cerrar sesión
+        <button type="button" class="btn-salir" disabled={authFde.cerrandoSesion} onclick={() => void cerrarSesionEscritorio()}>
+          {authFde.cerrandoSesion ? 'Cerrando sesión…' : 'Cerrar sesión'}
         </button>
       </div>
 

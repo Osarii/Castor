@@ -158,7 +158,7 @@ fn solicitud_repo(repo: &Path) -> Value {
         budget: Some(PresupuestoManifiesto {
             max_provider_invocations: 1,
             max_repairs: Some(0),
-            timeout_per_invocation_ms: None,
+            timeout_per_invocation_ms: None, silence_timeout_ms: None,
         }),
         supervisor: None,
         auditor: None,

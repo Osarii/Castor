@@ -16,7 +16,7 @@
 
 {#if visible}
   <aside transition:suave|global class:integrado aria-label="Correo de tu cuenta">
-    <p>Podés vincular o revisar tu correo en Cuenta.</p>
+    <p>Puedes vincular o revisar tu correo en Cuenta.</p>
     <div>
       <button type="button" class="b" onclick={() => { visible = false; abrir(); }}>Revisar mi correo</button>
       <button type="button" class="b fantasma" onclick={() => visible = false}>Ahora no</button>

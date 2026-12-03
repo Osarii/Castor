@@ -231,6 +231,7 @@ struct LlamadaRegistrada {
     denegadas: Vec<PathBuf>,
     vio_aportes_en_disco: bool,
     agente_archivo_en_disco: Option<String>,
+    vio_skill_local: bool,
 }
 
 struct AislamientoSimuladoL4 {
@@ -277,6 +278,7 @@ impl Aislamiento for AislamientoSimuladoL4 {
             denegadas: sol.denegadas.clone(),
             vio_aportes_en_disco,
             agente_archivo_en_disco,
+            vio_skill_local: sol.cwd.join(".quimera/aportes/biblioteca/skills/local-l4/SKILL.md").is_file(),
         });
 
         if prompt.starts_with("Genera el plan") {
@@ -469,6 +471,16 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
     let bib_dir = raiz.join("biblioteca");
     fs::create_dir_all(&fiber_dir).unwrap();
     instalar_paquete_prueba(&bib_dir, "proy-l4");
+    let skills = raiz.join("fuente/.claude/skills/local-l4");
+    fs::create_dir_all(&skills).unwrap();
+    fs::write(skills.join("SKILL.md"), "---\nname: local-l4\ndescription: Skill local de integración\n---\nPrueba L4").unwrap();
+    let fuente = raiz.join("fuente");
+    let detectadas = comando(&bib_dir, "detectar_skills_locales", json!({"proyectoId":"proy-l4","repo":fuente})).unwrap();
+    let local = detectadas["skills"].as_array().unwrap().iter().find(|s| s["name"] == "local-l4").unwrap();
+    comando(&bib_dir, "seleccionar_skills_locales", json!({
+        "proyectoId":"proy-l4", "repo":fuente,
+        "cambios":[{"name":"local-l4","sha256Total":local["sha256Total"]}]
+    })).unwrap();
 
     let casos = [
         ("claude", "codex", "fake-claude", "modelo-claude-elegido"),
@@ -521,7 +533,7 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
             budget: Some(PresupuestoManifiesto {
                 max_provider_invocations: 5,
                 max_repairs: Some(0),
-                timeout_per_invocation_ms: Some(30_000),
+                timeout_per_invocation_ms: Some(30_000), silence_timeout_ms: None,
             }),
         };
 
@@ -562,6 +574,9 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
         assert!(imp.prompt.contains("Aplica foco visible y contraste alto"));
         assert!(!imp.prompt.contains("opus-prohibido-catalogo"));
         assert!(!imp.prompt.contains("bypassPermissions"));
+        assert!(imp.vio_skill_local);
+        assert!(imp.prompt.contains("Antes de empezar, lee el archivo"));
+        assert!(imp.prompt.contains("local-l4: Skill local de integración"));
 
         let archivo_agente = imp.agente_archivo_en_disco.as_deref().unwrap();
         assert!(archivo_agente.contains("Aplica foco visible y contraste alto"));
@@ -577,6 +592,8 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
 
         // Supervisor y auditor NUNCA reciben instrucciones del agente del catálogo ni .quimera/.
         assert!(!sup.prompt.contains("Aplica foco visible y contraste alto"));
+        assert!(!sup.vio_skill_local && !aud.vio_skill_local);
+        assert!(!sup.prompt.contains("local-l4") && !aud.prompt.contains("local-l4"));
         assert!(!aud.prompt.contains("Aplica foco visible y contraste alto"));
         assert!(!aud.prompt.contains(".quimera/aportes/"));
         assert!(!aud.vio_aportes_en_disco, "el auditor nunca debe ver .quimera/aportes/");
@@ -628,7 +645,7 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
         budget: Some(PresupuestoManifiesto {
             max_provider_invocations: 5,
             max_repairs: Some(0),
-            timeout_per_invocation_ms: Some(30_000),
+            timeout_per_invocation_ms: Some(30_000), silence_timeout_ms: None,
         }),
     };
     let registro_vacio = Arc::new(Mutex::new(Vec::new()));
@@ -650,6 +667,7 @@ fn ejecutor_simulado_claude_codex_y_gravity_usan_instalados_sin_tocar_auditor() 
     let imp_vacio = &registro_vacio.lock().unwrap()[1];
     assert!(!imp_vacio.vio_aportes_en_disco);
     assert!(!imp_vacio.prompt.contains("Información de módulos"));
+    assert!(!imp_vacio.prompt.contains("Hay skills locales activadas"));
     assert!(!worktree.join(".quimera").exists());
 
     let _ = fs::remove_dir_all(&base_vacio);

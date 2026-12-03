@@ -43,5 +43,4 @@
 <style>
   .fondo-escritorio { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; contain:strict; }
   pre { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:var(--txt); opacity:.6; font:clamp(10px,1.1vw,16px)/1.2 var(--mono); text-align:center; white-space:pre; }
-  :global(:root[data-theme='light']) pre { color:var(--bg); }
 </style>

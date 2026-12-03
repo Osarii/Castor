@@ -184,6 +184,10 @@ pub fn cancelar_fase(data: &Path, datos: &Value) -> Result<Value, String> {
 fn cancelar_fase_en(misiones: &MisionesActivas, data: &Path, datos: &Value) -> Result<Value, String> {
     let id = datos.get("id").and_then(Value::as_str).ok_or("Falta parámetro 'id'")?;
     let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
+    if datos.get("reanudar") == Some(&Value::Bool(true)) {
+        if datos.get("confirmado") != Some(&Value::Bool(true)) { return Err("Reanudar requiere confirmación explícita".into()); }
+        return fiber_rs::despacho_real::solicitar_reanudacion(misiones, data, id, tid);
+    }
     fiber_rs::despacho_real::cancelar_fase_activa(misiones, data, id, tid)
 }
 

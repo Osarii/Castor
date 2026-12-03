@@ -107,7 +107,7 @@
             <div class="confirmacion-btns">
               <button
                 type="button"
-                class={m.accionPendiente.intencion === 'continuar' ? 'btn btn-pri' : 'btn btn-peligro'}
+                class={m.accionPendiente.intencion === 'continuar' ? 'b primario' : 'b peligro'}
                 disabled={confirmandoId === m.id}
                 onclick={() => m.accionPendiente!.intencion === 'continuar' ? irPestana('fases') : void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
               >
@@ -120,7 +120,7 @@
               </button>
               <button
                 type="button"
-                class="btn"
+                class="b"
                 disabled={confirmandoId === m.id}
                 onclick={() => onDescartarAccion(m.id)}
               >
@@ -263,13 +263,6 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .btn-peligro {
-    background: var(--rojo);
-    color: var(--sobre-error);
-  }
-  .btn-peligro:hover {
-    background: color-mix(in srgb, var(--rojo) 85%, black);
   }
   .estado-accion {
     margin: 8px 0 0;

@@ -1,6 +1,15 @@
 import { expect, test } from 'bun:test';
 import { gruposArbol } from './arbolModelo';
 
+test('la ventana principal ya no monta árbol, riel ni barras: solo el escritorio de ventanas', async () => {
+  // Decisión del equipo (commit 2b75ac90): la navegación lateral y las barras salen del shell principal.
+  const fuente = await Bun.file(new URL('./Ventana.svelte', import.meta.url)).text();
+  expect(fuente).not.toMatch(/mostrarArbol|barra-superior|barra-inferior|\{@render (titulo|riel|arbol|escritorioBarra)/);
+  const app = await Bun.file(new URL('../../App.svelte', import.meta.url)).text();
+  expect(app).toContain('<Ventana />');
+  expect(app).not.toMatch(/<(BarraTitulo|Arbol|Riel|BarraEscritorio|EntradaAsistente)\b/);
+});
+
 test('el menú angosto no hereda un panel invisible de la preferencia de escritorio', async () => {
   const fuente = await Bun.file(new URL('./Riel.svelte', import.meta.url)).text();
   const expresion = fuente.match(/const arbolAbierto = \$derived\(([^\n]+)\);/)![1];

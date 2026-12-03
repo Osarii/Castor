@@ -247,7 +247,7 @@ pub fn ejecutar(plan: &Plan, worktree: &Path, aislamiento: &dyn Aislamiento, can
                 permitir_red: plan.red && !limpieza, modo: ModoAislamiento::ContenedorEstricto,
                 denegadas: vec![], permitir_llavero_agy: false,
                 env: ["TMPDIR", "BUN_INSTALL_CACHE_DIR", "npm_config_cache", "XDG_CACHE_HOME"].into_iter().map(|k| (k.into(), tmp.to_string_lossy().into_owned())).collect(),
-                timeout_ms: Some(timeout_ms),
+                timeout_ms: Some(timeout_ms), silence_timeout_ms: None,
             };
             if !limpieza { canario(&solicitud, &tmp)?; }
             let bandera = if limpieza { &sin_cancelar } else { cancelado };

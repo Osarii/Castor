@@ -473,7 +473,7 @@
     <div transition:suave|global class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
-      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (avisoExito = null)}>✕</button>
+      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar confirmación" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>
     </div>
   {/if}
 
@@ -481,7 +481,7 @@
     <div transition:suave|global class="alerta error" role="alert">
       <Icono nombre="alerta" />
       <span>{errorGeneral}</span>
-      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (errorGeneral = null)}>✕</button>
+      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar aviso de error" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
     </div>
   {/if}
 

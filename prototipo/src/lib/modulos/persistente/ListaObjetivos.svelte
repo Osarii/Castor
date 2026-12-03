@@ -88,7 +88,8 @@
     box-shadow: 0 0 0 1px var(--pri);
   }
   .tarjeta-obj.urgente {
-    border-left: 3px solid var(--atn);
+    border-color: var(--atn);
+    box-shadow: 0 0 0 1px var(--atn);
   }
   .cab-tarjeta {
     display: flex;

@@ -57,6 +57,13 @@ fn resumir_hallazgos(findings: &[HallazgoAuditor]) -> String {
     )).collect::<Vec<_>>().join("; ").chars().take(800).collect()
 }
 
+fn bloqueo_de_lotes(auditoria: &RespuestaAuditor) -> Option<(&'static str, String)> {
+    ["AUDIT_DIFF_TRUNCADO", "AUDIT_BUDGET_EXHAUSTED"].into_iter().find_map(|codigo| {
+        auditoria.findings.iter().find(|h| h.message.strip_prefix(codigo).is_some_and(|r| r.starts_with(':')))
+            .map(|h| (codigo, h.message.clone()))
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ResultadoMisionS0 {
     pub status: String, // "VERIFIED" | "BLOCKED" | "FAILED"
@@ -92,6 +99,18 @@ pub trait ProveedorMision {
         pruebas: &ResultadoPruebasAisladas,
         ciclo: u32,
     ) -> Result<RespuestaAuditor, String>;
+
+    fn auditar_con_presupuesto(
+        &self,
+        archivos: &[String],
+        pruebas: &ResultadoPruebasAisladas,
+        ciclo: u32,
+        disponibles: &mut u32,
+    ) -> Result<RespuestaAuditor, String> {
+        *disponibles = disponibles.checked_sub(1)
+            .ok_or("AUDIT_BUDGET_EXHAUSTED: falta una invocación reservada para el auditor")?;
+        self.auditar(archivos, pruebas, ciclo)
+    }
 }
 
 pub fn ejecutar_mision_plantilla(
@@ -131,6 +150,10 @@ pub fn ejecutar_mision_plantilla(
         .values()
         .any(|f| f.fuente.as_deref().is_none_or(|s| s == "redactar"));
     let calls = u32::from(necesita_redaccion);
+    let presupuesto = manifiesto.budget.as_ref().map_or(calls + 1, |b| b.max_provider_invocations);
+    if calls > presupuesto {
+        return failed("BUDGET_EXHAUSTED", "Presupuesto agotado antes del redactor.".into(), 0);
+    }
     let redactados = if necesita_redaccion {
         let prompt = format!(
             "{}\nDatos del proyecto: {}",
@@ -178,23 +201,27 @@ pub fn ejecutar_mision_plantilla(
         Ok(v) => v,
         Err(e) => return failed("TESTS_EXEC_FAILED", e, calls),
     };
-    let audit = match proveedor.auditar(&changed, &tests, 0) {
+    let mut disponibles = presupuesto - calls;
+    let audit = proveedor.auditar_con_presupuesto(&changed, &tests, 0, &mut disponibles);
+    let calls = presupuesto - disponibles;
+    let audit = match audit {
         Ok(v) => v,
-        Err(e) => return failed("AUDIT_UNPARSEABLE", e, calls + 1),
+        Err(e) => return failed("AUDIT_UNPARSEABLE", e, calls),
     };
+    let bloqueo = bloqueo_de_lotes(&audit);
     ResultadoMisionS0 {
-        status: if tests.ok && audit.verdict == VeredictoAuditoria::Pass {
+        status: if bloqueo.is_none() && tests.ok && audit.verdict == VeredictoAuditoria::Pass {
             "VERIFIED"
         } else {
             "BLOCKED"
         }
         .into(),
-        reason: "TEMPLATE_AUDIT".into(),
+        reason: bloqueo.as_ref().map_or("TEMPLATE_AUDIT", |(codigo, _)| codigo).into(),
         cycles: 1,
-        provider_invocations: calls + 1,
+        provider_invocations: calls,
         changed_files: changed,
         audit_verdict: Some(audit.verdict),
-        error: None,
+        error: bloqueo.map(|(_, mensaje)| mensaje),
         test_output: Some(tests.output),
     }
 }
@@ -470,20 +497,10 @@ pub fn ejecutar_mision_s0(
         };
 
         // 4. Auditor independiente
-        if invocaciones >= presupuesto {
-            return ResultadoMisionS0 {
-                status: "FAILED".into(),
-                reason: "BUDGET_EXHAUSTED".into(),
-                cycles: ciclo + 1,
-                provider_invocations: invocaciones,
-                changed_files: lista_archivos,
-                audit_verdict: None,
-                error: Some("Presupuesto agotado antes del Auditor.".into()),
-                test_output: None,
-            };
-        }
-        invocaciones += 1;
-        let aud = match proveedor.auditar(&lista_archivos, &pruebas, ciclo) {
+        let mut disponibles = presupuesto - invocaciones;
+        let aud = proveedor.auditar_con_presupuesto(&lista_archivos, &pruebas, ciclo, &mut disponibles);
+        invocaciones = presupuesto - disponibles;
+        let aud = match aud {
             Ok(a) => a,
             Err(e) => {
                 return ResultadoMisionS0 {
@@ -499,20 +516,20 @@ pub fn ejecutar_mision_s0(
             }
         };
 
+        if let Some((codigo, mensaje)) = bloqueo_de_lotes(&aud) {
+            return ResultadoMisionS0 {
+                status: "BLOCKED".into(),
+                reason: codigo.into(),
+                cycles: ciclo + 1,
+                provider_invocations: invocaciones,
+                changed_files: lista_archivos,
+                audit_verdict: Some(VeredictoAuditoria::Block),
+                error: Some(mensaje),
+                test_output: Some(pruebas.output),
+            };
+        }
         match aud.verdict {
             VeredictoAuditoria::Pass => {
-                if aud.findings.iter().any(|h| h.message.starts_with("AUDIT_DIFF_TRUNCADO:")) {
-                    return ResultadoMisionS0 {
-                        status: "BLOCKED".into(),
-                        reason: "AUDIT_DIFF_TRUNCADO".into(),
-                        cycles: ciclo + 1,
-                        provider_invocations: invocaciones,
-                        changed_files: lista_archivos,
-                        audit_verdict: Some(VeredictoAuditoria::Block),
-                        error: aud.findings.iter().find(|h| h.message.starts_with("AUDIT_DIFF_TRUNCADO:")).map(|h| h.message.clone()),
-                        test_output: Some(pruebas.output),
-                    };
-                }
                 if !pruebas.ok {
                     return ResultadoMisionS0 {
                         status: "BLOCKED".into(),
@@ -537,18 +554,6 @@ pub fn ejecutar_mision_s0(
                 };
             }
             VeredictoAuditoria::Block => {
-                if let Some(mensaje) = aud.findings.iter().map(|f| f.message.as_str()).find(|m| m.starts_with("AUDIT_DIFF_TRUNCADO:")) {
-                    return ResultadoMisionS0 {
-                        status: "BLOCKED".into(),
-                        reason: "AUDIT_DIFF_TRUNCADO".into(),
-                        cycles: ciclo + 1,
-                        provider_invocations: invocaciones,
-                        changed_files: lista_archivos,
-                        audit_verdict: Some(VeredictoAuditoria::Block),
-                        error: Some(mensaje.to_string()),
-                        test_output: Some(pruebas.output),
-                    };
-                }
                 return ResultadoMisionS0 {
                     status: "BLOCKED".into(),
                     reason: "AUDITOR_BLOCK".into(),

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { TareaObjetivo } from '$lib/servicios/objetivos';
-import { resumirFases } from './resumenFases';
+import { faseAbiertaInicial, resumirFases, textoProgreso } from './resumenFases';
 
 function fase(id: string, cambios: Partial<TareaObjetivo> = {}): TareaObjetivo {
   return {
@@ -99,4 +99,51 @@ test('actualizar el objetivo termina una fase y activa otra sin retener datos an
   expect(actual.accesos.map(f => f.id)).toEqual(['segunda']);
   expect(actual.enCurso).toBe(1);
   expect(actual.verificadas).toBe(1);
+});
+
+test('progreso de una fase por revisar y de un plan vacío', () => {
+  expect(textoProgreso(resumirFases({ tareas: [fase('a', { estado: 'esperando_aprobacion' })] }), 1))
+    .toEqual(['0 de 1 verificadas', '1 por revisar']);
+  expect(textoProgreso(resumirFases({ tareas: [] }), 0)).toEqual(['0 fases']);
+});
+
+test('progreso usa singular y plural y omite las categorías en cero', () => {
+  const verificada = fase('a', { estado: 'verificada' });
+  const activa = fase('b', { estado: 'en_curso' });
+  const bloqueada = fase('c', { estado: 'bloqueada' });
+  expect(textoProgreso(resumirFases({ tareas: [verificada] }), 1)).toEqual(['1 verificada']);
+  expect(textoProgreso(resumirFases({ tareas: [verificada, activa, bloqueada] }), 3))
+    .toEqual(['1 de 3 verificada', '1 fase en curso', '1 bloqueada']);
+  const tareas = [
+    verificada, activa, bloqueada, { ...verificada, id: 'd' }, { ...activa, id: 'e' }, { ...bloqueada, id: 'f' },
+  ];
+  expect(textoProgreso(resumirFases({ tareas }), tareas.length))
+    .toEqual(['2 de 6 verificadas', '2 fases en curso', '2 bloqueadas']);
+});
+
+test('abre la primera fase que requiere atención en orden del plan', () => {
+  const pendiente = fase('pendiente');
+  const candidatas = [
+    fase('revision', { estado: 'esperando_aprobacion' }),
+    fase('bloqueada', { estado: 'bloqueada' }),
+    fase('activa', { estado: 'en_curso' }),
+  ];
+  for (const primera of candidatas) {
+    const tareas = [pendiente, primera, ...candidatas.filter(candidata => candidata !== primera)];
+    expect(faseAbiertaInicial(resumirFases({ tareas }))).toBe(primera.id);
+  }
+});
+
+test('deja el plan cerrado si está vacío o no requiere atención', () => {
+  expect(faseAbiertaInicial(resumirFases({ tareas: [] }))).toBeNull();
+  expect(faseAbiertaInicial(resumirFases({ tareas: [fase('pendiente')] }))).toBeNull();
+});
+
+test('muestra la cuenta heredada del proveedor actual sin perder la selección de fase', () => {
+  const resumen = resumirFases({ cuenta_codex: 'codex-equipo', cuenta_claude: 'claude-equipo', tareas: [
+    fase('heredada', { agentes: ['codex'] }),
+    fase('propia', { agentes: ['codex'], cuenta: 'fase-equipo' }),
+    fase('reemplazo', { agentes: ['codex', 'claude'], uso_intentos: [{ agente: 'claude' } as never] }),
+  ] });
+  expect(resumen.fases.map(f => f.cuenta)).toEqual(['Cuenta: codex-equipo', 'Cuenta: fase-equipo', 'Cuenta: claude-equipo']);
 });

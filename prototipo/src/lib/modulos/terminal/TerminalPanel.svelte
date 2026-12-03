@@ -47,6 +47,8 @@
       <p role="alert">No se pudo cargar la terminal.</p>
       <button class="b" onclick={() => { if (actual) { actual.solicitud = undefined; actual.estado = 'Sin iniciar'; actual.titulo = 'Nueva terminal'; } }}>Reintentar</button>
     {/await}
+  {:else if !disponibles.length}
+    <p role="status">Abre o crea un proyecto con una carpeta local para usar la terminal.</p>
   {:else}
     <form onsubmit={iniciar}>
       <label>Proyecto<select bind:value={proyectoId} required><option value="">Selecciona un proyecto</option>{#each disponibles as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
@@ -60,4 +62,5 @@
 </section>
 <style>
   .terminal-panel{height:100%;min-height:0;display:flex;flex-direction:column}form{display:flex;flex-wrap:wrap;align-content:start;align-items:end;gap:12px;padding:8px}label{display:grid;flex:1 1 10rem;min-width:0;gap:6px;font-size:var(--f-sec);color:var(--txt2)}select{width:100%;min-height:36px;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);padding:8px;border-radius:var(--r-control);font:inherit}p{font-size:var(--f-sec);color:var(--txt2);margin:0;flex-basis:100%}select:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
+  @media(pointer:coarse){select,form .b{min-height:44px}}
 </style>

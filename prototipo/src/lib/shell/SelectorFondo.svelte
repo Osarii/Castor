@@ -133,7 +133,6 @@
   textarea { width:100%; font-family:var(--mono); resize:vertical; }
   .vista { position:relative; height:150px; overflow:hidden; border:1px solid var(--linea2); border-radius:10px; }
   .vista pre { position:absolute; inset:0; display:grid; place-content:center; margin:0; color:var(--txt); font:12px/1.1 var(--mono); text-align:center; white-space:pre; }
-  :global(:root[data-theme='light']) .vista pre { color:var(--bg); }
   [role='alert'] { color:var(--rojo); }
   @media(max-width:720px) { .selector-fondo { padding:16px; } }
 </style>

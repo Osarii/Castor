@@ -48,10 +48,11 @@ pub fn aplicar(entrada: &mut NuevoObjetivo, confirmado: bool) -> Result<(), Stri
                     m.assignments[0].write_scope = m.authorized_files.clone();
                 }
             }
+            let silencio = m.budget.as_ref().and_then(|b| b.silence_timeout_ms);
             let timeout = m.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms);
             m.budget = Some(crate::mission::PresupuestoManifiesto {
                 max_repairs: Some(reparaciones), max_provider_invocations: llamadas,
-                timeout_per_invocation_ms: timeout,
+                timeout_per_invocation_ms: timeout, silence_timeout_ms: silencio,
             });
             crate::mission::validar_manifiesto(&m)?;
             v.manifiesto = serde_json::to_value(m).map_err(|e| e.to_string())?;

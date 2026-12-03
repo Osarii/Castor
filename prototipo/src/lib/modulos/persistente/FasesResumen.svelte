@@ -1,37 +1,58 @@
 <script lang="ts">
   import { suave, plegable } from '$lib/ui/transicion';
+  import Icono from '$lib/ui/Icono.svelte';
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana } = usarNavegacion();
   import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, servicioObjetivos, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
-  import { duracionCorrida, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
+  import { duracionCorrida, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
-  import { alcanceTarea, puedeAmpliarAlcance } from './alcance';
-  import { resumirFases } from './resumenFases';
-  import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
+  import AccionesFase, { confirmarCancelacionFase } from './AccionesFase.svelte';
+  import { extractoConsigna, type EjecutarAccionFase, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
+  import { alcanceTarea } from './alcance';
+  import { faseAbiertaInicial, resumirFases, textoProgreso } from './resumenFases';
+  import { cargarTareas } from '$lib/estado/tareas.svelte';
 
-  let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, ejecutarAccion = (fn) => void fn() }: { objetivo: ObjetivoPersistente; avisos?: string[]; ocupado?: boolean; seguirNavegacion?: boolean; ejecutarAccion?: (fn: () => Promise<unknown>, mensaje?: string) => void } = $props();
+  let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, gestion, ejecutarAccion, resultado }: {
+    objetivo: ObjetivoPersistente;
+    avisos?: string[];
+    ocupado?: boolean;
+    seguirNavegacion?: boolean;
+    gestion?: GestionFase;
+    ejecutarAccion?: EjecutarAccionFase;
+    resultado?: ResultadoAccion & { fase: string };
+  } = $props();
   const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
   let seccion: HTMLElement;
   let abierta = $state<string | null>(null);
+  let inicializada = false;
   let vistas = $state<Record<string, VistaEvidenciaFase>>({});
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
-  let revisionFase = $state<string | null>(null);
-  let vistaVeredicto = $state<Promise<typeof import('$lib/modulos/cerebro/Veredicto.svelte')> | null>(null);
+  let actividadSolicitada = $state<string | null>(null);
+  let actividad: HTMLElement | undefined = $state();
+  let ejecutando = $state(false);
+  let resultadoLocal = $state<typeof resultado>();
   const proyecto = $derived(nav.proyecto ?? '');
   const resumen = $derived(resumirFases(objetivo));
+  const progreso = $derived(textoProgreso(resumen, objetivo.tareas.length));
 
   $effect(() => {
-    if (!seguirNavegacion || !visible() || objetivo.id !== nav.tarea || nav.pestana !== 'fases' || !nav.fase) return;
-    const id = nav.fase;
-    if (!objetivo.tareas.some(t => t.id === id)) return;
-    untrack(() => {
-      nav.fase = null;
-      void mostrarFase(id);
-    });
+    if (!visible()) return;
+    const salto = seguirNavegacion && objetivo.id === nav.tarea && nav.pestana === 'fases' ? nav.fase : null;
+    if (salto && objetivo.tareas.some(t => t.id === salto)) {
+      inicializada = true;
+      untrack(() => {
+        nav.fase = null;
+        void mostrarFase(salto);
+      });
+    } else if (!inicializada && resumen.fases.length) {
+      inicializada = true;
+      const primera = faseAbiertaInicial(resumen);
+      if (primera) untrack(() => void abrir(primera, true));
+    }
   });
 
   async function mostrarFase(id: string) {
@@ -44,30 +65,30 @@
     boton?.scrollIntoView({ block: 'nearest' });
   }
 
-  function integrar(tareaId: string) {
-    revisionFase = tareaId;
-    vistaVeredicto = import('$lib/modulos/cerebro/Veredicto.svelte');
+  async function verActividad(id: string) {
+    actividadSolicitada = id;
+    await tick();
+    actividad?.focus();
   }
 
   function cerrarRevision(id: string) {
-    revisionFase = null;
     Array.from(seccion?.querySelectorAll<HTMLButtonElement>('[data-fase-id]') ?? [])
       .find(b => b.dataset.faseId === id)?.focus({ preventScroll: true });
   }
 
-  function reejecutar(tareaId: string) {
-    if (!window.confirm(`¿Reejecutar la fase «${tareaId}»? Se descarta el trabajo de su rama, se ejecuta de nuevo sobre la base actual y consume cuota.`)) return;
-    ejecutarAccion(() => servicioObjetivos.reejecutarFase(objetivo.id, tareaId), `Fase «${tareaId}» enviada a reejecutar.`);
-  }
-
-  function ampliar(tareaId: string) {
-    if (!window.confirm('¿Permitir crear y modificar archivos en todo el proyecto? Git, secretos, enlaces y rutas externas siguen protegidos. La tarea seguirá en pausa y requerirá aprobación para ejecutar.')) return;
-    ejecutarAccion(() => servicioObjetivos.ampliarAlcance(objetivo.id, tareaId), 'Alcance ampliado a todo el proyecto.');
-  }
-
-  function cancelar(tareaId: string) {
-    if (!window.confirm(`¿Cancelar la fase en curso «${tareaId}»?`)) return;
-    ejecutarAccion(() => servicioObjetivos.cancelarFase(objetivo.id, tareaId), `Fase «${tareaId}» cancelada.`);
+  async function ejecutar(id: string, fn: () => Promise<unknown>, mensaje?: string) {
+    if (ejecutarAccion) return ejecutarAccion(id, fn, mensaje);
+    if (ejecutando) return;
+    ejecutando = true;
+    resultadoLocal = undefined;
+    try {
+      await fn();
+      await cargarTareas(true);
+      if (mensaje) resultadoLocal = { fase: id, texto: mensaje };
+    } catch (e) {
+      if (esConflictoIntegracion(e)) await cargarTareas(true);
+      resultadoLocal = { fase: id, texto: e instanceof Error ? e.message : String(e), error: true };
+    } finally { ejecutando = false; }
   }
 
   async function cargar(id: string) {
@@ -91,69 +112,88 @@
   }
 </script>
 
-<section bind:this={seccion} class="fases" aria-label="Línea de tiempo de fases">
-  <PermisosTarea {objetivo} {ocupado} {ejecutarAccion} />
-  <h2 class="lbl">Fases · {resumen.verificadas}/{objetivo.tareas.length} verificadas</h2>
-  <div class="resumen-fases">
-    <p>{resumen.enCurso} fases en curso · {resumen.revision} para revisar · {resumen.bloqueadas} bloqueadas</p>
-    {#if resumen.accesos.length}
-      <div class="accesos-fases" role="group" aria-label="Ir a fases en curso o que necesitan atención">
-        {#each resumen.accesos as fase (fase.id)}
-          <button type="button" onclick={() => void mostrarFase(fase.id)} aria-label={`Ver fase ${fase.nombre}: ${etiquetaEstadoTarea(fase.estado)}`}>
-            {fase.nombre} · {etiquetaEstadoTarea(fase.estado)}
-          </button>
-        {/each}
-      </div>
-    {/if}
-    <p class="nota-proveedores">Los proveedores son datos registrados; no indican procesos activos.</p>
-  </div>
+<section bind:this={seccion} class="fases tarjeta" aria-label="Plan de fases">
+  <header class="resumen-fases">
+    <h2>{progreso[0]}</h2>
+    {#each progreso.slice(1) as texto}<span class="pil">{texto}</span>{/each}
+  </header>
   {#each avisos as aviso (aviso)}<p class="aviso-captura" role="status">{aviso}</p>{/each}
   <ol>
     {#each objetivo.tareas as tarea, i (tarea.id)}
       {@const fase = resumen.fases[i]}
       {@const ids = [...new Set([...(tarea.historial_misiones ?? []), tarea.mision].filter((id): id is string => !!id))]}
+      {@const { extracto, completa } = extractoConsigna(tarea.criterio ?? '')}
+      {@const aviso = resultado ?? resultadoLocal}
+      {@const corridaActiva = tarea.estado === 'en_curso' ? tarea.mision : null}
+      {@const corridaVisible = actividadSolicitada && ids.includes(actividadSolicitada) ? actividadSolicitada : tarea.mision ?? ids.at(-1)}
       <li>
         <button type="button" class="fase" data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
-          <span class="numero {tarea.estado}">{tarea.estado === 'verificada' ? '✓' : i + 1}</span><span><strong title={tarea.criterio}>{fase.nombre}</strong><small>{etiquetaEstadoTarea(tarea.estado)}</small><small>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</small></span><span aria-hidden="true">{abierta === tarea.id ? '−' : '+'}</span>
+          <span class="consigna-fase">
+            <strong>Fase {i + 1}</strong>
+            <span class="extracto">{extracto || 'Sin consigna registrada'}</span>
+          </span>
+          <span class="estados">
+            <span class="pil estado-fase {tarea.estado}">{etiquetaEstadoTarea(tarea.estado)}</span>
+            {#if puedeIntegrarFase(tarea)}<span class="pil por-integrar">Por integrar</span>{/if}
+          </span>
+          <span class="indicador"><Icono nombre={abierta === tarea.id ? 'menos' : 'mas'} /></span>
         </button>
-        <p>Escritura: {alcanceTarea(tarea)}</p>
-        {#if objetivo.politica.permisos == null && objetivo.pausado && !objetivo.cancelado && !objetivo.tareas.some(t => t.estado === 'en_curso') && puedeAmpliarAlcance(tarea)}
-          <button type="button" class="accion-fase" disabled={ocupado} onclick={() => ampliar(tarea.id)}>Permitir todo el proyecto</button>
-        {/if}
         {#if abierta === tarea.id}
-          <div class="detalle" transition:suave>
-            <p><strong>Se pidió:</strong> {tarea.criterio}</p>
-            <p><strong>Agentes registrados:</strong> {tarea.agentes?.length ? tarea.agentes.join(', ') : 'Sin agente informado'}</p>
-            {#if tarea.cuenta}<p role="status"><strong>Cuenta de esta fase:</strong> {tarea.cuenta}</p>{/if}
-            {#if puedeIntegrarFase(tarea)}
-              <button type="button" class="accion-fase" disabled={ocupado} aria-label={`Integrar fase ${tarea.criterio || tarea.id}`} onclick={() => integrar(tarea.id)}>Integrar fase</button>
-              {#if revisionFase === tarea.id && vistaVeredicto}
-                {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>
-                {:then vista}
-                  {#key `${objetivo.id}:${tarea.id}`}
-                    <vista.default objetivo={objetivo.id} tarea={tarea.id} {ocupado} {ejecutarAccion} cerrar={() => cerrarRevision(tarea.id)} />
-                  {/key}
-                {:catch}<p role="alert">No se pudo abrir la revisión. Pulsa Integrar fase para reintentar.</p>{/await}
+          <div class="detalle" in:suave>
+            <AccionesFase {objetivo} {tarea} {gestion} ocupado={ocupado || ejecutando}
+              ejecutarAccion={(fn, mensaje) => void ejecutar(tarea.id, fn, mensaje)}
+              resultado={aviso?.fase === tarea.id ? aviso : undefined}
+              alVerCambios={seguirNavegacion && (ids.length || tarea.rama_fase || tarea.integrada_en) ? () => irPestana('diff') : undefined}
+              alVerActividad={() => { if (tarea.mision) void verActividad(tarea.mision); }}
+              alCerrarRevision={() => cerrarRevision(tarea.id)} />
+            <details use:plegable>
+              <summary>{completa ? 'Consigna y condiciones' : 'Condiciones de la fase'}</summary>
+              {#if completa}<p class="consigna-completa">{completa}</p>{/if}
+              <p>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</p>
+              <p>Escritura: {alcanceTarea(tarea)}</p>
+              <p>Intentos usados: {tarea.intentos_agente} de {objetivo.politica.intentos_por_agente} para este agente · {tarea.intentos} de {objetivo.politica.intentos_totales} en total</p>
+              {#if tarea.depende_de?.length}<p>Depende de: {tarea.depende_de.join(', ')}</p>{/if}
+              {#if tarea.revision_manual}<p>Revisión manual activa</p>{/if}
+              {#if tarea.archivos_aceptacion?.length}<p>Aceptación: {tarea.archivos_aceptacion.join(', ')}</p>{/if}
+              {#if tarea.prueba_aceptacion}<p>Prueba de aceptación: <code>{tarea.prueba_aceptacion}</code></p>{/if}
+              {#if tarea.candidato_reversion}
+                <p>Reversión preparada: <code>{tarea.candidato_reversion.commit}</code> · <code>{tarea.candidato_reversion.referencia}</code></p>
               {/if}
-              {#if puedeReejecutarFase(tarea)}
-                <button type="button" class="accion-fase" disabled={ocupado} aria-label={`Reejecutar fase ${tarea.criterio || tarea.id}`} onclick={() => reejecutar(tarea.id)}>Reejecutar fase</button>
-              {/if}
-            {:else if puedeCancelarFase(tarea)}
-              <button type="button" class="accion-fase cancelar-fase" disabled={ocupado} aria-label={`Cancelar fase ${tarea.criterio || tarea.id}`} onclick={() => cancelar(tarea.id)}>Cancelar fase</button>
+            </details>
+            {#if corridaVisible}
+              <div class="corrida" tabindex="-1" bind:this={actividad}>
+                {#key corridaVisible}
+                  <ActividadEnVivo mision={corridaVisible} activa={corridaActiva === corridaVisible}
+                    fase={`Fase ${i + 1}`} intento={ids.indexOf(corridaVisible) + 1}
+                    titulo="Actividad de la corrida" cancelando={ocupado || ejecutando}
+                    alCancelar={() => confirmarCancelacionFase(objetivo.id, tarea.id, (fn, mensaje) => void ejecutar(tarea.id, fn, mensaje))}
+                    criterio={tarea.criterio} promptBase={objetivo.titulo} />
+                {/key}
+              </div>
+            {/if}
+            {#if tarea.uso_intentos?.length}
+              <details use:plegable>
+                <summary>Desglose de uso por intento ({tarea.uso_intentos.length})</summary>
+                <ul>{#each tarea.uso_intentos as uso (uso.mision)}
+                  <li>{uso.agente} · {uso.reservadas} invocaciones reservadas
+                    {#if uso.uso_observado} · Duración: {((uso.uso_observado.duracion_ms ?? 0) / 1000).toFixed(1)} s{/if}
+                  </li>
+                {/each}</ul>
+              </details>
             {/if}
             {#each ids as id (id)}
               {@const vista = vistas[id]}
               <article class="corrida">
                 <h3>Corrida <code>{id}</code></h3>
+                {#if id !== corridaVisible}
+                  <button type="button" onclick={() => void verActividad(id)}>Ver actividad de la corrida</button>
+                {/if}
                 {#if errores[id]}
                   {#if errores[id] === 'No hay evidencia disponible para esta corrida.'}
                     <p role="status">No hay evidencia disponible para esta corrida.</p>
-                    <ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso'} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                   {:else}
                     <p transition:suave|global role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}
-                {:else if tarea.estado === 'en_curso' && !vista}
-                  <ActividadEnVivo mision={id} activa={true} criterio={tarea.criterio} promptBase={objetivo.titulo} />
                 {/if}
                 {#if vista}
                   <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>
@@ -179,6 +219,8 @@
               </article>
             {:else}<p>Esta fase todavía no tiene una corrida Fiber vinculada.</p>{/each}
           </div>
+        {:else if aviso?.fase === tarea.id}
+          <p class="resultado-fase" class:error={aviso.error} role={aviso.error ? 'alert' : 'status'}>{aviso.texto}</p>
         {/if}
       </li>
     {/each}
@@ -186,13 +228,53 @@
 </section>
 
 <style>
-  .resumen-fases { margin-bottom:12px; font-size:var(--f-sec); overflow-wrap:anywhere; }
-  .resumen-fases p { margin:4px 0; }
-  .nota-proveedores { color:var(--txt3); }
-  .accesos-fases { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
-  .accesos-fases button { max-width:100%; padding:7px 8px; text-align:left; overflow-wrap:anywhere; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt); font-size:var(--f-sec); cursor:pointer; }
-  .accesos-fases button:hover { background:var(--hover); }
-  .accesos-fases button:focus-visible { outline:2px solid var(--focus-line); outline-offset:3px; }
-  .fase > span > strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }
-  .fases{margin:18px 0;padding:18px;background:var(--panel);border:1px solid var(--linea);border-radius:12px}h2{margin:0 0 10px}.aviso-captura{margin:4px 0;padding:7px 9px;border-radius:7px;background:var(--atnf);color:var(--atn);font-size: var(--f-sec)}ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--linea2)}ol>li{margin-left:10px;padding:0 0 6px}.fase{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:7px 8px;border:1px solid transparent;border-radius:var(--r-panel);color:var(--txt)}.fase:hover{background:var(--hover)}.fase[aria-expanded=true]{background:var(--campo);border-color:var(--linea)}.fase span:nth-child(2){flex:1;min-width:0}.fase strong,.fase small{display:block;overflow-wrap:anywhere}.fase strong{font-weight:600;font-size: var(--f-base)}.fase small{color:var(--txt3);margin-top:1px;font-size: var(--f-sec)}.numero{width:22px;height:22px;display:grid;place-items:center;background:var(--hover);color:var(--txt2);border-radius:50%;font: 600 0.6875rem var(--mono);flex:none}.numero.verificada{background:var(--okf);color:var(--ok)}.numero.esperando_aprobacion,.numero.bloqueada{background:var(--atnf);color:var(--atn)}.numero.en_curso{background:var(--prif);color:var(--pri-t)}.numero.fallida{background:var(--rojof);color:var(--rojo)}.numero.parcial{background:var(--atnf);color:var(--atn)}.detalle{padding:8px 10px 12px;overflow-wrap:anywhere;font-size: var(--f-sec);user-select:text}.accion-fase{margin:0 0 8px;padding:8px 12px;border:1px solid var(--linea2);border-radius:7px;color:var(--txt);background:var(--campo);cursor:pointer}.accion-fase.cancelar-fase{color:var(--rojo)}.accion-fase:focus-visible{outline:2px solid var(--focus-line);outline-offset:3px}.corrida{border-top:1px solid var(--linea);padding-top:12px;margin-top:12px}.corrida h3{font-size: 0.9375rem}.corrida h4{margin:20px 0 8px}.comparacion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.comparacion figure{margin:0;min-width:0;border:1px solid var(--linea);border-radius:8px;overflow:hidden;background:var(--campo)}figcaption{padding:8px;font-weight:700}.capturar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.capturar label{display:grid;gap:4px}.capturar select,.capturar button{padding:8px;border:1px solid var(--linea2);border-radius:7px;color:var(--txt);background:var(--campo)}button:disabled{opacity:.5}details{border-top:1px solid var(--linea);padding:10px 0}summary{cursor:pointer;overflow-wrap:anywhere}.sumas{color: var(--pri-t);margin-left:8px}pre{overflow:auto;max-height:360px;padding:12px;background:var(--campo);font-size: 0.75rem;line-height:1.5}.fase:focus-visible,summary:focus-visible,select:focus-visible,.capturar button:focus-visible{outline:2px solid var(--focus-line);outline-offset:3px}@container ventana (max-width:720px){.fases{padding:12px}.detalle{padding:10px}.comparacion{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.fase{scroll-behavior:auto}}
+  .fases { min-width:0; padding:16px; overflow-wrap:anywhere; }
+  .resumen-fases { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; color:var(--txt2); }
+  .resumen-fases h2 { margin:0 4px 0 0; font-size:1rem; color:var(--txt); }
+  .aviso-captura { margin:4px 0; padding:7px 9px; border-radius:var(--r-control); background:var(--atnf); color:var(--atn); font-size:var(--f-sec); }
+  ol { display:grid; gap:6px; list-style:none; margin:0; padding:0; }
+  li { min-width:0; }
+  .fase {
+    display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px 12px;
+    width:100%; min-height:44px; padding:10px 12px; text-align:left;
+    color:var(--txt); border:1px solid var(--linea); border-radius:var(--r-control);
+  }
+  .fase:hover { background:var(--hover); }
+  .fase[aria-expanded=true] { background:var(--campo); }
+  .consigna-fase { display:grid; gap:2px; min-width:0; font-size:var(--f-base); }
+  .extracto { color:var(--txt2); }
+  .indicador { color:var(--txt2); display:grid; place-items:center; }
+  .estados { display:flex; flex-wrap:wrap; gap:6px; }
+  .estados .pil { white-space:normal; }
+  .por-integrar { background:var(--atnf); color:var(--atn); }
+  .estado-fase.verificada { background:var(--okf); color:var(--ok); }
+  .estado-fase.esperando_aprobacion, .estado-fase.bloqueada, .estado-fase.parcial { background:var(--atnf); color:var(--atn); }
+  .estado-fase.en_curso { background:var(--prif); color:var(--pri-t); }
+  .estado-fase.fallida { background:var(--rojof); color:var(--rojo); }
+  .detalle { min-width:0; padding:4px 12px 12px; font-size:var(--f-sec); user-select:text; }
+  .consigna-completa { max-width:75ch; white-space:pre-wrap; }
+  .resultado-fase { margin:8px 12px; color:var(--ok); }
+  .resultado-fase.error { color:var(--rojo); }
+  .corrida { border-top:1px solid var(--linea); padding-top:12px; margin-top:12px; }
+  .corrida h3 { font-size:0.9375rem; }
+  .corrida h4 { margin:20px 0 8px; }
+  .comparacion { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .comparacion figure { margin:0; min-width:0; border:1px solid var(--linea); border-radius:8px; overflow:hidden; background:var(--campo); }
+  figcaption { padding:8px; font-weight:700; }
+  .capturar { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:12px 0; }
+  .capturar label { display:grid; gap:4px; min-width:0; max-width:100%; }
+  .capturar select, .capturar button { padding:8px; border:1px solid var(--linea2); border-radius:7px; color:var(--txt); background:var(--campo); }
+  .capturar select { min-width:0; }
+  button:disabled { opacity:.5; }
+  details { border-top:1px solid var(--linea); padding:10px 0; }
+  summary { cursor:pointer; }
+  .sumas { color:var(--pri-t); margin-left:8px; }
+  pre { overflow-x:auto; padding:12px; background:var(--campo); font-size:0.75rem; line-height:1.5; }
+  .fase:focus-visible, summary:focus-visible, select:focus-visible, .capturar button:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
+  @container ventana (max-width:720px) {
+    .fases { padding:12px; }
+    .fase { grid-template-columns:minmax(0,1fr) auto; }
+    .indicador { grid-column:2; grid-row:1; }
+    .comparacion { grid-template-columns:minmax(0,1fr); }
+  }
 </style>

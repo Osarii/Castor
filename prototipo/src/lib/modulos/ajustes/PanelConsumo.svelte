@@ -177,5 +177,6 @@
   .fila span { color: var(--txt2); }
   .fila p { flex-basis: 100%; }
   details label { display: inline-grid; gap: 4px; margin: 10px 12px 0 0; }
-  input { max-width: 180px; }
+  input { width:180px; max-width:100%; }
+  @media(pointer:coarse) { input { min-height:44px; } }
 </style>

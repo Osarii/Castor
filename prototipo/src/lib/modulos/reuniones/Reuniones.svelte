@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { reuniones, cargarReuniones } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
+  import Propuesta from '../propuesta/Propuesta.svelte';
   import Transcripciones from '../transcripciones/Transcripciones.svelte';
   let sesionAbierta = $state<string | null>(null);
 
@@ -16,10 +17,11 @@
 <section transition:suave|global={{ soloOpacidad:true }} class="vista-app">
   <header class="barra-vista">
     <h1>Reuniones</h1>
-    <span class="sub">Llamadas grabadas por el bot, en dos pistas: la tuya y la del cliente</span>
+    <span class="sub">Llamadas transcritas en dos pistas</span>
     <div class="acciones"><button class="b fantasma solo-icono" aria-label="Actualizar" title="Actualizar" disabled={reuniones.cargando} onclick={() => void cargarReuniones()}><Icono nombre="girando" /></button></div>
   </header>
   <div class="cuerpo-vista">
+  <Propuesta />
   {#if reuniones.error}
     <div transition:suave|global class="banda" role="alert">
       <Icono nombre="alerta" />
@@ -47,9 +49,22 @@
 </section>
 
 <style>
-  .cuando { display: grid; width: 96px; gap: 1px; }
+  :global(.panel-escritorio) > .vista-app { margin: -18px; height: auto; }
+  .cuerpo-vista { display: grid; align-content: start; gap: 16px; }
+  .cuando { display: grid; gap: 1px; }
   .cuando span:first-child { color: var(--txt3); font-size: var(--f-etiqueta); }
+  .fila-lista { grid-template-columns: minmax(72px, auto) minmax(0, 1fr) auto; }
   .fila-lista.ahora { background: var(--sel); }
-  .transcripcion { min-width: 0; padding: 8px 10px 16px 118px; }
-  @media (max-width: 720px) { .transcripcion { padding-left: 10px; } }
+  .transcripcion { min-width: 0; padding: 8px 12px 16px; }
+  .transcripcion + .fila-lista { border-top: 1px solid var(--linea); }
+  .banda { flex-wrap: wrap; }
+
+  @container ventana (max-width: 720px) {
+    .vista-app { margin: -14px; height: calc(100% + 28px); }
+    .barra-vista, .vista-app > .cuerpo-vista { padding-inline: 14px; }
+    .fila-lista { grid-template-columns: auto minmax(0, 1fr); }
+    .fila-lista .b { grid-column: 2; justify-self: start; max-width: 100%; white-space: normal; }
+    .fila-lista .t strong, .fila-lista .t small { white-space: normal; overflow-wrap: anywhere; }
+  }
+  @media(pointer:coarse) { .acciones .solo-icono { width:44px; min-height:44px; } }
 </style>
