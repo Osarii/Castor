@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
+  import { plegable, suave } from '$lib/ui/transicion';
   import { getContext, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
   import Icono from '$lib/ui/Icono.svelte';
-  import TrazaAgente from '$lib/ui/TrazaAgente.svelte';
-  import { AcumuladorTraza, type SpanTraza } from './trazaModelo';
+  import { formatoDuracion } from '$lib/ui/trazaTiempo';
+  import { INTERVALO_ACTIVIDAD_MS, TrazaFase, puedeConsultarActividad } from './trazaFase';
   import ArchivosCambiados from '$lib/ui/ArchivosCambiados.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
   import {
@@ -17,7 +17,6 @@
     MAX_FALLOS_SONDEO,
     diffLineasLocal,
     extraerArchivosCambiados,
-    fusionarPasosActividad,
     obtenerDiffDeRuta,
     registrarFalloSondeo,
   } from './actividadModelo';
@@ -28,19 +27,31 @@
     titulo = 'Actividad en vivo',
     criterio = '',
     promptBase = '',
+    fase = 'Fase',
+    intento,
+    alCancelar,
+    cancelando = false,
   }: {
     mision?: string;
     activa?: boolean;
     titulo?: string;
     criterio?: string;
     promptBase?: string;
+    fase?: string;
+    intento?: number;
+    alCancelar?: () => void;
+    cancelando?: boolean;
   } = $props();
 
-  let pasos = $state<PasoLineaActividad[]>([]);
-  let spans = $state.raw<SpanTraza[]>([]);
+  const limiteArchivos = 60;
+  const formatoTokens = new Intl.NumberFormat('es-CR');
+  let pasos = $state.raw<PasoLineaActividad[]>([]);
+  let archivosLimitados = $state(false);
+  let traza = $state.raw<ReturnType<TrazaFase['instantanea']>>();
   let sondeoDetenido = $state(false);
   let errorSondeo = $state<string | null>(null);
   let reintento = $state(0);
+  let cambiosAbiertos = $state(false);
   let archivoSeleccionado = $state<string | null>(null);
   let lineasDiffPrompt = $state<LineaDiff[]>([]);
   const ventanaVisible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
@@ -55,6 +66,7 @@
   });
 
   $effect(() => {
+    if (!cambiosAbiertos) return;
     const antes = promptBase.trim();
     const despues = criterio.trim();
     if (!despues || !antes || antes === despues) {
@@ -75,6 +87,7 @@
   });
 
   $effect(() => {
+    if (!cambiosAbiertos) return;
     if (!archivosCambiados.length) {
       archivoSeleccionado = null;
       return;
@@ -86,36 +99,59 @@
 
   $effect(() => {
     const idMision = mision.trim();
-    void reintento;
     pasos = [];
-    spans = [];
+    archivosLimitados = false;
+    traza = undefined;
     sondeoDetenido = false;
     errorSondeo = null;
     if (!idMision) return;
-    const traza = new AcumuladorTraza();
+    const modelo = new TrazaFase();
+    const porRuta = new Map<string, PasoLineaActividad>();
 
     let cancelado = false;
     let enVuelo: Promise<void> | undefined;
     let desde = 0;
     let fallosConsecutivos = 0;
+    let ultimoReintento = untrack(() => reintento);
+    let ultimaConsulta = -Infinity;
 
     let detenerSondeo = () => {};
 
     async function consultar() {
       if (cancelado || sondeoDetenido) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const ahora = performance.now();
+      if (!puedeConsultarActividad(ahora, ultimaConsulta)) return;
+      ultimaConsulta = ahora;
+      const final = !activa;
       try {
         const res = await actividadCorrida(idMision, desde);
         if (cancelado) return;
         fallosConsecutivos = 0;
         errorSondeo = null;
         if (Array.isArray(res?.pasos) && res.pasos.length > 0) {
-          traza.agregar(res.pasos);
-          spans = traza.instantanea();
-          const convertidos = res.pasos.filter(p => p.tipo !== 'salida').map(convertirPasoActividad);
-          if (convertidos.length) pasos = fusionarPasosActividad(pasos, convertidos);
+          modelo.agregar(res.pasos);
+          let cambiaronArchivos = false;
+          for (const paso of res.pasos) {
+            const ruta = paso.ruta;
+            const esCambio = paso.cuerpo_tipo === 'diff' || paso.tipo === 'archivo' ||
+              paso.tipo === 'edicion' || paso.tipo === 'write' || paso.tipo === 'patch';
+            if (!ruta || !esCambio) continue;
+            porRuta.delete(ruta);
+            porRuta.set(ruta, convertirPasoActividad(paso));
+            if (porRuta.size > limiteArchivos) {
+              // shortcut: conserva los últimos archivos modificados en vivo, ampliar si se pagina el listado.
+              const anterior = porRuta.keys().next().value;
+              if (anterior !== undefined) porRuta.delete(anterior);
+              archivosLimitados = true;
+            }
+            cambiaronArchivos = true;
+          }
+          if (cambiaronArchivos) pasos = [...porRuta.values()];
           desde = typeof res.total === 'number' ? res.total : desde + res.pasos.length;
         }
+        traza = modelo.instantanea(activa, Date.now());
+        if (final && !activa) detenerSondeo();
       } catch (err) {
         if (cancelado) return;
         const estado = registrarFalloSondeo(fallosConsecutivos, MAX_FALLOS_SONDEO);
@@ -133,13 +169,13 @@
     }
 
     $effect(() => {
-      if (!ventanaVisible()) return;
-      if (!activa) {
-        let vigente = true;
-        void Promise.resolve(enVuelo).then(() => { if (vigente) return consultarUnaVez(); });
-        return () => { vigente = false; };
+      if (ultimoReintento !== reintento) {
+        ultimoReintento = reintento;
+        fallosConsecutivos = 0;
       }
-      detenerSondeo = untrack(() => sondear(consultarUnaVez, 2000));
+      void activa;
+      if (!ventanaVisible()) return;
+      detenerSondeo = untrack(() => sondear(consultarUnaVez, INTERVALO_ACTIVIDAD_MS));
       return detenerSondeo;
     });
     return () => {
@@ -155,7 +191,7 @@
     if (sondeoDetenido) {
       return 'Se detuvo la actualización en vivo tras varios fallos seguidos. Usa «Reintentar» para reconectar.';
     }
-    return 'Sin actividad registrada todavía. En cuanto el agente emita su primera línea o acción aparecerá aquí.';
+    return 'Todavía no hay invocaciones registradas para esta fase.';
   });
 
   const lineasDiffMostrar = $derived(
@@ -171,7 +207,13 @@
   );
 
   function reintentarSondeo() {
+    sondeoDetenido = false;
+    errorSondeo = null;
     reintento += 1;
+  }
+
+  function textoTokens(tokens?: number, parcial = false) {
+    return tokens == null ? 'Tokens sin registro' : `${formatoTokens.format(tokens)} tokens${parcial ? ' registrados (parcial)' : ''}`;
   }
 </script>
 
@@ -189,17 +231,17 @@
         <span class="vivo-id mono">{mision.slice(0, 12)}</span>
       {/if}
     </div>
-    <span class="vivo-etiqueta mono">
-      {#if sondeoDetenido}
-        Sondeo detenido
-      {:else if !mision.trim()}
-        Esperando corrida
-      {:else if activa}
-        Escuchando cada 2 s
-      {:else}
-        Finalizada
+    <div class="vivo-estado">
+      <span class="vivo-etiqueta mono">
+        {#if sondeoDetenido}Sondeo detenido
+        {:else if !mision.trim()}Esperando corrida
+        {:else if activa}En vivo
+        {:else}Finalizada{/if}
+      </span>
+      {#if activa && mision.trim() && alCancelar}
+        <button type="button" class="b peligro" disabled={cancelando} onclick={alCancelar}>Cancelar corrida</button>
       {/if}
-    </span>
+    </div>
   </header>
 
   {#if sondeoDetenido}
@@ -215,23 +257,58 @@
     </div>
   {/if}
 
-  {#key `${mision}:${reintento}`}
-    <TrazaAgente {spans} corrida={mision} activa={activa && !sondeoDetenido} detenida={sondeoDetenido} {vacioTexto} />
-  {/key}
+  {#if traza && traza.agentes.length}
+    <details class="traza-fase" use:plegable>
+      <summary>
+        <span class="fase-fila">
+          <strong>{fase}</strong>
+          <span class="tiempo">
+            <span class="barra" class:medida={traza.duracion != null} aria-hidden="true"></span>
+            <span>{traza.duracion == null ? 'Duración sin registro' : formatoDuracion(traza.duracion)}</span>
+          </span>
+          <span>{textoTokens(traza.tokens, traza.tokensParciales)}</span>
+          <span class="agentes">{#if intento}Intento {intento} · {/if}{traza.agentes.join(' · ')}</span>
+        </span>
+      </summary>
+      <div class="llamadas">
+        <h4>Llamadas relevantes</h4>
+        <ul role="list">
+          {#each traza.llamadas as llamada (llamada.id)}
+            <li>
+              <strong>{llamada.etiqueta}</strong>
+              <span>{llamada.duracion == null ? 'Duración sin registro' : formatoDuracion(llamada.duracion)}</span>
+              <span>{textoTokens(llamada.tokens, llamada.tokensParciales)}</span>
+              <span>{llamada.estado}</span>
+            </li>
+          {/each}
+        </ul>
+        {#if traza.omitidas}<p>Se muestran las últimas {traza.llamadas.length} llamadas. Hay {traza.omitidas} anteriores.</p>{/if}
+        <p>La duración usa el tiempo informado o el intervalo observado en el registro. Los tokens de los turnos se incluyen en el total del agente cuando están disponibles.</p>
+      </div>
+    </details>
+  {:else}
+    <p class="traza-vacia" role="status">{vacioTexto}</p>
+  {/if}
 
-  <div class="vivo-panel-cambios">
-    <ArchivosCambiados
-      archivos={archivosCambiados}
-      bind:seleccionado={archivoSeleccionado}
-      titulo="Archivos cambiados"
-    />
-    <DiffPrompt
-      lineas={lineasDiffMostrar}
-      antes={lineasDiffArchivo.length === 0 && tieneComparacionPrompt ? promptBase : undefined}
-      despues={lineasDiffArchivo.length === 0 && tieneComparacionPrompt ? criterio : undefined}
-      titulo={tituloDiff}
-    />
-  </div>
+  <details class="cambios" use:plegable bind:open={cambiosAbiertos}>
+    <summary>Cambios y diferencias de la fase</summary>
+    {#if cambiosAbiertos}
+      {#if archivosLimitados}<p>Se muestran hasta {limiteArchivos} archivos recientes.</p>{/if}
+      <div class="vivo-panel-cambios">
+        <ArchivosCambiados
+          archivos={archivosCambiados}
+          bind:seleccionado={archivoSeleccionado}
+          titulo="Archivos cambiados"
+        />
+        <DiffPrompt
+          lineas={lineasDiffMostrar}
+          antes={lineasDiffArchivo.length === 0 && tieneComparacionPrompt ? promptBase : undefined}
+          despues={lineasDiffArchivo.length === 0 && tieneComparacionPrompt ? criterio : undefined}
+          titulo={tituloDiff}
+        />
+      </div>
+    {/if}
+  </details>
 </section>
 
 <style>
@@ -334,6 +411,44 @@
     outline-offset: 2px;
   }
 
+  .traza-fase {
+    min-width: 0;
+    color: var(--txt);
+    background: var(--panel);
+    border: 1px solid var(--linea);
+    border-radius: var(--r-control);
+  }
+
+  summary { cursor: pointer; padding: 10px 12px; }
+  summary:focus-visible { outline: 2px solid var(--focus-line); outline-offset: -2px; }
+  .fase-fila {
+    display: inline-grid;
+    vertical-align: middle;
+    width: calc(100% - 1.5rem);
+    grid-template-columns: minmax(4rem, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .tiempo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .barra { flex: 1 1 2rem; height: 8px; border-radius: var(--r-capsula); background: var(--linea2); }
+  .barra.medida { background: var(--pri); }
+  .agentes { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .tiempo, .agentes, .llamadas, .traza-vacia { color: var(--txt2); font-size: var(--f-sec); }
+  .llamadas { border-top: 1px solid var(--linea); padding: 10px 12px; }
+  .llamadas h4, .traza-vacia { margin: 0; }
+  .llamadas ul { list-style: none; margin: 0; padding: 0; }
+  .llamadas li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--linea);
+    overflow-wrap: anywhere;
+  }
+  .llamadas li strong { flex: 1 1 12rem; color: var(--txt); }
+  .cambios > summary { padding-inline: 2px; }
+
   .vivo-panel-cambios {
     display: grid;
     grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.3fr);
@@ -350,5 +465,8 @@
     .vivo-panel-cambios {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+  @container ventana (max-width: 440px) {
+    .fase-fila { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

@@ -29,6 +29,11 @@ const roles: Record<string, string> = {
   supervisor: 'Supervisor', redactor: 'Redactor', ejecutor: 'Ejecutor', auditor: 'Auditor',
   verificador: 'Verificador', planificador: 'Planificador', implementer: 'Implementador',
 };
+export function etiquetaInvocacion(titulo: string) {
+  const [agente, rol] = titulo.split(' · ');
+  return rol && Object.hasOwn(roles, rol) ? `${roles[rol]} (${agente === 'agy' ? 'antigravity' : agente})`
+    : titulo || 'Agente';
+}
 const LIMITE_CRUDO = 2000;
 const crudo = (texto: string) => texto.length > LIMITE_CRUDO ? `${texto.slice(0, LIMITE_CRUDO - 1)}…` : texto || undefined;
 
@@ -89,10 +94,7 @@ export class AcumuladorTraza {
   private invocacion(titulo: string) {
     let inv = this.invocaciones.get(titulo);
     if (inv) return inv;
-    const [agente, rol] = titulo.split(' · ');
-    const label = rol && Object.hasOwn(roles, rol) ? `${roles[rol]} (${agente === 'agy' ? 'antigravity' : agente})`
-      : titulo || 'Agente';
-    const id = this.crear({ label, kind: 'agent', status: 'running' }, this.inicioPorTitulo.get(titulo));
+    const id = this.crear({ label: etiquetaInvocacion(titulo), kind: 'agent', status: 'running' }, this.inicioPorTitulo.get(titulo));
     inv = { id, claves: new Map(), pendientes: new Set(), ultimaHerramienta: new Map() };
     this.invocaciones.set(titulo, inv);
     this.abiertos.add(id);

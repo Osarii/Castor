@@ -23,6 +23,44 @@ function tokens(uso: unknown) {
   return entrada != null || salida != null ? (entrada ?? 0) + (salida ?? 0) : undefined;
 }
 
+export type EventoLlamada =
+  | { tipo: 'turno-inicio' | 'turno-fin' | 'total'; tokens?: number; duracion?: number; error?: boolean }
+  | { tipo: 'subagente-inicio' | 'subagente-fin'; id: string; detalle?: string; error?: boolean };
+
+/** Proyecta solo límites de llamadas y mediciones explícitas de los proveedores. */
+export function leerLlamadas(cuerpo: string): EventoLlamada[] {
+  if (!cuerpo.trimStart().startsWith('{')) return [];
+  let e: Record<string, unknown>;
+  try { e = objeto(JSON.parse(cuerpo)); } catch { return []; }
+  if (e.type === 'turn.started') return [{ tipo: 'turno-inicio' }];
+  if (e.type === 'turn.completed' || e.type === 'turn.failed') {
+    return [{ tipo: 'turno-fin', tokens: tokens(e.usage), duracion: numero(e.duration_ms), error: e.type === 'turn.failed' }];
+  }
+  if (e.type === 'result' || e.event === 'result') {
+    const agy = e.event === 'result';
+    const resultado = agy ? objeto(e.result) : e;
+    const error = agy ? resultado.status != null && resultado.status !== 'SUCCESS' : e.is_error === true;
+    const uso = objeto(resultado.usage);
+    const base = tokens(uso);
+    const cache = numero(uso.cache_read_input_tokens ?? uso.cache_read_tokens);
+    const escritura = numero(uso.cache_creation_input_tokens ?? uso.cache_write_tokens);
+    const total = base != null || cache != null || escritura != null
+      ? (base ?? 0) + (cache ?? 0) + (escritura ?? 0) : undefined;
+    return [{ tipo: 'total', error, tokens: error && total === 0 ? undefined : total, duracion: numero(resultado.duration_ms) }];
+  }
+  if (e.type !== 'assistant' && e.type !== 'user') return [];
+  return lista(objeto(e.message).content).flatMap((valor): EventoLlamada[] => {
+    const bloque = objeto(valor);
+    const id = texto(bloque.id);
+    if (e.type === 'assistant' && bloque.type === 'tool_use' && id && (bloque.name === 'Task' || bloque.name === 'Agent')) {
+      return [{ tipo: 'subagente-inicio', id, detalle: breve(texto(objeto(bloque.input).description)) }];
+    }
+    const vinculo = texto(bloque.tool_use_id);
+    return e.type === 'user' && bloque.type === 'tool_result' && vinculo
+      ? [{ tipo: 'subagente-fin', id: vinculo, error: bloque.is_error === true }] : [];
+  });
+}
+
 /** Deja las últimas carpetas de una ruta: lo importante de «/Users/x/proy/src/a.ts» es «src/a.ts». */
 export function rutaCorta(ruta?: string) {
   if (!ruta) return undefined;

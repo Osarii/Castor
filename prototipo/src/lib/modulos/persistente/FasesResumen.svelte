@@ -9,7 +9,7 @@
   import { comparable } from '$lib/modulos/design/service';
   import { duracionCorrida, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
-  import AccionesFase from './AccionesFase.svelte';
+  import AccionesFase, { confirmarCancelacionFase } from './AccionesFase.svelte';
   import { extractoConsigna, type EjecutarAccionFase, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
   import { alcanceTarea } from './alcance';
   import { faseAbiertaInicial, resumirFases, textoProgreso } from './resumenFases';
@@ -124,6 +124,8 @@
       {@const ids = [...new Set([...(tarea.historial_misiones ?? []), tarea.mision].filter((id): id is string => !!id))]}
       {@const { extracto, completa } = extractoConsigna(tarea.criterio ?? '')}
       {@const aviso = resultado ?? resultadoLocal}
+      {@const corridaActiva = tarea.estado === 'en_curso' ? tarea.mision : null}
+      {@const corridaVisible = actividadSolicitada && ids.includes(actividadSolicitada) ? actividadSolicitada : tarea.mision ?? ids.at(-1)}
       <li>
         <button type="button" class="fase" data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
           <span class="consigna-fase">
@@ -158,11 +160,13 @@
                 <p>Reversión preparada: <code>{tarea.candidato_reversion.commit}</code> · <code>{tarea.candidato_reversion.referencia}</code></p>
               {/if}
             </details>
-            {#if actividadSolicitada && ids.includes(actividadSolicitada)}
+            {#if corridaVisible}
               <div class="corrida" tabindex="-1" bind:this={actividad}>
-                {#key actividadSolicitada}
-                  <ActividadEnVivo mision={actividadSolicitada} activa={tarea.estado === 'en_curso' && tarea.mision === actividadSolicitada}
-                    titulo={tarea.estado === 'en_curso' && tarea.mision === actividadSolicitada ? 'Actividad en vivo' : 'Actividad de la corrida'}
+                {#key corridaVisible}
+                  <ActividadEnVivo mision={corridaVisible} activa={corridaActiva === corridaVisible}
+                    fase={`Fase ${i + 1}`} intento={ids.indexOf(corridaVisible) + 1}
+                    titulo="Actividad de la corrida" cancelando={ocupado || ejecutando}
+                    alCancelar={() => confirmarCancelacionFase(objetivo.id, tarea.id, (fn, mensaje) => void ejecutar(tarea.id, fn, mensaje))}
                     criterio={tarea.criterio} promptBase={objetivo.titulo} />
                 {/key}
               </div>
@@ -181,12 +185,12 @@
               {@const vista = vistas[id]}
               <article class="corrida">
                 <h3>Corrida <code>{id}</code></h3>
+                {#if id !== corridaVisible}
+                  <button type="button" onclick={() => void verActividad(id)}>Ver actividad de la corrida</button>
+                {/if}
                 {#if errores[id]}
                   {#if errores[id] === 'No hay evidencia disponible para esta corrida.'}
                     <p role="status">No hay evidencia disponible para esta corrida.</p>
-                    {#if id !== actividadSolicitada && !(tarea.estado === 'en_curso' && id === tarea.mision)}
-                      <ActividadEnVivo mision={id} activa={false} titulo="Actividad de la corrida" criterio={tarea.criterio} promptBase={objetivo.titulo} />
-                    {/if}
                   {:else}
                     <p transition:suave|global role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}

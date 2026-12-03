@@ -1,8 +1,17 @@
+<script module lang="ts">
+  import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
+  import type { EjecutarAccion } from './accionesFaseModelo';
+
+  export function confirmarCancelacionFase(objetivoId: string, faseId: string, ejecutar: EjecutarAccion) {
+    if (!window.confirm(`¿Cancelar la fase en curso «${faseId}»?`)) return;
+    ejecutar(() => servicioObjetivos.cancelarFase(objetivoId, faseId), 'Fase cancelada.');
+  }
+</script>
+
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
   import { plegable, suave } from '$lib/ui/transicion';
-  import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
-  import { accionesPrincipales, decidirAccionesFase, type EjecutarAccion, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
+  import { accionesPrincipales, decidirAccionesFase, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
 
   let { objetivo, tarea, gestion, ocupado, ejecutarAccion, resultado, alVerCambios, alVerActividad, alCerrarRevision }: {
     objetivo: ObjetivoPersistente;
@@ -44,8 +53,7 @@
   }
 
   function cancelar() {
-    if (!window.confirm(`¿Cancelar la fase en curso «${tarea.id}»?`)) return;
-    ejecutarAccion(() => servicioObjetivos.cancelarFase(objetivo.id, tarea.id), 'Fase cancelada.');
+    confirmarCancelacionFase(objetivo.id, tarea.id, ejecutarAccion);
   }
 </script>
 
