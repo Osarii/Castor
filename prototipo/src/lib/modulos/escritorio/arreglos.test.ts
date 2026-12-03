@@ -9,8 +9,18 @@ test('un único acceso permanente a Proyectos conserva el retorno de foco', asyn
   expect(titulo).not.toContain('data-proyectos');
   expect(riel.match(/data-proyectos/g)).toHaveLength(1);
   expect(riel).toContain('movil.current');
+  expect(riel).not.toContain('proyectos.lista.length');
   expect(arbol).toContain("('[data-proyectos]')?.focus()");
   expect(await leer('../chat/VistaChat.svelte')).not.toContain('Ver proyecto');
+});
+
+test('el riel reserva el globo de aviso para tareas que necesitan atención', async () => {
+  const riel = await leer('../../shell/Riel.svelte');
+  expect(riel.match(/<small>/g)).toHaveLength(1);
+  expect(riel).toContain('{#if necesitan}<small>{necesitan}</small>{/if}');
+  expect(riel).toContain('{#if trabajando}<span class="actividad" aria-hidden="true"></span>{/if}');
+  expect(riel).toContain('aria-label={trabajando ? `Tablero, ${trabajando} tareas en curso`');
+  expect(riel).toMatch(/\.actividad\s*\{[^}]*background:var\(--ok\)/);
 });
 
 test('los antiguos iconos de panel del dock tienen dibujo y rótulo distintos', async () => {

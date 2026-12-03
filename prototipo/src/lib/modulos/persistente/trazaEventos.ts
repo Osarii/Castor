@@ -1,0 +1,207 @@
+import type { SpanTraza } from './trazaModelo';
+
+export type DatosSpan = Pick<SpanTraza, 'label' | 'kind' | 'detail'>;
+export type EventoTraza =
+  | ({ tipo: 'span'; clave: string; estado: SpanTraza['status']; padre?: string; argumento?: string;
+      delta?: string; implicito?: boolean; paralelo?: boolean; duracion?: number } & DatosSpan)
+  | { tipo: 'resultado'; clave: string; estado: 'ok' | 'error'; detalle?: string }
+  | { tipo: 'invocacion'; estado?: 'error'; detalle?: string; tokens?: number; duracion?: number };
+
+function objeto(valor: unknown): Record<string, unknown> {
+  return valor && typeof valor === 'object' ? valor as Record<string, unknown> : {};
+}
+
+const texto = (valor: unknown) => typeof valor === 'string' ? valor : undefined;
+const numero = (valor: unknown) => typeof valor === 'number' && Number.isFinite(valor) ? valor : undefined;
+const lista = (valor: unknown): unknown[] => Array.isArray(valor) ? valor : [];
+export const breve = (valor?: string) => valor?.trim().replace(/\s+/g, ' ').slice(0, 120) || undefined;
+
+function tokens(uso: unknown) {
+  const u = objeto(uso);
+  const entrada = numero(u.input_tokens);
+  const salida = numero(u.output_tokens);
+  return entrada != null || salida != null ? (entrada ?? 0) + (salida ?? 0) : undefined;
+}
+
+/** Deja las últimas carpetas de una ruta: lo importante de «/Users/x/proy/src/a.ts» es «src/a.ts». */
+export function rutaCorta(ruta?: string) {
+  if (!ruta) return undefined;
+  const partes = ruta.split('/').filter(Boolean);
+  return partes.length > 3 ? `…/${partes.slice(-3).join('/')}` : ruta;
+}
+
+/** Quita el envoltorio del shell y el prefijo `rtk` para mostrar el comando que importa. */
+export function comandoLimpio(comando?: string) {
+  const sin = comando?.replace(/^\/bin\/(?:ba|z)?sh\s+-lc\s+(['"])([\s\S]*)\1$/, '$2').replace(/^rtk\s+(?:proxy\s+)?/, '');
+  return sin?.trim() || undefined;
+}
+
+export function etiquetaComando(comando?: string) {
+  return /(?:^|[\s"';&|])(?:test|pytest|vitest|jest|unittest|nose2)(?=$|[\s"';&|:])/i.test(comando ?? '')
+    ? 'Ejecutó pruebas' : 'Ejecutó comando';
+}
+
+function agy(tipo: string): DatosSpan {
+  if (tipo === 'agent_response') return { label: 'Respondió', kind: 'model' };
+  if (/file|read|write|edit/i.test(tipo)) {
+    const label = /read/i.test(tipo) ? 'Leyó archivo' : /write/i.test(tipo) ? 'Escribió archivo'
+      : /edit/i.test(tipo) ? 'Editó archivo' : 'Procesó archivo';
+    return { label, kind: 'io' };
+  }
+  if (/command/i.test(tipo)) return { label: 'Ejecutó comando', kind: 'tool' };
+  if (/tool|run/i.test(tipo)) return { label: 'Ejecutó herramienta', kind: 'tool' };
+  if (/plan|thought|thinking|response/i.test(tipo)) {
+    return { label: /plan/i.test(tipo) ? 'Planificó' : /response/i.test(tipo) ? 'Respondió' : 'Razonó', kind: 'model' };
+  }
+  if (/agent/i.test(tipo)) return { label: 'Invocó subagente', kind: 'agent' };
+  return { label: tipo.replaceAll('_', ' '), kind: 'io' };
+}
+
+function agyHerramienta(nombre: string, parametros: Record<string, unknown>): DatosSpan {
+  const ruta = rutaCorta(texto(parametros.Path) ?? texto(parametros.AbsolutePath) ?? texto(parametros.TargetFile));
+  switch (nombre) {
+    case 'write_file': return { kind: 'io', label: 'Escribió archivo', detail: ruta };
+    case 'read_file': return { kind: 'io', label: 'Leyó archivo', detail: ruta };
+    case 'edit_file': return { kind: 'io', label: 'Editó archivo', detail: ruta };
+    case 'run_command': {
+      const comando = comandoLimpio(texto(parametros.CommandLine));
+      return { kind: 'tool', label: etiquetaComando(comando), detail: comando };
+    }
+    case 'search_web': return { kind: 'tool', label: 'Buscó en la web', detail: texto(parametros.query) };
+    case 'update_steps': {
+      const primero = objeto(lista(parametros.steps)[0]);
+      return { kind: 'tool', label: 'Actualizó el plan', detail: texto(primero.title) };
+    }
+    case 'run_workflow': return { kind: 'tool', label: 'Ejecutó un script', detail: texto(parametros.Description) };
+    default: return { kind: 'tool', label: `Usó ${nombre.replaceAll('_', ' ')}`, detail: ruta };
+  }
+}
+
+function codex(item: Record<string, unknown>): DatosSpan & { argumento?: string } {
+  const tipo = texto(item.type) ?? 'acción';
+  switch (tipo) {
+    case 'command_execution': {
+      const comando = comandoLimpio(texto(item.command));
+      const codigo = numero(item.exit_code);
+      return { kind: 'tool', label: etiquetaComando(comando), argumento: comando,
+        detail: codigo != null && codigo !== 0 ? `código ${codigo} · ${comando ?? ''}` : comando };
+    }
+    case 'file_change': {
+      const cambios = lista(item.changes);
+      return { kind: 'io', label: `Editó ${cambios.length} ${cambios.length === 1 ? 'archivo' : 'archivos'}`,
+        detail: cambios.map(c => rutaCorta(texto(objeto(c).path))).filter(Boolean).join(', ') };
+    }
+    case 'agent_message': return { kind: 'model', label: 'Respondió', detail: texto(item.text) };
+    case 'reasoning': return { kind: 'model', label: 'Razonó', detail: texto(item.text) };
+    case 'mcp_tool_call': {
+      const herramienta = texto(item.tool);
+      return { kind: 'tool', label: herramienta ? `Usó ${herramienta}` : 'Usó herramienta',
+        argumento: JSON.stringify(item.arguments), detail: texto(objeto(item.error).message) ?? texto(item.server) };
+    }
+    case 'web_search': {
+      const accion = texto(objeto(item.action).type);
+      const consulta = texto(item.query) || texto(objeto(item.action).url);
+      return { kind: 'tool', label: accion === 'open_page' ? 'Abrió una página web' : 'Buscó en la web', argumento: consulta, detail: consulta };
+    }
+    default: return { kind: 'io', label: tipo.replaceAll('_', ' '), detail: texto(item.text) };
+  }
+}
+
+function claudeHerramienta(nombre: string, entrada: unknown): DatosSpan & { argumento?: string } {
+  const datos = objeto(entrada);
+  const ruta = texto(datos.file_path);
+  const argumento = texto(datos.command) ?? ruta ?? texto(datos.pattern) ?? texto(datos.query)
+    ?? texto(datos.url) ?? texto(datos.description) ?? JSON.stringify(entrada);
+  switch (nombre) {
+    case 'Read': return { kind: 'io', label: 'Leyó archivo', detail: ruta, argumento };
+    case 'Write': return { kind: 'io', label: 'Escribió archivo', detail: ruta, argumento };
+    case 'Edit':
+    case 'MultiEdit': return { kind: 'io', label: 'Editó archivo', detail: ruta, argumento };
+    case 'Bash': return { kind: 'tool', label: etiquetaComando(argumento), detail: argumento, argumento };
+    case 'Grep':
+    case 'Glob': return { kind: 'tool', label: 'Buscó', detail: argumento, argumento };
+    case 'WebSearch':
+    case 'WebFetch': return { kind: 'tool', label: 'Consultó la web', detail: argumento, argumento };
+    case 'Agent':
+    case 'Task': return { kind: 'agent', label: 'Invocó subagente', detail: texto(datos.description) };
+    case 'TodoWrite': return { kind: 'tool', label: 'Actualizó la lista de tareas', argumento };
+    default: return { kind: 'tool', label: `Usó ${nombre}`, argumento };
+  }
+}
+
+/** null señala texto libre. Un arreglo vacío señala un evento sin actividad visible. */
+export function leerEventos(cuerpo: string, id: string): EventoTraza[] | null {
+  let valor: unknown;
+  try { valor = JSON.parse(cuerpo); } catch { return null; }
+  const evento = objeto(valor);
+  if (evento.event === 'step_update' || evento.step_update) {
+    const paso = objeto(evento.step_update);
+    const tipo = texto(paso.step_type);
+    if (!tipo || numero(paso.step_index) == null || tipo === 'user_input' || tipo === 'system_message') return [];
+    const info = objeto(paso.tool_info);
+    const herramienta = texto(paso.tool_name) ?? texto(info.name);
+    const datos = tipo === 'tool' && herramienta ? agyHerramienta(herramienta, objeto(info.parameters)) : agy(tipo);
+    const estadoAgy = texto(paso.state)?.toUpperCase();
+    const status = paso.status ?? evento.status;
+    const codigo = numero(paso.exit_code);
+    const error = estadoAgy === 'ERROR' || status === 'failed' || status === 'error' || (codigo != null && codigo !== 0);
+    const terminado = estadoAgy === 'DONE' || status === 'completed' || status === 'ok' || status === 'success' || codigo != null;
+    const segundos = numero(paso.duration_seconds);
+    return [{ tipo: 'span', ...datos,
+      clave: `agy:${paso.conversation_id ?? ''}:${paso.step_index}`,
+      estado: error ? 'error' : terminado ? 'ok' : 'running', delta: texto(paso.text_delta),
+      detail: texto(paso.error) ?? (error && codigo != null ? `código ${codigo}` : datos.detail),
+      argumento: datos.detail, implicito: true, duracion: numero(paso.duration_ms) ?? (segundos != null ? segundos * 1000 : undefined) }];
+  }
+  if (evento.event === 'result') return [];
+
+  switch (evento.type) {
+    case 'item.started':
+    case 'item.updated':
+    case 'item.completed': {
+      const item = objeto(evento.item);
+      if (!texto(item.type)) return [];
+      // Búsquedas vacías (query "" y acción «other») son solo el aviso de que Codex empezó a buscar.
+      if (item.type === 'web_search' && !texto(item.query) && !texto(objeto(item.action).url)) return [];
+      const codigo = numero(item.exit_code);
+      const estado = item.status === 'failed' || item.status === 'error' || (codigo != null && codigo !== 0)
+        ? 'error' : item.status === 'cached' ? 'cached' : evento.type === 'item.completed' ? 'ok'
+          : item.status === 'queued' ? 'queued' : 'running';
+      return [{ tipo: 'span', ...codex(item), clave: `codex:${texto(item.id) ?? id}`, estado,
+        duracion: numero(item.duration_ms) }];
+    }
+    case 'turn.completed': return [{ tipo: 'invocacion', tokens: tokens(evento.usage) }];
+    case 'turn.failed':
+    case 'error':
+      return [{ tipo: 'invocacion', estado: 'error', detalle: texto(evento.message)
+        ?? texto(objeto(evento.error).message) ?? texto(evento.error) ?? 'La invocación falló' }];
+    case 'result':
+      return [{ tipo: 'invocacion', tokens: tokens(evento.usage), duracion: numero(evento.duration_ms),
+        ...(evento.is_error === true ? { estado: 'error', detalle: texto(evento.result) ?? 'La invocación falló' } : {}) }];
+    case 'assistant': {
+      const mensaje = objeto(evento.message);
+      const padre = texto(evento.parent_tool_use_id);
+      return lista(mensaje.content).flatMap((valor, i): EventoTraza[] => {
+        const bloque = objeto(valor);
+        const clave = `claude:${texto(bloque.id) ?? `${texto(mensaje.id) ?? id}:${i}`}`;
+        const padreClave = padre ? `claude:${padre}` : undefined;
+        if (bloque.type === 'tool_use') return [{ tipo: 'span', clave, padre: padreClave,
+          estado: 'running', ...claudeHerramienta(texto(bloque.name) ?? 'herramienta', bloque.input) }];
+        if (bloque.type !== 'text' && bloque.type !== 'thinking') return [];
+        const pensando = bloque.type === 'thinking';
+        return [{ tipo: 'span', clave, padre: padreClave, estado: 'running', implicito: true,
+          kind: 'model', label: pensando ? 'Razonó' : 'Respondió', detail: texto(pensando ? bloque.thinking : bloque.text) }];
+      });
+    }
+    case 'user':
+      return lista(objeto(evento.message).content).flatMap((valor): EventoTraza[] => {
+        const bloque = objeto(valor);
+        const clave = texto(bloque.tool_use_id);
+        if (bloque.type !== 'tool_result' || !clave) return [];
+        const detalle = texto(bloque.content) ?? lista(bloque.content)
+          .map(p => texto(objeto(p).text)).filter(Boolean).join(' ');
+        return [{ tipo: 'resultado', clave: `claude:${clave}`, estado: bloque.is_error === true ? 'error' : 'ok', detalle }];
+      });
+    default: return [];
+  }
+}

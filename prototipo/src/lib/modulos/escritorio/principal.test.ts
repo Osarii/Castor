@@ -143,26 +143,34 @@ test('el menú escapa del scroll del dock y permite teclado con retorno de foco'
   expect(probar('Tab')).toBe(false);
 });
 
-test('el panda conserva su identidad compacto y el borrador requiere revisión', async () => {
-  expect(panda).not.toContain('nombre="usuario"');
-  expect(panda).toContain('<Panda {estado} />');
+test('la píldora abre el diálogo y el borrador requiere revisión', async () => {
+  const orbe = await leer('../asistente/OrbeEntrada.svelte');
+  expect(orbe).toContain('nombre="destellos"');
+  expect(panda + orbe).not.toContain('<Panda');
   expect(panda).toContain('mensajeInicial={borrador}');
-  expect(panda).toContain('maxlength="3000"');
-  const enviar = panda.match(/onsubmit=\{([^\n]+)\}/)?.[1] ?? '';
-  expect(enviar).toContain('abierto = true');
-  expect(enviar).not.toMatch(/invoke|fetch|consultar/);
+  expect(orbe).toContain('maxlength="3000"');
+  expect(orbe).toContain('onsubmit={(e) => { e.preventDefault(); enviar(); }}');
+  const enviar = orbe.split('function enviar() {')[1].split('  function teclado')[0];
+  expect(enviar).toContain('preparar()');
+  expect(orbe).not.toMatch(/invoke|fetch|consultar/);
+  const preparar = panda.match(/preparar=\{([^\n]+)\}/)?.[1] ?? '';
+  expect(preparar).toContain('abierto = true');
+  expect(preparar).not.toMatch(/invoke|fetch|consultar/);
   const chat = await leer('../asistente/Asistente.svelte');
   expect(chat).toContain('$state(untrack(() => mensajeInicial))');
+  expect(chat).toContain('<Panda estado={estadoPanda} />');
 });
 
 test('los componentes nuevos y las barras son Svelte válido', async () => {
-  for (const texto of [dock, ventana, panda, uso, titulo, await leer('./EscritorioVacio.svelte'), await leer('../inspector/PanelInspector.svelte')]) {
+  for (const texto of [dock, ventana, panda, uso, titulo, await leer('../asistente/OrbeEntrada.svelte'),
+    await leer('../asistente/TextoRespuesta.svelte'), await leer('../../ui/TrazaAgente.svelte'),
+    await leer('./EscritorioVacio.svelte'), await leer('../inspector/PanelInspector.svelte')]) {
     expect(() => parse(texto, { modern: true })).not.toThrow();
   }
 });
 
 test('las cápsulas conservan superficie cuando el modo sólido quita el reflejo', async () => {
-  for (const texto of [panda, titulo, await leer('./EscritorioVacio.svelte')]) {
+  for (const texto of [await leer('../asistente/OrbeEntrada.svelte'), titulo, await leer('./EscritorioVacio.svelte')]) {
     expect(texto).toContain('background:var(--glass-reflejo,none),var(--barra-cristal)');
     expect(texto).not.toContain('backdrop-filter:');
   }

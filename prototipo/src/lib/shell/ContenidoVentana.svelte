@@ -28,8 +28,8 @@
           {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir las tareas.</p>{/await}
         {/if}
       </div>
-      {#if nav.proyecto && tareaActual && paso.accion}
-        <div class="app-next" role="region" aria-label="Siguiente paso"><span class="pil {tareaActual?.estado ?? 'dormida'}">{paso.titulo}</span><p>{paso.texto}</p><button class="b" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
+      {#if nav.proyecto && tareaActual && paso.accion && !(nav.pestana === 'fases' && paso.accion === 'diff')}
+        <div class="app-next" class:chat={nav.pestana === 'chat'} role="region" aria-label="Siguiente paso"><span class="pil {tareaActual?.estado ?? 'dormida'}">{paso.titulo}</span><p>{paso.texto}</p><button class="b" onclick={() => irPestana(paso.accion!)}>{paso.etiqueta}</button></div>
       {/if}
       </main>
 <style>
@@ -38,5 +38,6 @@
   .aviso-datos { flex:none; margin:0; padding:8px 12px; font-size:var(--f-sec); color:var(--atn); background:var(--atnf); }
   @container ventana (max-width:720px) { .app-content { padding:14px; } }
   .app-next { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-top:1px solid var(--linea); background:var(--panel-2); }
+  .app-content:has(:global(.aprobacion)) + .app-next.chat { display:none; }
   .app-next p { flex:1; min-width:100px; margin:0; font-size:var(--f-sec); color:var(--txt2); }
 </style>

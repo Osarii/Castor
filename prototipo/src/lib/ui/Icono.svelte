@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { Activity, Bell, Check, CircleCheck, CircleHelp, Clock3, MessageSquare, Globe, Settings, Download, Expand, Eye, FolderKanban, Hand, LibraryBig, LockKeyhole, Menu, Mic, MicOff, Minus, MoreHorizontal, MousePointer2, Network, PanelLeft, Paperclip, Play, Plus, QrCode, RotateCw, Search, Send, ShieldCheck, Smartphone, Sun, Moon, Users, Video, Wifi, X, Zap, ChevronLeft, ChevronRight, Terminal, Monitor, FileCode2, StickyNote, PanelsTopLeft, Grid2X2 } from 'lucide-svelte';
+  import { Activity, Bell, Check, CircleCheck, CircleHelp, Clock3, MessageSquare, Globe, Settings, Download, Expand, Eye, FolderKanban, Hand, LibraryBig, LockKeyhole, Menu, Mic, MicOff, Minus, MoreHorizontal, MousePointer2, Network, PanelLeft, Paperclip, Play, Plus, QrCode, RotateCw, Search, Send, ShieldCheck, Smartphone, Sun, Moon, Users, Video, Wifi, X, Zap, ChevronLeft, ChevronRight, Terminal, Monitor, FileCode2, StickyNote, PanelsTopLeft, Grid2X2, Pause, Bot, Cpu, Wrench, Sparkles, ArrowUp } from 'lucide-svelte';
   import type { NombreIcono } from '$lib/iconos';
   const mapa: Record<NombreIcono, any> = {
     panel: PanelLeft, cal: Clock3, onda: Activity, libro: LibraryBig, mas: Plus, menos: Minus, buscar: Search, sol: Sun, luna: Moon,
@@ -9,6 +9,7 @@
     ojo: Eye, micOff: MicOff, mic: Mic, celular: Smartphone, qr: QrCode, campana: Bell, fijar: Zap, menu: Menu, cerrar: X,
     ordenar: MoreHorizontal, wifi: Wifi, usuario: Users, chat: MessageSquare, globo: Globe, ajustes: Settings,
     codigo: FileCode2, notas: StickyNote, ventanas: PanelsTopLeft, mosaico: Grid2X2,
+    pausa: Pause, agente: Bot, modelo: Cpu, herramienta: Wrench, destellos: Sparkles, arriba: ArrowUp,
   };
 </script>
 <script lang="ts">

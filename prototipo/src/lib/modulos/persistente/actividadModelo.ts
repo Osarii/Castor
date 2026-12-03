@@ -154,25 +154,3 @@ export function obtenerDiffDeRuta(pasos: PasoLineaActividad[], ruta: string | nu
   }
   return [];
 }
-
-export function resumenActividadLocal(lista: PasoLineaActividad[]): string {
-  let comandos = 0;
-  let ediciones = 0;
-  let lecturas = 0;
-  let salidas = 0;
-  for (const p of lista) {
-    if (p.tipo === 'exec') comandos += 1;
-    else if (p.tipo === 'edit' || p.tipo === 'write' || p.tipo === 'patch') ediciones += 1;
-    else if (p.tipo === 'read') lecturas += 1;
-    else if (p.tipo === 'salida') salidas += 1;
-  }
-  const partes: string[] = [];
-  if (comandos > 0) partes.push(`${comandos} ${comandos === 1 ? 'comando' : 'comandos'}`);
-  if (ediciones > 0) partes.push(`${ediciones} ${ediciones === 1 ? 'archivo editado' : 'archivos editados'}`);
-  if (lecturas > 0) partes.push(`${lecturas} ${lecturas === 1 ? 'archivo leído' : 'archivos leídos'}`);
-  if (salidas > 0) partes.push(`${salidas} ${salidas === 1 ? 'línea de salida' : 'líneas de salida'}`);
-  if (partes.length === 0) {
-    return `${lista.length} ${lista.length === 1 ? 'acción registrada' : 'acciones registradas'}`;
-  }
-  return partes.join(' · ');
-}

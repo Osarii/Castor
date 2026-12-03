@@ -1,0 +1,108 @@
+import type { ObjetivoPersistente, TareaObjetivo } from './contrato';
+import { siguientePasoTarea } from './modelo';
+import { puedeAmpliarAlcance } from './alcance';
+import { puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
+
+export type ResultadoAccion = { texto: string; error?: boolean };
+export type EjecutarAccion = (fn: () => Promise<unknown>, mensaje?: string) => void;
+export type EjecutarAccionFase = (id: string, fn: () => Promise<unknown>, mensaje?: string) => void;
+
+export interface GestionFase {
+  alAprobarTarea: (objId: string, tareaId: string, origen: string) => void;
+  alDescartarTarea: (objId: string, tareaId: string) => void;
+  alRevisarRecuperacion: (objId: string, tareaId: string) => void;
+  alConfirmarBase: (objId: string, tareaId: string, base: string) => void;
+  alAbrirDivision: (objId: string, tareaId: string, revision: number) => void;
+  alPrepararReversion: (objId: string, tareaId: string, candidato: string) => void;
+  alRecuperarUltima: (objId: string, tareaId: string) => void;
+}
+
+export const accionesPrincipales = {
+  continuar: { texto: 'Continuar fase', consecuencia: 'Esto puede iniciar agentes y usar cuota.' },
+  revisarRecuperacion: { texto: 'Revisar recuperación', consecuencia: 'Registra la revisión antes de autorizar otro intento.' },
+  revisarIntegracion: { texto: 'Revisar integración', consecuencia: 'Comprueba la entrega y abre la revisión para decidir si la integras.' },
+  recuperar: { texto: 'Recuperar última entrega', consecuencia: 'Comprueba la entrega guardada sin iniciar agentes.' },
+  actividad: { texto: 'Ver actividad en vivo', consecuencia: '' },
+  confirmarBase: { texto: 'Confirmar base Git', consecuencia: 'Registra la base integrada que incluye las dependencias.' },
+} as const;
+
+type Principal = keyof typeof accionesPrincipales;
+export type AccionAdicional = 'dividir' | 'revertir' | 'descartar' | 'cancelar' | 'reejecutar' | 'ampliar';
+
+function esperaPrimerIntento(t: TareaObjetivo) {
+  return t.estado === 'pendiente' && t.revision_manual && t.intentos === 0;
+}
+
+export function reservaContinuarFase(t: TareaObjetivo) {
+  return t.estado === 'esperando_aprobacion' || esperaPrimerIntento(t);
+}
+
+export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjetivo, gestionar = true) {
+  const bloqueoRegistrado = t.estado === 'esperando_aprobacion' && t.motivo?.startsWith('BLOQUEO:');
+  const bloqueada = t.estado === 'bloqueada' || bloqueoRegistrado;
+  const confirmarBase = gestionar && t.depende_de?.length > 0 && t.intentos === 0 && !t.base_integrada && !objetivo.cancelado;
+  const intentosAgotados = t.intentos >= objetivo.politica.intentos_totales;
+  const porIntegrar = puedeIntegrarFase(t);
+  const enCurso = puedeCancelarFase(t);
+  const incompleta = t.estado === 'parcial' || t.estado === 'fallida';
+  let principal: Principal | null = null;
+  let deshabilitada = false;
+  let motivo = siguientePasoTarea(t, objetivo.politica.intentos_totales);
+  if (enCurso) {
+    motivo = t.mision ? 'La fase está en curso.' : 'La fase está en curso. Esperando que el motor asigne una corrida.';
+    if (t.mision) principal = 'actividad';
+  } else if (porIntegrar) {
+    motivo = 'La fase está verificada y pendiente de integrar.';
+    principal = 'revisarIntegracion';
+  } else if (t.estado === 'verificada' && t.integrada_en) {
+    motivo = 'La fase está verificada e integrada.';
+  } else if (bloqueada) {
+    motivo = t.estado === 'bloqueada' && !objetivo.pausado
+      ? 'Pausa la tarea para revisar la recuperación.'
+      : 'Revisa la causa registrada para recuperar la fase.';
+    if (gestionar) principal = 'revisarRecuperacion';
+  } else if (incompleta) {
+    if (t.estado === 'parcial') motivo = 'La fase dejó una entrega sin verificar.';
+    if (gestionar && t.checkpoint) principal = 'recuperar';
+  } else if (t.estado === 'descartada' && (objetivo.cancelado || t.motivo?.startsWith('Fase cancelada'))) {
+    motivo = 'La fase fue cancelada. Su historial se conserva.';
+  } else if (gestionar && reservaContinuarFase(t)) {
+    principal = 'continuar';
+    deshabilitada = objetivo.cancelado || objetivo.vencido || (t.estado === 'esperando_aprobacion' && intentosAgotados);
+  } else if (confirmarBase && t.estado === 'pendiente') {
+    principal = 'confirmarBase';
+    deshabilitada = objetivo.vencido;
+  }
+
+  if (objetivo.cancelado && (t.estado === 'pendiente' || t.estado === 'esperando_aprobacion')) {
+    motivo = 'La tarea fue cancelada.';
+  } else if (objetivo.vencido && (t.estado === 'pendiente' || t.estado === 'esperando_aprobacion')) {
+    motivo = 'La tarea venció. Ya no puede iniciar nuevos intentos.';
+  } else if (confirmarBase && principal === 'continuar' && !intentosAgotados) {
+    motivo = 'Confirma la base Git integrada que incluye las dependencias antes de continuar.';
+  }
+
+  const mas: AccionAdicional[] = [];
+  if (gestionar && objetivo.pausado && !objetivo.cancelado) {
+    if (t.estado === 'pendiente' && t.intentos === 0 && !t.division_aplicada) mas.push('dividir');
+    if (t.estado === 'verificada') mas.push('revertir');
+  }
+  if (gestionar && ['pendiente', 'esperando_aprobacion', 'fallida'].includes(t.estado)) mas.push('descartar');
+  if (enCurso) mas.push('cancelar');
+  if (puedeReejecutarFase(t)) mas.push('reejecutar');
+  if (objetivo.politica.permisos == null && objetivo.pausado && !objetivo.cancelado &&
+      !objetivo.tareas.some(puedeCancelarFase) && puedeAmpliarAlcance(t)) mas.push('ampliar');
+
+  const informe = t.estado === 'descartada' ? '' : t.motivo?.trim() ?? '';
+  return { principal, motivo, informe, deshabilitada, mas, confirmarBase, porIntegrar };
+}
+
+export function extractoConsigna(criterio: string) {
+  const texto = criterio.trim();
+  const compacto = texto.replace(/\s+/g, ' ');
+  const caracteres = [...compacto];
+  const limite = 120;
+  return caracteres.length > limite
+    ? { extracto: `${caracteres.slice(0, limite - 1).join('').trimEnd()}…`, completa: texto }
+    : { extracto: compacto, completa: '' };
+}

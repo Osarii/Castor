@@ -54,7 +54,7 @@
 </script>
 
 {#if objetivoId && objetivo}
-  <details use:plegable class="cola blq" aria-label="Mensajes para el siguiente turno">
+  <details use:plegable class="cola tarjeta" aria-label="Mensajes para el siguiente turno">
     <summary>Notas para el próximo turno{pendientes.length ? ` · ${pendientes.length} en cola` : ''}</summary>
     <p>No interrumpe al agente ni gasta cuota; se entrega cuando empiece el siguiente turno que tú autorices.</p>
     <p>No pegues claves aquí.</p>
@@ -71,15 +71,15 @@
             {#each objetivo.tareas.filter((f) => f.estado !== 'verificada' && f.estado !== 'descartada') as fase (fase.id)}<option value={fase.id}>{fase.id}</option>{/each}
           </select>
         {/if}
-        <button type="submit" class="btn btn-pri" disabled={ocupada || !notaValida(texto)}>{editando ? 'Guardar edición' : 'Encolar nota'}</button>
-        {#if editando}<button type="button" class="btn" onclick={() => { editando = null; texto = ''; }}>Descartar edición</button>{/if}
+        <button type="submit" class="b" disabled={ocupada || !notaValida(texto)}>{editando ? 'Guardar edición' : 'Encolar nota'}</button>
+        {#if editando}<button type="button" class="b" onclick={() => { editando = null; texto = ''; }}>Descartar edición</button>{/if}
       </form>
     {/if}
     {#if pendientes.length}
       <ul>{#each pendientes as nota (nota.id)}
         <li><span>{nota.texto} {nota.tarea ? `· ${nota.tarea}` : ''}</span>
-          <button type="button" class="btn" disabled={ocupada || sinTurnos} onclick={() => { editando = nota.id; texto = nota.texto; }}>Editar</button>
-          <button type="button" class="btn" disabled={ocupada} onclick={() => void cancelar(nota.id)}>Cancelar</button>
+          <button type="button" class="b" disabled={ocupada || sinTurnos} onclick={() => { editando = nota.id; texto = nota.texto; }}>Editar</button>
+          <button type="button" class="b" disabled={ocupada} onclick={() => void cancelar(nota.id)}>Cancelar</button>
         </li>
       {/each}</ul>
     {/if}

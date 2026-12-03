@@ -12,10 +12,12 @@ export type TipoPasoActividadRust =
   | 'texto'
   | 'salida'
   | 'fin'
+  | 'archivo'
   | (string & {});
 
 export interface PasoActividadRust {
   id: string;
+  ts?: number | null;
   tipo: TipoPasoActividadRust;
   titulo: string;
   subtitulo?: string | null;
@@ -101,40 +103,13 @@ function mapearTipoPaso(tipo: TipoPasoActividadRust): string {
   }
 }
 
-function vistaPreviaLinea(cuerpo?: string | null): string | undefined {
-  if (!cuerpo) return undefined;
-  const primera = cuerpo
-    .split('\n')
-    .map((l) => l.trim())
-    .find(Boolean);
-  if (!primera) return undefined;
-  return primera.length > 110 ? `${primera.slice(0, 107)}…` : primera;
-}
-
-/**
- * Convierte un paso recibido desde el comando Tauri `actividad_corrida`
- * al formato `PasoLineaActividad` usado por `LineaActividad.svelte`.
- */
+/** Conserva los datos que usa el panel de archivos y diferencias. */
 export function convertirPasoActividad(paso: PasoActividadRust): PasoLineaActividad {
-  const tipo = mapearTipoPaso(paso.tipo);
-  const falloPorCodigo = typeof paso.codigo_salida === 'number' && paso.codigo_salida !== 0;
-  const subtitulo =
-    paso.subtitulo ??
-    (tipo === 'salida' ? vistaPreviaLinea(paso.cuerpo) : undefined) ??
-    (tipo === 'fin' && typeof paso.codigo_salida === 'number' ? `código ${paso.codigo_salida}` : undefined);
-
   return {
     id: paso.id,
-    tipo,
-    titulo: paso.titulo,
-    subtitulo,
+    tipo: mapearTipoPaso(paso.tipo),
     ruta: paso.ruta ?? undefined,
-    duracionMs: paso.duracion_ms ?? undefined,
-    fallo: Boolean(paso.fallo || falloPorCodigo),
-    enCurso: paso.en_curso,
     cuerpoTipo: paso.cuerpo_tipo ?? undefined,
     cuerpo: paso.cuerpo ?? undefined,
-    comando: paso.comando ?? undefined,
-    codigoSalida: paso.codigo_salida ?? undefined,
   };
 }

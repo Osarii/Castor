@@ -169,7 +169,7 @@
     </span>
     <button
       type="button"
-      class="btn btn-pri"
+      class="b primario"
       disabled={enviado || enviando}
       onclick={() => void manejarEnvio()}
     >
@@ -229,8 +229,8 @@
     gap: 5px;
     padding: 4px 9px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--ok) 16%, transparent);
-    color: var(--pri-t);
+    background: var(--okf);
+    color: var(--ok);
   }
   .insignia-ok :global(.ic) {
     width: 14px;
