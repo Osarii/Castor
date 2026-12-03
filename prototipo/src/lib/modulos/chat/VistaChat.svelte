@@ -18,9 +18,7 @@
   import { servicioObjetivos, type NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import { gitHead } from '$lib/servicios/vistaFases';
   import ListaMensajes from './ListaMensajes.svelte';
-  import CabeceraPanel from '$lib/ui/CabeceraPanel.svelte';
   import CompositorChat from './CompositorChat.svelte';
-  import AvanceObjetivo from './AvanceObjetivo.svelte';
   import MensajesEnCola from './MensajesEnCola.svelte';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
 
@@ -42,7 +40,6 @@
   let testCommand = $state('');
   let editandoContexto = $state(false);
   let enviando = $state(false);
-  let refrescarAvance = $state(0);
 
   $effect(() => {
     if (!proyecto) return;
@@ -155,7 +152,6 @@
           ? { intencion: accionCritica, objetivoId: objetivoDestino, estado: 'pendiente' }
           : null,
       });
-      refrescarAvance += 1;
       return true;
     } catch (err) {
       agregarMensajeChat(proyectoId, {
@@ -183,7 +179,6 @@
       texto: `Objetivo creado en pausa (${creado.id.slice(0, 8)}) y enviado al orquestador Fiber. No se ejecuta nada hasta que lo continúes.`,
       objetivoId: creado.id,
     });
-    refrescarAvance += 1;
   }
 
   async function manejarConfirmarAccion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
@@ -200,7 +195,6 @@
         objetivoId,
         texto: `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
       });
-      refrescarAvance += 1;
     } catch (err) {
       agregarMensajeChat(proyectoId, {
         rol: 'sistema',
@@ -220,17 +214,18 @@
   }
 </script>
 
-<main class="tablero chat-tablero">
+<section class="chat-tablero">
   {#if !proyecto}
-    <section class="blq sin-proyecto">
+    <section class="tarjeta sin-proyecto">
       <h1>Chats de orquestación</h1>
       <p class="sub">No hay proyectos cargados todavía. Crea o abre un proyecto para iniciar su chat.</p>
     </section>
   {:else}
     <ContextoChat bind:abierto={editandoContexto} bind:repo bind:baseCommit bind:archivosCodigoTexto bind:archivosPruebasTexto bind:carpetaDocs bind:testCommand {validacionConstruir} {guardarContexto} />
 
-    <section class="blq chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
-      <CabeceraPanel titulo="Conversación" detalle={proyecto.nombre} icono="chat" />
+    {#if tareaActual?.estado === 'necesita' && tareaActual.objetivo.tareas.some((f) => f.estado === 'esperando_aprobacion' || (f.estado === 'pendiente' && f.revision_manual && f.intentos === 0))}<TarjetaAprobacion objetivo={tareaActual.objetivo} />{/if}
+
+    <section class="tarjeta chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
       <ListaMensajes
         mensajes={nav.tarea ? (conversacion?.mensajes ?? []).filter((m) => m.objetivoId === nav.tarea || m.planObjetivoCreadoId === nav.tarea) : conversacion?.mensajes ?? []}
         {enviando}
@@ -238,8 +233,6 @@
         onConfirmarAccion={manejarConfirmarAccion}
         onDescartarAccion={manejarDescartarAccion}
       />
-
-      {#if tareaActual?.estado === 'necesita' && tareaActual.objetivo.tareas.some((f) => f.estado === 'esperando_aprobacion' || (f.estado === 'pendiente' && f.revision_manual && f.intentos === 0))}<TarjetaAprobacion objetivo={tareaActual.objetivo} />{/if}
 
       <MensajesEnCola objetivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null} />
       <CompositorChat
@@ -250,14 +243,8 @@
         onEnviar={manejarEnvioMensaje}
       />
     </section>
-
-    <AvanceObjetivo
-      trabajoId={proyecto.trabajo_id ?? proyecto.id}
-      objetivoActivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null}
-      refrescarClave={refrescarAvance}
-    />
   {/if}
-</main>
+</section>
 
 <style>
   .chat-tablero {
@@ -270,18 +257,13 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 0 16px 16px;
-    border: 1px solid var(--linea2);
-    border-radius: 14px;
-    background: var(--panel);
-    box-shadow: var(--sombra-tarjeta);
+    padding: 16px;
     min-height: 360px;
     flex-shrink: 0;
   }
   /* El panel crece con su contenido; solo la lista de mensajes se desplaza. */
   .chat-panel > :global(*) { flex-shrink: 0; }
   .chat-panel > :global(.lista-mensajes) { flex: 1 0 auto; max-height: 46vh; }
-  .chat-panel :global(.cabecera-panel) { margin:0 -16px; flex-shrink:0; }
   .sin-proyecto {
     padding: 28px;
   }
