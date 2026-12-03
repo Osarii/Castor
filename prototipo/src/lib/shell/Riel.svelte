@@ -1,6 +1,6 @@
 <script lang="ts">
   import { mostrarPrincipal, abrirPanel, escritorio } from './escritorio.svelte';
-  import { ir, irSeccion, nav, tareasVisibles, proyectos } from '$lib/estado';
+  import { ir, irSeccion, nav, tareasVisibles } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   const movil = new MediaQuery('(max-width: 720px)');
@@ -9,11 +9,10 @@
   const trabajando = $derived(tareasVisibles().filter((t) => t.estado === 'trabajando').length);
 </script>
 <nav class="riel" aria-label="Secciones" data-recorrido="riel">
-  <span class="dock-title" aria-hidden="true">Vistas</span>
   <div class="accesos">
-    <button class:on={escritorio.activa === 'tablero'} aria-label={trabajando ? `Tablero, ${trabajando} tareas en curso` : 'Tablero'} aria-current={escritorio.activa === 'tablero' ? 'page' : undefined} title="Tablero de fases" onclick={() => abrirPanel('tablero')}><span class="miniatura mosaico" aria-hidden="true"><i></i><i></i><i></i></span><span>Tablero</span>{#if trabajando}<small title="Tareas en curso">{trabajando}</small>{/if}</button>
+    <button class:on={escritorio.activa === 'tablero'} aria-label={trabajando ? `Tablero, ${trabajando} tareas en curso` : 'Tablero'} aria-current={escritorio.activa === 'tablero' ? 'page' : undefined} title={trabajando ? `Tablero de fases · ${trabajando} tareas en curso` : 'Tablero de fases'} onclick={() => abrirPanel('tablero')}><span class="miniatura mosaico" aria-hidden="true"><i></i><i></i><i></i></span><span>Tablero</span>{#if trabajando}<span class="actividad" aria-hidden="true"></span>{/if}</button>
     <button class:on={nav.seccion === 'proyectos' || nav.seccion === 'hoy'} aria-label={necesitan ? `Trabajo, ${necesitan} te necesitan` : 'Trabajo'} aria-current={nav.seccion === 'proyectos' || nav.seccion === 'hoy' ? 'page' : undefined} title="Trabajo" onclick={() => { mostrarPrincipal(); irSeccion('proyectos'); }}><span class="miniatura trabajo" aria-hidden="true"><i></i><i></i><i></i></span><span>Trabajo</span>{#if necesitan}<small>{necesitan}</small>{/if}</button>
-    <button data-proyectos class="plegar-proyectos" class:on={arbolAbierto} aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre="maletin" /><span>Proyectos</span>{#if proyectos.lista.length}<small>{proyectos.lista.length}</small>{/if}</button>
+    <button data-proyectos class="plegar-proyectos" class:on={arbolAbierto} aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'} aria-expanded={arbolAbierto} title="Proyectos" onclick={() => { if (movil.current) nav.menuMovil = !nav.menuMovil; else nav.arbolVisible = !nav.arbolVisible; }}><Icono nombre="maletin" /><span>Proyectos</span></button>
     <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reuniones'} aria-label="Reuniones" title="Reuniones" onclick={() => { mostrarPrincipal(); ir('reuniones'); }}><Icono nombre="video" /><span>Reuniones</span></button>
     <button class:on={nav.seccion === 'entradas' && nav.entrada === 'reportes'} aria-label="Reportes" title="Reportes" onclick={() => { mostrarPrincipal(); ir('escucha'); }}><Icono nombre="chat" /><span>Reportes</span></button>
     <button class:on={nav.seccion === 'biblioteca'} aria-label="Biblioteca" title="Biblioteca" onclick={() => { mostrarPrincipal(); irSeccion('biblioteca'); }}><Icono nombre="libro" /><span>Biblioteca</span></button>
@@ -24,7 +23,6 @@
 </nav>
 <style>
   .riel { display:flex; flex-direction:column; align-self:center; height:fit-content; max-height:100%; gap:12px; padding:12px 6px; background:var(--riel); border:1px solid var(--linea2); border-radius:16px; box-shadow:var(--sombra-ventana); min-height:0; color:var(--sidebar-texto); }
-  .dock-title { padding:0 4px; font-size:.6875rem; font-weight:650; color:var(--txt3); text-align:left; }
   .accesos { display:flex; flex-direction:column; gap:5px; flex:1; min-height:0; overflow:auto; }
   .riel button { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; min-height:46px; padding:8px 2px; border:1px solid transparent; border-radius:9px; color:inherit; font-size:.6875rem; text-align:left; transition:none; }
   .riel button > span { display:block; max-width:100%; overflow-wrap:anywhere; text-align:center; line-height:1.2; }
@@ -33,10 +31,10 @@
 
   .riel :global(.ic) { width:21px; height:21px; }
   .riel small { position:absolute; top:0; right:0; min-width:21px; height:21px; border-radius:8px; padding:0 4px; color:var(--sidebar-aviso-texto); background:var(--sidebar-aviso); font: 600 0.625rem/1rem var(--sans); text-align:center; }
+  .actividad { position:absolute; top:5px; right:5px; width:6px; height:6px; border-radius:50%; background:var(--ok); }
   .miniatura{display:grid!important;grid-template-columns:1fr 1fr;gap:3px;width:2rem;height:1.6rem;padding:3px;border:1px solid currentColor;border-radius:4px;flex:none;opacity:.9}.miniatura i{border-radius:1px;background:currentColor;opacity:.55}.miniatura i:first-child{grid-row:span 2}.miniatura.trabajo{grid-template-columns:1fr}.miniatura.trabajo i:first-child{grid-row:auto}.miniatura.trabajo i{width:100%;height:3px}
   .menu-footer { display:grid; gap:4px; border-top:1px solid var(--linea); padding-top:7px; flex:none; }
   @media(max-width:720px) {
-    .dock-title { display:none; }
     .riel { height:100%; align-self:stretch; flex-direction:row; align-items:center; gap:2px; padding:3px 5px; border:1px solid var(--linea2); border-radius:14px; }
     .accesos { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; overflow:visible; }
     .menu-footer { display:flex; border:0; padding:0; }
