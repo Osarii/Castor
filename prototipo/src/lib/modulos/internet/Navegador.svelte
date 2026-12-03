@@ -102,4 +102,5 @@
   h1 { color:var(--txt); font-size:1.5rem; }
   p { font-size:.8125rem; line-height:1.6; }
   @container ventana (max-width:420px) { form { flex-wrap:wrap; } .direccion { flex-basis:100%; } .inicio { padding:16px; } }
+  @media(pointer:coarse) { form button, .direccion input { min-height:44px; } form button { min-width:44px; } }
 </style>

@@ -89,7 +89,7 @@
                 <div class="alerta error" role="alert">
                   <Icono nombre="alerta" />
                   <span>{errorAdjunto}</span>
-                  <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" onclick={() => (errorAdjunto = null)}>✕</button>
+                  <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar aviso de error del adjunto" onclick={() => (errorAdjunto = null)}><Icono nombre="cerrar" /></button>
                 </div>
               {/if}
               <div class="lista-adjuntos">

@@ -66,4 +66,5 @@
     .fila-lista .b { grid-column: 2; justify-self: start; max-width: 100%; white-space: normal; }
     .fila-lista .t strong, .fila-lista .t small { white-space: normal; overflow-wrap: anywhere; }
   }
+  @media(pointer:coarse) { .acciones .solo-icono { width:44px; min-height:44px; } }
 </style>

@@ -43,4 +43,10 @@
   .compacta .pestana { flex-wrap:wrap; }
   .compacta .abrir, .compacta .cerrar { justify-content:center; width:100%; }
   .compacta .cerrar { min-height:28px; }
+  @media(pointer:coarse) {
+    .pestanas button, .compacta .cerrar { min-height:44px; }
+    .pestanas .cerrar { width:44px; }
+    .pestanas.compacta { width:3.75rem; }
+    .compacta .cerrar { width:100%; }
+  }
 </style>

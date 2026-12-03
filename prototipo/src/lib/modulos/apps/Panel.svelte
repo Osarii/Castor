@@ -76,13 +76,20 @@
   }
 
   onMount(() => {
-    let dejaSalida = () => {};
-    let dejaFin = () => {};
+    let desmontado = false;
+    const escuchas: (() => void)[] = [];
+    function registrar(quitar: () => void) {
+      if (desmontado) quitar();
+      else escuchas.push(quitar);
+    }
+    function avisarError() {
+      if (!desmontado) error = 'No se pudieron escuchar los avisos de los procesos.';
+    }
     void listen<{id: string; canal: string; texto: string}>('apps-salida', e => {
       if (e.payload.id === corrida || !corrida) salida = [...salida, `[${e.payload.canal}] ${e.payload.texto}`].slice(-200);
-    }).then(f => dejaSalida = f);
-    void listen<{id: string}>('apps-fin', e => { if (e.payload.id === corrida) { corrida = null; estado = 'El proceso terminó.'; } }).then(f => dejaFin = f);
-    return () => { dejaSalida(); dejaFin(); };
+    }).then(registrar).catch(avisarError);
+    void listen<{id: string}>('apps-fin', e => { if (e.payload.id === corrida) { corrida = null; estado = 'El proceso terminó.'; } }).then(registrar).catch(avisarError);
+    return () => { desmontado = true; escuchas.forEach(quitar => quitar()); };
   });
 </script>
 
@@ -92,14 +99,14 @@
   <article>
     <h3>Crear proyecto</h3>
     <label>Tipo de app<select bind:value={tipo}>{#each tipos as t}<option value={t.id}>{t.nombre}</option>{/each}</select></label>
-    <div class="fila"><label>Carpeta vacía de destino<input bind:value={rutaCrear} placeholder="Ruta de una carpeta vacía" /></label><button class="b" onclick={() => carpeta('crear')}>Elegir carpeta</button></div>
+    <div class="fila"><label>Carpeta vacía de destino<input bind:value={rutaCrear} placeholder="Ruta de una carpeta vacía" /></label><button class="b" aria-label="Elegir carpeta de destino" onclick={() => carpeta('crear')}>Elegir carpeta</button></div>
     <button class="b principal" disabled={ocupado || !rutaCrear} onclick={() => operar(() => apps('crear', { tipo, destino: rutaCrear }), x => `Proyecto creado en ${(x as any).destino}.`)}>Crear desde plantilla</button>
     <p>Se copian archivos locales de la plantilla; no se instalan dependencias ni se ejecuta código.</p>
   </article>
 
   <article>
     <h3>Probar y preparar</h3>
-    <div class="fila"><label>Carpeta del proyecto<input bind:value={repo} placeholder="Ruta del repositorio" onchange={() => { manifiesto = null; }} /></label><button class="b" onclick={() => carpeta('repo')}>Elegir carpeta</button><button class="b" disabled={ocupado || !repo} onclick={cargarManifiesto}>Leer manifiesto</button></div>
+    <div class="fila"><label>Carpeta del proyecto<input bind:value={repo} placeholder="Ruta del repositorio" onchange={() => { manifiesto = null; }} /></label><button class="b" aria-label="Elegir carpeta del proyecto" onclick={() => carpeta('repo')}>Elegir carpeta</button><button class="b" disabled={ocupado || !repo} onclick={cargarManifiesto}>Leer manifiesto</button></div>
     {#if manifiesto}
       <p>Manifiesto del commit base <code>{manifiesto.base_commit}</code>. Tipo: <strong>{manifiesto.manifiesto.tipo}</strong>. Red de la app: <strong>{manifiesto.manifiesto.red ? 'habilitada' : 'desactivada'}</strong>.</p>
       <h4>Preparación declarada</h4><pre>{JSON.stringify(manifiesto.manifiesto.preparar, null, 2)}</pre>
@@ -143,5 +150,6 @@
   p { color:var(--txt2); line-height:1.5; overflow-wrap:anywhere; } header { display:grid; gap:.5rem; } article { display:grid; gap:.75rem; min-width:0; padding:1rem; background:var(--panel); border:1px solid var(--linea); border-radius:var(--r-md); }
   label { display:grid; gap:.375rem; min-width:0; font-size:var(--f-base); } input,select { min-width:0; width:100%; } .fila { display:flex; flex-wrap:wrap; gap:.5rem; align-items:end; } .fila label { flex:1 1 14rem; } .b { white-space:normal; } .principal { justify-self:start; }
   .consent { display:flex; align-items:flex-start; gap:.5rem; line-height:1.45; } .consent input { width:auto; margin-top:.25rem; flex:0 0 auto; } pre { margin:0; padding:.75rem; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--fondo); border:1px solid var(--linea); border-radius:var(--r-sm); max-height:14rem; overflow:auto; } .salida { max-height:20rem; }
-  ul { margin:0; padding-left:1.25rem; } .arbol { max-height:18rem; overflow:auto; } .arbol li { display:flex; justify-content:space-between; gap:.75rem; padding:.2rem 0; } .arbol span { color:var(--txt2); white-space:nowrap; } .ruta { text-align:left; border:0; padding:0; color:var(--pri); background:transparent; text-decoration:underline; cursor:pointer; overflow-wrap:anywhere; }
+  ul { margin:0; padding-left:1.25rem; } .arbol { max-height:18rem; overflow:auto; } .arbol li { display:flex; justify-content:space-between; gap:.75rem; padding:.2rem 0; } .arbol span { color:var(--txt2); white-space:nowrap; } .ruta { text-align:left; border:0; padding:0; color:var(--pri-t); background:transparent; text-decoration:underline; cursor:pointer; overflow-wrap:anywhere; }
+  @media(pointer:coarse) { .ruta { min-height:44px; } }
 </style>

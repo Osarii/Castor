@@ -38,4 +38,5 @@
   .tiempo { font:600 clamp(2.5rem,8vw,4rem)/1.2 var(--mono); letter-spacing:-.06em; color:var(--txt); text-align:center; padding:20px 0; }
   .acciones { display:flex; flex-wrap:wrap; gap:8px; }
   .acciones .b { height:auto; min-height:36px; white-space:normal; padding-block:8px; }
+  @media(pointer:coarse) { select, .acciones .b { min-height:44px; } }
 </style>

@@ -40,4 +40,5 @@
 <style>
   ul{list-style:none;margin:0;padding:0}ul :global(ul){padding-left:14px;border-left:1px solid var(--linea)}li{min-width:0;font-size:var(--f-sec)}.archivo{display:block;text-align:left;width:100%;padding:6px;min-height:32px;color:var(--txt);overflow-wrap:anywhere;border-radius:var(--r-control)}.archivo:hover{background:var(--hover)}.archivo:focus-visible{outline:2px solid var(--focus-line);outline-offset:-2px}p{overflow-wrap:anywhere}
   .archivo[aria-current="true"]{background:var(--sel);color:var(--pri-t);font-weight:600}
+  @media(pointer:coarse){.archivo{min-height:44px}}
 </style>

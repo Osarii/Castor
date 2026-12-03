@@ -87,4 +87,5 @@
   .sim { display: grid; gap: 4px; width: 48px; }
   .bar { height: 3px; border-radius: 2px; background: var(--linea2); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--pri); }
+  @media(pointer:coarse) { .buscar, .buscar input { min-height:44px; } }
 </style>

@@ -30,7 +30,7 @@
   </form>
   {#if authFde.errorCorreo}<p transition:suave|global class="error" role="alert">{authFde.errorCorreo}</p>{/if}
   {#if authFde.mensajeCorreo}<p role="status">{authFde.mensajeCorreo}</p>{/if}
-  <button type="button" class="b fantasma" disabled={ocupado} onclick={() => void alSalir()}>Cerrar sesión</button>
+  <button type="button" class="b fantasma" disabled={ocupado || authFde.cerrandoSesion} onclick={() => void alSalir()}>{authFde.cerrandoSesion ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
   {#if authFde.error}<p transition:suave|global class="error" role="alert">{authFde.error}</p>{/if}
 </section>
 

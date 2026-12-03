@@ -34,7 +34,7 @@
       <CuotaCuenta proveedor={cuenta.proveedor} cuenta={cuenta.id} />
     </article>
   {/each}
-  {#if !cargando && !error && !cuentas.length}<p>No hay cuentas disponibles.</p>{/if}
+  {#if !cargando && !error && !cuentas.length}<p role="status">No hay cuentas disponibles.</p>{/if}
 </section>
 
 <style>

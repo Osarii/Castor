@@ -116,6 +116,7 @@ export function restablecerServicioAuthEscritorio() {
 export const authFde = $state({
   configurado: true,
   cargando: false,
+  cerrandoSesion: false,
   esperandoGithub: false,
   completandoGithub: false,
   guardandoCorreo: false,
@@ -282,11 +283,18 @@ export const AVISO_CONSULTOR = 'Esta sección usa datos de clientes en la nube. 
 export function esConsultor(): boolean { return authFde.usuario?.esFde === true; }
 
 export async function cerrarSesionEscritorio() {
+  if (authFde.cerrandoSesion) return;
   const usuario = authFde.usuario;
+  authFde.cerrandoSesion = true;
   authFde.error = null;
-  try { await servicioActual.cerrarSesion(); }
-  catch { if (usuario === authFde.usuario) authFde.error = 'No se pudo cerrar la sesión. Reintenta.'; return; }
-  if (usuario === authFde.usuario) invalidarSesionEscritorio();
+  try {
+    await servicioActual.cerrarSesion();
+    if (usuario === authFde.usuario) invalidarSesionEscritorio();
+  } catch {
+    if (usuario === authFde.usuario) authFde.error = 'No se pudo cerrar la sesión. Reintenta.';
+  } finally {
+    authFde.cerrandoSesion = false;
+  }
 }
 
 export async function generarCodigoQrReal(): Promise<string | null> {

@@ -162,6 +162,36 @@ describe('login FDE de escritorio y vinculación QR real (doble en memoria)', ()
 
 describe('estados OAuth, sesión y correo de escritorio', () => {
   afterEach(() => { restablecerServicioAuthEscritorio(); authFde.usuario = null; });
+  test('evita cierres simultáneos y permite reintentar sin perder la sesión si falla', async () => {
+    const doble = crearDobleEscritorio({ rol: 'empresario' });
+    const cerrar = doble.servicio.cerrarSesion;
+    let llamadas = 0;
+    let rechazar!: (error: Error) => void;
+    doble.servicio.cerrarSesion = () => new Promise<void>((_, reject) => {
+      llamadas++;
+      rechazar = reject;
+    });
+    configurarServicioAuthEscritorio(doble.servicio);
+    await entrarConGithub();
+    const usuario = authFde.usuario;
+
+    const pendiente = cerrarSesionEscritorio();
+    expect(authFde.cerrandoSesion).toBe(true);
+    await cerrarSesionEscritorio();
+    expect(llamadas).toBe(1);
+    rechazar(new Error('Sin conexión'));
+    await pendiente;
+    expect(authFde.cerrandoSesion).toBe(false);
+    expect(authFde.usuario).toBe(usuario);
+    expect(authFde.error).toContain('No se pudo cerrar la sesión');
+
+    doble.servicio.cerrarSesion = cerrar;
+    await cerrarSesionEscritorio();
+    expect(authFde.cerrandoSesion).toBe(false);
+    expect(authFde.usuario).toBeNull();
+    expect(authFde.error).toBeNull();
+  });
+
   test('restaura una sesión existente sin iniciar OAuth', async () => {
     const doble = crearDobleEscritorio({ rol: 'empresario' });
     await doble.servicio.iniciarSesionGithub(new AbortController().signal, () => {});

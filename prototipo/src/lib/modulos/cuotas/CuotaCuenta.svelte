@@ -48,7 +48,7 @@
 </section>
 
 <style>
-  section { display:grid; gap:8px; min-width:0; font-size:var(--f-sec); }
+  section { container:cuotas / inline-size; display:grid; gap:8px; min-width:0; font-size:var(--f-sec); }
   .ventanas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .ventana { display:grid; align-content:start; gap:4px; min-width:0; }
   .valor,footer { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
@@ -61,5 +61,5 @@
   meter::-webkit-meter-bar { background:var(--linea2); border:0; border-radius:var(--r-capsula); }
   meter::-webkit-meter-optimum-value { background:var(--pri-t); }
   meter::-moz-meter-bar { background:var(--pri-t); }
-  @media(max-width:380px) { .ventanas { grid-template-columns:1fr; } }
+  @container cuotas (max-width:380px) { .ventanas { grid-template-columns:1fr; } }
 </style>
