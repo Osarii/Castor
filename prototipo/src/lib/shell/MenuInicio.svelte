@@ -171,7 +171,20 @@
   {/if}
 
   <button bind:this={boton} class="boton-launchpad" aria-label={abierto ? 'Cerrar Launchpad' : 'Abrir Launchpad'} aria-haspopup="dialog" aria-expanded={abierto} title={abierto ? 'Cerrar Launchpad' : 'Launchpad de Quimera'} onclick={() => void alternar()}>
-    <Logo />
+    <svg class="icono-launchpad" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="launchpad-rojo" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f27950" /><stop offset="1" stop-color="#bb332b" /></linearGradient>
+        <linearGradient id="launchpad-ambar" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4c27c" /><stop offset="1" stop-color="#d56a3d" /></linearGradient>
+        <linearGradient id="launchpad-vino" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dc5941" /><stop offset="1" stop-color="#79251f" /></linearGradient>
+        <linearGradient id="launchpad-oro" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f0a05f" /><stop offset="1" stop-color="#ad3c2b" /></linearGradient>
+      </defs>
+      <rect x="5" y="5" width="25" height="25" rx="7" fill="url(#launchpad-rojo)" />
+      <rect x="34" y="5" width="25" height="25" rx="7" fill="url(#launchpad-ambar)" />
+      <rect x="5" y="34" width="25" height="25" rx="7" fill="url(#launchpad-vino)" />
+      <rect x="34" y="34" width="25" height="25" rx="7" fill="url(#launchpad-oro)" />
+      <path d="M12 8h11M41 8h11M12 37h11M41 37h11" stroke="#fff4e8" stroke-opacity=".58" stroke-width="2" stroke-linecap="round" />
+      <rect x="4.5" y="4.5" width="55" height="55" rx="11.5" fill="none" stroke="#fff4e8" stroke-opacity=".36" />
+    </svg>
   </button>
 </div>
 
@@ -179,7 +192,7 @@
   .launchpad-shell { position:fixed; z-index:120; left:14px; bottom:14px; color:var(--txt); font-family:var(--sans); }
   .boton-launchpad { display:grid; place-items:center; width:50px; height:50px; padding:7px; border:1px solid var(--linea2); border-radius:16px; background:var(--glass-reflejo,none),var(--barra-cristal); box-shadow:var(--sombra-ventana); transition:transform .16s ease, background .16s ease; }
   .boton-launchpad:hover { transform:translateY(-3px) scale(1.04); background:var(--hover); }
-  .boton-launchpad :global(.logo) { width:100%; height:100%; border-radius:50%; box-shadow:0 2px 9px #0003; }
+  .icono-launchpad { width:100%; height:100%; filter:drop-shadow(0 2px 5px #451b1c66); }
   .boton-launchpad:focus-visible,.abrir-aplicacion:focus-visible,.favorito:focus-visible { outline:2px solid var(--focus-line); outline-offset:4px; }
   .launchpad-fondo { position:fixed; inset:0; z-index:110; display:grid; place-items:center; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:24px; border:0; overflow:auto; background:color-mix(in srgb,var(--bg) 48%,transparent); color:var(--txt); backdrop-filter:blur(25px) saturate(1.15); }
   .launchpad { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:20px; width:min(1120px,100%); max-height:100%; animation:zoom-in .28s cubic-bezier(.2,.8,.2,1) both; }
