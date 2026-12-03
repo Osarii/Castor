@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { ir, irSeccion, nav } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
+  import { suave } from '$lib/ui/transicion';
   import { abrirPanel, mostrarPrincipal } from './escritorio.svelte';
 
   let abierto = $state(false);
@@ -68,7 +69,7 @@
 
 <div class="inicio-shell" bind:this={raiz}>
   {#if abierto}
-    <dialog class="menu-inicio" open aria-labelledby="titulo-menu-inicio" aria-modal="false">
+    <dialog class="menu-inicio" transition:suave|global open aria-labelledby="titulo-menu-inicio" aria-modal="false">
       <label class="busqueda">
         <Icono nombre="buscar" />
         <input bind:this={campo} bind:value={filtro} type="search" placeholder="Buscar opciones" aria-label="Buscar opciones" />
