@@ -77,6 +77,9 @@ fn no_corta_media_clave_ni_renombra_campos_y_limita_proveedores() {
     let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
     std::fs::write(repo.join("a.txt"), format!("{}\n{valor}\n", "x".repeat(32 * 1024 - 140))).unwrap();
     assert!(!crate::evidence::diff_fase(&repo, &base).unwrap()[0].patch.contains("falso-"));
+    std::fs::write(repo.join("package-lock.json"), format!("{}\n{valor}\n", "x".repeat(45_000))).unwrap();
+    let err = crate::evidence::diff_fase_autorizado(&repo, &base, &["package-lock.json".into()]).unwrap_err();
+    assert_eq!(err, "SECRETO_EN_ARCHIVO: package-lock.json");
     guardar("CLAVE_FALSA_5", "campo-igual").unwrap();
     let mut json = serde_json::json!({"campo-igual": "campo-igual"});
     redactar_json(&mut json);
