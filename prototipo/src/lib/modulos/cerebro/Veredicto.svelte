@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { onMount } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import { analizarVeredicto, integrarVeredicto } from './servicio';
@@ -45,8 +47,8 @@
     <h3 bind:this={titulo} tabindex="-1">{informe ? titulosVeredicto[informe.nivel] : 'Revisión antes de integrar'}</h3>
     <p>Fase «{tarea}»</p>
   </header>
-  {#if cargando}<p role="status">Comprobando el commit de la fase…</p>{/if}
-  {#if error}<p class="error" role="alert">{error} Vuelve a comprobar antes de integrar.</p>{/if}
+  {#if cargando}<EstadoVacio tipo="cargando" titulo="Comprobando el commit de la fase…" />{/if}
+  {#if error}<EstadoVacio tipo="error" titulo="Vuelve a comprobar antes de integrar." detalle={error} />{/if}
   {#if informe}
     <p role="status">{informe.hallazgos.length} hallazgos · {informe.no_ejecutadas.length} comprobaciones sin ejecutar.</p>
     <p>El resultado corresponde a las comprobaciones habilitadas; no garantiza ausencia de problemas.</p>
@@ -69,14 +71,18 @@
       <p class="error">Hay hallazgos que rompen. Recomendamos corregirlos antes de integrar.</p>
       <label><input type="checkbox" bind:checked={aceptarRompe} disabled={integrando || ocupado} /> Entiendo los hallazgos «rompe» y acepto integrar con ese riesgo.</label>
     {/if}
+  {/if}
+  <BarraAcciones etiqueta="Acciones de revisión">
+    <button type="button" disabled={ocupado || cargando || integrando} onclick={() => void analizar()}>Volver a comprobar</button>
+    <button type="button" disabled={integrando} onclick={cerrar}>Cerrar revisión</button>
+    {#snippet acciones()}
+      {#if informe}
     <button type="button" class="principal" disabled={ocupado || integrando || (informe.nivel === 'rompe' && !aceptarRompe)} onclick={integrar}>
       {integrando ? 'Integrando…' : informe.nivel === 'rompe' ? 'Integrar de todos modos con rompe' : 'Integrar esta fase'}
     </button>
-  {/if}
-  <div class="acciones">
-    <button type="button" disabled={ocupado || cargando || integrando} onclick={() => void analizar()}>Volver a comprobar</button>
-    <button type="button" disabled={integrando} onclick={cerrar}>Cerrar revisión</button>
-  </div>
+      {/if}
+    {/snippet}
+  </BarraAcciones>
 </section>
 
 <style>
@@ -102,8 +108,7 @@
   button { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--linea2); border-radius: var(--r-control); background: var(--panel); color: var(--txt); cursor: pointer; font: inherit;max-width:100%;overflow-wrap:anywhere; }
   button:hover:not(:disabled) { background: var(--hover); }
   button:active:not(:disabled) { border-color:var(--txt); }
-  .principal, .principal:hover { margin-top: .75rem; background: var(--pri); color: var(--sobre-pri); border-color: var(--pri); }
-  .acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+  .principal, .principal:hover { background: var(--pri); color: var(--sobre-pri); border-color: var(--pri); }
   .error { color: var(--rojo); }
   button:disabled { opacity: .5; cursor: default; }
   button:focus-visible, input:focus-visible, summary:focus-visible, h3:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 3px; }

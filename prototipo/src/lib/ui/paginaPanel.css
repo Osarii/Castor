@@ -1,0 +1,31 @@
+.pagina-panel {
+  min-width: 0;
+  background: var(--panel);
+  color: var(--txt);
+  accent-color: var(--pri);
+  caret-color: var(--pri-t);
+}
+.pagina-panel :is(button, summary, select, input, textarea, a, [tabindex]):not(.xterm-helper-textarea):focus-visible {
+  outline: 2px solid var(--focus-line);
+  outline-offset: 2px;
+}
+.pagina-panel :is(.b, .btn-pri, .btn-sec) { max-width: 100%; white-space: normal; }
+.pagina-panel .entrada { min-width: 0; }
+.pagina-panel summary { cursor: pointer; overflow-wrap: anywhere; }
+.pagina-panel summary::marker { color: var(--txt2); }
+.pagina-panel :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+@media (any-pointer: coarse) {
+  .pagina-panel :is(button, summary, select, label:has(input[type='checkbox']), input:not([type='checkbox'], [type='radio']), textarea):not(.xterm-helper-textarea) {
+    min-height: 44px;
+  }
+  .pagina-panel button { min-width: min(44px, 100%); }
+  .pagina-panel .entrada { min-height:44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pagina-panel, .pagina-panel *, .pagina-panel *::before, .pagina-panel *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

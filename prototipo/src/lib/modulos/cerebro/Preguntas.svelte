@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { onMount } from 'svelte';
   import { preguntas, responder, cancelarPregunta } from './servicio';
   import { errorRespuesta, type Pregunta } from './preguntas';
@@ -36,11 +39,11 @@
 </script>
 
 <section aria-label="Preguntas pendientes" aria-busy={ocupado}>
-  <div class="acciones"><h3>Preguntas pendientes</h3><button disabled={ocupado} onclick={() => ejecutar()}>{ocupado ? 'Cargando…' : 'Actualizar preguntas'}</button></div>
-  <p class="ayuda">El agente espera tu respuesta. Durante la espera no hace llamadas ni consume cuota. Responder y continuar autoriza el siguiente turno con los límites existentes.</p>
-  <p class="ayuda">Para pedir ayuda, el agente puede escribir una pregunta en .quimera/pregunta.md (texto UTF-8, hasta 2 KiB) y terminar su turno con éxito. Actualiza este panel para verla.</p>
-  {#if error}<p role="alert">{error}</p>{/if}
-  <p role="status">{aviso || (cargado && !lista.length ? 'No hay preguntas pendientes. Aparecerán cuando un agente pida ayuda desde su copia de trabajo.' : '')}</p>
+  <BarraAcciones etiqueta="Consultar preguntas"><button class="b" disabled={ocupado} onclick={() => ejecutar()}>{ocupado ? 'Cargando…' : 'Actualizar preguntas'}</button></BarraAcciones>
+  {#if error}<EstadoVacio tipo="error" titulo="No se pudieron consultar las preguntas" detalle={error} />{/if}
+  {#if aviso}<p role="status">{aviso}</p>{/if}
+  {#if ocupado && !cargado}<EstadoVacio tipo="cargando" titulo="Cargando preguntas…" />
+  {:else if cargado && !lista.length}<EstadoVacio icono="check" titulo="No hay preguntas pendientes" detalle="Aparecerán cuando un agente pida ayuda desde su copia de trabajo." />{/if}
   {#each lista as p (p.mision)}
     <form onsubmit={e => { e.preventDefault(); enviar(p); }}>
       <h4>{p.titulo} · {p.tarea}</h4>
@@ -59,6 +62,10 @@
       </div>
     </form>
   {/each}
+  <details use:plegable><summary>Cómo piden ayuda los agentes</summary>
+  <p class="ayuda">El agente espera tu respuesta. Durante la espera no hace llamadas ni consume cuota. Responder y continuar autoriza el siguiente turno con los límites existentes.</p>
+  <p class="ayuda">Para pedir ayuda, el agente puede escribir una pregunta en .quimera/pregunta.md (texto UTF-8, hasta 2 KiB) y terminar su turno con éxito. Actualiza este panel para verla.</p>
+  </details>
 </section>
 
 <style>

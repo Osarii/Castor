@@ -17,7 +17,12 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
 
-  let { proyecto }: { proyecto: Proyecto } = $props();
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import SeccionPanel from '$lib/ui/SeccionPanel.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import PreparacionProyecto from './PreparacionProyecto.svelte';
+
+  let { proyecto, repo = '' }: { proyecto: Proyecto; repo?: string } = $props();
   type Nota = { id: string; texto: string };
   type Paso = { id: string; texto: string; hecho: boolean };
   // Se conservan las tarjetas de kanban guardadas antes para no perder datos, aunque ya no se muestran.
@@ -84,15 +89,17 @@
 </script>
 
 <section transition:suave|global={{ soloOpacidad:true }} class="tablero" aria-label={`Proyecto ${proyecto.nombre}`}>
-  <div class="principal">
-    <div class="cab">
-      <span class="lbl">Tareas</span><span class="cnt">{tareas.length}</span>
+  <SeccionPanel titulo="Tareas del proyecto" detalle={String(tareas.length)}>
+    <BarraAcciones etiqueta="Acciones de las tareas">
       {#if git}<span class="git" title={`${git.cambios} cambios sin guardar · ${git.adelante} por subir · ${git.atras} por bajar`}><Icono nombre="nodo" />{git.rama}{#if git.cambios}<b>· {git.cambios} cambios</b>{/if}{#if git.adelante}<b>↑{git.adelante}</b>{/if}{#if git.atras}<b>↓{git.atras}</b>{/if}</span>{/if}
-      <button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button>
-    </div>
-    {#if error}<div transition:suave|global class="banda" role="alert"><Icono nombre="alerta" /><div class="tx"><strong>No se pudo completar la acción</strong><details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details></div></div>{/if}
+      {#snippet acciones()}
+        <button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button>
+      {/snippet}
+    </BarraAcciones>
+    <PreparacionProyecto {repo} />
+    {#if error}<EstadoVacio tipo="error" titulo="No se pudo completar la acción"><details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details></EstadoVacio>{/if}
     {#if !tareas.length}
-      <div class="vacio"><span class="circ"><Icono nombre="maletin" /></span><strong>Este proyecto todavía no tiene tareas</strong><p>Crea una: Quimera propone las fases. Al continuar se aplica el modo de permisos elegido.</p><button class="b primario" onclick={() => (modalTarea = true)}><Icono nombre="mas" />Nueva tarea</button></div>
+      <EstadoVacio icono="maletin" titulo="Este proyecto todavía no tiene tareas" detalle="Crea una: Quimera propone las fases. Al continuar se aplica el modo de permisos elegido." />
     {:else}
       <div class="filas filas-registros">
         {#each tareas as t (t.id)}
@@ -101,7 +108,7 @@
           <div class="fila-lista">
             <IconoEstado estado={t.estado} />
             <button class="t" onclick={() => abrir(t.id)}><strong title={t.titulo}>{t.titulo}</strong><small>{resumenTarea(t.objetivo, t.estado)}</small></button>
-            <span class="acc">
+            <div class="acc">
               <span class="dato" title={LIMITACION_MOTOR}>Permisos: {nombreGuardado(t.objetivo.politica.permisos)}</span>
               {#if t.agente}<span class="dato">{t.agente}</span>{/if}
               {#if puedeSeguir}<button class="b" disabled={!!continuando} title="Inicia agentes y gasta cuota" onclick={() => void continuar(t.id)}><Icono nombre="play" />{continuando === t.id ? 'Continuando…' : 'Continuar'}</button>{/if}
@@ -110,15 +117,16 @@
                   <Icono nombre="play" />{recuperando === `${t.id}:${fase.id}` ? 'Recuperando…' : fase.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'}
                 </button>
               {/each}
-              <button class="b fantasma" onclick={() => abrir(t.id)}>Abrir</button>
-            </span>
+            </div>
           </div>
         {/each}
       </div>
     {/if}
-  </div>
+  </SeccionPanel>
 
-  <aside class="lateral" aria-label="Notas del proyecto">
+  <details class="lateral" use:plegable>
+    <summary>Notas y pendientes</summary>
+    <div class="cuaderno">
     <div class="bloque">
       <label class="lbl" for={`${formularioId}-nota-proyecto`}>Notas</label>
       <textarea id={`${formularioId}-nota-proyecto`} value={nota} oninput={(e) => escribirNota(e.currentTarget.value)} onblur={guardarSiPendiente} placeholder="Acuerdos con el cliente, accesos, ideas…" rows="6"></textarea>
@@ -131,23 +139,27 @@
       <form class="entrada" onsubmit={(e) => { e.preventDefault(); agregarPaso(); }}><Icono nombre="mas" /><input bind:value={nuevoPaso} aria-label="Nuevo pendiente" placeholder="Añadir pendiente y Enter" /></form>
     </div>
     <p class="ayuda">Se guardan solo en este equipo.</p>
-  </aside>
+    </div>
+  </details>
 </section>
 
 <NuevaTarea abierto={modalTarea} proyectoInicial={proyecto.id} alCerrar={() => (modalTarea = false)} />
 
 <style>
-  .tablero { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; min-width: 0; }
-  .principal { min-width: 0; display: grid; gap: 16px; }
-  .cab { display: flex; align-items: center; gap: 8px; flex-wrap:wrap; min-height: 2.5rem; padding: 0 2px 0 10px; }
-  .cab .b { margin-left: auto; }
+  .tablero { display: grid; gap: var(--s4); min-width: 0; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .cnt { font: 500 var(--f-etiqueta) var(--mono); color: var(--txt3); }
   .git { display: inline-flex; align-items: center; gap: 5px; min-height: 1.75rem;max-width:100%;overflow-wrap:anywhere; padding: 0 8px; margin-left: 6px; border-radius: 11px; background: var(--hover); font: 500 var(--f-etiqueta) var(--mono); color: var(--txt2); }
   .git :global(.ic) { width: 12px; height: 12px; }
   .git b { font-weight: 500; color: var(--atn); }
-  .fila-lista .t { text-align: left; }
-  .acc { display: flex;flex-wrap:wrap;justify-content:flex-end; align-items: center; gap: 6px; }
-  .lateral { padding:20px;border:1px solid var(--linea);border-radius:var(--r-panel);background:var(--panel);display: grid; gap: 16px; position: sticky; top: 0; }
+  .fila-lista { grid-template-columns: auto minmax(0, 1fr); gap: var(--s1) var(--s3); }
+  .fila-lista .t { text-align: left; padding-block: var(--s2); min-width: 0; }
+  .fila-lista .t :is(small, strong) { white-space: normal; overflow-wrap: anywhere; }
+  .acc { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+  .lateral { border-block: 1px solid var(--linea); }
+  .lateral summary { padding: var(--s2) var(--s1); font-weight: 650; }
+  .cuaderno { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 17rem),1fr)); gap: var(--s4); padding: var(--s2) 0 var(--s4); }
+  .cuaderno .ayuda { grid-column: 1/-1; }
   .bloque { display: grid; gap: 6px; }
   .bloque .lbl { display: flex; align-items: center; gap: 6px; }
   textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--linea2); border-radius: var(--r-panel); background: var(--campo); color: var(--txt); font: var(--f-base)/1.5 var(--sans); resize: vertical; user-select: text; }
@@ -165,5 +177,5 @@
   .entrada { height: var(--h-control); }
   .entrada :global(.ic) { width: 14px; height: 14px; }
   .ayuda { margin: 0; }
-  @container ventana (max-width:1100px) { .tablero { grid-template-columns: 1fr; } .lateral { position: static; } }
+  @media (hover:none) { .quitar { opacity: 1; width:44px; } }
 </style>

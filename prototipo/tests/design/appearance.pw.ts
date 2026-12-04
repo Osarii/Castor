@@ -8,19 +8,19 @@ for (const theme of ['light', 'dark'] as const) {
     page.on('pageerror', error => errors.push(error.stack ?? error.message));
     await prepare(page, theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option')).toHaveCount(4);
+    await expect(page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila')).toHaveCount(4);
     await page.screenshot({ path: info.outputPath(`work-${theme}.png`) });
     await page.getByRole('textbox', { name: 'Buscar tareas' }).fill('portada');
-    await expect(page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option')).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila')).toHaveCount(1);
     await page.getByRole('textbox', { name: 'Buscar tareas' }).fill('no-existe');
     await expect(page.getByText('No hay coincidencias', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Limpiar filtros' }).click();
-    await expect(page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option')).toHaveCount(4);
+    await expect(page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila')).toHaveCount(4);
     await page.getByRole('combobox', { name: 'Filtrar tareas por estado' }).selectOption('trabajando');
-    await expect(page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option')).toHaveCount(1);
-    await expect(page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option')).toContainText('Preparar el área');
+    await expect(page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila')).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila')).toContainText('Preparar el área');
     await page.getByRole('combobox', { name: 'Filtrar tareas por estado' }).selectOption('todas');
-    await page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option').filter({ hasText: 'Validar la nueva portada' }).click();
+    await page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila').filter({ hasText: 'Validar la nueva portada' }).click();
     await expect(page.getByRole('navigation', { name: 'Vistas de la tarea' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continuar y enviar mensaje al agente', exact: true })).toBeDisabled();
     await page.screenshot({ path: info.outputPath(`chat-${theme}.png`) });
@@ -46,7 +46,7 @@ for (const theme of ['light', 'dark'] as const) {
 for (const theme of ['light', 'dark'] as const) {
   test(`Deska board ${theme}: quick views and accessible card actions`, async ({ page }, info) => {
     await prepare(page, theme);
-    const cards = page.getByRole('listbox', { name: 'Tareas por estado' }).getByRole('option');
+    const cards = page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila');
     const views = page.getByRole('group', { name: 'Vistas del tablero' });
     const active = views.getByRole('button', { name: 'Activas', exact: true });
     await active.focus();

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { onMount } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import { activarSeguridad, analizarSeguridad, estadoSeguridad } from './servicio';
@@ -33,17 +35,16 @@
 </script>
 
 <section aria-label="Secretos y dependencias" aria-busy={ocupado}>
-  <h3>Secretos y dependencias</h3>
   <p>Revisa secretos en líneas agregadas y dependencias nuevas o modificadas, incluidas las transitivas de archivos de bloqueo. Los valores de los secretos nunca se muestran.</p>
-  <div class="acciones">
-    <button disabled={ocupado} onclick={() => ejecutar(() => analizar(false))}>Analizar sin red</button>
+  <BarraAcciones etiqueta="Acciones de seguridad">
+    <button class="b primario" disabled={ocupado} onclick={() => ejecutar(() => analizar(false))}>Analizar sin red</button>
     <button disabled={ocupado} onclick={() => ejecutar(() => analizar(true))}>Analizar y consultar OSV</button>
     <button disabled={ocupado || !estado} onclick={() => ejecutar(activar)}>{estado?.activo ? 'Desactivar comprobación' : 'Activar comprobación'}</button>
     <button disabled={ocupado} onclick={() => ejecutar(consultar)}>Actualizar estado</button>
-  </div>
+  </BarraAcciones>
   <p class="ayuda">Consultar OSV envía únicamente ecosistema, nombre y versión exacta de hasta 100 dependencias. Sin red, con error o sin versión exacta: revisar. No se envían código, rutas ni archivos.</p>
   {#if ocupado}<p role="status">Comprobando…</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<EstadoVacio tipo="error" titulo="No se pudo completar la comprobación" detalle={error} />{/if}
   {#if estado}<p class="ayuda" role="status">{estado.activo ? 'Activa para las tareas y antes de integrar. Rompe y revisar detienen el avance automático. El motor usa respuestas OSV de menos de 24 horas; si faltan, solicita revisión.' : 'Desactivada. Analizar manualmente no la activa ni cambia las tareas.'}</p>{/if}
   {#if informe}
     <p role="status">{resumenSeguridad(informe)}</p>

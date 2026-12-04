@@ -1,4 +1,8 @@
 <script lang="ts">
+  import CabeceraPanel from '$lib/ui/CabeceraPanel.svelte';
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import '$lib/ui/paginaPanel.css';
   import ListaObjetivos from './ListaObjetivos.svelte';
   import FiltrosObjetivos from './FiltrosObjetivos.svelte';
   import { suave, plegable } from '$lib/ui/transicion';
@@ -304,80 +308,22 @@
   }
 </script>
 
-<div class="modulo-persistente">
-  <!-- Cabecera principal -->
-  <header class="cabecera">
-    <div class="cab-info">
-      <div class="meta-fila">
-        <span class="mono">QUIMERA · AUTONOMÍA PERSISTENTE S0</span>
-        {#if alCerrar}
-          <button type="button" class="btn-volver" onclick={alCerrar}>
-            <Icono nombre="atras" />
-            <span>Volver al trabajo</span>
-          </button>
-        {/if}
-      </div>
-      <h1 class="titulo">Trabajo persistente</h1>
-      <p class="sub">
-        Objetivos de larga duración que sobreviven a reinicios, con políticas de intentos, recuperación automática, ventanas UTC, división por archivos y auditoría.
-        {#if trabajoTitulo}
-          <strong class="contexto-trabajo">En contexto: {trabajoTitulo}</strong>
-        {/if}
-      </p>
-    </div>
-
-    <div class="cab-acciones">
-      <button
-        type="button"
-        class="btn-sec"
-        disabled={ocupado}
-        onclick={() => (modalProveedores = true)}
-      >
-        <Icono nombre="escudo" />
-        <span>Proveedores y host</span>
-      </button>
-
-      <button
-        type="button"
-        class="btn-sec"
-        disabled={ocupado}
-        onclick={() => (modalMemoria = true)}
-      >
-        <Icono nombre="libro" />
-        <span>Memoria de soluciones</span>
-      </button>
-
-      {#if !objetivoId}<button
-        type="button"
-        class="btn-pri"
-        disabled={ocupado}
-        onclick={() => (modalCrear = true)}
-      >
-        <Icono nombre="mas" />
-        <span>Nuevo objetivo</span>
-      </button>{/if}
-    </div>
-  </header>
-
-  <!-- Banner de operador humano cuando se exige intervención -->
-  {#if objetivosRequierenOperador.length > 0}
-    <div transition:suave|global class="banner-operador" role="alert">
-      <div class="banner-icono">
-        <Icono nombre="alerta" />
-      </div>
-      <div class="banner-texto">
+<div class="modulo-persistente pagina-panel">
+  {#if !seguirNavegacion}
+    <CabeceraPanel titulo="Trabajo persistente" detalle={trabajoTitulo ? `En contexto: ${trabajoTitulo}` : undefined} icono="maletin" pagina>
+      {#snippet acciones()}
+        {#if alCerrar}<button type="button" class="b fantasma" onclick={alCerrar}><Icono nombre="atras" />Volver al trabajo</button>{/if}
+        {#if !objetivoId}<button type="button" class="b primario" disabled={ocupado} onclick={() => (modalCrear = true)}><Icono nombre="mas" />Nuevo objetivo</button>{/if}
+      {/snippet}
+    </CabeceraPanel>
+  {/if}
+  {#if !seguirNavegacion && objetivosRequierenOperador.length > 0}
+    <div class="banner-operador">
+      <div role="status">
         <strong>Atención del operador requerida ({objetivosRequierenOperador.length})</strong>
-        <p>
-          Hay objetivos o tareas esperando autorización explícita, revisión de recuperación tras reinicio, o confirmación de integración Git.
-        </p>
+        <p>Hay objetivos o tareas esperando autorización explícita, revisión de recuperación tras reinicio, o confirmación de integración Git.</p>
       </div>
-      <button
-        type="button"
-        class="btn-banner"
-        onclick={() => (filtro = 'requiere_operador')}
-      >
-        Ver tareas pendientes
-      </button>
+      <button type="button" class="b" onclick={() => (filtro = 'requiere_operador')}>Ver tareas pendientes</button>
     </div>
   {/if}
 
@@ -385,78 +331,41 @@
     <div transition:suave|global class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
-      <button type="button" class="btn-cerrar-alerta" onclick={() => (avisoExito = null)}>✕</button>
+      <button type="button" class="btn-cerrar-alerta b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>
     </div>
   {/if}
 
   {#if errorGeneral}
-    <div transition:suave|global class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>No se pudo hablar con el motor de Quimera</strong>
-        <span>{objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}</span>
-        <details use:plegable><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
-      </div>
+    <EstadoVacio tipo="error" titulo="No se pudo hablar con el motor de Quimera"
+      detalle={objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}>
       <button type="button" class="b" disabled={cargando || ocupado} onclick={cargarObjetivos}>Reintentar</button>
       <button type="button" class="b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
-    </div>
+      <details use:plegable><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
+    </EstadoVacio>
   {/if}
 
-  <!-- Barra de herramientas y filtros -->
-<FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
-  <!-- Vista Maestro-Detalle -->
+  {#if !seguirNavegacion}
+    <FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
+  {/if}
   {#if cargando && !objetivosDelProyecto.length}
-    <div class="estado-vacio">
-      <Icono nombre="girando" clase="gira" />
-      <p>Cargando objetivos persistentes…</p>
-    </div>
+    <EstadoVacio tipo="cargando" titulo="Cargando objetivos persistentes…" />
   {:else if objetivosDelProyecto.length === 0 && objetivoId}
-    <div class="vacio">
-      <span class="circ"><Icono nombre="escudo" /></span>
-      <strong>No se encontraron las fases de esta tarea</strong>
-      <p>El motor no devolvió esta tarea. Puede que todavía no se haya guardado o que el motor no esté disponible.</p>
-    </div>
+    <EstadoVacio icono="escudo" titulo="No se encontraron las fases de esta tarea" detalle="El motor no devolvió esta tarea. Puede que todavía no se haya guardado o que el motor no esté disponible." />
   {:else if objetivosDelProyecto.length === 0}
-    <div class="estado-vacio blq">
-      <Icono nombre="escudo" />
-      <h2>No hay objetivos persistentes guardados</h2>
-      <p>
-        El trabajo persistente mantiene los objetivos entre reinicios y administra reintentos y sustitución de agentes según la política definida.
-      </p>
-      <button
-        type="button"
-        class="btn-pri"
-        onclick={() => (modalCrear = true)}
-      >
-        <Icono nombre="mas" />
-        <span>Crear primer objetivo</span>
-      </button>
-    </div>
+    <EstadoVacio icono="escudo" titulo="No hay objetivos persistentes guardados" detalle="El trabajo persistente mantiene los objetivos entre reinicios y administra reintentos y sustitución de agentes según la política definida." />
   {:else if objetivosFiltrados.length === 0}
-    <div class="estado-vacio blq">
-      <Icono nombre="buscar" />
-      <h2>Sin coincidencias con el filtro</h2>
-      <p>No se encontraron objetivos que coincidan con la búsqueda o el estado seleccionado.</p>
-      <button type="button" class="btn-sec" onclick={() => { filtro = 'todos'; consulta = ''; }}>
-        Restablecer filtros
-      </button>
-    </div>
+    <EstadoVacio icono="buscar" titulo="Sin coincidencias con el filtro" detalle="No se encontraron objetivos que coincidan con la búsqueda o el estado seleccionado.">
+      <button type="button" class="b" onclick={() => { filtro = 'todos'; consulta = ''; }}>Restablecer filtros</button>
+    </EstadoVacio>
   {:else}
-    <div class="panel-contenido">
-      <!-- Columna izquierda: Lista de objetivos -->
-<ListaObjetivos {objetivosFiltrados} {seleccionado} bind:seleccionadoId />
-      <!-- Columna derecha: Detalle del objetivo seleccionado -->
+    <div class="panel-contenido" class:solo-detalle={seguirNavegacion}>
+      {#if !seguirNavegacion}
+        <ListaObjetivos {objetivosFiltrados} {seleccionado} bind:seleccionadoId />
+      {/if}
       {#if seleccionado}
         {@const resultado = resultadoContextual?.objId === seleccionado.id ? resultadoContextual : undefined}
         {@const objId = seleccionado.id}
-        <div class="col-detalle">
-          {#key objId}
-            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion}
-              gestion={gestionFase}
-              ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
-              resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />
-          {/key}
-          <DetalleObjetivo
+        <DetalleObjetivo
             objetivo={seleccionado}
             repo={contexto?.repo ?? ''}
             alCrearObjetivoPorFases={(plantilla, opciones) => crearObjetivoPorFases(plantilla, opciones)}
@@ -469,10 +378,30 @@
             alReordenarPlan={reordenarPlan}
             alGuardarPlantilla={guardarComoPlantilla}
             resultado={resultado?.fase === undefined ? resultado : undefined}
-          />
-        </div>
+            mostrarTitulo={!seguirNavegacion}
+        >
+          {#snippet fases()}
+            {#key objId}
+            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion}
+              gestion={gestionFase}
+              ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
+              resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />
+            {/key}
+          {/snippet}
+        </DetalleObjetivo>
       {/if}
     </div>
+  {/if}
+  {#if !seguirNavegacion}
+    <details class="herramientas-objetivo" use:plegable>
+      <summary>Herramientas del trabajo</summary>
+      <p class="ayuda">Autonomía persistente S0</p>
+      <p>Objetivos de larga duración que sobreviven a reinicios, con políticas de intentos, recuperación automática, ventanas UTC, división por archivos y auditoría.</p>
+      <BarraAcciones etiqueta="Herramientas del trabajo">
+        <button type="button" class="b" disabled={ocupado} onclick={() => (modalProveedores = true)}><Icono nombre="escudo" />Proveedores y host</button>
+        <button type="button" class="b" disabled={ocupado} onclick={() => (modalMemoria = true)}><Icono nombre="libro" />Memoria de soluciones</button>
+      </BarraAcciones>
+    </details>
   {/if}
 </div>
 
@@ -528,143 +457,15 @@
 {/if}
 
 <style>
-  .modulo-persistente {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-height: 100vh;
-  }
-  .cabecera {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-  .meta-fila {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 4px;
-  }
-  .btn-volver {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--txt2);
-    font-size: 0.78125rem;
-    font-weight: 600;
-  }
-  .btn-volver:hover {
-    color: var(--txt);
-  }
-  .titulo {
-    font-size: 2rem;
-    font-weight: 700;
-    margin: 0;
-    letter-spacing: -0.02em;
-    color: var(--txt);
-  }
-  .sub {
-    margin: 6px 0 0;
-    font-size: 0.875rem;
-    color: var(--txt2);
-    line-height: 1.45;
-    max-width: 800px;
-  }
-  .contexto-trabajo {
-    display: block;
-    margin-top: 4px;
-    color: var(--pri-t);
-    font-weight: 600;
-  }
-  .cab-acciones {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  /* Banner de Operador Humano */
-  .banner-operador {
-    background: var(--atnf);
-    border: 1px solid color-mix(in srgb, var(--atn) 35%, transparent);
-    border-radius: var(--r-md);
-    padding: 12px 16px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    color: var(--txt);
-  }
-  .banner-icono {
-    color: var(--atn);
-    flex: none;
-  }
-  .banner-texto {
-    flex: 1;
-    font-size: 0.84375rem;
-  }
-  .banner-texto strong {
-    color: var(--atn);
-  }
-  .banner-texto p {
-    margin: 2px 0 0;
-    color: var(--txt2);
-    font-size: 0.78125rem;
-  }
-  .btn-banner {
-    padding: 6px 12px;
-    border-radius: 8px;
-    background: var(--atn);
-    color: var(--sobre-aviso);
-    font-weight: 600;
-    font-size: 0.78125rem;
-    flex: none;
-  }
-
-  .btn-cerrar-alerta {
-    margin-left: auto;
-    font-size: 0.875rem;
-    color: inherit;
-    opacity: 0.7;
-  }
-
-  /* Maestro Detalle */
-  .panel-contenido {
-    display: grid;
-    grid-template-columns: minmax(320px, 380px) 1fr;
-    gap: 16px;
-    align-items: start;
-  }
-  .col-detalle {
-    display: grid;
-    gap: 16px;
-    min-width: 0;
-  }
-
-  .estado-vacio {
-    padding: 48px 24px;
-    text-align: center;
-    display: grid;
-    place-items: center;
-    gap: 12px;
-    color: var(--txt2);
-  }
-  .estado-vacio h2 {
-    margin: 0;
-    font-size: 1.125rem;
-    color: var(--txt);
-  }
-  .estado-vacio p {
-    margin: 0;
-    max-width: 440px;
-    font-size: 0.84375rem;
-    line-height: 1.45;
-  }
-
-  @container ventana (max-width:860px) {
-    .panel-contenido {
-      grid-template-columns: 1fr;
-    }
-  }
+  .modulo-persistente { display:grid; align-content:start; gap:var(--s4); container:objetivos / inline-size; }
+  .banner-operador { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); padding:var(--s3); border-radius:var(--r-md); background:var(--atnf); color:var(--atn); }
+  .banner-operador > div { flex:1 1 16rem; min-width:0; }
+  p { color:var(--txt2); margin:var(--s1) 0; max-width:70ch; }
+  pre { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .btn-cerrar-alerta { margin-left:auto; color:inherit; }
+  .panel-contenido { display:grid; grid-template-columns:minmax(13rem, 27%) minmax(0,1fr); gap:var(--s4); align-items:start; }
+  .panel-contenido.solo-detalle { grid-template-columns:minmax(0,1fr); }
+  .herramientas-objetivo { padding:var(--s2) 0; border-block:1px solid var(--linea); }
+  .herramientas-objetivo summary { font-weight:650; padding:var(--s2); }
+  @container objetivos (max-width:680px) { .panel-contenido { grid-template-columns:minmax(0,1fr); } }
 </style>

@@ -7,7 +7,7 @@ test('Cerebro no importa sus seis vistas hasta que se solicita una sección', as
   const fuente = await leer('./Panel.svelte');
   const ast = parse(fuente, { modern: true });
   const imports = ast.instance?.content.body.filter(n => n.type === 'ImportDeclaration') ?? [];
-  expect(imports.map(n => n.source.value).filter(n => /\.svelte$/.test(String(n)))).toEqual(['./Seccion.svelte']);
+  expect(imports.map(n => n.source.value).filter(n => String(n).startsWith('./') && /\.svelte$/.test(String(n)))).toEqual(['./Seccion.svelte']);
   for (const vista of ['Preguntas', 'Memoria', 'Directorio', 'Impacto', 'Seguridad', 'Cupos']) {
     expect(fuente).toContain(`cargar={async () => ({ default: (await import("./vistas")).${vista} })}`);
   }
@@ -27,7 +27,7 @@ test('la carga y el montaje están dentro de la rama abierta del details nativo'
   const contenido = fuente.slice(rama.start, rama.end);
   expect(contenido).toContain('{#await cargar()}');
   expect(contenido).toContain('<modulo.default {...propiedades} />');
-  expect(contenido).toContain('role="status"');
-  expect(contenido).toContain('role="alert"');
+  expect(contenido).toContain('<EstadoVacio tipo="cargando"');
+  expect(contenido).toContain('<EstadoVacio tipo="error"');
   expect(fuente).not.toMatch(/onMount|\$effect|setInterval|setTimeout/);
 });

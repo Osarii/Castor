@@ -64,15 +64,14 @@
     </div>
   {/snippet}
   <section class="preparacion" aria-label="Preparación del entorno">
-    {#if estado.aprobado}
-      <details use:plegable>
-        <summary><strong>Preparación del entorno</strong> <span class="pil hecha">Aprobada</span> <span>{estado.red ? 'Con red' : 'Sin red'}</span> <span>· Ver comandos y hashes</span></summary>
-        {@render detalle(estado)}
-      </details>
-    {:else}
-      <div class="cab"><strong>Preparación del entorno</strong><span class="pil necesita">Requiere aprobación</span></div>
+    <details use:plegable>
+      <summary>
+        <strong>Preparación del entorno</strong>
+        <span class="pil" class:hecha={estado.aprobado} class:necesita={!estado.aprobado}>{estado.aprobado ? 'Aprobada' : 'Requiere aprobación'}</span>
+        <span>{estado.red ? 'Con red' : 'Sin red'} · Ver comandos y hashes</span>
+      </summary>
       {@render detalle(estado)}
-    {/if}
+    </details>
     {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
   </section>
 {:else if error}
@@ -80,10 +79,9 @@
 {/if}
 
 <style>
-  .preparacion{border:1px solid var(--linea);border-radius:var(--r-panel);padding:8px 12px;display:grid;gap:8px;margin-bottom:16px;color:var(--txt2)}
+  .preparacion{border:1px solid var(--linea);border-radius:var(--r-panel);padding:8px 12px;display:grid;gap:8px;color:var(--txt2)}
   summary{cursor:pointer;min-height:24px;line-height:24px}
-  summary strong,.cab strong{color:var(--txt)}
-  .cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  summary strong{color:var(--txt)}
   .detalle{display:grid;gap:8px;min-width:0}
   details[open] .detalle{margin-top:8px}
   p{margin:0}.preparacion code{overflow-wrap:anywhere}/* bidi-override: los comandos se ven en el mismo orden en que se ejecutan. */

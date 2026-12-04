@@ -74,7 +74,7 @@
 {#each escritorio.paneles as panel (panel.id)}
   {@const app = datosPanel(panel.id)}
   <VentanaEscritorio id={panel.id} titulo={app.nombre} icono={app.icono} {area} minimizada={panel.minimizada} alCerrar={() => cerrarPanel(panel.id)}>
-    <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador' || esTerminal(panel.id)}>
+    <div class="panel-escritorio" class:panel-navegador={panel.id === 'navegador'} class:panel-pagina={panel.id === 'cerebro' || panel.id === 'biblioteca' || esTerminal(panel.id)}>
       {#if esTerminal(panel.id) || panel.id in cargadoresPaneles}
         {@const id = (esTerminal(panel.id) ? 'terminal' : panel.id) as keyof typeof cargadoresPaneles}
         {@const cargar = cargadoresPaneles[id] as CargadorPanel}
@@ -94,4 +94,5 @@
 <style>
   .panel-navegador { height:100%; min-height:0!important; padding:10px!important; overflow:hidden; }
   .panel-escritorio { padding:18px; min-height:100%; }
+  .panel-pagina { padding:0; height:100%; min-height:0; }
 </style>

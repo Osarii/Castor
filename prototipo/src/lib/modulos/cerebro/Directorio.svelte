@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { onMount } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import { calcularDirectorio, desactivarDirectorio, estadoDirectorio } from './servicio';
@@ -26,14 +28,13 @@
 </script>
 
 <section aria-label="Directorio inteligente" aria-busy={ocupado}>
-  <h3>Directorio inteligente</h3>
   <p>Árbol de archivos de código y sus relaciones locales de importación. Se lee el último commit, sin incluir cambios sin guardar en Git.</p>
-  <div class="acciones">
-    <button disabled={ocupado || !datos} onclick={() => ejecutar(() => calcularDirectorio(repo))}>{ocupado ? 'Cargando…' : datos?.activo ? 'Actualizar directorio' : 'Calcular y activar'}</button>
+  <BarraAcciones etiqueta="Acciones de directorio">
+    <button class="b primario" disabled={ocupado || !datos} onclick={() => ejecutar(() => calcularDirectorio(repo))}>{ocupado ? 'Cargando…' : datos?.activo ? 'Actualizar directorio' : 'Calcular y activar'}</button>
     {#if datos?.activo}<button disabled={ocupado} onclick={() => ejecutar(() => desactivarDirectorio(repo))}>Desactivar directorio</button>{/if}
     {#if error}<button disabled={ocupado} onclick={() => ejecutar(() => estadoDirectorio(repo))}>Volver a consultar</button>{/if}
-  </div>
-  {#if error}<p role="alert">{error}</p>{/if}
+  </BarraAcciones>
+  {#if error}<EstadoVacio tipo="error" titulo="No se pudo cargar el directorio" detalle={error} />{/if}
   {#if datos}
     <p class="ayuda" role="status">{datos.activo ? 'Activo: las próximas invocaciones reciben archivos relacionados con su tarea y sus relaciones directas.' : 'Desactivado: no se calcula ni se entrega contexto a los agentes.'}</p>
     {#if datos.indice}

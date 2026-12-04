@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SeccionPanel from '$lib/ui/SeccionPanel.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { requiereAtencionOperador, etiquetaEstadoObjetivo } from './modelo';
   import type { ObjetivoPersistente } from './contrato';
@@ -8,7 +9,7 @@
     seleccionadoId: string | null;
   } = $props();
 </script>
-      <aside class="col-lista">
+      <SeccionPanel titulo="Objetivos" detalle={String(objetivosFiltrados.length)}>
         <ul class="lista-tarjetas">
           {#each objetivosFiltrados as o (o.id)}
             {@const urgente = requiereAtencionOperador(o)}
@@ -19,8 +20,10 @@
                 class="tarjeta-obj"
                 class:seleccionada={seleccionado?.id === o.id}
                 class:urgente
+                aria-pressed={seleccionado?.id === o.id}
                 onclick={() => (seleccionadoId = o.id)}
               >
+                <strong class="titulo-obj">{o.titulo}</strong>
                 <div class="cab-tarjeta">
                   <span class="mono id-corto">{o.id.slice(0, 8)}</span>
                   <span
@@ -33,7 +36,7 @@
                   </span>
                 </div>
 
-                <strong class="titulo-obj">{o.titulo}</strong>
+
 
                 <div class="pie-tarjeta">
                   <span class="progreso-txt">
@@ -52,48 +55,20 @@
             </li>
           {/each}
         </ul>
-      </aside>
+      </SeccionPanel>
 
 
 <style>
-  .col-lista {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .lista-tarjetas {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 10px;
-  }
-  .tarjeta-obj {
-    width: 100%;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-md);
-    padding: 14px;
-    display: grid;
-    gap: 8px;
-    text-align: left;
-    transition:none;
-  }
-  .tarjeta-obj:hover {
-    border-color: var(--linea2);
-    background: var(--panel);
-  }
-  .tarjeta-obj.seleccionada {
-    border-color: var(--pri-t);
-    box-shadow: 0 0 0 1px var(--pri);
-  }
-  .tarjeta-obj.urgente {
-    border-color: var(--atn);
-    box-shadow: 0 0 0 1px var(--atn);
-  }
+  .lista-tarjetas { list-style:none; margin:0; padding:0; border:1px solid var(--linea); border-radius:var(--r-md); }
+  li + li { border-top:1px solid var(--linea); }
+  .tarjeta-obj { display:grid; gap:var(--s1); width:100%; min-height:44px; padding:var(--s2) var(--s3); text-align:left; min-width:0; overflow-wrap:anywhere; border-radius:var(--r-sm); }
+  .tarjeta-obj:hover { background:var(--hover); }
+  .tarjeta-obj.seleccionada { background:var(--sel); }
+  @container objetivos (max-width:680px) { .lista-tarjetas { max-height: 10rem; overflow:auto; } }
   .cab-tarjeta {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap:var(--s1) var(--s2);
     align-items: center;
   }
   .id-corto {
@@ -107,7 +82,8 @@
   }
   .pie-tarjeta {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap:var(--s1) var(--s2);
     font-size: 0.75rem;
     color: var(--txt2);
   }

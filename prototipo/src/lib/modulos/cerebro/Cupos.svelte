@@ -4,6 +4,9 @@
   import { nombres, ventanas, type CuentaCuota, type Lectura, type Proveedor } from '../cuotas/modelo';
   import { configurarCupos, estadoBloqueo, type EstadoCupos } from './cupos';
   import { estadoCupos, guardarCupos, cuentaCupos, confirmarCupo } from './servicio';
+  import SeccionPanel from '$lib/ui/SeccionPanel.svelte';
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Gasto from './Gasto.svelte';
   import { presupuestoGasto, importeEditable } from './gasto';
   let estado = $state<EstadoCupos | null>(null);
@@ -75,10 +78,9 @@
 </script>
 
 <section aria-label="Cupos y modelos" aria-busy={ocupado}>
-  <h3>Cupos y modelos</h3>
   <p>Control local de las misiones de todos los proyectos de esta PC. Todo comienza desactivado. No cambia el chat ni las terminales manuales.</p>
   <p class="ayuda">Tope en dinero: solo Claude (estimado); Codex y Gravity: solo tope de invocaciones. El tope diario de invocaciones es compartido por los tres proveedores.</p>
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<EstadoVacio tipo="error" titulo="No se pudieron actualizar los cupos" detalle={error} />{:else if ocupado && !estado}<EstadoVacio tipo="cargando" titulo="Cargando cupos…" />{/if}
   {#if mensaje}<p role="status">{mensaje}</p>{/if}
   {#if estado}
     <form onsubmit={e => { e.preventDefault(); void ejecutar(guardar); }}>
@@ -94,10 +96,10 @@
           <p class="ayuda">Ordena de menor a mayor costo, con comas (entre 2 y 8 modelos por proveedor). Deja vacío para conservar su modelo habitual. Quimera no consulta precios. Reemplaza el modelo elegido para cada rol y sube un peldaño en el próximo turno si el CLI falla; nunca repite aquí la ejecución ni escala por falta de cuota o sesión.</p>
           {#each ['codex', 'claude', 'agy'] as p}<label>Modelos de {nombres[p as Proveedor]}<input type="text" maxlength="1031" bind:value={modelos[p as Proveedor]} /></label>{/each}
         {/if}
-        <button type="submit">Guardar reglas</button>
+        <button class="b primario" type="submit">Guardar reglas</button>
       </fieldset>
     </form>
-    <h4>Disponibilidad por cuenta</h4>
+    <SeccionPanel titulo="Disponibilidad por cuenta">
     <label>Cuenta<select disabled={ocupado || !cuentas.length} value={seleccion} onchange={e => { seleccion = e.currentTarget.value; void ejecutar(() => identificar()); }}>
       {#each cuentas as c (`${c.proveedor}:${c.id}`)}<option value={`${c.proveedor}:${c.id}`}>{nombres[c.proveedor]} · {c.nombre}</option>{/each}
     </select></label>
@@ -119,8 +121,9 @@
       {/if}
     {/if}
     <p class="ayuda">Un bloqueo pausa la tarea sin cambiar de proveedor. Al llegar el reinicio informado, o después de confirmar disponibilidad, usa Continuar en Tareas. No se reanuda sola.</p>
+    </SeccionPanel>
   {/if}
-  <button disabled={ocupado} onclick={() => ejecutar(cargar)}>Actualizar estado</button>
+  <BarraAcciones etiqueta="Actualizar cupos"><button class="b" disabled={ocupado} onclick={() => ejecutar(cargar)}>Actualizar estado</button></BarraAcciones>
 </section>
 
 <style>

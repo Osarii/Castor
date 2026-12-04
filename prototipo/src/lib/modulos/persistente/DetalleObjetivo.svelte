@@ -1,5 +1,6 @@
 <script lang="ts">
   import { plegable, suave } from '$lib/ui/transicion';
+  import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
   import FasesPrevistas from './FasesPrevistas.svelte';
@@ -26,6 +27,8 @@
     alGuardarPlantilla,
     resultado,
     alCrearObjetivoPorFases,
+    fases,
+    mostrarTitulo = true,
   }: {
     objetivo: ObjetivoPersistente;
     repo?: string;
@@ -38,6 +41,8 @@
     alReordenarPlan: (obj: ObjetivoPersistente, orden: string[]) => void;
     alGuardarPlantilla: (obj: ObjetivoPersistente, nombre: string) => void;
     resultado?: ResultadoAccion;
+    fases: Snippet;
+    mostrarTitulo?: boolean;
     alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) => Promise<void>;
   } = $props();
 
@@ -70,7 +75,8 @@
   }
 </script>
 
-<main class="col-detalle blq">
+<article class="col-detalle">
+  {#if mostrarTitulo}
   <div class="blq-cab">
     <div>
       <h2 class="detalle-h2" title={`Id interno: ${objetivo.id}`}>{objetivo.titulo}</h2>
@@ -85,7 +91,24 @@
     </span>
   </div>
 
-  <details use:plegable class="tarjeta permisos-autonomia">
+  {/if}
+  <!-- Avisos del objetivo -->
+  {#if objetivo.avisos?.length > 0}
+    <div class="avisos-caja">
+      <strong>Avisos del motor</strong>
+      <ul>
+        {#each objetivo.avisos as av, i (i)}
+          <li>{av}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+
+  {@render fases()}
+  <div class="herramientas-tarea">
+  {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} />{/key}
+
+  <details use:plegable class="permisos-autonomia">
     <summary>Permisos y autonomía</summary>
     <div class="contenido-permisos">
       <PermisosTarea {objetivo} {ocupado} {ejecutarAccion} />
@@ -134,21 +157,7 @@
     </div>
   </details>
 
-  {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} />{/key}
-
-  <!-- Avisos del objetivo -->
-  {#if objetivo.avisos?.length > 0}
-    <div class="avisos-caja">
-      <span class="mono">AVISOS DEL MOTOR</span>
-      <ul>
-        {#each objetivo.avisos as av, i (i)}
-          <li>{av}</li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-
-  <details use:plegable class="tarjeta permisos-autonomia">
+  <details use:plegable class="permisos-autonomia">
     <summary>Administrar tarea</summary>
     <div class="contenido-permisos administrar">
       <p class="alcance">Esto afecta a toda la tarea.</p>
@@ -264,7 +273,8 @@
       {/if}
     </div>
   </details>
-</main>
+  </div>
+</article>
 
 <style>
   .col-detalle {
@@ -272,7 +282,10 @@
     flex-direction: column;
     gap: 16px;
   }
+  .blq-cab { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--s2); }
+  .herramientas-tarea { display:grid; min-width:0; }
   .detalle-h2 {
+    overflow-wrap:anywhere;
     font-size: 1.25rem;
     margin: 4px 0 0;
     color: var(--txt);
@@ -298,7 +311,8 @@
   }
 
   .permisos-autonomia {
-    padding: 12px 16px;
+    padding: var(--s2) var(--s3);
+    border-top:1px solid var(--linea);
     overflow-wrap: anywhere;
   }
   .permisos-autonomia > summary {

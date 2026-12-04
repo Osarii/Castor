@@ -2,6 +2,8 @@
   import { plegable, suave } from '$lib/ui/transicion';
   import { getContext, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
+  import '$lib/ui/paginaPanel.css';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleTecnicoTraza from '$lib/ui/DetalleTecnicoTraza.svelte';
   import EtiquetaAgenteTraza from '$lib/ui/EtiquetaAgenteTraza.svelte';
@@ -229,7 +231,7 @@
   }
 </script>
 
-<section class="actividad-vivo" aria-label={titulo}>
+<section class="actividad-vivo pagina-panel" aria-label={titulo}>
   <header class="vivo-cab">
     <div class="vivo-estado">
       <span
@@ -322,7 +324,7 @@
       {/if}
     </details>
   {:else}
-    <p class="traza-vacia" role="status">{vacioTexto}</p>
+    <EstadoVacio titulo={vacioTexto} icono="onda" />
   {/if}
 
   <details class="cambios" use:plegable bind:open={cambiosAbiertos}>
@@ -468,9 +470,9 @@
   .barra { flex: 1 1 2rem; height: 8px; border-radius: var(--r-capsula); background: var(--linea2); }
   .barra.medida { background: var(--pri); }
   .agentes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-  .tiempo, .agentes, .llamadas, .traza-vacia { color: var(--txt2); font-size: var(--f-sec); }
+  .tiempo, .agentes, .llamadas { color: var(--txt2); font-size: var(--f-sec); }
   .llamadas { border-top: 1px solid var(--linea); padding: 10px 12px; }
-  .llamadas h4, .traza-vacia { margin: 0; }
+  .llamadas h4 { margin: 0; }
   .llamadas ul { list-style: none; margin: 0; padding: 0; }
   .llamadas li {
     display: flex;

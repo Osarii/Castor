@@ -112,9 +112,10 @@
   }
 </script>
 
-<section bind:this={seccion} class="fases tarjeta" aria-label="Plan de fases">
+<section bind:this={seccion} class="fases" aria-label="Plan de fases">
   <header class="resumen-fases">
-    <h2>{progreso[0]}</h2>
+    <h3>Plan de fases</h3>
+    <span class="progreso">{progreso[0]}</span>
     {#each progreso.slice(1) as texto}<span class="pil">{texto}</span>{/each}
   </header>
   {#each avisos as aviso (aviso)}<p class="aviso-captura" role="status">{aviso}</p>{/each}
@@ -146,6 +147,17 @@
               alVerCambios={seguirNavegacion && (ids.length || tarea.rama_fase || tarea.integrada_en) ? () => irPestana('diff') : undefined}
               alVerActividad={() => { if (tarea.mision) void verActividad(tarea.mision); }}
               alCerrarRevision={() => cerrarRevision(tarea.id)} />
+            {#if corridaVisible}
+              <div class="corrida" tabindex="-1" bind:this={actividad}>
+                {#key corridaVisible}
+                  <ActividadEnVivo mision={corridaVisible} activa={corridaActiva === corridaVisible}
+                    fase={`Fase ${i + 1}`} intento={ids.indexOf(corridaVisible) + 1}
+                    titulo="Actividad de la corrida" cancelando={ocupado || ejecutando}
+                    alCancelar={() => confirmarCancelacionFase(objetivo.id, tarea.id, (fn, mensaje) => void ejecutar(tarea.id, fn, mensaje))}
+                    criterio={tarea.criterio} promptBase={objetivo.titulo} />
+                {/key}
+              </div>
+            {/if}
             <details use:plegable>
               <summary>{completa ? 'Consigna y condiciones' : 'Condiciones de la fase'}</summary>
               {#if completa}<p class="consigna-completa">{completa}</p>{/if}
@@ -160,17 +172,6 @@
                 <p>Reversión preparada: <code>{tarea.candidato_reversion.commit}</code> · <code>{tarea.candidato_reversion.referencia}</code></p>
               {/if}
             </details>
-            {#if corridaVisible}
-              <div class="corrida" tabindex="-1" bind:this={actividad}>
-                {#key corridaVisible}
-                  <ActividadEnVivo mision={corridaVisible} activa={corridaActiva === corridaVisible}
-                    fase={`Fase ${i + 1}`} intento={ids.indexOf(corridaVisible) + 1}
-                    titulo="Actividad de la corrida" cancelando={ocupado || ejecutando}
-                    alCancelar={() => confirmarCancelacionFase(objetivo.id, tarea.id, (fn, mensaje) => void ejecutar(tarea.id, fn, mensaje))}
-                    criterio={tarea.criterio} promptBase={objetivo.titulo} />
-                {/key}
-              </div>
-            {/if}
             {#if tarea.uso_intentos?.length}
               <details use:plegable>
                 <summary>Desglose de uso por intento ({tarea.uso_intentos.length})</summary>
@@ -183,10 +184,10 @@
             {/if}
             {#each ids as id (id)}
               {@const vista = vistas[id]}
-              <article class="corrida">
-                <h3>Corrida <code>{id}</code></h3>
+              <details class="corrida" use:plegable>
+                <summary>Evidencia de la corrida <code>{id}</code></summary>
                 {#if id !== corridaVisible}
-                  <button type="button" onclick={() => void verActividad(id)}>Ver actividad de la corrida</button>
+                  <button class="b" type="button" onclick={() => void verActividad(id)}>Ver actividad de la corrida</button>
                 {/if}
                 {#if errores[id]}
                   {#if errores[id] === 'No hay evidencia disponible para esta corrida.'}
@@ -216,7 +217,7 @@
                     <details use:plegable><summary><code>{diff.path}</code> <span class="sumas">+{diff.added_lines} / −{diff.removed_lines}</span></summary><pre>{diff.patch}</pre>{#if diff.truncated}<p>Parche truncado a 32 KiB.</p>{/if}</details>
                   {:else}<p>Esta corrida no registró cambios de líneas.</p>{/each}
                 {/if}
-              </article>
+              </details>
             {:else}<p>Esta fase todavía no tiene una corrida Fiber vinculada.</p>{/each}
           </div>
         {:else if aviso?.fase === tarea.id}
@@ -228,16 +229,18 @@
 </section>
 
 <style>
-  .fases { min-width:0; padding:16px; overflow-wrap:anywhere; }
+  .fases { min-width:0; overflow-wrap:anywhere; }
   .resumen-fases { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; color:var(--txt2); }
-  .resumen-fases h2 { margin:0 4px 0 0; font-size:1rem; color:var(--txt); }
+  .resumen-fases h3 { margin:0; font-size:var(--f-vista); color:var(--txt); }
+  .progreso { font-size:var(--f-sec); }
   .aviso-captura { margin:4px 0; padding:7px 9px; border-radius:var(--r-control); background:var(--atnf); color:var(--atn); font-size:var(--f-sec); }
-  ol { display:grid; gap:6px; list-style:none; margin:0; padding:0; }
+  ol { display:grid; list-style:none; margin:0; padding:0; border-block:1px solid var(--linea); }
+  ol > li + li { border-top:1px solid var(--linea); }
   li { min-width:0; }
   .fase {
     display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px 12px;
     width:100%; min-height:44px; padding:10px 12px; text-align:left;
-    color:var(--txt); border:1px solid var(--linea); border-radius:var(--r-control);
+    color:var(--txt); border-radius:var(--r-sm);
   }
   .fase:hover { background:var(--hover); }
   .fase[aria-expanded=true] { background:var(--campo); }
@@ -256,7 +259,6 @@
   .resultado-fase { margin:8px 12px; color:var(--ok); }
   .resultado-fase.error { color:var(--rojo); }
   .corrida { border-top:1px solid var(--linea); padding-top:12px; margin-top:12px; }
-  .corrida h3 { font-size:0.9375rem; }
   .corrida h4 { margin:20px 0 8px; }
   .comparacion { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .comparacion figure { margin:0; min-width:0; border:1px solid var(--linea); border-radius:8px; overflow:hidden; background:var(--campo); }
@@ -272,7 +274,6 @@
   pre { overflow-x:auto; padding:12px; background:var(--campo); font-size:0.75rem; line-height:1.5; }
   .fase:focus-visible, summary:focus-visible, select:focus-visible, .capturar button:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   @container ventana (max-width:720px) {
-    .fases { padding:12px; }
     .fase { grid-template-columns:minmax(0,1fr) auto; }
     .indicador { grid-column:2; grid-row:1; }
     .comparacion { grid-template-columns:minmax(0,1fr); }

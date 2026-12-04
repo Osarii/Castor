@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PaginaPanel from '$lib/ui/PaginaPanel.svelte';
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { getContext } from 'svelte';
   import { proyectos, chats, nav } from '$lib/estado';
   import { terminalesUI } from './estado.svelte';
@@ -37,30 +40,47 @@
     actual.titulo = tituloTerminal(actual.solicitud); actual.estado = 'Abriendo'; error = '';
   }
 </script>
-<section class="terminal-panel" aria-label="Terminal integrada">
+<section class="terminal-panel pagina-panel" aria-label="Terminal integrada">
   {#if actual?.solicitud}
     {#await import('./TerminalSesion.svelte')}
-      <p role="status">Abriendo terminal…</p>
+      <EstadoVacio tipo="cargando" titulo="Abriendo terminal…" />
     {:then modulo}
       <modulo.default solicitud={actual.solicitud} visible={visible && (ventanaVisible?.() ?? true)} alEstado={(estado, titulo) => { if (actual) { actual.estado = estado; if (titulo) actual.titulo = titulo; } }} />
     {:catch}
-      <p role="alert">No se pudo cargar la terminal.</p>
-      <button class="b" onclick={() => { if (actual) { actual.solicitud = undefined; actual.estado = 'Sin iniciar'; actual.titulo = 'Nueva terminal'; } }}>Reintentar</button>
+      <EstadoVacio tipo="error" titulo="No se pudo cargar la terminal.">
+        <button class="b" onclick={() => { if (actual) { actual.solicitud = undefined; actual.estado = 'Sin iniciar'; actual.titulo = 'Nueva terminal'; } }}>Reintentar</button>
+      </EstadoVacio>
     {/await}
-  {:else if !disponibles.length}
-    <p role="status">Abre o crea un proyecto con una carpeta local para usar la terminal.</p>
   {:else}
-    <form onsubmit={iniciar}>
-      <label>Proyecto<select bind:value={proyectoId} required><option value="">Selecciona un proyecto</option>{#each disponibles as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
-      <label>Proveedor<select bind:value={proveedor}><option value="">Terminal del proyecto</option><option value="codex">Codex</option><option value="claude">Claude</option></select></label>
-      {#if proveedor}<label>Perfil<select bind:value={cuenta} disabled={cargando} required><option value="">{cargando ? 'Cargando perfiles…' : 'Selecciona un perfil'}</option>{#each cuentas as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}</select></label>{/if}
-      {#if error}<p role="alert">{error}</p>{/if}
-      <button class="b primario" type="submit" disabled={cargando || !proyectoId || (!!proveedor && !cuenta)}>Abrir terminal</button>
-      <p>Cerrar esta ventana termina su proceso. Minimizar conserva la sesión.</p>
-    </form>
+    <PaginaPanel titulo="Nueva terminal" icono="portatil">
+      {#if proyectos.error && !disponibles.length}
+        <EstadoVacio tipo="error" titulo="No se pudieron cargar los proyectos" detalle={proyectos.error.mensaje} />
+      {:else if !proyectos.cargado && !disponibles.length}
+        <EstadoVacio tipo="cargando" titulo="Cargando proyectos…" />
+      {:else if !disponibles.length}
+        <EstadoVacio icono="maletin" titulo="Hace falta una carpeta local" detalle="Abre o crea un proyecto con una carpeta local para usar la terminal." />
+      {:else}
+        <form onsubmit={iniciar}>
+          <label>Proyecto<select bind:value={proyectoId} required><option value="">Selecciona un proyecto</option>{#each disponibles as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
+          <label>Proveedor<select bind:value={proveedor}><option value="">Terminal del proyecto</option><option value="codex">Codex</option><option value="claude">Claude</option></select></label>
+          {#if proveedor}
+            <label>Perfil<select bind:value={cuenta} disabled={cargando} required><option value="">{cargando ? 'Cargando perfiles…' : 'Selecciona un perfil'}</option>{#each cuentas as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}</select></label>
+          {/if}
+          {#if error}<EstadoVacio tipo="error" titulo={error} />{/if}
+          <BarraAcciones etiqueta="Iniciar sesión">
+            <button class="b primario" type="submit" disabled={cargando || !proyectoId || (!!proveedor && !cuenta)}>Abrir terminal</button>
+          </BarraAcciones>
+          <p>Cerrar esta ventana termina su proceso. Minimizar conserva la sesión.</p>
+        </form>
+      {/if}
+    </PaginaPanel>
   {/if}
 </section>
+
 <style>
-  .terminal-panel{height:100%;min-height:0;display:flex;flex-direction:column}form{display:flex;flex-wrap:wrap;align-content:start;align-items:end;gap:12px;padding:8px}label{display:grid;flex:1 1 10rem;min-width:0;gap:6px;font-size:var(--f-sec);color:var(--txt2)}select{width:100%;min-height:36px;color:var(--txt);background:var(--campo);border:1px solid var(--linea2);padding:8px;border-radius:var(--r-control);font:inherit}p{font-size:var(--f-sec);color:var(--txt2);margin:0;flex-basis:100%}select:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
-  @media(pointer:coarse){select,form .b{min-height:44px}}
+  .terminal-panel { height:100%; min-height:0; }
+  form { display:grid; gap:var(--s3); max-width:32rem; }
+  label { display:grid; gap:var(--s1); font-size:var(--f-sec); color:var(--txt2); }
+  select { width:100%; min-height:var(--h-control-g); background:var(--campo); color:var(--txt); border:1px solid var(--linea2); border-radius:var(--r-control); padding:var(--s2) var(--s3); font-size:var(--f-base); }
+  p { font-size:var(--f-sec); color:var(--txt2); margin:0; }
 </style>

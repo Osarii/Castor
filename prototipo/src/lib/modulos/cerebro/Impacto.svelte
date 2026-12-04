@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { onMount } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import { activarImpacto, analizarImpacto, estadoImpacto } from './servicio';
@@ -34,14 +36,13 @@
 </script>
 
 <section aria-label="Impacto del cambio" aria-busy={ocupado}>
-  <h3>Impacto</h3>
   <p>Detecta archivos y símbolos borrados, firmas modificadas y quién los usa. Análisis local, sin modelos ni red.</p>
-  <div class="acciones">
-    <button disabled={ocupado} onclick={() => ejecutar(analizar)}>{ocupado ? 'Comprobando…' : 'Analizar cambios locales'}</button>
+  <BarraAcciones etiqueta="Acciones de impacto">
+    <button class="b primario" disabled={ocupado} onclick={() => ejecutar(analizar)}>{ocupado ? 'Comprobando…' : 'Analizar cambios locales'}</button>
     <button disabled={ocupado || !estado || (!estado.directorio_activo && !estado.activo)} onclick={() => ejecutar(activar)}>{estado?.activo ? 'Desactivar comprobación' : 'Activar comprobación'}</button>
     <button disabled={ocupado} onclick={() => ejecutar(consultar)}>Actualizar estado</button>
-  </div>
-  {#if error}<p role="alert">{error}</p>{/if}
+  </BarraAcciones>
+  {#if error}<EstadoVacio tipo="error" titulo="No se pudo comprobar el impacto" detalle={error} />{/if}
   {#if estado}
     <p class="ayuda" role="status">{estado.activo ? 'Activa: comprueba los candidatos de los agentes y antes de integrar. Un hallazgo rompe o revisar detiene el avance automático.' : 'Desactivada: las tareas siguen sin esta comprobación. Puedes analizar manualmente sin activarla.'}</p>
     {#if !estado.directorio_activo}<p class="ayuda">Para activar la comprobación, calcula y activa primero la sección Directorio inteligente. Después actualiza este estado.</p>{/if}
