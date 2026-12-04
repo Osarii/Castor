@@ -8,7 +8,7 @@ test('un único acceso permanente a Proyectos conserva el retorno de foco', asyn
   const arbol = await leer('../../shell/Arbol.svelte');
   expect(titulo).not.toContain('data-proyectos');
   expect(contenido.match(/data-proyectos/g)).toHaveLength(1);
-  expect(contenido).toContain('{#if principal}');
+  expect(contenido).toContain('{#if principal && movil.current}');
   expect(contenido).toContain('movil.current');
   expect(contenido).not.toContain('proyectos.lista.length');
   expect(arbol).toContain("ventana?.querySelector<HTMLButtonElement>('[data-proyectos]')");

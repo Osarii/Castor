@@ -7,7 +7,9 @@
   import { proyectos, cargarProyectos, tareasUI, tareasVisibles, fijarTarea, abrirPestanaTarea } from '$lib/estado';
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import { esNavegacionEnfocada, usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { nav, irProyecto, irTarea, cerrarMenuMovil } = usarNavegacion();
+  const { nav, irProyecto, irTarea, irSeccion, cerrarMenuMovil } = usarNavegacion();
+  import { usarMarcoVentana } from './marcoVentana';
+  const marco = usarMarcoVentana();
   let { abierto, columnaUnica = false }: { abierto?: boolean; columnaUnica?: boolean } = $props();
   const movil = new MediaQuery('(max-width: 720px)');
   const visible = $derived(abierto ?? (movil.current ? nav.menuMovil : nav.arbolVisible));
@@ -65,21 +67,23 @@
 </script>
 <svelte:window onkeydown={(e) => { if (!e.defaultPrevented && esNavegacionEnfocada(nav) && (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); siguiente(); } }} onkeydowncapture={(e) => { if (e.key === 'Escape' && visible && esNavegacionEnfocada(nav) && !menu && !modalProyecto && !modalTarea && !document.querySelector('[role="dialog"], dialog[open], [role="menu"], .popover-vista[open]')) { e.preventDefault(); e.stopPropagation(); cerrarProyectos(); } }} />
 <aside bind:this={raiz} data-recorrido="arbol" class="arbol vista-escritorio" class:columna-unica={columnaUnica} hidden={!visible} aria-label="Proyectos y tareas">
-  <header class="barra-vista-app">
-    <h2 class="titulo-vista-app">Proyectos</h2>
-    <span class="pildora-vista">{proyectos.lista.length}</span>
+  <header class="barra-vista-app" use:marco.arrastrar>
     <span class="relleno-vista"></span>
     <button class="control-vista icono-vista primaria-vista" title="Añadir proyecto" aria-label="Añadir proyecto" onclick={() => modalProyecto = true}><Icono nombre="mas" /></button>
-    <button bind:this={botonCerrar} class="control-vista icono-vista" title="Cerrar proyectos" aria-label="Cerrar proyectos" onclick={cerrarProyectos}><Icono nombre="cerrar" /></button>
+    {#if columnaUnica}<button bind:this={botonCerrar} class="control-vista icono-vista" title="Cerrar proyectos" aria-label="Cerrar proyectos" onclick={cerrarProyectos}><Icono nombre="cerrar" /></button>{/if}
   </header>
+  {#if tareas.length}
+    <div class="segmentado" role="group" aria-label="Estado de las tareas">
+      {#each [{ id: 'todas', nombre: 'Todas', cantidad: tareas.length }, { id: 'trabajando', nombre: 'En curso', cantidad: trabajando }, { id: 'necesita', nombre: 'Te necesitan', cantidad: necesitan.length }] as const as opcion}
+        <button aria-pressed={filtro === opcion.id} title={`${opcion.nombre}: ${opcion.cantidad}`} onclick={() => filtro = opcion.id}>{opcion.nombre}</button>
+      {/each}
+    </div>
+  {/if}
   <div class="proyectos-lista desplazable-vista">
-    {#if tareas.length}
-      <div class="filtros" role="group" aria-label="Estado de las tareas">
-        {#each [{ id: 'todas', nombre: 'Todas', cantidad: tareas.length }, { id: 'trabajando', nombre: 'En curso', cantidad: trabajando }, { id: 'necesita', nombre: 'Te necesitan', cantidad: necesitan.length }] as const as opcion}
-          <button class="control-vista" aria-pressed={filtro === opcion.id} onclick={() => filtro = opcion.id}>{opcion.nombre} <span>{opcion.cantidad}</span></button>
-        {/each}
-      </div>
-    {/if}
+    <button class="todas fila-vista" aria-current={nav.seccion === 'proyectos' && !nav.proyecto ? 'page' : undefined} onclick={() => { cerrarAlNavegar(); irSeccion('proyectos'); }}>
+      <Icono nombre="check" /><span>Todas las tareas</span><small>{tareas.length}</small>
+    </button>
+    <h3 class="seccion-lateral">Proyectos</h3>
     {#if !proyectos.cargado && !proyectos.lista.length}
       <EstadoVacio tipo="cargando" titulo="Cargando proyectos…" />
     {:else if proyectos.error}
@@ -100,9 +104,10 @@
             title={`${p.nombre} · ${resumen}`} aria-label={p.nombre} aria-haspopup="menu"
             onclick={() => abrirProyecto(p.id)} oncontextmenu={(e) => menuProyecto(e, p)}
             onkeydown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) menuProyecto(e, p); }}>
-            <strong>{p.nombre}</strong><small class="resumen-proyecto">{resumen}</small>
+            <strong>{p.nombre}</strong>
+            {#if grupo.necesitan}<span class="aviso-lateral" title={`${grupo.necesitan} te necesitan`}>{grupo.necesitan}</span>{:else}<small class="contador">{grupo.total || ''}</small>{/if}
           </button>
-          <button aria-label={`Nueva tarea en ${p.nombre}`} onclick={() => nueva(p.id)}><Icono nombre="mas" /></button>
+          <button class="al-pasar" aria-label={`Nueva tarea en ${p.nombre}`} title="Nueva tarea" onclick={() => nueva(p.id)}><Icono nombre="mas" /></button>
         </div>
         <div id={`tareas-${p.id}`}>
           {#if !cerrados[p.id]}
@@ -134,37 +139,45 @@
 <ModalCrearProyecto abierto={modalProyecto} alCerrar={() => modalProyecto = false} /><MenuTarea {menu} alCerrar={() => (menu = null)} /><NuevaTarea abierto={modalTarea} proyectoInicial={proyectoInicial} alCerrar={() => modalTarea = false} />
 
 <style>
-  .arbol { flex:0 0 clamp(220px, 26%, 300px); height:100%; display:flex; flex-direction:column; overflow:hidden; border-right:1px solid var(--borde-vista); background:var(--lateral-vista); font-size:var(--f-sec); }
+  .arbol { flex:0 0 clamp(220px, 24%, 280px); height:100%; display:flex; flex-direction:column; overflow:hidden; border-right:1px solid var(--borde-vista); background:var(--lateral-vidrio); -webkit-backdrop-filter:blur(24px) saturate(1.2); backdrop-filter:blur(24px) saturate(1.2); font-size:var(--f-base); }
+  :global(:root:is([data-solido], .solido)) .arbol { background:var(--lateral-vista); -webkit-backdrop-filter:none; backdrop-filter:none; }
   .arbol.columna-unica { flex:1; border-right:0; }
-  .fila, .tarea, .abrir, .pie button { display:flex; align-items:center; gap:4px; min-width:0; }
-  .fila button, .tarea button { min-height:36px; border-radius:var(--r-sm); color:var(--txt2); }
-  .fila button:hover, .tarea button:hover { background:var(--hover-vista); color:var(--txt); }
-  .fila > button:not(.nombre), .tarea > button { display:grid; place-items:center; min-width:26px; flex:none; }
-  .fila :global(.ic), .tarea :global(.ic) { width:14px; height:14px; }
-  .filtros { display:flex; flex-wrap:wrap; gap:2px; padding:2px 0 6px; border-bottom:1px solid var(--borde-vista); }
-  .filtros button { gap:3px; padding-inline:5px; }
-  .filtros span { color:var(--txt3); font-size:var(--f-etiqueta); }
-  .arbol .proyectos-lista { padding:0 6px 6px; scroll-padding-block-end:6px; }
-  .grupo { padding:3px 0; border-bottom:1px solid var(--borde-vista); }
+  .arbol .barra-vista-app { background:transparent; border-bottom:0; }
+  .fila, .tarea, .abrir, .pie button, .todas { display:flex; align-items:center; gap:6px; min-width:0; }
+  .fila button, .tarea button, .todas { min-height:28px; border-radius:6px; color:var(--txt2); }
+  .fila > button:not(.nombre), .tarea > button { display:grid; place-items:center; min-width:24px; flex:none; }
+  .fila :global(.ic), .tarea :global(.ic), .todas :global(.ic) { width:14px; height:14px; }
+  .arbol :global(:is(.fila-vista, .control-vista):is([aria-current], [aria-pressed='true'])) { box-shadow:none; background:var(--segmento-activo); color:var(--txt); }
+  .segmentado { flex:none; display:flex; gap:2px; margin:0 8px 6px; padding:2px; border-radius:7px; background:var(--segmento-fondo); }
+  .segmentado button { flex:1; min-width:0; min-height:22px; padding:0 6px; border-radius:5px; color:var(--txt2); font-size:var(--f-sec); font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .segmentado button:hover { color:var(--txt); }
+  .segmentado button[aria-pressed='true'] { background:var(--segmento-activo); color:var(--txt); box-shadow:0 1px 2px #00000030; }
+  .arbol .proyectos-lista { padding:0 8px 6px; scroll-padding-block-end:6px; }
+  .todas { width:100%; padding-inline:8px; text-align:left; }
+  .todas span, .nombre strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .todas small, .contador { color:var(--txt3); font-size:var(--f-sec); font-variant-numeric:tabular-nums; }
+  .seccion-lateral { margin:12px 8px 2px; color:var(--txt3); font-size:var(--f-etiqueta); font-weight:650; }
+  .grupo { padding:0; }
   .nombre, .tarea .abrir { flex:1; text-align:left; min-width:0; }
-  .nombre > *, .abrir span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .fila .nombre { display:grid; align-content:center; line-height:1.25; color:var(--txt); padding-inline:4px; }
-  .nombre strong { font-weight:650; }
-  .resumen-proyecto { color:var(--txt3); font-size:var(--f-etiqueta);  }
-  .proyecto-activo .resumen-proyecto { color:var(--txt2); }
-  .plegar :global(.ic) { transform:rotate(90deg); }
+  .abrir span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fila .nombre { display:flex; align-items:center; gap:6px; color:var(--txt); padding-inline:4px 8px; }
+  .nombre strong { font-weight:550; }
+  .aviso-lateral { min-width:16px; padding:0 5px; border-radius:8px; background:color-mix(in srgb, var(--atn) 22%, transparent); color:var(--atn); font-size:var(--f-etiqueta); font-weight:650; text-align:center; }
+  .plegar { color:var(--txt3)!important; }
+  .plegar :global(.ic) { width:12px!important; height:12px!important; transform:rotate(90deg); }
   .plegado :global(.ic) { transform:none; }
-  .tarea { margin-left:16px; }
-  .tarea .abrir { display:flex; padding-inline:6px; }
-  .activa { background:var(--hover-vista); border-radius:var(--r-sm); }
-  .tarea > button:last-child { opacity:0; }
-  .tarea:hover > button:last-child, .tarea:focus-within > button:last-child, .tarea > button.fijada { opacity:1; }
-  .pie { flex:none; border-top:1px solid var(--borde-vista); padding:4px 6px calc(4px + var(--reserva-launchpad, 0px)); }
-  .pie button { width:100%; text-align:left; }
+  .tarea { margin-left:22px; }
+  .tarea .abrir { display:flex; gap:6px; padding-inline:6px; }
+  .tarea :global(.estado) { flex:none; width:13px; height:13px; }
+  .al-pasar, .tarea > button:not(.abrir) { opacity:0; }
+  .fila:hover .al-pasar, .fila:focus-within .al-pasar, .tarea:hover > button, .tarea:focus-within > button, .tarea > button.fijada { opacity:1; }
+  :is(.fila, .tarea) > button:not(.nombre, .abrir):hover { background:var(--hover-vista); color:var(--txt); }
+  .pie { flex:none; padding:4px 8px calc(4px + var(--reserva-launchpad, 0px)); }
+  .pie button { width:100%; min-height:28px; text-align:left; }
   .pie kbd { margin-left:auto; font:var(--f-etiqueta) var(--mono); }
-  @media(hover:none) { .tarea > button:last-child { opacity:1; } }
+  @media(hover:none) { .al-pasar, .tarea > button { opacity:1; } }
   @media(any-pointer:coarse) {
-    .fila button, .tarea button { min-height:44px; min-width:44px; }
+    .fila button, .tarea button, .todas, .segmentado button { min-height:44px; min-width:44px; }
     .tarea { margin-left:0; }
   }
 </style>

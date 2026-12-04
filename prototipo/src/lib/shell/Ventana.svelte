@@ -19,7 +19,10 @@
     const medir = () => { const ancho = superficie.clientWidth, alto = superficie.clientHeight; if (ancho !== area.ancho || alto !== area.alto) area = { ancho, alto }; };
     const observer = new ResizeObserver(medir);
     medir(); observer.observe(superficie);
-    return () => observer.disconnect();
+    // Respaldo: al agrandar la ventana nativa (botón verde) WebKit a veces no avisa al observador.
+    const alCambiar = () => requestAnimationFrame(medir);
+    addEventListener('resize', alCambiar);
+    return () => { observer.disconnect(); removeEventListener('resize', alCambiar); };
   });
   function menuContextual(e: MouseEvent) {
     const blanco = e.target as HTMLElement;

@@ -39,11 +39,11 @@
     enfocarVentanaActiva();
   }
 
+  // En escritorio los proyectos son la cuadrícula de la ventana principal; en móvil, el menú lateral.
   function alternarProyectos() {
     mostrarPrincipal();
-    if (nav.seccion !== 'proyectos' && nav.seccion !== 'hoy') irSeccion('proyectos');
+    if (nav.proyecto || (nav.seccion !== 'proyectos' && nav.seccion !== 'hoy')) irSeccion('proyectos');
     if (window.matchMedia('(max-width: 720px)').matches) nav.menuMovil = !nav.menuMovil;
-    else nav.arbolVisible = !nav.arbolVisible;
   }
 
   const opciones: Opcion[] = [
@@ -103,8 +103,8 @@
   }
 
   function ejecutar(accion: () => void) {
-    accion();
-    void cerrar(true);
+    // El Launchpad se cierra aunque la acción falle, para no dejar la pantalla bloqueada.
+    try { accion(); } finally { void cerrar(true); }
   }
 
   function cerrarFuera(evento: MouseEvent) {

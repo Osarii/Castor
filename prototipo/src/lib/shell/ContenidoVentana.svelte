@@ -13,7 +13,8 @@
   let ancho = $state(0);
   const angosta = $derived(ancho > 0 && ancho <= 560);
   const enTrabajo = $derived(nav.seccion === 'proyectos' || nav.seccion === 'hoy');
-  const arbolAbierto = $derived(principal && enTrabajo && (movil.current ? nav.menuMovil : nav.arbolVisible));
+  // En escritorio los proyectos se ven en la cuadrícula; la lista lateral queda como menú en móvil.
+  const arbolAbierto = $derived(principal && enTrabajo && movil.current && nav.menuMovil);
   function alternarProyectos() {
     if (movil.current) nav.menuMovil = !nav.menuMovil;
     else nav.arbolVisible = !nav.arbolVisible;
@@ -23,7 +24,7 @@
 </script>
 
 {#snippet controlProyectos()}
-  {#if principal}
+  {#if principal && movil.current}
     <button class="control-vista icono-vista" data-proyectos aria-label={arbolAbierto ? 'Minimizar proyectos' : 'Expandir proyectos'}
       aria-expanded={arbolAbierto} title="Proyectos" onclick={alternarProyectos}><Icono nombre="panel" /></button>
   {/if}

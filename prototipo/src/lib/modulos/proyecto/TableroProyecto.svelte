@@ -19,7 +19,7 @@
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
 
-  let { proyecto, repo = '' }: { proyecto: Proyecto; repo?: string } = $props();
+  let { proyecto, repo = '', inspector = true }: { proyecto: Proyecto; repo?: string; inspector?: boolean } = $props();
   type Nota = { id: string; texto: string };
   type Paso = { id: string; texto: string; hecho: boolean };
   // Se conservan las tarjetas de kanban guardadas antes para no perder datos, aunque ya no se muestran.
@@ -85,16 +85,16 @@
   }
 </script>
 
-<section transition:suave|global={{ soloOpacidad:true }} class="tablero" aria-label={`Proyecto ${proyecto.nombre}`}>
+<section transition:suave|global={{ soloOpacidad:true }} class="tablero" class:con-inspector={inspector} aria-label={`Proyecto ${proyecto.nombre}`}>
   <section class="tareas" aria-label="Tareas del proyecto">
-    <header class="cab-tareas">
-      <h3>Tareas del proyecto</h3><span class="pildora-vista">{tareas.length}</span>
-      {#if git}<span class="git" title={`${git.rama} · ${git.cambios} cambios sin guardar · ${git.adelante} por subir · ${git.atras} por bajar`}><Icono nombre="nodo" />{git.rama}{#if git.cambios}<b>· {git.cambios} cambios</b>{/if}{#if git.adelante}<b>↑{git.adelante}</b>{/if}{#if git.atras}<b>↓{git.atras}</b>{/if}</span>{/if}
-    </header>
     <PreparacionProyecto {repo} />
     {#if error}<EstadoVacio tipo="error" titulo="No se pudo completar la acción"><details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details></EstadoVacio>{/if}
     {#if !tareas.length}
-      <EstadoVacio icono="maletin" titulo="Este proyecto todavía no tiene tareas" detalle="Crea una: Quimera propone las fases. Al continuar se aplica el modo de permisos elegido." />
+      <div class="vacio">
+        <p>Sin tareas</p>
+        <small>Quimera propone las fases y no se ejecuta nada hasta que las apruebes.</small>
+        <span class="pista"><kbd>⌘N</kbd> Nueva tarea</span>
+      </div>
     {:else}
       <div class="filas-proyecto">
         {#each tareas as t (t.id)}
@@ -104,8 +104,8 @@
             <IconoEstado estado={t.estado} />
             <button class="t fila-vista" onclick={() => abrir(t.id)}><strong title={t.titulo}>{t.titulo}</strong><small title={resumenTarea(t.objetivo, t.estado)}>{resumenTarea(t.objetivo, t.estado)}</small></button>
             <div class="acc">
-              <span class="pildora-vista" title={`Permisos: ${nombreGuardado(t.objetivo.politica.permisos)}. ${LIMITACION_MOTOR}`}>Permisos: {nombreGuardado(t.objetivo.politica.permisos)}</span>
-              {#if t.agente}<span class="pildora-vista agente" title={t.agente}>{t.agente}</span>{/if}
+              <span class="meta" title={`Permisos: ${nombreGuardado(t.objetivo.politica.permisos)}. ${LIMITACION_MOTOR}`}><Icono nombre="escudo" />{nombreGuardado(t.objetivo.politica.permisos)}</span>
+              {#if t.agente}<span class="meta agente" title={t.agente}><Icono nombre="agente" />{t.agente}</span>{/if}
             </div>
             {#if puedeSeguir || recuperables.length}
               <details class="acciones-tarea" use:plegable>
@@ -123,11 +123,12 @@
           </div>
         {/each}
       </div>
+      <p class="pista"><kbd>⌘N</kbd> Nueva tarea</p>
     {/if}
   </section>
 
-  <details class="lateral" use:plegable>
-    <summary>Notas y pendientes</summary>
+  {#if inspector}
+  <aside class="lateral" aria-label="Notas y pendientes">
     <div class="cuaderno">
     <div class="bloque">
       <label class="etiqueta-notas" for={`${formularioId}-nota-proyecto`}>Notas</label>
@@ -142,47 +143,53 @@
     </div>
     <p class="ayuda">Se guardan solo en este equipo.</p>
     </div>
-  </details>
+  </aside>
+  {/if}
 </section>
 
 <style>
-  .tablero { display:grid; grid-template-columns:minmax(0, 1fr) minmax(180px, 29%); align-items:start; gap:10px; min-width:0; }
-  .tareas { min-width:0; }
-  .cab-tareas { display:flex; align-items:center; gap:5px; min-height:36px; border-bottom:1px solid var(--borde-vista); }
-  .cab-tareas h3 { font-size:var(--f-base); margin:0; white-space:nowrap; }
+  .tablero { display:grid; grid-template-columns:minmax(0, 1fr); align-items:stretch; min-width:0; min-height:100%; }
+  .tablero.con-inspector { grid-template-columns:minmax(0, 1fr) minmax(200px, 30%); }
+  .tareas { min-width:0; padding:6px 8px; }
   pre { white-space:pre-wrap; overflow-wrap:anywhere; }
   .cnt { font:500 var(--f-etiqueta) var(--mono); color:var(--txt3); }
-  .git { display:inline-flex; gap:4px; align-items:center; padding:0 6px; min-width:0; overflow:hidden; white-space:nowrap; border-radius:var(--r-boton); background:var(--hover-vista); color:var(--txt2); font:var(--f-etiqueta) var(--mono); }
-  .git :global(.ic) { width:12px; height:12px; }
-  .git b { font-weight:500; }
-  .fila-proyecto { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding-inline:4px; border-bottom:1px solid var(--borde-vista); }
+  .fila-proyecto { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding-inline:6px; border-radius:6px; }
+  .fila-proyecto:hover { background:var(--hover-vista); }
   .fila-proyecto:has(.acciones-tarea[open]) { padding-block-end:6px; }
-  .t { display:grid; flex:1; gap:0; min-width:80px; min-height:36px; align-content:center; padding-inline:6px; border-radius:var(--r-sm); text-align:left; line-height:1.2; }
+  .t { display:grid; flex:1; gap:1px; min-width:80px; min-height:40px; align-content:center; padding-inline:4px; border-radius:6px; text-align:left; line-height:1.25; }
+  .t:hover { background:transparent!important; }
   .t :is(strong, small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .t small { color:var(--txt2); font-size:var(--f-etiqueta); }
-  .acc { display:flex; align-items:center; gap:4px; min-width:0; }
-  .acc .pildora-vista { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .acc .agente { max-width:12ch; }
+  .t strong { font-weight:550; }
+  .t small { color:var(--txt3); font-size:var(--f-sec); }
+  .acc { display:flex; align-items:center; gap:10px; min-width:0; }
+  .meta { display:inline-flex; align-items:center; gap:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--txt3); font-size:var(--f-sec); }
+  .meta :global(.ic) { flex:none; width:12px; height:12px; }
+  .acc .agente { max-width:14ch; }
   .acciones-tarea:not([open]) { flex:none; }
   .acciones-tarea[open] { flex-basis:100%; }
   .acciones-tarea summary { list-style:none; cursor:pointer; }
   .acciones-tarea summary::-webkit-details-marker { display:none; }
   .acciones-disponibles { display:flex; flex-wrap:wrap; gap:4px; }
-  .lateral { min-width:0; padding-inline-start:10px; border-inline-start:1px solid var(--borde-vista); }
-  .lateral summary { min-height:36px; align-content:center; font-weight:650; cursor:pointer; }
-  .cuaderno { display:grid; gap:8px; padding-block:6px; }
+  .vacio { display:grid; justify-items:center; gap:4px; padding:18vh 16px 0; text-align:center; color:var(--txt3); }
+  .vacio p { margin:0; color:var(--txt2); font-size:var(--f-vista); font-weight:600; }
+  .vacio small { font-size:var(--f-sec); }
+  .vacio .pista { margin-top:14px; }
+  .pista { display:block; margin:24px 0 0; text-align:center; color:var(--txt3); font-size:var(--f-sec); }
+  .pista kbd { margin-inline-end:4px; }
+  .lateral { min-width:0; padding:10px 12px; border-inline-start:1px solid var(--borde-vista); background:var(--lateral-vista); }
+  .cuaderno { display:grid; gap:12px; }
   @container proyecto (max-width:720px) {
-    .tablero { grid-template-columns:minmax(0, 1fr); }
-    .lateral { padding-inline-start:0; border-inline-start:0; border-block:1px solid var(--borde-vista); }
+    .tablero.con-inspector { grid-template-columns:minmax(0, 1fr); }
+    .lateral { border-inline-start:0; border-block-start:1px solid var(--borde-vista); }
   }
   @container proyecto (max-width:420px) {
     .acc { max-width:36%; }
-    .acc .pildora-vista { flex:1 1 auto; }
+    .acc .meta { flex:1 1 auto; }
     .acc .agente { max-width:35%; }
   }
-  @media (any-pointer:coarse) { .lateral summary, .paso label { min-height:44px; } }
+  @media (any-pointer:coarse) { .paso label { min-height:44px; } }
   .bloque { display: grid; gap: 6px; }
-  .etiqueta-notas { font-size:var(--f-sec); font-weight:600; display: flex; align-items: center; gap: 6px; }
+  .etiqueta-notas { font-size:var(--f-etiqueta); font-weight:650; color:var(--txt3); display: flex; align-items: center; gap: 6px; }
   textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--linea2); border-radius: var(--r-panel); background: var(--campo); color: var(--txt); font: var(--f-base)/1.5 var(--sans); resize: vertical; user-select: text; }
   textarea:focus-visible { outline-offset:1px; }
   textarea::placeholder { color: var(--txt3); }

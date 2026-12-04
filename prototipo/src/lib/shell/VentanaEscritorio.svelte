@@ -101,14 +101,14 @@
   // El Launchpad ocupa la esquina inferior izquierda del escritorio.
   const reservaLaunchpad = $derived(compacta || maximizada ? 68 :
     rect.x < 68 ? Math.max(0, 68 - (area.alto - rect.y - rect.alto)) : 0);
-  let gesto: { pointer: number; x:number; y:number; rect:Rectangulo; modo:'mover' | 'tamano'; final:Rectangulo } | null = null;
+  let gesto: { pointer: number; x:number; y:number; rect:Rectangulo; modo:'mover' | 'tamano'; final:Rectangulo; activo:boolean } | null = null;
   function empezar(e: PointerEvent, modo: 'mover' | 'tamano') {
     if (e.button !== 0 || maximizada || compacta) return;
     enfocarVentana(id);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (minimizada) { mostrarVentana(id); }
     cerrando = false;
-    gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect} };
+    gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect}, activo:false };
     interactuando = modo;
     contorno.style.width = `${rect.ancho}px`; contorno.style.height = `${rect.alto}px`;
     e.preventDefault();
@@ -116,6 +116,9 @@
   function mover(e: PointerEvent) {
     if (!gesto || gesto.pointer !== e.pointerId) return;
     const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y, r = gesto.rect;
+    // Umbral de arrastre: el temblor de un clic no cuenta como mover la ventana.
+    if (!gesto.activo && Math.hypot(dx, dy) < 4) return;
+    gesto.activo = true;
     const siguiente = limitarVentana(gesto.modo === 'mover' ? {...r,x:r.x+dx,y:r.y+dy} : {...r,ancho:r.ancho+dx,alto:r.alto+dy},area);
     gesto.final = siguiente;
     if (!cuadroGesto) cuadroGesto = requestAnimationFrame(() => {
@@ -127,7 +130,10 @@
   }
   function terminar() {
     cancelAnimationFrame(cuadroGesto); cuadroGesto = 0;
-    if (gesto) {
+    // Un clic sin movimiento en la barra no es un ajuste manual: la ventana sigue el reparto.
+    const sinCambio = gesto && (!gesto.activo || (['x', 'y', 'ancho', 'alto'] as const).every((k) => gesto!.final[k] === gesto!.rect[k]));
+    if (gesto && sinCambio) elemento.style.transform = '';
+    else if (gesto) {
       const r = gesto.final;
       if (gesto.modo === 'mover') {
         const umbral = 18;
@@ -160,13 +166,40 @@
   function devolverFoco() {
     enfocarVentanaActiva('.barra-escritorio button');
   }
+  // Barra unificada (como Finder): la vista dibuja su barra de herramientas como barra de título.
+  let unificada = $state(0);
+  const interactivo = 'button, a, input, select, textarea, summary, label, [role="button"], [contenteditable]';
+  function arrastre(nodo: HTMLElement) {
+    const abajo = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(interactivo)) empezar(e, 'mover'); };
+    const doble = (e: MouseEvent) => { if (!compacta && !(e.target as HTMLElement).closest(interactivo)) maximizada = !maximizada; };
+    nodo.addEventListener('pointerdown', abajo); nodo.addEventListener('pointermove', mover);
+    nodo.addEventListener('pointerup', terminar); nodo.addEventListener('pointercancel', terminar); nodo.addEventListener('dblclick', doble);
+    return { destroy() {
+      nodo.removeEventListener('pointerdown', abajo); nodo.removeEventListener('pointermove', mover);
+      nodo.removeEventListener('pointerup', terminar); nodo.removeEventListener('pointercancel', terminar); nodo.removeEventListener('dblclick', doble);
+    } };
+  }
+  setContext('quimera:marco-ventana', {
+    get trabajo() { return trabajo; },
+    arrastre,
+    controles: () => controlesVentana,
+    unificar: () => { if (!trabajo) return () => {}; unificada++; return () => { unificada--; }; },
+  });
 </script>
 
-<section bind:this={elemento} class="ventana-escritorio" class:trabajo class:sin-movimiento={sinMovimiento} class:salida={salida || cerrando} class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
+{#snippet controlesVentana()}
+  <div class="ventana-controles en-barra">
+    <button aria-label="Minimizar {titulo}" title="Minimizar" onclick={() => { minimizarVentana(id); devolverFoco(); }}><Icono nombre="menos" /></button>
+    <button aria-label={maximizada ? `Restaurar tamaño de ${titulo}` : `Maximizar ${titulo}`} title={maximizada ? 'Restaurar tamaño' : 'Maximizar'} aria-pressed={maximizada} onclick={() => maximizada = !maximizada}><Icono nombre="ajustar" /></button>
+    {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar ventana" onclick={cerrarAnimado}><Icono nombre="cerrar" /></button>{/if}
+  </div>
+{/snippet}
+
+<section bind:this={elemento} class="ventana-escritorio" class:trabajo class:sin-movimiento={sinMovimiento} class:salida={salida || cerrando} class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:unificada={unificada > 0} class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
   aria-label="Ventana {titulo}" inert={cerrando || minimizada || (compacta && escritorio.activa !== id)} style="{estilo};--reserva-launchpad:{reservaLaunchpad}px;z-index:{10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} ontransitionend={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} ontransitioncancel={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} onpointerdowncapture={() => { if (cerrando) cerrando = false; if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <div bind:this={contorno} class="contorno" aria-hidden="true"></div>
-  <header class="ventana-cabecera">
+  <header class="ventana-cabecera" hidden={unificada > 0}>
     <button class="ventana-arrastre" aria-label="Mover ventana {titulo}" title="Arrastra para mover. También puedes usar las flechas del teclado."
       onpointerdown={(e) => empezar(e,'mover')} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}
       onkeydown={(e) => teclas(e,'mover')} ondblclick={() => maximizada = !maximizada}>
@@ -211,6 +244,11 @@
   .cuenta-agente{display:flex;align-items:center;gap:8px;min-height:2rem;padding:4px 16px;background:var(--panel);border-bottom:1px solid var(--linea);font-size:var(--f-sec);color:var(--txt2)}.cuenta-agente span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cuenta-agente :global(.ic){flex:none;width:14px;height:14px}
   @media(max-width:540px){.estado-ventana>span{display:none}}
   .ventana-controles { display:flex; gap:3px; }
+  .ventana-controles.en-barra { flex:none; gap:0; margin-inline-start:4px; }
+  .ventana-controles.en-barra button { width:28px; height:28px; }
+  .unificada > .cristal { background:transparent; }
+  .unificada .ventana-contenido { border-radius:inherit; }
+  .ventana-cabecera[hidden] { display:none; }
   .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:var(--r-boton); transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
   .ventana-controles button:hover { background:var(--hover); color:var(--txt); }
   .ventana-controles :global(.ic) { width:13px; height:13px; }

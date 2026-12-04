@@ -58,6 +58,10 @@
   --pri:#b4232a;
   --pri-t:#a01f25;
   --sobre-pri:#ffffff;
+  /* Primario de vidrio: rojo solo en borde e icono. */
+  --vidrio-pri-fondo:#ffffffb8; --vidrio-pri-hover:#fff4f3d0; --vidrio-pri-borde:#b4232a73; --vidrio-pri-borde-hover:#b4232acc; --vidrio-pri-texto:#17181a; --vidrio-pri-icono:#a01f25; --vidrio-pri-sombra:0 2px 8px #0000001a;
+  --vista-vidrio:#f5f5f673; --barra-vidrio:#ffffff40; --tarjeta-vidrio:#ffffff59; --tarjeta-vidrio-hover:#ffffff8c; --tarjeta-vidrio-borde:#00000014; --tarjeta-vidrio-borde-hover:#00000029;
+  --lateral-vidrio:#f5f5f6c2; --segmento-fondo:#0000000d; --segmento-activo:#ffffff;
   --atn:#775000;
   --atnf:#fff0cc;
   --ok:#195537;
@@ -123,6 +127,10 @@
   --pri:#e5484d;
   --pri-t:#ff969a;
   --sobre-pri:#121315;
+  /* Primario de vidrio oscuro empañado, como el Launchpad. */
+  --vidrio-pri-fondo:#121315c7; --vidrio-pri-hover:#1d1517d6; --vidrio-pri-borde:#e5484d6b; --vidrio-pri-borde-hover:#e5484dc2; --vidrio-pri-texto:#f2f2f4; --vidrio-pri-icono:#ff969a; --vidrio-pri-sombra:0 2px 10px #00000040;
+  --vista-vidrio:#1213155c; --barra-vidrio:#12131533; --tarjeta-vidrio:#ffffff0f; --tarjeta-vidrio-hover:#ffffff1a; --tarjeta-vidrio-borde:#ffffff24; --tarjeta-vidrio-borde-hover:#ffffff42;
+  --lateral-vidrio:#121315b8; --segmento-fondo:#ececee0f; --segmento-activo:#ececee1f;
   --atn:#efd08c;
   --atnf:#3c3224;
   --ok:#8cdbb0;
