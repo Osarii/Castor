@@ -65,6 +65,9 @@
     serverStarted = $state(false);
   let landingPath = $state("");
   let staticProject = $state(false), devCommand = $state("");
+  let serverMessage = $state("");
+  let serverOutput = $state("");
+  let serverUrl = $state("");
   let directoryListing = $derived(page ? isDirectoryListing(page) : false);
   let history = $state<string[]>([]),
     index = $state(-1);
@@ -111,6 +114,9 @@
     enabled = false;
     landingPath = "";
     staticProject = false; devCommand = "";
+    serverMessage = "";
+    serverOutput = "";
+    serverUrl = "";
     styles = null;
     candidates = [];
     history = [];
@@ -184,6 +190,19 @@
   async function crearPaginaInicial() {
     await command(project, "starter_page");
     await open();
+  }
+  async function iniciarServidor() {
+    const result = await command<{ started: boolean; url?: string | null; output?: string }>(project, "server_start");
+    serverStarted = result.started;
+    if (result.url) {
+      serverUrl = result.url;
+      serverMessage = "Vista previa lista.";
+      serverOutput = "";
+      await navigate(result.url);
+    } else {
+      serverMessage = "Servidor iniciado, pero no detecté su dirección. Revisa la salida y abre la URL local desde la barra.";
+      serverOutput = result.output ?? "";
+    }
   }
   async function navigate(target = url, position?: number) {
     if (expired) {
@@ -388,9 +407,21 @@
   sondearVisible(async () => {
     if (!ready || busy || !serverStarted) return;
     const current = project;
-    await command<{ running: boolean }>(project, "server_status")
+    await command<{ running: boolean; url?: string | null; output?: string }>(project, "server_status")
       .then((status) => {
-        if (project === current) serverStarted = status.running;
+        if (project !== current) return;
+        serverStarted = status.running;
+        if (status.url && status.running && !page && status.url !== serverUrl) {
+          serverUrl = status.url;
+          serverMessage = "Vista previa lista.";
+          serverOutput = "";
+          void run(() => navigate(status.url!));
+        }
+        if (!status.url && status.output) serverOutput = status.output;
+        if (!status.running && !page) {
+          serverMessage = "El servidor se detuvo antes de cargar la página. Revisa la salida para ver el error.";
+          serverOutput = status.output ?? "";
+        }
       })
       .catch(() => {});
   }, 5000, () => ready && serverStarted, false);
@@ -492,16 +523,22 @@
   </details>
   {#if ready}<div class="project-bar server-controls">
       <small>{#if staticProject}Vista HTML estática del repositorio. Puedes seleccionar, anotar y exportar capturas.
-        {:else if devCommand}Para ver la aplicación interactiva, ejecuta <code>{devCommand}</code> en la carpeta del proyecto y pega aquí la dirección que indique la terminal (por ejemplo, <code>http://127.0.0.1:5173</code>). Quimera no ejecuta comandos del proyecto.
+        {:else if devCommand}Inicia la vista previa de este proyecto con <code>{devCommand}</code>. Quimera ejecutará este script local solo cuando pulses el botón.
         {:else if !landingPath}<span>El repositorio todavía no tiene una página de inicio.</span> Crea una página sencilla para empezar a usar la vista previa o agrega un servidor externo.
         {:else}Abre la dirección local de tu servidor para cargar la aplicación interactiva.{/if}</small>
+      {#if !staticProject && devCommand && !serverStarted}<button disabled={blocked} onclick={() => run(iniciarServidor)}>Iniciar vista previa</button>{/if}
       {#if !staticProject && !devCommand && !landingPath}<button disabled={blocked} onclick={() => run(crearPaginaInicial)}>Crear página inicial</button>{/if}
+      {#if serverMessage}<small class="server-message" role="status">{serverMessage}</small>{/if}
+      {#if serverOutput}<pre class="server-output">{serverOutput}</pre>{/if}
       {#if serverStarted}<button
         disabled={blocked || !serverStarted}
         onclick={() =>
           run(async () => {
             await command(project, "server_stop");
             serverStarted = false;
+            serverMessage = "Servidor detenido.";
+            serverOutput = "";
+            serverUrl = "";
           })}>Detener servidor</button
       >{/if}
     </div>{/if}

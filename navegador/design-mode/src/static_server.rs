@@ -15,7 +15,7 @@ pub struct StaticServer {
     worker: Option<JoinHandle<()>>,
 }
 
-pub fn dev_command(root: &Path) -> Result<Option<String>, String> {
+pub fn dev_script(root: &Path) -> Result<Option<(String, String)>, String> {
     let root = crate::source::project_root(root)?;
     if !root.join("package.json").try_exists().map_err(|e| e.to_string())? { return Ok(None); }
     let package: serde_json::Value = serde_json::from_str(&crate::source::read_source(&root, "package.json")?)
@@ -27,7 +27,11 @@ pub fn dev_command(root: &Path) -> Result<Option<String>, String> {
         else if root.join("pnpm-lock.yaml").exists() { "pnpm" }
         else if root.join("yarn.lock").exists() { "yarn" }
         else { "npm" };
-    Ok(Some(format!("{manager} run {script}")))
+    Ok(Some((manager.into(), script.into())))
+}
+
+pub fn dev_command(root: &Path) -> Result<Option<String>, String> {
+    Ok(dev_script(root)?.map(|(manager, script)| format!("{manager} run {script}")))
 }
 
 fn decode_path(raw: &str) -> Result<String, String> {

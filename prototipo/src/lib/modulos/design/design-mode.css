@@ -230,6 +230,8 @@
   line-height: 1.55;
 }
 .design-workspace .server-controls code { overflow-wrap: anywhere; }
+.design-workspace .server-controls .server-message { flex-basis: 100%; color: var(--txt2); }
+.design-workspace .server-controls .server-output { flex-basis: 100%; max-height: 150px; overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--linea); border-radius: 8px; color: var(--txt2); white-space: pre-wrap; overflow-wrap: anywhere; font: 0.75rem/1.5 ui-monospace, monospace; }
 .design-workspace .selection-hint {
   flex: none;
   margin: 0;
