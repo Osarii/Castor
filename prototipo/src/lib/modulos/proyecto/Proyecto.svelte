@@ -33,22 +33,18 @@
   }
   import TableroProyecto from './TableroProyecto.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
-  let modalTarea = $state(false);
+  let criterioNueva = $state<string | null>(null);
+  let modoCodigo = $state<'archivos' | 'cambios'>('archivos');
+  function nuevaTarea(criterio = '') { criterioNueva = criterio; }
+  function verCambios() { modoCodigo = 'cambios'; cambiar('codigo'); }
   import ChatTarea from '../chat/ChatTarea.svelte';
   import CorridaDetenida from '../persistente/CorridaDetenida.svelte';
   import { hayCorridaDetenida } from '../persistente/corridaDetenida';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import { estadoTarea } from '$lib/estado/tareasModelo';
-  import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
   import { usarMarcoVentana } from '$lib/shell/marcoVentana';
   const marco = usarMarcoVentana();
   $effect(() => marco.unificar());
-  const CLAVE_INSPECTOR = 'quimera:inspector-proyecto';
-  let inspector = $state(typeof localStorage === 'undefined' || localStorage.getItem(CLAVE_INSPECTOR) !== '0');
-  function alternarInspector() {
-    inspector = !inspector;
-    try { localStorage.setItem(CLAVE_INSPECTOR, inspector ? '1' : '0'); } catch { /* Sin almacenamiento: solo esta sesión. */ }
-  }
 
   const proyecto = $derived(nav.proyecto ? buscarProyecto(nav.proyecto) : null);
   const contextoReal = $derived.by(() => { if (!proyecto) return null; const c = chats.contextos[proyecto.id]; return { repo: proyecto.repo || c?.repo || "", base_commit: proyecto.base_commit || c?.base_commit || "", archivos: c?.archivos_codigo ?? [], pruebas: c?.archivos_pruebas ?? [], test_command: c?.test_command || "" }; });
@@ -75,7 +71,7 @@
       {@render controlProyectos?.()}
       {#if tarea}<button class="control-vista icono-vista" onclick={() => irProyecto(proyecto.id)} aria-label="Ver el tablero del proyecto" title={proyecto.nombre}><Icono nombre="atras" /></button>
       {:else}<button class="control-vista icono-vista" onclick={() => irSeccion('proyectos')} aria-label="Volver a proyectos" title="Proyectos"><Icono nombre="atras" /></button>{/if}
-      <h2 class="titulo-vista-app" title={tarea?.titulo ?? proyecto.nombre}>{tarea?.titulo ?? proyecto.nombre}</h2>
+      {#if tarea}<h2 class="titulo-vista-app" title={tarea.titulo}>{tarea.titulo}</h2>{/if}
       {#if tarea && estado}<span class="pildora-vista estado-proyecto" class:estado-en-marco={estadoEnMarco}><IconoEstado estado={estado} />{hayCorridaDetenida(tarea) ? 'Detenida' : etiquetas[estado]}</span>{/if}
       <span class="relleno-vista"></span>
       {#if tarea}
@@ -87,22 +83,18 @@
       {:else}
         <div class="segmentado-vista" role="group" aria-label="Vista del proyecto" use:pastilla={nav.pestana === 'codigo'}>
           <button aria-pressed={nav.pestana !== 'codigo'} onclick={() => cambiar('lienzo')}>Tareas</button>
-          <button aria-pressed={nav.pestana === 'codigo'} onclick={() => cambiar('codigo')}>Código</button>
+          <button aria-pressed={nav.pestana === 'codigo'} onclick={() => { if (nav.pestana !== 'codigo') { modoCodigo = 'archivos'; cambiar('codigo'); } }}>Código</button>
         </div>
       {/if}
       <button class="control-vista icono-vista" aria-label="Abrir terminal" title="Abrir terminal" disabled={!contextoReal?.repo} onclick={terminal}><Icono nombre="portatil" /></button>
-      {#if !tarea && nav.pestana !== 'codigo'}
-        <button class="control-vista icono-vista" aria-pressed={inspector} aria-label={inspector ? 'Ocultar notas y pendientes' : 'Mostrar notas y pendientes'} title="Notas y pendientes" onclick={alternarInspector}><Icono nombre="notas" /></button>
-        <button class="control-vista icono-vista primaria-vista" title="Nueva tarea (⌘N)" aria-label="Nueva tarea" onclick={() => (modalTarea = true)}><Icono nombre="mas" /></button>
-      {/if}
       {#if marco.activo}{@render marco.controles()?.()}{/if}
     </header>
     {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
     {#if tarea}<div hidden={nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto">
     <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'}>
-    {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo código…" />{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} />{:catch}<EstadoVacio tipo="error" titulo="No se pudo abrir el inspector." />{/await}{/key}
-    {:else if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} repo={contextoReal?.repo ?? ''} {inspector} />{/key}
+    {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo código…" />{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} modoInicial={modoCodigo} />{:catch}<EstadoVacio tipo="error" titulo="No se pudo abrir el inspector." />{/await}{/key}
+    {:else if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} repo={contextoReal?.repo ?? ''} {nuevaTarea} {verCambios} />{/key}
     {:else if nav.pestana === 'chat'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}><ChatTarea /></div>
     {:else if nav.pestana === 'fases'}<div class="contenido-pestana" in:suave={{ soloOpacidad:true }}><PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo fases…" />{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} seguirNavegacion />{:catch}<EstadoVacio tipo="error" titulo="No se pudieron abrir las fases." />{/await}</div></div>
     {:else if nav.pestana === 'diff'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}>{#key tarea.id}{#await import('./DiffTarea.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo cambios…" />{:then modulo}<modulo.default objetivo={tarea} />{:catch}<EstadoVacio tipo="error" titulo="No se pudieron abrir los cambios." />{/await}{/key}</div>
@@ -115,18 +107,10 @@
       </details>
     {/if}
     </div>
-    {#if !tarea && nav.pestana !== 'codigo'}
-      {@const lista = tareasVisibles().filter((t) => t.proyecto.id === proyecto.id)}
-      {@const git = gitProyecto[proyecto.id]}
-      {@const necesitan = lista.filter((t) => t.estado === 'necesita').length}
-      <footer class="barra-estado">
-        <span>{lista.length} {lista.length === 1 ? 'tarea' : 'tareas'}</span>
-        {#if necesitan}<span class="atn">{necesitan} te {necesitan === 1 ? 'necesita' : 'necesitan'}</span>{/if}
-        {#if git}<span class="git" title={`${git.cambios} cambios sin guardar · ${git.adelante} por subir · ${git.atras} por bajar`}><Icono nombre="nodo" />{git.rama}{#if git.cambios} · {git.cambios} cambios{/if}{#if git.adelante} ↑{git.adelante}{/if}{#if git.atras} ↓{git.atras}{/if}</span>{/if}
-      </footer>
-    {/if}
   </section>
-  <NuevaTarea abierto={modalTarea} proyectoInicial={proyecto.id} alCerrar={() => (modalTarea = false)} />
+  {#if criterioNueva !== null}
+    <NuevaTarea abierto proyectoInicial={proyecto.id} criterioInicial={criterioNueva} alCerrar={() => (criterioNueva = null)} />
+  {/if}
 {:else}
   <EstadoVacio icono="maletin" titulo="Este proyecto ya no está disponible" detalle="Puede que se haya eliminado o que todavía no termine de cargar."><button class="b" onclick={() => irSeccion('proyectos')}>Volver a proyectos</button></EstadoVacio>
 {/if}
@@ -136,10 +120,6 @@
   .estado-proyecto :global(.estado) { width:12px; height:12px; }
   .estado-en-marco { display:none; }
   .pestanas { display:flex; gap:2px; min-width:0; }
-  .barra-estado { flex:none; display:flex; align-items:center; gap:14px; min-height:24px; padding:0 30px 0 12px; border-top:1px solid var(--borde-vista); color:var(--txt3); font-size:var(--f-etiqueta); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; }
-  .barra-estado .atn { color:var(--atn); }
-  .barra-estado .git { display:inline-flex; align-items:center; gap:4px; margin-left:auto; font-family:var(--mono); overflow:hidden; text-overflow:ellipsis; }
-  .barra-estado :global(.ic) { width:11px; height:11px; }
   .cuerpo-proyecto { display:flex; flex:1; min-height:0; min-width:0; }
   .fases-ventana { flex:none; max-width:22rem; overflow:auto; border-left:1px solid var(--borde-vista); background:var(--lateral-vista); }
   .fases-ventana[open] { width:20rem; }

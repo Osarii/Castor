@@ -170,10 +170,15 @@ export function restaurarTrabajo() {
   }
   enfocarVisible();
 }
-alNavegarTarea((proyecto, tarea, origen) => {
+alNavegarTarea((proyecto, tarea, origen, pestana) => {
   const abierta = escritorio.trabajos.find(v => v.navegacion.nav.proyecto === proyecto && v.navegacion.nav.tarea === tarea);
   const fuente = escritorio.trabajos.find(v => v.navegacion.nav === origen);
-  if (abierta) { mostrarVentana(abierta.id); return abierta !== fuente; }
+  if (abierta) {
+    mostrarVentana(abierta.id);
+    if (abierta === fuente) return false;
+    if (pestana && abierta.navegacion.nav.pestana !== pestana) abierta.navegacion.irPestana(pestana);
+    return true;
+  }
   if (fuente) mostrarVentana(fuente.id);
   return false;
 });

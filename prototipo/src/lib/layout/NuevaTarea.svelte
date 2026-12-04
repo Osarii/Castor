@@ -151,11 +151,15 @@
         {#if !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" placeholder="/Users/tu-usuario/proyectos/mi-app" disabled={ocupado} /><button type="button" onclick={elegirCarpeta} disabled={ocupado}>Elegir…</button></span><small class="ayuda">Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.</small></label>{/if}
         {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" onclick={prepararCarpeta} disabled={ocupado || preparando}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
         {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
+        {#snippet campoCriterio()}
+          <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
+        {/snippet}
+        {#if criterioInicial}{@render campoCriterio()}{/if}
         <details use:plegable><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede crear y modificar archivos en todo el proyecto. Se protegen Git, secretos, enlaces y rutas externas.</p>
             <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado} compacto />
-            <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
+            {#if !criterioInicial}{@render campoCriterio()}{/if}
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
             <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="Vacío: todo el proyecto. Para restringir: src/**, un patrón por línea" disabled={ocupado}></textarea></label>
             <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={ocupado}></textarea></label>

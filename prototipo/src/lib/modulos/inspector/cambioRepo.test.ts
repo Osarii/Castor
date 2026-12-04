@@ -5,14 +5,13 @@ test('cambiar carpeta borra selección e invalida una lectura pendiente de la an
   const fuente = await Bun.file(new URL('./Inspector.svelte', import.meta.url)).text();
   const script = fuente.split('<script lang="ts">')[1].split('</script>')[0]
     .replace(/^  import .*;$/gm, '')
-    .replace("let { repo }: { repo: string } = $props();", "let repo = '/A';")
     .replace(/\$state(?:<[^;]+?>)?\(/g, 'estado(');
   const efectos: (() => void)[] = [];
   let resolver!: (texto: string) => void;
-  const crear = new Function('estado', '$effect', 'untrack', 'contenido', 'diferencias', 'cambios',
+  const crear = new Function('$props', 'estado', '$effect', 'untrack', 'contenido', 'diferencias', 'cambios',
     new Bun.Transpiler({ loader: 'ts' }).transformSync(`${script}
       return { elegir, cambiarRepo(r: string) { repo = r; }, estado: () => ({ ruta, texto, error, cargando, lista }) };`));
-  const inspector = crear((v: unknown) => v, (e: () => void) => efectos.push(e), (f: () => void) => f(),
+  const inspector = crear(() => ({ repo: '/A' }), (v: unknown) => v, (e: () => void) => efectos.push(e), (f: () => void) => f(),
     () => new Promise<string>(r => { resolver = r; }), async () => [], async () => []);
   expect(fuente).toContain('rutaActiva={ruta}');
   expect(fuente).toContain("aria-current={c.ruta === ruta ? 'true' : undefined}");

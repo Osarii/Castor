@@ -45,6 +45,20 @@ test('la fase solicitada pertenece a su ventana y se cancela al navegar', async 
   expect(a.nav.fase).toBeNull();
 });
 
+test('la carga inicial no abre un proyecto después de regresar a la vista principal', async () => {
+  const { crearNavegacion, enEntradaInicial } = await import('./navegacion.svelte');
+  const n = crearNavegacion();
+  expect(enEntradaInicial(n)).toBe(true);
+  n.irProyecto('roble');
+  n.irSeccion('proyectos');
+  const abrirAlCargar = () => { if (enEntradaInicial(n)) n.irProyecto('roble'); };
+  abrirAlCargar();
+  expect(n.nav.proyecto).toBeNull();
+  n.retroceder();
+  n.retroceder();
+  expect(enEntradaInicial(n)).toBe(false);
+});
+
 test('Atrás y Adelante restauran la pestaña y el proyecto', () => {
   irSeccion('proyectos');
   irProyecto('proyecto-1', 'chat');

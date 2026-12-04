@@ -3,7 +3,8 @@
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount, untrack } from 'svelte';
-  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder, irSeccion } from '$lib/estado';
+  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, retroceder, irSeccion } from '$lib/estado';
+  import { enEntradaInicial, navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import { supabase } from '$lib/supabase';
   import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio, invalidarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
   import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
@@ -35,9 +36,6 @@
   // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
   const enTauri = esEntornoTauri();
 
-  let entradaElegida = false;
-
-
   $effect(() => {
     const usuario = authFde.usuario;
     let vigente = true;
@@ -49,17 +47,16 @@
       avisos.lista = []; avisos.bannerActivo = null; avisos.cargado = false; avisos.error = null;
       dispositivos.codigoQr = null; dispositivos.recienVinculado = null; dispositivos.segundosRestantes = 0;
       dispositivos.lista = dispositivos.lista.filter(d => d.sistema !== 'movil');
-      entradaElegida = false;
       if (usuario) {
         void (async () => {
           await cargarProyectos();
           if (!vigente || authFde.usuario !== usuario) return;
           await cargarTareas();
           if (!vigente || authFde.usuario !== usuario) return;
-          if (!entradaElegida && nav.seccion === 'proyectos' && !nav.proyecto) {
-            const primeras = tareasVisibles().find(t => t.estado === 'necesita');
-            if (primeras) irProyecto(primeras.proyecto.id);
-            entradaElegida = true;
+          // La carga inicial puede terminar después de que el usuario ya regresó a Proyectos.
+          if (escritorio.activa === 'principal' && enEntradaInicial(navegacionPrincipal)) {
+            const primera = tareasVisibles().find(t => t.estado === 'necesita');
+            if (primera) navegacionPrincipal.irProyecto(primera.proyecto.id);
           }
         })();
         void cargarReuniones();

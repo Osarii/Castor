@@ -58,6 +58,18 @@ test('abrir una ventana vacía enfoca su lista y elegir tarea conserva esa venta
   expect(escritorio.aviso).toContain('4 ventanas');
 });
 
+test('revisar una tarea que ya está abierta selecciona Fases en su ventana', () => {
+  navegacionPrincipal.irProyecto('roble');
+  abrirTrabajo('roble', 'revisar');
+  const destino = escritorio.trabajos[1];
+  expect(destino.navegacion.nav.pestana).toBe('chat');
+  navegacionPrincipal.irTarea('roble', 'revisar', 'fases');
+  expect(escritorio.activa).toBe(destino.id);
+  expect(destino.navegacion.nav.pestana).toBe('fases');
+  expect(navegacionPrincipal.nav.tarea).toBeNull();
+  expect(escritorio.trabajos).toHaveLength(2);
+});
+
 test('solo abrir, cerrar, minimizar y restaurar solicitan mosaico, tanto trabajo como paneles', () => {
   let revision = escritorio.organizar;
   abrirPanel('tablero'); expect(escritorio.organizar).toBe(++revision);

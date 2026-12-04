@@ -6,8 +6,9 @@
   import { contenido, diferencias, cambios, type Cambio } from './servicio';
   import { etiquetaEstadoGit } from './estadoGit';
   import type { LineaDiff } from '$lib/servicios/vistaCambios';
-  let { repo }: { repo: string } = $props();
-  let modo = $state<'archivos' | 'cambios'>('archivos');
+  type Modo = 'archivos' | 'cambios';
+  let { repo, modoInicial = 'archivos' }: { repo: string; modoInicial?: Modo } = $props();
+  let modo = $state(untrack(() => modoInicial));
   let ruta = $state(''), texto = $state(''), error = $state('');
   let cargando = $state(false), indice = $state(false), revision = $state(0);
   let lineas = $state<LineaDiff[]>([]);
@@ -42,7 +43,7 @@
   function limpiar() { versionLectura++; ruta = ''; texto = ''; lineas = []; error = ''; cargando = false; }
   function cambiar(valor: typeof modo) { limpiar(); modo = valor; }
 </script>
-<section transition:suave|global={{ soloOpacidad:true }} class="inspector" aria-label="Inspector de código">
+<section class="inspector" aria-label="Inspector de código">
   {#if !repo}
     <div class="vacio" role="status">
       <strong>Este proyecto todavía no tiene carpeta local</strong>
@@ -65,7 +66,7 @@
         {:else}
           <label><input type="checkbox" checked={indice} onchange={e => { indice = e.currentTarget.checked; if (ruta) void elegir(ruta, lista.find(c => c.ruta === ruta)?.aviso ?? null); }} /> Ver cambios preparados (índice Git)</label>
           {#if leyendoCambios}<p role="status">Leyendo cambios…</p>{/if}
-          {#if errorCambios}<p transition:suave|global role="alert">{errorCambios}</p>{/if}
+          {#if errorCambios}<p in:suave role="alert">{errorCambios}</p>{/if}
           {#each lista as c (c.ruta)}
             <button class="cambio" aria-current={c.ruta === ruta ? 'true' : undefined} onclick={() => elegir(c.ruta, c.aviso)}>
               <span>{c.ruta}</span>
@@ -78,7 +79,7 @@
       <div class="lectura" class:archivo={ruta && modo === 'archivos' && !cargando && !error} aria-busy={cargando}>
         {#if !ruta}<p>Selecciona un archivo para ver su contenido o sus cambios.</p>
         {:else if modo === 'archivos' || cargando || error}<h2>{ruta}</h2>{/if}
-        {#if cargando}<p role="status">Leyendo archivo…</p>{:else if error}<p transition:suave|global role="alert">{error}</p>
+        {#if cargando}<p role="status">Leyendo archivo…</p>{:else if error}<p in:suave role="alert">{error}</p>
         {:else if ruta && modo === 'archivos'}<textarea readonly value={texto} spellcheck="false" aria-label={`Contenido de ${ruta}`}></textarea>
         {:else if ruta}{#key `${ruta}:${indice}`}<DiffPrompt {lineas} titulo={`Cambios de ${ruta} · ${indice ? 'Índice' : 'Proyecto'}`} />{/key}{#if !lineas.some(l => l.tipo !== 'igual')}<p>No hay diferencias de contenido respecto a HEAD.</p>{/if}{/if}
       </div>

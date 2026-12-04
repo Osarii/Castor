@@ -72,10 +72,10 @@
       </summary>
       {@render detalle(estado)}
     </details>
-    {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+    {#if error}<p in:suave role="alert">{error}</p>{/if}
   </section>
 {:else if error}
-  <p transition:suave|global role="alert">No se pudo leer la preparación: {error}</p>
+  <p in:suave role="alert">No se pudo leer la preparación: {error}</p>
 {/if}
 
 <style>

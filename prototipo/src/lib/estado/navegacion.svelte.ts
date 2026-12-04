@@ -67,15 +67,15 @@ export function crearNavegacion() {
     nav.menuMovil = false;
   }
 
-  function irTarea(proyectoId: string, tareaId: string, pestana: PestanaProyecto = 'chat') {
-    if (alIrTarea?.(proyectoId, tareaId, nav)) return;
+  function irTarea(proyectoId: string, tareaId: string, pestana?: PestanaProyecto) {
+    if (alIrTarea?.(proyectoId, tareaId, nav, pestana)) return;
     registrar();
     nav.fase = null;
     nav.seccion = 'proyectos';
     nav.proyecto = proyectoId;
     nav.abierto = proyectoId;
-    nav.pestana = pestana;
-    nav.pantalla = pestana === 'diseno' ? 'design' : pestana === 'chat' ? 'chat' : 'lienzo';
+    nav.pestana = pestana ?? 'chat';
+    nav.pantalla = nav.pestana === 'diseno' ? 'design' : nav.pestana === 'chat' ? 'chat' : 'lienzo';
     nav.menuMovil = false;
     nav.tarea = tareaId;
   }
@@ -121,6 +121,9 @@ export function crearNavegacion() {
 export type Navegacion = ReturnType<typeof crearNavegacion>;
 export type EstadoNavegacion = Navegacion['nav'];
 export const navegacionPrincipal = crearNavegacion();
+export function enEntradaInicial({ nav, historial }: Navegacion) {
+  return !historial.atras && !historial.adelante && nav.seccion === 'proyectos' && !nav.proyecto;
+}
 const foco = $state({ navegacion: navegacionPrincipal });
 export function enfocarNavegacion(navegacion: Navegacion) { foco.navegacion = navegacion; }
 const CLAVE_CONTEXTO = Symbol('navegacion-ventana');
@@ -134,7 +137,7 @@ export const nav = new Proxy(navegacionPrincipal.nav, {
 export const historial = new Proxy(navegacionPrincipal.historial, { get: (_, key) => Reflect.get(foco.navegacion.historial, key) });
 let alActivar: ((origen: EstadoNavegacion) => void) | undefined;
 export function alActivarNavegacion(accion: typeof alActivar) { alActivar = accion; }
-let alIrTarea: ((proyecto: string, tarea: string, origen: EstadoNavegacion) => boolean) | undefined;
+let alIrTarea: ((proyecto: string, tarea: string, origen: EstadoNavegacion, pestana?: PestanaProyecto) => boolean) | undefined;
 export function alNavegarTarea(accion: typeof alIrTarea) { alIrTarea = accion; }
 export const alternarMenuMovil: Navegacion["alternarMenuMovil"] = (...args) => foco.navegacion.alternarMenuMovil(...args);
 export const cerrarMenuMovil: Navegacion["cerrarMenuMovil"] = (...args) => foco.navegacion.cerrarMenuMovil(...args);
