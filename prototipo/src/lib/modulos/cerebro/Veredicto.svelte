@@ -86,8 +86,8 @@
 </section>
 
 <style>
-  .veredicto { padding: 1rem; background: var(--campo); border: 1px solid var(--linea2); border-radius: var(--r-panel); overflow-wrap: anywhere; color: var(--txt); font-size: var(--f-sec); min-width:0; }
-  header { display:grid;gap:.35rem;margin-bottom:1rem; }
+  .veredicto { padding: 6px 0; border-block: 1px solid var(--linea); overflow-wrap: anywhere; color: var(--txt); font-size: var(--f-sec); min-width:0; }
+  header { display:grid;gap:3px;margin-bottom:6px; }
   header p { color:var(--txt2);margin:0; }
   header[data-nivel='rompe'] h3 { color:var(--rojo); }
   header[data-nivel='revisar'] h3 { color:var(--atn); }
@@ -99,17 +99,18 @@
   dt { color:var(--txt2);margin-top:.5rem; }
   dd { margin:0;min-width:0; }
   code { font-family: var(--mono); font-size: inherit; overflow-wrap: anywhere; }
-  details { border-top: 1px solid var(--linea); padding: .75rem 0; }
-  summary { cursor: pointer; min-height: 2.75rem;align-content:center; }
+  details { border-top: 1px solid var(--linea); padding: 2px 0; }
+  summary { cursor: pointer; min-height: var(--h-control);align-content:center; }
   summary:hover { color:var(--pri-t); }
-  .sin-hallazgos { padding:.75rem;background:var(--panel);border-radius:var(--r-control); }
+  .sin-hallazgos { color:var(--txt2); }
   label { display: flex; align-items: flex-start; gap: .5rem; line-height: 1.5; margin: .75rem 0; }
   input { margin-top: .25rem; accent-color: var(--pri); }
-  button { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--linea2); border-radius: var(--r-control); background: var(--panel); color: var(--txt); cursor: pointer; font: inherit;max-width:100%;overflow-wrap:anywhere; }
+  button { min-height: var(--h-control); padding: 4px 8px; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--panel); color: var(--txt); cursor: pointer; font: inherit;max-width:100%;overflow-wrap:anywhere; }
   button:hover:not(:disabled) { background: var(--hover); }
   button:active:not(:disabled) { border-color:var(--txt); }
   .principal, .principal:hover { background: var(--pri); color: var(--sobre-pri); border-color: var(--pri); }
   .error { color: var(--rojo); }
   button:disabled { opacity: .5; cursor: default; }
   button:focus-visible, input:focus-visible, summary:focus-visible, h3:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 3px; }
+  @media (any-pointer:coarse) { button, summary, label { min-height:44px; } }
 </style>

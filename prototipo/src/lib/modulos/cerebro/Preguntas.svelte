@@ -69,7 +69,7 @@
 </section>
 
 <style>
-  form { padding-block:1rem;border-top:1px solid var(--linea); }
+  form { padding-block:6px;border-top:1px solid var(--linea); }
   .pregunta { white-space:pre-wrap; }
   textarea { resize:vertical; }
 </style>

@@ -350,9 +350,9 @@
 
 <style>
   .actividad-vivo {
-    margin-top: 8px;
+    margin-top: 4px;
     display: grid;
-    gap: 10px;
+    gap: 4px;
   }
 
   .vivo-cab {
@@ -451,12 +451,10 @@
   .traza-fase {
     min-width: 0;
     color: var(--txt);
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-control);
+    border-block: 1px solid var(--linea);
   }
 
-  summary { cursor: pointer; padding: 10px 12px; }
+  summary { cursor:pointer; padding:2px 6px; min-height:36px; align-content:center; }
   summary:focus-visible { outline: 2px solid var(--focus-line); outline-offset: -2px; }
   .fase-fila {
     display: inline-grid;
@@ -468,7 +466,7 @@
   }
   .tiempo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .barra { flex: 1 1 2rem; height: 8px; border-radius: var(--r-capsula); background: var(--linea2); }
-  .barra.medida { background: var(--pri); }
+  .barra.medida { background:var(--tinte-vista, var(--txt3)); }
   .agentes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .tiempo, .agentes, .llamadas { color: var(--txt2); font-size: var(--f-sec); }
   .llamadas { border-top: 1px solid var(--linea); padding: 10px 12px; }
@@ -495,6 +493,7 @@
     align-items: start;
   }
 
+  @media (any-pointer:coarse) { summary, .btn-reintentar { min-height:44px; } }
   @media (max-width: 720px) {
     .vivo-panel-cambios {
       grid-template-columns: 1fr;

@@ -80,7 +80,7 @@
   h4 { margin-bottom:.75rem; }
   button { text-align:start; }
   button[aria-pressed=true] { background:var(--hover);color:var(--pri-t); }
-  .columnas { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1.25rem; }
+  .columnas { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:12px; }
   .columnas > div { min-width:0; }
   li { margin-bottom:.375rem; }
   .arbol { max-height:22rem;overflow:auto;scrollbar-color:var(--linea2) var(--campo); }

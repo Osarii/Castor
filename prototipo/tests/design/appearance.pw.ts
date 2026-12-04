@@ -47,6 +47,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`Deska board ${theme}: quick views and accessible card actions`, async ({ page }, info) => {
     await prepare(page, theme);
     const cards = page.getByRole('region', { name: 'Tareas por estado' }).locator('li > button.fila');
+    const switcher = page.getByLabel('Vistas de tareas', { exact: true });
+    await switcher.click();
     const views = page.getByRole('group', { name: 'Vistas del tablero' });
     const active = views.getByRole('button', { name: 'Activas', exact: true });
     await active.focus();
@@ -59,6 +61,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(cards).toContainText('Organizar la documentación');
     await views.getByRole('button', { name: 'Todas', exact: true }).click();
     await expect(cards).toHaveCount(4);
+    await page.keyboard.press('Escape');
+    await expect(switcher).toBeFocused();
     const actions = page.getByRole('button', { name: 'Acciones de Validar la nueva portada', exact: true });
     await actions.focus();
     await page.keyboard.press('Enter');

@@ -55,7 +55,7 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
     const css = getComputedStyle(host);
     const color = (n: string) => css.getPropertyValue(n).trim();
     term.options.fontSize = Math.round(parseFloat(css.fontSize));
-    term.options.theme = { background: color('--panel'), foreground: color('--txt'), cursor: color('--pri'), selectionBackground: color('--sel'), black: color('--fondo'), red: color('--pri-t'), brightRed: color('--pri-t') };
+    term.options.theme = { background: css.backgroundColor, foreground: color('--txt'), cursor: color('--txt'), selectionBackground: color('--sel'), black: color('--fondo'), red: color('--pri-t'), brightRed: color('--pri-t') };
     medir();
   };
   tema();

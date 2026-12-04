@@ -1,5 +1,4 @@
 <script lang="ts">
-  import CabeceraPanel from '$lib/ui/CabeceraPanel.svelte';
   import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import '$lib/ui/paginaPanel.css';
@@ -308,14 +307,15 @@
   }
 </script>
 
-<div class="modulo-persistente pagina-panel">
+<div class="modulo-persistente pagina-panel vista-escritorio" class:integrado={seguirNavegacion}>
   {#if !seguirNavegacion}
-    <CabeceraPanel titulo="Trabajo persistente" detalle={trabajoTitulo ? `En contexto: ${trabajoTitulo}` : undefined} icono="maletin" pagina>
-      {#snippet acciones()}
-        {#if alCerrar}<button type="button" class="b fantasma" onclick={alCerrar}><Icono nombre="atras" />Volver al trabajo</button>{/if}
-        {#if !objetivoId}<button type="button" class="b primario" disabled={ocupado} onclick={() => (modalCrear = true)}><Icono nombre="mas" />Nuevo objetivo</button>{/if}
-      {/snippet}
-    </CabeceraPanel>
+    <header class="barra-vista-app">
+      {#if alCerrar}<button type="button" class="control-vista icono-vista" title="Volver al trabajo" aria-label="Volver al trabajo" onclick={alCerrar}><Icono nombre="atras" /></button>{/if}
+      <h2 class="titulo-vista-app" title={trabajoTitulo}>Trabajo persistente</h2>
+      <span class="relleno-vista"></span>
+      <FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
+      {#if !objetivoId}<button type="button" class="control-vista icono-vista primaria-vista" title="Nuevo objetivo" aria-label="Nuevo objetivo" disabled={ocupado} onclick={() => (modalCrear = true)}><Icono nombre="mas" /></button>{/if}
+    </header>
   {/if}
   {#if !seguirNavegacion && objetivosRequierenOperador.length > 0}
     <div class="banner-operador">
@@ -344,9 +344,6 @@
     </EstadoVacio>
   {/if}
 
-  {#if !seguirNavegacion}
-    <FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
-  {/if}
   {#if cargando && !objetivosDelProyecto.length}
     <EstadoVacio tipo="cargando" titulo="Cargando objetivos persistentes…" />
   {:else if objetivosDelProyecto.length === 0 && objetivoId}
@@ -457,15 +454,22 @@
 {/if}
 
 <style>
-  .modulo-persistente { display:grid; align-content:start; gap:var(--s4); container:objetivos / inline-size; }
+  .modulo-persistente { display:grid; align-content:start; gap:8px; container:objetivos / inline-size; padding-block-end:calc(8px + var(--reserva-launchpad, 0px)); }
+  .modulo-persistente.integrado { padding-block-end:0; }
+  .barra-vista-app .titulo-vista-app { flex:none; max-width:30%; }
   .banner-operador { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); padding:var(--s3); border-radius:var(--r-md); background:var(--atnf); color:var(--atn); }
   .banner-operador > div { flex:1 1 16rem; min-width:0; }
   p { color:var(--txt2); margin:var(--s1) 0; max-width:70ch; }
   pre { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
   .btn-cerrar-alerta { margin-left:auto; color:inherit; }
-  .panel-contenido { display:grid; grid-template-columns:minmax(13rem, 27%) minmax(0,1fr); gap:var(--s4); align-items:start; }
+  .panel-contenido { display:grid; grid-template-columns:minmax(13rem, 27%) minmax(0,1fr); gap:10px; align-items:start; }
   .panel-contenido.solo-detalle { grid-template-columns:minmax(0,1fr); }
-  .herramientas-objetivo { padding:var(--s2) 0; border-block:1px solid var(--linea); }
-  .herramientas-objetivo summary { font-weight:650; padding:var(--s2); }
-  @container objetivos (max-width:680px) { .panel-contenido { grid-template-columns:minmax(0,1fr); } }
+  .herramientas-objetivo { border-block:1px solid var(--linea); }
+  .herramientas-objetivo summary { font-weight:650; padding-inline:8px; min-height:32px; align-content:center; }
+  @media (any-pointer:coarse) { .herramientas-objetivo summary { min-height:44px; } }
+  @container objetivos (max-width:520px) {
+    .panel-contenido { grid-template-columns:minmax(0,1fr); }
+    .barra-vista-app .titulo-vista-app { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .barra-vista-app .relleno-vista { display:none; }
+  }
 </style>

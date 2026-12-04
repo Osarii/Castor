@@ -36,7 +36,7 @@ export function modalNativo(nodo: HTMLDialogElement) {
 }
 
 /** Conserva details/summary nativos y su foco; solo retiene el contenido durante la salida. */
-export function plegable(nodo: HTMLDetailsElement) {
+export function plegable(nodo: HTMLDetailsElement, opciones?: { popover?: boolean }) {
   let animaciones: Animation[] = [];
   let restaurar: (() => void)[] = [];
   let destino = nodo.open;
@@ -87,7 +87,39 @@ export function plegable(nodo: HTMLDetailsElement) {
     nodo.open = abrir;
     cancelar();
   }
+  function cerrar() {
+    cancelar();
+    destino = false;
+    nodo.open = false;
+  }
+  function pulsarFuera(evento: PointerEvent) {
+    if (nodo.open && !evento.composedPath().includes(nodo)) cerrar();
+  }
+  function perderFoco(evento: FocusEvent) {
+    if (nodo.open && evento.relatedTarget instanceof Node && !nodo.contains(evento.relatedTarget)) cerrar();
+  }
+  function escapar(evento: KeyboardEvent) {
+    if (evento.key !== 'Escape' || !nodo.open) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    nodo.querySelector('summary')?.focus();
+    cerrar();
+  }
   nodo.addEventListener('click', alternar);
   nodo.addEventListener('toggle', sincronizar);
-  return { destroy() { cancelar(); nodo.removeEventListener('click', alternar); nodo.removeEventListener('toggle', sincronizar); } };
+  if (opciones?.popover) {
+    window.addEventListener('pointerdown', pulsarFuera, true);
+    nodo.addEventListener('focusout', perderFoco);
+    nodo.addEventListener('keydown', escapar);
+  }
+  return { destroy() {
+    cancelar();
+    nodo.removeEventListener('click', alternar);
+    nodo.removeEventListener('toggle', sincronizar);
+    if (opciones?.popover) {
+      window.removeEventListener('pointerdown', pulsarFuera, true);
+      nodo.removeEventListener('focusout', perderFoco);
+      nodo.removeEventListener('keydown', escapar);
+    }
+  } };
 }

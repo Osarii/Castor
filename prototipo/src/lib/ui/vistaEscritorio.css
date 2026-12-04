@@ -1,0 +1,146 @@
+.vista-escritorio {
+  --tinte-vista: #a9c3e8;
+  --marca-vista: #8c0e03;
+  --superficie-vista: color-mix(in srgb, var(--panel) 74%, var(--fondo-par-noche));
+  --lateral-vista: color-mix(in srgb, var(--superficie-vista) 96%, var(--tinte-vista));
+  --hover-vista: color-mix(in srgb, var(--superficie-vista) 89%, var(--tinte-vista));
+  --borde-vista: color-mix(in srgb, var(--linea2) 42%, transparent);
+  min-width: 0;
+  min-height: 0;
+  background: var(--superficie-vista);
+  color: var(--txt);
+}
+
+.vista-escritorio .barra-vista-app {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--borde-vista);
+  background: var(--lateral-vista);
+}
+
+.vista-escritorio .titulo-vista-app {
+  min-width: 0;
+  margin: 0;
+  color: var(--txt);
+  font-size: var(--f-base);
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vista-escritorio .relleno-vista { flex: 1; }
+.vista-escritorio .control-vista {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--txt2);
+  white-space: nowrap;
+  font-size: var(--f-sec);
+}
+.vista-escritorio select.control-vista {
+  display: block;
+  min-width: 0;
+  padding-inline-end: 27px;
+  border: 1px solid var(--borde-vista);
+  background-color: var(--superficie-vista);
+  text-overflow: ellipsis;
+}
+.vista-escritorio .icono-vista { width: 32px; padding: 0; }
+.vista-escritorio :is(.control-vista, .fila-vista) .ic { width: 15px; height: 15px; }
+.vista-escritorio :is(.control-vista, .fila-vista) {
+  transition: background-color var(--t-rapido) var(--e-out), color var(--t-rapido) var(--e-out);
+}
+:root:root .vista-escritorio button:is(.control-vista,.fila-vista) {
+  transition: background-color var(--t-rapido) var(--e-out), color var(--t-rapido) var(--e-out);
+}
+.vista-escritorio :is(.control-vista, .fila-vista):hover:not(:disabled) {
+  background-color: var(--hover-vista);
+  color: var(--txt);
+}
+.vista-escritorio :is(.control-vista, .fila-vista):is([aria-current], [aria-pressed='true'], [aria-selected='true'], .activa-vista) {
+  background-color: var(--hover-vista);
+  color: var(--txt);
+  box-shadow: inset 2px 0 var(--marca-vista);
+}
+.vista-escritorio :is(.control-vista, .b).primaria-vista {
+  background: var(--marca-vista);
+  color: #fff;
+}
+.vista-escritorio :is(.control-vista, .b).primaria-vista:hover:not(:disabled) { background: #a71d13; }
+.vista-escritorio .pildora-vista {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 1px 7px;
+  border-radius: var(--r-boton);
+  background: var(--hover-vista);
+  color: var(--txt2);
+  font-size: var(--f-etiqueta);
+  font-variant-numeric: tabular-nums;
+}
+.vista-escritorio .desplazable-vista {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 4px calc(var(--reserva-launchpad, 0px) + 8px);
+  padding-block-end: calc(var(--reserva-launchpad, 0px) + 8px);
+}
+.vista-escritorio .estado-panel {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--f-sec);
+}
+.vista-escritorio .estado-panel strong { font-size: inherit; font-weight: 600; }
+.vista-escritorio .estado-panel p { display: inline; margin: 0 0 0 5px; }
+.vista-escritorio .estado-panel .simbolo { padding-top: 0; }
+.vista-escritorio .estado-panel .simbolo .ic { width: 14px; height: 14px; }
+.vista-escritorio .popover-vista { position: relative; flex: none; }
+.vista-escritorio .popover-vista summary { list-style: none; cursor: pointer; }
+.vista-escritorio .popover-vista summary::-webkit-details-marker { display: none; }
+.vista-escritorio .contenido-popover-vista {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: calc(100% + 5px);
+  inset-inline-end: 0;
+  width: min(20rem, calc(100cqw - 24px));
+  max-height: min(50vh, 20rem);
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--linea2);
+  border-radius: var(--r-panel);
+  background: var(--lateral-vista);
+  box-shadow: var(--sombra-menu);
+  color: var(--txt2);
+  font-size: var(--f-sec);
+  overflow-wrap: anywhere;
+}
+.vista-escritorio .contenido-popover-vista p { margin: 0; }
+.vista-escritorio .contenido-popover-vista p + p { margin-top: 8px; }
+@supports (backdrop-filter: blur(12px)) {
+  :root:not([data-solido]):not(.solido) .vista-escritorio .contenido-popover-vista {
+    background: color-mix(in srgb, var(--lateral-vista) 93%, transparent);
+    backdrop-filter: blur(12px);
+  }
+}
+.vista-escritorio :is(.control-vista, .fila-vista):focus-visible { outline-offset: -2px; }
+@media (any-pointer: coarse) {
+  .vista-escritorio .barra-vista-app { min-height: 50px; }
+  .vista-escritorio :is(.control-vista, .fila-vista) { min-height: 44px; }
+  .vista-escritorio .icono-vista { width: 44px; }
+}

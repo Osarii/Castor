@@ -6,8 +6,7 @@
     } = $props();
 </script>
 
-<fieldset class="gasto">
-  <legend>Presupuesto estimado</legend>
+<fieldset class="gasto" aria-label="Presupuesto estimado">
   <label class="opcion"><input type="checkbox" bind:checked={activo} />Limitar presupuesto estimado en USD (solo Claude)</label>
   {#if activo}
     <p>Al activar este control, las misiones con Codex o Gravity se pausan antes de llamar a cualquier proveedor. Cada invocación de Claude reserva su importe completo; no se devuelve aunque falle o use menos. La última reserva se reduce al saldo disponible. El día se renueva a las 00:00 UTC.</p>
@@ -20,13 +19,12 @@
 </fieldset>
 
 <style>
-  .gasto { display:grid;gap:var(--s2);min-width:0;margin:0;padding:0;border:0;border-top:1px solid var(--linea); }
-  legend { padding-inline-end: var(--s2); font-weight: 650; }
+  .gasto { display:grid;gap:var(--s2);min-width:0;margin:0;padding:0;border:0; }
   p { margin:0;color:var(--txt2);font-size:var(--f-sec);line-height:1.5;overflow-wrap:anywhere;max-width:72ch; }
   label { display:grid;gap:6px;font-size:var(--f-sec);color:var(--txt2); }
-  .opcion { display:flex;align-items:center;gap:10px;min-height:2.75rem;color:var(--txt); }
+  .opcion { display:flex;align-items:center;gap:10px;min-height:var(--h-control);color:var(--txt); }
   input[type='checkbox'] { flex:none;accent-color:var(--pri); }
-  input[type='text'] { width:100%;box-sizing:border-box;min-width:0;min-height:2.75rem;padding:8px 12px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit; }
+  input[type='text'] { width:100%;box-sizing:border-box;min-width:0;min-height:var(--h-control);padding:8px 12px;border:1px solid var(--linea2);border-radius:var(--r-sm);background:var(--campo);color:var(--txt);font:inherit; }
   input:focus-visible { outline:2px solid var(--focus-line);outline-offset:2px; }
   input:disabled { opacity:.6;cursor:default; }
 </style>

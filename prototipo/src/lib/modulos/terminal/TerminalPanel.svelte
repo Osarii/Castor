@@ -1,6 +1,5 @@
 <script lang="ts">
-  import PaginaPanel from '$lib/ui/PaginaPanel.svelte';
-  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { getContext } from 'svelte';
   import { proyectos, chats, nav } from '$lib/estado';
@@ -8,6 +7,7 @@
   import { gestoHumano, tituloTerminal, type ProveedorTerminal } from './modelo';
   import { crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
   let { visible = true, id = 'terminal' }: { visible?: boolean; id?: string } = $props();
+  const formularioId = $props.id();
   const ventanaVisible = getContext<(() => boolean) | undefined>('quimera:ventana-visible');
   const actual = $derived(terminalesUI.solicitudes.find(s => s.clave === id));
   let proyectoId = $state(nav.proyecto ?? '');
@@ -40,7 +40,7 @@
     actual.titulo = tituloTerminal(actual.solicitud); actual.estado = 'Abriendo'; error = '';
   }
 </script>
-<section class="terminal-panel pagina-panel" aria-label="Terminal integrada">
+<section class="terminal-panel vista-escritorio" aria-label="Terminal integrada">
   {#if actual?.solicitud}
     {#await import('./TerminalSesion.svelte')}
       <EstadoVacio tipo="cargando" titulo="Abriendo terminal…" />
@@ -52,7 +52,12 @@
       </EstadoVacio>
     {/await}
   {:else}
-    <PaginaPanel titulo="Nueva terminal" icono="portatil">
+    <header class="barra-vista-app">
+      <Icono nombre="portatil" /><h2 class="titulo-vista-app">Nueva terminal</h2>
+      <span class="relleno-vista"></span>
+      {#if disponibles.length}<button class="control-vista primaria-vista" type="submit" form={formularioId} disabled={cargando || !proyectoId || (!!proveedor && !cuenta)}>Abrir terminal</button>{/if}
+    </header>
+    <div class="desplazable-vista">
       {#if proyectos.error && !disponibles.length}
         <EstadoVacio tipo="error" titulo="No se pudieron cargar los proyectos" detalle={proyectos.error.mensaje} />
       {:else if !proyectos.cargado && !disponibles.length}
@@ -60,27 +65,25 @@
       {:else if !disponibles.length}
         <EstadoVacio icono="maletin" titulo="Hace falta una carpeta local" detalle="Abre o crea un proyecto con una carpeta local para usar la terminal." />
       {:else}
-        <form onsubmit={iniciar}>
+        <form id={formularioId} onsubmit={iniciar}>
           <label>Proyecto<select bind:value={proyectoId} required><option value="">Selecciona un proyecto</option>{#each disponibles as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}</select></label>
           <label>Proveedor<select bind:value={proveedor}><option value="">Terminal del proyecto</option><option value="codex">Codex</option><option value="claude">Claude</option></select></label>
           {#if proveedor}
             <label>Perfil<select bind:value={cuenta} disabled={cargando} required><option value="">{cargando ? 'Cargando perfiles…' : 'Selecciona un perfil'}</option>{#each cuentas as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}</select></label>
           {/if}
           {#if error}<EstadoVacio tipo="error" titulo={error} />{/if}
-          <BarraAcciones etiqueta="Iniciar sesión">
-            <button class="b primario" type="submit" disabled={cargando || !proyectoId || (!!proveedor && !cuenta)}>Abrir terminal</button>
-          </BarraAcciones>
           <p>Cerrar esta ventana termina su proceso. Minimizar conserva la sesión.</p>
         </form>
       {/if}
-    </PaginaPanel>
+    </div>
   {/if}
 </section>
 
 <style>
-  .terminal-panel { height:100%; min-height:0; }
-  form { display:grid; gap:var(--s3); max-width:32rem; }
-  label { display:grid; gap:var(--s1); font-size:var(--f-sec); color:var(--txt2); }
-  select { width:100%; min-height:var(--h-control-g); background:var(--campo); color:var(--txt); border:1px solid var(--linea2); border-radius:var(--r-control); padding:var(--s2) var(--s3); font-size:var(--f-base); }
+  .terminal-panel { display:flex; flex-direction:column; height:100%; container-type:inline-size; }
+  form { display:grid; gap:var(--s2); max-width:30rem; padding:12px; }
+  label { display:grid; gap:4px; font-size:var(--f-sec); color:var(--txt2); }
+  select { width:100%; min-height:var(--h-control); border-radius:var(--r-sm); }
   p { font-size:var(--f-sec); color:var(--txt2); margin:0; }
+  @media (any-pointer:coarse) { select { min-height:44px; } }
 </style>

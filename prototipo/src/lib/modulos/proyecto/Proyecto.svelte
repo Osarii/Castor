@@ -6,14 +6,13 @@
 
   import { buscarProyecto, chats, tareasUI, tareasVisibles, marcarVista, recordarPestana } from '$lib/estado';
   import IconoEstado from '$lib/shell/IconoEstado.svelte';
-  import CabeceraPanel from '$lib/ui/CabeceraPanel.svelte';
-  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import '$lib/ui/paginaPanel.css';
   import { pestanasProyecto } from '$lib/modulos/registro';
-  import { getContext } from 'svelte';
+  import { getContext, type Snippet } from 'svelte';
   import DisenoVentana from '$lib/shell/DisenoVentana.svelte';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
+  let { controlProyectos }: { controlProyectos?: Snippet } = $props();
   let errorTerminal = $state('');
   async function terminal(e: Event) {
     try { await abrirTerminalHumana(e, { repo: contextoReal?.repo }); errorTerminal = ''; }
@@ -32,6 +31,8 @@
     return { destroy: () => observer.disconnect() };
   }
   import TableroProyecto from './TableroProyecto.svelte';
+  import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
+  let modalTarea = $state(false);
   import ChatTarea from '../chat/ChatTarea.svelte';
   import CorridaDetenida from '../persistente/CorridaDetenida.svelte';
   import { hayCorridaDetenida } from '../persistente/corridaDetenida';
@@ -58,34 +59,32 @@
 
 {#if proyecto}
   {@const estado = tarea ? estadoTarea(tarea) : null}
-  <section class="proyecto-pagina pagina-panel" use:medirPagina>
-    <CabeceraPanel titulo={tarea?.titulo ?? proyecto.nombre} icono="maletin" pagina>
-      {#snippet acciones()}
-        {#if tarea}
-          <button class="b fantasma miga" onclick={() => irProyecto(proyecto.id)} title="Ver el tablero del proyecto">{proyecto.nombre}</button>
-          {#if estado}<span class="pil {estado}" class:estado-en-marco={estadoEnMarco}><IconoEstado estado={estado} />{hayCorridaDetenida(tarea) ? 'Detenida' : etiquetas[estado]}</span>{/if}
-        {/if}
-      {/snippet}
-    </CabeceraPanel>
-    <div class="barra-proyecto">
-      <BarraAcciones etiqueta={tarea ? 'Vistas y herramientas de la tarea' : 'Herramientas del proyecto'}>
-        {#if tarea}
-          <nav class="pestanas" aria-label="Vistas de la tarea">
-            {#each pestanasProyecto as p, i (p.id)}
-              <button type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>
-            {/each}
-          </nav>
-        {/if}
-        {#snippet acciones()}
-          {#if !tarea}<button class="b" onclick={() => cambiar(nav.pestana === 'codigo' ? 'lienzo' : 'codigo')}>{nav.pestana === 'codigo' ? 'Volver al tablero' : 'Código'}</button>{/if}
-          <button class="b" disabled={!contextoReal?.repo} onclick={terminal}>Abrir terminal</button>
-        {/snippet}
-      </BarraAcciones>
-      {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
-    </div>
+  <section class="proyecto-pagina vista-escritorio" use:medirPagina>
+    <header class="barra-vista-app">
+      {@render controlProyectos?.()}
+      {#if tarea}<button class="control-vista icono-vista" onclick={() => irProyecto(proyecto.id)} aria-label="Ver el tablero del proyecto" title={proyecto.nombre}><Icono nombre="atras" /></button>
+      {:else}<button class="control-vista icono-vista" onclick={() => irSeccion('proyectos')} aria-label="Volver a Trabajo" title="Volver a Trabajo"><Icono nombre="atras" /></button>{/if}
+      <h2 class="titulo-vista-app" title={tarea?.titulo ?? proyecto.nombre}>{tarea?.titulo ?? proyecto.nombre}</h2>
+      {#if tarea && estado}<span class="pildora-vista estado-proyecto" class:estado-en-marco={estadoEnMarco}><IconoEstado estado={estado} />{hayCorridaDetenida(tarea) ? 'Detenida' : etiquetas[estado]}</span>{/if}
+      <span class="relleno-vista"></span>
+      {#if tarea}
+        <nav class="pestanas" aria-label="Vistas de la tarea">
+          {#each pestanasProyecto as p, i (p.id)}
+            <button class="control-vista" type="button" aria-current={nav.pestana === p.id ? 'page' : undefined} title={`${nombres[p.id] ?? p.titulo} · ⌘${i + 1}`} onclick={() => cambiar(p.id)}>{nombres[p.id] ?? p.titulo}</button>
+          {/each}
+        </nav>
+      {:else}
+        <button class="control-vista" onclick={() => cambiar(nav.pestana === 'codigo' ? 'lienzo' : 'codigo')}>{nav.pestana === 'codigo' ? 'Volver al tablero' : 'Código'}</button>
+      {/if}
+      <button class="control-vista icono-vista" aria-label="Abrir terminal" title="Abrir terminal" disabled={!contextoReal?.repo} onclick={terminal}><Icono nombre="portatil" /></button>
+      {#if !tarea && nav.pestana !== 'codigo'}
+        <button class="control-vista icono-vista primaria-vista" title="Nueva tarea" aria-label="Nueva tarea" onclick={() => (modalTarea = true)}><Icono nombre="mas" /></button>
+      {/if}
+    </header>
+    {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
     {#if tarea}<div hidden={nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto">
-    <div class="vista" class:codigo={nav.pestana === 'codigo'}>
+    <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'}>
     {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo código…" />{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} />{:catch}<EstadoVacio tipo="error" titulo="No se pudo abrir el inspector." />{/await}{/key}
     {:else if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} repo={contextoReal?.repo ?? ''} />{/key}
     {:else if nav.pestana === 'chat'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}><ChatTarea /></div>
@@ -101,31 +100,34 @@
     {/if}
     </div>
   </section>
+  <NuevaTarea abierto={modalTarea} proyectoInicial={proyecto.id} alCerrar={() => (modalTarea = false)} />
 {:else}
   <EstadoVacio icono="maletin" titulo="Este proyecto ya no está disponible" detalle="Puede que se haya eliminado o que todavía no termine de cargar."><button class="b" onclick={() => irSeccion('proyectos')}>Volver a Trabajo</button></EstadoVacio>
 {/if}
 
 <style>
-  .proyecto-pagina{display:flex;flex-direction:column;height:calc(100% + 42px);min-width:0;margin:-18px -24px -24px}
-  .barra-proyecto { padding: var(--s2) var(--s4); border-bottom: 1px solid var(--linea); }
-  .miga { color:var(--txt2); overflow-wrap: anywhere; }
-  .pil :global(.estado) { width:12px; height:12px; }
-  @media (width > 540px) { .estado-en-marco { display:none; } }
-  .pestanas { display:flex; flex-wrap:wrap; gap:var(--s1); min-width:0; }
-  .pestanas button{min-height:2.5rem;padding:4px 12px;border-radius:var(--r-control);white-space:nowrap;color:var(--txt2);font-size: var(--f-base);box-shadow:inset 0 -2px transparent}
-  .pestanas button:hover{color:var(--txt)}
-  .pestanas button[aria-current]{color:var(--txt);font-weight:600;background:var(--sel);box-shadow:none}
-  .cuerpo-proyecto{display:flex;flex:1;min-height:0;min-width:0}
-  .fases-ventana{flex:none;max-width:22rem;overflow:auto;border-left:1px solid var(--linea);background:var(--panel)}
-  .fases-ventana[open]{width:20rem}
-  .fases-ventana summary{cursor:pointer;padding:12px;font-size:var(--f-sec);color:var(--txt2)}
-  @container ventana (max-width:759px){.cuerpo-proyecto{flex-direction:column}.fases-ventana,.fases-ventana[open]{width:auto;max-width:none;max-height:45%;border-left:0;border-top:1px solid var(--linea)}.vista{padding:12px}}
-  .vista{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-width:0;flex:1;min-height:0;overflow:auto;padding:20px 24px 24px}
-  .vista.codigo{grid-template-rows:minmax(0,1fr)}
-  .vista.codigo > :global(*){grid-area:1/1}
-  .contenido-pestana{grid-area:1/1;min-width:0}
-  .tarea-fases :global(.modulo-persistente){padding:0;min-height:0;overflow-wrap:anywhere}
-  .tarea-fases :global(.panel-contenido){display:block}
-  @media (max-width:720px){.proyecto-pagina{margin:-14px;height:calc(100% + 28px)}.vista{padding:12px}}
-  @container ventana (max-width:720px){.proyecto-pagina{margin:-14px;height:calc(100% + 28px)}.vista{padding:12px}}
+  .proyecto-pagina { display:flex; flex-direction:column; height:100%; container:proyecto / inline-size; }
+  .estado-proyecto :global(.estado) { width:12px; height:12px; }
+  .estado-en-marco { display:none; }
+  .pestanas { display:flex; gap:2px; min-width:0; }
+  .cuerpo-proyecto { display:flex; flex:1; min-height:0; min-width:0; }
+  .fases-ventana { flex:none; max-width:22rem; overflow:auto; border-left:1px solid var(--borde-vista); background:var(--lateral-vista); }
+  .fases-ventana[open] { width:20rem; }
+  .fases-ventana summary { cursor:pointer; padding:8px; font-size:var(--f-sec); color:var(--txt2); }
+  .vista { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; padding-inline:10px; padding-block-start:8px; }
+  .vista.codigo { grid-template-rows:minmax(0,1fr); }
+  .vista.codigo > :global(*) { grid-area:1/1; }
+  .contenido-pestana { grid-area:1/1; min-width:0; }
+  .tarea-fases :global(.modulo-persistente) { padding:0; min-height:0; overflow-wrap:anywhere; }
+  .tarea-fases :global(.panel-contenido) { display:block; }
+  @container proyecto (max-width:740px) {
+    .cuerpo-proyecto { flex-direction:column; }
+    .fases-ventana, .fases-ventana[open] { width:auto; max-width:none; max-height:45%; border-left:0; border-top:1px solid var(--borde-vista); }
+  }
+  @container proyecto (max-width:500px) {
+    .barra-vista-app:has(.pestanas) .estado-proyecto { display:none; }
+    .barra-vista-app:has(.pestanas) .titulo-vista-app { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .pestanas button { padding-inline:5px; }
+  }
+  @media (any-pointer:coarse) { .fases-ventana summary { min-height:44px; } }
 </style>

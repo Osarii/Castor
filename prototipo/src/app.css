@@ -1,6 +1,7 @@
 @import './lib/ui/base.css';
 @import './lib/ui/glass.css';
 @import './lib/ui/accesibilidad.css';
+@import './lib/ui/vistaEscritorio.css';
 
 :root { --panda-claro:#fff2df; --panda-oscuro:#292124; --panda-pliegue:#872b30; }
 

@@ -4,13 +4,15 @@ const leer = (ruta: string) => Bun.file(new URL(ruta, import.meta.url)).text();
 
 test('un único acceso permanente a Proyectos conserva el retorno de foco', async () => {
   const titulo = await leer('../../shell/BarraTitulo.svelte');
-  const riel = await leer('../../shell/Riel.svelte');
+  const contenido = await leer('../../shell/ContenidoVentana.svelte');
   const arbol = await leer('../../shell/Arbol.svelte');
   expect(titulo).not.toContain('data-proyectos');
-  expect(riel.match(/data-proyectos/g)).toHaveLength(1);
-  expect(riel).toContain('movil.current');
-  expect(riel).not.toContain('proyectos.lista.length');
-  expect(arbol).toContain("('[data-proyectos]')?.focus()");
+  expect(contenido.match(/data-proyectos/g)).toHaveLength(1);
+  expect(contenido).toContain('{#if principal}');
+  expect(contenido).toContain('movil.current');
+  expect(contenido).not.toContain('proyectos.lista.length');
+  expect(arbol).toContain("ventana?.querySelector<HTMLButtonElement>('[data-proyectos]')");
+  expect(arbol).toContain('?.focus({ preventScroll:true })');
   expect(await leer('../chat/VistaChat.svelte')).not.toContain('Ver proyecto');
 });
 

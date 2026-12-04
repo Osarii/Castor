@@ -16,5 +16,5 @@
   ].filter(Boolean).join(' · ') || 'Área de trabajo');
 </script>
 <VentanaEscritorio id={ventana.id} {titulo} estado={tarea?.estado} agente={tarea?.agente} icono="maletin" {area} trabajo minimizada={ventana.minimizada} alCerrar={ventana.id === 'principal' ? undefined : () => cerrarTrabajo(ventana.id)}>
-  {#if cargada}<ContenidoVentana />{/if}
+  {#if cargada}<ContenidoVentana principal={ventana.id === 'principal'} />{/if}
 </VentanaEscritorio>

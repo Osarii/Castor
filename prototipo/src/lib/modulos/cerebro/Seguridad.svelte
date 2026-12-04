@@ -66,5 +66,5 @@
 </section>
 
 <style>
-  ul { display:grid;gap:.75rem; }
+  ul { display:grid;gap:4px; }
 </style>

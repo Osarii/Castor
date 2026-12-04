@@ -280,13 +280,13 @@
   .col-detalle {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 8px;
   }
   .blq-cab { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--s2); }
   .herramientas-tarea { display:grid; min-width:0; }
   .detalle-h2 {
     overflow-wrap:anywhere;
-    font-size: 1.25rem;
+    font-size: var(--f-base);
     margin: 4px 0 0;
     color: var(--txt);
   }
@@ -311,18 +311,20 @@
   }
 
   .permisos-autonomia {
-    padding: var(--s2) var(--s3);
+    padding: 0 6px;
     border-top:1px solid var(--linea);
     overflow-wrap: anywhere;
   }
   .permisos-autonomia > summary {
     cursor: pointer;
     font-weight: 600;
+    min-height: 36px;
+    align-content: center;
   }
   .contenido-permisos {
     display: grid;
-    gap: 16px;
-    margin-top: 12px;
+    gap: 8px;
+    margin-block: 6px 10px;
   }
   .politica-resumen {
     display: grid;
@@ -330,9 +332,8 @@
     gap: 10px;
   }
   .dato-pol {
-    background: var(--panel);
-    border-radius: var(--r-sm);
-    padding: 10px 12px;
+    border-bottom: 1px solid var(--linea);
+    padding: 4px;
     display: grid;
     gap: 2px;
   }
@@ -369,10 +370,8 @@
     padding-bottom: 14px;
   }
   .plegable-plan, .plegable-plantilla {
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    padding: 10px 12px;
+    border-bottom: 1px solid var(--linea);
+    padding: 6px 2px;
   }
   .plegable-plan summary, .plegable-plantilla summary {
     font-size: 0.8125rem;
@@ -407,6 +406,7 @@
   .resultado { color:var(--ok); }
   .resultado.error { color:var(--rojo); }
   .campo-reordenar, .campo-reordenar input { min-width:0; }
+  @media (any-pointer:coarse) { .permisos-autonomia > summary { min-height:44px; } }
   @container ventana (max-width:520px) {
     .form-reordenar { display:grid; align-items:stretch; }
     .form-reordenar .b { justify-self:start; }

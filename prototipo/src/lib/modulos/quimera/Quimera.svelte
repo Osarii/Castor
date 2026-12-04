@@ -1,9 +1,6 @@
 <script lang="ts">
   import { suave } from '$lib/ui/transicion';
   import { enTauri, servicios } from '$lib/servicios';
-  import PaginaPanel from '$lib/ui/PaginaPanel.svelte';
-  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
-  import SeccionPanel from '$lib/ui/SeccionPanel.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import SinCaso from './SinCaso.svelte';
@@ -38,17 +35,18 @@
   const formato = (n: number) => n.toFixed(2).replace('.', ',');
 </script>
 
-{#snippet barraBusqueda()}
-  <BarraAcciones etiqueta="Búsqueda de casos">
-    <label class="entrada buscar">
-      <Icono nombre="buscar" />
-      <input type="search" bind:value={consulta} placeholder="Problema o cliente" aria-label="Buscar en la biblioteca" />
-    </label>
-  </BarraAcciones>
-{/snippet}
-
-<div transition:suave|global={{ soloOpacidad:true }} class="biblioteca">
-  <PaginaPanel titulo="Biblioteca" detalle="Casos anteriores, solo visibles para ti" icono="libro" barra={enTauri() ? barraBusqueda : undefined}>
+<section transition:suave|global={{ soloOpacidad:true }} class="biblioteca vista-escritorio" aria-label="Biblioteca">
+  <header class="barra-vista-app">
+    <Icono nombre="libro" /><h2 class="titulo-vista-app" title="Casos anteriores, solo visibles para ti">Biblioteca</h2>
+    <span class="relleno-vista"></span>
+    {#if enTauri()}
+      <label class="entrada buscar">
+        <Icono nombre="buscar" />
+        <input type="search" bind:value={consulta} placeholder="Problema o cliente" aria-label="Buscar en la biblioteca" />
+      </label>
+    {/if}
+  </header>
+  <div class="desplazable-vista">
     {#if !enTauri()}
       <EstadoVacio icono="libro" titulo="Solo en la app de escritorio" detalle="La biblioteca vive en tu computadora y no se abre desde el navegador." />
     {:else if busqueda.tipo === 'sin-consulta'}
@@ -60,31 +58,32 @@
     {:else if busqueda.tipo === 'sin-coincidencias'}
       <SinCaso consulta={busqueda.consulta} />
     {:else}
-      <SeccionPanel titulo="Resultados" detalle={`${busqueda.casos.length} ${busqueda.casos.length === 1 ? 'resultado' : 'resultados'}`}>
-        <div class="filas filas-registros">
+      <h3>Resultados <span class="pildora-vista">{busqueda.casos.length}</span></h3>
+        <div class="resultados">
           {#each busqueda.casos as c, i (`${c.k || c.titulo}-${i}`)}
-            <div transition:suave={{ lista:busqueda.casos.length }} class="fila-lista">
+            <div transition:suave={{ lista:busqueda.casos.length }} class="registro">
               <span class="sim" title="Parecido con tu búsqueda"><span class="dato">{formato(c.sim)}</span><span class="bar"><i style:width="{c.sim * 100}%"></i></span></span>
-              <span class="t"><strong title={c.titulo}>{c.titulo}</strong><small>{c.meta}</small></span>
+              <span class="t"><strong title={c.titulo}>{c.titulo}</strong><small title={c.meta}>{c.meta}</small></span>
             </div>
           {/each}
         </div>
-      </SeccionPanel>
       <span class="sr-only" role="status">{busqueda.casos.length} {busqueda.casos.length === 1 ? 'resultado' : 'resultados'}</span>
     {/if}
-  </PaginaPanel>
-</div>
+  </div>
+</section>
 
 <style>
-  :global(.app-content) > .biblioteca { height:calc(100% + 42px); margin:-18px -24px -24px; }
-  .buscar { flex:1 1 15rem; max-width:32rem; }
+  .biblioteca { display:flex; flex-direction:column; height:100%; }
+  .buscar { flex:1; max-width:26rem; height:32px; min-width:0; border-radius:var(--r-sm); }
   .buscar :global(.ic) { width:15px; height:15px; }
-  .fila-lista { grid-template-columns: auto minmax(0, 1fr); }
-  .t :is(strong, small) { white-space:normal; overflow-wrap:anywhere; }
-  @container ventana (max-width:720px) { :global(.app-content) > .biblioteca { margin:-14px; height:calc(100% + 28px); } }
-  @media (max-width:720px) { :global(.app-content) > .biblioteca { margin:-14px; height:calc(100% + 28px); } }
-  .sim { display: grid; gap: 4px; width: 48px; }
-  .bar { height: 3px; border-radius: 2px; background: var(--linea2); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--pri); }
-  @media(pointer:coarse) { .buscar, .buscar input { min-height:44px; } }
+  h3 { display:flex; align-items:center; gap:6px; margin:6px 12px; font-size:var(--f-sec); }
+  .resultados { padding-inline:8px; }
+  .registro { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:10px; min-height:36px; align-items:center; padding:0 4px; border-bottom:1px solid var(--borde-vista); }
+  .t { display:grid; line-height:1.2; min-width:0; }
+  .t :is(strong, small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .t small { color:var(--txt2); font-size:var(--f-etiqueta); }
+  .sim { display:grid; gap:2px; width:36px; color:var(--txt2); font:var(--f-sec) var(--mono); }
+  .bar { height:2px; border-radius:2px; background:var(--linea2); overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--tinte-vista); }
+  @media(any-pointer:coarse) { .buscar { height:44px; } }
 </style>

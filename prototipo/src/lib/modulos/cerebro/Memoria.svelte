@@ -62,6 +62,6 @@
 
 <style>
   .filtros label { flex:1 1 10rem; }
-  li { gap:.625rem;padding:1.25rem 0;border-top:1px solid var(--linea); }
+  li { gap:4px;padding:6px 0;border-top:1px solid var(--linea); }
   .texto { white-space:pre-wrap; }
 </style>

@@ -41,14 +41,14 @@
 
   function alternarProyectos() {
     mostrarPrincipal();
-    irSeccion('proyectos');
+    if (nav.seccion !== 'proyectos' && nav.seccion !== 'hoy') irSeccion('proyectos');
     if (window.matchMedia('(max-width: 720px)').matches) nav.menuMovil = !nav.menuMovil;
     else nav.arbolVisible = !nav.arbolVisible;
   }
 
   const opciones: Opcion[] = [
     { id: 'trabajo-principal', titulo: 'Trabajo', detalle: 'Proyectos y tareas', icono: 'maletin', buscar: 'principal proyectos tareas', abrir: () => { mostrarPrincipal(); irSeccion('proyectos'); } },
-    { id: 'proyectos', titulo: 'Proyectos', detalle: 'Mostrar u ocultar proyectos', icono: 'maletin', buscar: 'árbol lista', abrir: alternarProyectos },
+    { id: 'proyectos', titulo: 'Proyectos', detalle: 'Explorador de repositorios y tareas', icono: 'maletin', buscar: 'árbol lista', abrir: alternarProyectos },
     { id: 'bot-quimera', titulo: 'Bot Quimera', detalle: 'Abrir el asistente', icono: 'chat', buscar: 'asistente bot panda ayuda', abrir: () => window.dispatchEvent(new Event('quimera:asistente')), logo: true },
     ...aplicaciones.map((app) => ({
       id: app.id,

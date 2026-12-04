@@ -79,11 +79,12 @@
 {/if}
 
 <style>
-  .preparacion{border:1px solid var(--linea);border-radius:var(--r-panel);padding:8px 12px;display:grid;gap:8px;color:var(--txt2)}
-  summary{cursor:pointer;min-height:24px;line-height:24px}
+  .preparacion{border-bottom:1px solid var(--linea);padding:3px 4px;display:grid;gap:8px;color:var(--txt2)}
+  summary{cursor:pointer;min-height:32px;align-content:center}
   summary strong{color:var(--txt)}
   .detalle{display:grid;gap:8px;min-width:0}
   details[open] .detalle{margin-top:8px}
   p{margin:0}.preparacion code{overflow-wrap:anywhere}/* bidi-override: los comandos se ven en el mismo orden en que se ejecutan. */
   pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--txt);user-select:text;direction:ltr;unicode-bidi:bidi-override}
+  @media (any-pointer:coarse) { summary { min-height:44px; } }
 </style>

@@ -128,10 +128,10 @@
       {@const corridaActiva = tarea.estado === 'en_curso' ? tarea.mision : null}
       {@const corridaVisible = actividadSolicitada && ids.includes(actividadSolicitada) ? actividadSolicitada : tarea.mision ?? ids.at(-1)}
       <li>
-        <button type="button" class="fase" data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
+        <button type="button" class="fase fila-vista" class:activa-vista={abierta === tarea.id} data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
           <span class="consigna-fase">
             <strong>Fase {i + 1}</strong>
-            <span class="extracto">{extracto || 'Sin consigna registrada'}</span>
+            <span class="extracto" title={extracto}>{extracto || 'Sin consigna registrada'}</span>
           </span>
           <span class="estados">
             <span class="pil estado-fase {tarea.estado}">{etiquetaEstadoTarea(tarea.estado)}</span>
@@ -230,8 +230,8 @@
 
 <style>
   .fases { min-width:0; overflow-wrap:anywhere; }
-  .resumen-fases { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; color:var(--txt2); }
-  .resumen-fases h3 { margin:0; font-size:var(--f-vista); color:var(--txt); }
+  .resumen-fases { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:5px; min-height:32px; color:var(--txt2); }
+  .resumen-fases h3 { margin:0; font-size:var(--f-base); color:var(--txt); }
   .progreso { font-size:var(--f-sec); }
   .aviso-captura { margin:4px 0; padding:7px 9px; border-radius:var(--r-control); background:var(--atnf); color:var(--atn); font-size:var(--f-sec); }
   ol { display:grid; list-style:none; margin:0; padding:0; border-block:1px solid var(--linea); }
@@ -239,13 +239,13 @@
   li { min-width:0; }
   .fase {
     display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px 12px;
-    width:100%; min-height:44px; padding:10px 12px; text-align:left;
+    width:100%; min-height:36px; padding:3px 8px; text-align:left;
     color:var(--txt); border-radius:var(--r-sm);
   }
   .fase:hover { background:var(--hover); }
   .fase[aria-expanded=true] { background:var(--campo); }
-  .consigna-fase { display:grid; gap:2px; min-width:0; font-size:var(--f-base); }
-  .extracto { color:var(--txt2); }
+  .consigna-fase { display:grid; gap:0; min-width:0; line-height:1.15; font-size:var(--f-base); }
+  .extracto { color:var(--txt2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--f-etiqueta); }
   .indicador { color:var(--txt2); display:grid; place-items:center; }
   .estados { display:flex; flex-wrap:wrap; gap:6px; }
   .estados .pil { white-space:normal; }
@@ -268,8 +268,9 @@
   .capturar select, .capturar button { padding:8px; border:1px solid var(--linea2); border-radius:7px; color:var(--txt); background:var(--campo); }
   .capturar select { min-width:0; }
   button:disabled { opacity:.5; }
-  details { border-top:1px solid var(--linea); padding:10px 0; }
-  summary { cursor:pointer; }
+  details { border-top:1px solid var(--linea); }
+  summary { cursor:pointer; min-height:32px; align-content:center; }
+  @media (any-pointer:coarse) { summary { min-height:44px; } }
   .sumas { color:var(--pri-t); margin-left:8px; }
   pre { overflow-x:auto; padding:12px; background:var(--campo); font-size:0.75rem; line-height:1.5; }
   .fase:focus-visible, summary:focus-visible, select:focus-visible, .capturar button:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
