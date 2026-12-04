@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { AGENTES, NOMBRE_AGENTE, type Agente } from '$lib/util/rolesAgentes';
   import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
@@ -37,9 +37,9 @@
         {#each t.variantes as v}<p>Escritura autorizada: {resumirAlcance(v.manifiesto.authorized_files)}</p>{/each}
       </li>
     {/each}</ol>
-  {:else}<p transition:suave|global role="alert">El formato del plan no es válido. Revísalo en Edición avanzada.</p>{/if}
+  {:else}<p role="alert">El formato del plan no es válido. Revísalo en Edición avanzada.</p>{/if}
   <details use:plegable><summary>Edición avanzada del plan y los ámbitos</summary><label>Plan completo (JSON)<textarea bind:value={texto} rows="12" spellcheck="false"></textarea></label></details>
-  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
 </fieldset>
 
 <style>

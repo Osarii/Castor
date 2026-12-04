@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   // Elige una plantilla de Fiber y muestra qué huecos se rellenan con qué dato del proyecto y cuáles faltan.
   // Lo que falta se pide aquí; nada se inventa. Lo que escribe el FDE se guarda en este equipo por trabajo.
   import { onMount } from 'svelte';
@@ -56,7 +55,7 @@
       <option value={p.nombre}>{p.nombre}</option>
     {/each}
   </select>
-  {#if error}<p transition:suave|global class="plantilla-err" role="alert">{error}</p>{/if}
+  {#if error}<p class="plantilla-err" role="alert">{error}</p>{/if}
 
   {#if plantilla}
     {#if plantilla.descripcion}<p class="plantilla-desc">{plantilla.descripcion}</p>{/if}

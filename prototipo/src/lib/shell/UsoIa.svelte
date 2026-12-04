@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import IconoIa from '$lib/ui/IconoIa.svelte';
   import { abrirPanel } from './escritorio.svelte';
   import { cargadoresPaneles } from '$lib/modulos/registro';
@@ -33,7 +32,7 @@
 {#if abierto}
   <Portal>
     <button class="fuera" data-superficie-cierre aria-label="Cerrar uso de IA" tabindex="-1" onclick={cerrar}></button>
-    <div class="detalle" transition:suave|global role="dialog" aria-label="Uso de IA" aria-modal="true" tabindex="-1" use:focoDialogo={cerrar}>
+    <div class="detalle" role="dialog" aria-label="Uso de IA" aria-modal="true" tabindex="-1" use:focoDialogo={cerrar}>
       <header>
         <h2>Uso de IA</h2>
         <button class="b" onclick={() => { cerrar(); abrirPanel('cuotas'); }}>Abrir panel</button>

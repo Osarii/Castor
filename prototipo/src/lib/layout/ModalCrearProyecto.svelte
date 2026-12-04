@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Portal from '$lib/ui/Portal.svelte';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { normalizarErrorServidor } from '$lib/estado/servidor';
@@ -58,7 +57,7 @@
   <div class="modal-fondo" role="presentation" onclick={cerrar}></div>
   <div
     class="modal-caja"
-    transition:suave|global role="dialog"
+ role="dialog"
     tabindex="-1"
     aria-modal="true"
     aria-labelledby="crear-proy-titulo"

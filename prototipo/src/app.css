@@ -205,9 +205,8 @@
   --rojof: color-mix(in srgb, var(--rojo) 14%, transparent);
   --prif: color-mix(in srgb, var(--pri) 16%, transparent);
   --sombra-menu: var(--shadow-raised);
-  --e-out: cubic-bezier(.333333, 1, .666667, 1);
-  --t-rapido: 150ms; --t-medio: 200ms;
-  --t-acordeon: 240ms; --t-cajon: .2s;
+
+
 
   /* Alias de nombres viejos a los tokens nuevos de rol */
   --fondo: var(--bg);
@@ -373,16 +372,12 @@ svg.lucide {
   border: 1px solid color-mix(in srgb, var(--pri) 70%, black);
   background: var(--pri);
   box-shadow: none;
-  transition: transform var(--t-rapido) var(--e-out);
 }
 
 .btn:hover:not(:disabled) {
   filter: brightness(1.06);
 }
 
-.btn:active:not(:disabled) {
-  transform: scale(.97);
-}
 
 .btn:disabled {
   opacity: .45;
@@ -424,9 +419,6 @@ svg.lucide {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
@@ -440,19 +432,4 @@ button:disabled { cursor: not-allowed; }
 button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
 :where(h1, h2, h3, h4) { color: var(--txt); text-wrap: balance; }
 
-/* Respuesta transitoria: los estados ARIA no dejan capas transformadas en reposo.
-   La especificidad vence los transition:none locales; los velos solo animan su superficie. */
-:root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) {
-  transition:transform var(--t-rapido) var(--e-out),translate var(--t-rapido) var(--e-out),scale var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out);
-}
 :root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):disabled { opacity:.45; }
-@media (prefers-reduced-motion:no-preference) {
-  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):active:not(:disabled) { scale:.98; }
-}
-@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  :root:root:not([data-estimulacion='reducida']) :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):hover:not(:disabled):not(:active) { translate:0 -1px; }
-}
-@media (prefers-reduced-motion:reduce) {
-  :root:root :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { translate:none; scale:none; }
-}
-:root:root[data-estimulacion='reducida'] :is(button,summary):not(.ventana-arrastre,.ventana-tamano,[data-panda-acceso],[data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *) { translate:none; scale:none; }

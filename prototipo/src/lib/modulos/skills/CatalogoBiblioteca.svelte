@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleElemento from './DetalleElemento.svelte';
   import {
@@ -173,7 +172,7 @@
   });
 </script>
 
-<section class="catalogo" aria-label="Catálogo completo de la biblioteca" in:suave={{ soloOpacidad: true }}>
+<section class="catalogo" aria-label="Catálogo completo de la biblioteca">
   <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
       <p>
@@ -195,7 +194,7 @@
   </div>
 
   {#if respuesta?.aviso}
-    <div class="banda aviso" role="status" transition:suave|global>
+    <div class="banda aviso" role="status">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Aviso del catálogo</strong>
@@ -272,7 +271,7 @@
   </form>
 
   {#if error && !respuesta}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo abrir el catálogo de aitmpl.com</strong>
@@ -284,7 +283,7 @@
       </div>
     </div>
   {:else if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Error al consultar</strong>
@@ -315,7 +314,7 @@
     <div class="cuerpo" class:con-detalle={seleccionId !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta" in:suave>
+          <div class="vacio tarjeta">
             <div class="circ"><Icono nombre="buscar" /></div>
             <strong>No hay elementos que coincidan</strong>
             <p>Prueba cambiando las palabras de búsqueda, la categoría o el filtro de seguridad.</p>

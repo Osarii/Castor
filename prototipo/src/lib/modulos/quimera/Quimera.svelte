@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { enTauri, servicios } from '$lib/servicios';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -35,7 +34,7 @@
   const formato = (n: number) => n.toFixed(2).replace('.', ',');
 </script>
 
-<section transition:suave|global={{ soloOpacidad:true }} class="biblioteca vista-escritorio" aria-label="Biblioteca">
+<section class="biblioteca vista-escritorio" aria-label="Biblioteca">
   <header class="barra-vista-app">
     <Icono nombre="libro" /><h2 class="titulo-vista-app" title="Casos anteriores, solo visibles para ti">Biblioteca</h2>
     <span class="relleno-vista"></span>
@@ -61,7 +60,7 @@
       <h3>Resultados <span class="pildora-vista">{busqueda.casos.length}</span></h3>
         <div class="resultados">
           {#each busqueda.casos as c, i (`${c.k || c.titulo}-${i}`)}
-            <div transition:suave={{ lista:busqueda.casos.length }} class="registro">
+            <div class="registro">
               <span class="sim" title="Parecido con tu búsqueda"><span class="dato">{formato(c.sim)}</span><span class="bar"><i style:width="{c.sim * 100}%"></i></span></span>
               <span class="t"><strong title={c.titulo}>{c.titulo}</strong><small title={c.meta}>{c.meta}</small></span>
             </div>

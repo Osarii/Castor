@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import GrupoAjustes from './GrupoAjustes.svelte';
   import AjustePermisos from '$lib/modulos/permisos/AjustePermisos.svelte';
   import Accesibilidad from './Accesibilidad.svelte';
@@ -41,9 +40,9 @@
   }
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="ajustes">
+<div class="ajustes">
   <header><h1>Ajustes</h1><p>Cuenta, apariencia y agentes</p></header>
-  {#if errorAjuste}<p transition:suave|global role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}
+  {#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}
   <GrupoAjustes abierto icono="usuario" titulo="Cuenta y correo"><Correo /></GrupoAjustes>
   <GrupoAjustes abierto icono="sol" titulo="Tu espacio"><SelectorFondo /><Accesibilidad /></GrupoAjustes>
   <GrupoAjustes icono="usuario" titulo="Panda asistente">

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import BannerFuenteRankings from './BannerFuenteRankings.svelte';
   import DetalleElemento from './DetalleElemento.svelte';
@@ -188,7 +187,7 @@
   </ul>
 {/snippet}
 
-<section class="empresas" aria-label="Colecciones por empresa" in:suave={{ soloOpacidad: true }}>
+<section class="empresas" aria-label="Colecciones por empresa">
   <BannerFuenteRankings
     {metadatos}
     {resumenExtra}
@@ -248,7 +247,7 @@
 
   {#if error && !respuesta}
     {#if falloSinRed}
-      <div class="vacio tarjeta vacio-alerta" role="alert" transition:suave|global>
+      <div class="vacio tarjeta vacio-alerta" role="alert">
         <div class="circ"><Icono nombre="wifi" /></div>
         <strong>Sin conexión y sin caché local</strong>
         <p>{error}</p>
@@ -258,7 +257,7 @@
         </div>
       </div>
     {:else}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>No se pudo cargar el listado por empresa</strong>
@@ -271,7 +270,7 @@
       </div>
     {/if}
   {:else if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Error al actualizar empresas</strong>
@@ -303,14 +302,14 @@
     <div class="cuerpo" class:con-detalle={empresaSlug !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta" in:suave>
+          <div class="vacio tarjeta">
             <div class="circ"><Icono nombre="maletin" /></div>
             <strong>No hay empresas disponibles</strong>
             <p>La fuente no informó colecciones por empresa en este corte.</p>
             <button type="button" class="b chico" onclick={() => cargarEmpresas(true)}>Actualizar</button>
           </div>
         {:else if filtradas.length === 0}
-          <div class="vacio tarjeta" in:suave>
+          <div class="vacio tarjeta">
             <div class="circ"><Icono nombre="buscar" /></div>
             <strong>No hay empresas que coincidan</strong>
             <p>Prueba cambiando el texto de búsqueda o el filtro de origen.</p>

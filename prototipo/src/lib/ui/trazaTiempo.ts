@@ -13,6 +13,24 @@ export function marcasTiempo(total: number, maximo = 6) {
   return marcas;
 }
 
+export function reproducirHitos(hitos: readonly number[], desde: number, avanzar: (tiempo: number) => void, terminar: () => void) {
+  let indice = hitos.findIndex(hito => hito > desde);
+  if (indice < 0) { terminar(); return; }
+  const inicio = performance.now();
+  let temporizador: ReturnType<typeof setTimeout>;
+  function programar() {
+    const hito = hitos[indice];
+    temporizador = setTimeout(() => {
+      avanzar(hito);
+      indice++;
+      if (indice < hitos.length) programar();
+      else terminar();
+    }, Math.max(0, hito - desde - (performance.now() - inicio)));
+  }
+  programar();
+  return () => clearTimeout(temporizador);
+}
+
 export function formatoDuracion(ms: number, reloj = false) {
   if (ms >= 60_000) {
     const segundos = Math.floor(ms / 1000);

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Portal from '$lib/ui/Portal.svelte';
   import { buscarEnNavegador } from './estadoInternet.svelte';
   import { tick } from 'svelte';
@@ -97,8 +96,8 @@
 
 {#if tareasUI.buscarAbierto}
 <Portal>
-  <div transition:suave|global class="fondo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
-    <div transition:suave|global class="paleta" role="dialog" tabindex="-1" aria-modal="true" aria-label="Buscar o ejecutar" onkeydown={(e) => { if (e.key === 'Tab') { e.preventDefault(); campo?.focus(); } }}>
+  <div class="fondo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
+    <div class="paleta" role="dialog" tabindex="-1" aria-modal="true" aria-label="Buscar o ejecutar" onkeydown={(e) => { if (e.key === 'Tab') { e.preventDefault(); campo?.focus(); } }}>
       <div class="q"><Icono nombre="buscar" /><input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca ventanas, tareas, proyectos o comandos…" aria-label="Buscar o ejecutar" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} /><kbd>Esc</kbd></div>
       <div class="lst" id="paleta-lista" role="listbox" bind:this={lista}>
         {#each grupos as { g, items } (g)}

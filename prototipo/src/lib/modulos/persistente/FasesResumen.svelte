@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
@@ -140,7 +140,7 @@
           <span class="indicador"><Icono nombre={abierta === tarea.id ? 'menos' : 'mas'} /></span>
         </button>
         {#if abierta === tarea.id}
-          <div class="detalle" in:suave>
+          <div class="detalle">
             <AccionesFase {objetivo} {tarea} {gestion} ocupado={ocupado || ejecutando}
               ejecutarAccion={(fn, mensaje) => void ejecutar(tarea.id, fn, mensaje)}
               resultado={aviso?.fase === tarea.id ? aviso : undefined}
@@ -193,7 +193,7 @@
                   {#if errores[id] === 'No hay evidencia disponible para esta corrida.'}
                     <p role="status">No hay evidencia disponible para esta corrida.</p>
                   {:else}
-                    <p transition:suave|global role="alert">No se pudo leer la evidencia: {errores[id]}</p>
+                    <p role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}
                 {/if}
                 {#if vista}

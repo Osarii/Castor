@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
@@ -269,7 +269,7 @@
         />
       {/if}
       {#if resultado}
-        <p in:suave class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>{resultado.texto}</p>
+        <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>{resultado.texto}</p>
       {/if}
     </div>
   </details>

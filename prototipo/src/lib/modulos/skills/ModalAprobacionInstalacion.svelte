@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { modalNativo, suave } from '$lib/ui/transicion';
+  import { modalNativo } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     formatearBytes,
@@ -113,7 +113,6 @@
 <dialog
   class="modal-aprobacion modal-biblioteca tarjeta"
   use:modalNativo
-  transition:suave|global
   aria-modal="true"
   aria-labelledby="titulo-aprobacion-l3"
   oncancel={alCancelarDialogo}
@@ -151,7 +150,7 @@
 
   <div class="contenido">
     {#if propuesta.esActualizacion && !propuesta.hayCambios}
-      <div class="banda exito" role="status" transition:suave|global>
+      <div class="banda exito" role="status">
         <Icono nombre="hecho" />
         <div class="tx">
           <strong>Ya tienes esta versión instalada</strong>
@@ -287,7 +286,7 @@
     </section>
 
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>No se pudo aprobar</strong>

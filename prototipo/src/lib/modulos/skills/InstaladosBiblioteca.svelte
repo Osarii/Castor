@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleInstaladoPanel from './DetalleInstalado.svelte';
   import UsoAgentesBiblioteca from './UsoAgentesBiblioteca.svelte';
@@ -150,9 +149,9 @@
   );
 </script>
 
-<section class="instalados" aria-label="Mis instalados por proyecto" in:suave={{ soloOpacidad: true }}>
+<section class="instalados" aria-label="Mis instalados por proyecto">
   {#if !proyecto}
-    <div class="vacio tarjeta" in:suave>
+    <div class="vacio tarjeta">
       <div class="circ"><Icono nombre="maletin" /></div>
       <strong>Selecciona o crea un proyecto</strong>
       <p>
@@ -217,7 +216,7 @@
     </div>
 
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>No se pudo leer «Mis instalados»</strong>
@@ -228,7 +227,7 @@
     {/if}
 
     {#if errorAccion}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>Error en la acción</strong>
@@ -243,7 +242,7 @@
         <i></i><i></i><i></i>
       </div>
     {:else if respuesta && respuesta.elementos.length === 0}
-      <div class="vacio tarjeta" in:suave>
+      <div class="vacio tarjeta">
         <div class="circ"><Icono nombre="descargar" /></div>
         <strong>Sin elementos instalados en {proyecto.nombre}</strong>
         <p>
@@ -258,7 +257,7 @@
       <div class="cuerpo" class:con-detalle={seleccionId !== null}>
         <div class="columna-lista">
           {#if filtrados.length === 0}
-            <div class="vacio tarjeta" in:suave>
+            <div class="vacio tarjeta">
               <div class="circ"><Icono nombre="buscar" /></div>
               <strong>Sin coincidencias en instalados</strong>
               <p>Cambia el filtro de tipo o limpia el texto de búsqueda.</p>
@@ -314,7 +313,7 @@
                     </button>
 
                     {#if confirmarQuitarId === el.id}
-                      <span class="grupo-confirmar" in:suave>
+                      <span class="grupo-confirmar">
                         <button
                           type="button"
                           class="b chico peligro"

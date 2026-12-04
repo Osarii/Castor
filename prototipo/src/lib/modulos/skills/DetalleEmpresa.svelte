@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     insigniaSeguridad,
@@ -97,7 +97,7 @@
   }
 </script>
 
-<aside class="detalle-empresa tarjeta" aria-label="Detalle de empresa" in:suave>
+<aside class="detalle-empresa tarjeta" aria-label="Detalle de empresa">
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if empresa && insigniaOrigen}
@@ -134,7 +134,7 @@
       <i></i><i></i><i></i>
     </div>
   {:else if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo cargar la empresa</strong>
@@ -205,7 +205,7 @@
           {/if}
         </div>
         {#if errorEnlace}
-          <p class="ayuda mal" role="alert" transition:suave|global>{errorEnlace}</p>
+          <p class="ayuda mal" role="alert">{errorEnlace}</p>
         {/if}
       {/if}
     </section>

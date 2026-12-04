@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import ResumenAnalisisReforzado from './ResumenAnalisisReforzado.svelte';
   import {
@@ -66,7 +65,7 @@
   );
 </script>
 
-<aside class="detalle-reforzado tarjeta" aria-label="Detalle del MCP o plugin instalado" in:suave>
+<aside class="detalle-reforzado tarjeta" aria-label="Detalle del MCP o plugin instalado">
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if elemento}
@@ -94,7 +93,7 @@
       <i></i><i></i><i></i>
     </div>
   {:else if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo leer el elemento local</strong>
@@ -144,7 +143,7 @@
         </button>
 
         {#if confirmandoQuitar}
-          <span class="grupo-confirmar" in:suave>
+          <span class="grupo-confirmar">
             <button type="button" class="b chico peligro" disabled={operando} onclick={() => alQuitar(elemento.id)}>
               Confirmar quitar
             </button>

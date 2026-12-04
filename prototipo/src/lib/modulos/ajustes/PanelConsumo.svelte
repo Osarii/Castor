@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
@@ -88,7 +88,7 @@
 <section aria-labelledby="consumo">
   <header><h2 id="consumo">Consumo medido</h2><p>Lo que informaron los agentes en este dispositivo.</p></header>
   {#if !iniciado}<p role="status">Cargando consumo…</p>{/if}
-  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
 
   {#if disponible}
   <div class="cifras">

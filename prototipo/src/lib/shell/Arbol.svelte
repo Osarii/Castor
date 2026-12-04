@@ -1,6 +1,5 @@
 <script lang="ts">
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import { suave } from '$lib/ui/transicion';
   import { gruposArbol, type FiltroArbol } from './arbolModelo';
   import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
@@ -111,7 +110,7 @@
         </div>
         <div id={`tareas-${p.id}`}>
           {#if !cerrados[p.id]}
-            <div transition:suave={{ soloOpacidad:true }}>
+            <div>
               {#each grupo.tareas as t (t.id)}
                 <div class:activa={nav.tarea === t.id} class="tarea">
                   <button class="abrir fila-vista" aria-current={nav.tarea === t.id ? 'page' : undefined} aria-haspopup="menu"

@@ -57,6 +57,5 @@
 
 <style>
   .fondo-video{position:absolute;inset:0;overflow:hidden;background-size:cover;background-position:center;background-repeat:no-repeat;pointer-events:none}
-  video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1;transition:opacity .15s ease}.oculto{opacity:0}
-  @media(prefers-reduced-motion:reduce){video{transition:none}}
+  video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:1;}.oculto{opacity:0}
 </style>

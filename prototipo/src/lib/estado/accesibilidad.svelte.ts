@@ -18,10 +18,6 @@ export function movimientoReducido(): boolean {
     (consultaMovimiento?.matches ?? false);
 }
 
-export function duracionAccesible(milisegundos: number): number {
-  return movimientoReducido() ? 0 : milisegundos;
-}
-
 function aplicar() {
   if (typeof document === 'undefined') return;
   const raiz = document.documentElement;

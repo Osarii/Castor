@@ -39,5 +39,5 @@
 {#if ultima}<p title={ultima}>{ultima}</p>{/if}
 
 <style>
-  p { margin:0; padding:0 12px 8px 52px; color:var(--txt3); font:var(--f-sec)/1.4 var(--mono); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  p { margin:0; padding:0 0 8px; color:var(--txt3); font:var(--f-sec)/1.4 var(--mono); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 </style>

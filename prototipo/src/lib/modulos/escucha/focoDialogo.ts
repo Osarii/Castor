@@ -17,7 +17,5 @@ export function focoDialogo(nodo: HTMLElement, cerrar: () => void) {
     else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
   }
   nodo.addEventListener('keydown', teclado);
-  // Devolver al iniciar la salida evita robar un clic posterior al terminar la animación.
-  nodo.addEventListener('outrostart', devolverFoco);
-  return { destroy() { nodo.removeEventListener('keydown', teclado); nodo.removeEventListener('outrostart', devolverFoco); devolverFoco(); } };
+  return { destroy() { nodo.removeEventListener('keydown', teclado); devolverFoco(); } };
 }

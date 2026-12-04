@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import VisualStyles from './VisualStyles.svelte';
   import CaptureGallery from './CaptureGallery.svelte';
   import HistoryPanel from './HistoryPanel.svelte';
@@ -254,7 +254,7 @@
             (annotations.length === 0 && captures.length === 0)}
           onclick={() => (confirmRun = true)}>Preparar ejecución con Fiber</button
         >
-        {#if confirmRun}<div transition:suave|global role="alert">
+        {#if confirmRun}<div role="alert">
             <p>
               Fiber modificará los archivos autorizados y utilizará cuota de los
               proveedores configurados.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   // Tarjeta de plan por fases editable. Solo envía al orquestador con confirmación explícita.
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
@@ -157,7 +157,7 @@
   </details>
 
   {#if errorEnvio}
-    <p transition:suave|global class="error-plan" role="alert">
+    <p class="error-plan" role="alert">
       <Icono nombre="alerta" />
       {errorEnvio}
     </p>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { modalNativo, suave } from '$lib/ui/transicion';
+  import { modalNativo } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import ResumenAnalisisReforzado from './ResumenAnalisisReforzado.svelte';
   import { nombreTipoSingular } from './catalogoModelo';
@@ -100,7 +100,6 @@
 <dialog
   class="modal-activar modal-biblioteca tarjeta"
   use:modalNativo
-  transition:suave|global
   aria-modal="true"
   aria-labelledby="titulo-activar-l5"
   oncancel={alCancelarDialogo}
@@ -138,7 +137,7 @@
     <ResumenAnalisisReforzado analisis={elemento.analisis} compacto />
 
     {#if paso === 1}
-      <section class="paso-bloque" aria-label="Primera confirmación" in:suave>
+      <section class="paso-bloque" aria-label="Primera confirmación">
         <h4>1. Primera confirmación obligatoria</h4>
         <label class="casilla">
           <input type="checkbox" bind:checked={confEjecucionRed} disabled={activando || !elemento.analisis.tieneContenidoActivable} />
@@ -153,7 +152,7 @@
         </label>
       </section>
     {:else}
-      <section class="paso-bloque segunda" aria-label="Segunda confirmación definitiva" in:suave>
+      <section class="paso-bloque segunda" aria-label="Segunda confirmación definitiva">
         <h4>2. Segunda confirmación definitiva</h4>
         <p class="nota">
           Al confirmar, Quimera volverá a verificar la huella <span class="mono">{formatearShaCorto(elemento.sha256Total)}</span>
@@ -183,7 +182,7 @@
     {/if}
 
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx"><strong>No se pudo activar</strong><span>{error}</span></div>
       </div>

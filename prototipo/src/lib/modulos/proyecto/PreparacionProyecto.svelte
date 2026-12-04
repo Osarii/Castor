@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { preparacionProyecto, type EstadoPreparacion } from '$lib/servicios/preparacion';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
@@ -72,10 +72,10 @@
       </summary>
       {@render detalle(estado)}
     </details>
-    {#if error}<p in:suave role="alert">{error}</p>{/if}
+    {#if error}<p role="alert">{error}</p>{/if}
   </section>
 {:else if error}
-  <p in:suave role="alert">No se pudo leer la preparación: {error}</p>
+  <p role="alert">No se pudo leer la preparación: {error}</p>
 {/if}
 
 <style>

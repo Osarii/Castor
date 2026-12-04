@@ -64,7 +64,7 @@ test('recuperar con mostrarVentana conserva la instancia, el destino y la cantid
   if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (v: unknown) => v;
   const { escritorio, abrirVentanaVacia, abrirPanel, minimizarVentana, mostrarVentana, cerrarTrabajo, cerrarPanel } = await import('./escritorio.svelte');
   const { enfocarNavegacion } = await import('../estado/navegacion.svelte');
-  const inicial = { ...escritorio, trabajos: [...escritorio.trabajos], paneles: [...escritorio.paneles], orden: [...escritorio.orden], salidas: [...escritorio.salidas] };
+  const inicial = { ...escritorio, trabajos: [...escritorio.trabajos], paneles: [...escritorio.paneles], orden: [...escritorio.orden] };
   const navegacionInicial = escritorio.trabajos.find(v => v.id === escritorio.activa)?.navegacion ?? escritorio.trabajos[0].navegacion;
   try {
     const ventana = abrirVentanaVacia()!;

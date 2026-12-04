@@ -4,7 +4,7 @@
   import '$lib/ui/paginaPanel.css';
   import ListaObjetivos from './ListaObjetivos.svelte';
   import FiltrosObjetivos from './FiltrosObjetivos.svelte';
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav } = usarNavegacion();
 
@@ -328,7 +328,7 @@
   {/if}
 
   {#if avisoExito}
-    <div transition:suave|global class="alerta exito" role="status">
+    <div class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
       <button type="button" class="btn-cerrar-alerta b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>

@@ -1,7 +1,6 @@
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
 
-/* Movimiento coreografiado sin dependencias: curvas tipo GSAP sobre la Web Animations API.
-   Solo se anima transform y opacity; nada queda vivo al terminar ni se usa will-change. */
+/* Curvas para futuras animaciones. */
 
 export type Curva = (t: number) => number;
 const DOS_PI = Math.PI * 2;
@@ -51,66 +50,4 @@ export function curvaCss(nombre: NombreCurva) {
 
 export function puedeAnimar(nodo?: Element) {
   return !movimientoReducido() && typeof nodo?.animate === 'function';
-}
-
-/** Pastilla de segmentado: FLIP con transform y un resorte; el ancho cambia sin animarse. */
-export function pastilla(grupo: HTMLElement, clave: unknown) {
-  const marca = document.createElement('span');
-  marca.className = 'pastilla-segmento';
-  marca.setAttribute('aria-hidden', 'true');
-  grupo.prepend(marca);
-  grupo.classList.add('con-pastilla');
-  let actual: { x: number; ancho: number } | null = null;
-  let animacion: Animation | undefined;
-  function medir() {
-    const boton = grupo.querySelector<HTMLElement>('button[aria-pressed="true"]');
-    return boton ? { x: boton.offsetLeft, ancho: boton.offsetWidth } : null;
-  }
-  function colocar(animar: boolean) {
-    const destino = medir();
-    marca.hidden = !destino;
-    if (!destino) { actual = null; return; }
-    const origen = actual;
-    actual = destino;
-    animacion?.cancel();
-    marca.style.width = `${destino.ancho}px`;
-    marca.style.transform = `translateX(${destino.x}px)`;
-    if (!animar || !origen || (origen.x === destino.x && origen.ancho === destino.ancho) || !puedeAnimar(marca)) return;
-    animacion = marca.animate([
-      { transform: `translateX(${origen.x}px) scaleX(${origen.ancho / destino.ancho})` },
-      { transform: `translateX(${destino.x}px) scaleX(1)` },
-    ], { duration: 720, easing: curvaCss('elastic.out') });
-  }
-  colocar(false);
-  const observador = new ResizeObserver(() => colocar(false));
-  observador.observe(grupo);
-  return {
-    update(nueva: unknown) { if (nueva !== clave) { clave = nueva; colocar(true); } },
-    destroy() { animacion?.cancel(); observador.disconnect(); marca.remove(); grupo.classList.remove('con-pastilla'); },
-  };
-}
-
-let origen: { caja: DOMRect; cuando: number } | null = null;
-
-/** Guarda de dónde sale la vista que se va a abrir (el panel pulsado). */
-export function recordarOrigen(nodo: Element | null | undefined) {
-  origen = nodo ? { caja: nodo.getBoundingClientRect(), cuando: performance.now() } : null;
-}
-
-/** La vista nueva crece desde el panel pulsado hasta su lugar, como el zoom de macOS.
-    Solo transform y opacity; si el origen es viejo o no hay, aparece sin más. */
-export function expandirDesde(nodo: HTMLElement) {
-  const desde = origen;
-  origen = null;
-  if (!desde || performance.now() - desde.cuando > 800 || !puedeAnimar(nodo)) return {};
-  const hasta = nodo.getBoundingClientRect();
-  if (!hasta.width || !hasta.height) return {};
-  const sx = desde.caja.width / hasta.width, sy = desde.caja.height / hasta.height;
-  const dx = desde.caja.left - hasta.left, dy = desde.caja.top - hasta.top;
-  const animacion = nodo.animate([
-    { transformOrigin: '0 0', transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})`, opacity: .4 },
-    { transformOrigin: '0 0', transform: 'none', opacity: 1, offset: .55 },
-    { transformOrigin: '0 0', transform: 'none', opacity: 1 },
-  ], { duration: 460, easing: curvaCss('expo.out') });
-  return { destroy() { animacion.cancel(); } };
 }

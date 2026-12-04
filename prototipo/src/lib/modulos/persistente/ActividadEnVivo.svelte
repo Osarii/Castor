@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { getContext, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
   import '$lib/ui/paginaPanel.css';
@@ -259,7 +259,7 @@
   </header>
 
   {#if sondeoDetenido}
-    <div transition:suave|global class="vivo-alerta" role="alert">
+    <div class="vivo-alerta" role="alert">
       <Icono nombre="alerta" />
       <div class="vivo-alerta-tx">
         <strong>Se pausó la lectura en vivo tras {MAX_FALLOS_SONDEO} errores seguidos</strong>

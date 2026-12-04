@@ -75,5 +75,5 @@ test('ambos temas reciben tinte y el marco móvil no necesita desenfoque', async
   expect(marco).not.toContain('backdrop-filter:');
   expect(ventana).not.toContain('.activa .cristal { border-color:var(--focus-line)');
   expect(ventana).not.toContain('.animate(');
-  expect(ventana).toContain('.en-gesto,.sin-movimiento { transition:none; }');
+  expect(ventana).toContain('setPointerCapture(e.pointerId)');
 });

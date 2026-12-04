@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import CuotaCuenta from './CuotaCuenta.svelte';
   import IconoIa from '$lib/ui/IconoIa.svelte';
@@ -27,7 +27,7 @@
     <p>«Recibido» es la hora local de recepción, no la de medición. La lectura se conserva durante esta sesión de Quimera; no se estima con el consumo histórico. Fuente de Codex: app-server del perfil indicado.</p>
   </details>
   {#if cargando}<p role="status">Leyendo cuentas…</p>{/if}
-  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
   {#each cuentas as cuenta (`${cuenta.proveedor}:${cuenta.id}`)}
     <article>
       <h3><IconoIa proveedor={cuenta.proveedor === 'agy' ? 'antigravity-gemini' : cuenta.proveedor} tamano={18} /><span>{nombres[cuenta.proveedor]} · {cuenta.nombre}<small>{cuenta.id}</small></span></h3>

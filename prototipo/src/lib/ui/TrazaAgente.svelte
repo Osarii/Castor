@@ -6,7 +6,7 @@
   import Icono from './Icono.svelte';
   import DetalleTecnicoTraza from './DetalleTecnicoTraza.svelte';
   import EtiquetaAgenteTraza from './EtiquetaAgenteTraza.svelte';
-  import { ALTO_FILA, formatoDuracion, limitar, marcasTiempo, ordenarFilas, pintarFila, ventanaTraza } from './trazaTiempo';
+  import { ALTO_FILA, formatoDuracion, limitar, marcasTiempo, ordenarFilas, pintarFila, reproducirHitos, ventanaTraza } from './trazaTiempo';
 
   let { spans, corrida, activa, detenida = false, vacioTexto }: {
     spans: SpanTraza[]; corrida: string; activa: boolean; detenida?: boolean; vacioTexto: string;
@@ -16,6 +16,7 @@
   const iconos: Record<SpanTraza['kind'], NombreIcono> = { agent: 'agente', model: 'modelo', tool: 'herramienta', io: 'codigo' };
   const filas = $derived(ordenarFilas(spans));
   const total = $derived(spans.reduce((max, s) => Math.max(max, s.end), 0));
+  const hitos = $derived([...new Set(spans.flatMap(span => [span.start, span.end]))].sort((a, b) => a - b));
   const llamadas = $derived(spans.filter(s => s.parentId).length);
   const agentes = $derived([...new Set(spans.flatMap(s => s.agente ? [s.agente.nombre] : []))]);
   const resumen = $derived(resumenTraza(spans));
@@ -66,24 +67,12 @@
 
   $effect(() => {
     if (!reproduciendo || movimientoReducido()) return;
-    let reloj = performance.now(), cuadro = 0;
-    function avanzar(ahora: number) {
-      if (movimientoReducido()) {
-        posicion = total;
-        reproduciendo = false;
-        return;
-      }
-      posicion = limitar(posicion + Math.min(100, ahora - reloj), total);
-      reloj = ahora;
-      if (posicion < total) cuadro = requestAnimationFrame(avanzar);
-      else reproduciendo = false;
-    }
+    const cancelar = reproducirHitos(hitos, untrack(() => posicion), hito => posicion = hito, () => reproduciendo = false);
     function pausar() { if (document.hidden) reproduciendo = false; }
     document.addEventListener('visibilitychange', pausar);
-    cuadro = requestAnimationFrame(avanzar);
     return () => {
       document.removeEventListener('visibilitychange', pausar);
-      cancelAnimationFrame(cuadro);
+      cancelar?.();
     };
   });
 

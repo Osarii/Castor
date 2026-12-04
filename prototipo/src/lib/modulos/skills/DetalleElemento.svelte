@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     descripcionPolitica,
@@ -108,7 +107,7 @@
   );
 </script>
 
-<aside class="detalle tarjeta" aria-label="Detalle del elemento" in:suave>
+<aside class="detalle tarjeta" aria-label="Detalle del elemento">
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if detalle}
@@ -134,7 +133,7 @@
       <i></i><i></i><i></i>
     </div>
   {:else if errorDetalle}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo cargar el detalle</strong>
@@ -261,7 +260,7 @@
         <p class="nota" role="status">Cargando archivo…</p>
         <div class="esqueleto"><i></i><i></i><i></i></div>
       {:else if errorArchivo}
-        <div class="banda" role="alert" transition:suave|global>
+        <div class="banda" role="alert">
           <Icono nombre="alerta" />
           <div class="tx">
             <strong>No se pudo leer el archivo</strong>
@@ -301,7 +300,7 @@
       </button>
     </footer>
     {#if errorEnlace}
-      <p class="ayuda mal" role="alert" transition:suave|global>{errorEnlace}</p>
+      <p class="ayuda mal" role="alert">{errorEnlace}</p>
     {/if}
   {/if}
 </aside>

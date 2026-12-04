@@ -256,7 +256,6 @@
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform var(--t-rapido) var(--e-out);
   opacity: 0.75;
 }
 .panel-skills details[open] > summary.con-flecha::before { transform: rotate(45deg); }

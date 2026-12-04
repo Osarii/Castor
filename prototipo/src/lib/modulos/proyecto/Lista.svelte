@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
-  import { recordarOrigen } from '$lib/ui/animar';
   import { getContext, type Snippet } from 'svelte';
   let { controlProyectos }: { controlProyectos?: Snippet } = $props();
   import { usarNavegacion, esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
@@ -40,8 +38,7 @@
     const r = el.getBoundingClientRect(), m = e.type === 'contextmenu';
     e.preventDefault(); e.stopPropagation(); menu = { id: t.id, proyecto: t.proyecto.id, fijada: t.fijada, titulo: t.titulo, x: m ? (e as MouseEvent).clientX : r.left + 28, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
   }
-  function abrir(t: Tarea, pestana: 'chat' | 'fases' | 'diff' | 'diseno' = tareasUI.pestanas[t.id] ?? 'chat', e?: Event) {
-    recordarOrigen((e?.currentTarget as HTMLElement | undefined)?.closest('.aviso'));
+  function abrir(t: Tarea, pestana: 'chat' | 'fases' | 'diff' | 'diseno' = tareasUI.pestanas[t.id] ?? 'chat') {
     abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, pestana);
   }
   function teclas(e: KeyboardEvent) {
@@ -67,7 +64,7 @@
 <svelte:window onkeydown={teclas} onfocus={reintentarSiFallo} />
 <svelte:document onvisibilitychange={reintentarSiFallo} />
 
-<section class="trabajo vista-escritorio vidrio-vista" aria-label="Proyectos" transition:suave|global={{ soloOpacidad:true }}>
+<section class="trabajo vista-escritorio vidrio-vista" aria-label="Proyectos">
   <header class="barra-vista-app" use:marco.arrastrar>
     {@render controlProyectos?.()}
     <h2 class="titulo-vista-app">Proyectos</h2>
@@ -99,12 +96,12 @@
           <ul bind:this={lista}>
             {#each filas as t, i (t.id)}
               <li class="aviso" class:activa-vista={i === sel}>
-                <button class="fila" onclick={(e) => abrir(t, undefined, e)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
+                <button class="fila" onclick={() => abrir(t)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
                   <IconoEstado estado={t.estado} />
                   <strong title={t.titulo}>{t.titulo}</strong>
                   <small title={resumenTarea(t.objetivo, t.estado)}>{t.proyecto.nombre} · {resumenTarea(t.objetivo, t.estado)}</small>
                 </button>
-                {#if t.estado === 'necesita'}<button class="control-vista revisar" onclick={(e) => abrir(t, 'fases', e)}>Revisar</button>{/if}
+                {#if t.estado === 'necesita'}<button class="control-vista revisar" onclick={() => abrir(t, 'fases')}>Revisar</button>{/if}
                 <button class="control-vista icono-vista mas-acciones" aria-label="Acciones de {t.titulo}" aria-haspopup="menu" aria-expanded={menu?.id === t.id} onclick={(e) => { sel = i; abrirMenu(e, t); }}><Icono nombre="ordenar" /></button>
               </li>
             {/each}
@@ -136,7 +133,7 @@
   .fila small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--txt3); font-size:var(--f-sec); }
   .fila:focus-visible { outline:2px solid var(--focus-line); outline-offset:-2px; }
   .revisar { flex:none; min-height:26px; padding:0 12px; }
-  .mas-acciones { flex:none; min-height:26px!important; width:26px!important; opacity:0; transition:opacity .15s var(--e-out); }
+  .mas-acciones { flex:none; min-height:26px!important; width:26px!important; opacity:0;  }
   .aviso:hover .mas-acciones, .aviso:focus-within .mas-acciones, .mas-acciones[aria-expanded='true'] { opacity:1; }
   @media (hover:none) { .mas-acciones { opacity:1; } }
   @container trabajo (max-width:560px) {

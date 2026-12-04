@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { reuniones, cargarReuniones } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
@@ -14,7 +14,7 @@
   });
 </script>
 
-<section transition:suave|global={{ soloOpacidad:true }} class="vista-app">
+<section class="vista-app">
   <header class="barra-vista">
     <h1>Reuniones</h1>
     <span class="sub">Llamadas transcritas en dos pistas</span>
@@ -23,7 +23,7 @@
   <div class="cuerpo-vista">
   <Propuesta />
   {#if reuniones.error}
-    <div transition:suave|global class="banda" role="alert">
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx"><strong>No se pudo conectar con el servidor de Quimera</strong><span>Revisa que el servidor local esté encendido y vuelve a intentar.</span>
         {#if reuniones.error.mensaje}<details use:plegable><summary>Ver detalle</summary><pre>{reuniones.error.mensaje}</pre></details>{/if}</div>
@@ -36,12 +36,12 @@
   {:else}
     <div class="filas filas-registros">
       {#each reuniones.lista as r, i (r.id ?? `${r.cuando}|${r.hora}|${i}`)}
-        <div transition:suave={{ lista:reuniones.lista.length }} class="fila-lista" class:ahora={r.ahora}>
+        <div class="fila-lista" class:ahora={r.ahora}>
           <span class="dato cuando"><span>{r.cuando}</span><span>{r.hora}</span></span>
           <span class="t"><strong title={r.cliente}>{r.cliente}</strong><small title={r.detalle}>{r.detalle}</small></span>
           {#if r.id}<button class="b" aria-expanded={sesionAbierta === r.id} onclick={() => sesionAbierta = sesionAbierta === r.id ? null : (r.id ?? null)}>{sesionAbierta === r.id ? 'Ocultar transcripción' : 'Ver transcripción'}</button>{/if}
         </div>
-        {#if r.id && sesionAbierta === r.id}<div class="transcripcion" transition:suave><Transcripciones sesionId={r.id} embebida /></div>{/if}
+        {#if r.id && sesionAbierta === r.id}<div class="transcripcion"><Transcripciones sesionId={r.id} embebida /></div>{/if}
       {/each}
     </div>
   {/if}

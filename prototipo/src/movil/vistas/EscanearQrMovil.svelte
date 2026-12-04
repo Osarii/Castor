@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { onDestroy, onMount } from 'svelte';
   import { extraerCodigoQr } from '$lib/util/codigoQr';
   import { canjearCodigoMovil, sesion } from '../estado/sesion.svelte';
@@ -168,7 +167,7 @@
       </label>
 
       {#if sesion.error}
-        <p transition:suave|global class="err-cod" role="alert">{sesion.error}</p>
+        <p class="err-cod" role="alert">{sesion.error}</p>
       {/if}
 
       <button type="submit" class="movil-cta" disabled={canjeando}>
@@ -178,7 +177,7 @@
   {/if}
 
   {#if !mostrarManual && sesion.error}
-    <p transition:suave|global class="err-cod" role="alert">{sesion.error}</p>
+    <p class="err-cod" role="alert">{sesion.error}</p>
   {/if}
 
   <button type="button" class="movil-link" onclick={() => { detenerCamara(); oncancelar(); }}>

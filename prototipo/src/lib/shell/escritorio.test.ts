@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (v:unknown) => v;
-const { escritorio, abrirPanel, cerrarPanel, abrirTrabajo, abrirVentanaVacia, cerrarTrabajo, minimizarVentana, mostrarVentana, enfocarVentana, restaurarTrabajo, programarOrganizacion, terminarSalida } = await import('./escritorio.svelte');
+const { escritorio, abrirPanel, cerrarPanel, abrirTrabajo, abrirVentanaVacia, cerrarTrabajo, minimizarVentana, mostrarVentana, enfocarVentana, restaurarTrabajo, programarOrganizacion, ventanasVisibles } = await import('./escritorio.svelte');
 const { navegacionPrincipal, enfocarNavegacion, nav, irTarea } = await import('../estado/navegacion.svelte');
 const { terminalesUI } = await import('../modulos/terminal/estado.svelte');
 const { abrirTerminal, datosPanel } = await import('./escritorio.svelte');
@@ -8,7 +8,7 @@ afterEach(() => {
   terminalesUI.solicitudes = [];
   escritorio.trabajos = [{id:'principal',navegacion:navegacionPrincipal,minimizada:false}];
   escritorio.paneles = []; escritorio.orden = ['principal']; escritorio.activa = 'principal'; escritorio.principalMinimizada = false;
-  escritorio.salidas = []; escritorio.distribucion = { revision:-1, ids:[] };
+  escritorio.distribucion = { revision:-1, ids:[] };
   enfocarNavegacion(navegacionPrincipal); navegacionPrincipal.irSeccion('proyectos'); escritorio.aviso = '';
 });
 
@@ -77,7 +77,6 @@ test('solo abrir, cerrar, minimizar y restaurar solicitan mosaico, tanto trabajo
   minimizarVentana('tablero'); expect(escritorio.organizar).toBe(++revision);
   minimizarVentana('tablero'); expect(escritorio.organizar).toBe(revision);
   abrirPanel('tablero'); expect(escritorio.organizar).toBe(++revision);
-  expect(escritorio.salidas).toEqual([]);
   cerrarPanel('tablero'); expect(escritorio.organizar).toBe(++revision);
   const v = abrirVentanaVacia()!; expect(escritorio.organizar).toBe(++revision);
   enfocarVentana('principal'); mostrarVentana(v.id); expect(escritorio.organizar).toBe(revision);
@@ -88,7 +87,7 @@ test('solo abrir, cerrar, minimizar y restaurar solicitan mosaico, tanto trabajo
   expect(escritorio.organizar).toBe(revision);
 });
 
-test('el mosaico se publica una vez tras pintar la entrada y espera todos los vuelos de salida', () => {
+test('el mosaico se publica una vez tras pintar la entrada y excluye las ventanas minimizadas', () => {
   const raf = globalThis.requestAnimationFrame, cancelar = globalThis.cancelAnimationFrame;
   const pendientes = new Map<number, FrameRequestCallback>();
   let id = 0;
@@ -112,10 +111,6 @@ test('el mosaico se publica una vez tras pintar la entrada y espera todos los vu
     const abierta = escritorio.distribucion;
     pintar(); expect(escritorio.distribucion).toBe(abierta);
     minimizarVentana('notas'); minimizarVentana('ajustes'); programarOrganizacion();
-    pintar(); pintar(); expect(escritorio.distribucion).toBe(abierta);
-    terminarSalida('notas'); programarOrganizacion();
-    pintar(); pintar(); expect(escritorio.distribucion).toBe(abierta);
-    terminarSalida('ajustes'); programarOrganizacion();
     pintar(); expect(escritorio.distribucion).toBe(abierta);
     pintar(); expect(escritorio.distribucion.ids).toEqual(['principal']);
     mostrarVentana('notas'); programarOrganizacion(); pintar(); pintar();
@@ -131,14 +126,13 @@ test('el mosaico se publica una vez tras pintar la entrada y espera todos los vu
   } finally { globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = cancelar; }
 });
 
-test('revertir o cerrar durante minimizar libera el reparto pendiente', () => {
+test('restaurar o cerrar una ventana minimizada actualiza las visibles de inmediato', () => {
   abrirPanel('notas'); minimizarVentana('notas');
-  expect(escritorio.salidas).toEqual(['notas']);
-  mostrarVentana('notas'); expect(escritorio.salidas).toEqual([]);
-  terminarSalida('notas'); expect(escritorio.salidas).toEqual([]);
-  minimizarVentana('notas'); cerrarPanel('notas'); expect(escritorio.salidas).toEqual([]);
+  expect(ventanasVisibles()).toEqual(['principal']);
+  mostrarVentana('notas'); expect(ventanasVisibles()).toEqual(['principal', 'notas']);
+  minimizarVentana('notas'); cerrarPanel('notas'); expect(ventanasVisibles()).toEqual(['principal']);
   const v = abrirVentanaVacia()!;
-  minimizarVentana(v.id); cerrarTrabajo(v.id); expect(escritorio.salidas).toEqual([]);
+  minimizarVentana(v.id); cerrarTrabajo(v.id); expect(ventanasVisibles()).toEqual(['principal']);
 });
 
 test('abrir, enfocar, minimizar, restaurar y cerrar conservan el destino', () => {

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { focoDialogo } from './focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import { ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type EstadoReporte, type TipoReporte } from '$lib/servicios/escucha';
@@ -15,7 +14,7 @@
   } = $props();
 </script>
 
-  <div class="modal-fondo" transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-seguimiento" use:focoDialogo={alCerrar}>
+  <div class="modal-fondo" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-seguimiento" use:focoDialogo={alCerrar}>
     <div class="modal-caja">
       <div class="modal-cab">
         <h3 id="titulo-seguimiento">Consultar seguimiento con clave privada</h3>

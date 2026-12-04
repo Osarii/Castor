@@ -1,24 +1,5 @@
 import { expect, test } from 'bun:test';
-import { seguirCapsula, entrarFlotante, esperarSalida } from './flotanteServicio';
-
-test('la webview espera la salida y una salida vieja nunca retira la protección de una reapertura', async () => {
-  for (const cancelar of [false, true]) {
-    let terminar!: () => void, finales = 0;
-    const finished = new Promise<void>(r => terminar = r);
-    const capa = { getAnimations: () => [{ finished }] } as unknown as HTMLElement;
-    const invalidar = esperarSalida(capa, () => finales++);
-    await Bun.sleep(0); expect(finales).toBe(0);
-    if (cancelar) invalidar();
-    terminar(); await Bun.sleep(0);
-    expect(finales).toBe(cancelar ? 0 : 1);
-  }
-  // Movimiento reducido, abrir/cerrar antes de pintar y cancelación de una transición.
-  for (const cancelar of [false, true]) {
-    let finales = 0;
-    esperarSalida({ getAnimations: () => cancelar ? [{ finished: Promise.reject(new Error('cancelada')) }] : [] } as unknown as HTMLElement, () => finales++);
-    await Bun.sleep(0); expect(finales).toBe(1);
-  }
-});
+import { seguirCapsula, entrarFlotante } from './flotanteServicio';
 
 test('ancla al borde de la cápsula, limita el ancho y solo mide cambios de geometría', () => {
   const originales = new Map<string, PropertyDescriptor | undefined>();

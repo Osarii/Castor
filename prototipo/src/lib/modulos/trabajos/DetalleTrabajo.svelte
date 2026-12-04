@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import {
     aceptarTrabajoActual,
     actualizarSeguimiento,
@@ -223,7 +223,7 @@
           </button>
         </div>
         {#if errorTitulo}
-          <p transition:suave|global class="renombrar-err" role="alert">{errorTitulo}</p>
+          <p class="renombrar-err" role="alert">{errorTitulo}</p>
         {/if}
       </form>
     {:else}
@@ -319,7 +319,7 @@
               </button>
             </div>
             {#if errorLanzar}
-              <p transition:suave|global class="renombrar-err" role="alert">{errorLanzar}</p>
+              <p class="renombrar-err" role="alert">{errorLanzar}</p>
             {/if}
           </form>
         {:else}

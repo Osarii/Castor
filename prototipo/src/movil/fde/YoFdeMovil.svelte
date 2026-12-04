@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Correo from '$lib/modulos/ajustes/Correo.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { estaEnLinea } from '$lib/estado/conexion.svelte';
@@ -35,7 +34,7 @@
   }
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="yo-fde">
+<div class="yo-fde">
   <section class="movil-card perfil-card">
     <span class="mono">Consultor FDE</span>
     <h1 class="movil-h1">{sesion.perfil?.nombre || 'Consultor'}</h1>

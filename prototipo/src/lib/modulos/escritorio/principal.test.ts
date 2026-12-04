@@ -74,10 +74,8 @@ test('ambos acordeones flotan y conservan el contenido entre aperturas', async (
   expect(flotante).toContain('inert={!abierta} aria-hidden={!abierta}');
   expect(flotante).toContain('background:var(--panel)');
   expect(flotante).toContain('overflow:auto;');
-  expect(flotante).toContain('prefers-reduced-motion:reduce');
   expect(flotante).not.toMatch(/getComputedStyle|offsetHeight|\{#if abierta\}|will-change/);
-  expect(flotante).toContain('transition:transform var(--t-acordeon) var(--e-out),opacity var(--t-acordeon) var(--e-out)');
-  expect(flotante).toContain('return esperarSalida(capa, () => saliendo = false)');
+  expect(flotante).toContain('use:cubrirSalida={abierta}');
   expect(uso).toContain('if (!visible) abierto = false;');
 });
 
@@ -128,7 +126,7 @@ test('herramientas distintas, registradas y cargadas solo al abrir', async () =>
 });
 
 test('el menú escapa del scroll del dock y permite teclado con retorno de foco', () => {
-  expect(dock).toContain('<Portal><div transition:suave|global bind:this={menu}');
+  expect(dock).toContain('<Portal><div bind:this={menu}');
   expect(dock).toContain('!menu?.contains(e.target as Node)');
   const cuerpo = dock.split('function teclado(e: KeyboardEvent) {')[1].split('  function mostrarEscritorio')[0];
   const botones = [0, 1, 2].map(i => ({ focus: () => { enfocado = i; } }));

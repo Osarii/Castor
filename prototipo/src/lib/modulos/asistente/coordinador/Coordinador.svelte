@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
   import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { onMount } from 'svelte';
@@ -190,7 +190,7 @@
   {/if}
   <h3>Seguimiento real</h3>
   <button disabled={ocupado || tareasUI.cargando} onclick={() => void cargarTareas(true)}>Actualizar estados</button>
-  {#if tareasUI.error}<p transition:suave|global role="alert">{tareasUI.error}</p>{/if}
+  {#if tareasUI.error}<p role="alert">{tareasUI.error}</p>{/if}
   {#each vinculados as v (v.id)}
     <article><h4>{v.titulo} · {etiquetaEstadoObjetivo(v.objetivo.estado)}</h4><p role="status">{avisoObjetivo(v.objetivo)}</p>
       <p>Cuentas: {resumenCuentas(v.objetivo) || 'Predeterminadas del motor'}</p>
@@ -203,7 +203,7 @@
   {:else}<p>No hay objetivos vinculados a este proyecto.</p>{/each}
   {#if cuentasUsadas.length}<details use:plegable bind:open={cuotasAbiertas}><summary>Cuota de las cuentas de ejecución</summary>{#if cuotasAbiertas}{#each cuentasUsadas as c (`${c.proveedor}:${c.id}`)}<h4>{c.nombre} · {c.id}</h4><CuotaCuenta proveedor={c.proveedor} cuenta={c.id} />{/each}{/if}</details>{/if}
   {#if ocupado}<p role="status">{consulta ? 'Planificando…' : 'Consultando el motor…'}</p>{/if}
-  {#if aviso}<p role="status">{aviso}</p>{/if}{#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+  {#if aviso}<p role="status">{aviso}</p>{/if}{#if error}<p role="alert">{error}</p>{/if}
 </section>
 
 <style>

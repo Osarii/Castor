@@ -1,7 +1,7 @@
 <script lang="ts">
   import ConsultaSeguimiento from './ConsultaSeguimiento.svelte';
   import { formatearTamano } from './presentacion';
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import Logo from '$lib/ui/Logo.svelte';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import "./escucha-publico.css";
@@ -305,7 +305,7 @@
         type="button"
         class="btn-icono"
         aria-label="Cambiar tema de color"
-        onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
+        onclick={cambiarTema}
       >
         <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
       </button>
@@ -346,7 +346,7 @@
     {#if pestana === 'reportar'}
       {#if comprobanteGenerado}
         <!-- Pantalla de confirmación y entrega única de la clave privada -->
-        <section transition:suave|global class="tarjeta comprobante-exito" role="alert" aria-live="assertive">
+        <section class="tarjeta comprobante-exito" role="alert" aria-live="assertive">
           <div class="icono-exito" aria-hidden="true">
             <Icono nombre="hecho" />
           </div>
@@ -402,7 +402,7 @@
         <!-- Formulario de envío de reporte -->
         <form class="tarjeta form-reporte" onsubmit={enviarReporte}>
           {#if errorEnvio}
-            <div transition:suave|global class="alerta-error" role="alert">{errorEnvio}</div>
+            <div class="alerta-error" role="alert">{errorEnvio}</div>
           {/if}
 
           <!-- Selector de tipo -->

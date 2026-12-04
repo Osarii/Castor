@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleReforzadoPanel from './DetalleReforzado.svelte';
   import { formatearBytes, insigniaSeguridad, nombreTipoSingular, textoAutor, textoLicencia } from './catalogoModelo';
@@ -136,9 +135,9 @@
   });
 </script>
 
-<section class="reforzados" aria-label="MCPs y plugins con aprobación reforzada" in:suave={{ soloOpacidad: true }}>
+<section class="reforzados" aria-label="MCPs y plugins con aprobación reforzada">
   {#if !proyecto}
-    <div class="vacio tarjeta" in:suave>
+    <div class="vacio tarjeta">
       <div class="circ"><Icono nombre="escudo" /></div>
       <strong>Selecciona o crea un proyecto</strong>
       <p>
@@ -213,7 +212,7 @@
     </div>
 
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx"><strong>No se pudo leer «MCPs y plugins»</strong><span>{error}</span></div>
         <button type="button" class="b chico" onclick={alRecargar}>Reintentar</button>
@@ -221,7 +220,7 @@
     {/if}
 
     {#if errorAccion}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx"><strong>Error en la acción</strong><span>{errorAccion}</span></div>
         <button type="button" class="b chico fantasma" onclick={() => { errorAccion = ''; }}>Cerrar</button>
@@ -231,7 +230,7 @@
     {#if cargando && !respuesta}
       <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando MCPs y plugins"><i></i><i></i><i></i></div>
     {:else if respuesta && respuesta.elementos.length === 0}
-      <div class="vacio tarjeta" in:suave>
+      <div class="vacio tarjeta">
         <div class="circ"><Icono nombre="escudo" /></div>
         <strong>Sin MCPs ni plugins en {proyecto.nombre}</strong>
         <p>
@@ -244,7 +243,7 @@
       <div class="cuerpo" class:con-detalle={seleccionId !== null}>
         <div class="columna-lista">
           {#if filtrados.length === 0}
-            <div class="vacio tarjeta" in:suave>
+            <div class="vacio tarjeta">
               <div class="circ"><Icono nombre="buscar" /></div>
               <strong>Sin coincidencias</strong>
               <p>Cambia el filtro de tipo o limpia la búsqueda.</p>
@@ -306,7 +305,7 @@
                       {preparandoEste ? 'Comprobando…' : 'Actualizar'}
                     </button>
                     {#if confirmarQuitarId === el.id}
-                      <span class="grupo-confirmar" in:suave>
+                      <span class="grupo-confirmar">
                         <button type="button" class="b chico peligro" disabled={operandoId !== null} onclick={() => confirmarQuitar(el.id)}>
                           Confirmar quitar
                         </button>

@@ -52,8 +52,7 @@ export async function recorrerAcordeones(signal: AbortSignal, fila: (f: FilaDiag
       for (const [i, boton] of botones.entries()) {
         for (let paso = 0; paso < 2; paso++) {
           const abrir = boton.getAttribute('aria-expanded') !== 'true';
-          const duracion = parseFloat(getComputedStyle(boton).getPropertyValue('--t-acordeon')) || 240;
-          const muestra = await medirAccion(() => boton.click(), duracion + 100, controlador.signal);
+          const muestra = await medirAccion(() => boton.click(), 340, controlador.signal);
           fila({ accion: `R${ronda} · ${abrir ? 'Abrir' : 'Cerrar'} ${i ? 'atención' : 'ventanas'}`, ...muestra });
         }
       }

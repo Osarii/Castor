@@ -76,7 +76,7 @@ test('clic derecho sin pointerup no puede ocultar el acceso; pausa no cambia su 
   expect(orbeEntrada).toContain('min-height:48px');
   expect(orbeEntrada).toContain('data-panda-acceso');
   expect(orbeEntrada).toContain('aria-keyshortcuts="Control+Alt+P Meta+Alt+P"');
-  expect(orbeEntrada).toContain('role="status" aria-live="polite">{texto}');
+  expect(orbeEntrada).toContain('role="status" aria-live="polite">{etiquetaEstado}');
   const panda = await Bun.file(new URL('./Panda.svelte', import.meta.url)).text();
   expect(panda).not.toMatch(/animation\s*:|\.animate\(|requestAnimationFrame/);
 });

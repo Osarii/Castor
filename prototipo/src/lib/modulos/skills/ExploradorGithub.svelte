@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { categorias, type Vista, type Repositorio } from './modelo';
   import { servicioSkills, abrirRepositorio, type Resultado } from './servicio';
@@ -73,7 +72,7 @@
   });
 </script>
 
-<section class="github" aria-label="Explorador de GitHub" in:suave={{ soloOpacidad: true }}>
+<section class="github" aria-label="Explorador de GitHub">
   <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
       <p>
@@ -95,7 +94,7 @@
   </div>
 
   {#if sinConexion}
-    <div class="banda aviso" role="status" transition:suave|global>
+    <div class="banda aviso" role="status">
       <Icono nombre="wifi" />
       <div class="tx">
         <strong>Sin conexión</strong>
@@ -105,7 +104,7 @@
   {/if}
 
   {#if resultado?.aviso}
-    <div class="banda aviso" role="status" transition:suave|global>
+    <div class="banda aviso" role="status">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Aviso de GitHub</strong>
@@ -156,7 +155,7 @@
   {/if}
 
   {#if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo completar la consulta</strong>
@@ -170,7 +169,7 @@
     <div class="esqueleto esqueleto-tarjetas" role="status" aria-label="Consultando GitHub"><i></i><i></i><i></i><i></i></div>
   {:else if resultado}
     {#if !resultado.repos.length}
-      <div class="vacio tarjeta" in:suave>
+      <div class="vacio tarjeta">
         <div class="circ"><Icono nombre="buscar" /></div>
         <strong>Sin repositorios encontrados</strong>
         <p>No se encontraron repositorios públicos para esta consulta.</p>
@@ -203,7 +202,7 @@
       </div>
     {/if}
   {:else if vista === 'busqueda' && !error}
-    <div class="vacio tarjeta" in:suave>
+    <div class="vacio tarjeta">
       <div class="circ"><Icono nombre="globo" /></div>
       <strong>Busca en repositorios públicos de GitHub</strong>
       <p>Escribe palabras clave arriba y pulsa Buscar para consultar hasta 30 repositorios públicos.</p>

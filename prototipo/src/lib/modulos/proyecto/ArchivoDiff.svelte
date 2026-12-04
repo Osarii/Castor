@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import type { DiffArchivoFase } from '$lib/servicios/objetivos';
   import { TANDA_DIFF, type ComentarioDiff, type LineaDiff } from './diffModelo';
   import type { LectorDiff } from './diffServicio';
@@ -35,7 +34,7 @@
     <span class="cuenta"><b class="mas">+{archivo.added_lines}</b> <b class="menos">−{archivo.removed_lines}</b></span>
   </button></h3>
   {#if expandido}
-    <div class="lineas" transition:suave={{ soloOpacidad:true, lista:lineas.length }} aria-busy={cargando}>
+    <div class="lineas" aria-busy={cargando}>
       {#each lineas as linea, indice (`${linea.ancla}:${indice}`)}
         {@const claveLinea = `${ruta}:${linea.ancla}`}
         <div class="linea {linea.tipo}"><button class="anotar" aria-label={`Comentar línea ${linea.numero} de ${archivo.path}`} title="Comentar línea" onclick={() => abierto = abierto === claveLinea ? '' : claveLinea}>+</button><span class="numero">{linea.tipo === 'cabecera' ? '' : linea.numero}</span><code>{linea.texto}</code></div>
@@ -44,7 +43,7 @@
       {/each}
     </div>
     {#if cargando}<p class="nota" role="status">Leyendo líneas…</p>{/if}
-    {#if error}<p transition:suave|global class="nota" role="alert">{error}</p>{/if}
+    {#if error}<p class="nota" role="alert">{error}</p>{/if}
     {#if lineas.length < total}<button class="b fantasma mostrar" disabled={cargando} onclick={() => limite += TANDA_DIFF}>Mostrar más ({lineas.length} de {total} líneas)</button>{/if}
     {#if archivo.truncated}<p class="nota">El cambio es más largo de lo que Fiber guarda (32 KiB); se muestra solo el principio.</p>{/if}
   {/if}

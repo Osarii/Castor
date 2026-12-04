@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import { authFde, entrarConGithub, cancelarAccesoGithub } from '$lib/estado/authEscritorio.svelte';
@@ -26,7 +25,7 @@
         <p role="status">{authFde.completandoGithub ? 'Completando tu sesión…' : 'Esperando al navegador del sistema… Completá el acceso y volvé a Quimera.'}</p>
         {#if !authFde.completandoGithub}<button type="button" class="b ancho" onclick={cancelarAccesoGithub}>Cancelar</button>{/if}
       {/if}
-      {#if authFde.error}<p transition:suave|global class="error" role="alert">{authFde.error}</p>{/if}
+      {#if authFde.error}<p class="error" role="alert">{authFde.error}</p>{/if}
       <div class="portal"><button type="button" class="b fantasma ancho" onclick={abrirPortal}>Abrir el portal público de reportes</button></div>
     </div>
   </section>
@@ -38,11 +37,7 @@
   .marca { position:relative; z-index:1; display:flex; align-items:center; gap:12px; font-size:2rem; }
   .logo { display:block; width:42px; height:42px; flex:none; }
   .trazos { position:absolute; inset:0; width:100%; height:100%; color:var(--txt2); opacity:.28; stroke:currentColor; stroke-width:1.5; }
-  .trazos g { animation:fluir 28s ease-in-out infinite alternate; transform-origin:center; }
-  @keyframes fluir { from { transform:translateY(16px) rotate(-4deg); } to { transform:translateY(-16px) rotate(4deg); } }
-  :global([data-oculta]) .trazos g { animation-play-state:paused; }
-  :global([data-estimulacion="reducida"]) .trazos g { animation:none; }
-  @media(prefers-reduced-motion:reduce) { .trazos g { animation:none; } }
+  .trazos g {  transform-origin:center; }
   .acceso { display:grid; place-items:center; padding:80px 32px; }
   .contenido { width:min(390px, 100%); display:grid; gap:20px; }
   .compacta { display:none; margin-bottom:16px; }

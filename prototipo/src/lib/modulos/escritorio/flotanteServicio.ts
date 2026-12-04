@@ -1,5 +1,3 @@
-export { esperarSalida } from '$lib/shell/movimiento';
-
 /** La geometría se actualiza por cambios de la cápsula, nunca al alternar el acordeón. */
 export function seguirCapsula(ancla: HTMLElement, capa: HTMLElement) {
   const capsula = ancla.parentElement!;

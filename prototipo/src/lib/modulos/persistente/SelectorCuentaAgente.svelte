@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import {
     crearServicioCuentasAgente,
@@ -54,7 +53,7 @@
   </label>
   <p>Se aplica a los roles que usen {nombre} en este objetivo. Gestiona las cuentas en Ajustes · Agentes.</p>
   {#if cargando}<p role="status">Cargando cuentas de {nombre}…</p>
-  {:else if error}<p transition:suave|global class="error" role="alert">{error} <button type="button" disabled={deshabilitado} onclick={cargar}>Reintentar</button></p>
+  {:else if error}<p class="error" role="alert">{error} <button type="button" disabled={deshabilitado} onclick={cargar}>Reintentar</button></p>
   {:else if cuentas.length === 0}<p>No hay cuentas disponibles. Crea una en Ajustes · Agentes o conserva el comportamiento por defecto.</p>{/if}
 </div>
 

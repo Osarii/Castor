@@ -57,12 +57,6 @@
 }
 .vista-escritorio .icono-vista { width: 32px; padding: 0; }
 .vista-escritorio :is(.control-vista, .fila-vista) .ic { width: 15px; height: 15px; }
-.vista-escritorio :is(.control-vista, .fila-vista) {
-  transition: background-color var(--t-rapido) var(--e-out), color var(--t-rapido) var(--e-out);
-}
-:root:root .vista-escritorio button:is(.control-vista,.fila-vista) {
-  transition: background-color var(--t-rapido) var(--e-out), color var(--t-rapido) var(--e-out);
-}
 .vista-escritorio :is(.control-vista, .fila-vista):hover:not(:disabled) {
   background-color: var(--hover-vista);
   color: var(--txt);
@@ -158,11 +152,6 @@
 .vista-escritorio .segmentado-vista button { min-height:24px; padding:0 10px; border-radius:5px; color:var(--txt2); font-size:var(--f-sec); font-weight:550; white-space:nowrap; }
 .vista-escritorio .segmentado-vista button:hover { color:var(--txt); }
 .vista-escritorio .segmentado-vista button[aria-pressed='true'] { background:var(--segmento-activo); color:var(--txt); box-shadow:0 1px 2px #00000030; }
-/* Con pastilla (animar.ts) el fondo activo viaja en un solo elemento; solo se le anima transform. */
-.vista-escritorio .segmentado-vista.con-pastilla { position:relative; isolation:isolate; }
-.vista-escritorio .segmentado-vista.con-pastilla button { position:relative; z-index:1; }
-.vista-escritorio .segmentado-vista.con-pastilla button[aria-pressed='true'] { background:transparent; box-shadow:none; }
-.vista-escritorio .segmentado-vista .pastilla-segmento { position:absolute; top:2px; bottom:2px; left:0; z-index:0; border-radius:5px; background:var(--segmento-activo); box-shadow:0 1px 2px #00000030; transform-origin:0 50%; pointer-events:none; }
 /* Vista de vidrio empañado: deja ver el escritorio desenfocado detrás (como el Launchpad). */
 .vista-escritorio.vidrio-vista { background:var(--vista-vidrio); -webkit-backdrop-filter:blur(10px) saturate(1.1); backdrop-filter:blur(10px) saturate(1.1); }
 .vista-escritorio.vidrio-vista .barra-vista-app { background:var(--barra-vidrio); }

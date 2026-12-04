@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import {
     servicioActualizacion,
@@ -84,7 +84,7 @@
       </div>
     </aside>
   {:else if estado.fase === 'disponible'}
-    <aside transition:suave|global class="actualizador actualizador-disponible" role="alert">
+    <aside class="actualizador actualizador-disponible" role="alert">
       <div class="actualizador-fila">
         <div class="actualizador-info">
           <Icono nombre="descargar" clase="icono-destacado" />
@@ -140,7 +140,7 @@
       </div>
     </aside>
   {:else if estado.fase === 'error'}
-    <aside transition:suave|global class="actualizador actualizador-error" role="alert">
+    <aside class="actualizador actualizador-error" role="alert">
       <div class="actualizador-col">
         <div class="actualizador-fila">
           <div class="actualizador-info">
@@ -181,7 +181,6 @@
     line-height: 1.25;
     border-radius: 0.375rem;
     box-sizing: border-box;
-    transition: opacity var(--t-medio) var(--e-out);
   }
 
   .actualizador-buscando {

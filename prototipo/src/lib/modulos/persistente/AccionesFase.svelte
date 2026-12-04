@@ -10,7 +10,7 @@
 
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { accionesPrincipales, decidirAccionesFase, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
 
   let { objetivo, tarea, gestion, ocupado, ejecutarAccion, resultado, alVerCambios, alVerActividad, alCerrarRevision }: {
@@ -124,7 +124,7 @@
     </details>
   {/if}
   {#if resultado}
-    <p in:suave class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>{resultado.texto}</p>
+    <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>{resultado.texto}</p>
   {/if}
   {#if decision.porIntegrar && vistaVeredicto}
     {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>

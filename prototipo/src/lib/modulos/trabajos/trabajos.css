@@ -45,11 +45,9 @@
   font-weight: 600;
   font-size: 0.90625rem;
   box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
-  transition: transform var(--t-rapido);
 }
 
 .trab-cta:hover { filter: brightness(1.08); }
-.trab-cta:active { transform: scale(0.98); }
 .trab-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .trab-sec {
@@ -123,7 +121,6 @@
   border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform 0.2s;
   flex: none;
 }
 

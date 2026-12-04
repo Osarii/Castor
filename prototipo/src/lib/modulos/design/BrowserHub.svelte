@@ -393,7 +393,6 @@
     height: 14px;
     border-radius: 50%;
     background: var(--txt3);
-    transition: transform 0.15s;
   }
   [role="switch"][aria-checked="true"] {
     background: var(--pri);

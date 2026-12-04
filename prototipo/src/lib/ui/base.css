@@ -1,9 +1,5 @@
 /* Componentes base de Quimera (docs/diseno/bases.md). Solo tokens de app.css. */
 
-:root.sin-trans, :root.sin-trans *, :root.sin-trans *::before, :root.sin-trans *::after {
-  transition: none !important;
-  animation: none !important;
-}
 
 /* ---------- Boton ---------- */
 .b {
@@ -14,11 +10,9 @@
   background: var(--panel);
   border: 1px solid var(--linea2);
   box-shadow: none;
-  transition: transform var(--t-rapido) var(--e-out);
 }
 .b:not(.primario, .fantasma, .peligro) { color:var(--sobre-secundario); background:var(--control-suave); border-color:transparent; }
 .b:not(.primario, .fantasma, .peligro):hover:not(:disabled) { background:var(--secundario-hover); }
-.b:active:not(:disabled) { transform: translateY(0) scale(.97); transition-duration: .06s; }
 .b:disabled { opacity: .45; cursor: not-allowed; }
 .b:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 2px; }
 /* Primario de vidrio empañado (lenguaje del Launchpad): sin relleno rojo ni brillo blanco;
@@ -33,7 +27,7 @@
 .b.primario :is(.ic, svg) { color: var(--vidrio-pri-icono); }
 :root:is([data-solido], .solido) .b.primario { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .b.fantasma { background: transparent; border-color: transparent; box-shadow: none; color: var(--txt2); }
-.b.fantasma:hover:not(:disabled) { background: var(--hover); color: var(--txt); border-color: transparent; box-shadow: none; transform: none; }
+.b.fantasma:hover:not(:disabled) { background: var(--hover); color: var(--txt); border-color: transparent; box-shadow: none;  }
 .b.peligro { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); background: var(--rojof); }
 .b.peligro:hover:not(:disabled) { background: var(--rojof); }
 .b.grande { height: 36px; padding: 0 16px; }
@@ -146,7 +140,6 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn
   font: 600 var(--f-base)/1.2 var(--sans); white-space: nowrap; letter-spacing: -.005em;
   color: var(--txt); background: var(--panel);
   border: 1px solid var(--linea2); box-shadow: none;
-  transition: transform var(--t-rapido) var(--e-out);
 }
 button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
   color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);
@@ -156,7 +149,6 @@ button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
 button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario) { color:var(--sobre-secundario); background:var(--control-suave); border-color:transparent; }
 button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario):hover:not(:disabled) { background:var(--secundario-hover); }
 button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal):hover:not(:disabled) { filter: brightness(1.06); }
-button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):active:not(:disabled) { transform: scale(.97); }
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):disabled { opacity: .45; cursor: not-allowed; }
 button.btn-sec.btn-sm, button.btn-sec.btn-peligro-sm { min-height: var(--h-control); padding: 0 9px; font-size: var(--f-sec); }
 button.btn-sec:is(.btn-peligro, .btn-peligro-sm) { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); background: var(--rojof); }

@@ -3,7 +3,6 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   const movil = new MediaQuery('(max-width:720px)');
-  import { suave } from '$lib/ui/transicion';
   import { authFde, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
   import { usarNavegacion, tareasVisibles, tareasUI } from '$lib/estado';
   import { pasoSiguiente } from '$lib/estado/tareasModelo';
@@ -37,19 +36,19 @@
       <div class="app-content" class:modo-app={enTrabajo || nav.seccion === 'biblioteca'}>
 
         {#if nav.proyecto}
-          {#await import('$lib/modulos/proyecto/Proyecto.svelte')}<p role="status">Abriendo proyecto…</p>{:then modulo}{#key `${nav.proyecto}:${nav.tarea}`}<modulo.default {controlProyectos} />{/key}{:catch}<p transition:suave|global role="alert">No se pudo abrir el proyecto.</p>{/await}
+          {#await import('$lib/modulos/proyecto/Proyecto.svelte')}<p role="status">Abriendo proyecto…</p>{:then modulo}{#key `${nav.proyecto}:${nav.tarea}`}<modulo.default {controlProyectos} />{/key}{:catch}<p role="alert">No se pudo abrir el proyecto.</p>{/await}
         {:else if nav.seccion === 'entradas'}
           {#if nav.entrada === 'reportes'}
-            {#if authFde.usuario?.esFde}{#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los reportes.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}
+            {#if authFde.usuario?.esFde}{#await import('$lib/modulos/escucha/Escucha.svelte')}<p role="status">Abriendo reportes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los reportes.</p>{/await}{:else}<p role="status">{AVISO_CONSULTOR}</p>{/if}
           {:else}
-            {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir las reuniones.</p>{/await}
+            {#await import('$lib/modulos/reuniones/Reuniones.svelte')}<p role="status">Abriendo reuniones…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir las reuniones.</p>{/await}
           {/if}
         {:else if nav.seccion === 'biblioteca'}
-          {#await import('$lib/modulos/quimera/Quimera.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudo abrir la biblioteca.</p>{/await}
+          {#await import('$lib/modulos/quimera/Quimera.svelte')}<p role="status">Abriendo biblioteca…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudo abrir la biblioteca.</p>{/await}
         {:else if nav.seccion === 'ajustes'}
-          {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p transition:suave|global role="alert">No se pudieron abrir los ajustes.</p>{/await}
+          {#await import('$lib/modulos/ajustes/Ajustes.svelte')}<p role="status">Abriendo ajustes…</p>{:then modulo}<modulo.default />{:catch}<p role="alert">No se pudieron abrir los ajustes.</p>{/await}
         {:else}
-          {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default {controlProyectos} />{:catch}<p transition:suave|global role="alert">No se pudieron abrir las tareas.</p>{/await}
+          {#await import('$lib/modulos/proyecto/Lista.svelte')}<p role="status">Abriendo tareas…</p>{:then modulo}<modulo.default {controlProyectos} />{:catch}<p role="alert">No se pudieron abrir las tareas.</p>{/await}
         {/if}
       </div>
       {#if nav.proyecto && tareaActual && paso.accion && !(nav.pestana === 'fases' && paso.accion === 'diff')}

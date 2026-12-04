@@ -226,7 +226,6 @@
   color: var(--txt);
 }
 .design-workspace button {
-  transition:none;
   font-size: 0.75rem;
 }
 .design-workspace button:not(:disabled):hover {
@@ -345,9 +344,6 @@
 @media (prefers-reduced-motion: reduce) {
   .design-workspace .status-dot.loading {
     animation: none;
-  }
-  .design-workspace button {
-    transition: none;
   }
 }
 @container ventana (max-width:760px) {

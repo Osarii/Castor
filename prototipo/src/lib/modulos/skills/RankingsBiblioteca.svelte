@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import BannerFuenteRankings from './BannerFuenteRankings.svelte';
   import DetalleElemento from './DetalleElemento.svelte';
@@ -151,7 +150,7 @@
   });
 </script>
 
-<section class="rankings" aria-label="Rankings de la biblioteca" in:suave={{ soloOpacidad: true }}>
+<section class="rankings" aria-label="Rankings de la biblioteca">
   <nav class="listas" aria-label="Tipo de ranking">
     {#each listasRanking as opcion (opcion.id)}
       <button
@@ -220,7 +219,7 @@
 
   {#if error && !respuesta}
     {#if falloSinRed}
-      <div class="vacio tarjeta vacio-alerta" role="alert" transition:suave|global>
+      <div class="vacio tarjeta vacio-alerta" role="alert">
         <div class="circ"><Icono nombre="wifi" /></div>
         <strong>Sin conexión y sin caché local</strong>
         <p>{error}</p>
@@ -230,7 +229,7 @@
         </div>
       </div>
     {:else}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>No se pudieron cargar los rankings</strong>
@@ -243,7 +242,7 @@
       </div>
     {/if}
   {:else if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Error al actualizar el ranking</strong>
@@ -274,7 +273,7 @@
     <div class="cuerpo" class:con-detalle={seleccionId !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta" in:suave>
+          <div class="vacio tarjeta">
             <div class="circ"><Icono nombre="onda" /></div>
             <strong>No hay elementos en este ranking</strong>
             <p>

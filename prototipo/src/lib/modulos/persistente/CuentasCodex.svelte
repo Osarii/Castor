@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { etiquetaSesion } from './cuentaEstado';
   import { onMount } from 'svelte';
   import CuotaCuenta from '$lib/modulos/cuotas/CuotaCuenta.svelte';
@@ -107,7 +106,7 @@
     <label>Nombre de la cuenta<input bind:value={nombre} disabled={ocupado} required autocomplete="off" placeholder="Por ejemplo, Trabajo" /></label>
     <button type="submit" class="b primario" disabled={ocupado || !nombre.trim()}><Icono nombre="mas" />Crear cuenta</button>
   </form>
-  {#if error}<p transition:suave|global class="error" role="alert"><Icono nombre="alerta" />{error}</p>{/if}
+  {#if error}<p class="error" role="alert"><Icono nombre="alerta" />{error}</p>{/if}
   <p class="aviso" role="status">{ocupado ? 'Trabajando…' : aviso}</p>
   {#if cargado && cuentas.length === 0}
     <p class="vacio">No hay cuentas disponibles. Pulsa «Actualizar» para buscar la predeterminada o crea una cuenta para iniciar sesión.</p>

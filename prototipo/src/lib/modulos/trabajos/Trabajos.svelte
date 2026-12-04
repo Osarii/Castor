@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, modalNativo } from '$lib/ui/transicion';
+  import { modalNativo } from '$lib/ui/transicion';
   import { onDestroy, onMount } from 'svelte';
   import {
     avisos,
@@ -128,11 +128,11 @@
     </nav>
 
     {#if trabajos.error}
-      <p transition:suave|global class="error" role="alert">{trabajos.error}</p>
+      <p class="error" role="alert">{trabajos.error}</p>
     {/if}
 
     <div class="vista">
-      {#key trabajos.vista}<div class="contenido-vista" transition:suave={{ soloOpacidad:true }}>
+      {#key trabajos.vista}<div class="contenido-vista">
       {#if trabajos.vista === 'inicio'}
         <InicioFde />
       {:else if trabajos.vista === 'tablero'}
@@ -165,7 +165,7 @@
 <HojaNuevoTrabajo />
 
 {#if indiceAbierto}
-<dialog class="indice" use:modalNativo transition:suave|global aria-labelledby="indice-titulo" oncancel={(e) => { e.preventDefault(); indiceAbierto = false; }}>
+<dialog class="indice" use:modalNativo aria-labelledby="indice-titulo" oncancel={(e) => { e.preventDefault(); indiceAbierto = false; }}>
   <div class="indice-cab">
     <h2 id="indice-titulo">Índice de pantallas</h2>
     <button type="button" class="trab-link" onclick={() => indiceAbierto = false}>Cerrar</button>
@@ -241,7 +241,6 @@
     gap: 3px;
     font-size: 0.71875rem;
     font-weight: 500;
-    transition:none;
   }
   .tab-btn:hover { background: var(--hover); color: var(--txt); }
   .tab-btn.activa {

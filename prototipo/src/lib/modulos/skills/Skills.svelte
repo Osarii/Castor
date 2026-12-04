@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import './biblioteca.css';
   import { nav, proyectos } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
@@ -256,7 +255,7 @@
   });
 </script>
 
-<section class="panel-skills" aria-label="Skills y plugins" transition:suave|global={{ soloOpacidad: true }}>
+<section class="panel-skills" aria-label="Skills y plugins">
   <CabeceraBiblioteca
     {seccion}
     {listaProyectos}
@@ -269,7 +268,7 @@
   />
 
   {#if errorInstalacion}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx"><strong>No se pudo preparar la revisión</strong><span>{errorInstalacion}</span></div>
       <button type="button" class="b chico fantasma" onclick={() => { errorInstalacion = ''; }}>Cerrar</button>
@@ -277,7 +276,7 @@
   {/if}
 
   {#if avisoInstalacion}
-    <div class="banda exito" role="status" transition:suave|global>
+    <div class="banda exito" role="status">
       <Icono nombre="hecho" />
       <div class="tx"><strong>Biblioteca actualizada</strong><span>{avisoInstalacion}</span></div>
       <button type="button" class="b chico fantasma" onclick={() => { avisoInstalacion = ''; }}>Cerrar</button>

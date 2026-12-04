@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { modalNativo, suave } from '$lib/ui/transicion';
+  import { modalNativo } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import ResumenAnalisisReforzado from './ResumenAnalisisReforzado.svelte';
   import {
@@ -119,7 +119,6 @@
 <dialog
   class="modal-reforzado modal-biblioteca tarjeta"
   use:modalNativo
-  transition:suave|global
   aria-modal="true"
   aria-labelledby="titulo-aprobacion-l5"
   oncancel={alCancelarDialogo}
@@ -275,7 +274,7 @@
     </label>
 
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx"><strong>No se pudo guardar</strong><span>{error}</span></div>
       </div>

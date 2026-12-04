@@ -11,11 +11,12 @@ html[data-estimulacion='reducida'] *,
 html[data-estimulacion='reducida'] *::before,
 html[data-estimulacion='reducida'] *::after {
   animation:none !important;
-  transition:none !important;
   scroll-behavior:auto !important;
 }
-html[data-estimulacion='reducida']::view-transition-old(root),
-html[data-estimulacion='reducida']::view-transition-new(root) { animation:none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation:none !important; }
+}
 
 html[data-oculta] *, html[data-oculta] *::before, html[data-oculta] *::after {
   animation-play-state:paused !important;

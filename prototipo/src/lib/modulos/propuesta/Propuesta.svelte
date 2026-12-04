@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   import { propuesta, crearDesdePropuesta } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
@@ -27,7 +27,7 @@
       {/if}
     </header>
     {#if propuesta.error}
-      <div transition:suave|global class="banda" role="alert"><Icono nombre="alerta" />{propuesta.error}</div>
+      <div class="banda" role="alert"><Icono nombre="alerta" />{propuesta.error}</div>
     {/if}
     {#if propuesta.fase === 'creada' && propuesta.aviso}
       <p class="banda aviso" role="status">{propuesta.aviso}</p>

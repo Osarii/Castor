@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { comparable, type Capture } from "./service";
   import { exportPreview } from "./exportPreview";
   import CaptureView from "./CaptureView.svelte";
@@ -47,11 +46,11 @@
           <CaptureView capture={b} />
           <figcaption>Después</figcaption>
         </figure>
-      </div>{:else}<p transition:suave|global role="alert">
+      </div>{:else}<p role="alert">
         Las capturas tienen distintas URL o dimensiones. Repite la captura con
         el mismo viewport antes de compararlas.
       </p>{/if}{/if}
-  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#each captures as capture}<article>
       {#if onexclude}<label

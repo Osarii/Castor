@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irPestana, nav } = usarNavegacion();
 
@@ -74,10 +74,10 @@
     {/snippet}
   </BarraAcciones>
     {#if mostrarEntrega}
-      <div transition:suave>
+      <div>
       {#await import('./EntregaPR.svelte')}<p role="status">Abriendo entrega…</p>
       {:then modulo}<modulo.default {objetivo} />
-      {:catch}<p transition:suave|global role="alert">No se pudo abrir la entrega. Cierra y vuelve a desplegarla.</p>{/await}
+      {:catch}<p role="alert">No se pudo abrir la entrega. Cierra y vuelve a desplegarla.</p>{/await}
       </div>
     {/if}
   {#if error}

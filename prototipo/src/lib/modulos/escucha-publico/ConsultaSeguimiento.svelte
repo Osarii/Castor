@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { formatearFecha } from './presentacion';
   import { ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type ReporteSeguimientoPublico } from '$lib/servicios/escuchaPublico';
@@ -68,7 +67,7 @@
           </div>
 
           {#if errorSeguimiento}
-            <div transition:suave|global class="alerta-error" role="alert">{errorSeguimiento}</div>
+            <div class="alerta-error" role="alert">{errorSeguimiento}</div>
           {/if}
 
           <div class="acciones-consulta">

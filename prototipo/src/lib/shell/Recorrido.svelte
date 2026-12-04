@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { tick } from 'svelte';
   import { pasosRecorrido, recorrido, terminarRecorrido } from './estadoRecorrido.svelte';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
@@ -53,16 +52,16 @@
 
 {#if recorrido.activo && paso}
   <Portal>
-  <div transition:suave|global={{ soloOpacidad:true }} class="capa" role="presentation">
+  <div class="capa" role="presentation">
     {#if caja}
       <div class="foco" style:left="{caja.x}px" style:top="{caja.y}px" style:width="{caja.w}px" style:height="{caja.h}px"></div>
     {:else}
       <div class="velo"></div>
     {/if}
-    <div transition:suave|global class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" use:focoDialogo={terminarRecorrido} aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
+    <div class="tarjeta" bind:this={tarjeta} tabindex="-1" role="dialog" use:focoDialogo={terminarRecorrido} aria-modal="true" aria-labelledby="rec-titulo" aria-describedby="rec-texto"
       style:left="{pos.x}px" style:top="{pos.y}px" style:width="{anchoTarjeta}px">
       {#key recorrido.paso}
-        <div class="contenido" in:suave>
+        <div class="contenido">
           <span class="lbl">Paso {recorrido.paso + 1} de {pasosRecorrido.length}</span>
           <h2 id="rec-titulo">{paso.titulo}</h2>
           <p id="rec-texto">{paso.texto}</p>

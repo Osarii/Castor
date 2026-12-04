@@ -34,7 +34,7 @@
   <div class="capsula acciones">
     <button class="ib" aria-label="Buscar en navegador" title="Buscar en navegador" onclick={() => buscarEnNavegador()}><Icono nombre="globo" /></button>
     <button data-recorrido="buscar" class="buscar" aria-label="Buscar o ejecutar" title="Buscar o ejecutar · ⌘K / Ctrl+K" onclick={() => tareasUI.buscarAbierto = true}><Icono nombre="buscar" /><span>Buscar</span><kbd>⌘K</kbd></button>
-    <button class="ib" title={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} aria-label={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} onclick={(e) => cambiarTema(e.currentTarget)}><Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} /></button>
+    <button class="ib" title={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} aria-label={tema.actual === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'} onclick={cambiarTema}><Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} /></button>
   </div>
   {#if abiertas.length || escritorio.paneles.some(p => p.id === 'navegador')}
     <nav class="pestanas" aria-label="Tareas abiertas" data-recorrido="pestanas">

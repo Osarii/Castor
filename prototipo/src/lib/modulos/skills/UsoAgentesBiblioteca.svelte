@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { formatearBytes, nombreTipoSingular } from './catalogoModelo';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
@@ -119,7 +119,7 @@
     </header>
 
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>No se pudo comprobar la entrega a agentes</strong>
@@ -132,7 +132,7 @@
       </div>
     {:else if estado}
       {#if estado.problemasIntegridad.length > 0}
-        <div class="banda" role="alert" transition:suave|global>
+        <div class="banda" role="alert">
           <Icono nombre="alerta" />
           <div class="tx">
             <strong>Integridad por revisar</strong>
@@ -157,7 +157,7 @@
       </ul>
 
       {#if conIgnorados.length > 0}
-        <div class="banda aviso" role="status" transition:suave|global>
+        <div class="banda aviso" role="status">
           <Icono nombre="escudo" />
           <div class="tx">
             <strong>Campos del catálogo ignorados por seguridad</strong>
@@ -233,7 +233,7 @@
   h3 { font-size: 0.9375rem; font-weight: 650; }
   p { color: var(--txt2); font-size: var(--f-sec); line-height: 1.45; overflow-wrap: anywhere; }
   .barra-ctx { height: 6px; max-width: 24rem; border-radius: var(--r-boton); background: var(--campo); border: 1px solid var(--linea); overflow: hidden; }
-  .barra-ctx-fill { display: block; width: 100%; height: 100%; background: var(--pri); border-radius: var(--r-boton); transform-origin: left center; transition: transform var(--t-medio) var(--e-out); }
+  .barra-ctx-fill { display: block; width: 100%; height: 100%; background: var(--pri); border-radius: var(--r-boton); transform-origin: left center;  }
   .barra-ctx-fill.alto { background: var(--atn); }
   .nota-real { color: var(--atn); font-size: var(--f-etiqueta); }
   .rejilla-agentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.55rem; list-style: none; padding: 0; }

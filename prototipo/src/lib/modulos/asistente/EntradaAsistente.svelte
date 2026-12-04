@@ -74,10 +74,8 @@
 </div>
 
 <style>
-  .resplandor{position:fixed;inset:0;z-index:90;pointer-events:none!important;border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 18%,transparent),inset 0 0 22px 3px color-mix(in srgb,var(--pri) 12%,transparent);opacity:0;transition:opacity 160ms ease-out}
+  .resplandor{position:fixed;inset:0;z-index:90;pointer-events:none!important;border-radius:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 18%,transparent),inset 0 0 22px 3px color-mix(in srgb,var(--pri) 12%,transparent);opacity:0;}
   .resplandor.encendido{opacity:1}
-  @media(prefers-reduced-motion:reduce){.resplandor{transition:none}}
-  :global([data-estimulacion='reducida']) .resplandor{transition:none}
   .globo{position:fixed;left:50%;bottom:var(--borde-barra-inferior,84px);transform:translateX(-50%);z-index:55;width:min(48rem,calc(100vw - 24px));max-height:calc(100dvh - var(--borde-barra-superior,80px) - var(--borde-barra-inferior,84px));color:var(--txt)}
   .reaccion{padding:12px;background:var(--panel);border:1px solid var(--linea2);border-radius:var(--r-panel);box-shadow:var(--sombra-panel);font-size:var(--f-sec)}.reaccion p{margin:0 0 8px;overflow-wrap:anywhere}.reaccion button{margin-right:8px;padding:6px;border:1px solid var(--linea2);border-radius:var(--r-control)}
   button:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}

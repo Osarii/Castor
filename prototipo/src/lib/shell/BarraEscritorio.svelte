@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import FlotanteBarra from '$lib/modulos/escritorio/FlotanteBarra.svelte';
   import { entrarFlotante } from '$lib/modulos/escritorio/flotanteServicio';
   import { alternarBarra, CLAVE_ATENCION, textoVentanas } from '$lib/modulos/escritorio/barraModelo';
@@ -90,7 +89,7 @@
     <button class="anadir-panel" bind:this={boton} aria-label="Añadir panel" title="Añadir panel" aria-haspopup="menu" aria-expanded={abierto} onclick={alternar}><Icono nombre="mas" /><span>Añadir panel</span></button>
     {#if abierto}
       <!-- svelte-ignore a11y_interactive_supports_focus -->
-      <Portal><div transition:suave|global bind:this={menu} class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
+      <Portal><div bind:this={menu} class="menu-paneles" role="menu" aria-label="Paneles disponibles" onkeydown={teclado}>
         <button role="menuitem" aria-disabled={escritorio.trabajos.length >= MAX_TRABAJO} onclick={() => { abierto = false; abrirVentanaVacia(); enfocarVentanaActiva(); }}><Icono nombre="ventanas" />Nueva ventana de trabajo</button>
         {#each aplicaciones as app (app.id)}<button role="menuitem" onclick={() => abrir(app.id)}><Icono nombre={app.icono} />{app.nombre}</button>{/each}
       </div></Portal>
@@ -104,11 +103,11 @@
   <div class="ventanas-abiertas">
     {#each escritorio.trabajos as ventana (ventana.id)}
       {@const titulo = tareasVisibles().find(t => t.id === ventana.navegacion.nav.tarea)?.titulo ?? 'Área de trabajo'}
-      <button transition:suave={{ lista:escritorio.trabajos.length + escritorio.paneles.length }} data-ventana={ventana.id} title={titulo} class="abierta" class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {titulo}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{titulo}</span></button>
+      <button data-ventana={ventana.id} title={titulo} class="abierta" class:seleccionada={escritorio.activa === ventana.id && !ventana.minimizada} aria-label="Mostrar {titulo}" aria-pressed={escritorio.activa === ventana.id && !ventana.minimizada} onclick={() => mostrarVentana(ventana.id)}><Icono nombre="maletin" /><span>{titulo}</span></button>
     {/each}
     {#each escritorio.paneles as panel (panel.id)}
       {@const app = datosPanel(panel.id)}
-      <button transition:suave={{ lista:escritorio.trabajos.length + escritorio.paneles.length }} data-ventana={panel.id} title={[app.nombre, app.estado].filter(Boolean).join(' · ')} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label={`Mostrar ${app.nombre}${app.estado ? ` · ${app.estado}` : ''}`} aria-pressed={escritorio.activa === panel.id && !panel.minimizada} onclick={() => mostrarVentana(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}{#if app.estado}<small>{panel.minimizada ? 'Minimizada · ' : ''}{app.estado}</small>{/if}</span></button>
+      <button data-ventana={panel.id} title={[app.nombre, app.estado].filter(Boolean).join(' · ')} class="abierta" class:seleccionada={escritorio.activa === panel.id && !panel.minimizada} aria-label={`Mostrar ${app.nombre}${app.estado ? ` · ${app.estado}` : ''}`} aria-pressed={escritorio.activa === panel.id && !panel.minimizada} onclick={() => mostrarVentana(panel.id)}><Icono nombre={app.icono} /><span>{app.nombre}{#if app.estado}<small>{panel.minimizada ? 'Minimizada · ' : ''}{app.estado}</small>{/if}</span></button>
     {/each}
   </div>
   <button class="ordenar herramienta" aria-label="Organizar ventanas" title="Repartir ventanas en mosaico" onclick={() => { olvidarVentanas(); escritorio.organizar++; }}><Icono nombre="mosaico" /><span>Organizar</span></button>
@@ -161,13 +160,12 @@
   .plegada .resumen-cerrado{visibility:visible}
   .resumen-atencion .necesitan{display:flex;align-items:center;gap:6px}
   .necesitan{color:var(--atn)}.necesitan:disabled{color:var(--txt2);cursor:default}
-  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:2.75rem; min-width:2.75rem; padding:6px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap; transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
+  button { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; min-height:2.75rem; min-width:2.75rem; padding:6px 9px; border:1px solid transparent; border-radius:9px; font-size:var(--f-sec); color:var(--txt2); white-space:nowrap;  }
   button:hover { background:var(--hover); color:var(--txt); border-color:var(--linea2); }
   .plegar-barra { background:var(--panel); border-color:var(--linea2); color:var(--txt); cursor:pointer; }
   .plegar-barra:hover { background:var(--hover); border-color:var(--focus-line); }
-  .chevron { display:flex; flex:none; transform:rotate(-90deg); transition:transform var(--t-rapido) var(--e-out); }
+  .chevron { display:flex; flex:none; transform:rotate(-90deg);  }
   .plegar-barra[aria-expanded='true'] .chevron { transform:rotate(90deg); }
-  @media (prefers-reduced-motion:reduce) { .chevron { transition:none; } }
   .seleccionada { background:var(--sidebar-activo); color:var(--sidebar-activo-texto); border-color:var(--linea2); font-weight:650; }
   .abierta::after { content:''; position:absolute; left:calc(50% - 2px); bottom:1px; width:4px; height:4px; border-radius:50%; background:var(--focus-line); }
   .abierta small { display:block; overflow:hidden; text-overflow:ellipsis; font-size:var(--f-etiqueta); font-weight:400; text-align:left; }

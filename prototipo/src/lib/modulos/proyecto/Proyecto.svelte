@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
-  import { cubrirSalida } from '$lib/shell/movimiento';
-  import { expandirDesde, pastilla } from '$lib/ui/animar';
+  import { plegable } from '$lib/ui/transicion';
   import { esNavegacionEnfocada, usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana, irProyecto, irSeccion } = usarNavegacion();
 
@@ -66,7 +64,7 @@
 
 {#if proyecto}
   {@const estado = tarea ? estadoTarea(tarea) : null}
-  <section class="proyecto-pagina vista-escritorio" use:medirPagina use:expandirDesde>
+  <section class="proyecto-pagina vista-escritorio" use:medirPagina>
     <header class="barra-vista-app" use:marco.arrastrar>
       {@render controlProyectos?.()}
       {#if tarea}<button class="control-vista icono-vista" onclick={() => irProyecto(proyecto.id)} aria-label="Ver el tablero del proyecto" title={proyecto.nombre}><Icono nombre="atras" /></button>
@@ -81,7 +79,7 @@
           {/each}
         </nav>
       {:else}
-        <div class="segmentado-vista" role="group" aria-label="Vista del proyecto" use:pastilla={nav.pestana === 'codigo'}>
+        <div class="segmentado-vista" role="group" aria-label="Vista del proyecto">
           <button aria-pressed={nav.pestana !== 'codigo'} onclick={() => cambiar('lienzo')}>Tareas</button>
           <button aria-pressed={nav.pestana === 'codigo'} onclick={() => { if (nav.pestana !== 'codigo') { modoCodigo = 'archivos'; cambiar('codigo'); } }}>Código</button>
         </div>
@@ -95,9 +93,9 @@
     <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'}>
     {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo código…" />{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} modoInicial={modoCodigo} />{:catch}<EstadoVacio tipo="error" titulo="No se pudo abrir el inspector." />{/await}{/key}
     {:else if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} repo={contextoReal?.repo ?? ''} {nuevaTarea} {verCambios} />{/key}
-    {:else if nav.pestana === 'chat'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}><ChatTarea /></div>
-    {:else if nav.pestana === 'fases'}<div class="contenido-pestana" in:suave={{ soloOpacidad:true }}><PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo fases…" />{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} seguirNavegacion />{:catch}<EstadoVacio tipo="error" titulo="No se pudieron abrir las fases." />{/await}</div></div>
-    {:else if nav.pestana === 'diff'}<div class="contenido-pestana" use:cubrirSalida transition:suave={{ soloOpacidad:true }}>{#key tarea.id}{#await import('./DiffTarea.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo cambios…" />{:then modulo}<modulo.default objetivo={tarea} />{:catch}<EstadoVacio tipo="error" titulo="No se pudieron abrir los cambios." />{/await}{/key}</div>
+    {:else if nav.pestana === 'chat'}<div class="contenido-pestana"><ChatTarea /></div>
+    {:else if nav.pestana === 'fases'}<div class="contenido-pestana"><PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo fases…" />{:then modulo}<modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea} contexto={contextoReal} seguirNavegacion />{:catch}<EstadoVacio tipo="error" titulo="No se pudieron abrir las fases." />{/await}</div></div>
+    {:else if nav.pestana === 'diff'}<div class="contenido-pestana">{#key tarea.id}{#await import('./DiffTarea.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo cambios…" />{:then modulo}<modulo.default objetivo={tarea} />{:catch}<EstadoVacio tipo="error" titulo="No se pudieron abrir los cambios." />{/await}{/key}</div>
     {:else}<DisenoVentana />{/if}
     </div>
     {#if tarea && nav.pestana !== 'chat' && nav.pestana !== 'diff' && nav.pestana !== 'diseno' && nav.pestana !== 'fases' && nav.pestana !== 'codigo'}

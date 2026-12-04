@@ -1,6 +1,5 @@
 <script lang="ts">
   import DetalleReporte from './DetalleReporte.svelte';
-  import { suave } from '$lib/ui/transicion';
   import { abrirPanel } from '$lib/shell/escritorio.svelte';
   import "./escucha.css";
   import { onMount } from 'svelte';
@@ -438,7 +437,7 @@
   }
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="escucha-ambito">
+<div class="escucha-ambito">
 <div class="escucha-modulo tablero">
   <!-- Cabecera principal -->
   <header class="barra-vista escucha-cab">
@@ -470,7 +469,7 @@
   </header>
 
   {#if avisoExito}
-    <div transition:suave|global class="alerta exito" role="status">
+    <div class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
       <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar confirmación" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>
@@ -478,7 +477,7 @@
   {/if}
 
   {#if errorGeneral}
-    <div transition:suave|global class="alerta error" role="alert">
+    <div class="alerta error" role="alert">
       <Icono nombre="alerta" />
       <span>{errorGeneral}</span>
       <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar aviso de error" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>

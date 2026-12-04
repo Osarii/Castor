@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { authFde, cambiarCorreoEscritorio, cerrarSesionEscritorio, actualizarCorreoEscritorio, reenviarCorreoEscritorio } from '$lib/estado/authEscritorio.svelte';
   import { estadoCorreo } from '$lib/estado/correo';
   let { alSalir = cerrarSesionEscritorio }: { alSalir?: () => Promise<void> } = $props();
@@ -28,10 +27,10 @@
     <p>El enlace confirma el correo antes de abrir la página final. Si esa página no carga o el navegador muestra un error, vuelve a Quimera y pulsa «Actualizar estado» para comprobarlo. Un enlace vencido o inválido no confirma el cambio.</p>
     <button type="submit" class="b" disabled={ocupado}>{authFde.guardandoCorreo ? 'Enviando…' : 'Solicitar cambio de correo'}</button>
   </form>
-  {#if authFde.errorCorreo}<p transition:suave|global class="error" role="alert">{authFde.errorCorreo}</p>{/if}
+  {#if authFde.errorCorreo}<p class="error" role="alert">{authFde.errorCorreo}</p>{/if}
   {#if authFde.mensajeCorreo}<p role="status">{authFde.mensajeCorreo}</p>{/if}
   <button type="button" class="b fantasma" disabled={ocupado || authFde.cerrandoSesion} onclick={() => void alSalir()}>{authFde.cerrandoSesion ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
-  {#if authFde.error}<p transition:suave|global class="error" role="alert">{authFde.error}</p>{/if}
+  {#if authFde.error}<p class="error" role="alert">{authFde.error}</p>{/if}
 </section>
 
 <style>

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import {
     resolverAvisoActual,
     avisos,
@@ -26,7 +25,7 @@
 </script>
 
 {#if banner}
-  <aside transition:suave|global class="banner" role="alert" aria-live="polite">
+  <aside class="banner" role="alert" aria-live="polite">
     <div class="banner-top">
       <span class="etq"><Icono nombre="campana" />Nuevo aviso</span>
       <button type="button" class="cerrar" aria-label="Cerrar aviso" onclick={cerrarBannerAviso}>
@@ -63,7 +62,6 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
     display: grid;
     gap: 6px;
-    animation:none;
   }
   .banner-top {
     display: flex;

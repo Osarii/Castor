@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { cambiarTema, tema } from '$lib/estado';
@@ -47,9 +46,6 @@
     viewport?.addEventListener('resize', ajustarViewport);
     viewport?.addEventListener('scroll', ajustarViewport);
     ajustarViewport();
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans'))
-    );
     return () => {
       document.removeEventListener('visibilitychange', alVolver);
       document.documentElement.removeAttribute('data-oculta');
@@ -92,7 +88,7 @@
         type="button"
         class="btn-tema"
         aria-label={textoTema}
-        onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
+        onclick={cambiarTema}
       >
         <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
       </button>
@@ -103,7 +99,7 @@
     <section class="movil-card aviso-actualizacion" role="status" aria-live="polite">
       <span class="mono">Actualización disponible · {actualizacion.disponible.version}</span>
       <p class="movil-sub">{actualizacion.disponible.notas}</p>
-      {#if errorActualizacion}<p transition:suave|global class="movil-sub" role="alert">No se pudo abrir la descarga. Inténtalo de nuevo.</p>{/if}
+      {#if errorActualizacion}<p class="movil-sub" role="alert">No se pudo abrir la descarga. Inténtalo de nuevo.</p>{/if}
       <div class="acciones-actualizacion">
         <button type="button" class="movil-cta" disabled={abriendoActualizacion} onclick={() => void actualizar()}>{abriendoActualizacion ? 'Abriendo…' : 'Actualizar'}</button>
         <button type="button" class="movil-sec" onclick={descartarActualizacion}>Ahora no</button>
@@ -131,12 +127,12 @@
     {#await import('./empresario/AppEmpresario.svelte')}
       <main class="movil-cuerpo sin-barra" role="status">Cargando tu espacio…</main>
     {:then modulo}<modulo.default />
-    {:catch}<main transition:suave|global class="movil-cuerpo sin-barra" role="alert">No se pudo abrir tu espacio. Reinicia la aplicación.</main>{/await}
+    {:catch}<main class="movil-cuerpo sin-barra" role="alert">No se pudo abrir tu espacio. Reinicia la aplicación.</main>{/await}
   {:else}
     {#await import('./fde/AppFdeMovil.svelte')}
       <main class="movil-cuerpo sin-barra" role="status">Cargando tu espacio…</main>
     {:then modulo}<modulo.default />
-    {:catch}<main transition:suave|global class="movil-cuerpo sin-barra" role="alert">No se pudo abrir tu espacio. Reinicia la aplicación.</main>{/await}
+    {:catch}<main class="movil-cuerpo sin-barra" role="alert">No se pudo abrir tu espacio. Reinicia la aplicación.</main>{/await}
   {/if}
 </div>
 

@@ -159,7 +159,6 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    transition:none;
   }
   .escucha-ambito .tarjeta-reporte:hover {
     background: var(--hover);

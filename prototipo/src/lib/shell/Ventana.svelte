@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import TrabajoVentana from './TrabajoVentana.svelte';
   import { guardarTrabajo } from './ventanasModelo';
@@ -38,7 +37,7 @@
       {#each escritorio.trabajos as ventana (ventana.id)}
         <TrabajoVentana {ventana} {area} />
       {/each}
-      {#if escritorio.aviso}<p transition:suave|global class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
+      {#if escritorio.aviso}<p class="aviso-ventanas" role="status">{escritorio.aviso}<button class="b" onclick={() => escritorio.aviso = ''}>Entendido</button></p>{/if}
       <PanelesEscritorio {area} />
     </div>
   </div>

@@ -5,12 +5,11 @@ test('el diálogo conserva Tab, cierra con Escape y devuelve el foco', async () 
   let activo: { focus: () => void; isConnected?: boolean } | undefined;
   const control = () => ({ isConnected: true, focus() { activo = this; } });
   const origen = control(), primero = control(), ultimo = control();
-  let listener: ((e: KeyboardEvent) => void) | undefined, salir: (() => void) | undefined, cierres = 0;
+  let listener: ((e: KeyboardEvent) => void) | undefined, cierres = 0;
   const nodo = {
     querySelectorAll: () => [primero, ultimo],
     addEventListener: (tipo: string, fn: (e: KeyboardEvent) => void) => {
       if (tipo === 'keydown') listener = fn;
-      else if (tipo === 'outrostart') salir = fn as () => void;
     },
     removeEventListener: () => { listener = undefined; },
     focus() { activo = nodo; },
@@ -28,14 +27,14 @@ test('el diálogo conserva Tab, cierra con Escape y devuelve el foco', async () 
     expect(activo).toBe(ultimo);
     listener?.({ key: 'Escape', preventDefault() {} } as KeyboardEvent);
     expect(cierres).toBe(1);
-    salir?.();
+    accion.destroy();
     expect(activo).toBe(origen);
     const otro = control(); otro.focus();
     accion.destroy();
     expect(activo).toBe(otro);
-    const sinTransicion = focoDialogo(nodo, () => {});
+    const otraApertura = focoDialogo(nodo, () => {});
     await new Promise<void>(resolve => queueMicrotask(resolve));
-    sinTransicion.destroy();
+    otraApertura.destroy();
     expect(activo).toBe(otro);
   } finally {
     if (previo) Object.defineProperty(globalThis, 'document', previo);

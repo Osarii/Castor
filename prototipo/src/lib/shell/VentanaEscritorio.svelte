@@ -4,16 +4,14 @@
   import IconoEstado from './IconoEstado.svelte';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
   import type { NombreIcono } from '$lib/iconos';
-  import { escritorio, enfocarVentana, enfocarVentanaActiva, minimizarVentana, mostrarVentana, ventanasVisibles, terminarSalida } from './escritorio.svelte';
-  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
+  import { escritorio, enfocarVentana, enfocarVentanaActiva, minimizarVentana, mostrarVentana, ventanasVisibles } from './escritorio.svelte';
   import { limitarVentana, guardarVentana, repartirVentana, cabeMosaico, type Rectangulo, type Limites } from './ventanasModelo';
-  import { despuesDePintar, esperarSalida } from './movimiento';
+  import { despuesDePintar } from './movimiento';
   let { id, titulo, icono = 'panel', area, trabajo = false, minimizada = false, alCerrar, children, estado, agente }: {
     id: string; titulo: string; icono?: NombreIcono; area: Limites; trabajo?: boolean;
     minimizada?: boolean; alCerrar?: () => void; children: Snippet;
     estado?: EstadoTarjeta; agente?: string;
   } = $props();
-  const sinMovimiento = $derived(id === 'navegador' || id.startsWith('terminal'));
   let estrecha = $state(false);
   let mosaicoCompacto = $state(false);
   const compacta = $derived(estrecha || area.ancho < 640 || mosaicoCompacto);
@@ -23,15 +21,10 @@
   let montada = $state(false);
   let contenidoListo = $state(false);
   let cancelarContenido = () => {};
-  let cancelarCierre = () => {};
   let elemento: HTMLElement;
   let contorno: HTMLDivElement;
-  let oculta = $state(false);
-  let salida = $state(false);
   let interactuando = $state<'' | 'mover' | 'tamano'>('');
   let cuadroGesto = 0;
-  let cerrando = $state(false);
-  let cierreFinalizado = false;
   let ultimaOrganizacion = -1;
   let ajusteManual: number | null = null;
   let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
@@ -52,35 +45,20 @@
   onMount(() => {
     const media = matchMedia('(max-width:720px)');
     const medir = () => estrecha = media.matches; medir(); media.addEventListener('change', medir);
-    oculta = minimizada; montada = true;
-    if (minimizada) terminarSalida(id);
-    return () => { guardarVentanaPendiente(); montada = false; terminarSalida(id); cancelarContenido(); cancelarCierre(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); };
+    montada = true;
+    return () => { guardarVentanaPendiente(); montada = false; cancelarContenido(); media.removeEventListener('change', medir); cancelAnimationFrame(cuadroGesto); };
   });
-  function salidaInmediata() {
-    if (movimientoReducido() || sinMovimiento || !elemento) return true;
-    if (elemento.classList.contains('inactiva-estrecha')) return true;
-    const estiloActual = getComputedStyle(elemento);
-    return estiloActual.display === 'none' || estiloActual.opacity === '0';
-  }
   $effect(() => {
-    const ahora = minimizada;
-    if (montada && !contenidoListo) { cancelarContenido(); if (!ahora) cancelarContenido = despuesDePintar(() => contenidoListo = true); }
     if (!montada) return;
-    salida = ahora;
-    if (!ahora) { oculta = false; return; }
-    if (salidaInmediata()) { untrack(finalizarSalida); return; }
-    return esperarSalida(elemento, () => untrack(finalizarSalida));
+    const ahora = minimizada;
+    if (!contenidoListo) {
+      cancelarContenido();
+      if (!ahora) cancelarContenido = despuesDePintar(() => contenidoListo = true);
+    }
   });
-  function finalizarSalida() {
-    if (cerrando) { if (cierreFinalizado) return; cierreFinalizado = true; alCerrar?.(); devolverFoco(); }
-    else if (minimizada) { oculta = true; terminarSalida(id); }
-  }
-  function cerrarAnimado() {
-    if (!alCerrar || cerrando) return;
-    cerrando = true;
-    cancelarCierre();
-    if (salidaInmediata()) finalizarSalida();
-    else cancelarCierre = esperarSalida(elemento, finalizarSalida);
+  function cerrar() {
+    alCerrar?.();
+    devolverFoco();
   }
   $effect(() => {
     const a = { ancho:area.ancho, alto:area.alto }, distribucion = escritorio.distribucion;
@@ -107,7 +85,6 @@
     enfocarVentana(id);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (minimizada) { mostrarVentana(id); }
-    cerrando = false;
     gesto = { pointer:e.pointerId, x:e.clientX, y:e.clientY, rect:{...rect}, modo, final:{...rect}, activo:false };
     interactuando = modo;
     contorno.style.width = `${rect.ancho}px`; contorno.style.height = `${rect.alto}px`;
@@ -155,7 +132,6 @@
     if (!e.key.startsWith('Arrow') || maximizada || compacta) return;
     e.preventDefault(); e.stopPropagation(); enfocarVentana(id);
     if (minimizada) { mostrarVentana(id); }
-    cerrando = false;
     const paso = e.shiftKey ? 40 : 12;
     const dx = e.key === 'ArrowLeft' ? -paso : e.key === 'ArrowRight' ? paso : 0;
     const dy = e.key === 'ArrowUp' ? -paso : e.key === 'ArrowDown' ? paso : 0;
@@ -191,12 +167,12 @@
   <div class="ventana-controles en-barra">
     <button aria-label="Minimizar {titulo}" title="Minimizar" onclick={() => { minimizarVentana(id); devolverFoco(); }}><Icono nombre="menos" /></button>
     <button aria-label={maximizada ? `Restaurar tamaño de ${titulo}` : `Maximizar ${titulo}`} title={maximizada ? 'Restaurar tamaño' : 'Maximizar'} aria-pressed={maximizada} onclick={() => maximizada = !maximizada}><Icono nombre="ajustar" /></button>
-    {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar ventana" onclick={cerrarAnimado}><Icono nombre="cerrar" /></button>{/if}
+    {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar ventana" onclick={cerrar}><Icono nombre="cerrar" /></button>{/if}
   </div>
 {/snippet}
 
-<section bind:this={elemento} class="ventana-escritorio" class:trabajo class:sin-movimiento={sinMovimiento} class:salida={salida || cerrando} class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada={oculta} class:maximizada class:unificada={unificada > 0} class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
-  aria-label="Ventana {titulo}" inert={cerrando || minimizada || (compacta && escritorio.activa !== id)} style="{estilo};--reserva-launchpad:{reservaLaunchpad}px;z-index:{10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} ontransitionend={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} ontransitioncancel={(e) => { if (e.target === elemento && e.propertyName === 'opacity') finalizarSalida(); }} onpointerdowncapture={() => { if (cerrando) cerrando = false; if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
+<section bind:this={elemento} class="ventana-escritorio" class:trabajo class:compacta class:inactiva-estrecha={compacta && escritorio.activa !== id && !minimizada} class:activa={escritorio.activa === id} class:minimizada class:maximizada class:unificada={unificada > 0} class:en-gesto={interactuando !== ''} class:moviendo={interactuando === 'mover'}
+  aria-label="Ventana {titulo}" inert={minimizada || (compacta && escritorio.activa !== id)} style="{estilo};--reserva-launchpad:{reservaLaunchpad}px;z-index:{10 + escritorio.orden.indexOf(id)}" onfocusin={() => enfocarVentana(id)} onpointerdowncapture={() => { if (minimizada) { mostrarVentana(id); } else enfocarVentana(id); }}>
   <div class="cristal" aria-hidden="true"></div>
   <div bind:this={contorno} class="contorno" aria-hidden="true"></div>
   <header class="ventana-cabecera" hidden={unificada > 0}>
@@ -209,7 +185,7 @@
     <div class="ventana-controles">
       <button aria-label="Minimizar {titulo}" title="Minimizar" onclick={() => { minimizarVentana(id); devolverFoco(); }}><Icono nombre="menos" /></button>
       <button aria-label={maximizada ? `Restaurar tamaño de ${titulo}` : `Maximizar ${titulo}`} title={maximizada ? 'Restaurar tamaño' : 'Maximizar'} aria-pressed={maximizada} onclick={() => maximizada = !maximizada}><Icono nombre="ajustar" /></button>
-      {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar panel" onclick={cerrarAnimado}><Icono nombre="cerrar" /></button>{/if}
+      {#if alCerrar}<button aria-label="Cerrar {titulo}" title="Cerrar panel" onclick={cerrar}><Icono nombre="cerrar" /></button>{/if}
     </div>
   </header>
   {#if agente}<div class="cuenta-agente"><Icono nombre="nodo" /><span>{agente}</span></div>{/if}
@@ -219,12 +195,8 @@
 </section>
 
 <style>
-  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:var(--r-dialogo); background:transparent; isolation:isolate; transform-origin:center center; transition:transform var(--t-medio) var(--e-out),opacity var(--t-medio) var(--e-out); }
+  .ventana-escritorio { position:absolute; display:flex; flex-direction:column; min-width:0; min-height:0; border-radius:var(--r-dialogo); background:transparent; isolation:isolate;  }
   .cristal { position:absolute; inset:0; z-index:-1; pointer-events:none; border:1px solid var(--marco-linea); border-radius:inherit; background:var(--centro); box-shadow:var(--sombra-ventana); }
-  .salida { opacity:0; transform:translateY(4px) scale(.98); pointer-events:none; }
-  .en-gesto,.sin-movimiento { transition:none; }
-  .sin-movimiento.salida { transform:none; }
-  @starting-style { .ventana-escritorio:not(.sin-movimiento) { opacity:0; transform:translateY(4px) scale(.98); } }
   .abriendo { padding:16px; color:var(--txt2); font-size:var(--f-sec); }
   .contorno { display:none; position:absolute; left:0; top:0; z-index:2; box-sizing:border-box; pointer-events:none; border:1px solid var(--marco-activo); border-radius:var(--r-dialogo); }
   .en-gesto:not(.moviendo) .contorno { display:block; }
@@ -249,7 +221,7 @@
   .unificada > .cristal { background:transparent; }
   .unificada .ventana-contenido { border-radius:inherit; }
   .ventana-cabecera[hidden] { display:none; }
-  .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:var(--r-boton); transition:transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out); }
+  .ventana-controles button { display:grid; place-items:center; width:36px; height:36px; color:var(--txt2); border-radius:var(--r-boton);  }
   .ventana-controles button:hover { background:var(--hover); color:var(--txt); }
   .ventana-controles :global(.ic) { width:13px; height:13px; }
   .ventana-contenido { container-type:inline-size; container-name:ventana; flex:1; min-height:0; min-width:0; overflow:auto; border-radius:0 0 var(--r-dialogo) var(--r-dialogo); }

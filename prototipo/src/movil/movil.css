@@ -81,11 +81,9 @@ body.app-movil-body :is(input, textarea)::placeholder { color: var(--txt2); opac
   color: var(--sobre-pri);
   font-weight: 700;
   font-size: 0.90625rem;
-  transition:transform 0.12s;
 }
 
 .movil-cta:hover { filter: brightness(1.08); }
-.movil-cta:active { transform: scale(0.98); }
 .movil-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .movil-sec {

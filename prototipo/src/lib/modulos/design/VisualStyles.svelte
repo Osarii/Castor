@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { onDestroy } from "svelte";
   import type { Element } from "./service";
   import {
@@ -161,7 +161,7 @@
             <code>{property}</code><span>{value}</span>
           </div>{/each}
       </details>{/if}
-    {#if error}<p transition:suave|global role="alert" class="visual-error">{error}</p>{/if}
+    {#if error}<p role="alert" class="visual-error">{error}</p>{/if}
     {#if saved}<p role="status" class="visual-saved">
         Anotación guardada. Pendiente de ejecutar con Fiber.
       </p>{/if}

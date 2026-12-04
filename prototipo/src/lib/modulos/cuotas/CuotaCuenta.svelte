@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import { fechaLectura, ventanas, type Proveedor } from './modelo';
   import { lecturasCuotas } from './estado';
@@ -43,7 +43,7 @@
       <button class="b" type="button" title="Consulta a pedido; mínimo cinco minutos entre consultas por perfil. Puede contactar al proveedor." disabled={cargando} onclick={consultar}>{cargando ? 'Consultando…' : 'Consultar cuota'}</button>
     {/if}
   </footer>
-  {#if error}<p transition:suave|global role="alert">{error} {lectura?.datos ? 'Se conserva la lectura anterior.' : ''}</p>{/if}
+  {#if error}<p role="alert">{error} {lectura?.datos ? 'Se conserva la lectura anterior.' : ''}</p>{/if}
   {#if lectura?.motivo}<details use:plegable><summary>Detalle de disponibilidad</summary><p>{lectura.motivo}</p></details>{/if}
 </section>
 

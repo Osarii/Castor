@@ -1,6 +1,6 @@
 <script lang="ts">
   import InspectorDiseno from './InspectorDiseno.svelte';
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { abrirChat, nav } = usarNavegacion();
   import "./design-mode.css";
@@ -584,7 +584,7 @@
       >
     </div>
   </div>
-  {#if error}<p transition:suave|global role="alert" class="error">
+  {#if error}<p role="alert" class="error">
       <strong>No se pudo completar la acción.</strong>
       {error}<button
         class="quiet-button"

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount, untrack } from 'svelte';
@@ -98,8 +97,6 @@
       if (evento === 'SIGNED_OUT') invalidarSesionEscritorio();
       if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) Object.assign(authFde.usuario, datosCorreo(sesion.user));
     }).data.subscription;
-    // Al cargar no se anima nada; las transiciones se habilitan dos cuadros después.
-    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans')));
     return () => { suscripcion?.unsubscribe(); window.removeEventListener('focus', alVolver); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
   });
 </script>
@@ -108,7 +105,7 @@
 
 {#if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
-    {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el portal de reportes.</p>{/await}
+    {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p role="alert">No se pudo abrir el portal de reportes.</p>{/await}
   </main>
 {:else if !authFde.configurado}
   <main class="puerta">
@@ -131,7 +128,7 @@
       type="button"
       class="puerta-tema btn-ic"
       aria-label={tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-      onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
+      onclick={cambiarTema}
     >
       <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
     </button>

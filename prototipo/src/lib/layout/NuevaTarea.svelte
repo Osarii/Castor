@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea } = usarNavegacion();
 
@@ -140,8 +140,8 @@
 
 {#if abierto}
 <Portal>
-  <div class="velo" transition:suave|global><button class="fondo" aria-label="Cerrar nueva tarea" onclick={cerrar}></button>
-    <div transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" use:focoDialogo={cerrar}>
+  <div class="velo"><button class="fondo" aria-label="Cerrar nueva tarea" onclick={cerrar}></button>
+    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" use:focoDialogo={cerrar}>
       <header><h2 id="nueva-tarea-titulo">Nueva tarea</h2><button type="button" aria-label="Cerrar" onclick={cerrar} disabled={ocupado}>×</button></header>
       <p>Alcance por defecto: todo el proyecto. Crea una tarea en pausa. El agente solo empezará cuando pulses «Continuar» en Fases.</p>
       <form onsubmit={crear}>

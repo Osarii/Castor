@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { cargarTareas, irPestana } from '$lib/estado';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
@@ -19,7 +18,7 @@
 <section class="aprobacion" aria-label="Aprobación necesaria">
   <h3><Icono nombre="escudo" />Esperando tu decisión</h3>
   <p>Fase {objetivo.tareas.indexOf(fase!) + 1}{fase?.criterio ? ` · ${fase.criterio}` : ''}. Al continuar se inician agentes{fase?.agentes?.length ? ` (${fase.agentes.join(', ')})` : ''} y se gasta cuota.</p>
-  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
   <div class="acciones">
     <button class="b primario" disabled={ocupado || !fase} onclick={() => void continuar()}><Icono nombre="play" />{ocupado ? 'Continuando…' : `Continuar fase ${objetivo.tareas.indexOf(fase!) + 1}`}</button>
     <button class="b" onclick={() => irPestana('diff')}><Icono nombre="ordenar" />Revisar cambios</button>

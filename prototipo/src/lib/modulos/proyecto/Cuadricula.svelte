@@ -4,7 +4,6 @@
   import MenuTarea, { type DatosMenuTarea } from '$lib/shell/MenuTarea.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
-  import { recordarOrigen } from '$lib/ui/animar';
 
   // Proyectos como íconos del Launchpad: un solo lugar, con un globito cuando algo te necesita.
   let { busqueda = '', alAnadir }: { busqueda?: string; alAnadir: () => void } = $props();
@@ -48,7 +47,7 @@
     {@const detalle = [total ? `${total} ${total === 1 ? 'tarea' : 'tareas'}` : 'Sin tareas', necesitan ? `${necesitan} te ${necesitan === 1 ? 'necesita' : 'necesitan'}` : '', trabajando ? 'un agente trabaja' : '', git?.rama ? `rama ${git.rama}` : ''].filter(Boolean).join(' · ')}
     <div class="proyecto">
       <button class="abrir" title={`${p.nombre}\n${detalle}`} aria-label={`${p.nombre}. ${detalle}`} aria-haspopup="menu"
-        onclick={(e) => { recordarOrigen((e.currentTarget as HTMLElement).querySelector('.icono')); irProyecto(p.id); }} oncontextmenu={(e) => abrirMenu(e, p)} onkeydown={(e) => teclas(e, i, p)}>
+        onclick={() => irProyecto(p.id)} oncontextmenu={(e) => abrirMenu(e, p)} onkeydown={(e) => teclas(e, i, p)}>
         <span class="icono">
           <Icono nombre="maletin" />
           {#if necesitan}<span class="globito" aria-hidden="true">{necesitan}</span>
@@ -87,5 +86,4 @@
   .nuevo .icono { border-style:dashed; background:transparent; box-shadow:none; color:var(--txt2); }
   .nuevo .nombre { color:var(--txt2); }
   .vacio { grid-column:1 / -1; justify-self:center; margin:12vh 0 0; color:var(--txt2); }
-  @media (prefers-reduced-motion:reduce) { .abrir { transition:none; } }
 </style>

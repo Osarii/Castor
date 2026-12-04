@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { untrack } from 'svelte';
   import Carpeta from './Carpeta.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
@@ -66,7 +65,7 @@
         {:else}
           <label><input type="checkbox" checked={indice} onchange={e => { indice = e.currentTarget.checked; if (ruta) void elegir(ruta, lista.find(c => c.ruta === ruta)?.aviso ?? null); }} /> Ver cambios preparados (índice Git)</label>
           {#if leyendoCambios}<p role="status">Leyendo cambios…</p>{/if}
-          {#if errorCambios}<p in:suave role="alert">{errorCambios}</p>{/if}
+          {#if errorCambios}<p role="alert">{errorCambios}</p>{/if}
           {#each lista as c (c.ruta)}
             <button class="cambio" aria-current={c.ruta === ruta ? 'true' : undefined} onclick={() => elegir(c.ruta, c.aviso)}>
               <span>{c.ruta}</span>
@@ -79,7 +78,7 @@
       <div class="lectura" class:archivo={ruta && modo === 'archivos' && !cargando && !error} aria-busy={cargando}>
         {#if !ruta}<p>Selecciona un archivo para ver su contenido o sus cambios.</p>
         {:else if modo === 'archivos' || cargando || error}<h2>{ruta}</h2>{/if}
-        {#if cargando}<p role="status">Leyendo archivo…</p>{:else if error}<p in:suave role="alert">{error}</p>
+        {#if cargando}<p role="status">Leyendo archivo…</p>{:else if error}<p role="alert">{error}</p>
         {:else if ruta && modo === 'archivos'}<textarea readonly value={texto} spellcheck="false" aria-label={`Contenido de ${ruta}`}></textarea>
         {:else if ruta}{#key `${ruta}:${indice}`}<DiffPrompt {lineas} titulo={`Cambios de ${ruta} · ${indice ? 'Índice' : 'Proyecto'}`} />{/key}{#if !lineas.some(l => l.tipo !== 'igual')}<p>No hay diferencias de contenido respecto a HEAD.</p>{/if}{/if}
       </div>

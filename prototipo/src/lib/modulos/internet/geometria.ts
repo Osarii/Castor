@@ -18,15 +18,13 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   const admitePopover = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
   const medir = () => {
     cuadro = 0;
-    const animando = ventana?.getAnimations().some(a => a.playState === 'running');
     const tapada = document.querySelector('[data-superpuesta], [aria-modal="true"], dialog[open], [role="menu"], .ventana > .cuerpo > aside:not([inert])')
       || (admitePopover && document.querySelector('[popover]:popover-open:not([data-acordeon]) > :not(.resplandor)'));
     const area = areaWeb(elemento.getBoundingClientRect(), innerWidth, innerHeight);
     const admiteVisibilidad = typeof elemento.checkVisibility === 'function';
     const estilo = admiteVisibilidad ? null : getComputedStyle(elemento);
     const oculta = admiteVisibilidad ? !elemento.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) : estilo?.visibility !== 'visible' || estilo?.opacity === '0';
-    cambio(gesto || animando || tapada || oculta || document.hidden || elemento.closest('[inert], [hidden], [aria-hidden="true"]') || ventana?.matches('.minimizada, .en-gesto, .vuelo, .inactiva-estrecha') ? null : area);
-    if (animando) programar();
+    cambio(gesto || tapada || oculta || document.hidden || elemento.closest('[inert], [hidden], [aria-hidden="true"]') || ventana?.matches('.minimizada, .en-gesto, .inactiva-estrecha') ? null : area);
   };
   const programar = () => { if (!cuadro) cuadro = requestAnimationFrame(medir); };
   const empezar = (evento: PointerEvent) => {

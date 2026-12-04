@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { command, type Operation } from "./service";
   let {
     project,
@@ -29,7 +29,7 @@
 
 <section aria-label="Historial de cambios">
   <h2>Historial</h2>
-  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
   {#each operations as operation}<article>
       <strong>{operation.summary}</strong>
       <p>
@@ -66,7 +66,7 @@
         <pre>{JSON.stringify(operation.verification, null, 2)}</pre>
       </details>
     </article>{/each}
-  {#if pending}<div transition:suave|global role="alert">
+  {#if pending}<div role="alert">
       <p>
         Se restaurarán los archivos de esta operación únicamente si conservan la
         versión registrada. Los cambios posteriores bloquean la reversión.

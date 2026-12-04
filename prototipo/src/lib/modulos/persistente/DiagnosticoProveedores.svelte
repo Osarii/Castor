@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import Portal from '$lib/ui/Portal.svelte';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import { onMount } from 'svelte';
@@ -89,7 +89,7 @@
 </script>
 
 <Portal>
-<div transition:suave|global class="modal-telon" role="dialog" tabindex="-1" use:focoDialogo={alCerrar} aria-modal="true" aria-labelledby="diag-titulo">
+<div class="modal-telon" role="dialog" tabindex="-1" use:focoDialogo={alCerrar} aria-modal="true" aria-labelledby="diag-titulo">
   <div class="modal-caja">
     <div class="modal-cab">
       <div>

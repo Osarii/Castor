@@ -1,15 +1,15 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
-  import { curvaCss, puedeAnimar } from '$lib/ui/animar';
   const formularioId = $props.id();
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea } = usarNavegacion();
 
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { invoke } from '@tauri-apps/api/core';
   import { enTauri } from '$lib/util/tauri';
   import { tareasVisibles, cargarTareas, chats, tareasUI, abrirPestanaTarea } from '$lib/estado';
-  import { resumenTarea, type PestanaTarea } from '$lib/estado/tareasModelo';
+  import { type EstadoTarjeta, type PestanaTarea } from '$lib/estado/tareasModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import type { Proyecto } from '$lib/tipos';
   import Icono from '$lib/ui/Icono.svelte';
@@ -18,7 +18,7 @@
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import ActividadFila from './ActividadFila.svelte';
-  import { contarTareas, estadosFase, faseViva, filtrarTareas, filtrosTablero, type FiltroTablero } from './tableroModelo';
+  import { contarTareas, estadosFase, faseViva, filtrarTareas, filtrosTablero, motivoLegible, mostrarCriterio, type FiltroTablero } from './tableroModelo';
 
   let { proyecto, repo = '', nuevaTarea, verCambios }: {
     proyecto: Proyecto; repo?: string; nuevaTarea: (criterio?: string) => void; verCambios: () => void;
@@ -42,6 +42,17 @@
     if (expandida && !filas.some(t => t.id === expandida)) expandida = null;
   });
   const iconos = { necesita: 'mano', trabajando: 'play', hecha: 'check', error: 'cerrar', dormida: 'reloj' } as const;
+  const acciones = [
+    { pestana: 'fases', etiqueta: 'Revisar fases' },
+    { pestana: 'diff', etiqueta: 'Ver cambios' },
+    { pestana: 'chat', etiqueta: 'Abrir chat' },
+  ] as const;
+  const principal = { necesita: 0, hecha: 1, trabajando: 2, error: 0, dormida: 0 };
+  const estados: Record<EstadoTarjeta, string> = {
+    necesita: 'Te necesita', trabajando: 'Trabajando', hecha: 'Terminada', error: 'Con problemas', dormida: 'En pausa',
+  };
+  const criteriosAbiertos = new SvelteSet<string>();
+  const criteriosLargos = new SvelteSet<string>();
   const clave = $derived(`castor:tablero:${proyecto.id}`);
   const nota = $derived(notas[0]?.texto ?? '');
 
@@ -89,13 +100,38 @@
   function agregarPaso() { if (nuevoPaso.trim()) { pasos = [...pasos, { id: crypto.randomUUID(), texto: nuevoPaso.trim(), hecho: false }]; nuevoPaso = ''; guardar(); } }
   function quitarPaso(id: string) { pasos = pasos.filter((p) => p.id !== id); guardar(); }
   function abrir(id: string, pestana: PestanaTarea) { abrirPestanaTarea(id); irTarea(proyecto.id, id, pestana); }
-  function entradaFases(nodo: HTMLElement) {
-    if (!puedeAnimar(nodo)) return;
-    const animacion = nodo.animate([
-      { opacity: 0, transform: 'translateY(-4px)' },
-      { opacity: 1, transform: 'translateY(0)' },
-    ], { duration: 180, easing: curvaCss('expo.out') });
-    return { destroy: () => animacion.cancel() };
+  function medirCriterio(nodo: HTMLElement, { id }: { id: string; texto: string }) {
+    let vigente = true;
+    function medir() {
+      if (!vigente || criteriosAbiertos.has(id)) return;
+      if (nodo.scrollHeight > nodo.clientHeight) criteriosLargos.add(id);
+      else criteriosLargos.delete(id);
+    }
+    const observador = new ResizeObserver(medir);
+    observador.observe(nodo);
+    return {
+      update() { void tick().then(medir); },
+      destroy() { vigente = false; observador.disconnect(); criteriosLargos.delete(id); criteriosAbiertos.delete(id); },
+    };
+  }
+  function ajustarNota(nodo: HTMLTextAreaElement, _nota: string) {
+    let vigente = true, ancho = -1;
+    function ajustar() {
+      if (!vigente) return;
+      nodo.style.height = 'auto';
+      nodo.style.height = `${nodo.scrollHeight + nodo.offsetHeight - nodo.clientHeight}px`;
+    }
+    const observador = new ResizeObserver(([entrada]) => {
+      if (ancho === entrada.contentRect.width) return;
+      ancho = entrada.contentRect.width;
+      ajustar();
+    });
+    observador.observe(nodo);
+    ajustar();
+    return {
+      update() { void tick().then(ajustar); },
+      destroy() { vigente = false; observador.disconnect(); },
+    };
   }
   function tecladoFila(fila: HTMLElement, id: string) {
     function cerrar(e: KeyboardEvent) {
@@ -176,8 +212,10 @@
             {@const fases = t.objetivo.tareas}
             {@const viva = faseViva(fases, t.estado)}
             {@const mision = t.estado === 'trabajando' ? fases[viva]?.mision : null}
-            {@const agenteRevision = t.estado === 'necesita' && fases[viva] ? fases[viva].agentes?.[0] || t.agente : ''}
-            {@const resumen = [resumenTarea(t.objetivo, t.estado), agenteRevision].filter(Boolean).join(' · ')}
+            {@const actual = viva >= 0 ? viva : t.estado === 'hecha' ? fases.length - 1 : fases.findIndex(fase => fase.estado !== 'verificada' && fase.estado !== 'descartada')}
+            {@const indiceFase = actual >= 0 ? actual : fases.length - 1}
+            {@const resumen = [fases.length ? `Fase ${indiceFase + 1} de ${fases.length}` : '', estados[t.estado], fases[indiceFase]?.agentes?.join(', ') || t.agente].filter(Boolean).join(' · ')}
+            {@const accionPrincipal = acciones[principal[t.estado]]}
             {@const puedeSeguir = t.objetivo.pausado && !t.objetivo.cancelado && !t.objetivo.vencido}
             {@const recuperables = fases.filter((fase) => (fase.estado === 'parcial' || fase.estado === 'fallida') && fase.checkpoint)}
             {@const panelId = `${formularioId}-fases-${t.id}`}
@@ -189,7 +227,7 @@
                   <span class="texto-tarea">
                     <strong title={t.titulo}>{t.titulo}</strong>
                     <span class="progreso">
-                      {#if fases.length}
+                      {#if fases.length > 1}
                         <span class="barras" aria-hidden="true">
                           {#each fases as fase, i (fase.id)}
                             <span class="barra" class:verificada={fase.estado === 'verificada'} class:viva={i === viva}></span>
@@ -200,8 +238,8 @@
                     </span>
                   </span>
                 </button>
-                {#if t.estado === 'necesita'}
-                  <button class="control-vista revisar" onclick={() => abrir(t.id, 'fases')}>Revisar</button>
+                {#if expandida !== t.id}
+                  <button class="control-vista primaria-vista accion-principal" onclick={() => abrir(t.id, accionPrincipal.pestana)}>{accionPrincipal.etiqueta}</button>
                 {/if}
                 {#if puedeSeguir || recuperables.length}
                   <details class="acciones-tarea" use:plegable={{ popover: true }}>
@@ -217,19 +255,36 @@
                   </details>
                 {/if}
               </div>
-              {#if mision}<ActividadFila {mision} />{/if}
               <div id={panelId} hidden={expandida !== t.id}>
                 {#if expandida === t.id}
-                  <div class="detalle" use:entradaFases>
+                  <div class="detalle">
+                    {#if mision}<ActividadFila {mision} />{/if}
                     {#if fases.length}
                       <ol class="fases" role="list">
                         {#each fases as fase, i (fase.id)}
                           {@const [simbolo, etiqueta] = estadosFase[fase.estado]}
+                          {@const criterioId = `${panelId}-criterio-${i}`}
+                          {@const criterioAbierto = criteriosAbiertos.has(criterioId)}
                           <li data-fase={fase.estado}>
                             <span class="simbolo" aria-hidden="true">{simbolo}</span>
                             <div>
-                              <strong>Fase {i + 1}</strong>{fase.criterio ? ` · ${fase.criterio}` : ''}
-                              <small>{etiqueta}{fase.agentes?.length ? ` · ${fase.agentes.join(', ')}` : ''}{fase.motivo ? ` · ${fase.motivo}` : ''}</small>
+                              <strong>Fase {i + 1}</strong>
+                              <small>{etiqueta}{fase.agentes?.length ? ` · ${fase.agentes.join(', ')}` : ''}</small>
+                              {#if mostrarCriterio(t.titulo, fase.criterio)}
+                                <p id={criterioId} class="criterio" class:recortado={!criterioAbierto}
+                                  use:medirCriterio={{ id: criterioId, texto: fase.criterio }}>{fase.criterio}</p>
+                                {#if criterioAbierto || criteriosLargos.has(criterioId)}
+                                  <button class="control-vista texto-detalle" aria-expanded={criterioAbierto} aria-controls={criterioId}
+                                    onclick={() => criterioAbierto ? criteriosAbiertos.delete(criterioId) : criteriosAbiertos.add(criterioId)}>{criterioAbierto ? 'Ver menos' : 'Ver más'}</button>
+                                {/if}
+                              {/if}
+                              {#if fase.motivo?.trim()}
+                                <p class="motivo">{motivoLegible(fase.motivo)}</p>
+                                <details use:plegable>
+                                  <summary class="texto-detalle">Ver detalle</summary>
+                                  <pre>{fase.motivo}</pre>
+                                </details>
+                              {/if}
                             </div>
                           </li>
                         {/each}
@@ -238,9 +293,10 @@
                       <p>Esta tarea todavía no tiene fases.</p>
                     {/if}
                     <div class="enlaces-tarea">
-                      <button class="control-vista" onclick={() => abrir(t.id, 'fases')}>Revisar fases</button>
-                      <button class="control-vista" onclick={() => abrir(t.id, 'diff')}>Ver cambios</button>
-                      <button class="control-vista" onclick={() => abrir(t.id, 'chat')}>Abrir chat</button>
+                      {#each acciones as accion (accion.pestana)}
+                        <button class="control-vista" class:primaria-vista={accion === accionPrincipal}
+                          onclick={() => abrir(t.id, accion.pestana)}>{accion.etiqueta}</button>
+                      {/each}
                     </div>
                   </div>
                 {/if}
@@ -254,7 +310,7 @@
     <aside class="lateral" aria-label="Notas y pendientes">
       <label class="etiqueta" for={`${formularioId}-nota-proyecto`}>Notas</label>
       <div class="tarjeta cuaderno">
-        <textarea id={`${formularioId}-nota-proyecto`} value={nota} oninput={(e) => escribirNota(e.currentTarget.value)} onblur={guardarSiPendiente} placeholder="Acuerdos con el cliente, accesos, ideas…" rows="6"></textarea>
+        <textarea id={`${formularioId}-nota-proyecto`} value={nota} use:ajustarNota={nota} oninput={(e) => escribirNota(e.currentTarget.value)} onblur={guardarSiPendiente} placeholder="Acuerdos con el cliente, accesos, ideas…" rows="3"></textarea>
         <div class="bloque">
           <span class="etiqueta-notas">Pendientes {#if pasos.length}<span class="cnt">{pasos.filter((p) => p.hecho).length}/{pasos.length}</span>{/if}</span>
           {#each pasos as paso (paso.id)}
@@ -283,7 +339,6 @@
   .datos { color:var(--txt3); font:var(--f-sec)/1.4 var(--mono); overflow-wrap:anywhere; }
   .enlace-cambios { color:inherit; font:inherit; text-decoration:underline; text-underline-offset:2px; }
   .enlace-cambios:hover { color:var(--txt); }
-  :global(:root:root) .tablero :is(button, summary).control-vista { transition-property:transform, opacity; }
   .tablero .nueva { border:1px solid var(--vidrio-pri-borde); background:var(--vidrio-pri-fondo); color:var(--vidrio-pri-texto); box-shadow:var(--vidrio-pri-sombra); }
   .tablero .nueva:hover { background:var(--vidrio-pri-hover); color:var(--vidrio-pri-texto); }
   .filtros { display:flex; flex-wrap:wrap; gap:6px; }
@@ -312,10 +367,10 @@
   .progreso { display:flex; min-width:0; align-items:center; gap:6px; }
   .progreso small { color:var(--txt3); font-size:var(--f-sec); }
   .barras { display:flex; flex-wrap:wrap; flex:none; gap:3px; max-width:45%; }
-  .barra { flex:none; width:18px; height:4px; border-radius:2px; background:#ffffff26; }
+  .barra { flex:none; width:18px; height:4px; border-radius:2px; background:color-mix(in srgb, var(--txt3) 62%, var(--panel)); }
   .barra.verificada { background:var(--ok); }
   .barra.viva { background:var(--estado); }
-  .tablero .revisar { color:var(--atn); }
+  .accion-principal { margin:4px; }
   .acciones-tarea { flex:none; }
   .acciones-tarea[open] { display:flex; flex-basis:100%; padding-bottom:6px; }
   .acciones-tarea summary { list-style:none; cursor:pointer; }
@@ -331,7 +386,12 @@
   .fases li:is([data-fase="en_curso"], [data-fase="verificada"]) { --estado:var(--ok); }
   .fases li:is([data-fase="esperando_aprobacion"], [data-fase="bloqueada"]) { --estado:var(--atn); }
   .fases li[data-fase="fallida"] { --estado:var(--rojo); }
-  .enlaces-tarea { margin-top:8px; }
+  .enlaces-tarea { margin-top:8px; gap:6px; }
+  .detalle :is(.criterio, .motivo) { margin-top:3px; color:var(--txt); }
+  .criterio { white-space:pre-wrap; line-height:1.45; }
+  .criterio.recortado { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
+  .detalle .texto-detalle { min-height:0; padding:3px 0; color:var(--txt2); text-decoration:underline; cursor:pointer; }
+  .fases pre { margin:3px 0 0; font:var(--f-etiqueta)/1.45 var(--mono); user-select:text; }
   .vacio { display:grid; justify-items:center; gap:8px; padding:22px 12px; text-align:center; color:var(--txt3); }
   .vacio p { margin:0; }
   .cuaderno { display:grid; gap:12px; padding:10px; }
@@ -348,7 +408,7 @@
   }
   .bloque { display: grid; gap: 6px; }
   .etiqueta-notas { font-size:var(--f-etiqueta); font-weight:650; color:var(--txt3); display: flex; align-items: center; gap: 6px; }
-  textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--linea2); border-radius: var(--r-panel); background: var(--campo); color: var(--txt); font: var(--f-base)/1.5 var(--sans); resize: vertical; user-select: text; }
+  textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--linea2); border-radius: var(--r-panel); background: var(--campo); color: var(--txt); font: var(--f-base)/1.5 var(--sans); min-height: calc(4.5em + 18px); max-height: calc(12em + 18px); resize:none; user-select: text; }
   textarea:focus-visible { outline-offset:1px; }
   textarea::placeholder { color: var(--txt3); }
   .paso { display: flex; align-items: center; gap: 4px; min-height: 26px; border-radius: var(--r-control); }
