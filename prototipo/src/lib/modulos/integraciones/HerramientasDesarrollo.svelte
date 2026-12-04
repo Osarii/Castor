@@ -61,9 +61,16 @@
     finally { cargando = false; }
   }
 
-  async function copiarLoginGitHub() {
-    try { await navigator.clipboard.writeText('gh auth login --web --git-protocol https'); }
-    catch { error = 'No se pudo copiar el comando. Puedes seleccionarlo y copiarlo manualmente.'; }
+  async function conectarGitHub() {
+    error = '';
+    try {
+      await navigator.clipboard.writeText('gh auth login --web --git-protocol https');
+      abrirTerminal(repo ? { repo } : undefined);
+      aviso = 'Se abrió la terminal del proyecto y se copió el comando de acceso. Pégalo allí para completar la autorización de GitHub.';
+    } catch {
+      abrirTerminal(repo ? { repo } : undefined);
+      error = 'Se abrió la terminal. Ejecuta: gh auth login --web --git-protocol https';
+    }
   }
 
   function mensaje(e: unknown, respaldo: string) {
@@ -96,8 +103,8 @@
       {:else if estado?.github.disponible}
         <p class="nota">Quimera usa tu sesión segura de GitHub CLI; no copia ni guarda el token.</p>
         <div class="comando"><code>gh auth login --web --git-protocol https</code>
-          <BotonNuevo onclick={copiarLoginGitHub}>Copiar comando</BotonNuevo>
-          <BotonNuevo onclick={() => abrirTerminal(repo ? { repo } : undefined)} disabled={!repo}>Abrir terminal del proyecto</BotonNuevo>
+          <BotonNuevo variante="primario" onclick={conectarGitHub}>Conectar GitHub</BotonNuevo>
+          <BotonNuevo onclick={actualizar} disabled={cargando}>Ya inicié sesión · actualizar</BotonNuevo>
         </div>
       {:else}<p class="nota">Instala GitHub CLI para consultar repositorios y pull requests desde aquí.</p>{/if}
     </article>

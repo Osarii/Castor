@@ -27,9 +27,19 @@
   let cargando = $state(false);
   let error = $state('');
   let aviso = $state('');
+  let panelDetalle: HTMLDivElement | null = $state(null);
 
   const conectado = (id: Servicio) => estado.some(e => e.servicio === id && e.conectado);
   const infoActivo = $derived(servicios.find(s => s.id === activo)!);
+
+  function seleccionar(servicio: Servicio) {
+    activo = servicio;
+    datos = [];
+    error = '';
+    aviso = '';
+    token = '';
+    requestAnimationFrame(() => panelDetalle?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  }
 
   onMount(() => { if (enTauri) void actualizarEstado(); });
 
@@ -89,15 +99,20 @@
   {#if !enTauri}<p class="nota">Estas conexiones están disponibles en Quimera para escritorio.</p>{/if}
   <nav class="lista" aria-label="Servicios de desarrollo">
     {#each servicios as servicio (servicio.id)}
-      <button type="button" class="servicio" aria-pressed={activo === servicio.id} onclick={() => { activo = servicio.id; datos = []; error = ''; aviso = ''; token = ''; }}>
-        <span class="marca" aria-hidden="true">{servicio.inicial}</span>
-        <span class="nombre">{servicio.nombre}<small>{servicio.resumen}</small></span>
-        <span class="estado" class:ok={conectado(servicio.id)}><i></i>{conectado(servicio.id) ? 'Conectado' : 'Conectar'}</span>
-      </button>
+      <article class="servicio" class:seleccionado={activo === servicio.id}>
+        <button type="button" class="seleccion" aria-pressed={activo === servicio.id} onclick={() => seleccionar(servicio.id)}>
+          <span class="marca" aria-hidden="true">{servicio.inicial}</span>
+          <span class="nombre">{servicio.nombre}<small>{servicio.resumen}</small></span>
+        </button>
+        <span class="estado" class:ok={conectado(servicio.id)}><i></i>{conectado(servicio.id) ? 'Conectado' : 'Sin conectar'}</span>
+        <span class="accion"><BotonNuevo variante={conectado(servicio.id) ? 'secundario' : 'primario'} onclick={() => seleccionar(servicio.id)} disabled={!enTauri || cargando}>
+          {conectado(servicio.id) ? 'Abrir' : 'Conectar'}
+        </BotonNuevo></span>
+      </article>
     {/each}
   </nav>
 
-  <div class="detalle">
+  <div class="detalle" bind:this={panelDetalle}>
     <div class="titulo"><div><h3>{infoActivo.nombre}</h3><p>{infoActivo.resumen}</p></div>
       {#if conectado(activo)}<BotonNuevo variante="peligro" onclick={desconectar} disabled={cargando}>Desconectar</BotonNuevo>{/if}
     </div>
@@ -120,6 +135,6 @@
 </section>
 
 <style>
-  .servicios{display:grid;gap:12px;max-width:920px}.servicios header{display:flex;align-items:start;justify-content:space-between;gap:12px}.servicios header>div{display:grid;gap:5px}.servicios h2,.servicios h3,.servicios p{margin:0}.servicios h2{font-size:1.15rem}.servicios header p:not(.kicker){color:var(--txt2);font-size:var(--f-sec);line-height:1.45}.kicker{color:var(--pri-t);font-size:.7rem;font-weight:700;letter-spacing:.12em}.lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px}.servicio{display:grid;grid-template-columns:36px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;gap:0 9px;min-width:0;min-height:68px;padding:9px;text-align:left;border:1px solid var(--linea);border-radius:10px;background:var(--panel);color:var(--txt)}.servicio:hover{background:var(--panel-2)}.servicio[aria-pressed='true']{border-color:color-mix(in srgb,var(--pri) 55%,var(--linea));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 25%,transparent)}.servicio:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}.marca{grid-row:1/3;display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:var(--panel-2);font-size:.75rem;font-weight:750}.nombre{display:grid;gap:2px;font-size:.84rem;font-weight:650}.nombre small{overflow:hidden;text-overflow:ellipsis;color:var(--txt2);font-size:.7rem;font-weight:400;white-space:nowrap}.estado{grid-column:2;display:flex;align-items:center;gap:5px;margin-top:5px;color:var(--txt3);font-size:.67rem}.estado i{width:6px;height:6px;border-radius:50%;background:var(--txt3)}.estado.ok{color:var(--ok)}.estado.ok i{background:var(--ok)}.detalle{display:grid;gap:10px;min-width:0;padding:13px;border:1px solid var(--linea);border-radius:11px;background:var(--panel)}.titulo{display:flex;align-items:center;justify-content:space-between;gap:10px}.titulo>div{display:grid;gap:3px}.titulo h3{font-size:.95rem}.titulo p,.nota{color:var(--txt2);font-size:var(--f-sec);line-height:1.45}.token{display:grid;gap:6px;max-width:560px;font-size:var(--f-sec);color:var(--txt2)}.token input{padding:9px 10px;border:1px solid var(--linea2);border-radius:8px;background:var(--campo);color:var(--txt);font:inherit}.acciones{display:flex;align-items:center;flex-wrap:wrap;gap:9px}.detalle ul{display:grid;gap:4px;margin:0;padding:0;list-style:none}.detalle li{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;padding:8px 0;border-top:1px solid var(--linea);font-size:.8rem}.detalle li strong{overflow-wrap:anywhere}.detalle li small{flex-basis:100%;color:var(--txt2);font-size:.75rem}.tipo{padding:2px 6px;border-radius:5px;background:var(--panel-2);color:var(--txt2);font-size:.65rem}.error{color:var(--error,#b42318);font-size:var(--f-sec)}.aviso{color:var(--ok);font-size:var(--f-sec)}
+  .servicios{display:grid;gap:12px;max-width:1180px}.servicios header{display:flex;align-items:start;justify-content:space-between;gap:12px}.servicios header>div{display:grid;gap:5px}.servicios h2,.servicios h3,.servicios p{margin:0}.servicios h2{font-size:1.15rem}.servicios header p:not(.kicker){color:var(--txt2);font-size:var(--f-sec);line-height:1.45}.kicker{color:var(--pri-t);font-size:.7rem;font-weight:700;letter-spacing:.12em}.lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px}.servicio{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:3px 10px;min-width:0;min-height:72px;padding:9px 10px;border:1px solid var(--linea);border-radius:10px;background:var(--panel);color:var(--txt);transition:border-color .15s,background .15s}.servicio:hover{background:var(--panel-2)}.servicio.seleccionado{border-color:color-mix(in srgb,var(--pri) 55%,var(--linea));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 25%,transparent)}.seleccion{grid-column:1;grid-row:1/3;display:flex;align-items:center;gap:9px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}.seleccion:focus-visible{outline:2px solid var(--focus-line);outline-offset:3px;border-radius:5px}.marca{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:9px;background:var(--panel-2);font-size:.75rem;font-weight:750}.nombre{display:grid;gap:2px;min-width:0;font-size:.84rem;font-weight:650}.nombre small{overflow:hidden;text-overflow:ellipsis;color:var(--txt2);font-size:.7rem;font-weight:400;white-space:nowrap}.estado{grid-column:2;grid-row:1;display:flex;align-items:center;gap:5px;color:var(--txt3);font-size:.67rem;white-space:nowrap}.estado i{width:6px;height:6px;border-radius:50%;background:var(--txt3)}.estado.ok{color:var(--ok)}.estado.ok i{background:var(--ok)}.accion{grid-column:2;grid-row:2;justify-self:end}.accion :global(.boton-nuevo){min-height:30px;padding:4px 10px;font-size:.75rem}.detalle{display:grid;gap:10px;min-width:0;padding:13px;border:1px solid var(--linea);border-radius:11px;background:var(--panel);scroll-margin-block:16px}.titulo{display:flex;align-items:center;justify-content:space-between;gap:10px}.titulo>div{display:grid;gap:3px}.titulo h3{font-size:.95rem}.titulo p,.nota{color:var(--txt2);font-size:var(--f-sec);line-height:1.45}.token{display:grid;gap:6px;max-width:560px;font-size:var(--f-sec);color:var(--txt2)}.token input{padding:9px 10px;border:1px solid var(--linea2);border-radius:8px;background:var(--campo);color:var(--txt);font:inherit}.acciones{display:flex;align-items:center;flex-wrap:wrap;gap:9px}.detalle ul{display:grid;gap:4px;margin:0;padding:0;list-style:none}.detalle li{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;padding:8px 0;border-top:1px solid var(--linea);font-size:.8rem}.detalle li strong{overflow-wrap:anywhere}.detalle li small{flex-basis:100%;color:var(--txt2);font-size:.75rem}.tipo{padding:2px 6px;border-radius:5px;background:var(--panel-2);color:var(--txt2);font-size:.65rem}.error{color:var(--error,#b42318);font-size:var(--f-sec)}.aviso{color:var(--ok);font-size:var(--f-sec)}
   @media(max-width:520px){.servicios header{display:grid}.titulo{align-items:start}}
 </style>

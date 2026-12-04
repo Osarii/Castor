@@ -3,7 +3,33 @@ use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
+
+fn consultar_comando(programa: &str, args: &[&str], limite: Duration) -> (bool, bool) {
+    let Ok(mut hijo) = Command::new(programa)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return (false, false);
+    };
+    let vence = Instant::now() + limite;
+    loop {
+        match hijo.try_wait() {
+            Ok(Some(estado)) => return (true, estado.success()),
+            Ok(None) if Instant::now() < vence => thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = hijo.kill();
+                let _ = hijo.wait();
+                return (true, false);
+            }
+        }
+    }
+}
 
 fn carpeta_proyecto(repo: &str) -> Result<PathBuf, String> {
     let ruta = Path::new(repo)
@@ -18,12 +44,17 @@ fn carpeta_proyecto(repo: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 pub async fn devtools_estado() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let github = Command::new("gh").args(["auth", "status"]).stdin(Stdio::null()).output()
-            .map(|r| r.status.success()).unwrap_or(false);
-        let postman = Command::new("postman").arg("--version").stdin(Stdio::null()).output()
-            .map(|r| r.status.success()).unwrap_or(false);
-        Ok(serde_json::json!({"github": {"disponible": Command::new("gh").arg("--version").stdin(Stdio::null()).output().is_ok(), "conectado": github}, "postman": {"disponible": postman}}))
-    }).await.map_err(|_| "No se pudo consultar el estado de las herramientas.".to_string())?
+        let (github_disponible, github_conectado) =
+            consultar_comando("gh", &["auth", "status"], Duration::from_secs(3));
+        let (postman_disponible, _) =
+            consultar_comando("postman", &["--version"], Duration::from_secs(3));
+        Ok(serde_json::json!({
+            "github": {"disponible": github_disponible, "conectado": github_conectado},
+            "postman": {"disponible": postman_disponible}
+        }))
+    })
+    .await
+    .map_err(|_| "No se pudo consultar el estado de las herramientas.".to_string())?
 }
 
 #[tauri::command]
