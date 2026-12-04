@@ -55,11 +55,16 @@
 <section class="proveedor" aria-label="Integración con Spotify">
   {#if !conectado}
     <p>Spotify abrirá el navegador del sistema para pedir permisos de reproducción y control.</p>
-    <BotonNuevo variante="primario" cargando={cargando} onclick={conectar}>Conectar Spotify</BotonNuevo>
+    <div class="acciones-conexion">
+      <BotonNuevo variante="primario" cargando={cargando} onclick={conectar}>Conectar Spotify</BotonNuevo>
+      <button type="button" class="enlace-config" onclick={() => { necesitaClientId = !necesitaClientId; error = ''; }} disabled={cargando}>
+        {necesitaClientId ? 'Ocultar configuración' : 'Configurar o cambiar Client ID'}
+      </button>
+    </div>
     {#if necesitaClientId}
       <div class="configuracion">
         <strong>Configura la conexión de Spotify una vez</strong>
-        <p>Crea una app en <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">Spotify for Developers</a>. En “Redirect URIs” registra exactamente <code>http://127.0.0.1/spotify/callback</code> y copia su Client ID aquí. Quimera lo guardará en el llavero de este dispositivo.</p>
+        <p>En <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">Spotify for Developers</a>, abre tu app y copia el valor de <strong>Client ID</strong> de sus ajustes, no el Client Secret. Si aparece <code>client_id: Invalid</code>, revisa que copiaste el ID de esa app. En “Redirect URIs” debe estar exactamente <code>http://127.0.0.1/spotify/callback</code>. Quimera guarda el ID en el llavero de este dispositivo.</p>
         <form onsubmit={e => { e.preventDefault(); void guardarClientId(); }}>
           <label>Client ID de Spotify<input bind:value={clientId} maxlength="128" autocomplete="off" spellcheck="false" /></label>
           <BotonNuevo type="submit" variante="primario" cargando={cargando} disabled={!clientId.trim()}>Guardar y conectar</BotonNuevo>
@@ -80,5 +85,5 @@
 </section>
 
 <style>
-  .proveedor{display:grid;gap:12px}.proveedor p{margin:0;color:var(--txt2);font-size:var(--f-sec);line-height:1.5}.cabecera,.controles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cabecera strong{margin-right:auto}.controles{justify-content:center}article{display:grid;gap:4px;padding:11px;border:1px solid var(--linea);border-radius:9px;background:var(--panel-2)}article span,article small{color:var(--txt2);font-size:var(--f-sec)}form{display:flex;align-items:end;gap:8px}label{display:grid;gap:5px;flex:1;font-size:var(--f-sec)}input{min-width:0;padding:8px;border:1px solid var(--linea2);border-radius:8px;background:var(--campo);color:var(--txt);font:inherit}.configuracion{display:grid;gap:9px;padding:13px;border:1px solid var(--linea);border-radius:10px;background:var(--panel)}.configuracion>strong{font-size:.9rem}.configuracion a{color:var(--pri-t)}.configuracion code{overflow-wrap:anywhere}.resultados{display:grid;gap:6px}
+  .proveedor{display:grid;gap:12px}.proveedor p{margin:0;color:var(--txt2);font-size:var(--f-sec);line-height:1.5}.cabecera,.controles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cabecera strong{margin-right:auto}.controles{justify-content:center}.acciones-conexion{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.enlace-config{padding:6px 0;border:0;background:transparent;color:var(--txt2);font:inherit;font-size:var(--f-sec);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.enlace-config:disabled{opacity:.55;cursor:default}article{display:grid;gap:4px;padding:11px;border:1px solid var(--linea);border-radius:9px;background:var(--panel-2)}article span,article small{color:var(--txt2);font-size:var(--f-sec)}form{display:flex;align-items:end;gap:8px}label{display:grid;gap:5px;flex:1;font-size:var(--f-sec)}input{min-width:0;padding:8px;border:1px solid var(--linea2);border-radius:8px;background:var(--campo);color:var(--txt);font:inherit}.configuracion{display:grid;gap:9px;padding:13px;border:1px solid var(--linea);border-radius:10px;background:var(--panel)}.configuracion>strong{font-size:.9rem}.configuracion a{color:var(--pri-t)}.configuracion code{overflow-wrap:anywhere}.resultados{display:grid;gap:6px}
 </style>
