@@ -8,6 +8,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
         let id = data["id"].as_str().unwrap_or("");
         let comment = data["comment"].as_str().unwrap_or("");
         match action.as_str() {
+            "starter_page" => Ok(json!({"path":source::create_starter_page(&session.root)?})),
             "files" => {
                 serde_json::to_value(source::explore(&session.root)?).map_err(|e| e.to_string())
             }

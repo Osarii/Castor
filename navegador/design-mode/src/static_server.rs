@@ -15,12 +15,19 @@ pub struct StaticServer {
     worker: Option<JoinHandle<()>>,
 }
 
-pub fn dev_command(root: &Path) -> Result<Option<&'static str>, String> {
+pub fn dev_command(root: &Path) -> Result<Option<String>, String> {
     let root = crate::source::project_root(root)?;
     if !root.join("package.json").try_exists().map_err(|e| e.to_string())? { return Ok(None); }
     let package: serde_json::Value = serde_json::from_str(&crate::source::read_source(&root, "package.json")?)
         .map_err(|e| format!("No se pudo leer package.json: {e}"))?;
-    Ok(package["scripts"]["dev"].as_str().filter(|s| !s.trim().is_empty()).map(|_| "bun run dev"))
+    let script = ["dev", "start"].into_iter()
+        .find(|name| package["scripts"][*name].as_str().is_some_and(|s| !s.trim().is_empty()));
+    let Some(script) = script else { return Ok(None); };
+    let manager = if root.join("bun.lock").exists() || root.join("bun.lockb").exists() { "bun" }
+        else if root.join("pnpm-lock.yaml").exists() { "pnpm" }
+        else if root.join("yarn.lock").exists() { "yarn" }
+        else { "npm" };
+    Ok(Some(format!("{manager} run {script}")))
 }
 
 fn decode_path(raw: &str) -> Result<String, String> {

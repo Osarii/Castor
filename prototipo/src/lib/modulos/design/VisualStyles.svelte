@@ -90,7 +90,7 @@
       <div aria-hidden="true">↖</div>
       <h3>Selecciona para diseñar</h3>
       <p>
-        Activa «Anotar» y elige un elemento de la página. Aquí aparecerán sus
+        Pulsa «Seleccionar elemento» y elige algo de la página. Aquí aparecerán sus
         colores, tipografía y medidas.
       </p>
     </div>
@@ -171,7 +171,7 @@
         class="save-visual"
         disabled={disabled || saving || !changes.length}
         onclick={save}
-        >{saving ? "Guardando…" : "Guardar cambios visuales"}</button
+        >{saving ? "Guardando…" : "Guardar instrucción de diseño"}</button
       ><button
         type="button"
         disabled={saving || !changes.length}

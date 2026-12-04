@@ -215,6 +215,30 @@
 .design-workspace .project-setup .project-bar {
   align-items: end;
 }
+.design-workspace .project-bar.server-controls {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.design-workspace .server-controls small {
+  flex: 1 1 420px;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.55;
+}
+.design-workspace .server-controls code { overflow-wrap: anywhere; }
+.design-workspace .selection-hint {
+  flex: none;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--atnf);
+  color: var(--txt2);
+  font-size: var(--f-sec);
+}
 .design-workspace .project-setup label {
   gap: 7px;
   color: var(--txt2);

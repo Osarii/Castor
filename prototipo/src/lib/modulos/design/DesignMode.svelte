@@ -11,6 +11,7 @@
   import { previewVisibility } from "./previewVisibility.svelte";
   import { exportPreview } from "./exportPreview";
   import { onMount } from "svelte";
+  import { open as abrirDialogo } from "@tauri-apps/plugin-dialog";
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { alCompletarAgente } from './eventosAgente';
   import DynamicPreview from "./DynamicPreview.svelte";
@@ -170,6 +171,19 @@
     index = -1;
     if (!page && restored.static_url) await navigate(restored.static_url);
     return true;
+  }
+  async function elegirRepositorio() {
+    try {
+      const elegido = await abrirDialogo({ directory: true, multiple: false, title: "Elige la carpeta del repositorio" });
+      if (typeof elegido === "string") {
+        resetView();
+        repo = elegido;
+      }
+    } catch (e) { error = String(e); }
+  }
+  async function crearPaginaInicial() {
+    await command(project, "starter_page");
+    await open();
   }
   async function navigate(target = url, position?: number) {
     if (expired) {
@@ -470,15 +484,18 @@
           oninput={() => (ready = false)}
         /></label
       >
+      <button disabled={blocked} onclick={() => void elegirRepositorio()}>Elegir carpeta</button>
       <button disabled={!project || !repo || blocked} onclick={() => run(open)}
         >Abrir proyecto</button
       >
     </div>
   </details>
   {#if ready}<div class="project-bar server-controls">
-      <small>{#if staticProject}Esta página estática se muestra directamente desde la carpeta del proyecto. No necesitas iniciar un servidor externo.
-        {:else if devCommand}En una terminal, abre la carpeta del proyecto y ejecuta <code>{devCommand}</code>. La dirección esperada es <code>http://127.0.0.1:5173</code>; si la terminal muestra otra, ábrela aquí. Quimera no ejecuta ese comando.
-        {:else}No encontramos una página index.html ni un comando de desarrollo. Agrega la página o inicia un servidor de confianza fuera de Quimera y abre aquí su dirección local.{/if}</small>
+      <small>{#if staticProject}Vista HTML estática del repositorio. Puedes seleccionar, anotar y exportar capturas.
+        {:else if devCommand}Para ver la aplicación interactiva, ejecuta <code>{devCommand}</code> en la carpeta del proyecto y pega aquí la dirección que indique la terminal (por ejemplo, <code>http://127.0.0.1:5173</code>). Quimera no ejecuta comandos del proyecto.
+        {:else if !landingPath}<span>El repositorio todavía no tiene una página de inicio.</span> Crea una página sencilla para empezar a usar la vista previa o agrega un servidor externo.
+        {:else}Abre la dirección local de tu servidor para cargar la aplicación interactiva.{/if}</small>
+      {#if !staticProject && !devCommand && !landingPath}<button disabled={blocked} onclick={() => run(crearPaginaInicial)}>Crear página inicial</button>{/if}
       {#if serverStarted}<button
         disabled={blocked || !serverStarted}
         onclick={() =>
@@ -528,7 +545,7 @@
       onclick={() => {
         enabled = !enabled;
         if (!enabled) selected = null;
-      }}>Anotar</button
+      }}>{enabled ? "Cancelar selección" : "Seleccionar elemento"}</button
     >
     <label
       >Tamaño<select
@@ -569,6 +586,7 @@
             .catch((e) => (error = String(e)))}>Cancelar</button
       >{/if}
   </div>
+  {#if enabled}<p class="selection-hint" role="status">Haz clic en un elemento de la vista para seleccionarlo. Pulsa Esc para salir.</p>{/if}
   {#if exportMessage}<p role="status">{exportMessage}</p>{/if}
   <div class="browser-context">
     <span>{page?.title || "Vista previa"}</span>
