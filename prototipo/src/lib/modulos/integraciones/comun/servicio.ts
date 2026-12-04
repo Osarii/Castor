@@ -20,6 +20,7 @@ export function crearIntegraciones(invocar: Invocar) {
     estado: () => llamar<EstadoIntegracion[]>('integraciones_estado'),
     desconectar: (proveedor: Proveedor) => llamar<void>('integraciones_desconectar', { proveedor }),
     oauth: (proveedor: 'gmail' | 'spotify') => llamar<void>('integraciones_oauth_conectar', { proveedor }),
+    oauthConfigurarClientId: (proveedor: 'spotify', clientId: string) => llamar<void>('integraciones_oauth_configurar_client_id', { proveedor, clientId }),
     trelloConectar: (apiKey: string, token: string) => llamar<void>('trello_conectar', { apiKey, token }),
     tableros: () => llamar<unknown[]>('trello_tableros'),
     listas: (tablero: string) => llamar<unknown[]>('trello_listas', { tablero }),

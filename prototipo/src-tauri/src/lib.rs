@@ -133,6 +133,7 @@ pub fn run() {
             integraciones::integraciones_estado,
             integraciones::integraciones_desconectar,
             integraciones::oauth::integraciones_oauth_conectar,
+            integraciones::oauth::integraciones_oauth_configurar_client_id,
             integraciones::trello::trello_conectar,
             integraciones::trello::trello_tableros,
             integraciones::trello::trello_listas,
