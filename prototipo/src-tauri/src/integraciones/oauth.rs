@@ -24,8 +24,8 @@ fn id_cliente(proveedor: &str) -> Result<String, String> {
 pub fn integraciones_oauth_configurar_client_id(proveedor: String, client_id: String) -> Result<(), String> {
     if proveedor != "spotify" { return Err("La configuración manual de OAuth aún no está disponible para ese servicio.".into()); }
     let id = client_id.trim();
-    if !(8..=128).contains(&id.len()) || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err("El Client ID de Spotify no tiene un formato válido.".into());
+    if id.is_empty() || id.len() > 256 || !id.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
+        return Err("Copia el Client ID completo de la app de Spotify, sin espacios.".into());
     }
     comun::guardar(&format!("oauth-client-id-{proveedor}"), &Credencial { access_token: id.to_owned(), ..Credencial::default() })
 }
