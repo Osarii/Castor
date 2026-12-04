@@ -1,4 +1,6 @@
 pub mod comun;
+pub mod devtools;
+pub mod servicios_cloud;
 pub mod gmail;
 pub mod oauth;
 pub mod spotify;
