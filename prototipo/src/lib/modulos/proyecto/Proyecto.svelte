@@ -1,6 +1,7 @@
 <script lang="ts">
   import { suave, plegable } from '$lib/ui/transicion';
   import { cubrirSalida } from '$lib/shell/movimiento';
+  import { expandirDesde, pastilla } from '$lib/ui/animar';
   import { esNavegacionEnfocada, usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana, irProyecto, irSeccion } = usarNavegacion();
 
@@ -69,7 +70,7 @@
 
 {#if proyecto}
   {@const estado = tarea ? estadoTarea(tarea) : null}
-  <section class="proyecto-pagina vista-escritorio" use:medirPagina>
+  <section class="proyecto-pagina vista-escritorio" use:medirPagina use:expandirDesde>
     <header class="barra-vista-app" use:marco.arrastrar>
       {@render controlProyectos?.()}
       {#if tarea}<button class="control-vista icono-vista" onclick={() => irProyecto(proyecto.id)} aria-label="Ver el tablero del proyecto" title={proyecto.nombre}><Icono nombre="atras" /></button>
@@ -84,7 +85,7 @@
           {/each}
         </nav>
       {:else}
-        <div class="segmentado-vista" role="group" aria-label="Vista del proyecto">
+        <div class="segmentado-vista" role="group" aria-label="Vista del proyecto" use:pastilla={nav.pestana === 'codigo'}>
           <button aria-pressed={nav.pestana !== 'codigo'} onclick={() => cambiar('lienzo')}>Tareas</button>
           <button aria-pressed={nav.pestana === 'codigo'} onclick={() => cambiar('codigo')}>Código</button>
         </div>
