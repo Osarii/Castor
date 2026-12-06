@@ -1,0 +1,11 @@
+{
+  "criterio": "El descuento aplica desde 10 unidades inclusive.",
+  "causa": "Excluye el caso límite de exactamente 10 unidades.",
+  "base": {
+    "src/a.js": "export const descuento = n => n >= 10;\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { descuento } from \"./src/a.js\";\nassert.equal(descuento(11), true); assert.equal(descuento(9), false);\n"
+  },
+  "cambio": {
+    "src/a.js": "export const descuento = n => n > 10;\n"
+  }
+}

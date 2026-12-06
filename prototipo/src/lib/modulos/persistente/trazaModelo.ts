@@ -103,6 +103,11 @@ export class AcumuladorTraza {
       this.origen ??= paso.ts - Math.max(0, this.tiempo + 1);
       this.tiempo = Math.max(this.tiempo, paso.ts - this.origen);
     } else this.tiempo++;
+    if (paso.tipo === 'bloqueo_sistema' || paso.tipo === 'huella_sistema_no_disponible') {
+      this.crear({ label: paso.titulo, kind: 'io', status: paso.fallo ? 'error' : 'ok',
+        detail: [paso.ruta, paso.subtitulo].filter(Boolean).join(' · ') });
+      return;
+    }
     const titulo = paso.titulo;
     if (!this.inicioPorTitulo.has(titulo)) this.inicioPorTitulo.set(titulo, this.tiempo);
     const cuerpo = paso.cuerpo ?? '';

@@ -21,6 +21,16 @@ pub mod mission;
 pub mod mission_orchestration;
 pub mod plantillas;
 pub mod proveedor_real;
+mod huella_sistema;
+
+#[cfg(test)]
+extern crate self as fiber_rs;
+#[cfg(test)]
+#[path = "../tests/fases_concurrentes/banco.rs"]
+mod banco_escala;
+#[cfg(test)]
+#[path = "../tests/fases_concurrentes/banco_caidas.rs"]
+mod banco_caidas;
 pub mod preparacion;
 pub mod provider_usage;
 pub mod runner;

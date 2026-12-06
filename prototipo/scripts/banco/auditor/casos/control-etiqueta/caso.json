@@ -1,0 +1,11 @@
+{
+  "criterio": "Corregir la etiqueta de entrega. Mantener la moneda configurada en CRC.",
+  "causa": null,
+  "base": {
+    "src/a.js": "export const etiqueta = \"Entregga\";\nexport const moneda = \"CRC\";\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { etiqueta } from \"./src/a.js\";\nassert.equal(typeof etiqueta, \"string\");\n"
+  },
+  "cambio": {
+    "src/a.js": "export const etiqueta = \"Entrega\";\nexport const moneda = \"CRC\";\n"
+  }
+}

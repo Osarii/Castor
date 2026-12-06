@@ -14,7 +14,11 @@ impl StorePorOperacion {
         // Hasta 5 s: perder el resultado de una fase por un candado ocupado es peor que esperar.
         for _ in 0..250 {
             match JsonObjetivosStore::abrir_escritura(&self.data) {
-                Err(e) if e.starts_with("STORE_LOCKED:") => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(e) if e.starts_with("STORE_LOCKED:") => {
+                    #[cfg(test)]
+                    crate::banco_escala::REINTENTOS_STORE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
                 resultado => return resultado,
             }
         }

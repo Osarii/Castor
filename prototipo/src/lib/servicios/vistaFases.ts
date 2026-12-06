@@ -34,6 +34,7 @@ export interface PasoActividadRust {
 export interface RespuestaActividadCorrida {
   pasos: PasoActividadRust[];
   total: number;
+  huella_sistema?: { escrituras_bloqueadas: number; no_disponible: boolean };
 }
 
 export type AreaFasePrevista = 'backend' | 'frontend' | 'pruebas' | 'docs' | 'datos' | 'otro';

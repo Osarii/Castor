@@ -18,6 +18,11 @@ use crate::safe_git::{archivos_modificados, comprobar_bloqueo_host, git_seguro, 
 
 static INTEGRACION: Mutex<()> = Mutex::new(());
 
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static ESPERA_INTEGRACION_US: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 fn pendiente_de_integrar(o: &Objetivo, tid: &str) -> bool {
     o.tareas.iter().any(|t| {
         t.entrada.id == tid && t.estado == EstadoTarea::Verificada && t.rama_fase.is_some() && t.integrada_en.is_none()
@@ -37,7 +42,11 @@ pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &
 /// La aprobación humana solo vale para el candidato, base y resultados vistos.
 pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, aprobacion: Option<&Value>) -> Result<Objetivo, String> {
     let _cerebro = crate::cerebro::ambito(Some(data));
+    #[cfg(test)]
+    let antes = std::time::Instant::now();
     let _turno = INTEGRACION.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(test)]
+    ESPERA_INTEGRACION_US.set(antes.elapsed().as_micros() as u64);
     let o = store.obtener(objetivo_id)?;
     if o.cancelado || o.vencido {
         return Err("Objetivo cancelado o vencido".into());

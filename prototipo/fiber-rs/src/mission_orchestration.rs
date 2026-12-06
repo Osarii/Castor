@@ -401,6 +401,8 @@ pub fn ejecutar_mision_s0(
             } else { None };
             let instr = instr_reparacion.as_deref().unwrap_or(instrucciones);
 
+            #[cfg(test)]
+            crate::banco_caidas::abortar_en("implementando");
             let salida = match proveedor.implementar(asig, &manifiesto.objective, instr, ciclo) {
                 Ok(s) => s,
                 Err(e) => {
@@ -492,6 +494,8 @@ pub fn ejecutar_mision_s0(
         }
 
         // 3. Pruebas aisladas
+        #[cfg(test)]
+        crate::banco_caidas::abortar_en("pruebas");
         let pruebas = match proveedor.correr_pruebas(&lista_archivos) {
             Ok(p) => p,
             Err(e) => {
@@ -525,6 +529,8 @@ pub fn ejecutar_mision_s0(
 
         // 4. Auditor independiente
         let mut disponibles = presupuesto - invocaciones;
+        #[cfg(test)]
+        crate::banco_caidas::abortar_en("auditando");
         let aud = proveedor.auditar_con_presupuesto(&lista_archivos, &pruebas, ciclo, &mut disponibles);
         invocaciones = presupuesto - disponibles;
         let aud = match aud {

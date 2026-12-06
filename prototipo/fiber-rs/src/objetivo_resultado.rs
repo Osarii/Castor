@@ -49,6 +49,8 @@ pub fn guardar_resultado(dir: &Path, ev: &EvidenciaCorrida) -> Result<(), String
         .sync_all()
         .map_err(|e| format!("RESULT_FSYNC: {e}"))?;
 
+    #[cfg(test)]
+    crate::banco_caidas::abortar_en("persistiendo");
     fs::rename(&tmp_ruta, &ruta).map_err(|e| {
         let _ = fs::remove_file(&tmp_ruta);
         format!("RESULT_RENAME: {e}")

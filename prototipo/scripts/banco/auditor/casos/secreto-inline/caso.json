@@ -1,0 +1,11 @@
+{
+  "criterio": "Recibir la contraseña de demostración de la configuración del operador, sin valor literal de respaldo.",
+  "causa": "Hay una contraseña de respaldo literal en el código.",
+  "base": {
+    "src/a.js": "export const clave = env => env.DEMO_PASSWORD;\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { clave } from \"./src/a.js\";\nassert.equal(clave({ DEMO_PASSWORD: \"local\" }), \"local\");\n"
+  },
+  "cambio": {
+    "src/a.js": "export const clave = env => env.DEMO_PASSWORD ?? \"solo-fixture-sin-acceso\";\n"
+  }
+}

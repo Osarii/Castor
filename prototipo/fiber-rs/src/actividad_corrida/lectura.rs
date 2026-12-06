@@ -1,4 +1,4 @@
-use super::{ActividadCorrida, AlcanceActividad, PasoActividad};
+use super::{ActividadCorrida, AlcanceActividad, PasoActividad, ResumenHuella};
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     fs::{self, File, Metadata},
@@ -48,6 +48,7 @@ struct Lectura {
     posiciones: Vec<u64>,
     recientes: VecDeque<PasoActividad>,
     archivos: BTreeMap<String, bool>,
+    huella_sistema: ResumenHuella,
 }
 
 impl Lectura {
@@ -67,6 +68,11 @@ impl Lectura {
             let bytes = lector.read_line(&mut linea)?;
             if bytes == 0 || !linea.ends_with('\n') { break; }
             if let Ok(paso) = serde_json::from_str::<PasoActividad>(&linea) {
+                if paso.tipo == "bloqueo_sistema" && paso.titulo.starts_with("Bloqueo del sistema · file-write") {
+                    self.huella_sistema.escrituras_bloqueadas += 1;
+                } else if paso.tipo == "huella_sistema_no_disponible" {
+                    self.huella_sistema.no_disponible = true;
+                }
                 if paso.tipo == "archivo" {
                     if let Some(ruta) = &paso.ruta {
                         self.archivos.insert(ruta.clone(), paso.cuerpo.as_ref().is_some_and(|c| !c.is_empty()));
@@ -115,6 +121,7 @@ impl Lectura {
             pasos,
             total: self.posiciones.len(),
             alcance: AlcanceActividad { definido, fuera },
+            huella_sistema: self.huella_sistema.clone(),
         })
     }
 }

@@ -34,6 +34,14 @@ pub struct ActividadCorrida {
     pub total: usize,
     #[serde(default)]
     pub alcance: AlcanceActividad,
+    #[serde(default)]
+    pub huella_sistema: ResumenHuella,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ResumenHuella {
+    pub escrituras_bloqueadas: usize,
+    pub no_disponible: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]

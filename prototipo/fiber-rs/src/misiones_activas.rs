@@ -55,6 +55,11 @@ pub struct ReservaMision<'a> {
 }
 
 impl MisionesActivas {
+    #[cfg(test)]
+    pub(crate) fn para_banco(limite: usize) -> Self {
+        Self { limite: AtomicUsize::new(limite), estado: Mutex::new(Estado::default()) }
+    }
+
     pub fn nueva(limite: usize) -> Self {
         Self {
             limite: AtomicUsize::new(limite.clamp(1, 4)),

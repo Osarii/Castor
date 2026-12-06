@@ -168,6 +168,7 @@ impl AislamientoMacOs {
         for (k, v) in &solicitud.env { cmd.env(k, v); }
         let mut child = cmd.spawn().map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar {}: {e}", solicitud.programa))?;
         let pgid = child.id() as i32;
+        let mut huella = crate::huella_sistema::Grupo::nuevo(pgid);
         let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let excedido = std::sync::Arc::new(AtomicBool::new(false));
         let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stdout, callback.clone(), token.clone());
@@ -175,6 +176,7 @@ impl AislamientoMacOs {
         let inicio = std::time::Instant::now();
         let mut silencio = super::silencio::Vigilancia::nueva(solicitud.silence_timeout_ms);
         let estado = loop {
+            if let Some(grupo) = &mut huella { grupo.observar(); }
             let motivo = if cancelado.load(Ordering::SeqCst) { Some("CANCELLED".to_string()) }
                 else if excedido.load(Ordering::SeqCst) { Some("OUTPUT_LIMIT".to_string()) }
                 else if solicitud.timeout_ms.is_some_and(|ms| inicio.elapsed() >= Duration::from_millis(ms)) {

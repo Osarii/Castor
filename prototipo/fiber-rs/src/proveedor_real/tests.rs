@@ -13,6 +13,9 @@ mod salida;
 #[path = "tests/lotes.rs"]
 mod lotes;
 
+#[path = "../../tests/banco_auditor/mod.rs"]
+mod banco_auditor;
+
     fn cfg_con_repo() -> (ConfigAgentes, String, PathBuf) {
         let dir = std::env::temp_dir().join(format!("fiber-rs-pr-{}", Uuid::new_v4()));
         let sha = inicializar_repo_desechable(&dir).unwrap();

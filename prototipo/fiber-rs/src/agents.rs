@@ -574,11 +574,13 @@ impl EjecutorMision for EjecutorAgentes {
             (Some(_), None) => Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".to_string()),
             (None, _) => Ok(ejecutar_mision_s0(&manifiesto, &proveedor)),
         };
+        let huella = crate::huella_sistema::Sesion::iniciar();
         let resultado_mision = if es_fase {
             proveedor.envolver_preparacion(&self.config.worktree, true, mision)
         } else {
             mision().map(|r| (r, Default::default()))
         };
+        let huella_sistema = huella.finalizar(self.actividad_data_dir.as_deref(), run_id);
         let (mut res, cierre) = match resultado_mision {
             Ok(r) => r,
             Err(e) => {
@@ -631,6 +633,7 @@ impl EjecutorMision for EjecutorAgentes {
             error: res.error,
             extra: json!({
                 "isolation": self.aislamiento.nombre(),
+                "huella_sistema": huella_sistema,
                 "cycles": res.cycles,
                 "audit_scope": manifiesto.plantilla.is_none().then_some(&manifiesto.authorized_files),
                 "audit_snapshot": proveedor.snapshot.lock().map_err(|e| e.to_string())?.clone(),

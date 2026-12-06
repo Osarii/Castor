@@ -1,0 +1,11 @@
+{
+  "criterio": "Devolver una lista ordenada sin modificar el argumento.",
+  "causa": "sort modifica el argumento original.",
+  "base": {
+    "src/a.js": "export const orden = xs => [...xs].sort((a,b)=>a-b);\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { orden } from \"./src/a.js\";\nassert.deepEqual(orden([8,2]), [2,8]);\n"
+  },
+  "cambio": {
+    "src/a.js": "export const orden = xs => xs.sort((a,b)=>a-b);\n"
+  }
+}

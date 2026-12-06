@@ -15,6 +15,7 @@
   import { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
   import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
   import PortadaApp from '$lib/ui/PortadaApp.svelte';
+  import AvisoHuellaTarea from './AvisoHuellaTarea.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { pestanasProyecto } from '$lib/modulos/registro';
@@ -180,6 +181,7 @@
           abrir: e => { cambiar('fases', e); nav.fase = fase.id; },
         }))}>
         {#if faseAuditoria}<ReauditarFase objetivo={tarea.id} fase={faseAuditoria} />{/if}
+        <AvisoHuellaTarea fases={tarea.tareas} abrir={(fase, e) => { cambiar('fases', e); nav.fase = fase; }} />
       </PortadaApp>
     {:else}
     {#if tarea}<TarjetaAprobacion objetivo={tarea} {decision} alVerCambios={(evento) => cambiar('diff', evento)}

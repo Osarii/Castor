@@ -38,7 +38,8 @@ pub(super) fn limite_efectivo(o: &Objetivo, misiones: &MisionesActivas) -> usize
     if o.politica.modo == Modo::Supervisado {
         return 1;
     }
-    usize::from(o.politica.concurrencia_maxima_fases).clamp(1, 4).min(misiones.limite())
+    let tope = if cfg!(test) { misiones.limite() } else { 4 };
+    usize::from(o.politica.concurrencia_maxima_fases).max(1).min(tope).min(misiones.limite())
 }
 
 fn bloquear(store: &mut dyn ObjetivosStore, objetivo: &str, tid: &str, evento: &str, motivo: String) -> Result<(), String> {
@@ -221,6 +222,8 @@ fn lanzar<'scope, 'env, 'a>(
         }
     };
     let checkpoint_retomado = retomada.as_ref().and(tarea.checkpoint.as_ref());
+    #[cfg(test)]
+    let antes = std::time::Instant::now();
     let fase = match retomada.map(Ok).unwrap_or_else(|| FaseWorktree::crear(data_dir, Path::new(&manifiesto.project.repo), &run_id, &manifiesto.project.base_commit)) {
         Ok(f) => f,
         Err(e) => {
@@ -228,6 +231,8 @@ fn lanzar<'scope, 'env, 'a>(
             return Ok(Lanzamiento::Saltada);
         }
     };
+    #[cfg(test)]
+    crate::banco_escala::SUMA_WORKTREES_US.fetch_add(antes.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
     let mut turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), &manifiesto) {
         Ok(turno) => turno,
         Err(e) => {
