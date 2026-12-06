@@ -90,7 +90,7 @@ impl Aislamiento for Falso {
                 Escenario::RepairPass | Escenario::ScopeDirectorioRepair if *n == 1 => serde_json::json!({"verdict":"REPAIR","findings":[{"file":"src/a.js","message":"falta corregir"}]}).to_string(),
                 Escenario::RepairSiempre => serde_json::json!({"verdict":"REPAIR","findings":[{"file":"src/a.js","message":"sigue mal"}]}).to_string(),
                 Escenario::AuditorBlock => serde_json::json!({"verdict":"BLOCK","findings":[{"file":"src/a.js","message":"bloqueado"}]}).to_string(),
-                _ => r#"{"verdict":"PASS","findings":[]}"#.into(),
+                _ => r#"{"verdict":"PASS","findings":[],"reviewed_files":["src/a.js"]}"#.into(),
             };
             let body = if self.escenario == Escenario::JsonEnProsa { format!("Conclusión: {body}") } else { body };
             let body = if self.escenario == Escenario::JsonEnProsa && *n == 1 { format!("```json\n{body}\n```") } else { body };
@@ -165,12 +165,12 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
     let esperado: (&str,&str)=match e {
         Escenario::PassInicial|Escenario::RepairPass|Escenario::JsonEnProsa|Escenario::DsStore => ("VERIFIED","AUDITOR_PASS"),
         Escenario::RepairSiempre => ("BLOCKED","MAX_REPAIRS_EXCEEDED"), Escenario::AuditorBlock => ("BLOCKED","AUDITOR_BLOCK"),
-        Escenario::AuditorVacio|Escenario::AuditorExit1 => ("BLOCKED","AUDIT_UNPARSEABLE"),
+        Escenario::AuditorVacio|Escenario::AuditorExit1 => ("AUDIT_INCOMPLETE","AUDIT_INCOMPLETE"),
         Escenario::SupervisorExit1|Escenario::SupervisorJsonInvalido|Escenario::TimeoutImplementador => ("FAILED",if e==Escenario::TimeoutImplementador {"IMPLEMENTER_FAILED"} else {"SUPERVISOR_PLAN_FAILED"}),
         Escenario::FueraDeAlcance => ("BLOCKED","SCOPE_VIOLATION"), Escenario::SinCambios => ("BLOCKED","IMPLEMENTER_NO_CHANGES"),
-        Escenario::PruebasFallan => ("BLOCKED","TESTS_REQUIRED_FOR_PASS"), Escenario::Cancelacion => ("FAILED","IMPLEMENTER_FAILED"),
+        Escenario::PruebasFallan => ("FAILED","TESTS_REQUIRED_FOR_PASS"), Escenario::Cancelacion => ("FAILED","IMPLEMENTER_FAILED"),
         Escenario::ScopeDirectorioRepair => ("VERIFIED","AUDITOR_PASS"), Escenario::DiffEnormePass | Escenario::LockfileEnorme => ("VERIFIED","AUDITOR_PASS"),
-        Escenario::DiffSinPresupuesto => ("BLOCKED","AUDIT_BUDGET_EXHAUSTED"),
+        Escenario::DiffSinPresupuesto => ("AUDIT_INCOMPLETE","AUDIT_INCOMPLETE"),
         Escenario::AuditorImplementador => ("FAILED","MANIFEST_INVALID"),
     };
     if (r.status.as_str(),r.reason.as_str()) != esperado { return Err(format!("esperado {:?}, observado {}:{} ({:?})",esperado,r.status,r.reason,r.error)); }
@@ -181,7 +181,7 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
     if e == Escenario::FueraDeAlcance && !c.fuera.iter().any(|p| p == "docs/afuera.txt") { return Err("no se detectó el archivo fuera de alcance".into()); }
     match e {
         Escenario::DiffEnormePass if c.auditorias != 4 || r.provider_invocations != 6 => return Err("no se registraron las cuatro auditorías".into()),
-        Escenario::DiffSinPresupuesto if c.auditorias != 0 || r.provider_invocations != 2
+        Escenario::DiffSinPresupuesto if c.auditorias != 1 || r.provider_invocations != 3
             || !r.error.as_deref().unwrap_or_default().contains("max_provider_invocations") => return Err("el auditor no respetó el presupuesto".into()),
         Escenario::LockfileEnorme if c.auditorias != 1 || r.provider_invocations != 3 || !c.resumen_lockfile => return Err("el lockfile no quedó resumido en la evidencia".into()),
         Escenario::RepairPass if c.prompts_impl.len()!=2 || !c.prompts_impl[1].contains("falta corregir") => return Err("la reparación no recibió el hallazgo".into()),

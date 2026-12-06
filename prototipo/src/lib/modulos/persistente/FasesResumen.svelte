@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReauditarFase from './ReauditarFase.svelte';
   import { progreso } from '$lib/ui/movimiento';
   import { esBinario } from '../proyecto/diffModelo';
   import { plegable } from '$lib/ui/transicion';
@@ -161,6 +162,10 @@
         </div>
         {#if abierta === tarea.id}
           <div class="detalle">
+            {#if tarea.estado === 'auditoria_incompleta'}
+              <ReauditarFase objetivo={objetivo.id} fase={tarea}
+                alActualizar={() => tarea.mision ? cargar(tarea.mision) : undefined} />
+            {/if}
             <AccionesFase {objetivo} {tarea} {gestion} ocupado={ocupado || ejecutando}
               decisionCompartida={compartida}
               ejecutarAccion={(fn, mensaje) => void ejecutar(tarea.id, fn, mensaje)}
@@ -228,7 +233,7 @@
                     {/if}
                   {:else}<p>Esta corrida no registró cambios de archivos.</p>{/each}
                 {:else if vista}
-                  <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : duracionLegible(duracionCorrida(vista.evidence)!)}</p>
+                  <p><strong>Auditoría:</strong> {tarea.estado === 'auditoria_incompleta' ? 'Incompleta' : vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : duracionLegible(duracionCorrida(vista.evidence)!)}</p>
                   <h4>Antes / Después</h4>
                   {#if vista.before || vista.after}
                     <div class="comparacion">

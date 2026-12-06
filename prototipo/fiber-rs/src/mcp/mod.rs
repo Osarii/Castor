@@ -412,6 +412,15 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
         }
         "integracion_confirmar" => modificar(data, "confirmar_integracion", &args, Some("tarea")),
         "fase_cancelar" => cancelar_fase(data, string(&args, "id")?, string(&args, "tarea")?, servidor),
+        "tarea_volver_a_auditar" => {
+            confirmar(&args)?;
+            if modo_ejecucion().0 != ModoEjecucion::Real {
+                return Err("Volver a auditar requiere el modo de ejecución real".into());
+            }
+            let objetivo = crate::objetivos_store::JsonObjetivosStore::obtener_solo_lectura(data, string(&args, "id")?)?;
+            repos::validar_objetivo(&objetivo)?;
+            modificar(data, "volver_a_auditar", &args, Some("tarea"))
+        }
         "fase_reejecutar" => {
             confirmar(&args)?;
             let result = modificar(data, "reejecutar_fase", &args, Some("tarea"))?;

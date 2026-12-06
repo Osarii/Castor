@@ -424,6 +424,12 @@ impl JsonObjetivosStore {
             .iter()
             .filter(|t| t.estado == crate::objetivos::EstadoTarea::Fallida)
             .count();
+        let fallidas_auditoria = o.tareas.iter()
+            .filter(|t| t.estado == crate::objetivos::EstadoTarea::FallidaAuditoria)
+            .count();
+        let auditorias_incompletas = o.tareas.iter()
+            .filter(|t| t.estado == crate::objetivos::EstadoTarea::AuditoriaIncompleta)
+            .count();
         let parciales = o
             .tareas
             .iter()
@@ -454,6 +460,8 @@ impl JsonObjetivosStore {
                 "total_tareas": total_tareas,
                 "verificadas": verificadas,
                 "fallidas": fallidas,
+                "fallidas_auditoria": fallidas_auditoria,
+                "auditorias_incompletas": auditorias_incompletas,
                 "parciales": parciales,
                 "bloqueadas": bloqueadas,
                 "en_curso": en_curso,

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
+  import { detalleAuditoria, medidasAuditoria, tituloAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
   import { flushSync, tick } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { abrirPestanaTarea, cargarProyectos, proyectos, tareasUI, usarNavegacion, type TareaVisible } from '$lib/estado';
@@ -277,14 +279,20 @@
             <div class="posicion rama" data-nodo-lienzo data-origen-tarea={tarea.id} style:transform={`${trasladar(destinos[i])} translate(-50%, -50%)`}>
               <button class="tarjeta-nodo fase" data-fila class:atencion={tipoConexion(fase) === 'atencion'}
                 transition:alternarMovimiento|global={efectoRama(i)}
-                title={fase.criterio} aria-label={`Fase ${numeroCR.format(numero)} de ${tarea.titulo}, ${etiquetaEstadoTarea(fase.estado)}`} onclick={e => {
+                title={fase.estado === 'auditoria_incompleta' ? detalleAuditoria(fase.motivo) : fase.criterio} aria-label={`Fase ${numeroCR.format(numero)} de ${tarea.titulo}, ${etiquetaEstadoTarea(fase.estado)}`} onclick={e => {
                   abrirDesdeFila(navegacion.nav, tarea.id, e, true, 'lienzo');
                   abrirPestanaTarea(tarea.id);
                   abrirTareaTablero(tarea.proyecto.id, tarea.id, fase.id);
                 }}>
                 <strong><Icono nombre={fase.estado === 'verificada' ? 'check' : 'nodo'} /><span>{fase.criterio || fase.id}</span></strong>
-                <small>Fase {numeroCR.format(numero)} · {etiquetaEstadoTarea(fase.estado)}</small>
+                <small>Fase {numeroCR.format(numero)} · {fase.estado === 'auditoria_incompleta' ? tituloAuditoriaIncompleta(fase.motivo) : etiquetaEstadoTarea(fase.estado)}</small>
+                {#if fase.estado === 'auditoria_incompleta' && medidasAuditoria(fase.motivo)}
+                  <small>{medidasAuditoria(fase.motivo)}</small>
+                {/if}
               </button>
+              {#if fase.estado === 'auditoria_incompleta'}
+                <div class="accion-auditoria"><ReauditarFase objetivo={tarea.id} {fase} compacto /></div>
+              {/if}
             </div>
           {/each}
           {#each delegados as { id, agente }, i (id)}
@@ -352,6 +360,7 @@
   path.error { stroke:var(--rojo); }
   .proyecto { width:192px; height:72px; z-index:2; }
   .proyecto.seleccionada { z-index:3; }
+  .accion-auditoria { background:var(--tarjeta-vidrio); padding:4px; border-radius:var(--r-tarjeta); }
   .rama { width:152px; height:56px; z-index:1; }
   .tarjeta-nodo { width:100%; display:grid; align-content:center; gap:4px; text-align:start; border:1px solid var(--linea);
     border-radius:var(--r-tarjeta); background:var(--panel); box-shadow:var(--sombra-tarjeta); padding:8px 12px; color:var(--txt); }

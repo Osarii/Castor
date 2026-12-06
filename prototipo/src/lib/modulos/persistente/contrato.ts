@@ -17,6 +17,8 @@ export type EstadoTarea =
   | 'en_curso'
   | 'verificada'
   | 'fallida'
+  | 'fallida_auditoria'
+  | 'auditoria_incompleta'
   | 'descartada'
   | 'bloqueada'
   | 'parcial';

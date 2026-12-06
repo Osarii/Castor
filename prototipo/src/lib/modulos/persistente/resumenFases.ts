@@ -9,7 +9,7 @@ export function resumirFases(objetivo: Pick<ObjetivoPersistente, 'tareas' | 'cue
     if (tarea.estado === 'en_curso') categoria = 'enCurso';
     else if (tarea.estado === 'bloqueada') categoria = 'bloqueadas';
     else if (
-      ['esperando_aprobacion', 'fallida', 'parcial'].includes(tarea.estado) ||
+      ['esperando_aprobacion', 'fallida', 'fallida_auditoria', 'auditoria_incompleta', 'parcial'].includes(tarea.estado) ||
       puedeIntegrarFase(tarea) ||
       (tarea.estado === 'pendiente' && tarea.revision_manual && tarea.intentos === 0 &&
         (tarea.depende_de ?? []).every(id => verificadas.has(id)))

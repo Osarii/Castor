@@ -143,6 +143,10 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('cancelar', { id });
   },
 
+  volverAAuditar(id: string, tarea: string): Promise<ObjetivoPersistente> {
+    return invocarComando('volver_a_auditar', { id, tarea, confirmado: true });
+  },
+
   async cancelarFase(id: string, tarea: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('cancelar_fase', { id, tarea });
   },

@@ -300,6 +300,8 @@ export const ETIQUETAS_ESTADO_TAREA: Record<EstadoTarea, string> = {
   en_curso: 'En ejecución',
   verificada: 'Verificada (PASS)',
   fallida: 'Fallida',
+  fallida_auditoria: 'Fallida por auditoría',
+  auditoria_incompleta: 'Auditoría incompleta',
   descartada: 'Descartada',
   bloqueada: 'Bloqueada (Recuperación)',
   parcial: 'Parcial (cambios sin verificar)',
@@ -334,6 +336,7 @@ export function requiereAtencionOperador(obj: ObjetivoPersistente): boolean {
     (t) =>
       t.estado === 'esperando_aprobacion' ||
       t.estado === 'bloqueada' ||
+      t.estado === 'auditoria_incompleta' ||
       (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0),
   );
 }
@@ -375,6 +378,8 @@ export function siguientePasoTarea(t: TareaObjetivo, limiteTotales: number): str
   if (t.estado === 'descartada') {
     return 'Descartada por el operador. Su historial se conserva.';
   }
+  if (t.estado === 'auditoria_incompleta') return 'Implementación terminada y pruebas OK. Vuelve a auditar el candidato.';
+  if (t.estado === 'fallida_auditoria') return 'El auditor rechazó el candidato. Revisa los hallazgos en la evidencia.';
   if (t.estado === 'fallida') {
     return 'Intentos agotados sin éxito.';
   }

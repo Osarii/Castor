@@ -84,7 +84,7 @@ impl Aislamiento for Falso {
             }
             "auditor" => {
                 if !modo_lectura(sol, &self.cfg) { return Err(format!("{agente} audita sin solo lectura")); }
-                let texto = if self.auditoria_invalida { "Todo bien, aprobado." } else { r#"{"verdict":"PASS","findings":[]}"# };
+                let texto = if self.auditoria_invalida { "Todo bien, aprobado." } else { r#"{"verdict":"PASS","findings":[],"reviewed_files":["src/a.js"]}"# };
                 ok(emitir(agente, texto))
             }
             _ => {

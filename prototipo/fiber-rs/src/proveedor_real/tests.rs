@@ -207,11 +207,11 @@ mod lotes;
         let falso = Arc::new(AuditorFalso {
             prompts: Mutex::new(Vec::new()),
             respuestas: Mutex::new(vec![
-                r#"{"verdict":"PASS","findings":[]}"#.into(),
+                r#"{"verdict":"PASS","findings":[],"reviewed_files":["src/nuevo.html"]}"#.into(),
                 r#"{"verdict":"REPAIR","findings":[]}"#.into(),
                 r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Defecto","severity":"medium"}]}"#.into(),
                 r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Defecto","severity":"high"}]}"#.into(),
-                r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":" LOW "}]}"#.into(),
+                r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":" LOW "}],"reviewed_files":["src/nuevo.html"]}"#.into(),
                 r#"{"verdict":"BLOCK","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":"low"}]}"#.into(),
             ]),
         });
@@ -253,7 +253,7 @@ mod candidato;
         let prov_ok = ProveedorMisionReal::nuevo(
             cfg.clone(),
             Arc::new(AislamientoGuion {
-                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
+                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\",\"src/b.js\"]}"}"#.into(),
                 codex_archivos: vec!["src/a.js".into()],
                 prompts_auditor: prompts.clone(),
                 comandos_pruebas_vistos: cmds_pruebas.clone(),
@@ -280,7 +280,7 @@ mod candidato;
         let prov_sin_diff = ProveedorMisionReal::nuevo(
             cfg.clone(),
             Arc::new(AislamientoGuion {
-                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
+                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\",\"src/b.js\"]}"}"#.into(),
                 codex_archivos: vec!["src/a.js".into()],
                 prompts_auditor: Arc::new(Mutex::new(Vec::new())),
                 comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
@@ -309,8 +309,8 @@ mod candidato;
         )
         .con_contexto_auditoria(sha_mal, manifiesto.authorized_files.clone());
         let res_mal = ejecutar_mision_s0(&manifiesto, &prov_mal);
-        assert_eq!(res_mal.status, "BLOCKED");
-        assert_eq!(res_mal.reason, "AUDIT_UNPARSEABLE");
+        assert_eq!(res_mal.status, "AUDIT_INCOMPLETE");
+        assert_eq!(res_mal.reason, "AUDIT_INCOMPLETE");
         assert!(prov_mal.ultimo_dictamen().unwrap()["audit_response_excerpt"].as_str().unwrap().contains("texto libre sin json"));
 
         // Caso 4: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
@@ -318,7 +318,7 @@ mod candidato;
         let prov_scope = ProveedorMisionReal::nuevo(
             cfg_scope,
             Arc::new(AislamientoGuion {
-                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
+                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\",\"src/b.js\"]}"}"#.into(),
                 codex_archivos: vec!["src/b.js".into()],
                 prompts_auditor: Arc::new(Mutex::new(Vec::new())),
                 comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),

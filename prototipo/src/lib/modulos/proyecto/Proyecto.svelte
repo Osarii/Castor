@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
+  import { faseConAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
   import { regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { alternarMovimiento, borde, menu, cancelar, desde, duraciones, relleno } from '$lib/ui/movimiento';
@@ -80,7 +82,8 @@
   $effect(() => { if (visible() && nav.tarea && tarea) marcarVista(nav.tarea); });
   const iconosPestana: Record<string, NombreIcono> = { chat: 'chat', fases: 'onda', diff: 'notas', diseno: 'mosaico', codigo: 'codigo' };
   let portadaTarea = $state(untrack(() => !!idTarea && nav.pestana === 'chat'));
-  const faseConError = $derived(tarea?.tareas.find(fase => fase.estado === 'fallida'));
+  const faseAuditoria = $derived(tarea && !tarea.cancelado ? faseConAuditoriaIncompleta(tarea.tareas) : undefined);
+  const faseConError = $derived(tarea?.tareas.find(fase => fase.estado === 'fallida' || fase.estado === 'fallida_auditoria'));
   const verificadas = $derived(tarea?.tareas.filter(fase => fase.estado === 'verificada').length ?? 0);
   const nombres: Record<string, string> = { chat: 'Chat', fases: 'Fases', diff: 'Cambios', diseno: 'Diseño' };
   const ordenPestanas = $derived(idTarea ? pestanasProyecto.map(p => p.id) : ['lienzo', 'codigo']);
@@ -166,7 +169,7 @@
     {#if tarea && portadaTarea && nav.pestana === 'chat'}
       <PortadaApp titulo="Portada de la tarea" subtitulo={proyecto.nombre} icono="maletin" conEntrada={false}
         vacio="Esta tarea no tiene fases registradas"
-        aviso={faseConError ? { titulo: 'Una fase registró un error', detalle: faseConError.criterio, error: true,
+        aviso={faseAuditoria ? undefined : faseConError ? { titulo: faseConError.estado === 'fallida_auditoria' ? 'Fallida por auditoría' : 'Una fase registró un error', detalle: faseConError.motivo || faseConError.criterio, error: true,
           accion: 'Ver fase', abrir: e => { cambiar('fases', e); nav.fase = faseConError.id; } }
           : decision ? { titulo: 'La tarea necesita una revisión', accion: 'Revisar fase', abrir: e => { cambiar('fases', e); nav.fase = decision.id; } } : undefined}
         metricas={tarea.tareas.length ? [
@@ -175,7 +178,9 @@
         tituloFilas="Fases" filas={tarea.tareas.slice(0, 6).map((fase, i) => ({
           id: fase.id, titulo: fase.criterio || `Fase ${i + 1}`,
           abrir: e => { cambiar('fases', e); nav.fase = fase.id; },
-        }))} />
+        }))}>
+        {#if faseAuditoria}<ReauditarFase objetivo={tarea.id} fase={faseAuditoria} />{/if}
+      </PortadaApp>
     {:else}
     {#if tarea}<TarjetaAprobacion objetivo={tarea} {decision} alVerCambios={(evento) => cambiar('diff', evento)}
       alRevisar={(fase, evento) => { cambiar('fases', evento); nav.fase = fase; }} />{/if}

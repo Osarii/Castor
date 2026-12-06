@@ -44,8 +44,8 @@ export function desplegarTarjetas(cantidad: number, { ancho, alto }: Tamano): Pu
 
 export function tipoConexion(fase: Pick<TareaObjetivo, 'estado' | 'revision_manual' | 'intentos'>) {
   if (fase.estado === 'verificada' || fase.estado === 'en_curso') return 'progreso';
-  if (fase.estado === 'bloqueada' || reservaContinuarFase(fase)) return 'atencion';
-  if (fase.estado === 'fallida' || fase.estado === 'parcial') return 'error';
+  if (fase.estado === 'auditoria_incompleta' || fase.estado === 'bloqueada' || reservaContinuarFase(fase)) return 'atencion';
+  if (fase.estado === 'fallida_auditoria' || fase.estado === 'fallida' || fase.estado === 'parcial') return 'error';
   return 'pendiente';
 }
 

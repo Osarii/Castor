@@ -60,7 +60,7 @@ pub(super) fn leer_documento_desde(ruta: &Path) -> Result<DocumentoObjetivos, St
     let archivo = File::open(ruta)
         .map_err(|e| format!("STORE_READ_FAILED: no se pudo leer objetivos.json: {e}"))?;
 
-    let doc: DocumentoObjetivos = serde_json::from_reader(BufReader::new(archivo)).map_err(|e| {
+    let mut doc: DocumentoObjetivos = serde_json::from_reader(BufReader::new(archivo)).map_err(|e| {
         format!(
             "STORE_CORRUPTED: el archivo '{}' contiene JSON inválido o corrupto ({e}). NO se sobrescribe para proteger datos.",
             ruta.display()
@@ -74,7 +74,25 @@ pub(super) fn leer_documento_desde(ruta: &Path) -> Result<DocumentoObjetivos, St
         ));
     }
 
+    for tarea in doc.objetivos.iter_mut().flat_map(|o| &mut o.tareas) {
+        migrar_auditoria(tarea);
+    }
     Ok(doc)
+}
+
+fn migrar_auditoria(tarea: &mut crate::objetivos::Tarea) {
+    use crate::objetivos::EstadoTarea::*;
+    if matches!(tarea.estado, EsperandoAprobacion | Fallida | Parcial) {
+        if ["AUDIT_DIFF_TRUNCADO", "AUDIT_BUDGET_EXHAUSTED"].iter()
+            .any(|codigo| tarea.motivo.split(": ").any(|parte| parte == *codigo))
+        {
+            tarea.estado = AuditoriaIncompleta;
+        } else if tarea.motivo.starts_with("BLOCKED: AUDITOR_BLOCK:")
+            || tarea.motivo.starts_with("BLOCKED: MAX_REPAIRS_EXCEEDED:")
+        {
+            tarea.estado = FallidaAuditoria;
+        }
+    }
 }
 
 pub(super) fn leer_objetivos_cacheados(ruta: &Path) -> Result<Vec<Objetivo>, String> {
@@ -179,6 +197,26 @@ pub fn esperar_cambio(desde: u64, limite: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migra_truncado_historico_al_leer_sin_escribir_el_almacen() {
+        let data = std::env::temp_dir().join(format!("audit-migracion-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&data).unwrap();
+        let ruta = data.join("objetivos.json");
+        let objetivo: crate::objetivos::NuevoObjetivo = serde_json::from_value(serde_json::json!({
+            "solicitud_id": "migracion", "titulo": "Cambio",
+            "tareas": [{"id": "uno", "criterio": "Revisar", "variantes": []}]
+        })).unwrap();
+        let mut objetivo = objetivo.construir();
+        objetivo.tareas[0].estado = crate::objetivos::EstadoTarea::EsperandoAprobacion;
+        objetivo.tareas[0].motivo = "BLOCKED: AUDIT_DIFF_TRUNCADO: 245116 caracteres en 51 archivos".into();
+        let documento = serde_json::json!({"esquema": ESQUEMA_OBJETIVOS_JSON, "version": 1, "objetivos": [objetivo]}).to_string();
+        fs::write(&ruta, &documento).unwrap();
+        let tarea = leer_documento_desde(&ruta).unwrap().objetivos.remove(0).tareas.remove(0);
+        assert_eq!(tarea.estado, crate::objetivos::EstadoTarea::AuditoriaIncompleta);
+        assert_eq!(fs::read_to_string(ruta).unwrap(), documento);
+        fs::remove_dir_all(data).unwrap();
+    }
 
     #[test]
     fn reutiliza_el_documento_estable_e_invalida_una_sustitucion_atomica() {

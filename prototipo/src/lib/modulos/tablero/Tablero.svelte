@@ -33,7 +33,7 @@
   ];
   const iconos: Record<EstadoTarea, NombreIcono> = {
     pendiente: 'reloj', esperando_aprobacion: 'mano', en_curso: 'girando', verificada: 'hecho',
-    fallida: 'cerrar', descartada: 'menos', bloqueada: 'candado', parcial: 'alerta',
+    fallida: 'cerrar', fallida_auditoria: 'cerrar', auditoria_incompleta: 'mano', descartada: 'menos', bloqueada: 'candado', parcial: 'alerta',
   };
   onMount(() => {
     try {
@@ -186,7 +186,7 @@
   .fase.verificada { background:var(--okf); color:var(--ok); }
   .fase.en_curso { background:var(--prif); color:var(--pri-t); }
   .fase.esperando_aprobacion, .fase.bloqueada, .fase.parcial { background:var(--atnf); color:var(--atn); }
-  .fase.fallida { background:var(--rojof); color:var(--rojo); }
+  .fase.fallida, .fase.fallida_auditoria { background:var(--rojof); color:var(--rojo); }
   .fase:hover { outline:1px solid currentColor; outline-offset:-1px; }
   .numero { display:none; }
   .sin-tareas { display:flex; overflow:auto; white-space:nowrap; align-items:center; gap:.25rem .5rem; margin-top:.75rem; color:var(--txt2); font-size:var(--f-sec); }

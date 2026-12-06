@@ -289,7 +289,14 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
         let confirmado = crate::safe_git::archivos_modificados(vuelo.fase.ruta())
             .and_then(|archivos| crate::secretos::revisar_archivos(vuelo.fase.ruta(), &archivos))
-            .and_then(|()| vuelo.fase.confirmar(&format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id)));
+            .and_then(|()| {
+                let mensaje = format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id);
+                if let Some(arbol) = evidencia.extra.pointer("/audit_snapshot/arbol").and_then(Value::as_str) {
+                    vuelo.fase.confirmar_auditada(&mensaje, arbol)
+                } else {
+                    vuelo.fase.confirmar(&mensaje)
+                }
+            });
         match confirmado {
             Ok(sha) => commit = Some(sha),
             Err(e) => {
@@ -302,7 +309,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     }
     if commit.is_some() {
         vuelo.fase.quitar_worktree(); // la rama conserva el resultado hasta la compuerta de integración
-    } else if !reanudar && (crate::corrida_silencio::motivo(&evidencia).is_none() || cancelada) {
+    } else if !reanudar && (cancelada || (evidencia.status != "AUDIT_INCOMPLETE" && crate::corrida_silencio::motivo(&evidencia).is_none())) {
         vuelo.fase.eliminar_todo(data_dir);
     }
     let nueva_base = if commit.is_none() {
@@ -318,7 +325,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     } else {
         None
     };
-    let fallo_sin_commit = commit.is_none();
+    let fallo_sin_commit = commit.is_none() && evidencia.status != "AUDIT_INCOMPLETE";
     let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit };
     let mut descartada = false;
     let guardado = store.cambiar(objetivo_id, "resultado_intento", &mut |obj| {

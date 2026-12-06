@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::evidence::EvidenciaCorrida;
 use crate::mission::ManifiestoMision;
 
-fn ruta_resultado(dir: &Path, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn ruta_resultado(dir: &Path, id: &str) -> Result<PathBuf, String> {
     Uuid::parse_str(id).map_err(|e| format!("ID de misión inválido ('{id}'): {e}"))?;
     Ok(dir.join("objetivos-resultados").join(format!("{id}.json")))
 }
@@ -97,7 +97,7 @@ pub fn leer_resultado(
 
     if !matches!(
         ev.status.as_str(),
-        "VERIFIED" | "FAILED" | "BLOCKED" | "CANCELLED" | "INTERRUPTED"
+        "VERIFIED" | "FAILED" | "BLOCKED" | "AUDIT_INCOMPLETE" | "CANCELLED" | "INTERRUPTED"
     ) {
         return Err(format!("RESULT_STATUS_INVALID: estado terminal inesperado '{}'", ev.status));
     }

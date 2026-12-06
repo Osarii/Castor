@@ -30,8 +30,8 @@ export function paginaTablero<T>(tareas: readonly T[], pagina: number) {
 export function faseViva(fases: readonly Pick<TareaObjetivo, 'estado' | 'revision_manual' | 'intentos'>[], estado: EstadoTarjeta) {
   return fases.findIndex(fase => {
     if (estado === 'trabajando') return fase.estado === 'en_curso';
-    if (estado === 'error') return fase.estado === 'fallida' || fase.estado === 'bloqueada' || fase.estado === 'parcial';
-    if (estado === 'necesita') return fase.estado === 'esperando_aprobacion' || fase.estado === 'bloqueada'
+    if (estado === 'error') return fase.estado === 'fallida_auditoria' || fase.estado === 'fallida' || fase.estado === 'bloqueada' || fase.estado === 'parcial';
+    if (estado === 'necesita') return fase.estado === 'auditoria_incompleta' || fase.estado === 'esperando_aprobacion' || fase.estado === 'bloqueada'
       || (fase.estado === 'pendiente' && fase.revision_manual && fase.intentos === 0);
     return false;
   });
@@ -112,6 +112,8 @@ export const estadosFase = {
   en_curso: ['●', 'En curso'],
   esperando_aprobacion: ['◆', 'Espera tu aprobación'],
   fallida: ['✕', 'Fallida'],
+  fallida_auditoria: ['✕', 'Fallida por auditoría'],
+  auditoria_incompleta: ['◆', 'Auditoría incompleta'],
   pendiente: ['○', 'Pendiente'],
   bloqueada: ['◆', 'Bloqueada'],
   parcial: ['◐', 'Parcial'],

@@ -32,7 +32,8 @@ mod preparacion;
 mod invocacion;
 mod cambios_worktree;
 mod dictamen;
-mod lotes;
+pub(crate) mod lotes;
+mod lectura_auditor;
 use dictamen::{AuditorJson, DictamenAuditor, prompt_auditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};
 
 struct CandidatoTemporal {
@@ -218,6 +219,10 @@ pub struct ProveedorMisionReal {
     siguiente_actividad: std::sync::atomic::AtomicU64,
     preparacion: Option<crate::preparacion::Plan>,
     ultimo_dictamen: Mutex<Option<DictamenAuditor>>,
+    pub(crate) snapshot: Mutex<Option<crate::evidence::SnapshotAuditoria>>,
+    pub(crate) lotes_verificados: std::sync::atomic::AtomicUsize,
+    pub(crate) lectura_intentada: AtomicBool,
+    pub(crate) archivos_revisados: Mutex<std::collections::BTreeSet<String>>,
 }
 
 impl ProveedorMisionReal {
@@ -250,6 +255,10 @@ impl ProveedorMisionReal {
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
             preparacion: None,
             ultimo_dictamen: Mutex::new(None),
+            snapshot: Mutex::new(None),
+            lotes_verificados: Default::default(),
+            lectura_intentada: Default::default(),
+            archivos_revisados: Mutex::default(),
         }
     }
 
@@ -305,6 +314,8 @@ impl ProveedorMisionReal {
         self.auditor_config = config;
         self
     }
+
+    pub(crate) fn tope_auditoria(&self) -> u32 { lotes::tope() }
 
     pub(crate) fn ultimo_dictamen(&self) -> Option<serde_json::Value> {
         self.ultimo_dictamen.lock().ok()?.as_ref().and_then(|d| serde_json::to_value(d).ok())
@@ -543,6 +554,10 @@ impl ProveedorMision for ProveedorMisionReal {
         if !es_sha_git(base) {
             return Err("CANDIDATE_BASE_INVALID".into());
         }
+        *self.snapshot.lock().map_err(|e| e.to_string())? = None;
+        self.lotes_verificados.store(0, Ordering::Relaxed);
+        self.lectura_intentada.store(false, Ordering::Relaxed);
+        self.archivos_revisados.lock().map_err(|e| e.to_string())?.clear();
         if self.comando_pruebas.is_empty() { return Err("TESTS_COMMAND_EMPTY".into()); }
         let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
         let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
@@ -558,6 +573,11 @@ impl ProveedorMision for ProveedorMisionReal {
         crate::contratos::exigir_bien(&hallazgos_pruebas)?;
         // Incluye restos de intentos anteriores, no solo lo cambiado en este ciclo.
         crate::secretos::revisar_archivos(repo, &archivos_modificados(repo)?)?;
+        let (snapshot, diffs) = crate::evidence::SnapshotAuditoria::capturar(repo, base, &self.authorized_files)?;
+        let mut archivos = archivos.to_vec();
+        archivos.extend(diffs.into_iter().map(|d| d.path));
+        archivos.sort();
+        archivos.dedup();
         let ruta = std::env::temp_dir().join(format!("fiber-candidato-{}", Uuid::new_v4()));
         git_seguro(
             repo,
@@ -576,8 +596,10 @@ impl ProveedorMision for ProveedorMisionReal {
                 .map_err(|e| format!("CANDIDATE_CANONICALIZE: {e}"))?,
         };
         // La preparación va antes de copiar nada del agente: la instalación solo ve el commit base.
-        let (mut pruebas, cierre) = self.envolver_preparacion(&candidato.ruta, false, || self.probar_candidato(repo, &candidato.ruta, archivos))?;
+        let (mut pruebas, cierre) = self.envolver_preparacion(&candidato.ruta, false, || self.probar_candidato(repo, &candidato.ruta, &archivos))?;
         if let Some(e) = cierre.error_limpieza { pruebas.output.push_str(&format!("\nLimpieza: {e}")); }
+        snapshot.exigir(repo, &self.authorized_files)?;
+        *self.snapshot.lock().map_err(|e| e.to_string())? = Some(snapshot);
         Ok(pruebas)
         })();
         crate::cerebro::lecciones::pruebas(self.tarea_modulos.as_ref(), archivos, &resultado)?;
@@ -590,7 +612,10 @@ impl ProveedorMision for ProveedorMisionReal {
         pruebas: &ResultadoPruebasAisladas,
         ciclo: u32,
     ) -> Result<RespuestaAuditor, String> {
-        let mut disponibles = lotes::MAX_LOTES_AUDITOR;
+        self.lotes_verificados.store(0, Ordering::Relaxed);
+        self.lectura_intentada.store(false, Ordering::Relaxed);
+        self.archivos_revisados.lock().map_err(|e| e.to_string())?.clear();
+        let mut disponibles = lotes::tope();
         self.auditar_con_presupuesto(archivos, pruebas, ciclo, &mut disponibles)
     }
 
@@ -603,58 +628,91 @@ impl ProveedorMision for ProveedorMisionReal {
     ) -> Result<RespuestaAuditor, String> {
         let resultado = (|| {
         self.verificar_no_cancelado()?;
-        let (lotes, archivos_fase) = if let Some(ref base) = self.base_commit {
-            let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
-            let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
-            let diffs = crate::evidence::diff_fase_autorizado(repo, base, &self.authorized_files)
-                .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
-            crate::secretos::revisar_archivos(repo, archivos)?;
-            let lotes = match lotes::partir(&diffs, *disponibles) {
-                Ok(lotes) => lotes,
-                Err(bloqueo) => {
-                    *self.ultimo_dictamen.lock().unwrap() = Some(DictamenAuditor {
-                        audit_findings: bloqueo.findings.clone(), audit_raw_verdict: Some("BLOCK".into()),
-                        audit_response_excerpt: String::new(),
-                    });
-                    return Ok(bloqueo);
-                }
-            };
-            let mut archivos_fase = archivos.to_vec();
-            for diff in &diffs {
-                if !archivos_fase.contains(&diff.path) { archivos_fase.push(diff.path.clone()); }
+        let base = self.base_commit.as_deref()
+            .ok_or("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión")?;
+        let plantilla = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
+        let repo = plantilla.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
+        let (snapshot, diffs) = crate::evidence::SnapshotAuditoria::capturar(repo, base, &self.authorized_files)
+            .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
+        {
+            let mut anterior = self.snapshot.lock().map_err(|e| e.to_string())?;
+            if anterior.as_ref().is_some_and(|s| s != &snapshot) {
+                return Err("El candidato cambió después de las pruebas o de la auditoría original".into());
             }
-            (lotes, archivos_fase)
-        } else {
-            return Err("AUDITOR_DIFF_UNAVAILABLE: falta base_commit de la misión".into());
-        };
+            *anterior = Some(snapshot.clone());
+        }
+        crate::secretos::revisar_archivos(repo, archivos)?;
         let agente = self.auditor.clone();
-        // Si hay notas o aportes, el auditor trabaja en otra copia sin esos datos.
-        let copia_auditor = match fs::symlink_metadata(self.config.worktree.join(".quimera")) {
-            Ok(_) => {
-                let base = self.base_commit.as_deref().ok_or("AUDITOR_BASE_UNAVAILABLE")?;
-                let ruta = std::env::temp_dir().join(format!("fiber-auditor-{}", Uuid::new_v4()));
-                git_seguro(&self.config.worktree, &["worktree", "add", "--detach", ruta.to_str().ok_or("AUDITOR_PATH_INVALID")?, base])?;
-                let copia = CandidatoTemporal { repo: self.config.worktree.clone(), ruta };
-                if copia.ruta.join(".quimera").symlink_metadata().is_ok() {
-                    return Err("AUDITOR_BASE_RESERVADA: la base contiene datos de módulos".into());
-                }
-                Some(copia)
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(format!("AUDITOR_APORTES: {e}")),
+        let preparados = lotes::empaquetar(&diffs);
+        let necesarios = preparados.as_ref().map_or(0, Vec::len);
+        let detalle = lotes::detalle(&diffs, necesarios);
+        if let Some(diff) = diffs.iter().find(|d| d.resumen && !crate::evidence::archivo_generado(&d.path)) {
+            return Ok(lotes::incompleta(format!("{detalle} {} contiene datos binarios y no está identificado como generado. Se requiere revisión del operador.", diff.path)));
+        }
+        let cupo = (*disponibles).min(lotes::tope()) as usize;
+        let anteriores = self.lotes_verificados.load(Ordering::Relaxed);
+        if anteriores > necesarios {
+            return Err("La evidencia de lotes completados excede el plan de auditoría".into());
+        }
+        let lectura = !self.lectura_intentada.load(Ordering::Relaxed)
+            && diffs.iter().all(|d| !d.truncated)
+            && lotes::puede_leer(&agente, preparados.as_ref().map_or(usize::MAX, Vec::len), cupo, anteriores);
+        let fin = anteriores.saturating_add(cupo).min(necesarios);
+        let copia = if lectura {
+            Some(lectura_auditor::LecturaAuditor::preparar(repo, base, &diffs)?)
+        } else { None };
+        let lotes = match (preparados, &copia) {
+            (_, Some(copia)) => vec![copia.lote(&diffs)],
+            (Ok(lotes), None) => lotes,
+            (Err(error), _) => return Ok(lotes::incompleta(format!("{detalle} {}", error.findings[0].message))),
         };
+        let mut archivos_fase = archivos.to_vec();
+        for diff in &diffs {
+            if !archivos_fase.contains(&diff.path) { archivos_fase.push(diff.path.clone()); }
+        }
         let mut config_auditor = self.config.clone();
-        if let Some(copia) = &copia_auditor { config_auditor.worktree = copia.ruta.clone(); }
+        let sin_aportes = if copia.is_none() && repo.join(".quimera").symlink_metadata().is_ok() {
+            let ruta = std::env::temp_dir().join(format!("fiber-auditor-{}", Uuid::new_v4()));
+            git_seguro(repo, &["worktree", "add", "--detach", ruta.to_str().ok_or("AUDITOR_PATH_INVALID")?, base])?;
+            let limpia = CandidatoTemporal { repo: repo.clone(), ruta };
+            if limpia.ruta.join(".quimera").symlink_metadata().is_ok() {
+                return Err("AUDITOR_BASE_RESERVADA: la base contiene datos de módulos".into());
+            }
+            Some(limpia)
+        } else { None };
+        if let Some(copia) = &copia { config_auditor.worktree = copia.ruta.clone(); }
+        if let Some(copia) = &sin_aportes { config_auditor.worktree = copia.ruta.clone(); }
         let mut combinado = RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] };
         let mut extractos = Vec::new();
-        for (i, diff_seccion) in lotes.iter().enumerate() {
+        let rango = if lectura { 0..1 } else { anteriores..fin };
+        for (i, lote) in lotes.iter().enumerate().skip(rango.start).take(rango.len()) {
             self.verificar_no_cancelado()?;
-            let prompt = format!("{}\nAuditoría por lotes: parte {} de {}. Evalúa el diff de esta parte. La lista de archivos corresponde a toda la fase. Las entradas marcadas «no revisado línea por línea» aportan solo metadatos. Un hunk fragmentado conserva su cabecera original e indica dónde empieza cada fragmento.",
-                prompt_auditor(&self.objetivo_auditoria, &archivos_fase, &self.authorized_files, pruebas, diff_seccion, ciclo), i + 1, lotes.len());
+            let mut prompt = format!("{}\nAuditoría por lotes: parte {} de {}. Evalúa el diff de esta parte. La lista de archivos corresponde a toda la fase. Las entradas marcadas «no revisado línea por línea» aportan solo metadatos. Un hunk fragmentado conserva su cabecera original e indica dónde empieza cada fragmento.",
+                prompt_auditor(&self.objetivo_auditoria, &archivos_fase, &self.authorized_files, pruebas, &lote.texto, ciclo), i + 1, lotes.len());
+            if lectura {
+                prompt = prompt.replacen(dictamen::REGLA_SIN_HERRAMIENTAS, lectura_auditor::REGLA_LECTURA, 1);
+            }
+            prompt.push_str(&format!("\nInforma solo las rutas cuyo contenido terminaste de revisar en reviewed_files. Rutas por revisar en esta parte: {}.",
+                serde_json::to_string(&lote.rutas).map_err(|e| e.to_string())?));
             let mut sol = construir_solicitud_rol(&config_auditor, &agente, RolAgente::Revision, &prompt)?;
             sol.denegadas.push(self.config.worktree.join(".quimera"));
+            if agente == "claude" {
+                let herramientas = if lectura { "Read,Glob,Grep" } else { "" };
+                sol.args.splice(0..0, ["--tools".into(), herramientas.into()]);
+            }
+            if lectura {
+                sol.modo = ModoAislamiento::ContenedorEstricto;
+                sol.denegadas.push(repo.canonicalize().map_err(|e| e.to_string())?);
+                sol.escritura_rw.retain(|r| !sol.cwd.starts_with(r));
+                if agente == "codex" {
+                    if let Some(i) = sol.args.iter().position(|a| a == "--sandbox") {
+                        sol.args[i + 1] = "read-only".into();
+                    }
+                }
+            }
             aplicar_modelo(&mut sol, &agente, self.auditor_config.as_ref().unwrap_or(&ConfigModelo::default()));
             sol.timeout_ms = self.timeout_ms;
+            if lectura { self.lectura_intentada.store(true, Ordering::Relaxed); }
             *disponibles -= 1;
             sol.silence_timeout_ms = self.silence_timeout_ms;
             let salida = self.ejecutar_agente(&mut sol, &agente, "auditor")?;
@@ -676,6 +734,19 @@ impl ProveedorMision for ProveedorMisionReal {
                     format!("AUDITOR_JSON_INVALID: {e}; respuesta: {excerpt}")
                 })?;
             let verdict = resolver_veredicto_auditor(&parsed.verdict, &parsed.findings);
+            if verdict.as_ref() == Ok(&VeredictoAuditoria::Pass) {
+                let faltantes = lectura_auditor::sin_revisar(&lote.rutas, &parsed.reviewed_files);
+                if !faltantes.is_empty() {
+                    if combinado.verdict != VeredictoAuditoria::Pass {
+                        return Ok(combinado);
+                    }
+                    return Ok(lotes::incompleta(format!("{detalle} El auditor no confirmó la revisión de {}. Se requiere revisión del operador y una auditoría completa.", faltantes.join(", "))));
+                }
+                if combinado.verdict == VeredictoAuditoria::Pass {
+                    if !lectura { self.lotes_verificados.store(i + 1, Ordering::Relaxed); }
+                    self.archivos_revisados.lock().map_err(|e| e.to_string())?.extend(lote.rutas.iter().cloned());
+                }
+            }
             let findings = sanear_hallazgos(parsed.findings);
             let raw_verdict = sanear_texto(&parsed.verdict, 200);
             extractos.push(sanear_texto(&texto, 2000));
@@ -692,6 +763,18 @@ impl ProveedorMision for ProveedorMisionReal {
             audit_findings: combinado.findings.clone(), audit_raw_verdict: Some(format!("{:?}", combinado.verdict).to_uppercase()),
             audit_response_excerpt: extractos.join("\n"),
         });
+        snapshot.exigir(repo, &self.authorized_files)?;
+        if !lectura && fin < necesarios && combinado.verdict == VeredictoAuditoria::Pass {
+            return Ok(lotes::incompleta(format!("{detalle} Se revisaron {fin} de {necesarios} lotes. Cupo de esta ronda: {cupo} (max_provider_invocations y QUIMERA_MAX_LOTES_AUDITOR). Vuelve a auditar para revisar los lotes restantes.")));
+        }
+        if combinado.verdict == VeredictoAuditoria::Pass {
+            let esperados = diffs.iter().filter(|d| !d.resumen).map(|d| d.path.clone()).collect();
+            let revisados: Vec<_> = self.archivos_revisados.lock().map_err(|e| e.to_string())?.iter().cloned().collect();
+            let faltantes = lectura_auditor::sin_revisar(&esperados, &revisados);
+            if !faltantes.is_empty() {
+                return Ok(lotes::incompleta(format!("{detalle} Faltan archivos por revisar: {}.", faltantes.join(", "))));
+            }
+        }
         Ok(combinado)
         })();
         crate::cerebro::lecciones::auditoria(self.tarea_modulos.as_ref(), archivos, &resultado)?;

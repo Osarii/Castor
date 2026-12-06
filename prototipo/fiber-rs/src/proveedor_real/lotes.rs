@@ -1,43 +1,81 @@
 use super::{HallazgoAuditor, RespuestaAuditor, VeredictoAuditoria, MAX_DIFF_AUDITOR_CHARS};
 use crate::evidence::DiffArchivo;
 
-pub(super) const MAX_LOTES_AUDITOR: u32 = 8;
+pub(crate) fn tope() -> u32 {
+    std::env::var("QUIMERA_MAX_LOTES_AUDITOR").ok()
+        .and_then(|s| s.parse::<u32>().ok()).filter(|n| (1..=128).contains(n)).unwrap_or(32)
+}
 
-pub(super) fn partir(
-    diffs: &[DiffArchivo],
-    disponibles: u32,
-) -> Result<Vec<String>, RespuestaAuditor> {
-    let mut tamanos: Vec<_> = diffs
-        .iter()
-        .map(|d| (d.patch.chars().count(), &d.path))
-        .collect();
-    let bloqueo = |codigo: &str, motivo: String| RespuestaAuditor {
+#[derive(Debug, Default)]
+pub(super) struct Lote {
+    pub texto: String,
+    pub rutas: std::collections::BTreeSet<String>,
+}
+
+pub(super) fn incompleta(detalle: String) -> RespuestaAuditor {
+    RespuestaAuditor {
         verdict: VeredictoAuditoria::Block,
         findings: vec![HallazgoAuditor {
-            file: String::new(),
-            severity: Some("high".into()),
-            message: format!("{codigo}: {motivo}"),
+            file: String::new(), severity: None, message: format!("AUDIT_INCOMPLETE: {detalle}"),
         }],
-    };
-    let mut lotes = vec![String::new()];
+    }
+}
+
+pub(super) fn detalle(diffs: &[DiffArchivo], lotes: usize) -> String {
+    let chars: usize = diffs.iter().map(|d| d.patch.chars().count()).sum();
+    format!("{chars} caracteres en {} archivos, {lotes} lotes.", diffs.len())
+}
+
+pub(super) fn puede_leer(agente: &str, necesarios: usize, cupo: usize, anteriores: usize) -> bool {
+    matches!(agente, "claude" | "codex") && necesarios > cupo && cupo > 0 && anteriores == 0
+}
+
+#[cfg(test)]
+fn partir(diffs: &[DiffArchivo], disponibles: u32) -> Result<Vec<String>, RespuestaAuditor> {
+    let lotes = empaquetar(diffs)?;
+    let necesarios = lotes.len();
+    if necesarios > 8 || necesarios > disponibles as usize {
+        let mut mayores: Vec<_> = diffs.iter().map(|d| (d.patch.chars().count(), &d.path)).collect();
+        mayores.sort_by(|a, b| b.0.cmp(&a.0));
+        let mayores = mayores.iter().take(3).map(|(n, ruta)| format!("{ruta} ({n} caracteres)")).collect::<Vec<_>>().join(", ");
+        let (codigo, motivo) = if necesarios > 8 {
+            ("AUDIT_DIFF_TRUNCADO", format!("el máximo es 8. Divide la fase. {mayores}"))
+        } else {
+            ("AUDIT_BUDGET_EXHAUSTED", format!("quedan {disponibles} invocaciones (max_provider_invocations)"))
+        };
+        return Err(bloqueo(codigo, format!("se necesitan {necesarios} lotes y {motivo}")));
+    }
+    Ok(lotes.into_iter().map(|l| l.texto).collect())
+}
+
+fn bloqueo(codigo: &str, motivo: String) -> RespuestaAuditor {
+    let mut respuesta = incompleta(motivo);
+    respuesta.findings[0].message = respuesta.findings[0].message.replace("AUDIT_INCOMPLETE", codigo);
+    respuesta
+}
+
+pub(super) fn empaquetar(diffs: &[DiffArchivo]) -> Result<Vec<Lote>, RespuestaAuditor> {
+    let mut lotes = vec![Lote::default()];
     let mut caracteres = 0;
-    let mut agregar = |parte: &str| {
+    let mut agregar = |diff: &DiffArchivo, parte: &str| {
         let cantidad = parte.chars().count();
         let lote = lotes.last_mut().unwrap();
-        let separador = usize::from(!lote.is_empty());
+        let separador = usize::from(!lote.texto.is_empty());
         if caracteres + separador + cantidad > MAX_DIFF_AUDITOR_CHARS {
-            lotes.push(parte.to_owned());
+            lotes.push(Lote { texto: parte.into(), rutas: Default::default() });
             caracteres = cantidad;
         } else {
             if separador != 0 {
-                lote.push('\n');
+                lote.texto.push('\n');
             }
-            lote.push_str(parte);
+            lote.texto.push_str(parte);
             caracteres += separador + cantidad;
         }
+        if !diff.resumen { lotes.last_mut().unwrap().rutas.insert(diff.path.clone()); }
     };
 
-    for (diff, &(cantidad, _)) in diffs.iter().zip(&tamanos) {
+    for diff in diffs {
+        let cantidad = diff.patch.chars().count();
         let fallo = |motivo: &str| {
             bloqueo(
                 "AUDIT_DIFF_TRUNCADO",
@@ -51,7 +89,16 @@ pub(super) fn partir(
             return Err(fallo("el parche ya viene truncado"));
         }
         if cantidad <= MAX_DIFF_AUDITOR_CHARS {
-            agregar(&diff.patch);
+            agregar(diff, &diff.patch);
+            continue;
+        }
+        if diff.resumen {
+            let mut resto = diff.patch.as_str();
+            while !resto.is_empty() {
+                let corte = resto.char_indices().nth(MAX_DIFF_AUDITOR_CHARS).map_or(resto.len(), |(i, _)| i);
+                agregar(diff, &resto[..corte]);
+                resto = &resto[corte..];
+            }
             continue;
         }
         let mut hunks = diff
@@ -66,7 +113,7 @@ pub(super) fn partir(
         while let Some(inicio) = hunks.next() {
             let hunk = &diff.patch[inicio..hunks.peek().copied().unwrap_or(diff.patch.len())];
             if cabecera.chars().count() + hunk.chars().count() <= MAX_DIFF_AUDITOR_CHARS {
-                agregar(&format!("{cabecera}{hunk}"));
+                agregar(diff, &format!("{cabecera}{hunk}"));
                 continue;
             }
             // Git puede producir un único hunk enorme (por ejemplo al crear un archivo).
@@ -91,39 +138,13 @@ pub(super) fn partir(
                         corte = salto + 1;
                     }
                 }
-                agregar(&format!("{contexto}{}", &cuerpo[..corte]));
+                agregar(diff, &format!("{contexto}{}", &cuerpo[..corte]));
                 offset += corte;
                 cuerpo = &cuerpo[corte..];
             }
         }
     }
 
-    let necesarios = lotes.len();
-    if necesarios > MAX_LOTES_AUDITOR as usize || necesarios > disponibles as usize {
-        tamanos.sort_by(|a, b| b.0.cmp(&a.0));
-        let mayores = tamanos
-            .iter()
-            .take(3)
-            .map(|(n, ruta)| format!("{ruta} ({n} caracteres)"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let reserva =
-            format!("quedan {disponibles} invocaciones reservadas (max_provider_invocations)");
-        let (codigo, limite, accion) = if necesarios > MAX_LOTES_AUDITOR as usize {
-            let mut limite = format!("el máximo es {MAX_LOTES_AUDITOR}");
-            if necesarios > disponibles as usize {
-                limite.push_str(&format!(" y {reserva}"));
-            }
-            ("AUDIT_DIFF_TRUNCADO", limite, "Divide la fase")
-        } else {
-            (
-                "AUDIT_BUDGET_EXHAUSTED",
-                reserva,
-                "Divide la fase o reserva más invocaciones",
-            )
-        };
-        return Err(bloqueo(codigo, format!("se necesitan {necesarios} lotes y {limite}. {accion}. Archivos más grandes: {mayores}.")));
-    }
     Ok(lotes)
 }
 
@@ -150,6 +171,7 @@ mod tests {
             added_lines: 0,
             removed_lines: 0,
             truncated: false,
+            resumen: false,
         }
     }
     #[test]
@@ -282,6 +304,57 @@ mod tests {
             );
             assert_eq!(respuesta.verdict, esperado);
             assert_eq!(respuesta.findings.len(), 1);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requiere el almacén local real; solo lectura"]
+fn diagnostico_diffs_grandes() {
+    use crate::evidence::{diff_fase_autorizado, EvidenciaCorrida, SnapshotAuditoria};
+    use crate::mission::ManifiestoMision;
+    use crate::objetivos_store::JsonObjetivosStore;
+    use std::{fs, path::Path};
+
+    let dir = std::env::var("QUIMERA_DIAGNOSTICO_DATOS").expect("indica el directorio fiber");
+    let dir = Path::new(&dir);
+    for objetivo in JsonObjetivosStore::listar_solo_lectura(dir).unwrap().into_iter().filter(|o| !o.cancelado) {
+        for tarea in objetivo.tareas {
+            let Some(id) = tarea.mision else { continue };
+            let m: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone()).unwrap();
+            let ruta = dir.join("objetivos-resultados").join(format!("{id}.json"));
+            let e: EvidenciaCorrida = serde_json::from_slice(&fs::read(ruta).unwrap()).unwrap();
+            let previas = e.receipts.iter().filter(|r| r.role != "auditor").count() as u32;
+            let disponibles = m.budget.as_ref().map_or(1, |b| b.max_provider_invocations.saturating_sub(previas));
+            let auditor = m.agente_auditor();
+            let cupo = disponibles.min(tope()) as usize;
+            let fase = crate::fases_git::listar_fases(dir).into_iter().find(|f| f.run_id == id);
+            let repo = fase.as_ref().map_or(m.project.repo.as_str(), |f| &f.ruta);
+            let repo = Path::new(repo);
+            let identidad = serde_json::from_value::<SnapshotAuditoria>(e.extra["audit_snapshot"].clone())
+                .is_ok_and(|s| s.exigir(repo, &m.authorized_files).is_ok());
+            println!("{} ({id}) · {} · auditor {auditor}, {disponibles} invocaciones antes de auditar · snapshot comprobado: {identidad}", objetivo.titulo, e.status);
+            for (origen, diffs) in [
+                ("evidencia", Ok(e.file_diffs)),
+                ("worktree actual", diff_fase_autorizado(repo, &m.project.base_commit, &m.authorized_files)),
+            ] {
+                match diffs {
+                    Ok(diffs) => {
+                        let n: usize = diffs.iter().map(|d| d.patch.chars().count()).sum();
+                        let anterior = partir(&diffs, disponibles).map(|l| format!("{} lotes", l.len()))
+                            .unwrap_or_else(|e| e.findings[0].message.clone());
+                        let actual = match empaquetar(&diffs) {
+                            Ok(lotes) if puede_leer(auditor, lotes.len(), cupo, 0) =>
+                                format!("{} lotes → lectura con una invocación", lotes.len()),
+                            Ok(lotes) => format!("{} lotes, {cupo} disponibles en esta ronda", lotes.len()),
+                            Err(e) => e.findings[0].message.clone(),
+                        };
+                        println!("  {origen}: {} archivos, {n} caracteres · anterior: {anterior} · actual: {actual}", diffs.len());
+                    }
+                    Err(e) => println!("  {origen}: {e}"),
+                }
+            }
         }
     }
 }

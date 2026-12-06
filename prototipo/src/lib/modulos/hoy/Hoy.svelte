@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
+  import { detalleAuditoria, faseConAuditoriaIncompleta, medidasAuditoria, tituloAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
   import { flushSync, tick, untrack } from 'svelte';
   import { abrirPestanaTarea, cargarProyectos, cargarTareas, proyectos, tareasUI, tareasVisibles, usarNavegacion, type TareaVisible } from '$lib/estado';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
@@ -191,6 +193,7 @@
                 <div>
                   <ul use:navegarFilas>
                     {#each grupo.filas as tarea (tarea.id)}
+                      {@const auditoria = faseConAuditoriaIncompleta(tarea.objetivo.tareas)}
                       {@const fase = tarea.objetivo.tareas.findIndex(f => f.estado === 'en_curso')}
                       {@const aprobarFase = grupo.id === 'hoy' ? faseParaAprobar(tarea) : undefined}
                       {@const avance = avances.get(tarea.proyecto.id)}
@@ -205,7 +208,13 @@
                           </button>
                         {/if}
                         <button class="fila" data-fila onclick={e => abrir(tarea, e, grupo.id)}>
-                          <span class="texto"><strong>{tarea.titulo}</strong><small>{#if avance}<ProgresoProyecto {...avance} />{/if}{tarea.proyecto.nombre}</small></span>
+                          <span class="texto">
+                            <strong>{tarea.titulo}</strong><small>{#if avance}<ProgresoProyecto {...avance} />{/if}{tarea.proyecto.nombre}</small>
+                            {#if auditoria}
+                              <small title={detalleAuditoria(auditoria.motivo)}>{tituloAuditoriaIncompleta(auditoria.motivo)}</small>
+                              {#if medidasAuditoria(auditoria.motivo)}<small>{medidasAuditoria(auditoria.motivo)}</small>{/if}
+                            {/if}
+                          </span>
                           {#if grupo.id === 'en-curso' && fase >= 0}
                             <span class="segmentos" role="img" aria-label={`Fase ${numeroCR.format(fase + 1)} de ${numeroCR.format(tarea.objetivo.tareas.length)}`}
                               title={tarea.objetivo.tareas[fase]?.criterio}>
@@ -218,6 +227,7 @@
                             <time datetime={new Date(bitacora.datos[tarea.id]).toISOString()}>{hora.format(bitacora.datos[tarea.id])}</time>
                           {:else}<code title={tarea.id}>{tarea.id.slice(0,8)}</code>{/if}
                         </button>
+                        {#if auditoria && grupo.id === 'hoy'}<ReauditarFase objetivo={tarea.id} fase={auditoria} compacto />{/if}
                       </li>
                     {/each}
                   </ul>

@@ -157,6 +157,10 @@ pub fn comando(
         return JsonObjetivosStore::reporte_solo_lectura(data, id);
     }
 
+    if accion == "volver_a_auditar" {
+        return reauditoria::comando(data, &datos);
+    }
+
     let mut store = JsonObjetivosStore::abrir_escritura(data)?;
 
     if accion == "guardar_plantilla" {
@@ -450,7 +454,8 @@ mod pruebas_aprobacion;
 
 mod concurrente;
 mod despacho;
-mod intento;
+pub(crate) mod intento;
+mod reauditoria;
 pub use despacho::{paso, paso_objetivo};
 
 mod trabajador;

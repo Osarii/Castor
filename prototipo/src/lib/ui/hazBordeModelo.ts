@@ -21,7 +21,7 @@ export function estadoHazProyecto(tareas: readonly {
   const fases = tareas.flatMap(t => t.objetivo.tareas);
   if (!fases.length) return 'inactivo';
   if (tareas.some(t => t.objetivo.estado === 'bloqueado')
-    || fases.some(f => f.estado === 'bloqueada' || f.estado === 'fallida' || f.estado === 'parcial')) return 'error';
+    || fases.some(f => f.estado === 'bloqueada' || f.estado === 'fallida_auditoria' || f.estado === 'fallida' || f.estado === 'parcial')) return 'error';
   if (tareas.some(t => t.estado === 'necesita') || fases.some(f => f.estado === 'esperando_aprobacion')) return 'necesita';
   if (tareas.some(t => t.estado === 'trabajando') || fases.some(f => f.estado === 'en_curso')) return 'curso';
   return fases.every(f => f.estado === 'verificada') ? 'terminado' : 'inactivo';

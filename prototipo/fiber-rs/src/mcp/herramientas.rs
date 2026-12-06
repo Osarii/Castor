@@ -76,6 +76,11 @@ pub(super) fn herramientas() -> Vec<Value> {
             obj(json!({"id":{"type":"string"},"tarea":{"type":"string"},"confirmado":{"type":"boolean"}}), &["id", "tarea", "confirmado"]),
         ),
         herramienta(
+            "tarea_volver_a_auditar",
+            "Audita nuevamente el candidato original sin volver a implementar. Requiere confirmación.",
+            obj(json!({"id":{"type":"string"},"tarea":{"type":"string"},"confirmado":{"const":true}}), &["id", "tarea", "confirmado"]),
+        ),
+        herramienta(
             "tarea_aprobar",
             "Aprueba tarea y autoriza consumo; requiere confirmación.",
             obj(

@@ -125,7 +125,7 @@ fn mision_completa_no_deja_la_clave_en_ningun_archivo_y_sigue_redactando_si_se_b
             } else if s.programa == "fake-test" {
                 format!("test result: ok. 1 passed; 0 failed; {VALOR} {}", STANDARD.encode(VALOR))
             } else {
-                serde_json::json!({"result": format!(r#"{{"verdict":"PASS","findings":[{{"file":"src/a.js","message":"{VALOR}","severity":"low"}}]}}"#)}).to_string()
+                serde_json::json!({"result": format!(r#"{{"verdict":"PASS","reviewed_files":["src/a.js"],"findings":[{{"file":"src/a.js","message":"{VALOR}","severity":"low"}}]}}"#)}).to_string()
             };
             Ok(SalidaAislada { exit_code: 0, stdout, stderr: format!("aviso {VALOR}") })
         }

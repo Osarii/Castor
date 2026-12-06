@@ -130,6 +130,8 @@ pub enum EstadoTarea {
     Verificada,
     Parcial,
     Fallida,
+    FallidaAuditoria,
+    AuditoriaIncompleta,
     Descartada,
     Bloqueada,
 }
@@ -349,7 +351,7 @@ impl Objetivo {
         if self
             .tareas
             .iter()
-            .any(|t| t.estado == EstadoTarea::EsperandoAprobacion)
+            .any(|t| matches!(t.estado, EstadoTarea::EsperandoAprobacion | EstadoTarea::AuditoriaIncompleta | EstadoTarea::FallidaAuditoria))
         {
             return EstadoObjetivo::EsperandoOperador;
         }
@@ -406,8 +408,13 @@ impl Objetivo {
             .entrada
             .variantes
             .get(tarea.variante)
-            .and_then(|v| v.manifiesto.pointer("/budget/max_provider_invocations"))
-            .and_then(Value::as_u64)
+            .and_then(|v| {
+                v.manifiesto.pointer("/budget/max_provider_invocations").and_then(Value::as_u64)
+                    .or_else(|| {
+                        let manifiesto = serde_json::from_value(v.manifiesto.clone()).ok()?;
+                        Some(u64::from(crate::mission_orchestration::presupuesto_automatico(&manifiesto)))
+                    })
+            })
             .unwrap_or(3)
     }
 

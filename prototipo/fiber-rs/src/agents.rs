@@ -470,6 +470,21 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     ))
 }
 
+pub(crate) fn proveedor_de_reauditoria(
+    m: &ManifiestoMision, env: &HashMap<String, String>, cancelado: Arc<AtomicBool>,
+) -> Result<ProveedorMisionReal, String> {
+    let config = ConfigAgentes::desde_env(env, PathBuf::from(&m.project.repo))?;
+    let auditor = m.agente_auditor();
+    verificar_agentes_instalados(&config, &[auditor.into()])?;
+    Ok(ProveedorMisionReal::nuevo(config, Arc::from(aislamiento_nativo()), vec![], false, cancelado)
+        .con_contexto_auditoria(m.project.base_commit.clone(), m.authorized_files.clone())
+        .con_objetivo_auditoria(&m.objective)
+        .con_auditor(auditor)
+        .con_timeout(m.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms))
+        .con_silencio(m.budget.as_ref().and_then(|b| b.silence_timeout_ms))
+        .con_config_auditor(m.auditor_config.clone()))
+}
+
 /// El agente trabaja en el repo del manifiesto (en una fase concurrente, su worktree propio),
 /// no en el que tenía el ejecutor al crearse.
 fn config_para_manifiesto(base: &ConfigAgentes, manifiesto: &ManifiestoMision) -> ConfigAgentes {
@@ -617,6 +632,11 @@ impl EjecutorMision for EjecutorAgentes {
             extra: json!({
                 "isolation": self.aislamiento.nombre(),
                 "cycles": res.cycles,
+                "audit_scope": manifiesto.plantilla.is_none().then_some(&manifiesto.authorized_files),
+                "audit_snapshot": proveedor.snapshot.lock().map_err(|e| e.to_string())?.clone(),
+                "audit_completed_lots": proveedor.lotes_verificados.load(std::sync::atomic::Ordering::Relaxed),
+                "audit_read_attempted": proveedor.lectura_intentada.load(std::sync::atomic::Ordering::Relaxed),
+                "audit_reviewed_files": proveedor.archivos_revisados.lock().map_err(|e| e.to_string())?.clone(),
                 "test_output": res.test_output,
                 "limpieza_error": cierre.error_limpieza,
                 "diff_error": diff_error,

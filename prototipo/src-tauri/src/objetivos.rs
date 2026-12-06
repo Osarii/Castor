@@ -34,6 +34,9 @@ pub async fn objetivos(
         if accion == "cancelar_fase" {
             return despacho::cancelar_fase(&data_dir, &datos);
         }
+        if accion == "volver_a_auditar" {
+            return fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos);
+        }
         let id = datos.get("id").and_then(Value::as_str).map(str::to_owned);
         esperar_recuperacion();
         let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());

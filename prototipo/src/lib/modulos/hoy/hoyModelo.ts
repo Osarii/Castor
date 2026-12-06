@@ -24,7 +24,7 @@ export function progresoProyecto(tareas: readonly TareaProyecto[]) {
 export function faseActual(tareas: readonly TareaProyecto[]) {
   const fases = tareas.flatMap(tarea => tarea.objetivo.tareas);
   for (const candidata of [
-    (f: typeof fases[number]) => f.estado === 'esperando_aprobacion' || f.estado === 'bloqueada',
+    (f: typeof fases[number]) => f.estado === 'auditoria_incompleta' || f.estado === 'esperando_aprobacion' || f.estado === 'bloqueada',
     (f: typeof fases[number]) => f.estado === 'en_curso',
     (f: typeof fases[number]) => f.estado === 'pendiente',
   ]) {

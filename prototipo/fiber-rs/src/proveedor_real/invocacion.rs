@@ -42,7 +42,7 @@ impl ProveedorMisionReal {
                             Ok(mut diffs) => {
                                 for (path, patch) in &anteriores {
                                     if !patch.is_empty() && !diffs.iter().any(|d| &d.path == path) {
-                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false });
+                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false, resumen: false });
                                     }
                                 }
                                 for diff in diffs {

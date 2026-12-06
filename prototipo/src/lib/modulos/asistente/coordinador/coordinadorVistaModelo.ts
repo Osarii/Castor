@@ -22,7 +22,7 @@ const estadosHaz = {
   pausado: 'inactivo', en_curso: 'curso', esperando_operador: 'necesita',
   verificado: 'terminado', cancelado: 'inactivo', bloqueado: 'error',
   pendiente: 'inactivo', esperando_aprobacion: 'necesita', verificada: 'terminado',
-  fallida: 'error', descartada: 'inactivo', bloqueada: 'error', parcial: 'error',
+  fallida: 'error', fallida_auditoria: 'error', auditoria_incompleta: 'necesita', descartada: 'inactivo', bloqueada: 'error', parcial: 'error',
 } satisfies Record<EstadoObjetivo | EstadoTarea, EstadoHaz>;
 
 export function estadoHazSeguimiento(estado: EstadoObjetivo | EstadoTarea, revisionManual = false): EstadoHaz {
