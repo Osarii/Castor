@@ -5,8 +5,7 @@ export type Estado = 'reposo' | 'leyendo' | 'comprobando' | 'pensando' | 'espera
 export type Accion =
   | { tipo: 'vista'; vista: typeof vistas[number] }
   | { tipo: 'panel'; panel: typeof paneles[number] }
-  | { tipo: 'mostrar' | 'minimizar' | 'cerrar'; ventana: number }
-  | { tipo: 'organizar' | 'resumir' }
+  | { tipo: 'resumir' }
   | { tipo: 'proyecto'; proyecto: number }
   | { tipo: 'tarea'; tarea: number }
   | { tipo: 'buscar'; texto: string }
@@ -29,13 +28,12 @@ export function validarRespuesta(valor: unknown, c: Contexto): Respuesta {
     switch (a.tipo) {
       case 'vista': campos = ['tipo', 'vista']; ok = contiene(vistas, a.vista); break;
       case 'panel': campos = ['tipo', 'panel']; ok = contiene(paneles, a.panel); break;
-      case 'mostrar': case 'minimizar': case 'cerrar': campos = ['tipo', 'ventana']; ok = indice(a.ventana, c.ventanas.length); break;
       case 'proyecto': campos = ['tipo', 'proyecto']; ok = indice(a.proyecto, c.proyectos.length); break;
       case 'tarea': campos = ['tipo', 'tarea']; ok = indice(a.tarea, c.tareas.length); break;
       case 'buscar': campos = ['tipo', 'texto']; ok = cadena(a.texto, 300) && !!a.texto.trim(); break;
       case 'tema': campos = ['tipo', 'tema']; ok = contiene(['claro', 'oscuro'], a.tema); break;
       case 'borrador': campos = ['tipo', 'proyecto', 'titulo', 'criterio']; ok = indice(a.proyecto, c.proyectos.length) && cadena(a.titulo, 200) && !!a.titulo.trim() && cadena(a.criterio, 3000); break;
-      case 'organizar': case 'resumir': campos = ['tipo']; ok = true; break;
+      case 'resumir': campos = ['tipo']; ok = true; break;
       default: return falla();
     }
     if (!ok || Object.keys(a).sort().join(',') !== campos.sort().join(',')) return falla();
@@ -51,14 +49,12 @@ export function proveedoresValidos(valor: unknown): Proveedor[] {
 export function resumirContexto(c: Contexto): string {
   const estados = new Map<string, number>();
   for (const t of c.tareas) estados.set(t.estado, (estados.get(t.estado) ?? 0) + 1);
-  return `${c.proyectos.length} proyectos, ${c.tareas.length} tareas y ${c.ventanas.length} ventanas en esta consulta.${estados.size ? ` Tareas por estado: ${[...estados].map(([estado, n]) => `${estado}: ${n}`).join(', ')}.` : ''}`;
+  return `${c.proyectos.length} proyectos, ${c.tareas.length} tareas en esta consulta.${estados.size ? ` Tareas por estado: ${[...estados].map(([estado, n]) => `${estado}: ${n}`).join(', ')}.` : ''}`;
 }
 export function describir(a: Accion, c: Contexto): string {
   switch (a.tipo) {
     case 'vista': return `Ir a ${a.vista}`;
-    case 'panel': return `Abrir panel: ${a.panel}`;
-    case 'mostrar': case 'minimizar': case 'cerrar': return `${a.tipo === 'mostrar' ? 'Mostrar' : a.tipo === 'cerrar' ? 'Cerrar (se descartan borradores sin guardar)' : 'Minimizar'}: ${c.ventanas[a.ventana]}`;
-    case 'organizar': return 'Organizar ventanas';
+    case 'panel': return `Ir a ${a.panel}`;
     case 'proyecto': return `Abrir proyecto: ${c.proyectos[a.proyecto]}`;
     case 'tarea': return `Abrir tarea: ${c.tareas[a.tarea].nombre}`;
     case 'buscar': return `Buscar en proyectos y tareas: ${a.texto}`;

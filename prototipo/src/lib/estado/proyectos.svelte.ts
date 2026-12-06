@@ -30,24 +30,6 @@ export function buscarProyecto(id: string) {
   return proyectos.lista.find((p) => p.id === id);
 }
 
-export function moverProyecto(id: string, x: number, y: number) {
-  const p = buscarProyecto(id);
-  if (p) { p.x = x; p.y = y; }
-}
-
-/** Enlaza un proyecto con un trabajo existente para que su vista muestre las corridas de Fiber de ese trabajo. */
-export async function enlazarProyectoConTrabajo(proyectoId: string, trabajoId: string): Promise<string | null> {
-  const p = buscarProyecto(proyectoId);
-  if (!p) return 'Proyecto no encontrado.';
-  try {
-    await guardarEnlaceProyecto(p, trabajoId);
-    p.trabajo_id = trabajoId;
-    return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-
 let cargaProyectos = 0;
 export async function cargarProyectos(): Promise<boolean> {
   const carga = ++cargaProyectos;
@@ -117,7 +99,7 @@ export async function cargarProyectos(): Promise<boolean> {
  * Crea un proyecto propio invocando servicios.crearProyecto.
  * Al completarse, recarga los proyectos y abre el chat y lienzo de ese proyecto.
  */
-export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Proyecto> {
+export async function crearProyectoPropio(datos: DatosNuevoProyecto, abrir = true): Promise<Proyecto> {
   proyectos.error = null;
   const creado = await servicios.crearProyecto(datos);
   if (datos.repo || datos.base_commit) {
@@ -129,8 +111,11 @@ export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Pr
     });
   }
   await cargarProyectos();
-  seleccionarChatProyecto(creado.id);
-  irProyecto(creado.id);
+  if (!proyectos.lista.some(p => p.id === creado.id)) proyectos.lista = [...proyectos.lista, creado];
+  if (abrir) {
+    seleccionarChatProyecto(creado.id);
+    irProyecto(creado.id);
+  }
   return creado;
 }
 
@@ -152,17 +137,6 @@ export async function reintentarCargaServidor(): Promise<void> {
   reuniones.error = null;
   dispositivos.error = null;
   await Promise.all([cargarProyectos(), cargarReuniones()]);
-}
-
-/**
- * Devuelve el primer error activo del servidor Quimera para mostrar en la barra lateral,
- * proveniente de listarProyectos, listarDispositivos o listarReuniones.
- */
-export function obtenerErrorServidorBarra(): ErrorServidorQuimera | null {
-  if (proyectos.error) return proyectos.error;
-  if (reuniones.error) return reuniones.error;
-  if (dispositivos.error) return normalizarErrorServidor(dispositivos.error);
-  return null;
 }
 
 /** Crea el proyecto que Quimera ya preparó: un clic, nada que llenar. */

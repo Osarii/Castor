@@ -1,5 +1,7 @@
 <script lang="ts">
+  import Confirmacion from '$lib/ui/Confirmacion.svelte';
   import { plegable } from '$lib/ui/transicion';
+  import type { HerramientaTarea } from '../proyecto/tareaInterior';
   import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
@@ -29,6 +31,8 @@
     alCrearObjetivoPorFases,
     fases,
     mostrarTitulo = true,
+    herramientasEnMenu = false,
+    herramienta,
   }: {
     objetivo: ObjetivoPersistente;
     repo?: string;
@@ -43,6 +47,8 @@
     resultado?: ResultadoAccion;
     fases: Snippet;
     mostrarTitulo?: boolean;
+    herramientasEnMenu?: boolean;
+    herramienta?: HerramientaTarea;
     alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) => Promise<void>;
   } = $props();
 
@@ -93,7 +99,7 @@
 
   {/if}
   <!-- Avisos del objetivo -->
-  {#if objetivo.avisos?.length > 0}
+  {#if !herramienta && objetivo.avisos?.length > 0}
     <div class="avisos-caja">
       <strong>Avisos del motor</strong>
       <ul>
@@ -104,12 +110,14 @@
     </div>
   {/if}
 
-  {@render fases()}
+  {#if !herramienta}{@render fases()}{/if}
+  {#if !herramientasEnMenu || herramienta}
   <div class="herramientas-tarea">
-  {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} />{/key}
+  {#if !herramienta || herramienta === 'claves'}
+    {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} enDialogo={herramienta === 'claves'} />{/key}
+  {/if}
 
-  <details use:plegable class="permisos-autonomia">
-    <summary>Permisos y autonomía</summary>
+  {#snippet permisos()}
     <div class="contenido-permisos">
       <PermisosTarea {objetivo} {ocupado} {ejecutarAccion} />
       <div class="politica-resumen">
@@ -155,10 +163,9 @@
           Una ventana abierta no garantiza un inicio inmediato.</p>
       </section>
     </div>
-  </details>
+  {/snippet}
 
-  <details use:plegable class="permisos-autonomia">
-    <summary>Administrar tarea</summary>
+  {#snippet administrar()}
     <div class="contenido-permisos administrar">
       <p class="alcance">Esto afecta a toda la tarea.</p>
       <!-- Botones de Acción sobre el Objetivo -->
@@ -269,11 +276,24 @@
         />
       {/if}
       {#if resultado}
-        <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>{resultado.texto}</p>
+        <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>
+          {#if resultado.confirmacion}{#key resultado.confirmacion}<Confirmacion marca={resultado.confirmacion} />{/key}{/if}
+          {resultado.texto}
+        </p>
       {/if}
     </div>
-  </details>
+  {/snippet}
+
+  {#if herramienta === 'permisos'}
+    {@render permisos()}
+  {:else if herramienta === 'administrar'}
+    {@render administrar()}
+  {:else if !herramienta}
+    <details use:plegable class="permisos-autonomia"><summary>Permisos y autonomía</summary>{@render permisos()}</details>
+    <details use:plegable class="permisos-autonomia"><summary>Administrar tarea</summary>{@render administrar()}</details>
+  {/if}
   </div>
+  {/if}
 </article>
 
 <style>

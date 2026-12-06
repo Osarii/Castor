@@ -1,0 +1,105 @@
+# Catálogo de movimiento de Quimera
+
+Una **interacción** responde a una acción frecuente, como pulsar un botón, abrir un menú o cambiar de pestaña. Mueve una sola pieza y dura de 220 a 320 ms. Un **momento** marca un cambio de contexto, como abrir un diálogo o desplegar las fases de un proyecto. Parte de un origen visible y solapa la superficie, la cabecera, el contenido y las acciones.
+
+## Tokens y curvas
+
+| Token | Tiempo en pantalla | Uso |
+| --- | ---: | --- |
+| `pulso` | 240 ms | Al bajar el puntero, el botón parte de escala .97 y recupera su tamaño. |
+| `control` | 280 ms | Menús, popovers, segmentados, pestañas y onda de pulsación. Hasta 8 px en menús y 10 px al cambiar de sección. Los menús también usan escala .95. |
+| `panel` | 420 ms | Diálogos y paneles desde su borde, de 24 a 32 px y con escala .96 en la caja del diálogo. |
+| `momento` | 600 ms para la superficie | FLIP desde un rectángulo. Cuando falta el origen, parte de 32 px y escala .94. |
+| `salida` | Hasta 300 ms | Regreso por el mismo camino. Diálogos y menús usan el 65 % de su entrada, redondeado a 10 ms. |
+| `confirmar` | 450 ms | El indicador de confirmación escala 1 → 1.2 → .95 → 1. |
+
+`TEMPO` vale 1. Los segundos definidos en el motor corresponden a los tiempos de esta tabla. Los nombres anteriores siguen disponibles como alias. `micro` apunta a `pulso`, `rapido` y `medio` a `control`, `lento` a `panel` y `entrada` a `momento`.
+
+Las entradas frenan con la cuártica `power3.out`. Para desplazar algo que ya estaba a la vista, el motor usa un resorte de amortiguamiento .9 calculado a partir de su respuesta y muestreado en `linear()`, con respaldo `cubic-bezier`. Las salidas aceleran con `power2.in`. El rebote `back.out` se reserva para confirmaciones.
+
+## Coreografía de un momento
+
+| Capa | Comienza | Qué se mueve |
+| --- | ---: | --- |
+| Superficie | 0 ms | El diálogo crece desde el control que lo abrió. Si hay velo, su opacidad sube con el marco. |
+| Barra lateral | 60 ms | Entra 16 px desde el borde con opacidad, cuando la vista tiene barra. |
+| Cabecera | 120 ms | El título sube desde su máscara y el subtítulo aparece con opacidad. |
+| Contenido y acciones | 180 ms | Las tarjetas aparecen como un solo bloque desde 16 px. Las acciones pasan de escala .96 a 1. |
+
+La secuencia completa puede llegar a 780 ms. Los controles responden desde que aparecen. Si el usuario cierra durante la entrada, la superficie parte de la pose visible y el interior conserva la suya durante la salida. Con movimiento reducido, la superficie y el velo usan un fundido de 120 ms.
+
+## Superficies
+
+| Superficie | Qué explica | Movimiento |
+| --- | --- | --- |
+| Proyecto | El nombre y la navegación del proyecto permanecen visibles al cambiar entre Portada y Código. | El contenido usa el fundido de sección al abrirse. El subrayado usa FLIP y el panel de la pestaña se desplaza 8 px. |
+| Tarea | La fila identifica la tarea que se abrió. | El contenido usa el fundido de sección. Volver enfoca la fila de origen cuando sigue visible. |
+| Chat, Fases, Cambios, Diseño y Código | La tarea sigue abierta y cambia su área de trabajo. | Fundido de `control` con 8 px según la dirección de la pestaña. El teclado cambia de inmediato. |
+| Diálogos | La caja pasa al primer plano y el velo señala que el diálogo tiene el foco. | `panel` con entrada de 24 px, escala .96 y velo con opacidad. |
+| Menús y popovers | El menú pertenece al control que lo abrió. | `control` con pivote en el botón. Se cierra por el mismo lado. |
+| Nota y herramientas de tarea | El panel pertenece al compositor o a las herramientas. | `panel` desde abajo, 24 px para Nota y 32 px para herramientas. |
+| Desplegables | El contenido pertenece a la fila y el chevron indica si está abierto. | El espacio se reserva de inmediato. El contenido sube 4 px con opacidad y el chevron gira cuando existe. |
+| Segmentados, filtros y «Te necesita» | La selección y las filas que ya estaban a la vista conservan continuidad. | La pastilla y las filas existentes se recolocan con FLIP. Los elementos nuevos entran individualmente cuando ocurre algo. |
+| Globito y notificaciones | Cambió un conteo o llegó un aviso. | Pulso corto de escala en el globito. El aviso entra desde su esquina y se retira por la misma trayectoria. |
+| Botón principal | El control tiene el puntero o el foco visible y recibió la pulsación. | El relleno barre con `scaleX` y la etiqueta acompaña en 280 ms. Al salir, ambos vuelven en 240 ms desde la pose visible. Al presionar con puntero, el control pasa de escala .97 a 1 y la onda nace bajo el puntero. |
+| Confirmación | La fase se autorizó, la nota quedó en cola, el comentario se guardó o se añadió al borrador. | El check hace un rebote de `confirmar` junto al resultado. |
+| Avance de fase o tarea | El relleno muestra el avance registrado o las fases activas y verificadas. | `scaleX` desde la izquierda en 600 ms. Cada actualización parte del valor visible y Fases muestra un estado indeterminado si falta un porcentaje. |
+| Skills y plugins | La categoría sigue visible al consultar otra fuente o abrir una ficha. | Subrayado FLIP en pestañas, fundido de `control` en el inspector con puntero y entrada agrupada de la portada. Los menús de fila usan el desplegable del motor. |
+| Automatizaciones | La fila lleva al horario y al historial. El aviso en la barra confirma que se guardó una programación. | Fundido de `control` en el formulario o el detalle y `confirmar` en el ícono de guardado. El teclado abre el formulario de inmediato. |
+| Ajustes | La categoría seleccionada determina qué controles aparecen. | Subrayado FLIP y fundido de `control` con puntero. La búsqueda y el teclado cambian el contenido de inmediato. |
+| Cuotas y Consumo | La barra conserva la escala de la cuota o la proporción de llamadas. | Fundido de `control` al seleccionar una cuenta o proveedor con puntero. El relleno de uso reutiliza `progreso` y parte del valor visible. |
+| Apps | Las filas se vinculan con sus proyectos y la cabecera conserva el acceso a Nueva app. | Subrayado FLIP en categorías y `pulso` con relleno en Nueva app. |
+| Inspector | El modo delimita los archivos o cambios y la selección lleva a sus propiedades. | Pastilla FLIP al cambiar de modo con puntero y fundido de `control` en la ficha. |
+| Notas rápidas | La lista queda fija mientras cambia el documento. | Fundido de `control` al elegir con puntero y apertura de `control` en Versiones locales. ⌘N enfoca el editor de inmediato. |
+| Navegador | La dirección y las pestañas permanecen arriba. La página ocupa toda la zona inferior. | Subrayado en las pestañas. El WebView toma la geometría del contenido cuando termina el movimiento de la sección. |
+| Biblioteca | La lista mantiene su posición al consultar una ficha. | Subrayado FLIP al cambiar de colección y fundido de `control` al elegir un registro con puntero. |
+| Reuniones | La reunión seleccionada determina la transcripción y sus hallazgos. | Fundido de `control` al elegir una reunión con puntero y subrayado deslizante entre Transcripción y Puntos extraídos. Abrir o crear un proyecto desde la ficha usa el control secundario. |
+| Reportes | La bandeja conserva su posición mientras cambia el reporte. | Fundido de `control` al elegir con puntero y `pulso` con relleno en Nuevo reporte. |
+| Tablero | Proyectos › Fases reúne el tablero de fases por proyecto. | Fundido de sección al cambiar con el puntero y subrayado en la pestaña. |
+| Actividad | La pastilla indica el tipo de evento visible y los días conservan su orden. | Pastilla FLIP de `control` al filtrar con puntero. |
+| Concentración | La sesión sigue en marcha al cambiar de sección. | `Pulso` con relleno en el control del reloj y `confirmar` en el check de fin de sesión. |
+| Trabajos y teléfono | La lista queda en su lugar al consultar el trabajo o dispositivo. | Subrayado FLIP en pestañas, fundido de `control` en el detalle y `pulso` con relleno para vincular o crear. Resumen y páginas auxiliares reutilizan la entrada agrupada. |
+| Bot Quimera | La conversación seleccionada determina la transcripción. | Fundido de `control` al elegir con puntero, entrada individual de mensajes nuevos y `pulso` con relleno al enviar. |
+| Coordinador de agentes | La pastilla indica el modo del Bot, el haz refleja el estado del proyecto y el relleno acompaña las acciones disponibles. | Pastilla FLIP y fundido de `control` al cambiar de modo con puntero. Las flechas mueven el foco y el cambio por teclado es inmediato. Las tarjetas reutilizan el haz con desfase por ID. Las explicaciones usan el desplegable y los botones principales habilitados usan el relleno del motor. |
+| Terminales | La lista recupera la sesión seleccionada y su proceso activo. | `Pulso` con relleno en Nueva terminal y apertura de `control` en las opciones de sesión. |
+| Conocimiento | Memorias, Preguntas y Casos se consultan desde la barra lateral. | Acordeón, fundido de `control` para el detalle y `pulso` con relleno al responder. |
+| Cupos, Presupuesto e Integración de fases | Las pestañas de Cuenta y uso o Proyectos conservan el contexto de las reglas y las comprobaciones. | Fundido y 4 px en 220 ms, con el estado, las métricas y el contenido como bloques a 0, 20 y 40 ms. El foco visible del teclado omite la entrada y el movimiento reducido usa un fundido de 120 ms. «Cómo funciona» reutiliza el desplegable. |
+
+Las portadas cargan por capas. El Lienzo y la paleta de comandos tienen las secuencias propias descritas al final. No hay revelados al hacer scroll, parallax, inclinación ni zoom al pasar el puntero. La navegación con teclado, la escritura y el scroll responden de inmediato. El motor anima `transform` y `opacity` y libera `will-change` al terminar.
+
+## Navegación principal
+
+- La cabecera de cada grupo permanece en su lugar. Al cambiar de destino con el puntero, el contenido entra por fundido desde 10 px en 280 ms. Con teclado o movimiento reducido, el cambio es inmediato.
+- El subrayado terracota se desliza con traslación y escala horizontal al elegir una pestaña con el puntero. Las flechas mueven el foco sin animación. Intro activa la pestaña y las elecciones se recuerdan por sección.
+- Los accesos En curso y Terminadas hoy despliegan su sección dentro de Hoy. Actividad se abre desde la cabecera de Hoy y Concentración desde su menú. En Espacio, la barra lateral marca la subvista y la cabecera muestra la ruta.
+- En pantallas angostas, la barra se desliza desde su borde en 280 ms. Escape o ⌘⇧S cambian el menú de inmediato. Con movimiento reducido tampoco se desplaza.
+
+## Barra lateral y portadas
+
+- Al plegar o desplegar con puntero, la rejilla adopta el ancho de destino y el motor aplica FLIP de traslación al contenido. Las etiquetas reaparecen juntas con opacidad en `control`. El contenido conserva su escala. Cuando el usuario vuelve a plegar antes de que termine, el motor mide la posición visible y parte de ella.
+- La pastilla de selección sigue la fila con FLIP de 520 ms. Con ⌘⇧S, al cambiar de fila con teclado o cuando está activo el movimiento reducido, la barra cambia de inmediato. Las filas no se animan al hacer scroll.
+- Los acordeones de Espacio revelan sus hijos como un bloque. La rejilla adopta de inmediato la altura final. Las filas de abajo usan FLIP vertical y el bloque entra con opacidad desde −4 px en 220 ms. Al salir sigue el camino inverso en 160 ms. El chevron gira 90° en 200 ms con `cubic-bezier(.22,1,.36,1)`. Si se invierte el movimiento, ambos parten de su posición visible.
+- El color y el fondo de las filas de la barra cambian al pasar el puntero. El teclado y el movimiento reducido aplican los cambios de inmediato. El menú de la barra plegada aparece junto a su ícono.
+- La cabecera de Portada entra antes del conjunto de tarjetas. En la primera lectura, las cifras enteras avanzan desde cero hasta su valor real. El número accesible anuncia el valor final desde el principio. Los porcentajes rellenan su pista con `scaleX` desde la izquierda. Con movimiento reducido, el contenido presenta los valores de inmediato y la entrada conserva el fundido de 120 ms.
+- Los grupos de listas conservan su rótulo y chevron cuando el conteo es cero. El contenido se despliega con el mecanismo compartido de `details` cuando hay filas.
+
+## Hoy, Lienzo y paleta de comandos
+
+| Superficie | Qué explica | Movimiento |
+| --- | --- | --- |
+| Hoy | La fecha y los agentes observados se leen en la cabecera. Te necesita conserva su conteo, En curso muestra salvia para el avance y Terminadas hoy registra las verificaciones del día. | Los tres grupos comparten el FLIP vertical del acordeón. Los segmentos se rellenan cuando cambia el estado de una fase. |
+| Casilla de Hoy | La fase quedó autorizada por el motor después de la confirmación. | Escala 1 → .8 → 1.12 → 1 y visto desde −20° en 480 ms. La fila se funde en el mismo intervalo y se retira del grupo al terminar. |
+| Selección de la barra lateral | La pastilla sigue el destino seleccionado. | FLIP de 520 ms con un estiramiento vertical a 1.08 y `cubic-bezier(.22,1,.36,1)`. La selección por teclado y con movimiento reducido se actualiza de inmediato. |
+| Lienzo de proyectos | La inspección conserva el proyecto como punto de referencia. | Los demás proyectos se funden con escala .96 en 250 ms. El proyecto usa FLIP de 500 ms. Las fases y los agentes parten de escala .5 desde su centro, con resorte de 620 ms y 55 ms entre nodos. Al plegar, las ramas regresan al proyecto antes del FLIP de vuelta. |
+| Arrastre en el Lienzo | Las conexiones siguen el proyecto que el usuario está moviendo. | La tarjeta escala a 1.04 al tomarla y se asienta con resorte al soltarla. El fondo y las tarjetas se colocan con `translate3d`. Un único cuadro pendiente consume la muestra más reciente del puntero y cambia el atributo `d` de los trazos existentes. |
+| Borde de luz del Lienzo | El estado de las fases distingue atención, actividad, bloqueo y verificación. | El motor rota un degradado cónico mediante `transform` en WAAPI. La máscara deja visible solo el borde. Ciclos lineales de 5 s para atención, 4 s para actividad y 3 s para bloqueo o error. Las tarjetas tienen un desfase por ID. El giro se pausa fuera del área visible, con la ventana oculta y durante el arrastre. Las verificadas y las tarjetas con movimiento reducido muestran un borde fijo. |
+| Paleta de comandos | El buscador aparece primero y conserva su contexto hasta que se ejecuta una acción. | Con el puntero, entra desde −8 px y escala .97 en 260 ms y sale en 160 ms. Los primeros ocho resultados visibles entran con 35 ms de separación. |
+| Filas y tarjetas | La superficie responde al puntero sin cambiar el tamaño de la lista. | Fondo de hover fijo y pulso a escala .98 en 160 ms al presionar una fila o tarjeta. |
+
+Las ramas del Lienzo y los primeros resultados de la paleta son cascadas ligadas a una acción. Las portadas siguen agrupando el contenido en capas. En estas vistas, el puntero usa un fundido de 120 ms con movimiento reducido y el teclado cambia de inmediato.
+
+### Rendimiento del Lienzo
+
+La prueba de `lienzoModelo.test.ts` cubre la rejilla con 30 proyectos, ramas en ventanas de varios tamaños, estados, persistencia y actualización de la curva. En Bun, una medición de 1.500 iteraciones generando 30 curvas por iteración dio 0,010 ms en el percentil 95. La medición cubre el cálculo de cadenas.
+
+Para medir el resultado en el WebView de macOS, abre el Lienzo con cerca de 30 proyectos reales y graba una sesión en **Timelines** del inspector de WebKit. Arrastra el fondo, un proyecto en la rejilla y uno desplegado durante unos cinco segundos cada vez. En la pista de cuadros, comprueba que el percentil 95 quede alrededor de 16,7 ms a 60 Hz y localiza cualquier cuadro largo. Durante el arrastre, comprueba que hay un solo callback de cuadro pendiente y que las escrituras son `transform` y `d`. La medición en WebKit queda pendiente.

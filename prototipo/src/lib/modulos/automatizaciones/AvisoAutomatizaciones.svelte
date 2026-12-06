@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { avisoAutomatizaciones, automatizaciones, iniciarAutomatizaciones } from './estado';
-  import { abrirPanel } from '$lib/shell/escritorio.svelte';
+  import { irSeccion } from '$lib/estado/navegacion.svelte';
   const pendientes = $derived($automatizaciones.lista.filter(a => a.historial.some(e => e.estado === 'pendiente' || e.estado === 'enviada')).length);
   onMount(iniciarAutomatizaciones);
 </script>
@@ -9,7 +9,7 @@
 {#if $avisoAutomatizaciones || pendientes || $automatizaciones.error}
   <aside aria-label="Aviso de automatizaciones">
     <p role="status">{$automatizaciones.error || (pendientes ? `${pendientes} trabajos requieren tu decisión.` : $avisoAutomatizaciones)}</p>
-    <button class="b" onclick={() => { abrirPanel('automatizaciones'); avisoAutomatizaciones.set(''); }}>Revisar automatizaciones</button>
+    <button class="b" onclick={() => { irSeccion('automatizaciones'); avisoAutomatizaciones.set(''); }}>Revisar automatizaciones</button>
     {#if $avisoAutomatizaciones && !pendientes}<button class="b" onclick={() => avisoAutomatizaciones.set('')}>Entendido</button>{/if}
   </aside>
 {/if}

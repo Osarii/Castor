@@ -33,7 +33,7 @@
   {#each operations as operation}<article>
       <strong>{operation.summary}</strong>
       <p>
-        {new Date(operation.created_at * 1000).toLocaleString()} · {operation.status}
+        {new Date(operation.created_at * 1000).toLocaleString("es-CR")} · {operation.status}
       </p>
       <ul>
         {#each operation.files as file}<li><code>{file.path}</code></li>{/each}

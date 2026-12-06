@@ -2,6 +2,7 @@
   import Portal from '$lib/ui/Portal.svelte';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import { onMount } from 'svelte';
+  import BarraPestanas from '$lib/ui/BarraPestanas.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     servicioObjetivos,
@@ -59,24 +60,9 @@
       </button>
     </div>
 
-    <div class="pestanas">
-      <button
-        type="button"
-        class="btn-pestana"
-        class:activo={pestana === 'eventos'}
-        onclick={() => (pestana = 'eventos')}
-      >
-        Línea de eventos ({eventos.length})
-      </button>
-      <button
-        type="button"
-        class="btn-pestana"
-        class:activo={pestana === 'reporte'}
-        onclick={() => (pestana = 'reporte')}
-      >
-        Reporte consolidado
-      </button>
-    </div>
+    <BarraPestanas etiqueta="Historial y auditoría" activa={pestana}
+      filas={[{ id: 'eventos', titulo: `Línea de eventos (${eventos.length})` }, { id: 'reporte', titulo: 'Reporte consolidado' }]}
+      seleccionar={id => { pestana = id === 'reporte' ? 'reporte' : 'eventos'; }} />
 
     {#if error}
       <div class="alerta error" role="alert">
@@ -151,8 +137,6 @@
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.65);
-    backdrop-filter:none;
-    -webkit-backdrop-filter:none;
     display: grid;
     place-items: center;
     padding: 20px;
@@ -179,23 +163,6 @@
   .modal-cab h2 {
     font-size: 1.125rem;
     margin: 4px 0 0;
-    color: var(--txt);
-  }
-  .pestanas {
-    display: flex;
-    gap: 8px;
-    border-bottom: 1px solid var(--linea2);
-    padding-bottom: 8px;
-  }
-  .btn-pestana {
-    padding: 6px 12px;
-    border-radius: 8px;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--txt2);
-  }
-  .btn-pestana.activo {
-    background: var(--panel);
     color: var(--txt);
   }
   .alerta.error {

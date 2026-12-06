@@ -19,7 +19,7 @@ use crate::agents::{
     aplicar_modelo, construir_solicitud_claude, construir_solicitud_rol, ConfigAgentes, RolAgente,
 };
 use crate::evidence::{es_basura_del_sistema, InvocacionActiva, ReciboInvocacion, VivoCorrida};
-use crate::isolation::{Aislamiento, CanalSalida, ModoAislamiento, SolicitudAislada};
+use crate::isolation::{Aislamiento, ModoAislamiento, SolicitudAislada};
 use crate::mission::{AsignacionMision, ConfigModelo, ManifiestoMision, VeredictoAuditoria};
 use crate::mission_orchestration::{
     HallazgoAuditor, PlanSupervisor, ProveedorMision, RespuestaAuditor, ResultadoPruebasAisladas,

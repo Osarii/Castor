@@ -77,7 +77,7 @@ describe('vencimiento local y UTC', () => {
   test('presenta el mismo instante con offsets explícitos, incluido vencimiento pasado', () => {
     const pasado = '2000-01-01T06:30:00+05:30';
     const equivalente = '1999-12-31T19:00:00-06:00';
-    const esperado = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeStyle: 'long' })
+    const esperado = new Intl.DateTimeFormat('es-CR', { dateStyle: 'long', timeStyle: 'long' })
       .format(new Date('2000-01-01T01:00:00Z'));
     expect(presentarVencimiento(pasado)).toEqual({ local: esperado, utc: '2000-01-01T01:00:00.000Z' });
     expect(presentarVencimiento(pasado)).toEqual(presentarVencimiento(equivalente));

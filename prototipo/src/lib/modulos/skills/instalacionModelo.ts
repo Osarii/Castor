@@ -45,6 +45,7 @@ export type PropuestaInstalacion = {
   commitFecha: string | null;
   sha256Total: string;
   bytesTotales: number;
+  /** Marca de tiempo Unix en segundos. */
   creadaEn: number;
   esActualizacion: boolean;
   hayCambios: boolean;
@@ -71,7 +72,9 @@ export type ElementoInstalado = {
   commitFecha: string | null;
   sha256Total: string;
   bytesTotales: number;
+  /** Marca de tiempo Unix en segundos. */
   instaladoEn: number;
+  /** Marca de tiempo Unix en segundos. */
   actualizadoEn: number;
   archivos: ArchivoInstalado[];
 };

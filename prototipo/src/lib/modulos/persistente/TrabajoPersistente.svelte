@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import { relleno } from '$lib/ui/movimiento';
   import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import '$lib/ui/paginaPanel.css';
@@ -10,7 +12,7 @@
 
   import { onMount, getContext } from 'svelte';
   import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
-  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   import Icono from '$lib/ui/Icono.svelte';
   import {
     requiereAtencionOperador,
@@ -28,7 +30,10 @@
   import { esConflictoIntegracion } from './faseModelo';
   import type { GestionFase, ResultadoAccion } from './accionesFaseModelo';
 
-  type DestinoAccion = { objId: string; fase?: string };
+  import type { HerramientaTarea } from '../proyecto/tareaInterior';
+
+  import { marcarConfirmacion } from '$lib/ui/Confirmacion.svelte';
+  type DestinoAccion = { objId: string; fase?: string; confirmar?: boolean };
 
   let {
     trabajoId,
@@ -37,6 +42,9 @@
     inicial = null,
     contexto = null,
     seguirNavegacion = false,
+    herramienta,
+    decisionCompartida,
+    avances,
     alCerrar,
   }: {
     trabajoId?: string;
@@ -47,6 +55,9 @@
     /** Repositorio, commit base y archivos reales del proyecto para el manifiesto. */
     contexto?: { repo: string; base_commit: string; archivos: string[]; pruebas: string[]; test_command: string } | null;
     seguirNavegacion?: boolean;
+    herramienta?: HerramientaTarea;
+    decisionCompartida?: string;
+    avances?: Map<string, number>;
     alCerrar?: () => void;
   } = $props();
 
@@ -56,7 +67,7 @@
   let ocupado = $state(false);
   let errorGeneral = $state<string | null>(null);
   let avisoExito = $state<string | null>(null);
-  let resultadoContextual = $state<(DestinoAccion & ResultadoAccion) | null>(null);
+  let resultadoContextual = $state.raw<(DestinoAccion & ResultadoAccion) | null>(null);
 
   // Filtros y selección
   let filtro = $state<'todos' | 'activos' | 'requiere_operador' | 'pausados' | 'verificados'>('todos');
@@ -79,7 +90,7 @@
   let objetivoAnterior: ObjetivoPersistente | null = null;
 
   $effect(() => {
-    if (!visible()) return;
+    if (!visible() || herramienta) return;
     const actual = seleccionado;
     if (!actual) return;
     const anterior = objetivoAnterior?.id === actual.id ? objetivoAnterior : null;
@@ -164,7 +175,7 @@
       await fn();
       await recargarSilencioso();
       if (mensajeExito) {
-        if (destino) resultadoContextual = { ...destino, texto: mensajeExito };
+        if (destino) resultadoContextual = { ...destino, texto: mensajeExito, confirmacion: destino.confirmar ? marcarConfirmacion() : undefined };
         else avisoExito = mensajeExito;
       }
     } catch (err) {
@@ -186,7 +197,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.continuar(obj.id, true),
       `Objetivo «${obj.titulo}» autorizado y en marcha.`,
-      { objId: obj.id },
+      { objId: obj.id, confirmar: true },
     );
   }
 
@@ -217,7 +228,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.aprobarTarea(objId, tareaId, origen),
       'Intento autorizado para esta fase.',
-      { objId, fase: tareaId },
+      { objId, fase: tareaId, confirmar: true },
     );
   }
 
@@ -245,7 +256,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.confirmarIntegracion(objId, tareaId, base),
       'Base Git integrada y autorizada para esta fase.',
-      { objId, fase: tareaId },
+      { objId, fase: tareaId, confirmar: true },
     );
   }
 
@@ -314,7 +325,7 @@
       <h2 class="titulo-vista-app" title={trabajoTitulo}>Trabajo persistente</h2>
       <span class="relleno-vista"></span>
       <FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
-      {#if !objetivoId}<button type="button" class="control-vista icono-vista primaria-vista" title="Nuevo objetivo" aria-label="Nuevo objetivo" disabled={ocupado} onclick={() => (modalCrear = true)}><Icono nombre="mas" /></button>{/if}
+      {#if !objetivoId}<button type="button" class="control-vista icono-vista primaria-vista" use:relleno title="Nuevo objetivo" aria-label="Nuevo objetivo" disabled={ocupado} onclick={() => (modalCrear = true)}><EtiquetaRodante><Icono nombre="mas" /></EtiquetaRodante></button>{/if}
     </header>
   {/if}
   {#if !seguirNavegacion && objetivosRequierenOperador.length > 0}
@@ -376,10 +387,12 @@
             alGuardarPlantilla={guardarComoPlantilla}
             resultado={resultado?.fase === undefined ? resultado : undefined}
             mostrarTitulo={!seguirNavegacion}
+            herramientasEnMenu={seguirNavegacion}
+            {herramienta}
         >
           {#snippet fases()}
             {#key objId}
-            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion}
+            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion} {decisionCompartida} {avances}
               gestion={gestionFase}
               ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
               resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />
@@ -454,7 +467,7 @@
 {/if}
 
 <style>
-  .modulo-persistente { display:grid; align-content:start; gap:8px; container:objetivos / inline-size; padding-block-end:calc(8px + var(--reserva-launchpad, 0px)); }
+  .modulo-persistente { display:grid; align-content:start; gap:8px; container:objetivos / inline-size; padding-block-end:8px; }
   .modulo-persistente.integrado { padding-block-end:0; }
   .barra-vista-app .titulo-vista-app { flex:none; max-width:30%; }
   .banner-operador { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); padding:var(--s3); border-radius:var(--r-md); background:var(--atnf); color:var(--atn); }

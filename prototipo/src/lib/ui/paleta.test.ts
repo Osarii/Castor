@@ -1,12 +1,11 @@
 import { expect, test } from 'bun:test';
 import { contrastRatio, evaluarPares, parseHex, tokensClaro, tokensOscuro } from '../../../scripts/contraste';
-import { leerFondo, PARES } from '../shell/fondos';
 
-test('WCAG usa la luminancia sRGB y la paleta C publicada', () => {
+test('WCAG usa la luminancia sRGB y la paleta terracota y espresso', () => {
   expect(contrastRatio('#000000', '#ffffff')).toBe(21);
   expect(contrastRatio('#121315', '#121315')).toBe(1);
-  expect(tokensClaro).toMatchObject({ bg: '#f5f5f6', panel: '#ffffff', txt: '#17181a', sel: '#e3e4e8', pri: '#b4232a', 'sobre-pri': '#ffffff' });
-  expect(tokensOscuro).toMatchObject({ bg: '#121315', panel: '#1d1f22', txt: '#ececee', sel: '#3a3d43', pri: '#e5484d', 'sobre-pri': '#121315' });
+  expect(tokensClaro).toMatchObject({ bg: '#f5f6f8', panel: '#ffffff', txt: '#101923', sel: '#fbe4d9', pri: '#e56b3f', 'sobre-pri': '#100b09' });
+  expect(tokensOscuro).toMatchObject({ bg: '#161210', panel: '#211b18', txt: '#f2eeeb', sel: '#2b211c', pri: '#e56b3f', 'sobre-pri': '#0f0c0b' });
 });
 
 for (const [tema, tokens] of [['claro', tokensClaro], ['oscuro', tokensOscuro]] as const) {
@@ -26,16 +25,6 @@ for (const [tema, tokens] of [['claro', tokensClaro], ['oscuro', tokensOscuro]] 
     }
   });
 }
-
-test('los fondos guardados conservan identificador, ajuste, imagen y ASCII', () => {
-  for (const par of PARES) {
-    for (const tipo of ['color', 'imagen', 'ascii'] as const) {
-      const datos = { tipo, color: par.anterior, ajuste: 'contener' as const, atenuacion: 37, ascii: '*\n---\n+' };
-      expect(leerFondo(JSON.stringify(datos))).toEqual({ ...datos, color: par.id });
-      expect(leerFondo(JSON.stringify({ ...datos, color: par.id }))).toEqual({ ...datos, color: par.id });
-    }
-  }
-});
 
 test('arranque respeta el tema guardado y el color de la barra móvil', async () => {
   for (const pagina of ['index', 'publico', 'movil']) {
@@ -61,6 +50,14 @@ test('los modos daltónicos conservan contraste AA de estados', async () => {
       for (const estado of ['ok', 'atn', 'rojo']) {
         expect(contrastRatio(tokens[estado], tokens[fondo]), `${estado}: ${regla}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  }
+});
+
+test('cobre y azul grisáceo alcanzan 4,5:1 sobre la superficie y el lateral claros', () => {
+  for (const fondo of ['panel', 'lado', 'panel-2', 'sel']) {
+    for (const color of ['pri-t', 'ok']) {
+      expect(contrastRatio(tokensClaro[color], tokensClaro[fondo])).toBeGreaterThanOrEqual(4.5);
     }
   }
 });

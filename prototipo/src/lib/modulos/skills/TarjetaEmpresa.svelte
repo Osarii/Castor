@@ -18,7 +18,7 @@
     empresa: ResumenEmpresa;
     actualizadoEn: number;
     activa?: boolean;
-    alSeleccionar: (slug: string) => void;
+    alSeleccionar: (slug: string, evento: MouseEvent) => void;
   } = $props();
 
   const origenInfo = $derived(insigniaOrigenEmpresa(empresa.official, empresa.componentesOficiales, empresa.componentesComunidad));
@@ -38,7 +38,8 @@
     class="empresa-card tarjeta tarjeta-interactiva"
     class:activo={activa}
     aria-current={activa ? 'true' : undefined}
-    onclick={() => alSeleccionar(empresa.slug)}
+    data-fila
+    onclick={e => alSeleccionar(empresa.slug, e)}
   >
     <div class="card-top">
       <div class="identidad">
@@ -46,7 +47,7 @@
           {inicialesEmpresa(empresa.name)}
         </span>
         <div class="nombre-grupo">
-          <strong>{empresa.name}</strong>
+          <strong class="titulo-ficha">{empresa.name}</strong>
           <span class="slug mono">{empresa.slug}</span>
         </div>
       </div>
@@ -55,7 +56,7 @@
       </span>
     </div>
 
-    <p class="desc">{empresa.description || 'Sin descripción indicada en el catálogo.'}</p>
+    <p class="desc ficha-descripcion" title={empresa.description}>{empresa.description || 'Sin descripción indicada en el catálogo.'}</p>
 
     <div class="cifras">
       <span class="mono"><strong>{formatearNumero(empresa.installs)}</strong> instalaciones</span>
@@ -81,7 +82,7 @@
       </div>
     {/if}
 
-    <p class="estado-comp" title={estadoComp.detalle}>{estadoComp.etiqueta}</p>
+    <p class="estado-comp" title={estadoComp.detalle}>{estadoComp.etiqueta} <span class="ficha-accion" aria-hidden="true">Ver ficha →</span></p>
   </button>
 </li>
 
@@ -150,6 +151,7 @@
     padding: 0.12rem 0.5rem;
   }
   .estado-comp {
+    display:flex; gap:6px; width:100%; flex-wrap:wrap;
     margin-top: auto;
     padding-top: 0.45rem;
     border-top: 1px solid color-mix(in srgb, var(--linea) 65%, transparent);

@@ -337,7 +337,8 @@ fn parsear_referencias(valor: Option<&Value>) -> Result<Vec<String>, String> {
     let mut salida = Vec::with_capacity(lista.len().min(MAX_REFERENCIAS));
     for item in lista.iter().take(MAX_REFERENCIAS) {
         let raw = item.as_str().ok_or("BIBLIOTECA_FORMATO: cada referencia debe ser texto")?;
-        let ruta = validar_ruta_relativa(raw)?;
+        // Una referencia con ruta insegura (p. ej. caracteres no ASCII) se omite; no invalida el catálogo.
+        let Ok(ruta) = validar_ruta_relativa(raw) else { continue; };
         if vistas.insert(ruta.clone()) {
             salida.push(ruta);
         }
@@ -430,7 +431,8 @@ pub fn parsear_catalogo(bytes: &[u8]) -> Result<CatalogoValidado, String> {
                 .ok_or_else(|| format!("BIBLIOTECA_FORMATO: falta 'name' en '{clave}'"))?;
             let raw_path = campo_texto_opcional(item, "path", 240)?
                 .ok_or_else(|| format!("BIBLIOTECA_FORMATO: falta 'path' en '{clave}'"))?;
-            let path = validar_ruta_relativa(&raw_path)?;
+            // Un elemento con ruta insegura se omite (nunca se acepta), sin rechazar el resto del catálogo.
+            let Ok(path) = validar_ruta_relativa(&raw_path) else { continue; };
             let _ = campo_texto_opcional(item, "type", 40)?;
             let id = format!("{clave}/{path}");
             if !ids_vistos.insert(id.clone()) {

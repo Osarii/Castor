@@ -213,7 +213,12 @@ export function formatearBytes(bytes: number): string {
 export function formatearFechaUnix(segundos: number): string {
   if (!Number.isFinite(segundos) || segundos <= 0) return 'Sin fecha';
   const d = new Date(segundos * 1000);
-  return `${d.toLocaleDateString('es', { dateStyle: 'medium' })} · ${d.toLocaleTimeString('es', { timeStyle: 'short' })}`;
+  return `${d.toLocaleDateString('es-CR', { dateStyle: 'medium' })} · ${d.toLocaleTimeString('es-CR', { timeStyle: 'short' })}`;
+}
+
+export function formatearFechaCortaUnix(segundos: number): string {
+  if (!Number.isFinite(segundos) || segundos <= 0) return 'Sin fecha';
+  return new Date(segundos * 1000).toLocaleDateString('es-CR');
 }
 
 export function validarRespuestaCatalogo(valor: unknown): RespuestaCatalogo {

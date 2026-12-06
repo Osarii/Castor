@@ -1,13 +1,15 @@
 <script lang="ts">
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import { relleno } from '$lib/ui/movimiento';
   import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { onMount } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import '@xterm/xterm/css/xterm.css';
   import { montarSesion } from './sesion';
-  import type { SolicitudTerminal, TerminalAbierta } from './modelo';
+  import { gestoHumano, type SolicitudTerminal, type TerminalAbierta } from './modelo';
 
-  let { solicitud, visible, alEstado = () => {} }: { solicitud: SolicitudTerminal; visible: boolean; alEstado?: (estado: string, titulo?: string) => void } = $props();
+  let { solicitud, visible, alEstado = () => {} }: { solicitud: SolicitudTerminal; visible: boolean; alEstado?: (estado: string, abierta?: TerminalAbierta) => void } = $props();
   let host: HTMLDivElement;
   let sesion = $state<TerminalAbierta | null>(null);
   let error = $state('');
@@ -15,13 +17,14 @@
   let controlador = $state<ReturnType<typeof montarSesion>>();
   $effect(() => controlador?.actualizarVisibilidad(visible));
 
-  function iniciar() {
+  function iniciar(evento?: MouseEvent) {
+    if (evento && !gestoHumano(evento)) return;
     controlador?.destruir(); controlador = undefined;
     sesion = null; error = ''; finalizada = false;
     alEstado('Abriendo');
     try {
       controlador = montarSesion(host, solicitud, {
-        alAbrir: abierta => { sesion = abierta; alEstado('En ejecución', abierta.titulo); },
+        alAbrir: abierta => { sesion = abierta; alEstado('En ejecución', abierta); },
         alError: mensaje => { error = mensaje; alEstado('Error'); },
         alFinalizar: () => { finalizada = true; alEstado(error ? 'Error' : 'Terminada'); },
       });
@@ -38,7 +41,7 @@
       {error ? 'Error' : finalizada ? 'Proceso terminado' : sesion ? 'En ejecución · Entrada manual' : 'Abriendo'}
     </span>
     <span class="relleno-vista"></span>
-    {#if error && finalizada}<button class="control-vista primaria-vista" onclick={iniciar}>Reintentar</button>{/if}
+    {#if error && finalizada}<button class="control-vista primaria-vista" use:relleno onclick={iniciar}><EtiquetaRodante>Reintentar</EtiquetaRodante></button>{/if}
     {#if sesion}
       <details class="popover-vista" use:plegable={{ popover:true }}>
         <summary class="control-vista icono-vista" aria-label={sesion.cli ? 'Carpeta, CLI y ayuda' : 'Carpeta de la sesión'} title={sesion.cli ? 'Carpeta, CLI y ayuda' : 'Carpeta de la sesión'}><Icono nombre="alerta" /></summary>
@@ -63,7 +66,7 @@
     flex:1;
     min-height:0;
     min-width:0;
-    padding:4px 8px calc(6px + var(--reserva-launchpad, 0px));
+    padding:4px 8px 6px;
   }
   .pantalla { height:100%; background:var(--panel); overflow:hidden; font-size:var(--f-base); }
   .pantalla:focus-within { outline:1px solid var(--borde-vista); }

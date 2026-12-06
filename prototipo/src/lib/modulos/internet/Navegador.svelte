@@ -1,30 +1,41 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { proyectos, cargarProyectos, chats } from '$lib/estado';
+  import { apps } from '$lib/servicios/apps';
+  import { previewApp } from '$lib/modulos/apps/preview.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Pestanas from './Pestanas.svelte';
   import { internet } from '$lib/shell/estadoInternet.svelte';
   import { direccionInternet } from '$lib/shell/direccionInternet';
-  import { escritorio } from '$lib/shell/escritorio.svelte';
+  import { numeroCR } from '$lib/shell/navegacionModelo';
+  import { irProyecto } from '$lib/estado/navegacion.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { crearNavegador, type PaginaInternet } from './servicio';
   import { seguirVista, type AreaWeb } from './geometria';
   let { visible = true }: { visible?: boolean } = $props();
   const navegador = crearNavegador();
   let entrada = $state(''), error = $state(''), ocupado = $state(false);
+  let reintentar = $state<() => void>();
+  let direccion = $state<HTMLInputElement>();
+  const locales = $derived(proyectos.lista.filter(proyecto => proyecto.repo || chats.contextos[proyecto.id]?.repo));
   let editando = false, destruido = false, aplicada = 0;
   let pagina = $state<PaginaInternet>({ url: null, tabs: [] });
   let visor: HTMLDivElement;
   let area = $state<AreaWeb | null>(null);
   let ultima = '', versionVista = $state(0);
-  const activa = $derived(visible && escritorio.activa === 'navegador');
   function recibir(next: PaginaInternet) {
     if (destruido) return;
     if (JSON.stringify(pagina) !== JSON.stringify(next)) pagina = next;
-    if (!editando && next.url) entrada = next.url;
+    if (!editando) entrada = next.url ?? '';
   }
   async function ejecutar(action: string, data: Record<string, unknown> = {}) {
     if (ocupado) return;
     ocupado = true; error = '';
+    reintentar = () => void ejecutar(action, data);
     try {
       recibir(await navegador.enviar(action, data));
       if (['navigate', 'tab_new', 'tab_switch', 'tab_close'].includes(action)) versionVista++;
@@ -33,8 +44,15 @@
     finally { ocupado = false; }
   }
   function navegar() {
-    try { void ejecutar('navigate', { url: direccionInternet(entrada) }); }
-    catch (e) { error = String(e instanceof Error ? e.message : e); }
+    try {
+      const url = direccionInternet(entrada);
+        direccion?.blur();
+      void ejecutar('navigate', { url });
+    } catch (e) {
+      error = String(e instanceof Error ? e.message : e);
+      reintentar = undefined;
+      direccion?.focus();
+    }
   }
   $effect(() => {
     const revision = internet.revision, consulta = internet.consulta;
@@ -42,13 +60,19 @@
   });
   $effect(() => {
     versionVista;
-    const datos = activa && area ? { visible: true, ...area } : { visible: false };
+    const datos = visible && area ? { visible: true, ...area } : { visible: false };
     const clave = JSON.stringify(datos) + versionVista;
     if (!pagina.tabs.length || clave === ultima) return;
     ultima = clave;
-    untrack(() => { void navegador.colocar(datos).catch(e => { ultima = ''; if (!destruido) error = String(e); }); });
+    untrack(() => { void navegador.colocar(datos).catch(e => {
+      if (destruido || clave !== ultima) return;
+      ultima = '';
+      error = String(e);
+      reintentar = () => { error = ''; versionVista++; };
+    }); });
   });
   onMount(() => {
+    if (!proyectos.cargado && !proyectos.cargando) void cargarProyectos();
     const detener = seguirVista(visor, siguiente => area = siguiente);
     const salir = () => { void navegador.cerrar().catch(() => {}); };
     window.addEventListener('pagehide', salir);
@@ -57,49 +81,109 @@
   sondearVisible(async () => {
     if (!pagina.tabs.length || ocupado || destruido) return;
     try { recibir(await navegador.enviar('poll')); }
-    catch (e) { if (!destruido) error = String(e); }
-  }, 1500, () => activa, false);
+    catch (e) {
+      if (destruido || ocupado || error) return;
+      error = String(e);
+      reintentar = () => void ejecutar('poll');
+    }
+  }, 1500, () => visible, false);
   onDestroy(() => { destruido = true; void navegador.cerrar().catch(() => {}); });
+  async function abrirPreview(url: string) {
+    if (ocupado || previewApp.activa?.url !== url) return;
+    error = '';
+    reintentar = () => {
+      if (previewApp.activa?.url === url) void abrirPreview(url);
+      else error = 'La prueba local ya no está activa.';
+    };
+    try { await apps('abrir_preview', { url }); }
+    catch (e) { if (!destruido) error = String(e instanceof Error ? e.message : e); }
+  }
+  function abrirDiseno(id: string) {
+
+    irProyecto(id, 'diseno');
+  }
 </script>
 
-<section class="internet" aria-busy={ocupado} aria-label="Navegador de Internet">
-  <Pestanas tabs={pagina.tabs} {ocupado} limite={12} puedeCrear={!!pagina.url} alAbrir={id => void ejecutar('tab_switch', { id })} alCerrar={id => void ejecutar('tab_close', { id })} alCrear={() => { if (pagina.url) void ejecutar('tab_new', { url: pagina.url }); }} />
-  <div class="contenido">
-  <form onsubmit={(e) => { e.preventDefault(); navegar(); }}>
-    <button type="button" aria-label="Volver en el navegador" disabled={!pagina.url || ocupado} onclick={() => ejecutar('history_back')}><Icono nombre="atras" /></button>
-    <button type="button" aria-label="Avanzar en el navegador" disabled={!pagina.url || ocupado} onclick={() => ejecutar('history_forward')}><Icono nombre="sig" /></button>
-    <button type="button" aria-label="Recargar página" disabled={!pagina.url || ocupado} onclick={() => ejecutar('reload')}><Icono nombre="girando" /></button>
-    <div class="direccion"><input aria-label="Buscar en Internet o introducir dirección" placeholder="Busca en Internet o escribe una dirección…" bind:value={entrada} onfocus={() => editando = true} onblur={() => editando = false} />
-    <button type="submit" disabled={ocupado || !entrada.trim()} aria-label="Buscar o navegar"><Icono nombre="buscar" /></button></div>
+<section class="panel-aplicacion vista-escritorio" aria-busy={ocupado} aria-label="Navegador de Internet">
+  <BarraHerramientas titulo="Navegador" subtitulo={pagina.tabs.length ? `${numeroCR.format(pagina.tabs.length)} ${pagina.tabs.length === 1 ? 'pestaña' : 'pestañas'}` : undefined}>
+  <form class="navegacion" onsubmit={e => { e.preventDefault(); navegar(); }}>
+    <div class="historial">
+      <button class="control-vista icono-vista" type="button" aria-label="Atrás" title="Atrás" disabled={!pagina.url || ocupado} onclick={() => ejecutar('history_back')}><Icono nombre="atras" /></button>
+      <button class="control-vista icono-vista" type="button" aria-label="Adelante" title="Adelante" disabled={!pagina.url || ocupado} onclick={() => ejecutar('history_forward')}><Icono nombre="sig" /></button>
+      <button class="control-vista icono-vista" type="button" aria-label="Recargar página" title="Recargar" disabled={!pagina.url || ocupado} onclick={() => ejecutar('reload')}><Icono nombre="girando" /></button>
+    </div>
+    <div class="direccion">
+      <input aria-label="Dirección o búsqueda" placeholder="Dirección o búsqueda" bind:this={direccion} bind:value={entrada}
+        onfocus={() => editando = true} onblur={() => editando = false} />
+      <button class="control-vista icono-vista" type="submit" disabled={ocupado || !entrada.trim()} aria-label="Ir a la dirección o buscar" title="Ir"><Icono nombre="buscar" /></button>
+    </div>
   </form>
-  {#if error}<div class="error" role="alert">{error}</div>{/if}
-  <div class="pagina" bind:this={visor}>
-    {#if pagina.url}
-      <button class="entrar" onclick={() => ejecutar('focus')}>Enfocar la página</button>
-      {#if !activa}<p>Activa esta ventana para volver a la página.</p>{/if}
-    {:else}<div class="inicio"><Icono nombre="globo" /><h1>Explora Internet</h1><p>Busca información o introduce una dirección arriba.</p></div>{/if}
-  </div>
+  </BarraHerramientas>
+
+  {#if error}
+    <div class="aviso">
+      <span role="alert">{error}</span>
+      {#if reintentar}<button class="control-vista" onclick={() => reintentar?.()}>Reintentar</button>{/if}
+    </div>
+  {/if}
+  {#if ocupado && pagina.url}<p class="estado-escritorio" role="status">Abriendo página…</p>{/if}
+    {#if pagina.tabs.length}
+      <Pestanas tabs={pagina.tabs} {ocupado} limite={12} puedeCrear={!!pagina.url}
+        alAbrir={id => void ejecutar('tab_switch', { id })} alCerrar={id => void ejecutar('tab_close', { id })}
+        alCrear={() => { if (pagina.url) void ejecutar('tab_new', { url: pagina.url }); }} />
+    {/if}
+  <div class="cuerpo" data-momento-contenido>
+    <div class="pagina" bind:this={visor}>
+      {#if pagina.url}
+        <div class="inicio">
+          <button class="control-vista" disabled={!visible} onclick={() => ejecutar('focus')}>Enfocar página</button>
+        </div>
+      {:else if ocupado}
+        <div class="inicio"><CargaEscritorio mensaje="Abriendo página…" /></div>
+      {:else}
+        <div class="inicio">
+          <EstadoVacio icono="globo" titulo="Sin páginas abiertas" detalle="Escribe una dirección o una búsqueda en la barra." />
+          {#if previewApp.activa}
+            <nav aria-label="Prueba local activa">
+              <h3 class="titulo-lista-escritorio">Prueba local activa</h3>
+              <button class="fila-escritorio" title={previewApp.activa.repo}
+                onclick={() => { if (previewApp.activa) void abrirPreview(previewApp.activa.url); }}>
+                <Icono nombre="globo" /><span class="fila-principal">{previewApp.activa.url}</span><small>Abrir en el navegador del sistema</small>
+              </button>
+            </nav>
+          {/if}
+          <nav aria-label="Vistas previas de proyectos" use:navegarFilas>
+            <h3 class="titulo-lista-escritorio">Vistas previas en Diseño</h3>
+            {#if proyectos.cargando && !locales.length}
+              <CargaEscritorio mensaje="Buscando proyectos locales…" />
+            {:else if proyectos.error}
+              <p class="estado-escritorio" role="alert">{locales.length ? 'Sin actualizar. ' : ''}{proyectos.error.mensaje}</p>
+              <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
+            {:else if !locales.length}
+              <p class="estado-escritorio">Los proyectos con una carpeta local aparecen aquí.</p>
+            {/if}
+            {#each locales as proyecto (proyecto.id)}
+              <button class="fila-escritorio" data-fila onclick={() => abrirDiseno(proyecto.id)}>
+                <Icono nombre="codigo" /><span class="fila-principal">{proyecto.nombre}</span><small>Abrir en Diseño</small>
+              </button>
+            {/each}
+          </nav>
+        </div>
+      {/if}
+    </div>
   </div>
 </section>
 
 <style>
-  .internet { display:flex; height:100%; min-height:0; background:var(--panel); border-radius:var(--r-panel); overflow:hidden; }
-  .contenido { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; padding:6px; gap:6px; }
-  button { display:flex; align-items:center; justify-content:center; min-width:36px; min-height:36px; padding:6px; border-radius:var(--r-boton); color:var(--txt2); }
-  button:hover:not(:disabled) { background:var(--hover); }
-  button:disabled { opacity:.45; cursor:default; }
-  form { display:flex; align-items:center; gap:4px; }
-  .direccion { display:flex; align-items:center; flex:1; max-width:48rem; min-width:0; margin-inline:auto; border:1px solid var(--linea2); border-radius:var(--r-boton); background:var(--campo); }
+  .navegacion { display:flex; align-items:center; flex-wrap:wrap; flex:none; gap:6px; max-width:100%; }
+  .historial { display:flex; gap:2px; }
+  .direccion { display:flex; align-items:center; flex:1 1 180px; min-width:0; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
   .direccion:focus-within { outline:2px solid var(--focus-line); outline-offset:1px; }
-  input { flex:1; width:100%; min-width:0; padding:9px 12px; border:0; border-radius:inherit; background:transparent; color:var(--txt); font-size:var(--f-base); }
-  input:focus-visible { outline:none; }
-  .error { color:var(--rojo); font-size:.75rem; overflow-wrap:anywhere; padding:8px; background:var(--rojof); border-radius:8px; }
-  .entrar { margin:auto; }
-  .pagina { display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; background:var(--campo); border-radius:var(--r-panel); }
-  .inicio { margin:auto; padding:32px; text-align:center; color:var(--txt2); max-width:440px; }
-  .inicio :global(.ic) { width:32px; height:32px; color:var(--pri-t); }
-  h1 { color:var(--txt); font-size:1.5rem; }
-  p { font-size:.8125rem; line-height:1.6; }
-  @container ventana (max-width:420px) { form { flex-wrap:wrap; } .direccion { flex-basis:100%; } .inicio { padding:16px; } }
-  @media(pointer:coarse) { form button, .direccion input { min-height:44px; } form button { min-width:44px; } }
+  .direccion input { flex:1; min-width:0; min-height:32px; padding:0 8px; border:0; background:transparent; color:var(--txt); font:inherit; }
+  .direccion input:focus-visible { outline:none; }
+  .aviso { display:flex; align-items:center; gap:8px; padding:6px 12px; color:var(--rojo); font-size:var(--f-sec); overflow-wrap:anywhere; }
+  .cuerpo,.pagina { display:flex; min-width:0; min-height:0; flex:1; }
+  .cuerpo { overflow:hidden; }
+  .pagina { flex-direction:column; overflow:auto; background:var(--campo); }
+  .inicio { display:grid; gap:12px; align-content:start; padding:12px; }
 </style>

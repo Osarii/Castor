@@ -5,7 +5,7 @@
   import { enTauri } from '$lib/util/tauri';
 
   let { mision }: { mision: string } = $props();
-  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   let ultima = $state('');
 
   $effect(() => {

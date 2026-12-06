@@ -1,4 +1,8 @@
 <script lang="ts">
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { onMount } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import BannerFuenteRankings from './BannerFuenteRankings.svelte';
@@ -21,8 +25,17 @@
   } from './rankingsModelo';
   import { servicioRankings } from './rankingsServicio';
   import { esErrorSinConexion } from './rankingsUi';
+  import type { MapaResumenes } from './gruposModelo';
   import type { ContextoInstalacionUi } from './instalacionModelo';
-  let { alIrAGithub, contextoInstalacion }: { alIrAGithub: () => void; contextoInstalacion?: ContextoInstalacionUi } = $props();
+  let {
+    alIrAGithub,
+    contextoInstalacion,
+    resumenes = {},
+  }: {
+    alIrAGithub: () => void;
+    contextoInstalacion?: ContextoInstalacionUi;
+    resumenes?: MapaResumenes;
+  } = $props();
 
   let respuesta = $state<RespuestaEmpresas | null>(null);
   let origen = $state<FiltroOrigenEmpresa>('todas');
@@ -33,6 +46,8 @@
   let error = $state('');
   let sinConexion = $state(false);
 
+  let origenFicha: HTMLButtonElement | undefined;
+  let teclado = $state(true);
   let empresaSlug = $state<string | null>(null);
   let detalleEmpresa = $state<DetalleEmpresaDatos | null>(null);
   let cargandoEmpresa = $state(false);
@@ -98,6 +113,7 @@
     errorEmpresa = '';
     cargandoEmpresa = false;
     cerrarElemento();
+    origenFicha?.focus();
   }
 
   async function abrirElemento(id: string) {
@@ -152,7 +168,7 @@
   );
   const resumenExtra = $derived.by(() => {
     if (!respuesta) return '';
-    return `${respuesta.totalEmpresas.toLocaleString('es')} empresas (${respuesta.totalOficiales.toLocaleString('es')} con oficiales · ${respuesta.totalComunidad.toLocaleString('es')} con comunidad; pueden coincidir)`;
+    return `${respuesta.totalEmpresas.toLocaleString('es-CR')} empresas (${respuesta.totalOficiales.toLocaleString('es-CR')} con oficiales · ${respuesta.totalComunidad.toLocaleString('es-CR')} con comunidad; pueden coincidir)`;
   });
   const falloSinRed = $derived(error !== '' && esErrorSinConexion(error, sinConexion));
 
@@ -175,13 +191,17 @@
 </script>
 
 {#snippet listaEmpresas(items: ResumenEmpresa[])}
-  <ul class="grid-empresas" aria-busy={cargando}>
+  <ul class="rejilla-biblioteca" aria-busy={cargando} use:navegarFilas>
     {#each items as emp (emp.slug)}
       <TarjetaEmpresa
         empresa={emp}
         actualizadoEn={respuesta?.actualizadoEn ?? 0}
         activa={empresaSlug === emp.slug}
-        alSeleccionar={abrirEmpresa}
+        alSeleccionar={(slug, e) => {
+          origenFicha = e.currentTarget as HTMLButtonElement;
+          teclado = e.detail === 0;
+          void abrirEmpresa(slug);
+        }}
       />
     {/each}
   </ul>
@@ -209,7 +229,7 @@
       >
         {filtro.nombre}
         {#if total !== null}
-          <span class="cuenta mono">{total.toLocaleString('es')}</span>
+          <span class="cuenta mono">{total.toLocaleString('es-CR')}</span>
         {/if}
       </button>
     {/each}
@@ -290,7 +310,7 @@
         {#if filtradas.length === 0}
           Sin empresas para los filtros actuales.
         {:else}
-          Mostrando {filtradas.length.toLocaleString('es')} de {respuesta.totalEmpresas.toLocaleString('es')} empresas.
+          Mostrando {filtradas.length.toLocaleString('es-CR')} de {respuesta.totalEmpresas.toLocaleString('es-CR')} empresas.
           Se distingue el contenido oficial del de la comunidad. Una empresa puede incluir ambos.
         {/if}
       </p>
@@ -302,19 +322,14 @@
     <div class="cuerpo" class:con-detalle={empresaSlug !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta">
-            <div class="circ"><Icono nombre="maletin" /></div>
-            <strong>No hay empresas disponibles</strong>
-            <p>La fuente no informó colecciones por empresa en este corte.</p>
-            <button type="button" class="b chico" onclick={() => cargarEmpresas(true)}>Actualizar</button>
-          </div>
+          <Tarjeta><EstadoVacio icono="maletin" titulo="No hay empresas disponibles">
+            <button class="control-vista" onclick={() => cargarEmpresas(true)}>Actualizar</button>
+          </EstadoVacio></Tarjeta>
         {:else if filtradas.length === 0}
-          <div class="vacio tarjeta">
-            <div class="circ"><Icono nombre="buscar" /></div>
-            <strong>No hay empresas que coincidan</strong>
-            <p>Prueba cambiando el texto de búsqueda o el filtro de origen.</p>
-            <button type="button" class="b chico" onclick={limpiarFiltros}>Limpiar filtros</button>
-          </div>
+          <Tarjeta><EstadoVacio icono="buscar" titulo="No hay empresas que coincidan"
+            detalle="Cambia el texto de búsqueda o el filtro de origen.">
+            <button class="control-vista" onclick={limpiarFiltros}>Limpiar filtros</button>
+          </EstadoVacio></Tarjeta>
         {:else if mostrarPorSecciones}
           <div class="grupo-empresas">
             <div class="grupo-cabecera">
@@ -337,6 +352,8 @@
       </div>
 
       {#if empresaSlug !== null}
+        {#key empresaSlug}
+        <InspectorBiblioteca {teclado} enfocar={teclado} alCerrar={elementoId ? cerrarElemento : cerrarEmpresa}>
         {#if elementoId !== null}
           <div class="panel-elemento">
             <button type="button" class="b chico fantasma volver" onclick={cerrarElemento}>
@@ -348,6 +365,7 @@
               cargandoDetalle={cargandoElemento}
               errorDetalle={errorElemento}
               {contextoInstalacion}
+              {resumenes}
               alCerrar={cerrarElemento}
               alReintentarDetalle={() => { if (elementoId) void abrirElemento(elementoId); }}
             />
@@ -359,31 +377,20 @@
             error={errorEmpresa}
             elementoActivoId={elementoId}
             {contextoInstalacion}
+            {resumenes}
             alCerrar={cerrarEmpresa}
             alReintentar={() => { if (empresaSlug) void abrirEmpresa(empresaSlug, true); }}
             alSeleccionarComponente={abrirElemento}
           />
         {/if}
+        </InspectorBiblioteca>
+        {/key}
       {/if}
     </div>
   {/if}
 </section>
 
 <style>
-  .empresas { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
-  h3, p { margin: 0; }
-  .origenes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .controles { display: grid; grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr); gap: 0.65rem; align-items: end; }
-  .controles select { height: 36px; width: 100%; }
-  .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .columna-lista { display: grid; gap: 1rem; min-width: 0; }
-  .grupo-empresas { display: grid; gap: 0.55rem; min-width: 0; }
-  .grupo-cabecera { display: flex; align-items: center; gap: 0.5rem; }
-  .grupo-cabecera h3 { font-size: var(--f-vista); font-weight: 650; }
-  .grid-empresas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.65rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
-  .panel-elemento { display: grid; gap: 0.5rem; min-width: 0; }
-  .volver { justify-self: start; }
-  @container biblioteca (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } }
+  .empresas { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); } h3, p { margin: 0; } .origenes { display: flex; flex-wrap: wrap; gap: 0.4rem; } .controles { display: grid; grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr); gap: 0.65rem; align-items: end; } .controles select { height: 36px; width: 100%; } .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; } .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; } .columna-lista { display: grid; gap: 1rem; min-width: 0; } .grupo-empresas { display: grid; gap: 0.55rem; min-width: 0; } .grupo-cabecera { display: flex; align-items: center; gap: 0.5rem; } .grupo-cabecera h3 { font-size: var(--f-vista); font-weight: 650; } .panel-elemento { display: grid; gap: 0.5rem; min-width: 0; }
+  .volver { justify-self: start; } @container biblioteca (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } }
 </style>

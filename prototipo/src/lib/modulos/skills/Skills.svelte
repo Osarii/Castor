@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import { desde, duraciones } from '$lib/ui/movimiento';
   import './biblioteca.css';
   import { nav, proyectos } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
@@ -15,6 +16,8 @@
   import RankingsBiblioteca from './RankingsBiblioteca.svelte';
   import ReforzadosBiblioteca from './ReforzadosBiblioteca.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
+  import type { MapaResumenes } from './gruposModelo';
+  import { cargarResumenes, resumenesEnMemoria } from './resumenesCarga';
   import {
     resolverProyectoDestino,
     type ContextoInstalacionUi, type ElementoInstalado, type PropuestaInstalacion,
@@ -26,10 +29,27 @@
   import { servicioReforzado } from './reforzadoServicio';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
-  type SeccionPanel = 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github' | 'locales';
+  import PortadaBiblioteca from './PortadaBiblioteca.svelte';
+  type SeccionPanel = 'portada' | 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github' | 'locales';
   const enTauri = esEntornoTauri();
 
-  let seccion = $state<SeccionPanel>('catalogo');
+  let seccion = $state<SeccionPanel>('portada');
+  let resumenes = $state<MapaResumenes>(resumenesEnMemoria());
+  let cuerpoBiblioteca: HTMLElement;
+
+  onMount(() => {
+    let activo = true;
+    void cargarResumenes().then(mapa => {
+      if (activo) resumenes = mapa;
+    });
+    return () => { activo = false; };
+  });
+  let visitadas = $state<SeccionPanel[]>(['catalogo']);
+  $effect(() => {
+    const activa = seccion;
+    untrack(() => { if (!visitadas.includes(activa)) visitadas = [...visitadas, activa]; });
+  });
+  let totalLocales = $state<number>();
   let seleccionManualId = $state<string | null>(null);
 
   let respuestaInstalados = $state<RespuestaInstalados | null>(null);
@@ -105,8 +125,7 @@
       if (actual === turnoReforzados && proyectoActivo?.id === proyectoId) respuestaReforzados = datos;
     } catch (e) {
       if (actual === turnoReforzados) {
-        respuestaReforzados = null;
-        errorReforzados = limpiarErrorBiblioteca(e, 'No se pudo cargar «MCPs y plugins».');
+          errorReforzados = limpiarErrorBiblioteca(e, 'No se pudo cargar «MCPs y plugins».');
       }
     } finally {
       if (actual === turnoReforzados) cargandoReforzados = false;
@@ -225,8 +244,12 @@
     if (proyectoActivo && !respuestaReforzados && !cargandoReforzados) void cargarReforzados(proyectoActivo.id);
   }
 
-  function cambiarSeccion(nueva: SeccionPanel) {
+  function cambiarSeccion(nueva: SeccionPanel, evento: MouseEvent) {
+    if (nueva === seccion) return;
     seccion = nueva;
+    if (evento.detail) void tick().then(() => {
+      if (seccion === nueva && cuerpoBiblioteca?.isConnected) desde(cuerpoBiblioteca, { opacidad: 0 }, { dur: duraciones.control, fundirReducido: true });
+    });
     if (nueva === 'instalados' && proyectoActivo && !respuestaInstalados && !cargandoInstalados) void cargarInstalados(proyectoActivo.id);
     if (nueva === 'reforzados' && proyectoActivo && !respuestaReforzados && !cargandoReforzados) void cargarReforzados(proyectoActivo.id);
   }
@@ -255,76 +278,102 @@
   });
 </script>
 
-<section class="panel-skills" aria-label="Skills y plugins">
+<section class="panel-skills panel-aplicacion vista-escritorio" aria-label="Skills y plugins">
   <CabeceraBiblioteca
     {seccion}
     {listaProyectos}
     {proyectoActivo}
-    totalInstalados={instaladosActuales?.elementos.length ?? 0}
-    totalReforzados={reforzadosActuales?.elementos.length ?? 0}
-    totalReforzadosActivos={reforzadosActuales?.totalActivos ?? 0}
     alCambiarSeccion={cambiarSeccion}
     alSeleccionarProyecto={(id) => { seleccionManualId = id; }}
-  />
+  >
+    {#snippet avisos()}
+      {#if errorInstalacion}
+        <div class="banda" role="alert">
+          <Icono nombre="alerta" />
+          <div class="tx"><strong>No se pudo preparar la revisión</strong><span>{errorInstalacion}</span></div>
+          <button type="button" class="b chico fantasma" onclick={() => { errorInstalacion = ''; }}>Cerrar</button>
+        </div>
+      {/if}
 
-  {#if errorInstalacion}
-    <div class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx"><strong>No se pudo preparar la revisión</strong><span>{errorInstalacion}</span></div>
-      <button type="button" class="b chico fantasma" onclick={() => { errorInstalacion = ''; }}>Cerrar</button>
+      {#if avisoInstalacion}
+        <div class="banda exito" role="status">
+          <Icono nombre="hecho" />
+          <div class="tx"><strong>Biblioteca actualizada</strong><span>{avisoInstalacion}</span></div>
+          <button type="button" class="b chico fantasma" onclick={() => { avisoInstalacion = ''; }}>Cerrar</button>
+        </div>
+      {/if}
+
+    {/snippet}
+    {#snippet portada()}
+      <PortadaBiblioteca {enTauri} instaladas={instaladosActuales?.elementos.length}
+        reforzados={reforzadosActuales?.elementos.length} locales={totalLocales}
+        errorInventario={errorInstalados || errorReforzados}
+        alReintentarInventario={() => { void cargarInstalados(); void cargarReforzados(); }}
+        alCatalogo={e => cambiarSeccion('catalogo', e)} alRankings={e => cambiarSeccion('rankings', e)}
+        contexto={contextoInstalacion} {resumenes}
+        recientes={[...(instaladosActuales?.elementos ?? [])].sort((a, b) => b.actualizadoEn - a.actualizadoEn).slice(0, 6)}
+        alVerInstalado={abrirEnInstalados} />
+    {/snippet}
+    <div class="biblioteca-seccion" bind:this={cuerpoBiblioteca}>
+
+      <SkillsLocalesBiblioteca proyectoId={proyectoActivo?.id ?? null} repo={repoActivo}
+        visible={seccion === 'locales'} {enTauri} bind:totalDetectadas={totalLocales} />
+
+      {#if seccion === 'catalogo' || visitadas.includes('catalogo')}
+        <div hidden={seccion !== 'catalogo'}>
+          <CatalogoBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+        </div>
+      {/if}
+      {#if seccion === 'rankings' || visitadas.includes('rankings')}
+        <div hidden={seccion !== 'rankings'}>
+          <RankingsBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+        </div>
+      {/if}
+      {#if seccion === 'empresas'}
+        <EmpresasBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+      {/if}
+      {#if seccion === 'instalados' || visitadas.includes('instalados')}
+        <div hidden={seccion !== 'instalados'}>
+          <InstaladosBiblioteca
+            proyecto={proyectoActivo}
+            respuesta={instaladosActuales}
+            cargando={cargandoInstalados}
+            error={enTauri ? errorInstalados : 'Abre Quimera de escritorio para leer las instalaciones del proyecto.'}
+            {preparandoId}
+            focoId={focoInstaladoId}
+            alRecargar={() => { void cargarInstalados(); }}
+            alSolicitarActualizacion={(id) => { void solicitarInstalacion(id, true); }}
+            alQuitarElemento={quitarElemento}
+            alIrACatalogo={() => { seccion = 'catalogo'; }}
+            alLimpiarFoco={() => { focoInstaladoId = null; }}
+          />
+        </div>
+      {/if}
+      {#if seccion === 'reforzados' || visitadas.includes('reforzados')}
+        <div hidden={seccion !== 'reforzados'}>
+          <ReforzadosBiblioteca
+            proyecto={proyectoActivo}
+            respuesta={reforzadosActuales}
+            cargando={cargandoReforzados}
+            error={enTauri ? errorReforzados : 'Abre Quimera de escritorio para leer los MCPs y plugins del proyecto.'}
+            preparandoId={preparandoRefId}
+            focoId={focoRefId}
+            alRecargar={() => { void cargarReforzados(); }}
+            alSolicitarActualizacion={(id) => { void solicitarReforzado(id, true); }}
+            alSolicitarActivacion={(el) => { activarObjetivo = el; }}
+            alDesactivar={desactivarReforzado}
+            alQuitarElemento={quitarReforzado}
+            alIrACatalogo={() => { seccion = 'catalogo'; }}
+            alLimpiarFoco={() => { focoRefId = null; }}
+          />
+        </div>
+      {/if}
+      {#if seccion === 'github'}
+        <ExploradorGithub />
+      {/if}
+
     </div>
-  {/if}
-
-  {#if avisoInstalacion}
-    <div class="banda exito" role="status">
-      <Icono nombre="hecho" />
-      <div class="tx"><strong>Biblioteca actualizada</strong><span>{avisoInstalacion}</span></div>
-      <button type="button" class="b chico fantasma" onclick={() => { avisoInstalacion = ''; }}>Cerrar</button>
-    </div>
-  {/if}
-
-  <SkillsLocalesBiblioteca proyectoId={proyectoActivo?.id ?? null} repo={repoActivo}
-    visible={seccion === 'locales'} {enTauri} />
-
-  {#if seccion === 'catalogo'}
-    <CatalogoBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
-  {:else if seccion === 'rankings'}
-    <RankingsBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
-  {:else if seccion === 'empresas'}
-    <EmpresasBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
-  {:else if seccion === 'instalados'}
-    <InstaladosBiblioteca
-      proyecto={proyectoActivo}
-      respuesta={instaladosActuales}
-      cargando={cargandoInstalados}
-      error={errorInstalados}
-      {preparandoId}
-      focoId={focoInstaladoId}
-      alRecargar={() => { void cargarInstalados(); }}
-      alSolicitarActualizacion={(id) => { void solicitarInstalacion(id, true); }}
-      alQuitarElemento={quitarElemento}
-      alIrACatalogo={() => { seccion = 'catalogo'; }}
-      alLimpiarFoco={() => { focoInstaladoId = null; }}
-    />
-  {:else if seccion === 'reforzados'}
-    <ReforzadosBiblioteca
-      proyecto={proyectoActivo}
-      respuesta={reforzadosActuales}
-      cargando={cargandoReforzados}
-      error={errorReforzados}
-      preparandoId={preparandoRefId}
-      focoId={focoRefId}
-      alRecargar={() => { void cargarReforzados(); }}
-      alSolicitarActualizacion={(id) => { void solicitarReforzado(id, true); }}
-      alSolicitarActivacion={(el) => { activarObjetivo = el; }}
-      alDesactivar={desactivarReforzado}
-      alQuitarElemento={quitarReforzado}
-      alIrACatalogo={() => { seccion = 'catalogo'; }}
-      alLimpiarFoco={() => { focoRefId = null; }}
-    />
-  {:else if seccion === 'github'}
-    <ExploradorGithub />
-  {/if}
+  </CabeceraBiblioteca>
 
   {#if propuestaActiva}
     <ModalAprobacionInstalacion propuesta={propuestaActiva} alAprobar={alAprobarInstalacion} alCancelar={() => { propuestaActiva = null; }} />

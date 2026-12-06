@@ -1,11 +1,14 @@
 <script lang="ts">
   import DetalleReporte from './DetalleReporte.svelte';
-  import { abrirPanel } from '$lib/shell/escritorio.svelte';
+  import { irSeccion } from '$lib/estado/navegacion.svelte';
   import "./escucha.css";
   import { onMount } from 'svelte';
 
   import { abrirTrabajo, cargarTrabajos, trabajos } from '$lib/estado/trabajos.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
   import ModalAuditoria from './ModalAuditoria.svelte';
   import FiltrosReportes from './FiltrosReportes.svelte';
   import BandejaReportes from './BandejaReportes.svelte';
@@ -13,7 +16,7 @@
   import ModalNuevoReporte from './ModalNuevoReporte.svelte';
   import ModalSeguimiento from './ModalSeguimiento.svelte';
   import {
-    descargarArchivo,
+    descargarArchivo, ETIQUETAS_ESTADO,
     parsearComprobante,
     servicioEscucha,
     type AdjuntoEscucha,
@@ -32,6 +35,10 @@
   // Estados principales de la vista
   let reportes = $state<ReporteEscucha[]>([]);
   let cargando = $state(true);
+  let errorCarga = $state('');
+  let cargado = $state(false);
+  let conPuntero = $state(false);
+  const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
   let errorGeneral = $state<string | null>(null);
   let avisoExito = $state<string | null>(null);
   let ocupado = $state(false);
@@ -106,6 +113,7 @@
 
   // Lista filtrada reactiva
   const reportesFiltrados = $derived(filtrarReportes(reportes, { consulta, estado: filtroEstado, tipo: filtroTipo, prioridad: filtroPrioridad }));
+  const mutando = $derived(guardandoSeguimiento || guardandoFiber || creandoTrabajo || ocupado);
 
   // Carga inicial
   onMount(() => {
@@ -114,26 +122,41 @@
 
   async function cargarLista() {
     cargando = true;
-    errorGeneral = null;
     try {
-      reportes = await servicioEscucha.listarReportes();
-      if (reportes.length > 0 && !seleccionadoId) {
-        seleccionarReporte(reportes[0]);
+      const lista = await servicioEscucha.listarReportes();
+      if (cambiosPendientes && seleccionado && !lista.some(r => r.id === seleccionadoId)) {
+        errorCarga = 'El reporte abierto ya no está en la bandeja. Se conservan los cambios sin guardar.';
+        return;
       }
+      const anterior = seleccionadoId;
+      const conservarEdicion = cambiosPendientes;
+      reportes = lista;
+      const actual = lista.find(r => r.id === anterior) ?? lista[0];
+      if (!conservarEdicion && actual) aplicarSeleccion(actual, false);
+      if (!actual) seleccionadoId = null;
+      errorCarga = '';
+      cargado = true;
     } catch (err) {
-      errorGeneral = err instanceof Error ? err.message : 'No se pudieron cargar los reportes.';
+      errorCarga = err instanceof Error ? err.message : 'No se pudieron cargar los reportes.';
     } finally {
       cargando = false;
     }
   }
 
-  function seleccionarReporte(r: ReporteEscucha) {
+  function seleccionarReporte(r: ReporteEscucha, puntero = false) {
+    if (mutando) return;
+    if (seleccionadoId === r.id && cambiosPendientes) return;
     if (cambiosPendientes) {
       const confirmar = window.confirm(
         'Tienes cambios sin guardar en el reporte actual. ¿Deseas descartarlos?',
       );
       if (!confirmar) return;
     }
+    aplicarSeleccion(r, puntero);
+  }
+
+  function aplicarSeleccion(r: ReporteEscucha, puntero: boolean) {
+    conPuntero = puntero;
     seleccionadoId = r.id;
     estadoEditado = r.status;
     prioridadEditada = r.priority;
@@ -146,7 +169,7 @@
     } else {
       const pasos = r.steps ? `\n\nPasos para reproducir:\n${r.steps}` : '';
       objetivoFiber = `${r.title}\n\n${r.description}${pasos}`.slice(0, 1200);
-      criteriosFiber = r.expected || 'El software funciona correctamente según el comportamiento esperado.';
+      criteriosFiber = r.expected ?? '';
     }
 
     avisoExito = null;
@@ -282,7 +305,7 @@
 
   function irAlTrabajoCreado() {
     if (!seleccionado?.trabajo_id) return;
-    abrirPanel('trabajos');
+    irSeccion('trabajos');
     abrirTrabajo(seleccionado.trabajo_id);
   }
 
@@ -435,18 +458,16 @@
       segCargando = false;
     }
   }
+  import { numeroCR } from '$lib/shell/navegacionModelo';
 </script>
 
 <div class="escucha-ambito">
-<div class="escucha-modulo tablero">
-  <!-- Cabecera principal -->
-  <header class="barra-vista escucha-cab">
-    <h1>Reportes</h1>
-    <span class="sub">Errores, ideas y experiencias que llegan del portal público</span>
-    <div class="acciones">
+<section class="panel-aplicacion vista-escritorio" aria-label="Reportes">
+  <BarraHerramientas titulo="Reportes" subtitulo={cargado ? `${numeroCR.format(reportes.length)} reportes · ${numeroCR.format(reportes.filter(r => r.status === 'nuevo').length)} nuevos` : undefined}>
+      <button class="control-vista" onclick={cargarLista} disabled={cargando || mutando || nuevoEnviando}><Icono nombre="girando" />{errorCarga ? 'Reintentar' : 'Actualizar'}</button>
       <button
         type="button"
-        class="b"
+        class="control-vista"
         onclick={() => {
           modalSeguimiento = true;
           segResultado = null;
@@ -457,7 +478,8 @@
       </button>
       <button
         type="button"
-        class="b primario"
+        class="control-vista primaria-vista"
+        use:relleno
         onclick={() => {
           modalNuevo = true;
           nuevoError = null;
@@ -465,8 +487,11 @@
       >
         <Icono nombre="mas" />Nuevo reporte
       </button>
-    </div>
-  </header>
+  </BarraHerramientas>
+
+
+
+  {#if errorCarga}<p class="estado-escritorio" role="alert">{errorCarga}{cargado ? ' · Sin actualizar' : ''}</p>{/if}
 
   {#if avisoExito}
     <div class="alerta exito" role="status">
@@ -487,25 +512,25 @@
   <!-- Barra de búsqueda y filtros -->
   <FiltrosReportes bind:consulta bind:filtroEstado bind:filtroTipo bind:filtroPrioridad total={reportes.length} {limpiarFiltros} />
 
-  <!-- Contenedor Maestro-Detalle -->
-  <div class="panel-maestro-detalle">
-    <!-- Columna Izquierda: Bandeja de reportes -->
-    <BandejaReportes {reportes} {reportesFiltrados} {cargando} {seleccionadoId} {seleccionarReporte} {limpiarFiltros} />
+  <div class="division-escritorio" data-momento-contenido>
+    <BandejaReportes {reportes} {reportesFiltrados} {cargando} {cargado} {mutando} {seleccionadoId} {seleccionarReporte} {limpiarFiltros} />
 
-    <!-- Columna Derecha: Detalle del reporte seleccionado -->
-    <main class="col-detalle">
+    <div class="inspector-escritorio">
       {#if !seleccionado}
-        <div class="estado-vacio grande">
-          <Icono nombre="onda" />
-          <h2>Selecciona un reporte</h2>
-          <p>Elige un reporte de la bandeja para revisar detalles, actualizar clasificación y preparar la misión para Fiber.</p>
-        </div>
+        {#if cargado && !reportes.length && !errorCarga}
+          <EstadoVacio icono="onda" titulo="Todavía no hay reportes"
+            detalle="Un reporte se genera cuando alguien envía un error, una idea o una experiencia desde el portal de Escucha. Usa Nuevo reporte para registrar una solicitud que recibiste por otro medio." />
+        {/if}
       {:else}
-<DetalleReporte {seleccionado} bind:estadoEditado bind:prioridadEditada bind:notasEditadas bind:objetivoFiber bind:criteriosFiber {cambiosPendientes} {guardandoSeguimiento} {guardandoFiber} {creandoTrabajo} {ocupado} {guardarSeguimiento} {guardarPropuestaFiber} {exportarJsonFiber} {transferirATrabajoFiber} {irAlTrabajoCreado} {rotarClave} {verAuditoria} />
+        {#key seleccionado.id}
+          <div in:alternarMovimiento={fundido}>
+            <DetalleReporte {seleccionado} bind:estadoEditado bind:prioridadEditada bind:notasEditadas bind:objetivoFiber bind:criteriosFiber {cambiosPendientes} {guardandoSeguimiento} {guardandoFiber} {creandoTrabajo} {ocupado} {guardarSeguimiento} {guardarPropuestaFiber} {exportarJsonFiber} {transferirATrabajoFiber} {irAlTrabajoCreado} {rotarClave} {verAuditoria} />
+          </div>
+        {/key}
       {/if}
-    </main>
+    </div>
   </div>
-</div>
+</section>
 
 {#if pestanaAuditoria}
   <ModalAuditoria {auditoria} {cargandoAuditoria} alCerrar={() => (pestanaAuditoria = false)} />

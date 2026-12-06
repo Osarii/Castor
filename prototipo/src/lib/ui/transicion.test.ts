@@ -11,7 +11,7 @@ test('el modal abre en la capa nativa y se cierra al desmontarse', () => {
 });
 
 const fuente = await Bun.file(new URL('./transicion.ts', import.meta.url)).text();
-const codigo = new Bun.Transpiler({ loader: 'ts' }).transformSync(fuente.replaceAll('export function', 'function'));
+const codigo = new Bun.Transpiler({ loader: 'ts' }).transformSync(fuente.replace(/^import .*\n/m, '').replaceAll('export function', 'function'));
 
 function detalles(popover: boolean) {
   const escuchas = new Map<string, (evento: object) => void>();
@@ -24,11 +24,12 @@ function detalles(popover: boolean) {
     constructor(private selector: string) {}
     closest(selector: string) { return selector.split(',').includes(this.selector) ? this : null; }
     focus() { focos++; }
+    querySelector() { return null; }
   }
   const resumen = new Elemento('summary'), contenido = new Elemento('button'), exterior = new Elemento('div');
   const nodo = { ...eventos, open: false, querySelector: () => resumen, contains: (el: Elemento) => el === contenido };
-  const crear = new Function('window', 'Node', 'Element', 'document', `${codigo}; return plegable;`);
-  const accion = crear(eventos, Elemento, Elemento, { activeElement: contenido })(nodo, { popover });
+  const crear = new Function('window', 'Node', 'Element', 'HTMLElement', 'document', 'getComputedStyle', 'puedeAnimar', `${codigo}; return plegable;`);
+  const accion = crear(eventos, Elemento, Elemento, Elemento, { activeElement: contenido }, () => ({ listStyleType: 'none' }), () => false)(nodo, { popover });
   return { nodo, resumen, contenido, exterior, accion, escuchas, focos: () => focos };
 }
 

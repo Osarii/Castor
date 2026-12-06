@@ -1,6 +1,7 @@
 import { validarNuevoObjetivo, type NuevoObjetivoInput, type ObjetivoPersistente } from '$lib/servicios/objetivos';
 import { auditorIndependiente, type Agente } from '$lib/util/rolesAgentes';
 import type { CuentaCuota } from '$lib/modulos/cuotas/modelo';
+export { faltaParaPlanificar } from './coordinadorVistaModelo';
 
 export type ContextoCoordinador = {
   proyecto_id: string; repo: string; base_commit: string;

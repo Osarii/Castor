@@ -240,7 +240,6 @@
   .btn-enviar {
     background: var(--pri);
     color: var(--sobre-pri);
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
   }
   .btn-enviar:disabled { opacity: 0.45; cursor: not-allowed; }
   .aviso-voz {

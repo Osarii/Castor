@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caja, alternarMovimiento, velo } from '$lib/ui/movimiento';
   import Portal from '$lib/ui/Portal.svelte';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { normalizarErrorServidor } from '$lib/estado/servidor';
@@ -54,9 +55,9 @@
 
 {#if abierto}
 <Portal>
-  <div class="modal-fondo" role="presentation" onclick={cerrar}></div>
+  <div class="modal-fondo" transition:alternarMovimiento|global={velo} role="presentation" onclick={cerrar}></div>
   <div
-    class="modal-caja"
+    class="modal-caja" transition:alternarMovimiento|global={caja}
  role="dialog"
     tabindex="-1"
     aria-modal="true"
@@ -160,7 +161,7 @@
     position: fixed;
     left: 50%;
     top: 50%;
-    transform: translate(-50%, -50%);
+    translate: -50% -50%;
     z-index: 51;
     width: min(480px, calc(100vw - 32px));
     padding: 24px;

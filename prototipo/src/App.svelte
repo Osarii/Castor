@@ -2,15 +2,15 @@
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount, untrack } from 'svelte';
-  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, retroceder, irSeccion } from '$lib/estado';
-  import { enEntradaInicial, navegacionPrincipal } from '$lib/estado/navegacion.svelte';
+  import { pulsacionPrimaria } from '$lib/ui/movimiento';
+  onMount(() => pulsacionPrimaria(document));
+  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, retroceder, irSeccion } from '$lib/estado';
   import { supabase } from '$lib/supabase';
   import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio, invalidarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
   import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
   import { datosCorreo } from '$lib/estado/correo';
-  import { escritorio, mostrarPrincipal } from '$lib/shell/escritorio.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
-  import Ventana from './lib/shell/Ventana.svelte';
+  import Principal from '$lib/shell/Principal.svelte';
   import Paleta from '$lib/shell/Paleta.svelte';
   import Recorrido from '$lib/shell/Recorrido.svelte';
   import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
@@ -30,8 +30,6 @@
         window.location.hash.includes('reportar') ||
         window.location.hash.includes('seguimiento')),
   );
-  // Solo en la compilación de diagnóstico (VITE_DIAG=1); en la normal no se incluye.
-  const diag = import.meta.env.VITE_DIAG === '1';
   // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
   const enTauri = esEntornoTauri();
 
@@ -52,11 +50,6 @@
           if (!vigente || authFde.usuario !== usuario) return;
           await cargarTareas();
           if (!vigente || authFde.usuario !== usuario) return;
-          // La carga inicial puede terminar después de que el usuario ya regresó a Proyectos.
-          if (escritorio.activa === 'principal' && enEntradaInicial(navegacionPrincipal)) {
-            const primera = tareasVisibles().find(t => t.estado === 'necesita');
-            if (primera) navegacionPrincipal.irProyecto(primera.proyecto.id);
-          }
         })();
         void cargarReuniones();
       }
@@ -71,7 +64,7 @@
     return () => clearTimeout(espera);
   });
 
-  sondearVisible(cargarTareas, 5000, () => !!authFde.usuario && [...escritorio.trabajos, ...escritorio.paneles].some(v => !v.minimizada), false);
+  sondearVisible(cargarTareas, 5000, () => !!authFde.usuario, false);
 
   $effect(() => {
     void authFde.usuario?.id;
@@ -135,27 +128,25 @@
     <LoginFdeEscritorio abrirPortal={() => { verPortalPublico = true; }} />
   </main>
 {:else}
-  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <a class="saltar" href="#seccion-activa">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Ventana />
+    <Principal />
     <div class="avisos-flotantes">
       {#if enTauri}
         {#await import('$lib/modulos/automatizaciones/AvisoAutomatizaciones.svelte') then modulo}<modulo.default />{/await}
       {/if}
-      <AvisoCorreo integrado abrir={() => { mostrarPrincipal(); irSeccion('ajustes'); }} />
+      <AvisoCorreo integrado abrir={() => irSeccion('ajustes')} />
       {#if enTauri}<Actualizacion />{/if}
     </div>
     <Paleta />
     <Recorrido />
   </div>
 {/if}
-{#if diag}{#await import('$lib/diag/Diagnostico.svelte') then modulo}<modulo.default />{/await}{/if}
 
 <style>
-  .avisos-flotantes{position:fixed;right:1rem;bottom:calc(var(--borde-barra-inferior,72px) + 3.5rem);max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 4rem);overflow:auto;width:min(360px,calc(100vw - 2rem));z-index:50;display:grid;gap:.75rem}
-  .app-shell:has(:global(.entrada-asistente [aria-expanded='true'])) .avisos-flotantes{display:none}
-  :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
-  :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
+  .app-shell { display:flex; height:100dvh; overflow:hidden; }
+  @media (max-width:720px) { .saltar { left:16px; } }
+  .avisos-flotantes{position:fixed;right:1rem;bottom:1rem;max-height:calc(100dvh - 5rem);overflow:auto;width:min(360px,calc(100vw - 2rem));z-index:50;display:grid;gap:.75rem}
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--focus-line);outline-offset:2px}
   .puerta {
     position: fixed;
@@ -164,7 +155,7 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    background: radial-gradient(ellipse at 10% 5%,var(--halo-escritorio),transparent 60%),var(--escritorio);
+    background: var(--escritorio);
   }
   .puerta-tema {
     position: fixed;
@@ -197,7 +188,6 @@
     font-size: 0.75rem;
   }
   .puerta-login { padding:0; display:block; }
-  @media(max-width: 720px) { :global(.app-content){padding:14px}:global(.app-main){height:100%}.saltar { left: 16px; } }
   .puerta-escucha-publico {
     display: block;
     padding: 24px 16px;

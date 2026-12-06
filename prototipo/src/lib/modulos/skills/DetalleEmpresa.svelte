@@ -1,12 +1,9 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
-  import {
-    insigniaSeguridad,
-    nombreTipoSingular,
-    type ResumenElemento,
-  } from './catalogoModelo';
+  import TarjetaCatalogo from './TarjetaCatalogo.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
+  import { resumenDe, type MapaResumenes } from './gruposModelo';
   import type { ContextoInstalacionUi } from './instalacionModelo';
   import {
     formatearFechaDato,
@@ -27,6 +24,7 @@
     error = '',
     elementoActivoId = null,
     contextoInstalacion,
+    resumenes = {},
     alCerrar,
     alReintentar,
     alSeleccionarComponente,
@@ -36,6 +34,7 @@
     error?: string;
     elementoActivoId?: string | null;
     contextoInstalacion?: ContextoInstalacionUi;
+    resumenes?: MapaResumenes;
     alCerrar: () => void;
     alReintentar: () => void;
     alSeleccionarComponente: (id: string) => void;
@@ -66,20 +65,10 @@
     return u && u.startsWith('https://') ? u : null;
   });
 
-  function textoSeguridadComponente(comp: ResumenElemento) {
-    return insigniaSeguridad(comp.skillspector);
-  }
-
-  function estadoInstalacionComponente(id: string): { etiqueta: string; clase: string } | null {
-    if (contextoInstalacion?.instaladosPorId[id]) {
-      return { etiqueta: 'Instalado', clase: 'trabajando' };
-    }
+  function estadoInstalacionComponente(id: string): 'instalado' | 'activo' | 'apagado' | null {
+    if (contextoInstalacion?.instaladosPorId[id]) return 'instalado';
     const ref = contextoInstalacion?.reforzado?.reforzadosPorId[id];
-    if (ref) {
-      return ref.activo
-        ? { etiqueta: 'Activo', clase: 'trabajando' }
-        : { etiqueta: 'Apagado', clase: 'necesita' };
-    }
+    if (ref) return ref.activo ? 'activo' : 'apagado';
     return null;
   }
 
@@ -236,32 +225,16 @@
       {#if empresa.estadoComponentes !== 'no_disponibles' && detalle.componentes.length > 0}
         <ul class="lista-componentes">
           {#each detalle.componentes as comp (comp.id)}
-            {@const seg = textoSeguridadComponente(comp)}
-            {@const estadoProy = estadoInstalacionComponente(comp.id)}
-            <li>
-              <button
-                type="button"
-                class="item-comp tarjeta-interactiva"
-                class:activo={elementoActivoId === comp.id}
-                aria-current={elementoActivoId === comp.id ? 'true' : undefined}
-                onclick={() => alSeleccionarComponente(comp.id)}
-              >
-                <div class="item-comp-top">
-                  <strong>{comp.name}</strong>
-                  <div class="etiquetas">
-                    {#if estadoProy}
-                      <span class={`pil ${estadoProy.clase}`}>{estadoProy.etiqueta}</span>
-                    {/if}
-                    <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
-                  </div>
-                </div>
-                <div class="item-comp-meta">
-                  <span>{nombreTipoSingular(comp.tipo)}</span>
-                  <span>{comp.category}</span>
-                  <span class="mono">{formatearNumero(comp.downloads)} descargas</span>
-                </div>
-              </button>
-            </li>
+            <TarjetaCatalogo
+              nombre={comp.name}
+              tipo={comp.tipo}
+              resumen={resumenDe(comp, resumenes)}
+              skillspector={comp.skillspector}
+              descargas={comp.downloads}
+              estadoProyecto={estadoInstalacionComponente(comp.id)}
+              activo={elementoActivoId === comp.id}
+              alAbrir={() => alSeleccionarComponente(comp.id)}
+            />
           {/each}
         </ul>
       {/if}
@@ -310,13 +283,6 @@
   .enlaces { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .comp-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem; }
   .lista-componentes { display: grid; gap: 0.45rem; list-style: none; padding: 0; min-width: 0; }
-  .item-comp {
-    display: grid; gap: 0.3rem; width: 100%; padding: 0.65rem 0.75rem; text-align: left;
-    border-radius: var(--r-sm); border: 1px solid var(--linea); background: var(--campo); color: var(--txt);
-  }
-  .item-comp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
-  .item-comp-top strong { font-size: var(--f-base); font-weight: 650; overflow-wrap: anywhere; }
-  .item-comp-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.7rem; font-size: var(--f-etiqueta); color: var(--txt3); }
   .no-resueltos { font-size: var(--f-sec); color: var(--txt2); }
   .no-resueltos summary { color: var(--txt3); font-weight: 550; }
   .no-resueltos ul { padding-left: 1.1rem; margin-top: 0.35rem; display: grid; gap: 0.2rem; max-height: 8rem; overflow: auto; }

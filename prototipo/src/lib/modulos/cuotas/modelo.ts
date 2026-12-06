@@ -17,8 +17,8 @@ export function presentarVentana(ventana?: Ventana | null, ahora = Date.now()) {
     usado: valido ? usado : null,
     restante: valido ? 100 - usado : null,
     duracion: typeof minutos === 'number' && Number.isFinite(minutos) && minutos > 0
-      ? `${minutos.toLocaleString('es')} min` : 'Sin dato',
-    reinicio: reinicio ? reinicio.toLocaleString('es') : 'Sin dato',
+      ? `${minutos.toLocaleString('es-CR')} min` : 'Sin dato',
+    reinicio: reinicio ? reinicio.toLocaleString('es-CR') : 'Sin dato',
     reinicioPasado: reinicio !== null && reinicio.getTime() <= ahora
   };
 }
@@ -37,7 +37,7 @@ export const nombres: Record<Proveedor, string> = { codex: 'Codex', claude: 'Cla
 export function fechaLectura(lectura?: Lectura | null) {
   const fecha = lectura?.recibidoEn;
   return typeof fecha === 'number' && Number.isFinite(fecha) && fecha >= 0 && Number.isFinite(new Date(fecha).getTime())
-    ? new Date(fecha).toLocaleString('es') : '—';
+    ? new Date(fecha).toLocaleString('es-CR') : '—';
 }
 
 export function ventanas(lectura?: Lectura | null, ahora = Date.now()) {

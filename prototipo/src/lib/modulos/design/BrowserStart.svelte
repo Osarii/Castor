@@ -31,7 +31,7 @@
   sondearVisible(() => { now = new Date(); }, 30_000);
   const recent = $derived([...new Set(history)].slice(-6).reverse());
   const format = (value: number | undefined) =>
-    value === undefined ? "—" : value.toLocaleString("es");
+    value === undefined ? "—" : value.toLocaleString("es-CR");
   function label(raw: string) {
     try {
       const u = new URL(raw);
@@ -53,8 +53,8 @@
   <div class="center">
     <h2>Un espacio para explorar.<br /><em>Y construir.</em></h2>
     <div class="clock">
-      <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>
-      <span>{new Intl.DateTimeFormat("es", {weekday: "long", day: "numeric", month: "long"}).format(now)}</span>
+      <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es-CR", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>
+      <span>{new Intl.DateTimeFormat("es-CR", {weekday: "long", day: "numeric", month: "long"}).format(now)}</span>
     </div>
     <form onsubmit={(event) => {
       event.preventDefault();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { untrack } from 'svelte';
   import { modalNativo } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
@@ -112,7 +113,7 @@
 
 <dialog
   class="modal-aprobacion modal-biblioteca tarjeta"
-  use:modalNativo
+  use:modalNativo transition:alternarMovimiento|global={caja}
   aria-modal="true"
   aria-labelledby="titulo-aprobacion-l3"
   oncancel={alCancelarDialogo}

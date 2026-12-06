@@ -1,164 +1,54 @@
 <script lang="ts">
-  // El envío que consume cuota requiere pulsar el botón Continuar.
+  import { tick } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import MensajesEnCola from './MensajesEnCola.svelte';
+  import { relleno } from '$lib/ui/movimiento';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import Confirmacion, { type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
 
-  let {
-    deshabilitado = false,
-    enviando = false,
-    placeholder = 'Escribe qué quieres construir o consultar (ej. «crm para tienda de empanadas», «estado»)...',
-    mostrarSugerencias = false,
-    borrador = $bindable(''),
-    onEnviar,
-  }: {
-    deshabilitado?: boolean;
+  let { objetivoId, enviando = false, borrador = $bindable(''), onEnviar, comentariosPasados }: {
+    objetivoId: string | null;
     enviando?: boolean;
-    placeholder?: string;
-    mostrarSugerencias?: boolean;
     borrador?: string;
     onEnviar: (borrador: string) => Promise<boolean>;
+    comentariosPasados?: MarcaConfirmacion;
   } = $props();
 
-  const entradaId = $props.id();
   let area: HTMLTextAreaElement | undefined = $state();
-
-
-  const sugerencias = [
-    'crm para tienda de empanadas',
-    'estado',
-    'informe',
-    'ayuda',
-  ];
+  $effect(() => {
+    void borrador;
+    if (!area) return;
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight}px`;
+  });
 
   async function enviar() {
     const limpio = borrador.trim();
-    if (!limpio || deshabilitado || enviando) return;
-    if (await onEnviar(limpio)) borrador = '';
-    requestAnimationFrame(() => area?.focus());
-  }
-
-  function aplicarSugerencia(s: string) {
-    borrador = s;
-    requestAnimationFrame(() => area?.focus());
+    if (!limpio || enviando) return;
+    if (await onEnviar(limpio) && borrador.trim() === limpio) borrador = '';
+    await tick();
+    if (!area?.disabled) area?.focus();
   }
 </script>
 
-<div class="compositor">
-  {#if mostrarSugerencias && !deshabilitado}
-    <div class="sugerencias" aria-label="Ejemplos rápidos">
-      {#each sugerencias as s (s)}
-        <button type="button" class="chip" onclick={() => aplicarSugerencia(s)}>
-          {s}
-        </button>
-      {/each}
-    </div>
-  {/if}
-
-  <form
-    class="caja"
-    onsubmit={(e) => {
-      e.preventDefault();
-      void enviar();
-    }}
-  >
-    <div class="compositor-titulo"><Icono nombre="chat" /><span>Mensaje a Quimera</span></div>
-    <label class="sr-only" for={entradaId}>Mensaje para el orquestador</label>
-    <textarea
-      id={entradaId}
-      bind:this={area}
-      bind:value={borrador}
-      rows="2"
-      disabled={deshabilitado || enviando}
-      {placeholder}
-    ></textarea>
-    <div class="acciones">
-      <span class="ayuda-teclado mono">Continuar consulta al agente y consume cuota.</span>
-      <button
-        type="submit"
-        class="b primario"
-        disabled={deshabilitado || enviando || !borrador.trim()}
-        aria-label="Continuar y enviar mensaje al agente"
-      >
-        {#if enviando}
-          <Icono nombre="girando" clase="gira" />
-          Procesando…
-        {:else}
-          <Icono nombre="enviar" />
-          Continuar
-        {/if}
-      </button>
-    </div>
+<div class="isla">
+  <MensajesEnCola {objetivoId} />
+  <form aria-label="Enviar mensaje" onsubmit={(e) => { e.preventDefault(); void enviar(); }}>
+    <textarea aria-label="Mensaje para Quimera" placeholder="Mensaje para Quimera"
+      bind:this={area} bind:value={borrador} rows="1" disabled={enviando}></textarea>
+    {#if comentariosPasados}{#key comentariosPasados}<Confirmacion marca={comentariosPasados} mensaje="Comentarios añadidos al borrador" />{/key}{/if}
+    <button type="submit" class="control-vista icono-vista primaria-vista" use:relleno
+      title="Enviar consulta al agente y usar cuota." aria-label={enviando ? 'Enviando mensaje' : 'Enviar mensaje'}
+      disabled={enviando || !borrador.trim()}>
+      <EtiquetaRodante>{#if enviando}<Icono nombre="girando" clase="gira" />{:else}<Icono nombre="enviar" />{/if}</EtiquetaRodante>
+    </button>
   </form>
 </div>
 
 <style>
-  .compositor-titulo { display:flex; align-items:center; gap:7px; font-size:.75rem; font-weight:600; color:var(--txt2); }
-  .compositor-titulo :global(.ic) { width:15px; height:15px; color:var(--pri-t); }
-  .acciones .b { border-radius:999px; flex-shrink:0; }
-  .ayuda-teclado { font-size:.625rem; line-height:1.5; }
-  @container ventana (max-width:480px) { .acciones { flex-wrap:wrap; } .acciones .b { margin-left:auto; } }
-  .compositor {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .sugerencias {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .chip {
-    padding: 5px 10px;
-    border-radius: 8px;
-    background: var(--panel);
-    box-shadow: inset 0 0 0 1px var(--linea);
-    color: var(--txt2);
-    font-size: 0.75rem;
-  }
-  .chip:hover {
-    background: var(--linea2);
-    color: var(--txt);
-  }
-  .caja {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 14px 16px;
-    border-radius: var(--r-md);
-    background: var(--campo);
-    border: 1px solid var(--linea2);
-    box-shadow: none;
-  }
-  .caja textarea {
-    width: 100%;
-    border: 0;
-    background: transparent;
-    resize: none;
-    color: var(--txt);
-    font: inherit;
-    line-height: 1.45;
-    outline: none;
-  }
-  .caja textarea:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-  .acciones {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .ayuda-teclado {
-    color: var(--txt3);
-  }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
-  .caja:focus-within { outline: 2px solid var(--pri-t); outline-offset: 2px; }
-  .caja textarea { min-height: 68px; }
+  .isla { flex:none; display:flex; align-items:flex-end; gap:6px; margin-block:0 10px; padding:5px 6px; border:1px solid var(--linea2); border-radius:var(--r-md); background:var(--campo); }
+  .isla:focus-within { border-color:var(--focus-line); }
+  form { flex:1; display:flex; align-items:flex-end; min-width:0; gap:6px; }
+  textarea { display:block; flex:1; min-width:0; min-height:32px; max-height:28vh; padding:6px; border:0; border-radius:var(--r-sm); background:transparent; color:var(--txt); font:inherit; line-height:1.5; resize:none; }
+  button { border-radius:50%; }
 </style>

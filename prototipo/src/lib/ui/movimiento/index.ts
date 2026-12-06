@@ -1,0 +1,12 @@
+export * from './curvas';
+export { a, cancelar, desde, desdeRelativo, duraciones, grupo, type Movimiento, type Opciones, type Vars } from './motor';
+export { linea } from './linea';
+export { flip, desdeRectangulo, haciaRectangulo } from './flip';
+export * from './svelte';
+export { segmentado } from './segmentado';
+export { progreso, pulsacionPrimaria, rebotarConfirmacion, relleno } from './detalles';
+export { entradaLateral, momento, momentoSalida, salirMomento } from './momento';
+export { contar } from './cifra';
+export { fotogramas, giroContinuo } from './motor';
+export { porCuadro, prepararArrastre } from './cuadro';
+export { desplegarAcordeon } from './acordeon';

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { progreso } from '$lib/ui/movimiento';
+  import { esBinario } from '../proyecto/diffModelo';
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { getContext, tick, untrack } from 'svelte';
@@ -7,37 +9,40 @@
   import { adjuntarCapturaFase, etiquetaEstadoTarea, leerFase, servicioObjetivos, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import { comparable } from '$lib/modulos/design/service';
-  import { duracionCorrida, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
+  import { duracionCorrida, duracionLegible, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import AccionesFase, { confirmarCancelacionFase } from './AccionesFase.svelte';
   import { extractoConsigna, type EjecutarAccionFase, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
   import { alcanceTarea } from './alcance';
-  import { faseAbiertaInicial, resumirFases, textoProgreso } from './resumenFases';
+  import { faseAbiertaInicial, resumirFases } from './resumenFases';
   import { cargarTareas } from '$lib/estado/tareas.svelte';
 
-  let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, gestion, ejecutarAccion, resultado }: {
+  let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, gestion, ejecutarAccion, resultado, decisionCompartida, avances = new Map<string, number>() }: {
     objetivo: ObjetivoPersistente;
     avisos?: string[];
     ocupado?: boolean;
     seguirNavegacion?: boolean;
     gestion?: GestionFase;
     ejecutarAccion?: EjecutarAccionFase;
+    decisionCompartida?: string;
     resultado?: ResultadoAccion & { fase: string };
+    avances?: Map<string, number>;
   } = $props();
-  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   let seccion: HTMLElement;
   let abierta = $state<string | null>(null);
   let inicializada = false;
   let vistas = $state<Record<string, VistaEvidenciaFase>>({});
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
-  let actividadSolicitada = $state<string | null>(null);
+  const paneles = ['Actividad', 'Cambios', 'Consigna', 'Uso', 'Evidencia'] as const;
+  let panel = $state<(typeof paneles)[number]>('Actividad');
+  let corridaSolicitada = $state<string | null>(null);
   let actividad: HTMLElement | undefined = $state();
   let ejecutando = $state(false);
   let resultadoLocal = $state<typeof resultado>();
   const proyecto = $derived(nav.proyecto ?? '');
   const resumen = $derived(resumirFases(objetivo));
-  const progreso = $derived(textoProgreso(resumen, objetivo.tareas.length));
 
   $effect(() => {
     if (!visible()) return;
@@ -50,7 +55,7 @@
       });
     } else if (!inicializada && resumen.fases.length) {
       inicializada = true;
-      const primera = faseAbiertaInicial(resumen);
+      const primera = decisionCompartida ?? resumen.fases.find(fase => fase.categoria === 'enCurso')?.id ?? faseAbiertaInicial(resumen);
       if (primera) untrack(() => void abrir(primera, true));
     }
   });
@@ -66,7 +71,8 @@
   }
 
   async function verActividad(id: string) {
-    actividadSolicitada = id;
+    panel = 'Actividad';
+    corridaSolicitada = id;
     await tick();
     actividad?.focus();
   }
@@ -96,6 +102,10 @@
     catch (e) { errores[id] = String(e).includes('os error 2') ? 'No hay evidencia disponible para esta corrida.' : String(e); }
   }
   async function abrir(id: string, forzar = false) {
+    if (abierta !== id) {
+      panel = 'Actividad';
+      corridaSolicitada = null;
+    }
     abierta = !forzar && abierta === id ? null : id;
     if (!abierta) return;
     const tarea = objetivo.tareas.find((t) => t.id === id);
@@ -114,81 +124,94 @@
 
 <section bind:this={seccion} class="fases" aria-label="Plan de fases">
   <header class="resumen-fases">
-    <h3>Plan de fases</h3>
-    <span class="progreso">{progreso[0]}</span>
-    {#each progreso.slice(1) as texto}<span class="pil">{texto}</span>{/each}
+    <h3>Plan <span>· {resumen.verificadas} de {objetivo.tareas.length} verificadas</span></h3>
   </header>
   {#each avisos as aviso (aviso)}<p class="aviso-captura" role="status">{aviso}</p>{/each}
   <ol>
     {#each objetivo.tareas as tarea, i (tarea.id)}
       {@const fase = resumen.fases[i]}
       {@const ids = [...new Set([...(tarea.historial_misiones ?? []), tarea.mision].filter((id): id is string => !!id))]}
-      {@const { extracto, completa } = extractoConsigna(tarea.criterio ?? '')}
+      {@const { extracto } = extractoConsigna(tarea.criterio ?? '')}
       {@const aviso = resultado ?? resultadoLocal}
       {@const corridaActiva = tarea.estado === 'en_curso' ? tarea.mision : null}
-      {@const corridaVisible = actividadSolicitada && ids.includes(actividadSolicitada) ? actividadSolicitada : tarea.mision ?? ids.at(-1)}
-      <li>
-        <button type="button" class="fase fila-vista" class:activa-vista={abierta === tarea.id} data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
+      {@const id = corridaSolicitada && ids.includes(corridaSolicitada) ? corridaSolicitada : tarea.mision ?? ids.at(-1)}
+      {@const vista = id ? vistas[id] : undefined}
+      {@const evidenciaActual = tarea.mision ? vistas[tarea.mision]?.evidence : undefined}
+      {@const duracion = evidenciaActual ? duracionCorrida(evidenciaActual) : tarea.uso_intentos?.at(-1)?.uso_observado?.duracion_ms}
+      {@const compartida = decisionCompartida === tarea.id}
+      <li class="tarjeta-fase {tarea.estado}" class:requiere-decision={compartida}>
+        <button type="button" class="fase" data-fase-id={tarea.id} aria-expanded={abierta === tarea.id} onclick={() => void abrir(tarea.id)}>
           <span class="consigna-fase">
-            <strong>Fase {i + 1}</strong>
-            <span class="extracto" title={extracto}>{extracto || 'Sin consigna registrada'}</span>
+            <strong>Fase {i + 1} <span class="extracto" title={extracto}>{extracto || 'Sin consigna registrada'}</span></strong>
           </span>
           <span class="estados">
-            <span class="pil estado-fase {tarea.estado}">{etiquetaEstadoTarea(tarea.estado)}</span>
-            {#if puedeIntegrarFase(tarea)}<span class="pil por-integrar">Por integrar</span>{/if}
+            <span class="pildora-vista estado-fase {tarea.estado}">{etiquetaEstadoTarea(tarea.estado)}</span>
+            {#if puedeIntegrarFase(tarea)}<span class="pildora-vista por-integrar">Por integrar</span>{/if}
           </span>
           <span class="indicador"><Icono nombre={abierta === tarea.id ? 'menos' : 'mas'} /></span>
         </button>
+        <div class="avance">
+          <div class="barra-fase" class:indeterminada={tarea.estado === 'en_curso'} role="progressbar"
+            aria-valuemin={0} aria-valuemax={1} aria-valuenow={tarea.estado === 'en_curso' ? undefined : Number(tarea.estado === 'verificada')}
+            aria-label={`Progreso de la fase ${i + 1}`}>
+            <span class="relleno-progreso" use:progreso={{ id: JSON.stringify([objetivo.id, tarea.id]), valores: avances,
+              valor: Number(tarea.estado === 'verificada') }}></span>
+          </div>
+          <span>{fase.proveedores} · {duracion == null ? 'Duración sin registrar' : duracionLegible(duracion)}</span>
+        </div>
         {#if abierta === tarea.id}
           <div class="detalle">
             <AccionesFase {objetivo} {tarea} {gestion} ocupado={ocupado || ejecutando}
+              decisionCompartida={compartida}
               ejecutarAccion={(fn, mensaje) => void ejecutar(tarea.id, fn, mensaje)}
               resultado={aviso?.fase === tarea.id ? aviso : undefined}
-              alVerCambios={seguirNavegacion && (ids.length || tarea.rama_fase || tarea.integrada_en) ? () => irPestana('diff') : undefined}
               alVerActividad={() => { if (tarea.mision) void verActividad(tarea.mision); }}
               alCerrarRevision={() => cerrarRevision(tarea.id)} />
-            {#if corridaVisible}
-              <div class="corrida" tabindex="-1" bind:this={actividad}>
-                {#key corridaVisible}
-                  <ActividadEnVivo mision={corridaVisible} activa={corridaActiva === corridaVisible}
-                    fase={`Fase ${i + 1}`} intento={ids.indexOf(corridaVisible) + 1}
-                    titulo="Actividad de la corrida" cancelando={ocupado || ejecutando}
-                    alCancelar={() => confirmarCancelacionFase(objetivo.id, tarea.id, (fn, mensaje) => void ejecutar(tarea.id, fn, mensaje))}
-                    criterio={tarea.criterio} promptBase={objetivo.titulo} />
-                {/key}
-              </div>
-            {/if}
-            <details use:plegable>
-              <summary>{completa ? 'Consigna y condiciones' : 'Condiciones de la fase'}</summary>
-              {#if completa}<p class="consigna-completa">{completa}</p>{/if}
-              <p>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</p>
-              <p>Escritura: {alcanceTarea(tarea)}</p>
-              <p>Intentos usados: {tarea.intentos_agente} de {objetivo.politica.intentos_por_agente} para este agente · {tarea.intentos} de {objetivo.politica.intentos_totales} en total</p>
-              {#if tarea.depende_de?.length}<p>Depende de: {tarea.depende_de.join(', ')}</p>{/if}
-              {#if tarea.revision_manual}<p>Revisión manual activa</p>{/if}
-              {#if tarea.archivos_aceptacion?.length}<p>Aceptación: {tarea.archivos_aceptacion.join(', ')}</p>{/if}
-              {#if tarea.prueba_aceptacion}<p>Prueba de aceptación: <code>{tarea.prueba_aceptacion}</code></p>{/if}
-              {#if tarea.candidato_reversion}
-                <p>Reversión preparada: <code>{tarea.candidato_reversion.commit}</code> · <code>{tarea.candidato_reversion.referencia}</code></p>
-              {/if}
-            </details>
-            {#if tarea.uso_intentos?.length}
-              <details use:plegable>
-                <summary>Desglose de uso por intento ({tarea.uso_intentos.length})</summary>
-                <ul>{#each tarea.uso_intentos as uso (uso.mision)}
-                  <li>{uso.agente} · {uso.reservadas} invocaciones reservadas
-                    {#if uso.uso_observado} · Duración: {((uso.uso_observado.duracion_ms ?? 0) / 1000).toFixed(1)} s{/if}
-                  </li>
-                {/each}</ul>
-              </details>
-            {/if}
-            {#each ids as id (id)}
-              {@const vista = vistas[id]}
-              <details class="corrida" use:plegable>
-                <summary>Evidencia de la corrida <code>{id}</code></summary>
-                {#if id !== corridaVisible}
-                  <button class="b" type="button" onclick={() => void verActividad(id)}>Ver actividad de la corrida</button>
+            <div class="segmentado-vista paneles" role="group" aria-label={`Contenido de la fase ${i + 1}`}>
+              {#each paneles as nombre (nombre)}
+                <button type="button" aria-pressed={panel === nombre} onclick={() => { panel = nombre; }}>{nombre}</button>
+              {/each}
+            </div>
+            {#key panel}
+              <div class="panel-fase">
+                {#if ids.length > 1 && (panel === 'Actividad' || panel === 'Cambios' || panel === 'Evidencia')}
+                  <label>Corrida <select value={id} onchange={(evento) => corridaSolicitada = evento.currentTarget.value}>
+                    {#each ids as corrida, intento (corrida)}<option value={corrida}>Intento {intento + 1} · {corrida}</option>{/each}
+                  </select></label>
                 {/if}
+                {#if panel === 'Actividad'}
+                  <div tabindex="-1" bind:this={actividad}>
+                    {#if id}
+                      {#key id}
+                        <ActividadEnVivo mision={id} activa={corridaActiva === id}
+                          fase={`Fase ${i + 1}`} intento={ids.indexOf(id) + 1}
+                          titulo="Actividad de la corrida" cancelando={ocupado || ejecutando}
+                          alCancelar={() => confirmarCancelacionFase(objetivo.id, tarea.id, (fn, mensaje) => void ejecutar(tarea.id, fn, mensaje))}
+                          criterio={tarea.criterio} promptBase={objetivo.titulo} />
+                      {/key}
+                    {:else}<p>Esta fase todavía no tiene una corrida vinculada.</p>{/if}
+                  </div>
+                {:else if panel === 'Consigna'}
+                  <p class="consigna-completa">{tarea.criterio || 'Sin consigna registrada'}</p>
+                  <p>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</p>
+                  <p>Escritura: {alcanceTarea(tarea)}</p>
+                  {#if tarea.depende_de?.length}<p>Depende de: {tarea.depende_de.join(', ')}</p>{/if}
+                  {#if tarea.revision_manual}<p>Revisión manual activa</p>{/if}
+                  {#if tarea.archivos_aceptacion?.length}<p>Aceptación: {tarea.archivos_aceptacion.join(', ')}</p>{/if}
+                  {#if tarea.prueba_aceptacion}<p>Prueba de aceptación: <code>{tarea.prueba_aceptacion}</code></p>{/if}
+                  {#if tarea.candidato_reversion}
+                    <p>Reversión preparada: <code>{tarea.candidato_reversion.commit}</code> · <code>{tarea.candidato_reversion.referencia}</code></p>
+                  {/if}
+                {:else if panel === 'Uso'}
+                  <p>Intentos usados: {tarea.intentos_agente} de {objetivo.politica.intentos_por_agente} para este agente · {tarea.intentos} de {objetivo.politica.intentos_totales} en total</p>
+                  {#if tarea.uso_intentos?.length}
+                    <ul>{#each tarea.uso_intentos as uso (uso.mision)}
+                      <li>{uso.agente} · {uso.reservadas} invocaciones reservadas
+                        {#if uso.uso_observado?.duracion_ms != null} · {duracionLegible(uso.uso_observado.duracion_ms)}{/if}
+                      </li>
+                    {/each}</ul>
+                  {/if}
+                {:else if id}
                 {#if errores[id]}
                   {#if errores[id] === 'No hay evidencia disponible para esta corrida.'}
                     <p role="status">No hay evidencia disponible para esta corrida.</p>
@@ -196,8 +219,16 @@
                     <p role="alert">No se pudo leer la evidencia: {errores[id]}</p>
                   {/if}
                 {/if}
-                {#if vista}
-                  <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : `${(duracionCorrida(vista.evidence)! / 1000).toFixed(1)} s`}</p>
+                {#if vista && panel === 'Cambios'}
+                  {#if seguirNavegacion}<button type="button" class="control-vista" onclick={() => irPestana('diff')}>Ver cambios de la tarea</button>{/if}
+                  {#each vista.evidence.file_diffs ?? [] as diff (diff.path)}
+                    {#if esBinario(diff)}<p><Icono nombre="adjunto" /> <code>{diff.path}</code></p>
+                    {:else}
+                      <details use:plegable><summary><code>{diff.path}</code> <span class="sumas">+{diff.added_lines} / −{diff.removed_lines}</span></summary><pre>{diff.patch}</pre>{#if diff.truncated}<p>Parche truncado a 32 KiB.</p>{/if}</details>
+                    {/if}
+                  {:else}<p>Esta corrida no registró cambios de archivos.</p>{/each}
+                {:else if vista}
+                  <p><strong>Auditoría:</strong> {vista.evidence.audit_verdict ?? 'Sin veredicto'} · <strong>Duración:</strong> {duracionCorrida(vista.evidence) === null ? 'No disponible' : duracionLegible(duracionCorrida(vista.evidence)!)}</p>
                   <h4>Antes / Después</h4>
                   {#if vista.before || vista.after}
                     <div class="comparacion">
@@ -212,13 +243,10 @@
                       <button disabled={!seleccion[id]} onclick={() => void adjuntar(id, 'despues')}>Adjuntar como después</button>
                     </div>
                   {:else}<button type="button" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
-                  <h4>Cambios por archivo</h4>
-                  {#each vista.evidence.file_diffs ?? [] as diff (diff.path)}
-                    <details use:plegable><summary><code>{diff.path}</code> <span class="sumas">+{diff.added_lines} / −{diff.removed_lines}</span></summary><pre>{diff.patch}</pre>{#if diff.truncated}<p>Parche truncado a 32 KiB.</p>{/if}</details>
-                  {:else}<p>Esta corrida no registró cambios de líneas.</p>{/each}
-                {/if}
-              </details>
-            {:else}<p>Esta fase todavía no tiene una corrida Fiber vinculada.</p>{/each}
+                {:else if !errores[id]}<p role="status">Cargando datos de la corrida…</p>{/if}
+                {:else}<p>Esta fase todavía no tiene una corrida vinculada.</p>{/if}
+              </div>
+            {/key}
           </div>
         {:else if aviso?.fase === tarea.id}
           <p class="resultado-fase" class:error={aviso.error} role={aviso.error ? 'alert' : 'status'}>{aviso.texto}</p>
@@ -232,34 +260,41 @@
   .fases { min-width:0; overflow-wrap:anywhere; }
   .resumen-fases { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:5px; min-height:32px; color:var(--txt2); }
   .resumen-fases h3 { margin:0; font-size:var(--f-base); color:var(--txt); }
-  .progreso { font-size:var(--f-sec); }
+  .resumen-fases h3 span { font-weight:400; color:var(--txt2); }
   .aviso-captura { margin:4px 0; padding:7px 9px; border-radius:var(--r-control); background:var(--atnf); color:var(--atn); font-size:var(--f-sec); }
-  ol { display:grid; list-style:none; margin:0; padding:0; border-block:1px solid var(--linea); }
-  ol > li + li { border-top:1px solid var(--linea); }
-  li { min-width:0; }
-  .fase {
-    display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px 12px;
-    width:100%; min-height:36px; padding:3px 8px; text-align:left;
-    color:var(--txt); border-radius:var(--r-sm);
-  }
-  .fase:hover { background:var(--hover); }
-  .fase[aria-expanded=true] { background:var(--campo); }
-  .consigna-fase { display:grid; gap:0; min-width:0; line-height:1.15; font-size:var(--f-base); }
-  .extracto { color:var(--txt2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--f-etiqueta); }
+  ol { display:grid; gap:8px; list-style:none; margin:0 0 0 6px; padding:0 0 0 16px; border-inline-start:1px solid var(--borde-vista); }
+  .tarjeta-fase { position:relative; min-width:0; border:1px solid var(--borde-vista); border-radius:var(--r-md); background:var(--panel); --estado-fase:var(--txt3); }
+  .tarjeta-fase::before { content:''; position:absolute; inset:15px auto auto -21px; width:7px; height:7px; border-radius:50%; background:var(--estado-fase); }
+  .tarjeta-fase.en_curso { --estado-fase:var(--pri-t); }
+  .tarjeta-fase.verificada { --estado-fase:var(--ok); }
+  .tarjeta-fase.parcial { --estado-fase:var(--atn); }
+  .tarjeta-fase:is(.requiere-decision, .esperando_aprobacion, .bloqueada, .fallida) { --estado-fase:var(--rojo); }
+  .fase { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:6px 12px; width:100%; min-height:38px; padding:6px 12px; text-align:start; color:var(--txt); border-radius:var(--r-md); }
+  .fase:hover { background:var(--hover-vista); }
+  .consigna-fase { min-width:0; font-size:var(--f-base); }
+  .consigna-fase strong { display:flex; align-items:baseline; gap:7px; min-width:0; white-space:nowrap; }
+  .extracto { color:var(--txt2); font-weight:500; overflow:hidden; text-overflow:ellipsis; }
   .indicador { color:var(--txt2); display:grid; place-items:center; }
-  .estados { display:flex; flex-wrap:wrap; gap:6px; }
-  .estados .pil { white-space:normal; }
+  .estados { display:flex; flex-wrap:wrap; gap:4px; }
+  .estado-fase { white-space:normal; }
+  .avance { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; padding:0 12px 8px; color:var(--txt2); font-size:var(--f-etiqueta); }
+  .barra-fase { width:4rem; height:5px; border-radius:var(--r-boton); overflow:hidden; background:var(--campo); }
+  .barra-fase .relleno-progreso { background:var(--estado-fase); }
+  .barra-fase.indeterminada { background:color-mix(in srgb, var(--estado-fase) 45%, var(--campo)); }
+  .paneles { width:max-content; max-width:100%; flex-wrap:wrap; border-radius:var(--r-md); }
+  .paneles button { border-radius:var(--r-sm); }
+  .panel-fase { margin-top:10px; min-width:0; }
+  .panel-fase select { max-width:100%; }
   .por-integrar { background:var(--atnf); color:var(--atn); }
   .estado-fase.verificada { background:var(--okf); color:var(--ok); }
   .estado-fase.esperando_aprobacion, .estado-fase.bloqueada, .estado-fase.parcial { background:var(--atnf); color:var(--atn); }
-  .estado-fase.en_curso { background:var(--prif); color:var(--pri-t); }
+  .estado-fase.en_curso { background:var(--okf); color:var(--ok); }
   .estado-fase.fallida { background:var(--rojof); color:var(--rojo); }
   .detalle { min-width:0; padding:4px 12px 12px; font-size:var(--f-sec); user-select:text; }
   .consigna-completa { max-width:75ch; white-space:pre-wrap; }
   .resultado-fase { margin:8px 12px; color:var(--ok); }
   .resultado-fase.error { color:var(--rojo); }
-  .corrida { border-top:1px solid var(--linea); padding-top:12px; margin-top:12px; }
-  .corrida h4 { margin:20px 0 8px; }
+  .panel-fase h4 { margin:20px 0 8px; }
   .comparacion { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .comparacion figure { margin:0; min-width:0; border:1px solid var(--linea); border-radius:8px; overflow:hidden; background:var(--campo); }
   figcaption { padding:8px; font-weight:700; }
@@ -270,13 +305,14 @@
   button:disabled { opacity:.5; }
   details { border-top:1px solid var(--linea); }
   summary { cursor:pointer; min-height:32px; align-content:center; }
-  @media (any-pointer:coarse) { summary { min-height:44px; } }
+  @media (any-pointer:coarse) { summary, .paneles button, .fase { min-height:44px; } }
   .sumas { color:var(--pri-t); margin-left:8px; }
   pre { overflow-x:auto; padding:12px; background:var(--campo); font-size:0.75rem; line-height:1.5; }
   .fase:focus-visible, summary:focus-visible, select:focus-visible, .capturar button:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   @container ventana (max-width:720px) {
     .fase { grid-template-columns:minmax(0,1fr) auto; }
     .indicador { grid-column:2; grid-row:1; }
+    .estados { grid-column:1/-1; }
     .comparacion { grid-template-columns:minmax(0,1fr); }
   }
 </style>

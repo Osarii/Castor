@@ -1,153 +1,144 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import { proyectos, chats, nav } from '$lib/estado';
-  import type { NombreIcono } from '$lib/iconos';
+  import { proyectos, chats, nav, cargarProyectos, irSeccion } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { plegable } from '$lib/ui/transicion';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import './cerebro.css';
   import { repositorioProyecto } from './modelo';
 
-  const base = $props.id();
-  const secciones = [
-    { id: 'Cupos', icono: 'ajustes', titulo: 'Cupos y modelos', descripcion: 'Reglas de las misiones de todos los proyectos de esta PC.' },
-    { id: 'Directorio', icono: 'codigo', titulo: 'Directorio inteligente', descripcion: 'Archivos de código y relaciones de importación.' },
-    { id: 'Gasto', icono: 'onda', titulo: 'Presupuesto estimado', descripcion: '' },
-    { id: 'Impacto', icono: 'nodo', titulo: 'Impacto', descripcion: 'Revisa quién usa lo que cambió antes de integrarlo.' },
-    { id: 'Memoria', icono: 'libro', titulo: 'Memoria y lecciones', descripcion: 'Notas compartidas y aprendizajes de los reintentos.' },
-    { id: 'Preguntas', icono: 'chat', titulo: 'Preguntas pendientes', descripcion: 'Responde al agente para que pueda continuar.' },
-    { id: 'Seguridad', icono: 'escudo', titulo: 'Secretos y dependencias', descripcion: 'Analiza los cambios locales y decide si consultar OSV.' },
-    { id: 'Veredicto', icono: 'check', titulo: 'Revisión antes de integrar', descripcion: '' },
-  ] as const satisfies readonly { id: string; icono: NombreIcono; titulo: string; descripcion: string }[];
-  type Seccion = typeof secciones[number];
-  let activa = $state.raw<Seccion>();
-  let contenido: HTMLDivElement;
-  let enfocada = $state(0);
-  let navegacion: HTMLElement;
-  let ancho = $state(0);
-  const horizontal = $derived(ancho <= 520);
+  const secciones = {
+    cerebro: { id: 'Memoria', titulo: 'Memorias' },
+    preguntas: { id: 'Preguntas', titulo: 'Preguntas' },
+    // Oculto hasta que el motor lo use para los agentes (ver brief 12).
+    integracion: { id: 'Veredicto', titulo: 'Integración de fases' },
+    cupos: { id: 'Cupos', titulo: 'Cupos y modelos' },
+    presupuesto: { id: 'Gasto', titulo: 'Presupuesto' },
+  } as const;
+  const activa = $derived(secciones[nav.seccion as keyof typeof secciones] ?? secciones.cerebro);
+  let busqueda = $state(''), intento = $state(0), intentoColecciones = $state(0);
   let elegido = $state('');
   const id = $derived([elegido, nav.proyecto].find(id => proyectos.lista.some(p => p.id === id)) || proyectos.lista[0]?.id || '');
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
   const repo = $derived(repositorioProyecto(proyecto, chats.contextos[id]?.repo));
-  const ajustesEquipo = $derived(activa?.id === 'Cupos' || activa?.id === 'Gasto');
-  const vistaProyecto = $derived(activa && activa.id !== 'Cupos' && activa.id !== 'Gasto' && activa.id !== 'Veredicto' ? activa.id : null);
+  const claveProyecto = $derived(proyecto?.trabajo_id || id);
+  const ajustesEquipo = $derived(activa.id === 'Cupos' || activa.id === 'Gasto');
+  const coleccion = $derived(activa.id === 'Memoria' || activa.id === 'Preguntas' ? activa.id : null);
 
-  function abrir(seccion: Seccion) {
-    activa = seccion;
-    contenido.scrollTop = 0;
-  }
-
-  async function recorrer(e: KeyboardEvent) {
-    const anterior = horizontal ? 'ArrowLeft' : 'ArrowUp';
-    const siguiente = horizontal ? 'ArrowRight' : 'ArrowDown';
-    if (e.key === 'Home') enfocada = 0;
-    else if (e.key === 'End') enfocada = secciones.length - 1;
-    else if (e.key === anterior) enfocada = (enfocada + secciones.length - 1) % secciones.length;
-    else if (e.key === siguiente) enfocada = (enfocada + 1) % secciones.length;
-    else return;
-    e.preventDefault();
-    await tick();
-    navegacion.querySelectorAll('button')[enfocada]?.focus();
-  }
 </script>
 
-<section class="cerebro-panel vista-escritorio" aria-label="Cerebro" bind:clientWidth={ancho}>
-  <header class="barra-vista-app">
-    <Icono nombre="nodo" /><h2 class="titulo-vista-app">Cerebro</h2>
-    <span class="relleno-vista"></span>
-    <label class="selector"><span>Proyecto</span>
-      <select class="control-vista" aria-label="Proyecto" value={id} disabled={!proyectos.lista.length} onchange={e => elegido = e.currentTarget.value}>
-        {#if !proyectos.lista.length}<option value="">Sin proyectos</option>{/if}
-        {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
-      </select>
+{#snippet controles()}
+  {#if coleccion}
+    <label class="buscar"><Icono nombre="buscar" />
+      <input type="search" aria-label={`Buscar en ${activa.titulo}`} placeholder="Buscar en los registros"
+        bind:value={busqueda}
+        onkeydown={e => { if (e.key === 'Escape' && busqueda) { e.preventDefault(); e.stopPropagation(); busqueda = ''; } }} />
     </label>
-    <details class="popover-vista" use:plegable={{ popover:true }}>
-      <summary class="control-vista icono-vista" aria-label="Carpeta del proyecto y ayuda" title="Carpeta del proyecto y ayuda"><Icono nombre="alerta" /></summary>
-      <div class="contenido-popover-vista">
-        {#if repo}<p><code>{repo}</code></p>{/if}
-        <p>Preguntas, memoria y comprobaciones del trabajo de los agentes.</p>
-        <p>Cuándo se consultan los datos. Las secciones se cargan al abrirlas y los análisis se ejecutan al pedirlos.</p>
-      </div>
-    </details>
-  </header>
-  <div class="cuerpo-cerebro">
-    <div class="navegacion desplazable-vista" bind:this={navegacion} role="tablist" aria-label="Secciones de Cerebro" aria-orientation={horizontal ? 'horizontal' : 'vertical'}>
-      {#each secciones as seccion, i (seccion.id)}
-        <button type="button" id={`${base}-${seccion.id}`} class="fila-vista" role="tab" aria-selected={activa === seccion}
-          aria-controls={`${base}-contenido`} tabindex={enfocada === i ? 0 : -1} onfocus={() => enfocada = i}
-          onkeydown={recorrer} onclick={() => abrir(seccion)}><Icono nombre={seccion.icono} />{seccion.id}</button>
-      {/each}
-    </div>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (el panel activo es navegable según el patrón de pestañas) -->
-    <div class="contenido desplazable-vista" bind:this={contenido} id={`${base}-contenido`} role={activa ? 'tabpanel' : undefined}
-      aria-labelledby={activa ? `${base}-${activa.id}` : undefined} tabindex={activa ? 0 : undefined}>
-      {#if activa}
-        <header class="descripcion">
-          <h3>{activa.titulo}</h3>
-          {#if activa.descripcion}<p>{activa.descripcion}</p>{/if}
-        </header>
-        {#if ajustesEquipo}
-          {#await import('./Cupos.svelte')}
-            <EstadoVacio tipo="cargando" titulo="Cargando reglas…" />
-          {:then modulo}
-            <modulo.default vista={activa.id === 'Gasto' ? 'gasto' : 'cupos'} />
-          {:catch}
-            <EstadoVacio tipo="error" titulo="No se pudo abrir esta sección." detalle="Cambia de sección y vuelve para reintentar." />
-          {/await}
-        {:else if repo}
-          {#if vistaProyecto}
-            {#key `${repo}:${vistaProyecto}`}
-              {#await import('./vistas')}
-                <EstadoVacio tipo="cargando" titulo="Cargando sección…" />
-              {:then modulo}
-                {@const Vista = modulo[vistaProyecto]}
-                <Vista {repo} />
-              {:catch}
-                <EstadoVacio tipo="error" titulo="No se pudo abrir esta sección." detalle="Cambia de sección y vuelve para reintentar." />
-              {/await}
-            {/key}
+  {/if}
+  {#if !ajustesEquipo}
+    <select class="control-vista selector" aria-label="Proyecto" title={repo || undefined} value={id} disabled={!proyectos.lista.length}
+      onchange={e => { elegido = e.currentTarget.value; busqueda = ''; }}>
+      {#if !proyectos.lista.length}<option value="">Sin proyectos</option>{/if}
+      {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
+    </select>
+  {/if}
+{/snippet}
+
+{#snippet errorProyectos()}
+  <EstadoVacio tipo="error" titulo={proyecto ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error?.mensaje}>
+    <button class="b control-vista" onclick={cargarProyectos}>Reintentar</button>
+  </EstadoVacio>
+{/snippet}
+
+<section class="panel-aplicacion cerebro-panel vista-escritorio" aria-label={activa.titulo}>
+  {#if coleccion}
+    <BarraHerramientas titulo={activa.titulo} subtitulo={proyecto?.nombre}>
+      {@render controles()}
+      <details class="popover-vista" use:plegable={{ popover: true }}>
+        <summary class="control-vista icono-vista" aria-label="Carpeta y fuente de los datos" title="Carpeta y fuente de los datos"><Icono nombre="alerta" /></summary>
+        <div class="contenido-popover-vista">
+          {#if repo}<p><code>{repo}</code></p>{/if}
+          <p>Los datos son de la carpeta local del proyecto seleccionado.</p>
+        </div>
+      </details>
+    </BarraHerramientas>
+  {/if}
+  <div class="espacio">
+    {#if proyectos.error && proyecto && !ajustesEquipo}
+      <div class="aviso">{@render errorProyectos()}</div>
+    {/if}
+    {#if proyecto && coleccion && repo}
+      {#key `${id}:${repo}:${claveProyecto}:${intentoColecciones}`}
+        {#await import('./ColeccionesCerebro.svelte')}
+          {@render respaldo('Abriendo colecciones…')}
+        {:then modulo}
+          <modulo.default {repo} proyecto={claveProyecto} activa={coleccion} {busqueda} {controles}
+            limpiarBusqueda={() => busqueda = ''} />
+        {:catch}
+          {@render respaldo(undefined, () => intentoColecciones++)}
+        {/await}
+      {/key}
+    {:else}
+      {#key `${activa.id}:${repo}:${id}:${intento}`}
+        <div class="contenido">
+          {#if ajustesEquipo}
+            {#await import('./Cupos.svelte')}
+              {@render respaldo('Cargando reglas…')}
+            {:then modulo}
+              <modulo.default vista={activa.id === 'Gasto' ? 'gasto' : 'cupos'} {controles} />
+            {:catch}
+              {@render respaldo(undefined, () => intento++)}
+            {/await}
+          {:else if repo && activa.id === 'Veredicto'}
+            {#await import('./SeleccionVeredicto.svelte')}
+              {@render respaldo('Cargando fases…')}
+            {:then modulo}
+              <modulo.default proyectoId={id} {controles} />
+            {:catch}
+              {@render respaldo(undefined, () => intento++)}
+            {/await}
           {:else}
-            {#key id}
-              {#await import('./SeleccionVeredicto.svelte')}
-                <EstadoVacio tipo="cargando" titulo="Cargando fases…" />
-              {:then modulo}
-                <modulo.default proyectoId={id} />
-              {:catch}
-                <EstadoVacio tipo="error" titulo="No se pudo abrir esta sección." detalle="Cambia de sección y vuelve para reintentar." />
-              {/await}
-            {/key}
+            {@render respaldo(!proyectos.cargado && !proyectos.error && !proyecto ? 'Cargando proyectos…' : undefined)}
           {/if}
-        {:else if proyectos.error}
-          <EstadoVacio tipo="error" titulo="No se pudieron cargar los proyectos" detalle={proyectos.error.mensaje} />
-        {:else if !proyectos.cargado && !proyectos.lista.length}
-          <EstadoVacio tipo="cargando" titulo="Cargando proyectos…" />
-        {:else}
-          <EstadoVacio titulo="Hace falta una carpeta local" icono="maletin"
-            detalle={proyectos.lista.length ? 'Selecciona un proyecto con una carpeta local para consultar sus preguntas, memoria y comprobaciones.' : 'Abre o crea un proyecto con una carpeta local para empezar. Los cupos están disponibles para toda esta PC.'} />
-        {/if}
-      {:else}
-        <EstadoVacio icono="nodo" titulo="Selecciona una sección" />
-      {/if}
-    </div>
+        </div>
+      {/key}
+    {/if}
   </div>
 </section>
 
+{#snippet respaldo(cargando?: string, reintentar?: () => void)}
+  {#snippet contenido()}
+    {#if cargando}
+      <CargaEscritorio mensaje={cargando} />
+    {:else if reintentar}
+      <EstadoVacio tipo="error" titulo="No se pudo abrir esta sección">
+        <button class="b control-vista" onclick={reintentar}>Reintentar</button>
+      </EstadoVacio>
+    {:else if proyectos.error && !proyecto}
+      {@render errorProyectos()}
+    {:else}
+      <EstadoVacio titulo={proyecto ? 'Hace falta una carpeta local' : 'Abre o crea un proyecto para consultar sus registros'} icono="maletin">
+        <button class="b control-vista" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</button>
+      </EstadoVacio>
+    {/if}
+  {/snippet}
+  {#if coleccion}
+    <div class="inspector-escritorio">{@render contenido()}</div>
+  {:else}
+    <PaginaHerramienta titulo={activa.titulo} descripcion="Consulta los datos disponibles para esta herramienta." {controles}>
+      <Tarjeta>{@render contenido()}</Tarjeta>
+    </PaginaHerramienta>
+  {/if}
+{/snippet}
+
 <style>
-  .cerebro-panel { height:100%; display:flex; flex-direction:column; container:cerebro / inline-size; }
-  .selector { display:flex; flex:none; align-items:center; width:min(56%, 24rem); gap:6px; }
-  .selector select { flex:1; width:0; }
-  .cuerpo-cerebro { display:grid; grid-template-columns:minmax(8rem, 19%) minmax(0, 1fr); flex:1; min-height:0; }
-  .cerebro-panel .navegacion { display:flex; flex-direction:column; align-items:stretch; gap:2px; padding:6px; padding-block-end:calc(6px + var(--reserva-launchpad, 0px)); border-right:1px solid var(--borde-vista); background:var(--lateral-vista); }
-  .navegacion button { display:flex; align-items:center; flex:none; gap:8px; min-height:36px; padding:0 8px; border-radius:var(--r-sm); color:var(--txt2); white-space:nowrap; }
-  .contenido { padding-inline:12px; }
-  .contenido:focus-visible { outline-offset:-2px; }
-  .descripcion { padding-block:9px; margin-bottom:8px; border-bottom:1px solid var(--borde-vista); }
-  .descripcion p { color:var(--txt2); font-size:var(--f-sec); }
-  @container cerebro (max-width:520px) {
-    .cuerpo-cerebro { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
-    .cerebro-panel .navegacion { flex-direction:row; padding:4px 6px; overflow-x:auto; border-right:0; border-bottom:1px solid var(--borde-vista); scrollbar-width:thin; }
-    .selector > span { display:none; }
-  }
-  @media (any-pointer:coarse) { .navegacion button { min-height:44px; } }
+  .selector { max-width:min(20ch, 100%); }
+  .buscar { display:flex; align-items:center; gap:6px; padding:0 7px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
+  .buscar input { min-height:30px; width:min(25ch, 100%); min-width:0; border:0; background:transparent; color:var(--txt); font:inherit; }
+  .espacio { flex:1; display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; }
+  .contenido { flex:1; }
+  .aviso { padding:8px; }
 </style>

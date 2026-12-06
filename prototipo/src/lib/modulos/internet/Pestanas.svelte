@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { segmentado } from '$lib/ui/movimiento';
+  import { navegarPestanas } from '$lib/ui/listaEscritorio';
   import Icono from '$lib/ui/Icono.svelte';
   import type { PaginaInternet } from './servicio';
   let { tabs, ocupado, limite, puedeCrear, puedeCerrar = true, alAbrir, alCerrar, alCrear }: {
@@ -12,10 +14,10 @@
   <button class="alternar" aria-label={compacta ? 'Expandir pestañas' : 'Contraer pestañas'} aria-expanded={!compacta} title={compacta ? 'Expandir pestañas' : 'Contraer pestañas'} onclick={() => compacta = !compacta}>
     <Icono nombre="panel" /><span class="etiqueta">Pestañas</span>
   </button>
-  <div class="lista">
+  <div class="lista" use:navegarPestanas use:segmentado={{ valor: tabs.find(tab => tab.active)?.id, subrayado: true }}>
     {#each tabs as tab (tab.id)}
       <div class="pestana" class:activa={tab.active}>
-        <button class="abrir" aria-label="Abrir pestaña {tab.title || tab.url}" title={tab.title || tab.url} aria-current={tab.active ? 'page' : undefined} disabled={ocupado} onclick={() => alAbrir(tab.id)}>
+        <button class="abrir" data-fila data-medicion="Cambiar de pestaña del navegador" aria-pressed={!!tab.active} aria-label="Abrir pestaña {tab.title || tab.url}" title={tab.title || tab.url} aria-current={tab.active ? 'page' : undefined} disabled={ocupado} onclick={() => alAbrir(tab.id)}>
           <Icono nombre="globo" /><span class="etiqueta">{tab.title || tab.url}</span>
         </button>
         <button class="cerrar" aria-label="Cerrar pestaña {tab.title || tab.url}" title="Cerrar pestaña" disabled={ocupado || !puedeCerrar} onclick={() => alCerrar(tab.id)}><Icono nombre="cerrar" /></button>
@@ -26,27 +28,18 @@
 </nav>
 
 <style>
-  .pestanas { display:flex; flex-direction:column; width:12rem; max-width:32cqw; min-width:0; gap:8px; padding:6px; color:var(--txt2); }
-  .pestanas button { display:flex; align-items:center; gap:8px; min-height:36px; padding:8px; border:0; background:transparent; color:inherit; border-radius:var(--r-control); min-width:0; font-size:var(--f-sec); }
-  button:hover:not(:disabled) { background:var(--hover); color:var(--txt); }
+  .pestanas { display:flex; align-items:center; flex:none; min-width:0; gap:4px; padding:0 6px; color:var(--txt2); background:var(--panel-2); border-bottom:1px solid var(--linea); }
+  .pestanas button { display:flex; align-items:center; gap:6px; height:32px; padding:0 6px; border:0; background:transparent; color:inherit; min-width:0; font-size:calc(13px * var(--escala-texto,1)); }
+  button:hover:not(:disabled) { color:var(--txt); }
   button:disabled { opacity:.45; cursor:default; }
   .etiqueta { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .lista { display:flex; flex-direction:column; gap:4px; min-height:0; overflow:auto; flex:1; padding:2px; }
-  .pestana { display:flex; flex:none; min-width:0; border-radius:var(--r-control); }
-  .activa { background:var(--sel); color:var(--txt); }
-  .activa .abrir { font-weight:650; }
-  .abrir { flex:1; }
-  .pestanas .cerrar { padding:6px; width:28px; flex:none; justify-content:center; }
+  .lista { display:flex; gap:4px; min-width:0; overflow:auto; flex:1; }
+  .pestana { display:flex; flex:none; max-width:min(192px, 52cqw); min-width:0; }
+  .activa .abrir { color:var(--txt); font-weight:550; box-shadow:inset 0 -2px var(--atn); }
+  .lista:global([data-pastilla]) .activa .abrir { box-shadow:none; }
+  .pestanas .cerrar { width:28px; flex:none; justify-content:center; }
   .cerrar :global(.ic) { width:14px; height:14px; }
-  .compacta { width:3.25rem; max-width:none; }
-  .compacta .etiqueta { display:none; }
-  .compacta .pestana { flex-wrap:wrap; }
-  .compacta .abrir, .compacta .cerrar { justify-content:center; width:100%; }
-  .compacta .cerrar { min-height:28px; }
-  @media(pointer:coarse) {
-    .pestanas button, .compacta .cerrar { min-height:44px; }
-    .pestanas .cerrar { width:44px; }
-    .pestanas.compacta { width:3.75rem; }
-    .compacta .cerrar { width:100%; }
-  }
+  .alternar, .crear { flex:none; }
+  .compacta .etiqueta, .alternar .etiqueta, .crear .etiqueta { display:none; }
+  @media(pointer:coarse) { .pestanas button { min-height:44px; } }
 </style>

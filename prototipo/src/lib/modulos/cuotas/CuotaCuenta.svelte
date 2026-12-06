@@ -1,5 +1,7 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
+  import BarraUso from '$lib/ui/BarraUso.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { onMount } from 'svelte';
   import { fechaLectura, ventanas, type Proveedor } from './modelo';
   import { lecturasCuotas } from './estado';
@@ -9,6 +11,7 @@
     proveedor: Proveedor; cuenta: string; servicio?: typeof servicioCuotas;
   } = $props();
   const lectura = $derived($lecturasCuotas[`${proveedor}:${cuenta}`] ?? null);
+  const valores = new Map<string, number>();
   let cargando = $state(false);
   let error = $state('');
   async function consultar() {
@@ -23,12 +26,13 @@
 </script>
 
 <section aria-label="Cuota de {cuenta}">
+  {#if cargando && !lectura}<CargaEscritorio mensaje="Consultando cuota…" />{:else}
   <div class="ventanas" aria-live="polite" aria-busy={cargando}>
     {#each ventanas(lectura) as ventana}
       <div class="ventana">
         <div class="valor"><span>{ventana.nombre}</span><strong>{ventana.usado == null ? '—' : `${Math.round(ventana.usado)} % usado`}</strong></div>
         {#if ventana.usado !== null}
-          <meter min="0" max="100" value={ventana.usado} aria-label={`${ventana.nombre}: porcentaje usado`}></meter>
+          <BarraUso valor={ventana.usado} etiqueta={`${ventana.nombre}: porcentaje usado`} id={ventana.nombre} {valores} />
         {:else}
           <span class="sin-dato">{ventana.motivo}</span>
         {/if}
@@ -37,14 +41,15 @@
       </div>
     {/each}
   </div>
+  {/if}
   <footer>
     <span>Recibido: {fechaLectura(lectura)}</span>
     {#if proveedor === 'codex' || error}
       <button class="b" type="button" title="Consulta a pedido; mínimo cinco minutos entre consultas por perfil. Puede contactar al proveedor." disabled={cargando} onclick={consultar}>{cargando ? 'Consultando…' : 'Consultar cuota'}</button>
     {/if}
   </footer>
-  {#if error}<p role="alert">{error} {lectura?.datos ? 'Se conserva la lectura anterior.' : ''}</p>{/if}
-  {#if lectura?.motivo}<details use:plegable><summary>Detalle de disponibilidad</summary><p>{lectura.motivo}</p></details>{/if}
+  {#if error}<p role="alert">{error} {lectura?.datos ? 'Lectura sin actualizar.' : ''}</p>{/if}
+  {#if lectura?.motivo}<details use:plegable><summary>Por qué falta la lectura</summary><p>{lectura.motivo}</p></details>{/if}
 </section>
 
 <style>
@@ -57,9 +62,5 @@
   .aviso { color:var(--atn); }
   p { margin:0; }
   summary { cursor:pointer; }
-  meter { appearance:none; width:100%; height:6px; border:0; border-radius:var(--r-capsula); background:var(--linea2); overflow:hidden; }
-  meter::-webkit-meter-bar { background:var(--linea2); border:0; border-radius:var(--r-capsula); }
-  meter::-webkit-meter-optimum-value { background:var(--pri-t); }
-  meter::-moz-meter-bar { background:var(--pri-t); }
   @container cuotas (max-width:380px) { .ventanas { grid-template-columns:1fr; } }
 </style>

@@ -45,7 +45,7 @@
             <div class="detalle-meta">
               <span class="mono">REFERENCIA #{seleccionado.id}</span>
               <span class="badge-tipo {seleccionado.kind}">{ETIQUETAS_TIPO[seleccionado.kind]}</span>
-              <span class="fecha-hora">Recibido {new Date(seleccionado.creado).toLocaleString('es')}</span>
+              <span class="fecha-hora">Recibido {new Date(seleccionado.creado).toLocaleString('es-CR')}</span>
             </div>
             <h2 class="detalle-titulo">{seleccionado.title}</h2>
 
@@ -175,7 +175,7 @@
                       <span class="h-punto"></span>
                       <div class="h-datos">
                         <b>{ETIQUETAS_ESTADO[h.status] || h.status}</b>
-                        <span class="mono h-fecha">{new Date(h.at).toLocaleString('es')}</span>
+                        <span class="mono h-fecha">{new Date(h.at).toLocaleString('es-CR')}</span>
                       </div>
                     </li>
                   {/each}

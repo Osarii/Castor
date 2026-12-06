@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Carpeta from './Carpeta.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { arbol, type Entrada } from './servicio';
   let { repo, ruta = '', elegir, nivel = 0, rutaActiva }: {
     repo: string;
     ruta?: string;
-    elegir: (ruta: string, aviso: string | null) => void;
+    elegir: (ruta: string, aviso: string | null, puntero?: boolean) => void;
     nivel?: number;
     rutaActiva?: string;
   } = $props();
@@ -21,15 +22,15 @@
   onMount(() => { void cargar(); });
 </script>
 <ul aria-label={ruta || 'Archivos del proyecto'}>
-  {#if cargando}<li role="status">Leyendo carpeta…</li>{/if}
-  {#if error}<li><p role="alert">{error}</p><button class="b" onclick={cargar}>Reintentar</button></li>{/if}
+  {#if cargando}<li><CargaEscritorio mensaje="Leyendo carpeta…" /></li>{/if}
+  {#if error}<li><p role="alert">{error}</p><button class="control-vista" onclick={cargar}>Reintentar</button></li>{/if}
   {#each entradas as entrada (entrada.ruta)}
     <li>
       {#if entrada.carpeta && !entrada.aviso && nivel < 16}
-        <button class="archivo" aria-expanded={abiertas.includes(entrada.ruta)} onclick={() => abiertas = abiertas.includes(entrada.ruta) ? abiertas.filter(r => r !== entrada.ruta) : [...abiertas, entrada.ruta]}><span aria-hidden="true">{abiertas.includes(entrada.ruta) ? '▾' : '▸'}</span> {entrada.nombre}/</button>
+        <button class="archivo" data-fila aria-expanded={abiertas.includes(entrada.ruta)} onclick={() => abiertas = abiertas.includes(entrada.ruta) ? abiertas.filter(r => r !== entrada.ruta) : [...abiertas, entrada.ruta]}><span aria-hidden="true">{abiertas.includes(entrada.ruta) ? '▾' : '▸'}</span> {entrada.nombre}/</button>
         {#if abiertas.includes(entrada.ruta)}<Carpeta {repo} ruta={entrada.ruta} {elegir} nivel={nivel + 1} {rutaActiva} />{/if}
       {:else}
-        <button class="archivo" aria-current={entrada.ruta === rutaActiva ? 'true' : undefined} title={entrada.aviso ?? entrada.ruta} onclick={() => elegir(entrada.ruta, entrada.aviso ?? (entrada.carpeta ? 'Límite de profundidad: 16 carpetas.' : null))}>{entrada.aviso ? '🔒 ' : ''}{entrada.nombre}{entrada.carpeta ? '/' : ''}</button>
+        <button class="archivo" data-fila aria-current={entrada.ruta === rutaActiva ? 'true' : undefined} title={entrada.aviso ?? entrada.ruta} onclick={e => elegir(entrada.ruta, entrada.aviso ?? (entrada.carpeta ? 'Límite de profundidad: 16 carpetas.' : null), e.detail > 0)}>{entrada.aviso ? '🔒 ' : ''}{entrada.nombre}{entrada.carpeta ? '/' : ''}</button>
       {/if}
     </li>
   {/each}

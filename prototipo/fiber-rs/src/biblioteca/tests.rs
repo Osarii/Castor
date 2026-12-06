@@ -133,10 +133,14 @@ fn rechaza_formato_invalido_y_rutas_peligrosas() {
     sin_nombre["skills"][0]["name"] = json!("");
     assert!(parsear_catalogo(&serde_json::to_vec(&sin_nombre).unwrap()).is_err());
 
+    // Una ruta peligrosa nunca se acepta: ese elemento se omite y el resto del catálogo sigue.
+    let base = parsear_catalogo(&serde_json::to_vec(&catalogo_ejemplo_json()).unwrap()).unwrap();
     for ruta_mala in ["../secreto", "/etc/passwd", "a\\b", "dev/x?token=1", "dev//doble"] {
         let mut v = catalogo_ejemplo_json();
         v["agents"][0]["path"] = json!(ruta_mala);
-        assert!(parsear_catalogo(&serde_json::to_vec(&v).unwrap()).is_err(), "{ruta_mala}");
+        let c = parsear_catalogo(&serde_json::to_vec(&v).unwrap()).unwrap();
+        assert_eq!(c.elementos.len(), base.elementos.len() - 1, "{ruta_mala}");
+        assert!(c.elementos.iter().all(|e| !e.path.contains("..") && !e.path.starts_with('/')), "{ruta_mala}");
     }
 
     let mut rec_invalida = catalogo_ejemplo_json();
@@ -149,7 +153,8 @@ fn rechaza_formato_invalido_y_rutas_peligrosas() {
 
     let mut ref_mala = catalogo_ejemplo_json();
     ref_mala["skills"][0]["references"] = json!(["../../etc/passwd"]);
-    assert!(parsear_catalogo(&serde_json::to_vec(&ref_mala).unwrap()).is_err());
+    let c = parsear_catalogo(&serde_json::to_vec(&ref_mala).unwrap()).unwrap();
+    assert!(c.elementos.iter().all(|e| e.references.iter().all(|r| !r.contains(".."))));
 
     let mut descargas_neg = catalogo_ejemplo_json();
     descargas_neg["mcps"][0]["downloads"] = json!(-5);

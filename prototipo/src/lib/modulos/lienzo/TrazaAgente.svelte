@@ -10,7 +10,7 @@
   let tiempo = $state(0);
   let reproduciendo = $state(false);
   let documentoVisible = $state(false);
-  const ventanaVisible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  const ventanaVisible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   const visible = $derived(documentoVisible && ventanaVisible());
   onMount(() => {
     const actualizar = () => documentoVisible = !document.hidden;

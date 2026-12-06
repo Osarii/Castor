@@ -1,4 +1,9 @@
 <script lang="ts">
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import MenuBiblioteca from './MenuBiblioteca.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import { untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleReforzadoPanel from './DetalleReforzado.svelte';
@@ -10,7 +15,6 @@
     type DetalleReforzado, type ElementoReforzado, type FiltroTipoReforzado, type RespuestaReforzados,
   } from './reforzadoModelo';
   import { servicioReforzado } from './reforzadoServicio';
-
   let {
     proyecto, respuesta, cargando = false, error = '', preparandoId = null, focoId = null,
     alRecargar, alSolicitarActualizacion, alSolicitarActivacion, alDesactivar, alQuitarElemento, alIrACatalogo, alLimpiarFoco,
@@ -21,9 +25,11 @@
     alDesactivar: (id: string) => Promise<void>; alQuitarElemento: (id: string) => Promise<void>;
     alIrACatalogo: () => void; alLimpiarFoco: () => void;
   } = $props();
-
   let tipo = $state<FiltroTipoReforzado>('todos');
   let texto = $state('');
+  let filaOrigen = $state<HTMLButtonElement>();
+  let listaElementos = $state<HTMLElement>();
+  let teclado = $state(true);
   let seleccionId = $state<string | null>(null);
   let detalle = $state<DetalleReforzado | null>(null);
   let cargandoDetalle = $state(false);
@@ -32,8 +38,14 @@
   let operandoId = $state<string | null>(null);
   let errorAccion = $state('');
   let turnoDetalle = 0;
-
-  async function abrirDetalle(id: string) {
+  async function abrirDetalle(id: string, evento?: MouseEvent) {
+    if (evento?.currentTarget instanceof HTMLButtonElement) {
+      filaOrigen = evento.currentTarget.closest('li')?.querySelector<HTMLButtonElement>('.item-principal') ?? evento.currentTarget;
+      teclado = evento.detail === 0;
+    } else {
+      teclado = true;
+    }
+    if (seleccionId !== id) detalle = null;
     if (!proyecto) return;
     seleccionId = id;
     const actual = ++turnoDetalle;
@@ -51,15 +63,17 @@
       if (actual === turnoDetalle) cargandoDetalle = false;
     }
   }
-
   function cerrarDetalle() {
     ++turnoDetalle;
     seleccionId = null;
     detalle = null;
     errorDetalle = '';
     cargandoDetalle = false;
+    if (listaElementos?.closest('.cuerpo')?.contains(document.activeElement)) {
+      (filaOrigen?.isConnected ? filaOrigen : listaElementos?.querySelector<HTMLButtonElement>('button.item-principal'))?.focus();
+    }
+    filaOrigen = undefined;
   }
-
   async function desactivar(id: string) {
     if (operandoId) return;
     operandoId = id;
@@ -73,7 +87,6 @@
       operandoId = null;
     }
   }
-
   async function confirmarQuitar(id: string) {
     if (operandoId) return;
     operandoId = id;
@@ -88,7 +101,6 @@
       operandoId = null;
     }
   }
-
   let ultimoProyectoId: string | null = null;
   $effect(() => {
     const proyId = proyecto?.id ?? null;
@@ -111,7 +123,6 @@
       }
     });
   });
-
   $effect(() => {
     const id = focoId;
     const proyId = proyecto?.id;
@@ -122,7 +133,6 @@
       }
     });
   });
-
   const filtrados = $derived.by(() => {
     const lista = respuesta?.elementos ?? [];
     const palabras = texto.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
@@ -134,18 +144,12 @@
     });
   });
 </script>
-
 <section class="reforzados" aria-label="MCPs y plugins con aprobación reforzada">
   {#if !proyecto}
-    <div class="vacio tarjeta">
-      <div class="circ"><Icono nombre="escudo" /></div>
-      <strong>Selecciona o crea un proyecto</strong>
-      <p>
-        Los MCPs y plugins se aprueban y activan por proyecto. {NOTA_APROBACION_REFORZADA}
-        {NOTA_ALMACENAMIENTO_QUIMERA}
-      </p>
-      <button type="button" class="b chico primario" onclick={alIrACatalogo}>Explorar catálogo</button>
-    </div>
+    <Tarjeta><EstadoVacio icono="escudo" titulo="Selecciona o crea un proyecto"
+      detalle="Los MCPs y plugins se aprueban y activan por proyecto.">
+      <button class="control-vista" onclick={alIrACatalogo}>Explorar catálogo</button>
+    </EstadoVacio></Tarjeta>
   {:else}
     <div class="resumen-cabecera tarjeta">
       <div class="meta">
@@ -163,7 +167,6 @@
         Actualizar lista
       </button>
     </div>
-
     {#if respuesta?.compatibilidadAgentes.length}
       <section class="tarjeta panel-agentes" aria-label="Seguridad de MCPs por agente">
         <div class="linea-titulo">
@@ -184,7 +187,6 @@
         </ul>
       </section>
     {/if}
-
     <div class="barra-filtros">
       <nav class="tipos" aria-label="Filtrar MCPs y plugins">
         <button type="button" class="b chico" aria-pressed={tipo === 'todos'} onclick={() => { tipo = 'todos'; }}>
@@ -196,7 +198,6 @@
           </button>
         {/each}
       </nav>
-
       <div class="campo buscador">
         <label for="busqueda-reforzados">Buscar MCP o plugin</label>
         <div class="entrada">
@@ -210,7 +211,6 @@
         </div>
       </div>
     </div>
-
     {#if error}
       <div class="banda" role="alert">
         <Icono nombre="alerta" />
@@ -218,7 +218,6 @@
         <button type="button" class="b chico" onclick={alRecargar}>Reintentar</button>
       </div>
     {/if}
-
     {#if errorAccion}
       <div class="banda" role="alert">
         <Icono nombre="alerta" />
@@ -226,43 +225,35 @@
         <button type="button" class="b chico fantasma" onclick={() => { errorAccion = ''; }}>Cerrar</button>
       </div>
     {/if}
-
     {#if cargando && !respuesta}
       <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando MCPs y plugins"><i></i><i></i><i></i></div>
     {:else if respuesta && respuesta.elementos.length === 0}
-      <div class="vacio tarjeta">
-        <div class="circ"><Icono nombre="escudo" /></div>
-        <strong>Sin MCPs ni plugins en {proyecto.nombre}</strong>
-        <p>
-          Inspecciona MCPs o plugins desde el catálogo: verás qué ejecuta y a qué se conecta antes de
-          guardar, quedará apagado por defecto y exigirá una segunda confirmación para activarse.
-        </p>
-        <button type="button" class="b chico primario" onclick={alIrACatalogo}>Ir al catálogo</button>
-      </div>
+      <Tarjeta><EstadoVacio icono="descargar" titulo={`Sin MCPs ni plugins en ${proyecto.nombre}`}
+        detalle="Consulta el catálogo para revisar los archivos y las condiciones de instalación.">
+        <button class="control-vista" onclick={alIrACatalogo}>Ir al catálogo</button>
+      </EstadoVacio></Tarjeta>
     {:else if respuesta}
-      <div class="cuerpo" class:con-detalle={seleccionId !== null}>
+      <div class="cuerpo" class:con-detalle={seleccionId !== null} class:inspector-fijo={filtrados.length > 0}>
         <div class="columna-lista">
           {#if filtrados.length === 0}
-            <div class="vacio tarjeta">
-              <div class="circ"><Icono nombre="buscar" /></div>
-              <strong>Sin coincidencias</strong>
-              <p>Cambia el filtro de tipo o limpia la búsqueda.</p>
-              <button type="button" class="b chico" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</button>
-            </div>
+            <Tarjeta><EstadoVacio icono="buscar" titulo="Sin coincidencias"
+              detalle="Cambia el tipo o el texto de búsqueda.">
+              <button class="control-vista" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</button>
+            </EstadoVacio></Tarjeta>
           {:else}
-            <ul class="lista">
+            <ul class="lista-inventario" bind:this={listaElementos} use:navegarFilas={'button.item-principal'}>
               {#each filtrados as el (el.id)}
                 {@const seg = insigniaSeguridad(el.skillspector)}
                 {@const preparandoEste = preparandoId === el.id}
                 {@const ocup = preparandoId !== null || operandoId !== null}
-                <li class="tarjeta tarjeta-interactiva item" class:activo={seleccionId === el.id}>
-                  <button type="button" class="item-principal" aria-current={seleccionId === el.id ? 'true' : undefined} onclick={() => abrirDetalle(el.id)}>
+                <li class="tarjeta-interactiva" class:activo={seleccionId === el.id}>
+                  <button type="button" class="item-principal" aria-current={seleccionId === el.id ? 'true' : undefined} onclick={(e) => abrirDetalle(el.id, e)}>
                     <div class="item-top">
                       <div class="item-titulo">
                         <strong>{el.name}</strong>
                         <span class="pil hecha">{nombreTipoSingular(el.tipo)}</span>
                         <span class={`pil ${el.activo ? 'trabajando' : 'necesita'}`}>
-                          {el.activo ? 'Activo (Claude aislado)' : 'Apagado'}
+                          {el.activo ? 'Activo (Claude aislado)' : el.analisis.tieneContenidoActivable ? 'Pendiente de aprobación' : 'Solo lectura'}
                         </span>
                       </div>
                       <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
@@ -281,8 +272,7 @@
                       <span class="mono">{formatearBytes(el.bytesTotales)}</span>
                     </div>
                   </button>
-
-                  <div class="item-acciones">
+                  <MenuBiblioteca nombre={el.name}>
                     {#if el.activo}
                       <button type="button" class="b chico peligro" disabled={ocup} onclick={() => desactivar(el.id)}>
                         <Icono nombre="candado" />
@@ -296,7 +286,7 @@
                     {:else}
                       <span class="pil error">Solo lectura (hooks/ajustes/mods bloqueados)</span>
                     {/if}
-                    <button type="button" class="b chico" onclick={() => abrirDetalle(el.id)}>
+                    <button type="button" class="b chico" data-cierra-popover onclick={(e) => abrirDetalle(el.id, e)}>
                       <Icono nombre="ojo" />
                       Inspeccionar
                     </button>
@@ -319,33 +309,37 @@
                         Quitar
                       </button>
                     {/if}
-                  </div>
+                  </MenuBiblioteca>
                 </li>
               {/each}
             </ul>
           {/if}
         </div>
-
         {#if seleccionId !== null}
-          <DetalleReforzadoPanel
-            {detalle}
-            cargando={cargandoDetalle}
-            error={errorDetalle}
-            preparandoActualizacion={preparandoId === seleccionId}
-            operando={operandoId === seleccionId}
-            alCerrar={cerrarDetalle}
-            alReintentar={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
-            {alSolicitarActivacion}
-            alDesactivar={desactivar}
-            alActualizar={alSolicitarActualizacion}
-            alQuitar={confirmarQuitar}
-          />
+          {#key seleccionId}
+          <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
+            <DetalleReforzadoPanel
+                {detalle}
+                cargando={cargandoDetalle}
+                error={errorDetalle}
+                preparandoActualizacion={preparandoId === seleccionId}
+                operando={operandoId === seleccionId}
+                alCerrar={cerrarDetalle}
+                alReintentar={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
+                {alSolicitarActivacion}
+                alDesactivar={desactivar}
+                alActualizar={alSolicitarActualizacion}
+                alQuitar={confirmarQuitar}
+              />
+          </InspectorBiblioteca>
+        {/key}
+        {:else if filtrados.length}
+          <p class="inspector-vacio estado-escritorio">Selecciona un elemento para ver su ficha.</p>
         {/if}
       </div>
     {/if}
   {/if}
 </section>
-
 <style>
   .reforzados { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
@@ -361,8 +355,6 @@
   .tipos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .buscador { flex: 1 1 14rem; max-width: 24rem; }
   .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  .lista { display: grid; gap: 0.55rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
-  .item { display: grid; gap: 0.6rem; padding: 0.85rem 1rem; }
   .item-principal { display: grid; gap: 0.45rem; text-align: left; width: 100%; color: var(--txt); border-radius: var(--r-sm); }
   .item-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
   .item-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
@@ -371,9 +363,7 @@
   .item-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; font-size: var(--f-sec); color: var(--txt3); }
   .item-meta strong { color: var(--txt2); font-weight: 600; }
   .bloq strong { color: var(--rojo); }
-  .item-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding-top: 0.5rem; border-top: 1px solid color-mix(in srgb, var(--linea) 70%, transparent); }
   @container biblioteca (max-width: 520px) {
     .buscador { max-width: none; width: 100%; }
-    .item { padding: 0.75rem 0.85rem; }
   }
 </style>

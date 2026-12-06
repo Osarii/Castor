@@ -127,8 +127,8 @@ test('interfaz válida, diferida y texto remoto sin HTML', async () => {
   }
   const gh = await Bun.file(new URL('./ExploradorGithub.svelte', import.meta.url)).text();
   expect(gh).toContain('{repo.descripcion');
-  const paneles = await Bun.file(new URL('../../shell/PanelesEscritorio.svelte', import.meta.url)).text();
-  expect(paneles).toContain('cargadoresPaneles[id]');
+  const paneles = await Bun.file(new URL('../../shell/cargadoresSecciones.ts', import.meta.url)).text();
+  expect(paneles).toContain('cargadoresPaneles[clave]');
 });
 
 test('cancelar no deja consultas activas ni inicia reintentos automáticos', async () => {

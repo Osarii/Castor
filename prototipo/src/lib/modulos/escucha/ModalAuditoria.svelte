@@ -33,7 +33,7 @@
                 <tr>
                   <td><b>{ETIQUETAS_ACCIONES[a.accion] || a.accion}</b></td>
                   <td>{a.detalle || '—'}</td>
-                  <td class="mono">{new Date(a.creado).toLocaleString('es')}</td>
+                  <td class="mono">{new Date(a.creado).toLocaleString('es-CR')}</td>
                 </tr>
               {/each}
             </tbody>

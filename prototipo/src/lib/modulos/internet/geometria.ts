@@ -12,27 +12,22 @@ export function areaWeb(rect: AreaWeb, ancho: number, alto: number): AreaWeb | n
 
 /** Solo observa cambios; no mantiene un bucle de render ni sondea imágenes. */
 export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null) => void) {
-  let cuadro = 0, gesto = false;
-  const ventana = elemento.closest('.ventana-escritorio');
-  const superposicion = '[aria-modal="true"], dialog, [role="menu"], [popover], .ventana > .cuerpo > aside';
+  let cuadro = 0;
+  const superposicion = '[aria-modal="true"], dialog, [role="menu"], [popover], .velo-menu';
   const admitePopover = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
   const medir = () => {
     cuadro = 0;
-    const tapada = document.querySelector('[data-superpuesta], [aria-modal="true"], dialog[open], [role="menu"], .ventana > .cuerpo > aside:not([inert])')
+    const tapada = document.querySelector('[data-superpuesta], [aria-modal="true"], dialog[open], [role="menu"], .velo-menu')
       || (admitePopover && document.querySelector('[popover]:popover-open:not([data-acordeon]) > :not(.resplandor)'));
     const area = areaWeb(elemento.getBoundingClientRect(), innerWidth, innerHeight);
     const admiteVisibilidad = typeof elemento.checkVisibility === 'function';
     const estilo = admiteVisibilidad ? null : getComputedStyle(elemento);
     const oculta = admiteVisibilidad ? !elemento.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) : estilo?.visibility !== 'visible' || estilo?.opacity === '0';
-    cambio(gesto || tapada || oculta || document.hidden || elemento.closest('[inert], [hidden], [aria-hidden="true"]') || ventana?.matches('.minimizada, .en-gesto, .inactiva-estrecha') ? null : area);
+    // El WebView nativo solo puede adoptar el rectángulo final del marco.
+    cambio(tapada || oculta || document.hidden || elemento.closest('[inert], [hidden], [aria-hidden="true"], [data-seccion-en-movimiento]') ? null : area);
   };
   const programar = () => { if (!cuadro) cuadro = requestAnimationFrame(medir); };
-  const empezar = (evento: PointerEvent) => {
-    if (!(evento.target instanceof Element) || !evento.target.closest('.ventana-arrastre, .ventana-tamano')) return;
-    gesto = true; cambio(null);
-  };
-  const terminar = () => { gesto = false; programar(); };
-  const visibilidad = () => { if (document.hidden) cambio(null); else terminar(); };
+  const visibilidad = () => { if (document.hidden) cambio(null); else programar(); };
   const relevanteAtributo = (nodo: Node) => nodo instanceof Element && (nodo.contains(elemento) || nodo.matches(superposicion) || nodo.hasAttribute?.('data-superpuesta'));
   const relevanteNodo = (nodo: Node) => nodo instanceof Element && (nodo.contains(elemento) || nodo.matches(superposicion) || (nodo.childElementCount !== 0 && !!nodo.querySelector(superposicion)));
   const cambios = new MutationObserver(registros => {
@@ -40,11 +35,7 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   });
   cambios.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'data-superpuesta'] });
   for (let actual: Element | null = elemento; actual && actual !== document.body && actual !== document.documentElement; actual = actual.parentElement) {
-    cambios.observe(actual, { attributes: true, attributeFilter: ['class', 'style', 'inert', 'hidden', 'aria-hidden'] });
-  }
-  const barraArbol = document.querySelector('.ventana > .cuerpo > aside');
-  if (barraArbol instanceof Element) {
-    cambios.observe(barraArbol, { attributes: true, attributeFilter: ['inert', 'aria-hidden', 'hidden', 'class'] });
+    cambios.observe(actual, { attributes: true, attributeFilter: ['class', 'style', 'inert', 'hidden', 'aria-hidden', 'data-seccion-en-movimiento'] });
   }
   const alDesplazar = (evento: Event) => {
     const blanco = evento.target;
@@ -59,10 +50,6 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
   window.addEventListener('scroll', alDesplazar, true);
   document.addEventListener('toggle', alAlternar, true);
   document.addEventListener('visibilitychange', visibilidad);
-  window.addEventListener('blur', terminar);
-  document.addEventListener('pointerdown', empezar, true);
-  document.addEventListener('pointerup', terminar, true);
-  document.addEventListener('pointercancel', terminar, true);
   programar();
   return () => {
     cancelAnimationFrame(cuadro); cambios.disconnect(); tamano.disconnect();
@@ -70,9 +57,5 @@ export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null
     window.removeEventListener('scroll', alDesplazar, true);
     document.removeEventListener('toggle', alAlternar, true);
     document.removeEventListener('visibilitychange', visibilidad);
-    window.removeEventListener('blur', terminar);
-    document.removeEventListener('pointerdown', empezar, true);
-    document.removeEventListener('pointerup', terminar, true);
-    document.removeEventListener('pointercancel', terminar, true);
   };
 }

@@ -1,14 +1,4 @@
 /* Estilos compartidos de Quimera Trabajos (control remoto FDE · estética «Taller») */
-.trab-flujo {
-  --t-punt: var(--pri);
-  --t-peligro: var(--rojo);
-  --t-peligro-bg: color-mix(in srgb, var(--rojo) 14%, transparent);
-  max-width: 680px;
-  margin-inline: auto;
-  display: grid;
-  gap: 14px;
-}
-
 .trab-hoja {
   background: var(--panel);
   border-radius: 16px;
@@ -37,14 +27,13 @@
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 46px;
+  min-height: var(--h-accion-tarjeta);
   padding: 0 20px;
   border-radius: 13px;
   background: var(--pri);
   color: var(--sobre-pri);
   font-weight: 600;
   font-size: 0.90625rem;
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
 }
 
 .trab-cta:hover { filter: brightness(1.08); }
@@ -55,7 +44,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: var(--h-accion-tarjeta);
   padding: 0 16px;
   border-radius: 12px;
   background: var(--panel);
@@ -73,7 +62,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: var(--h-accion-tarjeta);
   padding: 0 10px;
   color: var(--txt2);
   font-size: 0.84375rem;
@@ -104,7 +93,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: var(--h-accion-tarjeta);
   padding: 10px 14px;
   font-size: 0.84375rem;
   font-weight: 500;
@@ -114,8 +103,7 @@
 
 .trab-plegable summary::-webkit-details-marker { display: none; }
 
-.trab-plegable summary::before {
-  content: '';
+.trab-plegable .chevron-trabajo {
   width: 7px;
   height: 7px;
   border-right: 2px solid currentColor;
@@ -124,7 +112,7 @@
   flex: none;
 }
 
-.trab-plegable[open] summary::before { transform: rotate(45deg); }
+.trab-plegable[open] .chevron-trabajo { transform: rotate(45deg); }
 
 .trab-plegable-cuerpo {
   padding: 0 14px 14px;

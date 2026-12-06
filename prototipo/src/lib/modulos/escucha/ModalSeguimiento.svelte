@@ -57,7 +57,7 @@
             <div class="seg-item"><b>Título:</b> {segResultado.title}</div>
             <div class="seg-item"><b>Tipo:</b> {ETIQUETAS_TIPO[segResultado.kind]}</div>
             <div class="seg-item"><b>Estado:</b> <span class="badge-estado {segResultado.status}">{ETIQUETAS_ESTADO[segResultado.status]}</span></div>
-            <div class="seg-item"><b>Última actualización:</b> {new Date(segResultado.actualizado).toLocaleString('es')}</div>
+            <div class="seg-item"><b>Última actualización:</b> {new Date(segResultado.actualizado).toLocaleString('es-CR')}</div>
 
             {#if segResultado.history.length > 0}
               <h5 class="mono">Historial público</h5>
@@ -65,7 +65,7 @@
                 {#each segResultado.history as h, i (i)}
                   <li>
                     <b>{ETIQUETAS_ESTADO[h.status] || h.status}</b>
-                    <span class="mono">{new Date(h.at).toLocaleDateString('es')}</span>
+                    <span class="mono">{new Date(h.at).toLocaleDateString('es-CR')}</span>
                   </li>
                 {/each}
               </ul>

@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { segmentado } from '$lib/ui/movimiento';
   import { onMount } from 'svelte';
   import { proyectos, tareasUI, tareasVisibles, abrirPestanaTarea, recordarPestana } from '$lib/estado';
-  import { abrirTareaTablero, abrirTrabajo, mostrarPrincipal } from '$lib/shell/escritorio.svelte';
+  import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import { etiquetaEstadoTarea, type EstadoTarea } from '$lib/servicios/objetivos';
   import Icono from '$lib/ui/Icono.svelte';
@@ -9,7 +10,8 @@
   import { tituloCorto } from '$lib/util/tituloCorto';
   import { armarTablero, filtrarTablero, type FiltroTablero } from './tableroModelo';
 
-  let filtro = $state<FiltroTablero>('todas');
+  let { filtro: filtroInicial = 'todas', subtitulo = true }: { filtro?: FiltroTablero; subtitulo?: boolean } = $props();
+  let filtro = $derived(filtroInicial);
   let busqueda = $state('');
   let plegados = $state<string[]>([]);
   let avisoGuardado = $state('');
@@ -38,31 +40,30 @@
     try { localStorage.setItem(clave, JSON.stringify(plegados)); avisoGuardado = ''; }
     catch { avisoGuardado = 'No se pudo guardar el plegado. Se conserva durante esta sesión.'; }
   }
-  function abrir(evento: MouseEvent, proyecto: string, tarea: string, fase: string | null = null) {
-    if (evento.metaKey || evento.ctrlKey) { abrirTrabajo(proyecto, tarea); return; }
+  function abrir(_evento: MouseEvent, proyecto: string, tarea: string, fase: string | null = null) {
     abrirPestanaTarea(tarea);
     recordarPestana(tarea, 'fases');
     abrirTareaTablero(proyecto, tarea, fase);
   }
   function abrirProyecto(id: string) {
-    mostrarPrincipal();
+
     navegacionPrincipal.irProyecto(id);
   }
 </script>
 
 <section aria-label="Tablero de fases">
-  <header><h1>Tablero</h1><p>Fases reales, en el orden de cada plan. Primero, las tareas que te necesitan.</p></header>
+  {#if subtitulo}<header><h1>Tablero</h1><p>Fases reales, en el orden de cada plan. Primero, las tareas que te necesitan.</p></header>{/if}
   {#if proyectos.error || tareasUI.error}<p role="alert">No se pudo actualizar el tablero.{proyectos.lista.length ? ' Se muestran los últimos datos disponibles.' : ''}</p>{/if}
   {#if proyectos.cargando || tareasUI.cargando}<p role="status">Actualizando proyectos y tareas…</p>{/if}
   <label class="buscador"><Icono nombre="buscar" /><span class="sr-only">Buscar por proyecto o tarea</span><input type="search" placeholder="Buscar proyecto o tarea" bind:value={busqueda} /></label>
-  <div class="filtros" role="group" aria-label="Filtrar tareas por estado">
+  <div class="filtros" role="group" use:segmentado={filtro} aria-label="Filtrar tareas por estado">
     {#each filtros as opcion}
       <button class:activo={filtro === opcion.id} aria-pressed={filtro === opcion.id} onclick={() => filtro = opcion.id}>
         <Icono nombre={opcion.icono} />{opcion.texto}<strong>{vista.resumen[opcion.id]}</strong>
       </button>
     {/each}
   </div>
-  <p class="ayuda">Los contadores indican tareas; una tarea puede tener fases en varios estados. ⌘ o Ctrl + clic abre otra ventana.</p>
+  <p class="ayuda">Los contadores indican tareas; una tarea puede tener fases en varios estados.</p>
   {#if avisoGuardado}<p role="status">{avisoGuardado}</p>{/if}
   {#if !proyectos.lista.length}
     {#if !proyectos.cargando}
@@ -93,7 +94,6 @@
                   <th scope="row" class="identidad" role="rowheader">
                     <div class="titulo-fila">
                       <button class="nombre-tarea" title={fila.tarea.titulo} aria-label={fila.tarea.titulo} onclick={e => abrir(e, grupo.proyecto.id, fila.tarea.id)}><span class="dos-lineas">{tituloCorto(fila.tarea.titulo)}</span></button>
-                      <button class="nueva" title="Abrir tarea en otra ventana" aria-label={`Abrir ${fila.tarea.titulo} en otra ventana`} onclick={() => abrirTrabajo(grupo.proyecto.id, fila.tarea.id)}><Icono nombre="monitor" /></button>
                     </div>
                     <div class="avance"><span>{fila.verificadas}/{fila.total} verificadas</span>{#if fila.filtros.necesitan}<span class="atencion"><Icono nombre="mano" />Te necesita</span>{/if}</div>
                     <progress max={fila.total || 1} value={fila.verificadas} aria-label={`Avance de ${fila.tarea.titulo}: ${fila.verificadas} de ${fila.total} fases verificadas`}></progress>

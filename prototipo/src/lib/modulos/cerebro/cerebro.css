@@ -1,5 +1,5 @@
 .cerebro-panel { color:var(--txt); }
-.cerebro-panel .contenido :is(section,form,fieldset,label) { display:grid;gap:.5rem;min-width:0; }
+.cerebro-panel .contenido :is(form,fieldset,label) { display:grid;gap:.5rem;min-width:0; }
 .cerebro-panel :is(h3,h4,p) { margin:0;overflow-wrap:anywhere; }
 .cerebro-panel :is(h3,h4) { font-size:var(--f-base); }
 .cerebro-panel :is(p,li) { line-height:1.5;overflow-wrap:anywhere;max-width:72ch; }
@@ -27,8 +27,8 @@
 .cerebro-panel .contenido select { padding-inline-end: 28px; }
 .cerebro-panel .contenido :is(h3, h4, p) + :is(form, ul, details) { margin-block-start: 4px; }
 .cerebro-panel .contenido :is(button, .b) { justify-self:start; }
-.cerebro-panel .contenido .principal { background:var(--marca-vista); color:#fff; }
-.cerebro-panel .contenido .principal:hover:not(:disabled) { background:#a71d13; }
+.cerebro-panel .contenido .principal { background:var(--marca-vista); color:var(--sobre-pri); }
+.cerebro-panel .contenido .principal:hover:not(:disabled) { background:var(--vidrio-pri-hover); }
 @media (any-pointer:coarse) {
   .cerebro-panel .contenido :is(button, summary, .opcion, input:not([type='checkbox']), select, textarea) { min-height:44px; }
 }

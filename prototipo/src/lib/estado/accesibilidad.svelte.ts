@@ -26,7 +26,10 @@ function aplicar() {
   raiz.dataset.daltonismo = accesibilidad.colores;
   raiz.dataset.estimulacion = accesibilidad.reducirMovimiento ? 'reducida' : 'normal';
   raiz.toggleAttribute?.('data-solido', typeof matchMedia === 'function' && matchMedia('(prefers-reduced-transparency: reduce)').matches);
-  if (movimientoReducido()) document.getAnimations?.().forEach(animacion => animacion.cancel());
+  if (movimientoReducido()) document.getAnimations?.().forEach(animacion => {
+    if (Number.isFinite(animacion.effect?.getComputedTiming().endTime) && animacion.playbackRate) animacion.finish();
+    else animacion.cancel();
+  });
 }
 
 /** Se aplica antes del montaje; no depende de abrir Ajustes en cada sesión. */

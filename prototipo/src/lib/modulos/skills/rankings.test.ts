@@ -375,5 +375,5 @@ test('componentes de rankings y empresas son Svelte 5 válidos, sin logos, sin H
   }
 
   const skills = await Bun.file(new URL('./Skills.svelte', import.meta.url)).text();
-  expect(skills).toContain("$state<SeccionPanel>('catalogo')");
+  expect(skills).toContain("$state<SeccionPanel>('portada')");
 });

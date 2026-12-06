@@ -17,7 +17,7 @@ test('recuerda solamente una elección disponible y no ofrece proveedores invent
   expect(proveedoresValidos(['codex', 'agy', 'shell', 'claude', 'codex'])).toEqual(['codex', 'claude']);
 });
 test('el resumen usa los estados reales de la captura', () => {
-  expect(resumirContexto(c)).toContain('1 proyectos, 1 tareas y 1 ventanas');
+  expect(resumirContexto(c)).toContain('1 proyectos, 1 tareas');
   expect(resumirContexto(c)).toContain('pausa: 1');
   expect(resumirContexto({ proyectos: [], tareas: [], ventanas: [] })).not.toContain('Tareas por estado');
 });

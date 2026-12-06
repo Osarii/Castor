@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { irSeccion, irVistaTrabajos } from '$lib/estado';
@@ -49,7 +50,7 @@
 </script>
 
 <div class="vincular">
-  <section class="trab-hoja">
+  <Tarjeta>
     {#if !authFde.configurado}
       <span class="mono">Configuración pendiente</span>
       <h2 class="trab-h2">Falta configurar Supabase</h2>
@@ -121,15 +122,10 @@
         </button>
       {/if}
     {/if}
-  </section>
+  </Tarjeta>
 
   {#if authFde.usuario}
-    <section class="trab-hoja" aria-label="Dispositivos vinculados">
-      <div class="lista-cab">
-        <h3>Dispositivos vinculados</h3>
-        <span class="mono">{authFde.dispositivosReales.length}</span>
-      </div>
-
+    <Tarjeta titulo="Dispositivos vinculados">
       {#if authFde.dispositivosReales.length === 0}
         <p class="vacio-eq">Aún no hay celulares vinculados a tu cuenta.</p>
       {:else}
@@ -139,7 +135,7 @@
               <span class="eq-ic"><Icono nombre="celular" /></span>
               <div class="eq-txt">
                 <strong>{d.nombre}</strong>
-                <small>Vinculado el {new Date(d.vinculado).toLocaleDateString('es')}</small>
+                <small>Vinculado el {new Date(d.vinculado).toLocaleDateString('es-CR')}</small>
               </div>
               <button
                 type="button"
@@ -152,7 +148,7 @@
           {/each}
         </ul>
       {/if}
-    </section>
+    </Tarjeta>
   {/if}
 
   <div class="trab-priv-linea">
@@ -167,10 +163,11 @@
 </div>
 
 <style>
+  .trab-cta { min-height:40px; width:auto; }
   .vincular { display: grid; gap: 12px; }
   .sesion-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   .btn-salir {
-    min-height: 44px; padding: 0 12px; border-radius: 10px;
+    min-height: var(--h-control); padding: 0 12px; border-radius: 10px;
     background: var(--panel); border: 1px solid var(--linea2);
     color: var(--txt2); font-size: 0.8125rem; font-weight: 600;
   }
@@ -195,13 +192,11 @@
   .exito h3 { margin: 0; font-size: 1.25rem; }
   .exito p { margin: 0; color: var(--txt2); font-size: 0.875rem; }
 
-  .lista-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .lista-cab h3 { margin: 0; font-size: 0.96875rem; }
   .vacio-eq { margin: 0; font-size: 0.84375rem; color: var(--txt2); }
   .equipos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .equipo {
     display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-    border-radius: 14px; background: var(--panel); border: 1px solid var(--linea);
+    border-radius: var(--r-tarjeta); background: var(--tarjeta-vidrio); border: 1px solid var(--linea);
   }
   .eq-ic {
     width: 36px; height: 36px; border-radius: 10px; background: var(--panel);
@@ -211,9 +206,9 @@
   .eq-txt strong { font-size: 0.875rem; }
   .eq-txt small { font-size: 0.75rem; color: var(--txt3); }
   .btn-desv {
-    min-height: 44px; padding: 0 12px; border-radius: 10px;
+    min-height: var(--h-accion-tarjeta); padding: 0 12px; border-radius: 10px;
     background: var(--t-peligro-bg); color: var(--t-peligro); font-size: 0.78125rem; font-weight: 600; flex: none;
   }
   .err { margin: 0 0 12px; padding: 10px 12px; border-radius: 11px; background: var(--atnf); color: var(--atn); font-size: 0.8125rem; }
-  .priv-link { min-height: 36px; padding: 0 4px; }
+  .priv-link { min-height: var(--h-accion-tarjeta); padding: 0 4px; }
 </style>

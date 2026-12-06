@@ -24,7 +24,7 @@
 {/if}
 
 <style>
-  aside { position:fixed; right:16px; bottom:var(--borde-barra-inferior,72px); z-index:45; width:min(360px,calc(100vw - 32px)); padding:16px; background:var(--panel); color:var(--txt); border:1px solid var(--linea2); border-radius:var(--r-panel); }
+  aside { position:fixed; right:16px; bottom:16px; z-index:45; width:min(360px,calc(100vw - 32px)); padding:16px; background:var(--panel); color:var(--txt); border:1px solid var(--linea2); border-radius:var(--r-panel); }
   p { margin:0 0 12px; font-size:var(--f-sec); line-height:1.5; }
   aside.integrado { position:static; width:100%; }
   div { display:flex; flex-wrap:wrap; gap:8px; }

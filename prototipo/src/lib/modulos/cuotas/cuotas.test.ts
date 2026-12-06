@@ -64,16 +64,5 @@ test('fecha recibida ausente, inválida o cero no se inventa', () => {
   for (const recibidoEn of [null, -1, NaN, Infinity, 1e20]) {
     expect(fechaLectura({ ...lectura, recibidoEn })).toBe('—');
   }
-  expect(fechaLectura({ ...lectura, recibidoEn: 0 })).toBe(new Date(0).toLocaleString('es'));
-});
-
-test('ninguna consulta de cuotas se programa en el dock', async () => {
-  const dock = await Bun.file(new URL('../../shell/UsoIa.svelte', import.meta.url)).text();
-  expect(dock).not.toMatch(/setInterval|setTimeout|invoke|onMount|visibilitychange/);
-  expect(dock).toContain("abrirPanel('cuotas')");
-  expect(dock).toContain('class="titulo-isla">IA');
-  expect(dock).toContain('class="anillo"');
-  expect(dock).toContain('Math.round(valor)');
-  expect(dock).toMatch(/\.resumen\{[^}]*flex-wrap:wrap/);
-  expect(dock).not.toMatch(/\.resumen[^}]*display:none/);
+  expect(fechaLectura({ ...lectura, recibidoEn: 0 })).toBe(new Date(0).toLocaleString('es-CR'));
 });

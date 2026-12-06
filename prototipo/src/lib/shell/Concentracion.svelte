@@ -1,42 +1,129 @@
-<script lang="ts">
-  import { sondearVisible } from '$lib/util/sondeo.svelte';
-  let minutos = $state(20);
-  let restante = $state(20 * 60);
-  let activa = $state(false);
-  let terminada = $state(false);
-  let fin = 0;
-  const tiempo = $derived(`${String(Math.floor(restante / 60)).padStart(2,'0')}:${String(restante % 60).padStart(2,'0')}`);
-  function detener() { activa = false; }
-  function actualizar() {
-    restante = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
-    if (!restante) { detener(); terminada = true; }
-  }
-  function iniciar() {
-    if (!restante) restante = minutos * 60;
-    fin = Date.now() + restante * 1000; terminada = false; activa = true;
-  }
-  function pausar() { actualizar(); detener(); }
-  function reiniciar() { detener(); terminada = false; restante = minutos * 60; }
-  sondearVisible(actualizar, 1000, () => activa);
+<script module lang="ts">
+  import { prepararSesion, type SesionRegistrada } from './concentracionModelo';
+  const clave = 'quimera:concentracion:sesiones-v1';
+  let sesion = $state(prepararSesion(20));
+  let porGuardar: SesionRegistrada[] = [];
 </script>
 
-<section class="concentracion">
-  <h1>Concentración</h1>
-  <p>Reserva un momento para tu trabajo. El temporizador continúa si minimizas este panel.</p>
-  <label>Duración<select bind:value={minutos} disabled={activa} onchange={(e) => { minutos = Number(e.currentTarget.value); reiniciar(); }}><option value={5}>5 minutos</option><option value={20}>20 minutos</option><option value={25}>25 minutos</option><option value={45}>45 minutos</option></select></label>
-  <p class="tiempo" aria-label="Tiempo restante">{tiempo}</p>
-  <p role="status">{terminada ? 'Sesión completada. Puedes tomar un descanso.' : activa ? 'Sesión en curso' : 'Temporizador en pausa'}</p>
-  <div class="acciones"><button class="b primario" onclick={() => activa ? pausar() : iniciar()}>{activa ? 'Pausar sesión' : 'Iniciar sesión de concentración'}</button><button class="b" onclick={reiniciar}>Reiniciar</button></div>
+<script lang="ts">
+  import { numeroCR } from '$lib/shell/navegacionModelo';
+  import { onMount } from 'svelte';
+  import { sondearVisible } from '$lib/util/sondeo.svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import Confirmacion, { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import GrupoFilas from '$lib/ui/GrupoFilas.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import { relleno } from '$lib/ui/movimiento';
+  import {
+    actualizarSesion, duracionesSesion, iniciarSesion, leerHistorialConcentracion,
+    relojSesion, type MinutosSesion,
+  } from './concentracionModelo';
+
+  let historial = $state.raw<SesionRegistrada[]>([]);
+  let cargando = $state(true);
+  let errorLectura = $state(false);
+  let errorGuardado = $state(false);
+  let marca = $state.raw<MarcaConfirmacion>();
+  const fecha = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium', timeStyle: 'short' });
+  const textos = { lista: 'Lista para iniciar', activa: 'Sesión en curso', pausada: 'En pausa', terminada: 'Sesión completada' };
+  const acciones = { lista: 'Iniciar', activa: 'Pausar', pausada: 'Reanudar', terminada: 'Iniciar otra sesión' };
+
+  onMount(() => {
+    cargarHistorial();
+    actualizar();
+  });
+  sondearVisible(() => actualizar(), 1000, () => sesion.estado === 'activa');
+
+  function guardarHistorial() {
+    if (errorLectura || !porGuardar.length) return;
+    try {
+      localStorage.setItem(clave, JSON.stringify(historial));
+      porGuardar = [];
+      errorGuardado = false;
+    } catch { errorGuardado = true; }
+  }
+
+  function cargarHistorial() {
+    try {
+      historial = [...porGuardar, ...leerHistorialConcentracion(localStorage.getItem(clave) ?? '[]')];
+      errorLectura = false;
+      guardarHistorial();
+    } catch { errorLectura = true; historial = [...porGuardar]; }
+    finally { cargando = false; }
+  }
+
+  function actualizar(pausar = false) {
+    const resultado = actualizarSesion(sesion, Date.now(), pausar);
+    sesion = resultado.sesion;
+    if (resultado.registro) {
+      marca = marcarConfirmacion();
+      porGuardar.unshift(resultado.registro);
+      historial = [resultado.registro, ...historial];
+      guardarHistorial();
+    }
+  }
+
+  function alternar() {
+    if (sesion.estado === 'activa') actualizar(true);
+    else sesion = iniciarSesion(sesion, Date.now());
+  }
+</script>
+
+<section class="panel-aplicacion vista-escritorio" aria-label="Concentración">
+  <BarraHerramientas titulo="Concentración" subtitulo={`Concentración · ${numeroCR.format(historial.length)} sesiones completadas`}>
+    <label class="duracion">Duración <select class="control-vista" disabled={sesion.estado === 'activa'} value={sesion.minutos}
+      onchange={e => sesion = prepararSesion(Number(e.currentTarget.value) as MinutosSesion)}>
+      {#each duracionesSesion as duracion (duracion)}<option value={duracion}>{duracion} min</option>{/each}
+    </select></label>
+    <button class="control-vista" disabled={sesion.estado === 'lista'} onclick={() => { actualizar(); sesion = prepararSesion(sesion.minutos); }}>Reiniciar</button>
+    <button class="control-vista primaria-vista" use:relleno onclick={alternar}><EtiquetaRodante>{acciones[sesion.estado]}</EtiquetaRodante></button>
+  </BarraHerramientas>
+
+
+  <div class="division-escritorio reloj-division" data-momento-contenido>
+    <div class="inspector-escritorio reloj">
+      <div class="indicador" class:activa={sesion.estado === 'activa'}>
+        <div class="tiempo" role="timer" aria-label="Tiempo restante">{relojSesion(sesion.restante)}</div>
+        <p role="status">{#if sesion.estado === 'terminada' && marca}<Confirmacion {marca} />{:else}<Icono nombre={sesion.estado === 'terminada' ? 'hecho' : 'reloj'} />{/if}{textos[sesion.estado]}</p>
+      </div>
+    </div>
+    <aside class="lateral-escritorio historial" aria-label="Sesiones anteriores">
+      {#if cargando}<CargaEscritorio mensaje="Cargando sesiones…" />{/if}
+      {#if errorLectura || errorGuardado}
+        <EstadoVacio tipo="error" titulo={errorLectura ? 'No se pudo leer el historial local' : 'Hay sesiones pendientes de guardar'}>
+          <button class="control-vista" onclick={errorLectura ? cargarHistorial : guardarHistorial}>Reintentar</button>
+        </EstadoVacio>
+      {/if}
+      {#if !cargando && !errorLectura}
+        <GrupoFilas titulo="Sesiones completadas" cantidad={historial.length}>
+          <ul>
+            {#each historial as registro}
+              <li><time datetime={new Date(registro.fin).toISOString()}>{fecha.format(registro.fin)}</time><span>{registro.minutos} min</span></li>
+            {/each}
+          </ul>
+        </GrupoFilas>
+      {/if}
+    </aside>
+  </div>
 </section>
 
 <style>
-  .concentracion { display:grid; gap:18px; padding:10px; }
-  h1 { margin:0; font-size:1.25rem; }
-  p { margin:0; color:var(--txt2); font-size:.8125rem; line-height:1.6; }
-  label { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:.8125rem; }
-  select { border:1px solid var(--linea2); border-radius:8px; background:var(--campo); color:var(--txt); padding:7px; }
-  .tiempo { font:600 clamp(2.5rem,8vw,4rem)/1.2 var(--mono); letter-spacing:-.06em; color:var(--txt); text-align:center; padding:20px 0; }
-  .acciones { display:flex; flex-wrap:wrap; gap:8px; }
-  .acciones .b { height:auto; min-height:36px; white-space:normal; padding-block:8px; }
-  @media(pointer:coarse) { select, .acciones .b { min-height:44px; } }
+  .duracion { display:flex; align-items:center; gap:6px; color:var(--txt2); }
+  .reloj-division { grid-template-columns:minmax(0,1.1fr) minmax(165px,.8fr); }
+  .historial { border-inline-end:0; border-inline-start:1px solid var(--linea); }
+  .reloj { display:grid; align-items:center; justify-items:center; }
+  .indicador { display:grid; justify-items:center; gap:8px; padding:10px; }
+  .tiempo { font:600 clamp(2rem,10cqi,5rem)/1 var(--mono); font-variant-numeric:tabular-nums; letter-spacing:-.05em; }
+  .activa .tiempo { color:var(--ok); }
+  p { margin:0; display:flex; gap:6px; align-items:center; color:var(--txt2); }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; justify-content:space-between; gap:6px; padding:8px; font-size:var(--f-sec); border-bottom:1px solid var(--linea); }
+  li span { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  @container aplicacion (max-width:430px) {
+    .reloj-division { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(5rem,1fr) minmax(0,1fr); }
+    .historial { max-height:none; border-inline-start:0; border-bottom:0; border-top:1px solid var(--linea); }
+  }
 </style>

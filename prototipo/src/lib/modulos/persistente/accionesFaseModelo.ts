@@ -3,8 +3,9 @@ import { siguientePasoTarea } from './modelo';
 import { puedeAmpliarAlcance } from './alcance';
 import { puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
 import { motivoCorrida } from './corridaDetenida';
+import type { MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
 
-export type ResultadoAccion = { texto: string; error?: boolean };
+export type ResultadoAccion = { texto: string; error?: boolean; confirmacion?: MarcaConfirmacion };
 export type EjecutarAccion = (fn: () => Promise<unknown>, mensaje?: string) => void;
 export type EjecutarAccionFase = (id: string, fn: () => Promise<unknown>, mensaje?: string) => void;
 
@@ -30,11 +31,11 @@ export const accionesPrincipales = {
 type Principal = keyof typeof accionesPrincipales;
 export type AccionAdicional = 'dividir' | 'revertir' | 'descartar' | 'cancelar' | 'reejecutar' | 'ampliar';
 
-function esperaPrimerIntento(t: TareaObjetivo) {
+function esperaPrimerIntento(t: Pick<TareaObjetivo, 'estado' | 'revision_manual' | 'intentos'>) {
   return t.estado === 'pendiente' && t.revision_manual && t.intentos === 0;
 }
 
-export function reservaContinuarFase(t: TareaObjetivo) {
+export function reservaContinuarFase<T extends Pick<TareaObjetivo, 'estado' | 'revision_manual' | 'intentos'>>(t: T) {
   return t.estado === 'esperando_aprobacion' || esperaPrimerIntento(t);
 }
 
@@ -96,6 +97,10 @@ export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjet
 
   const informe = t.estado === 'descartada' ? '' : motivoCorrida(t.motivo?.trim() ?? '');
   return { principal, motivo, informe, deshabilitada, mas, confirmarBase, porIntegrar };
+}
+
+export function accionPrincipalVisible(principal: Principal | null, decisionCompartida: boolean) {
+  return decisionCompartida && principal === 'continuar' ? null : principal;
 }
 
 export function extractoConsigna(criterio: string) {

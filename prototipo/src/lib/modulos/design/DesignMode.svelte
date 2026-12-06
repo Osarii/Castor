@@ -342,7 +342,7 @@
   let polling = false;
   sondearVisible(async () => {
     if (
-      nav.pantalla !== "design" ||
+      nav.pestana !== "diseno" ||
       !ready ||
       busy ||
       !page ||
@@ -370,7 +370,7 @@
       })
       .catch((e) => (error = String(e)))
       .finally(() => (polling = false));
-  }, 1500, () => nav.pantalla === "design" && ready && !!page && !home && !draw && !enabled, false);
+  }, 1500, () => nav.pestana === "diseno" && ready && !!page && !home && !draw && !enabled, false);
   sondearVisible(async () => {
     if (!ready || busy || !serverStarted) return;
     const current = project;

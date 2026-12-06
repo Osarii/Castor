@@ -1,6 +1,20 @@
 # Inventario de animaciones de Quimera
 
-Las referencias corresponden al código anterior al retiro. Cada fila contabiliza un efecto, un ajuste de movimiento o un mecanismo de seguimiento. Las definiciones de fotogramas se documentan aparte del recuento para evitar duplicar sus usos.
+## Navegación de la aplicación
+
+| Elemento | Motor | Movimiento |
+| --- | --- | --- |
+| Contenido de sección | `SuperficieSeccion` y `desde` | Opacidad y 10 px en 280 ms. Teclado y movimiento reducido son inmediatos. |
+| Pestañas de cabecera | `BarraPestanas` y `segmentado` | FLIP del subrayado cobre con puntero. Las flechas mueven el foco de inmediato. |
+| Grupos de Hoy | `plegable` | Un chevron por grupo orienta el despliegue. El contenido entra con opacidad y 4 px. |
+| Barra angosta | `BarraLateral` y `alternarMovimiento` | Entra y sale desde el borde izquierdo. El teclado y el movimiento reducido omiten el desplazamiento. |
+| Lienzo | `Lienzo`, `flip` y `alternarMovimiento` | Un clic despliega las fases desde el proyecto. Un doble clic o Intro abre el proyecto. El clic programático despliega de inmediato. |
+
+Consulta el [catálogo de movimiento](catalogo-movimiento.md) para ver los demás movimientos vigentes.
+
+## Inventario histórico
+
+Los recuentos corresponden a la auditoría anterior. Las rutas de componentes retirados se quitaron del inventario detallado. Cada fila contabiliza un efecto, un ajuste de movimiento o un mecanismo de seguimiento. Las definiciones de fotogramas se documentan aparte del recuento para evitar duplicar sus usos.
 
 Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`, 240 ms para `--t-acordeon` y 200 ms para `--t-cajon`. La curva `--e-out` era `cubic-bezier(.333333, 1, .666667, 1)`. Cuando una transición omite la curva, se aplica `ease`.
 
@@ -53,19 +67,7 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | src/lib/modulos/asistente/TextoRespuesta.svelte:16 | .animar span | animation: palabra 280ms var(--e-out) var(--demora) both · opacidad, desenfoque y desplazamiento | Animación CSS | no: el cambio de estado basta |
 | src/lib/modulos/asistente/TextoRespuesta.svelte:17 | @keyframes palabra | opacity, filter, transform · duración y curva en la regla que lo aplica | Definición @keyframes | no: efecto ornamental |
 | src/lib/modulos/asistente/Asistente.svelte:153 | div class="asistente" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:61 | Orbe de partículas en canvas | Posición, giro y brillo · continuo · delta por cuadro | requestAnimationFrame | no: la carga ya tiene un indicador |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:228 | .forma::before | animation: mo-spin 7s linear infinite · ángulo del degradado | Animación CSS | no: el cambio de estado basta |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:229 | .forma::after | animation: mo-drift 5s var(--e-out) infinite alternate · desplazamiento horizontal | Animación CSS | no: el cambio de estado basta |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:246 | .puntos i | animation: mo-dot 1.2s linear infinite · opacidad | Animación CSS | conservada: indica actividad en curso |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:247 | .puntos i:nth-child(2) | animation-delay: 150ms | Animación CSS | conservada: indica actividad en curso |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:247 | .puntos i:nth-child(3) | animation-delay: 300ms | Animación CSS | conservada: indica actividad en curso |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:249 | .sacudida | animation: mo-shake 240ms var(--e-out) both · opacidad y desplazamiento horizontal | Animación CSS | no: el cambio de estado basta |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:251 | @keyframes mo-spin | --quimera-orbe-angle · duración y curva en la regla que lo aplica | Definición @keyframes | no: efecto ornamental |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:252 | @keyframes mo-drift | transform · duración y curva en la regla que lo aplica | Definición @keyframes | no: efecto ornamental |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:253 | @keyframes mo-dot | opacity · duración y curva en la regla que lo aplica | Definición @keyframes | conservada: fotogramas del indicador en curso |
-| src/lib/modulos/asistente/OrbeEntrada.svelte:254 | @keyframes mo-shake | transform, opacity · duración y curva en la regla que lo aplica | Definición @keyframes | no: efecto ornamental |
 | src/lib/modulos/asistente/orbeTiempo.ts:61 | Barra, orbe y respuesta | Opacidad, anchura, escala y parámetros del orbe · tramos de hasta 920 ms · curvas Bézier out, io, vortex y card | requestAnimationFrame | no: demora el acceso a la respuesta |
-| src/lib/modulos/asistente/EntradaAsistente.svelte:77 | .resplandor | transition: opacity 160ms ease-out | Transición CSS | no: el cambio de estado basta |
 | src/lib/modulos/asistente/coordinador/EditorPlan.svelte:40 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/modulos/asistente/coordinador/EditorPlan.svelte:42 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/modulos/asistente/coordinador/Coordinador.svelte:193 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
@@ -150,8 +152,6 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | src/lib/modulos/skills/UsoAgentesBiblioteca.svelte:135 | div class="banda" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/modulos/skills/UsoAgentesBiblioteca.svelte:160 | div class="banda aviso" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | sí: señala aparición o cierre de la superficie |
 | src/lib/modulos/skills/UsoAgentesBiblioteca.svelte:236 | .barra-ctx-fill | transition: transform var(--t-medio) var(--e-out) | Transición CSS | no: el cambio de estado basta |
-| src/lib/modulos/quimera/Quimera.svelte:38 | section class="biblioteca vista-escritorio" | Opacidad · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/modulos/quimera/Quimera.svelte:64 | div class="registro" | Opacidad, desplazamiento vertical y escala · 200 ms (0 ms si supera ocho filas) · cubicOut | Directiva Svelte transition:suave | no: el cambio visible ya da la señal |
 
 ## Chat
 
@@ -160,8 +160,7 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | src/lib/modulos/chat/ContextoChat.svelte:9 | section class="tarjeta contexto-panel" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave | no: el cambio visible ya da la señal |
 | src/lib/modulos/chat/ContextoChat.svelte:77 | div class="ctx-errores" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/modulos/chat/ChatTarea.svelte:17 | div class="banda" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/modulos/chat/ListaMensajes.svelte:32 | Lista de mensajes | Scroll al final · un cuadro · sin curva | Scroll / requestAnimationFrame | conservada: mantiene a la vista el último mensaje |
-| src/lib/modulos/chat/CompositorChat.svelte:36 | Compositor | Devuelve el foco al campo · un cuadro · sin curva | requestAnimationFrame | conservada: restituye el foco después del render |
+| src/lib/modulos/chat/ListaMensajes.svelte | Mensaje nuevo | Opacidad y desplazamiento desde abajo · 160 ms · expo.out | Motor de movimiento | Aparece el mensaje nuevo. El historial abierto conserva su posición. |
 | src/lib/modulos/chat/TarjetaPlan.svelte:160 | p class="error-plan" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 
 ## Controles compartidos
@@ -215,12 +214,6 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | src/lib/modulos/cuotas/PanelCuotas.svelte:30 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/modulos/cuotas/CuotaCuenta.svelte:46 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 
-## Diagnóstico
-
-| Archivo:línea | Elemento o componente | Propiedad, duración y curva | Tipo | ¿Tiene sentido? |
-| --- | --- | --- | --- | --- |
-| src/lib/modulos/diagnostico/servicio.ts:21 | Diagnóstico de rendimiento | Mide latencia de cuadros · sin cambios visuales | requestAnimationFrame | conservada: mide el rendimiento |
-
 ## Diseño
 
 | Archivo:línea | Elemento o componente | Propiedad, duración y curva | Tipo | ¿Tiene sentido? |
@@ -243,43 +236,17 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | Archivo:línea | Elemento o componente | Propiedad, duración y curva | Tipo | ¿Tiene sentido? |
 | --- | --- | --- | --- | --- |
 | src/App.svelte:111 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/modulos/fondo-video/ReproductorFondoVideo.svelte:39 | Fondo de video elegido por el usuario | Espera el primer cuadro del medio; reproducción nativa | requestAnimationFrame | conservada: muestra el medio cuando está listo |
-| src/lib/modulos/fondo-video/ReproductorFondoVideo.svelte:60 | video | transition: opacity .15s ease | Transición CSS | no: el cambio de estado basta |
-| src/lib/modulos/escritorio/FlotanteBarra.svelte:35 | .flotante-barra | transition: transform var(--t-acordeon) var(--e-out),opacity var(--t-acordeon) var(--e-out) | Transición CSS | no: el cambio de estado basta |
-| src/lib/shell/VentanaEscritorio.svelte:124 | Ventana arrastrada o redimensionada | Posición y tamaño según el puntero · por cuadro · sin curva | Gesto / requestAnimationFrame | conservada: mantiene el agarre y el seguimiento |
-| src/lib/shell/VentanaEscritorio.svelte:222 | .ventana-escritorio | transition: transform var(--t-medio) var(--e-out),opacity var(--t-medio) var(--e-out) | Transición CSS | no: el cambio de estado basta |
-| src/lib/shell/VentanaEscritorio.svelte:227 | Marco de ventana | Opacidad y transformación inicial · 200 ms · --e-out | Transición CSS (@starting-style) | sí: señala la apertura |
-| src/lib/shell/VentanaEscritorio.svelte:252 | .ventana-controles button | transition: transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out) | Transición CSS | no: el cambio de estado basta |
 | src/lib/shell/Recorrido.svelte:56 | div class="capa" | Opacidad · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/shell/Recorrido.svelte:62 | div class="tarjeta" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/shell/Recorrido.svelte:65 | div class="contenido" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte in:suave | no: el cambio visible ya da la señal |
-| src/lib/shell/PanelDiferido.svelte:22 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/shell/Paleta.svelte:72 | Resultados de la paleta | Scroll al resultado seleccionado · inmediato | Scroll | conservada: mantiene visible la selección con teclado |
 | src/lib/shell/Paleta.svelte:100 | div class="fondo" | Opacidad · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | sí: señala aparición o cierre de la superficie |
 | src/lib/shell/Paleta.svelte:101 | div class="paleta" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/Ventana.svelte:23 | Distribución de la ventana | Medición después de cambios de tamaño · un cuadro · sin curva | requestAnimationFrame | conservada: mide el tamaño del panel |
-| src/lib/shell/Ventana.svelte:41 | p class="aviso-ventanas" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | sí: señala aparición o cierre de la superficie |
-| src/lib/shell/DisenoVentana.svelte:23 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/Arbol.svelte:114 | div | Opacidad · 200 ms · cubicOut | Directiva Svelte transition:suave | no: el cambio visible ya da la señal |
-| src/lib/shell/ContenidoVentana.svelte:40 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/ContenidoVentana.svelte:43 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/ContenidoVentana.svelte:45 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/ContenidoVentana.svelte:48 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/ContenidoVentana.svelte:50 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/ContenidoVentana.svelte:52 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/UsoIa.svelte:36 | div class="detalle" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | sí: señala aparición o cierre de la superficie |
 | src/lib/shell/MenuTarea.svelte:78 | div class="menu-tarea" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | sí: señala aparición o cierre de la superficie |
 | src/lib/shell/IconoEstado.svelte:8 | :global(svg.estado.trabajando) | animation: gira 1.1s linear infinite · rotación | Animación CSS | conservada: indica actividad en curso |
-| src/lib/shell/BarraEscritorio.svelte:93 | div class="menu-paneles" | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | sí: señala aparición o cierre de la superficie |
-| src/lib/shell/BarraEscritorio.svelte:107 | button class="abierta" | Opacidad, desplazamiento vertical y escala · 200 ms (0 ms si supera ocho filas) · cubicOut | Directiva Svelte transition:suave | no: el cambio visible ya da la señal |
-| src/lib/shell/BarraEscritorio.svelte:111 | button class="abierta" | Opacidad, desplazamiento vertical y escala · 200 ms (0 ms si supera ocho filas) · cubicOut | Directiva Svelte transition:suave | no: el cambio visible ya da la señal |
-| src/lib/shell/BarraEscritorio.svelte:164 | button | transition: transform var(--t-rapido) var(--e-out),opacity var(--t-rapido) var(--e-out) | Transición CSS | no: el cambio de estado basta |
-| src/lib/shell/BarraEscritorio.svelte:168 | .chevron | transition: transform var(--t-rapido) var(--e-out) | Transición CSS | no: el cambio de estado basta |
 | src/lib/shell/Actividad.svelte:19 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/shell/TarjetaAprobacion.svelte:22 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
-| src/lib/shell/movimiento.ts:5 | Montaje de contenido de ventanas | Dos cuadros para pintar el marco antes de montar; sin interpolación | requestAnimationFrame | conservada: permite cancelar el montaje y evita bloquear el primer render |
 | src/App.svelte:102 | Arranque de escritorio | Dos cuadros para reactivar las transiciones CSS | requestAnimationFrame | no: solo habilitaba animaciones al montar |
-| src/lib/shell/IconoEstado.svelte:8 y src/lib/shell/VentanaEscritorio.svelte:243 | Indicador de tarea en curso | Supresión del giro con movimiento reducido y en la cabecera de la ventana | Ajuste de indicador | conservada: el estado sigue visible sin giro en esos casos |
 
 ## Escucha
 
@@ -325,19 +292,6 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | src/lib/modulos/inspector/Carpeta.svelte:24 | ul | Opacidad · 200 ms (0 ms si supera ocho filas) · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/modulos/inspector/Inspector.svelte:69 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte in:suave | no: el cambio visible ya da la señal |
 | src/lib/modulos/inspector/Inspector.svelte:82 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte in:suave | no: el cambio visible ya da la señal |
-
-## Launchpad
-
-| Archivo:línea | Elemento o componente | Propiedad, duración y curva | Tipo | ¿Tiene sentido? |
-| --- | --- | --- | --- | --- |
-| src/lib/shell/MenuInicio.svelte:127 | dialog class="launchpad-fondo" | Opacidad · 180 ms · lineal | Directiva Svelte transition:fade | sí: señala aparición o cierre de la superficie |
-| src/lib/shell/MenuInicio.svelte:212 | .launchpad | animation: zoom-in .28s cubic-bezier(.2,.8,.2,1) both · opacidad, escala y desplazamiento | Animación CSS | no: el cambio de estado basta |
-| src/lib/shell/MenuInicio.svelte:230 | .aplicacion | animation: icono-aparece .32s cubic-bezier(.2,.8,.2,1) both · opacidad, escala y desplazamiento | Animación CSS | no: el cambio de estado basta |
-| src/lib/shell/MenuInicio.svelte:230 | .aplicacion | animation-delay: calc(min(var(--orden),16) * 16ms) | Animación CSS | no: el cambio de estado basta |
-| src/lib/shell/MenuInicio.svelte:237 | .favorito:hover | transform: scale(1.12) | Estado CSS | no: el estado es visible de inmediato |
-| src/lib/shell/MenuInicio.svelte:247 | @keyframes zoom-in | opacity, transform · duración y curva en la regla que lo aplica | Definición @keyframes | no: efecto ornamental |
-| src/lib/shell/MenuInicio.svelte:248 | @keyframes icono-aparece | opacity, transform · duración y curva en la regla que lo aplica | Definición @keyframes | no: efecto ornamental |
-| src/lib/shell/MenuInicio.svelte:249 | :is(.favorito,.favorito:hover) | transform: none | Estado CSS | no: el estado es visible de inmediato |
 
 ## Móvil
 
@@ -482,3 +436,14 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | src/lib/ui/TrazaAgente.svelte:305 | [data-estado='running'] .relleno | animation: pulso 1.5s ease-in-out infinite alternate · opacidad | Animación CSS | conservada: indica actividad en curso |
 | src/lib/ui/TrazaAgente.svelte:306 | @keyframes pulso | opacity · duración y curva en la regla que lo aplica | Definición @keyframes | conservada: fotogramas del indicador en curso |
 | src/lib/ui/TrazaAgente.svelte:68 y src/lib/modulos/lienzo/TrazaAgente.svelte:30 | Reproducción de traza | Avance en los hitos registrados tras el cambio; sin interpolación | Reproducción de datos | conservada: permite reproducir, pausar y consultar la corrida |
+
+- conservada: `src/lib/ui/movimiento/cifra.ts:` usa un cuadro de pantalla para actualizar el texto de las métricas. La geometría y la opacidad siguen en el compositor.
+
+- conservada: src/lib/ui/movimiento/cuadro.ts: un requestAnimationFrame compartido para agrupar las muestras del arrastre del lienzo y actualizar la tarjeta y los paths existentes.
+
+- Hoy: acordeones FLIP, segmentos con `progreso` y confirmación de fase con `fotogramas`.
+- Barra lateral: pastilla con FLIP y estiramiento en `movimiento/segmentado.ts`.
+- Lienzo: FLIP de proyecto, fundido de proyectos vecinos, transición desde el centro para las ramas y resorte al tomar y soltar.
+- Paleta: entrada y salida de panel con `alternarMovimiento`, cascada de los resultados iniciales con `desde`.
+- Filas y tarjetas: pulso de escala .98 en `movimiento/detalles.ts`.
+- conservada: `src/lib/ui/movimiento/medidorCuadros.ts:` usa requestAnimationFrame para medir intervalos en desarrollo con activación local.

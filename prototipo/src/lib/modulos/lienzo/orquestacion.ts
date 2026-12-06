@@ -119,9 +119,6 @@ export function agentesDe(ev: Evidencia | undefined): AgenteOrq[] {
   ];
 }
 
-export const textoInvocaciones = (ev: Evidencia | undefined) =>
-  ev ? `${ev.receipts.length} invocacion${ev.receipts.length === 1 ? '' : 'es'} en esta corrida` : 'sin corridas';
-
 export const ESTADO_CORRIDA: Record<string, string> = {
   VERIFIED: 'Verificada', BLOCKED: 'Bloqueada', FAILED: 'Fallida', RUNNING: 'En curso',
 };

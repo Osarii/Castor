@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { getContext, type Snippet } from 'svelte';
-  let { controlProyectos }: { controlProyectos?: Snippet } = $props();
-  import { usarNavegacion, esNavegacionEnfocada } from '$lib/estado/navegacion.svelte';
-  const { nav, irTarea } = usarNavegacion();
-  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  import { abrirDesdeFila, abrirDesdeIcono } from './movimientoProyecto';
+  import { apertura, desde, flip, relleno, type Movimiento } from '$lib/ui/movimiento';
+  import { getContext, tick, untrack } from 'svelte';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
+  const { nav, irTarea, irProyecto } = usarNavegacion();
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
 
   import { proyectos, tareasUI, tareasVisibles, abrirPestanaTarea, cargarProyectos } from '$lib/estado';
   // Si la carga falló (p. ej. el llavero no respondió con la Mac en reposo), se reintenta al volver a la app.
@@ -15,34 +16,77 @@
   import MenuTarea, { type DatosMenuTarea } from '$lib/shell/MenuTarea.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import Cuadricula from './Cuadricula.svelte';
-  import { usarMarcoVentana } from '$lib/shell/marcoVentana';
-  const marco = usarMarcoVentana();
-  $effect(() => marco.unificar());
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import ProgresoProyecto from '$lib/ui/ProgresoProyecto.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
+  import { agruparTareas, progresoProyecto } from '../hoy/hoyModelo';
+  import { numeroCR } from '$lib/shell/navegacionModelo';
 
-  // Todo en un solo lugar, como el Launchpad: arriba lo que te necesita (o lo que coincide al buscar)
-  // y debajo los proyectos como íconos. Sin pestañas que separen proyectos de tareas.
   type Tarea = ReturnType<typeof tareasVisibles>[number];
   let modalProyecto = $state(false), modalTarea = $state(false), sel = $state(0);
+  let modalApp = $state(false);
   let busqueda = $state('');
   const todas = $derived(tareasVisibles());
-  const consulta = $derived(busqueda.trim().toLocaleLowerCase('es'));
+  const grupos = $derived(agruparTareas(todas));
+  const consulta = $derived(busqueda.trim().toLocaleLowerCase('es-CR'));
   const filas = $derived(consulta
-    ? todas.filter((t) => `${t.titulo} ${t.proyecto.nombre}`.toLocaleLowerCase('es').includes(consulta))
+    ? todas.filter((t) => `${t.titulo} ${t.proyecto.nombre}`.toLocaleLowerCase('es-CR').includes(consulta))
     : todas.filter((t) => t.estado === 'necesita' || t.estado === 'error'));
+  const proyectosFiltrados = $derived(proyectos.lista.filter(p => !consulta ||
+    [p.nombre, ...(grupos.get(p.id) ?? []).map(t => t.titulo)].some(texto => texto.toLocaleLowerCase('es-CR').includes(consulta))));
   $effect(() => { sel = Math.min(sel, Math.max(0, filas.length - 1)); });
 
   let lista = $state<HTMLElement>();
+  let idsPrevios: string[] = [];
+  let busquedaPrevia = '';
+  let listaCargada = false;
+  let reordenando: Movimiento | undefined;
+  let entradas: Movimiento | undefined;
+  $effect.pre(() => {
+    const ids = filas.map(t => t.id), buscando = consulta;
+    const cargada = proyectos.cargado && tareasUI.cargado;
+    const nuevos = new Set(ids.filter(id => !idsPrevios.includes(id)));
+    const cambio = ids.length !== idsPrevios.length || ids.some((id, i) => id !== idsPrevios[i]);
+    const animar = cambio && cargada && listaCargada && !buscando && !busquedaPrevia;
+    listaCargada = cargada; idsPrevios = ids; busquedaPrevia = buscando;
+    if (!cambio) return;
+    const anteriores = untrack(() => [...(lista?.querySelectorAll<HTMLElement>('[data-fila-atencion]') ?? [])]);
+    if (!animar) { reordenando?.matar(); entradas?.matar(); return; }
+    // FLIP mide la presentación que todavía ve el usuario antes del parche de Svelte.
+    const movimiento = flip(anteriores, tick);
+    const previo = reordenando;
+    reordenando = movimiento;
+    void tick().then(() => {
+      previo?.matar();
+      if (reordenando !== movimiento || nuevos.size > 3) return;
+      const agregadas = [...(lista?.querySelectorAll<HTMLElement>('[data-fila-atencion]') ?? [])]
+        .filter(el => nuevos.has(el.dataset.filaAtencion ?? ''));
+      entradas = desde(agregadas, apertura.vars, apertura);
+    });
+  });
+  $effect(() => () => { reordenando?.matar(); entradas?.matar(); });
   let menu = $state<DatosMenuTarea | null>(null);
   function abrirMenu(e: MouseEvent | KeyboardEvent, t: Tarea, el = e.currentTarget as HTMLElement) {
     const r = el.getBoundingClientRect(), m = e.type === 'contextmenu';
     e.preventDefault(); e.stopPropagation(); menu = { id: t.id, proyecto: t.proyecto.id, fijada: t.fijada, titulo: t.titulo, x: m ? (e as MouseEvent).clientX : r.left + 28, y: m ? (e as MouseEvent).clientY : r.bottom, origen: el };
   }
-  function abrir(t: Tarea, pestana: 'chat' | 'fases' | 'diff' | 'diseno' = tareasUI.pestanas[t.id] ?? 'chat') {
+  function menuProyecto(e: MouseEvent | KeyboardEvent, proyecto: (typeof proyectos.lista)[number]) {
+    e.preventDefault();
+    const origen = e.currentTarget as HTMLElement;
+    const rect = origen.getBoundingClientRect();
+    const contextual = e instanceof MouseEvent && e.type === 'contextmenu';
+    menu = { tipo: 'proyecto', id: '', proyecto: proyecto.id, titulo: proyecto.nombre, fijada: false,
+      tareas: (grupos.get(proyecto.id) ?? []).map(t => t.id), origen,
+      x: contextual ? e.clientX : rect.left, y: contextual ? e.clientY : rect.bottom };
+  }
+  function abrir(t: Tarea, pestana: 'chat' | 'fases' | 'diff' | 'diseno' = tareasUI.pestanas[t.id] ?? 'chat', evento?: MouseEvent) {
+    abrirDesdeFila(nav, t.id, evento, true, 'lista-proyectos');
     abrirPestanaTarea(t.id); irTarea(t.proyecto.id, t.id, pestana);
   }
   function teclas(e: KeyboardEvent) {
-    if (!visible() || !esNavegacionEnfocada(nav) || e.defaultPrevented) return;
+    if (!visible() || e.defaultPrevented) return;
     if (menu || modalProyecto || modalTarea || tareasUI.buscarAbierto || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable], button:not(.fila), a')) return;
     if (!filas.length) return;
@@ -64,20 +108,16 @@
 <svelte:window onkeydown={teclas} onfocus={reintentarSiFallo} />
 <svelte:document onvisibilitychange={reintentarSiFallo} />
 
-<section class="trabajo vista-escritorio vidrio-vista" aria-label="Proyectos">
-  <header class="barra-vista-app" use:marco.arrastrar>
-    {@render controlProyectos?.()}
-    <h2 class="titulo-vista-app">Proyectos</h2>
-    <span class="relleno-vista"></span>
+<section class="trabajo vista-escritorio" aria-label="Proyectos">
+  <BarraHerramientas titulo="Proyectos" subtitulo={proyectos.cargado ? `${numeroCR.format(proyectos.lista.length)} proyectos` : undefined}>
     {#if proyectos.lista.length}
       <label class="entrada buscar"><Icono nombre="buscar" /><input type="search" aria-label="Buscar proyectos y tareas" placeholder="Buscar proyectos y tareas" bind:value={busqueda} /></label>
+      <button class="control-vista agregar" title="Nueva tarea (⌘N)" onclick={() => modalTarea = true}><Icono nombre="mas" /><span>Nueva tarea</span></button>
     {/if}
-    {#if proyectos.lista.length}
-      <button class="control-vista agregar" title="Nueva tarea (⌘N)" onclick={() => (modalTarea = true)}><Icono nombre="mas" /><span>Nueva tarea</span></button>
-    {/if}
-    {#if marco.activo}{@render marco.controles()?.()}{/if}
-  </header>
-  <div class="desplazable-vista" data-recorrido="bandeja">
+    <button class="control-vista" onclick={() => modalApp = true}>Nueva app</button>
+    <button class="control-vista primaria-vista" use:relleno onclick={() => modalProyecto = true}><EtiquetaRodante>Nuevo proyecto</EtiquetaRodante></button>
+  </BarraHerramientas>
+  <div class="desplazable-vista">
     {#if tareasUI.error}<EstadoVacio tipo="error" titulo="No se pudo actualizar el estado" detalle="Se muestra lo último que se cargó." />{/if}
     {#if !proyectos.cargado && !proyectos.lista.length}
       <EstadoVacio tipo="cargando" titulo="Cargando proyectos…" />
@@ -87,7 +127,6 @@
       </EstadoVacio>
     {:else if !proyectos.lista.length}
       <EstadoVacio icono="maletin" titulo="Todavía no hay proyectos" detalle="Un proyecto agrupa las tareas de un mismo repositorio. Después creas una tarea y revisas sus fases antes de iniciar un agente.">
-        <button class="b" onclick={() => (modalProyecto = true)}>Añadir proyecto</button>
       </EstadoVacio>
     {:else}
       {#if filas.length}
@@ -95,26 +134,48 @@
           <h3>{consulta ? 'Tareas' : 'Te necesita'}</h3>
           <ul bind:this={lista}>
             {#each filas as t, i (t.id)}
-              <li class="aviso" class:activa-vista={i === sel}>
-                <button class="fila" onclick={() => abrir(t)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
+              <li class="aviso" data-fila-atencion={t.id} data-origen-tarea={t.id} class:activa-vista={i === sel}>
+                <button class="fila" onclick={(evento) => abrir(t, undefined, evento)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
                   <IconoEstado estado={t.estado} />
                   <strong title={t.titulo}>{t.titulo}</strong>
                   <small title={resumenTarea(t.objetivo, t.estado)}>{t.proyecto.nombre} · {resumenTarea(t.objetivo, t.estado)}</small>
                 </button>
-                {#if t.estado === 'necesita'}<button class="control-vista revisar" onclick={() => abrir(t, 'fases')}>Revisar</button>{/if}
+                {#if t.estado === 'necesita'}<button class="control-vista revisar" onclick={(evento) => abrir(t, 'fases', evento)}>Revisar</button>{/if}
                 <button class="control-vista icono-vista mas-acciones" aria-label="Acciones de {t.titulo}" aria-haspopup="menu" aria-expanded={menu?.id === t.id} onclick={(e) => { sel = i; abrirMenu(e, t); }}><Icono nombre="ordenar" /></button>
               </li>
             {/each}
           </ul>
         </section>
       {/if}
-      <Cuadricula {busqueda} alAnadir={() => (modalProyecto = true)} />
+      <section class="avisos" aria-label="Lista de proyectos">
+        <ul use:navegarFilas>
+          {#each proyectosFiltrados as p (p.id)}
+            {@const tareas = grupos.get(p.id) ?? []}
+            {@const avance = progresoProyecto(tareas)}
+            {@const necesitan = tareas.filter(t => t.estado === 'necesita' || t.estado === 'error').length}
+            {@const detalle = [gitProyecto[p.id]?.rama, `${numeroCR.format(tareas.length)} ${tareas.length === 1 ? 'tarea' : 'tareas'}`, necesitan ? `${numeroCR.format(necesitan)} te necesitan` : ''].filter(Boolean).join(' · ')}
+            <li class="aviso">
+              <button class="fila" data-fila data-proyecto-lista={p.id} onclick={e => {
+                abrirDesdeIcono(nav, p.id, e, `[data-proyecto-lista="${CSS.escape(p.id)}"]`, 'lista-proyectos');
+                irProyecto(p.id);
+              }} oncontextmenu={e => menuProyecto(e, p)} onkeydown={e => {
+                if (e.key === 'ContextMenu' || e.shiftKey && e.key === 'F10') menuProyecto(e, p);
+              }}><ProgresoProyecto {...avance} /><strong>{p.nombre}</strong><small>{detalle}</small></button>
+              <button class="control-vista icono-vista mas-acciones" aria-label={`Opciones de ${p.nombre}`} aria-haspopup="menu"
+                aria-expanded={menu?.tipo === 'proyecto' && menu.proyecto === p.id} onclick={e => menuProyecto(e, p)}><Icono nombre="ordenar" /></button>
+            </li>
+          {:else}
+            <li><p class="estado-escritorio">No hay proyectos que coincidan.</p></li>
+          {/each}
+        </ul>
+      </section>
     {/if}
   </div>
 </section>
 
 <ModalCrearProyecto abierto={modalProyecto} alCerrar={() => (modalProyecto = false)} />
 <MenuTarea {menu} alCerrar={() => (menu = null)} />
+{#if modalApp}<NuevaTarea abierto appEscritorio alCerrar={() => modalApp = false} />{/if}
 <NuevaTarea abierto={modalTarea} alCerrar={() => (modalTarea = false)} />
 
 <style>

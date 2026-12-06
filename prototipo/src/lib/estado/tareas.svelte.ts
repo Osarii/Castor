@@ -20,7 +20,14 @@ export const tareasUI = $state({
   abiertas: inicial.abiertas,
   creando: null as { proyectoId: string; titulo: string } | null,
   buscarAbierto: false,
+  origenPaleta: null as { x: number; y: number } | null,
 });
+
+export function abrirPaletaDesde(evento: MouseEvent) {
+  const rect = (evento.currentTarget as HTMLElement).getBoundingClientRect();
+  tareasUI.origenPaleta = evento.detail ? { x: rect.left, y: rect.bottom } : null;
+  tareasUI.buscarAbierto = true;
+}
 
 function guardar() {
   try { localStorage.setItem(CLAVE, JSON.stringify({ vistas: tareasUI.vistas, fijadas: tareasUI.fijadas, pestanas: tareasUI.pestanas, abiertas: tareasUI.abiertas })); }

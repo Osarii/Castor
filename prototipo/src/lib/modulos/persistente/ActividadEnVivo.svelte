@@ -64,7 +64,7 @@
   let cambiosAbiertos = $state(false);
   let archivoSeleccionado = $state<string | null>(null);
   let lineasDiffPrompt = $state<LineaDiff[]>([]);
-  const ventanaVisible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  const ventanaVisible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
 
   const archivosCambiados = $derived(extraerArchivosCambiados(pasos));
   const lineasDiffArchivo = $derived(obtenerDiffDeRuta(pasos, archivoSeleccionado));

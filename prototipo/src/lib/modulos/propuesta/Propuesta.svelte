@@ -18,7 +18,7 @@
       </div>
       {#if propuesta.fase === 'creada'}
         <button type="button" class="b" onclick={() => irProyecto(p.proyecto.id, 'lienzo')}>
-          Abrir en el lienzo <Icono nombre="sig" />
+          Abrir proyecto <Icono nombre="sig" />
         </button>
       {:else}
         <button type="button" class="b primario" disabled={propuesta.fase === 'creando'} onclick={crearDesdePropuesta}>

@@ -241,7 +241,7 @@ fn planificar_fases_bloqueante(
     let mut env: HashMap<String, String> = std::env::vars().collect();
     env.insert(clave.into(), cuenta.into());
     env.insert("ORCHESTOR_DATA_DIR".into(), data.to_string_lossy().into_owned());
-    let mut cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
+    let cfg = ConfigAgentes::desde_env(&env, repo.clone())?;
     let instrucciones = instrucciones_planificacion(&prompt);
     let aislamiento = aislamiento_nativo();
     let cancelado = AtomicBool::new(false);

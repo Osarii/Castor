@@ -330,6 +330,13 @@ export function actualizarCuentaRegresivaQr() {
   authFde.segundosRestantes = rest;
 }
 
+export async function actualizarDispositivosVinculados() {
+  const usuario = authFde.usuario;
+  if (!usuario?.esFde) return;
+  const dispositivos = await servicioActual.listarDispositivos(usuario.id);
+  if (usuario === authFde.usuario) authFde.dispositivosReales = dispositivos;
+}
+
 export async function verificarCanjeCodigo(): Promise<boolean> {
   if (!esConsultor() || !authFde.usuario || !authFde.codigoActivo) return false;
   const usuario = authFde.usuario;

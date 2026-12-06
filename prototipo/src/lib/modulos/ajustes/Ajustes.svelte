@@ -1,12 +1,17 @@
 <script lang="ts">
-  import GrupoAjustes from './GrupoAjustes.svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import FilaAjuste from './FilaAjuste.svelte';
+  import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
+  import PortadaApp from '$lib/ui/PortadaApp.svelte';
+  import { alternarMovimiento, duraciones } from '$lib/ui/movimiento';
+  import { buscarAjustes, type CategoriaAjustes } from './ajustesVistaModelo';
   import AjustePermisos from '$lib/modulos/permisos/AjustePermisos.svelte';
   import Accesibilidad from './Accesibilidad.svelte';
-  import { panda, guardarPanda } from '$lib/modulos/asistente/preferencias.svelte';
   import Correo from './Correo.svelte';
-  import SelectorFondo from '$lib/shell/SelectorFondo.svelte';
   import CuentasCodex from '$lib/modulos/persistente/CuentasCodex.svelte';
-  import PanelConsumo from './PanelConsumo.svelte';
+  import { irSeccion } from '$lib/estado';
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
@@ -16,17 +21,37 @@
   import { avisosActivos, fijarAvisosActivos, permisoAvisos as pedirPermisoAvisos } from '$lib/servicios/vigilanteAvisos';
   const cuentasClaude = crearServicioCuentasAgente('claude');
   const cuentasAgy = crearServicioCuentasAgente('agy');
+  let seleccion = $state<CategoriaAjustes | 'portada'>('portada');
+  let consulta = $state('');
+  let teclado = $state(true);
+  let cargando = $state(true);
+  let errorLectura = $state('');
+  let guardando = $state(false);
+  const categorias = $derived(buscarAjustes(consulta));
+  const activa = $derived(categorias.find(c => c.id === seleccion) ?? categorias[0]);
+  const inspector = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => !teclado };
   let errorAjuste = $state('');
   let macOS = $state(false);
-  let concurrencia = $state(1);
+  let concurrencia = $state<number>();
   let avisos = $state(true);
   let permitidos = $state<boolean | null>(null);
-  onMount(async () => {
-    macOS = await invoke<boolean>('sistema_macos').catch(() => false);
-    concurrencia = await invoke<number>('concurrencia_fases_global').catch(() => 1);
+  async function cargar() {
+    cargando = true;
+    errorLectura = '';
     avisos = avisosActivos();
-    permitidos = await isPermissionGranted().catch(() => null);
-  });
+    const [sistema, limite, permiso] = await Promise.allSettled([
+      invoke<boolean>('sistema_macos'),
+      invoke<number>('concurrencia_fases_global'),
+      isPermissionGranted(),
+    ]);
+    if (sistema.status === 'fulfilled') macOS = sistema.value;
+    if (limite.status === 'fulfilled') concurrencia = limite.value;
+    if (permiso.status === 'fulfilled') permitidos = permiso.value;
+    if (limite.status === 'rejected') errorLectura = 'No se pudieron leer los ajustes de ejecución.';
+    if (permiso.status === 'rejected') permitidos = null;
+    cargando = false;
+  }
+  onMount(() => { void cargar(); });
   async function cambiarAvisos(event: Event) {
     avisos = (event.currentTarget as HTMLInputElement).checked;
     fijarAvisosActivos(avisos);
@@ -35,51 +60,96 @@
   async function cambiarConcurrencia(event: Event) {
     const maximo = Number((event.currentTarget as HTMLInputElement).value);
     if (!Number.isInteger(maximo) || maximo < 1 || maximo > 4) { errorAjuste = 'Usa un entero entre 1 y 4.'; return; }
+    guardando = true;
     try { await invoke('guardar_concurrencia_fases_global', { maximo }); concurrencia = maximo; errorAjuste = ''; }
     catch (e) { errorAjuste = String(e); }
+    finally { guardando = false; }
   }
 </script>
 
-<div class="ajustes">
-  <header><h1>Ajustes</h1><p>Cuenta, apariencia y agentes</p></header>
-  {#if errorAjuste}<p role="alert">No se pudo guardar el ajuste: {errorAjuste}</p>{/if}
-  <GrupoAjustes abierto icono="usuario" titulo="Cuenta y correo"><Correo /></GrupoAjustes>
-  <GrupoAjustes abierto icono="sol" titulo="Tu espacio"><SelectorFondo /><Accesibilidad /></GrupoAjustes>
-  <GrupoAjustes icono="usuario" titulo="Panda asistente">
-    <section aria-label="Panda asistente">
-      <h2>Tu panda rojo</h2>
-      <label><input type="checkbox" checked={panda.reacciones} onchange={(e) => guardarPanda({ reacciones: e.currentTarget.checked })} /> Reaccionar a tareas y fases cargadas</label>
-      <label><input type="checkbox" checked={panda.oculto} onchange={(e) => guardarPanda({ oculto: e.currentTarget.checked })} /> Panda compacto, sin avisos espontáneos</label>
-      <p>El panda permanece como acceso al asistente, con su estado y entrada. También puedes abrirlo con Ctrl/⌘ + Alt + P. El dibujo no se anima.</p>
-      {#if !panda.guardado}<p role="status">El cambio se aplica en esta sesión; no se pudo guardar en este equipo.</p>{/if}
-    </section>
-  </GrupoAjustes>
-  <GrupoAjustes abierto icono="nodo" titulo="Agentes y ejecución">
-  <AjustePermisos />
-  <section aria-labelledby="concurrencia-global"><h2 id="concurrencia-global">Concurrencia máxima global de fases</h2><label>Fases simultáneas (1 a 4)<input type="number" min="1" max="4" step="1" aria-label="Concurrencia máxima global de fases" value={concurrencia} onchange={cambiarConcurrencia} /></label><p>El límite global se combina con el máximo definido en cada objetivo.</p></section>
-  <CuentasCodex />
-  <CuentasCodex servicio={cuentasClaude} proveedor="claude" titulo="Cuentas de Claude" limitacion={macOS ? 'Para ejecutar Claude de forma aislada, crea un token con claude setup-token y guárdalo en la carpeta de tu cuenta con scripts/guardar-token-claude.sh. El llavero está bloqueado.' : undefined} />
-  <CuentasCodex servicio={cuentasAgy} proveedor="agy" titulo="Cuentas de Gravity" limitacion="Las cuentas pueden compartir la misma sesión." />
-  </GrupoAjustes>
-  <GrupoAjustes icono="campana" titulo="Avisos y permisos">
-  <section aria-labelledby="avisos-sistema"><h2 id="avisos-sistema">Avisos del sistema</h2><label><input type="checkbox" checked={avisos} onchange={cambiarAvisos} /> Avisar cuando una fase o un objetivo termine o necesite atención</label>{#if permitidos === false}<p>El sistema no ha concedido permiso para avisos. Si lo denegaste, actívalo en los ajustes del sistema.</p>{/if}</section>
-  </GrupoAjustes>
-  <GrupoAjustes icono="onda" titulo="Consumo de IA"><PanelConsumo /></GrupoAjustes>
-  <GrupoAjustes icono="nodo" titulo="Integraciones"><IntegracionesPanel /></GrupoAjustes>
-  <GrupoAjustes icono="sol" titulo="Estilo visual adicional"><PreferenciasUiNuevo /></GrupoAjustes>
-</div>
+<section class="ajustes panel-aplicacion vista-escritorio" aria-label="Ajustes">
+  <BarraHerramientas titulo="Ajustes">
+    <label class="buscar">
+      <Icono nombre="buscar" />
+      <input type="search" aria-label="Buscar ajustes" placeholder="Buscar ajustes" bind:value={consulta}
+        oninput={e => { teclado = true; if (e.currentTarget.value.trim()) seleccion = buscarAjustes(e.currentTarget.value)[0]?.id ?? 'cuenta'; }}
+        onkeydown={e => { if (e.key === 'Escape' && consulta) { e.stopPropagation(); consulta = ''; } }} />
+    </label>
+  </BarraHerramientas>
+  <PestanasSeccion etiqueta="Categorías de ajustes" activa={seleccion === 'portada' ? 'portada' : activa?.id ?? ''}
+    seleccionar={(id, e) => { teclado = e.detail === 0; seleccion = id as typeof seleccion; if (id === 'portada') consulta = ''; }}
+    secciones={[{ filas: [{ id: 'portada', titulo: 'Portada', icono: 'mosaico' }] }, { titulo: 'Preferencias', filas: categorias }]}>
+    {#if seleccion === 'portada'}
+      <PortadaApp titulo="Portada de ajustes"
+        aviso={errorLectura ? { titulo: errorLectura, error: true, accion: 'Reintentar', abrir: cargar }
+          : avisos && permitidos === false ? { titulo: 'Los avisos requieren permiso del sistema', accion: 'Solicitar permiso',
+            abrir: async () => { permitidos = await pedirPermisoAvisos(); } } : undefined}
+        metricas={[
+          ...(concurrencia === undefined ? [] : [{ etiqueta: 'Fases simultáneas', valor: concurrencia }]),
+          { etiqueta: 'Avisos', valor: avisos ? 'Activados' : 'Desactivados' },
+        ]} />
+    {:else}
+    <div class="inspector-escritorio">
+      {#if activa}
+        {#key activa.id}
+          <div class="categoria" in:alternarMovimiento={inspector}>
+            <header><Icono nombre={activa.icono} /><h3>{activa.titulo}</h3></header>
+            {#if activa.id === 'cuenta'}
+              <Correo />
+
+            {:else if activa.id === 'accesibilidad'}
+              <Accesibilidad />
+            {:else if activa.id === 'agentes'}
+              <div class="grupo"><AjustePermisos /></div>
+              <div class="grupo">
+                <FilaAjuste titulo="Fases simultáneas" descripcion="El límite global de 1 a 4 fases se combina con el máximo de cada objetivo.">
+                  {#snippet control(id, ayuda)}<input {id} aria-describedby={ayuda} type="number" min="1" max="4" step="1" value={concurrencia} disabled={cargando || guardando || !!errorLectura} onchange={cambiarConcurrencia} />{/snippet}
+                </FilaAjuste>
+                {#if cargando}<CargaEscritorio mensaje="Leyendo la configuración de ejecución…" />{/if}
+                {#if errorLectura}<p class="estado-escritorio" role="alert">{errorLectura} <button class="control-vista" onclick={cargar}>Reintentar</button></p>{/if}
+                {#if errorAjuste}<p class="estado-escritorio" role="alert">No se pudo guardar el ajuste. {errorAjuste}</p>{/if}
+              </div>
+              <CuentasCodex />
+              <CuentasCodex servicio={cuentasClaude} proveedor="claude" titulo="Cuentas de Claude" limitacion={macOS ? 'Para ejecutar Claude de forma aislada, crea un token con claude setup-token y guárdalo en la carpeta de tu cuenta con scripts/guardar-token-claude.sh. El llavero está bloqueado.' : undefined} />
+              <CuentasCodex servicio={cuentasAgy} proveedor="agy" titulo="Cuentas de Gravity" limitacion="Las cuentas pueden compartir la misma sesión." />
+            {:else if activa.id === 'avisos'}
+              <div class="grupo">
+                <FilaAjuste titulo="Mostrar avisos" descripcion="Avisa cuando una fase o un objetivo termine o necesite atención.">
+                  {#snippet control(id, ayuda)}<input {id} aria-describedby={ayuda} type="checkbox" role="switch" checked={avisos} onchange={cambiarAvisos} />{/snippet}
+                </FilaAjuste>
+                {#if cargando}<p class="estado-escritorio" role="status">Comprobando permiso del sistema…</p>
+                {:else if permitidos === false}<p class="estado-escritorio">El sistema no ha concedido permiso para avisos. Puedes habilitarlo en los ajustes del sistema.</p>
+                {:else if permitidos === null}<p class="estado-escritorio" role="alert">No se pudo comprobar el permiso del sistema. <button class="control-vista" onclick={cargar}>Reintentar</button></p>{/if}
+              </div>
+            {:else if activa.id === 'consumo'}
+              <button class="control-vista" onclick={() => irSeccion('consumo')}>Ver consumo</button>
+            {:else if activa.id === 'integraciones'}
+              <div class="grupo"><IntegracionesPanel /></div>
+            {:else if activa.id === 'estilo'}
+              <div class="grupo"><PreferenciasUiNuevo /></div>
+            {/if}
+          </div>
+        {/key}
+      {:else}
+        <p class="estado-escritorio" role="status">No hay ajustes que coincidan con «{consulta}».</p>
+        <button class="control-vista" onclick={() => { teclado = true; consulta = ''; }}>Limpiar búsqueda</button>
+      {/if}
+    </div>
+    {/if}
+  </PestanasSeccion>
+</section>
 
 <style>
-  .ajustes { display: grid; gap: 12px; max-width: 960px; margin: 0 auto; padding: 12px 0 32px; }
-  .ajustes > header { padding:12px 8px 24px; }
-  .ajustes section { padding: 16px 8px; }
-  .ajustes label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0 12px; font-size: 0.8125rem; }
-  .ajustes input[type="number"] { border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); padding: 8px 10px; width: 80px; }
-  .ajustes input[type="checkbox"] { width: 16px; height: 16px; }
-  .ajustes [role="alert"] { color: var(--rojo); margin-top: 12px; }
-  @media(max-width:720px) { .ajustes section { padding: 16px; } }
-  h1 { margin: 0 0 8px; font-size: 1.5rem; }
-  h2 { margin: 0 0 8px; font-size: 1rem; }
-  p { margin: 0; color: var(--txt2); font-size: 0.8125rem; line-height: 1.65; }
-  @media(pointer:coarse) { .ajustes label:has(input[type="checkbox"]) { min-height:44px; } }
+  .buscar { display:flex; align-items:center; min-width:0; gap:6px; border:1px solid var(--linea2); border-radius:var(--r-control); margin:0 0 8px; padding:0 6px; background:var(--campo); color:var(--txt2); }
+  .buscar:focus-within { outline:2px solid var(--focus-line); }
+  .buscar input { flex:1; min-width:0; height:30px; border:0; background:transparent; color:var(--txt); font:inherit; padding:0; outline:none; }
+  .buscar :global(svg) { width:13px; height:13px; flex:none; }
+  .categoria { display:grid; align-content:start; gap:10px; min-width:0; }
+  .categoria > header { display:flex; align-items:center; gap:8px; }
+  .categoria h3 { margin:0; font-size:1rem; }
+  .categoria > header :global(svg) { color:var(--pri-t); }
+  .grupo { border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--panel-2); min-width:0; }
+  .grupo > :global(.fila-ajuste + .fila-ajuste) { border-top:1px solid var(--linea); }
+  .grupo input[type="number"] { border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt); padding:5px 7px; width:66px; }
+  .grupo input[type="checkbox"] { width:17px; height:17px; accent-color:var(--pri); }
 </style>

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import MenuBiblioteca from './MenuBiblioteca.svelte';
   import { untrack } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
@@ -8,11 +11,12 @@
     cambiosActivarTodas, filasSkillsLocales, type CambioSkillLocal, type RespuestaSkillsLocales,
   } from './skillsLocalesModelo';
 
-  let { proyectoId, repo, visible, enTauri }: {
+  let { proyectoId, repo, visible, enTauri, totalDetectadas = $bindable() }: {
     proyectoId: string | null;
     repo: string | null;
     visible: boolean;
     enTauri: boolean;
+    totalDetectadas?: number;
   } = $props();
 
   let respuesta = $state<RespuestaSkillsLocales | null>(null);
@@ -23,6 +27,8 @@
   const actual = $derived(respuesta?.proyectoId === proyectoId ? respuesta : null);
   const filas = $derived(actual ? filasSkillsLocales(actual) : []);
   const todas = $derived(actual ? cambiosActivarTodas(actual) : []);
+
+  $effect(() => { totalDetectadas = actual?.skills.length; });
 
   async function cargar(id: string | null, ruta: string | null, cambios?: CambioSkillLocal[]) {
     const solicitud = ++turno;
@@ -69,7 +75,7 @@
       {/if}
     </header>
     {#if !enTauri}
-      <p class="nota">La detección está disponible en la aplicación de escritorio.</p>
+      <Tarjeta><EstadoVacio icono="panel" titulo="Detección disponible en Quimera de escritorio" /></Tarjeta>
     {:else}
       {#if actual}
         <p class="nota">Las skills activadas se entregan solo al implementador de {actual.agentes.join(', ')}. Quimera usa una copia verificada del contenido que activaste.</p>
@@ -89,13 +95,19 @@
         </div>
       {/if}
       {#if actual && !filas.length}
-        <p class="nota">No se encontraron skills disponibles.</p>
+        <Tarjeta><EstadoVacio icono="buscar" titulo="No se encontraron skills locales">
+          <button class="control-vista" disabled={cargando} onclick={() => cargar(proyectoId, repo)}>Volver a buscar</button>
+        </EstadoVacio></Tarjeta>
       {:else if filas.length}
-        <ul class="lista">
+        <ul class="lista-inventario">
           {#each filas as { name, skill, activa } (name)}
             <li>
               <div class="datos">
-                <strong>{name}</strong>
+                <div class="titulo-local"><strong>{name}</strong>
+                  <span class={`pil ${activa ? 'trabajando' : skill?.conflicto ? 'error' : 'necesita'}`}>
+                    {activa ? 'Activa' : skill?.conflicto ? 'Versiones en conflicto' : 'Pendiente de activación'}
+                  </span>
+                </div>
                 {#if skill?.description}<p>{skill.description}</p>{/if}
                 <p class="nota">{skill ? skill.origenes.join(' · ') : activa?.origen}
                   {#if skill} · {formatearBytes(skill.bytesTotales)}{/if}
@@ -105,6 +117,7 @@
                   <p class="nota aviso-texto">Sigue activa la copia aprobada anteriormente. Apágala para retirarla.</p>
                 {/if}
               </div>
+              <MenuBiblioteca nombre={name}>
               <label>
                 <input type="checkbox" role="switch" checked={!!activa}
                   aria-label={`Disponible para los agentes de este proyecto: ${name}`}
@@ -116,6 +129,7 @@
                   }} />
                 Disponible para los agentes de este proyecto
               </label>
+              </MenuBiblioteca>
             </li>
           {/each}
         </ul>
@@ -132,14 +146,12 @@
 
 <style>
   .locales { display: grid; gap: 0.75rem; min-width: 0; }
-  .encabezado, .acciones, .lista > li {
+  .encabezado, .acciones, .lista-inventario > li {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem;
   }
   h3, p { margin: 0; overflow-wrap: anywhere; }
-  .lista { list-style: none; padding: 0; margin: 0; border: 1px solid var(--linea); border-radius: var(--r-md); }
-  .lista > li { padding: 0.75rem; }
-  .lista > li + li { border-top: 1px solid var(--linea); }
-  .datos { display: grid; gap: 0.2rem; flex: 1 1 20rem; min-width: 0; overflow-wrap: anywhere; }
+  .titulo-local { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+  .datos { display: grid; gap: 0.2rem; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
   label { display: flex; align-items: center; gap: 0.45rem; font-size: var(--f-sec); color: var(--txt2); }
   summary { cursor: pointer; }
 </style>

@@ -96,6 +96,14 @@
       <button type="button" class="b chico" onclick={alReintentar}>Reintentar</button>
     </div>
   {:else if detalle && elemento}
+    <section class="bloque" aria-label="Descripción, origen y versión">
+      <p>{elemento.description || 'Sin descripción indicada.'}</p>
+      <dl class="metadatos">
+        <div><dt>Origen aprobado</dt><dd>{elemento.fuenteRepo}</dd></div>
+        <div><dt>Versión declarada</dt><dd>{elemento.version || 'Sin dato'}</dd></div>
+      </dl>
+      <p class="nota">Se aprobó la copia de los archivos de este elemento al proyecto.</p>
+    </section>
     <section class="integridad" class:alerta={!todosIntegros} aria-label="Integridad y fijación">
       <div class="linea-integridad">
         <Icono nombre={todosIntegros ? 'escudo' : 'alerta'} />

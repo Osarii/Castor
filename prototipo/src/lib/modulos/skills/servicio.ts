@@ -58,7 +58,7 @@ export function crearServicio({ peticion, almacen, ahora = Date.now, conectado =
     intentos = intentos.filter(n => n > ahora() - TTL);
     const minutos = intentos.filter(n => n > ahora() - 60_000);
     const limite = Math.max(bloqueo, minutos.length >= 10 ? minutos[0] + 60_000 : 0, intentos.length >= 60 ? intentos[0] + TTL : 0);
-    if (limite > ahora()) return respaldo(`Límite de consultas. Reintenta después de ${new Date(limite).toLocaleTimeString('es')}.`);
+    if (limite > ahora()) return respaldo(`Límite de consultas. Reintenta después de ${new Date(limite).toLocaleTimeString('es-CR')}.`);
     if (activa) return respaldo('Ya hay una consulta en curso. Espera a que termine.');
     signal?.throwIfAborted();
     activa = true;

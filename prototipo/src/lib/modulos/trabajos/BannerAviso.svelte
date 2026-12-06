@@ -59,7 +59,6 @@
     background: var(--panel);
     border: 1px solid var(--linea2);
     color: var(--txt);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
     display: grid;
     gap: 6px;
   }
@@ -97,7 +96,7 @@
     font-size: 0.8125rem;
     font-weight: 600;
   }
-  .b-pri { background: var(--pri); color: var(--sobre-pri); box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent); }
+  .b-pri { background: var(--pri); color: var(--sobre-pri); }
   .b-sec { background: var(--campo); border: 1px solid var(--linea2); color: var(--txt); }
   .b-sec:hover { background: var(--hover); }
   .b-ver { color: var(--pri-t); text-decoration: underline; text-underline-offset: 3px; }

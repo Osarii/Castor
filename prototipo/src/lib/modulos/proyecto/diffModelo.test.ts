@@ -1,5 +1,42 @@
 import { expect, test } from 'bun:test';
-import { lineasDiff, paginaDiff, indexarComentarios, borradorComentarios, TANDA_DIFF, type ComentarioDiff } from './diffModelo';
+import { agruparArchivos, esBinario, esGenerado, lineasDiff, miniaturaSvg, paginaDiff, indexarComentarios, borradorComentarios, TANDA_DIFF, type ComentarioDiff } from './diffModelo';
+
+function archivo(path: string, patch = '', added_lines = 0, removed_lines = 0) {
+  return { path, patch, added_lines, removed_lines };
+}
+
+test('agrupa por carpeta completa y conserva archivos de distintas corridas', () => {
+  const origen = archivo('src/ui/Barra.svelte');
+  const otraCorrida = { ...origen, corrida: 'otra' };
+  const readme = archivo('README.md');
+  const imagen = archivo('public/logo.svg');
+  const binario = archivo('datos.unknown', 'GIT binary patch');
+  const generado = archivo('app/dist/logo.png');
+  expect(agruparArchivos([origen, imagen, readme, otraCorrida, generado, binario])).toEqual({
+    carpetas: [['', [readme]], ['src/ui', [origen, otraCorrida]]],
+    imagenes: [imagen, binario],
+    generados: [generado],
+  });
+});
+
+test('distingue resúmenes binarios del motor, parches antiguos y cambios de metadatos', () => {
+  expect(esBinario(archivo('fuente.otf', 'fuente.otf | +? / −? | 24 bytes | blob Git abc'))).toBe(true);
+  expect(esBinario(archivo('datos.xyz', 'Binary files a/datos.xyz and b/datos.xyz differ'))).toBe(true);
+  expect(esBinario(archivo('logo.PNG'))).toBe(true);
+  expect(esBinario(archivo('logo.svg', '@@ -1 +1 @@', 1, 1))).toBe(false);
+  expect(esBinario(archivo('script.sh', 'old mode 100644\nnew mode 100755'))).toBe(false);
+  expect(esBinario(archivo('src.ts', '@@ -0 +1 @@\n+GIT binary patch', 1))).toBe(false);
+  expect(['web/dist/app.js', 'sub/bun.lock', 'package-lock.json', 'yarn.lock'].every(esGenerado)).toBe(true);
+  expect(['src/distrito/app.js', 'docs/yarn.lock.md', 'public/logo.png'].some(esGenerado)).toBe(false);
+});
+
+test('la miniatura SVG requiere un archivo nuevo con su parche completo', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+  const imagen = { ...archivo('logo.svg', `new file mode 100644\n@@ -0,0 +1 @@\n+${svg}`, 1), truncated: false };
+  expect(miniaturaSvg(imagen)).toBe(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  expect(miniaturaSvg({ ...imagen, truncated: true })).toBe('');
+  expect(miniaturaSvg({ ...imagen, added_lines: 3 })).toBe('');
+});
 
 test('ancla comentarios a líneas viejas y nuevas incluso con varios bloques', () => {
   const lineas = lineasDiff('@@ -4,2 +8,2 @@\n-a\n+b\n c\n@@ -20 +30 @@\n-d\n+e');

@@ -8,7 +8,7 @@ export interface SalidaTerminal {
 
 export async function abrirTerminalHumana(evento: Event, datos: Omit<SolicitudTerminal, 'clave'>) {
   if (!gestoHumano(evento)) return;
-  const { abrirTerminal } = await import('$lib/shell/escritorio.svelte');
+  const { abrirTerminal } = await import('$lib/shell/accionesSeccion');
   abrirTerminal(datos);
 }
 export const abrir = (solicitud: SolicitudTerminal, alSalida: (salida: SalidaTerminal) => void) => {

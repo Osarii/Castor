@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { ObjetivoPersistente, TareaObjetivo } from './contrato';
-import { accionesPrincipales, decidirAccionesFase, extractoConsigna, reservaContinuarFase } from './accionesFaseModelo';
+import { accionPrincipalVisible, accionesPrincipales, decidirAccionesFase, extractoConsigna, reservaContinuarFase } from './accionesFaseModelo';
 import { resumirFases } from './resumenFases';
 
 const fase: TareaObjetivo = {
@@ -18,6 +18,16 @@ function decidir(cambios: Partial<TareaObjetivo>, cambiosObjetivo: Partial<Objet
   const tarea = { ...fase, ...cambios };
   return decidirAccionesFase({ ...objetivo, tareas: [tarea], ...cambiosObjetivo }, tarea);
 }
+
+test('la barra absorbe Continuar para su fase y deja disponibles las acciones de revisión', () => {
+  const espera = decidir({ estado: 'esperando_aprobacion' }).principal;
+  const bloqueada = decidir({ estado: 'bloqueada' }).principal;
+  const activa = decidir({ estado: 'en_curso', mision: 'run' }).principal;
+  expect(accionPrincipalVisible(espera, true)).toBeNull();
+  expect(accionPrincipalVisible(espera, false)).toBe('continuar');
+  expect(accionPrincipalVisible(bloqueada, true)).toBe('revisarRecuperacion');
+  expect(accionPrincipalVisible(activa, false)).toBe('actividad');
+});
 
 test('ofrece continuar con revisión manual inicial o espera explícita', () => {
   expect(decidir({ estado: 'esperando_aprobacion', diagnostico: 'pruebas' })).toMatchObject({

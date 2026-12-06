@@ -15,6 +15,7 @@
   import { limpiarErrorBiblioteca, servicioCatalogo } from './catalogoServicio';
   import AccionInstalacionDetalle from './AccionInstalacionDetalle.svelte';
   import AccionReforzadaDetalle from './AccionReforzadaDetalle.svelte';
+  import { grupoDe, infoGrupo, resumenDe, type MapaResumenes } from './gruposModelo';
   import type { ContextoInstalacionUi } from './instalacionModelo';
   import { abrirRepositorio } from './servicio';
 
@@ -23,6 +24,7 @@
     cargandoDetalle = false,
     errorDetalle = '',
     contextoInstalacion,
+    resumenes = {},
     alCerrar,
     alReintentarDetalle,
   }: {
@@ -30,6 +32,7 @@
     cargandoDetalle?: boolean;
     errorDetalle?: string;
     contextoInstalacion?: ContextoInstalacionUi;
+    resumenes?: MapaResumenes;
     alCerrar: () => void;
     alReintentarDetalle: () => void;
   } = $props();
@@ -102,6 +105,8 @@
   }
 
   const seguridad = $derived(insigniaSeguridad(detalle?.skillspector));
+  const grupoInfo = $derived(detalle ? infoGrupo(grupoDe(detalle, resumenes)) : null);
+  const resumenEs = $derived(detalle ? resumenDe(detalle, resumenes) : '');
   const resumenPlugin = $derived(
     detalle?.contains ? Object.entries(detalle.contains.resumen) : [],
   );
@@ -113,7 +118,7 @@
       {#if detalle}
         <div class="etiquetas">
           <span class="pil hecha">{nombreTipoSingular(detalle.tipo)}</span>
-          <span class="pil hecha">{detalle.category}</span>
+          {#if grupoInfo}<span class="pil hecha">{grupoInfo.nombre}</span>{/if}
           <span class={`pil ${seguridad.clase}`}>{seguridad.etiqueta}</span>
         </div>
         <h3>{detalle.name}</h3>
@@ -175,12 +180,21 @@
     <AccionReforzadaDetalle {detalle} contextoReforzado={contextoInstalacion?.reforzado} />
 
     <section class="bloque" aria-label="Descripción y metadatos">
-      <p class="descripcion">{detalle.description || 'Sin descripción indicada en el catálogo.'}</p>
+      {#if resumenEs && resumenEs !== detalle.description}
+        <p class="descripcion">{resumenEs}</p>
+        {#if detalle.description}
+          <p class="nota">{detalle.description}</p>
+        {/if}
+      {:else}
+        <p class="descripcion">{detalle.description || 'Sin descripción indicada en el catálogo.'}</p>
+      {/if}
       <dl class="metadatos">
         <div><dt>Autor</dt><dd>{textoAutor(detalle.author)}</dd></div>
         <div><dt>Licencia</dt><dd>{textoLicencia(detalle.license)}</dd></div>
+        <div><dt>Categoría técnica</dt><dd class="mono">{detalle.category || 'Sin dato'}</dd></div>
+        <div><dt>Origen</dt><dd>{detalle.repo || detalle.source || 'Catálogo de aitmpl.com'}</dd></div>
         <div><dt>Versión</dt><dd class="mono">{detalle.version || 'Sin dato'}</dd></div>
-        <div><dt>Descargas en el catálogo</dt><dd class="mono">{detalle.downloads.toLocaleString('es')}</dd></div>
+        <div><dt>Descargas en el catálogo</dt><dd class="mono">{detalle.downloads.toLocaleString('es-CR')}</dd></div>
       </dl>
       {#if detalle.keywords.length}
         <ul class="palabras" aria-label="Etiquetas">

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cargarVistaChat } from './cargaVista';
+  import type { MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
+  let { comentariosPasados }: { comentariosPasados?: MarcaConfirmacion } = $props();
   let carga = $state(cargarVistaChat());
   const detalle = (error: unknown) => error instanceof Error ? error.message : String(error);
 </script>
@@ -11,7 +13,7 @@
       <div class="esqueleto" aria-hidden="true"><i></i><i></i><i></i></div>
     </div>
   {:then modulo}
-    <modulo.default />
+    <modulo.default {comentariosPasados} />
   {:catch error}
     <div class="banda">
       <div class="tx" role="alert">No se pudo abrir el chat: {detalle(error)}</div>

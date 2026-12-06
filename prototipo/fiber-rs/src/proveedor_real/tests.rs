@@ -1,5 +1,5 @@
     use super::*;
-    use crate::isolation::SalidaAislada;
+    use crate::isolation::{CanalSalida, SalidaAislada};
     use crate::mission::{PresupuestoManifiesto, ProyectoManifiesto};
     use crate::mission_orchestration::ejecutar_mision_s0;
     use crate::scope_audit::auditar_alcance;

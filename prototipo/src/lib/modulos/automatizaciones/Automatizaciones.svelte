@@ -1,24 +1,81 @@
 <script lang="ts">
+  import { numeroCR } from '$lib/shell/navegacionModelo';
   import { plegable } from '$lib/ui/transicion';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import GrupoFilas from '$lib/ui/GrupoFilas.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { alternarMovimiento, duraciones, rebotarConfirmacion, relleno } from '$lib/ui/movimiento';
+  import { nombresEjecucion, nombresFrecuencia, resumirAutomatizacion } from './automatizacionesVistaModelo';
   import { automatizaciones } from './estado';
-  import { fechaUtc, type Frecuencia } from './modelo';
+  import { fechaUtc, MAX_AUTOMATIZACIONES, MAX_HISTORIAL, type Frecuencia, type Automatizacion } from './modelo';
   import { servicioObjetivos, type ObjetivoPersistente } from '$lib/servicios/objetivos';
   import { presentarVentanas, presentarVencimiento } from '../persistente/horarioPresentacion';
   import { tareasVisibles, cargarTareas } from '$lib/estado/tareas.svelte';
-  import { abrirTareaTablero } from '$lib/shell/escritorio.svelte';
+  import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
   let titulo = $state(''), tipo = $state('recordatorio'), objetivo = $state('');
   let frecuencia = $state<Frecuencia>('diaria'), fecha = $state(''), hora = $state('');
   let objetivos = $state<ObjetivoPersistente[]>([]), cargando = $state(false), ocupado = $state(false);
   let error = $state(''), borrar = $state<string | null>(null), cerrar = $state<string | null>(null);
   let verEjecucion = $state<string | null>(null);
   const elegido = $derived(objetivos.find(o => o.id === objetivo));
-  const formato = (valor: number) => new Date(valor).toLocaleString('es', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC';
-  const nombres = { avisada: 'Aviso registrado', pendiente: 'PENDIENTE DE APROBACIÓN', enviada: 'Envío iniciado: revisar objetivo', aceptada: 'Solicitud aceptada por el motor', error: 'Requiere revisión', cerrada: 'Solicitud cerrada' };
+  const formato = (valor: number) => new Date(valor).toLocaleString('es-CR', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC';
+  let errorObjetivos = $state('');
+  let leyendo = $state(true);
+  let creando = $state(false);
+  let seleccion = $state<string | null>(null);
+  let confirmado = $state(false);
+  let teclado = $state(false);
+  let botonNueva = $state<HTMLButtonElement>();
+  let lista: HTMLElement;
+  let tituloEntrada = $state<HTMLInputElement>();
+  const activa = $derived($automatizaciones.lista.find(a => a.id === seleccion) ?? $automatizaciones.lista[0]);
+  const inspector = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => !teclado };
+  function confirmacion(nodo: HTMLElement) {
+    const movimiento = rebotarConfirmacion(nodo);
+    return { destroy: movimiento.matar };
+  }
+  async function leer() {
+    leyendo = true;
+    try { await automatizaciones.revisar(); }
+    finally { leyendo = false; }
+  }
+  const programadas = $derived($automatizaciones.lista.filter(a => !a.pausada));
+  const pausadas = $derived($automatizaciones.lista.filter(a => a.pausada));
+  const porRevisar = $derived($automatizaciones.lista.find(a => ['error', 'pendiente'].includes(a.historial[0]?.estado)));
+  async function abrirFormulario(evento: MouseEvent, modalidad = 'recordatorio') {
+    teclado = evento.detail === 0;
+    tipo = modalidad;
+    error = ''; confirmado = false;
+    creando = true;
+    if (tipo === 'agente' && !objetivos.length && !cargando) void cargar();
+    await tick();
+    tituloEntrada?.focus();
+  }
+  async function cerrarFormulario() {
+    creando = false;
+    await tick();
+    if (botonNueva && !botonNueva.disabled) botonNueva.focus();
+    else lista?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+  }
+  function escapeFormulario(nodo: HTMLFormElement) {
+    const cerrarConEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !ocupado) {
+        e.preventDefault();
+        e.stopPropagation();
+        void cerrarFormulario();
+      }
+    };
+    nodo.addEventListener('keydown', cerrarConEscape);
+    return { destroy: () => nodo.removeEventListener('keydown', cerrarConEscape) };
+  }
   async function cargar() {
-    cargando = true;
+    cargando = true; errorObjetivos = '';
     try { objetivos = await servicioObjetivos.listar(); }
-    catch (e) { error = `No se pudieron leer los objetivos: ${String(e)}`; }
+    catch (e) { errorObjetivos = `No se pudieron leer los objetivos: ${String(e)}`; }
     finally { cargando = false; }
   }
   async function accion(f: () => Promise<unknown>) {
@@ -28,78 +85,168 @@
   }
   async function crear() {
     await automatizaciones.crear(titulo, tipo === 'agente' ? objetivo : null, frecuencia, fechaUtc(fecha, hora));
-    titulo = '';
+    seleccion = $automatizaciones.lista.at(-1)?.id ?? null;
+    titulo = ''; confirmado = true;
+    await cerrarFormulario();
   }
-  onMount(() => { void cargar(); });
+  onMount(() => { void leer(); void cargar(); });
 </script>
 
-<section class="automatizaciones">
-  <h1>Automatizaciones</h1>
-  <p>Solo corre con Quimera abierta en este equipo. Si se cierra o suspende, al volver se registra un único aviso por automatización, sin ráfagas.</p>
-  <p>Los horarios son UTC fijos: no cambian al viajar ni con el horario de verano. Tu zona actual: {Intl.DateTimeFormat().resolvedOptions().timeZone}.</p>
-  <form onsubmit={(e) => { e.preventDefault(); void accion(crear); }}>
-    <h2>Crear automatización</h2>
-    <label>Título<input bind:value={titulo} required maxlength="200" /></label>
-    <label>Tipo<select bind:value={tipo}><option value="recordatorio">Recordatorio</option><option value="agente">Trabajo con agente</option></select></label>
-    {#if tipo === 'agente'}
-      <label>Objetivo existente<select bind:value={objetivo} required disabled={cargando}><option value="">Selecciona un objetivo</option>{#each objetivos as o (o.id)}<option value={o.id}>{o.titulo}</option>{/each}</select></label>
-      <button type="button" class="b" disabled={cargando || ocupado} onclick={cargar}>Actualizar objetivos</button>
-      {#if cargando}<p role="status">Cargando objetivos…</p>{/if}
-      <p>Cada aprobación crea un objetivo nuevo con las fases, cuentas, base y límites vigentes de este objetivo de referencia. Créalo primero desde el chat o Fases. No modifica el original.</p>
-      {#if elegido}
-        <p>Presupuesto del motor: {elegido.politica.max_invocaciones ?? 'sin límite explícito'} invocaciones; {elegido.politica.max_fases_por_corrida ?? 'sin límite explícito'} fases por corrida. Reservadas: {elegido.invocaciones_reservadas}. Modo: {elegido.politica.modo}.</p>
-        <p>{presentarVentanas(elegido.politica.ventanas_utc).join(' · ')}. Vencimiento: {presentarVencimiento(elegido.politica.vence_en)?.utc ?? 'sin vencimiento'}.</p>
-      {/if}
-      <p>Al llegar la hora queda PENDIENTE DE APROBACIÓN. Solo «Aprobar y ejecutar» puede gastar cuota, con los límites y horarios vigentes del objetivo.</p>
+<section class="automatizaciones panel-aplicacion vista-escritorio" aria-label="Automatizaciones">
+  <BarraHerramientas titulo="Automatizaciones" subtitulo={leyendo ? undefined : `${numeroCR.format(programadas.length)} activas · ${numeroCR.format(pausadas.length)} pausadas`}>
+    {#if confirmado}<span class="confirmado" role="status"><span use:confirmacion><Icono nombre="hecho" /></span>Guardada</span>{/if}
+    {#if !creando}
+      <button class="control-vista primaria-vista" use:relleno bind:this={botonNueva} onclick={(e) => abrirFormulario(e)} disabled={!!$automatizaciones.error || $automatizaciones.lista.length >= MAX_AUTOMATIZACIONES}><EtiquetaRodante><Icono nombre="mas" />Nueva automatización</EtiquetaRodante></button>
     {/if}
-    <label>Repetición<select bind:value={frecuencia}><option value="una">Una vez</option><option value="diaria">Diaria</option><option value="semanal">Semanal</option></select></label>
-    <div class="fecha"><label>Primera fecha (UTC)<input type="date" bind:value={fecha} required /></label><label>Hora (UTC)<input type="time" bind:value={hora} required /></label></div>
-    <button class="b primario" disabled={ocupado || (tipo === 'agente' && !elegido)}>Crear automatización</button>
-  </form>
-  {#if error || $automatizaciones.error}<p role="alert">{error || $automatizaciones.error}</p><button class="b" disabled={ocupado} onclick={() => accion(automatizaciones.revisar)}>Reintentar lectura local</button>{/if}
-  <h2>Programadas ({$automatizaciones.lista.length}/100)</h2>
-  <p>Pausar detiene nuevos avisos programados; no cancela trabajos ya autorizados ni solicitudes pendientes. «Ejecutar ahora» solicita aprobación si hay un agente.</p>
-  {#if !$automatizaciones.lista.length}<p>No hay automatizaciones. Crea un recordatorio o vincula un objetivo para solicitar su aprobación a una hora.</p>{/if}
-  {#each $automatizaciones.lista as a (a.id)}
-    {@const trabajo = a.objetivo ? tareasVisibles().find(t => t.id === a.objetivo) : null}
-    <article>
-      <h3>{a.titulo}</h3>
-      <p>{a.objetivo ? `Trabajo con agente · Objetivo: ${objetivos.find(o => o.id === a.objetivo)?.titulo ?? a.objetivo}` : 'Recordatorio'} · {a.frecuencia === 'una' ? 'Una vez' : a.frecuencia === 'diaria' ? 'Diaria' : 'Semanal'}</p>
-      <p>{a.pausada ? 'En pausa' : a.proxima === null ? 'Sin próxima ejecución' : `Próxima: ${formato(a.proxima)}`}</p>
-      <div class="acciones">
-        {#if trabajo}<button class="b" disabled={ocupado} onclick={() => { abrirTareaTablero(trabajo.proyecto.id, trabajo.id); void cargarTareas(); }}>Ver objetivo y fases</button>{/if}
-        <button class="b" disabled={ocupado} onclick={() => accion(() => automatizaciones.pausar(a.id))}>{a.pausada ? 'Reanudar' : 'Pausar'}</button>
-        <button class="b" disabled={ocupado || a.historial.some(e => ['pendiente', 'enviada'].includes(e.estado))} onclick={() => accion(() => automatizaciones.ahora(a.id))}>Ejecutar ahora</button>
-        <button class="b" disabled={ocupado} onclick={() => borrar = a.id}>Borrar…</button>
-      </div>
-      {#if borrar === a.id}
-        <div class="confirmacion"><p>¿Borrar «{a.titulo}» y su historial local? No borra ni detiene el objetivo.</p><button class="b" disabled={ocupado} onclick={() => accion(async () => { await automatizaciones.borrar(a.id); borrar = null; })}>Confirmar borrado</button><button class="b" onclick={() => borrar = null}>Conservar</button></div>
-      {/if}
-      <details use:plegable open={a.historial.some(e => e.estado === 'pendiente' || e.estado === 'enviada')}><summary>Historial ({a.historial.length}/30)</summary>
-        {#if !a.historial.length}<p>Aún no hay ejecuciones.</p>{/if}
-        <ol>{#each a.historial as e (e.id)}<li>
-          <strong>{nombres[e.estado]}</strong><p>Prevista: {formato(e.prevista)} · Registrada: {formato(e.registrada)}</p><p>{e.detalle}</p>
-          {#if e.estado === 'pendiente'}
-            <p>Autoriza crear una ejecución nueva con todas las fases y la política vigente del objetivo de referencia. Puede consumir cuota; cada ejecución tiene su propio presupuesto.</p>
-            <button class="b primario" disabled={ocupado} onclick={() => accion(() => automatizaciones.aprobar(a.id, e.id))}>Aprobar y ejecutar</button>
-          {/if}
-          {#if e.objetivoEjecucion}<button class="b" onclick={() => verEjecucion = e.objetivoEjecucion!}>Ver ejecución y fases</button>{/if}
-          {#if e.estado === 'pendiente' || e.estado === 'enviada'}
-            <button class="b" disabled={ocupado} onclick={() => cerrar = e.id}>{e.estado === 'enviada' ? 'Ya revisé el objetivo…' : 'Descartar solicitud…'}</button>
-            {#if cerrar === e.id}<p>Esto cierra la solicitud sin cancelar el trabajo del motor. Revisa las fases si hubo un envío.</p><button class="b" disabled={ocupado} onclick={() => accion(async () => { await automatizaciones.cerrarSolicitud(a.id, e.id); cerrar = null; })}>Confirmar cierre</button><button class="b" onclick={() => cerrar = null}>Volver</button>{/if}
-          {/if}
-        </li>{/each}</ol>
-      </details>
-    </article>
-  {/each}
-  {#if verEjecucion}
-    <section aria-label="Detalle de ejecución">
-      <button class="b" onclick={() => verEjecucion = null}>Cerrar detalle de ejecución</button>
-      {#key verEjecucion}{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo ejecución…</p>{:then modulo}<modulo.default objetivoId={verEjecucion} />{:catch}<p role="alert">No se pudo abrir la ejecución. Revisa el objetivo desde Fases.</p>{/await}{/key}
-    </section>
+  </BarraHerramientas>
+
+
+  {#if porRevisar && !$automatizaciones.error}
+    <p class="estado-escritorio" role="status">Hay una ejecución que necesita revisión.
+      <button class="control-vista" onclick={e => { if (porRevisar) { seleccion = porRevisar.id; teclado = !e.detail; creando = false; } }}>Revisar ejecución</button>
+    </p>
   {/if}
+  {#if $automatizaciones.error}
+    <p class="estado-escritorio" role="alert">{$automatizaciones.error} {#if $automatizaciones.lista.length}· Sin actualizar{/if}
+      <button class="control-vista" disabled={leyendo} onclick={leer}>Reintentar</button>
+    </p>
+  {/if}
+  <div class="division-escritorio" data-momento-contenido>
+    <aside class="lateral-escritorio" bind:this={lista} aria-label="Automatizaciones programadas" use:navegarFilas>
+      <h3 class="titulo-lista-escritorio">Programadas · {numeroCR.format($automatizaciones.lista.length)}/{numeroCR.format(MAX_AUTOMATIZACIONES)}</h3>
+      {#if leyendo && !$automatizaciones.lista.length}
+        <CargaEscritorio mensaje="Leyendo automatizaciones…" />
+      {:else}
+        {#snippet fila(a: Automatizacion)}
+          {@const resumen = resumirAutomatizacion(a)}
+          <button class="fila-escritorio" data-fila disabled={creando && ocupado} aria-current={activa?.id === a.id ? 'true' : undefined} onclick={(e) => { teclado = e.detail === 0; seleccion = a.id; creando = false; verEjecucion = null; confirmado = false; }}>
+            <Icono nombre={a.objetivo ? 'nodo' : 'campana'} />
+            <span class="fila-principal">
+              <strong>{a.titulo}</strong><small>{resumen.estado}</small>
+              <small>Próxima · {resumen.proxima === null ? '—' : formato(resumen.proxima)}</small>
+              <small>Último registro · {resumen.ultima ? formato(resumen.ultima.registrada) : '—'}</small>
+            </span>
+            <code title={a.id}>{a.id.slice(0, 8)}</code>
+          </button>
+        {/snippet}
+        <GrupoFilas titulo="Activas" cantidad={programadas.length}>
+          {#each programadas as a (a.id)}{@render fila(a)}{/each}
+        </GrupoFilas>
+        <GrupoFilas titulo="Pausadas" cantidad={pausadas.length}>
+          {#each pausadas as a (a.id)}{@render fila(a)}{/each}
+        </GrupoFilas>
+      {/if}
+    </aside>
+    <div class="inspector-escritorio">
+      {#if error}<p class="estado-escritorio" role="alert">{error}<button class="control-vista" onclick={() => error = ''}>Cerrar aviso</button></p>{/if}
+      {#if creando}
+        <div in:alternarMovimiento={inspector}>
+          <form use:escapeFormulario onsubmit={(e) => { e.preventDefault(); void accion(crear); }}>
+            <h2>Crear automatización</h2>
+            <label>Título<input bind:this={tituloEntrada} bind:value={titulo} required maxlength="200" /></label>
+            <label>Tipo<select bind:value={tipo} onchange={() => { if (tipo === 'agente' && !objetivos.length && !cargando) void cargar(); }}><option value="recordatorio">Recordatorio</option><option value="agente">Trabajo con agente</option></select></label>
+            {#if tipo === 'agente'}
+              <label>Objetivo existente<select bind:value={objetivo} required disabled={cargando}><option value="">Selecciona un objetivo</option>{#each objetivos as o (o.id)}<option value={o.id}>{o.titulo}</option>{/each}</select></label>
+              <button type="button" class="b" disabled={cargando || ocupado} onclick={cargar}>Actualizar objetivos</button>
+              {#if cargando}<p role="status">Cargando objetivos…</p>{:else if errorObjetivos}<p role="alert">{errorObjetivos}</p>{:else if !objetivos.length}<p>Sin objetivos disponibles en este equipo.</p>{/if}
+              <p>Cada aprobación crea un objetivo nuevo con las fases, cuentas, base y límites vigentes de este objetivo de referencia. Créalo primero desde el chat o Fases. No modifica el original.</p>
+              {#if elegido}
+                <p>Presupuesto del motor: {elegido.politica.max_invocaciones ?? 'sin límite explícito'} invocaciones; {elegido.politica.max_fases_por_corrida ?? 'sin límite explícito'} fases por corrida. Reservadas: {elegido.invocaciones_reservadas}. Modo: {elegido.politica.modo}.</p>
+                <p>{presentarVentanas(elegido.politica.ventanas_utc).join(' · ')}. Vencimiento: {presentarVencimiento(elegido.politica.vence_en)?.utc ?? 'sin vencimiento'}.</p>
+              {/if}
+              <p>Al llegar la hora queda PENDIENTE DE APROBACIÓN. Solo «Aprobar y ejecutar» puede gastar cuota, con los límites y horarios vigentes del objetivo.</p>
+            {/if}
+            <label>Repetición<select bind:value={frecuencia}><option value="una">Una vez</option><option value="diaria">Diaria</option><option value="semanal">Semanal</option></select></label>
+            <div class="fecha"><label>Primera fecha (UTC)<input type="date" bind:value={fecha} required /></label><label>Hora (UTC)<input type="time" bind:value={hora} required /></label></div>
+            <div class="acciones"><button class="control-vista" type="button" disabled={ocupado} onclick={cerrarFormulario}>Cancelar</button><button class="control-vista primaria-vista" use:relleno disabled={ocupado || (tipo === 'agente' && !elegido)}><EtiquetaRodante>Crear automatización</EtiquetaRodante></button></div>
+          </form>
+        </div>
+      {:else if activa}
+        {@const a = activa}
+        {@const resumen = resumirAutomatizacion(a)}
+        {#key a.id}
+          {@const trabajo = a.objetivo ? tareasVisibles().find(t => t.id === a.objetivo) : null}
+          <article in:alternarMovimiento={inspector}>
+            <h3>{a.titulo}</h3>
+            <p>{a.objetivo ? `Trabajo con agente · Objetivo: ${objetivos.find(o => o.id === a.objetivo)?.titulo ?? a.objetivo}` : 'Recordatorio'}</p>
+            <dl class="ficha">
+              <div><dt>Estado</dt><dd>{resumen.estado}</dd></div>
+              <div><dt>Repetición</dt><dd>{nombresFrecuencia[a.frecuencia]}</dd></div>
+              <div><dt>Próxima ejecución</dt><dd>{resumen.proxima === null ? 'Sin fecha programada' : formato(resumen.proxima)}</dd></div>
+              <div><dt>Último registro</dt><dd>{resumen.ultima ? `${formato(resumen.ultima.registrada)} · ${nombresEjecucion[resumen.ultima.estado]}` : 'Aún no hay ejecuciones'}</dd></div>
+            </dl>
+            <div class="acciones">
+              {#if trabajo}<button class="b" disabled={ocupado} onclick={() => { abrirTareaTablero(trabajo.proyecto.id, trabajo.id); void cargarTareas(); }}>Ver objetivo y fases</button>{/if}
+              <button class="b" disabled={ocupado} onclick={() => accion(() => automatizaciones.pausar(a.id))}>{a.pausada ? 'Reanudar' : 'Pausar'}</button>
+              <button class="b" disabled={ocupado || a.historial.some(e => ['pendiente', 'enviada'].includes(e.estado))} onclick={() => accion(() => automatizaciones.ahora(a.id))}>Ejecutar ahora</button>
+              <button class="b" disabled={ocupado} onclick={() => borrar = a.id}>Borrar…</button>
+            </div>
+            {#if borrar === a.id}
+              <div class="confirmacion"><p>¿Borrar «{a.titulo}» y su historial local? No borra ni detiene el objetivo.</p><button class="b" disabled={ocupado} onclick={() => accion(async () => { await automatizaciones.borrar(a.id); borrar = null; })}>Confirmar borrado</button><button class="b" onclick={() => borrar = null}>Conservar</button></div>
+            {/if}
+            <details use:plegable open={a.historial.some(e => e.estado === 'pendiente' || e.estado === 'enviada')}><summary>Historial ({a.historial.length}/{MAX_HISTORIAL})</summary>
+              {#if a.historial.length}<ol>{#each a.historial as e (e.id)}<li>
+                <strong>{nombresEjecucion[e.estado]}</strong><p>Prevista: {formato(e.prevista)} · Registrada: {formato(e.registrada)}</p><p>{e.detalle}</p>
+                {#if e.estado === 'pendiente'}
+                  <p>Autoriza crear una ejecución nueva con todas las fases y la política vigente del objetivo de referencia. Puede consumir cuota; cada ejecución tiene su propio presupuesto.</p>
+                  <button class="b primario" disabled={ocupado} onclick={() => accion(() => automatizaciones.aprobar(a.id, e.id))}>Aprobar y ejecutar</button>
+                {/if}
+                {#if e.objetivoEjecucion}<button class="b" onclick={() => verEjecucion = e.objetivoEjecucion!}>Ver ejecución y fases</button>{/if}
+                {#if e.estado === 'pendiente' || e.estado === 'enviada'}
+                  <button class="b" disabled={ocupado} onclick={() => cerrar = e.id}>{e.estado === 'enviada' ? 'Ya revisé el objetivo…' : 'Descartar solicitud…'}</button>
+                  {#if cerrar === e.id}<p>Esto cierra la solicitud sin cancelar el trabajo del motor. Revisa las fases si hubo un envío.</p><button class="b" disabled={ocupado} onclick={() => accion(async () => { await automatizaciones.cerrarSolicitud(a.id, e.id); cerrar = null; })}>Confirmar cierre</button><button class="b" onclick={() => cerrar = null}>Volver</button>{/if}
+                {/if}
+              </li>{/each}</ol>{/if}
+            </details>
+          </article>
+        {/key}
+        {#if verEjecucion}
+          <section aria-label="Detalle de ejecución">
+            <button class="b" onclick={() => verEjecucion = null}>Cerrar detalle de ejecución</button>
+            {#key verEjecucion}{#await import('../persistente/TrabajoPersistente.svelte')}<p role="status">Abriendo ejecución…</p>{:then modulo}<modulo.default objetivoId={verEjecucion} />{:catch}<p role="alert">No se pudo abrir la ejecución. Revisa el objetivo desde Fases.</p>{/await}{/key}
+          </section>
+        {/if}
+      {:else if !leyendo && !$automatizaciones.error}
+        <div class="plantillas">
+          <Icono nombre="campana" />
+          <h3>Sin automatizaciones</h3>
+          <p>Elige qué quieres programar.</p>
+          <button class="fila-escritorio" onclick={(e) => abrirFormulario(e)}><Icono nombre="campana" /><span><strong>Recordatorio</strong><small>Recibe un aviso a la hora indicada.</small></span></button>
+          <button class="fila-escritorio" onclick={(e) => abrirFormulario(e, 'agente')}><Icono nombre="nodo" /><span><strong>Trabajo con agente</strong><small>Programa una solicitud de aprobación para un objetivo existente.</small></span></button>
+        </div>
+      {/if}
+      <details use:plegable class="reglas"><summary>Horarios y funcionamiento</summary>
+        <p>Las automatizaciones funcionan mientras Quimera está abierta en este equipo. Al volver después de un cierre o suspensión, se registra un aviso por automatización.</p>
+        <p>Los horarios se guardan en UTC. Tu zona actual es {Intl.DateTimeFormat().resolvedOptions().timeZone}.</p>
+        <p>Pausar detiene nuevos avisos programados. Los trabajos autorizados y las solicitudes pendientes conservan su estado.</p>
+      </details>
+    </div>
+  </div>
 </section>
 
 <style>
-  .automatizaciones{display:grid;gap:16px;min-width:0;color:var(--txt)}h1,h2,h3,p{margin:0}h1{font-size:1.3rem}h2{font-size:1.05rem}h3{font-size:1rem;overflow-wrap:anywhere}p{font-size:var(--f-sec);line-height:1.6;color:var(--txt2);overflow-wrap:anywhere}form{display:grid;gap:12px;padding-block:12px 20px;border-bottom:1px solid var(--linea2)}label{display:grid;gap:6px;font-size:var(--f-sec);min-width:0}input,select{width:100%;min-width:0;padding:9px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit}input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}.fecha,.acciones{display:flex;flex-wrap:wrap;gap:10px}.fecha label{flex:1 1 150px}article{display:grid;gap:10px;padding-block:12px 20px;border-bottom:1px solid var(--linea2)}.b{height:auto;min-height:36px;white-space:normal;padding-block:8px}summary{cursor:pointer;font-size:var(--f-sec);padding-block:8px}ol{padding-left:20px}li{padding-block:10px;display:grid;gap:6px;border-bottom:1px solid var(--linea2)}strong{font-size:var(--f-sec)}.confirmacion{display:flex;gap:8px;flex-wrap:wrap;padding:12px;background:var(--panel-2);border-radius:var(--r-control)}.confirmacion p{width:100%}
+  h2,h3,p,dl,dd { margin:0; }
+  h2,h3 { font-size:1rem; overflow-wrap:anywhere; }
+  p { color:var(--txt2); line-height:1.55; overflow-wrap:anywhere; }
+  form,article,.plantillas { display:grid; align-content:start; gap:12px; }
+  label { display:grid; gap:5px; min-width:0; }
+  input,select { width:100%; min-width:0; padding:6px 8px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt); font:inherit; }
+  .fecha,.acciones,.confirmado { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+  .confirmado { color:var(--ok); }
+  .confirmado > span { display:inline-flex; }
+  .fecha label { flex:1 1 110px; }
+  .fila-escritorio { align-items:start; }
+  .fila-escritorio strong,.fila-escritorio small { display:block; margin-block:2px; }
+  .ficha { background:var(--panel-2); border:1px solid var(--linea); border-radius:var(--r-control); }
+  .ficha div { display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; padding:7px 9px; }
+  .ficha div + div { border-top:1px solid var(--linea); }
+  .ficha dt { color:var(--txt2); }
+  .ficha dd { font-variant-numeric:tabular-nums; }
+  .plantillas .fila-escritorio, .confirmacion { background:var(--panel-2); border:1px solid var(--linea); }
+  .confirmacion { padding:8px; border-radius:var(--r-control); }
+  .confirmacion button { margin:5px 4px 0 0; }
+  .reglas { margin-top:16px; border-top:1px solid var(--linea); }
+  summary { cursor:pointer; padding-block:8px; }
+  ol { padding-left:20px; }
+  li { padding:8px 0; border-bottom:1px solid var(--linea); }
 </style>
