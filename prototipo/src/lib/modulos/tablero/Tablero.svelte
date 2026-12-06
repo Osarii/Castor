@@ -1,16 +1,22 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { segmentado } from '$lib/ui/movimiento';
   import { onMount } from 'svelte';
   import { proyectos, tareasUI, tareasVisibles, abrirPestanaTarea, recordarPestana } from '$lib/estado';
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import { etiquetaEstadoTarea, type EstadoTarea } from '$lib/servicios/objetivos';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import { irSeccion } from '$lib/estado/navegacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import { tituloCorto } from '$lib/util/tituloCorto';
   import { armarTablero, filtrarTablero, type FiltroTablero } from './tableroModelo';
 
-  let { filtro: filtroInicial = 'todas', subtitulo = true }: { filtro?: FiltroTablero; subtitulo?: boolean } = $props();
+  let { filtro: filtroInicial = 'todas', subtitulo = true, reintentar }: { filtro?: FiltroTablero; subtitulo?: boolean; reintentar?: () => void } = $props();
   let filtro = $derived(filtroInicial);
   let busqueda = $state('');
   let plegados = $state<string[]>([]);
@@ -51,7 +57,14 @@
   }
 </script>
 
-<section aria-label="Tablero de fases">
+<PaginaHerramienta expandir ocupado={proyectos.cargando || tareasUI.cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Tareas" valor={tareasUI.cargado ? vista.resumen.todas : null} />
+      <TarjetaMetrica etiqueta="En curso" valor={tareasUI.cargado ? vista.resumen.en_curso : null} />
+      <TarjetaMetrica etiqueta="Verificadas" valor={tareasUI.cargado ? vista.resumen.verificadas : null} />
+      <TarjetaMetrica etiqueta="Te necesitan" valor={tareasUI.cargado ? vista.resumen.necesitan : null} />
+    {/snippet}
+<Tarjeta>
   {#if subtitulo}<header><h1>Tablero</h1><p>Fases reales, en el orden de cada plan. Primero, las tareas que te necesitan.</p></header>{/if}
   {#if proyectos.error || tareasUI.error}<p role="alert">No se pudo actualizar el tablero.{proyectos.lista.length ? ' Se muestran los últimos datos disponibles.' : ''}</p>{/if}
   {#if proyectos.cargando || tareasUI.cargando}<p role="status">Actualizando proyectos y tareas…</p>{/if}
@@ -63,14 +76,18 @@
       </button>
     {/each}
   </div>
-  <p class="ayuda">Los contadores indican tareas; una tarea puede tener fases en varios estados.</p>
   {#if avisoGuardado}<p role="status">{avisoGuardado}</p>{/if}
   {#if !proyectos.lista.length}
     {#if !proyectos.cargando}
-    <p>{proyectos.error ? 'No se pudo confirmar si hay proyectos. Reintenta la carga desde Proyectos.' : proyectos.cargado ? 'Todavía no hay proyectos.' : 'Los proyectos aún no se han cargado.'}</p>
+    <EstadoVacio titulo={proyectos.error ? 'No se pudo confirmar si hay proyectos.' : proyectos.cargado ? 'Todavía no hay proyectos.' : 'Los proyectos aún no se han cargado.'} icono="maletin" detalle={proyectos.error && !reintentar ? "Reintenta la carga desde Proyectos." : undefined}>
+      {#if proyectos.error && reintentar}<button class="control-vista" onclick={reintentar}>Reintentar</button>
+      {:else}<button class="control-vista" onclick={() => irSeccion('lista-proyectos')}>Abrir lista de proyectos</button>{/if}
+    </EstadoVacio>
     {/if}
   {:else if !vista.grupos.length && !vista.sinTareas.length}
-    <p role="status">No hay tareas que coincidan con la búsqueda y el filtro.</p>
+    <EstadoVacio titulo="Sin tareas que coincidan" icono="buscar">
+      <button class="control-vista" onclick={() => { filtro = 'todas'; busqueda = ''; }}>Limpiar filtros</button>
+    </EstadoVacio>
   {:else}
     {#if vista.grupos.length}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (La región desplazable necesita foco para recorrer fases con las flechas.) -->
@@ -123,10 +140,11 @@
       <div class="sin-tareas"><span>{vista.sinTareas.length} proyectos {tareasUI.cargado ? 'sin tareas' : 'con tareas aún sin cargar'}:</span>{#each vista.sinTareas as proyecto (proyecto.id)}<button onclick={() => abrirProyecto(proyecto.id)}>{proyecto.nombre}</button>{/each}</div>
     {/if}
   {/if}
-</section>
+</Tarjeta>
+<ComoFunciona><p>Los contadores indican tareas. Una tarea puede tener fases en varios estados.</p></ComoFunciona>
+</PaginaHerramienta>
 
 <style>
-  section { min-width:0; color:var(--txt); container:tablero / inline-size; }
   h1 { margin:0; font-size:1.5rem; }
   p { color:var(--txt2); font-size:var(--f-base); line-height:1.5; }
   header p { margin:.375rem 0 1rem; }
@@ -140,8 +158,7 @@
   .filtros button { display:flex; align-items:center; gap:.375rem; min-height:2.75rem; padding:.5rem .625rem; border:1px solid transparent; color:var(--txt2); font-size:var(--f-sec); }
   .filtros .activo { background:var(--sel); color:var(--txt); border-color:var(--focus-line); }
   strong, .cuenta, .avance { font-variant-numeric:tabular-nums; }
-  .ayuda { font-size:var(--f-sec); margin:.625rem 0 .875rem; }
-  .desplazamiento { max-width:100%; overflow:auto; border:1px solid var(--linea); border-radius:var(--r-panel); }
+  .desplazamiento { container:tablero / inline-size; max-width:100%; overflow:auto; border:1px solid var(--linea); border-radius:var(--r-panel); }
   table { table-layout:fixed; min-width:calc(19rem + var(--fases) * 12rem); width:100%; border-collapse:separate; border-spacing:0; font-size:var(--f-base); }
   th, td { padding:.5rem; border-bottom:1px solid var(--linea); text-align:left; vertical-align:middle; }
   thead th:first-child { width:19rem; }

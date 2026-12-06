@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import {
     abrirTrabajo,
@@ -35,10 +36,6 @@
       </div>
       <span class="badge-total mono">{pendientes.length} pendientes</span>
     </div>
-    <p class="trab-guia">
-      Quimera te avisa solo cuando hace falta una persona: al agotar 3 reparaciones automáticas, cuando un cliente aprueba o cuando falta una respuesta.
-    </p>
-
     <div class="herramientas-av">
       {#if avisos.permisoSistema === 'default'}
         <button type="button" class="trab-sec" onclick={solicitarPermisoNotificaciones}>
@@ -114,6 +111,7 @@
       </ul>
     </Tarjeta>
   {/if}
+  <ComoFunciona><p>Quimera solicita una decisión cuando agota las reparaciones automáticas, cuando un cliente aprueba o cuando falta una respuesta. Las decisiones resueltas quedan en la bandeja.</p></ComoFunciona>
 </div>
 
 <style>

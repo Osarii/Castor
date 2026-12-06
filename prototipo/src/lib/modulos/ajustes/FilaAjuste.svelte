@@ -1,15 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  let { titulo, descripcion, control }: { titulo: string; descripcion: string; control: Snippet<[string, string]> } = $props();
+  let { titulo, descripcion, control }: { titulo: string; descripcion?: string; control: Snippet<[string, string | undefined]> } = $props();
   const id = $props.id();
 </script>
 
 <div class="fila-ajuste">
   <div>
     <label for={id}>{titulo}</label>
-    <p id={`${id}-ayuda`}>{descripcion}</p>
+    {#if descripcion}<p id={`${id}-ayuda`}>{descripcion}</p>{/if}
   </div>
-  {@render control(id, `${id}-ayuda`)}
+  {@render control(id, descripcion ? `${id}-ayuda` : undefined)}
 </div>
 
 <style>

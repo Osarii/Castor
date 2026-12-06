@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { contarTareasPendientes } from './listaPaginaModelo';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { abrirDesdeFila, abrirDesdeIcono } from './movimientoProyecto';
   import { apertura, desde, flip, relleno, type Movimiento } from '$lib/ui/movimiento';
   import { getContext, tick, untrack } from 'svelte';
@@ -17,7 +22,6 @@
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import ProgresoProyecto from '$lib/ui/ProgresoProyecto.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
@@ -109,29 +113,45 @@
 <svelte:document onvisibilitychange={reintentarSiFallo} />
 
 <section class="trabajo vista-escritorio" aria-label="Proyectos">
-  <BarraHerramientas titulo="Proyectos" subtitulo={proyectos.cargado ? `${numeroCR.format(proyectos.lista.length)} proyectos` : undefined}>
+  <PaginaHerramienta titulo="Proyectos" soloBarra>
+    {#snippet controles()}
     {#if proyectos.lista.length}
       <label class="entrada buscar"><Icono nombre="buscar" /><input type="search" aria-label="Buscar proyectos y tareas" placeholder="Buscar proyectos y tareas" bind:value={busqueda} /></label>
       <button class="control-vista agregar" title="Nueva tarea (⌘N)" onclick={() => modalTarea = true}><Icono nombre="mas" /><span>Nueva tarea</span></button>
     {/if}
     <button class="control-vista" onclick={() => modalApp = true}>Nueva app</button>
     <button class="control-vista primaria-vista" use:relleno onclick={() => modalProyecto = true}><EtiquetaRodante>Nuevo proyecto</EtiquetaRodante></button>
-  </BarraHerramientas>
-  <div class="desplazable-vista">
+    {/snippet}
+  </PaginaHerramienta>
+  <PaginaHerramienta expandir ocupado={proyectos.cargando || tareasUI.cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Proyectos" valor={proyectos.cargado ? proyectos.lista.length : null} />
+      <TarjetaMetrica etiqueta="Tareas" valor={tareasUI.cargado ? todas.length : null} />
+      <TarjetaMetrica etiqueta="Te necesitan" valor={tareasUI.cargado ? contarTareasPendientes(todas) : null} />
+    {/snippet}
     {#if tareasUI.error}<EstadoVacio tipo="error" titulo="No se pudo actualizar el estado" detalle="Se muestra lo último que se cargó." />{/if}
-    {#if !proyectos.cargado && !proyectos.lista.length}
-      <EstadoVacio tipo="cargando" titulo="Cargando proyectos…" />
-    {:else if proyectos.error}
+    {#if !proyectos.lista.length || proyectos.error || (consulta && !filas.length && !proyectosFiltrados.length)}
+    <Tarjeta>
+    {#if proyectos.error}
       <EstadoVacio tipo="error" titulo="No se pudieron cargar los proyectos" detalle={proyectos.error.mensaje}>
-        <button class="b" disabled={proyectos.cargando} onclick={() => void cargarProyectos()}>{proyectos.cargando ? 'Cargando…' : 'Reintentar'}</button>
+        <button class="control-vista" disabled={proyectos.cargando} onclick={() => void cargarProyectos()}>{proyectos.cargando ? 'Cargando…' : 'Reintentar'}</button>
       </EstadoVacio>
+    {:else if !proyectos.cargado && !proyectos.lista.length}
+      <EstadoVacio tipo="cargando" titulo="Cargando proyectos…" />
     {:else if !proyectos.lista.length}
       <EstadoVacio icono="maletin" titulo="Todavía no hay proyectos" detalle="Un proyecto agrupa las tareas de un mismo repositorio. Después creas una tarea y revisas sus fases antes de iniciar un agente.">
+        <button class="control-vista" onclick={() => modalProyecto = true}>Nuevo proyecto</button>
       </EstadoVacio>
-    {:else}
+    {:else if consulta && !filas.length && !proyectosFiltrados.length}
+      <EstadoVacio icono="buscar" titulo="Sin coincidencias">
+        <button class="control-vista" onclick={() => busqueda = ''}>Limpiar búsqueda</button>
+      </EstadoVacio>
+    {/if}
+    </Tarjeta>
+    {/if}
+    {#if proyectos.lista.length}
       {#if filas.length}
-        <section class="avisos" aria-label={consulta ? 'Tareas que coinciden' : 'Te necesita'}>
-          <h3>{consulta ? 'Tareas' : 'Te necesita'}</h3>
+        <Tarjeta titulo={consulta ? 'Tareas' : 'Te necesita'}>
           <ul bind:this={lista}>
             {#each filas as t, i (t.id)}
               <li class="aviso" data-fila-atencion={t.id} data-origen-tarea={t.id} class:activa-vista={i === sel}>
@@ -145,9 +165,9 @@
               </li>
             {/each}
           </ul>
-        </section>
+        </Tarjeta>
       {/if}
-      <section class="avisos" aria-label="Lista de proyectos">
+      {#if proyectosFiltrados.length}<Tarjeta titulo="Lista de proyectos">
         <ul use:navegarFilas>
           {#each proyectosFiltrados as p (p.id)}
             {@const tareas = grupos.get(p.id) ?? []}
@@ -164,13 +184,12 @@
               <button class="control-vista icono-vista mas-acciones" aria-label={`Opciones de ${p.nombre}`} aria-haspopup="menu"
                 aria-expanded={menu?.tipo === 'proyecto' && menu.proyecto === p.id} onclick={e => menuProyecto(e, p)}><Icono nombre="ordenar" /></button>
             </li>
-          {:else}
-            <li><p class="estado-escritorio">No hay proyectos que coincidan.</p></li>
           {/each}
         </ul>
-      </section>
+      </Tarjeta>{/if}
     {/if}
-  </div>
+    <ComoFunciona><p>La lista muestra las tareas que requieren revisión y el avance de cada proyecto.</p></ComoFunciona>
+  </PaginaHerramienta>
 </section>
 
 <ModalCrearProyecto abierto={modalProyecto} alCerrar={() => (modalProyecto = false)} />
@@ -182,8 +201,6 @@
   .trabajo { display:flex; flex-direction:column; height:100%; container:trabajo / inline-size; }
   .buscar { flex:0 1 260px; height:28px; min-width:60px; border-radius:7px; background:var(--segmento-fondo); border-color:transparent; }
   .buscar :global(.ic) { width:14px; height:14px; flex:none; }
-  .avisos { margin:14px 24px 0; }
-  h3 { margin:0 0 6px; padding-inline:2px; color:var(--txt3); font-size:var(--f-etiqueta); font-weight:650; }
   ul { list-style:none; margin:0; padding:0; border:1px solid var(--linea); border-radius:12px; background:color-mix(in srgb, var(--panel) 45%, transparent); overflow:hidden; }
   .aviso { display:flex; align-items:center; gap:6px; min-width:0; padding-inline-end:6px; }
   .aviso + .aviso { border-top:1px solid var(--linea); }

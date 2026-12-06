@@ -1,12 +1,15 @@
 <script lang="ts">
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
+  import { contarAvisosResueltos, contarEquiposEnLinea } from './trabajosPaginaModelo';
   import { alternarMovimiento, duraciones, menu, relleno } from '$lib/ui/movimiento';
   import { plegable } from '$lib/ui/transicion';
   import { onDestroy, onMount, tick } from 'svelte';
   import {
-    abrirHojaNuevo, abrirTrabajo, avisos, cargarAvisos, cargarDispositivos, cargarTrabajos,
+    abrirHojaNuevo, abrirTrabajo, avisos, cargarAvisos, conteoAvisosPendientes, cargarDispositivos, cargarTrabajos,
     detenerMonitorConexion, detenerRealtimeAvisos, dispositivos,
     estaEnLinea, iniciarMonitorConexion, iniciarRealtimeAvisos, irVistaTrabajos, reintentarConexion,
-    reportarEstadoRealtime, trabajos, trabajoSeleccionado, type VistaTrabajos,
+    reportarEstadoRealtime, resumenTrabajos, trabajos, trabajoSeleccionado, type VistaTrabajos,
   } from '$lib/estado';
   import { actualizarDispositivosVinculados, authFde } from '$lib/estado/authEscritorio.svelte';
   import { enTauri } from '$lib/util/tauri';
@@ -38,6 +41,7 @@
     { id: 'perfil', titulo: 'Perfil' },
   ];
 
+  const cifras = $derived(resumenTrabajos());
   const enLinea = $derived(estaEnLinea());
   const trabajo = $derived(trabajoSeleccionado());
   const equipos = $derived(enTauri() ? dispositivos.lista : []);
@@ -53,10 +57,12 @@
   let ficha = $state<HTMLDivElement>();
   const movil = $derived(authFde.dispositivosReales.find(d => `movil:${d.id}` === seleccionado)
     ?? (!equipos.some(d => `equipo:${d.id}` === seleccionado) && !equipos.length ? authFde.dispositivosReales[0] : undefined));
+  const errorDispositivos = $derived(errorMoviles || (enTauri() ? dispositivos.error : null));
   const equipo = $derived(!movil ? equipos.find(d => `equipo:${d.id}` === seleccionado) ?? equipos[0] : undefined);
   const maestro = $derived(trabajos.vista === 'tablero' || trabajos.vista === 'detalle');
   const segmento = $derived(maestro ? modo : trabajos.vista);
   const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
+  const etiquetasPermiso = { granted: "Concedidas", denied: "Sin permiso", default: "Sin solicitar", no_soportado: "No disponibles" };
   const fecha = new Intl.DateTimeFormat('es-CR', { dateStyle: 'long' });
 
   async function leerEquipos() {
@@ -186,34 +192,41 @@
         <InicioFde {enLinea} {cargando} {cargandoEquipos} {errorMoviles} {reintentar} abrirLista={e => abrirLista('trabajos', e)} />
       </div>
     {:else}
-  <div class="conexion">
-    <span role="status"><i class="punto-estado" class:activo={enLinea} class:esperando={!enLinea}></i>{enLinea ? 'En línea' : 'Sin conexión · solo lectura'}</span>
-    <button class="control-vista" disabled={cargando || cargandoEquipos} onclick={reintentar}>{!enLinea || trabajos.error || errorMoviles || dispositivos.error ? 'Reintentar' : 'Actualizar'}</button>
-    {#if trabajos.cargado}<small>{trabajos.lista.length} trabajos · {authFde.dispositivosReales.length} teléfonos vinculados</small>{/if}
-  </div>
-  <BannerAviso />
-  {#if trabajos.error}
-    <p class="estado-escritorio" role="alert">{trabajos.error}{trabajos.cargado ? ' · Sin actualizar' : ''}</p>
-  {/if}
-  {#if maestro && modo === 'dispositivos' && (errorMoviles || (enTauri() && dispositivos.error))}
-    <p class="estado-escritorio" role="alert">{errorMoviles || dispositivos.error}{movil || equipo ? ' · Sin actualizar' : ''}</p>
-  {/if}
-
-  <div class="contenido" data-momento-contenido>
     {#if maestro}
-      <div class="division-escritorio">
+      {#key modo}
+      <PaginaHerramienta cabeceraLocal titulo={modo === 'trabajos' ? 'Trabajos' : 'Dispositivos'} expandir ocupado={cargando || cargandoEquipos}>
+        {#snippet tarjetaEstado()}
+          <TarjetaEstado nombre={enLinea ? 'En línea' : 'Sin conexión'} activo={enLinea}
+            detalle={modo === 'dispositivos' ? errorDispositivos || 'Teléfonos y equipos vinculados a tu cuenta' : trabajos.error || (enLinea ? 'Cuenta disponible' : 'Solo lectura')}>
+            {#snippet accion()}
+              <button class="control-vista" disabled={cargando || cargandoEquipos} onclick={reintentar}>{!enLinea || trabajos.error || errorMoviles || dispositivos.error ? 'Reintentar' : 'Actualizar'}</button>
+            {/snippet}
+          </TarjetaEstado>
+        {/snippet}
+        {#snippet metricas()}
+          {#if modo === 'trabajos'}
+            <TarjetaMetrica etiqueta="Activos" valor={trabajos.cargado ? cifras.activos : null} />
+            <TarjetaMetrica etiqueta="Esperando" valor={trabajos.cargado ? cifras.esperando : null} />
+            <TarjetaMetrica etiqueta="Terminados" valor={trabajos.cargado ? cifras.terminados : null} />
+          {:else}
+            <TarjetaMetrica etiqueta="Teléfonos vinculados" valor={authFde.cargando || errorMoviles ? null : authFde.dispositivosReales.length} />
+            <TarjetaMetrica etiqueta="Equipos registrados" valor={!enTauri() || cargandoEquipos || dispositivos.error ? null : equipos.length} />
+            <TarjetaMetrica etiqueta="Equipos en línea" valor={!enTauri() || cargandoEquipos || dispositivos.error ? null : contarEquiposEnLinea(equipos)} />
+          {/if}
+        {/snippet}
+        <BannerAviso />
+        <div class="columnas-herramienta">
         {#if modo === 'trabajos'}
-          <TableroTrabajos {cargando} seleccionadoId={inspectorAbierto ? trabajo?.id : undefined} alElegir={elegirTrabajo} />
+          {#if !trabajos.cargado || trabajos.lista.length}<Tarjeta titulo="Lista de trabajos"><TableroTrabajos {cargando} seleccionadoId={inspectorAbierto ? trabajo?.id : undefined} alElegir={elegirTrabajo} /></Tarjeta>{/if}
         {:else}
-          <aside class="lateral-escritorio" aria-label="Dispositivos" use:navegarFilas aria-busy={cargandoEquipos}>
+          {#if cargandoEquipos || authFde.dispositivosReales.length || equipos.length}
+          <Tarjeta titulo="Dispositivos vinculados"><aside aria-label="Dispositivos" use:navegarFilas aria-busy={cargandoEquipos}>
             {#if cargandoEquipos}<CargaEscritorio mensaje="Cargando dispositivos…" />{/if}
-            <h3 class="titulo-lista-escritorio">Teléfonos vinculados</h3>
+            {#if authFde.dispositivosReales.length}<h3 class="titulo-lista-escritorio">Teléfonos vinculados</h3>{/if}
             {#each authFde.dispositivosReales as d (d.id)}
               <button class="fila-escritorio" data-fila aria-current={movil?.id === d.id ? 'true' : undefined} onclick={e => elegirDispositivo(`movil:${d.id}`, e)}>
                 <Icono nombre="celular" /><span class="fila-principal">{d.nombre}</span><small>Vinculado</small>
               </button>
-            {:else}
-              {#if !cargandoEquipos && !errorMoviles}<p class="estado-escritorio">Sin teléfonos vinculados.</p>{/if}
             {/each}
             {#if equipos.length}
               <h3 class="titulo-lista-escritorio equipos">Computadoras</h3>
@@ -223,27 +236,26 @@
                 </button>
               {/each}
             {/if}
-          </aside>
+          </aside></Tarjeta>
+          {/if}
         {/if}
-        <div class="inspector-escritorio" bind:this={ficha}>
+        <div class="ficha-trabajos" bind:this={ficha}>
           {#if modo === 'trabajos'}
             {#if trabajo && inspectorAbierto}
               {#key trabajo.id}
                 <div in:alternarMovimiento={fundido}><Tarjeta><DetalleTrabajo enInspector alVolver={volverALista} /></Tarjeta></div>
               {/key}
             {:else if trabajos.cargado && !trabajos.error}
-              {#if trabajos.lista.length}
-                <EstadoVacio icono="maletin" titulo="Selecciona un trabajo" detalle="Abre una fila para consultar la misión y su línea de tiempo." />
-              {:else}
-                <EstadoVacio icono="maletin" titulo="Todavía no hay trabajos" detalle="Crea un trabajo o vincula el teléfono para recibir avisos en Quimera móvil.">
+              {#if !trabajos.lista.length}
+                <Tarjeta><EstadoVacio icono="maletin" titulo="Todavía no hay trabajos" detalle="Crea un trabajo o vincula el teléfono para recibir avisos en Quimera móvil.">
                   <button class="control-vista" disabled={!enLinea} onclick={abrirHojaNuevo}>Nuevo trabajo</button>
-                </EstadoVacio>
+                </EstadoVacio></Tarjeta>
               {/if}
             {/if}
           {:else if movil || equipo}
             {#key movil ? `movil:${movil.id}` : `equipo:${equipo?.id}`}
               <article class="ficha" in:alternarMovimiento={fundido}>
-                <h3>{movil?.nombre ?? equipo?.nombre}</h3>
+                <Tarjeta titulo={movil?.nombre ?? equipo?.nombre}>
                 <dl>
                   <div><dt>Tipo</dt><dd>{movil ? 'Teléfono' : equipo?.sistema === 'mac' ? 'Mac' : equipo?.sistema === 'windows' ? 'Windows' : 'Teléfono'}</dd></div>
                   <div><dt>Estado</dt><dd>{movil ? 'Vinculado a tu cuenta' : equipo?.enLinea ? 'En línea' : 'Sin conexión'}</dd></div>
@@ -254,19 +266,46 @@
                   {/if}
                 </dl>
                 {#if movil}<button class="control-vista" onclick={e => cambiar('vincular', e)}>Administrar vínculos</button>{/if}
+                </Tarjeta>
               </article>
             {/key}
-          {:else if !cargandoEquipos && !errorMoviles && (!enTauri() || !dispositivos.error)}
-            <EstadoVacio icono="celular" titulo="Todavía no hay dispositivos" detalle="Genera un código QR para vincular un teléfono a tu cuenta.">
+          {:else if !cargandoEquipos && !errorDispositivos}
+            <Tarjeta><EstadoVacio icono="celular" titulo="Todavía no hay dispositivos" detalle="Genera un código QR para vincular un teléfono a tu cuenta.">
               <button class="control-vista" onclick={e => cambiar('vincular', e)}>Vincular teléfono</button>
-            </EstadoVacio>
+            </EstadoVacio></Tarjeta>
           {/if}
         </div>
       </div>
+      <ComoFunciona><p>{modo === 'trabajos' ? 'Abre un trabajo para consultar su misión, sus mensajes y la línea de tiempo.' : 'Los teléfonos se vinculan a tu cuenta por QR. Las computadoras muestran su último estado de conexión.'}</p></ComoFunciona>
+      </PaginaHerramienta>
+      {/key}
     {:else}
       {#key trabajos.vista}
         <div class="inspector-escritorio secundaria pagina">
-          <PaginaHerramienta>
+          <PaginaHerramienta cabeceraLocal titulo={trabajos.vista === 'vincular' ? 'Vincular por QR' : pantallas.find(p => p.id === trabajos.vista)?.titulo} ocupado={cargando}>
+            {#snippet controles()}
+              <button class="control-vista" disabled={cargando || cargandoEquipos} onclick={reintentar}>Actualizar</button>
+            {/snippet}
+            {#snippet metricas()}
+              {#if trabajos.vista === 'avisos'}
+                <TarjetaMetrica etiqueta="Pendientes" valor={!avisos.cargado ? null : conteoAvisosPendientes()} />
+                <TarjetaMetrica etiqueta="Resueltos" valor={!avisos.cargado ? null : contarAvisosResueltos(avisos.lista)} />
+                <TarjetaMetrica etiqueta="Notificaciones del sistema" valor={etiquetasPermiso[avisos.permisoSistema]} />
+              {:else if trabajos.vista === 'vincular'}
+                <TarjetaMetrica etiqueta="Teléfonos vinculados" valor={authFde.cargando || errorMoviles ? null : authFde.dispositivosReales.length} />
+                <TarjetaMetrica etiqueta="Código QR" valor={authFde.codigoActivo ? authFde.segundosRestantes > 0 ? 'Vigente' : 'Vencido' : 'Sin código activo'} />
+                <TarjetaMetrica etiqueta="Cuenta" valor={authFde.usuario?.nombre || null} />
+              {:else if trabajos.vista === 'privacidad'}
+                <TarjetaMetrica etiqueta="Trabajos en esta sesión" valor={trabajos.cargado ? trabajos.lista.length : null} />
+                <TarjetaMetrica etiqueta="Avisos en esta sesión" valor={!avisos.cargado ? null : avisos.lista.length} />
+                <TarjetaMetrica etiqueta="Teléfonos vinculados" valor={errorMoviles ? null : authFde.dispositivosReales.length} />
+              {:else if trabajos.perfil}
+                <TarjetaMetrica etiqueta="Calificación" valor={trabajos.perfil.puntuacion > 0 ? trabajos.perfil.puntuacion + ' / 5' : null} />
+                <TarjetaMetrica etiqueta="Trabajos recientes" valor={trabajos.perfil.recientes.length} />
+                <TarjetaMetrica etiqueta="Verificación" valor={trabajos.perfil.verificado ? 'Verificado' : 'Sin verificar'} />
+              {/if}
+            {/snippet}
+            <BannerAviso />
             <button class="control-vista volver-lista" onclick={e => abrirLista(trabajos.vista === 'vincular' ? 'dispositivos' : 'trabajos', e)}>
               <Icono nombre="atras" />Volver a la lista
             </button>
@@ -279,12 +318,10 @@
               <div class="configuracion">
                 {#if trabajos.vista === 'vincular'}
                   <VincularQr {visible} />
-                  <ComoFunciona><p>Escanea el QR desde Quimera móvil. El código vence y el teléfono aparece en Dispositivos al completar el vínculo.</p></ComoFunciona>
                 {:else if trabajos.vista === 'privacidad'}
                   <PrivacidadFde />
                 {:else}
                   <PerfilFde {cargando} alReintentar={reintentar} />
-                  <ComoFunciona><p>El perfil muestra la información del consultor, sus calificaciones y los trabajos recientes que devuelve la cuenta.</p></ComoFunciona>
                 {/if}
               </div>
             {/if}
@@ -292,7 +329,6 @@
         </div>
       {/key}
     {/if}
-  </div>
     {/if}
   </PestanasSeccion>
 </section>
@@ -304,17 +340,12 @@
   }
   .opciones .contenido-popover-vista { width:max-content; min-width:11rem; padding:4px; }
   .opciones button { display:flex; width:100%; justify-content:flex-start; }
-  .conexion,.conexion span { display:flex; align-items:center; gap:6px 10px; }
-  .conexion { flex-wrap:wrap; padding:3px 12px; border-bottom:1px solid var(--linea); color:var(--txt2); font-size:var(--f-sec); }
-  .conexion small { margin-inline-start:auto; }
-  .contenido { display:flex; flex:1; min-height:0; }
   .secundaria { flex:1; }
   .pagina { padding:0; }
-  .configuracion { display:grid; gap:12px; width:min(100%, 38rem); margin-inline:auto; }
-  .configuracion p { margin:0; }
+  .configuracion { display:grid; gap:14px; }
+  .ficha-trabajos { min-width:0; }
   .volver-lista { justify-self:start; }
   .equipos { margin-top:14px; }
-  h3 { margin:0; overflow-wrap:anywhere; }
   .ficha dl { margin:10px 0; border:1px solid var(--linea); border-radius:var(--r-control); }
   .ficha dl div { display:flex; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; padding:7px 10px; }
   .ficha dl div + div { border-top:1px solid var(--linea); }

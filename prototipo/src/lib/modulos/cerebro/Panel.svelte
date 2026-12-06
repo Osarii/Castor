@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { relleno } from '$lib/ui/movimiento';
   import { proyectos, chats, nav, cargarProyectos, irSeccion } from '$lib/estado';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import { plegable } from '$lib/ui/transicion';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
@@ -20,6 +20,7 @@
   } as const;
   const activa = $derived(secciones[nav.seccion as keyof typeof secciones] ?? secciones.cerebro);
   let busqueda = $state(''), intento = $state(0), intentoColecciones = $state(0);
+  let panelColeccion = $state<{ recargar: () => Promise<boolean> }>();
   let elegido = $state('');
   const id = $derived([elegido, nav.proyecto].find(id => proyectos.lista.some(p => p.id === id)) || proyectos.lista[0]?.id || '');
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
@@ -55,16 +56,12 @@
 
 <section class="panel-aplicacion cerebro-panel vista-escritorio" aria-label={activa.titulo}>
   {#if coleccion}
-    <BarraHerramientas titulo={activa.titulo} subtitulo={proyecto?.nombre}>
-      {@render controles()}
-      <details class="popover-vista" use:plegable={{ popover: true }}>
-        <summary class="control-vista icono-vista" aria-label="Carpeta y fuente de los datos" title="Carpeta y fuente de los datos"><Icono nombre="alerta" /></summary>
-        <div class="contenido-popover-vista">
-          {#if repo}<p><code>{repo}</code></p>{/if}
-          <p>Los datos son de la carpeta local del proyecto seleccionado.</p>
-        </div>
-      </details>
-    </BarraHerramientas>
+    <PaginaHerramienta titulo={activa.titulo} {controles} soloBarra>
+      {#snippet principal()}
+        <button class="control-vista primaria-vista" use:relleno disabled={!repo || !panelColeccion}
+          onclick={() => panelColeccion?.recargar()}><Icono nombre="girando" /><EtiquetaRodante>Actualizar</EtiquetaRodante></button>
+      {/snippet}
+    </PaginaHerramienta>
   {/if}
   <div class="espacio">
     {#if proyectos.error && proyecto && !ajustesEquipo}
@@ -75,8 +72,10 @@
         {#await import('./ColeccionesCerebro.svelte')}
           {@render respaldo('Abriendo colecciones…')}
         {:then modulo}
-          <modulo.default {repo} proyecto={claveProyecto} activa={coleccion} {busqueda} {controles}
-            limpiarBusqueda={() => busqueda = ''} />
+          {#key coleccion}
+            <modulo.default {repo} proyecto={claveProyecto} activa={coleccion} {busqueda} bind:this={panelColeccion}
+              limpiarBusqueda={() => busqueda = ''} />
+          {/key}
         {:catch}
           {@render respaldo(undefined, () => intentoColecciones++)}
         {/await}
@@ -126,7 +125,7 @@
     {/if}
   {/snippet}
   {#if coleccion}
-    <div class="inspector-escritorio">{@render contenido()}</div>
+    <PaginaHerramienta><Tarjeta>{@render contenido()}</Tarjeta></PaginaHerramienta>
   {:else}
     <PaginaHerramienta titulo={activa.titulo} descripcion="Consulta los datos disponibles para esta herramienta." {controles}>
       <Tarjeta>{@render contenido()}</Tarjeta>

@@ -14,6 +14,7 @@ const fila: FilaConsumo = {
 test('conserva el denominador real y agrupa Gravity con sus alias', () => {
   const resumen = resumirConsumo([fila], {});
   expect(resumen.llamadas).toBe(3);
+  expect(resumen.proveedores).toBe(1);
   expect(resumen.tokens).toBe(23);
   expect(resumen.conTokens).toBe(1);
   expect(resumen.agentes.map(g => [g.clave, g.total.invocaciones])).toEqual([['agy', 2], ['sin proveedor', 1]]);

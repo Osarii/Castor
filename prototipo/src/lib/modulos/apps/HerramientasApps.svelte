@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { listen } from '@tauri-apps/api/event';
   import { apps, seleccionarCarpeta } from '$lib/servicios/apps';
   import { previewApp } from './preview.svelte';
@@ -150,7 +151,7 @@
     <label>Tipo de app<select bind:value={tipo}>{#each tipos as t}<option value={t.id}>{t.nombre}</option>{/each}</select></label>
     <div class="fila"><label>Carpeta vacía de destino<input bind:value={rutaCrear} placeholder="Ruta de una carpeta vacía" /></label><button class="b" aria-label="Elegir carpeta de destino" onclick={() => carpeta('crear')}>Elegir carpeta</button></div>
     <button class="b principal" disabled={ocupado || !rutaCrear} onclick={() => operar(() => apps('crear', { tipo, destino: rutaCrear }), x => `Proyecto creado en ${(x as any).destino}.`)}>Crear desde plantilla</button>
-    <p>Se copian archivos locales de la plantilla; no se instalan dependencias ni se ejecuta código.</p>
+    <ComoFunciona><p>Crear desde plantilla copia los archivos locales. La instalación y la ejecución se autorizan desde Probar y preparar.</p></ComoFunciona>
   </article>
 
   <article hidden={herramienta !== 'probar'}>
@@ -180,16 +181,18 @@
   </article>
 
   <article hidden={herramienta !== 'cambios'}>
-    <h3>Explicar cambios</h3><p>Resumen de nombres de archivo y estadísticas de Git, sin mostrar código.</p>
+    <h3>Explicar cambios</h3>
     <button class="b" disabled={ocupado || !repo} onclick={async () => { resumen = await operar(() => apps<Record<string, any>>('explicar', { repo })); }}>Resumir cambios</button>
     {#if resumen}<p>{resumen.resumen}</p>{#if resumen.archivos?.length}<ul>{#each resumen.archivos as archivo}<li><code>{archivo}</code></li>{/each}</ul>{/if}{/if}
+    <ComoFunciona><p>El resumen reúne nombres de archivos y estadísticas de Git.</p></ComoFunciona>
   </article>
 
   <article hidden={herramienta !== 'github'}>
-    <h3>Explorar GitHub sin descargar</h3><p>Consulta solo el árbol de un repositorio público. Se muestran rutas; no se ejecuta contenido.</p>
+    <h3>Explorar GitHub sin descargar</h3>
     <div class="fila"><label>Autor<input bind:value={autor} maxlength="39" placeholder="organización" /></label><label>Repositorio<input bind:value={nombre} maxlength="100" placeholder="proyecto" /></label><label>Rama o commit<input bind:value={rama} maxlength="255" /></label><button class="b" disabled={ocupado || !autor || !nombre} onclick={explorar}>Leer árbol</button></div>
     {#if exploracion}<p>Fuente: {exploracion.fuente} · lectura {new Date(Number(exploracion.fecha) * 1000).toLocaleString('es-CR')} · {exploracion.total} rutas{exploracion.truncado ? ' (resultado truncado)' : ''}.</p><ul class="arbol">{#each exploracion.archivos as archivo}<li>{#if archivo.tipo === 'blob'}<button class="ruta" onclick={() => leerArchivo(archivo.ruta)}>{archivo.ruta}</button>{:else}<code>{archivo.ruta}</code>{/if}<span>{archivo.tipo}{archivo.tamano != null ? ` · ${archivo.tamano} bytes` : ''}</span></li>{/each}</ul>{/if}
     {#if archivoRemoto}<h4>Archivo público: {archivoRemoto.ruta}</h4><pre>{archivoRemoto.contenido}</pre>{/if}
+    <ComoFunciona><p>La consulta lee el árbol de un repositorio público y permite abrir sus archivos como texto.</p></ComoFunciona>
   </article>
   {#if ocupado}<CargaEscritorio mensaje="Procesando solicitud…" />{/if}
   <div aria-live="polite">{#if estado}<p role="status">{estado}</p>{/if}{#if error}<p role="alert">{error}</p>{/if}</div>

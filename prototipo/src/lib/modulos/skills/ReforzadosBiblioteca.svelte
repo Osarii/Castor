@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import MenuBiblioteca from './MenuBiblioteca.svelte';
@@ -144,6 +147,12 @@
     });
   });
 </script>
+<PaginaHerramienta cabeceraLocal titulo="MCPs y plugins" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Aprobados" valor={respuesta?.total} />
+      <TarjetaMetrica etiqueta="Activos" valor={respuesta?.totalActivos} />
+      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? filtrados.length : null} />
+    {/snippet}
 <section class="reforzados" aria-label="MCPs y plugins con aprobación reforzada">
   {#if !proyecto}
     <Tarjeta><EstadoVacio icono="escudo" titulo="Selecciona o crea un proyecto"
@@ -160,13 +169,13 @@
             de <span class="mono">{respuesta.elementos.length}</span>
           {/if}
         </p>
-        <p class="nota">{NOTA_APROBACION_REFORZADA} {NOTA_ALMACENAMIENTO_QUIMERA}</p>
       </div>
       <button type="button" class="b chico" disabled={cargando} onclick={alRecargar}>
         <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
         Actualizar lista
       </button>
     </div>
+    <ComoFunciona><p>{NOTA_APROBACION_REFORZADA}</p><p>{NOTA_ALMACENAMIENTO_QUIMERA}</p></ComoFunciona>
     {#if respuesta?.compatibilidadAgentes.length}
       <section class="tarjeta panel-agentes" aria-label="Seguridad de MCPs por agente">
         <div class="linea-titulo">
@@ -241,6 +250,7 @@
               <button class="control-vista" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</button>
             </EstadoVacio></Tarjeta>
           {:else}
+            <Tarjeta titulo="Inventario">
             <ul class="lista-inventario" bind:this={listaElementos} use:navegarFilas={'button.item-principal'}>
               {#each filtrados as el (el.id)}
                 {@const seg = insigniaSeguridad(el.skillspector)}
@@ -313,6 +323,7 @@
                 </li>
               {/each}
             </ul>
+            </Tarjeta>
           {/if}
         </div>
         {#if seleccionId !== null}
@@ -340,6 +351,7 @@
     {/if}
   {/if}
 </section>
+</PaginaHerramienta>
 <style>
   .reforzados { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }

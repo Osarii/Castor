@@ -2,9 +2,9 @@
   import { getContext, type Snippet } from 'svelte';
   import './panelEscritorio.css';
 
-  let { titulo, subtitulo, children, recorrido }: { titulo?: string; subtitulo?: string; children?: Snippet; recorrido?: string } = $props();
+  let { titulo, subtitulo, children, recorrido, local = false }: { titulo?: string; subtitulo?: string; children?: Snippet; recorrido?: string; local?: boolean } = $props();
   const cabecera = getContext<() => { destino: HTMLElement; titulo: string; ruta?: Snippet } | undefined>('quimera:cabecera-seccion');
-  const sitio = $derived(titulo ? cabecera?.() : undefined);
+  const sitio = $derived(titulo && !local ? cabecera?.() : undefined);
   let ancla: HTMLElement;
   let barra: HTMLElement;
   $effect(() => {

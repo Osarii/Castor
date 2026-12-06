@@ -1,5 +1,10 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { numeroCR } from '$lib/shell/navegacionModelo';
+  import { contarMensajes } from './conversarPaginaModelo';
   import { plegable } from '$lib/ui/transicion';
   import { onMount, tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -31,6 +36,7 @@
   let proveedorComprobado = $state(false);
   let conPuntero = $state(false);
   let zona = $state<HTMLDivElement>(), buscarCampo = $state<HTMLInputElement>();
+  let barraConversaciones = $state<HTMLElement>();
   let mostrarBusqueda = $state(false), mostrarBorrador = $state(false);
   const mensajes = $derived(conversaciones.find(chat => chat.id === seleccion)?.mensajes ?? []);
   const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
@@ -72,6 +78,17 @@
     mensaje = ''; respuesta = null; aplicada = false; interrumpida = false; pasos = [];
     resumen = ''; busqueda = ''; mostrarBusqueda = false; mostrarBorrador = false; borrador = null; error = '';
     void tick().then(bajar);
+  }
+  async function elegirConversacion(id: string, evento: MouseEvent) {
+    const recuperarFoco = coordinando && evento.detail === 0;
+    if (id === seleccion) {
+      conPuntero = evento.detail > 0;
+      coordinando = false;
+    } else seleccionar(id, evento.detail > 0);
+    if (recuperarFoco) {
+      await tick();
+      barraConversaciones?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+    }
   }
   function nuevo() {
     seleccionar(crypto.randomUUID());
@@ -239,7 +256,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="panel-aplicacion vista-escritorio" aria-label="Bot Quimera" onkeydown={tecla}>
-  <BarraHerramientas titulo="Bot Quimera" subtitulo={!cargandoHistorial && !errorLectura ? `${numeroCR.format(conversaciones.length)} conversaciones guardadas` : undefined}>
+  <BarraHerramientas titulo="Bot Quimera" subtitulo={coordinando && !cargandoHistorial && !errorLectura ? `${numeroCR.format(conversaciones.length)} conversaciones guardadas` : undefined}>
     <span class="mascota" title={etiquetaPanda}><Panda estado={estadoPanda} /></span>
     <nav class="segmentado-vista modos-bot" aria-label="Modo de Bot Quimera" use:navegarPestanas use:segmentado={coordinando}>
       <button type="button" data-fila aria-pressed={!coordinando} disabled={ocupado || aplicando || comprobando}
@@ -261,34 +278,61 @@
         <button class="control-vista" type="button" onclick={comprobar} disabled={comprobando || ocupado || aplicando}>Comprobar sesión</button>
         <button class="control-vista" type="button" disabled={!mensajes.length || ocupado || aplicando || !!errorLectura}
           onclick={borrarConversacion}>Borrar conversación</button>
-        <p>El historial se guarda en este equipo. Cada consulta envía solo el mensaje actual y los nombres y estados visibles de proyectos y tareas. La consulta usa la cuota de tu suscripción.</p>
+        {#if coordinando}<p>El historial se guarda en este equipo. Cada consulta envía solo el mensaje actual y los nombres y estados visibles de proyectos y tareas. La consulta usa la cuota de tu suscripción.</p>{/if}
       </div>
     </details>
+    {#if !coordinando && !mensajes.length}
+      <details class="popover-vista" use:plegable={{ popover: true }}>
+        <summary class="control-vista">Acciones rápidas</summary>
+        <div class="contenido-popover-vista">
+                  <nav aria-label="Acciones rápidas" use:navegarFilas>
+                    <button class="control-vista" data-fila data-cierra-popover onclick={() => ejecutar({ tipo: 'vista', vista: 'proyectos' })}><Icono nombre="maletin" />Abrir proyectos</button>
+                    <button class="control-vista" data-fila onclick={e => { e.currentTarget.closest("details")?.removeAttribute("open"); sugerirBusqueda(); }}><Icono nombre="buscar" />Buscar proyectos y tareas</button>
+                    <button class="control-vista" data-fila data-cierra-popover onclick={() => { captura = capturar(); ejecutar({ tipo: 'resumir' }); }}><Icono nombre="panel" />Resumir el trabajo visible</button>
+                    {#if proyectos.lista.length}
+                      <button class="control-vista" data-fila onclick={e => { e.currentTarget.closest("details")?.removeAttribute("open"); sugerirBorrador(); }}><Icono nombre="mas" />Preparar una tarea</button>
+                    {/if}
+                  </nav>
+        </div>
+      </details>
+    {/if}
     {#if cerrar}<button class="control-vista" onclick={cerrar}>Cerrar</button>{/if}
   </BarraHerramientas>
 
 
 
-  <div class="division-escritorio con-categorias" data-momento-contenido>
-    <aside class="lateral-escritorio" aria-label="Conversaciones guardadas">
-      <h3 class="titulo-lista-escritorio">Conversaciones</h3>
+  {#snippet listaConversaciones()}
       {#if cargandoHistorial}<CargaEscritorio mensaje="Cargando conversaciones…" />{/if}
       <nav aria-label="Historial local" use:navegarFilas>
         {#each conversaciones as chat (chat.id)}
           <button class="fila-escritorio" data-fila aria-current={chat.id === seleccion && !coordinando ? 'true' : undefined}
             disabled={ocupado || aplicando}
-            onclick={e => {
-              if (chat.id === seleccion) { conPuntero = e.detail > 0; coordinando = false; }
-              else seleccionar(chat.id, e.detail > 0);
-            }}>
+            onclick={evento => elegirConversacion(chat.id, evento)}>
             <Icono nombre="chat" />
             <span class="fila-principal"><strong title={tituloConversacion(chat)}>{tituloConversacion(chat)}</strong>
               <small>{fecha.format(chat.mensajes.at(-1)!.fecha)}</small></span>
           </button>
-        {:else}
-          {#if !cargandoHistorial && !errorLectura}<p class="estado-escritorio">Sin conversaciones guardadas</p>{/if}
         {/each}
       </nav>
+  {/snippet}
+  <div class="division-escritorio con-categorias" class:conversar={!coordinando} data-momento-contenido>
+    <aside class="lateral-escritorio" aria-label="Conversaciones guardadas" bind:this={barraConversaciones}>
+      {#if coordinando}
+        <h3 class="titulo-lista-escritorio">Conversaciones</h3>
+        {@render listaConversaciones()}
+        {#if !conversaciones.length && !cargandoHistorial && !errorLectura}<p class="estado-escritorio">Sin conversaciones guardadas</p>{/if}
+      {:else}
+        <PaginaHerramienta>
+          {#snippet metricas()}
+            <TarjetaMetrica etiqueta="Conversaciones" valor={cargandoHistorial || errorLectura ? null : conversaciones.length} />
+            <TarjetaMetrica etiqueta="Mensajes guardados" valor={cargandoHistorial || errorLectura || errorGuardado ? null : contarMensajes(conversaciones)} />
+            <TarjetaMetrica etiqueta="Herramienta de IA" valor={proveedor === 'codex' ? 'Codex' : proveedor === 'claude' ? 'Claude Code' : null} />
+          {/snippet}
+          {#if conversaciones.length || cargandoHistorial}
+            <Tarjeta titulo="Conversaciones">{@render listaConversaciones()}</Tarjeta>
+          {/if}
+        </PaginaHerramienta>
+      {/if}
     </aside>
     <div class="detalle">
       {#if coordinando}
@@ -318,22 +362,19 @@
                   <TextoRespuesta texto={m.texto} />
                 </article>
               {:else}
-                <div class="bienvenida">
-                  <Icono nombre="chat" />
-                  <h3>¿En qué te ayudo?</h3>
-                  <p>Consulta tu trabajo, abre un proyecto o prepara una tarea.</p>
-                  <nav aria-label="Acciones del asistente" use:navegarFilas>
-                    <button class="fila-escritorio" data-fila onclick={() => ejecutar({ tipo: 'vista', vista: 'proyectos' })}><Icono nombre="maletin" />Abrir proyectos</button>
-                    <button class="fila-escritorio" data-fila onclick={sugerirBusqueda}><Icono nombre="buscar" />Buscar proyectos y tareas</button>
-                    <button class="fila-escritorio" data-fila onclick={() => { captura = capturar(); ejecutar({ tipo: 'resumir' }); }}><Icono nombre="panel" />Resumir el trabajo visible</button>
-                    {#if proyectos.lista.length}
-                      <button class="fila-escritorio" data-fila onclick={sugerirBorrador}><Icono nombre="mas" />Preparar una tarea</button>
-                    {/if}
-                  </nav>
-                </div>
+                {#if !cargandoHistorial && !errorLectura && !errorGuardado}
+                  <div class="vacio-conversacion"><Tarjeta>
+                    <EstadoVacio icono="chat" titulo="Empieza una conversación" detalle="Consulta tus proyectos y tareas o prepara un borrador.">
+                      <button class="control-vista" onclick={() => campo?.focus()}>Escribir mensaje</button>
+                    </EstadoVacio>
+                  </Tarjeta></div>
+                {/if}
               {/each}
             </div>
           {/key}
+          {#if !cargandoHistorial && !errorLectura}
+            <ComoFunciona><p>El historial se guarda en este equipo. La consulta usa tu suscripción y envía el mensaje actual con los nombres y estados visibles de proyectos y tareas.</p></ComoFunciona>
+          {/if}
           {#if ocupado || aplicando}<p class="estado-escritorio" role="status">{etiqueta}</p>{/if}
           {#if respuesta?.acciones.length}
             <div class="propuesta">
@@ -418,6 +459,10 @@
 {/if}
 
 <style>
+  .division-escritorio.conversar { grid-template-columns:minmax(230px, .75fr) minmax(0, 2fr); }
+  .conversar .mensajes:has(.vacio-conversacion) { display:grid; align-content:center; gap:12px; }
+  .contenido-popover-vista nav { display:grid; gap:4px; }
+  @container aplicacion (max-width:560px) { .division-escritorio.conversar { grid-template-columns:minmax(0, 1fr); } }
   .detalle { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .mascota { display:inline-flex; width:24px; height:24px; }
   .mascota :global(svg) { width:100%; height:100%; }
@@ -429,14 +474,11 @@
   .fila-principal strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .fila-principal small, time { font-variant-numeric:tabular-nums; }
   .mensajes { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:14px 16px; }
+  .transcripcion + :global(details) { margin-block-start:12px; }
   .transcripcion { display:flex; flex-direction:column; gap:16px; }
   .mensaje { max-width:min(100%, 72ch); align-self:flex-start; min-width:0; }
   .mensaje.usuario { max-width:85%; align-self:flex-end; padding:8px 12px; border-radius:var(--r-md); background:var(--hover-vista); }
   .mensaje header { display:flex; align-items:baseline; gap:8px; margin-bottom:3px; color:var(--txt2); font-size:var(--f-sec); }
-  .bienvenida { display:grid; gap:8px; padding-block:12px; }
-  .bienvenida > :global(svg) { color:var(--pri-t); }
-  .bienvenida nav { display:grid; justify-items:start; }
-  .bienvenida .fila-escritorio { width:auto; }
   h3,p { margin:0; }
   h3 { font-size:var(--f-base); }
   p { line-height:1.5; overflow-wrap:anywhere; }

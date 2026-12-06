@@ -1,9 +1,9 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import { onMount } from 'svelte';
   import { cargarProyectos, cargarTareas, proyectos, tareasUI } from '$lib/estado';
   import { irSeccion } from '$lib/estado/navegacion.svelte';
   import { enTauri } from '$lib/util/tauri';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Tablero from './Tablero.svelte';
 
@@ -23,15 +23,13 @@
 </script>
 
 <section class="panel-aplicacion vista-escritorio" aria-label="Fases por proyecto">
-  <BarraHerramientas titulo="Fases por proyecto">
+  <PaginaHerramienta titulo="Fases por proyecto" soloBarra>
+    {#snippet controles()}
     <button class="control-vista" onclick={() => irSeccion('consumo')}>Ver consumo</button>
     <button class="control-vista" disabled={!disponible || actualizando || proyectos.cargando || tareasUI.cargando} onclick={actualizar}>
       <Icono nombre="girando" />{proyectos.error || tareasUI.error ? 'Reintentar' : 'Actualizar'}
     </button>
-  </BarraHerramientas>
-  <div class="inspector-escritorio contenido"><Tablero subtitulo={false} /></div>
+    {/snippet}
+  </PaginaHerramienta>
+  <Tablero subtitulo={false} reintentar={actualizar} />
 </section>
-
-<style>
-  .contenido { flex:1; }
-</style>

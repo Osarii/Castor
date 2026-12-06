@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
@@ -177,6 +180,12 @@
   });
 </script>
 
+<PaginaHerramienta cabeceraLocal titulo="Rankings" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Posiciones devueltas" valor={respuesta?.items.length} />
+      <TarjetaMetrica etiqueta="Total de la fuente" valor={respuesta?.total} />
+      <TarjetaMetrica etiqueta="Tipos disponibles" valor={respuesta?.tiposDisponibles.length} />
+    {/snippet}
 <section class="rankings" aria-label="Rankings de la biblioteca">
   <nav class="listas" aria-label="Tipo de ranking">
     {#each listasRanking as opcion (opcion.id)}
@@ -204,7 +213,7 @@
 
   <div class="barra-filtros">
     <div class="filtros-izq">
-      <p class="descripcion-lista">{infoListaActiva.descripcion}</p>
+      <ComoFunciona><p>{infoListaActiva.descripcion}</p></ComoFunciona>
       {#if tiposVisibles.length > 0}
         <nav class="tipos" aria-label="Filtrar ranking por tipo">
           <button
@@ -339,6 +348,7 @@
     </div>
   {/if}
 </section>
+</PaginaHerramienta>
 
 <style>
   .rankings { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
@@ -357,7 +367,6 @@
   }
   .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1rem; }
   .filtros-izq { display: grid; gap: 0.5rem; min-width: 0; flex: 1 1 20rem; }
-  .descripcion-lista { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
   .tipos { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .limite { min-width: 7.5rem; }
   .limite select { height: 36px; width: 100%; }

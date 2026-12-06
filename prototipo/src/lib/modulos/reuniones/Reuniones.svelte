@@ -5,11 +5,15 @@
   import { authFde } from '$lib/estado/authEscritorio.svelte';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import { servicios } from '$lib/servicios';
-  import { alternarMovimiento, duraciones } from '$lib/ui/movimiento';
+  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
   import BarraPestanas from '$lib/ui/BarraPestanas.svelte';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { plegable } from '$lib/ui/transicion';
@@ -17,6 +21,8 @@
   import Conversacion from '../transcripciones/Conversacion.svelte';
   import { resumirContradicciones } from '../transcripciones/contradicciones';
   import { etiquetasPunto, mapearDetalleReunion } from './reunionesModelo';
+
+  import { resumirReuniones } from '$lib/ui/pagina/metricasHerramientasModelo';
 
   type Detalle = ReturnType<typeof mapearDetalleReunion>;
   let seleccion = $state<string>();
@@ -26,6 +32,7 @@
   let marcas = $state.raw<Record<string, string>>({});
   let guardando = $state(false);
   let errorAccion = $state('');
+  const resumen = $derived(resumirReuniones(reuniones.lista));
   const sesion = $derived(reuniones.lista.find(r => r.id && r.id === seleccion) ?? reuniones.lista[0]);
   const propuestaEnFicha = $derived(!!sesion?.id && propuesta.datos?.proyecto.sesion_id === sesion.id);
   const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
@@ -50,6 +57,11 @@
         if (datos.marca && usuario === authFde.usuario && sesion?.id === id) marcas = { ...marcas, [id]: datos.marca };
         return datos;
       }) : undefined;
+  }
+
+  async function actualizar() {
+    const anterior = sesion?.id;
+    if (await cargarReuniones() && sesion?.id === anterior) consultar(anterior);
   }
 
   function elegir(id: string | undefined, puntero: boolean) {
@@ -77,39 +89,46 @@
       if (usuario === authFde.usuario && sesion?.id === id) errorAccion = 'No se pudo crear el proyecto. Puedes volver a intentar.';
     } finally { guardando = false; }
   }
-  import { numeroCR } from '$lib/shell/navegacionModelo';
+
 </script>
 
 <section class="panel-aplicacion vista-escritorio" aria-label="Reuniones">
-  <BarraHerramientas titulo="Reuniones" subtitulo={reuniones.cargado ? `${numeroCR.format(reuniones.lista.length)} reuniones · ${numeroCR.format(new Set(reuniones.lista.map(r => r.cliente)).size)} clientes` : undefined}>
-    <button class="control-vista" disabled={reuniones.cargando} onclick={async () => {
-      const anterior = sesion?.id;
-      if (await cargarReuniones() && sesion?.id === anterior) consultar(anterior);
-    }}><Icono nombre="girando" />{reuniones.error ? 'Reintentar' : 'Actualizar'}</button>
-  </BarraHerramientas>
-
-  {#if propuesta.datos && !propuestaEnFicha}
-    <Propuesta />
-  {/if}
-  {#if reuniones.error}
-    <p class="estado-escritorio" role="alert">No se pudieron actualizar las reuniones.{reuniones.lista.length ? ' Se muestran las últimas reuniones disponibles.' : ' Revisa la conexión con el servidor local.'}</p>
-  {/if}
-  <div class="division-escritorio" data-momento-contenido>
-    <aside class="lateral-escritorio" aria-label="Reuniones registradas" use:navegarFilas>
-      <h3 class="titulo-lista-escritorio">Reuniones · {numeroCR.format(reuniones.lista.length)}</h3>
-      {#if reuniones.cargando && !reuniones.lista.length}<CargaEscritorio mensaje="Cargando reuniones…" />{/if}
-      {#each reuniones.lista as reunion, i (reunion.id ?? i)}
-        <button class="fila-escritorio reunion" data-fila disabled={!reunion.id}
-          aria-current={reunion === sesion ? 'true' : undefined} onclick={e => elegir(reunion.id, e.detail > 0)}>
-          <Icono nombre="video" />
-          <span class="fila-principal"><strong>{reunion.cliente}</strong><small>{reunion.cuando} · {reunion.hora}</small></span>
-          {#if reunion.id}<code title={reunion.id}>{reunion.id.slice(0, 8)}</code>{/if}
-          <small class="marca" title={reunion.id && marcas[reunion.id] ? 'Última marca transcrita' : 'Duración sin registrar'}>{reunion.id && marcas[reunion.id] || '—'}</small>
-        </button>
-      {/each}
-    </aside>
-    <div class="inspector-escritorio">
-      {#if sesion}
+  <PaginaHerramienta titulo="Transcripciones" ocupado={reuniones.cargando} expandir>
+    {#snippet principal()}
+      <button class="control-vista primaria-vista" use:relleno disabled={reuniones.cargando} onclick={actualizar}>
+        <Icono nombre="girando" /><EtiquetaRodante>{reuniones.error ? 'Reintentar' : 'Actualizar'}</EtiquetaRodante>
+      </button>
+    {/snippet}
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Reuniones" valor={reuniones.cargado ? resumen.total : undefined} />
+      <TarjetaMetrica etiqueta="Clientes" valor={reuniones.cargado ? resumen.clientes : undefined} />
+      <TarjetaMetrica etiqueta="Registros consultables" valor={reuniones.cargado ? resumen.consultables : undefined} />
+    {/snippet}
+    {#if propuesta.datos && !propuestaEnFicha}<Tarjeta><Propuesta /></Tarjeta>{/if}
+    {#if reuniones.error}
+      <Tarjeta>
+        <EstadoVacio tipo="error" titulo={reuniones.lista.length ? 'Reuniones sin actualizar' : 'No se pudieron cargar las reuniones'}
+          detalle={reuniones.error.mensaje}>
+          <button class="control-vista" onclick={actualizar} disabled={reuniones.cargando}>Reintentar</button>
+        </EstadoVacio>
+      </Tarjeta>
+    {/if}
+    {#if sesion}
+      <div class="columnas-herramienta">
+        <Tarjeta titulo="Reuniones registradas">
+          <nav aria-label="Reuniones registradas" use:navegarFilas>
+            {#each reuniones.lista as reunion, i (reunion.id ?? i)}
+              <button class="fila-escritorio reunion" data-fila disabled={!reunion.id}
+                aria-current={reunion === sesion ? 'true' : undefined} onclick={e => elegir(reunion.id, e.detail > 0)}>
+                <Icono nombre="video" />
+                <span class="fila-principal"><strong>{reunion.cliente}</strong><small>{reunion.cuando} · {reunion.hora}</small></span>
+                {#if reunion.id}<code title={reunion.id}>{reunion.id.slice(0, 8)}</code>{/if}
+                <small class="marca" title={reunion.id && marcas[reunion.id] ? 'Última marca transcrita' : 'Duración sin registrar'}>{reunion.id && marcas[reunion.id] || '—'}</small>
+              </button>
+            {/each}
+          </nav>
+        </Tarjeta>
+        <Tarjeta>
         {#key sesion.id}
           <div in:alternarMovimiento={fundido}>
             <header class="ficha">
@@ -148,7 +167,7 @@
                       </details>
                     {:else}<p>{etiqueta}</p>{/if}
                     <Conversacion turnos={datos.turnos} />
-                  {:else}<EstadoVacio icono="chat" titulo="Sin turnos transcritos" />{/if}
+                  {:else}<EstadoVacio icono="chat" titulo="Sin turnos transcritos"><button class="control-vista" onclick={() => consultar(sesion?.id)}>Volver a consultar</button></EstadoVacio>{/if}
                 {:else}
                   {#if datos.puntos.length}
                     <ul class="puntos">
@@ -158,7 +177,7 @@
                         </li>
                       {/each}
                     </ul>
-                  {:else}<EstadoVacio icono="notas" titulo="Sin puntos extraídos" />{/if}
+                  {:else}<EstadoVacio icono="notas" titulo="Sin puntos extraídos"><button class="control-vista" onclick={() => pestana = 'transcripcion'}>Ver transcripción</button></EstadoVacio>{/if}
                 {/if}
                 {#if propuestaEnFicha}<Propuesta />{/if}
               {:catch}
@@ -166,14 +185,27 @@
                   <button class="control-vista" onclick={() => consultar(sesion?.id)}>Reintentar</button>
                 </EstadoVacio>
               {/await}
-            {:else}<EstadoVacio icono="chat" titulo="Esta reunión no tiene una transcripción disponible" />{/if}
+            {:else}<EstadoVacio icono="chat" titulo="Esta reunión no tiene una transcripción disponible"><button class="control-vista" onclick={actualizar}>Actualizar</button></EstadoVacio>{/if}
           </div>
         {/key}
-      {:else if reuniones.cargado && !reuniones.cargando && !reuniones.error}
-        <EstadoVacio icono="video" titulo="Todavía no hay reuniones" detalle="Las llamadas aparecen aquí cuando el bot de reuniones envía la transcripción. Si ya lo hizo, usa Actualizar." />
-      {/if}
-    </div>
-  </div>
+        </Tarjeta>
+      </div>
+    {:else if !reuniones.error}
+      <Tarjeta>
+        {#if reuniones.cargando || !reuniones.cargado}
+          <CargaEscritorio mensaje="Cargando reuniones…" />
+        {:else}
+          <EstadoVacio icono="video" titulo="Todavía no hay reuniones">
+            <button class="control-vista" onclick={actualizar}>Actualizar</button>
+          </EstadoVacio>
+        {/if}
+      </Tarjeta>
+    {/if}
+    <ComoFunciona>
+      <p>Las reuniones aparecen cuando se recibe su transcripción. La última marca indica hasta dónde hay texto con hora registrada.</p>
+      <p>Desde la ficha puedes consultar los puntos extraídos y abrir o crear el proyecto vinculado cuando esté disponible.</p>
+    </ComoFunciona>
+  </PaginaHerramienta>
 </section>
 
 <style>

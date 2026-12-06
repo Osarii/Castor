@@ -1,17 +1,21 @@
 <script lang="ts">
+  import { relleno } from '$lib/ui/movimiento';
   import { onDestroy, onMount, untrack } from 'svelte';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { proyectos, cargarProyectos, chats } from '$lib/estado';
   import { apps } from '$lib/servicios/apps';
   import { previewApp } from '$lib/modulos/apps/preview.svelte';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Pestanas from './Pestanas.svelte';
   import { internet } from '$lib/shell/estadoInternet.svelte';
   import { direccionInternet } from '$lib/shell/direccionInternet';
-  import { numeroCR } from '$lib/shell/navegacionModelo';
   import { irProyecto } from '$lib/estado/navegacion.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { crearNavegador, type PaginaInternet } from './servicio';
@@ -105,20 +109,28 @@
 </script>
 
 <section class="panel-aplicacion vista-escritorio" aria-busy={ocupado} aria-label="Navegador de Internet">
-  <BarraHerramientas titulo="Navegador" subtitulo={pagina.tabs.length ? `${numeroCR.format(pagina.tabs.length)} ${pagina.tabs.length === 1 ? 'pestaña' : 'pestañas'}` : undefined}>
-  <form class="navegacion" onsubmit={e => { e.preventDefault(); navegar(); }}>
-    <div class="historial">
-      <button class="control-vista icono-vista" type="button" aria-label="Atrás" title="Atrás" disabled={!pagina.url || ocupado} onclick={() => ejecutar('history_back')}><Icono nombre="atras" /></button>
-      <button class="control-vista icono-vista" type="button" aria-label="Adelante" title="Adelante" disabled={!pagina.url || ocupado} onclick={() => ejecutar('history_forward')}><Icono nombre="sig" /></button>
-      <button class="control-vista icono-vista" type="button" aria-label="Recargar página" title="Recargar" disabled={!pagina.url || ocupado} onclick={() => ejecutar('reload')}><Icono nombre="girando" /></button>
-    </div>
-    <div class="direccion">
-      <input aria-label="Dirección o búsqueda" placeholder="Dirección o búsqueda" bind:this={direccion} bind:value={entrada}
-        onfocus={() => editando = true} onblur={() => editando = false} />
-      <button class="control-vista icono-vista" type="submit" disabled={ocupado || !entrada.trim()} aria-label="Ir a la dirección o buscar" title="Ir"><Icono nombre="buscar" /></button>
-    </div>
-  </form>
-  </BarraHerramientas>
+  <PaginaHerramienta titulo="Navegador" soloBarra>
+    {#snippet controles()}
+      <form class="navegacion" id="navegacion-internet" onsubmit={e => { e.preventDefault(); navegar(); }}>
+        {#if pagina.url}
+          <div class="historial">
+            <button class="control-vista icono-vista" type="button" aria-label="Atrás" title="Atrás" disabled={ocupado} onclick={() => ejecutar('history_back')}><Icono nombre="atras" /></button>
+            <button class="control-vista icono-vista" type="button" aria-label="Adelante" title="Adelante" disabled={ocupado} onclick={() => ejecutar('history_forward')}><Icono nombre="sig" /></button>
+            <button class="control-vista icono-vista" type="button" aria-label="Recargar página" title="Recargar" disabled={ocupado} onclick={() => ejecutar('reload')}><Icono nombre="girando" /></button>
+          </div>
+        {/if}
+        <div class="direccion">
+          <input aria-label="Dirección o búsqueda" placeholder="Dirección o búsqueda" bind:this={direccion} bind:value={entrada}
+            onfocus={() => editando = true} onblur={() => editando = false} />
+        </div>
+      </form>
+    {/snippet}
+    {#snippet principal()}
+      <button class="control-vista primaria-vista" use:relleno form="navegacion-internet" type="submit" disabled={ocupado || !entrada.trim()}>
+        <Icono nombre="buscar" /><EtiquetaRodante>Ir</EtiquetaRodante>
+      </button>
+    {/snippet}
+  </PaginaHerramienta>
 
   {#if error}
     <div class="aviso">
@@ -141,34 +153,54 @@
       {:else if ocupado}
         <div class="inicio"><CargaEscritorio mensaje="Abriendo página…" /></div>
       {:else}
-        <div class="inicio">
-          <EstadoVacio icono="globo" titulo="Sin páginas abiertas" detalle="Escribe una dirección o una búsqueda en la barra." />
-          {#if previewApp.activa}
-            <nav aria-label="Prueba local activa">
-              <h3 class="titulo-lista-escritorio">Prueba local activa</h3>
-              <button class="fila-escritorio" title={previewApp.activa.repo}
-                onclick={() => { if (previewApp.activa) void abrirPreview(previewApp.activa.url); }}>
-                <Icono nombre="globo" /><span class="fila-principal">{previewApp.activa.url}</span><small>Abrir en el navegador del sistema</small>
-              </button>
-            </nav>
+        <PaginaHerramienta expandir>
+          {#snippet metricas()}
+            <TarjetaMetrica etiqueta="Pestañas abiertas" valor={pagina.tabs.length} />
+            <TarjetaMetrica etiqueta="Proyectos con carpeta" valor={locales.length || proyectos.cargado ? locales.length : undefined} />
+            <TarjetaMetrica etiqueta="Pruebas locales activas" valor={previewApp.activa ? 1 : 0} />
+          {/snippet}
+          {#if !previewApp.activa && !locales.length && !proyectos.cargando && !proyectos.error}
+            <Tarjeta>
+              <EstadoVacio icono="globo" titulo="Sin páginas ni vistas previas abiertas">
+                <button class="control-vista" onclick={() => direccion?.focus()}>Escribir dirección o búsqueda</button>
+              </EstadoVacio>
+            </Tarjeta>
           {/if}
-          <nav aria-label="Vistas previas de proyectos" use:navegarFilas>
-            <h3 class="titulo-lista-escritorio">Vistas previas en Diseño</h3>
-            {#if proyectos.cargando && !locales.length}
-              <CargaEscritorio mensaje="Buscando proyectos locales…" />
-            {:else if proyectos.error}
-              <p class="estado-escritorio" role="alert">{locales.length ? 'Sin actualizar. ' : ''}{proyectos.error.mensaje}</p>
-              <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
-            {:else if !locales.length}
-              <p class="estado-escritorio">Los proyectos con una carpeta local aparecen aquí.</p>
-            {/if}
-            {#each locales as proyecto (proyecto.id)}
-              <button class="fila-escritorio" data-fila onclick={() => abrirDiseno(proyecto.id)}>
-                <Icono nombre="codigo" /><span class="fila-principal">{proyecto.nombre}</span><small>Abrir en Diseño</small>
-              </button>
-            {/each}
-          </nav>
-        </div>
+          {#if previewApp.activa}
+            <Tarjeta titulo="Prueba local activa">
+              <nav aria-label="Prueba local activa" use:navegarFilas>
+                <button class="fila-escritorio" data-fila title={previewApp.activa.repo}
+                  onclick={() => { if (previewApp.activa) void abrirPreview(previewApp.activa.url); }}>
+                  <Icono nombre="globo" /><span class="fila-principal">{previewApp.activa.url}</span><small>Abrir en el navegador del sistema</small>
+                </button>
+              </nav>
+            </Tarjeta>
+          {/if}
+          {#if locales.length || proyectos.cargando || proyectos.error}
+            <Tarjeta titulo="Vistas previas en Diseño">
+              {#if proyectos.cargando && !locales.length}
+                <CargaEscritorio mensaje="Buscando proyectos locales…" />
+              {/if}
+              {#if proyectos.error}
+                <EstadoVacio tipo="error" titulo={locales.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error.mensaje}>
+                  <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
+                </EstadoVacio>
+              {/if}
+              {#if locales.length}
+                <nav aria-label="Vistas previas de proyectos" use:navegarFilas>
+                  {#each locales as proyecto (proyecto.id)}
+                    <button class="fila-escritorio" data-fila onclick={() => abrirDiseno(proyecto.id)}>
+                      <Icono nombre="codigo" /><span class="fila-principal">{proyecto.nombre}</span><small>Abrir en Diseño</small>
+                    </button>
+                  {/each}
+                </nav>
+              {/if}
+            </Tarjeta>
+          {/if}
+          <ComoFunciona>
+            <p>Puedes buscar o abrir una dirección desde la barra. Las pruebas de apps locales se abren en el navegador del sistema. Las demás filas llevan a Diseño del proyecto.</p>
+          </ComoFunciona>
+        </PaginaHerramienta>
       {/if}
     </div>
   </div>

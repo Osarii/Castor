@@ -1,19 +1,29 @@
 <script lang="ts">
-  import { proyectos, cargarProyectos, chats, nav } from '$lib/estado';
-  import { onMount } from 'svelte';
+  import { proyectos, cargarProyectos, chats, nav, irSeccion } from '$lib/estado';
+  import { onMount, tick } from 'svelte';
+  import { proyectosConCarpeta } from '$lib/modulos/terminal/terminalVistaModelo';
   import Inspector from './Inspector.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
 
   let elegido = $state('');
+  let selectorProyecto = $state<HTMLSelectElement>();
   const proyecto = $derived(proyectos.lista.find(p => p.id === (elegido || nav.proyecto)) ?? proyectos.lista[0]);
+  const conCarpeta = $derived(proyectosConCarpeta(proyectos.lista, chats.contextos).length);
   const repo = $derived(proyecto?.repo || (proyecto && chats.contextos[proyecto.id]?.repo) || '');
   onMount(() => { if (!proyectos.cargado && !proyectos.cargando) void cargarProyectos(); });
+
+  async function elegirProyecto(id: string) {
+    elegido = id;
+    await tick();
+    selectorProyecto?.focus();
+  }
 </script>
 
 {#snippet selector()}
   {#if proyectos.lista.length}
-    <select aria-label="Proyecto que inspeccionar" value={proyecto?.id} onchange={(e) => elegido = e.currentTarget.value}>
+    <select class="control-vista" aria-label="Proyecto que inspeccionar" bind:this={selectorProyecto} value={proyecto?.id}
+      onchange={e => elegirProyecto(e.currentTarget.value)}>
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
   {/if}
@@ -27,14 +37,17 @@
   {:else if proyectos.cargando && !proyecto}
     <CargaEscritorio mensaje="Cargando proyectos…" />
   {:else if !proyecto}
-    <EstadoVacio icono="codigo" titulo="No hay proyectos para inspeccionar" detalle="Abre o crea un proyecto desde Proyectos y selecciona un archivo en el Inspector." />
+    <EstadoVacio icono="codigo" titulo="No hay proyectos para inspeccionar">
+      <button class="control-vista" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</button>
+    </EstadoVacio>
   {/if}
 {/snippet}
 
 {#key proyecto?.id}
-  <Inspector {repo} integrada={false} controles={selector} estado={!proyecto || proyectos.error ? estado : undefined} />
+  <Inspector {repo} integrada={false} proyecto={proyecto?.nombre} totalProyectos={proyectos.cargado || proyectos.lista.length ? proyectos.lista.length : undefined}
+    {conCarpeta} controles={selector} estado={!proyecto || proyectos.error ? estado : undefined} />
 {/key}
 
 <style>
-  select { max-width:min(35cqw,18rem); min-width:0; min-height:32px; padding-inline:8px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt); font:inherit; }
+  select { max-width:min(35cqw,18rem); }
 </style>

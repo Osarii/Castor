@@ -3,10 +3,11 @@
   import { validarShaGit, type CasoMemoria } from '$lib/servicios/objetivos';
   import { leerCasosVerificados, resolverBaseCasos } from './casosVerificados';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
+  import { contarTareasConPreguntas, resumirMemoria } from '$lib/ui/pagina/metricasHerramientasModelo';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
@@ -37,6 +38,7 @@
   let montada = true;
   const fecha = new Intl.DateTimeFormat('es-CR', { dateStyle: 'short', timeStyle: 'short' });
   const notasVigentes = $derived(memoria.datos ? filtrar(memoria.datos.notas, '', '') : null);
+  const resumenMemoria = $derived(notasVigentes && resumirMemoria(notasVigentes));
   const consulta = $derived(activa === 'Memoria' ? memoria : activa === 'Preguntas' ? pendientes : casos);
   const puedeConsultarCasos = $derived(validarShaGit(sha.trim()) || (!sha.trim() && leerHead));
   const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
@@ -104,6 +106,13 @@
       }
       return preguntas(repo);
     });
+  }
+  function alternarMemoria() {
+    return actualizar(memoria, () => activar(repo, !memoria.datos?.activo));
+  }
+
+  export function recargar() {
+    return activa === 'Memoria' ? actualizar(memoria, () => cargar(repo)) : actualizar(pendientes, () => preguntas(repo));
   }
   function seleccionar(id: string, puntero: boolean) {
     if (!activa) return;
@@ -176,49 +185,47 @@
     </ComoFunciona>
   </PaginaHerramienta>
 {:else}
-  <div class="coleccion" aria-busy={consulta.carga}>
-    <div class="barra-coleccion">
-      {#if activa === 'Memoria'}
-        <label>Tipo <select class="control-vista" bind:value={tipo} onchange={() => conPuntero = false}>
-          <option value="">Todos</option>{#each tipos as t}<option value={t}>{etiquetas[t]}</option>{/each}
-        </select></label>
-        {#if memoria.datos}
-          <span class="pildora-vista">{memoria.datos.activo ? 'Memoria activa' : 'Memoria desactivada'}</span>
-          <button class="control-vista" disabled={memoria.carga} onclick={() => actualizar(memoria, () => activar(repo, !memoria.datos?.activo))}>
-            {memoria.datos.activo ? 'Desactivar memoria' : 'Activar memoria'}
-          </button>
-        {/if}
-        <button class="control-vista" aria-label="Actualizar notas" disabled={memoria.carga} onclick={() => actualizar(memoria, () => cargar(repo))}>
-          {memoria.carga ? 'Cargando…' : 'Actualizar'}
-        </button>
-      {:else if activa === 'Preguntas'}
-        <button class="control-vista" aria-label="Actualizar preguntas" disabled={pendientes.carga} onclick={() => actualizar(pendientes, () => preguntas(repo))}>
-          {pendientes.carga ? 'Cargando…' : 'Actualizar'}
-        </button>
+  <PaginaHerramienta ocupado={consulta.carga}>
+    {#snippet tarjetaEstado()}
+      {#if activa === 'Memoria' && memoria.datos}
+        <TarjetaEstado nombre="Memoria colaborativa" activo={memoria.datos.activo} deshabilitado={memoria.carga}
+          detalle={memoria.datos.activo ? 'Los agentes pueden guardar notas y consultar la memoria de este proyecto.' : 'Activa la memoria para que los agentes puedan guardar y consultar notas.'}
+          alternar={alternarMemoria} />
       {/if}
-    </div>
-    {#if consulta.error}
-      <div class="aviso">
-        <EstadoVacio tipo="error" titulo={consulta.hora ? 'Datos sin actualizar' : 'No se pudo cargar la colección'} detalle={consulta.error}>
-          <button class="control-vista" onclick={() => {
-            if (activa === 'Memoria') return actualizar(memoria, () => cargar(repo));
-            return actualizar(pendientes, () => preguntas(repo));
-          }}>Reintentar</button>
-        </EstadoVacio>
-      </div>
+    {/snippet}
+    {#snippet metricas()}
+      {#if activa === 'Memoria'}
+        <TarjetaMetrica etiqueta="Notas vigentes" valor={resumenMemoria?.notas} />
+        <TarjetaMetrica etiqueta="Lecciones vigentes" valor={resumenMemoria?.lecciones} />
+        <TarjetaMetrica etiqueta="Archivos relacionados" valor={resumenMemoria?.archivos} />
+        <TarjetaMetrica etiqueta="Última lectura" valor={consulta.hora ? fecha.format(consulta.hora) : undefined} />
+      {:else}
+        <TarjetaMetrica etiqueta="Preguntas abiertas" valor={pendientes.datos?.length} />
+        <TarjetaMetrica etiqueta="Tareas que esperan respuesta" valor={pendientes.datos ? contarTareasConPreguntas(pendientes.datos) : undefined} />
+        <TarjetaMetrica etiqueta="Coincidencias" valor={pendientes.datos ? filas.length : undefined} />
+      {/if}
+    {/snippet}
+    {#if activa === 'Memoria'}
+      <label class="filtro-tipo">Tipo de nota
+        <select class="control-vista" bind:value={tipo} onchange={() => conPuntero = false}>
+          <option value="">Todos</option>{#each tipos as t}<option value={t}>{etiquetas[t]}</option>{/each}
+        </select>
+      </label>
     {/if}
-    <div class="division-escritorio con-categorias">
-      <aside class="lateral-escritorio" aria-label="Registros de la colección">
-        <h3 class="titulo-lista-escritorio">
-          {activa === 'Memoria' ? 'Notas' : 'Preguntas'}
-          {#if consulta.datos} · {filas.length}{/if}
-        </h3>
-        {#if consulta.carga && !consulta.hora}<CargaEscritorio mensaje="Cargando registros…" />{/if}
-        {@render registros()}
-      </aside>
-      <div class="inspector-escritorio">
-        {#if aviso && activa === 'Preguntas'}<p role="status">{aviso}</p>{/if}
-        {#if fila}
+    {#if aviso && activa === 'Preguntas'}<p role="status">{aviso}</p>{/if}
+    {#if consulta.error}
+      <Tarjeta>
+        <EstadoVacio tipo="error" titulo={consulta.hora ? 'Datos sin actualizar' : 'No se pudo cargar la colección'} detalle={consulta.error}>
+          <button class="control-vista" onclick={recargar}>Reintentar</button>
+        </EstadoVacio>
+      </Tarjeta>
+    {/if}
+    {#if fila}
+      <div class="columnas-herramienta">
+        <Tarjeta titulo={activa === 'Memoria' ? 'Notas y lecciones' : 'Preguntas abiertas'}>
+          {@render registros()}
+        </Tarjeta>
+        <Tarjeta>
           {#key fila.id}
             <div class="ficha" in:alternarMovimiento={fundido}>
               {#if fila.clase === 'nota'}
@@ -261,18 +268,37 @@
               {/if}
             </div>
           {/key}
-        {:else if !consulta.carga && !consulta.error}
-          {#if consulta.datos && (busqueda.trim() || (activa === 'Memoria' && tipo))}
-            <EstadoVacio icono="buscar" titulo="No hay coincidencias" detalle="Prueba con otro texto o tipo de nota." />
-          {:else if activa === 'Memoria'}
-            <EstadoVacio icono="libro" titulo="Sin notas guardadas" detalle="Las notas y lecciones aparecen cuando los agentes las dejan en su copia de trabajo." />
-          {:else if activa === 'Preguntas'}
-            <EstadoVacio icono="check" titulo="Sin preguntas pendientes" detalle="Las preguntas aparecen cuando un agente necesita tu respuesta para continuar." />
-          {/if}
-        {/if}
+        </Tarjeta>
       </div>
-    </div>
-  </div>
+    {:else if !consulta.error}
+      <Tarjeta>
+        {#if consulta.carga || !consulta.datos}
+          <CargaEscritorio mensaje="Cargando registros…" />
+        {:else if busqueda.trim() || (activa === 'Memoria' && tipo)}
+          <EstadoVacio icono="buscar" titulo="No hay coincidencias">
+            <button class="control-vista" onclick={() => { tipo = ''; limpiarBusqueda?.(); }}>Limpiar filtros</button>
+          </EstadoVacio>
+        {:else}
+          <EstadoVacio icono={activa === 'Memoria' ? 'libro' : 'check'}
+            titulo={activa === 'Memoria' ? 'Sin notas guardadas' : 'Sin preguntas pendientes'}>
+            {#if activa === 'Memoria' && memoria.datos && !memoria.datos.activo}
+              <button class="control-vista" onclick={alternarMemoria}>Activar memoria</button>
+            {:else}
+              <button class="control-vista" onclick={recargar}>Actualizar</button>
+            {/if}
+          </EstadoVacio>
+        {/if}
+      </Tarjeta>
+    {/if}
+    <ComoFunciona>
+      {#if activa === 'Memoria'}
+        <p>Los agentes guardan notas y lecciones en su copia de trabajo. Las lecciones automáticas dejan de aparecer cuando caducan.</p>
+      {:else}
+        <p>Una pregunta aparece cuando el agente necesita una respuesta para continuar. Al responder, la tarea queda disponible para el trabajador.</p>
+      {/if}
+      <p>Carpeta local del proyecto <code>{repo}</code></p>
+    </ComoFunciona>
+  </PaginaHerramienta>
 {/if}
 
 {#snippet registros()}
@@ -293,11 +319,7 @@
   .columnas-casos { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:14px; }
   .sha { max-width:33rem; font-family:var(--mono); }
   .titulo-registro { display:flex; min-width:0; justify-content:space-between; gap:6px; }
-  .coleccion { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
-  .barra-coleccion { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
-  .barra-coleccion { padding:6px var(--espacio-inspector); }
-  .barra-coleccion label { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-  .aviso { padding:8px; }
+  .filtro-tipo { display:flex; align-items:center; gap:8px; }
   .registro,.ficha { display:grid; gap:5px; justify-items:start; }
   .registro :is(strong,small) { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .registro { min-width:0; }
@@ -305,9 +327,4 @@
   .ficha label,.ficha textarea,.ficha form { width:100%; }
   .ficha textarea { display:block; padding:6px; margin-top:4px; border:1px solid var(--linea2); border-radius:var(--r-sm); background:var(--campo); color:var(--txt); font:inherit; resize:vertical; }
   .ficha li,.texto { overflow-wrap:anywhere; white-space:pre-wrap; }
-  .lateral-escritorio { padding-block-end:8px; }
-  @container aplicacion (max-width:540px) {
-    .coleccion .division-escritorio { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
-    .coleccion .lateral-escritorio { max-height:9rem; padding-block-end:4px; border-bottom:1px solid var(--linea); }
-  }
 </style>

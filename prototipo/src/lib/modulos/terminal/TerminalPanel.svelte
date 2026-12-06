@@ -1,17 +1,20 @@
 <script lang="ts">
-  import { numeroCR } from '$lib/shell/navegacionModelo';
+
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import { relleno } from '$lib/ui/movimiento';
   import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { getContext } from 'svelte';
-  import { proyectos, chats, nav, cargarProyectos } from '$lib/estado';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import { proyectos, chats, nav, cargarProyectos, irSeccion } from '$lib/estado';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { abrirTerminal, seleccionarTerminal, cerrarTerminal } from '$lib/shell/accionesSeccion';
-  import { proyectoSesion, proyectosConCarpeta } from './terminalVistaModelo';
+  import { proyectoSesion, proyectosConCarpeta, resumirSesiones } from './terminalVistaModelo';
   import { terminalesUI } from './estado.svelte';
   import { gestoHumano, MAX_TERMINALES, tituloTerminal, type ProveedorTerminal } from './modelo';
   import { crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
@@ -29,6 +32,7 @@
   const activo = $derived(disponibles.find(item => item.proyecto.id === nav.proyecto));
   const elegido = $derived(disponibles.find(item => item.proyecto.id === (proyectoId || activo?.proyecto.id)));
   const sesiones = $derived(terminalesUI.solicitudes.filter(s => s.solicitud || s.clave !== id));
+  const resumen = $derived(resumirSesiones(terminalesUI.solicitudes));
   const limite = $derived(terminalesUI.solicitudes.length >= MAX_TERMINALES);
   const importarSesion = () => import('./TerminalSesion.svelte').catch(e => {
     if (actual) actual.estado = 'Error';
@@ -73,7 +77,8 @@
 </script>
 
 <section class="panel-aplicacion vista-escritorio" aria-label="Terminales">
-  <BarraHerramientas titulo="Terminales" subtitulo={`${numeroCR.format(terminalesUI.solicitudes.filter(s => s.solicitud).length)} sesiones`}>
+  <PaginaHerramienta titulo="Terminales" llenar={!!actual?.solicitud} expandir={!actual?.solicitud}>
+    {#snippet principal()}
     {#if actual?.solicitud}
       <button class="control-vista primaria-vista" use:relleno onclick={e => nueva(e)} disabled={limite}
         title={limite ? 'Máximo de cuatro terminales' : activo?.carpeta}>
@@ -84,127 +89,148 @@
         <Icono nombre="mas" /><EtiquetaRodante>Nueva terminal</EtiquetaRodante>
       </button>
     {/if}
-    {#if actual && sesiones.length}
-      <button class="control-vista" onclick={() => {
-        if (!actual?.solicitud || window.confirm('¿Cerrar esta sesión de terminal?')) cerrarTerminal(id);
-      }}>Cerrar sesión</button>
-    {/if}
-  </BarraHerramientas>
-
-
-
-  <div class="division-escritorio con-categorias" data-momento-contenido>
-    <aside class="lateral-escritorio" aria-label="Sesiones">
-      <h3 class="titulo-lista-escritorio">Sesiones · {numeroCR.format(sesiones.filter(s => s.solicitud).length)}</h3>
-      <nav aria-label="Terminales abiertas" use:navegarFilas>
-        {#each sesiones as sesion (sesion.clave)}
-          {@const carpeta = sesion.abierta?.carpeta ?? sesion.solicitud?.repo}
-          {@const proyecto = proyectoSesion(disponibles, sesion.solicitud?.proyectoId, sesion.solicitud?.repo)}
-          <button class="fila-escritorio" data-fila aria-current={sesion.clave === id ? 'true' : undefined}
-            onclick={() => seleccionarTerminal(sesion.clave)}>
-            <Icono nombre="portatil" />
-            <span class="fila-principal">
-              <strong title={proyecto?.nombre}>{proyecto?.nombre ?? sesion.titulo}</strong>
-              {#if carpeta}<small title={carpeta}>{carpeta}</small>{/if}
-              {#if sesion.solicitud}<small title={sesion.abierta?.cli ?? sesion.titulo}>Shell{sesion.solicitud.proveedor ? ` · ${sesion.titulo}` : ''}</small>{/if}
-              <small>{sesion.estado}</small>
-            </span>
-            {#if sesion.abierta?.id}<code title={sesion.abierta.id}>{sesion.abierta.id.slice(0, 8)}</code>{/if}
-          </button>
-        {:else}
-          <p class="estado-escritorio">Sin terminales abiertas</p>
-        {/each}
-      </nav>
+    {/snippet}
+    {#snippet secundarias()}
       {#if actual?.solicitud && activo}
-        <button class="fila-escritorio opciones-sesion" disabled={limite} onclick={e => nueva(e, true)}>
+        <button class="control-vista" data-cierra-popover disabled={limite} onclick={e => nueva(e, true)}>
           <Icono nombre="ajustes" />Configurar otra sesión
         </button>
       {/if}
-    </aside>
-    <div class="detalle">
-      {#if actual?.solicitud}
-        {#key intentoSesion}
-          {#await importarSesion()}
-            <CargaEscritorio mensaje="Abriendo terminal…" />
-          {:then modulo}
-            <modulo.default solicitud={actual.solicitud} visible={visible && (seccionVisible?.() ?? true)}
-              alEstado={(estado, abierta) => {
-                if (!actual) return;
-                actual.estado = estado;
-                if (estado === 'Abriendo') actual.abierta = undefined;
-                if (abierta) { actual.abierta = abierta; actual.titulo = abierta.titulo; }
-              }} />
-          {:catch}
-            <EstadoVacio tipo="error" titulo="No se pudo cargar la terminal">
-              <button class="control-vista" onclick={e => {
-                if (!gestoHumano(e) || !actual) return;
-                actual.estado = 'Abriendo';
-                intentoSesion++;
-              }}>Reintentar</button>
-            </EstadoVacio>
-          {/await}
-        {/key}
-        {#if error}<p class="estado-escritorio" role="alert">{error}</p>{/if}
-      {:else}
-        <div class="inspector-escritorio configuracion">
-          {#if proyectos.error}
-            <EstadoVacio tipo="error" titulo={disponibles.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error.mensaje}>
-              <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
-            </EstadoVacio>
-          {/if}
-          {#if !proyectos.cargado && !disponibles.length && !proyectos.error}
-            <CargaEscritorio mensaje="Cargando proyectos…" />
-          {:else if !disponibles.length && !proyectos.error}
-            <EstadoVacio icono="maletin" titulo="Hace falta una carpeta local" detalle="Abre o crea un proyecto con carpeta local para usar la terminal." />
-          {:else if disponibles.length}
-            <h3>Proyectos con carpeta local</h3>
-            <nav class="proyectos" aria-label="Abrir una terminal por proyecto" use:navegarFilas>
-              {#each disponibles as item (item.proyecto.id)}
-                <button class="fila-escritorio" data-fila aria-label={`Abrir terminal en ${item.proyecto.nombre}`} onclick={e => iniciar(e, item, false)}>
-                  <Icono nombre="maletin" />
-                  <span class="fila-principal"><strong>{item.proyecto.nombre}</strong><small title={item.carpeta}>{item.carpeta}</small></span>
-                  <Icono nombre="sig" />
+      <button class="control-vista" data-cierra-popover disabled={!actual || !sesiones.length} onclick={() => {
+        if (!actual?.solicitud || window.confirm('¿Cerrar esta sesión de terminal?')) cerrarTerminal(id);
+      }}>Cerrar sesión</button>
+    {/snippet}
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Sesiones iniciadas" valor={resumen.iniciadas} />
+      <TarjetaMetrica etiqueta="En ejecución" valor={resumen.enEjecucion} />
+      <TarjetaMetrica etiqueta="Proyectos con carpeta" valor={disponibles.length || proyectos.cargado ? disponibles.length : undefined} />
+    {/snippet}
+    <div class="terminales" class:operativa={!!actual?.solicitud} class:con-sesiones={!!sesiones.length}>
+      {#if sesiones.length}
+        <aside class="sesiones">
+          <Tarjeta titulo="Sesiones">
+            <nav aria-label="Sesiones de terminal" use:navegarFilas>
+              {#each sesiones as sesion (sesion.clave)}
+                {@const carpeta = sesion.abierta?.carpeta ?? sesion.solicitud?.repo}
+                {@const proyecto = proyectoSesion(disponibles, sesion.solicitud?.proyectoId, sesion.solicitud?.repo)}
+                <button class="fila-escritorio" data-fila aria-current={sesion.clave === id ? 'true' : undefined}
+                  onclick={() => seleccionarTerminal(sesion.clave)}>
+                  <Icono nombre="portatil" />
+                  <span class="fila-principal">
+                    <strong title={proyecto?.nombre}>{proyecto?.nombre ?? sesion.titulo}</strong>
+                    {#if carpeta}<small title={carpeta}>{carpeta}</small>{/if}
+                    {#if sesion.solicitud}<small title={sesion.abierta?.cli ?? sesion.titulo}>Shell{sesion.solicitud.proveedor ? ` · ${sesion.titulo}` : ''}</small>{/if}
+                    <small>{sesion.estado}</small>
+                  </span>
+                  {#if sesion.abierta?.id}<code title={sesion.abierta.id}>{sesion.abierta.id.slice(0, 8)}</code>{/if}
                 </button>
               {/each}
             </nav>
-            <details class="opciones" use:plegable>
-              <summary>Opciones de sesión</summary>
-              <form onsubmit={e => iniciar(e)}>
-                <label>Proyecto<select class="control-vista" bind:value={proyectoId} required>
-                  <option value="">Selecciona un proyecto</option>
-                  {#each disponibles as item (item.proyecto.id)}<option value={item.proyecto.id}>{item.proyecto.nombre}</option>{/each}
-                </select></label>
-                <label>Proveedor<select class="control-vista" bind:value={proveedor}>
-                  <option value="">Shell del proyecto</option><option value="codex">Codex</option><option value="claude">Claude</option>
-                </select></label>
-                {#if proveedor}
-                  <label>Perfil<select class="control-vista" bind:value={cuenta} disabled={cargando} required>
-                    <option value="">{cargando ? 'Cargando perfiles…' : cuentas.length ? 'Selecciona un perfil' : 'Sin perfiles disponibles'}</option>
-                    {#each cuentas as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}
-                  </select></label>
-                  {#if error}<button type="button" class="control-vista" onclick={() => intentoCuentas++}>Reintentar perfiles</button>{/if}
-                {/if}
-                {#if error}<p class="estado-escritorio" role="alert">{error}</p>{/if}
-              </form>
-            </details>
-            <p class="estado-escritorio">Las terminales en ejecución siguen activas al cambiar de sección.</p>
-          {/if}
-        </div>
+          </Tarjeta>
+          {#if actual?.solicitud}{@render funcionamiento()}{/if}
+        </aside>
       {/if}
+      <div class="detalle">
+        {#if actual?.solicitud}
+          {#key intentoSesion}
+            {#await importarSesion()}
+              <CargaEscritorio mensaje="Abriendo terminal…" />
+            {:then modulo}
+              <modulo.default solicitud={actual.solicitud} visible={visible && (seccionVisible?.() ?? true)}
+                alEstado={(estado, abierta) => {
+                  if (!actual) return;
+                  actual.estado = estado;
+                  if (estado === 'Abriendo') actual.abierta = undefined;
+                  if (abierta) { actual.abierta = abierta; actual.titulo = abierta.titulo; }
+                }} />
+            {:catch}
+              <EstadoVacio tipo="error" titulo="No se pudo cargar la terminal">
+                <button class="control-vista" onclick={e => {
+                  if (!gestoHumano(e) || !actual) return;
+                  actual.estado = 'Abriendo';
+                  intentoSesion++;
+                }}>Reintentar</button>
+              </EstadoVacio>
+            {/await}
+          {/key}
+          {#if error}<p class="estado-escritorio" role="alert">{error}</p>{/if}
+        {:else}
+          <div class="configuracion">
+            {#if proyectos.error}
+              <Tarjeta><EstadoVacio tipo="error" titulo={disponibles.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error.mensaje}>
+                <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
+              </EstadoVacio></Tarjeta>
+            {/if}
+            {#if !proyectos.cargado && !disponibles.length && !proyectos.error}
+              <Tarjeta><CargaEscritorio mensaje="Cargando proyectos…" /></Tarjeta>
+            {:else if !disponibles.length && !proyectos.error}
+              <Tarjeta>
+                <EstadoVacio icono="maletin" titulo="Hace falta una carpeta local">
+                  <button class="control-vista" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</button>
+                </EstadoVacio>
+              </Tarjeta>
+            {:else if disponibles.length}
+              <Tarjeta titulo="Proyectos con carpeta local">
+              <nav class="proyectos" aria-label="Abrir una terminal por proyecto" use:navegarFilas>
+                {#each disponibles as item (item.proyecto.id)}
+                  <button class="fila-escritorio" data-fila aria-label={`Abrir terminal en ${item.proyecto.nombre}`} onclick={e => iniciar(e, item, false)}>
+                    <Icono nombre="maletin" />
+                    <span class="fila-principal"><strong>{item.proyecto.nombre}</strong><small title={item.carpeta}>{item.carpeta}</small></span>
+                    <Icono nombre="sig" />
+                  </button>
+                {/each}
+              </nav>
+              <details class="opciones" use:plegable>
+                <summary>Opciones de sesión</summary>
+                <form onsubmit={e => iniciar(e)}>
+                  <label>Proyecto<select class="control-vista" bind:value={proyectoId} required>
+                    <option value="">Selecciona un proyecto</option>
+                    {#each disponibles as item (item.proyecto.id)}<option value={item.proyecto.id}>{item.proyecto.nombre}</option>{/each}
+                  </select></label>
+                  <label>Proveedor<select class="control-vista" bind:value={proveedor}>
+                    <option value="">Shell del proyecto</option><option value="codex">Codex</option><option value="claude">Claude</option>
+                  </select></label>
+                  {#if proveedor}
+                    <label>Perfil<select class="control-vista" bind:value={cuenta} disabled={cargando} required>
+                      <option value="">{cargando ? 'Cargando perfiles…' : cuentas.length ? 'Selecciona un perfil' : 'Sin perfiles disponibles'}</option>
+                      {#each cuentas as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}
+                    </select></label>
+                    {#if error}<button type="button" class="control-vista" onclick={() => intentoCuentas++}>Reintentar perfiles</button>{/if}
+                  {/if}
+                  {#if error}<p class="estado-escritorio" role="alert">{error}</p>{/if}
+                </form>
+              </details>
+              </Tarjeta>
+            {/if}
+            {@render funcionamiento()}
+          </div>
+        {/if}
+      </div>
     </div>
-  </div>
+  </PaginaHerramienta>
 </section>
+
+{#snippet funcionamiento()}
+  <ComoFunciona>
+    <p>La sesión se inicia en la carpeta local del proyecto. Las terminales en ejecución siguen activas al cambiar de sección.</p>
+  </ComoFunciona>
+{/snippet}
 
 <style>
   .detalle { min-width:0; min-height:0; display:flex; flex-direction:column; }
-  .configuracion { flex:1; }
+  .terminales { display:grid; gap:14px; min-height:0; }
+  .terminales.con-sesiones { grid-template-columns:minmax(150px, 225px) minmax(0, 1fr); }
+  .terminales.operativa { overflow:hidden; }
+  .sesiones,.configuracion { display:grid; align-content:start; gap:14px; min-height:0; min-width:0; }
+  .sesiones { overflow:auto; }
+  @container aplicacion (max-width:520px) {
+    .terminales.con-sesiones { grid-template-columns:minmax(0,1fr); }
+    .terminales.operativa.con-sesiones { grid-template-rows:minmax(0, 9rem) minmax(0, 1fr); }
+  }
   .fila-principal { display:grid; gap:2px; }
   .fila-principal :is(strong,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .lateral-escritorio { padding-block-end:8px; }
-  .lateral-escritorio .fila-escritorio { align-items:flex-start; border-bottom:1px solid var(--linea); }
-  .lateral-escritorio .opciones-sesion { margin-top:6px; border-bottom:0; align-items:center; }
-  .proyectos .fila-escritorio { border-bottom:1px solid var(--linea); }
-  h3 { font-size:var(--f-base); margin:0 0 8px; }
+  .sesiones .fila-escritorio { align-items:flex-start; }
+  .proyectos .fila-escritorio + .fila-escritorio { border-top:1px solid var(--linea); }
   .opciones { margin-top:12px; border-top:1px solid var(--linea); }
   summary { min-height:32px; align-content:center; cursor:pointer; color:var(--txt2); }
   form { display:grid; gap:8px; padding-block:8px; }

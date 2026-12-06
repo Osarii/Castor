@@ -1,10 +1,14 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import BarraUso from '$lib/ui/BarraUso.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
@@ -75,7 +79,8 @@
 </script>
 
 <section class="panel-aplicacion vista-escritorio" aria-label="Consumo">
-  <BarraHerramientas titulo="Consumo medido" subtitulo={disponible ? `${resumen.llamadas.toLocaleString('es-CR')} llamadas registradas` : 'Consumo medido'}>
+  <PaginaHerramienta titulo="Consumo medido" soloBarra>
+    {#snippet controles()}
     <label class="periodo">Período <select class="control-vista" bind:value={dia}>
       <option value="">Historial completo</option>
       {#if dia && !dias.includes(dia)}<option value={dia}>{dia}</option>{/if}
@@ -83,20 +88,24 @@
     </select></label>
     <button class="control-vista" aria-label={error ? 'Reintentar lectura de consumo' : 'Actualizar consumo'} disabled={cargando} onclick={actualizar}><Icono nombre="girando" />{error ? 'Reintentar' : 'Actualizar'}</button>
     <button class="control-vista" onclick={() => irSeccion('cuotas')}>Ver cuotas</button>
-  </BarraHerramientas>
+    {/snippet}
+  </PaginaHerramienta>
 
 
-  {#if error}<p class="estado-escritorio" role="alert">{error}{disponible ? ' · Sin actualizar' : ''}</p>{/if}
-  {#if disponible}
-    <dl class="resumen-escritorio">
-      <div><dt>Llamadas</dt><dd>{resumen.llamadas.toLocaleString('es-CR')}</dd></div>
-      <div><dt>Tokens informados</dt><dd title={resumen.tokens?.toLocaleString('es-CR')}>{resumen.tokens == null ? 'Sin dato' : abreviarTokens(resumen.tokens)}</dd></div>
-      {#if resumen.costo.disponible}<div><dt>Costo estimado{resumen.costo.parcial ? ' · parcial' : ''}</dt><dd>{moneda.format(resumen.costo.valor)}</dd></div>{/if}
-    </dl>
-  {/if}
-  <div class="division-escritorio" data-momento-contenido>
-    <aside class="lateral-escritorio" aria-label="Llamadas por proveedor" use:navegarFilas>
-      <h3 class="titulo-lista-escritorio">Llamadas por proveedor</h3>
+  <PaginaHerramienta expandir ocupado={cargando}>
+    {#snippet tarjetaEstado()}
+      {#if error}<Tarjeta><p class="estado-escritorio" role="alert">{error}{disponible ? ' · Sin actualizar' : ''}</p></Tarjeta>{/if}
+    {/snippet}
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Llamadas" valor={disponible ? resumen.llamadas : null} />
+      <TarjetaMetrica etiqueta="Tokens informados" valor={disponible && resumen.tokens != null ? abreviarTokens(resumen.tokens) : null} />
+      <TarjetaMetrica etiqueta="Proveedores registrados" valor={disponible ? resumen.proveedores : null} />
+      <TarjetaMetrica etiqueta={resumen.costo.parcial ? "Costo estimado parcial" : "Costo estimado"} valor={resumen.costo.disponible ? moneda.format(resumen.costo.valor) : null} />
+    {/snippet}
+  <div class="columnas-herramienta">
+    {#if resumen.agentes.length || !iniciado}
+    <Tarjeta titulo="Llamadas por proveedor">
+    <aside aria-label="Llamadas por proveedor" use:navegarFilas>
       {#if !iniciado}<CargaEscritorio mensaje="Leyendo el consumo local…" />{/if}
       {#each resumen.agentes as agente (agente.clave)}
         {@const nombre = etiquetas[agente.nombre] ?? agente.nombre}
@@ -113,13 +122,20 @@
         <div class="uso-fila"><BarraUso etiqueta={`Llamadas registradas de ${nombre}`} maximo={resumen.llamadas} valor={agente.total.invocaciones} id={agente.clave} {valores} /></div>
       {/each}
     </aside>
-    <div class="inspector-escritorio">
+    </Tarjeta>
+    {/if}
+    <div class="detalle-consumo">
       {#if activo}
         {#key activo.clave}
           <article in:alternarMovimiento={inspector}>
-            <h3>{etiquetas[activo.nombre] ?? activo.nombre}</h3>
+            <Tarjeta titulo={etiquetas[activo.nombre] ?? activo.nombre}>
+            <div class="metricas-proveedor">
+              <TarjetaMetrica etiqueta="Llamadas" valor={activo.total.invocaciones} />
+              <TarjetaMetrica etiqueta="Tokens informados" valor={activo.tokens != null ? abreviarTokens(activo.tokens) : null} />
+              <TarjetaMetrica etiqueta={activo.costo.parcial ? 'Costo estimado parcial' : 'Costo estimado'} valor={activo.costo.disponible ? moneda.format(activo.costo.valor) : null} />
+            </div>
             {#if activo.clave === 'sin proveedor'}
-              <p>El contador del motor incluye intentos que pueden detenerse al preparar el agente. Para estas llamadas, los recibos, la actividad y el historial del intento no identifican un proveedor con certeza.</p>
+              <ComoFunciona><p>El contador del motor incluye intentos que pueden detenerse al preparar el agente. Los registros de este grupo no identifican un proveedor con certeza.</p></ComoFunciona>
             {/if}
             <dl class="datos">
               <div><dt>Llamadas</dt><dd>{activo.total.invocaciones.toLocaleString('es-CR')} de {resumen.llamadas.toLocaleString('es-CR')}</dd></div>
@@ -128,7 +144,8 @@
               {/each}
               {#if activo.costo.disponible}<div><dt>Costo estimado{activo.costo.parcial ? ' · parcial' : ''}</dt><dd>{moneda.format(activo.costo.valor)}</dd></div>{/if}
             </dl>
-            <details use:plegable ontoggle={(e) => { verLlamadas = e.currentTarget.open; }}>
+            </Tarjeta>
+            <Tarjeta titulo="Recibos"><details use:plegable ontoggle={(e) => { verLlamadas = e.currentTarget.open; }}>
               <summary>Recibos del proveedor</summary>
               {#if verLlamadas && !recibosActivos.length}<p>Las llamadas de este grupo no tienen recibos detallados.</p>{/if}
               {#each recibosActivos as { fila, recibo, total, costo }}
@@ -142,15 +159,18 @@
                   {#if !recibo.uso && recibo.exit_code && recibo.exit_code !== 0}<p>La llamada terminó con error.</p>{/if}
                 </div>
               {/each}
-            </details>
+            </details></Tarjeta>
           </article>
         {/key}
       {:else if disponible}
-        <p class="estado-escritorio" role="status">{dia ? 'No hay llamadas registradas en este día.' : 'Todavía no hay llamadas registradas en este dispositivo.'}</p>
+        <Tarjeta><EstadoVacio icono="onda" titulo={dia ? 'Sin llamadas en este día' : 'Todavía no hay llamadas registradas'}>
+          {#if dia}<button class="control-vista" onclick={() => dia = ''}>Ver historial completo</button>
+          {:else}<button class="control-vista" disabled={cargando} onclick={actualizar}>Actualizar</button>{/if}
+        </EstadoVacio></Tarjeta>
       {/if}
 
       {#if resumen.llamadas}
-        <p class="nota">
+        <ComoFunciona><p>
           {#if resumen.conTokens < resumen.llamadas}Solo {resumen.conTokens.toLocaleString('es-CR')} de {resumen.llamadas.toLocaleString('es-CR')} llamadas informaron tokens. {/if}
           {#if resumen.conTokens && METRICAS.some((m) => resumen.total.faltantes[m])}Los totales de tokens suman solo los valores informados. {/if}
           {#if resumen.sinAgente}{resumen.sinAgente.toLocaleString('es-CR')} llamadas sin agente identificado. {/if}
@@ -160,9 +180,10 @@
           {#if resumen.costo.disponible && resumen.costo.parcial}El costo suma solo los tokens con dato y precio. {/if}
           {#if listado.ilegibles}{listado.ilegibles.toLocaleString('es-CR')} archivos de evidencia no se pudieron leer. {/if}
           El costo es una estimación con precios de API; no es una factura ni la cuota restante de la suscripción.
-        </p>
+        </p></ComoFunciona>
       {:else if listado.ilegibles}<p class="nota">{listado.ilegibles.toLocaleString('es-CR')} archivos de evidencia no se pudieron leer.</p>{/if}
 
+      <Tarjeta titulo="Desglose y precios">
       {#if resumen.modelos.length}<details use:plegable><summary>Por modelo</summary>
         {#each resumen.modelos as grupo (grupo.clave)}<div class="fila"><strong>{grupo.nombre}</strong><span>{grupo.total.invocaciones.toLocaleString('es-CR')} llamadas</span>{#if grupo.tokens != null}<span title={`${grupo.tokens.toLocaleString('es-CR')} tokens`}>{abreviarTokens(grupo.tokens)} tokens</span>{/if}{#if grupo.costo.disponible}<span>{moneda.format(grupo.costo.valor)}</span>{/if}<p>{detalle(grupo.total)}</p></div>{/each}
       </details>{/if}
@@ -177,13 +198,16 @@
         {/if}
       </details>
       {#if errorPrecios}<p class="estado-escritorio" role="alert">{errorPrecios}</p>{/if}
+    </Tarjeta>
     </div>
   </div>
+  </PaginaHerramienta>
 </section>
 
 <style>
-  h3,p { margin:0; }
-  h3 { font-size:1rem; overflow-wrap:anywhere; }
+  .detalle-consumo,article { display:grid; gap:14px; min-width:0; }
+  .metricas-proveedor { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%, 125px),1fr)); }
+  p { margin:0; }
   p { color:var(--txt2); line-height:1.5; }
   .periodo { display:flex; align-items:center; gap:6px; color:var(--txt2); }
   select { background:var(--campo); color:var(--txt); }

@@ -1,3 +1,12 @@
+import type { SesionUI } from './estado.svelte';
+
+export function resumirSesiones(sesiones: readonly Pick<SesionUI, 'solicitud' | 'estado'>[]) {
+  return {
+    iniciadas: sesiones.filter(sesion => sesion.solicitud).length,
+    enEjecucion: sesiones.filter(sesion => sesion.solicitud && sesion.estado === 'En ejecución').length,
+  };
+}
+
 export function proyectosConCarpeta<T extends { id: string; repo?: string }>(
   proyectos: readonly T[], contextos: Record<string, { repo?: string }>
 ) {

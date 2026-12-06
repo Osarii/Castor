@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { numeroCR } from '$lib/shell/navegacionModelo';
+  import { contarValoresDistintos } from '$lib/ui/pagina/metricasHerramientasModelo';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { onMount } from 'svelte';
   import { abrirPestanaTarea, cargarProyectos, cargarTareas, proyectos, tareasUI, tareasVisibles } from '$lib/estado';
   import { abrirTareaTablero } from './accionesSeccion';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import { enTauri } from '$lib/util/tauri';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -46,22 +49,29 @@
 </script>
 
 <section class="panel-aplicacion vista-escritorio" aria-label="Actividad">
-  <BarraHerramientas titulo="Actividad" subtitulo={eventos.length ? `${numeroCR.format(eventos.length)} eventos · ${numeroCR.format(diasPortada.length)} días registrados` : undefined}>
+  <PaginaHerramienta titulo="Actividad" soloBarra>
+    {#snippet controles()}
     <div class="segmentado-vista filtros" role="group" aria-label="Tipo de evento" use:segmentado={filtro}>
       {#each filtrosActividad as opcion (opcion.id)}
         <button aria-pressed={filtro === opcion.id} onclick={() => filtro = opcion.id}>{opcion.nombre}</button>
       {/each}
     </div>
     <button class="control-vista" onclick={actualizar} disabled={cargando || !enTauri()}><Icono nombre="girando" />{error ? 'Reintentar' : 'Actualizar'}</button>
-  </BarraHerramientas>
+    {/snippet}
+  </PaginaHerramienta>
 
 
-  <div class="registro inspector-escritorio" data-momento-contenido use:navegarFilas aria-busy={cargando}>
+  <PaginaHerramienta expandir ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Eventos" valor={eventos.length || (!cargando && !error) ? eventos.length : null} />
+      <TarjetaMetrica etiqueta="Días registrados" valor={diasPortada.length || (!cargando && !error) ? diasPortada.length : null} />
+      <TarjetaMetrica etiqueta="Tareas con eventos" valor={eventos.length || (!cargando && !error) ? contarValoresDistintos(eventos.map(e => e.tarea.id)) : null} />
+    {/snippet}
+  <div class="registro" use:navegarFilas>
     {#if error}<p class="estado-escritorio" role="alert">No se pudo actualizar toda la actividad.{dias.length ? ' Se muestran los eventos disponibles.' : ''}</p>{/if}
     {#if cargando && !dias.length}<CargaEscritorio mensaje="Cargando la bitácora de tareas…" />{/if}
     {#each dias as grupo (grupo.dia)}
-      <section class="dia" aria-label={grupo.dia}>
-        <h3>{grupo.dia}</h3>
+      <Tarjeta titulo={grupo.dia}>
         <ol>
           {#each grupo.eventos as evento (evento.id)}
             <li><button class="fila-escritorio evento" data-fila onclick={() => abrir(evento.tarea)}>
@@ -73,21 +83,24 @@
             </button></li>
           {/each}
         </ol>
-      </section>
+      </Tarjeta>
     {:else}
       {#if !cargando && !error}
-        <EstadoVacio icono="campana" titulo={filtro === 'todos' ? 'Sin actividad registrada' : 'Sin eventos de este tipo'}
-          detalle={!enTauri() ? 'La bitácora de Fiber está disponible en la app de escritorio.' : filtro === 'todos' ? 'Aquí aparecerán los eventos que Fiber registre para las tareas de tus proyectos.' : undefined} />
+        <Tarjeta><EstadoVacio icono="campana" titulo={filtro === 'todos' ? 'Sin actividad registrada' : 'Sin eventos de este tipo'}
+          detalle={!enTauri() ? 'La bitácora de Fiber está disponible en la app de escritorio.' : filtro === 'todos' ? 'Aquí aparecerán los eventos que Fiber registre para las tareas de tus proyectos.' : undefined}>
+          {#if filtro !== 'todos'}<button class="control-vista" onclick={() => filtro = 'todos'}>Ver todos</button>
+          {:else}<button class="control-vista" disabled={!enTauri()} onclick={actualizar}>Actualizar</button>{/if}
+        </EstadoVacio></Tarjeta>
       {/if}
     {/each}
   </div>
+  <ComoFunciona><p>La bitácora reúne eventos de Fiber. Selecciona un evento para abrir su tarea.</p></ComoFunciona>
+  </PaginaHerramienta>
 </section>
 
 <style>
-  .registro { flex:1; }
+  .registro { display:grid; gap:14px; }
   .filtros { flex-wrap:wrap; }
-  .dia + .dia { margin-top:16px; }
-  h3 { margin:0 0 5px; color:var(--txt2); font-size:var(--f-sec); }
   ol { margin:0; padding:0; list-style:none; }
   li + li { border-top:1px solid var(--linea); }
   .evento .fila-principal { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; }

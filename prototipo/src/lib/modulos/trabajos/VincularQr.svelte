@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
@@ -12,6 +13,7 @@
     generarCodigoQrReal,
     verificarCanjeCodigo,
   } from '$lib/estado/authEscritorio.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { generarMatrizQr } from '$lib/util/qr';
 
@@ -52,15 +54,15 @@
 <div class="vincular">
   <Tarjeta>
     {#if !authFde.configurado}
-      <span class="mono">Configuración pendiente</span>
-      <h2 class="trab-h2">Falta configurar Supabase</h2>
-      <p class="trab-guia">
-        Agrega <code>VITE_SUPABASE_URL</code> y <code>VITE_SUPABASE_ANON_KEY</code> en <code>.env.local</code> para iniciar sesión y generar códigos QR reales.
-      </p>
+      <EstadoVacio titulo="Vinculación sin configurar" icono="qr">
+        <button class="control-vista" onclick={() => irSeccion('ajustes')}>Abrir Ajustes</button>
+      </EstadoVacio>
     {:else if authFde.cargando}
-      <p class="trab-guia">Comprobando sesión de consultor FDE…</p>
+      <EstadoVacio tipo="cargando" titulo="Comprobando sesión de consultor…" />
     {:else if !authFde.usuario?.esFde}
-      <p class="trab-guia" role="status">{AVISO_CONSULTOR}</p>
+      <EstadoVacio titulo={AVISO_CONSULTOR} icono="usuario">
+        <button class="control-vista" onclick={() => irSeccion('ajustes')}>Abrir Ajustes</button>
+      </EstadoVacio>
     {:else}
       <div class="sesion-cab">
         <div>
@@ -72,9 +74,7 @@
         </button>
       </div>
 
-      <p class="trab-guia">
-        Escanea este código con la cámara del iPhone o desde «Soy FDE · Entrar con QR» en Quimera móvil. Sin contraseñas en el celular.
-      </p>
+      <p class="trab-guia">Escanea el código con Quimera móvil o con la cámara del iPhone.</p>
 
       {#if authFde.error}
         <p class="err" role="alert">{authFde.error}</p>
@@ -124,11 +124,8 @@
     {/if}
   </Tarjeta>
 
-  {#if authFde.usuario}
+  {#if authFde.dispositivosReales.length}
     <Tarjeta titulo="Dispositivos vinculados">
-      {#if authFde.dispositivosReales.length === 0}
-        <p class="vacio-eq">Aún no hay celulares vinculados a tu cuenta.</p>
-      {:else}
         <ul class="equipos">
           {#each authFde.dispositivosReales as d (d.id)}
             <li class="equipo">
@@ -147,10 +144,13 @@
             </li>
           {/each}
         </ul>
-      {/if}
     </Tarjeta>
   {/if}
 
+  <ComoFunciona>
+    <p>El código es temporal y de un solo uso. El teléfono aparece en Dispositivos cuando se completa el vínculo.</p>
+    {#if !authFde.configurado}<p>La app requiere la URL y la clave pública de Supabase para iniciar sesión y generar el QR.</p>{/if}
+  </ComoFunciona>
   <div class="trab-priv-linea">
     <span class="trab-priv-txt">
       <Icono nombre="candado" />
@@ -192,7 +192,6 @@
   .exito h3 { margin: 0; font-size: 1.25rem; }
   .exito p { margin: 0; color: var(--txt2); font-size: 0.875rem; }
 
-  .vacio-eq { margin: 0; font-size: 0.84375rem; color: var(--txt2); }
   .equipos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .equipo {
     display: flex; align-items: center; gap: 10px; padding: 10px 12px;

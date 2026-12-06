@@ -1,9 +1,11 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import MenuBiblioteca from './MenuBiblioteca.svelte';
   import { untrack } from 'svelte';
-  import { plegable } from '$lib/ui/transicion';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
   import { formatearBytes } from './catalogoModelo';
   import { servicioInstalacion } from './instalacionServicio';
@@ -58,14 +60,13 @@
 </script>
 
 {#if visible}
-  <section class="locales" aria-labelledby="titulo-skills-locales" aria-busy={cargando}>
-    <header class="encabezado">
-      <div>
-        <h3 id="titulo-skills-locales">Skills detectadas en este equipo</h3>
-        {#if actual}
-          <p class="nota" role="status">{actual.skills.length} detectadas · {actual.activas.length} activas en este proyecto</p>
-        {/if}
-      </div>
+  <PaginaHerramienta cabeceraLocal titulo="Skills locales" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Detectadas" valor={actual?.skills.length} />
+      <TarjetaMetrica etiqueta="Activas en el proyecto" valor={proyectoId ? actual?.activas.length : null} />
+      <TarjetaMetrica etiqueta="Problemas de lectura" valor={actual?.problemas.length} />
+    {/snippet}
+  <section class="locales" aria-label="Skills detectadas en este equipo" aria-busy={cargando}>
       {#if enTauri}
         <div class="acciones">
           <button class="b chico" type="button" disabled={cargando} onclick={() => cargar(proyectoId, repo)}>Volver a buscar</button>
@@ -73,12 +74,11 @@
             onclick={() => { confirmarTodas = true; }}>Activar todas</button>
         </div>
       {/if}
-    </header>
     {#if !enTauri}
       <Tarjeta><EstadoVacio icono="panel" titulo="Detección disponible en Quimera de escritorio" /></Tarjeta>
     {:else}
       {#if actual}
-        <p class="nota">Las skills activadas se entregan solo al implementador de {actual.agentes.join(', ')}. Quimera usa una copia verificada del contenido que activaste.</p>
+        <ComoFunciona><p>Las skills activadas se entregan solo al implementador de {actual.agentes.join(', ')}. Quimera usa una copia verificada del contenido que activaste.</p></ComoFunciona>
       {/if}
       {#if !proyectoId}
         <p class="nota">Selecciona un proyecto para activar las skills que quieras usar.</p>
@@ -99,6 +99,7 @@
           <button class="control-vista" disabled={cargando} onclick={() => cargar(proyectoId, repo)}>Volver a buscar</button>
         </EstadoVacio></Tarjeta>
       {:else if filas.length}
+        <Tarjeta titulo="Inventario del equipo">
         <ul class="lista-inventario">
           {#each filas as { name, skill, activa } (name)}
             <li>
@@ -133,25 +134,25 @@
             </li>
           {/each}
         </ul>
+        </Tarjeta>
       {/if}
       {#if actual?.problemas.length}
-        <details use:plegable>
-          <summary>Problemas de lectura ({actual.problemas.length})</summary>
+        <ComoFunciona>
+          <strong>Problemas de lectura ({actual.problemas.length})</strong>
           <ul>{#each actual.problemas as problema}<li class="nota">{problema}</li>{/each}</ul>
-        </details>
+        </ComoFunciona>
       {/if}
     {/if}
   </section>
+  </PaginaHerramienta>
 {/if}
 
 <style>
   .locales { display: grid; gap: 0.75rem; min-width: 0; }
-  .encabezado, .acciones, .lista-inventario > li {
+  .acciones, .lista-inventario > li {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem;
   }
-  h3, p { margin: 0; overflow-wrap: anywhere; }
   .titulo-local { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
   .datos { display: grid; gap: 0.2rem; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
   label { display: flex; align-items: center; gap: 0.45rem; font-size: var(--f-sec); color: var(--txt2); }
-  summary { cursor: pointer; }
 </style>

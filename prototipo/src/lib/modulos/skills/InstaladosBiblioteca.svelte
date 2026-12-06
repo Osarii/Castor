@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { contarValoresDistintos } from '$lib/ui/pagina/metricasHerramientasModelo';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import MenuBiblioteca from './MenuBiblioteca.svelte';
@@ -157,6 +161,12 @@
     (respuesta?.elementos ?? []).map(el => `${el.id}:${el.sha256Total}`).join('|'),
   );
 </script>
+<PaginaHerramienta cabeceraLocal titulo="Instaladas" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Instaladas" valor={respuesta?.total} />
+      <TarjetaMetrica etiqueta="Tipos instalados" valor={respuesta ? contarValoresDistintos(respuesta.elementos.map(e => e.tipo)) : null} />
+      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? filtrados.length : null} />
+    {/snippet}
 <section class="instalados" aria-label="Mis instalados por proyecto">
   {#if !proyecto}
     <Tarjeta><EstadoVacio icono="maletin" titulo="Selecciona o crea un proyecto"
@@ -169,16 +179,19 @@
         <p>
           Instalados en <strong>{proyecto.nombre}</strong>
           {#if respuesta}
-            · <span class="mono">{respuesta.ubicacion}</span>
+            · {respuesta.total} elementos
           {/if}
         </p>
-        <p class="nota">{NOTA_ALMACENAMIENTO_QUIMERA}</p>
       </div>
       <button type="button" class="b chico" disabled={cargando} onclick={alRecargar}>
         <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
         Actualizar lista
       </button>
     </div>
+    <ComoFunciona>
+      <p>{NOTA_ALMACENAMIENTO_QUIMERA}</p>
+      {#if respuesta}<p class="mono">{respuesta.ubicacion}</p>{/if}
+    </ComoFunciona>
     <UsoAgentesBiblioteca proyectoId={proyecto.id} {firmaInstalados} />
     <div class="barra-filtros">
       <nav class="tipos" aria-label="Filtrar instalados por tipo">
@@ -250,6 +263,7 @@
               <button class="control-vista" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</button>
             </EstadoVacio></Tarjeta>
           {:else}
+            <Tarjeta titulo="Inventario">
             <ul class="lista-inventario" bind:this={listaElementos} use:navegarFilas={'button.item-principal'}>
               {#each filtrados as el (el.id)}
                 {@const seg = insigniaSeguridad(el.skillspector)}
@@ -329,6 +343,7 @@
                 </li>
               {/each}
             </ul>
+            </Tarjeta>
           {/if}
         </div>
         {#if seleccionId !== null}
@@ -354,6 +369,7 @@
     {/if}
   {/if}
 </section>
+</PaginaHerramienta>
 <style>
   .instalados { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }

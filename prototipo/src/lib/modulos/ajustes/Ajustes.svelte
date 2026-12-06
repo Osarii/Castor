@@ -1,12 +1,18 @@
 <script lang="ts">
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import FilaAjuste from './FilaAjuste.svelte';
   import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
-  import PortadaApp from '$lib/ui/PortadaApp.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import { authFde } from '$lib/estado/authEscritorio.svelte';
+  import { accesibilidad } from '$lib/estado/accesibilidad.svelte';
   import { alternarMovimiento, duraciones } from '$lib/ui/movimiento';
-  import { buscarAjustes, type CategoriaAjustes } from './ajustesVistaModelo';
+  import { buscarAjustes, categoriasAjustes, type CategoriaAjustes } from './ajustesVistaModelo';
   import AjustePermisos from '$lib/modulos/permisos/AjustePermisos.svelte';
   import Accesibilidad from './Accesibilidad.svelte';
   import Correo from './Correo.svelte';
@@ -68,88 +74,121 @@
 </script>
 
 <section class="ajustes panel-aplicacion vista-escritorio" aria-label="Ajustes">
-  <BarraHerramientas titulo="Ajustes">
+  <PaginaHerramienta titulo="Ajustes" soloBarra>
+    {#snippet controles()}
     <label class="buscar">
       <Icono nombre="buscar" />
       <input type="search" aria-label="Buscar ajustes" placeholder="Buscar ajustes" bind:value={consulta}
         oninput={e => { teclado = true; if (e.currentTarget.value.trim()) seleccion = buscarAjustes(e.currentTarget.value)[0]?.id ?? 'cuenta'; }}
         onkeydown={e => { if (e.key === 'Escape' && consulta) { e.stopPropagation(); consulta = ''; } }} />
     </label>
-  </BarraHerramientas>
+    {/snippet}
+  </PaginaHerramienta>
   <PestanasSeccion etiqueta="Categorías de ajustes" activa={seleccion === 'portada' ? 'portada' : activa?.id ?? ''}
     seleccionar={(id, e) => { teclado = e.detail === 0; seleccion = id as typeof seleccion; if (id === 'portada') consulta = ''; }}
     secciones={[{ filas: [{ id: 'portada', titulo: 'Portada', icono: 'mosaico' }] }, { titulo: 'Preferencias', filas: categorias }]}>
     {#if seleccion === 'portada'}
-      <PortadaApp titulo="Portada de ajustes"
-        aviso={errorLectura ? { titulo: errorLectura, error: true, accion: 'Reintentar', abrir: cargar }
-          : avisos && permitidos === false ? { titulo: 'Los avisos requieren permiso del sistema', accion: 'Solicitar permiso',
-            abrir: async () => { permitidos = await pedirPermisoAvisos(); } } : undefined}
-        metricas={[
-          ...(concurrencia === undefined ? [] : [{ etiqueta: 'Fases simultáneas', valor: concurrencia }]),
-          { etiqueta: 'Avisos', valor: avisos ? 'Activados' : 'Desactivados' },
-        ]} />
+      <PaginaHerramienta expandir ocupado={cargando}>
+        {#snippet tarjetaEstado()}
+          {#if errorLectura}
+            <TarjetaEstado nombre="Ajustes de ejecución sin actualizar" activo={false} detalle={errorLectura}>
+              {#snippet accion()}<button class="control-vista" onclick={cargar}>Reintentar</button>{/snippet}
+            </TarjetaEstado>
+          {:else if avisos && permitidos === false}
+            <TarjetaEstado nombre="Avisos del sistema" activo={false} detalle="El sistema aún no ha concedido permiso.">
+              {#snippet accion()}<button class="control-vista" onclick={async () => { permitidos = await pedirPermisoAvisos(); }}>Solicitar permiso</button>{/snippet}
+            </TarjetaEstado>
+          {/if}
+        {/snippet}
+        {#snippet metricas()}
+          <TarjetaMetrica etiqueta="Fases simultáneas" valor={concurrencia} />
+          <TarjetaMetrica etiqueta="Avisos" valor={cargando ? null : avisos ? 'Activados' : 'Desactivados'} />
+          <TarjetaMetrica etiqueta="Tamaño del texto" valor={accesibilidad.texto + ' %'} />
+        {/snippet}
+        <Tarjeta titulo="Preferencias">
+          {#each categoriasAjustes as categoria (categoria.id)}
+            <FilaAjuste titulo={categoria.titulo}>
+              {#snippet control(id)}<button {id} class="control-vista" onclick={e => { teclado = e.detail === 0; seleccion = categoria.id; }}>Abrir</button>{/snippet}
+            </FilaAjuste>
+          {/each}
+        </Tarjeta>
+      </PaginaHerramienta>
     {:else}
-    <div class="inspector-escritorio">
       {#if activa}
         {#key activa.id}
           <div class="categoria" in:alternarMovimiento={inspector}>
-            <header><Icono nombre={activa.icono} /><h3>{activa.titulo}</h3></header>
+            <PaginaHerramienta cabeceraLocal titulo={activa.titulo} ocupado={cargando || guardando}>
+              {#snippet metricas()}
+                {#if activa.id === 'cuenta'}
+                  <TarjetaMetrica etiqueta="Sesión" valor={authFde.cargando ? null : authFde.usuario?.nombre || 'Sin sesión'} />
+                  <TarjetaMetrica etiqueta="GitHub" valor={authFde.usuario?.github ? '@' + authFde.usuario.github : null} />
+                  <TarjetaMetrica etiqueta="Correo" valor={authFde.usuario?.correoPendiente ? 'Por confirmar' : authFde.usuario?.correo ? 'Vinculado' : 'Sin vincular'} />
+                {:else if activa.id === 'avisos'}
+                  <TarjetaMetrica etiqueta="Avisos" valor={avisos ? 'Activados' : 'Desactivados'} />
+                  <TarjetaMetrica etiqueta="Permiso del sistema" valor={permitidos === null ? null : permitidos ? 'Concedido' : 'Sin permiso'} />
+                {:else if activa.id === 'agentes'}
+                  <TarjetaMetrica etiqueta="Fases simultáneas" valor={concurrencia} />
+                  <TarjetaMetrica etiqueta="Proveedores configurables" valor={3} />
+                {/if}
+              {/snippet}
             {#if activa.id === 'cuenta'}
-              <Correo />
+              <Correo escritorio />
 
             {:else if activa.id === 'accesibilidad'}
               <Accesibilidad />
             {:else if activa.id === 'agentes'}
-              <div class="grupo"><AjustePermisos /></div>
-              <div class="grupo">
-                <FilaAjuste titulo="Fases simultáneas" descripcion="El límite global de 1 a 4 fases se combina con el máximo de cada objetivo.">
+              <Tarjeta><AjustePermisos /></Tarjeta>
+              <Tarjeta>
+                <FilaAjuste titulo="Fases simultáneas" descripcion="De 1 a 4 fases en ejecución al mismo tiempo.">
                   {#snippet control(id, ayuda)}<input {id} aria-describedby={ayuda} type="number" min="1" max="4" step="1" value={concurrencia} disabled={cargando || guardando || !!errorLectura} onchange={cambiarConcurrencia} />{/snippet}
                 </FilaAjuste>
                 {#if cargando}<CargaEscritorio mensaje="Leyendo la configuración de ejecución…" />{/if}
                 {#if errorLectura}<p class="estado-escritorio" role="alert">{errorLectura} <button class="control-vista" onclick={cargar}>Reintentar</button></p>{/if}
                 {#if errorAjuste}<p class="estado-escritorio" role="alert">No se pudo guardar el ajuste. {errorAjuste}</p>{/if}
-              </div>
-              <CuentasCodex />
-              <CuentasCodex servicio={cuentasClaude} proveedor="claude" titulo="Cuentas de Claude" limitacion={macOS ? 'Para ejecutar Claude de forma aislada, crea un token con claude setup-token y guárdalo en la carpeta de tu cuenta con scripts/guardar-token-claude.sh. El llavero está bloqueado.' : undefined} />
-              <CuentasCodex servicio={cuentasAgy} proveedor="agy" titulo="Cuentas de Gravity" limitacion="Las cuentas pueden compartir la misma sesión." />
+              </Tarjeta>
+              <ComoFunciona><p>El límite global se combina con el máximo de cada objetivo. Las cuentas se configuran por proveedor.</p></ComoFunciona>
+              <Tarjeta><CuentasCodex /></Tarjeta>
+              <Tarjeta><CuentasCodex servicio={cuentasClaude} proveedor="claude" titulo="Cuentas de Claude" limitacion={macOS ? 'Para ejecutar Claude de forma aislada, crea un token con claude setup-token y guárdalo en la carpeta de tu cuenta con scripts/guardar-token-claude.sh. El llavero está bloqueado.' : undefined} /></Tarjeta>
+              <Tarjeta><CuentasCodex servicio={cuentasAgy} proveedor="agy" titulo="Cuentas de Gravity" limitacion="Las cuentas pueden compartir la misma sesión." /></Tarjeta>
             {:else if activa.id === 'avisos'}
-              <div class="grupo">
+              <Tarjeta>
                 <FilaAjuste titulo="Mostrar avisos" descripcion="Avisa cuando una fase o un objetivo termine o necesite atención.">
                   {#snippet control(id, ayuda)}<input {id} aria-describedby={ayuda} type="checkbox" role="switch" checked={avisos} onchange={cambiarAvisos} />{/snippet}
                 </FilaAjuste>
                 {#if cargando}<p class="estado-escritorio" role="status">Comprobando permiso del sistema…</p>
                 {:else if permitidos === false}<p class="estado-escritorio">El sistema no ha concedido permiso para avisos. Puedes habilitarlo en los ajustes del sistema.</p>
                 {:else if permitidos === null}<p class="estado-escritorio" role="alert">No se pudo comprobar el permiso del sistema. <button class="control-vista" onclick={cargar}>Reintentar</button></p>{/if}
-              </div>
+              </Tarjeta>
             {:else if activa.id === 'consumo'}
-              <button class="control-vista" onclick={() => irSeccion('consumo')}>Ver consumo</button>
+              <Tarjeta titulo="Uso de agentes">
+                <FilaAjuste titulo="Recibos y costos" descripcion="Consulta las llamadas registradas y los tokens informados por cada proveedor.">
+                  {#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} class="control-vista" onclick={() => irSeccion('consumo')}>Ver consumo</button>{/snippet}
+                </FilaAjuste>
+              </Tarjeta>
             {:else if activa.id === 'integraciones'}
-              <div class="grupo"><IntegracionesPanel /></div>
+              <IntegracionesPanel />
             {:else if activa.id === 'estilo'}
-              <div class="grupo"><PreferenciasUiNuevo /></div>
+              <PreferenciasUiNuevo />
             {/if}
+            </PaginaHerramienta>
           </div>
         {/key}
       {:else}
-        <p class="estado-escritorio" role="status">No hay ajustes que coincidan con «{consulta}».</p>
-        <button class="control-vista" onclick={() => { teclado = true; consulta = ''; }}>Limpiar búsqueda</button>
+        <PaginaHerramienta><Tarjeta><EstadoVacio icono="buscar" titulo="Sin ajustes que coincidan" detalle={consulta}>
+          <button class="control-vista" onclick={() => { teclado = true; consulta = ''; }}>Limpiar búsqueda</button>
+        </EstadoVacio></Tarjeta></PaginaHerramienta>
       {/if}
-    </div>
     {/if}
   </PestanasSeccion>
 </section>
 
 <style>
-  .buscar { display:flex; align-items:center; min-width:0; gap:6px; border:1px solid var(--linea2); border-radius:var(--r-control); margin:0 0 8px; padding:0 6px; background:var(--campo); color:var(--txt2); }
+  .buscar { display:flex; align-items:center; min-width:0; gap:6px; border:1px solid var(--linea2); border-radius:var(--r-control); padding:0 6px; background:var(--campo); color:var(--txt2); }
   .buscar:focus-within { outline:2px solid var(--focus-line); }
   .buscar input { flex:1; min-width:0; height:30px; border:0; background:transparent; color:var(--txt); font:inherit; padding:0; outline:none; }
   .buscar :global(svg) { width:13px; height:13px; flex:none; }
-  .categoria { display:grid; align-content:start; gap:10px; min-width:0; }
-  .categoria > header { display:flex; align-items:center; gap:8px; }
-  .categoria h3 { margin:0; font-size:1rem; }
-  .categoria > header :global(svg) { color:var(--pri-t); }
-  .grupo { border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--panel-2); min-width:0; }
-  .grupo > :global(.fila-ajuste + .fila-ajuste) { border-top:1px solid var(--linea); }
-  .grupo input[type="number"] { border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt); padding:5px 7px; width:66px; }
-  .grupo input[type="checkbox"] { width:17px; height:17px; accent-color:var(--pri); }
+  .categoria { display:block; flex:1; min-height:0; min-width:0; overflow:auto; }
+  .ajustes :global(.fila-ajuste + .fila-ajuste) { border-top:1px solid var(--linea); }
+  .ajustes input[type="number"] { border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt); padding:5px 7px; width:66px; }
+  .ajustes input[type="checkbox"] { width:17px; height:17px; accent-color:var(--pri); }
 </style>

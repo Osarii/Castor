@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { copiarNotas, exportarNotas } from './servicio';
   import { leerVersiones, guardarVersion, eliminarVersion, conHistorialExclusivo } from './notasVersiones';
   import { seleccionarVersion, type HistorialNotas } from './modelo';
   import { plegable } from '$lib/ui/transicion';
 
-  let { contenido }: { contenido: string } = $props();
-  let historial = $state.raw<HistorialNotas>({ versiones: [], error: '' });
+  let { contenido, historial = $bindable() }: { contenido: string; historial: HistorialNotas } = $props();
   let seleccionId = $state('');
   let confirmarEliminacion = $state(false);
   let copiandoVersion = $state(false);
@@ -16,7 +14,6 @@
   let botonEliminar = $state<HTMLButtonElement>();
   const seleccion = $derived(seleccionarVersion(historial, seleccionId));
   const numero = $derived(historial.versiones.findIndex(version => version.id === seleccionId) + 1);
-  onMount(() => { historial = leerVersiones(); });
   function limpiarAvisoVersion() { avisoVersion = ''; errorVersion = ''; }
   async function guardarRevision() {
     limpiarAvisoVersion();
@@ -65,10 +62,9 @@
   }
 </script>
 
-<details class="versiones" use:plegable>
+<details use:plegable>
   <summary class="control-vista">Versiones locales <span data-chevron aria-hidden="true">›</span></summary>
   <div class="historial">
-    <p>Guardado manual. Hasta 10 versiones, 64 KiB por versión y 256 KiB en total (UTF-8).</p>
     <div class="acciones">
       <button class="control-vista" type="button" onclick={() => { historial = leerVersiones(); seleccionId = ''; confirmarEliminacion = false; limpiarAvisoVersion(); }}>Recargar versiones</button>
       <button class="control-vista" type="button" disabled={!!historial.error || contenido.length === 0} onclick={guardarRevision}>Guardar versión</button>
@@ -109,7 +105,6 @@
 </details>
 
 <style>
-  .versiones { border-top:1px solid var(--linea); padding-top:6px; }
   .historial,.confirmacion { display:grid; gap:8px; padding-block:8px; }
   .acciones { display:flex; flex-wrap:wrap; gap:6px; }
   p { margin:0; color:var(--txt2); }

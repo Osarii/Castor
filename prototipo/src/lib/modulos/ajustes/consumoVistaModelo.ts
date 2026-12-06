@@ -38,6 +38,7 @@ export function resumirConsumo(filas: FilaConsumo[], precios: Precios) {
   });
   return {
     llamadas: recibos.length,
+    proveedores: agentes.filter(grupo => grupo.clave !== 'sin proveedor').length,
     total,
     tokens: tokens(total),
     costo: costoEstimado(recibos, precios),

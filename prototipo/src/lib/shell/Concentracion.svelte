@@ -6,10 +6,13 @@
 </script>
 
 <script lang="ts">
-  import { numeroCR } from '$lib/shell/navegacionModelo';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import { minutosDeConcentracion } from './concentracionPaginaModelo';
   import { onMount } from 'svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import Confirmacion, { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
@@ -73,31 +76,41 @@
 </script>
 
 <section class="panel-aplicacion vista-escritorio" aria-label="Concentración">
-  <BarraHerramientas titulo="Concentración" subtitulo={`Concentración · ${numeroCR.format(historial.length)} sesiones completadas`}>
+  <PaginaHerramienta titulo="Concentración" soloBarra>
+    {#snippet controles()}
     <label class="duracion">Duración <select class="control-vista" disabled={sesion.estado === 'activa'} value={sesion.minutos}
       onchange={e => sesion = prepararSesion(Number(e.currentTarget.value) as MinutosSesion)}>
       {#each duracionesSesion as duracion (duracion)}<option value={duracion}>{duracion} min</option>{/each}
     </select></label>
     <button class="control-vista" disabled={sesion.estado === 'lista'} onclick={() => { actualizar(); sesion = prepararSesion(sesion.minutos); }}>Reiniciar</button>
     <button class="control-vista primaria-vista" use:relleno onclick={alternar}><EtiquetaRodante>{acciones[sesion.estado]}</EtiquetaRodante></button>
-  </BarraHerramientas>
+    {/snippet}
+  </PaginaHerramienta>
 
 
-  <div class="division-escritorio reloj-division" data-momento-contenido>
+  <PaginaHerramienta expandir ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Duración elegida" valor={sesion.minutos + ' min'} />
+      <TarjetaMetrica etiqueta="Sesiones completadas" valor={cargando || errorLectura ? null : historial.length} />
+      <TarjetaMetrica etiqueta="Tiempo completado" valor={cargando || errorLectura ? null : minutosDeConcentracion(historial) + ' min'} />
+    {/snippet}
+  <div class="reloj-division">
+    <Tarjeta>
     <div class="inspector-escritorio reloj">
       <div class="indicador" class:activa={sesion.estado === 'activa'}>
         <div class="tiempo" role="timer" aria-label="Tiempo restante">{relojSesion(sesion.restante)}</div>
         <p role="status">{#if sesion.estado === 'terminada' && marca}<Confirmacion {marca} />{:else}<Icono nombre={sesion.estado === 'terminada' ? 'hecho' : 'reloj'} />{/if}{textos[sesion.estado]}</p>
       </div>
     </div>
-    <aside class="lateral-escritorio historial" aria-label="Sesiones anteriores">
+    </Tarjeta>
+    <Tarjeta titulo="Historial local">
       {#if cargando}<CargaEscritorio mensaje="Cargando sesiones…" />{/if}
       {#if errorLectura || errorGuardado}
         <EstadoVacio tipo="error" titulo={errorLectura ? 'No se pudo leer el historial local' : 'Hay sesiones pendientes de guardar'}>
           <button class="control-vista" onclick={errorLectura ? cargarHistorial : guardarHistorial}>Reintentar</button>
         </EstadoVacio>
       {/if}
-      {#if !cargando && !errorLectura}
+      {#if !cargando && !errorLectura && historial.length}
         <GrupoFilas titulo="Sesiones completadas" cantidad={historial.length}>
           <ul>
             {#each historial as registro}
@@ -105,15 +118,20 @@
             {/each}
           </ul>
         </GrupoFilas>
+      {:else if !cargando && !errorLectura && !errorGuardado}
+        <EstadoVacio icono="reloj" titulo="Todavía no hay sesiones completadas">
+          <button class="control-vista" disabled={sesion.estado === 'activa'} onclick={alternar}>{acciones[sesion.estado]}</button>
+        </EstadoVacio>
       {/if}
-    </aside>
+    </Tarjeta>
   </div>
+  <ComoFunciona><p>El reloj sigue activo al cambiar de sección. Las sesiones completadas se guardan en este equipo.</p></ComoFunciona>
+  </PaginaHerramienta>
 </section>
 
 <style>
   .duracion { display:flex; align-items:center; gap:6px; color:var(--txt2); }
-  .reloj-division { grid-template-columns:minmax(0,1.1fr) minmax(165px,.8fr); }
-  .historial { border-inline-end:0; border-inline-start:1px solid var(--linea); }
+  .reloj-division { display:grid; gap:14px; align-items:start; grid-template-columns:minmax(0,1.1fr) minmax(165px,.8fr); }
   .reloj { display:grid; align-items:center; justify-items:center; }
   .indicador { display:grid; justify-items:center; gap:8px; padding:10px; }
   .tiempo { font:600 clamp(2rem,10cqi,5rem)/1 var(--mono); font-variant-numeric:tabular-nums; letter-spacing:-.05em; }
@@ -124,6 +142,5 @@
   li span { white-space:nowrap; font-variant-numeric:tabular-nums; }
   @container aplicacion (max-width:430px) {
     .reloj-division { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(5rem,1fr) minmax(0,1fr); }
-    .historial { max-height:none; border-inline-start:0; border-bottom:0; border-top:1px solid var(--linea); }
   }
 </style>

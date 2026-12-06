@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { onMount } from 'svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
@@ -225,13 +228,16 @@
   });
 </script>
 
+<PaginaHerramienta cabeceraLocal titulo="Catálogo" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Elementos" valor={respuesta?.totalCatalogo} />
+      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? itemsFiltrados.length : null} />
+      <TarjetaMetrica etiqueta="Categorías" valor={respuesta?.categorias.length} />
+    {/snippet}
 <section class="catalogo" aria-label="Catálogo completo de la biblioteca">
   <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
-      <p>
-        Fuente: <strong>aitmpl.com</strong> (<span class="mono">davila7/claude-code-templates</span>, MIT).
-        Las descargas reflejan solo instalaciones de este catálogo.
-      </p>
+      <p><strong>{respuesta?.fuente || "Catálogo de componentes"}</strong></p>
       {#if respuesta}
         <p class="nota">
           {respuesta.desdeCache ? 'Caché local' : 'Catálogo actualizado'} ·
@@ -246,6 +252,7 @@
     </button>
   </div>
 
+  <ComoFunciona><p>Los datos provienen de aitmpl.com. Las descargas corresponden a las instalaciones registradas por ese catálogo.</p></ComoFunciona>
   {#if respuesta?.aviso}
     <div class="banda aviso" role="status">
       <Icono nombre="alerta" />
@@ -480,6 +487,7 @@
     </div>
   {/if}
 </section>
+</PaginaHerramienta>
 
 <style>
   .catalogo { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import InspectorBiblioteca from './InspectorBiblioteca.svelte';
@@ -166,10 +169,6 @@
       agrupadas.oficiales.length > 0 &&
       agrupadas.comunidad.length > 0,
   );
-  const resumenExtra = $derived.by(() => {
-    if (!respuesta) return '';
-    return `${respuesta.totalEmpresas.toLocaleString('es-CR')} empresas (${respuesta.totalOficiales.toLocaleString('es-CR')} con oficiales · ${respuesta.totalComunidad.toLocaleString('es-CR')} con comunidad; pueden coincidir)`;
-  });
   const falloSinRed = $derived(error !== '' && esErrorSinConexion(error, sinConexion));
 
   onMount(() => {
@@ -207,17 +206,23 @@
   </ul>
 {/snippet}
 
+<PaginaHerramienta cabeceraLocal titulo="Por empresa" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Empresas" valor={respuesta?.totalEmpresas} />
+      <TarjetaMetrica etiqueta="Con colección oficial" valor={respuesta?.totalOficiales} />
+      <TarjetaMetrica etiqueta="Con colección comunitaria" valor={respuesta?.totalComunidad} />
+      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? filtradas.length : null} />
+    {/snippet}
 <section class="empresas" aria-label="Colecciones por empresa">
   <BannerFuenteRankings
     {metadatos}
-    {resumenExtra}
     aviso={respuesta?.aviso ?? ''}
     {cargando}
     {sinConexion}
     etiquetaActualizar="Actualizar empresas"
     alActualizar={() => cargarEmpresas(true)}
   />
-
+  <ComoFunciona><p>Las colecciones oficiales y comunitarias pueden pertenecer a una misma empresa.</p></ComoFunciona>
   <nav class="origenes" aria-label="Filtrar empresas por origen">
     {#each filtrosOrigenEmpresa as filtro (filtro.id)}
       {@const total = cuentaOrigen(filtro.id)}
@@ -234,7 +239,6 @@
       </button>
     {/each}
   </nav>
-
   <div class="controles">
     <div class="campo">
       <label for="busqueda-empresas">Buscar empresa</label>
@@ -254,7 +258,6 @@
         {/if}
       </div>
     </div>
-
     <div class="campo">
       <label for="orden-empresas">Ordenar por</label>
       <select id="orden-empresas" bind:value={orden} disabled={!respuesta}>
@@ -264,7 +267,6 @@
       </select>
     </div>
   </div>
-
   {#if error && !respuesta}
     {#if falloSinRed}
       <div class="vacio tarjeta vacio-alerta" role="alert">
@@ -299,7 +301,6 @@
       <button type="button" class="b chico" onclick={() => cargarEmpresas(true)}>Reintentar</button>
     </div>
   {/if}
-
   {#if cargando && !respuesta}
     <div class="esqueleto esqueleto-tarjetas" role="status" aria-label="Cargando empresas">
       <i></i><i></i><i></i><i></i>
@@ -389,6 +390,7 @@
     </div>
   {/if}
 </section>
+</PaginaHerramienta>
 
 <style>
   .empresas { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); } h3, p { margin: 0; } .origenes { display: flex; flex-wrap: wrap; gap: 0.4rem; } .controles { display: grid; grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr); gap: 0.65rem; align-items: end; } .controles select { height: 36px; width: 100%; } .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; } .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; } .columna-lista { display: grid; gap: 1rem; min-width: 0; } .grupo-empresas { display: grid; gap: 0.55rem; min-width: 0; } .grupo-cabecera { display: flex; align-items: center; gap: 0.5rem; } .grupo-cabecera h3 { font-size: var(--f-vista); font-weight: 650; } .panel-elemento { display: grid; gap: 0.5rem; min-width: 0; }

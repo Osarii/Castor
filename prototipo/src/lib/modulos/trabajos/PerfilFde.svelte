@@ -34,8 +34,9 @@
       <p class="trab-guia">Sin calificaciones todavía.</p>
     {/if}
 
+  </Tarjeta>
+  <Tarjeta titulo="Trabajos recientes">
     <div class="recientes">
-      <p class="mono">Trabajos recientes</p>
       {#if perfil.recientes.length === 0}
         <p class="trab-guia" style="margin-top:6px">Aún no hay trabajos cerrados.</p>
       {:else}
@@ -50,6 +51,8 @@
       {/if}
     </div>
 
+  </Tarjeta>
+  <Tarjeta titulo="Acciones de tu cuenta">
     <div class="atajos-perfil">
       <button type="button" class="trab-sec" onclick={() => irVistaTrabajos('vincular')}>
         <Icono nombre="qr" />Vincular mi celular
