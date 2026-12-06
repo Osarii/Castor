@@ -20,6 +20,7 @@
     alSeleccionarProyecto: (id: string) => void;
     children: Snippet;
   } = $props();
+  const panel = $props.id();
 
   const secciones: { id: SeccionPanel; nombre: string; icono: NombreIcono }[] = [
     { id: 'portada', nombre: 'Portada', icono: 'mosaico' },
@@ -45,10 +46,11 @@
     <span class="nota">Sin proyecto para instalar</span>
   {/if}
 </BarraHerramientas>
-<BarraPestanas etiqueta="Secciones de Skills y plugins" activa={seccion} seleccionar={(id, e) => alCambiarSeccion(id as SeccionPanel, e)}
+<BarraPestanas etiqueta="Secciones de Skills y plugins" activa={seccion} {panel} seleccionar={(id, e) => alCambiarSeccion(id as SeccionPanel, e)}
   filas={secciones.map(({ id, nombre, icono }) => ({ id, titulo: nombre, icono }))} />
-{#if seccion === 'portada'}<div class="inspector-escritorio biblioteca-contenido portada">{@render avisos()}{@render portada()}</div>{/if}
-  <div class="inspector-escritorio biblioteca-contenido" hidden={seccion === 'portada'}>
+{#if seccion === 'portada'}<div class="inspector-escritorio biblioteca-contenido portada" id={panel} role="tabpanel" aria-labelledby={`${panel}-portada`}>{@render avisos()}{@render portada()}</div>{/if}
+  <div class="inspector-escritorio biblioteca-contenido" id={seccion === 'portada' ? undefined : panel} role="tabpanel"
+    aria-labelledby={seccion === 'portada' ? undefined : `${panel}-${seccion}`} hidden={seccion === 'portada'}>
     {#if seccion !== 'portada'}{@render avisos()}{/if}
     {@render children()}
   </div>

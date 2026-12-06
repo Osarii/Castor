@@ -1,5 +1,6 @@
 <script lang="ts">
   import { regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
+  import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { alternarMovimiento, borde, menu, cancelar, desde, duraciones, relleno } from '$lib/ui/movimiento';
   import { fundidoReducido, sentidoPestana } from '$lib/ui/movimiento/movimientoModelo';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
@@ -60,15 +61,18 @@
   const { origen } = untrack(() => tomarOrigenVista(nav, idTarea ?? idProyecto, !!idTarea));
   const contextoReal = $derived.by(() => { if (!proyecto) return null; const c = chats.contextos[proyecto.id]; return { repo: proyecto.repo || c?.repo || "", base_commit: proyecto.base_commit || c?.base_commit || "", archivos: c?.archivos_codigo ?? [], pruebas: c?.archivos_pruebas ?? [], test_command: c?.test_command || "" }; });
   const git = $derived(gitProyecto[idProyecto]);
+  const repoGit = $derived(contextoReal?.repo);
   const cantidadTareas = $derived(tareasVisibles().filter(t => t.proyecto.id === idProyecto).length);
   $effect(() => {
-    const repo = contextoReal?.repo;
+    const repo = repoGit;
     if (idTarea || !repo || !enTauri()) return;
     let vigente = true;
-    void invoke<NonNullable<typeof git>>('estado_git', { repo })
-      .then(res => { if (vigente) gitProyecto[idProyecto] = res; })
-      .catch(() => { if (vigente) gitProyecto[idProyecto] = null; });
-    return () => { vigente = false; };
+    const cancelarLectura = despuesDePintar(() => {
+      void invoke<NonNullable<typeof git>>('estado_git', { repo })
+        .then(res => { if (vigente) gitProyecto[idProyecto] = res; })
+        .catch(() => { if (vigente) gitProyecto[idProyecto] = null; });
+    });
+    return () => { vigente = false; cancelarLectura(); };
   });
   const tarea = $derived(tareasUI.objetivos.find((o) => o.id === idTarea));
   const decision = $derived(tarea ? decisionTarea(tarea) : null);
@@ -82,6 +86,11 @@
   const ordenPestanas = $derived(idTarea ? pestanasProyecto.map(p => p.id) : ['lienzo', 'codigo']);
   let contenidoPestana = $state<HTMLElement>();
   let cambioPestana = 0;
+  let panelListo = $state<string>();
+  $effect(() => {
+    const id = portadaTarea ? 'portada' : nav.pestana;
+    return despuesDePintar(() => { panelListo = id; });
+  });
   function cambiar(id: typeof nav.pestana, evento?: MouseEvent) {
     portadaTarea = false;
     const direccion = sentidoPestana(ordenPestanas, nav.pestana, id);
@@ -174,7 +183,8 @@
     {#if tarea}<div hidden={nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto" data-momento-contenido>
     <div bind:this={contenidoPestana} class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && (nav.pestana === 'chat' || nav.pestana === 'diff')}>
-    {#if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo código…" />{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} modoInicial={modoCodigo} />{:catch}<EstadoVacio tipo="error" titulo="No se pudo abrir el inspector." />{/await}{/key}
+    {#if panelListo !== nav.pestana}<EstadoVacio tipo="cargando" titulo="Abriendo pestaña…" />
+    {:else if nav.pestana === 'codigo'}{#key proyecto.id}{#await import('../inspector/Inspector.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo código…" />{:then modulo}<modulo.default repo={contextoReal?.repo ?? ''} modoInicial={modoCodigo} />{:catch}<EstadoVacio tipo="error" titulo="No se pudo abrir el inspector." />{/await}{/key}
     {:else if !tarea}{#key proyecto.id}<TableroProyecto {proyecto} repo={contextoReal?.repo ?? ''} {nuevaTarea}
       {avances} />{/key}
     {:else if nav.pestana === 'chat'}<div class="contenido-pestana"><ChatTarea comentariosPasados={comentariosPasados?.tarea === tarea.id ? comentariosPasados?.marca : undefined} /></div>

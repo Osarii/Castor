@@ -439,7 +439,7 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 
 - conservada: `src/lib/ui/movimiento/cifra.ts:` usa un cuadro de pantalla para actualizar el texto de las métricas. La geometría y la opacidad siguen en el compositor.
 
-- conservada: src/lib/ui/movimiento/cuadro.ts: un requestAnimationFrame compartido para agrupar las muestras del arrastre del lienzo y actualizar la tarjeta y los paths existentes.
+- conservada: src/lib/ui/movimiento/cuadro.ts: un requestAnimationFrame compartido para agrupar el arrastre del Lienzo, medir el subrayado de las pestañas y diferir el montaje hasta después del primer cuadro.
 
 - Hoy: acordeones FLIP, segmentos con `progreso` y confirmación de fase con `fotogramas`.
 - Barra lateral: pastilla con FLIP y estiramiento en `movimiento/segmentado.ts`.

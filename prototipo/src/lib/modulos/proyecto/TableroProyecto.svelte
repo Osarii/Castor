@@ -1,3 +1,7 @@
+<script module lang="ts">
+  const paginasPorProyecto = new Map<string, { pagina: number; filtro: FiltroTablero | null }>();
+</script>
+
 <script lang="ts">
   import { a, apertura, aparecer, cancelar, duraciones, progreso, segmentado } from '$lib/ui/movimiento';
   import Confirmacion, { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
@@ -7,7 +11,7 @@
   const { nav, irTarea } = usarNavegacion();
   import { abrirDesdeFila } from './movimientoProyecto';
 
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { tareasVisibles, cargarTareas, tareasUI, abrirPestanaTarea } from '$lib/estado';
   import { type EstadoTarjeta, type PestanaTarea } from '$lib/estado/tareasModelo';
@@ -19,7 +23,7 @@
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import ActividadFila from './ActividadFila.svelte';
-  import { contarTareas, estadosFase, faseViva, filtrarTareas, filtrosTablero, motivoLegible, mostrarCriterio, type FiltroTablero } from './tableroModelo';
+  import { contarTareas, estadosFase, faseViva, filtrarTareas, filtrosTablero, motivoLegible, mostrarCriterio, paginaTablero, type FiltroTablero } from './tableroModelo';
 
   let { proyecto, repo = '', nuevaTarea, avances }: {
     proyecto: Proyecto; repo?: string; nuevaTarea: (criterio?: string) => void;
@@ -37,7 +41,8 @@
   const atencion = $derived(tareas.find(t => t.estado === 'error') ?? tareas.find(t => t.estado === 'necesita'));
   const conteos = $derived(contarTareas(tareas));
   const filtros = Object.keys(filtrosTablero) as FiltroTablero[];
-  let filtro = $state<FiltroTablero | null>(null);
+  const paginaGuardada = untrack(() => paginasPorProyecto.get(proyecto.id));
+  let filtro = $state<FiltroTablero | null>(paginaGuardada?.filtro ?? null);
   let expansionConPuntero = $state(false);
   function rotarFila(nodo: HTMLElement, abierta: boolean) {
     nodo.style.transform = `rotate(${abierta ? 90 : 0}deg)`;
@@ -50,6 +55,9 @@
   }
   let expandida = $state<string | null>(null);
   const filas = $derived(filtrarTareas(tareas, filtro && conteos[filtro] ? filtro : null));
+  let pagina = $state(paginaGuardada?.pagina ?? 0);
+  const { cantidad: cantidadPaginas, actual, filas: filasVisibles } = $derived(paginaTablero(filas, pagina));
+  $effect(() => { paginasPorProyecto.set(proyecto.id, { pagina: actual, filtro }); });
   $effect(() => {
     if (filtro && !conteos[filtro]) filtro = null;
     if (expandida && !filas.some(t => t.id === expandida)) expandida = null;
@@ -190,7 +198,7 @@
       {#each filtros as estado (estado)}
         {#if conteos[estado]}
           <button class="pildora-vista" data-estado={estado} aria-pressed={filtro === estado}
-            onclick={() => (filtro = filtro === estado ? null : estado)}>
+            onclick={() => { filtro = filtro === estado ? null : estado; pagina = 0; }}>
             {conteos[estado]} {filtrosTablero[estado][conteos[estado] === 1 ? 0 : 1]}
           </button>
         {/if}
@@ -211,7 +219,7 @@
       {#if tareas.length}
         <h3 class="etiqueta">Tareas</h3>
         <ul class="tarjeta filas" role="list">
-          {#each filas as t (t.id)}
+          {#each filasVisibles as t (t.id)}
             {@const fases = t.objetivo.tareas}
             {@const viva = faseViva(fases, t.estado)}
             {@const mision = t.estado === 'trabajando' ? fases[viva]?.mision : null}
@@ -316,6 +324,13 @@
             </li>
           {/each}
         </ul>
+        {#if cantidadPaginas > 1}
+          <div class="filtros" role="group" aria-label="Páginas de tareas">
+            <button class="control-vista" disabled={actual === 0} onclick={() => pagina = actual - 1}>Anterior</button>
+            <span role="status">{actual + 1} de {cantidadPaginas}</span>
+            <button class="control-vista" disabled={actual + 1 === cantidadPaginas} onclick={() => pagina = actual + 1}>Siguiente</button>
+          </div>
+        {/if}
       {/if}
     </section>
 

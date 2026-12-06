@@ -102,6 +102,9 @@ export const servicioObjetivos = {
   async listar(): Promise<ObjetivoPersistente[]> {
     return await invocarComando<ObjetivoPersistente[]>('listar', {});
   },
+  listarSiCambio(version: string | null) {
+    return invocarComando<{ version: string; objetivos: ObjetivoPersistente[] | null }>('listar_si_cambio', { version });
+  },
 
   async previsualizar(datos: NuevoObjetivoInput): Promise<VistaPreviaObjetivo> {
     datos = prepararPermisos(datos);

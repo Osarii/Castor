@@ -1,5 +1,6 @@
 import { diferencia, flip } from './flip';
 import { cancelar, fotogramas, llevar, type Movimiento } from './motor';
+import { porCuadro } from './cuadro';
 
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
 
@@ -16,6 +17,15 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
   let puntero: HTMLButtonElement | undefined;
   let movimiento: Movimiento | undefined;
   let pose = '';
+  let animarSubrayado = false;
+  const cuadro = porCuadro(() => {
+    ubicar(elegido(), animarSubrayado);
+    animarSubrayado = false;
+  });
+  const medirSubrayado = (animar = false) => {
+    animarSubrayado = animar;
+    cuadro.pedir();
+  };
   function ubicar(boton: HTMLButtonElement | null, animar = false) {
     if (boton) {
       const marco = nodo.getBoundingClientRect();
@@ -49,15 +59,20 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
     pastilla.hidden = !boton;
     nodo.toggleAttribute('data-pastilla', !!boton);
   }
-  const elegido = () => nodo.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+  const atributo = nodo.getAttribute('role') === 'tablist' ? 'aria-selected' : 'aria-pressed';
+  const elegido = () => nodo.querySelector<HTMLButtonElement>(`button[${atributo}="true"]`);
   const captar = (e: MouseEvent) => {
     const boton = e.target instanceof Element ? e.target.closest('button') : null;
-    puntero = e.detail && boton?.getAttribute('aria-pressed') === 'false' ? boton : undefined;
+    puntero = e.detail && boton?.getAttribute(atributo) === 'false' ? boton : undefined;
     if (puntero && !subrayado) setTimeout(() => { if (puntero === boton) puntero = undefined; }, 0);
   };
   nodo.classList.add('grupo-movimiento');
-  ubicar(elegido());
-  const medir = new ResizeObserver(() => ubicar(elegido()));
+  if (subrayado) medirSubrayado();
+  else ubicar(elegido());
+  const medir = new ResizeObserver(() => {
+    if (subrayado) cuadro.pedir();
+    else ubicar(elegido());
+  });
   medir.observe(nodo);
   if (leer(seleccion).subrayado) for (const boton of nodo.querySelectorAll('button')) medir.observe(boton);
   if (leer(seleccion).lateral) for (const grupo of nodo.children) if (grupo !== pastilla) medir.observe(grupo);
@@ -70,7 +85,7 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
       seleccion = siguiente;
       const boton = elegido();
       const animar = !!boton && puntero === boton && !pastilla.hidden && !movimientoReducido();
-      if (subrayado) ubicar(boton, animar);
+      if (subrayado) medirSubrayado(animar);
       else if (animar) {
         if (leer(siguiente).lateral) {
           const antes = pastilla.getBoundingClientRect();
@@ -88,6 +103,7 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
       puntero = undefined;
     },
     destroy() {
+      cuadro.cancelar();
       movimiento?.matar();
       medir.disconnect();
       nodo.removeEventListener('click', captar, true);

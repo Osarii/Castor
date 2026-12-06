@@ -1,7 +1,7 @@
-use fiber_rs::{objetivos::EstadoTarea, objetivos_store::JsonObjetivosStore};
+use fiber_rs::{objetivos::{EstadoTarea, UsoIntento}, objetivos_store::JsonObjetivosStore};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
@@ -18,6 +18,63 @@ pub struct FilaConsumo {
     en_curso: bool,
     invocaciones: u32,
     recibos: Vec<fiber_rs::evidence::ReciboInvocacion>,
+    proveedores_sin_recibo: BTreeMap<String, u32>,
+}
+
+struct Relacion {
+    objetivo_id: String,
+    titulo: String,
+    fase: String,
+    en_curso: bool,
+    intento: Option<UsoIntento>,
+}
+
+fn proveedor(nombre: &str) -> &str {
+    if nombre == "antigravity" { "agy" } else { nombre }
+}
+
+fn atribuir(
+    invocaciones: u32,
+    recibos: &[fiber_rs::evidence::ReciboInvocacion],
+    intento: Option<&UsoIntento>,
+    actividad: &BTreeMap<String, u64>,
+) -> (u32, BTreeMap<String, u32>) {
+    let mut observadas = actividad.clone();
+    if let Some(uso) = intento.and_then(|i| i.uso_observado.as_ref()) {
+        for (agente, cantidad) in &uso.invocaciones_por_proveedor {
+            let n = observadas.entry(proveedor(agente).to_owned()).or_default();
+            *n = (*n).max(*cantidad);
+        }
+    }
+    let invocaciones = invocaciones.max(observadas.values().copied().fold(0, u64::saturating_add).min(u64::from(u32::MAX)) as u32);
+    let mut faltan = invocaciones.saturating_sub(recibos.len() as u32);
+    for recibo in recibos {
+        if let Some(cantidad) = observadas.get_mut(proveedor(&recibo.agent)) {
+            *cantidad = cantidad.saturating_sub(1);
+        }
+    }
+    let mut atribuidas = BTreeMap::new();
+    for (agente, n) in observadas {
+        let cantidad = n.min(u64::from(faltan)) as u32;
+        if cantidad > 0 {
+            faltan -= cantidad;
+            atribuidas.insert(agente, cantidad);
+        }
+    }
+    // Una reserva no acredita que hubo llamadas. Solo identifica el proveedor cuando
+    // el motor confirma la cantidad y el intento tiene una única atribución posible.
+    if let Some(i) = intento.filter(|_| faltan > 0) {
+        let mut candidatos = i.reservadas_por_proveedor.keys().map(|s| proveedor(s))
+            .chain(std::iter::once(proveedor(&i.agente))).filter(|s| !s.is_empty());
+        if let Some(unico) = candidatos.next().filter(|u| candidatos.all(|p| p == *u)) {
+            if recibos.iter().all(|r| r.agent.is_empty() || proveedor(&r.agent) == unico)
+                && atribuidas.keys().all(|p| p == unico)
+            {
+                *atribuidas.entry(unico.to_owned()).or_default() += faltan;
+            }
+        }
+    }
+    (invocaciones, atribuidas)
 }
 
 #[derive(Serialize)]
@@ -49,6 +106,7 @@ enum EvidenciaCacheada {
         fecha: Option<u64>,
         invocaciones: u32,
         recibos: Vec<fiber_rs::evidence::ReciboInvocacion>,
+        actividad: BTreeMap<String, u64>,
     },
     Ilegible,
 }
@@ -123,12 +181,13 @@ fn leer_evidencia_cacheada(dir: &Path, ruta: &Path, id: &str, meta: &std::fs::Me
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs());
             let mut recibos = ev.receipts;
-            completar_desde_actividad(dir, id, &mut recibos);
+            let actividad = completar_desde_actividad(dir, id, ev.provider_invocations, &mut recibos);
             EvidenciaCacheada::Valida {
                 run_id: ev.run_id,
                 fecha,
                 invocaciones: ev.provider_invocations,
                 recibos,
+                actividad,
             }
         }
         None => EvidenciaCacheada::Ilegible,
@@ -181,7 +240,7 @@ fn leer_directo_cacheado(ruta: &Path, meta: &std::fs::Metadata) -> Option<Regist
     registro
 }
 
-fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, (String, String, String, bool)>, vistos: &mut HashSet<String>, filas: &mut Vec<FilaConsumo>, ilegibles: &mut usize) {
+fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, Relacion>, vistos: &mut HashSet<String>, filas: &mut Vec<FilaConsumo>, ilegibles: &mut usize) {
     let Ok(raiz) = std::fs::canonicalize(dir) else { return };
     let Ok(carpeta) = std::fs::canonicalize(dir.join(origen)) else { return };
     if !carpeta.starts_with(&raiz) { return }
@@ -196,13 +255,14 @@ fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, (String, String, St
         let Ok(meta) = entrada.metadata() else { *ilegibles += 1; continue };
         match leer_evidencia_cacheada(dir, &ruta, id, &meta) {
             EvidenciaCacheada::Ilegible => { *ilegibles += 1; continue }
-            EvidenciaCacheada::Valida { run_id, fecha, invocaciones, recibos } => {
+            EvidenciaCacheada::Valida { run_id, fecha, invocaciones, recibos, actividad } => {
                 if run_id != id || !vistos.insert(id.to_owned()) { continue }
                 let relacion = mapa.get(id);
+                let (invocaciones, proveedores_sin_recibo) = atribuir(invocaciones, &recibos, relacion.and_then(|r| r.intento.as_ref()), &actividad);
                 filas.push(FilaConsumo {
-                    run_id: id.into(), objetivo_id: relacion.map(|r| r.0.clone()),
-                    objetivo_titulo: relacion.map(|r| r.1.clone()), fase: relacion.map(|r| r.2.clone()),
-                    fecha, en_curso: false, invocaciones, recibos,
+                    run_id: id.into(), objetivo_id: relacion.map(|r| r.objetivo_id.clone()),
+                    objetivo_titulo: relacion.map(|r| r.titulo.clone()), fase: relacion.map(|r| r.fase.clone()),
+                    fecha, en_curso: false, invocaciones, recibos, proveedores_sin_recibo,
                 });
             }
         }
@@ -211,14 +271,19 @@ fn leer_dir(dir: &Path, origen: &str, mapa: &HashMap<String, (String, String, St
 
 // Los registros antiguos guardaban stdout por línea y un evento `fin` por invocación.
 // Solo se recupera el uso si agente y rol permiten asociarlo sin ambigüedad al recibo.
-fn completar_desde_actividad(dir: &Path, id: &str, recibos: &mut [fiber_rs::evidence::ReciboInvocacion]) {
-    if recibos.iter().all(|r| r.uso.is_some() && r.fecha_ms.is_some()) { return }
-    let Ok(file) = std::fs::File::open(dir.join("objetivos-actividad").join(format!("{id}.jsonl"))) else { return };
+fn completar_desde_actividad(dir: &Path, id: &str, invocaciones: u32, recibos: &mut [fiber_rs::evidence::ReciboInvocacion]) -> BTreeMap<String, u64> {
+    let mut conteos = BTreeMap::new();
+    let recuperar_uso = recibos.iter().any(|r| r.uso.is_none() || r.fecha_ms.is_none());
+    if !recuperar_uso && invocaciones > 0 && invocaciones as usize <= recibos.len() { return conteos; }
+    if uuid::Uuid::parse_str(id).is_err() { return conteos; }
+    let Ok(file) = std::fs::File::open(dir.join("objetivos-actividad").join(format!("{id}.jsonl"))) else { return conteos };
     let mut pendientes: HashMap<(String, String), String> = HashMap::new();
     let mut indices: HashMap<(String, String), usize> = HashMap::new();
     for linea in BufReader::new(file).lines().map_while(Result::ok) {
         let Ok(paso) = serde_json::from_str::<fiber_rs::actividad_corrida::PasoActividad>(&linea) else { continue };
-        let (Some(agente), Some(rol)) = (paso.agente, paso.rol) else { continue };
+        let Some(agente) = paso.agente.filter(|s| !s.is_empty()) else { continue };
+        if paso.tipo == "fin" { *conteos.entry(proveedor(&agente).to_owned()).or_default() += 1; }
+        let Some(rol) = paso.rol.filter(|_| recuperar_uso) else { continue };
         let clave = (agente, rol);
         if paso.tipo == "salida" {
             if let Some(cuerpo) = paso.cuerpo {
@@ -238,6 +303,7 @@ fn completar_desde_actividad(dir: &Path, id: &str, recibos: &mut [fiber_rs::evid
             *desde += 1;
         }
     }
+    conteos
 }
 
 fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
@@ -250,8 +316,13 @@ fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
     let mut mapa = HashMap::new();
     for objetivo in objetivos {
         for tarea in objetivo.tareas {
-            for id in tarea.historial_misiones.iter().chain(tarea.uso_intentos.iter().map(|u| &u.mision)).chain(tarea.mision.iter()) {
-                mapa.insert(id.clone(), (objetivo.id.clone(), objetivo.titulo.clone(), tarea.entrada.criterio.clone(), tarea.estado == EstadoTarea::EnCurso && tarea.mision.as_ref() == Some(id)));
+            let intentos: HashMap<_, _> = tarea.uso_intentos.into_iter().map(|i| (i.mision.clone(), i)).collect();
+            for id in tarea.historial_misiones.iter().chain(intentos.keys()).chain(tarea.mision.iter()) {
+                mapa.insert(id.clone(), Relacion {
+                    objetivo_id: objetivo.id.clone(), titulo: objetivo.titulo.clone(), fase: tarea.entrada.criterio.clone(),
+                    en_curso: tarea.estado == EstadoTarea::EnCurso && tarea.mision.as_ref() == Some(id),
+                    intento: intentos.get(id).cloned(),
+                });
             }
         }
     }
@@ -269,15 +340,17 @@ fn listar(dir: &Path) -> Result<ListadoConsumo, String> {
                     run_id: entrada.file_name().to_string_lossy().into_owned(), objetivo_id: None,
                     objetivo_titulo: Some(registro.proyecto), fase: Some("Planificación".into()),
                     fecha: registro.recibo.fecha_ms.map(|n| n / 1000), en_curso: false,
-                    invocaciones: 1, recibos: vec![registro.recibo],
+                    invocaciones: 1, recibos: vec![registro.recibo], proveedores_sin_recibo: BTreeMap::new(),
                 }),
                 None => ilegibles += 1,
             }
         }
     }
-    for (id, (objetivo_id, objetivo_titulo, fase, en_curso)) in mapa {
+    for (id, relacion) in mapa {
         if !vistos.contains(&id) {
-            filas.push(FilaConsumo { run_id: id, objetivo_id: Some(objetivo_id), objetivo_titulo: Some(objetivo_titulo), fase: Some(fase), fecha: None, en_curso, invocaciones: 0, recibos: Vec::new() });
+            let actividad = if relacion.en_curso { BTreeMap::new() } else { completar_desde_actividad(dir, &id, 0, &mut []) };
+            let (invocaciones, proveedores_sin_recibo) = atribuir(0, &[], relacion.intento.as_ref(), &actividad);
+            filas.push(FilaConsumo { run_id: id, objetivo_id: Some(relacion.objetivo_id), objetivo_titulo: Some(relacion.titulo), fase: Some(relacion.fase), fecha: None, en_curso: relacion.en_curso, invocaciones, recibos: Vec::new(), proveedores_sin_recibo });
         }
     }
     filas.sort_by_key(|f| std::cmp::Reverse(f.fecha.unwrap_or(0)));
@@ -295,6 +368,22 @@ pub async fn listar_consumo(app: tauri::AppHandle) -> Result<ListadoConsumo, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn atribuye_a_partir_de_observaciones_y_no_convierte_reservas_en_llamadas() {
+        let mut intento = UsoIntento {
+            mision: "mision".into(), agente: "antigravity".into(), reservadas: 3,
+            reservadas_por_proveedor: BTreeMap::from([("agy".into(), 3)]), uso_observado: None,
+        };
+        assert_eq!(atribuir(0, &[], Some(&intento), &BTreeMap::new()), (0, BTreeMap::new()));
+        assert_eq!(atribuir(2, &[], Some(&intento), &BTreeMap::new()), (2, BTreeMap::from([("agy".into(), 2)])));
+        intento.reservadas_por_proveedor.insert("claude".into(), 2);
+        assert_eq!(atribuir(2, &[], Some(&intento), &BTreeMap::new()), (2, BTreeMap::new()));
+        intento.uso_observado = Some(fiber_rs::objetivos::UsoObservado {
+            invocaciones_por_proveedor: BTreeMap::from([("claude".into(), 1)]), duracion_ms: None,
+        });
+        assert_eq!(atribuir(2, &[], Some(&intento), &BTreeMap::from([("claude".into(), 1)])),
+            (2, BTreeMap::from([("claude".into(), 1)])));
+    }
     #[test]
     fn archivos_corruptos_y_enlaces_no_tumban_listado() {
         let dir = std::env::temp_dir().join(format!("consumo-{}", uuid::Uuid::new_v4()));
@@ -332,7 +421,8 @@ mod tests {
             exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None,
             uso: None, modelo: None, fecha_ms: None,
         }];
-        completar_desde_actividad(&dir, &id, &mut recibos);
+        let conteos = completar_desde_actividad(&dir, &id, 1, &mut recibos);
+        assert_eq!(conteos.get("codex"), Some(&1));
         assert_eq!(recibos[0].uso.as_ref().unwrap().entrada, Some(6));
         assert_eq!(recibos[0].fecha_ms, Some(1000));
         let _ = std::fs::remove_dir_all(dir);

@@ -62,7 +62,7 @@
           <IconoIa proveedor={cuenta.proveedor === 'agy' ? 'antigravity-gemini' : cuenta.proveedor} tamano={17} />
           <span class="fila-principal">
             <strong>{cuenta.nombre}</strong>
-            <small>{nombres[cuenta.proveedor]} · {ventana.usado === null ? ventana.motivo : `${numeroCR.format(Math.round(ventana.usado))} % usado`}</small>
+            <small>{nombres[cuenta.proveedor]} · {ventana.tokensLocales !== null ? `${numeroCR.format(ventana.tokensLocales)} tokens locales` : ventana.usado === null ? ventana.motivo : `${numeroCR.format(Math.round(ventana.usado))} % usado`}</small>
           </span>
         </button>
         {#if ventana.usado !== null}
@@ -88,6 +88,7 @@
         <summary>Cómo se leen las cuotas</summary>
         <p>Los perfiles pueden compartir suscripción. La píldora de IA muestra la sesión de la última cuenta consultada por proveedor.</p>
         <p>Codex se consulta a pedido, con un mínimo de cinco minutos entre consultas por perfil. Puede contactar a OpenAI.</p>
+        <p>Claude suma tokens del historial local de cada perfil en las últimas cinco horas y los últimos siete días. El historial local no informa el límite de la suscripción.</p>
         <p>«Recibido» es la hora local de recepción. La lectura se conserva durante esta sesión. La fuente de Codex es el app-server del perfil indicado.</p>
       </details>
     </div>

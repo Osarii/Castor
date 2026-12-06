@@ -1,3 +1,5 @@
+import { recibosParaConteo } from './atribucionConsumoModelo';
+
 export type Metrica = 'entrada' | 'salida' | 'cache_lectura' | 'cache_escritura';
 export const METRICAS: Metrica[] = ['entrada', 'salida', 'cache_lectura', 'cache_escritura'];
 export type Uso = Partial<Record<Metrica, number>> | null;
@@ -5,6 +7,7 @@ export interface Recibo { agent: string; role: string; uso?: Uso; modelo?: strin
 export interface FilaConsumo {
   run_id: string; objetivo_id: string | null; objetivo_titulo: string | null;
   fase: string | null; fecha: number | null; en_curso: boolean; recibos: Recibo[]; invocaciones?: number;
+  proveedores_sin_recibo?: Record<string, number>;
 }
 export interface ListadoConsumo { filas: FilaConsumo[]; ilegibles: number }
 export type Precios = Record<string, Partial<Record<Metrica, number>>>;
@@ -83,9 +86,7 @@ export function proveedor(nombre: string): string { return nombre === 'antigravi
 export function agrupar(filas: FilaConsumo[], tipo: 'proveedor' | 'modelo' | 'dia' | 'objetivo' | 'corrida'): Array<{ clave: string; nombre: string; recibos: Recibo[] }> {
   const grupos = new Map<string, { clave: string; nombre: string; recibos: Recibo[] }>();
   for (const fila of filas) {
-    const faltantes = fila.en_curso ? 0 : Math.max(fila.recibos.length ? 0 : 1, (fila.invocaciones ?? 0) - fila.recibos.length);
-    const recibos: Recibo[] = [...fila.recibos, ...Array.from({ length: faltantes }, () => ({ agent: '', role: '', uso: null }))];
-    for (const recibo of recibos) {
+    for (const recibo of recibosParaConteo(fila)) {
       const clave = tipo === 'proveedor' ? proveedor(recibo.agent || 'sin proveedor')
         : tipo === 'modelo' ? recibo.modelo || 'Modelo sin dato'
         : tipo === 'dia' ? recibo.fecha_ms ? new Date(recibo.fecha_ms).toLocaleDateString('es') : 'Fecha sin dato'

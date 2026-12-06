@@ -72,7 +72,14 @@ pub fn comando(
         };
     }
 
-    if accion == "listar" {
+    if accion == "listar" || accion == "listar_si_cambio" {
+        let version = if accion == "listar_si_cambio" {
+            let version = JsonObjetivosStore::version_solo_lectura(data)?;
+            if datos["version"].as_str() == Some(&version) {
+                return Ok(json!({ "version": version, "objetivos": null }));
+            }
+            Some(version)
+        } else { None };
         let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
         let mut filas = Vec::new();
         for o in objetivos {
@@ -130,7 +137,10 @@ pub fn comando(
                 "revision_plan": o.revision_plan,
             }));
         }
-        return Ok(Value::Array(filas));
+        return Ok(match version {
+            Some(version) => json!({ "version": version, "objetivos": filas }),
+            None => Value::Array(filas),
+        });
     }
 
     if accion == "listar_plantillas" {

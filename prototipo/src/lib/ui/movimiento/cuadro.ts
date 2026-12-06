@@ -15,3 +15,10 @@ export function porCuadro(actualizar: () => void) {
     cancelar,
   };
 }
+
+export function despuesDePintar(accion: () => void) {
+  const segundo = porCuadro(accion);
+  const primero = porCuadro(segundo.pedir);
+  primero.pedir();
+  return () => { primero.cancelar(); segundo.cancelar(); };
+}

@@ -1,19 +1,16 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { desde, duraciones } from '$lib/ui/movimiento';
   import './biblioteca.css';
   import { nav, proyectos } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import CabeceraBiblioteca from './CabeceraBiblioteca.svelte';
-  import CatalogoBiblioteca from './CatalogoBiblioteca.svelte';
-  import EmpresasBiblioteca from './EmpresasBiblioteca.svelte';
-  import ExploradorGithub from './ExploradorGithub.svelte';
   import InstaladosBiblioteca from './InstaladosBiblioteca.svelte';
   import ModalActivarReforzado from './ModalActivarReforzado.svelte';
   import ModalAprobacionInstalacion from './ModalAprobacionInstalacion.svelte';
   import ModalAprobacionReforzada from './ModalAprobacionReforzada.svelte';
   import SkillsLocalesBiblioteca from './SkillsLocalesBiblioteca.svelte';
-  import RankingsBiblioteca from './RankingsBiblioteca.svelte';
   import ReforzadosBiblioteca from './ReforzadosBiblioteca.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
   import type { MapaResumenes } from './gruposModelo';
@@ -34,20 +31,21 @@
   const enTauri = esEntornoTauri();
 
   let seccion = $state<SeccionPanel>('portada');
-  let resumenes = $state<MapaResumenes>(resumenesEnMemoria());
+  let resumenes = $state.raw<MapaResumenes>(resumenesEnMemoria());
   let cuerpoBiblioteca: HTMLElement;
 
-  onMount(() => {
+  $effect(() => {
+    if (!['catalogo', 'rankings', 'empresas'].includes(seccion)) return;
     let activo = true;
-    void cargarResumenes().then(mapa => {
-      if (activo) resumenes = mapa;
+    const cancelar = despuesDePintar(() => {
+      void cargarResumenes().then(mapa => { if (activo) resumenes = mapa; });
     });
-    return () => { activo = false; };
+    return () => { activo = false; cancelar(); };
   });
-  let visitadas = $state<SeccionPanel[]>(['catalogo']);
+  let visitadas = $state<SeccionPanel[]>([]);
   $effect(() => {
     const activa = seccion;
-    untrack(() => { if (!visitadas.includes(activa)) visitadas = [...visitadas, activa]; });
+    return despuesDePintar(() => { if (!visitadas.includes(activa)) visitadas = [...visitadas, activa]; });
   });
   let totalLocales = $state<number>();
   let seleccionManualId = $state<string | null>(null);
@@ -319,18 +317,26 @@
       <SkillsLocalesBiblioteca proyectoId={proyectoActivo?.id ?? null} repo={repoActivo}
         visible={seccion === 'locales'} {enTauri} bind:totalDetectadas={totalLocales} />
 
-      {#if seccion === 'catalogo' || visitadas.includes('catalogo')}
+      {#if seccion !== 'portada' && !visitadas.includes(seccion)}<p role="status" class="estado-escritorio">Abriendo sección…</p>{/if}
+
+      {#if visitadas.includes('catalogo')}
         <div hidden={seccion !== 'catalogo'}>
-          <CatalogoBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+          {#await import('./CatalogoBiblioteca.svelte')}<p role="status">Abriendo catálogo…</p>
+          {:then modulo}<modulo.default alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+          {:catch}<p role="alert">No se pudo abrir el catálogo.</p>{/await}
         </div>
       {/if}
-      {#if seccion === 'rankings' || visitadas.includes('rankings')}
+      {#if visitadas.includes('rankings')}
         <div hidden={seccion !== 'rankings'}>
-          <RankingsBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+          {#await import('./RankingsBiblioteca.svelte')}<p role="status">Abriendo rankings…</p>
+          {:then modulo}<modulo.default alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+          {:catch}<p role="alert">No se pudieron abrir los rankings.</p>{/await}
         </div>
       {/if}
-      {#if seccion === 'empresas'}
-        <EmpresasBiblioteca alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+      {#if seccion === 'empresas' && visitadas.includes('empresas')}
+        {#await import('./EmpresasBiblioteca.svelte')}<p role="status">Abriendo empresas…</p>
+        {:then modulo}<modulo.default alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} {resumenes} />
+        {:catch}<p role="alert">No se pudieron abrir las empresas.</p>{/await}
       {/if}
       {#if seccion === 'instalados' || visitadas.includes('instalados')}
         <div hidden={seccion !== 'instalados'}>
@@ -368,8 +374,10 @@
           />
         </div>
       {/if}
-      {#if seccion === 'github'}
-        <ExploradorGithub />
+      {#if seccion === 'github' && visitadas.includes('github')}
+        {#await import('./ExploradorGithub.svelte')}<p role="status">Abriendo GitHub…</p>
+        {:then modulo}<modulo.default />
+        {:catch}<p role="alert">No se pudo abrir el explorador de GitHub.</p>{/await}
       {/if}
 
     </div>

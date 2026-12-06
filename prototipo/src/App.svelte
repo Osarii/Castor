@@ -18,7 +18,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { reiniciarAvisosRemotos } from '$lib/servicios/avisosRemotos';
-  import { tareasUI } from '$lib/estado/tareas.svelte';
+  import { sondearTareas, tareasUI } from '$lib/estado/tareas.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
@@ -64,7 +64,7 @@
     return () => clearTimeout(espera);
   });
 
-  sondearVisible(cargarTareas, 5000, () => !!authFde.usuario, false);
+  sondearVisible(sondearTareas, 5000, () => !!authFde.usuario, false);
 
   $effect(() => {
     void authFde.usuario?.id;

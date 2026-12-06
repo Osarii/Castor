@@ -80,6 +80,15 @@ function mostrarEtiqueta(r: ReturnType<typeof resumirCuadros>) {
 }
 export { habilitado };
 
+export function medirNavegacion(nombre: string) {
+  if (!habilitado) return;
+  const corrida = entrada = nueva(nombre);
+  corrida.anterior = corrida.inicio;
+  corrida.hasta += 500;
+  iniciar(corrida);
+  setTimeout(() => { if (entrada === corrida) entrada = undefined; }, 500);
+}
+
 if (habilitado) {
   const capturar = (nombre: string, medirSinAnimacion = false) => {
     const corrida = entrada = nueva(nombre);
@@ -94,7 +103,8 @@ if (habilitado) {
     if (!boton) return;
     const nombre = boton.closest('[data-medicion]')?.getAttribute('data-medicion') ??
       boton.getAttribute('aria-label') ?? boton.textContent?.trim() ?? 'Interacción';
-    capturar(nombre);
+    if (nombre.startsWith('Cambiar de sección ·') || nombre.startsWith('Cambiar de pestaña ·')) medirNavegacion(nombre);
+    else capturar(nombre);
   }, true);
   window.addEventListener('keydown', e => {
     if (e.metaKey && e.shiftKey && e.code === 'KeyS') capturar('Plegar barra (⌘⇧S)', true);

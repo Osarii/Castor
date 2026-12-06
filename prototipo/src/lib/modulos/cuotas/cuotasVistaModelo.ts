@@ -13,6 +13,6 @@ export function resumirCuotas(cuentas: CuentaCuota[], lecturas: Record<string, L
   return {
     filas,
     proveedores: new Set(cuentas.map(cuenta => cuenta.proveedor)).size,
-    conDatos: filas.filter(fila => fila.ventana.usado !== null).length,
+    conDatos: filas.filter(fila => fila.ventana.usado !== null || fila.ventana.tokensLocales !== null).length,
   };
 }

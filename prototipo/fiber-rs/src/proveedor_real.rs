@@ -30,6 +30,7 @@ use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_c
 
 mod preparacion;
 mod invocacion;
+mod cambios_worktree;
 mod dictamen;
 mod lotes;
 use dictamen::{AuditorJson, DictamenAuditor, prompt_auditor, resolver_veredicto_auditor, sanear_hallazgos, sanear_texto};

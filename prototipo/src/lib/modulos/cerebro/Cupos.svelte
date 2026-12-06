@@ -180,10 +180,10 @@
                 <p>Activa el límite para editar los importes de Claude.</p>
               {/if}
             {:else}
-              <label class="opcion"><input type="checkbox" bind:checked={recordar} />Recordar cuentas sin cuota y esperar su reinicio</label>
-              <label class="opcion"><input type="checkbox" bind:checked={usarTope} />Limitar invocaciones por día</label>
+              <label class="opcion"><input type="checkbox" role="switch" bind:checked={recordar} />Recordar cuentas sin cuota y esperar su reinicio</label>
+              <label class="opcion"><input type="checkbox" role="switch" bind:checked={usarTope} />Limitar invocaciones por día</label>
               {#if usarTope}<label>Tope diario (00:00 UTC)<input type="number" min="1" max="1000000" step="1" required bind:value={tope} /></label>{/if}
-              <label class="opcion"><input type="checkbox" bind:checked={usarEscalera} />Usar una escalera de modelos</label>
+              <label class="opcion"><input type="checkbox" role="switch" bind:checked={usarEscalera} />Usar una escalera de modelos</label>
               {#if usarEscalera}
                 {#each proveedores as p (p)}<label>Modelos de {nombres[p]}<input type="text" maxlength="1031" bind:value={modelos[p]} /></label>{/each}
                 <p class="ayuda">Escribe entre 2 y 8 modelos por proveedor, separados por comas y ordenados de menor a mayor costo.</p>
@@ -202,7 +202,13 @@
               <p role="status">{estadoBloqueo(bloqueo)}</p>
               {#if lectura}
                 {#if lectura.motivo}<p role="status">{lectura.motivo}</p>{/if}
-                <ul>{#each ventanas(lectura) as v}<li>{v.nombre} · {v.restante === null ? v.motivo : `${v.restante}% disponible`} · Reinicio {v.reinicio}</li>{/each}</ul>
+                <ul>{#each ventanas(lectura) as v}
+                  {#if v.tokensLocales !== null}
+                    <li>{v.nombre === 'Sesión' ? 'Últimas 5 horas' : 'Últimos 7 días'} · {v.tokensLocales.toLocaleString('es-CR')} tokens locales</li>
+                  {:else}
+                    <li>{v.nombre} · {v.restante === null ? v.motivo : `${v.restante}% disponible`} · Reinicio {v.reinicio}</li>
+                  {/if}
+                {/each}</ul>
               {/if}
               {#if cuenta?.proveedor === 'codex'}
                 <button class="b control-vista" disabled={ocupado} onclick={() => ejecutar(() => identificar(true))}>Consultar disponibilidad en Cuotas</button>
@@ -231,7 +237,7 @@
       <p>Cada llamada reserva su importe completo, incluso si falla o usa menos. La última reserva se reduce al saldo disponible. Cambiar el límite conserva las reservas del día y las llamadas que ya comenzaron.</p>
     {:else}
       <p>Las reglas se aplican a las misiones de todos los proyectos de este equipo. El tope de invocaciones se comparte entre los proveedores y se renueva a las 00:00 UTC. Una reserva cuenta aunque el proceso falle al arrancar.</p>
-      <p>Las llamadas por proveedor vienen del historial de Consumo y cuentan los recibos con proveedor identificado. La reserva diaria corresponde a las reglas de Cupos.</p>
+      <p>Las llamadas por proveedor vienen de los recibos y del historial de intentos del motor. La reserva diaria corresponde a las reglas de Cupos.</p>
       <p>La escalera reemplaza el modelo elegido para cada rol. Si falla el CLI, el siguiente turno sube un peldaño. La falta de cuota o sesión conserva el modelo y el proveedor.</p>
       <p>Si habilitas el recuerdo, los bloqueos registrados pausan las misiones. Al llegar el reinicio o después de confirmar disponibilidad, usa Continuar en Tareas.</p>
     {/if}

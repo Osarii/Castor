@@ -32,7 +32,7 @@
   const avances = $derived(new Map([...grupos].map(([id, tareas]) => [id, progresoProyecto(tareas)])));
   const necesitan = $derived(tareas.filter(t => t.estado === 'necesita').length);
   const misiones = $derived([...new Set(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ? [f.mision] : [])))].sort().join('\n'));
-  const agentes = observarAgentes(() => ['hoy', 'proyectos'].includes(grupo.id) && misiones ? misiones.split('\n') : []);
+  const agentes = observarAgentes(() => !nav.proyecto && (mostrarHoy || nav.seccion === 'lienzo') && misiones ? misiones.split('\n') : []);
   const cantidadAgentes = $derived([...agentes.porMision.values()].reduce((total, activos) => total + activos.size, 0));
 
   let creando = $state(false);
@@ -141,7 +141,7 @@
           </div>
           {#if !espacio}
           <div class="navegacion-grupo">
-            <BarraPestanas etiqueta={`Pestañas de ${grupo.titulo}`} filas={pestanas} activa={nav.seccion} seleccionar={irPestana} />
+            <BarraPestanas etiqueta={`Pestañas de ${grupo.titulo}`} filas={pestanas} activa={nav.seccion} seleccionar={irPestana} panel="panel-seccion" />
             {#if grupo.mas.length}
               <details class="popover-vista" use:plegable={{ popover: true }}>
                 <summary class="control-vista icono-vista" aria-label={`Más opciones de ${grupo.titulo}`} title="Más opciones"><Icono nombre="ordenar" /></summary>
@@ -157,7 +157,8 @@
         </div>
       {/key}
     {/if}
-    <div class="cuerpo-seccion">
+    <div class="cuerpo-seccion" id="panel-seccion" role={!nav.proyecto && !espacio && pestanas.some(p => p.id === nav.seccion) ? 'tabpanel' : undefined}
+      aria-labelledby={!nav.proyecto && !espacio && pestanas.some(p => p.id === nav.seccion) ? `panel-seccion-${nav.seccion}` : undefined}>
       {#each visitadas as id (id)}
         {@render seccion(id, !nav.proyecto && nav.seccion === id)}
       {/each}
@@ -205,5 +206,5 @@
   .hijo-ruta { color:var(--txt); }
   .barra-grupo:has(> :global(header:not(.titulo-respaldo))) .titulo-respaldo { display:none; }
   .navegacion-grupo { display:flex; align-items:center; padding-inline-end:6px; border-bottom:1px solid var(--linea); }
-  .navegacion-grupo > :global(nav) { flex:1; min-width:0; border-bottom:0; }
+  .navegacion-grupo > :global([role='tablist']) { flex:1; min-width:0; border-bottom:0; }
 </style>

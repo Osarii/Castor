@@ -3,6 +3,7 @@ import { enTauri } from '$lib/util/tauri';
 import { chats } from './chats.svelte';
 import { proyectos } from './proyectos.svelte';
 import { estadoTarea, firmaTarea, ordenarSalto, type PestanaTarea } from './tareasModelo';
+import { conciliarObjetivos } from './objetivosListaModelo';
 
 const CLAVE = 'castor:tareas-ui:v1';
 type Preferencias = { vistas: Record<string, string>; fijadas: string[]; pestanas: Record<string, PestanaTarea>; abiertas: string[] };
@@ -115,16 +116,25 @@ export function tareasVisibles(): TareaVisible[] {
 }
 
 let cargaEnCurso: Promise<void> | null = null;
-export function cargarTareas(actualizarTrasCurso = false): Promise<void> {
+let versionSondeo: string | null = null;
+
+export function sondearTareas(): Promise<void> {
+  return cargarTareas(false, true);
+}
+
+export function cargarTareas(actualizarTrasCurso = false, sondeo = false): Promise<void> {
   if (!enTauri()) return Promise.resolve();
   if (cargaEnCurso) return actualizarTrasCurso ? cargaEnCurso.then(() => cargarTareas()) : cargaEnCurso;
-  tareasUI.cargando = true;
+  if (!sondeo || !tareasUI.cargado) tareasUI.cargando = true;
   cargaEnCurso = (async () => {
     try {
-      const nuevos = await servicioObjetivos.listar();
-      if (!tareasUI.cargado || JSON.stringify(nuevos) !== JSON.stringify(tareasUI.objetivos)) {
-        tareasUI.objetivos = nuevos;
+      if (!sondeo) versionSondeo = null;
+      const lectura = sondeo ? await servicioObjetivos.listarSiCambio(versionSondeo) : null;
+      const nuevos = lectura ? lectura.objetivos : await servicioObjetivos.listar();
+      if (nuevos) {
+        tareasUI.objetivos = conciliarObjetivos(tareasUI.objetivos, nuevos);
       }
+      if (lectura) versionSondeo = lectura.version;
       tareasUI.cargado = true;
       tareasUI.error = '';
     }

@@ -1,7 +1,15 @@
 import { expect, test } from 'bun:test';
 import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
 import type { TareaObjetivo } from '$lib/modulos/persistente/contrato';
-import { contarTareas, faseViva, filtrarTareas, motivoLegible, mostrarCriterio } from './tableroModelo';
+import { contarTareas, faseViva, filtrarTareas, motivoLegible, mostrarCriterio, paginaTablero } from './tableroModelo';
+
+test('limita las filas montadas a una página y ajusta la página al reducirse el resultado', () => {
+  const ids = Array.from({ length: 81 }, (_, i) => i);
+  expect(paginaTablero(ids, 1)).toEqual({ actual: 1, cantidad: 3, filas: ids.slice(40, 80) });
+  expect(paginaTablero(ids, 2)).toEqual({ actual: 2, cantidad: 3, filas: [80] });
+  expect(paginaTablero(ids.slice(0, 2), 2)).toEqual({ actual: 0, cantidad: 1, filas: [0, 1] });
+  expect(paginaTablero([], 2)).toEqual({ actual: 0, cantidad: 1, filas: [] });
+});
 
 test('cuenta por estado y filtra sin perder las tareas con error al quitar el filtro', () => {
   const tareas: { id: string; estado: EstadoTarjeta }[] = [

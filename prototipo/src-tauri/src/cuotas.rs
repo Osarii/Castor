@@ -1,4 +1,5 @@
 mod codex;
+mod claude;
 pub(crate) use codex::LimitesCodex;
 use crate::cuentas_codex::almacen_agente;
 use fiber_rs::{cuentas_agente::{validar_id, Proveedor, PREDETERMINADA}, objetivo_proveedores::resolver_binario};
@@ -21,6 +22,7 @@ pub struct Lectura {
     recibido_en: Option<u64>,
     pub(crate) motivo: Option<String>,
     pub(crate) datos: Option<LimitesCodex>,
+    uso_local: Option<claude::UsoLocal>,
 }
 
 // Lee únicamente los metadatos de Quimera; no comprueba sesiones ni abre credenciales.
@@ -41,14 +43,13 @@ pub async fn cuotas_cuentas(app: tauri::AppHandle) -> Result<Vec<Cuenta>, String
 
 fn motivo_sin_cuenta(proveedor: &str) -> Option<&'static str> {
     match proveedor {
-        "claude" => Some("El CLI de Claude no acredita la cuenta de su respuesta de uso; su sesión puede compartirse mediante el llavero. No se consulta ni se atribuye a este perfil."),
-        "agy" => Some("Gravity no garantiza aislamiento de sesión ni identidad de cuenta en su respuesta de uso. No se consulta ni se atribuye a este perfil."),
+        "agy" => Some("agy usage muestra la cuota de la sesión de Gravity, pero no permite verificar que corresponde a este perfil local. Quimera aún no dispone de un historial local de tokens atribuible a este perfil."),
         _ => None,
     }
 }
 
 fn lectura_sin_dato(proveedor: &str, cuenta: &str) -> Lectura {
-    Lectura { proveedor: proveedor.into(), cuenta: cuenta.into(), recibido_en: None, datos: None, motivo: motivo_sin_cuenta(proveedor).map(str::to_owned) }
+    Lectura { proveedor: proveedor.into(), cuenta: cuenta.into(), recibido_en: None, datos: None, uso_local: None, motivo: motivo_sin_cuenta(proveedor).map(str::to_owned) }
 }
 
 fn con_cache(cache: &Mutex<Cache>, clave: String, ahora: Instant, consultar: impl FnOnce() -> Lectura) -> Result<Lectura, String> {
@@ -79,13 +80,21 @@ pub async fn cuota_cuenta(app: tauri::AppHandle, proveedor: String, cuenta: Stri
         if inicial.motivo.is_some() { return Ok(inicial) }
         let clave = format!("{proveedor}:{}", ruta.display());
         con_cache(&CACHE, clave, Instant::now(), || {
+            let recibido_en = || SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64);
+            if tipo == Proveedor::Claude {
+                let ahora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+                return match claude::consultar(&ruta, ahora) {
+                    Ok(uso) => Lectura { uso_local: Some(uso), recibido_en: recibido_en(), ..inicial },
+                    Err(motivo) => Lectura { motivo: Some(motivo), ..inicial },
+                };
+            }
             let resultado = (|| {
                 let bin = resolver_binario("codex", None).ok_or("Codex no está instalado")?;
                 let comando = codex::comando_cuenta(&bin, &ruta);
                 codex::consultar(comando, Duration::from_secs(20))
             })();
             match resultado {
-                Ok(datos) => Lectura { datos: Some(datos), recibido_en: SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64), ..inicial },
+                Ok(datos) => Lectura { datos: Some(datos), recibido_en: recibido_en(), ..inicial },
                 Err(motivo) => Lectura { motivo: Some(motivo), ..inicial },
             }
         })

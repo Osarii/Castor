@@ -1,3 +1,5 @@
+import { tokensLocales, type UsoLocal } from './usoLocalModelo';
+
 export type Ventana = {
   usedPercent?: number | null;
   windowDurationMins?: number | null;
@@ -31,6 +33,7 @@ export type Lectura = {
   recibidoEn: number | null;
   motivo: string | null;
   datos: LimitesCodex | null;
+  usoLocal?: UsoLocal | null;
 };
 export const nombres: Record<Proveedor, string> = { codex: 'Codex', claude: 'Claude', agy: 'Gravity' };
 
@@ -45,6 +48,8 @@ export function ventanas(lectura?: Lectura | null, ahora = Date.now()) {
   return [{ nombre: 'Sesión', minutos: 300 }, { nombre: 'Semana', minutos: 10080 }].map(({ nombre, minutos }) => {
     const dato = datos.find(d => d?.windowDurationMins === minutos);
     const vista = presentarVentana(dato, ahora);
-    return { nombre, ...vista, motivo: !lectura ? 'Sin consultar' : lectura.motivo ? 'Cuota no disponible' : !dato ? 'Ventana no informada' : 'Porcentaje no válido' };
+    const tokens = tokensLocales(lectura?.usoLocal, minutos);
+    return { nombre, ...vista, tokensLocales: tokens,
+      motivo: tokens !== null ? 'Uso local' : !lectura ? 'Sin consultar' : lectura.motivo ? 'Cuota no disponible' : !dato ? 'Ventana no informada' : 'Porcentaje no válido' };
   });
 }

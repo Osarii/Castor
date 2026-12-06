@@ -81,7 +81,7 @@
       {#if dia && !dias.includes(dia)}<option value={dia}>{dia}</option>{/if}
       {#each dias as fecha (fecha)}<option value={fecha}>{fecha}</option>{/each}
     </select></label>
-    <button class="control-vista" disabled={cargando} onclick={actualizar}><Icono nombre="girando" />{error ? 'Reintentar' : 'Actualizar'}</button>
+    <button class="control-vista" aria-label={error ? 'Reintentar lectura de consumo' : 'Actualizar consumo'} disabled={cargando} onclick={actualizar}><Icono nombre="girando" />{error ? 'Reintentar' : 'Actualizar'}</button>
     <button class="control-vista" onclick={() => irSeccion('cuotas')}>Ver cuotas</button>
   </BarraHerramientas>
 
@@ -118,6 +118,9 @@
         {#key activo.clave}
           <article in:alternarMovimiento={inspector}>
             <h3>{etiquetas[activo.nombre] ?? activo.nombre}</h3>
+            {#if activo.clave === 'sin proveedor'}
+              <p>El contador del motor incluye intentos que pueden detenerse al preparar el agente. Para estas llamadas, los recibos, la actividad y el historial del intento no identifican un proveedor con certeza.</p>
+            {/if}
             <dl class="datos">
               <div><dt>Llamadas</dt><dd>{activo.total.invocaciones.toLocaleString('es-CR')} de {resumen.llamadas.toLocaleString('es-CR')}</dd></div>
               {#each METRICAS as m}

@@ -34,9 +34,10 @@ impl ProveedorMisionReal {
             if let Some((data, mision)) = &self.registro_actividad {
               scope.spawn(move || {
                 let mut anteriores: BTreeMap<String, String> = BTreeMap::new();
+                let mut cambios = super::cambios_worktree::CambiosWorktree::nuevo(&sol.cwd);
                 loop {
                     let terminado = !matches!(esperar.recv_timeout(std::time::Duration::from_millis(500)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
-                    if let Some(base) = &self.base_commit {
+                    if let Some(base) = self.base_commit.as_ref().filter(|_| cambios.leer_diff(terminado)) {
                         match crate::evidence::diff_fase(&sol.cwd, base) {
                             Ok(mut diffs) => {
                                 for (path, patch) in &anteriores {

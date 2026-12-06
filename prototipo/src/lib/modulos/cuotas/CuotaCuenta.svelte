@@ -30,6 +30,12 @@
   <div class="ventanas" aria-live="polite" aria-busy={cargando}>
     {#each ventanas(lectura) as ventana}
       <div class="ventana">
+        {#if ventana.tokensLocales !== null}
+          <div class="valor">
+            <span>{ventana.nombre === 'Sesión' ? 'Últimas 5 horas' : 'Últimos 7 días'}</span>
+            <strong>{ventana.tokensLocales.toLocaleString('es-CR')} tokens</strong>
+          </div>
+        {:else}
         <div class="valor"><span>{ventana.nombre}</span><strong>{ventana.usado == null ? '—' : `${Math.round(ventana.usado)} % usado`}</strong></div>
         {#if ventana.usado !== null}
           <BarraUso valor={ventana.usado} etiqueta={`${ventana.nombre}: porcentaje usado`} id={ventana.nombre} {valores} />
@@ -38,14 +44,16 @@
         {/if}
         <span class="reinicio">Reinicia: {ventana.reinicio === 'Sin dato' ? '— · sin fecha' : ventana.reinicio}</span>
         {#if ventana.reinicioPasado}<span class="aviso">Reinicio pasado; vuelve a consultar.</span>{/if}
+        {/if}
       </div>
     {/each}
   </div>
+  {#if lectura?.usoLocal}<p>Uso registrado en el historial local de este perfil, incluida la caché. El límite oficial de Claude y su hora de reinicio no están disponibles.</p>{/if}
   {/if}
   <footer>
     <span>Recibido: {fechaLectura(lectura)}</span>
-    {#if proveedor === 'codex' || error}
-      <button class="b" type="button" title="Consulta a pedido; mínimo cinco minutos entre consultas por perfil. Puede contactar al proveedor." disabled={cargando} onclick={consultar}>{cargando ? 'Consultando…' : 'Consultar cuota'}</button>
+    {#if proveedor !== 'agy' || error}
+      <button class="b" type="button" title="Mínimo cinco minutos entre consultas por perfil" disabled={cargando} onclick={consultar}>{cargando ? 'Consultando…' : proveedor === 'claude' ? 'Actualizar uso local' : 'Consultar cuota'}</button>
     {/if}
   </footer>
   {#if error}<p role="alert">{error} {lectura?.datos ? 'Lectura sin actualizar.' : ''}</p>{/if}

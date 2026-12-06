@@ -55,9 +55,10 @@
   let archivosLimitados = $state(false);
   let traza = $state.raw<ReturnType<TrazaFase['instantanea']>>();
   let modeloAcciones = $state.raw<AcumuladorTraza>();
+  let revisionAcciones = $state(0);
   let faseAbierta = $state(false);
   let accionesAbiertas = $state(false);
-  const acciones = $derived(traza && faseAbierta && accionesAbiertas ? modeloAcciones?.instantanea() : undefined);
+  const acciones = $derived(revisionAcciones && faseAbierta && accionesAbiertas ? modeloAcciones?.instantanea() : undefined);
   let sondeoDetenido = $state(false);
   let errorSondeo = $state<string | null>(null);
   let reintento = $state(0);
@@ -113,11 +114,12 @@
     archivosLimitados = false;
     traza = undefined;
     modeloAcciones = undefined;
+    revisionAcciones = 0;
     sondeoDetenido = false;
     errorSondeo = null;
     if (!idMision) return;
-    const modelo = new TrazaFase();
-    const acumulador = new AcumuladorTraza();
+    let modelo = new TrazaFase();
+    let acumulador = new AcumuladorTraza();
     modeloAcciones = acumulador;
     const porRuta = new Map<string, PasoLineaActividad>();
 
@@ -138,13 +140,25 @@
       ultimaConsulta = ahora;
       const final = !activa;
       try {
-        const res = await actividadCorrida(idMision, desde);
+        let res = await actividadCorrida(idMision, desde);
+        if (!cancelado && res.total < desde) {
+          res = await actividadCorrida(idMision, 0);
+          if (cancelado) return;
+          desde = 0;
+          modelo = new TrazaFase();
+          acumulador = new AcumuladorTraza();
+          modeloAcciones = acumulador;
+          porRuta.clear();
+          pasos = [];
+          archivosLimitados = false;
+        }
         if (cancelado) return;
         fallosConsecutivos = 0;
         errorSondeo = null;
         if (Array.isArray(res?.pasos) && res.pasos.length > 0) {
           modelo.agregar(res.pasos);
           acumulador.agregar(res.pasos);
+          revisionAcciones++;
           let cambiaronArchivos = false;
           for (const paso of res.pasos) {
             const ruta = paso.ruta;

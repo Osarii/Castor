@@ -41,15 +41,19 @@ export function faseParaAprobar(tarea: TareaProyecto) {
 }
 
 export function actualizarAgentes(activos: ReadonlyMap<string, NonNullable<ReturnType<typeof leerAgenteTraza>>>, pasos: readonly PasoActividadRust[]) {
-  const siguientes = new Map(activos);
+  let siguientes: Map<string, NonNullable<ReturnType<typeof leerAgenteTraza>>> | undefined;
   for (const paso of pasos) {
     const agente = leerAgenteTraza(paso.titulo);
     if (!agente) continue;
     const id = `${agente.nombre}:${agente.rol ?? ''}`;
-    if (paso.tipo === 'fin') siguientes.delete(id);
-    else if (paso.tipo === 'salida' || paso.en_curso) siguientes.set(id, agente);
+    const presente = (siguientes ?? activos).has(id);
+    if (paso.tipo === 'fin') {
+      if (presente) (siguientes ??= new Map(activos)).delete(id);
+    } else if (!presente && (paso.tipo === 'salida' || paso.en_curso)) {
+      (siguientes ??= new Map(activos)).set(id, agente);
+    }
   }
-  return siguientes;
+  return siguientes ?? activos;
 }
 
 const formatoDia = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });

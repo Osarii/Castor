@@ -4,7 +4,7 @@ import { compile } from 'svelte/compiler';
 test('panel diferido y sesión presentan errores recuperables con Reintentar', async () => {
   const panel = await Bun.file(new URL('../../shell/SeccionDiferida.svelte', import.meta.url)).text();
   expect(panel).toContain('conPlazo(cargar()');
-  expect(panel).toContain('$state(untrack(iniciar))');
+  expect(panel).toContain('onMount(() => despuesDePintar(() => { carga = iniciar(); }))');
   expect(panel).toContain('<svelte:boundary>');
   expect(panel).toContain('onclick={reset}>Reintentar');
   expect(panel).toContain('carga = iniciar()');

@@ -20,6 +20,13 @@ export function filtrarTareas<T extends { estado: EstadoTarjeta }>(tareas: T[], 
   return filtro ? tareas.filter(tarea => tarea.estado === filtro) : tareas;
 }
 
+export function paginaTablero<T>(tareas: readonly T[], pagina: number) {
+  const tamano = 40;
+  const cantidad = Math.max(1, Math.ceil(tareas.length / tamano));
+  const actual = Math.max(0, Math.min(pagina, cantidad - 1));
+  return { actual, cantidad, filas: tareas.slice(actual * tamano, (actual + 1) * tamano) };
+}
+
 export function faseViva(fases: readonly Pick<TareaObjetivo, 'estado' | 'revision_manual' | 'intentos'>[], estado: EstadoTarjeta) {
   return fases.findIndex(fase => {
     if (estado === 'trabajando') return fase.estado === 'en_curso';

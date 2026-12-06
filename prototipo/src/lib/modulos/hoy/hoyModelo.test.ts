@@ -49,6 +49,7 @@ test('cuenta agentes de las invocaciones observadas y retira los que terminaron'
     paso('edicion', 'Archivo actualizado', true),
   ]);
   expect([...activos.values()]).toEqual([{ nombre: 'Codex', rol: 'implementador' }, { nombre: 'Claude', rol: 'auditor' }]);
+  expect(actualizarAgentes(activos, [paso('salida', 'Codex · implementador', true)])).toBe(activos);
   expect([...actualizarAgentes(activos, [paso('fin', 'Codex · implementador', false)]).keys()]).toEqual(['Claude:auditor']);
   expect(activos.size).toBe(2);
 });

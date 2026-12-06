@@ -28,7 +28,7 @@ pub async fn objetivos(
     // El almacén usa un bloqueo exclusivo, así que las acciones que lo abren se serializan;
     // el diagnóstico de proveedores no lo usa y corre sin esperar.
     tauri::async_runtime::spawn_blocking(move || {
-        if accion == "comprobar_proveedores" {
+        if matches!(accion.as_str(), "comprobar_proveedores" | "listar_si_cambio") {
             return fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos);
         }
         if accion == "cancelar_fase" {
