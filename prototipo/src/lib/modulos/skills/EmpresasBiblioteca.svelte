@@ -28,16 +28,13 @@
   } from './rankingsModelo';
   import { servicioRankings } from './rankingsServicio';
   import { esErrorSinConexion } from './rankingsUi';
-  import type { MapaResumenes } from './gruposModelo';
   import type { ContextoInstalacionUi } from './instalacionModelo';
   let {
     alIrAGithub,
     contextoInstalacion,
-    resumenes = {},
   }: {
     alIrAGithub: () => void;
     contextoInstalacion?: ContextoInstalacionUi;
-    resumenes?: MapaResumenes;
   } = $props();
 
   let respuesta = $state<RespuestaEmpresas | null>(null);
@@ -84,7 +81,10 @@
     }
   }
 
+  let mostrarBloqueadas = $state(false);
+
   async function abrirEmpresa(slug: string, forzar = false) {
+    if (slug !== empresaSlug) mostrarBloqueadas = false;
     cerrarElemento();
     empresaSlug = slug;
     const actual = ++turnoDetalleEmpresa;
@@ -97,6 +97,7 @@
       const datos = await servicioRankings().obtenerDetalleEmpresa(slug, {
         forzar,
         cargarCatalogo: true,
+        mostrarBloqueadas,
       });
       if (actual === turnoDetalleEmpresa) detalleEmpresa = datos;
     } catch (e) {
@@ -366,7 +367,6 @@
               cargandoDetalle={cargandoElemento}
               errorDetalle={errorElemento}
               {contextoInstalacion}
-              {resumenes}
               alCerrar={cerrarElemento}
               alReintentarDetalle={() => { if (elementoId) void abrirElemento(elementoId); }}
             />
@@ -378,9 +378,9 @@
             error={errorEmpresa}
             elementoActivoId={elementoId}
             {contextoInstalacion}
-            {resumenes}
             alCerrar={cerrarEmpresa}
             alReintentar={() => { if (empresaSlug) void abrirEmpresa(empresaSlug, true); }}
+            {mostrarBloqueadas} alCambiarBloqueadas={activo => { mostrarBloqueadas = activo; if (empresaSlug) void abrirEmpresa(empresaSlug); }}
             alSeleccionarComponente={abrirElemento}
           />
         {/if}

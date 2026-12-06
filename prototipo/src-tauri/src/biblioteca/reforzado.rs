@@ -64,7 +64,7 @@ async fn descargar_insumos_reforzados(
     elemento: &ElementoCatalogo,
     fuente: &FuenteRemotaReforzada,
 ) -> Result<(CommitRemoto, Vec<ArchivoDescargado>), String> {
-    let _ = validar_politica_reforzada(elemento.tipo, elemento.skillspector.as_ref())?;
+    let _ = validar_politica_reforzada(elemento.tipo, fiber_rs::biblioteca::seguridad::revision(&elemento).as_ref())?;
     let plan = resolver_archivos_elemento(elemento);
     if plan.is_empty() {
         return Err("BIBLIOTECA_ARCHIVO: el MCP o plugin no declara archivos descargables.".into());

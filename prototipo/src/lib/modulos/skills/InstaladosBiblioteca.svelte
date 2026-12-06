@@ -5,6 +5,7 @@
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import AvisoCopiaBiblioteca from './AvisoCopiaBiblioteca.svelte';
   import MenuBiblioteca from './MenuBiblioteca.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import InspectorBiblioteca from './InspectorBiblioteca.svelte';
@@ -42,6 +43,7 @@
     alRecargar,
     alSolicitarActualizacion,
     alQuitarElemento,
+    desinstalando, alDesinstalar,
     alIrACatalogo,
     alLimpiarFoco,
   }: {
@@ -53,6 +55,7 @@
     focoId?: string | null;
     alRecargar: () => void;
     alSolicitarActualizacion: (id: string) => void;
+    desinstalando: boolean; alDesinstalar: (id: string) => void;
     alQuitarElemento: (id: string) => Promise<void>;
     alIrACatalogo: () => void;
     alLimpiarFoco: () => void;
@@ -266,7 +269,8 @@
             <Tarjeta titulo="Inventario">
             <ul class="lista-inventario" bind:this={listaElementos} use:navegarFilas={'button.item-principal'}>
               {#each filtrados as el (el.id)}
-                {@const seg = insigniaSeguridad(el.skillspector)}
+                {@const copia = respuesta?.revisiones?.find(copia => copia.id === el.id)}
+                {@const seg = insigniaSeguridad(copia ? copia.revision : el.skillspector)}
                 {@const preparandoEste = preparandoId === el.id}
                 {@const quitandoEste = quitandoId === el.id}
                 <li class="tarjeta-interactiva" class:activo={seleccionId === el.id}>
@@ -295,6 +299,7 @@
                       <span>Actualizado: {formatearFechaUnix(el.actualizadoEn)}</span>
                     </div>
                   </button>
+                  {#if copia}<AvisoCopiaBiblioteca {copia} {desinstalando} alDesinstalar={() => alDesinstalar(el.id)} />{/if}
                   <MenuBiblioteca nombre={el.name}>
                     <button type="button" class="b chico" data-cierra-popover onclick={(e) => abrirDetalle(el.id, e)}>
                       <Icono nombre="ojo" />
@@ -303,13 +308,13 @@
                     <button
                       type="button"
                       class="b chico"
-                      disabled={preparandoId !== null || quitandoId !== null}
+                      disabled={preparandoId !== null || quitandoId !== null || copia?.bloqueada}
                       onclick={() => alSolicitarActualizacion(el.id)}
                     >
                       <Icono nombre="girando" clase={preparandoEste ? 'gira' : ''} />
                       {preparandoEste ? 'Comprobando…' : 'Actualizar'}
                     </button>
-                    {#if confirmarQuitarId === el.id}
+                    {#if !copia?.bloqueada && confirmarQuitarId === el.id}
                       <span class="grupo-confirmar">
                         <button
                           type="button"
@@ -328,7 +333,7 @@
                           Cancelar
                         </button>
                       </span>
-                    {:else}
+                    {:else if !copia?.bloqueada}
                       <button
                         type="button"
                         class="b chico peligro"

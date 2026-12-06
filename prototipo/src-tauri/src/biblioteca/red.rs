@@ -1,4 +1,5 @@
 //! Cliente HTTP seguro y exclusivo para la biblioteca (solo dominios permitidos, tamaño máximo y plazo).
+use fiber_rs::biblioteca::cache::ValidadoresCatalogo;
 use reqwest::{header, redirect::Policy, Client, Url};
 use std::{sync::OnceLock, time::Duration};
 
@@ -89,6 +90,7 @@ pub struct RespuestaHttp {
     pub estado: u16,
     pub url_final: String,
     pub cuerpo: Vec<u8>,
+    pub validadores: ValidadoresCatalogo,
     pub retry_after: Option<String>,
     pub rate_limit_remaining: Option<String>,
     pub rate_limit_reset: Option<String>,
@@ -139,7 +141,7 @@ pub fn url_archivo_repo_en_commit(commit_sha: &str, ruta_repo: &str) -> Result<S
 }
 
 pub async fn descargar_url(url_texto: &str, politica: PoliticaRed) -> Result<RespuestaHttp, String> {
-    descargar_con_opciones(url_texto, politica, false).await
+    descargar_con_opciones(url_texto, politica, false, None, false).await
 }
 
 #[cfg(test)]
@@ -147,13 +149,51 @@ pub(super) async fn descargar_url_prueba(
     url_texto: &str,
     politica: PoliticaRed,
 ) -> Result<RespuestaHttp, String> {
-    descargar_con_opciones(url_texto, politica, true).await
+    descargar_con_opciones(url_texto, politica, true, None, false).await
+}
+
+pub async fn descargar_catalogo(
+    respaldo: Option<(&str, &ValidadoresCatalogo)>,
+    forzar: bool,
+) -> Result<RespuestaHttp, String> {
+    descargar_con_opciones(URL_COMPONENTS_AITMPL, POLITICA_AITMPL, false, respaldo, forzar).await
+}
+
+fn peticion_catalogo(
+    cliente: &Client,
+    url: &Url,
+    politica: PoliticaRed,
+    respaldo: Option<(&str, &ValidadoresCatalogo)>,
+    forzar: bool,
+) -> (reqwest::RequestBuilder, bool) {
+    let peticion = cliente.get(url.clone()).timeout(politica.plazo).header(header::ACCEPT, politica.accept);
+    if forzar {
+        return (peticion.header(header::CACHE_CONTROL, "no-cache"), false);
+    }
+    if let Some((_, validadores)) = respaldo.filter(|(fuente, _)| *fuente == url.as_str()) {
+        for (clave, valor) in [(header::IF_NONE_MATCH, &validadores.etag),
+            (header::IF_MODIFIED_SINCE, &validadores.last_modified)] {
+            if let Some(valor) = valor.as_deref().and_then(|v| header::HeaderValue::from_str(v).ok()) {
+                return (peticion.header(clave, valor), true);
+            }
+        }
+    }
+    (peticion, false)
+}
+
+fn sin_cuerpo(estado: u16, condicional: bool) -> Result<bool, String> {
+    if estado == 304 && !condicional {
+        return Err("BIBLIOTECA_RED: respuesta 304 sin una solicitud condicional".into());
+    }
+    Ok(estado == 304)
 }
 
 async fn descargar_con_opciones(
     url_texto: &str,
     politica: PoliticaRed,
     permitir_http_local: bool,
+    respaldo: Option<(&str, &ValidadoresCatalogo)>,
+    forzar: bool,
 ) -> Result<RespuestaHttp, String> {
     let mut actual = Url::parse(url_texto)
         .map_err(|_| "BIBLIOTECA_RED: dirección de consulta inválida".to_string())?;
@@ -164,11 +204,8 @@ async fn descargar_con_opciones(
     let tarea = async {
         let mut saltos = 0usize;
         loop {
-            let mut respuesta = cliente
-                .get(actual.clone())
-                .timeout(politica.plazo)
-                .header(header::ACCEPT, politica.accept)
-                .send()
+            let (peticion, condicional) = peticion_catalogo(&cliente, &actual, politica, respaldo, forzar);
+            let mut respuesta = peticion.send()
                 .await
                 .map_err(|e| {
                     if e.is_timeout() {
@@ -179,7 +216,8 @@ async fn descargar_con_opciones(
                     }
                 })?;
 
-            if respuesta.status().is_redirection() {
+            let no_modificado = sin_cuerpo(respuesta.status().as_u16(), condicional)?;
+            if respuesta.status().is_redirection() && !no_modificado {
                 if saltos >= politica.max_redirecciones {
                     return Err("BIBLIOTECA_REDIRECCION: demasiadas redirecciones".into());
                 }
@@ -197,7 +235,7 @@ async fn descargar_con_opciones(
                 continue;
             }
 
-            if respuesta
+            if !no_modificado && respuesta
                 .content_length()
                 .is_some_and(|n| n > politica.max_bytes as u64)
             {
@@ -221,12 +259,19 @@ async fn descargar_con_opciones(
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_owned);
 
+            let leer_header = |clave| respuesta.headers().get(clave)
+                .and_then(|v| v.to_str().ok()).map(str::to_owned);
+            let validadores = ValidadoresCatalogo {
+                etag: leer_header(header::ETAG),
+                last_modified: leer_header(header::LAST_MODIFIED),
+            };
             let mut cuerpo = Vec::new();
-            while let Some(trozo) = respuesta
+            while !no_modificado {
+                let Some(trozo) = respuesta
                 .chunk()
                 .await
                 .map_err(|_| "BIBLIOTECA_RED: se interrumpió la lectura de la respuesta".to_string())?
-            {
+                else { break; };
                 if cuerpo.len().saturating_add(trozo.len()) > politica.max_bytes {
                     return Err("BIBLIOTECA_TAMANO: la respuesta supera el tamaño máximo permitido".into());
                 }
@@ -237,6 +282,7 @@ async fn descargar_con_opciones(
                 estado,
                 url_final: actual.to_string(),
                 cuerpo,
+                validadores,
                 retry_after,
                 rate_limit_remaining,
                 rate_limit_reset,
@@ -278,6 +324,33 @@ mod tests {
             }
         });
         (puerto, hilo)
+    }
+
+    #[test]
+    fn catalogo_condicional_acepta_304_sin_cuerpo_y_forzar_omite_etag() {
+        let cliente = Client::new();
+        let url = Url::parse(URL_COMPONENTS_AITMPL).unwrap();
+        let validadores = ValidadoresCatalogo { etag: Some("\"v1\"".into()), last_modified: None };
+        let respaldo = Some((url.as_str(), &validadores));
+        let (peticion, condicional) = peticion_catalogo(&cliente, &url, POLITICA_AITMPL, respaldo, false);
+        assert_eq!(peticion.build().unwrap().headers()[header::IF_NONE_MATCH], "\"v1\"");
+        assert!(sin_cuerpo(304, condicional).unwrap());
+        assert!(!sin_cuerpo(200, condicional).unwrap());
+
+        let (peticion, condicional) = peticion_catalogo(&cliente, &url, POLITICA_AITMPL, respaldo, true);
+        let peticion = peticion.build().unwrap();
+        assert!(!peticion.headers().contains_key(header::IF_NONE_MATCH));
+        assert_eq!(peticion.headers()[header::CACHE_CONTROL], "no-cache");
+        assert!(sin_cuerpo(304, condicional).is_err());
+
+        let fecha = "Sun, 06 Dec 2026 20:00:00 GMT";
+        let validadores = ValidadoresCatalogo { etag: None, last_modified: Some(fecha.into()) };
+        let (peticion, condicional) = peticion_catalogo(
+            &cliente, &url, POLITICA_AITMPL, Some((url.as_str(), &validadores)), false,
+        );
+        assert_eq!(peticion.build().unwrap().headers()[header::IF_MODIFIED_SINCE], fecha);
+        assert!(sin_cuerpo(304, condicional).unwrap());
+
     }
 
     #[test]
@@ -337,7 +410,7 @@ mod tests {
             plazo: Duration::from_secs(5),
             accept: "application/json",
         };
-        let resp = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_r1}/components.json"), politica, true)
+        let resp = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_r1}/components.json"), politica, true, None, false)
             .await
             .unwrap();
         assert_eq!(resp.estado, 200);
@@ -349,7 +422,7 @@ mod tests {
             b"HTTP/1.1 302 Found\r\nLocation: https://evil.example/components.json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
             Duration::ZERO,
         );
-        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_mal}/components.json"), politica, true)
+        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_mal}/components.json"), politica, true, None, false)
             .await
             .unwrap_err();
         assert!(err.starts_with("BIBLIOTECA_REDIRECCION:"));
@@ -369,7 +442,7 @@ mod tests {
             plazo: Duration::from_secs(5),
             accept: "application/json",
         };
-        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_grande}/big"), politica, true)
+        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_grande}/big"), politica, true, None, false)
             .await
             .unwrap_err();
         assert!(err.starts_with("BIBLIOTECA_TAMANO:"));
@@ -378,7 +451,7 @@ mod tests {
         let mut sin_cl = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
         sin_cl.extend_from_slice(&vec![b'x'; 256]);
         let (puerto_stream, h_stream) = servir_una_vez(sin_cl, Duration::ZERO);
-        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_stream}/stream"), politica, true)
+        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_stream}/stream"), politica, true, None, false)
             .await
             .unwrap_err();
         assert!(err.starts_with("BIBLIOTECA_TAMANO:"));
@@ -389,7 +462,7 @@ mod tests {
             Duration::from_millis(450),
         );
         let politica_corta = PoliticaRed { plazo: Duration::from_millis(120), ..politica };
-        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_lento}/slow"), politica_corta, true)
+        let err = descargar_con_opciones(&format!("http://127.0.0.1:{puerto_lento}/slow"), politica_corta, true, None, false)
             .await
             .unwrap_err();
         assert!(err.starts_with("BIBLIOTECA_PLAZO:"));

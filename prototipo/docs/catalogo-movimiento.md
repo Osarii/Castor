@@ -73,7 +73,7 @@ Las portadas cargan por capas. El Lienzo y la paleta de comandos tienen las secu
 
 - La cabecera de cada grupo permanece en su lugar. Al cambiar de destino con el puntero, el contenido entra por fundido desde 10 px en 280 ms. Con teclado o movimiento reducido, el cambio es inmediato.
 - El subrayado terracota se desliza con traslación y escala horizontal al elegir una pestaña con el puntero. Las flechas mueven el foco sin animación. Intro activa la pestaña y las elecciones se recuerdan por sección.
-- El subrayado reúne las mediciones de selección y tamaño en un cuadro. El contenido diferido se monta tras el primer cuadro de la cabecera. La portada de Skills conserva su entrada agrupada y los resúmenes se cargan al visitar las pestañas que los consultan.
+- El subrayado reúne las mediciones de selección y tamaño en un cuadro. El contenido diferido se monta tras el primer cuadro de la cabecera. La portada de Skills conserva su entrada agrupada y Catálogo recibe del motor cada página con sus resúmenes, sin una carga posterior en el WebView. Las alertas de seguridad se integran en los bloques de la página y la ficha abre los hallazgos con el desplegable del motor.
 - Los accesos En curso y Terminadas hoy despliegan su sección dentro de Hoy. Actividad se abre desde la cabecera de Hoy y Concentración desde su menú. En Espacio, la barra lateral marca la subvista y la cabecera muestra la ruta.
 - En pantallas angostas, la barra se desliza desde su borde en 280 ms. Escape o ⌘⇧S cambian el menú de inmediato. Con movimiento reducido tampoco se desplaza.
 

@@ -184,37 +184,43 @@ fn busca_filtra_y_pagina_catalogo_grande_sin_trabar() {
     assert_eq!(cat.elementos.len(), 1_200);
 
     let pagina1 = consultar(
+        None,
+        "prueba",
         &cat,
         &FiltroCatalogo { tipo: Some("skills".into()), pagina: Some(1), limite: Some(48), ..Default::default() },
         "https://aitmpl.com/components.json".into(),
         1_795_910_400,
         true,
         String::new(),
-    );
-    assert_eq!(pagina1.total_filtrados, 1_200);
+    ).unwrap();
+    assert_eq!(pagina1.total_filtrados, 1_140);
     assert_eq!(pagina1.items.len(), 48);
-    assert_eq!(pagina1.total_paginas, 25);
+    assert_eq!(pagina1.total_paginas, 24);
     assert_eq!(pagina1.items[0].downloads, 1_199);
 
     let buscado = consultar(
+        None,
+        "prueba",
         &cat,
         &FiltroCatalogo { texto: Some("especial quimera".into()), ..Default::default() },
         "https://aitmpl.com/components.json".into(),
         1_795_910_400,
         true,
         String::new(),
-    );
+    ).unwrap();
     assert_eq!(buscado.total_filtrados, 1);
     assert_eq!(buscado.items[0].name, "Especial Quimera");
 
     let bloqueados = consultar(
+        None,
+        "prueba",
         &cat,
-        &FiltroCatalogo { seguridad: Some("DO_NOT_INSTALL".into()), ..Default::default() },
+        &FiltroCatalogo { seguridad: Some("DO_NOT_INSTALL".into()), mostrar_bloqueadas: true, ..Default::default() },
         "https://aitmpl.com/components.json".into(),
         1_795_910_400,
         true,
         String::new(),
-    );
+    ).unwrap();
     assert_eq!(bloqueados.total_filtrados, 60);
 
     let det = detalle(&cat, "skills/cat-7/skill-0777").unwrap();
@@ -289,6 +295,7 @@ fn cache_en_disco_comandos_y_proteccion_de_enlaces() {
     guardar_catalogo(&dir, "https://aitmpl.com/components.json", 1_000, &cat).unwrap();
     let leido = leer_catalogo(&dir).unwrap();
     assert_eq!(leido.catalogo.elementos.len(), 9);
+    assert_eq!(TTL_CATALOGO_SEGS, 86_400);
     assert!(es_vigente(1_000, 1_000 + TTL_CATALOGO_SEGS - 1, TTL_CATALOGO_SEGS));
     assert!(!es_vigente(1_000, 1_000 + TTL_CATALOGO_SEGS, TTL_CATALOGO_SEGS));
 
@@ -306,6 +313,7 @@ fn cache_en_disco_comandos_y_proteccion_de_enlaces() {
         fuente: "https://raw.githubusercontent.com/davila7/claude-code-templates/main/cli-tool/components/skills/dev/rust/SKILL.md".into(),
         actualizado_en: 2_000,
         sha256: sha256_hex(contenido.as_bytes()),
+        sha256_original: None,
         bytes: contenido.len(),
         contenido: contenido.into(),
     };

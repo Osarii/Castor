@@ -83,7 +83,7 @@ pub fn preparar_propuesta_reforzada(
     validar_raiz_datos_quimera(data)?;
     let proyecto_id = validar_proyecto_id(proyecto_id_crudo)?;
     let requiere_precaucion =
-        validar_politica_reforzada(elemento.tipo, elemento.skillspector.as_ref())?;
+        validar_politica_reforzada(elemento.tipo, super::seguridad::revision(elemento).as_ref())?;
     let commit_sha = validar_commit_sha(&commit.sha)?;
 
     if archivos_descargados.is_empty() {
@@ -202,7 +202,7 @@ pub fn preparar_propuesta_reforzada(
         repo: elemento.repo.clone(),
         version_elemento: elemento.version.clone(),
         license: elemento.license.clone(),
-        skillspector: elemento.skillspector.clone(),
+        skillspector: super::seguridad::revision(elemento),
         requiere_confirmar_precaucion: requiere_precaucion,
         fuente_repo: FUENTE_REPO_OFICIAL.into(),
         commit_sha,
@@ -279,7 +279,8 @@ pub fn aprobar_propuesta_reforzada(
     }
 
     let requiere_precaucion =
-        validar_politica_reforzada(propuesta.tipo, propuesta.skillspector.as_ref())?;
+        validar_politica_reforzada(propuesta.tipo, propuesta.skillspector.as_ref())? |
+        validar_politica_reforzada(propuesta.tipo, super::seguridad::revision_actual(data, &propuesta.elemento_id).as_ref())?;
     if requiere_precaucion && !solicitud.acepto_precaucion {
         return Err(
             "BIBLIOTECA_APROBACION: debes confirmar que revisaste el aviso de precaución (CAUTION)."

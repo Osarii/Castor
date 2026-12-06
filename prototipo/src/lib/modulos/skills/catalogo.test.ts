@@ -171,9 +171,9 @@ test('servicio diferido delega catálogo, detalle, archivo y GitHub al comando b
   });
 
   expect(llamadas).toHaveLength(0);
-  const lista = await servicio.consultarCatalogo({ tipo: 'skills', texto: 'rust', pagina: 2 }, true);
+  const lista = await servicio.consultarCatalogo({ tipo: 'skills', grupo: 'desarrollo', seguridad: 'DO_NOT_INSTALL', mostrarBloqueadas: true, texto: 'rust', pagina: 2, limite: 48 }, true);
   expect(lista.items[0].name).toBe('Experto Rust');
-  expect(llamadas[0]).toEqual(['buscar', { forzar: true, tipo: 'skills', texto: 'rust', pagina: 2 }]);
+  expect(llamadas[0]).toEqual(['buscar', { forzar: true, tipo: 'skills', grupo: 'desarrollo', seguridad: 'DO_NOT_INSTALL', mostrarBloqueadas: true, texto: 'rust', pagina: 2, limite: 48 }]);
 
   const det = await servicio.obtenerDetalle(detalleEjemplo.id);
   expect(det.name).toBe('Experto Rust');

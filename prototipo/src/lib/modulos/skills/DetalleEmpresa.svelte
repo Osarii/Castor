@@ -1,9 +1,9 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
+  import MostrarBloqueadas from './MostrarBloqueadas.svelte';
   import TarjetaCatalogo from './TarjetaCatalogo.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
-  import { resumenDe, type MapaResumenes } from './gruposModelo';
   import type { ContextoInstalacionUi } from './instalacionModelo';
   import {
     formatearFechaDato,
@@ -24,19 +24,20 @@
     error = '',
     elementoActivoId = null,
     contextoInstalacion,
-    resumenes = {},
     alCerrar,
     alReintentar,
     alSeleccionarComponente,
+    mostrarBloqueadas, alCambiarBloqueadas,
   }: {
     detalle: DetalleEmpresa | null;
     cargando?: boolean;
     error?: string;
     elementoActivoId?: string | null;
     contextoInstalacion?: ContextoInstalacionUi;
-    resumenes?: MapaResumenes;
     alCerrar: () => void;
     alReintentar: () => void;
+    mostrarBloqueadas: boolean;
+    alCambiarBloqueadas: (activo: boolean) => void;
     alSeleccionarComponente: (id: string) => void;
   } = $props();
 
@@ -221,6 +222,7 @@
         </span>
       </div>
       <p class="nota">{estadoComponentes.detalle}</p>
+      <MostrarBloqueadas cantidad={detalle.bloqueadas ?? 0} activo={mostrarBloqueadas} alCambiar={alCambiarBloqueadas} />
 
       {#if empresa.estadoComponentes !== 'no_disponibles' && detalle.componentes.length > 0}
         <ul class="lista-componentes">
@@ -228,7 +230,7 @@
             <TarjetaCatalogo
               nombre={comp.name}
               tipo={comp.tipo}
-              resumen={resumenDe(comp, resumenes)}
+              resumen={comp.resumenEs ?? comp.descriptionCorta}
               skillspector={comp.skillspector}
               descargas={comp.downloads}
               estadoProyecto={estadoInstalacionComponente(comp.id)}

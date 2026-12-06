@@ -1,6 +1,5 @@
 <script lang="ts">
   import TarjetaCatalogo from './TarjetaCatalogo.svelte';
-  import { resumenDe, type MapaResumenes } from './gruposModelo';
   import {
     metricaPrincipalRanking,
     type ElementoRanking,
@@ -12,14 +11,12 @@
     lista,
     activo = false,
     estadoProyecto = null,
-    resumenes = {},
     alAbrirDetalle,
   }: {
     item: ElementoRanking;
     lista: TipoRanking;
     activo?: boolean;
     estadoProyecto?: 'instalado' | 'activo' | 'apagado' | null;
-    resumenes?: MapaResumenes;
     alAbrirDetalle: (id: string, evento: MouseEvent) => void;
   } = $props();
 
@@ -33,7 +30,7 @@
           : null
       : null,
   );
-  const resumen = $derived(resumenDe({ id: item.catalogoId }, resumenes));
+  const resumen = $derived(item.resumenEs);
 </script>
 
 <TarjetaCatalogo

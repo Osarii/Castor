@@ -13,7 +13,7 @@ use super::{
         bloquear_proyecto, escribir_json_atomico, leer_json, leer_manifiesto,
         ruta_carpeta_proyecto, validar_no_enlace, validar_raiz_datos_quimera,
     },
-    skills_locales::{escanear, huella, metadatos, nombre_valido, recortar, Escaneo, SkillLocal},
+    skills_locales::{escanear, huella, metadatos, nombre_valido, recortar, CopiaDetectada, Escaneo, SkillLocal},
 };
 use crate::contratos::{ArchivoAportado, BloqueContexto};
 use serde::{Deserialize, Serialize};
@@ -141,6 +141,7 @@ fn guardar(
     let mut seleccion = Seleccion::leer(data, proyecto)?;
     let ahora = ahora_unix();
     let hay_activaciones = cambios.iter().any(|c| c.sha256_total.is_some());
+    let catalogo = hay_activaciones.then(|| super::cache::leer_catalogo(data)).flatten();
     for cambio in cambios {
         if !nombre_valido(&cambio.name) {
             return Err("Nombre de skill local inválido.".into());
@@ -153,6 +154,9 @@ fn guardar(
             let skill = escaneo.skills.get(&clave)
                 .filter(|s| s.sha256_total == hash && !s.conflicto)
                 .ok_or("La skill cambió, ya no está disponible o tiene un conflicto. Vuelve a buscarla.")?;
+            if catalogo.as_ref().is_some_and(|c| super::seguridad_copias::local_bloqueada(skill, &c.catalogo)) {
+                return Err("BIBLIOTECA_BLOQUEADO: esta skill coincide con un elemento bloqueado del catálogo.".into());
+            }
             seleccion.manifiesto.elementos.push(elemento(skill, ahora));
             seleccion.contenido.insert(id, skill.archivos.clone());
         }
@@ -236,9 +240,43 @@ pub(super) fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, 
         "proyectoId": proyecto,
         "skills": skills,
         "activas": activas,
+        "seguridad": super::seguridad_copias::inventario_local(data, home.as_deref(), repo, &escaneo),
         "problemas": escaneo.problemas,
         "agentes": super::aportes::agentes_soportados().into_iter().map(|a| a.nombre).collect::<Vec<_>>(),
     }))
+}
+
+pub(super) fn desinstalar_copia(
+    data: &Path,
+    proyecto: Option<&str>,
+    copia: &CopiaDetectada,
+    mover: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(proyecto) = proyecto.filter(|_| copia.tipo == TipoElemento::Skills) else {
+        return mover();
+    };
+    let proyecto = validar_proyecto_id(proyecto)?;
+    let _bloqueo = bloquear_proyecto(data, &proyecto)?;
+    let mut seleccion = Seleccion::leer(data, &proyecto)?;
+    let clave = format!("local:{}", copia.nombre.to_ascii_lowercase());
+    let Some(archivos) = seleccion.contenido.get(&clave) else { return mover() };
+    if archivos.len() != copia.hashes.len() || archivos.iter().any(|(ruta, texto)| {
+        copia.hashes.get(ruta) != Some(&sha256_hex(texto.as_bytes()))
+    }) {
+        return mover();
+    }
+    let ruta = ruta_seleccion(data, &proyecto);
+    let anterior = serde_json::to_value(&seleccion).map_err(|_| "No se pudo conservar la selección anterior.")?;
+    seleccion.contenido.remove(&clave);
+    seleccion.manifiesto.elementos.retain(|el| el.id != clave);
+    seleccion.manifiesto.actualizado_en = ahora_unix();
+    escribir_json_atomico(&ruta, &seleccion)?;
+    if let Err(e) = mover() {
+        escribir_json_atomico(&ruta, &anterior)
+            .map_err(|error| format!("{e} Además, no se pudo restaurar la selección: {error}"))?;
+        return Err(e);
+    }
+    Ok(())
 }
 
 #[derive(Default)]

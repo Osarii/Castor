@@ -2,6 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import AvisoCopiaBiblioteca from './AvisoCopiaBiblioteca.svelte';
+  import type { OrigenCopia, RevisionCopia } from './seguridadBibliotecaModelo';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
@@ -10,7 +12,6 @@
   import { formatearFechaCortaUnix, type DetalleElemento as DatosDetalle } from './catalogoModelo';
   import DetalleElemento from './DetalleElemento.svelte';
   import FilaRanking from './FilaRanking.svelte';
-  import type { MapaResumenes } from './gruposModelo';
   import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import type { ContextoInstalacionUi, ElementoInstalado } from './instalacionModelo';
   import { servicioInstalacion } from './instalacionServicio';
@@ -19,10 +20,13 @@
   import type { EstadoUsoAgentes } from './usoAgentesModelo';
 
   let { enTauri, instaladas, reforzados, locales, errorInventario, alReintentarInventario, alCatalogo, alRankings, contexto,
-    resumenes = {}, recientes, alVerInstalado }: {
+    recientes, alVerInstalado, bloqueadas, desinstalando, alDesinstalar }: {
     enTauri: boolean; instaladas?: number; reforzados?: number; locales?: number; errorInventario: string;
     alReintentarInventario: () => void; alCatalogo: (e: MouseEvent) => void; alRankings: (e: MouseEvent) => void;
-    contexto: ContextoInstalacionUi; resumenes?: MapaResumenes; recientes: ElementoInstalado[]; alVerInstalado: (id: string) => void;
+    bloqueadas: { copia: RevisionCopia; origen: OrigenCopia }[];
+    desinstalando: boolean;
+    alDesinstalar: (origen: OrigenCopia, id: string) => void;
+    contexto: ContextoInstalacionUi; recientes: ElementoInstalado[]; alVerInstalado: (id: string) => void;
   } = $props();
 
   let ranking = $state<RespuestaRanking>();
@@ -119,12 +123,21 @@
       </EstadoVacio></Tarjeta>
     {/if}
   {/snippet}
+  {#if bloqueadas.length}
+    <Tarjeta titulo="Copias que requieren atención">
+      <div class="avisos-seguridad">
+        {#each bloqueadas as { copia, origen } (`${origen}:${copia.id}`)}
+          <AvisoCopiaBiblioteca {copia} {desinstalando} enPortada alDesinstalar={() => alDesinstalar(origen, copia.id)} />
+        {/each}
+      </div>
+    </Tarjeta>
+  {/if}
   <div class="cuerpo" class:con-detalle={!!seleccionado}>
     <Tarjeta titulo="Más instaladas">
       {#if ranking?.items.length}
         <ol class="rejilla-biblioteca" use:navegarFilas={'button[data-fila]'}>
           {#each ranking.items as item (`${item.posicion}:${item.path}:${item.name}`)}
-            <FilaRanking {item} lista={ranking.lista} activo={seleccionado === item.catalogoId} {resumenes} alAbrirDetalle={abrir} />
+            <FilaRanking {item} lista={ranking.lista} activo={seleccionado === item.catalogoId} alAbrirDetalle={abrir} />
           {/each}
         </ol>
         {#if errorRanking}<p class="nota" role="alert">{errorRanking} · Sin actualizar</p>{/if}
@@ -142,7 +155,7 @@
     {#if seleccionado}
       {#key seleccionado}
         <InspectorBiblioteca {teclado} enfocar={teclado} alCerrar={cerrar}>
-          <DetalleElemento {detalle} {cargandoDetalle} {errorDetalle} contextoInstalacion={contexto} {resumenes}
+          <DetalleElemento {detalle} {cargandoDetalle} {errorDetalle} contextoInstalacion={contexto}
             alCerrar={cerrar} alReintentarDetalle={() => abrir(seleccionado)} />
         </InspectorBiblioteca>
       {/key}
@@ -176,6 +189,7 @@
 </PaginaHerramienta>
 
 <style>
+  .avisos-seguridad { display: grid; gap: 6px; }
   p { margin:0; }
   .enlace { justify-self:start; }
   .agentes { display:grid; gap:6px; margin:0; padding:0; list-style:none; }

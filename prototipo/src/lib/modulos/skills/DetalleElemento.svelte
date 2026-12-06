@@ -15,7 +15,10 @@
   import { limpiarErrorBiblioteca, servicioCatalogo } from './catalogoServicio';
   import AccionInstalacionDetalle from './AccionInstalacionDetalle.svelte';
   import AccionReforzadaDetalle from './AccionReforzadaDetalle.svelte';
-  import { grupoDe, infoGrupo, resumenDe, type MapaResumenes } from './gruposModelo';
+  import { plegable } from '$lib/ui/transicion';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import { hallazgosDe } from './seguridadBibliotecaModelo';
+  import { esClaveGrupo, infoGrupo } from './gruposModelo';
   import type { ContextoInstalacionUi } from './instalacionModelo';
   import { abrirRepositorio } from './servicio';
 
@@ -24,7 +27,6 @@
     cargandoDetalle = false,
     errorDetalle = '',
     contextoInstalacion,
-    resumenes = {},
     alCerrar,
     alReintentarDetalle,
   }: {
@@ -32,7 +34,6 @@
     cargandoDetalle?: boolean;
     errorDetalle?: string;
     contextoInstalacion?: ContextoInstalacionUi;
-    resumenes?: MapaResumenes;
     alCerrar: () => void;
     alReintentarDetalle: () => void;
   } = $props();
@@ -104,9 +105,10 @@
     }
   }
 
+  const hallazgos = $derived(hallazgosDe(detalle?.skillspector));
   const seguridad = $derived(insigniaSeguridad(detalle?.skillspector));
-  const grupoInfo = $derived(detalle ? infoGrupo(grupoDe(detalle, resumenes)) : null);
-  const resumenEs = $derived(detalle ? resumenDe(detalle, resumenes) : '');
+  const grupoInfo = $derived(esClaveGrupo(detalle?.grupo) ? infoGrupo(detalle.grupo) : null);
+  const resumenEs = $derived(detalle?.resumenEs ?? '');
   const resumenPlugin = $derived(
     detalle?.contains ? Object.entries(detalle.contains.resumen) : [],
   );
@@ -171,6 +173,29 @@
           <div><dt>Hallazgos</dt><dd class="mono">{detalle.skillspector.issueCount}</dd></div>
         </dl>
       {/if}
+      {#if detalle.skillspector?.autorVerificado || hallazgos.length}
+        <Tarjeta>
+          {#if detalle.skillspector?.autorVerificado}
+            <p>Autor verificado: el detector lo marcó como no instalar; revisa los hallazgos</p>
+          {/if}
+          {#if hallazgos.length}
+            <details use:plegable>
+              <summary>Hallazgos publicados ({hallazgos.length})</summary>
+              <ol>
+                {#each hallazgos as hallazgo}
+                  <li><strong>{hallazgo.titulo}</strong>
+                    {#if hallazgo.detalle}<p class="texto-hallazgo">{hallazgo.detalle}</p>{/if}
+                  </li>
+                {/each}
+              </ol>
+            </details>
+          {/if}
+          {#if (detalle.skillspector?.issueCount ?? 0) > hallazgos.length}
+            <p class="nota">aitmpl publica el detalle de {hallazgos.length} de {detalle.skillspector?.issueCount} hallazgos.</p>
+          {/if}
+        </Tarjeta>
+      {/if}
+
       <p class="nota">Revisión automática de terceros (Skillspector); no constituye una garantía de seguridad.</p>
     </section>
 
@@ -320,6 +345,7 @@
 </aside>
 
 <style>
+  .texto-hallazgo { white-space: pre-wrap; overflow-wrap: anywhere; }
   .detalle { display: grid; gap: 0.875rem; padding: 1rem; align-content: start; min-width: 0; }
   .cabecera { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; }
   .titulo-grupo { display: grid; gap: 0.35rem; min-width: 0; }

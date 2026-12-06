@@ -18,6 +18,7 @@ use std::{
 mod instalacion;
 mod rankings;
 mod red;
+mod seguridad;
 mod reforzado;
 
 #[derive(Clone)]
@@ -25,6 +26,27 @@ pub(super) struct CatalogoEnMemoria {
     fuente: String,
     actualizado_en: u64,
     pub(super) catalogo: Arc<CatalogoValidado>,
+    huella: String,
+    validadores: cache::ValidadoresCatalogo,
+}
+
+impl CatalogoEnMemoria {
+    fn desde_disco(disco: cache::CacheCatalogo) -> Result<Self, String> {
+        let huella = cache::huella_catalogo(&disco.catalogo)?;
+        Ok(Self {
+            fuente: disco.fuente,
+            actualizado_en: disco.actualizado_en,
+            catalogo: Arc::new(disco.catalogo),
+            huella,
+            validadores: disco.validadores,
+        })
+    }
+
+    fn revalidar(&mut self, actualizado_en: u64, nuevos: cache::ValidadoresCatalogo) {
+        self.actualizado_en = actualizado_en;
+        if nuevos.etag.is_some() { self.validadores.etag = nuevos.etag; }
+        if nuevos.last_modified.is_some() { self.validadores.last_modified = nuevos.last_modified; }
+    }
 }
 
 #[derive(Default)]
@@ -93,6 +115,7 @@ impl Drop for GuardiaGithub<'_> {
 struct EstadoBiblioteca {
     catalogo: Mutex<Option<CatalogoEnMemoria>>,
     github: Mutex<PresupuestoGithub>,
+    refresco: tauri::async_runtime::Mutex<()>,
 }
 
 static ESTADO: OnceLock<EstadoBiblioteca> = OnceLock::new();
@@ -135,113 +158,73 @@ pub(super) async fn cargar_catalogo_en_memoria(
     data: &Path,
     forzar: bool,
 ) -> Result<(CatalogoEnMemoria, bool, String), String> {
+    let _refresco = estado().refresco.lock().await;
     let ahora = cache::ahora_unix();
-    let en_memoria = estado()
-        .catalogo
-        .lock()
-        .ok()
-        .and_then(|g| g.clone());
-
-    if !forzar {
-        if let Some(ref mem) = en_memoria {
-            if cache::es_vigente(mem.actualizado_en, ahora, TTL_CATALOGO_SEGS) {
-                return Ok((mem.clone(), true, String::new()));
-            }
-        }
-    }
-
-    let ruta_disco = data.to_path_buf();
-    let en_disco = tauri::async_runtime::spawn_blocking(move || cache::leer_catalogo(&ruta_disco))
-        .await
-        .ok()
-        .flatten();
-
-    if !forzar {
-        if let Some(ref disco) = en_disco {
-            if cache::es_vigente(disco.actualizado_en, ahora, TTL_CATALOGO_SEGS) {
-                let mem = CatalogoEnMemoria {
-                    fuente: disco.fuente.clone(),
-                    actualizado_en: disco.actualizado_en,
-                    catalogo: Arc::new(disco.catalogo.clone()),
-                };
-                if let Ok(mut g) = estado().catalogo.lock() {
-                    *g = Some(mem.clone());
-                }
-                return Ok((mem, true, String::new()));
-            }
-        }
-    }
-
-    let respaldo = en_memoria.or_else(|| {
-        en_disco.map(|d| CatalogoEnMemoria {
-            fuente: d.fuente,
-            actualizado_en: d.actualizado_en,
-            catalogo: Arc::new(d.catalogo),
-        })
-    });
-
-    let descarga = red::descargar_url(red::URL_COMPONENTS_AITMPL, red::POLITICA_AITMPL).await;
-    let respuesta = match descarga {
-        Ok(r) if (200..300).contains(&r.estado) => r,
-        Ok(_) => {
-            return devolver_respaldo(
-                respaldo,
-                "BIBLIOTECA_RED: aitmpl.com no devolvió el catálogo. Se muestra la caché local.",
-                "BIBLIOTECA_RED: aitmpl.com no pudo entregar el catálogo en este momento. Puedes usar el explorador de GitHub.",
-            );
-        }
-        Err(err) => {
-            return devolver_respaldo(
-                respaldo,
-                &format!("No se pudo actualizar el catálogo ({err}). Se muestran los últimos datos guardados."),
-                &err,
-            );
-        }
+    let en_memoria = estado().catalogo.lock().ok().and_then(|g| g.clone());
+    let respaldo = if en_memoria.is_some() {
+        en_memoria
+    } else {
+        let ruta = data.to_path_buf();
+        tauri::async_runtime::spawn_blocking(move || {
+            cache::leer_catalogo(&ruta).and_then(|d| CatalogoEnMemoria::desde_disco(d).ok())
+        }).await.ok().flatten()
     };
+    if !forzar && respaldo.as_ref().is_some_and(|c| cache::es_vigente(c.actualizado_en, ahora, TTL_CATALOGO_SEGS)) {
+        return devolver_respaldo(respaldo, "", "");
+    }
 
-    let cuerpo = respuesta.cuerpo;
-    let url_final = respuesta.url_final;
-    let validado = tauri::async_runtime::spawn_blocking(move || parsear_catalogo(&cuerpo))
-        .await
-        .map_err(|_| "BIBLIOTECA_FALLO: falló la validación del catálogo".to_string())?;
-
-    let catalogo = match validado {
-        Ok(cat) => Arc::new(cat),
-        Err(err) => {
-            return devolver_respaldo(
+    let condicional = respaldo.as_ref().filter(|m| m.validadores.disponibles())
+        .map(|m| (m.fuente.as_str(), &m.validadores));
+    let respuesta = match red::descargar_catalogo(condicional, forzar).await {
+        Ok(r) if (200..300).contains(&r.estado) || r.estado == 304 => r,
+        Ok(_) => return devolver_respaldo(
+            respaldo,
+            "BIBLIOTECA_RED: aitmpl.com no devolvió el catálogo. Se muestra la caché local.",
+            "BIBLIOTECA_RED: aitmpl.com no pudo entregar el catálogo en este momento. Puedes usar el explorador de GitHub.",
+        ),
+        Err(err) => return devolver_respaldo(
+            respaldo,
+            &format!("No se pudo actualizar el catálogo ({err}). Se muestran los últimos datos guardados."),
+            &err,
+        ),
+    };
+    let actualizado_en = cache::ahora_unix();
+    let desde_cache = respuesta.estado == 304;
+    let mem = if desde_cache {
+        let mut mem = respaldo.ok_or("BIBLIOTECA_RED: respuesta 304 sin catálogo guardado")?;
+        mem.revalidar(actualizado_en, respuesta.validadores);
+        mem
+    } else {
+        let validado = tauri::async_runtime::spawn_blocking(move || {
+            let catalogo = parsear_catalogo(&respuesta.cuerpo)?;
+            CatalogoEnMemoria::desde_disco(cache::CacheCatalogo {
+                version: VERSION_CATALOGO,
+                fuente: respuesta.url_final,
+                actualizado_en,
+                catalogo,
+                validadores: respuesta.validadores,
+            })
+        }).await.map_err(|_| "BIBLIOTECA_FALLO: falló la validación del catálogo".to_string())?;
+        match validado {
+            Ok(mem) => mem,
+            Err(err) => return devolver_respaldo(
                 respaldo,
                 &format!("El formato remoto del catálogo cambió o no pasó validación ({err}). Se muestran los últimos datos guardados."),
                 &err,
-            );
+            ),
         }
     };
 
-    let actualizado_en = cache::ahora_unix();
-    let ruta_guardar = data.to_path_buf();
-    let fuente_guardar = url_final.clone();
-    let cat_guardar = catalogo.clone();
+    let ruta = data.to_path_buf();
+    let guardar = mem.clone();
     let guardado = tauri::async_runtime::spawn_blocking(move || {
-        cache::guardar_catalogo(&ruta_guardar, &fuente_guardar, actualizado_en, &cat_guardar)
-    })
-    .await
-    .ok()
-    .and_then(Result::ok)
-    .is_some();
-
-    let mem = CatalogoEnMemoria {
-        fuente: url_final,
-        actualizado_en,
-        catalogo,
-    };
+        cache::guardar_catalogo_validado(&ruta, &guardar.fuente, actualizado_en, &guardar.catalogo, guardar.validadores)
+    }).await.is_ok_and(|r| r.is_ok());
     if let Ok(mut g) = estado().catalogo.lock() {
         *g = Some(mem.clone());
     }
-    let aviso = if guardado {
-        String::new()
-    } else {
-        "No se pudo guardar la caché local del catálogo.".into()
-    };
-    Ok((mem, false, aviso))
+    let aviso = if guardado { String::new() } else { "No se pudo guardar la caché local del catálogo.".into() };
+    Ok((mem, desde_cache, aviso))
 }
 
 fn devolver_respaldo(
@@ -268,15 +251,18 @@ async fn accion_buscar(data: &Path, datos: Value) -> Result<Value, String> {
             .map_err(|_| "BIBLIOTECA_FILTRO: parámetros de búsqueda inválidos".to_string())?
     };
     let (mem, desde_cache, aviso) = cargar_catalogo_en_memoria(data, forzar).await?;
+    let ruta = data.to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
         let salida = consulta::consultar(
+            Some(&ruta),
+            &mem.huella,
             &mem.catalogo,
             &filtro,
             mem.fuente,
             mem.actualizado_en,
             desde_cache,
             aviso,
-        );
+        )?;
         serde_json::to_value(salida)
             .map_err(|_| "BIBLIOTECA_DATOS: no se pudo serializar el catálogo".to_string())
     })
@@ -317,6 +303,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
     let forzar = datos.get("forzar").and_then(Value::as_bool).unwrap_or(false);
+    let requiere_sha_original = datos.get("shaOriginal").and_then(Value::as_bool).unwrap_or(false);
 
     let (mem, _, _) = cargar_catalogo_en_memoria(data, false).await?;
     let id_buscar = id.clone();
@@ -349,7 +336,9 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
 
     if !forzar {
         if let Some(ref c) = cacheado {
-            if cache::es_vigente(c.actualizado_en, ahora, TTL_ARCHIVO_SEGS) {
+            if cache::es_vigente(c.actualizado_en, ahora, TTL_ARCHIVO_SEGS)
+                && (!requiere_sha_original || c.sha256_original.is_some())
+            {
                 let contenido_seguro = fiber_rs::secretos::redactar(&c.contenido);
                 return Ok(json!({
                     "version": VERSION_CATALOGO,
@@ -359,6 +348,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
                     "fuente": c.fuente,
                     "actualizadoEn": c.actualizado_en,
                     "sha256": c.sha256,
+                    "sha256Original": c.sha256_original,
                     "bytes": c.bytes,
                     "contenido": contenido_seguro,
                     "desdeCache": true,
@@ -391,6 +381,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
                     fuente: resp.url_final.clone(),
                     actualizado_en,
                     sha256: sha256.clone(),
+                    sha256_original: Some(cache::sha256_hex(contenido_crudo.as_bytes())),
                     bytes,
                     contenido: contenido.clone(),
                 };
@@ -411,6 +402,7 @@ async fn accion_archivo(data: &Path, datos: Value) -> Result<Value, String> {
                     "fuente": registro.fuente,
                     "actualizadoEn": registro.actualizado_en,
                     "sha256": registro.sha256,
+                    "sha256Original": registro.sha256_original,
                     "bytes": registro.bytes,
                     "contenido": registro.contenido,
                     "desdeCache": false,
@@ -628,6 +620,10 @@ pub async fn biblioteca(app: tauri::AppHandle, accion: String, datos: Value) -> 
         "catalogo" | "buscar" => accion_buscar(&data, datos).await,
         "detalle" => accion_detalle(&data, datos).await,
         "archivo" => accion_archivo(&data, datos).await,
+        "comparar_copia" => seguridad::comparar_copia(&data, datos).await,
+        "listar_instalados" | "detectar_skills_locales" | "seleccionar_skills_locales" => {
+            seguridad::inventario(data, accion, datos).await
+        }
         "ranking" => rankings::accion_ranking(&data, datos).await,
         "rankings_resumen" => rankings::accion_rankings_resumen(&data, datos).await,
         "empresas" => rankings::accion_empresas(&data, datos).await,
@@ -637,6 +633,7 @@ pub async fn biblioteca(app: tauri::AppHandle, accion: String, datos: Value) -> 
         "preparar_reforzado" => reforzado::accion_preparar_reforzado(&data, datos).await,
         "github_buscar" => accion_github_buscar(&data, datos).await,
         "limpiar_cache" => {
+            let _refresco = estado().refresco.lock().await;
             if let Ok(mut g) = estado().catalogo.lock() {
                 *g = None;
             }
@@ -654,6 +651,24 @@ pub async fn biblioteca(app: tauri::AppHandle, accion: String, datos: Value) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn revalidacion_304_conserva_el_catalogo_y_renueva_su_vigencia() {
+        let catalogo = parsear_catalogo(br#"{"skills":[{"name":"Rust","path":"dev/rust"}]}"#).unwrap();
+        let mut mem = CatalogoEnMemoria::desde_disco(cache::CacheCatalogo {
+            version: VERSION_CATALOGO, fuente: red::URL_COMPONENTS_AITMPL.into(), actualizado_en: 1,
+            catalogo, validadores: cache::ValidadoresCatalogo { etag: Some("\"v1\"".into()), last_modified: None },
+        }).unwrap();
+        let antes = mem.clone();
+        let ahora = 1 + TTL_CATALOGO_SEGS;
+        assert!(!cache::es_vigente(antes.actualizado_en, ahora, TTL_CATALOGO_SEGS));
+        mem.revalidar(ahora, cache::ValidadoresCatalogo::default());
+        assert!(cache::es_vigente(mem.actualizado_en, ahora, TTL_CATALOGO_SEGS));
+        assert!(Arc::ptr_eq(&mem.catalogo, &antes.catalogo));
+        assert_eq!(mem.huella, antes.huella);
+        assert_eq!(mem.validadores.etag, antes.validadores.etag);
+    }
+
 
     #[test]
     fn fecha_utc_convierte_fechas_conocidas() {

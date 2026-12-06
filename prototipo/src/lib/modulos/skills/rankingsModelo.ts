@@ -24,6 +24,8 @@ export type ElementoRanking = {
   tipo: TipoElemento | null;
   name: string;
   category: string;
+  resumenEs?: string;
+  grupo?: string;
   path: string;
   downloadsToday: number | null;
   downloadsWeek: number | null;
@@ -53,6 +55,7 @@ export type RespuestaRanking = {
   total: number;
   limite: number;
   tiposDisponibles: TipoElemento[];
+  bloqueadas?: number;
   items: ElementoRanking[];
 };
 
@@ -67,6 +70,7 @@ export type RespuestaRankingsResumen = {
   aviso: string;
   alcanceCifras: string;
   tiposDisponibles: TipoElemento[];
+  bloqueadas?: number;
   dia: ElementoRanking[];
   semana: ElementoRanking[];
   subida: ElementoRanking[];
@@ -122,9 +126,11 @@ export type DetalleEmpresa = {
   componentesDeclarados: string[];
   componentes: ResumenElemento[];
   componentesNoResueltos: string[];
+  bloqueadas?: number;
 };
 
 export type FiltroRanking = {
+  mostrarBloqueadas?: boolean;
   lista?: TipoRanking;
   tipo?: FiltroTipoRanking;
   limite?: number;

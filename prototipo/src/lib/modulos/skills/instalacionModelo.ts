@@ -1,3 +1,4 @@
+import type { RevisionCopia } from './seguridadBibliotecaModelo';
 import type { RevisionSeguridad, TipoElemento } from './catalogoModelo';
 import type { ContextoReforzadoUi } from './reforzadoModelo';
 
@@ -87,6 +88,7 @@ export type RespuestaInstalados = {
   total: number;
   conteos: Record<string, number>;
   elementos: ElementoInstalado[];
+  revisiones?: RevisionCopia[];
 };
 
 export type SolicitudAprobacion = {

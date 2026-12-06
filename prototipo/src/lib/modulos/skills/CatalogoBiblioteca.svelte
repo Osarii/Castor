@@ -2,7 +2,7 @@
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
@@ -18,43 +18,35 @@
     type FiltroSeguridad,
     type FiltroTipo,
     type RespuestaCatalogo,
-    type ResumenElemento,
+    type FiltroCatalogo,
   } from './catalogoModelo';
   import { limpiarErrorBiblioteca, servicioCatalogo } from './catalogoServicio';
-  import {
-    GRUPOS_CATALOGO,
-    agruparPorSecciones,
-    contarPorGrupo,
-    filtrarElementosCatalogo,
-    infoGrupo,
-    resumenDe,
-    type FiltroGrupo,
-    type MapaResumenes,
-  } from './gruposModelo';
+  import { GRUPOS_CATALOGO, type FiltroGrupo } from './gruposModelo';
+  import { rangoCatalogo } from './catalogoPaginaModelo';
+  import MostrarBloqueadas from './MostrarBloqueadas.svelte';
   import type { ContextoInstalacionUi } from './instalacionModelo';
 
   let {
     alIrAGithub,
+    alActualizar,
     contextoInstalacion,
-    resumenes = {},
   }: {
     alIrAGithub: () => void;
+    alActualizar: () => void;
     contextoInstalacion?: ContextoInstalacionUi;
-    resumenes?: MapaResumenes;
   } = $props();
 
-  const LIMITE_LOTE = 100;
   const LIMITE_PAGINA = 48;
-  const ELEMENTOS_POR_SECCION = 8;
 
   let tipo = $state<FiltroTipo>('todos');
   let grupo = $state<FiltroGrupo>('todas');
   let seguridad = $state<FiltroSeguridad>('todos');
   let texto = $state('');
+  let mostrarBloqueadas = $state(false);
   let pagina = $state(1);
 
   let respuesta = $state<RespuestaCatalogo | null>(null);
-  let todosLosItems = $state<ResumenElemento[]>([]);
+  const filtro = $derived<FiltroCatalogo>({ tipo, grupo, seguridad, texto, pagina, limite: LIMITE_PAGINA, mostrarBloqueadas });
   let cargando = $state(false);
   let error = $state('');
 
@@ -69,29 +61,16 @@
   let turnoLista = 0;
   let turnoDetalle = 0;
 
-  async function cargarCatalogo(forzar = false) {
+  async function cargarCatalogo(forzar = false, consulta = filtro) {
     const actual = ++turnoLista;
     cargando = true;
     error = '';
     try {
-      const servicio = servicioCatalogo();
-      const primera = await servicio.consultarCatalogo({ pagina: 1, limite: LIMITE_LOTE }, forzar);
+      const nueva = await servicioCatalogo().consultarCatalogo(consulta, forzar);
       if (actual !== turnoLista) return;
-
-      const acumulados: ResumenElemento[] = [...primera.items];
-      const totalPaginas = Math.max(1, primera.totalPaginas);
-      for (let inicio = 2; inicio <= totalPaginas; inicio += 6) {
-        const lote: Promise<RespuestaCatalogo>[] = [];
-        for (let p = inicio; p < inicio + 6 && p <= totalPaginas; p += 1) {
-          lote.push(servicio.consultarCatalogo({ pagina: p, limite: LIMITE_LOTE }, false));
-        }
-        const paginas = await Promise.all(lote);
-        if (actual !== turnoLista) return;
-        for (const pag of paginas) acumulados.push(...pag.items);
-      }
-
-      respuesta = primera;
-      todosLosItems = acumulados;
+      respuesta = nueva;
+      if (forzar && !nueva.desdeCache) alActualizar();
+      if (seleccionId && !nueva.items.some(item => item.id === seleccionId)) cerrarDetalle();
     } catch (e) {
       if (actual === turnoLista) {
         error = limpiarErrorBiblioteca(e, 'No se pudo cargar el catálogo de aitmpl.com.');
@@ -155,12 +134,13 @@
     grupo = 'todas';
     seguridad = 'todos';
     texto = '';
+    mostrarBloqueadas = false;
     pagina = 1;
   }
 
   function irAPagina(nueva: number) {
     const destino = Math.max(1, Math.min(totalPaginas, nueva));
-    if (destino === pagina) return;
+    if (destino === paginaActual) return;
     pagina = destino;
   }
 
@@ -173,7 +153,7 @@
   }
 
   const hayFiltrosActivos = $derived(
-    tipo !== 'todos' || grupo !== 'todas' || seguridad !== 'todos' || texto.trim() !== '',
+    tipo !== 'todos' || grupo !== 'todas' || seguridad !== 'todos' || texto.trim() !== '' || mostrarBloqueadas,
   );
 
   const tiposVisibles = $derived([
@@ -181,57 +161,24 @@
     ...tiposExtra.filter(t => (respuesta?.conteos[t.id] ?? 0) > 0),
   ]);
 
-  const itemsSinGrupo = $derived(
-    filtrarElementosCatalogo(todosLosItems, { tipo, grupo: 'todas', seguridad, texto }, resumenes),
-  );
+  const conteosPorGrupo = $derived(respuesta?.conteosGrupo ?? {});
+  const gruposVisibles = $derived(GRUPOS_CATALOGO.filter(g => (conteosPorGrupo[g.id] ?? 0) > 0 || grupo === g.id));
+  const totalPorGrupos = $derived(Object.values(conteosPorGrupo).reduce((total, n) => total + n, 0));
+  const totalPaginas = $derived(respuesta?.totalPaginas ?? 1);
+  const paginaActual = $derived(respuesta?.pagina ?? 1);
+  const rango = $derived(rangoCatalogo(respuesta));
 
-  const conteosPorGrupo = $derived(contarPorGrupo(itemsSinGrupo, resumenes));
-
-  const gruposVisibles = $derived(
-    GRUPOS_CATALOGO.filter(g => conteosPorGrupo[g.id] > 0 || grupo === g.id),
-  );
-
-  const itemsFiltrados = $derived(
-    grupo === 'todas'
-      ? itemsSinGrupo
-      : filtrarElementosCatalogo(todosLosItems, { tipo, grupo, seguridad, texto }, resumenes),
-  );
-
-  const secciones = $derived(
-    grupo === 'todas'
-      ? agruparPorSecciones(itemsFiltrados, resumenes, ELEMENTOS_POR_SECCION)
-      : [],
-  );
-
-  const totalPaginas = $derived(Math.max(1, Math.ceil(itemsFiltrados.length / LIMITE_PAGINA)));
-  const paginaActual = $derived(Math.min(pagina, totalPaginas));
-
-  const itemsPagina = $derived.by(() => {
-    if (grupo === 'todas') return [];
-    const inicio = (paginaActual - 1) * LIMITE_PAGINA;
-    return itemsFiltrados.slice(inicio, inicio + LIMITE_PAGINA);
-  });
-
-  const rango = $derived.by(() => {
-    if (itemsFiltrados.length === 0) return { desde: 0, hasta: 0 };
-    const desde = (paginaActual - 1) * LIMITE_PAGINA + 1;
-    const hasta = Math.min(itemsFiltrados.length, desde + itemsPagina.length - 1);
-    return { desde, hasta };
-  });
-
-  onMount(() => {
-    void cargarCatalogo(false);
-    return () => {
-      ++turnoLista;
-      ++turnoDetalle;
-    };
+  $effect(() => {
+    const consulta = filtro;
+    untrack(() => { void cargarCatalogo(false, consulta); });
+    return () => { ++turnoLista; };
   });
 </script>
 
 <PaginaHerramienta cabeceraLocal titulo="Catálogo" ocupado={cargando}>
     {#snippet metricas()}
       <TarjetaMetrica etiqueta="Elementos" valor={respuesta?.totalCatalogo} />
-      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? itemsFiltrados.length : null} />
+      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta?.totalFiltrados} />
       <TarjetaMetrica etiqueta="Categorías" valor={respuesta?.categorias.length} />
     {/snippet}
 <section class="catalogo" aria-label="Catálogo completo de la biblioteca">
@@ -281,7 +228,7 @@
     <nav class="grupos" aria-label="Categorías del catálogo">
       <button type="button" class="b chico" aria-pressed={grupo === 'todas'} onclick={() => elegirGrupo('todas')}>
         Todas
-        <span class="cuenta mono">{itemsSinGrupo.length.toLocaleString('es-CR')}</span>
+        <span class="cuenta mono">{totalPorGrupos.toLocaleString('es-CR')}</span>
       </button>
       {#each gruposVisibles as g (g.id)}
         <button
@@ -293,7 +240,7 @@
         >
           <Icono nombre={g.icono} />
           {g.nombre}
-          <span class="cuenta mono">{conteosPorGrupo[g.id].toLocaleString('es-CR')}</span>
+          <span class="cuenta mono">{(conteosPorGrupo[g.id] ?? 0).toLocaleString('es-CR')}</span>
         </button>
       {/each}
     </nav>
@@ -335,6 +282,8 @@
         <option value="sin_revision">Sin revisión</option>
       </select>
     </div>
+    <MostrarBloqueadas cantidad={respuesta?.bloqueadas ?? 0} activo={mostrarBloqueadas}
+      alCambiar={activo => { mostrarBloqueadas = activo; pagina = 1; }} />
   </form>
 
   {#if error && !respuesta}
@@ -367,12 +316,10 @@
   {:else if respuesta}
     <div class="barra-resultados">
       <p class="nota" aria-live="polite">
-        {#if itemsFiltrados.length === 0}
+        {#if respuesta.totalFiltrados === 0}
           Sin coincidencias para los filtros actuales.
-        {:else if grupo === 'todas'}
-          {itemsFiltrados.length.toLocaleString('es-CR')} elementos en {secciones.length} {secciones.length === 1 ? 'categoría' : 'categorías'}.
         {:else}
-          Mostrando {rango.desde.toLocaleString('es-CR')}–{rango.hasta.toLocaleString('es-CR')} de {itemsFiltrados.length.toLocaleString('es-CR')} en <strong>{infoGrupo(grupo).nombre}</strong>
+          Mostrando {rango.desde.toLocaleString('es-CR')}–{rango.hasta.toLocaleString('es-CR')} de {respuesta.totalFiltrados.toLocaleString('es-CR')}
         {/if}
       </p>
       {#if cargando}
@@ -382,56 +329,19 @@
 
     <div class="cuerpo" class:con-detalle={seleccionId !== null}>
       <div class="columna-lista" bind:this={listaElementos}>
-        {#if itemsFiltrados.length === 0}
+        {#if respuesta.totalFiltrados === 0}
           <Tarjeta><EstadoVacio icono="buscar" titulo="Sin resultados en el catálogo"
             detalle="Cambia la búsqueda, la categoría o el filtro de seguridad.">
             {#if hayFiltrosActivos}<button class="control-vista" onclick={limpiarFiltros}>Limpiar filtros</button>
             {:else}<button class="control-vista" onclick={() => cargarCatalogo(true)}>Actualizar catálogo</button>{/if}
           </EstadoVacio></Tarjeta>
-        {:else if grupo === 'todas'}
-          <div class="secciones-catalogo" use:navegarFilas={'button[data-fila]'} aria-busy={cargando}>
-            {#each secciones as sec (sec.grupo.id)}
-              <section class="seccion-grupo" aria-label={sec.grupo.nombre}>
-                <header class="seccion-cabecera">
-                  <div class="seccion-info">
-                    <div class="seccion-titulo">
-                      <Icono nombre={sec.grupo.icono} />
-                      <h3>{sec.grupo.nombre}</h3>
-                      <span class="cuenta mono">{sec.total.toLocaleString('es-CR')}</span>
-                    </div>
-                    <p class="nota">{sec.grupo.descripcion}</p>
-                  </div>
-                  {#if sec.total > sec.visibles.length}
-                    <button type="button" class="b chico fantasma" onclick={() => elegirGrupo(sec.grupo.id)}>
-                      Ver los {sec.total.toLocaleString('es-CR')}
-                      <Icono nombre="sig" />
-                    </button>
-                  {/if}
-                </header>
-                <ul class="rejilla-biblioteca">
-                  {#each sec.visibles as item (item.id)}
-                    <TarjetaCatalogo
-                      nombre={item.name}
-                      tipo={item.tipo}
-                      resumen={resumenDe(item, resumenes)}
-                      skillspector={item.skillspector}
-                      descargas={item.downloads}
-                      estadoProyecto={estadoEnProyecto(item.id)}
-                      activo={seleccionId === item.id}
-                      alAbrir={e => abrirDetalle(item.id, e)}
-                    />
-                  {/each}
-                </ul>
-              </section>
-            {/each}
-          </div>
         {:else}
           <ul class="rejilla-biblioteca" use:navegarFilas={'button[data-fila]'} aria-busy={cargando}>
-            {#each itemsPagina as item (item.id)}
+            {#each respuesta.items as item (item.id)}
               <TarjetaCatalogo
                 nombre={item.name}
                 tipo={item.tipo}
-                resumen={resumenDe(item, resumenes)}
+                resumen={item.resumenEs ?? item.descriptionCorta}
                 skillspector={item.skillspector}
                 descargas={item.downloads}
                 estadoProyecto={estadoEnProyecto(item.id)}
@@ -477,7 +387,6 @@
               {cargandoDetalle}
               {errorDetalle}
               {contextoInstalacion}
-              {resumenes}
               alCerrar={cerrarDetalle}
               alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
             />
@@ -491,7 +400,7 @@
 
 <style>
   .catalogo { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
-  h3, p { margin: 0; }
+  p { margin: 0; }
   p { color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
   .resumen-fuente {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -507,16 +416,6 @@
   .acciones-error { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .barra-resultados { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  .secciones-catalogo { display: grid; gap: 1.35rem; min-width: 0; }
-  .seccion-grupo { display: grid; gap: 0.6rem; min-width: 0; }
-  .seccion-cabecera {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 0.4rem 0.75rem;
-  }
-  .seccion-info { display: grid; gap: 0.15rem; min-width: 0; }
-  .seccion-titulo { display: flex; align-items: center; gap: 0.45rem; }
-  .seccion-titulo :global(.ic) { color: var(--pri-t); flex: none; }
-  .seccion-titulo h3 { font-size: var(--f-vista); font-weight: 650; }
   .paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding-top: 0.25rem; }
   @container biblioteca (max-width: 560px) {
     .controles { grid-template-columns: minmax(0, 1fr); }

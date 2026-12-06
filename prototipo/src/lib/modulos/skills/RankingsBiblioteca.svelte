@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MostrarBloqueadas from './MostrarBloqueadas.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
@@ -24,17 +25,14 @@
   } from './rankingsModelo';
   import { servicioRankings } from './rankingsServicio';
   import { esErrorSinConexion, iconoListaRanking, tiposFiltroRanking } from './rankingsUi';
-  import type { MapaResumenes } from './gruposModelo';
   import type { ContextoInstalacionUi } from './instalacionModelo';
 
   let {
     alIrAGithub,
     contextoInstalacion,
-    resumenes = {},
   }: {
     alIrAGithub: () => void;
     contextoInstalacion?: ContextoInstalacionUi;
-    resumenes?: MapaResumenes;
   } = $props();
 
   const LIMITES = [10, 25, 50] as const;
@@ -56,6 +54,7 @@
   let cargandoDetalle = $state(false);
   let errorDetalle = $state('');
 
+  let mostrarBloqueadas = $state(false);
   let turnoLista = 0;
   let turnoDetalle = 0;
 
@@ -66,7 +65,7 @@
     error = '';
     try {
       const datos = await servicioRankings().consultarRanking(
-        { lista: listaSolicitada, tipo, limite },
+        { lista: listaSolicitada, tipo, limite, mostrarBloqueadas },
         forzar,
       );
       if (actual === turnoLista) {
@@ -238,6 +237,8 @@
       {/if}
     </div>
 
+    <MostrarBloqueadas cantidad={respuesta?.bloqueadas ?? 0} activo={mostrarBloqueadas}
+      alCambiar={activo => { mostrarBloqueadas = activo; void cargarRanking(); }} />
     <div class="campo limite">
       <label for="limite-ranking">Mostrar</label>
       <select
@@ -321,7 +322,6 @@
                 lista={respuesta.lista}
                 activo={seleccionId !== null && seleccionId === item.catalogoId}
                 estadoProyecto={estadoEnProyecto(item.catalogoId)}
-                {resumenes}
                 alAbrirDetalle={abrirDetalle}
               />
             {/each}
@@ -337,7 +337,6 @@
               {cargandoDetalle}
               {errorDetalle}
               {contextoInstalacion}
-              {resumenes}
               alCerrar={cerrarDetalle}
               alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
             />

@@ -29,6 +29,7 @@ export function crearServicioRankings({ invocar = invocarTauri }: { invocar?: In
     forzar = false,
   ): Promise<RespuestaRanking> {
     const datos: Record<string, unknown> = { forzar };
+    if (filtro.mostrarBloqueadas) datos.mostrarBloqueadas = true;
     if (filtro.lista) datos.lista = filtro.lista;
     if (filtro.tipo && filtro.tipo !== 'todos') datos.tipo = filtro.tipo;
     if (typeof filtro.limite === 'number' && Number.isFinite(filtro.limite)) {
@@ -42,10 +43,12 @@ export function crearServicioRankings({ invocar = invocarTauri }: { invocar?: In
     tipo: FiltroTipoRanking = 'todos',
     limite = 10,
     forzar = false,
+    mostrarBloqueadas = false,
   ): Promise<RespuestaRankingsResumen> {
     const datos: Record<string, unknown> = { forzar };
     if (tipo !== 'todos') datos.tipo = tipo;
     if (Number.isFinite(limite)) datos.limite = Math.trunc(limite);
+    if (mostrarBloqueadas) datos.mostrarBloqueadas = true;
     const respuesta = await invocar('rankings_resumen', datos);
     return validarRespuestaRankingsResumen(respuesta);
   }
@@ -67,7 +70,7 @@ export function crearServicioRankings({ invocar = invocarTauri }: { invocar?: In
 
   async function obtenerDetalleEmpresa(
     slug: string,
-    opciones: { forzar?: boolean; cargarCatalogo?: boolean } = {},
+    opciones: { forzar?: boolean; cargarCatalogo?: boolean; mostrarBloqueadas?: boolean } = {},
   ): Promise<DetalleEmpresa> {
     const limpio = slug.trim().toLowerCase();
     if (!limpio || !/^[a-z0-9][a-z0-9_.-]{0,79}$/.test(limpio)) {
@@ -80,6 +83,7 @@ export function crearServicioRankings({ invocar = invocarTauri }: { invocar?: In
     if (typeof opciones.cargarCatalogo === 'boolean') {
       datos.cargarCatalogo = opciones.cargarCatalogo;
     }
+    if (opciones.mostrarBloqueadas) datos.mostrarBloqueadas = true;
     const respuesta = await invocar('empresa_detalle', datos);
     return validarDetalleEmpresa(respuesta);
   }

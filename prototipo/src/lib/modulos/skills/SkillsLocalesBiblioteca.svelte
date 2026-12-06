@@ -4,6 +4,9 @@
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import AvisoCopiaBiblioteca from './AvisoCopiaBiblioteca.svelte';
+  import { nombreTipoSingular } from './catalogoModelo';
+  import type { RevisionCopia } from './seguridadBibliotecaModelo';
   import MenuBiblioteca from './MenuBiblioteca.svelte';
   import { untrack } from 'svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
@@ -13,12 +16,16 @@
     cambiosActivarTodas, filasSkillsLocales, type CambioSkillLocal, type RespuestaSkillsLocales,
   } from './skillsLocalesModelo';
 
-  let { proyectoId, repo, visible, enTauri, totalDetectadas = $bindable() }: {
+  let { proyectoId, repo, visible, enTauri, totalDetectadas = $bindable(), revisiones = $bindable([]), desinstalando, revisionLocales, alDesinstalar }: {
     proyectoId: string | null;
     repo: string | null;
     visible: boolean;
     enTauri: boolean;
     totalDetectadas?: number;
+    revisiones?: RevisionCopia[];
+    desinstalando: boolean;
+    revisionLocales: number;
+    alDesinstalar: (id: string) => void;
   } = $props();
 
   let respuesta = $state<RespuestaSkillsLocales | null>(null);
@@ -30,7 +37,10 @@
   const filas = $derived(actual ? filasSkillsLocales(actual) : []);
   const todas = $derived(actual ? cambiosActivarTodas(actual) : []);
 
-  $effect(() => { totalDetectadas = actual?.skills.length; });
+  $effect(() => {
+    totalDetectadas = actual ? actual.skills.length + (actual.seguridad?.archivosTexto.length ?? 0) : undefined;
+    revisiones = actual?.seguridad?.revisiones ?? [];
+  });
 
   async function cargar(id: string | null, ruta: string | null, cambios?: CambioSkillLocal[]) {
     const solicitud = ++turno;
@@ -52,8 +62,9 @@
   $effect(() => {
     const id = proyectoId;
     const ruta = repo;
+    revisionLocales;
     if (enTauri) untrack(() => {
-      respuesta = null;
+      if (respuesta?.proyectoId !== id) respuesta = null;
       void cargar(id, ruta);
     });
   });
@@ -62,7 +73,7 @@
 {#if visible}
   <PaginaHerramienta cabeceraLocal titulo="Skills locales" ocupado={cargando}>
     {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Detectadas" valor={actual?.skills.length} />
+      <TarjetaMetrica etiqueta="Detectadas" valor={totalDetectadas} />
       <TarjetaMetrica etiqueta="Activas en el proyecto" valor={proyectoId ? actual?.activas.length : null} />
       <TarjetaMetrica etiqueta="Problemas de lectura" valor={actual?.problemas.length} />
     {/snippet}
@@ -102,6 +113,7 @@
         <Tarjeta titulo="Inventario del equipo">
         <ul class="lista-inventario">
           {#each filas as { name, skill, activa } (name)}
+            {@const copias = actual?.seguridad?.revisiones.filter(copia => copia.tipo === 'skills' && copia.nombre.toLowerCase() === name.toLowerCase()) ?? []}
             <li>
               <div class="datos">
                 <div class="titulo-local"><strong>{name}</strong>
@@ -122,7 +134,7 @@
               <label>
                 <input type="checkbox" role="switch" checked={!!activa}
                   aria-label={`Disponible para los agentes de este proyecto: ${name}`}
-                  disabled={cargando || !proyectoId || (!activa && (!skill || skill.conflicto))}
+                  disabled={cargando || !proyectoId || (!activa && (!skill || skill.conflicto || copias.some(copia => copia.bloqueada)))}
                   onchange={(e) => {
                     // El interruptor refleja el estado guardado incluso si falla la operación.
                     e.currentTarget.checked = !!activa;
@@ -131,9 +143,28 @@
                 Disponible para los agentes de este proyecto
               </label>
               </MenuBiblioteca>
+              {#each copias as copia (copia.id)}
+                <AvisoCopiaBiblioteca {copia} {desinstalando} alDesinstalar={() => alDesinstalar(copia.id)} />
+              {/each}
             </li>
           {/each}
         </ul>
+        </Tarjeta>
+      {/if}
+      {#if actual?.seguridad?.archivosTexto.length}
+        <Tarjeta titulo="Agentes y comandos del equipo">
+          <ul class="lista-inventario">
+            {#each actual.seguridad.archivosTexto as archivo (archivo.id)}
+              {@const copia = actual.seguridad.revisiones.find(copia => copia.id === archivo.id)}
+              <li>
+                <strong>{archivo.nombre}</strong>
+                <span class="nota">{nombreTipoSingular(archivo.tipo)} · {archivo.origen}</span>
+                {#if copia}
+                  <AvisoCopiaBiblioteca {copia} {desinstalando} alDesinstalar={() => alDesinstalar(archivo.id)} />
+                {/if}
+              </li>
+            {/each}
+          </ul>
         </Tarjeta>
       {/if}
       {#if actual?.problemas.length}

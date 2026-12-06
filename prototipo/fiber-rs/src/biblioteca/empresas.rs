@@ -86,6 +86,7 @@ pub struct DetalleEmpresa {
     pub componentes_declarados: Vec<String>,
     pub componentes: Vec<ResumenElemento>,
     pub componentes_no_resueltos: Vec<String>,
+    pub bloqueadas: usize,
 }
 
 struct IndiceEmpresaCatalogo<'a> {
@@ -324,6 +325,7 @@ pub fn detalle_empresa(
     datos: &DatosEmpresas,
     catalogo: Option<&CatalogoValidado>,
     slug: &str,
+    mostrar_bloqueadas: bool,
     fuente: String,
     actualizado_en: u64,
     desde_cache: bool,
@@ -337,10 +339,17 @@ pub fn detalle_empresa(
         .find(|e| e.slug == slug_limpio)
         .ok_or_else(|| "BIBLIOTECA_NO_ENCONTRADO: empresa no encontrada en el catálogo".to_string())?;
     let indice = catalogo.map(IndiceEmpresaCatalogo::construir);
-    let (estado, componentes, componentes_no_resueltos) =
+    let (estado, mut componentes, componentes_no_resueltos) =
         resolver_componentes(empresa, indice.as_ref());
     let resumen = construir_resumen(empresa, estado, componentes.len());
 
+    let es_bloqueada = |componente: &ResumenElemento| componente.skillspector.as_ref().is_some_and(|rev| {
+        rev.recommendation == super::esquema::RecomendacionSeguridad::DoNotInstall
+    });
+    let bloqueadas = componentes.iter().filter(|c| es_bloqueada(c)).count();
+    if !mostrar_bloqueadas {
+        componentes.retain(|c| !es_bloqueada(c));
+    }
     Ok(DetalleEmpresa {
         version: VERSION_CATALOGO,
         fuente,
@@ -353,5 +362,6 @@ pub fn detalle_empresa(
         componentes_declarados: empresa.components.clone(),
         componentes,
         componentes_no_resueltos,
+        bloqueadas,
     })
 }
