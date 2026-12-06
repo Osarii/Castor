@@ -96,7 +96,7 @@
     font-size: 0.8125rem;
     font-weight: 600;
   }
-  .b-pri { background: var(--pri); color: var(--sobre-pri); }
+  .b-pri { background: var(--boton-pri); color: var(--sobre-boton-pri); }
   .b-sec { background: var(--campo); border: 1px solid var(--linea2); color: var(--txt); }
   .b-sec:hover { background: var(--hover); }
   .b-ver { color: var(--pri-t); text-decoration: underline; text-underline-offset: 3px; }

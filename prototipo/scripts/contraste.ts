@@ -102,6 +102,9 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
 
   // 4. sobre-pri sobre pri (texto sobre botón primario, umbral 4.5:1)
   check('sobre-pri', 'pri', 'texto', 4.5);
+  // 4b. texto blanco sobre el botón principal liso (estilo Linear)
+  check('sobre-boton-pri', 'boton-pri', 'texto', 4.5);
+  check('sobre-boton-pri', 'boton-pri-hover', 'texto', 4.5);
 
   // Los estados también aparecen como texto normal: se exige 4.5:1.
   for (const fondo of ['centro', 'panel']) {

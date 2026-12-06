@@ -294,7 +294,7 @@
   [data-estado='running'] .relleno{animation:pulso 1.5s ease-in-out infinite alternate}
   @keyframes pulso{to{opacity:.48}}
   .reproductor{border-top:1px solid var(--linea);font:var(--f-sec) var(--mono)}
-  .play{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--pri);color:var(--sobre-pri)}
+  .play{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--boton-pri);color:var(--sobre-boton-pri)}
   .riel{position:relative;display:flex;align-items:center;flex:1 1 64px;min-height:36px}
   .riel::before,.progreso{content:'';position:absolute;inset-inline:0;height:4px;border-radius:var(--r-capsula);background:var(--linea2)}
   .progreso{right:auto;width:var(--cursor);background:var(--pri)}

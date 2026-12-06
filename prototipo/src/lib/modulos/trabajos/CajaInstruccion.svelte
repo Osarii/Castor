@@ -238,8 +238,8 @@
     color: var(--sobre-error);
   }
   .btn-enviar {
-    background: var(--pri);
-    color: var(--sobre-pri);
+    background: var(--boton-pri);
+    color: var(--sobre-boton-pri);
   }
   .btn-enviar:disabled { opacity: 0.45; cursor: not-allowed; }
   .aviso-voz {

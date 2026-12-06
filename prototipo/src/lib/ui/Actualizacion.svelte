@@ -251,8 +251,8 @@
   .btn-accion {
     appearance: none;
     border: none;
-    background-color: var(--pri);
-    color: var(--sobre-pri);
+    background-color: var(--boton-pri);
+    color: var(--sobre-boton-pri);
     font-size: 0.8125rem;
     font-weight: 600;
     padding: 0.25rem 0.625rem;

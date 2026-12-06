@@ -535,3 +535,28 @@ fn cache_y_comandos_puros_de_rankings_y_empresas() {
 
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn agente_de_tendencias_sin_md_se_enlaza_con_el_catalogo() {
+    let mut catalogo = serde_json::to_value(json!({
+        "agents": [{
+            "name": "Arquitecto Frontend", "path": "team/frontend.md", "category": "team",
+            "description": "Especialista frontend.", "downloads": 2800
+        }]
+    })).unwrap();
+    let cat = parsear_catalogo(&serde_json::to_vec(&catalogo.take()).unwrap()).unwrap();
+    let datos = parsear_tendencias(&serde_json::to_vec(&tendencias_json()).unwrap()).unwrap();
+    let r = consultar_ranking(
+        &datos,
+        Some(&cat),
+        &FiltroRanking { lista: Some("dia".into()), tipo: Some("agents".into()), limite: None },
+        "https://aitmpl.com/trending-data.json".into(),
+        1_796_032_800,
+        false,
+        String::new(),
+    )
+    .unwrap();
+    let agente = r.items.iter().find(|i| i.name == "Arquitecto Frontend").unwrap();
+    assert_eq!(agente.catalogo_id.as_deref(), Some("agents/team/frontend.md"));
+    assert!(agente.disponible_en_catalogo);
+}

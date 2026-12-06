@@ -555,7 +555,7 @@
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
-    background: var(--pri); color: var(--sobre-pri); font-weight: 600; font-size: 0.8125rem;
+    background: var(--boton-pri); color: var(--sobre-boton-pri); font-weight: 600; font-size: 0.8125rem;
   }
   .btn-ren-ok:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-ren-cancel {

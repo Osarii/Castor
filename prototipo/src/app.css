@@ -74,7 +74,7 @@
   --pri:#e56b3f;
   --pri-t:#9a3a17;
   --sobre-pri:#100b09;
-  --vidrio-pri-fondo:var(--pri); --vidrio-pri-hover:color-mix(in srgb,var(--pri) 92%,white); --vidrio-pri-borde:var(--pri); --vidrio-pri-borde-hover:var(--pri); --vidrio-pri-texto:var(--sobre-pri); --vidrio-pri-icono:var(--sobre-pri); --vidrio-pri-sombra:none;
+  --boton-pri:#bf4f27; --boton-pri-hover:#ad4521; --sobre-boton-pri:#ffffff; --vidrio-pri-fondo:var(--boton-pri); --vidrio-pri-hover:var(--boton-pri-hover); --vidrio-pri-borde:transparent; --vidrio-pri-borde-hover:transparent; --vidrio-pri-texto:var(--sobre-boton-pri); --vidrio-pri-icono:var(--sobre-boton-pri); --vidrio-pri-sombra:none;
   --tarjeta-vidrio:var(--panel); --tarjeta-vidrio-hover:var(--hover); --tarjeta-vidrio-borde:var(--linea); --tarjeta-vidrio-borde-hover:var(--linea2);
   --lateral-vidrio:var(--lado); --segmento-fondo:#0000000d; --segmento-activo:#ffffff;
   --atn:#9a3a17;
@@ -135,7 +135,7 @@
   --pri:#e56b3f;
   --pri-t:#f2a07a;
   --sobre-pri:#0f0c0b;
-  --vidrio-pri-fondo:linear-gradient(180deg,#ec7a4f,#e0643a); --vidrio-pri-hover:linear-gradient(180deg,#f08a62,#e56b3f); --vidrio-pri-borde:var(--pri); --vidrio-pri-borde-hover:var(--pri); --vidrio-pri-texto:var(--sobre-pri); --vidrio-pri-icono:var(--sobre-pri); --vidrio-pri-sombra:none;
+  --boton-pri:#bf4f27; --boton-pri-hover:#ad4521; --sobre-boton-pri:#ffffff; --vidrio-pri-fondo:var(--boton-pri); --vidrio-pri-hover:var(--boton-pri-hover); --vidrio-pri-borde:transparent; --vidrio-pri-borde-hover:transparent; --vidrio-pri-texto:var(--sobre-boton-pri); --vidrio-pri-icono:var(--sobre-boton-pri); --vidrio-pri-sombra:none;
   --tarjeta-vidrio:var(--panel); --tarjeta-vidrio-hover:var(--hover); --tarjeta-vidrio-borde:var(--linea); --tarjeta-vidrio-borde-hover:var(--linea2);
   --lateral-vidrio:var(--lado); --segmento-fondo:#ececee0f; --segmento-activo:#ececee1f;
   --atn:#f2a07a;
@@ -365,15 +365,15 @@ svg.lucide {
   padding: 0 14px;
   border-radius: var(--r-boton);
   font-weight: 600;
-  color: var(--sobre-pri);
+  color: var(--sobre-boton-pri);
   white-space: nowrap;
-  border: 1px solid color-mix(in srgb, var(--pri) 70%, black);
-  background: var(--pri);
+  border: 1px solid transparent;
+  background: var(--boton-pri);
   box-shadow: none;
 }
 
 .btn:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: var(--boton-pri-hover);
 }
 
 
@@ -383,13 +383,13 @@ svg.lucide {
 }
 
 .btn-pri {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: var(--sobre-pri);
+  background: var(--boton-pri);
+  border-color: transparent;
+  color: var(--sobre-boton-pri);
 }
 
-.btn-pri:hover {
-  filter: brightness(1.08);
+.btn-pri:hover:not(:disabled) {
+  background: var(--boton-pri-hover);
 }
 
 .btn-ic {

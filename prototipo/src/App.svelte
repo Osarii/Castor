@@ -147,7 +147,7 @@
   .app-shell { display:flex; height:100dvh; overflow:hidden; }
   @media (max-width:720px) { .saltar { left:16px; } }
   .avisos-flotantes{position:fixed;right:1rem;bottom:1rem;max-height:calc(100dvh - 5rem);overflow:auto;width:min(360px,calc(100vw - 2rem));z-index:50;display:grid;gap:.75rem}
-  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--focus-line);outline-offset:2px}
+  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--boton-pri);color:var(--sobre-boton-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--focus-line);outline-offset:2px}
   .puerta {
     position: fixed;
     inset: 0;

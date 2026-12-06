@@ -174,8 +174,8 @@
     width: 104px;
     height: 104px;
     border-radius: 50%;
-    background: var(--pri);
-    color: var(--sobre-pri);
+    background: var(--boton-pri);
+    color: var(--sobre-boton-pri);
     display: grid;
     place-items: center;
     position: relative;
@@ -189,7 +189,7 @@
     opacity: 0;
     transform: scale(0.9);
   }
-  .rec-btn.on { background: var(--pri); color: var(--sobre-pri); }
+  .rec-btn.on { background: var(--boton-pri); color: var(--sobre-boton-pri); }
   .rec-btn.on::after {
     animation: pulso-rec 1.4s ease-out infinite;
     border-color: var(--pri-t);

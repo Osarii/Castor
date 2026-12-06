@@ -130,11 +130,15 @@ impl<'a> IndiceCatalogo<'a> {
     }
 
     fn buscar(&self, tipo: Option<TipoElemento>, path: &str) -> Option<&'a ElementoCatalogo> {
+        // Las tendencias nombran agentes y comandos sin «.md»; el catálogo los guarda con él.
+        let alterna = path.strip_suffix(".md").map(str::to_owned).unwrap_or_else(|| format!("{path}.md"));
         if let Some(t) = tipo {
             let clave = format!("{}/{path}", t.clave());
-            return self.por_id.get(clave.as_str()).copied();
+            let clave_alterna = format!("{}/{alterna}", t.clave());
+            return self.por_id.get(clave.as_str()).or_else(|| self.por_id.get(clave_alterna.as_str())).copied();
         }
         self.por_ruta_unica.get(path).copied().flatten()
+            .or_else(|| self.por_ruta_unica.get(alterna.as_str()).copied().flatten())
     }
 }
 

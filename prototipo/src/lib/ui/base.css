@@ -117,13 +117,13 @@ button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn
   border: 1px solid var(--linea2); box-shadow: none;
 }
 button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal) {
-  color: var(--sobre-pri); border-color: color-mix(in srgb, var(--pri) 70%, black);
-  background: var(--pri);
+  color: var(--sobre-boton-pri); border-color: transparent;
+  background: var(--boton-pri);
   box-shadow: none;
 }
 button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario) { color:var(--sobre-secundario); background:var(--control-suave); border-color:transparent; }
 button:is(.btn-sec, .btn-secundario):is(.btn-sec, .btn-secundario):hover:not(:disabled) { background:var(--secundario-hover); }
-button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal):hover:not(:disabled) { filter: brightness(1.06); }
+button:is(.btn-pri, .btn-principal):is(.btn-pri, .btn-principal):hover:not(:disabled) { background: var(--boton-pri-hover); }
 button:is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):is(.btn-pri, .btn-sec, .btn-principal, .btn-secundario):disabled { opacity: .45; cursor: not-allowed; }
 button.btn-sec.btn-sm { min-height: var(--h-control); padding: 0 9px; font-size: var(--f-sec); }
 button.btn-principal.grande { min-height: 36px; padding: 0 16px; }
@@ -182,3 +182,10 @@ button:has(> [data-relleno]) { position: relative; isolation: isolate; overflow:
 [data-etiqueta-rodante] { display: inline-flex; grid-area: 1 / 1; align-items: center; justify-content: center; gap: 5px; min-width: 0; transform: translateY(0); }
 [data-etiqueta-rodante][aria-hidden] { transform: translateY(120%); pointer-events: none; }
 .relleno-progreso { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left; }
+
+/* Acción principal estilo Linear: compacta, lisa, texto blanco, radio 6 px. */
+:is(button.btn-pri, button.btn-principal, .b.primario, .vista-escritorio .primaria-vista, .btn) {
+  min-height: 28px; padding-inline: 12px; border-radius: 6px;
+  font-weight: 550; letter-spacing: -.005em;
+}
+:is(button.btn-principal.grande, .b.primario.grande) { min-height: 32px; height: 32px; padding-inline: 14px; }
