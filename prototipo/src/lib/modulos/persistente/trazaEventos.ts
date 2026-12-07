@@ -173,87 +173,186 @@ function claudeHerramienta(nombre: string, entrada: unknown): DatosSpan & { argu
   }
 }
 
+function estadoPasoAgy(
+  paso: Record<string, unknown>,
+  statusEvento: unknown,
+  codigo?: number,
+): SpanTraza['status'] {
+  const estadoAgy = texto(paso.state)?.toUpperCase();
+  const status = paso.status ?? statusEvento;
+  if (estadoAgy === 'ERROR' || status === 'failed' || status === 'error' || (codigo != null && codigo !== 0)) {
+    return 'error';
+  }
+  const terminado = estadoAgy === 'DONE' || status === 'completed' || status === 'ok' || status === 'success' || codigo != null;
+  return terminado ? 'ok' : 'running';
+}
+
+function duracionPasoAgy(paso: Record<string, unknown>): number | undefined {
+  const ms = numero(paso.duration_ms);
+  if (ms != null) return ms;
+  const segundos = numero(paso.duration_seconds);
+  return segundos != null ? segundos * 1000 : undefined;
+}
+
+function resumenPasoAgy(
+  datos: DatosSpan,
+  paso: Record<string, unknown>,
+  parametros: Record<string, unknown>,
+): string | undefined {
+  const ruta = rutaCorta(texto(paso.path) ?? texto(parametros.Path));
+  const accionArchivo = datos.label.split(' ')[0];
+  return ruta && ['Leyó', 'Editó', 'Escribió'].includes(accionArchivo)
+    ? resumenArchivo(accionArchivo, ruta)
+    : datos.resumen;
+}
+
+function leerPasoAgy(evento: Record<string, unknown>): EventoTraza[] {
+  const paso = objeto(evento.step_update);
+  const tipo = texto(paso.step_type);
+  if (!tipo || numero(paso.step_index) == null || tipo === 'user_input' || tipo === 'system_message') return [];
+  const info = objeto(paso.tool_info);
+  const herramienta = texto(paso.tool_name) ?? texto(info.name);
+  const parametros = objeto(info.parameters);
+  const datos = tipo === 'tool' && herramienta ? agyHerramienta(herramienta, parametros) : agy(tipo);
+  const codigo = numero(paso.exit_code);
+  const estado = estadoPasoAgy(paso, evento.status, codigo);
+  return [{
+    tipo: 'span',
+    ...datos,
+    clave: `agy:${paso.conversation_id ?? ''}:${paso.step_index}`,
+    estado,
+    delta: texto(paso.text_delta),
+    resumen: resumenPasoAgy(datos, paso, parametros),
+    comando: datos.comando ?? texto(paso.command),
+    salida: texto(paso.output) ?? texto(info.output),
+    codigo,
+    tokens: tokens(paso.usage),
+    detail: texto(paso.error) ?? (estado === 'error' && codigo != null ? `código ${codigo}` : datos.detail),
+    argumento: datos.detail,
+    implicito: true,
+    duracion: duracionPasoAgy(paso),
+  }];
+}
+
+function estadoItemCodex(item: Record<string, unknown>, tipoEvento: unknown): SpanTraza['status'] {
+  const codigo = numero(item.exit_code);
+  if (item.status === 'failed' || item.status === 'error' || (codigo != null && codigo !== 0)) return 'error';
+  if (item.status === 'cached') return 'cached';
+  if (tipoEvento === 'item.completed') return 'ok';
+  if (item.status === 'queued') return 'queued';
+  return 'running';
+}
+
+function leerItemCodex(evento: Record<string, unknown>, id: string): EventoTraza[] {
+  const item = objeto(evento.item);
+  if (!texto(item.type)) return [];
+  // Búsquedas vacías (query "" y acción «other») son solo el aviso de que Codex empezó a buscar.
+  if (item.type === 'web_search' && !texto(item.query) && !texto(objeto(item.action).url)) return [];
+  return [{
+    tipo: 'span',
+    ...codex(item),
+    clave: `codex:${texto(item.id) ?? id}`,
+    estado: estadoItemCodex(item, evento.type),
+    tokens: tokens(item.usage),
+    duracion: numero(item.duration_ms),
+  }];
+}
+
+function leerErrorInvocacion(evento: Record<string, unknown>): EventoTraza {
+  return {
+    tipo: 'invocacion',
+    estado: 'error',
+    detalle: texto(evento.message)
+      ?? texto(objeto(evento.error).message)
+      ?? texto(evento.error)
+      ?? 'La invocación falló',
+  };
+}
+
+function leerResultadoInvocacion(evento: Record<string, unknown>): EventoTraza {
+  const base: EventoTraza = {
+    tipo: 'invocacion',
+    tokens: tokens(evento.usage),
+    duracion: numero(evento.duration_ms),
+  };
+  if (evento.is_error === true) {
+    return { ...base, estado: 'error', detalle: texto(evento.result) ?? 'La invocación falló' };
+  }
+  return base;
+}
+
+function leerBloquesClaudeAssistant(evento: Record<string, unknown>, id: string): EventoTraza[] {
+  const mensaje = objeto(evento.message);
+  const padre = texto(evento.parent_tool_use_id);
+  const padreClave = padre ? `claude:${padre}` : undefined;
+  return lista(mensaje.content).flatMap((valor, i): EventoTraza[] => {
+    const bloque = objeto(valor);
+    const clave = `claude:${texto(bloque.id) ?? `${texto(mensaje.id) ?? id}:${i}`}`;
+    if (bloque.type === 'tool_use') {
+      return [{
+        tipo: 'span',
+        clave,
+        padre: padreClave,
+        estado: 'running',
+        ...claudeHerramienta(texto(bloque.name) ?? 'herramienta', bloque.input),
+      }];
+    }
+    if (bloque.type !== 'text' && bloque.type !== 'thinking') return [];
+    const pensando = bloque.type === 'thinking';
+    return [{
+      tipo: 'span',
+      clave,
+      padre: padreClave,
+      estado: 'running',
+      implicito: true,
+      kind: 'model',
+      label: pensando ? 'Razonó' : 'Respondió',
+      detail: texto(pensando ? bloque.thinking : bloque.text),
+    }];
+  });
+}
+
+function leerBloquesClaudeUser(evento: Record<string, unknown>): EventoTraza[] {
+  return lista(objeto(evento.message).content).flatMap((valor): EventoTraza[] => {
+    const bloque = objeto(valor);
+    const clave = texto(bloque.tool_use_id);
+    if (bloque.type !== 'tool_result' || !clave) return [];
+    const detalle = texto(bloque.content)
+      ?? lista(bloque.content).map(p => texto(objeto(p).text)).filter(Boolean).join('\n');
+    return [{
+      tipo: 'resultado',
+      clave: `claude:${clave}`,
+      estado: bloque.is_error === true ? 'error' : 'ok',
+      detalle,
+    }];
+  });
+}
+
 /** null señala texto libre. Un arreglo vacío señala un evento sin actividad visible. */
 export function leerEventos(cuerpo: string, id: string): EventoTraza[] | null {
   let valor: unknown;
   try { valor = JSON.parse(cuerpo); } catch { return null; }
   const evento = objeto(valor);
-  if (evento.event === 'step_update' || evento.step_update) {
-    const paso = objeto(evento.step_update);
-    const tipo = texto(paso.step_type);
-    if (!tipo || numero(paso.step_index) == null || tipo === 'user_input' || tipo === 'system_message') return [];
-    const info = objeto(paso.tool_info);
-    const herramienta = texto(paso.tool_name) ?? texto(info.name);
-    const parametros = objeto(info.parameters);
-    const datos = tipo === 'tool' && herramienta ? agyHerramienta(herramienta, parametros) : agy(tipo);
-    const estadoAgy = texto(paso.state)?.toUpperCase();
-    const status = paso.status ?? evento.status;
-    const codigo = numero(paso.exit_code);
-    const error = estadoAgy === 'ERROR' || status === 'failed' || status === 'error' || (codigo != null && codigo !== 0);
-    const terminado = estadoAgy === 'DONE' || status === 'completed' || status === 'ok' || status === 'success' || codigo != null;
-    const segundos = numero(paso.duration_seconds);
-    const comando = datos.comando ?? texto(paso.command);
-    const salida = texto(paso.output) ?? texto(info.output);
-    const ruta = rutaCorta(texto(paso.path) ?? texto(parametros.Path));
-    const accionArchivo = datos.label.split(' ')[0];
-    const resumen = ruta && ['Leyó', 'Editó', 'Escribió'].includes(accionArchivo)
-      ? resumenArchivo(accionArchivo, ruta) : datos.resumen;
-    return [{ tipo: 'span', ...datos,
-      clave: `agy:${paso.conversation_id ?? ''}:${paso.step_index}`,
-      estado: error ? 'error' : terminado ? 'ok' : 'running', delta: texto(paso.text_delta),
-      resumen, comando, salida, codigo, tokens: tokens(paso.usage),
-      detail: texto(paso.error) ?? (error && codigo != null ? `código ${codigo}` : datos.detail),
-      argumento: datos.detail, implicito: true, duracion: numero(paso.duration_ms) ?? (segundos != null ? segundos * 1000 : undefined) }];
-  }
+  if (evento.event === 'step_update' || evento.step_update) return leerPasoAgy(evento);
   if (evento.event === 'result') return [];
 
   switch (evento.type) {
     case 'item.started':
     case 'item.updated':
-    case 'item.completed': {
-      const item = objeto(evento.item);
-      if (!texto(item.type)) return [];
-      // Búsquedas vacías (query "" y acción «other») son solo el aviso de que Codex empezó a buscar.
-      if (item.type === 'web_search' && !texto(item.query) && !texto(objeto(item.action).url)) return [];
-      const codigo = numero(item.exit_code);
-      const estado = item.status === 'failed' || item.status === 'error' || (codigo != null && codigo !== 0)
-        ? 'error' : item.status === 'cached' ? 'cached' : evento.type === 'item.completed' ? 'ok'
-          : item.status === 'queued' ? 'queued' : 'running';
-      return [{ tipo: 'span', ...codex(item), clave: `codex:${texto(item.id) ?? id}`, estado,
-        tokens: tokens(item.usage), duracion: numero(item.duration_ms) }];
-    }
-    case 'turn.completed': return [{ tipo: 'invocacion', tokens: tokens(evento.usage) }];
+    case 'item.completed':
+      return leerItemCodex(evento, id);
+    case 'turn.completed':
+      return [{ tipo: 'invocacion', tokens: tokens(evento.usage) }];
     case 'turn.failed':
     case 'error':
-      return [{ tipo: 'invocacion', estado: 'error', detalle: texto(evento.message)
-        ?? texto(objeto(evento.error).message) ?? texto(evento.error) ?? 'La invocación falló' }];
+      return [leerErrorInvocacion(evento)];
     case 'result':
-      return [{ tipo: 'invocacion', tokens: tokens(evento.usage), duracion: numero(evento.duration_ms),
-        ...(evento.is_error === true ? { estado: 'error', detalle: texto(evento.result) ?? 'La invocación falló' } : {}) }];
-    case 'assistant': {
-      const mensaje = objeto(evento.message);
-      const padre = texto(evento.parent_tool_use_id);
-      return lista(mensaje.content).flatMap((valor, i): EventoTraza[] => {
-        const bloque = objeto(valor);
-        const clave = `claude:${texto(bloque.id) ?? `${texto(mensaje.id) ?? id}:${i}`}`;
-        const padreClave = padre ? `claude:${padre}` : undefined;
-        if (bloque.type === 'tool_use') return [{ tipo: 'span', clave, padre: padreClave,
-          estado: 'running', ...claudeHerramienta(texto(bloque.name) ?? 'herramienta', bloque.input) }];
-        if (bloque.type !== 'text' && bloque.type !== 'thinking') return [];
-        const pensando = bloque.type === 'thinking';
-        return [{ tipo: 'span', clave, padre: padreClave, estado: 'running', implicito: true,
-          kind: 'model', label: pensando ? 'Razonó' : 'Respondió', detail: texto(pensando ? bloque.thinking : bloque.text) }];
-      });
-    }
+      return [leerResultadoInvocacion(evento)];
+    case 'assistant':
+      return leerBloquesClaudeAssistant(evento, id);
     case 'user':
-      return lista(objeto(evento.message).content).flatMap((valor): EventoTraza[] => {
-        const bloque = objeto(valor);
-        const clave = texto(bloque.tool_use_id);
-        if (bloque.type !== 'tool_result' || !clave) return [];
-        const detalle = texto(bloque.content) ?? lista(bloque.content)
-          .map(p => texto(objeto(p).text)).filter(Boolean).join('\n');
-        return [{ tipo: 'resultado', clave: `claude:${clave}`, estado: bloque.is_error === true ? 'error' : 'ok', detalle }];
-      });
-    default: return [];
+      return leerBloquesClaudeUser(evento);
+    default:
+      return [];
   }
 }
