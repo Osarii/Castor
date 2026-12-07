@@ -257,7 +257,7 @@
     font-weight: 600;
     padding: 0.25rem 0.625rem;
     border-radius: 0.25rem;
-    cursor: pointer;
+    cursor: default;
   }
 
   .btn-cerrar {
@@ -269,7 +269,7 @@
     font-size: 0.875rem;
     line-height: 1;
     padding: 0.25rem;
-    cursor: pointer;
+    cursor: default;
     border-radius: 0.25rem;
   }
 
@@ -308,7 +308,7 @@
     font-weight: 600;
     padding: 0.25rem 0.5rem;
     border-radius: 0.25rem;
-    cursor: pointer;
+    cursor: default;
   }
 
   .btn-reintentar:hover {
@@ -323,7 +323,7 @@
     font-size: 0.75rem;
     padding: 0.25rem 0.5rem;
     border-radius: 0.25rem;
-    cursor: pointer;
+    cursor: default;
   }
 
   .btn-descartar:hover {

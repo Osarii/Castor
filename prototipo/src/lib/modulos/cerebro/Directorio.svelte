@@ -135,7 +135,7 @@
 <style>
   .columnas { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:14px; }
   .arbol { max-height:24rem; overflow:auto; }
-  summary { padding-inline:6px; border-radius:var(--r-control); cursor:pointer; }
+  summary { padding-inline:6px; border-radius:var(--r-control); cursor:default; }
   summary:hover { background:var(--hover); }
   details > ul { padding-inline-start:12px; }
   .relacion { align-items:start; flex-direction:column; gap:2px; }

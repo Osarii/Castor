@@ -41,6 +41,6 @@
 
 <style>
   details { padding: 8px 10px; border-bottom: 1px solid var(--linea); }
-  summary { cursor: pointer; overflow-wrap: anywhere; font-size: .8125rem; }
+  summary { cursor: default; overflow-wrap: anywhere; font-size: .8125rem; }
   p { font-size: .8125rem; color: var(--txt2); }
 </style>

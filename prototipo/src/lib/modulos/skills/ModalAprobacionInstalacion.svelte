@@ -340,7 +340,7 @@
   .bloque-cambios { display: grid; gap: 0.4rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); }
   .comparacion { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; color: var(--txt2); }
   .bloque-caution { align-items: start; }
-  .casilla-caution { display: flex; align-items: start; gap: 0.5rem; margin-top: 0.45rem; color: var(--txt); font-weight: 600; cursor: pointer; }
+  .casilla-caution { display: flex; align-items: start; gap: 0.5rem; margin-top: 0.45rem; color: var(--txt); font-weight: 600; cursor: default; }
   .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.6rem 1rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); }
   dt { font-size: var(--f-etiqueta); color: var(--txt3); }
   dd { color: var(--txt); font-weight: 600; overflow-wrap: anywhere; }

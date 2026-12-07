@@ -210,7 +210,7 @@
   .navegacion { display:flex; align-items:center; flex-wrap:wrap; flex:none; gap:6px; max-width:100%; }
   .historial { display:flex; gap:2px; }
   .direccion { display:flex; align-items:center; flex:1 1 180px; min-width:0; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
-  .direccion:focus-within { outline:2px solid var(--focus-line); outline-offset:1px; }
+  .direccion:has(input:focus-visible) { outline:2px solid var(--focus-line); outline-offset:1px; }
   .direccion input { flex:1; min-width:0; min-height:32px; padding:0 8px; border:0; background:transparent; color:var(--txt); font:inherit; }
   .direccion input:focus-visible { outline:none; }
   .aviso { display:flex; align-items:center; gap:8px; padding:6px 12px; color:var(--rojo); font-size:var(--f-sec); overflow-wrap:anywhere; }

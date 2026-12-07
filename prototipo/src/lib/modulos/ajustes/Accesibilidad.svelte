@@ -64,7 +64,7 @@
   select { max-width:100%; min-width:0; min-height:30px; font: inherit; color:var(--txt); border:1px solid var(--linea2); border-radius:8px; background:var(--campo); padding:4px 6px; }
   .tamanio { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
   .tamanio .b { min-width:42px; justify-content:center; }
-  input { width:24px; height:24px; flex:none; cursor:pointer; accent-color: var(--pri); }
+  input { width:24px; height:24px; flex:none; cursor:default; accent-color: var(--pri); }
   .muestra { padding:8px 0; }
   ul { display:flex; flex-wrap:wrap; gap:10px; list-style:none; margin:10px 0 0; padding:0; }
   li { display:flex; align-items:center; gap:7px; font-size: .8125rem; padding:4px 6px; border:1px solid var(--linea); border-radius:8px; }

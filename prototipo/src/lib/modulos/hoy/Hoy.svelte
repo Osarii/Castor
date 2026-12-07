@@ -24,7 +24,7 @@
   import ProgresoProyecto from '$lib/ui/ProgresoProyecto.svelte';
   import type { usarBitacora } from '$lib/shell/bitacora.svelte';
   import { cierresDelDia } from '$lib/modulos/tablero/resumenTableroModelo';
-  import { fechaHoy, faseParaAprobar, guardarPlegadoHoy, leerPlegadoHoy, limitarTerminadas, llamadasRegistradasHoy, progresoProyecto,
+  import { fechaHoy, faseParaAprobar, guardarPlegadoHoy, leerPlegadoHoy, llamadasRegistradasHoy, progresoProyecto,
     resumenEnCalma, seccionAbierta, seccionesHoy, tareasEnHoy, type IdSeccionHoy } from './hoyModelo';
 
   let { tareas, verificadas, bitacora, avances, agentes, cargandoAgentes, sinActualizar, nuevo }: {
@@ -50,12 +50,10 @@
     setItem: (clave: string, valor: string) => window.localStorage.setItem(clave, valor),
   };
   let plegado = $state(leerPlegadoHoy(almacen));
-  let todas = $state(false);
   const cierres = $derived(cierresDelDia(verificadas, bitacora.datos, dia));
-  const vistaTerminadas = $derived(limitarTerminadas(cierres.terminadas, todas));
   const grupos = $derived(seccionesHoy.map(grupo => {
-    const filas = grupo.id === 'hoy' ? necesitan : grupo.id === 'en-curso' ? enCurso : vistaTerminadas.filas.map(fila => fila.tarea);
-    const cantidad = grupo.id === 'terminadas-hoy' ? cierres.terminadas.length : filas.length;
+    const filas = grupo.id === 'hoy' ? necesitan : grupo.id === 'en-curso' ? enCurso : cierres.terminadas.map(fila => fila.tarea);
+    const cantidad = filas.length;
     return { ...grupo, filas, cantidad, abierto: seccionAbierta(cantidad, plegado[grupo.id]) };
   }));
   const hayTareas = $derived(grupos.some(grupo => grupo.cantidad));
@@ -82,7 +80,6 @@
     porPuntero = evento.detail > 0;
     flushSync(() => {
       plegado[id] = !plegado[id];
-      if (id === 'terminadas-hoy' && !plegado[id]) todas = false;
     });
     porPuntero = false;
     guardarPlegadoHoy(plegado, almacen);
@@ -309,15 +306,6 @@
                       </li>
                     {/each}
                   </ul>
-                  {#if grupo.id === 'terminadas-hoy' && vistaTerminadas.verTodas}
-                    <a class="enlace ver-todas" href="#terminadas-hoy" onclick={async e => {
-                      e.preventDefault();
-                      const seccion = e.currentTarget.closest('section');
-                      todas = true;
-                      await tick();
-                      seccion?.querySelector<HTMLElement>('li:nth-child(9) [data-fila]')?.focus();
-                    }}>Ver todas</a>
-                  {/if}
                 </div>
               </div>
             </div>
@@ -341,7 +329,6 @@
   .atencion .encabezado { color:var(--atn); }
   .vacia .encabezado { color:var(--txt3); cursor:default; }
   .enlace { display:inline-flex; align-items:center; min-height:32px; padding:0 6px; color:var(--txt2); font-size:var(--f-sec); text-decoration:none; }
-  .ver-todas { margin-inline-start:28px; }
   .hecho { display:grid; place-items:center; flex:none; width:30px; color:var(--ok); }
   .grupo-hoy + .grupo-hoy { margin-block-start:12px; }
   ul { margin:0; padding:0; list-style:none; }

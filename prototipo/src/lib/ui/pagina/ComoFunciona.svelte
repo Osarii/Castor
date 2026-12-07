@@ -11,6 +11,6 @@
 
 <style>
   details { padding:8px 16px; border:1px solid var(--linea); border-radius:12px; background:var(--panel); }
-  summary { min-height:32px; align-content:center; cursor:pointer; font-weight:600; }
+  summary { min-height:32px; align-content:center; cursor:default; font-weight:600; }
   .explicacion { display:grid; gap:8px; padding:6px 0 8px; color:var(--txt2); font-size:var(--f-sec); }
 </style>

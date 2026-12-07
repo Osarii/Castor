@@ -341,7 +341,7 @@
   .plegable-obs summary {
     font-size: 0.8125rem;
     font-weight: 600;
-    cursor: pointer;
+    cursor: default;
   }
   .form-obs {
     margin-top: 10px;

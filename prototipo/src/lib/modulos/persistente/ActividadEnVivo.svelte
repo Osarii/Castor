@@ -191,7 +191,7 @@
               : paso.agente?.rol === 'supervisor' ? 'nodo' : 'agente'} tamano={15} />
           </span>
           <div class="paso">
-            <strong>{paso.resumen.startsWith('Delegó una tarea') ? 'Delegó una tarea' : paso.resumen}</strong>
+            <strong class="seleccionable">{paso.resumen.startsWith('Delegó una tarea') ? 'Delegó una tarea' : paso.resumen}</strong>
             {#if paso.agente}<EtiquetaAgenteTraza agente={paso.agente} />{/if}
           </div>
           <span class="duracion">{paso.duracion == null ? 'Duración sin registrar' : formatoDuracion(paso.duracion)}</span>

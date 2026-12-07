@@ -191,7 +191,7 @@
 
 <style>
   .buscar { display:flex; align-items:center; min-width:0; gap:6px; border:1px solid var(--linea2); border-radius:var(--r-control); padding:0 6px; background:var(--campo); color:var(--txt2); }
-  .buscar:focus-within { outline:2px solid var(--focus-line); }
+  .buscar:has(:focus-visible) { outline:2px solid var(--focus-line); }
   .buscar input { flex:1; min-width:0; height:30px; border:0; background:transparent; color:var(--txt); font:inherit; padding:0; outline:none; }
   .buscar :global(svg) { width:13px; height:13px; flex:none; }
   .categoria { display:block; flex:1; min-height:0; min-width:0; overflow:auto; }

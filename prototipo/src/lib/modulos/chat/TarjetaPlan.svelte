@@ -366,7 +366,7 @@
     background: var(--campo);
   }
   .plegable-roles summary {
-    cursor: pointer;
+    cursor: default;
     font-size: 0.78125rem;
     font-weight: 600;
     color: var(--txt2);

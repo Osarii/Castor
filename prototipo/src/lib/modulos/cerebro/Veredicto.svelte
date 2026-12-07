@@ -156,7 +156,7 @@
   dd { margin:0;min-width:0; }
   code { font-family: var(--mono); font-size: inherit; overflow-wrap: anywhere; }
   details { border-top: 1px solid var(--linea); padding: 2px 0; }
-  summary { cursor: pointer; min-height: var(--h-control);align-content:center; }
+  summary { cursor: default; min-height: var(--h-control);align-content:center; }
   summary:hover { color:var(--pri-t); }
   .sin-hallazgos { color:var(--txt2); }
   label { display: flex; align-items: flex-start; gap: .5rem; line-height: 1.5; margin: .75rem 0; }

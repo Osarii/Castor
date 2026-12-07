@@ -103,7 +103,7 @@
 <style>
   .cola > summary { border:1px solid var(--borde-vista); border-radius:var(--r-boton); }
   .cola .contenido-popover-vista { inset: auto auto calc(100% + 7px) 0; width:min(21rem, calc(100cqw - 32px)); }
-  summary { cursor: pointer; color: var(--txt2); }
+  summary { cursor: default; color: var(--txt2); }
   p { margin: 4px 0; color: var(--txt2); }
   form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
   .accion-nota { display:flex; align-items:center; }

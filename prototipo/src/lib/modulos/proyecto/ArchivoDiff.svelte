@@ -75,7 +75,7 @@
   .comentario{display:flex;align-items:center;gap:8px}.comentario p{flex:1;margin:0}.comentario.resuelto{opacity:.55}.comentario.resuelto p{text-decoration:line-through}
   .nuevo label{display:grid;gap:4px;font-weight:600;color:var(--txt2)}
   .nuevo textarea{width:100%;padding:6px 8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit;font-weight:400;resize:vertical}
-  .nuevo textarea:focus{outline:none;border-color:var(--pri-t);box-shadow:0 0 0 3px var(--prif)}
+  .nuevo textarea:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
   .fila-acc{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}.mostrar{margin:6px 10px}
   .nota{margin:0;padding:6px 10px;font-size:var(--f-sec);color:var(--txt3);border-top:1px solid var(--linea)}
   @container ventana (max-width:720px){.anotar{opacity:1}.comentario,.nuevo{margin-left:12px}}

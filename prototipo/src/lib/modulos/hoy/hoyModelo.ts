@@ -92,10 +92,6 @@ export function seccionAbierta(cantidad: number, plegada: boolean) {
   return cantidad > 0 && !plegada;
 }
 
-export function limitarTerminadas<T>(filas: readonly T[], todas: boolean) {
-  return { filas: todas ? filas : filas.slice(0, 8), verTodas: !todas && filas.length > 8 };
-}
-
 export function tareasEnHoy<T extends TareaProyecto>(tareas: readonly T[], reservadas: Readonly<Record<string, T>>) {
   const necesitan = new Map<string, T>();
   const enCurso: T[] = [];

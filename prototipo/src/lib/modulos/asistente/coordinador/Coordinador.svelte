@@ -244,7 +244,7 @@
   label { font-size:var(--f-sec); }
   input,textarea { width:100%; min-width:0; padding:7px 9px; border:1px solid var(--linea2); border-radius:var(--r-control); font:inherit; background:var(--campo); color:var(--txt); }
   textarea { resize:vertical; }
-  summary { cursor:pointer; padding-block:6px; font-size:var(--f-sec); }
+  summary { cursor:default; padding-block:6px; font-size:var(--f-sec); }
   .proyectos {
     display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); grid-auto-rows:3.5rem;
     gap:8px; max-height:calc(10.5rem + 20px); overflow:auto; overscroll-behavior:contain; padding:2px;

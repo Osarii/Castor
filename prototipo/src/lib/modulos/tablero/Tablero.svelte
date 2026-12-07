@@ -148,7 +148,7 @@
   h1 { margin:0; font-size:1.5rem; }
   p { color:var(--txt2); font-size:var(--f-base); line-height:1.5; }
   header p { margin:.375rem 0 1rem; }
-  button { cursor:pointer; border-radius:var(--r-control); }
+  button { cursor:default; border-radius:var(--r-control); }
   button:hover { background:var(--hover); }
   button:focus-visible, input:focus-visible, .desplazamiento:focus-visible { outline:2px solid var(--focus-line); outline-offset:-2px; }
   .buscador { display:flex; align-items:center; gap:.5rem; padding:0 .75rem; background:var(--campo); border:1px solid var(--linea2); border-radius:var(--r-control); color:var(--txt2); }

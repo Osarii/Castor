@@ -220,7 +220,7 @@
   .lista-archivos { padding-inline:6px; background:var(--lateral-vista); border-inline-end:1px solid var(--borde-vista); }
   .grupo { margin:0; padding-block:6px; border-bottom:1px solid var(--borde-vista); }
   h4, summary, .generados { margin:0; padding:5px 7px; overflow-wrap:anywhere; color:var(--txt2); font-size:var(--f-etiqueta); font-weight:650; }
-  summary { cursor:pointer; }
+  summary { cursor:default; }
   .generados { width:100%; justify-content:flex-start; }
   .generados span { margin-inline-start:auto; color:var(--txt3); }
   ul { list-style:none; margin:0; padding:0; }

@@ -60,7 +60,7 @@
   h2 { margin: 0; font-size: var(--f-base); }
   p { margin: 0; font-size: var(--f-sec); color: var(--txt2); }
   .banda { margin: 0; }
-  summary { width: fit-content; cursor: pointer; color: var(--txt2); font-size: var(--f-sec); }
+  summary { width: fit-content; cursor: default; color: var(--txt2); font-size: var(--f-sec); }
   dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 12px; margin: 8px 0; }
   dt { display: flex; align-items: center; gap: 4px; color: var(--txt2); font-size: var(--f-sec); }
   dt :global(.ok) { color: var(--ok); width: 14px; height: 14px; }

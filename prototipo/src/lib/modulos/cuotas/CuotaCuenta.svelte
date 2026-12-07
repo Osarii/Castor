@@ -74,6 +74,6 @@
   .reinicio,.sin-dato,footer,details,p { color:var(--txt2); overflow-wrap:anywhere; line-height:1.4; }
   .aviso { color:var(--atn); }
   p { margin:0; }
-  summary { cursor:pointer; }
+  summary { cursor:default; }
   @container cuotas (max-width:380px) { .ventanas { grid-template-columns:1fr; } }
 </style>

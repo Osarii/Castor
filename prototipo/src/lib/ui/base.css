@@ -58,7 +58,7 @@ kbd, .tecla {
   box-shadow: none;
 }
 .entrada:hover { border-color: color-mix(in srgb, var(--txt3) 45%, transparent); }
-.entrada:focus-within { border-color: var(--focus-line); box-shadow: 0 0 0 2px var(--focus-line); }
+.entrada:has(:focus-visible) { border-color: var(--focus-line); box-shadow: 0 0 0 2px var(--focus-line); }
 .entrada.mal { border-color: var(--rojo); }
 .entrada input, .entrada select {
   flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0;

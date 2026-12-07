@@ -231,7 +231,7 @@
   .pasos-ind .num { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: var(--r-boton); border: 1px solid currentColor; font-size: var(--f-etiqueta); flex: none; }
   .paso-bloque { display: grid; gap: 0.65rem; padding: 0.85rem 0.95rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); }
   .paso-bloque.segunda { border-color: color-mix(in srgb, var(--pri) 65%, var(--linea)); }
-  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: pointer; }
+  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: default; }
   .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   @media (max-width: 560px) { .pasos-ind { grid-template-columns: minmax(0, 1fr); } }
 </style>

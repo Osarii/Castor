@@ -92,7 +92,7 @@ Las portadas cargan por capas. El Lienzo y la paleta de comandos tienen las secu
 
 | Superficie | Qué explica | Movimiento |
 | --- | --- | --- |
-| Acceso de escritorio | El título orienta y la acción de GitHub queda lista para continuar. | `momento` solapa la cabecera, las instrucciones como un bloque y el botón. Con movimiento reducido, el formulario funde en 120 ms y la figura usa un patrón fijo. La escena decorativa del proveedor funciona a 30 fps mientras el acceso está montado. |
+| Acceso de escritorio | El título orienta y la acción de GitHub queda lista para continuar. El diagrama ilustra cómo convergen los agentes en Quimera. | `momento` solapa la cabecera, las instrucciones y el botón. Los pulsos decorativos recorren un circuito a la vez hacia el centro, con traslación y opacidad en 1,15 s y pausas de 550 ms. El ciclo se pausa con la ventana oculta y se cancela al salir. Con movimiento reducido, el formulario funde en 120 ms y quedan tres circuitos iluminados fijos. |
 | Hoy | La fecha y los agentes observados se leen en la cabecera. Te necesita conserva su conteo, En curso muestra salvia para el avance y Terminadas hoy registra las verificaciones del día. | Los tres grupos comparten el FLIP vertical del acordeón. Los segmentos se rellenan cuando cambia el estado de una fase. |
 | Hoy al día | Los proyectos recientes y el último cierre se pueden abrir desde el resumen. | Las tarjetas aparecen juntas con el fundido de sección que ya usa Hoy. Nuevo proyecto reutiliza `relleno` y abre el diálogo existente. |
 | Casilla de Hoy | La fase quedó autorizada por el motor después de la confirmación. | Escala 1 → .8 → 1.12 → 1 y visto desde −20° en 480 ms. La fila se funde en el mismo intervalo y se retira del grupo al terminar. |
