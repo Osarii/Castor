@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { ObjetivoPersistente, TareaObjetivo } from '$lib/modulos/persistente/contrato';
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
 import type { Proyecto } from '$lib/tipos';
-import { tareasEnHoy, guardarPlegadoHoy, leerPlegadoHoy, limitarTerminadas, seccionAbierta, actualizarAgentes, agruparTareas, faseActual, faseParaAprobar, fechaHoy, progresoProyecto, type TareaProyecto } from './hoyModelo';
+import { tareasEnHoy, guardarPlegadoHoy, leerPlegadoHoy, limitarTerminadas, llamadasRegistradasHoy, resumenEnCalma, seccionAbierta, actualizarAgentes, agruparTareas, faseActual, faseParaAprobar, fechaHoy, progresoProyecto, type TareaProyecto } from './hoyModelo';
 
 const fase: TareaObjetivo = {
   id: 'fase', criterio: '', estado: 'pendiente', intentos: 0, intentos_agente: 0,
@@ -93,4 +93,25 @@ test('la tarea que necesita atención tiene prioridad y una autorización en cur
   expect(tareasEnHoy([activa, atencion, verificada], {})).toEqual({ necesitan: [atencion], enCurso: [activa] });
   expect(tareasEnHoy([activa, atencion], { activa, atencion })).toEqual({ necesitan: [atencion, activa], enCurso: [] });
   expect(tareasEnHoy([], {})).toEqual({ necesitan: [], enCurso: [] });
+});
+
+test('Hoy muestra el resumen sin pendientes y elige el último cierre con fecha comprobada', () => {
+  const proyectos = Array.from({ length: 6 }, (_, i) => ({ id: String(i), estadoTexto: 'Proyecto creado' }));
+  const verificadas = ['anterior', 'reciente', 'sin fecha'].map(id => tarea(id, 'repo', [], { estado: 'verificado' }));
+  const trabajo = tarea('en curso', 'repo', []);
+  const fechas = { anterior: 1000, reciente: 2000, 'sin fecha': NaN, 'en curso': 3000 };
+  expect(resumenEnCalma(1, proyectos, verificadas, fechas)).toBeNull();
+  expect(resumenEnCalma(0, [], [], {})).toEqual({ recientes: [], ultimoCierre: undefined });
+  expect(resumenEnCalma(0, proyectos, [...verificadas, trabajo], fechas)).toEqual({
+    recientes: proyectos.slice(0, 5), ultimoCierre: { tarea: verificadas[1], fecha: 2000 },
+  });
+});
+
+test('el bloque de consumo solo cuenta recibos fechados en el día local', () => {
+  const hoy = new Date(2026, 11, 6, 12);
+  const ayer = new Date(2026, 11, 5, 12).getTime();
+  const fila = { run_id: 'run', objetivo_id: null, objetivo_titulo: null, fase: null, fecha: ayer, en_curso: false, invocaciones: 8 };
+  const recibos = [hoy.getTime(), hoy.getTime(), ayer, null].map(fecha_ms => ({ agent: 'codex', role: 'implementer', fecha_ms }));
+  expect(llamadasRegistradasHoy([{ ...fila, recibos }], hoy)).toBe(2);
+  expect(llamadasRegistradasHoy([{ ...fila, recibos: recibos.slice(2) }], hoy)).toBeUndefined();
 });

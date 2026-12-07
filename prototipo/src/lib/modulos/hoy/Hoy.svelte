@@ -6,24 +6,31 @@
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
-  import { abrirDesdeFila } from '$lib/modulos/proyecto/movimientoProyecto';
+  import { abrirDesdeFila, abrirDesdeIcono } from '$lib/modulos/proyecto/movimientoProyecto';
+  import { invoke } from '@tauri-apps/api/core';
+  import type { ListadoConsumo } from '$lib/servicios/consumo';
+  import { conPlazo } from '$lib/util/conPlazo';
+  import { enTauri } from '$lib/util/tauri';
+  import type { Seccion } from '$lib/estado/navegacion.svelte';
   import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import { numeroCR, seccionDeHoy } from '$lib/shell/navegacionModelo';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { a, desde, desplegarAcordeon, flip, fotogramas, grupo, progreso } from '$lib/ui/movimiento';
+  import { a, desde, desplegarAcordeon, flip, fotogramas, grupo, progreso, relleno } from '$lib/ui/movimiento';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { plegable } from '$lib/ui/transicion';
   import ProgresoProyecto from '$lib/ui/ProgresoProyecto.svelte';
   import type { usarBitacora } from '$lib/shell/bitacora.svelte';
   import { cierresDelDia } from '$lib/modulos/tablero/resumenTableroModelo';
-  import { fechaHoy, faseParaAprobar, guardarPlegadoHoy, leerPlegadoHoy, limitarTerminadas, progresoProyecto,
-    seccionAbierta, seccionesHoy, tareasEnHoy, type IdSeccionHoy } from './hoyModelo';
+  import { fechaHoy, faseParaAprobar, guardarPlegadoHoy, leerPlegadoHoy, limitarTerminadas, llamadasRegistradasHoy, progresoProyecto,
+    resumenEnCalma, seccionAbierta, seccionesHoy, tareasEnHoy, type IdSeccionHoy } from './hoyModelo';
 
-  let { tareas, verificadas, bitacora, avances, agentes, cargandoAgentes, sinActualizar }: {
+  let { tareas, verificadas, bitacora, avances, agentes, cargandoAgentes, sinActualizar, nuevo }: {
     tareas: TareaVisible[]; verificadas: TareaVisible[]; bitacora: ReturnType<typeof usarBitacora<number>>;
     avances: Map<string, ReturnType<typeof progresoProyecto>>;
-    agentes: number; cargandoAgentes: boolean; sinActualizar: boolean;
+    agentes: number; cargandoAgentes: boolean; sinActualizar: boolean; nuevo: () => void;
   } = $props();
   const navegacion = usarNavegacion();
   let reservadas = $state<Record<string, TareaVisible>>({});
@@ -37,6 +44,7 @@
   let dia = $state(new Date());
   const fecha = $derived(fechaHoy(dia));
   const hora = new Intl.DateTimeFormat('es-CR', { hour: '2-digit', minute: '2-digit' });
+  const fechaCierre = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium', timeStyle: 'short' });
   const almacen = typeof window === 'undefined' ? undefined : {
     getItem: (clave: string) => window.localStorage.getItem(clave),
     setItem: (clave: string, valor: string) => window.localStorage.setItem(clave, valor),
@@ -52,7 +60,23 @@
   }));
   const hayTareas = $derived(grupos.some(grupo => grupo.cantidad));
   const cargando = $derived(!proyectos.cargado || tareasUI.cargando && !tareasUI.cargado);
+  const pendientes = $derived(necesitan.length + enCurso.length);
+  const resumen = $derived(resumenEnCalma(pendientes, proyectos.lista, verificadas, bitacora.datos));
+  let consumo = $state.raw<ListadoConsumo>();
+  const llamadas = $derived(consumo && llamadasRegistradasHoy(consumo.filas, dia));
   let porPuntero = false;
+
+  $effect(() => {
+    void dia;
+    if (cargando || pendientes || !enTauri()) return;
+    let vigente = true;
+    consumo = undefined;
+    void conPlazo(invoke<ListadoConsumo>('listar_consumo'), 'Consumo no disponible').then(
+      datos => { if (vigente) consumo = datos; },
+      () => { /* El acceso al detalle sigue disponible en la barra de herramientas. */ },
+    );
+    return () => { vigente = false; };
+  });
 
   function alternar(id: IdSeccionHoy, evento: MouseEvent) {
     porPuntero = evento.detail > 0;
@@ -91,9 +115,9 @@
     finally { actualizando = false; }
   }
 
-  function abrir(tarea: TareaVisible, evento: MouseEvent, seccion: IdSeccionHoy, fase?: string) {
+  function abrir(tarea: TareaVisible, evento: MouseEvent, seccion: IdSeccionHoy, fase?: string, origen: Seccion = seccion) {
     abrirPestanaTarea(tarea.id);
-    abrirDesdeFila(navegacion.nav, tarea.id, evento, true, seccion);
+    abrirDesdeFila(navegacion.nav, tarea.id, evento, true, origen);
     if (fase || tarea.estado === 'necesita' || seccion === 'terminadas-hoy') abrirTareaTablero(tarea.proyecto.id, tarea.id, fase);
     else {
       navegacion.irTarea(tarea.proyecto.id, tarea.id, tareasUI.pestanas[tarea.id] ?? 'chat');
@@ -159,6 +183,7 @@
       </div>
     </details>
     <a class="enlace" href="#actividad" onclick={e => { e.preventDefault(); navegacion.irSeccion('actividad'); }}>Actividad</a>
+    <button class="control-vista primaria-vista" use:relleno onclick={nuevo}><EtiquetaRodante><Icono nombre="mas" />Nuevo proyecto</EtiquetaRodante></button>
   </BarraHerramientas>
   <div class="cuerpo-hoy" data-recorrido="bandeja" bind:this={cuerpo} tabindex="-1">
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -172,15 +197,68 @@
         <p class="error" role="status">Tareas sin actualizar <button class="control-vista" onclick={() => void cargarTareas()}>Reintentar</button></p>
       {/if}
       {#if bitacora.cargando}
-        <p role="status">Consultando los cierres de hoy…</p>
+        <p role="status">Consultando la bitácora de cierres…</p>
       {:else if errorCierres}
         <p class="error" role="status">No se pudieron consultar todos los cierres. <button class="control-vista" onclick={bitacora.actualizar}>Reintentar</button></p>
       {:else if cierres.sinFecha}
         <p role="status">{numeroCR.format(cierres.sinFecha)} {cierres.sinFecha === 1 ? 'tarea verificada sin fecha de cierre' : 'tareas verificadas sin fecha de cierre'}.</p>
       {/if}
-      {#if !hayTareas && !tareasUI.error && !bitacora.cargando && !errorCierres}
-        <div class="centro-vacio"><EstadoVacio icono="sol" titulo="Todo al día" /></div>
-      {:else}
+      {#if resumen}
+        <div class="resumen-hoy">
+          <header class="estado-hoy">
+            <span class="sello-hoy"><Icono nombre={tareasUI.error ? 'reloj' : 'sol'} /></span>
+            <div>
+              <h3>{tareasUI.error ? 'Resumen de Hoy' : 'Todo al día'}</h3>
+              {#if !tareasUI.error}<p>No hay tareas que necesiten tu atención ni tareas en curso.</p>{/if}
+            </div>
+          </header>
+          <div class="tarjetas-hoy">
+            <Tarjeta titulo="Proyectos recientes">
+              {#if resumen.recientes.length}
+                <ul use:navegarFilas>
+                  {#each resumen.recientes as proyecto (proyecto.id)}
+                    <li>
+                      <button class="fila fila-resumen" data-fila data-proyecto-hoy={proyecto.id} onclick={evento => {
+                        abrirDesdeIcono(navegacion.nav, proyecto.id, evento, `[data-proyecto-hoy="${CSS.escape(proyecto.id)}"]`, navegacion.nav.seccion);
+                        navegacion.irProyecto(proyecto.id);
+                      }}>
+                        <span class="icono-fila"><Icono nombre="maletin" /></span>
+                        <span class="texto"><strong>{proyecto.nombre}</strong><small>{proyecto.estadoTexto}</small></span>
+                        <Icono nombre="sig" />
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p>Crea un proyecto para organizar tus tareas y consultar su avance aquí.</p>
+              {/if}
+            </Tarjeta>
+            <div class="tarjetas-detalle">
+              <Tarjeta titulo="Último cierre registrado">
+                {#if resumen.ultimoCierre}
+                  {@const { tarea, fecha } = resumen.ultimoCierre}
+                  <button class="fila fila-resumen" data-origen-tarea={tarea.id} onclick={e => abrir(tarea, e, 'terminadas-hoy', undefined, navegacion.nav.seccion)}>
+                    <span class="hecho"><Icono nombre="hecho" /></span>
+                    <span class="texto"><strong>{tarea.titulo}</strong><small>{tarea.proyecto.nombre}</small></span>
+                    <Icono nombre="sig" />
+                  </button>
+                  <time class="fecha-cierre" datetime={new Date(fecha).toISOString()}>{fechaCierre.format(fecha)}</time>
+                {:else if !bitacora.cargando && !errorCierres}
+                  <p>Las tareas verificadas con fecha de cierre aparecerán aquí.</p>
+                {:else}
+                  <p>{bitacora.cargando ? 'Consultando la bitácora…' : 'Cierres sin actualizar.'}</p>
+                {/if}
+              </Tarjeta>
+              {#if llamadas !== undefined}
+                <Tarjeta titulo="Consumo de hoy">
+                  <div class="uso-hoy"><strong>{numeroCR.format(llamadas)}</strong><span>{llamadas === 1 ? 'llamada registrada' : 'llamadas registradas'}</span></div>
+                </Tarjeta>
+              {/if}
+            </div>
+          </div>
+        </div>
+      {/if}
+      {#if hayTareas || !resumen}
         {#each grupos as grupo (grupo.id)}
           <section id={grupo.id} class="grupo-hoy" class:atencion={grupo.id === 'hoy'} class:vacia={!grupo.cantidad}>
             <h3><button class="encabezado" aria-controls={`filas-${grupo.id}`} aria-expanded={grupo.abierto}
@@ -285,7 +363,21 @@
   .segmentos b { display:block; height:100%; transform-origin:left; background:var(--progreso-tinta); }
   .segmentos .actual b { opacity:.65; }
   code,time { color:var(--txt3); font:var(--f-etiqueta) var(--mono); }
-  .centro-vacio { display:grid; flex:1; place-items:center; }
+  .resumen-hoy { display:grid; gap:14px; margin-bottom:14px; }
+  .estado-hoy { display:flex; align-items:center; gap:14px; padding:16px; border:1px solid var(--linea); border-radius:12px; background:linear-gradient(110deg, color-mix(in srgb, var(--boton-pri) 10%, var(--panel)), var(--panel) 70%); }
+  .estado-hoy h3 { font-size:1.25rem; }
+  .resumen-hoy p { margin:4px 0 0; line-height:1.45; }
+  .sello-hoy { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:10px; color:var(--boton-pri); background:var(--panel); border:1px solid var(--linea); }
+  .tarjetas-hoy { display:grid; grid-template-columns:1.3fr 1fr; gap:12px; align-items:start; }
+  .tarjetas-detalle { display:grid; gap:12px; min-width:0; }
+  .fila-resumen { width:100%; min-height:36px; padding:4px 6px; }
+  .fila-resumen:hover { background:var(--hover); }
+  .fila-resumen .hecho,.icono-fila { width:22px; flex:none; display:grid; place-items:center; }
+  .icono-fila { color:var(--txt2); }
+  .fecha-cierre { padding-inline:6px; }
+  .uso-hoy { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; color:var(--txt2); }
+  .uso-hoy strong { color:var(--txt); font-size:1.25rem; font-variant-numeric:tabular-nums; }
+  @container ventana (max-width: 580px) { .tarjetas-hoy { grid-template-columns:minmax(0,1fr); } }
   .error { color:var(--rojo); }
   .confirmacion { color:var(--ok); }
 </style>

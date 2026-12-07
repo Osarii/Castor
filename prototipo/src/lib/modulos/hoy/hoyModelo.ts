@@ -2,6 +2,9 @@ import type { TareaVisible } from '$lib/estado/tareas.svelte';
 import { decisionTarea } from '$lib/modulos/proyecto/tareaInterior';
 import { leerAgenteTraza } from '$lib/modulos/persistente/trazaAgente';
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
+import type { FilaConsumo } from '$lib/servicios/consumo';
+import { consumoDelDia } from '$lib/modulos/ajustes/consumoVistaModelo';
+import type { Proyecto } from '$lib/tipos';
 
 export type TareaProyecto = Pick<TareaVisible, 'id' | 'proyecto' | 'objetivo' | 'estado'>;
 
@@ -103,4 +106,25 @@ export function tareasEnHoy<T extends TareaProyecto>(tareas: readonly T[], reser
   }
   for (const tarea of Object.values(reservadas)) necesitan.set(tarea.id, tarea);
   return { necesitan: [...necesitan.values()], enCurso };
+}
+
+export function resumenEnCalma<P extends Pick<Proyecto, 'id' | 'estadoTexto'>, T extends TareaProyecto>(
+  pendientes: number, proyectos: readonly P[], verificadas: readonly T[], fechas: Readonly<Record<string, number>>,
+) {
+  if (pendientes) return null;
+  let ultimoCierre: { tarea: T; fecha: number } | undefined;
+  for (const tarea of verificadas) {
+    const fecha = fechas[tarea.id];
+    if (tarea.objetivo.estado === 'verificado' && Number.isFinite(fecha) && (!ultimoCierre || fecha > ultimoCierre.fecha)) {
+      ultimoCierre = { tarea, fecha };
+    }
+  }
+  // El servicio de proyectos ya entrega los proyectos por fecha de creación descendente.
+  return { recientes: proyectos.slice(0, 5), ultimoCierre };
+}
+
+const diaConsumo = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium' });
+export function llamadasRegistradasHoy(filas: FilaConsumo[], fecha: Date) {
+  const llamadas = consumoDelDia(filas, diaConsumo.format(fecha)).reduce((total, fila) => total + fila.recibos.length, 0);
+  return llamadas || undefined;
 }

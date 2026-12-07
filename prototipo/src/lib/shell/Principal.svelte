@@ -174,7 +174,7 @@
         {/key}
       {:else if mostrarHoy}
         <SuperficieSeccion visible {animar}>
-          <Hoy {tareas} {avances} {verificadas} {bitacora} agentes={cantidadAgentes} cargandoAgentes={agentes.cargando}
+          <Hoy {tareas} {avances} {verificadas} {bitacora} {nuevo} agentes={cantidadAgentes} cargandoAgentes={agentes.cargando}
             sinActualizar={agentes.sinActualizar} />
         </SuperficieSeccion>
       {:else if nav.seccion === 'lienzo' || nav.seccion === 'lista-proyectos'}

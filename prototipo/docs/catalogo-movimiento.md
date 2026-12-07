@@ -91,7 +91,9 @@ Las portadas cargan por capas. El Lienzo y la paleta de comandos tienen las secu
 
 | Superficie | Qué explica | Movimiento |
 | --- | --- | --- |
+| Acceso de escritorio | El título orienta y la acción de GitHub queda lista para continuar. | `momento` solapa la cabecera, las instrucciones como un bloque y el botón. Con movimiento reducido, el formulario funde en 120 ms y la figura usa un patrón fijo. La escena decorativa del proveedor funciona a 30 fps mientras el acceso está montado. |
 | Hoy | La fecha y los agentes observados se leen en la cabecera. Te necesita conserva su conteo, En curso muestra salvia para el avance y Terminadas hoy registra las verificaciones del día. | Los tres grupos comparten el FLIP vertical del acordeón. Los segmentos se rellenan cuando cambia el estado de una fase. |
+| Hoy al día | Los proyectos recientes y el último cierre se pueden abrir desde el resumen. | Las tarjetas aparecen juntas con el fundido de sección que ya usa Hoy. Nuevo proyecto reutiliza `relleno` y abre el diálogo existente. |
 | Casilla de Hoy | La fase quedó autorizada por el motor después de la confirmación. | Escala 1 → .8 → 1.12 → 1 y visto desde −20° en 480 ms. La fila se funde en el mismo intervalo y se retira del grupo al terminar. |
 | Selección de la barra lateral | La pastilla sigue el destino seleccionado. | FLIP de 520 ms con un estiramiento vertical a 1.08 y `cubic-bezier(.22,1,.36,1)`. La selección por teclado y con movimiento reducido se actualiza de inmediato. |
 | Lienzo de proyectos | La inspección conserva el proyecto como punto de referencia. | Los demás proyectos se funden con escala .96 en 250 ms. El proyecto usa FLIP de 500 ms. Las fases y los agentes parten de escala .5 desde su centro, con resorte de 620 ms y 55 ms entre nodos. Al plegar, las ramas regresan al proyecto antes del FLIP de vuelta. |
