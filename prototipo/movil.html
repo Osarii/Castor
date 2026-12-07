@@ -8,8 +8,8 @@
     />
     <title>Quimera · Móvil</title>
     <meta name="application-name" content="Quimera" />
-    <meta name="theme-color" content="#f5f5f6" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121315" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F1F1EF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#080808" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -17,14 +17,14 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./iconos/quimera-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./iconos/apple-touch-icon.png" />
-    <style>html{background:#121315;color:#ececee}html[data-theme='light']{background:#f5f5f6;color:#17181a}</style>
+    <style>html{background:#080808;color:#F5F1E8}html[data-theme='light']{background:#F1F1EF;color:#090A0B}</style>
     <script>
       try {
         const t = localStorage.getItem('castor-tema');
         document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
       } catch {}
       document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-        meta.content = document.documentElement.dataset.theme === 'dark' ? '#121315' : '#f5f5f6';
+        meta.content = document.documentElement.dataset.theme === 'dark' ? '#080808' : '#F1F1EF';
       });
       document.documentElement.classList.add('sin-trans');
     </script>
