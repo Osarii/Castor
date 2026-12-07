@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { RevisionFases } from '$lib/servicios/vistaFases';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import { relleno } from '$lib/ui/movimiento';
   import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
@@ -301,14 +302,16 @@
     );
   }
 
-  async function crearObjetivoPorFases(plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) {
+  async function crearObjetivoPorFases(plantilla: Record<string, unknown>, opciones: RevisionFases) {
     ocupado = true;
     try {
       const { crearObjetivoPorFases: crear } = await import('$lib/servicios/vistaFases');
-      const tarea = (plantilla.tareas as Array<{ criterio: string }>)[0];
-      await crear((seleccionado?.tareas[0]?.objetivo_agente || tarea?.criterio || seleccionado?.titulo || '').trim(), contexto?.repo ?? '', plantilla, opciones);
+      const objetivo = await crear(opciones.prompt, contexto?.repo ?? '', plantilla, opciones);
+      let mensaje = 'Objetivo creado por fases.';
+      try { await servicioObjetivos.continuar(objetivo.id, true, true); }
+      catch (e) { mensaje += ` Quedó en pausa. ${String(e)}`; }
       await cargarObjetivos();
-      avisoExito = 'Objetivo por fases creado en pausa.';
+      avisoExito = mensaje;
     } catch (err) {
       errorGeneral = err instanceof Error ? err.message : String(err);
       throw err;
@@ -421,9 +424,9 @@
     baseCommit={contexto?.base_commit ?? ''}
     comandoPruebas={contexto?.test_command ?? ''}
     alCerrar={() => (modalCrear = false)}
-    alCrear={() => {
+    alCrear={(aviso) => {
       void cargarObjetivos();
-      avisoExito = 'Objetivo creado en pausa. Revise sus reglas y autorícelo cuando esté listo.';
+      avisoExito = aviso;
     }}
   />
 {/if}

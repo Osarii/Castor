@@ -30,6 +30,8 @@ pub enum ModoAislamiento {
     NativoDelAgente,
     /// Aislamiento estricto por carpeta (Codex, Claude Code, pruebas).
     ContenedorEstricto,
+    /// Servidor de evidencia, con entrada solo por un puerto de loopback.
+    VistaLocal(u16),
     /// Modo específico para Antigravity (`agy`): conserva acceso a credenciales del usuario
     /// (llavero en macOS solo con opt-in; token restringido en Windows).
     TokenRestringidoAgy,

@@ -1,7 +1,7 @@
 // Servicio para fases detalladas, commit HEAD y actividad en vivo de corridas.
 import { invoke } from '@tauri-apps/api/core';
 import { prepararPermisos } from '$lib/modulos/permisos/servicio';
-import type { NuevoObjetivoInput } from './objetivos';
+import type { NuevoObjetivoInput, ObjetivoPersistente } from './objetivos';
 import type { PasoLineaActividad, TipoCuerpoPaso } from './vistaCambios';
 
 export type TipoPasoActividadRust =
@@ -37,7 +37,7 @@ export interface RespuestaActividadCorrida {
   huella_sistema?: { escrituras_bloqueadas: number; no_disponible: boolean };
 }
 
-export type AreaFasePrevista = 'backend' | 'frontend' | 'pruebas' | 'docs' | 'datos' | 'otro';
+export type AreaFasePrevista = 'backend' | 'frontend' | 'integracion' | 'pruebas' | 'docs' | 'datos' | 'otro';
 
 export interface FasePrevista {
   id: string;
@@ -45,6 +45,16 @@ export interface FasePrevista {
   area: AreaFasePrevista;
   detalle: string;
   archivos: string[];
+  agente?: 'codex' | 'claude' | 'antigravity';
+  objetivo?: string;
+  pasos?: string[];
+  criterios?: string[];
+  pruebas?: string[];
+  comando_pruebas?: string;
+  ruta_captura?: string;
+  endpoints?: string[];
+  depende_de?: string[];
+  motivo_fase_unica?: string;
 }
 
 export function gitHead(repo: string): Promise<string> {
@@ -59,13 +69,26 @@ export function planificarFases(prompt: string, repo: string, agente: 'codex' | 
   return invoke<FasePrevista[]>('planificar_fases', { prompt, repo, agente, cuenta, confirmado });
 }
 
+export interface RevisionFases {
+  prompt: string;
+  fasesEditadas: FasePrevista[];
+  concurrenciaMaximaFases: number;
+  repartirCuentas: boolean;
+  cuentasFases: Record<string, string>;
+  cuentasReparto?: Record<string, string[]>;
+}
+
+export function mejorarPromptFases(prompt: string, repo: string, agente: 'codex' | 'claude' | 'agy', cuenta: string, confirmado: boolean): Promise<string> {
+  return invoke('mejorar_prompt_fases', { prompt, repo, agente, cuenta, confirmado });
+}
+
 /** Crea el objetivo por fases; `cuentasFases` (fase→cuenta) gana siempre sobre el reparto. */
 export function crearObjetivoPorFases(
   prompt: string,
   repo: string,
   plantilla: unknown,
-  opciones: { maxFasesPorCorrida?: number; concurrenciaMaximaFases?: number; repartirCuentas?: boolean; cuentasFases?: Record<string, string>; cuentasReparto?: Record<string, string[]> } = {},
-): Promise<unknown> {
+  opciones: Partial<RevisionFases> & { maxFasesPorCorrida?: number } = {},
+): Promise<ObjetivoPersistente> {
   if (plantilla && typeof plantilla === 'object' && 'politica' in plantilla) plantilla = prepararPermisos(plantilla as NuevoObjetivoInput);
   return invoke('crear_objetivo_por_fases', {
     prompt,
@@ -74,6 +97,7 @@ export function crearObjetivoPorFases(
     maxFasesPorCorrida: opciones.maxFasesPorCorrida ?? null,
     concurrenciaMaximaFases: opciones.concurrenciaMaximaFases ?? 1,
     repartirCuentas: opciones.repartirCuentas ?? false,
+    ...(opciones.fasesEditadas ? { fasesEditadas: opciones.fasesEditadas } : {}),
     cuentasFases: opciones.cuentasFases && Object.keys(opciones.cuentasFases).length ? opciones.cuentasFases : null,
     cuentasReparto: opciones.cuentasReparto && Object.keys(opciones.cuentasReparto).length ? opciones.cuentasReparto : null,
   });

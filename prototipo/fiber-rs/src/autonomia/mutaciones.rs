@@ -33,6 +33,10 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             if o.cancelado || o.vencio(ahora_secs) {
                 return Err("No se puede continuar un objetivo cancelado o vencido".into());
             }
+            if datos["plan_aprobado"] == true {
+                if datos["confirmado"] != true { return Err("Confirma el inicio del plan.".into()); }
+                o.autorizar_plan_inicial()?;
+            }
             o.pausado = false;
             o.fases_verificadas_corrida = 0;
             Ok(())

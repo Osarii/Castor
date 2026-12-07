@@ -65,7 +65,7 @@ pub fn crear_por_fases(
         let mut tarea = base.clone();
         tarea.cuenta = fase.cuenta.clone().or_else(|| base.cuenta.clone());
         tarea.id = format!("fase-{}", numeros[i]);
-        tarea.criterio = format!("{}: {}", fase.titulo, fase.detalle);
+        tarea.criterio = format!("{}: {}", fase.titulo, fase.detalle).chars().take(600).collect();
         tarea.depende_de = dependencias[i]
             .iter()
             .map(|d| format!("fase-{}", numeros[*d]))
@@ -73,11 +73,32 @@ pub fn crear_por_fases(
         tarea.revision_manual = true;
         tarea.archivos_aceptacion.clear();
         tarea.prueba_aceptacion = None;
+        if fase.agente.is_some() { tarea.variantes.truncate(1); }
         for variante in &mut tarea.variantes {
             let mut manifiesto: ManifiestoMision =
                 serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
             manifiesto.objective = crate::objetivo_texto::componer(&plantilla.titulo, &tarea.criterio);
-            let alcance = if manifiesto.authorized_files.iter().any(|p| p == "**") {
+            let alcance = if !fase.objetivo.is_empty() {
+                if let Some(comando) = &fase.comando_pruebas {
+                    crate::trusted_runner::validar_pruebas_planificador(comando)?;
+                    manifiesto.project.test_command = Some(comando.clone());
+                }
+                for ruta in &fase.archivos {
+                    if !crate::scope_audit::ruta_autorizada(ruta, &manifiesto.authorized_files) {
+                        return Err(format!("«{}» propone {ruta} fuera del alcance autorizado.", fase.titulo));
+                    }
+                    if base.archivos_aceptacion.contains(ruta) {
+                        return Err(format!("«{}» propone editar una prueba de aceptación protegida: {ruta}.", fase.titulo));
+                    }
+                }
+                let mut datos = manifiesto.datos_proyecto.take().unwrap_or_else(|| serde_json::json!({}));
+                let objeto = datos.as_object_mut().ok_or("Los datos del proyecto deben ser un objeto para guardar el plan.")?;
+                let mut detalle = fase.clone();
+                detalle.cuenta = None;
+                objeto.insert("plan_fase".into(), serde_json::to_value(detalle).map_err(|e| e.to_string())?);
+                manifiesto.datos_proyecto = Some(datos);
+                fase.archivos.clone()
+            } else if manifiesto.authorized_files.iter().any(|p| p == "**") {
                 vec!["**".into()]
             } else { fase.archivos.clone() };
             manifiesto.authorized_files = alcance.clone();
@@ -85,6 +106,16 @@ pub fn crear_por_fases(
                 return Err("Las fases requieren una sola asignación por variante".into());
             }
             manifiesto.assignments[0].write_scope = alcance;
+            if let Some(agente) = &fase.agente {
+                if agente == manifiesto.agente_auditor() {
+                    return Err(format!("Elige un auditor independiente del implementador de «{}».", fase.titulo));
+                }
+                if variante.agente != *agente {
+                    variante.agente = agente.clone();
+                    manifiesto.assignments[0].agent = agente.clone();
+                    manifiesto.assignments[0].config = None;
+                }
+            }
             variante.manifiesto = serde_json::to_value(manifiesto).map_err(|e| e.to_string())?;
         }
         tareas.push(tarea);
@@ -176,7 +207,7 @@ mod tests {
         let m = &mut base.tareas[0].variantes[0].manifiesto;
         m["authorized_files"] = json!(["**"]);
         m["assignments"][0]["write_scope"] = json!(["**"]);
-        let fases = vec![FasePrevista { id:"web".into(), titulo:"Web".into(), area:"frontend".into(), detalle:"Crear web".into(), archivos:vec!["index.html".into()], depende_de:None, cuenta:None }];
+        let fases = vec![FasePrevista { id:"web".into(), titulo:"Web".into(), area:"frontend".into(), detalle:"Crear web".into(), archivos:vec!["index.html".into()], depende_de:None, cuenta:None, ..FasePrevista::default() }];
         let plan = crear_por_fases(base, &fases).unwrap();
         let m = &plan.tareas[0].variantes[0].manifiesto;
         assert!(m["objective"].as_str().unwrap().contains("airpods"));
@@ -198,7 +229,7 @@ mod tests {
                 detalle: "verificar".into(),
                 archivos: vec![format!("src/{area}.rs")],
                 depende_de: None,
-                cuenta: None,
+                cuenta: None, ..FasePrevista::default()
             })
             .collect::<Vec<_>>();
         let objetivo = crear_por_fases(plantilla(), &fases).unwrap();
@@ -234,7 +265,7 @@ mod tests {
             detalle: "x".into(),
             archivos: vec![],
             depende_de: None,
-            cuenta: None,
+            cuenta: None, ..FasePrevista::default()
         };
         assert!(crear_por_fases(plantilla(), &[vacia]).is_err());
         let muchas = (0..51)
@@ -245,7 +276,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec![format!("src/{i}.rs")],
                 depende_de: None,
-                cuenta: None,
+                cuenta: None, ..FasePrevista::default()
             })
             .collect::<Vec<_>>();
         assert!(crear_por_fases(plantilla(), &muchas).is_err());
@@ -261,7 +292,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/d.rs".into()],
                 depende_de: Some(vec!["B".into(), "C".into()]),
-                cuenta: None,
+                cuenta: None, ..FasePrevista::default()
             },
             FasePrevista {
                 id: "C".into(),
@@ -270,7 +301,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/c.rs".into()],
                 depende_de: Some(vec!["A".into()]),
-                cuenta: None,
+                cuenta: None, ..FasePrevista::default()
             },
             FasePrevista {
                 id: "B".into(),
@@ -279,7 +310,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/b.rs".into()],
                 depende_de: Some(vec!["A".into()]),
-                cuenta: None,
+                cuenta: None, ..FasePrevista::default()
             },
             FasePrevista {
                 id: "A".into(),
@@ -288,7 +319,7 @@ mod tests {
                 detalle: "x".into(),
                 archivos: vec!["src/a.rs".into()],
                 depende_de: Some(vec![]),
-                cuenta: None,
+                cuenta: None, ..FasePrevista::default()
             },
         ];
         let mut base = plantilla();

@@ -29,6 +29,8 @@ pub(super) struct AuditorJson {
     pub findings: Vec<HallazgoAuditor>,
     #[serde(default)]
     pub reviewed_files: Vec<String>,
+    #[serde(default)]
+    pub comparacion_fase: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

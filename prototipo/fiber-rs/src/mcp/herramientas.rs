@@ -34,17 +34,20 @@ pub(super) fn herramientas() -> Vec<Value> {
         ),
         herramienta(
             "objetivo_crear",
-            "Crea objetivo pausado (contrato NuevoObjetivo). Completo es el modo predeterminado y exige permisos_confirmados: true tras aprobación explícita de la persona. Ejemplo tras esa aprobación: {\"solicitud_id\":\"<uuid v4>\",\"titulo\":\"T\",\"permisos_confirmados\":true,\"tareas\":[{\"id\":\"principal\",\"criterio\":\"texto\",\"revision_manual\":true,\"variantes\":[{\"agente\":\"codex\",\"manifiesto\":{\"schema\":\"orchestor.mission/v1\",\"project\":{\"id\":\"p\",\"repo\":\"/ruta/abs/repo\",\"base_commit\":\"<sha HEAD de 40 hex>\",\"test_command\":\"python3 -m unittest\"},\"objective\":\"texto\",\"assignments\":[{\"id\":\"a\",\"agent\":\"codex\",\"write_scope\":[\"src/saludo.py\"]}],\"authorized_files\":[\"src/saludo.py\"],\"budget\":{\"max_provider_invocations\":3,\"max_repairs\":0}}}]}]}. El patrón ** autoriza todo el proyecto excepto rutas protegidas; también se admiten rutas relativas y dir/**. El repo debe ser git y base_commit su HEAD.",
+            "Crea un objetivo pausado a partir de una tarea plantilla y un plan revisado por la persona. Adjunta la especificación aceptada y fases detalladas con sus dependencias. Una fase única requiere motivo_fase_unica del planificador. Completo exige permisos_confirmados tras aprobación de la persona.",
             obj(
                 json!({
                     "solicitud_id":{"type":"string","format":"uuid"},
                     "titulo":{"type":"string"},
                     "politica":{"type":"object"},
                     "permisos_confirmados":{"type":"boolean","description":"Debe ser true solo tras aprobación explícita de la persona para Completo (modo predeterminado)."},
-                    "tareas":{"type":"array","items":{"type":"object"}},
+                    "tareas":{"type":"array","minItems":1,"maxItems":1,"items":{"type":"object"}},
+                    "fases":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"object"}},
+                    "pedido_aceptado":{"type":"string"},
+                    "plan_confirmado":{"type":"boolean"},
                     "cuenta_codex":{"type":["string","null"]}
                 }),
-                &["solicitud_id", "titulo", "tareas"],
+                &["solicitud_id", "titulo", "tareas", "fases", "pedido_aceptado", "plan_confirmado"],
             ),
         ),
         herramienta(

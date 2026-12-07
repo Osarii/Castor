@@ -19,6 +19,9 @@ pub async fn objetivos(
     datos: Value,
 ) -> Result<Value, String> {
     validar_confirmacion(&accion, &datos)?;
+    if accion == "crear" && datos["tareas"].as_array().is_some_and(|t| t.len() == 1) {
+        return Err("Revisa el plan de fases antes de empezar. Una fase única requiere justificación del planificador.".into());
+    }
     let data_dir = crate::rutas_datos::directorio_datos_o_temporal(&app);
 
     let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> =
@@ -41,7 +44,7 @@ pub async fn objetivos(
         esperar_recuperacion();
         let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
         if accion == "continuar" {
-            despacho::prevalidar(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?)?;
+            despacho::prevalidar_inicio(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?, datos["plan_aprobado"] == true)?;
         }
         let resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
         // Aprobar en la tarjeta también reanuda el objetivo: hay que despachar igual que con «continuar».
@@ -233,16 +236,32 @@ pub async fn fase_evidencia(
         } else {
             None
         };
-        let path = ruta_fase(&dir, &run_id)?;
+        let path = match ruta_fase(&dir, &run_id) {
+            Ok(path) => path,
+            Err(error) if capture_id.is_none() && uuid::Uuid::parse_str(&run_id).is_ok() => {
+                let arranque = fiber_rs::actividad_corrida::leer(&dir, &run_id, 0)?.pasos.into_iter()
+                    .find(|p| p.tipo == "arranque_fase").and_then(|p| p.cuerpo);
+                if let Some(arranque) = arranque {
+                    return Ok(serde_json::json!({"evidence":{"run_id":run_id,"status":"RUNNING","receipts":[],
+                        "changed_files":[],"extra":{"arranque_fase":arranque}},"captures":[],"before":null,"after":null}));
+                }
+                return Err(error);
+            }
+            Err(error) => return Err(error),
+        };
         let mut ev: EvidenciaCorrida = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         if !cargar_capturas {
             return Ok(serde_json::json!({"evidence": ev, "captures": [], "before": null, "after": null}));
         }
         fiber_rs::datos_locales::crear_directorio(&design_dir).map_err(|e| e.to_string())?;
         let store = Store::open(&design_dir.join("annotations.sqlite"))?;
-        let captures = store.captures(&project_id)?;
+        let mut captures = store.captures(&project_id)?;
+        if ev.project_id != project_id && (ev.before_capture_id.is_some() || ev.after_capture_id.is_some()) {
+            captures.extend(store.captures(&ev.project_id)?.into_iter().filter(|c|
+                Some(&c.id) == ev.before_capture_id.as_ref() || Some(&c.id) == ev.after_capture_id.as_ref()));
+        }
         if let Some(id) = capture_id {
-            let capture = captures.iter().find(|c| c.id == id).ok_or("Captura no encontrada en este proyecto")?;
+            let capture = captures.iter().find(|c| c.id == id && c.project_id == project_id).ok_or("Captura no encontrada en este proyecto")?;
             if capture.original.screenshot.is_none() && capture.original.paint.is_empty() { return Err("La captura no contiene una vista visible".into()); }
             match momento.as_deref() {
                 Some("antes") => ev.before_capture_id = Some(id),

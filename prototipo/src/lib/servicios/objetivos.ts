@@ -124,8 +124,8 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('crear', datos as unknown as Record<string, unknown>);
   },
 
-  async continuar(id: string, confirmado: true): Promise<ObjetivoPersistente> {
-    return await invocarComando<ObjetivoPersistente>('continuar', { id, confirmado });
+  async continuar(id: string, confirmado: true, planAprobado = false): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('continuar', { id, confirmado, ...(planAprobado ? { plan_aprobado: true } : {}) });
   },
 
   async recuperarUltima(id: string, tarea: string): Promise<ObjetivoPersistente> {

@@ -385,6 +385,20 @@ impl Objetivo {
         })
     }
 
+    /// La confirmación del plan completo autoriza únicamente los primeros intentos del plan intacto.
+    pub fn autorizar_plan_inicial(&mut self) -> Result<(), String> {
+        if self.tareas.is_empty() || self.tareas.iter().any(|t| {
+            t.estado != EstadoTarea::Pendiente || t.intentos != 0 ||
+                t.entrada.variantes.iter().any(|v| v.manifiesto.pointer("/datos_proyecto/plan_fase").is_none())
+        }) {
+            return Err("La autorización del plan completo solo aplica al primer inicio de un plan revisado.".into());
+        }
+        for tarea in &mut self.tareas {
+            tarea.intento_aprobado = true;
+        }
+        Ok(())
+    }
+
     /// Comprueba si el objetivo ha expirado en la fecha/hora indicada (segundos UNIX).
     pub fn vencio(&self, ahora_secs: u64) -> bool {
         let limite_secs = self.politica.vence_en.as_deref().and_then(parsear_tiempo_rfc3339);

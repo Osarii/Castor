@@ -1,1 +1,1 @@
-{"name":"mi-app-web","private":true,"scripts":{"dev":"bun --watch server.ts","test":"bun test"}}
+{"name":"mi-app-web","private":true,"scripts":{"dev":"bun server.ts","test":"bun test"}}

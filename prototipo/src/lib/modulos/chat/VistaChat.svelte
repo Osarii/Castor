@@ -5,6 +5,7 @@
   // Vista principal del chat de orquestación por proyecto.
   import { untrack } from 'svelte';
   import { asegurarBorrador } from '$lib/estado/chats.svelte';
+  import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import ContextoChat from './ContextoChat.svelte';
   import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos } from '$lib/estado';
   import {
@@ -39,6 +40,7 @@
   let testCommand = $state('');
   let editandoContexto = $state(false);
   let enviando = $state(false);
+  let borradorPlan = $state<{ titulo: string; pedido: string }>();
 
   $effect(() => {
     if (!proyecto) return;
@@ -121,7 +123,11 @@
     const proyectoId = proyecto.id;
     const tareaId = nav.tarea;
     const esControl = esMensajeControl(texto);
-    const val = esControl ? validacionBase : validacionConstruir;
+    if (!esControl) {
+      borradorPlan = { titulo: texto.trim().slice(0, 200), pedido: texto };
+      return true;
+    }
+    const val = validacionBase;
     if (!val.ok) {
       editandoContexto = true;
       agregarMensajeChat(proyectoId, {
@@ -166,18 +172,8 @@
 
   async function manejarEnviarPlan(mensajeId: string, planEditado: NuevoObjetivoInput) {
     if (!proyecto) return;
-    const proyectoId = proyecto.id;
-    const creado = await servicioObjetivos.crear(planEditado);
-    actualizarMensajeChat(proyectoId, mensajeId, {
-      plan: planEditado,
-      planEnviado: true,
-      planObjetivoCreadoId: creado.id,
-    });
-    agregarMensajeChat(proyectoId, {
-      rol: 'sistema',
-      texto: `Objetivo creado en pausa (${creado.id.slice(0, 8)}) y enviado al orquestador Fiber. No se ejecuta nada hasta que lo continúes.`,
-      objetivoId: creado.id,
-    });
+    const original = conversacion?.mensajes.find(m => m.id === mensajeId);
+    borradorPlan = { titulo: planEditado.titulo, pedido: original?.plan?.titulo ?? planEditado.titulo };
   }
 
   async function manejarConfirmarAccion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
@@ -242,6 +238,11 @@
     </section>
   {/if}
 </section>
+
+{#if borradorPlan && proyecto}
+  <NuevaTarea abierto proyectoInicial={proyecto.id} tituloInicial={borradorPlan.titulo}
+    criterioInicial={borradorPlan.pedido} alCerrar={() => (borradorPlan = undefined)} />
+{/if}
 
 <style>
   .chat-tablero { height:100%; min-height:0; display:flex; flex-direction:column; gap:8px; padding:6px 14px 0; }

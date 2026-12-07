@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import { onMount } from 'svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
@@ -14,6 +15,8 @@
   ];
   let tipo = $state('web-servidor');
   let rutaCrear = $state('');
+  let plantillaPreparada = $state('');
+  let planificarPlantilla = $state(false);
   let repo = $state('');
   let autor = $state('');
   let nombre = $state('');
@@ -44,6 +47,15 @@
     catch (e) { error = e instanceof Error ? e.message : typeof e === 'string' ? e : 'No se pudo completar la acción.'; return null; }
     finally { ocupado = false; }
   }
+  async function prepararPlantilla() {
+    if (plantillaPreparada !== rutaCrear) {
+      const preparada = await operar(() => apps('crear', { tipo, destino: rutaCrear }));
+      if (!preparada) return;
+      plantillaPreparada = rutaCrear;
+    }
+    planificarPlantilla = true;
+  }
+
   async function carpeta(destino: 'crear' | 'repo') {
     error = '';
     try { const ruta = await seleccionarCarpeta(destino === 'crear' ? 'Elige una carpeta vacía para el proyecto' : 'Elige la carpeta del proyecto');
@@ -150,8 +162,8 @@
     <h3>Crear proyecto</h3>
     <label>Tipo de app<select bind:value={tipo}>{#each tipos as t}<option value={t.id}>{t.nombre}</option>{/each}</select></label>
     <div class="fila"><label>Carpeta vacía de destino<input bind:value={rutaCrear} placeholder="Ruta de una carpeta vacía" /></label><button class="b" aria-label="Elegir carpeta de destino" onclick={() => carpeta('crear')}>Elegir carpeta</button></div>
-    <button class="b principal" disabled={ocupado || !rutaCrear} onclick={() => operar(() => apps('crear', { tipo, destino: rutaCrear }), x => `Proyecto creado en ${(x as any).destino}.`)}>Crear desde plantilla</button>
-    <ComoFunciona><p>Crear desde plantilla copia los archivos locales. La instalación y la ejecución se autorizan desde Probar y preparar.</p></ComoFunciona>
+    <button class="b principal" disabled={ocupado || !rutaCrear} onclick={prepararPlantilla}>Preparar proyecto desde plantilla</button>
+    <ComoFunciona><p>Quimera prepara la carpeta con la plantilla y abre la revisión del proyecto por fases.</p></ComoFunciona>
   </article>
 
   <article hidden={herramienta !== 'probar'}>
@@ -197,6 +209,11 @@
   {#if ocupado}<CargaEscritorio mensaje="Procesando solicitud…" />{/if}
   <div aria-live="polite">{#if estado}<p role="status">{estado}</p>{/if}{#if error}<p role="alert">{error}</p>{/if}</div>
 </section>
+
+{#if planificarPlantilla}
+  <NuevaTarea abierto nuevoProyecto repoInicial={plantillaPreparada}
+    alCerrar={() => (planificarPlantilla = false)} />
+{/if}
 
 <style>
   section { display:grid; gap:10px; min-width:0; color:var(--txt); } h3,h4,p { margin:0; } h3 { font-size:var(--f-base); } h4 { font-size:.95rem; margin-top:.25rem; }

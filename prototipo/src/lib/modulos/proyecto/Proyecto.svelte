@@ -1,4 +1,6 @@
 <script lang="ts">
+  import EvidenciaPortadaFase from '$lib/modulos/persistente/EvidenciaPortadaFase.svelte';
+  import { AREAS_FASE } from '$lib/modulos/persistente/planFasesModelo';
   import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
   import { faseConAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
   import { regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
@@ -177,10 +179,16 @@
           { etiqueta: 'Fases', valor: tarea.tareas.length }, { etiqueta: 'Verificadas', valor: verificadas, progreso: verificadas / tarea.tareas.length },
         ] : []}
         tituloFilas="Fases" filas={tarea.tareas.slice(0, 6).map((fase, i) => ({
-          id: fase.id, titulo: fase.criterio || `Fase ${i + 1}`,
+          id: fase.id, titulo: fase.plan_fase?.titulo || fase.criterio || `Fase ${i + 1}`,
+          detalle: fase.plan_fase ? AREAS_FASE[fase.plan_fase.area] : undefined,
           abrir: e => { cambiar('fases', e); nav.fase = fase.id; },
         }))}>
         {#if faseAuditoria}<ReauditarFase objetivo={tarea.id} fase={faseAuditoria} />{/if}
+        {#if tarea.tareas.some(f => f.mision || f.historial_misiones?.length)}
+          <section aria-label="Evidencia de las fases">
+            {#each tarea.tareas as fase (fase.id)}<EvidenciaPortadaFase {fase} proyecto={proyecto.id} />{/each}
+          </section>
+        {/if}
         <AvisoHuellaTarea fases={tarea.tareas} abrir={(fase, e) => { cambiar('fases', e); nav.fase = fase; }} />
       </PortadaApp>
     {:else}

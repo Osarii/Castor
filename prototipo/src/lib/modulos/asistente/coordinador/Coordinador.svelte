@@ -1,29 +1,25 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
-  import { LIMITACION_MOTOR, nombreGuardado } from '$lib/modulos/permisos/modelo';
-  import { resumirAlcance } from '$lib/modulos/persistente/alcance';
   import { onMount } from 'svelte';
   import { proyectos, nav, chats, tareasUI, cargarTareas, tareasVisibles, agregarMensajeChat, obtenerContextoLocal, guardarContextoLocal } from '$lib/estado';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { authFde } from '$lib/estado/authEscritorio.svelte';
-  import { servicioCuotas } from '$lib/modulos/cuotas/servicio';
-  import type { CuentaCuota } from '$lib/modulos/cuotas/modelo';
   import ControlDictado from '$lib/ui/voz/ControlDictado.svelte';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import { aplicarRolesAManifiesto, crearConfigRolesPorDefecto } from '$lib/util/rolesAgentes';
+  import FasesPrevistas from '$lib/modulos/persistente/FasesPrevistas.svelte';
+  import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
+  import { servicioObjetivos } from '$lib/servicios/objetivos';
   import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import { agruparTareas } from '$lib/modulos/hoy/hoyModelo';
   import { desfaseHaz, estadoHazProyecto, estiloHaz } from '$lib/ui/hazBordeModelo';
   import HazBorde from '$lib/ui/HazBorde.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import { relleno } from '$lib/ui/movimiento';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { servicioCoordinador as servicio } from './servicio';
-  import { combinarContextoPreparado, faltaParaPlanificar, resumenCuentas, type ContextoCoordinador } from './modelo';
+  import { combinarContextoPreparado, resumenCuentas } from './modelo';
   import type { Estado } from '../modelo';
-  import EditorPlan from './EditorPlan.svelte';
   import SeguimientoCoordinador from './SeguimientoCoordinador.svelte';
 
   let { alEstado, alEscuchar, alOcuparVoz, visible = true }: {
@@ -33,41 +29,31 @@
     visible?: boolean;
   } = $props();
   let campoPedido: HTMLTextAreaElement;
-  let vozOcupada = $state(false);
 
   let proyecto = $state(nav.proyecto || chats.activoProyectoId || ''), pedido = $state(''), repo = $state(''), base = $state(''), pruebas = $state('');
-  let codigo = $state(''), archivosPruebas = $state(''), cuenta = $state('');
-  let cuentas = $state<CuentaCuota[]>([]), error = $state(''), aviso = $state('');
-  let ocupado = $state(false), consulta = $state(''), vigente = true;
+  let codigo = $state(''), archivosPruebas = $state('');
+  let error = $state(''), aviso = $state('');
+  let ocupado = $state(false), vigente = true;
   let deteniendo = $state<string[]>([]);
-  let texto = $state(''), guardado = $state(false);
-  let revision = $state<Awaited<ReturnType<typeof servicio.revisar>> | null>(null);
+  let guardado = $state(false);
+  let solicitudId = crypto.randomUUID();
   let roles = $state(crearConfigRolesPorDefecto());
   let cuentaCodex = $state(''), cuentaClaude = $state(''), cuentaAgy = $state('');
-  let estadoCuentas = $state<'cargando' | 'leidas' | 'error'>('cargando');
   const id = $props.id();
   const numero = new Intl.NumberFormat('es-CR');
-  $effect(() => { if (revision && revision.texto !== texto) revision = null; });
   const grupos = $derived(agruparTareas(tareasVisibles()));
   const vinculados = $derived(grupos.get(proyecto) ?? []);
-  const cuentasClaude = $derived(cuentas.filter(c => c.proveedor === 'claude'));
-  const requisitos = $derived(faltaParaPlanificar({ proyecto, pedido, cuenta, ocupado, guardado }));
   const lineas = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
-  $effect(() => alEstado(error ? 'error' : ocupado ? 'pensando' : texto && !guardado ? 'esperando' : 'reposo',
-    error || (ocupado ? 'Consultando el coordinador…' : texto && !guardado ? 'Revisa el plan del coordinador' : 'Coordinador disponible')));
+  $effect(() => alEstado(error ? 'error' : ocupado ? 'pensando' : 'reposo',
+    error || (ocupado ? 'Consultando el coordinador…' : 'Coordinador disponible')));
 
   function cambiarProyecto() {
     const c = obtenerContextoLocal(proyecto);
     repo = proyectos.lista.find(p => p.id === proyecto)?.repo || c.repo || '';
     base = c.base_commit || proyectos.lista.find(p => p.id === proyecto)?.base_commit || ''; pruebas = c.test_command || '';
     codigo = c.archivos_codigo.join('\n'); archivosPruebas = c.archivos_pruebas.join('\n');
-    texto = ''; revision = null; guardado = false; error = ''; aviso = '';
+    guardado = false; error = ''; aviso = ''; solicitudId = crypto.randomUUID();
     if (proyecto) void ejecutar(preparar);
-  }
-  function aplicarContexto(c: ContextoCoordinador) {
-    repo = c.repo; base = c.base_commit; pruebas = c.test_command;
-    codigo = c.archivos_codigo.join('\n'); archivosPruebas = c.archivos_pruebas.join('\n');
-    guardarContextoLocal(proyecto, { ...obtenerContextoLocal(proyecto), ...c });
   }
   async function preparar() {
     const id = proyecto;
@@ -77,14 +63,9 @@
     repo = combinado.repo;
     base = combinado.base_commit;
     pruebas = combinado.test_command;
-    codigo = combinado.archivos_codigo.join('\n');
-    archivosPruebas = combinado.archivos_pruebas.join('\n');
+    codigo = '';
+    archivosPruebas = '';
     guardarContextoLocal(id, combinado);
-  }
-  function contexto(): ContextoCoordinador {
-    if (!proyecto) throw new Error('¿Para qué proyecto preparo el plan?');
-    if (!repo.trim() || !/^[a-f\d]{40}$/i.test(base)) throw new Error('No pude leer la carpeta del proyecto. Selecciona su carpeta en Avanzado.');
-    return { proyecto_id: proyecto, repo: repo.trim(), base_commit: base, test_command: pruebas.trim(), archivos_codigo: lineas(codigo), archivos_pruebas: lineas(archivosPruebas) };
   }
   async function ejecutar(fn: () => Promise<void>) {
     if (ocupado) return;
@@ -92,51 +73,31 @@
     try { await fn(); } catch (e) { if (vigente) error = String(e); }
     finally { if (vigente) ocupado = false; }
   }
-  function asignar(plan: NuevoObjetivoInput) {
-    return { ...plan, cuenta_codex: cuentaCodex || undefined, cuenta_claude: cuentaClaude || undefined, cuenta_agy: cuentaAgy || undefined,
-      tareas: plan.tareas.map(t => ({ ...t, cuenta: t.variantes.every(v => v.agente === roles.implementador.agente) ? t.cuenta : undefined,
-        variantes: t.variantes.map(v => ({ ...v, agente: roles.implementador.agente, manifiesto: aplicarRolesAManifiesto(v.manifiesto, roles) })) })) };
-  }
-  function planificar() {
-    void ejecutar(async () => {
-      // Leer HEAD otra vez antes de enviar la petición al planificador.
-      const detectado = await servicio.preparar(proyecto, repo);
-      repo = detectado.repo; base = detectado.base_commit;
-      if (!pruebas) pruebas = detectado.test_command;
-      const elegido = contexto();
-      const c = { ...elegido,
-        archivos_codigo: elegido.archivos_codigo.length ? elegido.archivos_codigo : detectado.archivos_codigo,
-        archivos_pruebas: elegido.archivos_pruebas.length ? elegido.archivos_pruebas : detectado.archivos_pruebas };
-      if (!cuenta || !window.confirm(`Planificar con Claude · cuenta ${cuenta}. Consume cuota de tu suscripción. Se envían el pedido y las rutas relativas indicadas. ¿Confirmar?`)) return;
-      const id = crypto.randomUUID(); consulta = id;
-      try {
-        const resultado = await servicio.planificar(id, pedido, c, cuenta, true);
-        const plan = resultado.plan;
-        if (!vigente || consulta !== id) return;
-        plan.titulo = pedido.trim().slice(0, 200);
-        texto = JSON.stringify(asignar(plan), null, 2); revision = null; guardado = false;
-        aplicarContexto(resultado.contexto);
-        revision = await servicio.revisar(texto);
-      } finally { if (consulta === id) consulta = ''; }
-    });
-  }
-  function detenerConsulta() {
-    const id = consulta; consulta = '';
-    if (id) void servicio.cancelarPlanificacion(id).catch(e => { if (vigente) error = String(e); });
-  }
-  function revisar() {
-    void ejecutar(async () => { revision = null; revision = await servicio.revisar(texto); });
-  }
-  function guardar() {
-    void ejecutar(async () => {
-      if (!revision || guardado) return;
-      const objetivo = await servicio.guardar(texto, revision, true);
-      // Conservar el resultado antes de refrescar: un fallo de lectura no debe duplicarlo.
-      guardado = true;
-      agregarMensajeChat(proyecto, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}. Guardado en pausa.`, objetivoId: objetivo.id });
-      tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
-      aviso = 'Objetivo guardado en pausa. Puedes iniciarlo desde Fases con los permisos y límites indicados para cada proveedor.';
-    });
+  async function guardar(revision: RevisionFases) {
+    const p = proyectos.lista.find(p => p.id === proyecto);
+    if (!p || !base.trim()) throw new Error('Elige un proyecto con repositorio y commit base.');
+    const alcance = [...lineas(codigo), ...lineas(archivosPruebas)];
+    const agente = roles.implementador.agente;
+    const manifiesto = aplicarRolesAManifiesto({
+      schema: 'orchestor.mission/v1',
+      project: { id: p.trabajo_id ?? p.id, repo: repo.trim(), base_commit: base.trim(), test_command: pruebas.trim() || undefined },
+      objective: revision.prompt.slice(0, 1200), authorized_files: alcance.length ? alcance : ['**'],
+      assignments: [{ id: 'principal', agent: agente, write_scope: alcance.length ? alcance : ['**'] }],
+    }, roles);
+    const plan: NuevoObjetivoInput = {
+      solicitud_id: solicitudId, titulo: pedido.trim().slice(0, 200),
+      cuenta_codex: cuentaCodex || undefined, cuenta_claude: cuentaClaude || undefined, cuenta_agy: cuentaAgy || undefined,
+      politica: { permisos: 'medio', modo: 'autonomo_controlado', intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1 },
+      tareas: [{ id: 'principal', criterio: pedido.trim().slice(0, 600), depende_de: [], revision_manual: true,
+        variantes: [{ agente, manifiesto }] }],
+    };
+    const objetivo = await crearObjetivoPorFases(revision.prompt, repo.trim(), plan, revision);
+    guardado = true;
+    agregarMensajeChat(proyecto, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}.`, objetivoId: objetivo.id });
+    tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
+    try { await servicioObjetivos.continuar(objetivo.id, true, true); aviso = 'Plan enviado al coordinador.'; }
+    catch (e) { aviso = `El objetivo quedó en pausa. ${String(e)}`; }
+    await cargarTareas(true);
   }
   function continuar(id: string, tarea?: string) {
     void ejecutar(async () => {
@@ -157,19 +118,9 @@
   // App ya sondea si hay una ventana visible; cubrir el panda abierto con todas minimizadas.
   sondearVisible(cargarTareas, 5000, () => vinculados.length > 0 && !authFde.usuario, false);
   onMount(() => {
-    void servicioCuotas.listar().then(lista => {
-      if (!vigente) return;
-      cuentas = lista; cuenta = lista.find(c => c.proveedor === 'claude')?.id ?? '';
-      cuentaClaude = cuenta; cuentaCodex = lista.find(c => c.proveedor === 'codex')?.id ?? ''; cuentaAgy = lista.find(c => c.proveedor === 'agy')?.id ?? '';
-      estadoCuentas = 'leidas';
-    }).catch(e => {
-      if (!vigente) return;
-      estadoCuentas = 'error';
-      error = String(e);
-    });
     void cargarTareas();
     if (proyecto) cambiarProyecto();
-    return () => { vigente = false; detenerConsulta(); };
+    return () => { vigente = false; };
   });
 </script>
 
@@ -206,7 +157,7 @@
           {proyecto ? 'Prepararé una carpeta dedicada si el proyecto aún no tiene repositorio.' : 'Elige un proyecto para consultar su carpeta, base Git y pruebas.'}
         {/if}
       </p>
-      <details use:plegable oninput={() => { texto = ''; revision = null; }}>
+      <details use:plegable>
         <summary>Avanzado · contexto y permisos del plan</summary>
         <div class="campos">
           <label>Repositorio<input bind:value={repo} /></label>
@@ -222,85 +173,34 @@
   <Tarjeta>
       {@render encabezado('2 · Pedido', !!pedido.trim())}
       <textarea aria-label="Pedido" aria-describedby={id + '-caracteres'} disabled={ocupado || guardado}
-        oninput={() => { texto = ''; revision = null; }} bind:this={campoPedido} bind:value={pedido} rows="4" maxlength="2000"
+        bind:this={campoPedido} bind:value={pedido} rows="4" maxlength="2000"
         placeholder="Describe el pedido que quieres dividir en fases"></textarea>
       <div class="pedido-acciones">
         <p id={id + '-caracteres'} class="contador" aria-label={numero.format(pedido.length) + ' de 2 000 caracteres'}>
           {numero.format(pedido.length)} / {numero.format(2000)}
         </p>
         {#if visible}
-          <ControlDictado deshabilitado={ocupado || guardado} {alEscuchar} alOcupar={activo => { vozOcupada = activo; alOcuparVoz(activo); }}
+          <ControlDictado deshabilitado={ocupado || guardado} {alEscuchar} alOcupar={alOcuparVoz}
             alTexto={dictado => {
               pedido = [pedido.trimEnd(), dictado].filter(Boolean).join(' ');
-              texto = ''; revision = null; campoPedido?.focus();
+              campoPedido?.focus();
             }} />
         {/if}
       </div>
       {#if pedido.length > 2000}<p role="status">Acorta el pedido a 2 000 caracteres antes de planificar.</p>{/if}
-      {#if cuentasClaude.length}
-        <label class="cuenta-plan"><span>Planificar con · Claude ·</span>
-          <select bind:value={cuenta} disabled={ocupado || guardado}>
-            <option value="">Elige una cuenta</option>
-            {#each cuentasClaude as c (c.id)}<option value={c.id}>{c.nombre} · {c.id}</option>{/each}
-          </select>
-        </label>
-      {:else}
-        <p role="status">
-          {#if estadoCuentas === 'cargando'}Leyendo cuentas locales…
-          {:else if estadoCuentas === 'error'}No se pudieron leer las cuentas locales.
-          {:else}No hay cuentas de Claude. Puedes agregar una en Ajustes › Agentes y ejecución › Cuentas de Claude.
-          {/if}
-        </p>
-      {/if}
   </Tarjeta>
 
-  <div class="confirmacion">
-    <div class="acciones">
-      {#if consulta}<button class="control-vista" onclick={detenerConsulta}>Detener planificación</button>{/if}
-      <button class="control-vista primaria-vista planificar" use:relleno disabled={requisitos.deshabilitado || pedido.length > 2000 || vozOcupada}
-        aria-describedby={requisitos.frase ? id + '-requisitos' : undefined}
-        onclick={planificar}><EtiquetaRodante>Confirmar planificación con modelo</EtiquetaRodante></button>
-    </div>
-    <p id={id + '-requisitos'} role="status" class="requisitos">{requisitos.frase}</p>
-    {#if ocupado}<p role="status">{consulta ? 'Planificando…' : 'Consultando el motor…'}</p>{/if}
-    {#if aviso}<p role="status">{aviso}</p>{/if}
-    {#if error}<p role="alert">{error}</p>{/if}
-  </div>
-
-  {#if texto}
+  {#if aviso}<p role="status">{aviso}</p>{/if}
+  {#if error}<p role="alert">{error}</p>{/if}
+  {#if guardado}
+    <button class="control-vista" type="button" onclick={() => { guardado = false; pedido = ''; aviso = ''; solicitudId = crypto.randomUUID(); }}>Preparar otro pedido</button>
+  {:else if proyecto && repo && base && pedido.trim()}
     <Tarjeta>
-      {@render encabezado('3 · Plan', guardado)}
-      {#if guardado}<button class="control-vista accion-plan" onclick={() => { guardado = false; texto = ''; revision = null; }}>Preparar otro pedido</button>{/if}
-      <fieldset disabled={ocupado || guardado} aria-label="Revisar el plan">
-        <details use:plegable>
-          <summary>Roles, modelos y cuentas propuestas</summary>
-          <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || guardado} compacto />
-          <button class="control-vista accion-plan" onclick={() => { try { texto = JSON.stringify(asignar(JSON.parse(texto)), null, 2); revision = null; } catch (e) { error = String(e); } }}>Aplicar roles y cuentas al borrador</button>
-        </details>
-        <details use:plegable>
-          <summary>Avanzado · editar el plan</summary>
-          <EditorPlan bind:texto {cuentas} deshabilitado={ocupado || guardado} />
-        </details>
-        <p>El borrador usa permisos estrictos para conservar los archivos de cada fase. Revisa la política efectiva antes de guardar.</p>
-        <button class="control-vista accion-plan" onclick={revisar}>Validar y revisar plan con Fiber</button>
-      </fieldset>
-      {#if revision}
-        <p>{LIMITACION_MOTOR}</p>
-        <p>Permisos: {nombreGuardado(revision.previa.politica.permisos)}</p>
-        <p>Cuentas: {resumenCuentas(revision.plan)} · Presupuesto máximo: {revision.plan.politica.max_invocaciones} invocaciones. Guardar no ejecuta agentes.</p>
-        <ol class="fases" aria-label="Vista previa de fases">
-          {#each revision.previa.tareas as t (t.id)}
-            <li>
-              <h4>{t.id}</h4>
-              <p>{t.criterio}</p>
-              <p>{t.agentes.join(', ')} · Depende de {t.depende_de.join(', ') || 'ninguna fase'} · {t.invocaciones_por_intento} invocaciones por intento</p>
-              {#each t.contratos as c}<p>Escritura: {resumirAlcance(c.alcance)}</p>{/each}
-            </li>
-          {/each}
-        </ol>
-        <button class="control-vista primaria-vista accion-plan planificar" use:relleno disabled={ocupado || guardado || texto !== revision.texto}
-          onclick={guardar}><EtiquetaRodante>{guardado ? 'Guardado en pausa' : 'Aprobar plan y guardar en pausa'}</EtiquetaRodante></button>
-      {/if}
+      <details use:plegable>
+        <summary>Roles y cuentas de ejecución</summary>
+        <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado} compacto />
+      </details>
+      <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente} concurrenciaMaximaFases={2} onCrear={guardar} />
     </Tarjeta>
   {/if}
 
@@ -315,17 +215,17 @@
 <style>
   .planificador { container-type:inline-size; display:grid; gap:12px; min-width:0; font-family:var(--sans); }
   .introduccion { font-size:var(--f-base); }
-  p,h3,h4 { margin:0; overflow-wrap:anywhere; }
+  p,h3 { margin:0; overflow-wrap:anywhere; }
   p { color:var(--txt2); font-size:var(--f-sec); line-height:1.45; }
-  h3,h4 { font-size:var(--f-base); }
-  .encabezado,.acciones,.listo { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
+  h3 { font-size:var(--f-base); }
+  .encabezado,.listo { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
   .encabezado { justify-content:space-between; }
   .listo { gap:4px; color:var(--salvia-estado, var(--ok)); font-size:var(--f-sec); }
   .listo :global(.ic) { width:14px; height:14px; }
   fieldset,.campos,label { display:grid; gap:8px; min-width:0; }
   fieldset { border:0; margin:0; padding:0; }
   label { font-size:var(--f-sec); }
-  input,select,textarea { width:100%; min-width:0; padding:7px 9px; border:1px solid var(--linea2); border-radius:var(--r-control); font:inherit; background:var(--campo); color:var(--txt); }
+  input,textarea { width:100%; min-width:0; padding:7px 9px; border:1px solid var(--linea2); border-radius:var(--r-control); font:inherit; background:var(--campo); color:var(--txt); }
   textarea { resize:vertical; }
   summary { cursor:pointer; padding-block:6px; font-size:var(--f-sec); }
   .proyectos {
@@ -340,25 +240,10 @@
   .proyecto[aria-pressed='true'] { border-color:var(--atn); box-shadow:inset 0 0 0 1px var(--atn); }
   .proyecto :is(strong,small) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .proyecto small { color:var(--txt2); font-size:var(--f-etiqueta); }
-  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
+  button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   .proyecto:focus-visible { outline-offset:-4px; }
   .pedido-acciones { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
-  .cuenta-plan { display:flex; flex-wrap:wrap; align-items:center; }
-  .cuenta-plan select { width:auto; max-width:100%; }
   .contador { text-align:end; font-variant-numeric:tabular-nums; }
-  .confirmacion { display:grid; gap:4px; text-align:end; }
-  .acciones { justify-content:flex-end; }
-  .planificador button.planificar:disabled {
-    background:var(--campo); color:var(--txt2); border-color:var(--linea2);
-    box-shadow:none; opacity:1; cursor:not-allowed;
-  }
-  .planificar:disabled :global([data-relleno]),
-  .planificar:disabled :global([data-etiqueta-rodante][aria-hidden]) { visibility:hidden; }
-  .planificar:disabled :global([data-etiqueta-rodante]:not([aria-hidden])) { transform:none !important; }
   button.control-vista { white-space:normal; }
   [role='alert'] { color:var(--rojo); }
-  .accion-plan { justify-self:start; }
-  details .accion-plan { margin-block:6px; }
-  .fases { list-style:none; display:grid; gap:8px; margin:0; padding:0; }
-  .fases li { display:grid; gap:4px; padding:10px; border:1px solid var(--linea); border-radius:var(--r-control); background:var(--campo); }
 </style>

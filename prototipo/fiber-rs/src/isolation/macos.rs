@@ -35,6 +35,9 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
 
     if !solicitud.permitir_red {
         lineas.push("(deny network*)".to_string());
+        if let super::ModoAislamiento::VistaLocal(puerto) = solicitud.modo {
+            lineas.push(format!("(allow network-bind network-inbound (local ip \"127.0.0.1:{puerto}\"))"));
+        }
     }
 
     if !solicitud.permitir_llavero_agy {

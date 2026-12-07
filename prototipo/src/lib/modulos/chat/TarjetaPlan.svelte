@@ -181,7 +181,7 @@
         Enviado al orquestador
       {:else}
         <Icono nombre="play" />
-        Enviar al orquestador
+        Revisar fases
       {/if}
     </button>
   </footer>

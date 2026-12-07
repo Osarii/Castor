@@ -86,6 +86,7 @@ export interface UsoIntento {
 
 export interface TareaObjetivo {
   objetivo_agente?: string | null;
+  plan_fase?: import('$lib/servicios/vistaFases').FasePrevista | null;
   id: string;
   criterio: string;
   cuenta?: string | null;
@@ -226,6 +227,16 @@ export interface EvidenciaFase {
   file_diffs?: DiffArchivoFase[];
   before_capture_id?: string | null;
   after_capture_id?: string | null;
+  extra?: {
+    arranque_fase?: string;
+    comparacion_fase?: string;
+    test_output?: string | null;
+    evidencia_fase?: Partial<Record<'antes' | 'despues', EvidenciaMomento>>;
+  };
+}
+export interface EvidenciaMomento {
+  aviso?: string;
+  endpoints?: { metodo: string; ruta: string; estado?: number; respuesta?: string; aviso?: string }[];
 }
 export interface VistaEvidenciaFase { evidence: EvidenciaFase; captures: Capture[]; before: Capture | null; after: Capture | null }
 

@@ -12,7 +12,7 @@ test('los errores de validación, rechazo tardío y cancelación permanecen en l
   let rechazar!: (error: Error) => void;
   const deps = {
     proyecto: { id: 'proyecto' }, nav, validacionBase: validacion, validacionConstruir: validacion,
-    esMensajeControl: () => false, conversacion: {},
+    esMensajeControl: () => true, conversacion: {},
     agregarMensajeChat: (_: string, m: typeof mensajes[number]) => mensajes.push(m),
     servicioChatQuimera: { enviar: () => new Promise((_, reject) => { rechazar = reject; }) },
     servicioObjetivos: { cancelar: async () => { throw Error('Sin conexión'); } },
@@ -22,9 +22,9 @@ test('los errores de validación, rechazo tardío y cancelación permanecen en l
     ${envio}
 ${cancelacion}
 return { enviar: manejarEnvioMensaje, cancelar: manejarConfirmarAccion };`))(...Object.values(deps));
-  expect(await handlers.enviar('construir')).toBe(false);
+  expect(await handlers.enviar('estado')).toBe(false);
   validacion.ok = true;
-  const pendiente = handlers.enviar('construir');
+  const pendiente = handlers.enviar('estado');
   nav.tarea = 'B';
   rechazar(Error('Rechazo local'));
   expect(await pendiente).toBe(false);

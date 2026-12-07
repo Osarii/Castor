@@ -88,9 +88,12 @@ pub fn comando(
                 .tareas
                 .iter()
                 .map(|t| {
+                    let plan = t.entrada.variantes.get(t.variante)
+                        .and_then(|v| v.manifiesto.pointer("/datos_proyecto/plan_fase"));
                     json!({
                         "id": t.entrada.id,
                         "criterio": t.entrada.criterio,
+                        "plan_fase": plan,
                         "objetivo_agente": (o.tareas.len() == 1).then(|| crate::objetivo_texto::componer(&o.titulo, &t.entrada.criterio)),
                         "estado": t.estado,
                         "intentos": t.intentos,

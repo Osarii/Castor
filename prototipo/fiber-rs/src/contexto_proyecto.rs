@@ -69,7 +69,7 @@ fn es_texto(path: &Path) -> bool {
 
 fn es_prueba(ruta: &str) -> bool {
     let lower = ruta.to_ascii_lowercase();
-    lower.split('/').any(|p| matches!(p, "tests" | "test" | "__tests__")) || lower.split('/').next_back().is_some_and(|n| n.contains(".test.") || n.contains(".spec."))
+    lower.split('/').any(|p| matches!(p, "pruebas" | "tests" | "test" | "__tests__")) || lower.split('/').next_back().is_some_and(|n| n.contains(".test.") || n.contains(".spec.") || n.ends_with("_test.go"))
 }
 
 fn es_codigo(ruta: &str) -> bool {

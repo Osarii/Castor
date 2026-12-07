@@ -9,8 +9,8 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana } = usarNavegacion();
   import { adjuntarCapturaFase, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
-  import CaptureView from '$lib/modulos/design/CaptureView.svelte';
-  import { comparable } from '$lib/modulos/design/service';
+  import PastillaAreaFase from './PastillaAreaFase.svelte';
+  import EvidenciaVisibleFase from './EvidenciaVisibleFase.svelte';
   import { duracionCorrida, duracionLegible, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import AccionesFase from './AccionesFase.svelte';
@@ -77,6 +77,15 @@
         if (corrida && !vistas[corrida] && !errores[corrida]) void cargar(corrida);
       }
     });
+  });
+
+  $effect(() => {
+    if (!visible() || !abierta) return;
+    const fase = objetivo.tareas.find(f => f.id === abierta);
+    if (fase?.estado !== 'en_curso' || !fase.mision) return;
+    const id = fase.mision;
+    const reloj = setInterval(() => { if (vistas[id]?.evidence.status !== 'RUNNING' && vistas[id]) return; void cargar(id); }, 3500);
+    return () => clearInterval(reloj);
   });
 
   function enfocarFase(id: string) {
@@ -192,6 +201,7 @@
           <span class="numero">Fase {i + 1}</span>
           <span class="extracto" title={decision.titulo}>{decision.titulo}</span>
           <span class="estados">
+            <PastillaAreaFase area={tarea.plan_fase?.area} />
             <span class="pildora-vista estado-fase">{decision.estado}</span>
             {#if puedeIntegrarFase(tarea)}<span class="pildora-vista por-integrar">Por integrar</span>{/if}
           </span>
@@ -209,6 +219,8 @@
             {#if agente || tarea.agentes?.length}<span><Icono nombre="agente" tamano={14} />{agente ? nombreProveedor(agente) : fase.proveedores}</span>{/if}
             {#if duracion != null}<span><Icono nombre="reloj" tamano={14} />{duracionLegible(duracion)}</span>{/if}
           </div>
+          {#if tarea.plan_fase?.motivo_fase_unica}<p class="resultado-humano">{tarea.plan_fase.motivo_fase_unica}</p>{/if}
+          {#if evidencia?.extra?.arranque_fase}<p class="resultado-humano"><strong>Resumen de arranque</strong> {evidencia.extra.arranque_fase}</p>{/if}
           {#if decision.resumen}<p class="resultado-humano">{decision.resumen}</p>{/if}
         </header>
         {#if abierta === tarea.id}
@@ -306,20 +318,14 @@
                   {/if}
                   {#if vista}
                     <p><strong>Veredicto registrado</strong> · {vista.evidence.audit_verdict ?? 'Sin veredicto'}</p>
-                    <h4>Antes / Después</h4>
-                    {#if vista.before || vista.after}
-                      <div class="comparacion">
-                        <figure>{#if vista.before}<CaptureView capture={vista.before} />{:else}<p>Sin captura anterior</p>{/if}<figcaption>Antes{vista.before ? ` · ${vista.before.comment.startsWith('Fase ') ? 'automática' : 'manual'}` : ''}</figcaption></figure>
-                        <figure>{#if vista.after}<CaptureView capture={vista.after} />{:else}<p>Sin captura posterior</p>{/if}<figcaption>Después{vista.after ? ` · ${vista.after.comment.startsWith('Fase ') ? 'automática' : 'manual'}` : ''}</figcaption></figure>
-                      </div>
-                      {#if vista.before && vista.after && !comparable(vista.before.original, vista.after.original)}<p>Las capturas tienen distintas dimensiones o URL; se muestran por separado.</p>{/if}
-                    {:else}<p>Esta fase no tiene capturas de una interfaz visible vinculadas.</p>{/if}
-                    {#if vista.captures.length}
+                    <EvidenciaVisibleFase {vista} arranque={false} />
+                    {#if !tarea.plan_fase && !vista.before && !vista.after}<p>Esta fase no tiene capturas vinculadas.</p>{/if}
+                    {#if !tarea.plan_fase && vista.captures.length}
                       <div class="capturar"><label>Captura de Diseño <select aria-label={`Captura para fase ${i + 1}`} bind:value={seleccion[id]}><option value="">Elegir captura</option>{#each vista.captures as c}<option value={c.id}>{c.comment || c.original.title}</option>{/each}</select></label>
                         <button type="button" class="control-vista" disabled={!seleccion[id]} onclick={() => void adjuntar(id, 'antes')}>Adjuntar como antes</button>
                         <button type="button" class="control-vista" disabled={!seleccion[id]} onclick={() => void adjuntar(id, 'despues')}>Adjuntar como después</button>
                       </div>
-                    {:else}<button type="button" class="control-vista" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
+                    {:else if !tarea.plan_fase}<button type="button" class="control-vista" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
                   {:else if !errores[id]}<p role="status">Cargando evidencia…</p>{/if}
                   {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id} modo={panel} evidencia={vista?.evidence} />{/key}
                 {:else if !tarea.motivo}<p>Esta fase todavía no tiene evidencia registrada.</p>{/if}
@@ -367,9 +373,6 @@
   .archivo { margin:10px 0; }
   select { max-width:100%; min-width:0; min-height:var(--h-control); padding-inline:6px; border:1px solid var(--linea2); border-radius:var(--r-control); color:var(--txt); background:var(--campo); }
   .consigna-completa { max-width:75ch; white-space:pre-wrap; line-height:1.55; }
-  .comparacion { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-  .comparacion figure { margin:0; min-width:0; border:1px solid var(--linea); border-radius:8px; overflow:hidden; background:var(--campo); }
-  figcaption { padding:8px; font-weight:700; }
   .capturar { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:12px 0; }
   .capturar label { display:grid; gap:4px; min-width:0; max-width:100%; }
   .sumas { color:var(--pri-t); font-variant-numeric:tabular-nums; }
@@ -379,6 +382,5 @@
   @container ventana (max-width:520px) {
     .fase { flex-wrap:wrap; }
     .extracto { flex-basis:65%; }
-    .comparacion { grid-template-columns:minmax(0,1fr); }
   }
 </style>

@@ -375,10 +375,11 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
                 .map_err(|e| e.to_string())
         }
         "objetivo_crear" => {
+            let datos = compilar_plan_creacion(args)?;
             if modo_ejecucion().0 == ModoEjecucion::Real {
-                validar_repo_nuevo(&args)?;
+                validar_repo_nuevo(&datos)?;
             }
-            escribir(data, "crear", args)
+            escribir(data, "crear", datos)
         }
         "objetivo_continuar" => {
             confirmar(&args)?;
@@ -475,6 +476,30 @@ fn modificar(
         datos["tarea"] = Value::String(string(args, k)?.to_owned());
     }
     escribir(data, accion, datos)
+}
+
+fn compilar_plan_creacion(args: Value) -> Result<Value, String> {
+    if args["plan_confirmado"] != true {
+        return Err("Revisa el pedido y confirma el plan de fases antes de crear el objetivo.".into());
+    }
+    let pedido = args["pedido_aceptado"].as_str().map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 16000).ok_or("Falta el pedido aceptado.")?;
+    let json = serde_json::to_string(&args["fases"]).map_err(|e| e.to_string())?;
+    let fases = crate::planificacion_fases::validar_fases(&json)?;
+    crate::planificacion_fases::validar_detalle(&fases)?;
+    let mut base: crate::objetivos::NuevoObjetivo = serde_json::from_value(args.clone())
+        .map_err(|e| format!("Plantilla inválida: {e}"))?;
+    for variante in base.tareas.iter_mut().flat_map(|t| &mut t.variantes) {
+        let manifiesto = variante.manifiesto.as_object_mut().ok_or("El manifiesto debe ser un objeto.")?;
+        let datos = manifiesto.entry("datos_proyecto").or_insert(Value::Null);
+        if datos.is_null() { *datos = json!({}); }
+        let objeto = datos.as_object_mut().ok_or("datos_proyecto debe ser un objeto")?;
+        objeto.insert("pedido_aceptado".into(), json!(pedido));
+    }
+    let objetivo = crate::objetivo_fases::crear_por_fases(base, &fases)?;
+    let mut datos = serde_json::to_value(objetivo).map_err(|e| e.to_string())?;
+    datos["permisos_confirmados"] = args["permisos_confirmados"].clone();
+    Ok(datos)
 }
 
 fn validar_repo_nuevo(args: &Value) -> Result<(), String> {

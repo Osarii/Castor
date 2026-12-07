@@ -449,10 +449,11 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     // Sin comando en el manifiesto se deduce del repositorio; una web sin pruebas (o aún vacía) solo exige que exista una página.
     let pruebas = manifiesto.project.test_command.clone().filter(|c| !c.trim().is_empty())
         .or_else(|| crate::contexto_proyecto::comando_pruebas(std::path::Path::new(&manifiesto.project.repo)))
+        .or_else(|| crate::evidencia_fase::plan(&manifiesto).is_some().then(String::new))
         .or_else(|| crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo)))
         .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
     // Solo la comprobación interna de HTML conserva su shell fijo; nunca texto del modelo.
-    let comando = match crate::trusted_runner::argv_pruebas(&pruebas) {
+    let comando = if pruebas.is_empty() { vec![] } else { match crate::trusted_runner::argv_pruebas(&pruebas) {
         Ok(argv) => argv,
         Err(error) => {
             let estatica = crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo));
@@ -460,7 +461,7 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
             if cfg!(windows) { vec!["cmd".into(), "/C".into(), pruebas] }
             else { vec!["sh".into(), "-c".into(), pruebas] }
         }
-    };
+    }};
     let plantillas = env.get("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     let actividad = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     Ok(Arc::new(
@@ -563,16 +564,20 @@ impl EjecutorMision for EjecutorAgentes {
         .con_contexto_modulos(proyecto_modulos, self.actividad_data_dir.clone())
         .con_auditor(manifiesto.agente_auditor())
         .con_turno(manifiesto.turno.clone())
-        .con_config_auditor(manifiesto.auditor_config.clone());
+        .con_config_auditor(manifiesto.auditor_config.clone())
+        .con_plan_fase(&manifiesto);
         let proveedor = proveedor.con_preparacion(plan);
         let proveedor = match &self.actividad_data_dir {
             Some(data) => proveedor.con_registro_actividad(data.clone(), run_id.to_string()),
             None => proveedor,
         };
-        let mision = || match (&manifiesto.plantilla, &self.plantillas_dir) {
+        let mision = || {
+            proveedor.recoger_fase(&self.config.worktree, "antes")?;
+            match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => Ok(ejecutar_mision_plantilla(&manifiesto, &proveedor, dir)),
             (Some(_), None) => Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".to_string()),
             (None, _) => Ok(ejecutar_mision_s0(&manifiesto, &proveedor)),
+            }
         };
         let huella = crate::huella_sistema::Sesion::iniciar();
         let resultado_mision = if es_fase {
@@ -616,10 +621,17 @@ impl EjecutorMision for EjecutorAgentes {
             }
         };
 
+        let mut evidencia_fase = proveedor.evidencia_fase.lock().map_err(|e| e.to_string())?;
+        if proveedor.plan_fase.as_ref().is_some_and(|f| f.ruta_captura.is_some() || !f.endpoints.is_empty())
+            && evidencia_fase["despues"].is_null() {
+            evidencia_fase["despues"] = json!({"aviso":"La fase terminó sin un candidato para la verificación. Revisa el diagnóstico y vuelve a ejecutar la fase."});
+        }
+        let arranque_fase = proveedor.arranque_fase.lock().map_err(|e| e.to_string())?;
+        let comparacion_fase = proveedor.comparacion_fase.lock().map_err(|e| e.to_string())?;
         Ok(EvidenciaCorrida {
             file_diffs,
-            before_capture_id: None,
-            after_capture_id: None,
+            before_capture_id: evidencia_fase["antes"]["captura"].as_str().map(str::to_owned),
+            after_capture_id: evidencia_fase["despues"]["captura"].as_str().map(str::to_owned),
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),
@@ -632,6 +644,10 @@ impl EjecutorMision for EjecutorAgentes {
             reason: Some(res.reason),
             error: res.error,
             extra: json!({
+                "plan_fase": proveedor.plan_fase,
+                "evidencia_fase": *evidencia_fase,
+                "arranque_fase": *arranque_fase,
+                "comparacion_fase": *comparacion_fase,
                 "isolation": self.aislamiento.nombre(),
                 "huella_sistema": huella_sistema,
                 "cycles": res.cycles,

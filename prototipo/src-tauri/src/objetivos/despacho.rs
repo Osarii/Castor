@@ -126,6 +126,10 @@ fn pausar_sin_despacho(store: &mut StorePorOperacion, id: &str, motivo: &str) {
 
 /// Comprueba el ejecutor real antes de cambiar `pausado`; no ejecuta agentes.
 pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
+    prevalidar_inicio(data, id, false)
+}
+
+pub fn prevalidar_inicio(data: &Path, id: &str, plan_aprobado: bool) -> Result<(), String> {
     if activos().lock().unwrap_or_else(|e| e.into_inner()).contains(id) {
         return Err("Este objetivo ya tiene un despacho activo".into());
     }
@@ -139,6 +143,7 @@ pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
     let mut entorno = EjecutorPorManifiesto::nuevo(data.to_path_buf()).entorno();
     fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, [objetivo.cuenta_codex.as_deref(), objetivo.cuenta_claude.as_deref(), objetivo.cuenta_agy.as_deref()]);
     let mut candidato = objetivo.clone();
+    if plan_aprobado { candidato.autorizar_plan_inicial()?; }
     candidato.pausado = false;
     let mut hay_lista = false;
     for (i, tarea) in objetivo.tareas.iter().enumerate() {

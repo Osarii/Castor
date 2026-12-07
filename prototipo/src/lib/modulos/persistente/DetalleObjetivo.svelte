@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { RevisionFases } from '$lib/servicios/vistaFases';
   import Confirmacion from '$lib/ui/Confirmacion.svelte';
   import { plegable } from '$lib/ui/transicion';
   import type { HerramientaTarea } from '../proyecto/tareaInterior';
@@ -49,7 +50,7 @@
     mostrarTitulo?: boolean;
     herramientasEnMenu?: boolean;
     herramienta?: HerramientaTarea;
-    alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) => Promise<void>;
+    alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: RevisionFases) => Promise<void>;
   } = $props();
 
   let ordenPlanInput = $state('');

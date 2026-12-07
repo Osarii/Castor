@@ -1,4 +1,6 @@
 <script lang="ts">
+  import FasesPrevistas from './FasesPrevistas.svelte';
+  import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
   import { generarManifiestoPorDefecto as generarManifiesto, construirSolicitud as construirEntrada } from './crearModelo';
   import Portal from '$lib/ui/Portal.svelte';
   import SelectorPermisos from '$lib/modulos/permisos/SelectorPermisos.svelte';
@@ -35,7 +37,7 @@
     baseCommit?: string;
     comandoPruebas?: string;
     alCerrar: () => void;
-    alCrear: () => void;
+    alCrear: (aviso: string) => void;
   } = $props();
 
   let solicitudId = $state(crypto.randomUUID());
@@ -121,13 +123,18 @@
     }
   }
 
-  async function guardar() {
+  async function guardar(revision: RevisionFases) {
     error = null;
     guardando = true;
     try {
       const solicitud = construirSolicitud();
-      await servicioObjetivos.crear(solicitud);
-      alCrear();
+      if (solicitud.tareas.length !== 1) throw new Error('El formulario requiere una sola tarea base para el plan aprobado.');
+      const objetivo = await crearObjetivoPorFases(revision.prompt, repoPath.trim(), solicitud, { ...revision, maxFasesPorCorrida });
+      let aviso = 'Objetivo creado por fases.';
+      try { await servicioObjetivos.continuar(objetivo.id, true, true); }
+      catch (e) { aviso += ` Quedó en pausa. ${String(e)}`; }
+      alCrear(aviso);
+
       alCerrar();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -151,7 +158,7 @@
     </div>
 
     <p class="modal-desc">
-      Los objetivos se guardan siempre en pausa. El operador humano debe autorizar el inicio del trabajo.
+      Revisa el pedido, el alcance y el plan de fases antes de empezar.
       Las políticas y límites son inmutables por los modelos de IA.
     </p>
 
@@ -162,7 +169,7 @@
       </div>
     {/if}
 
-    <form class="form-crear" onsubmit={(e) => { e.preventDefault(); void guardar(); }}>
+    <form class="form-crear" onsubmit={(e) => { e.preventDefault(); }}>
       <SelectorPermisos valor={permisos} deshabilitado={guardando || validando} alCambiar={valor => { permisos = valor; vistaPrevia = null; }} />
       <!-- Datos Generales -->
       <section class="bloque-form">
@@ -445,6 +452,8 @@
         </section>
       {/if}
 
+      <FasesPrevistas prompt={criterio.trim() || titulo} repo={repoPath} agente={agentePrimario}
+        concurrenciaMaximaFases={concurrenciaFases} repartirCuentas={repartirCuentas} onCrear={guardar} />
       <div class="modal-pie">
         <button
           type="button"
@@ -455,13 +464,7 @@
           {validando ? 'Validando…' : 'Validar y previsualizar'}
         </button>
 
-        <button
-          type="submit"
-          class="btn-pri"
-          disabled={guardando || validando || !titulo.trim()}
-        >
-          {guardando ? 'Guardando…' : 'Guardar objetivo en pausa'}
-        </button>
+
 
         <button
           type="button"

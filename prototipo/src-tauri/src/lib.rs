@@ -9,6 +9,7 @@ mod biblioteca;
 
 mod browser_lifecycle;
 mod capture_export;
+mod evidencia_fase;
 mod design;
 mod design_agent;
 mod quimera;
@@ -55,6 +56,12 @@ pub fn run() {
         .manage(voz::Voz::default())
         .setup(|app| {
             voz::iniciar_expiracion(app.handle());
+            if let Ok(directorio) = app.path().app_data_dir() {
+                let directorio = directorio.join("design-mode");
+                fiber_rs::evidencia_fase::conectar_capturas(move |repo, proyecto, ruta, origen, momento| {
+                    evidencia_fase::capturar(&directorio, repo, proyecto, ruta, origen, momento)
+                });
+            }
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let data = handle.path().app_data_dir().ok();
@@ -188,6 +195,7 @@ pub fn run() {
             vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
+            vista_fases::mejorar_prompt_fases,
             vista_fases::fases_previstas_guardadas,
             vista_fases::crear_objetivo_por_fases,
             design::export_design_capture,
