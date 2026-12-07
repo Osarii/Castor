@@ -8,18 +8,14 @@
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import CuotaCuenta from '$lib/modulos/cuotas/CuotaCuenta.svelte';
-  import type { CuentaCuota } from '$lib/modulos/cuotas/modelo';
   import { avisoObjetivo, resumenCuentas } from './modelo';
   import { estadoHazSeguimiento, metricasSeguimiento } from './coordinadorVistaModelo';
 
-  let { proyecto, vinculados, ocupado, deteniendo, cuentasUsadas, continuar, detener }: {
+  let { proyecto, vinculados, ocupado, deteniendo, continuar, detener }: {
     proyecto: string; vinculados: TareaVisible[]; ocupado: boolean; deteniendo: string[];
-    cuentasUsadas: CuentaCuota[];
     continuar: (id: string, tarea?: string) => void;
     detener: (id: string) => Promise<void>;
   } = $props();
-  let cuotasAbiertas = $state(false);
   const metricas = $derived(metricasSeguimiento(vinculados));
 </script>
 
@@ -77,19 +73,6 @@
   {:else if !proyecto || !tareasUI.error}
     <EstadoVacio titulo={proyecto ? 'Todavía no hay objetivos de este proyecto' : 'Elige un proyecto para ver su seguimiento'} />
   {/if}
-  {#if cuentasUsadas.length}
-    <details use:plegable bind:open={cuotasAbiertas}>
-      <summary>Cuota de las cuentas de ejecución</summary>
-      {#if cuotasAbiertas}
-        {#each cuentasUsadas as c (`${c.proveedor}:${c.id}`)}
-          <div class="cuota">
-            <h4>{c.nombre} · {c.id}</h4>
-            <CuotaCuenta proveedor={c.proveedor} cuenta={c.id} />
-          </div>
-        {/each}
-      {/if}
-    </details>
-  {/if}
 </Tarjeta>
 
 <style>
@@ -99,8 +82,7 @@
   h3,h4 { font-size:var(--f-base); }
   p,.estado { font-size:var(--f-sec); color:var(--txt2); }
   .error { color:var(--rojo); }
-  .identidad,.cuota { display:grid; gap:6px; min-width:0; }
-  .cuota { padding-block:8px; }
+  .identidad { display:grid; gap:6px; min-width:0; }
   .metricas { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap:8px; }
   .estado { display:inline-flex; align-items:center; gap:5px; }
   i { flex:none; width:7px; height:7px; border-radius:50%; background:var(--color-estado); }
@@ -109,5 +91,4 @@
   li p { margin-top:4px; }
   .lanzar { margin-inline-start:auto; }
   button { white-space:normal; text-align:start; overflow-wrap:anywhere; }
-  summary { cursor:pointer; padding-block:6px; }
 </style>

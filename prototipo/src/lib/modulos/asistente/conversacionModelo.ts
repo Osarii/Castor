@@ -1,5 +1,5 @@
 export type MensajeBot = { id: string; rol: 'usuario' | 'asistente'; texto: string; fecha: number };
-export type ConversacionBot = { id: string; mensajes: MensajeBot[] };
+export type ConversacionBot = { id: string; proyecto?: string; mensajes: MensajeBot[] };
 
 export function leerConversaciones(texto: string): ConversacionBot[] {
   const datos: unknown = JSON.parse(texto);
@@ -16,13 +16,15 @@ export function leerConversaciones(texto: string): ConversacionBot[] {
       ids.add(m.id);
       mensajes.push({ id: m.id, rol: m.rol, texto: m.texto, fecha: m.fecha });
     }
-    return mensajes.length ? [{ id: chat.id, mensajes }] : [];
+    const proyecto = typeof chat.proyecto === 'string' && chat.proyecto ? { proyecto: chat.proyecto } : {};
+    return mensajes.length ? [{ id: chat.id, ...proyecto, mensajes }] : [];
   });
 }
 
-export function agregarMensaje(conversaciones: readonly ConversacionBot[], id: string, mensaje: MensajeBot): ConversacionBot[] {
+export function agregarMensaje(conversaciones: readonly ConversacionBot[], id: string, mensaje: MensajeBot, proyecto?: string): ConversacionBot[] {
   const existente = conversaciones.find(chat => chat.id === id);
-  const actual = { id, mensajes: [...(existente?.mensajes ?? []), mensaje] };
+  const vinculo = existente?.proyecto ?? proyecto;
+  const actual = { id, ...(vinculo ? { proyecto: vinculo } : {}), mensajes: [...(existente?.mensajes ?? []), mensaje] };
   return [actual, ...conversaciones.filter(chat => chat.id !== id)];
 }
 
@@ -36,7 +38,7 @@ export function recuperarConversaciones(guardadas: ConversacionBot[], actuales: 
   for (const chat of [...actuales].reverse()) {
     const ids = new Set(guardadas.find(g => g.id === chat.id)?.mensajes.map(m => m.id));
     for (const mensaje of chat.mensajes) {
-      if (!ids.has(mensaje.id)) resultado = agregarMensaje(resultado, chat.id, mensaje);
+      if (!ids.has(mensaje.id)) resultado = agregarMensaje(resultado, chat.id, mensaje, chat.proyecto);
     }
   }
   return resultado;

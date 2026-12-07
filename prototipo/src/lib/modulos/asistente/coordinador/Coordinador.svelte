@@ -8,7 +8,7 @@
   import { authFde } from '$lib/estado/authEscritorio.svelte';
   import { servicioCuotas } from '$lib/modulos/cuotas/servicio';
   import type { CuentaCuota } from '$lib/modulos/cuotas/modelo';
-  import CuotaCuenta from '$lib/modulos/cuotas/CuotaCuenta.svelte';
+  import ControlDictado from '$lib/ui/voz/ControlDictado.svelte';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import { aplicarRolesAManifiesto, crearConfigRolesPorDefecto } from '$lib/util/rolesAgentes';
   import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
@@ -21,12 +21,19 @@
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { servicioCoordinador as servicio } from './servicio';
-  import { combinarContextoPreparado, cuentasDelPlan, faltaParaPlanificar, resumenCuentas, type ContextoCoordinador } from './modelo';
+  import { combinarContextoPreparado, faltaParaPlanificar, resumenCuentas, type ContextoCoordinador } from './modelo';
   import type { Estado } from '../modelo';
   import EditorPlan from './EditorPlan.svelte';
   import SeguimientoCoordinador from './SeguimientoCoordinador.svelte';
 
-  let { alEstado }: { alEstado: (estado: Estado, texto: string) => void } = $props();
+  let { alEstado, alEscuchar, alOcuparVoz, visible = true }: {
+    alEstado: (estado: Estado, texto: string) => void;
+    alEscuchar: (activo: boolean) => void;
+    alOcuparVoz: (activo: boolean) => void;
+    visible?: boolean;
+  } = $props();
+  let campoPedido: HTMLTextAreaElement;
+  let vozOcupada = $state(false);
 
   let proyecto = $state(nav.proyecto || chats.activoProyectoId || ''), pedido = $state(''), repo = $state(''), base = $state(''), pruebas = $state('');
   let codigo = $state(''), archivosPruebas = $state(''), cuenta = $state('');
@@ -46,10 +53,6 @@
   const cuentasClaude = $derived(cuentas.filter(c => c.proveedor === 'claude'));
   const requisitos = $derived(faltaParaPlanificar({ proyecto, pedido, cuenta, ocupado, guardado }));
   const lineas = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
-  const cuentasUsadas = $derived([...new Map([
-    ...(revision ? cuentasDelPlan(cuentas, revision.plan) : []),
-    ...vinculados.flatMap(v => cuentasDelPlan(cuentas, v.objetivo)),
-  ].map(c => [`${c.proveedor}:${c.id}`, c])).values()]);
   $effect(() => alEstado(error ? 'error' : ocupado ? 'pensando' : texto && !guardado ? 'esperando' : 'reposo',
     error || (ocupado ? 'Consultando el coordinador…' : texto && !guardado ? 'Revisa el plan del coordinador' : 'Coordinador disponible')));
 
@@ -104,7 +107,7 @@
       const c = { ...elegido,
         archivos_codigo: elegido.archivos_codigo.length ? elegido.archivos_codigo : detectado.archivos_codigo,
         archivos_pruebas: elegido.archivos_pruebas.length ? elegido.archivos_pruebas : detectado.archivos_pruebas };
-      if (!cuenta || !window.confirm(`Planificar con Claude · cuenta ${cuenta}. Consume cuota de tu suscripción (porcentaje restante: consulta la lectura de esta cuenta). Se envían el pedido y las rutas relativas indicadas. ¿Confirmar?`)) return;
+      if (!cuenta || !window.confirm(`Planificar con Claude · cuenta ${cuenta}. Consume cuota de tu suscripción. Se envían el pedido y las rutas relativas indicadas. ¿Confirmar?`)) return;
       const id = crypto.randomUUID(); consulta = id;
       try {
         const resultado = await servicio.planificar(id, pedido, c, cuenta, true);
@@ -138,7 +141,7 @@
   function continuar(id: string, tarea?: string) {
     void ejecutar(async () => {
       const o = tareasUI.objetivos.find(o => o.id === id);
-      if (!o || (o.politica.permisos !== 'completo' && !window.confirm(`Confirmar ${tarea ? `fase ${tarea}` : 'continuación'} · ${o.titulo}\nCuentas: ${resumenCuentas(o) || 'Cuentas predeterminadas del motor'}\nMáximo: ${o.politica.max_invocaciones ?? 'según política'} invocaciones; reservadas: ${o.invocaciones_reservadas}. Consume cuota. Consulta abajo la cuota por cuenta antes de confirmar.`))) return;
+      if (!o || (o.politica.permisos !== 'completo' && !window.confirm(`Confirmar ${tarea ? `fase ${tarea}` : 'continuación'} · ${o.titulo}\nCuentas: ${resumenCuentas(o) || 'Cuentas predeterminadas del motor'}\nMáximo: ${o.politica.max_invocaciones ?? 'según política'} invocaciones; reservadas: ${o.invocaciones_reservadas}. Consume cuota.`))) return;
       await servicio.continuar(id, true, tarea); await cargarTareas(true);
     });
   }
@@ -216,27 +219,31 @@
     </fieldset>
   </Tarjeta>
 
-  <div class="datos-pedido">
-    <Tarjeta>
+  <Tarjeta>
       {@render encabezado('2 · Pedido', !!pedido.trim())}
       <textarea aria-label="Pedido" aria-describedby={id + '-caracteres'} disabled={ocupado || guardado}
-        oninput={() => { texto = ''; revision = null; }} bind:value={pedido} rows="4" maxlength="2000"
-        placeholder="Ej.: Agrega inicio de sesión con correo y pruebas para el formulario"></textarea>
-      <p id={id + '-caracteres'} class="contador" aria-label={numero.format(pedido.length) + ' de 2 000 caracteres'}>
-        {numero.format(pedido.length)} / {numero.format(2000)}
-      </p>
-    </Tarjeta>
-
-    <Tarjeta>
-      {@render encabezado('3 · Cuenta y cuota', !!cuenta)}
+        oninput={() => { texto = ''; revision = null; }} bind:this={campoPedido} bind:value={pedido} rows="4" maxlength="2000"
+        placeholder="Describe el pedido que quieres dividir en fases"></textarea>
+      <div class="pedido-acciones">
+        <p id={id + '-caracteres'} class="contador" aria-label={numero.format(pedido.length) + ' de 2 000 caracteres'}>
+          {numero.format(pedido.length)} / {numero.format(2000)}
+        </p>
+        {#if visible}
+          <ControlDictado deshabilitado={ocupado || guardado} {alEscuchar} alOcupar={activo => { vozOcupada = activo; alOcuparVoz(activo); }}
+            alTexto={dictado => {
+              pedido = [pedido.trimEnd(), dictado].filter(Boolean).join(' ');
+              texto = ''; revision = null; campoPedido?.focus();
+            }} />
+        {/if}
+      </div>
+      {#if pedido.length > 2000}<p role="status">Acorta el pedido a 2 000 caracteres antes de planificar.</p>{/if}
       {#if cuentasClaude.length}
-        <label>Cuenta para planificar · Claude
+        <label class="cuenta-plan"><span>Planificar con · Claude ·</span>
           <select bind:value={cuenta} disabled={ocupado || guardado}>
             <option value="">Elige una cuenta</option>
             {#each cuentasClaude as c (c.id)}<option value={c.id}>{c.nombre} · {c.id}</option>{/each}
           </select>
         </label>
-        {#if cuenta}{#key cuenta}<CuotaCuenta proveedor="claude" {cuenta} />{/key}{/if}
       {:else}
         <p role="status">
           {#if estadoCuentas === 'cargando'}Leyendo cuentas locales…
@@ -245,16 +252,12 @@
           {/if}
         </p>
       {/if}
-      <ComoFunciona>
-        <p>La lectura de cuota depende de lo que el proveedor pueda consultar para la cuenta seleccionada. Si falta una lectura, su motivo aparece en el detalle de la cuota cuando está disponible.</p>
-      </ComoFunciona>
-    </Tarjeta>
-  </div>
+  </Tarjeta>
 
   <div class="confirmacion">
     <div class="acciones">
       {#if consulta}<button class="control-vista" onclick={detenerConsulta}>Detener planificación</button>{/if}
-      <button class="control-vista primaria-vista planificar" use:relleno disabled={requisitos.deshabilitado}
+      <button class="control-vista primaria-vista planificar" use:relleno disabled={requisitos.deshabilitado || pedido.length > 2000 || vozOcupada}
         aria-describedby={requisitos.frase ? id + '-requisitos' : undefined}
         onclick={planificar}><EtiquetaRodante>Confirmar planificación con modelo</EtiquetaRodante></button>
     </div>
@@ -266,7 +269,7 @@
 
   {#if texto}
     <Tarjeta>
-      {@render encabezado('4 · Plan', guardado)}
+      {@render encabezado('3 · Plan', guardado)}
       {#if guardado}<button class="control-vista accion-plan" onclick={() => { guardado = false; texto = ''; revision = null; }}>Preparar otro pedido</button>{/if}
       <fieldset disabled={ocupado || guardado} aria-label="Revisar el plan">
         <details use:plegable>
@@ -301,7 +304,7 @@
     </Tarjeta>
   {/if}
 
-  <SeguimientoCoordinador {proyecto} {vinculados} {ocupado} {deteniendo} {cuentasUsadas} {continuar} {detener} />
+  <SeguimientoCoordinador {proyecto} {vinculados} {ocupado} {deteniendo} {continuar} {detener} />
 
   <ComoFunciona>
     <p>Revisa el plan y los archivos propuestos antes de guardar. Planificar consume cuota y requiere confirmación.</p>
@@ -339,8 +342,9 @@
   .proyecto small { color:var(--txt2); font-size:var(--f-etiqueta); }
   button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   .proyecto:focus-visible { outline-offset:-4px; }
-  .datos-pedido { display:grid; grid-template-columns:1fr; gap:12px; }
-  @container (min-width:42rem) { .datos-pedido { grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr); } }
+  .pedido-acciones { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+  .cuenta-plan { display:flex; flex-wrap:wrap; align-items:center; }
+  .cuenta-plan select { width:auto; max-width:100%; }
   .contador { text-align:end; font-variant-numeric:tabular-nums; }
   .confirmacion { display:grid; gap:4px; text-align:end; }
   .acciones { justify-content:flex-end; }

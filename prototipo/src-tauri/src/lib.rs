@@ -14,6 +14,7 @@ mod design_agent;
 mod quimera;
 mod chat;
 mod asistente;
+mod voz;
 mod coordinador;
 mod coordinador_alcance;
 mod asistente_acciones;
@@ -50,7 +51,9 @@ pub fn run() {
         .manage(internet::InternetState::default())
         .manage(auth_github::AuthGithub::default())
         .manage(terminal::Terminales::default())
+        .manage(voz::Voz::default())
         .setup(|app| {
+            voz::iniciar_expiracion(app.handle());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let data = handle.path().app_data_dir().ok();
@@ -168,6 +171,9 @@ pub fn run() {
             chat::chat_quimera,
             asistente::asistente_proveedores,
             asistente::asistente_consultar,
+            voz::voz_estado,
+            voz::voz_descargar_modelo,
+            voz::transcribir_audio,
             coordinador::coordinador_borrador,
             coordinador::coordinador_preparar,
             coordinador::coordinador_validar,

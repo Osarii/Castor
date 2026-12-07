@@ -15,6 +15,7 @@
   import { buscarAjustes, categoriasAjustes, type CategoriaAjustes } from './ajustesVistaModelo';
   import AjustePermisos from '$lib/modulos/permisos/AjustePermisos.svelte';
   import Accesibilidad from './Accesibilidad.svelte';
+  import Voz from './Voz.svelte';
   import Correo from './Correo.svelte';
   import CuentasCodex from '$lib/modulos/persistente/CuentasCodex.svelte';
   import { irSeccion } from '$lib/estado';
@@ -136,6 +137,8 @@
 
             {:else if activa.id === 'accesibilidad'}
               <Accesibilidad />
+            {:else if activa.id === 'voz'}
+              <Voz />
             {:else if activa.id === 'agentes'}
               <Tarjeta><AjustePermisos /></Tarjeta>
               <Tarjeta>

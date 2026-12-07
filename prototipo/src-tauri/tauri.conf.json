@@ -48,6 +48,7 @@
       }
     },
     "macOS": {
+      "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "13.0"
     }
   },

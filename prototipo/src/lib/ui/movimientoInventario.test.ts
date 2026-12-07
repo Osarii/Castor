@@ -37,7 +37,8 @@ function visitar(valor: unknown, fn: (nodo: Record<string, any>) => void) {
 
 const motor = 'lib/ui/movimiento/motor.ts';
 const adaptadores = new Set(['entrada', 'salida', 'alternarMovimiento']);
-const accionesMotor = new Set(['momento', 'relleno', 'progreso', 'contar', 'entradaLateral', 'desplegarAcordeon']);
+const accionesMotor = new Set(['momento', 'relleno', 'progreso', 'contar', 'entradaLateral', 'desplegarAcordeon', 'aparecer']);
+const lienzosDelMotor = ['lib/ui/orbe/Orbe.svelte', 'lib/ui/voz/DictadoMonticulo.svelte'];
 const estiloSuelto = /(?:^|[;{])\s*(?:-webkit-)?(?:animation|transition)(?:-[\w-]+)?\s*:/im;
 
 test('el movimiento de interfaz pasa por el motor y los indicadores conservan su inventario', async () => {
@@ -46,6 +47,12 @@ test('el movimiento de interfaz pasa por el motor y los indicadores conservan su
   const faltas: string[] = [];
   for (const archivo of [...Object.keys(excepcionesCss), ...Object.keys(cuadrosPermitidos)]) {
     expect(conservadas.some(linea => linea.includes(`src/${archivo}:`)), archivo).toBe(true);
+  }
+  for (const archivo of lienzosDelMotor) {
+    expect(conservadas.some(linea => linea.includes(`src/${archivo}:`)), archivo).toBe(true);
+    const fuente = await Bun.file(`${raiz}/${archivo}`).text();
+    expect(fuente).toContain("from '$lib/ui/movimiento/lienzoVisible'");
+    expect(fuente.match(/\blienzoVisible\(/g)).toHaveLength(1);
   }
   for await (const archivo of new Bun.Glob('**/*.{svelte,css,ts,js}').scan(raiz)) {
     if (archivo.endsWith('.test.ts')) continue;

@@ -73,6 +73,15 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 | src/lib/modulos/asistente/coordinador/Coordinador.svelte:193 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 | src/lib/modulos/asistente/coordinador/Coordinador.svelte:206 | p | Opacidad, desplazamiento vertical y escala · 200 ms · cubicOut | Directiva Svelte transition:suave\|global | no: el cambio visible ya da la señal |
 
+## Dictado y orbe de Bot Quimera
+
+| Archivo:línea | Elemento o componente | Propiedad, duración y curva | Tipo | ¿Tiene sentido? |
+| --- | --- | --- | --- | --- |
+| src/lib/ui/orbe/Orbe.svelte:50 | Estado del orbe | Fundido de 200 ms desde el cuadro anterior. Canvas hasta 30 fps, quieto fuera de pantalla y con movimiento reducido | Motor y lienzo visible | conservada: comunica la actividad observada del turno |
+| src/lib/ui/voz/DictadoMonticulo.svelte:22 | Montículo y palabras | RMS del micrófono con glifos a 12 fps y recorrido curvo de la transcripción real. Canvas con DPR máximo de 2 | Lienzo visible del motor | conservada: muestra captura y llegada del dictado |
+| src/lib/ui/voz/ControlDictado.svelte:111 | Superficie y botón de dictado | Opacidad y 4 px en 180 ms al abrir. Fundido de icono en 150 ms | Motor | sí: distingue permiso, captura y transcripción |
+| src/lib/modulos/asistente/Asistente.svelte:69 | Mensajes nuevos | Opacidad y 4 px en 180 ms. El historial ya leído aparece en bloque | Motor | sí: señala dónde se agregó el mensaje |
+
 ## Automatizaciones
 
 | Archivo:línea | Elemento o componente | Propiedad, duración y curva | Tipo | ¿Tiene sentido? |

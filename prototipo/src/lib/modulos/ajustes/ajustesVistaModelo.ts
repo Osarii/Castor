@@ -4,6 +4,7 @@ export const categoriasAjustes = [
   { id: 'cuenta', titulo: 'Cuenta y correo', icono: 'usuario', busqueda: 'GitHub sesión confirmar reenviar' },
   { id: 'accesibilidad', titulo: 'Accesibilidad', icono: 'ajustes', busqueda: 'Tamaño texto daltónico colores reducir movimiento destellos' },
   { id: 'agentes', titulo: 'Agentes y ejecución', icono: 'nodo', busqueda: 'Permisos tareas concurrencia fases simultáneas cuentas Codex Claude Gravity' },
+  { id: 'voz', titulo: 'Voz', icono: 'mic', busqueda: 'Dictado local micrófono transcripción español modelo rápido preciso' },
   { id: 'avisos', titulo: 'Avisos del sistema', icono: 'campana', busqueda: 'Notificaciones permisos' },
   { id: 'consumo', titulo: 'Consumo de IA', icono: 'onda', busqueda: 'tokens llamadas costos precios cuotas modelos' },
   { id: 'integraciones', titulo: 'Integraciones', icono: 'nodo', busqueda: 'conectar proveedores servicios' },

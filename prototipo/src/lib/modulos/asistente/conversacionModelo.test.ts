@@ -27,3 +27,10 @@ test('recuperar el historial conserva los mensajes nuevos sin duplicar los ya gu
   expect(recuperarConversaciones(guardadas, nueva)).toEqual(nueva);
   expect(guardadas[0].mensajes).toEqual([m]);
 });
+
+test('el proyecto asociado se conserva en nuevas respuestas y al recargar', () => {
+  const m = { id: 'm', rol: 'usuario', texto: 'Resume el proyecto', fecha: 4 } as const;
+  const inicio = agregarMensaje([], 'a', m, 'p');
+  const conversa = agregarMensaje(inicio, 'a', { ...m, id: 'r', rol: 'asistente' });
+  expect(leerConversaciones(JSON.stringify(conversa))[0].proyecto).toBe('p');
+});

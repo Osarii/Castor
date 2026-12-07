@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { contarMensajes } from './conversarPaginaModelo';
+import { contarMensajes, fechaRelativa, partesRespuesta, sugerenciasConversar } from './conversarPaginaModelo';
 
 test('cuenta mensajes del historial completo de conversaciones', () => {
   expect(contarMensajes([])).toBe(0);
@@ -7,4 +7,22 @@ test('cuenta mensajes del historial completo de conversaciones', () => {
     { id: 'a', mensajes: [{ id: '1', rol: 'usuario', fecha: 1, texto: 'Consulta' }] },
     { id: 'b', mensajes: [{ id: '2', rol: 'asistente', fecha: 2, texto: 'Respuesta' }] },
   ])).toBe(2);
+});
+
+test('las sugerencias reflejan proyectos y estados reales sin rellenar el vacío', () => {
+  expect(sugerenciasConversar([], [])).toEqual([]);
+  expect(sugerenciasConversar([{ id: 'a', nombre: 'Archivo' }, { id: 'b', nombre: 'Biblioteca' }],
+    [{ estado: 'necesita' }, { estado: 'trabajando' }], 'b')).toEqual([
+    { texto: '¿Qué tareas me necesitan?' }, { texto: 'Resume el proyecto «Biblioteca»', proyecto: 'b' },
+    { texto: 'Resume el proyecto «Archivo»', proyecto: 'a' }, { texto: '¿Qué tareas están en curso?' },
+  ]);
+  expect(sugerenciasConversar([], [{ estado: 'verificada' }])).toEqual([{ texto: 'Resume el estado de mis tareas' }]);
+});
+
+test('formato relativo para el historial y código tratado como texto', () => {
+  expect(fechaRelativa(500, 1_000)).toBe('Ahora');
+  expect(fechaRelativa(0, 86_400_000)).toBe('ayer');
+  expect(partesRespuesta('Usa `x`\n```ts\n<x>\n```\nFin').map(p => [p.bloque, p.texto])).toEqual([
+    [false, 'Usa `x`\n'], [true, '<x>\n'], [false, 'Fin'],
+  ]);
 });
