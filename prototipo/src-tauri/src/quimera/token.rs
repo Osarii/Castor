@@ -1,71 +1,187 @@
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, Once};
+use tauri::{AppHandle, Manager};
 
-const SERVICIO: &str = "castor";
+use crate::llavero::{con_almacen, habilitado};
+
+#[cfg(target_os = "macos")]
+mod macos;
+
+pub(crate) const LOG_TARGET: &str = "quimera::migracion_llavero";
+const SERVICIO: &str = "quimera";
+const ANTERIOR: &str = "castor";
 const USUARIO: &str = "fde";
 
-static CACHE: OnceLock<Mutex<Option<Option<String>>>> = OnceLock::new();
+type Lectura = Result<Option<String>, String>;
+static CACHE: Mutex<Option<Lectura>> = Mutex::new(None);
+static LATIDO: Once = Once::new();
 
-fn cache() -> &'static Mutex<Option<Option<String>>> {
-    CACHE.get_or_init(|| Mutex::new(None))
+trait Almacen {
+    fn leer(&self, servicio: &str) -> Lectura;
+    fn guardar(&self, servicio: &str, token: &str) -> Result<(), String>;
+    fn borrar(&self, servicio: &str) -> Result<(), String>;
 }
 
-fn entrada() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICIO, USUARIO).map_err(|e| e.to_string())
+struct Llavero;
+
+fn entrada(servicio: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(servicio, USUARIO).map_err(|e| e.to_string())
 }
 
-pub fn leer() -> Result<Option<String>, String> {
-    if let Some(guard) = cache().lock().ok() {
-        if let Some(valor) = guard.as_ref() {
-            return Ok(valor.clone());
+impl Almacen for Llavero {
+    fn leer(&self, servicio: &str) -> Lectura {
+        match entrada(servicio)?.get_password() {
+            Ok(token) => Ok(Some(token)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(err) => Err(err.to_string()),
         }
     }
-    let valor = match entrada()?.get_password() {
-        Ok(token) => Some(token),
-        Err(keyring::Error::NoEntry) => None,
-        Err(e) => return Err(e.to_string()),
+
+    fn guardar(&self, servicio: &str, token: &str) -> Result<(), String> {
+        entrada(servicio)?
+            .set_password(token)
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn borrar(&self, servicio: &str) -> Result<(), String> {
+        macos::borrar_sin_leer(servicio, USUARIO)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn borrar(&self, servicio: &str) -> Result<(), String> {
+        match entrada(servicio)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(err.to_string()),
+        }
+    }
+}
+
+fn migrar(almacen: &impl Almacen) -> Lectura {
+    let Some(token) = almacen.leer(ANTERIOR)? else {
+        return Ok(None);
     };
-    if let Ok(mut guard) = cache().lock() {
-        *guard = Some(valor.clone());
+    almacen.guardar(SERVICIO, &token)?;
+    if almacen.borrar(ANTERIOR).is_ok() {
+        log::info!(target: LOG_TARGET, "Token migrado de castor a quimera");
+    } else {
+        log::warn!(target: LOG_TARGET, "Token migrado a quimera. No se pudo retirar la entrada anterior de castor");
     }
-    Ok(valor)
+    Ok(Some(token))
 }
 
-pub async fn leer_async() -> Result<Option<String>, String> {
-    if let Ok(guard) = cache().lock() {
-        if let Some(valor) = guard.as_ref() {
-            return Ok(valor.clone());
+fn leer_con(
+    cache: &mut Option<Lectura>,
+    almacen: &impl Almacen,
+    preparar_cuenta: impl FnOnce(Option<String>) -> Lectura,
+) -> Lectura {
+    if let Some(lectura) = cache {
+        return lectura.clone();
+    }
+    let token = match almacen.leer(SERVICIO)? {
+        Some(token) => Some(token),
+        None => match migrar(almacen) {
+            Ok(token) => token,
+            Err(err) => {
+                // Una autorización rechazada no debe volver a abrir el aviso en esta sesión.
+                log::warn!(target: LOG_TARGET, "No se completó la migración del token de castor");
+                *cache = Some(Err(err.clone()));
+                return Err(err);
+            }
+        },
+    };
+    let token = preparar_cuenta(token)?;
+    *cache = Some(Ok(token.clone()));
+    Ok(token)
+}
+
+pub(super) fn cacheado() -> Option<String> {
+    CACHE.try_lock().ok()?.as_ref()?.as_ref().ok()?.clone()
+}
+
+fn preparar_cuenta(app: &AppHandle, token: Option<String>) -> Lectura {
+    let Some(servidor) = app.try_state::<servidor_rs::Servidor>() else {
+        return Ok(token);
+    };
+    if servidor.tiene_cuentas()? {
+        return Ok(token);
+    }
+    let token = match token {
+        Some(token) => token,
+        None => {
+            let token = format!(
+                "{}{}",
+                uuid::Uuid::new_v4().simple(),
+                uuid::Uuid::new_v4().simple()
+            );
+            Llavero.guardar(SERVICIO, &token)?;
+            token
+        }
+    };
+    servidor.crear_cuenta(USUARIO, &token)?;
+    Ok(Some(token))
+}
+
+pub(super) async fn leer_async(app: &AppHandle) -> Lectura {
+    if !habilitado() {
+        return Ok(None);
+    }
+    if let Ok(cache) = CACHE.try_lock() {
+        if let Some(lectura) = cache.as_ref() {
+            return lectura.clone();
         }
     }
-    tauri::async_runtime::spawn_blocking(leer)
-        .await
-        .map_err(|e| e.to_string())?
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let token = {
+            let mut cache = CACHE.lock().map_err(|e| e.to_string())?;
+            leer_con(&mut cache, &Llavero, |token| preparar_cuenta(&app, token))?
+        };
+        if token.is_some() {
+            LATIDO.call_once(|| super::comandos::iniciar_latido(app));
+        }
+        Ok(token)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
-pub fn invalidar_cache() {
-    if let Ok(mut guard) = cache().lock() {
-        *guard = None;
+pub(super) fn invalidar_cache(token: &str) {
+    if let Ok(mut cache) = CACHE.lock() {
+        if matches!(cache.as_ref(), Some(Ok(Some(actual))) if actual == token) {
+            *cache = None;
+        }
     }
 }
 
-pub fn guardar(token: &str) -> Result<(), String> {
+pub(super) fn guardar(app: AppHandle, token: String) -> Result<(), String> {
     if token.trim().is_empty() {
         return Err("El token no puede estar vacío".into());
     }
-    entrada()?.set_password(token).map_err(|e| e.to_string())?;
-    if let Ok(mut guard) = cache().lock() {
-        *guard = Some(Some(token.to_string()));
-    }
-    Ok(())
+    con_almacen(
+        habilitado(),
+        Err("El llavero está desactivado en esta copia de Quimera".into()),
+        || {
+            let mut cache = CACHE.lock().map_err(|e| e.to_string())?;
+            Llavero.guardar(SERVICIO, &token)?;
+            *cache = None;
+            *cache = Some(Ok(preparar_cuenta(&app, Some(token))?));
+            drop(cache);
+            LATIDO.call_once(|| super::comandos::iniciar_latido(app));
+            Ok(())
+        },
+    )
 }
 
-pub fn borrar() -> Result<(), String> {
-    match entrada()?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => {
-            if let Ok(mut guard) = cache().lock() {
-                *guard = Some(None);
-            }
-            Ok(())
-        }
-        Err(e) => Err(e.to_string()),
-    }
+pub(super) fn borrar() -> Result<(), String> {
+    con_almacen(habilitado(), Ok(()), || {
+        let mut cache = CACHE.lock().map_err(|e| e.to_string())?;
+        // Si queda una entrada anterior, borrarla primero evita que una nueva sesión la migre.
+        Llavero.borrar(ANTERIOR)?;
+        Llavero.borrar(SERVICIO)?;
+        *cache = Some(Ok(None));
+        Ok(())
+    })
 }
+
+#[cfg(test)]
+mod pruebas;

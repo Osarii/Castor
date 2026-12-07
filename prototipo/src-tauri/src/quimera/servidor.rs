@@ -1,9 +1,12 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use tauri::{AppHandle, Manager};
 
-use super::{config, token};
+use super::config;
 
 pub fn iniciar(app: AppHandle) {
+    if !crate::llavero::habilitado() {
+        return;
+    }
     let destino = match config::destino(&app) {
         Ok(url) => url,
         Err(err) => {
@@ -36,38 +39,11 @@ pub fn iniciar(app: AppHandle) {
             return;
         }
     };
-    match (servidor.tiene_cuentas(), token::leer()) {
-        (Ok(false), Ok(token_actual)) => {
-            let nuevo = token_actual.unwrap_or_else(|| {
-                format!(
-                    "{}{}",
-                    uuid::Uuid::new_v4().simple(),
-                    uuid::Uuid::new_v4().simple()
-                )
-            });
-            if let Err(err) = token::guardar(&nuevo) {
-                log::error!("No se pudo guardar el token local: {err}");
-                return;
-            }
-            if let Err(err) = servidor.crear_cuenta("fde", &nuevo) {
-                log::error!("No se pudo crear la cuenta local: {err}");
-                return;
-            }
-        }
-        (Ok(true), Ok(Some(_))) => {}
-        (Ok(true), Ok(None)) => {
-            log::error!("Falta el token de una cuenta local existente");
-            return;
-        }
-        (Err(err), _) | (_, Err(err)) => {
-            log::error!("No se pudo iniciar la cuenta local: {err}");
-            return;
-        }
-    }
     if let Err(err) = escucha.set_nonblocking(true) {
         log::error!("No se pudo preparar el puerto local: {err}");
         return;
     }
+    app.manage(servidor.clone());
     tauri::async_runtime::spawn(async move {
         match tokio::net::TcpListener::from_std(escucha) {
             Ok(escucha) => {

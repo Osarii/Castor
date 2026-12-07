@@ -18,14 +18,21 @@ fn ruta_sesion(id: &str, sufijo: &str) -> Result<String, ErrorServicio> {
     Ok(format!("/sesiones/{id}{sufijo}"))
 }
 
+async fn listar(app: &AppHandle, ruta: &str, campo: &str) -> Result<Value, ErrorServicio> {
+    if !crate::llavero::habilitado() {
+        return Ok(json!({ (campo): [] }));
+    }
+    cliente::pedir(app, Method::GET, ruta, None, true).await
+}
+
 #[tauri::command]
 pub async fn listar_dispositivos(app: AppHandle) -> Result<Value, ErrorServicio> {
-    cliente::pedir(&app, Method::GET, "/dispositivos", None, true).await
+    listar(&app, "/dispositivos", "dispositivos").await
 }
 
 #[tauri::command]
 pub async fn listar_proyectos(app: AppHandle) -> Result<Value, ErrorServicio> {
-    cliente::pedir(&app, Method::GET, "/proyectos", None, true).await
+    listar(&app, "/proyectos", "proyectos").await
 }
 
 #[tauri::command]
@@ -54,7 +61,7 @@ pub async fn eliminar_proyecto(app: AppHandle, id: String) -> Result<Value, Erro
 
 #[tauri::command]
 pub async fn propuesta_pendiente(app: AppHandle) -> Result<Value, ErrorServicio> {
-    let listado = cliente::pedir(&app, Method::GET, "/sesiones?estado=pendiente", None, true).await?;
+    let listado = listar(&app, "/sesiones?estado=pendiente", "sesiones").await?;
     let id = listado["sesiones"]
         .as_array()
         .and_then(|sesiones| {
@@ -72,7 +79,7 @@ pub async fn propuesta_pendiente(app: AppHandle) -> Result<Value, ErrorServicio>
 
 #[tauri::command]
 pub async fn listar_reuniones(app: AppHandle) -> Result<Value, ErrorServicio> {
-    cliente::pedir(&app, Method::GET, "/sesiones", None, true).await
+    listar(&app, "/sesiones", "sesiones").await
 }
 
 #[tauri::command]
@@ -82,6 +89,9 @@ pub async fn obtener_transcripcion(app: AppHandle, id: String) -> Result<Value, 
 
 #[tauri::command]
 pub async fn buscar_casos(app: AppHandle, consulta: String) -> Result<Value, ErrorServicio> {
+    if !crate::llavero::habilitado() {
+        return Ok(json!({ "hay_caso": false, "casos": [] }));
+    }
     cliente::pedir(
         &app,
         Method::POST,
@@ -93,8 +103,8 @@ pub async fn buscar_casos(app: AppHandle, consulta: String) -> Result<Value, Err
 }
 
 #[tauri::command]
-pub fn guardar_token(token: String) -> Result<(), String> {
-    super::token::guardar(&token)
+pub fn guardar_token(app: AppHandle, token: String) -> Result<(), String> {
+    super::token::guardar(app, token)
 }
 
 #[tauri::command]
@@ -110,7 +120,7 @@ pub struct Conexion {
 
 #[tauri::command]
 pub async fn estado_conexion(app: AppHandle) -> Result<Conexion, ErrorServicio> {
-    let hay_token = token::leer()
+    let hay_token = token::leer_async(&app).await
         .map_err(|e| ErrorServicio {
             tipo: "servidor",
             mensaje: e,
@@ -154,27 +164,25 @@ fn identidad_dispositivo() -> (String, String, &'static str) {
     (id, nombre, sistema)
 }
 
-pub fn iniciar_latido(app: AppHandle) {
+pub(super) fn iniciar_latido(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let (id, nombre, sistema) = identidad_dispositivo();
         let mut primer_intento = true;
         loop {
-            let mut espera = std::time::Duration::from_secs(60);
-            if token::leer_async().await.ok().flatten().is_some() {
-                let res = cliente::pedir(
+            let mut espera = if primer_intento { 2 } else { 60 };
+            if let Some(token) = token::cacheado() {
+                let res = cliente::pedir_con_token(
                     &app,
                     Method::POST,
                     "/dispositivos/latido",
                     Some(json!({ "id": id, "nombre": nombre, "sistema": sistema })),
-                    true,
+                    Some(&token),
                 )
                 .await;
-                if primer_intento && res.is_err() {
-                    espera = std::time::Duration::from_secs(2);
-                }
+                espera = if primer_intento && res.is_err() { 2 } else { 60 };
                 primer_intento = false;
             }
-            tokio::time::sleep(espera).await;
+            tokio::time::sleep(std::time::Duration::from_secs(espera)).await;
         }
     });
 }

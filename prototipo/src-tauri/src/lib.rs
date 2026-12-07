@@ -32,6 +32,7 @@ pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
 mod rutas_datos;
+mod llavero;
 mod preparacion;
 mod terminal;
 mod inspector;
@@ -73,18 +74,17 @@ pub fn run() {
             }
             #[cfg(debug_assertions)]
             ui_bridge::iniciar(app.handle().clone());
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
+            app.handle().plugin(
+                tauri_plugin_log::Builder::default()
+                    .level(log::LevelFilter::Info)
+                    .filter(|registro| cfg!(debug_assertions) || registro.target() == quimera::token::LOG_TARGET)
+                    .build(),
+            )?;
             let data_dir = rutas_datos::directorio_datos_o_temporal(app.handle());
             objetivos::iniciar_recuperacion(data_dir);
             app.manage(despertar::iniciar(app.handle().clone())?);
+            llavero::configurar(app.handle());
             quimera::servidor::iniciar(app.handle().clone());
-            quimera::comandos::iniciar_latido(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
             Ok(())
         })
