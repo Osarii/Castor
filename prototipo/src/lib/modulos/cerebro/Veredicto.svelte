@@ -78,10 +78,15 @@
         <p>El resultado corresponde a las comprobaciones habilitadas; no garantiza ausencia de problemas.</p>
       {/if}
       <p role="status">{informe.hallazgos.length} hallazgos · {informe.no_ejecutadas.length} comprobaciones sin ejecutar.</p>
-      <details use:plegable>
-        <summary>Commits y rama de esta revisión</summary>
-        <dl><dt>Candidato</dt><dd><code>{informe.candidato}</code></dd><dt>Base</dt><dd><code>{informe.base}</code></dd><dt>Rama destino</dt><dd><code>{informe.rama_destino}</code></dd><dt>Destino actual</dt><dd><code>{informe.destino}</code></dd></dl>
-      </details>
+      {#snippet commits(registro: Veredicto)}
+        <dl><dt>Candidato</dt><dd><code>{registro.candidato}</code></dd><dt>Base</dt><dd><code>{registro.base}</code></dd><dt>Rama destino</dt><dd><code>{registro.rama_destino}</code></dd><dt>Destino actual</dt><dd><code>{registro.destino}</code></dd></dl>
+      {/snippet}
+      {#if metricas}
+        <details use:plegable><summary>Commits y rama de esta revisión</summary>{@render commits(informe)}</details>
+      {:else}
+        <h4>Commits y rama de esta revisión</h4>
+        {@render commits(informe)}
+      {/if}
       {#if informe.no_ejecutadas.length}
         <h4>Comprobaciones que no corrieron</h4>
         <ul>{#each informe.no_ejecutadas as motivo}<li>{motivo}</li>{/each}</ul>
@@ -90,10 +95,18 @@
         <p>Las pruebas y la auditoría pertenecen a la verificación previa de la fase. Esta revisión no las vuelve a ejecutar ni arranca la app.</p>
       {/if}
       {#each grupos as grupo (grupo.origen)}
-        <details use:plegable open={grupo.hallazgos.some(h => h.nivel === 'rompe')}>
-          <summary>{grupo.origen} · {grupo.hallazgos.length} hallazgos</summary>
+        {#snippet hallazgos()}
           <ul>{#each grupo.hallazgos as h}<li><strong>{h.nivel === 'rompe' ? 'Rompe' : h.nivel === 'revisar' ? 'Revisar' : 'Información'}:</strong> {h.mensaje}{#if h.archivo}<br /><code>{h.archivo}{h.linea ? `:${h.linea}` : ''}</code>{/if}</li>{/each}</ul>
-        </details>
+        {/snippet}
+        {#if metricas}
+          <details use:plegable open={grupo.hallazgos.some(h => h.nivel === 'rompe')}>
+            <summary>{grupo.origen} · {grupo.hallazgos.length} hallazgos</summary>
+            {@render hallazgos()}
+          </details>
+        {:else}
+          <h4>{grupo.origen} · {grupo.hallazgos.length} hallazgos</h4>
+          {@render hallazgos()}
+        {/if}
       {:else}<p class="sin-hallazgos">Sin hallazgos en lo comprobado. Revisa también las comprobaciones que no corrieron antes de decidir.</p>{/each}
       {#if informe.nivel === 'rompe'}
         <p class="error">Hay hallazgos que rompen. Recomendamos corregirlos antes de integrar.</p>

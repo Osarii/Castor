@@ -184,7 +184,7 @@
         <AvisoHuellaTarea fases={tarea.tareas} abrir={(fase, e) => { cambiar('fases', e); nav.fase = fase; }} />
       </PortadaApp>
     {:else}
-    {#if tarea}<TarjetaAprobacion objetivo={tarea} {decision} alVerCambios={(evento) => cambiar('diff', evento)}
+    {#if tarea && nav.pestana !== 'fases'}<TarjetaAprobacion objetivo={tarea} {decision} alVerCambios={(evento) => cambiar('diff', evento)}
       alRevisar={(fase, evento) => { cambiar('fases', evento); nav.fase = fase; }} />{/if}
     {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
     {#if tarea}<div hidden={nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
@@ -197,7 +197,7 @@
     {:else if nav.pestana === 'chat'}<div class="contenido-pestana"><ChatTarea comentariosPasados={comentariosPasados?.tarea === tarea.id ? comentariosPasados?.marca : undefined} /></div>
     {:else if nav.pestana === 'fases'}<div class="contenido-pestana"><PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">{#await import('../persistente/TrabajoPersistente.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo fases…" />{:then modulo}
       <modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea}
-        contexto={contextoReal} seguirNavegacion decisionCompartida={decision?.id} {avances} />
+        contexto={contextoReal} seguirNavegacion decisionCompartida={decision?.id} />
     {:catch}<EstadoVacio tipo="error" titulo="No se pudieron abrir las fases." />{/await}</div></div>
     {:else if nav.pestana === 'diff'}<div class="contenido-pestana">{#key tarea.id}{#await import('./DiffTarea.svelte')}<EstadoVacio tipo="cargando" titulo="Abriendo cambios…" />{:then modulo}
       <modulo.default objetivo={tarea} alPasarComentarios={() => { comentariosPasados = { tarea: tarea.id, marca: marcarConfirmacion() }; }} />

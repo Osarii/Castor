@@ -35,6 +35,7 @@ La secuencia completa puede llegar a 780 ms. Los controles responden desde que a
 | Proyecto | El nombre y la navegación del proyecto permanecen visibles al cambiar entre Portada y Código. | El contenido usa el fundido de sección al abrirse. El subrayado usa FLIP y el panel de la pestaña se desplaza 8 px. |
 | Tarea | La fila identifica la tarea que se abrió. | El contenido usa el fundido de sección. Volver enfoca la fila de origen cuando sigue visible. |
 | Chat, Fases, Cambios, Diseño y Código | La tarea sigue abierta y cambia su área de trabajo. | Fundido de `control` con 8 px según la dirección de la pestaña. El teclado cambia de inmediato. |
+| Plan de fases de la tarea | El plan conserva su contexto al consultar una fase. | Entrada en un solo bloque, 4 px y 220 ms. Con foco visible de teclado es inmediata y con movimiento reducido usa 120 ms de fundido. El botón principal usa el relleno del motor. |
 | Diálogos | La caja pasa al primer plano y el velo señala que el diálogo tiene el foco. | `panel` con entrada de 24 px, escala .96 y velo con opacidad. |
 | Menús y popovers | El menú pertenece al control que lo abrió. | `control` con pivote en el botón. Se cierra por el mismo lado. |
 | Nota y herramientas de tarea | El panel pertenece al compositor o a las herramientas. | `panel` desde abajo, 24 px para Nota y 32 px para herramientas. |
@@ -43,7 +44,7 @@ La secuencia completa puede llegar a 780 ms. Los controles responden desde que a
 | Globito y notificaciones | Cambió un conteo o llegó un aviso. | Pulso corto de escala en el globito. El aviso entra desde su esquina y se retira por la misma trayectoria. |
 | Botón principal | El control tiene el puntero o el foco visible y recibió la pulsación. | El relleno barre con `scaleX` y la etiqueta acompaña en 280 ms. Al salir, ambos vuelven en 240 ms desde la pose visible. Al presionar con puntero, el control pasa de escala .97 a 1 y la onda nace bajo el puntero. |
 | Confirmación | La fase se autorizó, la nota quedó en cola, el comentario se guardó o se añadió al borrador. | El check hace un rebote de `confirmar` junto al resultado. |
-| Avance de fase o tarea | El relleno muestra el avance registrado o las fases activas y verificadas. | `scaleX` desde la izquierda en 600 ms. Cada actualización parte del valor visible y Fases muestra un estado indeterminado si falta un porcentaje. |
+| Avance de fase o tarea | El relleno muestra el avance registrado o las fases activas y verificadas. | `scaleX` desde la izquierda en 600 ms. Cada actualización parte del valor visible en las vistas que muestran progreso. |
 | Skills y plugins | La categoría sigue visible al consultar otra fuente o abrir una ficha. | Subrayado FLIP en pestañas, fundido de `control` en el inspector con puntero y entrada agrupada de la portada. Los menús de fila usan el desplegable del motor. |
 | Automatizaciones | La fila lleva al horario y al historial. El aviso en la barra confirma que se guardó una programación. | Fundido de `control` en el formulario o el detalle y `confirmar` en el ícono de guardado. El teclado abre el formulario de inmediato. |
 | Ajustes | La categoría seleccionada determina qué controles aparecen. | Subrayado FLIP y fundido de `control` con puntero. La búsqueda y el teclado cambian el contenido de inmediato. |
@@ -107,4 +108,4 @@ La prueba de `lienzoModelo.test.ts` cubre la rejilla con 30 proyectos, ramas en 
 
 Para medir el resultado en el WebView de macOS, abre el Lienzo con cerca de 30 proyectos reales y graba una sesión en **Timelines** del inspector de WebKit. Arrastra el fondo, un proyecto en la rejilla y uno desplegado durante unos cinco segundos cada vez. En la pista de cuadros, comprueba que el percentil 95 quede alrededor de 16,7 ms a 60 Hz y localiza cualquier cuadro largo. Durante el arrastre, comprueba que hay un solo callback de cuadro pendiente y que las escrituras son `transform` y `d`. La medición en WebKit queda pendiente.
 
-La acción «Volver a auditar» en Hoy, Lienzo, Fases y la portada de la tarea usa el relleno del motor de botones. El rótulo cambia a «Auditando…» de inmediato y la acción permanece enfocada mientras el motor responde. Los indicadores de avance, el acordeón de Fases y el borde de atención del Lienzo conservan su movimiento.
+La acción «Volver a auditar» en Hoy, Lienzo, Fases y la portada de la tarea usa el relleno del motor de botones. El rótulo cambia a «Auditando…» de inmediato y la acción permanece enfocada mientras el motor responde. Los indicadores de avance y el borde de atención del Lienzo conservan su movimiento.

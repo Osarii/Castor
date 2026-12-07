@@ -4,10 +4,12 @@
   import { relleno } from '$lib/ui/movimiento';
   import { detalleAuditoria, pruebasDeAuditoriaConfirmadas, tituloAuditoriaIncompleta } from './auditoriaModelo';
 
-  let { objetivo, fase, compacto = false, alActualizar }: {
+  let { objetivo, fase, compacto = false, ocupado: ocupadoExterno = false, alActualizar, alError }: {
     objetivo: string;
     fase: TareaObjetivo;
     compacto?: boolean;
+    ocupado?: boolean;
+    alError?: (error: string) => void;
     alActualizar?: () => void | Promise<void>;
   } = $props();
   let ocupado = $state(false);
@@ -15,15 +17,17 @@
   const detalle = $derived(detalleAuditoria(fase.motivo));
 
   async function auditar() {
-    if (ocupado) return;
+    if (ocupado || ocupadoExterno) return;
     ocupado = true;
     error = '';
+    alError?.('');
     try {
       await servicioObjetivos.volverAAuditar(objetivo, fase.id);
       await cargarTareas(true);
       await alActualizar?.();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+      alError?.(error);
     } finally {
       ocupado = false;
     }
@@ -39,9 +43,9 @@
     </div>
   {/if}
   <button type="button" class="control-vista primaria-vista" use:relleno
-    title={detalle || tituloAuditoriaIncompleta(fase.motivo)} aria-busy={ocupado} aria-disabled={ocupado}
+    title={alError ? undefined : detalle || tituloAuditoriaIncompleta(fase.motivo)} aria-busy={ocupado} aria-disabled={ocupado || ocupadoExterno}
     onclick={() => void auditar()}>{ocupado ? 'Auditando…' : 'Volver a auditar'}</button>
-  {#if error}<small class="error" role="alert">{error}</small>{/if}
+  {#if error}<small class="error" role="alert">{alError ? 'No se pudo auditar. Consulta Evidencia para ver el detalle.' : error}</small>{/if}
 </div>
 
 <style>

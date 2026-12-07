@@ -44,7 +44,6 @@
     seguirNavegacion = false,
     herramienta,
     decisionCompartida,
-    avances,
     alCerrar,
   }: {
     trabajoId?: string;
@@ -57,7 +56,6 @@
     seguirNavegacion?: boolean;
     herramienta?: HerramientaTarea;
     decisionCompartida?: string;
-    avances?: Map<string, number>;
     alCerrar?: () => void;
   } = $props();
 
@@ -234,7 +232,7 @@
 
   function descartarTarea(objId: string, tareaId: string) {
     const confirmar = window.confirm(
-      `¿Deseas descartar la fase «${tareaId}»? Se conservará su historial previo.`,
+      `¿Deseas descartar esta fase? Se conservará su historial.`,
     );
     if (!confirmar) return;
     void ejecutarAccion(
@@ -392,7 +390,7 @@
         >
           {#snippet fases()}
             {#key objId}
-            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion} {decisionCompartida} {avances}
+            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion} {decisionCompartida}
               gestion={gestionFase}
               ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
               resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />
