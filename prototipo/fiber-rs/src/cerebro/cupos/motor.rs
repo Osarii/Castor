@@ -4,9 +4,9 @@ use crate::{agents::ConfigAgentes, isolation::{SalidaAislada, SolicitudAislada}}
 fn perfil<'a>(cfg: &'a ConfigAgentes, p: &str) -> &'a Path {
     match p { "codex" => &cfg.codex_home, "claude" => &cfg.claude_config_dir, _ => &cfg.agy_home }
 }
-fn comprobar(d: &Estado, p: &str, k: &str, ahora: u64) -> Result<(), String> {
+fn comprobar(d: &Estado, p: &str, k: &str, ahora: u64, via_api: bool) -> Result<(), String> {
     if let Some(gasto) = &d.config.gasto { gasto.comprobar(p, d.reservado_centavos)?; }
-    if d.config.recordar {
+    if d.config.recordar && !via_api {
         if let Some(b) = d.cuentas.get(k).and_then(|c| c.bloqueo.as_ref()) {
             if b.hasta.is_none_or(|t| t > ahora) {
                 return Err(format!("CEREBRO_CUPOS_ESPERA: {p} sin cuota; {}", b.hasta.map_or("consulta Cuotas para confirmar disponibilidad".into(), |t| format!("reinicio en Unix {t}"))));
@@ -18,6 +18,12 @@ fn comprobar(d: &Estado, p: &str, k: &str, ahora: u64) -> Result<(), String> {
     }
     Ok(())
 }
+fn via_api(d: &Estado, p: &str, k: &str, ahora: u64) -> bool {
+    crate::api_cli::usa_llave(p) || (d.config.recordar &&
+        d.cuentas.get(k).and_then(|c| c.bloqueo.as_ref()).is_some_and(|b| b.hasta.is_none_or(|t| t > ahora)) &&
+        crate::api_cli::tiene_respaldo(p))
+}
+
 pub(crate) fn comprobar_mision(cfg: &ConfigAgentes, m: &crate::mission::ManifiestoMision) -> Result<(), String> {
     let Some(data) = super::super::datos() else { return Ok(()); };
     let mut d = almacen::leer(&data).map_err(error_almacen)?;
@@ -30,7 +36,8 @@ pub(crate) fn comprobar_mision(cfg: &ConfigAgentes, m: &crate::mission::Manifies
     }
     for p in agentes {
         let p = if p == "antigravity" { "agy" } else { p };
-        comprobar(&d, p, &clave(p, perfil(cfg, p)), ahora)?;
+        let k = clave(p, perfil(cfg, p));
+        comprobar(&d, p, &k, ahora, via_api(&d, p, &k, ahora))?;
     }
     Ok(())
 }
@@ -48,10 +55,12 @@ pub(crate) fn ejecutar(
     let rol = if rol == "reparación" { "implementer" } else { rol };
     let ahora = super::super::lecciones::ahora();
     let mut reserva = None;
+    let mut invocar_api = false;
     let d = almacen::cambiar(data, |d| {
         if !d.config.activa() { return Ok(()); }
         d.renovar(ahora);
-        comprobar(d, p, &k, ahora)?;
+        invocar_api = via_api(d, p, &k, ahora);
+        comprobar(d, p, &k, ahora, invocar_api)?;
         if let Some(gasto) = &d.config.gasto {
             let centavos = gasto.reserva(d.reservado_centavos);
             d.reservado_centavos = d.reservado_centavos.checked_add(centavos).ok_or("Presupuesto reservado agotado")?;
@@ -60,6 +69,7 @@ pub(crate) fn ejecutar(
         d.invocaciones = d.invocaciones.checked_add(1).ok_or("Contador de invocaciones agotado")?;
         Ok(())
     }).map_err(error_almacen)?;
+    if invocar_api { sol.env.push((crate::api_cli::CUOTA_CONOCIDA.into(), "1".into())); }
     if let Some(centavos) = reserva { gasto::aplicar(sol, centavos); }
     let paso = d.cuentas.get(&k).and_then(|c| c.pasos.get(rol)).copied().unwrap_or(0);
     let modelos = d.config.escalera.get(p);
@@ -77,7 +87,7 @@ pub(crate) fn ejecutar(
         // No convertir el límite monetario en un fallo que escale a un modelo más caro.
         return Err("CEREBRO_CUPOS_ESPERA: Claude alcanzó el presupuesto estimado de la invocación; revisa las reservas y las reglas de Cupos antes de continuar".into());
     }
-    let cuota = (d.config.recordar || modelo.is_some()).then(|| resultado.as_ref().ok().and_then(|s| senales::salida(s, super::super::lecciones::ahora()))).flatten();
+    let cuota = (!invocar_api && (d.config.recordar || modelo.is_some())).then(|| resultado.as_ref().ok().and_then(|s| senales::salida(s, super::super::lecciones::ahora()))).flatten();
     let fallo = modelo.is_some() && resultado.as_ref().is_ok_and(|s| s.exit_code != 0 && !crate::proveedor_real::es_error_auth_claude(&format!("{}\n{}", s.stdout, s.stderr)));
     let exito = resultado.as_ref().is_ok_and(|s| s.exit_code == 0);
     let agotada = cuota.is_some();

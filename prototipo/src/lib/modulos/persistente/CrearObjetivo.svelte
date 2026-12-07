@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { detectarRoles } from './detectarRoles';
   import FasesPrevistas from './FasesPrevistas.svelte';
   import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
   import { generarManifiestoPorDefecto as generarManifiesto, construirSolicitud as construirEntrada } from './crearModelo';
@@ -17,10 +18,10 @@
     type VistaPreviaObjetivo,
   } from '$lib/servicios/objetivos';
   import {
-    AGENTES,
     NOMBRE_AGENTE,
     crearConfigRolesPorDefecto,
     type Agente,
+    type AgenteRol,
     type ConfigRolesMision,
   } from '$lib/util/rolesAgentes';
 
@@ -75,9 +76,9 @@
   let cuentaAgy = $state('');
   let cuentaFase = $state('');
   const agentePrimario = $derived<Agente>(roles.implementador.agente);
-  const agenteReemplazo = $derived<Agente>(
-    AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',
-  );
+  let agentes = $state<Agente[]>([]);
+  let revisores = $state<AgenteRol[]>([]);
+  const agenteReemplazo = $derived(agentes.find(a => a !== agentePrimario) ?? agentePrimario);
 
   // Manifiestos S0 por defecto
   function generarManifiestoPorDefecto(agente: Agente, cfgRoles?: ConfigRolesMision) {
@@ -85,9 +86,26 @@
   }
 
   const rolesIniciales = crearConfigRolesPorDefecto();
-  let manifiestoJson = $state(generarManifiestoPorDefecto(rolesIniciales.implementador.agente, rolesIniciales));
+  const inicial = generarManifiestoPorDefecto(rolesIniciales.implementador.agente, rolesIniciales);
+  let manifiestoJson = $state(inicial);
   let incluirReemplazo = $state(false);
   let manifiestoReemplazoJson = $state(generarManifiestoPorDefecto('antigravity', rolesIniciales));
+
+  $effect(() => {
+    let vigente = true;
+    void detectarRoles().then(resultado => {
+      if (!vigente) return;
+      agentes = resultado.agentes;
+      revisores = resultado.revisores;
+      if (!resultado.roles) return;
+      roles = resultado.roles;
+      cuentaCodex = resultado.cuentas.codex ?? '';
+      cuentaClaude = resultado.cuentas.claude ?? '';
+      cuentaAgy = resultado.cuentas.agy ?? '';
+      if (manifiestoJson === inicial) manifiestoJson = generarManifiestoPorDefecto(roles.implementador.agente, roles);
+    }).catch(() => { if (vigente) error = 'No se pudieron consultar los agentes.'; });
+    return () => { vigente = false; };
+  });
 
   // Estados de carga y validación
   const EJEMPLO_PLAN_JSON = '[{ "id": "t1", "criterio": "...", "variantes": [...] }]';
@@ -387,17 +405,17 @@
 
           <div class="bloque-roles">
             <span class="etiqueta">Agentes, modelos y esfuerzo por rol:</span>
-            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={guardando || validando} />
+            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={guardando || validando || !agentes.length} opciones={agentes} {revisores} />
           </div>
 
-          <label class="casilla">
+          {#if agentes.length > 1}<label class="casilla">
             <input
               type="checkbox"
               bind:checked={incluirReemplazo}
               disabled={guardando || validando}
             />
             <span>Configurar variante de reemplazo ({NOMBRE_AGENTE[agenteReemplazo]})</span>
-          </label>
+          </label>{/if}
 
           <label class="campo">
             <span class="etiqueta">Manifiesto S0 ({NOMBRE_AGENTE[agentePrimario]}):</span>
@@ -452,7 +470,7 @@
         </section>
       {/if}
 
-      <FasesPrevistas prompt={criterio.trim() || titulo} repo={repoPath} agente={agentePrimario}
+      <FasesPrevistas prompt={criterio.trim() || titulo} repo={repoPath} agente={agentePrimario} proveedoresPermitidos={agentes} proyectoPlan={proyectoId}
         concurrenciaMaximaFases={concurrenciaFases} repartirCuentas={repartirCuentas} onCrear={guardar} />
       <div class="modal-pie">
         <button

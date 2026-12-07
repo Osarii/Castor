@@ -61,7 +61,11 @@ pub(super) fn textos_por_pasos(stdout: &str) -> Vec<String> {
 }
 
 /// Texto final de la respuesta: Claude envuelve en JSON; Codex y agy emiten eventos por línea.
-pub(super) fn texto_final(agente: &str, stdout: &str) -> String {
+pub(crate) fn texto_final(agente: &str, stdout: &str) -> String {
+    if agente == "gemini" {
+        return serde_json::from_str::<Value>(stdout).ok()
+            .and_then(|v| v["response"].as_str().map(str::to_owned)).unwrap_or_else(|| stdout.to_string());
+    }
     if agente == "claude" {
         return claude_final_text(stdout);
     }

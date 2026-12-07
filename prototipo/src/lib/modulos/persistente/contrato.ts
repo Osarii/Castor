@@ -228,6 +228,7 @@ export interface EvidenciaFase {
   before_capture_id?: string | null;
   after_capture_id?: string | null;
   extra?: {
+    audit_session_isolated?: boolean;
     arranque_fase?: string;
     comparacion_fase?: string;
     test_output?: string | null;

@@ -65,8 +65,10 @@ export function actividadCorrida(mision: string, desde: number): Promise<Respues
   return invoke<RespuestaActividadCorrida>('actividad_corrida', { mision, desde });
 }
 
-export function planificarFases(prompt: string, repo: string, agente: 'codex' | 'claude' | 'agy', cuenta: string, confirmado: boolean): Promise<FasePrevista[]> {
-  return invoke<FasePrevista[]>('planificar_fases', { prompt, repo, agente, cuenta, confirmado });
+export type AgentePlan = 'codex' | 'claude' | 'agy' | 'gemini' | 'personalizado' | 'ollama' | 'deepseek' | 'openrouter';
+
+export function planificarFases(prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string): Promise<FasePrevista[]> {
+  return invoke<FasePrevista[]>('planificar_fases', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
 }
 
 export interface RevisionFases {
@@ -78,8 +80,8 @@ export interface RevisionFases {
   cuentasReparto?: Record<string, string[]>;
 }
 
-export function mejorarPromptFases(prompt: string, repo: string, agente: 'codex' | 'claude' | 'agy', cuenta: string, confirmado: boolean): Promise<string> {
-  return invoke('mejorar_prompt_fases', { prompt, repo, agente, cuenta, confirmado });
+export function mejorarPromptFases(prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string): Promise<string> {
+  return invoke('mejorar_prompt_fases', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
 }
 
 /** Crea el objetivo por fases; `cuentasFases` (fase→cuenta) gana siempre sobre el reparto. */

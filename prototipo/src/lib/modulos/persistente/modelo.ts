@@ -1,5 +1,5 @@
 import type { ModoObjetivo, EstadoObjetivo, EstadoTarea, NuevoObjetivoInput, TareaObjetivo, ObjetivoPersistente } from './contrato';
-import { AGENTES, esAgenteValido, validarConfigModelo } from '$lib/util/rolesAgentes';
+import { AGENTES, esAgenteValido, esRevisorValido, validarConfigModelo } from '$lib/util/rolesAgentes';
 import { idCuentaCodexValido } from '$lib/util/cuentas';
 
 // -------------------------------------------------------------
@@ -116,16 +116,14 @@ export function validarManifiestoMision(manifiesto: unknown): { ok: boolean; err
     return { ok: false, error: 'assignments debe ser un arreglo con al menos una asignación' };
   }
 
-  const agentesImplementadores = new Set<string>();
   for (const a of m.assignments) {
     if (!a || typeof a !== 'object') {
       return { ok: false, error: 'Asignación inválida en manifiesto' };
     }
     const asign = a as Record<string, unknown>;
     if (!asign.agent || typeof asign.agent !== 'string' || !esAgenteValido(asign.agent)) {
-      return { ok: false, error: 'Agente inválido en asignación del manifiesto (usa claude, codex o antigravity)' };
+      return { ok: false, error: 'Agente inválido en asignación del manifiesto' };
     }
-    agentesImplementadores.add(asign.agent);
     if (!Array.isArray(asign.write_scope)) {
       return { ok: false, error: 'write_scope en asignación debe ser un arreglo' };
     }
@@ -135,17 +133,12 @@ export function validarManifiestoMision(manifiesto: unknown): { ok: boolean; err
     }
   }
 
-  if (m.supervisor !== undefined && m.supervisor !== null && !esAgenteValido(m.supervisor)) {
-    return { ok: false, error: `Supervisor no soportado '${String(m.supervisor)}' (usa claude, codex o antigravity)` };
+  if (m.supervisor !== undefined && m.supervisor !== null && !esRevisorValido(m.supervisor)) {
+    return { ok: false, error: `Supervisor no soportado '${String(m.supervisor)}'` };
   }
-  if (m.auditor !== undefined && m.auditor !== null && !esAgenteValido(m.auditor)) {
-    return { ok: false, error: `Auditor no soportado '${String(m.auditor)}' (usa claude, codex o antigravity)` };
+  if (m.auditor !== undefined && m.auditor !== null && !esRevisorValido(m.auditor)) {
+    return { ok: false, error: `Auditor no soportado '${String(m.auditor)}'` };
   }
-  const auditorEfectivo = typeof m.auditor === 'string' ? m.auditor : 'claude';
-  if (agentesImplementadores.has(auditorEfectivo)) {
-    return { ok: false, error: `El auditor '${auditorEfectivo}' también implementa; elige otro agente para auditar` };
-  }
-
   for (const [nombre, cfg] of [
     ['supervisor', m.supervisor_config],
     ['auditor', m.auditor_config],

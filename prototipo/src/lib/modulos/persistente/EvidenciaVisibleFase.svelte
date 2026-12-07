@@ -11,6 +11,7 @@
   ]);
 </script>
 
+{#if extra?.audit_session_isolated}<p>Auditoría con el mismo proveedor (sesión aislada)</p>{/if}
 {#if arranque && extra?.arranque_fase}
   <section aria-label="Resumen de arranque"><h4>Resumen de arranque</h4><p>{extra.arranque_fase}</p></section>
 {/if}

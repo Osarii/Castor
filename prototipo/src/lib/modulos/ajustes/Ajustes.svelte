@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ApiKeys from './ApiKeys.svelte';
+  import RegistroAgentes from './RegistroAgentes.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
@@ -129,7 +131,6 @@
                   <TarjetaMetrica etiqueta="Permiso del sistema" valor={permitidos === null ? null : permitidos ? 'Concedido' : 'Sin permiso'} />
                 {:else if activa.id === 'agentes'}
                   <TarjetaMetrica etiqueta="Fases simultáneas" valor={concurrencia} />
-                  <TarjetaMetrica etiqueta="Proveedores configurables" valor={3} />
                 {/if}
               {/snippet}
             {#if activa.id === 'cuenta'}
@@ -139,7 +140,10 @@
               <Accesibilidad />
             {:else if activa.id === 'voz'}
               <Voz />
+            {:else if activa.id === 'api_keys'}
+              <ApiKeys />
             {:else if activa.id === 'agentes'}
+              <RegistroAgentes />
               <Tarjeta><AjustePermisos /></Tarjeta>
               <Tarjeta>
                 <FilaAjuste titulo="Fases simultáneas" descripcion="De 1 a 4 fases en ejecución al mismo tiempo.">

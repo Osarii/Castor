@@ -69,7 +69,9 @@ fn estado_agente_con_bin(
     predeterminada: bool,
 ) -> EstadoCuenta {
     let (id, nombre) = bin_agente(proveedor);
-    let categoria = match proveedor {
+    let categoria = if bin.is_some() && crate::api_keys::usa_api(id) {
+        proveedores::SESION_ACTIVA
+    } else { match proveedor {
         Proveedor::Codex => proveedores::sesion_codex_en(bin, ruta),
         Proveedor::Claude => proveedores::sesion_con_entorno(
             id,
@@ -77,7 +79,7 @@ fn estado_agente_con_bin(
             Some(&entorno_comprobacion(proveedor, ruta, predeterminada)),
         ),
         Proveedor::Agy => proveedores::sesion_agy(bin),
-    };
+    }};
     let (sesion_iniciada, detalle) = match categoria {
         proveedores::SESION_ACTIVA => (true, "Sesión iniciada".into()),
         proveedores::SIN_SESION => (false, "Sin sesión iniciada".into()),

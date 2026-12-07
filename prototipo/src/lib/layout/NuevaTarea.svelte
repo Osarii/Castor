@@ -12,6 +12,8 @@
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
   import { open } from '@tauri-apps/plugin-dialog';
+  import { detectarRoles } from '$lib/modulos/persistente/detectarRoles';
+  import { NOMBRE_AGENTE } from '$lib/util/rolesAgentes';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import FasesPrevistas from '$lib/modulos/persistente/FasesPrevistas.svelte';
   import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
@@ -34,6 +36,23 @@
   let titulo = $state('');
   let permisos = $state(leerModoPredeterminado());
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
+  let deteccion = $state<'cargando' | 'lista' | 'vacia' | 'error'>('cargando');
+  let agentes = $state<ConfigRolesMision['implementador']['agente'][]>([]);
+  let revisores = $state<import('$lib/util/rolesAgentes').AgenteRol[]>([]);
+  function cargarAgentes() {
+    deteccion = 'cargando';
+    return detectarRoles().then(resultado => {
+      agentes = resultado.agentes;
+      revisores = resultado.revisores;
+      if (!resultado.roles) { deteccion = 'vacia'; return; }
+      roles = resultado.roles;
+      cuentaCodex = resultado.cuentas.codex ?? '';
+      cuentaClaude = resultado.cuentas.claude ?? '';
+      cuentaAgy = resultado.cuentas.agy ?? '';
+      deteccion = 'lista';
+    }).catch(() => { deteccion = 'error'; });
+  }
+  $effect(() => { if (abierto) void cargarAgentes(); });
   let cuentaCodex = $state('');
   let cuentaClaude = $state('');
   let cuentaAgy = $state('');
@@ -46,6 +65,7 @@
   let comando = $state('');
   let error = $state('');
   $effect(() => { if (abierto) permisos = leerModoPredeterminado(); });
+  const proyectoParaPlan = $derived(crearProyecto ? proyectoCreado : proyectos.lista.find(p => p.id === proyectoId));
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
 
@@ -187,8 +207,8 @@
         {:else if criterioInicial}{@render campoCriterio()}{/if}
         <details use:plegable><summary>Opciones avanzadas</summary>
           <div class="avanzado">
-            <p class="ayuda">Todo esto es opcional: si lo dejas como está, Codex implementa, Claude supervisa y audita, el agente parte del último commit y puede crear y modificar archivos en todo el proyecto. Se protegen Git, secretos, enlaces y rutas externas.</p>
-            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado} compacto />
+            <p class="ayuda">Quimera usa el último commit y el alcance del proyecto si dejas esos campos vacíos.</p>
+            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || deteccion !== 'lista'} opciones={agentes} {revisores} compacto />
             {#if !criterioInicial && !crearProyecto}{@render campoCriterio()}{/if}
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
             <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="Vacío: todo el proyecto. Para restringir: src/**, un patrón por línea" disabled={ocupado}></textarea></label>
@@ -199,8 +219,16 @@
         </details>
         {#if error}<p role="alert" class="error">{error}</p>{/if}
         {#if proyectoCreado && error}<p class="ayuda">El proyecto «{proyectoCreado.nombre}» quedó guardado. Puedes reintentar la creación de la tarea aquí.</p>{/if}
-        {#if repo.trim() && titulo.trim() && (!crearProyecto || criterio.trim())}
+        {#if deteccion === 'cargando'}<p role="status" class="ayuda">Detectando agentes…</p>
+        {:else if deteccion === 'lista'}
+          <p class="ayuda">{NOMBRE_AGENTE[roles.implementador.agente]} implementa · {NOMBRE_AGENTE[roles.supervisor.agente]} supervisa</p>
+          {#if roles.auditor.agente === roles.implementador.agente}<p class="ayuda">Auditoría con el mismo proveedor (sesión aislada)</p>{/if}
+        {:else}
+          <p role="status" class="ayuda">{deteccion === 'vacia' ? 'Inicia sesión en un agente para continuar.' : 'No se pudieron consultar los agentes.'} <button type="button" class="control-vista" onclick={cargarAgentes}>Reintentar</button></p>
+        {/if}
+        {#if deteccion === 'lista' && repo.trim() && titulo.trim() && (!crearProyecto || criterio.trim())}
           <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente}
+            proveedoresPermitidos={agentes} proyectoPlan={proyectoParaPlan?.trabajo_id ?? proyectoParaPlan?.id}
             concurrenciaMaximaFases={2} onCrear={crear} />
         {/if}
         <footer><button type="button" onclick={cerrar} disabled={ocupado}>Cancelar</button></footer>

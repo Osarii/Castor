@@ -107,9 +107,6 @@ pub fn crear_por_fases(
             }
             manifiesto.assignments[0].write_scope = alcance;
             if let Some(agente) = &fase.agente {
-                if agente == manifiesto.agente_auditor() {
-                    return Err(format!("Elige un auditor independiente del implementador de «{}».", fase.titulo));
-                }
                 if variante.agente != *agente {
                     variante.agente = agente.clone();
                     manifiesto.assignments[0].agent = agente.clone();

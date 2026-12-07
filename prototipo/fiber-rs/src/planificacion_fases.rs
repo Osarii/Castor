@@ -65,7 +65,7 @@ pub fn validar_detalle(fases: &[FasePrevista]) -> Result<(), String> {
         if let Some(comando) = &fase.comando_pruebas {
             crate::trusted_runner::validar_pruebas_planificador(comando)?;
         }
-        if fase.agente.as_deref().is_some_and(|a| !matches!(a, "codex" | "claude" | "antigravity")) {
+        if fase.agente.as_deref().is_some_and(|a| !crate::mission::MISSION_IMPLEMENTERS.contains(&a)) {
             return Err(format!("El implementador de «{}» no es válido.", fase.titulo));
         }
         if fase.area == "backend" && fase.archivos.iter().any(|p| area_archivo(p) == Some("frontend"))

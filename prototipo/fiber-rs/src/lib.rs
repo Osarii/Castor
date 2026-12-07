@@ -75,3 +75,9 @@ mod permisos_proceso;
 pub(crate) mod corrida_silencio;
 
 mod fase_silencio;
+
+pub mod api_cli;
+pub mod registro_agentes;
+pub mod api_costos;
+pub mod agente_personalizado;
+pub mod revision_api;

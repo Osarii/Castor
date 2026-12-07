@@ -62,7 +62,7 @@ fn validar_sesion(solicitud: &SolicitudAislada) -> Result<Option<&str>, String> 
     let valor = |clave| solicitud.env.iter().rev().find(|(k, _)| k == clave).map(|(_, v)| v.as_str());
     let token = valor(CLAUDE_OAUTH).filter(|v| !v.trim().is_empty());
     if let Some(dir) = valor("CLAUDE_CONFIG_DIR") {
-        if token.is_none() && !std::path::Path::new(dir).join(".credentials.json").is_file() {
+        if token.is_none() && valor("ANTHROPIC_API_KEY").is_none() && !std::path::Path::new(dir).join(".credentials.json").is_file() {
             return Err("CLAUDE_PRIVATE_SESSION_REQUIRED: genera un token con claude setup-token y guárdalo en la carpeta de la cuenta con scripts/guardar-token-claude.sh, o usa una sesión propia por archivo".into());
         }
     }

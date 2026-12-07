@@ -1,6 +1,7 @@
 //! Implementación real de `ProveedorMision` sobre `ConfigAgentes` y `Aislamiento`.
 //! Nunca devuelve `PASS` ni `VERIFIED` por defecto: cualquier error o salida inválida falla cerrado.
 
+pub(crate) use salida::texto_final;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
@@ -414,7 +415,7 @@ fn instantanea_archivos(repo: &Path) -> Result<BTreeMap<String, Vec<u8>>, String
 }
 
 mod salida;
-use salida::{extraer_json, textos_jsonl, texto_final};
+use salida::{extraer_json, textos_jsonl};
 
 impl ProveedorMision for ProveedorMisionReal {
     fn preparar_plantilla(&self, archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
@@ -541,9 +542,6 @@ impl ProveedorMision for ProveedorMisionReal {
         );
         crate::contratos::exigir_bien(&hallazgos)?;
         let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones) + &self.especificacion_fase(), &self.turno) + &informacion;
-        if asignacion.agent == self.auditor {
-            return Err(format!("AUDITOR_NOT_INDEPENDENT: el auditor '{}' no puede implementar", self.auditor));
-        }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
         let mcp = crate::contratos::motor::con_contexto(
             self.contexto_modulos.clone(),

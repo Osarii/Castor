@@ -1,21 +1,24 @@
 use super::*;
+use crate::registro_agentes::{self, AgenteCli};
 
 impl ProveedorMisionReal {
     pub(super) fn ejecutar_agente(&self, sol: &mut SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
         let data = super::super::cerebro::datos().or_else(|| self.registro_actividad.as_ref().map(|(d, _)| d.join("cerebro")));
         crate::cerebro::cupos::ejecutar(data.as_deref(), &self.config, agente, rol, sol, |sol| {
             let inicio = self.iniciar_invocacion(agente, rol);
-            let salida = if rol == "redactor" { self.ejecutar_con_autenticacion(sol, agente, &|_| {}) }
-                else { self.ejecutar_sin_control(sol, agente, rol) };
+            let mut informe = crate::api_cli::Informe::default();
+            let salida = if rol == "redactor" { self.ejecutar_con_autenticacion(sol, agente, &|_| {}, &mut informe) }
+                else { self.ejecutar_sin_control(sol, agente, rol, &mut informe) };
             match &salida {
-                Ok(s) => self.registrar_recibo(agente, rol, sol, s.exit_code, inicio, &s.stdout),
-                Err(_) => self.registrar_recibo(agente, rol, sol, -1, inicio, ""),
+                Ok(s) => self.registrar_recibo(agente, rol, sol, s.exit_code, inicio, &s.stdout, informe.costo),
+                Err(_) => self.registrar_recibo(agente, rol, sol, -1, inicio, "", informe.costo),
             }
+            if let Some(motivo) = informe.detener { return Err(motivo.into()); }
             salida
         })
     }
 
-    fn ejecutar_sin_control(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
+    fn ejecutar_sin_control(&self, sol: &SolicitudAislada, agente: &str, rol: &str, informe: &mut crate::api_cli::Informe) -> Result<crate::isolation::SalidaAislada, String> {
         let emitir = |tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, en_curso: bool| {
             let Some((data, mision)) = &self.registro_actividad else { return; };
             let paso = crate::actividad_corrida::PasoActividad {
@@ -70,7 +73,7 @@ impl ProveedorMisionReal {
             }
             let salida = self.ejecutar_con_autenticacion(sol, agente, &|linea| {
                 if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
-            });
+            }, informe);
             let _ = fin.send(());
             salida
         });
@@ -81,9 +84,24 @@ impl ProveedorMisionReal {
         salida
     }
 
-    fn ejecutar_con_autenticacion(&self, sol: &SolicitudAislada, agente: &str, emitir: &(dyn Fn(&str) + Send + Sync)) -> Result<crate::isolation::SalidaAislada, String> {
+    fn ejecutar_con_autenticacion(&self, sol: &SolicitudAislada, agente: &str, emitir: &(dyn Fn(&str) + Send + Sync), informe: &mut crate::api_cli::Informe) -> Result<crate::isolation::SalidaAislada, String> {
+        if agente == "personalizado" {
+            let mut salida = self.aislamiento.ejecutar_cancelable(sol, &self.cancelado)?;
+            if salida.exit_code == 0 { salida.stdout = crate::agente_personalizado::extraer(sol.env.iter().find(|(k, _)| k == "QUIMERA_SALIDA_JSON").map(|(_, v)| v.as_str()), &salida.stdout)?; }
+            return Ok(salida);
+        }
+        let registro = self.contexto_modulos.as_ref().and_then(|c| Some(crate::api_cli::Registro {
+                datos: c.datos_dir.as_deref()?,
+                proyecto: c.proyecto_id.as_deref()?,
+                informe,
+            }));
         if !matches!(agente, "agy" | "antigravity") {
-            return self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea));
+            if crate::revision_api::admite(agente) {
+                return crate::revision_api::ejecutar(sol, agente, registro, &self.cancelado);
+            }
+            return crate::api_cli::ejecutar(sol, agente, registro, |sol, emitir| {
+                self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea))
+            }, emitir);
         }
         let aborto = AtomicBool::new(self.cancelado.load(Ordering::SeqCst));
         let autenticacion = AtomicBool::new(false);
@@ -135,7 +153,7 @@ impl ProveedorMisionReal {
         Ok(())
     }
 
-    pub(super) fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str) {
+    pub(super) fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str, costo_api: Option<crate::api_costos::CostoApi>) {
         let exe = Path::new(&sol.programa)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
@@ -154,8 +172,9 @@ impl ProveedorMisionReal {
                 termination: "CONFIRMED".into(),
                 start_ms: Some(start_ms),
                 end_ms: Some(fin),
-                uso: crate::provider_usage::parsear_uso_proveedor(agent, stdout),
+                uso: registro_agentes::agente(agent).and_then(|a| a.uso(stdout)),
                 modelo,
+                costo_api,
                 fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
             });
         }

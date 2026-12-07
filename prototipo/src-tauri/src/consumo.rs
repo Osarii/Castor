@@ -419,7 +419,7 @@ mod tests {
         let mut recibos = vec![fiber_rs::evidence::ReciboInvocacion {
             agent: "codex".into(), role: "implementer".into(), executable: "codex".into(),
             exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None,
-            uso: None, modelo: None, fecha_ms: None,
+            uso: None, modelo: None, costo_api: None, fecha_ms: None,
         }];
         let conteos = completar_desde_actividad(&dir, &id, 1, &mut recibos);
         assert_eq!(conteos.get("codex"), Some(&1));

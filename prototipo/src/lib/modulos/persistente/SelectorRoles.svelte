@@ -6,10 +6,11 @@
     ETIQUETA_ESFUERZO,
     MODELOS_SUGERIDOS,
     NOMBRE_AGENTE,
-    auditorIndependiente,
     crearConfigRolesPorDefecto,
     validarNombreModelo,
+    esAgenteValido,
     type Agente,
+    type AgenteRol,
     type ConfigRolesMision,
     type Esfuerzo,
   } from '$lib/util/rolesAgentes';
@@ -19,7 +20,7 @@
   const METADATOS_ROL: ReadonlyArray<{ clave: ClaveRol; titulo: string; ayuda: string }> = [
     { clave: 'supervisor', titulo: 'Supervisor', ayuda: 'Planifica y revisa el plan antes de escribir.' },
     { clave: 'implementador', titulo: 'Implementador', ayuda: 'Edita los archivos dentro del alcance.' },
-    { clave: 'auditor', titulo: 'Auditor', ayuda: 'Verifica pruebas y cambios (siempre distinto al implementador).' },
+    { clave: 'auditor', titulo: 'Auditor', ayuda: 'Verifica las pruebas y el snapshot en una sesión aislada.' },
   ];
 
   const VALOR_OTRO = '__otro__';
@@ -31,6 +32,8 @@
     cuentaAgy = $bindable(''),
     deshabilitado = false,
     compacto = false,
+    revisores = [],
+    opciones = AGENTES.filter(a => a !== 'personalizado' && a !== 'gemini'),
   }: {
     roles?: ConfigRolesMision;
     cuentaCodex?: string;
@@ -38,6 +41,8 @@
     cuentaAgy?: string;
     deshabilitado?: boolean;
     compacto?: boolean;
+    opciones?: readonly Agente[];
+    revisores?: readonly AgenteRol[];
   } = $props();
 
   let modoPersonalizado = $state<Record<ClaveRol, boolean>>({
@@ -46,14 +51,7 @@
     auditor: false,
   });
 
-  function opcionesAgente(clave: ClaveRol): readonly Agente[] {
-    if (clave === 'auditor') {
-      return AGENTES.filter((a) => a !== roles.implementador.agente);
-    }
-    return AGENTES;
-  }
-
-  function esPreset(agente: Agente, modelo: string): boolean {
+  function esPreset(agente: AgenteRol, modelo: string): boolean {
     return MODELOS_SUGERIDOS[agente].some((m) => m.valor === modelo);
   }
 
@@ -64,7 +62,8 @@
     return esPreset(rol.agente, rol.modelo) ? rol.modelo : VALOR_OTRO;
   }
 
-  function cambiarAgente(clave: ClaveRol, nuevo: Agente) {
+  function cambiarAgente(clave: ClaveRol, nuevo: AgenteRol) {
+    if (clave === 'implementador' && !esAgenteValido(nuevo)) return;
     const anterior = roles[clave].agente;
     const modeloActual = roles[clave].modelo;
     const mantenerModelo = anterior === nuevo || (modoPersonalizado[clave] && !esPreset(anterior, modeloActual));
@@ -77,12 +76,12 @@
       },
     };
     if (!mantenerModelo) {
-      modoPersonalizado[clave] = false;
+      modoPersonalizado[clave] = !esAgenteValido(nuevo);
     }
-    if (clave === 'implementador') {
-      const aud = auditorIndependiente(nuevo, siguiente.auditor.agente);
-      if (aud !== siguiente.auditor.agente) {
-        siguiente.auditor = { ...siguiente.auditor, agente: aud, modelo: '' };
+    if (clave === 'implementador' && siguiente.auditor.agente === nuevo) {
+      const alterno = opciones.find(a => a !== nuevo);
+      if (alterno) {
+        siguiente.auditor = { agente: alterno, modelo: '', esfuerzo: '' };
         modoPersonalizado.auditor = false;
       }
     }
@@ -119,12 +118,15 @@
     const limpio = roles[clave].modelo.trim();
     if (!limpio) return null;
     if (!validarNombreModelo(limpio)) {
-      return 'Usa letras, números o . _ : - (sin guion al inicio, máx. 64).';
+      return 'Usa letras, números o . _ : / - (sin guion al inicio, máx. 64).';
     }
     return null;
   }
 </script>
 
+{#if roles.auditor.agente === roles.implementador.agente}
+  <p class="rol-ayuda">Auditoría con el mismo proveedor (sesión aislada)</p>
+{/if}
 <div class="selector-roles" class:compacto role="group" aria-label="Configuración de agentes por rol">
   {#each METADATOS_ROL as meta (meta.clave)}
     {@const rol = roles[meta.clave]}
@@ -144,9 +146,9 @@
           <select
             aria-label={`Agente para ${meta.titulo.toLowerCase()}`}
             value={rol.agente}
-            onchange={(e) => cambiarAgente(meta.clave, e.currentTarget.value as Agente)}
+            onchange={(e) => cambiarAgente(meta.clave, e.currentTarget.value as AgenteRol)}
           >
-            {#each opcionesAgente(meta.clave) as ag (ag)}
+            {#each (meta.clave === 'implementador' ? opciones : [...opciones, ...revisores]) as ag (ag)}
               <option value={ag}>{NOMBRE_AGENTE[ag]}</option>
             {/each}
           </select>
@@ -167,6 +169,7 @@
           </select>
         </label>
 
+        {#if rol.agente === 'codex' || rol.agente === 'claude' || rol.agente === 'antigravity'}
         <label class="rol-campo">
           <span class="rol-lbl">Esfuerzo</span>
           <select
@@ -180,6 +183,7 @@
             {/each}
           </select>
         </label>
+        {/if}
       </div>
 
       {#if selModelo === VALOR_OTRO}
@@ -190,7 +194,7 @@
             class="mono"
             maxlength="64"
             autocomplete="off"
-            placeholder="ej: claude-sonnet-4-6"
+            placeholder="Identificador del proveedor"
             value={rol.modelo}
             aria-invalid={Boolean(errMod)}
             oninput={(e) => cambiarModeloPersonalizado(meta.clave, e.currentTarget.value)}

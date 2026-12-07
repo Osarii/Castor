@@ -22,7 +22,7 @@
   const seccionVisible = getContext<(() => boolean) | undefined>('quimera:seccion-visible');
   const actual = $derived(terminalesUI.solicitudes.find(s => s.clave === id));
   let proyectoId = $state('');
-  let proveedor = $state<'' | ProveedorTerminal>('');
+  let proveedor = $state<'' | Exclude<ProveedorTerminal, 'personalizado'>>('');
   let cuenta = $state('');
   let cuentas = $state<CuentaCodex[]>([]);
   let cargando = $state(false);

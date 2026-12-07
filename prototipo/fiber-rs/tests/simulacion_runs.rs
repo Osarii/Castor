@@ -171,7 +171,7 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
         Escenario::PruebasFallan => ("FAILED","TESTS_REQUIRED_FOR_PASS"), Escenario::Cancelacion => ("FAILED","IMPLEMENTER_FAILED"),
         Escenario::ScopeDirectorioRepair => ("VERIFIED","AUDITOR_PASS"), Escenario::DiffEnormePass | Escenario::LockfileEnorme => ("VERIFIED","AUDITOR_PASS"),
         Escenario::DiffSinPresupuesto => ("AUDIT_INCOMPLETE","AUDIT_INCOMPLETE"),
-        Escenario::AuditorImplementador => ("FAILED","MANIFEST_INVALID"),
+        Escenario::AuditorImplementador => ("VERIFIED","AUDITOR_PASS"),
     };
     if (r.status.as_str(),r.reason.as_str()) != esperado { return Err(format!("esperado {:?}, observado {}:{} ({:?})",esperado,r.status,r.reason,r.error)); }
     if e == Escenario::SinCambios && (r.audit_verdict.is_some() || !r.error.as_deref().unwrap_or_default().contains("terminó sin modificar archivos")) {

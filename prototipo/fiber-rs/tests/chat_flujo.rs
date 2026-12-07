@@ -28,7 +28,7 @@ impl EjecutorMision for Guion {
             termination: "CONFIRMED".into(),
             start_ms: Some(0),
             end_ms: Some(10),
-            uso: None, modelo: None, fecha_ms: None,
+            uso: None, modelo: None, costo_api: None, fecha_ms: None,
         };
         Ok(EvidenciaCorrida {
             file_diffs: vec![], before_capture_id: None, after_capture_id: None,

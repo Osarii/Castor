@@ -5,6 +5,7 @@
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { authFde } from '$lib/estado/authEscritorio.svelte';
   import ControlDictado from '$lib/ui/voz/ControlDictado.svelte';
+  import { detectarRoles } from '$lib/modulos/persistente/detectarRoles';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import { aplicarRolesAManifiesto, crearConfigRolesPorDefecto } from '$lib/util/rolesAgentes';
   import FasesPrevistas from '$lib/modulos/persistente/FasesPrevistas.svelte';
@@ -39,6 +40,21 @@
   let solicitudId = crypto.randomUUID();
   let roles = $state(crearConfigRolesPorDefecto());
   let cuentaCodex = $state(''), cuentaClaude = $state(''), cuentaAgy = $state('');
+  let agentes = $state<typeof roles.implementador.agente[]>([]);
+  let revisores = $state<import('$lib/util/rolesAgentes').AgenteRol[]>([]);
+  function cargarAgentes() {
+    void detectarRoles().then(resultado => {
+      if (!vigente) return;
+      agentes = resultado.agentes;
+      revisores = resultado.revisores;
+      if (!resultado.roles) return;
+      roles = resultado.roles;
+      cuentaCodex = resultado.cuentas.codex ?? '';
+      cuentaClaude = resultado.cuentas.claude ?? '';
+      cuentaAgy = resultado.cuentas.agy ?? '';
+    }).catch(() => { if (vigente) error = 'No se pudieron consultar los agentes.'; });
+  }
+  $effect(cargarAgentes);
   const id = $props.id();
   const numero = new Intl.NumberFormat('es-CR');
   const grupos = $derived(agruparTareas(tareasVisibles()));
@@ -198,9 +214,10 @@
     <Tarjeta>
       <details use:plegable>
         <summary>Roles y cuentas de ejecución</summary>
-        <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado} compacto />
+        <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || !agentes.length} opciones={agentes} {revisores} compacto />
       </details>
-      <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente} concurrenciaMaximaFases={2} onCrear={guardar} />
+      <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente} proveedoresPermitidos={agentes} proyectoPlan={proyectos.lista.find(p => p.id === proyecto)?.trabajo_id ?? proyecto}
+        concurrenciaMaximaFases={2} onCrear={guardar} />
     </Tarjeta>
   {/if}
 

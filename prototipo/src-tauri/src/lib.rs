@@ -21,6 +21,8 @@ mod coordinador_alcance;
 mod asistente_acciones;
 mod asistente_proceso;
 mod cuentas_codex;
+mod api_keys;
+mod planificador_api;
 mod consumo;
 mod cuotas;
 mod config_agentes;
@@ -91,6 +93,12 @@ pub fn run() {
             objetivos::iniciar_recuperacion(data_dir);
             app.manage(despertar::iniciar(app.handle().clone())?);
             llavero::configurar(app.handle());
+            api_keys::conectar();
+            fiber_rs::revision_api::conectar(
+                |agente| fiber_rs::revision_api::admite(agente) && api_keys::llave_planificador(agente).is_ok(),
+                planificador_api::revisar,
+            );
+            fiber_rs::agente_personalizado::conectar(&rutas_datos::directorio_datos_o_temporal(app.handle()));
             quimera::servidor::iniciar(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
             Ok(())
@@ -101,6 +109,17 @@ pub fn run() {
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+            api_keys::agentes_registro,
+            planificador_api::modelos_planificador_api,
+            api_keys::agente_personalizado_leer,
+            api_keys::agente_personalizado_guardar,
+            api_keys::api_costos_guardar,
+            api_keys::api_costos_config,
+            api_keys::api_keys_listar,
+            api_keys::api_key_guardar,
+            api_keys::api_key_probar,
+            api_keys::api_key_modo,
+            api_keys::api_key_eliminar,
             terminal::terminal_abrir,
             terminal::terminal_escribir,
             terminal::terminal_redimensionar,

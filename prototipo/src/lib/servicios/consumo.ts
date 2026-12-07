@@ -3,7 +3,7 @@ import { recibosParaConteo } from './atribucionConsumoModelo';
 export type Metrica = 'entrada' | 'salida' | 'cache_lectura' | 'cache_escritura';
 export const METRICAS: Metrica[] = ['entrada', 'salida', 'cache_lectura', 'cache_escritura'];
 export type Uso = Partial<Record<Metrica, number>> | null;
-export interface Recibo { agent: string; role: string; uso?: Uso; modelo?: string | null; fecha_ms?: number | null; exit_code?: number }
+export interface Recibo { agent: string; role: string; uso?: Uso; modelo?: string | null; fecha_ms?: number | null; costo_api?: { usd: number | null; fecha_tarifa: string | null }; exit_code?: number }
 export interface FilaConsumo {
   run_id: string; objetivo_id: string | null; objetivo_titulo: string | null;
   fase: string | null; fecha: number | null; en_curso: boolean; recibos: Recibo[]; invocaciones?: number;
@@ -103,6 +103,11 @@ export function agrupar(filas: FilaConsumo[], tipo: 'proveedor' | 'modelo' | 'di
 export function costoEstimado(recibos: Recibo[], precios: Precios = {}): { valor: number; parcial: boolean; disponible: boolean } {
   let valor = 0, parcial = false, disponible = false;
   for (const recibo of recibos) {
+    if (recibo.costo_api?.usd != null) {
+      valor += recibo.costo_api.usd;
+      disponible = true;
+      continue;
+    }
     const tarifa = tarifaModelo(recibo.modelo, recibo.fecha_ms, recibo.uso, precios);
     if (!recibo.uso || !tarifa) { parcial = true; continue; }
     for (const metrica of METRICAS) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CostosApi from './CostosApi.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
@@ -183,6 +184,7 @@
         </p></ComoFunciona>
       {:else if listado.ilegibles}<p class="nota">{listado.ilegibles.toLocaleString('es-CR')} archivos de evidencia no se pudieron leer.</p>{/if}
 
+      <CostosApi />
       <Tarjeta titulo="Desglose y precios">
       {#if resumen.modelos.length}<details use:plegable><summary>Por modelo</summary>
         {#each resumen.modelos as grupo (grupo.clave)}<div class="fila"><strong>{grupo.nombre}</strong><span>{grupo.total.invocaciones.toLocaleString('es-CR')} llamadas</span>{#if grupo.tokens != null}<span title={`${grupo.tokens.toLocaleString('es-CR')} tokens`}>{abreviarTokens(grupo.tokens)} tokens</span>{/if}{#if grupo.costo.disponible}<span>{moneda.format(grupo.costo.valor)}</span>{/if}<p>{detalle(grupo.total)}</p></div>{/each}

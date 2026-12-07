@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
   import { plegable } from '$lib/ui/transicion';
   import { aparecer, relleno } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
@@ -13,6 +14,7 @@
     mejorarPromptFases,
     type RevisionFases,
     type FasePrevista,
+    type AgentePlan,
   } from '$lib/servicios/vistaFases';
 
   let {
@@ -23,6 +25,8 @@
     concurrenciaMaximaFases = 1,
     repartirCuentas = false,
     cuentasFases = $bindable({}),
+    proveedoresPermitidos,
+    proyectoPlan,
   }: {
     prompt: string;
     repo?: string;
@@ -33,15 +37,58 @@
     repartirCuentas?: boolean;
     /** Cuenta explícita por id de fase; ausente = automática. */
     cuentasFases?: Record<string, string>;
+    proveedoresPermitidos?: readonly string[];
+    proyectoPlan?: string;
   } = $props();
 
   const proveedor = $derived(proveedorDeAgente(agente));
-  let proveedorPlan = $state<'codex' | 'claude' | 'agy'>('codex');
-  $effect(() => { if (proveedor) proveedorPlan = proveedor; });
+  let proveedorPlan = $state<AgentePlan>('codex');
+  const directos = { ollama: 'Ollama (local)', deepseek: 'DeepSeek API', openrouter: 'OpenRouter API' };
+  const esDirecto = $derived(Object.hasOwn(directos, proveedorPlan));
+  const proveedorCuenta = $derived(proveedorDeAgente(proveedorPlan));
+  $effect(() => {
+    if (agente === 'gemini' || agente === 'personalizado') proveedorPlan = agente;
+    else if (proveedor) proveedorPlan = proveedor;
+  });
   let todasCuentas = $state<Partial<CuentasPorProveedor>>({});
   let errorCuentas = $state('');
   let cargandoCuentas = $state(false);
-  const elegiblesPlan = $derived(cuentasElegibles(proveedorPlan, todasCuentas));
+  const elegiblesPlan = $derived(proveedorCuenta ? cuentasElegibles(proveedorCuenta, todasCuentas) : []);
+  const opcionesPlan = $derived([
+    ...Object.entries(NOMBRE_PROVEEDOR).filter(([id]) => !proveedoresPermitidos || proveedoresPermitidos.some(a => proveedorDeAgente(a) === id)),
+    ...(agente === 'gemini' || proveedoresPermitidos?.includes('gemini') ? [['gemini', 'Gemini CLI']] : []),
+    ...(agente === 'personalizado' || proveedoresPermitidos?.includes('personalizado') ? [['personalizado', 'Agente personalizado']] : []),
+    ...Object.entries(directos),
+  ]);
+  let modelos = $state<string[]>([]);
+  let modeloPlan = $state('');
+  let errorModelos = $state('');
+  let cargandoModelos = $state(false);
+
+  async function cargarModelos(id: AgentePlan) {
+    cargandoModelos = true; errorModelos = '';
+    try {
+      const lista = await invoke<string[]>('modelos_planificador_api', { agente: id });
+      if (proveedorPlan === id) { modelos = lista; modeloPlan = lista.length === 1 ? lista[0] : ''; }
+    } catch (e) {
+      if (proveedorPlan === id) errorModelos = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (proveedorPlan === id) cargandoModelos = false;
+    }
+  }
+
+  $effect(() => {
+    const id = proveedorPlan;
+    modelos = []; modeloPlan = ''; errorModelos = ''; cargandoModelos = false;
+    if (esDirecto) void cargarModelos(id);
+  });
+  $effect(() => {
+    if (!proveedoresPermitidos || cuentaPlanificacion) return;
+    const cuenta = elegiblesPlan.find(c => c.elegida && c.sesion_iniciada)
+      ?? elegiblesPlan.find(c => c.sesion_iniciada)
+      ?? elegiblesPlan.find(c => c.estado_sesion === 'no_comprobable');
+    if (cuenta) cuentaPlanificacion = cuenta.id;
+  });
 
   async function cargarCuentas(p: 'codex' | 'claude' | 'agy') {
     errorCuentas = '';
@@ -58,9 +105,10 @@
     }
   }
   $effect(() => { if (proveedor && !todasCuentas[proveedor]) void cargarCuentas(proveedor); });
-  $effect(() => { if (proveedorPlan !== proveedor && !todasCuentas[proveedorPlan]) void cargarCuentas(proveedorPlan); });
+  $effect(() => { if (proveedorCuenta && proveedorCuenta !== proveedor && !todasCuentas[proveedorCuenta]) void cargarCuentas(proveedorCuenta); });
 
   let cuentaPlanificacion = $state('');
+  const cuentaConsulta = $derived(proveedorCuenta ? cuentaPlanificacion : 'predeterminada');
   let confirmado = $state(false);
   $effect(() => { proveedorPlan; cuentaPlanificacion = ''; confirmado = false; });
   let original = $state('');
@@ -84,7 +132,7 @@
   }
 
   async function detallar(mejorar: boolean) {
-    if (cargando || !cuentaPlanificacion || !confirmado) return;
+    if (cargando || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)) return;
     const texto = (mejorar ? prompt : aceptado).trim();
     const ruta = repo.trim();
     const agenteConsultado = proveedorPlan;
@@ -94,12 +142,12 @@
     error = null;
     try {
       if (mejorar) {
-        const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaPlanificacion, confirmado);
+        const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan);
         if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado) {
           original = texto; aceptado = propuesta; planificado = ''; fases = [];
         }
       } else {
-        const resultado = await planificarFases(texto, ruta, agenteConsultado, cuentaPlanificacion, confirmado);
+        const resultado = await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan);
         if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado) {
           fases = explicitarDependencias(resultado); planificado = texto;
         }
@@ -150,23 +198,32 @@
   <div class="pedidos">
     <label>Agente para planificar
       <select bind:value={proveedorPlan} disabled={cargando || creando}>
-        {#each Object.entries(NOMBRE_PROVEEDOR) as [id, nombre] (id)}<option value={id}>{nombre}</option>{/each}
+        {#each opcionesPlan as [id, nombre] (id)}<option value={id}>{nombre}</option>{/each}
       </select>
     </label>
-    <label>Cuenta para planificar
+    {#if proveedorCuenta}<label>Cuenta para planificar
       <select bind:value={cuentaPlanificacion} disabled={cargando || creando || cargandoCuentas} onchange={() => (confirmado = false)}>
-        <option value="">Elige una cuenta de {NOMBRE_PROVEEDOR[proveedorPlan]}</option>
+        <option value="">Elige una cuenta de {NOMBRE_PROVEEDOR[proveedorCuenta]}</option>
         {#each elegiblesPlan as cuenta (cuenta.id)}<option value={cuenta.id}>{cuenta.nombre}</option>{/each}
       </select>
     </label>
+    {:else if esDirecto}
+      <label>Modelo para planificar
+        <select bind:value={modeloPlan} disabled={cargandoModelos || cargando || creando} onchange={() => (confirmado = false)}>
+          <option value="">{cargandoModelos ? 'Consultando modelos…' : 'Selecciona un modelo'}</option>
+          {#each modelos as modelo (modelo)}<option value={modelo}>{modelo}</option>{/each}
+        </select>
+      </label>
+    {/if}
   </div>
-  <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con esta cuenta. Consume cuota.</label>
+  {#if errorModelos}<p role="alert" class="fp-error">{errorModelos} <button type="button" class="control-vista" onclick={() => cargarModelos(proveedorPlan)}>Reintentar</button></p>{/if}
+  <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con el agente seleccionado. {proveedorPlan === 'ollama' ? 'Se ejecuta localmente.' : 'Puede consumir cuota o generar costo.'}</label>
   {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
   {#if !original}
     {#if !repo.trim()}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
     <button type="button" class="control-vista primaria-vista" use:relleno
-      disabled={cargando || !repo.trim() || !prompt.trim() || !cuentaPlanificacion || !confirmado}
+      disabled={cargando || !repo.trim() || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
       onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
   {:else}
     <div class="pedidos" use:entrar>

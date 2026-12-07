@@ -62,6 +62,7 @@ fn modo_escritura(sol: &SolicitudAislada, cfg: &ConfigAgentes) -> bool {
 struct Falso {
     cfg: ConfigAgentes,
     auditoria_invalida: bool,
+    rechazar: bool,
     vistos: Mutex<Vec<(String, String)>>,
 }
 
@@ -84,7 +85,9 @@ impl Aislamiento for Falso {
             }
             "auditor" => {
                 if !modo_lectura(sol, &self.cfg) { return Err(format!("{agente} audita sin solo lectura")); }
-                let texto = if self.auditoria_invalida { "Todo bien, aprobado." } else { r#"{"verdict":"PASS","findings":[],"reviewed_files":["src/a.js"]}"# };
+                let texto = if self.auditoria_invalida { "Todo bien, aprobado." } else if self.rechazar {
+                    r#"{"verdict":"BLOCK","findings":[{"file":"src/a.js","message":"Cambio rechazado","severity":"high"}]}"#
+                } else { r#"{"verdict":"PASS","findings":[],"reviewed_files":["src/a.js"]}"# };
                 ok(emitir(agente, texto))
             }
             _ => {
@@ -136,7 +139,7 @@ fn manifiesto(base: &str, sup: &str, imp: &str, aud: &str) -> ManifiestoMision {
 fn correr(sup: &str, imp: &str, aud: &str, auditoria_invalida: bool) -> (String, Vec<(String, String)>) {
     let (cfg, sha, dir) = preparar();
     let m = manifiesto(&sha, sup, imp, aud);
-    let falso = Arc::new(Falso { cfg: cfg.clone(), auditoria_invalida, vistos: Mutex::new(vec![]) });
+    let falso = Arc::new(Falso { cfg: cfg.clone(), auditoria_invalida, rechazar: false, vistos: Mutex::new(vec![]) });
     let proveedor = ProveedorMisionReal::nuevo(cfg, falso.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
         .con_contexto_auditoria(sha, m.authorized_files.clone())
         .con_auditor(m.agente_auditor());
@@ -165,16 +168,25 @@ fn cualquier_agente_en_cualquier_rol_con_auditor_independiente() {
 }
 
 #[test]
-fn el_auditor_no_puede_ser_el_implementador() {
+fn una_ia_llega_a_verified_solo_si_la_auditoria_aislada_aprueba() {
+    use fiber_rs::{agents::EjecutorAgentes, runner::EjecutorMision};
+
     for agente in AGENTES {
-        let (cfg, sha, dir) = preparar();
-        let m = manifiesto(&sha, "claude", agente, agente);
-        let e = validar_manifiesto(&m).unwrap_err();
-        assert!(e.starts_with("AUDITOR_NOT_INDEPENDENT"), "{e}");
-        let _ = (cfg, fs::remove_dir_all(dir));
-        let (estado, vistos) = correr("claude", agente, agente, false);
-        assert!(estado.starts_with("FAILED"), "{estado}");
-        assert!(vistos.is_empty(), "no debe invocar a nadie: {vistos:?}");
+        for rechazar in [false, true] {
+            let (cfg, sha, dir) = preparar();
+            let mut m = manifiesto(&sha, agente, agente, agente);
+            m.project.repo = dir.to_string_lossy().into_owned();
+            validar_manifiesto(&m).unwrap();
+            let falso = Arc::new(Falso { cfg: cfg.clone(), auditoria_invalida: false, rechazar, vistos: Mutex::new(vec![]) });
+            let ej = EjecutorAgentes::nuevo(cfg, m, vec!["fake-test".into()], false, falso.clone());
+            let ev = ej.ejecutar("una-ia", "p", "", &Arc::new(AtomicBool::new(false))).unwrap();
+            assert_eq!(ev.status == "VERIFIED", !rechazar, "{agente}: {:?}", ev.error);
+            assert_eq!(ev.audit_verdict.as_deref(), Some(if rechazar { "BLOCK" } else { "PASS" }));
+            assert_eq!(ev.extra["audit_session_isolated"], true);
+            assert!(ev.extra["audit_snapshot"].is_object());
+            assert_eq!(falso.vistos.lock().unwrap().len(), 3);
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 }
 
@@ -205,4 +217,43 @@ fn agente_no_soportado_o_no_instalado_falla_cerrado() {
     instalado.codex_bin = dir.join("src/a.js").to_string_lossy().into_owned();
     verificar_agentes_instalados(&instalado, &["codex".into()]).unwrap();
     let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn el_tope_de_api_detiene_el_cierre_y_conserva_el_recibo() {
+    use fiber_rs::{agents::EjecutorAgentes, api_costos::{self, Configuracion, Tarifa}, mission::ConfigModelo,
+        provider_usage::UsoProveedor, runner::EjecutorMision};
+    use std::collections::BTreeMap;
+
+    let (cfg, sha, dir) = preparar();
+    let data = std::env::temp_dir().join(format!("fiber-costos-{}", Uuid::new_v4()));
+    api_costos::guardar(&data, &Configuracion {
+        topes: BTreeMap::from([("p".into(), 1.0)]),
+        tarifas: BTreeMap::from([("modelo".into(), Tarifa {
+            fecha: "2025-01-01".into(), entrada: 1.0, salida: 1.0,
+            cache_lectura: None, cache_escritura: None,
+        })]),
+    }).unwrap();
+    let llamadas = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let contador = llamadas.clone();
+    fiber_rs::revision_api::conectar(|a| a == "deepseek", move |agente, modelo, prompt| {
+        assert_eq!((agente, modelo), ("deepseek", "modelo"));
+        assert!(prompt.contains("Audita ciclo"));
+        contador.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok((r#"{"verdict":"PASS","reviewed_files":["src/a.js"],"findings":[]}"#.into(),
+            UsoProveedor { entrada: Some(1_000_000), salida: Some(0), ..Default::default() }))
+    });
+    let mut m = manifiesto(&sha, "codex", "codex", "deepseek");
+    m.project.repo = dir.to_string_lossy().into_owned();
+    m.auditor_config = Some(ConfigModelo { modelo: Some("modelo".into()), esfuerzo: None });
+    let falso = Arc::new(Falso { cfg: cfg.clone(), auditoria_invalida: false, rechazar: false, vistos: Mutex::new(vec![]) });
+    let ej = EjecutorAgentes::nuevo(cfg, m, vec!["fake-test".into()], false, falso).con_directorio_actividad(Some(data.clone()));
+    let ev = ej.ejecutar("con-tope", "p", "", &Arc::new(AtomicBool::new(false))).unwrap();
+    assert_ne!(ev.status, "VERIFIED");
+    assert!(ev.error.as_deref().unwrap_or_default().contains("API_COST_LIMIT"), "{:?}", ev.error);
+    assert_eq!(ev.receipts.last().unwrap().costo_api.as_ref().unwrap().usd, Some(1.0));
+    assert_eq!(llamadas.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(matches!(api_costos::Cuenta::abrir(&data, "p"), Err(e) if e == api_costos::TOPE));
+    fs::remove_dir_all(dir).unwrap();
+    fs::remove_dir_all(data).unwrap();
 }
