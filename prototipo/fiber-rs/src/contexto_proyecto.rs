@@ -86,6 +86,9 @@ pub fn comando_pruebas(repo: &Path) -> Option<String> {
             .and_then(|v| v.pointer("/scripts/test").and_then(|v| v.as_str()).map(str::to_owned));
         match script.as_deref().map(str::trim) {
             Some(test) if !test.is_empty() => {
+                if let Ok(argv) = crate::trusted_runner::validar_comando_node_test(test) {
+                    return Some(argv.join(" "));
+                }
                 if !test.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|p| matches!(p, "node" | "npm" | "npx" | "yarn" | "pnpm")) {
                     return Some("bun --bun run test".into());
                 }
@@ -185,6 +188,33 @@ mod pruebas_seguridad {
         assert_eq!(comando_pruebas(&root), None);
         fs::write(root.join("Cargo.toml"), "").unwrap();
         assert_eq!(comando_pruebas(&root).as_deref(), Some("cargo test --offline"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn detecta_node_test_de_mycar_y_rechaza_scripts_inseguros() {
+        let root = std::env::temp_dir().join(format!("deteccion-node-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        fs::write(
+            root.join("package.json"),
+            r#"{"scripts":{"test":"node --experimental-strip-types --test tests/*.test.ts"}}"#,
+        ).unwrap();
+        assert_eq!(
+            comando_pruebas(&root).as_deref(),
+            Some("node --experimental-strip-types --test tests/*.test.ts")
+        );
+        for mal in [
+            r#"{"scripts":{"test":"node --test tests/*.test.ts && echo mal"}}"#,
+            r#"{"scripts":{"test":"node --test tests/*.test.ts; id"}}"#,
+            r#"{"scripts":{"test":"node --test /etc/passwd"}}"#,
+            r#"{"scripts":{"test":"node --test ../fuera.test.ts"}}"#,
+            r#"{"scripts":{"test":"node -e \"console.log(1)\""}}"#,
+            r#"{"scripts":{"test":"node script.js"}}"#,
+            r#"{"scripts":{"test":"node --test --import=./mal.js tests/a.test.ts"}}"#,
+        ] {
+            fs::write(root.join("package.json"), mal).unwrap();
+            assert_eq!(comando_pruebas(&root), None, "{mal}");
+        }
         fs::remove_dir_all(root).unwrap();
     }
     #[cfg(unix)]

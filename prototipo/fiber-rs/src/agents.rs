@@ -484,7 +484,15 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
         .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
     // Solo la comprobación interna de HTML conserva su shell fijo; nunca texto del modelo.
     let comando = if pruebas.is_empty() { vec![] } else { match crate::trusted_runner::argv_pruebas(&pruebas) {
-        Ok(argv) => argv,
+        Ok(argv) => {
+            if matches!(argv.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), ["npm", "test"] | ["npm", "run", "test"]) {
+                crate::trusted_runner::resolver_npm_test(std::path::Path::new(&manifiesto.project.repo))?
+            } else if argv.first().map(String::as_str) == Some("node") {
+                crate::trusted_runner::validar_comando_node_test(&pruebas)?
+            } else {
+                argv
+            }
+        }
         Err(error) => {
             let estatica = crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo));
             if estatica.as_deref() != Some(pruebas.as_str()) { return Err(error); }

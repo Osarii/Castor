@@ -245,6 +245,9 @@ mod banco_auditor;
 #[path = "tests/candidato.rs"]
 mod candidato;
 
+#[path = "tests/fase_node_e2e.rs"]
+mod fase_node_e2e;
+
     #[test]
     fn veredicto_se_deriva_de_la_salida_real_del_auditor_y_falla_cerrado_si_es_invalida() {
         let (cfg, sha, dir) = cfg_con_repo();

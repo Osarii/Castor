@@ -236,3 +236,45 @@ use super::*;
         let _ = fs::remove_dir_all(dir);
     }
 
+    #[test]
+    fn candidato_con_archivo_protegido_rastreado_corre_pruebas_y_vigila_integridad() {
+        struct PruebasConProtegido(bool);
+        impl Aislamiento for PruebasConProtegido {
+            fn nombre(&self) -> &'static str { "pruebas-protegido" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                assert_eq!(fs::read_to_string(sol.cwd.join("AGENTS.md")).unwrap(), "reglas\n");
+                assert_eq!(fs::read_to_string(sol.cwd.join("src/a.js")).unwrap(), "agente");
+                if self.0 {
+                    fs::write(sol.cwd.join("AGENTS.md"), "alterado\n").unwrap();
+                }
+                Ok(SalidaAislada { exit_code: 0, stdout: "passed=1 failed=0".into(), stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        fs::write(dir.join("AGENTS.md"), "reglas\n").unwrap();
+        fs::write(dir.join("src/a.js"), "base").unwrap();
+        git_seguro(&dir, &["add", "."]).unwrap();
+        git_seguro(&dir, &["commit", "-m", "base con AGENTS.md"]).unwrap();
+        let base = git_seguro(&dir, &["rev-parse", "HEAD"]).unwrap();
+        fs::write(dir.join("src/a.js"), "agente").unwrap();
+
+        let ok = ProveedorMisionReal::nuevo(
+            cfg.clone(), Arc::new(PruebasConProtegido(false)),
+            vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)),
+        )
+        .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()])
+        .correr_pruebas(&["src/a.js".into()])
+        .unwrap();
+        assert!(ok.ok && ok.passed == 1 && ok.failed == 0);
+
+        let alterado = ProveedorMisionReal::nuevo(
+            cfg, Arc::new(PruebasConProtegido(true)),
+            vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)),
+        )
+        .con_contexto_auditoria(base, vec!["src/a.js".into()])
+        .correr_pruebas(&["src/a.js".into()])
+        .unwrap_err();
+        assert_eq!(alterado, "CANDIDATE_CHANGED_DURING_TESTS");
+        let _ = fs::remove_dir_all(dir);
+    }
+

@@ -83,7 +83,7 @@ impl FaseWorktree {
 
     fn confirmar_con_arbol(&self, mensaje: &str, auditado: Option<&str>) -> Result<String, String> {
         let wt = self.ruta();
-        git_seguro(wt, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**"])?;
+        git_seguro(wt, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**", ":(exclude)node_modules", ":(exclude)node_modules/**", ":(glob,exclude)**/node_modules/**"])?;
         let reservados = git_seguro(wt, &["diff", "--cached", "--name-only", "-z"])?;
         if reservados.split_terminator('\0').any(crate::contratos::es_reservado) {
             return Err("MODULOS_RESERVADO: .quimera/ nunca se confirma".into());

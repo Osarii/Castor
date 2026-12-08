@@ -44,7 +44,7 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     let mut permitidas = vec![sol.cwd.clone(), tmp.clone()];
     permitidas.extend(sol.lectura_rx.iter().chain(&sol.escritura_rw).cloned());
     // OS es un enlace a Preboot: autorizar su padre no permite leer la caché de dyld en la ruta física.
-    permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/System/Cryptexes/OS", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
+    permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/System/Cryptexes/OS", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/opt/local/bin", "/opt/local/lib", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
     permitidas.extend([".bun/bin", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup", ".local/bin", ".local/share/claude/versions", ".nvm/versions", ".local/share/mise/installs"].map(|p| home.join(p)));
     // Navegador predeterminado: solo leer/ejecutar la app (sus perfiles siguen denegados más abajo).
     permitidas.extend(super::navegador_permitido(sol).map(|n| n.app.clone()));
@@ -219,6 +219,19 @@ mod tests {
             assert!(perfil.contains("[hH][oO][oO][kK][sS]"));
             assert!(!perfil.contains("(allow file-read* (subpath \"/tmp/prueba-privada\"))"));
         }
+    }
+
+    #[test]
+    fn perfil_permite_solo_lectura_en_opt_local_bin_y_lib() {
+        let sol = solicitud(std::path::Path::new("/tmp/prueba-privada"));
+        let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+        for ruta in ["/opt/local/bin", "/opt/local/lib"] {
+            let real = std::path::Path::new(ruta).canonicalize().unwrap_or_else(|_| ruta.into());
+            assert!(perfil.contains(&format!("(allow file-read* (subpath \"{}\"))", literal(&real))), "{ruta}");
+            assert!(!perfil.contains(&format!("(allow file-write* (subpath \"{}\"))", literal(&real))), "{ruta}");
+        }
+        assert!(!perfil.contains("(allow file-read* (subpath \"/opt/local\"))"));
+        assert!(!perfil.contains("(allow file-read* (subpath \"/opt/local/etc\"))"));
     }
 
     #[test]

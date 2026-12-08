@@ -1,5 +1,25 @@
 import type { AreaFasePrevista, FasePrevista } from '$lib/servicios/vistaFases';
 
+export interface EstadoFasesPrevistas {
+  tieneOriginal: boolean;
+  planListo: boolean;
+  cargando: boolean;
+  creando: boolean;
+  puedePlanificar: boolean;
+  puedeCrear: boolean;
+  faltaPlan: string;
+}
+
+export const ESTADO_FASES_VACIO: EstadoFasesPrevistas = {
+  tieneOriginal: false,
+  planListo: false,
+  cargando: false,
+  creando: false,
+  puedePlanificar: false,
+  puedeCrear: false,
+  faltaPlan: '',
+};
+
 export const AREAS_FASE: Record<AreaFasePrevista, string> = {
   frontend: 'Frontend', backend: 'Backend', integracion: 'Integración',
   pruebas: 'Pruebas', docs: 'Documentación', datos: 'Datos', otro: 'Otra área',

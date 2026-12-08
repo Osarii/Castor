@@ -42,9 +42,9 @@ pub fn patron_valido(patron: &str) -> bool {
     ruta_relativa_valida(ruta) && !es_ruta_protegida(ruta) && !crate::contratos::es_reservado(ruta)
 }
 
-/// Resuelve una ruta concreta sin seguir enlaces, incluidos destinos aún no creados.
-pub fn ruta_segura(raiz: &std::path::Path, relativa: &str) -> Result<std::path::PathBuf, String> {
-    if !ruta_relativa_valida(relativa) || es_ruta_protegida(relativa) {
+/// Resuelve una ruta relativa dentro de `raiz` sin seguir enlaces (permite leer rutas protegidas ya rastreadas).
+pub fn ruta_sin_enlaces(raiz: &std::path::Path, relativa: &str) -> Result<std::path::PathBuf, String> {
+    if !ruta_relativa_valida(relativa) {
         return Err(format!("CANDIDATE_PATH_INVALID: {relativa}"));
     }
     let mut actual = raiz.to_path_buf();
@@ -57,6 +57,14 @@ pub fn ruta_segura(raiz: &std::path::Path, relativa: &str) -> Result<std::path::
         }
     }
     Ok(actual)
+}
+
+/// Resuelve una ruta concreta sin seguir enlaces ni permitir rutas protegidas, incluidos destinos aún no creados.
+pub fn ruta_segura(raiz: &std::path::Path, relativa: &str) -> Result<std::path::PathBuf, String> {
+    if es_ruta_protegida(relativa) {
+        return Err(format!("CANDIDATE_PATH_INVALID: {relativa}"));
+    }
+    ruta_sin_enlaces(raiz, relativa)
 }
 
 /// Comprueba si `ruta` coincide con un patrón de `write_scope`.
@@ -156,6 +164,10 @@ mod tests {
         }
         assert!(ruta_segura(&root, "nuevo/index.html").is_ok());
         assert!(ruta_segura(&root, "../fuera").is_err());
+        assert!(ruta_segura(&root, "AGENTS.md").unwrap_err().contains("CANDIDATE_PATH_INVALID"));
+        assert!(ruta_sin_enlaces(&root, "AGENTS.md").is_ok());
+        assert!(ruta_sin_enlaces(&root, "../fuera").is_err());
+        assert!(ruta_sin_enlaces(&root, "enlace").is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
 

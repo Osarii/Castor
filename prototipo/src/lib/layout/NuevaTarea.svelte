@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { caja, alternarMovimiento, velo } from '$lib/ui/movimiento';
+  import { caja, alternarMovimiento, relleno, velo } from '$lib/ui/movimiento';
   import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea } = usarNavegacion();
@@ -16,6 +16,17 @@
   import { NOMBRE_AGENTE } from '$lib/util/rolesAgentes';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import FasesPrevistas from '$lib/modulos/persistente/FasesPrevistas.svelte';
+  import { ESTADO_FASES_VACIO, type EstadoFasesPrevistas } from '$lib/modulos/persistente/planFasesModelo';
+  import {
+    datosListosParaPlan,
+    etiquetaBotonPrincipal,
+    pasoActualNuevaTarea,
+    PASOS_NUEVA_TAREA,
+    principalDeshabilitadoNuevaTarea,
+    queFaltaNuevaTarea,
+    type EstadoCarpeta,
+    type EstadoDeteccion,
+  } from './nuevaTareaModelo';
   import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { pedidoAppEscritorio } from '$lib/modulos/apps/appsVistaModelo';
@@ -43,7 +54,7 @@
   let titulo = $state('');
   let permisos = $state(leerModoPredeterminado());
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
-  let deteccion = $state<'cargando' | 'lista' | 'vacia' | 'error'>('cargando');
+  let deteccion = $state<EstadoDeteccion>('cargando');
   let agentes = $state<ConfigRolesMision['implementador']['agente'][]>([]);
   let revisores = $state<import('$lib/util/rolesAgentes').AgenteRol[]>([]);
   function cargarAgentes() {
@@ -75,15 +86,53 @@
   const proyectoParaPlan = $derived(crearProyecto ? proyectoCreado : proyectos.lista.find(p => p.id === proyectoId));
   const repoDelProyecto = $derived.by(() => { const p = proyectos.lista.find((x) => x.id === proyectoId); return !!(p?.repo || (p && chats.contextos[p.id]?.repo)); });
   let ocupado = $state(false);
+  let estadoPlan = $state<EstadoFasesPrevistas>(ESTADO_FASES_VACIO);
+  let fasesRef = $state<ReturnType<typeof FasesPrevistas>>();
+
+  let estadoCarpeta = $state<EstadoCarpeta>('');
+  let preparando = $state(false);
+  const estaOcupado = $derived(ocupado || preparando || estadoPlan.cargando || estadoPlan.creando);
+  const datosEstado = $derived({
+    crearProyecto,
+    proyectoId,
+    titulo,
+    repo,
+    criterio,
+    estadoCarpeta,
+    deteccion,
+    faltaPlan: estadoPlan.faltaPlan,
+    planListo: estadoPlan.planListo,
+    planificando: estadoPlan.cargando,
+    creando: ocupado || estadoPlan.creando,
+    puedePlanificar: estadoPlan.puedePlanificar,
+    puedeCrear: estadoPlan.puedeCrear && !ocupado,
+  });
+  const mostrarPlan = $derived(datosListosParaPlan(datosEstado));
+  const pasoActual = $derived(pasoActualNuevaTarea(datosEstado));
+  const faltaTexto = $derived(queFaltaNuevaTarea(datosEstado));
+  const etiquetaPrincipal = $derived(etiquetaBotonPrincipal(datosEstado));
+  const principalDeshabilitado = $derived(principalDeshabilitadoNuevaTarea(datosEstado));
+
+  $effect(() => {
+    if (!abierto || !mostrarPlan) estadoPlan = ESTADO_FASES_VACIO;
+  });
 
   function cerrar() {
-    if (ocupado) return;
+    if (estaOcupado) return;
     alCerrar();
   }
 
-  type EstadoCarpeta = 'repositorio' | 'sin_git' | 'vacia' | 'no_existe' | '';
-  let estadoCarpeta = $state<EstadoCarpeta>('');
-  let preparando = $state(false);
+  function evitarEnvioConEnter(evento: KeyboardEvent) {
+    if (evento.key === 'Enter' && evento.target instanceof HTMLInputElement && evento.target.type !== 'checkbox') {
+      evento.preventDefault();
+    }
+  }
+
+  function accionPrincipal() {
+    if (principalDeshabilitado) return;
+    if (estadoPlan.planListo) void fasesRef?.crear();
+    else void fasesRef?.planificar();
+  }
   $effect(() => {
     const ruta = repo.trim();
     estadoCarpeta = '';
@@ -197,30 +246,43 @@
 {#if abierto}
 <Portal>
   <div class="velo"><button class="fondo" transition:alternarMovimiento|global={{ ...velo, dur: .16, durReducida: .06 }} aria-label="Cerrar nueva tarea" onclick={cerrar}></button>
-    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" transition:alternarMovimiento|global={efectoHoja} use:focoDialogo={cerrar}>
-      <header><h2 id="nueva-tarea-titulo">{appEscritorio ? 'Nueva app' : nuevoProyecto ? 'Nuevo proyecto' : 'Nueva tarea'}</h2><button type="button" aria-label="Cerrar" onclick={cerrar} disabled={ocupado}>×</button></header>
-      <form onsubmit={(evento) => evento.preventDefault()}>
-        <SelectorPermisos valor={permisos} deshabilitado={ocupado} alCambiar={valor => { permisos = valor; }} />
-        {#if !crearProyecto}<label>Proyecto<select bind:value={proyectoId} required disabled={ocupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>{/if}
-        <label>{appEscritorio ? 'Nombre de la app' : nuevoProyecto ? 'Nombre del proyecto' : 'Nombre de la tarea'}<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Nombre" disabled={ocupado || !!proyectoCreado} /></label>
-        {#if crearProyecto || !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" disabled={ocupado || !!proyectoCreado} /><button type="button" onclick={elegirCarpeta} disabled={ocupado || !!proyectoCreado}>Elegir…</button></span><small class="ayuda">{crearProyecto ? 'Este repositorio se guarda con el proyecto.' : 'Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.'}</small></label>{/if}
-        {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" onclick={prepararCarpeta} disabled={ocupado || preparando}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
+    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo vista-escritorio" transition:alternarMovimiento|global={efectoHoja} use:focoDialogo={cerrar}>
+      <header class="cabecera">
+        <div class="cabecera-fila">
+          <h2 id="nueva-tarea-titulo">{appEscritorio ? 'Nueva app' : nuevoProyecto ? 'Nuevo proyecto' : 'Nueva tarea'}</h2>
+          <button type="button" class="control-vista icono-vista" aria-label="Cerrar" onclick={cerrar} disabled={estaOcupado}>×</button>
+        </div>
+        <ol class="pasos" aria-label="Pasos">
+          {#each PASOS_NUEVA_TAREA as paso (paso.numero)}
+            <li class="paso" class:activo={pasoActual === paso.numero} class:listo={pasoActual > paso.numero} aria-current={pasoActual === paso.numero ? 'step' : undefined}>
+              <span class="paso-num">{paso.numero}</span>
+              <span>{paso.etiqueta}</span>
+            </li>
+          {/each}
+        </ol>
+      </header>
+      <form class="cuerpo" onsubmit={(evento) => evento.preventDefault()} onkeydown={evitarEnvioConEnter}>
+        {#if !crearProyecto}<label>Proyecto<select bind:value={proyectoId} required disabled={estaOcupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>{/if}
+        <label>{appEscritorio ? 'Nombre de la app' : nuevoProyecto ? 'Nombre del proyecto' : 'Nombre de la tarea'}<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Nombre" disabled={estaOcupado || !!proyectoCreado} /></label>
+        {#if crearProyecto || !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" disabled={estaOcupado || !!proyectoCreado} /><button type="button" class="control-vista" onclick={elegirCarpeta} disabled={estaOcupado || !!proyectoCreado}>Elegir…</button></span><small class="ayuda">{crearProyecto ? 'Este repositorio se guarda con el proyecto.' : 'Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.'}</small></label>{/if}
+        {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" use:relleno class="control-vista primaria-vista" onclick={prepararCarpeta} disabled={estaOcupado}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
         {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
         {#snippet campoCriterio()}
-          <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={ocupado}></textarea></label>
+          <label>Criterio de aceptación<textarea bind:value={criterio} rows="3" placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={estaOcupado}></textarea></label>
         {/snippet}
         {#if crearProyecto}
-          <label>¿Qué debe hacer {appEscritorio ? 'la app' : 'el proyecto'}?<textarea bind:value={criterio} rows="3" required disabled={ocupado}></textarea></label>
+          <label>¿Qué debe hacer {appEscritorio ? 'la app' : 'el proyecto'}?<textarea bind:value={criterio} rows="3" required disabled={estaOcupado}></textarea></label>
         {:else if criterioInicial}{@render campoCriterio()}{/if}
+        <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
         <details use:plegable><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Quimera usa el último commit y el alcance del proyecto si dejas esos campos vacíos.</p>
-            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || deteccion !== 'lista'} opciones={agentes} {revisores} compacto />
+            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={estaOcupado || deteccion !== 'lista'} opciones={agentes} {revisores} compacto />
             {#if !criterioInicial && !crearProyecto}{@render campoCriterio()}{/if}
-            <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={ocupado} /></label>
-            <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="Vacío: todo el proyecto. Para restringir: src/**, un patrón por línea" disabled={ocupado}></textarea></label>
-            <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={ocupado}></textarea></label>
-            <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="{comando ? 'Detectado automáticamente' : 'No se detectó; escribe el comando'}" disabled={ocupado} /></label>
+            <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={estaOcupado} /></label>
+            <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="Vacío: todo el proyecto. Para restringir: src/**, un patrón por línea" disabled={estaOcupado}></textarea></label>
+            <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={estaOcupado}></textarea></label>
+            <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="{comando ? 'Detectado automáticamente' : 'No se detectó; escribe el comando'}" disabled={estaOcupado} /></label>
             {#if !comando.trim()}<p class="ayuda" role="status">Este proyecto no tiene un comando de pruebas detectado. Escribe uno para ejecutar pruebas; si lo dejas vacío, el auditor verá que no se ejecutaron.</p>{/if}
           </div>
         </details>
@@ -233,18 +295,134 @@
         {:else}
           <p role="status" class="ayuda">{deteccion === 'vacia' ? 'Inicia sesión en un agente para continuar.' : 'No se pudieron consultar los agentes.'} <button type="button" class="control-vista" onclick={cargarAgentes}>Reintentar</button></p>
         {/if}
-        {#if deteccion === 'lista' && repo.trim() && titulo.trim() && (!crearProyecto || criterio.trim())}
-          <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente}
+        {#if mostrarPlan}
+          <FasesPrevistas bind:this={fasesRef} prompt={pedido} {repo} agente={roles.implementador.agente}
             proveedoresPermitidos={agentes} proyectoPlan={proyectoParaPlan?.trabajo_id ?? proyectoParaPlan?.id}
-            concurrenciaMaximaFases={2} onCrear={crear} />
+            concurrenciaMaximaFases={2} onCrear={crear} accionesExternas
+            alCambiarEstado={(estado) => (estadoPlan = estado)} />
         {/if}
-        <footer><button type="button" onclick={cerrar} disabled={ocupado}>Cancelar</button></footer>
       </form>
+      <footer class="pie">
+        <p class="pie-estado" role="status">{faltaTexto}</p>
+        <div class="pie-acciones">
+          <button type="button" class="control-vista" onclick={cerrar} disabled={estaOcupado}>Cancelar</button>
+          <button type="button" use:relleno class="control-vista primaria-vista" onclick={accionPrincipal} disabled={principalDeshabilitado}>{etiquetaPrincipal}</button>
+        </div>
+      </footer>
     </div>
   </div>
 </Portal>
 {/if}
 
 <style>
-  .velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px}.fondo{background:rgba(0, 0, 0,.65);position:absolute;inset:0;width:100%;height:100%;cursor:default}.dialogo{position:relative;width:min(740px,100%);max-height:90vh;overflow:auto;padding:24px;background:var(--panel);border:1px solid var(--linea2);border-radius:16px;box-shadow:0 16px 36px rgba(0,0,0,.35)}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{margin:0;font-size: 1.375rem;font-weight:700}form,.avanzado{display:grid;gap:13px}label{display:grid;gap:5px;font-size: 0.8125rem;font-weight:600}input,select,textarea{width:100%;padding:10px 12px;background:var(--campo);border:1px solid var(--linea2);border-radius:9px;color:var(--txt);font: inherit}details{border-top:1px solid var(--linea);padding-top:12px}summary{cursor:default;color:var(--txt2);font-size: 0.8125rem}.avanzado{padding-top:12px}.carpeta{display:flex;gap:8px}.aviso{display:grid;gap:10px;padding:12px;border:1px solid var(--linea2);border-radius:10px;background:var(--campo)}.aviso p{margin:0;font-size: 0.75rem;line-height:1.45;color:var(--txt2)}.aviso button{justify-self:start;padding:8px 12px;border-radius:9px;border:1px solid var(--vidrio-pri-borde);background:var(--vidrio-pri-fondo);color:var(--vidrio-pri-texto);font-weight:650}.carpeta button{flex:none;padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt);font-weight:600}footer{margin-top:8px}footer button{padding:10px 14px;border-radius:9px;border:1px solid var(--linea2);background:var(--campo);color:var(--txt)}.error{color:var(--rojo)}.ayuda{margin:0;font-size: 0.75rem;font-weight:400;color:var(--txt3);line-height:1.45}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
+  .velo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--s4); }
+  .fondo { background: var(--velo-escritorio); position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; }
+  .dialogo {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(640px, 100%);
+    max-height: min(88vh, 760px);
+    overflow: hidden;
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    border-radius: var(--r-dialogo);
+    box-shadow: var(--shadow-raised);
+  }
+  .cabecera {
+    flex: none;
+    display: grid;
+    gap: 10px;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--linea);
+    background: var(--panel);
+  }
+  .cabecera-fila { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+  h2 { margin: 0; font-size: var(--f-dialogo); font-weight: 700; }
+  .pasos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: var(--f-sec);
+    color: var(--txt3);
+  }
+  .paso { display: inline-flex; align-items: center; gap: 6px; }
+  .paso-num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    font-size: var(--f-etiqueta);
+    font-weight: 600;
+    border: 1px solid var(--linea2);
+    color: var(--txt3);
+  }
+  .paso.activo { color: var(--txt); font-weight: 600; }
+  .paso.activo .paso-num { background: var(--pri); border-color: var(--pri); color: var(--sobre-pri); }
+  .paso.listo { color: var(--txt2); }
+  .paso.listo .paso-num { background: var(--okf); border-color: var(--ok); color: var(--ok); }
+  .cuerpo {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: grid;
+    gap: 14px;
+    align-content: start;
+  }
+  .avanzado { display: grid; gap: 12px; padding-top: 12px; }
+  label { display: grid; gap: 5px; font-size: var(--f-base); font-weight: 600; }
+  input, select, textarea {
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--campo);
+    border: 1px solid var(--linea2);
+    border-radius: var(--r-control);
+    color: var(--txt);
+    font: inherit;
+  }
+  details { border-top: 1px solid var(--linea); padding-top: 12px; }
+  summary { cursor: default; color: var(--txt2); font-size: var(--f-base); }
+  .carpeta { display: flex; gap: var(--s2); align-items: stretch; }
+  .carpeta .control-vista { padding-inline: 12px; font-size: var(--f-base); font-weight: 600; }
+  .aviso {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--linea2);
+    border-radius: var(--r-tarjeta);
+    background: var(--campo);
+  }
+  .aviso p { margin: 0; font-size: var(--f-sec); line-height: 1.45; color: var(--txt2); }
+  .aviso .control-vista { justify-self: start; padding-inline: 12px; font-weight: 600; }
+  .pie {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    padding: 12px 20px;
+    border-top: 1px solid var(--linea);
+    background: var(--panel);
+  }
+  .pie-estado {
+    margin: 0;
+    min-width: 0;
+    font-size: var(--f-sec);
+    color: var(--txt3);
+    line-height: 1.35;
+  }
+  .pie-acciones { display: flex; align-items: center; gap: var(--s2); flex: none; }
+  .pie-acciones .control-vista { min-height: var(--h-control); padding: 0 14px; font-size: var(--f-base); font-weight: 600; }
+  .error { margin: 0; color: var(--rojo); font-size: var(--f-sec); }
+  .ayuda { margin: 0; font-size: var(--f-sec); font-weight: 400; color: var(--txt3); line-height: 1.45; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--focus-line);
+    outline-offset: 2px;
+  }
 </style>

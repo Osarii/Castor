@@ -156,7 +156,24 @@ pub fn huella(worktree: &Path, git_antes: &[u8]) -> Result<Vec<u8>, String> {
     if git_file(worktree)? != git_antes { return Err("PREPARACION_INTEGRIDAD: cambió el archivo .git".into()); }
     let mut hash = Sha256::new();
     let mut agregar = |bytes: &[u8]| { hash.update((bytes.len() as u64).to_le_bytes()); hash.update(bytes); };
-    agregar(&git(worktree, &["status", "--porcelain", "-z", "-uall"])?);
+    let status = git(worktree, &["status", "--porcelain", "-z", "-uall"])?;
+    let registros = String::from_utf8_lossy(&status);
+    let mut filtrado = Vec::new();
+    let mut iter = registros.split_terminator('\0');
+    while let Some(registro) = iter.next() {
+        let bytes = registro.as_bytes();
+        let es_renombre = bytes.len() >= 4 && (matches!(bytes[0], b'R' | b'C') || matches!(bytes[1], b'R' | b'C'));
+        let ruta = if bytes.len() >= 4 && bytes[2] == b' ' { &registro[3..] } else { registro };
+        let origen = if es_renombre { iter.next() } else { None };
+        if crate::evidence::es_basura_del_sistema(ruta) { continue; }
+        filtrado.extend_from_slice(registro.as_bytes());
+        filtrado.push(0);
+        if let Some(orig) = origen {
+            filtrado.extend_from_slice(orig.as_bytes());
+            filtrado.push(0);
+        }
+    }
+    agregar(&filtrado);
     for ruta in crate::safe_git::archivos_modificados(worktree)? {
         let completa = worktree.join(&ruta);
         let Ok(meta) = fs::symlink_metadata(&completa) else { continue };
@@ -173,7 +190,7 @@ pub fn huella(worktree: &Path, git_antes: &[u8]) -> Result<Vec<u8>, String> {
 
 pub fn verificar_limpio(worktree: &Path, git_antes: &[u8]) -> Result<(), String> {
     if git_file(worktree)? != git_antes { return Err("PREPARACION_INTEGRIDAD: cambió el archivo .git".into()); }
-    if !git(worktree, &["status", "--porcelain", "-z", "-uall"])?.is_empty() {
+    if !crate::safe_git::archivos_modificados(worktree)?.is_empty() {
         return Err("PREPARACION_INTEGRIDAD: la preparación solo puede crear archivos ignorados por Git (revisa .gitignore)".into());
     }
     Ok(())
