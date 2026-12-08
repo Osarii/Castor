@@ -218,10 +218,11 @@ impl JsonObjetivosStore {
     }
 
     pub fn obtener_solo_lectura(data_dir: &Path, id: &str) -> Result<Objetivo, String> {
-        Self::listar_solo_lectura(data_dir)?
-            .into_iter()
-            .find(|o| o.id == id)
-            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))
+        lectura::obtener_objetivo(&data_dir.join("objetivos.json"), id)
+    }
+
+    pub fn version_solo_lectura(data_dir: &Path) -> Result<String, String> {
+        lectura::version_archivo(&data_dir.join("objetivos.json"))
     }
 
     pub fn eventos_solo_lectura(data_dir: &Path, id: &str) -> Result<Value, String> {
@@ -423,6 +424,12 @@ impl JsonObjetivosStore {
             .iter()
             .filter(|t| t.estado == crate::objetivos::EstadoTarea::Fallida)
             .count();
+        let fallidas_auditoria = o.tareas.iter()
+            .filter(|t| t.estado == crate::objetivos::EstadoTarea::FallidaAuditoria)
+            .count();
+        let auditorias_incompletas = o.tareas.iter()
+            .filter(|t| t.estado == crate::objetivos::EstadoTarea::AuditoriaIncompleta)
+            .count();
         let parciales = o
             .tareas
             .iter()
@@ -453,6 +460,8 @@ impl JsonObjetivosStore {
                 "total_tareas": total_tareas,
                 "verificadas": verificadas,
                 "fallidas": fallidas,
+                "fallidas_auditoria": fallidas_auditoria,
+                "auditorias_incompletas": auditorias_incompletas,
                 "parciales": parciales,
                 "bloqueadas": bloqueadas,
                 "en_curso": en_curso,
@@ -495,10 +504,7 @@ impl ObjetivosStore for JsonObjetivosStore {
     }
 
     fn obtener(&self, id: &str) -> Result<Objetivo, String> {
-        self.listar()?
-            .into_iter()
-            .find(|o| o.id == id)
-            .ok_or_else(|| format!("Objetivo con id '{id}' no encontrado"))
+        lectura::obtener_objetivo(&self.ruta_objetivos, id)
     }
 
     fn crear(&mut self, objetivo: &Objetivo) -> Result<(), String> {

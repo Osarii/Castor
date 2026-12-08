@@ -75,7 +75,6 @@
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    transition:none;
   }
   .tab-inf + .tab-inf { border-left: 1px solid var(--linea); }
   .tab-inf:hover { background: var(--hover); color: var(--txt); }

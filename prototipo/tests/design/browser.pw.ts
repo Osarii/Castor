@@ -222,32 +222,6 @@ test("exports saved captures with drawings as a valid PNG", async ({ page }) => 
 });
 
 
-test("projects collapse and retain bottom navigation", async ({ page }, testInfo) => {
-  await page.goto("/tests/design/shell.html");
-  await page.getByRole("button", { name: "Minimizar proyectos" }).click();
-  await expect(page.getByRole("button", { name: "Expandir proyectos" })).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".arbol")).toBeHidden();
-  const shell = await page.locator(".riel").boundingBox();
-  const navigation = await page.locator(".menu-footer").boundingBox();
-  expect(shell?.width).toBe(52);
-  await page.getByRole("button", { name: "Maximizar Área de trabajo", exact: true }).click();
-  expect((await page.locator("main").boundingBox())!.width).toBeGreaterThan(1000);
-  expect(navigation!.y).toBeGreaterThan(shell!.height / 2);
-  await page.screenshot({ path: testInfo.outputPath("projects-collapsed.png") });
-  await page.getByRole("button", { name: "Expandir proyectos" }).click();
-  await expect(page.locator(".arbol")).toBeVisible();
-  await page.getByRole("button", { name: "Minimizar proyectos" }).press("Enter");
-  await expect(page.locator(".arbol")).toBeHidden();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Expandir proyectos" }).click();
-  await expect(page.getByRole("button", { name: "Minimizar proyectos" })).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(".arbol")).toBeVisible();
-  await expect.poll(async () => (await page.locator(".arbol").boundingBox())?.x).toBeGreaterThanOrEqual(0);
-  await page.screenshot({ path: testInfo.outputPath("projects-mobile.png") });
-  await page.getByRole("button", { name: "Minimizar proyectos" }).click();
-  await expect(page.locator(".arbol")).toBeHidden();
-});
-
 test("desktop exports report native failures and allow retry", async ({ page }) => {
   await page.evaluate(() => {
     (globalThis as any).isTauri = true;

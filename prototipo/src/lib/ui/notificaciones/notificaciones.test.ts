@@ -27,14 +27,13 @@ test('cierra automáticamente y valida contenido y duración', async () => {
   expect(() => validarNotificacion('error', 'texto', -1)).toThrow();
 });
 
-test('los componentes nuevos declaran variantes, estados, aria-live y movimiento reducido', async () => {
+test('los botones conservan sus estados y las notificaciones anuncian y permiten cerrar el aviso', async () => {
   const boton = await Bun.file(new URL('../botones/BotonNuevo.svelte', import.meta.url)).text();
   const centro = await Bun.file(new URL('./CentroNotificaciones.svelte', import.meta.url)).text();
   for (const variante of ['primario', 'secundario', 'peligro', 'fantasma']) expect(boton).toContain(`'${variante}'`);
   expect(boton).toContain('disabled={disabled || cargando}');
   expect(boton).toContain(':focus-visible');
   expect(centro).toContain('aria-live=');
-  expect(centro).toContain('in:fly=');
-  expect(centro).toContain('out:fade=');
-  expect(centro).toContain('movimientoReducido()');
+  expect(centro).toContain('aria-label="Cerrar notificación"');
+  expect(centro).toContain('cerrarNotificacion(aviso.id)');
 });

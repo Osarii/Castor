@@ -1,3 +1,4 @@
+import type { RevisionCopia } from './seguridadBibliotecaModelo';
 import type { RevisionSeguridad, TipoElemento } from './catalogoModelo';
 import type { ContextoReforzadoUi } from './reforzadoModelo';
 
@@ -45,6 +46,7 @@ export type PropuestaInstalacion = {
   commitFecha: string | null;
   sha256Total: string;
   bytesTotales: number;
+  /** Marca de tiempo Unix en segundos. */
   creadaEn: number;
   esActualizacion: boolean;
   hayCambios: boolean;
@@ -71,7 +73,9 @@ export type ElementoInstalado = {
   commitFecha: string | null;
   sha256Total: string;
   bytesTotales: number;
+  /** Marca de tiempo Unix en segundos. */
   instaladoEn: number;
+  /** Marca de tiempo Unix en segundos. */
   actualizadoEn: number;
   archivos: ArchivoInstalado[];
 };
@@ -84,6 +88,7 @@ export type RespuestaInstalados = {
   total: number;
   conteos: Record<string, number>;
   elementos: ElementoInstalado[];
+  revisiones?: RevisionCopia[];
 };
 
 export type SolicitudAprobacion = {

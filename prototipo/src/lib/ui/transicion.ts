@@ -1,93 +1,142 @@
-import { cubicOut } from 'svelte/easing';
-import type { TransitionConfig } from 'svelte/transition';
-import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
+import { a, apertura, cancelar, desde, desdeRelativo, duraciones, duracionSalida, grupo, linea, menu, puedeAnimar, veloNativo, type Efecto, type Movimiento } from './movimiento';
 
-/** Los tokens pueden expresarse en ms o segundos; nunca se consulta estilo por cuadro. */
-export function tiempoMovimiento(estilo: CSSStyleDeclaration, token = '--t-medio') {
-  const valor = estilo.getPropertyValue(token).trim();
-  return movimientoReducido() ? 0 : (parseFloat(valor) || 0) * (valor.endsWith('ms') ? 1 : 1000);
-}
-
-/** cubicOut equivale a --e-out; se mide el estilo solo al comenzar, nunca por cuadro. */
-export function suave(elemento: Element, opciones: { soloOpacidad?: boolean; lista?: number } = {}) {
-  let configuracion: TransitionConfig | undefined;
-  // Las acciones conectan y abren el portal antes de medir su estilo y crear la animación.
-  return () => {
-    const estilo = getComputedStyle(elemento);
-    if (!configuracion) {
-      const transformacion = estilo.transform === 'none' ? '' : estilo.transform;
-      const fondo = opciones.soloOpacidad || elemento.matches('.modal-fondo,.modal-telon,.hoja-fondo,.velo,.fondo,.scrim');
-      configuracion = {
-        css: (t: number) => fondo ? `opacity:${t}` : `opacity:${t};transform:${transformacion} translateY(${(1 - t) * 4}px) scale(${.98 + t * .02})`,
-        easing: cubicOut,
-      };
-    }
-    // shortcut: las listas largas cambian al instante; perfilar antes de animar más de ocho filas.
-    configuracion.duration = elemento.closest?.('.ventana-escritorio.salida,.ventana-escritorio.minimizada') ||
-      opciones.lista !== undefined && opciones.lista > 8 ? 0 : tiempoMovimiento(estilo);
-    return configuracion;
-  };
-}
-
-/** Mantiene el modal nativo durante la salida de Svelte, incluido Escape. */
+/** Abre el diálogo en la capa modal nativa y libera esa capa al desmontarlo. */
 export function modalNativo(nodo: HTMLDialogElement) {
   nodo.showModal();
-  return { destroy() { nodo.close(); } };
+  const fondo = typeof nodo.animate === 'function' ? veloNativo(nodo) : undefined;
+  return { destroy() { fondo?.destroy(); nodo.close(); } };
 }
 
-/** Conserva details/summary nativos y su foco; solo retiene el contenido durante la salida. */
-export function plegable(nodo: HTMLDetailsElement) {
-  let animaciones: Animation[] = [];
-  let restaurar: (() => void)[] = [];
-  let destino = nodo.open;
-  let revision = 0;
-  function cancelar() {
-    revision++;
-    animaciones.forEach(a => a.cancel()); animaciones = [];
-    restaurar.forEach(f => f()); restaurar = [];
+/** Mantiene details y summary nativos y permite cerrar sus menús con el teclado. */
+export function plegable(nodo: HTMLDetailsElement, opciones?: { popover?: boolean; efecto?: Efecto; origen?: string }) {
+  const resumen = nodo.querySelector('summary');
+  function opcionesPopover(panel: HTMLElement) {
+    const boton = resumen?.getBoundingClientRect();
+    const caja = panel.getBoundingClientRect();
+    const origen = boton ? `${boton.left + boton.width / 2 - caja.left}px ${boton.top + boton.height / 2 - caja.top}px` : 'top right';
+    return { ...(opciones?.efecto ?? menu), origen: opciones?.origen ?? origen };
   }
-  function sincronizar() {
-    if (!animaciones.length) destino = nodo.open;
+  const propio = resumen?.querySelector<HTMLElement>('[data-chevron]');
+  const nativo = !propio && !opciones?.popover && resumen && getComputedStyle(resumen).listStyleType !== 'none' &&
+    ['none', 'normal'].includes(getComputedStyle(resumen, '::before').content) ? document.createElement('span') : undefined;
+  const chevron = propio ?? nativo;
+  if (nativo) {
+    resumen!.classList.add('resumen-movimiento');
+    nativo.className = 'chevron-movimiento';
+    nativo.setAttribute('aria-hidden', 'true');
+    resumen!.prepend(nativo);
   }
-  async function alternar(evento: MouseEvent) {
-    const resumen = nodo.querySelector('summary');
-    if (!(evento.target instanceof Element) || evento.target.closest('summary') !== resumen ||
-      evento.target.closest('a,button,input,select,textarea') || evento.defaultPrevented) return;
-    const hijos = Array.from(nodo.children).filter((h): h is HTMLElement => h instanceof HTMLElement && h !== resumen);
-    const estilo = getComputedStyle(nodo);
-    const duracion = tiempoMovimiento(estilo, '--t-rapido');
-    const abrir = animaciones.length ? !destino : !nodo.open;
-    // Lee el estado visual antes de cancelar para invertir desde el punto actual.
-    const estados = hijos.map(h => getComputedStyle(h).opacity);
-    cancelar(); destino = abrir;
-    evento.preventDefault();
-    if (!duracion || !hijos.length || hijos.length > 8 || !nodo.animate) { nodo.open = abrir; return; }
-    const actual = revision;
-    const estabaAbierto = nodo.open;
-    const curva = estilo.getPropertyValue('--e-out').trim() || 'ease-out';
-    nodo.open = true;
-    if (!abrir && nodo.contains(document.activeElement) && document.activeElement !== resumen) resumen?.focus();
-    try {
-      for (const [i, hijo] of hijos.entries()) {
-        const inert = hijo.inert;
-        const opacidad = getComputedStyle(hijo).opacity;
-        hijo.inert = !abrir || inert;
-        restaurar.push(() => hijo.inert = inert);
-        animaciones.push(hijo.animate([
-          { opacity: estabaAbierto ? estados[i] : '0' }, { opacity: abrir ? opacidad : '0' },
-        ], { duration: duracion, easing: curva, fill: 'both' }));
-      }
-    } catch {
-      cancelar();
-      nodo.open = abrir;
+  const contenido = () => Array.from(nodo.children).filter((hijo): hijo is HTMLElement => hijo instanceof HTMLElement && hijo !== resumen);
+  const pivotes = new WeakMap<HTMLElement, ReturnType<typeof opcionesPopover>>();
+  let anterior = nodo.open;
+  let porTeclado = false;
+  let cierre: Movimiento | undefined;
+  let restaurar: ((reabrir?: boolean) => void) | undefined;
+  function alternar() {
+    if (nodo.open === anterior) return;
+    anterior = nodo.open;
+    if (porTeclado) {
+      porTeclado = false;
+      if (chevron) cancelar(chevron);
+      contenido().forEach(cancelar);
       return;
     }
-    await Promise.all(animaciones.map(a => a.finished.catch(() => {})));
-    if (actual !== revision) return;
-    nodo.open = abrir;
-    cancelar();
+    if (anterior) {
+      if (opciones?.popover) {
+        for (const panel of contenido()) {
+          const efecto = opcionesPopover(panel);
+          pivotes.set(panel, efecto);
+          desde(panel, efecto.vars, efecto);
+        }
+      }
+      else if (chevron) linea({ dur: duraciones.control })
+        .desde(chevron, { rotar: propio ? -45 : 45 }, { curva: 'resorte' })
+        .desde(contenido(), apertura.vars, apertura, '<0.03')
+        .reproducir();
+      else desde(contenido(), apertura.vars, apertura);
+    } else {
+      if (chevron) desdeRelativo(chevron, { rotar: 90 }, { dur: duraciones.control, curva: 'resorte' });
+      contenido().forEach(cancelar);
+    }
   }
-  nodo.addEventListener('click', alternar);
-  nodo.addEventListener('toggle', sincronizar);
-  return { destroy() { cancelar(); nodo.removeEventListener('click', alternar); nodo.removeEventListener('toggle', sincronizar); } };
+  function cerrar(instantaneo = false) {
+    if (!nodo.open || cierre) return;
+    if (instantaneo || !puedeAnimar(nodo)) { nodo.open = false; return; }
+    const paneles = contenido();
+    const estados = paneles.map(el => ({ el, inert: el.inert, transform: el.style.transform, opacity: el.style.opacity }));
+    for (const el of paneles) el.inert = true;
+    const efectos = paneles.map(el => ({ el, efecto: pivotes.get(el) ?? opcionesPopover(el) }));
+    const movimiento = cierre = grupo(efectos.map(({ el, efecto }) =>
+      a(el, efecto.vars, { ...efecto, dur: duracionSalida(efecto), curva: 'power2.in' }),
+    ));
+    restaurar = (reabrir = false) => {
+      if (!reabrir) movimiento.matar();
+      for (const { el, inert, transform, opacity } of estados) {
+        el.inert = inert; el.style.transform = transform; el.style.opacity = opacity;
+      }
+      cierre = restaurar = undefined;
+      if (reabrir) for (const { el, efecto } of efectos) desde(el, efecto.vars, efecto);
+    };
+    void movimiento.terminado.then(() => {
+      if (cierre !== movimiento) return;
+      nodo.open = false;
+      restaurar?.();
+    });
+  }
+  function enfocarResumen(evento: MouseEvent) {
+    if (evento.defaultPrevented || !(evento.target instanceof Element)) return;
+    if (opciones?.popover && evento.target.closest('[data-cierra-popover]')) {
+      resumen?.focus();
+      cerrar(evento.detail === 0);
+      return;
+    }
+    if (evento.target.closest('summary') !== resumen || evento.target.closest('a,button,input,select,textarea')) return;
+    porTeclado = evento.detail === 0;
+    if (!nodo.open) return;
+    if (nodo.contains(document.activeElement)) resumen?.focus();
+    if (opciones?.popover) {
+      evento.preventDefault();
+      if (cierre) {
+        restaurar?.(!porTeclado);
+      } else cerrar(evento.detail === 0);
+    }
+  }
+  function pulsarFuera(evento: PointerEvent) {
+    if (nodo.open && !evento.composedPath().includes(nodo)) cerrar();
+  }
+  function perderFoco(evento: FocusEvent) {
+    if (nodo.open && evento.relatedTarget instanceof Node && !nodo.contains(evento.relatedTarget)) cerrar();
+  }
+  function escapar(evento: KeyboardEvent) {
+    if (evento.key !== 'Escape' || !nodo.open) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    if (cierre) restaurar?.();
+    nodo.querySelector('summary')?.focus();
+    porTeclado = true;
+    cerrar(true);
+  }
+  nodo.addEventListener('click', enfocarResumen);
+  nodo.addEventListener('toggle', alternar);
+  if (opciones?.popover) {
+    window.addEventListener('pointerdown', pulsarFuera, true);
+    nodo.addEventListener('focusout', perderFoco);
+    nodo.addEventListener('keydown', escapar);
+  }
+  return { destroy() {
+    nodo.removeEventListener('click', enfocarResumen);
+    nodo.removeEventListener('toggle', alternar);
+    restaurar?.();
+    if (chevron) cancelar(chevron);
+    if (nativo) {
+      nativo.remove();
+      resumen?.classList.remove('resumen-movimiento');
+    }
+    if (nodo instanceof HTMLElement) contenido().forEach(cancelar);
+    if (opciones?.popover) {
+      window.removeEventListener('pointerdown', pulsarFuera, true);
+      nodo.removeEventListener('focusout', perderFoco);
+      nodo.removeEventListener('keydown', escapar);
+    }
+  } };
 }

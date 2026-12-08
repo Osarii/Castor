@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, io::{BufRead, BufReader, Write}, path::Path};
+use std::{fs, io::Write, path::Path};
+mod lectura;
+mod vivo;
+pub(crate) use vivo::EtapaActividad;
+pub use vivo::PasoVivo;
 
 const LIMITE: usize = 4096;
 
@@ -33,6 +37,18 @@ pub struct ActividadCorrida {
     pub total: usize,
     #[serde(default)]
     pub alcance: AlcanceActividad,
+    #[serde(default)]
+    pub huella_sistema: ResumenHuella,
+    #[serde(default)]
+    pub paso_vivo: Option<PasoVivo>,
+    #[serde(default)]
+    pub ultimo_evento_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ResumenHuella {
+    pub escrituras_bloqueadas: usize,
+    pub no_disponible: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -66,9 +82,9 @@ pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> 
         if evento.cuerpo_tipo.as_deref() != Some("diff") {
             if let Some(cuerpo) = &mut evento.cuerpo { *cuerpo = truncar(cuerpo); }
         }
-        serde_json::to_writer(&mut archivo, &evento).map_err(|e| e.to_string())?;
-        archivo.write_all(b"\n").map_err(|e| e.to_string())?;
-        archivo.flush().map_err(|e| e.to_string())?;
+        let mut linea = serde_json::to_vec(&evento).map_err(|e| e.to_string())?;
+        linea.push(b'\n');
+        archivo.write_all(&linea).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -79,30 +95,9 @@ pub fn leer(data: &Path, mision: &str, desde: usize) -> Result<ActividadCorrida,
 
 pub fn leer_con_alcance(data: &Path, mision: &str, desde: usize, patrones: &[String]) -> Result<ActividadCorrida, String> {
     let ruta = data.join("objetivos-actividad").join(format!("{}.jsonl", nombre_seguro(mision)?));
-    let archivo = match fs::File::open(ruta) { Ok(f) => f, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ActividadCorrida { pasos: vec![], total: 0, alcance: AlcanceActividad::default() }), Err(e) => return Err(format!("No se pudo leer actividad: {e}")) };
-    let mut lector = BufReader::new(archivo);
-    let mut linea = String::new();
-    let mut pasos = Vec::new();
-    let mut total = 0;
-    let mut alcance = AlcanceActividad { definido: !patrones.is_empty(), fuera: vec![] };
-    let mut ultimos = std::collections::HashMap::new();
-    loop {
-        linea.clear();
-        if lector.read_line(&mut linea).map_err(|e| format!("No se pudo leer actividad: {e}"))? == 0 { break; }
-        let Ok(paso) = serde_json::from_str::<PasoActividad>(&linea) else { continue };
-        if alcance.definido && paso.tipo == "archivo" {
-            if let Some(ruta) = &paso.ruta { ultimos.insert(ruta.clone(), paso.cuerpo.as_deref().is_some_and(|c| !c.is_empty())); }
-        }
-        if total >= desde { pasos.push(paso); }
-        total += 1;
-    }
-    if alcance.definido {
-        alcance.fuera = ultimos.into_iter().filter_map(|(ruta, con_cuerpo)| {
-            (con_cuerpo && !crate::scope_audit::ruta_autorizada(&ruta, patrones)).then_some(ruta)
-        }).collect();
-        alcance.fuera.sort();
-    }
-    Ok(ActividadCorrida { pasos, total, alcance })
+    let mut actividad = lectura::leer(&ruta, desde, patrones).map_err(|e| format!("No se pudo leer actividad: {e}"))?;
+    actividad.paso_vivo = vivo::leer(data, mision);
+    Ok(actividad)
 }
 
 fn truncar(s: &str) -> String { let mut fin = s.len().min(LIMITE); while !s.is_char_boundary(fin) { fin -= 1; } s[..fin].to_owned() }
@@ -111,6 +106,37 @@ fn nombre_seguro(s: &str) -> Result<&str, String> { if !s.is_empty() && s.bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cache_avanza_solo_con_lineas_completas_y_relee_si_el_archivo_se_reemplaza() {
+        let dir = std::env::temp_dir().join(format!("actividad-cache-{}", uuid::Uuid::new_v4()));
+        let carpeta = dir.join("objetivos-actividad");
+        fs::create_dir_all(&carpeta).unwrap();
+        let original = carpeta.join("m1.jsonl");
+        let paso = |id: &str| serde_json::json!({
+            "id": id, "tipo": "archivo", "titulo": "Cambio", "ruta": "fuera.rs",
+            "cuerpo": "diff", "fallo": false, "en_curso": false
+        }).to_string();
+        fs::write(&original, format!("{}\n{}", paso("1"), paso("2"))).unwrap();
+        let patrones = vec!["src/**".into()];
+        let a = leer_con_alcance(&dir, "m1", 0, &patrones).unwrap();
+        assert_eq!(a.total, 1);
+        assert_eq!(a.alcance.fuera, ["fuera.rs"]);
+        assert!(leer(&dir, "m1", 1).unwrap().pasos.is_empty());
+        fs::OpenOptions::new().append(true).open(&original).unwrap().write_all(b"\n").unwrap();
+        let b = leer(&dir, "m1", 1).unwrap();
+        assert_eq!(b.total, 2);
+        assert_eq!(b.pasos[0].id, "2");
+
+        let reemplazo = carpeta.join("nuevo.jsonl");
+        fs::write(&reemplazo, format!("{}\n{}\n", paso("3"), paso("4"))).unwrap();
+        fs::rename(reemplazo, &original).unwrap();
+        assert_eq!(leer(&dir, "m1", 0).unwrap().pasos[0].id, "3");
+        fs::write(&original, format!("{}\n", paso("5"))).unwrap();
+        assert_eq!(leer(&dir, "m1", 0).unwrap().pasos[0].id, "5");
+        fs::remove_file(original).unwrap();
+        assert_eq!(leer(&dir, "m1", 0).unwrap().total, 0);
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn jsonl_se_escribe_y_se_lee_desde_indice_y_trunca() {
         let dir = std::env::temp_dir().join(format!("actividad-{}", uuid::Uuid::new_v4()));

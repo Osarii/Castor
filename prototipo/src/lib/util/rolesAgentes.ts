@@ -1,7 +1,13 @@
 /** Agentes que Fiber admite en cualquier rol (supervisor, implementador o auditor). */
-export const AGENTES = ['claude', 'codex', 'antigravity'] as const;
+export const AGENTES = ['claude', 'codex', 'antigravity', 'gemini', 'personalizado'] as const;
+export const REVISORES_API = ['deepseek', 'openrouter'] as const;
 export type Agente = (typeof AGENTES)[number];
-export const NOMBRE_AGENTE: Record<Agente, string> = {
+export type AgenteRol = Agente | (typeof REVISORES_API)[number];
+export const NOMBRE_AGENTE: Record<AgenteRol, string> = {
+  gemini: 'Gemini CLI',
+  deepseek: 'DeepSeek API',
+  openrouter: 'OpenRouter API',
+  personalizado: 'Agente personalizado',
   claude: 'Claude',
   codex: 'Codex',
   antigravity: 'Antigravity (agy)',
@@ -17,7 +23,11 @@ export const ETIQUETA_ESFUERZO: Record<Esfuerzo, string> = {
   max: 'Máximo (max)',
 };
 
-export const MODELOS_SUGERIDOS: Record<Agente, ReadonlyArray<{ valor: string; etiqueta: string }>> = {
+export const MODELOS_SUGERIDOS: Record<AgenteRol, ReadonlyArray<{ valor: string; etiqueta: string }>> = {
+  gemini: [],
+  deepseek: [],
+  openrouter: [],
+  personalizado: [],
   claude: [
     { valor: 'claude-sonnet-4-6', etiqueta: 'claude-sonnet-4-6' },
     { valor: 'claude-opus-4-6', etiqueta: 'claude-opus-4-6' },
@@ -40,14 +50,14 @@ export interface ConfigModelo {
 }
 
 export interface ConfigRol {
-  agente: Agente;
+  agente: AgenteRol;
   modelo: string;
   esfuerzo: Esfuerzo | '';
 }
 
 export interface ConfigRolesMision {
   supervisor: ConfigRol;
-  implementador: ConfigRol;
+  implementador: ConfigRol & { agente: Agente };
   auditor: ConfigRol;
 }
 
@@ -72,13 +82,13 @@ export function crearConfigRolesPorDefecto(): ConfigRolesMision {
   };
 }
 
-/** El auditor no puede ser el implementador: si coinciden, se elige otro agente. */
-export function auditorIndependiente(implementador: Agente, auditor: Agente): Agente {
+/** Conserva la preferencia por un auditor distinto en las variantes con reemplazo. */
+export function auditorIndependiente(implementador: Agente, auditor: AgenteRol): AgenteRol {
   if (auditor !== implementador) return auditor;
   return AGENTES.find((a) => a !== implementador && a === ROLES_POR_DEFECTO.auditor) ?? AGENTES.find((a) => a !== implementador)!;
 }
 
-const REGEX_MODELO = /^[A-Za-z0-9._:-]+$/;
+const REGEX_MODELO = /^[A-Za-z0-9._:/-]+$/;
 
 /** Valida un identificador de modelo igual que `valor_modelo_valido` en fiber-rs. */
 export function validarNombreModelo(valor: string): boolean {
@@ -87,6 +97,10 @@ export function validarNombreModelo(valor: string): boolean {
 
 export function esAgenteValido(valor: unknown): valor is Agente {
   return typeof valor === 'string' && (AGENTES as readonly string[]).includes(valor);
+}
+
+export function esRevisorValido(valor: unknown): valor is AgenteRol {
+  return esAgenteValido(valor) || (REVISORES_API as readonly unknown[]).includes(valor);
 }
 
 export function esEsfuerzoValido(valor: unknown): valor is Esfuerzo {
@@ -103,7 +117,7 @@ export function validarConfigModelo(cfg: unknown): { ok: boolean; error?: string
     if (typeof modelo !== 'string' || !validarNombreModelo(modelo)) {
       return {
         ok: false,
-        error: 'Modelo inválido: usa entre 1 y 64 caracteres [A-Za-z0-9._:-] sin guion inicial',
+        error: 'Modelo inválido: usa entre 1 y 64 caracteres [A-Za-z0-9._:/-] sin guion inicial',
       };
     }
   }
@@ -133,22 +147,22 @@ export function validarConfigRolesMision(roles: ConfigRolesMision): { ok: boolea
     ['implementador', roles.implementador],
     ['auditor', roles.auditor],
   ] as const) {
-    if (!esAgenteValido(rol.agente)) {
+    if (!(etiqueta === 'implementador' ? esAgenteValido(rol.agente) : esRevisorValido(rol.agente))) {
       return { ok: false, error: `Agente de ${etiqueta} no soportado` };
     }
     const modelo = rol.modelo.trim();
+    if (!esAgenteValido(rol.agente) && !modelo) {
+      return { ok: false, error: `Indica un modelo para el rol de ${etiqueta} por API` };
+    }
     if (modelo && !validarNombreModelo(modelo)) {
       return {
         ok: false,
-        error: `Modelo inválido en ${etiqueta}: usa [A-Za-z0-9._:-] sin guion inicial (máx. 64 caracteres)`,
+        error: `Modelo inválido en ${etiqueta}: usa [A-Za-z0-9._:/-] sin guion inicial (máx. 64 caracteres)`,
       };
     }
     if (rol.esfuerzo && !esEsfuerzoValido(rol.esfuerzo)) {
       return { ok: false, error: `Esfuerzo inválido en ${etiqueta}` };
     }
-  }
-  if (roles.auditor.agente === roles.implementador.agente) {
-    return { ok: false, error: 'El auditor no puede ser el mismo agente que implementa' };
   }
   return { ok: true };
 }
@@ -158,14 +172,13 @@ export function aplicarRolesAManifiesto(
   manifiesto: Record<string, unknown>,
   roles: ConfigRolesMision,
 ): Record<string, unknown> {
-  const auditor = auditorIndependiente(roles.implementador.agente, roles.auditor.agente);
   const supCfg = normalizarConfigModelo(roles.supervisor);
   const audCfg = normalizarConfigModelo(roles.auditor);
   const impCfg = normalizarConfigModelo(roles.implementador);
 
   const copia: Record<string, unknown> = { ...manifiesto };
   copia.supervisor = roles.supervisor.agente;
-  copia.auditor = auditor;
+  copia.auditor = roles.auditor.agente;
 
   if (supCfg) copia.supervisor_config = supCfg;
   else delete copia.supervisor_config;

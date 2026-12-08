@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { duracionCorrida, evidenciaDeFase, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
+import { duracionCorrida, duracionLegible, evidenciaDeFase, esConflictoIntegracion, puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
 import type { Evidencia } from '$lib/modulos/lienzo/orquestacion';
 import type { TareaObjetivo } from '$lib/servicios/objetivos';
 
@@ -28,4 +28,11 @@ test('solo ofrece reejecutar tras un conflicto de integración', () => {
   expect(puedeReejecutarFase(fase)).toBe(true);
   expect(puedeReejecutarFase({ ...fase, motivo: 'Misión verificada' })).toBe(false);
   expect(puedeReejecutarFase({ ...fase, integrada_en: 'abc' })).toBe(false);
+});
+
+test('duracionLegible usa minutos y horas en vez de segundos crudos', () => {
+  expect(duracionLegible(4_400)).toBe('4 s');
+  expect(duracionLegible(1_767_400)).toBe('29 min 27 s');
+  expect(duracionLegible(120_000)).toBe('2 min');
+  expect(duracionLegible(3_900_000)).toBe('1 h 5 min');
 });

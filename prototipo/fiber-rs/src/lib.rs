@@ -21,6 +21,16 @@ pub mod mission;
 pub mod mission_orchestration;
 pub mod plantillas;
 pub mod proveedor_real;
+mod huella_sistema;
+
+#[cfg(test)]
+extern crate self as fiber_rs;
+#[cfg(test)]
+#[path = "../tests/fases_concurrentes/banco.rs"]
+mod banco_escala;
+#[cfg(test)]
+#[path = "../tests/fases_concurrentes/banco_caidas.rs"]
+mod banco_caidas;
 pub mod preparacion;
 pub mod provider_usage;
 pub mod runner;
@@ -29,6 +39,7 @@ pub mod contexto_proyecto;
 pub mod vista_cambios;
 pub mod actividad_corrida;
 pub mod planificacion_fases;
+pub mod evidencia_fase;
 pub mod scope_audit;
 pub mod objetivo_alcance;
 pub mod security;
@@ -64,3 +75,9 @@ mod permisos_proceso;
 pub(crate) mod corrida_silencio;
 
 mod fase_silencio;
+
+pub mod api_cli;
+pub mod registro_agentes;
+pub mod api_costos;
+pub mod agente_personalizado;
+pub mod revision_api;

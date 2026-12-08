@@ -1,13 +1,19 @@
 <script lang="ts">
+  import type { RevisionFases } from '$lib/servicios/vistaFases';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import { relleno } from '$lib/ui/movimiento';
+  import BarraAcciones from '$lib/ui/BarraAcciones.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import '$lib/ui/paginaPanel.css';
   import ListaObjetivos from './ListaObjetivos.svelte';
   import FiltrosObjetivos from './FiltrosObjetivos.svelte';
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav } = usarNavegacion();
 
   import { onMount, getContext } from 'svelte';
   import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
-  const visible = getContext<() => boolean>('quimera:ventana-visible') ?? (() => true);
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   import Icono from '$lib/ui/Icono.svelte';
   import {
     requiereAtencionOperador,
@@ -25,7 +31,10 @@
   import { esConflictoIntegracion } from './faseModelo';
   import type { GestionFase, ResultadoAccion } from './accionesFaseModelo';
 
-  type DestinoAccion = { objId: string; fase?: string };
+  import type { HerramientaTarea } from '../proyecto/tareaInterior';
+
+  import { marcarConfirmacion } from '$lib/ui/Confirmacion.svelte';
+  type DestinoAccion = { objId: string; fase?: string; confirmar?: boolean };
 
   let {
     trabajoId,
@@ -34,6 +43,8 @@
     inicial = null,
     contexto = null,
     seguirNavegacion = false,
+    herramienta,
+    decisionCompartida,
     alCerrar,
   }: {
     trabajoId?: string;
@@ -44,6 +55,8 @@
     /** Repositorio, commit base y archivos reales del proyecto para el manifiesto. */
     contexto?: { repo: string; base_commit: string; archivos: string[]; pruebas: string[]; test_command: string } | null;
     seguirNavegacion?: boolean;
+    herramienta?: HerramientaTarea;
+    decisionCompartida?: string;
     alCerrar?: () => void;
   } = $props();
 
@@ -53,7 +66,7 @@
   let ocupado = $state(false);
   let errorGeneral = $state<string | null>(null);
   let avisoExito = $state<string | null>(null);
-  let resultadoContextual = $state<(DestinoAccion & ResultadoAccion) | null>(null);
+  let resultadoContextual = $state.raw<(DestinoAccion & ResultadoAccion) | null>(null);
 
   // Filtros y selección
   let filtro = $state<'todos' | 'activos' | 'requiere_operador' | 'pausados' | 'verificados'>('todos');
@@ -76,7 +89,7 @@
   let objetivoAnterior: ObjetivoPersistente | null = null;
 
   $effect(() => {
-    if (!visible()) return;
+    if (!visible() || herramienta) return;
     const actual = seleccionado;
     if (!actual) return;
     const anterior = objetivoAnterior?.id === actual.id ? objetivoAnterior : null;
@@ -161,7 +174,7 @@
       await fn();
       await recargarSilencioso();
       if (mensajeExito) {
-        if (destino) resultadoContextual = { ...destino, texto: mensajeExito };
+        if (destino) resultadoContextual = { ...destino, texto: mensajeExito, confirmacion: destino.confirmar ? marcarConfirmacion() : undefined };
         else avisoExito = mensajeExito;
       }
     } catch (err) {
@@ -183,7 +196,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.continuar(obj.id, true),
       `Objetivo «${obj.titulo}» autorizado y en marcha.`,
-      { objId: obj.id },
+      { objId: obj.id, confirmar: true },
     );
   }
 
@@ -209,18 +222,16 @@
 
   // Acciones por tarea
   function aprobarIntentoTarea(objId: string, tareaId: string, origen: string) {
-    const objetivo = objetivosDelProyecto.find(o => o.id === objId);
-    if (objetivo?.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     void ejecutarAccion(
       () => servicioObjetivos.aprobarTarea(objId, tareaId, origen),
       'Intento autorizado para esta fase.',
-      { objId, fase: tareaId },
+      { objId, fase: tareaId, confirmar: true },
     );
   }
 
   function descartarTarea(objId: string, tareaId: string) {
     const confirmar = window.confirm(
-      `¿Deseas descartar la fase «${tareaId}»? Se conservará su historial previo.`,
+      `¿Deseas descartar esta fase? Se conservará su historial.`,
     );
     if (!confirmar) return;
     void ejecutarAccion(
@@ -242,7 +253,7 @@
     void ejecutarAccion(
       () => servicioObjetivos.confirmarIntegracion(objId, tareaId, base),
       'Base Git integrada y autorizada para esta fase.',
-      { objId, fase: tareaId },
+      { objId, fase: tareaId, confirmar: true },
     );
   }
 
@@ -289,14 +300,16 @@
     );
   }
 
-  async function crearObjetivoPorFases(plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) {
+  async function crearObjetivoPorFases(plantilla: Record<string, unknown>, opciones: RevisionFases) {
     ocupado = true;
     try {
       const { crearObjetivoPorFases: crear } = await import('$lib/servicios/vistaFases');
-      const tarea = (plantilla.tareas as Array<{ criterio: string }>)[0];
-      await crear((seleccionado?.tareas[0]?.objetivo_agente || tarea?.criterio || seleccionado?.titulo || '').trim(), contexto?.repo ?? '', plantilla, opciones);
+      const objetivo = await crear(opciones.prompt, contexto?.repo ?? '', plantilla, opciones);
+      let mensaje = 'Objetivo creado por fases.';
+      try { await servicioObjetivos.continuar(objetivo.id, true, true); }
+      catch (e) { mensaje += ` Quedó en pausa. ${String(e)}`; }
       await cargarObjetivos();
-      avisoExito = 'Objetivo por fases creado en pausa.';
+      avisoExito = mensaje;
     } catch (err) {
       errorGeneral = err instanceof Error ? err.message : String(err);
       throw err;
@@ -304,159 +317,62 @@
   }
 </script>
 
-<div class="modulo-persistente">
-  <!-- Cabecera principal -->
-  <header class="cabecera">
-    <div class="cab-info">
-      <div class="meta-fila">
-        <span class="mono">QUIMERA · AUTONOMÍA PERSISTENTE S0</span>
-        {#if alCerrar}
-          <button type="button" class="btn-volver" onclick={alCerrar}>
-            <Icono nombre="atras" />
-            <span>Volver al trabajo</span>
-          </button>
-        {/if}
-      </div>
-      <h1 class="titulo">Trabajo persistente</h1>
-      <p class="sub">
-        Objetivos de larga duración que sobreviven a reinicios, con políticas de intentos, recuperación automática, ventanas UTC, división por archivos y auditoría.
-        {#if trabajoTitulo}
-          <strong class="contexto-trabajo">En contexto: {trabajoTitulo}</strong>
-        {/if}
-      </p>
-    </div>
-
-    <div class="cab-acciones">
-      <button
-        type="button"
-        class="btn-sec"
-        disabled={ocupado}
-        onclick={() => (modalProveedores = true)}
-      >
-        <Icono nombre="escudo" />
-        <span>Proveedores y host</span>
-      </button>
-
-      <button
-        type="button"
-        class="btn-sec"
-        disabled={ocupado}
-        onclick={() => (modalMemoria = true)}
-      >
-        <Icono nombre="libro" />
-        <span>Memoria de soluciones</span>
-      </button>
-
-      {#if !objetivoId}<button
-        type="button"
-        class="btn-pri"
-        disabled={ocupado}
-        onclick={() => (modalCrear = true)}
-      >
-        <Icono nombre="mas" />
-        <span>Nuevo objetivo</span>
-      </button>{/if}
-    </div>
-  </header>
-
-  <!-- Banner de operador humano cuando se exige intervención -->
-  {#if objetivosRequierenOperador.length > 0}
-    <div transition:suave|global class="banner-operador" role="alert">
-      <div class="banner-icono">
-        <Icono nombre="alerta" />
-      </div>
-      <div class="banner-texto">
+<div class="modulo-persistente pagina-panel vista-escritorio" class:integrado={seguirNavegacion}>
+  {#if !seguirNavegacion}
+    <header class="barra-vista-app">
+      {#if alCerrar}<button type="button" class="control-vista icono-vista" title="Volver al trabajo" aria-label="Volver al trabajo" onclick={alCerrar}><Icono nombre="atras" /></button>{/if}
+      <h2 class="titulo-vista-app" title={trabajoTitulo}>Trabajo persistente</h2>
+      <span class="relleno-vista"></span>
+      <FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
+      {#if !objetivoId}<button type="button" class="control-vista icono-vista primaria-vista" use:relleno title="Nuevo objetivo" aria-label="Nuevo objetivo" disabled={ocupado} onclick={() => (modalCrear = true)}><EtiquetaRodante><Icono nombre="mas" /></EtiquetaRodante></button>{/if}
+    </header>
+  {/if}
+  {#if !seguirNavegacion && objetivosRequierenOperador.length > 0}
+    <div class="banner-operador">
+      <div role="status">
         <strong>Atención del operador requerida ({objetivosRequierenOperador.length})</strong>
-        <p>
-          Hay objetivos o tareas esperando autorización explícita, revisión de recuperación tras reinicio, o confirmación de integración Git.
-        </p>
+        <p>Hay objetivos o tareas esperando autorización explícita, revisión de recuperación tras reinicio, o confirmación de integración Git.</p>
       </div>
-      <button
-        type="button"
-        class="btn-banner"
-        onclick={() => (filtro = 'requiere_operador')}
-      >
-        Ver tareas pendientes
-      </button>
+      <button type="button" class="b" onclick={() => (filtro = 'requiere_operador')}>Ver tareas pendientes</button>
     </div>
   {/if}
 
   {#if avisoExito}
-    <div transition:suave|global class="alerta exito" role="status">
+    <div class="alerta exito" role="status">
       <Icono nombre="check" />
       <span>{avisoExito}</span>
-      <button type="button" class="btn-cerrar-alerta" onclick={() => (avisoExito = null)}>✕</button>
+      <button type="button" class="btn-cerrar-alerta b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>
     </div>
   {/if}
 
   {#if errorGeneral}
-    <div transition:suave|global class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>No se pudo hablar con el motor de Quimera</strong>
-        <span>{objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}</span>
-        <details use:plegable><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
-      </div>
+    <EstadoVacio tipo="error" titulo="No se pudo hablar con el motor de Quimera"
+      detalle={objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}>
       <button type="button" class="b" disabled={cargando || ocupado} onclick={cargarObjetivos}>Reintentar</button>
       <button type="button" class="b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
-    </div>
+      <details use:plegable><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
+    </EstadoVacio>
   {/if}
 
-  <!-- Barra de herramientas y filtros -->
-<FiltrosObjetivos bind:consulta bind:filtro {objetivosDelProyecto} {objetivosRequierenOperador} {ocupado} {cargando} {cargarObjetivos} />
-  <!-- Vista Maestro-Detalle -->
   {#if cargando && !objetivosDelProyecto.length}
-    <div class="estado-vacio">
-      <Icono nombre="girando" clase="gira" />
-      <p>Cargando objetivos persistentes…</p>
-    </div>
+    <EstadoVacio tipo="cargando" titulo="Cargando objetivos persistentes…" />
   {:else if objetivosDelProyecto.length === 0 && objetivoId}
-    <div class="vacio">
-      <span class="circ"><Icono nombre="escudo" /></span>
-      <strong>No se encontraron las fases de esta tarea</strong>
-      <p>El motor no devolvió esta tarea. Puede que todavía no se haya guardado o que el motor no esté disponible.</p>
-    </div>
+    <EstadoVacio icono="escudo" titulo="No se encontraron las fases de esta tarea" detalle="El motor no devolvió esta tarea. Puede que todavía no se haya guardado o que el motor no esté disponible." />
   {:else if objetivosDelProyecto.length === 0}
-    <div class="estado-vacio blq">
-      <Icono nombre="escudo" />
-      <h2>No hay objetivos persistentes guardados</h2>
-      <p>
-        El trabajo persistente mantiene los objetivos entre reinicios y administra reintentos y sustitución de agentes según la política definida.
-      </p>
-      <button
-        type="button"
-        class="btn-pri"
-        onclick={() => (modalCrear = true)}
-      >
-        <Icono nombre="mas" />
-        <span>Crear primer objetivo</span>
-      </button>
-    </div>
+    <EstadoVacio icono="escudo" titulo="No hay objetivos persistentes guardados" detalle="El trabajo persistente mantiene los objetivos entre reinicios y administra reintentos y sustitución de agentes según la política definida." />
   {:else if objetivosFiltrados.length === 0}
-    <div class="estado-vacio blq">
-      <Icono nombre="buscar" />
-      <h2>Sin coincidencias con el filtro</h2>
-      <p>No se encontraron objetivos que coincidan con la búsqueda o el estado seleccionado.</p>
-      <button type="button" class="btn-sec" onclick={() => { filtro = 'todos'; consulta = ''; }}>
-        Restablecer filtros
-      </button>
-    </div>
+    <EstadoVacio icono="buscar" titulo="Sin coincidencias con el filtro" detalle="No se encontraron objetivos que coincidan con la búsqueda o el estado seleccionado.">
+      <button type="button" class="b" onclick={() => { filtro = 'todos'; consulta = ''; }}>Restablecer filtros</button>
+    </EstadoVacio>
   {:else}
-    <div class="panel-contenido">
-      <!-- Columna izquierda: Lista de objetivos -->
-<ListaObjetivos {objetivosFiltrados} {seleccionado} bind:seleccionadoId />
-      <!-- Columna derecha: Detalle del objetivo seleccionado -->
+    <div class="panel-contenido" class:solo-detalle={seguirNavegacion}>
+      {#if !seguirNavegacion}
+        <ListaObjetivos {objetivosFiltrados} {seleccionado} bind:seleccionadoId />
+      {/if}
       {#if seleccionado}
         {@const resultado = resultadoContextual?.objId === seleccionado.id ? resultadoContextual : undefined}
         {@const objId = seleccionado.id}
-        <div class="col-detalle">
-          {#key objId}
-            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion}
-              gestion={gestionFase}
-              ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
-              resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />
-          {/key}
-          <DetalleObjetivo
+        <DetalleObjetivo
             objetivo={seleccionado}
             repo={contexto?.repo ?? ''}
             alCrearObjetivoPorFases={(plantilla, opciones) => crearObjetivoPorFases(plantilla, opciones)}
@@ -469,10 +385,32 @@
             alReordenarPlan={reordenarPlan}
             alGuardarPlantilla={guardarComoPlantilla}
             resultado={resultado?.fase === undefined ? resultado : undefined}
-          />
-        </div>
+            mostrarTitulo={!seguirNavegacion}
+            herramientasEnMenu={seguirNavegacion}
+            {herramienta}
+        >
+          {#snippet fases()}
+            {#key objId}
+            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion} {decisionCompartida}
+              gestion={gestionFase}
+              ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
+              resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />
+            {/key}
+          {/snippet}
+        </DetalleObjetivo>
       {/if}
     </div>
+  {/if}
+  {#if !seguirNavegacion}
+    <details class="herramientas-objetivo" use:plegable>
+      <summary>Herramientas del trabajo</summary>
+      <p class="ayuda">Autonomía persistente S0</p>
+      <p>Objetivos de larga duración que sobreviven a reinicios, con políticas de intentos, recuperación automática, ventanas UTC, división por archivos y auditoría.</p>
+      <BarraAcciones etiqueta="Herramientas del trabajo">
+        <button type="button" class="b" disabled={ocupado} onclick={() => (modalProveedores = true)}><Icono nombre="escudo" />Proveedores y host</button>
+        <button type="button" class="b" disabled={ocupado} onclick={() => (modalMemoria = true)}><Icono nombre="libro" />Memoria de soluciones</button>
+      </BarraAcciones>
+    </details>
   {/if}
 </div>
 
@@ -484,9 +422,9 @@
     baseCommit={contexto?.base_commit ?? ''}
     comandoPruebas={contexto?.test_command ?? ''}
     alCerrar={() => (modalCrear = false)}
-    alCrear={() => {
+    alCrear={(aviso) => {
       void cargarObjetivos();
-      avisoExito = 'Objetivo creado en pausa. Revise sus reglas y autorícelo cuando esté listo.';
+      avisoExito = aviso;
     }}
   />
 {/if}
@@ -528,143 +466,22 @@
 {/if}
 
 <style>
-  .modulo-persistente {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-height: 100vh;
-  }
-  .cabecera {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-  .meta-fila {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 4px;
-  }
-  .btn-volver {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--txt2);
-    font-size: 0.78125rem;
-    font-weight: 600;
-  }
-  .btn-volver:hover {
-    color: var(--txt);
-  }
-  .titulo {
-    font-size: 2rem;
-    font-weight: 700;
-    margin: 0;
-    letter-spacing: -0.02em;
-    color: var(--txt);
-  }
-  .sub {
-    margin: 6px 0 0;
-    font-size: 0.875rem;
-    color: var(--txt2);
-    line-height: 1.45;
-    max-width: 800px;
-  }
-  .contexto-trabajo {
-    display: block;
-    margin-top: 4px;
-    color: var(--pri-t);
-    font-weight: 600;
-  }
-  .cab-acciones {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  /* Banner de Operador Humano */
-  .banner-operador {
-    background: var(--atnf);
-    border: 1px solid color-mix(in srgb, var(--atn) 35%, transparent);
-    border-radius: var(--r-md);
-    padding: 12px 16px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    color: var(--txt);
-  }
-  .banner-icono {
-    color: var(--atn);
-    flex: none;
-  }
-  .banner-texto {
-    flex: 1;
-    font-size: 0.84375rem;
-  }
-  .banner-texto strong {
-    color: var(--atn);
-  }
-  .banner-texto p {
-    margin: 2px 0 0;
-    color: var(--txt2);
-    font-size: 0.78125rem;
-  }
-  .btn-banner {
-    padding: 6px 12px;
-    border-radius: 8px;
-    background: var(--atn);
-    color: var(--sobre-aviso);
-    font-weight: 600;
-    font-size: 0.78125rem;
-    flex: none;
-  }
-
-  .btn-cerrar-alerta {
-    margin-left: auto;
-    font-size: 0.875rem;
-    color: inherit;
-    opacity: 0.7;
-  }
-
-  /* Maestro Detalle */
-  .panel-contenido {
-    display: grid;
-    grid-template-columns: minmax(320px, 380px) 1fr;
-    gap: 16px;
-    align-items: start;
-  }
-  .col-detalle {
-    display: grid;
-    gap: 16px;
-    min-width: 0;
-  }
-
-  .estado-vacio {
-    padding: 48px 24px;
-    text-align: center;
-    display: grid;
-    place-items: center;
-    gap: 12px;
-    color: var(--txt2);
-  }
-  .estado-vacio h2 {
-    margin: 0;
-    font-size: 1.125rem;
-    color: var(--txt);
-  }
-  .estado-vacio p {
-    margin: 0;
-    max-width: 440px;
-    font-size: 0.84375rem;
-    line-height: 1.45;
-  }
-
-  @container ventana (max-width:860px) {
-    .panel-contenido {
-      grid-template-columns: 1fr;
-    }
+  .modulo-persistente { display:grid; align-content:start; gap:8px; container:objetivos / inline-size; padding-block-end:8px; }
+  .modulo-persistente.integrado { padding-block-end:0; }
+  .barra-vista-app .titulo-vista-app { flex:none; max-width:30%; }
+  .banner-operador { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); padding:var(--s3); border-radius:var(--r-md); background:var(--atnf); color:var(--atn); }
+  .banner-operador > div { flex:1 1 16rem; min-width:0; }
+  p { color:var(--txt2); margin:var(--s1) 0; max-width:70ch; }
+  pre { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .btn-cerrar-alerta { margin-left:auto; color:inherit; }
+  .panel-contenido { display:grid; grid-template-columns:minmax(13rem, 27%) minmax(0,1fr); gap:10px; align-items:start; }
+  .panel-contenido.solo-detalle { grid-template-columns:minmax(0,1fr); }
+  .herramientas-objetivo { border-block:1px solid var(--linea); }
+  .herramientas-objetivo summary { font-weight:650; padding-inline:8px; min-height:32px; align-content:center; }
+  @media (any-pointer:coarse) { .herramientas-objetivo summary { min-height:44px; } }
+  @container objetivos (max-width:520px) {
+    .panel-contenido { grid-template-columns:minmax(0,1fr); }
+    .barra-vista-app .titulo-vista-app { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .barra-vista-app .relleno-vista { display:none; }
   }
 </style>

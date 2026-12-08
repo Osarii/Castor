@@ -291,7 +291,7 @@ impl Aislamiento for AislamientoSimuladoL4 {
         if prompt.contains("Audita ciclo") {
             return Ok(SalidaAislada {
                 exit_code: 0,
-                stdout: json!({"result": r#"{"verdict":"PASS","findings":[]}"#}).to_string(),
+                stdout: json!({"result": r#"{"verdict":"PASS","findings":[],"reviewed_files":["src/salida.js"]}"#}).to_string(),
                 stderr: String::new(),
             });
         }

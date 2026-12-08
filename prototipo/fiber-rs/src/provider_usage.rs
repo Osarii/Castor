@@ -32,9 +32,31 @@ fn sin_consumo(u: &UsoProveedor) -> bool {
     [u.entrada, u.salida, u.cache_lectura, u.cache_escritura].iter().all(|v| v.unwrap_or(0) == 0)
 }
 
+fn uso_gemini(output: &str) -> Option<(Option<String>, UsoProveedor)> {
+    let valor = serde_json::from_str::<Value>(output).ok()?;
+    let modelos = valor.pointer("/stats/models")?.as_object()?;
+    if modelos.is_empty() { return None; }
+    let modelo = (modelos.len() == 1).then(|| modelos.keys().next().unwrap().clone());
+    let mut total = UsoProveedor::default();
+    for tokens in modelos.values().filter_map(|m| m.get("tokens")) {
+        let cache = tokens["cached"].as_u64();
+        let entrada = tokens["prompt"].as_u64().map(|n| n.saturating_sub(cache.unwrap_or(0)));
+        let salida = tokens["candidates"].as_u64().map(|n| n.saturating_add(tokens["thoughts"].as_u64().unwrap_or(0)));
+        for (destino, n) in [(&mut total.entrada, entrada), (&mut total.salida, salida), (&mut total.cache_lectura, cache)] {
+            if let Some(n) = n { *destino = Some(destino.unwrap_or(0).saturating_add(n)); }
+        }
+    }
+    (total != UsoProveedor::default()).then_some((modelo, total))
+}
+
 /// Codex emite un `turn.completed` por turno real: se suman los turnos iniciados
 /// y se ignoran resultados repetidos sin un nuevo `turn.started`.
 pub fn parsear_uso_proveedor(proveedor: &str, output: &str) -> Option<UsoProveedor> {
+    if proveedor == "gemini" { return uso_gemini(output).map(|(_, uso)| uso); }
+    if crate::revision_api::admite(proveedor) {
+        let valor = serde_json::from_str::<Value>(output).ok()?;
+        return serde_json::from_value(valor["uso"].clone()).ok();
+    }
     let mut total = UsoProveedor::default();
     let mut visto = false;
     let mut turno_iniciado = false;
@@ -83,6 +105,7 @@ pub fn parsear_uso_proveedor(proveedor: &str, output: &str) -> Option<UsoProveed
 
 /// Solo devuelve el modelo cuando el CLI lo identifica sin ambigüedad.
 pub fn modelo_reportado(proveedor: &str, output: &str) -> Option<String> {
+    if proveedor == "gemini" { return uso_gemini(output).and_then(|(modelo, _)| modelo); }
     for linea in output.lines().rev() {
         let Ok(v) = serde_json::from_str::<Value>(linea) else { continue };
         if proveedor == "claude" && v.get("type").and_then(Value::as_str) == Some("result") {
@@ -99,6 +122,14 @@ pub fn modelo_reportado(proveedor: &str, output: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gemini_lee_json_multilinea_y_separa_cache_y_razonamiento() {
+        let json = "{\n\"stats\":{\"models\":{\"gemini\":{\"tokens\":{\"prompt\":10,\"cached\":2,\"candidates\":3,\"thoughts\":1}}}}}";
+        assert_eq!(modelo_reportado("gemini", json).as_deref(), Some("gemini"));
+        let uso = parsear_uso_proveedor("gemini", json).unwrap();
+        assert_eq!((uso.entrada, uso.salida, uso.cache_lectura), (Some(8), Some(4), Some(2)));
+    }
 
     #[test]
     fn solo_eventos_finales_y_campos_medidos() {

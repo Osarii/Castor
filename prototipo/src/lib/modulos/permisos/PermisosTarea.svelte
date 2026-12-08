@@ -30,7 +30,7 @@
 <style>
   .permisos-tarea, details[open] { display:grid; gap:12px; }
   p { margin:0; color:var(--txt2); font-size:0.8125rem; line-height:1.5; }
-  summary { cursor:pointer; font-size:0.8125rem; }
+  summary { cursor:default; font-size:0.8125rem; }
   label { display:grid; gap:6px; font-size:0.8125rem; }
   textarea, button { padding:10px 12px; border:1px solid var(--linea2); border-radius:8px; color:var(--txt); background:var(--campo); font:inherit; }
   button { justify-self:start; min-height:40px; }

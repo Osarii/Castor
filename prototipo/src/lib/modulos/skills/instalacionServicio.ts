@@ -13,6 +13,7 @@ import {
   type RespuestaInstalados,
   type SolicitudAprobacion,
 } from './instalacionModelo';
+import type { OrigenCopia, RevisionCopia } from './seguridadBibliotecaModelo';
 import { validarSkillsLocales, type CambioSkillLocal } from './skillsLocalesModelo';
 import { validarEstadoUsoAgentes, type EstadoUsoAgentes } from './usoAgentesModelo';
 
@@ -130,8 +131,33 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
     return datos;
   }
 
+  async function desinstalarCopia(origen: OrigenCopia, id: string, proyectoId: string | null, repo: string | null) {
+    const respuesta = await invocar('desinstalar_bloqueada', { origen, id, proyectoId, repo });
+    if ((respuesta as { movido?: boolean } | null)?.movido !== true) {
+      throw new Error('No se pudo mover la copia a la Papelera.');
+    }
+  }
+
+  const comparaciones = new WeakMap<RevisionCopia, Promise<boolean>>();
+
+  function compararCopia(copia: RevisionCopia): Promise<boolean> {
+    const anterior = comparaciones.get(copia);
+    if (anterior) return anterior;
+    const resultado = invocar('comparar_copia', { id: copia.catalogoId, hashes: copia.hashes })
+      .then(respuesta => {
+        const distinta = (respuesta as { distinta?: boolean } | null)?.distinta;
+        if (typeof distinta !== 'boolean') throw new Error('No se pudo comparar la huella de la copia.');
+        return distinta;
+      })
+      .catch(error => { comparaciones.delete(copia); throw error; });
+    comparaciones.set(copia, resultado);
+    return resultado;
+  }
+
   return {
     consultarSkillsLocales,
+    desinstalarCopia,
+    compararCopia,
     prepararInstalacion,
     aprobarInstalacion,
     descartarPropuesta,

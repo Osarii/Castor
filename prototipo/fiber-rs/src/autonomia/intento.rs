@@ -117,6 +117,22 @@ pub(super) fn completar_evidencia(
             previo.map(|s| format!("; {s}")).unwrap_or_default()));
     }
 
+    if matches!(evidencia.status.as_str(), "VERIFIED" | "AUDIT_INCOMPLETE") {
+        if let Ok(snapshot) = serde_json::from_value::<crate::evidence::SnapshotAuditoria>(
+            evidencia.extra["audit_snapshot"].clone(),
+        ) {
+            // La última comparación cubre cambios ajenos entre el auditor y la publicación de evidencia.
+            if let Some(alcance) = evidencia.extra.get("audit_scope").and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok()) {
+                if let Err(error) = snapshot.exigir(repo, &alcance) {
+                    evidencia.status = "FAILED".into();
+                    evidencia.reason = Some("AUDIT_SNAPSHOT_CHANGED".into());
+                    evidencia.audit_verdict = None;
+                    evidencia.error = Some(error);
+                }
+            }
+        }
+    }
+
     if let Some(nombre) = prueba_aceptacion.filter(|_| crate::corrida_silencio::motivo(evidencia).is_none()
         && evidencia.error.as_deref().is_none_or(|e| !e.contains("TERMINATION_UNCONFIRMED") && !e.contains("CANCELLED"))
         && !crate::cerebro::preguntas::es_pregunta(evidencia) && !crate::cerebro::cupos::es_espera(evidencia)) {
@@ -178,6 +194,7 @@ pub(super) fn aplicar_resultado(
         identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.as_str())) { return Ok(()) }
     if crate::cerebro::preguntas::conciliar(obj, i, evidencia, false) { return Ok(()) }
     if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
+    if resolver_estado_auditoria(obj, i, evidencia) { return Ok(()); }
     let exito = es_exito(evidencia, manifiesto);
 
     if exito {
@@ -236,3 +253,20 @@ pub(super) fn aplicar_resultado(
 #[cfg(test)]
 #[path = "intento_tests.rs"]
 mod tests;
+
+pub(crate) fn resolver_estado_auditoria(obj: &mut Objetivo, i: usize, ev: &EvidenciaCorrida) -> bool {
+    let estado = if ev.status == "AUDIT_INCOMPLETE" {
+        EstadoTarea::AuditoriaIncompleta
+    } else if matches!(ev.reason.as_deref(), Some("AUDITOR_BLOCK" | "MAX_REPAIRS_EXCEEDED" | "AUDITOR_REPAIR")) {
+        EstadoTarea::FallidaAuditoria
+    } else {
+        return false;
+    };
+    let tarea = &mut obj.tareas[i];
+    tarea.estado = estado;
+    tarea.intento_aprobado = false;
+    tarea.checkpoint = None;
+    tarea.motivo = ev.error.clone().or_else(|| ev.reason.clone()).unwrap_or_default();
+    if obj.politica.modo == Modo::Supervisado { obj.pausado = true; }
+    true
+}

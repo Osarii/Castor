@@ -1,20 +1,23 @@
 //! Búsqueda, filtrado, ordenación y paginación pura del catálogo de la biblioteca.
 use crate::biblioteca::esquema::{
     parsear_repo_github, resolver_archivos_elemento, ArchivoElemento, CatalogoValidado,
-    ContenidoPlugin, ElementoCatalogo, RecomendacionSeguridad, RevisionSeguridad, TipoElemento,
+    ContenidoPlugin, ElementoCatalogo, RevisionSeguridad, TipoElemento,
     VERSION_CATALOGO,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{collections::BTreeMap, path::Path};
+use super::{indice, resumenes, seguridad};
 
 pub const LIMITE_POR_DEFECTO: usize = 48;
 pub const LIMITE_MAXIMO: usize = 100;
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct FiltroCatalogo {
     pub tipo: Option<String>,
     pub categoria: Option<String>,
+    pub grupo: Option<String>,
+    pub mostrar_bloqueadas: bool,
     pub seguridad: Option<String>,
     pub texto: Option<String>,
     pub pagina: Option<usize>,
@@ -29,6 +32,8 @@ pub struct ResumenElemento {
     pub name: String,
     pub path: String,
     pub category: String,
+    pub resumen_es: String,
+    pub grupo: String,
     pub description_corta: String,
     pub author: Option<String>,
     pub license: Option<String>,
@@ -53,6 +58,8 @@ pub struct RespuestaLista {
     pub limite: usize,
     pub conteos: BTreeMap<String, usize>,
     pub categorias: Vec<String>,
+    pub conteos_grupo: BTreeMap<String, usize>,
+    pub bloqueadas: usize,
     pub items: Vec<ResumenElemento>,
 }
 
@@ -65,6 +72,8 @@ pub struct DetalleElemento {
     pub name: String,
     pub path: String,
     pub category: String,
+    pub resumen_es: String,
+    pub grupo: String,
     pub description: String,
     pub author: Option<String>,
     pub repo: Option<String>,
@@ -93,150 +102,58 @@ fn recortar_descripcion(texto: &str, max_chars: usize) -> String {
     }
 }
 
-fn coincide_seguridad(elemento: &ElementoCatalogo, filtro: Option<&str>) -> bool {
-    let Some(valor) = filtro.map(str::trim).filter(|s| !s.is_empty() && *s != "todos") else {
-        return true;
-    };
-    match valor {
-        "SAFE" => elemento.skillspector.as_ref().is_some_and(|r| r.recommendation == RecomendacionSeguridad::Safe),
-        "CAUTION" => elemento.skillspector.as_ref().is_some_and(|r| r.recommendation == RecomendacionSeguridad::Caution),
-        "DO_NOT_INSTALL" => elemento.skillspector.as_ref().is_some_and(|r| r.recommendation == RecomendacionSeguridad::DoNotInstall),
-        "sin_revision" => elemento.skillspector.is_none(),
-        _ => true,
-    }
-}
-
-fn puntuar_coincidencia(elemento: &ElementoCatalogo, palabras: &[String]) -> Option<u8> {
-    if palabras.is_empty() {
-        return Some(0);
-    }
-    let nombre = elemento.name.to_lowercase();
-    let descripcion = elemento.description.to_lowercase();
-    let categoria = elemento.category.to_lowercase();
-    let ruta = elemento.path.to_lowercase();
-    let autor = elemento.author.as_deref().unwrap_or("").to_lowercase();
-    let palabras_clave: Vec<String> = elemento.keywords.iter().map(|k| k.to_lowercase()).collect();
-
-    for palabra in palabras {
-        let ok = nombre.contains(palabra)
-            || descripcion.contains(palabra)
-            || categoria.contains(palabra)
-            || ruta.contains(palabra)
-            || autor.contains(palabra)
-            || palabras_clave.iter().any(|k| k.contains(palabra));
-        if !ok {
-            return None;
-        }
-    }
-
-    let consulta = palabras.join(" ");
-    if nombre == consulta {
-        Some(3)
-    } else if nombre.starts_with(&consulta) || palabras.iter().all(|p| nombre.contains(p)) {
-        Some(2)
-    } else {
-        Some(1)
-    }
-}
-
 pub(crate) fn resumen_elemento(el: &ElementoCatalogo) -> ResumenElemento {
+    let (resumen, grupo) = resumenes::para_elemento(&el.id, &el.category, &el.description);
     ResumenElemento {
         id: el.id.clone(),
         tipo: el.tipo,
         name: el.name.clone(),
         path: el.path.clone(),
         category: el.category.clone(),
+        resumen_es: resumen.into(),
+        grupo: grupo.into(),
         description_corta: recortar_descripcion(&el.description, 220),
         author: el.author.clone(),
         license: el.license.clone(),
         downloads: el.downloads,
-        skillspector: el.skillspector.clone(),
+        skillspector: seguridad::revision_con_hallazgos(el, 0),
         politica: el.tipo.politica().into(),
         archivos_cantidad: 1 + el.references.len(),
     }
 }
 
 pub fn consultar(
+    data: Option<&Path>,
+    huella: &str,
     catalogo: &CatalogoValidado,
     filtro: &FiltroCatalogo,
     fuente: String,
     actualizado_en: u64,
     desde_cache: bool,
     aviso: String,
-) -> RespuestaLista {
-    let tipo_filtro = filtro
-        .tipo
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "todos")
-        .and_then(TipoElemento::desde_clave);
-
-    let mut subcategorias = BTreeSet::new();
-    for el in &catalogo.elementos {
-        if tipo_filtro.is_none_or(|t| el.tipo == t) && !el.category.is_empty() {
-            subcategorias.insert(el.category.clone());
-        }
-    }
-
-    let categoria_filtro = filtro
-        .categoria
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "todas");
-
-    let palabras: Vec<String> = filtro
-        .texto
-        .as_deref()
-        .unwrap_or("")
-        .split_whitespace()
-        .take(12)
-        .map(|p| p.to_lowercase())
-        .collect();
-
-    let mut candidatos: Vec<(u8, &ElementoCatalogo)> = catalogo
-        .elementos
-        .iter()
-        .filter(|el| tipo_filtro.is_none_or(|t| el.tipo == t))
-        .filter(|el| categoria_filtro.is_none_or(|c| el.category.eq_ignore_ascii_case(c)))
-        .filter(|el| coincide_seguridad(el, filtro.seguridad.as_deref()))
-        .filter_map(|el| puntuar_coincidencia(el, &palabras).map(|score| (score, el)))
-        .collect();
-
-    candidatos.sort_by(|(sa, a), (sb, b)| {
-        sb.cmp(sa)
-            .then_with(|| b.downloads.cmp(&a.downloads))
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-            .then_with(|| a.id.cmp(&b.id))
-    });
-
-    let limite = filtro.limite.unwrap_or(LIMITE_POR_DEFECTO).clamp(1, LIMITE_MAXIMO);
-    let total_filtrados = candidatos.len();
-    let total_paginas = total_filtrados.div_ceil(limite).max(1);
-    let pagina = filtro.pagina.unwrap_or(1).clamp(1, total_paginas);
-    let inicio = (pagina - 1) * limite;
-
-    let items = candidatos
-        .into_iter()
-        .skip(inicio)
-        .take(limite)
-        .map(|(_, el)| resumen_elemento(el))
-        .collect();
-
-    RespuestaLista {
+) -> Result<RespuestaLista, String> {
+    let resultado = indice::buscar(data, huella, catalogo, filtro)?;
+    let items = resultado.filas.into_iter().map(|rowid| {
+        rowid.checked_sub(1).and_then(|i| catalogo.elementos.get(i)).map(resumen_elemento)
+            .ok_or("BIBLIOTECA_INDICE: el índice contiene una fila fuera del catálogo")
+    }).collect::<Result<_, _>>()?;
+    Ok(RespuestaLista {
         version: VERSION_CATALOGO,
         fuente,
         actualizado_en,
         desde_cache,
         aviso,
         total_catalogo: catalogo.elementos.len(),
-        total_filtrados,
-        pagina,
-        total_paginas,
-        limite,
+        total_filtrados: resultado.total,
+        pagina: resultado.pagina,
+        total_paginas: resultado.total_paginas,
+        limite: resultado.limite,
         conteos: catalogo.conteos.clone(),
-        categorias: subcategorias.into_iter().collect(),
+        categorias: resultado.categorias,
+        conteos_grupo: resultado.conteos_grupo,
+        bloqueadas: resultado.bloqueadas,
         items,
-    }
+    })
 }
 
 pub fn detalle(catalogo: &CatalogoValidado, id: &str) -> Result<DetalleElemento, String> {
@@ -245,6 +162,7 @@ pub fn detalle(catalogo: &CatalogoValidado, id: &str) -> Result<DetalleElemento,
         .iter()
         .find(|item| item.id == id)
         .ok_or_else(|| "BIBLIOTECA_NO_ENCONTRADO: elemento no encontrado en el catálogo".to_string())?;
+    let (resumen, grupo) = resumenes::para_elemento(&el.id, &el.category, &el.description);
     let archivos = resolver_archivos_elemento(el);
     let repo_github = parsear_repo_github(el.repo.as_deref());
     Ok(DetalleElemento {
@@ -254,6 +172,8 @@ pub fn detalle(catalogo: &CatalogoValidado, id: &str) -> Result<DetalleElemento,
         name: el.name.clone(),
         path: el.path.clone(),
         category: el.category.clone(),
+        resumen_es: resumen.into(),
+        grupo: grupo.into(),
         description: el.description.clone(),
         author: el.author.clone(),
         repo: el.repo.clone(),
@@ -263,7 +183,7 @@ pub fn detalle(catalogo: &CatalogoValidado, id: &str) -> Result<DetalleElemento,
         keywords: el.keywords.clone(),
         downloads: el.downloads,
         references: el.references.clone(),
-        skillspector: el.skillspector.clone(),
+        skillspector: seguridad::revision(el),
         install_command: el.install_command.clone(),
         contains: el.contains.clone(),
         source: el.source.clone(),

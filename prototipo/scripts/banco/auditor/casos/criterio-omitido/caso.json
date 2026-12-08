@@ -1,0 +1,11 @@
+{
+  "criterio": "El total debe incluir el 13 % de impuesto y redondear a dos decimales.",
+  "causa": "Falta sumar el 13 % de impuesto.",
+  "base": {
+    "src/a.js": "export const total = n => Math.round(n * 113) / 100;\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { total } from \"./src/a.js\";\nassert.equal(total(0), 0);\n"
+  },
+  "cambio": {
+    "src/a.js": "export const total = n => Math.round(n * 100) / 100;\n"
+  }
+}

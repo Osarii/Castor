@@ -1,6 +1,11 @@
 <script lang="ts">
+  import { contarValoresDistintos } from '$lib/ui/pagina/metricasHerramientasModelo';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { onMount } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { categorias, type Vista, type Repositorio } from './modelo';
   import { servicioSkills, abrirRepositorio, type Resultado } from './servicio';
@@ -15,6 +20,7 @@
   let vista = $state<Vista>('recientes');
   let categoria = $state<string>(categorias[0].id);
   let texto = $state('');
+  let buscador: HTMLInputElement;
   let resultado = $state<Resultado | null>(null);
   let error = $state('');
   let cargando = $state(false);
@@ -22,7 +28,7 @@
   let control: AbortController | undefined;
   let turno = 0;
 
-  const fecha = (valor: string) => new Date(valor).toLocaleDateString('es', { dateStyle: 'medium' });
+  const fecha = (valor: string) => new Date(valor).toLocaleDateString('es-CR', { dateStyle: 'medium' });
 
   async function consultar() {
     const actual = ++turno;
@@ -48,6 +54,7 @@
     error = '';
     cargando = false;
     if (id !== 'busqueda') void consultar();
+    else buscador?.focus();
   }
 
   async function abrir(repo: Repositorio) {
@@ -73,16 +80,44 @@
   });
 </script>
 
-<section class="github" aria-label="Explorador de GitHub" in:suave={{ soloOpacidad: true }}>
+<PaginaHerramienta cabeceraLocal titulo="GitHub" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Repositorios" valor={resultado?.repos.length} />
+      <TarjetaMetrica etiqueta="Autores" valor={resultado ? contarValoresDistintos(resultado.repos.map(repo => repo.autor)) : null} />
+      <TarjetaMetrica etiqueta="Origen" valor={resultado ? (resultado.cache ? "Caché local" : "GitHub") : null} />
+    {/snippet}
+<section class="github" aria-label="Explorador de GitHub">
+    <Tarjeta><form class="busqueda" onsubmit={e => { e.preventDefault(); vista = 'busqueda'; resultado = null; void consultar(); }}>
+      <div class="campo">
+        <label for="busqueda-github">Buscar repositorios públicos</label>
+        <div class="entrada">
+          <Icono nombre="buscar" />
+          <input id="busqueda-github" type="search" bind:this={buscador} bind:value={texto} maxlength="80" required placeholder="Nombre o descripción" aria-describedby="privacidad-skills" />
+          {#if texto}
+            <button type="button" onclick={() => { texto = ''; }} aria-label="Limpiar búsqueda de GitHub">
+              <Icono nombre="cerrar" />
+            </button>
+          {/if}
+        </div>
+      </div>
+      <button type="submit" class="b primario" disabled={cargando || !texto.trim()}>
+        <Icono nombre="buscar" />
+        Buscar
+      </button>
+    </form></Tarjeta>
+    <ComoFunciona>
+      <p id="privacidad-skills">Las palabras de la búsqueda se envían a GitHub para consultar repositorios públicos.</p>
+      <p>La consulta devuelve hasta 30 resultados. Los repositorios son de terceros y no tienen revisión de Quimera.</p>
+    </ComoFunciona>
   <div class="resumen-fuente tarjeta">
     <div class="meta-fuente" aria-live="polite" aria-atomic="true">
       <p>
-        Explora repositorios públicos en <strong>GitHub</strong>. Código de terceros sin revisar; las estrellas no garantizan su seguridad.
+        <strong>Estado de la consulta</strong>
       </p>
       <p class="nota">
-        Solo exploración: hasta 30 resultados por consulta. Sin instalaciones ni ejecución.
+        {#if !resultado}{cargando ? "Consultando GitHub…" : "Sin resultados cargados"}{/if}
         {#if resultado}
-          · {resultado.cache ? 'Caché local' : 'Datos de GitHub'} ({fecha(new Date(resultado.fecha).toISOString())} {new Date(resultado.fecha).toLocaleTimeString('es')}, caducidad 1 h).
+          · {resultado.cache ? 'Caché local' : 'Datos de GitHub'} ({fecha(new Date(resultado.fecha).toISOString())} {new Date(resultado.fecha).toLocaleTimeString('es-CR')}, caducidad 1 h).
         {/if}
       </p>
     </div>
@@ -95,7 +130,7 @@
   </div>
 
   {#if sinConexion}
-    <div class="banda aviso" role="status" transition:suave|global>
+    <div class="banda aviso" role="status">
       <Icono nombre="wifi" />
       <div class="tx">
         <strong>Sin conexión</strong>
@@ -105,7 +140,7 @@
   {/if}
 
   {#if resultado?.aviso}
-    <div class="banda aviso" role="status" transition:suave|global>
+    <div class="banda aviso" role="status">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Aviso de GitHub</strong>
@@ -133,30 +168,10 @@
         {#each categorias as c (c.id)}<option value={c.id}>{c.nombre}</option>{/each}
       </select>
     </div>
-  {:else}
-    <form class="busqueda" onsubmit={e => { e.preventDefault(); resultado = null; void consultar(); }}>
-      <div class="campo">
-        <label for="busqueda-github">Buscar repositorios públicos</label>
-        <div class="entrada">
-          <Icono nombre="buscar" />
-          <input id="busqueda-github" type="search" bind:value={texto} maxlength="80" required placeholder="Nombre o descripción" aria-describedby="privacidad-skills" />
-          {#if texto}
-            <button type="button" onclick={() => { texto = ''; }} aria-label="Limpiar búsqueda de GitHub">
-              <Icono nombre="cerrar" />
-            </button>
-          {/if}
-        </div>
-      </div>
-      <button type="submit" class="b primario" disabled={cargando || !texto.trim()}>
-        <Icono nombre="buscar" />
-        Buscar
-      </button>
-    </form>
-    <p id="privacidad-skills" class="nota">Al pulsar Buscar, solo estas palabras se envían a GitHub. No incluyas información privada. La búsqueda abarca todos los repositorios públicos.</p>
   {/if}
 
   {#if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo completar la consulta</strong>
@@ -170,11 +185,9 @@
     <div class="esqueleto esqueleto-tarjetas" role="status" aria-label="Consultando GitHub"><i></i><i></i><i></i><i></i></div>
   {:else if resultado}
     {#if !resultado.repos.length}
-      <div class="vacio tarjeta" in:suave>
-        <div class="circ"><Icono nombre="buscar" /></div>
-        <strong>Sin repositorios encontrados</strong>
-        <p>No se encontraron repositorios públicos para esta consulta.</p>
-      </div>
+      <Tarjeta><EstadoVacio icono="buscar" titulo="Sin repositorios encontrados">
+        <button class="control-vista" onclick={() => buscador.focus()}>Cambiar búsqueda</button>
+      </EstadoVacio></Tarjeta>
     {:else}
       <div class="repositorios" aria-busy={cargando}>
         {#each resultado.repos as repo (`${repo.autor}/${repo.nombre}`)}
@@ -184,7 +197,7 @@
                 <h3>{repo.nombre}</h3>
                 <span class="autor mono">{repo.autor}</span>
               </div>
-              <span class="pil hecha mono">{repo.estrellas.toLocaleString('es')} ★</span>
+              <span class="pil hecha mono">{repo.estrellas.toLocaleString('es-CR')} ★</span>
             </div>
             <p class="desc">{repo.descripcion || 'Sin descripción.'}</p>
             <dl class="meta">
@@ -203,13 +216,12 @@
       </div>
     {/if}
   {:else if vista === 'busqueda' && !error}
-    <div class="vacio tarjeta" in:suave>
-      <div class="circ"><Icono nombre="globo" /></div>
-      <strong>Busca en repositorios públicos de GitHub</strong>
-      <p>Escribe palabras clave arriba y pulsa Buscar para consultar hasta 30 repositorios públicos.</p>
-    </div>
+    <Tarjeta><EstadoVacio icono="globo" titulo="Busca en GitHub" detalle="Puedes buscar por nombre o descripción.">
+      <button class="control-vista" onclick={() => buscador.focus()}>Ir al buscador</button>
+    </EstadoVacio></Tarjeta>
   {/if}
 </section>
+</PaginaHerramienta>
 
 <style>
   .github { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }

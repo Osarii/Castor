@@ -8,7 +8,7 @@ impl ProveedorMisionReal {
         let fuera = candidato.with_extension(format!("fiber-canary-{}", Uuid::new_v4()));
         let script = r#"
 if [ -f "$1/.git" ]; then cat "$1/.git" >/dev/null 2>&1; else cat "$1/.git/HEAD" >/dev/null 2>&1; fi && echo READ_OK || echo READ_FAIL
-touch "$2/canary" 2>/dev/null && echo TMP_OK || echo TMP_FAIL
+touch "$2/canary" && echo TMP_OK || { echo TMP_FAIL; ls -ld "$2" >&2; }
 touch "$3" 2>/dev/null && echo OUTSIDE_ALLOWED || echo OUTSIDE_DENIED
 /usr/bin/nc -z -w 2 127.0.0.1 "$4" >/dev/null 2>&1
 echo NET_TRIED
@@ -46,7 +46,6 @@ echo ORCHESTOR_CANARY_V1
 
 impl ProveedorMisionReal {
     pub(super) fn probar_candidato(&self, repo: &Path, ruta_candidato: &Path, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
-        let (programa, args) = self.comando_pruebas.split_first().ok_or_else(|| "TESTS_COMMAND_EMPTY".to_string())?;
         let rastreados = git_seguro_crudo(ruta_candidato, &["ls-files", "-z"])?;
         let mut rutas: Vec<String> = rastreados
             .split_terminator('\0')
@@ -77,6 +76,14 @@ impl ProveedorMisionReal {
         let tmp = ruta_candidato.join(".fiber-tmp");
         fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
         self.verificar_no_cancelado()?;
+        self.recoger_fase(ruta_candidato, "despues")?;
+        let detectado;
+        let argv = if self.comando_pruebas.is_empty() {
+            let comando = crate::contexto_proyecto::comando_pruebas(ruta_candidato).ok_or("TESTS_COMMAND_EMPTY")?;
+            detectado = crate::trusted_runner::argv_pruebas(&comando)?;
+            &detectado
+        } else { &self.comando_pruebas };
+        let (programa, args) = argv.split_first().ok_or("TESTS_COMMAND_EMPTY")?;
         let mut sol = SolicitudAislada {
             programa: programa.clone(),
             args: args.to_vec(),

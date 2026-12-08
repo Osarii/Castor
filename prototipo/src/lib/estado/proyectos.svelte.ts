@@ -4,10 +4,12 @@ import { servicios } from '$lib/servicios';
 import type { DatosNuevoProyecto, Propuesta, Proyecto } from '$lib/tipos';
 import { aplicarEnlaces, cargarEnlacesProyecto, guardarEnlaceProyecto } from '$lib/servicios/enlaceProyecto';
 import { cargarDispositivos, dispositivos } from './dispositivos.svelte';
-import { guardarContextoLocal, seleccionarChatProyecto } from './chats.svelte';
+import { chats, guardarContextoLocal, persistirContextos, seleccionarChatProyecto } from './chats.svelte';
 import { irProyecto } from './navegacion.svelte';
 import { reuniones, cargarReuniones } from './reuniones.svelte';
 import { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
+import type { ProyectoImportado } from '$lib/modulos/importacion/importacionModelo';
+import { mapearProyecto } from '$lib/servicios/tauri/mapeo';
 import { conPlazo } from '$lib/util/conPlazo';
 
 export const proyectos = $state({
@@ -30,22 +32,17 @@ export function buscarProyecto(id: string) {
   return proyectos.lista.find((p) => p.id === id);
 }
 
-export function moverProyecto(id: string, x: number, y: number) {
-  const p = buscarProyecto(id);
-  if (p) { p.x = x; p.y = y; }
-}
-
-/** Enlaza un proyecto con un trabajo existente para que su vista muestre las corridas de Fiber de ese trabajo. */
-export async function enlazarProyectoConTrabajo(proyectoId: string, trabajoId: string): Promise<string | null> {
-  const p = buscarProyecto(proyectoId);
-  if (!p) return 'Proyecto no encontrado.';
-  try {
-    await guardarEnlaceProyecto(p, trabajoId);
-    p.trabajo_id = trabajoId;
-    return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
+function importadosLocales(): Proyecto[] {
+  const usuario = authFde.usuario?.id ?? 'local';
+  return Object.entries(chats.contextos).flatMap(([id, ctx]) => {
+    const datos = ctx.importacion;
+    if (datos?.propietarioLocal !== usuario) return [];
+    return [mapearProyecto({
+      id, nombre: datos.nombre, repo: datos.repo, base_commit: datos.head,
+      dispositivo: 'Este equipo', estado_texto: 'Proyecto importado',
+      subtitulo: datos.origen.tipo === 'github' ? 'Importado de GitHub' : 'Importado de una carpeta',
+    })];
+  });
 }
 
 let cargaProyectos = 0;
@@ -92,7 +89,7 @@ export async function cargarProyectos(): Promise<boolean> {
           return {} as Record<string, string>;
         })();
 
-    proyectos.lista = aplicarEnlaces(lista, enlaces);
+    proyectos.lista = aplicarEnlaces([...lista, ...importadosLocales()], enlaces);
     if (propuesta.fase !== 'creada' && propuesta.fase !== 'creando') {
       propuesta.datos = prop;
     }
@@ -103,7 +100,7 @@ export async function cargarProyectos(): Promise<boolean> {
   } catch (err) {
     if (!vigente()) return false;
     proyectos.error = normalizarErrorServidor(err);
-    proyectos.lista = [];
+    proyectos.lista = importadosLocales();
     return false;
   } finally {
     if (carga === cargaProyectos) {
@@ -117,20 +114,39 @@ export async function cargarProyectos(): Promise<boolean> {
  * Crea un proyecto propio invocando servicios.crearProyecto.
  * Al completarse, recarga los proyectos y abre el chat y lienzo de ese proyecto.
  */
-export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Proyecto> {
+export async function crearProyectoPropio(datos: DatosNuevoProyecto, abrir = true, importado?: ProyectoImportado): Promise<Proyecto> {
   proyectos.error = null;
-  const creado = await servicios.crearProyecto(datos);
+  const usuario = authFde.usuario?.id ?? 'local';
+  let creado: Proyecto;
+  try { creado = await servicios.crearProyecto(datos); }
+  catch (error) {
+    const { tipo } = normalizarErrorServidor(error);
+    if (!importado || !['sin_token', 'sin_conexion'].includes(tipo)) throw error;
+    if (usuario !== (authFde.usuario?.id ?? 'local')) throw new Error('La sesión cambió durante la importación.');
+    const id = `proy-importado-${importado.id}`;
+    guardarContextoLocal(id, {
+      repo: importado.repo, base_commit: importado.head, archivos_codigo: [], archivos_pruebas: [],
+      importacion: { ...importado, estado: 'pendiente', propietarioLocal: usuario },
+    });
+    const proyecto = importadosLocales().find(p => p.id === id);
+    if (!proyecto) throw new Error('No se pudo registrar el proyecto en este equipo.');
+    creado = proyecto;
+  }
   if (datos.repo || datos.base_commit) {
     guardarContextoLocal(creado.id, {
       repo: datos.repo ?? '',
       base_commit: datos.base_commit ?? '',
       archivos_codigo: [],
       archivos_pruebas: [],
+      importacion: importado && (chats.contextos[creado.id]?.importacion ?? { ...importado, estado: 'pendiente' }),
     });
   }
   await cargarProyectos();
-  seleccionarChatProyecto(creado.id);
-  irProyecto(creado.id);
+  if (!proyectos.lista.some(p => p.id === creado.id)) proyectos.lista = [...proyectos.lista, creado];
+  if (abrir) {
+    seleccionarChatProyecto(creado.id);
+    irProyecto(creado.id);
+  }
   return creado;
 }
 
@@ -140,7 +156,10 @@ export async function crearProyectoPropio(datos: DatosNuevoProyecto): Promise<Pr
  */
 export async function eliminarProyecto(id: string, idsTareas: string[], eliminarTarea: (id: string) => Promise<void>) {
   for (const t of idsTareas) await eliminarTarea(t);
-  await servicios.eliminarProyecto(id);
+  if (chats.contextos[id]?.importacion?.propietarioLocal === (authFde.usuario?.id ?? 'local')) {
+    delete chats.contextos[id];
+    persistirContextos();
+  } else await servicios.eliminarProyecto(id);
   proyectos.lista = proyectos.lista.filter((p) => p.id !== id);
 }
 
@@ -152,17 +171,6 @@ export async function reintentarCargaServidor(): Promise<void> {
   reuniones.error = null;
   dispositivos.error = null;
   await Promise.all([cargarProyectos(), cargarReuniones()]);
-}
-
-/**
- * Devuelve el primer error activo del servidor Quimera para mostrar en la barra lateral,
- * proveniente de listarProyectos, listarDispositivos o listarReuniones.
- */
-export function obtenerErrorServidorBarra(): ErrorServidorQuimera | null {
-  if (proyectos.error) return proyectos.error;
-  if (reuniones.error) return reuniones.error;
-  if (dispositivos.error) return normalizarErrorServidor(dispositivos.error);
-  return null;
 }
 
 /** Crea el proyecto que Quimera ya preparó: un clic, nada que llenar. */

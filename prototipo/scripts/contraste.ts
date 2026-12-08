@@ -1,5 +1,5 @@
 // scripts/contraste.ts
-// Calcula las razones de contraste WCAG 2.1 para la paleta C: Grafito y rojo en claro y oscuro.
+// Calcula las razones de contraste WCAG 2.1 para la paleta cobre y azul grisáceo en claro y oscuro.
 // Umbrales WCAG AA: >= 4.5:1 para texto normal, >= 3.0:1 para componentes de UI, iconos y bordes.
 // Ejecutar con: bun scripts/contraste.ts
 
@@ -97,11 +97,14 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
 
   // 3. pri sobre fondos (centro, panel, bg, riel) (iconos/bordes, umbral 3.0:1)
   for (const fondo of ['centro', 'panel', 'bg', 'riel']) {
-    check('pri', fondo, 'icono/borde', 3.0);
+    check('pri-t', fondo, 'icono/borde', 3.0);
   }
 
   // 4. sobre-pri sobre pri (texto sobre botón primario, umbral 4.5:1)
   check('sobre-pri', 'pri', 'texto', 4.5);
+  // 4b. texto blanco sobre el botón principal liso (estilo Linear)
+  check('sobre-boton-pri', 'boton-pri', 'texto', 4.5);
+  check('sobre-boton-pri', 'boton-pri-hover', 'texto', 4.5);
 
   // Los estados también aparecen como texto normal: se exige 4.5:1.
   for (const fondo of ['centro', 'panel']) {
@@ -118,12 +121,17 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
     check('focus-line', fondo, 'icono/borde', 3);
   }
   check('atn', 'atnf', 'texto', 4.5);
+  check('traza-en-curso', 'centro', 'texto', 4.5);
+  for (const fondo of ['centro', 'sel', 'hover']) {
+    for (const estado of ['traza-en-curso', 'traza-cache', 'ok', 'rojo', 'linea2', 'txt2']) check(estado, fondo, 'icono/borde', 3);
+    check('rojo', fondo, 'texto', 4.5);
+  }
   return res;
 }
 
 function imprimirTabla() {
   console.log('='.repeat(80));
-  console.log('REVISIÓN DE CONTRASTE WCAG 2.1 — PALETA C: GRAFITO Y ROJO');
+  console.log('REVISIÓN DE CONTRASTE WCAG 2.1 — PALETA COBRE Y AZUL GRISÁCEO');
   console.log('='.repeat(80));
 
   const filasOscuro = evaluarPares('oscuro', tokensOscuro);

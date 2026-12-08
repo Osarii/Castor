@@ -196,7 +196,6 @@ body.app-movil-body .movil-card :is(input, textarea, select) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   box-shadow: 5px 5px 0 var(--txt2);
-  transition:transform 0.12s;
 }
 
 .movil-cta:hover { filter: brightness(1.08); }

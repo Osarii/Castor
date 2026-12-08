@@ -3,6 +3,8 @@
   const { irPestana } = usarNavegacion();
 
   // Lista de mensajes del chat con soporte para tarjetas de plan y confirmación de acciones críticas.
+  import { tick } from 'svelte';
+  import { aparecer, duraciones } from '$lib/ui/movimiento';
   import Icono from '$lib/ui/Icono.svelte';
   import type { MensajeChat } from '$lib/estado/chats.svelte';
   import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
@@ -25,14 +27,38 @@
   let contenedor: HTMLDivElement | undefined = $state();
   let confirmandoId = $state<string | null>(null);
 
-  $effect(() => {
-    void mensajes.length;
-    void enviando;
+  let anteriores: Set<string> | undefined;
+  const nuevos = new Set<string>();
+  let siguiendo = true;
+  let hayNuevos = $state(false);
+
+  function actualizarPosicion() {
     if (!contenedor) return;
-    requestAnimationFrame(() => {
-      if (contenedor) contenedor.scrollTop = contenedor.scrollHeight;
-    });
+    siguiendo = contenedor.scrollHeight - contenedor.scrollTop - contenedor.clientHeight < 36;
+    if (siguiendo) hayNuevos = false;
+  }
+
+  function bajar() {
+    if (contenedor) contenedor.scrollTop = contenedor.scrollHeight;
+    siguiendo = true;
+    hayNuevos = false;
+  }
+
+  $effect.pre(() => {
+    const ids = mensajes.map(mensaje => mensaje.id);
+    const ultimo = ids.at(-1);
+    const cambio = ultimo !== undefined && anteriores !== undefined && !anteriores.has(ultimo);
+    nuevos.clear();
+    if (cambio) nuevos.add(ultimo);
+    anteriores = new Set(ids);
+    void enviando;
+    if (siguiendo) void tick().then(() => { if (siguiendo) bajar(); });
+    else if (cambio) hayNuevos = true;
   });
+
+  function entrarMensaje(nodo: HTMLElement, id: string) {
+    if (nuevos.delete(id)) return aparecer(nodo, { vars: { y: 8, opacidad: 0 }, dur: duraciones.rapido, curva: 'expo.out' });
+  }
 
   function horaCorta(iso: string): string {
     try {
@@ -52,8 +78,10 @@
   }
 </script>
 
+<div class="historial">
 <div
   class="lista-mensajes"
+  onscroll={actualizarPosicion}
   bind:this={contenedor}
   role="log"
   aria-live="polite"
@@ -70,19 +98,17 @@
     </div>
   {:else}
     {#each mensajes as m (m.id)}
-      <article class="msg rol-{m.rol}">
+      <article class="msg rol-{m.rol}" use:entrarMensaje={m.id}>
+        {#if m.rol === 'sistema'}
+          <p class="texto"><span>{m.texto}</span> <time datetime={m.creadoEn}>{horaCorta(m.creadoEn)}</time></p>
+        {:else}
         <header class="msg-cab">
-          <span class="avatar" aria-hidden="true"><Icono nombre={m.rol === 'usuario' ? 'usuario' : m.rol === 'asistente' ? 'chat' : 'panel'} /></span>
-          <span class="autor">
-            {m.rol === 'usuario' ? 'Tú' : m.rol === 'asistente' ? 'Quimera' : 'Sistema'}
-          </span>
-          {#if m.intencion}
-            <span class="etiqueta-intencion mono">{m.intencion}</span>
-          {/if}
-          <span class="hora mono">{horaCorta(m.creadoEn)}</span>
+          <span class="autor">{m.rol === 'usuario' ? 'Tú' : 'Agente · Orquestación'}</span>
+          <time class="hora" datetime={m.creadoEn}>{horaCorta(m.creadoEn)}</time>
         </header>
 
         <p class="texto">{m.texto}</p>
+        {/if}
 
         {#if m.plan}
           <TarjetaPlan
@@ -144,11 +170,19 @@
     </div>
   {/if}
 </div>
+{#if hayNuevos}
+  <button class="control-vista nuevos" onclick={bajar}>Mensajes nuevos ↓</button>
+{/if}
+</div>
 
 <style>
+  .historial { position:relative; flex:1; min-height:0; display:flex; }
+  .nuevos { position:absolute; inset:auto auto 8px 50%; transform:translateX(-50%); background:var(--lateral-vista); border:1px solid var(--linea2); border-radius:var(--r-boton); white-space:nowrap; }
   .lista-mensajes {
     flex: 1;
-    min-height: 220px;
+    min-height: 0;
+    min-width: 0;
+    scrollbar-gutter: stable;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -182,53 +216,14 @@
     font-size: 0.8125rem;
     line-height: 1.5;
   }
-  .msg {
-    max-width: 88%;
-    padding: 11px 14px;
-    border-radius: var(--r-md);
-    background: var(--panel);
-    box-shadow: 0 0 0 1px var(--linea);
-    align-self: flex-start;
-  }
-  .msg.rol-usuario {
-    align-self: flex-end;
-    background: var(--panel-2);
-    color: var(--txt);
-    box-shadow: 0 0 0 1px var(--linea2);
-  }
-  .msg.rol-sistema {
-    align-self: stretch;
-    max-width: 100%;
-    background: var(--panel);
-    color: var(--txt2);
-  }
-  .msg-cab {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 5px;
-    font-size: 0.75rem;
-  }
-  .avatar { display:grid; place-items:center; width:23px; height:23px; flex-shrink:0; background:var(--pri); color:var(--sobre-pri); border-radius:7px; }
-  .avatar :global(.ic) { width:14px; height:14px; }
-  .rol-usuario .avatar, .rol-sistema .avatar { background:var(--campo); color:var(--txt2); }
-  .autor {
-    font-weight: 600;
-  }
-  .etiqueta-intencion {
-    padding: 1px 6px;
-    border-radius: 6px;
-    background: var(--panel);
-    color: var(--txt2);
-  }
-  .rol-usuario .etiqueta-intencion {
-    background: rgba(255, 255, 255, 0.14);
-    color: var(--txt2);
-  }
-  .hora {
-    margin-left: auto;
-    color: var(--txt3);
-  }
+  .msg { max-width:min(100%,72ch); align-self:flex-start; min-width:0; }
+  .msg.rol-usuario { max-width:85%; align-self:flex-end; padding:8px 12px; border-radius:var(--r-md); background:var(--hover-vista); }
+  .msg.rol-sistema { align-self:center; max-width:90%; text-align:center; color:var(--txt2); font-size:var(--f-etiqueta); }
+  .rol-sistema .texto { display:inline-block; padding:3px 9px; border-radius:var(--r-md); background:var(--lateral-vista); }
+  .rol-sistema time { padding-inline-start:5px; white-space:nowrap; }
+  .msg-cab { display:flex; align-items:baseline; gap:8px; margin-bottom:2px; font-size:var(--f-etiqueta); color:var(--txt2); }
+  .autor { font-weight:550; }
+  time { font-variant-numeric:tabular-nums; }
   .texto {
     margin: 0;
     white-space: pre-wrap;

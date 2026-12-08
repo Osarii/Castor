@@ -2,9 +2,6 @@
    Solo tokens de prototipo/src/app.css. Alcance limitado a .panel-skills y sus modales. */
 
 .panel-skills {
-  container: biblioteca / inline-size;
-  display: grid;
-  gap: 1rem;
   min-width: 0;
   color: var(--txt);
 }
@@ -25,19 +22,19 @@
   border-color: color-mix(in srgb, var(--rojo) 60%, transparent);
 }
 
-.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b:not(.primario, .fantasma, .peligro) {
+.panel-skills :is(.tipos, .grupos, .origenes, .vistas, .selector-archivos) .b:not(.primario, .fantasma, .peligro) {
   background: var(--panel);
   border-color: var(--linea);
   color: var(--txt2);
 }
 
-.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b:not(.primario, .fantasma, .peligro):hover:not(:disabled) {
+.panel-skills :is(.tipos, .grupos, .origenes, .vistas, .selector-archivos) .b:not(.primario, .fantasma, .peligro):hover:not(:disabled) {
   background: var(--hover);
   border-color: var(--linea2);
   color: var(--txt);
 }
 
-.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b[aria-pressed='true'],
+.panel-skills :is(.tipos, .grupos, .origenes, .vistas, .selector-archivos) .b[aria-pressed='true'],
 .panel-skills .pestana-ranking[aria-pressed='true'] {
   background: var(--prif);
   color: var(--pri-t);
@@ -45,7 +42,7 @@
   font-weight: 650;
 }
 
-.panel-skills :is(.tipos, .origenes, .vistas, .selector-archivos) .b[aria-pressed='true']:hover:not(:disabled),
+.panel-skills :is(.tipos, .grupos, .origenes, .vistas, .selector-archivos) .b[aria-pressed='true']:hover:not(:disabled),
 .panel-skills .pestana-ranking[aria-pressed='true']:hover:not(:disabled) {
   background: color-mix(in srgb, var(--pri) 22%, var(--panel));
   border-color: var(--pri);
@@ -155,16 +152,6 @@
   color: var(--atn);
 }
 
-.panel-skills div.vacio.vacio-error {
-  border-color: color-mix(in srgb, var(--rojo) 40%, var(--linea));
-  background: color-mix(in srgb, var(--rojof) 35%, var(--panel));
-}
-.panel-skills div.vacio.vacio-error .circ {
-  background: var(--rojof);
-  border-color: color-mix(in srgb, var(--rojo) 45%, transparent);
-  color: var(--rojo);
-}
-
 .panel-skills .esqueleto.esqueleto-lista { gap: 0.55rem; }
 .panel-skills .esqueleto.esqueleto-lista i {
   height: 5.25rem;
@@ -241,7 +228,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  cursor: pointer;
+  cursor: default;
   list-style: none;
   border-radius: var(--r-sm);
   padding: 0.25rem 0.35rem;
@@ -256,7 +243,6 @@
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform var(--t-rapido) var(--e-out);
   opacity: 0.75;
 }
 .panel-skills details[open] > summary.con-flecha::before { transform: rotate(45deg); }
@@ -322,23 +308,51 @@
   min-width: 0;
   align-items: start;
 }
-.panel-skills .cuerpo.con-detalle {
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 29.5rem);
+.panel-skills .cuerpo:is(.con-detalle,.inspector-fijo) {
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.15fr);
 }
 
 /* ---------- Adaptación a ventana angosta ---------- */
-@container biblioteca (max-width: 860px) {
-  .panel-skills .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); }
-  .panel-skills .cuerpo.con-detalle > :not(.columna-lista) { order: -1; }
+.panel-skills .inspector-vacio { padding:12px; border:1px solid var(--linea); border-radius:var(--r-control); }
+.panel-skills .inspector-biblioteca { min-width:0; position:sticky; top:0; max-height:65vh; overflow:auto; }
+.panel-skills .rejilla-biblioteca {
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap:10px;
+  min-width:0;
+  list-style:none;
+  padding:0;
+  margin:0;
 }
-
-@media (max-width: 960px) {
-  .panel-skills .cuerpo.con-detalle { grid-template-columns: minmax(0, 1fr); }
-  .panel-skills .cuerpo.con-detalle > :not(.columna-lista) { order: -1; }
+.panel-skills :is(.cuerpo:not(.con-detalle)) { grid-template-columns:minmax(0, 1fr); }
+.panel-skills .ficha-accion { visibility:hidden; margin-inline-start:auto; color:var(--atn); }
+.panel-skills :is(.tarjeta-interactiva:hover,.tarjeta-interactiva:focus-within,.tarjeta-interactiva.activo) .ficha-accion { visibility:visible; }
+.panel-skills .titulo-ficha { font-family:var(--titulo); }
+.panel-skills .ficha-descripcion { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; max-width:100%; }
+.panel-skills .lista-inventario {
+  display:grid;
+  list-style:none;
+  border:1px solid var(--linea);
+  border-radius:12px;
+  background:var(--panel);
+  padding:4px 8px;
+  margin:0;
 }
+.panel-skills .lista-inventario > li {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:6px;
+  min-width:0;
+}
+.panel-skills .lista-inventario > li + li { border-top:1px solid var(--linea); }
+.panel-skills .lista-inventario .item-principal { flex:1; min-width:0; }
 
-@container ventana (max-width: 600px) {
-  .panel-skills { gap: 0.8rem; }
+@container biblioteca (max-width: 540px) {
+  .panel-skills .cuerpo:is(.con-detalle,.inspector-fijo) { grid-template-columns:minmax(0, 1fr); }
+  .panel-skills .cuerpo.con-detalle > :not(.columna-lista) { order:-1; }
+  .panel-skills .inspector-vacio { display:none; }
+  .panel-skills .inspector-biblioteca { position:static; max-height:38vh; }
 }
 
 @container biblioteca (max-width: 560px) {

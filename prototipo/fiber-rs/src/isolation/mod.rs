@@ -12,6 +12,16 @@ mod windows_command;
 #[cfg(test)]
 use windows_command::entorno_base_windows;
 
+/// Marca en `SolicitudAislada::env` que pone la protección por nivel de permisos (Completo y Medio):
+/// el proceso puede leer y ejecutar el navegador predeterminado del usuario.
+pub const PERMITIR_NAVEGADOR: &str = "QUIMERA_PERMITIR_NAVEGADOR";
+
+/// Navegador concedido a esta solicitud, si su nivel de permisos lo permite.
+#[cfg(target_os = "macos")]
+pub(crate) fn navegador_permitido(sol: &SolicitudAislada) -> Option<&'static navegador::NavegadorSistema> {
+    sol.env.iter().any(|(k, v)| k == PERMITIR_NAVEGADOR && v == "1").then(navegador::predeterminado).flatten()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanalSalida { Stdout, Stderr }
 
@@ -19,6 +29,8 @@ pub enum CanalSalida { Stdout, Stderr }
 pub mod macos;
 #[cfg(target_os = "macos")]
 mod privado;
+#[cfg(target_os = "macos")]
+pub mod navegador;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
@@ -30,6 +42,8 @@ pub enum ModoAislamiento {
     NativoDelAgente,
     /// Aislamiento estricto por carpeta (Codex, Claude Code, pruebas).
     ContenedorEstricto,
+    /// Servidor de evidencia, con entrada solo por un puerto de loopback.
+    VistaLocal(u16),
     /// Modo específico para Antigravity (`agy`): conserva acceso a credenciales del usuario
     /// (llavero en macOS solo con opt-in; token restringido en Windows).
     TokenRestringidoAgy,

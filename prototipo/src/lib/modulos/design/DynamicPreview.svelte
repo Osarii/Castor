@@ -35,19 +35,21 @@
   onMount(() => {
     if (!stage) return;
     const observer = new ResizeObserver(([entry]) => {
-      space = {
-        width: entry.contentRect.width,
-        height: entry.contentRect.height,
-      };
+      const { width, height } = entry.contentRect;
+      if (width !== space.width || height !== space.height) space = { width, height };
     });
     observer.observe(stage);
     return () => observer.disconnect();
   });
   let keyboardCapture: HTMLTextAreaElement | undefined;
   let disposed = false;
+  let reposo: ReturnType<typeof setTimeout> | undefined;
+  let interacting = false;
   onDestroy(() => {
     disposed = true;
+    clearTimeout(reposo);
     queue.dispose();
+    if (interacting) onactivity(false);
   });
   let hover = $state<Element | null>(null),
     inspecting = false,
@@ -88,11 +90,21 @@
   }
   const queue = new BrowserInputQueue(
     async ({ kind, data }) => {
+      const inicio = performance.now();
       const next = await dispatch<Snapshot>(project, "input", { kind, ...data });
+      if (import.meta.env.DEV && kind === 'scroll' && localStorage.getItem('quimera:medir-cuadros') === '1') {
+        performance.measure('Quimera · scroll CDP + captura + IPC', { start: inicio, end: performance.now() });
+      }
       if (!disposed) onpage(next);
     },
     (error) => { if (!disposed) onerror(String(error)); },
-    (active) => { if (!disposed) onactivity(active); },
+    (active) => {
+      if (disposed) return;
+      clearTimeout(reposo);
+      if (active) {
+        if (!interacting) { interacting = true; onactivity(true); }
+      } else reposo = setTimeout(() => { interacting = false; onactivity(false); }, 150);
+    },
   );
   function input(kind: string, data: Record<string, unknown>) {
     queue.push(kind, data);
@@ -185,6 +197,7 @@
       src={`data:image/png;base64,${page.screenshot}`}
       alt={page.title}
       draggable="false"
+      decoding="async"
     />
     {#if validSize && enabled && (hover || selected)}{@const element = hover ?? selected!}
       <div
@@ -226,10 +239,11 @@
   .viewport {
     position: relative;
     width: 100%;
-    background: white;
+    background: var(--centro);
     overflow: hidden;
     outline-offset: -2px;
     touch-action: none;
+    contain: layout paint;
   }
   img {
     width: 100%;
@@ -256,7 +270,7 @@
     max-width: 300px;
     overflow: hidden;
   }
-  .viewport:focus-within {
+  .viewport:has(:focus-visible) {
     outline: 2px solid var(--inspeccion);
     outline-offset: -2px;
   }

@@ -262,7 +262,7 @@ use super::*;
                 let respuesta_auditor = if self.veredicto.starts_with('{') {
                     self.veredicto.clone()
                 } else {
-                    format!(r#"{{"verdict":"{}","findings":[]}}"#, self.veredicto)
+                    format!(r#"{{"verdict":"{}","findings":[],"reviewed_files":["src/a.js","src/b.js"]}}"#, self.veredicto)
                 };
                 if sol.programa == "fake-claude" && prompt.starts_with("Genera el plan") {
                     return Ok(SalidaAislada {

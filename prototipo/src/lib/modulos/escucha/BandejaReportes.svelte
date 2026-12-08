@@ -1,64 +1,34 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type ReporteEscucha } from '$lib/servicios/escucha';
-  let { reportes, reportesFiltrados, cargando, seleccionadoId, seleccionarReporte, limpiarFiltros }: {
-    reportes: ReporteEscucha[]; reportesFiltrados: ReporteEscucha[]; cargando: boolean; seleccionadoId: string | null;
-    seleccionarReporte: (r: ReporteEscucha) => void; limpiarFiltros: () => void;
+  let { reportesFiltrados, cargando, mutando, seleccionadoId, seleccionarReporte }: {
+    reportesFiltrados: ReporteEscucha[]; cargando: boolean; mutando: boolean; seleccionadoId: string | null;
+    seleccionarReporte: (r: ReporteEscucha, puntero: boolean) => void;
   } = $props();
+  const fecha = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'short' });
 </script>
 
-<aside class="col-bandeja">
-  <div class="bandeja-cab">
-    <span class="mono">BANDEJA FDE</span>
-    <span class="cuenta-badge">{reportesFiltrados.length}</span>
-  </div>
+<nav aria-label="Bandeja de reportes" aria-busy={cargando} use:navegarFilas>
+  <ul>
+    {#each reportesFiltrados as r (r.id)}
+      <li>
+        <button type="button" class="fila-escritorio reporte" data-fila
+          aria-current={r.id === seleccionadoId ? 'true' : undefined} aria-disabled={mutando || undefined}
+          onclick={e => seleccionarReporte(r, e.detail > 0)}>
+          <Icono nombre={r.trabajo_id ? 'maletin' : 'chat'} />
+          <span class="fila-principal"><strong title={r.title}>{r.title}</strong><small>{ETIQUETAS_TIPO[r.kind]} · {ETIQUETAS_ESTADO[r.status]}</small></span>
+          {#if Number.isFinite(Date.parse(r.creado))}<time datetime={r.creado}>{fecha.format(new Date(r.creado))}</time>{/if}
+        </button>
+      </li>
+    {/each}
+  </ul>
+</nav>
 
-  {#if cargando}
-    <div class="estado-vacio">
-      <Icono nombre="girando" />
-      <p>Cargando reportes desde Supabase…</p>
-    </div>
-  {:else if reportesFiltrados.length === 0}
-    <div class="estado-vacio">
-      {#if reportes.length === 0}
-        <Icono nombre="onda" />
-        <b>Sin reportes todavía</b>
-        <p>La bandeja está vacía. Puedes registrar uno con «Nuevo reporte».</p>
-      {:else}
-        <Icono nombre="buscar" />
-        <b>Sin coincidencias</b>
-        <p>Ningún reporte coincide con los filtros seleccionados.</p>
-        <button type="button" class="b chico" onclick={limpiarFiltros}>Restablecer filtros</button>
-      {/if}
-    </div>
-  {:else}
-    <ul class="lista-reportes">
-      {#each reportesFiltrados as r (r.id)}
-        <li>
-          <button
-            type="button"
-            class="tarjeta-reporte"
-            class:activo={r.id === seleccionadoId}
-            onclick={() => seleccionarReporte(r)}
-          >
-            <div class="tarjeta-top">
-              <span class="id-ref mono">#{r.id.slice(0, 8)}</span>
-              <span class="badge-tipo {r.kind}">{ETIQUETAS_TIPO[r.kind]}</span>
-              <span class="badge-prioridad {r.priority}">{r.priority}</span>
-            </div>
-            <div class="tarjeta-titulo">{r.title}</div>
-            <div class="tarjeta-pie">
-              <span class="badge-estado {r.status}">{ETIQUETAS_ESTADO[r.status]}</span>
-              {#if r.trabajo_id}
-                <span class="badge-fiber" title="Trabajo creado en Supabase">
-                  <Icono nombre="check" />Fiber
-                </span>
-              {/if}
-              <span class="fecha-rel">{new Date(r.creado).toLocaleDateString('es', { day: 'numeric', month: 'short' })}</span>
-            </div>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</aside>
+<style>
+  ul { list-style:none; padding:0; margin:0; }
+  .reporte { padding-block:3px; }
+  .reporte .fila-principal { display:grid; gap:2px; }
+  .reporte strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  time { color:var(--txt2); font-size:var(--f-sec); font-variant-numeric:tabular-nums; white-space:nowrap; }
+</style>

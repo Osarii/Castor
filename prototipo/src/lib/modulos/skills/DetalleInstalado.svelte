@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     formatearBytes,
@@ -62,7 +61,7 @@
   );
 </script>
 
-<aside class="detalle-instalado tarjeta" aria-label="Detalle del elemento instalado" in:suave>
+<aside class="detalle-instalado tarjeta" aria-label="Detalle del elemento instalado">
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if elemento}
@@ -88,7 +87,7 @@
       <i></i><i></i><i></i>
     </div>
   {:else if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>No se pudo leer la instalación local</strong>
@@ -97,6 +96,14 @@
       <button type="button" class="b chico" onclick={alReintentar}>Reintentar</button>
     </div>
   {:else if detalle && elemento}
+    <section class="bloque" aria-label="Descripción, origen y versión">
+      <p>{elemento.description || 'Sin descripción indicada.'}</p>
+      <dl class="metadatos">
+        <div><dt>Origen aprobado</dt><dd>{elemento.fuenteRepo}</dd></div>
+        <div><dt>Versión declarada</dt><dd>{elemento.version || 'Sin dato'}</dd></div>
+      </dl>
+      <p class="nota">Se aprobó la copia de los archivos de este elemento al proyecto.</p>
+    </section>
     <section class="integridad" class:alerta={!todosIntegros} aria-label="Integridad y fijación">
       <div class="linea-integridad">
         <Icono nombre={todosIntegros ? 'escudo' : 'alerta'} />
@@ -151,7 +158,7 @@
         </button>
 
         {#if confirmandoQuitar}
-          <span class="grupo-confirmar" in:suave>
+          <span class="grupo-confirmar">
             <button
               type="button"
               class="b chico peligro"

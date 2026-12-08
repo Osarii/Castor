@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { onDestroy } from "svelte";
   import type { Element } from "./service";
   import {
@@ -81,7 +81,7 @@
 <section class="visual-styles" aria-label="Estilos visuales">
   <header>
     <div>
-      <span>MODO DISEÑO</span>
+      <span>Modo diseño</span>
       <h2>Estilos visuales</h2>
     </div>
     {#if changes.length}<b>{changes.length} cambios</b>{/if}
@@ -90,7 +90,7 @@
       <div aria-hidden="true">↖</div>
       <h3>Selecciona para diseñar</h3>
       <p>
-        Pulsa «Seleccionar elemento» y elige algo de la página. Aquí aparecerán sus
+        Pulsa «Anotar» y elige algo de la página. Aquí aparecerán sus
         colores, tipografía y medidas.
       </p>
     </div>
@@ -161,7 +161,7 @@
             <code>{property}</code><span>{value}</span>
           </div>{/each}
       </details>{/if}
-    {#if error}<p transition:suave|global role="alert" class="visual-error">{error}</p>{/if}
+    {#if error}<p role="alert" class="visual-error">{error}</p>{/if}
     {#if saved}<p role="status" class="visual-saved">
         Anotación guardada. Pendiente de ejecutar con Fiber.
       </p>{/if}
@@ -197,8 +197,7 @@
     margin: 16px 0;
   }
   header span {
-    font-size: 0.5625rem;
-    letter-spacing: 0.13em;
+    font-size: var(--f-etiqueta);
     color: var(--txt2);
   }
   header h2 {
@@ -240,7 +239,7 @@
     padding: 12px 0;
   }
   summary {
-    cursor: pointer;
+    cursor: default;
     font-size: 0.75rem;
     font-weight: 550;
   }
@@ -298,7 +297,7 @@
     width: 100%;
     height: 100%;
     opacity: 0;
-    cursor: pointer;
+    cursor: default;
   }
   input[type="color"] {
     width: 34px;
@@ -331,7 +330,7 @@
     border-color: var(--focus-line);
   }
   button {
-    cursor: pointer;
+    cursor: default;
   }
   button:disabled {
     opacity: 0.45;

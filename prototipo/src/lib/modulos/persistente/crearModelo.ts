@@ -1,4 +1,4 @@
-import { aplicarRolesAManifiesto, auditorIndependiente, validarConfigRolesMision, type Agente, type ConfigRolesMision } from '$lib/util/rolesAgentes';
+import { aplicarRolesAManifiesto, validarConfigRolesMision, type Agente, type ConfigRolesMision } from '$lib/util/rolesAgentes';
 import type { ModoPermisos } from '$lib/modulos/permisos/modelo';
 import type { ModoObjetivo, NuevoObjetivoInput } from './contrato';
 import { validarHorarioFormulario } from './horarioPresentacion';
@@ -70,7 +70,6 @@ export function generarManifiestoPorDefecto(contexto: ContextoManifiesto, agente
       ? aplicarRolesAManifiesto(base, {
           ...cfgRoles,
           implementador: { ...cfgRoles.implementador, agente },
-          auditor: { ...cfgRoles.auditor, agente: auditorIndependiente(agente, cfgRoles.auditor.agente) },
         })
       : base;
     return JSON.stringify(finalObj, null, 2);
@@ -115,7 +114,9 @@ export function construirSolicitud(datos: DatosCrearObjetivo): NuevoObjetivoInpu
         const rolesReemplazo: ConfigRolesMision = {
           supervisor: roles.supervisor,
           implementador: { ...roles.implementador, agente: agenteReemplazo, modelo: '' },
-          auditor: { ...roles.auditor, agente: auditorIndependiente(agenteReemplazo, roles.auditor.agente) },
+          auditor: agenteReemplazo === roles.auditor.agente
+            ? { agente: agentePrimario, modelo: '', esfuerzo: '' }
+            : roles.auditor,
         };
         if (manReemplazo.objective === 'Implementar funcionalidad persistente verificable') manReemplazo.objective = criterio.trim() || titulo.trim();
         variantes.push({

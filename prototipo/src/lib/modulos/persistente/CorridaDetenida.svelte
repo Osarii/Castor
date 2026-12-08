@@ -3,13 +3,11 @@
   import type { ObjetivoPersistente, TareaObjetivo } from '$lib/servicios/objetivos';
   import { sondear } from '$lib/util/sondeo';
   import { cargarTareas } from '$lib/estado';
-  import { avisoDetencion, corridaDetenida } from './corridaDetenida';
   import { escucharDespertar, servicioCorridaDetenida } from './corridaDetenidaServicio';
 
   let { objetivo }: { objetivo: ObjetivoPersistente } = $props();
   let ocupado = $state(false), error = $state('');
   let pendientes = $state<Record<string, { mision: string; desde: number; cursor: number }>>({});
-  const detenidas = $derived(objetivo.cancelado ? [] : objetivo.tareas.filter(corridaDetenida));
   const despiertas = $derived(objetivo.cancelado ? [] : objetivo.tareas.filter(t => pendientes[t.id] && t.mision === pendientes[t.id].mision && t.estado === 'en_curso'));
 
   $effect(() => {
@@ -51,16 +49,6 @@
   }
 </script>
 
-{#each detenidas as tarea (tarea.id)}
-  <section class="detenida" aria-label="Corrida detenida">
-    <p role="status"><strong>{avisoDetencion(tarea)}</strong></p>
-    <p>{tarea.criterio}. Se conservó el checkpoint. Reanudar inicia un nuevo intento y puede consumir cuota.</p>
-    <div class="acciones">
-      <button class="b primario" disabled={ocupado} onclick={() => void ejecutar('reanudar', tarea)}>Reanudar</button>
-      <button class="b" disabled={ocupado} onclick={() => void ejecutar('cancelar', tarea)}>Cancelar</button>
-    </div>
-  </section>
-{/each}
 {#each despiertas as tarea (tarea.id)}
   <section class="detenida" aria-label="Aviso al despertar">
     <p role="status"><strong>Esta corrida puede estar detenida tras la suspensión.</strong></p>

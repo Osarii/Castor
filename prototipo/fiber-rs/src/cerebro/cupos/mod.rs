@@ -83,7 +83,7 @@ impl Estado {
     }
 }
 fn proveedor(p: &str) -> Result<(), String> {
-    if ["codex", "claude", "agy"].contains(&p) { Ok(()) } else { Err("Proveedor inválido".into()) }
+    if ["codex", "claude", "agy", "gemini", "personalizado", "deepseek", "openrouter"].contains(&p) { Ok(()) } else { Err("Proveedor inválido".into()) }
 }
 pub fn clave(proveedor: &str, perfil: &Path) -> String {
     // Solo identidad de ruta, nunca se leen credenciales.
@@ -159,4 +159,8 @@ pub(crate) fn conciliar(o: &mut crate::objetivos::Objetivo, i: usize, ev: &crate
     t.estado = crate::objetivos::EstadoTarea::EsperandoAprobacion;
     t.motivo = ev.error.clone().or_else(|| ev.reason.clone()).unwrap_or_default();
     true
+}
+
+pub(crate) fn es_cuota_agotada(salida: &crate::isolation::SalidaAislada) -> bool {
+    senales::salida(salida, super::lecciones::ahora()).is_some()
 }

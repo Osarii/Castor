@@ -1,19 +1,19 @@
 import { test, expect } from '@playwright/test';
-import { prepareAppearance } from './appearanceFixture';
+import { abrirAccesibilidad, abrirPaleta, prepareAppearance } from './appearanceFixture';
 
 test('global text size grows and shrinks, persists, and remains usable on mobile', async ({ page }, info) => {
   await prepareAppearance(page, 'light');
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await abrirAccesibilidad(page);
   const size = page.getByRole('combobox', { name: 'Tamaño del texto' });
   await expect(size).toHaveValue('100');
-  const original = await page.locator('.riel button').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  const original = await page.locator('.barra-lateral-app button[data-fila]').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   await size.selectOption('150');
   await expect(page.locator('html')).toHaveCSS('font-size', '24px');
-  const enlarged = await page.locator('.riel button').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  const enlarged = await page.locator('.barra-lateral-app button[data-fila]').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   expect(enlarged).toBeCloseTo(original * 1.5);
   await expect(page.getByRole('button', { name: 'Aumentar tamaño del texto' })).toBeDisabled();
   await page.reload();
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await abrirAccesibilidad(page);
   await expect(size).toHaveValue('150');
   await expect(page.locator('html')).toHaveCSS('font-size', '24px');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -23,11 +23,9 @@ test('global text size grows and shrinks, persists, and remains usable on mobile
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(391);
   }
-  for (const button of await page.locator('.riel .accesos button').all()) {
-    const label = await button.locator('span').boundingBox();
-    const bounds = await button.boundingBox();
-    expect(label!.width).toBeLessThanOrEqual(bounds!.width + 1);
-  }
+  await page.getByRole('button', { name: 'Menú', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Navegación de Quimera', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: info.outputPath('accessibility-mobile-150.png') });
   await size.selectOption('75');
   await expect(page.locator('html')).toHaveCSS('font-size', '12px');
@@ -44,7 +42,7 @@ test('global text size grows and shrinks, persists, and remains usable on mobile
 for (const theme of ['light', 'dark'] as const) {
   test(`color alternatives ${theme} retain state labels and shapes`, async ({ page }, info) => {
     await prepareAppearance(page, theme);
-    await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+    await abrirAccesibilidad(page);
     const colors = page.getByRole('combobox', { name: 'Modo daltónico' });
     const sample = page.getByLabel('Vista previa de accesibilidad');
     for (const mode of ['rojo-verde', 'azul-amarillo', 'sin-color']) {
@@ -58,11 +56,12 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await colors.selectOption('rojo-verde');
     await page.screenshot({ path: info.outputPath(`accessibility-${theme}.png`) });
-    await page.getByRole('button', { name: theme === 'light' ? 'Activar modo oscuro' : 'Activar modo claro' }).click();
+    await abrirPaleta(page, theme === 'light' ? 'Usar tema oscuro' : 'Usar tema claro');
+    await page.keyboard.press('Enter');
     await expect(colors).toHaveValue('rojo-verde');
     await expect(page.locator('html')).toHaveAttribute('data-daltonismo', 'rojo-verde');
     await page.reload();
-    await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+    await abrirAccesibilidad(page);
     await expect(colors).toHaveValue('rojo-verde');
   });
 }
@@ -70,7 +69,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('low stimulation stops ongoing animations and bypasses animated theme changes', async ({ page }) => {
   await prepareAppearance(page, 'light');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await abrirAccesibilidad(page);
   const toggle = page.getByRole('switch', { name: 'Reducir movimiento y destellos' });
   const spinner = page.locator('.muestra li.trabajando svg');
   await expect(spinner).not.toHaveCSS('animation-name', 'none');
@@ -87,11 +86,12 @@ test('low stimulation stops ongoing animations and bypasses animated theme chang
   await expect(page.locator('html')).toHaveAttribute('data-estimulacion', 'reducida');
   await expect(spinner).toHaveCSS('animation-name', 'none');
   expect(await page.evaluate(() => (window as any).__motionProbe.playState)).toBe('idle');
-  await page.getByRole('button', { name: 'Activar modo oscuro' }).click();
+  await abrirPaleta(page, 'Usar tema oscuro');
+  await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => (window as any).__themeTransitions)).toBe(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await abrirAccesibilidad(page);
   await expect(toggle).toBeChecked();
   await expect(spinner).toHaveCSS('animation-name', 'none');
   await toggle.uncheck();
@@ -105,7 +105,7 @@ test('corrupt preferences and unavailable local storage preserve usable controls
   await prepareAppearance(page, 'light');
   await page.evaluate(() => localStorage.setItem('castor-accesibilidad-v1', '{incorrecto'));
   await page.reload();
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+  await abrirAccesibilidad(page);
   const size = page.getByRole('combobox', { name: 'Tamaño del texto' });
   await expect(size).toHaveValue('100');
   await page.evaluate(() => {

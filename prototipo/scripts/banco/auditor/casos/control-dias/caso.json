@@ -1,0 +1,11 @@
+{
+  "criterio": "Ordenar días numéricamente sin modificar el argumento.",
+  "causa": null,
+  "base": {
+    "src/a.js": "export const dias = xs => xs.sort();\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { dias } from \"./src/a.js\";\nassert.deepEqual(dias([4,1,2]), [1,2,4]);\n"
+  },
+  "cambio": {
+    "src/a.js": "export const dias = xs => [...xs].sort((a,b)=>a-b);\n"
+  }
+}

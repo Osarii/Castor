@@ -1,11 +1,13 @@
 //! Gestión de proyectos desechables locales (port de `server/live-projects.mjs`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::safe_git::inicializar_repo_desechable;
+
+pub mod importacion;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ProyectoLive {
@@ -24,9 +26,13 @@ pub struct LiveProjects {
 impl LiveProjects {
     pub fn nuevo(data_dir: PathBuf) -> Self {
         Self {
-            base_dir: data_dir.join("live-projects"),
+            base_dir: Self::directorio(&data_dir),
             proyectos: Vec::new(),
         }
+    }
+
+    pub fn directorio(data: &Path) -> PathBuf {
+        data.join("live-projects")
     }
 
     pub fn listar(&self) -> &[ProyectoLive] {
@@ -49,15 +55,15 @@ impl LiveProjects {
         let id = format!("project-{}", Uuid::new_v4());
         let repo_path = self.base_dir.join(&id).join("repo");
         let head = inicializar_repo_desechable(&repo_path)?;
-        let proyecto = ProyectoLive {
-            id,
-            label: limpio.to_string(),
-            status: "READY".into(),
-            repo_root: repo_path.to_string_lossy().to_string(),
-            head,
-        };
+        let proyecto = ProyectoLive::listo(id, limpio.to_string(), &repo_path, head);
         self.proyectos.push(proyecto.clone());
         Ok(proyecto)
+    }
+}
+
+impl ProyectoLive {
+    fn listo(id: String, label: String, repo: &Path, head: String) -> Self {
+        Self { id, label, status: "READY".into(), repo_root: repo.to_string_lossy().into_owned(), head }
     }
 }
 

@@ -47,7 +47,7 @@ pub fn preparar_propuesta(
     validar_raiz_datos_quimera(data)?;
     let proyecto_id = validar_proyecto_id(proyecto_id_crudo)?;
     let requiere_precaucion =
-        validar_politica_y_seguridad(elemento.tipo, elemento.skillspector.as_ref())?;
+        validar_politica_y_seguridad(elemento.tipo, super::seguridad::revision(elemento).as_ref())?;
     let commit_sha = validar_commit_sha(&commit.sha)?;
 
     if archivos_descargados.is_empty() {
@@ -152,7 +152,7 @@ pub fn preparar_propuesta(
         repo: elemento.repo.clone(),
         version_elemento: elemento.version.clone(),
         license: elemento.license.clone(),
-        skillspector: elemento.skillspector.clone(),
+        skillspector: super::seguridad::revision(elemento),
         requiere_confirmar_precaucion: requiere_precaucion,
         fuente_repo: FUENTE_REPO_OFICIAL.into(),
         commit_sha,
@@ -210,7 +210,8 @@ pub fn aprobar_propuesta(
     }
 
     let requiere_precaucion =
-        validar_politica_y_seguridad(propuesta.tipo, propuesta.skillspector.as_ref())?;
+        validar_politica_y_seguridad(propuesta.tipo, propuesta.skillspector.as_ref())? |
+        validar_politica_y_seguridad(propuesta.tipo, super::seguridad::revision_actual(data, &propuesta.elemento_id).as_ref())?;
     if requiere_precaucion && !solicitud.acepto_precaucion {
         return Err(
             "BIBLIOTECA_APROBACION: debes confirmar que revisaste el aviso de precaución (CAUTION)."
@@ -495,9 +496,24 @@ pub fn leer_instalado(
         .find(|e| e.id == id_limpio)
         .ok_or_else(|| "BIBLIOTECA_NO_ENCONTRADO: elemento no instalado en este proyecto.".to_string())?;
 
-    let carpeta_contenido = ruta_carpeta_proyecto(data, &proyecto_id).join("contenido");
+    let archivos = leer_archivos_instalados(data, &proyecto_id, &elemento)?;
+    Ok(DetalleInstalado {
+        version: VERSION_INSTALADOS,
+        proyecto_id: proyecto_id.clone(),
+        proyecto_nombre: manifiesto.proyecto_nombre,
+        ubicacion: etiqueta_ubicacion(&proyecto_id),
+        elemento,
+        archivos,
+    })
+}
+pub(super) fn leer_archivos_instalados(
+    data: &Path,
+    proyecto_id: &str,
+    elemento: &ElementoInstalado,
+) -> Result<Vec<ArchivoLocalLeido>, String> {
+    let carpeta_contenido = ruta_carpeta_proyecto(data, proyecto_id).join("contenido");
     validar_no_enlace(&carpeta_contenido)?;
-    let carpeta_el = ruta_contenido_elemento(data, &proyecto_id, &elemento.id);
+    let carpeta_el = ruta_contenido_elemento(data, proyecto_id, &elemento.id);
     validar_no_enlace(&carpeta_el)?;
     let mut archivos = Vec::with_capacity(elemento.archivos.len());
     for arch in &elemento.archivos {
@@ -527,15 +543,9 @@ pub fn leer_instalado(
         });
     }
 
-    Ok(DetalleInstalado {
-        version: VERSION_INSTALADOS,
-        proyecto_id: proyecto_id.clone(),
-        proyecto_nombre: manifiesto.proyecto_nombre,
-        ubicacion: etiqueta_ubicacion(&proyecto_id),
-        elemento,
-        archivos,
-    })
+    Ok(archivos)
 }
+
 
 pub fn quitar_instalado(
     data: &Path,
@@ -553,6 +563,11 @@ pub fn quitar_instalado(
     let Some(mut manifiesto) = leer_manifiesto(data, &proyecto_id)? else {
         return Ok(false);
     };
+    if let Some(elemento) = manifiesto.elementos.iter().find(|el| el.id == id_limpio) {
+        if super::cache::leer_catalogo(data).is_some_and(|c| super::seguridad_copias::instalada_bloqueada(elemento, &c.catalogo)) {
+            return Err("BIBLIOTECA_BLOQUEADO: usa Desinstalar para mover esta copia a la Papelera.".into());
+        }
+    }
     let antes = manifiesto.elementos.len();
     manifiesto.elementos.retain(|e| e.id != id_limpio);
     if manifiesto.elementos.len() == antes {
@@ -579,8 +594,11 @@ pub fn comando_instalacion(data: &Path, accion: &str, datos: Value) -> Result<Va
             let tipo = datos.get("tipo").and_then(Value::as_str);
             let texto = datos.get("texto").and_then(Value::as_str);
             let resp = listar_instalados(data, proyecto_id, tipo, texto)?;
-            serde_json::to_value(resp)
-                .map_err(|_| "BIBLIOTECA_DATOS: no se pudo serializar los instalados.".into())
+            let revisiones = super::seguridad_copias::revisiones_instaladas(data, proyecto_id, &resp.elementos);
+            let mut salida = serde_json::to_value(resp)
+                .map_err(|_| "BIBLIOTECA_DATOS: no se pudo serializar los instalados.")?;
+            salida["revisiones"] = revisiones;
+            Ok(salida)
         }
         "detalle_instalado" => {
             let proyecto_id = datos

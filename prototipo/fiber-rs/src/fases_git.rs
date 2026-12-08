@@ -43,6 +43,7 @@ impl FaseWorktree {
         if !es_sha_git(base_commit) {
             return Err("FASE_BASE_INVALIDA: el base_commit no es un SHA de Git".into());
         }
+        crate::live_projects::importacion::comprobar_rama(repo)?;
         let meta = ruta_meta(data, run_id)?;
         let ruta = dir_worktrees(data).join(run_id);
         if ruta.exists() {
@@ -73,11 +74,24 @@ impl FaseWorktree {
 
     /// Registra en la rama de la fase lo que dejó el agente y devuelve el SHA del commit.
     pub fn confirmar(&self, mensaje: &str) -> Result<String, String> {
+        self.confirmar_con_arbol(mensaje, None)
+    }
+
+    pub(crate) fn confirmar_auditada(&self, mensaje: &str, arbol: &str) -> Result<String, String> {
+        self.confirmar_con_arbol(mensaje, Some(arbol))
+    }
+
+    fn confirmar_con_arbol(&self, mensaje: &str, auditado: Option<&str>) -> Result<String, String> {
         let wt = self.ruta();
         git_seguro(wt, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**"])?;
         let reservados = git_seguro(wt, &["diff", "--cached", "--name-only", "-z"])?;
         if reservados.split_terminator('\0').any(crate::contratos::es_reservado) {
             return Err("MODULOS_RESERVADO: .quimera/ nunca se confirma".into());
+        }
+        if let Some(arbol) = auditado {
+            if git_seguro(wt, &["write-tree"])? != arbol {
+                return Err("El árbol preparado para guardar difiere del árbol auditado".into());
+            }
         }
         let mut args: Vec<&str> = IDENTIDAD.to_vec();
         args.extend(["commit", "--allow-empty", "-m", mensaje]);

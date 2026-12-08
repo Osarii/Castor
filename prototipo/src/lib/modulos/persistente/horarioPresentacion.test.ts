@@ -77,7 +77,7 @@ describe('vencimiento local y UTC', () => {
   test('presenta el mismo instante con offsets explícitos, incluido vencimiento pasado', () => {
     const pasado = '2000-01-01T06:30:00+05:30';
     const equivalente = '1999-12-31T19:00:00-06:00';
-    const esperado = new Intl.DateTimeFormat('es', { dateStyle: 'long', timeStyle: 'long' })
+    const esperado = new Intl.DateTimeFormat('es-CR', { dateStyle: 'long', timeStyle: 'long' })
       .format(new Date('2000-01-01T01:00:00Z'));
     expect(presentarVencimiento(pasado)).toEqual({ local: esperado, utc: '2000-01-01T01:00:00.000Z' });
     expect(presentarVencimiento(pasado)).toEqual(presentarVencimiento(equivalente));
@@ -91,6 +91,8 @@ const funciones = fuente.slice(fuente.indexOf('  function construirSolicitud()')
 const ejecutable = new Bun.Transpiler({ loader: 'ts' }).transformSync(funciones);
 const crearFormulario = new Function('construirEntrada', 'servicioObjetivos', 'datos', `
   let { habilitarVentana, horaInicio, horaFin, diasVentana, venceEn } = datos;
+  const repoPath = '/repositorio';
+  const crearObjetivoPorFases = (_prompt, _repo, solicitud) => servicioObjetivos.crear(solicitud);
   let error = null, vistaPrevia = null, validando = false, guardando = false;
   const modoAvanzadoJson = true, planJson = '[{"id":"t1","variantes":[]}]';
   const solicitudId = 'aislado', titulo = 'Borrador', cuentaCodex = '', cuentaClaude = '', cuentaAgy = '';
@@ -118,7 +120,7 @@ describe('rutas del formulario antes del servicio', () => {
         const servicio = { previsualizar: async () => { invocaciones++; }, crear: async () => { invocaciones++; } };
         const formulario = crearFormulario(construirSolicitud, servicio, datos);
         const antes = formulario.estado();
-        await formulario[ruta]();
+        await formulario[ruta]({ prompt: 'Pedido revisado', fasesEditadas: [] });
         expect(invocaciones).toBe(0);
         expect(formulario.estado()).toEqual({ ...antes, error: expect.any(String) });
         expect(datos).toEqual({ ...datosValidos, ...cambio });
@@ -129,7 +131,7 @@ describe('rutas del formulario antes del servicio', () => {
       const solicitudes: any[] = [];
       const recibir = async (solicitud: unknown) => { solicitudes.push(solicitud); throw new Error('Mensaje real del motor'); };
       const formulario = crearFormulario(construirSolicitud, { previsualizar: recibir, crear: recibir }, datosValidos);
-      await formulario[ruta]();
+      await formulario[ruta]({ prompt: 'Pedido revisado', fasesEditadas: [] });
       expect(solicitudes).toHaveLength(1);
       expect(solicitudes[0].politica.ventanas_utc).toEqual([{ inicio: 1320, fin: 120, dias: [1] }]);
       expect(solicitudes[0].politica.vence_en).toBe(vencimientoLocalAUtc(datosValidos.venceEn));

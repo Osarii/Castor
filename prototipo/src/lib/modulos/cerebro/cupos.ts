@@ -27,5 +27,5 @@ export function estadoBloqueo(b: BloqueoCupo | null | undefined, ahora = Date.no
   if (!b) return 'Sin bloqueo registrado. No garantiza que quede cuota.';
   if (b.hasta === null) return 'Sin cuota y sin fecha de reinicio. Se necesita confirmar disponibilidad.';
   if (b.hasta * 1000 <= ahora) return 'Llegó el reinicio informado. El próximo turno autorizado puede volver a intentarlo.';
-  return `Sin cuota hasta ${new Date(b.hasta * 1000).toLocaleString('es')}.`;
+  return `Sin cuota hasta ${new Date(b.hasta * 1000).toLocaleString('es-CR')}.`;
 }

@@ -74,7 +74,7 @@ describe('roles de agentes', () => {
 
     const res = aplicarRolesAManifiesto(base, roles);
     expect(res.supervisor).toBe('claude');
-    expect(res.auditor).toBe('claude'); // independencia forzada
+    expect(res.auditor).toBe('antigravity');
     expect(res.supervisor_config).toEqual({ modelo: 'claude-opus-4-6', esfuerzo: 'max' });
     expect(res.auditor_config).toEqual({ esfuerzo: 'medium' });
     expect(res.assignments).toEqual([

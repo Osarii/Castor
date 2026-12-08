@@ -1,5 +1,5 @@
     use super::*;
-    use crate::isolation::SalidaAislada;
+    use crate::isolation::{CanalSalida, SalidaAislada};
     use crate::mission::{PresupuestoManifiesto, ProyectoManifiesto};
     use crate::mission_orchestration::ejecutar_mision_s0;
     use crate::scope_audit::auditar_alcance;
@@ -12,6 +12,9 @@ mod salida;
 
 #[path = "tests/lotes.rs"]
 mod lotes;
+
+#[path = "../../tests/banco_auditor/mod.rs"]
+mod banco_auditor;
 
     fn cfg_con_repo() -> (ConfigAgentes, String, PathBuf) {
         let dir = std::env::temp_dir().join(format!("fiber-rs-pr-{}", Uuid::new_v4()));
@@ -207,11 +210,11 @@ mod lotes;
         let falso = Arc::new(AuditorFalso {
             prompts: Mutex::new(Vec::new()),
             respuestas: Mutex::new(vec![
-                r#"{"verdict":"PASS","findings":[]}"#.into(),
+                r#"{"verdict":"PASS","findings":[],"reviewed_files":["src/nuevo.html"]}"#.into(),
                 r#"{"verdict":"REPAIR","findings":[]}"#.into(),
                 r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Defecto","severity":"medium"}]}"#.into(),
                 r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Defecto","severity":"high"}]}"#.into(),
-                r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":" LOW "}]}"#.into(),
+                r#"{"verdict":"REPAIR","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":" LOW "}],"reviewed_files":["src/nuevo.html"]}"#.into(),
                 r#"{"verdict":"BLOCK","findings":[{"file":"src/nuevo.html","message":"Nombre","severity":"low"}]}"#.into(),
             ]),
         });
@@ -253,7 +256,7 @@ mod candidato;
         let prov_ok = ProveedorMisionReal::nuevo(
             cfg.clone(),
             Arc::new(AislamientoGuion {
-                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
+                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\",\"src/b.js\"]}"}"#.into(),
                 codex_archivos: vec!["src/a.js".into()],
                 prompts_auditor: prompts.clone(),
                 comandos_pruebas_vistos: cmds_pruebas.clone(),
@@ -280,7 +283,7 @@ mod candidato;
         let prov_sin_diff = ProveedorMisionReal::nuevo(
             cfg.clone(),
             Arc::new(AislamientoGuion {
-                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
+                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\",\"src/b.js\"]}"}"#.into(),
                 codex_archivos: vec!["src/a.js".into()],
                 prompts_auditor: Arc::new(Mutex::new(Vec::new())),
                 comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
@@ -309,8 +312,8 @@ mod candidato;
         )
         .con_contexto_auditoria(sha_mal, manifiesto.authorized_files.clone());
         let res_mal = ejecutar_mision_s0(&manifiesto, &prov_mal);
-        assert_eq!(res_mal.status, "BLOCKED");
-        assert_eq!(res_mal.reason, "AUDIT_UNPARSEABLE");
+        assert_eq!(res_mal.status, "AUDIT_INCOMPLETE");
+        assert_eq!(res_mal.reason, "AUDIT_INCOMPLETE");
         assert!(prov_mal.ultimo_dictamen().unwrap()["audit_response_excerpt"].as_str().unwrap().contains("texto libre sin json"));
 
         // Caso 4: Codex toca archivo fuera de su write_scope -> BLOCKED (SCOPE_VIOLATION)
@@ -318,7 +321,7 @@ mod candidato;
         let prov_scope = ProveedorMisionReal::nuevo(
             cfg_scope,
             Arc::new(AislamientoGuion {
-                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(),
+                auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\",\"src/b.js\"]}"}"#.into(),
                 codex_archivos: vec!["src/b.js".into()],
                 prompts_auditor: Arc::new(Mutex::new(Vec::new())),
                 comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
@@ -343,6 +346,11 @@ mod candidato;
         impl Aislamiento for Escritor {
             fn nombre(&self) -> &'static str { "falso" }
             fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let actividad = crate::actividad_corrida::leer(&sol.cwd, "fake", 0).unwrap();
+                assert!(actividad.pasos.is_empty());
+                let viva = actividad.paso_vivo.unwrap();
+                assert_eq!(viva.agente.as_deref(), Some("codex"));
+                assert_eq!(viva.rol.as_deref(), Some("implementer"));
                 fs::write(sol.cwd.join("nuevo.txt"), "hola\n".repeat(2000)).unwrap();
                 std::thread::sleep(std::time::Duration::from_millis(1100));
                 Ok(SalidaAislada { exit_code: 0, stdout: "listo".into(), stderr: String::new() })
@@ -354,12 +362,14 @@ mod candidato;
         let mut sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Revision, "prueba").unwrap();
         proveedor.ejecutar_agente(&mut sol, "codex", "implementer").unwrap();
         let actividad = crate::actividad_corrida::leer(&dir, "fake", 0).unwrap();
+        assert!(actividad.paso_vivo.is_none());
         let diff = actividad.pasos.iter().find(|p| p.ruta.as_deref() == Some("nuevo.txt")).unwrap();
         assert_eq!(diff.cuerpo_tipo.as_deref(), Some("diff"));
         assert!(diff.en_curso);
         assert!(diff.cuerpo.as_ref().unwrap().len() > 4096);
         assert!(diff.cuerpo.as_ref().unwrap().contains("+hola"));
         assert_eq!(actividad.pasos.last().unwrap().tipo, "fin");
+        assert!(actividad.pasos.last().unwrap().duracion_ms.unwrap() >= 1000);
         let _ = fs::remove_dir_all(dir);
     }
 

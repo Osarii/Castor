@@ -57,6 +57,10 @@ export class TrazaFase {
 
   agregar(pasos: readonly PasoActividadRust[]) {
     for (const paso of pasos) {
+      if (paso.tipo === 'etapa') {
+        Object.assign(this.nueva(undefined, paso.titulo), { cerrada: true, error: paso.fallo, duracion: marca(paso.duracion_ms) });
+        continue;
+      }
       if (paso.tipo !== 'salida' && paso.tipo !== 'fin') {
         this.registrarAgente(paso.titulo);
         continue;

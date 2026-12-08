@@ -1,47 +1,62 @@
 use super::*;
+use crate::registro_agentes::{self, AgenteCli};
 
 impl ProveedorMisionReal {
     pub(super) fn ejecutar_agente(&self, sol: &mut SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
         let data = super::super::cerebro::datos().or_else(|| self.registro_actividad.as_ref().map(|(d, _)| d.join("cerebro")));
         crate::cerebro::cupos::ejecutar(data.as_deref(), &self.config, agente, rol, sol, |sol| {
-            let inicio = self.iniciar_invocacion(agente, rol);
-            let salida = if rol == "redactor" { self.ejecutar_con_autenticacion(sol, agente, &|_| {}) }
-                else { self.ejecutar_sin_control(sol, agente, rol) };
+            let activa = self.iniciar_invocacion(agente, rol);
+            let _etapa = self.registro_actividad.as_ref().map(|(data, mision)|
+                crate::actividad_corrida::EtapaActividad::iniciar(data, mision, "invocacion", Some(&activa)));
+            let mut informe = crate::api_cli::Informe::default();
+            let salida = if rol == "redactor" { self.ejecutar_con_autenticacion(sol, agente, &|_| {}, &mut informe) }
+                else { self.ejecutar_sin_control(sol, agente, rol, &mut informe) };
             match &salida {
-                Ok(s) => self.registrar_recibo(agente, rol, sol, s.exit_code, inicio, &s.stdout),
-                Err(_) => self.registrar_recibo(agente, rol, sol, -1, inicio, ""),
+                Ok(s) => self.registrar_recibo(agente, rol, sol, s.exit_code, activa.start_ms, &s.stdout, informe.costo),
+                Err(_) => self.registrar_recibo(agente, rol, sol, -1, activa.start_ms, "", informe.costo),
             }
+            if rol != "redactor" {
+                let duracion = self.vivo.t0.elapsed().as_millis() as u64 - activa.start_ms;
+                let (cuerpo, codigo) = match &salida {
+                    Ok(s) => (None, Some(s.exit_code)),
+                    Err(error) => (Some(error.clone()), None),
+                };
+                self.emitir_invocacion(agente, rol, "fin", cuerpo, codigo, Some(duracion));
+            }
+            if let Some(motivo) = informe.detener { return Err(motivo.into()); }
             salida
         })
     }
 
-    fn ejecutar_sin_control(&self, sol: &SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
-        let emitir = |tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, en_curso: bool| {
-            let Some((data, mision)) = &self.registro_actividad else { return; };
-            let paso = crate::actividad_corrida::PasoActividad {
-                id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
-                titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms: None,
-                fallo: false, en_curso, cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
-                comando: None, codigo_salida: codigo, rol: Some(rol.into()), agente: Some(agente.into()),
-                ts: None, truncado: false,
-            };
-            if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
-                eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
-            }
+    fn emitir_invocacion(&self, agente: &str, rol: &str, tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, duracion_ms: Option<u64>) {
+        let Some((data, mision)) = &self.registro_actividad else { return; };
+        let paso = crate::actividad_corrida::PasoActividad {
+            id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(), tipo: tipo.into(),
+            titulo: format!("{agente} · {rol}"), subtitulo: None, ruta: None, duracion_ms,
+            fallo: false, en_curso: tipo != "fin", cuerpo_tipo: cuerpo.as_ref().map(|_| "texto".into()), cuerpo,
+            comando: None, codigo_salida: codigo, rol: Some(rol.into()), agente: Some(agente.into()),
+            ts: None, truncado: false,
         };
-        let salida = std::thread::scope(|scope| {
+        if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+            eprintln!("No se pudo registrar actividad de misión {mision}: {error}");
+        }
+    }
+
+    fn ejecutar_sin_control(&self, sol: &SolicitudAislada, agente: &str, rol: &str, informe: &mut crate::api_cli::Informe) -> Result<crate::isolation::SalidaAislada, String> {
+        std::thread::scope(|scope| {
             let (fin, esperar) = std::sync::mpsc::channel::<()>();
             if let Some((data, mision)) = &self.registro_actividad {
               scope.spawn(move || {
                 let mut anteriores: BTreeMap<String, String> = BTreeMap::new();
+                let mut cambios = super::cambios_worktree::CambiosWorktree::nuevo(&sol.cwd);
                 loop {
                     let terminado = !matches!(esperar.recv_timeout(std::time::Duration::from_millis(500)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
-                    if let Some(base) = &self.base_commit {
+                    if let Some(base) = self.base_commit.as_ref().filter(|_| cambios.leer_diff(terminado)) {
                         match crate::evidence::diff_fase(&sol.cwd, base) {
                             Ok(mut diffs) => {
                                 for (path, patch) in &anteriores {
                                     if !patch.is_empty() && !diffs.iter().any(|d| &d.path == path) {
-                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false });
+                                        diffs.push(crate::evidence::DiffArchivo { path: path.clone(), patch: String::new(), added_lines: 0, removed_lines: 0, truncated: false, resumen: false });
                                     }
                                 }
                                 for diff in diffs {
@@ -68,21 +83,31 @@ impl ProveedorMisionReal {
               });
             }
             let salida = self.ejecutar_con_autenticacion(sol, agente, &|linea| {
-                if !linea.trim().is_empty() { emitir("salida", Some(linea.to_owned()), None, true); }
-            });
+                if !linea.trim().is_empty() { self.emitir_invocacion(agente, rol, "salida", Some(linea.to_owned()), None, None); }
+            }, informe);
             let _ = fin.send(());
             salida
-        });
-        match &salida {
-            Ok(s) => emitir("fin", None, Some(s.exit_code), false),
-            Err(error) => emitir("fin", Some(error.clone()), None, false),
-        }
-        salida
+        })
     }
 
-    fn ejecutar_con_autenticacion(&self, sol: &SolicitudAislada, agente: &str, emitir: &(dyn Fn(&str) + Send + Sync)) -> Result<crate::isolation::SalidaAislada, String> {
+    fn ejecutar_con_autenticacion(&self, sol: &SolicitudAislada, agente: &str, emitir: &(dyn Fn(&str) + Send + Sync), informe: &mut crate::api_cli::Informe) -> Result<crate::isolation::SalidaAislada, String> {
+        if agente == "personalizado" {
+            let mut salida = self.aislamiento.ejecutar_cancelable(sol, &self.cancelado)?;
+            if salida.exit_code == 0 { salida.stdout = crate::agente_personalizado::extraer(sol.env.iter().find(|(k, _)| k == "QUIMERA_SALIDA_JSON").map(|(_, v)| v.as_str()), &salida.stdout)?; }
+            return Ok(salida);
+        }
+        let registro = self.contexto_modulos.as_ref().and_then(|c| Some(crate::api_cli::Registro {
+                datos: c.datos_dir.as_deref()?,
+                proyecto: c.proyecto_id.as_deref()?,
+                informe,
+            }));
         if !matches!(agente, "agy" | "antigravity") {
-            return self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea));
+            if crate::revision_api::admite(agente) {
+                return crate::revision_api::ejecutar(sol, agente, registro, &self.cancelado);
+            }
+            return crate::api_cli::ejecutar(sol, agente, registro, |sol, emitir| {
+                self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea))
+            }, emitir);
         }
         let aborto = AtomicBool::new(self.cancelado.load(Ordering::SeqCst));
         let autenticacion = AtomicBool::new(false);
@@ -118,13 +143,13 @@ impl ProveedorMisionReal {
         })
     }
 
-    /// Marca el inicio de una invocación y devuelve su desplazamiento en ms desde el inicio de la corrida.
-    pub(super) fn iniciar_invocacion(&self, agent: &str, role: &str) -> u64 {
-        let inicio = self.vivo.t0.elapsed().as_millis() as u64;
+    /// Marca el inicio de una invocación con su desplazamiento desde el inicio de la corrida.
+    pub(super) fn iniciar_invocacion(&self, agent: &str, role: &str) -> InvocacionActiva {
+        let activa = InvocacionActiva { agent: agent.into(), role: role.into(), start_ms: self.vivo.t0.elapsed().as_millis() as u64 };
         if let Ok(mut g) = self.vivo.activa.lock() {
-            *g = Some(InvocacionActiva { agent: agent.into(), role: role.into(), start_ms: inicio });
+            *g = Some(activa.clone());
         }
-        inicio
+        activa
     }
 
     pub(super) fn verificar_no_cancelado(&self) -> Result<(), String> {
@@ -134,7 +159,7 @@ impl ProveedorMisionReal {
         Ok(())
     }
 
-    pub(super) fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str) {
+    pub(super) fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str, costo_api: Option<crate::api_costos::CostoApi>) {
         let exe = Path::new(&sol.programa)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
@@ -153,8 +178,9 @@ impl ProveedorMisionReal {
                 termination: "CONFIRMED".into(),
                 start_ms: Some(start_ms),
                 end_ms: Some(fin),
-                uso: crate::provider_usage::parsear_uso_proveedor(agent, stdout),
+                uso: registro_agentes::agente(agent).and_then(|a| a.uso(stdout)),
                 modelo,
+                costo_api,
                 fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
             });
         }

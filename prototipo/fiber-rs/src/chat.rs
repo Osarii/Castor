@@ -134,7 +134,7 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
         previstas.push(FasePrevista {
             id: (*id).into(), titulo: format!("Fase {id}"), area: "otro".into(),
             detalle: format!("{} Produce el resultado en: {}. Fiber ejecuta las pruebas y la auditoría; el agente no se autoaprueba.", instruccion, archivos.join(", ")),
-            archivos: archivos.clone(), depende_de: None, cuenta: None,
+            archivos: archivos.clone(), depende_de: None, cuenta: None, ..FasePrevista::default()
         });
         variantes_por_fase.push((variantes, *id, archivos));
     }

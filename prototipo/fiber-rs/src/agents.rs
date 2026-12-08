@@ -17,6 +17,7 @@ use crate::proveedor_real::ProveedorMisionReal;
 use crate::runner::EjecutorMision;
 use crate::isolation::aislamiento_nativo;
 use crate::safe_git::head_sha;
+use crate::registro_agentes::{self, AgenteCli};
 
 pub(crate) const CLAUDE_OAUTH: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 #[cfg(target_os = "macos")]
@@ -135,7 +136,7 @@ fn entorno_claude(cfg: &ConfigAgentes) -> Vec<(String, String)> {
         env.push(("CLAUDE_CONFIG_DIR".to_string(), cfg.claude_config_dir.to_string_lossy().to_string()));
     }
     #[cfg(target_os = "macos")]
-    if let Some(token) = claude_oauth::leer(&cfg.claude_config_dir) {
+    if let Some(token) = (!crate::api_cli::usa_llave("claude")).then(|| claude_oauth::leer(&cfg.claude_config_dir)).flatten() {
         env.push((CLAUDE_OAUTH.into(), token));
     }
     env
@@ -288,8 +289,26 @@ pub enum RolAgente {
     Implementacion,
 }
 
+fn construir_solicitud_gemini(cfg: &ConfigAgentes, prompt: &str, rol: RolAgente) -> Result<SolicitudAislada, String> {
+    let programa = registro_agentes::binario(cfg, "gemini").ok_or("AGENT_NOT_INSTALLED: falta Gemini CLI")?;
+    let escribe = rol == RolAgente::Implementacion;
+    // Seatbelt es el único sandbox en macOS. Gemini usa un perfil efímero con una llave de Google.
+    Ok(SolicitudAislada {
+        programa: programa.to_string_lossy().into_owned(),
+        args: vec!["--skip-trust".into(), "--approval-mode".into(), if escribe { "auto_edit" } else { "plan" }.into(),
+            "--output-format".into(), "json".into(), "-p".into(), prompt.into()],
+        cwd: cfg.worktree.clone(), lectura_rx: vec![cfg.worktree.clone()],
+        escritura_rw: escribe.then(|| cfg.worktree.clone()).into_iter().collect(),
+        denegadas: vec![cfg.worktree.join(".gemini")], permitir_red: true,
+        modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
+        env: vec![("HOME".into(), cfg.home_dir.to_string_lossy().into_owned())],
+        timeout_ms: None, silence_timeout_ms: None,
+    })
+}
+
 pub fn aplicar_modelo(sol: &mut SolicitudAislada, agente: &str, cfg: &ConfigModelo) {
     let flags: Vec<String> = match agente {
+        "gemini" | "deepseek" | "openrouter" => cfg.modelo.iter().flat_map(|m| ["--model".into(), m.clone()]).collect(),
         "claude" => cfg.modelo.iter().flat_map(|m| ["--model".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["--effort".into(), e.clone()])).collect(),
         "codex" => cfg.modelo.iter().flat_map(|m| ["-m".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["-c".into(), format!("model_reasoning_effort={e}")])).collect(),
         "antigravity" | "agy" => cfg.modelo.iter().flat_map(|m| ["--model".into(), m.clone()]).chain(cfg.esfuerzo.iter().flat_map(|e| ["--effort".into(), e.clone()])).collect(),
@@ -313,22 +332,31 @@ pub fn construir_solicitud_rol(
     rol: RolAgente,
     prompt: &str,
 ) -> Result<SolicitudAislada, String> {
-    construir_solicitud_rol_con_cache(cfg, agente, rol, prompt, None)
+    registro_agentes::agente(agente).ok_or_else(|| format!("AGENT_UNSUPPORTED: {agente}"))?
+        .solicitud(cfg, rol, prompt, None)
 }
 
-fn construir_solicitud_rol_con_cache(
+pub(crate) fn construir_solicitud_rol_con_cache(
     cfg: &ConfigAgentes, agente: &str, rol: RolAgente, prompt: &str, cache: Option<&str>,
 ) -> Result<SolicitudAislada, String> {
     let mut sol = match agente {
         "claude" => construir_solicitud_claude_con_cache(cfg, prompt, cache)?,
         "codex" => construir_solicitud_codex(cfg, prompt)?,
         "antigravity" | "agy" => construir_solicitud_agy_con_cache(cfg, prompt, cache)?,
+        agente if crate::revision_api::admite(agente) && rol == RolAgente::Revision => {
+            crate::revision_api::solicitud(agente, &cfg.worktree, prompt)
+        }
+        "gemini" => construir_solicitud_gemini(cfg, prompt, rol)?,
+        "personalizado" => crate::agente_personalizado::solicitud(&cfg.worktree, rol, prompt)? ,
         otro => {
             return Err(format!(
                 "AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity"
             ))
         }
     };
+    if agente == "claude" {
+        sol.args.insert(0, "--no-session-persistence".into());
+    }
     match (agente, rol) {
         // Claude base ya es solo lectura (`plan`); como implementador acepta ediciones
         // solo dentro del worktree, sin Bash, bajo el contenedor estricto.
@@ -343,6 +371,7 @@ fn construir_solicitud_rol_con_cache(
             // En macOS la revisión es de solo lectura porque el motor quita la escritura del worktree.
             if !cfg!(target_os = "macos") { sol.args[i] = "read-only".into(); }
             sol.escritura_rw.retain(|r| r != &cfg.worktree);
+            sol.denegadas.extend(["sessions", "archived_sessions", "history.jsonl"].map(|p| cfg.codex_home.join(p)));
         }
         ("antigravity" | "agy", RolAgente::Revision) => {
             let i = sol.args.iter().position(|a| a == "accept-edits").ok_or("AGY_ARGS_INVALID")?;
@@ -357,13 +386,14 @@ fn construir_solicitud_rol_con_cache(
 /// Comprueba que el ejecutable de cada agente usado exista; si falta, falla cerrado.
 pub fn verificar_agentes_instalados(cfg: &ConfigAgentes, agentes: &[String]) -> Result<(), String> {
     for agente in agentes {
-        let bin = match agente.as_str() {
-            "claude" => &cfg.claude_bin,
-            "codex" => &cfg.codex_bin,
-            "antigravity" | "agy" => &cfg.agy_bin,
-            otro => return Err(format!("AGENT_UNSUPPORTED: el agente '{otro}' no está soportado; usa claude, codex o antigravity")),
-        };
-        if !std::path::Path::new(bin).is_file() {
+        if crate::revision_api::admite(agente) {
+            if !crate::revision_api::disponible(agente) { return Err(format!("Activa la API key de {agente} en Ajustes.")); }
+            continue;
+        }
+        let bin = registro_agentes::binario(cfg, agente)
+            .ok_or_else(|| format!("AGENT_NOT_INSTALLED: {agente} no está instalado o habilitado"))?;
+        if !bin.is_file() {
+            let bin = bin.display();
             return Err(format!(
                 "AGENT_NOT_INSTALLED: el agente '{agente}' no está instalado (no se encontró {bin}); instálalo o elige otro agente para ese rol"
             ));
@@ -449,10 +479,11 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     // Sin comando en el manifiesto se deduce del repositorio; una web sin pruebas (o aún vacía) solo exige que exista una página.
     let pruebas = manifiesto.project.test_command.clone().filter(|c| !c.trim().is_empty())
         .or_else(|| crate::contexto_proyecto::comando_pruebas(std::path::Path::new(&manifiesto.project.repo)))
+        .or_else(|| crate::evidencia_fase::plan(&manifiesto).is_some().then(String::new))
         .or_else(|| crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo)))
         .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
     // Solo la comprobación interna de HTML conserva su shell fijo; nunca texto del modelo.
-    let comando = match crate::trusted_runner::argv_pruebas(&pruebas) {
+    let comando = if pruebas.is_empty() { vec![] } else { match crate::trusted_runner::argv_pruebas(&pruebas) {
         Ok(argv) => argv,
         Err(error) => {
             let estatica = crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo));
@@ -460,7 +491,7 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
             if cfg!(windows) { vec!["cmd".into(), "/C".into(), pruebas] }
             else { vec!["sh".into(), "-c".into(), pruebas] }
         }
-    };
+    }};
     let plantillas = env.get("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     let actividad = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     Ok(Arc::new(
@@ -468,6 +499,22 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
             .con_plantillas(plantillas)
             .con_directorio_actividad(actividad),
     ))
+}
+
+pub(crate) fn proveedor_de_reauditoria(
+    m: &ManifiestoMision, env: &HashMap<String, String>, cancelado: Arc<AtomicBool>,
+) -> Result<ProveedorMisionReal, String> {
+    let config = ConfigAgentes::desde_env(env, PathBuf::from(&m.project.repo))?;
+    let auditor = m.agente_auditor();
+    verificar_agentes_instalados(&config, &[auditor.into()])?;
+    Ok(ProveedorMisionReal::nuevo(config, Arc::from(aislamiento_nativo()), vec![], false, cancelado)
+        .con_contexto_auditoria(m.project.base_commit.clone(), m.authorized_files.clone())
+        .con_objetivo_auditoria(&m.objective)
+        .con_contexto_modulos(m.project.id.clone(), env.get("ORCHESTOR_DATA_DIR").map(PathBuf::from))
+        .con_auditor(auditor)
+        .con_timeout(m.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms))
+        .con_silencio(m.budget.as_ref().and_then(|b| b.silence_timeout_ms))
+        .con_config_auditor(m.modelo_auditoria()))
 }
 
 /// El agente trabaja en el repo del manifiesto (en una fase concurrente, su worktree propio),
@@ -548,22 +595,37 @@ impl EjecutorMision for EjecutorAgentes {
         .con_contexto_modulos(proyecto_modulos, self.actividad_data_dir.clone())
         .con_auditor(manifiesto.agente_auditor())
         .con_turno(manifiesto.turno.clone())
-        .con_config_auditor(manifiesto.auditor_config.clone());
+        .con_config_auditor(manifiesto.modelo_auditoria())
+        .con_plan_fase(&manifiesto);
         let proveedor = proveedor.con_preparacion(plan);
         let proveedor = match &self.actividad_data_dir {
             Some(data) => proveedor.con_registro_actividad(data.clone(), run_id.to_string()),
             None => proveedor,
         };
-        let mision = || match (&manifiesto.plantilla, &self.plantillas_dir) {
+        let mision = || {
+            let tipo = proveedor.plan_fase.as_ref().and_then(|fase| {
+                if fase.ruta_captura.is_some() { Some("captura_antes") }
+                else if !fase.endpoints.is_empty() { Some("evidencia_antes") }
+                else { None }
+            });
+            let etapa = self.actividad_data_dir.as_ref().zip(tipo).map(|(data, tipo)|
+                crate::actividad_corrida::EtapaActividad::iniciar(data, run_id, tipo, None));
+            let evidencia = proveedor.recoger_fase(&self.config.worktree, "antes");
+            if let Some(etapa) = etapa { etapa.registrar_fin("Recolección de evidencia inicial", evidencia.is_err()); }
+            evidencia?;
+            match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => Ok(ejecutar_mision_plantilla(&manifiesto, &proveedor, dir)),
             (Some(_), None) => Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".to_string()),
             (None, _) => Ok(ejecutar_mision_s0(&manifiesto, &proveedor)),
+            }
         };
+        let huella = crate::huella_sistema::Sesion::iniciar();
         let resultado_mision = if es_fase {
             proveedor.envolver_preparacion(&self.config.worktree, true, mision)
         } else {
             mision().map(|r| (r, Default::default()))
         };
+        let huella_sistema = huella.finalizar(self.actividad_data_dir.as_deref(), run_id);
         let (mut res, cierre) = match resultado_mision {
             Ok(r) => r,
             Err(e) => {
@@ -599,10 +661,18 @@ impl EjecutorMision for EjecutorAgentes {
             }
         };
 
+        let mut evidencia_fase = proveedor.evidencia_fase.lock().map_err(|e| e.to_string())?;
+        if proveedor.plan_fase.as_ref().is_some_and(|f| f.ruta_captura.is_some() || !f.endpoints.is_empty())
+            && evidencia_fase["despues"].is_null() {
+            evidencia_fase["despues"] = json!({"aviso":"La fase terminó sin un candidato para la verificación. Revisa el diagnóstico y vuelve a ejecutar la fase."});
+        }
+        let arranque_fase = proveedor.arranque_fase.lock().map_err(|e| e.to_string())?;
+        let comparacion_fase = proveedor.comparacion_fase.lock().map_err(|e| e.to_string())?;
+        let auditor_mismo_proveedor = manifiesto.auditor_mismo_proveedor();
         Ok(EvidenciaCorrida {
             file_diffs,
-            before_capture_id: None,
-            after_capture_id: None,
+            before_capture_id: evidencia_fase["antes"]["captura"].as_str().map(str::to_owned),
+            after_capture_id: evidencia_fase["despues"]["captura"].as_str().map(str::to_owned),
             run_id: run_id.to_string(),
             project_id: project_id.to_string(),
             mode: "mission".into(),
@@ -615,8 +685,19 @@ impl EjecutorMision for EjecutorAgentes {
             reason: Some(res.reason),
             error: res.error,
             extra: json!({
+                "plan_fase": proveedor.plan_fase,
+                "evidencia_fase": *evidencia_fase,
+                "arranque_fase": *arranque_fase,
+                "comparacion_fase": *comparacion_fase,
                 "isolation": self.aislamiento.nombre(),
+                "huella_sistema": huella_sistema,
                 "cycles": res.cycles,
+                "audit_scope": manifiesto.plantilla.is_none().then_some(&manifiesto.authorized_files),
+                "audit_session_isolated": auditor_mismo_proveedor,
+                "audit_snapshot": proveedor.snapshot.lock().map_err(|e| e.to_string())?.clone(),
+                "audit_completed_lots": proveedor.lotes_verificados.load(std::sync::atomic::Ordering::Relaxed),
+                "audit_read_attempted": proveedor.lectura_intentada.load(std::sync::atomic::Ordering::Relaxed),
+                "audit_reviewed_files": proveedor.archivos_revisados.lock().map_err(|e| e.to_string())?.clone(),
                 "test_output": res.test_output,
                 "limpieza_error": cierre.error_limpieza,
                 "diff_error": diff_error,

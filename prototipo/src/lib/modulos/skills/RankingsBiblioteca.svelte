@@ -1,6 +1,13 @@
 <script lang="ts">
+  import MostrarBloqueadas from './MostrarBloqueadas.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import { onMount } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import BannerFuenteRankings from './BannerFuenteRankings.svelte';
   import DetalleElemento from './DetalleElemento.svelte';
@@ -20,7 +27,13 @@
   import { esErrorSinConexion, iconoListaRanking, tiposFiltroRanking } from './rankingsUi';
   import type { ContextoInstalacionUi } from './instalacionModelo';
 
-  let { alIrAGithub, contextoInstalacion }: { alIrAGithub: () => void; contextoInstalacion?: ContextoInstalacionUi } = $props();
+  let {
+    alIrAGithub,
+    contextoInstalacion,
+  }: {
+    alIrAGithub: () => void;
+    contextoInstalacion?: ContextoInstalacionUi;
+  } = $props();
 
   const LIMITES = [10, 25, 50] as const;
 
@@ -33,11 +46,15 @@
   let error = $state('');
   let sinConexion = $state(false);
 
+  let filaOrigen = $state<HTMLButtonElement>();
+  let listaElementos = $state<HTMLElement>();
+  let teclado = $state(true);
   let seleccionId = $state<string | null>(null);
   let detalle = $state<DetalleDatos | null>(null);
   let cargandoDetalle = $state(false);
   let errorDetalle = $state('');
 
+  let mostrarBloqueadas = $state(false);
   let turnoLista = 0;
   let turnoDetalle = 0;
 
@@ -48,7 +65,7 @@
     error = '';
     try {
       const datos = await servicioRankings().consultarRanking(
-        { lista: listaSolicitada, tipo, limite },
+        { lista: listaSolicitada, tipo, limite, mostrarBloqueadas },
         forzar,
       );
       if (actual === turnoLista) {
@@ -67,7 +84,14 @@
     }
   }
 
-  async function abrirDetalle(id: string) {
+  async function abrirDetalle(id: string, evento?: MouseEvent) {
+    if (evento?.currentTarget instanceof HTMLButtonElement) {
+      filaOrigen = evento.currentTarget;
+      teclado = evento.detail === 0;
+    } else {
+      teclado = true;
+    }
+    if (seleccionId !== id) detalle = null;
     seleccionId = id;
     const actual = ++turnoDetalle;
     cargandoDetalle = true;
@@ -91,6 +115,10 @@
     detalle = null;
     errorDetalle = '';
     cargandoDetalle = false;
+    if (listaElementos?.closest('.cuerpo')?.contains(document.activeElement)) {
+      (filaOrigen?.isConnected ? filaOrigen : listaElementos?.querySelector<HTMLButtonElement>('button[data-fila]'))?.focus();
+    }
+    filaOrigen = undefined;
   }
 
   function elegirLista(nueva: TipoRanking) {
@@ -130,7 +158,7 @@
   );
   const resumenExtra = $derived.by(() => {
     if (!respuesta) return '';
-    return `${respuesta.items.length.toLocaleString('es')} de ${respuesta.total.toLocaleString('es')} en ${nombreListaRanking(respuesta.lista)}`;
+    return `${respuesta.items.length.toLocaleString('es-CR')} de ${respuesta.total.toLocaleString('es-CR')} en ${nombreListaRanking(respuesta.lista)}`;
   });
   const falloSinRed = $derived(error !== '' && esErrorSinConexion(error, sinConexion));
 
@@ -151,7 +179,13 @@
   });
 </script>
 
-<section class="rankings" aria-label="Rankings de la biblioteca" in:suave={{ soloOpacidad: true }}>
+<PaginaHerramienta cabeceraLocal titulo="Rankings" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Posiciones devueltas" valor={respuesta?.items.length} />
+      <TarjetaMetrica etiqueta="Total de la fuente" valor={respuesta?.total} />
+      <TarjetaMetrica etiqueta="Tipos disponibles" valor={respuesta?.tiposDisponibles.length} />
+    {/snippet}
+<section class="rankings" aria-label="Rankings de la biblioteca">
   <nav class="listas" aria-label="Tipo de ranking">
     {#each listasRanking as opcion (opcion.id)}
       <button
@@ -178,7 +212,7 @@
 
   <div class="barra-filtros">
     <div class="filtros-izq">
-      <p class="descripcion-lista">{infoListaActiva.descripcion}</p>
+      <ComoFunciona><p>{infoListaActiva.descripcion}</p></ComoFunciona>
       {#if tiposVisibles.length > 0}
         <nav class="tipos" aria-label="Filtrar ranking por tipo">
           <button
@@ -203,6 +237,8 @@
       {/if}
     </div>
 
+    <MostrarBloqueadas cantidad={respuesta?.bloqueadas ?? 0} activo={mostrarBloqueadas}
+      alCambiar={activo => { mostrarBloqueadas = activo; void cargarRanking(); }} />
     <div class="campo limite">
       <label for="limite-ranking">Mostrar</label>
       <select
@@ -220,7 +256,7 @@
 
   {#if error && !respuesta}
     {#if falloSinRed}
-      <div class="vacio tarjeta vacio-alerta" role="alert" transition:suave|global>
+      <div class="vacio tarjeta vacio-alerta" role="alert">
         <div class="circ"><Icono nombre="wifi" /></div>
         <strong>Sin conexión y sin caché local</strong>
         <p>{error}</p>
@@ -230,7 +266,7 @@
         </div>
       </div>
     {:else}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>No se pudieron cargar los rankings</strong>
@@ -243,7 +279,7 @@
       </div>
     {/if}
   {:else if error}
-    <div class="banda" role="alert" transition:suave|global>
+    <div class="banda" role="alert">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Error al actualizar el ranking</strong>
@@ -274,30 +310,12 @@
     <div class="cuerpo" class:con-detalle={seleccionId !== null}>
       <div class="columna-lista">
         {#if respuesta.items.length === 0}
-          <div class="vacio tarjeta" in:suave>
-            <div class="circ"><Icono nombre="onda" /></div>
-            <strong>No hay elementos en este ranking</strong>
-            <p>
-              {#if tipo !== 'todos'}
-                No se registran elementos de este tipo en «{infoListaActiva.nombre}».
-              {:else}
-                La fuente no informó elementos para «{infoListaActiva.nombre}» en este corte.
-              {/if}
-            </p>
-            <div class="acciones-estado">
-              {#if tipo !== 'todos'}
-                <button type="button" class="b chico" onclick={() => elegirTipo('todos')}>
-                  Ver todos los tipos
-                </button>
-              {:else}
-                <button type="button" class="b chico" onclick={() => cargarRanking(true)}>
-                  Actualizar
-                </button>
-              {/if}
-            </div>
-          </div>
+          <Tarjeta><EstadoVacio icono="onda" titulo="No hay elementos en este ranking" detalle={infoListaActiva.nombre}>
+            {#if tipo !== 'todos'}<button class="control-vista" onclick={() => elegirTipo('todos')}>Ver todos los tipos</button>
+            {:else}<button class="control-vista" onclick={() => cargarRanking(true)}>Actualizar</button>{/if}
+          </EstadoVacio></Tarjeta>
         {:else}
-          <ol class="lista-ranking" aria-busy={cargando}>
+          <ol class="rejilla-biblioteca" bind:this={listaElementos} use:navegarFilas={'button[data-fila]'} aria-busy={cargando}>
             {#each respuesta.items as item (claveElemento(item))}
               <FilaRanking
                 {item}
@@ -312,18 +330,24 @@
       </div>
 
       {#if seleccionId !== null}
-        <DetalleElemento
-          {detalle}
-          {cargandoDetalle}
-          {errorDetalle}
-          {contextoInstalacion}
-          alCerrar={cerrarDetalle}
-          alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
-        />
+        {#key seleccionId}
+          <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
+            <DetalleElemento
+              {detalle}
+              {cargandoDetalle}
+              {errorDetalle}
+              {contextoInstalacion}
+              alCerrar={cerrarDetalle}
+              alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
+            />
+          </InspectorBiblioteca>
+        {/key}
+
       {/if}
     </div>
   {/if}
 </section>
+</PaginaHerramienta>
 
 <style>
   .rankings { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
@@ -342,14 +366,12 @@
   }
   .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1rem; }
   .filtros-izq { display: grid; gap: 0.5rem; min-width: 0; flex: 1 1 20rem; }
-  .descripcion-lista { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
   .tipos { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .limite { min-width: 7.5rem; }
   .limite select { height: 36px; width: 100%; }
   .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  .lista-ranking { display: grid; gap: 0.55rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
   @container biblioteca (max-width: 520px) {
     .limite { width: 100%; }
   }

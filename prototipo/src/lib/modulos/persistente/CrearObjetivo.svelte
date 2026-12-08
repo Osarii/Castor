@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { detectarRoles } from './detectarRoles';
+  import FasesPrevistas from './FasesPrevistas.svelte';
+  import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
   import { generarManifiestoPorDefecto as generarManifiesto, construirSolicitud as construirEntrada } from './crearModelo';
-  import { suave } from '$lib/ui/transicion';
   import Portal from '$lib/ui/Portal.svelte';
   import SelectorPermisos from '$lib/modulos/permisos/SelectorPermisos.svelte';
   import { leerModoPredeterminado } from '$lib/modulos/permisos/servicio';
@@ -16,10 +18,10 @@
     type VistaPreviaObjetivo,
   } from '$lib/servicios/objetivos';
   import {
-    AGENTES,
     NOMBRE_AGENTE,
     crearConfigRolesPorDefecto,
     type Agente,
+    type AgenteRol,
     type ConfigRolesMision,
   } from '$lib/util/rolesAgentes';
 
@@ -36,7 +38,7 @@
     baseCommit?: string;
     comandoPruebas?: string;
     alCerrar: () => void;
-    alCrear: () => void;
+    alCrear: (aviso: string) => void;
   } = $props();
 
   let solicitudId = $state(crypto.randomUUID());
@@ -74,9 +76,9 @@
   let cuentaAgy = $state('');
   let cuentaFase = $state('');
   const agentePrimario = $derived<Agente>(roles.implementador.agente);
-  const agenteReemplazo = $derived<Agente>(
-    AGENTES.find((a) => a !== roles.implementador.agente) ?? 'antigravity',
-  );
+  let agentes = $state<Agente[]>([]);
+  let revisores = $state<AgenteRol[]>([]);
+  const agenteReemplazo = $derived(agentes.find(a => a !== agentePrimario) ?? agentePrimario);
 
   // Manifiestos S0 por defecto
   function generarManifiestoPorDefecto(agente: Agente, cfgRoles?: ConfigRolesMision) {
@@ -84,9 +86,26 @@
   }
 
   const rolesIniciales = crearConfigRolesPorDefecto();
-  let manifiestoJson = $state(generarManifiestoPorDefecto(rolesIniciales.implementador.agente, rolesIniciales));
+  const inicial = generarManifiestoPorDefecto(rolesIniciales.implementador.agente, rolesIniciales);
+  let manifiestoJson = $state(inicial);
   let incluirReemplazo = $state(false);
   let manifiestoReemplazoJson = $state(generarManifiestoPorDefecto('antigravity', rolesIniciales));
+
+  $effect(() => {
+    let vigente = true;
+    void detectarRoles().then(resultado => {
+      if (!vigente) return;
+      agentes = resultado.agentes;
+      revisores = resultado.revisores;
+      if (!resultado.roles) return;
+      roles = resultado.roles;
+      cuentaCodex = resultado.cuentas.codex ?? '';
+      cuentaClaude = resultado.cuentas.claude ?? '';
+      cuentaAgy = resultado.cuentas.agy ?? '';
+      if (manifiestoJson === inicial) manifiestoJson = generarManifiestoPorDefecto(roles.implementador.agente, roles);
+    }).catch(() => { if (vigente) error = 'No se pudieron consultar los agentes.'; });
+    return () => { vigente = false; };
+  });
 
   // Estados de carga y validación
   const EJEMPLO_PLAN_JSON = '[{ "id": "t1", "criterio": "...", "variantes": [...] }]';
@@ -122,13 +141,18 @@
     }
   }
 
-  async function guardar() {
+  async function guardar(revision: RevisionFases) {
     error = null;
     guardando = true;
     try {
       const solicitud = construirSolicitud();
-      await servicioObjetivos.crear(solicitud);
-      alCrear();
+      if (solicitud.tareas.length !== 1) throw new Error('El formulario requiere una sola tarea base para el plan aprobado.');
+      const objetivo = await crearObjetivoPorFases(revision.prompt, repoPath.trim(), solicitud, { ...revision, maxFasesPorCorrida });
+      let aviso = 'Objetivo creado por fases.';
+      try { await servicioObjetivos.continuar(objetivo.id, true, true); }
+      catch (e) { aviso += ` Quedó en pausa. ${String(e)}`; }
+      alCrear(aviso);
+
       alCerrar();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -139,7 +163,7 @@
 </script>
 
 <Portal>
-<div class="modal-telon" transition:suave|global role="dialog" tabindex="-1" use:focoDialogo={alCerrar} aria-modal="true" aria-labelledby="crear-titulo">
+<div class="modal-telon" role="dialog" tabindex="-1" use:focoDialogo={alCerrar} aria-modal="true" aria-labelledby="crear-titulo">
   <div class="modal-caja">
     <div class="modal-cab">
       <div>
@@ -152,7 +176,7 @@
     </div>
 
     <p class="modal-desc">
-      Los objetivos se guardan siempre en pausa. El operador humano debe autorizar el inicio del trabajo.
+      Revisa el pedido, el alcance y el plan de fases antes de empezar.
       Las políticas y límites son inmutables por los modelos de IA.
     </p>
 
@@ -163,7 +187,7 @@
       </div>
     {/if}
 
-    <form class="form-crear" onsubmit={(e) => { e.preventDefault(); void guardar(); }}>
+    <form class="form-crear" onsubmit={(e) => { e.preventDefault(); }}>
       <SelectorPermisos valor={permisos} deshabilitado={guardando || validando} alCambiar={valor => { permisos = valor; vistaPrevia = null; }} />
       <!-- Datos Generales -->
       <section class="bloque-form">
@@ -381,17 +405,17 @@
 
           <div class="bloque-roles">
             <span class="etiqueta">Agentes, modelos y esfuerzo por rol:</span>
-            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={guardando || validando} />
+            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={guardando || validando || !agentes.length} opciones={agentes} {revisores} />
           </div>
 
-          <label class="casilla">
+          {#if agentes.length > 1}<label class="casilla">
             <input
               type="checkbox"
               bind:checked={incluirReemplazo}
               disabled={guardando || validando}
             />
             <span>Configurar variante de reemplazo ({NOMBRE_AGENTE[agenteReemplazo]})</span>
-          </label>
+          </label>{/if}
 
           <label class="campo">
             <span class="etiqueta">Manifiesto S0 ({NOMBRE_AGENTE[agentePrimario]}):</span>
@@ -446,6 +470,8 @@
         </section>
       {/if}
 
+      <FasesPrevistas prompt={criterio.trim() || titulo} repo={repoPath} agente={agentePrimario} proveedoresPermitidos={agentes} proyectoPlan={proyectoId}
+        concurrenciaMaximaFases={concurrenciaFases} repartirCuentas={repartirCuentas} onCrear={guardar} />
       <div class="modal-pie">
         <button
           type="button"
@@ -456,13 +482,7 @@
           {validando ? 'Validando…' : 'Validar y previsualizar'}
         </button>
 
-        <button
-          type="submit"
-          class="btn-pri"
-          disabled={guardando || validando || !titulo.trim()}
-        >
-          {guardando ? 'Guardando…' : 'Guardar objetivo en pausa'}
-        </button>
+
 
         <button
           type="button"
@@ -558,7 +578,7 @@
     gap: 8px;
     font-size: 0.8125rem;
     color: var(--txt);
-    cursor: pointer;
+    cursor: default;
   }
   .ventana-campos {
     margin-top: 4px;

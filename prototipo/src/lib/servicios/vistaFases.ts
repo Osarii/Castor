@@ -1,7 +1,7 @@
 // Servicio para fases detalladas, commit HEAD y actividad en vivo de corridas.
 import { invoke } from '@tauri-apps/api/core';
 import { prepararPermisos } from '$lib/modulos/permisos/servicio';
-import type { NuevoObjetivoInput } from './objetivos';
+import type { NuevoObjetivoInput, ObjetivoPersistente } from './objetivos';
 import type { PasoLineaActividad, TipoCuerpoPaso } from './vistaCambios';
 
 export type TipoPasoActividadRust =
@@ -29,14 +29,26 @@ export interface PasoActividadRust {
   cuerpo?: string | null;
   comando?: string | null;
   codigo_salida?: number | null;
+  agente?: string | null;
+  rol?: string | null;
+}
+
+export interface PasoVivoCorrida {
+  tipo: string;
+  inicio_ms: number;
+  agente: string | null;
+  rol: string | null;
 }
 
 export interface RespuestaActividadCorrida {
   pasos: PasoActividadRust[];
   total: number;
+  paso_vivo?: PasoVivoCorrida | null;
+  ultimo_evento_ms?: number | null;
+  huella_sistema?: { escrituras_bloqueadas: number; no_disponible: boolean };
 }
 
-export type AreaFasePrevista = 'backend' | 'frontend' | 'pruebas' | 'docs' | 'datos' | 'otro';
+export type AreaFasePrevista = 'backend' | 'frontend' | 'integracion' | 'pruebas' | 'docs' | 'datos' | 'otro';
 
 export interface FasePrevista {
   id: string;
@@ -44,6 +56,16 @@ export interface FasePrevista {
   area: AreaFasePrevista;
   detalle: string;
   archivos: string[];
+  agente?: 'codex' | 'claude' | 'antigravity';
+  objetivo?: string;
+  pasos?: string[];
+  criterios?: string[];
+  pruebas?: string[];
+  comando_pruebas?: string;
+  ruta_captura?: string;
+  endpoints?: string[];
+  depende_de?: string[];
+  motivo_fase_unica?: string;
 }
 
 export function gitHead(repo: string): Promise<string> {
@@ -54,8 +76,23 @@ export function actividadCorrida(mision: string, desde: number): Promise<Respues
   return invoke<RespuestaActividadCorrida>('actividad_corrida', { mision, desde });
 }
 
-export function planificarFases(prompt: string, repo: string, agente: 'codex' | 'claude' | 'agy', cuenta: string, confirmado: boolean): Promise<FasePrevista[]> {
-  return invoke<FasePrevista[]>('planificar_fases', { prompt, repo, agente, cuenta, confirmado });
+export type AgentePlan = 'codex' | 'claude' | 'agy' | 'gemini' | 'personalizado' | 'ollama' | 'deepseek' | 'openrouter';
+
+export function planificarFases(prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string): Promise<FasePrevista[]> {
+  return invoke<FasePrevista[]>('planificar_fases', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
+}
+
+export interface RevisionFases {
+  prompt: string;
+  fasesEditadas: FasePrevista[];
+  concurrenciaMaximaFases: number;
+  repartirCuentas: boolean;
+  cuentasFases: Record<string, string>;
+  cuentasReparto?: Record<string, string[]>;
+}
+
+export function mejorarPromptFases(prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string): Promise<string> {
+  return invoke('mejorar_prompt_fases', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
 }
 
 /** Crea el objetivo por fases; `cuentasFases` (fase→cuenta) gana siempre sobre el reparto. */
@@ -63,8 +100,8 @@ export function crearObjetivoPorFases(
   prompt: string,
   repo: string,
   plantilla: unknown,
-  opciones: { maxFasesPorCorrida?: number; concurrenciaMaximaFases?: number; repartirCuentas?: boolean; cuentasFases?: Record<string, string>; cuentasReparto?: Record<string, string[]> } = {},
-): Promise<unknown> {
+  opciones: Partial<RevisionFases> & { maxFasesPorCorrida?: number } = {},
+): Promise<ObjetivoPersistente> {
   if (plantilla && typeof plantilla === 'object' && 'politica' in plantilla) plantilla = prepararPermisos(plantilla as NuevoObjetivoInput);
   return invoke('crear_objetivo_por_fases', {
     prompt,
@@ -73,6 +110,7 @@ export function crearObjetivoPorFases(
     maxFasesPorCorrida: opciones.maxFasesPorCorrida ?? null,
     concurrenciaMaximaFases: opciones.concurrenciaMaximaFases ?? 1,
     repartirCuentas: opciones.repartirCuentas ?? false,
+    ...(opciones.fasesEditadas ? { fasesEditadas: opciones.fasesEditadas } : {}),
     cuentasFases: opciones.cuentasFases && Object.keys(opciones.cuentasFases).length ? opciones.cuentasFases : null,
     cuentasReparto: opciones.cuentasReparto && Object.keys(opciones.cuentasReparto).length ? opciones.cuentasReparto : null,
   });

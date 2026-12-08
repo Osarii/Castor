@@ -1,3 +1,5 @@
+import type { ArchivoTextoLocal, RevisionCopia } from './seguridadBibliotecaModelo';
+
 export type SkillDetectada = {
   name: string;
   description: string;
@@ -16,6 +18,7 @@ export type RespuestaSkillsLocales = {
   activas: SkillActiva[];
   problemas: string[];
   agentes: string[];
+  seguridad?: { revisiones: RevisionCopia[]; archivosTexto: ArchivoTextoLocal[] };
 };
 
 export function validarSkillsLocales(valor: unknown): RespuestaSkillsLocales {
@@ -48,8 +51,11 @@ export function filasSkillsLocales(respuesta: RespuestaSkillsLocales) {
 }
 
 export function cambiosActivarTodas(respuesta: RespuestaSkillsLocales): CambioSkillLocal[] {
+  const bloqueadas = new Set(respuesta.seguridad?.revisiones
+    .filter(copia => copia.tipo === 'skills' && copia.bloqueada)
+    .map(copia => copia.nombre.toLowerCase()));
   return filasSkillsLocales(respuesta).flatMap(({ skill, activa }) =>
-    !skill || skill.conflicto || activa?.sha256Total === skill.sha256Total
+    !skill || skill.conflicto || bloqueadas.has(skill.name.toLowerCase()) || activa?.sha256Total === skill.sha256Total
       ? [] : [{ name: skill.name, sha256Total: skill.sha256Total }],
   );
 }

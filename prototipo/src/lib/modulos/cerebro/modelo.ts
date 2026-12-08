@@ -10,5 +10,5 @@ export function filtrar(notas: Nota[], tipo: string, texto: string, ahora = Date
   return notas.filter(n => (n.caduca === undefined || n.caduca > ahora) && (!tipo || n.tipo === tipo) && `${n.texto} ${n.tarea} ${n.archivos.join(' ')}`.toLocaleLowerCase('es').includes(busqueda)).reverse();
 }
 export function caducidad(segundos: number): string {
-  return new Date(segundos * 1000).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(segundos * 1000).toLocaleDateString('es-CR', { day: 'numeric', month: 'short', year: 'numeric' });
 }

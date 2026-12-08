@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct FasePrevista {
     #[serde(deserialize_with = "id_a_string")]
@@ -14,6 +14,104 @@ pub struct FasePrevista {
     pub depende_de: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuenta: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agente: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub objetivo: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pasos: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub criterios: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pruebas: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comando_pruebas: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruta_captura: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endpoints: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motivo_fase_unica: Option<String>,
+}
+
+pub fn ruta_local(ruta: &str) -> bool {
+    ruta.len() <= 240 && ruta.starts_with('/') && !ruta.starts_with("//")
+        && ruta.bytes().all(|c| c.is_ascii_alphanumeric() || b"/-._~".contains(&c))
+        && !ruta.split('/').any(|p| matches!(p, "." | ".."))
+}
+
+pub fn validar_plan_nuevo(fases: &[FasePrevista]) -> Result<(), String> {
+    if !(1..=6).contains(&fases.len()) {
+        return Err("El plan debe tener entre una y seis fases.".into());
+    }
+    if fases.len() == 1 && !fases[0].motivo_fase_unica.as_deref().is_some_and(|m| !m.trim().is_empty()) {
+        return Err("Una sola fase requiere una justificación del planificador.".into());
+    }
+    Ok(())
+}
+
+pub fn validar_detalle(fases: &[FasePrevista]) -> Result<(), String> {
+    validar_plan_nuevo(fases)?;
+    for fase in fases {
+        if fase.objetivo.trim().is_empty() || fase.archivos.is_empty()
+            || [&fase.pasos, &fase.criterios, &fase.pruebas].iter().any(|lista| lista.is_empty() || lista.iter().any(|s| s.trim().is_empty()))
+        {
+            return Err(format!("Completa el objetivo, pasos, archivos, criterios y pruebas de «{}».", fase.titulo));
+        }
+        if fase.archivos.iter().any(|p| !crate::scope_audit::ruta_relativa_valida(p)
+            || !crate::scope_audit::patron_valido(p)) {
+            return Err(format!("«{}» requiere archivos exactos dentro del proyecto.", fase.titulo));
+        }
+        if let Some(comando) = &fase.comando_pruebas {
+            crate::trusted_runner::validar_pruebas_planificador(comando)?;
+        }
+        if fase.agente.as_deref().is_some_and(|a| !crate::mission::MISSION_IMPLEMENTERS.contains(&a)) {
+            return Err(format!("El implementador de «{}» no es válido.", fase.titulo));
+        }
+        if fase.area == "backend" && fase.archivos.iter().any(|p| area_archivo(p) == Some("frontend"))
+            || fase.area == "frontend" && fase.archivos.iter().any(|p| area_archivo(p) == Some("backend")) {
+            return Err(format!("Separa los archivos de frontend y backend de «{}».", fase.titulo));
+        }
+        if fase.area == "frontend" && fase.ruta_captura.is_none() {
+            return Err(format!("Declara la ruta de captura de «{}».", fase.titulo));
+        }
+        if fase.area == "backend" && fase.ruta_captura.is_some() {
+            return Err("Una fase de backend usa evidencia de API.".into());
+        }
+    }
+    let frontend: Vec<_> = fases.iter().filter(|f| f.area == "frontend").collect();
+    let backend: Vec<_> = fases.iter().filter(|f| f.area == "backend").collect();
+    if frontend.iter().any(|f| backend.iter().any(|b| f.archivos.iter().any(|a| b.archivos.iter().any(|p| solapan(a, p))))) {
+        return Err("Frontend y backend deben tener alcances de escritura separados.".into());
+    }
+    if !frontend.is_empty() && !backend.is_empty() && !fases.iter().any(|f| f.area == "integracion") {
+        return Err("Agrega una fase de integración posterior al frontend y al backend.".into());
+    }
+    for integracion in fases.iter().filter(|f| f.area == "integracion") {
+        if frontend.iter().chain(&backend).any(|f| !integracion.depende_de.as_ref().is_some_and(|ids| ids.contains(&f.id))) {
+            return Err("La fase de integración debe depender del frontend y del backend.".into());
+        }
+    }
+    Ok(())
+}
+
+fn area_archivo(ruta: &str) -> Option<&'static str> {
+    let area = ruta.split('/').next()?;
+    let archivo = std::path::Path::new(ruta);
+    let nombre = archivo.file_stem().and_then(|s| s.to_str());
+    if matches!(area, "api" | "backend" | "server" | "migrations")
+        || matches!(nombre, Some("server" | "api")) || ruta.ends_with(".sql") {
+        return Some("backend");
+    }
+    let extension = archivo.extension().and_then(|s| s.to_str());
+    if matches!(area, "frontend") || matches!(extension, Some("html" | "css" | "svelte" | "vue" | "jsx" | "tsx")) {
+        return Some("frontend");
+    }
+    None
+}
+
+fn solapan(a: &str, b: &str) -> bool {
+    a == b || (a.ends_with('/') && b.starts_with(a)) || (b.ends_with('/') && a.starts_with(b))
 }
 
 fn id_a_string<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
@@ -61,6 +159,7 @@ fn primer_array_json(texto: &str) -> Option<&str> {
 }
 
 pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
+    if texto.len() > 64 * 1024 { return Err("El plan supera 64 KiB.".into()); }
     let json = primer_array_json(texto).unwrap_or(texto);
     let mut fases: Vec<FasePrevista> =
         serde_json::from_str(json).map_err(|e| format!("JSON de fases inválido: {e}"))?;
@@ -73,9 +172,12 @@ pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
         }
         if !matches!(
             f.area.as_str(),
-            "backend" | "frontend" | "pruebas" | "docs" | "datos" | "otro"
+            "backend" | "frontend" | "integracion" | "pruebas" | "docs" | "datos" | "otro"
         ) {
             f.area = "otro".into();
+        }
+        if f.ruta_captura.iter().chain(&f.endpoints).any(|ruta| !ruta_local(ruta)) {
+            return Err(format!("La fase '{}' contiene una ruta de evidencia inválida. Usa una ruta local como /api/salud.", f.id));
         }
         if f.detalle.chars().count() > 600 {
             f.detalle = f.detalle.chars().take(600).collect();
@@ -189,7 +291,7 @@ pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
             let compartidos: Vec<_> = fases[i]
                 .archivos
                 .iter()
-                .filter(|a| fases[j].archivos.contains(a))
+                .filter(|a| fases[j].archivos.iter().any(|b| solapan(a, b)))
                 .collect();
             if !compartidos.is_empty() {
                 return Err(format!(
@@ -211,6 +313,40 @@ pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lee_plan_detallado_y_conserva_compatibilidad_con_cache_antigua() {
+        let anterior = r#"[{"id":"a","titulo":"API","area":"backend","detalle":"Salud","archivos":["server.ts"]}]"#;
+        let mut fases = validar_fases(anterior).unwrap();
+        assert!(fases[0].pasos.is_empty());
+        assert!(validar_plan_nuevo(&fases).is_err());
+        fases[0].objetivo = "Exponer el estado del servidor".into();
+        fases[0].pasos = vec!["Responder GET".into()];
+        fases[0].pruebas = vec!["Ejecutar prueba de estado".into()];
+        fases[0].criterios = vec!["Devuelve 200".into()];
+        fases[0].endpoints = vec!["/api/salud".into()];
+        fases[0].motivo_fase_unica = Some("La ruta se resuelve con una línea.".into());
+        let json = serde_json::to_string(&fases).unwrap();
+        assert_eq!(validar_fases(&json).unwrap(), fases);
+        assert!(validar_detalle(&fases).is_ok());
+        assert!(validar_fases(&json.replace("/api/salud", "//externo/salud")).is_err());
+    }
+
+    #[test]
+    fn separa_api_interfaz_e_integracion_con_dependencias() {
+        let entrada = r#"[
+          {"id":"api","titulo":"API","area":"backend","detalle":"Salud","objetivo":"Exponer salud","pasos":["Crear ruta"],"criterios":["200"],"pruebas":["Prueba de ruta"],"archivos":["backend/server.ts"],"depende_de":[],"endpoints":["/api/salud"]},
+          {"id":"ui","titulo":"Interfaz","area":"frontend","detalle":"Pantalla","objetivo":"Mostrar estado","pasos":["Construir vista"],"criterios":["Vista visible"],"pruebas":["Prueba de vista"],"archivos":["frontend/index.html"],"depende_de":[],"ruta_captura":"/"},
+          {"id":"union","titulo":"Conexión","area":"integracion","detalle":"Cliente","objetivo":"Consultar la API","pasos":["Conectar el cliente"],"criterios":["Estado visible"],"pruebas":["Prueba de integración"],"archivos":["clientes/salud.ts"],"depende_de":["api","ui"],"ruta_captura":"/"}
+        ]"#;
+        let fases = validar_fases(entrada).unwrap();
+        assert!(validar_detalle(&fases).is_ok());
+        assert!(validar_detalle(&fases[..2]).is_err());
+        let mezclado = entrada.replace("\"backend/server.ts\"", "\"backend/server.ts\",\"frontend/otra.html\"");
+        assert!(validar_detalle(&validar_fases(&mezclado).unwrap()).is_err());
+        let mezclado = entrada.replace("\"frontend/index.html\"", "\"frontend/index.html\",\"server.ts\"");
+        assert!(validar_detalle(&validar_fases(&mezclado).unwrap()).is_err());
+    }
     #[test]
     fn valida_estructura_y_rechaza_array_vacio() {
         let ok = r#"[{"id":"1","titulo":"Base","area":"backend","detalle":"Crear la base. Verificar compilación.","archivos":["src/lib.rs"]},{"id":"2","titulo":"UI","area":"frontend","detalle":"Añadir vista. Revisar flujo.","archivos":["src/view.rs"]}]"#;

@@ -8,137 +8,35 @@
     seleccionadoId: string | null;
   } = $props();
 </script>
-      <aside class="col-lista">
-        <ul class="lista-tarjetas">
-          {#each objetivosFiltrados as o (o.id)}
-            {@const urgente = requiereAtencionOperador(o)}
-            {@const verificadas = o.tareas.filter((t) => t.estado === 'verificada').length}
-            <li>
-              <button
-                type="button"
-                class="tarjeta-obj"
-                class:seleccionada={seleccionado?.id === o.id}
-                class:urgente
-                onclick={() => (seleccionadoId = o.id)}
-              >
-                <div class="cab-tarjeta">
-                  <span class="mono id-corto">{o.id.slice(0, 8)}</span>
-                  <span
-                    class="badge-est"
-                    class:curso={o.estado === 'en_curso'}
-                    class:espera={urgente || o.estado === 'esperando_operador' || o.estado === 'bloqueado'}
-                    class:verif={o.estado === 'verificado'}
-                  >
-                    {etiquetaEstadoObjetivo(o.estado)}
-                  </span>
-                </div>
 
-                <strong class="titulo-obj">{o.titulo}</strong>
-
-                <div class="pie-tarjeta">
-                  <span class="progreso-txt">
-                    {verificadas}/{o.tareas.length} tareas verificadas
-                  </span>
-                  <span class="modo-txt mono">{o.politica.modo}</span>
-                </div>
-
-                {#if urgente}
-                  <div class="aviso-urgente">
-                    <Icono nombre="alerta" />
-                    <span>Requiere atención del operador</span>
-                  </div>
-                {/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </aside>
-
+<section class="objetivos" aria-label="Objetivos">
+  <h3>Objetivos <span class="pildora-vista">{objetivosFiltrados.length}</span></h3>
+  <ul>
+    {#each objetivosFiltrados as o (o.id)}
+      {@const urgente = requiereAtencionOperador(o)}
+      {@const verificadas = o.tareas.filter(t => t.estado === 'verificada').length}
+      <li>
+        <button type="button" class="fila-vista" aria-pressed={seleccionado?.id === o.id}
+          title={`${o.titulo} · ${o.id.slice(0, 8)} · ${verificadas}/${o.tareas.length} tareas verificadas · ${o.politica.modo}`}
+          onclick={() => (seleccionadoId = o.id)}>
+          {#if urgente}<span class="urgente" aria-label="Requiere atención del operador" role="img"><Icono nombre="alerta" /></span>{/if}
+          <span class="datos"><strong>{o.titulo}</strong><small>{o.id.slice(0, 8)} · {verificadas}/{o.tareas.length} tareas verificadas · {o.politica.modo}</small></span>
+          <span class="pildora-vista">{etiquetaEstadoObjetivo(o.estado)}</span>
+        </button>
+      </li>
+    {/each}
+  </ul>
+</section>
 
 <style>
-  .col-lista {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .lista-tarjetas {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 10px;
-  }
-  .tarjeta-obj {
-    width: 100%;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-md);
-    padding: 14px;
-    display: grid;
-    gap: 8px;
-    text-align: left;
-    transition:none;
-  }
-  .tarjeta-obj:hover {
-    border-color: var(--linea2);
-    background: var(--panel);
-  }
-  .tarjeta-obj.seleccionada {
-    border-color: var(--pri-t);
-    box-shadow: 0 0 0 1px var(--pri);
-  }
-  .tarjeta-obj.urgente {
-    border-color: var(--atn);
-    box-shadow: 0 0 0 1px var(--atn);
-  }
-  .cab-tarjeta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .id-corto {
-    font-size: 0.6875rem;
-    color: var(--txt3);
-  }
-  .titulo-obj {
-    font-size: 0.90625rem;
-    color: var(--txt);
-    line-height: 1.35;
-  }
-  .pie-tarjeta {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    color: var(--txt2);
-  }
-  .aviso-urgente {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.71875rem;
-    color: var(--atn);
-    font-weight: 600;
-  }
-
-  .badge-est {
-    padding: 3px 8px;
-    border-radius: 99px;
-    font: 600 0.6875rem var(--mono);
-    background: var(--panel);
-    color: var(--txt2);
-  }
-  .badge-est.curso {
-    background: var(--sel);
-    color: var(--pri-t);
-  }
-  .badge-est.espera {
-    background: var(--atnf);
-    color: var(--atn);
-  }
-  .badge-est.verif {
-    background: color-mix(in srgb, var(--ok) 20%, transparent);
-    color: var(--ok);
-  }
-
-
+  .objetivos { min-width:0; padding-inline:4px; border-inline-end:1px solid var(--borde-vista); }
+  h3 { display:flex; align-items:center; gap:6px; margin:0; min-height:32px; padding-inline:6px; font-size:var(--f-sec); }
+  ul { list-style:none; padding:0; margin:0; }
+  button { display:flex; align-items:center; gap:5px; width:100%; min-height:36px; padding:0 6px; text-align:left; border-radius:var(--r-sm); }
+  .datos { display:grid; flex:1; min-width:0; line-height:1.2; }
+  .datos :is(strong, small), .pildora-vista { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .pildora-vista { display:block; max-width:45%; }
+  small { color:var(--txt2); font-size:var(--f-etiqueta); }
+  .urgente { color:var(--atn); flex:none; }
+  @container objetivos (max-width:520px) { .objetivos { border-inline-end:0; border-bottom:1px solid var(--borde-vista); padding-block-end:5px; } }
 </style>

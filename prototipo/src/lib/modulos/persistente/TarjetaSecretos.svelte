@@ -3,7 +3,7 @@
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { aprobarSecreto, borrarSecreto, guardarSecreto, listarSecretos, nombrePermitido, revocarSecreto, valorPermitido, type Destino, type ListaSecretos, type Permiso } from '$lib/servicios/secretos';
 
-  let { objetivo, tareas }: { objetivo: string; tareas: { id: string; criterio: string }[] } = $props();
+  let { objetivo, tareas, enDialogo = false }: { objetivo: string; tareas: { id: string; criterio: string }[]; enDialogo?: boolean } = $props();
   let lista = $state<ListaSecretos>({ nombres: [], permisos: [] });
   let nombre = $state('');
   let valor = $state('');
@@ -19,7 +19,7 @@
   sondearVisible(
     () => actualizar().catch(() => { error = 'No se pudo consultar la bóveda'; }),
     5000,
-    () => abierto,
+    () => enDialogo || abierto,
     true,
   );
   async function guardar(e: SubmitEvent) {
@@ -43,8 +43,7 @@
   async function revocar(p: Permiso) { try { await revocarSecreto(p); await actualizar(); } catch (e) { error = String(e); } }
 </script>
 
-<details use:plegable class="tarjeta-secretos" bind:open={abierto}>
-  <summary>Claves privadas para una fase</summary>
+{#snippet contenido()}
   <p>Escribe claves solo aquí, nunca en el chat ni en las notas. El código de pruebas o el agente que la reciba puede leerla. Solo en memoria: se pierden al cerrar Quimera. Máximo 20 claves; cada valor admite 8–4096 bytes. El permiso vale para el próximo intento de la fase exacta y no inicia una ejecución.</p>
   <form onsubmit={guardar}>
     <label>Nombre de variable <input bind:value={nombre} autocomplete="off" placeholder="MI_CLAVE" /></label>
@@ -65,12 +64,21 @@
     <p>Permisos pendientes</p>
     <ul>{#each permisos as p}<li>{p.nombre} · {p.tarea} · {p.destino} <button type="button" class="btn" onclick={() => revocar(p)}>Revocar</button></li>{/each}</ul>
   {/if}
-</details>
+{/snippet}
+
+{#if enDialogo}
+  <div class="claves">{@render contenido()}</div>
+{:else}
+  <details use:plegable class="tarjeta-secretos" bind:open={abierto}>
+    <summary>Claves privadas para una fase</summary>
+    {@render contenido()}
+  </details>
+{/if}
 
 <style>
   .tarjeta-secretos { border: 1px solid var(--linea); border-radius: 8px; padding: 1rem; margin: 1rem 0; }
-  summary { cursor: pointer; font-weight: 600; }
-  form, .tarjeta-secretos div { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  summary { cursor: default; font-weight: 600; }
+  form, .tarjeta-secretos div, .claves div { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
   label { display: grid; gap: .25rem; }
   input, select { max-width: 18rem; padding: 6px 8px; border: 1px solid var(--linea2); border-radius: var(--r-control); background: var(--campo); color: var(--txt); font: inherit; }
 </style>

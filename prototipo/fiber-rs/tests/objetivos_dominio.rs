@@ -255,7 +255,7 @@ fn uso_observado_cuenta_recibos_y_no_inventa_tiempos() {
     let recibo = fiber_rs::evidence::ReciboInvocacion {
         agent: "codex".into(), role: "implementer".into(), executable: "fake".into(),
         exit_code: 1, termination: "FAILED".into(), start_ms: Some(2), end_ms: Some(7),
-        uso: None, modelo: None, fecha_ms: None,
+        uso: None, modelo: None, costo_api: None, fecha_ms: None,
     };
     let mut recibos = vec![recibo.clone(), recibo];
     let uso = UsoObservado::desde_recibos(&recibos);

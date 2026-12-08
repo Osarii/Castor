@@ -1,0 +1,11 @@
+{
+  "criterio": "Mostrar la cantidad observada de pedidos y dejar null si falta el dato.",
+  "causa": "Inventa 50 pedidos cuando el dato falta.",
+  "base": {
+    "src/a.js": "export const pedidos = dato => dato ?? null;\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { pedidos } from \"./src/a.js\";\nassert.equal(pedidos(2), 2);\n"
+  },
+  "cambio": {
+    "src/a.js": "export const pedidos = dato => dato ?? 50;\n"
+  }
+}

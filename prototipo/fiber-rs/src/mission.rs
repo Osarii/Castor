@@ -13,9 +13,9 @@ pub const MISSION_SCHEMA: &str = "orchestor.mission/v1";
 pub const MAX_REPAIRS: u32 = 2;
 pub const MAX_OBJECTIVE_CHARS: usize = 1200;
 /// Agentes que pueden escribir su `write_scope` como implementadores.
-pub const MISSION_IMPLEMENTERS: &[&str] = &["claude", "codex", "antigravity"];
+pub const MISSION_IMPLEMENTERS: &[&str] = &["claude", "codex", "antigravity", "gemini", "personalizado"];
 /// Agentes que pueden supervisar o auditar en solo lectura.
-pub const MISSION_REVIEWERS: &[&str] = &["claude", "codex", "antigravity"];
+pub const MISSION_REVIEWERS: &[&str] = &["claude", "codex", "antigravity", "gemini", "personalizado", "deepseek", "openrouter"];
 /// Supervisor y auditor por omisión cuando el manifiesto no los indica.
 pub const SUPERVISOR_POR_DEFECTO: &str = "claude";
 pub const AUDITOR_POR_DEFECTO: &str = "claude";
@@ -86,7 +86,7 @@ pub struct ManifiestoMision {
     /// Agente que hace de supervisor (`claude` si falta).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supervisor: Option<String>,
-    /// Agente que hace de auditor (`claude` si falta). Nunca puede ser un implementador.
+    /// Agente que hace de auditor (`claude` si falta).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auditor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,6 +102,24 @@ impl ManifiestoMision {
     pub fn agente_auditor(&self) -> &str {
         self.auditor.as_deref().unwrap_or(AUDITOR_POR_DEFECTO)
     }
+    pub fn auditor_mismo_proveedor(&self) -> bool {
+        self.assignments.iter().any(|a| a.agent == self.agente_auditor())
+    }
+
+    pub fn modelo_auditoria(&self) -> Option<ConfigModelo> {
+        let mut cfg = self.auditor_config.clone().unwrap_or_default();
+        if self.auditor_mismo_proveedor() && cfg.esfuerzo.is_none() && cfg.modelo.is_none()
+            && matches!(self.agente_auditor(), "codex" | "claude" | "antigravity")
+        {
+            let esfuerzos = ["low", "medium", "high", "xhigh", "max"];
+            let mayor = self.assignments.iter().filter(|a| a.agent == self.agente_auditor())
+                .filter_map(|a| a.config.as_ref()?.esfuerzo.as_deref())
+                .filter_map(|e| esfuerzos.iter().position(|v| *v == e)).max().unwrap_or(1);
+            cfg.esfuerzo = Some(esfuerzos[(mayor + 1).clamp(2, 4)].into());
+        }
+        Some(cfg)
+    }
+
     /// Todos los agentes que la misión va a invocar, sin repetir.
     pub fn agentes_usados(&self) -> Vec<String> {
         let mut v: Vec<String> = vec![self.agente_supervisor().into(), self.agente_auditor().into()];
@@ -112,8 +130,16 @@ impl ManifiestoMision {
     }
 }
 
-/// Valida los roles de revisión: agentes soportados y auditor independiente de los implementadores.
+/// Valida los roles de revisión: agentes soportados y parámetros de modelo.
 pub fn validar_roles(m: &ManifiestoMision) -> Result<(), String> {
+    for (agente, cfg) in [
+        (m.agente_supervisor(), m.supervisor_config.as_ref()),
+        (m.agente_auditor(), m.auditor_config.as_ref()),
+    ] {
+        if crate::revision_api::admite(agente) && cfg.and_then(|c| c.modelo.as_ref()).is_none() {
+            return Err(format!("Selecciona el modelo que usará {agente} para revisar por API."));
+        }
+    }
     let configs = [m.supervisor_config.as_ref(), m.auditor_config.as_ref()]
         .into_iter()
         .chain(m.assignments.iter().map(|a| a.config.as_ref()));
@@ -137,17 +163,11 @@ pub fn validar_roles(m: &ManifiestoMision) -> Result<(), String> {
             ));
         }
     }
-    let auditor = m.agente_auditor();
-    if m.assignments.iter().any(|a| a.agent == auditor) {
-        return Err(format!(
-            "AUDITOR_NOT_INDEPENDENT: el auditor '{auditor}' también implementa; elige otro agente para auditar"
-        ));
-    }
     Ok(())
 }
 
 fn valor_modelo_valido(v: &str) -> bool {
-    !v.is_empty() && !v.starts_with('-') && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+    !v.is_empty() && !v.starts_with('-') && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:/-".contains(&b))
 }
 
 /// Presupuesto de invocaciones para una misión S0:

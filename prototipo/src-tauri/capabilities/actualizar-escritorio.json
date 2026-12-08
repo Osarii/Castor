@@ -1,0 +1,7 @@
+{
+  "identifier": "actualizar-escritorio",
+  "description": "Instalación de actualizaciones en Windows y Linux",
+  "windows": ["main"],
+  "platforms": ["windows", "linux"],
+  "permissions": ["updater:allow-download-and-install"]
+}

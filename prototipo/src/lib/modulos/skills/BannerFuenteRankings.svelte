@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import { NOTA_ALCANCE_CIFRAS, type MetadatosFuente } from './rankingsModelo';
 
@@ -66,7 +65,7 @@
   </div>
 
   {#if sinConexion}
-    <div class="banda aviso" role="status" transition:suave|global>
+    <div class="banda aviso" role="status">
       <Icono nombre="wifi" />
       <div class="tx">
         <strong>Sin conexión a internet</strong>
@@ -82,7 +81,7 @@
   {/if}
 
   {#if aviso}
-    <div class="banda aviso" role="status" transition:suave|global>
+    <div class="banda aviso" role="status">
       <Icono nombre="alerta" />
       <div class="tx">
         <strong>Aviso sobre los datos</strong>

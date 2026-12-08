@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { preparacionProyecto, type EstadoPreparacion } from '$lib/servicios/preparacion';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
@@ -7,6 +7,7 @@
   let { repo }: { repo: string } = $props();
   const enTauri = esEntornoTauri();
   let estado = $state<EstadoPreparacion | null>(null);
+  let dependencias = $state(false);
   let error = $state('');
   let ocupado = $state(false);
   let revision = 0;
@@ -16,7 +17,11 @@
     if (!ruta || !enTauri) return;
     try {
       const res = await preparacionProyecto.estado(ruta);
-      if (revision === actual) estado = res;
+      const sugerencia = res.presente ? null : await preparacionProyecto.dependencias(ruta);
+      if (revision === actual) {
+        estado = sugerencia ?? res;
+        dependencias = !!sugerencia;
+      }
     } catch (e) {
       if (revision === actual) { estado = null; error = String(e); }
     }
@@ -36,7 +41,8 @@
     error = '';
     try {
       // Se aprueban el commit y el hash que están en pantalla; si ya no coinciden, el backend lo rechaza.
-      if (aprobar) await preparacionProyecto.aprobar(ruta, visto.commit, visto.hash);
+      if (aprobar && dependencias) await preparacionProyecto.aprobarDependencias(ruta, visto.commit);
+      else if (aprobar) await preparacionProyecto.aprobar(ruta, visto.commit, visto.hash);
       else await preparacionProyecto.revocar(ruta);
     } catch (e) { error = String(e); }
     await cargar(repo);
@@ -46,7 +52,19 @@
 
 <svelte:window onfocus={() => void cargar(repo)} />
 
-{#if estado?.presente}
+{#if estado?.presente && dependencias}
+  <section class="preparacion" aria-label="Dependencias para la vista previa">
+    <p>{estado.aprobado
+      ? 'La instalación está aprobada para esta versión. Quimera descargará las dependencias en las copias aisladas cuando ejecutes la fase.'
+      : 'Las copias de la fase empiezan sin las dependencias del proyecto. Aprueba su instalación para preparar la vista previa, o continúa sin esa captura.'}</p>
+    {#each estado.preparacion as comando}<pre class="mono">{comando}</pre>{/each}
+    <div>
+      {#if estado.aprobado}<button type="button" class="control-vista" disabled={ocupado} onclick={() => void cambiar(false)}>Revocar aprobación</button>
+      {:else}<button type="button" class="control-vista" disabled={ocupado} onclick={() => void cambiar(true)}>Aprobar instalación</button>{/if}
+    </div>
+    {#if error}<p role="alert">{error}</p>{/if}
+  </section>
+{:else if estado?.presente}
   {#snippet detalle(preparacion: EstadoPreparacion)}
     <div class="detalle">
       <p>Commit base: <code class="mono">{preparacion.commit}</code></p>
@@ -64,28 +82,27 @@
     </div>
   {/snippet}
   <section class="preparacion" aria-label="Preparación del entorno">
-    {#if estado.aprobado}
-      <details use:plegable>
-        <summary><strong>Preparación del entorno</strong> <span class="pil hecha">Aprobada</span> <span>{estado.red ? 'Con red' : 'Sin red'}</span> <span>· Ver comandos y hashes</span></summary>
-        {@render detalle(estado)}
-      </details>
-    {:else}
-      <div class="cab"><strong>Preparación del entorno</strong><span class="pil necesita">Requiere aprobación</span></div>
+    <details use:plegable>
+      <summary>
+        <strong>Preparación del entorno</strong>
+        <span class="pil" class:hecha={estado.aprobado} class:necesita={!estado.aprobado}>{estado.aprobado ? 'Aprobada' : 'Requiere aprobación'}</span>
+        <span>{estado.red ? 'Con red' : 'Sin red'} · Ver comandos y hashes</span>
+      </summary>
       {@render detalle(estado)}
-    {/if}
-    {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
+    </details>
+    {#if error}<p role="alert">{error}</p>{/if}
   </section>
 {:else if error}
-  <p transition:suave|global role="alert">No se pudo leer la preparación: {error}</p>
+  <p role="alert">No se pudo leer la preparación: {error}</p>
 {/if}
 
 <style>
-  .preparacion{border:1px solid var(--linea);border-radius:var(--r-panel);padding:8px 12px;display:grid;gap:8px;margin-bottom:16px;color:var(--txt2)}
-  summary{cursor:pointer;min-height:24px;line-height:24px}
-  summary strong,.cab strong{color:var(--txt)}
-  .cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .preparacion{border-bottom:1px solid var(--linea);padding:3px 4px;display:grid;gap:8px;color:var(--txt2)}
+  summary{cursor:default;min-height:32px;align-content:center}
+  summary strong{color:var(--txt)}
   .detalle{display:grid;gap:8px;min-width:0}
   details[open] .detalle{margin-top:8px}
   p{margin:0}.preparacion code{overflow-wrap:anywhere}/* bidi-override: los comandos se ven en el mismo orden en que se ejecutan. */
   pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--txt);user-select:text;direction:ltr;unicode-bidi:bidi-override}
+  @media (any-pointer:coarse) { summary { min-height:44px; } }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import {
     irVistaTrabajos,
     limpiarAvisosLocales,
@@ -6,6 +7,7 @@
     limpiarDatosLocalesTrabajos,
     trabajos,
   } from '$lib/estado';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import Icono from '$lib/ui/Icono.svelte';
 
   let borrado = $state(false);
@@ -18,42 +20,19 @@
   }
 </script>
 
-<div class="trab-hoja priv-hoja">
-  <span class="mono">Transparencia total</span>
-  <h2 class="trab-h2">Privacidad</h2>
+<Tarjeta titulo="Privacidad del dispositivo">
 
   <div class="promesa">
     <Icono nombre="candado" />
     <strong>Sin analíticas. Tu audio no se comparte.</strong>
   </div>
 
-  <ol class="puntos">
-    <li>
-      <h3>1. Qué se guarda</h3>
-      <p>
-        Solo el estado reciente de tus trabajos, tus avisos pendientes y la lista de equipos vinculados para que puedas decidir rápido desde el celular.
-      </p>
-    </li>
-    <li>
-      <h3>2. Qué se comparte</h3>
-      <p>
-        Nada sin tu permiso. No usamos rastreadores ni analíticas, y el dictado por voz corre en tu navegador sin enviar audio a servicios de pago.
-      </p>
-    </li>
-    <li>
-      <h3>3. Cómo borrar</h3>
-      <p>
-        Puedes desvincular este celular en cualquier momento o limpiar los datos guardados en este dispositivo con el botón de abajo.
-      </p>
-    </li>
-  </ol>
-
   <div class="acciones-priv">
     <button type="button" class="btn-borrar" onclick={borrarDatosLocales}>
-      Borrar mis datos de este celular
+      Borrar datos locales
     </button>
     <button type="button" class="trab-link" onclick={() => irVistaTrabajos('inicio')}>
-      Volver al inicio
+      Volver al resumen
     </button>
   </div>
 
@@ -62,10 +41,14 @@
       Listo. Se limpiaron los filtros, avisos temporales y celulares vinculados en este dispositivo.
     </p>
   {/if}
-</div>
+</Tarjeta>
+
+<ComoFunciona>
+  <p>La app guarda el estado reciente de los trabajos, los avisos pendientes y la lista de equipos vinculados.</p>
+  <p>Al borrar datos locales se limpian filtros, avisos temporales y vínculos de este dispositivo guardados en la app.</p>
+</ComoFunciona>
 
 <style>
-  .priv-hoja { display: grid; gap: 14px; }
   .promesa {
     display: flex;
     align-items: center;
@@ -76,25 +59,10 @@
     color: var(--pri-t);
     font-size: 0.875rem;
   }
-  .puntos {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 10px;
-  }
-  .puntos li {
-    padding: 14px;
-    border-radius: 14px;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-  }
-  .puntos h3 { margin: 0 0 4px; font-size: 0.90625rem; font-weight: 700; }
-  .puntos p { margin: 0; font-size: 0.84375rem; color: var(--txt2); line-height: 1.45; }
   .acciones-priv { display: grid; gap: 6px; margin-top: 4px; }
   .btn-borrar {
-    width: 100%;
-    min-height: 46px;
+    justify-self:start;
+    min-height: 32px;
     padding: 0 18px;
     border-radius: 13px;
     background: var(--t-peligro-bg);

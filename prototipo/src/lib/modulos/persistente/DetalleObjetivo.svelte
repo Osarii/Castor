@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { plegable, suave } from '$lib/ui/transicion';
+  import type { RevisionFases } from '$lib/servicios/vistaFases';
+  import Confirmacion from '$lib/ui/Confirmacion.svelte';
+  import { plegable } from '$lib/ui/transicion';
+  import type { HerramientaTarea } from '../proyecto/tareaInterior';
+  import type { Snippet } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
   import FasesPrevistas from './FasesPrevistas.svelte';
@@ -26,6 +30,10 @@
     alGuardarPlantilla,
     resultado,
     alCrearObjetivoPorFases,
+    fases,
+    mostrarTitulo = true,
+    herramientasEnMenu = false,
+    herramienta,
   }: {
     objetivo: ObjetivoPersistente;
     repo?: string;
@@ -38,7 +46,11 @@
     alReordenarPlan: (obj: ObjetivoPersistente, orden: string[]) => void;
     alGuardarPlantilla: (obj: ObjetivoPersistente, nombre: string) => void;
     resultado?: ResultadoAccion;
-    alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: { concurrenciaMaximaFases: number; repartirCuentas: boolean; cuentasFases: Record<string, string>; cuentasReparto?: Record<string, string[]> }) => Promise<void>;
+    fases: Snippet;
+    mostrarTitulo?: boolean;
+    herramientasEnMenu?: boolean;
+    herramienta?: HerramientaTarea;
+    alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: RevisionFases) => Promise<void>;
   } = $props();
 
   let ordenPlanInput = $state('');
@@ -70,7 +82,8 @@
   }
 </script>
 
-<main class="col-detalle blq">
+<article class="col-detalle">
+  {#if mostrarTitulo}
   <div class="blq-cab">
     <div>
       <h2 class="detalle-h2" title={`Id interno: ${objetivo.id}`}>{objetivo.titulo}</h2>
@@ -85,8 +98,27 @@
     </span>
   </div>
 
-  <details use:plegable class="tarjeta permisos-autonomia">
-    <summary>Permisos y autonomía</summary>
+  {/if}
+  <!-- Avisos del objetivo -->
+  {#if !herramienta && objetivo.avisos?.length > 0}
+    <div class="avisos-caja">
+      <strong>Avisos del motor</strong>
+      <ul>
+        {#each objetivo.avisos as av, i (i)}
+          <li>{av}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+
+  {#if !herramienta}{@render fases()}{/if}
+  {#if !herramientasEnMenu || herramienta}
+  <div class="herramientas-tarea">
+  {#if !herramienta || herramienta === 'claves'}
+    {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} enDialogo={herramienta === 'claves'} />{/key}
+  {/if}
+
+  {#snippet permisos()}
     <div class="contenido-permisos">
       <PermisosTarea {objetivo} {ocupado} {ejecutarAccion} />
       <div class="politica-resumen">
@@ -132,24 +164,9 @@
           Una ventana abierta no garantiza un inicio inmediato.</p>
       </section>
     </div>
-  </details>
+  {/snippet}
 
-  {#key objetivo.id}<TarjetaSecretos objetivo={objetivo.id} tareas={objetivo.tareas} />{/key}
-
-  <!-- Avisos del objetivo -->
-  {#if objetivo.avisos?.length > 0}
-    <div class="avisos-caja">
-      <span class="mono">AVISOS DEL MOTOR</span>
-      <ul>
-        {#each objetivo.avisos as av, i (i)}
-          <li>{av}</li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-
-  <details use:plegable class="tarjeta permisos-autonomia">
-    <summary>Administrar tarea</summary>
+  {#snippet administrar()}
     <div class="contenido-permisos administrar">
       <p class="alcance">Esto afecta a toda la tarea.</p>
       <!-- Botones de Acción sobre el Objetivo -->
@@ -260,20 +277,37 @@
         />
       {/if}
       {#if resultado}
-        <p in:suave class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>{resultado.texto}</p>
+        <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>
+          {#if resultado.confirmacion}{#key resultado.confirmacion}<Confirmacion marca={resultado.confirmacion} />{/key}{/if}
+          {resultado.texto}
+        </p>
       {/if}
     </div>
-  </details>
-</main>
+  {/snippet}
+
+  {#if herramienta === 'permisos'}
+    {@render permisos()}
+  {:else if herramienta === 'administrar'}
+    {@render administrar()}
+  {:else if !herramienta}
+    <details use:plegable class="permisos-autonomia"><summary>Permisos y autonomía</summary>{@render permisos()}</details>
+    <details use:plegable class="permisos-autonomia"><summary>Administrar tarea</summary>{@render administrar()}</details>
+  {/if}
+  </div>
+  {/if}
+</article>
 
 <style>
   .col-detalle {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 8px;
   }
+  .blq-cab { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--s2); }
+  .herramientas-tarea { display:grid; min-width:0; }
   .detalle-h2 {
-    font-size: 1.25rem;
+    overflow-wrap:anywhere;
+    font-size: var(--f-base);
     margin: 4px 0 0;
     color: var(--txt);
   }
@@ -298,17 +332,20 @@
   }
 
   .permisos-autonomia {
-    padding: 12px 16px;
+    padding: 0 6px;
+    border-top:1px solid var(--linea);
     overflow-wrap: anywhere;
   }
   .permisos-autonomia > summary {
-    cursor: pointer;
+    cursor: default;
     font-weight: 600;
+    min-height: 36px;
+    align-content: center;
   }
   .contenido-permisos {
     display: grid;
-    gap: 16px;
-    margin-top: 12px;
+    gap: 8px;
+    margin-block: 6px 10px;
   }
   .politica-resumen {
     display: grid;
@@ -316,9 +353,8 @@
     gap: 10px;
   }
   .dato-pol {
-    background: var(--panel);
-    border-radius: var(--r-sm);
-    padding: 10px 12px;
+    border-bottom: 1px solid var(--linea);
+    padding: 4px;
     display: grid;
     gap: 2px;
   }
@@ -355,15 +391,13 @@
     padding-bottom: 14px;
   }
   .plegable-plan, .plegable-plantilla {
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    padding: 10px 12px;
+    border-bottom: 1px solid var(--linea);
+    padding: 6px 2px;
   }
   .plegable-plan summary, .plegable-plantilla summary {
     font-size: 0.8125rem;
     font-weight: 600;
-    cursor: pointer;
+    cursor: default;
   }
   .form-reordenar {
     margin-top: 10px;
@@ -393,6 +427,7 @@
   .resultado { color:var(--ok); }
   .resultado.error { color:var(--rojo); }
   .campo-reordenar, .campo-reordenar input { min-width:0; }
+  @media (any-pointer:coarse) { .permisos-autonomia > summary { min-height:44px; } }
   @container ventana (max-width:520px) {
     .form-reordenar { display:grid; align-items:stretch; }
     .form-reordenar .b { justify-self:start; }

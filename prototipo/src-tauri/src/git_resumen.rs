@@ -27,12 +27,8 @@ fn interpretar_estado(salida: &str) -> Result<ResumenGit, String> {
 pub async fn estado_git(repo: String) -> Result<ResumenGit, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if repo.trim().is_empty() { return Err("Configura la ruta del repositorio.".into()); }
-        let resultado = fiber_rs::safe_git::comando_git_local(Path::new(&repo))
-            .args(["--no-optional-locks", "status", "--porcelain=v1", "--branch", "--untracked-files=normal"])
-            .output()
-            .map_err(|e| format!("No se pudo leer Git: {e}"))?;
-        if !resultado.status.success() { return Err(String::from_utf8_lossy(&resultado.stderr).trim().to_string()); }
-        interpretar_estado(&String::from_utf8(resultado.stdout).map_err(|_| "Git devolvió texto no UTF-8.")?)
+        let salida = fiber_rs::safe_git::estado_corto(Path::new(&repo))?;
+        interpretar_estado(&salida)
     }).await.map_err(|e| e.to_string())?
 }
 

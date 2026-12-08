@@ -3,10 +3,12 @@
   const { irPestana, nav } = usarNavegacion();
 
   // Vista principal del chat de orquestación por proyecto.
-  import { untrack } from 'svelte';
+  import { interfaz } from '$lib/shell/escritorio.svelte';
+  import { tick, untrack } from 'svelte';
   import { asegurarBorrador } from '$lib/estado/chats.svelte';
+  import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import ContextoChat from './ContextoChat.svelte';
-  import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos, tareasVisibles } from '$lib/estado';
+  import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos } from '$lib/estado';
   import {
     esMensajeControl,
     esRespuestaConPlan,
@@ -19,8 +21,8 @@
   import { gitHead } from '$lib/servicios/vistaFases';
   import ListaMensajes from './ListaMensajes.svelte';
   import CompositorChat from './CompositorChat.svelte';
-  import MensajesEnCola from './MensajesEnCola.svelte';
-  import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
+  import type { MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
+  let { comentariosPasados }: { comentariosPasados?: MarcaConfirmacion } = $props();
 
   const proyecto = $derived(
     proyectos.lista.find((p) => p.id === nav.proyecto) ?? null,
@@ -29,9 +31,21 @@
   const conversacion = $derived(
     proyecto ? (chats.porProyecto[proyecto.id] ?? null) : null,
   );
-  const tareaActual = $derived(tareasVisibles().find((t) => t.id === nav.tarea));
 
   const borradorClave = untrack(() => asegurarBorrador(nav.proyecto ?? '', nav.tarea));
+  $effect(() => {
+    const ajuste = interfaz.ajuste;
+    if (!ajuste || nav.tarea !== ajuste.tarea || nav.pestana !== 'chat') return;
+    untrack(() => {
+      interfaz.ajuste = undefined;
+      if (!chats.borradores[borradorClave].trim()) chats.borradores[borradorClave] = `En la fase ${ajuste.fase}, ajusta `;
+      void tick().then(() => {
+        const campo = document.querySelector<HTMLTextAreaElement>('#seccion-activa textarea');
+        campo?.focus();
+        campo?.setSelectionRange(campo.value.length, campo.value.length);
+      });
+    });
+  });
   let repo = $state('');
   let baseCommit = $state('');
   let archivosCodigoTexto = $state('');
@@ -40,6 +54,7 @@
   let testCommand = $state('');
   let editandoContexto = $state(false);
   let enviando = $state(false);
+  let borradorPlan = $state<{ titulo: string; pedido: string }>();
 
   $effect(() => {
     if (!proyecto) return;
@@ -122,7 +137,11 @@
     const proyectoId = proyecto.id;
     const tareaId = nav.tarea;
     const esControl = esMensajeControl(texto);
-    const val = esControl ? validacionBase : validacionConstruir;
+    if (!esControl) {
+      borradorPlan = { titulo: texto.trim().slice(0, 200), pedido: texto };
+      return true;
+    }
+    const val = validacionBase;
     if (!val.ok) {
       editandoContexto = true;
       agregarMensajeChat(proyectoId, {
@@ -167,18 +186,8 @@
 
   async function manejarEnviarPlan(mensajeId: string, planEditado: NuevoObjetivoInput) {
     if (!proyecto) return;
-    const proyectoId = proyecto.id;
-    const creado = await servicioObjetivos.crear(planEditado);
-    actualizarMensajeChat(proyectoId, mensajeId, {
-      plan: planEditado,
-      planEnviado: true,
-      planObjetivoCreadoId: creado.id,
-    });
-    agregarMensajeChat(proyectoId, {
-      rol: 'sistema',
-      texto: `Objetivo creado en pausa (${creado.id.slice(0, 8)}) y enviado al orquestador Fiber. No se ejecuta nada hasta que lo continúes.`,
-      objetivoId: creado.id,
-    });
+    const original = conversacion?.mensajes.find(m => m.id === mensajeId);
+    borradorPlan = { titulo: planEditado.titulo, pedido: original?.plan?.titulo ?? planEditado.titulo };
   }
 
   async function manejarConfirmarAccion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
@@ -223,9 +232,8 @@
   {:else}
     <ContextoChat bind:abierto={editandoContexto} bind:repo bind:baseCommit bind:archivosCodigoTexto bind:archivosPruebasTexto bind:carpetaDocs bind:testCommand {validacionConstruir} {guardarContexto} />
 
-    {#if tareaActual?.estado === 'necesita' && tareaActual.objetivo.tareas.some((f) => f.estado === 'esperando_aprobacion' || (f.estado === 'pendiente' && f.revision_manual && f.intentos === 0))}<TarjetaAprobacion objetivo={tareaActual.objetivo} />{/if}
 
-    <section class="tarjeta chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
+    <section class="chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
       <ListaMensajes
         mensajes={nav.tarea ? (conversacion?.mensajes ?? []).filter((m) => m.objetivoId === nav.tarea || m.planObjetivoCreadoId === nav.tarea) : conversacion?.mensajes ?? []}
         {enviando}
@@ -234,37 +242,25 @@
         onDescartarAccion={manejarDescartarAccion}
       />
 
-      <MensajesEnCola objetivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null} />
       <CompositorChat
         bind:borrador={chats.borradores[borradorClave]}
-
+        {comentariosPasados}
         {enviando}
-        mostrarSugerencias={(conversacion?.mensajes.length ?? 0) === 0}
+        objetivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null}
         onEnviar={manejarEnvioMensaje}
       />
     </section>
   {/if}
 </section>
 
+{#if borradorPlan && proyecto}
+  <NuevaTarea abierto proyectoInicial={proyecto.id} tituloInicial={borradorPlan.titulo}
+    criterioInicial={borradorPlan.pedido} alCerrar={() => (borradorPlan = undefined)} />
+{/if}
+
 <style>
-  .chat-tablero {
-    min-height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .chat-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 16px;
-    min-height: 360px;
-    flex-shrink: 0;
-  }
-  /* El panel crece con su contenido; solo la lista de mensajes se desplaza. */
-  .chat-panel > :global(*) { flex-shrink: 0; }
-  .chat-panel > :global(.lista-mensajes) { flex: 1 0 auto; max-height: 46vh; }
-  .sin-proyecto {
-    padding: 28px;
-  }
+  .chat-tablero { height:100%; min-height:0; display:flex; flex-direction:column; gap:8px; padding:6px 14px 0; }
+  .chat-tablero > :global(.contexto-panel) { flex:none; max-height:40%; overflow:auto; }
+  .chat-panel { display:flex; flex:1; flex-direction:column; gap:8px; min-height:0; width:min(100%, 52rem); margin-inline:auto; }
+  .sin-proyecto { padding:28px; }
 </style>

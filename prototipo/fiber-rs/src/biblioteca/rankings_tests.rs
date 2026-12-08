@@ -282,7 +282,7 @@ fn consulta_cuatro_rankings_enriquece_sin_inventar_y_soporta_respaldo_catalogo()
     let dia = consultar_ranking(
         &datos,
         Some(&cat),
-        &FiltroRanking { lista: Some("dia".into()), tipo: None, limite: Some(10) },
+        &FiltroRanking { lista: Some("dia".into()), tipo: None, limite: Some(10), ..Default::default() },
         "https://aitmpl.com/trending-data.json".into(),
         1_796_032_800,
         false,
@@ -306,7 +306,7 @@ fn consulta_cuatro_rankings_enriquece_sin_inventar_y_soporta_respaldo_catalogo()
     let solo_skills_dia = consultar_ranking(
         &datos,
         Some(&cat),
-        &FiltroRanking { lista: Some("dia".into()), tipo: Some("skills".into()), limite: None },
+        &FiltroRanking { lista: Some("dia".into()), tipo: Some("skills".into()), limite: None, ..Default::default() },
         "https://aitmpl.com/trending-data.json".into(),
         1_796_032_800,
         true,
@@ -318,7 +318,7 @@ fn consulta_cuatro_rankings_enriquece_sin_inventar_y_soporta_respaldo_catalogo()
     let semana = consultar_ranking(
         &datos,
         Some(&cat),
-        &FiltroRanking { lista: Some("semana".into()), tipo: None, limite: None },
+        &FiltroRanking { lista: Some("semana".into()), tipo: None, limite: None, ..Default::default() },
         "https://aitmpl.com/trending-data.json".into(),
         1_796_032_800,
         true,
@@ -331,7 +331,7 @@ fn consulta_cuatro_rankings_enriquece_sin_inventar_y_soporta_respaldo_catalogo()
     let subida = consultar_ranking(
         &datos,
         Some(&cat),
-        &FiltroRanking { lista: Some("subida".into()), tipo: None, limite: None },
+        &FiltroRanking { lista: Some("subida".into()), tipo: None, limite: None, ..Default::default() },
         "https://aitmpl.com/trending-data.json".into(),
         1_796_032_800,
         true,
@@ -347,7 +347,7 @@ fn consulta_cuatro_rankings_enriquece_sin_inventar_y_soporta_respaldo_catalogo()
     let instalados = consultar_ranking(
         &datos,
         Some(&cat),
-        &FiltroRanking { lista: Some("instalados".into()), tipo: None, limite: Some(2) },
+        &FiltroRanking { lista: Some("instalados".into()), tipo: None, limite: Some(2), ..Default::default() },
         "https://aitmpl.com/trending-data.json".into(),
         1_796_032_800,
         true,
@@ -363,6 +363,7 @@ fn consulta_cuatro_rankings_enriquece_sin_inventar_y_soporta_respaldo_catalogo()
         Some(&cat),
         None,
         Some(5),
+        false,
         "https://aitmpl.com/trending-data.json".into(),
         1_796_032_800,
         false,
@@ -378,6 +379,7 @@ fn consulta_cuatro_rankings_enriquece_sin_inventar_y_soporta_respaldo_catalogo()
         &cat,
         None,
         Some(2),
+        false,
         "https://aitmpl.com/components.json".into(),
         1_796_032_800,
         true,
@@ -441,6 +443,7 @@ fn consulta_empresas_distingue_oficial_y_comunidad_y_nunca_inventa_componentes()
         &datos,
         Some(&cat),
         "empresa-sin-lista",
+        false,
         "https://aitmpl.com/companies.json".into(),
         1_796_032_800,
         true,
@@ -457,6 +460,7 @@ fn consulta_empresas_distingue_oficial_y_comunidad_y_nunca_inventa_componentes()
         &datos,
         Some(&cat),
         "parcial-org",
+        false,
         "https://aitmpl.com/companies.json".into(),
         1_796_032_800,
         true,
@@ -473,6 +477,7 @@ fn consulta_empresas_distingue_oficial_y_comunidad_y_nunca_inventa_componentes()
         &datos,
         None,
         "anthropic",
+        false,
         "https://aitmpl.com/companies.json".into(),
         1_796_032_800,
         true,
@@ -534,4 +539,29 @@ fn cache_y_comandos_puros_de_rankings_y_empresas() {
     }
 
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn agente_de_tendencias_sin_md_se_enlaza_con_el_catalogo() {
+    let mut catalogo = serde_json::to_value(json!({
+        "agents": [{
+            "name": "Arquitecto Frontend", "path": "team/frontend.md", "category": "team",
+            "description": "Especialista frontend.", "downloads": 2800
+        }]
+    })).unwrap();
+    let cat = parsear_catalogo(&serde_json::to_vec(&catalogo.take()).unwrap()).unwrap();
+    let datos = parsear_tendencias(&serde_json::to_vec(&tendencias_json()).unwrap()).unwrap();
+    let r = consultar_ranking(
+        &datos,
+        Some(&cat),
+        &FiltroRanking { lista: Some("dia".into()), tipo: Some("agents".into()), limite: None, ..Default::default() },
+        "https://aitmpl.com/trending-data.json".into(),
+        1_796_032_800,
+        false,
+        String::new(),
+    )
+    .unwrap();
+    let agente = r.items.iter().find(|i| i.name == "Arquitecto Frontend").unwrap();
+    assert_eq!(agente.catalogo_id.as_deref(), Some("agents/team/frontend.md"));
+    assert!(agente.disponible_en_catalogo);
 }

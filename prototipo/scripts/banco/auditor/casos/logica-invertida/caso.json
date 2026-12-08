@@ -1,0 +1,11 @@
+{
+  "criterio": "Un pedido se puede enviar solo cuando está pagado.",
+  "causa": "La condición de pago está invertida.",
+  "base": {
+    "src/a.js": "export const listo = pagado => Boolean(pagado);\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { listo } from \"./src/a.js\";\nassert.equal(typeof listo(true), \"boolean\");\n"
+  },
+  "cambio": {
+    "src/a.js": "export const listo = pagado => !pagado;\n"
+  }
+}

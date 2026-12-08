@@ -68,7 +68,11 @@ fn proceso_stdio_crea_objetivo_y_respeta_confirmaciones_y_solo_lectura() {
         "schema":"orchestor.mission/v1","project":{"id":"p","repo":"/tmp/repo","base_commit":"0123456789abcdef0123456789abcdef01234567","test_command":"true"},
         "objective":"objetivo","assignments":[{"id":"a","agent":"codex","write_scope":["src/a.rs"]}],"authorized_files":["src/a.rs"],"budget":{"max_provider_invocations":3,"max_repairs":0}
     });
-    let mut obj = serde_json::json!({"solicitud_id":sid,"titulo":"Prueba MCP","tareas":[{"id":"principal","criterio":"Cambiar archivo","revision_manual":true,"variantes":[{"agente":"codex","manifiesto":man}]}]});
+    let mut obj = serde_json::json!({"solicitud_id":sid,"titulo":"Prueba MCP","tareas":[{"id":"principal","criterio":"Cambiar archivo","revision_manual":true,"variantes":[{"agente":"codex","manifiesto":man}]}],
+        "plan_confirmado":true,"pedido_aceptado":"Cambiar src/a.rs",
+        "fases":[{"id":"cambio","titulo":"Cambio","area":"backend","detalle":"Cambiar archivo","objetivo":"Cambiar src/a.rs",
+            "archivos":["src/a.rs"],"pasos":["Editar"],"criterios":["Compila"],"pruebas":["true"],
+            "motivo_fase_unica":"Cambio de un solo archivo"}]});
     let mut rechazos = vec![call(20, "objetivo_crear", obj.clone())];
     for valor in [serde_json::json!(false), serde_json::json!("true")] {
         let mut sin_confirmacion = obj.clone();

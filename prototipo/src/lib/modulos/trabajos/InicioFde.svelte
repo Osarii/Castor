@@ -1,226 +1,106 @@
 <script lang="ts">
   import {
-    abrirHojaNuevo,
-    abrirTrabajo,
-    cargarAvisos,
-    cargarTrabajos,
-    conteoAvisosPendientes,
-    estaEnLinea,
-    irVistaTrabajos,
-    reintentarConexion,
-    resumenTrabajos,
-    trabajos,
-    trabajoReciente,
+    abrirTrabajo, avisos, conteoAvisosPendientes, irVistaTrabajos, resumenTrabajos, trabajoReciente, trabajos,
   } from '$lib/estado';
+  import { authFde } from '$lib/estado/authEscritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import Logo from '$lib/ui/Logo.svelte';
-  import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
-  import { tituloCorto } from '$lib/util/tituloCorto';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import { etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
+
+  let { enLinea, cargando, cargandoEquipos, errorMoviles, reintentar, abrirLista }: {
+    enLinea: boolean; cargando: boolean; cargandoEquipos: boolean; errorMoviles: string;
+    reintentar: () => Promise<void>; abrirLista: (e: MouseEvent) => void;
+  } = $props();
 
   const cifras = $derived(resumenTrabajos());
-  const reciente = $derived(trabajoReciente());
   const pendientes = $derived(conteoAvisosPendientes());
-  const enLinea = $derived(estaEnLinea());
-  const nombreFde = $derived(trabajos.perfil?.nombre.split(' ')[0] ?? 'consultor');
-
-  async function reintentar() {
-    await reintentarConexion(async () => {
-      await Promise.all([cargarTrabajos(), cargarAvisos()]);
-    });
-  }
+  const reciente = $derived(trabajoReciente());
+  const telefonos = $derived(authFde.dispositivosReales);
 </script>
 
-<div class="inicio">
-  <section class="trab-hoja cab-inicio">
-    <div class="marca-row">
-      <span class="logo-wrap" aria-hidden="true"><Logo /></span>
-      <div>
-        <span class="mono">Control remoto · Quimera</span>
-        <h2 class="trab-h2">Bienvenido de nuevo, {nombreFde}</h2>
-      </div>
-    </div>
+<PaginaHerramienta ocupado={cargando || cargandoEquipos}>
+  {#snippet tarjetaEstado()}
+    <TarjetaEstado activo={telefonos.length > 0}
+      nombre={telefonos.length === 1 ? 'Teléfono vinculado' : telefonos.length > 1 ? 'Teléfonos vinculados'
+        : cargandoEquipos ? 'Consultando teléfonos…' : errorMoviles ? 'Estado del teléfono sin actualizar' : 'Sin teléfono vinculado'}
+      detalle={telefonos.length ? telefonos.map(t => t.nombre).join(' · ') : 'Vincula Quimera móvil para recibir avisos de tus trabajos.'}>
+      {#snippet accion()}
+        <button class="control-vista" onclick={() => irVistaTrabajos('vincular')}><Icono nombre="qr" />Vincular por QR</button>
+      {/snippet}
+    </TarjetaEstado>
+  {/snippet}
+  {#snippet metricas()}
+    <button class="metrica" onclick={abrirLista}><TarjetaMetrica etiqueta="Activos" valor={trabajos.cargado ? cifras.activos : null} detalle="Incluye los que esperan" /></button>
+    <button class="metrica" onclick={() => irVistaTrabajos('avisos')}><TarjetaMetrica etiqueta="Esperando" valor={trabajos.cargado ? cifras.esperando : null} /></button>
+    <button class="metrica" onclick={abrirLista}><TarjetaMetrica etiqueta="Terminados" valor={trabajos.cargado ? cifras.terminados : null} /></button>
+  {/snippet}
 
-    <div class="cifras" aria-label="Resumen de tus trabajos">
-      <button type="button" class="cifra" onclick={() => irVistaTrabajos('tablero')}>
-        <b>{cifras.activos}</b>
-        <span>Activos</span>
-      </button>
-      <button type="button" class="cifra alerta" onclick={() => irVistaTrabajos('avisos')}>
-        <b>{Math.max(cifras.esperando, pendientes)}</b>
-        <span>Esperando</span>
-      </button>
-      <button type="button" class="cifra" onclick={() => irVistaTrabajos('tablero')}>
-        <b>{cifras.terminados}</b>
-        <span>Terminados</span>
-      </button>
-    </div>
-  </section>
+  {#if !enLinea || trabajos.error || errorMoviles}
+    <Tarjeta><EstadoVacio tipo="error" titulo={enLinea ? 'Datos sin actualizar' : 'Sin conexión al servidor de trabajos'}
+      detalle={trabajos.error || (enLinea ? errorMoviles : 'Puedes consultar los datos cargados en solo lectura.')}>
+      <button class="control-vista" disabled={cargando || cargandoEquipos} onclick={reintentar}>Reintentar</button>
+    </EstadoVacio></Tarjeta>
+  {/if}
 
-  <section class="trab-hoja tarjeta-pc" aria-label="Estado de conexión">
-    <div class="pc-cab">
-      <div class="pc-id">
-        <span class="pc-ic"><Icono nombre="wifi" /></span>
-        <div>
-          <p class="pc-titulo">
-            {enLinea ? 'En línea' : 'Sin conexión'}
-          </p>
-          <p class="pc-sub">Supabase · {cifras.activos} trabajos activos</p>
-        </div>
-      </div>
-      <span class="estado-pill" class:vivo={enLinea}>
-        <i class="punto-estado" class:activo={enLinea} class:esperando={!enLinea}></i>
-        {enLinea ? 'En línea' : 'Solo lectura'}
-      </span>
-    </div>
-    <p class="pc-nota">
-      {#if enLinea}
-        Los cambios y avisos se sincronizan con Supabase en tiempo real.
+  <div class="resumen">
+    <Tarjeta titulo="Últimos avisos">
+      {#if avisos.lista.length}
+        <ul>
+          {#each avisos.lista.slice(0, 5) as aviso (aviso.id)}
+            <li><div><strong>{aviso.titulo}</strong>{#if aviso.detalle}<small>{aviso.detalle}</small>{/if}</div>
+              <small>{aviso.resuelto ? 'Resuelto' : 'Pendiente'} · {aviso.cuando}</small></li>
+          {/each}
+        </ul>
+        {#if avisos.error}<p class="error" role="alert">{avisos.error} · Sin actualizar</p>{/if}
+        <button class="control-vista enlace" onclick={() => irVistaTrabajos('avisos')}>Ver avisos{pendientes ? ` · ${pendientes} pendientes` : ''}</button>
+      {:else if avisos.error}
+        <EstadoVacio tipo="error" titulo="No se pudieron consultar los avisos" detalle={avisos.error}>
+          <button class="control-vista" disabled={cargando} onclick={reintentar}>Reintentar</button>
+        </EstadoVacio>
+      {:else if cargando && !avisos.cargado}
+        <EstadoVacio tipo="cargando" titulo="Cargando avisos…" />
       {:else}
-        Sin conexión con Supabase. Puedes consultar tus trabajos en solo lectura o reintentar.
+        <EstadoVacio icono="campana" titulo="Todavía no hay avisos">
+          <button class="control-vista" onclick={() => irVistaTrabajos('avisos')}>Abrir avisos</button>
+        </EstadoVacio>
       {/if}
-    </p>
-    {#if !enLinea}
-      <button type="button" class="trab-sec btn-reco" onclick={() => void reintentar()}>
-        <Icono nombre="wifi" />Reintentar
-      </button>
-    {/if}
-  </section>
-
-  {#if pendientes > 0}
-    <button type="button" class="aviso-atajo" onclick={() => irVistaTrabajos('avisos')}>
-      <span class="aviso-ic"><Icono nombre="campana" /></span>
-      <span class="aviso-txt">
-        <b>{pendientes} {pendientes === 1 ? 'decisión te espera' : 'decisiones te esperan'}</b>
-        <small>Toca para revisar reparaciones y respuestas pendientes</small>
-      </span>
-      <Icono nombre="sig" />
-    </button>
-  {/if}
-
-  {#if reciente}
-    <section class="trab-hoja retomar" aria-label="Retomar último trabajo">
-      <span class="mono">Retomar</span>
-      <button type="button" class="retomar-btn" onclick={() => abrirTrabajo(reciente.id)}>
-        <div class="retomar-top">
-          <i class="punto-estado" class:esperando={reciente.esperandoFde} class:activo={!reciente.esperandoFde}></i>
-          <h3>{tituloCorto(reciente.titulo) || reciente.titulo}</h3>
-          <Icono nombre="sig" />
-        </div>
-        <p class="retomar-sub">{etiquetaEmpresario(reciente.empresario.nombre, reciente.empresario.negocio)} · {etiquetaEstadoTrabajo(reciente.estadoDb ?? reciente.estado)}</p>
-        {#if reciente.ultimoEvento}
-          <p class="retomar-ev">{reciente.ultimoEvento}</p>
-        {/if}
-      </button>
-    </section>
-  {/if}
-
-  <div class="rapidas" aria-label="Acciones rápidas">
-    <button type="button" class="trab-sec rapida" onclick={() => irVistaTrabajos('vincular')}>
-      <Icono nombre="qr" />
-      <span>Vincular escritorio</span>
-    </button>
-    <button
-      type="button"
-      class="trab-cta rapida"
-      disabled={!enLinea}
-      onclick={abrirHojaNuevo}
-    >
-      <Icono nombre="mas" />
-      <span>Nuevo trabajo</span>
-    </button>
+    </Tarjeta>
+    <Tarjeta titulo="Trabajo reciente">
+      {#if reciente}
+        <button class="fila-escritorio" onclick={() => abrirTrabajo(reciente.id)}>
+          <span class="datos fila-principal"><strong>{reciente.titulo}</strong>
+            <small>{etiquetaEstadoTrabajo(reciente.estadoDb ?? reciente.estado)} · {reciente.empresario.nombre}</small>
+            {#if reciente.ultimoEvento}<small>{reciente.ultimoEvento}</small>{/if}
+          </span><Icono nombre="sig" />
+        </button>
+      {:else if cargando && !trabajos.cargado}
+        <EstadoVacio tipo="cargando" titulo="Cargando trabajos…" />
+      {:else}
+        <EstadoVacio icono="maletin" titulo="Sin trabajos recientes">
+          <button class="control-vista" onclick={abrirLista}>Ver trabajos</button>
+        </EstadoVacio>
+      {/if}
+    </Tarjeta>
   </div>
-
-  <div class="trab-priv-linea">
-    <span class="trab-priv-txt">
-      <Icono nombre="candado" />
-      Sin analíticas. Tu audio no se comparte.
-    </span>
-    <button type="button" class="trab-link priv-link" onclick={() => irVistaTrabajos('privacidad')}>
-      Privacidad
-    </button>
-  </div>
-</div>
+  <button class="control-vista enlace" onclick={() => irVistaTrabajos('privacidad')}><Icono nombre="candado" />Privacidad</button>
+</PaginaHerramienta>
 
 <style>
-  .inicio { display: grid; gap: 12px; }
-  .marca-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-  .logo-wrap { width: 38px; height: 38px; flex: none; }
-  .cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .cifra {
-    min-height: 74px;
-    padding: 10px 8px;
-    border-radius: 14px;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 2px;
-  }
-  .cifra:hover { border-color: var(--linea2); background: var(--hover); }
-  .cifra b { font-size: 1.625rem; font-weight: 700; line-height: 1.05; color: var(--t-punt); font-variant-numeric: tabular-nums; }
-  .cifra.alerta b { color: var(--atn); }
-  .cifra span { font-size: 0.75rem; color: var(--txt2); font-weight: 500; }
-
-  .pc-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-  .pc-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .pc-ic {
-    width: 40px; height: 40px; border-radius: 12px; background: var(--panel);
-    display: grid; place-items: center; color: var(--pri-t); flex: none;
-  }
-  .pc-titulo { margin: 0; font-weight: 700; font-size: 0.9375rem; }
-  .pc-sub { margin: 2px 0 0; font-size: 0.78125rem; color: var(--txt2); }
-  .estado-pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
-    background: var(--atnf); color: var(--atn); font: 600 0.71875rem var(--mono);
-  }
-  .estado-pill.vivo { background: var(--sel); color: var(--pri-t); }
-  .pc-nota { margin: 10px 0 0; font-size: 0.8125rem; color: var(--txt2); line-height: 1.45; }
-  .btn-reco { margin-top: 12px; width: 100%; }
-
-  .aviso-atajo {
-    width: 100%;
-    min-height: 58px;
-    padding: 12px 14px;
-    border-radius: 16px;
-    background: var(--atnf);
-    border: 1px solid var(--atn);
-    color: var(--txt);
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    text-align: left;
-  }
-  .aviso-ic {
-    width: 36px; height: 36px; border-radius: 10px; background: var(--panel);
-    color: var(--atn); display: grid; place-items: center; flex: none;
-  }
-  .aviso-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
-  .aviso-txt b { font-size: 0.875rem; }
-  .aviso-txt small { font-size: 0.75rem; color: var(--txt2); }
-
-  .retomar-btn {
-    width: 100%;
-    margin-top: 8px;
-    padding: 14px;
-    border-radius: 14px;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    text-align: left;
-    display: grid;
-    gap: 4px;
-  }
-  .retomar-btn:hover { border-color: var(--linea2); background: var(--hover); }
-  .retomar-top { display: flex; align-items: center; gap: 8px; }
-  .retomar-top h3 { margin: 0; font-size: 0.9375rem; font-weight: 700; flex: 1; min-width: 0; }
-  .retomar-sub { margin: 0; padding-left: 17px; font-size: 0.8125rem; color: var(--txt2); }
-  .retomar-ev { margin: 4px 0 0; padding-left: 17px; font-size: 0.75rem; color: var(--txt3); }
-
-  .rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .rapida { width: 100%; min-height: 48px; padding: 0 12px; }
-  .priv-link { min-height: 36px; padding: 0 4px; }
-
-  @media (max-width: 380px) {
-    .rapidas { grid-template-columns: 1fr; }
-  }
+  .datos { display:grid; gap:3px; flex:1; min-width:0; }
+  p { margin:0; }
+  p,small { color:var(--txt2); font-size:var(--f-sec); }
+  .error { color:var(--error); }
+  .metrica { min-width:0; text-align:start; border-radius:12px; }
+  .metrica :global(dl) { height:100%; }
+  .metrica:hover :global(dl) { background:var(--hover); }
+  .resumen { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 19rem),1fr)); gap:14px; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; padding:7px 0; }
+  li + li { border-top:1px solid var(--linea); }
+  li > div { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
+  .enlace { justify-self:start; }
 </style>

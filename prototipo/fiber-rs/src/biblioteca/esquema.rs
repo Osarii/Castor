@@ -111,6 +111,10 @@ pub struct RevisionSeguridad {
     pub severity: Option<String>,
     pub recommendation: RecomendacionSeguridad,
     pub issue_count: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hallazgos: Vec<Value>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub autor_verificado: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +141,8 @@ pub struct ElementoCatalogo {
     pub downloads: u64,
     pub references: Vec<String>,
     pub skillspector: Option<RevisionSeguridad>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
     pub install_command: Option<String>,
     pub contains: Option<ContenidoPlugin>,
     pub source: Option<String>,
@@ -311,7 +317,13 @@ fn parsear_skillspector(valor: Option<&Value>) -> Result<Option<RevisionSegurida
     let severity = campo_texto_opcional(obj, "severity", 40)?;
     let issue_u64 = campo_u64_opcional(obj, "issueCount")?;
     let issue_count = u32::try_from(issue_u64).map_err(|_| "BIBLIOTECA_FORMATO: issueCount fuera de rango")?;
-    Ok(Some(RevisionSeguridad { score, severity, recommendation, issue_count }))
+    let hallazgos = ["issues", "findings", "topFindings", "topIssues"]
+        .iter()
+        .filter_map(|clave| obj.get(*clave).and_then(Value::as_array))
+        .max_by_key(|lista| lista.len())
+        .cloned()
+        .unwrap_or_default();
+    Ok(Some(RevisionSeguridad { score, severity, recommendation, issue_count, hallazgos, autor_verificado: false }))
 }
 
 fn parsear_lista_textos(valor: Option<&Value>, limite: usize, max_chars: usize, clave: &str) -> Result<Vec<String>, String> {
@@ -337,7 +349,8 @@ fn parsear_referencias(valor: Option<&Value>) -> Result<Vec<String>, String> {
     let mut salida = Vec::with_capacity(lista.len().min(MAX_REFERENCIAS));
     for item in lista.iter().take(MAX_REFERENCIAS) {
         let raw = item.as_str().ok_or("BIBLIOTECA_FORMATO: cada referencia debe ser texto")?;
-        let ruta = validar_ruta_relativa(raw)?;
+        // Una referencia con ruta insegura (p. ej. caracteres no ASCII) se omite; no invalida el catálogo.
+        let Ok(ruta) = validar_ruta_relativa(raw) else { continue; };
         if vistas.insert(ruta.clone()) {
             salida.push(ruta);
         }
@@ -430,7 +443,8 @@ pub fn parsear_catalogo(bytes: &[u8]) -> Result<CatalogoValidado, String> {
                 .ok_or_else(|| format!("BIBLIOTECA_FORMATO: falta 'name' en '{clave}'"))?;
             let raw_path = campo_texto_opcional(item, "path", 240)?
                 .ok_or_else(|| format!("BIBLIOTECA_FORMATO: falta 'path' en '{clave}'"))?;
-            let path = validar_ruta_relativa(&raw_path)?;
+            // Un elemento con ruta insegura se omite (nunca se acepta), sin rechazar el resto del catálogo.
+            let Ok(path) = validar_ruta_relativa(&raw_path) else { continue; };
             let _ = campo_texto_opcional(item, "type", 40)?;
             let id = format!("{clave}/{path}");
             if !ids_vistos.insert(id.clone()) {
@@ -482,6 +496,8 @@ pub fn parsear_catalogo(bytes: &[u8]) -> Result<CatalogoValidado, String> {
                 downloads,
                 references,
                 skillspector,
+                sha256: item.get("sha256").and_then(Value::as_str)
+                    .and_then(|sha| super::instalacion::validar_sha256_hex(sha).ok()),
                 install_command,
                 contains,
                 source,

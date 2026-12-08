@@ -61,6 +61,16 @@ pub fn git_seguro(cwd: &Path, args: &[&str]) -> Result<String, String> {
     git_seguro_crudo(cwd, args).map(|salida| salida.trim().to_string())
 }
 
+/// El resumen cuenta todas las líneas de porcelain, incluso en repositorios grandes.
+pub fn estado_corto(cwd: &Path) -> Result<String, String> {
+    let salida = crate::proceso::ejecutar(comando_git_local(cwd)
+        .args(["--no-optional-locks", "status", "--porcelain=v1", "--branch", "--untracked-files=normal"]),
+        usize::MAX, Some(std::time::Duration::from_secs(15)))
+        .map_err(|e| format!("No se pudo leer Git: {e}"))?;
+    if !salida.status.success() { return Err(String::from_utf8_lossy(&salida.stderr).trim().to_string()); }
+    String::from_utf8(salida.stdout).map_err(|_| "Git devolvió texto no UTF-8.".into())
+}
+
 /// Ejecuta Git conservando los espacios y terminadores de stdout.
 pub fn git_seguro_crudo(cwd: &Path, args: &[&str]) -> Result<String, String> {
     git_seguro_crudo_con_indice(cwd, args, None)
@@ -79,8 +89,7 @@ pub(crate) fn git_seguro_bytes_con_indice(cwd: &Path, args: &[&str], indice: Opt
         cmd.env("GIT_INDEX_FILE", indice);
     }
 
-    let salida = cmd
-        .output()
+    let salida = crate::proceso::ejecutar(&mut cmd, usize::MAX, Some(std::time::Duration::from_secs(120)))
         .map_err(|e| format!("ORCH_GIT_EXEC: no se pudo ejecutar git: {e}"))?;
 
     if !salida.status.success() {
@@ -293,7 +302,7 @@ pub fn comprobar_bloqueo_host(repo: &Path) -> Result<(), String> {
     if index_lock.exists() {
         return Err("ORCH_GIT_HOST_LOCKED: el repositorio tiene un archivo de bloqueo activo (index.lock). Otro proceso Git está ejecutándose o no liberó el bloqueo.".into());
     }
-    Ok(())
+    crate::live_projects::importacion::comprobar_rama(repo)
 }
 
 /// Interpreta errores de Git para generar mensajes claros de host (bloqueos, propiedad, permisos).

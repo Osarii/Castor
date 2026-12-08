@@ -1,179 +1,192 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
-  import { onMount } from 'svelte';
-  import { leerNotas, guardarNotas, copiarNotas, exportarNotas } from './servicio';
-  import { leerVersiones, guardarVersion, eliminarVersion, conHistorialExclusivo } from './notasVersiones';
-  import { seleccionarVersion, type HistorialNotas } from './modelo';
-  let contenido = $state('');
-  let error = $state(false);
-  let copiando = $state(false);
-  let aviso = $state('');
-  let errorAccion = $state('');
-  let historial = $state.raw<HistorialNotas>({ versiones: [], error: '' });
-  let cargado = $state(false);
-  let seleccionId = $state('');
-  let confirmarEliminacion = $state(false);
-  let copiandoVersion = $state(false);
-  let avisoVersion = $state('');
-  let errorVersion = $state('');
-  let selector = $state<HTMLSelectElement>();
-  let botonEliminar = $state<HTMLButtonElement>();
-  const seleccion = $derived(seleccionarVersion(historial, seleccionId));
-  const numero = $derived(historial.versiones.findIndex(version => version.id === seleccionId) + 1);
-  let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
-  let guardadoPendiente = false;
+  import { onMount, tick } from 'svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
+  import { cargarColeccion, guardarColeccion, copiarNotas, exportarNotas } from './servicio';
+  import { presentarNotas, type Nota } from './coleccionNotasModelo';
+  import { ultimaEdicion } from '$lib/ui/pagina/metricasHerramientasModelo';
+  import { leerVersiones } from './notasVersiones';
+  import type { HistorialNotas } from './modelo';
+  import VersionesLocales from './VersionesLocales.svelte';
+
+  let { visible = true }: { visible?: boolean } = $props();
+  let notas = $state.raw<Nota[]>([]);
+  let seleccion = $state(''), consulta = $state('');
+  let cargando = $state(true), errorLectura = $state(false), errorGuardado = $state(false);
+  let aviso = $state(''), errorAccion = $state(''), copiando = $state(false);
+  let conPuntero = $state(false);
+  let editor = $state<HTMLTextAreaElement>();
+  const visibles = $derived(presentarNotas(notas, consulta));
+  let historial = $state.raw<HistorialNotas>();
+  const ultima = $derived(ultimaEdicion(notas));
+  const actual = $derived(notas.find(nota => nota.id === seleccion) ?? visibles[0]);
+  const fechaEdicion = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium', timeStyle: 'short' });
+  const fecha = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium' });
+  const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  let pendiente = false;
+
+  function cargar() {
+    cargando = true;
+    try { notas = cargarColeccion(); errorLectura = false; }
+    catch { errorLectura = true; }
+    finally { cargando = false; }
+  }
   onMount(() => {
-    contenido = leerNotas();
+    cargar();
     historial = leerVersiones();
-    cargado = true;
-    return () => guardarPendiente();
+    return guardarPendiente;
   });
-  function persistirNotasAhora() {
-    if (temporizadorGuardado !== null) {
-      clearTimeout(temporizadorGuardado);
-      temporizadorGuardado = null;
-    }
-    guardadoPendiente = false;
-    error = !guardarNotas(contenido);
-  }
   function guardarPendiente() {
-    if (guardadoPendiente) persistirNotasAhora();
+    clearTimeout(temporizador);
+    if (!pendiente) return;
+    try { guardarColeccion(notas); errorGuardado = false; pendiente = false; }
+    catch { errorGuardado = true; }
   }
-  function programarGuardado() {
-    if (temporizadorGuardado !== null) clearTimeout(temporizadorGuardado);
-    guardadoPendiente = true;
-    temporizadorGuardado = setTimeout(persistirNotasAhora, 300);
-  }
-  function limpiarAvisoVersion() { avisoVersion = ''; errorVersion = ''; }
-  async function guardarRevision() {
+  async function crear() {
+    if (cargando || errorLectura) return;
+    const nota = { id: crypto.randomUUID(), fecha: new Date().toISOString(), texto: '' };
+    notas = [nota, ...notas];
+    consulta = '';
+    seleccionar(nota.id, false);
+    pendiente = true;
     guardarPendiente();
-    limpiarAvisoVersion();
-    try {
-      const texto = contenido;
-      historial = await conHistorialExclusivo(() => guardarVersion(historial, texto));
-      seleccionId = historial.versiones.at(-1)!.id;
-      confirmarEliminacion = false;
-      avisoVersion = 'Versión guardada en este dispositivo.';
-    } catch (error) { errorVersion = error instanceof Error ? error.message : 'No se pudo guardar la versión.'; }
+    await tick();
+    editor?.focus();
   }
-  async function copiarRevision() {
-    if (!seleccion) return;
-    limpiarAvisoVersion();
-    copiandoVersion = true;
-    try {
-      await copiarNotas(seleccion.texto);
-      avisoVersion = 'Versión copiada al portapapeles.';
-    } catch { errorVersion = 'No se pudo copiar la versión. Puedes seleccionar su texto y copiarlo.'; }
-    finally { copiandoVersion = false; }
+  function seleccionar(id: string, puntero: boolean) {
+    conPuntero = puntero;
+    seleccion = id;
+    aviso = ''; errorAccion = '';
   }
-  function exportarRevision() {
-    if (!seleccion) return;
-    limpiarAvisoVersion();
-    try {
-      const nombre = `quimera-notas-version-${numero}.md`;
-      exportarNotas(seleccion.texto, nombre);
-      avisoVersion = `Descarga solicitada: ${nombre}. Si no aparece, usa Copiar versión.`;
-    } catch { errorVersion = 'No se pudo solicitar la descarga de la versión. Usa Copiar versión.'; }
+  function actualizar(id: string, texto: string) {
+    const nota = { id, texto, fecha: new Date().toISOString() };
+    seleccion = id;
+    notas = notas.map(item => item.id === id ? nota : item);
+    pendiente = true;
+    clearTimeout(temporizador);
+    temporizador = setTimeout(guardarPendiente, 300);
   }
-  async function eliminarRevision() {
-    if (!seleccion || !confirmarEliminacion) return;
-    limpiarAvisoVersion();
-    try {
-      const id = seleccion.id;
-      historial = await conHistorialExclusivo(() => eliminarVersion(historial, id, true));
-      seleccionId = '';
-      confirmarEliminacion = false;
-      avisoVersion = 'Versión eliminada. Los apuntes no han cambiado.';
-      selector?.focus();
-    } catch (error) { errorVersion = error instanceof Error ? error.message : 'No se pudo eliminar la versión.'; }
-  }
-  function cancelarEliminacion() {
-    confirmarEliminacion = false;
-    botonEliminar?.focus();
-  }
-  function actualizar(valor: string) {
-    contenido = valor;
-    aviso = '';
-    errorAccion = '';
-    programarGuardado();
-  }
-  async function copiar() {
-    aviso = '';
-    errorAccion = '';
-    copiando = true;
-    try {
-      await copiarNotas(contenido);
-      aviso = 'Notas copiadas al portapapeles.';
-    } catch {
-      errorAccion = 'No se pudieron copiar las notas. Puedes seleccionar y copiar el texto de Apuntes.';
-    } finally { copiando = false; }
-  }
-  function exportar() {
-    aviso = '';
-    errorAccion = '';
-    try {
-      exportarNotas(contenido);
-      aviso = 'Descarga solicitada: quimera-notas.md. Si no aparece, usa Copiar.';
-    } catch {
-      errorAccion = 'No se pudo solicitar la descarga. Usa Copiar para conservar tus notas.';
+  function cambiarBusqueda() { conPuntero = false; seleccion = ''; }
+  function tecla(e: KeyboardEvent) {
+    if (!visible || e.defaultPrevented || e.repeat) return;
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      void crear();
     }
+  }
+  async function copiar(texto: string) {
+    copiando = true;
+    aviso = ''; errorAccion = '';
+    try { await copiarNotas(texto); aviso = 'Nota copiada al portapapeles.'; }
+    catch { errorAccion = 'No se pudo copiar la nota. Puedes seleccionar y copiar el texto del editor.'; }
+    finally { copiando = false; }
+  }
+  function exportar(texto: string) {
+    aviso = ''; errorAccion = '';
+    try { exportarNotas(texto); aviso = 'Descarga de Markdown solicitada.'; }
+    catch { errorAccion = 'No se pudo descargar la nota. Usa Copiar para conservar el texto.'; }
   }
 </script>
-<section class="notas" aria-label="Notas rápidas">
-  <h2>Notas rápidas</h2>
-  <p>Solo en este dispositivo. Se guardan al escribir.</p>
-  <label for="notas-rapidas">Apuntes</label>
-  <textarea id="notas-rapidas" value={contenido} oninput={(e) => actualizar(e.currentTarget.value)} onblur={guardarPendiente} placeholder="Escribe aquí tus apuntes…"></textarea>
-  {#if error}<p transition:suave|global role="alert">No se pudieron guardar las notas en este dispositivo.</p>{/if}
-  <div class="acciones">
-    <button type="button" disabled={contenido.length === 0 || copiando} onclick={copiar}>{copiando ? 'Copiando…' : 'Copiar'}</button>
-    <button type="button" disabled={contenido.length === 0} onclick={exportar}>Exportar Markdown</button>
-  </div>
-  <p role="status">{aviso}</p>
-  {#if errorAccion}<p transition:suave|global role="alert">{errorAccion}</p>{/if}
-  <section class="versiones" aria-labelledby="titulo-versiones">
-    <h3 id="titulo-versiones">Versiones locales</h3>
-    <p>Guardado manual. Hasta 10 versiones, 64 KiB por versión y 256 KiB en total (UTF-8).</p>
-    <div class="acciones">
-      <button type="button" onclick={() => { historial = leerVersiones(); seleccionId = ''; confirmarEliminacion = false; limpiarAvisoVersion(); }}>Recargar versiones</button>
-      <button type="button" disabled={!cargado || !!historial.error || contenido.length === 0} onclick={guardarRevision}>Guardar versión</button>
-    </div>
-    {#if historial.error}
-      <p transition:suave|global role="alert">{historial.error}</p>
-    {:else if cargado}
-      <label for="notas-versiones">Revisiones ({historial.versiones.length}/10)</label>
-      <select id="notas-versiones" bind:this={selector} bind:value={seleccionId} onchange={() => { confirmarEliminacion = false; limpiarAvisoVersion(); }}>
-        <option value="">{historial.versiones.length ? 'Selecciona una versión' : 'Sin versiones guardadas'}</option>
-        {#each historial.versiones as version, indice (version.id)}
-          <option value={version.id}>Versión {indice + 1} · {new Date(version.fecha).toLocaleString('es')}</option>
-        {/each}
-      </select>
-      {#if seleccion}
-        <p id="nota-version">Versión {numero}. Solo lectura; los apuntes no cambian.</p>
-        <label for="texto-version">Texto de la versión {numero}</label>
-        <textarea class="texto-version" id="texto-version" readonly value={seleccion.texto} aria-describedby="nota-version"></textarea>
-        <div class="acciones">
-          <button type="button" disabled={copiandoVersion} onclick={copiarRevision}>{copiandoVersion ? 'Copiando versión…' : 'Copiar versión'}</button>
-          <button type="button" onclick={exportarRevision}>Exportar versión</button>
-          <button type="button" bind:this={botonEliminar} onclick={() => { confirmarEliminacion = true; limpiarAvisoVersion(); }}>Eliminar versión…</button>
-        </div>
-        {#if confirmarEliminacion}
-          <div transition:suave class="confirmacion" role="group" aria-label="Confirmar eliminación">
-            <p>¿Eliminar la versión {numero}? No podrás recuperarla. Los apuntes se conservan.</p>
-            <div class="acciones">
-              <button type="button" onclick={eliminarRevision}>Confirmar eliminación</button>
-              <button type="button" onclick={cancelarEliminacion}>Cancelar</button>
-            </div>
-          </div>
-        {/if}
-      {/if}
+
+<svelte:window onkeydown={tecla} onpagehide={guardarPendiente} />
+
+<section class="panel-aplicacion vista-escritorio" aria-label="Notas rápidas" aria-busy={cargando}>
+  <PaginaHerramienta titulo="Notas rápidas" expandir>
+    {#snippet controles()}
+      <label class="buscar"><Icono nombre="buscar" /><input type="search" aria-label="Buscar notas" placeholder="Buscar notas" bind:value={consulta}
+        oninput={cambiarBusqueda} onkeydown={e => { if (e.key === 'Escape' && consulta) { e.stopPropagation(); consulta = ''; } }} /></label>
+    {/snippet}
+    {#snippet principal()}
+      <button class="control-vista primaria-vista" use:relleno aria-keyshortcuts="Meta+N" title="Nueva nota (⌘N)"
+        disabled={cargando || errorLectura} onclick={crear}><Icono nombre="mas" /><EtiquetaRodante>Nueva nota</EtiquetaRodante></button>
+    {/snippet}
+    {#snippet secundarias()}
+      <button class="control-vista" data-cierra-popover disabled={!actual?.texto || copiando} onclick={() => actual && copiar(actual.texto)}>Copiar</button>
+      <button class="control-vista" data-cierra-popover disabled={!actual?.texto} onclick={() => actual && exportar(actual.texto)}>Exportar Markdown</button>
+    {/snippet}
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Notas" valor={!cargando && !errorLectura ? notas.length : undefined} />
+      <TarjetaMetrica etiqueta="Versiones locales" valor={historial && !historial.error ? historial.versiones.length : undefined} />
+      <TarjetaMetrica etiqueta="Última edición" valor={ultima ? fechaEdicion.format(new Date(ultima)) : undefined} />
+    {/snippet}
+    {#if errorGuardado}
+      <Tarjeta>
+        <EstadoVacio tipo="error" titulo="Hay cambios sin guardar" detalle="El texto sigue disponible en el editor.">
+          <button class="control-vista" onclick={guardarPendiente}>Reintentar</button>
+        </EstadoVacio>
+      </Tarjeta>
     {/if}
-    <p role="status">{avisoVersion}</p>
-    {#if errorVersion}<p transition:suave|global role="alert">{errorVersion}</p>{/if}
-  </section>
+    {#if cargando || errorLectura || !actual}
+      <Tarjeta>
+        {#if cargando}
+          <CargaEscritorio mensaje="Cargando notas…" />
+        {:else if errorLectura}
+          <EstadoVacio tipo="error" titulo="No se pudieron leer las notas locales">
+            <button class="control-vista" onclick={cargar}>Reintentar</button>
+          </EstadoVacio>
+        {:else if consulta.trim()}
+          <EstadoVacio icono="buscar" titulo="No hay notas que coincidan">
+            <button class="control-vista" onclick={() => { conPuntero = false; consulta = ''; }}>Limpiar búsqueda</button>
+          </EstadoVacio>
+        {:else}
+          <EstadoVacio icono="notas" titulo="Todavía no hay notas" detalle="También puedes crear una con ⌘N.">
+            <button class="control-vista" onclick={crear}>Nueva nota</button>
+          </EstadoVacio>
+        {/if}
+      </Tarjeta>
+    {:else}
+      <div class="columnas-herramienta">
+        <Tarjeta titulo="Notas guardadas">
+          <nav aria-label="Lista de notas" use:navegarFilas>
+            {#each visibles as nota (nota.id)}
+              <button class="fila-escritorio nota" data-fila aria-current={actual?.id === nota.id ? 'true' : undefined}
+                onclick={e => seleccionar(nota.id, e.detail > 0)}>
+                <span class="titulo-nota"><strong title={nota.titulo}>{nota.titulo}</strong><code title={nota.id}>{nota.id.slice(0, 8)}</code></span>
+                <small>{#if nota.fecha}<time datetime={nota.fecha}>{fecha.format(new Date(nota.fecha))}</time>{:else}<span>Sin fecha registrada</span>{/if}</small>
+                {#if nota.fragmento}<small class="fragmento">{nota.fragmento}</small>{/if}
+              </button>
+            {/each}
+          </nav>
+        </Tarjeta>
+        <Tarjeta>
+          {#key actual.id}
+            <div class="documento" in:alternarMovimiento={fundido}>
+              <textarea aria-label="Texto de la nota" placeholder="Escribe tu nota…" bind:this={editor} value={actual.texto}
+                oninput={e => { if (actual) actualizar(actual.id, e.currentTarget.value); }}
+                onblur={guardarPendiente}></textarea>
+              {#if aviso}<p role="status" class="estado-escritorio">{aviso}</p>{/if}
+              {#if errorAccion}<p role="alert" class="estado-escritorio">{errorAccion}</p>{/if}
+            </div>
+          {/key}
+        </Tarjeta>
+      </div>
+    {/if}
+    {#if historial && !errorLectura}
+      <Tarjeta><VersionesLocales contenido={actual?.texto ?? ''} bind:historial /></Tarjeta>
+    {/if}
+    <ComoFunciona>
+      <p>Las notas se guardan automáticamente en este dispositivo. Las versiones se guardan de forma manual, hasta 10 revisiones, 64 KiB por versión y 256 KiB en total.</p>
+    </ComoFunciona>
+  </PaginaHerramienta>
 </section>
+
 <style>
-  .notas{height:100%;min-height:320px;display:flex;flex-direction:column;gap:8px;color:var(--txt)}h2,p{margin:0}h2{font-size:1.25rem}p,label{font-size:var(--f-sec);color:var(--txt2)}textarea{flex:1;min-height:180px;width:100%;padding:12px;resize:vertical;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit;user-select:text}textarea:focus-visible{outline:2px solid var(--focus-line)}
-  .acciones{display:flex;flex-wrap:wrap;gap:8px}.acciones button{min-height:44px;padding:8px 12px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit;font-size:var(--f-sec)}.acciones button:hover:not(:disabled){background:var(--hover)}.acciones button:disabled{opacity:.5}
-  .versiones{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--linea2);padding-top:12px;min-width:0}h3{margin:0;font-size:1rem}select{width:100%;min-height:44px;padding:8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit}.texto-version{flex:none;height:180px;min-height:120px;overflow-wrap:anywhere}.confirmacion{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--linea2);border-radius:var(--r-control)}button:focus-visible,select:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
+  .titulo-nota { display:flex; justify-content:space-between; gap:6px; min-width:0; }
+  .buscar { display:flex; gap:6px; align-items:center; padding:0 6px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
+  .buscar input { width:100%; min-width:0; min-height:30px; padding:0; border:0; background:transparent; color:var(--txt); font:inherit; }
+  .nota { display:grid; gap:3px; padding:7px 8px; }
+  .nota strong,.fragmento { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .nota time { font-variant-numeric:tabular-nums; }
+  .documento { display:flex; flex-direction:column; gap:8px; }
+  .documento { flex:1; }
+  textarea { flex:1; min-height:9rem; width:100%; padding:12px; resize:none; border:1px solid var(--linea); border-radius:var(--r-control); background:var(--campo); color:var(--txt); font:inherit; line-height:1.55; user-select:text; }
 </style>

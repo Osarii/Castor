@@ -41,6 +41,14 @@ pub(crate) fn ejecutar(cmd: &mut Command, limite: usize, timeout: Option<Duratio
 }
 
 pub(crate) fn ejecutar_con_entrada(cmd: &mut Command, limite: usize, timeout: Option<Duration>, entrada: Option<Vec<u8>>) -> io::Result<Salida> {
+    ejecutar_observado(cmd, limite, timeout, entrada, || false, |_| {})
+}
+
+pub(crate) fn ejecutar_observado(
+    cmd: &mut Command, limite: usize, timeout: Option<Duration>, entrada: Option<Vec<u8>>,
+    cancelado: impl Fn() -> bool, observar_error: impl Fn(&[u8]) + Send + 'static,
+) -> io::Result<Salida> {
+    if cancelado() { return Err(io::Error::new(io::ErrorKind::Interrupted, "Proceso cancelado")); }
     cmd.stdin(if entrada.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
@@ -50,7 +58,8 @@ pub(crate) fn ejecutar_con_entrada(cmd: &mut Command, limite: usize, timeout: Op
         std::thread::spawn(move || stdin.write_all(&bytes))
     });
     let (tx, rx) = mpsc::channel();
-    let leer = |i, mut pipe: Box<dyn Read + Send>, tx: mpsc::Sender<_>| {
+    fn leer(i: usize, mut pipe: Box<dyn Read + Send>, tx: mpsc::Sender<(usize, io::Result<(Vec<u8>, bool)>)>,
+        limite: usize, observar: impl Fn(&[u8]) + Send + 'static) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || {
             let result = (|| {
                 let mut bytes = Vec::new();
@@ -62,6 +71,7 @@ pub(crate) fn ejecutar_con_entrada(cmd: &mut Command, limite: usize, timeout: Op
                         result => result?,
                     };
                     if n == 0 { break; }
+                    observar(&chunk[..n]);
                     let guardar = n.min(limite - bytes.len());
                     bytes.extend_from_slice(&chunk[..guardar]);
                     truncada |= guardar < n;
@@ -70,11 +80,12 @@ pub(crate) fn ejecutar_con_entrada(cmd: &mut Command, limite: usize, timeout: Op
             })();
             let _ = tx.send((i, result));
         })
-    };
-    let stdout = leer(0, Box::new(hijo.0.stdout.take().unwrap()), tx.clone());
-    let stderr = leer(1, Box::new(hijo.0.stderr.take().unwrap()), tx);
+    }
+    let stdout = leer(0, Box::new(hijo.0.stdout.take().unwrap()), tx.clone(), limite, |_| {});
+    let stderr = leer(1, Box::new(hijo.0.stderr.take().unwrap()), tx, limite, observar_error);
     let inicio = Instant::now();
     let status = loop {
+        if cancelado() { return Err(io::Error::new(io::ErrorKind::Interrupted, "Proceso cancelado")); }
         if let Some(status) = hijo.0.try_wait()? { break status; }
         if timeout.is_some_and(|t| inicio.elapsed() >= t) {
             return Err(io::Error::new(io::ErrorKind::TimedOut, "Proceso excedió el tiempo límite"));
@@ -144,5 +155,21 @@ mod tests {
         let salida = ejecutar(Command::new("/bin/sh").args(["-c", "sleep 30 & printf listo"]),
             1024, Some(Duration::from_secs(1))).unwrap();
         assert_eq!(salida.stdout, b"listo");
+    }
+
+    #[test]
+    fn cancelar_proceso_observado_cierra_hijo_y_descendientes() {
+        use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+
+        let cancelado = Arc::new(AtomicBool::new(false));
+        let desde_salida = cancelado.clone();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "printf iniciado >&2; sleep 30 & wait"]);
+        let inicio = Instant::now();
+        let error = ejecutar_observado(&mut cmd, 1024, Some(Duration::from_secs(3)), None,
+            || cancelado.load(Ordering::Acquire),
+            move |_| desde_salida.store(true, Ordering::Release)).err().unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(inicio.elapsed() < Duration::from_secs(2));
     }
 }

@@ -11,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub const TTL_CATALOGO_SEGS: u64 = 3_600;
+pub const TTL_CATALOGO_SEGS: u64 = 24 * 60 * 60;
 pub const TTL_TENDENCIAS_SEGS: u64 = 1_800;
 pub const TTL_EMPRESAS_SEGS: u64 = 3_600;
 pub const TTL_ARCHIVO_SEGS: u64 = 21_600;
@@ -32,6 +32,20 @@ pub struct CacheCatalogo {
     pub fuente: String,
     pub actualizado_en: u64,
     pub catalogo: CatalogoValidado,
+    #[serde(default)]
+    pub validadores: ValidadoresCatalogo,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ValidadoresCatalogo {
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+}
+
+impl ValidadoresCatalogo {
+    pub fn disponibles(&self) -> bool {
+        self.etag.is_some() || self.last_modified.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +76,8 @@ pub struct CacheArchivo {
     pub fuente: String,
     pub actualizado_en: u64,
     pub sha256: String,
+    #[serde(default)]
+    pub sha256_original: Option<String>,
     pub bytes: usize,
     pub contenido: String,
 }
@@ -92,7 +108,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
-fn validar_no_enlace(ruta: &Path) -> Result<(), String> {
+pub(super) fn validar_no_enlace(ruta: &Path) -> Result<(), String> {
     match fs::symlink_metadata(ruta) {
         Ok(meta) if meta.file_type().is_symlink() => {
             Err("BIBLIOTECA_CACHE: se rechazó un enlace simbólico en la caché".into())
@@ -167,6 +183,11 @@ fn podar_carpeta(carpeta: &Path, maximo: usize) {
     }
 }
 
+pub fn huella_catalogo(catalogo: &CatalogoValidado) -> Result<String, String> {
+    serde_json::to_vec(catalogo).map(|bytes| sha256_hex(&bytes))
+        .map_err(|_| "BIBLIOTECA_CACHE: no se pudo calcular la huella del catálogo".into())
+}
+
 pub fn ruta_catalogo(data: &Path) -> PathBuf {
     data.join("catalogo.json")
 }
@@ -177,11 +198,16 @@ pub fn leer_catalogo(data: &Path) -> Option<CacheCatalogo> {
 }
 
 pub fn guardar_catalogo(data: &Path, fuente: &str, actualizado_en: u64, catalogo: &CatalogoValidado) -> Result<(), String> {
+    guardar_catalogo_validado(data, fuente, actualizado_en, catalogo, ValidadoresCatalogo::default())
+}
+
+pub fn guardar_catalogo_validado(data: &Path, fuente: &str, actualizado_en: u64, catalogo: &CatalogoValidado, validadores: ValidadoresCatalogo) -> Result<(), String> {
     let registro = CacheCatalogo {
         version: VERSION_CATALOGO,
         fuente: fuente.to_string(),
         actualizado_en,
         catalogo: catalogo.clone(),
+        validadores,
     };
     escribir_json(&ruta_catalogo(data), &registro)
 }

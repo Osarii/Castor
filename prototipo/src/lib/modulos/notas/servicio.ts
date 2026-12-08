@@ -1,4 +1,17 @@
+import { leerColeccion, type Nota } from './coleccionNotasModelo';
+
 const CLAVE = 'quimera:notas-rapidas:v1';
+const COLECCION = 'quimera:notas-rapidas:v2';
+
+export function cargarColeccion(): Nota[] {
+  const guardado = localStorage.getItem(COLECCION);
+  return leerColeccion(guardado, guardado === null ? localStorage.getItem(CLAVE) : null);
+}
+
+export function guardarColeccion(notas: readonly Nota[]): void {
+  localStorage.setItem(COLECCION, JSON.stringify(notas));
+}
+
 export function leerNotas(): string {
   try { return localStorage.getItem(CLAVE) ?? ''; } catch { return ''; }
 }

@@ -1,5 +1,5 @@
 # App web con servidor
 
-Plantilla mínima con Bun y servidor local. Instala dependencias con `bun install --frozen-lockfile --ignore-scripts`; revisa y aprueba cualquier ejecución desde Quimera.
+Plantilla con Bun y servidor local. Puedes ejecutar `bun run dev` y `bun test` directamente porque la plantilla usa las API de Bun sin paquetes externos.
 
-El servidor escucha únicamente en `127.0.0.1:3000`. La plantilla declara acceso de red para que la vista local pueda abrirse fuera del sandbox; revisa el código y desactiva `red` si el proyecto no lo necesita.
+El servidor escucha en `127.0.0.1:3000` por defecto. Quimera puede asignar otro puerto con `PORT` para recoger evidencia de una fase. `GET /api/salud` devuelve el estado del servidor. Revisa y aprueba la ejecución desde Quimera.

@@ -17,6 +17,11 @@ test('omite sin sesión con aviso y no falla la fase', async () => {
   expect(avisos[0]).toContain('omitida');
 });
 
+test('deja la captura automática de fases planificadas al motor', () => {
+  const fase = { ...tarea('en_curso'), plan_fase: { id: 'fase-2' } } as TareaObjetivo;
+  expect(transicionesCaptura(objetivo(tarea('pendiente')), objetivo(fase))).toEqual([]);
+});
+
 test('no repite momentos ya completados', async () => {
   const completadas = new Set(['run-1:antes']);
   expect(await capturarTransiciones([{ tarea: 'fase-2', runId: 'run-1', momento: 'antes' }], null, completadas)).toEqual([]);

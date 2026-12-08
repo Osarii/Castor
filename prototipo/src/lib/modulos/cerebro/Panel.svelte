@@ -1,38 +1,143 @@
 <script lang="ts">
-  import { proyectos, chats, nav } from "$lib/estado";
-  import Seccion from "./Seccion.svelte";
-  import "./cerebro.css";
-  import { repositorioProyecto } from "./modelo";
-  let elegido = $state("");
-  const id = $derived([elegido, nav.proyecto].find(id => proyectos.lista.some(p => p.id === id)) || proyectos.lista[0]?.id || "");
+  import { relleno } from '$lib/ui/movimiento';
+  import { proyectos, chats, nav, cargarProyectos, irSeccion } from '$lib/estado';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import './cerebro.css';
+  import { repositorioProyecto } from './modelo';
+
+  const secciones = {
+    cerebro: { id: 'Memoria', titulo: 'Memorias' },
+    preguntas: { id: 'Preguntas', titulo: 'Preguntas' },
+    // Oculto hasta que el motor lo use para los agentes (ver brief 12).
+    integracion: { id: 'Veredicto', titulo: 'Integración de fases' },
+    cupos: { id: 'Cupos', titulo: 'Cupos y modelos' },
+    presupuesto: { id: 'Gasto', titulo: 'Presupuesto' },
+  } as const;
+  const activa = $derived(secciones[nav.seccion as keyof typeof secciones] ?? secciones.cerebro);
+  let busqueda = $state(''), intento = $state(0), intentoColecciones = $state(0);
+  let panelColeccion = $state<{ recargar: () => Promise<boolean> }>();
+  let elegido = $state('');
+  const id = $derived([elegido, nav.proyecto].find(id => proyectos.lista.some(p => p.id === id)) || proyectos.lista[0]?.id || '');
   const proyecto = $derived(proyectos.lista.find(p => p.id === id));
   const repo = $derived(repositorioProyecto(proyecto, chats.contextos[id]?.repo));
+  const claveProyecto = $derived(proyecto?.trabajo_id || id);
+  const ajustesEquipo = $derived(activa.id === 'Cupos' || activa.id === 'Gasto');
+  const coleccion = $derived(activa.id === 'Memoria' || activa.id === 'Preguntas' ? activa.id : null);
+
 </script>
-<section class="cerebro-panel" aria-label="Cerebro">
-  <header><h2>Cerebro</h2><p>Preguntas, memoria y comprobaciones del trabajo de los agentes.</p></header>
-  <label>Proyecto
-    <select value={id} disabled={!proyectos.lista.length} onchange={e => elegido = e.currentTarget.value}>
+
+{#snippet controles()}
+  {#if coleccion}
+    <label class="buscar"><Icono nombre="buscar" />
+      <input type="search" aria-label={`Buscar en ${activa.titulo}`} placeholder="Buscar en los registros"
+        bind:value={busqueda}
+        onkeydown={e => { if (e.key === 'Escape' && busqueda) { e.preventDefault(); e.stopPropagation(); busqueda = ''; } }} />
+    </label>
+  {/if}
+  {#if !ajustesEquipo}
+    <select class="control-vista selector" aria-label="Proyecto" title={repo || undefined} value={id} disabled={!proyectos.lista.length}
+      onchange={e => { elegido = e.currentTarget.value; busqueda = ''; }}>
       {#if !proyectos.lista.length}<option value="">Sin proyectos</option>{/if}
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
-  </label>
-  {#if proyecto && repo}<p class="ayuda">{proyecto.nombre} · {repo}</p>{/if}
-  <p class="ayuda">Abre solo lo que necesites. Las secciones cerradas no consultan datos; los análisis se ejecutan al pedirlos.</p>
-  {#if repo}{#key repo}
-    <Seccion titulo="Preguntas pendientes" descripcion="Responde al agente para que pueda continuar." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Preguntas })} />
-    <Seccion titulo="Memoria y lecciones" descripcion="Notas compartidas y aprendizajes de los reintentos." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Memoria })} />
-    <Seccion titulo="Directorio inteligente" descripcion="Archivos de código y relaciones de importación." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Directorio })} />
-    <Seccion titulo="Impacto" descripcion="Revisa quién usa lo que cambió antes de integrarlo." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Impacto })} />
-    <Seccion titulo="Secretos y dependencias" descripcion="Analiza los cambios locales y decide si consultar OSV." propiedades={{ repo }} cargar={async () => ({ default: (await import("./vistas")).Seguridad })} />
-  {/key}{:else}
-    <p class="vacio" role="status">{proyectos.lista.length ? "Selecciona un proyecto con una carpeta local para consultar sus preguntas, memoria y comprobaciones." : "Abre o crea un proyecto con una carpeta local para empezar. Los cupos están disponibles para toda esta PC."}</p>
   {/if}
-  <Seccion titulo="Cupos y modelos" descripcion="Reglas de las misiones de todos los proyectos de esta PC." propiedades={{}} cargar={async () => ({ default: (await import("./vistas")).Cupos })} />
+{/snippet}
+
+{#snippet errorProyectos()}
+  <EstadoVacio tipo="error" titulo={proyecto ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error?.mensaje}>
+    <button class="b control-vista" onclick={cargarProyectos}>Reintentar</button>
+  </EstadoVacio>
+{/snippet}
+
+<section class="panel-aplicacion cerebro-panel vista-escritorio" aria-label={activa.titulo}>
+  {#if coleccion}
+    <PaginaHerramienta titulo={activa.titulo} {controles} soloBarra>
+      {#snippet principal()}
+        <button class="control-vista primaria-vista" use:relleno disabled={!repo || !panelColeccion}
+          onclick={() => panelColeccion?.recargar()}><Icono nombre="girando" /><EtiquetaRodante>Actualizar</EtiquetaRodante></button>
+      {/snippet}
+    </PaginaHerramienta>
+  {/if}
+  <div class="espacio">
+    {#if proyectos.error && proyecto && !ajustesEquipo}
+      <div class="aviso">{@render errorProyectos()}</div>
+    {/if}
+    {#if proyecto && coleccion && repo}
+      {#key `${id}:${repo}:${claveProyecto}:${intentoColecciones}`}
+        {#await import('./ColeccionesCerebro.svelte')}
+          {@render respaldo('Abriendo colecciones…')}
+        {:then modulo}
+          {#key coleccion}
+            <modulo.default {repo} proyecto={claveProyecto} activa={coleccion} {busqueda} bind:this={panelColeccion}
+              limpiarBusqueda={() => busqueda = ''} />
+          {/key}
+        {:catch}
+          {@render respaldo(undefined, () => intentoColecciones++)}
+        {/await}
+      {/key}
+    {:else}
+      {#key `${activa.id}:${repo}:${id}:${intento}`}
+        <div class="contenido">
+          {#if ajustesEquipo}
+            {#await import('./Cupos.svelte')}
+              {@render respaldo('Cargando reglas…')}
+            {:then modulo}
+              <modulo.default vista={activa.id === 'Gasto' ? 'gasto' : 'cupos'} {controles} />
+            {:catch}
+              {@render respaldo(undefined, () => intento++)}
+            {/await}
+          {:else if repo && activa.id === 'Veredicto'}
+            {#await import('./SeleccionVeredicto.svelte')}
+              {@render respaldo('Cargando fases…')}
+            {:then modulo}
+              <modulo.default proyectoId={id} {controles} />
+            {:catch}
+              {@render respaldo(undefined, () => intento++)}
+            {/await}
+          {:else}
+            {@render respaldo(!proyectos.cargado && !proyectos.error && !proyecto ? 'Cargando proyectos…' : undefined)}
+          {/if}
+        </div>
+      {/key}
+    {/if}
+  </div>
 </section>
+
+{#snippet respaldo(cargando?: string, reintentar?: () => void)}
+  {#snippet contenido()}
+    {#if cargando}
+      <CargaEscritorio mensaje={cargando} />
+    {:else if reintentar}
+      <EstadoVacio tipo="error" titulo="No se pudo abrir esta sección">
+        <button class="b control-vista" onclick={reintentar}>Reintentar</button>
+      </EstadoVacio>
+    {:else if proyectos.error && !proyecto}
+      {@render errorProyectos()}
+    {:else}
+      <EstadoVacio titulo={proyecto ? 'Hace falta una carpeta local' : 'Abre o crea un proyecto para consultar sus registros'} icono="maletin">
+        <button class="b control-vista" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</button>
+      </EstadoVacio>
+    {/if}
+  {/snippet}
+  {#if coleccion}
+    <PaginaHerramienta><Tarjeta>{@render contenido()}</Tarjeta></PaginaHerramienta>
+  {:else}
+    <PaginaHerramienta titulo={activa.titulo} descripcion="Consulta los datos disponibles para esta herramienta." {controles}>
+      <Tarjeta>{@render contenido()}</Tarjeta>
+    </PaginaHerramienta>
+  {/if}
+{/snippet}
+
 <style>
-  .cerebro-panel { display:grid;gap:1rem;min-width:0; }
-  header { display:grid;gap:.4rem; }
-  h2 { margin:0;font-size:1.1875rem;letter-spacing:-.02em; }
-  header p { color:var(--txt2); }
-  .vacio { padding:1rem;background:var(--campo);border:1px solid var(--linea);border-radius:var(--r-control); }
+  .selector { max-width:min(20ch, 100%); }
+  .buscar { display:flex; align-items:center; gap:6px; padding:0 7px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
+  .buscar input { min-height:30px; width:min(25ch, 100%); min-width:0; border:0; background:transparent; color:var(--txt); font:inherit; }
+  .espacio { flex:1; display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; }
+  .contenido { flex:1; }
+  .aviso { padding:8px; }
 </style>

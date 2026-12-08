@@ -13,7 +13,7 @@
       tareas: [],
     } as unknown as Proyecto,
   ];
-  nav.pantalla = "design";
+  nav.pestana = "diseno";
 </script>
 
 <DesignMode />

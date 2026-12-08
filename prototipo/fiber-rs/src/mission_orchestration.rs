@@ -58,7 +58,7 @@ fn resumir_hallazgos(findings: &[HallazgoAuditor]) -> String {
 }
 
 fn bloqueo_de_lotes(auditoria: &RespuestaAuditor) -> Option<(&'static str, String)> {
-    ["AUDIT_DIFF_TRUNCADO", "AUDIT_BUDGET_EXHAUSTED"].into_iter().find_map(|codigo| {
+    ["AUDIT_INCOMPLETE", "AUDIT_DIFF_TRUNCADO", "AUDIT_BUDGET_EXHAUSTED"].into_iter().find_map(|codigo| {
         auditoria.findings.iter().find(|h| h.message.strip_prefix(codigo).is_some_and(|r| r.starts_with(':')))
             .map(|h| (codigo, h.message.clone()))
     })
@@ -113,6 +113,12 @@ pub trait ProveedorMision {
     }
 }
 
+pub(crate) fn presupuesto_automatico(manifiesto: &ManifiestoMision) -> u32 {
+    let agentes: Vec<_> = manifiesto.assignments.iter().map(|a| a.agent.as_str()).collect();
+    invocation_budget(&agentes, MAX_REPAIRS)
+        .saturating_add(crate::proveedor_real::lotes::tope().saturating_sub(1))
+}
+
 pub fn ejecutar_mision_plantilla(
     manifiesto: &ManifiestoMision,
     proveedor: &dyn ProveedorMision,
@@ -150,7 +156,9 @@ pub fn ejecutar_mision_plantilla(
         .values()
         .any(|f| f.fuente.as_deref().is_none_or(|s| s == "redactar"));
     let calls = u32::from(necesita_redaccion);
-    let presupuesto = manifiesto.budget.as_ref().map_or(calls + 1, |b| b.max_provider_invocations);
+    let presupuesto = manifiesto.budget.as_ref().map_or_else(
+        || calls + crate::proveedor_real::lotes::tope(), |b| b.max_provider_invocations,
+    );
     if calls > presupuesto {
         return failed("BUDGET_EXHAUSTED", "Presupuesto agotado antes del redactor.".into(), 0);
     }
@@ -201,27 +209,42 @@ pub fn ejecutar_mision_plantilla(
         Ok(v) => v,
         Err(e) => return failed("TESTS_EXEC_FAILED", e, calls),
     };
+    if !tests.ok {
+        return ResultadoMisionS0 {
+            changed_files: changed, test_output: Some(tests.output),
+            ..failed("TESTS_REQUIRED_FOR_PASS", "Las pruebas del candidato fallaron.".into(), calls)
+        };
+    }
     let mut disponibles = presupuesto - calls;
     let audit = proveedor.auditar_con_presupuesto(&changed, &tests, 0, &mut disponibles);
     let calls = presupuesto - disponibles;
     let audit = match audit {
         Ok(v) => v,
-        Err(e) => return failed("AUDIT_UNPARSEABLE", e, calls),
+        Err(e) => return ResultadoMisionS0 {
+            status: "AUDIT_INCOMPLETE".into(),
+            changed_files: changed, test_output: Some(tests.output),
+            ..failed("AUDIT_INCOMPLETE", e, calls)
+        },
     };
     let bloqueo = bloqueo_de_lotes(&audit);
     ResultadoMisionS0 {
-        status: if bloqueo.is_none() && tests.ok && audit.verdict == VeredictoAuditoria::Pass {
+        status: if bloqueo.is_none() && audit.verdict == VeredictoAuditoria::Pass {
             "VERIFIED"
+        } else if bloqueo.is_some() {
+            "AUDIT_INCOMPLETE"
         } else {
             "BLOCKED"
         }
         .into(),
-        reason: bloqueo.as_ref().map_or("TEMPLATE_AUDIT", |(codigo, _)| codigo).into(),
+        reason: if bloqueo.is_some() { "AUDIT_INCOMPLETE" }
+            else if audit.verdict == VeredictoAuditoria::Pass { "AUDITOR_PASS" }
+            else { "AUDITOR_BLOCK" }.into(),
         cycles: 1,
         provider_invocations: calls,
         changed_files: changed,
-        audit_verdict: Some(audit.verdict),
-        error: bloqueo.map(|(_, mensaje)| mensaje),
+        audit_verdict: bloqueo.is_none().then_some(audit.verdict),
+        error: bloqueo.map(|(_, mensaje)| mensaje).or_else(||
+            (audit.verdict != VeredictoAuditoria::Pass).then(|| resumir_hallazgos(&audit.findings))),
         test_output: Some(tests.output),
     }
 }
@@ -292,16 +315,11 @@ pub fn ejecutar_mision_s0(
         .as_ref()
         .and_then(|b| b.max_repairs)
         .unwrap_or(MAX_REPAIRS);
-    let agentes: Vec<&str> = manifiesto
-        .assignments
-        .iter()
-        .map(|a| a.agent.as_str())
-        .collect();
     let presupuesto = manifiesto
         .budget
         .as_ref()
         .map(|b| b.max_provider_invocations)
-        .unwrap_or_else(|| invocation_budget(&agentes, max_repairs));
+        .unwrap_or_else(|| presupuesto_automatico(manifiesto));
 
     let mut invocaciones: u32 = 0;
 
@@ -383,6 +401,8 @@ pub fn ejecutar_mision_s0(
             } else { None };
             let instr = instr_reparacion.as_deref().unwrap_or(instrucciones);
 
+            #[cfg(test)]
+            crate::banco_caidas::abortar_en("implementando");
             let salida = match proveedor.implementar(asig, &manifiesto.objective, instr, ciclo) {
                 Ok(s) => s,
                 Err(e) => {
@@ -474,6 +494,8 @@ pub fn ejecutar_mision_s0(
         }
 
         // 3. Pruebas aisladas
+        #[cfg(test)]
+        crate::banco_caidas::abortar_en("pruebas");
         let pruebas = match proveedor.correr_pruebas(&lista_archivos) {
             Ok(p) => p,
             Err(e) => {
@@ -496,52 +518,51 @@ pub fn ejecutar_mision_s0(
             }
         };
 
+        if !pruebas.ok {
+            return ResultadoMisionS0 {
+                status: "FAILED".into(), reason: "TESTS_REQUIRED_FOR_PASS".into(),
+                cycles: ciclo + 1, provider_invocations: invocaciones, changed_files: lista_archivos,
+                audit_verdict: None, error: Some("Las pruebas del candidato fallaron.".into()),
+                test_output: Some(pruebas.output),
+            };
+        }
+
         // 4. Auditor independiente
         let mut disponibles = presupuesto - invocaciones;
+        #[cfg(test)]
+        crate::banco_caidas::abortar_en("auditando");
         let aud = proveedor.auditar_con_presupuesto(&lista_archivos, &pruebas, ciclo, &mut disponibles);
         invocaciones = presupuesto - disponibles;
         let aud = match aud {
             Ok(a) => a,
             Err(e) => {
                 return ResultadoMisionS0 {
-                    status: "BLOCKED".into(),
-                    reason: "AUDIT_UNPARSEABLE".into(),
+                    status: "AUDIT_INCOMPLETE".into(),
+                    reason: "AUDIT_INCOMPLETE".into(),
                     cycles: ciclo + 1,
                     provider_invocations: invocaciones,
                     changed_files: lista_archivos,
-                    audit_verdict: Some(VeredictoAuditoria::Block),
+                    audit_verdict: None,
                     error: Some(e),
                     test_output: Some(pruebas.output),
                 };
             }
         };
 
-        if let Some((codigo, mensaje)) = bloqueo_de_lotes(&aud) {
+        if let Some((_, mensaje)) = bloqueo_de_lotes(&aud) {
             return ResultadoMisionS0 {
-                status: "BLOCKED".into(),
-                reason: codigo.into(),
+                status: "AUDIT_INCOMPLETE".into(),
+                reason: "AUDIT_INCOMPLETE".into(),
                 cycles: ciclo + 1,
                 provider_invocations: invocaciones,
                 changed_files: lista_archivos,
-                audit_verdict: Some(VeredictoAuditoria::Block),
+                audit_verdict: None,
                 error: Some(mensaje),
                 test_output: Some(pruebas.output),
             };
         }
         match aud.verdict {
             VeredictoAuditoria::Pass => {
-                if !pruebas.ok {
-                    return ResultadoMisionS0 {
-                        status: "BLOCKED".into(),
-                        reason: "TESTS_REQUIRED_FOR_PASS".into(),
-                        cycles: ciclo + 1,
-                        provider_invocations: invocaciones,
-                        changed_files: lista_archivos,
-                        audit_verdict: Some(VeredictoAuditoria::Block),
-                        error: Some("El auditor aprobó pero las pruebas no pasaron.".into()),
-                        test_output: Some(pruebas.output),
-                    };
-                }
                 return ResultadoMisionS0 {
                     status: "VERIFIED".into(),
                     reason: "AUDITOR_PASS".into(),

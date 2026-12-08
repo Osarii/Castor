@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { estaEnLinea, reintentarConexion } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
@@ -27,7 +26,7 @@
   }
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="fde-ini">
+<div class="fde-ini">
   <section class="movil-card resumen-card">
     <div class="marca-row">
       <span class="mono">Control remoto · Hola, {primerNombre}</span>

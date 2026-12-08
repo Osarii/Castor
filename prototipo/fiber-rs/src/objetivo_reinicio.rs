@@ -114,6 +114,7 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                         store.cambiar(&o.id, "resultado_recuperado", &mut |obj| {
                             if crate::corrida_silencio::conciliar(obj, i, &ev, &manifiesto, None) { return Ok(()) }
                             if crate::cerebro::preguntas::conciliar(obj, i, &ev, false) { return Ok(()) }
+                            if crate::autonomia::intento::resolver_estado_auditoria(obj, i, &ev) { return Ok(()); }
                             let tarea = &mut obj.tareas[i];
                             if ev.status == "VERIFIED" {
                                 tarea.estado = EstadoTarea::Verificada;

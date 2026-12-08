@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { segmentado } from '$lib/ui/movimiento';
+  import { plegable } from '$lib/ui/transicion';
   import VisualStyles from './VisualStyles.svelte';
   import CaptureGallery from './CaptureGallery.svelte';
   import HistoryPanel from './HistoryPanel.svelte';
@@ -44,7 +45,7 @@
   } = $props();
 </script>
     <aside class="inspector" hidden={!ready || !inspectorVisible || focusBrowser}>
-      <nav aria-label="Panel de diseño">
+      <nav class="segmentado-vista" aria-label="Panel de diseño" use:segmentado={{ valor: tab, rapido: true }}>
         <button onclick={() => (tab = "visual")} aria-pressed={tab === "visual"}
           >Estilos</button
         >
@@ -254,7 +255,7 @@
             (annotations.length === 0 && captures.length === 0)}
           onclick={() => (confirmRun = true)}>Preparar ejecución con Fiber</button
         >
-        {#if confirmRun}<div transition:suave|global role="alert">
+        {#if confirmRun}<div role="alert">
             <p>
               Fiber modificará los archivos autorizados y utilizará cuota de los
               proveedores configurados.

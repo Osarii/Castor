@@ -1,49 +1,82 @@
-<script module lang="ts">
-  import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
-  import type { EjecutarAccion } from './accionesFaseModelo';
-
-  export function confirmarCancelacionFase(objetivoId: string, faseId: string, ejecutar: EjecutarAccion) {
-    if (!window.confirm(`¿Cancelar la fase en curso «${faseId}»?`)) return;
-    ejecutar(() => servicioObjetivos.cancelarFase(objetivoId, faseId), 'Fase cancelada.');
-  }
-</script>
-
 <script lang="ts">
+  import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
+  import { tick } from 'svelte';
+  import { relleno } from '$lib/ui/movimiento';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import Confirmacion from '$lib/ui/Confirmacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import { plegable, suave } from '$lib/ui/transicion';
-  import { accionesPrincipales, decidirAccionesFase, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
+  import ReauditarFase from './ReauditarFase.svelte';
+  import type { presentarFase } from './presentacionFaseModelo';
+  import { servicioCorridaDetenida } from './corridaDetenidaServicio';
+  import { accionesPrincipales, type EjecutarAccion, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
 
-  let { objetivo, tarea, gestion, ocupado, ejecutarAccion, resultado, alVerCambios, alVerActividad, alCerrarRevision }: {
+  let { objetivo, tarea, gestion, ocupado, ejecutarAccion, resultado, decision, enRevision, alVerCambios, alActualizar, alErrorAuditoria, alRevisarIntegracion }: {
     objetivo: ObjetivoPersistente;
     tarea: TareaObjetivo;
     gestion?: GestionFase;
     ocupado: boolean;
+    enRevision: boolean;
     ejecutarAccion: EjecutarAccion;
     resultado?: ResultadoAccion;
-    alVerCambios?: () => void;
-    alVerActividad: () => void;
-    alCerrarRevision: () => void;
+    decision: ReturnType<typeof presentarFase>;
+    alVerCambios: () => void;
+    alActualizar: () => void | Promise<void>;
+    alErrorAuditoria: (error: string) => void;
+    alRevisarIntegracion: () => void;
   } = $props();
 
-  const decision = $derived(decidirAccionesFase(objetivo, tarea, !!gestion));
-  const principal = $derived(decision.principal && accionesPrincipales[decision.principal]);
+  const accion = $derived(decision.accion);
+  const principal = $derived(accion && accion !== 'cambios' && accion !== 'reauditar' && accion !== 'reanudar'
+    ? accionesPrincipales[accion] : undefined);
+  const detenida = $derived(decision.detenida);
   let base = $state('');
   let candidato = $state('');
-  let vistaVeredicto = $state<Promise<typeof import('$lib/modulos/cerebro/Veredicto.svelte')> | null>(null);
+  let confirmacion = $state<'continuar' | 'cancelar'>();
+  let activar = $state<HTMLButtonElement>();
+  let cancelar = $state<HTMLButtonElement>();
+  let volver = $state<HTMLButtonElement>();
+  const pideConfirmacion = $derived(confirmacion === 'continuar' && accion === 'continuar' && !decision.deshabilitada
+    || confirmacion === 'cancelar' && decision.mas.includes('cancelar'));
   const idBase = $props.id();
 
+  async function pedir(tipo: 'continuar' | 'cancelar') {
+    confirmacion = tipo;
+    await tick();
+    volver?.focus();
+  }
+
+  async function cerrarConfirmacion(evento?: KeyboardEvent) {
+    if (evento && evento.key !== 'Escape') return;
+    evento?.preventDefault();
+    evento?.stopPropagation();
+    const eraCancelar = confirmacion === 'cancelar';
+    confirmacion = undefined;
+    await tick();
+    (eraCancelar ? cancelar : activar)?.focus();
+  }
+
+  function confirmarAccion() {
+    if (!pideConfirmacion || ocupado) return;
+    const tipo = confirmacion;
+    confirmacion = undefined;
+    if (tipo === 'continuar') gestion?.alAprobarTarea(objetivo.id, tarea.id, 'boton:AccionesFase');
+    else ejecutarAccion(() => servicioObjetivos.cancelarFase(objetivo.id, tarea.id), 'Fase cancelada.');
+  }
+
   function hacerPrincipal() {
-    switch (decision.principal) {
-      case 'continuar': gestion?.alAprobarTarea(objetivo.id, tarea.id, 'boton:AccionesFase'); break;
+    switch (accion) {
+      case 'continuar':
+        if (objetivo.politica.permisos === 'completo') gestion?.alAprobarTarea(objetivo.id, tarea.id, 'boton:AccionesFase');
+        else void pedir('continuar');
+        break;
       case 'revisarRecuperacion': gestion?.alRevisarRecuperacion(objetivo.id, tarea.id); break;
       case 'recuperar': gestion?.alRecuperarUltima(objetivo.id, tarea.id); break;
-      case 'revisarIntegracion': vistaVeredicto = import('$lib/modulos/cerebro/Veredicto.svelte'); break;
-      case 'actividad': alVerActividad(); break;
+      case 'revisarIntegracion': alRevisarIntegracion(); break;
     }
   }
 
   function reejecutar() {
-    if (!window.confirm(`¿Reejecutar la fase «${tarea.id}»? Se descarta el trabajo de su rama, se ejecuta de nuevo sobre la base actual y consume cuota.`)) return;
+    if (!window.confirm(`¿Reejecutar esta fase? Se descarta el trabajo de su rama, se ejecuta de nuevo sobre la base actual y consume cuota.`)) return;
     ejecutarAccion(() => servicioObjetivos.reejecutarFase(objetivo.id, tarea.id), 'Fase enviada a reejecutar.');
   }
 
@@ -52,109 +85,107 @@
     ejecutarAccion(() => servicioObjetivos.ampliarAlcance(objetivo.id, tarea.id), 'Alcance ampliado a todo el proyecto.');
   }
 
-  function cancelar() {
-    confirmarCancelacionFase(objetivo.id, tarea.id, ejecutarAccion);
-  }
 </script>
 
 {#snippet formularioBase(esPrincipal: boolean)}
   <form onsubmit={(e) => { e.preventDefault(); gestion?.alConfirmarBase(objetivo.id, tarea.id, base); }}>
     <label for={idBase}>Commit base integrado (SHA de 40 caracteres)</label>
     <input id={idBase} type="text" pattern="[0-9a-fA-F]{40}" bind:value={base} disabled={ocupado || objetivo.vencido} required />
-    <button type="submit" class="b" class:primario={esPrincipal} disabled={ocupado || objetivo.vencido || !base}>
-      {accionesPrincipales.confirmarBase.texto}
-    </button>
+    {#if esPrincipal}
+      <button type="submit" class="control-vista primaria-vista" use:relleno disabled={ocupado || objetivo.vencido || !base}>
+        <EtiquetaRodante>{accionesPrincipales.confirmarBase.texto}</EtiquetaRodante>
+      </button>
+    {:else}
+      <button type="submit" class="control-vista" disabled={ocupado || objetivo.vencido || !base}>{accionesPrincipales.confirmarBase.texto}</button>
+    {/if}
   </form>
 {/snippet}
 
 <section class="decision" aria-label="Decisiones de la fase">
-  <p class="motivo">{decision.motivo}</p>
-  {#if decision.informe}
-    <p class="informe"><strong>Último informe</strong> {decision.informe}</p>
-  {/if}
-
-  {#if principal}
-    {#if decision.principal === 'confirmarBase'}
-      {@render formularioBase(true)}
+  <div class="controles">
+    {#if pideConfirmacion}
+      <p role="status">{confirmacion === 'continuar' ? 'Esta fase usará cuota de los agentes.' : 'Cancelar detendrá la fase en curso.'}</p>
+      <button type="button" class="control-vista" bind:this={volver} onkeydown={cerrarConfirmacion} onclick={() => void cerrarConfirmacion()}>Volver</button>
+      <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado} onkeydown={cerrarConfirmacion} onclick={confirmarAccion}>
+        <EtiquetaRodante>{confirmacion === 'continuar' ? 'Confirmar inicio' : 'Confirmar cancelación'}</EtiquetaRodante>
+      </button>
     {:else}
-      <button type="button" class="b primario" disabled={decision.principal !== 'actividad' && (ocupado || decision.deshabilitada)} onclick={hacerPrincipal}>
-        <Icono nombre={decision.principal === 'continuar' || decision.principal === 'recuperar' ? 'play' : decision.principal === 'actividad' ? 'reloj' : 'escudo'} />
-        {principal.texto}
+    {#if accion === 'reauditar'}
+      <ReauditarFase objetivo={objetivo.id} fase={tarea} compacto {ocupado} {alActualizar} alError={alErrorAuditoria} />
+    {:else if accion === 'reanudar'}
+      <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado}
+        title="Reanuda desde el punto de control y puede usar cuota."
+        onclick={() => ejecutarAccion(() => servicioCorridaDetenida.reanudar(objetivo.id, tarea.id))}><EtiquetaRodante>Reanudar corrida</EtiquetaRodante></button>
+    {:else if accion === 'cambios'}
+      <button type="button" class="control-vista primaria-vista" use:relleno onclick={alVerCambios}>
+        <EtiquetaRodante><Icono nombre="codigo" />Ver cambios</EtiquetaRodante>
+      </button>
+    {:else if accion === 'confirmarBase'}
+      {@render formularioBase(true)}
+    {:else if principal && !enRevision}
+      <button type="button" class="control-vista primaria-vista" use:relleno title={principal.consecuencia || undefined} bind:this={activar}
+        disabled={ocupado || decision.deshabilitada} data-comando-fase={accion === 'continuar' ? 'fase-aprobar' : undefined} onclick={hacerPrincipal}>
+        <EtiquetaRodante>
+          <Icono nombre={accion === 'continuar' || accion === 'recuperar' ? 'play' : 'escudo'} />
+          {principal.texto}
+        </EtiquetaRodante>
       </button>
     {/if}
-    {#if principal.consecuencia}<p class="consecuencia">{principal.consecuencia}</p>{/if}
-  {/if}
-
-  {#if decision.confirmarBase && decision.principal !== 'confirmarBase'}
-    {@render formularioBase(false)}
-  {/if}
-  {#if alVerCambios}
-    <button type="button" class="b" onclick={alVerCambios}><Icono nombre="ordenar" />Ver cambios</button>
-  {/if}
-  {#if decision.mas.length}
-    <details use:plegable>
-      <summary>Más acciones de la fase</summary>
-      <div class="adicionales">
-        {#each decision.mas as accion (accion)}
-          {#if accion === 'dividir'}
-            <button type="button" class="b" disabled={ocupado} onclick={() => gestion?.alAbrirDivision(objetivo.id, tarea.id, objetivo.revision_plan)}>
-              <Icono nombre="nodo" />Dividir por archivos
-            </button>
-          {:else if accion === 'revertir'}
-            <form onsubmit={(e) => { e.preventDefault(); gestion?.alPrepararReversion(objetivo.id, tarea.id, candidato); }}>
-              <label for={`${idBase}-reversion`}>Commit candidato verificado (SHA de 40 caracteres)</label>
-              <input id={`${idBase}-reversion`} type="text" pattern="[0-9a-fA-F]{40}" bind:value={candidato} disabled={ocupado} required />
-              <button type="submit" class="b" disabled={ocupado || !candidato}>Preparar reversión</button>
-              <p>Prepara un candidato para revisar antes de aplicar la reversión.</p>
-            </form>
-          {:else if accion === 'descartar'}
-            <div class="opcion">
-              <button type="button" class="b peligro" disabled={ocupado || objetivo.cancelado} onclick={() => gestion?.alDescartarTarea(objetivo.id, tarea.id)}>Descartar fase</button>
-              <p>Se conserva el historial de la fase.</p>
-            </div>
-          {:else if accion === 'cancelar'}
-            <button type="button" class="b peligro" disabled={ocupado} onclick={cancelar}>Cancelar fase</button>
-          {:else if accion === 'reejecutar'}
-            <button type="button" class="b" disabled={ocupado} onclick={reejecutar}>Reejecutar fase</button>
-          {:else if accion === 'ampliar'}
-            <button type="button" class="b" disabled={ocupado} onclick={ampliar}>Permitir todo el proyecto</button>
-          {/if}
-        {/each}
-      </div>
-    </details>
-  {/if}
+    {#if decision.confirmarBase && accion !== 'confirmarBase'}
+      {@render formularioBase(false)}
+    {/if}
+    {#if detenida && !objetivo.cancelado}
+      <button type="button" class="control-vista peligro" disabled={ocupado}
+        onclick={() => ejecutarAccion(() => servicioCorridaDetenida.cancelar(objetivo.id, tarea.id), 'Fase cancelada.')}>Cancelar corrida detenida</button>
+    {/if}
+    {#each decision.mas as secundaria (secundaria)}
+      {#if secundaria === 'dividir'}
+        <button type="button" class="control-vista" disabled={ocupado} onclick={() => gestion?.alAbrirDivision(objetivo.id, tarea.id, objetivo.revision_plan)}>
+          <Icono nombre="nodo" />Dividir por archivos
+        </button>
+      {:else if secundaria === 'revertir'}
+        <form onsubmit={(e) => { e.preventDefault(); gestion?.alPrepararReversion(objetivo.id, tarea.id, candidato); }}>
+          <label for={`${idBase}-reversion`}>Commit candidato verificado (SHA de 40 caracteres)</label>
+          <input id={`${idBase}-reversion`} type="text" pattern="[0-9a-fA-F]{40}" bind:value={candidato} disabled={ocupado} required />
+          <button type="submit" class="control-vista" disabled={ocupado || !candidato}>Preparar reversión</button>
+        </form>
+      {:else if secundaria === 'descartar' && !detenida}
+        <button type="button" class="control-vista peligro" disabled={ocupado || objetivo.cancelado}
+          data-comando-fase="fase-descartar" onclick={() => gestion?.alDescartarTarea(objetivo.id, tarea.id)}>Descartar fase</button>
+      {:else if secundaria === 'cancelar'}
+        <button type="button" class="control-vista peligro" disabled={ocupado} bind:this={cancelar} onclick={() => void pedir('cancelar')}>Cancelar fase</button>
+      {:else if secundaria === 'reejecutar'}
+        <button type="button" class="control-vista" disabled={ocupado} onclick={reejecutar}>Reejecutar fase</button>
+      {:else if secundaria === 'ampliar'}
+        <button type="button" class="control-vista" disabled={ocupado} onclick={ampliar}>Permitir todo el proyecto</button>
+      {/if}
+    {/each}
+    {/if}
+  </div>
   {#if resultado}
-    <p in:suave class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>{resultado.texto}</p>
-  {/if}
-  {#if decision.porIntegrar && vistaVeredicto}
-    {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>
-    {:then vista}
-      <vista.default objetivo={objetivo.id} tarea={tarea.id} {ocupado} {ejecutarAccion}
-        cerrar={() => { vistaVeredicto = null; alCerrarRevision(); }} />
-    {:catch}<p role="alert">No se pudo abrir la revisión. Pulsa «Revisar integración» para reintentar.</p>{/await}
+    <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>
+      {#if resultado.confirmacion}{#key resultado.confirmacion}<Confirmacion marca={resultado.confirmacion} />{/key}{/if}
+      {resultado.error ? 'No se pudo completar la acción. Consulta Evidencia para ver el detalle.' : resultado.texto}
+    </p>
   {/if}
 </section>
 
 <style>
-  .decision { display:grid; justify-items:start; gap:8px; padding:12px 0; min-width:0; overflow-wrap:anywhere; }
-  .decision > *, form, .opcion { max-width:100%; min-width:0; }
+  .decision { display:grid; gap:8px; min-width:0; overflow-wrap:anywhere; }
+  .decision:has(.controles:empty):not(:has(.resultado)) { display:none; }
+  .controles { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .controles:empty { display:none; }
   p { margin:0; }
-  .motivo { font-weight:600; font-size:var(--f-base); }
-  .informe, .consecuencia, .adicionales p { color:var(--txt2); }
-  .b { max-width:100%; white-space:normal; text-align:start; padding-block:6px; }
-  details { width:100%; border-top:1px solid var(--linea); }
-  summary { width:fit-content; max-width:100%; padding:8px 0; cursor:pointer; }
-  summary:focus-visible, input:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
-  .adicionales { display:flex; flex-wrap:wrap; align-items:start; gap:12px; padding-bottom:8px; }
-  .opcion { display:grid; justify-items:start; gap:4px; }
+  .control-vista { white-space:normal; text-align:start; }
+  .peligro { color:var(--rojo); }
+  input:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   form { display:grid; grid-template-columns:minmax(0, 22rem) auto; align-items:end; gap:6px 8px; }
-  form label, form p { grid-column:1/-1; }
+  form label { grid-column:1/-1; }
   input { min-width:0; width:100%; min-height:var(--h-control-g); padding:6px 8px; background:var(--campo); color:var(--txt); border:1px solid var(--linea2); border-radius:var(--r-control); font-family:var(--mono); }
   .resultado { padding:8px 12px; border-radius:var(--r-control); background:var(--okf); color:var(--ok); }
   .resultado.error { background:var(--rojof); color:var(--rojo); }
   @container ventana (max-width:520px) {
-    .decision > .primario, form { width:100%; }
+    form { width:100%; }
     form { grid-template-columns:minmax(0,1fr); }
-    .adicionales { display:grid; justify-items:start; }
   }
 </style>

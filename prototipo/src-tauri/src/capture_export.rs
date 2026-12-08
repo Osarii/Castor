@@ -7,6 +7,7 @@ pub fn write_png(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MAX_PNG_BYTES || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err("Captura PNG inválida o mayor de 36 MiB".into());
     }
+    crate::paquete_app::fuera_de_paquete(path)?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)

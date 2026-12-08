@@ -135,6 +135,24 @@ fn ui_tecla_normaliza_alias_y_rechaza_combinaciones_invalidas() {
     }
 }
 
+#[test]
+fn mcp_compila_el_plan_revisado_y_rechaza_el_atajo_de_una_tarea() {
+    let mut entrada = solicitud_repo(Path::new("/tmp"));
+    assert!(compilar_plan_creacion(entrada.clone()).is_err());
+    entrada["plan_confirmado"] = json!(true);
+    entrada["pedido_aceptado"] = json!("Añadir estado en la API existente");
+    entrada["fases"] = json!([{
+        "id":"api", "titulo":"API", "area":"backend", "detalle":"Estado",
+        "objetivo":"Exponer el estado", "archivos":["src/a.rs"], "pasos":["Añadir ruta"],
+        "criterios":["Devuelve 200"], "pruebas":["Comprobar respuesta"], "endpoints":["/api/salud"]
+    }]);
+    assert!(compilar_plan_creacion(entrada.clone()).unwrap_err().contains("justificación"));
+    entrada["fases"][0]["motivo_fase_unica"] = json!("Cambio de una línea en una ruta existente");
+    let plan = compilar_plan_creacion(entrada).unwrap();
+    assert_eq!(plan["tareas"][0]["id"], "fase-1");
+    assert_eq!(plan["tareas"][0]["variantes"][0]["manifiesto"]["datos_proyecto"]["plan_fase"]["area"], "backend");
+}
+
 fn solicitud_repo(repo: &Path) -> Value {
     let manifiesto = ManifiestoMision { turno: Default::default(),
         schema: MISSION_SCHEMA.into(),

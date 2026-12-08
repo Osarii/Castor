@@ -31,7 +31,7 @@
   sondearVisible(() => { now = new Date(); }, 30_000);
   const recent = $derived([...new Set(history)].slice(-6).reverse());
   const format = (value: number | undefined) =>
-    value === undefined ? "—" : value.toLocaleString("es");
+    value === undefined ? "—" : value.toLocaleString("es-CR");
   function label(raw: string) {
     try {
       const u = new URL(raw);
@@ -53,8 +53,8 @@
   <div class="center">
     <h2>Un espacio para explorar.<br /><em>Y construir.</em></h2>
     <div class="clock">
-      <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>
-      <span>{new Intl.DateTimeFormat("es", {weekday: "long", day: "numeric", month: "long"}).format(now)}</span>
+      <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es-CR", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>
+      <span>{new Intl.DateTimeFormat("es-CR", {weekday: "long", day: "numeric", month: "long"}).format(now)}</span>
     </div>
     <form onsubmit={(event) => {
       event.preventDefault();
@@ -106,7 +106,7 @@
   time { font-size: 1.6875rem; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
   .clock > span { font-size: 0.6875rem; color: var(--txt3); }
   form { display: flex; align-items: center; gap: 12px; padding: 8px 9px 8px 18px; border: 1px solid var(--linea2); border-radius: var(--r-boton); background: var(--campo); box-shadow: none; }
-  form:focus-within { outline: 2px solid var(--pri-t); outline-offset: 3px; }
+  form:has(input:focus-visible) { outline: 2px solid var(--focus-line); outline-offset: 3px; }
   form :global(.ic) { color: var(--txt2); flex-shrink: 0; }
   input { min-width: 0; width: 100%; background: transparent !important; border: 0 !important; padding: 10px 0 !important; outline: 0; font: inherit; font-size: 0.75rem; }
   form button { display: grid; place-items: center; border: 0 !important; border-radius: 12px !important; background: var(--txt) !important; padding: 10px !important; }
@@ -117,7 +117,7 @@
   .shortcuts button { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 80px; padding: 6px !important; border: 0 !important; background: transparent !important; }
   .shortcuts button > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--panel); border: 1px solid var(--linea); }
   .shortcuts small { max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.625rem; color: var(--txt2); }
-  button:focus-visible { outline: 2px solid var(--pri-t); outline-offset: 3px; }
+  button:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 3px; }
   button:disabled { opacity: .45; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--linea2); padding: 22px 0; gap: 24px; }
   .stats strong { display: block; font-size: 1.5625rem; font-weight: 450; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }

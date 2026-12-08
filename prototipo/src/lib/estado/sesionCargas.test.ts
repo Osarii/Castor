@@ -44,12 +44,12 @@ test('salir de A, entrar con B y volver a A descarta datos y errores de las carg
 
 test('la cadena inicial de App no carga tareas ni cambia navegación después de salir', async () => {
   const fuente = (await Bun.file(new URL('../../App.svelte', import.meta.url)).text()).replace(/\r\n?/g, '\n');
-  const inicio = fuente.indexOf('  $effect(() => {\n    const usuario');
+  const inicio = fuente.indexOf('  $effect(() => {\n    if (rapido) return;');
   const efecto = fuente.slice(inicio, fuente.indexOf('  // La primera vez', inicio));
   const carga = diferida<boolean>();
   let detener!: () => void, tareas = 0;
   const deps = { $effect: (f: () => () => void) => { detener = f(); }, untrack: (f: () => void) => f(), authFde,
-    detenerRealtimeAvisos: () => {}, trabajos, avisos, dispositivos, cargarProyectos: () => carga.promesa,
+    rapido: false, auxiliar: false, etiqueta: 'main', detenerRealtimeAvisos: () => {}, trabajos, avisos, dispositivos, cargarProyectos: () => carga.promesa,
     cargarReuniones: async () => {}, cargarTareas: async () => { tareas++; },
     nav: { seccion: 'proyectos', proyecto: null }, tareasVisibles: () => [], irProyecto: () => { throw Error('No debe navegar'); } };
   authFde.usuario = usuario('A');

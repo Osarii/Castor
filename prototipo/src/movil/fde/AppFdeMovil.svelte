@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import CuentaCorreoMovil from '../componentes/CuentaCorreoMovil.svelte';
   import { onDestroy, onMount } from 'svelte';
   import {
@@ -121,7 +120,7 @@
   />
 
   {#if fde.error}
-    <p transition:suave|global class="err-fde" role="alert">{fde.error}</p>
+    <p class="err-fde" role="alert">{fde.error}</p>
   {/if}
 
   <div class="vistas-moviles">

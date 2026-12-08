@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { focoDialogo } from './focoDialogo';
   import Icono from '$lib/ui/Icono.svelte';
   import { ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type EstadoReporte, type TipoReporte } from '$lib/servicios/escucha';
@@ -15,7 +14,7 @@
   } = $props();
 </script>
 
-  <div class="modal-fondo" transition:suave|global role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-seguimiento" use:focoDialogo={alCerrar}>
+  <div class="modal-fondo" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="titulo-seguimiento" use:focoDialogo={alCerrar}>
     <div class="modal-caja">
       <div class="modal-cab">
         <h3 id="titulo-seguimiento">Consultar seguimiento con clave privada</h3>
@@ -58,7 +57,7 @@
             <div class="seg-item"><b>Título:</b> {segResultado.title}</div>
             <div class="seg-item"><b>Tipo:</b> {ETIQUETAS_TIPO[segResultado.kind]}</div>
             <div class="seg-item"><b>Estado:</b> <span class="badge-estado {segResultado.status}">{ETIQUETAS_ESTADO[segResultado.status]}</span></div>
-            <div class="seg-item"><b>Última actualización:</b> {new Date(segResultado.actualizado).toLocaleString('es')}</div>
+            <div class="seg-item"><b>Última actualización:</b> {new Date(segResultado.actualizado).toLocaleString('es-CR')}</div>
 
             {#if segResultado.history.length > 0}
               <h5 class="mono">Historial público</h5>
@@ -66,7 +65,7 @@
                 {#each segResultado.history as h, i (i)}
                   <li>
                     <b>{ETIQUETAS_ESTADO[h.status] || h.status}</b>
-                    <span class="mono">{new Date(h.at).toLocaleDateString('es')}</span>
+                    <span class="mono">{new Date(h.at).toLocaleDateString('es-CR')}</span>
                   </li>
                 {/each}
               </ul>

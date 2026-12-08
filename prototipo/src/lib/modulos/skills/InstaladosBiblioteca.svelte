@@ -1,12 +1,21 @@
 <script lang="ts">
+  import { menuEntidad } from '$lib/shell/menuEntidad';
+  import { contarValoresDistintos } from '$lib/ui/pagina/metricasHerramientasModelo';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import AvisoCopiaBiblioteca from './AvisoCopiaBiblioteca.svelte';
+  import MenuBiblioteca from './MenuBiblioteca.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import { untrack } from 'svelte';
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import DetalleInstaladoPanel from './DetalleInstalado.svelte';
   import UsoAgentesBiblioteca from './UsoAgentesBiblioteca.svelte';
   import {
-    formatearBytes,
-    formatearFechaUnix,
+    formatearBytes, formatearFechaUnix,
     insigniaSeguridad,
     nombreTipoSingular,
     textoAutor,
@@ -24,7 +33,6 @@
     type RespuestaInstalados,
   } from './instalacionModelo';
   import { servicioInstalacion } from './instalacionServicio';
-
   let {
     proyecto,
     respuesta,
@@ -35,6 +43,7 @@
     alRecargar,
     alSolicitarActualizacion,
     alQuitarElemento,
+    desinstalando, alDesinstalar,
     alIrACatalogo,
     alLimpiarFoco,
   }: {
@@ -46,13 +55,16 @@
     focoId?: string | null;
     alRecargar: () => void;
     alSolicitarActualizacion: (id: string) => void;
+    desinstalando: boolean; alDesinstalar: (id: string) => void;
     alQuitarElemento: (id: string) => Promise<void>;
     alIrACatalogo: () => void;
     alLimpiarFoco: () => void;
   } = $props();
-
   let tipo = $state<FiltroTipoInstalado>('todos');
   let texto = $state('');
+  let filaOrigen = $state<HTMLButtonElement>();
+  let listaElementos = $state<HTMLElement>();
+  let teclado = $state(true);
   let seleccionId = $state<string | null>(null);
   let detalle = $state<DetalleInstalado | null>(null);
   let cargandoDetalle = $state(false);
@@ -61,8 +73,14 @@
   let quitandoId = $state<string | null>(null);
   let errorAccion = $state('');
   let turnoDetalle = 0;
-
-  async function abrirDetalle(id: string) {
+  async function abrirDetalle(id: string, evento?: MouseEvent) {
+    if (evento?.currentTarget instanceof HTMLButtonElement) {
+      filaOrigen = evento.currentTarget.closest('li')?.querySelector<HTMLButtonElement>('.item-principal') ?? evento.currentTarget;
+      teclado = evento.detail === 0;
+    } else {
+      teclado = true;
+    }
+    if (seleccionId !== id) detalle = null;
     if (!proyecto) return;
     seleccionId = id;
     const actual = ++turnoDetalle;
@@ -80,15 +98,17 @@
       if (actual === turnoDetalle) cargandoDetalle = false;
     }
   }
-
   function cerrarDetalle() {
     ++turnoDetalle;
     seleccionId = null;
     detalle = null;
     errorDetalle = '';
     cargandoDetalle = false;
+    if (listaElementos?.closest('.cuerpo')?.contains(document.activeElement)) {
+      (filaOrigen?.isConnected ? filaOrigen : listaElementos?.querySelector<HTMLButtonElement>('button.item-principal'))?.focus();
+    }
+    filaOrigen = undefined;
   }
-
   async function confirmarQuitar(id: string) {
     if (quitandoId) return;
     quitandoId = id;
@@ -103,9 +123,7 @@
       quitandoId = null;
     }
   }
-
   let ultimoProyectoId: string | null = null;
-
   $effect(() => {
     const proyId = proyecto?.id ?? null;
     const elementosActuales = respuesta?.elementos ?? null;
@@ -122,7 +140,6 @@
       }
     });
   });
-
   $effect(() => {
     const id = focoId;
     const proyId = proyecto?.id;
@@ -133,7 +150,6 @@
       }
     });
   });
-
   const filtrados = $derived.by(() => {
     const lista = respuesta?.elementos ?? [];
     const palabras = texto.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
@@ -144,44 +160,42 @@
       return palabras.every(p => bolsa.includes(p));
     });
   });
-
   const firmaInstalados = $derived(
     (respuesta?.elementos ?? []).map(el => `${el.id}:${el.sha256Total}`).join('|'),
   );
 </script>
-
-<section class="instalados" aria-label="Mis instalados por proyecto" in:suave={{ soloOpacidad: true }}>
+<PaginaHerramienta cabeceraLocal titulo="Instaladas" ocupado={cargando}>
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Instaladas" valor={respuesta?.total} />
+      <TarjetaMetrica etiqueta="Tipos instalados" valor={respuesta ? contarValoresDistintos(respuesta.elementos.map(e => e.tipo)) : null} />
+      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? filtrados.length : null} />
+    {/snippet}
+<section class="instalados" aria-label="Mis instalados por proyecto">
   {#if !proyecto}
-    <div class="vacio tarjeta" in:suave>
-      <div class="circ"><Icono nombre="maletin" /></div>
-      <strong>Selecciona o crea un proyecto</strong>
-      <p>
-        Las instalaciones de skills, agentes y comandos se guardan por proyecto.
-        {NOTA_ALMACENAMIENTO_QUIMERA}
-      </p>
-      <button type="button" class="b chico primario" onclick={alIrACatalogo}>
-        Explorar catálogo
-      </button>
-    </div>
+    <Tarjeta><EstadoVacio icono="maletin" titulo="Selecciona o crea un proyecto"
+      detalle="Las instalaciones se guardan por proyecto.">
+      <button class="control-vista" onclick={alIrACatalogo}>Explorar catálogo</button>
+    </EstadoVacio></Tarjeta>
   {:else}
     <div class="resumen-cabecera tarjeta">
       <div class="meta">
         <p>
           Instalados en <strong>{proyecto.nombre}</strong>
           {#if respuesta}
-            · <span class="mono">{respuesta.ubicacion}</span>
+            · {respuesta.total} elementos
           {/if}
         </p>
-        <p class="nota">{NOTA_ALMACENAMIENTO_QUIMERA}</p>
       </div>
       <button type="button" class="b chico" disabled={cargando} onclick={alRecargar}>
         <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
         Actualizar lista
       </button>
     </div>
-
+    <ComoFunciona>
+      <p>{NOTA_ALMACENAMIENTO_QUIMERA}</p>
+      {#if respuesta}<p class="mono">{respuesta.ubicacion}</p>{/if}
+    </ComoFunciona>
     <UsoAgentesBiblioteca proyectoId={proyecto.id} {firmaInstalados} />
-
     <div class="barra-filtros">
       <nav class="tipos" aria-label="Filtrar instalados por tipo">
         <button type="button" class="b chico" aria-pressed={tipo === 'todos'} onclick={() => { tipo = 'todos'; }}>
@@ -195,7 +209,6 @@
           </button>
         {/each}
       </nav>
-
       <div class="campo buscador">
         <label for="busqueda-instalados">Buscar en instalados</label>
         <div class="entrada">
@@ -215,9 +228,8 @@
         </div>
       </div>
     </div>
-
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>No se pudo leer «Mis instalados»</strong>
@@ -226,9 +238,8 @@
         <button type="button" class="b chico" onclick={alRecargar}>Reintentar</button>
       </div>
     {/if}
-
     {#if errorAccion}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx">
           <strong>Error en la acción</strong>
@@ -237,51 +248,43 @@
         <button type="button" class="b chico fantasma" onclick={() => { errorAccion = ''; }}>Cerrar</button>
       </div>
     {/if}
-
     {#if cargando && !respuesta}
       <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando elementos instalados">
         <i></i><i></i><i></i>
       </div>
     {:else if respuesta && respuesta.elementos.length === 0}
-      <div class="vacio tarjeta" in:suave>
-        <div class="circ"><Icono nombre="descargar" /></div>
-        <strong>Sin elementos instalados en {proyecto.nombre}</strong>
-        <p>
-          Instala skills, agentes o comandos desde el catálogo revisando antes todos sus archivos,
-          licencia y huella SHA-256.
-        </p>
-        <button type="button" class="b chico primario" onclick={alIrACatalogo}>
-          Ir al catálogo
-        </button>
-      </div>
+      <Tarjeta><EstadoVacio icono="descargar" titulo={`Sin elementos instalados en ${proyecto.nombre}`}
+        detalle="Consulta el catálogo para revisar los archivos y las condiciones de instalación.">
+        <button class="control-vista" onclick={alIrACatalogo}>Ir al catálogo</button>
+      </EstadoVacio></Tarjeta>
     {:else if respuesta}
-      <div class="cuerpo" class:con-detalle={seleccionId !== null}>
+      <div class="cuerpo" class:con-detalle={seleccionId !== null} class:inspector-fijo={filtrados.length > 0}>
         <div class="columna-lista">
           {#if filtrados.length === 0}
-            <div class="vacio tarjeta" in:suave>
-              <div class="circ"><Icono nombre="buscar" /></div>
-              <strong>Sin coincidencias en instalados</strong>
-              <p>Cambia el filtro de tipo o limpia el texto de búsqueda.</p>
-              <button type="button" class="b chico" onclick={() => { tipo = 'todos'; texto = ''; }}>
-                Limpiar filtros
-              </button>
-            </div>
+            <Tarjeta><EstadoVacio icono="buscar" titulo="Sin coincidencias"
+              detalle="Cambia el tipo o el texto de búsqueda.">
+              <button class="control-vista" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</button>
+            </EstadoVacio></Tarjeta>
           {:else}
-            <ul class="lista">
+            <Tarjeta titulo="Inventario">
+            <ul class="lista-inventario" bind:this={listaElementos} use:navegarFilas={'button.item-principal'}>
               {#each filtrados as el (el.id)}
-                {@const seg = insigniaSeguridad(el.skillspector)}
+                {@const copia = respuesta?.revisiones?.find(copia => copia.id === el.id)}
+                {@const seg = insigniaSeguridad(copia ? copia.revision : el.skillspector)}
                 {@const preparandoEste = preparandoId === el.id}
                 {@const quitandoEste = quitandoId === el.id}
-                <li class="tarjeta tarjeta-interactiva item-instalado" class:activo={seleccionId === el.id}>
+                <li class="tarjeta-interactiva" class:activo={seleccionId === el.id}>
                   <button
                     type="button"
                     class="item-principal"
                     aria-current={seleccionId === el.id ? 'true' : undefined}
-                    onclick={() => abrirDetalle(el.id)}
+                    onclick={(e) => abrirDetalle(el.id, e)}
+                    oncontextmenu={e => void menuEntidad(e, { tipo: 'skill', abrir: () => void abrirDetalle(el.id), ruta: respuesta?.ubicacion })}
                   >
                     <div class="item-top">
                       <div class="item-titulo">
                         <strong>{el.name}</strong>
+                        <span class="pil trabajando">Instalado</span>
                         <span class="pil hecha">{nombreTipoSingular(el.tipo)}</span>
                         <span class="pil hecha">{el.category}</span>
                       </div>
@@ -297,24 +300,23 @@
                       <span>Actualizado: {formatearFechaUnix(el.actualizadoEn)}</span>
                     </div>
                   </button>
-
-                  <div class="item-acciones">
-                    <button type="button" class="b chico" onclick={() => abrirDetalle(el.id)}>
+                  {#if copia}<AvisoCopiaBiblioteca {copia} {desinstalando} alDesinstalar={() => alDesinstalar(el.id)} />{/if}
+                  <MenuBiblioteca nombre={el.name}>
+                    <button type="button" class="b chico" data-cierra-popover onclick={(e) => abrirDetalle(el.id, e)}>
                       <Icono nombre="ojo" />
                       Ver archivos
                     </button>
                     <button
                       type="button"
                       class="b chico"
-                      disabled={preparandoId !== null || quitandoId !== null}
+                      disabled={preparandoId !== null || quitandoId !== null || copia?.bloqueada}
                       onclick={() => alSolicitarActualizacion(el.id)}
                     >
                       <Icono nombre="girando" clase={preparandoEste ? 'gira' : ''} />
                       {preparandoEste ? 'Comprobando…' : 'Actualizar'}
                     </button>
-
-                    {#if confirmarQuitarId === el.id}
-                      <span class="grupo-confirmar" in:suave>
+                    {#if !copia?.bloqueada && confirmarQuitarId === el.id}
+                      <span class="grupo-confirmar">
                         <button
                           type="button"
                           class="b chico peligro"
@@ -332,7 +334,7 @@
                           Cancelar
                         </button>
                       </span>
-                    {:else}
+                    {:else if !copia?.bloqueada}
                       <button
                         type="button"
                         class="b chico peligro"
@@ -343,31 +345,37 @@
                         Quitar
                       </button>
                     {/if}
-                  </div>
+                  </MenuBiblioteca>
                 </li>
               {/each}
             </ul>
+            </Tarjeta>
           {/if}
         </div>
-
         {#if seleccionId !== null}
-          <DetalleInstaladoPanel
-            {detalle}
-            cargando={cargandoDetalle}
-            error={errorDetalle}
-            preparandoActualizacion={preparandoId === seleccionId}
-            quitando={quitandoId === seleccionId}
-            alCerrar={cerrarDetalle}
-            alReintentar={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
-            alActualizar={alSolicitarActualizacion}
-            alQuitar={confirmarQuitar}
-          />
+          {#key seleccionId}
+          <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
+            <DetalleInstaladoPanel
+                {detalle}
+                cargando={cargandoDetalle}
+                error={errorDetalle}
+                preparandoActualizacion={preparandoId === seleccionId}
+                quitando={quitandoId === seleccionId}
+                alCerrar={cerrarDetalle}
+                alReintentar={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
+                alActualizar={alSolicitarActualizacion}
+                alQuitar={confirmarQuitar}
+              />
+          </InspectorBiblioteca>
+        {/key}
+        {:else if filtrados.length}
+          <p class="inspector-vacio estado-escritorio">Selecciona un elemento para ver su ficha.</p>
         {/if}
       </div>
     {/if}
   {/if}
 </section>
-
+</PaginaHerramienta>
 <style>
   .instalados { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
   p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
@@ -377,8 +385,6 @@
   .tipos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .buscador { flex: 1 1 14rem; max-width: 24rem; }
   .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  .lista { display: grid; gap: 0.55rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
-  .item-instalado { display: grid; gap: 0.6rem; padding: 0.85rem 1rem; }
   .item-principal { display: grid; gap: 0.45rem; text-align: left; width: 100%; color: var(--txt); border-radius: var(--r-sm); }
   .item-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
   .item-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
@@ -386,9 +392,7 @@
   .desc { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
   .item-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; font-size: var(--f-sec); color: var(--txt3); }
   .item-meta strong { color: var(--txt2); font-weight: 600; }
-  .item-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding-top: 0.5rem; border-top: 1px solid color-mix(in srgb, var(--linea) 70%, transparent); }
   @container biblioteca (max-width: 520px) {
     .buscador { max-width: none; width: 100%; }
-    .item-instalado { padding: 0.75rem 0.85rem; }
   }
 </style>

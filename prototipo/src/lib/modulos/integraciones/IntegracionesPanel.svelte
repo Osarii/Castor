@@ -1,5 +1,9 @@
 <script lang="ts">
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { onMount } from 'svelte';
+  import FilaAjuste from '$lib/modulos/ajustes/FilaAjuste.svelte';
   import BotonNuevo from '$lib/ui/botones/BotonNuevo.svelte';
   import CentroNotificaciones from '$lib/ui/notificaciones/CentroNotificaciones.svelte';
   import TrelloPanel from './trello/TrelloPanel.svelte';
@@ -13,6 +17,7 @@
   let estados = $state<EstadoIntegracion[]>([]);
   let activo = $state<Proveedor>('gmail');
   let cargando = $state(false), error = $state('');
+  const proveedores = [{ id: 'trello', nombre: 'Trello' }, { id: 'gmail', nombre: 'Gmail' }, { id: 'spotify', nombre: 'Spotify' }] as const;
   const conectado = (proveedor: Proveedor) => estados.find(e => e.proveedor === proveedor)?.conectado ?? false;
   onMount(() => void actualizar());
 
@@ -31,41 +36,41 @@
   }
 </script>
 
-<section class="integraciones" aria-label="Conexiones para construir con Quimera">
-  <header>
-    <div><p class="kicker">CONEXIONES</p><h2>Conecta tus herramientas</h2>
-      <p>Vincula servicios que Quimera ya puede usar. Verás qué permisos y acciones ofrece cada conexión antes de autorizarla.</p>
-    </div>
-    <BotonNuevo onclick={actualizar} disabled={cargando}>Actualizar</BotonNuevo>
-  </header>
-  <div class="proveedores" role="group" aria-label="Elige un servicio">
-    {#each [
-      { id: 'gmail', nombre: 'Gmail', letra: 'G', ayuda: 'Consulta y redacta correos' },
-      { id: 'trello', nombre: 'Trello', letra: 'T', ayuda: 'Organiza tableros y tarjetas' },
-      { id: 'spotify', nombre: 'Spotify', letra: 'S', ayuda: 'Busca y controla música' },
-    ] as item}
-      <button class="servicio" type="button" aria-pressed={activo === item.id} onclick={() => activo = item.id as Proveedor}>
-        <span class="marca" aria-hidden="true">{item.letra}</span>
-        <span class="datos"><span class="nombre">{item.nombre}</span><span class="ayuda">{item.ayuda}</span></span>
-        <span class="estado" class:conectado={conectado(item.id as Proveedor)}>
-          <i></i>{conectado(item.id as Proveedor) ? 'Conectado' : 'Conectar'}
-        </span>
-      </button>
+<div class="integraciones" aria-busy={cargando}>
+  <div class="metricas-integraciones">
+    {#each proveedores as { id, nombre } (id)}
+      <TarjetaMetrica etiqueta={nombre} valor={estados.some(estado => estado.proveedor === id) ? (conectado(id) ? 'Conectado' : 'Sin conectar') : null} />
     {/each}
   </div>
-  {#if cargando && !estados.length}<p role="status">Consultando conexiones…</p>{/if}
-  {#if !enTauri}<p class="nota">Las conexiones están disponibles en la aplicación de escritorio de Quimera.</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
-  <div class="detalle">
-  {#if activo === 'trello'}<TrelloPanel conectado={conectado('trello')} onCambio={actualizar} />
-  {:else if activo === 'gmail'}<GmailPanel conectado={conectado('gmail')} onCambio={actualizar} />
-  {:else}<SpotifyPanel conectado={conectado('spotify')} onCambio={actualizar} />{/if}
-  {#if conectado(activo)}<BotonNuevo variante="peligro" onclick={() => void desconectar(activo)} disabled={cargando}>Desconectar {activo}</BotonNuevo>{/if}
-  </div>
+  <Tarjeta titulo="Servicios externos">
+    <FilaAjuste titulo="Servicio de integración">
+      {#snippet control(id)}
+        <select {id} class="control-vista" bind:value={activo}>
+          {#each proveedores as proveedor (proveedor.id)}
+            <option value={proveedor.id}>{proveedor.nombre}{conectado(proveedor.id) ? ' · Conectado' : ''}</option>
+          {/each}
+        </select>
+      {/snippet}
+    </FilaAjuste>
+    <FilaAjuste titulo="Estado de las conexiones">
+      {#snippet control(id)}<button {id} type="button" class="control-vista" onclick={actualizar} disabled={cargando}>Actualizar estado</button>{/snippet}
+    </FilaAjuste>
+    {#if cargando && !estados.length}<p role="status">Cargando estado de las integraciones…</p>{/if}
+    {#if error}<p role="alert">{error}</p>{/if}
+  </Tarjeta>
+  <Tarjeta titulo={proveedores.find(proveedor => proveedor.id === activo)?.nombre}>
+    {#if activo === 'trello'}<TrelloPanel conectado={conectado('trello')} onCambio={actualizar} />
+    {:else if activo === 'gmail'}<GmailPanel conectado={conectado('gmail')} onCambio={actualizar} />
+    {:else}<SpotifyPanel conectado={conectado('spotify')} onCambio={actualizar} />{/if}
+    {#if conectado(activo)}<BotonNuevo variante="peligro" onclick={() => void desconectar(activo)} disabled={cargando}>Desconectar {activo}</BotonNuevo>{/if}
+  </Tarjeta>
+  <ComoFunciona><p>Las credenciales se conservan en el llavero del sistema. Las operaciones que modifican datos piden confirmación.</p></ComoFunciona>
   <CentroNotificaciones />
-</section>
+</div>
 
 <style>
-  .integraciones{position:relative;display:grid;gap:14px;max-width:920px}.integraciones header{display:flex;align-items:start;justify-content:space-between;gap:16px}.integraciones header>div{display:grid;gap:5px;max-width:650px}.integraciones h2,.integraciones p{margin:0}.integraciones h2{font-size:1.2rem;letter-spacing:-.02em}.integraciones header p:not(.kicker){color:var(--txt2);font-size:var(--f-sec);line-height:1.5}.kicker{color:var(--pri-t);font-size:.7rem;font-weight:700;letter-spacing:.12em}.proveedores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:9px}.servicio{display:grid;grid-template-columns:38px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;gap:0 11px;min-height:76px;padding:11px;text-align:left;border:1px solid var(--linea);border-radius:12px;background:var(--panel);color:var(--txt);transition:border-color .15s,background .15s}.servicio:hover{border-color:var(--linea2);background:var(--panel-2)}.servicio[aria-pressed='true']{border-color:color-mix(in srgb,var(--pri) 55%,var(--linea));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pri) 25%,transparent)}.servicio:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}.marca{grid-row:1/3;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--panel-2);font-size:1rem;font-weight:750}.datos{display:grid;gap:2px;min-width:0}.nombre{font-weight:650}.ayuda{color:var(--txt2);font-size:.76rem}.estado{grid-column:2;display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--txt3);font-size:.7rem}.estado i{width:7px;height:7px;border-radius:50%;background:var(--txt3)}.estado.conectado{color:var(--ok)}.estado.conectado i{background:var(--ok)}.detalle{display:grid;gap:12px;min-width:0;padding:14px;border:1px solid var(--linea);border-radius:12px;background:var(--panel)}.nota{margin:0;color:var(--txt2);font-size:var(--f-sec)}
-  @media(max-width:520px){.integraciones header{display:grid}.integraciones header>button{justify-self:start}.detalle{padding:10px}}
+  .integraciones { position:relative; display:grid; gap:14px; }
+  .metricas-integraciones { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%, 155px),1fr)); }
+  p { margin:0; font-size:var(--f-sec); }
+  [role="alert"] { color:var(--rojo); }
 </style>

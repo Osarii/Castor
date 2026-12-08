@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import type { EstadoTrabajoDb } from '../datos/tipos';
   import {
@@ -61,7 +60,7 @@
   }
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="mi-trabajo">
+<div class="mi-trabajo">
   {#if empresario.trabajos.length === 0}
     <section class="movil-card vacio">
       <span class="mono">Mi trabajo</span>

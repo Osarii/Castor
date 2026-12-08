@@ -69,7 +69,9 @@ fn estado_agente_con_bin(
     predeterminada: bool,
 ) -> EstadoCuenta {
     let (id, nombre) = bin_agente(proveedor);
-    let categoria = match proveedor {
+    let categoria = if bin.is_some() && crate::api_keys::usa_api(id) {
+        proveedores::SESION_ACTIVA
+    } else { match proveedor {
         Proveedor::Codex => proveedores::sesion_codex_en(bin, ruta),
         Proveedor::Claude => proveedores::sesion_con_entorno(
             id,
@@ -77,7 +79,7 @@ fn estado_agente_con_bin(
             Some(&entorno_comprobacion(proveedor, ruta, predeterminada)),
         ),
         Proveedor::Agy => proveedores::sesion_agy(bin),
-    };
+    }};
     let (sesion_iniciada, detalle) = match categoria {
         proveedores::SESION_ACTIVA => (true, "Sesión iniciada".into()),
         proveedores::SIN_SESION => (false, "Sin sesión iniciada".into()),
@@ -264,6 +266,36 @@ pub async fn cuentas_agente_iniciar_sesion(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+pub async fn gemini_iniciar_sesion() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut comando = comando_gemini()?;
+        let mut proceso = comando.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .spawn().map_err(|_| "No se pudo abrir la terminal de Gemini CLI.")?;
+        std::thread::spawn(move || { let _ = proceso.wait(); });
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn comando_gemini() -> Result<Command, String> {
+    let bin = proveedores::resolver_binario("gemini", None).ok_or("Gemini CLI no está instalado.")?;
+    #[cfg(target_os = "macos")]
+    return Ok(terminal_macos(&citar_shell(&bin.to_string_lossy())));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = Command::new("cmd");
+        cmd.raw_arg(argumentos_terminal_windows(&bin, "")?);
+        Ok(cmd)
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn comando_gemini() -> Result<Command, String> {
+    Err("Abre una terminal y ejecuta gemini para iniciar sesión.".into())
+}
+
 #[cfg(target_os = "macos")]
 fn comando_terminal_agente(
     proveedor: Proveedor,
@@ -288,13 +320,18 @@ fn comando_terminal_agente(
             citar_shell(&bin.to_string_lossy())
         )
     };
+    Ok(terminal_macos(&shell))
+}
+
+#[cfg(target_os = "macos")]
+fn terminal_macos(shell: &str) -> Command {
     let script = format!(
         "tell application \"Terminal\"\nactivate\ndo script {}\nend tell",
-        citar_applescript(&shell)
+        citar_applescript(shell)
     );
     let mut cmd = Command::new("/usr/bin/osascript");
     cmd.args(["-e", &script]);
-    Ok(cmd)
+    cmd
 }
 
 #[cfg(windows)]

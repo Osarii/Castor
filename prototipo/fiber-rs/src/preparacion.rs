@@ -5,6 +5,9 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use crate::{isolation::{Aislamiento, ModoAislamiento, SolicitudAislada}, safe_git::es_sha_git};
 
+mod dependencias;
+pub use dependencias::{aprobar_dependencias, estado_dependencias};
+
 const ARCHIVO: &str = "preparacion-aprobaciones.json";
 /// Serializa leer-modificar-escribir: una revocación no puede perderse por una aprobación simultánea.
 static ESCRITURA: Mutex<()> = Mutex::new(());
@@ -108,7 +111,7 @@ pub fn estado(repo: &Path, commit: &str, data: Option<&Path>) -> Result<Estado, 
 
 pub fn plan_aprobado(repo: &Path, commit: &str, data: Option<&Path>) -> Result<Option<Plan>, String> {
     let state = estado(repo, commit, data)?;
-    if !state.presente { return Ok(None); }
+    if !state.presente { return dependencias::plan_si_aprobado(repo, commit, data); }
     if !state.aprobado { return Err(ERROR_APROBACION.into()); }
     Ok(Some(Plan { preparacion: state.preparacion, limpieza: state.limpieza, red: state.red, timeout_segundos: state.timeout_segundos }))
 }

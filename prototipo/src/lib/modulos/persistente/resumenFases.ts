@@ -2,6 +2,11 @@ import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 import { esAgenteValido, NOMBRE_AGENTE } from '$lib/util/rolesAgentes';
 import { puedeIntegrarFase } from './faseModelo';
 
+export function nombreProveedor(agente: string) {
+  const nombre = agente === 'agy' ? 'antigravity' : agente;
+  return esAgenteValido(nombre) ? NOMBRE_AGENTE[nombre] : agente;
+}
+
 export function resumirFases(objetivo: Pick<ObjetivoPersistente, 'tareas' | 'cuenta_codex' | 'cuenta_claude' | 'cuenta_agy'>) {
   const verificadas = new Set(objetivo.tareas.filter(t => t.estado === 'verificada').map(t => t.id));
   const fases = objetivo.tareas.map((tarea, i) => {
@@ -9,7 +14,7 @@ export function resumirFases(objetivo: Pick<ObjetivoPersistente, 'tareas' | 'cue
     if (tarea.estado === 'en_curso') categoria = 'enCurso';
     else if (tarea.estado === 'bloqueada') categoria = 'bloqueadas';
     else if (
-      ['esperando_aprobacion', 'fallida', 'parcial'].includes(tarea.estado) ||
+      ['esperando_aprobacion', 'fallida', 'fallida_auditoria', 'auditoria_incompleta', 'parcial'].includes(tarea.estado) ||
       puedeIntegrarFase(tarea) ||
       (tarea.estado === 'pendiente' && tarea.revision_manual && tarea.intentos === 0 &&
         (tarea.depende_de ?? []).every(id => verificadas.has(id)))
@@ -26,7 +31,7 @@ export function resumirFases(objetivo: Pick<ObjetivoPersistente, 'tareas' | 'cue
       estado: tarea.estado,
       categoria,
       proveedores: [...new Set(tarea.agentes ?? [])]
-        .map(agente => esAgenteValido(agente) ? NOMBRE_AGENTE[agente] : agente).join(', ') || 'No informados',
+        .map(nombreProveedor).join(', ') || 'No informados',
       cuenta: cuenta ? `Cuenta: ${cuenta}` : 'Cuenta no informada',
     };
   });

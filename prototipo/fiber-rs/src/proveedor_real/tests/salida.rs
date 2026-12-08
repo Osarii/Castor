@@ -22,7 +22,7 @@ use super::*;
                     assert!(!prompt.contains(".quimera/aportes"));
                     assert!(!sol.cwd.join(".quimera").exists());
                     assert!(sol.denegadas.iter().any(|p| p.ends_with(".quimera")));
-                    r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#
+                    r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\"]}"}"#
                 };
                 Ok(SalidaAislada { exit_code: 0, stdout: stdout.into(), stderr: String::new() })
             }
@@ -160,7 +160,7 @@ use super::*;
     #[test]
     fn diagnostico_supervisor_incluye_stdout_json_y_limita_salida() {
         let error = super::error_supervisor(1, r#"{"result":"Error JSON"}"#, "");
-        assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1:"));
+        assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1: respuesta: Error JSON;"));
         assert!(error.contains("stdout:") && error.contains("Error JSON"));
         assert!(error.contains("respuesta: Error JSON"));
         let error = super::error_supervisor(1, r#"{"is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","error":"exit 1"}"#, "");
@@ -173,8 +173,8 @@ use super::*;
     fn extrae_respuestas_reales_sin_aceptar_basura() {
         let casos = [
             r#"{"verdict":"PASS","findings":[]}"#.to_string(),
-            "```json\n{\"verdict\":\"PASS\",\"findings\":[]}\n```".into(),
-            "Informe:\n{\"verdict\":\"PASS\",\"findings\":[]}\nFin.".into(),
+            "```json\n{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/nuevo.html\"]}\n```".into(),
+            "Informe:\n{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/nuevo.html\"]}\nFin.".into(),
         ];
         for caso in casos {
             let sobre = serde_json::json!({"result": caso}).to_string();
@@ -229,7 +229,7 @@ use super::*;
                 assert!(prompt.starts_with("NO uses ninguna herramienta: ni comandos, ni lectura de archivos, ni navegador. Todo lo necesario (diff, salida de pruebas y alcance) ya viene en este mensaje. Responde de inmediato solo con el JSON solicitado."));
                 assert!(prompt.contains("+<h1>Hola</h1>"));
                 self.0.lock().unwrap().push(prompt);
-                Ok(SalidaAislada { exit_code: 0, stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into(), stderr: String::new() })
+                Ok(SalidaAislada { exit_code: 0, stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/nuevo.html\"]}"}"#.into(), stderr: String::new() })
             }
         }
         let (cfg, base, dir) = cfg_con_repo();

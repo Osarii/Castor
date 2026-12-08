@@ -61,9 +61,19 @@ fn borrar_con(almacen: &impl AlmacenSeguro, proveedor: &str) -> Result<(), Strin
     almacen.borrar(proveedor).map_err(|_| "No se pudo quitar la credencial del llavero del sistema.".into())
 }
 
-pub fn leer(proveedor: &str) -> Result<Option<Credencial>, String> { leer_con(&Llavero, proveedor) }
-pub fn guardar(proveedor: &str, credencial: &Credencial) -> Result<(), String> { guardar_con(&Llavero, proveedor, credencial) }
-pub fn borrar(proveedor: &str) -> Result<(), String> { borrar_con(&Llavero, proveedor) }
+pub fn leer(proveedor: &str) -> Result<Option<Credencial>, String> {
+    crate::llavero::con_almacen(crate::llavero::habilitado(), Ok(None), || leer_con(&Llavero, proveedor))
+}
+pub fn guardar(proveedor: &str, credencial: &Credencial) -> Result<(), String> {
+    crate::llavero::con_almacen(
+        crate::llavero::habilitado(),
+        Err("El llavero está desactivado en esta copia de Quimera".into()),
+        || guardar_con(&Llavero, proveedor, credencial),
+    )
+}
+pub fn borrar(proveedor: &str) -> Result<(), String> {
+    crate::llavero::con_almacen(crate::llavero::habilitado(), Ok(()), || borrar_con(&Llavero, proveedor))
+}
 
 #[cfg(test)]
 fn respuesta_prueba(estado: u16, cuerpo: &'static str) -> String {

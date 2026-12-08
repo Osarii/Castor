@@ -46,6 +46,9 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     // OS es un enlace a Preboot: autorizar su padre no permite leer la caché de dyld en la ruta física.
     permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/System/Cryptexes/OS", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
     permitidas.extend([".bun/bin", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup", ".local/bin", ".local/share/claude/versions", ".nvm/versions", ".local/share/mise/installs"].map(|p| home.join(p)));
+    // Navegador predeterminado: solo leer/ejecutar la app (sus perfiles siguen denegados más abajo).
+    permitidas.extend(super::navegador_permitido(sol).map(|n| n.app.clone()));
+    permitidas.push("/Library/Fonts".into());
     // Los programas resuelven rutas con realpath/lstat: sin ver los metadatos de cada directorio ancestro
     // fallan con «Operation not permitted» aunque la ruta final esté permitida. Es solo metadato, no contenido.
     let mut ancestros = std::collections::BTreeSet::new();
@@ -68,7 +71,7 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
         reglas.push_str(&format!("(allow file-read* (literal \"{ruta}\"))\n"));
     }
     // xcode-select (atajo de git) y python3 (realpath de /Library/Developer) necesitan ver estos metadatos y este enlace; sin ellos macOS muestra el aviso falso de «herramientas de desarrollador».
-    reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\"))\n");
+    reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\") (literal \"/private/var/select/sh\"))\n");
     let programa = std::path::Path::new(&sol.programa);
     if programa.is_absolute() {
         reglas.push_str(&format!("(allow file-read* (literal \"{}\"))\n", literal(programa)));
@@ -176,7 +179,7 @@ mod tests {
     fn perfil_solo_lee_el_enlace_de_xcode_select() {
         let mut sol = solicitud(std::path::Path::new("/private/var/folders/prueba"));
         let perfil = super::super::macos::construir_perfil_seatbelt(&sol);
-        assert!(perfil.contains(r#"(allow file-read* (literal "/private/var/select/developer_dir"))"#));
+        assert!(perfil.contains(r#"(allow file-read* (literal "/private/var/select/developer_dir") (literal "/private/var/select/sh"))"#));
         assert!(perfil.contains(r#"(allow file-read-metadata (literal "/var") (literal "/private") (literal "/private/var") (literal "/private/var/select") (literal "/Library"))"#));
         assert!(!perfil.lines().any(|regla| regla.contains("/var/db") && !regla.contains("/var/db/mds")));
         assert!(perfil.lines().filter(|regla| regla.starts_with("(allow file-write*")).all(|regla| {

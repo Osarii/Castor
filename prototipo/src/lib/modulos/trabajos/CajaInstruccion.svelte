@@ -238,9 +238,8 @@
     color: var(--sobre-error);
   }
   .btn-enviar {
-    background: var(--pri);
-    color: var(--sobre-pri);
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
+    background: var(--boton-pri);
+    color: var(--sobre-boton-pri);
   }
   .btn-enviar:disabled { opacity: 0.45; cursor: not-allowed; }
   .aviso-voz {

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import { empresario, trabajoActivoEmpresario } from '../estado/empresario.svelte';
@@ -28,10 +27,10 @@
   };
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="emp-inicio">
+<div class="emp-inicio">
   <section class="movil-card saludo">
     <div class="saludo-top">
-      <span class="logo-sm" aria-hidden="true"><Logo /></span>
+      <span class="logo-sm"><Logo /></span>
       <div>
         <span class="mono">{negocio}</span>
         <h1 class="movil-h1">Hola, {primerNombre}</h1>

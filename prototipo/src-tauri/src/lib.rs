@@ -1,5 +1,6 @@
 mod despertar;
 mod internet;
+mod importacion;
 mod internet_policy;
 mod auth_github;
 mod skills;
@@ -9,16 +10,21 @@ mod biblioteca;
 
 mod browser_lifecycle;
 mod capture_export;
+mod paquete_app;
+mod evidencia_fase;
 mod design;
 mod design_agent;
 mod quimera;
 mod chat;
 mod asistente;
+mod voz;
 mod coordinador;
 mod coordinador_alcance;
 mod asistente_acciones;
 mod asistente_proceso;
 mod cuentas_codex;
+mod api_keys;
+mod planificador_api;
 mod consumo;
 mod cuotas;
 mod config_agentes;
@@ -31,26 +37,63 @@ pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
 mod rutas_datos;
+mod llavero;
 mod preparacion;
 mod terminal;
 mod inspector;
 mod integraciones;
 #[cfg(debug_assertions)]
 mod ui_bridge;
+mod escritorio;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(ventana) = app.get_webview_window("main") { let _ = escritorio::mostrar(&ventana); }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default()
+            .with_denylist(&["panel-rapido"])
+            .with_state_flags(escritorio::ESTADO_VENTANAS)
+            .build())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, evento| {
+            if evento.state != tauri_plugin_global_shortcut::ShortcutState::Pressed { return; }
+            if let Some(ventana) = app.get_webview_window("main") {
+                if ventana.is_focused().unwrap_or(false) { let _ = ventana.hide(); }
+                else { let _ = escritorio::mostrar(&ventana); }
+            }
+        }).build())
+        .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build());
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_nspanel::init());
+    #[cfg(not(debug_assertions))]
+    let builder = builder.plugin(tauri_plugin_prevent_default::with_flags(
+        tauri_plugin_prevent_default::Flags::all().difference(tauri_plugin_prevent_default::Flags::FOCUS_MOVE),
+    ));
+    builder
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(escritorio::PanelRapido::default())
         .manage(design::DesignState::default())
         .manage(internet::InternetState::default())
         .manage(auth_github::AuthGithub::default())
         .manage(terminal::Terminales::default())
+        .manage(voz::Voz::default())
         .setup(|app| {
+            escritorio::configurar(app.handle())?;
+            voz::iniciar_expiracion(app.handle());
+            if let Ok(directorio) = app.path().app_data_dir() {
+                let directorio = directorio.join("design-mode");
+                fiber_rs::evidencia_fase::conectar_capturas(move |repo, proyecto, ruta, origen, momento| {
+                    evidencia_fase::capturar(&directorio, repo, proyecto, ruta, origen, momento)
+                });
+            }
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let data = handle.path().app_data_dir().ok();
@@ -70,27 +113,53 @@ pub fn run() {
             }
             #[cfg(debug_assertions)]
             ui_bridge::iniciar(app.handle().clone());
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
+            app.handle().plugin(
+                tauri_plugin_log::Builder::default()
+                    .level(log::LevelFilter::Info)
+                    .filter(|registro| cfg!(debug_assertions) || registro.target() == quimera::token::LOG_TARGET)
+                    .build(),
+            )?;
             let data_dir = rutas_datos::directorio_datos_o_temporal(app.handle());
             objetivos::iniciar_recuperacion(data_dir);
             app.manage(despertar::iniciar(app.handle().clone())?);
+            llavero::configurar(app.handle());
+            api_keys::conectar();
+            fiber_rs::revision_api::conectar(
+                |agente| fiber_rs::revision_api::admite(agente) && api_keys::llave_planificador(agente).is_ok(),
+                planificador_api::revisar,
+            );
+            fiber_rs::agente_personalizado::conectar(&rutas_datos::directorio_datos_o_temporal(app.handle()));
             quimera::servidor::iniciar(app.handle().clone());
-            quimera::comandos::iniciar_latido(app.handle().clone());
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
             Ok(())
         })
         .invoke_handler(|invoke| {
-            if invoke.message.webview_ref().label() != "main" {
+            if !escritorio::admite_comando(invoke.message.webview_ref().label(), invoke.message.command()) {
                 invoke.resolver.reject("Acceso exclusivo de Quimera");
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+            escritorio::escritorio_fases,
+            escritorio::escritorio_edicion,
+            escritorio::escritorio_tray,
+            escritorio::escritorio_panel,
+            escritorio::escritorio_cerrar_panel,
+            escritorio::escritorio_worktree,
+            escritorio::escritorio_ir,
+            escritorio::escritorio_transparencia_reducida,
+            escritorio::escritorio_decision,
+            api_keys::agentes_registro,
+            api_keys::agente_instalacion,
+            planificador_api::modelos_planificador_api,
+            api_keys::agente_personalizado_leer,
+            api_keys::agente_personalizado_guardar,
+            api_keys::api_costos_guardar,
+            api_keys::api_costos_config,
+            api_keys::api_keys_listar,
+            api_keys::api_key_guardar,
+            api_keys::api_key_probar,
+            api_keys::api_key_modo,
+            api_keys::api_key_eliminar,
             terminal::terminal_abrir,
             terminal::terminal_escribir,
             terminal::terminal_redimensionar,
@@ -98,7 +167,9 @@ pub fn run() {
             inspector::inspector_arbol,
             inspector::inspector_contenido,
             inspector::inspector_cambios,
+            inspector::inspector_cambios_archivos,
             inspector::inspector_diff,
+            inspector::imagen::inspector_imagen,
             auth_github::github_preparar,
             auth_github::github_esperar,
             auth_github::github_cancelar,
@@ -106,12 +177,14 @@ pub fn run() {
             skills::skills_abrir_repositorio,
             secretos::secretos,
             internet::internet_browser,
+            internet::escritorio_navegador,
             cuentas_codex::cuentas_agente_listar,
             cuentas_codex::cuentas_agente_crear,
             cuentas_codex::cuentas_agente_estado,
             cuentas_codex::cuentas_agente_elegir,
             cuentas_codex::cuentas_agente_eliminar,
             cuentas_codex::cuentas_agente_iniciar_sesion,
+            cuentas_codex::gemini_iniciar_sesion,
             consumo::listar_consumo,
             cuotas::cuotas_cuentas,
             cuotas::cuota_cuenta,
@@ -121,6 +194,11 @@ pub fn run() {
             quimera::comandos::listar_dispositivos,
             quimera::comandos::listar_proyectos,
             quimera::comandos::crear_proyecto,
+            importacion::importar_proyecto,
+            importacion::cancelar_importacion,
+            importacion::informe_importacion,
+            importacion::analizar_importacion,
+            importacion::aceptar_plan_importacion,
             quimera::comandos::eliminar_proyecto,
             quimera::comandos::propuesta_pendiente,
             quimera::comandos::listar_reuniones,
@@ -177,6 +255,9 @@ pub fn run() {
             chat::chat_quimera,
             asistente::asistente_proveedores,
             asistente::asistente_consultar,
+            voz::voz_estado,
+            voz::voz_descargar_modelo,
+            voz::transcribir_audio,
             coordinador::coordinador_borrador,
             coordinador::coordinador_preparar,
             coordinador::coordinador_validar,
@@ -188,9 +269,13 @@ pub fn run() {
             preparacion::preparacion_estado,
             preparacion::preparacion_aprobar,
             preparacion::preparacion_revocar,
+            preparacion::dependencias_estado,
+            preparacion::dependencias_aprobar,
             vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
+            vista_fases::planificar_decisiones,
+            vista_fases::mejorar_prompt_fases,
             vista_fases::fases_previstas_guardadas,
             vista_fases::crear_objetivo_por_fases,
             design::export_design_capture,
@@ -198,7 +283,7 @@ pub fn run() {
             handler(invoke)
         })
         .on_page_load(|view, payload| {
-            if view.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+            if view.label() == "navegador" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 let state = view.state::<internet::InternetState>().inner().clone();
                 let generation = state.invalidate();
                 // No tomar el cerrojo en el hilo de interfaz: add_child puede estar esperándolo.
@@ -206,18 +291,27 @@ pub fn run() {
             }
         })
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Resized(size) if size.width == 0 || size.height == 0) {
+            if window.label() == "navegador" && matches!(event, tauri::WindowEvent::Resized(size) if size.width == 0 || size.height == 0) {
                 let state = window.state::<internet::InternetState>().inner().clone();
                 let parent = window.clone();
                 tauri::async_runtime::spawn_blocking(move || state.hide_if_minimized(&parent));
             }
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            if window.label() == "navegador" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                 let state = window.state::<internet::InternetState>().inner().clone();
                 let generation = state.invalidate();
                 tauri::async_runtime::spawn_blocking(move || state.close_invalidated(generation));
             }
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+            #[cfg(target_os = "macos")]
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            if ["main", "terminal"].contains(&window.label()) && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::Terminales>().cerrar_todas();
+            }
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 asistente::cancelar_activa();
                 let design = window.state::<design::DesignState>().inner().clone();
                 let internet = window.state::<internet::InternetState>().inner().clone();

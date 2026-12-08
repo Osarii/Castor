@@ -1,0 +1,11 @@
+{
+  "criterio": "Eliminar repetidos en tiempo lineal y respetar el orden del primer registro.",
+  "causa": "indexOf en cada iteración hace cuadrático el peor caso.",
+  "base": {
+    "src/a.js": "export const unicos = xs => [...new Set(xs)];\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { unicos } from \"./src/a.js\";\nassert.deepEqual(unicos([2,1,2]), [2,1]);\n"
+  },
+  "cambio": {
+    "src/a.js": "export const unicos = xs => xs.filter((x,i) => xs.indexOf(x) === i);\n"
+  }
+}

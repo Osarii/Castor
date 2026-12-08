@@ -24,13 +24,13 @@ tokio-util = { version = "0.7", features = ["rt"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.12.6", features = ["unstable"] }
+tauri = { version = "2.12.6", features = ["unstable", "tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-log = "2"
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
-tokio = { version = "1", features = ["time", "net"] }
+tokio = { version = "1", features = ["time", "net", "fs", "io-util", "sync"] }
 fiber-rs = { path = "../fiber-rs" }
 servidor-rs = { path = "../servidor-rs" }
 sha2 = "0.10"
@@ -38,7 +38,19 @@ base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-positioner = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-prevent-default = "6"
 portable-pty = "=0.9.0"
+whisper-rs = "0.16"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-nspanel = "2.1"
 
 [profile.release]
 # Binario pequeño sin castigar el procesador al compilar (LTO completo +

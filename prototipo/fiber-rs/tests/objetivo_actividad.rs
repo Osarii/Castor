@@ -29,7 +29,7 @@ impl Aislamiento for AislamientoFalso {
         } else if solicitud.programa == "fake-test" {
             "ORCHESTOR_CANARY_V1 ok".into()
         } else {
-            r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into()
+            r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/main.rs\"]}"}"#.into()
         };
         Ok(SalidaAislada { exit_code: 0, stdout, stderr: String::new() })
     }

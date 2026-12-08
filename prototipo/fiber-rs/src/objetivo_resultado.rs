@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::evidence::EvidenciaCorrida;
 use crate::mission::ManifiestoMision;
 
-fn ruta_resultado(dir: &Path, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn ruta_resultado(dir: &Path, id: &str) -> Result<PathBuf, String> {
     Uuid::parse_str(id).map_err(|e| format!("ID de misión inválido ('{id}'): {e}"))?;
     Ok(dir.join("objetivos-resultados").join(format!("{id}.json")))
 }
@@ -49,6 +49,8 @@ pub fn guardar_resultado(dir: &Path, ev: &EvidenciaCorrida) -> Result<(), String
         .sync_all()
         .map_err(|e| format!("RESULT_FSYNC: {e}"))?;
 
+    #[cfg(test)]
+    crate::banco_caidas::abortar_en("persistiendo");
     fs::rename(&tmp_ruta, &ruta).map_err(|e| {
         let _ = fs::remove_file(&tmp_ruta);
         format!("RESULT_RENAME: {e}")
@@ -97,7 +99,7 @@ pub fn leer_resultado(
 
     if !matches!(
         ev.status.as_str(),
-        "VERIFIED" | "FAILED" | "BLOCKED" | "CANCELLED" | "INTERRUPTED"
+        "VERIFIED" | "FAILED" | "BLOCKED" | "AUDIT_INCOMPLETE" | "CANCELLED" | "INTERRUPTED"
     ) {
         return Err(format!("RESULT_STATUS_INVALID: estado terminal inesperado '{}'", ev.status));
     }
@@ -147,7 +149,7 @@ mod tests {
             run_id: id.clone(), project_id: "p".into(), mode: "mission".into(),
             status: "FAILED".into(), objective: "o".into(), changed_files: vec![],
             provider_invocations: 1,
-            receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None, modelo: None, fecha_ms: None }],
+            receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None, modelo: None, costo_api: None, fecha_ms: None }],
             audit_verdict: None, reason: Some("IMPLEMENTER_NO_CHANGES".into()),
             error: Some("El implementador codex (a1) terminó sin modificar archivos".into()),
             extra: serde_json::json!({}),

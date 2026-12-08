@@ -2,6 +2,7 @@ pub(crate) mod rutas;
 mod git;
 mod lectura;
 mod directorio;
+pub(crate) mod imagen;
 #[cfg(test)]
 mod tests;
 use serde::Serialize;
@@ -59,9 +60,9 @@ pub async fn inspector_contenido(repo: String, ruta: String) -> Result<String, S
 
 #[derive(Serialize)]
 pub struct Cambio { ruta: String, estado: String, aviso: Option<String> }
-fn cambios(root: &Path) -> Result<Vec<Cambio>, String> {
+fn cambios_con_ajuste(root: &Path, sin_seguimiento: &str) -> Result<Vec<Cambio>, String> {
     git::validar(root)?;
-    let texto = git::ejecutar(root, &["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all"])?;
+    let texto = git::ejecutar(root, &["status", "--porcelain=v1", "-z", sin_seguimiento, "--ignore-submodules=all"])?;
     let mut partes = texto.split('\0');
     let mut filas = vec![];
     while let Some(p) = partes.next() {
@@ -74,6 +75,15 @@ fn cambios(root: &Path) -> Result<Vec<Cambio>, String> {
     }
     Ok(filas)
 }
+fn cambios(root: &Path) -> Result<Vec<Cambio>, String> {
+    cambios_con_ajuste(root, "--untracked-files=normal")
+}
+
+#[tauri::command]
+pub async fn inspector_cambios_archivos(repo: String) -> Result<Vec<Cambio>, String> {
+    tauri::async_runtime::spawn_blocking(move || cambios_con_ajuste(&rutas::raiz(&repo)?, "--untracked-files=all")).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn inspector_cambios(repo: String) -> Result<Vec<Cambio>, String> {
     tauri::async_runtime::spawn_blocking(move || cambios(&rutas::raiz(&repo)?)).await.map_err(|e| e.to_string())?

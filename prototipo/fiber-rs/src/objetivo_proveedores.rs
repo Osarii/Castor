@@ -150,13 +150,13 @@ pub fn es_archivo_ejecutable(ruta: &Path) -> bool {
 
 /// Resuelve la ruta al ejecutable de un proveedor considerando variables de entorno o PATH.
 pub fn resolver_binario(id: &str, env: Option<&HashMap<String, String>>) -> Option<PathBuf> {
-    let clave_env = match id {
-        "claude" => ENV_CLAUDE_BIN,
-        "codex" => ENV_CODEX_BIN,
-        "antigravity" | "agy" => ENV_AGY_BIN,
-        _ => return None,
-    };
-
+    let agente = crate::registro_agentes::agente(id)?;
+    let clave_env = agente.env_binario;
+    if clave_env.is_empty() {
+        return (id == "personalizado").then(|| crate::agente_personalizado::leer().ok().flatten()).flatten()
+            .filter(|p| p.salida.is_some()).map(|p| p.ejecutable).filter(|p| es_archivo_ejecutable(p));
+    }
+    let nombre_defecto = agente.binario;
     // 1. Revisar si está en el mapa `env` provisto
     if let Some(mapa) = env {
         if let Some(val) = mapa.get(clave_env) {
@@ -165,6 +165,12 @@ pub fn resolver_binario(id: &str, env: Option<&HashMap<String, String>>) -> Opti
                 return Some(p);
             }
         }
+    }
+
+    if let Some(path) = env.and_then(|e| e.get("PATH")) {
+        if let Some(bin) = en_path(nombre_defecto, path.as_ref()) { return Some(bin); }
+        // Un entorno explícito no consulta las ubicaciones del proceso.
+        return None;
     }
 
     // 2. Revisar variable de entorno del proceso
@@ -176,27 +182,8 @@ pub fn resolver_binario(id: &str, env: Option<&HashMap<String, String>>) -> Opti
     }
 
     // 3. Buscar en directorios del PATH
-    let nombre_defecto = match id {
-        "claude" => "claude",
-        "codex" => "codex",
-        "antigravity" | "agy" => "agy",
-        _ => return None,
-    };
-
-    if let Some(path_var) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path_var) {
-            let cand = dir.join(nombre_defecto);
-            if es_archivo_ejecutable(&cand) {
-                return Some(cand);
-            }
-            #[cfg(windows)]
-            {
-                let cand_exe = dir.join(format!("{nombre_defecto}.exe"));
-                if es_archivo_ejecutable(&cand_exe) {
-                    return Some(cand_exe);
-                }
-            }
-        }
+    if let Some(bin) = std::env::var_os("PATH").and_then(|p| en_path(nombre_defecto, &p)) {
+        return Some(bin);
     }
 
     // 4. Ubicaciones de instalación habituales que no siempre están en el PATH
@@ -209,6 +196,19 @@ pub fn resolver_binario(id: &str, env: Option<&HashMap<String, String>>) -> Opti
     candidatos_instalacion(nombre_defecto, home.as_deref(), local.as_deref())
         .into_iter()
         .find(|c| es_archivo_ejecutable(c))
+}
+
+fn en_path(nombre: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path).find_map(|dir| {
+        let bin = dir.join(nombre);
+        if es_archivo_ejecutable(&bin) { return Some(bin); }
+        #[cfg(windows)]
+        {
+            let exe = dir.join(format!("{nombre}.exe"));
+            if es_archivo_ejecutable(&exe) { return Some(exe); }
+        }
+        None
+    })
 }
 
 /// Rutas donde cada proveedor suele instalarse fuera del PATH, en orden de preferencia.
@@ -257,11 +257,35 @@ pub fn verificar_version(ejecutable: &Path, timeout_ms: u64) -> bool {
     !salida.timed_out && !salida.spawn_error && salida.exit_code == Some(0)
 }
 
+/// Lee solo un número de versión del CLI, sin exponer su salida diagnóstica.
+pub fn version_cli(ejecutable: &Path) -> Option<String> {
+    let salida = ejecutar_acotado(ejecutable, &["--version"], TIMEOUT_MS_DEFECTO, None);
+    if salida.timed_out || salida.exit_code != Some(0) {
+        return None;
+    }
+    let version = salida.stdout.split_whitespace().chain(salida.stderr.split_whitespace())
+        .take(16)
+        .filter(|s| s.len() <= 64)
+        .find_map(|s| {
+            let s = s.trim_start_matches('v');
+            let mut partes = s.split('.');
+            (partes.clone().count() == 3 && partes.all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())))
+                .then(|| s.to_owned())
+        });
+    version
+}
+
 /// Comprueba el estado de sesión de un proveedor acotadamente.
 ///
 /// Solo se devuelve la categoría de diagnóstico. La salida del comando nunca
 /// es devuelta directamente ya que puede contener información de cuenta o tokens.
 pub fn sesion(id: &str, binario: Option<&Path>) -> &'static str {
+    if crate::revision_api::admite(id) {
+        return if crate::revision_api::disponible(id) { SESION_ACTIVA } else { SIN_SESION };
+    }
+    if binario.is_some_and(es_archivo_ejecutable) && crate::api_cli::usa_llave(id) {
+        return SESION_ACTIVA;
+    }
     sesion_con_entorno(id, binario, None)
 }
 

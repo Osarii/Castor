@@ -40,6 +40,13 @@ impl Aislamiento for Proteccion {
     }
 }
 
+/// Carpeta `quimera-preparacion-*` creada por `crate::preparacion::ejecutar` directamente en el temporal del sistema.
+fn es_temporal_preparacion(ruta: &std::path::Path) -> bool {
+    let base = std::env::temp_dir().canonicalize().unwrap_or_else(|_| std::env::temp_dir());
+    ruta.parent() == Some(base.as_path())
+        && ruta.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("quimera-preparacion-"))
+}
+
 pub(crate) struct Temporal(PathBuf);
 impl Drop for Temporal {
     fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
@@ -51,6 +58,11 @@ pub(crate) fn preparar(
 ) -> Result<Option<Temporal>, String> {
     if modo.is_none() { return Ok(None); }
     // Codex y Agy conservan sus opciones; la política común de macOS protege también sus procesos.
+    // Completo y Medio pueden abrir el navegador predeterminado (solo leer y ejecutar la app); Estricto no.
+    if matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) {
+        sol.env.retain(|(k, _)| k != crate::isolation::PERMITIR_NAVEGADOR);
+        sol.env.push((crate::isolation::PERMITIR_NAVEGADOR.into(), "1".into()));
+    }
     if !cfg!(target_os = "macos") || !matches!(agente, "claude" | "herramienta") { return Ok(None); }
     let es_claude = sol.programa == cfg.claude_bin;
     // La sesión se comprueba al ejecutar en macOS; su ausencia nunca desactiva la protección.
@@ -61,7 +73,10 @@ pub(crate) fn preparar(
     sol.modo = ModoAislamiento::ProyectoPrivado;
     sol.permitir_llavero_agy = false;
     let escribe_proyecto = sol.escritura_rw.contains(&sol.cwd);
+    // La preparación del motor trae su propio temporal (dependencias y sonda del sandbox); se conserva solo ese.
+    let temporales_motor: Vec<_> = sol.escritura_rw.iter().filter(|p| es_temporal_preparacion(p)).cloned().collect();
     sol.escritura_rw = vec![tmp.clone()];
+    sol.escritura_rw.extend(temporales_motor);
     sol.denegadas.push(cfg.codex_home.clone());
     if cfg.agy_home != cfg.home_dir { sol.denegadas.push(cfg.agy_home.clone()); }
     if es_claude { sol.escritura_rw.push(cfg.claude_config_dir.clone()); }
@@ -103,6 +118,9 @@ pub(crate) fn preparar(
     if es_claude {
         sol.env.push(("CLAUDE_CONFIG_DIR".into(), cfg.claude_config_dir.to_string_lossy().into_owned()));
         sol.env.push((CLAUDE_TMPDIR.into(), tmp.to_string_lossy().into_owned()));
+    }
+    if matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio)) {
+        sol.env.push((crate::isolation::PERMITIR_NAVEGADOR.into(), "1".into()));
     }
     Ok(Some(temporal))
 }
@@ -168,6 +186,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn conserva_el_temporal_de_la_preparacion_y_nada_mas() {
+        let base = std::env::temp_dir().canonicalize().unwrap();
+        assert!(super::es_temporal_preparacion(&base.join("quimera-preparacion-abc")));
+        assert!(!super::es_temporal_preparacion(&base.join("otra-carpeta")));
+        assert!(!super::es_temporal_preparacion(&base.join("x/quimera-preparacion-abc")));
+        assert!(!super::es_temporal_preparacion(std::path::Path::new("/Users/alguien/quimera-preparacion-abc")));
     }
 
     #[test]

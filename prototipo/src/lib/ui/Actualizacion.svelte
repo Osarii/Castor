@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import {
     servicioActualizacion,
@@ -84,7 +84,7 @@
       </div>
     </aside>
   {:else if estado.fase === 'disponible'}
-    <aside transition:suave|global class="actualizador actualizador-disponible" role="alert">
+    <aside class="actualizador actualizador-disponible" role="alert">
       <div class="actualizador-fila">
         <div class="actualizador-info">
           <Icono nombre="descargar" clase="icono-destacado" />
@@ -140,7 +140,7 @@
       </div>
     </aside>
   {:else if estado.fase === 'error'}
-    <aside transition:suave|global class="actualizador actualizador-error" role="alert">
+    <aside class="actualizador actualizador-error" role="alert">
       <div class="actualizador-col">
         <div class="actualizador-fila">
           <div class="actualizador-info">
@@ -181,7 +181,6 @@
     line-height: 1.25;
     border-radius: 0.375rem;
     box-sizing: border-box;
-    transition: opacity var(--t-medio) var(--e-out);
   }
 
   .actualizador-buscando {
@@ -252,13 +251,13 @@
   .btn-accion {
     appearance: none;
     border: none;
-    background-color: var(--pri);
-    color: var(--sobre-pri);
+    background-color: var(--boton-pri);
+    color: var(--sobre-boton-pri);
     font-size: 0.8125rem;
     font-weight: 600;
     padding: 0.25rem 0.625rem;
     border-radius: 0.25rem;
-    cursor: pointer;
+    cursor: default;
   }
 
   .btn-cerrar {
@@ -270,7 +269,7 @@
     font-size: 0.875rem;
     line-height: 1;
     padding: 0.25rem;
-    cursor: pointer;
+    cursor: default;
     border-radius: 0.25rem;
   }
 
@@ -309,7 +308,7 @@
     font-weight: 600;
     padding: 0.25rem 0.5rem;
     border-radius: 0.25rem;
-    cursor: pointer;
+    cursor: default;
   }
 
   .btn-reintentar:hover {
@@ -324,7 +323,7 @@
     font-size: 0.75rem;
     padding: 0.25rem 0.5rem;
     border-radius: 0.25rem;
-    cursor: pointer;
+    cursor: default;
   }
 
   .btn-descartar:hover {

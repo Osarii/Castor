@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { untrack } from 'svelte';
-  import { modalNativo, suave } from '$lib/ui/transicion';
+  import { modalNativo } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import ResumenAnalisisReforzado from './ResumenAnalisisReforzado.svelte';
   import { nombreTipoSingular } from './catalogoModelo';
@@ -99,8 +100,7 @@
 
 <dialog
   class="modal-activar modal-biblioteca tarjeta"
-  use:modalNativo
-  transition:suave|global
+  use:modalNativo transition:alternarMovimiento|global={caja}
   aria-modal="true"
   aria-labelledby="titulo-activar-l5"
   oncancel={alCancelarDialogo}
@@ -138,7 +138,7 @@
     <ResumenAnalisisReforzado analisis={elemento.analisis} compacto />
 
     {#if paso === 1}
-      <section class="paso-bloque" aria-label="Primera confirmación" in:suave>
+      <section class="paso-bloque" aria-label="Primera confirmación">
         <h4>1. Primera confirmación obligatoria</h4>
         <label class="casilla">
           <input type="checkbox" bind:checked={confEjecucionRed} disabled={activando || !elemento.analisis.tieneContenidoActivable} />
@@ -153,7 +153,7 @@
         </label>
       </section>
     {:else}
-      <section class="paso-bloque segunda" aria-label="Segunda confirmación definitiva" in:suave>
+      <section class="paso-bloque segunda" aria-label="Segunda confirmación definitiva">
         <h4>2. Segunda confirmación definitiva</h4>
         <p class="nota">
           Al confirmar, Quimera volverá a verificar la huella <span class="mono">{formatearShaCorto(elemento.sha256Total)}</span>
@@ -183,7 +183,7 @@
     {/if}
 
     {#if error}
-      <div class="banda" role="alert" transition:suave|global>
+      <div class="banda" role="alert">
         <Icono nombre="alerta" />
         <div class="tx"><strong>No se pudo activar</strong><span>{error}</span></div>
       </div>
@@ -231,7 +231,7 @@
   .pasos-ind .num { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: var(--r-boton); border: 1px solid currentColor; font-size: var(--f-etiqueta); flex: none; }
   .paso-bloque { display: grid; gap: 0.65rem; padding: 0.85rem 0.95rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); }
   .paso-bloque.segunda { border-color: color-mix(in srgb, var(--pri) 65%, var(--linea)); }
-  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: pointer; }
+  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: default; }
   .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   @media (max-width: 560px) { .pasos-ind { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -1,0 +1,55 @@
+import { expect, test } from 'bun:test';
+import { editarEstructura, explicitarDependencias, lineas } from './planFasesModelo';
+
+function plan() {
+  return explicitarDependencias(['a', 'b', 'c'].map(id => ({
+    id, titulo: id, detalle: id, archivos: [id], pasos: ['uno', 'dos'], area: 'backend' as const,
+  })));
+}
+
+test('sube una fase conservando sus dependencias y limpia líneas vacías', () => {
+  const fases = editarEstructura(plan(), 2, 'subir');
+  expect(fases.map(f => f.id)).toEqual(['a', 'c', 'b']);
+  expect(fases[1].depende_de).toEqual(['b']);
+  expect(lineas(' a\n\n b ')).toEqual(['a', 'b']);
+});
+
+test('parte y une sin perder dependencias ni habilitar una fase única', () => {
+  const fases = editarEstructura(plan(), 1, 'partir', 'd');
+  expect(fases[2].depende_de).toEqual(['b', 'a']);
+  expect(fases[2].pasos).toEqual(['dos']);
+  expect(fases[3].depende_de).toEqual(['d']);
+  const unidas = editarEstructura(fases, 1, 'unir');
+  expect(unidas[2].depende_de).toEqual(['b']);
+  expect(unidas[1].pasos).toEqual(['uno', 'dos']);
+  expect(editarEstructura(unidas.slice(0, 2), 0, 'unir')).toHaveLength(2);
+});
+
+test('las entradas de escritorio abren la revisión compartida antes de crear', async () => {
+  const leer = (ruta: string) => Bun.file(new URL(ruta, import.meta.url)).text();
+  const entradas = await Promise.all([
+    leer('../../layout/ModalCrearProyecto.svelte'),
+    leer('../../layout/NuevaTarea.svelte'),
+    leer('../proyecto/Lista.svelte'),
+    leer('../../shell/Principal.svelte'),
+    leer('../chat/VistaChat.svelte'),
+    leer('../asistente/Asistente.svelte'),
+    leer('../asistente/coordinador/Coordinador.svelte'),
+    leer('../apps/HerramientasApps.svelte'),
+    leer('./CrearObjetivo.svelte'),
+  ]);
+  const [proyecto, tarea, lista, principal, chat, bot, coordinar, plantilla, persistente] = entradas;
+  expect(proyecto).toContain('<NuevaTarea abierto nuevoProyecto');
+  expect(tarea).toContain('onCrear={crear}');
+  expect(tarea).toContain('crearObjetivoPorFases(revision.prompt');
+  expect(lista).toContain('<ModalCrearProyecto');
+  expect(principal).toContain("import('$lib/layout/ModalCrearProyecto.svelte')");
+  expect(chat).toContain('<NuevaTarea abierto');
+  expect(bot).toContain('layout/NuevaTarea.svelte');
+  expect(plantilla).toContain('<NuevaTarea abierto nuevoProyecto');
+  for (const entrada of [coordinar, persistente]) {
+    expect(entrada).toContain('<FasesPrevistas');
+    expect(entrada).toContain('crearObjetivoPorFases(revision.prompt');
+  }
+  for (const entrada of entradas) expect(entrada).not.toContain('servicioObjetivos.crear(');
+});

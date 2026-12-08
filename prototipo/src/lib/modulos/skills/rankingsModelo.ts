@@ -24,6 +24,8 @@ export type ElementoRanking = {
   tipo: TipoElemento | null;
   name: string;
   category: string;
+  resumenEs?: string;
+  grupo?: string;
   path: string;
   downloadsToday: number | null;
   downloadsWeek: number | null;
@@ -53,6 +55,7 @@ export type RespuestaRanking = {
   total: number;
   limite: number;
   tiposDisponibles: TipoElemento[];
+  bloqueadas?: number;
   items: ElementoRanking[];
 };
 
@@ -67,6 +70,7 @@ export type RespuestaRankingsResumen = {
   aviso: string;
   alcanceCifras: string;
   tiposDisponibles: TipoElemento[];
+  bloqueadas?: number;
   dia: ElementoRanking[];
   semana: ElementoRanking[];
   subida: ElementoRanking[];
@@ -122,9 +126,11 @@ export type DetalleEmpresa = {
   componentesDeclarados: string[];
   componentes: ResumenElemento[];
   componentesNoResueltos: string[];
+  bloqueadas?: number;
 };
 
 export type FiltroRanking = {
+  mostrarBloqueadas?: boolean;
   lista?: TipoRanking;
   tipo?: FiltroTipoRanking;
   limite?: number;
@@ -232,7 +238,7 @@ export function nombreListaRanking(lista: TipoRanking): string {
 
 export function formatearNumero(valor: number | null | undefined): string {
   if (typeof valor !== 'number' || !Number.isFinite(valor)) return 'Sin dato';
-  return new Intl.NumberFormat('es').format(Math.trunc(valor));
+  return new Intl.NumberFormat('es-CR').format(Math.trunc(valor));
 }
 
 export function formatearFechaDato(
@@ -245,9 +251,9 @@ export function formatearFechaDato(
     if (Number.isFinite(ms)) {
       const d = new Date(ms);
       if (limpia.length <= 10) {
-        return d.toLocaleDateString('es', { dateStyle: 'medium', timeZone: 'UTC' });
+        return d.toLocaleDateString('es-CR', { dateStyle: 'medium', timeZone: 'UTC' });
       }
-      return `${d.toLocaleDateString('es', { dateStyle: 'medium', timeZone: 'UTC' })} · ${d.toLocaleTimeString('es', { timeStyle: 'short', timeZone: 'UTC' })} UTC`;
+      return `${d.toLocaleDateString('es-CR', { dateStyle: 'medium', timeZone: 'UTC' })} · ${d.toLocaleTimeString('es-CR', { timeStyle: 'short', timeZone: 'UTC' })} UTC`;
     }
     return limpia;
   }

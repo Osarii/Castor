@@ -119,7 +119,7 @@ describe('servicio Objetivos: validación de manifiesto S0', () => {
     expect(res.ok).toBe(true);
   });
 
-  test('rechaza modelo inválido, esfuerzo inválido o auditor igual al implementador', () => {
+  test('rechaza parámetros inválidos y permite auditar en una sesión del mismo proveedor', () => {
     const base = {
       schema: 'orchestor.mission/v1',
       project: { id: 'p1', repo: '/repo', base_commit: 'a'.repeat(40) },
@@ -138,7 +138,7 @@ describe('servicio Objetivos: validación de manifiesto S0', () => {
     ).toBe(false);
     expect(
       validarManifiestoMision({ ...base, auditor: 'codex' }).ok,
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 

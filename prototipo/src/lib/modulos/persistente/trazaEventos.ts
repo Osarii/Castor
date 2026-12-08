@@ -1,7 +1,7 @@
 import type { SpanTraza } from './trazaModelo';
 import { resumenArchivo } from './trazaResumen';
 
-export type DatosSpan = Pick<SpanTraza, 'label' | 'kind' | 'detail' | 'resumen' | 'comando' | 'salida' | 'tokens'>;
+export type DatosSpan = Pick<SpanTraza, 'label' | 'kind' | 'detail' | 'resumen' | 'comando' | 'salida' | 'tokens' | 'rutas'>;
 export type EventoTraza =
   | ({ tipo: 'span'; clave: string; estado: SpanTraza['status']; padre?: string; argumento?: string;
       delta?: string; implicito?: boolean; paralelo?: boolean; duracion?: number; codigo?: number } & DatosSpan)
@@ -133,7 +133,8 @@ function codex(item: Record<string, unknown>): DatosSpan & { argumento?: string;
       const resumen = cambios.length > 1 ? `Editó ${cambios.length} archivos` : resumenArchivo('Editó',
         rutaCorta(texto(cambio.path)), numero(cambio.added_lines), numero(cambio.removed_lines));
       return { kind: 'io', label: `Editó ${cambios.length} ${cambios.length === 1 ? 'archivo' : 'archivos'}`,
-        resumen, detail: cambios.map(c => rutaCorta(texto(objeto(c).path))).filter(Boolean).join(', ') };
+        resumen, rutas: cambios.flatMap(c => texto(objeto(c).path) ?? []),
+        detail: cambios.map(c => rutaCorta(texto(objeto(c).path))).filter(Boolean).join(', ') };
     }
     case 'agent_message': return { kind: 'model', label: 'Respondió', detail: texto(item.text) };
     case 'reasoning': return { kind: 'model', label: 'Razonó', detail: texto(item.text) };
@@ -157,10 +158,10 @@ function claudeHerramienta(nombre: string, entrada: unknown): DatosSpan & { argu
   const argumento = texto(datos.command) ?? ruta ?? texto(datos.pattern) ?? texto(datos.query)
     ?? texto(datos.url) ?? texto(datos.description) ?? JSON.stringify(entrada);
   switch (nombre) {
-    case 'Read': return { kind: 'io', label: 'Leyó archivo', detail: ruta, argumento, resumen: resumenArchivo('Leyó', rutaCorta(ruta)) };
-    case 'Write': return { kind: 'io', label: 'Escribió archivo', detail: ruta, argumento, resumen: resumenArchivo('Escribió', rutaCorta(ruta)) };
+    case 'Read': return { kind: 'io', label: 'Leyó archivo', detail: ruta, argumento, rutas: ruta ? [ruta] : undefined, resumen: resumenArchivo('Leyó', rutaCorta(ruta)) };
+    case 'Write': return { kind: 'io', label: 'Escribió archivo', detail: ruta, argumento, rutas: ruta ? [ruta] : undefined, resumen: resumenArchivo('Escribió', rutaCorta(ruta)) };
     case 'Edit':
-    case 'MultiEdit': return { kind: 'io', label: 'Editó archivo', detail: ruta, argumento, resumen: resumenArchivo('Editó', rutaCorta(ruta)) };
+    case 'MultiEdit': return { kind: 'io', label: 'Editó archivo', detail: ruta, argumento, rutas: ruta ? [ruta] : undefined, resumen: resumenArchivo('Editó', rutaCorta(ruta)) };
     case 'Bash': return { kind: 'tool', label: etiquetaComando(argumento), detail: argumento, argumento, comando: texto(datos.command) };
     case 'Grep':
     case 'Glob': return { kind: 'tool', label: 'Buscó', detail: argumento, argumento };
@@ -201,7 +202,7 @@ export function leerEventos(cuerpo: string, id: string): EventoTraza[] | null {
     return [{ tipo: 'span', ...datos,
       clave: `agy:${paso.conversation_id ?? ''}:${paso.step_index}`,
       estado: error ? 'error' : terminado ? 'ok' : 'running', delta: texto(paso.text_delta),
-      resumen, comando, salida, codigo, tokens: tokens(paso.usage),
+      resumen, comando, salida, codigo, tokens: tokens(paso.usage), rutas: ruta ? [texto(paso.path) ?? texto(parametros.Path) ?? ruta] : datos.rutas,
       detail: texto(paso.error) ?? (error && codigo != null ? `código ${codigo}` : datos.detail),
       argumento: datos.detail, implicito: true, duracion: numero(paso.duration_ms) ?? (segundos != null ? segundos * 1000 : undefined) }];
   }

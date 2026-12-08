@@ -72,6 +72,7 @@ fn reconciliar_fase(
     let es_su_intento = t.mision.as_deref() == Some(fase.run_id.as_str());
     match t.estado {
         EstadoTarea::EnCurso => {}
+        EstadoTarea::AuditoriaIncompleta if es_su_intento && !objetivos[oi].cancelado => {}
         _ if !objetivos[oi].cancelado && t.checkpoint.as_ref().is_some_and(|c| c.run_id == fase.run_id) => {}
         _ if t.integrada_en.is_some() || !es_su_intento => {
             fase.eliminar_todo(data);

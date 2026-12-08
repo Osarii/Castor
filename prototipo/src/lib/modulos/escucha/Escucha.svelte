@@ -1,12 +1,20 @@
 <script lang="ts">
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import { resumirReportes } from '$lib/ui/pagina/metricasHerramientasModelo';
   import DetalleReporte from './DetalleReporte.svelte';
-  import { suave } from '$lib/ui/transicion';
-  import { abrirPanel } from '$lib/shell/escritorio.svelte';
+  import { irSeccion } from '$lib/estado/navegacion.svelte';
   import "./escucha.css";
   import { onMount } from 'svelte';
 
   import { abrirTrabajo, cargarTrabajos, trabajos } from '$lib/estado/trabajos.svelte';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
   import ModalAuditoria from './ModalAuditoria.svelte';
   import FiltrosReportes from './FiltrosReportes.svelte';
   import BandejaReportes from './BandejaReportes.svelte';
@@ -14,7 +22,7 @@
   import ModalNuevoReporte from './ModalNuevoReporte.svelte';
   import ModalSeguimiento from './ModalSeguimiento.svelte';
   import {
-    descargarArchivo,
+    descargarArchivo, ETIQUETAS_ESTADO,
     parsearComprobante,
     servicioEscucha,
     type AdjuntoEscucha,
@@ -33,6 +41,10 @@
   // Estados principales de la vista
   let reportes = $state<ReporteEscucha[]>([]);
   let cargando = $state(true);
+  let errorCarga = $state('');
+  let cargado = $state(false);
+  let conPuntero = $state(false);
+  const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
   let errorGeneral = $state<string | null>(null);
   let avisoExito = $state<string | null>(null);
   let ocupado = $state(false);
@@ -106,7 +118,9 @@
   });
 
   // Lista filtrada reactiva
+  const resumen = $derived(resumirReportes(reportes));
   const reportesFiltrados = $derived(filtrarReportes(reportes, { consulta, estado: filtroEstado, tipo: filtroTipo, prioridad: filtroPrioridad }));
+  const mutando = $derived(guardandoSeguimiento || guardandoFiber || creandoTrabajo || ocupado);
 
   // Carga inicial
   onMount(() => {
@@ -115,26 +129,41 @@
 
   async function cargarLista() {
     cargando = true;
-    errorGeneral = null;
     try {
-      reportes = await servicioEscucha.listarReportes();
-      if (reportes.length > 0 && !seleccionadoId) {
-        seleccionarReporte(reportes[0]);
+      const lista = await servicioEscucha.listarReportes();
+      if (cambiosPendientes && seleccionado && !lista.some(r => r.id === seleccionadoId)) {
+        errorCarga = 'El reporte abierto ya no está en la bandeja. Se conservan los cambios sin guardar.';
+        return;
       }
+      const anterior = seleccionadoId;
+      const conservarEdicion = cambiosPendientes;
+      reportes = lista;
+      const actual = lista.find(r => r.id === anterior) ?? lista[0];
+      if (!conservarEdicion && actual) aplicarSeleccion(actual, false);
+      if (!actual) seleccionadoId = null;
+      errorCarga = '';
+      cargado = true;
     } catch (err) {
-      errorGeneral = err instanceof Error ? err.message : 'No se pudieron cargar los reportes.';
+      errorCarga = err instanceof Error ? err.message : 'No se pudieron cargar los reportes.';
     } finally {
       cargando = false;
     }
   }
 
-  function seleccionarReporte(r: ReporteEscucha) {
+  function seleccionarReporte(r: ReporteEscucha, puntero = false) {
+    if (mutando) return;
+    if (seleccionadoId === r.id && cambiosPendientes) return;
     if (cambiosPendientes) {
       const confirmar = window.confirm(
         'Tienes cambios sin guardar en el reporte actual. ¿Deseas descartarlos?',
       );
       if (!confirmar) return;
     }
+    aplicarSeleccion(r, puntero);
+  }
+
+  function aplicarSeleccion(r: ReporteEscucha, puntero: boolean) {
+    conPuntero = puntero;
     seleccionadoId = r.id;
     estadoEditado = r.status;
     prioridadEditada = r.priority;
@@ -147,7 +176,7 @@
     } else {
       const pasos = r.steps ? `\n\nPasos para reproducir:\n${r.steps}` : '';
       objetivoFiber = `${r.title}\n\n${r.description}${pasos}`.slice(0, 1200);
-      criteriosFiber = r.expected || 'El software funciona correctamente según el comportamiento esperado.';
+      criteriosFiber = r.expected ?? '';
     }
 
     avisoExito = null;
@@ -283,7 +312,7 @@
 
   function irAlTrabajoCreado() {
     if (!seleccionado?.trabajo_id) return;
-    abrirPanel('trabajos');
+    irSeccion('trabajos');
     abrirTrabajo(seleccionado.trabajo_id);
   }
 
@@ -438,16 +467,15 @@
   }
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="escucha-ambito">
-<div class="escucha-modulo tablero">
-  <!-- Cabecera principal -->
-  <header class="barra-vista escucha-cab">
-    <h1>Reportes</h1>
-    <span class="sub">Errores, ideas y experiencias que llegan del portal público</span>
-    <div class="acciones">
+<div class="escucha-ambito">
+<section class="panel-aplicacion vista-escritorio" aria-label="Reportes">
+  <PaginaHerramienta titulo="Reportes" expandir ocupado={cargando}>
+    {#snippet secundarias()}
+      <button class="control-vista" data-cierra-popover onclick={cargarLista} disabled={cargando || mutando || nuevoEnviando}><Icono nombre="girando" />{errorCarga ? 'Reintentar' : 'Actualizar'}</button>
       <button
         type="button"
-        class="b"
+        class="control-vista"
+        data-cierra-popover
         onclick={() => {
           modalSeguimiento = true;
           segResultado = null;
@@ -456,57 +484,94 @@
       >
         <Icono nombre="ojo" />Consultar seguimiento
       </button>
+    {/snippet}
+    {#snippet principal()}
       <button
         type="button"
-        class="b primario"
+        class="control-vista primaria-vista"
+        use:relleno
         onclick={() => {
           modalNuevo = true;
           nuevoError = null;
         }}
       >
-        <Icono nombre="mas" />Nuevo reporte
+        <Icono nombre="mas" /><EtiquetaRodante>Nuevo reporte</EtiquetaRodante>
       </button>
-    </div>
-  </header>
+    {/snippet}
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="En bandeja" valor={cargado ? resumen.bandeja : undefined} />
+      <TarjetaMetrica etiqueta="En seguimiento" valor={cargado ? resumen.seguimiento : undefined} />
+      <TarjetaMetrica etiqueta="Resueltos" valor={cargado ? resumen.resueltos : undefined} />
+      <TarjetaMetrica etiqueta="Cerrados" valor={cargado ? resumen.cerrados : undefined} />
+    {/snippet}
+    {#if errorCarga}
+      <Tarjeta>
+        <EstadoVacio tipo="error" titulo={cargado ? 'Reportes sin actualizar' : 'No se pudieron cargar los reportes'} detalle={errorCarga}>
+          <button class="control-vista" onclick={cargarLista} disabled={cargando || mutando || nuevoEnviando}>Reintentar</button>
+        </EstadoVacio>
+      </Tarjeta>
+    {/if}
 
-  {#if avisoExito}
-    <div transition:suave|global class="alerta exito" role="status">
-      <Icono nombre="check" />
-      <span>{avisoExito}</span>
-      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar confirmación" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>
-    </div>
-  {/if}
+    {#if avisoExito}
+      <div class="alerta exito" role="status">
+        <Icono nombre="check" />
+        <span>{avisoExito}</span>
+        <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar confirmación" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>
+      </div>
+    {/if}
 
-  {#if errorGeneral}
-    <div transition:suave|global class="alerta error" role="alert">
-      <Icono nombre="alerta" />
-      <span>{errorGeneral}</span>
-      <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar aviso de error" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
-    </div>
-  {/if}
+    {#if errorGeneral}
+      <div class="alerta error" role="alert">
+        <Icono nombre="alerta" />
+        <span>{errorGeneral}</span>
+        <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar aviso de error" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
+      </div>
+    {/if}
 
-  <!-- Barra de búsqueda y filtros -->
-  <FiltrosReportes bind:consulta bind:filtroEstado bind:filtroTipo bind:filtroPrioridad total={reportes.length} {limpiarFiltros} />
-
-  <!-- Contenedor Maestro-Detalle -->
-  <div class="panel-maestro-detalle">
-    <!-- Columna Izquierda: Bandeja de reportes -->
-    <BandejaReportes {reportes} {reportesFiltrados} {cargando} {seleccionadoId} {seleccionarReporte} {limpiarFiltros} />
-
-    <!-- Columna Derecha: Detalle del reporte seleccionado -->
-    <main class="col-detalle">
-      {#if !seleccionado}
-        <div class="estado-vacio grande">
-          <Icono nombre="onda" />
-          <h2>Selecciona un reporte</h2>
-          <p>Elige un reporte de la bandeja para revisar detalles, actualizar clasificación y preparar la misión para Fiber.</p>
-        </div>
-      {:else}
-<DetalleReporte {seleccionado} bind:estadoEditado bind:prioridadEditada bind:notasEditadas bind:objetivoFiber bind:criteriosFiber {cambiosPendientes} {guardandoSeguimiento} {guardandoFiber} {creandoTrabajo} {ocupado} {guardarSeguimiento} {guardarPropuestaFiber} {exportarJsonFiber} {transferirATrabajoFiber} {irAlTrabajoCreado} {rotarClave} {verAuditoria} />
-      {/if}
-    </main>
-  </div>
-</div>
+    {#if reportes.length}
+      <FiltrosReportes bind:consulta bind:filtroEstado bind:filtroTipo bind:filtroPrioridad total={reportes.length} {limpiarFiltros} />
+    {/if}
+    {#if reportesFiltrados.length || seleccionado}
+      <div class="columnas-herramienta">
+        <Tarjeta titulo="Bandeja">
+          {#if reportesFiltrados.length}
+            <BandejaReportes {reportesFiltrados} {cargando} {mutando} {seleccionadoId} {seleccionarReporte} />
+          {:else}
+            <EstadoVacio icono="buscar" titulo="Sin coincidencias">
+              <button class="control-vista" onclick={limpiarFiltros}>Restablecer filtros</button>
+            </EstadoVacio>
+          {/if}
+        </Tarjeta>
+        {#if seleccionado}
+          <Tarjeta>
+          {#key seleccionado.id}
+            <div in:alternarMovimiento={fundido}>
+              <DetalleReporte {seleccionado} bind:estadoEditado bind:prioridadEditada bind:notasEditadas bind:objetivoFiber bind:criteriosFiber {cambiosPendientes} {guardandoSeguimiento} {guardandoFiber} {creandoTrabajo} {ocupado} {guardarSeguimiento} {guardarPropuestaFiber} {exportarJsonFiber} {transferirATrabajoFiber} {irAlTrabajoCreado} {rotarClave} {verAuditoria} />
+            </div>
+          {/key}
+          </Tarjeta>
+        {/if}
+      </div>
+    {:else if !errorCarga}
+      <Tarjeta>
+        {#if cargando || !cargado}
+          <CargaEscritorio mensaje="Cargando reportes…" />
+        {:else if reportes.length}
+          <EstadoVacio icono="buscar" titulo="Sin coincidencias">
+            <button class="control-vista" onclick={limpiarFiltros}>Restablecer filtros</button>
+          </EstadoVacio>
+        {:else}
+          <EstadoVacio icono="onda" titulo="Todavía no hay reportes">
+            <button class="control-vista" onclick={() => { modalNuevo = true; nuevoError = null; }}>Nuevo reporte</button>
+          </EstadoVacio>
+        {/if}
+      </Tarjeta>
+    {/if}
+    <ComoFunciona>
+      <p>La bandeja reúne los reportes nuevos del portal de Escucha y los que registres aquí. Los reportes en revisión o planificados cuentan como seguimiento.</p>
+    </ComoFunciona>
+  </PaginaHerramienta>
+</section>
 
 {#if pestanaAuditoria}
   <ModalAuditoria {auditoria} {cargandoAuditoria} alCerrar={() => (pestanaAuditoria = false)} />

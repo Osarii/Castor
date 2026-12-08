@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import BotonNuevo from '$lib/ui/botones/BotonNuevo.svelte';
-  import { abrirTerminal } from '$lib/shell/escritorio.svelte';
+  import { abrirTerminal } from '$lib/shell/accionesSeccion';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
   import {
     consultarEstadoDevtools, listarPullRequestsGitHub, listarRepositoriosGitHub, ejecutarColeccionPostman,

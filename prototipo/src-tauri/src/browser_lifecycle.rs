@@ -16,6 +16,7 @@ pub struct ManagedBrowser {
 impl ManagedBrowser {
     pub fn launch(root: &Path) -> Result<Self, String> {
         let directory = root.join(format!("quimera-{}", uuid::Uuid::new_v4()));
+        crate::paquete_app::fuera_de_paquete(&directory)?;
         std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
         let guard = ProfileGuard(directory.canonicalize().map_err(|e| e.to_string())?);
         let browser = Browser::launch(&guard.0)?;

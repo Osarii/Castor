@@ -69,7 +69,6 @@
     font-weight: 600;
     font-size: 0.84375rem;
     color: var(--txt2);
-    transition:none;
   }
 
   .portal-escucha .nav-tab:hover {
@@ -130,13 +129,11 @@
     border-radius: var(--r-sm);
     color: var(--txt);
     font-size: 0.84375rem;
-    transition:none;
   }
 
-  .portal-escucha .input-texto:focus {
-    outline: none;
-    border-color: var(--pri-t);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 22%, transparent);
+  .portal-escucha .input-texto:focus-visible {
+    outline: 2px solid var(--focus-line);
+    outline-offset: 1px;
   }
 
   .portal-escucha .textarea {
@@ -177,8 +174,7 @@
     background: var(--panel);
     border: 1px solid var(--linea);
     border-radius: var(--r-md);
-    cursor: pointer;
-    transition:none;
+    cursor: default;
   }
 
   .portal-escucha .opcion-tipo input {
@@ -219,9 +215,8 @@
     background: var(--panel);
     border: 1px dashed var(--linea2);
     border-radius: var(--r-md);
-    cursor: pointer;
+    cursor: default;
     font-weight: 500;
-    transition:none;
   }
 
   .portal-escucha .btn-subir:hover {
@@ -303,7 +298,7 @@
     margin-top: var(--s3);
     font-size: 0.78125rem;
     color: var(--txt2);
-    cursor: pointer;
+    cursor: default;
   }
 
   .portal-escucha .checkbox-label input {
@@ -323,7 +318,6 @@
     font-weight: 600;
     border-radius: var(--r-md);
     box-shadow: none;
-    transition: opacity var(--t-rapido) var(--e-out);
   }
 
   .portal-escucha .btn-principal:hover:not(:disabled) {
@@ -510,7 +504,7 @@
   }
 
   .portal-escucha .btn-archivo {
-    cursor: pointer;
+    cursor: default;
   }
 
   .portal-escucha .btn-archivo input {
@@ -606,7 +600,7 @@
     align-items: center;
     gap: var(--s2);
     font-size: 0.78125rem;
-    cursor: pointer;
+    cursor: default;
   }
 
   .portal-escucha .switch-monitoreo input {

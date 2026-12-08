@@ -15,11 +15,22 @@ fn plantillas_sin_ruta_no_bloquean_las_ocho_categorias() {
     assert_eq!(catalogo.elementos.len(), 8);
     assert_eq!(catalogo.conteos["templates"], 0);
     assert!(catalogo.elementos.iter().any(|e| e.id == "skills/dev/demo"));
-    // Una ruta explícita sigue siendo obligatoriamente segura, también en categorías extra.
-    for ruta in [json!("../fuera"), json!(42), json!(null)] {
+    // Una ruta insegura nunca se acepta: el elemento se omite sin rechazar el resto del catálogo.
+    dato["templates"][0]["path"] = json!("../fuera");
+    let catalogo = parsear_catalogo(&serde_json::to_vec(&dato).unwrap()).unwrap();
+    assert_eq!(catalogo.conteos["templates"], 0);
+    assert!(catalogo.elementos.iter().all(|e| !e.path.contains("..")));
+    // Un tipo inválido en la ruta sigue siendo un error de formato.
+    for ruta in [json!(42), json!(null)] {
         dato["templates"][0]["path"] = ruta;
         assert!(parsear_catalogo(&serde_json::to_vec(&dato).unwrap()).is_err());
     }
+    // Una referencia no ASCII (caso real de aitmpl.com, 2026-12-04) se omite y el elemento queda.
+    dato["templates"] = json!([]);
+    dato["plugins"][0]["references"] = json!(["examples/\u{9762}\u{819c}.md", "docs/guia.md"]);
+    let catalogo = parsear_catalogo(&serde_json::to_vec(&dato).unwrap()).unwrap();
+    let plugin = catalogo.elementos.iter().find(|e| e.id == "plugins/dev/demo").unwrap();
+    assert_eq!(plugin.references, vec!["docs/guia.md".to_string()]);
     dato["skills"][0].as_object_mut().unwrap().remove("path");
     dato["templates"] = json!([]);
     assert!(parsear_catalogo(&serde_json::to_vec(&dato).unwrap()).is_err());

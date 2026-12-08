@@ -1,10 +1,62 @@
 import { expect, test } from 'bun:test';
 import { crearServicioCoordinador } from './servicio';
-import { avisoObjetivo, cambiarAgente, combinarContextoPreparado, cuentasDelPlan, leerPlan, mensajePlanificacion } from './modelo';
+import { avisoObjetivo, cambiarAgente, combinarContextoPreparado, cuentasDelPlan, faltaParaPlanificar, leerPlan, mensajePlanificacion } from './modelo';
+import { estadoHazSeguimiento, metricasSeguimiento } from './coordinadorVistaModelo';
 import { servicioObjetivos, type NuevoObjetivoInput, type ObjetivoPersistente } from '$lib/servicios/objetivos';
 import type { invoke } from '@tauri-apps/api/core';
 
 const contexto = { proyecto_id: 'p', repo: '/proyecto', base_commit: 'a'.repeat(40), archivos_codigo: ['src/a.ts'], archivos_pruebas: ['tests/a.ts'], test_command: 'bun test' };
+
+test('explica los requisitos pendientes de la planificación', () => {
+  const listo = { proyecto: 'p', pedido: 'Revisar el formulario', cuenta: 'personal', ocupado: false, guardado: false };
+  expect(faltaParaPlanificar(listo)).toEqual({ faltantes: [], frase: '', deshabilitado: false });
+  expect(faltaParaPlanificar({ ...listo, cuenta: '' })).toEqual({
+    faltantes: ['elegir una cuenta de Claude'], frase: 'Falta elegir una cuenta de Claude', deshabilitado: true,
+  });
+  expect(faltaParaPlanificar({ ...listo, proyecto: '', pedido: '  ' }).frase)
+    .toBe('Falta elegir un proyecto y escribir el pedido');
+  expect(faltaParaPlanificar({ ...listo, proyecto: '', pedido: '', cuenta: '' })).toEqual({
+    faltantes: ['elegir un proyecto', 'escribir el pedido', 'elegir una cuenta de Claude'],
+    frase: 'Falta elegir un proyecto, escribir el pedido y elegir una cuenta de Claude',
+    deshabilitado: true,
+  });
+  expect(faltaParaPlanificar({ ...listo, ocupado: true })).toMatchObject({
+    frase: 'Espera a que termine la consulta', deshabilitado: true,
+  });
+  expect(faltaParaPlanificar({ ...listo, guardado: true })).toMatchObject({
+    frase: 'El plan ya se guardó: usa «Preparar otro pedido»', deshabilitado: true,
+  });
+});
+
+test('el seguimiento distingue los estados de objetivos y fases con el color del haz', () => {
+  expect(estadoHazSeguimiento('esperando_operador')).toBe('necesita');
+  expect(estadoHazSeguimiento('esperando_aprobacion')).toBe('necesita');
+  expect(estadoHazSeguimiento('pendiente', true)).toBe('necesita');
+  expect(estadoHazSeguimiento('pendiente')).toBe('inactivo');
+  expect(estadoHazSeguimiento('pausado')).toBe('inactivo');
+  expect(estadoHazSeguimiento('cancelado')).toBe('inactivo');
+  expect(estadoHazSeguimiento('descartada', true)).toBe('inactivo');
+  expect(estadoHazSeguimiento('en_curso')).toBe('curso');
+  expect(estadoHazSeguimiento('bloqueado')).toBe('error');
+  expect(estadoHazSeguimiento('bloqueada')).toBe('error');
+  expect(estadoHazSeguimiento('fallida')).toBe('error');
+  expect(estadoHazSeguimiento('parcial')).toBe('error');
+  expect(estadoHazSeguimiento('verificado')).toBe('terminado');
+  expect(estadoHazSeguimiento('verificada')).toBe('terminado');
+});
+
+test('el seguimiento cuenta objetivos y fases por sus estados efectivos', () => {
+  expect(metricasSeguimiento([])).toEqual({ enCurso: 0, necesitan: 0, verificados: 0 });
+  expect(metricasSeguimiento([
+    { objetivo: { estado: 'en_curso', tareas: [
+      { estado: 'esperando_aprobacion', revision_manual: false },
+      { estado: 'pendiente', revision_manual: true },
+      { estado: 'en_curso', revision_manual: true },
+    ] } },
+    { objetivo: { estado: 'verificado', tareas: [{ estado: 'verificada', revision_manual: true }] } },
+    { objetivo: { estado: 'pausado', tareas: [{ estado: 'pendiente', revision_manual: false }] } },
+  ])).toEqual({ enCurso: 1, necesitan: 2, verificados: 1 });
+});
 function plan(): NuevoObjetivoInput {
   return { solicitud_id: '12345678-1234-4234-8234-123456789abc', titulo: 'Pedido', cuenta_codex: 'trabajo', cuenta_claude: 'personal',
     politica: { modo: 'supervisado', intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, max_invocaciones: 3 },

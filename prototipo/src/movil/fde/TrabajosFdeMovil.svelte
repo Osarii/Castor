@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { estaEnLinea } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
@@ -34,7 +33,7 @@
   }
 </script>
 
-<div transition:suave|global={{ soloOpacidad:true }} class="movil-card">
+<div class="movil-card">
   <div class="cab">
     <div>
       <span class="mono">Sincronizado con Supabase</span>

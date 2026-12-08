@@ -1,6 +1,7 @@
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 import { requiereAtencionOperador } from '$lib/servicios/objetivos';
 
+import { faseConAuditoriaIncompleta, tituloAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
 import { hayCorridaDetenida } from '$lib/modulos/persistente/corridaDetenida';
 
 export type EstadoTarjeta = 'trabajando' | 'necesita' | 'hecha' | 'error' | 'dormida';
@@ -8,6 +9,8 @@ export type PestanaTarea = 'chat' | 'fases' | 'diff' | 'diseno';
 
 export function estadoTarea(objetivo: ObjetivoPersistente): EstadoTarjeta {
   if (hayCorridaDetenida(objetivo)) return 'necesita';
+  if (!objetivo.cancelado && faseConAuditoriaIncompleta(objetivo.tareas)) return 'necesita';
+  if (!objetivo.cancelado && objetivo.tareas.some(t => t.estado === 'fallida_auditoria') && !objetivo.tareas.some(t => t.estado === 'en_curso')) return 'error';
   if (requiereAtencionOperador(objetivo)) return 'necesita';
   if (objetivo.estado === 'en_curso') return 'trabajando';
   if (objetivo.estado === 'verificado') return 'hecha';
@@ -59,6 +62,9 @@ export function pasoSiguiente(estado: EstadoTarjeta, pestana: PestanaTarea): Pas
 export function resumenTarea(objetivo: ObjetivoPersistente, estado: EstadoTarjeta = estadoTarea(objetivo)): string {
   if (hayCorridaDetenida(objetivo)) return 'Corrida detenida · Reanudar o Cancelar';
   const fases = objetivo.tareas;
+  const auditoria = faseConAuditoriaIncompleta(fases);
+  if (estado === 'necesita' && auditoria) return tituloAuditoriaIncompleta(auditoria.motivo);
+  if (estado === 'error' && fases.some(t => t.estado === 'fallida_auditoria')) return 'Fallida por auditoría';
   const total = fases.length;
   const n = (i: number) => (total > 1 ? `fase ${i + 1} de ${total}` : 'la fase');
   const nombre = (i: number) => (fases[i]?.criterio ? ` · ${fases[i].criterio}` : '');

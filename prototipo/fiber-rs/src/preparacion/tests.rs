@@ -59,6 +59,34 @@ fn aprobacion_compartida_y_cambio_exige_nueva() {
     let _ = fs::remove_dir_all(repo.parent().unwrap());
 }
 
+#[test]
+fn propone_dependencias_bloqueadas_sin_ejecutarlas_hasta_aprobar_la_version() {
+    let (repo, data, original) = repo();
+    assert!(estado_dependencias(&repo, &original, &data).unwrap().is_none());
+    fs::remove_file(repo.join("castor.json")).unwrap();
+    fs::write(repo.join("package.json"), br#"{"scripts":{"dev":"vite frontend"},"devDependencies":{"vite":"7.2.2"}}"#).unwrap();
+    fs::write(repo.join("package-lock.json"), br#"{"lockfileVersion":3}"#).unwrap();
+    run(&repo, &["add", "-A"]);
+    run(&repo, &["commit", "-m", "paquete"]);
+    let sha = run(&repo, &["rev-parse", "HEAD"]);
+    let propuesta = estado_dependencias(&repo, &sha, &data).unwrap().unwrap();
+    assert!(!propuesta.aprobado && propuesta.red);
+    assert!(plan_aprobado(&repo, &sha, Some(&data)).unwrap().is_none());
+    assert!(aprobar_dependencias(&repo, &original, &data).is_err());
+    aprobar_dependencias(&repo, &sha, &data).unwrap();
+    let worktree = repo.parent().unwrap().join("fase");
+    run(&repo, &["worktree", "add", "--detach", worktree.to_str().unwrap(), &sha]);
+    let plan = plan_aprobado(&worktree, &sha, Some(&data)).unwrap().unwrap();
+    assert_eq!(plan.preparacion, propuesta.preparacion);
+    assert_eq!(plan.preparacion, vec!["bun install --frozen-lockfile --ignore-scripts"]);
+    run(&repo, &["commit", "--allow-empty", "-m", "nueva versión"]);
+    let nuevo = run(&repo, &["rev-parse", "HEAD"]);
+    assert!(plan_aprobado(&repo, &nuevo, Some(&data)).unwrap().is_none());
+    revocar(&repo, &data).unwrap();
+    assert!(plan_aprobado(&worktree, &sha, Some(&data)).unwrap().is_none());
+    fs::remove_dir_all(repo.parent().unwrap()).unwrap();
+}
+
 #[derive(Default)]
 struct Falso(Mutex<Vec<bool>>);
 impl Aislamiento for Falso {

@@ -2,6 +2,7 @@
 use super::{
     aportes::sanear_frontmatter_restringido,
     cache::sha256_hex,
+    esquema::TipoElemento,
     instalacion::{
         calcular_sha256_conjunto, validar_contenido_texto, validar_ruta_instalacion,
         MAX_ARCHIVOS_ELEMENTO, MAX_BYTES_ARCHIVO, MAX_BYTES_ELEMENTO,
@@ -32,6 +33,25 @@ pub(super) struct SkillLocal {
     pub conflicto: bool,
     #[serde(skip)]
     pub archivos: BTreeMap<String, String>,
+    #[serde(skip)]
+    pub copias: Vec<CopiaDetectada>,
+}
+
+#[derive(Debug)]
+pub(super) struct CopiaDetectada {
+    pub tipo: TipoElemento,
+    pub nombre: String,
+    pub relativa: String,
+    pub ruta: PathBuf,
+    pub origen: String,
+    pub hashes: BTreeMap<String, String>,
+}
+
+impl CopiaDetectada {
+    pub fn clave(&self) -> String {
+        let datos = (&self.ruta, &self.hashes, self.tipo);
+        sha256_hex(&serde_json::to_vec(&datos).expect("la ruta detectada es UTF-8"))
+    }
 }
 
 #[derive(Default)]
@@ -41,11 +61,11 @@ pub(super) struct Escaneo {
 }
 
 struct Raiz {
-    etiqueta: &'static str,
+    etiqueta: String,
     ruta: PathBuf,
 }
 
-fn raices(home: Option<&Path>, repo: Option<&Path>, problemas: &mut Vec<String>) -> Vec<Raiz> {
+fn raices(home: Option<&Path>, repo: Option<&Path>, tipo: TipoElemento, problemas: &mut Vec<String>) -> Vec<Raiz> {
     let mut raices = Vec::new();
     let mut enlaces = Vec::new();
     for (base, carpeta, etiqueta) in [
@@ -57,12 +77,13 @@ fn raices(home: Option<&Path>, repo: Option<&Path>, problemas: &mut Vec<String>)
         (home, ".gemini", "Gemini · ~/.gemini/skills"),
     ] {
         let Some(base) = base else { continue };
-        let candidata = base.join(carpeta).join("skills");
+        let etiqueta = etiqueta.replace("/skills", &format!("/{}", tipo.clave()));
+        let candidata = base.join(carpeta).join(tipo.clave());
         match candidata.canonicalize() {
             Ok(ruta) if ruta.is_dir() => {
                 if base
                     .canonicalize()
-                    .is_ok_and(|base| ruta == base.join(carpeta).join("skills"))
+                    .is_ok_and(|base| ruta == base.join(carpeta).join(tipo.clave()))
                 {
                     raices.push(Raiz { etiqueta, ruta });
                 } else {
@@ -148,7 +169,7 @@ fn entradas(ruta: &Path, restantes: &mut usize) -> Result<Vec<PathBuf>, String> 
     Ok(rutas)
 }
 
-fn leer_texto(ruta: &Path, relativa: &str, presupuesto: &mut usize) -> Result<String, String> {
+pub(super) fn leer_texto(ruta: &Path, relativa: &str, presupuesto: &mut usize) -> Result<String, String> {
     let meta = fs::symlink_metadata(ruta).map_err(|_| "archivo ilegible")?;
     if !meta.is_file() {
         return Err("se requiere un archivo regular".into());
@@ -338,7 +359,7 @@ impl Lectura<'_> {
         Ok(())
     }
 
-    fn skill(&mut self, carpeta: &Path, origen: &str) -> Result<(), String> {
+    fn skill(&mut self, carpeta: &Path, origen: &Raiz) -> Result<(), String> {
         let principal = resolver(&carpeta.join("SKILL.md"), self.raices)?;
         let texto = leer_texto(&principal, "SKILL.md", &mut self.presupuesto)?;
         let (name, description) = metadatos(&texto)?;
@@ -359,11 +380,22 @@ impl Lectura<'_> {
             return Err("hay rutas que solo se distinguen por mayúsculas".into());
         }
         let sha256_total = huella(&archivos);
+        let copia = (carpeta != origen.ruta && carpeta.starts_with(&origen.ruta) && carpeta.to_str().is_some()).then(|| CopiaDetectada {
+            tipo: TipoElemento::Skills,
+            nombre: name.clone(),
+            relativa: carpeta.strip_prefix(&origen.ruta).unwrap_or(carpeta).to_string_lossy().replace('\\', "/"),
+            ruta: carpeta.to_owned(),
+            origen: origen.etiqueta.clone(),
+            hashes: archivos.iter().map(|(ruta, texto)| (ruta.clone(), sha256_hex(texto.as_bytes()))).collect(),
+        });
         let clave = name.to_ascii_lowercase();
         if let Some(previa) = self.escaneo.skills.get_mut(&clave) {
             previa.conflicto |= previa.sha256_total != sha256_total;
-            if !previa.origenes.iter().any(|o| o == origen) {
-                previa.origenes.push(origen.into());
+            if !previa.origenes.contains(&origen.etiqueta) {
+                previa.origenes.push(origen.etiqueta.clone());
+            }
+            if let Some(copia) = copia.filter(|c| !previa.copias.iter().any(|p| p.ruta == c.ruta)) {
+                previa.copias.push(copia);
             }
         } else {
             self.escaneo.skills.insert(
@@ -371,11 +403,12 @@ impl Lectura<'_> {
                 SkillLocal {
                     name,
                     description,
-                    origenes: vec![origen.into()],
+                    origenes: vec![origen.etiqueta.clone()],
                     bytes_totales: bytes,
                     sha256_total,
                     conflicto: false,
                     archivos,
+                    copias: copia.into_iter().collect(),
                 },
             );
         }
@@ -385,7 +418,7 @@ impl Lectura<'_> {
     fn buscar(
         &mut self,
         ruta: &Path,
-        origen: &str,
+        origen: &Raiz,
         restantes: &mut usize,
         visitadas: &mut BTreeSet<PathBuf>,
         profundidad: usize,
@@ -413,7 +446,7 @@ impl Lectura<'_> {
             if let Err(e) = self.buscar(&hija, origen, restantes, visitadas, profundidad + 1) {
                 self.escaneo
                     .problemas
-                    .push(format!("{origen} · {}: {e}", linea(&etiqueta)));
+                    .push(format!("{} · {}: {e}", origen.etiqueta, linea(&etiqueta)));
             }
         }
         Ok(())
@@ -422,7 +455,7 @@ impl Lectura<'_> {
 
 pub(super) fn escanear(home: Option<&Path>, repo: Option<&Path>) -> Escaneo {
     let mut escaneo = Escaneo::default();
-    let raices = raices(home, repo, &mut escaneo.problemas);
+    let raices = raices(home, repo, TipoElemento::Skills, &mut escaneo.problemas);
     let mut lectura = Lectura {
         raices: &raices,
         presupuesto: MAX_BYTES_ESCANEO,
@@ -432,7 +465,7 @@ pub(super) fn escanear(home: Option<&Path>, repo: Option<&Path>) -> Escaneo {
         let mut restantes = MAX_ENTRADAS_RAIZ;
         if let Err(e) = lectura.buscar(
             &raiz.ruta,
-            raiz.etiqueta,
+            raiz,
             &mut restantes,
             &mut BTreeSet::new(),
             0,
@@ -447,4 +480,44 @@ pub(super) fn escanear(home: Option<&Path>, repo: Option<&Path>) -> Escaneo {
         *problema = crate::secretos::redactar(problema);
     }
     lectura.escaneo
+}
+
+pub(super) fn detectar_texto(home: Option<&Path>, repo: Option<&Path>) -> Vec<CopiaDetectada> {
+    let mut copias = Vec::new();
+    let mut presupuesto = MAX_BYTES_ESCANEO;
+    for tipo in [TipoElemento::Agents, TipoElemento::Commands] {
+        let raices = raices(home, repo, tipo, &mut Vec::new());
+        let mut vistas = BTreeSet::new();
+        for raiz in &raices {
+            let mut pendientes = vec![(raiz.ruta.clone(), 0)];
+            let mut restantes = MAX_ENTRADAS_RAIZ;
+            while let Some((carpeta, profundidad)) = pendientes.pop() {
+                let Ok(hijas) = entradas(&carpeta, &mut restantes) else { break };
+                for hija in hijas {
+                    let Some(nombre) = hija.file_name().and_then(|n| n.to_str()) else { continue };
+                    if nombre.starts_with('.') { continue }
+                    let Ok(meta) = fs::symlink_metadata(&hija) else { continue };
+                    if meta.is_dir() && profundidad < MAX_PROFUNDIDAD {
+                        pendientes.push((hija, profundidad + 1));
+                    } else if meta.is_file() && [".md", ".toml"].iter().any(|ext| nombre.ends_with(ext)) && vistas.insert(hija.clone()) {
+                        let Ok(ruta) = hija.strip_prefix(&raiz.ruta) else { continue };
+                        if hija.to_str().is_none() { continue }
+                        let Some(relativa) = ruta.to_str().map(|r| r.replace('\\', "/")) else { continue };
+                        if validar_ruta_instalacion(&relativa).is_err() { continue }
+                        let Ok(texto) = leer_texto(&hija, &relativa, &mut presupuesto) else { continue };
+                        let titulo = metadatos(&texto).map_or_else(|_| nombre.rsplit_once('.').map_or(nombre, |(base, _)| base).into(), |(titulo, _)| titulo);
+                        copias.push(CopiaDetectada {
+                            tipo,
+                            nombre: titulo,
+                            relativa,
+                            hashes: BTreeMap::from([(nombre.into(), sha256_hex(texto.as_bytes()))]),
+                            ruta: hija,
+                            origen: raiz.etiqueta.clone(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    copias
 }

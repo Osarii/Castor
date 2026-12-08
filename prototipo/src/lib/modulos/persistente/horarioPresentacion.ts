@@ -79,7 +79,7 @@ export function presentarVencimiento(valor: unknown): { local: string; utc: stri
   const fecha = new Date(valor);
   if (!Number.isFinite(fecha.getTime())) return null;
   return {
-    local: new Intl.DateTimeFormat('es', { dateStyle: 'long', timeStyle: 'long' }).format(fecha),
+    local: new Intl.DateTimeFormat('es-CR', { dateStyle: 'long', timeStyle: 'long' }).format(fecha),
     utc: fecha.toISOString(),
   };
 }

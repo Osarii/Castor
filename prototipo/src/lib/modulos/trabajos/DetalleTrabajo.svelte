@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import { estiloHaz } from '$lib/ui/hazBordeModelo';
+  import { estadoVisualTrabajo } from './trabajosVistaModelo';
+  import { plegable } from '$lib/ui/transicion';
   import {
     aceptarTrabajoActual,
     actualizarSeguimiento,
@@ -33,6 +35,7 @@
   import TrazaAgente from '$lib/modulos/lienzo/TrazaAgente.svelte';
   import { crearTraza } from '$lib/modulos/lienzo/trazaModelo';
   import TrabajoPersistente from '$lib/modulos/persistente/TrabajoPersistente.svelte';
+  let { enInspector = false, alVolver }: { enInspector?: boolean; alVolver?: () => void } = $props();
 
   onMount(() => { iniciarSeguimiento(); void cargarCorridas(); return detenerSeguimiento; });
   const activa = $derived(fiber.activa?.project_id === trabajoSeleccionado()?.id ? fiber.activa : null);
@@ -182,8 +185,8 @@
     alCerrar={() => (viendoPersistente = false)}
   />
 {:else if trabajo}
-  <div class="trab-hoja">
-    <button type="button" class="volver-btn" onclick={() => irVistaTrabajos('tablero')}>
+  <div class="trab-hoja" class:enInspector>
+    <button type="button" class="volver-btn" onclick={() => alVolver ? alVolver() : irVistaTrabajos('tablero')}>
       <Icono nombre="atras" />Volver a trabajos
     </button>
 
@@ -198,7 +201,7 @@
           <Icono nombre="escudo" />
           <span>Trabajo persistente</span>
         </button>
-        <span class="badge-est" class:curso={trabajo.estado === 'en_curso'} class:espera={trabajo.esperandoFde || trabajo.estado === 'pausado'}>
+        <span class="badge-est" style:--estado={estiloHaz(estadoVisualTrabajo(trabajo))?.color ?? 'var(--txt2)'}>
           {etiquetaEstadoTrabajo(trabajo.estadoDb ?? trabajo.estado)}
         </span>
       </div>
@@ -223,7 +226,7 @@
           </button>
         </div>
         {#if errorTitulo}
-          <p transition:suave|global class="renombrar-err" role="alert">{errorTitulo}</p>
+          <p class="renombrar-err" role="alert">{errorTitulo}</p>
         {/if}
       </form>
     {:else}
@@ -248,7 +251,7 @@
         <div class="dato">
           <span class="mono">Presupuesto estimado</span>
           <strong class="precio">
-            ${trabajo.presupuestoMin.toLocaleString('en-US')} – ${trabajo.presupuestoMax.toLocaleString('en-US')}
+            ${trabajo.presupuestoMin.toLocaleString('es-CR')} – ${trabajo.presupuestoMax.toLocaleString('es-CR')}
           </strong>
         </div>
       {/if}
@@ -319,7 +322,7 @@
               </button>
             </div>
             {#if errorLanzar}
-              <p transition:suave|global class="renombrar-err" role="alert">{errorLanzar}</p>
+              <p class="renombrar-err" role="alert">{errorLanzar}</p>
             {/if}
           </form>
         {:else}
@@ -358,12 +361,12 @@
     </section>
 
     <details use:plegable class="trab-plegable">
-      <summary>Ver detalles (hitos, aclaraciones y empresario)</summary>
+      <summary><span class="chevron-trabajo" data-chevron aria-hidden="true"></span>Ver detalles (hitos, aclaraciones y empresario)</summary>
       <div class="trab-plegable-cuerpo">
         <p class="mono">Hitos</p>
         <ul class="trab-lista">
           {#each trabajo.hitos as h (h.id)}
-            <li>{h.numero} · {h.titulo} (${h.monto.toLocaleString('en-US')})</li>
+            <li>{h.numero} · {h.titulo} (${h.monto.toLocaleString('es-CR')})</li>
           {/each}
         </ul>
 
@@ -388,6 +391,9 @@
 {/if}
 
 <style>
+  .trab-hoja.enInspector { padding:0; border:0; background:transparent; border-radius:0; }
+  .enInspector .trab-h2 { font-size:1.1rem; }
+  .enInspector .trab-cta { width:auto; min-height:32px; padding-inline:12px; }
   .volver-btn {
     display: inline-flex;
     align-items: center;
@@ -436,8 +442,7 @@
     background: var(--panel);
     color: var(--txt2);
   }
-  .badge-est.curso { background: var(--sel); color: var(--pri-t); }
-  .badge-est.espera { background: var(--atnf); color: var(--atn); }
+  .badge-est { color:var(--estado); background:color-mix(in srgb, var(--estado) 11%, var(--panel)); }
 
   .resumen-grid {
     display: grid;
@@ -550,8 +555,7 @@
   .renombrar-acciones { display: flex; gap: 8px; }
   .btn-ren-ok {
     min-height: 38px; padding: 0 14px; border-radius: 10px;
-    background: var(--pri); color: var(--sobre-pri); font-weight: 600; font-size: 0.8125rem;
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--pri) 30%, transparent);
+    background: var(--boton-pri); color: var(--sobre-boton-pri); font-weight: 600; font-size: 0.8125rem;
   }
   .btn-ren-ok:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-ren-cancel {

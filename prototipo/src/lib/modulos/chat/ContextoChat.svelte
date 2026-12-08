@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
   import type { ValidacionContexto } from '$lib/servicios/chatQuimera';
   let { abierto = $bindable(false), repo = $bindable(''), baseCommit = $bindable(''), archivosCodigoTexto = $bindable(''), archivosPruebasTexto = $bindable(''), carpetaDocs = $bindable(''), testCommand = $bindable(''), validacionConstruir, guardarContexto }: { abierto: boolean; repo: string; baseCommit: string; archivosCodigoTexto: string; archivosPruebasTexto: string; carpetaDocs: string; testCommand: string; validacionConstruir: ValidacionContexto; guardarContexto: () => void } = $props();
 </script>
-<button type="button" class="contexto-toggle" aria-expanded={abierto} onclick={() => abierto = !abierto}>Contexto y alcance</button>
+<button type="button" class="control-vista contexto-toggle" aria-expanded={abierto} onclick={() => abierto = !abierto}>Contexto y alcance</button>
 {#if abierto}
-        <section transition:suave class="tarjeta contexto-panel" aria-label="Contexto del repositorio y alcance">
+        <section class="tarjeta contexto-panel" aria-label="Contexto del repositorio y alcance">
           <div class="ctx-grid">
             <label>
               <span class="mono">REPOSITORIO (repo)</span>
@@ -74,7 +73,7 @@
 
           <div class="ctx-pie">
             {#if !validacionConstruir.ok}
-              <div transition:suave|global class="ctx-errores" role="alert">
+              <div class="ctx-errores" role="alert">
                 {#each validacionConstruir.errores as err (err)}
                   <span class="ctx-falta">
                     <Icono nombre="alerta" />
@@ -91,7 +90,7 @@
 {/if}
 
 <style>
-.contexto-toggle{align-self:flex-start;font-size: 0.75rem;color:var(--txt3);padding:3px 6px}.contexto-toggle:hover{color:var(--txt)}
+  .contexto-toggle { align-self:flex-start; }
   .contexto-panel {
     display: flex;
     flex-direction: column;

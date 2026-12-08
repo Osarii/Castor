@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import {
     abrirTrabajo,
     resolverAvisoActual,
@@ -8,7 +10,9 @@
     solicitarPermisoNotificaciones,
   } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
 
+  let { cargando, alActualizar }: { cargando: boolean; alActualizar: () => void } = $props();
   const pendientes = $derived(avisosPendientes());
   const resueltos = $derived(avisos.lista.filter((a) => a.resuelto));
   let procesandoId = $state<string | null>(null);
@@ -25,18 +29,13 @@
 </script>
 
 <div class="bandeja">
-  <section class="trab-hoja">
+  <Tarjeta>
     <div class="cab-av">
       <div>
-        <span class="mono">Bandeja del consultor</span>
         <h2 class="trab-h2">Necesitan tu decisión</h2>
       </div>
       <span class="badge-total mono">{pendientes.length} pendientes</span>
     </div>
-    <p class="trab-guia">
-      Quimera te avisa solo cuando hace falta una persona: al agotar 3 reparaciones automáticas, cuando un cliente aprueba o cuando falta una respuesta.
-    </p>
-
     <div class="herramientas-av">
       {#if avisos.permisoSistema === 'default'}
         <button type="button" class="trab-sec" onclick={solicitarPermisoNotificaciones}>
@@ -55,11 +54,12 @@
       </p>
     {/if}
 
-    {#if pendientes.length === 0}
-      <div class="todo-listo">
-        <Icono nombre="hecho" />
-        <p>Todo al día. No hay decisiones pendientes en este momento.</p>
-      </div>
+    {#if cargando && !avisos.cargado}
+      <EstadoVacio tipo="cargando" titulo="Cargando avisos…" />
+    {:else if pendientes.length === 0 && !avisos.error}
+      <EstadoVacio icono="hecho" titulo="No hay decisiones pendientes">
+        <button class="control-vista" disabled={cargando} onclick={alActualizar}>Actualizar avisos</button>
+      </EstadoVacio>
     {:else}
       <div class="lista-av">
         {#each pendientes as av (av.id)}
@@ -97,11 +97,10 @@
         {/each}
       </div>
     {/if}
-  </section>
+  </Tarjeta>
 
   {#if resueltos.length > 0}
-    <section class="trab-hoja" aria-label="Decisiones recientes">
-      <span class="mono">Resueltos recientemente</span>
+    <Tarjeta titulo="Decisiones recientes">
       <ul class="resueltos">
         {#each resueltos as r (r.id)}
           <li>
@@ -110,8 +109,9 @@
           </li>
         {/each}
       </ul>
-    </section>
+    </Tarjeta>
   {/if}
+  <ComoFunciona><p>Quimera solicita una decisión cuando agota las reparaciones automáticas, cuando un cliente aprueba o cuando falta una respuesta. Las decisiones resueltas quedan en la bandeja.</p></ComoFunciona>
 </div>
 
 <style>
@@ -152,19 +152,6 @@
     color: var(--atn);
     font-size: 0.8125rem;
   }
-  .todo-listo {
-    padding: 24px 14px;
-    border-radius: 16px;
-    background: var(--panel);
-    text-align: center;
-    color: var(--txt2);
-    display: grid;
-    justify-items: center;
-    gap: 8px;
-  }
-  .todo-listo :global(.ic) { width: 28px; height: 28px; color: var(--pri-t); }
-  .todo-listo p { margin: 0; }
-
   .lista-av { display: grid; gap: 12px; }
   .tarjeta-av {
     padding: 16px;

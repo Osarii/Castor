@@ -1,6 +1,6 @@
 <script lang="ts">
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
 
   let {
     onterminar,
@@ -18,7 +18,6 @@
   let recorder: MediaRecorder | null = null;
   let audioCtx: AudioContext | null = null;
   let analyser: AnalyserNode | null = null;
-  let rafId = 0;
   let relojTimer = 0;
 
   const tiempoTexto = $derived(
@@ -31,7 +30,6 @@
 
   function limpiarRecursos() {
     if (relojTimer) { clearInterval(relojTimer); relojTimer = 0; }
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     if (recorder && recorder.state !== 'inactive') {
       try { recorder.stop(); } catch { /* sin acción */ }
     }
@@ -50,20 +48,12 @@
   function iniciarReloj() {
     const inicio = Date.now();
     segundos = 0;
+    const datos = new Uint8Array(analyser?.frequencyBinCount ?? 0);
     relojTimer = window.setInterval(() => {
       segundos = Math.floor((Date.now() - inicio) / 1000);
-    }, 250);
-  }
-
-  function bucleFrecuencia() {
-    if (!analyser) return;
-    const datos = new Uint8Array(analyser.frequencyBinCount);
-    const paso = () => {
-      if (!analyser) return;
-      if (document.hidden) { rafId = 0; return; }
+      if (!analyser || document.hidden) return;
       if (movimientoReducido()) {
         if (alturas.some(altura => altura !== 4)) reposo();
-        rafId = requestAnimationFrame(paso);
         return;
       }
       analyser.getByteFrequencyData(datos);
@@ -71,19 +61,8 @@
         const idx = Math.floor((i * datos.length) / NUM_BARRAS / 2);
         return Math.max(4, Math.round((datos[idx] / 255) * 52));
       });
-      rafId = requestAnimationFrame(paso);
-    };
-    paso();
+    }, 250);
   }
-
-  onMount(() => {
-    const alCambiarVisibilidad = () => {
-      if (document.hidden) { cancelAnimationFrame(rafId); rafId = 0; }
-      else if (analyser && !rafId) bucleFrecuencia();
-    };
-    document.addEventListener('visibilitychange', alCambiarVisibilidad);
-    return () => document.removeEventListener('visibilitychange', alCambiarVisibilidad);
-  });
 
   function sinMicrofono(texto: string) {
     limpiarRecursos();
@@ -120,10 +99,9 @@
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
       audioCtx.createMediaStreamSource(stream).connect(analyser);
-        grabando = true;
+      grabando = true;
       mensaje = 'Grabando… toca para terminar';
       iniciarReloj();
-      bucleFrecuencia();
     } catch {
       sinMicrofono('No hay permiso para usar el micrófono. Actívalo en la configuración del sistema y vuelve a intentarlo.');
     }
@@ -196,14 +174,12 @@
     width: 104px;
     height: 104px;
     border-radius: 50%;
-    background: var(--pri);
-    color: var(--sobre-pri);
+    background: var(--boton-pri);
+    color: var(--sobre-boton-pri);
     display: grid;
     place-items: center;
     position: relative;
-    transition:transform 0.15s;
   }
-  .rec-btn:active { transform: scale(0.96); }
   .rec-btn::after {
     content: '';
     position: absolute;
@@ -213,7 +189,7 @@
     opacity: 0;
     transform: scale(0.9);
   }
-  .rec-btn.on { background: var(--pri); color: var(--sobre-pri); }
+  .rec-btn.on { background: var(--boton-pri); color: var(--sobre-boton-pri); }
   .rec-btn.on::after {
     animation: pulso-rec 1.4s ease-out infinite;
     border-color: var(--pri-t);

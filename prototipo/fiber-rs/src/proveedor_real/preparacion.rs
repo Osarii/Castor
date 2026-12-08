@@ -23,6 +23,18 @@ impl ProveedorMisionReal {
             sin_red.permitir_red = false;
             self.sonda_canario(&sol.cwd, tmp, &sin_red)
         };
-        envolver(self.preparacion.as_ref(), worktree, self.aislamiento.as_ref(), &self.cancelado, &canario, proteger, cuerpo)
+        let plan = self.preparacion.as_ref();
+        let tipo = plan.filter(|plan| !plan.preparacion.is_empty()).map(|plan| {
+            if plan.preparacion.iter().any(|cmd| cmd == "bun install --frozen-lockfile --ignore-scripts") { "dependencias" }
+            else { "preparacion" }
+        });
+        let mut etapa = self.registro_actividad.as_ref().zip(tipo).map(|((data, mision), tipo)|
+            crate::actividad_corrida::EtapaActividad::iniciar(data, mision, tipo, None));
+        let resultado = envolver(plan, worktree, self.aislamiento.as_ref(), &self.cancelado, &canario, proteger, || {
+            if let Some(etapa) = etapa.take() { etapa.registrar_fin("Preparación de la copia de trabajo", false); }
+            cuerpo()
+        });
+        if let Some(etapa) = etapa { etapa.registrar_fin("Preparación de la copia de trabajo", true); }
+        resultado
     }
 }

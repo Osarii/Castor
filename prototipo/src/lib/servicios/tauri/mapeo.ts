@@ -3,7 +3,11 @@ import { UMBRAL_CASO } from '../tipos';
 
 type Sesion = { id: string; creada: string; cliente: { nombre: string; rubro?: string }; estado: string; hallazgos: number; contradicciones: number };
 type Item = { tipo: string; texto: string; cita?: string; cita2?: string; pregunta?: string };
-type Detalle = { sesion: Pick<Sesion, 'id' | 'creada' | 'cliente'> & { dispositivo: { id: string }; transcripcion: { turnos: { quien: string; t: string | null; texto: string }[] }; requisitos: { items: Item[] } } };
+export type DetalleSesion = {
+  proyecto_id?: string | null;
+  estado?: string;
+  sesion: Pick<Sesion, 'id' | 'creada' | 'cliente'> & { dispositivo: { id: string }; transcripcion: { turnos: { quien: string; t: string | null; texto: string }[] }; requisitos: { items: Item[] } };
+};
 
 const fecha = (valor: string) => new Date(valor).toLocaleDateString('es', { day: 'numeric', month: 'short' });
 const hora = (valor: string) => new Date(valor).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
@@ -51,7 +55,7 @@ export function mapearProyecto(crudo: unknown): Proyecto {
   };
 }
 
-export function mapearTurnos(detalle: Detalle): Turno[] {
+export function mapearTurnos(detalle: DetalleSesion): Turno[] {
   const citas = new Set(detalle.sesion.requisitos.items.filter((i) => i.tipo === 'contradiccion').flatMap((i) => [i.cita, i.cita2].filter((c): c is string => !!c)));
   return detalle.sesion.transcripcion.turnos.map((t) => ({ quien: t.quien === 'fde' ? 'fde' : t.quien === 'sin_pista' ? 'sin' : 'emp', t: t.t ?? '', texto: t.texto, ...(citas.has(t.texto) ? { choque: true } : {}) }));
 }
@@ -65,7 +69,7 @@ export function mapearReuniones(respuesta: { sesiones: Sesion[] }): Reunion[] {
   return respuesta.sesiones.map((s) => ({ id: s.id, cuando: fecha(s.creada), hora: hora(s.creada), cliente: s.cliente.nombre, detalle: `${s.hallazgos} hallazgos · ${s.estado}` }));
 }
 
-export function mapearPropuesta(detalle: Detalle | null): Propuesta | null {
+export function mapearPropuesta(detalle: DetalleSesion | null): Propuesta | null {
   if (!detalle) return null;
   const s = detalle.sesion;
   const items = s.requisitos.items;

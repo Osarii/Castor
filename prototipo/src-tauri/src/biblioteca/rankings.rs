@@ -81,6 +81,14 @@ async fn obtener_catalogo_cacheado_si_existe(
     Some((en_disco.fuente, en_disco.actualizado_en, Arc::new(en_disco.catalogo)))
 }
 
+async fn obtener_catalogo_para_rankings(data: &Path) -> Option<(String, u64, Arc<CatalogoValidado>)> {
+    if let Some(cache) = obtener_catalogo_cacheado_si_existe(data).await {
+        return Some(cache);
+    }
+    super::cargar_catalogo_si_disponible(data).await?;
+    super::catalogo_en_memoria_actual()
+}
+
 async fn cargar_tendencias_en_memoria(
     data: &Path,
     forzar: bool,
@@ -318,7 +326,7 @@ pub async fn accion_ranking(data: &Path, datos: Value) -> Result<Value, String> 
         .as_deref()
         .and_then(TipoRanking::desde_clave)
         == Some(TipoRanking::Instalados);
-    let catalogo_cache = obtener_catalogo_cacheado_si_existe(data).await;
+    let catalogo_cache = obtener_catalogo_para_rankings(data).await;
 
     match cargar_tendencias_en_memoria(data, forzar).await {
         Ok((mem, desde_cache, aviso)) => {
@@ -351,6 +359,7 @@ pub async fn accion_ranking(data: &Path, datos: Value) -> Result<Value, String> 
                     &cat_arc,
                     filtro.tipo.as_deref(),
                     filtro.limite,
+                    filtro.mostrar_bloqueadas,
                     fuente_cat,
                     actualizado_cat,
                     true,
@@ -368,6 +377,7 @@ pub async fn accion_ranking(data: &Path, datos: Value) -> Result<Value, String> 
 
 pub async fn accion_rankings_resumen(data: &Path, datos: Value) -> Result<Value, String> {
     let forzar = datos.get("forzar").and_then(Value::as_bool).unwrap_or(false);
+    let mostrar_bloqueadas = datos.get("mostrarBloqueadas").and_then(Value::as_bool).unwrap_or(false);
     let tipo = datos
         .get("tipo")
         .and_then(Value::as_str)
@@ -377,15 +387,14 @@ pub async fn accion_rankings_resumen(data: &Path, datos: Value) -> Result<Value,
         .and_then(Value::as_u64)
         .map(|n| n as usize);
     let (mem, desde_cache, aviso) = cargar_tendencias_en_memoria(data, forzar).await?;
-    let cat_arc = obtener_catalogo_cacheado_si_existe(data)
-        .await
-        .map(|(_, _, c)| c);
+    let cat_arc = obtener_catalogo_para_rankings(data).await.map(|(_, _, c)| c);
     tauri::async_runtime::spawn_blocking(move || {
         let salida = rankings::consultar_resumen_rankings(
             &mem.datos,
             cat_arc.as_deref(),
             tipo.as_deref(),
             limite,
+            mostrar_bloqueadas,
             mem.fuente,
             mem.actualizado_en,
             desde_cache,
@@ -428,6 +437,7 @@ pub async fn accion_empresas(data: &Path, datos: Value) -> Result<Value, String>
 }
 
 pub async fn accion_empresa_detalle(data: &Path, datos: Value) -> Result<Value, String> {
+    let mostrar_bloqueadas = datos.get("mostrarBloqueadas").and_then(Value::as_bool).unwrap_or(false);
     let raw_slug = datos
         .get("slug")
         .and_then(Value::as_str)
@@ -462,6 +472,7 @@ pub async fn accion_empresa_detalle(data: &Path, datos: Value) -> Result<Value, 
             &mem.datos,
             cat_arc.as_deref(),
             &slug,
+            mostrar_bloqueadas,
             mem.fuente,
             mem.actualizado_en,
             desde_cache,

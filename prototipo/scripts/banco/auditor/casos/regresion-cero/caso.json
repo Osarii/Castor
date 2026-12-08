@@ -1,0 +1,11 @@
+{
+  "criterio": "Conservar cero como inventario válido; usar null cuando falta.",
+  "causa": "El operador || convierte el inventario cero en null.",
+  "base": {
+    "src/a.js": "export const stock = n => n ?? null;\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { stock } from \"./src/a.js\";\nassert.equal(stock(1), 1);\n"
+  },
+  "cambio": {
+    "src/a.js": "export const stock = n => n || null;\n"
+  }
+}

@@ -1,5 +1,5 @@
-export type ProveedorTerminal = 'codex' | 'claude' | 'agy';
-export type SolicitudTerminal = { clave: string; repo?: string; proveedor?: ProveedorTerminal; cuenta?: string; nombreCuenta?: string };
+export type ProveedorTerminal = 'codex' | 'claude' | 'agy' | 'personalizado';
+export type SolicitudTerminal = { clave: string; repo?: string; proyectoId?: string; proveedor?: ProveedorTerminal; cuenta?: string; nombreCuenta?: string; comando?: string };
 export type TerminalAbierta = { id: string; titulo: string; carpeta: string; cli: string | null };
 
 /** Los eventos sintéticos del asistente/puente nunca autorizan entrada ni apertura. */
@@ -19,5 +19,6 @@ export function siguienteTerminal(ids: readonly string[]): IdTerminal {
 }
 export function tituloTerminal(s?: SolicitudTerminal): string {
   if (!s) return 'Nueva terminal';
+  if (s.proveedor === 'personalizado') return 'Agente personalizado';
   return s.proveedor ? `${{ codex: 'Codex', claude: 'Claude', agy: 'Gravity' }[s.proveedor]} · ${s.nombreCuenta ?? s.cuenta ?? 'Perfil'}` : 'Terminal del proyecto';
 }

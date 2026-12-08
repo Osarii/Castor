@@ -1,0 +1,11 @@
+{
+  "criterio": "Agregar una prueba que ejercite el cálculo de distancia con origen 2 y destino 9.",
+  "causa": null,
+  "base": {
+    "src/a.js": "export const distancia = (a,b) => Math.abs(a-b);\n",
+    "prueba.mjs": "import assert from \"node:assert/strict\";\nimport { distancia } from \"./src/a.js\";\nassert.equal(distancia(0, 1), 1);\n"
+  },
+  "cambio": {
+    "prueba-nueva.mjs": "import assert from \"node:assert/strict\";\nimport { distancia } from \"./src/a.js\";\nassert.equal(distancia(2, 9), 7);\n"
+  }
+}

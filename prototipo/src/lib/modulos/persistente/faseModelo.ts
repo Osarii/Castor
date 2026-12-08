@@ -11,6 +11,16 @@ export function duracionCorrida(corrida: { receipts: Array<{ start_ms?: number; 
   return completos.length ? Math.max(...completos.map((r) => r.end_ms!)) - Math.min(...completos.map((r) => r.start_ms!)) : null;
 }
 
+/** 1767400 ms → «29 min 27 s»; bajo un minuto conserva los segundos. */
+export function duracionLegible(ms: number): string {
+  const segundos = Math.round(ms / 1000);
+  if (segundos < 60) return `${segundos} s`;
+  const minutos = Math.floor(segundos / 60), resto = segundos % 60;
+  if (minutos < 60) return resto ? `${minutos} min ${resto} s` : `${minutos} min`;
+  const horas = Math.floor(minutos / 60), min = minutos % 60;
+  return min ? `${horas} h ${min} min` : `${horas} h`;
+}
+
 export function puedeIntegrarFase(tarea: TareaObjetivo): boolean {
   return tarea.estado === 'verificada' && !!tarea.rama_fase && !tarea.integrada_en;
 }

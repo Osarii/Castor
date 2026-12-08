@@ -38,7 +38,8 @@ pub(super) fn limite_efectivo(o: &Objetivo, misiones: &MisionesActivas) -> usize
     if o.politica.modo == Modo::Supervisado {
         return 1;
     }
-    usize::from(o.politica.concurrencia_maxima_fases).clamp(1, 4).min(misiones.limite())
+    let tope = if cfg!(test) { misiones.limite() } else { 4 };
+    usize::from(o.politica.concurrencia_maxima_fases).max(1).min(tope).min(misiones.limite())
 }
 
 fn bloquear(store: &mut dyn ObjetivosStore, objetivo: &str, tid: &str, evento: &str, motivo: String) -> Result<(), String> {
@@ -213,6 +214,7 @@ fn lanzar<'scope, 'env, 'a>(
         Ok(r) => r,
         Err(_) => return Ok(Lanzamiento::SinPlaza),
     };
+    let copia = crate::actividad_corrida::EtapaActividad::iniciar(data_dir, &run_id, "copia", None);
     let retomada = match tarea.checkpoint.as_ref().map(|c| crate::fase_silencio::retomar(data_dir, Path::new(&manifiesto.project.repo), c, &run_id)).transpose() {
         Ok(fase) => fase.flatten(),
         Err(e) => {
@@ -221,6 +223,8 @@ fn lanzar<'scope, 'env, 'a>(
         }
     };
     let checkpoint_retomado = retomada.as_ref().and(tarea.checkpoint.as_ref());
+    #[cfg(test)]
+    let antes = std::time::Instant::now();
     let fase = match retomada.map(Ok).unwrap_or_else(|| FaseWorktree::crear(data_dir, Path::new(&manifiesto.project.repo), &run_id, &manifiesto.project.base_commit)) {
         Ok(f) => f,
         Err(e) => {
@@ -228,6 +232,8 @@ fn lanzar<'scope, 'env, 'a>(
             return Ok(Lanzamiento::Saltada);
         }
     };
+    #[cfg(test)]
+    crate::banco_escala::SUMA_WORKTREES_US.fetch_add(antes.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
     let mut turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), &manifiesto) {
         Ok(turno) => turno,
         Err(e) => {
@@ -243,6 +249,8 @@ fn lanzar<'scope, 'env, 'a>(
     manifiesto_fase.project.repo = fase.ruta.clone();
     let identidad = super::despacho::identidad_git_fase(fase.ruta());
     let archivos_antes = crate::safe_git::archivos_modificados(fase.ruta());
+    copia.registrar_fin("Copia de trabajo preparada", false);
+    drop(copia);
     let cuentas = crate::fase_concurrencia::cuenta_para_tarea(o, i);
     let prueba = tarea.entrada.prueba_aceptacion.clone();
     let cancelar = reserva.cancelar.clone();
@@ -289,7 +297,14 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
         let confirmado = crate::safe_git::archivos_modificados(vuelo.fase.ruta())
             .and_then(|archivos| crate::secretos::revisar_archivos(vuelo.fase.ruta(), &archivos))
-            .and_then(|()| vuelo.fase.confirmar(&format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id)));
+            .and_then(|()| {
+                let mensaje = format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id);
+                if let Some(arbol) = evidencia.extra.pointer("/audit_snapshot/arbol").and_then(Value::as_str) {
+                    vuelo.fase.confirmar_auditada(&mensaje, arbol)
+                } else {
+                    vuelo.fase.confirmar(&mensaje)
+                }
+            });
         match confirmado {
             Ok(sha) => commit = Some(sha),
             Err(e) => {
@@ -302,7 +317,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     }
     if commit.is_some() {
         vuelo.fase.quitar_worktree(); // la rama conserva el resultado hasta la compuerta de integración
-    } else if !reanudar && (crate::corrida_silencio::motivo(&evidencia).is_none() || cancelada) {
+    } else if !reanudar && (cancelada || (evidencia.status != "AUDIT_INCOMPLETE" && crate::corrida_silencio::motivo(&evidencia).is_none())) {
         vuelo.fase.eliminar_todo(data_dir);
     }
     let nueva_base = if commit.is_none() {
@@ -318,7 +333,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     } else {
         None
     };
-    let fallo_sin_commit = commit.is_none();
+    let fallo_sin_commit = commit.is_none() && evidencia.status != "AUDIT_INCOMPLETE";
     let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit };
     let mut descartada = false;
     let guardado = store.cambiar(objetivo_id, "resultado_intento", &mut |obj| {

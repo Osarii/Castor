@@ -19,13 +19,19 @@ fn estado(codigo: reqwest::StatusCode, mensaje: String) -> ErrorServicio {
 }
 
 pub async fn pedir(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo: Option<Value>, autenticado: bool) -> Result<Value, ErrorServicio> {
+    let credencial = if autenticado {
+        Some(token::leer_async(app).await.map_err(|e| error("servidor", e))?
+            .ok_or_else(|| error("sin_token", "Guarda el token de Quimera"))?)
+    } else { None };
+    pedir_con_token(app, metodo, ruta, cuerpo, credencial.as_deref()).await
+}
+
+pub(super) async fn pedir_con_token(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo: Option<Value>, credencial: Option<&str>) -> Result<Value, ErrorServicio> {
     let destino = config::destino(app).map_err(|e| error("servidor", e))?;
     let cliente = destino.cliente()
         .map_err(|e| error("servidor", e.to_string()))?;
     let mut solicitud = cliente.request(metodo, destino.endpoint(ruta));
-    if autenticado {
-        let token = token::leer_async().await.map_err(|e| error("servidor", e))?
-            .ok_or_else(|| error("sin_token", "Guarda el token de Quimera"))?;
+    if let Some(token) = credencial {
         solicitud = solicitud.bearer_auth(token);
     }
     if let Some(cuerpo) = cuerpo { solicitud = solicitud.json(&cuerpo); }
@@ -33,8 +39,10 @@ pub async fn pedir(app: &AppHandle, metodo: reqwest::Method, ruta: &str, cuerpo:
     let codigo = respuesta.status();
     let texto = respuesta.text().await.map_err(|e| error("servidor", e.to_string()))?;
     if !codigo.is_success() {
-        if autenticado && codigo == reqwest::StatusCode::UNAUTHORIZED {
-            token::invalidar_cache();
+        if codigo == reqwest::StatusCode::UNAUTHORIZED {
+            if let Some(credencial) = credencial {
+                token::invalidar_cache(credencial);
+            }
         }
         let mensaje = serde_json::from_str::<Value>(&texto).ok()
             .and_then(|v| v.get("error")?.as_str().map(str::to_owned))

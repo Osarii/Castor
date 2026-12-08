@@ -59,6 +59,26 @@ pub async fn design_mode(
         .ok_or("Proyecto requerido")?
         .to_owned();
     let state = state.inner().clone();
+    if action == "preview_probe" {
+        if !state.0.lock().map_err(|e| e.to_string())?.contains_key(&project) {
+            return Ok(json!(false));
+        }
+        let url = reqwest::Url::parse(data["url"].as_str().ok_or("Dirección requerida")?)
+            .map_err(|_| "Dirección inválida")?;
+        if !matches!(url.scheme(), "http" | "https")
+            || !matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))
+            || !url.username().is_empty() || url.password().is_some()
+        {
+            return Err("Se requiere una dirección HTTP local".into());
+        }
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .resolve_to_addrs("localhost", &["[::1]:0".parse().unwrap(), "127.0.0.1:0".parse().unwrap()])
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_millis(1200))
+            .build().map_err(|e| e.to_string())?;
+        return Ok(json!(client.head(url).send().await.is_ok()));
+    }
     if action == "poll"
         && !state
             .0
@@ -91,6 +111,8 @@ pub async fn design_mode(
         let root = source::project_root(&PathBuf::from(
             data["repo"].as_str().ok_or("Repositorio requerido")?,
         ))?;
+        crate::paquete_app::fuera_de_paquete(&root)?;
+        crate::paquete_app::fuera_de_paquete(&directory)?;
         let landing_path = source::landing_path(&root)?;
         let dev_command = dev_command(&root)?;
         let is_static = dev_command.is_none() && landing_path.is_some();

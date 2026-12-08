@@ -11,151 +11,29 @@
     cargarObjetivos: () => Promise<void>;
   } = $props();
 </script>
-  <div class="herramientas">
-    <div class="buscador">
-      <Icono nombre="buscar" />
-      <input
-        type="search"
-        placeholder="Buscar por título, ID de objetivo o tarea…"
-        bind:value={consulta}
-        aria-label="Buscar objetivos persistentes"
-      />
-      {#if consulta}
-        <button type="button" class="btn-limpiar" onclick={() => (consulta = '')}>✕</button>
-      {/if}
-    </div>
 
-    <div class="filtros">
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'todos'}
-        onclick={() => (filtro = 'todos')}
-      >
-        Todos ({objetivosDelProyecto.length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'activos'}
-        onclick={() => (filtro = 'activos')}
-      >
-        En ejecución ({objetivosDelProyecto.filter((o) => o.estado === 'en_curso').length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro urgente"
-        class:activo={filtro === 'requiere_operador'}
-        onclick={() => (filtro = 'requiere_operador')}
-      >
-        Requiere operador ({objetivosRequierenOperador.length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'pausados'}
-        onclick={() => (filtro = 'pausados')}
-      >
-        En pausa ({objetivosDelProyecto.filter((o) => o.estado === 'pausado').length})
-      </button>
-      <button
-        type="button"
-        class="btn-filtro"
-        class:activo={filtro === 'verificados'}
-        onclick={() => (filtro = 'verificados')}
-      >
-        Verificados ({objetivosDelProyecto.filter((o) => o.estado === 'verificado').length})
-      </button>
-
-      <button
-        type="button"
-        class="btn-sec btn-sm"
-        disabled={cargando || ocupado}
-        onclick={cargarObjetivos}
-        title="Actualizar lista desde el motor"
-      >
-        <Icono nombre="girando" clase={cargando ? "gira" : ""} />
-      </button>
-    </div>
+<div class="filtros" role="group" aria-label="Buscar y filtrar objetivos">
+  <div class="entrada buscador">
+    <Icono nombre="buscar" />
+    <input type="search" placeholder="Buscar por título, ID de objetivo o tarea…" bind:value={consulta} aria-label="Buscar objetivos persistentes" />
+    {#if consulta}<button type="button" aria-label="Limpiar búsqueda" onclick={() => (consulta = '')}><Icono nombre="cerrar" /></button>{/if}
   </div>
-
+  <select class="control-vista" aria-label="Estado del objetivo" bind:value={filtro}>
+    <option value="todos">Todos ({objetivosDelProyecto.length})</option>
+    <option value="activos">En ejecución ({objetivosDelProyecto.filter((o) => o.estado === 'en_curso').length})</option>
+    <option value="requiere_operador">Requiere operador ({objetivosRequierenOperador.length})</option>
+    <option value="pausados">En pausa ({objetivosDelProyecto.filter((o) => o.estado === 'pausado').length})</option>
+    <option value="verificados">Verificados ({objetivosDelProyecto.filter((o) => o.estado === 'verificado').length})</option>
+  </select>
+  <button type="button" class="control-vista icono-vista" aria-label="Actualizar" disabled={cargando || ocupado} onclick={cargarObjetivos} title="Actualizar lista desde el motor">
+    <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
+  </button>
+</div>
 
 <style>
-  /* Herramientas y Filtros */
-  .herramientas {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .buscador {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--panel);
-    border: 1px solid var(--linea2);
-    border-radius: var(--r-md);
-    padding: 0 12px;
-    height: 38px;
-    min-width: 280px;
-    flex: 1;
-    max-width: 480px;
-  }
-  .buscador input {
-    border: none;
-    background: transparent;
-    width: 100%;
-    outline: none;
-    font-size: 0.84375rem;
-    color: var(--txt);
-  }
-  .btn-limpiar {
-    color: var(--txt3);
-    font-size: 0.75rem;
-  }
-  .filtros {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .btn-filtro {
-    padding: 6px 12px;
-    border-radius: 9px;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-    color: var(--txt2);
-    font-size: 0.78125rem;
-    font-weight: 600;
-  }
-  .btn-filtro.activo {
-    background: var(--panel);
-    color: var(--txt);
-    border-color: var(--linea2);
-  }
-  .btn-filtro.urgente {
-    color: var(--atn);
-  }
-  .btn-filtro.urgente.activo {
-    background: var(--atnf);
-  }
-
-  .btn-sm {
-    height: 32px;
-    padding: 0 10px;
-  }
-  .btn-sec {
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 9px;
-    background: var(--panel);
-    border: 1px solid var(--linea2);
-    color: var(--txt);
-    font-weight: 600;
-    font-size: 0.8125rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
+  .filtros { display:flex; align-items:center; gap:5px; flex:1; min-width:0; }
+  .buscador { flex:1; min-width:40px; height:32px; border-radius:var(--r-sm); }
+  .buscador :global(.ic) { width:14px; height:14px; }
+  select { max-width:44%; }
+  @media (any-pointer:coarse) { .buscador { height:44px; } .buscador button { min-height:44px; min-width:44px; } }
 </style>

@@ -1,26 +1,30 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount, untrack } from 'svelte';
-  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, nav, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, tareasVisibles, irProyecto, retroceder, irSeccion } from '$lib/estado';
+  import { pulsacionPrimaria } from '$lib/ui/movimiento';
+  onMount(() => pulsacionPrimaria(document));
+  import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, retroceder, irSeccion } from '$lib/estado';
   import { supabase } from '$lib/supabase';
   import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio, invalidarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
   import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
   import { datosCorreo } from '$lib/estado/correo';
-  import { escritorio, mostrarPrincipal } from '$lib/shell/escritorio.svelte';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
-  import Ventana from './lib/shell/Ventana.svelte';
-  import Paleta from '$lib/shell/Paleta.svelte';
   import Recorrido from '$lib/shell/Recorrido.svelte';
   import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import LimiteVista from '$lib/shell/LimiteVista.svelte';
+  import { abrirVistaDiferida } from '$lib/shell/cargaVistaModelo';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { reiniciarAvisosRemotos } from '$lib/servicios/avisosRemotos';
-  import { tareasUI } from '$lib/estado/tareas.svelte';
+  import { sondearTareas, tareasUI } from '$lib/estado/tareas.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
+  import { invoke } from '@tauri-apps/api/core';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { iniciarTema } from '$lib/estado/tema.svelte';
+  import { CLAVE_TRANSLUCIDEZ, iniciarAtajo, leerLocal, esMac } from '$lib/shell/escritorio.svelte';
 
   let verPortalPublico = $state(
     typeof window !== 'undefined' &&
@@ -30,15 +34,13 @@
         window.location.hash.includes('reportar') ||
         window.location.hash.includes('seguimiento')),
   );
-  // Solo en la compilación de diagnóstico (VITE_DIAG=1); en la normal no se incluye.
-  const diag = import.meta.env.VITE_DIAG === '1';
   // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
   const enTauri = esEntornoTauri();
-
-  let entradaElegida = false;
-
+  const etiqueta = enTauri ? getCurrentWindow().label : 'main';
+  const rapido = etiqueta === 'panel-rapido';
 
   $effect(() => {
+    if (rapido) return;
     const usuario = authFde.usuario;
     let vigente = true;
     untrack(() => {
@@ -49,18 +51,11 @@
       avisos.lista = []; avisos.bannerActivo = null; avisos.cargado = false; avisos.error = null;
       dispositivos.codigoQr = null; dispositivos.recienVinculado = null; dispositivos.segundosRestantes = 0;
       dispositivos.lista = dispositivos.lista.filter(d => d.sistema !== 'movil');
-      entradaElegida = false;
       if (usuario) {
         void (async () => {
           await cargarProyectos();
           if (!vigente || authFde.usuario !== usuario) return;
           await cargarTareas();
-          if (!vigente || authFde.usuario !== usuario) return;
-          if (!entradaElegida && nav.seccion === 'proyectos' && !nav.proyecto) {
-            const primeras = tareasVisibles().find(t => t.estado === 'necesita');
-            if (primeras) irProyecto(primeras.proyecto.id);
-            entradaElegida = true;
-          }
         })();
         void cargarReuniones();
       }
@@ -70,24 +65,69 @@
 
   // La primera vez que se abre esta versión, se ofrece el recorrido guiado.
   $effect(() => {
-    if (!authFde.usuario || !recorridoPendiente()) return;
+    if (rapido || !authFde.usuario || !recorridoPendiente()) return;
     const espera = setTimeout(iniciarRecorrido, 700);
     return () => clearTimeout(espera);
   });
 
-  sondearVisible(cargarTareas, 5000, () => !!authFde.usuario && [...escritorio.trabajos, ...escritorio.paneles].some(v => !v.minimizada), false);
+  sondearVisible(sondearTareas, 5000, () => !rapido && !!authFde.usuario, false, enTauri && esMac);
 
   $effect(() => {
     void authFde.usuario?.id;
-    reiniciarAvisosRemotos();
+    if (!rapido) reiniciarAvisosRemotos();
   });
 
   $effect(() => {
-    if (enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
+    if (!rapido && enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
   });
 
   onMount(() => {
-    document.documentElement.dataset.theme = tema.actual;
+    if (!enTauri) return;
+    const raiz = document.documentElement;
+    const ventana = getCurrentWindow();
+    const ajustarTransparencia = () => {
+      if (esMac && !rapido) {
+        void invoke<boolean>('escritorio_transparencia_reducida').then(reducida => {
+          if (vigente) raiz.toggleAttribute('data-solido-sistema', reducida);
+        }).catch(() => {});
+      }
+    };
+    const actualizarFoco = (enfocada: boolean) => {
+      raiz.toggleAttribute('data-ventana-inactiva', !enfocada);
+      if (enfocada) ajustarTransparencia();
+    };
+    let vigente = true;
+    let cancelar: (() => void) | undefined;
+    let recibioEvento = false;
+    ajustarTransparencia();
+    void ventana.onFocusChanged(({ payload }) => {
+      if (!vigente) return;
+      recibioEvento = true;
+      actualizarFoco(payload);
+    }).then(async desuscribir => {
+      if (!vigente) { desuscribir(); return; }
+      cancelar = desuscribir;
+      const enfocada = await ventana.isFocused();
+      if (vigente && !recibioEvento) actualizarFoco(enfocada);
+    }).catch(error => console.warn('No se pudo consultar el foco de la ventana', error));
+    return () => {
+      vigente = false;
+      cancelar?.();
+      raiz.removeAttribute('data-ventana-inactiva');
+    };
+  });
+
+  onMount(() => {
+    const cancelarTema = iniciarTema();
+    const raiz = document.documentElement;
+    if (enTauri && esMac) raiz.toggleAttribute('data-marco-nativo', !rapido);
+    const translucidez = () => raiz.toggleAttribute('data-translucida',
+      enTauri && esMac && !rapido && leerLocal(CLAVE_TRANSLUCIDEZ) !== 'false');
+    const ajuste = (evento: StorageEvent) => { if (evento.key === CLAVE_TRANSLUCIDEZ) translucidez(); };
+    translucidez();
+    window.addEventListener('storage', ajuste);
+    if (rapido) return () => { cancelarTema(); window.removeEventListener('storage', ajuste); };
+    const atajo = enTauri && !rapido ? iniciarAtajo() : undefined;
     const alVolver = () => { if (!document.hidden && authFde.usuario?.correoPendiente) void actualizarCorreoEscritorio(); };
     const actualizarVisibilidad = () => {
       document.documentElement.toggleAttribute('data-oculta', document.hidden);
@@ -101,17 +141,21 @@
       if (evento === 'SIGNED_OUT') invalidarSesionEscritorio();
       if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) Object.assign(authFde.usuario, datosCorreo(sesion.user));
     }).data.subscription;
-    // Al cargar no se anima nada; las transiciones se habilitan dos cuadros después.
-    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('sin-trans')));
-    return () => { suscripcion?.unsubscribe(); window.removeEventListener('focus', alVolver); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
+    return () => { atajo?.(); cancelarTema(); window.removeEventListener('storage', ajuste); suscripcion?.unsubscribe(); window.removeEventListener('focus', alVolver); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
   });
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) retroceder(); }} />
+<svelte:window onkeydown={(e) => { if (!rapido && e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) retroceder(); }} />
 
-{#if verPortalPublico}
+{#if rapido}
+  <LimiteVista mensaje="No se pudo abrir el panel rápido.">
+    {#await abrirVistaDiferida(() => import('$lib/shell/PanelRapido.svelte'))}
+      <p class="estado-escritorio" role="status">Abriendo panel rápido…</p>
+    {:then modulo}<modulo.default />{/await}
+  </LimiteVista>
+{:else if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
-    {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p transition:suave|global role="alert">No se pudo abrir el portal de reportes.</p>{/await}
+    {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p role="alert">No se pudo abrir el portal de reportes.</p>{/await}
   </main>
 {:else if !authFde.configurado}
   <main class="puerta">
@@ -134,35 +178,39 @@
       type="button"
       class="puerta-tema btn-ic"
       aria-label={tema.actual === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-      onclick={(e) => cambiarTema(e.currentTarget as HTMLElement)}
+      onclick={cambiarTema}
     >
       <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
     </button>
     <LoginFdeEscritorio abrirPortal={() => { verPortalPublico = true; }} />
   </main>
 {:else}
-  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <a class="saltar" href="#seccion-activa">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Ventana />
+    <LimiteVista mensaje="No se pudo abrir la ventana principal.">
+    {#await abrirVistaDiferida(() => import('$lib/shell/Principal.svelte'))}
+      <p class="estado-escritorio" role="status">Abriendo Quimera…</p>
+    {:then modulo}
+      <modulo.default />
+    {/await}
+    </LimiteVista>
     <div class="avisos-flotantes">
       {#if enTauri}
         {#await import('$lib/modulos/automatizaciones/AvisoAutomatizaciones.svelte') then modulo}<modulo.default />{/await}
       {/if}
-      <AvisoCorreo integrado abrir={() => { mostrarPrincipal(); irSeccion('ajustes'); }} />
+      <AvisoCorreo integrado abrir={() => irSeccion('ajustes')} />
       {#if enTauri}<Actualizacion />{/if}
     </div>
-    <Paleta />
     <Recorrido />
   </div>
 {/if}
-{#if diag}{#await import('$lib/diag/Diagnostico.svelte') then modulo}<modulo.default />{/await}{/if}
 
 <style>
-  .avisos-flotantes{position:fixed;right:1rem;bottom:calc(var(--borde-barra-inferior,72px) + 3.5rem);max-height:calc(100dvh - var(--borde-barra-inferior,72px) - var(--borde-barra-superior,72px) - 4rem);overflow:auto;width:min(360px,calc(100vw - 2rem));z-index:50;display:grid;gap:.75rem}
-  .app-shell:has(:global(.entrada-asistente [aria-expanded='true'])) .avisos-flotantes{display:none}
-  :global(.app-main){min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--centro)}
-  :global(.app-content){flex:1;min-height:0;overflow:auto;padding:18px 24px 24px}
-  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--pri);color:var(--sobre-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--focus-line);outline-offset:2px}
+  .app-shell { display:flex; height:100dvh; overflow:hidden; }
+  @media (max-width:720px) { .saltar { left:16px; } }
+  .avisos-flotantes{position:fixed;right:1rem;bottom:1rem;max-height:calc(100dvh - 5rem);overflow:auto;width:min(360px,calc(100vw - 2rem));z-index:50;display:grid;gap:.75rem}
+  .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--boton-pri);color:var(--sobre-boton-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--focus-line);outline-offset:2px}
+  :global(:root[data-marco-nativo]) .puerta { inset-block-start:0; }
   .puerta {
     position: fixed;
     inset: 0;
@@ -170,7 +218,7 @@
     display: grid;
     place-items: center;
     padding: 24px 16px;
-    background: radial-gradient(ellipse at 10% 5%,var(--halo-escritorio),transparent 60%),var(--escritorio);
+    background: var(--escritorio);
   }
   .puerta-tema {
     position: fixed;
@@ -203,7 +251,6 @@
     font-size: 0.75rem;
   }
   .puerta-login { padding:0; display:block; }
-  @media(max-width: 720px) { :global(.app-content){padding:14px}:global(.app-main){height:100%}.saltar { left: 16px; } }
   .puerta-escucha-publico {
     display: block;
     padding: 24px 16px;

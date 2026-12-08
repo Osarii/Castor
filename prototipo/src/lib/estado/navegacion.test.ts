@@ -1,35 +1,9 @@
 import { expect, test } from 'bun:test';
 
-test('delegar Atrás o Adelante conserva la vista y las pilas de origen', async () => {
-  const { crearNavegacion, alNavegarTarea } = await import('./navegacion.svelte');
-  const n = crearNavegacion();
-  n.irTarea('proyecto', 'tarea');
-  n.irSeccion('hoy');
-  try {
-    alNavegarTarea(() => true);
-    n.retroceder();
-    expect(n.nav.seccion).toBe('hoy');
-    expect(n.historial).toEqual({ atras: true, adelante: false });
-    alNavegarTarea(undefined);
-    n.retroceder();
-    expect(n.nav.tarea).toBe('tarea');
-    n.retroceder();
-    alNavegarTarea(() => true);
-    n.avanzar();
-    expect(n.nav.tarea).toBeNull();
-    expect(n.historial).toEqual({ atras: false, adelante: true });
-    alNavegarTarea(undefined);
-    n.avanzar();
-    expect(n.nav.tarea).toBe('tarea');
-    n.avanzar();
-    expect(n.nav.seccion).toBe('hoy');
-  } finally { alNavegarTarea(undefined); }
-});
-
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (value: unknown) => value;
-const { nav, historial, irSeccion, irProyecto, irPestana, retroceder, avanzar } = await import('./navegacion.svelte');
+const { crearNavegacion, nav, historial, irSeccion, irProyecto, irPestana, retroceder, avanzar } = await import('./navegacion.svelte');
 
-test('la fase solicitada pertenece a su ventana y se cancela al navegar', async () => {
+test('la fase solicitada se cancela al cambiar de tarea o de pestaña', async () => {
   const { crearNavegacion } = await import('./navegacion.svelte');
   const a = crearNavegacion(), b = crearNavegacion();
   a.irTarea('fase-p', 'fase-t', 'fases');
@@ -78,40 +52,111 @@ test('Ajustes se abre sin proyecto ni tarea y permite volver a la tarea', async 
   expect(nav.pestana).toBe('fases');
 });
 
-test('dos ventanas mantienen proyecto, tarea, pestaña e historial independientes', async () => {
+
+test('las secciones comparten historial y cierran el menú angosto al navegar', async () => {
   const { crearNavegacion } = await import('./navegacion.svelte');
-  const a = crearNavegacion(), b = crearNavegacion();
-  a.irTarea('aislado-a', 'tarea-a', 'fases');
-  b.irTarea('aislado-b', 'tarea-b', 'chat');
-  a.irPestana('diff');
-  b.irPestana('diseno');
-  a.retroceder();
-  expect([a.nav.proyecto, a.nav.tarea, a.nav.pestana]).toEqual(['aislado-a','tarea-a','fases']);
-  expect([b.nav.proyecto, b.nav.tarea, b.nav.pestana]).toEqual(['aislado-b','tarea-b','diseno']);
-  expect(a.historial.adelante).toBe(true);
-  expect(b.historial.adelante).toBe(false);
-  b.retroceder();
-  expect(b.nav.pestana).toBe('chat');
-  a.avanzar();
-  expect(a.nav.pestana).toBe('diff');
+  const n = crearNavegacion('hoy');
+  n.alternarMenuMovil();
+  n.irSeccion('reuniones');
+  expect(n.nav.menuMovil).toBe(false);
+  n.irSeccion('reuniones');
+  n.irSeccion('terminal');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('reuniones');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('hoy');
+  n.avanzar();
+  n.avanzar();
+  expect(n.nav.seccion).toBe('terminal');
 });
 
-test('el shell sigue el foco sin reescribir el contexto de otra ventana', async () => {
-  const { crearNavegacion, enfocarNavegacion, navegacionPrincipal, esNavegacionEnfocada } = await import('./navegacion.svelte');
-  const a = crearNavegacion(), b = crearNavegacion();
-  try {
-    a.irTarea('foco-a', 'a'); b.irTarea('foco-b', 'b');
-    enfocarNavegacion(a);
-    irPestana('fases');
-    expect(nav.proyecto).toBe('foco-a');
-    enfocarNavegacion(b);
-    expect(nav.proyecto).toBe('foco-b');
-    expect(esNavegacionEnfocada(b.nav)).toBe(true);
-    irPestana('diff');
-    expect(a.nav.pestana).toBe('fases');
-    expect(b.nav.pestana).toBe('diff');
-    a.nav.arbolVisible = false;
-    expect(b.nav.arbolVisible).toBe(false);
-    b.nav.arbolVisible = true;
-  } finally { enfocarNavegacion(navegacionPrincipal); }
+test('los enlaces directos restauran su pestaña dentro del grupo al retroceder', async () => {
+  const { crearNavegacion } = await import('./navegacion.svelte');
+  const n = crearNavegacion('hoy');
+  n.irSeccion('consumo');
+  n.irSeccion('ajustes');
+  n.irSeccion('tablero');
+  expect(n.nav.seccion).toBe('hoy');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('ajustes');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('consumo');
+});
+
+test('la navegación directa y el historial reabren el acordeón, incluso en la vista ya activa', async () => {
+  const { crearNavegacion } = await import('./navegacion.svelte');
+  const { guardarAcordeon, preferenciasNavegacion } = await import('../shell/preferenciasNavegacion.svelte');
+  const n = crearNavegacion('hoy');
+  n.irSeccion('notas');
+  guardarAcordeon('herramientas', false, 'notas');
+  expect(preferenciasNavegacion.acordeones).not.toContain('herramientas');
+  n.irSeccion('notas');
+  expect(preferenciasNavegacion.acordeones).toContain('herramientas');
+  n.irSeccion('concentracion');
+  guardarAcordeon('herramientas', false, 'concentracion');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('notas');
+  expect(preferenciasNavegacion.acordeones).toContain('herramientas');
+});
+
+test('volver o visitar de nuevo un destino de Hoy solicita revelar la sección', async () => {
+  const { crearNavegacion } = await import('./navegacion.svelte');
+  const navegacion = crearNavegacion('hoy');
+  navegacion.irSeccion('en-curso');
+  const primera = navegacion.nav.solicitudHoy;
+  navegacion.irSeccion('en-curso');
+  expect(navegacion.nav.solicitudHoy).toBe(primera + 1);
+  navegacion.irSeccion('terminadas-hoy');
+  navegacion.retroceder();
+  expect(navegacion.nav.seccion).toBe('en-curso');
+  expect(navegacion.nav.solicitudHoy).toBe(primera + 3);
+  navegacion.avanzar();
+  expect(navegacion.nav.seccion).toBe('terminadas-hoy');
+  expect(navegacion.nav.solicitudHoy).toBe(primera + 4);
+});
+
+test('un destino guardado como diff abre Código en Cambios y se conserva en el historial', async () => {
+  const { crearNavegacion } = await import('./navegacion.svelte');
+  const n = crearNavegacion('hoy');
+  n.irTarea('proyecto', 'tarea', 'diff');
+  expect(n.nav.pestana).toBe('codigo');
+  expect(n.nav.modoCodigo).toBe('cambios');
+  n.irPestana('fases');
+  n.nav.fase = 'fase';
+  n.irPestana('diff');
+  expect(n.nav.faseCodigo).toBe('fase');
+  n.irPestana('chat');
+  n.retroceder();
+  expect(n.nav.modoCodigo).toBe('cambios');
+  expect(n.nav.faseCodigo).toBe('fase');
+});
+test('las categorías de Ajustes y Consumo se recorren con el historial principal', () => {
+  const n = crearNavegacion('bot-quimera');
+  n.irSeccion('ajustes');
+  n.irSeccion('llaves');
+  n.irSeccion('cuotas');
+  n.irSeccion('consumo');
+  expect(n.nav.seccion).toBe('consumo');
+  for (const seccion of ['cuotas', 'llaves', 'ajustes', 'bot-quimera'] as const) {
+    n.retroceder();
+    expect(n.nav.seccion).toBe(seccion);
+  }
+  n.avanzar();
+  expect(n.nav.seccion).toBe('ajustes');
+});
+
+test('el historial restaura Coordinar y Conversar como destinos distintos', () => {
+  const n = crearNavegacion('hoy');
+  n.irSeccion('coordinar');
+  expect(n.nav.seccion).toBe('coordinar');
+  n.irSeccion('bot-quimera');
+  expect(n.nav.seccion).toBe('bot-quimera');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('coordinar');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('hoy');
+  n.avanzar();
+  expect(n.nav.seccion).toBe('coordinar');
+  n.avanzar();
+  expect(n.nav.seccion).toBe('bot-quimera');
 });

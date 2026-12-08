@@ -130,6 +130,8 @@ pub enum EstadoTarea {
     Verificada,
     Parcial,
     Fallida,
+    FallidaAuditoria,
+    AuditoriaIncompleta,
     Descartada,
     Bloqueada,
 }
@@ -349,7 +351,7 @@ impl Objetivo {
         if self
             .tareas
             .iter()
-            .any(|t| t.estado == EstadoTarea::EsperandoAprobacion)
+            .any(|t| matches!(t.estado, EstadoTarea::EsperandoAprobacion | EstadoTarea::AuditoriaIncompleta | EstadoTarea::FallidaAuditoria))
         {
             return EstadoObjetivo::EsperandoOperador;
         }
@@ -383,6 +385,20 @@ impl Objetivo {
         })
     }
 
+    /// La confirmación del plan completo autoriza únicamente los primeros intentos del plan intacto.
+    pub fn autorizar_plan_inicial(&mut self) -> Result<(), String> {
+        if self.tareas.is_empty() || self.tareas.iter().any(|t| {
+            t.estado != EstadoTarea::Pendiente || t.intentos != 0 ||
+                t.entrada.variantes.iter().any(|v| v.manifiesto.pointer("/datos_proyecto/plan_fase").is_none())
+        }) {
+            return Err("La autorización del plan completo solo aplica al primer inicio de un plan revisado.".into());
+        }
+        for tarea in &mut self.tareas {
+            tarea.intento_aprobado = true;
+        }
+        Ok(())
+    }
+
     /// Comprueba si el objetivo ha expirado en la fecha/hora indicada (segundos UNIX).
     pub fn vencio(&self, ahora_secs: u64) -> bool {
         let limite_secs = self.politica.vence_en.as_deref().and_then(parsear_tiempo_rfc3339);
@@ -406,8 +422,13 @@ impl Objetivo {
             .entrada
             .variantes
             .get(tarea.variante)
-            .and_then(|v| v.manifiesto.pointer("/budget/max_provider_invocations"))
-            .and_then(Value::as_u64)
+            .and_then(|v| {
+                v.manifiesto.pointer("/budget/max_provider_invocations").and_then(Value::as_u64)
+                    .or_else(|| {
+                        let manifiesto = serde_json::from_value(v.manifiesto.clone()).ok()?;
+                        Some(u64::from(crate::mission_orchestration::presupuesto_automatico(&manifiesto)))
+                    })
+            })
             .unwrap_or(3)
     }
 

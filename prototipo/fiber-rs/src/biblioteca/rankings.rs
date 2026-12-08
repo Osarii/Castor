@@ -1,4 +1,5 @@
 //! Consultas puras de rankings de la biblioteca (top del día, semana, en subida y más instalados).
+use super::{resumenes, seguridad};
 use crate::biblioteca::esquema::{
     CatalogoValidado, DatosTendencias, ElementoCatalogo, EntradaTendencia, RevisionSeguridad,
     TipoElemento, VERSION_CATALOGO,
@@ -41,11 +42,12 @@ impl TipoRanking {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct FiltroRanking {
     pub lista: Option<String>,
     pub tipo: Option<String>,
     pub limite: Option<usize>,
+    pub mostrar_bloqueadas: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -57,6 +59,8 @@ pub struct ElementoRanking {
     pub tipo: Option<TipoElemento>,
     pub name: String,
     pub category: String,
+    pub resumen_es: String,
+    pub grupo: String,
     pub path: String,
     pub downloads_today: Option<u64>,
     pub downloads_week: Option<u64>,
@@ -88,6 +92,7 @@ pub struct RespuestaRanking {
     pub total: usize,
     pub limite: usize,
     pub tipos_disponibles: Vec<String>,
+    pub bloqueadas: usize,
     pub items: Vec<ElementoRanking>,
 }
 
@@ -104,6 +109,7 @@ pub struct RespuestaRankingsResumen {
     pub aviso: String,
     pub alcance_cifras: String,
     pub tipos_disponibles: Vec<String>,
+    pub bloqueadas: usize,
     pub dia: Vec<ElementoRanking>,
     pub semana: Vec<ElementoRanking>,
     pub subida: Vec<ElementoRanking>,
@@ -130,11 +136,15 @@ impl<'a> IndiceCatalogo<'a> {
     }
 
     fn buscar(&self, tipo: Option<TipoElemento>, path: &str) -> Option<&'a ElementoCatalogo> {
+        // Las tendencias nombran agentes y comandos sin «.md»; el catálogo los guarda con él.
+        let alterna = path.strip_suffix(".md").map(str::to_owned).unwrap_or_else(|| format!("{path}.md"));
         if let Some(t) = tipo {
             let clave = format!("{}/{path}", t.clave());
-            return self.por_id.get(clave.as_str()).copied();
+            let clave_alterna = format!("{}/{alterna}", t.clave());
+            return self.por_id.get(clave.as_str()).or_else(|| self.por_id.get(clave_alterna.as_str())).copied();
         }
         self.por_ruta_unica.get(path).copied().flatten()
+            .or_else(|| self.por_ruta_unica.get(alterna.as_str()).copied().flatten())
     }
 }
 
@@ -272,7 +282,7 @@ fn enriquecer_con_catalogo(
                 Some(el.id.clone()),
                 el.author.clone(),
                 el.license.clone(),
-                el.skillspector.clone(),
+                seguridad::revision_con_hallazgos(el, 0),
                 Some(el.tipo.politica().to_string()),
                 true,
             );
@@ -284,13 +294,26 @@ fn enriquecer_con_catalogo(
     (tipo_inicial, catalogo_id, None, None, None, politica, false)
 }
 
+fn ids_bloqueados<'a>(
+    indice: Option<&IndiceCatalogo<'a>>,
+    entradas: impl Iterator<Item = (Option<TipoElemento>, &'a str)>,
+) -> BTreeSet<String> {
+    entradas.filter_map(|(tipo, path)| indice?.buscar(tipo, path))
+        .filter(|el| seguridad::bloqueado(el)).map(|el| el.id.clone()).collect()
+}
+
+fn visible(indice: Option<&IndiceCatalogo<'_>>, tipo: Option<TipoElemento>, path: &str, mostrar: bool) -> bool {
+    mostrar || !indice.and_then(|idx| idx.buscar(tipo, path)).is_some_and(seguridad::bloqueado)
+}
+
 fn construir_items_tendencia(
     datos: &DatosTendencias,
     indice_cat: Option<&IndiceCatalogo<'_>>,
     lista: TipoRanking,
     tipo_filtro: Option<TipoElemento>,
     limite: usize,
-) -> (usize, Vec<ElementoRanking>) {
+    mostrar: bool,
+) -> (usize, Vec<ElementoRanking>, BTreeSet<String>) {
     let (por_ruta_nombre, por_ruta) = indice_tipos_tendencia(datos);
     let mut deduplicados: BTreeMap<(String, String), (Option<TipoElemento>, &EntradaTendencia)> =
         BTreeMap::new();
@@ -364,6 +387,8 @@ fn construir_items_tendencia(
         TipoRanking::Subida => std::cmp::Ordering::Equal,
     });
 
+    let bloqueadas = ids_bloqueados(indice_cat, candidatos.iter().map(|(tipo, e)| (*tipo, e.path.as_str())));
+    candidatos.retain(|(tipo, e)| visible(indice_cat, *tipo, &e.path, mostrar));
     let total = candidatos.len();
     let items = candidatos
         .into_iter()
@@ -372,6 +397,11 @@ fn construir_items_tendencia(
         .map(|(i, (tipo_res, e))| {
             let (tipo, catalogo_id, author, license, skillspector, politica, disponible_en_catalogo) =
                 enriquecer_con_catalogo(tipo_res, &e.path, indice_cat);
+            let el = indice_cat.and_then(|idx| idx.buscar(tipo_res, &e.path));
+            let (resumen, grupo) = resumenes::para_elemento(
+                catalogo_id.as_deref().unwrap_or_default(), &e.category,
+                el.map_or("", |el| el.description.as_str()),
+            );
             ElementoRanking {
                 posicion: i + 1,
                 catalogo_id,
@@ -379,6 +409,8 @@ fn construir_items_tendencia(
                 tipo,
                 name: e.name.clone(),
                 category: e.category.clone(),
+                resumen_es: resumen.into(),
+                grupo: grupo.into(),
                 path: e.path.clone(),
                 downloads_today: Some(e.downloads_today),
                 downloads_week: Some(e.downloads_week),
@@ -396,7 +428,7 @@ fn construir_items_tendencia(
             }
         })
         .collect();
-    (total, items)
+    (total, items, bloqueadas)
 }
 
 fn construir_items_subida(
@@ -404,7 +436,8 @@ fn construir_items_subida(
     indice_cat: Option<&IndiceCatalogo<'_>>,
     tipo_filtro: Option<TipoElemento>,
     limite: usize,
-) -> (usize, Vec<ElementoRanking>) {
+    mostrar: bool,
+) -> (usize, Vec<ElementoRanking>, BTreeSet<String>) {
     let mut vistas = BTreeSet::new();
     let mut candidatos: Vec<(Option<TipoElemento>, i64, &crate::biblioteca::esquema::EntradaEnSubida)> =
         Vec::new();
@@ -428,6 +461,8 @@ fn construir_items_subida(
             .then_with(|| a.path.cmp(&b.path))
     });
 
+    let bloqueadas = ids_bloqueados(indice_cat, candidatos.iter().map(|(tipo, _, e)| (*tipo, e.path.as_str())));
+    candidatos.retain(|(tipo, _, e)| visible(indice_cat, *tipo, &e.path, mostrar));
     let total = candidatos.len();
     let items = candidatos
         .into_iter()
@@ -436,6 +471,11 @@ fn construir_items_subida(
         .map(|(i, (tipo_res, delta, e))| {
             let (tipo, catalogo_id, author, license, skillspector, politica, disponible_en_catalogo) =
                 enriquecer_con_catalogo(tipo_res, &e.path, indice_cat);
+            let el = indice_cat.and_then(|idx| idx.buscar(tipo_res, &e.path));
+            let (resumen, grupo) = resumenes::para_elemento(
+                catalogo_id.as_deref().unwrap_or_default(), &e.category,
+                el.map_or("", |el| el.description.as_str()),
+            );
             ElementoRanking {
                 posicion: i + 1,
                 catalogo_id,
@@ -443,6 +483,8 @@ fn construir_items_subida(
                 tipo,
                 name: e.name.clone(),
                 category: e.category.clone(),
+                resumen_es: resumen.into(),
+                grupo: grupo.into(),
                 path: e.path.clone(),
                 downloads_today: None,
                 downloads_week: None,
@@ -460,7 +502,7 @@ fn construir_items_subida(
             }
         })
         .collect();
-    (total, items)
+    (total, items, bloqueadas)
 }
 
 pub fn consultar_ranking(
@@ -484,10 +526,10 @@ pub fn consultar_ranking(
         .clamp(1, LIMITE_RANKING_MAXIMO);
     let indice_cat = catalogo.map(IndiceCatalogo::construir);
     let tipos_disponibles = tipos_disponibles_en_tendencias(datos, lista);
-    let (total, items) = if lista == TipoRanking::Subida {
-        construir_items_subida(datos, indice_cat.as_ref(), tipo_filtro, limite)
+    let (total, items, bloqueadas) = if lista == TipoRanking::Subida {
+        construir_items_subida(datos, indice_cat.as_ref(), tipo_filtro, limite, filtro.mostrar_bloqueadas)
     } else {
-        construir_items_tendencia(datos, indice_cat.as_ref(), lista, tipo_filtro, limite)
+        construir_items_tendencia(datos, indice_cat.as_ref(), lista, tipo_filtro, limite, filtro.mostrar_bloqueadas)
     };
 
     Ok(RespuestaRanking {
@@ -503,6 +545,7 @@ pub fn consultar_ranking(
         total,
         limite,
         tipos_disponibles,
+        bloqueadas: bloqueadas.len(),
         items,
     })
 }
@@ -512,6 +555,7 @@ pub fn consultar_resumen_rankings(
     catalogo: Option<&CatalogoValidado>,
     tipo: Option<&str>,
     limite: Option<usize>,
+    mostrar_bloqueadas: bool,
     fuente: String,
     actualizado_en: u64,
     desde_cache: bool,
@@ -525,10 +569,10 @@ pub fn consultar_resumen_rankings(
         .collect();
     tipos_set.extend(tipos_disponibles_en_tendencias(datos, TipoRanking::Subida));
 
-    let (_, dia) = construir_items_tendencia(datos, indice_cat.as_ref(), TipoRanking::Dia, tipo_filtro, lim);
-    let (_, semana) = construir_items_tendencia(datos, indice_cat.as_ref(), TipoRanking::Semana, tipo_filtro, lim);
-    let (_, subida) = construir_items_subida(datos, indice_cat.as_ref(), tipo_filtro, lim);
-    let (_, instalados) = construir_items_tendencia(datos, indice_cat.as_ref(), TipoRanking::Instalados, tipo_filtro, lim);
+    let (_, dia, bloqueadas_dia) = construir_items_tendencia(datos, indice_cat.as_ref(), TipoRanking::Dia, tipo_filtro, lim, mostrar_bloqueadas);
+    let (_, semana, bloqueadas_semana) = construir_items_tendencia(datos, indice_cat.as_ref(), TipoRanking::Semana, tipo_filtro, lim, mostrar_bloqueadas);
+    let (_, subida, bloqueadas_subida) = construir_items_subida(datos, indice_cat.as_ref(), tipo_filtro, lim, mostrar_bloqueadas);
+    let (_, instalados, bloqueadas_instalados) = construir_items_tendencia(datos, indice_cat.as_ref(), TipoRanking::Instalados, tipo_filtro, lim, mostrar_bloqueadas);
 
     Ok(RespuestaRankingsResumen {
         version: VERSION_CATALOGO,
@@ -541,6 +585,8 @@ pub fn consultar_resumen_rankings(
         aviso,
         alcance_cifras: NOTA_ALCANCE_CIFRAS.to_string(),
         tipos_disponibles: tipos_set.into_iter().collect(),
+        bloqueadas: bloqueadas_dia.into_iter().chain(bloqueadas_semana)
+            .chain(bloqueadas_subida).chain(bloqueadas_instalados).collect::<BTreeSet<_>>().len(),
         dia,
         semana,
         subida,
@@ -552,6 +598,7 @@ pub fn consultar_mas_instalados_catalogo(
     catalogo: &CatalogoValidado,
     tipo: Option<&str>,
     limite: Option<usize>,
+    mostrar_bloqueadas: bool,
     fuente: String,
     actualizado_en: u64,
     desde_cache: bool,
@@ -579,18 +626,24 @@ pub fn consultar_mas_instalados_catalogo(
         .filter(|(_, &n)| n > 0)
         .map(|(k, _)| k.clone())
         .collect();
+    let bloqueadas = candidatos.iter().filter(|el| seguridad::bloqueado(el)).count();
+    candidatos.retain(|el| mostrar_bloqueadas || !seguridad::bloqueado(el));
     let total = candidatos.len();
     let items = candidatos
         .into_iter()
         .take(lim)
         .enumerate()
-        .map(|(i, el)| ElementoRanking {
+        .map(|(i, el)| {
+            let (resumen, grupo) = resumenes::para_elemento(&el.id, &el.category, &el.description);
+            ElementoRanking {
             posicion: i + 1,
             catalogo_id: Some(el.id.clone()),
             id_fuente: Some(el.id.clone()),
             tipo: Some(el.tipo),
             name: el.name.clone(),
             category: el.category.clone(),
+            resumen_es: resumen.into(),
+            grupo: grupo.into(),
             path: el.path.clone(),
             downloads_today: None,
             downloads_week: None,
@@ -602,10 +655,10 @@ pub fn consultar_mas_instalados_catalogo(
             crecimiento_porcentaje: None,
             author: el.author.clone(),
             license: el.license.clone(),
-            skillspector: el.skillspector.clone(),
+            skillspector: seguridad::revision_con_hallazgos(el, 0),
             politica: Some(el.tipo.politica().to_string()),
             disponible_en_catalogo: true,
-        })
+        }})
         .collect();
 
     Ok(RespuestaRanking {
@@ -621,6 +674,7 @@ pub fn consultar_mas_instalados_catalogo(
         total,
         limite: lim,
         tipos_disponibles,
+        bloqueadas,
         items,
     })
 }

@@ -31,7 +31,7 @@ impl Entorno {
             fn ejecutar(&self, s: &SolicitudAislada) -> Result<SalidaAislada, String> {
                 if s.programa == "supervisor-prueba" {
                     if s.args.iter().any(|p| p.contains("DIFF") || p.contains("diff")) {
-                        return Ok(SalidaAislada { exit_code:0, stderr:String::new(), stdout:r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[]}"}"#.into() });
+                        return Ok(SalidaAislada { exit_code:0, stderr:String::new(), stdout:r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/nombre.txt\"]}"}"#.into() });
                     }
                     return Ok(SalidaAislada { exit_code:0, stderr:String::new(), stdout:r#"{"result":"{\"instrucciones_por_agente\":{\"codex\":\"Resolver\"}}"}"#.into() });
                 }

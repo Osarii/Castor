@@ -47,7 +47,16 @@ pub async fn terminal_abrir(
         cmd.cwd(&carpeta);
         let mut titulo = "Terminal del proyecto".to_string();
         let mut cli = None;
-        if let Some(proveedor) = proveedor {
+        if proveedor.as_deref() == Some("personalizado") {
+            let perfil = fiber_rs::agente_personalizado::leer()?.ok_or("Configura el agente personalizado en Ajustes.")?;
+            if perfil.salida.is_some() { return Err("El perfil está configurado para ejecutarse sin interacción.".into()); }
+            let (bin, args) = perfil.preparar(&carpeta, "")?;
+            cmd = CommandBuilder::new(bin);
+            cmd.args(args);
+            cmd.cwd(&carpeta);
+            entorno::preparar(&mut cmd, std::env::vars_os(), None)?;
+            titulo = "Agente personalizado".into();
+        } else if let Some(proveedor) = proveedor {
             use fiber_rs::cuentas_agente::Proveedor;
             let p = match proveedor.as_str() { "codex" => Proveedor::Codex, "claude" => Proveedor::Claude, "agy" => return Err("Gravity no permite garantizar cuentas separadas; no se abre una terminal de cuenta.".into()), _ => return Err("Proveedor inválido".into()) };
             let id = cuenta.ok_or("Falta la cuenta")?;

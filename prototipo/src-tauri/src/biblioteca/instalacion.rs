@@ -61,7 +61,7 @@ async fn descargar_insumos_propuesta(
     elemento: &ElementoCatalogo,
     fuente: &FuenteRemota,
 ) -> Result<(CommitRemoto, Vec<ArchivoDescargado>), String> {
-    let _ = validar_politica_y_seguridad(elemento.tipo, elemento.skillspector.as_ref())?;
+    let _ = validar_politica_y_seguridad(elemento.tipo, fiber_rs::biblioteca::seguridad::revision(&elemento).as_ref())?;
     let plan = resolver_archivos_elemento(elemento);
     if plan.is_empty() {
         return Err("BIBLIOTECA_ARCHIVO: el elemento no declara archivos instalables.".into());

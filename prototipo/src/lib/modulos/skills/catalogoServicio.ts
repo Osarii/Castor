@@ -31,6 +31,8 @@ export function crearServicioCatalogo({ invocar = invocarTauri }: { invocar?: In
   async function consultarCatalogo(filtro: FiltroCatalogo = {}, forzar = false): Promise<RespuestaCatalogo> {
     const datos: Record<string, unknown> = { forzar };
     if (filtro.tipo && filtro.tipo !== 'todos') datos.tipo = filtro.tipo;
+    if (filtro.grupo && filtro.grupo !== 'todas') datos.grupo = filtro.grupo;
+    if (filtro.mostrarBloqueadas) datos.mostrarBloqueadas = true;
     if (filtro.categoria && filtro.categoria !== 'todas') datos.categoria = filtro.categoria;
     if (filtro.seguridad && filtro.seguridad !== 'todos') datos.seguridad = filtro.seguridad;
     if (filtro.texto?.trim()) datos.texto = filtro.texto.trim();

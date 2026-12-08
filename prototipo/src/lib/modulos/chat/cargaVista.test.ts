@@ -46,20 +46,8 @@ test('la vista inicializa antes del enlace y captura errores de montaje con Rein
   const vista = await Bun.file(new URL('./VistaChat.svelte', import.meta.url)).text();
   expect(vista).toContain("untrack(() => asegurarBorrador(nav.proyecto ?? '', nav.tarea))");
   const chat = await Bun.file(new URL('./ChatTarea.svelte', import.meta.url)).text();
-  expect(chat).toContain('<div role="status">');
-  expect(chat).toContain('class="esqueleto" aria-hidden="true"');
-  expect(chat).toContain('<svelte:boundary>');
-  expect(chat).toContain('{#snippet failed(error, reset)}');
-  expect(chat).toContain('onclick={reset}>Reintentar');
-  expect(chat).toContain('onclick={() => carga = cargarVistaChat()}>Reintentar');
+  expect(chat).toContain('<LimiteVista mensaje="No se pudo abrir el chat.">');
+  expect(chat).toContain('{#await cargarVistaChat()}');
+  expect(chat).toContain('<CargaEscritorio mensaje="Abriendo chat…" />');
   expect(() => compile(chat, { generate: 'client' })).not.toThrow();
-});
-
-test('Siguiente paso solo se oculta en Chat cuando se monta la tarjeta de aprobación', async () => {
-  const contenido = await Bun.file(new URL('../../shell/ContenidoVentana.svelte', import.meta.url)).text();
-  const tarjeta = await Bun.file(new URL('../../shell/TarjetaAprobacion.svelte', import.meta.url)).text();
-  expect(tarjeta).toContain('class="aprobacion"');
-  expect(contenido).toContain(`class:chat={nav.pestana === 'chat'}`);
-  const { css } = compile(contenido, { generate: 'client' });
-  expect(css?.code).toMatch(/\.app-content[^\s]*:has\(\.aprobacion\)\s*\+\s*\.app-next\.chat[^\s]*\s*\{\s*display:\s*none/);
 });

@@ -281,7 +281,7 @@ fn pass_del_auditor_no_verifica_pruebas_fallidas() {
         }
     }
     let resultado = ejecutar_mision_s0(&manifiesto_s0(), &PruebasFallidas);
-    assert_eq!(resultado.status, "BLOCKED");
+    assert_eq!(resultado.status, "FAILED");
     assert_eq!(resultado.reason, "TESTS_REQUIRED_FOR_PASS");
 }
 

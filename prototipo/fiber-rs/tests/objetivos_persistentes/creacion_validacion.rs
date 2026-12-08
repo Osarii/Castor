@@ -27,6 +27,7 @@ fn fases_exigen_aprobacion_y_base_entre_misiones() {
             archivos: vec!["src/main.rs".into()],
             depende_de: None,
             cuenta: None,
+            ..FasePrevista::default()
         })
         .collect::<Vec<_>>();
     let entrada =

@@ -1,17 +1,21 @@
 <script lang="ts">
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { irVistaTrabajos, trabajos } from '$lib/estado';
   import AnilloPuntuacion from '$lib/ui/AnilloPuntuacion.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
 
+  let { cargando, alReintentar }: { cargando: boolean; alReintentar: () => void } = $props();
   const perfil = $derived(trabajos.perfil);
   const senalesTop = $derived(perfil ? perfil.senales.slice(0, 3) : []);
+  const estrellas = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 </script>
 
 {#if perfil}
-  <div class="trab-hoja">
+  <Tarjeta>
     <span class="mono">{perfil.verificado ? 'Perfil verificado' : 'Perfil FDE'}</span>
     <h2 class="trab-h2">{perfil.nombre}</h2>
-    <p class="trab-guia">{perfil.especialidad} · {perfil.pais}</p>
+    {#if perfil.especialidad || perfil.pais}<p class="trab-guia">{[perfil.especialidad, perfil.pais].filter(Boolean).join(' · ')}</p>{/if}
 
     {#if perfil.puntuacion > 0}
       <div class="top">
@@ -30,8 +34,9 @@
       <p class="trab-guia">Sin calificaciones todavía.</p>
     {/if}
 
+  </Tarjeta>
+  <Tarjeta titulo="Trabajos recientes">
     <div class="recientes">
-      <p class="mono">Trabajos recientes</p>
       {#if perfil.recientes.length === 0}
         <p class="trab-guia" style="margin-top:6px">Aún no hay trabajos cerrados.</p>
       {:else}
@@ -39,13 +44,15 @@
           {#each perfil.recientes as r (r.titulo)}
             <li>
               <span>{r.titulo}</span>
-              <span class="mono">{r.sector} · {r.estrellas.toFixed(1)}</span>
+              <span class="mono">{r.sector} · {estrellas.format(r.estrellas)}</span>
             </li>
           {/each}
         </ul>
       {/if}
     </div>
 
+  </Tarjeta>
+  <Tarjeta titulo="Acciones de tu cuenta">
     <div class="atajos-perfil">
       <button type="button" class="trab-sec" onclick={() => irVistaTrabajos('vincular')}>
         <Icono nombre="qr" />Vincular mi celular
@@ -60,7 +67,14 @@
         Ver trabajos disponibles
       </button>
     </div>
-  </div>
+  </Tarjeta>
+{:else}
+  <Tarjeta>
+    <EstadoVacio icono="usuario" tipo={cargando ? 'cargando' : trabajos.error ? 'error' : 'vacio'}
+      titulo={cargando ? 'Cargando perfil…' : 'Perfil no disponible'} detalle={trabajos.error || undefined}>
+      {#if !cargando}<button class="control-vista" onclick={alReintentar}>Actualizar perfil</button>{/if}
+    </EstadoVacio>
+  </Tarjeta>
 {/if}
 
 <style>

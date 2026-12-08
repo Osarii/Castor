@@ -1,49 +1,100 @@
 <script lang="ts">
-  import { suave, plegable } from '$lib/ui/transicion';
+  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
+  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { onMount } from 'svelte';
-  import CuotaCuenta from './CuotaCuenta.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import Icono from '$lib/ui/Icono.svelte';
   import IconoIa from '$lib/ui/IconoIa.svelte';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import CuotaCuenta from './CuotaCuenta.svelte';
+  import { lecturasCuotas } from './estado';
   import { nombres, type CuentaCuota } from './modelo';
+  import { periodosCuota, resumirCuotas, type PeriodoCuota } from './cuotasVistaModelo';
+  import { irSeccion, nav } from '$lib/estado/navegacion.svelte';
+  import { conPlazo } from '$lib/util/conPlazo';
   import { servicioCuotas } from './servicio';
+
   let cuentas = $state<CuentaCuota[]>([]);
   let error = $state('');
-  let cargando = $state(false);
+  let cargando = $state(true);
+  let periodo = $state<PeriodoCuota>('Sesión');
+  let seleccion = $state<string | null>(null);
+
+  const resumen = $derived(resumirCuotas(cuentas, $lecturasCuotas, periodo));
+  const inventarioDisponible = $derived(cuentas.length > 0 || (!cargando && !error));
+  const filaActiva = $derived(resumen.filas.find(fila => fila.id === seleccion) ?? resumen.filas[0]);
   async function listar() {
     cargando = true;
     error = '';
-    try { cuentas = await servicioCuotas.listar(); }
-    catch { error = 'No se pudieron leer las cuentas locales. Esta vista requiere Quimera de escritorio.'; }
+    try { cuentas = await conPlazo(servicioCuotas.listar(), 'La lista de cuentas tardó demasiado.'); }
+    catch { error = 'No se pudieron leer las cuentas locales de Quimera.'; }
     finally { cargando = false; }
   }
   onMount(() => { void listar(); });
 </script>
 
-<section class="panel-cuotas" aria-label="Cuotas por cuenta">
-  <header><h2>Cuotas por cuenta</h2><button class="b" disabled={cargando} onclick={listar}>Actualizar cuentas</button></header>
-  <details use:plegable>
-    <summary>Cómo se leen las cuotas</summary>
-    <p>Porcentajes usados, sin sumar perfiles: pueden compartir suscripción. La píldora muestra la Sesión de la última cuenta consultada por proveedor.</p>
-    <p>Codex se consulta a pedido; mínimo cinco minutos entre consultas por perfil. Puede contactar a OpenAI. Abrir este panel no consulta Codex.</p>
-    <p>«Recibido» es la hora local de recepción, no la de medición. La lectura se conserva durante esta sesión de Quimera; no se estima con el consumo histórico. Fuente de Codex: app-server del perfil indicado.</p>
-  </details>
-  {#if cargando}<p role="status">Leyendo cuentas…</p>{/if}
-  {#if error}<p transition:suave|global role="alert">{error}</p>{/if}
-  {#each cuentas as cuenta (`${cuenta.proveedor}:${cuenta.id}`)}
-    <article>
-      <h3><IconoIa proveedor={cuenta.proveedor === 'agy' ? 'antigravity-gemini' : cuenta.proveedor} tamano={18} /><span>{nombres[cuenta.proveedor]} · {cuenta.nombre}<small>{cuenta.id}</small></span></h3>
-      <CuotaCuenta proveedor={cuenta.proveedor} cuenta={cuenta.id} />
-    </article>
-  {/each}
-  {#if !cargando && !error && !cuentas.length}<p role="status">No hay cuentas disponibles.</p>{/if}
+<section class="panel-cuotas panel-aplicacion vista-escritorio" aria-label="Cuotas por cuenta">
+  <PaginaHerramienta titulo="Cuotas por cuenta" soloBarra>
+    {#snippet controles()}
+    <label>Ventana <select class="control-vista" bind:value={periodo}>
+      {#each periodosCuota as opcion}<option value={opcion}>{opcion}</option>{/each}
+    </select></label>
+    <button class="control-vista" disabled={cargando} onclick={listar}><Icono nombre="girando" />{error ? 'Reintentar' : 'Actualizar cuentas'}</button>
+    {/snippet}
+  </PaginaHerramienta>
+
+
+  <PaginaHerramienta expandir ocupado={cargando}>
+    {#snippet tarjetaEstado()}
+      {#if error}
+        <Tarjeta><p class="estado-escritorio" role="alert">{error}{cuentas.length ? ' · Sin actualizar' : ''}</p></Tarjeta>
+      {/if}
+    {/snippet}
+    {#snippet metricas()}
+      <TarjetaMetrica etiqueta="Cuentas" valor={inventarioDisponible ? cuentas.length : null} />
+      <TarjetaMetrica etiqueta="Proveedores" valor={inventarioDisponible ? resumen.proveedores : null} />
+      <TarjetaMetrica etiqueta="Con lectura de {periodo.toLowerCase()}" valor={inventarioDisponible ? resumen.conDatos : null} />
+    {/snippet}
+    {#if cargando && !cuentas.length}
+      <Tarjeta><CargaEscritorio mensaje="Leyendo cuentas…" /></Tarjeta>
+    {:else if cuentas.length}
+      <div class="cuentas">
+        {#each resumen.filas as { cuenta, id, lectura } (id)}
+          <Tarjeta>
+            <div class="encabezado-cuenta">
+              <IconoIa proveedor={cuenta.proveedor === 'agy' ? 'antigravity-gemini' : cuenta.proveedor} tamano={17} />
+              <div><h3>{cuenta.nombre}</h3><p>{nombres[cuenta.proveedor]}{lectura?.datos?.planType ? ` · ${lectura.datos.planType}` : ''}</p></div>
+              <button class="control-vista" aria-pressed={filaActiva?.id === id}
+                onclick={() => seleccion = id}>Seleccionar cuenta</button>
+            </div>
+            <CuotaCuenta proveedor={cuenta.proveedor} cuenta={cuenta.id} autoConsultar={filaActiva?.id === id} ventanaDestacada={periodo} />
+          </Tarjeta>
+        {/each}
+      </div>
+    {:else if !error}
+      <Tarjeta><EstadoVacio titulo="Sin cuentas disponibles" icono="usuario" detalle="Configura una cuenta de agente para consultar su cuota.">
+        {#if nav.seccion !== 'llaves'}<button class="control-vista" onclick={() => irSeccion('llaves')}>Abrir Cuentas</button>{/if}
+      </EstadoVacio></Tarjeta>
+    {/if}
+    <ComoFunciona>
+        <p>Los perfiles pueden compartir suscripción. La píldora de IA muestra la sesión de la última cuenta consultada por proveedor.</p>
+        <p>Codex se consulta a pedido, con un mínimo de cinco minutos entre consultas por perfil. Puede contactar a OpenAI.</p>
+        <p>Claude suma tokens del historial local de cada perfil en las últimas cinco horas y los últimos siete días. El historial local no informa el límite de la suscripción.</p>
+        <p>«Recibido» es la hora local de recepción. La lectura se conserva durante esta sesión. La fuente de Codex es el app-server del perfil indicado.</p>
+    </ComoFunciona>
+  </PaginaHerramienta>
 </section>
 
 <style>
-  section { display:grid; gap:10px; min-width:0; padding:12px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--panel); }
-  header { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-  h2,h3,p { margin:0; } h2 { font-size:1rem; }
-  h3 { display:flex; align-items:center; gap:8px; font-size:var(--f-sec); margin-bottom:8px; overflow-wrap:anywhere; }
-  h3 span { min-width:0; } small { display:block; color:var(--txt2); font-weight:400; }
-  p { color:var(--txt2); line-height:1.5; margin-top:8px; }
-  details { font-size:var(--f-sec); color:var(--txt2); } summary { cursor:pointer; }
-  article { min-width:0; padding:10px; background:var(--panel); border:1px solid var(--linea2); border-radius:var(--r-control); }
+  section { background:var(--panel); }
+  label { display:flex; align-items:center; gap:6px; color:var(--txt2); }
+  select { background:var(--campo); color:var(--txt); }
+  h3,p { margin:0; overflow-wrap:anywhere; }
+  p { color:var(--txt2); line-height:1.5; }
+  .cuentas { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%, 390px),1fr)); align-items:start; }
+  .encabezado-cuenta { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .encabezado-cuenta > div { flex:1; min-width:0; }
+  button[aria-pressed="true"] { border-color:var(--ok); }
 </style>

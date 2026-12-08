@@ -1,0 +1,149 @@
+.vista-escritorio {
+  --marca-vista: var(--pri);
+  --superficie-vista: var(--centro);
+  --lateral-vista: var(--lateral-vidrio);
+  --hover-vista: var(--hover);
+  --borde-vista: var(--linea);
+  min-width: 0;
+  min-height: 0;
+  background: var(--superficie-vista);
+  color: var(--txt);
+}
+
+.vista-escritorio .barra-vista-app {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--borde-vista);
+  background: var(--centro);
+}
+
+.vista-escritorio .titulo-vista-app {
+  min-width: 0;
+  margin: 0;
+  color: var(--txt);
+  font-size: var(--f-vista);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vista-escritorio .relleno-vista { flex: 1; }
+.vista-escritorio .control-vista {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--linea2);
+  background: var(--superficie-vista);
+  border-radius: var(--r-sm);
+  color: var(--txt2);
+  white-space: nowrap;
+  font-size: var(--f-sec);
+}
+.vista-escritorio select.control-vista {
+  display: block;
+  min-width: 0;
+  padding-inline-end: 27px;
+  border: 1px solid var(--borde-vista);
+  background-color: var(--superficie-vista);
+  text-overflow: ellipsis;
+}
+.vista-escritorio .icono-vista { width: 28px; padding: 0; }
+.vista-escritorio :is(.barra-vista-app, .herramientas-escritorio, .barra) .icono-vista, .vista-escritorio .control-vista.fantasma { border-color:transparent; background:transparent; }
+.vista-escritorio .control-vista:active:not(:disabled, .primaria-vista) { background:var(--sel); border-color:var(--focus-line); }
+.vista-escritorio .control-vista:disabled { opacity:.5; }
+.vista-escritorio :is(.control-vista, .fila-vista) .ic { width: 15px; height: 15px; }
+.vista-escritorio :is(.control-vista, .fila-vista):hover:not(:disabled, .primaria-vista) {
+  background-color: var(--hover-vista);
+  color: var(--txt);
+}
+.vista-escritorio :is(.control-vista, .fila-vista):is([aria-current], [aria-pressed='true'], [aria-selected='true'], .activa-vista) {
+  background-color: var(--sidebar-activo);
+  color: var(--sidebar-activo-texto);
+}
+.vista-escritorio :is(.control-vista, .b).primaria-vista {
+  border: 1px solid var(--vidrio-pri-borde);
+  background: var(--vidrio-pri-fondo);
+  color: var(--vidrio-pri-texto);
+  box-shadow: var(--vidrio-pri-sombra);
+}
+.vista-escritorio :is(.control-vista, .b).primaria-vista:hover:not(:disabled) {
+  border-color: var(--vidrio-pri-borde-hover);
+  color: var(--vidrio-pri-texto);
+}
+.vista-escritorio :is(.control-vista, .b).primaria-vista:hover:not(:disabled) { background: var(--vidrio-pri-hover); }
+.vista-escritorio :is(.control-vista, .b).primaria-vista .ic { color: var(--vidrio-pri-icono); }
+.vista-escritorio .pildora-vista {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 1px 7px;
+  border-radius: var(--r-boton);
+  background: var(--hover-vista);
+  color: var(--txt2);
+  font-size: var(--f-etiqueta);
+  font-variant-numeric: tabular-nums;
+}
+.vista-escritorio .desplazable-vista {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 4px 8px;
+  padding-block-end: 8px;
+}
+.vista-escritorio .estado-panel {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--f-sec);
+}
+.vista-escritorio .estado-panel strong { font-size: inherit; font-weight: 600; }
+.vista-escritorio .estado-panel p { display: inline; margin: 0 0 0 5px; }
+.vista-escritorio .estado-panel .simbolo { padding-top: 0; }
+.vista-escritorio .estado-panel .simbolo .ic { width: 14px; height: 14px; }
+.vista-escritorio .popover-vista { position: relative; flex: none; }
+.vista-escritorio .popover-vista summary { list-style: none; cursor: default; }
+.vista-escritorio .popover-vista summary::-webkit-details-marker { display: none; }
+.vista-escritorio .contenido-popover-vista {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: calc(100% + 5px);
+  inset-inline-end: 0;
+  width: min(20rem, calc(100cqw - 24px));
+  max-height: min(50vh, 20rem);
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--linea2);
+  border-radius: var(--r-panel);
+  background: var(--centro);
+  color: var(--txt2);
+  font-size: var(--f-sec);
+  overflow-wrap: anywhere;
+}
+.vista-escritorio .contenido-popover-vista p { margin: 0; }
+.vista-escritorio .contenido-popover-vista p + p { margin-top: 8px; }
+.vista-escritorio :is(.control-vista, .fila-vista):focus-visible { outline-offset: -2px; }
+@media (any-pointer: coarse) {
+  .vista-escritorio .barra-vista-app { min-height: 50px; }
+  .vista-escritorio :is(.control-vista, .fila-vista) { min-height: 44px; }
+  .vista-escritorio .icono-vista { width: 44px; }
+}
+.vista-escritorio .segmentado-vista { display:inline-flex; flex:0 1 auto; gap:1px; padding:2px; align-items:center; min-height:28px; border-radius:7px; background:var(--segmento-fondo); }
+.vista-escritorio .segmentado-vista button { min-height:24px; padding:0 8px; border:0; border-radius:5px; color:var(--txt2); font-size:12px; font-weight:550; white-space:nowrap; }
+.vista-escritorio .segmentado-vista button:hover { color:var(--txt); }
+.vista-escritorio .segmentado-vista button:is([aria-pressed='true'], [aria-selected='true']) { background:var(--segmento-activo); color:var(--txt); box-shadow:0 1px 2px var(--linea2), inset 0 0 0 1px var(--linea); }
+.vista-escritorio .segmentado-vista button + button:not([aria-pressed='true'], [aria-selected='true'])::before { content:''; position:absolute; inset:5px auto 5px -1px; width:1px; background:var(--linea); pointer-events:none; }
+.vista-escritorio .segmentado-vista button:active { color:var(--pri-t); }

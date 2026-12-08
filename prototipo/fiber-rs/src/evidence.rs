@@ -29,6 +29,8 @@ pub struct ReciboInvocacion {
     pub modelo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fecha_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub costo_api: Option<crate::api_costos::CostoApi>,
 }
 
 /// Invocación que está corriendo en este momento.
@@ -72,6 +74,8 @@ pub struct DiffArchivo {
     pub removed_lines: u64,
     pub patch: String,
     pub truncated: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resumen: bool,
 }
 
 struct ArchivoEnDiff<'a> {
@@ -83,17 +87,20 @@ struct ArchivoEnDiff<'a> {
     forzar_texto: bool,
 }
 
-const UMBRAL_SVG_PESADO_BYTES: u64 = 40_000;
+mod lockfiles;
+mod snapshot;
+pub use snapshot::SnapshotAuditoria;
 
-fn archivo_generado(ruta: &str) -> bool {
+pub(crate) fn archivo_generado(ruta: &str) -> bool {
     let (dir, nombre) = ruta.rsplit_once('/').unwrap_or(("", ruta));
-    matches!(nombre, "package-lock.json" | "bun.lock" | "bun.lockb" | "yarn.lock" | "pnpm-lock.yaml" | "Cargo.lock")
-        || nombre.ends_with(".min.js")
+    lockfiles::es_lockfile(nombre)
+        || nombre.to_ascii_lowercase().ends_with(".min.js")
         || dir.split('/').any(|parte| matches!(parte, "dist" | "build" | "node_modules" | ".serena"))
         || nombre.rsplit_once('.').is_some_and(|(_, ext)| matches!(
             ext.to_ascii_lowercase().as_str(),
-            "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "ico" | "bmp" | "tif" | "tiff"
-                | "woff" | "woff2" | "ttf" | "otf" | "eot"
+            "svg" | "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "ico" | "bmp" | "tif" | "tiff"
+                | "heic" | "heif" | "jxl" | "apng" | "icns" | "psd"
+                | "woff" | "woff2" | "ttf" | "otf" | "eot" | "ttc"
         ))
 }
 
@@ -169,116 +176,151 @@ fn registrar_parche(mapa: &mut std::collections::HashMap<String, String>, bloque
     }
 }
 
+/// Mantiene el índice y los objetos que Git genere fuera del repositorio leído.
+struct GitDeEvidencia {
+    directorio: PathBuf,
+    indice: PathBuf,
+}
+
+impl Drop for GitDeEvidencia {
+    fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.directorio); }
+}
+
+impl GitDeEvidencia {
+    fn nuevo(repo: &Path) -> Result<Self, String> {
+        let git = crate::safe_git::git_seguro;
+        let objetos = PathBuf::from(git(repo, &["rev-parse", "--git-path", "objects"])?);
+        let objetos = if objetos.is_absolute() { objetos } else { repo.join(objetos) };
+        let objetos = objetos.canonicalize().map_err(|e| e.to_string())?;
+        let directorio = std::env::temp_dir().join(format!("fiber-git-evidencia-{}", Uuid::new_v4()));
+        let copia = Self { indice: directorio.join("index"), directorio };
+        crate::datos_locales::crear_directorio(&copia.directorio).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(copia.directorio.join("info")).map_err(|e| e.to_string())?;
+        std::fs::write(copia.directorio.join("info/alternates"), format!("{}\n", objetos.display()))
+            .map_err(|e| e.to_string())?;
+        Ok(copia)
+    }
+
+    fn comando(&self, repo: &Path, args: &[&str]) -> std::process::Command {
+        let mut cmd = crate::safe_git::comando_git_local(repo);
+        cmd.env("GIT_INDEX_FILE", &self.indice).env("GIT_OBJECT_DIRECTORY", &self.directorio).args(args);
+        cmd
+    }
+
+    fn git(&self, repo: &Path, args: &[&str]) -> Result<String, String> {
+        let salida = self.comando(repo, args).output().map_err(|e| e.to_string())?;
+        if !salida.status.success() {
+            return Err(format!("Git no pudo leer el candidato: {}", String::from_utf8_lossy(&salida.stderr)));
+        }
+        Ok(String::from_utf8_lossy(&salida.stdout).into_owned())
+    }
+}
+
 fn diff_fase_filtrado(repo: &Path, base: &str, autorizados: Option<&[String]>) -> Result<Vec<DiffArchivo>, String> {
-    use crate::safe_git::{es_sha_git, git_seguro, git_seguro_crudo_con_indice};
+    use crate::safe_git::{es_sha_git, git_seguro};
     if !es_sha_git(base) { return Err("Base Git inválida".into()); }
     let git_dir = git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
     let indice_real = if Path::new(&git_dir).is_absolute() { PathBuf::from(git_dir) } else { repo.join(git_dir) };
-    let indice_temporal = std::env::temp_dir().join(format!("fiber-index-{}", Uuid::new_v4()));
-    if indice_real.exists() { std::fs::copy(&indice_real, &indice_temporal).map_err(|e| format!("No se pudo copiar el índice Git: {e}"))?; }
-    else { std::fs::File::create(&indice_temporal).map_err(|e| format!("No se pudo crear índice temporal: {e}"))?; }
-    let resultado = (|| {
-        let sin_seguir = git_seguro_crudo_con_indice(repo, &["ls-files", "--others", "--exclude-standard", "-z"], Some(&indice_temporal))?;
-        let nuevos: Vec<&str> = sin_seguir
-            .split_terminator('\0')
-            .filter(|path| !es_basura_del_sistema(path) && autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)))
-            .collect();
-        for bloque in nuevos.chunks(200) {
-            let mut args = Vec::with_capacity(bloque.len() + 4);
-            args.extend(["--literal-pathspecs", "add", "-N", "--"]);
-            args.extend(bloque.iter().copied());
-            git_seguro_crudo_con_indice(repo, &args, Some(&indice_temporal))?;
-        }
-        let stats = git_seguro_crudo_con_indice(repo, &["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--numstat", "-z", base, "--"], Some(&indice_temporal))?;
-        let mut filas = Vec::new();
-        for row in stats.split_terminator('\0') {
-            let mut parts = row.splitn(3, '\t');
-            let added = parts.next().unwrap_or_default();
-            let removed = parts.next().unwrap_or_default();
-            let path = parts.next().ok_or("Diff Git inválido")?;
-            if path.is_empty() { return Err("Ruta de diff vacía".into()); }
-            if es_basura_del_sistema(path) || !autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)) { continue; }
-            let marcado_binario = added == "-" && removed == "-";
-            let generado = archivo_generado(path);
-            let binario = marcado_binario && (generado || contiene_blob_binario(repo, base, path)?);
-            let forzar_texto = marcado_binario && !binario;
-            let resumen = if binario || generado {
-                Some(blob_resumido(repo, base, path)?)
-            } else if path.to_ascii_lowercase().ends_with(".svg") {
-                let blob = blob_resumido(repo, base, path)?;
-                (blob.0 > UMBRAL_SVG_PESADO_BYTES).then_some(blob)
-            } else {
-                None
+    let temporal = GitDeEvidencia::nuevo(repo)?;
+    if indice_real.exists() { std::fs::copy(&indice_real, &temporal.indice).map_err(|e| format!("No se pudo copiar el índice Git: {e}"))?; }
+    let git = |args: &[&str]| temporal.git(repo, args);
+    let sin_seguir = git(&["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let nuevos: Vec<&str> = sin_seguir
+        .split_terminator('\0')
+        .filter(|path| !es_basura_del_sistema(path) && autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)))
+        .collect();
+    for bloque in nuevos.chunks(200) {
+        let mut args = Vec::with_capacity(bloque.len() + 4);
+        args.extend(["--literal-pathspecs", "add", "-N", "--"]);
+        args.extend(bloque.iter().copied());
+        git(&args)?;
+    }
+    let stats = git(&["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--numstat", "-z", base, "--"])?;
+    let mut filas = Vec::new();
+    for row in stats.split_terminator('\0') {
+        let mut parts = row.splitn(3, '\t');
+        let added = parts.next().unwrap_or_default();
+        let removed = parts.next().unwrap_or_default();
+        let path = parts.next().ok_or("Diff Git inválido")?;
+        if path.is_empty() { return Err("Ruta de diff vacía".into()); }
+        if es_basura_del_sistema(path) || !autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)) { continue; }
+        let marcado_binario = added == "-" && removed == "-";
+        let generado = archivo_generado(path);
+        let binario = marcado_binario && (generado || contiene_blob_binario(repo, base, path)?);
+        let forzar_texto = marcado_binario && !binario;
+        let resumen = if binario || generado {
+            Some(blob_resumido(repo, base, path)?)
+        } else {
+            None
+        };
+        filas.push(ArchivoEnDiff {
+            ruta: path,
+            agregadas: added.parse().unwrap_or(0),
+            eliminadas: removed.parse().unwrap_or(0),
+            binario,
+            resumen,
+            forzar_texto,
+        });
+    }
+    if autorizados.is_some() {
+        crate::secretos::revisar_archivos(repo, &filas.iter().map(|fila| fila.ruta.to_owned()).collect::<Vec<_>>())?;
+    }
+    let mut diffs = Vec::with_capacity(filas.len());
+    for bloque in filas.chunks(200) {
+        let opciones = ["--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"];
+        let mut args = opciones.to_vec();
+        args.extend([base, "--"]);
+        args.extend(bloque.iter().filter(|fila| fila.resumen.is_none() && !fila.forzar_texto).map(|fila| fila.ruta));
+        let mut parches = if args.len() == opciones.len() + 2 {
+            Default::default()
+        } else {
+            separar_parches_git(&git(&args)?)
+        };
+        for fila in bloque {
+            let path = fila.ruta;
+            let crudo = match &fila.resumen {
+                Some((bytes, hash)) => {
+                    let (mas, menos) = if fila.binario { ("?".into(), "?".into()) }
+                        else { (fila.agregadas.to_string(), fila.eliminadas.to_string()) };
+                    let paquetes = lockfiles::cambios(repo, base, path)?;
+                    format!("{path} | +{mas} / −{menos} | {bytes} bytes | blob Git {hash} | no revisado línea por línea{paquetes}")
+                }
+                None => match parches.remove(path) {
+                    Some(p) => p,
+                    None => {
+                        let mut args = opciones.to_vec();
+                        if fila.forzar_texto { args.push("--text"); }
+                        args.extend([base, "--", path]);
+                        git(&args)?
+                    }
+                },
             };
-            filas.push(ArchivoEnDiff {
-                ruta: path,
-                agregadas: added.parse().unwrap_or(0),
-                eliminadas: removed.parse().unwrap_or(0),
-                binario,
-                resumen,
-                forzar_texto,
+            if crudo.is_empty() { return Err(format!("Diff Git vacío para {path}")); }
+            let (added_lines, removed_lines) = if fila.forzar_texto {
+                crudo.lines().skip_while(|l| !l.starts_with("@@ ")).fold((0, 0), |(mas, menos), l| {
+                    (mas + u64::from(l.starts_with('+')), menos + u64::from(l.starts_with('-')))
+                })
+            } else {
+                (fila.agregadas, fila.eliminadas)
+            };
+            // Redactar antes de truncar: un corte no debe dejar media clave.
+            let patch = crate::secretos::redactar(&crudo);
+            let limit = if autorizados.is_some() || fila.resumen.is_some() { patch.len() } else { 32 * 1024 };
+            let truncated = patch.len() > limit;
+            let mut cut = patch.len().min(limit);
+            // Preserve UTF-8 boundaries on the declared Rust 1.90 toolchain.
+            while !patch.is_char_boundary(cut) { cut -= 1; }
+            diffs.push(DiffArchivo {
+                path: crate::secretos::redactar(path),
+                added_lines,
+                removed_lines,
+                patch: patch[..cut].into(),
+                truncated,
+                resumen: fila.resumen.is_some(),
             });
         }
-        if autorizados.is_some() {
-            crate::secretos::revisar_archivos(repo, &filas.iter().map(|fila| fila.ruta.to_owned()).collect::<Vec<_>>())?;
-        }
-        let mut diffs = Vec::with_capacity(filas.len());
-        for bloque in filas.chunks(200) {
-            let opciones = ["--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"];
-            let mut args = opciones.to_vec();
-            args.extend([base, "--"]);
-            args.extend(bloque.iter().filter(|fila| fila.resumen.is_none() && !fila.forzar_texto).map(|fila| fila.ruta));
-            let mut parches = if args.len() == opciones.len() + 2 {
-                Default::default()
-            } else {
-                separar_parches_git(&git_seguro_crudo_con_indice(repo, &args, Some(&indice_temporal))?)
-            };
-            for fila in bloque {
-                let path = fila.ruta;
-                let crudo = match &fila.resumen {
-                    Some((bytes, hash)) => {
-                        let (mas, menos) = if fila.binario { ("?".into(), "?".into()) }
-                            else { (fila.agregadas.to_string(), fila.eliminadas.to_string()) };
-                        format!("{path} | +{mas} / −{menos} | {bytes} bytes | blob Git {hash} | no revisado línea por línea")
-                    }
-                    None => match parches.remove(path) {
-                        Some(p) => p,
-                        None => {
-                            let mut args = opciones.to_vec();
-                            if fila.forzar_texto { args.push("--text"); }
-                            args.extend([base, "--", path]);
-                            git_seguro_crudo_con_indice(repo, &args, Some(&indice_temporal))?
-                        }
-                    },
-                };
-                if crudo.is_empty() { return Err(format!("Diff Git vacío para {path}")); }
-                let (added_lines, removed_lines) = if fila.forzar_texto {
-                    crudo.lines().skip_while(|l| !l.starts_with("@@ ")).fold((0, 0), |(mas, menos), l| {
-                        (mas + u64::from(l.starts_with('+')), menos + u64::from(l.starts_with('-')))
-                    })
-                } else {
-                    (fila.agregadas, fila.eliminadas)
-                };
-                // Redactar antes de truncar: un corte no debe dejar media clave.
-                let patch = crate::secretos::redactar(&crudo);
-                let limit = if autorizados.is_some() { patch.len() } else { 32 * 1024 };
-                let truncated = patch.len() > limit;
-                let mut cut = patch.len().min(limit);
-                // Preserve UTF-8 boundaries on the declared Rust 1.90 toolchain.
-                while !patch.is_char_boundary(cut) { cut -= 1; }
-                diffs.push(DiffArchivo {
-                    path: crate::secretos::redactar(path),
-                    added_lines,
-                    removed_lines,
-                    patch: patch[..cut].into(),
-                    truncated,
-                });
-            }
-        }
-        Ok(diffs)
-    })();
-    let _ = std::fs::remove_file(indice_temporal);
-    resultado
+    }
+    Ok(diffs)
 }
 
 /// Compara el candidato de la misión con su commit inicial; los archivos nuevos
@@ -407,7 +449,7 @@ mod tests {
         std::fs::remove_file(dir.join("Cargo.lock")).unwrap();
         std::fs::write(dir.join("build.rs"), "fn main() {}\n").unwrap();
         std::fs::write(dir.join("paquete.dat"), b"binario\0contenido").unwrap();
-        std::fs::write(dir.join("grande.svg"), "x".repeat(UMBRAL_SVG_PESADO_BYTES as usize + 1)).unwrap();
+        std::fs::write(dir.join("grande.svg"), "x".repeat(40_001)).unwrap();
         std::fs::write(dir.join("icono.svg"), "<svg/>\n").unwrap();
         std::fs::create_dir(dir.join("dist")).unwrap();
         std::fs::write(dir.join("dist/salida.js"), "/* generado */\n").unwrap();
@@ -419,13 +461,13 @@ mod tests {
             let diff = get(ruta);
             assert!(diff.patch.contains("no revisado línea por línea"), "{}", diff.patch);
             assert!(!diff.truncated);
-            assert_eq!(diff.patch.lines().count(), 1);
+            assert_eq!(diff.patch.lines().count(), if ruta == "Cargo.lock" { 2 } else { 1 });
         }
         assert!(get("Cargo.lock").patch.contains(&format!("+0 / −1 | 18 bytes | blob Git {hash_eliminado}")));
         assert!(get("paquete.dat").patch.contains("+? / −? | 17 bytes"));
         assert!(get("build.rs").patch.contains("+fn main() {}"));
         assert_eq!(get("build.rs").added_lines, 1);
-        assert!(get("icono.svg").patch.contains("+<svg/>"));
+        assert!(get("icono.svg").resumen);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -456,7 +498,7 @@ mod tests {
         vivo.recibos.lock().unwrap().push(ReciboInvocacion {
             agent: "claude".into(), role: "supervisor".into(), executable: "claude".into(),
             exit_code: 0, termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(4),
-            uso: None, modelo: None, fecha_ms: None,
+            uso: None, modelo: None, costo_api: None, fecha_ms: None,
         });
         let v = vivo.instantanea();
         assert_eq!(v["active"]["agent"], "codex");
@@ -483,7 +525,7 @@ mod tests {
                 termination: "CONFIRMED".into(),
                 start_ms: None,
                 end_ms: None,
-                uso: None, modelo: None, fecha_ms: None,
+                uso: None, modelo: None, costo_api: None, fecha_ms: None,
             }],
             audit_verdict: Some("PASS".into()),
             reason: None,

@@ -99,8 +99,19 @@ export const servicioObjetivos = {
   async cancelarMensaje(id: string, mensaje: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('cancelar_mensaje', { id, mensaje });
   },
+  /** Indica si el motor tiene un trabajador vivo para el objetivo. */
+  async trabajando(id: string): Promise<boolean> {
+    return (await invocarComando<{ trabajando: boolean }>('trabajando', { id })).trabajando;
+  },
+  /** Devuelve a espera de decisión las fases en curso que se quedaron sin trabajador. */
+  async recuperarInterrumpida(id: string): Promise<void> {
+    await invocarComando('recuperar_interrumpida', { id, confirmado: true });
+  },
   async listar(): Promise<ObjetivoPersistente[]> {
     return await invocarComando<ObjetivoPersistente[]>('listar', {});
+  },
+  listarSiCambio(version: string | null) {
+    return invocarComando<{ version: string; objetivos: ObjetivoPersistente[] | null }>('listar_si_cambio', { version });
   },
 
   async previsualizar(datos: NuevoObjetivoInput): Promise<VistaPreviaObjetivo> {
@@ -121,8 +132,8 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('crear', datos as unknown as Record<string, unknown>);
   },
 
-  async continuar(id: string, confirmado: true): Promise<ObjetivoPersistente> {
-    return await invocarComando<ObjetivoPersistente>('continuar', { id, confirmado });
+  async continuar(id: string, confirmado: true, planAprobado = false): Promise<ObjetivoPersistente> {
+    return await invocarComando<ObjetivoPersistente>('continuar', { id, confirmado, ...(planAprobado ? { plan_aprobado: true } : {}) });
   },
 
   async recuperarUltima(id: string, tarea: string): Promise<ObjetivoPersistente> {
@@ -138,6 +149,10 @@ export const servicioObjetivos = {
 
   async cancelar(id: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('cancelar', { id });
+  },
+
+  volverAAuditar(id: string, tarea: string): Promise<ObjetivoPersistente> {
+    return invocarComando('volver_a_auditar', { id, tarea, confirmado: true });
   },
 
   async cancelarFase(id: string, tarea: string): Promise<ObjetivoPersistente> {

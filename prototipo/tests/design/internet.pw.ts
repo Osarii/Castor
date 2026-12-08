@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { prepareAppearance } from './appearanceFixture';
+import { abrirPaleta, prepareAppearance } from './appearanceFixture';
 
 test('Internet search opens the internal tab and dispatches navigation, tabs and history', async ({ page }) => {
   await prepareAppearance(page,'dark');
@@ -15,22 +15,20 @@ test('Internet search opens the internal tab and dispatches navigation, tabs and
       return {url,tabs:[{id:'a',title:'Página de prueba',url,active:true}]};
     };
   });
-  await page.getByRole('button',{name:'Buscar o ejecutar',exact:true}).click();
-  const query = page.getByRole('textbox',{name:'Buscar o ejecutar',exact:true});
-  await query.fill('clima en Costa Rica');
+  await abrirPaleta(page, 'clima en Costa Rica');
   await page.getByRole('option').filter({hasText:'Buscar en navegador: clima en Costa Rica'}).click();
-  const browser = page.getByRole('region',{name:'Ventana Navegador',exact:true});
+  const browser = page.getByRole('region',{name:'Navegador de Internet',exact:true});
   await expect(browser).toBeVisible();
-  const address = browser.getByRole('textbox',{name:'Buscar en Internet o introducir dirección'});
+  const address = page.getByRole('textbox',{name:'Dirección o búsqueda'});
   await expect(address).toHaveValue('https://www.google.com/search?q=clima%20en%20Costa%20Rica');
-  await expect(page.getByRole('button',{name:'Mostrar pestaña Navegador'})).toBeVisible();
-  await address.fill('example.com'); await browser.getByRole('button',{name:'Buscar o navegar',exact:true}).click();
+  await expect(page.getByRole('navigation', { name: 'Navegación de Quimera', exact: true }).getByRole('button', { name: 'Navegador' })).toHaveAttribute('aria-current', 'page');
+  await address.fill('example.com'); await page.getByRole('button',{name:'Ir a la dirección o buscar',exact:true}).click();
   await expect(address).toHaveValue('https://example.com/');
   await browser.getByRole('button',{name:'Duplicar pestaña actual'}).click();
-  await browser.getByRole('button',{name:'Volver en el navegador'}).click();
-  await address.fill('javascript:alert(1)'); await browser.getByRole('button',{name:'Buscar o navegar',exact:true}).click();
+  await page.getByRole('button',{name:'Atrás',exact:true}).click();
+  await address.fill('javascript:alert(1)'); await page.getByRole('button',{name:'Ir a la dirección o buscar',exact:true}).click();
   await expect(browser.getByRole('alert')).toContainText('Solo se admiten');
-  await page.getByRole('button',{name:'Cerrar pestaña Navegador',exact:true}).click();
+  await page.getByRole('navigation', { name: 'Navegación de Quimera', exact: true }).getByRole('button', { name: /^Hoy/ }).click();
   await expect(browser).toHaveCount(0);
   const calls = await page.evaluate(() => (window as any).__appearanceCalls.filter((c:any)=>c.command === 'internet_browser'));
   expect(calls.some((c:any)=>c.args.action === 'navigate' && c.args.data.url.includes('clima%20en'))).toBe(true);
@@ -58,41 +56,40 @@ test('a second search waits for navigation; polling preserves address edits and 
     };
   });
   const search = async (q: string) => {
-    await page.getByRole('button',{name:'Buscar o ejecutar',exact:true}).click();
-    await page.getByRole('textbox',{name:'Buscar o ejecutar',exact:true}).fill(q);
+    await abrirPaleta(page, q);
     await page.keyboard.press('Enter');
   };
   await search('primera consulta');
-  const browser = page.getByRole('region',{name:'Ventana Navegador',exact:true});
-  await expect(browser.getByRole('region',{name:'Navegador de Internet'})).toHaveAttribute('aria-busy','true');
+  const browser = page.getByRole('region',{name:'Navegador de Internet',exact:true});
+  await expect(browser).toHaveAttribute('aria-busy','true');
   await search('segunda consulta');
   await page.evaluate(() => (window as any).__releaseNavigation());
-  const address = browser.getByRole('textbox',{name:'Buscar en Internet o introducir dirección'});
+  const address = page.getByRole('textbox',{name:'Dirección o búsqueda'});
   await expect(address).toHaveValue('https://www.google.com/search?q=segunda%20consulta');
   await address.fill('mi dirección todavía sin enviar');
   await page.clock.fastForward(3000);
   await expect(address).toHaveValue('mi dirección todavía sin enviar');
   await expect(browser.getByRole('status')).toHaveCount(0);
   await page.setViewportSize({width:390,height:650});
-  const contents = browser.locator('.ventana-contenido');
+  const contents = page.locator('#seccion-activa');
   expect(await contents.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath('internet-mobile-audit.png')});
-  await page.getByRole('button',{name:'Trabajo, 1 te necesitan',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Mostrar pestaña Navegador'}).locator('..')).not.toHaveClass(/activa/);
+  await page.getByRole('button', { name: 'Menú', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Navegación de Quimera', exact: true }).getByRole('button', { name: /^Hoy/ }).click();
+  await expect(browser).toHaveCount(0);
 });
 
-test('header navigation stays inside tablet and mobile widths with large text', async ({ page }) => {
-  await prepareAppearance(page,'dark');
-  for (const scale of [1,1.5]) {
-    await page.evaluate(s => document.documentElement.style.setProperty('--escala-texto',String(s)),scale);
-    for (const width of [390,768,900,1024]) {
-      await page.setViewportSize({width,height:844});
-      const fits = await page.locator('.titulo').evaluate(el => el.scrollWidth <= el.clientWidth + 1);
-      expect(fits, `header at ${width}px and text scale ${scale}`).toBe(true);
-      const theme = await page.getByRole('button',{name:'Activar modo claro',exact:true}).boundingBox();
-      expect(theme!.x + theme!.width).toBeLessThanOrEqual(width);
-      await expect(page.getByRole('button',{name:'Buscar en navegador',exact:true})).toBeVisible();
+test('la cabecera de Herramientas cabe con texto grande', async ({ page }) => {
+  await prepareAppearance(page, 'dark');
+  await page.getByRole('button', { name: 'Herramientas', exact: true }).click();
+  await page.getByRole('button', { name: 'Navegador', exact: true }).click();
+  for (const scale of [1, 1.5]) {
+    await page.evaluate(s => document.documentElement.style.setProperty('--escala-texto', String(s)), scale);
+    for (const width of [390, 768, 900, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await expect(page.getByRole('textbox', { name: 'Dirección o búsqueda' })).toBeVisible();
     }
   }
 });

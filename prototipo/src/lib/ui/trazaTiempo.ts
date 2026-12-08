@@ -13,6 +13,24 @@ export function marcasTiempo(total: number, maximo = 6) {
   return marcas;
 }
 
+export function reproducirHitos(hitos: readonly number[], desde: number, avanzar: (tiempo: number) => void, terminar: () => void) {
+  let indice = hitos.findIndex(hito => hito > desde);
+  if (indice < 0) { terminar(); return; }
+  const inicio = performance.now();
+  let temporizador: ReturnType<typeof setTimeout>;
+  function programar() {
+    const hito = hitos[indice];
+    temporizador = setTimeout(() => {
+      avanzar(hito);
+      indice++;
+      if (indice < hitos.length) programar();
+      else terminar();
+    }, Math.max(0, hito - desde - (performance.now() - inicio)));
+  }
+  programar();
+  return () => clearTimeout(temporizador);
+}
+
 export function formatoDuracion(ms: number, reloj = false) {
   if (ms >= 60_000) {
     const segundos = Math.floor(ms / 1000);
@@ -25,11 +43,11 @@ export function formatoDuracion(ms: number, reloj = false) {
   return `${(ms / 1000).toFixed(reloj || ms < 10_000 ? 2 : 1)} s`;
 }
 
-export function ventanaTraza(cantidad: number, scroll: number, alto: number) {
-  const primero = Math.floor(scroll / ALTO_FILA);
+export function ventanaTraza(cantidad: number, scroll: number, alto: number, altoFila = ALTO_FILA) {
+  const primero = Math.floor(scroll / altoFila);
   const desde = limitar(primero - 4, cantidad);
-  const hasta = limitar(Math.ceil((scroll + alto) / ALTO_FILA) + 4, cantidad);
-  return { desde, hasta, arriba: desde * ALTO_FILA, abajo: (cantidad - hasta) * ALTO_FILA };
+  const hasta = limitar(Math.ceil((scroll + alto) / altoFila) + 4, cantidad);
+  return { desde, hasta, arriba: desde * altoFila, abajo: (cantidad - hasta) * altoFila };
 }
 
 const estados = {
@@ -50,11 +68,13 @@ export function pintarFila(span: SpanTraza, cursor: number, presente: boolean) {
 }
 
 export function ordenarFilas(spans: readonly SpanTraza[]) {
+  const ids = new Set(spans.map(span => span.id));
   const porPadre = new Map<string | undefined, SpanTraza[]>();
   for (const span of spans) {
-    const grupo = porPadre.get(span.parentId);
+    const padre = span.parentId && ids.has(span.parentId) ? span.parentId : undefined;
+    const grupo = porPadre.get(padre);
     if (grupo) grupo.push(span);
-    else porPadre.set(span.parentId, [span]);
+    else porPadre.set(padre, [span]);
   }
   const filas: { span: SpanTraza; nivel: number }[] = [];
   const vistos = new Set<string>();

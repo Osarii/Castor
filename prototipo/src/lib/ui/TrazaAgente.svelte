@@ -6,7 +6,7 @@
   import Icono from './Icono.svelte';
   import DetalleTecnicoTraza from './DetalleTecnicoTraza.svelte';
   import EtiquetaAgenteTraza from './EtiquetaAgenteTraza.svelte';
-  import { ALTO_FILA, formatoDuracion, limitar, marcasTiempo, ordenarFilas, pintarFila, ventanaTraza } from './trazaTiempo';
+  import { ALTO_FILA, formatoDuracion, limitar, marcasTiempo, ordenarFilas, pintarFila, reproducirHitos, ventanaTraza } from './trazaTiempo';
 
   let { spans, corrida, activa, detenida = false, vacioTexto }: {
     spans: SpanTraza[]; corrida: string; activa: boolean; detenida?: boolean; vacioTexto: string;
@@ -16,6 +16,7 @@
   const iconos: Record<SpanTraza['kind'], NombreIcono> = { agent: 'agente', model: 'modelo', tool: 'herramienta', io: 'codigo' };
   const filas = $derived(ordenarFilas(spans));
   const total = $derived(spans.reduce((max, s) => Math.max(max, s.end), 0));
+  const hitos = $derived([...new Set(spans.flatMap(span => [span.start, span.end]))].sort((a, b) => a - b));
   const llamadas = $derived(spans.filter(s => s.parentId).length);
   const agentes = $derived([...new Set(spans.flatMap(s => s.agente ? [s.agente.nombre] : []))]);
   const resumen = $derived(resumenTraza(spans));
@@ -66,24 +67,12 @@
 
   $effect(() => {
     if (!reproduciendo || movimientoReducido()) return;
-    let reloj = performance.now(), cuadro = 0;
-    function avanzar(ahora: number) {
-      if (movimientoReducido()) {
-        posicion = total;
-        reproduciendo = false;
-        return;
-      }
-      posicion = limitar(posicion + Math.min(100, ahora - reloj), total);
-      reloj = ahora;
-      if (posicion < total) cuadro = requestAnimationFrame(avanzar);
-      else reproduciendo = false;
-    }
+    const cancelar = reproducirHitos(hitos, untrack(() => posicion), hito => posicion = hito, () => reproduciendo = false);
     function pausar() { if (document.hidden) reproduciendo = false; }
     document.addEventListener('visibilitychange', pausar);
-    cuadro = requestAnimationFrame(avanzar);
     return () => {
       document.removeEventListener('visibilitychange', pausar);
-      cancelAnimationFrame(cuadro);
+      cancelar?.();
     };
   });
 
@@ -305,7 +294,7 @@
   [data-estado='running'] .relleno{animation:pulso 1.5s ease-in-out infinite alternate}
   @keyframes pulso{to{opacity:.48}}
   .reproductor{border-top:1px solid var(--linea);font:var(--f-sec) var(--mono)}
-  .play{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--pri);color:var(--sobre-pri)}
+  .play{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--boton-pri);color:var(--sobre-boton-pri)}
   .riel{position:relative;display:flex;align-items:center;flex:1 1 64px;min-height:36px}
   .riel::before,.progreso{content:'';position:absolute;inset-inline:0;height:4px;border-radius:var(--r-capsula);background:var(--linea2)}
   .progreso{right:auto;width:var(--cursor);background:var(--pri)}

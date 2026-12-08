@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { suave } from '$lib/ui/transicion';
   import CuentaCorreoMovil from '../componentes/CuentaCorreoMovil.svelte';
   import { onDestroy, onMount } from 'svelte';
   import BannerAvisoReal from '../componentes/BannerAvisoReal.svelte';
@@ -53,7 +52,7 @@
   />
 
   {#if empresario.error}
-    <p transition:suave|global class="err-emp" role="alert">{empresario.error}</p>
+    <p class="err-emp" role="alert">{empresario.error}</p>
   {/if}
 
   <div class="vistas-moviles">

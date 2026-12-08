@@ -1,5 +1,5 @@
 import type { ModoObjetivo, EstadoObjetivo, EstadoTarea, NuevoObjetivoInput, TareaObjetivo, ObjetivoPersistente } from './contrato';
-import { AGENTES, esAgenteValido, validarConfigModelo } from '$lib/util/rolesAgentes';
+import { AGENTES, esAgenteValido, esRevisorValido, validarConfigModelo } from '$lib/util/rolesAgentes';
 import { idCuentaCodexValido } from '$lib/util/cuentas';
 
 // -------------------------------------------------------------
@@ -116,16 +116,14 @@ export function validarManifiestoMision(manifiesto: unknown): { ok: boolean; err
     return { ok: false, error: 'assignments debe ser un arreglo con al menos una asignación' };
   }
 
-  const agentesImplementadores = new Set<string>();
   for (const a of m.assignments) {
     if (!a || typeof a !== 'object') {
       return { ok: false, error: 'Asignación inválida en manifiesto' };
     }
     const asign = a as Record<string, unknown>;
     if (!asign.agent || typeof asign.agent !== 'string' || !esAgenteValido(asign.agent)) {
-      return { ok: false, error: 'Agente inválido en asignación del manifiesto (usa claude, codex o antigravity)' };
+      return { ok: false, error: 'Agente inválido en asignación del manifiesto' };
     }
-    agentesImplementadores.add(asign.agent);
     if (!Array.isArray(asign.write_scope)) {
       return { ok: false, error: 'write_scope en asignación debe ser un arreglo' };
     }
@@ -135,17 +133,12 @@ export function validarManifiestoMision(manifiesto: unknown): { ok: boolean; err
     }
   }
 
-  if (m.supervisor !== undefined && m.supervisor !== null && !esAgenteValido(m.supervisor)) {
-    return { ok: false, error: `Supervisor no soportado '${String(m.supervisor)}' (usa claude, codex o antigravity)` };
+  if (m.supervisor !== undefined && m.supervisor !== null && !esRevisorValido(m.supervisor)) {
+    return { ok: false, error: `Supervisor no soportado '${String(m.supervisor)}'` };
   }
-  if (m.auditor !== undefined && m.auditor !== null && !esAgenteValido(m.auditor)) {
-    return { ok: false, error: `Auditor no soportado '${String(m.auditor)}' (usa claude, codex o antigravity)` };
+  if (m.auditor !== undefined && m.auditor !== null && !esRevisorValido(m.auditor)) {
+    return { ok: false, error: `Auditor no soportado '${String(m.auditor)}'` };
   }
-  const auditorEfectivo = typeof m.auditor === 'string' ? m.auditor : 'claude';
-  if (agentesImplementadores.has(auditorEfectivo)) {
-    return { ok: false, error: `El auditor '${auditorEfectivo}' también implementa; elige otro agente para auditar` };
-  }
-
   for (const [nombre, cfg] of [
     ['supervisor', m.supervisor_config],
     ['auditor', m.auditor_config],
@@ -300,6 +293,8 @@ export const ETIQUETAS_ESTADO_TAREA: Record<EstadoTarea, string> = {
   en_curso: 'En ejecución',
   verificada: 'Verificada (PASS)',
   fallida: 'Fallida',
+  fallida_auditoria: 'Fallida por auditoría',
+  auditoria_incompleta: 'Auditoría incompleta',
   descartada: 'Descartada',
   bloqueada: 'Bloqueada (Recuperación)',
   parcial: 'Parcial (cambios sin verificar)',
@@ -334,6 +329,7 @@ export function requiereAtencionOperador(obj: ObjetivoPersistente): boolean {
     (t) =>
       t.estado === 'esperando_aprobacion' ||
       t.estado === 'bloqueada' ||
+      t.estado === 'auditoria_incompleta' ||
       (t.estado === 'pendiente' && t.revision_manual && t.intentos === 0),
   );
 }
@@ -365,7 +361,7 @@ export function siguientePasoTarea(t: TareaObjetivo, limiteTotales: number): str
       return 'Requiere confirmar la base Git integrada que incluye las dependencias.';
     }
     if (t.revision_manual && t.intentos === 0) {
-      return 'Revisión manual activa: autorice el primer intento cuando esté listo.';
+      return 'Revisión manual activa: autoriza el primer intento cuando esté listo.';
     }
     return 'Lista para despacho automático en cuanto haya un agente disponible.';
   }
@@ -375,6 +371,8 @@ export function siguientePasoTarea(t: TareaObjetivo, limiteTotales: number): str
   if (t.estado === 'descartada') {
     return 'Descartada por el operador. Su historial se conserva.';
   }
+  if (t.estado === 'auditoria_incompleta') return 'Implementación terminada y pruebas OK. Vuelve a auditar el candidato.';
+  if (t.estado === 'fallida_auditoria') return 'El auditor rechazó el candidato. Revisa los hallazgos en la evidencia.';
   if (t.estado === 'fallida') {
     return 'Intentos agotados sin éxito.';
   }

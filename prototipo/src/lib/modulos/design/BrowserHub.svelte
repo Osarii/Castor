@@ -16,6 +16,7 @@
     address,
     history,
     onopen,
+    sinPagina,
     children,
   }: {
     project: string;
@@ -27,6 +28,7 @@
     address: string;
     history: string[];
     onopen: (url: string) => Promise<void>;
+    sinPagina?: Snippet;
     children: Snippet;
   } = $props();
   let status = $state<ProtectionStatus | null>(null),
@@ -228,7 +230,8 @@
     </details>
   </div>
   <div class="canvas">
-    {#if home || !hasPage}<BrowserStart
+    {#if !hasPage && sinPagina}{@render sinPagina()}
+    {:else if home || !hasPage}<BrowserStart
         {status}
         {ready}
         {blocked}
@@ -283,7 +286,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    cursor: pointer;
+    cursor: default;
     list-style: none;
     font-size: 0.6875rem;
     color: var(--txt2);
@@ -393,7 +396,6 @@
     height: 14px;
     border-radius: 50%;
     background: var(--txt3);
-    transition: transform 0.15s;
   }
   [role="switch"][aria-checked="true"] {
     background: var(--pri);
@@ -437,7 +439,7 @@
     padding-top: 12px;
   }
   .shield-panel details > summary {
-    cursor: pointer;
+    cursor: default;
     font-size: 0.6875rem;
     color: var(--txt2);
   }

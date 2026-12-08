@@ -25,18 +25,10 @@ export async function cargarReuniones(): Promise<boolean> {
     if (usuario !== authFde.usuario) return false;
     const errorNorm = normalizarErrorServidor(err);
     reuniones.error = errorNorm;
-    reuniones.lista = [];
     return false;
   } finally {
     if (usuario === authFde.usuario) {
       reuniones.cargando = false;
     }
   }
-}
-
-export function reiniciarReuniones() {
-  reuniones.lista = [];
-  reuniones.cargado = false;
-  reuniones.cargando = false;
-  reuniones.error = null;
 }

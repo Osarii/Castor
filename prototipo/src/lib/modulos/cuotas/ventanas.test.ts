@@ -29,8 +29,8 @@ describe('ventanas de suscripción', () => {
   test('convierte segundos a fecha local sin tratarlos como milisegundos', () => {
     const segundos = ahora / 1000 + 3600;
     const vista = presentarVentana({ resetsAt: segundos }, ahora);
-    expect(vista.reinicio).toBe(new Date(segundos * 1000).toLocaleString('es'));
-    expect(vista.reinicio).not.toBe(new Date(segundos).toLocaleString('es'));
+    expect(vista.reinicio).toBe(new Date(segundos * 1000).toLocaleString('es-CR'));
+    expect(vista.reinicio).not.toBe(new Date(segundos).toLocaleString('es-CR'));
     expect(vista.reinicioPasado).toBe(false);
   });
 

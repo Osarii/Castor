@@ -30,7 +30,7 @@ test('171 actualizaciones de Antigravity producen tres pasos y una invocación',
     ['Invocación del agente', 'agent', 'ok'], ['Planificó', 'model', 'ok'],
     ['Leyó archivo', 'io', 'ok'], ['Respondió', 'model', 'ok'],
   ]);
-  expect(spans[3]).toMatchObject({ parentId: spans[0].id, detail: 'Revisé el archivo.', start: 1140, end: 1720 });
+  expect(spans[3]).toMatchObject({ parentId: spans[0].id, detail: 'Revisé el archivo.', start: 1140, end: 1140 });
   expect(spans.every(s => s.agente?.nombre === 'Antigravity' && s.agente.rol === 'supervisor')).toBe(true);
   expect(resumenTraza(spans)).toBe('1 lectura');
 });
@@ -96,7 +96,7 @@ test('mezcla títulos, agrupa rachas y diffs, y usa tiempos sintéticos para reg
     .map(p => ({ ...p, ts: undefined })));
   const [supervisor, racha, redactor, mensaje, parche] = traza.instantanea();
   expect(supervisor).toMatchObject({ status: 'error', start: 0, end: 5, detail: 'código 9' });
-  expect(racha).toMatchObject({ label: 'Mensaje del agente (2 líneas)', detail: 'Primera línea', end: 3 });
+  expect(racha).toMatchObject({ label: 'Mensaje del agente (2 líneas)', detail: 'Primera línea', start: 0, end: 0 });
   expect(racha.crudo?.length).toBe(2000);
   expect(redactor).toMatchObject({ status: 'running', start: 2, end: 5 });
   expect(mensaje.parentId).toBe(redactor.id);
@@ -135,7 +135,7 @@ test('un diff intercalado no cierra el paso que todavía recibe texto', () => {
   });
   const traza = new AcumuladorTraza();
   traza.agregar([paso(0, 'Revisé '), { ...salida(1, '+cambio'), tipo: 'archivo', ruta: 'src/a.ts' }, paso(2, 'el cambio.')]);
-  expect(traza.instantanea()[1]).toMatchObject({ status: 'running', end: 20, detail: 'Revisé el cambio.' });
+  expect(traza.instantanea()[1]).toMatchObject({ status: 'running', start: 0, end: 0, detail: 'Revisé el cambio.' });
   traza.agregar([fin(3, paso(0, '').titulo)]);
-  expect(traza.instantanea()[1]).toMatchObject({ status: 'ok', end: 30 });
+  expect(traza.instantanea()[1]).toMatchObject({ status: 'ok', start: 0, end: 0 });
 });

@@ -7,11 +7,33 @@
   ],
   "permissions": [
     "core:default",
-    "updater:default",
+    "updater:allow-check",
     "process:allow-restart",
     "dialog:allow-open",
     "dialog:allow-ask",
     "dialog:allow-message",
-    "notification:default"
+    "notification:default",
+    "core:window:allow-start-dragging",
+    "core:menu:allow-popup",
+    "clipboard-manager:allow-write-text",
+    "opener:default",
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [
+        {
+          "path": "**",
+          "app": "Visual Studio Code"
+        },
+        {
+          "path": "**",
+          "app": "code"
+        }
+      ]
+    },
+    "autostart:allow-is-enabled",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "global-shortcut:allow-register",
+    "global-shortcut:allow-unregister"
   ]
 }

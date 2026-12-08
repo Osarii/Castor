@@ -72,7 +72,14 @@ pub fn comando(
         };
     }
 
-    if accion == "listar" {
+    if accion == "listar" || accion == "listar_si_cambio" {
+        let version = if accion == "listar_si_cambio" {
+            let version = JsonObjetivosStore::version_solo_lectura(data)?;
+            if datos["version"].as_str() == Some(&version) {
+                return Ok(json!({ "version": version, "objetivos": null }));
+            }
+            Some(version)
+        } else { None };
         let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
         let mut filas = Vec::new();
         for o in objetivos {
@@ -81,9 +88,12 @@ pub fn comando(
                 .tareas
                 .iter()
                 .map(|t| {
+                    let plan = t.entrada.variantes.get(t.variante)
+                        .and_then(|v| v.manifiesto.pointer("/datos_proyecto/plan_fase"));
                     json!({
                         "id": t.entrada.id,
                         "criterio": t.entrada.criterio,
+                        "plan_fase": plan,
                         "objetivo_agente": (o.tareas.len() == 1).then(|| crate::objetivo_texto::componer(&o.titulo, &t.entrada.criterio)),
                         "estado": t.estado,
                         "intentos": t.intentos,
@@ -130,7 +140,10 @@ pub fn comando(
                 "revision_plan": o.revision_plan,
             }));
         }
-        return Ok(Value::Array(filas));
+        return Ok(match version {
+            Some(version) => json!({ "version": version, "objetivos": filas }),
+            None => Value::Array(filas),
+        });
     }
 
     if accion == "listar_plantillas" {
@@ -145,6 +158,10 @@ pub fn comando(
     if accion == "reporte" {
         let id = datos["id"].as_str().ok_or("Falta id")?;
         return JsonObjetivosStore::reporte_solo_lectura(data, id);
+    }
+
+    if accion == "volver_a_auditar" {
+        return reauditoria::comando(data, &datos);
     }
 
     let mut store = JsonObjetivosStore::abrir_escritura(data)?;
@@ -440,7 +457,8 @@ mod pruebas_aprobacion;
 
 mod concurrente;
 mod despacho;
-mod intento;
+pub(crate) mod intento;
+mod reauditoria;
 pub use despacho::{paso, paso_objetivo};
 
 mod trabajador;

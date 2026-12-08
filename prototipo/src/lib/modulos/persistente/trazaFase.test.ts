@@ -18,6 +18,15 @@ const fin = (ts: number, titulo = ejecutor, campos: Partial<PasoActividadRust> =
 const inicioTurno = { type: 'turn.started' };
 const finTurno = { type: 'turn.completed', usage: { input_tokens: 12, cached_input_tokens: 4, output_tokens: 3 } };
 
+test('una etapa previa aparece como hito y no cuenta como agente ni como uso parcial', () => {
+  const fase = new TrazaFase();
+  fase.agregar([paso(1000, { tipo: 'etapa', titulo: 'Copia de trabajo preparada', en_curso: false, duracion_ms: 320 })]);
+  expect(fase.instantanea(true, 2000)).toMatchObject({
+    agentes: [], tokensParciales: false,
+    llamadas: [{ resumen: 'Copia de trabajo preparada', duracion: 320, estado: 'Terminó' }],
+  });
+});
+
 test('una corrida agrupa ejecutor, auditor y verificador en su fase y filtra lecturas, ediciones y comandos', () => {
   const fase = new TrazaFase();
   const otraFase = new TrazaFase();

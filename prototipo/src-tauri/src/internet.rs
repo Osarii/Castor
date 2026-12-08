@@ -119,6 +119,28 @@ pub async fn internet_browser(
     if window.label() != "main" {
         return Err("Acceso exclusivo de Quimera".into());
     }
+    navegador(window, state, action, data).await
+}
+
+#[tauri::command]
+pub async fn escritorio_navegador(
+    window: tauri::Webview,
+    state: tauri::State<'_, InternetState>,
+    action: String,
+    data: Value,
+) -> Result<Value, String> {
+    if window.label() != "navegador" {
+        return Err("Acceso exclusivo de la ventana Navegador".into());
+    }
+    navegador(window, state, action, data).await
+}
+
+async fn navegador(
+    window: tauri::Webview,
+    state: tauri::State<'_, InternetState>,
+    action: String,
+    data: Value,
+) -> Result<Value, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         if action == "reset" {
