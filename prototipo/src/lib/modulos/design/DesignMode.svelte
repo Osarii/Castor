@@ -143,7 +143,12 @@
     styles = css;
     candidates = [];
     selectorText = element.selector;
-    enabled = true;
+    // Picking ends as soon as an element is chosen. Keep the selection pinned
+    // so the user can edit it without another pointer move replacing it.
+    enabled = false;
+    tab = "visual";
+    inspectorVisible = true;
+    focusBrowser = false;
     if (page) page.elements = [...page.elements.filter(old => old.node !== element.node), element];
   }
   async function open(resuming = false) {
@@ -384,7 +389,8 @@
       polling ||
       previewInteracting ||
       visualPending ||
-      enabled
+      enabled ||
+      selected
     )
       return;
     polling = true;
@@ -397,13 +403,19 @@
         if (next) {
           page = next;
           url = next.url;
-          if (!enabled) selected = null;
-          else if (selected) page.elements = [...page.elements.filter(e => e.node !== selected!.node), selected];
+          // Polling refreshes the screenshot and element list. Preserve the
+          // selected inspector target across those refreshes when its node is
+          // still present; otherwise clear the stale selection.
+          if (selected) {
+            const refreshed = page.elements.find(e => e.node === selected!.node);
+            if (refreshed) selected = refreshed;
+            else selected = null;
+          }
         }
       })
       .catch((e) => (error = String(e)))
       .finally(() => (polling = false));
-  }, 1500, () => nav.pantalla === "design" && ready && !!page && !home && !draw && !enabled, false);
+  }, 1500, () => nav.pantalla === "design" && ready && !!page && !home && !draw && !enabled && !selected, false);
   sondearVisible(async () => {
     if (!ready || busy || !serverStarted) return;
     const current = project;
@@ -667,10 +679,7 @@
         {#if page}{#each page.elements as element}<button
               class:active={selected?.node === element.node}
               onclick={() => {
-                void run(async () => {
-                  const result = await command<{ element: Element; styles: unknown }>(project, "inspect", { point: { selector: element.selector } });
-                  selectElement(result.element, result.styles);
-                });
+                selectElement(element, element.computed);
               }}><code>{element.selector}</code></button
             >{/each}{:else}<p>
             Abre un proyecto y carga su servidor local.
