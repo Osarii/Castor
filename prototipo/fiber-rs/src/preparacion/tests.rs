@@ -307,3 +307,105 @@ fn el_ejecutor_falla_cerrado_y_solo_prepara_el_worktree_de_fase() {
     fase.eliminar_todo(&data);
     let _ = fs::remove_dir_all(data.parent().unwrap());
 }
+
+#[test]
+fn dependencias_aprobadas_preparan_worktree_del_implementador_sin_filtrar_node_modules_al_diff() {
+    use crate::{agents::{ConfigAgentes, EjecutorAgentes}, runner::EjecutorMision};
+    use std::sync::Arc;
+    struct AislamientoDeps(Mutex<Vec<String>>);
+    impl Aislamiento for AislamientoDeps {
+        fn nombre(&self) -> &'static str { "aislamiento-deps" }
+        fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            if sol.args.get(1).map(String::as_str) == Some("bun install --frozen-lockfile --ignore-scripts") {
+                fs::create_dir_all(sol.cwd.join("node_modules/dep")).unwrap();
+                fs::write(sol.cwd.join("node_modules/dep/index.js"), "export const ok = 1;\n").unwrap();
+                #[cfg(unix)]
+                {
+                    fs::create_dir_all(sol.cwd.join("node_modules/.bin")).unwrap();
+                    let enlace = sol.cwd.join("node_modules/.bin/dep");
+                    if !enlace.exists() {
+                        std::os::unix::fs::symlink("../dep/index.js", enlace).unwrap();
+                    }
+                }
+                self.0.lock().unwrap().push("deps".into());
+                return Ok(SalidaAislada { exit_code: 0, stdout: String::new(), stderr: String::new() });
+            }
+            let prompt = sol.args.last().cloned().unwrap_or_default();
+            if sol.programa == "fake-claude" && prompt.starts_with("Genera el plan") {
+                return Ok(SalidaAislada {
+                    exit_code: 0,
+                    stdout: r#"{"result":"{\"instrucciones_por_agente\":{\"codex-1\":\"edita src/a.js\"}}"}"#.into(),
+                    stderr: String::new(),
+                });
+            }
+            if sol.programa == "fake-codex" {
+                assert!(sol.cwd.join("node_modules/dep/index.js").is_file(), "el implementador debe ver node_modules");
+                fs::write(sol.cwd.join("src/a.js"), "actualizado\n").unwrap();
+                self.0.lock().unwrap().push("implementador".into());
+                return Ok(SalidaAislada { exit_code: 0, stdout: r#"{"changed_files":["src/a.js"]}"#.into(), stderr: String::new() });
+            }
+            if sol.programa == "fake-test" {
+                assert!(sol.cwd.join("node_modules/dep/index.js").is_file(), "el candidato debe ver node_modules");
+                self.0.lock().unwrap().push("pruebas".into());
+                return Ok(SalidaAislada { exit_code: 0, stdout: "passed=1 failed=0".into(), stderr: String::new() });
+            }
+            if sol.programa == "fake-claude" && prompt.contains("Audita ciclo") {
+                assert!(!prompt.contains("node_modules"), "node_modules no debe entrar al diff del auditor");
+                return Ok(SalidaAislada {
+                    exit_code: 0,
+                    stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\"]}"}"#.into(),
+                    stderr: String::new(),
+                });
+            }
+            Err(format!("programa inesperado: {}", sol.programa))
+        }
+    }
+
+    let (repo, data, _) = repo();
+    fs::remove_file(repo.join("castor.json")).unwrap();
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(repo.join("src/a.js"), "base\n").unwrap();
+    // Intencionalmente sin .gitignore para verificar que node_modules/ no contamine el alcance ni el diff.
+    fs::write(repo.join("package.json"), br#"{"scripts":{"test":"node --test tests/*.test.mjs"},"devDependencies":{"dep":"1.0.0"}}"#).unwrap();
+    fs::write(repo.join("package-lock.json"), br#"{"lockfileVersion":3}"#).unwrap();
+    run(&repo, &["add", "-A"]);
+    run(&repo, &["commit", "-m", "sin gitignore"]);
+    let sha = run(&repo, &["rev-parse", "HEAD"]);
+    assert!(plan_aprobado(&repo, &sha, Some(&data)).unwrap().is_none());
+
+    aprobar_dependencias(&repo, &sha, &data).unwrap();
+    let run_id = Uuid::new_v4().to_string();
+    let fase = crate::fases_git::FaseWorktree::crear(&data, &repo, &run_id, &sha).unwrap();
+    let manifiesto: crate::mission::ManifiestoMision = serde_json::from_value(serde_json::json!({
+        "schema":"orchestor.mission/v1",
+        "project":{"id":"p","repo":fase.ruta(),"base_commit":sha,"test_command":"true"},
+        "objective":"Actualizar src/a.js", "supervisor":"claude", "auditor":"claude",
+        "assignments":[{"id":"codex-1","agent":"codex","write_scope":["src/a.js"]}],
+        "authorized_files":["src/a.js"],
+        "budget":{"max_provider_invocations":6,"max_repairs":0,"timeout_per_invocation_ms":10000}
+    })).unwrap();
+    let base = data.parent().unwrap();
+    let config = ConfigAgentes {
+        claude_bin: "fake-claude".into(), codex_bin: "fake-codex".into(), agy_bin: "fake-agy".into(),
+        home_dir: base.join("home"), codex_home: base.join("codex"), claude_config_dir: base.join("claude"),
+        agy_home: base.join("agy"), worktree: fase.ruta().into(),
+        permitir_llavero_agy: false,
+    };
+    let iso = Arc::new(AislamientoDeps(Mutex::new(Vec::new())));
+    let ejecutor = EjecutorAgentes::nuevo(config, manifiesto, vec!["fake-test".into()], false, iso.clone())
+        .con_directorio_actividad(Some(data.clone()));
+    let evidencia = ejecutor.ejecutar(&run_id, "p", "Actualizar src/a.js", &Arc::new(AtomicBool::new(false))).unwrap();
+    assert_eq!(evidencia.status, "VERIFIED", "{evidencia:?}");
+    assert_eq!(evidencia.changed_files, vec!["src/a.js"]);
+    let rutas_diff: Vec<&str> = evidencia.file_diffs.iter().map(|d| d.path.as_str()).collect();
+    assert_eq!(rutas_diff, vec!["src/a.js"]);
+    assert_eq!(*iso.0.lock().unwrap(), vec!["deps", "implementador", "deps", "pruebas"]);
+
+    let commit = fase.confirmar("fase con deps").unwrap();
+    let archivos_commit = run(fase.ruta(), &["show", "--pretty=", "--name-only", &commit]);
+    assert!(archivos_commit.contains("src/a.js"), "{archivos_commit}");
+    assert!(!archivos_commit.contains("node_modules"), "{archivos_commit}");
+
+    fase.eliminar_todo(&data);
+    let _ = fs::remove_dir_all(base);
+}

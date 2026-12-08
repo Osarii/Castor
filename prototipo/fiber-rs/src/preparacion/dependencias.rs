@@ -22,7 +22,9 @@ fn plan(repo: &Path, commit: &str) -> Result<Option<Plan>, String> {
     let Ok(paquete) = serde_json::from_slice(&git(repo, &["cat-file", "blob", paquete])?) else {
         return Ok(None);
     };
-    Ok((script_dev(&paquete).is_some() && usa_dependencias(&paquete)).then(|| Plan {
+    let tiene_script = script_dev(&paquete).is_some()
+        || paquete.pointer("/scripts/test").and_then(|v| v.as_str()).is_some_and(|s| !s.trim().is_empty());
+    Ok((tiene_script && usa_dependencias(&paquete)).then(|| Plan {
         preparacion: vec![COMANDO.into()], limpieza: vec![], red: true, timeout_segundos: timeout_por_defecto(),
     }))
 }

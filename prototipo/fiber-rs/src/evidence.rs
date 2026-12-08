@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 pub fn es_basura_del_sistema(ruta: &str) -> bool {
     crate::contratos::es_reservado(ruta)
+        || ruta.split('/').any(|parte| parte == "node_modules")
         || Path::new(ruta).file_name().is_some_and(|nombre| nombre == ".DS_Store")
 }
 
@@ -477,6 +478,9 @@ mod tests {
         assert!(es_basura_del_sistema("carpeta/anidada/.DS_Store"));
         assert!(!es_basura_del_sistema("carpeta/DS_Store"));
         assert!(!es_basura_del_sistema("carpeta/.DS_Store.txt"));
+        assert!(es_basura_del_sistema("node_modules/pkg/index.js"));
+        assert!(es_basura_del_sistema("apps/web/node_modules/pkg/index.js"));
+        assert!(!es_basura_del_sistema("src/node_modules_helper.ts"));
     }
 
     #[test]

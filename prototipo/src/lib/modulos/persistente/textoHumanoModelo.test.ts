@@ -5,6 +5,8 @@ test('traduce fallos conocidos sin mostrar códigos, comandos ni rutas', () => {
   const casos = [
     ['TEST_SANDBOX_CANARY_FAILED: exit=1 /tmp/traza', 'entorno de pruebas'],
     ['PREPARACION_FALLIDA: /tmp/proyecto', 'preparar las dependencias'],
+    ['CANDIDATE_PATH_INVALID: AGENTS.md', 'validación de seguridad'],
+    ['TESTS_COMMAND_EMPTY', 'comando de pruebas configurado'],
     ['Error: Cannot find package "playwright" imported from /Users/test', 'librería: Playwright'],
     ['zsh: command not found: vite', 'Falta un programa: vite'],
     ['exit=127 /bin/zsh', 'Falta un programa'],

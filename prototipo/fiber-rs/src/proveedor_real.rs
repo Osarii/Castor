@@ -144,12 +144,12 @@ impl Drop for CandidatoTemporal {
     }
 }
 
-use crate::scope_audit::ruta_segura;
+use crate::scope_audit::{ruta_segura, ruta_sin_enlaces};
 
 fn huella_candidato(raiz: &Path, rutas: &[String]) -> Result<Vec<u8>, String> {
     let mut hash = Sha256::new();
     for ruta in rutas {
-        let archivo = ruta_segura(raiz, ruta)?;
+        let archivo = ruta_sin_enlaces(raiz, ruta)?;
         hash.update((ruta.len() as u64).to_le_bytes());
         hash.update(ruta.as_bytes());
         match fs::read(&archivo) {
@@ -171,6 +171,7 @@ pub const MAX_SALIDA_PRUEBAS_AUDITOR_CHARS: usize = 4_000;
 /// Parsea conteos `(passed, failed)` desde salida de `cargo test` (`test result: ... N passed; M failed;`)
 /// o formato genérico `passed=N failed=M`. Devuelve `None` si no se puede parsear (nunca inventa conteos).
 pub fn parsear_conteo_pruebas(salida: &str) -> Option<(u32, u32)> {
+    let (mut pass_node, mut fail_node) = (None, None);
     for linea in salida.lines().rev() {
         let trim = linea.trim();
         if let Some(pos_p) = trim.find(" passed;") {
@@ -196,8 +197,13 @@ pub fn parsear_conteo_pruebas(salida: &str) -> Option<(u32, u32)> {
                 return Some((passed, failed));
             }
         }
+        if let Some(n) = trim.strip_prefix("# pass ").or_else(|| trim.strip_prefix("ℹ pass ")) {
+            if pass_node.is_none() { pass_node = n.trim().parse::<u32>().ok(); }
+        } else if let Some(n) = trim.strip_prefix("# fail ").or_else(|| trim.strip_prefix("ℹ fail ")) {
+            if fail_node.is_none() { fail_node = n.trim().parse::<u32>().ok(); }
+        }
     }
-    None
+    pass_node.zip(fail_node)
 }
 
 #[derive(Debug, Deserialize)]

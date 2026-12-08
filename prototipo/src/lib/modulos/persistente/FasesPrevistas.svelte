@@ -5,7 +5,7 @@
   import { plegable } from '$lib/ui/transicion';
   import { aparecer, relleno } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { editarEstructura, explicitarDependencias, lineas, AREAS_FASE } from './planFasesModelo';
+  import { editarEstructura, explicitarDependencias, lineas, AREAS_FASE, type EstadoFasesPrevistas } from './planFasesModelo';
   import PastillaAreaFase from './PastillaAreaFase.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
@@ -33,6 +33,8 @@
     editarDecisiones,
     decisiones = $bindable(),
     alCambiarFases,
+    accionesExternas = false,
+    alCambiarEstado,
   }: {
     prompt: string;
     repo?: string;
@@ -50,6 +52,9 @@
     editarDecisiones?: Snippet<[Decisiones, string, boolean, FasePrevista[]]>;
     decisiones?: Decisiones;
     alCambiarFases?: (origen: string, destino: string, accion: 'unir' | 'partir') => void;
+    /** Cuando es true, la ventana contenedora muestra los botones principales de planificar y crear. */
+    accionesExternas?: boolean;
+    alCambiarEstado?: (estado: EstadoFasesPrevistas) => void;
   } = $props();
 
   const proveedor = $derived(proveedorDeAgente(agente));
@@ -137,6 +142,46 @@
   let fases = $state<FasePrevista[]>([]);
   let creando = $state(false);
   let errorCrear = $state('');
+  const textoPlan = $derived((original ? aceptado : prompt).trim());
+  const planListo = $derived(fases.length > 0 && aceptado.trim() === planificado);
+  const faltaPlan = $derived.by(() => {
+    if (planListo) return '';
+    if (!repo.trim()) return 'Falta elegir la carpeta';
+    if (!textoPlan) return 'Falta describir qué debe hacer';
+    if (proveedorCuenta && !cuentaPlanificacion) return 'Falta elegir la cuenta';
+    if (esDirecto && !modeloPlan) return 'Falta elegir el modelo';
+    if (!confirmado) return 'Falta autorizar la planificación';
+    return '';
+  });
+  const puedePlanificar = $derived(!cargando && !creando && !faltaPlan);
+  const puedeCrear = $derived(planListo && !creando && !cargando && !cargandoCuentas);
+
+  $effect(() => {
+    alCambiarEstado?.({
+      tieneOriginal: Boolean(original),
+      planListo,
+      cargando,
+      creando,
+      puedePlanificar,
+      puedeCrear,
+      faltaPlan,
+    });
+  });
+
+  export function planificar() {
+    if (!puedePlanificar) return;
+    if (!original) {
+      const base = prompt.trim();
+      if (!base) return;
+      original = base;
+      aceptado = base;
+    }
+    return detallar(false);
+  }
+
+  export function crear() {
+    return crearObjetivo();
+  }
 
   function entrar(nodo: HTMLElement) {
     if (document.activeElement?.matches(':focus-visible')) return;
@@ -257,9 +302,17 @@
   {#if pregunta}<p class="fp-detalle seleccionable" role="status">{pregunta}</p>{/if}
   {#if !original}
     {#if !repo.trim()}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
-    <button type="button" class="control-vista primaria-vista" use:relleno
-      disabled={cargando || !repo.trim() || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
-      onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
+    {#if accionesExternas}
+      <div class="fp-cab">
+        <button type="button" class="control-vista"
+          disabled={cargando || !repo.trim() || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
+          onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
+      </div>
+    {:else}
+      <button type="button" class="control-vista primaria-vista" use:relleno
+        disabled={cargando || !repo.trim() || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
+        onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
+    {/if}
   {:else}
     <div class="pedidos" use:entrar>
       <label>Pedido original<textarea rows="4" readonly value={original}></textarea></label>
@@ -267,9 +320,11 @@
     </div>
     <div class="fp-cab">
       <button type="button" class="control-vista" disabled={cargando || creando || aceptado === original} onclick={() => (aceptado = original)}>Usar el original</button>
-      <button type="button" class="control-vista"
-        disabled={cargando || creando || !aceptado.trim() || !confirmado}
-        onclick={() => void detallar(false)}>{cargando ? 'Planificando…' : 'Aceptar pedido y planificar'}</button>
+      {#if !accionesExternas}
+        <button type="button" class="control-vista"
+          disabled={cargando || creando || !aceptado.trim() || !confirmado}
+          onclick={() => void detallar(false)}>{cargando ? 'Planificando…' : 'Aceptar pedido y planificar'}</button>
+      {/if}
     </div>
   {/if}
 
@@ -327,11 +382,13 @@
           </li>
         {/each}
       </ol>
-      <p class="fp-detalle">Empezar autoriza el primer intento de cada fase revisada y consume cuota según las cuentas de ejecución y los límites configurados.</p>
-      <button type="button" class="control-vista primaria-vista" use:relleno disabled={creando || cargando || cargandoCuentas} onclick={() => void crearObjetivo()}>
-        <Icono nombre={creando ? 'girando' : 'nodo'} clase={creando ? 'gira' : ''} />
-        {creando ? 'Guardando…' : 'Empezar'}
-      </button>
+      <p class="fp-detalle">{accionesExternas ? 'Al crear se autoriza' : 'Empezar autoriza'} el primer intento de cada fase revisada y consume cuota según las cuentas de ejecución y los límites configurados.</p>
+      {#if !accionesExternas}
+        <button type="button" class="control-vista primaria-vista" use:relleno disabled={creando || cargando || cargandoCuentas} onclick={() => void crearObjetivo()}>
+          <Icono nombre={creando ? 'girando' : 'nodo'} clase={creando ? 'gira' : ''} />
+          {creando ? 'Guardando…' : 'Empezar'}
+        </button>
+      {/if}
     </div>
   {/if}
 </div>
@@ -342,7 +399,7 @@
   .pedidos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 10px; }
   label { display: grid; gap: 4px; font-size: .8125rem; }
   h3 { margin: 0; font-size: .875rem; }
-  label:has(input[type="checkbox"]) { display: flex; align-items: center; }
+  label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
   textarea, select, input:not([type="checkbox"]) { width: 100%; font: inherit; color: var(--txt); background: var(--campo); border: 1px solid var(--linea2); border-radius: var(--r-sm); padding: 6px 8px; }
   .fp-cab, .edicion-fase { display: flex; gap: 6px; flex-wrap: wrap; }
   .fp-error { margin: 0; padding: 8px; color: var(--rojo); background: var(--rojof); }

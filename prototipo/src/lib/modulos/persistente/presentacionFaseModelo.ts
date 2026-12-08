@@ -53,8 +53,9 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
     resumen = detalleFalloFase(fase.motivo, evidencia?.error) || 'El auditor rechazó los cambios.';
   } else if (diagnosticoPruebas && (fase.estado === 'fallida' || fase.estado === 'esperando_aprobacion')) {
     const titular = errorPruebas ? 'No se pudieron ejecutar las pruebas.' : 'Las pruebas fallaron.';
-    const detalle = detalleFalloFase('', evidencia?.error);
-    resumen = detalle && detalle !== titular ? `${titular} ${detalle}` : titular;
+    const causa = evidencia?.error ? detalleFalloFase('', evidencia.error) : motivoLegible(fase.motivo);
+    const generico = ['', titular, 'No se pudo completar la fase.', 'Hay información adicional sobre esta fase.'];
+    resumen = generico.includes(causa) ? titular : `${titular} ${causa}`;
   } else if (fase.estado === 'fallida' || fase.estado === 'bloqueada' || /^FAILED:/.test(fase.motivo) ||
     (corridaParaDiagnostico(fase) && evidencia?.status === 'FAILED' && evidencia.error)) {
     resumen = detalleFalloFase(fase.motivo, evidencia?.error) || resumen;

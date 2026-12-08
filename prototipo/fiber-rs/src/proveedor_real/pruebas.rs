@@ -77,12 +77,13 @@ impl ProveedorMisionReal {
         fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
         self.verificar_no_cancelado()?;
         self.recoger_fase(ruta_candidato, "despues")?;
-        let detectado;
-        let argv = if self.comando_pruebas.is_empty() {
+        let argv_base = if self.comando_pruebas.is_empty() {
             let comando = crate::contexto_proyecto::comando_pruebas(ruta_candidato).ok_or("TESTS_COMMAND_EMPTY")?;
-            detectado = crate::trusted_runner::argv_pruebas(&comando)?;
-            &detectado
-        } else { &self.comando_pruebas };
+            crate::trusted_runner::argv_pruebas(&comando)?
+        } else {
+            self.comando_pruebas.clone()
+        };
+        let argv = crate::trusted_runner::preparar_argv_pruebas(&argv_base, ruta_candidato)?;
         let (programa, args) = argv.split_first().ok_or("TESTS_COMMAND_EMPTY")?;
         let mut sol = SolicitudAislada {
             programa: programa.clone(),

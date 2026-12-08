@@ -55,6 +55,12 @@ test('una fase fallida por pruebas ofrece revisar cambios y conserva la opción 
     .toContain('Las pruebas fallaron');
   expect(presentar({ estado: 'fallida', motivo: 'FAILED: TESTS_EXEC_FAILED: error' }).resumen)
     .toContain('No se pudieron ejecutar las pruebas');
+  const rutaInvalida = presentar({ estado: 'fallida', motivo: 'FAILED: TESTS_EXEC_FAILED: CANDIDATE_PATH_INVALID: AGENTS.md' }).resumen;
+  expect(rutaInvalida).toContain('No se pudieron ejecutar las pruebas.');
+  expect(rutaInvalida).toContain('validación de seguridad');
+  expect(rutaInvalida).not.toMatch(/AGENTS\.md|CANDIDATE_PATH_INVALID/);
+  expect(presentar({ estado: 'fallida', motivo: 'FAILED: TESTS_EXEC_FAILED: TESTS_COMMAND_EMPTY' }, {}, { ...evidencia, error: 'TESTS_COMMAND_EMPTY' }).resumen)
+    .toContain('comando de pruebas configurado');
 });
 
 test('el rechazo del auditor se distingue de una revisión incompleta', () => {
