@@ -3,6 +3,7 @@ import { resumirCuadros } from './medidorCuadrosModelo';
 declare global {
   interface Window {
     __quimeraCuadros?: ReturnType<typeof resumirCuadros>;
+    __quimeraCambioVista?: ReturnType<typeof resumirCuadros>;
   }
 }
 
@@ -68,17 +69,34 @@ const habilitado = (() => {
 })();
 
 // Etiqueta visible (solo con el medidor activo) para leer el resultado con la acción «texto» del puente de UI.
-function mostrarEtiqueta(r: ReturnType<typeof resumirCuadros>) {
-  let etiqueta = document.getElementById('medidor-cuadros');
+function mostrarEtiqueta(r: ReturnType<typeof resumirCuadros>, vista = false) {
+  const id = vista ? 'medidor-cambio-vista' : 'medidor-cuadros';
+  let etiqueta = document.getElementById(id);
   if (!etiqueta) {
     etiqueta = document.createElement('output');
-    etiqueta.id = 'medidor-cuadros';
-    etiqueta.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:9999;pointer-events:none;font:11px/1.3 ui-monospace,monospace;padding:4px 6px;border-radius:4px;background:#000c;color:#fff';
+    etiqueta.id = id;
+    etiqueta.style.cssText = `position:fixed;right:8px;bottom:${vista ? 32 : 8}px;z-index:9999;pointer-events:none;font:11px/1.3 var(--mono);padding:4px 6px;border-radius:4px;background:var(--panel);color:var(--txt);border:1px solid var(--linea)`;
     document.body.append(etiqueta);
   }
   etiqueta.textContent = `CUADROS ${r.interaccion} | ${Math.round(r.duracionMs)} ms | ${r.cuadros} cuadros | p50 ${r.p50Ms?.toFixed(1)} | p95 ${r.p95Ms?.toFixed(1)} | >20ms ${r.cuadrosSobre20Ms}`;
 }
 export { habilitado };
+
+export function medirCambioVista(nombre: string, inicio: number) {
+  if (!habilitado) return;
+  const corrida = { ...nueva(nombre), inicio, anterior: inicio, hasta: Infinity };
+  iniciar(corrida);
+  return {
+    cancelar() { corridas.delete(corrida); },
+    terminar() {
+      if (!corridas.delete(corrida)) return;
+      const resultado = resumirCuadros(nombre, performance.now() - inicio, corrida.intervalos);
+      window.__quimeraCambioVista = resultado;
+      console.info('[Quimera · cambio de vista]', resultado);
+      mostrarEtiqueta(resultado, true);
+    },
+  };
+}
 
 export function medirNavegacion(nombre: string) {
   if (!habilitado) return;

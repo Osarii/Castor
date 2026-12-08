@@ -6,6 +6,8 @@ export type DatosCorreo = {
   correoConfirmado?: boolean;
   correoGithub?: string;
   github?: string;
+  avatarGithub?: string;
+  nombreGithub?: string;
 };
 
 export function datosCorreo(u: User): DatosCorreo {
@@ -16,6 +18,8 @@ export function datosCorreo(u: User): DatosCorreo {
     correoConfirmado: Boolean(u.email && u.email_confirmed_at),
     correoGithub: identidad?.email ?? '',
     github: identidad?.user_name ?? identidad?.preferred_username ?? '',
+    nombreGithub: typeof identidad?.full_name === 'string' ? identidad.full_name : undefined,
+    avatarGithub: typeof identidad?.avatar_url === 'string' && /^https:\/\/avatars\.githubusercontent\.com\//.test(identidad.avatar_url) ? identidad.avatar_url : undefined,
   };
 }
 

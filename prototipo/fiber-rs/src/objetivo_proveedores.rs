@@ -257,6 +257,24 @@ pub fn verificar_version(ejecutable: &Path, timeout_ms: u64) -> bool {
     !salida.timed_out && !salida.spawn_error && salida.exit_code == Some(0)
 }
 
+/// Lee solo un número de versión del CLI, sin exponer su salida diagnóstica.
+pub fn version_cli(ejecutable: &Path) -> Option<String> {
+    let salida = ejecutar_acotado(ejecutable, &["--version"], TIMEOUT_MS_DEFECTO, None);
+    if salida.timed_out || salida.exit_code != Some(0) {
+        return None;
+    }
+    let version = salida.stdout.split_whitespace().chain(salida.stderr.split_whitespace())
+        .take(16)
+        .filter(|s| s.len() <= 64)
+        .find_map(|s| {
+            let s = s.trim_start_matches('v');
+            let mut partes = s.split('.');
+            (partes.clone().count() == 3 && partes.all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())))
+                .then(|| s.to_owned())
+        });
+    version
+}
+
 /// Comprueba el estado de sesión de un proveedor acotadamente.
 ///
 /// Solo se devuelve la categoría de diagnóstico. La salida del comando nunca

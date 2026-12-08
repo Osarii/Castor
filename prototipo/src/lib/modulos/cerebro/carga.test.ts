@@ -9,9 +9,13 @@ test('el cargador resuelve los destinos anteriores y conserva el panel de las he
   expect(cargarSeccion('cerebro')).toBeDefined();
   expect(cargarSeccion('biblioteca')).toBeDefined();
   expect(cargarSeccion('casos-verificados')).toEqual(cargarSeccion('biblioteca'));
-  for (const id of ['directorio', 'impacto', 'seguridad', 'cupos', 'presupuesto', 'integracion'] as const) {
+  for (const id of ['directorio', 'impacto', 'seguridad', 'integracion'] as const) {
     expect(cargarSeccion(id)).toEqual(cargarSeccion('cerebro'));
   }
+  for (const id of ['cupos', 'presupuesto', 'cuotas', 'trabajos', 'llaves'] as const) {
+    expect(cargarSeccion(id)).toBe(cargarSeccion('ajustes'));
+  }
+  expect(cargarSeccion('consumo')).not.toBe(cargarSeccion('ajustes'));
 });
 
 test('el panel abre en Memorias y carga bajo demanda las herramientas que cambiaron de grupo', async () => {

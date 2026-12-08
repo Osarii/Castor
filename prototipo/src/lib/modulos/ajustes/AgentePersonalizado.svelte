@@ -1,10 +1,10 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { open } from '@tauri-apps/plugin-dialog';
-  import { plegable } from '$lib/ui/transicion';
+  import { relleno } from '$lib/ui/movimiento';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
 
-  let { alGuardar }: { alGuardar: () => void } = $props();
+  let { alGuardar, cancelar, guardando = $bindable(false) }: { alGuardar: () => void; cancelar: () => void; guardando?: boolean } = $props();
 
   type Perfil = { ejecutable: string; argumentos: string[]; salida: string | null };
   let perfil = $state<Perfil | null>(null);
@@ -13,7 +13,7 @@
   let salida = $state('');
   let automatico = $state(false);
   let error = $state('');
-  let guardando = $state(false);
+  let cargando = $state(true);
 
   async function cargar() {
     try {
@@ -23,6 +23,7 @@
       salida = perfil?.salida ?? '';
       automatico = perfil?.salida != null;
     } catch (e) { error = String(e); }
+    finally { cargando = false; }
   }
   $effect(() => { void cargar(); });
 
@@ -34,6 +35,7 @@
   }
 
   async function guardar() {
+    if (guardando || cargando) return;
     guardando = true; error = '';
     const nuevo = { ejecutable: ejecutable.trim(), argumentos: argumentos ? argumentos.split('\n') : [], salida: automatico ? salida.trim() : null };
     try {
@@ -45,11 +47,10 @@
   }
 </script>
 
-<details use:plegable>
-  <summary>Agente personalizado</summary>
-  <form onsubmit={e => { e.preventDefault(); void guardar(); }}>
-    <label>Ejecutable <input class="control-vista" bind:value={ejecutable} required autocomplete="off" /></label>
-    <button type="button" class="control-vista" onclick={elegir}>Elegir…</button>
+<form onsubmit={e => { e.preventDefault(); void guardar(); }}>
+    {#if cargando}<p role="status">Leyendo el perfil…</p>{/if}
+    <label>Ejecutable <input class="control-vista" bind:value={ejecutable} disabled={cargando || guardando} required autocomplete="off" /></label>
+    <button type="button" class="control-vista" onclick={elegir} disabled={cargando || guardando}>Elegir…</button>
     <label>Un argumento por línea
       <textarea bind:value={argumentos} rows="3" aria-describedby="perfil-ayuda"></textarea>
     </label>
@@ -61,16 +62,15 @@
       <input class="control-vista" bind:value={salida} placeholder="Vacío para usar toda la salida estándar" autocomplete="off" />
     </label>{/if}
     <div>
-      <button class="control-vista" disabled={guardando}>Guardar agente</button>
+      <button class="control-vista primaria-vista" use:relleno disabled={cargando || guardando}>{guardando ? 'Guardando…' : 'Guardar agente'}</button>
+      <button type="button" class="control-vista" disabled={guardando} onclick={cancelar}>Cancelar</button>
       {#if perfil && perfil.salida === null}<button type="button" class="control-vista"
         onclick={e => abrirTerminalHumana(e, { proveedor: 'personalizado' })}>Abrir terminal</button>{/if}
     </div>
-    {#if error}<p role="alert">{error}</p>{/if}
-  </form>
-</details>
+    {#if error}<p role="alert" class="seleccionable">{error}</p>{/if}
+</form>
 
 <style>
-  details { margin-top:10px; }
   form { display:grid; align-items:start; gap:8px; padding:8px 0; max-width:42rem; }
   label { display:grid; gap:4px; font-size:.8125rem; }
   p { margin:0; color:var(--txt2); font-size:.8125rem; }

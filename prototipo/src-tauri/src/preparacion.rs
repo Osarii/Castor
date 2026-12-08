@@ -43,3 +43,24 @@ pub async fn preparacion_revocar(app: tauri::AppHandle, repo: String) -> Result<
     tauri::async_runtime::spawn_blocking(move || preparacion::revocar(&repo_valido(&repo)?, &data))
         .await.map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+pub async fn dependencias_estado(app: tauri::AppHandle, repo: String) -> Result<Option<preparacion::Estado>, String> {
+    let data = crate::vista_fases::directorio_datos(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let repo = repo_valido(&repo)?;
+        preparacion::estado_dependencias(&repo, &head_sha(&repo)?, &data)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn dependencias_aprobar(app: tauri::AppHandle, repo: String, commit: String) -> Result<(), String> {
+    if cfg!(debug_assertions) && std::env::var("CASTOR_UI_BRIDGE").ok().as_deref() == Some("1") {
+        return Err("No se puede aprobar la instalación con el puente de UI de pruebas activo.".into());
+    }
+    let data = crate::vista_fases::directorio_datos(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let repo = repo_valido(&repo)?;
+        preparacion::aprobar_dependencias(&repo, &commit_valido(&repo, Some(commit))?, &data)
+    }).await.map_err(|e| e.to_string())?
+}

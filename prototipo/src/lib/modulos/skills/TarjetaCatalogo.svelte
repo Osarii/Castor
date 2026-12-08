@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
   import {
     insigniaSeguridad,
@@ -52,6 +53,7 @@
     disabled={deshabilitado}
     aria-current={activo ? 'true' : undefined}
     onclick={e => alAbrir?.(e)}
+    oncontextmenu={e => { if (alAbrir) void menuEntidad(e, { tipo: 'skill', abrir: () => alAbrir?.(e) }); }}
   >
     <div class="cabecera">
       <div class="titulo-bloque">

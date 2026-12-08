@@ -13,6 +13,8 @@ export const almacenamientoAccesibilidad = $state({ disponible: true });
 let iniciado = false;
 const consultaMovimiento = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
+const consultaTransparencia = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-transparency: reduce)') : null;
+
 export function movimientoReducido(): boolean {
   return accesibilidad.reducirMovimiento ||
     (consultaMovimiento?.matches ?? false);
@@ -25,7 +27,7 @@ function aplicar() {
   raiz.dataset.escalaTexto = String(accesibilidad.texto);
   raiz.dataset.daltonismo = accesibilidad.colores;
   raiz.dataset.estimulacion = accesibilidad.reducirMovimiento ? 'reducida' : 'normal';
-  raiz.toggleAttribute?.('data-solido', typeof matchMedia === 'function' && matchMedia('(prefers-reduced-transparency: reduce)').matches);
+  raiz.toggleAttribute?.('data-solido', consultaTransparencia?.matches ?? false);
   if (movimientoReducido()) document.getAnimations?.().forEach(animacion => {
     if (Number.isFinite(animacion.effect?.getComputedTiming().endTime) && animacion.playbackRate) animacion.finish();
     else animacion.cancel();
@@ -38,6 +40,7 @@ export function iniciarAccesibilidad() {
   iniciado = true;
   aplicar();
   consultaMovimiento?.addEventListener('change', aplicar);
+  consultaTransparencia?.addEventListener('change', aplicar);
   window.addEventListener('storage', event => {
     if (event.key !== CLAVE_ACCESIBILIDAD && event.key !== null) return;
     Object.assign(accesibilidad, leerAccesibilidad(event.key === null ? null : event.newValue));

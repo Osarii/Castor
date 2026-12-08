@@ -1,5 +1,5 @@
 export type ProveedorTerminal = 'codex' | 'claude' | 'agy' | 'personalizado';
-export type SolicitudTerminal = { clave: string; repo?: string; proyectoId?: string; proveedor?: ProveedorTerminal; cuenta?: string; nombreCuenta?: string };
+export type SolicitudTerminal = { clave: string; repo?: string; proyectoId?: string; proveedor?: ProveedorTerminal; cuenta?: string; nombreCuenta?: string; comando?: string };
 export type TerminalAbierta = { id: string; titulo: string; carpeta: string; cli: string | null };
 
 /** Los eventos sintéticos del asistente/puente nunca autorizan entrada ni apertura. */

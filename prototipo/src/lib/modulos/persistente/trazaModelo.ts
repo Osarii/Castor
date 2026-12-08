@@ -19,6 +19,8 @@ export interface SpanTraza {
   resumen?: string;
   comando?: string;
   salida?: string;
+  rutas?: string[];
+  duracionReal?: boolean;
 }
 
 interface Invocacion {
@@ -30,6 +32,10 @@ interface Invocacion {
   racha?: { id: string; lineas: number };
   ultimaHerramienta: Map<string, { id: string; firma: string }>;
   duracion?: number;
+}
+
+export function tieneRelojPropio(span: SpanTraza) {
+  return span.kind === 'agent' || Boolean(span.comando) || /^Ejecutó (?:un )?(?:comando|pruebas)\b/.test(span.label);
 }
 
 export class AcumuladorTraza {
@@ -44,12 +50,25 @@ export class AcumuladorTraza {
   private cambio = false;
   private vista: SpanTraza[] = [];
 
+  constructor(private readonly registroCompleto = false) {}
+
+  private registro(texto?: string) {
+    return this.registroCompleto ? texto || undefined : crudo(texto);
+  }
+
+  get origenMs() { return this.origen; }
+
   agregar(pasosNuevos: readonly PasoActividadRust[]) {
     for (const paso of pasosNuevos) this.procesar(paso);
   }
 
   instantanea(): SpanTraza[] {
-    for (const id of this.abiertos) this.actualizar(id, { end: Math.max(this.spans.get(id)!.end, this.tiempo) });
+    for (const id of this.abiertos) {
+      const span = this.spans.get(id)!;
+      if (tieneRelojPropio(span)) {
+        this.actualizar(id, { end: Math.max(span.end, this.tiempo) });
+      }
+    }
     if (this.cambio) {
       this.vista = [...this.spans.values()];
       this.cambio = false;
@@ -72,8 +91,10 @@ export class AcumuladorTraza {
     }
   }
 
-  private cerrar(inv: Invocacion, id: string, estado: SpanTraza['status'], fin = this.tiempo) {
-    this.actualizar(id, { status: estado, end: Math.max(this.spans.get(id)!.start, fin) });
+  private cerrar(inv: Invocacion, id: string, estado: SpanTraza['status'], fin?: number) {
+    const span = this.spans.get(id)!;
+    const duracionReal = fin !== undefined || tieneRelojPropio(span);
+    this.actualizar(id, { status: estado, duracionReal, end: Math.max(span.start, fin ?? (duracionReal ? this.tiempo : span.start)) });
     inv.pendientes.delete(id);
     this.abiertos.delete(id);
   }
@@ -103,6 +124,15 @@ export class AcumuladorTraza {
       this.origen ??= paso.ts - Math.max(0, this.tiempo + 1);
       this.tiempo = Math.max(this.tiempo, paso.ts - this.origen);
     } else this.tiempo++;
+    if (paso.tipo === 'etapa' || paso.tipo === 'arranque_fase') {
+      const resumen = paso.tipo === 'arranque_fase' ? paso.cuerpo ?? undefined : undefined;
+      const agente = resumen && paso.agente ? leerAgenteTraza(paso.agente + ' · ' + (paso.rol ?? 'supervisor')) : undefined;
+      const id = this.crear({ label: paso.titulo, kind: 'io', status: paso.fallo ? 'error' : 'ok',
+        agente, resumen, salida: this.registro(paso.cuerpo ?? ''), detail: breve(paso.subtitulo ?? undefined) },
+      this.tiempo - Math.max(0, paso.duracion_ms ?? 0));
+      this.actualizar(id, { end: this.tiempo });
+      return;
+    }
     if (paso.tipo === 'bloqueo_sistema' || paso.tipo === 'huella_sistema_no_disponible') {
       this.crear({ label: paso.titulo, kind: 'io', status: paso.fallo ? 'error' : 'ok',
         detail: [paso.ruta, paso.subtitulo].filter(Boolean).join(' · ') });
@@ -132,7 +162,7 @@ export class AcumuladorTraza {
       for (const id of inv.pendientes) this.cerrar(inv, id, estado);
       this.actualizar(inv.id, { detail: breve(cuerpo || paso.subtitulo || undefined)
         ?? (estado === 'error' && codigo ? `código ${codigo}` : this.spans.get(inv.id)?.detail),
-        crudo: crudo(cuerpo) ?? this.spans.get(inv.id)?.crudo });
+        crudo: this.registro(cuerpo) ?? this.spans.get(inv.id)?.crudo });
       const duracion = paso.duracion_ms ?? inv.duracion;
       this.cerrar(inv, inv.id, estado, duracion == null ? this.tiempo : this.spans.get(inv.id)!.start + duracion);
       for (const id of inv.claves.values()) this.deltas.delete(id);
@@ -153,7 +183,7 @@ export class AcumuladorTraza {
       const restas = cambios.filter(l => l.startsWith('-')).length;
       this.evento(inv, { tipo: 'span', clave, estado, kind: 'io', label: ruta ? `Editó ${ruta}` : 'Editó archivo',
         resumen: resumenArchivo('Editó', rutaCorta(ruta), cuerpo ? sumas : undefined, cuerpo ? restas : undefined),
-        detail: `+${sumas} −${restas}`, paralelo: true, duracion: paso.duracion_ms ?? undefined }, cuerpo);
+        rutas: ruta ? [ruta] : undefined, detail: `+${sumas} −${restas}`, paralelo: true, duracion: paso.duracion_ms ?? undefined }, cuerpo);
       return;
     }
     const datos = paso.tipo === 'comando' ? { label: etiquetaComando(paso.comando ?? undefined), kind: 'tool' as const }
@@ -163,6 +193,7 @@ export class AcumuladorTraza {
       : { label: 'Mensaje del agente', kind: 'io' as const };
     this.evento(inv, { tipo: 'span', clave: `paso:${paso.id}`, estado, ...datos,
       comando: paso.comando ?? undefined, salida: paso.tipo === 'comando' ? cuerpo : undefined,
+      rutas: ruta && ['lectura', 'edicion'].includes(paso.tipo) ? [ruta] : undefined,
       resumen: paso.tipo === 'comando' ? resumenComando(comandoLimpio(paso.comando ?? undefined), cuerpo, codigo ?? undefined)
         : paso.tipo === 'lectura' ? resumenArchivo('Leyó', rutaCorta(ruta))
           : paso.tipo === 'edicion' ? resumenArchivo('Editó', rutaCorta(ruta)) : undefined,
@@ -194,7 +225,7 @@ export class AcumuladorTraza {
       this.transitorio(inv);
       if (evento.tokens != null) this.actualizar(inv.id, { tokens: evento.tokens });
       if (evento.duracion != null) inv.duracion = evento.duracion;
-      if (cuerpo) this.actualizar(inv.id, { crudo: crudo(cuerpo) });
+      if (cuerpo) this.actualizar(inv.id, { crudo: this.registro(cuerpo) });
       if (evento.estado === 'error') this.actualizar(inv.id, { status: 'error', detail: breve(evento.detalle) });
       return;
     }
@@ -208,9 +239,9 @@ export class AcumuladorTraza {
       const detalle = evento.estado === 'ok' && span.kind === 'io' ? span.detail ?? resultado : resultado ?? span.detail;
       this.actualizar(id, { detail: detalle,
         resumen: span.comando ? resumenComando(comandoLimpio(span.comando), evento.detalle) : span.resumen,
-        salida: crudo(evento.detalle ?? '') ?? span.salida,
-        crudo: crudo(cuerpo) ?? span.crudo });
-      this.cerrar(inv, id, evento.estado);
+        salida: this.registro(evento.detalle) ?? span.salida,
+        crudo: this.registro(cuerpo) ?? span.crudo });
+      this.cerrar(inv, id, evento.estado, this.tiempo);
       return;
     }
     const parentId = (evento.padre && inv.claves.get(evento.padre)) || inv.id;
@@ -220,7 +251,9 @@ export class AcumuladorTraza {
       const ultima = registraHerramienta ? inv.ultimaHerramienta.get(parentId) : undefined;
       const previa = ultima && ultima.firma === firma ? this.spans.get(ultima.id) : undefined;
       const attempt = previa?.status === 'error' ? (previa.attempt ?? 1) + 1 : undefined;
-      id = this.crear({ parentId, agente: inv.agente, kind: evento.kind, label: evento.label, status: evento.estado, attempt });
+      const inicio = evento.duracion != null && evento.estado !== 'running' && evento.estado !== 'queued'
+        ? this.tiempo - evento.duracion : this.tiempo;
+      id = this.crear({ parentId, agente: inv.agente, kind: evento.kind, label: evento.label, status: evento.estado, attempt }, inicio);
       inv.claves.set(evento.clave, id);
       if (registraHerramienta) inv.ultimaHerramienta.set(parentId, { id, firma });
     }
@@ -233,11 +266,10 @@ export class AcumuladorTraza {
     const resumen = evento.resumen ?? (comando && (comando !== span.comando || salidaFinal != null || evento.codigo != null)
       ? resumenComando(comandoLimpio(comando), salidaFinal, evento.codigo) : span.resumen);
     this.actualizar(id, { detail: breve(this.deltas.get(id) ?? evento.detail) ?? span.detail, resumen, comando,
-      salida: crudo(evento.salida ?? '') ?? span.salida, tokens: evento.tokens ?? span.tokens,
-      crudo: crudo(cuerpo) ?? span.crudo });
+      salida: this.registro(evento.salida) ?? span.salida, tokens: evento.tokens ?? span.tokens,
+      rutas: evento.rutas ?? span.rutas, crudo: this.registro(cuerpo) ?? span.crudo });
     if (evento.estado === 'running' || evento.estado === 'queued') {
       if (tardio) {
-        if (span.status === 'ok') this.actualizar(id, { end: this.tiempo });
         return;
       }
       this.actualizar(id, { status: evento.estado });
@@ -246,7 +278,9 @@ export class AcumuladorTraza {
       else this.abiertos.delete(id);
       if (evento.implicito) inv.transitorio = id;
     } else {
-      this.cerrar(inv, id, evento.estado, evento.duracion == null ? this.tiempo : span.start + evento.duracion);
+      const fin = evento.duracion != null ? span.start + evento.duracion
+        : span.status === 'running' && !evento.implicito ? this.tiempo : undefined;
+      this.cerrar(inv, id, evento.estado, fin);
     }
   }
 }

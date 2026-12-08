@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { duraciones, entrada, relleno } from '$lib/ui/movimiento';
+  import { estadoDelParche, misionesDeFases, misionesAntesDeAprobar, type Alcance } from './alcanceCambiosModelo';
+  import { decisionTarea } from './tareaInterior';
+  import { servicioObjetivos } from '$lib/servicios/objetivos';
+  import VistaArchivoBinario from '../inspector/VistaArchivoBinario.svelte';
+  import { duraciones, entrada, relleno, segmentado } from '$lib/ui/movimiento';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
@@ -15,10 +19,29 @@
   import { claveBorrador } from '$lib/estado/chats.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
 
-  let { objetivo, alPasarComentarios }: { objetivo: ObjetivoPersistente; alPasarComentarios: () => void } = $props();
+  let { objetivo, repo = '', faseInicial, alPasarComentarios }: { objetivo: ObjetivoPersistente; repo?: string; faseInicial?: string | null; alPasarComentarios: () => void } = $props();
   const lector = crearLectorDiff();
   let mostrarEntrega = $state(false);
-  const ids = $derived([...new Set(objetivo.tareas.flatMap((t) => [...(t.historial_misiones ?? []), t.mision].filter((x): x is string => !!x)))]);
+  let alcance = $state<Alcance>('fase');
+  let anteriores = $state.raw<Set<string>>();
+  let leyendoAprobacion = $state(false);
+  let errorAprobacion = $state(false);
+  const faseActual = $derived(objetivo.tareas.find(f => f.id === faseInicial)
+    ?? objetivo.tareas.find(f => f.id === decisionTarea(objetivo)?.id || f.estado === 'en_curso')
+    ?? [...objetivo.tareas].reverse().find(f => f.mision || f.historial_misiones?.length));
+  const ids = $derived(alcance === 'fase' ? misionesDeFases(faseActual ? [faseActual] : [])
+    : misionesDeFases(objetivo.tareas).filter(id => alcance === 'todo' || anteriores && !anteriores.has(id)));
+
+  async function cambiarAlcance(valor: Alcance) {
+    alcance = valor;
+    seleccion = '';
+    if (valor !== 'aprobacion') return;
+    leyendoAprobacion = true; errorAprobacion = false; anteriores = undefined;
+    try { anteriores = misionesAntesDeAprobar(await servicioObjetivos.eventos(objetivo.id)); }
+    catch { errorAprobacion = true; }
+    finally { leyendoAprobacion = false; }
+  }
+
   let diffs = $state<{ corrida: string; archivos: DiffArchivoFase[] }[]>([]);
   const idsPendientes = $derived(ids.filter((id) => !diffs.some((d) => d.corrida === id)));
   let comentarios = $state<ComentarioDiff[]>([]);
@@ -30,7 +53,7 @@
   const clave = $derived(`castor:diff-comentarios:${objetivo.id}`);
   const pendientes = $derived(comentarios.filter((c) => !c.resuelto));
   const indiceComentarios = $derived(indexarComentarios(comentarios));
-  const archivos = $derived(diffs.flatMap(({ corrida, archivos }) => archivos.map(archivo => ({
+  const archivos = $derived(diffs.filter(d => ids.includes(d.corrida)).flatMap(({ corrida, archivos }) => archivos.map(archivo => ({
     ...archivo, id: `${corrida}:${archivo.path}`, corrida,
   }))));
   type Archivo = (typeof archivos)[number];
@@ -127,6 +150,7 @@
       {/if}
       <span class="nombre">
         <span>{rutaCompleta ? archivo.path : archivo.path.split('/').at(-1)}</span>
+        <small>{estadoDelParche(archivo.patch)}</small>
         {#if (frecuencia.get(archivo.path) ?? 0) > 1}<small>Corrida {archivo.corrida}</small>{/if}
       </span>
       {#if !binario && (!esImagen(archivo.path) || archivo.added_lines || archivo.removed_lines)}
@@ -138,6 +162,11 @@
 
 <section class="diff" aria-label="Cambios de la tarea">
   <header class="barra-cambios">
+    <div class="segmentado-vista" role="group" aria-label="Alcance de cambios" use:segmentado={{ valor: alcance, rapido: true }}>
+      <button aria-pressed={alcance === 'fase'} onclick={() => cambiarAlcance('fase')}>Esta fase</button>
+      <button aria-pressed={alcance === 'aprobacion'} onclick={() => cambiarAlcance('aprobacion')}>Desde la última aprobación</button>
+      <button aria-pressed={alcance === 'todo'} onclick={() => cambiarAlcance('todo')}>Todo</button>
+    </div>
     <h3>{archivos.length} {archivos.length === 1 ? 'archivo' : 'archivos'} <span>· <b class="sumas">+{totales.mas}</b> <b class="restas">−{totales.menos}</b></span></h3>
     <button class="control-vista" disabled={!pendientes.length}
       title={pendientes.length ? 'Abre un borrador en Chat.' : 'Comenta una línea para habilitar esta acción.'} onclick={enviar}>
@@ -152,6 +181,11 @@
       {:then modulo}<modulo.default {objetivo} />
       {:catch}<p role="alert">No se pudo abrir la entrega. Cierra y vuelve a abrirla.</p>{/await}
     </div>
+  {/if}
+  {#if alcance === 'aprobacion'}
+    {#if leyendoAprobacion}<p role="status">Consultando la bitácora de aprobaciones…</p>
+    {:else if errorAprobacion}<p role="alert">No se pudo consultar la última aprobación. <button class="control-vista" onclick={() => cambiarAlcance('aprobacion')}>Reintentar</button></p>
+    {:else if !anteriores}<p>No hay una aprobación registrada con la que comparar.</p>{/if}
   {/if}
   {#if error}
     <div class="nota" role="alert">
@@ -189,13 +223,19 @@
         <div class="detalle-archivo desplazable-vista" in:entrada={{ vars: { opacidad: 0 }, dur: duraciones.rapido, habilitado: () => fundir }}>
           {#if archivoActivo}
             {@const archivo = archivoActivo}
-            {#if miniaturas.get(archivo.id)}
+            {@const fase = objetivo.tareas.find(f => misionesDeFases([f]).includes(archivo.corrida))}
+            {@const base = fase?.mision === archivo.corrida ? fase.variantes?.[0]?.manifiesto.project : undefined}
+            {@const antes = estadoDelParche(archivo.patch) !== 'Nuevo' && base && typeof base === 'object' && 'base_commit' in base && typeof base.base_commit === 'string' ? base.base_commit : undefined}
+            {@const despues = estadoDelParche(archivo.patch) !== 'Borrado' && fase?.mision === archivo.corrida ? fase?.commit_fase ?? undefined : undefined}
+            {#if repo && (antes || despues) && (esImagen(archivo.path) || esBinario(archivo))}
+              <VistaArchivoBinario {repo} ruta={archivo.path} {antes} {despues} />
+            {:else if miniaturas.get(archivo.id)}
               <img class="vista-imagen" src={miniaturas.get(archivo.id)} alt={archivo.path} />
             {/if}
             {#if esBinario(archivo)}
               <div class="vista-binaria">
                 <h3><Icono nombre={esImagen(archivo.path) ? 'imagen' : 'adjunto'} /> <code>{archivo.path}</code></h3>
-                <p>Vista previa no disponible.</p>
+                {#if !antes && !despues}<p>Las versiones del archivo no están registradas en Git.</p>{/if}
               </div>
             {:else}
               <ArchivoDiff {archivo} ruta={archivo.id} comentarios={indiceComentarios.get(archivo.id)} leer={lector.leer}

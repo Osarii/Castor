@@ -41,8 +41,15 @@ pub async fn objetivos(
             return fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos);
         }
         let id = datos.get("id").and_then(Value::as_str).map(str::to_owned);
+        if accion == "trabajando" {
+            return Ok(serde_json::json!({ "trabajando": despacho::trabajando(id.as_deref().ok_or("Falta parámetro 'id'")?) }));
+        }
         esperar_recuperacion();
         let _turno = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        if accion == "recuperar_interrumpida" {
+            despacho::recuperar_interrumpida(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?)?;
+            return Ok(serde_json::json!({ "ok": true }));
+        }
         if accion == "continuar" {
             despacho::prevalidar_inicio(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?, datos["plan_aprobado"] == true)?;
         }
@@ -64,8 +71,8 @@ pub async fn objetivos(
 }
 
 fn validar_confirmacion(accion: &str, datos: &Value) -> Result<(), String> {
-    if matches!(accion, "continuar" | "aprobar_tarea" | "recuperar_ultima" | "reejecutar_fase") && datos.get("confirmado") != Some(&Value::Bool(true)) {
-        return Err(match accion { "continuar" => "Continuar requiere confirmación explícita del operador", "aprobar_tarea" => "Aprobar una tarea requiere confirmación explícita del operador", "reejecutar_fase" => "Reejecutar una fase requiere confirmación explícita del operador", _ => "Recuperar una entrega requiere confirmación explícita del operador" }.into());
+    if matches!(accion, "continuar" | "aprobar_tarea" | "recuperar_ultima" | "reejecutar_fase" | "recuperar_interrumpida") && datos.get("confirmado") != Some(&Value::Bool(true)) {
+        return Err(match accion { "continuar" => "Continuar requiere confirmación explícita del operador", "aprobar_tarea" => "Aprobar una tarea requiere confirmación explícita del operador", "reejecutar_fase" => "Reejecutar una fase requiere confirmación explícita del operador", "recuperar_interrumpida" => "Recuperar una fase interrumpida requiere confirmación explícita del operador", _ => "Recuperar una entrega requiere confirmación explícita del operador" }.into());
     }
     Ok(())
 }

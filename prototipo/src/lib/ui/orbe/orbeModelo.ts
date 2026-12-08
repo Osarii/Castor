@@ -1,18 +1,21 @@
 import type { Estado } from '$lib/modulos/asistente/modelo';
-import type { OrbState } from './motor/types';
+import type { EstadoPuntos } from './puntos';
 
 export const estilosOrbe = {
-  reposo: { modo: 'breathing', tono: '--txt2', velocidad: .6, limite: 5, etiqueta: 'Disponible' },
-  escuchando: { modo: 'listening', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Escuchando' },
-  pensando: { modo: 'working', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Pensando' },
-  razonando: { modo: 'solving', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Razonando' },
-  herramienta: { modo: 'searching', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Usando herramienta' },
-  resultado: { modo: 'connecting', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Leyendo resultado' },
-  escribiendo: { modo: 'composing', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Escribiendo' },
-  esperando: { modo: 'shaping', tono: '--atn', velocidad: .8, limite: Infinity, etiqueta: 'Esperando tu respuesta' },
-  error: { modo: 'breathing', tono: '--rojo', velocidad: 0, limite: 0, etiqueta: 'Error' },
-  listo: { modo: 'breathing', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Listo' },
-} as const satisfies Record<string, { modo: OrbState; tono: string; velocidad: number; limite: number; etiqueta: string }>;
+  reposo: { forma: 'base', variante: 'default', tono: '--txt2', velocidad: .6, limite: 5, etiqueta: 'Disponible' },
+  escuchando: { forma: 'searching', variante: 'lighthouse', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Escuchando' },
+  pensando: { forma: 'working', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Pensando' },
+  razonando: { forma: 'reasoning', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Razonando' },
+  herramienta: { forma: 'searching', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Usando herramienta' },
+  resultado: { forma: 'reasoning', variante: 'twins', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Leyendo resultado' },
+  escribiendo: { forma: 'working', variante: 'gyro', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Escribiendo' },
+  esperando: { forma: 'waiting', variante: 'default', tono: '--atn', velocidad: .8, limite: Infinity, etiqueta: 'Esperando tu respuesta' },
+  segundoPlano: { forma: 'background', variante: 'spiral', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Trabajando en segundo plano' },
+  reintentando: { forma: 'retrying', variante: 'default', tono: '--atn', velocidad: 1, limite: Infinity, etiqueta: 'Reintentando' },
+  compactando: { forma: 'compacting', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Resumiendo el contexto' },
+  error: { forma: 'base', variante: 'default', tono: '--rojo', velocidad: 0, limite: 0, etiqueta: 'Error' },
+  listo: { forma: 'base', variante: 'default', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Listo' },
+} as const satisfies Record<string, { forma: EstadoPuntos; variante: string; tono: string; velocidad: number; limite: number; etiqueta: string }>;
 
 export type EstadoOrbe = keyof typeof estilosOrbe;
 export type ActividadOrbe = 'dictado' | 'razonamiento' | 'herramienta' | 'resultado' | 'texto';

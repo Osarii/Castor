@@ -1,11 +1,19 @@
 import type { Component } from 'svelte';
 import { cargadoresPaneles, mensajesPaneles } from '$lib/modulos/registro';
-import { vistaDestino, type DestinoNavegacion, type VistaNavegacion } from './navegacionModelo';
+import { esVistaAsistente, pestanaDeAjustes, vistaDestino, type DestinoNavegacion, type VistaNavegacion } from './navegacionModelo';
 
 type CargadorSeccion = () => Promise<{ default: Component<{ visible?: boolean; id?: string }> | Component }>;
 type SeccionDiferida = { cargar: CargadorSeccion; mensajes: readonly [string, string]; soloFde?: boolean };
 
 const seccionesAdicionales: Partial<Record<VistaNavegacion, SeccionDiferida>> = {
+    'lista-proyectos': {
+      cargar: () => import('$lib/modulos/proyecto/Lista.svelte'),
+      mensajes: ['Abriendo proyectos…', 'No se pudieron abrir los proyectos.'],
+    },
+    agentes: {
+      cargar: () => import('$lib/modulos/ajustes/RegistroAgentes.svelte'),
+      mensajes: ['Abriendo agentes…', 'No se pudieron abrir los agentes.'],
+    },
     'bot-quimera': {
       cargar: () => import('$lib/modulos/asistente/BotQuimera.svelte'),
       mensajes: ['Abriendo Bot Quimera…', 'No se pudo abrir Bot Quimera.'],
@@ -19,7 +27,7 @@ const seccionesAdicionales: Partial<Record<VistaNavegacion, SeccionDiferida>> = 
       mensajes: ['Abriendo navegador…', 'No se pudo abrir el navegador.'],
     },
     ajustes: {
-      cargar: (() => import('$lib/modulos/ajustes/Ajustes.svelte')) as CargadorSeccion,
+      cargar: (() => import('./AjustesIntegrados.svelte')) as CargadorSeccion,
       mensajes: ['Abriendo ajustes…', 'No se pudieron abrir los ajustes.'],
     },
     reuniones: {
@@ -29,11 +37,6 @@ const seccionesAdicionales: Partial<Record<VistaNavegacion, SeccionDiferida>> = 
     reportes: {
       cargar: (() => import('$lib/modulos/escucha/Escucha.svelte')) as CargadorSeccion,
       mensajes: ['Abriendo reportes…', 'No se pudieron abrir los reportes.'],
-      soloFde: true,
-    },
-    trabajos: {
-      cargar: (() => import('$lib/modulos/trabajos/Trabajos.svelte')) as CargadorSeccion,
-      mensajes: ['Abriendo trabajos…', 'No se pudieron abrir los trabajos.'],
       soloFde: true,
     },
     concentracion: {
@@ -56,7 +59,9 @@ const seccionesAdicionales: Partial<Record<VistaNavegacion, SeccionDiferida>> = 
 
 export function cargarSeccion(destino: DestinoNavegacion): SeccionDiferida | undefined {
   let id = vistaDestino(destino);
-  if (id === 'preguntas' || id === 'integracion' || id === 'cupos' || id === 'presupuesto') id = 'cerebro';
+  if (esVistaAsistente(id)) return seccionesAdicionales['bot-quimera'];
+  if (pestanaDeAjustes(id)) return seccionesAdicionales.ajustes;
+  if (id === 'preguntas' || id === 'integracion') id = 'cerebro';
   if (Object.hasOwn(cargadoresPaneles, id)) {
     const clave = id as keyof typeof cargadoresPaneles;
     return { cargar: cargadoresPaneles[clave] as CargadorSeccion, mensajes: mensajesPaneles[clave] };

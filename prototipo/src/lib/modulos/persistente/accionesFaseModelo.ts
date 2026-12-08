@@ -51,7 +51,7 @@ export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjet
   let deshabilitada = false;
   let motivo = siguientePasoTarea(t, objetivo.politica.intentos_totales);
   if (enCurso) {
-    motivo = t.mision ? 'La fase está en curso.' : 'La fase está en curso. Esperando que el motor asigne una corrida.';
+    motivo = t.mision ? 'Sin paso activo informado por el motor.' : 'Esperando que el motor asigne una corrida.';
     if (t.mision) principal = 'actividad';
   } else if (porIntegrar) {
     motivo = 'La fase está verificada y pendiente de integrar.';
@@ -81,7 +81,7 @@ export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjet
   } else if (objetivo.vencido && (t.estado === 'pendiente' || t.estado === 'esperando_aprobacion')) {
     motivo = 'La tarea venció. Ya no puede iniciar nuevos intentos.';
   } else if (confirmarBase && principal === 'continuar' && !intentosAgotados) {
-    motivo = 'Confirma la base Git integrada que incluye las dependencias antes de continuar.';
+    motivo = 'Antes de continuar, confirma la versión del código desde la que arranca esta fase: debe incluir los cambios de las fases de las que depende.';
   }
 
   const mas: AccionAdicional[] = [];

@@ -17,11 +17,13 @@
   import HazBorde from '$lib/ui/HazBorde.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { servicioCoordinador as servicio } from './servicio';
   import { combinarContextoPreparado, resumenCuentas } from './modelo';
   import type { Estado } from '../modelo';
   import SeguimientoCoordinador from './SeguimientoCoordinador.svelte';
+  import EditorDecisiones from './EditorDecisiones.svelte';
+  import { ajustarSkillsPorFase, aplicarDecisiones, validarDecisionesAprobadas, type Decisiones } from './decisionesModelo';
+  import type { AgentePlan } from '$lib/servicios/vistaFases';
 
   let { alEstado, alEscuchar, alOcuparVoz, visible = true }: {
     alEstado: (estado: Estado, texto: string) => void;
@@ -37,6 +39,8 @@
   let ocupado = $state(false), vigente = true;
   let deteniendo = $state<string[]>([]);
   let guardado = $state(false);
+  let decisiones = $state<Decisiones>();
+  let contextoDetectado: Awaited<ReturnType<typeof servicio.preparar>> | undefined;
   let solicitudId = crypto.randomUUID();
   let roles = $state(crearConfigRolesPorDefecto());
   let cuentaCodex = $state(''), cuentaClaude = $state(''), cuentaAgy = $state('');
@@ -59,11 +63,13 @@
   const numero = new Intl.NumberFormat('es-CR');
   const grupos = $derived(agruparTareas(tareasVisibles()));
   const vinculados = $derived(grupos.get(proyecto) ?? []);
+  const proyectoMotor = $derived(proyectos.lista.find(p => p.id === proyecto)?.trabajo_id ?? proyecto);
   const lineas = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
   $effect(() => alEstado(error ? 'error' : ocupado ? 'pensando' : 'reposo',
     error || (ocupado ? 'Consultando el coordinador…' : 'Coordinador disponible')));
 
   function cambiarProyecto() {
+    contextoDetectado = undefined;
     const c = obtenerContextoLocal(proyecto);
     repo = proyectos.lista.find(p => p.id === proyecto)?.repo || c.repo || '';
     base = c.base_commit || proyectos.lista.find(p => p.id === proyecto)?.base_commit || ''; pruebas = c.test_command || '';
@@ -75,6 +81,7 @@
     const id = proyecto;
     const c = await servicio.preparar(id, repo);
     if (!vigente || id !== proyecto) return;
+    contextoDetectado = c;
     const combinado = combinarContextoPreparado(obtenerContextoLocal(id), c);
     repo = combinado.repo;
     base = combinado.base_commit;
@@ -89,14 +96,24 @@
     try { await fn(); } catch (e) { if (vigente) error = String(e); }
     finally { if (vigente) ocupado = false; }
   }
-  async function guardar(revision: RevisionFases) {
+  function planificarConDecisiones(texto: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modelo?: string) {
+    return servicio.planificarDecisiones(texto, {
+      proyecto_id: proyectoMotor, repo: repo.trim(), base_commit: base.trim(), test_command: pruebas.trim(),
+      archivos_codigo: contextoDetectado?.repo === repo.trim() ? contextoDetectado.archivos_codigo : lineas(codigo),
+      archivos_pruebas: contextoDetectado?.repo === repo.trim() ? contextoDetectado.archivos_pruebas : lineas(archivosPruebas),
+    }, agente, cuenta, confirmado, modelo, proyectoMotor);
+  }
+  async function guardar(revision: RevisionFases, decisiones?: Decisiones) {
     const p = proyectos.lista.find(p => p.id === proyecto);
     if (!p || !base.trim()) throw new Error('Elige un proyecto con repositorio y commit base.');
+    if (!decisiones) throw new Error('Prepara y revisa las decisiones antes de empezar.');
+    validarDecisionesAprobadas(decisiones, revision.fasesEditadas, roles.implementador.agente);
     const alcance = [...lineas(codigo), ...lineas(archivosPruebas)];
     const agente = roles.implementador.agente;
     const manifiesto = aplicarRolesAManifiesto({
       schema: 'orchestor.mission/v1',
-      project: { id: p.trabajo_id ?? p.id, repo: repo.trim(), base_commit: base.trim(), test_command: pruebas.trim() || undefined },
+      project: { id: p.trabajo_id ?? p.id, repo: repo.trim(), base_commit: base.trim(), test_command: decisiones.test_command.trim() || undefined },
+      datos_proyecto: { decisiones: { ...decisiones, skills: decisiones.skills.filter(s => s.elegida) } },
       objective: revision.prompt.slice(0, 1200), authorized_files: alcance.length ? alcance : ['**'],
       assignments: [{ id: 'principal', agent: agente, write_scope: alcance.length ? alcance : ['**'] }],
     }, roles);
@@ -107,7 +124,9 @@
       tareas: [{ id: 'principal', criterio: pedido.trim().slice(0, 600), depende_de: [], revision_manual: true,
         variantes: [{ agente, manifiesto }] }],
     };
-    const objetivo = await crearObjetivoPorFases(revision.prompt, repo.trim(), plan, revision);
+    const objetivo = await crearObjetivoPorFases(revision.prompt, repo.trim(), plan, {
+      ...revision, fasesEditadas: aplicarDecisiones(revision.fasesEditadas, decisiones),
+    });
     guardado = true;
     agregarMensajeChat(proyecto, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}.`, objetivoId: objetivo.id });
     tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
@@ -212,21 +231,28 @@
     <button class="control-vista" type="button" onclick={() => { guardado = false; pedido = ''; aviso = ''; solicitudId = crypto.randomUUID(); }}>Preparar otro pedido</button>
   {:else if proyecto && repo && base && pedido.trim()}
     <Tarjeta>
+      <p>Planificar consume cuota y requiere confirmación. Revisa el plan y los archivos propuestos antes de guardar.</p>
       <details use:plegable>
         <summary>Roles y cuentas de ejecución</summary>
+        <p>Continuar consume cuota y respeta el modo de permisos elegido. El modo Completo permite continuar sin otra aprobación.</p>
         <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || !agentes.length} opciones={agentes} {revisores} compacto />
       </details>
-      <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente} proveedoresPermitidos={agentes} proyectoPlan={proyectos.lista.find(p => p.id === proyecto)?.trabajo_id ?? proyecto}
-        concurrenciaMaximaFases={2} onCrear={guardar} />
+      <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente} proveedoresPermitidos={agentes} proyectoPlan={proyectoMotor}
+        concurrenciaMaximaFases={2} onCrear={guardar} {planificarConDecisiones} bind:decisiones
+        alCambiarFases={(origen, destino, accion) => { if (decisiones) ajustarSkillsPorFase(decisiones, origen, destino, accion); }}>
+        {#snippet editarDecisiones(actual, aviso, deshabilitado, fases)}
+          {#if decisiones}
+            {#key actual}
+              <EditorDecisiones bind:decisiones {aviso} {deshabilitado} {fases}
+                proyecto={{ id: proyectoMotor, nombre: proyectos.lista.find(p => p.id === proyecto)?.nombre ?? proyecto }} />
+            {/key}
+          {/if}
+        {/snippet}
+      </FasesPrevistas>
     </Tarjeta>
   {/if}
 
   <SeguimientoCoordinador {proyecto} {vinculados} {ocupado} {deteniendo} {continuar} {detener} />
-
-  <ComoFunciona>
-    <p>Revisa el plan y los archivos propuestos antes de guardar. Planificar consume cuota y requiere confirmación.</p>
-    <p>Continuar consume cuota y respeta el modo de permisos elegido. El modo Completo permite continuar sin otra aprobación. El panda no tiene shell ni escribe en terminales. Tampoco publica, hace push ni borra.</p>
-  </ComoFunciona>
 </section>
 
 <style>

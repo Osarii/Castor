@@ -30,7 +30,7 @@ test('cambiar movimiento reducido del sistema cancela las animaciones en curso s
   const consulta = { matches:false, addEventListener:(_evento:string, f:() => void) => { cambiar = f; escuchas++; } };
   const documento = { documentElement:{ style:{ setProperty() {} }, dataset:{}, toggleAttribute() {} }, getAnimations:() => [{ cancel:() => canceladas++ }] };
   const crear = new Function('$state','matchMedia','document','window','localStorage','ACCESIBILIDAD_PREDETERMINADA','CLAVE_ACCESIBILIDAD','leerAccesibilidad', `${codigo}; return { iniciarAccesibilidad, movimientoReducido };`);
-  const estado = crear((v:unknown) => v, () => consulta, documento, { addEventListener() {} }, { getItem:() => null }, ACCESIBILIDAD_PREDETERMINADA, 'accesibilidad', leerAccesibilidad);
+  const estado = crear((v:unknown) => v, (media: string) => media.includes('motion') ? consulta : { matches: false, addEventListener() {} }, documento, { addEventListener() {} }, { getItem:() => null }, ACCESIBILIDAD_PREDETERMINADA, 'accesibilidad', leerAccesibilidad);
   estado.iniciarAccesibilidad(); estado.iniciarAccesibilidad(); expect(escuchas).toBe(1);
   expect(estado.movimientoReducido()).toBe(false); expect(canceladas).toBe(0);
   consulta.matches = true; cambiar();

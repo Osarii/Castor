@@ -44,7 +44,14 @@ export interface ContextoLocalProyecto {
   archivos_pruebas: string[];
   carpeta_docs?: string;
   test_command?: string;
+  importacion?: import('$lib/modulos/importacion/importacionModelo').ImportacionProyecto;
 }
+
+type AnalisisActivo = {
+  inicio: number;
+  agente: import('$lib/modulos/importacion/importacionModelo').AgenteAnalisis;
+  etapa: import('$lib/modulos/importacion/importacionModelo').EtapaAnalisis;
+};
 
 function leerAlmacen<T>(clave: string, respaldo: T): T {
   if (typeof localStorage === 'undefined') return respaldo;
@@ -103,6 +110,8 @@ export const chats = $state({
   borradores: {} as Record<string, string>,
 });
 
+export const actividadImportacion = $state<Partial<Record<string, AnalisisActivo>>>({});
+
 function persistirChatProyecto(proyectoId: string) {
   const conv = chats.porProyecto[proyectoId];
   if (!conv) return;
@@ -114,7 +123,7 @@ function persistirChatProyecto(proyectoId: string) {
   }
 }
 
-function persistirContextos() {
+export function persistirContextos() {
   escribirAlmacen(CLAVE_CONTEXTOS, chats.contextos);
 }
 
@@ -196,6 +205,7 @@ export function obtenerContextoLocal(proyectoId: string): ContextoLocalProyecto 
     archivos_pruebas: Array.isArray(guardado?.archivos_pruebas) ? guardado.archivos_pruebas : [],
     carpeta_docs: guardado?.carpeta_docs ?? '',
     test_command: guardado?.test_command ?? '',
+    importacion: guardado?.importacion,
   };
 }
 
@@ -207,6 +217,7 @@ export function guardarContextoLocal(proyectoId: string, ctx: ContextoLocalProye
     archivos_pruebas: ctx.archivos_pruebas.map((r) => r.trim()).filter(Boolean),
     carpeta_docs: ctx.carpeta_docs?.trim() || '',
     test_command: ctx.test_command?.trim() || '',
+    importacion: ctx.importacion ?? chats.contextos[proyectoId]?.importacion,
   };
   persistirContextos();
 }

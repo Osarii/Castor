@@ -15,14 +15,14 @@ export type PasoRecorrido = {
 
 export const pasosRecorrido: PasoRecorrido[] = [
   { titulo: 'Bienvenido a Quimera', texto: 'Quimera organiza el trabajo de los agentes de IA por proyecto y por tarea. Te mostramos cada parte de la ventana en menos de un minuto.' },
-  { objetivo: 'riel', titulo: 'Barra lateral', texto: 'Desde la barra lateral puedes ir a Hoy, Proyectos, Bot Quimera y las herramientas de tu espacio.' },
-  { objetivo: 'arbol', titulo: 'Proyectos y tareas', texto: 'En Proyectos, pulsa una tarjeta del Lienzo para ver sus fases y agentes. Usa doble clic o Intro para entrar al proyecto.' },
+  { objetivo: 'riel', titulo: 'Lista de fuentes', texto: 'La lista de fuentes reúne Hoy, Conversar, Proyectos y los agentes registrados.' },
+  { objetivo: 'arbol', titulo: 'Proyectos y tareas', texto: 'Abre Todos los proyectos para ver la lista. Puedes elegir Lienzo, Fases o Integración de fases desde la barra superior.' },
   { objetivo: 'bandeja', titulo: 'Hoy', texto: 'Abre cada sección para ver qué te necesita, qué está en curso o qué terminó hoy. Recorre las filas con J y K y abre una con Intro.', tecla: 'J K ↩' },
-  { objetivo: 'necesitan', titulo: 'Lo que te necesita', texto: 'Este contador te dice cuántas tareas esperan tu decisión. Con ⌘⇧J saltas a la siguiente sin buscarla.', tecla: '⌘⇧J' },
+  { objetivo: 'necesitan', titulo: 'Lo que te necesita', texto: 'Este contador te dice cuántas tareas esperan tu decisión. Con ⌘↩ saltas a la siguiente sin buscarla.', tecla: '⌘↩' },
   { objetivo: 'buscar', titulo: 'Buscar o ejecutar', texto: 'Escribe parte del nombre de una tarea, de un proyecto o de un comando: nueva tarea, cambiar de sección, cambiar el tema…', tecla: '⌘K' },
-  { titulo: 'Dentro de una tarea', texto: 'Dentro de una tarea tienes Chat, Fases, Cambios y Diseño, y cambias entre estas vistas con ⌘1 a ⌘4.', tecla: '⌘1–4' },
+  { titulo: 'Dentro de una tarea', texto: 'Dentro de una tarea puedes abrir Chat, Fases, Cambios y Diseño desde sus pestañas.' },
   { titulo: 'Nada gasta cuota sin tu permiso', texto: 'Quimera propone las fases de cada tarea, pero ningún agente arranca hasta que pulsas «Continuar». Antes de hacerlo puedes revisar los cambios y pedir ajustes en el chat.' },
-  { objetivo: 'trabajando', titulo: 'Agentes trabajando', texto: 'Hoy muestra los agentes que están trabajando. Las herramientas se abren desde la barra lateral. Puedes cambiar de tema o repetir este recorrido desde ⌘K.' },
+  { objetivo: 'trabajando', titulo: 'Agentes trabajando', texto: 'La barra de estado muestra agentes en actividad y consumo. Abre herramientas desde el menú Ventana o con ⌘K.' },
 ];
 
 export const recorrido = $state({ activo: false, paso: 0 });

@@ -49,6 +49,7 @@ struct Lectura {
     recientes: VecDeque<PasoActividad>,
     archivos: BTreeMap<String, bool>,
     huella_sistema: ResumenHuella,
+    ultimo_evento_ms: Option<u64>,
 }
 
 impl Lectura {
@@ -68,6 +69,7 @@ impl Lectura {
             let bytes = lector.read_line(&mut linea)?;
             if bytes == 0 || !linea.ends_with('\n') { break; }
             if let Ok(paso) = serde_json::from_str::<PasoActividad>(&linea) {
+                self.ultimo_evento_ms = self.ultimo_evento_ms.max(paso.ts);
                 if paso.tipo == "bloqueo_sistema" && paso.titulo.starts_with("Bloqueo del sistema · file-write") {
                     self.huella_sistema.escrituras_bloqueadas += 1;
                 } else if paso.tipo == "huella_sistema_no_disponible" {
@@ -122,6 +124,8 @@ impl Lectura {
             total: self.posiciones.len(),
             alcance: AlcanceActividad { definido, fuera },
             huella_sistema: self.huella_sistema.clone(),
+            paso_vivo: None,
+            ultimo_evento_ms: self.ultimo_evento_ms,
         })
     }
 }

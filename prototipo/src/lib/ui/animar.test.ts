@@ -109,42 +109,19 @@ test('el progreso parte de cero, continúa desde el valor visible y no vuelve a 
   remontada.destroy();
 }));
 
-test('el barrido retoma la pose visible al salir y conserva el foco visible con movimiento reducido', async () => conEstilos(estilos => {
+test('los botones principales no se animan al pasar el mouse ni con el foco', async () => conEstilos(estilos => {
   const barra = simular(), original = simular(), copia = simular();
   for (const el of [barra, original, copia]) estilos.set(el.nodo, el);
-  let foco = false;
   const boton = Object.assign(new EventTarget(), {
     querySelector: () => barra.nodo,
     querySelectorAll: () => [original.nodo, copia.nodo],
-    matches: (selector: string) => selector === ':focus-visible' && foco,
+    matches: () => true,
   });
-  const anteriores = { matchMedia: globalThis.matchMedia, MutationObserver: globalThis.MutationObserver };
-  Object.assign(globalThis, {
-    matchMedia: () => ({ matches: true }),
-    MutationObserver: class { observe() {} disconnect() {} },
-  });
-  const accion = relleno(boton as unknown as HTMLButtonElement);
-  try {
-    boton.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
-    expect(barra.corridas[0].opciones.duration).toBeCloseTo(ms(duraciones.control));
-    expect(copia.corridas[0].cuadros.at(-1)?.transform).toBe('translateY(0%)');
-    barra.mostrar('scaleX(0.4)');
-    boton.dispatchEvent(new Event('pointerleave'));
-    expect(barra.corridas[0].cancelada).toBe(true);
-    expect(barra.corridas[1].cuadros[0].transform).toBe('scaleX(0.4)');
-    expect(barra.corridas[1].opciones.duration).toBeCloseTo(ms(duraciones.pulso));
-    reducido = true;
-    foco = true;
-    boton.dispatchEvent(new Event('focus'));
-    expect(barra.corridas).toHaveLength(2);
-    expect(barra.estilo.transform).toBe('scaleX(1)');
-    expect(original.estilo.transform).toBe('translateY(-120%)');
-    expect(copia.estilo.transform).toBe('translateY(0%)');
-  } finally {
-    accion?.destroy();
-    reducido = false;
-    Object.assign(globalThis, anteriores);
-  }
+  relleno(boton as unknown as HTMLButtonElement);
+  boton.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+  boton.dispatchEvent(new Event('focus'));
+  boton.dispatchEvent(new Event('pointerleave'));
+  for (const el of [barra, original, copia]) expect(el.corridas).toHaveLength(0);
 }));
 
 test('con movimiento reducido la confirmación y el progreso van al estado final sin animación', () => {

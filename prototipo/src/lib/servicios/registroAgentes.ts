@@ -1,4 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
+import { conPlazo } from '$lib/util/conPlazo';
+import { sinSolapar } from '$lib/util/sondeo';
+import type { EstadoLlave } from '$lib/shell/armazonModelo';
 
 export interface EstadoAgente {
   id: string;
@@ -13,4 +16,9 @@ export interface EstadoAgente {
   api: boolean;
 }
 
-export const consultarRegistro = () => invoke<EstadoAgente[]>('agentes_registro');
+const consultar = sinSolapar(() => invoke<EstadoAgente[]>('agentes_registro'));
+export const consultarRegistro = () => conPlazo(consultar(), 'El registro de agentes no respondió.');
+
+export type LlaveAgente = { proveedor: string; estado: EstadoLlave; ultimos: string; modo: 'suscripcion' | 'api_key' | 'automatico' };
+const consultarLlaves = sinSolapar(() => invoke<LlaveAgente[]>('api_keys_listar'));
+export const consultarAccesosAgentes = () => conPlazo(consultarLlaves(), 'El llavero no respondió.');

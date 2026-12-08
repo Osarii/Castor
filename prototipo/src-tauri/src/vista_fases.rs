@@ -93,6 +93,60 @@ pub async fn planificar_fases(
 }
 
 #[tauri::command]
+pub async fn planificar_decisiones(
+    app: tauri::AppHandle,
+    prompt: String,
+    mensaje: String,
+    repo: String,
+    agente: String,
+    cuenta: String,
+    confirmado: bool,
+    modelo_plan: Option<String>,
+    proyecto_plan: Option<String>,
+) -> Result<serde_json::Value, String> {
+    crate::coordinador::validar_confirmacion(Some(&cuenta), Some(confirmado))?;
+    validar_prompt(&prompt)?;
+    if mensaje.trim().is_empty() || mensaje.len() > 4000 {
+        return Err("La consulta del coordinador supera el límite de 4000 bytes o está vacía.".into());
+    }
+    let data = directorio_datos(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let ruta = PathBuf::from(&repo);
+        let head = head_sha(&ruta)?;
+        let respuesta = consultar_planificador(
+            &data, &ruta, &agente, &cuenta, modelo_plan.as_deref(), proyecto_plan.as_deref(),
+            &mensaje, leer_plan_con_decisiones,
+        )?;
+        if head_sha(&ruta)? != head {
+            return Err("El repositorio cambió durante la planificación. Vuelve a planificar.".into());
+        }
+        if let Some(fases) = respuesta.1 {
+            escribir_cache(&data, &prompt, &repo, &head, &fases)?;
+        }
+        Ok(respuesta.0)
+    }).await.map_err(|e| format!("No se pudo preparar el plan: {e}"))?
+}
+
+fn leer_plan_con_decisiones(texto: &str) -> Result<(serde_json::Value, Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>), String> {
+    let texto = texto.trim();
+    let json = texto.strip_prefix("```json").and_then(|s| s.trim_end().strip_suffix("```")).unwrap_or(texto);
+    let mut valor: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("Plan inválido: {e}"))?;
+    if let Some(pregunta) = valor["pregunta"].as_str().map(str::trim) {
+        if valor.as_object().is_some_and(|o| o.len() == 1) && !pregunta.is_empty() && pregunta.chars().count() <= 240 {
+            return Ok((valor, None));
+        }
+        return Err("El coordinador debe hacer una sola pregunta breve.".into());
+    }
+    let fases = fiber_rs::planificacion_fases::validar_fases(&valor["fases"].to_string())?;
+    fiber_rs::planificacion_fases::validar_detalle(&fases)?;
+    if fases.iter().any(|f| f.cuenta.is_some() || f.agente.is_some()) {
+        return Err("La persona elige los agentes y sus cuentas.".into());
+    }
+    valor["fases"] = serde_json::to_value(&fases).map_err(|e| e.to_string())?;
+    Ok((valor, Some(fases)))
+}
+
+#[tauri::command]
 pub async fn mejorar_prompt_fases(
     app: tauri::AppHandle, prompt: String, repo: String, agente: String,
     cuenta: String, confirmado: bool, modelo_plan: Option<String>, proyecto_plan: Option<String>,
@@ -253,7 +307,7 @@ fn leer_cache(
         .map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     leer_cache_clave(data, &clave_cache(prompt, repo, &head))
 }
-fn escribir_cache(
+pub(crate) fn escribir_cache(
     data: &std::path::Path,
     prompt: &str,
     repo: &str,
@@ -275,7 +329,7 @@ fn escribir_cache(
 
 /// Instrucciones que recibe el agente que descompone una solicitud en fases.
 /// Cada fase debe poder verificarse sola: el auditor exige pruebas dentro del alcance autorizado de la fase.
-fn instrucciones_planificacion(prompt: &str) -> String {
+pub(crate) fn instrucciones_planificacion(prompt: &str) -> String {
     format!(
         "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un array JSON. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz, como /, para toda fase que la modifique. Para la API declara endpoints de lectura como rutas locales en endpoints. Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Si una fase requiere un comando distinto del detectado, agrega comando_pruebas (bun test o cargo test --offline, sin shell). Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Para proyectos nuevos de Bun, declara scripts test y dev en el package.json correspondiente y un puerto local mediante PORT. No inventes datos del negocio. No ejecutes herramientas ni escribas en el repositorio. Solicitud: {prompt}"
     )
@@ -343,12 +397,21 @@ fn consultar_planificador<T>(
     data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
     modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str, validar: impl Fn(&str) -> Result<T, String>,
 ) -> Result<T, String> {
+    consultar_planificador_con_modelo(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar)
+        .map(|(valor, _)| valor)
+}
+
+pub(crate) fn consultar_planificador_con_modelo<T>(
+    data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
+    modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str, validar: impl Fn(&str) -> Result<T, String>,
+) -> Result<(T, Option<String>), String> {
     let clave = validar_cuenta_planificador(data, agente, cuenta)?;
     let repo_id = repo.to_string_lossy();
     let proyecto = proyecto_plan.filter(|id| !id.trim().is_empty()).unwrap_or(&repo_id);
     if crate::planificador_api::admite(agente) {
         let modelo = modelo_plan.filter(|m| !m.is_empty() && m.len() <= 128).ok_or("Selecciona un modelo para planificar.")?;
-        return validar(&crate::planificador_api::consultar(data, repo, proyecto, agente, modelo, instrucciones)?);
+        return validar(&crate::planificador_api::consultar(data, repo, proyecto, agente, modelo, instrucciones)?)
+            .map(|valor| (valor, Some(modelo.into())));
     }
     let mut env: HashMap<String, String> = std::env::vars().collect();
     if let Some(clave) = clave { env.insert(clave.into(), cuenta.into()); }
@@ -364,13 +427,14 @@ fn consultar_planificador<T>(
         let mut salida = fiber_rs::api_cli::ejecutar(&solicitud, agente, Some(registro),
             |sol, _| aislamiento.ejecutar_cancelable(sol, &cancelado), &|_| {})
             .map_err(|e| format!("No se pudo invocar al agente {agente}: {e}"))?;
+        let modelo = fiber_rs::provider_usage::modelo_reportado(agente, &salida.stdout);
         {
             let recibo = fiber_rs::evidence::ReciboInvocacion {
                 agent: agente.into(), role: "planificador".into(), executable: solicitud.programa.clone(),
                 exit_code: salida.exit_code, termination: "CONFIRMED".into(),
                 start_ms: Some(0), end_ms: Some(inicio.elapsed().as_millis() as u64),
                 uso: fiber_rs::provider_usage::parsear_uso_proveedor(agente, &salida.stdout),
-                modelo: fiber_rs::provider_usage::modelo_reportado(agente, &salida.stdout),
+                modelo: modelo.clone(),
                 costo_api: informe.costo,
                 fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
             };
@@ -394,7 +458,7 @@ fn consultar_planificador<T>(
         }
         let texto = extraer_texto(agente, &salida.stdout);
         match validar(&texto) {
-            Ok(valor) => return Ok(valor),
+            Ok(valor) => return Ok((valor, modelo)),
             Err(e) => {
                 if intento == 1 {
                     return Err(format!(
@@ -432,6 +496,25 @@ pub(crate) use crate::rutas_datos::directorio_datos;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coordinador_devuelve_pregunta_o_fases_con_decisiones() {
+        let (pregunta, fases) = leer_plan_con_decisiones(r#"{"pregunta":"¿Qué plataforma necesitas?"}"#).unwrap();
+        assert!(pregunta["pregunta"].is_string());
+        assert!(fases.is_none());
+        assert!(leer_plan_con_decisiones(r#"{"pregunta":"¿Qué plataforma?","fases":[]}"#).is_err());
+        let plan = serde_json::json!({
+            "decisiones": {"lenguaje":"Rust"},
+            "fases": [{
+                "id":"a", "titulo":"Pruebas", "area":"pruebas", "detalle":"Cubrir validación",
+                "objetivo":"Verificar entrada", "pasos":["Agregar"] , "criterios":["Pasa"],
+                "pruebas":["Cargo"], "archivos":["tests/a.rs"], "motivo_fase_unica":"Cambio puntual"
+            }]
+        });
+        let (respuesta, fases) = leer_plan_con_decisiones(&plan.to_string()).unwrap();
+        assert_eq!(respuesta["decisiones"]["lenguaje"], "Rust");
+        assert_eq!(fases.unwrap()[0].id, "a");
+    }
 
     #[test]
     fn acepta_especificacion_y_pedido_puntual_sin_inflarlo() {

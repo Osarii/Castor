@@ -1,3 +1,4 @@
+import { interfaz } from '$lib/shell/escritorio.svelte';
 import { pestanaRecordada, seccionDeHoy, vistaDestino, type DestinoNavegacion, type VistaNavegacion } from '$lib/shell/navegacionModelo';
 import { preferenciasNavegacion, recordarVista } from '$lib/shell/preferenciasNavegacion.svelte';
 export type Seccion = DestinoNavegacion;
@@ -9,16 +10,18 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     proyecto: null as string | null,
     tarea: null as string | null,
     fase: null as string | null,
+    modoCodigo: 'archivos' as 'archivos' | 'cambios',
+    faseCodigo: null as string | null,
     pestana: 'lienzo' as PestanaProyecto,
     menuMovil: false,
     solicitudHoy: 0,
   });
-  type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana'>;
+  type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana' | 'modoCodigo' | 'faseCodigo'>;
   const MAX_HISTORIAL = 100;
   const anteriores: Destino[] = [];
   const siguientes: Destino[] = [];
   const historial = $state({ atras: false, adelante: false });
-  function destino(): Destino { const { seccion, proyecto, tarea, pestana } = nav; return { seccion, proyecto, tarea, pestana }; }
+  function destino(): Destino { const { seccion, proyecto, tarea, pestana, modoCodigo, faseCodigo } = nav; return { seccion, proyecto, tarea, pestana, modoCodigo, faseCodigo }; }
   function apilar(pila: Destino[], valor: Destino) {
     pila.push(valor);
     if (pila.length > MAX_HISTORIAL) pila.splice(0, pila.length - MAX_HISTORIAL);
@@ -50,13 +53,21 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     nav.menuMovil = false;
   }
 
+  function aplicarPestana(pestana: PestanaProyecto, fase: string | null = null) {
+    if (pestana === 'diff' || pestana === 'codigo') {
+      nav.modoCodigo = pestana === 'diff' ? 'cambios' : 'archivos';
+      nav.faseCodigo = fase;
+    }
+    nav.pestana = pestana === 'diff' ? 'codigo' : pestana;
+  }
+
   function irProyecto(id: string, pestana: PestanaProyecto = 'lienzo') {
     registrar();
     nav.fase = null;
     nav.seccion = 'proyectos';
     nav.proyecto = id;
     nav.tarea = null;
-    nav.pestana = pestana;
+    aplicarPestana(pestana);
     nav.menuMovil = false;
   }
 
@@ -65,7 +76,7 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     nav.fase = null;
     nav.seccion = 'proyectos';
     nav.proyecto = proyectoId;
-    nav.pestana = pestana ?? 'chat';
+    aplicarPestana(pestana ?? 'chat');
     nav.menuMovil = false;
     nav.tarea = tareaId;
   }
@@ -73,8 +84,8 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
   function irPestana(pestana: PestanaProyecto) {
     if (nav.proyecto) {
       registrar();
+      aplicarPestana(pestana, nav.fase ?? (nav.pestana === 'fases' ? interfaz.fase || null : null));
       nav.fase = null;
-      nav.pestana = pestana;
     }
   }
 
@@ -95,7 +106,8 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
   return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, abrirChat, retroceder, avanzar };
 }
 
-export const navegacionPrincipal = crearNavegacion(preferenciasNavegacion.ultimaVista ?? pestanaRecordada('hoy', preferenciasNavegacion.pestanas));
+const ultimaVista = preferenciasNavegacion.ultimaVista ?? pestanaRecordada('hoy', preferenciasNavegacion.pestanas);
+export const navegacionPrincipal = crearNavegacion(ultimaVista === 'concentracion' ? 'hoy' : ultimaVista);
 export const usarNavegacion = () => navegacionPrincipal;
 export const {
   nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea,

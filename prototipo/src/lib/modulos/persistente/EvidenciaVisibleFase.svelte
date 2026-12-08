@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DetalleTecnico from './DetalleTecnico.svelte';
   import { plegable } from '$lib/ui/transicion';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import type { VistaEvidenciaFase } from './contrato';
@@ -29,7 +30,7 @@
           <details use:plegable>
             <summary><code>{respuesta.metodo} {respuesta.ruta}</code> {respuesta.estado ?? 'Sin respuesta'}</summary>
             {#if respuesta.aviso}<p>{respuesta.aviso}</p>{/if}
-            {#if respuesta.respuesta != null}<pre>{respuesta.respuesta}</pre>{/if}
+            {#if respuesta.respuesta != null}<DetalleTecnico texto={respuesta.respuesta} />{/if}
           </details>
         {/each}
         {#if !momento.captura && !momento.dato?.aviso && !momento.dato?.endpoints?.length}<p>Sin evidencia registrada.</p>{/if}
@@ -37,13 +38,12 @@
     {/each}
   </div>
 {/if}
-{#if extra?.test_output}<details use:plegable><summary>Salida de pruebas</summary><pre>{extra.test_output}</pre></details>{/if}
+{#if extra?.test_output}<DetalleTecnico texto={extra.test_output} />{/if}
 
 <style>
   .comparacion { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 8px; }
   .comparacion > section { min-width: 0; overflow: hidden; background: var(--campo); border: 1px solid var(--linea); border-radius: var(--r-sm); padding: 8px; }
   h4 { margin: 0 0 4px; font-size: .8125rem; }
-  p, pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; }
-  pre { max-height: 210px; overflow: auto; }
+  p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; }
   summary { cursor: default; font-size: .8125rem; padding: 4px 0; }
 </style>

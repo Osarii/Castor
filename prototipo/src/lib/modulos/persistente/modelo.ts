@@ -361,7 +361,7 @@ export function siguientePasoTarea(t: TareaObjetivo, limiteTotales: number): str
       return 'Requiere confirmar la base Git integrada que incluye las dependencias.';
     }
     if (t.revision_manual && t.intentos === 0) {
-      return 'Revisión manual activa: autorice el primer intento cuando esté listo.';
+      return 'Revisión manual activa: autoriza el primer intento cuando esté listo.';
     }
     return 'Lista para despacho automático en cuanto haya un agente disponible.';
   }

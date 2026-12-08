@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import { untrack, type Snippet } from 'svelte';
   import { irSeccion } from '$lib/estado/navegacion.svelte';
   import { resumirCambios } from '$lib/ui/pagina/metricasHerramientasModelo';
@@ -15,21 +16,27 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { alternarMovimiento, duraciones, segmentado, relleno } from '$lib/ui/movimiento';
-  import { contenido, diferencias, cambios, type Cambio } from './servicio';
+  import { contenido, diferencias, cambios, archivosCambiados, type Cambio } from './servicio';
+  import VistaArchivoBinario from './VistaArchivoBinario.svelte';
+  import { arbolCambios, marcaCambio, type RamaCambios } from './cambiosArbolModelo';
+  import { esImagen } from '../proyecto/diffModelo';
   import { etiquetaEstadoGit } from './estadoGit';
   import type { LineaDiff } from '$lib/servicios/vistaCambios';
 
   type Modo = 'archivos' | 'cambios';
-  let { repo, modoInicial = 'archivos', integrada = true, proyecto, totalProyectos, conCarpeta, controles: controlesProyecto, estado }: {
-    repo: string; modoInicial?: Modo; integrada?: boolean; proyecto?: string; totalProyectos?: number; conCarpeta?: number; controles?: Snippet; estado?: Snippet;
+  let { repo, modoInicial = 'archivos', alCambiar, revisionTarea, integrada = true, proyecto, totalProyectos, conCarpeta, controles: controlesProyecto, estado }: {
+    repo: string; modoInicial?: Modo; alCambiar?: (modo: Modo) => void; revisionTarea?: Snippet; integrada?: boolean; proyecto?: string; totalProyectos?: number; conCarpeta?: number; controles?: Snippet; estado?: Snippet;
   } = $props();
   let modo = $state(untrack(() => modoInicial));
+  $effect(() => { const solicitado = modoInicial; if (alCambiar) untrack(() => cambiar(solicitado)); });
   let ruta = $state(''), texto = $state(''), error = $state(''), restriccion = $state<string | null>(null);
   let cargando = $state(false), indice = $state(false), revision = $state(0), revisionArbol = $state(0);
   let lineas = $state<LineaDiff[]>([]);
   let lista = $state<Cambio[]>([]), errorCambios = $state(''), leyendoCambios = $state(false);
   let cambiosCargados = $state(false);
   let conPuntero = $state(false);
+  const arbolModificado = $derived(arbolCambios(lista));
+  const imagen = $derived(esImagen(ruta));
   const cambio = $derived(lista.find(item => item.ruta === ruta));
   const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
   let versionLectura = 0;
@@ -41,10 +48,10 @@
   $effect(() => {
     const carpeta = repo;
     void revision;
-    if (!carpeta || modo !== 'cambios') return;
+    if (!carpeta || modo !== 'cambios' || revisionTarea) return;
     let activa = true;
     leyendoCambios = true; errorCambios = '';
-    void cambios(carpeta).then(c => { if (activa) { lista = c; cambiosCargados = true; } })
+    void (alCambiar ? archivosCambiados(carpeta) : cambios(carpeta)).then(c => { if (activa) { lista = c; cambiosCargados = true; } })
       .catch(e => { if (activa) errorCambios = String(e); })
       .finally(() => { if (activa) leyendoCambios = false; });
     return () => { activa = false; };
@@ -57,6 +64,7 @@
     conPuntero = puntero;
     ruta = archivo; texto = ''; lineas = []; restriccion = aviso; error = ''; cargando = !aviso;
     if (aviso) return;
+    if (esImagen(archivo)) { cargando = false; return; }
     try {
       if (modo === 'archivos') { const t = await contenido(carpeta, archivo); if (vigente()) texto = t; }
       else { const l = await diferencias(carpeta, archivo, indice); if (vigente()) lineas = l; }
@@ -67,7 +75,7 @@
     versionLectura++; ruta = ''; texto = ''; lineas = []; error = ''; restriccion = null; cargando = false;
   }
   function cambiar(valor: Modo) {
-    if (valor !== modo) { limpiar(); modo = valor; }
+    if (valor !== modo) { limpiar(); modo = valor; alCambiar?.(valor); }
   }
   function actualizar() {
     limpiar();
@@ -81,12 +89,13 @@
     <BarraHerramientas>
       {@render controlesProyecto?.()}
       {@render segmento()}
-      {#if repo}
+      {#if repo && !(modo === 'cambios' && revisionTarea)}
         <button class="control-vista icono-vista" aria-label="Actualizar inspector" title="Actualizar inspector" onclick={actualizar}><Icono nombre="girando" /></button>
       {/if}
     </BarraHerramientas>
     {#if estado}<div class="aviso">{@render estado()}</div>{/if}
-    {#if !repo}
+    {#if modo === 'cambios' && revisionTarea}{@render revisionTarea()}
+    {:else if !repo}
       {#if !estado}
         <div class="aviso"><EstadoVacio icono="codigo" titulo="Este proyecto todavía no tiene carpeta local" detalle="Configura la carpeta del repositorio en el proyecto para consultar sus archivos y cambios." /></div>
       {/if}
@@ -111,8 +120,7 @@
           {#if ruta}
             {@render ficha()}
           {:else}
-            <EstadoVacio icono="codigo" titulo={modo === 'archivos' ? 'Selecciona un archivo' : 'Selecciona un cambio'}
-              detalle={modo === 'archivos' ? 'Abre una carpeta en la lista y elige un archivo para consultar sus propiedades y contenido.' : 'Elige una ruta de la lista para revisar las diferencias respecto a HEAD.'} />
+            <p class="estado-escritorio">{modo === 'archivos' ? 'Elige un archivo del árbol para consultar sus propiedades y contenido.' : 'Elige un cambio para revisar sus diferencias.'}</p>
           {/if}
         </div>
       </div>
@@ -206,8 +214,8 @@
 </section>
 
 {#snippet segmento()}
-  {#if repo}
-    <nav class="segmentado-vista" aria-label="Vista del inspector" use:segmentado={modo}>
+  {#if repo || revisionTarea}
+    <nav class="segmentado-vista" aria-label="Vista del inspector" use:segmentado={{ valor: modo, rapido: true }}>
       <button aria-pressed={modo === 'archivos'} onclick={() => cambiar('archivos')}>Archivos</button>
       <button aria-pressed={modo === 'cambios'} onclick={() => cambiar('cambios')}>Cambios</button>
     </nav>
@@ -219,9 +227,19 @@
 {/snippet}
 
 {#snippet filas()}
-  {#each lista as c (c.ruta)}
-    <button class="fila-escritorio cambio" data-fila aria-current={c.ruta === ruta ? 'true' : undefined} onclick={e => elegir(c.ruta, c.aviso, e.detail > 0)}>
-      <span>{c.ruta}</span><small>{etiquetaEstadoGit(c.estado)}{c.aviso ? ' · Protegido' : ''}</small>
+  {@render rama(arbolModificado.principales)}
+  {#if arbolModificado.generados.archivos.length || arbolModificado.generados.carpetas.size}
+    <details use:plegable class="carpeta"><summary>Generados y archivos de bloqueo</summary>{@render rama(arbolModificado.generados)}</details>
+  {/if}
+{/snippet}
+
+{#snippet rama(nodo: RamaCambios)}
+  {#each nodo.carpetas as [nombre, subcarpeta] (nombre)}
+    <details use:plegable class="carpeta" open><summary>{nombre}/</summary>{@render rama(subcarpeta)}</details>
+  {/each}
+  {#each nodo.archivos as c (c.ruta)}
+    <button class="fila-escritorio cambio" data-fila aria-current={c.ruta === ruta ? 'true' : undefined} title={c.ruta} onclick={e => elegir(c.ruta, c.aviso, e.detail > 0)}>
+      <span>{c.ruta.split('/').at(-1)}</span><small>{marcaCambio(c.estado)}{c.aviso ? ' · Protegido' : ''}</small>
     </button>
   {/each}
 {/snippet}
@@ -242,6 +260,8 @@
       </section>
       {#if cargando}<CargaEscritorio mensaje={modo === 'archivos' ? 'Leyendo archivo…' : 'Leyendo diferencias…'} />
       {:else if restriccion}<p class="estado-escritorio" role="status">{restriccion}</p>
+      {:else if imagen || /binari[oa]/i.test(error)}
+        <VistaArchivoBinario {repo} {ruta} antes={modo === 'cambios' ? 'HEAD' : undefined} despues={modo === 'cambios' && indice ? 'indice' : 'local'} />
       {:else if error}
         <EstadoVacio tipo="error" titulo="No se pudo leer la selección" detalle={error}>
           <button class="control-vista" onclick={() => elegir(ruta, null)}>Reintentar</button>
@@ -265,6 +285,8 @@
   .lectura { overflow-wrap:anywhere; }
   .lectura .detalle { min-height:100%; }
   .indice { display:flex; align-items:center; gap:6px; padding:3px 8px 8px; color:var(--txt2); font-size:var(--f-sec); }
+  .carpeta { padding-inline-start:9px; border-inline-start:1px solid var(--linea); }
+  .carpeta summary { padding:5px 2px; font-size:12px; }
   .cambio { display:grid; gap:2px; }
   .detalle { overflow-wrap:anywhere; display:flex; flex-direction:column; gap:10px; }
   h3 { margin:0; font-size:var(--f-base); }

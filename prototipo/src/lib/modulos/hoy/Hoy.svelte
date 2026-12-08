@@ -1,370 +1,290 @@
 <script lang="ts">
-  import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
-  import { detalleAuditoria, faseConAuditoriaIncompleta, medidasAuditoria, tituloAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
-  import { flushSync, tick, untrack } from 'svelte';
-  import { abrirPestanaTarea, cargarProyectos, cargarTareas, proyectos, tareasUI, tareasVisibles, usarNavegacion, type TareaVisible } from '$lib/estado';
-  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { servicioObjetivos } from '$lib/servicios/objetivos';
+  import { tick } from 'svelte';
+  import { faseConAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
+  import { duracionLegible } from '$lib/modulos/persistente/faseModelo';
+  import { textoHumano } from '$lib/modulos/persistente/textoHumanoModelo';
+  import { decisionTarea } from '$lib/modulos/proyecto/tareaInterior';
+  import { modeloDeFase } from '$lib/shell/armazonModelo';
+  import { menuEntidad } from '$lib/shell/menuEntidad';
+  import { enEscritorio } from '$lib/shell/escritorio.svelte';
+  import { abrirPestanaTarea, cargarProyectos, cargarTareas, proyectos, tareasUI, usarNavegacion, type TareaVisible } from '$lib/estado';
+  import { resumenTarea } from '$lib/estado/tareasModelo';
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
-  import { abrirDesdeFila, abrirDesdeIcono } from '$lib/modulos/proyecto/movimientoProyecto';
-  import { invoke } from '@tauri-apps/api/core';
-  import type { ListadoConsumo } from '$lib/servicios/consumo';
-  import { conPlazo } from '$lib/util/conPlazo';
-  import { enTauri } from '$lib/util/tauri';
-  import type { Seccion } from '$lib/estado/navegacion.svelte';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
-  import { numeroCR, seccionDeHoy } from '$lib/shell/navegacionModelo';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import { abrirDesdeFila } from '$lib/modulos/proyecto/movimientoProyecto';
+  import { seccionDeHoy } from '$lib/shell/navegacionModelo';
+  import { textoAgentes } from '$lib/shell/contadorEstadoModelo';
+  import type { resumirCuotas } from '$lib/shell/cuotaEstadoModelo';
   import Icono from '$lib/ui/Icono.svelte';
+  import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { a, desde, desplegarAcordeon, flip, fotogramas, grupo, progreso, relleno } from '$lib/ui/movimiento';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import { plegable } from '$lib/ui/transicion';
-  import ProgresoProyecto from '$lib/ui/ProgresoProyecto.svelte';
+  import { contar, superficieHover } from '$lib/ui/movimiento';
+  import { entrarFilas } from '$lib/ui/movimiento/vista.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import { fechaRelativa } from '$lib/modulos/asistente/conversarPaginaModelo';
   import type { usarBitacora } from '$lib/shell/bitacora.svelte';
-  import { cierresDelDia } from '$lib/modulos/tablero/resumenTableroModelo';
-  import { fechaHoy, faseParaAprobar, guardarPlegadoHoy, leerPlegadoHoy, llamadasRegistradasHoy, progresoProyecto,
-    resumenEnCalma, seccionAbierta, seccionesHoy, tareasEnHoy, type IdSeccionHoy } from './hoyModelo';
+  import type { verificacionesDesdeBitacora } from '$lib/shell/actividadModelo';
+  import type { observarAgentes } from './agentesActivos.svelte';
+  import { claveFilaHoy, colaDeVerificaciones, resumenDeHoy, type FilaHoy } from './colaHoyModelo';
+  import { fechaHoy, faseParaAprobar, tareasEnHoy, type IdSeccionHoy } from './hoyModelo';
+  import { estadosDeFases } from './verificacionesHoyModelo';
+  import { observarFilasHoy } from './movimientoHoy.svelte';
 
-  let { tareas, verificadas, bitacora, avances, agentes, cargandoAgentes, sinActualizar, nuevo }: {
-    tareas: TareaVisible[]; verificadas: TareaVisible[]; bitacora: ReturnType<typeof usarBitacora<number>>;
-    avances: Map<string, ReturnType<typeof progresoProyecto>>;
-    agentes: number; cargandoAgentes: boolean; sinActualizar: boolean; nuevo: () => void;
+  let { tareas, bitacora, agentes, actividad, atencion, consumo, cuota, ahora }: {
+    tareas: TareaVisible[];
+    bitacora: ReturnType<typeof usarBitacora<ReturnType<typeof verificacionesDesdeBitacora>>>;
+    agentes: ReturnType<typeof observarAgentes>;
+    actividad?: number;
+    atencion?: number;
+    consumo?: string;
+    cuota?: ReturnType<typeof resumirCuotas>['menor'];
+    ahora: number;
   } = $props();
   const navegacion = usarNavegacion();
-  let reservadas = $state<Record<string, TareaVisible>>({});
-  let confirmadas = $state<Record<string, boolean>>({});
-  const { necesitan, enCurso } = $derived(tareasEnHoy(tareas, reservadas));
-  const errorCierres = $derived(bitacora.fallos.length > 0);
-  const rellenos = new Map<string, number>();
-  let aviso = $state('');
-  let error = $state('');
   let cuerpo: HTMLElement;
-  let dia = $state(new Date());
-  const fecha = $derived(fechaHoy(dia));
-  const hora = new Intl.DateTimeFormat('es-CR', { hour: '2-digit', minute: '2-digit' });
+  const { necesitan, enCurso } = $derived(tareasEnHoy(tareas));
+  const inicioCarga = performance.now();
+  const dia = $derived(new Date(ahora));
   const fechaCierre = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium', timeStyle: 'short' });
-  const almacen = typeof window === 'undefined' ? undefined : {
-    getItem: (clave: string) => window.localStorage.getItem(clave),
-    setItem: (clave: string, valor: string) => window.localStorage.setItem(clave, valor),
-  };
-  let plegado = $state(leerPlegadoHoy(almacen));
-  const cierres = $derived(cierresDelDia(verificadas, bitacora.datos, dia));
-  const grupos = $derived(seccionesHoy.map(grupo => {
-    const filas = grupo.id === 'hoy' ? necesitan : grupo.id === 'en-curso' ? enCurso : cierres.terminadas.map(fila => fila.tarea);
-    const cantidad = filas.length;
-    return { ...grupo, filas, cantidad, abierto: seccionAbierta(cantidad, plegado[grupo.id]) };
+  const { recientes, ultima } = $derived(colaDeVerificaciones(tareas, bitacora.datos, dia));
+  const sinActualizar = $derived(!!(proyectos.error || tareasUI.error));
+  const cargando = $derived(!sinActualizar && (!proyectos.cargado || enEscritorio && !tareasUI.cargado));
+  const resumen = $derived(resumenDeHoy(necesitan.length, enCurso.length));
+  const decisiones = $derived(necesitan.map(tarea => {
+    const auditoria = faseConAuditoriaIncompleta(tarea.objetivo.tareas);
+    const decision = decisionTarea(tarea.objetivo);
+    const fase = auditoria ?? tarea.objetivo.tareas.find(f => f.id === decision?.id || f.estado === 'bloqueada');
+    const fila: FilaHoy = { tarea: tarea.id, fase: fase?.id, grupo: 'decision' };
+    return { tarea, fase, fila, decision, auditoria };
   }));
-  const hayTareas = $derived(grupos.some(grupo => grupo.cantidad));
-  const cargando = $derived(!proyectos.cargado || tareasUI.cargando && !tareasUI.cargado);
-  const pendientes = $derived(necesitan.length + enCurso.length);
-  const resumen = $derived(resumenEnCalma(pendientes, proyectos.lista, verificadas, bitacora.datos));
-  let consumo = $state.raw<ListadoConsumo>();
-  const llamadas = $derived(consumo && llamadasRegistradasHoy(consumo.filas, dia));
-  let porPuntero = false;
+  const corridas = $derived(enCurso.map(tarea => {
+    const indice = tarea.objetivo.tareas.findIndex(f => f.estado === 'en_curso');
+    const fase = tarea.objetivo.tareas[indice];
+    const fila: FilaHoy = { tarea: tarea.id, fase: fase?.id, grupo: 'curso' };
+    return { tarea, indice, fase, fila };
+  }));
+  const cierres = $derived(recientes.map(cierre => ({
+    ...cierre, fila: { tarea: cierre.tarea.id, fase: cierre.fase.id, grupo: 'verificada' } satisfies FilaHoy,
+  })));
+  const estados = $derived(estadosDeFases(tareas));
+  observarFilasHoy(() => ({
+    filas: [...decisiones, ...corridas, ...cierres].map(({ fila }) => fila), estados,
+  }), () => cuerpo);
 
-  $effect(() => {
-    void dia;
-    if (cargando || pendientes || !enTauri()) return;
-    let vigente = true;
-    consumo = undefined;
-    void conPlazo(invoke<ListadoConsumo>('listar_consumo'), 'Consumo no disponible').then(
-      datos => { if (vigente) consumo = datos; },
-      () => { /* El acceso al detalle sigue disponible en la barra de herramientas. */ },
-    );
-    return () => { vigente = false; };
-  });
-
-  function alternar(id: IdSeccionHoy, evento: MouseEvent) {
-    porPuntero = evento.detail > 0;
-    flushSync(() => {
-      plegado[id] = !plegado[id];
-    });
-    porPuntero = false;
-    guardarPlegadoHoy(plegado, almacen);
-  }
-
+  let actualizando = $state(false);
   $effect(() => {
     const seccion = seccionDeHoy(navegacion.nav.seccion);
     void navegacion.nav.solicitudHoy;
-    if (!seccion || cargando || seccion === 'terminadas-hoy' && bitacora.cargando) return;
-    untrack(() => { plegado[seccion] = false; });
+    if (!seccion || cargando) return;
     let vigente = true;
     void tick().then(() => {
       if (!vigente) return;
-      const boton = document.getElementById(seccion)?.querySelector<HTMLButtonElement>('h3 button');
-      boton?.scrollIntoView({ block: 'start' });
-      if (!cuerpo?.contains(document.activeElement)) boton?.focus({ preventScroll: true });
+      const titulo = document.getElementById(seccion)?.querySelector<HTMLElement>('h3');
+      titulo?.scrollIntoView({ block: 'start' });
+      titulo?.focus({ preventScroll: true });
     });
     return () => { vigente = false; };
   });
 
-  let actualizando = $state(false);
-  const actividad = $derived(cargandoAgentes ? 'Consultando agentes…' : sinActualizar && !agentes
-    ? 'Actividad de agentes sin actualizar'
-    : `${numeroCR.format(agentes)} ${agentes === 1 ? 'agente trabajando' : 'agentes trabajando'}${sinActualizar ? ' · Sin actualizar' : ''}`);
   async function actualizar() {
     if (actualizando) return;
     actualizando = true;
-    dia = new Date();
     try { await cargarProyectos(); await cargarTareas(true); bitacora.actualizar(); }
     finally { actualizando = false; }
   }
 
-  function abrir(tarea: TareaVisible, evento: MouseEvent, seccion: IdSeccionHoy, fase?: string, origen: Seccion = seccion) {
+  function abrir(tarea: TareaVisible, evento: MouseEvent, seccion: IdSeccionHoy, fase?: string) {
     abrirPestanaTarea(tarea.id);
-    abrirDesdeFila(navegacion.nav, tarea.id, evento, true, origen);
+    abrirDesdeFila(navegacion.nav, tarea.id, evento, true, seccion);
     if (fase || tarea.estado === 'necesita' || seccion === 'terminadas-hoy') abrirTareaTablero(tarea.proyecto.id, tarea.id, fase);
-    else {
-      navegacion.irTarea(tarea.proyecto.id, tarea.id, tareasUI.pestanas[tarea.id] ?? 'chat');
-    }
+    else navegacion.irTarea(tarea.proyecto.id, tarea.id, tareasUI.pestanas[tarea.id] ?? 'chat');
   }
 
-  async function aprobar(tarea: TareaVisible, evento: MouseEvent) {
-    const vigente = tareasVisibles().find(t => t.id === tarea.id);
-    const fase = vigente && faseParaAprobar(vigente);
-    if (!fase) { abrir(tarea, evento, 'hoy'); return; }
-    if (reservadas[tarea.id] || !window.confirm(`¿Continuar la fase «${fase.id}» de «${tarea.titulo}»? Puede iniciar agentes y usar cuota.`)) return;
-    const boton = evento.currentTarget as HTMLElement;
-    const fila = boton.closest<HTMLElement>('li')!;
-    const porPuntero = evento.detail > 0;
-    reservadas[tarea.id] = tarea;
-    error = ''; aviso = '';
-    try {
-      const actualizado = await servicioObjetivos.aprobarTarea(tarea.id, fase.id, 'boton:Hoy');
-      flushSync(() => { confirmadas[tarea.id] = true; });
-      const anterior = tareasUI.objetivos.findIndex(objetivo => objetivo.id === actualizado.id);
-      if (anterior >= 0 && tareasUI.objetivos[anterior] === vigente.objetivo) tareasUI.objetivos[anterior] = actualizado;
-      const marca = boton.querySelector<HTMLElement>('.marca');
-      if (porPuntero && fila.isConnected) {
-        await grupo(movimientoReducido()
-          ? [a(fila, { opacidad: 0 }, { dur: .12, fundirReducido: true })]
-          : [
-            fotogramas(boton, [1, .8, 1.12, 1].map(escala => ({ transform: `scale(${escala})` })), .48, 'resorte'),
-            ...(marca ? [desde(marca, { rotar: -20 }, { dur: .48, curva: 'resorte' })] : []),
-            fotogramas(fila, [{ opacity: 1 }, { opacity: .85, transform: 'scaleY(1)' }, { opacity: 0, transform: 'scaleY(.76)' }], .48),
-          ]).terminado;
-      }
-      aviso = 'Fase autorizada.';
-      void cargarTareas(true);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      const foco = fila.contains(document.activeElement);
-      const retirar = () => {
-        delete reservadas[tarea.id];
-        delete confirmadas[tarea.id];
-        fila.style.removeProperty('opacity');
-      };
-      if (confirmadas[tarea.id] && porPuntero && fila.isConnected) {
-        const vecinas = [...(cuerpo?.querySelectorAll<HTMLElement>('li[data-origen-tarea]') ?? [])].filter(el => el !== fila);
-        flip(vecinas, () => flushSync(retirar), { dur: .26, soloTrasladar: true });
-      } else retirar();
-      if (foco) {
-        await tick();
-        if (!fila.isConnected) (cuerpo?.querySelector<HTMLElement>('button[data-fila]') ?? cuerpo)?.focus();
-      }
-    }
+  function menuFila(evento: MouseEvent, tarea: TareaVisible, seccion: IdSeccionHoy, fase?: string, error?: string | null) {
+    void menuEntidad(evento, { tipo: 'fase', abrir: () => abrir(tarea, evento, seccion, fase), error: error ?? undefined });
   }
 </script>
 
 <div class="hoy vista-escritorio">
-  <BarraHerramientas titulo="Hoy" subtitulo={`${fecha} · ${actividad}`} recorrido="trabajando">
-    <button class="control-vista" onclick={() => navegacion.irSeccion('consumo')}>Ver consumo</button>
-    <button class="control-vista" disabled={actualizando || proyectos.cargando || tareasUI.cargando} onclick={actualizar}><Icono nombre="girando" />Actualizar</button>
-    <details class="popover-vista" use:plegable={{ popover: true }}>
-      <summary class="control-vista icono-vista" aria-label="Más opciones de Hoy" title="Más opciones"><Icono nombre="ordenar" /></summary>
-      <div class="contenido-popover-vista">
-        <button class="control-vista" data-cierra-popover onclick={() => navegacion.irSeccion('concentracion')}>Concentración</button>
-      </div>
-    </details>
-    <a class="enlace" href="#actividad" onclick={e => { e.preventDefault(); navegacion.irSeccion('actividad'); }}>Actividad</a>
-    <button class="control-vista primaria-vista" use:relleno onclick={nuevo}><EtiquetaRodante><Icono nombre="mas" />Nuevo proyecto</EtiquetaRodante></button>
-  </BarraHerramientas>
-  <div class="cuerpo-hoy" data-recorrido="bandeja" bind:this={cuerpo} tabindex="-1">
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if aviso}<p class="confirmacion" role="status">{aviso}</p>{/if}
-    {#if cargando}
-      <EstadoVacio tipo={proyectos.error ? 'error' : 'cargando'} titulo={proyectos.error?.mensaje ?? 'Cargando tareas…'}>
-        {#if proyectos.error}<button class="control-vista" onclick={() => void cargarProyectos()}>Reintentar</button>{/if}
-      </EstadoVacio>
-    {:else}
-      {#if tareasUI.error}
-        <p class="error" role="status">Tareas sin actualizar <button class="control-vista" onclick={() => void cargarTareas()}>Reintentar</button></p>
+  <div class="cuerpo-hoy" data-recorrido="bandeja" bind:this={cuerpo} tabindex="-1" use:navegarFilas>
+    <header class="encabezado">
+      <time class="fecha" datetime={dia.toISOString()}>{fechaHoy(dia)}</time>
+      {#if !cargando && !sinActualizar}
+        <p class="resumen">
+          <span class="solo-lectores">{resumen.map(({ valor, etiqueta }) => valor + ' ' + etiqueta).join(', ')}</span>
+          {#each resumen as { valor, etiqueta }, i (i)}
+            {#if i}<span class="separador" aria-hidden="true">·</span>{/if}
+            <span class:atencion={i === 0 && valor > 0} aria-hidden="true"><strong use:contar={{ valor, entrada: false, cambios: true }}></strong> {etiqueta}</span>
+          {/each}
+        </p>
       {/if}
-      {#if bitacora.cargando}
-        <p role="status">Consultando la bitácora de cierres…</p>
-      {:else if errorCierres}
-        <p class="error" role="status">No se pudieron consultar todos los cierres. <button class="control-vista" onclick={bitacora.actualizar}>Reintentar</button></p>
-      {:else if cierres.sinFecha}
-        <p role="status">{numeroCR.format(cierres.sinFecha)} {cierres.sinFecha === 1 ? 'tarea verificada sin fecha de cierre' : 'tareas verificadas sin fecha de cierre'}.</p>
-      {/if}
-      {#if resumen}
-        <div class="resumen-hoy">
-          <header class="estado-hoy">
-            <span class="sello-hoy"><Icono nombre={tareasUI.error ? 'reloj' : 'sol'} /></span>
-            <div>
-              <h3>{tareasUI.error ? 'Resumen de Hoy' : 'Todo al día'}</h3>
-              {#if !tareasUI.error}<p>No hay tareas que necesiten tu atención ni tareas en curso.</p>{/if}
-            </div>
-          </header>
-          <div class="tarjetas-hoy">
-            <Tarjeta titulo="Proyectos recientes">
-              {#if resumen.recientes.length}
-                <ul use:navegarFilas>
-                  {#each resumen.recientes as proyecto (proyecto.id)}
-                    <li>
-                      <button class="fila fila-resumen" data-fila data-proyecto-hoy={proyecto.id} onclick={evento => {
-                        abrirDesdeIcono(navegacion.nav, proyecto.id, evento, `[data-proyecto-hoy="${CSS.escape(proyecto.id)}"]`, navegacion.nav.seccion);
-                        navegacion.irProyecto(proyecto.id);
-                      }}>
-                        <span class="icono-fila"><Icono nombre="maletin" /></span>
-                        <span class="texto"><strong>{proyecto.nombre}</strong><small>{proyecto.estadoTexto}</small></span>
-                        <Icono nombre="sig" />
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {:else}
-                <p>Crea un proyecto para organizar tus tareas y consultar su avance aquí.</p>
-              {/if}
-            </Tarjeta>
-            <div class="tarjetas-detalle">
-              <Tarjeta titulo="Último cierre registrado">
-                {#if resumen.ultimoCierre}
-                  {@const { tarea, fecha } = resumen.ultimoCierre}
-                  <button class="fila fila-resumen" data-origen-tarea={tarea.id} onclick={e => abrir(tarea, e, 'terminadas-hoy', undefined, navegacion.nav.seccion)}>
-                    <span class="hecho"><Icono nombre="hecho" /></span>
-                    <span class="texto"><strong>{tarea.titulo}</strong><small>{tarea.proyecto.nombre}</small></span>
-                    <Icono nombre="sig" />
-                  </button>
-                  <time class="fecha-cierre" datetime={new Date(fecha).toISOString()}>{fechaCierre.format(fecha)}</time>
-                {:else if !bitacora.cargando && !errorCierres}
-                  <p>Las tareas verificadas con fecha de cierre aparecerán aquí.</p>
-                {:else}
-                  <p>{bitacora.cargando ? 'Consultando la bitácora…' : 'Cierres sin actualizar.'}</p>
-                {/if}
-              </Tarjeta>
-              {#if llamadas !== undefined}
-                <Tarjeta titulo="Consumo de hoy">
-                  <div class="uso-hoy"><strong>{numeroCR.format(llamadas)}</strong><span>{llamadas === 1 ? 'llamada registrada' : 'llamadas registradas'}</span></div>
-                </Tarjeta>
-              {/if}
-            </div>
-          </div>
+      <dl class="indicadores" aria-label="Actividad, consumo y cuota">
+        <div>
+          <dt><Icono nombre="agente" tamano={13} />Agentes</dt>
+          <dd>
+            <PuntoAgente estado={actividad ? 'Trabajando' : undefined} animar={false} />
+            {actividad === undefined ? 'Actividad sin dato' : textoAgentes(actividad)}
+            {#if atencion}<span class="atencion"> · {atencion} {atencion === 1 ? 'requiere' : 'requieren'} atención</span>{/if}
+          </dd>
         </div>
-      {/if}
-      {#if hayTareas || !resumen}
-        {#each grupos as grupo (grupo.id)}
-          <section id={grupo.id} class="grupo-hoy" class:atencion={grupo.id === 'hoy'} class:vacia={!grupo.cantidad}>
-            <h3><button class="encabezado" aria-controls={`filas-${grupo.id}`} aria-expanded={grupo.abierto}
-              aria-disabled={!grupo.cantidad} onclick={e => { if (grupo.cantidad) alternar(grupo.id, e); }}>
-              <span data-chevron aria-hidden="true"><Icono nombre="sig" /></span>{grupo.titulo}<small>{numeroCR.format(grupo.cantidad)}</small>
-            </button></h3>
-            <div id={`filas-${grupo.id}`} class="recorte-acordeon" inert={!grupo.abierto}
-              use:desplegarAcordeon={{ abierto: grupo.abierto, animar: () => porPuntero }}>
-              <div class="caja-acordeon">
-                <div>
-                  <ul use:navegarFilas>
-                    {#each grupo.filas as tarea (tarea.id)}
-                      {@const auditoria = faseConAuditoriaIncompleta(tarea.objetivo.tareas)}
-                      {@const fase = tarea.objetivo.tareas.findIndex(f => f.estado === 'en_curso')}
-                      {@const aprobarFase = grupo.id === 'hoy' ? faseParaAprobar(tarea) : undefined}
-                      {@const avance = avances.get(tarea.proyecto.id)}
-                      <li data-origen-tarea={tarea.id}>
-                        {#if grupo.id === 'terminadas-hoy'}
-                          <span class="hecho"><Icono nombre="hecho" /></span>
-                        {:else}
-                          <button class="casilla pulsar-fila" class:marcada={confirmadas[tarea.id]} aria-disabled={!!reservadas[tarea.id]}
-                            aria-label={aprobarFase ? `Autorizar fase ${aprobarFase.id} de ${tarea.titulo}` : `Abrir ${tarea.titulo}`}
-                            onclick={e => { if (!reservadas[tarea.id]) grupo.id === 'hoy' ? void aprobar(tarea, e) : abrir(tarea, e, grupo.id); }}>
-                            {#if confirmadas[tarea.id]}<span class="marca"><Icono nombre="check" /></span>{/if}
-                          </button>
-                        {/if}
-                        <button class="fila" data-fila onclick={e => abrir(tarea, e, grupo.id)}>
-                          <span class="texto">
-                            <strong>{tarea.titulo}</strong><small>{#if avance}<ProgresoProyecto {...avance} />{/if}{tarea.proyecto.nombre}</small>
-                            {#if auditoria}
-                              <small title={detalleAuditoria(auditoria.motivo)}>{tituloAuditoriaIncompleta(auditoria.motivo)}</small>
-                              {#if medidasAuditoria(auditoria.motivo)}<small>{medidasAuditoria(auditoria.motivo)}</small>{/if}
-                            {/if}
-                          </span>
-                          {#if grupo.id === 'en-curso' && fase >= 0}
-                            <span class="segmentos" role="img" aria-label={`Fase ${numeroCR.format(fase + 1)} de ${numeroCR.format(tarea.objetivo.tareas.length)}`}
-                              title={tarea.objetivo.tareas[fase]?.criterio}>
-                              {#each tarea.objetivo.tareas as paso, i (paso.id)}
-                                <i class:hecha={paso.estado === 'verificada'} class:actual={i === fase}><b use:progreso={{ valor: paso.estado === 'verificada' || i === fase ? 1 : 0, id: `${tarea.id}:${paso.id}`, valores: rellenos, entrada: false }}></b></i>
-                              {/each}
-                            </span>
-                          {/if}
-                          {#if grupo.id === 'terminadas-hoy'}
-                            <time datetime={new Date(bitacora.datos[tarea.id]).toISOString()}>{hora.format(bitacora.datos[tarea.id])}</time>
-                          {:else}<code title={tarea.id}>{tarea.id.slice(0,8)}</code>{/if}
-                        </button>
-                        {#if auditoria && grupo.id === 'hoy'}<ReauditarFase objetivo={tarea.id} fase={auditoria} compacto />{/if}
-                      </li>
-                    {/each}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </section>
-        {/each}
-      {/if}
+        <div>
+          <dt><Icono nombre="modelo" tamano={13} />Consumo de hoy</dt>
+          <dd title={consumo}>{consumo ?? 'Sin dato'}</dd>
+        </div>
+        <div>
+          <dt><Icono nombre="reloj" tamano={13} />Cuota más baja</dt>
+          {#if cuota}
+            <dd title={cuota.cuenta + ' · ' + cuota.ventana + ' · ' + cuota.reinicio}>
+              <span class="cuota" class:atencion={cuota.restante === 0}>
+                <span class="medidor" aria-hidden="true"><span style:width={cuota.restante + '%'}></span></span>
+                {cuota.proveedor} {cuota.restante.toLocaleString('es-CR')} %
+              </span>
+            </dd>
+          {:else}<dd>Cuota sin dato</dd>{/if}
+        </div>
+      </dl>
+    </header>
+
+    {#if sinActualizar}
+      <p class="aviso" role="status">La cola está sin actualizar. <button class="control-vista" disabled={actualizando} onclick={actualizar}>Reintentar</button></p>
+    {:else if cargando}<CargaEscritorio mensaje="Cargando tareas…" desde={inicioCarga} />{/if}
+
+    {#if !cargando}
+      <div class="grupos" use:entrarFilas={'cola'}>
+        <section aria-labelledby="titulo-decisiones">
+          <h3 id="titulo-decisiones">Esperan tu decisión</h3>
+          <ul class="bandeja decisiones">
+            {#each decisiones as { tarea, fase, fila, decision, auditoria } (tarea.id)}
+              <li data-origen-tarea={tarea.id} data-clave-hoy={claveFilaHoy(fila)}>
+                <span class="destello" data-destello-hoy aria-hidden="true"></span>
+                <button class="fila-escritorio" data-fila use:superficieHover onclick={e => abrir(tarea, e, 'hoy', fase?.id)}
+                  oncontextmenu={e => menuFila(e, tarea, 'hoy', fase?.id, fase?.motivo)}>
+                  <span class="sello atencion"><Icono nombre="alerta" tamano={15} /></span>
+                  <span class="identidad">
+                    <strong>{tarea.titulo}</strong>
+                    <small>{tarea.proyecto.nombre} · {textoHumano(fase?.motivo).mensaje || decision?.motivo || resumenTarea(tarea.objetivo, tarea.estado)}</small>
+                  </span>
+                </button>
+                <button class="control-vista accion" onclick={e => abrir(tarea, e, 'hoy', fase?.id)}>
+                  {auditoria ? 'Revisar auditoría' : faseParaAprobar(tarea) ? 'Revisar y aprobar' : 'Revisar fase'}
+                </button>
+              </li>
+            {:else}
+              <li class="grupo-vacio"><Icono nombre="check" tamano={15} />{sinActualizar ? 'Decisiones sin dato.' : 'Ninguna fase espera tu decisión.'}</li>
+            {/each}
+          </ul>
+        </section>
+
+        <section id="en-curso" aria-labelledby="titulo-en-curso">
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (Destino programático del comando de navegación.) -->
+          <h3 id="titulo-en-curso" tabindex="-1">En marcha</h3>
+          <ul class="bandeja">
+            {#each corridas as { tarea, indice, fase, fila } (tarea.id)}
+              {@const lectura = !sinActualizar && fase?.mision ? agentes.porMision.get(fase.mision) : undefined}
+              {@const activos = [...(lectura?.values() ?? [])]}
+              {@const hito = fase?.mision ? agentes.hitos.get(fase.mision) : undefined}
+              <li data-origen-tarea={tarea.id} data-clave-hoy={claveFilaHoy(fila)}>
+                <button class="fila-escritorio" data-fila use:superficieHover onclick={e => abrir(tarea, e, 'en-curso', fase?.id)}
+                  oncontextmenu={e => menuFila(e, tarea, 'en-curso', fase?.id)}>
+                  <span class="sello"><PuntoAgente estado={activos.length ? 'Trabajando' : undefined} /></span>
+                  <span class="identidad">
+                    <strong>{tarea.titulo}</strong>
+                    <small>{tarea.proyecto.nombre} · {fase ? `Fase ${indice + 1}` : 'Fase sin dato'}{fase?.rama_fase ? ` · ${fase.rama_fase}` : ''}</small>
+                    <small>{activos.map(a => a.nombre).join(', ') || (lectura ? 'Sin agentes activos' : 'Actividad de agentes sin confirmar')} · {fase && modeloDeFase(fase, activos[0]) || 'Modelo sin dato'}</small>
+                    <small>{hito?.inicio != null && hito.ultimoEn != null && hito.ultimoEn > hito.inicio ? `${duracionLegible(hito.ultimoEn - hito.inicio)} hasta el último hito` : hito?.inicio ? `Inicio ${fechaCierre.format(hito.inicio)}` : 'Tiempo sin registrar'} · {hito?.ultimo ?? 'Sin hitos registrados'}</small>
+                  </span>
+                </button>
+              </li>
+            {:else}
+              <li class="grupo-vacio"><Icono nombre="onda" tamano={15} />{sinActualizar ? 'Actividad sin dato.' : 'No hay fases en marcha.'}</li>
+            {/each}
+          </ul>
+        </section>
+
+        <section id="terminadas-hoy" aria-labelledby="titulo-verificadas">
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (Destino programático del comando de navegación.) -->
+          <h3 id="titulo-verificadas" tabindex="-1">Verificadas hace poco</h3>
+          {#if bitacora.fallos.length}<p class="aviso" role="status">Algunos cierres están sin actualizar. <button class="control-vista" onclick={bitacora.actualizar}>Reintentar</button></p>{/if}
+          <ul class="bandeja">
+            {#each cierres as { tarea, fase, indice, fecha, fila } (claveFilaHoy(fila))}
+              <li class="verificada" data-origen-tarea={tarea.id} data-clave-hoy={claveFilaHoy(fila)}>
+                <span class="destello" data-destello-hoy aria-hidden="true"></span>
+                <button class="fila-escritorio" data-fila use:superficieHover onclick={e => abrir(tarea, e, 'terminadas-hoy', fase.id)}
+                  oncontextmenu={e => menuFila(e, tarea, 'terminadas-hoy', fase.id)}>
+                  <span class="sello"><Icono nombre="check" tamano={15} /></span>
+                  <span class="identidad">
+                    <strong>{fase.plan_fase?.titulo || `Fase ${indice + 1} · ${tarea.titulo}`}</strong>
+                    <small>{tarea.proyecto.nombre} · <time datetime={new Date(fecha).toISOString()} title={fechaCierre.format(fecha)}>{fechaRelativa(fecha, ahora)}</time></small>
+                  </span>
+                </button>
+              </li>
+            {:else}
+              <li class="grupo-vacio">
+                <Icono nombre="reloj" tamano={15} />
+                {#if bitacora.cargando}Consultando la bitácora…
+                {:else if ultima}<span>Última verificación: {ultima.tarea.proyecto.nombre}, <time datetime={new Date(ultima.fecha).toISOString()} title={fechaCierre.format(ultima.fecha)}>{fechaRelativa(ultima.fecha, ahora)}</time></span>
+                {:else if bitacora.fallos.length || sinActualizar}Verificaciones sin actualizar.
+                {:else}No hay verificaciones fechadas en los últimos siete días.{/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      </div>
     {/if}
   </div>
 </div>
 
 <style>
-  .hoy { display:flex; flex-direction:column; height:100%; }
-  .cuerpo-hoy { flex:1; min-height:0; overflow:auto; padding:28px clamp(14px, 4cqw, 30px) 16px; display:flex; flex-direction:column; }
-  p { margin:7px 0; color:var(--txt2); font-size:var(--f-base); }
-  h3 { margin:0; }
-  .encabezado { color:var(--txt2); display:flex; align-items:center; gap:6px; width:max-content; min-height:32px; padding:0 4px; font-size:var(--f-base); font-weight:600; }
-  .encabezado:not([aria-disabled='true']):hover,.enlace:hover { color:var(--txt); }
-  .encabezado [data-chevron] { display:grid; place-items:center; }
-  .encabezado [data-chevron] :global(.ic) { width:12px; height:12px; }
-  .encabezado small { font:var(--f-etiqueta) var(--mono); }
-  .atencion .encabezado { color:var(--atn); }
-  .vacia .encabezado { color:var(--txt3); cursor:default; }
-  .enlace { display:inline-flex; align-items:center; min-height:32px; padding:0 6px; color:var(--txt2); font-size:var(--f-sec); text-decoration:none; }
-  .hecho { display:grid; place-items:center; flex:none; width:30px; color:var(--ok); }
-  .grupo-hoy + .grupo-hoy { margin-block-start:12px; }
-  ul { margin:0; padding:0; list-style:none; }
-  li { contain:layout paint; display:flex; align-items:center; gap:4px; min-width:0; border-radius:8px; border-bottom:1px solid var(--linea); }
-  li:hover { background:var(--hover); }
-  .casilla { display:grid; place-items:center; flex:none; width:30px; height:32px; border-radius:8px; position:relative; }
-  .casilla::before { content:''; width:15px; height:15px; border:1px solid var(--txt3); border-radius:50%; grid-area:1/1; }
-  .atencion .casilla::before { border-color:var(--atn); }
-  .casilla.marcada::before { background:var(--pri); border-color:var(--pri); }
-  .marca { grid-area:1/1; display:grid; place-items:center; color:var(--sobre-pri); }
-  .marca :global(.ic) { width:12px; height:12px; }
-  .fila { display:flex; align-items:center; gap:10px; flex:1; min-width:0; min-height:36px; text-align:start; padding:2px 8px 2px 0; border-radius:8px; }
-  .texto { display:grid; flex:1; min-width:0; }
-  .texto strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:var(--f-base); font-weight:600; }
-  .texto small { display:flex; align-items:center; gap:5px; color:var(--txt2); overflow:hidden; white-space:nowrap; font-size:var(--f-sec); }
-  .texto small :global(.pastel) { width:10px; height:10px; }
-  .segmentos { display:flex; gap:2px; width:clamp(24px, 10cqw, 72px); min-width:0; }
-  .segmentos i { flex:1; min-width:0; height:3px; border-radius:2px; background:var(--panel-2); overflow:hidden; }
-  .segmentos b { display:block; height:100%; transform-origin:left; background:var(--progreso-tinta); }
-  .segmentos .actual b { opacity:.65; }
-  code,time { color:var(--txt3); font:var(--f-etiqueta) var(--mono); }
-  .resumen-hoy { display:grid; gap:14px; margin-bottom:14px; }
-  .estado-hoy { display:flex; align-items:center; gap:14px; padding:16px; border:1px solid var(--linea); border-radius:12px; background:linear-gradient(110deg, color-mix(in srgb, var(--boton-pri) 10%, var(--panel)), var(--panel) 70%); }
-  .estado-hoy h3 { font-size:1.25rem; }
-  .resumen-hoy p { margin:4px 0 0; line-height:1.45; }
-  .sello-hoy { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:10px; color:var(--boton-pri); background:var(--panel); border:1px solid var(--linea); }
-  .tarjetas-hoy { display:grid; grid-template-columns:1.3fr 1fr; gap:12px; align-items:start; }
-  .tarjetas-detalle { display:grid; gap:12px; min-width:0; }
-  .fila-resumen { width:100%; min-height:36px; padding:4px 6px; }
-  .fila-resumen:hover { background:var(--hover); }
-  .fila-resumen .hecho,.icono-fila { width:22px; flex:none; display:grid; place-items:center; }
-  .icono-fila { color:var(--txt2); }
-  .fecha-cierre { padding-inline:6px; }
-  .uso-hoy { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; color:var(--txt2); }
-  .uso-hoy strong { color:var(--txt); font-size:1.25rem; font-variant-numeric:tabular-nums; }
-  @container ventana (max-width: 580px) { .tarjetas-hoy { grid-template-columns:minmax(0,1fr); } }
-  .error { color:var(--rojo); }
-  .confirmacion { color:var(--ok); }
+  .hoy { height:100%; display:flex; flex-direction:column; }
+  .cuerpo-hoy { flex:1; min-height:0; overflow:auto; padding:20px clamp(14px, 2.5vw, 28px) 24px; }
+  .encabezado, .grupos, .cuerpo-hoy > .aviso { max-width:960px; margin-inline:auto; }
+  .encabezado { padding-bottom:16px; border-bottom:1px solid var(--linea); }
+  .fecha { color:var(--txt2); font-size:13px; font-weight:600; }
+  .resumen { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 9px; margin:5px 0 13px; color:var(--txt2); font-size:13px; }
+  .resumen strong { color:var(--txt); font-size:25px; font-weight:650; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+  .resumen .atencion strong { color:var(--atn); }
+  .separador { color:var(--txt3); }
+  .indicadores {
+    display:flex; flex-wrap:wrap; gap:9px 16px; margin:6px 0 0; padding:8px 10px;
+    border:1px solid var(--linea); border-radius:var(--r-control); background:var(--campo);
+    box-shadow:inset 0 1px var(--panel);
+    font-size:11px; font-variant-numeric:tabular-nums;
+  }
+  .indicadores > div { flex:1 1 auto; min-width:0; max-width:100%; }
+  .indicadores dt, .indicadores dd, .cuota { display:flex; align-items:center; gap:5px; }
+  .indicadores dt { color:var(--txt3); font-weight:600; }
+  .indicadores dd { display:block; margin:3px 0 0; color:var(--txt2); overflow-wrap:anywhere; }
+  .medidor { display:inline-flex; width:34px; height:4px; border-radius:4px; overflow:hidden; background:var(--linea2); }
+  .medidor > span { background:var(--ok); }
+  .atencion { color:var(--atn); }
+  .grupos { display:grid; gap:16px; margin-top:16px; }
+  h3 { margin:0 0 7px; font-size:15px; font-weight:650; scroll-margin-top:8px; }
+  .bandeja { margin:0; padding:0; list-style:none; border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--campo); }
+  .decisiones { background:var(--panel); }
+  li { display:flex; align-items:center; position:relative; isolation:isolate; min-height:38px; }
+  li:first-child { border-start-start-radius:var(--r-panel); border-start-end-radius:var(--r-panel); }
+  li:last-child { border-end-start-radius:var(--r-panel); border-end-end-radius:var(--r-panel); }
+  li + li { border-top:1px solid var(--linea); }
+  li:has(button:focus-visible, button:active) { background:var(--sel); }
+  .fila-escritorio {
+    display:flex; align-items:center; gap:9px; flex:1; min-width:0; height:auto; text-align:start;
+    position:relative; isolation:isolate; border-radius:inherit; padding:8px 10px;
+  }
+  .fila-escritorio:focus-visible { outline-offset:-2px; }
+  .identidad { display:grid; gap:2px; flex:1; min-width:0; }
+  .identidad strong, .identidad small { overflow-wrap:anywhere; white-space:normal; }
+  .identidad strong { font-size:13px; font-weight:620; }
+  .identidad small, .grupo-vacio, .aviso { font-size:12px; color:var(--txt2); }
+  .identidad small { font-variant-numeric:tabular-nums; }
+  .sello { flex:none; display:grid; place-items:center; width:27px; height:27px; border-radius:var(--r-control); background:var(--panel); color:var(--txt3); }
+  .sello.atencion { background:var(--atnf); color:var(--atn); }
+  .verificada .sello { color:var(--ok); }
+  .decisiones .accion { margin-inline:0 8px; flex:none; }
+  .grupo-vacio { gap:8px; padding:5px 9px; color:var(--txt3); }
+  .grupo-vacio :global(svg) { flex:none; }
+  .destello { position:absolute; inset:0; border-radius:inherit; z-index:-1; opacity:0; background:var(--atnf); pointer-events:none; }
+  .verificada .destello { background:color-mix(in srgb, var(--ok) 18%, var(--panel)); }
+  .aviso { margin-block:6px; }
+  @media (max-width:750px) {
+    .decisiones .accion { max-width:42%; white-space:normal; height:auto; min-height:28px; }
+  }
 </style>

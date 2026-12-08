@@ -29,11 +29,22 @@ export interface PasoActividadRust {
   cuerpo?: string | null;
   comando?: string | null;
   codigo_salida?: number | null;
+  agente?: string | null;
+  rol?: string | null;
+}
+
+export interface PasoVivoCorrida {
+  tipo: string;
+  inicio_ms: number;
+  agente: string | null;
+  rol: string | null;
 }
 
 export interface RespuestaActividadCorrida {
   pasos: PasoActividadRust[];
   total: number;
+  paso_vivo?: PasoVivoCorrida | null;
+  ultimo_evento_ms?: number | null;
   huella_sistema?: { escrituras_bloqueadas: number; no_disponible: boolean };
 }
 

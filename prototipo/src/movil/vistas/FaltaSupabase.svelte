@@ -5,7 +5,7 @@
 
 <section class="movil-card falta" role="alert">
   <div class="falta-top">
-    <span class="logo-f" aria-hidden="true"><Logo /></span>
+    <span class="logo-f"><Logo /></span>
     <div>
       <span class="mono">Configuración pendiente</span>
       <h1 class="movil-h1">Falta configurar Supabase</h1>

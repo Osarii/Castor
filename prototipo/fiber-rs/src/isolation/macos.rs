@@ -38,6 +38,11 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         if let super::ModoAislamiento::VistaLocal(puerto) = solicitud.modo {
             lineas.push(format!("(allow network-bind network-inbound (local ip \"127.0.0.1:{puerto}\"))"));
         }
+        // Sockets Unix dentro del TMPDIR del proceso (IPC local, p. ej. la instancia única de Chromium): no son red.
+        let tmp = tmp_solicitud(solicitud);
+        let t = escapar_sb(&tmp.to_string_lossy());
+        lineas.push(format!("(allow network-bind network-inbound (local unix-socket (subpath \"{t}\")))"));
+        lineas.push(format!("(allow network-outbound (remote unix-socket (subpath \"{t}\")))"));
     }
 
     if !solicitud.permitir_llavero_agy {
@@ -49,6 +54,10 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push(format!("(deny file-read* file-write* (subpath \"{}\"))", escapar_sb(&ruta.to_string_lossy())));
     }
     lineas.join("\n")
+}
+
+fn tmp_solicitud(solicitud: &SolicitudAislada) -> std::path::PathBuf {
+    solicitud.env.iter().find(|(k, _)| k == "TMPDIR").map(|(_, v)| v.into()).unwrap_or_else(std::env::temp_dir)
 }
 
 const OUTPUT_LIMIT: usize = 8_000_000;
@@ -168,6 +177,11 @@ impl AislamientoMacOs {
         }
         cmd.env("LANG", std::env::var_os("LANG").unwrap_or_else(|| "en_US.UTF-8".into()))
             .env("TERM", "dumb").env("NO_COLOR", "1");
+        if let Some(nav) = super::navegador_permitido(solicitud) {
+            for (k, v) in super::navegador::variables(nav) { cmd.env(k, v); }
+            // Chromium en macOS ignora TMPDIR (usa la temporal del sistema); así queda en la carpeta permitida.
+            if nav.chromium { cmd.env("MAC_CHROMIUM_TMPDIR", tmp_solicitud(solicitud)); }
+        }
         for (k, v) in &solicitud.env { cmd.env(k, v); }
         let mut child = cmd.spawn().map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar {}: {e}", solicitud.programa))?;
         let pgid = child.id() as i32;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { getContext, type Snippet } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import { aparecer, menu } from '$lib/ui/movimiento';
@@ -9,7 +9,9 @@
     titulo?: string; descripcion?: string; controles?: Snippet; principal?: Snippet; secundarias?: Snippet;
     tarjetaEstado?: Snippet; metricas?: Snippet; children?: Snippet; ocupado?: boolean; expandir?: boolean; llenar?: boolean; soloBarra?: boolean; cabeceraLocal?: boolean;
   } = $props();
+  const animarEntrada = getContext<() => boolean>('quimera:movimiento-de-entrada');
   function entrar(nodo: HTMLElement, retraso: number) {
+    if (animarEntrada && !animarEntrada()) return;
     if (document.activeElement !== document.body && document.activeElement?.matches(':focus-visible')) return;
     return aparecer(nodo, movimientoReducido()
       ? { vars: { opacidad: 0 }, dur: .12, fundirReducido: true }

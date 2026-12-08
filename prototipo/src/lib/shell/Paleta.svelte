@@ -2,13 +2,16 @@
   import { alternarMovimiento, desde } from '$lib/ui/movimiento';
   import Portal from '$lib/ui/Portal.svelte';
   import { buscarEnNavegador } from './estadoInternet.svelte';
+  import { comandosEscritorio } from './armazonModelo';
+  import { enEscritorio, esMac, leerLocal, interfaz } from './escritorio.svelte';
+  import { authFde } from '$lib/estado/authEscritorio.svelte';
+  import { leerConversaciones, tituloConversacion } from '$lib/modulos/asistente/conversacionModelo';
+  let { ejecutar, registro, habilitadas }: { habilitadas: string[]; ejecutar: (id: string) => void; registro: { id: string; nombre: string; estado: string }[] } = $props();
   import { tick } from 'svelte';
-  import { chats, tareasUI, tareasVisibles, proyectos, irSeccion, irProyecto, irTarea, abrirPestanaTarea, cerrarPestanaTarea, cambiarTema, tema, nav, cerrarMenuMovil, historial, retroceder, avanzar } from '$lib/estado';
+  import { chats, tareasUI, tareasVisibles, proyectos, irSeccion, irProyecto, irTarea, abrirPestanaTarea, cerrarPestanaTarea, cambiarTema, tema, nav, cerrarMenuMovil, historial, avanzar } from '$lib/estado';
   import { siguienteQueNecesita, resumenTarea } from '$lib/estado/tareasModelo';
-  import ModalCrearProyecto from '$lib/layout/ModalCrearProyecto.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import IconoEstado from './IconoEstado.svelte';
-  import { iniciarRecorrido } from './estadoRecorrido.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
@@ -21,15 +24,33 @@
   import { proyectosConCarpeta } from '$lib/modulos/terminal/terminalVistaModelo';
   import { borradorBot } from '$lib/modulos/asistente/borradorBot.svelte';
 
+  let resultadosSkill = $state.raw<{ id: string; nombre: string }[]>([]);
+  $effect(() => {
+    const texto = consulta.trim();
+    resultadosSkill = [];
+    if (!enEscritorio || !tareasUI.buscarAbierto || texto.length < 2) return;
+    let vigente = true;
+    const buscar = setTimeout(async () => {
+      try {
+        const { servicioCatalogo } = await import('$lib/modulos/skills/catalogoServicio');
+        if (!vigente) return;
+        const resultado = await servicioCatalogo().consultarCatalogo({ texto, tipo: 'skills', limite: 12 });
+        if (vigente) resultadosSkill = resultado.items.map(item => ({ id: item.id, nombre: item.name }));
+      } catch { /* La búsqueda de secciones y objetos locales sigue disponible. */ }
+    }, 180);
+    return () => { vigente = false; clearTimeout(buscar); };
+  });
+
   type Opcion = { id: string; grupo: 'Internet' | 'Secciones' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; alias?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: (evento: MouseEvent | KeyboardEvent) => void };
   const tipos = { Internet: 'Internet', Secciones: 'Sección', Tareas: 'Tarea', Proyectos: 'Proyecto', Comandos: 'Comando' };
 
   let consulta = $state(''), sel = $state(0), campo = $state<HTMLInputElement>(), lista = $state<HTMLElement>();
   let origen: HTMLElement | null = null;
   const conPuntero = () => tareasUI.origenPaleta !== null;
-  const efectoPaleta = { vars: { y: -8, escala: .97, opacidad: 0 }, dur: .26, durSalida: .16, habilitado: conPuntero };
+  const efectoPaleta = { vars: { y: -4, escala: .97, opacidad: 0 }, dur: .16, durSalida: .12, durReducida: .06,
+    pivote: () => tareasUI.origenPaleta ?? undefined, habilitado: conPuntero };
   const veloPaleta = { vars: { opacidad: 0 }, dur: .26, durSalida: .16, habilitado: conPuntero };
-  let modalTarea = $state(false), modalProyecto = $state(false), modalApp = $state(false);
+  let modalTarea = $state(false), modalApp = $state(false);
   const proyectoActivo = $derived(proyectosConCarpeta(proyectos.lista, chats.contextos).find(item => item.proyecto.id === nav.proyecto));
   let entranFilas = false;
 
@@ -60,19 +81,14 @@
 
   const norm = (valor: string) => valor.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-CR');
   const comandos = $derived<Opcion[]>([
-    ...(historial.atras ? [{ id: 'c-atras', grupo: 'Comandos' as const, titulo: 'Atrás en el historial', icono: 'atras' as const, accion: retroceder }] : []),
     ...(historial.adelante ? [{ id: 'c-adelante', grupo: 'Comandos' as const, titulo: 'Adelante en el historial', icono: 'sig' as const, accion: avanzar }] : []),
     ...(nav.tarea ? [{ id: 'c-cerrar-tarea', grupo: 'Comandos' as const, titulo: 'Cerrar tarea actual', icono: 'cerrar' as const, accion: cerrarTarea }] : []),
     { id: 'c-nueva-app', grupo: 'Comandos', titulo: 'Nueva app de escritorio', icono: 'ventanas', accion: () => modalApp = true },
     ...(proyectoActivo && terminalesUI.solicitudes.length < MAX_TERMINALES ? [{ id: 'c-terminal-activa', grupo: 'Comandos' as const, titulo: 'Abrir terminal en el proyecto activo',
       detalle: proyectoActivo.proyecto.nombre, icono: 'codigo' as const, accion: terminalActiva }] : []),
     { id: 'c-navegador', grupo: 'Comandos', titulo: 'Buscar en navegador', icono: 'globo', accion: () => buscarEnNavegador() },
-    { id: 'c-tarea', grupo: 'Comandos', titulo: 'Nueva tarea', icono: 'mas', tecla: '⌘N', accion: () => (modalTarea = true) },
-    { id: 'c-proyecto', grupo: 'Comandos', titulo: 'Nuevo proyecto', icono: 'maletin', accion: () => (modalProyecto = true) },
-    { id: 'c-siguiente', grupo: 'Comandos', titulo: 'Ir a la siguiente que me necesita', icono: 'campana', tecla: '⌘⇧J', accion: () => { const t = siguienteQueNecesita(tareas, nav.tarea); if (t) abrirTarea(t.id, t.proyecto.id); } },
-    { id: 'c-trabajo', grupo: 'Comandos', titulo: 'Ir a Trabajo', icono: 'maletin', accion: () => irSeccion('proyectos') },
+    { id: 'c-tarea', grupo: 'Comandos', titulo: 'Nueva tarea', icono: 'mas', accion: () => (modalTarea = true) },
     { id: 'c-actividad', grupo: 'Comandos', titulo: 'Ver actividad y decisiones pendientes', icono: 'campana', tecla: '⌘⇧A', accion: () => irSeccion('actividad') },
-    { id: 'c-recorrido', grupo: 'Comandos', titulo: 'Ver el recorrido de la app', icono: 'play', accion: () => iniciarRecorrido() },
     { id: 'c-tema', grupo: 'Comandos', titulo: tema.actual === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro', icono: tema.actual === 'dark' ? 'sol' : 'luna', accion: () => cambiarTema() },
   ]);
   const opciones = $derived.by<Opcion[]>(() => {
@@ -81,8 +97,8 @@
     const q = norm(busqueda);
     const v = gruposNavegacion.flatMap((grupo): Opcion[] => [
       { id: `g-${grupo.id}`, grupo: 'Secciones', titulo: grupo.titulo, icono: grupo.icono,
-        accion: () => irSeccion(grupo.id === 'hoy' ? 'hoy' : pestanaRecordada(grupo.id, preferenciasNavegacion.pestanas)) },
-      ...opcionesGuardables(grupo).map((p): Opcion => ({
+        accion: () => irSeccion(grupo.id === 'hoy' || grupo.id === 'bot-quimera' ? grupo.id : grupo.id === 'proyectos' ? 'lista-proyectos' : pestanaRecordada(grupo.id, preferenciasNavegacion.pestanas)) },
+      ...opcionesGuardables(grupo).filter(p => p.id !== 'coordinar').map((p): Opcion => ({
         id: `s-${p.id}`, grupo: 'Secciones', titulo: p.titulo, detalle: grupo.titulo, icono: grupo.icono,
         alias: 'alias' in p ? p.alias : undefined, accion: () => irSeccion(p.id),
       })),
@@ -95,11 +111,34 @@
     });
     const t: Opcion[] = [...recientes, ...porId.values()].map(x => ({ id: `t-${x.id}`, grupo: 'Tareas', titulo: x.titulo, detalle: `${x.proyecto.nombre} · ${resumenTarea(x.objetivo, x.estado)}`, estado: x.estado, accion: () => abrirTarea(x.id, x.proyecto.id) }));
     const p: Opcion[] = proyectos.lista.map((x) => ({ id: `p-${x.id}`, grupo: 'Proyectos', titulo: x.nombre, icono: 'maletin', accion: () => irProyecto(x.id) }));
-    const todas = [...v, ...t, ...p, ...comandos];
-    if (!q) return [...v, ...t.slice(0, 6), ...p.slice(0, 6), ...comandos];
+    const registroComandos: Opcion[] = comandosEscritorio.filter(c => {
+      if (c.id === 'agregar-proyecto') return enEscritorio;
+      if (c.menu === 'Fase') return habilitadas.includes(c.id);
+      if (c.id === 'atras') return historial.atras;
+      if (c.id === 'siguiente') return !!siguienteQueNecesita(tareas, nav.tarea);
+      return !['buscar', 'buscar-vista'].includes(c.id);
+    }).map(c => ({
+      id: `escritorio-${c.id}`, grupo: 'Comandos', titulo: c.nombre,
+      tecla: c.atajo ? c.atajo.replace('CmdOrCtrl+', esMac ? '⌘' : 'Ctrl+').replace('⌘Shift+', '⌘⇧').replace('Enter', '↩') : undefined,
+      accion: () => ejecutar(c.id),
+    }));
+    let chatsGuardados: ReturnType<typeof leerConversaciones> = [];
+    try { chatsGuardados = leerConversaciones(leerLocal(`quimera-bot-historial-v1:${authFde.usuario?.id ?? 'local'}`) ?? '[]'); } catch {}
+    const objetos: Opcion[] = [
+      ...registro.map(a => ({ id: `agente-${a.id}`, titulo: a.nombre, detalle: a.estado, grupo: 'Secciones' as const,
+        accion: () => ejecutar(`agente:${a.id}`) })),
+      ...chatsGuardados.map(c => ({ id: `conversacion-${c.id}`, titulo: tituloConversacion(c), grupo: 'Secciones' as const,
+        accion: () => { interfaz.conversacion = c.id; irSeccion('bot-quimera'); } })),
+    ];
+    const todas = [...registroComandos, ...v, ...objetos, ...t, ...p, ...comandos];
+    if (!q) return [...registroComandos, ...v, ...objetos, ...t.slice(0, 6), ...p.slice(0, 6), ...comandos];
     const preguntar: Opcion = { id: 'c-preguntar', grupo: 'Comandos', titulo: 'Preguntarle a Quimera…', detalle: busqueda, icono: 'chat',
       accion: () => { borradorBot.texto = busqueda.slice(0, 1000); irSeccion('bot-quimera'); } };
-    return [...todas.filter(o => norm(`${o.titulo} ${o.detalle ?? ''} ${o.alias ?? ''}`).includes(q)), preguntar, { id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'globo', accion:() => buscarEnNavegador(busqueda) }];
+    const skills: Opcion[] = resultadosSkill.map(skill => ({
+      id: `skill-${skill.id}`, titulo: skill.nombre, detalle: 'Catálogo de Skills', grupo: 'Secciones', icono: 'herramienta',
+      accion: () => { interfaz.skill = skill; irSeccion('skills'); },
+    }));
+    return [...todas.filter(o => norm(`${o.titulo} ${o.detalle ?? ''} ${o.alias ?? ''}`).includes(q)), ...skills, preguntar, { id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'globo', accion:() => buscarEnNavegador(busqueda) }];
   });
 
   function elegir(o: Opcion | undefined, evento: MouseEvent | KeyboardEvent) {
@@ -122,18 +161,17 @@
   }
   function teclasGlobales(e: KeyboardEvent) {
     if (e.defaultPrevented || e.repeat || document.querySelector('[aria-modal="true"]') && !tareasUI.buscarAbierto) return;
-    const mod = e.metaKey || e.ctrlKey;
+    if ((e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable="true"]')) return;
+    const mod = esMac ? e.metaKey : e.ctrlKey;
     if (mod && e.altKey && !e.shiftKey && e.code === 'KeyP') { e.preventDefault(); irSeccion('bot-quimera'); return; }
     if (!mod || e.altKey) return;
     const k = e.key.toLowerCase();
-    if ((k === 'k' || k === 'j') && !e.shiftKey) { e.preventDefault(); tareasUI.origenPaleta = null; tareasUI.buscarAbierto ? cerrar() : (tareasUI.buscarAbierto = true); }
-    else if (k === 'n' && !e.shiftKey && proyectos.lista.length) { e.preventDefault(); modalTarea = true; }
+    if (k === 'j' && !e.shiftKey) { e.preventDefault(); tareasUI.origenPaleta = null; tareasUI.buscarAbierto ? cerrar() : (tareasUI.buscarAbierto = true); }
     else if (e.shiftKey && k === 'j') {
       const tarea = siguienteQueNecesita(tareas, nav.tarea);
       if (tarea) { e.preventDefault(); abrirTarea(tarea.id, tarea.proyecto.id); }
     }
     else if (e.shiftKey && k === 'a') { e.preventDefault(); irSeccion('actividad'); }
-    else if (e.shiftKey && k === 'n') { e.preventDefault(); irSeccion('notas'); }
   }
   $effect.pre(() => {
     if (!tareasUI.buscarAbierto) return;
@@ -173,11 +211,10 @@
 {/if}
 
 {#if modalApp}<NuevaTarea abierto appEscritorio alCerrar={() => modalApp = false} />{/if}
-<ModalCrearProyecto abierto={modalProyecto} alCerrar={() => (modalProyecto = false)} />
 <NuevaTarea abierto={modalTarea} proyectoInicial={nav.proyecto ?? ''} alCerrar={() => (modalTarea = false)} />
 
 <style>
-  .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: min(12vh, 96px) 16px 16px; background: #060a11a0; }
+  .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: min(12vh, 96px) 16px 16px; background: var(--velo-escritorio); }
   .paleta { width: min(620px, 100%); max-height: 64vh; display: flex; flex-direction: column; overflow: hidden; border-radius:12px; background:var(--panel); border:1px solid var(--linea2); box-shadow:var(--shadow-raised); }
   .q { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--linea); color: var(--txt3); }
   .q:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus-line); }

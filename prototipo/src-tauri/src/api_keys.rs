@@ -130,9 +130,32 @@ pub async fn agentes_registro() -> Result<Vec<fiber_rs::registro_agentes::Estado
         .await.map_err(|_| "No se pudo consultar el registro de agentes".into())
 }
 
+#[derive(Serialize)]
+pub struct InstalacionAgente {
+    ruta: std::path::PathBuf,
+    version: Option<String>,
+}
+
+#[tauri::command]
+pub async fn agente_instalacion(id: String) -> Result<Option<InstalacionAgente>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use fiber_rs::objetivo_proveedores as cli;
+        let ruta = if id == "personalizado" {
+            fiber_rs::agente_personalizado::leer().ok().flatten().map(|perfil| perfil.ejecutable)
+                .filter(|ruta| cli::es_archivo_ejecutable(ruta))
+        } else {
+            cli::resolver_binario(&id, None)
+        }?;
+        let version = if id == "personalizado" { None } else { cli::version_cli(&ruta) };
+        Some(InstalacionAgente { ruta, version })
+    }).await.map_err(|_| "No se pudo consultar la instalación.".into())
+}
+
 #[tauri::command]
 pub async fn api_keys_listar() -> Result<Vec<Fila>, String> {
-    PROVEEDORES.into_iter().filter_map(|p| Llavero.leer(p).map(|s| s.map(|s| s.fila(p))).transpose()).collect()
+    tauri::async_runtime::spawn_blocking(|| {
+        PROVEEDORES.into_iter().filter_map(|p| Llavero.leer(p).map(|s| s.map(|s| s.fila(p))).transpose()).collect()
+    }).await.map_err(|_| "No se pudo consultar el llavero")?
 }
 
 #[derive(Serialize)]

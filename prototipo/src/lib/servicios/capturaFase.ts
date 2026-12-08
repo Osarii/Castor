@@ -22,7 +22,7 @@ export function transicionesCaptura(anterior: ObjetivoPersistente | null, actual
     }
   }
   return actual.tareas.flatMap((tarea): TransicionCaptura[] => {
-    if (tarea.estado === 'parcial') return [];
+    if (tarea.estado === 'parcial' || tarea.plan_fase) return [];
     const viejo = anterior.tareas.find((t) => t.id === tarea.id);
     const runId = tarea.estado === 'verificada'
       ? reintentoVerificado.get(tarea.id)

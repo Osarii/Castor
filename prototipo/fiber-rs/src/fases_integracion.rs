@@ -102,6 +102,7 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
         })?;
     }
 
+    crate::live_projects::importacion::comprobar_rama(repo)?;
     let mensaje = format!("Integra la fase {tid} ({rama})");
     let fusion = git_seguro(repo, &["-c", "user.name=Quimera Fiber", "-c", "user.email=fiber@local.invalid",
         "merge", "--no-ff", "-m", &mensaje, &rama]);

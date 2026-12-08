@@ -13,7 +13,7 @@
   const entrada = $derived(enfocada ?? (filas.some(f => f.id === activa) ? activa : filas[0]?.id));
 </script>
 
-<div class="pestanas-seccion" role="tablist" aria-label={etiqueta} use:navegarPestanas use:segmentado={{ valor: activa, subrayado: true }}
+<div class="pestanas-seccion" role="tablist" aria-label={etiqueta} use:navegarPestanas use:segmentado={{ valor: activa, subrayado: true, rapido: true }}
   onfocusout={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) enfocada = undefined; }}>
   {#each filas as fila (fila.id)}
     <button type="button" role="tab" data-fila class="pestana" data-medicion={`Cambiar de pestaña · ${fila.titulo}`}

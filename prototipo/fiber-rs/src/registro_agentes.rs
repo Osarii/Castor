@@ -115,10 +115,11 @@ mod tests {
         let adaptador = agente("opencode").unwrap();
         assert!(!adaptador.detectar(Some(&env)).instalado);
         let bin = dir.join("opencode");
-        std::fs::write(&bin, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::write(&bin, "#!/bin/sh\nprintf 'OpenCode v1.2.3\\n'\n").unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
         let estado = adaptador.detectar(Some(&env));
         assert!(estado.instalado);
+        assert_eq!(proveedores::version_cli(&bin).as_deref(), Some("1.2.3"));
         assert_eq!(estado.estado_sesion, proveedores::NO_COMPROBABLE);
         assert!(!estado.escribe);
         std::fs::remove_dir_all(dir).unwrap();

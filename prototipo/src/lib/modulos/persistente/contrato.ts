@@ -221,6 +221,7 @@ export interface DiffArchivoFase { path: string; added_lines: number; removed_li
 export interface EvidenciaFase {
   run_id: string;
   status: string;
+  error?: string | null;
   receipts: Array<{ agent: string; role: string; exit_code: number; start_ms?: number; end_ms?: number }>;
   audit_verdict?: string | null;
   changed_files: string[];

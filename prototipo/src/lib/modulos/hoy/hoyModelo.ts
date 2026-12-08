@@ -1,7 +1,8 @@
 import type { TareaVisible } from '$lib/estado/tareas.svelte';
 import { decisionTarea } from '$lib/modulos/proyecto/tareaInterior';
-import { leerAgenteTraza } from '$lib/modulos/persistente/trazaAgente';
-import type { PasoActividadRust } from '$lib/servicios/vistaFases';
+import { leerAgenteTraza, type AgenteTraza } from '$lib/modulos/persistente/trazaAgente';
+import { agenteDelPaso } from '$lib/modulos/persistente/corridaVivaModelo';
+import type { PasoActividadRust, PasoVivoCorrida } from '$lib/servicios/vistaFases';
 import type { FilaConsumo } from '$lib/servicios/consumo';
 import { consumoDelDia } from '$lib/modulos/ajustes/consumoVistaModelo';
 import type { Proyecto } from '$lib/tipos';
@@ -43,7 +44,13 @@ export function faseParaAprobar(tarea: TareaProyecto) {
   if (decision?.accion === 'aprobar') return tarea.objetivo.tareas[decision.numero - 1];
 }
 
-export function actualizarAgentes(activos: ReadonlyMap<string, NonNullable<ReturnType<typeof leerAgenteTraza>>>, pasos: readonly PasoActividadRust[]) {
+export function actualizarAgentes(activos: ReadonlyMap<string, NonNullable<ReturnType<typeof leerAgenteTraza>>>, pasos: readonly PasoActividadRust[], pasoVivo?: PasoVivoCorrida | null) {
+  if (pasoVivo !== undefined) {
+    const agente = agenteDelPaso(pasoVivo);
+    if (!agente) return activos.size ? new Map<string, AgenteTraza>() : activos;
+    const id = `${agente.nombre}:${agente.rol ?? ''}`;
+    return activos.size === 1 && activos.has(id) ? activos : new Map([[id, agente]]);
+  }
   let siguientes: Map<string, NonNullable<ReturnType<typeof leerAgenteTraza>>> | undefined;
   for (const paso of pasos) {
     const agente = leerAgenteTraza(paso.titulo);
@@ -92,7 +99,7 @@ export function seccionAbierta(cantidad: number, plegada: boolean) {
   return cantidad > 0 && !plegada;
 }
 
-export function tareasEnHoy<T extends TareaProyecto>(tareas: readonly T[], reservadas: Readonly<Record<string, T>>) {
+export function tareasEnHoy<T extends TareaProyecto>(tareas: readonly T[], reservadas: Readonly<Record<string, T>> = {}) {
   const necesitan = new Map<string, T>();
   const enCurso: T[] = [];
   for (const tarea of tareas) {

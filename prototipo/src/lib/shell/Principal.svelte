@@ -1,210 +1,661 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
-  import { authFde, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
+  import { alternarMovimiento, contar, relleno, superficieHover } from '$lib/ui/movimiento';
+  import { usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import { textoHumano } from '$lib/modulos/persistente/textoHumanoModelo';
+  import { actividadConAnalisis, textoAgentes, textoVerificadas } from './contadorEstadoModelo';
+  import { abrirTerminal } from './accionesSeccion';
   import { terminalesUI } from '$lib/modulos/terminal/estado.svelte';
+  import { onMount, setContext, tick, untrack } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { authFde, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
+  import { abrirPaletaDesde, chats, proyectos, tareasUI, tareasVisibles, usarNavegacion } from '$lib/estado';
+  import type { PestanaProyecto } from '$lib/estado/navegacion.svelte';
+  import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
+  import { actividadImportacion } from '$lib/estado/chats.svelte';
+  import { decisionTarea } from '$lib/modulos/proyecto/tareaInterior';
+  import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
+  import { observarAgentes } from '$lib/modulos/hoy/agentesActivos.svelte';
+  import { agruparTareas, progresoProyecto, faseActual } from '$lib/modulos/hoy/hoyModelo';
+  import { etiquetaEstadoTarea } from '$lib/servicios/objetivos';
   import { usarBitacora } from './bitacora.svelte';
-  import { ultimaVerificacion } from './actividadModelo';
+  import { verificacionesDesdeBitacora } from './actividadModelo';
   import { cargarSeccion } from './cargadoresSecciones';
+  import { esVistaAsistente, grupoDe, gruposNavegacion, pestanaDeAjustes, seccionDeHoy, type VistaNavegacion } from './navegacionModelo';
+  import { preferenciasNavegacion } from './preferenciasNavegacion.svelte';
+  import { agentesVisibles, aliasAgente, anchoInspector, comandoTeclado, comandosEscritorio, estadoAgente, modeloDeFase, motivosAgentes, proyectoVisible, type AgenteActivo } from './armazonModelo';
+  import { buscarEnVista, enEscritorio, esMac, guardarLocal, informar, interfaz, leerLocal, type DestinoPrincipal } from './escritorio.svelte';
+  import { accionesMenuFase, menuEntidad } from './menuEntidad';
+  import { iniciarRecorrido } from './estadoRecorrido.svelte';
+  import { usarDatosArmazon } from './datosArmazon.svelte';
+
+  import Icono from '$lib/ui/Icono.svelte';
+  import ListaFuentes from './ListaFuentes.svelte';
   import SuperficieSeccion from './SuperficieSeccion.svelte';
   import SeccionDiferida from './SeccionDiferida.svelte';
-  import type { Seccion } from '$lib/estado/navegacion.svelte';
-  import { abrirPaletaDesde, proyectos, tareasVisibles, usarNavegacion } from '$lib/estado';
-  import { acordeonesIniciales, grupoDe, gruposEspacio, gruposNavegacion, pestanaRecordada, seccionDeHoy, seccionFijada, ubicacionEspacio,
-    type GrupoEspacio, type GrupoNavegacion, type VistaNavegacion } from './navegacionModelo';
-  import { guardarAcordeon, preferenciasNavegacion } from './preferenciasNavegacion.svelte';
-  import BarraPestanas from '$lib/ui/BarraPestanas.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
-  import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
-  import { plegable } from '$lib/ui/transicion';
-  import { abrirTerminal } from './accionesSeccion';
-  import { abrirDesdeIcono } from '$lib/modulos/proyecto/movimientoProyecto';
-  import ModalCrearProyecto from '$lib/layout/ModalCrearProyecto.svelte';
-  import BarraLateral, { type FilaLateral, type SeccionLateral } from '$lib/ui/BarraLateral.svelte';
+  import LimiteVista from './LimiteVista.svelte';
+  import { abrirVistaDiferida } from './cargaVistaModelo';
+  import Paleta from './Paleta.svelte';
   import Hoy from '$lib/modulos/hoy/Hoy.svelte';
-  import { agruparTareas, progresoProyecto } from '$lib/modulos/hoy/hoyModelo';
-  import { observarAgentes } from '$lib/modulos/hoy/agentesActivos.svelte';
   import Lienzo from '$lib/modulos/lienzo/Lienzo.svelte';
 
-  const navegacion = usarNavegacion();
-  const { nav } = navegacion;
+  const cargarProyecto = () => import('$lib/modulos/proyecto/Proyecto.svelte');
+  const { nav, irSeccion, irProyecto, irTarea, irPestana, retroceder } = usarNavegacion();
   const tareas = $derived(tareasVisibles());
   const grupos = $derived(agruparTareas(tareas));
   const avances = $derived(new Map([...grupos].map(([id, tareas]) => [id, progresoProyecto(tareas)])));
-  const necesitan = $derived(tareas.filter(t => t.estado === 'necesita').length);
+  const pendientes = $derived(tareas.filter(t => t.estado === 'necesita'));
+  const siguiente = $derived(siguienteQueNecesita(tareas, nav.tarea));
+  const cierres = usarBitacora(() => tareas.filter(t => t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora);
+  const datos = usarDatosArmazon();
+  const verificadasHoy = $derived(cierres.cargando || cierres.fallos.length || !tareasUI.cargado || !!tareasUI.error || !enEscritorio ? undefined
+    : tareas.reduce((total, t) => total + t.objetivo.tareas.filter(f => f.estado === 'verificada' && datos.esHoy(cierres.datos[t.id]?.fases[f.id])).length, 0));
+
   const misiones = $derived([...new Set(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ? [f.mision] : [])))].sort().join('\n'));
-  const agentes = observarAgentes(() => !nav.proyecto && (mostrarHoy || nav.seccion === 'lienzo') && misiones ? misiones.split('\n') : []);
-  const cantidadAgentes = $derived([...agentes.porMision.values()].reduce((total, activos) => total + activos.size, 0));
-
-  let creando = $state(false);
-  let creandoApp = $state(false);
-  let cabecera = $state<HTMLElement>();
-  const grupo = $derived(grupoDe(nav.seccion));
-  const espacio = $derived(ubicacionEspacio(nav.seccion));
-  const opcionAdicional = $derived(grupo.mas.find(p => p.id === nav.seccion));
-  const pestanas = $derived(opcionAdicional ? [...grupo.pestanas, opcionAdicional] : grupo.pestanas);
-  let puntero = false;
-  let contenido: HTMLElement;
-  const animar = () => puntero;
-  const persistentes = ['bot-quimera', 'apps', 'notas', 'navegador', 'concentracion'] as const;
-  let visitadas = $state<Seccion[]>([]);
-  const destino = $derived(nav.proyecto ? `proyecto:${nav.proyecto}:${nav.tarea ?? ''}` : nav.seccion);
-  const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
-  const verificadas = $derived(tareas.filter(tarea => tarea.objetivo.estado === 'verificado'));
-  const bitacora = usarBitacora(() => mostrarHoy ? verificadas : [], ultimaVerificacion);
-  $effect(() => {
-    const seccion = nav.seccion;
-    untrack(() => {
-      if (persistentes.some(id => id === seccion) && !visitadas.includes(seccion)) visitadas.push(seccion);
-    });
-  });
-  $effect(() => {
-    if (nav.seccion === 'terminal' && !terminalesUI.activa) untrack(() => abrirTerminal());
-  });
-  $effect(() => {
-    void destino;
-    void tick().then(() => {
-      if (document.activeElement === document.body) contenido?.focus({ preventScroll: true });
-    });
-  });
-  const nuevo = () => creando = true;
-  const nuevaApp = () => creandoApp = true;
-  const activa = $derived(nav.proyecto && preferenciasNavegacion.fijados.includes(nav.proyecto)
-    ? `proyecto:${nav.proyecto}` : espacio?.hijo.id ?? grupo.id);
-  const abiertos = $derived(acordeonesIniciales(preferenciasNavegacion.acordeones, nav.seccion));
-  const filasEspacio = gruposEspacio.map(({ id, titulo, icono, pestanas, mas }) => ({ id, titulo, icono, hijos: [...pestanas, ...mas] }));
-  const filasGrupo = (ids: GrupoNavegacion[]): FilaLateral[] => ids.map(id => {
-    const fila = gruposNavegacion.find(g => g.id === id)!;
-    return id === 'hoy' ? { ...fila, cantidad: necesitan, atencion: true } : fila;
-  });
-  const fijados = $derived(preferenciasNavegacion.fijados.flatMap<FilaLateral>(id => {
-    const proyecto = proyectos.lista.find(p => p.id === id);
-    if (proyecto) return [{ id: `proyecto:${id}`, titulo: proyecto.nombre,
-      icono: 'maletin', avance: avances.get(id) ?? { hechas: 0, total: 0 } }];
-    const opcion = seccionFijada(id);
-    return opcion ? [{ ...opcion, id: `seccion:${id}`, destino: opcion.id }] : [];
+  const agentes = observarAgentes(() => misiones ? misiones.split('\n') : []);
+  setContext('quimera:corridas', agentes);
+  const actividadFases = $derived(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ?
+    [...(agentes.porMision.get(f.mision)?.values() ?? [])].map<AgenteActivo>(a => ({
+      nombre: a.nombre, proyecto: t.proyecto.nombre,
+      modelo: modeloDeFase(f, a),
+    })) : [])));
+  const tareasVigentes = $derived(tareasUI.cargado && !tareasUI.error);
+  const actividadVigente = $derived(tareasVigentes && !agentes.cargando && !agentes.sinActualizar);
+  const requierenAtencion = $derived(motivosAgentes(tareas));
+  const actividadAnalisis = $derived(proyectos.lista.flatMap(p => {
+    const analisis = actividadImportacion[p.id];
+    if (!analisis?.agente) return [];
+    const nombre = datos.registro?.find(a => aliasAgente(a.id) === aliasAgente(analisis.agente))?.nombre ?? analisis.agente;
+    return [{ nombre, proyecto: p.nombre }];
   }));
-  const secciones = $derived<SeccionLateral[]>([
-    { filas: filasGrupo(['hoy', 'proyectos', 'bot-quimera']) },
-    ...(fijados.length ? [{ titulo: 'Fijados', filas: fijados }] : []),
-    { titulo: 'Espacio', filas: filasEspacio },
-  ]);
+  const actividad = $derived(actividadConAnalisis(actividadFases, actividadAnalisis));
+  const registro = $derived((datos.registro ?? []).filter(a => a.instalado || a.api).map(a => {
+    const analizando = actividadAnalisis.find(activo => aliasAgente(activo.nombre) === aliasAgente(a.id));
+    return { id: a.id, nombre: a.nombre, ...(analizando
+      ? { estado: 'Trabajando', proyecto: analizando.proyecto, modelo: null, motivo: undefined }
+      : estadoAgente(a, actividad, requierenAtencion, tareasVigentes, datos.llaves,
+        datos.cuotaAgotada(aliasAgente(a.id)), actividadVigente)) };
+  }));
+  const visibles = $derived(agentesVisibles(registro));
+  const agentesFuentes = $derived(registro.filter(a => a.estado === 'En reposo' || visibles.includes(a)));
+  const agente = $derived(nav.seccion === 'agentes' && registro.find(a => a.id === interfaz.agente) || undefined);
+  const proyecto = $derived(proyectos.lista.find(p => p.id === nav.proyecto));
+  const importacion = $derived(proyecto && chats.contextos[proyecto.id]?.importacion);
+  const estadoImportacion = { pendiente: 'Informe pendiente', analizando: 'Analizando', listo: 'Informe listo', error: 'Requiere atención', aceptado: 'Plan aceptado' };
+  let ultimoProyecto = $state(leerLocal('quimera:ultimo-proyecto') ?? '');
+  $effect(() => {
+    if (!nav.proyecto) return;
+    ultimoProyecto = nav.proyecto;
+    guardarLocal('quimera:ultimo-proyecto', nav.proyecto);
+  });
+  const resumenHoy = $derived([
+    ['Agentes', registro.length ? registro.map(a => `${a.nombre} · ${a.estado}`).join('\n') : 'Sin registro disponible'],
+    ['Consumo de hoy', datos.consumo ?? 'Sin dato'],
+    ['Cuotas', datos.cuotas.length ? datos.cuotas.join('\n') : 'Sin cuotas publicadas'],
+    ['Último proyecto abierto', proyectos.lista.find(p => p.id === ultimoProyecto)?.nombre ?? 'Sin registro'],
+  ] as [string, string][]);
+  const tarea = $derived(tareas.find(t => t.id === nav.tarea));
+  const fases = $derived(tarea?.objetivo.tareas ?? (proyecto ? (grupos.get(proyecto.id) ?? []).flatMap(t => t.objetivo.tareas) : []));
+  const faseSeleccionada = $derived(nav.pestana === 'fases' && tarea ? fases.find(f => f.id === (nav.fase ?? interfaz.fase)) : undefined);
+  const indiceActual = $derived(proyecto ? faseActual(tarea ? [tarea] : grupos.get(proyecto.id) ?? []) : -1);
+  const fase = $derived(faseSeleccionada ?? fases[indiceActual]);
+  const modelo = $derived(fase ? modeloDeFase(fase) : undefined);
+  const evidencia = $derived(faseSeleccionada ? interfaz.evidencia : undefined);
+  const repositorio = $derived(proyecto?.repo || (proyecto ? chats.contextos[proyecto.id]?.repo : undefined));
+  let rutasFase = $state<{ clave: string; ruta: string | null }>();
+  let ramaRepo = $state<{ repo: string; rama: string }>();
+  const ramaFase = $derived(fase?.rama_fase || null);
+  const claveRuta = $derived(JSON.stringify([repositorio, ramaFase]));
+  const worktree = $derived(rutasFase?.clave === claveRuta ? rutasFase.ruta : undefined);
+  const ruta = $derived(worktree || repositorio);
+  const ramaProyecto = $derived(ramaRepo?.repo === repositorio ? ramaRepo?.rama : undefined);
 
-  function seleccionar(id: string, evento: MouseEvent) {
-    if (id.startsWith('seccion:')) {
-      const opcion = seccionFijada(id.slice('seccion:'.length));
-      if (opcion) navegacion.irSeccion(opcion.id);
-      return;
+  $effect(() => {
+    if (!interfaz.inspector || !enEscritorio || !repositorio) return;
+    const repo = repositorio;
+    if (proyecto && gitProyecto[proyecto.id]?.rama) return;
+    let vigente = true;
+    void invoke<{ rama: string }>('estado_git', { repo }).then(({ rama }) => {
+      if (vigente) ramaRepo = { repo, rama };
+    }).catch(() => { if (vigente) ramaRepo = undefined; });
+    return () => { vigente = false; };
+  });
+
+  $effect(() => {
+    if (!interfaz.inspector || !enEscritorio || !repositorio) return;
+    const repo = repositorio;
+    const clave = claveRuta;
+    let vigente = true;
+    void invoke<string | null>('escritorio_worktree', { repo, rama: ramaFase }).then(ruta => {
+      if (vigente) rutasFase = { clave, ruta };
+    }).catch(() => { if (vigente) rutasFase = { clave, ruta: null }; });
+    return () => { vigente = false; };
+  });
+
+  const fuentes = $derived([
+    { filas: [
+      { id: 'hoy', nombre: 'Hoy', icono: 'sol' as const, cantidad: tareasUI.cargado && !tareasUI.error ? pendientes.length : undefined, detalle: tareasUI.cargado && !tareasUI.error ? undefined : 'Sin dato' },
+      { id: 'bot-quimera', nombre: 'Conversar', icono: 'chat' as const },
+      { id: 'coordinar', nombre: 'Coordinar', icono: 'nodo' as const },
+    ] },
+    { titulo: 'Proyectos', filas: [
+      { id: 'lista-proyectos', nombre: 'Todos los proyectos', icono: 'maletin' as const },
+      ...proyectos.lista.flatMap(p => {
+        const trabajo = grupos.get(p.id) ?? [];
+        const importado = chats.contextos[p.id]?.importacion;
+        const analizando = !!actividadImportacion[p.id];
+        const trabajando = trabajo.some(t => t.estado === 'trabajando');
+        if (!importado && p.id !== nav.proyecto && !proyectoVisible(p.estado, trabajo, preferenciasNavegacion.fijados.includes(p.id))) return [];
+        return [{ id: `proyecto:${p.id}`, nombre: p.nombre, ruta: importado?.repo || p.repo,
+          urlGithub: importado?.url,
+          subdetalle: importado ? `${importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'} · ${importado.rama}` : undefined,
+          trabajando: trabajando || analizando,
+          detalle: analizando ? 'Analizando' : trabajo.some(t => t.estado === 'necesita' || t.estado === 'error')
+          ? 'Requiere atención' : trabajando ? 'Trabajando'
+          : importado?.estado === 'analizando' ? 'Informe pendiente'
+          : importado ? (trabajo.length && trabajo.every(t => t.estado === 'hecha') ? 'Verificado' : estadoImportacion[importado.estado])
+          : p.estadoTexto || 'Sin dato' }];
+      }),
+    ] },
+    { titulo: 'Agentes', destino: 'agentes', filas: agentesFuentes.map(a => ({ id: `agente:${a.id}`, nombre: a.nombre, detalle: a.estado, error: a.motivo, trabajando: a.estado === 'Trabajando' })) },
+    { titulo: 'Capacidades', plegable: true, filas: [
+      { id: 'skills', nombre: 'Skills', icono: 'herramienta' as const }, { id: 'automatizaciones', nombre: 'Automatizaciones', icono: 'reloj' as const },
+    ] },
+    { titulo: 'Herramientas', filas: [
+      { id: 'terminal', nombre: 'Terminal', icono: 'portatil' as const },
+      { id: 'navegador', nombre: 'Navegador', icono: 'globo' as const },
+      { id: 'notas', nombre: 'Notas', icono: 'notas' as const },
+    ] },
+    ...gruposNavegacion.filter(g => g.id === 'conocimiento' || g.id === 'reuniones').map(g => ({
+      titulo: g.titulo, plegable: true, filas: g.pestanas.map(p => ({ id: p.id, nombre: p.titulo, icono: p.icono })),
+    })),
+  ]);
+  const activa = $derived(nav.proyecto ? `proyecto:${nav.proyecto}` : agente && agentesFuentes.some(fila => fila.id === agente.id) ? `agente:${agente.id}` :
+    !nav.proyecto && pestanaDeAjustes(nav.seccion) ? 'ajustes' :
+    ['lista-proyectos', 'lienzo', 'fases-proyecto', 'integracion', 'proyectos'].includes(nav.seccion) ? 'lista-proyectos' :
+      seccionDeHoy(nav.seccion) || nav.seccion === 'actividad' ? 'hoy' : nav.seccion);
+
+  let creando = $state(false), creandoApp = $state(false);
+  let importando = $state(false);
+  function agregarProyecto() { if (enEscritorio) importando = true; }
+  setContext('quimera:agregar-proyecto', enEscritorio ? agregarProyecto : undefined);
+  let origenHoja = $state<{ x: number; y: number }>();
+  let cabecera = $state<HTMLElement>();
+  let contenido = $state<HTMLElement>();
+  let contenidoInspector = $state<HTMLElement>();
+  setContext('quimera:agentes', {
+    registro: () => datos.registro,
+    accesos: () => datos.accesos,
+    actividadVigente: () => actividadVigente,
+    actividad: (id: string) => registro.find(a => a.id === id),
+    actualizar: datos.actualizarAgentes,
+    inspector: () => mostrarInspector ? contenidoInspector : undefined,
+    abrirInspector: () => {
+      interfaz.inspector = true;
+      guardarLocal('quimera:inspector', 'true');
+    },
+  });
+  let botonInspector = $state<HTMLButtonElement>();
+  let habilitadas = $state<string[]>([]);
+  let origenArrastre: { x: number; ancho: number } | undefined;
+  let inspectorAncho = $state(anchoInspector(Number(leerLocal('quimera:inspector-ancho') ?? 300)));
+  interfaz.fuentes = leerLocal('quimera:fuentes') !== 'false';
+  interfaz.inspector = leerLocal('quimera:inspector') === 'true';
+
+  const grupo = $derived(grupoDe(nav.seccion));
+  const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
+  const enAjustes = $derived(!nav.proyecto && !!pestanaDeAjustes(nav.seccion));
+  const admiteInspector = $derived((!enAjustes && nav.seccion !== 'consumo') || nav.seccion === 'ajustes-agentes');
+  const mostrarInspector = $derived(admiteInspector && interfaz.inspector);
+  const enAsistente = $derived(esVistaAsistente(nav.seccion));
+  const vistaActiva = $derived(nav.proyecto ? `${nav.proyecto}:${nav.tarea ?? ''}` : mostrarHoy ? 'hoy' : enAsistente ? 'bot-quimera' : nav.seccion);
+  usarCambioVista(() => contenido, () => `${vistaActiva}:${mostrarInspector}`, 'Ventana principal', { activa: () => !nav.proyecto || nav.pestana !== 'diseno' });
+  usarCambioVista(() => contenidoInspector, () => JSON.stringify([agente?.id, proyecto?.id, tarea?.id, faseSeleccionada?.id]),
+    'Objeto del inspector', { desplazar: false, activa: () => mostrarInspector && nav.pestana !== 'diseno', fondo: 'var(--panel)' });
+  const verProyectos = $derived(!nav.proyecto && grupo.id === 'proyectos');
+  const titulo = $derived(faseSeleccionada ? `Fase ${fases.indexOf(faseSeleccionada) + 1}` : proyecto?.nombre ??
+    (mostrarHoy ? 'Hoy' : grupo.pestanas.find(p => p.id === nav.seccion)?.titulo ?? grupo.mas.find(p => p.id === nav.seccion)?.titulo ?? grupo.titulo));
+  let botVisitado = $state(false);
+  let navegadorVisitado = $state(false);
+  $effect(() => {
+    if (enAsistente) botVisitado = true;
+    if (nav.seccion === 'navegador') navegadorVisitado = true;
+  });
+  $effect(() => {
+    const destino = vistaActiva;
+    let vigente = true;
+    void tick().then(() => {
+      if (vigente && destino && document.activeElement === document.body && !tareasUI.buscarAbierto) contenido?.focus({ preventScroll: true });
+    });
+    return () => { vigente = false; };
+  });
+  $effect(() => {
+    const tareaId = nav.tarea;
+    if (!tareaId || nav.pestana !== 'fases') untrack(() => { interfaz.fase = ''; interfaz.evidencia = undefined; });
+  });
+
+  function seleccionar(id: string) {
+    if (id === 'terminal' && !terminalesUI.activa) { abrirTerminal(); return; }
+    if (id.startsWith('proyecto:')) irProyecto(id.slice(9));
+    else if (id.startsWith('agente:')) {
+      interfaz.agente = id.slice(7);
+      interfaz.inspector = true;
+      guardarLocal('quimera:inspector', 'true');
+      irSeccion('agentes');
+    } else {
+      if (id === 'agentes') interfaz.agente = '';
+      irSeccion(id as VistaNavegacion);
     }
-    if (id.startsWith('proyecto:')) {
-      const proyecto = id.slice('proyecto:'.length);
-      if (nav.proyecto !== proyecto || nav.tarea) {
-        abrirDesdeIcono(nav, proyecto, evento, `[data-lateral-id="${CSS.escape(id)}"]`);
-        navegacion.irProyecto(proyecto);
-      } else navegacion.cerrarMenuMovil();
-      return;
-    }
-    const grupo = gruposNavegacion.find(g => g.id === id);
-    navegacion.irSeccion(grupo && !gruposEspacio.some(g => g.id === id)
-      ? grupo.id === 'hoy' ? 'hoy' : pestanaRecordada(grupo.id, preferenciasNavegacion.pestanas) : id as VistaNavegacion);
   }
 
-  function irPestana(id: string) { navegacion.irSeccion(id as VistaNavegacion); }
-  function cambiarGrupo(id: string, abierto: boolean) { guardarAcordeon(id as GrupoEspacio, abierto, nav.seccion); }
+  function abrirDecision(t: NonNullable<typeof siguiente>) {
+    irTarea(t.proyecto.id, t.id, 'fases');
+    nav.fase = decisionTarea(t.objetivo)?.id ?? t.objetivo.tareas.find(f => f.estado === 'auditoria_incompleta')?.id ?? null;
+  }
+
+  function alternarInspector() {
+    const foco = document.activeElement;
+    if (interfaz.inspector && (contenidoInspector?.parentElement?.contains(foco) || foco?.matches('.redimensionar'))) botonInspector?.focus();
+    interfaz.inspector = !interfaz.inspector;
+    guardarLocal('quimera:inspector', String(interfaz.inspector));
+  }
+
+  function enEdicion() {
+    return document.activeElement?.closest('textarea,input,select,[contenteditable="true"],[role="textbox"]');
+  }
+
+  function crearProyecto(evento?: MouseEvent) {
+    const boton = evento?.currentTarget;
+    const caja = boton instanceof HTMLElement ? boton.getBoundingClientRect() : undefined;
+    origenHoja = caja && { x: caja.left + caja.width / 2, y: caja.bottom };
+    creando = true;
+  }
+
+  function ejecutar(id: string, desdeAtajo = false) {
+    if (desdeAtajo && enEdicion() && !['buscar', 'buscar-vista', 'ajustes', 'atras'].includes(id)) return;
+    if (desdeAtajo && document.querySelector('[aria-modal="true"],dialog[open]') && id !== 'buscar') return;
+    if (id.startsWith('agente:')) { seleccionar(id); return; }
+    if (['terminal', 'navegador', 'notas'].includes(id)) { seleccionar(id); return; }
+    switch (id) {
+      case 'atras': retroceder(); break;
+      case 'panel-inspector': if (admiteInspector) alternarInspector(); break;
+      case 'fuentes': interfaz.fuentes = !interfaz.fuentes; guardarLocal('quimera:fuentes', String(interfaz.fuentes)); break;
+      case 'nuevo-proyecto': crearProyecto(); break;
+      case 'agregar-proyecto': agregarProyecto(); break;
+      case 'nueva-conversacion': interfaz.conversacion = 'nueva'; irSeccion('bot-quimera'); break;
+      case 'siguiente': if (siguiente) abrirDecision(siguiente); break;
+      case 'agentes-detectar':
+      case 'agentes-agregar':
+        if (nav.seccion !== 'agentes' || nav.proyecto) irSeccion('agentes');
+        interfaz.accionAgentes = id;
+        break;
+      case 'buscar-vista': if (buscarEnVista()) break;
+      // La paleta permite buscar en destinos sin control de búsqueda propio.
+      case 'buscar': tareasUI.buscarAbierto = id === 'buscar' ? !tareasUI.buscarAbierto : true; tareasUI.origenPaleta = null; break;
+      case 'proyectos': irSeccion('lista-proyectos'); break;
+      case 'recorrido': iniciarRecorrido(); break;
+      case 'fase-ajustar':
+        if (tarea && faseSeleccionada) {
+          interfaz.ajuste = { tarea: tarea.id, fase: fases.indexOf(faseSeleccionada) + 1 };
+          irPestana('chat');
+        }
+        break;
+      case 'fase-aprobar':
+      case 'fase-auditar':
+      case 'fase-descartar':
+        accionesMenuFase(contenido ?? document.body).find(c => c.id === id)?.action();
+        break;
+      default: if (comandosEscritorio.some(c => c.id === id)) seleccionar(id);
+    }
+  }
+
+  function teclas(evento: KeyboardEvent) {
+    if (evento.defaultPrevented || evento.repeat || evento.isComposing || enEscritorio) return;
+    const id = comandoTeclado(evento, esMac);
+    if (!id || enEdicion() && !['buscar', 'buscar-vista', 'ajustes', 'atras'].includes(id)) return;
+    evento.preventDefault();
+    ejecutar(id, true);
+  }
+
+  function observarFase(elemento: HTMLElement) {
+    const actualizar = () => {
+      const siguientes = accionesMenuFase(elemento).map(c => c.id);
+      if (elemento.querySelector('[data-fase-id][aria-current="true"][data-admite-ajuste="true"]')) siguientes.push('fase-ajustar');
+      if (siguientes.length === habilitadas.length && siguientes.every((id, i) => id === habilitadas[i])) return;
+      habilitadas = siguientes;
+      if (enEscritorio) void invoke('escritorio_fases', { habilitadas }).catch(informar);
+    };
+    const observador = new MutationObserver(actualizar);
+    observador.observe(elemento, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current', 'disabled', 'aria-disabled', 'data-admite-ajuste'] });
+    actualizar();
+    return { destroy: () => observador.disconnect() };
+  }
+
+  function iniciarArrastre(evento: PointerEvent) {
+    if (evento.button !== 0) return;
+    const divisor = evento.currentTarget as HTMLElement;
+    origenArrastre = { x: evento.clientX, ancho: inspectorAncho };
+    divisor.setPointerCapture(evento.pointerId);
+  }
+
+  function moverInspector(evento: PointerEvent) {
+    if (!origenArrastre || !(evento.currentTarget as HTMLElement).hasPointerCapture(evento.pointerId)) return;
+    inspectorAncho = anchoInspector(origenArrastre.ancho + origenArrastre.x - evento.clientX);
+  }
+
+  function guardarInspector() {
+    if (!origenArrastre) return;
+    origenArrastre = undefined;
+    guardarLocal('quimera:inspector-ancho', String(inspectorAncho));
+  }
+
+  function ajustarInspector(evento: KeyboardEvent) {
+    if (!['ArrowLeft', 'ArrowRight'].includes(evento.key)) return;
+    evento.preventDefault();
+    inspectorAncho = anchoInspector(inspectorAncho + (evento.key === 'ArrowLeft' ? 16 : -16));
+    guardarLocal('quimera:inspector-ancho', String(inspectorAncho));
+  }
+
+  const movimientoInspector = () => ({
+    vars: { x: Math.min(inspectorAncho, (contenido?.parentElement?.clientWidth ?? inspectorAncho / .4) * .4), opacidad: .65 },
+    dur: .14, durSalida: .14, durReducida: .06,
+  });
+
+  let verEstadoMotor = $state(false);
+  const motor = $derived(datos.motor == null ? 'Motor sin dato' : datos.motor ? 'Motor en línea' : 'Motor desconectado');
+  const cuota = $derived(datos.cuota);
+  const destinoCuota = () => irSeccion('cuotas');
+  const destinoConsumo = () => irSeccion('consumo');
+  function contextoEstado(evento: MouseEvent, text: string, action: () => void) {
+    void menuEntidad(evento, { tipo: 'herramienta', acciones: [{ id: 'abrir', text, action }] });
+  }
+  const consumo = $derived(datos.consumo ?? 'Sin dato');
+  $effect(() => {
+    if (!enEscritorio || !esMac) return;
+    const cantidad = actividadVigente ? actividad.length : null;
+    const filas = pendientes.map(t => ({ id: t.id, nombre: t.titulo, proyecto: t.proyecto.nombre }));
+    const activos = actividadVigente ? actividad : null;
+    void invoke('escritorio_tray', { pendientes: tareasUI.cargado && !tareasUI.error ? filas.length : null, agentes: cantidad,
+      resumen: { filas, activos, consumo, disponible: tareasUI.cargado && !tareasUI.error } }).catch(informar);
+  });
+
+  onMount(() => {
+    if (!enEscritorio) return;
+    let editando = false;
+    let vigente = true;
+    function informarEdicion(estado: boolean) {
+      if (!vigente || estado === editando) return;
+      editando = estado;
+      void invoke('escritorio_edicion', { editando }).catch(informar);
+    }
+    const alEnfocar = () => queueMicrotask(() => informarEdicion(!!enEdicion() && document.hasFocus()));
+    window.addEventListener('focusin', alEnfocar);
+    window.addEventListener('focusout', alEnfocar);
+    window.addEventListener('focus', alEnfocar);
+    window.addEventListener('blur', alEnfocar);
+    const comandos = listen<string>('escritorio:comando', ({ payload }) => ejecutar(payload, true));
+    const navegacion = listen<DestinoPrincipal>('escritorio:ir', ({ payload }) => {
+      if ('proyecto' in payload) {
+        if (!proyectos.lista.some(p => p.id === payload.proyecto)) return;
+        const pestana = payload.pestana as PestanaProyecto;
+        if (payload.tarea) irTarea(payload.proyecto, payload.tarea, pestana);
+        else irProyecto(payload.proyecto, pestana);
+      } else if (grupoDe(payload.seccion as VistaNavegacion)) seleccionar(payload.seccion);
+    });
+    const decisiones = listen<string>('escritorio:decision', ({ payload }) => {
+      const t = pendientes.find(t => t.id === payload);
+      if (t) abrirDecision(t);
+      else informar('La decisión ya no está pendiente. Revisa Hoy.');
+    });
+    return () => {
+      informarEdicion(false);
+      vigente = false;
+      window.removeEventListener('focusin', alEnfocar);
+      window.removeEventListener('focusout', alEnfocar);
+      window.removeEventListener('focus', alEnfocar);
+      window.removeEventListener('blur', alEnfocar);
+      void comandos.then(cancelar => cancelar());
+      void decisiones.then(cancelar => cancelar());
+      void navegacion.then(cancelar => cancelar());
+      void invoke('escritorio_tray', { pendientes: null, agentes: null, resumen: null }).catch(() => {});
+    };
+  });
 </script>
 
-<svelte:window onclickcapture={e => { puntero = e.detail > 0; }} onkeydowncapture={() => { puntero = false; }} />
+<svelte:window onkeydown={teclas} />
 
-{#snippet tituloCabecera()}
-  {#if espacio}<span class="grupo-ruta">{grupo.titulo} / </span><span class="hijo-ruta">{espacio.hijo.titulo}</span>{:else}{grupo.titulo}{/if}
-{/snippet}
-
-{#snippet seccion(id: Seccion, visible: boolean, sesion?: string)}
+{#snippet seccion(id: VistaNavegacion | 'proyectos', visible: boolean)}
   {@const vista = cargarSeccion(id)}
   {#if vista}
-    <SuperficieSeccion {visible} {animar} {cabecera} titulo={grupo.titulo} ruta={espacio ? tituloCabecera : undefined}>
+    <SuperficieSeccion {visible} animar={() => false} {cabecera} {titulo}>
       {#if vista.soloFde && !authFde.usuario?.esFde}
         <p role="status" class="estado-escritorio">{AVISO_CONSULTOR}</p>
       {:else}
-        <SeccionDiferida cargar={vista.cargar} mensajes={vista.mensajes} {visible} id={sesion} />
+        <SeccionDiferida cargar={vista.cargar} mensajes={vista.mensajes} {visible} />
       {/if}
     </SuperficieSeccion>
   {/if}
 {/snippet}
 
-<BarraLateral {activa} {secciones} {seleccionar} {abiertos} {cambiarGrupo} alBuscar={abrirPaletaDesde} cuenta={authFde.usuario?.nombre}>
-  <main id="seccion-activa" class="contenido" tabindex="-1" bind:this={contenido}>
-    {#if !nav.proyecto && grupo.pestanas.length}
-      {#key grupo.id}
-        <div class="cabecera-grupo vista-escritorio">
-          <div class="barra-grupo" bind:this={cabecera}>
-            <header class="herramientas-escritorio titulo-respaldo"><h2>{@render tituloCabecera()}</h2></header>
-          </div>
-          {#if !espacio}
-          <div class="navegacion-grupo">
-            <BarraPestanas etiqueta={`Pestañas de ${grupo.titulo}`} filas={pestanas} activa={nav.seccion} seleccionar={irPestana} panel="panel-seccion" />
-            {#if grupo.mas.length}
-              <details class="popover-vista" use:plegable={{ popover: true }}>
-                <summary class="control-vista icono-vista" aria-label={`Más opciones de ${grupo.titulo}`} title="Más opciones"><Icono nombre="ordenar" /></summary>
-                <div class="contenido-popover-vista">
-                  {#each grupo.mas as item (item.id)}
-                    <button class="control-vista" data-cierra-popover aria-pressed={nav.seccion === item.id} onclick={() => irPestana(item.id)}>{item.titulo}</button>
-                  {/each}
-                </div>
-              </details>
-            {/if}
-          </div>
+<div class="armazon">
+  <div class="cuerpos">
+    {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {activa} {seleccionar} />{/if}
+    <div class="centro">
+      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} data-tauri-drag-region>
+        <h1 data-tauri-drag-region>{titulo}</h1>
+        {#if proyecto}<span class="meta" data-tauri-drag-region>{proyecto.estadoTexto}</span>{/if}
+        <div class="espacio" data-tauri-drag-region></div>
+        <div class="controles-vista vista-escritorio" bind:this={cabecera}></div>
+        {#if verProyectos}
+          <select aria-label="Vista de Proyectos" class="control-vista" value={nav.seccion} onchange={e => irSeccion(e.currentTarget.value as VistaNavegacion)}>
+            <option value="lista-proyectos">Lista</option><option value="lienzo">Lienzo</option>
+            <option value="fases-proyecto">Fases</option><option value="integracion">Integración de fases</option>
+          </select>
+          {#if nav.seccion !== 'lista-proyectos' && nav.seccion !== 'lienzo'}
+            <button class="control-vista primaria-vista" use:relleno onclick={crearProyecto}>Crear proyecto</button>
           {/if}
-        </div>
-      {/key}
-    {/if}
-    <div class="cuerpo-seccion" id="panel-seccion" role={!nav.proyecto && !espacio && pestanas.some(p => p.id === nav.seccion) ? 'tabpanel' : undefined}
-      aria-labelledby={!nav.proyecto && !espacio && pestanas.some(p => p.id === nav.seccion) ? `panel-seccion-${nav.seccion}` : undefined}>
-      {#each visitadas as id (id)}
-        {@render seccion(id, !nav.proyecto && nav.seccion === id)}
-      {/each}
-      {#each terminalesUI.solicitudes as sesion (sesion.clave)}
-        {@render seccion('terminal', nav.seccion === 'terminal' && terminalesUI.activa === sesion.clave, sesion.clave)}
-      {/each}
-      {#if nav.proyecto}
-        {#key destino}
-          <SuperficieSeccion visible {animar}>
-            <SeccionDiferida cargar={() => import('$lib/modulos/proyecto/Proyecto.svelte')}
-              mensajes={['Abriendo proyecto…', 'No se pudo abrir el proyecto.']} visible />
-          </SuperficieSeccion>
-        {/key}
-      {:else if mostrarHoy}
-        <SuperficieSeccion visible {animar}>
-          <Hoy {tareas} {avances} {verificadas} {bitacora} {nuevo} agentes={cantidadAgentes} cargandoAgentes={agentes.cargando}
-            sinActualizar={agentes.sinActualizar} />
-        </SuperficieSeccion>
-      {:else if nav.seccion === 'lienzo' || nav.seccion === 'lista-proyectos'}
-        {#key nav.seccion}
-          <SuperficieSeccion visible {animar} {cabecera} titulo={grupo.titulo}>
-            {#if nav.seccion === 'lienzo'}
-              <Lienzo {grupos} {avances} agentes={agentes.porMision} {nuevo} {nuevaApp} />
-            {:else}
-              <SeccionDiferida cargar={() => import('$lib/modulos/proyecto/Lista.svelte')}
-                mensajes={['Abriendo proyectos…', 'No se pudieron abrir los proyectos.']} visible />
+        {:else if mostrarHoy && siguiente}
+          <button class="control-vista primaria-vista" use:relleno onclick={() => ejecutar('siguiente')}>Revisar siguiente</button>
+        {/if}
+        <button class="control-vista buscar" title="Buscar o ir a…" data-recorrido="buscar" onclick={abrirPaletaDesde}><Icono nombre="buscar" tamano={14} /><span>Buscar o ir a…</span><kbd>{esMac ? '⌘K' : 'Ctrl+K'}</kbd></button>
+        {#if !enEscritorio}<button class="control-vista icono-vista" aria-label="Lista de fuentes" aria-pressed={interfaz.fuentes} title="Mostrar u ocultar lista de fuentes" onclick={() => ejecutar('fuentes')}><Icono nombre="menu" /></button>{/if}
+        {#if admiteInspector}<button class="control-vista icono-vista" bind:this={botonInspector} aria-label="Inspector" aria-pressed={interfaz.inspector} title="Mostrar u ocultar inspector" onclick={alternarInspector}><Icono nombre="panel" /></button>{/if}
+      </header>
+      <div class="trabajo" style:--ancho-inspector={`${inspectorAncho}px`}>
+        <main id="seccion-activa" class:ajustes-integrados={enAjustes} tabindex="-1" bind:this={contenido} use:observarFase>
+          <LimiteVista mensaje="No se pudo mostrar el área de trabajo.">
+          {#if terminalesUI.solicitudes.length}
+            {@const vista = cargarSeccion('terminal')!}
+            {#each terminalesUI.solicitudes as sesion (sesion.clave)}
+              {@const visible = nav.seccion === 'terminal' && !proyecto && sesion.clave === terminalesUI.activa}
+              <SuperficieSeccion {visible} animar={() => false}>
+                <SeccionDiferida cargar={vista.cargar} mensajes={vista.mensajes} {visible} id={sesion.clave} />
+              </SuperficieSeccion>
+            {/each}
+          {/if}
+          {#if botVisitado || enAsistente}{@render seccion('bot-quimera', enAsistente)}{/if}
+          {#if navegadorVisitado || nav.seccion === 'navegador'}{@render seccion('navegador', !proyecto && nav.seccion === 'navegador')}{/if}
+          {#if proyecto || nav.proyecto}
+            {#key `${nav.proyecto}:${nav.tarea ?? ''}`}
+              <SuperficieSeccion visible animar={() => false}>
+                <SeccionDiferida cargar={cargarProyecto}
+                  mensajes={['Abriendo proyecto…', 'No se pudo abrir el proyecto.']} visible />
+              </SuperficieSeccion>
+            {/key}
+          {:else if mostrarHoy}
+            <SuperficieSeccion visible animar={() => false}>
+              <LimiteVista mensaje="No se pudo abrir Hoy.">
+                <Hoy {tareas} bitacora={cierres} {agentes} actividad={actividadVigente ? actividad.length : undefined}
+                  atencion={visibles.filter(a => a.estado === 'Requiere atención').length} consumo={datos.consumo} cuota={datos.menorCuota} ahora={datos.ahora} />
+              </LimiteVista>
+            </SuperficieSeccion>
+          {:else if nav.seccion === 'lienzo'}
+              <SuperficieSeccion visible animar={() => false} {cabecera} {titulo}>
+              <LimiteVista mensaje="No se pudo abrir el lienzo.">
+                <Lienzo {grupos} {avances} agentes={agentes.porMision} nuevo={() => crearProyecto()} nuevaApp={() => creandoApp = true} />
+              </LimiteVista>
+            </SuperficieSeccion>
+          {:else if enAjustes}
+            {@render seccion('ajustes', true)}
+          {:else if nav.seccion === 'terminal' && !terminalesUI.activa}
+            <p class="estado-escritorio">No hay terminales abiertas. <button class="control-vista" onclick={() => abrirTerminal()}>Abrir terminal</button></p>
+          {:else if nav.seccion === 'lista-proyectos' || nav.seccion === 'proyectos'}
+            {@render seccion('lista-proyectos', true)}
+          {:else if !enAsistente && nav.seccion !== 'navegador' && !(nav.seccion === 'terminal' && terminalesUI.activa)}
+            {#key nav.seccion}{@render seccion(nav.seccion, true)}{/key}
+          {/if}
+          </LimiteVista>
+        </main>
+        {#if mostrarInspector}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (El separador ajustable acepta teclado y puntero) -->
+          <div class="redimensionar" role="separator" tabindex="0" aria-label="Ancho del inspector" aria-orientation="vertical"
+            aria-valuemin={230} aria-valuemax={420} aria-valuenow={inspectorAncho} onkeydown={ajustarInspector}
+            onpointerdown={iniciarArrastre} onpointermove={moverInspector} onlostpointercapture={guardarInspector}></div>
+          <div class="reserva-inspector" aria-hidden="true"></div>
+        {/if}
+        {#if mostrarInspector}
+          <div class="inspector" inert={!mostrarInspector} transition:alternarMovimiento={movimientoInspector()}>
+            <div bind:this={contenidoInspector}>
+            <LimiteVista mensaje="No se pudo abrir el inspector.">
+            {#if nav.seccion !== 'agentes' && nav.seccion !== 'ajustes-agentes'}
+            {#await abrirVistaDiferida(() => import('./InspectorComun.svelte'))}
+              <CargaEscritorio forma="inspector" mensaje="Cargando inspector…" />
+            {:then modulo}
+              <modulo.default titulo={faseSeleccionada ? titulo : proyecto?.nombre ?? (mostrarHoy ? 'Resumen de Hoy' : undefined)}
+                subtitulo={faseSeleccionada ? proyecto?.nombre : proyecto?.subtitulo}
+                propiedades={proyecto ? [
+                  ['Estado', faseSeleccionada ? etiquetaEstadoTarea(faseSeleccionada.estado) : proyecto.estadoTexto],
+                  ['Rama', fase?.rama_fase ?? gitProyecto[proyecto.id]?.rama ?? ramaProyecto ?? importacion?.rama],
+                  ...(importacion ? [
+                    ['Origen', importacion.origen.tipo === 'github' ? 'GitHub' : importacion.origen.valor],
+                    ['Rama de trabajo', importacion.rama], ['Importación', estadoImportacion[importacion.estado]],
+                    ...(importacion.url ? [['URL de GitHub', importacion.url]] : []),
+                  ] as [string, string][] : []),
+                  ['Repositorio', repositorio], ['Worktree', worktree], ['Base', proyecto.base_commit], ['Modelo', modelo],
+                  ['Fase', fase ? `${fases.indexOf(fase) + 1} de ${fases.length}` : undefined],
+                  ...(faseSeleccionada ? [
+                    ['Objetivo', faseSeleccionada.objetivo_agente || faseSeleccionada.criterio],
+                    ['Criterios', faseSeleccionada.plan_fase?.criterios?.join('\n') || faseSeleccionada.criterio],
+                    ['Motivo', textoHumano(faseSeleccionada.motivo).mensaje], ['Veredicto del auditor', textoHumano(evidencia?.audit_verdict).mensaje],
+                  ] as [string, string | undefined][] : []),
+                ] : mostrarHoy ? resumenHoy : []}
+                {ruta} urlGithub={importacion?.url ?? undefined} archivos={evidencia?.changed_files} error={[faseSeleccionada?.motivo, evidencia?.extra?.test_output].filter(Boolean).join('\n')}
+                principal={faseSeleccionada ? (
+                  habilitadas.includes('fase-aprobar') ? { texto: 'Revisar y aprobar', accion: () => ejecutar('fase-aprobar') }
+                  : habilitadas.includes('fase-auditar') ? { texto: 'Enviar al auditor', accion: () => ejecutar('fase-auditar') }
+                  : evidencia?.changed_files?.length ? { texto: 'Ver cambios', accion: () => irPestana('diff') } : undefined
+                ) : undefined} />
+              {#if proyecto && importacion && !faseSeleccionada}
+                {#key proyecto.id}
+                  {#await import('$lib/modulos/importacion/InformeImportacion.svelte') then moduloInforme}
+                    <moduloInforme.default {proyecto} {importacion} inspector alRevisar={() => {
+                      if (nav.tarea || nav.pestana !== 'lienzo') irProyecto(proyecto.id);
+                      interfaz.informeImportacion = { id: proyecto.id, visible: true };
+                    }} />
+                  {/await}
+                {/key}
+              {/if}
+            {/await}
             {/if}
-          </SuperficieSeccion>
-        {/key}
-      {:else if nav.seccion !== 'terminal' && !persistentes.some(id => id === nav.seccion)}
-        {#key nav.seccion}{@render seccion(nav.seccion, true)}{/key}
-      {/if}
+            </LimiteVista>
+            </div>
+          </div>
+        {/if}
+      </div>
     </div>
-  </main>
-</BarraLateral>
+  </div>
 
-<ModalCrearProyecto abierto={creando} alCerrar={() => creando = false} />
-{#if creandoApp}<NuevaTarea abierto appEscritorio alCerrar={() => creandoApp = false} />{/if}
+  {#if verEstadoMotor}
+    <div class="fallo detalle-motor" role="status">
+      <span>{datos.motor ? 'Fiber responde a las consultas de Quimera.' : datos.motor === false ? 'Fiber no responde. Revisa la conexión con el motor antes de iniciar una fase.' : 'Todavía no hay una lectura del motor.'}</span>
+      <button class="control-vista" onclick={() => verEstadoMotor = false}>Cerrar detalle</button>
+    </div>
+  {/if}
+  {#if interfaz.error}<div class="fallo" role="alert"><span class="seleccionable">{interfaz.error}</span><button class="control-vista" onclick={() => interfaz.error = ''}>Cerrar aviso</button></div>{/if}
+  <footer class="estado" aria-label="Estado de Quimera">
+    <button class:en-linea={datos.motor} class:desconectado={datos.motor === false} title={motor} aria-expanded={verEstadoMotor} onclick={() => { verEstadoMotor = !verEstadoMotor; }}>
+      <Icono nombre="onda" tamano={14} /><span class="etiqueta-estado">{motor}</span>
+    </button>
+    <button class="estado-agentes" data-recorrido="trabajando" onclick={() => seleccionar('agentes')}
+      oncontextmenu={e => contextoEstado(e, 'Ver agentes', () => seleccionar('agentes'))}
+      title={actividadVigente ? textoAgentes(actividad.length) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.length) : 'Ver agentes'}>
+      <Icono nombre="agente" tamano={14} /><span class="etiqueta-estado" aria-hidden="true">
+        {#if actividadVigente}<span use:contar={{ valor: actividad.length, entrada: false, cambios: true }}></span> {actividad.length === 1 ? 'agente trabajando' : 'agentes trabajando'}
+        {:else}Actividad sin dato{/if}
+      </span>
+    </button>
+    <button class="estado-verificadas" onclick={() => irSeccion('terminadas-hoy')} aria-label={verificadasHoy === undefined ? 'Ver verificaciones' : textoVerificadas(verificadasHoy)}>
+      <Icono nombre="check" tamano={14} /><span class="etiqueta-estado" aria-hidden="true">
+        {#if verificadasHoy !== undefined}<span use:contar={{ valor: verificadasHoy, entrada: false, cambios: true }}></span> {verificadasHoy === 1 ? 'verificada hoy' : 'verificadas hoy'}
+        {:else}Verificaciones sin dato{/if}
+      </span>
+    </button>
+    <button class="estado-consumo" aria-label={'Ver consumo de hoy · ' + consumo} title={'Consumo de hoy · ' + consumo} onclick={destinoConsumo} use:superficieHover
+      oncontextmenu={e => contextoEstado(e, 'Ver consumo', destinoConsumo)}>
+      <Icono nombre="modelo" tamano={14} /><span class="etiqueta-estado">Consumo hoy · {consumo}</span>
+    </button>
+    <button class="estado-cuota" class:cuota-agotada={cuota.agotada} aria-label={`Ver cuotas por cuenta · ${cuota.texto}`} title={cuota.detalle} onclick={destinoCuota} use:superficieHover
+      oncontextmenu={e => contextoEstado(e, 'Ver cuotas por cuenta', destinoCuota)}>
+      <Icono nombre="reloj" tamano={14} /><span class="etiqueta-estado">{cuota.texto}</span>
+    </button>
+  </footer>
+</div>
+
+<Paleta {ejecutar} {registro} {habilitadas} />
+{#if creando}
+  {#await import('$lib/layout/ModalCrearProyecto.svelte') then modulo}
+    <modulo.default abierto origenMovimiento={origenHoja} alCerrar={() => creando = false} />
+  {/await}
+{/if}
+{#if importando}
+  {#await import('$lib/modulos/importacion/HojaImportacion.svelte') then modulo}
+    <modulo.default alCerrar={() => importando = false} />
+  {/await}
+{/if}
+{#if creandoApp}
+  {#await import('$lib/layout/NuevaTarea.svelte') then modulo}
+    <modulo.default abierto appEscritorio alCerrar={() => creandoApp = false} />
+  {/await}
+{/if}
 
 <style>
-  .contenido { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; background:var(--fondo-degradado, var(--centro)); container:ventana / inline-size; }
-  .cuerpo-seccion { flex:1; min-height:0; min-width:0; overflow:hidden; }
-  .cabecera-grupo { flex:none; min-width:0; }
-  .grupo-ruta { color:var(--txt3); }
-  .hijo-ruta { color:var(--txt); }
-  .barra-grupo:has(> :global(header:not(.titulo-respaldo))) .titulo-respaldo { display:none; }
-  .navegacion-grupo { display:flex; align-items:center; padding-inline-end:6px; border-bottom:1px solid var(--linea); }
-  .navegacion-grupo > :global([role='tablist']) { flex:1; min-width:0; border-bottom:0; }
+  .armazon,.centro { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; background:transparent; }
+  .cuerpos,.trabajo { display:flex; flex:1; min-height:0; min-width:0; }
+  .barra { display:flex; align-items:center; gap:8px; height:52px; flex:none; padding:0 12px; border-bottom:1px solid var(--linea); background:var(--lado); }
+  :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) .barra { background:var(--lado-translucido); }
+  .barra.plegada { padding-inline-start:78px; }
+  .barra h1 { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin:0; }
+  .meta { color:var(--txt3); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .espacio { flex:1 0 20px; align-self:stretch; }
+  .barra :is(button,select) { height:28px; min-height:28px; flex:none; }
+  .barra .buscar { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
+  kbd { color:var(--txt3); font-size:11px; }
+  .controles-vista { min-width:0; background:transparent; }
+  .controles-vista:empty { display:none; }
+  .controles-vista :global(.herramientas-escritorio) { height:auto; min-height:0; padding:0; border:0; background:transparent; }
+  .controles-vista :global(.titulo-seccion) { display:none; }
+  main { min-width:0; min-height:0; flex:1; overflow:hidden; background:var(--centro); container:ventana / inline-size; }
+  :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) main.ajustes-integrados:has(:global(.barra-ajustes)) { background:transparent; }
+  .trabajo { position:relative; overflow:clip; }
+  .inspector,.reserva-inspector { width:min(var(--ancho-inspector),40%); flex:none; }
+  .inspector { position:absolute; inset:0 0 0 auto; z-index:9; min-height:0; overflow:auto; background:var(--panel); }
+  .redimensionar { position:relative; z-index:9; width:5px; margin:0; flex:none; touch-action:none; background:linear-gradient(90deg,var(--centro) 2px,var(--linea) 2px 3px,var(--panel) 3px); cursor:col-resize; }
+  .estado { height:32px; display:flex; align-items:stretch; flex:none; min-width:0; overflow:clip; white-space:nowrap; font-size:12px; border-top:1px solid var(--linea); background:var(--lado); color:var(--txt2); font-variant-numeric:tabular-nums; }
+  .estado button { position:relative; isolation:isolate; display:flex; min-width:0; align-items:center; gap:5px; padding:0 9px; border-inline-end:1px solid var(--linea); }
+  .estado button :global(svg) { flex:none; }
+  .estado button:focus-visible { outline-offset:-2px; }
+  .etiqueta-estado { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .estado .estado-consumo { flex:0 8 auto; max-width:38%; }
+  .estado .estado-cuota { flex:0 2 auto; }
+  .estado button:hover { background:var(--hover); color:var(--txt); }
+  .estado button:active { background:var(--sel); }
+  .cuota-agotada { color:var(--atn); }
+  @media (max-width:1120px) { .estado .estado-verificadas { display:none; } }
+  @media (max-width:640px) { .estado .estado-consumo { display:none; } }
+  @media (max-width:420px) { .estado .estado-agentes { display:none; } }
+  .detalle-motor { color:var(--txt); }
+  .en-linea { color:var(--ok); }
+  .desconectado { color:var(--atn); }
+  .fallo { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 12px; background:var(--panel); color:var(--rojo); border-top:1px solid var(--linea); }
 </style>

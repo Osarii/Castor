@@ -99,6 +99,14 @@ export const servicioObjetivos = {
   async cancelarMensaje(id: string, mensaje: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('cancelar_mensaje', { id, mensaje });
   },
+  /** Indica si el motor tiene un trabajador vivo para el objetivo. */
+  async trabajando(id: string): Promise<boolean> {
+    return (await invocarComando<{ trabajando: boolean }>('trabajando', { id })).trabajando;
+  },
+  /** Devuelve a espera de decisión las fases en curso que se quedaron sin trabajador. */
+  async recuperarInterrumpida(id: string): Promise<void> {
+    await invocarComando('recuperar_interrumpida', { id, confirmado: true });
+  },
   async listar(): Promise<ObjetivoPersistente[]> {
     return await invocarComando<ObjetivoPersistente[]>('listar', {});
   },

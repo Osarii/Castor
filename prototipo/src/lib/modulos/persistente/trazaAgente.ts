@@ -1,6 +1,7 @@
 const nombres = {
   codex: 'Codex',
   claude: 'Claude',
+  gemini: 'Gemini',
   agy: 'Antigravity',
   antigravity: 'Antigravity',
 } as const;
@@ -17,8 +18,12 @@ const roles = {
 } as const;
 
 export interface AgenteTraza {
-  nombre: (typeof nombres)[keyof typeof nombres];
+  nombre: string;
   rol?: (typeof roles)[keyof typeof roles];
+}
+
+export function rolAgenteTraza(rol: string | null): AgenteTraza['rol'] {
+  return rol && Object.hasOwn(roles, rol) ? roles[rol as keyof typeof roles] : undefined;
 }
 
 export function leerAgenteTraza(titulo?: string | null): AgenteTraza | undefined {
@@ -28,6 +33,6 @@ export function leerAgenteTraza(titulo?: string | null): AgenteTraza | undefined
   if (!agente || !rol || !Object.hasOwn(nombres, agente)) return;
   return {
     nombre: nombres[agente as keyof typeof nombres],
-    rol: Object.hasOwn(roles, rol) ? roles[rol as keyof typeof roles] : undefined,
+    rol: rolAgenteTraza(rol),
   };
 }

@@ -9,9 +9,10 @@
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irTarea, irProyecto } = usarNavegacion();
+  const agregarProyecto = getContext<(() => void) | undefined>('quimera:agregar-proyecto');
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
 
-  import { proyectos, tareasUI, tareasVisibles, abrirPestanaTarea, cargarProyectos } from '$lib/estado';
+  import { chats, proyectos, tareasUI, tareasVisibles, abrirPestanaTarea, cargarProyectos } from '$lib/estado';
   // Si la carga falló (p. ej. el llavero no respondió con la Mac en reposo), se reintenta al volver a la app.
   function reintentarSiFallo() { if (proyectos.error && !proyectos.cargando && document.visibilityState === 'visible') void cargarProyectos(); }
   import { resumenTarea } from '$lib/estado/tareasModelo';
@@ -114,16 +115,19 @@
 
 <section class="trabajo vista-escritorio" aria-label="Proyectos">
   <PaginaHerramienta titulo="Proyectos" soloBarra>
-    {#snippet controles()}
-    {#if proyectos.lista.length}
-      <label class="entrada buscar"><Icono nombre="buscar" /><input type="search" aria-label="Buscar proyectos y tareas" placeholder="Buscar proyectos y tareas" bind:value={busqueda} /></label>
-      <button class="control-vista agregar" title="Nueva tarea (⌘N)" onclick={() => modalTarea = true}><Icono nombre="mas" /><span>Nueva tarea</span></button>
-    {/if}
-    <button class="control-vista" onclick={() => modalApp = true}>Nueva app</button>
+    {#snippet principal()}
     <button class="control-vista primaria-vista" use:relleno onclick={() => modalProyecto = true}><EtiquetaRodante>Nuevo proyecto</EtiquetaRodante></button>
     {/snippet}
   </PaginaHerramienta>
   <PaginaHerramienta expandir ocupado={proyectos.cargando || tareasUI.cargando}>
+    <div class="acciones-lista">
+    {#if agregarProyecto}<button class="control-vista" onclick={agregarProyecto}>Agregar proyecto existente…</button>{/if}
+    {#if proyectos.lista.length}
+      <label class="entrada buscar"><Icono nombre="buscar" /><input type="search" aria-label="Buscar proyectos y tareas" placeholder="Buscar proyectos y tareas" bind:value={busqueda} /></label>
+      <button class="control-vista agregar" title="Nueva tarea" onclick={() => modalTarea = true}><Icono nombre="mas" /><span>Nueva tarea</span></button>
+    {/if}
+    <button class="control-vista" onclick={() => modalApp = true}>Nueva app</button>
+    </div>
     {#snippet metricas()}
       <TarjetaMetrica etiqueta="Proyectos" valor={proyectos.cargado ? proyectos.lista.length : null} />
       <TarjetaMetrica etiqueta="Tareas" valor={tareasUI.cargado ? todas.length : null} />
@@ -173,7 +177,8 @@
             {@const tareas = grupos.get(p.id) ?? []}
             {@const avance = progresoProyecto(tareas)}
             {@const necesitan = tareas.filter(t => t.estado === 'necesita' || t.estado === 'error').length}
-            {@const detalle = [gitProyecto[p.id]?.rama, `${numeroCR.format(tareas.length)} ${tareas.length === 1 ? 'tarea' : 'tareas'}`, necesitan ? `${numeroCR.format(necesitan)} te necesitan` : ''].filter(Boolean).join(' · ')}
+            {@const importado = chats.contextos[p.id]?.importacion}
+            {@const detalle = [importado && (importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'), gitProyecto[p.id]?.rama ?? importado?.rama, `${numeroCR.format(tareas.length)} ${tareas.length === 1 ? 'tarea' : 'tareas'}`, necesitan ? `${numeroCR.format(necesitan)} te necesitan` : ''].filter(Boolean).join(' · ')}
             <li class="aviso">
               <button class="fila" data-fila data-proyecto-lista={p.id} onclick={e => {
                 abrirDesdeIcono(nav, p.id, e, `[data-proyecto-lista="${CSS.escape(p.id)}"]`, 'lista-proyectos');
@@ -198,6 +203,7 @@
 <NuevaTarea abierto={modalTarea} alCerrar={() => (modalTarea = false)} />
 
 <style>
+  .acciones-lista { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
   .trabajo { display:flex; flex-direction:column; height:100%; container:trabajo / inline-size; }
   .buscar { flex:0 1 260px; height:28px; min-width:60px; border-radius:7px; background:var(--segmento-fondo); border-color:transparent; }
   .buscar :global(.ic) { width:14px; height:14px; flex:none; }

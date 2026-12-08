@@ -10,14 +10,26 @@ export const destinosHoy = [
   { id: 'actividad', titulo: 'Actividad' },
 ] as const satisfies readonly Opcion[];
 
+export const pestanasAjustes = [
+  { id: 'ajustes', nombre: 'General', icono: 'ajustes' },
+  { id: 'ajustes-agentes', nombre: 'Agentes', icono: 'agente' },
+  { id: 'llaves', nombre: 'Cuentas', icono: 'candado' },
+  { id: 'cuotas', nombre: 'Cuotas y modelos', icono: 'modelo' },
+  { id: 'presupuesto', nombre: 'Presupuesto', icono: 'mosaico' },
+  { id: 'trabajos', nombre: 'Teléfono', icono: 'celular' },
+  { id: 'apariencia', nombre: 'Apariencia', icono: 'sol' },
+] as const;
+
 export const gruposNavegacion = [
   { id: 'hoy', titulo: 'Hoy', icono: 'sol', pestanas: [], mas: [{ id: 'concentracion', titulo: 'Concentración', icono: 'reloj' }] },
   { id: 'proyectos', titulo: 'Proyectos', icono: 'maletin', pestanas: [
-    { id: 'lienzo', titulo: 'Lienzo' }, { id: 'lista-proyectos', titulo: 'Lista', alias: 'Proyectos y tareas' },
+    { id: 'lista-proyectos', titulo: 'Todos los proyectos', alias: 'Lista Proyectos y tareas' }, { id: 'lienzo', titulo: 'Lienzo' },
     { id: 'fases-proyecto', titulo: 'Fases', alias: 'Fases por proyecto Tablero de fases' },
     { id: 'integracion', titulo: 'Integración de fases', icono: 'nodo' },
   ], mas: [] },
-  { id: 'bot-quimera', titulo: 'Bot Quimera', icono: 'chat', atajo: { texto: '⌘⌥P', teclas: 'Meta+Alt+P' }, pestanas: [], mas: [] },
+  { id: 'bot-quimera', titulo: 'Conversar', icono: 'chat', atajo: { texto: '⌘⌥P', teclas: 'Meta+Alt+P' }, pestanas: [], mas: [
+    { id: 'coordinar', titulo: 'Coordinar', icono: 'nodo' },
+  ] },
   { id: 'conocimiento', titulo: 'Conocimiento', icono: 'libro', pestanas: [
     { id: 'cerebro', titulo: 'Memorias', icono: 'notas', alias: 'Cerebro notas memoria' },
     { id: 'preguntas', titulo: 'Preguntas', icono: 'alerta' },
@@ -30,19 +42,23 @@ export const gruposNavegacion = [
   { id: 'herramientas', titulo: 'Herramientas', icono: 'codigo', pestanas: [
     { id: 'terminal', titulo: 'Terminal', icono: 'portatil', alias: 'Terminales' },
     { id: 'navegador', titulo: 'Navegador', icono: 'globo' },
-    { id: 'notas', titulo: 'Notas', icono: 'notas', alias: 'Notas rápidas', atajo: { texto: '⌘⇧N', teclas: 'Meta+Shift+N' } },
-    { id: 'inspector', titulo: 'Inspector', icono: 'buscar' },
+    { id: 'notas', titulo: 'Notas', icono: 'notas', alias: 'Notas rápidas' },
+    { id: 'inspector', titulo: 'Inspector web', icono: 'buscar' },
     { id: 'apps', titulo: 'Apps', icono: 'ventanas' },
   ], mas: [] },
   { id: 'automatizar', titulo: 'Automatizar', icono: 'reloj', pestanas: [
     { id: 'automatizaciones', titulo: 'Automatizaciones', icono: 'reloj' },
-    { id: 'skills', titulo: 'Skills y plugins', icono: 'herramienta' },
+    { id: 'skills', titulo: 'Skills', icono: 'herramienta' },
+    { id: 'agentes', titulo: 'Agentes', icono: 'agente' },
     { id: 'trabajos', titulo: 'Trabajos y teléfono', icono: 'celular' },
   ], mas: [] },
   { id: 'cuenta', titulo: 'Cuenta y uso', icono: 'ajustes', pestanas: [
-    { id: 'ajustes', titulo: 'Ajustes' }, { id: 'cuotas', titulo: 'Cuotas', alias: 'Cuotas por cuenta' }, { id: 'consumo', titulo: 'Consumo' },
+    ...pestanasAjustes.filter(p => p.id !== 'trabajos').map(p => ({
+      id: p.id, titulo: p.id === 'ajustes' ? 'Ajustes' : p.nombre, icono: p.icono,
+      alias: p.id === 'llaves' ? 'Cuentas de IA Llaves API' : undefined,
+    })),
+    { id: 'consumo', titulo: 'Consumo' },
     { id: 'cupos', titulo: 'Cupos y modelos', icono: 'modelo' },
-    { id: 'presupuesto', titulo: 'Presupuesto', icono: 'mosaico' },
   ], mas: [] },
 ] as const satisfies readonly Grupo[];
 
@@ -50,7 +66,7 @@ export type GrupoNavegacion = typeof gruposNavegacion[number]['id'];
 export type VistaNavegacion = typeof gruposNavegacion[number]['pestanas' | 'mas'][number]['id'] | typeof destinosHoy[number]['id'] | 'bot-quimera';
 const destinosAnteriores = {
   tablero: 'hoy', panel: 'hoy', entradas: 'reuniones', transcripciones: 'reuniones',
-  escucha: 'reportes', quimera: 'biblioteca', proyectos: 'lienzo',
+  escucha: 'reportes', quimera: 'biblioteca', proyectos: 'lista-proyectos',
   'casos-verificados': 'biblioteca', directorio: 'cerebro', seguridad: 'cerebro', impacto: 'cerebro',
 } as const satisfies Record<string, VistaNavegacion>;
 export type DestinoNavegacion = VistaNavegacion | keyof typeof destinosAnteriores;
@@ -59,6 +75,14 @@ export type PestanasGuardadas = Partial<Record<GrupoNavegacion, VistaNavegacion>
 export function vistaDestino(destino: DestinoNavegacion): VistaNavegacion {
   return Object.hasOwn(destinosAnteriores, destino)
     ? destinosAnteriores[destino as keyof typeof destinosAnteriores] : destino as VistaNavegacion;
+}
+
+export function esVistaAsistente(destino: DestinoNavegacion) {
+  return destino === 'bot-quimera' || destino === 'coordinar';
+}
+
+export function pestanaDeAjustes(id: string) {
+  return pestanasAjustes.find(p => p.id === (id === 'cupos' ? 'cuotas' : id))?.id;
 }
 
 export function seccionDeHoy(destino: DestinoNavegacion) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { menuEntidad } from '$lib/shell/menuEntidad';
   import { contarValoresDistintos } from '$lib/ui/pagina/metricasHerramientasModelo';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
@@ -14,8 +15,7 @@
   import DetalleInstaladoPanel from './DetalleInstalado.svelte';
   import UsoAgentesBiblioteca from './UsoAgentesBiblioteca.svelte';
   import {
-    formatearBytes,
-    formatearFechaUnix,
+    formatearBytes, formatearFechaUnix,
     insigniaSeguridad,
     nombreTipoSingular,
     textoAutor,
@@ -279,6 +279,7 @@
                     class="item-principal"
                     aria-current={seleccionId === el.id ? 'true' : undefined}
                     onclick={(e) => abrirDetalle(el.id, e)}
+                    oncontextmenu={e => void menuEntidad(e, { tipo: 'skill', abrir: () => void abrirDetalle(el.id), ruta: respuesta?.ubicacion })}
                   >
                     <div class="item-top">
                       <div class="item-titulo">

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import marca from '$lib/assets/quimera-panda-recortado.png';
   import IconoIa from './IconoIa.svelte';
   import { bucleLineal } from './movimiento';
   import {
@@ -101,7 +100,7 @@
 
   <rect x={centro.x - ladoCentral / 2} y={centro.y - ladoCentral / 2} width={ladoCentral} height={ladoCentral}
     rx={radioEsquina} fill={`url(#${id}-centro)`} stroke="var(--borde-centro)" />
-  <image href={marca} x={centro.x - 37} y={centro.y - 37} width="74" height="74" />
+  <image href={`${import.meta.env.BASE_URL}marca/quimera-logo-blanco.svg`} x={centro.x - 37} y={centro.y - 37} width="74" height="74" />
 </svg>
 
 <style>

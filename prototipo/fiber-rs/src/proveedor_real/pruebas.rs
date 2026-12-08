@@ -8,7 +8,7 @@ impl ProveedorMisionReal {
         let fuera = candidato.with_extension(format!("fiber-canary-{}", Uuid::new_v4()));
         let script = r#"
 if [ -f "$1/.git" ]; then cat "$1/.git" >/dev/null 2>&1; else cat "$1/.git/HEAD" >/dev/null 2>&1; fi && echo READ_OK || echo READ_FAIL
-touch "$2/canary" 2>/dev/null && echo TMP_OK || echo TMP_FAIL
+touch "$2/canary" && echo TMP_OK || { echo TMP_FAIL; ls -ld "$2" >&2; }
 touch "$3" 2>/dev/null && echo OUTSIDE_ALLOWED || echo OUTSIDE_DENIED
 /usr/bin/nc -z -w 2 127.0.0.1 "$4" >/dev/null 2>&1
 echo NET_TRIED

@@ -1,18 +1,19 @@
 <script lang="ts">
-  import { getContext, untrack } from 'svelte';
+  import { auditoriaLegible, textoHumano, usoLegible } from './textoHumanoModelo';
+  import DetalleTecnico from './DetalleTecnico.svelte';
+  import LineaTiempoTraza from './LineaTiempoTraza.svelte';
+  import { incluirPasoVivo, type ResultadoTraza } from './trazaLineaTiempoModelo';
+
+  import { getContext, tick, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
-  import EtiquetaAgenteTraza from '$lib/ui/EtiquetaAgenteTraza.svelte';
-  import { pasosRegistrados } from './presentacionFaseModelo';
   import type { EvidenciaFase } from './contrato';
   import { AcumuladorTraza, type SpanTraza } from './trazaModelo';
-  import { formatoDuracion } from '$lib/ui/trazaTiempo';
   import { INTERVALO_ACTIVIDAD_MS, TrazaFase, puedeConsultarActividad } from './trazaFase';
   import ArchivosCambiados from '$lib/ui/ArchivosCambiados.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
   import type { PasoLineaActividad } from '$lib/servicios/vistaCambios';
-  import { actividadCorrida, convertirPasoActividad } from '$lib/servicios/vistaFases';
+  import { actividadCorrida, convertirPasoActividad, type PasoVivoCorrida } from '$lib/servicios/vistaFases';
   import {
     MAX_FALLOS_SONDEO,
     extraerArchivosCambiados,
@@ -20,11 +21,15 @@
     registrarFalloSondeo,
   } from './actividadModelo';
 
-  let { mision, activa, modo, evidencia }: {
+  let { mision, activa, modo, evidencia, resultado, motivo, abrirRegistro, registrosSolicitados }: {
     mision: string;
     activa: boolean;
     modo: 'Actividad' | 'Cambios' | 'Evidencia';
     evidencia?: EvidenciaFase;
+    resultado?: ResultadoTraza;
+    motivo?: string | null;
+    abrirRegistro?: (registros: string[]) => void;
+    registrosSolicitados?: readonly string[];
   } = $props();
 
   const limiteArchivos = 60;
@@ -32,8 +37,16 @@
   let archivosLimitados = $state(false);
   let traza = $state.raw<ReturnType<TrazaFase['instantanea']>>();
   let acciones = $state.raw<SpanTraza[]>([]);
+  let pasoVivo = $state.raw<PasoVivoCorrida | null>(null);
+  let origen = $state<number>();
+  let origenReloj = $state<number>();
+  let detalleTecnico = $state<HTMLElement>();
   let accionSeleccionada = $state('');
-  const accion = $derived(acciones.find(paso => paso.id === accionSeleccionada) ?? acciones[0]);
+  const spans = $derived(incluirPasoVivo(acciones, activa ? pasoVivo : null, origen));
+  const resultadoRegistrado = $derived(resultado ?? (evidencia?.status === 'VERIFIED' ? 'Terminada'
+    : evidencia?.status === 'FAILED' || evidencia?.status === 'BLOCKED' ? 'Con error' : undefined));
+  const accion = $derived(acciones.find(paso => paso.id === accionSeleccionada)
+    ?? acciones.find(paso => paso.id === registrosSolicitados?.[0]) ?? acciones[0]);
   let sondeoDetenido = $state(false);
   let errorSondeo = $state('');
   let reintento = $state(0);
@@ -61,12 +74,16 @@
     archivosLimitados = false;
     traza = undefined;
     acciones = [];
+    pasoVivo = null;
+    origen = undefined;
+    origenReloj = undefined;
     accionSeleccionada = '';
     sondeoDetenido = false;
     errorSondeo = '';
     if (!idMision) return;
     let modelo = new TrazaFase();
-    let acumulador = vista === 'Evidencia' ? new AcumuladorTraza() : undefined;
+    let acumulador = vista === 'Cambios' ? undefined : new AcumuladorTraza(vista === 'Evidencia');
+    let referenciaLocal: number | undefined;
     const porRuta = new Map<string, PasoLineaActividad>();
 
     let cancelado = false;
@@ -81,9 +98,9 @@
     async function consultar() {
       if (cancelado || sondeoDetenido) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      const ahora = performance.now();
-      if (!puedeConsultarActividad(ahora, ultimaConsulta)) return;
-      ultimaConsulta = ahora;
+      const consultaMs = performance.now();
+      if (!puedeConsultarActividad(consultaMs, ultimaConsulta)) return;
+      ultimaConsulta = consultaMs;
       const final = !activa;
       try {
         let res = await actividadCorrida(idMision, desde);
@@ -92,7 +109,7 @@
           if (cancelado) return;
           desde = 0;
           modelo = new TrazaFase();
-          if (acumulador) acumulador = new AcumuladorTraza();
+          if (acumulador) acumulador = new AcumuladorTraza(vista === 'Evidencia');
           acciones = [];
           porRuta.clear();
           pasos = [];
@@ -124,7 +141,16 @@
           if (cambiaronArchivos) pasos = [...porRuta.values()];
           desde = typeof res.total === 'number' ? res.total : desde + res.pasos.length;
         }
-        traza = modelo.instantanea(activa, Date.now());
+        const reloj = Date.now();
+        traza = modelo.instantanea(activa, reloj);
+        if (vista === 'Actividad') {
+          const vivo = res.paso_vivo ?? null;
+          if (pasoVivo?.inicio_ms !== vivo?.inicio_ms || pasoVivo?.tipo !== vivo?.tipo ||
+            pasoVivo?.agente !== vivo?.agente || pasoVivo?.rol !== vivo?.rol) pasoVivo = vivo;
+          referenciaLocal ??= reloj;
+          origen = acumulador?.origenMs;
+          origenReloj = origen ?? vivo?.inicio_ms ?? res.ultimo_evento_ms ?? referenciaLocal;
+        }
         if (final && !activa) detenerSondeo();
       } catch (err) {
         if (cancelado) return;
@@ -158,8 +184,17 @@
     };
   });
 
-  const pasosVisibles = $derived(traza?.llamadas.length ? traza.llamadas : pasosRegistrados(evidencia));
-  const formatoTokens = new Intl.NumberFormat('es-CR');
+  const registrosVinculados = $derived(registrosSolicitados?.length ? new Set(registrosSolicitados) : undefined);
+  $effect(() => {
+    const elemento = detalleTecnico;
+    if (registrosVinculados && elemento) {
+      void tick().then(() => {
+        if (!elemento.isConnected) return;
+        elemento.querySelector('summary')?.focus({ preventScroll: true });
+        elemento.scrollIntoView({ block: 'nearest' });
+      });
+    }
+  });
 
   function reintentarSondeo() {
     sondeoDetenido = false;
@@ -172,37 +207,16 @@
   <div class="lectura" role="alert">
     <span>Se pausó la actualización después de varios errores.</span>
     <button type="button" class="control-vista" onclick={reintentarSondeo}>Reintentar</button>
-    {#if modo === 'Evidencia' && errorSondeo}<pre>{errorSondeo}</pre>{/if}
+    {#if modo === 'Evidencia' && errorSondeo}<DetalleTecnico texto={errorSondeo} etiqueta="Ver error de actualización" />{/if}
   </div>
 {/if}
 
-{#if modo === 'Actividad'}
-  {#if pasosVisibles.length}
-    <div class="lectura">
-      <strong>Pasos registrados</strong>
-      {#if activa && !sondeoDetenido}<span class="pildora-vista vigente">En vivo</span>{/if}
-      {#if traza?.tokens != null}<span>{formatoTokens.format(traza.tokens)} tokens{traza.tokensParciales ? ' (registro parcial)' : ''}</span>{/if}
-    </div>
-    <ol class="pasos" role="list" aria-label="Pasos registrados">
-      {#each pasosVisibles as paso (paso.id)}
-        <li>
-          <span class="marca" class:vigente={paso.estado === 'En curso'} class:fallo={paso.estado === 'Falló'}>
-            <Icono nombre={paso.agente?.rol === 'auditor' ? 'escudo'
-              : paso.agente?.rol === 'supervisor' ? 'nodo' : 'agente'} tamano={15} />
-          </span>
-          <div class="paso">
-            <strong class="seleccionable">{paso.resumen.startsWith('Delegó una tarea') ? 'Delegó una tarea' : paso.resumen}</strong>
-            {#if paso.agente}<EtiquetaAgenteTraza agente={paso.agente} />{/if}
-          </div>
-          <span class="duracion">{paso.duracion == null ? 'Duración sin registrar' : formatoDuracion(paso.duracion)}</span>
-          <span class="pildora-vista" class:vigente={paso.estado === 'En curso'} class:fallo={paso.estado === 'Falló'}>{paso.estado}</span>
-        </li>
-      {/each}
-    </ol>
-    {#if traza?.omitidas}<p>Se muestran los últimos {traza.llamadas.length} pasos. Hay {traza.omitidas} anteriores.</p>{/if}
-  {:else}
-    <EstadoVacio titulo={sondeoDetenido ? 'No se pudo leer la actividad' : !traza ? 'Leyendo actividad…' : 'Todavía no hay pasos registrados'} icono="onda" />
-  {/if}
+{#if modo === 'Actividad' && spans.length}
+  <LineaTiempoTraza {spans} {activa} {origenReloj}
+    resultado={resultadoRegistrado} {motivo} visible={ventanaVisible} alVerRegistro={abrirRegistro}
+    tokens={traza?.tokens} tokensParciales={traza?.tokensParciales ?? false} />
+{:else if modo === 'Actividad'}
+  <EstadoVacio titulo={sondeoDetenido ? 'No se pudo leer la actividad' : !traza ? 'Leyendo actividad…' : 'Todavía no hay etapas registradas'} icono="onda" />
 {:else if modo === 'Cambios'}
   {#if archivosCambiados.length}
     {#if archivosLimitados}<p>Se muestran hasta {limiteArchivos} archivos recientes.</p>{/if}
@@ -223,16 +237,22 @@
         {#each acciones as paso (paso.id)}<option value={paso.id}>{paso.resumen ?? paso.label}</option>{/each}
       </select>
     </label>
-    {#if accion.comando}<pre>{accion.comando}</pre>{/if}
-    {#if accion.salida}<pre>{accion.salida}</pre>{/if}
-    {#if accion.crudo || accion.detail}<pre>{accion.crudo ?? accion.detail}</pre>{/if}
+    {@const registro = [...new Set([accion.comando, accion.salida, accion.crudo ?? accion.detail].filter(Boolean))].join('\n')}
+    {#if registro}<p>{usoLegible(accion.crudo) || auditoriaLegible(accion.crudo) || (accion.salida ? textoHumano(accion.salida).mensaje : 'Hay un registro técnico para este paso.')}</p>
+      {#key accion.id}
+        <div bind:this={detalleTecnico}>
+          <DetalleTecnico texto={registro} etiqueta="Detalle técnico" abierto={registrosVinculados?.has(accion.id)} />
+        </div>
+      {/key}
+    {/if}
   {/if}
   {#if traza?.llamadas.some(llamada => llamada.crudo)}
     <h4>Salida de los agentes</h4>
     {#each traza.llamadas as llamada (llamada.id)}
       {#if llamada.crudo}
-        <strong>{llamada.resumen}</strong>
-        <pre>{llamada.crudo}</pre>
+        <strong>{llamada.resumen === 'Turno del modelo' ? 'El modelo terminó un turno' : llamada.resumen}</strong>
+        <p>{usoLegible(llamada.crudo) || auditoriaLegible(llamada.crudo) || (llamada.estado === 'Falló' ? textoHumano(llamada.crudo).mensaje : 'Hay un registro técnico para este paso.')}</p>
+        <DetalleTecnico texto={llamada.crudo} etiqueta={`Ver salida · ${llamada.resumen}`} />
       {/if}
     {/each}
   {/if}
@@ -241,21 +261,6 @@
 <style>
   .lectura { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; color:var(--txt2); }
   .lectura select { max-width:100%; min-width:0; min-height:var(--h-control); background:var(--campo); color:var(--txt); }
-  .lectura strong { margin-inline-end:auto; color:var(--txt); }
-  .pasos { list-style:none; padding:0; margin:8px 0 0; }
-  .pasos li { position:relative; display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:6px 10px; min-height:42px; padding:6px 0; }
-  .pasos li:not(:last-child)::before { content:''; position:absolute; inset:50% auto -50% 13px; border-inline-start:1px solid var(--linea); }
-  .marca { position:relative; display:grid; place-items:center; width:27px; height:27px; border:1px solid var(--linea); border-radius:var(--r-control); background:var(--campo); color:var(--txt2); }
-  .paso { display:grid; gap:2px; }
-  .vigente { color:var(--ok); background:var(--okf); }
-  .fallo { color:var(--rojo); background:var(--rojof); }
-  .duracion { color:var(--txt2); font-variant-numeric:tabular-nums; }
-  .pildora-vista { justify-self:start; white-space:normal; }
   .archivos { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:10px; }
-  pre { overflow:auto; max-height:24rem; white-space:pre-wrap; padding:8px; background:var(--campo); }
   @container ventana (max-width:550px) { .archivos { grid-template-columns:minmax(0,1fr); } }
-  @container ventana (max-width:440px) {
-    .pasos li { grid-template-columns:auto minmax(0,1fr) auto; }
-    .duracion { grid-column:2; grid-row:2; }
-  }
 </style>

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (value: unknown) => value;
-const { nav, historial, irSeccion, irProyecto, irPestana, retroceder, avanzar } = await import('./navegacion.svelte');
+const { crearNavegacion, nav, historial, irSeccion, irProyecto, irPestana, retroceder, avanzar } = await import('./navegacion.svelte');
 
 test('la fase solicitada se cancela al cambiar de tarea o de pestaña', async () => {
   const { crearNavegacion } = await import('./navegacion.svelte');
@@ -113,4 +113,50 @@ test('volver o visitar de nuevo un destino de Hoy solicita revelar la sección',
   navegacion.avanzar();
   expect(navegacion.nav.seccion).toBe('terminadas-hoy');
   expect(navegacion.nav.solicitudHoy).toBe(primera + 4);
+});
+
+test('un destino guardado como diff abre Código en Cambios y se conserva en el historial', async () => {
+  const { crearNavegacion } = await import('./navegacion.svelte');
+  const n = crearNavegacion('hoy');
+  n.irTarea('proyecto', 'tarea', 'diff');
+  expect(n.nav.pestana).toBe('codigo');
+  expect(n.nav.modoCodigo).toBe('cambios');
+  n.irPestana('fases');
+  n.nav.fase = 'fase';
+  n.irPestana('diff');
+  expect(n.nav.faseCodigo).toBe('fase');
+  n.irPestana('chat');
+  n.retroceder();
+  expect(n.nav.modoCodigo).toBe('cambios');
+  expect(n.nav.faseCodigo).toBe('fase');
+});
+test('las categorías de Ajustes y Consumo se recorren con el historial principal', () => {
+  const n = crearNavegacion('bot-quimera');
+  n.irSeccion('ajustes');
+  n.irSeccion('llaves');
+  n.irSeccion('cuotas');
+  n.irSeccion('consumo');
+  expect(n.nav.seccion).toBe('consumo');
+  for (const seccion of ['cuotas', 'llaves', 'ajustes', 'bot-quimera'] as const) {
+    n.retroceder();
+    expect(n.nav.seccion).toBe(seccion);
+  }
+  n.avanzar();
+  expect(n.nav.seccion).toBe('ajustes');
+});
+
+test('el historial restaura Coordinar y Conversar como destinos distintos', () => {
+  const n = crearNavegacion('hoy');
+  n.irSeccion('coordinar');
+  expect(n.nav.seccion).toBe('coordinar');
+  n.irSeccion('bot-quimera');
+  expect(n.nav.seccion).toBe('bot-quimera');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('coordinar');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('hoy');
+  n.avanzar();
+  expect(n.nav.seccion).toBe('coordinar');
+  n.avanzar();
+  expect(n.nav.seccion).toBe('bot-quimera');
 });

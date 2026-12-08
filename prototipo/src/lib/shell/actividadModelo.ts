@@ -76,3 +76,21 @@ export function ultimaVerificacion(eventos: readonly EventoObjetivo[]) {
   }
   return cerrado ? fecha : NaN;
 }
+
+/** Registra cada entrada a VERIFIED, incluidas verificaciones parciales del objetivo. */
+export function verificacionesDesdeBitacora(eventos: readonly EventoObjetivo[]) {
+  const fases: Record<string, number> = Object.create(null);
+  let previas = new Set<string>();
+  for (const evento of eventos) {
+    const documento = evento.documento;
+    if (!documento || typeof documento !== 'object' || !('tareas' in documento) || !Array.isArray(documento.tareas)) continue;
+    const actuales = new Set<string>();
+    for (const fase of documento.tareas) {
+      if (fase?.estado !== 'verificada' || typeof fase.id !== 'string') continue;
+      actuales.add(fase.id);
+      if (!previas.has(fase.id)) fases[fase.id] = Date.parse(evento.at || evento.fecha || '');
+    }
+    previas = actuales;
+  }
+  return { objetivo: ultimaVerificacion(eventos), fases };
+}

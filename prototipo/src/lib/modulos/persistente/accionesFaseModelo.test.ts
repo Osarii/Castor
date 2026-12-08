@@ -78,7 +78,7 @@ test('muestra la causa y la recuperación para ambos estados de bloqueo', () => 
 
 test('la fase activa ofrece actividad con una corrida y cancelación en el plegable', () => {
   expect(decidir({ estado: 'en_curso', mision: 'run-1' })).toMatchObject({
-    principal: 'actividad', motivo: 'La fase está en curso.', mas: ['cancelar'],
+    principal: 'actividad', motivo: 'Sin paso activo informado por el motor.', mas: ['cancelar'],
   });
   expect(decidir({ estado: 'en_curso' })).toMatchObject({
     principal: null, motivo: expect.stringContaining('Esperando que el motor asigne una corrida'), mas: ['cancelar'],

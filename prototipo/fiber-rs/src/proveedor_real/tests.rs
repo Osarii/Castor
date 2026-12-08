@@ -346,6 +346,11 @@ mod candidato;
         impl Aislamiento for Escritor {
             fn nombre(&self) -> &'static str { "falso" }
             fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let actividad = crate::actividad_corrida::leer(&sol.cwd, "fake", 0).unwrap();
+                assert!(actividad.pasos.is_empty());
+                let viva = actividad.paso_vivo.unwrap();
+                assert_eq!(viva.agente.as_deref(), Some("codex"));
+                assert_eq!(viva.rol.as_deref(), Some("implementer"));
                 fs::write(sol.cwd.join("nuevo.txt"), "hola\n".repeat(2000)).unwrap();
                 std::thread::sleep(std::time::Duration::from_millis(1100));
                 Ok(SalidaAislada { exit_code: 0, stdout: "listo".into(), stderr: String::new() })
@@ -357,12 +362,14 @@ mod candidato;
         let mut sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Revision, "prueba").unwrap();
         proveedor.ejecutar_agente(&mut sol, "codex", "implementer").unwrap();
         let actividad = crate::actividad_corrida::leer(&dir, "fake", 0).unwrap();
+        assert!(actividad.paso_vivo.is_none());
         let diff = actividad.pasos.iter().find(|p| p.ruta.as_deref() == Some("nuevo.txt")).unwrap();
         assert_eq!(diff.cuerpo_tipo.as_deref(), Some("diff"));
         assert!(diff.en_curso);
         assert!(diff.cuerpo.as_ref().unwrap().len() > 4096);
         assert!(diff.cuerpo.as_ref().unwrap().contains("+hola"));
         assert_eq!(actividad.pasos.last().unwrap().tipo, "fin");
+        assert!(actividad.pasos.last().unwrap().duracion_ms.unwrap() >= 1000);
         let _ = fs::remove_dir_all(dir);
     }
 

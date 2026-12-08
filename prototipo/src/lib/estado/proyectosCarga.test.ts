@@ -16,6 +16,7 @@ async function preparar() {
     servicios: { listarProyectos: async (): Promise<unknown[]> => [{ id: 'actual' }], propuestaPendiente: async (): Promise<unknown> => null },
     cargarEnlacesProyecto: async (): Promise<Record<string, string>> => ({}),
     aplicarEnlaces: (lista: unknown[]) => lista,
+    importadosLocales: (): unknown[] => [],
     normalizarErrorServidor,
     conPlazo: <T>(p: Promise<T>, mensaje: string) => conPlazo(p, mensaje, 5),
   };
@@ -24,6 +25,7 @@ async function preparar() {
     const { authFde, proyectos, propuesta, dispositivos, servicios, normalizarErrorServidor, aplicarEnlaces, conPlazo } = deps;
     const cargarDispositivos = () => deps.cargarDispositivos();
     const cargarEnlacesProyecto = () => deps.cargarEnlacesProyecto();
+    const importadosLocales = () => deps.importadosLocales();
     ${codigo}
     return cargarProyectos;
   `))(deps) as () => Promise<boolean>;
@@ -87,4 +89,16 @@ test('una respuesta vieja no pisa una carga nueva ni su estado', async () => {
   expect(await vieja).toBe(false);
   expect(deps.proyectos.lista).toEqual([{ id: 'nuevo' }]);
   expect(deps.proyectos.cargando).toBe(false);
+});
+
+
+test('mantiene los proyectos locales durante un fallo del servicio y al recuperar la conexión', async () => {
+  const { deps, cargar } = await preparar();
+  deps.importadosLocales = () => [{ id: 'importado' }];
+  deps.servicios.listarProyectos = async () => { throw { tipo: 'sin_conexion' }; };
+  expect(await cargar()).toBe(false);
+  expect(deps.proyectos.lista).toEqual([{ id: 'importado' }]);
+  deps.servicios.listarProyectos = async () => [{ id: 'servidor' }];
+  expect(await cargar()).toBe(true);
+  expect(deps.proyectos.lista).toEqual([{ id: 'servidor' }, { id: 'importado' }]);
 });

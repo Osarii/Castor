@@ -4,6 +4,7 @@ import { conPlazo } from '$lib/util/conPlazo';
 import * as servicio from './servicio';
 import type { SalidaTerminal } from './servicio';
 import { gestoHumano, entradaPermitida, type SolicitudTerminal, type TerminalAbierta } from './modelo';
+import { entradaComando } from './comandoTerminalModelo';
 
 function decodificarBase64(b64: string): Uint8Array {
   if (!b64) return new Uint8Array(0);
@@ -49,8 +50,11 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
     if (!entradaPermitida(entradaHumana, texto, composicion) || !id || finalizada || destruida) return;
     composicion = ''; clearTimeout(esperaComposicion);
     if (new TextEncoder().encode(texto).length > 8192) { eventos.alError('Pega hasta 8 KiB a la vez.'); return; }
-    cola = cola.then(() => finalizada || destruida ? undefined : conPlazo(servicio.escribir(id, texto), 'La terminal no respondió a la entrada.')).catch(fallar);
+    escribir(texto);
   });
+  function escribir(texto: string) {
+    cola = cola.then(() => finalizada || destruida ? undefined : conPlazo(servicio.escribir(id, texto), 'La terminal no respondió a la entrada.')).catch(fallar);
+  }
   const tema = () => {
     const css = getComputedStyle(host);
     const color = (n: string) => css.getPropertyValue(n).trim();
@@ -104,10 +108,17 @@ export function montarSesion(host: HTMLDivElement, solicitud: SolicitudTerminal,
     eventos.alAbrir(abierta);
     void conPlazo(servicio.redimensionar(id, term.cols, term.rows), 'La terminal no respondió al cambio de tamaño.').catch(fallar);
     medir();
-    if (visible) term.focus();
+    if (visible && !solicitud.comando) term.focus();
   });
   void conPlazo(apertura, 'La terminal tardó demasiado en abrirse.').catch(fallar);
-  return { actualizarVisibilidad, destruir() {
+  return { actualizarVisibilidad, ejecutarComando(evento: Event, texto: string) {
+    if (!gestoHumano(evento) || !id || finalizada || destruida) return false;
+    const entrada = entradaComando(texto);
+    if (!entrada) return false;
+    escribir(entrada);
+    term.focus();
+    return true;
+  }, destruir() {
     destruida = true; clearTimeout(esperaComposicion); cancelAnimationFrame(raf);
     observer.disconnect(); temas.disconnect(); entrada.dispose();
     for (const nombre of eventosEntrada) host.removeEventListener(nombre, autorizar, true);

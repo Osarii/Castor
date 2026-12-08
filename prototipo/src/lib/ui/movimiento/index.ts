@@ -4,7 +4,7 @@ export { linea } from './linea';
 export { flip, desdeRectangulo, haciaRectangulo } from './flip';
 export * from './svelte';
 export { segmentado } from './segmentado';
-export { progreso, pulsacionPrimaria, rebotarConfirmacion, relleno } from './detalles';
+export { progreso, pulsacionPrimaria, rebotarConfirmacion, relleno, superficieHover } from './detalles';
 export { entradaLateral, momento, momentoSalida, salirMomento } from './momento';
 export { contar } from './cifra';
 export { bucleLineal, fotogramas, giroContinuo } from './motor';

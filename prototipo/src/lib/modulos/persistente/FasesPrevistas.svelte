@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { Decisiones } from '$lib/modulos/asistente/coordinador/decisionesModelo';
   import { invoke } from '@tauri-apps/api/core';
   import { plegable } from '$lib/ui/transicion';
   import { aparecer, relleno } from '$lib/ui/movimiento';
@@ -27,18 +29,27 @@
     cuentasFases = $bindable({}),
     proveedoresPermitidos,
     proyectoPlan,
+    planificarConDecisiones,
+    editarDecisiones,
+    decisiones = $bindable(),
+    alCambiarFases,
   }: {
     prompt: string;
     repo?: string;
     /** Agente implementador: define de qué proveedor se listan las cuentas. */
     agente?: string;
-    onCrear?: (opciones: RevisionFases) => Promise<void>;
+    onCrear?: (opciones: RevisionFases, decisiones?: Decisiones) => Promise<void>;
     concurrenciaMaximaFases?: number;
     repartirCuentas?: boolean;
     /** Cuenta explícita por id de fase; ausente = automática. */
     cuentasFases?: Record<string, string>;
     proveedoresPermitidos?: readonly string[];
     proyectoPlan?: string;
+    planificarConDecisiones?: (pedido: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modelo?: string) =>
+      Promise<{ fases?: FasePrevista[]; decisiones?: Decisiones; aviso?: string; pregunta?: string }>;
+    editarDecisiones?: Snippet<[Decisiones, string, boolean, FasePrevista[]]>;
+    decisiones?: Decisiones;
+    alCambiarFases?: (origen: string, destino: string, accion: 'unir' | 'partir') => void;
   } = $props();
 
   const proveedor = $derived(proveedorDeAgente(agente));
@@ -114,9 +125,12 @@
   let original = $state('');
   let aceptado = $state('');
   let planificado = $state('');
+  let avisoDecisiones = $state('');
+  let pregunta = $state('');
   $effect(() => {
-    prompt; repo; proveedor; proveedorPlan;
+    prompt; repo; proveedor; proveedorPlan; proyectoPlan;
     confirmado = false; original = ''; aceptado = ''; planificado = ''; fases = [];
+    decisiones = undefined; avisoDecisiones = ''; pregunta = '';
   });
   let cargando = $state(false);
   let error = $state<string | null>(null);
@@ -126,6 +140,7 @@
 
   function entrar(nodo: HTMLElement) {
     if (document.activeElement?.matches(':focus-visible')) return;
+    if (planificarConDecisiones) return aparecer(nodo, { vars: { y: 4, opacidad: 0 }, dur: .14 });
     return aparecer(nodo, movimientoReducido()
       ? { vars: { opacidad: 0 }, dur: .12, fundirReducido: true }
       : { vars: { y: 4, opacidad: 0 }, dur: .22 });
@@ -137,19 +152,27 @@
     const ruta = repo.trim();
     const agenteConsultado = proveedorPlan;
     const pedido = prompt;
+    const proyectoConsultado = proyectoPlan;
     if (!texto || !ruta) return;
     cargando = true;
     error = null;
+    pregunta = '';
     try {
       if (mejorar) {
-        const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan);
-        if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado) {
+        const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado);
+        if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado && proyectoPlan === proyectoConsultado) {
           original = texto; aceptado = propuesta; planificado = ''; fases = [];
         }
       } else {
-        const resultado = await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan);
-        if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado) {
-          fases = explicitarDependencias(resultado); planificado = texto;
+        const resultado = planificarConDecisiones
+          ? await planificarConDecisiones(texto, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined)
+          : { fases: await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan) };
+        if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado && proyectoPlan === proyectoConsultado) {
+          pregunta = resultado.pregunta ?? '';
+          decisiones = resultado.decisiones;
+          avisoDecisiones = resultado.aviso ?? '';
+          fases = explicitarDependencias(resultado.fases ?? []);
+          planificado = pregunta ? '' : texto;
         }
       }
     } catch (e) {
@@ -185,12 +208,23 @@
         }).map(f => f.id)),
         cuentasReparto: repartirCuentas ? cuentasParaReparto(todasCuentas) : undefined,
       };
-      await onCrear?.(opciones);
+      await onCrear?.(opciones, decisiones ? $state.snapshot(decisiones) : undefined);
     } catch (e) {
       errorCrear = e instanceof Error ? e.message : String(e);
     } finally {
       creando = false;
     }
+  }
+
+  function cambiarEstructura(i: number, accion: 'unir' | 'partir') {
+    const actual = fases[i].id;
+    const destino = accion === 'partir' ? crypto.randomUUID() : fases[i + 1]?.id;
+    const nuevas = editarEstructura(fases, i, accion, destino);
+    if (destino && nuevas !== fases) {
+      if (accion === 'unir') alCambiarFases?.(destino, actual, accion);
+      else alCambiarFases?.(actual, destino, accion);
+    }
+    fases = nuevas;
   }
 </script>
 
@@ -220,6 +254,7 @@
   <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con el agente seleccionado. {proveedorPlan === 'ollama' ? 'Se ejecuta localmente.' : 'Puede consumir cuota o generar costo.'}</label>
   {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
+  {#if pregunta}<p class="fp-detalle seleccionable" role="status">{pregunta}</p>{/if}
   {#if !original}
     {#if !repo.trim()}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
     <button type="button" class="control-vista primaria-vista" use:relleno
@@ -240,8 +275,9 @@
 
   {#if fases.length > 0 && aceptado.trim() === planificado}
     <div class="revision" use:entrar>
-      <h3>Fases previstas</h3>
       {#if errorCrear}<p class="fp-error" role="alert">{errorCrear}</p>{/if}
+      {#if decisiones && editarDecisiones}{@render editarDecisiones(decisiones, avisoDecisiones, creando || cargando, fases)}{/if}
+      <h3>Fases previstas</h3>
       {#if fases.length === 1}<p class="fp-detalle">{fases[0].motivo_fase_unica}</p>{/if}
       <ol class="fp-lista" aria-label="Fases previstas">
         {#each fases as fase, i (fase.id)}
@@ -259,7 +295,7 @@
                   <label>{etiqueta}<textarea rows="2" value={fase[clave]?.join('\n') ?? ''} onchange={(e) => (fase[clave] = lineas(e.currentTarget.value))}></textarea></label>
                 {/each}
                 <label>Ruta de captura<input value={fase.ruta_captura ?? ''} onchange={e => (fase.ruta_captura = e.currentTarget.value.trim() || undefined)} /></label>
-                <label>Comando de pruebas<input value={fase.comando_pruebas ?? ''} onchange={e => (fase.comando_pruebas = e.currentTarget.value.trim() || undefined)} /></label>
+                {#if !decisiones}<label>Comando de pruebas<input value={fase.comando_pruebas ?? ''} onchange={e => (fase.comando_pruebas = e.currentTarget.value.trim() || undefined)} /></label>{/if}
                 <small>ID de fase: {fase.id}</small>
                 <label>Implementador
                   <select value={fase.agente ?? ''} onchange={(e) => {
@@ -285,8 +321,8 @@
             <div class="edicion-fase" aria-label={'Editar orden de ' + fase.titulo}>
               <button type="button" class="control-vista" disabled={creando || i === 0} onclick={() => (fases = editarEstructura(fases, i, 'subir'))}>Subir</button>
               <button type="button" class="control-vista" disabled={creando || i === fases.length - 1} onclick={() => (fases = editarEstructura(fases, i, 'bajar'))}>Bajar</button>
-              <button type="button" class="control-vista" disabled={creando || fases.length <= 2 || fases[i + 1]?.area !== fase.area} onclick={() => (fases = editarEstructura(fases, i, 'unir'))}>Unir con la siguiente</button>
-              <button type="button" class="control-vista" disabled={creando || fases.length === 6} onclick={() => (fases = editarEstructura(fases, i, 'partir', crypto.randomUUID()))}>Partir</button>
+              <button type="button" class="control-vista" disabled={creando || fases.length <= 2 || fases[i + 1]?.area !== fase.area} onclick={() => cambiarEstructura(i, 'unir')}>Unir con la siguiente</button>
+              <button type="button" class="control-vista" disabled={creando || fases.length === 6} onclick={() => cambiarEstructura(i, 'partir')}>Partir</button>
             </div>
           </li>
         {/each}

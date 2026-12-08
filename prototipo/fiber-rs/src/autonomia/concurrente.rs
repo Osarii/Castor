@@ -214,6 +214,7 @@ fn lanzar<'scope, 'env, 'a>(
         Ok(r) => r,
         Err(_) => return Ok(Lanzamiento::SinPlaza),
     };
+    let copia = crate::actividad_corrida::EtapaActividad::iniciar(data_dir, &run_id, "copia", None);
     let retomada = match tarea.checkpoint.as_ref().map(|c| crate::fase_silencio::retomar(data_dir, Path::new(&manifiesto.project.repo), c, &run_id)).transpose() {
         Ok(fase) => fase.flatten(),
         Err(e) => {
@@ -248,6 +249,8 @@ fn lanzar<'scope, 'env, 'a>(
     manifiesto_fase.project.repo = fase.ruta.clone();
     let identidad = super::despacho::identidad_git_fase(fase.ruta());
     let archivos_antes = crate::safe_git::archivos_modificados(fase.ruta());
+    copia.registrar_fin("Copia de trabajo preparada", false);
+    drop(copia);
     let cuentas = crate::fase_concurrencia::cuenta_para_tarea(o, i);
     let prueba = tarea.entrada.prueba_aceptacion.clone();
     let cancelar = reserva.cancelar.clone();

@@ -121,6 +121,11 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
     check('focus-line', fondo, 'icono/borde', 3);
   }
   check('atn', 'atnf', 'texto', 4.5);
+  check('traza-en-curso', 'centro', 'texto', 4.5);
+  for (const fondo of ['centro', 'sel', 'hover']) {
+    for (const estado of ['traza-en-curso', 'traza-cache', 'ok', 'rojo', 'linea2', 'txt2']) check(estado, fondo, 'icono/borde', 3);
+    check('rojo', fondo, 'texto', 4.5);
+  }
   return res;
 }
 

@@ -34,8 +34,6 @@ try {
 
   generar([escritorio, '--output', temporal, '--png', '192', '--png', '512', '--png', '64']);
   generar(['./src/lib/assets/quimera-logo-claro.png', '--output', movil, '--png', '180']);
-  generar([escritorio, '--output', join(temporal, 'logo'), '--png', '192']);
-  copyFileSync(join(temporal, 'logo/192x192.png'), join(root, 'src/lib/assets/quimera-panda.png'));
   copyFileSync(join(movil, '180x180.png'), join(root, 'public/iconos/apple-touch-icon.png'));
   for (const [size, destinos] of [
     [192, ['iconos/quimera-192.png']],

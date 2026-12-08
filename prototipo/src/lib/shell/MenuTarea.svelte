@@ -8,8 +8,10 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irTarea, irProyecto, irSeccion, nav, cerrarMenuMovil } = usarNavegacion();
 
-  import { tick } from 'svelte';
-  import { abrirPestanaTarea, fijarTarea, eliminarProyecto } from '$lib/estado';
+  import { tick, untrack } from 'svelte';
+  import { enEscritorio } from './escritorio.svelte';
+  import { mostrarMenuEntidad } from './menuEntidad';
+  import { abrirPestanaTarea, fijarTarea, eliminarProyecto, proyectos, chats } from '$lib/estado';
   import { eliminarTarea } from '$lib/estado/tareas.svelte';
   import { ask, message } from '@tauri-apps/plugin-dialog';
   import Icono from '$lib/ui/Icono.svelte';
@@ -80,6 +82,17 @@
   $effect(() => {
     if (!menu) return;
     const m = menu;
+    if (enEscritorio) {
+      untrack(() => {
+        const tipo = m.tipo === 'proyecto' ? 'proyecto' : 'tarea';
+        const ruta = proyectos.lista.find(p => p.id === m.proyecto)?.repo ?? chats.contextos[m.proyecto]?.repo;
+        const acciones = opciones.filter(op => !('disabled' in op && op.disabled))
+          .map(op => ({ id: op.etiqueta, text: op.etiqueta, action: () => op.hacer(m) }));
+        void mostrarMenuEntidad({ tipo, ruta, acciones }, { x: m.x, y: m.y });
+        alCerrar();
+      });
+      return;
+    }
     punto = { x: m.x, y: m.y };
     cierreConTeclado = m.teclado ?? false;
     tick().then(() => {
@@ -96,7 +109,7 @@
   });
 </script>
 
-{#if menu}
+{#if menu && !enEscritorio}
   <!-- svelte-ignore a11y_interactive_supports_focus -->
 <Portal>
   <div bind:this={caja} class="menu-tarea" transition:alternarMovimiento|global={expansion} role="menu" aria-label={menu.tipo === 'proyecto' ? 'Acciones del proyecto' : 'Acciones de la tarea'} style:left="{ajuste?.menu === menu ? ajuste.x : menu.x}px" style:top="{ajuste?.menu === menu ? ajuste.y : menu.y}px" onkeydown={teclas} oncontextmenu={(e) => e.preventDefault()}>

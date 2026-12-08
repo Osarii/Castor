@@ -82,3 +82,16 @@ test('un fallo permite reintentar, pero no deja un temporizador al ocultarse', a
     else Reflect.deleteProperty(globalThis, 'document');
   }
 });
+
+test('el sondeo de la barra de menú puede empezar con la ventana oculta', () => {
+  const previo = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: Object.assign(new EventTarget(), { hidden: true }) });
+  let llamadas = 0;
+  const detener = sondear(() => llamadas++, 1000, true, true);
+  try { expect(llamadas).toBe(1); }
+  finally {
+    detener();
+    if (previo) Object.defineProperty(globalThis, 'document', previo);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+});

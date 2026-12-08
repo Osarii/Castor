@@ -1,6 +1,16 @@
 import { expect, test } from 'bun:test';
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
-import { conciliarObjetivos } from './objetivosListaModelo';
+import type { ImportacionProyecto } from '$lib/modulos/importacion/importacionModelo';
+import type { ConversacionProyecto } from './chats.svelte';
+import { conciliarObjetivos, idsObjetivosVinculados } from './objetivosListaModelo';
+
+test('el plan importado y aceptado se lista aunque todavía no exista un chat', () => {
+  const importacion = { id: 'plan-importado', estado: 'aceptado' } as ImportacionProyecto;
+  expect(idsObjetivosVinculados(undefined, importacion)).toEqual(['plan-importado']);
+  expect(idsObjetivosVinculados(undefined, { ...importacion, estado: 'listo' })).toEqual([]);
+  const chat = { objetivoActivoId: 'plan-importado', mensajes: [{ objetivoId: 'otro' }] } as ConversacionProyecto;
+  expect(idsObjetivosVinculados(chat, importacion)).toEqual(['plan-importado', 'otro']);
+});
 
 test('conserva la referencia de objetivos estables incluso al cambiar el orden o eliminar otro', () => {
   const a = { id: 'a', titulo: 'A' } as ObjetivoPersistente;

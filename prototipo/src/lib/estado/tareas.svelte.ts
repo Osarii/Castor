@@ -3,7 +3,7 @@ import { enTauri } from '$lib/util/tauri';
 import { chats } from './chats.svelte';
 import { proyectos } from './proyectos.svelte';
 import { estadoTarea, firmaTarea, ordenarSalto, type PestanaTarea } from './tareasModelo';
-import { conciliarObjetivos } from './objetivosListaModelo';
+import { conciliarObjetivos, idsObjetivosVinculados } from './objetivosListaModelo';
 
 const CLAVE = 'castor:tareas-ui:v1';
 type Preferencias = { vistas: Record<string, string>; fijadas: string[]; pestanas: Record<string, PestanaTarea>; abiertas: string[] };
@@ -61,9 +61,7 @@ export type TareaVisible = {
 };
 
 export function idsObjetivosProyecto(proyectoId: string): string[] {
-  const conversacion = chats.porProyecto[proyectoId];
-  if (!conversacion) return [];
-  return [...new Set([conversacion.objetivoActivoId, ...conversacion.mensajes.flatMap((m) => [m.planObjetivoCreadoId, m.objetivoId])].filter((id): id is string => !!id))];
+  return idsObjetivosVinculados(chats.porProyecto[proyectoId], chats.contextos[proyectoId]?.importacion);
 }
 
 function calcularTareasVisibles(): TareaVisible[] {
@@ -72,17 +70,13 @@ function calcularTareasVisibles(): TareaVisible[] {
   const resultado: TareaVisible[] = [];
   for (const proyecto of proyectos.lista) {
     const conversacion = chats.porProyecto[proyecto.id];
-    if (!conversacion) continue;
-    const ids = new Set<string>();
+    const ids = idsObjetivosProyecto(proyecto.id);
     const ultimoMensajePorId = new Map<string, string>();
-    if (conversacion.objetivoActivoId) ids.add(conversacion.objetivoActivoId);
-    for (const m of conversacion.mensajes) {
+    for (const m of conversacion?.mensajes ?? []) {
       if (m.planObjetivoCreadoId) {
-        ids.add(m.planObjetivoCreadoId);
         ultimoMensajePorId.set(m.planObjetivoCreadoId, m.id);
       }
       if (m.objetivoId) {
-        ids.add(m.objetivoId);
         ultimoMensajePorId.set(m.objetivoId, m.id);
       }
     }

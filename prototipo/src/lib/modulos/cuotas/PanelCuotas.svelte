@@ -12,7 +12,8 @@
   import { lecturasCuotas } from './estado';
   import { nombres, type CuentaCuota } from './modelo';
   import { periodosCuota, resumirCuotas, type PeriodoCuota } from './cuotasVistaModelo';
-  import { irSeccion } from '$lib/estado/navegacion.svelte';
+  import { irSeccion, nav } from '$lib/estado/navegacion.svelte';
+  import { conPlazo } from '$lib/util/conPlazo';
   import { servicioCuotas } from './servicio';
 
   let cuentas = $state<CuentaCuota[]>([]);
@@ -27,7 +28,7 @@
   async function listar() {
     cargando = true;
     error = '';
-    try { cuentas = await servicioCuotas.listar(); }
+    try { cuentas = await conPlazo(servicioCuotas.listar(), 'La lista de cuentas tardó demasiado.'); }
     catch { error = 'No se pudieron leer las cuentas locales de Quimera.'; }
     finally { cargando = false; }
   }
@@ -74,7 +75,7 @@
       </div>
     {:else if !error}
       <Tarjeta><EstadoVacio titulo="Sin cuentas disponibles" icono="usuario" detalle="Configura una cuenta de agente para consultar su cuota.">
-        <button class="control-vista" onclick={() => irSeccion('ajustes')}>Abrir Ajustes</button>
+        {#if nav.seccion !== 'llaves'}<button class="control-vista" onclick={() => irSeccion('llaves')}>Abrir Cuentas</button>{/if}
       </EstadoVacio></Tarjeta>
     {/if}
     <ComoFunciona>

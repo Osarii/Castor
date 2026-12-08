@@ -1,14 +1,24 @@
 <script lang="ts">
+  import { falloTrazaLegible, registrosFase, textoHumano } from './textoHumanoModelo';
+  import { mensajeDeTraza } from './trazaHumanaModelo';
+  import DetalleTecnico from './DetalleTecnico.svelte';
+  import { cambio, relleno, segmentado } from '$lib/ui/movimiento';
+  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+
   import { aparecer } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import { presentarFase } from './presentacionFaseModelo';
+  import { corridaParaDiagnostico, presentarFase, trabajoFase } from './presentacionFaseModelo';
+  import { sondear } from '$lib/util/sondeo';
+  import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { esBinario } from '../proyecto/diffModelo';
   import Icono from '$lib/ui/Icono.svelte';
+  import { interfaz } from '$lib/shell/escritorio.svelte';
+  import { accionesMenuFase, menuEntidad } from '$lib/shell/menuEntidad';
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana } = usarNavegacion();
-  import { adjuntarCapturaFase, leerFase, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
+  import { adjuntarCapturaFase, leerFase, servicioObjetivos, type ObjetivoPersistente, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import PastillaAreaFase from './PastillaAreaFase.svelte';
   import EvidenciaVisibleFase from './EvidenciaVisibleFase.svelte';
   import { duracionCorrida, duracionLegible, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
@@ -18,6 +28,9 @@
   import { alcanceTarea } from './alcance';
   import { faseAbiertaInicial, nombreProveedor, resumirFases, textoProgreso } from './resumenFases';
   import { cargarTareas } from '$lib/estado/tareas.svelte';
+  import { presentarCorridaViva, type CorridaViva } from './corridaVivaModelo';
+  import { observarAgentes } from '../hoy/agentesActivos.svelte';
+  import { navegarPestanas } from '$lib/ui/listaEscritorio';
 
   let { objetivo, avisos = [], ocupado = false, seguirNavegacion = false, gestion, ejecutarAccion, resultado, decisionCompartida }: {
     objetivo: ObjetivoPersistente;
@@ -34,11 +47,16 @@
   let contenedorPanel = $state<HTMLElement>();
   let abierta = $state<string | null>(null);
   let vistas = $state<Record<string, VistaEvidenciaFase>>({});
+  let diagnosticos = $state<Record<string, VistaEvidenciaFase['evidence']>>({});
+  const diagnosticosSolicitados = new Set<string>();
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
   const paneles = ['Actividad', 'Cambios', 'Consigna', 'Uso', 'Evidencia'] as const;
   let panel = $state<(typeof paneles)[number]>('Actividad');
+  let pestanaEnfocada = $state<(typeof paneles)[number]>();
+  const panelId = $props.id();
   let corridaSolicitada = $state<string | null>(null);
+  let registroTraza = $state.raw<{ corrida: string; ids: string[] }>();
   let errorRevision = $state(false);
   let vistaVeredicto = $state<Promise<typeof import('../cerebro/Veredicto.svelte')> | null>(null);
   let archivoSeleccionado = $state('');
@@ -49,6 +67,28 @@
   let resultadoLocal = $state<typeof resultado>();
   const proyecto = $derived(nav.proyecto ?? '');
   const resumen = $derived(resumirFases(objetivo));
+  // Una fase «en curso» solo trabaja si el motor tiene un trabajador vivo para el objetivo.
+  let trabajando = $state<boolean | null>(null);
+  const hayEnCurso = $derived(objetivo.tareas.some(t => t.estado === 'en_curso'));
+  const compartidas = getContext<ReturnType<typeof observarAgentes> | undefined>('quimera:corridas');
+  const locales = observarAgentes(() => compartidas || !visible() ? [] : objetivo.tareas.flatMap(t =>
+    t.estado === 'en_curso' && t.mision ? [t.mision] : []));
+  const corridas = compartidas ?? locales;
+  let ahora = $state(Date.now());
+  $effect(() => {
+    if (visible() && hayEnCurso) return sondear(() => { ahora = Date.now(); }, 1000);
+  });
+  $effect(() => {
+    const id = objetivo.id;
+    trabajando = null;
+    if (!visible() || !hayEnCurso) return;
+    let vigente = true;
+    const detener = sondear(async () => {
+      const activo = await servicioObjetivos.trabajando(id);
+      if (vigente) trabajando = activo;
+    }, 3000);
+    return () => { vigente = false; detener(); };
+  });
 
   $effect(() => {
     if (!visible()) return;
@@ -86,6 +126,17 @@
     const id = fase.mision;
     const reloj = setInterval(() => { if (vistas[id]?.evidence.status !== 'RUNNING' && vistas[id]) return; void cargar(id); }, 3500);
     return () => clearInterval(reloj);
+  });
+
+  $effect(() => {
+    if (!visible()) return;
+    const projectId = proyecto;
+    for (const tarea of objetivo.tareas) {
+      const id = corridaParaDiagnostico(tarea);
+      if (!id || diagnosticosSolicitados.has(id)) continue;
+      diagnosticosSolicitados.add(id);
+      void leerFase(id, projectId, false).then(({ evidence }) => { diagnosticos[id] = evidence; }).catch(() => {});
+    }
   });
 
   function enfocarFase(id: string) {
@@ -132,7 +183,7 @@
     if (document.activeElement !== document.body && document.activeElement?.matches(':focus-visible')) return;
     return aparecer(nodo, movimientoReducido()
       ? { vars: { opacidad: 0 }, dur: .12, fundirReducido: true }
-      : { vars: { y: 4, opacidad: 0 }, dur: .22 });
+      : { vars: { y: 4, opacidad: 0 }, dur: .15 });
   }
 
   async function ejecutar(id: string, fn: () => Promise<unknown>, mensaje?: string) {
@@ -162,6 +213,27 @@
     return pedido;
   }
 
+  $effect(() => {
+    if (!visible() || !seguirNavegacion || objetivo.id !== nav.tarea || nav.pestana !== 'fases') return;
+    const seleccion = objetivo.tareas.find(f => f.id === abierta);
+    const corrida = corridaSolicitada ?? seleccion?.mision ?? seleccion?.historial_misiones?.at(-1);
+    interfaz.fase = seleccion?.id ?? '';
+    interfaz.evidencia = corrida ? vistas[corrida]?.evidence : undefined;
+    return () => { interfaz.fase = ''; interfaz.evidencia = undefined; };
+  });
+
+  function contextoFase(evento: MouseEvent, id: string, error?: string) {
+    const fila = (evento.target as HTMLElement).closest<HTMLElement>('[data-fase-entidad]');
+    const acciones = fila ? accionesMenuFase(fila) : [];
+    if (fila?.querySelector('[data-admite-ajuste="true"]')) acciones.push({
+      id: 'fase-ajustar', text: 'Pedir ajuste…', action: () => {
+        interfaz.ajuste = { tarea: objetivo.id, fase: objetivo.tareas.findIndex(f => f.id === id) + 1 };
+        irPestana('chat');
+      },
+    });
+    void menuEntidad(evento, { tipo: 'fase', abrir: () => void mostrarFase(id), error, acciones });
+  }
+
   function abrir(id: string) {
     if (abierta === id) return;
     panel = 'Actividad';
@@ -176,6 +248,14 @@
     catch (e) { errores[run] = String(e); }
   }
 </script>
+
+{#snippet pasoEnVivo(corrida: CorridaViva | undefined, anunciar: boolean)}
+  {@const paso = presentarCorridaViva(corrida, ahora)}
+  <p class="resultado-humano seleccionable">
+    <span aria-live={anunciar ? 'polite' : 'off'}>{paso.mensaje}</span>{#if paso.tiempo} · <span class="cifra-viva">{paso.tiempo}</span>{/if}
+  </p>
+  {#if paso.silencio}<p class="silencio-vivo"><span aria-live={anunciar ? 'polite' : 'off'}>Sin actividad desde hace</span> <span class="cifra-viva">{paso.silencio}</span></p>{/if}
+{/snippet}
 
 <section bind:this={seccion} class="fases" aria-label="Plan de fases" use:entrar>
   <header class="resumen-fases">
@@ -194,34 +274,48 @@
       {@const uso = ultima ? tarea.uso_intentos?.find(uso => uso.mision === ultima) : tarea.uso_intentos?.at(-1)}
       {@const agente = uso?.agente ?? evidencia?.receipts.find(recibo => ['implementador', 'implementer', 'ejecutor'].includes(recibo.role))?.agent}
       {@const duracion = (evidencia && duracionCorrida(evidencia)) ?? uso?.uso_observado?.duracion_ms}
-      {@const decision = presentarFase(objetivo, tarea, !!gestion, evidencia)}
+      {@const evidenciaDiagnostico = evidencia && evidencia.status !== 'RUNNING' ? evidencia : ultima ? diagnosticos[ultima] : evidencia}
+      {@const decision = presentarFase(objetivo, tarea, !!gestion, evidenciaDiagnostico ?? evidencia)}
+      {@const corrida = tarea.estado === 'en_curso' && tarea.mision ? corridas.corridas.get(tarea.mision) : undefined}
+      {@const pasoVivo = corrida?.paso_vivo}
+      {@const estadoTrabajo = trabajoFase(tarea.estado, pasoVivo ? true : trabajando)}
+      {@const viendoTraza = abierta === tarea.id && panel === 'Actividad' && !!id}
+      {@const resumenVisible = viendoTraza ? mensajeDeTraza(decision.resumen)
+        || (tarea.motivo && ['fallida', 'fallida_auditoria', 'bloqueada'].includes(tarea.estado) ? falloTrazaLegible(tarea.motivo) : '')
+        : decision.resumen}
       <li class="tarjeta-fase {tarea.estado}" class:seleccionada={abierta === tarea.id}
-        class:espera={decision.esperaDecision}>
+        class:espera={decision.esperaDecision} data-fase-entidad>
         {#snippet tituloFase()}
           <span class="numero">Fase {i + 1}</span>
           <span class="extracto" title={decision.titulo}>{decision.titulo}</span>
           <span class="estados">
             <PastillaAreaFase area={tarea.plan_fase?.area} />
-            <span class="pildora-vista estado-fase">{decision.estado}</span>
+            {#if pasoVivo}<Orbe estado={pasoVivo.agente ? 'segundoPlano' : 'herramienta'} tamano={14} decorativo />{/if}
+            <span class="pildora-vista estado-fase" class:interrumpida={estadoTrabajo?.interrumpida}
+              use:cambio={{ valor: estadoTrabajo?.estado ?? decision.estado }}>{estadoTrabajo?.estado ?? decision.estado}</span>
             {#if puedeIntegrarFase(tarea)}<span class="pildora-vista por-integrar">Por integrar</span>{/if}
           </span>
         {/snippet}
         <header class="cabecera">
           <h4>
-            {#if objetivo.tareas.length > 1}
-              <button type="button" class="fase" data-fase-id={tarea.id} aria-current={abierta === tarea.id ? 'true' : undefined}
-                onkeydown={moverFase} onclick={() => abrir(tarea.id)}>{@render tituloFase()}</button>
-            {:else}
-              <span class="fase" data-fase-id={tarea.id} tabindex="-1">{@render tituloFase()}</span>
-            {/if}
+            <button type="button" class="fase" data-fase-id={tarea.id} data-admite-ajuste={seguirNavegacion && !objetivo.cancelado && !objetivo.vencido && tarea.estado !== 'descartada'}
+              aria-current={abierta === tarea.id ? 'true' : undefined} onkeydown={moverFase}
+              oncontextmenu={e => contextoFase(e, tarea.id, tarea.motivo || undefined)} onclick={() => abrir(tarea.id)}>{@render tituloFase()}</button>
           </h4>
           <div class="datos-fase">
             {#if agente || tarea.agentes?.length}<span><Icono nombre="agente" tamano={14} />{agente ? nombreProveedor(agente) : fase.proveedores}</span>{/if}
             {#if duracion != null}<span><Icono nombre="reloj" tamano={14} />{duracionLegible(duracion)}</span>{/if}
           </div>
           {#if tarea.plan_fase?.motivo_fase_unica}<p class="resultado-humano">{tarea.plan_fase.motivo_fase_unica}</p>{/if}
-          {#if evidencia?.extra?.arranque_fase}<p class="resultado-humano"><strong>Resumen de arranque</strong> {evidencia.extra.arranque_fase}</p>{/if}
-          {#if decision.resumen}<p class="resultado-humano">{decision.resumen}</p>{/if}
+          {#if !viendoTraza && evidencia?.extra?.arranque_fase}<p class="resultado-humano"><strong>Resumen de arranque</strong> {evidencia.extra.arranque_fase}</p>{/if}
+          {#if estadoTrabajo}<p class="resultado-humano seleccionable" role="status">{estadoTrabajo.resumen}</p>
+            {#if gestion}
+              <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado || ejecutando}
+                onclick={() => void ejecutar(tarea.id, () => servicioObjetivos.recuperarInterrumpida(objetivo.id), 'Fase recuperada. Ahora espera tu decisión para continuar.')}><EtiquetaRodante>Recuperar fase</EtiquetaRodante></button>
+            {/if}
+          {:else if tarea.estado === 'en_curso' && tarea.mision && !viendoTraza}
+            {@render pasoEnVivo(corrida, true)}
+          {:else if resumenVisible}<p class="resultado-humano seleccionable" aria-live="polite">{resumenVisible}</p>{/if}
         </header>
         {#if abierta === tarea.id}
           <div class="detalle">
@@ -232,23 +326,32 @@
               alErrorAuditoria={(error) => errorAuditoria[tarea.id] = error}
               alRevisarIntegracion={revisarIntegracion} />
             <div class="barra-panel">
-              <div class="segmentado-vista paneles" role="group" aria-label={`Contenido de la fase ${i + 1}`}>
+              <div class="segmentado-vista paneles" use:segmentado={{ valor: panel, rapido: true }} use:navegarPestanas
+                role="tablist" aria-label={`Contenido de la fase ${i + 1}`}
+                onfocusout={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) pestanaEnfocada = undefined; }}>
                 {#each paneles as nombre (nombre)}
-                  <button type="button" aria-pressed={panel === nombre} onclick={() => { panel = nombre; }}>{nombre}</button>
+                  <button type="button" role="tab" data-fila id={`${panelId}-${nombre}`} aria-controls={panelId}
+                    aria-selected={panel === nombre} tabindex={(pestanaEnfocada ?? panel) === nombre ? 0 : -1}
+                    onfocus={() => pestanaEnfocada = nombre} onclick={() => { registroTraza = undefined; panel = nombre; }}>{nombre}</button>
                 {/each}
               </div>
               {#if ids.length > 1 && panel !== 'Consigna' && panel !== 'Uso'}
                 <label class="intento">Intento
-                  <select value={id} onchange={(evento) => { corridaSolicitada = evento.currentTarget.value; archivoSeleccionado = ''; }}>
+                  <select value={id} onchange={(evento) => { corridaSolicitada = evento.currentTarget.value; archivoSeleccionado = ''; registroTraza = undefined; }}>
                     {#each ids as corrida, intento (corrida)}<option value={corrida}>Intento {intento + 1}</option>{/each}
                   </select>
                 </label>
               {/if}
             </div>
-            <div class="panel-fase" role="region" aria-label={panel} bind:this={contenedorPanel} tabindex="-1">
+            <div class="panel-fase" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${panel}`} bind:this={contenedorPanel} tabindex="-1">
               {#if panel === 'Actividad'}
                 {#if id}
-                  {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id} modo={panel} evidencia={vista?.evidence} />{/key}
+                  {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id}
+                    resultado={id !== ultima ? undefined : tarea.estado === 'verificada' ? 'Terminada'
+                      : ['fallida', 'fallida_auditoria', 'bloqueada'].includes(tarea.estado) ? 'Con error' : undefined}
+                    motivo={id === ultima ? tarea.motivo || vista?.evidence.error : vista?.evidence.error}
+                    abrirRegistro={ids => { registroTraza = { corrida: id, ids }; panel = 'Evidencia'; }}
+                    modo={panel} evidencia={vista?.evidence} />{/key}
                 {:else}
                   <EstadoVacio titulo={tarea.estado === 'en_curso' ? 'Esperando que el motor asigne una corrida…' : 'Todavía no hay actividad registrada'} icono="onda" />
                 {/if}
@@ -295,6 +398,10 @@
                   {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id} modo={panel} evidencia={vista?.evidence} />{/key}
                 {:else}<p>Esta fase todavía no tiene cambios registrados.</p>{/if}
               {:else}
+                {@const activa = tarea.estado === 'en_curso' && tarea.mision === id}
+                {@const diagnosticos = registrosFase(activa ? null : tarea.motivo, aviso?.error ? aviso.texto : null, errorAuditoria[tarea.id])}
+                {@const esperaEvidencia = activa && id && errores[id]?.includes('os error 2')}
+                {@const registros = registrosFase(...diagnosticos, vista?.evidence.error, id && !esperaEvidencia ? errores[id] : null, id ? `Corrida ${id}` : null)}
                 {#each avisos as aviso}<p class="aviso-captura" role="status">{aviso}</p>{/each}
                 {#if decision.porIntegrar && vistaVeredicto}
                   {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>
@@ -304,20 +411,20 @@
                       cerrar={() => { vistaVeredicto = null; enfocarFase(tarea.id); }} />
                   {:catch}<p role="alert">No se pudo abrir la revisión. Pulsa «Revisar integración» para reintentar.</p>{/await}
                 {/if}
-                {#if tarea.motivo || aviso?.error || errorAuditoria[tarea.id]}
+                {#if diagnosticos.length}
                   <h4>Diagnóstico registrado de la fase</h4>
-                  {#if tarea.motivo}<pre>{tarea.motivo}</pre>{/if}
-                  {#if aviso?.error}<pre>{aviso.texto}</pre>{/if}
-                  {#if errorAuditoria[tarea.id]}<pre>{errorAuditoria[tarea.id]}</pre>{/if}
+                  {#each diagnosticos as diagnostico}<p>{textoHumano(diagnostico).mensaje}</p>{/each}
                 {/if}
+                {#if registros.length}<DetalleTecnico texto={registros.join('\n\n')} />{/if}
                 {#if id}
-                  <p>Corrida <code>{id}</code></p>
-                  {#if errores[id]}
-                    <p role="status">{errores[id].includes('os error 2') ? 'No hay evidencia disponible para esta corrida.' : errores[id]}</p>
+                  {#if esperaEvidencia}
+                    <p role="status">La evidencia se guarda cuando termina la corrida.</p>
+                  {:else if errores[id]}
+                    <p role="status">{errores[id].includes('os error 2') ? 'No hay evidencia disponible para esta corrida.' : textoHumano(errores[id]).mensaje}</p>
                     <button type="button" class="control-vista" onclick={() => void cargar(id)}>Reintentar</button>
                   {/if}
                   {#if vista}
-                    <p><strong>Veredicto registrado</strong> · {vista.evidence.audit_verdict ?? 'Sin veredicto'}</p>
+                    <p><strong>Veredicto registrado</strong> · {textoHumano(vista.evidence.audit_verdict).mensaje || 'Sin veredicto'}</p>
                     <EvidenciaVisibleFase {vista} arranque={false} />
                     {#if !tarea.plan_fase && !vista.before && !vista.after}<p>Esta fase no tiene capturas vinculadas.</p>{/if}
                     {#if !tarea.plan_fase && vista.captures.length}
@@ -327,7 +434,8 @@
                       </div>
                     {:else if !tarea.plan_fase}<button type="button" class="control-vista" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
                   {:else if !errores[id]}<p role="status">Cargando evidencia…</p>{/if}
-                  {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id} modo={panel} evidencia={vista?.evidence} />{/key}
+                  {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id} modo={panel} evidencia={vista?.evidence}
+                    registrosSolicitados={registroTraza?.corrida === id ? registroTraza.ids : undefined} />{/key}
                 {:else if !tarea.motivo}<p>Esta fase todavía no tiene evidencia registrada.</p>{/if}
               {/if}
             </div>
@@ -358,11 +466,14 @@
   .extracto { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .estados { display:flex; flex-wrap:wrap; gap:4px; }
   .estado-fase { background:var(--fondo-estado); color:var(--estado); white-space:normal; }
+  .estado-fase.interrumpida { color:var(--atn); }
   .por-integrar { background:var(--atnf); color:var(--atn); }
   .datos-fase { display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--txt2); font-size:var(--f-sec); font-variant-numeric:tabular-nums; }
   .datos-fase:empty { display:none; }
   .datos-fase span { display:inline-flex; align-items:center; gap:6px; }
   .resultado-humano { font-size:var(--f-base); line-height:1.45; }
+  .silencio-vivo { margin:0; color:var(--atn); font-size:var(--f-sec); }
+  .cifra-viva { font-variant-numeric:tabular-nums; }
   .detalle { display:grid; gap:12px; min-width:0; padding:0 14px 14px; font-size:var(--f-sec); user-select:text; }
   .barra-panel { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; padding-top:10px; border-top:1px solid var(--borde-vista); }
   .paneles { width:max-content; max-width:100%; flex-wrap:wrap; border-radius:var(--r-md); }

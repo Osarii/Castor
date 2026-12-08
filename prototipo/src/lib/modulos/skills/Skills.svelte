@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaz } from '$lib/shell/escritorio.svelte';
   import { tick, untrack } from 'svelte';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { desde, duraciones } from '$lib/ui/movimiento';
@@ -32,7 +33,7 @@
   const enTauri = esEntornoTauri();
   let seccion = $state<SeccionPanel>('portada');
   let cuerpoBiblioteca: HTMLElement;
-
+  $effect(() => { if (interfaz.skill) seccion = 'catalogo'; });
   let visitadas = $state<SeccionPanel[]>([]);
   $effect(() => {
     const activa = seccion;

@@ -65,6 +65,9 @@ mod auth_claude_tests {
         let e = error_de_salida("AUDITOR", 1, stdout, "");
         assert!(e.starts_with("CLAUDE_AUTH_FAILED") && e.contains("OAuth session expired"), "{e}");
         let otro = error_de_salida("AUDITOR", 2, r#"{"is_error":true,"result":"cuota agotada"}"#, "");
+        assert!(claude_informa_error("claude", r#"{"type":"result","is_error":true,"result":"You've hit your 5-hour limit"}"#));
+        assert!(!claude_informa_error("claude", r#"{"type":"result","is_error":false,"result":"{}"}"#));
+        assert!(!claude_informa_error("codex", r#"{"is_error":true}"#));
         assert!(otro.starts_with("AUDITOR_EXIT_NONZERO: 2") && otro.contains("cuota agotada"), "{otro}");
     }
 
@@ -76,6 +79,12 @@ mod auth_claude_tests {
         assert!(!es_error_auth_claude("plan listo"));
         assert!(error_supervisor(1, "", "OAuth session expired").contains(ERROR_AUTH_CLAUDE));
     }
+}
+
+/// La respuesta JSON de Claude marca sus fallos con `is_error`, aunque el proceso termine con 0.
+fn claude_informa_error(agente: &str, stdout: &str) -> bool {
+    agente == "claude" && stdout.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(1)
+        .any(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v.get("is_error") == Some(&Value::Bool(true))))
 }
 
 fn error_supervisor(exit_code: i32, stdout: &str, stderr: &str) -> String {
@@ -99,7 +108,7 @@ fn error_de_salida(rol: &str, exit_code: i32, stdout: &str, stderr: &str) -> Str
     if es_error_auth_claude(&format!("{stdout}\n{stderr}")) {
         return format!("CLAUDE_AUTH_FAILED: {ERROR_AUTH_CLAUDE}; stdout: {salida}; stderr: {error}; respuesta: {respuesta}");
     }
-    format!("{rol}_EXIT_NONZERO: {exit_code}: stdout: {salida}; stderr: {error}; respuesta: {respuesta}")
+    format!("{rol}_EXIT_NONZERO: {exit_code}: respuesta: {respuesta}; stderr: {error}; stdout: {salida}")
 }
 
 fn prompt_implementador(asignacion: &AsignacionMision, objetivo: &str, instrucciones: &str) -> String {
@@ -109,7 +118,7 @@ fn prompt_implementador(asignacion: &AsignacionMision, objetivo: &str, instrucci
         ""
     };
     format!(
-        "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}{}\nNo toques otros archivos ni hagas commit. Al finalizar, no hagas nada más.",
+        "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}{}\nNo toques otros archivos ni hagas commit. Si necesitas un navegador para probar, usa solo el de la variable de entorno QUIMERA_NAVEGADOR (executablePath en Playwright o Puppeteer, sin interfaz); no uses channel 'chrome' ni descargues navegadores, y si esa variable no existe no abras navegadores. Al finalizar, no hagas nada más.",
         objetivo,
         asignacion.id,
         asignacion.agent,
@@ -495,7 +504,8 @@ impl ProveedorMision for ProveedorMisionReal {
             .and_then(|b| b.timeout_per_invocation_ms);
         sol.silence_timeout_ms = manifiesto.budget.as_ref().and_then(|b| b.silence_timeout_ms);
         let salida = self.ejecutar_agente(&mut sol, agente, "supervisor")?;
-        if salida.exit_code != 0 {
+        // Claude puede informar un error (límite de uso, sesión vencida) con código de salida 0.
+        if salida.exit_code != 0 || claude_informa_error(agente, &salida.stdout) {
             return Err(error_supervisor(salida.exit_code, &salida.stdout, &salida.stderr));
         }
         let texto = texto_final(agente, &salida.stdout);

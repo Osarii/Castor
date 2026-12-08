@@ -222,8 +222,6 @@
 
   // Acciones por tarea
   function aprobarIntentoTarea(objId: string, tareaId: string, origen: string) {
-    const objetivo = objetivosDelProyecto.find(o => o.id === objId);
-    if (objetivo?.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     void ejecutarAccion(
       () => servicioObjetivos.aprobarTarea(objId, tareaId, origen),
       'Intento autorizado para esta fase.',

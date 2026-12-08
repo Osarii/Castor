@@ -136,12 +136,23 @@ pub async fn github_abrir(url: String) -> Result<(), String> {
 pub(crate) async fn abrir_navegador(url: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "macos")]
-        let resultado = Command::new("/usr/bin/open").arg(&url).status();
+        let resultado = Command::new("/usr/bin/open").arg(&url).spawn();
         #[cfg(target_os = "windows")]
-        let resultado = Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &url]).status();
+        let resultado = Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &url]).spawn();
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        let resultado = Command::new("xdg-open").arg(&url).status();
-        match resultado {
+        let resultado = Command::new("xdg-open").arg(&url).spawn();
+        match resultado.and_then(|mut proceso| {
+            let inicio = Instant::now();
+            loop {
+                if let Some(estado) = proceso.try_wait()? { return Ok(estado); }
+                if inicio.elapsed() >= Duration::from_secs(10) {
+                    let _ = proceso.kill();
+                    let _ = proceso.wait();
+                    return Err(std::io::ErrorKind::TimedOut.into());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }) {
             Ok(s) if s.success() => Ok(()),
             _ => Err("No se pudo abrir el navegador del sistema. Revisa el navegador predeterminado y reintenta.".into()),
         }

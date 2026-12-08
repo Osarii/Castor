@@ -8,7 +8,7 @@
 
 <div class="login-esc">
   <aside class="identidad" aria-label="Quimera">
-    <div class="marca"><span class="logo" aria-hidden="true"><Logo /></span><NombreMarca /></div>
+    <div class="marca"><span class="logo" aria-hidden="true"><Logo sobreOscuro /></span><NombreMarca /></div>
     <div class="ilustracion">
       {#await import('$lib/ui/DiagramaAgentes.svelte') then { default: DiagramaAgentes }}
         <DiagramaAgentes />

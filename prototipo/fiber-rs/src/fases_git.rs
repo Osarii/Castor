@@ -43,6 +43,7 @@ impl FaseWorktree {
         if !es_sha_git(base_commit) {
             return Err("FASE_BASE_INVALIDA: el base_commit no es un SHA de Git".into());
         }
+        crate::live_projects::importacion::comprobar_rama(repo)?;
         let meta = ruta_meta(data, run_id)?;
         let ruta = dir_worktrees(data).join(run_id);
         if ruta.exists() {

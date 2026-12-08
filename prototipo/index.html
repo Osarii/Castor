@@ -5,10 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quimera</title>
     <link rel="icon" type="image/png" href="./favicon.png" />
-    <style>html{background:#121315;color:#ececee}html[data-theme='light']{background:#f5f5f6;color:#17181a}</style>
     <script>
       // Tema antes de pintar, para que no parpadee
-      try { const t = localStorage.getItem('castor-tema'); document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark'; } catch {}
+      let t;
+      try { t = localStorage.getItem('castor-tema'); } catch {}
+      const oscuro = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : oscuro ? 'dark' : 'light';
     </script>
   </head>
   <body>

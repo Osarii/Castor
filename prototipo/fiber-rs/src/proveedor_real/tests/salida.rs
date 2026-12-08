@@ -160,7 +160,7 @@ use super::*;
     #[test]
     fn diagnostico_supervisor_incluye_stdout_json_y_limita_salida() {
         let error = super::error_supervisor(1, r#"{"result":"Error JSON"}"#, "");
-        assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1:"));
+        assert!(error.starts_with("SUPERVISOR_EXIT_NONZERO: 1: respuesta: Error JSON;"));
         assert!(error.contains("stdout:") && error.contains("Error JSON"));
         assert!(error.contains("respuesta: Error JSON"));
         let error = super::error_supervisor(1, r#"{"is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","error":"exit 1"}"#, "");

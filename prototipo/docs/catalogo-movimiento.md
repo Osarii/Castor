@@ -73,6 +73,17 @@ Las portadas cargan por capas. El Lienzo y la paleta de comandos tienen las secu
 
 ## Navegación principal
 
+En el armazón 01c, el área activa, las pestañas internas, Ajustes y el detalle de Conversar reutilizan `usarCambioVista`. El contenido entrante sube 6 px y cruza su opacidad con la imagen fija de la vista anterior en 128 ms. La copia es inerte, se elimina al interrumpir y se omite para vistas largas o con medios embebidos. La nueva vista puede recibir interacción desde que se monta. En movimiento reducido se aplica un fundido de 60 ms. Los párrafos siguientes sobre 280 y 520 ms corresponden al armazón anterior.
+
+| Pieza en 01c | Señal de movimiento |
+| --- | --- |
+| Fuentes, pestañas y segmentados | La selección viaja con FLIP o subrayado en 128 ms. El fondo de hover funde en 120 ms y la presión reutiliza `pulsacionPrimaria`. |
+| Carga localizada | Tras 80 ms, las filas, la cabecera del inspector o las cifras reservan su forma. El brillo usa un recorrido de 1,6 s solo durante la espera. Las primeras ocho filas visibles se presentan separadas por 25 ms. |
+| Barra de estado | `contar` interpola actividad y verificaciones durante 140 ms desde el valor que se está mostrando. El texto accesible presenta el dato final de inmediato. |
+| Inspector | El panel recorre su propio ancho en 140 ms. El centro adopta su ancho final al inicio y cruza el fundido con el ancho anterior. Las fichas cambian con un fundido de 128 ms. |
+| Hoy y agentes | El conteo de decisiones pulsa al cambiar. El punto de trabajo respira en un ciclo de 2,8 s mientras el registro indique actividad. Una fase recién verificada confirma su fila durante 200 ms y FLIP acompaña los cambios visibles de grupo. |
+| Menús, hojas y confirmaciones | Los menús usan una escala inicial de .97 en 140 ms, desde el control que los abrió. La hoja de creación usa .97 en 160 ms. La copia y la autorización muestran `rebotarConfirmacion` tras la respuesta satisfactoria. |
+
 - La cabecera de cada grupo permanece en su lugar. Al cambiar de destino con el puntero, el contenido entra por fundido desde 10 px en 280 ms. Con teclado o movimiento reducido, el cambio es inmediato.
 - El subrayado terracota se desliza con traslación y escala horizontal al elegir una pestaña con el puntero. Las flechas mueven el foco sin animación. Intro activa la pestaña y las elecciones se recuerdan por sección.
 - El subrayado reúne las mediciones de selección y tamaño en un cuadro. El contenido diferido se monta tras el primer cuadro de la cabecera. La portada de Skills conserva su entrada agrupada y Catálogo recibe del motor cada página con sus resúmenes, sin una carga posterior en el WebView. Las alertas de seguridad se integran en los bloques de la página y la ficha abre los hallazgos con el desplegable del motor.
@@ -112,5 +123,7 @@ La prueba de `lienzoModelo.test.ts` cubre la rejilla con 30 proyectos, ramas en 
 Para medir el resultado en el WebView de macOS, abre el Lienzo con cerca de 30 proyectos reales y graba una sesión en **Timelines** del inspector de WebKit. Arrastra el fondo, un proyecto en la rejilla y uno desplegado durante unos cinco segundos cada vez. En la pista de cuadros, comprueba que el percentil 95 quede alrededor de 16,7 ms a 60 Hz y localiza cualquier cuadro largo. Durante el arrastre, comprueba que hay un solo callback de cuadro pendiente y que las escrituras son `transform` y `d`. La medición en WebKit queda pendiente.
 
 La acción «Volver a auditar» en Hoy, Lienzo, Fases y la portada de la tarea usa el relleno del motor de botones. El rótulo cambia a «Auditando…» de inmediato y la acción permanece enfocada mientras el motor responde. Los indicadores de avance y el borde de atención del Lienzo conservan su movimiento.
+
+En la hoja de importación, el tramo indeterminado recorre la pista en 1,5 s mientras Git aún no entrega un porcentaje. Con un porcentaje, el motor interpola el ancho visible hasta el valor recibido. Al cambiar de decena, un destello de 450 ms recorre solo el relleno. Con movimiento reducido, el tramo indeterminado queda fijo y el avance determinado se actualiza al recibir el dato. Los orbes del informe y de la lista de fuentes usan el estado de trabajo existente y el lienzo dibuja solo cuando resulta visible.
 
 En Ajustes, API keys reutiliza el fundido de sección y el relleno de «Agregar API key». Las filas muestran el estado del llavero de inmediato y el foco pasa al campo de la llave. El perfil de agente personalizado y las tarifas por modelo reutilizan el desplegable de la aplicación. Nuevo proyecto y Coordinador conservan el movimiento de sus paneles al mostrar los agentes detectados.

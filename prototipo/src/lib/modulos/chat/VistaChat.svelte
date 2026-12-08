@@ -3,7 +3,8 @@
   const { irPestana, nav } = usarNavegacion();
 
   // Vista principal del chat de orquestación por proyecto.
-  import { untrack } from 'svelte';
+  import { interfaz } from '$lib/shell/escritorio.svelte';
+  import { tick, untrack } from 'svelte';
   import { asegurarBorrador } from '$lib/estado/chats.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import ContextoChat from './ContextoChat.svelte';
@@ -32,6 +33,19 @@
   );
 
   const borradorClave = untrack(() => asegurarBorrador(nav.proyecto ?? '', nav.tarea));
+  $effect(() => {
+    const ajuste = interfaz.ajuste;
+    if (!ajuste || nav.tarea !== ajuste.tarea || nav.pestana !== 'chat') return;
+    untrack(() => {
+      interfaz.ajuste = undefined;
+      if (!chats.borradores[borradorClave].trim()) chats.borradores[borradorClave] = `En la fase ${ajuste.fase}, ajusta `;
+      void tick().then(() => {
+        const campo = document.querySelector<HTMLTextAreaElement>('#seccion-activa textarea');
+        campo?.focus();
+        campo?.setSelectionRange(campo.value.length, campo.value.length);
+      });
+    });
+  });
   let repo = $state('');
   let baseCommit = $state('');
   let archivosCodigoTexto = $state('');

@@ -7,6 +7,7 @@
   let { repo }: { repo: string } = $props();
   const enTauri = esEntornoTauri();
   let estado = $state<EstadoPreparacion | null>(null);
+  let dependencias = $state(false);
   let error = $state('');
   let ocupado = $state(false);
   let revision = 0;
@@ -16,7 +17,11 @@
     if (!ruta || !enTauri) return;
     try {
       const res = await preparacionProyecto.estado(ruta);
-      if (revision === actual) estado = res;
+      const sugerencia = res.presente ? null : await preparacionProyecto.dependencias(ruta);
+      if (revision === actual) {
+        estado = sugerencia ?? res;
+        dependencias = !!sugerencia;
+      }
     } catch (e) {
       if (revision === actual) { estado = null; error = String(e); }
     }
@@ -36,7 +41,8 @@
     error = '';
     try {
       // Se aprueban el commit y el hash que están en pantalla; si ya no coinciden, el backend lo rechaza.
-      if (aprobar) await preparacionProyecto.aprobar(ruta, visto.commit, visto.hash);
+      if (aprobar && dependencias) await preparacionProyecto.aprobarDependencias(ruta, visto.commit);
+      else if (aprobar) await preparacionProyecto.aprobar(ruta, visto.commit, visto.hash);
       else await preparacionProyecto.revocar(ruta);
     } catch (e) { error = String(e); }
     await cargar(repo);
@@ -46,7 +52,19 @@
 
 <svelte:window onfocus={() => void cargar(repo)} />
 
-{#if estado?.presente}
+{#if estado?.presente && dependencias}
+  <section class="preparacion" aria-label="Dependencias para la vista previa">
+    <p>{estado.aprobado
+      ? 'La instalación está aprobada para esta versión. Quimera descargará las dependencias en las copias aisladas cuando ejecutes la fase.'
+      : 'Las copias de la fase empiezan sin las dependencias del proyecto. Aprueba su instalación para preparar la vista previa, o continúa sin esa captura.'}</p>
+    {#each estado.preparacion as comando}<pre class="mono">{comando}</pre>{/each}
+    <div>
+      {#if estado.aprobado}<button type="button" class="control-vista" disabled={ocupado} onclick={() => void cambiar(false)}>Revocar aprobación</button>
+      {:else}<button type="button" class="control-vista" disabled={ocupado} onclick={() => void cambiar(true)}>Aprobar instalación</button>{/if}
+    </div>
+    {#if error}<p role="alert">{error}</p>{/if}
+  </section>
+{:else if estado?.presente}
   {#snippet detalle(preparacion: EstadoPreparacion)}
     <div class="detalle">
       <p>Commit base: <code class="mono">{preparacion.commit}</code></p>

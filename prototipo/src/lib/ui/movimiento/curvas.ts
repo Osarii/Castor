@@ -61,6 +61,10 @@ export function curvaCss(nombre: NombreCurva) {
   return css;
 }
 
+export function armazonQuieto(nodo?: Element) {
+  return nodo?.ownerDocument?.documentElement?.hasAttribute('data-vista-previa-interactiva') ?? false;
+}
+
 export function puedeAnimar(nodo?: Element, soloFundido = false) {
-  return typeof nodo?.animate === 'function' && (soloFundido || !movimientoReducido());
+  return typeof nodo?.animate === 'function' && !armazonQuieto(nodo) && (soloFundido || !movimientoReducido());
 }

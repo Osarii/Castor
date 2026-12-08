@@ -43,7 +43,7 @@ test('las entradas de escritorio abren la revisión compartida antes de crear', 
   expect(tarea).toContain('onCrear={crear}');
   expect(tarea).toContain('crearObjetivoPorFases(revision.prompt');
   expect(lista).toContain('<ModalCrearProyecto');
-  expect(principal).toContain('<ModalCrearProyecto');
+  expect(principal).toContain("import('$lib/layout/ModalCrearProyecto.svelte')");
   expect(chat).toContain('<NuevaTarea abierto');
   expect(bot).toContain('layout/NuevaTarea.svelte');
   expect(plantilla).toContain('<NuevaTarea abierto nuevoProyecto');

@@ -3,19 +3,25 @@
   import { relleno } from '$lib/ui/movimiento';
   import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import '@xterm/xterm/css/xterm.css';
   import { montarSesion } from './sesion';
   import { gestoHumano, type SolicitudTerminal, type TerminalAbierta } from './modelo';
+  import { entradaComando } from './comandoTerminalModelo';
 
   let { solicitud, visible, alEstado = () => {} }: { solicitud: SolicitudTerminal; visible: boolean; alEstado?: (estado: string, abierta?: TerminalAbierta) => void } = $props();
   let host: HTMLDivElement;
   let sesion = $state<TerminalAbierta | null>(null);
   let error = $state('');
   let finalizada = $state(false);
+  let mostrarComando = $state(false), comando = $state('');
+  let campoComando = $state<HTMLInputElement>();
   let controlador = $state<ReturnType<typeof montarSesion>>();
   $effect(() => controlador?.actualizarVisibilidad(visible));
+  $effect(() => {
+    if (visible && sesion && mostrarComando) void tick().then(() => campoComando?.focus());
+  });
 
   function iniciar(evento?: MouseEvent) {
     if (evento && !gestoHumano(evento)) return;
@@ -31,7 +37,12 @@
       controlador.actualizarVisibilidad(visible);
     } catch (e) { error = String(e); finalizada = true; alEstado('Error'); }
   }
-  onMount(() => { iniciar(); return () => controlador?.destruir(); });
+  onMount(() => {
+    comando = solicitud.comando || '';
+    mostrarComando = !!comando;
+    iniciar();
+    return () => controlador?.destruir();
+  });
 </script>
 
 <section class="sesion" hidden={!visible} aria-label={sesion?.titulo ?? 'Abriendo terminal'}>
@@ -53,6 +64,13 @@
     {/if}
   </header>
   {#if error}<EstadoVacio tipo="error" titulo="No se pudo completar la sesión" detalle={error} />{/if}
+  {#if mostrarComando && sesion && !finalizada && !error}
+    <div class="comando">
+      <label>Comando preparado <input class="control-vista" bind:this={campoComando} bind:value={comando} spellcheck="false" /></label>
+      <button class="control-vista" disabled={!entradaComando(comando)}
+        onclick={e => { if (controlador?.ejecutarComando(e, comando)) mostrarComando = false; }}>Ejecutar comando</button>
+    </div>
+  {/if}
   <div class="cuerpo">
     <div class="pantalla" bind:this={host}></div>
   </div>
@@ -62,6 +80,9 @@
   .sesion[hidden] { display:none; }
   .indicador { width:6px; height:6px; border-radius:50%; background:var(--txt3); }
   .indicador.ejecutando { background:var(--ok); }
+  .comando { display:flex; gap:8px; padding:6px 8px; border-bottom:1px solid var(--linea); }
+  .comando label { display:flex; flex:1; align-items:center; gap:8px; min-width:0; }
+  .comando input { flex:1; min-width:0; font-family:monospace; }
   .cuerpo {
     flex:1;
     min-height:0;

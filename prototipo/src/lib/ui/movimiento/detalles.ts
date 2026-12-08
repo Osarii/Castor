@@ -16,43 +16,9 @@ export function progreso(nodo: HTMLElement, avance: { valor: number; id: string;
   return { update: actualizar, destroy: () => cancelar(nodo) };
 }
 
-export function relleno(boton: HTMLButtonElement) {
-  const barra = boton.querySelector<HTMLElement>('[data-relleno]');
-  const textos = boton.querySelectorAll<HTMLElement>('[data-etiqueta-rodante]');
-  if (!barra || textos.length !== 2) return;
-  const [original, copia] = textos;
-  const punteroFino = matchMedia('(any-hover: hover) and (any-pointer: fine)');
-  let dentro = punteroFino.matches && boton.matches(':hover');
-  let activo = false;
-  function actualizar() {
-    const siguiente = !boton.matches(':disabled,[aria-disabled="true"]') &&
-      (dentro || boton.matches(':focus-visible'));
-    if (siguiente === activo) return;
-    activo = siguiente;
-    const dur = activo ? duraciones.control : duraciones.pulso;
-    llevar(barra!, { transform: `scaleX(${activo ? 1 : 0})` }, dur);
-    llevar(original, { transform: `translateY(${activo ? -120 : 0}%)` }, dur);
-    llevar(copia, { transform: `translateY(${activo ? 0 : 120}%)` }, dur);
-  }
-  const entrar = (e: PointerEvent) => { dentro = e.pointerType !== 'touch' && punteroFino.matches; actualizar(); };
-  const salir = () => { dentro = false; actualizar(); };
-  const cambios = new MutationObserver(actualizar);
-  cambios.observe(boton, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
-  boton.addEventListener('pointerenter', entrar);
-  boton.addEventListener('pointerleave', salir);
-  boton.addEventListener('focus', actualizar);
-  boton.addEventListener('blur', actualizar);
-  actualizar();
-  return {
-    destroy() {
-      cambios.disconnect();
-      boton.removeEventListener('pointerenter', entrar);
-      boton.removeEventListener('pointerleave', salir);
-      boton.removeEventListener('focus', actualizar);
-      boton.removeEventListener('blur', actualizar);
-      [barra, original, copia].forEach(cancelar);
-    },
-  };
+/** Jared (2026-12-08): los botones principales no se animan al pasar el mouse; el hover es un cambio de color inmediato en CSS. */
+export function relleno(_boton: HTMLButtonElement) {
+  return {};
 }
 
 export function geometriaOnda(rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>, e: Pick<MouseEvent, 'detail' | 'clientX' | 'clientY'> & { type?: string }) {
@@ -109,4 +75,22 @@ export function pulsacionPrimaria(raiz: Document) {
 export function rebotarConfirmacion(nodo: HTMLElement): Movimiento {
   cancelar(nodo);
   return fotogramas(nodo, [{ escala: 1 }, { escala: 1.2 }, { escala: .95 }, { escala: 1 }].map(vars => fotograma(vars)), duraciones.confirmar, 'back.out');
+}
+
+export function superficieHover(nodo: HTMLElement) {
+  const capa = nodo.ownerDocument.createElement('span');
+  capa.className = 'superficie-hover';
+  capa.setAttribute('aria-hidden', 'true');
+  nodo.prepend(capa);
+  const cambiar = (activo: boolean) => llevar(capa, { opacity: activo ? 1 : 0 }, .12);
+  const entrar = (e: PointerEvent) => { if (e.pointerType !== 'touch') cambiar(true); };
+  const salir = () => cambiar(false);
+  nodo.addEventListener('pointerenter', entrar);
+  nodo.addEventListener('pointerleave', salir);
+  return { destroy() {
+    cancelar(capa);
+    capa.remove();
+    nodo.removeEventListener('pointerenter', entrar);
+    nodo.removeEventListener('pointerleave', salir);
+  } };
 }

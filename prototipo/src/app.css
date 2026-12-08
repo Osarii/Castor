@@ -57,29 +57,34 @@
 :root[data-theme='light'],
 :root[data-tema='claro'] {
   color-scheme:light;
-  --bg:#f5f6f8;
-  --riel:#eceff3;
-  --lado:#eceff3;
-  --centro:#f5f6f8;
+  --bg:#f4f2ee;
+  --riel:#eae7e1;
+  --lado:#eae7e1;
+  --lado-translucido:color-mix(in srgb,var(--lado) 58%,transparent);
+  --velo-escritorio:#1c1a1854;
+  --centro:#f4f2ee;
   --panel:#ffffff;
-  --panel-2:#e8edf1;
-  --campo:#edf0f4;
-  --hover:#e8edf2;
-  --sel:#fbe4d9;
-  --linea:#dce2e9;
-  --linea2:#78828c;
-  --txt:#101923;
-  --txt2:#414d5a;
-  --txt3:#546170;
+  --panel-2:#e9e6df;
+  --carga-brillo:color-mix(in srgb,var(--panel) 68%,transparent);
+  --campo:#eeebe6;
+  --hover:#e5e1da;
+  --sel:#f0dcd5;
+  --linea:#dcd7ce;
+  --linea2:#81786d;
+  --txt:#222521;
+  --txt2:#4e4b45;
+  --txt3:#615b53;
   --pri:#e56b3f;
-  --pri-t:#9a3a17;
+  --pri-t:#933a2b;
   --sobre-pri:#100b09;
   --boton-pri:#bf4f27; --boton-pri-hover:#ad4521; --sobre-boton-pri:#ffffff; --vidrio-pri-fondo:var(--boton-pri); --vidrio-pri-hover:var(--boton-pri-hover); --vidrio-pri-borde:transparent; --vidrio-pri-borde-hover:transparent; --vidrio-pri-texto:var(--sobre-boton-pri); --vidrio-pri-icono:var(--sobre-boton-pri); --vidrio-pri-sombra:none;
   --tarjeta-vidrio:var(--panel); --tarjeta-vidrio-hover:var(--hover); --tarjeta-vidrio-borde:var(--linea); --tarjeta-vidrio-borde-hover:var(--linea2);
   --lateral-vidrio:var(--lado); --segmento-fondo:#0000000d; --segmento-activo:#ffffff;
-  --atn:#9a3a17;
-  --atnf:#fbe4d9;
-  --ok:#365c5d;
+  --atn:#933a2b;
+  --atnf:#f0dcd5;
+  --ok:#345859;
+  --traza-en-curso:#275b7a;
+  --traza-cache:#665382;
   --rojo:#9c2444;
   --sobre-error:#ffffff;
   --sobre-aviso:#ffffff;
@@ -89,58 +94,63 @@
   --a1:#e3e4e8;
   --a2:#cacbd0;
   --sombra-tarjeta:0 2px 6px #00000018,inset 0 0 0 1px var(--resalte);
-  --workspace:#f5f6f8;
-  --workspace-nav:#eceff3;
+  --workspace:#f4f2ee;
+  --workspace-nav:#eae7e1;
   --lane-surface:var(--tarjeta-vidrio);
   --lane-border:var(--linea);
-  --focus-surface:#edf0f4;
-  --focus-line:#9a3a17;
-  --focus-ink:#9a3a17;
+  --focus-surface:#eeebe6;
+  --focus-line:#933a2b;
+  --focus-ink:#933a2b;
   --ticket-line:var(--linea);
   --ticket-surface:var(--tarjeta-vidrio);
-  --sidebar-texto:#414d5a;
+  --sidebar-texto:#4e4b45;
   --sidebar-activo:color-mix(in srgb,var(--pri) 15%,transparent);
-  --sidebar-activo-texto:#9a3a17;
+  --sidebar-activo-texto:#933a2b;
   --shadow-raised:0 18px 48px #00000024,0 2px 8px #00000012;
-  --escritorio:#eceff3;
-  --secundario:#e3e9ee;
-  --sobre-secundario:#101923;
-  --secundario-hover:#dce5ec;
-  --azul-texto:#365c5d;
-  --inspeccion:#365c5d;
+  --escritorio:#eae7e1;
+  --secundario:#e5e0d7;
+  --sobre-secundario:#222521;
+  --secundario-hover:#dad4ca;
+  --azul-texto:#345859;
+  --inspeccion:#345859;
   --sobre-inspeccion:#ffffff;
-  --progreso-tinta:#365c5d;
-  --punto-lienzo:#a5b0bb;
+  --progreso-tinta:#345859;
+  --punto-lienzo:#aaa398;
 }
 
 :root,
 :root[data-theme='dark'],
 :root[data-tema='oscuro'] {
   color-scheme:dark;
-  --bg:#161210;
-  --fondo-degradado:radial-gradient(110% 70% at 100% 0%,#1f1915 0%,transparent 60%),#161210;
-  --riel:#0f0c0b;
-  --lado:#0f0c0b;
-  --centro:#161210;
-  --panel:#211b18;
-  --panel-2:#29221e;
-  --campo:#1c1714;
-  --hover:#231d1a;
-  --sel:#2b211c;
-  --linea:#2c2521;
-  --linea2:#776b65;
-  --txt:#f2eeeb;
-  --txt2:#bdb3ad;
-  --txt3:#a69c96;
+  --bg:#191a1b;
+  --fondo-degradado:radial-gradient(110% 70% at 100% 0%,#202122 0%,transparent 60%),#191a1b;
+  --riel:#141516;
+  --lado:#141516;
+  --lado-translucido:color-mix(in srgb,var(--lado) 58%,transparent);
+  --velo-escritorio:#0e0e10a0;
+  --centro:#191a1b;
+  --panel:#232426;
+  --panel-2:#2d2d30;
+  --carga-brillo:color-mix(in srgb,var(--linea2) 38%,transparent);
+  --campo:#1e1f20;
+  --hover:#27282a;
+  --sel:#352622;
+  --linea:#333336;
+  --linea2:#777274;
+  --txt:#f1eeea;
+  --txt2:#beb7b0;
+  --txt3:#a9a19b;
   --pri:#e56b3f;
-  --pri-t:#f2a07a;
-  --sobre-pri:#0f0c0b;
+  --pri-t:#f1a28c;
+  --sobre-pri:#141516;
   --boton-pri:#bf4f27; --boton-pri-hover:#ad4521; --sobre-boton-pri:#ffffff; --vidrio-pri-fondo:var(--boton-pri); --vidrio-pri-hover:var(--boton-pri-hover); --vidrio-pri-borde:transparent; --vidrio-pri-borde-hover:transparent; --vidrio-pri-texto:var(--sobre-boton-pri); --vidrio-pri-icono:var(--sobre-boton-pri); --vidrio-pri-sombra:none;
   --tarjeta-vidrio:var(--panel); --tarjeta-vidrio-hover:var(--hover); --tarjeta-vidrio-borde:var(--linea); --tarjeta-vidrio-borde-hover:var(--linea2);
   --lateral-vidrio:var(--lado); --segmento-fondo:#ececee0f; --segmento-activo:#ececee1f;
-  --atn:#f2a07a;
-  --atnf:#2b211c;
+  --atn:#f1a28c;
+  --atnf:#352622;
   --ok:#a3bcbc;
+  --traza-en-curso:#83bfdc;
+  --traza-cache:#c0a8db;
   --rojo:#ffacb7;
   --sobre-error:#100b09;
   --sobre-aviso:#100b09;
@@ -150,28 +160,28 @@
   --a1:#ececee14;
   --a2:#ececee24;
   --sombra-tarjeta:0 2px 6px #00000018,inset 0 0 0 1px var(--resalte);
-  --workspace:#161210;
-  --workspace-nav:#0f0c0b;
+  --workspace:#191a1b;
+  --workspace-nav:#141516;
   --lane-surface:var(--tarjeta-vidrio);
   --lane-border:var(--linea);
-  --focus-surface:#1c1714;
-  --focus-line:#f2a07a;
-  --focus-ink:#f2a07a;
+  --focus-surface:#1e1f20;
+  --focus-line:#f1a28c;
+  --focus-ink:#f1a28c;
   --ticket-line:var(--linea);
   --ticket-surface:var(--tarjeta-vidrio);
-  --sidebar-texto:#bdb3ad;
+  --sidebar-texto:#beb7b0;
   --sidebar-activo:color-mix(in srgb,var(--pri) 12%,transparent);
-  --sidebar-activo-texto:#f2a07a;
+  --sidebar-activo-texto:#f1a28c;
   --shadow-raised:0 20px 56px #0008,0 3px 12px #0004;
-  --escritorio:#161210;
-  --secundario:#2a2420;
-  --sobre-secundario:#f2eeeb;
-  --secundario-hover:#322b27;
+  --escritorio:#191a1b;
+  --secundario:#2c2c2f;
+  --sobre-secundario:#f1eeea;
+  --secundario-hover:#363638;
   --azul-texto:#c9bfb9;
   --inspeccion:#e6ddd7;
-  --sobre-inspeccion:#161210;
+  --sobre-inspeccion:#191a1b;
   --progreso-tinta:#a3bcbc;
-  --punto-lienzo:#352d29;
+  --punto-lienzo:#383638;
 }
 
 :root {
@@ -470,3 +480,10 @@ button, a, input, select, textarea, summary { -webkit-tap-highlight-color: trans
 :where(h1, h2, h3, h4) { color: var(--txt); text-wrap: balance; }
 
 :root:root :is(button,summary):not([data-superficie-cierre],.fuera,.fondo,.modal-fondo,.modal-telon,.hoja-fondo,.velo,.scrim):not(:where(.terminal-panel .pantalla, .internet .pagina) *):disabled { opacity:.45; }
+
+:root[data-translucida]:not([data-solido], [data-solido-sistema]),
+:root[data-translucida]:not([data-solido], [data-solido-sistema]) :is(body, #app, .app-shell) { background:transparent; }
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-translucida] { --lado-translucido:var(--lado); }
+  :root[data-translucida] body { background:var(--bg); }
+}

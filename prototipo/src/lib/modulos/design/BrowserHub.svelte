@@ -16,6 +16,7 @@
     address,
     history,
     onopen,
+    sinPagina,
     children,
   }: {
     project: string;
@@ -27,6 +28,7 @@
     address: string;
     history: string[];
     onopen: (url: string) => Promise<void>;
+    sinPagina?: Snippet;
     children: Snippet;
   } = $props();
   let status = $state<ProtectionStatus | null>(null),
@@ -228,7 +230,8 @@
     </details>
   </div>
   <div class="canvas">
-    {#if home || !hasPage}<BrowserStart
+    {#if !hasPage && sinPagina}{@render sinPagina()}
+    {:else if home || !hasPage}<BrowserStart
         {status}
         {ready}
         {blocked}

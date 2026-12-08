@@ -158,6 +158,7 @@ div.vacio p { max-width:48ch; line-height:1.55; }
 .grupo-movimiento { position:relative; isolation:isolate; }
 .grupo-movimiento > button { position:relative; z-index:1; }
 .pastilla-movimiento { position:absolute; z-index:0; pointer-events:none; }
+.superficie-hover { position:absolute; inset:0; z-index:-1; border-radius:inherit; background:var(--hover); opacity:0; pointer-events:none; }
 .subrayado-movimiento { inset:0 auto auto 0; inline-size:1px; block-size:2px; transform-origin:0 0; background:var(--atn); }
 [data-pastilla] > button[aria-pressed='true'] { background:transparent!important; box-shadow:none!important; }
 .resumen-movimiento { list-style:none; }
@@ -189,3 +190,5 @@ button:has(> [data-relleno]) { position: relative; isolation: isolate; overflow:
   font-weight: 550; letter-spacing: -.005em;
 }
 :is(button.btn-principal.grande, .b.primario.grande) { min-height: 32px; height: 32px; padding-inline: 14px; }
+
+.solo-lectores { position:absolute; width:1px; height:1px; padding:0; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }

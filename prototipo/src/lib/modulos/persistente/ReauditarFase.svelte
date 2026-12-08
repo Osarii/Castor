@@ -2,19 +2,22 @@
   import { servicioObjetivos, type TareaObjetivo } from '$lib/servicios/objetivos';
   import { cargarTareas } from '$lib/estado/tareas.svelte';
   import { relleno } from '$lib/ui/movimiento';
-  import { detalleAuditoria, pruebasDeAuditoriaConfirmadas, tituloAuditoriaIncompleta } from './auditoriaModelo';
+  import { textoHumano } from './textoHumanoModelo';
+  import DetalleTecnico from './DetalleTecnico.svelte';
+  import { pruebasDeAuditoriaConfirmadas, tituloAuditoriaIncompleta } from './auditoriaModelo';
 
-  let { objetivo, fase, compacto = false, ocupado: ocupadoExterno = false, alActualizar, alError }: {
+  let { objetivo, fase, compacto = false, secundario = false, ocupado: ocupadoExterno = false, alActualizar, alError }: {
     objetivo: string;
     fase: TareaObjetivo;
     compacto?: boolean;
+    secundario?: boolean;
     ocupado?: boolean;
     alError?: (error: string) => void;
     alActualizar?: () => void | Promise<void>;
   } = $props();
   let ocupado = $state(false);
   let error = $state('');
-  const detalle = $derived(detalleAuditoria(fase.motivo));
+  const detalle = $derived(textoHumano(fase.motivo).mensaje);
 
   async function auditar() {
     if (ocupado || ocupadoExterno) return;
@@ -42,10 +45,14 @@
       {#if detalle}<small>{detalle}</small>{/if}
     </div>
   {/if}
-  <button type="button" class="control-vista primaria-vista" use:relleno
+  {#if secundario}
+    <button type="button" class="control-vista" disabled={ocupado || ocupadoExterno} onclick={() => void auditar()}>{ocupado ? 'Auditando…' : 'Volver a auditar'}</button>
+  {:else}
+  <button type="button" class="control-vista primaria-vista" data-comando-fase={compacto ? 'fase-auditar' : undefined} use:relleno
     title={alError ? undefined : detalle || tituloAuditoriaIncompleta(fase.motivo)} aria-busy={ocupado} aria-disabled={ocupado || ocupadoExterno}
     onclick={() => void auditar()}>{ocupado ? 'Auditando…' : 'Volver a auditar'}</button>
-  {#if error}<small class="error" role="alert">{alError ? 'No se pudo auditar. Consulta Evidencia para ver el detalle.' : error}</small>{/if}
+  {/if}
+  {#if error}<small class="error" role="alert">{alError ? 'No se pudo auditar. Consulta Evidencia para ver el detalle.' : textoHumano(error).mensaje}</small>{#if !alError}<DetalleTecnico texto={error} />{/if}{/if}
 </div>
 
 <style>

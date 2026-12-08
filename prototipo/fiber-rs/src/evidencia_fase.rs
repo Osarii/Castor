@@ -51,14 +51,19 @@ pub fn recoger(
             }
             return Ok(evidencia);
         }
-        let script = script_dev(repo);
+        let paquete = leer_paquete(repo);
+        let script = paquete.as_ref().and_then(script_dev);
         if fase.endpoints.is_empty() && repo.join("index.html").is_file() && script.is_none() {
             return tomar(None);
         }
         let Some(script) = script else {
             return Err("No hay vista previa para esta versión. Agrega index.html o un script dev en package.json que escuche en HOST y PORT.".into());
         };
-        con_servidor(repo, &script, aislamiento, cancelado, |url| tomar(Some(url)))
+        let modulos = crate::scope_audit::ruta_segura(repo, "node_modules").ok();
+        if paquete.as_ref().is_some_and(usa_dependencias) && !modulos.as_ref().is_some_and(|ruta| ruta.is_dir()) {
+            return Err("Faltan las dependencias del proyecto en esta copia. La evidencia de la vista previa se omitió.".into());
+        }
+        con_servidor(repo, script, aislamiento, cancelado, |url| tomar(Some(url)))
     };
     match obtener() {
         Ok(datos) => datos,
@@ -66,13 +71,20 @@ pub fn recoger(
     }
 }
 
-fn script_dev(repo: &Path) -> Option<String> {
+fn leer_paquete(repo: &Path) -> Option<Value> {
     crate::scope_audit::ruta_segura(repo, "package.json").ok()
         .and_then(|p| std::fs::metadata(&p).ok().filter(|m| m.len() <= 128 * 1024).map(|_| p))
         .and_then(|p| std::fs::read(p).ok())
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|pkg| pkg.pointer("/scripts/dev").and_then(Value::as_str)
-            .map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned))
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+
+pub(crate) fn script_dev(paquete: &Value) -> Option<&str> {
+    paquete.pointer("/scripts/dev").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+}
+
+pub(crate) fn usa_dependencias(paquete: &Value) -> bool {
+    ["dependencies", "devDependencies", "optionalDependencies"].iter()
+        .any(|campo| paquete[*campo].as_object().is_some_and(|deps| !deps.is_empty()))
 }
 
 fn con_servidor<T>(
@@ -85,12 +97,14 @@ fn con_servidor<T>(
     let direccion = oyente.local_addr().map_err(|e| e.to_string())?;
     drop(oyente);
     let mut args = vec!["--bun".into(), "run".into(), "dev".into()];
+    let mut caches = vec![];
     if script.split_whitespace().next() == Some("vite") {
         args.extend(["--host".into(), "127.0.0.1".into(), "--port".into(), direccion.port().to_string(), "--strictPort".into()]);
+        caches = caches_vite(repo);
     }
     let solicitud = SolicitudAislada {
         programa: "bun".into(), args,
-        cwd: repo.into(), lectura_rx: vec![repo.into()], escritura_rw: vec![],
+        cwd: repo.into(), lectura_rx: vec![repo.into()], escritura_rw: caches,
         denegadas: vec![], permitir_red: false, modo: ModoAislamiento::VistaLocal(direccion.port()),
         permitir_llavero_agy: false,
         env: vec![("HOST".into(), "127.0.0.1".into()), ("PORT".into(), direccion.port().to_string())],
@@ -123,6 +137,16 @@ fn con_servidor<T>(
     })
 }
 
+fn caches_vite(repo: &Path) -> Vec<std::path::PathBuf> {
+    // Vite escribe la configuración temporal y los módulos precompilados en estas carpetas.
+    ["node_modules/.vite", "node_modules/.vite-temp"].into_iter().filter_map(|ruta| {
+        let ruta_segura = crate::scope_audit::ruta_segura(repo, ruta).ok()?;
+        crate::safe_git::git_seguro(repo, &["check-ignore", "--", &format!("{ruta}/")]).ok()?;
+        let versionados = crate::safe_git::git_seguro(repo, &["ls-files", "--", ruta]).ok()?;
+        versionados.is_empty().then_some(ruta_segura)
+    }).collect()
+}
+
 fn pedir(origen: &str, ruta: &str) -> Value {
     let salida = std::process::Command::new("/usr/bin/curl")
         .args(["-q", "--noproxy", "*", "--globoff", "--max-time", "2", "--max-filesize", "8192",
@@ -152,6 +176,34 @@ mod tests {
         let raiz = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let evidencia = recoger(&raiz, &fase, "temporal", "antes", &*crate::isolation::aislamiento_nativo(), &AtomicBool::new(false));
         assert!(evidencia["aviso"].as_str().unwrap().contains("index.html"));
+    }
+
+    #[test]
+    fn dependencias_ausentes_omiten_antes_sin_iniciar_dev() {
+        let raiz = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&raiz).unwrap();
+        std::fs::write(raiz.join("package.json"),
+            r#"{"scripts":{"dev":"vite frontend"},"devDependencies":{"vite":"7.2.2"}}"#).unwrap();
+        let fase = FasePrevista { ruta_captura: Some("/".into()), ..Default::default() };
+        let evidencia = recoger(&raiz, &fase, "temporal", "antes",
+            &*crate::isolation::aislamiento_nativo(), &AtomicBool::new(false));
+        std::fs::remove_dir_all(&raiz).unwrap();
+        assert!(evidencia["captura"].is_null());
+        assert!(evidencia["aviso"].as_str().unwrap().starts_with("Faltan las dependencias"));
+    }
+
+    #[test]
+    fn vite_solo_puede_escribir_en_sus_caches_ignoradas() {
+        let raiz = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        crate::safe_git::inicializar_repo_desechable(&raiz).unwrap();
+        assert!(caches_vite(&raiz).is_empty());
+        std::fs::write(raiz.join(".gitignore"), "node_modules/.vite/\n").unwrap();
+        assert_eq!(caches_vite(&raiz), vec![raiz.join("node_modules/.vite")]);
+        std::fs::create_dir_all(raiz.join("node_modules/.vite")).unwrap();
+        std::fs::write(raiz.join("node_modules/.vite/versionado"), "").unwrap();
+        crate::safe_git::git_seguro(&raiz, &["add", "-f", "--", "node_modules/.vite/versionado"]).unwrap();
+        assert!(caches_vite(&raiz).is_empty());
+        std::fs::remove_dir_all(raiz).unwrap();
     }
 
     #[test]

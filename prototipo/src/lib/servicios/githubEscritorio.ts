@@ -42,7 +42,7 @@ export function errorGithub(error: unknown): string {
   return 'No se pudo entrar con GitHub. Revisa la conexión y que el proveedor GitHub esté activado en Supabase.';
 }
 
-export async function iniciarGithub(signal: AbortSignal, alIntercambiar: () => void) {
+export async function iniciarGithub(signal: AbortSignal, alIntercambiar: () => void, reposPrivados = false) {
   if (!supabase) throw new Error('Falta configurar Supabase.');
   if (!enTauri()) {
     throw new Error('Para entrar con GitHub, abre la app de escritorio de Quimera.');
@@ -55,7 +55,7 @@ export async function iniciarGithub(signal: AbortSignal, alIntercambiar: () => v
     await comprobarProveedorGithub(signal);
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'github',
-      options: { redirectTo: `${RETORNO_GITHUB}?intento=${id}`, skipBrowserRedirect: true },
+      options: { redirectTo: `${RETORNO_GITHUB}?intento=${id}`, skipBrowserRedirect: true, ...(reposPrivados ? { scopes: 'repo' } : {}) },
     });
     if (error || !data.url) throw new Error(errorGithub(error));
     signal.throwIfAborted();

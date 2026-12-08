@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { enEscritorio } from '$lib/shell/escritorio.svelte';
+  import { menuEntidad } from '$lib/shell/menuEntidad';
   import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
   import { detalleAuditoria, medidasAuditoria, tituloAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
   import { flushSync, tick } from 'svelte';
@@ -279,7 +281,9 @@
             <div class="posicion rama" data-nodo-lienzo data-origen-tarea={tarea.id} style:transform={`${trasladar(destinos[i])} translate(-50%, -50%)`}>
               <button class="tarjeta-nodo fase" data-fila class:atencion={tipoConexion(fase) === 'atencion'}
                 transition:alternarMovimiento|global={efectoRama(i)}
-                title={fase.estado === 'auditoria_incompleta' ? detalleAuditoria(fase.motivo) : fase.criterio} aria-label={`Fase ${numeroCR.format(numero)} de ${tarea.titulo}, ${etiquetaEstadoTarea(fase.estado)}`} onclick={e => {
+                title={fase.estado === 'auditoria_incompleta' ? detalleAuditoria(fase.motivo) : fase.criterio} aria-label={`Fase ${numeroCR.format(numero)} de ${tarea.titulo}, ${etiquetaEstadoTarea(fase.estado)}`}
+                oncontextmenu={e => void menuEntidad(e, { tipo: 'fase', error: fase.motivo, abrir: () => abrirTareaTablero(tarea.proyecto.id, tarea.id, fase.id) })}
+                onclick={e => {
                   abrirDesdeFila(navegacion.nav, tarea.id, e, true, 'lienzo');
                   abrirPestanaTarea(tarea.id);
                   abrirTareaTablero(tarea.proyecto.id, tarea.id, fase.id);
@@ -323,7 +327,7 @@
                     if (alternaInspeccionProyecto(e.detail, omitirClick)) void inspeccionar(seleccionada ? null : proyecto.id, e.detail === 1);
                   }}
                   ondblclick={e => { if (!omitirClick) abrirProyecto(proyecto.id, e); }}
-                  oncontextmenu={abrirMenuProyecto}
+                  oncontextmenu={e => enEscritorio ? void menuEntidad(e, { tipo: 'proyecto', ruta: proyecto.repo, abrir: () => abrirProyecto(proyecto.id, e) }) : abrirMenuProyecto(e)}
                   onkeydown={e => {
                     if (e.key === 'ContextMenu' || e.shiftKey && e.key === 'F10') abrirMenuProyecto(e);
                     else if (e.key === 'Enter') { e.preventDefault(); abrirProyecto(proyecto.id, e); }

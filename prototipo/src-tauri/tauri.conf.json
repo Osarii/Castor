@@ -13,7 +13,13 @@
     "windows": [
       {
         "title": "Quimera",
-        "backgroundColor": "#121315",
+        "titleBarStyle": "Overlay",
+        "decorations": true,
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 16, "y": 18 },
+        "visible": false,
+        "transparent": true,
+        "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" },
         "width": 1440,
         "height": 900,
         "minWidth": 1100,
@@ -25,8 +31,9 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; img-src 'self' data: blob: https://gtfgzdrdlaviiflsxanb.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://gtfgzdrdlaviiflsxanb.supabase.co wss://gtfgzdrdlaviiflsxanb.supabase.co https://api.github.com; media-src 'self' blob:"
-    }
+      "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; img-src 'self' data: blob: https://avatars.githubusercontent.com https://gtfgzdrdlaviiflsxanb.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://gtfgzdrdlaviiflsxanb.supabase.co wss://gtfgzdrdlaviiflsxanb.supabase.co https://api.github.com; media-src 'self' blob:"
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

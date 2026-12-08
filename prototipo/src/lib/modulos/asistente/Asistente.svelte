@@ -1,5 +1,7 @@
 <script lang="ts">
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import { interfaz } from '$lib/shell/escritorio.svelte';
+  import { menuEntidad } from '$lib/shell/menuEntidad';
+  import LimiteVista from '$lib/shell/LimiteVista.svelte';
   import { fechaRelativa, sugerenciasConversar } from './conversarPaginaModelo';
   import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { estadoOrbe } from '$lib/ui/orbe/orbeModelo';
@@ -16,8 +18,9 @@
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import { navegarFilas, navegarPestanas } from '$lib/ui/listaEscritorio';
-  import { alternarMovimiento, aparecer, duraciones, relleno, segmentado } from '$lib/ui/movimiento';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { aparecer, relleno } from '$lib/ui/movimiento';
+  import { entrarFilas, usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
   import { agregarMensaje, leerConversaciones, recuperarConversaciones, tituloConversacion, type ConversacionBot, type MensajeBot } from './conversacionModelo';
   import TextoRespuesta from './TextoRespuesta.svelte';
   import { aplicarAcciones } from './orbe';
@@ -30,18 +33,24 @@
   const claveHistorial = untrack(() => `quimera-bot-historial-v1:${historial}`);
   let conversaciones = $state.raw<ConversacionBot[]>([]);
   let seleccion = $state<string>(crypto.randomUUID()), nuevoId = '';
+  // usarCambioVista necesita este destino desde el montaje inicial.
+  const coordinando = $derived(nav.seccion === 'coordinar');
+  let coordinadorVisitado = $state(false);
+  $effect(() => { if (coordinando) coordinadorVisitado = true; });
   let cargandoHistorial = $state(true), errorLectura = $state(''), errorGuardado = $state(false), pendiente = false;
   let sugerenciaProyecto: { proyecto: string; texto: string } | undefined;
   let dictando = $state(false), vozOcupada = $state(false);
   let ahora = $state(Date.now());
   let proveedorComprobado = $state(false);
-  let conPuntero = $state(false);
+  let detalle = $state<HTMLElement>();
+  const inicioHistorial = performance.now();
+  let esperaHistorial = $state(0);
   let zona = $state<HTMLDivElement>(), buscarCampo = $state<HTMLInputElement>();
   let barraConversaciones = $state<HTMLElement>();
   let mostrarBusqueda = $state(false), mostrarBorrador = $state(false);
   const mensajes = $derived(conversaciones.find(chat => chat.id === seleccion)?.mensajes ?? []);
   const sugerencias = $derived(sugerenciasConversar(proyectos.lista, tareasVisibles(), nav.proyecto ?? undefined));
-  const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
+  usarCambioVista(() => detalle, () => coordinando ? 'coordinar' : seleccion, 'Conversar', { activa: () => visible });
   const hora = new Intl.DateTimeFormat('es-CR', { timeStyle: 'short' });
   const fecha = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium' });
 
@@ -53,7 +62,7 @@
       if (!mensaje && !mensajes.length && !pendiente && guardadas.length) seleccion = guardadas[0].id;
       if (pendiente) guardarHistorial();
     } catch { errorLectura = 'No se pudo leer el historial guardado en este equipo.'; }
-    finally { cargandoHistorial = false; }
+    finally { esperaHistorial = performance.now() - inicioHistorial; cargandoHistorial = false; }
   }
   function guardarHistorial() {
     if (errorLectura) return;
@@ -76,9 +85,10 @@
     nuevoId = '';
     return aparecer(nodo, { vars: { opacidad: 0, y: 4 }, dur: .18, fundirReducido: true });
   }
-  function seleccionar(id: string, puntero = false) {
+  function seleccionar(id: string) {
     if (ocupado || aplicando || vozOcupada || id === seleccion) return;
-    conPuntero = puntero; seleccion = id; nuevoId = ''; coordinando = false;
+    seleccion = id; nuevoId = '';
+    if (coordinando) irSeccion('bot-quimera');
     mensaje = ''; sugerenciaProyecto = undefined; respuesta = null; aplicada = false; interrumpida = false; pasos = [];
     resumen = ''; busqueda = ''; mostrarBusqueda = false; mostrarBorrador = false; borrador = null; error = '';
     void tick().then(bajar);
@@ -86,9 +96,8 @@
   async function elegirConversacion(id: string, evento: MouseEvent) {
     const recuperarFoco = coordinando && evento.detail === 0;
     if (id === seleccion) {
-      conPuntero = evento.detail > 0;
-      coordinando = false;
-    } else seleccionar(id, evento.detail > 0);
+      if (coordinando) irSeccion('bot-quimera');
+    } else seleccionar(id);
     if (recuperarFoco) {
       await tick();
       barraConversaciones?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
@@ -99,7 +108,7 @@
     void tick().then(() => campo?.focus());
   }
   $effect(() => {
-    if (!visible || !solicitud || ocupado || aplicando || vozOcupada || formulario || cargandoHistorial) return;
+    if (!visible || coordinando || !solicitud || ocupado || aplicando || vozOcupada || formulario || cargandoHistorial) return;
     const texto = solicitud;
     untrack(() => {
       nuevo();
@@ -107,6 +116,16 @@
       alRecibirSolicitud?.();
     });
   });
+  $effect(() => {
+    if (historial === 'local' || !visible || coordinando || cargandoHistorial || ocupado || aplicando || vozOcupada || formulario || interfaz.conversacion === null) return;
+    const solicitada = interfaz.conversacion;
+    untrack(() => {
+      if (solicitada === 'nueva') nuevo();
+      else if (conversaciones.some(c => c.id === solicitada)) seleccionar(solicitada);
+      interfaz.conversacion = null;
+    });
+  });
+
   function borrarConversacion() {
     if (!mensajes.length || ocupado || aplicando || vozOcupada || errorLectura || !window.confirm('¿Borrar esta conversación de este equipo?')) return;
     const antes = conversaciones;
@@ -125,8 +144,6 @@
     if (!visible || e.defaultPrevented || e.isComposing || formulario) return;
     if (e.key === 'Escape' && !(e.target as HTMLElement)?.closest('details[open]')) {
       if (cerrar) { e.preventDefault(); cerrar(); }
-    } else if (e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n' && !ocupado && !aplicando && !vozOcupada) {
-      e.preventDefault(); nuevo();
     }
   }
   let aplicando = $state(false), interrumpida = $state(false), turno = 0;
@@ -146,7 +163,6 @@
   let validandoSesion = $state(false);
   let accionActual = $state(''), editando = $state(false);
   let pasos = $state<string[]>([]);
-  let coordinando = $state(false);
   let estadoCoordinador = $state<Estado>('reposo'), textoCoordinador = $state('Coordinador disponible');
   const estado: Estado = $derived(error ? 'error' : comprobando || (ocupado && validandoSesion) ? 'comprobando' : ocupado ? 'pensando' : aplicando ? 'ejecutando' : editando && mensaje.trim() ? 'leyendo' : respuesta?.acciones.length && !aplicada ? 'esperando' : respuesta ? 'listo' : 'reposo');
   const etiqueta = $derived(error ? error : estado === 'comprobando' ? 'Comprobando sesión…' : ocupado ? 'Pensando…' : aplicando ? accionActual : estado === 'leyendo' ? 'Leyendo tu mensaje' : estado === 'esperando' ? 'Revisa la propuesta' : aplicada ? 'Acciones aplicadas' : respuesta ? 'Respuesta lista' : 'Disponible');
@@ -269,59 +285,23 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="panel-aplicacion vista-escritorio" aria-label="Bot Quimera" onkeydown={tecla}>
-  <BarraHerramientas titulo="Bot Quimera">
-    <span class="estado-orbe" title={etiquetaPanda}><Orbe estado={orbe} tamano={32} /></span>
-    <nav class="segmentado-vista modos-bot" aria-label="Modo de Bot Quimera" use:navegarPestanas use:segmentado={coordinando}>
-      <button type="button" data-fila aria-pressed={!coordinando} disabled={ocupado || aplicando || comprobando || vozOcupada}
-        onclick={e => { conPuntero = e.detail > 0; coordinando = false; }}>Conversar</button>
-      <button type="button" data-fila aria-pressed={coordinando} disabled={ocupado || aplicando || comprobando || vozOcupada}
-        onclick={e => { conPuntero = e.detail > 0; coordinando = true; }}>Coordinar</button>
-    </nav>
-    <button class="control-vista" type="button" onclick={nuevo} disabled={ocupado || aplicando || vozOcupada}
-      aria-keyshortcuts="Meta+N" title="Nueva conversación (⌘N)"><Icono nombre="mas" />Nueva conversación</button>
-    <details class="popover-vista" use:plegable={{ popover: true }}>
-      <summary class="control-vista icono-vista" aria-label="Opciones del asistente" title="Opciones del asistente"><Icono nombre="menu" /></summary>
-      <div class="contenido-popover-vista">
-        <label>Herramienta de IA
-          <select class="control-vista" bind:value={proveedor} onchange={recordar} disabled={ocupado || aplicando || comprobando || !proveedores.length}>
-            {#if !proveedores.length}<option value="">{comprobando ? 'Comprobando sesiones…' : 'No disponible'}</option>{/if}
-            {#each proveedores as p}<option value={p}>{p === 'claude' ? `Claude Code ${version}`.trim() : 'Codex'}</option>{/each}
-          </select>
-        </label>
-        <button class="control-vista" type="button" onclick={comprobar} disabled={comprobando || ocupado || aplicando}>Comprobar sesión</button>
-        <button class="control-vista" type="button" disabled={!mensajes.length || ocupado || aplicando || !!errorLectura}
-          onclick={borrarConversacion}>Borrar conversación</button>
-      </div>
-    </details>
-    {#if !coordinando && !mensajes.length}
-      <details class="popover-vista" use:plegable={{ popover: true }}>
-        <summary class="control-vista">Acciones rápidas</summary>
-        <div class="contenido-popover-vista">
-                  <nav aria-label="Acciones rápidas" use:navegarFilas>
-                    <button class="control-vista" data-fila data-cierra-popover onclick={() => ejecutar({ tipo: 'vista', vista: 'proyectos' })}><Icono nombre="maletin" />Abrir proyectos</button>
-                    <button class="control-vista" data-fila onclick={e => { e.currentTarget.closest("details")?.removeAttribute("open"); sugerirBusqueda(); }}><Icono nombre="buscar" />Buscar proyectos y tareas</button>
-                    <button class="control-vista" data-fila data-cierra-popover onclick={() => { captura = capturar(); ejecutar({ tipo: 'resumir' }); }}><Icono nombre="panel" />Resumir el trabajo visible</button>
-                    {#if proyectos.lista.length}
-                      <button class="control-vista" data-fila onclick={e => { e.currentTarget.closest("details")?.removeAttribute("open"); sugerirBorrador(); }}><Icono nombre="mas" />Preparar una tarea</button>
-                    {/if}
-                  </nav>
-        </div>
-      </details>
-    {/if}
+  <BarraHerramientas titulo={coordinando ? 'Coordinar' : 'Conversar'}>
+    <button class="control-vista primaria-vista" use:relleno type="button"
+      onclick={nuevo} disabled={ocupado || aplicando || vozOcupada}>Crear conversación</button>
     {#if cerrar}<button class="control-vista" onclick={cerrar}>Cerrar</button>{/if}
   </BarraHerramientas>
 
-
-
   {#snippet listaConversaciones()}
-      {#if cargandoHistorial}<CargaEscritorio mensaje="Cargando conversaciones…" />{/if}
-      <nav class="tarjetas-chat" aria-label="Historial local" use:navegarFilas>
+      {#if cargandoHistorial}<CargaEscritorio mensaje="Cargando conversaciones…" desde={inicioHistorial} />
+      {:else}
+      <nav class="lista-chat" aria-label="Historial local" use:navegarFilas use:entrarFilas={esperaHistorial}>
         {#each conversaciones as chat (chat.id)}
           {@const ultimo = chat.mensajes.at(-1)!}
           {@const proyecto = proyectos.lista.find(p => p.id === chat.proyecto)}
           <button class="fila-escritorio ficha-chat" data-fila aria-current={chat.id === seleccion && !coordinando ? 'true' : undefined}
             disabled={ocupado || aplicando || vozOcupada}
-            onclick={evento => elegirConversacion(chat.id, evento)}>
+            onclick={evento => elegirConversacion(chat.id, evento)}
+            oncontextmenu={e => void menuEntidad(e, { tipo: 'conversación', abrir: () => seleccionar(chat.id) })}>
             <span class="fila-principal">
               <span class="resumen-ficha"><strong title={tituloConversacion(chat)}>{tituloConversacion(chat)}</strong>
                 <time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time>
@@ -334,29 +314,32 @@
           </button>
         {/each}
       </nav>
+      {/if}
   {/snippet}
   <div class="division-escritorio con-categorias" class:conversar={!coordinando} data-momento-contenido>
     <aside class="lateral-escritorio" aria-label="Conversaciones guardadas" bind:this={barraConversaciones}>
-      <h3 class="titulo-lista-escritorio">Conversaciones</h3>
+      <header class="encabezado-conversaciones">
+        <h3 class="titulo-lista-escritorio">Conversaciones</h3>
+        <span class="estado-orbe" title={etiquetaPanda}><Orbe estado={orbe} tamano={32} /></span>
+      </header>
       {@render listaConversaciones()}
-      {#if !conversaciones.length && !cargandoHistorial && !errorLectura}<p class="estado-escritorio">Sin conversaciones guardadas</p>{/if}
+      {#if !conversaciones.length && !cargandoHistorial && !errorLectura}<p class="estado-escritorio">Las conversaciones que crees se guardarán en este equipo.</p>{/if}
     </aside>
-    <div class="detalle" class:portada={!coordinando && portada}>
-      {#if coordinando}
-        <div class="inspector-escritorio coordinador" in:alternarMovimiento={fundido}>
+    <div class="detalle" bind:this={detalle} class:portada={!coordinando && portada}>
+      {#if coordinadorVisitado || coordinando}
+        <div class="inspector-escritorio coordinador" hidden={!coordinando}>
+          <LimiteVista mensaje="No se pudo abrir el coordinador.">
           {#await herramientasAsistente[0].cargar()}
-            <CargaEscritorio mensaje="Abriendo coordinador…" />
+            <CargaEscritorio mensaje="Cargando coordinador…" />
           {:then modulo}
-            <modulo.default {visible} alEscuchar={activo => { dictando = activo; }}
+            <modulo.default visible={visible && coordinando} alEscuchar={activo => { dictando = activo; }}
               alOcuparVoz={activo => { vozOcupada = activo; }}
               alEstado={(e, t) => { estadoCoordinador = e; textoCoordinador = t; }} />
-          {:catch}
-            <EstadoVacio tipo="error" titulo="No se pudo abrir el coordinador">
-              <button class="control-vista" onclick={() => coordinando = false}>Volver a conversaciones</button>
-            </EstadoVacio>
           {/await}
+          </LimiteVista>
         </div>
-      {:else}
+      {/if}
+      {#if !coordinando}
         <div class="mensajes" bind:this={zona}>
           {#if errorLectura || errorGuardado}
             <EstadoVacio tipo="error" titulo={errorLectura || 'Hay mensajes sin guardar'}>
@@ -364,21 +347,28 @@
             </EstadoVacio>
           {/if}
           {#key seleccion}
-            <div class="transcripcion" role="log" aria-label="Mensajes" in:alternarMovimiento={fundido}>
+            <div class="transcripcion" role="log" aria-label="Mensajes">
               {#each mensajes as m (m.id)}
                 <article class="mensaje" class:usuario={m.rol === 'usuario'} use:entrarMensaje={m.id}>
                   {#if m.rol === 'asistente'}<Orbe estado="listo" tamano={32} decorativo fijo />{/if}
                   <div class="burbuja">
                     <header>{m.rol === 'usuario' ? 'Tú' : 'Bot Quimera'} <time datetime={new Date(m.fecha).toISOString()}>{hora.format(m.fecha)}</time></header>
-                    <TextoRespuesta texto={m.texto} />
+                    {#if m.rol === 'asistente'}<TextoRespuesta texto={m.texto} />{:else}<p class="texto-mensaje">{m.texto}</p>{/if}
                   </div>
                 </article>
               {:else}
                 {#if portada}
                   <div class="vacio-conversacion">
                     <Orbe estado={orbe} tamano={64} decorativo />
-                    <h3>Hola, soy Quimera</h3>
-                    <p>¿En qué te ayudo con tus proyectos?</p>
+                    <h3>Consulta tus proyectos y tareas</h3>
+                    <p>El historial se guarda en este equipo y el dictado se transcribe aquí. Al enviar el mensaje, el proveedor recibe el texto y los nombres y estados de los proyectos y tareas visibles.</p>
+                    <nav aria-label="Acciones de conversación" use:navegarFilas>
+                      <button class="control-vista" data-fila data-buscar-vista onclick={sugerirBusqueda}>Buscar proyectos y tareas</button>
+                      {#if proyectos.lista.length}
+                        <button class="control-vista" data-fila onclick={() => { captura = capturar(); ejecutar({ tipo: 'resumir' }); }}>Resumir el trabajo visible</button>
+                        <button class="control-vista" data-fila onclick={sugerirBorrador}>Preparar una tarea</button>
+                      {/if}
+                    </nav>
                   </div>
                 {/if}
               {/each}
@@ -437,6 +427,15 @@
           {/if}
         </div>
         <footer>
+          <div class="ajustes-chat">
+            <select class="control-vista" aria-label="Herramienta de IA" bind:value={proveedor} onchange={recordar} disabled={ocupado || aplicando || comprobando || !proveedores.length}>
+              {#if !proveedores.length}<option value="">{comprobando ? 'Comprobando sesiones…' : 'Herramienta de IA sin dato'}</option>{/if}
+              {#each proveedores as p}<option value={p}>{p === 'claude' ? `Claude Code ${version}`.trim() : 'Codex'}</option>{/each}
+            </select>
+            {#if proveedor}<button class="control-vista" type="button" onclick={comprobar} disabled={comprobando || ocupado || aplicando}>Comprobar sesión</button>{/if}
+            {#if mensajes.length}<button class="control-vista" type="button" disabled={ocupado || aplicando || vozOcupada || !!errorLectura}
+              onclick={borrarConversacion}>Borrar conversación</button>{/if}
+          </div>
           {#if comprobando && !ocupado}
             <p class="estado-escritorio" role="status">Comprobando sesión de IA…</p>
           {:else if error || !proveedor}
@@ -464,7 +463,7 @@
             {#if ocupado || aplicando}
               <button class="control-vista" type="button" onclick={cancelar}>Detener</button>
             {:else}
-              <button class="control-vista primaria-vista icono-vista" type="submit" use:relleno aria-label="Enviar mensaje"
+              <button class="control-vista icono-vista" type="submit" aria-label="Enviar mensaje"
                 title="Enviar consulta y usar cuota" disabled={comprobando || vozOcupada || !proveedor || !mensaje.trim() || mensaje.length > 1000}><EtiquetaRodante><Icono nombre="enviar" /></EtiquetaRodante></button>
             {/if}
           </form>
@@ -482,9 +481,6 @@
                 </button>
               {/each}
             </nav>
-          {/if}
-          {#if !cargandoHistorial && !errorLectura}
-            <ComoFunciona><p>El historial se guarda en este equipo. La consulta usa tu suscripción y envía el mensaje actual con los nombres y estados visibles de proyectos y tareas. El dictado se transcribe en este equipo y queda en el borrador hasta que lo envíes.</p></ComoFunciona>
           {/if}
         </footer>
       {/if}
@@ -504,27 +500,25 @@
 
 <style>
   .division-escritorio.conversar { grid-template-columns:clamp(205px, 25%, 300px) minmax(0, 1fr); }
-  .portada { justify-content:safe center; overflow:auto; background:radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--pri) 8%, transparent), transparent 55%); }
+  .portada { justify-content:safe center; overflow:auto; }
   .portada .mensajes { flex:none; overflow:visible; padding-block:0 8px; scrollbar-gutter:auto; }
   .portada footer { width:min(100%, 41rem); align-self:center; border:0; padding:12px 22px; }
   .vacio-conversacion { display:grid; justify-items:center; gap:6px; text-align:center; padding-block:18px 6px; }
-  .vacio-conversacion h3 { font-size:clamp(18px, 2vw, 25px); letter-spacing:-.035em; }
-  .vacio-conversacion p { font-size:var(--f-sec); color:var(--txt2); }
+  .vacio-conversacion h3 { font-size:var(--f-vista); }
+  .vacio-conversacion p { max-width:48ch; font-size:var(--f-sec); color:var(--txt2); }
+  .vacio-conversacion nav,.ajustes-chat { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .ajustes-chat { margin-block-end:6px; }
+  .encabezado-conversaciones { display:flex; align-items:center; justify-content:space-between; padding-inline-end:8px; border-bottom:1px solid var(--linea); }
   .sugerencias { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; padding-block:12px; }
   .sugerencias button { border-radius:999px; white-space:normal; text-align:start; font-size:var(--f-sec); }
-  .portada .compositor { border-radius:16px; padding:10px; background:var(--panel); box-shadow:0 8px 26px rgb(0 0 0 / .10); }
-  .contenido-popover-vista nav { display:grid; gap:4px; }
   @container aplicacion (max-width:560px) { .division-escritorio.conversar { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); } .conversar .lateral-escritorio { max-height:8rem; } }
   .detalle { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .estado-orbe { display:inline-flex; }
-  .modos-bot button:focus-visible { outline:2px solid var(--focus-line); outline-offset:-2px; }
-  .modos-bot button:disabled { cursor:not-allowed; }
   .coordinador { flex:1; }
   .lateral-escritorio { padding-block-end:10px; }
   .fila-principal { display:grid; gap:3px; width:100%; min-width:0; }
-  .conversar .tarjetas-chat { display:grid; gap:5px; padding:2px 6px; }
-  .conversar .ficha-chat { border:1px solid var(--linea); border-radius:var(--r-control); padding:8px 10px; text-align:start; align-items:start; }
-  .conversar .ficha-chat[aria-current='true'] { border-color:color-mix(in srgb, var(--pri) 55%, var(--linea)); }
+  .ficha-chat { width:100%; border:0; border-bottom:1px solid var(--linea); border-radius:0; padding:6px 10px; text-align:start; }
+  .ficha-chat[aria-current='true'] { background:var(--sel); }
   .resumen-ficha { display:flex; align-items:baseline; justify-content:space-between; gap:6px; min-width:0; }
   .resumen-ficha time,.extracto,.proyecto-chat { color:var(--txt2); font-size:var(--f-sec); }
   .resumen-ficha time { white-space:nowrap; }
@@ -542,7 +536,7 @@
   .pasos { color:var(--txt2); font-size:var(--f-sec); border:1px solid var(--linea); border-radius:var(--r-control); padding:6px 8px; }
   .pasos summary { cursor:default; }
   .pasos :global(svg) { vertical-align:middle; margin-inline-end:4px; }
-  footer > :global(details) { margin-block-start:6px; }
+  .texto-mensaje { white-space:pre-wrap; }
   .mensaje header { display:flex; align-items:baseline; gap:8px; margin-bottom:3px; color:var(--txt2); font-size:var(--f-sec); }
   h3,p { margin:0; }
   h3 { font-size:var(--f-base); }
@@ -557,6 +551,5 @@
   textarea { width:100%; min-width:0; min-height:32px; padding:6px; border:0; border-radius:var(--r-sm); background:var(--campo); color:var(--txt); font:inherit; line-height:1.5; resize:vertical; }
   .compositor textarea { flex:1; max-height:24vh; background:transparent; }
   .compositor .icono-vista { border-radius:50%; }
-  .contenido-popover-vista { display:grid; gap:6px; justify-items:start; }
   label { display:grid; gap:4px; }
 </style>

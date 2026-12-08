@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { agruparActividad, extraerEventosActividad, ultimaVerificacion } from './actividadModelo';
+import { agruparActividad, extraerEventosActividad, ultimaVerificacion, verificacionesDesdeBitacora } from './actividadModelo';
 
 test('filtra por tipo, agrupa por día y conserva el destino y los eventos sin fecha', () => {
   const tarea = { id: 't', titulo: 'Tarea', proyecto: { id: 'p', nombre: 'Proyecto' } };
@@ -32,4 +32,18 @@ test('la verificación exige integrar la rama y toma la hora del nuevo cierre tr
   expect(ultimaVerificacion([pendiente, integrada, { ...integrada, fecha: '2026-12-04T12:00:00Z' }])).toBe(Date.parse(fecha));
   expect(ultimaVerificacion([pendiente, integrada, pendiente])).toBeNaN();
   expect(ultimaVerificacion([pendiente, integrada, pendiente, { ...integrada, fecha: '2026-12-04T12:00:00Z' }])).toBe(Date.parse('2026-12-04T12:00:00Z'));
+});
+
+test('registra la verificación de una fase con el objetivo aún abierto, sin contar eventos repetidos', () => {
+  const f = { id: 'fase-1', estado: 'verificada' };
+  const pendiente = { id: 'fase-2', estado: 'en_curso' };
+  const fecha = '2026-12-03T12:00:00Z';
+  const eventos = [
+    { tipo: 'resultado_intento', fecha, documento: { tareas: [f, pendiente] } },
+    { tipo: 'intento_reservado', fecha: '2026-12-04T12:00:00Z', documento: { tareas: [f, pendiente] } },
+  ];
+  const cierre = verificacionesDesdeBitacora(eventos);
+  expect(cierre.fases['fase-1']).toBe(Date.parse(fecha));
+  expect(cierre.fases['fase-2']).toBeUndefined();
+  expect(cierre.objetivo).toBeNaN();
 });

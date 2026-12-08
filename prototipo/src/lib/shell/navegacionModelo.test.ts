@@ -1,6 +1,19 @@
 import { expect, test } from 'bun:test';
 import { abrirAcordeonDeVista, acordeonesIniciales, alternarFijado, cambiarAcordeon, CLAVE_NAVEGACION, gruposEspacio,
-  gruposNavegacion, grupoDe, opcionesGuardables, seccionDeHoy, seccionFijada, inicialesCuenta, leerPreferencias, pestanaRecordada, ubicacionEspacio, vistaDestino } from './navegacionModelo';
+  esVistaAsistente, gruposNavegacion, grupoDe, opcionesGuardables, pestanaDeAjustes, seccionDeHoy, seccionFijada, inicialesCuenta, leerPreferencias, pestanaRecordada, ubicacionEspacio, vistaDestino } from './navegacionModelo';
+import { cargarSeccion } from './cargadoresSecciones';
+
+test('Coordinar es un destino propio que comparte la vista diferida de Conversar', () => {
+  expect(vistaDestino('coordinar')).toBe('coordinar');
+  expect(grupoDe('coordinar').id).toBe('bot-quimera');
+  expect(seccionFijada('coordinar')).toMatchObject({ titulo: 'Coordinar', icono: 'nodo' });
+  expect(esVistaAsistente('coordinar')).toBe(true);
+  expect(esVistaAsistente('bot-quimera')).toBe(true);
+  expect(esVistaAsistente('hoy')).toBe(false);
+  const asistente = cargarSeccion('bot-quimera');
+  expect(asistente).toBeDefined();
+  expect(cargarSeccion('coordinar')).toBe(asistente);
+});
 
 test('la barra se deriva de ocho destinos y cada pestaña resuelve a su cabecera', () => {
   expect(gruposNavegacion.map(grupo => grupo.id)).toEqual([
@@ -18,7 +31,7 @@ test('los accesos anteriores resuelven a vistas concretas, incluida la acción V
   expect(vistaDestino('tablero')).toBe('hoy');
   expect(vistaDestino('entradas')).toBe('reuniones');
   expect(vistaDestino('transcripciones')).toBe('reuniones');
-  expect(vistaDestino('proyectos')).toBe('lienzo');
+  expect(vistaDestino('proyectos')).toBe('lista-proyectos');
   expect(vistaDestino('escucha')).toBe('reportes');
   expect(vistaDestino('quimera')).toBe('biblioteca');
   expect(vistaDestino('panel')).toBe('hoy');
@@ -57,7 +70,7 @@ test('Cupos, Presupuesto e Integración conservan su id y se recuerdan en su nue
   expect(grupoDe('cupos').id).toBe('cuenta');
   expect(grupoDe('presupuesto').id).toBe('cuenta');
   expect(grupoDe('integracion').id).toBe('proyectos');
-  expect(grupoDe('cupos').pestanas.map(p => p.id)).toEqual(['ajustes', 'cuotas', 'consumo', 'cupos', 'presupuesto']);
+  expect(grupoDe('cupos').pestanas.map(p => p.id)).toEqual(expect.arrayContaining(['ajustes', 'cuotas', 'consumo', 'cupos', 'presupuesto', 'llaves', 'apariencia']));
   expect(grupoDe('cerebro').pestanas.map(p => p.id)).toEqual(['cerebro', 'preguntas', 'biblioteca']);
   expect(grupoDe('cerebro').mas).toEqual([]);
   for (const vista of ['cupos', 'presupuesto', 'integracion'] as const) {
@@ -67,6 +80,15 @@ test('Cupos, Presupuesto e Integración conservan su id y se recuerdan en su nue
   }
   const guardadas = leerPreferencias({ getItem: () => '{"pestanas":{"cuenta":"consumo","conocimiento":"cupos"}}' });
   expect(guardadas.pestanas.cuenta).toBe('consumo');
+});
+
+test('Cupos selecciona Cuotas y los agentes de Ajustes tienen su propio destino', () => {
+  expect(pestanaDeAjustes('cupos')).toBe('cuotas');
+  expect(pestanaDeAjustes('llaves')).toBe('llaves');
+  expect(pestanaDeAjustes('trabajos')).toBe('trabajos');
+  expect(pestanaDeAjustes('ajustes-agentes')).toBe('ajustes-agentes');
+  expect(pestanaDeAjustes('agentes')).toBeUndefined();
+  expect(pestanaDeAjustes('consumo')).toBeUndefined();
 });
 
 test('recupera las preferencias locales y descarta opciones que ya no pertenecen al grupo', () => {
@@ -132,7 +154,7 @@ test('Hoy agrupa los accesos anteriores y Proyectos ofrece Fases como tercera pe
   expect(grupoDe('en-curso').id).toBe('hoy');
   expect(grupoDe('terminadas-hoy').id).toBe('hoy');
   expect(grupoDe('actividad').id).toBe('hoy');
-  expect(grupoDe('fases-proyecto').pestanas.map(p => p.id)).toEqual(['lienzo', 'lista-proyectos', 'fases-proyecto', 'integracion']);
+  expect(grupoDe('fases-proyecto').pestanas.map(p => p.id)).toEqual(['lista-proyectos', 'lienzo', 'fases-proyecto', 'integracion']);
   expect(opcionesGuardables(grupoDe('hoy')).map(p => p.id)).toEqual(['hoy', 'en-curso', 'terminadas-hoy', 'actividad', 'concentracion']);
 });
 

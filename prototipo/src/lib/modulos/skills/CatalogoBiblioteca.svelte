@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { interfaz } from '$lib/shell/escritorio.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
@@ -35,9 +36,7 @@
     alActualizar: () => void;
     contextoInstalacion?: ContextoInstalacionUi;
   } = $props();
-
   const LIMITE_PAGINA = 48;
-
   let tipo = $state<FiltroTipo>('todos');
   let grupo = $state<FiltroGrupo>('todas');
   let seguridad = $state<FiltroSeguridad>('todos');
@@ -128,6 +127,19 @@
     grupo = nuevo;
     pagina = 1;
   }
+
+  $effect(() => {
+    const solicitud = interfaz.skill;
+    if (!solicitud) return;
+    untrack(() => {
+      interfaz.skill = undefined;
+      texto = solicitud.nombre;
+      tipo = 'skills';
+      grupo = 'todas';
+      pagina = 1;
+      void abrirDetalle(solicitud.id);
+    });
+  });
 
   function limpiarFiltros() {
     tipo = 'todos';

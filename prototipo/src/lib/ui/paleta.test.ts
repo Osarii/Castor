@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 import { contrastRatio, evaluarPares, parseHex, tokensClaro, tokensOscuro } from '../../../scripts/contraste';
 
-test('WCAG usa la luminancia sRGB y la paleta terracota y espresso', () => {
+test('WCAG usa la luminancia sRGB y la paleta grafito, caliza y cobre', () => {
   expect(contrastRatio('#000000', '#ffffff')).toBe(21);
   expect(contrastRatio('#121315', '#121315')).toBe(1);
-  expect(tokensClaro).toMatchObject({ bg: '#f5f6f8', panel: '#ffffff', txt: '#101923', sel: '#fbe4d9', pri: '#e56b3f', 'sobre-pri': '#100b09' });
-  expect(tokensOscuro).toMatchObject({ bg: '#161210', panel: '#211b18', txt: '#f2eeeb', sel: '#2b211c', pri: '#e56b3f', 'sobre-pri': '#0f0c0b' });
+  expect(tokensClaro).toMatchObject({ bg: '#f4f2ee', panel: '#ffffff', txt: '#222521', sel: '#f0dcd5', pri: '#e56b3f', 'sobre-pri': '#100b09' });
+  expect(tokensOscuro).toMatchObject({ bg: '#191a1b', panel: '#232426', txt: '#f1eeea', sel: '#352622', pri: '#e56b3f', 'sobre-pri': '#141516' });
 });
 
 for (const [tema, tokens] of [['claro', tokensClaro], ['oscuro', tokensOscuro]] as const) {
@@ -35,7 +35,7 @@ test('arranque respeta el tema guardado y el color de la barra móvil', async ()
       const meta = { content: '' };
       const document = { documentElement: { dataset: { theme: 'dark' }, classList: { add() {} } }, querySelectorAll: () => [meta] };
       new Function('document', 'localStorage', script!)(document, { getItem: () => guardado });
-      expect(document.documentElement.dataset.theme).toBe(guardado === 'light' ? 'light' : 'dark');
+      expect(document.documentElement.dataset.theme).toBe(guardado === 'light' || pagina === 'index' && guardado !== 'dark' ? 'light' : 'dark');
       if (pagina === 'movil') expect(meta.content).toBe(guardado === 'light' ? '#f5f5f6' : '#121315');
     }
   }

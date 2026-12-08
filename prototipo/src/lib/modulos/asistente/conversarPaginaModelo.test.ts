@@ -1,5 +1,23 @@
 import { expect, test } from 'bun:test';
-import { contarMensajes, fechaRelativa, partesRespuesta, sugerenciasConversar } from './conversarPaginaModelo';
+import { bloquesRespuesta, contarMensajes, fechaRelativa, partesRespuesta, sugerenciasConversar } from './conversarPaginaModelo';
+
+test('formatea negritas, listas, código y enlaces web en bloques de texto', () => {
+  expect(bloquesRespuesta('**Revisa** el archivo\n\n- Usa `bun`\n- [Consulta el manual](https://example.org/manual)\n\n3. Verifica')).toEqual([
+    { tipo: 'parrafo', tramos: [{ tipo: 'negrita', texto: 'Revisa' }, { tipo: 'texto', texto: ' el archivo' }] },
+    { tipo: 'lista', inicio: 1, elementos: [
+      [{ tipo: 'texto', texto: 'Usa ' }, { tipo: 'codigo', texto: 'bun' }],
+      [{ tipo: 'enlace', texto: 'Consulta el manual', url: 'https://example.org/manual' }],
+    ] },
+    { tipo: 'ordenada', inicio: 3, elementos: [[{ tipo: 'texto', texto: 'Verifica' }]] },
+  ]);
+  expect(bloquesRespuesta('```html\n<b>x</b>\n```')).toEqual([{ tipo: 'codigo', texto: '<b>x</b>\n' }]);
+});
+
+test('muestra etiquetas y destinos no permitidos como texto', () => {
+  for (const texto of ['<b>Hola</b>', '[archivo](file:///etc/passwd)', '[enlace](javascript:alert)', '[credencial](https://usuario@ejemplo.org)', '[inválido](https://)']) {
+    expect(bloquesRespuesta(texto)).toEqual([{ tipo: 'parrafo', tramos: [{ tipo: 'texto', texto }] }]);
+  }
+});
 
 test('cuenta mensajes del historial completo de conversaciones', () => {
   expect(contarMensajes([])).toBe(0);

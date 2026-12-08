@@ -28,7 +28,14 @@
     type ConfigRolesMision,
   } from '$lib/util/rolesAgentes';
 
-  let { abierto, proyectoInicial = '', tituloInicial = '', repoInicial = '', criterioInicial = '', appEscritorio = false, nuevoProyecto = false, alCerrar }: { abierto: boolean; proyectoInicial?: string; tituloInicial?: string; repoInicial?: string; criterioInicial?: string; appEscritorio?: boolean; nuevoProyecto?: boolean; alCerrar: () => void } = $props();
+  let { abierto, proyectoInicial = '', tituloInicial = '', repoInicial = '', criterioInicial = '', appEscritorio = false, nuevoProyecto = false, alCerrar, origenMovimiento }: {
+    abierto: boolean; proyectoInicial?: string; tituloInicial?: string; repoInicial?: string; criterioInicial?: string;
+    appEscritorio?: boolean; nuevoProyecto?: boolean; alCerrar: () => void; origenMovimiento?: { x: number; y: number };
+  } = $props();
+  const efectoHoja = {
+    ...caja, vars: { escala: .97, opacidad: 0 }, dur: .16, durSalida: .12, durReducida: .06,
+    pivote: () => origenMovimiento,
+  };
   const crearProyecto = $derived(appEscritorio || nuevoProyecto);
   let proyectoCreado = $state.raw<Proyecto>();
   let solicitudApp: string | undefined;
@@ -189,8 +196,8 @@
 
 {#if abierto}
 <Portal>
-  <div class="velo"><button class="fondo" transition:alternarMovimiento|global={velo} aria-label="Cerrar nueva tarea" onclick={cerrar}></button>
-    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" transition:alternarMovimiento|global={caja} use:focoDialogo={cerrar}>
+  <div class="velo"><button class="fondo" transition:alternarMovimiento|global={{ ...velo, dur: .16, durReducida: .06 }} aria-label="Cerrar nueva tarea" onclick={cerrar}></button>
+    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="nueva-tarea-titulo" class="dialogo" transition:alternarMovimiento|global={efectoHoja} use:focoDialogo={cerrar}>
       <header><h2 id="nueva-tarea-titulo">{appEscritorio ? 'Nueva app' : nuevoProyecto ? 'Nuevo proyecto' : 'Nueva tarea'}</h2><button type="button" aria-label="Cerrar" onclick={cerrar} disabled={ocupado}>×</button></header>
       <form onsubmit={(evento) => evento.preventDefault()}>
         <SelectorPermisos valor={permisos} deshabilitado={ocupado} alCambiar={valor => { permisos = valor; }} />

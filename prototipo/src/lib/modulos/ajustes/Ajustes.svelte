@@ -30,14 +30,22 @@
   import { avisosActivos, fijarAvisosActivos, permisoAvisos as pedirPermisoAvisos } from '$lib/servicios/vigilanteAvisos';
   const cuentasClaude = crearServicioCuentasAgente('claude');
   const cuentasAgy = crearServicioCuentasAgente('agy');
-  let seleccion = $state<CategoriaAjustes | 'portada'>('portada');
+  let { ventana = false, categoria }: { ventana?: boolean; categoria?: 'general' | 'apariencia' | 'agentes' } = $props();
+  let seleccion = $state<CategoriaAjustes | 'portada'>();
+  const inicial = $derived(categoria === 'apariencia' ? 'accesibilidad' : categoria === 'agentes' ? 'agentes' : categoria === 'general' ? 'cuenta' : 'portada');
+  const seleccionada = $derived(seleccion ?? inicial);
   let consulta = $state('');
   let teclado = $state(true);
   let cargando = $state(true);
   let errorLectura = $state('');
   let guardando = $state(false);
-  const categorias = $derived(buscarAjustes(consulta));
-  const activa = $derived(categorias.find(c => c.id === seleccion) ?? categorias[0]);
+  const categorias = $derived(buscarAjustes(consulta).filter(c => {
+    if (!ventana) return true;
+    if (categoria === 'apariencia') return ['accesibilidad', 'estilo'].includes(c.id);
+    if (categoria === 'agentes') return c.id === 'agentes';
+    return ['cuenta', 'voz', 'avisos', 'integraciones'].includes(c.id);
+  }));
+  const activa = $derived(categorias.find(c => c.id === seleccionada) ?? categorias[0]);
   const inspector = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => !teclado };
   let errorAjuste = $state('');
   let macOS = $state(false);
@@ -76,7 +84,8 @@
   }
 </script>
 
-<section class="ajustes panel-aplicacion vista-escritorio" aria-label="Ajustes">
+<section class="ajustes panel-aplicacion vista-escritorio" class:en-ventana={ventana} aria-label="Preferencias">
+  {#if !ventana}
   <PaginaHerramienta titulo="Ajustes" soloBarra>
     {#snippet controles()}
     <label class="buscar">
@@ -87,10 +96,11 @@
     </label>
     {/snippet}
   </PaginaHerramienta>
-  <PestanasSeccion etiqueta="Categorías de ajustes" activa={seleccion === 'portada' ? 'portada' : activa?.id ?? ''}
+  {/if}
+  <PestanasSeccion etiqueta="Categorías de ajustes" activa={seleccionada === 'portada' ? 'portada' : activa?.id ?? ''}
     seleccionar={(id, e) => { teclado = e.detail === 0; seleccion = id as typeof seleccion; if (id === 'portada') consulta = ''; }}
-    secciones={[{ filas: [{ id: 'portada', titulo: 'Portada', icono: 'mosaico' }] }, { titulo: 'Preferencias', filas: categorias }]}>
-    {#if seleccion === 'portada'}
+    secciones={ventana ? [{ filas: categorias }] : [{ filas: [{ id: 'portada', titulo: 'Portada', icono: 'mosaico' }] }, { titulo: 'Preferencias', filas: categorias }]}>
+    {#if seleccionada === 'portada'}
       <PaginaHerramienta expandir ocupado={cargando}>
         {#snippet tarjetaEstado()}
           {#if errorLectura}
@@ -154,9 +164,9 @@
                 {#if errorAjuste}<p class="estado-escritorio" role="alert">No se pudo guardar el ajuste. {errorAjuste}</p>{/if}
               </Tarjeta>
               <ComoFunciona><p>El límite global se combina con el máximo de cada objetivo. Las cuentas se configuran por proveedor.</p></ComoFunciona>
-              <Tarjeta><CuentasCodex /></Tarjeta>
+              {#if !ventana}<Tarjeta><CuentasCodex /></Tarjeta>
               <Tarjeta><CuentasCodex servicio={cuentasClaude} proveedor="claude" titulo="Cuentas de Claude" limitacion={macOS ? 'Para ejecutar Claude de forma aislada, crea un token con claude setup-token y guárdalo en la carpeta de tu cuenta con scripts/guardar-token-claude.sh. El llavero está bloqueado.' : undefined} /></Tarjeta>
-              <Tarjeta><CuentasCodex servicio={cuentasAgy} proveedor="agy" titulo="Cuentas de Gravity" limitacion="Las cuentas pueden compartir la misma sesión." /></Tarjeta>
+              <Tarjeta><CuentasCodex servicio={cuentasAgy} proveedor="agy" titulo="Cuentas de Gravity" limitacion="Las cuentas pueden compartir la misma sesión." /></Tarjeta>{/if}
             {:else if activa.id === 'avisos'}
               <Tarjeta>
                 <FilaAjuste titulo="Mostrar avisos" descripcion="Avisa cuando una fase o un objetivo termine o necesite atención.">
@@ -190,6 +200,7 @@
 </section>
 
 <style>
+  .ajustes.en-ventana { height:auto; min-height:0; }
   .buscar { display:flex; align-items:center; min-width:0; gap:6px; border:1px solid var(--linea2); border-radius:var(--r-control); padding:0 6px; background:var(--campo); color:var(--txt2); }
   .buscar:has(:focus-visible) { outline:2px solid var(--focus-line); }
   .buscar input { flex:1; min-width:0; height:30px; border:0; background:transparent; color:var(--txt); font:inherit; padding:0; outline:none; }

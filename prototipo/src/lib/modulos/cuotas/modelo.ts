@@ -21,6 +21,7 @@ export function presentarVentana(ventana?: Ventana | null, ahora = Date.now()) {
     duracion: typeof minutos === 'number' && Number.isFinite(minutos) && minutos > 0
       ? `${minutos.toLocaleString('es-CR')} min` : 'Sin dato',
     reinicio: reinicio ? reinicio.toLocaleString('es-CR') : 'Sin dato',
+    marcaReinicio: reinicio?.getTime() ?? null,
     reinicioPasado: reinicio !== null && reinicio.getTime() <= ahora
   };
 }

@@ -10,18 +10,21 @@
   import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
   import { datosCorreo } from '$lib/estado/correo';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
-  import Principal from '$lib/shell/Principal.svelte';
-  import Paleta from '$lib/shell/Paleta.svelte';
   import Recorrido from '$lib/shell/Recorrido.svelte';
   import { iniciarRecorrido, recorridoPendiente } from '$lib/shell/estadoRecorrido.svelte';
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import LimiteVista from '$lib/shell/LimiteVista.svelte';
+  import { abrirVistaDiferida } from '$lib/shell/cargaVistaModelo';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { reiniciarAvisosRemotos } from '$lib/servicios/avisosRemotos';
   import { sondearTareas, tareasUI } from '$lib/estado/tareas.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { invoke } from '@tauri-apps/api/core';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { iniciarTema } from '$lib/estado/tema.svelte';
+  import { CLAVE_TRANSLUCIDEZ, iniciarAtajo, leerLocal, esMac } from '$lib/shell/escritorio.svelte';
 
   let verPortalPublico = $state(
     typeof window !== 'undefined' &&
@@ -33,8 +36,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   );
   // El actualizador solo existe dentro de la app de escritorio (Tauri); en el navegador no se muestra.
   const enTauri = esEntornoTauri();
+  const etiqueta = enTauri ? getCurrentWindow().label : 'main';
+  const rapido = etiqueta === 'panel-rapido';
 
   $effect(() => {
+    if (rapido) return;
     const usuario = authFde.usuario;
     let vigente = true;
     untrack(() => {
@@ -50,7 +56,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
           await cargarProyectos();
           if (!vigente || authFde.usuario !== usuario) return;
           await cargarTareas();
-          if (!vigente || authFde.usuario !== usuario) return;
         })();
         void cargarReuniones();
       }
@@ -60,30 +65,41 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
   // La primera vez que se abre esta versión, se ofrece el recorrido guiado.
   $effect(() => {
-    if (!authFde.usuario || !recorridoPendiente()) return;
+    if (rapido || !authFde.usuario || !recorridoPendiente()) return;
     const espera = setTimeout(iniciarRecorrido, 700);
     return () => clearTimeout(espera);
   });
 
-  sondearVisible(sondearTareas, 5000, () => !!authFde.usuario, false);
+  sondearVisible(sondearTareas, 5000, () => !rapido && !!authFde.usuario, false, enTauri && esMac);
 
   $effect(() => {
     void authFde.usuario?.id;
-    reiniciarAvisosRemotos();
+    if (!rapido) reiniciarAvisosRemotos();
   });
 
   $effect(() => {
-    if (enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
+    if (!rapido && enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
   });
 
   onMount(() => {
     if (!enTauri) return;
     const raiz = document.documentElement;
     const ventana = getCurrentWindow();
-    const actualizarFoco = (enfocada: boolean) => raiz.toggleAttribute('data-ventana-inactiva', !enfocada);
+    const ajustarTransparencia = () => {
+      if (esMac && !rapido) {
+        void invoke<boolean>('escritorio_transparencia_reducida').then(reducida => {
+          if (vigente) raiz.toggleAttribute('data-solido-sistema', reducida);
+        }).catch(() => {});
+      }
+    };
+    const actualizarFoco = (enfocada: boolean) => {
+      raiz.toggleAttribute('data-ventana-inactiva', !enfocada);
+      if (enfocada) ajustarTransparencia();
+    };
     let vigente = true;
     let cancelar: (() => void) | undefined;
     let recibioEvento = false;
+    ajustarTransparencia();
     void ventana.onFocusChanged(({ payload }) => {
       if (!vigente) return;
       recibioEvento = true;
@@ -102,7 +118,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   });
 
   onMount(() => {
-    document.documentElement.dataset.theme = tema.actual;
+    const cancelarTema = iniciarTema();
+    const raiz = document.documentElement;
+    if (enTauri && esMac) raiz.toggleAttribute('data-marco-nativo', !rapido);
+    const translucidez = () => raiz.toggleAttribute('data-translucida',
+      enTauri && esMac && !rapido && leerLocal(CLAVE_TRANSLUCIDEZ) !== 'false');
+    const ajuste = (evento: StorageEvent) => { if (evento.key === CLAVE_TRANSLUCIDEZ) translucidez(); };
+    translucidez();
+    window.addEventListener('storage', ajuste);
+    if (rapido) return () => { cancelarTema(); window.removeEventListener('storage', ajuste); };
+    const atajo = enTauri && !rapido ? iniciarAtajo() : undefined;
     const alVolver = () => { if (!document.hidden && authFde.usuario?.correoPendiente) void actualizarCorreoEscritorio(); };
     const actualizarVisibilidad = () => {
       document.documentElement.toggleAttribute('data-oculta', document.hidden);
@@ -116,13 +141,19 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       if (evento === 'SIGNED_OUT') invalidarSesionEscritorio();
       if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) Object.assign(authFde.usuario, datosCorreo(sesion.user));
     }).data.subscription;
-    return () => { suscripcion?.unsubscribe(); window.removeEventListener('focus', alVolver); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
+    return () => { atajo?.(); cancelarTema(); window.removeEventListener('storage', ajuste); suscripcion?.unsubscribe(); window.removeEventListener('focus', alVolver); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };
   });
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) retroceder(); }} />
+<svelte:window onkeydown={(e) => { if (!rapido && e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) retroceder(); }} />
 
-{#if verPortalPublico}
+{#if rapido}
+  <LimiteVista mensaje="No se pudo abrir el panel rápido.">
+    {#await abrirVistaDiferida(() => import('$lib/shell/PanelRapido.svelte'))}
+      <p class="estado-escritorio" role="status">Abriendo panel rápido…</p>
+    {:then modulo}<modulo.default />{/await}
+  </LimiteVista>
+{:else if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
     {#await import('$lib/modulos/escucha-publico/EscuchaPublico.svelte')}<p role="status">Abriendo portal…</p>{:then modulo}<modulo.default onCerrar={() => { verPortalPublico = false; }} />{:catch}<p role="alert">No se pudo abrir el portal de reportes.</p>{/await}
   </main>
@@ -156,7 +187,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 {:else}
   <a class="saltar" href="#seccion-activa">Saltar al contenido</a>
   <div id="contenido" class="app-shell" tabindex="-1">
-    <Principal />
+    <LimiteVista mensaje="No se pudo abrir la ventana principal.">
+    {#await abrirVistaDiferida(() => import('$lib/shell/Principal.svelte'))}
+      <p class="estado-escritorio" role="status">Abriendo Quimera…</p>
+    {:then modulo}
+      <modulo.default />
+    {/await}
+    </LimiteVista>
     <div class="avisos-flotantes">
       {#if enTauri}
         {#await import('$lib/modulos/automatizaciones/AvisoAutomatizaciones.svelte') then modulo}<modulo.default />{/await}
@@ -164,7 +201,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       <AvisoCorreo integrado abrir={() => irSeccion('ajustes')} />
       {#if enTauri}<Actualizacion />{/if}
     </div>
-    <Paleta />
     <Recorrido />
   </div>
 {/if}
@@ -174,6 +210,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   @media (max-width:720px) { .saltar { left:16px; } }
   .avisos-flotantes{position:fixed;right:1rem;bottom:1rem;max-height:calc(100dvh - 5rem);overflow:auto;width:min(360px,calc(100vw - 2rem));z-index:50;display:grid;gap:.75rem}
   .saltar{position:fixed;top:8px;left:280px;z-index:100;transform:translateY(-150%);padding:9px 12px;background:var(--boton-pri);color:var(--sobre-boton-pri);border-radius:8px;font-weight:700}.saltar:focus-visible{transform:none;outline:2px solid var(--focus-line);outline-offset:2px}
+  :global(:root[data-marco-nativo]) .puerta { inset-block-start:0; }
   .puerta {
     position: fixed;
     inset: 0;

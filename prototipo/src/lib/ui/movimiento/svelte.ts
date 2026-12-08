@@ -8,10 +8,11 @@ import { fundidoReducido } from './movimientoModelo';
 export type Efecto = Opciones & {
   vars: Vars; durSalida?: number; ancla?: () => Rect | undefined; esquina?: 'izquierda' | 'derecha'; habilitado?: () => boolean;
   pivote?: () => { x: number; y: number } | undefined;
+  durReducida?: number;
 };
 export const caja: Efecto = { vars: { escala: .96, y: 24, opacidad: 0 }, dur: duraciones.panel };
 export const velo: Efecto = { vars: { opacidad: 0 }, dur: duraciones.panel };
-export const menu: Efecto = { vars: { escala: .95, y: 8, opacidad: 0 }, dur: duraciones.control, esquina: 'izquierda' };
+export const menu: Efecto = { vars: { escala: .97, y: 3, opacidad: 0 }, dur: .14, esquina: 'izquierda' };
 export const borde: Efecto = { vars: { y: -24, opacidad: 0 }, dur: duraciones.panel };
 export const apertura: Efecto = { vars: { y: -4, opacidad: 0 }, dur: duraciones.control };
 export const aviso: Efecto = { vars: { y: -8, escala: .96, opacidad: 0 }, dur: duraciones.control, esquina: 'derecha' };
@@ -41,7 +42,7 @@ function transicion(el: HTMLElement, efecto: Efecto, salida: boolean, natural = 
   const segundos = salida ? duracionSalida(efecto) : duracion(efecto);
   if (!segundos || efecto.habilitado?.() === false) return { duration: 0 };
   if (movimientoReducido()) return {
-    duration: ms(fundidoReducido),
+    duration: ms(efecto.durReducida ?? fundidoReducido),
     css: t => `opacity:${t * (natural.opacity ?? 1)};`,
   };
   const origen = (getComputedStyle(el).transformOrigin || '0 0').split(' ').map(parseFloat);

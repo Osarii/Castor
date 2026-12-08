@@ -6,3 +6,5 @@ export const arbol = (repo: string, ruta = '') => invoke<{ entradas: Entrada[]; 
 export const contenido = (repo: string, ruta: string) => invoke<string>('inspector_contenido', { repo, ruta });
 export const cambios = (repo: string) => invoke<Cambio[]>('inspector_cambios', { repo });
 export const diferencias = (repo: string, ruta: string, indice: boolean) => invoke<LineaDiff[]>('inspector_diff', { repo, ruta, indice });
+
+export const archivosCambiados = (repo: string) => invoke<Cambio[]>('inspector_cambios_archivos', { repo });

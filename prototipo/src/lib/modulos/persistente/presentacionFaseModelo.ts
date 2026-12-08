@@ -4,7 +4,13 @@ import { pruebasDeAuditoriaConfirmadas } from './auditoriaModelo';
 import { corridaDetenida } from './corridaDetenida';
 import { etiquetaEstadoTarea } from './modelo';
 import { motivoLegible } from '../proyecto/tableroModelo';
+import { detalleFalloFase } from './textoHumanoModelo';
 import { leerAgenteTraza } from './trazaAgente';
+
+export function corridaParaDiagnostico(fase: TareaObjetivo) {
+  if (!['fallida', 'fallida_auditoria', 'parcial', 'esperando_aprobacion', 'pendiente', 'bloqueada'].includes(fase.estado)) return;
+  return fase.mision ?? fase.historial_misiones?.at(-1);
+}
 
 export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo, gestionar: boolean, evidencia?: EvidenciaFase) {
   const decision = decidirAccionesFase(objetivo, fase, gestionar);
@@ -15,11 +21,14 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
   const errorPruebas = /\bTESTS_EXEC_FAILED\b/.test(fase.motivo);
   const diagnosticoPruebas = fase.diagnostico === 'pruebas' || errorPruebas || /\bTESTS_REQUIRED_FOR_PASS\b/.test(fase.motivo);
   const vigente = !objetivo.cancelado && !objetivo.vencido;
+  const descartada = fase.estado === 'descartada';
+  // Una fase descartada sin archivos cambiados no tiene cambios que ver.
+  const sinCambios = descartada && !evidencia?.changed_files?.length;
   const accion: Exclude<typeof decision.principal, 'actividad'> | 'reauditar' | 'reanudar' | 'cambios' = incompleta && vigente ? 'reauditar'
     : detenida && vigente ? 'reanudar'
     : decision.confirmarBase && decision.principal === 'continuar' && !decision.deshabilitada ? 'confirmarBase'
     : decision.principal && decision.principal !== 'actividad' ? decision.principal
-    : tieneCorrida ? 'cambios' : null;
+    : tieneCorrida && !sinCambios ? 'cambios' : null;
   const esperaDecision = fase.estado === 'esperando_aprobacion' || decision.principal === 'continuar';
   const estado = esperaDecision ? 'Esperando tu decisión'
     : fase.estado === 'verificada' ? 'Verificada'
@@ -27,7 +36,11 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
     : rechazo ? 'Fallida'
     : etiquetaEstadoTarea(fase.estado);
   let resumen = motivoLegible(fase.motivo) || decision.motivo;
-  if (incompleta) {
+  if (descartada) {
+    const generico = ['', 'Hay información adicional sobre esta fase.', 'No se pudo completar la fase.'];
+    const ultimo = tieneCorrida ? detalleFalloFase(fase.motivo, evidencia?.error) : '';
+    resumen = generico.includes(ultimo) ? '' : `Último intento: ${ultimo}`;
+  } else if (incompleta) {
     const historica = !pruebasDeAuditoriaConfirmadas(fase.motivo);
     const archivos = fase.motivo.match(/(\d+) archivos?\b/)?.[1] ?? evidencia?.changed_files.length;
     const causa = /AUDIT_DIFF_TRUNCADO/.test(fase.motivo) ? ' porque el cambio supera el tamaño permitido'
@@ -37,11 +50,16 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
     resumen = historica ? `La revisión quedó incompleta${causa}.${conteo} El resultado de las pruebas no quedó confirmado.`
       : `La implementación y las pruebas terminaron correctamente. La revisión quedó incompleta${causa}.${conteo}`;
   } else if (rechazo) {
-    resumen = 'El auditor rechazó los cambios. Consulta el motivo en Evidencia.';
+    resumen = detalleFalloFase(fase.motivo, evidencia?.error) || 'El auditor rechazó los cambios.';
   } else if (diagnosticoPruebas && (fase.estado === 'fallida' || fase.estado === 'esperando_aprobacion')) {
-    resumen = errorPruebas
-      ? 'No se pudieron ejecutar las pruebas. Consulta el diagnóstico en Evidencia.'
-      : 'Las pruebas fallaron. Revisa los cambios y el diagnóstico en Evidencia.';
+    const titular = errorPruebas ? 'No se pudieron ejecutar las pruebas.' : 'Las pruebas fallaron.';
+    const detalle = detalleFalloFase('', evidencia?.error);
+    resumen = detalle && detalle !== titular ? `${titular} ${detalle}` : titular;
+  } else if (fase.estado === 'fallida' || fase.estado === 'bloqueada' || /^FAILED:/.test(fase.motivo) ||
+    (corridaParaDiagnostico(fase) && evidencia?.status === 'FAILED' && evidencia.error)) {
+    resumen = detalleFalloFase(fase.motivo, evidencia?.error) || resumen;
+  } else if (esperaDecision) {
+    resumen = fase.motivo.startsWith('BLOQUEO:') ? detalleFalloFase(fase.motivo, evidencia?.error) : decision.motivo;
   } else if (fase.estado === 'verificada') {
     resumen = fase.integrada_en ? decision.motivo
       : decision.porIntegrar ? 'Las pruebas y la auditoría pasaron. Falta integrar los cambios.'
@@ -65,4 +83,12 @@ export function pasosRegistrados(evidencia?: EvidenciaFase) {
     duracion: recibo.start_ms != null && recibo.end_ms != null ? Math.max(0, recibo.end_ms - recibo.start_ms) : undefined,
     estado: recibo.exit_code === 0 ? 'Terminó' : 'Falló',
   }));
+}
+
+/** Distingue una corrida interrumpida de un trabajador que sigue activo en el motor. */
+export function trabajoFase(estado: TareaObjetivo['estado'], trabajando: boolean | null) {
+  if (estado !== 'en_curso' || trabajando === null) return null;
+  return trabajando
+    ? null
+    : { interrumpida: true, estado: 'Interrumpida', resumen: 'La corrida se interrumpió. Recupera la fase para decidir si continúa.' };
 }

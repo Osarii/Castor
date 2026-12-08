@@ -30,7 +30,7 @@
 <div class="emp-inicio">
   <section class="movil-card saludo">
     <div class="saludo-top">
-      <span class="logo-sm" aria-hidden="true"><Logo /></span>
+      <span class="logo-sm"><Logo /></span>
       <div>
         <span class="mono">{negocio}</span>
         <h1 class="movil-h1">Hola, {primerNombre}</h1>

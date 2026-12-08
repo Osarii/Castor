@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import Logo from '$lib/ui/Logo.svelte';
   import { iniciarNavegacionMovil } from '../navegacion';
@@ -71,8 +70,7 @@
     {/await}
   {:else}
     <div class="cab-marca">
-      <span class="logo-grande" aria-hidden="true"><Logo /></span>
-      <h1 class="titulo sr-only"><NombreMarca /></h1>
+      <h1 class="logo-grande"><Logo /></h1>
       <p class="movil-sub">Tu taller en el bolsillo</p>
     </div>
 
@@ -191,14 +189,7 @@
     text-align: center;
     margin-bottom: 4px;
   }
-  .logo-grande { width: clamp(120px, 38vw, 164px); aspect-ratio: 1; }
-  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .titulo {
-    margin: 0;
-    font-size: 1.375rem;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-  }
+  .logo-grande { width: clamp(120px, 38vw, 164px); aspect-ratio: 1; margin: 0; }
 
   .form { display: grid; gap: 12px; }
   .campo { display: grid; gap: 5px; font-size: 0.84375rem; font-weight: 600; }

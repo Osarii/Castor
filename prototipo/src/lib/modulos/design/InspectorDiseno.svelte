@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { segmentado } from '$lib/ui/movimiento';
   import { plegable } from '$lib/ui/transicion';
   import VisualStyles from './VisualStyles.svelte';
   import CaptureGallery from './CaptureGallery.svelte';
@@ -44,7 +45,7 @@
   } = $props();
 </script>
     <aside class="inspector" hidden={!ready || !inspectorVisible || focusBrowser}>
-      <nav aria-label="Panel de diseño">
+      <nav class="segmentado-vista" aria-label="Panel de diseño" use:segmentado={{ valor: tab, rapido: true }}>
         <button onclick={() => (tab = "visual")} aria-pressed={tab === "visual"}
           >Estilos</button
         >

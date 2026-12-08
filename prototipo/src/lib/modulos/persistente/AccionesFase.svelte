@@ -1,14 +1,6 @@
-<script module lang="ts">
-  import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
-  import type { EjecutarAccion } from './accionesFaseModelo';
-
-  export function confirmarCancelacionFase(objetivoId: string, faseId: string, ejecutar: EjecutarAccion) {
-    if (!window.confirm('¿Cancelar la fase en curso?')) return;
-    ejecutar(() => servicioObjetivos.cancelarFase(objetivoId, faseId), 'Fase cancelada.');
-  }
-</script>
-
 <script lang="ts">
+  import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
+  import { tick } from 'svelte';
   import { relleno } from '$lib/ui/movimiento';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Confirmacion from '$lib/ui/Confirmacion.svelte';
@@ -16,7 +8,7 @@
   import ReauditarFase from './ReauditarFase.svelte';
   import type { presentarFase } from './presentacionFaseModelo';
   import { servicioCorridaDetenida } from './corridaDetenidaServicio';
-  import { accionesPrincipales, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
+  import { accionesPrincipales, type EjecutarAccion, type GestionFase, type ResultadoAccion } from './accionesFaseModelo';
 
   let { objetivo, tarea, gestion, ocupado, ejecutarAccion, resultado, decision, enRevision, alVerCambios, alActualizar, alErrorAuditoria, alRevisarIntegracion }: {
     objetivo: ObjetivoPersistente;
@@ -39,11 +31,44 @@
   const detenida = $derived(decision.detenida);
   let base = $state('');
   let candidato = $state('');
+  let confirmacion = $state<'continuar' | 'cancelar'>();
+  let activar = $state<HTMLButtonElement>();
+  let cancelar = $state<HTMLButtonElement>();
+  let volver = $state<HTMLButtonElement>();
+  const pideConfirmacion = $derived(confirmacion === 'continuar' && accion === 'continuar' && !decision.deshabilitada
+    || confirmacion === 'cancelar' && decision.mas.includes('cancelar'));
   const idBase = $props.id();
+
+  async function pedir(tipo: 'continuar' | 'cancelar') {
+    confirmacion = tipo;
+    await tick();
+    volver?.focus();
+  }
+
+  async function cerrarConfirmacion(evento?: KeyboardEvent) {
+    if (evento && evento.key !== 'Escape') return;
+    evento?.preventDefault();
+    evento?.stopPropagation();
+    const eraCancelar = confirmacion === 'cancelar';
+    confirmacion = undefined;
+    await tick();
+    (eraCancelar ? cancelar : activar)?.focus();
+  }
+
+  function confirmarAccion() {
+    if (!pideConfirmacion || ocupado) return;
+    const tipo = confirmacion;
+    confirmacion = undefined;
+    if (tipo === 'continuar') gestion?.alAprobarTarea(objetivo.id, tarea.id, 'boton:AccionesFase');
+    else ejecutarAccion(() => servicioObjetivos.cancelarFase(objetivo.id, tarea.id), 'Fase cancelada.');
+  }
 
   function hacerPrincipal() {
     switch (accion) {
-      case 'continuar': gestion?.alAprobarTarea(objetivo.id, tarea.id, 'boton:AccionesFase'); break;
+      case 'continuar':
+        if (objetivo.politica.permisos === 'completo') gestion?.alAprobarTarea(objetivo.id, tarea.id, 'boton:AccionesFase');
+        else void pedir('continuar');
+        break;
       case 'revisarRecuperacion': gestion?.alRevisarRecuperacion(objetivo.id, tarea.id); break;
       case 'recuperar': gestion?.alRecuperarUltima(objetivo.id, tarea.id); break;
       case 'revisarIntegracion': alRevisarIntegracion(); break;
@@ -60,9 +85,6 @@
     ejecutarAccion(() => servicioObjetivos.ampliarAlcance(objetivo.id, tarea.id), 'Alcance ampliado a todo el proyecto.');
   }
 
-  function cancelar() {
-    confirmarCancelacionFase(objetivo.id, tarea.id, ejecutarAccion);
-  }
 </script>
 
 {#snippet formularioBase(esPrincipal: boolean)}
@@ -81,6 +103,13 @@
 
 <section class="decision" aria-label="Decisiones de la fase">
   <div class="controles">
+    {#if pideConfirmacion}
+      <p role="status">{confirmacion === 'continuar' ? 'Esta fase usará cuota de los agentes.' : 'Cancelar detendrá la fase en curso.'}</p>
+      <button type="button" class="control-vista" bind:this={volver} onkeydown={cerrarConfirmacion} onclick={() => void cerrarConfirmacion()}>Volver</button>
+      <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado} onkeydown={cerrarConfirmacion} onclick={confirmarAccion}>
+        <EtiquetaRodante>{confirmacion === 'continuar' ? 'Confirmar inicio' : 'Confirmar cancelación'}</EtiquetaRodante>
+      </button>
+    {:else}
     {#if accion === 'reauditar'}
       <ReauditarFase objetivo={objetivo.id} fase={tarea} compacto {ocupado} {alActualizar} alError={alErrorAuditoria} />
     {:else if accion === 'reanudar'}
@@ -94,8 +123,8 @@
     {:else if accion === 'confirmarBase'}
       {@render formularioBase(true)}
     {:else if principal && !enRevision}
-      <button type="button" class="control-vista primaria-vista" use:relleno title={principal.consecuencia || undefined}
-        disabled={ocupado || decision.deshabilitada} onclick={hacerPrincipal}>
+      <button type="button" class="control-vista primaria-vista" use:relleno title={principal.consecuencia || undefined} bind:this={activar}
+        disabled={ocupado || decision.deshabilitada} data-comando-fase={accion === 'continuar' ? 'fase-aprobar' : undefined} onclick={hacerPrincipal}>
         <EtiquetaRodante>
           <Icono nombre={accion === 'continuar' || accion === 'recuperar' ? 'play' : 'escudo'} />
           {principal.texto}
@@ -122,15 +151,16 @@
         </form>
       {:else if secundaria === 'descartar' && !detenida}
         <button type="button" class="control-vista peligro" disabled={ocupado || objetivo.cancelado}
-          onclick={() => gestion?.alDescartarTarea(objetivo.id, tarea.id)}>Descartar fase</button>
+          data-comando-fase="fase-descartar" onclick={() => gestion?.alDescartarTarea(objetivo.id, tarea.id)}>Descartar fase</button>
       {:else if secundaria === 'cancelar'}
-        <button type="button" class="control-vista peligro" disabled={ocupado} onclick={cancelar}>Cancelar fase</button>
+        <button type="button" class="control-vista peligro" disabled={ocupado} bind:this={cancelar} onclick={() => void pedir('cancelar')}>Cancelar fase</button>
       {:else if secundaria === 'reejecutar'}
         <button type="button" class="control-vista" disabled={ocupado} onclick={reejecutar}>Reejecutar fase</button>
       {:else if secundaria === 'ampliar'}
         <button type="button" class="control-vista" disabled={ocupado} onclick={ampliar}>Permitir todo el proyecto</button>
       {/if}
     {/each}
+    {/if}
   </div>
   {#if resultado}
     <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>

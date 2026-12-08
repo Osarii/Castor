@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::Path};
 mod lectura;
+mod vivo;
+pub(crate) use vivo::EtapaActividad;
+pub use vivo::PasoVivo;
 
 const LIMITE: usize = 4096;
 
@@ -36,6 +39,10 @@ pub struct ActividadCorrida {
     pub alcance: AlcanceActividad,
     #[serde(default)]
     pub huella_sistema: ResumenHuella,
+    #[serde(default)]
+    pub paso_vivo: Option<PasoVivo>,
+    #[serde(default)]
+    pub ultimo_evento_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -88,7 +95,9 @@ pub fn leer(data: &Path, mision: &str, desde: usize) -> Result<ActividadCorrida,
 
 pub fn leer_con_alcance(data: &Path, mision: &str, desde: usize, patrones: &[String]) -> Result<ActividadCorrida, String> {
     let ruta = data.join("objetivos-actividad").join(format!("{}.jsonl", nombre_seguro(mision)?));
-    lectura::leer(&ruta, desde, patrones).map_err(|e| format!("No se pudo leer actividad: {e}"))
+    let mut actividad = lectura::leer(&ruta, desde, patrones).map_err(|e| format!("No se pudo leer actividad: {e}"))?;
+    actividad.paso_vivo = vivo::leer(data, mision);
+    Ok(actividad)
 }
 
 fn truncar(s: &str) -> String { let mut fin = s.len().min(LIMITE); while !s.is_char_boundary(fin) { fin -= 1; } s[..fin].to_owned() }

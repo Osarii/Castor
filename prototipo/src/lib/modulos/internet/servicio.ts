@@ -3,7 +3,7 @@ import { crearCiclo } from './ciclo';
 
 let inicio: Promise<number> | undefined;
 let orden = 0;
-export function limpiarVistasInternet() {
+function limpiarVistasInternet() {
   if (isTauri()) {
     const promesa = invoke<number>('internet_browser', { action: 'reset', data: {} });
     inicio = promesa;
@@ -21,6 +21,7 @@ export interface PaginaInternet {
 }
 
 export function crearNavegador() {
+  if (!inicio) limpiarVistasInternet();
   const session = crypto.randomUUID();
   const sequence = ++orden;
   let abierta = false;

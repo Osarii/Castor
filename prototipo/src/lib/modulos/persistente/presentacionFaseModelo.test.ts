@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { EvidenciaFase, ObjetivoPersistente, TareaObjetivo } from './contrato';
-import { pasosRegistrados, presentarFase } from './presentacionFaseModelo';
+import { corridaParaDiagnostico, pasosRegistrados, presentarFase, trabajoFase } from './presentacionFaseModelo';
 import { nombreProveedor } from './resumenFases';
 
 const fase: TareaObjetivo = {
@@ -59,12 +59,12 @@ test('una fase fallida por pruebas ofrece revisar cambios y conserva la opción 
 
 test('el rechazo del auditor se distingue de una revisión incompleta', () => {
   expect(presentar({ estado: 'fallida_auditoria', motivo: 'BLOCKED: AUDITOR_BLOCK: hallazgo', mision: 'intento' }))
-    .toMatchObject({ estado: 'Fallida', accion: 'cambios', resumen: 'El auditor rechazó los cambios. Consulta el motivo en Evidencia.' });
+    .toMatchObject({ estado: 'Fallida', accion: 'cambios', resumen: 'La revisión encontró un problema que impide continuar.' });
 });
 
 test('en curso lleva a los cambios y conserva la cancelación', () => {
   expect(presentar({ estado: 'en_curso', mision: 'intento' }))
-    .toMatchObject({ estado: 'En curso', accion: 'cambios', resumen: 'La fase está en curso.', mas: ['cancelar'] });
+    .toMatchObject({ estado: 'En curso', accion: 'cambios', resumen: 'Sin paso activo informado por el motor.', mas: ['cancelar'] });
   expect(presentar({ estado: 'en_curso' }).accion).toBeNull();
 });
 
@@ -72,6 +72,13 @@ test('una decisión pendiente elige Continuar o el requisito de base que lo prec
   expect(presentar({ estado: 'esperando_aprobacion', mision: 'intento' }))
     .toMatchObject({ estado: 'Esperando tu decisión', accion: 'continuar', mas: ['descartar'] });
   expect(presentar({ revision_manual: true, depende_de: ['otra-fase'] }).accion).toBe('confirmarBase');
+});
+
+test('una fase manual sin corridas muestra la decisión y una fallida conserva el motivo real', () => {
+  expect(presentar({ revision_manual: true, motivo: 'Pendiente de autorización del operador' }).resumen)
+    .toContain('primer intento');
+  expect(presentar({ estado: 'fallida', motivo: 'FAILED: SUPERVISOR_PLAN_FAILED: El supervisor no entregó el resumen.' }).resumen)
+    .toBe('El supervisor no entregó el resumen.');
 });
 
 test('la actividad histórica usa el rol, la duración y la salida de los recibos registrados', () => {
@@ -87,4 +94,37 @@ test('la actividad histórica usa el rol, la duración y la salida de los recibo
     { agente: { rol: 'auditor' }, estado: 'Terminó', duracion: 500 },
   ]);
   expect(nombreProveedor('agy')).toBe('Antigravity (agy)');
+});
+
+test('una fase descartada sin cambios no ofrece Ver cambios ni texto genérico', () => {
+  const objetivo = { id: 'o', cancelado: false, vencido: false, pausado: false, politica: {}, tareas: [] } as never;
+  const fase = { id: 'f', estado: 'descartada', motivo: 'FAILED: SUPERVISOR_PLAN_FAILED: vite: command not found', mision: 'm', intentos: 1 } as never;
+  const vista = presentarFase(objetivo, fase, true, { changed_files: [], error: 'vite: command not found' } as never);
+  expect(vista.accion).toBeNull();
+  expect(vista.resumen).toBe('Último intento: Falta Vite en la copia de la fase. Aprueba la instalación de las dependencias del proyecto.');
+});
+
+test('distingue una fase en curso con trabajador vivo de una interrumpida', () => {
+  expect(trabajoFase('en_curso', null)).toBeNull();
+  expect(trabajoFase('pendiente', false)).toBeNull();
+  expect(trabajoFase('en_curso', true)).toBeNull();
+  expect(trabajoFase('en_curso', false)).toMatchObject({ interrumpida: true, estado: 'Interrumpida' });
+});
+
+test('el motivo de un fallo rápido sale en la tarjeta desde la tarea sin cargar Evidencia', () => {
+  const motivo = 'FAILED: SUPERVISOR_PLAN_FAILED: SUPERVISOR_EXIT_NONZERO: 1: respuesta: Claude no pudo conectar; stderr: ; stdout: {}';
+  const anterior = presentar({ estado: 'en_curso', mision: 'intento' });
+  expect(anterior.estado).toBe('En curso');
+  for (const estado of ['fallida', 'pendiente', 'esperando_aprobacion', 'parcial'] as const) {
+    expect(presentar({ estado, historial_misiones: ['intento'], motivo }).resumen).toBe('Claude no pudo conectar');
+  }
+});
+
+test('la tarjeta puede leer la causa en segundo plano cuando el estado solo explica el límite de intentos', () => {
+  const cambio = { estado: 'fallida', historial_misiones: ['intento'], motivo: 'Agotadas todas las variantes autorizadas para la tarea' } as const;
+  const fallida = { ...cambio, historial_misiones: [...cambio.historial_misiones] };
+  const error = 'SUPERVISOR_EXIT_NONZERO: 1: respuesta: La sesión expiró; stderr: ; stdout: {}';
+  expect(corridaParaDiagnostico({ ...fase, ...fallida })).toBe('intento');
+  expect(corridaParaDiagnostico({ ...fase, ...fallida, estado: 'en_curso' })).toBeUndefined();
+  expect(presentar(fallida, {}, { ...evidencia, status: 'FAILED', error }).resumen).toBe('La sesión expiró');
 });

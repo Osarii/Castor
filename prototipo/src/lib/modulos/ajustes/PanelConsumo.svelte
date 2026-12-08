@@ -13,7 +13,9 @@
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { alternarMovimiento, duraciones } from '$lib/ui/movimiento';
+  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
+  import { menuEntidad } from '$lib/shell/menuEntidad';
+  import { conPlazo } from '$lib/util/conPlazo';
   import { consumoDelDia, diasRegistrados, llamadasProveedor, resumirConsumo } from './consumoVistaModelo';
   import IconoIa from '$lib/ui/IconoIa.svelte';
   import { irSeccion } from '$lib/estado/navegacion.svelte';
@@ -49,6 +51,12 @@
   const recibosActivos = $derived(activo && verLlamadas ? llamadasProveedor(filas, activo.clave, precios) : []);
   const inspector = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => !teclado };
 
+  function seleccionarProveedor(clave: string, desdeTeclado: boolean) {
+    teclado = desdeTeclado;
+    if (activo?.clave !== clave) verLlamadas = false;
+    seleccion = clave;
+  }
+
   onMount(() => {
     try { precios = JSON.parse(localStorage.getItem('castor.consumo.modelos.v1') ?? '{}'); }
     catch { precios = {}; errorPrecios = 'No se pudieron leer los precios guardados.'; }
@@ -58,7 +66,7 @@
     if (cargando) return;
     cargando = true;
     try {
-      const nuevo = await invoke<ListadoConsumo>('listar_consumo');
+      const nuevo = await conPlazo(invoke<ListadoConsumo>('listar_consumo'), 'La lectura del consumo tardó demasiado.');
       const firma = JSON.stringify(nuevo);
       if (firma !== firmaListado) { listado = nuevo; firmaListado = firma; }
       disponible = true;
@@ -87,8 +95,8 @@
       {#if dia && !dias.includes(dia)}<option value={dia}>{dia}</option>{/if}
       {#each dias as fecha (fecha)}<option value={fecha}>{fecha}</option>{/each}
     </select></label>
-    <button class="control-vista" aria-label={error ? 'Reintentar lectura de consumo' : 'Actualizar consumo'} disabled={cargando} onclick={actualizar}><Icono nombre="girando" />{error ? 'Reintentar' : 'Actualizar'}</button>
     <button class="control-vista" onclick={() => irSeccion('cuotas')}>Ver cuotas</button>
+    <button class="control-vista primaria-vista" use:relleno aria-label={error ? 'Reintentar lectura de consumo' : 'Actualizar consumo'} disabled={cargando} onclick={actualizar}><Icono nombre="girando" />{error ? 'Reintentar' : 'Actualizar'}</button>
     {/snippet}
   </PaginaHerramienta>
 
@@ -110,11 +118,11 @@
       {#if !iniciado}<CargaEscritorio mensaje="Leyendo el consumo local…" />{/if}
       {#each resumen.agentes as agente (agente.clave)}
         {@const nombre = etiquetas[agente.nombre] ?? agente.nombre}
-        <button class="fila-escritorio" data-fila aria-current={activo?.clave === agente.clave ? 'true' : undefined} onclick={(e) => {
-          teclado = e.detail === 0;
-          if (activo?.clave !== agente.clave) verLlamadas = false;
-          seleccion = agente.clave;
-        }}>
+        <button class="fila-escritorio" data-fila aria-current={activo?.clave === agente.clave ? 'true' : undefined}
+          onclick={e => seleccionarProveedor(agente.clave, e.detail === 0)}
+          oncontextmenu={e => void menuEntidad(e, { tipo: 'herramienta', acciones: [
+            { id: 'proveedor', text: `Ver consumo de ${nombre}`, action: () => seleccionarProveedor(agente.clave, false) },
+          ] })}>
           {#if agente.nombre === 'codex' || agente.nombre === 'claude' || agente.nombre === 'agy'}
             <IconoIa proveedor={agente.nombre === 'agy' ? 'antigravity' : agente.nombre} tamano={17} />
           {:else}<Icono nombre="onda" />{/if}
@@ -128,7 +136,7 @@
     <div class="detalle-consumo">
       {#if activo}
         {#key activo.clave}
-          <article in:alternarMovimiento={inspector}>
+          <article aria-label="Detalle del proveedor seleccionado" in:alternarMovimiento={inspector}>
             <Tarjeta titulo={etiquetas[activo.nombre] ?? activo.nombre}>
             <div class="metricas-proveedor">
               <TarjetaMetrica etiqueta="Llamadas" valor={activo.total.invocaciones} />
@@ -166,7 +174,7 @@
       {:else if disponible}
         <Tarjeta><EstadoVacio icono="onda" titulo={dia ? 'Sin llamadas en este día' : 'Todavía no hay llamadas registradas'}>
           {#if dia}<button class="control-vista" onclick={() => dia = ''}>Ver historial completo</button>
-          {:else}<button class="control-vista" disabled={cargando} onclick={actualizar}>Actualizar</button>{/if}
+          {/if}
         </EstadoVacio></Tarjeta>
       {/if}
 
@@ -208,9 +216,12 @@
 
 <style>
   .detalle-consumo,article { display:grid; gap:14px; min-width:0; }
+  .panel-aplicacion :global(.tarjeta-herramienta) { border:0; border-block-start:1px solid var(--linea); border-radius:0; background:transparent; padding:12px 0; }
+  .panel-aplicacion :global(.metricas > dl), .metricas-proveedor :global(dl) {
+    padding:8px 12px; border:0; border-inline-start:1px solid var(--linea); border-radius:0; background:transparent;
+  }
   .metricas-proveedor { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%, 125px),1fr)); }
-  p { margin:0; }
-  p { color:var(--txt2); line-height:1.5; }
+  p { margin:0; color:var(--txt2); line-height:1.5; }
   .periodo { display:flex; align-items:center; gap:6px; color:var(--txt2); }
   select { background:var(--campo); color:var(--txt); }
   .cantidad,.datos dd { font-variant-numeric:tabular-nums; }
