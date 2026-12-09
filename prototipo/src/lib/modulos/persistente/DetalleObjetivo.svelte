@@ -8,7 +8,7 @@
   import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
   import FasesPrevistas from './FasesPrevistas.svelte';
   import TarjetaSecretos from './TarjetaSecretos.svelte';
-  import { reservaContinuarFase, type ResultadoAccion } from './accionesFaseModelo';
+  import { type ResultadoAccion } from './accionesFaseModelo';
   import { presentarVentanas, presentarVencimiento } from './horarioPresentacion';
   import {
     etiquetaEstadoObjetivo,
@@ -59,8 +59,6 @@
   const urgente = $derived(requiereAtencionOperador(objetivo));
   const ventanas = $derived(presentarVentanas(objetivo.politica.ventanas_utc));
   const vencimiento = $derived(presentarVencimiento(objetivo.politica.vence_en));
-  // Si una tarea ya muestra su propio «Continuar fase», el botón general sobra.
-  const hayAprobacionEnTarjeta = $derived(objetivo.tareas.some(reservaContinuarFase));
   const promptFaseUnica = $derived(
     objetivo.tareas.length === 1
       ? (objetivo.tareas[0]?.objetivo_agente || objetivo.tareas[0]?.criterio || objetivo.titulo || '').trim()
@@ -136,7 +134,7 @@
         </div>
         {#if objetivo.politica.max_invocaciones}
           <div class="dato-pol">
-            <span class="mono">Invocaciones reservadas</span>
+            <span class="mono">Invocaciones usadas o reservadas</span>
             <strong>{objetivo.invocaciones_reservadas} / {objetivo.politica.max_invocaciones}</strong>
           </div>
         {/if}
@@ -171,7 +169,7 @@
       <p class="alcance">Esto afecta a toda la tarea.</p>
       <!-- Botones de Acción sobre el Objetivo -->
       <div class="acciones-objetivo">
-        {#if objetivo.pausado && !objetivo.cancelado && !objetivo.vencido && !hayAprobacionEnTarjeta}
+        {#if objetivo.pausado && !objetivo.cancelado && !objetivo.vencido}
           <button
             type="button"
             class="b primario"
@@ -179,7 +177,7 @@
             onclick={() => alContinuar(objetivo)}
           >
             <Icono nombre="play" />
-            <span>Continuar tarea</span>
+            <span>Reanudar proyecto</span>
           </button>
         {:else if !objetivo.pausado && !objetivo.cancelado}
           <button

@@ -144,23 +144,14 @@ pub(crate) fn conciliar(o: &mut crate::objetivos::Objetivo, i: usize, ev: &crate
     if !es_espera(ev) { return false; }
     let t = &mut o.tareas[i];
     if o.cancelado || t.estado != crate::objetivos::EstadoTarea::EnCurso || t.mision.as_deref() != Some(ev.run_id.as_str()) { return false; }
+    o.liquidar_intento(i, ev, None);
+    let t = &mut o.tareas[i];
     t.intento_aprobado = false;
     t.intentos = t.intentos.saturating_sub(1);
     t.intentos_agente = t.intentos_agente.saturating_sub(1);
-    if let Some(uso) = t.uso_intentos.iter_mut().find(|u| u.mision == ev.run_id) {
-        let real = ev.receipts.len() as u64;
-        o.invocaciones_reservadas = o.invocaciones_reservadas.saturating_sub(uso.reservadas.saturating_sub(real));
-        uso.reservadas = real;
-        uso.uso_observado = Some(crate::objetivos::UsoObservado::desde_recibos(&ev.receipts));
-        uso.reservadas_por_proveedor.clear();
-        for r in &ev.receipts { *uso.reservadas_por_proveedor.entry(r.agent.clone()).or_insert(0) += 1; }
-    }
+
     o.pausado = true;
     t.estado = crate::objetivos::EstadoTarea::EsperandoAprobacion;
     t.motivo = ev.error.clone().or_else(|| ev.reason.clone()).unwrap_or_default();
     true
-}
-
-pub(crate) fn es_cuota_agotada(salida: &crate::isolation::SalidaAislada) -> bool {
-    senales::salida(salida, super::lecciones::ahora()).is_some()
 }

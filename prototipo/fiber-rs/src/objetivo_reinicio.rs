@@ -12,7 +12,8 @@ use std::path::Path;
 
 use crate::mission::ManifiestoMision;
 use crate::objetivo_resultado::leer_resultado;
-use crate::objetivos::{EstadoTarea, Modo};
+use crate::mission_orchestration::MOTIVO_FALLO_PRUEBAS;
+use crate::objetivos::{EstadoTarea, Modo, Objetivo, Tarea};
 use crate::objetivos_store::ObjetivosStore;
 
 /// Obtiene un identificador persistente del arranque del sistema actual.
@@ -50,7 +51,70 @@ pub fn identidad_arranque() -> Option<String> {
 
 /// Reconcilia y recupera el estado de todos los objetivos tras reiniciar el servicio.
 pub fn recuperar(store: &mut dyn ObjetivosStore, dir_resultados: &Path) -> Result<(), String> {
-    recuperar_filtrado(store, dir_resultados, None, None, None)
+    recuperar_filtrado(store, dir_resultados, None, None, None)?;
+    for o in store.listar()?.into_iter().filter(|o| !o.cancelado && !o.vencido
+        && o.tareas.iter().any(|t| fallo_legado(t) || crate::cuota_espera::es_aprobacion_implementador_uno(t))) {
+        let pausa_manual = o.pausado && store.eventos(&o.id)?.as_array().and_then(|eventos| {
+            eventos.iter().rev().filter_map(|e| e["tipo"].as_str())
+                .find(|tipo| matches!(*tipo, "pausar" | "continuar" | "despacho_detenido"))
+        }) == Some("pausar");
+        if o.tareas.iter().any(fallo_legado) {
+            store.cambiar(&o.id, "migrar_fallos_pruebas", &mut |actual| {
+                migrar_fallos_pruebas(actual);
+                if pausa_manual { actual.pausado = true; }
+                Ok(())
+            })?;
+        }
+        if o.tareas.iter().any(crate::cuota_espera::es_aprobacion_implementador_uno) {
+            let mut migrado = false;
+            store.cambiar(&o.id, "migrar_cuota_agotada", &mut |actual| {
+                migrado = crate::cuota_espera::migrar_cuota_agotada(actual, dir_resultados);
+                if migrado && pausa_manual { actual.pausado = true; }
+                Ok(())
+            })?;
+        }
+    }
+    for o in store.listar()? {
+        migrar_presupuesto(store, dir_resultados, o)?;
+    }
+    Ok(())
+}
+
+fn migrar_presupuesto(store: &mut dyn ObjetivosStore, data: &Path, previo: Objetivo) -> Result<(), String> {
+    let mut migrado = previo.clone();
+    crate::objetivo_presupuesto::recalcular(&mut migrado, data);
+    if previo.pausado && !migrado.pausado && store.eventos(&previo.id)?.as_array().is_some_and(|eventos| {
+        eventos.iter().rev().filter_map(|e| e["tipo"].as_str())
+            .find(|tipo| matches!(*tipo, "pausar" | "continuar" | "reanudar_fase"
+                | "reintentar_fase" | "intento_concedido_usuario" | "aprobar_tarea" | "reejecutar_fase"))
+            == Some("pausar")
+    }) {
+        migrado.pausado = true;
+    }
+    if previo != migrado {
+        store.cambiar(&previo.id, "migrar_presupuesto", &mut |actual| {
+            if *actual == previo { *actual = migrado.clone(); }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+fn fallo_legado(t: &Tarea) -> bool {
+    t.estado == EstadoTarea::EsperandoAprobacion && t.motivo == MOTIVO_FALLO_PRUEBAS
+}
+
+/// Recupera las fases que una versión anterior detuvo tras fallar las pruebas.
+pub fn migrar_fallos_pruebas(o: &mut Objetivo) {
+    if o.cancelado || o.vencido { return; }
+    let mut migrado = false;
+    for i in 0..o.tareas.len() {
+        if fallo_legado(&o.tareas[i]) {
+            o.fallo_pruebas(i);
+            migrado = true;
+        }
+    }
+    if migrado { o.pausado = false; }
 }
 
 /// Recupera únicamente la tarea cuyo intento coincide con la misión indicada.
@@ -60,7 +124,9 @@ pub fn recuperar_mision(store: &mut dyn ObjetivosStore, dir_resultados: &Path, m
 
 /// Reconcilia sólo el objetivo que el operador acaba de autorizar.
 pub fn recuperar_objetivo(store: &mut dyn ObjetivosStore, dir_resultados: &Path, objetivo_id: &str) -> Result<(), String> {
-    recuperar_filtrado(store, dir_resultados, Some(objetivo_id), None, None)
+    recuperar_filtrado(store, dir_resultados, Some(objetivo_id), None, None)?;
+    let previo = store.obtener(objetivo_id)?;
+    migrar_presupuesto(store, dir_resultados, previo)
 }
 
 /// Recupera un proyecto del objetivo mientras el llamador mantiene su reserva exclusiva.
@@ -96,6 +162,7 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                     None => {
                         let idx = t.variante;
                         store.cambiar(&o.id, "variante_invalida", &mut |obj| {
+                            liquidar_interrupcion(obj, i, dir_resultados, &mision_id);
                             if let Some(tarea) = obj.tareas.get_mut(i) {
                                 tarea.estado = EstadoTarea::Fallida;
                                 tarea.motivo = format!("BLOQUEO: variante {idx} no disponible para la tarea '{tid}'");
@@ -112,14 +179,23 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                     Ok(Some(ev)) => {
                         // Resultado válido encontrado: aplicar una sola vez
                         store.cambiar(&o.id, "resultado_recuperado", &mut |obj| {
+                            if obj.tareas[i].estado != EstadoTarea::EnCurso || obj.tareas[i].mision.as_deref() != Some(&mision_id) { return Ok(()); }
+                            obj.liquidar_intento(i, &ev, Some(dir_resultados));
                             if crate::corrida_silencio::conciliar(obj, i, &ev, &manifiesto, None) { return Ok(()) }
-                            if crate::cerebro::preguntas::conciliar(obj, i, &ev, false) { return Ok(()) }
+                            if crate::cerebro::preguntas::conciliar(obj, i, &ev, false) { return Ok(()); }
+                            if crate::cerebro::cupos::conciliar(obj, i, &ev) { return Ok(()); }
+                            if crate::cuota_espera::conciliar(obj, i, &ev) { return Ok(()); }
+                            if ev.status != "VERIFIED" && obj.presupuesto_agotado() {
+                                obj.fallar_por_presupuesto(i);
+                                return Ok(());
+                            }
+                            if crate::autonomia::intento::resolver_fallo_pruebas(obj, i, &ev) { return Ok(()); }
                             if crate::autonomia::intento::resolver_estado_auditoria(obj, i, &ev) { return Ok(()); }
                             let tarea = &mut obj.tareas[i];
                             if ev.status == "VERIFIED" {
                                 tarea.estado = EstadoTarea::Verificada;
                                 tarea.motivo = "Verificación confirmada tras recuperación de reinicio".into();
-                                if obj.politica.modo == Modo::Supervisado {
+                                if obj.politica.modo == Modo::Supervisado && !obj.ejecucion_automatica() {
                                     obj.pausado = true;
                                 }
                             } else {
@@ -138,6 +214,8 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                     Ok(None) | Err(_) => {
                         // Sin proceso vivo ni resultado final, requiere autorización humana.
                         store.cambiar(&o.id, "bloqueo_recuperacion_incierta", &mut |obj| {
+                            if obj.tareas[i].estado != EstadoTarea::EnCurso || obj.tareas[i].mision.as_deref() != Some(&mision_id) { return Ok(()); }
+                            liquidar_interrupcion(obj, i, dir_resultados, &mision_id);
                             let tarea = &mut obj.tareas[i];
                             tarea.estado = EstadoTarea::EsperandoAprobacion;
                             tarea.motivo = "Corrida interrumpida por reinicio de la app".into();
@@ -150,6 +228,11 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
     }
 
     Ok(())
+}
+
+fn liquidar_interrupcion(o: &mut Objetivo, i: usize, data: &Path, run: &str) {
+    let ev = crate::objetivo_resultado::leer_evidencia(data, run).ok().flatten();
+    o.liquidar_uso(i, run, ev.as_ref(), Some(data));
 }
 
 #[cfg(test)]

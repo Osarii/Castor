@@ -6,6 +6,7 @@ impl ProveedorMisionReal {
         let data = super::super::cerebro::datos().or_else(|| self.registro_actividad.as_ref().map(|(d, _)| d.join("cerebro")));
         crate::cerebro::cupos::ejecutar(data.as_deref(), &self.config, agente, rol, sol, |sol| {
             let activa = self.iniciar_invocacion(agente, rol);
+            self.emitir_invocacion(agente, rol, "invocacion_inicio", None, None, None);
             let _etapa = self.registro_actividad.as_ref().map(|(data, mision)|
                 crate::actividad_corrida::EtapaActividad::iniciar(data, mision, "invocacion", Some(&activa)));
             let mut informe = crate::api_cli::Informe::default();
@@ -25,6 +26,11 @@ impl ProveedorMisionReal {
             }
             if let Some(motivo) = informe.detener { return Err(motivo.into()); }
             salida
+        }).and_then(|salida| {
+            if let EstadoTerminal::Cuota { motivo, hasta } = evento_terminal::analizar(agente, &salida) {
+                return Err(crate::cuota_espera::formatear_error(agente, hasta, &motivo));
+            }
+            Ok(salida)
         })
     }
 
@@ -183,6 +189,46 @@ impl ProveedorMisionReal {
                 costo_api,
                 fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
             });
+        }
+    }
+
+    pub(super) fn alcance_actual(&self) -> Vec<String> {
+        self.authorized_files.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    pub(super) fn registrar_ampliacion_pruebas(&self, archivos: &[String]) {
+        let mut agregados = Vec::new();
+        if let Ok(mut g) = self.authorized_files.lock() {
+            for ruta in archivos {
+                if crate::alcance_pruebas::es_archivo_prueba(ruta) && !g.contains(ruta) {
+                    g.push(ruta.clone());
+                    agregados.push(ruta.clone());
+                }
+            }
+        }
+        if let Some((data, mision)) = &self.registro_actividad {
+            for ruta in agregados {
+                let mensaje = crate::alcance_pruebas::mensaje_autorizacion(&ruta);
+                let paso = crate::actividad_corrida::PasoActividad {
+                    id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
+                    tipo: "alcance_pruebas".into(),
+                    titulo: mensaje.clone(),
+                    subtitulo: None,
+                    ruta: Some(ruta),
+                    duracion_ms: None,
+                    fallo: false,
+                    en_curso: false,
+                    cuerpo_tipo: Some("texto".into()),
+                    cuerpo: Some(mensaje),
+                    comando: None,
+                    codigo_salida: None,
+                    rol: None,
+                    agente: None,
+                    ts: None,
+                    truncado: false,
+                };
+                let _ = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]);
+            }
         }
     }
 }

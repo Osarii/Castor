@@ -350,7 +350,8 @@ mod fase_node_e2e;
             fn nombre(&self) -> &'static str { "falso" }
             fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
                 let actividad = crate::actividad_corrida::leer(&sol.cwd, "fake", 0).unwrap();
-                assert!(actividad.pasos.is_empty());
+                assert_eq!(actividad.pasos.len(), 1);
+                assert_eq!(actividad.pasos[0].tipo, "invocacion_inicio");
                 let viva = actividad.paso_vivo.unwrap();
                 assert_eq!(viva.agente.as_deref(), Some("codex"));
                 assert_eq!(viva.rol.as_deref(), Some("implementer"));
@@ -407,9 +408,23 @@ mod fase_node_e2e;
 
     #[test]
     fn denegacion_se_clasifica_antes_del_json() {
-        assert!(clasificar_denegacion_auditor("{\"error\":\"permission_denied\"}", "").unwrap_err().starts_with("AUDITOR_TOOL_DENIED"));
-        assert!(clasificar_denegacion_auditor("", "Tool permission denied: command").is_err());
-        assert!(clasificar_denegacion_auditor("{\"verdict\":\"PASS\"}", "").is_ok());
+        let s = |stdout: &str, stderr: &str| SalidaAislada {
+            exit_code: 0,
+            stdout: stdout.into(),
+            stderr: stderr.into(),
+        };
+        assert!(matches!(
+            evento_terminal::analizar("claude", &s("{\"error\":\"permission_denied\"}", "")),
+            EstadoTerminal::Permiso { .. }
+        ));
+        assert!(matches!(
+            evento_terminal::analizar("claude", &s("", "Tool permission denied: command")),
+            EstadoTerminal::Permiso { .. }
+        ));
+        assert_eq!(
+            evento_terminal::analizar("claude", &s("{\"verdict\":\"PASS\"}", "")),
+            EstadoTerminal::Exito
+        );
     }
 
     #[test]
@@ -465,4 +480,62 @@ mod fase_node_e2e;
         assert_eq!(plan.instrucciones_por_agente["agy-1"], "haz b");
         drop(proveedor);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn implementador_con_turn_failed_y_codigo_cero_falla() {
+        struct TurnoFallido;
+        impl Aislamiento for TurnoFallido {
+            fn nombre(&self) -> &'static str { "turno-fallido" }
+            fn ejecutar(&self, _: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                Ok(SalidaAislada {
+                    exit_code: 0,
+                    stdout: "{\"type\":\"thread.started\"}\n{\"type\":\"turn.failed\",\"error\":{\"message\":\"limite alcanzado\"}}".into(),
+                    stderr: String::new(),
+                })
+            }
+        }
+        let (cfg, sha, dir) = cfg_con_repo();
+        let proveedor = ProveedorMisionReal::nuevo(
+            cfg,
+            Arc::new(TurnoFallido),
+            vec!["true".into()],
+            false,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .con_contexto_auditoria(sha, vec!["src/a.js".into()]);
+        let asignacion = AsignacionMision {
+            id: "codex-1".into(),
+            agent: "codex".into(),
+            write_scope: vec!["src/a.js".into()],
+            config: None,
+        };
+        let err = proveedor.implementar(&asignacion, "objetivo", "hazlo", 0).unwrap_err();
+        assert!(err.contains("IMPLEMENTER_EXIT_NONZERO") && err.contains("limite alcanzado"), "{err}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn auditor_pass_que_menciona_permission_denied_en_su_texto_no_es_incompleto() {
+        let (cfg, sha, dir) = cfg_con_repo();
+        fs::write(cfg.worktree.join("src/a.js"), "export const x = 2;\n").unwrap();
+        let auditor_stdout = r#"{"type":"result","is_error":false,"result":"{\"verdict\":\"PASS\",\"reviewed_files\":[\"src/a.js\"],\"findings\":[{\"file\":\"src/a.js\",\"message\":\"Maneja permission_denied en los casos de borde\",\"severity\":\"low\"}]}"}"#;
+        let proveedor = ProveedorMisionReal::nuevo(
+            cfg,
+            Arc::new(AislamientoGuion {
+                auditor_stdout: auditor_stdout.into(),
+                codex_archivos: vec![],
+                prompts_auditor: Arc::new(Mutex::new(Vec::new())),
+                comandos_pruebas_vistos: Arc::new(Mutex::new(Vec::new())),
+            }),
+            vec!["true".into()],
+            false,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .con_contexto_auditoria(sha, vec!["src/a.js".into()])
+        .con_auditor("claude");
+        let pruebas = ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "1 passed; 0 failed;".into() };
+        let res = proveedor.auditar(&["src/a.js".into()], &pruebas, 0).unwrap();
+        assert_eq!(res.verdict, VeredictoAuditoria::Pass);
+        let _ = fs::remove_dir_all(dir);
     }

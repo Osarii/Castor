@@ -28,9 +28,9 @@ pub fn aplicar(entrada: &mut NuevoObjetivo, confirmado: bool) -> Result<(), Stri
     if entrada.politica.max_invocaciones == Some(0) { return Err("El tope de uso debe ser mayor que cero".into()); }
     let mut tareas = entrada.tareas.clone();
     for t in &mut tareas {
-        let conservar_alcance = entrada.politica.modo == Modo::Supervisado || t.revision_manual;
-        t.revision_manual |= modo == ModoPermisos::Estricto
-            || (modo == ModoPermisos::Medio && t.depende_de.is_empty());
+        let conservar_alcance = entrada.politica.modo == Modo::Supervisado || t.revision_manual
+            || t.variantes.iter().any(|v| v.manifiesto.pointer("/datos_proyecto/plan_fase").is_some());
+        t.revision_manual = false;
         for v in &mut t.variantes {
             let mut m: crate::mission::ManifiestoMision = serde_json::from_value(v.manifiesto.clone()).map_err(|e| e.to_string())?;
             if modo == ModoPermisos::Estricto {
@@ -62,7 +62,6 @@ pub fn aplicar(entrada: &mut NuevoObjetivo, confirmado: bool) -> Result<(), Stri
     entrada.politica.permisos = Some(modo);
     if modo == ModoPermisos::Estricto { entrada.politica.modo = Modo::Supervisado; }
     entrada.politica.max_invocaciones = Some(entrada.politica.max_invocaciones.unwrap_or(600));
-    if modo == ModoPermisos::Estricto { entrada.politica.max_fases_por_corrida = Some(1); }
     Ok(())
 }
 
@@ -85,7 +84,12 @@ pub fn cambiar(o: &mut Objetivo, modo: ModoPermisos, confirmado: bool, archivos:
     let mut entrada = NuevoObjetivo {
         solicitud_id: o.id.clone(), titulo: o.titulo.clone(), politica: o.politica.clone(),
         cuenta_codex: o.cuenta_codex.clone(), cuenta_claude: o.cuenta_claude.clone(), cuenta_agy: o.cuenta_agy.clone(),
-        tareas: o.tareas.iter().map(|t| t.entrada.clone()).collect(),
+        tareas: o.tareas.iter().map(|t| {
+            let mut entrada = t.entrada.clone();
+            // Reutiliza la regla que conserva el alcance antes de normalizar la revisión legada.
+            entrada.revision_manual = true;
+            entrada
+        }).collect(),
     };
     entrada.politica.permisos = Some(modo);
     if modo == ModoPermisos::Estricto && !archivos.is_empty() {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { editarEstructura, explicitarDependencias, lineas } from './planFasesModelo';
+import { debeReiniciarPlan, editarEstructura, explicitarDependencias, lineas, type ContextoPlanFases } from './planFasesModelo';
 
 function plan() {
   return explicitarDependencias(['a', 'b', 'c'].map(id => ({
@@ -52,4 +52,31 @@ test('las entradas de escritorio abren la revisión compartida antes de crear', 
     expect(entrada).toContain('crearObjetivoPorFases(revision.prompt');
   }
   for (const entrada of entradas) expect(entrada).not.toContain('servicioObjetivos.crear(');
+});
+
+test('debeReiniciarPlan conserva el plan al pasar de sin proyecto a proyecto creado y reinicia al cambiar proyecto o contexto', () => {
+  const base: ContextoPlanFases = {
+    prompt: 'Crear panel de métricas',
+    repo: '/tmp/proyecto',
+    proveedor: 'codex',
+    proveedorPlan: 'codex',
+    proyectoPlan: '',
+  };
+  expect(debeReiniciarPlan({ ...base, proyectoPlan: undefined }, { ...base, proyectoPlan: 'proy-1' })).toBe(false);
+  expect(debeReiniciarPlan(base, { ...base, proyectoPlan: 'proy-1' })).toBe(false);
+  expect(debeReiniciarPlan({ ...base, proyectoPlan: '   ' }, { ...base, proyectoPlan: 'proy-1' })).toBe(false);
+  expect(debeReiniciarPlan({ ...base, proyectoPlan: 'proy-1' }, { ...base, proyectoPlan: 'proy-1' })).toBe(false);
+
+  expect(debeReiniciarPlan({ ...base, proyectoPlan: 'proy-1' }, { ...base, proyectoPlan: 'proy-2' })).toBe(true);
+  expect(debeReiniciarPlan({ ...base, proyectoPlan: 'proy-1' }, { ...base, proyectoPlan: '' })).toBe(true);
+  expect(debeReiniciarPlan(base, { ...base, prompt: 'Otro pedido' })).toBe(true);
+  expect(debeReiniciarPlan(base, { ...base, repo: '/tmp/otro-repo' })).toBe(true);
+  expect(debeReiniciarPlan(base, { ...base, proveedor: 'claude' })).toBe(true);
+  expect(debeReiniciarPlan(base, { ...base, proveedorPlan: 'claude' })).toBe(true);
+});
+
+test('FasesPrevistas no enlaza undefined a SelectorCuentaFase', async () => {
+  const fuente = await Bun.file(new URL('./FasesPrevistas.svelte', import.meta.url)).text();
+  expect(fuente).not.toContain('bind:cuenta={cuentasFases[fase.id]}');
+  expect(fuente).toContain('bind:cuenta={() => cuentasFases[fase.id] ?? \'\'');
 });

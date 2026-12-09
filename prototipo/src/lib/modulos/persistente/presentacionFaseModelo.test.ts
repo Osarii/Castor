@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { EvidenciaFase, ObjetivoPersistente, TareaObjetivo } from './contrato';
-import { corridaParaDiagnostico, pasosRegistrados, presentarFase, trabajoFase } from './presentacionFaseModelo';
+import { botonesReintento, corridaParaDiagnostico, pasosRegistrados, presentarFase, trabajoFase } from './presentacionFaseModelo';
 import { nombreProveedor } from './resumenFases';
 
 const fase: TareaObjetivo = {
@@ -48,9 +48,9 @@ test('verificada comunica el resultado y conserva la revisión cuando hay una ra
   expect(presentar({ estado: 'verificada', rama_fase: 'castor/fase/a' }).accion).toBe('revisarIntegracion');
 });
 
-test('una fase fallida por pruebas ofrece revisar cambios y conserva la opción de descartar', () => {
+test('una fase fallida por pruebas ofrece reintentar y conserva la opción de descartar', () => {
   expect(presentar({ estado: 'fallida', diagnostico: 'pruebas', historial_misiones: ['intento'], motivo: 'FAILED: salida técnica' }))
-    .toMatchObject({ estado: 'Fallida', accion: 'cambios', resumen: expect.stringContaining('Las pruebas fallaron'), mas: ['descartar'] });
+    .toMatchObject({ estado: 'Fallida', accion: 'reintentar', resumen: expect.stringContaining('Las pruebas fallaron'), mas: ['descartar'] });
   expect(presentar({ estado: 'fallida', motivo: 'FAILED: TESTS_REQUIRED_FOR_PASS: pruebas fallidas' }).resumen)
     .toContain('Las pruebas fallaron');
   expect(presentar({ estado: 'fallida', motivo: 'FAILED: TESTS_EXEC_FAILED: error' }).resumen)
@@ -65,7 +65,17 @@ test('una fase fallida por pruebas ofrece revisar cambios y conserva la opción 
 
 test('el rechazo del auditor se distingue de una revisión incompleta', () => {
   expect(presentar({ estado: 'fallida_auditoria', motivo: 'BLOCKED: AUDITOR_BLOCK: hallazgo', mision: 'intento' }))
-    .toMatchObject({ estado: 'Fallida', accion: 'cambios', resumen: 'La revisión encontró un problema que impide continuar.' });
+    .toMatchObject({ estado: 'Fallida', accion: 'reintentar', resumen: 'La revisión encontró un problema que impide continuar.' });
+});
+
+test('el presupuesto agotado ofrece Reintentar fase incluso con un punto de control', () => {
+  const motivo = 'Se agotó el presupuesto de invocaciones del proyecto. Usa Reintentar fase para autorizar más invocaciones.';
+  const tarea = { ...fase, estado: 'fallida' as const, motivo,
+    checkpoint: { run_id: 'intento', archivos_tocados: [], base_commit: 'base' } };
+  expect(presentar(tarea, { pausado: false }, evidencia)).toMatchObject({ estado: 'Fallida', accion: 'reintentar', resumen: motivo });
+  expect(botonesReintento(objetivo, tarea)).toEqual([
+    { accion: 'reintentar', texto: 'Reintentar fase', principal: true, deshabilitado: false },
+  ]);
 });
 
 test('en curso lleva a los cambios y conserva la cancelación', () => {
@@ -133,4 +143,53 @@ test('la tarjeta puede leer la causa en segundo plano cuando el estado solo expl
   expect(corridaParaDiagnostico({ ...fase, ...fallida })).toBe('intento');
   expect(corridaParaDiagnostico({ ...fase, ...fallida, estado: 'en_curso' })).toBeUndefined();
   expect(presentar(fallida, {}, { ...evidencia, status: 'FAILED', error }).resumen).toBe('La sesión expiró');
+});
+
+test('permite reanudar una fase interrumpida o detenida por cuota y respeta el tope de intentos', () => {
+  for (const motivo of ['Corrida interrumpida por reinicio de la app', 'CEREBRO_CUPOS_ESPERA: Codex sin cuota']) {
+    const fase = { estado: 'esperando_aprobacion' as const, motivo, checkpoint: { run_id: 'intento' } };
+    expect(presentar(fase)).toMatchObject({ accion: 'reanudar', reintento: [
+      { accion: 'reanudar', deshabilitado: false }, { accion: 'reintentar', deshabilitado: false },
+    ] });
+    expect(presentar({ ...fase, intentos: 3 }).reintento[0].deshabilitado).toBe(true);
+    expect(presentar(fase, { cancelado: true }).accion).not.toBe('reanudar');
+  }
+});
+
+test('los botones distinguen un intento nuevo de un punto de control disponible', () => {
+  const reintentar = { accion: 'reintentar', texto: 'Reintentar fase', principal: true, deshabilitado: false } as const;
+  const checkpoint = { run_id: 'intento' };
+  for (const estado of ['fallida', 'parcial', 'fallida_auditoria', 'bloqueada', 'esperando_aprobacion'] as const) {
+    const actual = { ...fase, estado, intentos: estado === 'bloqueada' || estado === 'esperando_aprobacion' ? 3 : 1 };
+    expect(botonesReintento(objetivo, actual)).toEqual([reintentar]);
+    expect(botonesReintento(objetivo, { ...actual, checkpoint })).toEqual([
+      { accion: 'reanudar', texto: 'Reanudar fase', principal: true, deshabilitado: actual.intentos === 3 },
+      { ...reintentar, principal: false },
+    ]);
+  }
+  for (const estado of ['pendiente', 'en_curso', 'verificada', 'bloqueada', 'descartada'] as const) {
+    expect(botonesReintento(objetivo, { ...fase, estado, checkpoint })).toEqual([]);
+  }
+  expect(botonesReintento({ ...objetivo, cancelado: true }, { ...fase, estado: 'fallida' })).toEqual([]);
+});
+
+test('la espera de cuota muestra una fecha legible y permite volver a solicitar el intento', () => {
+  const motivo = 'CEREBRO_CUPOS_ESPERA: codex sin cuota; reinicio en Unix 1893456000';
+  const espera = presentar({ estado: 'esperando_aprobacion', motivo, mision: 'intento' }, {}, { ...evidencia, status: 'FAILED', error: motivo });
+  expect(espera.resumen).toMatch(/^Agente sin cuota\. Disponible el /);
+  expect(espera.resumen).not.toContain('1893456000');
+  expect(espera.accion).toBe('reintentar');
+});
+
+test('muestra espera por cuota de proveedor con hora local en la tarjeta de fase', () => {
+  const fecha = new Date(2026, 5, 1, 6, 18, 0);
+  const hasta = Math.floor(fecha.getTime() / 1000);
+  const vista = presentar({
+    estado: 'pendiente',
+    motivo: 'Esperando cuota de Codex · vuelve a las 6:18',
+    espera_cuota: { agente: 'codex', hasta_unix: hasta, hora_conocida: true },
+  });
+  expect(vista.estado).toBe('Esperando cuota');
+  expect(vista.resumen).toBe('Esperando cuota de Codex · vuelve a las 6:18');
+  expect(vista.esperaDecision).toBe(false);
 });

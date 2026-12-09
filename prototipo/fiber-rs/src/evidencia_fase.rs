@@ -1,5 +1,5 @@
 //! Evidencia generada sobre la copia de la fase y su candidato aislado.
-use crate::{isolation::{Aislamiento, ModoAislamiento, SolicitudAislada}, planificacion_fases::{FasePrevista, ruta_local}};
+use crate::{isolation::{Aislamiento, ModoAislamiento, SolicitudAislada}, planificacion_fases::{FasePrevista, codificar_ruta_url, ruta_local}};
 use serde_json::{Value, json};
 use std::{
     net::{TcpListener, TcpStream},
@@ -148,9 +148,10 @@ fn caches_vite(repo: &Path) -> Vec<std::path::PathBuf> {
 }
 
 fn pedir(origen: &str, ruta: &str) -> Value {
+    let url = format!("{origen}{}", codificar_ruta_url(ruta));
     let salida = std::process::Command::new("/usr/bin/curl")
         .args(["-q", "--noproxy", "*", "--globoff", "--max-time", "2", "--max-filesize", "8192",
-            "--silent", "--show-error", "--write-out", "\n%{http_code}", &format!("{origen}{ruta}")])
+            "--silent", "--show-error", "--write-out", "\n%{http_code}", &url])
         .output();
     let mut evidencia = json!({"metodo":"GET", "ruta":ruta});
     match salida {

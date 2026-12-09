@@ -12,9 +12,9 @@
   import { alternarMovimiento, duraciones, progreso, momento, contar } from './movimiento';
 
   let { titulo, subtitulo, metricas = [], filas = [], tituloFilas = 'Recientes', aviso, icono = 'panel',
-    vacio, accionVacia, children, conEntrada = true }: {
+    vacio, accionVacia, accionAviso, children, conEntrada = true }: {
     titulo?: string; subtitulo?: string; metricas?: readonly Metrica[]; filas?: readonly FilaPortada[]; tituloFilas?: string;
-    aviso?: AvisoPortada; icono?: NombreIcono; vacio?: string; accionVacia?: Snippet; children?: Snippet; conEntrada?: boolean;
+    aviso?: AvisoPortada; icono?: NombreIcono; vacio?: string; accionVacia?: Snippet; accionAviso?: Snippet; children?: Snippet; conEntrada?: boolean;
   } = $props();
   const tomarEntrada = getContext<(() => boolean) | undefined>('quimera:entrada-portada');
   const entradaMarco = getContext<(() => boolean) | undefined>('quimera:movimiento-de-entrada');
@@ -35,7 +35,7 @@
       <div class="aviso" class:error={aviso.error}>
         <Icono nombre="alerta" />
         <div><strong>{aviso.titulo}</strong>{#if aviso.detalle}<p>{aviso.detalle}</p>{/if}</div>
-        {#if aviso.accion && aviso.abrir}<button class="control-vista" onclick={aviso.abrir}>{aviso.accion}</button>{/if}
+        {#if accionAviso}{@render accionAviso()}{:else if aviso.accion && aviso.abrir}<button class="control-vista" onclick={aviso.abrir}>{aviso.accion}</button>{/if}
       </div>
     {/if}
     {#if metricas.length}

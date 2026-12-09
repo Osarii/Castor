@@ -8,7 +8,7 @@ pub(crate) fn capturar(
     fiber_rs::datos_locales::crear_directorio(directorio).map_err(|e| e.to_string())?;
     let servidor = if origen.is_none() { Some(StaticServer::start(repo)?) } else { None };
     let base = origen.or_else(|| servidor.as_ref().map(|s| s.url.as_str())).ok_or("Falta la URL local")?;
-    let url = format!("{base}{ruta}");
+    let url = format!("{base}{}", fiber_rs::planificacion_fases::codificar_ruta_url(ruta));
     let estado = std::process::Command::new("/usr/bin/curl")
         .args(["-q", "--noproxy", "*", "--globoff", "--silent", "--fail", "--head", "--max-time", "3", &url])
         .output().map_err(|e| e.to_string())?;

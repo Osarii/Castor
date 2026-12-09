@@ -50,19 +50,14 @@ pub(crate) fn conciliar(o: &mut Objetivo, i: usize, e: &EvidenciaCorrida, cancel
     if !es_pregunta(e) { return false }
     let t = &mut o.tareas[i];
     if t.mision.as_deref() != Some(e.run_id.as_str()) || t.estado != EstadoTarea::EnCurso { return false }
+    o.liquidar_intento(i, e, None);
+    let t = &mut o.tareas[i];
     t.estado = EstadoTarea::EsperandoAprobacion;
     t.motivo = e.error.clone().unwrap_or_default();
     t.intento_aprobado = false;
     t.intentos = t.intentos.saturating_sub(1);
     t.intentos_agente = t.intentos_agente.saturating_sub(1);
-    if let Some(uso) = t.uso_intentos.iter_mut().find(|u| u.mision == e.run_id) {
-        let real = e.receipts.len() as u64;
-        o.invocaciones_reservadas = o.invocaciones_reservadas.saturating_sub(uso.reservadas.saturating_sub(real));
-        uso.reservadas = real;
-        uso.uso_observado = Some(crate::objetivos::UsoObservado::desde_recibos(&e.receipts));
-        uso.reservadas_por_proveedor.clear();
-        for r in &e.receipts { *uso.reservadas_por_proveedor.entry(r.agent.clone()).or_insert(0) += 1; }
-    }
+
     if o.cancelado || cancelada {
         t.estado = EstadoTarea::Descartada;
         t.motivo = "Pregunta cancelada por el operador".into();

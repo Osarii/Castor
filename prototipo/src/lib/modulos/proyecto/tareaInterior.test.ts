@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { ObjetivoPersistente, TareaObjetivo } from '$lib/servicios/objetivos';
-import { decisionTarea, numeroFase } from './tareaInterior';
+import { accionReanudarProyecto } from '../persistente/modelo';
+import { accionAvisoChat, decisionTarea, numeroFase } from './tareaInterior';
 
 const fase: TareaObjetivo = {
   id: 'fase', estado: 'pendiente', motivo: '', criterio: '',
@@ -34,7 +35,9 @@ test('el aviso de la tarea elige una sola fase y expresa el motivo legible', () 
 test('el aviso conserva los pasos previos y la reanudación desde checkpoint', () => {
   expect(decisionTarea({ ...objetivo, tareas: [{ ...fase, depende_de: ['falta'] }] })).toBeNull();
   expect(decisionTarea({ ...objetivo, tareas: [{ ...fase, estado: 'bloqueada' }] })?.accion).toBe('revisar');
-  expect(decisionTarea({ ...objetivo, tareas: [{ ...fase, estado: 'parcial', motivo: 'SILENCIO: agente detenido' }] })?.accion).toBe('reanudar');
+  const parcial = { ...fase, estado: 'parcial' as const, motivo: 'SILENCIO: agente detenido' };
+  expect(decisionTarea({ ...objetivo, tareas: [parcial] })?.accion).toBe('reintentar');
+  expect(decisionTarea({ ...objetivo, tareas: [{ ...parcial, checkpoint: { run_id: 'intento' } }] })?.accion).toBe('reanudar');
   expect(decisionTarea({ ...objetivo, estado: 'esperando_operador', tareas: [
     { ...fase, estado: 'verificada', rama_fase: 'castor/fase/test', commit_fase: 'a'.repeat(40) },
   ] })).toMatchObject({ accion: 'revisar', motivo: 'La fase está verificada y pendiente de integrar.' });
@@ -49,4 +52,33 @@ test('el aviso se monta en la barra compartida, fuera de las pestañas', async (
   expect(proyecto.match(/<TarjetaAprobacion\b/g)).toHaveLength(1);
   expect(proyecto.indexOf('<TarjetaAprobacion')).toBeLessThan(proyecto.indexOf('class="cuerpo-proyecto"'));
   for (const vista of [chat, ventana, fases]) expect(vista).not.toMatch(/<TarjetaAprobacion\b|Esta tarea te necesita/);
+});
+
+test('Reanudar proyecto aparece solo en pausa y llama a continuar con el ID del objetivo', async () => {
+  const llamadas: Array<[string, true]> = [];
+  const continuar = async (id: string, confirmado: true) => { llamadas.push([id, confirmado]); };
+  const accion = accionReanudarProyecto(objetivo, continuar);
+  expect(accion?.texto).toBe('Reanudar proyecto');
+  await accion?.ejecutar();
+  expect(llamadas).toEqual([['tarea', true]]);
+  for (const cambio of [{ pausado: false }, { cancelado: true }, { vencido: true }]) {
+    expect(accionReanudarProyecto({ ...objetivo, ...cambio }, continuar)).toBeNull();
+  }
+});
+
+test('el aviso de chat reanuda el proyecto incluso con una acción de fase antigua o sin fase seleccionada', async () => {
+  const llamadas: unknown[][] = [];
+  const acciones = {
+    continuar: async (id: string, confirmado: true) => { llamadas.push(['proyecto', id, confirmado]); },
+    fase: async () => { llamadas.push(['fase']); },
+    aprobar: async () => { llamadas.push(['aprobar']); },
+    revisar: () => { llamadas.push(['revisar']); },
+  };
+  for (const accion of ['aprobar', 'reanudar', 'revisar'] as const) {
+    const aviso = accionAvisoChat(objetivo, { id: 'fase', accion }, acciones);
+    expect(aviso?.texto).toBe('Reanudar proyecto');
+    await aviso?.ejecutar();
+  }
+  await accionAvisoChat(objetivo, null, acciones)?.ejecutar();
+  expect(llamadas).toEqual(Array.from({ length: 4 }, () => ['proyecto', 'tarea', true]));
 });

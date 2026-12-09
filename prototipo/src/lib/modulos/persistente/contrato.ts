@@ -94,6 +94,8 @@ export interface TareaObjetivo {
   estado: EstadoTarea;
   intentos: number;
   intentos_agente: number;
+  intento_concedido?: number | null;
+  variante?: number;
   intentos_totales: number;
   depende_de: string[];
   revision_manual: boolean;
@@ -109,10 +111,12 @@ export interface TareaObjetivo {
   historial_misiones?: string[];
   uso_intentos?: UsoIntento[];
   diagnostico?: 'pruebas' | 'auditoria' | null;
-  checkpoint?: { run_id: string } | null;
+  checkpoint?: { run_id: string; base_rama?: string | null } | null;
   rama_fase?: string | null;
   commit_fase?: string | null;
   integrada_en?: string | null;
+  rama_integracion?: string | null;
+  espera_cuota?: { agente: string; hasta_unix: number; hora_conocida?: boolean } | null;
 }
 
 export interface ObjetivoPersistente {
@@ -233,6 +237,7 @@ export interface EvidenciaFase {
     arranque_fase?: string;
     comparacion_fase?: string;
     test_output?: string | null;
+    failed_test_output?: string | null;
     evidencia_fase?: Partial<Record<'antes' | 'despues', EvidenciaMomento>>;
   };
 }

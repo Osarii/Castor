@@ -1,5 +1,6 @@
 use super::*;
 use crate::{agents::{ConfigAgentes, construir_solicitud_rol, RolAgente}, isolation::SalidaAislada};
+use crate::proveedor_real::evento_terminal::analizar_con_ahora;
 use std::sync::{Arc, atomic::{AtomicU32, Ordering}};
 
 struct Entorno { raiz: PathBuf, data: PathBuf, cfg: ConfigAgentes }
@@ -101,6 +102,38 @@ fn escalera_sin_repetir_conserva_esfuerzo_y_sube_solo_por_fallo_del_cli() {
     }
 }
 #[test]
+fn cupos_registra_la_cuota_del_resultado_anidado_de_gravity() {
+    let e = Entorno::nuevo();
+    e.config(json!({"recordar":true,"diario":null,"escalera":{}}));
+    let evento = r#"{"event":"result","result":{"status":"ERROR","error":{"code":"RESOURCE_EXHAUSTED"}}}"#;
+    assert!(e.llamar("agy", salida(0, evento)).unwrap_err().starts_with("CEREBRO_CUPOS_ESPERA:"));
+    let estado = almacen::leer(&e.data).unwrap();
+    let cuenta = &estado.cuentas[&clave("agy", &e.cfg.agy_home)];
+    assert!(cuenta.bloqueo.is_some() && cuenta.pasos.is_empty());
+}
+
+#[test]
+fn escalera_respeta_el_evento_terminal_con_codigo_cero() {
+    let e = Entorno::nuevo();
+    e.config(json!({"recordar":false,"diario":null,"escalera":{"codex":["economico","caro"],"claude":["economico","caro"]}}));
+    for (agente, modelo, texto) in [
+        ("codex", "economico", r#"{"type":"turn.failed","error":{"message":"fallo interno"}}"#),
+        ("codex", "caro", r#"{"type":"turn.failed","error":{"code":"usage_limit_reached"}}"#),
+        ("codex", "caro", r#"{"type":"turn.completed"}"#),
+        ("codex", "economico", r#"{"type":"turn.completed"}"#),
+        ("claude", "economico", r#"{"type":"result","is_error":true,"result":"OAuth expired"}"#),
+        ("claude", "economico", r#"{"type":"result","is_error":true,"result":"fallo interno"}"#),
+        ("claude", "caro", r#"{"type":"result","is_error":false}"#),
+    ] {
+        let mut sol = construir_solicitud_rol(&e.cfg, agente, RolAgente::Revision, "prueba").unwrap();
+        ejecutar(Some(&e.data), &e.cfg, agente, "auditor", &mut sol, |sol| {
+            assert!(sol.args.windows(2).any(|a| matches!(a[0].as_str(), "-m" | "--model") && a[1] == modelo), "{agente}: {texto}");
+            Ok(salida(0, texto))
+        }).unwrap();
+    }
+}
+
+#[test]
 fn escalera_no_interpreta_el_prompt_como_opciones() {
     let e = Entorno::nuevo();
     e.config(json!({"recordar":false,"diario":null,"escalera":{"claude":["economico","caro"],"codex":["economico","caro"],"agy":["economico","caro"]}}));
@@ -120,10 +153,10 @@ fn escalera_no_interpreta_el_prompt_como_opciones() {
 }
 #[test]
 fn senales_no_confunden_respuestas_normales_y_combinan_ventanas() {
-    assert!(senales::salida(&salida(0, r#"{"result":"explica rate limit"}"#), 100).is_none());
-    assert!(senales::salida(&salida(1, "conexión interrumpida"), 100).is_none());
+    assert!(!analizar_con_ahora("codex", &salida(0, r#"{"result":"explica rate limit"}"#), 100).es_cuota());
+    assert!(!analizar_con_ahora("codex", &salida(1, "conexión interrumpida"), 100).es_cuota());
     let larga = format!("{}{}", "salida\n".repeat(4096), r#"{"is_error":true,"result":"cuota agotada"}"#);
-    assert!(senales::salida(&salida(0, &larga), 100).is_some());
+    assert!(analizar_con_ahora("claude", &salida(0, &larga), 100).es_cuota());
     let mut v = json!({"datos":{"primary":{"usedPercent":100,"resetsAt":super::super::lecciones::ahora()+60},"secondary":{"usedPercent":100}},"motivo":null});
     assert!(senales::lectura(&v).unwrap().unwrap().hasta.is_none());
     v["datos"]["secondary"]["resetsAt"] = json!(super::super::lecciones::ahora()+120);
@@ -148,10 +181,10 @@ fn senales_literales_bloquean_los_tres_proveedores_sin_escalar() {
         }
     }
     for texto in ["conexión interrumpida", "archivo 14290 ausente", "quotations inválidas"] {
-        assert!(senales::salida(&salida(1, texto), 100).is_none(), "{texto}");
+        assert!(!analizar_con_ahora("codex", &salida(1, texto), 100).es_cuota(), "{texto}");
     }
     for texto in ["usage limit", "rate limit", "429", "RESOURCE_EXHAUSTED", "quota"] {
-        assert!(senales::salida(&salida(0, texto), 100).is_none(), "Una explicación exitosa no bloquea: {texto}");
+        assert!(!analizar_con_ahora("codex", &salida(0, texto), 100).es_cuota(), "Una explicación exitosa no bloquea: {texto}");
     }
 }
 

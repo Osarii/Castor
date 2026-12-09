@@ -5,9 +5,20 @@
   import { plegable } from '$lib/ui/transicion';
   import { aparecer, relleno } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { editarEstructura, explicitarDependencias, lineas, AREAS_FASE, type EstadoFasesPrevistas } from './planFasesModelo';
+  import {
+    debeReiniciarPlan,
+    editarEstructura,
+    explicitarDependencias,
+    lineas,
+    AREAS_FASE,
+    type BorradorPlanFases,
+    type ContextoPlanFases,
+    type EstadoFasesPrevistas,
+    type EtapaCargaPlan,
+  } from './planFasesModelo';
   import PastillaAreaFase from './PastillaAreaFase.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import CampoSugerencia from '$lib/ui/CampoSugerencia.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
   import { cuentasElegibles, cuentasFasesParaEnvio, cuentasParaReparto, NOMBRE_PROVEEDOR, proveedorDeAgente, type CuentasPorProveedor } from './cuentasFaseModelo';
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
@@ -17,7 +28,11 @@
     type RevisionFases,
     type FasePrevista,
     type AgentePlan,
+    type CapaStack,
+    type TipoProyecto,
   } from '$lib/servicios/vistaFases';
+  import RecomendacionesProyecto from './RecomendacionesProyecto.svelte';
+  import { stackParaEnvio } from './recomendacionesProyectoModelo';
 
   let {
     prompt,
@@ -35,6 +50,9 @@
     alCambiarFases,
     accionesExternas = false,
     alCambiarEstado,
+    borradorPlan,
+    alCambiarBorradorPlan,
+    asegurarProyecto,
   }: {
     prompt: string;
     repo?: string;
@@ -55,6 +73,9 @@
     /** Cuando es true, la ventana contenedora muestra los botones principales de planificar y crear. */
     accionesExternas?: boolean;
     alCambiarEstado?: (estado: EstadoFasesPrevistas) => void;
+    borradorPlan?: BorradorPlanFases;
+    alCambiarBorradorPlan?: (borrador: BorradorPlanFases) => void;
+    asegurarProyecto?: () => Promise<{ id: string; nombre: string } | null>;
   } = $props();
 
   const proveedor = $derived(proveedorDeAgente(agente));
@@ -62,9 +83,37 @@
   const directos = { ollama: 'Ollama (local)', deepseek: 'DeepSeek API', openrouter: 'OpenRouter API' };
   const esDirecto = $derived(Object.hasOwn(directos, proveedorPlan));
   const proveedorCuenta = $derived(proveedorDeAgente(proveedorPlan));
+  let proveedorInicialAplicado = false;
+  let ultimoAgenteProp: string | undefined;
+  let ultimoProveedorPlanModelos: AgentePlan | undefined;
+  let ultimoProveedorPlanCuenta: AgentePlan | undefined;
+  let ultimoContextoPlan: ContextoPlanFases | undefined;
   $effect(() => {
-    if (agente === 'gemini' || agente === 'personalizado') proveedorPlan = agente;
-    else if (proveedor) proveedorPlan = proveedor;
+    const agenteActual = agente;
+    const proveedorActual = proveedor;
+    if (!proveedorInicialAplicado) {
+      proveedorInicialAplicado = true;
+      ultimoAgenteProp = agenteActual;
+      if (borradorPlan?.proveedorPlan) proveedorPlan = borradorPlan.proveedorPlan;
+      else if (agenteActual === 'gemini' || agenteActual === 'personalizado') proveedorPlan = agenteActual;
+      else if (proveedorActual) proveedorPlan = proveedorActual;
+      if (borradorPlan) {
+        cuentaPlanificacion = borradorPlan.cuentaPlanificacion;
+        modeloPlan = borradorPlan.modeloPlan;
+        original = borradorPlan.original;
+        aceptado = borradorPlan.aceptado;
+        confirmado = borradorPlan.confirmado;
+        tipoProyecto = borradorPlan.tipoProyecto;
+        stackRecomendado = borradorPlan.stackEditado ? [...borradorPlan.stackEditado] : [];
+        palabrasSkills = borradorPlan.palabrasSkills ? [...borradorPlan.palabrasSkills] : [];
+        skillsMarcadas = borradorPlan.skillsMarcadas ? [...borradorPlan.skillsMarcadas] : [];
+      }
+      return;
+    }
+    if (agenteActual === ultimoAgenteProp) return;
+    ultimoAgenteProp = agenteActual;
+    if (agenteActual === 'gemini' || agenteActual === 'personalizado') proveedorPlan = agenteActual;
+    else if (proveedorActual) proveedorPlan = proveedorActual;
   });
   let todasCuentas = $state<Partial<CuentasPorProveedor>>({});
   let errorCuentas = $state('');
@@ -85,7 +134,11 @@
     cargandoModelos = true; errorModelos = '';
     try {
       const lista = await invoke<string[]>('modelos_planificador_api', { agente: id });
-      if (proveedorPlan === id) { modelos = lista; modeloPlan = lista.length === 1 ? lista[0] : ''; }
+      if (proveedorPlan === id) {
+        modelos = lista;
+        if (!modeloPlan && lista.length === 1) modeloPlan = lista[0];
+        else if (modeloPlan && !lista.includes(modeloPlan)) modeloPlan = '';
+      }
     } catch (e) {
       if (proveedorPlan === id) errorModelos = e instanceof Error ? e.message : String(e);
     } finally {
@@ -95,10 +148,18 @@
 
   $effect(() => {
     const id = proveedorPlan;
-    modelos = []; modeloPlan = ''; errorModelos = ''; cargandoModelos = false;
+    const cambioProveedor = ultimoProveedorPlanModelos !== undefined && ultimoProveedorPlanModelos !== id;
+    ultimoProveedorPlanModelos = id;
+    modelos = [];
+    if (cambioProveedor) modeloPlan = '';
+    errorModelos = '';
+    cargandoModelos = false;
     if (esDirecto) void cargarModelos(id);
   });
   $effect(() => {
+    if (proveedorCuenta && todasCuentas[proveedorCuenta] && cuentaPlanificacion && !elegiblesPlan.some(c => c.id === cuentaPlanificacion)) {
+      cuentaPlanificacion = '';
+    }
     if (!proveedoresPermitidos || cuentaPlanificacion) return;
     const cuenta = elegiblesPlan.find(c => c.elegida && c.sesion_iniciada)
       ?? elegiblesPlan.find(c => c.sesion_iniciada)
@@ -126,24 +187,75 @@
   let cuentaPlanificacion = $state('');
   const cuentaConsulta = $derived(proveedorCuenta ? cuentaPlanificacion : 'predeterminada');
   let confirmado = $state(false);
-  $effect(() => { proveedorPlan; cuentaPlanificacion = ''; confirmado = false; });
+  $effect(() => {
+    const id = proveedorPlan;
+    if (ultimoProveedorPlanCuenta === undefined) {
+      ultimoProveedorPlanCuenta = id;
+      return;
+    }
+    if (ultimoProveedorPlanCuenta === id) return;
+    ultimoProveedorPlanCuenta = id;
+    cuentaPlanificacion = '';
+    confirmado = false;
+  });
   let original = $state('');
   let aceptado = $state('');
   let planificado = $state('');
+  let planificadoStack = $state('[]');
+  let tipoProyecto = $state<TipoProyecto | undefined>(undefined);
+  let stackRecomendado = $state<CapaStack[]>([]);
+  let palabrasSkills = $state<string[]>([]);
+  let skillsMarcadas = $state<string[]>([]);
+  let redactandoSkill = $state(false);
+  let recRef = $state<ReturnType<typeof RecomendacionesProyecto>>();
   let avisoDecisiones = $state('');
   let pregunta = $state('');
   $effect(() => {
-    prompt; repo; proveedor; proveedorPlan; proyectoPlan;
-    confirmado = false; original = ''; aceptado = ''; planificado = ''; fases = [];
+    const actual: ContextoPlanFases = {
+      prompt,
+      repo,
+      proveedor: proveedor ?? '',
+      proveedorPlan,
+      proyectoPlan: proyectoPlan?.trim() ?? '',
+    };
+    if (ultimoContextoPlan === undefined) {
+      ultimoContextoPlan = actual;
+      return;
+    }
+    const reiniciar = debeReiniciarPlan(ultimoContextoPlan, actual);
+    ultimoContextoPlan = actual;
+    if (!reiniciar) return;
+    confirmado = false; original = ''; aceptado = ''; planificado = ''; planificadoStack = '[]'; fases = [];
+    tipoProyecto = undefined; stackRecomendado = []; palabrasSkills = []; skillsMarcadas = [];
     decisiones = undefined; avisoDecisiones = ''; pregunta = '';
   });
+  $effect(() => {
+    if (!proveedorInicialAplicado) return;
+    alCambiarBorradorPlan?.({
+      proveedorPlan,
+      cuentaPlanificacion,
+      modeloPlan,
+      original,
+      aceptado,
+      confirmado,
+      tipoProyecto,
+      stackEditado: $state.snapshot(stackRecomendado),
+      palabrasSkills: $state.snapshot(palabrasSkills),
+      skillsMarcadas: $state.snapshot(skillsMarcadas),
+    });
+  });
   let cargando = $state(false);
+  let etapaCarga = $state<EtapaCargaPlan>(null);
+  let agenteEnCurso = $state<AgentePlan>('codex');
   let error = $state<string | null>(null);
   let fases = $state<FasePrevista[]>([]);
   let creando = $state(false);
   let errorCrear = $state('');
   const textoPlan = $derived((original ? aceptado : prompt).trim());
-  const planListo = $derived(fases.length > 0 && aceptado.trim() === planificado);
+  const huellaStackActual = $derived(JSON.stringify(stackParaEnvio(stackRecomendado)));
+  const planListo = $derived(
+    fases.length > 0 && aceptado.trim() === planificado && huellaStackActual === planificadoStack,
+  );
   const faltaPlan = $derived.by(() => {
     if (planListo) return '';
     if (!repo.trim()) return 'Falta elegir la carpeta';
@@ -153,14 +265,17 @@
     if (!confirmado) return 'Falta autorizar la planificación';
     return '';
   });
-  const puedePlanificar = $derived(!cargando && !creando && !faltaPlan);
-  const puedeCrear = $derived(planListo && !creando && !cargando && !cargandoCuentas);
+  const puedePlanificar = $derived(!cargando && !redactandoSkill && !creando && !faltaPlan);
+  const puedeCrear = $derived(planListo && !creando && !cargando && !redactandoSkill && !cargandoCuentas);
 
   $effect(() => {
     alCambiarEstado?.({
       tieneOriginal: Boolean(original),
       planListo,
-      cargando,
+      cargando: cargando || redactandoSkill,
+      etapaCarga: redactandoSkill ? 'redactando_skill' : etapaCarga,
+      agentePlan: cargando ? agenteEnCurso : proveedorPlan,
+      reintentando: false,
       creando,
       puedePlanificar,
       puedeCrear,
@@ -183,6 +298,28 @@
     return crearObjetivo();
   }
 
+  export function reiniciar() {
+    confirmado = false;
+    original = '';
+    aceptado = '';
+    planificado = '';
+    planificadoStack = '[]';
+    tipoProyecto = undefined;
+    stackRecomendado = [];
+    palabrasSkills = [];
+    skillsMarcadas = [];
+    fases = [];
+    decisiones = undefined;
+    avisoDecisiones = '';
+    pregunta = '';
+    error = null;
+    errorCrear = '';
+  }
+
+  export function cambiosSkillsLocalesParaActivar() {
+    return recRef?.cambiosSkillsLocalesParaActivar() ?? [];
+  }
+
   function entrar(nodo: HTMLElement) {
     if (document.activeElement?.matches(':focus-visible')) return;
     if (planificarConDecisiones) return aparecer(nodo, { vars: { y: 4, opacidad: 0 }, dur: .14 });
@@ -200,30 +337,57 @@
     const proyectoConsultado = proyectoPlan;
     if (!texto || !ruta) return;
     cargando = true;
+    etapaCarga = mejorar ? 'revisando' : 'planificando';
+    agenteEnCurso = agenteConsultado;
     error = null;
     pregunta = '';
     try {
+      const contextoConsultado: ContextoPlanFases = {
+        prompt: pedido,
+        repo: ruta,
+        proveedor: proveedor ?? '',
+        proveedorPlan: agenteConsultado,
+        proyectoPlan: proyectoConsultado?.trim() ?? '',
+      };
+      const sigueVigente = () => !debeReiniciarPlan(contextoConsultado, {
+        prompt,
+        repo: repo.trim(),
+        proveedor: proveedor ?? '',
+        proveedorPlan,
+        proyectoPlan: proyectoPlan?.trim() ?? '',
+      });
       if (mejorar) {
         const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado);
-        if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado && proyectoPlan === proyectoConsultado) {
-          original = texto; aceptado = propuesta; planificado = ''; fases = [];
+        if (sigueVigente()) {
+          original = texto;
+          aceptado = propuesta.prompt;
+          tipoProyecto = propuesta.tipo_proyecto;
+          stackRecomendado = propuesta.stack;
+          palabrasSkills = propuesta.palabras_skills;
+          planificado = '';
+          planificadoStack = '[]';
+          fases = [];
         }
       } else {
+        const stackEnvio = stackParaEnvio(stackRecomendado);
+        const huellaEnvio = JSON.stringify(stackEnvio);
         const resultado = planificarConDecisiones
           ? await planificarConDecisiones(texto, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined)
-          : { fases: await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan) };
-        if (prompt === pedido && repo.trim() === ruta && proveedorPlan === agenteConsultado && proyectoPlan === proyectoConsultado) {
+          : { fases: await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan, stackEnvio) };
+        if (sigueVigente()) {
           pregunta = resultado.pregunta ?? '';
           decisiones = resultado.decisiones;
           avisoDecisiones = resultado.aviso ?? '';
           fases = explicitarDependencias(resultado.fases ?? []);
           planificado = pregunta ? '' : texto;
+          planificadoStack = pregunta ? '[]' : huellaEnvio;
         }
       }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
       cargando = false;
+      etapaCarga = null;
     }
   }
 
@@ -242,6 +406,7 @@
     }
     creando = true;
     try {
+      const stackEnvio = stackParaEnvio(stackRecomendado);
       const opciones: RevisionFases = {
         prompt: planificado,
         fasesEditadas: $state.snapshot(fases),
@@ -252,6 +417,8 @@
           return p && cuentasElegibles(p, todasCuentas).some(c => c.id === cuentasFases[f.id]);
         }).map(f => f.id)),
         cuentasReparto: repartirCuentas ? cuentasParaReparto(todasCuentas) : undefined,
+        ...(stackEnvio.length ? { stackElegido: stackEnvio } : {}),
+        ...(tipoProyecto ? { tipoProyecto } : {}),
       };
       await onCrear?.(opciones, decisiones ? $state.snapshot(decisiones) : undefined);
     } catch (e) {
@@ -314,9 +481,9 @@
         onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
     {/if}
   {:else}
-    <div class="pedidos" use:entrar>
-      <label>Pedido original<textarea rows="4" readonly value={original}></textarea></label>
-      <label>Especificación para el plan<textarea rows="4" bind:value={aceptado} disabled={cargando || creando}></textarea></label>
+    <div class="pedidos pedidos-comparacion" use:entrar>
+      <label class="pedido-col">Pedido original<CampoSugerencia value={original} readonly pista={false} maxAlto="240px" /></label>
+      <label class="pedido-col">Especificación para el plan<CampoSugerencia bind:value={aceptado} disabled={cargando || creando} pista={false} maxAlto="240px" /></label>
     </div>
     <div class="fp-cab">
       <button type="button" class="control-vista" disabled={cargando || creando || aceptado === original} onclick={() => (aceptado = original)}>Usar el original</button>
@@ -328,7 +495,25 @@
     </div>
   {/if}
 
-  {#if fases.length > 0 && aceptado.trim() === planificado}
+  <RecomendacionesProyecto
+    bind:this={recRef}
+    prompt={textoPlan}
+    {repo}
+    agentePlan={proveedorPlan}
+    {cuentaConsulta}
+    {confirmado}
+    {modeloPlan}
+    {proyectoPlan}
+    {tipoProyecto}
+    bind:stack={stackRecomendado}
+    {palabrasSkills}
+    bind:skillsMarcadas
+    deshabilitado={cargando || creando}
+    {asegurarProyecto}
+    alCambiarRedactando={(valor) => (redactandoSkill = valor)}
+  />
+
+  {#if planListo}
     <div class="revision" use:entrar>
       {#if errorCrear}<p class="fp-error" role="alert">{errorCrear}</p>{/if}
       {#if decisiones && editarDecisiones}{@render editarDecisiones(decisiones, avisoDecisiones, creando || cargando, fases)}{/if}
@@ -368,7 +553,9 @@
                 </label>
                 {#if ejecutor}
                   <SelectorCuentaFase fase={String(i + 1)} proveedor={NOMBRE_PROVEEDOR[ejecutor]}
-                    cuentas={cuentasElegibles(ejecutor, todasCuentas)} bind:cuenta={cuentasFases[fase.id]} deshabilitado={cargandoCuentas} />
+                    cuentas={cuentasElegibles(ejecutor, todasCuentas)}
+                    bind:cuenta={() => cuentasFases[fase.id] ?? '', (v) => { if (v) cuentasFases[fase.id] = v; else delete cuentasFases[fase.id]; }}
+                    deshabilitado={cargandoCuentas} />
                 {/if}
               </fieldset>
             </details>
@@ -394,18 +581,86 @@
 </div>
 
 <style>
-  .fases-previstas, .revision, fieldset { display: grid; gap: 10px; }
-  .fases-previstas { padding: 12px; border: 1px solid var(--linea); border-radius: var(--r-md); background: var(--panel); }
-  .pedidos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 10px; }
-  label { display: grid; gap: 4px; font-size: .8125rem; }
+  .fases-previstas, .revision, fieldset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    min-width: 0;
+  }
+  .fases-previstas {
+    padding: 12px;
+    border: 1px solid var(--linea);
+    border-radius: var(--r-md);
+    background: var(--panel);
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: clip;
+    container-type: inline-size;
+  }
+  .pedidos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+    gap: 10px;
+    min-width: 0;
+    align-items: start;
+  }
+  .pedidos > * { min-width: 0; }
+  .pedidos-comparacion {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .pedido-col {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    align-items: start;
+    min-width: 0;
+  }
+  label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    font-size: .8125rem;
+    min-width: 0;
+    align-content: start;
+  }
   h3 { margin: 0; font-size: .875rem; }
-  label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
-  textarea, select, input:not([type="checkbox"]) { width: 100%; font: inherit; color: var(--txt); background: var(--campo); border: 1px solid var(--linea2); border-radius: var(--r-sm); padding: 6px 8px; }
-  .fp-cab, .edicion-fase { display: flex; gap: 6px; flex-wrap: wrap; }
-  .fp-error { margin: 0; padding: 8px; color: var(--rojo); background: var(--rojof); }
-  .fp-lista { list-style: none; margin: 0; padding: 0; }
-  .fp-item { display: grid; gap: 5px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
-  .fp-tit { cursor: default; min-height: 30px; padding-block: 5px; font-size: .8125rem; }
-  .fp-detalle { margin: 0; font-size: .8125rem; color: var(--txt2); }
+  label:has(input[type="checkbox"]) {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  label:has(input[type="checkbox"]) input[type="checkbox"] {
+    flex: none;
+    margin-top: 2px;
+  }
+  textarea, select, input:not([type="checkbox"]) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    color: var(--txt);
+    background: var(--campo);
+    border: 1px solid var(--linea2);
+    border-radius: var(--r-sm);
+    padding: 6px 8px;
+  }
+  textarea { resize: vertical; overflow-wrap: anywhere; }
+  .fp-cab, .edicion-fase { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .fp-error { margin: 0; padding: 8px; color: var(--rojo); background: var(--rojof); min-width: 0; overflow-wrap: anywhere; }
+  .fp-lista { list-style: none; margin: 0; padding: 0; min-width: 0; }
+  .fp-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 6px 0; border-bottom: 1px solid var(--linea); min-width: 0; }
+  .fp-tit { cursor: default; min-height: 30px; padding-block: 5px; font-size: .8125rem; overflow-wrap: anywhere; }
+  .fp-detalle { margin: 0; font-size: .8125rem; color: var(--txt2); min-width: 0; overflow-wrap: anywhere; }
   fieldset { border: 0; margin: 0; padding: 6px 0; min-inline-size: 0; }
+  small { min-width: 0; overflow-wrap: anywhere; }
+  @container (max-width: 460px) {
+    .pedidos-comparacion { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 560px) {
+    .pedidos-comparacion { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>

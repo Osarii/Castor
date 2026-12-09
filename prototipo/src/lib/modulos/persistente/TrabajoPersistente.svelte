@@ -189,13 +189,9 @@
 
   // Acciones de alto nivel sobre objetivos
   function autorizarYContinuar(obj: ObjetivoPersistente) {
-    const confirmar = obj.politica.permisos === 'completo' || window.confirm(
-      `¿Autorizas continuar «${obj.titulo}»? Esta acción puede iniciar agentes reales y consumir cuota.`,
-    );
-    if (!confirmar) return;
     void ejecutarAccion(
       () => servicioObjetivos.continuar(obj.id, true),
-      `Objetivo «${obj.titulo}» autorizado y en marcha.`,
+      `Objetivo «${obj.titulo}» reanudado.`,
       { objId: obj.id, confirmar: true },
     );
   }
@@ -331,7 +327,7 @@
     <div class="banner-operador">
       <div role="status">
         <strong>Atención del operador requerida ({objetivosRequierenOperador.length})</strong>
-        <p>Hay objetivos o tareas esperando autorización explícita, revisión de recuperación tras reinicio, o confirmación de integración Git.</p>
+        <p>Hay fases detenidas. Consulta su estado para ver si pueden reanudarse o requieren revisar la causa.</p>
       </div>
       <button type="button" class="b" onclick={() => (filtro = 'requiere_operador')}>Ver tareas pendientes</button>
     </div>

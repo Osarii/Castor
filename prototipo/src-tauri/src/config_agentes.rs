@@ -8,6 +8,7 @@ pub fn sistema_macos() -> bool { cfg!(target_os = "macos") }
 #[tauri::command]
 pub fn concurrencia_fases_global(app: tauri::AppHandle) -> Result<u8, String> {
     let ruta = directorio_datos(&app)?.join(CONCURRENCIA);
+    // Este límite controla cuántas fases se ejecutan a la vez; todas usan su propio worktree.
     if !ruta.exists() { return Ok(1); }
     let valor: u8 = serde_json::from_slice(&std::fs::read(ruta).map_err(|e| e.to_string())?)
         .map_err(|e| format!("Ajuste de concurrencia inválido: {e}"))?;

@@ -70,11 +70,12 @@ export function presentarAgente(agente: EstadoAgente, acceso: Acceso, actividad?
   const grupo: GrupoAgentes = agente.api ? 'api' : !agente.instalado ? 'ausentes' : acceso.activo ? 'listos' : 'pendientes';
   const trabajando = actividad?.estado === 'Trabajando';
   const motivoMotor = actividad?.estado === 'Requiere atención' ? actividad.motivo : undefined;
-  const motivo = trabajando ? actividad.proyecto : motivoMotor ?? acceso.motivo ??
+  const motivo = trabajando ? undefined : motivoMotor ?? acceso.motivo ??
     (acceso.activo && !actividadVerificada ? 'Actividad sin comprobar' : undefined);
   const estado = trabajando ? 'Trabajando' : motivo || !acceso.activo ? 'Requiere atención' : 'En reposo';
   return { ...agente, ...acceso, grupo, estado, motivo,
-    proyecto: trabajando ? actividad.proyecto : undefined, modelo: trabajando ? actividad.modelo : undefined };
+    actividad: trabajando ? actividad.actividad : undefined, subtitulo: trabajando ? actividad.subtitulo : undefined,
+    modelo: trabajando ? actividad.modelo : undefined };
 }
 export type FilaAgente = ReturnType<typeof presentarAgente>;
 

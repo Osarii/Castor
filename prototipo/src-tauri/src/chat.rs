@@ -67,7 +67,7 @@ pub async fn chat_quimera(
     };
     if requiere_confirmacion(intencion) {
         let respuesta = if intencion == Intencion::Continuar {
-            "Confirma en la interfaz para continuar el objetivo. Esto puede ejecutar agentes y consumir cuota."
+            "Pulsa «Reanudar proyecto» para continuar. Esto puede iniciar agentes y usar cuota."
         } else {
             "Confirma en la interfaz para cancelar el objetivo."
         };

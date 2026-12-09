@@ -13,6 +13,8 @@ const tipos = {
   creado: ['trabajo', 'Tarea creada'],
   intento_reservado: ['trabajo', 'Intento reservado'],
   reejecutar_fase: ['trabajo', 'Fase reprogramada'],
+  reintentar_fase: ['trabajo', 'Reintento solicitado por el usuario'],
+  intento_concedido_usuario: ['decisiones', 'Intento adicional concedido por el usuario'],
   continuar: ['trabajo', 'Tarea reanudada'],
   reanudacion_solicitada: ['trabajo', 'Reanudación solicitada'],
   aprobar_tarea: ['decisiones', 'Fase aprobada'],

@@ -42,7 +42,7 @@
             </span>
           </div>
           <div class="acciones">
-            <button class="control-vista" disabled={ocupado || v.objetivo.cancelado || v.objetivo.estado === 'verificado'} onclick={() => continuar(v.id)}>Confirmar y continuar objetivo</button>
+            <button class="control-vista" disabled={ocupado || !v.objetivo.pausado || v.objetivo.cancelado || v.objetivo.vencido} onclick={() => continuar(v.id)}>Reanudar proyecto</button>
             <button class="control-vista" disabled={deteniendo.includes(v.id)} onclick={() => void detener(v.id)}>{deteniendo.includes(v.id) ? 'Deteniendo…' : 'Detener'}</button>
           </div>
         </header>
@@ -59,7 +59,7 @@
                   {#if colorFase}<i aria-hidden="true"></i>{/if}{etiquetaEstadoTarea(t.estado)}
                 </span>
                 {#if estado === 'necesita'}
-                  <button class="control-vista lanzar" disabled={ocupado} onclick={() => continuar(v.id, t.id)}>Confirmar y lanzar fase {t.id}</button>
+                  <button class="control-vista lanzar" disabled={ocupado} onclick={() => continuar(v.id, t.id)}>Reanudar fase {t.id}</button>
                 {/if}
               </div>
               {#if t.motivo}<p>{t.motivo}</p>{/if}

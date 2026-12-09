@@ -18,7 +18,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { servicioCoordinador as servicio } from './servicio';
-  import { combinarContextoPreparado, resumenCuentas } from './modelo';
+  import { combinarContextoPreparado } from './modelo';
   import type { Estado } from '../modelo';
   import SeguimientoCoordinador from './SeguimientoCoordinador.svelte';
   import EditorDecisiones from './EditorDecisiones.svelte';
@@ -121,7 +121,7 @@
       solicitud_id: solicitudId, titulo: pedido.trim().slice(0, 200),
       cuenta_codex: cuentaCodex || undefined, cuenta_claude: cuentaClaude || undefined, cuenta_agy: cuentaAgy || undefined,
       politica: { permisos: 'medio', modo: 'autonomo_controlado', intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1 },
-      tareas: [{ id: 'principal', criterio: pedido.trim().slice(0, 600), depende_de: [], revision_manual: true,
+      tareas: [{ id: 'principal', criterio: pedido.trim().slice(0, 600), depende_de: [], revision_manual: false,
         variantes: [{ agente, manifiesto }] }],
     };
     const objetivo = await crearObjetivoPorFases(revision.prompt, repo.trim(), plan, {
@@ -137,7 +137,8 @@
   function continuar(id: string, tarea?: string) {
     void ejecutar(async () => {
       const o = tareasUI.objetivos.find(o => o.id === id);
-      if (!o || (o.politica.permisos !== 'completo' && !window.confirm(`Confirmar ${tarea ? `fase ${tarea}` : 'continuación'} · ${o.titulo}\nCuentas: ${resumenCuentas(o) || 'Cuentas predeterminadas del motor'}\nMáximo: ${o.politica.max_invocaciones ?? 'según política'} invocaciones; reservadas: ${o.invocaciones_reservadas}. Consume cuota.`))) return;
+      if (!o) return;
+      if (o.pausado) tarea = undefined;
       await servicio.continuar(id, true, tarea); await cargarTareas(true);
     });
   }

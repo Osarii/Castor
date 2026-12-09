@@ -30,13 +30,6 @@ fn paso_filtrado(
     misiones: &MisionesActivas,
     objetivo_id: Option<&str>,
 ) -> Result<bool, String> {
-    // Con concurrencia mayor que 1 (y no supervisado) las fases corren en worktrees propios.
-    if let Some(id) = objetivo_id {
-        if store.obtener(id).is_ok_and(|o| super::concurrente::limite_efectivo(&o, misiones) > 1) {
-            return super::concurrente::paso_concurrente(store, ejecutor, data_dir, misiones, id);
-        }
-    }
-
     let ahora_secs = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
@@ -59,7 +52,7 @@ fn paso_filtrado(
     let mut proyectos_en_vuelo = std::collections::BTreeSet::new();
     let mut activas_en_curso = 0;
     for o in &objetivos {
-        if objetivo_id.is_none_or(|id| o.id == id)
+        if !o.ejecucion_automatica() && objetivo_id.is_none_or(|id| o.id == id)
             && o.tareas.iter().any(|t| t.estado == EstadoTarea::Bloqueada) {
             return Ok(false);
         }
@@ -85,6 +78,12 @@ fn paso_filtrado(
             continue;
         }
         if o.pausado || o.cancelado || o.vencido {
+            continue;
+        }
+        if o.ejecucion_automatica() || super::concurrente::limite_efectivo(o, misiones) > 1 {
+            if super::concurrente::paso_concurrente(store, ejecutor, data_dir, misiones, &o.id)? {
+                return Ok(true);
+            }
             continue;
         }
         if o.politica.modo == Modo::Supervisado && o.tareas.iter().any(|t| t.estado == EstadoTarea::EnCurso) {
@@ -123,13 +122,7 @@ fn paso_filtrado(
 
             if !o.permite_intento(i) {
                 let tid = tarea.entrada.id.clone();
-                store.cambiar(&o.id, "presupuesto_agotado", &mut |obj| {
-                    if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
-                        t.estado = EstadoTarea::EsperandoAprobacion;
-                        t.motivo = "BLOQUEO: presupuesto de invocaciones agotado".into();
-                    }
-                    Ok(())
-                })?;
+                if o.presupuesto_agotado() { fallar_por_presupuesto(store, &o.id, &tid)?; }
                 continue;
             }
 
@@ -148,7 +141,6 @@ fn paso_filtrado(
 
             // REGISTRO DEL INTENTO ANTES DE DESPACHAR
             let run_id = Uuid::new_v4().to_string();
-            let costo = o.costo_intento(i);
             let agente_nombre = variante.agente.clone();
             let cuentas_tarea = crate::fase_concurrencia::cuenta_para_tarea(o, i);
             let mision_id_para_ejecutar = run_id.clone();
@@ -164,7 +156,8 @@ fn paso_filtrado(
                 Err(_) => continue,
             };
 
-            manifiesto.turno = registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, costo, &agente_nombre, ahora_secs, &manifiesto)?;
+            manifiesto.turno = registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, &agente_nombre, ahora_secs, &manifiesto, None)?;
+            manifiesto.turno.fallo_pruebas_anterior = super::intento::contexto_pruebas(data_dir, tarea, &manifiesto);
             manifiesto.turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &mision_id_para_ejecutar);
             let _prestamo = crate::secretos::Prestamo::de(&mision_id_para_ejecutar);
 
@@ -183,12 +176,13 @@ fn paso_filtrado(
 
             // Guardar la evidencia final en `objetivos-resultados/`
             if let Err(e) = guardar_resultado(data_dir, &evidencia) {
-                if evidencia.receipts.is_empty() {
-                    store.cambiar(&o.id, "intento_sin_recibos", &mut |obj| {
+                store.cambiar(&o.id, "resultado_sin_guardar", &mut |obj| {
+                    obj.liquidar_intento(i, &evidencia, Some(data_dir));
+                    if evidencia.receipts.is_empty() {
                         crate::mensajes_cola::devolver_sin_recibos(obj, &mision_id_para_ejecutar);
-                        Ok(())
-                    })?;
-                }
+                    }
+                    Ok(())
+                })?;
                 return Err(e);
             }
 
@@ -197,7 +191,7 @@ fn paso_filtrado(
             crate::banco_caidas::abortar_en("transicion");
             store.cambiar(&o.id, "resultado_intento", &mut |obj| {
                 aplicar_resultado(obj, i, &evidencia, &manifiesto, &mision_id_para_ejecutar, &identidad_git_antes, None,
-                    reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst))
+                    reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst), data_dir)
             })?;
 
             return Ok(true);
@@ -205,6 +199,17 @@ fn paso_filtrado(
     }
 
     Ok(false)
+}
+
+pub(super) fn fallar_por_presupuesto(store: &mut dyn ObjetivosStore, id: &str, tid: &str) -> Result<(), String> {
+    store.cambiar(id, "presupuesto_agotado", &mut |obj| {
+        if obj.presupuesto_agotado() {
+            if let Some(i) = obj.tareas.iter().position(|t| t.entrada.id == tid) {
+                if obj.lista(i) && !obj.permite_intento(i) { obj.fallar_por_presupuesto(i); }
+            }
+        }
+        Ok(())
+    }).map(|_| ())
 }
 
 pub(super) fn misma_identidad_git(antes: &Result<(String, String), String>, despues: &Result<(String, String), String>) -> bool {

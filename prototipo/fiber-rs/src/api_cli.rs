@@ -29,13 +29,13 @@ fn modo(agente: &str) -> Option<bool> {
 pub(crate) const CUOTA_CONOCIDA: &str = "QUIMERA_USAR_API_POR_CUOTA";
 
 fn no_inicio_edicion(agente: &str, stdout: &str) -> bool {
+    let objetos = crate::proveedor_real::evento_terminal::extraer_objetos_json(stdout);
     if agente == "codex" {
         // Se admite la salida de inicio o fallo de un turno sin eventos de herramientas ni archivos.
-        let mut eventos = stdout.lines().filter(|l| !l.trim().is_empty()).peekable();
-        eventos.peek().is_some() && eventos.all(|l| serde_json::from_str::<serde_json::Value>(l).ok()
-            .is_some_and(|v| matches!(v["type"].as_str(), Some("thread.started" | "turn.started" | "turn.failed" | "error"))))
+        !objetos.is_empty() && objetos.iter().all(|v|
+            matches!(v["type"].as_str(), Some("thread.started" | "turn.started" | "turn.failed" | "error")))
     } else if agente == "claude" {
-        serde_json::from_str::<serde_json::Value>(stdout).ok().is_some_and(|v|
+        objetos.iter().rev().find(|v| v["type"] == "result" || v.get("is_error").is_some()).is_some_and(|v|
             v["type"] == "result" && v["is_error"] == true && v["num_turns"].as_u64() == Some(0))
     } else { false }
 }
@@ -130,7 +130,8 @@ pub fn ejecutar(
     };
     if credencial.automatica && !respaldo {
         let salida = invocar(sol, emitir)?;
-        if salida.exit_code == 0 || !crate::cerebro::cupos::es_cuota_agotada(&salida)
+        let terminal = crate::proveedor_real::evento_terminal::analizar(agente, &salida);
+        if !terminal.es_cuota()
             || (sol.escritura_rw.contains(&sol.cwd) && !no_inicio_edicion(agente, &salida.stdout))
         {
             return Ok(salida);
@@ -164,6 +165,21 @@ mod tests {
         assert!(!no_inicio_edicion("codex", &format!("{inicio}\n{{\"type\":\"item.completed\"}}\n{fallo}")));
         assert!(!no_inicio_edicion("claude", r#"{"type":"result","is_error":true,"num_turns":1}"#));
         assert!(no_inicio_edicion("claude", r#"{"type":"result","is_error":true,"num_turns":0}"#));
+        assert!(no_inicio_edicion(
+            "claude",
+            "{\n  \"type\": \"result\",\n  \"is_error\": true,\n  \"num_turns\": 0,\n  \"result\": \"quota exceeded\"\n}\n",
+        ));
+    }
+
+    #[test]
+    fn respaldo_detecta_cuota_multilinea_con_codigo_cero() {
+        let salida = SalidaAislada {
+            exit_code: 0,
+            stdout: "{\n  \"type\": \"result\",\n  \"is_error\": true,\n  \"num_turns\": 0,\n  \"result\": \"You've hit your limit\"\n}\n".into(),
+            stderr: String::new(),
+        };
+        assert!(crate::proveedor_real::evento_terminal::analizar("claude", &salida).es_cuota());
+        assert!(no_inicio_edicion("claude", &salida.stdout));
     }
 
     #[test]

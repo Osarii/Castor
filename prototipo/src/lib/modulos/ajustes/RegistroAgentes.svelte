@@ -12,6 +12,7 @@
   import { relleno, segmentado, superficieHover } from '$lib/ui/movimiento';
   import { entrarFilas } from '$lib/ui/movimiento/vista.svelte';
   import { menuEntidad } from '$lib/shell/menuEntidad';
+  import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
   import { enEscritorio, interfaz } from '$lib/shell/escritorio.svelte';
   import type { estadoAgente } from '$lib/shell/armazonModelo';
   import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
@@ -291,7 +292,8 @@
             {#if fila.modelo || cuentaVisible}<small>{[fila.modelo, cuentaVisible].filter(Boolean).join(' · ')}</small>{/if}
           </span>
           <span class="estado"><span><PuntoAgente estado={fila.estado} />{fila.estado}</span>
-            {#if fila.motivo}<small>{fila.motivo}</small>{/if}
+            {#if fila.subtitulo}<small class="subtitulo" title={fila.subtitulo}>{fila.subtitulo}</small>
+            {:else if fila.motivo}<small>{fila.motivo}</small>{/if}
           </span>
         </button>
         {#if fila.accion && (fila.grupo === 'ausentes' || !fila.activo)}
@@ -309,6 +311,19 @@
       {@const sugeridos = MODELOS_SUGERIDOS[elegida.id as keyof typeof MODELOS_SUGERIDOS]}
       <h2>{elegida.nombre}</h2>
       <p class="estado-inspector"><PuntoAgente estado={elegida.estado} />{elegida.estado}</p>
+      {#each elegida.actividad ?? [] as trabajo}
+        <dl class="actividad">
+          <dt>Proyecto</dt><dd>{trabajo.proyecto}</dd>
+          {#if trabajo.objetivo}<dt>Objetivo</dt><dd>{trabajo.objetivo}</dd>{/if}
+          {#if trabajo.fase}<dt>Fase</dt><dd>{trabajo.fase.texto}</dd>{/if}
+          {#if trabajo.etapa}<dt>Etapa</dt><dd>{trabajo.etapa}</dd>{/if}
+        </dl>
+        {#if trabajo.fase}
+          {@const destino = trabajo.fase.destino}
+          <button class="control-vista" aria-label={`Ir a la fase · ${trabajo.proyecto} · ${trabajo.fase.texto}`}
+            onclick={() => abrirTareaTablero(...destino)}>Ir a la fase</button>
+        {/if}
+      {/each}
       {#if elegida.motivo}<p class="seleccionable nota">{elegida.motivo}</p>{/if}
       {#if elegida.accion}
         <button class="control-vista" onclick={() => elegida && ejecutar(elegida)} disabled={cargando || operacion?.pendiente}>
@@ -385,6 +400,7 @@
   .identidad { display:grid; flex:1; min-width:0; }
   strong { font-weight:600; overflow-wrap:anywhere; }
   small { font-size:var(--f-etiqueta); color:var(--txt3); overflow-wrap:anywhere; }
+  .subtitulo { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .estado { display:grid; text-align:end; min-width:0; max-width:47%; color:var(--txt2); font-size:var(--f-sec); }
   .estado > span, .estado-inspector { display:flex; justify-content:flex-end; align-items:center; }
   .accion-fila { align-self:center; margin-inline-end:8px; font-size:var(--f-etiqueta); }
@@ -397,6 +413,8 @@
   .detalle .estado-inspector { justify-content:flex-start; gap:4px; }
   .detalle [role='alert'] { color:var(--rojo); }
   dl { margin:12px 0 0; font-size:var(--f-sec); }
+  dl.actividad { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 10px; border-top:1px solid var(--linea); padding-top:7px; margin-bottom:7px; }
+  .actividad dt,.actividad dd { border:0; padding:0; margin:0; }
   dt { border-top:1px solid var(--linea); padding-top:7px; color:var(--txt3); }
   dd { margin:3px 0 8px; white-space:pre-wrap; overflow-wrap:anywhere; }
   @container (max-width:380px) {

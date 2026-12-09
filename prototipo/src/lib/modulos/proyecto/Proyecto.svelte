@@ -57,6 +57,9 @@
   import ChatTarea from '../chat/ChatTarea.svelte';
   import CorridaDetenida from '../persistente/CorridaDetenida.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
+  import ReanudarProyecto from '../persistente/ReanudarProyecto.svelte';
+  import ReintentarFase from '../persistente/ReintentarFase.svelte';
+  import { ejecucionAutomatica } from '../persistente/modelo';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
   import { decisionTarea, herramientasTarea, numeroFase, type HerramientaTarea } from './tareaInterior';
 
@@ -88,6 +91,7 @@
   });
   const tarea = $derived(tareasUI.objetivos.find((o) => o.id === idTarea));
   const decision = $derived(tarea ? decisionTarea(tarea) : null);
+  const faseReintento = $derived(decision?.reintento.length ? tarea?.tareas.find(f => f.id === decision?.id) : undefined);
 
   $effect(() => { if (visible() && nav.tarea && tarea) marcarVista(nav.tarea); });
   const iconosPestana: Record<string, NombreIcono> = { chat: 'chat', fases: 'onda', diff: 'notas', diseno: 'mosaico', codigo: 'codigo' };
@@ -165,9 +169,19 @@
         filas: pestanasProyecto.map(p => ({ id: p.id, titulo: nombres[p.id] ?? p.titulo, icono: iconosPestana[p.id] })),
       }]}>
     {#if tarea && portadaTarea && nav.pestana === 'chat'}
+      {@const pausado = tarea.pausado && !tarea.cancelado && !tarea.vencido}
+      {#snippet reanudarPortada()}
+        {#if faseReintento && decision}
+          {#key faseReintento.id}<ReintentarFase objetivo={tarea} fase={faseReintento} botones={decision.reintento} />{/key}
+        {:else}
+          {#key tarea.id}<ReanudarProyecto objetivo={tarea} />{/key}
+        {/if}
+      {/snippet}
       <PortadaApp titulo="Portada de la tarea" subtitulo={proyecto.nombre} icono="maletin" conEntrada={false}
         vacio="Esta tarea no tiene fases registradas"
-        aviso={faseAuditoria ? undefined : faseConError ? { titulo: faseConError.estado === 'fallida_auditoria' ? 'Fallida por auditoría' : 'Una fase registró un error', detalle: faseConError.motivo || faseConError.criterio, error: true,
+        accionAviso={faseReintento || pausado ? reanudarPortada : undefined}
+        aviso={faseReintento && decision ? { titulo: `La fase ${decision.numero} requiere atención`, detalle: decision.motivo, error: true }
+          : pausado ? { titulo: 'Proyecto en pausa' } : faseAuditoria ? undefined : faseConError ? { titulo: faseConError.estado === 'fallida_auditoria' ? 'Fallida por auditoría' : 'Una fase registró un error', detalle: faseConError.motivo || faseConError.criterio, error: true,
           accion: 'Ver fase', abrir: () => { cambiar('fases'); nav.fase = faseConError.id; } }
           : decision ? { titulo: 'La tarea necesita una revisión', accion: 'Revisar fase', abrir: () => { cambiar('fases'); nav.fase = decision.id; } } : undefined}
         metricas={tarea.tareas.length ? [
@@ -223,7 +237,9 @@
         {#key proyecto.id}<TableroProyecto {proyecto} repo={contextoReal?.repo ?? ''} {nuevaTarea} {avances} />{/key}
       {/if}
     {:else if nav.pestana === 'chat'}<div class="contenido-pestana"><ChatTarea comentariosPasados={comentariosPasados?.tarea === tarea.id ? comentariosPasados?.marca : undefined} /></div>
-    {:else if nav.pestana === 'fases'}<div class="contenido-pestana"><PreparacionProyecto repo={contextoReal?.repo ?? ''} /><div class="tarea-fases">
+    {:else if nav.pestana === 'fases'}<div class="contenido-pestana">
+      {#if !ejecucionAutomatica(tarea)}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{/if}
+      <div class="tarea-fases">
       <LimiteVista mensaje="No se pudieron abrir las fases.">
       {#await import('../persistente/TrabajoPersistente.svelte')}<CargaEscritorio mensaje="Cargando fases…" />{:then modulo}
       <modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea}

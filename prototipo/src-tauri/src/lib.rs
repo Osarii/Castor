@@ -36,6 +36,7 @@ mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
+mod recomendacion_proyecto;
 mod rutas_datos;
 mod llavero;
 mod preparacion;
@@ -120,7 +121,8 @@ pub fn run() {
                     .build(),
             )?;
             let data_dir = rutas_datos::directorio_datos_o_temporal(app.handle());
-            objetivos::iniciar_recuperacion(data_dir);
+            objetivos::iniciar_recuperacion(data_dir.clone());
+            app.manage(objetivos::despacho::iniciar_vigilante_cuotas(data_dir)?);
             app.manage(despertar::iniciar(app.handle().clone())?);
             llavero::configurar(app.handle());
             api_keys::conectar();
@@ -267,6 +269,7 @@ pub fn run() {
             vista_fases::planificar_fases,
             vista_fases::planificar_decisiones,
             vista_fases::mejorar_prompt_fases,
+            vista_fases::redactar_skill_proyecto,
             vista_fases::fases_previstas_guardadas,
             vista_fases::crear_objetivo_por_fases,
             design::export_design_capture,

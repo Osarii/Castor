@@ -246,6 +246,99 @@ pub(super) fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, 
     }))
 }
 
+pub(super) fn guardar_generada(data: &Path, datos: Value) -> Result<Value, String> {
+    let proyecto = datos
+        .get("proyectoId")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Selecciona un proyecto antes de guardar la skill.".to_string())
+        .and_then(validar_proyecto_id)?;
+    let contenido = datos
+        .get("contenido")
+        .and_then(Value::as_str)
+        .ok_or("Falta el contenido del SKILL.md.")?;
+    let validada = super::skill_generada::validar_skill_md(contenido)?;
+
+    validar_raiz_datos_quimera(data)?;
+    for padre in data.ancestors() {
+        match padre.canonicalize() {
+            Ok(real) => {
+                validar_raiz_datos_quimera(&real)?;
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("No se pudo verificar la carpeta de datos de Quimera.".into()),
+        }
+    }
+    let _bloqueo = bloquear_proyecto(data, &proyecto)?;
+    let mut seleccion = Seleccion::leer(data, &proyecto)?;
+    let ahora = ahora_unix();
+
+    let mut archivos = BTreeMap::new();
+    archivos.insert("SKILL.md".to_string(), validada.contenido.clone());
+    let sha256_total = huella(&archivos);
+    let bytes_totales = validada.contenido.len();
+    let clave = validada.name.to_ascii_lowercase();
+    let id = format!("local:{clave}");
+
+    let nuevo = ElementoInstalado {
+        id: id.clone(),
+        tipo: TipoElemento::Skills,
+        name: validada.name.clone(),
+        path: validada.name.clone(),
+        category: "local".into(),
+        description: validada.description.clone(),
+        author: None,
+        repo: None,
+        version: None,
+        license: None,
+        skillspector: None,
+        fuente_repo: super::skill_generada::ORIGEN_SKILL_GENERADA.into(),
+        commit_sha: String::new(),
+        commit_fecha: None,
+        sha256_total: sha256_total.clone(),
+        bytes_totales,
+        instalado_en: ahora,
+        actualizado_en: ahora,
+        archivos: vec![ArchivoInstalado {
+            nombre: "SKILL.md".into(),
+            ruta_relativa: "SKILL.md".into(),
+            ruta_repo: "SKILL.md".into(),
+            sha256: sha256_hex(validada.contenido.as_bytes()),
+            bytes: bytes_totales,
+        }],
+    };
+
+    seleccion.manifiesto.elementos.retain(|el| el.id != id);
+    seleccion.contenido.remove(&id);
+    seleccion.manifiesto.elementos.push(nuevo);
+    seleccion.contenido.insert(id, archivos);
+    if seleccion.manifiesto.elementos.len() > MAX_ACTIVAS {
+        return Err(format!(
+            "Se pueden activar hasta {MAX_ACTIVAS} skills locales por proyecto."
+        ));
+    }
+    let instalados = leer_manifiesto(data, &proyecto)?
+        .into_iter()
+        .flat_map(|m| m.elementos);
+    let (bytes, cantidad) = instalados
+        .chain(seleccion.manifiesto.elementos.iter().cloned())
+        .flat_map(|el| el.archivos)
+        .fold((0usize, 0usize), |(bytes, cantidad), a| {
+            (bytes.saturating_add(a.bytes), cantidad + 1)
+        });
+    validar_limite_entrega(bytes, cantidad)?;
+    seleccion.manifiesto.actualizado_en = ahora;
+    escribir_json_atomico(&ruta_seleccion(data, &proyecto), &seleccion)?;
+
+    Ok(json!({
+        "proyectoId": proyecto,
+        "name": validada.name,
+        "description": validada.description,
+        "sha256Total": sha256_total,
+        "origen": super::skill_generada::ORIGEN_SKILL_GENERADA,
+    }))
+}
+
 pub(super) fn desinstalar_copia(
     data: &Path,
     proyecto: Option<&str>,
@@ -405,4 +498,33 @@ pub(super) fn entrega(data: &Path, proyecto: &str) -> Result<EntregaLocal, Strin
         });
     }
     Ok(salida)
+}
+
+#[cfg(test)]
+mod pruebas_skill_generada {
+    use super::*;
+
+    #[test]
+    fn guarda_skill_generada_y_la_entrega_con_origen_quimera() {
+        let dir = std::env::temp_dir().join(format!("quimera-skill-gen-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let md = "---\nname: crm-clientes\ndescription: Reglas para CRM de clientes y reportes.\n---\n\n## Convenciones\nUsa tablas paginadas y permisos por rol.\n";
+        let res = guardar_generada(
+            &dir,
+            json!({ "proyectoId": "proy-crm", "contenido": md }),
+        )
+        .unwrap();
+        assert_eq!(res["name"], "crm-clientes");
+        assert_eq!(res["origen"], super::super::skill_generada::ORIGEN_SKILL_GENERADA);
+
+        let ent = entrega(&dir, "proy-crm").unwrap();
+        assert!(ent.problemas.is_empty(), "{:?}", ent.problemas);
+        assert_eq!(ent.elementos.len(), 1);
+        assert!(ent.elementos[0].integro);
+        assert!(ent
+            .archivos
+            .iter()
+            .any(|a| a.ruta == "biblioteca/skills/crm-clientes/SKILL.md"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -1,9 +1,22 @@
 import { expect, test } from 'bun:test';
 import {
+  aplicarDatosInicialesSobreBorrador,
+  borradorTieneContenido,
+  CLAVE_BORRADOR_NUEVO_PROYECTO,
+  deserializarBorradorNuevoProyecto,
   etiquetaBotonPrincipal,
+  formatearTiempoTranscurrido,
+  guardarBorradorNuevoProyecto,
+  leerBorradorNuevoProyecto,
+  limpiarBorradorNuevoProyecto,
+  nombreAgentePlan,
   pasoActualNuevaTarea,
   principalDeshabilitadoNuevaTarea,
   queFaltaNuevaTarea,
+  serializarBorradorNuevoProyecto,
+  textoCargaPlanificacion,
+  VERSION_BORRADOR_NUEVO_PROYECTO,
+  type BorradorNuevoProyecto,
   type DatosNuevaTarea,
 } from './nuevaTareaModelo';
 
@@ -65,4 +78,203 @@ test('avanza el paso y actualiza etiqueta y habilitación del botón principal',
   expect(pasoActualNuevaTarea(planListoTarea)).toBe(3);
   expect(etiquetaBotonPrincipal(planListoTarea)).toBe('Crear tarea');
   expect(principalDeshabilitadoNuevaTarea(planListoTarea)).toBe(false);
+});
+
+function crearAlmacenMemoria() {
+  const mapa = new Map<string, string>();
+  return {
+    mapa,
+    getItem: (clave: string) => mapa.get(clave) ?? null,
+    setItem: (clave: string, valor: string) => { mapa.set(clave, valor); },
+    removeItem: (clave: string) => { mapa.delete(clave); },
+  };
+}
+
+test('serializa y recupera un borrador completo de ida y vuelta', () => {
+  const entrada: Omit<BorradorNuevoProyecto, 'version'> = {
+    titulo: 'Panel de campañas',
+    repo: '/Users/jared/proyectos/campanas',
+    criterio: 'Crear API y pantalla de seguimiento.',
+    permisos: 'completo',
+    base: 'main',
+    archivos: 'src/**\ntests/**',
+    pruebas: 'tests/api.test.ts',
+    comando: 'bun test',
+    roles: {
+      supervisor: { agente: 'claude', modelo: 'claude-sonnet-4-6', esfuerzo: 'medium' },
+      implementador: { agente: 'codex', modelo: 'gpt-5.4', esfuerzo: 'high' },
+      auditor: { agente: 'deepseek', modelo: 'deepseek-reasoner', esfuerzo: 'high' },
+    },
+    cuentaCodex: 'personal',
+    cuentaClaude: 'trabajo',
+    cuentaAgy: 'principal',
+    proveedorPlan: 'codex',
+    cuentaPlanificacion: 'personal',
+    modeloPlan: '',
+    pedidoOriginal: 'Crear API y pantalla de seguimiento.',
+    especificacion: '1. API REST de campañas.\n2. Vista de listado.',
+    autorizado: true,
+  };
+
+  const serializado = serializarBorradorNuevoProyecto(entrada);
+  const recuperado = deserializarBorradorNuevoProyecto(serializado);
+  expect(recuperado).toEqual({ version: VERSION_BORRADOR_NUEVO_PROYECTO, ...entrada });
+});
+
+test('ignora borradores corruptos, sin versión o de otra versión', () => {
+  expect(deserializarBorradorNuevoProyecto(null)).toBeNull();
+  expect(deserializarBorradorNuevoProyecto('')).toBeNull();
+  expect(deserializarBorradorNuevoProyecto('{no-json')).toBeNull();
+  expect(deserializarBorradorNuevoProyecto('[]')).toBeNull();
+  expect(deserializarBorradorNuevoProyecto(JSON.stringify({ version: 99, titulo: 'Otro', permisos: 'medio' }))).toBeNull();
+  expect(deserializarBorradorNuevoProyecto(JSON.stringify({ titulo: 'Sin versión', permisos: 'medio' }))).toBeNull();
+  expect(
+    deserializarBorradorNuevoProyecto(
+      JSON.stringify({ version: VERSION_BORRADOR_NUEVO_PROYECTO, titulo: 'Malo', permisos: 'invalido' }),
+    ),
+  ).toBeNull();
+});
+
+test('nunca incluye campos secretos ni el plan de fases completo', () => {
+  const contaminado = {
+    titulo: 'Proyecto seguro',
+    repo: '/tmp/seguro',
+    criterio: 'Solo datos seguros',
+    permisos: 'medio' as const,
+    token: 'sk-secreto-123',
+    apiKey: 'AIza-secreto',
+    api_key: 'otra-llave',
+    llave: 'privada',
+    secret: 'top-secret',
+    password: 'clave',
+    fases: [{ id: 'api', titulo: 'API' }],
+    fasesEditadas: [{ id: 'ui', titulo: 'UI' }],
+  };
+
+  const json = serializarBorradorNuevoProyecto(contaminado as unknown as Partial<Omit<BorradorNuevoProyecto, 'version'>>);
+  for (const prohibido of ['sk-secreto-123', 'AIza-secreto', 'otra-llave', 'top-secret', 'token', 'apiKey', 'api_key', 'llave', 'secret', 'password', 'fases', 'fasesEditadas']) {
+    expect(json).not.toContain(prohibido);
+  }
+
+  const desdeCrudo = deserializarBorradorNuevoProyecto(
+    JSON.stringify({
+      version: VERSION_BORRADOR_NUEVO_PROYECTO,
+      ...contaminado,
+    }),
+  );
+  expect(desdeCrudo).not.toBeNull();
+  expect(Object.keys(desdeCrudo!)).not.toContain('token');
+  expect(Object.keys(desdeCrudo!)).not.toContain('apiKey');
+  expect(Object.keys(desdeCrudo!)).not.toContain('fases');
+});
+
+test('los datos iniciales mandan sobre el borrador y el almacenamiento ignora borradores vacíos', () => {
+  const almacen = crearAlmacenMemoria();
+  guardarBorradorNuevoProyecto({ titulo: '', repo: '', criterio: '', permisos: 'medio', base: 'HEAD' }, almacen);
+  expect(almacen.mapa.has(CLAVE_BORRADOR_NUEVO_PROYECTO)).toBe(false);
+  expect(leerBorradorNuevoProyecto(almacen)).toBeNull();
+
+  guardarBorradorNuevoProyecto(
+    {
+      titulo: 'Borrador previo',
+      repo: '/tmp/anterior',
+      criterio: 'Pedido previo',
+      permisos: 'estricto',
+      pedidoOriginal: 'Pedido previo',
+      especificacion: 'Especificación previa',
+      autorizado: true,
+    },
+    almacen,
+  );
+  expect(almacen.mapa.has(CLAVE_BORRADOR_NUEVO_PROYECTO)).toBe(true);
+  const leido = leerBorradorNuevoProyecto(almacen)!;
+  expect(borradorTieneContenido(leido)).toBe(true);
+
+  const mezclado = aplicarDatosInicialesSobreBorrador(leido, {
+    repoInicial: '/tmp/plantilla',
+    criterioInicial: 'Nuevo criterio desde otra pantalla',
+  });
+  expect(mezclado.titulo).toBe('Borrador previo');
+  expect(mezclado.repo).toBe('/tmp/plantilla');
+  expect(mezclado.criterio).toBe('Nuevo criterio desde otra pantalla');
+  expect(mezclado.pedidoOriginal).toBe('');
+  expect(mezclado.especificacion).toBe('');
+  expect(mezclado.autorizado).toBe(false);
+
+  limpiarBorradorNuevoProyecto(almacen);
+  expect(leerBorradorNuevoProyecto(almacen)).toBeNull();
+});
+
+test('formatea tiempo transcurrido y texto de carga según agente, etapa y reintento', () => {
+  expect(formatearTiempoTranscurrido(0)).toBe('0:00');
+  expect(formatearTiempoTranscurrido(5)).toBe('0:05');
+  expect(formatearTiempoTranscurrido(42.9)).toBe('0:42');
+  expect(formatearTiempoTranscurrido(65)).toBe('1:05');
+  expect(formatearTiempoTranscurrido(-3)).toBe('0:00');
+  expect(formatearTiempoTranscurrido(Number.NaN)).toBe('0:00');
+
+  expect(nombreAgentePlan('codex')).toBe('Codex');
+  expect(nombreAgentePlan('claude')).toBe('Claude Code');
+  expect(nombreAgentePlan('agy')).toBe('Gravity');
+  expect(nombreAgentePlan('antigravity')).toBe('Gravity');
+  expect(nombreAgentePlan('ollama')).toBe('Ollama');
+  expect(nombreAgentePlan('')).toBe('');
+
+  expect(textoCargaPlanificacion({ etapa: 'revisando', agente: 'codex', segundos: 12 })).toEqual({
+    mensaje: 'Revisando tu pedido con Codex…',
+    tiempo: '0:12',
+    etiquetaBarra: 'Revisando tu pedido con Codex…',
+  });
+
+  expect(textoCargaPlanificacion({ etapa: 'planificando', agente: 'codex', segundos: 42 })).toEqual({
+    mensaje: 'Codex está armando las fases…',
+    tiempo: '0:42',
+    etiquetaBarra: 'Codex está armando las fases…',
+  });
+
+  expect(
+    textoCargaPlanificacion({ etapa: 'planificando', agente: 'claude', reintentando: true, segundos: 75 }),
+  ).toEqual({
+    mensaje: 'Claude Code está armando las fases (reintentando)…',
+    tiempo: '1:15',
+    etiquetaBarra: 'Claude Code está armando las fases (reintentando)…',
+  });
+
+  expect(
+    textoCargaPlanificacion({ etapa: 'revisando', agente: 'agy', reintentando: true, segundos: 8 }),
+  ).toEqual({
+    mensaje: 'Revisando tu pedido con Gravity (reintentando)…',
+    tiempo: '0:08',
+    etiquetaBarra: 'Revisando tu pedido con Gravity (reintentando)…',
+  });
+
+  expect(textoCargaPlanificacion({ etapa: 'planificando', agente: '', segundos: 0 })).toEqual({
+    mensaje: 'El agente está armando las fases…',
+    tiempo: '0:00',
+    etiquetaBarra: 'El agente está armando las fases…',
+  });
+
+  expect(textoCargaPlanificacion({ etapa: 'redactando_skill', agente: 'codex', segundos: 9 })).toEqual({
+    mensaje: 'Codex está redactando la skill…',
+    tiempo: '0:09',
+    etiquetaBarra: 'Codex está redactando la skill…',
+  });
+});
+
+test('el borrador conserva stack editado y skills marcadas', () => {
+  const serializado = serializarBorradorNuevoProyecto({
+    titulo: 'CRM Ventas',
+    repo: '/tmp/crm',
+    criterio: 'CRM con pipeline de clientes',
+    permisos: 'medio',
+    tipoProyecto: 'crm',
+    stackEditado: [{ capa: 'frontend', tecnologia: 'Svelte 5', motivo: 'Rápido' }],
+    palabrasSkills: ['crm', 'clientes'],
+    skillsMarcadas: ['crm-tablas'],
+  });
+  const recuperado = deserializarBorradorNuevoProyecto(serializado)!;
+  expect(recuperado.tipoProyecto).toBe('crm');
+  expect(recuperado.stackEditado).toEqual([{ capa: 'frontend', tecnologia: 'Svelte 5', motivo: 'Rápido' }]);
+  expect(recuperado.palabrasSkills).toEqual(['crm', 'clientes']);
+  expect(recuperado.skillsMarcadas).toEqual(['crm-tablas']);
 });

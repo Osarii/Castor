@@ -76,6 +76,20 @@ pub fn leer_resultado(
     id: &str,
     manifiesto: &ManifiestoMision,
 ) -> Result<Option<EvidenciaCorrida>, String> {
+    let Some(ev) = leer_evidencia(dir, id)? else { return Ok(None) };
+
+    // Validar correspondencia de manifiesto
+    if ev.project_id != manifiesto.project.id {
+        return Err("RESULT_PROJECT_MISMATCH: el proyecto no coincide con el manifiesto".into());
+    }
+    if ev.objective != manifiesto.objective {
+        return Err("RESULT_OBJECTIVE_MISMATCH: el objetivo no coincide con el manifiesto".into());
+    }
+    validar_resultado(ev, manifiesto)
+}
+
+/// La evidencia de uso sigue siendo válida si no se pudo confirmar la terminación.
+pub(crate) fn leer_evidencia(dir: &Path, id: &str) -> Result<Option<EvidenciaCorrida>, String> {
     let ruta = ruta_resultado(dir, id)?;
     let file = match File::open(&ruta) {
         Ok(f) => f,
@@ -86,17 +100,13 @@ pub fn leer_resultado(
     let ev: EvidenciaCorrida = serde_json::from_reader(file)
         .map_err(|e| format!("RESULT_PARSE: error al parsear evidencia de resultado: {e}"))?;
 
-    // Validar identidad y correspondencia de manifiesto
     if ev.run_id != id {
         return Err("RESULT_ID_MISMATCH: el ID de la evidencia no coincide".into());
     }
-    if ev.project_id != manifiesto.project.id {
-        return Err("RESULT_PROJECT_MISMATCH: el proyecto no coincide con el manifiesto".into());
-    }
-    if ev.objective != manifiesto.objective {
-        return Err("RESULT_OBJECTIVE_MISMATCH: el objetivo no coincide con el manifiesto".into());
-    }
+    Ok(Some(ev))
+}
 
+fn validar_resultado(ev: EvidenciaCorrida, manifiesto: &ManifiestoMision) -> Result<Option<EvidenciaCorrida>, String> {
     if !matches!(
         ev.status.as_str(),
         "VERIFIED" | "FAILED" | "BLOCKED" | "AUDIT_INCOMPLETE" | "CANCELLED" | "INTERRUPTED"

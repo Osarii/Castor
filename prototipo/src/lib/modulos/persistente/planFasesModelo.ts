@@ -1,9 +1,35 @@
-import type { AreaFasePrevista, FasePrevista } from '$lib/servicios/vistaFases';
+import type { AgentePlan, AreaFasePrevista, CapaStack, FasePrevista, TipoProyecto } from '$lib/servicios/vistaFases';
+
+export interface BorradorPlanFases {
+  proveedorPlan?: AgentePlan;
+  cuentaPlanificacion: string;
+  modeloPlan: string;
+  original: string;
+  aceptado: string;
+  confirmado: boolean;
+  tipoProyecto?: TipoProyecto;
+  stackEditado?: CapaStack[];
+  palabrasSkills?: string[];
+  skillsMarcadas?: string[];
+}
+
+export const BORRADOR_PLAN_VACIO: BorradorPlanFases = {
+  cuentaPlanificacion: '',
+  modeloPlan: '',
+  original: '',
+  aceptado: '',
+  confirmado: false,
+};
+
+export type EtapaCargaPlan = 'revisando' | 'planificando' | 'redactando_skill' | null;
 
 export interface EstadoFasesPrevistas {
   tieneOriginal: boolean;
   planListo: boolean;
   cargando: boolean;
+  etapaCarga: EtapaCargaPlan;
+  agentePlan: AgentePlan;
+  reintentando: boolean;
   creando: boolean;
   puedePlanificar: boolean;
   puedeCrear: boolean;
@@ -14,11 +40,40 @@ export const ESTADO_FASES_VACIO: EstadoFasesPrevistas = {
   tieneOriginal: false,
   planListo: false,
   cargando: false,
+  etapaCarga: null,
+  agentePlan: 'codex',
+  reintentando: false,
   creando: false,
   puedePlanificar: false,
   puedeCrear: false,
   faltaPlan: '',
 };
+
+export interface ContextoPlanFases {
+  prompt: string;
+  repo: string;
+  proveedor?: string;
+  proveedorPlan: AgentePlan;
+  proyectoPlan?: string;
+}
+
+/**
+ * Reinicia el plan si cambia el pedido, el repositorio, el proveedor o de un proyecto existente a otro.
+ * Pasar de sin proyecto (vacío) a un proyecto recién creado para el mismo formulario no borra el plan.
+ */
+export function debeReiniciarPlan(anterior: ContextoPlanFases, actual: ContextoPlanFases): boolean {
+  if (
+    anterior.prompt !== actual.prompt ||
+    anterior.repo !== actual.repo ||
+    (anterior.proveedor ?? '') !== (actual.proveedor ?? '') ||
+    anterior.proveedorPlan !== actual.proveedorPlan
+  ) {
+    return true;
+  }
+  const proyectoAnterior = anterior.proyectoPlan?.trim() ?? '';
+  const proyectoActual = actual.proyectoPlan?.trim() ?? '';
+  return Boolean(proyectoAnterior) && proyectoAnterior !== proyectoActual;
+}
 
 export const AREAS_FASE: Record<AreaFasePrevista, string> = {
   frontend: 'Frontend', backend: 'Backend', integracion: 'Integración',

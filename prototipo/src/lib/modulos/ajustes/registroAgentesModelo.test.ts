@@ -41,8 +41,9 @@ test('la actividad y el bloqueo del motor tienen prioridad sobre el acceso', () 
   const acceso = accesoAgente(cli);
   expect(presentarAgente(cli, acceso)).toMatchObject({ estado: 'En reposo' });
   expect(presentarAgente(cli, acceso, undefined, false)).toMatchObject({ estado: 'Requiere atención', motivo: 'Actividad sin comprobar' });
-  expect(presentarAgente(cli, acceso, { estado: 'Trabajando', proyecto: 'Proyecto', modelo: 'Modelo' }))
-    .toMatchObject({ estado: 'Trabajando', motivo: 'Proyecto', modelo: 'Modelo' });
+  const actividad = [{ nombre: 'Codex', proyecto: 'Proyecto' }];
+  expect(presentarAgente(cli, acceso, { estado: 'Trabajando', actividad, subtitulo: 'Proyecto', modelo: 'Modelo' }))
+    .toMatchObject({ estado: 'Trabajando', actividad, subtitulo: 'Proyecto', motivo: undefined, modelo: 'Modelo' });
   expect(presentarAgente(cli, acceso, { estado: 'Requiere atención', motivo: 'Cuota agotada' }))
     .toMatchObject({ estado: 'Requiere atención', motivo: 'Cuota agotada' });
 });

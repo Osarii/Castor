@@ -78,8 +78,81 @@ export function actividadCorrida(mision: string, desde: number): Promise<Respues
 
 export type AgentePlan = 'codex' | 'claude' | 'agy' | 'gemini' | 'personalizado' | 'ollama' | 'deepseek' | 'openrouter';
 
-export function planificarFases(prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string): Promise<FasePrevista[]> {
-  return invoke<FasePrevista[]>('planificar_fases', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
+export type TipoProyecto =
+  | 'landing'
+  | 'sitio_web'
+  | 'tienda'
+  | 'erp'
+  | 'crm'
+  | 'panel_admin'
+  | 'api'
+  | 'app_movil'
+  | 'app_escritorio'
+  | 'automatizacion'
+  | 'datos'
+  | 'juego'
+  | 'otro';
+
+export type CapaStackNombre = 'frontend' | 'backend' | 'base_de_datos' | 'pruebas' | 'despliegue';
+
+export interface CapaStack {
+  capa: CapaStackNombre;
+  tecnologia: string;
+  motivo: string;
+}
+
+export interface TecnologiaDetectada {
+  capa: string;
+  tecnologia: string;
+  evidencia: string;
+}
+
+export interface ContextoProyectoDetectado {
+  repo: string;
+  base_commit: string;
+  archivos_codigo: string[];
+  archivos_pruebas: string[];
+  comando_pruebas: string | null;
+  stack_detectado?: TecnologiaDetectada[];
+}
+
+export interface RevisionPedido {
+  prompt: string;
+  tipo_proyecto?: TipoProyecto;
+  stack: CapaStack[];
+  palabras_skills: string[];
+}
+
+export interface SkillGenerada {
+  name: string;
+  description: string;
+  contenido: string;
+}
+
+export function detectarContextoProyecto(repo: string): Promise<ContextoProyectoDetectado> {
+  return invoke<ContextoProyectoDetectado>('detectar_contexto_proyecto', { repo });
+}
+
+export function planificarFases(
+  prompt: string,
+  repo: string,
+  agente: AgentePlan,
+  cuenta: string,
+  confirmado: boolean,
+  modeloPlan?: string,
+  proyectoPlan?: string,
+  stackElegido?: CapaStack[],
+): Promise<FasePrevista[]> {
+  return invoke<FasePrevista[]>('planificar_fases', {
+    prompt,
+    repo,
+    agente,
+    cuenta,
+    confirmado,
+    modeloPlan,
+    proyectoPlan,
+    ...(stackElegido?.length ? { stackElegido } : {}),
+  });
 }
 
 export interface RevisionFases {
@@ -89,10 +162,61 @@ export interface RevisionFases {
   repartirCuentas: boolean;
   cuentasFases: Record<string, string>;
   cuentasReparto?: Record<string, string[]>;
+  stackElegido?: CapaStack[];
+  tipoProyecto?: TipoProyecto;
 }
 
-export function mejorarPromptFases(prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string): Promise<string> {
-  return invoke('mejorar_prompt_fases', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
+export async function mejorarPromptFases(
+  prompt: string,
+  repo: string,
+  agente: AgentePlan,
+  cuenta: string,
+  confirmado: boolean,
+  modeloPlan?: string,
+  proyectoPlan?: string,
+): Promise<RevisionPedido> {
+  const res = await invoke<RevisionPedido | string>('mejorar_prompt_fases', {
+    prompt,
+    repo,
+    agente,
+    cuenta,
+    confirmado,
+    modeloPlan,
+    proyectoPlan,
+  });
+  if (typeof res === 'string') {
+    return { prompt: res, stack: [], palabras_skills: [] };
+  }
+  return {
+    prompt: res.prompt,
+    tipo_proyecto: res.tipo_proyecto,
+    stack: Array.isArray(res.stack) ? res.stack : [],
+    palabras_skills: Array.isArray(res.palabras_skills) ? res.palabras_skills : [],
+  };
+}
+
+export function redactarSkillProyecto(
+  prompt: string,
+  repo: string,
+  agente: AgentePlan,
+  cuenta: string,
+  confirmado: boolean,
+  modeloPlan?: string,
+  proyectoPlan?: string,
+  tipoProyecto?: TipoProyecto,
+  stackElegido?: CapaStack[],
+): Promise<SkillGenerada> {
+  return invoke<SkillGenerada>('redactar_skill_proyecto', {
+    prompt,
+    repo,
+    agente,
+    cuenta,
+    confirmado,
+    modeloPlan,
+    proyectoPlan,
+    ...(tipoProyecto ? { tipoProyecto } : {}),
+    ...(stackElegido?.length ? { stackElegido } : {}),
+  });
 }
 
 /** Crea el objetivo por fases; `cuentasFases` (fase→cuenta) gana siempre sobre el reparto. */
@@ -113,6 +237,8 @@ export function crearObjetivoPorFases(
     ...(opciones.fasesEditadas ? { fasesEditadas: opciones.fasesEditadas } : {}),
     cuentasFases: opciones.cuentasFases && Object.keys(opciones.cuentasFases).length ? opciones.cuentasFases : null,
     cuentasReparto: opciones.cuentasReparto && Object.keys(opciones.cuentasReparto).length ? opciones.cuentasReparto : null,
+    ...(opciones.stackElegido?.length ? { stackElegido: opciones.stackElegido } : {}),
+    ...(opciones.tipoProyecto ? { tipoProyecto: opciones.tipoProyecto } : {}),
   });
 }
 

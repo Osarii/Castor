@@ -270,19 +270,33 @@ fn pass_del_auditor_no_verifica_pruebas_fallidas() {
         fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
             Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
         }
-        fn implementar(&self, a: &AsignacionMision, _: &str, _: &str, _: u32) -> Result<SalidaImplementador, String> {
+        fn implementar(&self, a: &AsignacionMision, _: &str, instrucciones: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+            if ciclo > 0 {
+                assert!(instrucciones.contains("falló"));
+                assert!(instrucciones.contains("nunca borres pruebas"));
+            }
             Ok(SalidaImplementador { archivos_modificados: a.write_scope.clone(), exit_code: 0 })
         }
         fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> {
             Ok(ResultadoPruebasAisladas { ok: false, passed: 0, failed: 1, output: "falló".into() })
         }
         fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
-            Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] })
+            panic!("solo se audita un candidato que pasa las pruebas")
         }
     }
     let resultado = ejecutar_mision_s0(&manifiesto_s0(), &PruebasFallidas);
     assert_eq!(resultado.status, "FAILED");
     assert_eq!(resultado.reason, "TESTS_REQUIRED_FOR_PASS");
+    assert_eq!(resultado.cycles, 3);
+    assert_eq!(resultado.test_output.as_deref(), Some("falló"));
+}
+
+#[test]
+fn salida_fallida_conserva_los_extremos_utf8() {
+    let salida = salida_fallida(&format!("Inicio\n{}\nÚltimo fallo", "á€🚀".repeat(5000)));
+    assert!(salida.starts_with("Inicio\n"));
+    assert!(salida.ends_with("\nÚltimo fallo"));
+    assert!(salida.len() <= 12_000);
 }
 
 #[test]

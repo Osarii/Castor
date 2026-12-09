@@ -160,7 +160,11 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
         }],
     };
     let mut plan = crear_por_fases(plantilla, &previstas)?;
-    for (tarea, (variantes, id, _)) in plan.tareas.iter_mut().zip(variantes_por_fase) {
+    for ((tarea, (mut variantes, id, _)), fase) in plan.tareas.iter_mut().zip(variantes_por_fase).zip(previstas) {
+        let detalle = serde_json::to_value(fase).map_err(|e| e.to_string())?;
+        for variante in &mut variantes {
+            variante.manifiesto["datos_proyecto"]["plan_fase"] = detalle.clone();
+        }
         tarea.id = id.into();
         tarea.variantes = variantes;
         tarea.criterio = format!(
@@ -173,7 +177,6 @@ pub fn plan_por_fases(mensaje: &str, contexto: &ContextoChat) -> Result<NuevoObj
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        tarea.revision_manual = id == "entrega";
         tarea.archivos_aceptacion = if id == "implementacion" {
             contexto.archivos_pruebas.clone()
         } else {
@@ -285,7 +288,7 @@ mod tests {
                 assert_eq!(m["budget"]["max_repairs"], 0);
             }
         }
-        assert!(plan.tareas[5].revision_manual);
+        assert!(plan.tareas.iter().all(|t| !t.revision_manual && t.es_fase_prevista()));
         assert_eq!(
             plan.tareas[2].archivos_aceptacion,
             contexto().archivos_pruebas

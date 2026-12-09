@@ -131,6 +131,35 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
     return datos;
   }
 
+  async function guardarSkillLocal(proyectoId: string, contenido: string): Promise<{
+    proyectoId: string;
+    name: string;
+    description: string;
+    sha256Total: string;
+    origen: string;
+  }> {
+    const proy = validarProyectoIdCliente(proyectoId);
+    const respuesta = await invocar('guardar_skill_local', { proyectoId: proy, contenido });
+    const v = respuesta as Record<string, unknown> | null;
+    if (
+      !v ||
+      typeof v.proyectoId !== 'string' ||
+      typeof v.name !== 'string' ||
+      typeof v.description !== 'string' ||
+      typeof v.sha256Total !== 'string' ||
+      typeof v.origen !== 'string'
+    ) {
+      throw new Error('No se pudo validar el guardado de la skill local.');
+    }
+    return {
+      proyectoId: v.proyectoId,
+      name: v.name,
+      description: v.description,
+      sha256Total: v.sha256Total,
+      origen: v.origen,
+    };
+  }
+
   async function desinstalarCopia(origen: OrigenCopia, id: string, proyectoId: string | null, repo: string | null) {
     const respuesta = await invocar('desinstalar_bloqueada', { origen, id, proyectoId, repo });
     if ((respuesta as { movido?: boolean } | null)?.movido !== true) {
@@ -156,6 +185,7 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
 
   return {
     consultarSkillsLocales,
+    guardarSkillLocal,
     desinstalarCopia,
     compararCopia,
     prepararInstalacion,

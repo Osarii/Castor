@@ -116,6 +116,29 @@ test('parcial y fallida muestran último informe y solo recuperan si hay checkpo
   expect(decidir({ estado: 'parcial' }).principal).toBeNull();
 });
 
+test('todos los modos muestran la espera de la fase y el destino real de integración', () => {
+  const primera = { ...fase, id: 'fase-1', estado: 'verificada', rama_fase: 'castor/fase/corrida' } as const;
+  const segunda = { ...fase, id: 'fase-2', revision_manual: true, depende_de: [primera.id] };
+  const completo = { ...objetivo, tareas: [primera, segunda], politica: {
+    ...objetivo.politica, modo: 'autonomo_controlado', permisos: 'completo',
+  } } satisfies ObjetivoPersistente;
+  expect(decidirAccionesFase(completo, segunda)).toMatchObject({
+    principal: null, confirmarBase: false, integrarDependencia: null, motivo: 'Esperando a la fase 1.',
+  });
+  expect(decidirAccionesFase(completo, { ...primera, rama_fase: null, integrada_en: 'abc1234def', rama_integracion: 'main' }).motivo)
+    .toBe('Integrada en main (abc1234)');
+  const cambios = 'INTEGRACION_CAMBIOS_LOCALES: El repositorio tiene cambios sin confirmar.';
+  expect(decidirAccionesFase(completo, { ...primera, motivo: cambios })).toMatchObject({
+    principal: null, porIntegrar: true, motivo: 'El repositorio tiene cambios sin confirmar.',
+  });
+  for (const permisos of ['medio', 'estricto'] as const) {
+    const otro = { ...completo, politica: { ...objetivo.politica, permisos } };
+    expect(decidirAccionesFase(otro, segunda)).toMatchObject({
+      principal: null, confirmarBase: false, integrarDependencia: null, motivo: 'Esperando a la fase 1.',
+    });
+  }
+});
+
 test('las fases descartadas o canceladas conservan el historial', () => {
   expect(decidir({ estado: 'descartada' })).toMatchObject({
     principal: null, motivo: expect.stringContaining('historial se conserva'), mas: [],

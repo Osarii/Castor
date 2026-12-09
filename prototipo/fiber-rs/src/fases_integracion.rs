@@ -12,11 +12,22 @@ use std::sync::Mutex;
 use serde_json::Value;
 
 use crate::mission::{validar_manifiesto, ManifiestoMision};
-use crate::objetivos::{EstadoTarea, Objetivo};
+use crate::objetivos::{EstadoTarea, Objetivo, Tarea};
 use crate::objetivos_store::{ObjetivosStore, StorePorOperacion};
-use crate::safe_git::{archivos_modificados, comprobar_bloqueo_host, git_seguro, head_sha};
+use crate::safe_git::{
+    archivos_seguidos_modificados, comprobar_bloqueo_host, git_seguro, git_seguro_bytes_con_indice,
+    head_sha, merge_base,
+};
 
 static INTEGRACION: Mutex<()> = Mutex::new(());
+const CAMBIOS_LOCALES: &str = "INTEGRACION_CAMBIOS_LOCALES:";
+const DESTINO_CAMBIO: &str = "INTEGRACION_DESTINO_CAMBIO:";
+const BLOQUEO_BASE_ANTIGUO: &str = "BLOQUEO: integre la rama de la dependencia con confirmar_integracion";
+
+pub(crate) fn bloqueo_base_legado(motivo: &str) -> bool {
+    motivo.starts_with(BLOQUEO_BASE_ANTIGUO)
+        || motivo.starts_with("BLOQUEO: confirme una base Git que incluya las dependencias")
+}
 
 #[cfg(test)]
 std::thread_local! {
@@ -34,6 +45,39 @@ pub fn es_integracion_de_fase(store: &dyn ObjetivosStore, objetivo_id: &str, tid
     store.obtener(objetivo_id).is_ok_and(|o| pendiente_de_integrar(&o, tid))
 }
 
+pub fn tiene_integracion_pendiente(o: &Objetivo) -> bool {
+    o.tareas.iter().any(|t| pendiente_de_integrar(o, &t.entrada.id))
+}
+
+pub(crate) fn integrar_pendientes(store: &mut dyn ObjetivosStore, data: &Path, o: &Objetivo) -> Result<(), String> {
+    if !o.ejecucion_automatica() || o.pausado || o.cancelado || o.vencido { return Ok(()); }
+    for t in o.tareas.iter().filter(|t| pendiente_de_integrar(o, &t.entrada.id)) {
+        let tid = &t.entrada.id;
+        let Err(error) = integrar(store, data, &o.id, tid, None, true) else { continue };
+        if error.starts_with("STORE_LOCKED:") { continue; }
+        let (motivo, bloqueada) = if error.starts_with("CONFLICTO_INTEGRACION:") {
+            match reejecutar(store, data, &o.id, tid, Reejecucion::ConflictoAutomatico) {
+                Ok(_) => continue,
+                Err(e) => (format!("BLOQUEO: {e}. {error}"), true),
+            }
+        } else if [CAMBIOS_LOCALES, DESTINO_CAMBIO, "ORCH_GIT_HOST_LOCKED:"].iter().any(|prefijo| error.starts_with(prefijo)) {
+            (error, false)
+        } else {
+            (format!("BLOQUEO: no se pudo integrar la fase. {error}"), true)
+        };
+        if t.motivo == motivo { continue; }
+        store.cambiar(&o.id, "integracion_automatica_pendiente", &mut |obj| {
+            if obj.pausado || obj.cancelado || obj.vencido || !obj.ejecucion_automatica()
+                || !pendiente_de_integrar(obj, tid) { return Ok(()); }
+            let tarea = obj.tareas.iter_mut().find(|t| &t.entrada.id == tid).ok_or("Tarea desconocida")?;
+            tarea.motivo = motivo.clone();
+            if bloqueada { tarea.estado = EstadoTarea::Bloqueada; }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 /// Integra la rama de la fase `tid`. Devuelve el objetivo actualizado.
 pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
     integrar_fase_revisada(store, data, objetivo_id, tid, None)
@@ -41,6 +85,53 @@ pub fn integrar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &
 
 /// La aprobación humana solo vale para el candidato, base y resultados vistos.
 pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, aprobacion: Option<&Value>) -> Result<Objetivo, String> {
+    integrar(store, data, objetivo_id, tid, aprobacion, false)
+}
+
+fn aviso_local(motivo: &str, rutas: &[String], automatico: bool, solucion: &str) -> String {
+    let mensaje = format!("{motivo} ({}). {solucion}", rutas.join(", "));
+    if automatico {
+        format!("{CAMBIOS_LOCALES} {mensaje} La integración se reintentará automáticamente.")
+    } else {
+        mensaje
+    }
+}
+
+fn comprobar_cambios_seguidos(repo: &Path, automatico: bool) -> Result<(), String> {
+    let rutas = archivos_seguidos_modificados(repo)?;
+    if rutas.is_empty() {
+        return Ok(());
+    }
+    Err(aviso_local("Hay cambios sin confirmar en archivos con seguimiento", &rutas, automatico,
+        "Guarda esos cambios para continuar."))
+}
+
+fn aviso_choque_con_sueltos(rutas: &[String], automatico: bool) -> String {
+    aviso_local("La fase choca con archivos sin seguimiento", rutas, automatico,
+        "Resuelve el choque con esas rutas para continuar.")
+}
+
+fn rutas_en_choque(repo: &Path, destino: &str, tip: &str) -> Result<Vec<String>, String> {
+    // Sin exclusiones: Git también debe proteger las rutas ignoradas, incluidas las de herramientas.
+    let sueltos = git_seguro_bytes_con_indice(repo, &["ls-files", "--others", "--directory", "-z"], None)?;
+    if sueltos.is_empty() {
+        return Ok(vec![]);
+    }
+    let base = merge_base(repo, destino, tip)?;
+    let cambios = git_seguro_bytes_con_indice(repo, &[
+        "diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", &base, tip, "--",
+    ], None)?;
+    let sueltos: Vec<_> = sueltos.split(|&byte| byte == 0).filter(|ruta| !ruta.is_empty())
+        .map(|ruta| ruta.strip_suffix(b"/").unwrap_or(ruta)).collect();
+    let dentro = |ruta: &[u8], carpeta: &[u8]| {
+        ruta.strip_prefix(carpeta).is_some_and(|resto| resto.starts_with(b"/"))
+    };
+    Ok(cambios.split(|&byte| byte == 0).filter(|ruta| !ruta.is_empty()).filter(|ruta| {
+        sueltos.iter().any(|suelto| ruta == suelto || dentro(ruta, suelto) || dentro(suelto, ruta))
+    }).map(|ruta| String::from_utf8_lossy(ruta).into_owned()).collect())
+}
+
+fn integrar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, aprobacion: Option<&Value>, automatico: bool) -> Result<Objetivo, String> {
     let _cerebro = crate::cerebro::ambito(Some(data));
     #[cfg(test)]
     let antes = std::time::Instant::now();
@@ -50,6 +141,9 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
     let o = store.obtener(objetivo_id)?;
     if o.cancelado || o.vencido {
         return Err("Objetivo cancelado o vencido".into());
+    }
+    if automatico && (o.pausado || !o.ejecucion_automatica()) {
+        return Err("Integración automática detenida".into());
     }
     if !pendiente_de_integrar(&o, tid) {
         return Err(format!("La tarea '{tid}' no es una fase verificada pendiente de integrar"));
@@ -62,16 +156,26 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
     let repo = Path::new(&repo_txt);
 
     comprobar_bloqueo_host(repo)?;
-    git_seguro(repo, &["symbolic-ref", "--quiet", "HEAD"])
+    let destino = git_seguro(repo, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .map_err(|_| "El repositorio está en HEAD desacoplado; cambie a una rama antes de integrar".to_string())?;
-    let sucios = archivos_modificados(repo)?;
-    if !sucios.is_empty() {
-        return Err(format!("El repositorio tiene cambios sin confirmar ({}); guárdelos antes de integrar", sucios.join(", ")));
-    }
+    let base_destino = head_sha(repo)?;
+    comprobar_cambios_seguidos(repo, automatico)?;
     let tip = git_seguro(repo, &["rev-parse", "--verify", &format!("refs/heads/{rama}^{{commit}}")])
         .map_err(|_| format!("La rama {rama} de la fase ya no existe"))?;
+    if automatico && tarea.commit_fase.is_none() {
+        return Err(format!("La fase no tiene un commit verificado registrado para {rama}"));
+    }
     if tarea.commit_fase.as_deref().is_some_and(|c| c != tip) {
         return Err(format!("La rama {rama} cambió después de verificarse; no se integra"));
+    }
+    if automatico {
+        for anterior in o.tareas.iter().filter(|t| tarea.entrada.depende_de.contains(&t.entrada.id)) {
+            if let Some(base) = anterior.integrada_en.as_deref() {
+                if !crate::safe_git::es_ancestro(repo, base, &base_destino)? {
+                    return Err(format!("La rama {destino} no contiene la integración de {}", anterior.entrada.id));
+                }
+            }
+        }
     }
 
     let variante = tarea.entrada.variantes.get(tarea.variante).ok_or_else(|| {
@@ -90,9 +194,6 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
             || git_seguro(repo, &["rev-parse", "--verify", &format!("refs/heads/{rama}^{{commit}}")])? != tip {
             return Err("CEREBRO_VEREDICTO_CAMBIO: la base o el candidato cambiaron durante la comprobación; vuelve a revisar.".into());
         }
-        if !archivos_modificados(repo)?.is_empty() {
-            return Err("CEREBRO_VEREDICTO_CAMBIO: aparecieron cambios locales durante la comprobación; guárdalos antes de integrar.".into());
-        }
     } else {
         let contexto = crate::contratos::motor::ContextoModulo {
             proyecto_id: Some(manifiesto.project.id.clone()), datos_dir: Some(data.into()),
@@ -102,22 +203,57 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
         })?;
     }
 
+    comprobar_cambios_seguidos(repo, automatico)?;
+    let choques = rutas_en_choque(repo, &base_destino, &tip)?;
+    if !choques.is_empty() {
+        return Err(aviso_choque_con_sueltos(&choques, automatico));
+    }
+    if head_sha(repo)? != base_destino || git_seguro(repo, &["symbolic-ref", "--quiet", "--short", "HEAD"])? != destino {
+        return Err(format!("{DESTINO_CAMBIO} La rama o el HEAD de destino cambiaron durante la comprobación de integración"));
+    }
+    if automatico {
+        let actual = store.obtener(objetivo_id)?;
+        if actual.pausado || actual.cancelado || actual.vencido || !actual.ejecucion_automatica()
+            || !pendiente_de_integrar(&actual, tid) {
+            return Err("Integración automática detenida".into());
+        }
+    }
     crate::live_projects::importacion::comprobar_rama(repo)?;
+    if git_seguro(repo, &["rev-parse", "--verify", "MERGE_HEAD"]).is_ok() {
+        return Err("El repositorio tiene una fusión pendiente. Termínala antes de integrar la fase.".into());
+    }
     let mensaje = format!("Integra la fase {tid} ({rama})");
     let fusion = git_seguro(repo, &["-c", "user.name=Quimera Fiber", "-c", "user.email=fiber@local.invalid",
-        "merge", "--no-ff", "-m", &mensaje, &rama]);
+        "merge", "--no-ff", "--no-overwrite-ignore", "--no-autostash", "-m", &mensaje, &tip]);
     if let Err(e) = fusion {
         // Git escribe el conflicto en stdout: se anotan los archivos antes de abortar.
         let choques = git_seguro(repo, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
         let choques = choques.lines().collect::<Vec<_>>().join(", ");
-        let detalle = if choques.is_empty() { e } else { format!("conflicto en {choques}") };
-        let _ = git_seguro(repo, &["merge", "--abort"]);
-        let motivo = format!("CONFLICTO_INTEGRACION: la base se movió y la rama {rama} no se integra limpiamente: {detalle}");
+        if git_seguro(repo, &["rev-parse", "--verify", "MERGE_HEAD"]).is_ok_and(|head| head == tip) {
+            git_seguro(repo, &["merge", "--abort"]).map_err(|e| format!("No se pudo abortar la integración: {e}"))?;
+        } else if !choques.is_empty() {
+            return Err("La operación de fusión cambió mientras se comprobaba el conflicto".into());
+        }
+        if choques.is_empty() {
+            let rutas: Vec<_> = [
+                "untracked working tree files would be overwritten by merge:\n",
+                "untracked working tree files would be removed by merge:\n",
+                "Updating the following directories would lose untracked files in them:\n",
+            ].into_iter().filter_map(|encabezado| e.split_once(encabezado).map(|(_, detalle)| detalle))
+                .flat_map(|detalle| detalle.lines().map_while(|linea| linea.strip_prefix('\t')))
+                .map(str::to_owned).collect();
+            if !rutas.is_empty() {
+                return Err(aviso_choque_con_sueltos(&rutas, automatico));
+            }
+            comprobar_cambios_seguidos(repo, automatico)?;
+            return Err(e);
+        }
+        let motivo = format!("CONFLICTO_INTEGRACION: la rama {rama} no se integra limpiamente: conflicto en {choques}");
         let m = motivo.clone();
-        let _ = store.cambiar(objetivo_id, "conflicto_integracion", &mut |obj| {
+        store.cambiar(objetivo_id, "conflicto_integracion", &mut |obj| {
             if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) { t.motivo = m.clone(); }
             Ok(())
-        });
+        })?;
         return Err(motivo);
     }
     let nueva_base = head_sha(repo)?;
@@ -125,11 +261,13 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
     let actualizado = store.cambiar(objetivo_id, "integracion_fase", &mut |obj| {
         let i = obj.tareas.iter().position(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
         obj.tareas[i].integrada_en = Some(nueva_base.clone());
+        obj.tareas[i].rama_integracion = Some(destino.clone());
         obj.tareas[i].rama_fase = None;
         obj.tareas[i].motivo = format!("Fase integrada; la base vigente es {nueva_base}");
         let integradas: Vec<String> = obj.tareas.iter().filter(|t| t.integrada_en.is_some() || (t.estado == EstadoTarea::Verificada && t.rama_fase.is_none())).map(|t| t.entrada.id.clone()).collect();
         // Todo lo que no conserva trabajo sobre la base vieja (sin empezar, cancelado o fallido) pasa a
         // la nueva: un reintento serial exige que la base sea el HEAD actual.
+        let automatica = obj.ejecucion_automatica();
         for t in obj.tareas.iter_mut().filter(|t| t.checkpoint.is_none() && t.rama_fase.is_none()
             && matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion | EstadoTarea::Fallida))
         {
@@ -153,6 +291,10 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
                 && t.entrada.depende_de.iter().all(|d| integradas.contains(d))
             {
                 t.base_integrada = Some(nueva_base.clone());
+                if automatica && t.estado == EstadoTarea::EsperandoAprobacion
+                    && bloqueo_base_legado(&t.motivo) {
+                    t.estado = EstadoTarea::Pendiente;
+                }
                 if t.estado == EstadoTarea::Pendiente {
                     t.motivo = format!("Base Git integrada por la compuerta: {nueva_base}");
                 }
@@ -174,15 +316,16 @@ pub(crate) fn integrar_fase_revisada(store: &mut dyn ObjetivosStore, data: &Path
 /// limpieza) y las fases en curso deben poder guardar su resultado mientras tanto. Devuelve `None`
 /// si la acción no es de una fase con rama (la atiende el flujo general).
 pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Result<Value, String>> {
-    if !matches!(accion, "confirmar_integracion" | "reejecutar_fase") {
+    if !matches!(accion, "confirmar_integracion" | "reejecutar_fase" | "reintentar_fase") {
         return None;
     }
     let mut store = StorePorOperacion::nuevo(data.to_path_buf());
     let (id, tid) = (datos.get("id").and_then(Value::as_str), datos.get("tarea").and_then(Value::as_str));
-    let resultado = if accion == "reejecutar_fase" {
+    let resultado = if accion != "confirmar_integracion" {
         match (id, tid) {
             _ if datos.get("confirmado") != Some(&Value::Bool(true)) =>
-                Err("Reejecutar una fase consume cuota y descarta su rama; requiere \"confirmado\": true".into()),
+                Err("Iniciar un intento nuevo puede usar cuota y descarta la copia de la fase. Requiere \"confirmado\": true".into()),
+            (Some(id), Some(tid)) if accion == "reintentar_fase" => reejecutar(&mut store, data, id, tid, Reejecucion::Fallo),
             (Some(id), Some(tid)) => reejecutar_fase(&mut store, data, id, tid),
             _ => Err("Faltan los parámetros 'id' y 'tarea'".into()),
         }
@@ -199,23 +342,62 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
 /// Salida de un conflicto de integración: descarta la rama de la fase y la deja pendiente para
 /// ejecutarse de nuevo sobre el HEAD actual del repositorio. Respeta los límites de intentos.
 pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
+    reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reejecucion { ConflictoAutomatico, ConflictoManual, Fallo }
+
+pub(crate) fn admite_reintento(o: &Objetivo, t: &Tarea) -> bool {
+    if t.integrada_en.is_some() || crate::cerebro::preguntas::esperando(t) { return false; }
+    match t.estado {
+        EstadoTarea::Fallida | EstadoTarea::Parcial | EstadoTarea::FallidaAuditoria => true,
+        EstadoTarea::Bloqueada | EstadoTarea::EsperandoAprobacion => {
+            let sin_sustituto = t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len();
+            let agotados = t.intentos >= o.politica.intentos_totales
+                || t.intento_concedido == Some(t.intentos)
+                || (t.intentos_agente >= o.politica.intentos_por_agente && sin_sustituto)
+                || t.motivo.contains("No quedan intentos autorizados para esta fase")
+                || t.motivo.starts_with("Intentos del agente agotados");
+            agotados || t.estado == EstadoTarea::EsperandoAprobacion && (
+                ["CEREBRO_CUPOS_ESPERA:", "Corrida interrumpida", "Misión cancelada por el operador", "SILENCIO:"]
+                    .iter().any(|p| t.motivo.starts_with(p))
+                || (t.checkpoint.is_some() && !t.motivo.starts_with("BLOQUEO:"))
+            )
+        }
+        _ => false,
+    }
+}
+
+fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, tipo: Reejecucion) -> Result<Objetivo, String> {
+    let automatico = tipo == Reejecucion::ConflictoAutomatico;
+    let reintento = tipo == Reejecucion::Fallo;
     let _turno = INTEGRACION.lock().unwrap_or_else(|e| e.into_inner());
     let o = store.obtener(objetivo_id)?;
-    if o.cancelado || o.vencido {
+    let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    if o.cancelado || o.vencido || o.vencio(ahora) {
         return Err("Objetivo cancelado o vencido".into());
     }
     let i = o.tareas.iter().position(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
     let tarea = &o.tareas[i];
-    if !pendiente_de_integrar(&o, tid) || !tarea.motivo.starts_with("CONFLICTO_INTEGRACION") {
+    if reintento {
+        if !admite_reintento(&o, tarea) { return Err("Esta fase no está disponible para reintentar".into()); }
+    } else if !pendiente_de_integrar(&o, tid) || !tarea.motivo.starts_with("CONFLICTO_INTEGRACION") {
         return Err(format!("La tarea '{tid}' no tiene un conflicto de integración pendiente"));
     }
-    if tarea.intentos >= o.politica.intentos_totales || tarea.intentos_agente >= o.politica.intentos_por_agente {
-        return Err("No quedan intentos autorizados para esta fase".into());
-    }
-    if !o.permite_intento(i) {
-        return Err("Presupuesto de invocaciones agotado".into());
-    }
-    let rama = tarea.rama_fase.clone().unwrap_or_default();
+    let agotados = tarea.intentos >= o.politica.intentos_totales || tarea.intentos_agente >= o.politica.intentos_por_agente
+        || tarea.intento_concedido == Some(tarea.intentos);
+    if agotados && !reintento { return Err("No quedan intentos autorizados para esta fase".into()); }
+    let concesion = if agotados && tarea.intento_concedido.is_none_or(|n| n <= tarea.intentos) {
+        Some(tarea.intentos.checked_add(1).ok_or("No se puede registrar otro intento")?)
+    } else { None };
+    let nuevo_tope = if !o.permite_intento(i) {
+        if !reintento || !o.presupuesto_agotado() {
+            return Err("Presupuesto de invocaciones no disponible".into());
+        }
+        Some(o.invocaciones_reservadas.checked_add(o.costo_intento(i))
+            .ok_or("No se puede ampliar el presupuesto de invocaciones")?)
+    } else { None };
     let repo_txt = tarea.entrada.variantes.get(tarea.variante)
         .and_then(|v| v.manifiesto.pointer("/project/repo")).and_then(Value::as_str)
         .ok_or("Falta repo en el manifiesto")?.to_string();
@@ -223,35 +405,77 @@ pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id:
     let base = head_sha(repo)?;
     let mut variantes = tarea.entrada.variantes.clone();
     for v in &mut variantes {
+        if v.manifiesto.pointer("/project/repo").and_then(Value::as_str) != Some(repo_txt.as_str()) {
+            return Err("Las variantes de la fase no comparten repositorio".into());
+        }
         v.manifiesto["project"]["base_commit"] = Value::String(base.clone());
         let m: ManifiestoMision = serde_json::from_value(v.manifiesto.clone()).map_err(|e| e.to_string())?;
         validar_manifiesto(&m)?;
     }
 
-    let actualizado = store.cambiar(objetivo_id, "reejecutar_fase", &mut |obj| {
-        if !pendiente_de_integrar(obj, tid) {
+    let evento = if concesion.is_some() || nuevo_tope.is_some() { "intento_concedido_usuario" }
+        else if reintento { "reintentar_fase" } else { "reejecutar_fase" };
+    let mut detalle = Value::Null;
+    if concesion.is_some() || nuevo_tope.is_some() {
+        detalle = serde_json::json!({
+            "fase": tid, "intento": concesion, "concedido_por": "usuario"
+        });
+        if let Some(tope) = nuevo_tope {
+            detalle["tope_anterior"] = serde_json::json!(o.politica.max_invocaciones);
+            detalle["nuevo_tope"] = serde_json::json!(tope);
+        }
+    }
+    let actualizado = store.cambiar_con_detalle(objetivo_id, evento, detalle, &mut |obj| {
+        if automatico && (obj.pausado || obj.cancelado || obj.vencido || !obj.ejecucion_automatica()) {
+            return Err("Reejecución automática detenida".into());
+        }
+        if obj.cancelado || obj.vencido || obj.politica != o.politica || obj.tareas.get(i) != Some(tarea) {
             return Err("La fase cambió antes de reejecutarla".into());
         }
-        let t = obj.tareas.iter_mut().find(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
+        if let Some(tope) = nuevo_tope {
+            if obj.invocaciones_reservadas != o.invocaciones_reservadas {
+                return Err("El uso del proyecto cambió antes de ampliar el presupuesto".into());
+            }
+            obj.politica.max_invocaciones = Some(tope);
+        } else if !obj.permite_intento(i) {
+            return Err("Presupuesto de invocaciones agotado".into());
+        }
+        let es_plan_automatico = obj.ejecucion_automatica();
+        let t = &mut obj.tareas[i];
         t.entrada.variantes = variantes.clone();
         t.estado = EstadoTarea::Pendiente;
         t.rama_fase = None;
         t.commit_fase = None;
-        t.intento_aprobado = true;
+        t.intento_aprobado = !automatico;
+        if let Some(n) = concesion { t.intento_concedido = Some(n); }
         if !t.entrada.depende_de.is_empty() {
-            t.base_integrada = Some(base.clone());
+            t.base_integrada = if reintento && es_plan_automatico { None } else { Some(base.clone()) };
         }
-        t.motivo = format!("Reejecución autorizada tras conflicto, sobre la base {base}");
+        if reintento {
+            t.checkpoint = None;
+            t.mision = None;
+            t.firma_error = None;
+            t.repetidos = 0;
+            t.diagnostico = None;
+            t.arranque_reserva = None;
+            t.motivo = if nuevo_tope.is_some() { "Presupuesto ampliado por el usuario. En cola para iniciar desde cero." }
+                else if concesion.is_some() { "Intento adicional concedido por el usuario. En cola para iniciar desde cero." }
+                else { "En cola para iniciar desde cero." }.into();
+            obj.desbloquear_plan_automatico();
+        } else {
+            t.motivo = format!("Reejecución tras conflicto, sobre la base {base}");
+        }
         obj.pausado = false;
         obj.fases_verificadas_corrida = 0;
         obj.revision_plan += 1;
         Ok(())
     })?;
 
-    // La rama vieja se borra solo cuando el almacén ya no la referencia.
-    match crate::fases_git::listar_fases(data).into_iter().find(|f| f.rama == rama) {
-        Some(fase) => fase.eliminar_todo(data),
-        None => { let _ = git_seguro(repo, &["branch", "-D", &rama]); }
-    }
-    Ok(actualizado)
+    // La copia anterior se borra solo cuando el almacén ya no la referencia.
+    let avisos = crate::autonomia::limpiar_fase_descartada(data, tarea);
+    if avisos.is_empty() { return Ok(actualizado); }
+    store.cambiar(objetivo_id, "limpieza_fase_incompleta", &mut |o| {
+        o.avisos.extend(avisos.iter().map(|aviso| format!("Fase '{tid}'. {aviso}")));
+        Ok(())
+    })
 }

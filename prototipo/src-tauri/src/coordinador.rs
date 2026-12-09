@@ -117,7 +117,7 @@ mod tests {
         assert_eq!(guardado.tareas[0].variantes[0].manifiesto["authorized_files"], serde_json::json!(["src/lib.rs"]));
         assert_eq!(guardado.tareas[0].variantes[0].manifiesto["assignments"][0]["write_scope"], serde_json::json!(["src/lib.rs"]));
         assert_eq!(p.tareas.len(), 1);
-        assert!(p.tareas[0].revision_manual);
+        assert!(!p.tareas[0].revision_manual);
         assert_eq!(p.politica.max_invocaciones, Some(32));
         assert_eq!(p.tareas[0].variantes.len(), 1);
         assert_eq!(p.tareas[0].variantes[0].manifiesto["authorized_files"], serde_json::json!(["src/lib.rs"]));
@@ -178,7 +178,7 @@ mod propuestas {
         let contexto = || Contexto { proyecto_id: "nasa".into(), repo: c.repo.clone(), base_commit: c.base_commit.clone(), archivos_codigo: vec![], archivos_pruebas: vec![], test_command: String::new() };
         let propuesta = serde_json::json!({"archivos_codigo":["index.html","package.json"],"archivos_pruebas":["tests/nasa.test.ts"],"test_command":"bun test", "fases":[{"id":"nasa","titulo":"NASA","area":"frontend","detalle":"Consulta verificable","archivos":["index.html","package.json","tests/nasa.test.ts"],"depende_de":[]}]});
         let p = compilar(contexto(), &propuesta.to_string()).unwrap();
-        assert!(p.tareas[0].revision_manual);
+        assert!(!p.tareas[0].revision_manual);
         assert_eq!(p.tareas[0].variantes[0].manifiesto["project"]["test_command"], "bun test");
         assert_eq!(p.tareas[0].variantes[0].manifiesto["authorized_files"], serde_json::json!(["index.html", "package.json", "tests/nasa.test.ts"]));
         for comando in ["bun test; id", "cargo run", "bun test --preload ataque.ts"] {

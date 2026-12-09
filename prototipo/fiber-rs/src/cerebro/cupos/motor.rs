@@ -1,5 +1,6 @@
 use super::*;
 use crate::{agents::ConfigAgentes, isolation::{SalidaAislada, SolicitudAislada}};
+use crate::proveedor_real::evento_terminal::{analizar, EstadoTerminal};
 
 fn perfil<'a>(cfg: &'a ConfigAgentes, p: &str) -> &'a Path {
     match p { "codex" => &cfg.codex_home, "claude" => &cfg.claude_config_dir, _ => &cfg.agy_home }
@@ -30,7 +31,13 @@ pub(crate) fn comprobar_mision(cfg: &ConfigAgentes, m: &crate::mission::Manifies
     if !d.config.activa() { return Ok(()); }
     let ahora = super::super::lecciones::ahora(); d.renovar(ahora);
     let mut agentes = vec![m.agente_auditor()];
-    if m.plantilla.is_none() {
+    let fase = crate::fase_silencio::metadato_mision(m)?;
+    let retoma_pruebas = match fase {
+        Some((_, fase)) => Path::new(&fase.ruta).parent().and_then(Path::parent)
+            .map(|data| crate::fase_silencio::checkpoint(data, &fase)).transpose()?.flatten().is_some(),
+        None => false,
+    };
+    if m.plantilla.is_none() && !retoma_pruebas {
         agentes.push(m.agente_supervisor());
         agentes.extend(m.assignments.iter().map(|a| a.agent.as_str()));
     }
@@ -87,12 +94,17 @@ pub(crate) fn ejecutar(
         // No convertir el límite monetario en un fallo que escale a un modelo más caro.
         return Err("CEREBRO_CUPOS_ESPERA: Claude alcanzó el presupuesto estimado de la invocación; revisa las reservas y las reglas de Cupos antes de continuar".into());
     }
-    let cuota = (!invocar_api && (d.config.recordar || modelo.is_some())).then(|| resultado.as_ref().ok().and_then(|s| senales::salida(s, super::super::lecciones::ahora()))).flatten();
-    let fallo = modelo.is_some() && resultado.as_ref().is_ok_and(|s| s.exit_code != 0 && !crate::proveedor_real::es_error_auth_claude(&format!("{}\n{}", s.stdout, s.stderr)));
-    let exito = resultado.as_ref().is_ok_and(|s| s.exit_code == 0);
-    let agotada = cuota.is_some();
-    let espera = d.config.recordar && agotada;
-    if (d.config.recordar && cuota.is_some()) || (modelo.is_some() && cuota.is_none() && (fallo || (exito && paso > 0))) {
+    let terminal = resultado.as_ref().ok().map(|s| analizar(p, s));
+    let exito = terminal.as_ref().is_some_and(EstadoTerminal::es_exito);
+    let fallo = matches!(terminal, Some(EstadoTerminal::Fallo { .. } | EstadoTerminal::Permiso { .. }))
+        && resultado.as_ref().is_ok_and(|s| !crate::proveedor_real::es_error_auth_claude(&format!("{}\n{}", s.stdout, s.stderr)));
+    let cuota = match terminal {
+        Some(EstadoTerminal::Cuota { hasta, .. }) if !invocar_api && d.config.recordar =>
+            Some(Bloqueo { hasta, desde_ms: ahora_ms() }),
+        _ => None,
+    };
+    let espera = cuota.is_some();
+    if espera || (modelo.is_some() && (fallo || (exito && paso > 0))) {
         almacen::cambiar(data, |actual| {
             let c = actual.cuentas.entry(k).or_insert_with(|| Cuenta { proveedor: p.into(), ..Default::default() });
             if let Some(mut nuevo) = cuota.filter(|_| actual.config.recordar) {
@@ -102,7 +114,7 @@ pub(crate) fn ejecutar(
                 }
                 c.bloqueo = Some(nuevo);
             }
-            else if !agotada && actual.config.escalera.get(p) == modelos {
+            else if !espera && actual.config.escalera.get(p) == modelos {
                 if let Some(modelos) = modelos {
                     // Nunca repetir una ejecución que pudo escribir: escalar el próximo turno autorizado.
                     let siguiente = if exito { 0 } else { (paso + 1).min(modelos.len() - 1) };

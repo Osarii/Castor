@@ -38,7 +38,12 @@
     {/each}
   </div>
 {/if}
-{#if extra?.test_output}<DetalleTecnico texto={extra.test_output} />{/if}
+{#if extra?.failed_test_output}
+  <DetalleTecnico texto={extra.failed_test_output} etiqueta="Ver último fallo de pruebas" />
+{/if}
+{#if extra?.test_output}
+  <DetalleTecnico texto={extra.test_output} etiqueta="Ver salida de pruebas" />
+{/if}
 
 <style>
   .comparacion { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 8px; }

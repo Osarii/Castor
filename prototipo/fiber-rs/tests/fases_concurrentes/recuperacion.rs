@@ -10,9 +10,10 @@ use uuid::Uuid;
 use super::ayuda::*;
 
 #[test]
-fn bloqueo_de_presupuesto_serial_y_concurrente_admite_revision_y_aprobacion() {
+fn presupuesto_agotado_deja_la_fase_fallida_y_el_usuario_puede_ampliarlo() {
     use fiber_rs::autonomia::{comando, paso_objetivo};
     use fiber_rs::misiones_activas::MisionesActivas;
+    use fiber_rs::objetivos::{UsoIntento, UsoObservado};
     use serde_json::json;
 
     for limite in [1, 2] {
@@ -21,31 +22,35 @@ fn bloqueo_de_presupuesto_serial_y_concurrente_admite_revision_y_aprobacion() {
         let ejecutor = EjecutorFases::con_pausa(0);
         let mut store = e.store();
         store.cambiar(&id, "agotar", &mut |o| {
-            o.invocaciones_reservadas = 89;
+            o.invocaciones_reservadas = 90;
+            o.tareas[0].uso_intentos.push(UsoIntento {
+                mision: Uuid::new_v4().to_string(), agente: "codex".into(), reservadas: 90,
+                reservadas_por_proveedor: Default::default(),
+                uso_observado: Some(UsoObservado {
+                    invocaciones_por_proveedor: [("codex".into(), 90)].into(), duracion_ms: None,
+                }),
+            });
             Ok(())
         }).unwrap();
-        assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+        let misiones = MisionesActivas::nueva(2);
+        let costo = store.obtener(&id).unwrap().costo_intento(0);
+        assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &misiones, &id).unwrap());
+        let agotado = store.obtener(&id).unwrap();
+        assert!(!agotado.pausado);
+        assert_eq!(agotado.tareas[0].estado, EstadoTarea::Fallida);
+        assert!(agotado.tareas[0].motivo.contains("Reintentar fase"));
+
         let datos = json!({"id": id, "tarea": "a", "confirmado": true});
-        let bloqueada = e.tarea_de(&id, "a");
-        assert_eq!(bloqueada.estado, EstadoTarea::EsperandoAprobacion);
-        assert!(bloqueada.motivo.starts_with("BLOQUEO:"));
-        assert!(comando(&e.data, ejecutor.clone(), "aprobar_tarea", datos.clone()).unwrap_err().contains("bloqueada"));
-        assert!(comando(&e.data, ejecutor.clone(), "revisar_recuperacion", datos.clone()).is_err());
-        assert_eq!(e.tarea_de(&id, "a"), bloqueada);
-        store.cambiar(&id, "corregir_presupuesto", &mut |o| {
-            o.politica.max_invocaciones = Some(100);
-            Ok(())
-        }).unwrap();
-        comando(&e.data, ejecutor.clone(), "revisar_recuperacion", datos.clone()).unwrap();
-        let revisada = e.tarea_de(&id, "a");
-        assert_eq!(revisada.estado, EstadoTarea::EsperandoAprobacion);
-        assert!(!revisada.intento_aprobado);
-        assert_eq!(revisada.intentos, bloqueada.intentos);
-        assert_eq!(store.obtener(&id).unwrap().invocaciones_reservadas, 89);
-        comando(&e.data, ejecutor.clone(), "aprobar_tarea", datos).unwrap();
-        assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Pendiente);
-        assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
+        comando(&e.data, ejecutor.clone(), "reintentar_fase", datos).unwrap();
+        assert_eq!(store.obtener(&id).unwrap().politica.max_invocaciones, Some(90 + costo));
+        let eventos = store.eventos(&id).unwrap();
+        let concesion = eventos.as_array().unwrap().last().unwrap();
+        assert_eq!(concesion["tipo"], "intento_concedido_usuario");
+        assert_eq!(concesion["documento"]["detalle"]["concedido_por"], "usuario");
+        assert_eq!(concesion["documento"]["detalle"]["nuevo_tope"], 90 + costo);
+        assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &misiones, &id).unwrap());
         assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Verificada);
+        assert_eq!(store.obtener(&id).unwrap().invocaciones_reservadas, 91);
     }
 }
 

@@ -98,9 +98,11 @@ pub fn comando(
                         "estado": t.estado,
                         "intentos": t.intentos,
                         "intentos_agente": t.intentos_agente,
+                        "intento_concedido": t.intento_concedido,
+                        "variante": t.variante,
                         "intentos_totales": o.politica.intentos_totales,
                         "depende_de": t.entrada.depende_de,
-                        "revision_manual": t.entrada.revision_manual,
+                        "revision_manual": t.entrada.revision_manual && !o.ejecucion_automatica(),
                         "archivos_aceptacion": t.entrada.archivos_aceptacion,
                         "prueba_aceptacion": t.entrada.prueba_aceptacion,
                         "agentes": t.entrada.variantes.iter().map(|v| &v.agente).collect::<Vec<_>>(),
@@ -117,6 +119,8 @@ pub fn comando(
                         "cuenta": t.cuenta,
                         "variantes": t.entrada.variantes,
                         "rama_fase": t.rama_fase, "commit_fase": t.commit_fase, "integrada_en": t.integrada_en,
+                        "rama_integracion": t.rama_integracion,
+                        "espera_cuota": t.espera_cuota,
                     })
                 })
                 .collect();
@@ -450,6 +454,7 @@ pub fn comando(
 }
 
 mod mutaciones;
+pub(crate) use mutaciones::limpiar_fase_descartada;
 
 #[cfg(test)]
 #[path = "autonomia/pruebas_aprobacion.rs"]

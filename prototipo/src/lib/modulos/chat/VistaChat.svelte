@@ -1,6 +1,6 @@
 <script lang="ts">
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { irPestana, nav } = usarNavegacion();
+  const { nav } = usarNavegacion();
 
   // Vista principal del chat de orquestación por proyecto.
   import { interfaz } from '$lib/shell/escritorio.svelte';
@@ -8,7 +8,7 @@
   import { asegurarBorrador } from '$lib/estado/chats.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import ContextoChat from './ContextoChat.svelte';
-  import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, chats, guardarContextoLocal, obtenerContextoLocal, proyectos } from '$lib/estado';
+  import { actualizarMensajeChat, agregarMensajeChat, asegurarConversacion, cargarTareas, chats, guardarContextoLocal, obtenerContextoLocal, proyectos } from '$lib/estado';
   import {
     esMensajeControl,
     esRespuestaConPlan,
@@ -192,23 +192,25 @@
 
   async function manejarConfirmarAccion(mensajeId: string, objetivoId: string, intencion: 'cancelar' | 'continuar') {
     if (!proyecto) return;
-    if (intencion === 'continuar') { irPestana('fases'); return; }
     const proyectoId = proyecto.id;
     try {
-      await servicioObjetivos.cancelar(objetivoId);
+      if (intencion === 'continuar') {
+        await servicioObjetivos.continuar(objetivoId, true);
+        await cargarTareas(true);
+      } else await servicioObjetivos.cancelar(objetivoId);
       actualizarMensajeChat(proyectoId, mensajeId, {
         accionPendiente: { intencion, objetivoId, estado: 'confirmada' },
       });
       agregarMensajeChat(proyectoId, {
         rol: 'sistema',
         objetivoId,
-        texto: `Objetivo ${objetivoId.slice(0, 8)} cancelado en el orquestador.`,
+        texto: intencion === 'continuar' ? 'Proyecto reanudado.' : 'Objetivo cancelado.',
       });
     } catch (err) {
       agregarMensajeChat(proyectoId, {
         rol: 'sistema',
         objetivoId,
-        texto: `No se pudo cancelar el objetivo: ${err instanceof Error ? err.message : String(err)}`,
+        texto: `No se pudo ${intencion === 'continuar' ? 'reanudar' : 'cancelar'} el objetivo. ${err instanceof Error ? err.message : String(err)}`,
       });
     }
   }

@@ -24,7 +24,7 @@
   import { cargarSeccion } from './cargadoresSecciones';
   import { esVistaAsistente, grupoDe, gruposNavegacion, pestanaDeAjustes, seccionDeHoy, type VistaNavegacion } from './navegacionModelo';
   import { preferenciasNavegacion } from './preferenciasNavegacion.svelte';
-  import { agentesVisibles, aliasAgente, anchoInspector, comandoTeclado, comandosEscritorio, estadoAgente, modeloDeFase, motivosAgentes, proyectoVisible, type AgenteActivo } from './armazonModelo';
+  import { actividadDeFases, agentesVisibles, agruparActividad, aliasAgente, anchoInspector, comandoTeclado, comandosEscritorio, estadoAgente, modeloDeFase, motivosAgentes, proyectoVisible } from './armazonModelo';
   import { buscarEnVista, enEscritorio, esMac, guardarLocal, informar, interfaz, leerLocal, type DestinoPrincipal } from './escritorio.svelte';
   import { accionesMenuFase, menuEntidad } from './menuEntidad';
   import { iniciarRecorrido } from './estadoRecorrido.svelte';
@@ -55,12 +55,8 @@
   const misiones = $derived([...new Set(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ? [f.mision] : [])))].sort().join('\n'));
   const agentes = observarAgentes(() => misiones ? misiones.split('\n') : []);
   setContext('quimera:corridas', agentes);
-  const actividadFases = $derived(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ?
-    [...(agentes.porMision.get(f.mision)?.values() ?? [])].map<AgenteActivo>(a => ({
-      nombre: a.nombre, proyecto: t.proyecto.nombre,
-      modelo: modeloDeFase(f, a),
-    })) : [])));
   const tareasVigentes = $derived(tareasUI.cargado && !tareasUI.error);
+  const actividadFases = $derived(tareasVigentes ? actividadDeFases(tareas, agentes.porMision) : []);
   const actividadVigente = $derived(tareasVigentes && !agentes.cargando && !agentes.sinActualizar);
   const requierenAtencion = $derived(motivosAgentes(tareas));
   const actividadAnalisis = $derived(proyectos.lista.flatMap(p => {
@@ -69,14 +65,11 @@
     const nombre = datos.registro?.find(a => aliasAgente(a.id) === aliasAgente(analisis.agente))?.nombre ?? analisis.agente;
     return [{ nombre, proyecto: p.nombre }];
   }));
-  const actividad = $derived(actividadConAnalisis(actividadFases, actividadAnalisis));
-  const registro = $derived((datos.registro ?? []).filter(a => a.instalado || a.api).map(a => {
-    const analizando = actividadAnalisis.find(activo => aliasAgente(activo.nombre) === aliasAgente(a.id));
-    return { id: a.id, nombre: a.nombre, ...(analizando
-      ? { estado: 'Trabajando', proyecto: analizando.proyecto, modelo: null, motivo: undefined }
-      : estadoAgente(a, actividad, requierenAtencion, tareasVigentes, datos.llaves,
-        datos.cuotaAgotada(aliasAgente(a.id)), actividadVigente)) };
-  }));
+  const actividad = $derived(agruparActividad(actividadConAnalisis(actividadFases, actividadAnalisis)));
+  const registro = $derived((datos.registro ?? []).filter(a => a.instalado || a.api || actividad.has(aliasAgente(a.id))).map(a => ({
+    id: a.id, nombre: a.nombre, ...estadoAgente(a, actividad, requierenAtencion, tareasVigentes, datos.llaves,
+      datos.cuotaAgotada(aliasAgente(a.id)), actividadVigente),
+  })));
   const visibles = $derived(agentesVisibles(registro));
   const agentesFuentes = $derived(registro.filter(a => a.estado === 'En reposo' || visibles.includes(a)));
   const agente = $derived(nav.seccion === 'agentes' && registro.find(a => a.id === interfaz.agente) || undefined);
@@ -105,7 +98,9 @@
   const repositorio = $derived(proyecto?.repo || (proyecto ? chats.contextos[proyecto.id]?.repo : undefined));
   let rutasFase = $state<{ clave: string; ruta: string | null }>();
   let ramaRepo = $state<{ repo: string; rama: string }>();
-  const ramaFase = $derived(fase?.rama_fase || null);
+  const ramaFase = $derived(fase?.rama_fase
+    ?? fase?.checkpoint?.base_rama?.match(/^refs\/heads\/(castor\/fase\/.+)$/)?.[1]
+    ?? (fase?.estado === 'en_curso' && fase.mision ? `castor/fase/${fase.mision}` : null));
   const claveRuta = $derived(JSON.stringify([repositorio, ramaFase]));
   const worktree = $derived(rutasFase?.clave === claveRuta ? rutasFase.ruta : undefined);
   const ruta = $derived(worktree || repositorio);
@@ -123,7 +118,7 @@
   });
 
   $effect(() => {
-    if (!interfaz.inspector || !enEscritorio || !repositorio) return;
+    if (!interfaz.inspector || !enEscritorio || !repositorio || (faseSeleccionada && !ramaFase)) return;
     const repo = repositorio;
     const clave = claveRuta;
     let vigente = true;
@@ -158,7 +153,9 @@
           : p.estadoTexto || 'Sin dato' }];
       }),
     ] },
-    { titulo: 'Agentes', destino: 'agentes', filas: agentesFuentes.map(a => ({ id: `agente:${a.id}`, nombre: a.nombre, detalle: a.estado, error: a.motivo, trabajando: a.estado === 'Trabajando' })) },
+    { titulo: 'Agentes', destino: 'agentes', filas: agentesFuentes.map(a => ({
+      id: `agente:${a.id}`, nombre: a.nombre, detalle: a.estado, subdetalle: a.subtitulo, error: a.motivo, trabajando: a.estado === 'Trabajando',
+    })) },
     { titulo: 'Capacidades', plegable: true, filas: [
       { id: 'skills', nombre: 'Skills', icono: 'herramienta' as const }, { id: 'automatizaciones', nombre: 'Automatizaciones', icono: 'reloj' as const },
     ] },
@@ -373,9 +370,11 @@
   const consumo = $derived(datos.consumo ?? 'Sin dato');
   $effect(() => {
     if (!enEscritorio || !esMac) return;
-    const cantidad = actividadVigente ? actividad.length : null;
+    const cantidad = actividadVigente ? actividad.size : null;
     const filas = pendientes.map(t => ({ id: t.id, nombre: t.titulo, proyecto: t.proyecto.nombre }));
-    const activos = actividadVigente ? actividad : null;
+    const activos = actividadVigente ? [...actividad.values()].map(grupo => ({
+      nombre: grupo[0].nombre, proyecto: [...new Set(grupo.map(a => a.proyecto))].join(' · '),
+    })) : null;
     void invoke('escritorio_tray', { pendientes: tareasUI.cargado && !tareasUI.error ? filas.length : null, agentes: cantidad,
       resumen: { filas, activos, consumo, disponible: tareasUI.cargado && !tareasUI.error } }).catch(informar);
   });
@@ -486,7 +485,7 @@
           {:else if mostrarHoy}
             <SuperficieSeccion visible animar={() => false}>
               <LimiteVista mensaje="No se pudo abrir Hoy.">
-                <Hoy {tareas} bitacora={cierres} {agentes} actividad={actividadVigente ? actividad.length : undefined}
+                <Hoy {tareas} bitacora={cierres} {agentes} actividad={actividadVigente ? actividad.size : undefined}
                   atencion={visibles.filter(a => a.estado === 'Requiere atención').length} consumo={datos.consumo} cuota={datos.menorCuota} ahora={datos.ahora} />
               </LimiteVista>
             </SuperficieSeccion>
@@ -526,13 +525,14 @@
                 subtitulo={faseSeleccionada ? proyecto?.nombre : proyecto?.subtitulo}
                 propiedades={proyecto ? [
                   ['Estado', faseSeleccionada ? etiquetaEstadoTarea(faseSeleccionada.estado) : proyecto.estadoTexto],
-                  ['Rama', fase?.rama_fase ?? gitProyecto[proyecto.id]?.rama ?? ramaProyecto ?? importacion?.rama],
+                  ['Rama', faseSeleccionada ? faseSeleccionada.rama_fase ?? (worktree ? ramaFase : null) ?? faseSeleccionada.rama_integracion
+                    : gitProyecto[proyecto.id]?.rama ?? ramaProyecto ?? importacion?.rama],
                   ...(importacion ? [
                     ['Origen', importacion.origen.tipo === 'github' ? 'GitHub' : importacion.origen.valor],
                     ['Rama de trabajo', importacion.rama], ['Importación', estadoImportacion[importacion.estado]],
                     ...(importacion.url ? [['URL de GitHub', importacion.url]] : []),
                   ] as [string, string][] : []),
-                  ['Repositorio', repositorio], ['Worktree', worktree], ['Base', proyecto.base_commit], ['Modelo', modelo],
+                  ['Repositorio', repositorio], ['Worktree', faseSeleccionada && !ramaFase ? undefined : worktree], ['Base', proyecto.base_commit], ['Modelo', modelo],
                   ['Fase', fase ? `${fases.indexOf(fase) + 1} de ${fases.length}` : undefined],
                   ...(faseSeleccionada ? [
                     ['Objetivo', faseSeleccionada.objetivo_agente || faseSeleccionada.criterio],
@@ -579,9 +579,9 @@
     </button>
     <button class="estado-agentes" data-recorrido="trabajando" onclick={() => seleccionar('agentes')}
       oncontextmenu={e => contextoEstado(e, 'Ver agentes', () => seleccionar('agentes'))}
-      title={actividadVigente ? textoAgentes(actividad.length) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.length) : 'Ver agentes'}>
+      title={actividadVigente ? textoAgentes(actividad.size) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.size) : 'Ver agentes'}>
       <Icono nombre="agente" tamano={14} /><span class="etiqueta-estado" aria-hidden="true">
-        {#if actividadVigente}<span use:contar={{ valor: actividad.length, entrada: false, cambios: true }}></span> {actividad.length === 1 ? 'agente trabajando' : 'agentes trabajando'}
+        {#if actividadVigente}<span use:contar={{ valor: actividad.size, entrada: false, cambios: true }}></span> {actividad.size === 1 ? 'agente trabajando' : 'agentes trabajando'}
         {:else}Actividad sin dato{/if}
       </span>
     </button>

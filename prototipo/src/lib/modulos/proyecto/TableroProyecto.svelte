@@ -160,8 +160,6 @@
     return { destroy: () => fila.removeEventListener('keydown', cerrar) };
   }
   async function continuar(id: string) {
-    const objetivo = tareasUI.objetivos.find(o => o.id === id);
-    if (objetivo?.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
     continuando = id; error = '';
     try {
       await servicioObjetivos.continuar(id, true);
@@ -171,10 +169,14 @@
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { continuando = ''; }
   }
-  async function recuperar(id: string, faseId: string) {
-    if (!window.confirm('Se volverán a comprobar el checkpoint, HEAD y la auditoría de esta entrega sin iniciar agentes. ¿Recuperar última entrega?')) return;
+  async function recuperar(id: string, faseId: string, reanudar: boolean) {
+    if (!reanudar && !window.confirm('Se volverán a comprobar el checkpoint, HEAD y la auditoría de esta entrega sin iniciar agentes. ¿Recuperar última entrega?')) return;
     recuperando = `${id}:${faseId}`; error = '';
-    try { await servicioObjetivos.recuperarUltima(id, faseId); await cargarTareas(true); }
+    try {
+      if (reanudar) await servicioObjetivos.reanudarFase(id, faseId);
+      else await servicioObjetivos.recuperarUltima(id, faseId);
+      await cargarTareas(true);
+    }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { recuperando = ''; }
   }
@@ -214,7 +216,7 @@
   {/if}
   <div class="columnas">
     <section class="tareas" aria-label="Tareas del proyecto">
-      <PreparacionProyecto {repo} />
+      <PreparacionProyecto {repo} dependenciasLegadas={false} />
       {#if error}<EstadoVacio tipo="error" titulo="No se pudo completar la acción"><details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details></EstadoVacio>{/if}
       {#if tareas.length}
         <h3 class="etiqueta">Tareas</h3>
@@ -262,9 +264,9 @@
                   <details class="acciones-tarea" use:plegable={{ popover: true }}>
                     <summary class="control-vista icono-vista" title="Acciones de la tarea" aria-label={`Acciones de ${t.titulo}`}><Icono nombre="ordenar" /></summary>
                     <div class="acciones-disponibles">
-                      {#if puedeSeguir}<button class="b" disabled={!!continuando} title="Inicia agentes y gasta cuota" onclick={() => void continuar(t.id)}><Icono nombre="play" />{continuando === t.id ? 'Continuando…' : 'Continuar'}</button>{/if}
+                      {#if puedeSeguir}<button class="b" disabled={!!continuando} title="Inicia agentes y gasta cuota" onclick={() => void continuar(t.id)}><Icono nombre="play" />{continuando === t.id ? 'Reanudando…' : 'Reanudar proyecto'}</button>{/if}
                       {#each recuperables as fase (fase.id)}
-                        <button class="b" aria-label={`${fase.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'} ${fase.criterio || fase.id}`} disabled={!!recuperando} onclick={() => void recuperar(t.id, fase.id)}>
+                        <button class="b" aria-label={`${fase.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'} ${fase.criterio || fase.id}`} disabled={!!recuperando} onclick={() => void recuperar(t.id, fase.id, fase.estado === 'fallida')}>
                           <Icono nombre="play" />{recuperando === `${t.id}:${fase.id}` ? 'Recuperando…' : fase.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'}
                         </button>
                       {/each}

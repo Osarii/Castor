@@ -30,13 +30,60 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             Ok(())
         })?,
         "continuar" => store.cambiar(id, "continuar", &mut |o| {
-            if o.cancelado || o.vencio(ahora_secs) {
+            if o.cancelado || o.vencido || o.vencio(ahora_secs) {
                 return Err("No se puede continuar un objetivo cancelado o vencido".into());
             }
             if datos["plan_aprobado"] == true {
                 if datos["confirmado"] != true { return Err("Confirma el inicio del plan.".into()); }
                 o.autorizar_plan_inicial()?;
             }
+            crate::objetivo_reinicio::migrar_fallos_pruebas(o);
+            crate::objetivo_presupuesto::recalcular(o, data);
+            o.desbloquear_plan_automatico();
+            o.pausado = false;
+            o.fases_verificadas_corrida = 0;
+            Ok(())
+        })?,
+        "reanudar_fase" => store.cambiar(id, "reanudar_fase", &mut |o| {
+            if datos["confirmado"] != true { return Err("Confirma la reanudación de la fase".into()); }
+            if o.cancelado || o.vencido || o.vencio(ahora_secs) {
+                return Err("Objetivo cancelado o vencido".into());
+            }
+            let tid = datos["tarea"].as_str().ok_or("Falta tarea")?;
+            let i = o.tareas.iter().position(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
+            let t = &o.tareas[i];
+            let recuperable = matches!(t.estado, EstadoTarea::Fallida | EstadoTarea::Parcial | EstadoTarea::FallidaAuditoria)
+                && !t.motivo.starts_with("BLOQUEO:")
+                || t.estado == EstadoTarea::EsperandoAprobacion
+                    && (t.motivo.starts_with("CEREBRO_CUPOS_ESPERA:")
+                        || t.motivo.starts_with("BLOQUEO: presupuesto de invocaciones agotado")
+                        || t.motivo.starts_with("Corrida interrumpida")
+                        || t.motivo.starts_with("Misión cancelada por el operador")
+                        || t.motivo.starts_with("SILENCIO:")
+                        || (t.checkpoint.is_some() && !t.motivo.starts_with("BLOQUEO:")));
+            if !(recuperable || t.checkpoint.is_some() && crate::fases_integracion::admite_reintento(o, t))
+                || crate::cerebro::preguntas::esperando(t) {
+                return Err("Esta fase requiere revisar la causa antes de reanudar".into());
+            }
+            let extra_pendiente = t.intento_concedido.is_some_and(|n| n > t.intentos);
+            if (!extra_pendiente && (t.intentos >= o.politica.intentos_totales || t.intento_concedido == Some(t.intentos)))
+                || !o.permite_intento(i) {
+                return Err("Se alcanzó el límite de intentos o de invocaciones de la fase".into());
+            }
+            let automatica = o.ejecucion_automatica();
+            let t = &mut o.tareas[i];
+            if !extra_pendiente && t.intentos_agente >= o.politica.intentos_por_agente {
+                if t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len() {
+                    return Err("No quedan intentos de agentes autorizados para esta fase".into());
+                }
+                t.variante += 1;
+                t.intentos_agente = 0;
+            }
+            t.estado = EstadoTarea::Pendiente;
+            t.intento_aprobado = !automatica;
+            t.motivo = if t.checkpoint.is_some() { "En cola para reanudar desde el punto de control" }
+                else { "En cola para reanudar la fase" }.into();
+            o.desbloquear_plan_automatico();
             o.pausado = false;
             o.fases_verificadas_corrida = 0;
             Ok(())
@@ -196,7 +243,8 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
         }
         "descartar_tarea" => {
             let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
-            store.cambiar(id, "descartar_tarea", &mut |o| {
+            let mut anterior = None;
+            let descartado = store.cambiar(id, "descartar_tarea", &mut |o| {
                 let t = o
                     .tareas
                     .iter_mut()
@@ -204,13 +252,25 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                     .ok_or_else(|| format!("Tarea '{tid}' desconocida"))?;
 
                 if !matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion | EstadoTarea::Fallida | EstadoTarea::Parcial) {
-                    return Err("Solo se puede descartar una tarea pendiente, esperando aprobación o fallida".into());
+                    return Err("Solo se puede descartar una tarea pendiente, esperando aprobación, fallida o parcial".into());
                 }
+                anterior = Some(t.clone());
                 t.intento_aprobado = false;
                 t.estado = EstadoTarea::Descartada;
+                t.checkpoint = None;
+                t.rama_fase = None;
                 t.motivo = "Tarea descartada por el operador. Se conserva su historial y evidencia previa.".into();
                 Ok(())
-            })?
+            })?;
+            let avisos = anterior.as_ref().map_or_else(Vec::new, |t| limpiar_fase_descartada(data, t));
+            if avisos.is_empty() {
+                descartado
+            } else {
+                store.cambiar(id, "limpieza_fase_incompleta", &mut |o| {
+                    o.avisos.extend(avisos.iter().map(|aviso| format!("Fase '{tid}' descartada. {aviso}")));
+                    Ok(())
+                })?
+            }
         }
         "revisar_recuperacion" => {
             let tid = datos.get("tarea").and_then(Value::as_str).ok_or("Falta parámetro 'tarea'")?;
@@ -251,6 +311,9 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             store.cambiar(id, "confirmar_integracion", &mut |o| {
                 if o.cancelado || o.vencio(ahora_secs) {
                     return Err("Objetivo cancelado o vencido".into());
+                }
+                if o.ejecucion_automatica() {
+                    return Err("Quimera registra automáticamente la base Git de este plan".into());
                 }
                 let i = o
                     .tareas
@@ -503,3 +566,77 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
 
     serde_json::to_value(&modificado).map_err(|e| format!("Error serializando resultado: {e}"))
 }
+
+pub(crate) fn limpiar_fase_descartada(data: &Path, tarea: &Tarea) -> Vec<String> {
+    let checkpoint = tarea.checkpoint.as_ref();
+    let rama = tarea.rama_fase.as_deref().and_then(|r| r.strip_prefix("castor/fase/"));
+    let intentos: std::collections::BTreeSet<_> = tarea.historial_misiones.iter().map(String::as_str)
+        .chain(tarea.mision.as_deref())
+        .chain(checkpoint.map(|c| c.run_id.as_str()))
+        .chain(rama)
+        .collect();
+    let repo = tarea.entrada.variantes.get(tarea.variante)
+        .and_then(|v| v.manifiesto.pointer("/project/repo")).and_then(Value::as_str).map(Path::new);
+    intentos.into_iter().filter(|run| Uuid::parse_str(run).is_ok()).filter_map(|run| {
+        let rama_fase = crate::fases_git::nombre_rama(run);
+        let referencia = format!("refs/heads/{rama_fase}");
+        let fase_conocida = rama == Some(run)
+            || checkpoint.is_some_and(|c| c.run_id == run && c.base_rama.as_deref() == Some(referencia.as_str()));
+        limpiar_intento_descartado(data, repo, run, &rama_fase, &referencia, fase_conocida)
+            .err().map(|e| format!("Limpieza incompleta del intento {run}. {e}"))
+    }).collect()
+}
+
+fn limpiar_intento_descartado(data: &Path, repo: Option<&Path>, run: &str, rama: &str, referencia: &str, fase_conocida: bool) -> Result<(), String> {
+    use crate::{fases_git::FaseWorktree, safe_git::git_seguro};
+    use std::{fs, io::ErrorKind};
+
+    let meta = crate::scope_audit::ruta_segura(data, &format!("fases-meta/{run}.json"))?;
+    let fase: Option<FaseWorktree> = match fs::read(&meta) {
+        Ok(bytes) => Some(serde_json::from_slice(&bytes).map_err(|e| format!("Metadato de fase inválido: {e}"))?),
+        Err(e) if e.kind() == ErrorKind::NotFound && !fase_conocida => return Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("No se pudo leer el metadato de fase: {e}")),
+    };
+    let repo = repo.ok_or("Falta el repositorio de la fase")?.canonicalize()
+        .map_err(|e| format!("No se pudo abrir el repositorio de la fase: {e}"))?;
+    let ruta = crate::scope_audit::ruta_segura(data, &format!("fases-worktrees/{run}"))?;
+    if fase.as_ref().is_some_and(|f| f.run_id != run || f.ruta() != ruta || f.rama != rama
+        || Path::new(&f.repo).canonicalize().ok().as_ref() != Some(&repo)) {
+        return Err("El metadato no coincide con el repositorio, worktree y rama del intento".into());
+    }
+    let ruta = data.canonicalize().map_err(|e| e.to_string())?.join("fases-worktrees").join(run);
+    let ruta_txt = ruta.to_str().ok_or("La ruta del worktree no es UTF-8")?;
+    if repo.starts_with(&ruta) || git_seguro(&repo, &["rev-parse", "--show-toplevel"])? != repo.to_string_lossy() {
+        return Err("El repositorio de la fase no coincide con la raíz Git esperada".into());
+    }
+    let lista = git_seguro(&repo, &["worktree", "list", "--porcelain", "-z"])?;
+    let registro = lista.split("\0\0").enumerate()
+        .find(|(_, entrada)| entrada.split('\0').next().and_then(|campo| campo.strip_prefix("worktree ")) == Some(ruta_txt));
+    match registro {
+        Some((i, entrada)) if i > 0 && entrada.split('\0').any(|campo| campo.strip_prefix("branch ") == Some(referencia)) => {
+            git_seguro(&repo, &["worktree", "remove", "--force", "--", ruta_txt])
+                .map_err(|e| format!("No se pudo borrar el worktree de la fase: {e}"))?;
+        }
+        None if !ruta.exists() => {}
+        _ => return Err("La ruta no corresponde a un worktree registrado en la rama de la fase".into()),
+    }
+    let refs = git_seguro(&repo, &["for-each-ref", "--format=%(refname)", referencia])?;
+    let borrar_rama = if refs.lines().any(|r| r == referencia) {
+        git_seguro(&repo, &["branch", "-D", "--", rama]).map(|_| ())
+            .map_err(|e| format!("No se pudo borrar la rama '{rama}': {e}"))
+    } else {
+        Ok(())
+    };
+    let borrar_meta = if fase.is_some() {
+        fs::remove_file(meta).map_err(|e| format!("No se pudo borrar el metadato del checkpoint: {e}"))
+    } else {
+        Ok(())
+    };
+    let errores: Vec<_> = borrar_rama.err().into_iter().chain(borrar_meta.err()).collect();
+    if errores.is_empty() { Ok(()) } else { Err(errores.join(". ")) }
+}
+
+#[cfg(test)]
+#[path = "mutaciones_tests.rs"]
+mod tests;

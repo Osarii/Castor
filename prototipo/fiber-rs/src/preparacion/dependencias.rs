@@ -1,9 +1,9 @@
 use super::*;
 use crate::evidencia_fase::{script_dev, usa_dependencias};
 
-const COMANDO: &str = "bun install --frozen-lockfile --ignore-scripts";
+pub(super) const COMANDO: &str = "bun install --frozen-lockfile --ignore-scripts";
 
-fn plan(repo: &Path, commit: &str) -> Result<Option<Plan>, String> {
+pub(super) fn plan(repo: &Path, commit: &str, automatico: bool) -> Result<Option<Plan>, String> {
     // Lee el árbol aprobado, no archivos locales que puedan diferir del worktree de la fase.
     let arbol = git(repo, &["ls-tree", "-z", commit, "--", "package.json", "bun.lock", "bun.lockb",
         "npm-shrinkwrap.json", "package-lock.json"])?;
@@ -13,18 +13,23 @@ fn plan(repo: &Path, commit: &str) -> Result<Option<Plan>, String> {
         let oid = meta.strip_prefix("100644 blob ").or_else(|| meta.strip_prefix("100755 blob "))?;
         es_sha_git(oid).then_some((nombre, oid))
     }).collect();
-    if archivos.len() < 2 { return Ok(None); }
+    if !automatico && archivos.len() < 2 { return Ok(None); }
     let Some(paquete) = archivos.get("package.json") else { return Ok(None); };
     let bytes = git(repo, &["cat-file", "-s", paquete])?;
     if String::from_utf8_lossy(&bytes).trim().parse::<usize>().unwrap_or(usize::MAX) > 128 * 1024 {
+        if automatico { return Err("package.json supera el tamaño permitido para verificar la instalación.".into()); }
         return Ok(None);
     }
     let Ok(paquete) = serde_json::from_slice(&git(repo, &["cat-file", "blob", paquete])?) else {
+        if automatico { return Err("package.json no es válido.".into()); }
         return Ok(None);
     };
+    if automatico && usa_dependencias(&paquete) && archivos.len() < 2 {
+        return Err("Las dependencias requieren un archivo de bloqueo versionado para instalarlas sin scripts.".into());
+    }
     let tiene_script = script_dev(&paquete).is_some()
         || paquete.pointer("/scripts/test").and_then(|v| v.as_str()).is_some_and(|s| !s.trim().is_empty());
-    Ok((tiene_script && usa_dependencias(&paquete)).then(|| Plan {
+    Ok(((automatico || tiene_script) && usa_dependencias(&paquete)).then(|| Plan {
         preparacion: vec![COMANDO.into()], limpieza: vec![], red: true, timeout_segundos: timeout_por_defecto(),
     }))
 }
@@ -41,7 +46,7 @@ fn aprobado(repo: &Path, commit: &str, data: &Path) -> bool {
 
 pub fn estado_dependencias(repo: &Path, commit: &str, data: &Path) -> Result<Option<Estado>, String> {
     if leer(repo, commit)?.is_some() { return Ok(None); }
-    Ok(plan(repo, commit)?.map(|plan| Estado {
+    Ok(plan(repo, commit, false)?.map(|plan| Estado {
         presente: true, aprobado: aprobado(repo, commit, data), hash: Some(hash(commit)),
         preparacion: plan.preparacion, limpieza: plan.limpieza, red: plan.red,
         timeout_segundos: plan.timeout_segundos, commit: commit.into(),
@@ -61,5 +66,5 @@ pub fn aprobar_dependencias(repo: &Path, commit: &str, data: &Path) -> Result<()
 
 pub(super) fn plan_si_aprobado(repo: &Path, commit: &str, data: Option<&Path>) -> Result<Option<Plan>, String> {
     if !data.is_some_and(|data| aprobado(repo, commit, data)) { return Ok(None); }
-    plan(repo, commit)
+    plan(repo, commit, false)
 }

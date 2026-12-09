@@ -36,7 +36,7 @@ fn registro_vacio_es_identidad_y_no_crea_archivos() {
     assert!(modulos().comprobar(&t).is_empty());
     let mut r = crate::mission_orchestration::ResultadoMisionS0 { status: "VERIFIED".into(), reason: "AUDIT_PASS".into(),
         cycles: 1, provider_invocations: 3, changed_files: vec!["src/app.ts".into()], audit_verdict: Some(crate::mission::VeredictoAuditoria::Pass),
-        error: None, test_output: Some("passed=1".into()) };
+        error: None, test_output: Some("passed=1".into()), failed_test_output: None, pruebas_autorizadas: vec![] };
     let antes = r.clone(); motor::terminar(&t, &mut r); assert_eq!(antes, r);
     assert_eq!(fs::read_dir(&t.copia).unwrap().count(), 0);
     let herramientas = mcp::herramientas();

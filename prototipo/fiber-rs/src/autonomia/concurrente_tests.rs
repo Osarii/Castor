@@ -1,0 +1,153 @@
+use super::*;
+use crate::mission::{AsignacionMision, VeredictoAuditoria};
+use crate::mission_orchestration::{
+    ejecutar_mision_s0, PlanSupervisor, ProveedorMision, RespuestaAuditor,
+    ResultadoPruebasAisladas, SalidaImplementador,
+};
+use crate::objetivos_store::StorePorOperacion;
+use std::fs;
+use std::sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc};
+
+#[derive(Default)]
+struct MotorPrueba {
+    ejecuciones: AtomicUsize,
+    supervisor: AtomicUsize,
+    implementador: AtomicUsize,
+    pruebas: AtomicUsize,
+    auditor: AtomicUsize,
+}
+
+impl EjecutorMision for MotorPrueba {
+    fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        unreachable!("El despacho de fases usa el manifiesto")
+    }
+
+    fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        self.ejecuciones.fetch_add(1, Ordering::SeqCst);
+        let ruta = Path::new(&m.project.repo);
+        assert_eq!(crate::safe_git::git_seguro(ruta, &["branch", "--show-current"])?, crate::fases_git::nombre_rama(run));
+        let res = ejecutar_mision_s0(m, &ProveedorPrueba(self, ruta));
+        let mut ev = evidencia_fallida(run, m, String::new());
+        ev.status = res.status;
+        ev.reason = Some(res.reason);
+        ev.error = res.error;
+        ev.changed_files = res.changed_files;
+        ev.provider_invocations = res.provider_invocations;
+        ev.audit_verdict = res.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
+        ev.extra["test_output"] = json!(res.test_output);
+        Ok(ev)
+    }
+}
+
+struct ProveedorPrueba<'a>(&'a MotorPrueba, &'a Path);
+
+impl ProveedorMision for ProveedorPrueba<'_> {
+    fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+        self.0.supervisor.fetch_add(1, Ordering::SeqCst);
+        Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
+    }
+
+    fn implementar(&self, a: &AsignacionMision, _: &str, _: &str, _: u32) -> Result<SalidaImplementador, String> {
+        self.0.implementador.fetch_add(1, Ordering::SeqCst);
+        fs::write(self.1.join("candidato.txt"), "resultado del implementador").unwrap();
+        Ok(SalidaImplementador { archivos_modificados: a.write_scope.clone(), exit_code: 0 })
+    }
+
+    fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+        assert_eq!(archivos, ["candidato.txt"]);
+        assert_eq!(fs::read_to_string(self.1.join("candidato.txt")).unwrap(), "resultado del implementador");
+        match self.0.pruebas.fetch_add(1, Ordering::SeqCst) {
+            0 => Err("AUDITOR_DIFF_UNAVAILABLE: no se pudo leer la diferencia".into()),
+            _ => Err("TESTS_COMMAND_EMPTY".into()),
+        }
+    }
+
+    fn auditar(&self, archivos: &[String], pruebas: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
+        self.0.auditor.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(archivos, ["candidato.txt"]);
+        assert!(!pruebas.ok);
+        assert_eq!(pruebas.output, "pruebas no ejecutables: TESTS_COMMAND_EMPTY");
+        Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] })
+    }
+}
+
+#[test]
+fn fase_con_limite_uno_conserva_el_candidato_y_continua_desde_pruebas() {
+    let raiz = std::env::temp_dir().join(format!("despacho-fase-{}", Uuid::new_v4()));
+    let (data, repo) = (raiz.join("datos"), raiz.join("repo"));
+    let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+    let original = super::super::despacho::identidad_git_fase(&repo);
+    fs::write(repo.join("del-usuario.txt"), "cambio local").unwrap();
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id": Uuid::new_v4().to_string(), "titulo": "Plan de prueba",
+        "politica": Politica { modo: Modo::AutonomoControlado, concurrencia_maxima_fases: 2, ..Politica::default() },
+        "tareas": [{"id": "candidato", "criterio": "Crear candidato", "revision_manual": true,
+            "variantes": [{"agente":"codex", "manifiesto": {
+                "schema":"orchestor.mission/v1", "objective":"Crear candidato",
+                "project":{"id":"p", "repo":repo, "base_commit":base},
+                "datos_proyecto":{"plan_fase": crate::planificacion_fases::FasePrevista {
+                    id: "candidato".into(), titulo: "Crear candidato".into(), area: "otro".into(),
+                    archivos: vec!["candidato.txt".into()], pruebas: vec!["Comprobar el candidato".into()],
+                    ..Default::default()
+                }},
+                "authorized_files":["candidato.txt"],
+                "assignments":[{"id":"a","agent":"codex","write_scope":["candidato.txt"]}],
+                "budget":{"max_provider_invocations":3,"max_repairs":0}
+            }}]}]
+    })).unwrap();
+    let obj = entrada.construir();
+    let mut store = StorePorOperacion::nuevo(data.clone());
+    store.crear(&obj).unwrap();
+    let ejecutor = Arc::new(MotorPrueba::default());
+    let misiones = MisionesActivas::nueva(1);
+    assert_eq!(limite_efectivo(&obj, &misiones), 1);
+    let reanudar = || crate::autonomia::comando(&data, ejecutor.clone(), "reanudar_fase",
+        json!({"id": obj.id, "tarea": "candidato", "confirmado":true})).unwrap();
+    let paso = |store: &mut StorePorOperacion| super::super::paso_objetivo(store, ejecutor.as_ref(), &data, &misiones, &obj.id).unwrap();
+
+    crate::autonomia::comando(&data, ejecutor.clone(), "continuar",
+        json!({"id":obj.id,"confirmado":true,"plan_aprobado":true})).unwrap();
+    assert!(paso(&mut store));
+    let primero = store.obtener(&obj.id).unwrap().tareas.remove(0);
+    let c = primero.checkpoint.unwrap();
+    assert_eq!(primero.estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(c.base_commit, base);
+    assert_eq!(c.archivos_tocados, ["candidato.txt"]);
+    let worktrees = crate::fases_git::listar_fases(&data);
+    assert_eq!(worktrees.len(), 1);
+    assert_eq!(worktrees[0].run_id, c.run_id);
+    assert!(worktrees[0].ruta().join("candidato.txt").is_file());
+    assert!(!repo.join("candidato.txt").exists());
+    assert_eq!(super::super::despacho::identidad_git_fase(&repo), original);
+
+    reanudar();
+    assert!(paso(&mut store));
+    let segundo = store.obtener(&obj.id).unwrap().tareas.remove(0);
+    assert_eq!(segundo.estado, EstadoTarea::EsperandoAprobacion);
+    assert!(segundo.motivo.contains("pruebas no ejecutables"));
+    assert!(segundo.motivo.contains("Auditoría: PASS"));
+    assert_eq!(ejecutor.supervisor.load(Ordering::SeqCst), 1);
+    assert_eq!(ejecutor.implementador.load(Ordering::SeqCst), 1);
+    assert_eq!(ejecutor.pruebas.load(Ordering::SeqCst), 2);
+    assert_eq!(ejecutor.auditor.load(Ordering::SeqCst), 1);
+    let ruta = crate::objetivo_resultado::ruta_resultado(&data, segundo.mision.as_deref().unwrap()).unwrap();
+    let ev: EvidenciaCorrida = serde_json::from_slice(&fs::read(ruta).unwrap()).unwrap();
+    assert_eq!(ev.audit_verdict.as_deref(), Some("PASS"));
+    assert_ne!(ev.status, "VERIFIED");
+
+    let fase = crate::fases_git::listar_fases(&data).pop().unwrap();
+    assert_ne!(fase.run_id, c.run_id);
+    assert!(!worktrees[0].ruta().exists());
+    fase.quitar_worktree();
+    reanudar();
+    assert!(!paso(&mut store));
+    let sin_copia = store.obtener(&obj.id).unwrap().tareas.remove(0);
+    assert!(sin_copia.motivo.contains("Falta el worktree registrado"), "{}", sin_copia.motivo);
+    assert_eq!(ejecutor.ejecuciones.load(Ordering::SeqCst), 2);
+    assert_eq!(fs::read_to_string(repo.join("del-usuario.txt")).unwrap(), "cambio local");
+    assert_eq!(crate::safe_git::archivos_modificados(&repo).unwrap(), ["del-usuario.txt"]);
+    fase.eliminar_todo(&data);
+    assert!(crate::fases_git::listar_fases(&data).is_empty());
+    assert!(crate::safe_git::git_seguro(&repo, &["branch", "--list", "castor/fase/*"]).unwrap().is_empty());
+    fs::remove_dir_all(raiz).unwrap();
+}

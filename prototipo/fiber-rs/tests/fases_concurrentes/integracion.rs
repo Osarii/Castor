@@ -106,13 +106,32 @@ fn dos_integraciones_simultaneas_se_serializan() {
 }
 
 #[test]
-fn no_se_integra_con_el_repositorio_sucio() {
+fn no_se_integra_con_cambios_en_staging() {
     let e = Entorno::nuevo();
     let id = e.objetivo(2, vec![e.tarea("a", "src/a.rs", &[]), e.tarea("b", "src/b.rs", &[])]);
     ejecutar(&e, &id, 4);
-    std::fs::write(e.repo.join("suelto.txt"), "x").unwrap();
-    assert!(integrar(&e, &id, "a").unwrap_err().contains("cambios sin confirmar"));
+    std::fs::write(e.repo.join("LEEME.md"), "edición en staging\n").unwrap();
+    git_seguro(&e.repo, &["add", "--", "LEEME.md"]).unwrap();
+    std::fs::write(e.repo.join("LEEME.md"), "base\n").unwrap();
+    let error = integrar(&e, &id, "a").unwrap_err();
+    assert!(error.contains("archivos con seguimiento (LEEME.md)"), "{error}");
+    assert_eq!(git_seguro(&e.repo, &["show", ":LEEME.md"]).unwrap(), "edición en staging");
+    assert_eq!(head_sha(&e.repo).unwrap(), e.base);
     assert!(e.tarea_de(&id, "a").rama_fase.is_some());
+}
+
+#[test]
+fn se_informa_el_choque_detectado_por_git_en_un_disco_sin_distincion_de_mayusculas() {
+    let e = Entorno::nuevo();
+    if !e.repo.join("leeme.md").exists() { return; }
+    let id = e.objetivo(2, vec![e.tarea("a", "Aplicacion.py", &[]), e.tarea("b", "otra.py", &[])]);
+    ejecutar(&e, &id, 4);
+    let suelto = e.repo.join("aplicacion.py");
+    std::fs::write(&suelto, "contenido local").unwrap();
+    let error = integrar(&e, &id, "a").unwrap_err();
+    assert!(error.contains("archivos sin seguimiento (Aplicacion.py)"), "{error}");
+    assert_eq!(std::fs::read_to_string(suelto).unwrap(), "contenido local");
+    assert_eq!(head_sha(&e.repo).unwrap(), e.base);
 }
 
 #[test]

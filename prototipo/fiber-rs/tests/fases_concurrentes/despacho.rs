@@ -39,14 +39,18 @@ fn verificar_aisladas(e: &Entorno, id: &str, ids: &[&str], ejecutor: &EjecutorFa
         let run = t.mision.unwrap();
         assert!(!e.data.join("fases-worktrees").join(&run).exists(), "el worktree se quita al terminar");
     }
+    verificar_worktrees(e, ejecutor);
+    assert_eq!(head_sha(&e.repo).unwrap(), e.base);
+    assert!(archivos_modificados(&e.repo).unwrap().is_empty(), "el checkout principal queda intacto");
+}
+
+fn verificar_worktrees(e: &Entorno, ejecutor: &EjecutorFases) {
     let repos = ejecutor.repos.lock().unwrap();
     assert!(repos.iter().all(|r| std::path::Path::new(r) != e.repo), "ninguna fase usa el checkout principal");
     let mut unicos = repos.clone();
     unicos.sort();
     unicos.dedup();
     assert_eq!(unicos.len(), repos.len(), "cada fase usa su propio worktree");
-    assert_eq!(head_sha(&e.repo).unwrap(), e.base);
-    assert!(archivos_modificados(&e.repo).unwrap().is_empty(), "el checkout principal queda intacto");
 }
 
 fn correr(n_tareas: usize, limite: u8, global: usize, cita: usize) -> (Entorno, String, Arc<EjecutorFases>) {
@@ -88,17 +92,18 @@ fn crear_con_permisos_conserva_alcances_y_despacha_dos_fases() {
         datos["permisos_confirmados"] = json!(true);
         fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "crear", datos).unwrap();
         fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "continuar", json!({"id": id})).unwrap();
-        if modo == Some(ModoPermisos::Medio) {
-            for tarea in ["a", "b"] {
-                fiber_rs::autonomia::comando(&e.data, ejecutor.clone(), "aprobar_tarea",
-                    json!({"id": id, "tarea": tarea, "confirmado": true})).unwrap();
-            }
-        }
         let mut store = e.store();
         assert!(fiber_rs::fase_concurrencia::concurrentes(&store.obtener(&id).unwrap(), 0, 1));
         assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap());
         assert_eq!(ejecutor.maximo.load(Ordering::SeqCst), 2);
-        verificar_aisladas(&e, &id, &["a", "b"], &ejecutor);
+        verificar_worktrees(&e, &ejecutor);
+        for tid in ["a", "b"] {
+            let fase = e.tarea_de(&id, tid);
+            assert_eq!(fase.estado, EstadoTarea::Verificada);
+            assert!(fase.integrada_en.is_some() && fase.rama_fase.is_none());
+            assert!(e.repo.join(format!("src/{tid}.rs")).is_file());
+        }
+        assert!(archivos_modificados(&e.repo).unwrap().is_empty());
     }
 }
 

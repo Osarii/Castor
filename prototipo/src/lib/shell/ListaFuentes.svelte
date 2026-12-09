@@ -102,7 +102,7 @@
       {/if}
       {#if !grupo.titulo || !plegados[grupo.titulo]}
         {#each grupo.filas as fila (fila.id)}
-          <button class="fila" class:importada={fila.subdetalle} title={fila.error ?? (fila.subdetalle ? [fila.nombre, fila.subdetalle, fila.detalle].join(' · ') : undefined)} data-fila data-lateral-id={fila.id} data-recorrido={fila.id === 'lista-proyectos' ? 'arbol' : undefined} aria-current={activa === fila.id ? 'page' : undefined}
+          <button class="fila" class:con-subdetalle={fila.subdetalle} title={fila.error ?? (fila.subdetalle ? [fila.nombre, fila.subdetalle, fila.detalle].join(' · ') : undefined)} data-fila data-lateral-id={fila.id} data-recorrido={fila.id === 'lista-proyectos' ? 'arbol' : undefined} aria-current={activa === fila.id ? 'page' : undefined}
             transition:alternarMovimiento={{ ...movimientoAgente, habilitado: () => grupo.destino === 'agentes' }}
             onclick={() => seleccionar(fila.id)} oncontextmenu={e => contexto(e, fila)} use:superficieHover>
             <span class="marca-fila">
@@ -160,7 +160,8 @@
   .fila :global(svg) { flex:none; }
   .marca-fila { display:grid; place-items:center; width:20px; height:20px; flex:none; }
   .grupo { justify-content:space-between; margin:10px 0 2px; height:22px; border-radius:6px; color:var(--txt3); font:600 11px var(--sans); }
-  .fila.importada { height:40px; }
+  .fila.con-subdetalle { height:40px; }
+  .con-subdetalle[data-lateral-id^="agente:"] { height:36px; }
   .identidad { display:grid; flex:1; min-width:0; }
   .subdetalle { color:var(--txt3); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .nombre { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

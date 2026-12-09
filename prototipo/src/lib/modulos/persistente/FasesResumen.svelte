@@ -24,6 +24,8 @@
   import { duracionCorrida, duracionLegible, esConflictoIntegracion, puedeIntegrarFase } from './faseModelo';
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import AccionesFase from './AccionesFase.svelte';
+  import ReintentarFase from './ReintentarFase.svelte';
+  import ReanudarProyecto from './ReanudarProyecto.svelte';
   import type { EjecutarAccionFase, GestionFase, ResultadoAccion } from './accionesFaseModelo';
   import { alcanceTarea } from './alcance';
   import { faseAbiertaInicial, nombreProveedor, resumirFases, textoProgreso } from './resumenFases';
@@ -52,6 +54,11 @@
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
   const paneles = ['Actividad', 'Cambios', 'Consigna', 'Uso', 'Evidencia'] as const;
+  const invocacionesProyecto = $derived(objetivo.tareas.flatMap(t => t.uso_intentos ?? [])
+    .reduce((total, uso) => total + invocacionesObservadas(uso), 0));
+  function invocacionesObservadas(uso: NonNullable<ObjetivoPersistente['tareas'][number]['uso_intentos']>[number]) {
+    return Object.values(uso.uso_observado?.invocaciones_por_proveedor ?? {}).reduce((total, cantidad) => total + cantidad, 0);
+  }
   let panel = $state<(typeof paneles)[number]>('Actividad');
   let pestanaEnfocada = $state<(typeof paneles)[number]>();
   const panelId = $props.id();
@@ -168,7 +175,8 @@
     contenedorPanel?.focus({ preventScroll: true });
   }
 
-  async function revisarIntegracion() {
+  async function revisarIntegracion(fase?: string) {
+    if (fase && fase !== abierta) abrir(fase);
     panel = 'Evidencia';
     errorRevision = false;
     vistaVeredicto = import('../cerebro/Veredicto.svelte').catch(error => {
@@ -261,6 +269,7 @@
   <header class="resumen-fases">
     <h3>Plan de fases</h3>
     <span>{textoProgreso(resumen, objetivo.tareas.length).join(' · ')}</span>
+    <ReanudarProyecto {objetivo} deshabilitado={ocupado || ejecutando} />
   </header>
   <ol class="lista-fases" role="list">
     {#each objetivo.tareas as tarea, i (tarea.id)}
@@ -280,7 +289,7 @@
       {@const pasoVivo = corrida?.paso_vivo}
       {@const estadoTrabajo = trabajoFase(tarea.estado, pasoVivo ? true : trabajando)}
       {@const viendoTraza = abierta === tarea.id && panel === 'Actividad' && !!id}
-      {@const resumenVisible = viendoTraza ? mensajeDeTraza(decision.resumen)
+      {@const resumenVisible = viendoTraza && !decision.reintento.length && !decision.porIntegrar && !tarea.integrada_en && !tarea.espera_cuota ? mensajeDeTraza(decision.resumen)
         || (tarea.motivo && ['fallida', 'fallida_auditoria', 'bloqueada'].includes(tarea.estado) ? falloTrazaLegible(tarea.motivo) : '')
         : decision.resumen}
       <li class="tarjeta-fase {tarea.estado}" class:seleccionada={abierta === tarea.id}
@@ -311,11 +320,14 @@
           {#if estadoTrabajo}<p class="resultado-humano seleccionable" role="status">{estadoTrabajo.resumen}</p>
             {#if gestion}
               <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado || ejecutando}
-                onclick={() => void ejecutar(tarea.id, () => servicioObjetivos.recuperarInterrumpida(objetivo.id), 'Fase recuperada. Ahora espera tu decisión para continuar.')}><EtiquetaRodante>Recuperar fase</EtiquetaRodante></button>
+                onclick={() => { abrir(tarea.id); void ejecutar(tarea.id, () => servicioObjetivos.reanudarFase(objetivo.id, tarea.id), 'Fase en cola para reanudar.'); }}><EtiquetaRodante>Reanudar fase</EtiquetaRodante></button>
             {/if}
           {:else if tarea.estado === 'en_curso' && tarea.mision && !viendoTraza}
             {@render pasoEnVivo(corrida, true)}
           {:else if resumenVisible}<p class="resultado-humano seleccionable" aria-live="polite">{resumenVisible}</p>{/if}
+          {#if decision.reintento.length}
+            <ReintentarFase {objetivo} fase={tarea} botones={decision.reintento} deshabilitado={ocupado || ejecutando} />
+          {/if}
         </header>
         {#if abierta === tarea.id}
           <div class="detalle">
@@ -360,17 +372,17 @@
                 <p>Proveedores registrados: {fase.proveedores} · {fase.cuenta}</p>
                 <p>Escritura: {alcanceTarea(tarea)}</p>
                 {#if tarea.depende_de?.length}<p>Depende de: {tarea.depende_de.map(id => { const indice = objetivo.tareas.findIndex(fase => fase.id === id); return indice >= 0 ? `Fase ${indice + 1}` : 'Fase no disponible'; }).join(', ')}</p>{/if}
-                {#if tarea.revision_manual}<p>Revisión manual activa</p>{/if}
                 {#if tarea.archivos_aceptacion?.length}<p>Aceptación: {tarea.archivos_aceptacion.join(', ')}</p>{/if}
                 {#if tarea.prueba_aceptacion}<p>Prueba de aceptación: <code>{tarea.prueba_aceptacion}</code></p>{/if}
                 {#if tarea.candidato_reversion}
                   <p>Reversión preparada: <code>{tarea.candidato_reversion.commit}</code> · <code>{tarea.candidato_reversion.referencia}</code></p>
                 {/if}
               {:else if panel === 'Uso'}
+                <p>Invocaciones usadas en el proyecto: <strong>{invocacionesProyecto}{objetivo.politica.max_invocaciones != null ? ` de ${objetivo.politica.max_invocaciones}` : ''}</strong></p>
                 <p>Intentos usados: {tarea.intentos_agente} de {objetivo.politica.intentos_por_agente} para este agente · {tarea.intentos} de {objetivo.politica.intentos_totales} en total</p>
                 {#if tarea.uso_intentos?.length}
                   <ul>{#each tarea.uso_intentos as uso (uso.mision)}
-                    <li>{uso.agente} · {uso.reservadas} invocaciones reservadas
+                    <li>{uso.agente} · {uso.uso_observado ? `${invocacionesObservadas(uso)} invocaciones usadas` : `${uso.reservadas} invocaciones reservadas`}
                       {#if uso.uso_observado?.duracion_ms != null} · {duracionLegible(uso.uso_observado.duracion_ms)}{/if}
                     </li>
                   {/each}</ul>

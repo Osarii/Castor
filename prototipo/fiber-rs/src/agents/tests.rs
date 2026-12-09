@@ -1,5 +1,115 @@
 use super::*;
 
+#[test]
+fn retomar_con_comando_invalido_audita_y_espera_aprobacion() {
+    verificar_reanudacion_con_cupos(false);
+}
+
+#[test]
+fn retomar_sin_cuota_del_auditor_espera_y_conserva_el_checkpoint() {
+    verificar_reanudacion_con_cupos(true);
+}
+
+fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
+    use crate::cerebro::cupos;
+    use crate::fases_git::FaseWorktree;
+    use crate::objetivos::{EstadoTarea, NuevoObjetivo};
+    use crate::objetivos_store::{ObjetivosStore, StorePorOperacion};
+    use std::{fs, sync::atomic::{AtomicUsize, Ordering}};
+
+    #[derive(Default)]
+    struct SoloAuditor(AtomicUsize);
+    impl Aislamiento for SoloAuditor {
+        fn nombre(&self) -> &'static str { "prueba-reanudacion" }
+        fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(sol.programa, "fake-codex");
+            let prompt = sol.args.last().unwrap();
+            assert!(prompt.contains("Pruebas no ejecutables:") && prompt.contains("+contenido del candidato"), "{prompt}");
+            Ok(SalidaAislada {
+                exit_code: 0,
+                stdout: json!({"verdict":"PASS", "comparacion_fase":"Diff revisado, pruebas pendientes",
+                    "reviewed_files":["candidato.txt"], "findings":[]}).to_string(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    let cfg = cfg_prueba();
+    let raiz = cfg.home_dir.parent().unwrap().to_path_buf();
+    let data = raiz.join("datos");
+    let base = crate::safe_git::inicializar_repo_desechable(&cfg.worktree).unwrap();
+    let run = Uuid::new_v4().to_string();
+    let fase = FaseWorktree::crear(&data, &cfg.worktree, &run, &base).unwrap();
+    fs::write(fase.ruta().join("candidato.txt"), "contenido del candidato\n").unwrap();
+    let manifiesto: ManifiestoMision = serde_json::from_value(json!({
+        "schema":"orchestor.mission/v1", "objective":"Crear candidato",
+        "project":{"id":"p","repo":cfg.worktree,"base_commit":base,"test_command":"bun test && bun test"},
+        "supervisor":"claude", "auditor":"codex",
+        "assignments":[{"id":"a","agent":"claude","write_scope":["candidato.txt"]}],
+        "authorized_files":["candidato.txt"],
+        "datos_proyecto":{"plan_fase":{"id":"fase","titulo":"Crear candidato","area":"otro",
+            "detalle":"Crear el archivo de la fase","archivos":["candidato.txt"]}}
+    })).unwrap();
+    let motivo = resolver_comando_pruebas_manifiesto(&manifiesto).unwrap_err();
+    let mut m_fase = manifiesto.clone();
+    m_fase.project.repo.clone_from(&fase.ruta);
+    let (meta, _) = crate::fase_silencio::metadato_mision(&m_fase).unwrap().unwrap();
+    let plan = crate::mission_orchestration::PlanSupervisor { instrucciones_por_agente: Default::default() };
+    crate::fase_silencio::guardar(&meta, &fase, &m_fase, 0, &plan).unwrap();
+    let checkpoint = crate::fase_silencio::checkpoint(&data, &fase).unwrap().unwrap();
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id":Uuid::new_v4().to_string(), "titulo":"Prueba de reanudación",
+        "tareas":[{"id":"fase","criterio":"Crear candidato","revision_manual":true,
+            "variantes":[{"agente":"claude","manifiesto":manifiesto}]}]
+    })).unwrap();
+    let mut obj = entrada.construir();
+    obj.tareas[0].estado = EstadoTarea::EsperandoAprobacion;
+    obj.tareas[0].checkpoint = Some(checkpoint.clone());
+    let mut store = StorePorOperacion::nuevo(data.clone());
+    store.crear(&obj).unwrap();
+    let datos_cupos = data.join("cerebro");
+    cupos::comando(&datos_cupos, "cupos_guardar", json!({"config":{"recordar":true,"escalera":{}}})).unwrap();
+    let agotada = json!({"datos":{"primary":{"usedPercent":100}}});
+    cupos::confirmar_lectura(&datos_cupos, "claude", &cfg.claude_config_dir, &agotada).unwrap();
+    if auditor_sin_cuota {
+        cupos::confirmar_lectura(&datos_cupos, "codex", &cfg.codex_home, &agotada).unwrap();
+    }
+    let aislamiento = Arc::new(SoloAuditor::default());
+    let ejecutor = Arc::new(EjecutorAgentes::nuevo(cfg, manifiesto, vec![], false, aislamiento.clone())
+        .con_directorio_actividad(Some(data.clone())));
+    crate::autonomia::comando(&data, ejecutor.clone(), "aprobar_tarea",
+        json!({"id":obj.id,"tarea":"fase","confirmado":true})).unwrap();
+    let misiones = crate::misiones_activas::MisionesActivas::nueva(1);
+    assert!(crate::autonomia::paso_objetivo(&mut store, ejecutor.as_ref(), &data, &misiones, &obj.id).unwrap());
+    let tarea = store.obtener(&obj.id).unwrap().tareas.remove(0);
+    assert_eq!(tarea.estado, EstadoTarea::EsperandoAprobacion, "{}", tarea.motivo);
+    let conservado = tarea.checkpoint.unwrap();
+    assert_eq!(conservado.archivos_tocados, checkpoint.archivos_tocados);
+    assert_eq!(conservado.base_commit, checkpoint.base_commit);
+    let nueva_fase = crate::fases_git::listar_fases(&data).pop().unwrap();
+    assert_eq!(nueva_fase.run_id, conservado.run_id);
+    assert_eq!(fs::read_to_string(nueva_fase.ruta().join("candidato.txt")).unwrap(), "contenido del candidato\n");
+    m_fase.project.repo.clone_from(&nueva_fase.ruta);
+    let (meta, _) = crate::fase_silencio::metadato_mision(&m_fase).unwrap().unwrap();
+    assert!(crate::fase_silencio::cargar(&meta, &nueva_fase, &m_fase).unwrap().is_some());
+    let ruta = crate::objetivo_resultado::ruta_resultado(&data, tarea.mision.as_deref().unwrap()).unwrap();
+    let evidencia: EvidenciaCorrida = serde_json::from_slice(&fs::read(ruta).unwrap()).unwrap();
+    if auditor_sin_cuota {
+        assert!(tarea.motivo.starts_with("CEREBRO_CUPOS_ESPERA: codex sin cuota"), "{}", tarea.motivo);
+        assert_eq!(tarea.intentos, 0);
+        assert_eq!(evidencia.provider_invocations, 0);
+        assert_eq!(aislamiento.0.load(Ordering::SeqCst), 0);
+    } else {
+        assert_eq!(evidencia.reason.as_deref(), Some("TESTS_NOT_EXECUTABLE"));
+        assert!(tarea.motivo.contains(&motivo) && tarea.motivo.contains("Auditoría: PASS"), "{}", tarea.motivo);
+        assert_eq!(evidencia.provider_invocations, 1);
+        assert_eq!(aislamiento.0.load(Ordering::SeqCst), 1);
+    }
+    nueva_fase.eliminar_todo(&data);
+    fs::remove_dir_all(raiz).unwrap();
+}
+
     #[test]
     fn aplicar_config_modelo_respeta_argumentos_de_cada_agente() {
         let cfg = ConfigModelo { modelo: Some("model-x".into()), esfuerzo: Some("high".into()) };

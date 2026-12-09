@@ -27,6 +27,7 @@ mod reforzado_mcp;
 mod reforzado_politica;
 mod reforzado_propuesta;
 pub mod reforzado_tipos;
+pub mod skill_generada;
 mod skills_locales;
 mod skills_locales_disco;
 
@@ -311,6 +312,7 @@ pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String>
         "detectar_skills_locales" | "seleccionar_skills_locales" => {
             skills_locales_disco::comando(data, accion, datos)
         }
+        "guardar_skill_local" => skills_locales_disco::guardar_generada(data, datos),
         "desinstalar_bloqueada" => seguridad_copias::desinstalar(data, datos),
         "estado_agentes" => aportes::comando_estado_agentes(data, datos),
         _ => Err("BIBLIOTECA_ACCION: acción desconocida de biblioteca".into()),

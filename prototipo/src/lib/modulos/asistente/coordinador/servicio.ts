@@ -97,11 +97,12 @@ export function crearServicioCoordinador(invocar: typeof invoke = invoke, objeti
       if (!confirmado || texto !== revision.texto) throw new Error('Revisa y confirma de nuevo el plan modificado.');
       const plan = leerPlan(texto);
       await invocar('coordinador_validar', { plan });
-      return objetivos.crear(plan);
+      const objetivo = await objetivos.crear(plan);
+      return objetivos.continuar(objetivo.id, true);
     },
     async continuar(id: string, confirmado: boolean, tarea?: string) {
       if (!confirmado) throw new Error('Confirma las cuentas y el consumo de cuota antes de continuar.');
-      return tarea ? objetivos.aprobarTarea(id, tarea, 'coordinador-panda') : objetivos.continuar(id, true);
+      return tarea ? objetivos.reanudarFase(id, tarea) : objetivos.continuar(id, true);
     },
     detener: (id: string) => objetivos.pausar(id),
     cancelarPlanificacion: (id: string) => invocar('asistente_cancelar', { id }),
