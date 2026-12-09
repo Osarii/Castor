@@ -1,28 +1,47 @@
-import { actividadCorrida } from '$lib/servicios/vistaFases';
+import { untrack } from 'svelte';
+import { resumenCorrida, type RespuestaActividadCorrida } from '$lib/servicios/vistaFases';
 import { hitoActivo } from './colaHoyModelo';
 import { actualizarAgentes } from './hoyModelo';
+import { ultimoPasoHoy } from './panoramaHoyModelo';
 import { sondear } from '$lib/util/sondeo';
 import type { AgenteTraza } from '$lib/modulos/persistente/trazaAgente';
 import type { CorridaViva } from '$lib/modulos/persistente/corridaVivaModelo';
 
 export function observarAgentes(misiones: () => string[]) {
-  type Lectura = CorridaViva & { cursor: number; activos: ReadonlyMap<string, AgenteTraza>; hito?: ReturnType<typeof hitoActivo>; vigente?: boolean };
+  type Lectura = CorridaViva & { firma?: string; activos: ReadonlyMap<string, AgenteTraza>; hito?: ReturnType<typeof hitoActivo>;
+    ultimoPaso?: ReturnType<typeof ultimoPasoHoy>; uso?: RespuestaActividadCorrida['uso_en_curso']; vigente?: boolean };
   let lecturas = new Map<string, Lectura>();
+  const pendientes = new Map<string, Promise<RespuestaActividadCorrida>>();
+  function consultarMision(id: string) {
+    const pendiente = pendientes.get(id);
+    if (pendiente) return pendiente;
+    const lectura = resumenCorrida(id).finally(() => pendientes.delete(id));
+    pendientes.set(id, lectura);
+    return lectura;
+  }
+
   let agentes = $state.raw(new Map<string, ReadonlyMap<string, AgenteTraza>>());
   let hitos = $state.raw(new Map<string, ReturnType<typeof hitoActivo>>());
   let corridas = $state.raw(new Map<string, CorridaViva>());
+  let ultimos = $state.raw(new Map<string, NonNullable<ReturnType<typeof ultimoPasoHoy>>>());
+  let usos = $state.raw(new Map<string, NonNullable<RespuestaActividadCorrida['uso_en_curso']>>());
   let cargando = $state(false);
   let sinActualizar = $state(false);
   $effect(() => {
     const ids = misiones();
     let vigente = true;
-    const estado = new Map<string, Lectura>(ids.map(id => [id, lecturas.get(id) ?? { cursor: 0, activos: new Map() }]));
+    const estado = new Map<string, Lectura>(ids.map(id => [id, lecturas.get(id) ?? { activos: new Map() }]));
     lecturas = estado;
     function publicar() {
-      agentes = new Map([...estado].flatMap(([id, lectura]) => lectura.vigente ? [[id, lectura.activos]] : []));
+      const activos = new Map([...estado].flatMap(([id, lectura]) => lectura.vigente && lectura.activos.size ? [[id, lectura.activos]] : []));
+      untrack(() => {
+        if (activos.size !== agentes.size || [...activos].some(([id, lectura]) => agentes.get(id) !== lectura)) agentes = activos;
+      });
       hitos = new Map([...estado].flatMap(([id, lectura]) => lectura.hito ? [[id, lectura.hito]] : []));
       corridas = new Map([...estado].flatMap(([id, { vigente, paso_vivo, ultimo_evento_ms }]) =>
         vigente ? [[id, { paso_vivo, ultimo_evento_ms }]] : []));
+      ultimos = new Map([...estado].flatMap(([id, lectura]) => lectura.vigente && lectura.ultimoPaso ? [[id, lectura.ultimoPaso]] : []));
+      usos = new Map([...estado].flatMap(([id, lectura]) => lectura.vigente && lectura.uso ? [[id, lectura.uso]] : []));
     }
     publicar();
     cargando = [...estado.values()].some(lectura => lectura.vigente === undefined);
@@ -32,22 +51,15 @@ export function observarAgentes(misiones: () => string[]) {
       await Promise.all(ids.map(async id => {
         const lectura = estado.get(id)!;
         try {
-          let respuesta = await actividadCorrida(id, lectura.cursor);
-          if (vigente && respuesta.total < lectura.cursor) {
-            respuesta = await actividadCorrida(id, 0);
-            if (!vigente) return;
-            lectura.activos = new Map();
-            lectura.hito = undefined;
-            cambio = true;
-          }
+          const respuesta = await consultarMision(id);
           if (!vigente) return;
-          const { paso_vivo, ultimo_evento_ms } = respuesta;
-          const activos = actualizarAgentes(lectura.activos, respuesta.pasos, paso_vivo);
-          cambio ||= !lectura.vigente || activos !== lectura.activos || respuesta.pasos.length > 0
-            || paso_vivo?.inicio_ms !== lectura.paso_vivo?.inicio_ms || paso_vivo?.tipo !== lectura.paso_vivo?.tipo
-            || ultimo_evento_ms !== lectura.ultimo_evento_ms;
-          if (respuesta.pasos.length) lectura.hito = hitoActivo(respuesta.pasos, lectura.hito);
-          Object.assign(lectura, { activos, cursor: respuesta.total, vigente: true, paso_vivo, ultimo_evento_ms });
+          const firma = JSON.stringify(respuesta);
+          if (lectura.vigente && lectura.firma === firma) return;
+          const { paso_vivo, ultimo_evento_ms, pasos, uso_en_curso } = respuesta;
+          const activos = actualizarAgentes(paso_vivo === undefined ? new Map() : lectura.activos, pasos, paso_vivo);
+          Object.assign(lectura, { firma, activos, vigente: true, paso_vivo, ultimo_evento_ms,
+            hito: hitoActivo(pasos), ultimoPaso: ultimoPasoHoy(pasos), uso: uso_en_curso });
+          cambio = true;
         } catch {
           if (!vigente) return;
           cambio ||= lectura.vigente === true;
@@ -63,5 +75,6 @@ export function observarAgentes(misiones: () => string[]) {
     const detener = ids.length ? sondear(consultar, 500, true, true) : undefined;
     return () => { vigente = false; detener?.(); };
   });
-  return { get hitos() { return hitos; }, get porMision() { return agentes; }, get corridas() { return corridas; }, get cargando() { return cargando; }, get sinActualizar() { return sinActualizar; } };
+  return { get hitos() { return hitos; }, get porMision() { return agentes; }, get corridas() { return corridas; },
+    get ultimos() { return ultimos; }, get usos() { return usos; }, get cargando() { return cargando; }, get sinActualizar() { return sinActualizar; } };
 }

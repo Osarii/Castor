@@ -70,7 +70,7 @@
     agent = $state<Record<string, unknown>>({ status: "idle" }),
     serverStarted = $state(false);
   let landingPath = $state("");
-  let staticProject = $state(false), comandoDetectado = $state("");
+  let staticProject = $state(false), comandoDetectado = $state(""), comandoBackend = $state("");
   let serverMessage = $state("");
   let serverOutput = $state("");
   let serverUrl = $state("");
@@ -105,6 +105,16 @@
     if (!abrirImportado || busy || !visible() || nav.pestana !== 'diseno') return;
     abrirImportado = false;
     untrack(() => void run(() => conectarProyecto()));
+  });
+  $effect(() => {
+    const destino = nav.urlDiseno;
+    if (!destino || busy || !visible() || nav.pestana !== 'diseno' || !project) return;
+    nav.urlDiseno = null;
+    untrack(() => void run(async () => {
+      url = destino;
+      if (!ready && !await open(false, true)) return;
+      await navigate(destino);
+    }));
   });
   $effect(() => {
     const carpeta = repo;
@@ -167,7 +177,7 @@
     exportMessage = "";
     enabled = false;
     landingPath = "";
-    staticProject = false; comandoDetectado = "";
+    staticProject = false; comandoDetectado = ""; comandoBackend = "";
     serverMessage = "";
     serverOutput = "";
     serverUrl = "";
@@ -205,7 +215,7 @@
     focusBrowser = false;
     if (page) page.elements = [...page.elements.filter(old => old.node !== element.node), element];
   }
-  async function open(resuming = false) {
+  async function open(resuming = false, omitirAutoNavegacion = false) {
     const id = project, carpeta = repo;
     const loaded = await preview.open(id, carpeta, "cdp");
     if (!loaded || project !== id || repo !== carpeta) return false;
@@ -221,6 +231,7 @@
     landingPath = restored.landing_path ?? "";
     staticProject = !!restored.static_url;
     comandoDetectado = restored.dev_command ?? "";
+    comandoBackend = restored.dev_backend ?? "";
     consultado = staticProject;
     if (restored.static_url) url = restored.static_url;
     else if (!resuming) url = esperada;
@@ -235,7 +246,7 @@
     selected = null;
     history = [];
     index = -1;
-    if (!page && restored.static_url) await navigate(restored.static_url);
+    if (!page && restored.static_url && !omitirAutoNavegacion) await navigate(restored.static_url);
     return true;
   }
   async function conectarProyecto() {
@@ -784,7 +795,13 @@
           {:else if estadoPreview === 'sin-servidor'}
             <h2>La página del proyecto no está corriendo</h2>
             {#if devCommand}
-              <p>Inicia el servidor desde la carpeta del proyecto.</p>
+              {#if comandoBackend}
+                <p>Inicia el backend desde la carpeta del proyecto.</p>
+                <code class="seleccionable">{comandoBackend}</code>
+                <p>En otra terminal, inicia la interfaz desde la misma carpeta.</p>
+              {:else}
+                <p>Inicia el servidor desde la carpeta del proyecto.</p>
+              {/if}
               <code class="seleccionable">{devCommand}</code>
             {:else}
               <p>No se pudo identificar el comando para iniciar este proyecto.</p>

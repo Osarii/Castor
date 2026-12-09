@@ -24,6 +24,7 @@
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import ActividadFila from './ActividadFila.svelte';
   import { contarTareas, estadosFase, faseViva, filtrarTareas, filtrosTablero, motivoLegible, mostrarCriterio, paginaTablero, type FiltroTablero } from './tableroModelo';
+  import { causaNoCompletada } from '../persistente/clasificadorFalloModelo';
 
   let { proyecto, repo = '', nuevaTarea, avances }: {
     proyecto: Proyecto; repo?: string; nuevaTarea: (criterio?: string) => void;
@@ -39,6 +40,11 @@
   let recuperando = $state('');
   const tareas = $derived(tareasVisibles().filter((t) => t.proyecto.id === proyecto.id));
   const atencion = $derived(tareas.find(t => t.estado === 'error') ?? tareas.find(t => t.estado === 'necesita'));
+  const causaAtencion = $derived.by(() => {
+    if (!atencion) return '';
+    const fallida = atencion.objetivo.tareas.find(f => ['fallida', 'fallida_auditoria', 'bloqueada', 'parcial'].includes(f.estado));
+    return (fallida && causaNoCompletada(fallida)) || estados[atencion.estado];
+  });
   const conteos = $derived(contarTareas(tareas));
   const filtros = Object.keys(filtrosTablero) as FiltroTablero[];
   const paginaGuardada = untrack(() => paginasPorProyecto.get(proyecto.id));
@@ -186,7 +192,7 @@
 
   {#if tareas.length}
     <PortadaApp
-      aviso={atencion ? { titulo: atencion.titulo, detalle: estados[atencion.estado], error: atencion.estado === 'error',
+      aviso={atencion ? { titulo: atencion.titulo, detalle: causaAtencion, error: atencion.estado === 'error',
         accion: 'Revisar tarea', abrir: e => abrir(atencion.id, 'fases', e) } : undefined}
       metricas={[
         { etiqueta: 'En curso', valor: conteos.trabajando },

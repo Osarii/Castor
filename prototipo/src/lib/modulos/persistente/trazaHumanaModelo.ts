@@ -1,6 +1,7 @@
 import { formatoDuracion, limitar } from '$lib/ui/trazaTiempo';
 import { comandoLimpio } from './trazaEventos';
 import { auditoriaLegible, falloTrazaLegible } from './textoHumanoModelo';
+import { clasificarFallo, type ClasificacionFallo, type SeveridadFallo } from './clasificadorFalloModelo';
 import { tieneRelojPropio, type SpanTraza } from './trazaModelo';
 
 type Frases = readonly [enCurso: string, terminada: string];
@@ -46,6 +47,7 @@ export interface HitoTraza extends SpanTraza {
   resumen?: string;
   archivos: string[];
   fallo?: string;
+  severidadFallo?: SeveridadFallo;
   registros: string[];
   marcas: readonly SpanTraza[];
 }
@@ -118,8 +120,25 @@ export function mensajeDeTraza(texto?: string) {
     .slice(0, 2).join(' ').slice(0, 245).trim();
 }
 
-function diagnostico(span: SpanTraza) {
-  return falloTrazaLegible([span.salida, span.detail, span.crudo].filter(Boolean).join('\n'));
+const falloGenericoTraza = falloTrazaLegible();
+
+function diagnostico(span: SpanTraza, reintentado = false): ClasificacionFallo {
+  const clasificacion = clasificarFallo({
+    comando: span.comando,
+    salida: span.salida,
+    detail: span.detail,
+    crudo: span.crudo,
+    etiquetaPaso: span.label,
+    reintentado,
+  });
+  if (clasificacion.severidad !== 'fallo') return clasificacion;
+  const combinado = [span.salida, span.detail, span.crudo].filter(Boolean).join('\n');
+  const legado = falloTrazaLegible(combinado);
+  const tieneDetalleEspecifico = /La prueba `|Falló la prueba `|vuelve a las /i.test(clasificacion.causa);
+  if (legado !== falloGenericoTraza && !tieneDetalleEspecifico) {
+    return { ...clasificacion, causa: legado };
+  }
+  return clasificacion;
 }
 
 function tieneRegistro(span: SpanTraza) {
@@ -150,17 +169,24 @@ function hijosDe(spans: SpanTraza[], padre: string, activa: boolean) {
       : clave === 'edicion' ? cantidad === 1 && archivos.nombres.length ? 'Cambió «' + archivos.nombres[0] + '»'
         : cantidad ? 'Cambió ' + cantidad + ' archivos' : 'Hizo cambios en archivos'
       : frases[enCurso ? 0 : 1];
+    const diagError = estado === 'error' ? diagnostico(ultima) : undefined;
+    const previoFallido = estado === 'ok' ? grupo.slice(0, -1).reverse().find(span => span.status === 'error') : undefined;
+    const diagReintento = previoFallido ? diagnostico(previoFallido, true) : undefined;
+    const sinResultados = diagError?.severidad === 'sin_resultados';
+    const estadoFinal = sinResultados ? 'ok' : estado;
     const marcas = grupo.map(span => ({ ...span, status: span.status === 'running'
-      ? enCurso && span === ultima ? 'running' as const : 'ok' as const : span.status,
+      ? enCurso && span === ultima ? 'running' as const : 'ok' as const
+      : sinResultados && span.status === 'error' ? 'ok' as const : span.status,
       end: tieneRelojPropio(span) || span.duracionReal ? span.end : span.start }));
-    const fallo = estado === 'error' ? diagnostico(ultima) : undefined;
+    const fallo = diagError?.causa ?? diagReintento?.causa;
+    const severidadFallo = diagError?.severidad ?? diagReintento?.severidad;
     const registros = [...grupo].reverse().filter(tieneRegistro).map(span => span.id);
     const intento = frases ? grupo.length : undefined;
     return {
-      id: padre + ':' + clave, parentId: padre, label, kind: ultima.kind, status: estado, attempt: intento,
+      id: padre + ':' + clave, parentId: padre, label, kind: ultima.kind, status: estadoFinal, attempt: intento,
       start: marcas.reduce((min, span) => Math.min(min, span.start), ultima.start),
       end: marcas.reduce((max, span) => Math.max(max, span.end), ultima.start),
-      archivos: archivos.nombres, fallo, registros, marcas,
+      archivos: archivos.nombres, fallo, severidadFallo, registros, marcas,
     };
   }).sort((a, b) => a.start - b.start);
 }
@@ -212,13 +238,17 @@ export function agruparTrazaHumana(spans: readonly SpanTraza[], activa: boolean)
     const resumen = (tipo === 'auditor' ? auditoriaLegible(ultima.crudo) : '')
       || (tipo === 'resumen' ? mensajeDeTraza(ultima.resumen) : '')
       || mensajes.map(span => mensajeDeTraza(span.label === 'Respondió' ? span.detail : span.crudo ?? span.detail)).find(Boolean)
-      || grupos.slice(0, 3).map(grupo => grupo.label + (grupo.fallo ? ' y encontró un problema.' : '.')).join(' ');
-    const fallos = grupos.filter(grupo => grupo.fallo);
+      || grupos.slice(0, 3).map(grupo => grupo.label + (grupo.status === 'error' && grupo.fallo ? ' y encontró un problema.' : '.')).join(' ');
+    const fallos = grupos.filter(grupo => grupo.status === 'error' && grupo.fallo);
     const registros = [...new Set([
       ...fallos.flatMap(grupo => grupo.registros),
       ...[ultima, ...[...hijos].reverse(), ...intentos.slice(0, -1).reverse()].filter(tieneRegistro).map(span => span.id),
     ])];
-    const fallo = estado === 'error' ? (fallos.at(-1)?.fallo ?? diagnostico(ultima)) : undefined;
+    const diagEtapa = estado === 'error'
+      ? (fallos.at(-1)?.fallo ? { severidad: 'fallo' as const, causa: fallos.at(-1)!.fallo! } : diagnostico(ultima))
+      : undefined;
+    const fallo = diagEtapa?.causa;
+    const severidadFallo = diagEtapa?.severidad;
     const tokens = intentos.filter(span => span.tokens != null).map(span => span.tokens!);
     const start = [...intentos, ...hijos].reduce((min, span) => Math.min(min, span.start), ultima.start);
     const finHijos = hijos.reduce((max, span) => Math.max(max, span.duracionReal ? span.end : span.start), ultima.start);
@@ -228,7 +258,7 @@ export function agruparTrazaHumana(spans: readonly SpanTraza[], activa: boolean)
       agente: proveedor && ultima.agente && tipo !== 'apoyo' ? ultima.agente : undefined,
       tokens: tokens.length ? tokens.reduce((a, b) => a + b, 0) : undefined,
       resumen, archivos: [...new Set(grupos.filter(grupo => grupo.id.endsWith(':edicion')).flatMap(grupo => grupo.archivos))],
-      fallo, registros, marcas: [],
+      fallo, severidadFallo, registros, marcas: [],
     }, ...grupos];
   });
 }

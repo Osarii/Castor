@@ -16,12 +16,17 @@
   } from './estadoImportacion.svelte';
   import DatosClaveInforme from './DatosClaveInforme.svelte';
   import ValorCopiableInforme from './ValorCopiableInforme.svelte';
-  import { agruparHallazgos, objetivosSeleccionados, rechazoFases, tiempoAnalisis, type Analisis, type ImportacionProyecto } from './importacionModelo';
+  import {
+    alternarFiltroSeveridad, clasificacionesHallazgos, contarHallazgos, hallazgosVisibles,
+    objetivosSeleccionados, rechazoFases, tiempoAnalisis,
+    type Analisis, type ClasificacionHallazgo, type ImportacionProyecto,
+  } from './importacionModelo';
 
   let { proyecto, importacion, inspector = false, alRevisar }: {
     proyecto: Proyecto; importacion: ImportacionProyecto; inspector?: boolean; alRevisar?: () => void;
   } = $props();
   const titulo = $props.id();
+  const listaHallazgos = `${titulo}-hallazgos`;
   const fechaInforme = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium' });
   const areas: Record<string, string> = {
     frontend: 'Interfaz', backend: 'Backend', integracion: 'Integración',
@@ -35,6 +40,7 @@
   let agente = $state('');
   let consultando = $state(false);
   let filtro = $state('');
+  let filtroSeveridad = $state<ClasificacionHallazgo | null>(null);
   let seleccion = $state<Record<string, boolean>>({});
   let ediciones = $state<Record<string, string>>({});
   const activo = $derived(actividadImportacion[proyecto.id]);
@@ -43,7 +49,9 @@
   sondearVisible(() => { ahora = Date.now(); }, 1000, () => !!activo);
   const detalleFallo = $derived([importacion.error, errorLectura].filter(Boolean).join('\n'));
   const informe = $derived(analisis?.informe);
-  const grupos = $derived(agruparHallazgos(informe?.hallazgos ?? [], filtro));
+  const conteo = $derived(contarHallazgos(informe?.hallazgos ?? []));
+  const resumenSeveridad = $derived(clasificacionesHallazgos.filter(grupo => conteo[grupo.id] > 0));
+  const visibles = $derived(hallazgosVisibles(informe?.hallazgos ?? [], filtro, filtroSeveridad));
   const rechazo = $derived(informe && rechazoFases(informe));
   const puedeAceptar = $derived(!!informe?.fases.length && importacion.estado !== 'aceptado');
   const objetivoAprobado = $derived(tareasUI.objetivos.find(o => o.id === importacion.id));
@@ -60,6 +68,7 @@
       if (!vigente) return;
       analisis = valor;
       filtro = '';
+      filtroSeveridad = null;
       seleccion = {};
       ediciones = {};
     }).catch(e => { if (vigente) errorLectura = String(e); });
@@ -118,6 +127,11 @@
         </div>
       </div>
     {:else if analisis}
+      {#if conteo.critico}
+        <p class="aviso-critico seleccionable">{conteo.critico === 1
+          ? 'La revisión encontró 1 problema crítico.'
+          : `La revisión encontró ${conteo.critico} problemas críticos.`}</p>
+      {/if}
       <p class="metadato seleccionable">
         {agenteNombre[analisis.agente]}{#if analisis.modelo} · {analisis.modelo}{/if}
         {#if analisis.head} · Commit <code>{analisis.head.slice(0, 12)}</code>{/if}
@@ -167,21 +181,36 @@
                 placeholder="Buscar en hallazgos" bind:value={filtro} />
             {/if}
           </div>
-          {#each grupos as grupo (grupo.categoria)}
-            <div class="grupo">
-              <h4>{grupo.categoria} <span class="metadato">{grupo.hallazgos.length}</span></h4>
-              <ul class="hallazgos">
-                {#each grupo.hallazgos as h}
+          {#if resumenSeveridad.length}
+            <div class="resumen-severidad" role="group" aria-label="Filtrar hallazgos por severidad">
+              {#each resumenSeveridad as grupo, indice (grupo.id)}
+                {#if indice > 0}<span aria-hidden="true">·</span>{/if}
+                <button type="button" class="pastilla {grupo.id}" aria-controls={listaHallazgos}
+                  aria-pressed={filtroSeveridad === grupo.id}
+                  onclick={() => filtroSeveridad = alternarFiltroSeveridad(filtroSeveridad, grupo.id)}>
+                  {conteo[grupo.id]} {conteo[grupo.id] === 1 ? grupo.singular : grupo.plural}
+                </button>
+              {/each}
+            </div>
+          {/if}
+          <div id={listaHallazgos}>
+            {#if visibles.length}
+              <ul class="hallazgos" role="list">
+                {#each visibles as { hallazgo: h, clasificacion }}
                   <li>
-                    <ValorCopiableInforme valor={`${h.archivo}:${h.linea}`} tipo="ruta" rutaEditor={`${importacion.repo}/${h.archivo}`} />
+                    <div class="cabecera-hallazgo">
+                      <span class="pastilla {clasificacion.id}">{clasificacion.etiqueta}</span>
+                      <span class="metadato seleccionable">{h.categoria}</span>
+                      <ValorCopiableInforme valor={`${h.archivo}:${h.linea}`} tipo="ruta" rutaEditor={`${importacion.repo}/${h.archivo}`} />
+                    </div>
                     <p class="seleccionable">{h.detalle}</p>
                   </li>
                 {/each}
               </ul>
-            </div>
-          {:else}
-            <p>{informe.hallazgos.length ? 'No hay hallazgos que coincidan con la búsqueda.' : 'El agente no registró hallazgos.'}</p>
-          {/each}
+            {:else}
+              <p role="status">{informe.hallazgos.length ? 'No hay hallazgos que coincidan con los filtros.' : 'El agente no registró hallazgos.'}</p>
+            {/if}
+          </div>
           {#if informe.hallazgos_descartados}
             <p class="metadato">{informe.hallazgos_descartados === 1
               ? 'Se omitió 1 hallazgo que no se pudo comprobar en el repositorio.'
@@ -321,16 +350,25 @@
   .analisis-activo p { margin:3px 0; }
   h2 { margin:0; font-size:16px; }
   .inspector h2 { font-size:13px; }
-  h3, h4 { margin:0; font-size:13px; }
+  h3 { margin:0; font-size:13px; }
   p { margin:5px 0 0; overflow-wrap:anywhere; white-space:pre-wrap; }
   .resumen { line-height:1.55; }
   .inspector .resumen { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; line-clamp:5; overflow:hidden; }
   .metadato, dt, code { font-size:12px; color:var(--txt2); }
   .fichas { list-style:none; display:flex; flex-wrap:wrap; gap:4px; margin:4px 0 0; padding:0; }
   .ficha { padding:1px 6px; border:1px solid var(--linea2); border-radius:4px; background:var(--panel); color:var(--txt2); font-size:11px; }
-  .grupo, .fase { margin-top:8px; border-top:1px solid var(--linea); }
-  .grupo h4 { display:flex; align-items:center; gap:7px; padding:5px 8px; background:var(--superficie); }
-  .hallazgos { list-style:none; padding:0; margin:0; }
+  .fase { margin-top:8px; border-top:1px solid var(--linea); }
+  .resumen-severidad, .cabecera-hallazgo { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0; }
+  .resumen-severidad { margin-top:8px; color:var(--txt2); }
+  .pastilla { display:inline-block; padding:1px 7px; border:1px solid transparent; border-radius:var(--r-capsula); font-size:var(--f-sec); font-weight:600; color:var(--txt2); background:var(--panel-2); }
+  .pastilla.critico { color:var(--error); background:var(--error-fondo); }
+  .pastilla.medio { color:var(--atencion); background:var(--atencion-fondo); filter:hue-rotate(36deg); }
+  .pastilla.leve { color:color-mix(in srgb, var(--traza-en-curso) 45%, var(--txt2)); background:color-mix(in srgb, currentColor 14%, transparent); }
+  button.pastilla { cursor:pointer; min-height:24px; }
+  button.pastilla:hover, button.pastilla[aria-pressed="true"] { border-color:currentColor; }
+  button.pastilla[aria-pressed="true"] { text-decoration:underline; text-underline-offset:2px; }
+  .aviso-critico { color:var(--error); font-weight:600; }
+  .hallazgos { list-style:none; padding:0; margin:8px 0 0; border-top:1px solid var(--linea); }
   .hallazgos li { padding:7px 8px; overflow-wrap:anywhere; }
   .hallazgos li + li { border-top:1px solid var(--linea); }
   .cabecera-fase { min-height:30px; padding:3px 8px; background:var(--superficie); }

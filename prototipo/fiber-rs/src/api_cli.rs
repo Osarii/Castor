@@ -121,6 +121,17 @@ pub fn ejecutar(
     invocar: impl Fn(&SolicitudAislada, &(dyn Fn(&str) + Send + Sync)) -> Result<SalidaAislada, String>,
     emitir: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<SalidaAislada, String> {
+    ejecutar_con_respaldo(sol, agente, registro, invocar, emitir, true)
+}
+
+pub(crate) fn ejecutar_con_respaldo(
+    sol: &SolicitudAislada,
+    agente: &str,
+    registro: Option<Registro<'_>>,
+    invocar: impl Fn(&SolicitudAislada, &(dyn Fn(&str) + Send + Sync)) -> Result<SalidaAislada, String>,
+    emitir: &(dyn Fn(&str) + Send + Sync),
+    permitir_respaldo: bool,
+) -> Result<SalidaAislada, String> {
     let respaldo = sol.env.iter().any(|(k, _)| k == CUOTA_CONOCIDA);
     let credencial = LEER.get().map(|leer| leer(agente)).transpose()?.flatten();
     let Some(credencial) = credencial else {
@@ -131,7 +142,7 @@ pub fn ejecutar(
     if credencial.automatica && !respaldo {
         let salida = invocar(sol, emitir)?;
         let terminal = crate::proveedor_real::evento_terminal::analizar(agente, &salida);
-        if !terminal.es_cuota()
+        if !permitir_respaldo || !terminal.es_cuota()
             || (sol.escritura_rw.contains(&sol.cwd) && !no_inicio_edicion(agente, &salida.stdout))
         {
             return Ok(salida);

@@ -112,6 +112,35 @@ struct Hallazgo {
     #[serde(deserialize_with = "linea_flexible")]
     linea: u32,
     detalle: String,
+    #[serde(
+        default,
+        deserialize_with = "severidad_flexible",
+        skip_serializing_if = "Option::is_none"
+    )]
+    severidad: Option<Severidad>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Severidad {
+    Critico,
+    Medio,
+    Leve,
+}
+
+fn severidad_flexible<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Severidad>, D::Error> {
+    let valor = Value::deserialize(d)?;
+    Ok(valor.as_str().and_then(|texto| {
+        match texto.trim().to_lowercase().as_str() {
+            "critico" | "crítico" | "critica" | "crítica" | "critical"
+            | "alto" | "alta" | "high" | "grave" => Some(Severidad::Critico),
+            "medio" | "media" | "moderado" | "moderada" | "medium" | "moderate" => {
+                Some(Severidad::Medio)
+            }
+            "leve" | "bajo" | "baja" | "low" | "minor" => Some(Severidad::Leve),
+            _ => None,
+        }
+    }))
 }
 
 /// Acepta la línea como número o como texto numérico («12»), que algunos modelos devuelven.
@@ -237,17 +266,41 @@ fn validar_informe(texto: &str, repo: &Path) -> Result<Informe, String> {
     }
     let mut hallazgos = Vec::new();
     let mut hallazgos_descartados = 0;
-    for valor in crudo.hallazgos {
-        let Ok(h) = serde_json::from_value::<Hallazgo>(valor) else { hallazgos_descartados += 1; continue };
+    let mut referencias_criticas = HashSet::new();
+    for (indice, valor) in crudo.hallazgos.into_iter().enumerate() {
+        let Ok(mut h) = serde_json::from_value::<Hallazgo>(valor) else {
+            hallazgos_descartados += 1;
+            continue;
+        };
         // Una ruta fuera del repositorio es un intento de salir del alcance: se rechaza el informe.
         crate::coordinador_alcance::validar(&repo.to_string_lossy(), &h.archivo)?;
-        if hallazgo_comprobado(&h, repo) { hallazgos.push(h) } else { hallazgos_descartados += 1 }
+        if !hallazgo_comprobado(&h, repo) {
+            hallazgos_descartados += 1;
+            continue;
+        }
+        if h.severidad.is_none() && h.categoria == "Seguridad" {
+            h.severidad = Some(Severidad::Critico);
+        }
+        if h.severidad == Some(Severidad::Critico) {
+            referencias_criticas.insert(indice as u64 + 1);
+        }
+        hallazgos.push(h);
     }
     // Cada fase se lee por separado: una mal formada se omite y se cuenta, sin tumbar el informe.
     let total_fases = crudo.fases.len();
+    let mut fases_criticas = HashSet::new();
     let mut fases: Vec<FasePrevista> = crudo.fases.into_iter().filter_map(|mut f| {
-        if let Some(o) = f.as_object_mut() { o.retain(|k, _| CAMPOS_FASE.contains(&k.as_str())); }
-        serde_json::from_value(f).ok()
+        // Las referencias solo se usan en el informe. El motor recibe una fase normal.
+        let campos = f.as_object_mut()?;
+        let atiende_critico = campos.remove("hallazgos").as_ref().and_then(Value::as_array)
+            .is_some_and(|referencias| referencias.iter().filter_map(Value::as_u64)
+                .any(|n| referencias_criticas.contains(&n)));
+        campos.retain(|k, _| CAMPOS_FASE.contains(&k.as_str()));
+        let fase: FasePrevista = serde_json::from_value(f).ok()?;
+        if atiende_critico {
+            fases_criticas.insert(fase.id.clone());
+        }
+        Some(fase)
     }).collect();
     if fases.iter().any(|fase| fase.agente.is_some() || fase.cuenta.is_some()) {
         return Err("La persona elige los agentes y sus cuentas.".into());
@@ -271,11 +324,41 @@ fn validar_informe(texto: &str, repo: &Path) -> Result<Informe, String> {
         }
     };
     let fases_descartadas = total_fases - fases.len();
+    let fases = priorizar_fases_criticas(fases, &fases_criticas);
     Ok(Informe {
         resumen, stack: lista_libre(&crudo.stack), ejecucion, pruebas,
         ejecucion_detalle: crudo.ejecucion.detalle(), pruebas_detalle: crudo.pruebas.detalle(),
         hallazgos, fases, hallazgos_descartados, fases_descartadas, motivo_fases,
     })
+}
+
+fn priorizar_fases_criticas(fases: Vec<FasePrevista>, criticas: &HashSet<String>) -> Vec<FasePrevista> {
+    fn agregar_antes<'a>(
+        fase: &'a FasePrevista,
+        fases: &'a [FasePrevista],
+        orden: &mut Vec<&'a FasePrevista>,
+        vistas: &mut HashSet<&'a str>,
+    ) {
+        if vistas.insert(&fase.id) {
+            for id in fase.depende_de.iter().flatten() {
+                if let Some(dependencia) = fases.iter().find(|f| &f.id == id) {
+                    agregar_antes(dependencia, fases, orden, vistas);
+                }
+            }
+            orden.push(fase);
+        }
+    }
+
+    if criticas.is_empty() {
+        return fases;
+    }
+    let mut orden = Vec::with_capacity(fases.len());
+    let mut vistas = HashSet::new();
+    for fase in fases.iter().filter(|f| criticas.contains(&f.id)) {
+        agregar_antes(fase, &fases, &mut orden, &mut vistas);
+    }
+    orden.extend(fases.iter().filter(|f| !vistas.contains(f.id.as_str())));
+    orden.into_iter().cloned().collect()
 }
 
 fn validar_plan_importado(fases: &[FasePrevista], repo: &Path) -> Result<Vec<FasePrevista>, String> {
@@ -377,8 +460,14 @@ pub async fn analizar_importacion(
              No ejecutes scripts, pruebas, instalaciones, herramientas de red ni tareas del repositorio. \
              No incluyas secretos. Devuelve exclusivamente un objeto JSON con resumen (texto), stack (lista de tecnologías verificadas), \
              ejecucion (instrucciones documentadas para correrlo o ausencia de ellas), pruebas (comandos encontrados, cobertura visible y limitaciones), \
-             hallazgos (lista con categoria: Error, Seguridad, Rendimiento, Accesibilidad o Deuda, archivo relativo, linea numérica real y detalle), \
+             hallazgos (lista con categoria: Error, Seguridad, Rendimiento, Accesibilidad o Deuda, archivo relativo, linea numérica real, detalle y severidad), \
              y fases (lista en orden de prioridad usando el esquema siguiente). No inventes hallazgos, líneas o pruebas ejecutadas. \
+             Asigna una severidad a cada hallazgo: critico si provoca pérdida de datos, un fallo de seguridad, impide que la aplicación arranque \
+             o deja inutilizable una función principal. En un hallazgo crítico, justifica la severidad con una frase corta en detalle. \
+             Usa medio si hay una falla visible o de rendimiento que afecta a usuarios, pero existe una forma de seguir usando la aplicación. \
+             Usa leve para estilo, deuda técnica o mejoras menores. \
+             Propón primero las fases que resuelven hallazgos críticos, después de sus dependencias necesarias. \
+             En cada fase incluye hallazgos, una lista de posiciones de los hallazgos que resuelve en la lista del informe, empezando por 1. \
              Si la evidencia no alcanza para proponer una fase, devuelve fases vacías. \
              Aplica estas reglas a los elementos de fases, conservando el objeto externo y usando solo herramientas de lectura: {instrucciones_fases}"
         );
@@ -511,6 +600,7 @@ pub async fn aceptar_plan_importacion(
     crate::vista_fases::crear_objetivo_por_fases(
         app,
         prompt,
+        None,
         repo,
         plantilla,
         None,

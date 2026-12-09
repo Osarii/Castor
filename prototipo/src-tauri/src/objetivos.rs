@@ -67,7 +67,11 @@ pub async fn objetivos(
         let resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
         // Aprobar en la tarjeta también reanuda el objetivo: hay que despachar igual que con «continuar».
         let reanudado = matches!(accion.as_str(), "aprobar_tarea" | "reanudar_fase" | "reejecutar_fase" | "reintentar_fase") && resultado.get("pausado") == Some(&Value::Bool(false));
-        if accion == "continuar" || reanudado {
+        if accion == "confirmar_integracion" {
+            if let Some(id) = id {
+                despacho::despertar_cierre(&data_dir, &id);
+            }
+        } else if accion == "continuar" || reanudado {
             if let Err(e) = despacho::despertar(data_dir.clone(), id.unwrap_or_default()) {
                 let _ = comando_con_reintento(&data_dir, Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone())), "pausar", serde_json::json!({"id":resultado["id"]}));
                 return Err(e);

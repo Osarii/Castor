@@ -60,7 +60,7 @@ impl Drop for ProfileGuard {
 // un cierre forzado (o una recompilación en desarrollo) no ejecuta destructores y dejaba Chrome vivos.
 /// Startup recovery is restricted to orphan roots of this user's processes.
 pub fn recover(app_data: &Path) {
-    for directory in ["design-mode", "internet-browser"] {
+    for directory in ["design-mode", "internet-browser", "fiber/cierre-navegador"] {
         reap(&app_data.join(directory), true);
     }
 }

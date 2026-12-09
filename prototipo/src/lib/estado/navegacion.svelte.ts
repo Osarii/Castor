@@ -15,6 +15,8 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     pestana: 'lienzo' as PestanaProyecto,
     menuMovil: false,
     solicitudHoy: 0,
+    recorrido: null as string | null,
+    urlDiseno: null as string | null,
   });
   type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana' | 'modoCodigo' | 'faseCodigo'>;
   const MAX_HISTORIAL = 100;
@@ -31,6 +33,8 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
   function restaurar(d: Destino) {
     if (!d.proyecto) recordarVista(vistaDestino(d.seccion), nav.seccion);
     nav.fase = null;
+    nav.recorrido = null;
+    nav.urlDiseno = null;
     Object.assign(nav, d);
     if (!d.proyecto && seccionDeHoy(d.seccion)) nav.solicitudHoy++;
     nav.menuMovil = false;
@@ -50,6 +54,8 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     nav.proyecto = null;
     nav.tarea = null;
     nav.fase = null;
+    nav.recorrido = null;
+    nav.urlDiseno = null;
     nav.menuMovil = false;
   }
 
@@ -67,8 +73,20 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     nav.seccion = 'proyectos';
     nav.proyecto = id;
     nav.tarea = null;
+    nav.recorrido = null;
     aplicarPestana(pestana);
     nav.menuMovil = false;
+  }
+
+  function irRecorrido(proyecto: string) {
+    irProyecto(proyecto);
+    nav.recorrido = proyecto;
+  }
+
+  function irDiseno(proyecto: string, url?: string) {
+    if (nav.proyecto === proyecto && !nav.tarea) irPestana('diseno');
+    else irProyecto(proyecto, 'diseno');
+    nav.urlDiseno = url?.trim() || null;
   }
 
   function irTarea(proyectoId: string, tareaId: string, pestana?: PestanaProyecto) {
@@ -79,6 +97,7 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     aplicarPestana(pestana ?? 'chat');
     nav.menuMovil = false;
     nav.tarea = tareaId;
+    nav.recorrido = null;
   }
 
   function irPestana(pestana: PestanaProyecto) {
@@ -103,13 +122,13 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     if (restaurar(siguientes[siguientes.length - 1])) { siguientes.pop(); apilar(anteriores, actual); actualizarHistorial(); }
   }
 
-  return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea, irPestana, abrirChat, retroceder, avanzar };
+  return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irRecorrido, irDiseno, irTarea, irPestana, abrirChat, retroceder, avanzar };
 }
 
 const ultimaVista = preferenciasNavegacion.ultimaVista ?? pestanaRecordada('hoy', preferenciasNavegacion.pestanas);
 export const navegacionPrincipal = crearNavegacion(ultimaVista === 'concentracion' ? 'hoy' : ultimaVista);
 export const usarNavegacion = () => navegacionPrincipal;
 export const {
-  nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irTarea,
+  nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irDiseno, irTarea,
   irPestana, abrirChat, retroceder, avanzar,
 } = navegacionPrincipal;

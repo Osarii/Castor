@@ -76,11 +76,13 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
                     return;
                 }
             };
-            if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
+            if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
+                drop(turno);
+                if cerrar_proyecto(&data, misiones, &objetivo) { pasos += 1; continue; }
                 activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                 return;
             }
-            if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
+            if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
                 activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                 return;
             }
@@ -94,6 +96,8 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
                     let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
                     let actual = store.obtener(&id_hilo);
                     if actual.as_ref().is_ok_and(|o| o.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado) {
+                        drop(turno);
+                        if actual.is_ok_and(|o| cerrar_proyecto(&data, misiones, &o)) { pasos += 1; continue; }
                         activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                         return;
                     }
@@ -137,6 +141,45 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
         return Err(format!("No se pudo iniciar trabajador autorizado: {e}"));
     }
     Ok(())
+}
+
+fn cerrar_proyecto(data: &Path, misiones: &MisionesActivas, o: &fiber_rs::objetivos::Objetivo) -> bool {
+    use fiber_rs::cierre_proyecto as cierre;
+    if !cierre::pendiente(data, o) { return false; }
+    let proyecto = o.tareas.first().and_then(|t| t.entrada.variantes.get(t.variante))
+        .and_then(|v| v.manifiesto.pointer("/project/id")).and_then(Value::as_str).unwrap_or(&o.id);
+    let run = uuid::Uuid::new_v4().to_string();
+    let Ok(reserva) = misiones.reservar_en_almacen(proyecto, data, &run) else { return false; };
+    if let Err(error) = cierre::ejecutar_verificado(data, o, &run, &reserva.cancelar, |proyecto, pasos, progreso| {
+        crate::cierre_proyecto::tomar_recorrido(data, proyecto, pasos, &reserva.cancelar, progreso)
+    }) {
+        log::warn!("No se pudo guardar el cierre del objetivo {}: {error}", o.id);
+    }
+    let Ok(Some(c)) = cierre::leer(data, &o.id) else { return false; };
+    let invocaciones = c.invocaciones();
+    if invocaciones <= o.invocaciones_cierre && c.error_recorrido.is_none() { return false; }
+    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    let mut store = StorePorOperacion::nuevo(data.to_owned());
+    let mut agregada = false;
+    if let Err(error) = super::reintentar_si_bloqueado(|| store.cambiar(&o.id, "resultado_cierre", &mut |actual| {
+        actual.conciliar_uso_cierre(invocaciones.max(actual.invocaciones_cierre));
+        if let (Some(error), Some(commit)) = (&c.error_recorrido, &c.commit) {
+            agregada = cierre::agregar_reparacion(actual, commit, error)?;
+        }
+        Ok(())
+    })) {
+        log::warn!("No se pudo guardar el resultado del cierre {}: {error}", o.id);
+    }
+    agregada
+}
+
+pub(super) fn despertar_cierre(data: &Path, id: &str) {
+    use fiber_rs::objetivos_store::JsonObjetivosStore;
+    if JsonObjetivosStore::obtener_solo_lectura(data, id).is_ok_and(|o| fiber_rs::cierre_proyecto::pendiente(data, &o)) {
+        if let Err(error) = despertar(data.to_owned(), id.to_owned()) {
+            log::warn!("No se pudo iniciar el cierre del objetivo {id}: {error}");
+        }
+    }
 }
 
 fn aviso_sin_despacho(hubo_despacho: bool) -> Option<&'static str> {
@@ -184,6 +227,10 @@ pub fn iniciar_vigilante_cuotas(data_dir: PathBuf) -> std::io::Result<VigilanteC
                     continue;
                 };
                 for o in objetivos {
+                    if fiber_rs::cierre_proyecto::pendiente(&data_dir, &o) {
+                        let _ = despertar(data_dir.clone(), o.id.clone());
+                        continue;
+                    }
                     if o.pausado || o.cancelado || o.vencido || trabajando(&o.id) {
                         continue;
                     }

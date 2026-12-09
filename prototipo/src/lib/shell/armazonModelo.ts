@@ -14,6 +14,8 @@ export type AgenteActivo = {
   modelo?: string;
   objetivo?: string;
   etapa?: string;
+  mision?: string;
+  rama?: string;
   fase?: { numero: number; texto: string; destino: readonly [proyecto: string, tarea: string, fase: string] };
 };
 export const aliasAgente = (nombre: string) => nombre.trim().toLowerCase().replace(/ api$/, '')
@@ -25,7 +27,7 @@ const etapasAgente: Record<NonNullable<AgenteTraza['rol']>, string> = {
   redactor: 'Redactar', ejecutor: 'Ejecutar', verificador: 'Verificar',
 };
 
-type FaseActividad = Pick<TareaObjetivo, 'id' | 'criterio' | 'plan_fase' | 'estado' | 'mision' | 'variantes'>;
+type FaseActividad = Pick<TareaObjetivo, 'id' | 'criterio' | 'plan_fase' | 'estado' | 'mision' | 'variantes' | 'variante' | 'rama_fase'>;
 
 export function actividadDeFases(
   tareas: readonly { id: string; titulo: string; proyecto: { id: string; nombre: string }; objetivo: { tareas: readonly FaseActividad[] } }[],
@@ -43,6 +45,8 @@ export function actividadDeFases(
       proyecto: t.proyecto.nombre,
       objetivo: t.titulo.trim() || undefined,
       etapa: agente.rol && etapasAgente[agente.rol],
+      mision: fase.mision ?? undefined,
+      rama: fase.rama_fase ?? undefined,
       modelo: modeloDeFase(fase, agente),
       fase: { numero, texto, destino: [t.proyecto.id, t.id, fase.id] as const },
     }));
@@ -75,6 +79,10 @@ export function motivosAgentes(tareas: readonly { titulo: string; objetivo: { ta
 export type EstadoLlave = 'valida' | 'invalida' | 'sin_probar';
 export function agentesVisibles<T extends { estado: string }>(registro: readonly T[]) {
   return registro.filter(a => a.estado === 'Trabajando' || a.estado === 'Requiere atención');
+}
+
+export function fuenteAgenteSeleccionada(enAgentes: boolean, id: string, filas: readonly { id: string }[]) {
+  if (enAgentes) return id && filas.some(f => f.id === id) ? `agente:${id}` : 'agentes';
 }
 
 export function estadoAgente(agente: EstadoAgente, activos: ReadonlyMap<string, readonly AgenteActivo[]>, bloqueados: ReadonlyMap<string, string>,
@@ -147,8 +155,9 @@ export function rutaArchivo(raiz: string | undefined, archivo: string) {
   return raiz.replace(/[\\/]$/, '') + '/' + partes.join('/');
 }
 
-export function modeloDeFase(fase: Pick<TareaObjetivo, 'variantes'>, agente?: AgenteTraza) {
-  const manifiestos = (fase.variantes ?? []).map(v => v.manifiesto);
+export function modeloDeFase(fase: Pick<TareaObjetivo, 'variantes' | 'variante'>, agente?: AgenteTraza) {
+  const variante = fase.variante === undefined ? undefined : fase.variantes?.[fase.variante];
+  const manifiestos = (variante ? [variante] : fase.variantes ?? []).map(v => v.manifiesto);
   const modelos = manifiestos.flatMap(m => {
     if (agente?.rol === 'auditor' || agente?.rol === 'supervisor') {
       return leerModelo(m[agente.rol === 'auditor' ? 'auditor_config' : 'supervisor_config']);

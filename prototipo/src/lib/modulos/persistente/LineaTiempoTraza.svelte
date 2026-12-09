@@ -12,6 +12,7 @@
   import { agruparTrazaHumana, duracionHumana, formatoReproduccion, tiempoReproducido, type HitoTraza } from './trazaHumanaModelo';
   import { marcasDeRegla, porcentajeTraza, tiempoInterpolado, tramoVisible, type ResultadoTraza } from './trazaLineaTiempoModelo';
   import { falloTrazaLegible } from './textoHumanoModelo';
+  import { clasificarFallo } from './clasificadorFalloModelo';
   import type { SpanTraza } from './trazaModelo';
   import ReglaTraza from './ReglaTraza.svelte';
 
@@ -63,10 +64,10 @@
   const disponibles = $derived(hitos.filter(hito => !hito.parentId || estaAbierta(hito.parentId)));
   const enfocada = $derived(disponibles.find(hito => hito.id === foco) ?? etapaActiva ?? etapas[0]);
   const falloGenerico = falloTrazaLegible();
-  const diagnostico = $derived(falloTrazaLegible(motivo ?? undefined));
+  const diagnostico = $derived(motivo?.trim() ? clasificarFallo({ motivo, esFase: true }).causa : falloGenerico);
   const titulo = $derived(activa
     ? etapaActiva?.label ?? 'La corrida sigue en curso'
-    : estado === 'Con error' ? 'La fase se detuvo. ' + (diagnostico !== falloGenerico ? diagnostico : etapaFallida?.fallo ?? falloGenerico)
+    : estado === 'Con error' ? 'La fase se detuvo. Por qué: ' + (motivo?.trim() ? diagnostico : etapaFallida?.fallo ?? falloGenerico)
     : estado === 'Terminada' ? 'La fase terminó bien en ' + duracionHumana(fin - inicio) : 'El motor no registró el cierre de la corrida');
 
   function enPrimerPlano() {
@@ -277,7 +278,10 @@
 </script>
 
 {#snippet fila(hito: HitoTraza, cantidadHijos = 0)}
-  {@const nombre = hito.label + ((hito.attempt ?? 0) > 1 ? ' ×' + hito.attempt : '') + (hito.parentId && hito.fallo ? ' — falló' : '')}
+  {@const etiquetaMenor = hito.severidadFallo === 'sin_resultados' ? 'sin resultados'
+    : hito.severidadFallo === 'reintentado' ? 'reintentado' : ''}
+  {@const nombre = hito.label + ((hito.attempt ?? 0) > 1 ? ' ×' + hito.attempt : '')
+    + (hito.parentId && hito.status === 'error' && hito.fallo ? ' — falló' : etiquetaMenor ? ' — ' + etiquetaMenor : '')}
   {@const ms = duracion(hito)}
   {@const medida = ms ? formatoDuracion(ms).replace('.', ',') : ''}
   <div class="fila" class:subfila={hito.parentId} role="treeitem" aria-level={hito.parentId ? 2 : 1}
@@ -312,7 +316,7 @@
     </span>
     <span class="medida" class:error={hito.status === 'error'}>
       {#if hito.status === 'error'}<Icono nombre="alerta" tamano={12} />{/if}
-      {medida || (hito.status === 'error' ? 'Falló' : '')}
+      {medida || (hito.status === 'error' ? 'Falló' : etiquetaMenor ? etiquetaMenor.charAt(0).toUpperCase() + etiquetaMenor.slice(1) : '')}
       {#if hito.tokens != null}<span>{formatoTokens.format(hito.tokens)} tokens</span>{/if}
     </span>
   </div>
@@ -387,8 +391,10 @@
         {#if detalle.resumen}<p class="seleccionable">{detalle.resumen}</p>{/if}
         {#if detalle.archivos.length}<p class="seleccionable"><strong>Archivos</strong> · {detalle.archivos.join(', ')}</p>{/if}
         {#if detalle.fallo}
-          <p class="error seleccionable">{detalle.fallo}</p>
-          {#if activa}<p>La corrida sigue en curso. Consulta el estado de la etapa para saber si pudo continuar.</p>{/if}
+          <p class={detalle.severidadFallo && detalle.severidadFallo !== 'fallo' ? 'meta seleccionable' : 'error seleccionable'}>
+            <strong>Por qué:</strong> {detalle.fallo}
+          </p>
+          {#if activa && (!detalle.severidadFallo || detalle.severidadFallo === 'fallo')}<p>La corrida sigue en curso. Consulta el estado de la etapa para saber si pudo continuar.</p>{/if}
         {/if}
         {#if !detalle.resumen && !detalle.archivos.length && !detalle.fallo}<p>No hay más información registrada sobre este paso.</p>{/if}
         {#if alVerRegistro && detalle.registros.length}

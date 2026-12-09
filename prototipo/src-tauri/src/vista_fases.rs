@@ -36,9 +36,13 @@ pub async fn actividad_corrida(
     desde: usize,
     objetivo_id: Option<String>,
     tarea_id: Option<String>,
+    resumen: Option<bool>,
 ) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
+        if resumen == Some(true) && objetivo_id.is_none() && tarea_id.is_none() {
+            return actividad_corrida::leer_resumen(&data, &mision);
+        }
         let patrones = match (objetivo_id, tarea_id) {
             (Some(objetivo_id), Some(tarea_id)) => {
                 let objetivo = fiber_rs::objetivos_store::JsonObjetivosStore::obtener_solo_lectura(&data, &objetivo_id)?;
@@ -246,6 +250,7 @@ pub async fn fases_previstas_guardadas(
 pub async fn crear_objetivo_por_fases(
     app: tauri::AppHandle,
     prompt: String,
+    pedido_original: Option<String>,
     repo: String,
     plantilla: serde_json::Value,
     max_fases_por_corrida: Option<u32>,
@@ -326,6 +331,9 @@ pub async fn crear_objetivo_por_fases(
             if datos.is_null() { *datos = serde_json::json!({}); }
             if let Some(datos) = datos.as_object_mut() {
                 datos.insert("pedido_aceptado".into(), serde_json::json!(prompt));
+                if let Some(pedido) = pedido_original.as_deref() {
+                    datos.insert("pedido_original".into(), serde_json::json!(pedido.chars().take(16_000).collect::<String>()));
+                }
                 if !stack.is_empty() {
                     datos.insert("stack".into(), serde_json::json!(&stack));
                 }
@@ -441,9 +449,11 @@ fn escribir_cache_clave(
 /// Instrucciones que recibe el agente que descompone una solicitud en fases.
 /// Cada fase debe poder verificarse sola: el auditor exige pruebas dentro del alcance autorizado de la fase.
 pub(crate) fn instrucciones_planificacion(prompt: &str) -> String {
+    let entrega_web = fiber_rs::guia_web::ENTREGA_LOCAL;
+    let diseno_web = fiber_rs::guia_web::DISENO;
     let verificacion = "Si el inventario está vacío o el comando detectado no sirve para la fase, especifica un comando_pruebas compatible que funcione desde la raíz del repositorio en el candidato aislado, sin descargas ni servicios externos. Incluye en archivos las pruebas y la configuración que necesite el comando y que todavía no estén en la base de esa fase.";
     format!(
-        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un array JSON. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Para proyectos nuevos de Bun, declara scripts test y dev en el package.json correspondiente y un puerto local mediante PORT. No inventes datos del negocio. No ejecutes herramientas ni escribas en el repositorio. Solicitud: {prompt}"
+        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un array JSON. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Para proyectos nuevos de Bun, declara scripts test y dev en el package.json correspondiente y un puerto local mediante PORT. No inventes datos del negocio. No ejecutes herramientas ni escribas en el repositorio. {entrega_web}\n{diseno_web}\nSolicitud: {prompt}"
     )
 }
 fn proveedor_planificador(agente: &str) -> Result<Option<(fiber_rs::cuentas_agente::Proveedor, &'static str)>, String> {

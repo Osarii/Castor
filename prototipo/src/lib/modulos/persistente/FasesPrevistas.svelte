@@ -409,6 +409,7 @@
       const stackEnvio = stackParaEnvio(stackRecomendado);
       const opciones: RevisionFases = {
         prompt: planificado,
+        pedidoOriginal: original || prompt,
         fasesEditadas: $state.snapshot(fases),
         concurrenciaMaximaFases: concurrencia,
         repartirCuentas,

@@ -5,6 +5,7 @@ import { corridaDetenida } from './corridaDetenida';
 import { ejecucionAutomatica, etiquetaEstadoTarea } from './modelo';
 import { motivoLegible } from '../proyecto/tableroModelo';
 import { detalleFalloFase } from './textoHumanoModelo';
+import { causaNoCompletada } from './clasificadorFalloModelo';
 import { leerAgenteTraza } from './trazaAgente';
 import { nombreProveedor } from './resumenFases';
 
@@ -119,8 +120,9 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
     decision.confirmarBase || decision.deshabilitada) {
     resumen = decision.motivo;
   }
+  const porQue = causaNoCompletada(fase, evidencia);
   return {
-    ...decision, accion, detenida, reintento, esperaDecision, estado, resumen,
+    ...decision, accion, detenida, reintento, esperaDecision, estado, resumen, porQue,
     titulo: extractoConsigna(fase.criterio ?? '').extracto || 'Sin consigna registrada',
   };
 }

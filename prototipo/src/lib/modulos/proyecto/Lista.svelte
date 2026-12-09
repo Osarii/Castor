@@ -8,7 +8,8 @@
   import { apertura, desde, flip, relleno, type Movimiento } from '$lib/ui/movimiento';
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { nav, irTarea, irProyecto } = usarNavegacion();
+  import { ultimoIntegrado } from './cierre/recorridoModelo';
+  const { nav, irTarea, irProyecto, irRecorrido } = usarNavegacion();
   const agregarProyecto = getContext<(() => void) | undefined>('quimera:agregar-proyecto');
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
 
@@ -175,6 +176,7 @@
         <ul use:navegarFilas>
           {#each proyectosFiltrados as p (p.id)}
             {@const tareas = grupos.get(p.id) ?? []}
+            {@const terminado = !!ultimoIntegrado(tareas)}
             {@const avance = progresoProyecto(tareas)}
             {@const necesitan = tareas.filter(t => t.estado === 'necesita' || t.estado === 'error').length}
             {@const importado = chats.contextos[p.id]?.importacion}
@@ -182,10 +184,11 @@
             <li class="aviso">
               <button class="fila" data-fila data-proyecto-lista={p.id} onclick={e => {
                 abrirDesdeIcono(nav, p.id, e, `[data-proyecto-lista="${CSS.escape(p.id)}"]`, 'lista-proyectos');
-                irProyecto(p.id);
+                if (terminado) irRecorrido(p.id);
+                else irProyecto(p.id);
               }} oncontextmenu={e => menuProyecto(e, p)} onkeydown={e => {
                 if (e.key === 'ContextMenu' || e.shiftKey && e.key === 'F10') menuProyecto(e, p);
-              }}><ProgresoProyecto {...avance} /><strong>{p.nombre}</strong><small>{detalle}</small></button>
+              }}><ProgresoProyecto {...avance} /><strong>{p.nombre}</strong><small>{terminado ? 'Terminado · Ver recorrido' : detalle}</small></button>
               <button class="control-vista icono-vista mas-acciones" aria-label={`Opciones de ${p.nombre}`} aria-haspopup="menu"
                 aria-expanded={menu?.tipo === 'proyecto' && menu.proyecto === p.id} onclick={e => menuProyecto(e, p)}><Icono nombre="ordenar" /></button>
             </li>

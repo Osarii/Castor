@@ -66,3 +66,13 @@ test('fecha recibida ausente, inválida o cero no se inventa', () => {
   }
   expect(fechaLectura({ ...lectura, recibidoEn: 0 })).toBe(new Date(0).toLocaleString('es-CR'));
 });
+
+test('la cuota en segundo plano reutiliza la lectura y se renueva al vencer', async () => {
+  let ahora = 1000, llamadas = 0;
+  const servicio = crearServicioCuotas((async () => ({ ...lectura, recibidoEn: ++llamadas })) as typeof invoke, () => ahora);
+  await Promise.all([servicio.consultarEnSegundoPlano('codex', 'trabajo'), servicio.consultarEnSegundoPlano('codex', 'trabajo')]);
+  ahora += 59_999;
+  expect((await servicio.consultarEnSegundoPlano('codex', 'trabajo')).recibidoEn).toBe(1);
+  ahora += 1;
+  expect((await servicio.consultarEnSegundoPlano('codex', 'trabajo')).recibidoEn).toBe(2);
+});

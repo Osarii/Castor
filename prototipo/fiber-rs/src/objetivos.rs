@@ -293,6 +293,8 @@ pub struct Objetivo {
     pub cancelado: bool,
     pub creado_en: String,
     pub invocaciones_reservadas: u64,
+    #[serde(default)]
+    pub invocaciones_cierre: u64,
     pub vencido: bool,
     pub revision_plan: u64,
     #[serde(default)]

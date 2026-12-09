@@ -20,13 +20,14 @@
   import { untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
-  import { alternarMovimiento, cambio, segmentado, superficieHover, type Efecto } from '$lib/ui/movimiento';
+  import { cambio, superficieHover } from '$lib/ui/movimiento';
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
 
   type Fila = { id: string; nombre: string; icono?: NombreIcono; detalle?: string; subdetalle?: string; urlGithub?: string | null; cantidad?: number; ruta?: string; error?: string; trabajando?: boolean };
   type Grupo = { titulo?: string; destino?: string; plegable?: boolean; filas: Fila[]; vacio?: string };
-  let { grupos, activa, seleccionar }: { grupos: Grupo[]; activa: string; seleccionar: (id: string) => void } = $props();
-  const movimientoAgente: Efecto = { vars: { y: -3, opacidad: 0 }, dur: .12, durSalida: .10, durReducida: 0 };
+  let { grupos, activa, seleccionar, prepararAgentes }: {
+    grupos: Grupo[]; activa: string; seleccionar: (id: string) => void; prepararAgentes?: () => void;
+  } = $props();
   let plegados = $state<Record<string, boolean>>({});
   for (const grupo of ['Capacidades', 'Conocimiento', 'Reuniones']) {
     plegados[grupo] = (leerLocal(`quimera:fuentes:${grupo}`) ?? String(grupo !== 'Capacidades')) === 'true';
@@ -88,13 +89,15 @@
 
 <aside class="fuentes" data-recorrido="riel" aria-label="Lista de fuentes">
   <div class="semaforos" data-tauri-drag-region></div>
-  <nav aria-label="Fuentes" bind:this={lista} use:segmentado={{ valor: activa, actual: true, rapido: true }}>
+  <nav aria-label="Fuentes" bind:this={lista}>
     {#each grupos as grupo (grupo.titulo ?? '')}
-      {#if grupo.titulo && (grupo.destino !== 'agentes' || grupo.filas.length)}
+      {#if grupo.titulo}
         {#if grupo.plegable}
           <button class="grupo" aria-expanded={!plegados[grupo.titulo]} onclick={() => alternar(grupo.titulo!)}>{grupo.titulo}<span aria-hidden="true">{plegados[grupo.titulo] ? '›' : '⌄'}</span></button>
         {:else if grupo.destino}
           <button class="grupo destino" data-fila aria-current={activa === grupo.destino ? 'page' : undefined}
+            onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
+            onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
             onclick={() => seleccionar(grupo.destino!)} use:superficieHover>{grupo.titulo}</button>
         {:else}
           <h2 class="grupo">{grupo.titulo}</h2>
@@ -103,7 +106,8 @@
       {#if !grupo.titulo || !plegados[grupo.titulo]}
         {#each grupo.filas as fila (fila.id)}
           <button class="fila" class:con-subdetalle={fila.subdetalle} title={fila.error ?? (fila.subdetalle ? [fila.nombre, fila.subdetalle, fila.detalle].join(' · ') : undefined)} data-fila data-lateral-id={fila.id} data-recorrido={fila.id === 'lista-proyectos' ? 'arbol' : undefined} aria-current={activa === fila.id ? 'page' : undefined}
-            transition:alternarMovimiento={{ ...movimientoAgente, habilitado: () => grupo.destino === 'agentes' }}
+            onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
+            onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
             onclick={() => seleccionar(fila.id)} oncontextmenu={e => contexto(e, fila)} use:superficieHover>
             <span class="marca-fila">
               {#if fila.trabajando}
@@ -153,7 +157,6 @@
   button.grupo:not(.destino):hover { background:var(--hover); }
   .destino { position:relative; isolation:isolate; }
   :is(.fila,.destino)[aria-current] { background:var(--sel); color:var(--pri-t); }
-  nav:global([data-pastilla]) :is(.fila,.destino)[aria-current] { background:transparent; }
   [aria-current] :global(.superficie-hover) { visibility:hidden; }
   :global(:root[data-ventana-inactiva]) :is(.fila,.destino)[aria-current] { color:var(--txt2); }
   .fila:active { background:var(--sel); }

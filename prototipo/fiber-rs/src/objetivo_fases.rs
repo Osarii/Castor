@@ -78,6 +78,9 @@ pub fn crear_por_fases(
             let mut manifiesto: ManifiestoMision =
                 serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
             manifiesto.objective = crate::objetivo_texto::componer(&plantilla.titulo, &tarea.criterio);
+            let datos = manifiesto.datos_proyecto.get_or_insert_with(|| serde_json::json!({}));
+            datos.as_object_mut().ok_or("Los datos del proyecto deben ser un objeto para guardar el plan.")?
+                .insert("base_inicial_cierre".into(), serde_json::json!(manifiesto.project.base_commit));
             let alcance = if !fase.objetivo.is_empty() {
                 if let Some(comando) = &fase.comando_pruebas {
                     crate::trusted_runner::validar_pruebas_planificador(comando)?;

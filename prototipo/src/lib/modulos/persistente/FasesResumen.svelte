@@ -324,6 +324,7 @@
             {/if}
           {:else if tarea.estado === 'en_curso' && tarea.mision && !viendoTraza}
             {@render pasoEnVivo(corrida, true)}
+          {:else if decision.porQue}<p class="resultado-humano seleccionable" aria-live="polite">{decision.porQue}</p>
           {:else if resumenVisible}<p class="resultado-humano seleccionable" aria-live="polite">{resumenVisible}</p>{/if}
           {#if decision.reintento.length}
             <ReintentarFase {objetivo} fase={tarea} botones={decision.reintento} deshabilitado={ocupado || ejecutando} />
@@ -361,7 +362,9 @@
                   {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id}
                     resultado={id !== ultima ? undefined : tarea.estado === 'verificada' ? 'Terminada'
                       : ['fallida', 'fallida_auditoria', 'bloqueada'].includes(tarea.estado) ? 'Con error' : undefined}
-                    motivo={id === ultima ? tarea.motivo || vista?.evidence.error : vista?.evidence.error}
+                    motivo={id === ultima
+                      ? vista?.evidence.extra?.failed_test_output || vista?.evidence.error || tarea.motivo
+                      : vista?.evidence.extra?.failed_test_output || vista?.evidence.error}
                     abrirRegistro={ids => { registroTraza = { corrida: id, ids }; panel = 'Evidencia'; }}
                     modo={panel} evidencia={vista?.evidence} />{/key}
                 {:else}

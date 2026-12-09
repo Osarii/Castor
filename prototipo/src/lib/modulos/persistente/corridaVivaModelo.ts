@@ -10,6 +10,7 @@ const etapas: Record<string, string> = {
   preparacion: 'Preparando el entorno de la fase',
   captura_antes: 'Tomando la captura inicial',
   evidencia_antes: 'Recopilando la evidencia inicial',
+  pruebas: 'Probando',
 };
 const acciones: Record<NonNullable<AgenteTraza['rol']>, string> = {
   supervisor: 'está preparando el plan', implementador: 'está implementando', auditor: 'está revisando los cambios',

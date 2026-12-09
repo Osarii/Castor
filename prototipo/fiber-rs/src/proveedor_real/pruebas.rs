@@ -17,7 +17,11 @@ echo ORCHESTOR_CANARY_V1
         let mut sol = pruebas.clone();
         sol.programa = "/bin/sh".into();
         sol.args = vec!["-c".into(), script.into(), "canary".into(), candidato.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned(), fuera.to_string_lossy().into_owned(), puerto.to_string()];
-        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        let resultado = {
+            let _etapa = self.registro_actividad.as_ref().map(|(data, mision)|
+                crate::actividad_corrida::EtapaActividad::iniciar(data, mision, "pruebas", None));
+            self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)
+        };
         let creado_fuera = fuera.exists();
         if creado_fuera { let _ = fs::remove_file(&fuera); }
         let salida = resultado.map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: {e}"))?;

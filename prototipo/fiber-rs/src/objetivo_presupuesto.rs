@@ -14,9 +14,19 @@ impl UsoObservado {
 
 impl Objetivo {
     pub fn invocaciones_usadas(&self) -> u64 {
+        self.invocaciones_en_fases().saturating_add(self.invocaciones_cierre)
+    }
+
+    pub(crate) fn invocaciones_en_fases(&self) -> u64 {
         self.tareas.iter().flat_map(|t| &t.uso_intentos)
             .filter_map(|uso| uso.uso_observado.as_ref())
             .map(UsoObservado::invocaciones).fold(0, u64::saturating_add)
+    }
+
+    pub fn conciliar_uso_cierre(&mut self, invocaciones: u64) {
+        self.invocaciones_reservadas = self.invocaciones_reservadas.saturating_sub(self.invocaciones_cierre)
+            .saturating_add(invocaciones);
+        self.invocaciones_cierre = invocaciones;
     }
 
     pub fn presupuesto_agotado(&self) -> bool {
@@ -59,7 +69,7 @@ fn guardar_uso(uso: &mut UsoIntento, observado: UsoObservado) {
     uso.uso_observado = Some(observado);
 }
 
-fn uso_documentado(data: Option<&Path>, run: &str, evidencia: Option<&EvidenciaCorrida>) -> UsoObservado {
+pub(crate) fn uso_documentado(data: Option<&Path>, run: &str, evidencia: Option<&EvidenciaCorrida>) -> UsoObservado {
     if let Some(ev) = evidencia.filter(|ev| !ev.receipts.is_empty()) {
         return UsoObservado::desde_recibos(&ev.receipts);
     }
@@ -92,7 +102,10 @@ fn uso_documentado(data: Option<&Path>, run: &str, evidencia: Option<&EvidenciaC
 }
 
 pub(crate) fn recalcular(o: &mut Objetivo, data: &Path) {
-    let mut total = 0u64;
+    if let Ok(Some(cierre)) = crate::cierre_proyecto::leer(data, &o.id) {
+        o.invocaciones_cierre = o.invocaciones_cierre.max(cierre.invocaciones());
+    }
+    let mut total = o.invocaciones_cierre;
     for tarea in &mut o.tareas {
         for uso in &mut tarea.uso_intentos {
             if tarea.estado != EstadoTarea::EnCurso || tarea.mision.as_deref() != Some(&uso.mision) {

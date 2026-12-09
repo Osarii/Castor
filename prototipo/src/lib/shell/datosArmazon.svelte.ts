@@ -17,6 +17,7 @@ export function usarDatosArmazon() {
   let motor = $state<boolean>();
   let registro = $state.raw<EstadoAgente[]>();
   let consumo = $state<string>();
+  let usoHoy = $state.raw<{ listado: ListadoConsumo; precios: Precios }>();
   let cargando = $state(enEscritorio);
   let accesos = $state.raw<LlaveAgente[]>();
   const llaves = $derived(accesos && new Map<string, EstadoLlave>(accesos.map(l => [l.proveedor, l.estado])));
@@ -36,9 +37,10 @@ export function usarDatosArmazon() {
       if (!vigente) return;
       cargando = false;
       motor = estado.status === 'fulfilled' && estado.value.conectado;
-      if (listado.status === 'rejected') { consumo = undefined; return; }
+      if (listado.status === 'rejected') { consumo = undefined; usoHoy = undefined; return; }
       let precios: Precios = {};
       try { precios = JSON.parse(leerLocal('castor.consumo.modelos.v1') ?? '{}') ?? {}; } catch { /* Se aplican las tarifas integradas. */ }
+      usoHoy = { listado: listado.value, precios };
       const { costo, llamadas, total } = resumirConsumo(consumoDelDia(listado.value.filas, dia), precios);
       const { entrada, salida, cache_lectura, cache_escritura } = total.valores;
       const datos = [costo.disponible ? `≈ ${dolares.format(costo.valor)}${costo.parcial ? ' parcial' : ''}` : textoLlamadas(llamadas)];
@@ -51,7 +53,7 @@ export function usarDatosArmazon() {
       try {
         const agentes = await consultarRegistro();
         if (vigente) registro = agentes;
-      } catch { if (vigente) registro = undefined; }
+      } catch { /* El inventario previo sigue disponible durante un fallo de detección. */ }
     }, 60000);
     const detenerLlaves = sondear(async () => {
       try {
@@ -65,7 +67,7 @@ export function usarDatosArmazon() {
         const leidas = new Map<string, CuotaCuenta>();
         for (const cuenta of cuentas) {
           if (!vigente) return;
-          const lectura = await servicioCuotas.consultar(cuenta.proveedor, cuenta.id).catch(() => undefined);
+          const lectura = await servicioCuotas.consultarEnSegundoPlano(cuenta.proveedor, cuenta.id).catch(() => undefined);
           leidas.set(`${cuenta.proveedor}:${cuenta.id}`, { proveedor: cuenta.proveedor, nombre: cuenta.nombre, lectura });
         }
         if (vigente) cuotasLeidas = leidas;
@@ -76,9 +78,10 @@ export function usarDatosArmazon() {
   const cuotas = $derived(resumirCuotas(cuotasLeidas.values(), ahora));
   return {
     get motor() { return motor; }, get registro() { return registro; }, get cargando() { return cargando; },
-    get consumo() { return consumo; }, get cuotas() { return cuotas.detalles; }, get cuota() { return cuotas.cuota; }, get llaves() { return llaves; },
-    get menorCuota() { return cuotas.menor; }, get ahora() { return ahora; },
+    get consumo() { return consumo; }, get cuota() { return cuotas.cuota; }, get llaves() { return llaves; },
+    get ahora() { return ahora; },
     get accesos() { return accesos; },
+    get usoHoy() { return usoHoy; }, get cuentasCuota() { return cuotasLeidas; },
     actualizarAgentes: (filas: EstadoAgente[] | undefined, leidas: LlaveAgente[] | undefined) => {
       if (filas) registro = filas;
       if (leidas) accesos = leidas;

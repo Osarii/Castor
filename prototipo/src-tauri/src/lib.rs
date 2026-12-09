@@ -12,6 +12,7 @@ mod browser_lifecycle;
 mod capture_export;
 mod paquete_app;
 mod evidencia_fase;
+mod cierre_proyecto;
 mod design;
 mod design_agent;
 mod quimera;
@@ -91,6 +92,10 @@ pub fn run() {
             voz::iniciar_expiracion(app.handle());
             if let Ok(directorio) = app.path().app_data_dir() {
                 let directorio = directorio.join("design-mode");
+                let lectura_visual = directorio.clone();
+                fiber_rs::evidencia_fase::conectar_lectura_visual(move |proyecto, id| {
+                    evidencia_fase::leer_captura_auditoria(&lectura_visual, proyecto, id)
+                });
                 fiber_rs::evidencia_fase::conectar_capturas(move |repo, proyecto, ruta, origen, momento| {
                     evidencia_fase::capturar(&directorio, repo, proyecto, ruta, origen, momento)
                 });
@@ -254,6 +259,7 @@ pub fn run() {
             objetivos::objetivos,
             entrega_pr::entrega_pr,
             objetivos::fase_evidencia,
+            cierre_proyecto::proyecto_cierre,
             chat::chat_quimera,
             asistente::asistente_proveedores,
             asistente::asistente_consultar,
@@ -336,8 +342,9 @@ pub fn run() {
                 let misiones = objetivos::despacho::misiones();
                 let mut listo_misiones = misiones.cerrar();
                 let mut listo_fiber = fiber.as_ref().map(|f| f.cancelar_activas()).unwrap_or(true);
+                let mut listas_vistas = cierre_proyecto::cerrar_vistas();
                 let limite = std::time::Instant::now() + std::time::Duration::from_secs(2);
-                while (!listo_misiones || !listo_fiber) && std::time::Instant::now() < limite {
+                while (!listo_misiones || !listo_fiber || !listas_vistas) && std::time::Instant::now() < limite {
                     std::thread::sleep(std::time::Duration::from_millis(25));
                     if !listo_misiones {
                         listo_misiones = misiones.cerrar();
@@ -345,6 +352,7 @@ pub fn run() {
                     if !listo_fiber {
                         listo_fiber = fiber.as_ref().map(|f| f.cancelar_activas()).unwrap_or(true);
                     }
+                    if !listas_vistas { listas_vistas = cierre_proyecto::cerrar_vistas(); }
                 }
                 apps::cerrar_todo();
                 app.state::<design::DesignState>().close();

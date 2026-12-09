@@ -63,9 +63,77 @@ fn informe_tolera_texto_alrededor_campos_extra_y_linea_como_texto() {
     let texto = format!("Aquí está el informe:\n```json\n{valor}\n```\nListo.");
     let informe = validar_informe(&texto, &repo).unwrap();
     assert_eq!(informe.hallazgos.len(), 1);
+    assert_eq!(informe.hallazgos[0].severidad, Some(Severidad::Medio));
     assert_eq!(informe.fases.len(), 2);
     assert!(validar_informe("[]", &repo).is_err());
     fs::remove_dir_all(repo).unwrap();
+}
+
+#[test]
+fn informe_normaliza_severidades_sin_descartar_hallazgos() {
+    let mut valor = informe_json();
+    let mut base = valor["hallazgos"][0].clone();
+    base["archivo"] = json!("Cargo.toml");
+    let casos = [
+        ("Error", Some(json!("critico")), Some(Severidad::Critico)),
+        ("Error", Some(json!("medio")), Some(Severidad::Medio)),
+        ("Error", Some(json!("leve")), Some(Severidad::Leve)),
+        ("Error", Some(json!(" Alta ")), Some(Severidad::Critico)),
+        ("Error", Some(json!("grave")), Some(Severidad::Critico)),
+        ("Error", Some(json!("bajo")), Some(Severidad::Leve)),
+        ("Error", Some(json!("minor")), Some(Severidad::Leve)),
+        ("Error", Some(json!("indeterminada")), None),
+        ("Error", Some(json!({"valor": 8})), None),
+        ("Error", None, None),
+        ("Seguridad", None, Some(Severidad::Critico)),
+        ("Seguridad", Some(json!("desconocida")), Some(Severidad::Critico)),
+        ("Seguridad", Some(json!("medio")), Some(Severidad::Medio)),
+    ];
+    valor["hallazgos"] = Value::Array(casos.iter().map(|(categoria, severidad, _)| {
+        let mut hallazgo = base.clone();
+        hallazgo["categoria"] = json!(categoria);
+        if let Some(severidad) = severidad {
+            hallazgo["severidad"] = severidad.clone();
+        }
+        hallazgo
+    }).collect());
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let informe = validar_informe(&valor.to_string(), repo).unwrap();
+    assert_eq!(informe.hallazgos_descartados, 0);
+    assert_eq!(informe.hallazgos.len(), casos.len());
+    for (hallazgo, (_, _, esperada)) in informe.hallazgos.iter().zip(casos) {
+        assert_eq!(hallazgo.severidad, esperada);
+    }
+    let guardado = serde_json::to_value(informe).unwrap();
+    assert_eq!(guardado["hallazgos"][3]["severidad"], "critico");
+    assert!(guardado["hallazgos"][7].get("severidad").is_none());
+}
+
+#[test]
+fn prioriza_fases_de_criticos_comprobados_despues_de_sus_dependencias() {
+    let mut valor = informe_json();
+    let mut critico = valor["hallazgos"][0].clone();
+    critico["archivo"] = json!("Cargo.toml");
+    critico["severidad"] = json!("critico");
+    let mut descartado = critico.clone();
+    descartado["linea"] = json!(100_000_000);
+    valor["hallazgos"] = json!([descartado, critico]);
+    valor["fases"][0]["hallazgos"] = json!([1]);
+    valor["fases"][1]["hallazgos"] = json!([2]);
+    valor["fases"][1]["depende_de"] = json!(["base"]);
+    let mut base = valor["fases"][0].clone();
+    base["id"] = json!("base");
+    base["archivos"] = json!(["src/lib.rs"]);
+    base["depende_de"] = json!([]);
+    valor["fases"].as_array_mut().unwrap().push(base);
+
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let informe = validar_informe(&valor.to_string(), repo).unwrap();
+    assert_eq!(informe.hallazgos_descartados, 1);
+    assert_eq!(informe.fases_descartadas, 0);
+    assert_eq!(informe.fases.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["base", "pruebas", "docs"]);
+    assert_eq!(informe.fases[1].depende_de.as_deref().unwrap(), ["base"]);
+    assert!(serde_json::to_value(&informe.fases[1]).unwrap().get("hallazgos").is_none());
 }
 
 #[test]
@@ -124,11 +192,13 @@ fn evidencia_conserva_orden_y_separa_comandos() {
 
 #[test]
 fn abre_un_informe_guardado_anterior() {
+    let mut informe = informe_json();
+    informe["hallazgos"][0]["categoria"] = json!("Seguridad");
     let analisis: Analisis = serde_json::from_value(json!({
         "revision": "revision",
         "agente": "claude",
         "head": "commit",
-        "informe": informe_json()
+        "informe": informe
     }))
     .unwrap();
     assert!(analisis.informe.ejecucion_detalle.is_empty());
@@ -136,6 +206,7 @@ fn abre_un_informe_guardado_anterior() {
     assert!(analisis.informe.motivo_fases.is_none());
     assert!(analisis.fecha_ms.is_none());
     assert_eq!(analisis.informe.ejecucion, "Según README.md");
+    assert_eq!(analisis.informe.hallazgos[0].severidad, None);
 }
 
 #[test]

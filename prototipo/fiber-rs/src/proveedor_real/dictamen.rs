@@ -51,6 +51,8 @@ pub(super) struct AuditorJson {
     pub reviewed_files: Vec<String>,
     #[serde(default)]
     pub comparacion_fase: Option<String>,
+    #[serde(default)]
+    pub revision_visual: Option<super::revision_visual::DictamenVisual>,
 }
 
 #[derive(Clone, Debug, Serialize)]

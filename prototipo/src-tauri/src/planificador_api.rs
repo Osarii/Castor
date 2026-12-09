@@ -51,7 +51,9 @@ async fn modelos(agente: &str, llave: Option<&str>) -> Result<Vec<String>, Strin
 
 #[tauri::command]
 pub async fn modelos_planificador_api(agente: String) -> Result<Vec<String>, String> {
-    let llave = crate::api_keys::llave_planificador(&agente)?;
+    let id = agente.clone();
+    let llave = tauri::async_runtime::spawn_blocking(move || crate::api_keys::llave_planificador(&id))
+        .await.map_err(|e| format!("No se pudo consultar el llavero: {e}"))??;
     modelos(&agente, llave.as_deref()).await
 }
 

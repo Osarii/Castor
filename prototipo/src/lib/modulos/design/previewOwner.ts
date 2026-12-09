@@ -7,6 +7,7 @@ export interface OpenedPreview {
   landing_path?: string | null;
   static_url?: string | null;
   dev_command?: string | null;
+  dev_backend?: string | null;
 }
 
 export function createPreviewOwner(send: Send) {

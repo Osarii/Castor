@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import type { FasePrevista } from '$lib/servicios/vistaFases';
-import { agruparHallazgos, partesConRutas, recortarComandos, rechazoFases, seccionesInforme, type Informe, buscarHallazgos, objetivosSeleccionados, progresoGit, tiempoAnalisis, urlGithub } from './importacionModelo';
+import {
+  agruparHallazgos, alternarFiltroSeveridad, buscarHallazgos, contarHallazgos, hallazgosVisibles,
+  objetivosSeleccionados, partesConRutas, progresoGit, recortarComandos, rechazoFases,
+  seccionesInforme, tiempoAnalisis, urlGithub, type Hallazgo, type Informe,
+} from './importacionModelo';
 
 test('separa el porcentaje real de cada etapa de Git y conserva las etapas sin cifra', () => {
   expect(progresoGit('Contando objetos · 0 %')).toEqual({ etapa: 'Contando objetos', porcentaje: 0 });
@@ -61,6 +65,37 @@ test('busca hallazgos por evidencia, categoría o ruta y conserva todos con filt
   const registros = [{ archivo: 'src/mod.rs', linea: 2, categoria: 'Error', detalle: 'Índice fuera de rango' }];
   for (const consulta of ['  ERROR ', 'mod.rs', 'ÍNDICE', ' ']) expect(buscarHallazgos(registros, consulta)).toEqual(registros);
   expect(buscarHallazgos(registros, 'README')).toEqual([]);
+});
+
+const hallazgosPorSeveridad: Hallazgo[] = [
+  { categoria: 'Seguridad', archivo: 'src/lib.rs', linea: 1, detalle: 'Revisar permisos' },
+  { categoria: 'Deuda', archivo: 'src/lib.rs', linea: 2, detalle: 'Simplificar estructura', severidad: 'leve' },
+  { categoria: 'Error', archivo: 'src/lib.rs', linea: 3, detalle: 'Pérdida de datos', severidad: 'critico' },
+  { categoria: 'Rendimiento', archivo: 'src/lib.rs', linea: 4, detalle: 'Carga lenta', severidad: 'medio' },
+  { categoria: 'Seguridad', archivo: 'src/auth.rs', linea: 5, detalle: 'Acceso a datos privados', severidad: 'critico' },
+  { categoria: 'Error', archivo: 'src/lib.rs', linea: 6, detalle: 'Revisar mensaje', severidad: null },
+];
+
+test('ordena por severidad y conserva el orden original de cada grupo', () => {
+  const visibles = hallazgosVisibles(hallazgosPorSeveridad, '', null);
+  expect(visibles.map(({ hallazgo }) => hallazgo.linea)).toEqual([3, 5, 4, 2, 1, 6]);
+  expect(hallazgosPorSeveridad.map(h => h.linea)).toEqual([1, 2, 3, 4, 5, 6]);
+});
+
+test('cuenta cada severidad y muestra Sin clasificar en los hallazgos sin severidad', () => {
+  expect(contarHallazgos(hallazgosPorSeveridad)).toEqual({ critico: 2, medio: 1, leve: 1, sinClasificar: 2 });
+  const visibles = hallazgosVisibles(hallazgosPorSeveridad, '', 'sinClasificar');
+  expect(visibles.map(({ clasificacion }) => clasificacion.etiqueta)).toEqual(['Sin clasificar', 'Sin clasificar']);
+});
+
+test('combina el filtro de severidad con la búsqueda y lo quita al pulsar de nuevo', () => {
+  const filtro = alternarFiltroSeveridad(null, 'critico');
+  const visibles = hallazgosVisibles(hallazgosPorSeveridad, 'lib.rs', filtro);
+  expect(visibles.map(({ hallazgo }) => hallazgo.linea)).toEqual([3]);
+  expect(alternarFiltroSeveridad(filtro, 'medio')).toBe('medio');
+  const sinFiltro = alternarFiltroSeveridad(filtro, 'critico');
+  expect(sinFiltro).toBeNull();
+  expect(hallazgosVisibles(hallazgosPorSeveridad, 'lib.rs', sinFiltro)).toHaveLength(5);
 });
 
 test('reconstruye secciones de un informe antiguo en el orden guardado', () => {

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::{fs, io::Write, path::Path};
 mod lectura;
 mod vivo;
@@ -43,6 +44,14 @@ pub struct ActividadCorrida {
     pub paso_vivo: Option<PasoVivo>,
     #[serde(default)]
     pub ultimo_evento_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub uso_en_curso: BTreeMap<String, UsoEnCurso>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UsoEnCurso {
+    pub llamadas: u64,
+    pub tokens: crate::provider_usage::UsoProveedor,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -60,6 +69,12 @@ pub struct AlcanceActividad {
 }
 
 pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> Result<(), String> {
+    agregar_eventos_con_uso(data, mision, eventos, None)
+}
+
+pub(crate) fn agregar_eventos_con_uso(
+    data: &Path, mision: &str, eventos: &[PasoActividad], uso: Option<&crate::provider_usage::UsoProveedor>,
+) -> Result<(), String> {
     static ESCRITURA: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = ESCRITURA.lock().map_err(|e| e.to_string())?;
     if eventos.is_empty() { return Ok(()); }
@@ -82,7 +97,11 @@ pub fn agregar_eventos(data: &Path, mision: &str, eventos: &[PasoActividad]) -> 
         if evento.cuerpo_tipo.as_deref() != Some("diff") {
             if let Some(cuerpo) = &mut evento.cuerpo { *cuerpo = truncar(cuerpo); }
         }
-        let mut linea = serde_json::to_vec(&evento).map_err(|e| e.to_string())?;
+        let mut linea = if let Some(uso) = uso {
+            let mut valor = serde_json::to_value(&evento).map_err(|e| e.to_string())?;
+            valor["uso"] = serde_json::to_value(uso).map_err(|e| e.to_string())?;
+            serde_json::to_vec(&valor)
+        } else { serde_json::to_vec(&evento) }.map_err(|e| e.to_string())?;
         linea.push(b'\n');
         archivo.write_all(&linea).map_err(|e| e.to_string())?;
     }
@@ -94,8 +113,16 @@ pub fn leer(data: &Path, mision: &str, desde: usize) -> Result<ActividadCorrida,
 }
 
 pub fn leer_con_alcance(data: &Path, mision: &str, desde: usize, patrones: &[String]) -> Result<ActividadCorrida, String> {
+    leer_modo(data, mision, desde, patrones, false)
+}
+
+pub fn leer_resumen(data: &Path, mision: &str) -> Result<ActividadCorrida, String> {
+    leer_modo(data, mision, 0, &[], true)
+}
+
+fn leer_modo(data: &Path, mision: &str, desde: usize, patrones: &[String], resumen: bool) -> Result<ActividadCorrida, String> {
     let ruta = data.join("objetivos-actividad").join(format!("{}.jsonl", nombre_seguro(mision)?));
-    let mut actividad = lectura::leer(&ruta, desde, patrones).map_err(|e| format!("No se pudo leer actividad: {e}"))?;
+    let mut actividad = lectura::leer(&ruta, desde, patrones, resumen).map_err(|e| format!("No se pudo leer actividad: {e}"))?;
     actividad.paso_vivo = vivo::leer(data, mision);
     Ok(actividad)
 }
@@ -106,6 +133,97 @@ fn nombre_seguro(s: &str) -> Result<&str, String> { if !s.is_empty() && s.bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resumen_incremental_conserva_inicio_uso_y_fallo_sin_enviar_diffs() {
+        let dir = std::env::temp_dir().join(format!("actividad-resumen-{}", uuid::Uuid::new_v4()));
+        let carpeta = dir.join("objetivos-actividad");
+        fs::create_dir_all(&carpeta).unwrap();
+        let ruta = carpeta.join("m1.jsonl");
+        let entrada = |id, tipo, cuerpo: Option<&str>| serde_json::json!({
+            "id": id, "tipo": tipo, "titulo": "codex · implementer", "cuerpo": cuerpo,
+            "fallo": false, "en_curso": tipo != "fin", "agente": "codex", "ts": 100
+        });
+        let inicio = entrada("1", "invocacion_inicio", None);
+        let diff = "x".repeat(32_768);
+        let cambio = entrada("2", "archivo", Some(&diff));
+        let mut fin = entrada("3", "fin", Some("Falló la ejecución"));
+        fin["codigo_salida"] = 1.into();
+        fin["uso"] = serde_json::json!({"entrada": 42, "salida": 7});
+        fs::write(&ruta, format!("{inicio}\n{cambio}\n{fin}")).unwrap();
+        let parcial = leer_resumen(&dir, "m1").unwrap();
+        assert_eq!(parcial.total, 2);
+        assert_eq!(parcial.uso_en_curso["codex"].llamadas, 1);
+        assert_eq!(parcial.uso_en_curso["codex"].tokens.entrada, None);
+        assert!(parcial.pasos.iter().all(|paso| paso.cuerpo.is_none()));
+        assert_eq!(leer(&dir, "m1", 1).unwrap().pasos[0].cuerpo.as_deref(), Some(diff.as_str()));
+
+        fs::OpenOptions::new().append(true).open(&ruta).unwrap().write_all(b"\n").unwrap();
+        let completo = leer_resumen(&dir, "m1").unwrap();
+        assert_eq!(completo.total, 3);
+        assert_eq!(completo.pasos[0].ts, Some(100));
+        assert!(completo.pasos.last().unwrap().fallo);
+        assert_eq!(completo.uso_en_curso["codex"].tokens.entrada, Some(42));
+        assert_eq!(completo.uso_en_curso["codex"].llamadas, 1);
+        assert_eq!(leer_resumen(&dir, "m1").unwrap(), completo);
+        let reemplazo = carpeta.join("reemplazo.jsonl");
+        fs::write(&reemplazo, format!("{inicio}\n{inicio}\n{inicio}\n")).unwrap();
+        fs::rename(reemplazo, ruta).unwrap();
+        let nuevo = leer_resumen(&dir, "m1").unwrap();
+        assert_eq!(nuevo.total, 3);
+        assert_eq!(nuevo.uso_en_curso["codex"].llamadas, 3);
+        assert_eq!(nuevo.uso_en_curso["codex"].tokens.entrada, None);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn resumen_conserva_transiciones_antiguas_y_reemplaza_el_rol_al_terminar() {
+        let dir = std::env::temp_dir().join(format!("actividad-roles-{}", uuid::Uuid::new_v4()));
+        let carpeta = dir.join("objetivos-actividad");
+        fs::create_dir_all(&carpeta).unwrap();
+        let ruta = carpeta.join("m1.jsonl");
+        let paso = |id, tipo, titulo, en_curso| serde_json::json!({
+            "id": id, "tipo": tipo, "titulo": titulo, "fallo": false, "en_curso": en_curso
+        });
+        let mut archivo = fs::File::create(&ruta).unwrap();
+        writeln!(archivo, "{}", paso("1", "salida", "agy · implementer", false)).unwrap();
+        writeln!(archivo, "{}", paso("2", "texto", "Otro paso", false)).unwrap();
+        assert_eq!(leer_resumen(&dir, "m1").unwrap().pasos[0].id, "1");
+        writeln!(archivo, "{}", paso("3", "fin", "antigravity · implementador", false)).unwrap();
+        let resumen = leer_resumen(&dir, "m1").unwrap();
+        assert_eq!(resumen.total, 3);
+        assert_eq!(resumen.pasos.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["3"]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[ignore = "Medición local de ambas respuestas IPC con una traza larga"]
+    fn medir_resumen_frente_a_traza_completa() {
+        let dir = std::env::temp_dir().join(format!("actividad-medicion-{}", uuid::Uuid::new_v4()));
+        let carpeta = dir.join("objetivos-actividad");
+        fs::create_dir_all(&carpeta).unwrap();
+        let evento = serde_json::json!({
+            "id": "1", "tipo": "archivo", "titulo": "codex · implementer", "ts": 100,
+            "agente": "codex", "fallo": false, "en_curso": true, "cuerpo_tipo": "diff",
+            "cuerpo": "x".repeat(32_768)
+        });
+        fs::write(carpeta.join("m1.jsonl"), format!("{evento}\n").repeat(1024)).unwrap();
+        assert_eq!(leer_resumen(&dir, "m1").unwrap().total, 1024);
+        for resumen in [false, true] {
+            let mut muestras = Vec::new();
+            let mut bytes = 0;
+            for _ in 0..11 {
+                let inicio = std::time::Instant::now();
+                let respuesta = leer_modo(&dir, "m1", 0, &[], resumen).unwrap();
+                let serializado = serde_json::to_vec(&respuesta).unwrap();
+                let _: ActividadCorrida = serde_json::from_slice(&serializado).unwrap();
+                bytes = serializado.len();
+                muestras.push(inicio.elapsed());
+            }
+            muestras.sort();
+            eprintln!("resumen={resumen} · mediana {:.2} ms · {bytes} bytes", muestras[5].as_secs_f64() * 1000.0);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn cache_avanza_solo_con_lineas_completas_y_relee_si_el_archivo_se_reemplaza() {
         let dir = std::env::temp_dir().join(format!("actividad-cache-{}", uuid::Uuid::new_v4()));

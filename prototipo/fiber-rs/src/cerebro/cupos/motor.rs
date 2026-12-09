@@ -66,7 +66,7 @@ pub(crate) fn ejecutar(
     let d = almacen::cambiar(data, |d| {
         if !d.config.activa() { return Ok(()); }
         d.renovar(ahora);
-        invocar_api = via_api(d, p, &k, ahora);
+        invocar_api = if rol == "cierre" { crate::api_cli::usa_llave(p) } else { via_api(d, p, &k, ahora) };
         comprobar(d, p, &k, ahora, invocar_api)?;
         if let Some(gasto) = &d.config.gasto {
             let centavos = gasto.reserva(d.reservado_centavos);

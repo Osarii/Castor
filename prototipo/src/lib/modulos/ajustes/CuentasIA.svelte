@@ -11,7 +11,7 @@
   const antigravity = crearServicioCuentasAgente('agy');
   let { mac }: { mac: boolean } = $props();
   let consulta = $state(0);
-  const gemini = $derived.by(() => { void consulta; return consultarRegistro().then(filas => filas.find(a => a.id === 'gemini')); });
+  const gemini = $derived(consultarRegistro(consulta > 0).then(filas => filas.find(a => a.id === 'gemini')));
   let iniciando = $state(false), error = $state(''), aviso = $state('');
 
   async function iniciarGemini() {

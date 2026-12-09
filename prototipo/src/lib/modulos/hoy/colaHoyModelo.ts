@@ -2,7 +2,7 @@ import type { PasoActividadRust } from '$lib/servicios/vistaFases';
 import type { TareaVisible } from '$lib/estado';
 import type { verificacionesDesdeBitacora } from '$lib/shell/actividadModelo';
 
-export function colaDeVerificaciones(tareas: readonly TareaVisible[], cierres: Record<string, ReturnType<typeof verificacionesDesdeBitacora>>, hoy: Date) {
+export function colaDeVerificaciones(tareas: readonly TareaVisible[], cierres: Record<string, Pick<ReturnType<typeof verificacionesDesdeBitacora>, 'fases'>>, hoy: Date) {
   const semana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 6);
   const ultimoDia = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
   const filas = tareas.flatMap(tarea => tarea.objetivo.tareas.flatMap((fase, indice) => {

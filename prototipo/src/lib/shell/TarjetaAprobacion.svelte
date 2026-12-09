@@ -58,7 +58,7 @@
 {#if faseReintento && decision}
   <section class="aviso-decision" aria-label="Estado de la fase">
     <div class="motivo" role="status">
-      <strong>La fase {decision.numero} requiere atención</strong><p>{decision.motivo}</p>
+      <strong>La fase {decision.numero} requiere atención</strong><p>{decision.porQue || decision.motivo}</p>
     </div>
     <button class="control-vista ver" onclick={alVerCambios}>Ver cambios</button>
     {#key faseReintento.id}<ReintentarFase {objetivo} fase={faseReintento} botones={decision.reintento} />{/key}
@@ -68,7 +68,7 @@
     out:salida={{ vars: { escalaY: .15, opacidad: 0 }, dur: duraciones.control }}>
     <div class="motivo" role="status">
       {#if pausado}<strong>Proyecto en pausa</strong>
-      {:else if decision}<strong>La fase {decision.numero} requiere atención</strong><p>{decision.motivo}</p>{/if}
+      {:else if decision}<strong>La fase {decision.numero} requiere atención</strong><p>{decision.porQue || decision.motivo}</p>{/if}
     </div>
     <button class="control-vista ver" onclick={alVerCambios}>Ver cambios</button>
     <button class="control-vista primaria-vista" use:relleno disabled={ocupado}

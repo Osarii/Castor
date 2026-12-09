@@ -37,6 +37,7 @@ export function decisionTarea(objetivo: ObjetivoPersistente) {
     clave: JSON.stringify([fase.id, fase.estado, fase.intentos, fase.mision, fase.motivo]),
     motivo: presentacion.reintento.length ? presentacion.resumen
       : (accion.porIntegrar ? accion.motivo : motivoLegible(fase.motivo)) || accion.motivo,
+    porQue: presentacion.porQue,
     reintento: presentacion.reintento,
     accion: presentacion.accion === 'reanudar' || presentacion.accion === 'reintentar' ? presentacion.accion
       : accion.principal === 'continuar' && !accion.deshabilitada && !accion.confirmarBase ? 'aprobar'

@@ -46,6 +46,7 @@ export interface RespuestaActividadCorrida {
   paso_vivo?: PasoVivoCorrida | null;
   ultimo_evento_ms?: number | null;
   huella_sistema?: { escrituras_bloqueadas: number; no_disponible: boolean };
+  uso_en_curso?: Record<string, { llamadas: number; tokens: import('./consumo').Uso }>;
 }
 
 export type AreaFasePrevista = 'backend' | 'frontend' | 'integracion' | 'pruebas' | 'docs' | 'datos' | 'otro';
@@ -74,6 +75,10 @@ export function gitHead(repo: string): Promise<string> {
 
 export function actividadCorrida(mision: string, desde: number): Promise<RespuestaActividadCorrida> {
   return invoke<RespuestaActividadCorrida>('actividad_corrida', { mision, desde });
+}
+
+export function resumenCorrida(mision: string): Promise<RespuestaActividadCorrida> {
+  return invoke<RespuestaActividadCorrida>('actividad_corrida', { mision, desde: 0, resumen: true });
 }
 
 export type AgentePlan = 'codex' | 'claude' | 'agy' | 'gemini' | 'personalizado' | 'ollama' | 'deepseek' | 'openrouter';
@@ -157,6 +162,7 @@ export function planificarFases(
 
 export interface RevisionFases {
   prompt: string;
+  pedidoOriginal?: string;
   fasesEditadas: FasePrevista[];
   concurrenciaMaximaFases: number;
   repartirCuentas: boolean;
@@ -229,6 +235,7 @@ export function crearObjetivoPorFases(
   if (plantilla && typeof plantilla === 'object' && 'politica' in plantilla) plantilla = prepararPermisos(plantilla as NuevoObjetivoInput);
   return invoke('crear_objetivo_por_fases', {
     prompt,
+    ...(opciones.pedidoOriginal ? { pedidoOriginal: opciones.pedidoOriginal } : {}),
     repo,
     plantilla,
     maxFasesPorCorrida: opciones.maxFasesPorCorrida ?? null,

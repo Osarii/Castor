@@ -46,6 +46,8 @@ pub enum ModoAislamiento {
     ContenedorEstricto,
     /// Servidor de evidencia, con entrada solo por un puerto de loopback.
     VistaLocal(u16),
+    /// Procesos de una copia desechable, con los puertos reservados para el recorrido.
+    RecorridoLocal([u16; 4]),
     /// Modo específico para Antigravity (`agy`): conserva acceso a credenciales del usuario
     /// (llavero en macOS solo con opt-in; token restringido en Windows).
     TokenRestringidoAgy,

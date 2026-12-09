@@ -38,6 +38,12 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         if let super::ModoAislamiento::VistaLocal(puerto) = solicitud.modo {
             lineas.push(format!("(allow network-bind network-inbound (local ip \"127.0.0.1:{puerto}\"))"));
         }
+        if let super::ModoAislamiento::RecorridoLocal(puertos) = solicitud.modo {
+            for puerto in puertos.into_iter().filter(|&p| p != 0) {
+                lineas.push(format!(r#"(allow network-bind network-inbound (local ip "127.0.0.1:{puerto}"))"#));
+                lineas.push(format!(r#"(allow network-outbound (remote ip "127.0.0.1:{puerto}"))"#));
+            }
+        }
         // Sockets Unix dentro del TMPDIR del proceso (IPC local, p. ej. la instancia única de Chromium): no son red.
         let tmp = tmp_solicitud(solicitud);
         let t = escapar_sb(&tmp.to_string_lossy());
