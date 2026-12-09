@@ -15,6 +15,7 @@ export const cargadoresPaneles = {
   inspector: () => import('./inspector/PanelInspector.svelte'),
   notas: () => import('./notas/Notas.svelte'),
   skills: () => import('./skills/Skills.svelte'),
+  complementos: () => import('./skills/Complementos.svelte'),
   cuotas: () => import('./cuotas/PanelCuotas.svelte'),
 };
 export const mensajesPaneles: Record<keyof typeof cargadoresPaneles, readonly [string, string]> = {
@@ -25,6 +26,7 @@ export const mensajesPaneles: Record<keyof typeof cargadoresPaneles, readonly [s
   inspector: ['Abriendo inspector…', 'No se pudo abrir el inspector.'],
   notas: ['Abriendo notas…', 'No se pudieron abrir las notas.'],
   skills: ['Abriendo skills y plugins…', 'No se pudo abrir la galería. Ciérrala y vuelve a intentarlo.'],
+  complementos: ['Abriendo complementos…', 'No se pudieron abrir los complementos.'],
   cuotas: ['Abriendo cuotas…', 'No se pudieron abrir las cuotas.'],
 };
 export const herramientasAsistente = [

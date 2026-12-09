@@ -36,7 +36,7 @@ test('arranque respeta el tema guardado y el color de la barra móvil', async ()
       const document = { documentElement: { dataset: { theme: 'dark' }, classList: { add() {} } }, querySelectorAll: () => [meta] };
       new Function('document', 'localStorage', script!)(document, { getItem: () => guardado });
       expect(document.documentElement.dataset.theme).toBe(guardado === 'light' || pagina === 'index' && guardado !== 'dark' ? 'light' : 'dark');
-      if (pagina === 'movil') expect(meta.content).toBe(guardado === 'light' ? '#f5f5f6' : '#121315');
+      if (pagina === 'movil') expect(meta.content).toBe(guardado === 'light' ? '#F1F1EF' : '#080808');
     }
   }
 });

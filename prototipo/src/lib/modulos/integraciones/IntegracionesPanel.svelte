@@ -12,8 +12,10 @@
   import { integraciones, mensajeSeguro } from './comun/servicio';
   import type { EstadoIntegracion, Proveedor } from './comun/tipos';
   import { notificar } from '$lib/ui/notificaciones/estado.svelte';
+  import { enTauri as esEntornoTauri } from '$lib/util/tauri';
+  const enTauri = esEntornoTauri();
   let estados = $state<EstadoIntegracion[]>([]);
-  let activo = $state<Proveedor>('trello');
+  let activo = $state<Proveedor>('gmail');
   let cargando = $state(false), error = $state('');
   const proveedores = [{ id: 'trello', nombre: 'Trello' }, { id: 'gmail', nombre: 'Gmail' }, { id: 'spotify', nombre: 'Spotify' }] as const;
   const conectado = (proveedor: Proveedor) => estados.find(e => e.proveedor === proveedor)?.conectado ?? false;

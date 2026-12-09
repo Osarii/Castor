@@ -1,9 +1,7 @@
 <script lang="ts">
-  import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { cambiarTema, tema } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
-  import Logo from '$lib/ui/Logo.svelte';
   import { detenerAuthMovil, iniciarAuthMovil, sesion } from './estado/sesion.svelte';
   import FaltaSupabase from './vistas/FaltaSupabase.svelte';
   import IngresoMovil from './vistas/IngresoMovil.svelte';
@@ -46,6 +44,7 @@
     viewport?.addEventListener('resize', ajustarViewport);
     viewport?.addEventListener('scroll', ajustarViewport);
     ajustarViewport();
+    setTimeout(() => document.documentElement.classList.remove('sin-trans'), 0);
     return () => {
       document.removeEventListener('visibilitychange', alVolver);
       document.documentElement.removeAttribute('data-oculta');
@@ -71,8 +70,8 @@
 <div class="movil-marco">
   <header class="top-movil">
     <div class="top-marca">
-      <span class="top-logo" aria-hidden="true"><Logo /></span>
-      <strong><NombreMarca /></strong>
+      <span class="top-logo" aria-hidden="true">Q</span>
+      <strong>QUIMERA</strong>
       {#if sesion.perfil}
         <span class="rol-pill mono">
           {sesion.perfil.rol === 'empresario' ? 'Empresario' : 'FDE'}
@@ -88,7 +87,7 @@
         type="button"
         class="btn-tema"
         aria-label={textoTema}
-        onclick={cambiarTema}
+        onclick={() => cambiarTema()}
       >
         <Icono nombre={tema.actual === 'dark' ? 'sol' : 'luna'} />
       </button>
@@ -145,35 +144,49 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 8px 14px;
+    padding: 8px 16px;
     background: var(--bg);
-    border-bottom: 1px solid var(--linea);
+    border-bottom: 3px solid var(--txt);
   }
-  .top-marca { display: flex; align-items: center; gap: 8px; }
-  .top-logo { width: 26px; height: 26px; flex: none; }
-  .top-marca strong { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
+  .top-marca { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .top-logo {
+    width: 40px; height: 40px; flex: none; display: grid; place-items: center;
+    background: var(--pri); color: #fff; border: 2px solid var(--txt);
+    box-shadow: 5px 5px 0 var(--txt2);
+    font: 900 1.55rem/1 Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+  }
+  .top-marca strong {
+    font: 900 1.55rem/1 Impact, Haettenschweiler, 'Arial Narrow Bold', 'Nunito Variable', sans-serif;
+    letter-spacing: 0.045em; color: var(--txt);
+  }
   .rol-pill {
-    padding: 2px 8px;
-    border-radius: 99px;
-    background: var(--panel);
-    border: 1px solid var(--linea);
+    padding: 4px 7px;
+    border-radius: 0;
+    background: var(--panel-2);
+    border: 1px solid var(--txt2);
     color: var(--txt2);
+    font-size: 0.625rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
   .top-der { display: flex; align-items: center; gap: 6px; }
   .offline-pill {
-    padding: 3px 8px;
-    border-radius: 99px;
+    padding: 4px 7px;
+    border-radius: 0;
     background: var(--atnf);
     color: var(--atn);
-    font-weight: 600;
+    border: 1px solid currentColor;
+    font-weight: 800;
+    text-transform: uppercase;
   }
   .btn-tema {
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: 0;
     background: var(--panel);
-    border: 1px solid var(--linea);
-    color: var(--txt2);
+    border: 2px solid var(--txt2);
+    color: var(--txt);
     display: grid;
     place-items: center;
   }

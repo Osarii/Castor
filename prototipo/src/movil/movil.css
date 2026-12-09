@@ -1,5 +1,4 @@
-/* Estilos base de la app móvil instalable (PWA) de Quimera.
-   Reutiliza los tokens de src/app.css sin alterar la app de escritorio. */
+/* Estilos de la app móvil de Quimera. La paleta se limita al documento móvil. */
 
 body.app-movil-body {
   overflow: auto;
@@ -7,6 +6,67 @@ body.app-movil-body {
   background: var(--bg);
   color: var(--txt);
   -webkit-tap-highlight-color: transparent;
+  --bg: #080808;
+  --panel: #101010;
+  --panel-2: #181818;
+  --campo: #090909;
+  --hover: #242424;
+  --sel: #C4CBD2;
+  --linea: #454545;
+  --linea2: #C4CBD2;
+  --txt: #F5F1E8;
+  --txt2: #C4CBD2;
+  --txt3: #9BA3AA;
+  --pri: #F12D24;
+  --pri-t: #F12D24;
+  --sobre-pri: #FFFFFF;
+  --secundario: #242424;
+  --sobre-secundario: #F5F1E8;
+  --atn: #C4CBD2;
+  --atnf: #262A2E;
+  --ok: #C4CBD2;
+  --okf: #202529;
+  --rojo: #F12D24;
+  --rojof: #321412;
+  --sobre-error: #FFFFFF;
+  --sobre-aviso: #080808;
+  --prif: #262A2E;
+  --focus-line: #C4CBD2;
+  --r-panel: 0px;
+  --r-control: 0px;
+  --r-boton: 0px;
+  --sombra-tarjeta: none;
+  color-scheme: dark;
+}
+
+html[data-theme='light'] body.app-movil-body {
+  --bg: #F1F1EF;
+  --panel: #FFFFFF;
+  --panel-2: #DDE1E4;
+  --campo: #FFFFFF;
+  --hover: #CBD2D8;
+  --sel: #C4CBD2;
+  --linea: #17191B;
+  --linea2: #17191B;
+  --txt: #090A0B;
+  --txt2: #363C42;
+  --txt3: #596168;
+  --pri: #F12D24;
+  --pri-t: #C51E17;
+  --sobre-pri: #FFFFFF;
+  --secundario: #DDE1E4;
+  --sobre-secundario: #090A0B;
+  --atn: #515A62;
+  --atnf: #E2E5E8;
+  --ok: #515A62;
+  --okf: #E2E5E8;
+  --rojo: #D9231B;
+  --rojof: #FFE2DF;
+  --sobre-error: #090A0B;
+  --sobre-aviso: #090A0B;
+  --prif: #DDE1E4;
+  --focus-line: #D9231B;
+  color-scheme: light;
 }
 
 .movil-marco {
@@ -15,6 +75,7 @@ body.app-movil-body {
   margin-inline: auto;
   display: flex;
   flex-direction: column;
+  background: var(--bg);
   padding-top: env(safe-area-inset-top);
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
@@ -22,10 +83,10 @@ body.app-movil-body {
 
 .movil-cuerpo {
   flex: 1;
-  padding: 12px 14px calc(92px + env(safe-area-inset-bottom));
+  padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
   display: grid;
   align-content: start;
-  gap: 12px;
+  gap: 14px;
 }
 
 .movil-cuerpo.sin-barra {
@@ -39,25 +100,75 @@ body.teclado-movil .barra-inf { display: none; }
 body.teclado-movil .movil-cuerpo { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 
 body.app-movil-body :is(button, input, textarea, a):focus-visible {
-  outline: 2px solid var(--focus-line);
-  outline-offset: 2px;
+  outline: 3px solid var(--focus-line);
+  outline-offset: 3px;
 }
 
 body.app-movil-body :is(input, textarea) { font-size: max(1rem, 16px); }
 body.app-movil-body :is(input, textarea)::placeholder { color: var(--txt2); opacity: 1; }
+body.app-movil-body :is(button, input, textarea, select) { border-radius: 0; }
+body.app-movil-body h2,
+body.app-movil-body h3 {
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Nunito Variable', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+body.app-movil-body .mono {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+body.app-movil-body .barra-conexion {
+  border: 2px solid var(--txt2);
+  border-left: 6px solid var(--ok);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--txt2);
+}
+body.app-movil-body .barra-conexion.off {
+  border-left-color: var(--pri);
+  background: var(--rojof);
+  color: var(--txt);
+}
+body.app-movil-body .movil-card :is(.badge, .tag, .pill, .pill-etapa, .pill-pc) {
+  border-radius: 0;
+}
+body.app-movil-body .movil-card :is(.badge, .pill-etapa, .pill-pc.vivo) {
+  background: var(--panel-2);
+  color: var(--txt2);
+  border: 1px solid var(--linea2);
+}
+body.app-movil-body .movil-card .badge { border-left: 4px solid var(--pri); }
+body.app-movil-body .movil-card .vacio {
+  border-radius: 0;
+  border: 1px dashed var(--linea2);
+}
+body.app-movil-body .movil-card .fila { border-radius: 0; }
+body.app-movil-body .movil-card :is(.card, .notice, .resueltos li, .equipos li) {
+  border-radius: 0;
+}
+body.app-movil-body .movil-card :is(input, textarea, select) {
+  border-radius: 0;
+  border-color: var(--linea2);
+}
 
 .movil-card {
   background: var(--panel);
-  border-radius: 20px;
+  border: 2px solid var(--txt);
+  border-left: 6px solid var(--pri);
+  border-radius: 0;
   padding: 18px 16px;
-  box-shadow: var(--sombra-tarjeta), 0 0 0 1px var(--linea);
+  box-shadow: none;
 }
 
 .movil-h1 {
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Nunito Variable', sans-serif;
+  font-size: clamp(2rem, 9vw, 2.8rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.025em;
+  line-height: 0.94;
+  text-shadow: 3px 3px 0 var(--pri);
   margin: 4px 0 6px;
 }
 
@@ -76,14 +187,19 @@ body.app-movil-body :is(input, textarea)::placeholder { color: var(--txt2); opac
   width: 100%;
   min-height: 48px;
   padding: 0 18px;
-  border-radius: 14px;
+  border: 2px solid var(--txt);
+  border-radius: 0;
   background: var(--pri);
   color: var(--sobre-pri);
-  font-weight: 700;
+  font-weight: 900;
   font-size: 0.90625rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 5px 5px 0 var(--txt2);
 }
 
 .movil-cta:hover { filter: brightness(1.08); }
+.movil-cta:active { transform: scale(0.98); }
 .movil-cta:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .movil-sec {
@@ -94,12 +210,14 @@ body.app-movil-body :is(input, textarea)::placeholder { color: var(--txt2); opac
   width: 100%;
   min-height: 46px;
   padding: 0 16px;
-  border-radius: 13px;
+  border-radius: 0;
   background: var(--panel-2);
   color: var(--txt);
-  border: 1px solid var(--linea2);
-  font-weight: 600;
+  border: 2px solid var(--linea2);
+  font-weight: 800;
   font-size: 0.84375rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .movil-sec:hover { background: var(--hover); }
@@ -123,9 +241,10 @@ body.app-movil-body :is(input, textarea)::placeholder { color: var(--txt2); opac
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--panel-2);
-  border: 1px solid var(--linea);
+  border: 1px solid var(--linea2);
+  border-left: 5px solid var(--pri);
   color: var(--txt2);
   font-size: 0.78125rem;
 }

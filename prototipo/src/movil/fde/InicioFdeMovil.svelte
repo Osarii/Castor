@@ -1,7 +1,6 @@
 <script lang="ts">
   import { estaEnLinea, reintentarConexion } from '$lib/estado/conexion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import Logo from '$lib/ui/Logo.svelte';
   import { etiquetaEmpresario, etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
   import { tituloCorto } from '$lib/util/tituloCorto';
   import { cargarDatosFde, fde, resumenCifrasFde, trabajoRecienteFde } from '../estado/fde.svelte';
@@ -30,12 +29,9 @@
 <div class="fde-ini">
   <section class="movil-card resumen-card">
     <div class="marca-row">
-      <span class="logo-sm" aria-hidden="true"><Logo /></span>
-      <div>
-        <span class="mono">Control remoto · Quimera</span>
-        <h1 class="movil-h1">Bienvenido de nuevo, {primerNombre}</h1>
-      </div>
+      <span class="mono">Control remoto · Hola, {primerNombre}</span>
     </div>
+    <h1 class="movil-h1 hero-title">Tus trabajos <span>en marcha</span></h1>
 
     <div class="cifras" aria-label="Resumen de tus trabajos">
       <button type="button" class="cifra" onclick={() => onirTab('trabajos')}>
@@ -132,36 +128,40 @@
 <style>
   .fde-ini { display: grid; gap: 12px; }
   .resumen-card { border-top: 3px solid var(--pri); }
-  .marca-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-  .logo-sm { width: 38px; height: 38px; flex: none; }
-  .cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .marca-row { display: flex; align-items: center; margin-bottom: 4px; }
+  .hero-title { max-width: 10ch; margin: 2px 0 18px; font-size: clamp(2.55rem, 12vw, 3.45rem); }
+  .hero-title span { display: block; color: var(--pri); text-shadow: none; }
+  .cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 2px solid var(--txt); }
   .cifra {
-    min-height: 74px;
+    min-width: 0;
+    min-height: 82px;
     padding: 10px 8px;
-    border-radius: 14px;
-    background: var(--panel-2);
-    border: 1px solid var(--linea);
+    border-radius: 0;
+    background: var(--bg);
+    border: 0;
     display: grid;
     justify-items: center;
     align-content: center;
     gap: 2px;
   }
-  .cifra b { font-size: 1.5625rem; font-weight: 700; color: var(--pri-t); font-variant-numeric: tabular-nums; }
-  :global([data-theme='dark']) .cifra b { color: var(--pri-t); }
+  .cifra + .cifra { border-left: 1px solid var(--txt2); }
+  .cifra:first-child { background: var(--pri); color: #fff; }
+  .cifra b { font: 900 2.2rem/0.95 Impact, Haettenschweiler, 'Arial Narrow Bold', 'Nunito Variable', sans-serif; color: inherit; font-variant-numeric: tabular-nums; }
   .cifra.alerta b { color: var(--atn); }
-  .cifra span { font-size: 0.75rem; color: var(--txt2); }
+  .cifra:first-child span { color: #fff; }
+  .cifra span { font-size: 0.625rem; font-weight: 800; color: var(--txt2); text-transform: uppercase; letter-spacing: 0.06em; text-align:center; }
   .resumen-pausa { margin-top: 10px; }
 
   .pc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .pc-id { display: flex; align-items: center; gap: 10px; }
   .pc-ic {
-    width: 38px; height: 38px; border-radius: 11px; background: var(--panel-2);
+    width: 38px; height: 38px; border-radius: 0; background: var(--panel-2); border:1px solid var(--linea2);
     color: var(--pri-t); display: grid; place-items: center; flex: none;
   }
   .pc-id strong { display: block; font-size: 0.90625rem; }
   .pc-id small { display: block; font-size: 0.75rem; color: var(--txt2); }
   .pill-pc {
-    padding: 4px 10px; border-radius: 99px;
+    padding: 4px 10px; border-radius: 0;
     background: var(--atnf); color: var(--atn); font: 600 0.71875rem var(--mono);
   }
   .pill-pc.vivo { background: var(--prif); color: var(--pri-t); }
@@ -172,7 +172,7 @@
     width: 100%;
     margin-top: 8px;
     padding: 12px 14px;
-    border-radius: 14px;
+    border-radius: 0;
     background: var(--panel-2);
     border: 1px solid var(--linea);
     text-align: left;

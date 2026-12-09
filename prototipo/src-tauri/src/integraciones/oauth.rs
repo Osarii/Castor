@@ -10,10 +10,24 @@ fn verifier() -> String {
 }
 
 fn id_cliente(proveedor: &str) -> Result<String, String> {
+    if let Some(credencial) = comun::leer(&format!("oauth-client-id-{proveedor}"))? {
+        let id = credencial.access_token.trim();
+        if !id.is_empty() { return Ok(id.to_owned()); }
+    }
     let variable = if proveedor == "gmail" { "QUIMERA_GOOGLE_CLIENT_ID" } else { "QUIMERA_SPOTIFY_CLIENT_ID" };
     std::env::var(variable).ok().filter(|v| !v.trim().is_empty())
         .or_else(|| if proveedor == "gmail" { option_env!("QUIMERA_GOOGLE_CLIENT_ID").map(str::to_owned) } else { option_env!("QUIMERA_SPOTIFY_CLIENT_ID").map(str::to_owned) })
         .ok_or_else(|| format!("Configura {variable} para conectar {proveedor}."))
+}
+
+#[tauri::command]
+pub fn integraciones_oauth_configurar_client_id(proveedor: String, client_id: String) -> Result<(), String> {
+    if proveedor != "spotify" { return Err("La configuración manual de OAuth aún no está disponible para ese servicio.".into()); }
+    let id = client_id.trim();
+    if id.is_empty() || id.len() > 256 || !id.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
+        return Err("Copia el Client ID completo de la app de Spotify, sin espacios.".into());
+    }
+    comun::guardar(&format!("oauth-client-id-{proveedor}"), &Credencial { access_token: id.to_owned(), ..Credencial::default() })
 }
 
 fn url_autorizacion(proveedor: &str, client_id: &str, redirect: &str, state: &str, challenge: &str) -> Result<String, String> {

@@ -50,9 +50,9 @@
     right: 0;
     bottom: 0;
     z-index: 30;
-    background: var(--panel);
-    border-top: 1px solid var(--linea);
-    box-shadow: 0 -4px 18px -10px rgba(0, 0, 0, 0.2);
+    background: var(--bg);
+    border-top: 3px solid var(--txt);
+    box-shadow: none;
     padding: 6px calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
   }
   .barra-inner {
@@ -60,25 +60,29 @@
     margin-inline: auto;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    gap: 0;
   }
   .tab-inf {
-    min-height: 50px;
+    min-height: 54px;
     padding: 6px 4px;
-    border-radius: 13px;
+    border-radius: 0;
     color: var(--txt2);
     display: grid;
     justify-items: center;
     align-content: center;
-    gap: 3px;
-    font-size: 0.75rem;
-    font-weight: 500;
+    gap: 4px;
+    font-size: 0.625rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
+  .tab-inf + .tab-inf { border-left: 1px solid var(--linea); }
   .tab-inf:hover { background: var(--hover); color: var(--txt); }
   .tab-inf.activa {
-    background: var(--prif);
-    color: var(--pri-t);
+    background: var(--panel-2);
+    color: var(--txt);
     font-weight: 700;
+    box-shadow: inset 0 -5px 0 var(--pri);
   }
   .ic-wrap { position: relative; display: grid; place-items: center; }
   .insignia {
@@ -88,9 +92,9 @@
     min-width: 18px;
     height: 18px;
     padding: 0 5px;
-    border-radius: 99px;
-    background: var(--atn);
-    color: var(--bg);
+    border-radius: 0;
+    background: var(--pri);
+    color: #fff;
     font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;

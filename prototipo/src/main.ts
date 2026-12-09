@@ -1,5 +1,14 @@
 import { tema } from '$lib/estado/tema.svelte';
 import { mount } from 'svelte';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800.css';
+import '@fontsource/barlow-condensed/900.css';
+import '@fontsource/dm-sans/400.css';
+import '@fontsource/dm-sans/500.css';
+import '@fontsource/dm-sans/600.css';
+import '@fontsource/dm-sans/700.css';
+import '@fontsource/dm-sans/800.css';
 import './app.css';
 import App from './App.svelte';
 document.documentElement.dataset.theme = tema.actual;

@@ -55,21 +55,25 @@
     inspecting = false,
     selecting = false,
     lastHover = 0,
-    sequence = 0;
+    hoverSequence = 0,
+    selectionSequence = 0;
   $effect(() => {
     page.session_id;
     hover = null;
-    sequence++;
+    hoverSequence++;
+    selectionSequence++;
   });
   function point(e: MouseEvent | PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     return previewPoint(page, r, e);
   }
   async function inspect(p: { x: number; y: number }, select = false) {
-    if ((inspecting || selecting) && !select) return;
+    if (!select && (inspecting || selecting)) return;
     if (select) selecting = true;
-    inspecting = true;
-    const ticket = ++sequence;
+    else inspecting = true;
+    // Hover responses are intentionally independent from selection responses:
+    // a slow pointer move must never invalidate (or replace) a click selection.
+    const ticket = select ? ++selectionSequence : ++hoverSequence;
     const generation = page.session_id;
     try {
       const r = await dispatch<{ element: Element; styles: unknown }>(
@@ -77,15 +81,20 @@
         "inspect",
         { point: p, session_id: generation },
       );
-      if (!disposed && ticket === sequence && generation === page.session_id) {
-        hover = r.element;
-        if (select) onselect(r.element, r.styles);
+      const latest = select ? ticket === selectionSequence : ticket === hoverSequence;
+      if (!disposed && latest && generation === page.session_id) {
+        if (select) {
+          hover = null;
+          onselect(r.element, r.styles);
+        } else if (!selecting) {
+          hover = r.element;
+        }
       }
     } catch (e) {
       if (!disposed && select) onerror(String(e));
     } finally {
-      inspecting = false;
       if (select) selecting = false;
+      else inspecting = false;
     }
   }
   const queue = new BrowserInputQueue(
@@ -199,7 +208,7 @@
       draggable="false"
       decoding="async"
     />
-    {#if validSize && enabled && (hover || selected)}{@const element = hover ?? selected!}
+    {#if validSize && ((enabled && hover) || selected)}{@const element = enabled ? (hover ?? selected!) : selected!}
       <div
         class="highlight"
         style={`left:${(100 * element.rect.x) / page.width}%;top:${(100 * element.rect.y) / page.height}%;width:${(100 * element.rect.width) / page.width}%;height:${(100 * element.rect.height) / page.height}%`}

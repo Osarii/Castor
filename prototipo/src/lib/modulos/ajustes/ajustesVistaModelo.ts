@@ -8,7 +8,6 @@ export const categoriasAjustes = [
   { id: 'voz', titulo: 'Voz', icono: 'mic', busqueda: 'Dictado local micrófono transcripción español modelo rápido preciso' },
   { id: 'avisos', titulo: 'Avisos del sistema', icono: 'campana', busqueda: 'Notificaciones permisos' },
   { id: 'consumo', titulo: 'Consumo de IA', icono: 'onda', busqueda: 'tokens llamadas costos precios cuotas modelos' },
-  { id: 'integraciones', titulo: 'Integraciones', icono: 'nodo', busqueda: 'conectar proveedores servicios' },
   { id: 'estilo', titulo: 'Estilo visual adicional', icono: 'sol', busqueda: 'apariencia sombras controles vista previa notificación' },
 ] as const satisfies readonly { id: string; titulo: string; icono: NombreIcono; busqueda: string }[];
 

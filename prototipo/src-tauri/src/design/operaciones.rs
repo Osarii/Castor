@@ -8,6 +8,7 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
         let id = data["id"].as_str().unwrap_or("");
         let comment = data["comment"].as_str().unwrap_or("");
         match action.as_str() {
+            "starter_page" => Ok(json!({"path":source::create_starter_page(&session.root)?})),
             "files" => {
                 serde_json::to_value(source::explore(&session.root)?).map_err(|e| e.to_string())
             }
@@ -74,8 +75,10 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 server.take();
                 fiber_rs::datos_locales::crear_directorio(&directory).map_err(|e| e.to_string())?;
                 let log = directory.join(format!("dev-{}.log", uuid::Uuid::new_v4()));
-                *server = Some(DevServer::start(&session.root, &log)?);
-                Ok(json!({"started":true,"log":log}))
+                let process = DevServer::start(&session.root, &log)?;
+                let url = process.url();
+                *server = Some(process);
+                Ok(json!({"started":true,"log":log,"url":url}))
             }
             "server_status" => {
                 let mut server = session.server.lock().map_err(|e| e.to_string())?;
@@ -83,7 +86,8 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                     Some(process) => process.running()?,
                     None => false,
                 };
-                Ok(json!({"running":running}))
+                let process = server.as_ref();
+                Ok(json!({"running":running,"url":process.and_then(DevServer::url),"output":process.map(DevServer::output).unwrap_or_default()}))
             }
             "server_stop" => {
                 let mut server = session.server.lock().map_err(|e| e.to_string())?;

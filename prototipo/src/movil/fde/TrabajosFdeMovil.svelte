@@ -156,20 +156,24 @@
     width: 100%; min-height: 44px; padding: 0 12px 0 38px;
     border-radius: 12px; border: 1px solid var(--linea2); background: var(--panel-2); color: var(--txt);
   }
-  .filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
-  .chip {
-    min-height: 44px; padding: 0 12px; border-radius: 99px;
-    background: var(--panel-2); border: 1px solid var(--linea); color: var(--txt2);
-    font-size: 0.78125rem; font-weight: 600;
+  .filtros {
+    display: flex; gap: 0; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 14px;
+    border: 2px solid var(--txt); scrollbar-width: none; overscroll-behavior-x: contain;
   }
-  .chip[aria-pressed='true'] { background: var(--prif); color: var(--pri-t); border-color: var(--pri-t); }
-  :global([data-theme='dark']) .chip[aria-pressed='true'] { color: var(--pri-t); }
+  .filtros::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; min-height: 46px; padding: 0 11px; border-radius: 0;
+    background: var(--bg); border: 0; color: var(--txt2);
+    font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.035em; text-transform: uppercase;
+  }
+  .chip + .chip { border-left: 1px solid var(--linea); }
+  .chip[aria-pressed='true'] { background: var(--sel); color: #080808; box-shadow: inset 0 -5px 0 var(--pri); }
 
   .sec-cab { display: flex; justify-content: space-between; color: var(--txt3); margin: 12px 2px 6px; }
   .filas { display: grid; gap: 8px; }
   .fila {
-    display: flex; border-radius: 14px; background: var(--panel-2);
-    border: 1px solid var(--linea); overflow: hidden;
+    display: flex; border-radius: 0; background: var(--panel-2);
+    border: 1px solid var(--linea2); border-left: 5px solid var(--pri); overflow: hidden;
   }
   .fila-btn {
     flex: 1; min-width: 0; min-height: 58px; padding: 10px 10px 10px 12px;
@@ -181,7 +185,7 @@
   .fila-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
   .fila-txt strong { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fila-sub { font-size: 0.75rem; color: var(--txt3); }
-  .cont { padding: 2px 7px; border-radius: 7px; background: var(--panel); color: var(--txt2); border: 1px solid var(--linea); }
+  .cont { padding: 2px 7px; border-radius: 0; background: var(--panel); color: var(--txt2); border: 1px solid var(--linea2); }
   .btn-pin { width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--txt3); border-left: 1px solid var(--linea); }
   .btn-pin.on { color: var(--pri-t); background: var(--prif); }
   .vacio { display: grid; gap: 10px; text-align: center; padding: 12px 0; color: var(--txt2); }

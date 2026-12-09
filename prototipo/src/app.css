@@ -45,14 +45,6 @@
   src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
 }
 
-@font-face {
-  font-family: 'Outfit Variable';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url('@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2') format('woff2');
-}
-
 /* Material y colores de Quimera. */
 :root[data-theme='light'],
 :root[data-tema='claro'] {
@@ -191,7 +183,7 @@
   --glass-filter:none;
   --glass-reflejo:none;
   --sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --titulo: 'Outfit Variable', 'Inter Variable', -apple-system, sans-serif;
+  --titulo: 'Inter Variable', -apple-system, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px;
   --r-control: 8px; --r-panel: 11px; --r-dialogo: 12px;
@@ -486,4 +478,40 @@ button, a, input, select, textarea, summary { -webkit-tap-highlight-color: trans
 @media (prefers-reduced-transparency: reduce) {
   :root[data-translucida] { --lado-translucido:var(--lado); }
   :root[data-translucida] body { background:var(--bg); }
+}
+/* Paleta y letras del rediseño de osmar672 (grafito, rojo y marfil); el resto del estilo es el del rediseño de escritorio. */
+:root {
+  --sans:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --titulo:'Barlow Condensed','DM Sans',-apple-system,sans-serif;
+  --display:'Barlow Condensed','Arial Narrow',Impact,sans-serif;
+  --fondo-claro-cielo:#f3f0e8; --fondo-oscuro-cielo:#090909;
+  --fondo-claro-bruma:#dedbd2; --fondo-oscuro-bruma:#282623;
+  --fondo-claro-nieve:#faf8f2; --fondo-oscuro-nieve:#151412;
+  --fondo-claro-noche:#dedbd2; --fondo-oscuro-noche:#090909;
+  --fondo-claro-granate:#e52e28; --fondo-oscuro-granate:#e52e28;
+}
+:root[data-theme='dark'],:root[data-tema='oscuro'] {
+  color-scheme:dark;
+  --bg:#090909; --riel:#090909; --lado:#111110; --centro:#090909; --panel:#151412; --panel-2:#282623;
+  --campo:#111110; --hover:#282623; --sel:#282623; --linea:#34312d; --linea2:#777168;
+  --txt:#f3f0e8; --txt2:#d0cbc1; --txt3:#a19b90; --pri:#e52e28; --pri-t:#ff5148; --sobre-pri:#fff;
+  --atn:#e5cc91; --atnf:#302919; --ok:#e5cc91; --rojo:#ff786e;
+  --workspace:#090909; --workspace-nav:#111110; --lane-surface:#151412; --lane-border:#34312d;
+  --focus-surface:#282623; --focus-line:#e5cc91; --focus-ink:#e5cc91; --ticket-line:#34312d; --ticket-surface:#151412;
+  --sidebar-texto:#d0cbc1; --sidebar-activo:#e5cc91; --sidebar-activo-texto:#090909; --sidebar-aviso:#e52e28;
+  --escritorio:#090909; --halo-escritorio:#151412;
+  --secundario:#282623; --sobre-secundario:#f3f0e8; --inspeccion:#e52e28;
+  --marca-bosque:#111110; --marca-hoja:#e52e28; --marca-lima:#e52e28; --marca-crema:#f3f0e8; --marca-salvia:#a19b90;
+}
+:root[data-theme='light'],:root[data-tema='claro'] {
+  color-scheme:light;
+  --bg:#f3f0e8; --riel:#f3f0e8; --lado:#e9e6de; --centro:#f3f0e8; --panel:#faf8f2; --panel-2:#dedbd2;
+  --campo:#faf8f2; --hover:#dedbd2; --sel:#dedbd2; --linea:#c8c3b8; --linea2:#777168;
+  --txt:#171614; --txt2:#45423c; --txt3:#706b62; --pri:#d92822; --pri-t:#b51e19; --sobre-pri:#fff;
+  --atn:#795d1d; --atnf:#f0e5c6; --ok:#315b3c; --rojo:#a72420; --workspace:#f3f0e8;
+  --workspace-nav:#e9e6de; --lane-surface:#faf8f2; --lane-border:#c8c3b8; --ticket-line:#c8c3b8; --ticket-surface:#faf8f2;
+  --sidebar-texto:#45423c; --sidebar-activo:#e5cc91; --sidebar-activo-texto:#171614; --sidebar-aviso:#d92822;
+  --escritorio:#f3f0e8; --halo-escritorio:#e9e6de;
+  --secundario:#dedbd2; --sobre-secundario:#171614; --inspeccion:#d92822;
+  --marca-bosque:#e9e6de; --marca-hoja:#d92822; --marca-lima:#d92822; --marca-crema:#171614; --marca-salvia:#706b62;
 }

@@ -43,6 +43,7 @@ export const gruposNavegacion = [
     { id: 'terminal', titulo: 'Terminal', icono: 'portatil', alias: 'Terminales' },
     { id: 'navegador', titulo: 'Navegador', icono: 'globo' },
     { id: 'notas', titulo: 'Notas', icono: 'notas', alias: 'Notas rápidas' },
+    { id: 'complementos', titulo: 'Complementos', icono: 'herramienta', alias: 'Integraciones' },
     { id: 'inspector', titulo: 'Inspector web', icono: 'buscar' },
     { id: 'apps', titulo: 'Apps', icono: 'ventanas' },
   ], mas: [] },

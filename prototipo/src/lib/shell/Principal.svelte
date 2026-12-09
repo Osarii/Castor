@@ -163,6 +163,7 @@
       { id: 'terminal', nombre: 'Terminal', icono: 'portatil' as const },
       { id: 'navegador', nombre: 'Navegador', icono: 'globo' as const },
       { id: 'notas', nombre: 'Notas', icono: 'notas' as const },
+      { id: 'complementos', nombre: 'Complementos', icono: 'herramienta' as const },
     ] },
     ...gruposNavegacion.filter(g => g.id === 'conocimiento' || g.id === 'reuniones').map(g => ({
       titulo: g.titulo, plegable: true, filas: g.pestanas.map(p => ({ id: p.id, nombre: p.titulo, icono: p.icono })),

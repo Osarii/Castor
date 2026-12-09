@@ -81,7 +81,7 @@
 <section class="visual-styles" aria-label="Estilos visuales">
   <header>
     <div>
-      <span>MODO DISEÑO</span>
+      <span>Modo diseño</span>
       <h2>Estilos visuales</h2>
     </div>
     {#if changes.length}<b>{changes.length} cambios</b>{/if}
@@ -90,7 +90,7 @@
       <div aria-hidden="true">↖</div>
       <h3>Selecciona para diseñar</h3>
       <p>
-        Activa «Anotar» y elige un elemento de la página. Aquí aparecerán sus
+        Pulsa «Anotar» y elige algo de la página. Aquí aparecerán sus
         colores, tipografía y medidas.
       </p>
     </div>
@@ -171,7 +171,7 @@
         class="save-visual"
         disabled={disabled || saving || !changes.length}
         onclick={save}
-        >{saving ? "Guardando…" : "Guardar cambios visuales"}</button
+        >{saving ? "Guardando…" : "Guardar instrucción de diseño"}</button
       ><button
         type="button"
         disabled={saving || !changes.length}
@@ -197,8 +197,7 @@
     margin: 16px 0;
   }
   header span {
-    font-size: 0.5625rem;
-    letter-spacing: 0.13em;
+    font-size: var(--f-etiqueta);
     color: var(--txt2);
   }
   header h2 {

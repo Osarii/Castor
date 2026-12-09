@@ -46,6 +46,54 @@ pub fn landing_path(root: &Path) -> Result<Option<String>, String> {
     }
     Ok(None)
 }
+
+/// Crea una página estática inicial cuando el repositorio aún no tiene un punto de entrada.
+/// create_new evita reemplazar cualquier archivo que aparezca entre la comprobación y la escritura.
+pub fn create_starter_page(root: &Path) -> Result<String, String> {
+    let root = project_root(root)?;
+    if landing_path(&root)?.is_some() {
+        return Err("Este repositorio ya contiene una página de inicio.".into());
+    }
+    let path = root.join("index.html");
+    let contenido = r##"<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mi página</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #1e2430; background: #f4f5f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px 20px; }
+    main { width: min(100%, 760px); padding: clamp(28px, 7vw, 64px); border: 1px solid #e1e4e9; border-radius: 24px; background: white; box-shadow: 0 24px 70px #18223812; }
+    .eyebrow { color: #6458d6; font-size: .75rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { max-width: 12ch; margin: 18px 0; font-size: clamp(2.4rem, 8vw, 5rem); line-height: .98; letter-spacing: -.06em; }
+    p { max-width: 55ch; color: #646c7a; line-height: 1.7; }
+    a { display: inline-flex; margin-top: 18px; padding: 12px 18px; border-radius: 10px; background: #6458d6; color: white; text-decoration: none; font-weight: 650; }
+  </style>
+</head>
+<body>
+  <main id="inicio">
+    <p class="eyebrow">Tu proyecto</p>
+    <h1>Una buena idea empieza aquí.</h1>
+    <p>Esta página inicial se creó para que puedas abrir el modo Diseño, seleccionar elementos y dejar instrucciones para Quimera.</p>
+    <a href="#inicio">Empezar</a>
+  </main>
+</body>
+</html>
+"##;
+    use std::io::Write;
+    let mut archivo = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists {
+            "index.html ya existe; vuelve a abrir el proyecto para cargarlo.".to_string()
+        } else { format!("No se pudo crear index.html: {e}") })?;
+    archivo.write_all(contenido.as_bytes()).map_err(|e| format!("No se pudo escribir index.html: {e}"))?;
+    archivo.sync_all().map_err(|e| format!("No se pudo guardar index.html: {e}"))?;
+    Ok("index.html".into())
+}
 pub fn locate(root: &Path, element: &Element) -> Result<Vec<Candidate>, String> {
     let root = project_root(root)?;
     let mut stack = vec![root.clone()];

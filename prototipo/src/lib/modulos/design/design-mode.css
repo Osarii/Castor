@@ -212,6 +212,32 @@
 .design-workspace .project-setup .project-bar {
   align-items: end;
 }
+.design-workspace .project-bar.server-controls {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.design-workspace .server-controls small {
+  flex: 1 1 420px;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.55;
+}
+.design-workspace .server-controls code { overflow-wrap: anywhere; }
+.design-workspace .server-controls .server-message { flex-basis: 100%; color: var(--txt2); }
+.design-workspace .server-controls .server-output { flex-basis: 100%; max-height: 150px; overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--campo); color: var(--txt2); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--f-sec)/1.5 var(--mono); }
+.design-workspace .selection-hint {
+  flex: none;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--atnf);
+  color: var(--txt2);
+  font-size: var(--f-sec);
+}
 .design-workspace .project-setup label {
   gap: 7px;
   color: var(--txt2);
@@ -237,7 +263,7 @@
   border-color: var(--focus-line);
 }
 
-.design-workspace .server-controls button {
+.design-workspace .server-controls button:not(.control-vista) {
   padding: 5px 9px;
   font-size: 0.6875rem;
 }
@@ -390,7 +416,8 @@
 .design-workspace .setup-caption { margin-left:auto; padding:8px 10px; border:1px solid var(--linea2); border-radius:8px; font-size: 0.75rem; }
 .design-workspace .project-setup .project-bar { padding:0 17px 17px; gap:12px; }
 .design-workspace .project-bar input, .design-workspace .project-bar select { min-height:36px; }
-.design-workspace .project-bar > button { min-height:36px; background:var(--pri); border-color: var(--pri-t); color:var(--sobre-pri); font-weight:650; }
+.design-workspace .project-bar > button:not(.control-vista) { min-height:36px; background:var(--pri); border-color: var(--pri-t); color:var(--sobre-pri); font-weight:650; }
+.design-workspace .project-setup .project-bar > .control-vista { min-height:36px; }
 .design-workspace .server-controls, .design-workspace .browser-navigation { background:var(--panel); border:1px solid var(--linea); border-radius:10px; padding:9px 12px; }
 .design-workspace .server-controls { border-bottom:1px solid var(--linea); }
 .design-workspace .browser-navigation button, .design-workspace .browser-navigation input { min-height:34px; }

@@ -24,7 +24,6 @@
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
-  import IntegracionesPanel from '$lib/modulos/integraciones/IntegracionesPanel.svelte';
   import PreferenciasUiNuevo from '$lib/ui/PreferenciasUiNuevo.svelte';
   import { isPermissionGranted } from '@tauri-apps/plugin-notification';
   import { avisosActivos, fijarAvisosActivos, permisoAvisos as pedirPermisoAvisos } from '$lib/servicios/vigilanteAvisos';
@@ -43,7 +42,7 @@
     if (!ventana) return true;
     if (categoria === 'apariencia') return ['accesibilidad', 'estilo'].includes(c.id);
     if (categoria === 'agentes') return c.id === 'agentes';
-    return ['cuenta', 'voz', 'avisos', 'integraciones'].includes(c.id);
+    return ['cuenta', 'voz', 'avisos'].includes(c.id);
   }));
   const activa = $derived(categorias.find(c => c.id === seleccionada) ?? categorias[0]);
   const inspector = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => !teclado };
@@ -182,8 +181,6 @@
                   {#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} class="control-vista" onclick={() => irSeccion('consumo')}>Ver consumo</button>{/snippet}
                 </FilaAjuste>
               </Tarjeta>
-            {:else if activa.id === 'integraciones'}
-              <IntegracionesPanel />
             {:else if activa.id === 'estilo'}
               <PreferenciasUiNuevo />
             {/if}
