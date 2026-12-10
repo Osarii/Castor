@@ -30,6 +30,8 @@ use crate::runner::{claude_final_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
 mod preparacion;
+mod prompt_implementador;
+use prompt_implementador::prompt_implementador;
 mod invocacion;
 mod cambios_worktree;
 mod dictamen;
@@ -114,23 +116,6 @@ fn error_de_salida(rol: &str, exit_code: i32, stdout: &str, stderr: &str) -> Str
         stderr: stderr.to_string(),
     });
     error_de_salida_terminal(rol, exit_code, &terminal, stdout, stderr)
-}
-
-fn prompt_implementador(asignacion: &AsignacionMision, objetivo: &str, instrucciones: &str) -> String {
-    let restriccion = if matches!(asignacion.agent.as_str(), "agy" | "antigravity") {
-        "\nPara crear o modificar archivos usa solo write_file/edit_file. No ejecutes comandos ni uses run_workflow ni scripts."
-    } else {
-        ""
-    };
-    format!(
-        "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}{}\nNo toques otros archivos ni hagas commit. Si necesitas un navegador para probar, usa solo el de la variable de entorno QUIMERA_NAVEGADOR (executablePath en Playwright o Puppeteer, sin interfaz); no uses channel 'chrome' ni descargues navegadores, y si esa variable no existe no abras navegadores. Al finalizar, no hagas nada más.",
-        objetivo,
-        asignacion.id,
-        asignacion.agent,
-        asignacion.write_scope.join(", "),
-        instrucciones,
-        restriccion
-    )
 }
 
 impl Drop for CandidatoTemporal {

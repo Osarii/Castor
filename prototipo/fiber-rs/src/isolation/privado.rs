@@ -35,7 +35,7 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
     let sesion = env("CLAUDE_CONFIG_DIR");
     let tmp = env("TMPDIR").unwrap_or_else(std::env::temp_dir);
     // Gravity (agy) lee su token ejecutando /usr/bin/security: es la única excepción al bloqueo del llavero,
-    // solo con el opt-in por corrida (`ORCHESTOR_AGY_KEYCHAIN_CLI=1`) y nunca para otros agentes.
+    // solo si lo permite el ajuste de Antigravity o la variable ORCHESTOR_AGY_KEYCHAIN_CLI.
     let llavero_agy = sol.permitir_llavero_agy && sol.modo == super::ModoAislamiento::TokenRestringidoAgy;
     // La lectura se concede por rutas: nunca por todo HOME ni por todo el disco.
     let mut reglas = String::from("(deny file-read*)\n");

@@ -45,6 +45,7 @@
     resultado?: ResultadoAccion & { fase: string };
   } = $props();
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
+  const avisosUnicos = $derived([...new Set(avisos)]);
   let seccion: HTMLElement;
   let contenedorPanel = $state<HTMLElement>();
   let abierta = $state<string | null>(null);
@@ -212,23 +213,28 @@
   function cargar(id: string, actualizar = false): Promise<void> {
     const pendiente = cargas.get(id);
     if (pendiente) return actualizar ? pendiente.then(() => cargar(id)) : pendiente;
-    delete errores[id];
     const pedido = leerFase(id, proyecto, true)
-      .then(vista => { vistas[id] = vista; })
+      .then(vista => {
+        if (JSON.stringify(vistas[id]) !== JSON.stringify(vista)) vistas[id] = vista;
+        delete errores[id];
+      })
       .catch(error => { errores[id] = String(error); })
       .finally(() => { cargas.delete(id); });
     cargas.set(id, pedido);
     return pedido;
   }
 
+  const faseInspector = $derived(objetivo.tareas.find(f => f.id === abierta));
+  const misionInspector = $derived(corridaSolicitada ?? faseInspector?.mision ?? faseInspector?.historial_misiones?.at(-1));
+  const idFaseInspector = $derived(faseInspector?.id ?? '');
+  const evidenciaInspector = $derived(misionInspector ? vistas[misionInspector]?.evidence : undefined);
+  const inspectorVigente = $derived(visible() && seguirNavegacion && objetivo.id === nav.tarea && nav.pestana === 'fases');
   $effect(() => {
-    if (!visible() || !seguirNavegacion || objetivo.id !== nav.tarea || nav.pestana !== 'fases') return;
-    const seleccion = objetivo.tareas.find(f => f.id === abierta);
-    const corrida = corridaSolicitada ?? seleccion?.mision ?? seleccion?.historial_misiones?.at(-1);
-    interfaz.fase = seleccion?.id ?? '';
-    interfaz.evidencia = corrida ? vistas[corrida]?.evidence : undefined;
+    if (!inspectorVigente) return;
     return () => { interfaz.fase = ''; interfaz.evidencia = undefined; };
   });
+  $effect(() => { if (inspectorVigente) interfaz.fase = idFaseInspector; });
+  $effect(() => { if (inspectorVigente) interfaz.evidencia = evidenciaInspector; });
 
   function contextoFase(evento: MouseEvent, id: string, error?: string) {
     const fila = (evento.target as HTMLElement).closest<HTMLElement>('[data-fase-entidad]');
@@ -417,7 +423,7 @@
                 {@const diagnosticos = registrosFase(activa ? null : tarea.motivo, aviso?.error ? aviso.texto : null, errorAuditoria[tarea.id])}
                 {@const esperaEvidencia = activa && id && errores[id]?.includes('os error 2')}
                 {@const registros = registrosFase(...diagnosticos, vista?.evidence.error, id && !esperaEvidencia ? errores[id] : null, id ? `Corrida ${id}` : null)}
-                {#each avisos as aviso}<p class="aviso-captura" role="status">{aviso}</p>{/each}
+                {#each avisosUnicos as aviso (aviso)}<p class="aviso-captura" role="status">{aviso}</p>{/each}
                 {#if decision.porIntegrar && vistaVeredicto}
                   {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>
                   {:then vista}
@@ -428,7 +434,7 @@
                 {/if}
                 {#if diagnosticos.length}
                   <h4>Diagnóstico registrado de la fase</h4>
-                  {#each diagnosticos as diagnostico}<p>{textoHumano(diagnostico).mensaje}</p>{/each}
+                  {#each diagnosticos as diagnostico (diagnostico)}<p>{textoHumano(diagnostico).mensaje}</p>{/each}
                 {/if}
                 {#if registros.length}<DetalleTecnico texto={registros.join('\n\n')} />{/if}
                 {#if id}

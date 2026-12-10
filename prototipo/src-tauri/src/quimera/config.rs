@@ -7,6 +7,12 @@ use super::transporte::{Destino, URL_LOCAL};
 static DESTINO_CACHE: OnceLock<Destino> = OnceLock::new();
 
 pub(super) fn destino(app: &tauri::AppHandle) -> Result<Destino, String> {
+    #[cfg(debug_assertions)]
+    if crate::prueba_ui::activa() {
+        let puerto = app.try_state::<super::servidor::PuertoPrueba>()
+            .ok_or("El servidor de prueba todavía no está disponible")?;
+        return Destino::leer(&format!("http://127.0.0.1:{}", puerto.0));
+    }
     if let Some(d) = DESTINO_CACHE.get() {
         return Ok(d.clone());
     }

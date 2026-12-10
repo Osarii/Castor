@@ -130,38 +130,7 @@ impl ProveedorMisionReal {
                 self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea))
             }, emitir, rol != "cierre");
         }
-        let aborto = AtomicBool::new(self.cancelado.load(Ordering::SeqCst));
-        let autenticacion = AtomicBool::new(false);
-        let avisos = AtomicBool::new(false);
-        std::thread::scope(|scope| {
-            let (fin, esperar) = std::sync::mpsc::channel::<()>();
-            let aborto_ref = &aborto;
-            // El indicador de la corrida pertenece al operador: solo se copia, nunca se borra.
-            scope.spawn(move || {
-                while matches!(esperar.recv_timeout(std::time::Duration::from_millis(50)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)) {
-                    if self.cancelado.load(Ordering::SeqCst) { aborto_ref.store(true, Ordering::SeqCst); }
-                }
-            });
-            let salida = self.aislamiento.ejecutar_cancelable_con_lineas(sol, &aborto, &|_, linea| {
-                if linea.contains("Authentication required. Please visit the URL to log in:")
-                    || linea.contains("Waiting for authentication (timeout 60s)...")
-                    || linea.contains("Or, paste the authorization code here and press Enter:") {
-                    avisos.store(true, Ordering::SeqCst);
-                }
-                if linea.contains("AGY_AUTH_REQUIRED") || (avisos.load(Ordering::SeqCst)
-                    && (linea.starts_with("http") || linea.contains("oauth-callback"))) {
-                    autenticacion.store(true, Ordering::SeqCst);
-                    aborto.store(true, Ordering::SeqCst);
-                }
-                if !avisos.load(Ordering::SeqCst) && !autenticacion.load(Ordering::SeqCst) { emitir(linea); }
-            });
-            let _ = fin.send(());
-            if self.cancelado.load(Ordering::SeqCst) {
-                Err("RUN_CANCELLED: corrida cancelada por el operador".into())
-            } else if autenticacion.load(Ordering::SeqCst) {
-                Err("AGY_AUTH_REQUIRED: Antigravity no tiene sesión iniciada; inicia sesión una vez y vuelve a lanzar".into())
-            } else { salida }
-        })
+        crate::agents::agy::ejecutar_con_autenticacion(self.aislamiento.as_ref(), sol, &self.cancelado, emitir)
     }
 
     /// Marca el inicio de una invocación con su desplazamiento desde el inicio de la corrida.

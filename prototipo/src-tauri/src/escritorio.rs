@@ -166,6 +166,8 @@ mod mac {
                 .no_activate(true)
                 .hides_on_deactivate(true)
                 .with_window(|w| {
+                    #[cfg(debug_assertions)]
+                    let w = crate::prueba_ui::perfil(w);
                     w.visible(false)
                         .focused(false)
                         .decorations(false)

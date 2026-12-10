@@ -188,6 +188,133 @@ struct DobleMision {
     llamadas_impl: RefCell<Vec<(String, u32)>>,
 }
 
+struct ReparacionRegistrada {
+    auditor: RespuestaAuditor,
+    instrucciones: String,
+    prompts: RefCell<Vec<(String, String)>>,
+    salida_pruebas_fallidas: Option<String>,
+}
+
+impl ProveedorMision for ReparacionRegistrada {
+    fn supervisar(&self, m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+        Ok(PlanSupervisor {
+            instrucciones_por_agente: m.assignments.iter()
+                .map(|a| (a.id.clone(), self.instrucciones.clone())).collect(),
+        })
+    }
+
+    fn implementar(&self, a: &AsignacionMision, _: &str, instrucciones: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+        if ciclo > 0 {
+            self.prompts.borrow_mut().push((a.id.clone(), instrucciones.into()));
+        }
+        Ok(SalidaImplementador { archivos_modificados: a.write_scope.clone(), exit_code: 0 })
+    }
+
+    fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+        if let Some(output) = &self.salida_pruebas_fallidas {
+            return Ok(ResultadoPruebasAisladas { ok: false, passed: 0, failed: 1, output: output.clone() });
+        }
+        Ok(ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "ok".into() })
+    }
+
+    fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, ciclo: u32) -> Result<RespuestaAuditor, String> {
+        Ok(if ciclo == 0 { self.auditor.clone() } else {
+            RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] }
+        })
+    }
+}
+
+fn registrar_reparacion(instrucciones: &str, hallazgos: &[(&str, &str)]) -> ReparacionRegistrada {
+    ReparacionRegistrada {
+        auditor: RespuestaAuditor {
+            verdict: VeredictoAuditoria::Repair,
+            findings: hallazgos.iter().map(|(file, message)| HallazgoAuditor {
+                file: (*file).into(), message: (*message).into(), severity: None,
+            }).collect(),
+        },
+        instrucciones: instrucciones.into(),
+        prompts: RefCell::new(vec![]),
+        salida_pruebas_fallidas: None,
+    }
+}
+
+#[test]
+fn repair_con_plan_largo_conserva_el_hallazgo_propio_y_el_tope() {
+    let plan = "Prepará la landing. ".repeat(140);
+    let motivo = format!("La captura muestra un formulario sin estilo. {}", "á".repeat(2500));
+    let doble = registrar_reparacion(&plan, &[("src/a.js", &motivo)]);
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+    assert_eq!(res.status, "VERIFIED");
+    let prompts = doble.prompts.borrow();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0].0, "codex-1");
+    let detalle = prompts[0].1.strip_prefix(&format!("{plan}\n\n")).unwrap();
+    assert!(detalle.starts_with("Hallazgos del auditor a corregir:\n- src/a.js: La captura muestra un formulario sin estilo."));
+    assert_eq!(detalle.chars().count(), 2000);
+}
+
+#[test]
+fn repair_sin_archivo_se_envia_como_hallazgo_general() {
+    let mut doble = registrar_reparacion("Revisá el formulario.", &[]);
+    doble.auditor.findings.push(serde_json::from_value(serde_json::json!({
+        "message": "El formulario oculta el botón en móvil."
+    })).unwrap());
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+    assert_eq!(res.status, "VERIFIED");
+    let prompts = doble.prompts.borrow();
+    assert_eq!(prompts.len(), 2);
+    for (_, prompt) in prompts.iter() {
+        assert!(prompt.contains("General: El formulario oculta el botón en móvil."));
+    }
+}
+
+#[test]
+fn repair_con_solo_hallazgos_de_otro_dueno_los_presenta_como_generales() {
+    let m = manifiesto_s0();
+    let doble = registrar_reparacion("Revisá el formulario.", &[("src/b.js", "Falta anunciar el error.")]);
+    let prompt = instrucciones_auditoria(&doble.instrucciones, &m.assignments, "codex-1", &doble.auditor.findings);
+    assert!(prompt.contains("- General (src/b.js): Falta anunciar el error."));
+}
+
+#[test]
+fn repair_incluye_hallazgos_generales_junto_al_hallazgo_propio() {
+    let doble = registrar_reparacion("Revisá el formulario.", &[
+        ("src/a.js", "Falta validar el formulario."),
+        ("src/b.js", "Falta anunciar el error."),
+        ("guia.md", "El ejemplo contradice la validación."),
+        ("", "El formulario debe funcionar en móvil."),
+    ]);
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+    assert_eq!(res.status, "VERIFIED");
+    let prompts = doble.prompts.borrow();
+    assert_eq!(prompts.len(), 2);
+    let (id, prompt) = &prompts[0];
+    assert_eq!(id, "codex-1");
+    assert!(prompt.contains("corregir:\n- src/a.js: Falta validar el formulario."));
+    assert!(prompt.contains("- General (src/b.js): Falta anunciar el error."));
+    assert!(prompt.contains("- General (guia.md): El ejemplo contradice la validación."));
+    assert!(prompt.contains("- General: El formulario debe funcionar en móvil."));
+}
+
+#[test]
+fn repair_sin_motivo_concreto_no_invoca_al_implementador() {
+    let doble = registrar_reparacion("Revisá el formulario.", &[("src/a.js", " \n ")]);
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+    assert_eq!(res.reason, "AUDIT_UNPARSEABLE");
+    assert_eq!(res.provider_invocations, 4);
+    assert!(doble.prompts.borrow().is_empty());
+}
+
+#[test]
+fn prueba_fallida_sin_salida_no_dispara_reparacion() {
+    let mut doble = registrar_reparacion("Revisá el formulario.", &[]);
+    doble.salida_pruebas_fallidas = Some(" \n ".into());
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+    assert_eq!(res.reason, FALLO_PRUEBAS);
+    assert_eq!(res.provider_invocations, 3);
+    assert!(doble.prompts.borrow().is_empty());
+}
+
 impl ProveedorMision for DobleMision {
     fn supervisar(&self, m: &ManifiestoMision) -> Result<PlanSupervisor, String> {
         if self.fallar_supervisor {

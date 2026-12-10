@@ -3,7 +3,7 @@
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { copiar, menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
-  import { aparecer, cambio as cambioEstado, desplegarAcordeon, superficieHover } from '$lib/ui/movimiento';
+  import { aparecer, cambio as cambioEstado, desplegarAcordeon } from '$lib/ui/movimiento';
   import { funciones, puedeAnimar } from '$lib/ui/movimiento/curvas';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
   import { llevar } from '$lib/ui/movimiento/motor';
@@ -290,7 +290,7 @@
     aria-expanded={cantidadHijos ? estaAbierta(hito.id) : undefined} aria-selected={hito.id === seleccion}
     class:enfocada={enfocada?.id === hito.id}
     aria-label={[nombre, estados[hito.status], medida].filter(Boolean).join(', ')}
-    use:entradaFila={hito.id} use:superficieHover>
+    use:entradaFila={hito.id}>
     <span class="nombre">
       {#if cantidadHijos}
         <button type="button" class="pliegue"
@@ -420,8 +420,11 @@
   .cabecera { position:sticky; top:0; z-index:3; align-items:center; background:var(--campo); color:var(--txt2); font-size:11px; }
   .cabecera > span { padding-inline:8px; }
   .cabecera > span:last-child { text-align:right; }
-  .cuerpo { position:relative; isolation:isolate; }
+  .cuerpo { position:relative; }
   .fila { position:relative; height:var(--alto-fila); border-bottom:1px solid var(--linea); box-sizing:border-box; cursor:default; }
+  @media (hover: hover) {
+    .fila:hover:not([aria-selected='true']) { background:var(--hover); }
+  }
   .cuerpo:focus-visible .fila.enfocada { outline:1px solid var(--focus-line); outline-offset:-2px; }
   .resaltado { position:absolute; inset:0 0 auto; height:var(--alto-fila); background:var(--sel); pointer-events:none; }
   .nombre, .medida { display:flex; align-items:center; min-width:0; gap:5px; padding-inline:8px; }

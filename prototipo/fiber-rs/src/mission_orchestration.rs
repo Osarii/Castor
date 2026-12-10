@@ -58,6 +58,7 @@ fn instrucciones_pruebas(instrucciones: &str, salida: &str, pruebas_autorizadas:
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HallazgoAuditor {
+    #[serde(default)]
     pub file: String,
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -321,13 +322,42 @@ pub fn resolver_valores_directos(
 }
 
 fn dueno_de_archivo<'a>(asignaciones: &'a [AsignacionMision], archivo: &str) -> Option<&'a str> {
-    if archivo.trim().starts_with('/') || archivo.replace('\\', "/").split('/').any(|s| s == "..") {
+    if archivo.trim().is_empty() || archivo.trim().starts_with('/') || archivo.replace('\\', "/").split('/').any(|s| s == "..") {
         return None;
     }
     asignaciones
         .iter()
         .find(|a| a.write_scope.iter().any(|p| coincide_alcance(archivo, p)))
         .map(|a| a.id.as_str())
+}
+
+fn instrucciones_auditoria(
+    instrucciones: &str,
+    asignaciones: &[AsignacionMision],
+    agente: &str,
+    hallazgos: &[HallazgoAuditor],
+) -> String {
+    let mut detalle = String::from("Hallazgos del auditor a corregir:");
+    for propios in [true, false] {
+        for h in hallazgos {
+            let propio = dueno_de_archivo(asignaciones, &h.file) == Some(agente);
+            if propio != propios {
+                continue;
+            }
+            let archivo: String = h.file.trim().chars().take(200).collect();
+            let etiqueta = if propio {
+                archivo
+            } else if archivo.is_empty() {
+                "General".into()
+            } else {
+                format!("General ({archivo})")
+            };
+            let linea = format!("\n- {etiqueta}: {}", h.message.trim());
+            let restante = 2000usize.saturating_sub(detalle.chars().count());
+            detalle.extend(linea.chars().take(restante));
+        }
+    }
+    format!("{instrucciones}\n\n{detalle}")
 }
 
 /// Ejecuta el ciclo completo de una misión S0 respetando presupuesto, alcances y límite de reparaciones.
@@ -436,12 +466,12 @@ fn ejecutar_ciclos(
     };
 
     let mut manifiesto = manifiesto.clone();
-    let mut objetivos_ciclo: Vec<String> = if archivos_acumulados.is_empty() || fallo_intento_anterior.is_some() {
+    let mut objetivos_ciclo: Vec<String> = if (inicio == 0 && archivos_acumulados.is_empty()) || fallo_intento_anterior.is_some() {
         manifiesto.assignments.iter().map(|a| a.id.clone()).collect()
     } else {
         vec![]
     };
-    let mut hallazgos_reparacion: Vec<(String, String)> = Vec::new();
+    let mut hallazgos_reparacion = Vec::<HallazgoAuditor>::new();
     let mut reparar_pruebas = fallo_intento_anterior.is_some();
 
     // 2. Ciclos de implementación + auditoría + reparaciones
@@ -476,16 +506,7 @@ fn ejecutar_ciclos(
                 let salida = ultima_salida_fallida.as_deref().or(fallo_intento_anterior).unwrap_or_default();
                 Some(instrucciones_pruebas(instrucciones, salida, pruebas_autorizadas))
             } else if ciclo > 0 {
-                let mut texto = format!("{instrucciones}\n\nHallazgos del auditor a corregir:");
-                for (archivo, mensaje) in &hallazgos_reparacion {
-                    if dueno_de_archivo(&manifiesto.assignments, archivo) == Some(asig.id.as_str()) {
-                        let linea = format!("\n- {archivo}: {mensaje}");
-                        let restante = 2000usize.saturating_sub(texto.chars().count());
-                        if restante == 0 { break; }
-                        texto.extend(linea.chars().take(restante));
-                    }
-                }
-                Some(texto)
+                Some(instrucciones_auditoria(instrucciones, &manifiesto.assignments, &asig.id, &hallazgos_reparacion))
             } else { None };
             let instr = instr_reparacion.as_deref().unwrap_or(instrucciones);
 
@@ -535,8 +556,8 @@ fn ejecutar_ciclos(
             }
 
             if salida.archivos_modificados.is_empty()
-                && !reparar_pruebas && (ciclo == 0 || hallazgos_reparacion.iter().any(|(archivo, _)| {
-                    dueno_de_archivo(&manifiesto.assignments, archivo) == Some(asig.id.as_str())
+                && !reparar_pruebas && (ciclo == 0 || hallazgos_reparacion.iter().any(|h| {
+                    dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str())
                 }))
             {
                 return ResultadoMisionS0 {
@@ -649,7 +670,9 @@ fn ejecutar_ciclos(
 
         if !pruebas.ok && !no_ejecutables {
             let salida = salida_fallida(&pruebas.output);
-            if ciclo < max_repairs && presupuesto - invocaciones > manifiesto.assignments.len() as u32 {
+            if !pruebas.output.trim().is_empty()
+                && ciclo < max_repairs && presupuesto - invocaciones > manifiesto.assignments.len() as u32
+            {
                 let nuevas = crate::alcance_pruebas::extraer_pruebas_fallidas(
                     &pruebas.output,
                     std::path::Path::new(&manifiesto.project.repo),
@@ -775,7 +798,9 @@ fn ejecutar_ciclos(
             }
             VeredictoAuditoria::Repair => {
                 reparar_pruebas = false;
-                if aud.findings.is_empty() {
+                hallazgos_reparacion = aud.findings.into_iter()
+                    .filter(|h| !h.message.trim().is_empty()).collect();
+                if hallazgos_reparacion.is_empty() {
                     return ResultadoMisionS0 {
                         status: "BLOCKED".into(),
                         reason: "AUDIT_UNPARSEABLE".into(),
@@ -783,7 +808,7 @@ fn ejecutar_ciclos(
                         provider_invocations: invocaciones,
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Repair),
-                        error: Some("El auditor pidió REPAIR sin hallazgos.".into()),
+                        error: Some("El auditor pidió REPAIR sin hallazgos concretos. Se requiere revisión del operador.".into()),
                         test_output: Some(pruebas.output),
                         failed_test_output: None,
                         pruebas_autorizadas: vec![],
@@ -797,36 +822,31 @@ fn ejecutar_ciclos(
                         provider_invocations: invocaciones,
                         changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Repair),
-                        error: Some(format!("Se alcanzó el límite máximo de reparaciones. {}", resumir_hallazgos(&aud.findings))),
+                        error: Some(format!("Se alcanzó el límite máximo de reparaciones. {}", resumir_hallazgos(&hallazgos_reparacion))),
                         test_output: Some(pruebas.output),
                         failed_test_output: None,
                         pruebas_autorizadas: vec![],
                     };
                 }
-                let mut duenos = BTreeSet::new();
-                hallazgos_reparacion = aud.findings.iter().map(|h| (h.file.clone(), h.message.chars().take(2000).collect::<String>())).collect();
-                for h in &aud.findings {
-                    match dueno_de_archivo(&manifiesto.assignments, &h.file) {
-                        Some(d) => {
-                            duenos.insert(d.to_string());
-                        }
-                        None => {
-                            return ResultadoMisionS0 {
-                                status: "BLOCKED".into(),
-                                reason: "FINDING_OUT_OF_SCOPE".into(),
-                                cycles: ciclo + 1,
-                                provider_invocations: invocaciones,
-                                changed_files: lista_archivos,
-                                audit_verdict: Some(VeredictoAuditoria::Block),
-                                error: Some(format!("Hallazgo fuera de alcance: {}", resumir_hallazgos(&aud.findings))),
-                                test_output: None,
-                                failed_test_output: None,
-                                pruebas_autorizadas: vec![],
-                            };
-                        }
-                    }
+                let duenos: BTreeSet<_> = hallazgos_reparacion.iter()
+                    .filter_map(|h| dueno_de_archivo(&manifiesto.assignments, &h.file)).collect();
+                if duenos.is_empty() && !hallazgos_reparacion.iter().any(|h| h.file.trim().is_empty()) {
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(),
+                        reason: "FINDING_OUT_OF_SCOPE".into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: lista_archivos,
+                        audit_verdict: Some(VeredictoAuditoria::Block),
+                        error: Some(format!("Hallazgo fuera de alcance: {}", resumir_hallazgos(&hallazgos_reparacion))),
+                        test_output: None,
+                        failed_test_output: None,
+                        pruebas_autorizadas: vec![],
+                    };
                 }
-                objetivos_ciclo = duenos.into_iter().collect();
+                objetivos_ciclo = manifiesto.assignments.iter()
+                    .filter(|a| duenos.is_empty() || duenos.contains(a.id.as_str()))
+                    .map(|a| a.id.clone()).collect();
             }
         }
     }

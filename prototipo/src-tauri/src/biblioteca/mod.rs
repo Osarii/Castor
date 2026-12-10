@@ -608,6 +608,9 @@ fn carpeta_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_data_dir()
         .map_err(|e| format!("BIBLIOTECA_DATOS: {e}"))?;
+    if crate::prueba_ui::activa() {
+        return Ok(raiz.join("biblioteca"));
+    }
     Ok(std::env::var_os("ORCHESTOR_DATA_DIR")
         .or_else(|| std::env::var_os("CASTOR_DATA_DIR"))
         .map(PathBuf::from).unwrap_or(raiz).join("biblioteca"))

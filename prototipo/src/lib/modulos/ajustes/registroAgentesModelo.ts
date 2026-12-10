@@ -73,7 +73,7 @@ type EstadoActividad = Pick<ReturnType<typeof estadoAgente>, 'estado' | 'motivo'
   Partial<Pick<ReturnType<typeof estadoAgente>, 'actividad' | 'subtitulo' | 'modelo'>>;
 
 export function presentarAgente(agente: EstadoAgente, acceso: Acceso, actividad?: EstadoActividad, actividadVerificada = true) {
-  const trabajando = actividad?.estado === 'Trabajando';
+  const trabajando = actividadVerificada && actividad?.estado === 'Trabajando';
   const motivoMotor = actividad?.estado === 'Requiere atención' ? actividad.motivo : undefined;
   const grupo: GrupoAgentes = trabajando ? 'trabajando' : agente.api ? 'api' : !agente.instalado ? 'ausentes'
     : acceso.activo && !motivoMotor ? 'listos' : 'pendientes';
@@ -148,6 +148,26 @@ export function textoCorrida(corrida: HistorialAgente, ahora: number) {
   const trabajo = corrida.resultado === 'Terminó' && corrida.faseTerminada && corrida.fase != null && corrida.proyecto
     ? `Terminó la ${donde}` : [corrida.resultado, donde].filter(Boolean).join(' · ');
   return [trabajo, corrida.fecha ? fechaRelativa(corrida.fecha, ahora) : undefined].filter(Boolean).join(' · ');
+}
+
+export function cuentaRegresivaCuota(restante: number | null, reinicio: number | null, ahora: number) {
+  if (restante !== 0 || reinicio === null || reinicio <= ahora || !Number.isFinite(reinicio - ahora)) return;
+  const segundos = Math.ceil((reinicio - ahora) / 1000);
+  const dias = Math.floor(segundos / 86400);
+  const reloj = [Math.floor(segundos / 3600) % 24, Math.floor(segundos / 60) % 60, segundos % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
+  return dias ? `${dias} d ${reloj}` : reloj;
+}
+
+export function giroCuota(restante: number): [number, number] {
+  const grados = Math.max(0, Math.min(100, restante)) * 3.6;
+  return [Math.min(180, grados), Math.max(0, grados - 180)];
+}
+
+export function iconoHistorial(resultado: string) {
+  if (resultado === 'Cuota agotada') return 'reloj';
+  if (resultado === 'Con errores') return 'alerta';
+  return resultado === 'Terminó' ? 'hecho' : 'onda';
 }
 
 export function capacidadesAgente(a: EstadoAgente) {

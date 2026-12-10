@@ -20,6 +20,7 @@ use crate::safe_git::head_sha;
 use crate::registro_agentes::{self, AgenteCli};
 
 pub(crate) const CLAUDE_OAUTH: &str = "CLAUDE_CODE_OAUTH_TOKEN";
+pub mod agy;
 #[cfg(target_os = "macos")]
 pub(crate) mod claude_oauth;
 
@@ -51,7 +52,7 @@ impl ConfigAgentes {
             .unwrap_or_else(|_| home_dir.join(".codex"));
         let mut claude_config_dir = home_dir.join(".claude");
         let mut agy_home = home_dir.clone();
-        if let Some(data) = env.get("ORCHESTOR_DATA_DIR").or_else(|| env.get("CASTOR_DATA_DIR")) {
+        if let Some(data) = agy::directorio_datos(env) {
             let cuentas = crate::cuentas_agente::AlmacenCuentas::nuevo(std::path::Path::new(data), &home_dir);
             let id = match env.get("CASTOR_CUENTA_CODEX") {
                 Some(id) => Some(id.clone()),
@@ -78,15 +79,13 @@ impl ConfigAgentes {
                 crate::objetivo_proveedores::resolver_binario(id, Some(env)).map(|p| p.to_string_lossy().into_owned())
             }).unwrap_or_else(|| format!("{id} (no encontrado)"))
         };
-        let permitir_llavero_agy = env
-            .get("ORCHESTOR_AGY_KEYCHAIN_CLI")
-            .map(|v| v == "1")
-            .unwrap_or(false);
+        let agy_bin = agy::binario(env, &home_dir).unwrap_or_else(|| "agy (no encontrado)".into());
+        let permitir_llavero_agy = agy::permiso_llavero(env, &agy_bin).activo;
 
         Ok(Self {
             claude_bin: bin("ORCHESTOR_CLAUDE_BIN", "claude"),
             codex_bin: bin("ORCHESTOR_CODEX_BIN", "codex"),
-            agy_bin: bin("ORCHESTOR_AGY_BIN", "agy"),
+            agy_bin,
             home_dir,
             codex_home,
             claude_config_dir,

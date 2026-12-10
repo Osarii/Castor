@@ -159,14 +159,20 @@ function tokensTecnologia(texto: string): string[] {
     .filter(t => t.length >= 2 && !ignorar.has(t));
 }
 
-export function tecnologiasCompatibles(recomendada: string, detectada: string): boolean {
+export function tecnologiasCompatibles(recomendada: string, detectada: string, capa?: CapaStackNombre): boolean {
   const a = normalizarTextoBusqueda(recomendada);
   const b = normalizarTextoBusqueda(detectada);
   if (!a || !b) return true;
   if (a.includes(b) || b.includes(a)) return true;
   const tokensA = tokensTecnologia(recomendada);
-  const tokensB = new Set(tokensTecnologia(detectada));
-  return tokensA.some(t => tokensB.has(t));
+  const tokensB = tokensTecnologia(detectada);
+  if (capa === 'frontend') {
+    const herramienta = new Set(['vite', 'typescript', 'tailwind', 'motion', 'framer', 'gsap']);
+    const propiasA = tokensA.filter(t => !herramienta.has(t));
+    const propiasB = tokensB.filter(t => !herramienta.has(t));
+    if (propiasA.length && propiasB.length) return propiasA.some(t => propiasB.includes(t));
+  }
+  return tokensA.some(t => tokensB.includes(t));
 }
 
 export interface ItemStackConConflicto extends CapaStack {
@@ -185,7 +191,7 @@ export function detectarConflictosStack(
   return recomendado.map(item => {
     const existente = porCapa.get(item.capa);
     if (!existente) return { ...item, conflicto: false };
-    const conflicto = !tecnologiasCompatibles(item.tecnologia, existente.tecnologia);
+    const conflicto = !tecnologiasCompatibles(item.tecnologia, existente.tecnologia, item.capa);
     return {
       ...item,
       conflicto,
@@ -198,8 +204,23 @@ export function editarTecnologiaStack(
   stack: readonly CapaStack[],
   capa: CapaStackNombre,
   tecnologia: string,
+  motivo?: string,
 ): CapaStack[] {
-  return stack.map(item => (item.capa === capa ? { ...item, tecnologia } : item));
+  return stack.map(item => item.capa === capa
+    ? { ...item, tecnologia, motivo: motivo ?? item.motivo }
+    : item);
+}
+
+export function elegirOpcionStack(
+  stack: CapaStack[],
+  item: CapaStack,
+  tecnologia: string,
+  descripcion: string,
+  recomendada?: CapaStack,
+): CapaStack[] {
+  if (tecnologia === item.tecnologia) return stack;
+  const motivo = recomendada?.tecnologia === tecnologia ? recomendada.motivo : descripcion;
+  return editarTecnologiaStack(stack, item.capa, tecnologia, motivo);
 }
 
 export function quitarCapaStack(stack: readonly CapaStack[], capa: CapaStackNombre): CapaStack[] {

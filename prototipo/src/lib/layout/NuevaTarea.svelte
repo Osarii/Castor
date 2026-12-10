@@ -569,7 +569,7 @@
         {#if mostrarPlan}
           <FasesPrevistas bind:this={fasesRef} prompt={pedido} {repo} agente={roles.implementador.agente}
             proveedoresPermitidos={agentes} proyectoPlan={proyectoParaPlan?.trabajo_id ?? proyectoParaPlan?.id}
-            concurrenciaMaximaFases={2} onCrear={crear} accionesExternas
+            concurrenciaMaximaFases={2} onCrear={crear} accionesExternas revisarAntesDePlanificar={crearProyecto}
             {borradorPlan} alCambiarBorradorPlan={(siguiente) => (borradorPlan = siguiente)}
             asegurarProyecto={asegurarProyectoParaBiblioteca}
             alCambiarEstado={(estado) => (estadoPlan = estado)} />

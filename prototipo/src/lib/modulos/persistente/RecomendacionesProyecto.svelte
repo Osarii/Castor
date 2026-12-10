@@ -13,20 +13,17 @@
     redactarSkillProyecto,
     type AgentePlan,
     type CapaStack,
-    type CapaStackNombre,
     type TecnologiaDetectada,
     type TipoProyecto,
   } from '$lib/servicios/vistaFases';
   import {
-    detectarConflictosStack,
-    editarTecnologiaStack,
     etiquetaCapaStack,
-    quitarCapaStack,
     recomendarSkillsInstaladas,
     seleccionarSkillsCatalogo,
     stackParaEnvio,
     tituloRecomendaciones,
   } from './recomendacionesProyectoModelo';
+  import StackProyecto from './StackProyecto.svelte';
 
   let {
     prompt,
@@ -38,6 +35,8 @@
     proyectoPlan,
     tipoProyecto,
     stack = $bindable<CapaStack[]>([]),
+    stackSugerido,
+    mostrarStack = false,
     palabrasSkills = [],
     skillsMarcadas = $bindable<string[]>([]),
     deshabilitado = false,
@@ -53,6 +52,8 @@
     proyectoPlan?: string;
     tipoProyecto?: TipoProyecto;
     stack?: CapaStack[];
+    stackSugerido?: readonly CapaStack[];
+    mostrarStack?: boolean;
     palabrasSkills?: string[];
     skillsMarcadas?: string[];
     deshabilitado?: boolean;
@@ -77,7 +78,7 @@
   let borradorSkill = $state('');
   let skillGuardadaNombre = $state('');
 
-  const stackConConflictos = $derived(detectarConflictosStack(stack, stackDetectado));
+  const tieneStack = $derived(mostrarStack || stackSugerido !== undefined || stack.length > 0);
   const skillsInstaladas = $derived(
     recomendarSkillsInstaladas({
       detectadas,
@@ -105,7 +106,7 @@
   const tieneContenido = $derived(
     Boolean(
       tipoProyecto ||
-      stack.length > 0 ||
+      tieneStack ||
       stackDetectado.length > 0 ||
       palabrasSkills.length > 0,
     ),
@@ -226,14 +227,6 @@
     };
   });
 
-  function actualizarCapa(capa: CapaStackNombre, valor: string) {
-    stack = editarTecnologiaStack(stack, capa, valor);
-  }
-
-  function quitarCapa(capa: CapaStackNombre) {
-    stack = quitarCapaStack(stack, capa);
-  }
-
   async function alternarSkillLocal(name: string, sha256Total: string, marcada: boolean) {
     errorAccion = '';
     const siguiente = marcada
@@ -351,42 +344,9 @@
         </section>
       {/if}
 
-      {#if stackConConflictos.length > 0}
-        <section class="rec-seccion" aria-label="Stack recomendado">
-          <h4>Stack recomendado</h4>
-          <ul class="rec-lista-stack">
-            {#each stackConConflictos as item (item.capa)}
-              <li class="rec-stack-fila" class:conflicto={item.conflicto}>
-                <div class="rec-stack-top">
-                  <label class="rec-stack-campo">
-                    <span class="rec-capa">{etiquetaCapaStack(item.capa)}</span>
-                    <input
-                      type="text"
-                      value={item.tecnologia}
-                      maxlength="80"
-                      disabled={deshabilitado || redactandoSkill}
-                      oninput={(e) => actualizarCapa(item.capa, e.currentTarget.value)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    class="control-vista rec-quitar"
-                    disabled={deshabilitado || redactandoSkill}
-                    onclick={() => quitarCapa(item.capa)}
-                  >Quitar</button>
-                </div>
-                {#if item.motivo}
-                  <p class="rec-motivo">{item.motivo}</p>
-                {/if}
-                {#if item.conflicto && item.detectado}
-                  <p class="rec-conflicto" role="status">
-                    Conflicto con lo que ya usa el proyecto ({item.detectado}).
-                  </p>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
+      {#if tieneStack}
+        <StackProyecto bind:stack recomendado={stackSugerido ?? []} detectado={stackDetectado}
+          deshabilitado={deshabilitado || redactandoSkill} />
       {/if}
 
       {#if skillsInstaladas.length > 0}
@@ -556,7 +516,6 @@
     color: var(--txt2);
   }
   .rec-lista-compacta,
-  .rec-lista-stack,
   .rec-lista-skills {
     list-style: none;
     margin: 0;
@@ -572,48 +531,11 @@
     gap: 6px;
     font-size: var(--f-sec);
   }
-  .rec-stack-fila {
-    display: grid;
-    gap: 4px;
-    padding: 6px 8px;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--panel);
-    min-width: 0;
-  }
-  .rec-stack-fila.conflicto {
-    border-color: var(--ambar, var(--rojo));
-  }
-  .rec-stack-top {
-    display: flex;
-    align-items: flex-end;
-    gap: 6px;
-    min-width: 0;
-  }
-  .rec-stack-campo {
-    flex: 1;
-    display: grid;
-    gap: 3px;
-    min-width: 0;
-  }
-  .rec-stack-campo input {
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    padding: 5px 8px;
-    background: var(--campo);
-    border: 1px solid var(--linea2);
-    border-radius: var(--r-sm);
-    color: var(--txt);
-    font: inherit;
-    font-size: var(--f-sec);
-  }
   .rec-capa {
     font-size: var(--f-etiqueta);
     font-weight: 600;
     color: var(--txt3);
   }
-  .rec-quitar,
   .rec-instalar {
     flex: none;
     padding-inline: 10px;
@@ -621,7 +543,6 @@
   }
   .rec-motivo,
   .rec-aviso-seg,
-  .rec-conflicto,
   .rec-ok,
   .rec-error {
     margin: 0;
@@ -631,7 +552,6 @@
   }
   .rec-motivo { color: var(--txt2); }
   .rec-aviso-seg { color: var(--txt3); }
-  .rec-conflicto { color: var(--ambar, var(--rojo)); font-weight: 600; }
   .rec-ok { color: var(--ok); }
   .rec-error { color: var(--rojo); }
   .rec-meta { color: var(--txt3); font-size: var(--f-etiqueta); }

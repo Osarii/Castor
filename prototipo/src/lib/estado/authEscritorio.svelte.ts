@@ -148,6 +148,14 @@ export function invalidarSesionEscritorio() {
 
 export async function iniciarAuthEscritorio() {
   const revision = ++revisionAuth;
+  if (typeof __QUIMERA_DEBUG__ !== 'undefined' && __QUIMERA_DEBUG__ &&
+      typeof window !== 'undefined' && window.__QUIMERA_USUARIO_PRUEBA__) {
+    authFde.configurado = true;
+    authFde.error = null;
+    authFde.cargando = false;
+    authFde.usuario = window.__QUIMERA_USUARIO_PRUEBA__;
+    return;
+  }
   authFde.configurado = servicioActual.configurado;
   authFde.error = null;
   if (!servicioActual.configurado) return;

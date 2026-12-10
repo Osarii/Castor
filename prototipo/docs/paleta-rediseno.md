@@ -56,3 +56,14 @@ Actividad conserva las superficies opacas de caliza y grafito. La regla usa `--c
 ## Traza de la corrida · 07
 
 Los hitos terminados usan `--txt2` sobre el centro opaco de caliza o grafito. El azul `--traza-en-curso` mantiene visible el trabajo activo y el violeta `--traza-cache` distingue los resultados que llegaron desde caché. El cobre señala la selección, el cabezal y el botón principal. El carmín `--rojo` acompaña los fallos con un ícono y texto. La parte de cada barra que aún no revela el cabezal queda tenue. El detalle en `--panel` mantiene la separación de superficies con un divisor de un píxel. El contraste se comprueba en ambos temas con `scripts/contraste.ts`.
+
+## Profundidad sin vidrio y vida sutil · 40b
+
+Para dar relieve sin `backdrop-filter`, glow ni grano, se usan tres niveles opacos de superficie (`--centro`, `--panel` y `--tarjeta-elevada`), un borde superior de 1 px apenas más claro (`--borde-superior-tarjeta`) y una sombra suave de una sola capa reservada a elementos flotantes (`--sombra-flotante` en menús, avisos e inspector). El azul pastel informativo (`--traza-en-curso` y `--fondo-informativo`) marca información y actividad en marcha; el cobre de marca queda reservado a la acción principal, la selección, el foco y lo que pide atención.
+
+| Uso | Token | Claro | Oscuro |
+| --- | --- | --- | --- |
+| Tarjeta elevada (hover) | `--tarjeta-elevada` | `#faf9f7` | `#2a2b2e` |
+| Borde superior de tarjeta (1 px) | `--borde-superior-tarjeta` | `#e2dfd9` | `#38393c` |
+| Fondo informativo pastel | `--fondo-informativo` | `#e1edf5` | `#283c49` |
+| Sombra flotante (una capa) | `--sombra-flotante` | `0 4px 14px #00000018` | `0 4px 16px #00000040` |

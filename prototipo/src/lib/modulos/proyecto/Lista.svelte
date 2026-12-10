@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { contarTareasPendientes } from './listaPaginaModelo';
+  import { contarTareasPendientes, estadoProyecto, ordenarProyectos, segmentosProyecto } from './listaPaginaModelo';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { abrirDesdeFila, abrirDesdeIcono } from './movimientoProyecto';
-  import { apertura, desde, flip, relleno, type Movimiento } from '$lib/ui/movimiento';
+  import { apertura, desde, flip, fundirSeleccion, relleno, superficieTarjeta, type Movimiento } from '$lib/ui/movimiento';
   import { getContext, tick, untrack } from 'svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   import { ultimoIntegrado } from './cierre/recorridoModelo';
@@ -23,11 +23,15 @@
   import MenuTarea, { type DatosMenuTarea } from '$lib/shell/MenuTarea.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import ProgresoProyecto from '$lib/ui/ProgresoProyecto.svelte';
+  import TiraFasesProyecto from './TiraFasesProyecto.svelte';
+  import AccionAbrirWeb from './cierre/AccionAbrirWeb.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { activarDesdeTexto } from '$lib/ui/tarjetaAccion';
+  import { escalonarTarjetas } from '$lib/ui/movimiento/vista.svelte';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
-  import { agruparTareas, progresoProyecto } from '../hoy/hoyModelo';
+  import { agruparTareas } from '../hoy/hoyModelo';
   import { numeroCR } from '$lib/shell/navegacionModelo';
 
   type Tarea = ReturnType<typeof tareasVisibles>[number];
@@ -40,8 +44,14 @@
   const filas = $derived(consulta
     ? todas.filter((t) => `${t.titulo} ${t.proyecto.nombre}`.toLocaleLowerCase('es-CR').includes(consulta))
     : todas.filter((t) => t.estado === 'necesita' || t.estado === 'error'));
-  const proyectosFiltrados = $derived(proyectos.lista.filter(p => !consulta ||
-    [p.nombre, ...(grupos.get(p.id) ?? []).map(t => t.titulo)].some(texto => texto.toLocaleLowerCase('es-CR').includes(consulta))));
+  const pendientes = $derived(contarTareasPendientes(todas));
+  const fichas = $derived(proyectos.lista.map(p => {
+    const tareas = grupos.get(p.id) ?? [];
+    const cierre = ultimoIntegrado(tareas);
+    return { p, tareas, cierre, estado: estadoProyecto(tareas, !!cierre) };
+  }));
+  const proyectosFiltrados = $derived(ordenarProyectos(fichas.filter(({ p, tareas }) => !consulta ||
+    [p.nombre, ...tareas.map(t => t.titulo)].some(texto => texto.toLocaleLowerCase('es-CR').includes(consulta))), ficha => ficha.estado));
   $effect(() => { sel = Math.min(sel, Math.max(0, filas.length - 1)); });
 
   let lista = $state<HTMLElement>();
@@ -61,7 +71,7 @@
     const anteriores = untrack(() => [...(lista?.querySelectorAll<HTMLElement>('[data-fila-atencion]') ?? [])]);
     if (!animar) { reordenando?.matar(); entradas?.matar(); return; }
     // FLIP mide la presentación que todavía ve el usuario antes del parche de Svelte.
-    const movimiento = flip(anteriores, tick);
+    const movimiento = flip(anteriores, tick, { dur: .128 });
     const previo = reordenando;
     reordenando = movimiento;
     void tick().then(() => {
@@ -69,7 +79,7 @@
       if (reordenando !== movimiento || nuevos.size > 3) return;
       const agregadas = [...(lista?.querySelectorAll<HTMLElement>('[data-fila-atencion]') ?? [])]
         .filter(el => nuevos.has(el.dataset.filaAtencion ?? ''));
-      entradas = desde(agregadas, apertura.vars, apertura);
+      entradas = desde(agregadas, apertura.vars, { dur: .128 });
     });
   });
   $effect(() => () => { reordenando?.matar(); entradas?.matar(); });
@@ -114,13 +124,14 @@
 <svelte:window onkeydown={teclas} onfocus={reintentarSiFallo} />
 <svelte:document onvisibilitychange={reintentarSiFallo} />
 
-<section class="trabajo vista-escritorio" aria-label="Proyectos">
+<section class="trabajo vista-escritorio" aria-label="Proyectos"
+  use:escalonarTarjetas={{ pantalla: 'lista-proyectos', lista: proyectos.cargado && (proyectos.lista.length > 0 || tareasUI.cargado), visible: visible() }}>
   <PaginaHerramienta titulo="Proyectos" soloBarra>
     {#snippet principal()}
     <button class="control-vista primaria-vista" use:relleno onclick={() => modalProyecto = true}><EtiquetaRodante>Nuevo proyecto</EtiquetaRodante></button>
     {/snippet}
   </PaginaHerramienta>
-  <PaginaHerramienta expandir ocupado={proyectos.cargando || tareasUI.cargando}>
+  <PaginaHerramienta sinEntrada expandir ocupado={proyectos.cargando || tareasUI.cargando} medirDesplazamiento="Desplazar Todos los proyectos">
     <div class="acciones-lista">
     {#if agregarProyecto}<button class="control-vista" onclick={agregarProyecto}>Agregar proyecto existente…</button>{/if}
     {#if proyectos.lista.length}
@@ -130,9 +141,7 @@
     <button class="control-vista" onclick={() => modalApp = true}>Nueva app</button>
     </div>
     {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Proyectos" valor={proyectos.cargado ? proyectos.lista.length : null} />
-      <TarjetaMetrica etiqueta="Tareas" valor={tareasUI.cargado ? todas.length : null} />
-      <TarjetaMetrica etiqueta="Te necesitan" valor={tareasUI.cargado ? contarTareasPendientes(todas) : null} />
+      {#if pendientes}<TarjetaMetrica etiqueta="Tareas que te necesitan" valor={pendientes} />{/if}
     {/snippet}
     {#if tareasUI.error}<EstadoVacio tipo="error" titulo="No se pudo actualizar el estado" detalle="Se muestra lo último que se cargó." />{/if}
     {#if !proyectos.lista.length || proyectos.error || (consulta && !filas.length && !proyectosFiltrados.length)}
@@ -144,8 +153,8 @@
     {:else if !proyectos.cargado && !proyectos.lista.length}
       <EstadoVacio tipo="cargando" titulo="Cargando proyectos…" />
     {:else if !proyectos.lista.length}
-      <EstadoVacio icono="maletin" titulo="Todavía no hay proyectos" detalle="Un proyecto agrupa las tareas de un mismo repositorio. Después creas una tarea y revisas sus fases antes de iniciar un agente.">
-        <button class="control-vista" onclick={() => modalProyecto = true}>Nuevo proyecto</button>
+      <EstadoVacio icono="maletin" titulo="Todavía no hay proyectos" detalle="Crea un proyecto para organizar las tareas de un repositorio.">
+        <button class="control-vista" onclick={() => modalProyecto = true}>Crear proyecto</button>
       </EstadoVacio>
     {:else if consulta && !filas.length && !proyectosFiltrados.length}
       <EstadoVacio icono="buscar" titulo="Sin coincidencias">
@@ -159,11 +168,12 @@
         <Tarjeta titulo={consulta ? 'Tareas' : 'Te necesita'}>
           <ul bind:this={lista}>
             {#each filas as t, i (t.id)}
-              <li class="aviso" data-fila-atencion={t.id} data-origen-tarea={t.id} class:activa-vista={i === sel}>
-                <button class="fila" onclick={(evento) => abrir(t, undefined, evento)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
+              <li class="aviso tarjeta-accion" data-fila-atencion={t.id} data-origen-tarea={t.id} data-entrada-tarjeta class:activa-vista={i === sel} use:superficieTarjeta use:fundirSeleccion={i === sel}>
+                <button class="fila abrir-tarjeta" onclick={(evento) => abrir(t, undefined, evento)} onfocus={() => (sel = i)} oncontextmenu={(e) => { sel = i; abrirMenu(e, t); }}>
                   <IconoEstado estado={t.estado} />
                   <strong title={t.titulo}>{t.titulo}</strong>
                   <small title={resumenTarea(t.objetivo, t.estado)}>{t.proyecto.nombre} · {resumenTarea(t.objetivo, t.estado)}</small>
+                  <span class="flecha-tarjeta" aria-hidden="true">↗</span>
                 </button>
                 {#if t.estado === 'necesita'}<button class="control-vista revisar" onclick={(evento) => abrir(t, 'fases', evento)}>Revisar</button>{/if}
                 <button class="control-vista icono-vista mas-acciones" aria-label="Acciones de {t.titulo}" aria-haspopup="menu" aria-expanded={menu?.id === t.id} onclick={(e) => { sel = i; abrirMenu(e, t); }}><Icono nombre="ordenar" /></button>
@@ -172,29 +182,37 @@
           </ul>
         </Tarjeta>
       {/if}
-      {#if proyectosFiltrados.length}<Tarjeta titulo="Lista de proyectos">
-        <ul use:navegarFilas>
-          {#each proyectosFiltrados as p (p.id)}
-            {@const tareas = grupos.get(p.id) ?? []}
-            {@const terminado = !!ultimoIntegrado(tareas)}
-            {@const avance = progresoProyecto(tareas)}
-            {@const necesitan = tareas.filter(t => t.estado === 'necesita' || t.estado === 'error').length}
+      {#if proyectosFiltrados.length}
+        <ul class="proyectos" aria-label="Todos los proyectos" use:navegarFilas>
+          {#each proyectosFiltrados as { p, tareas, cierre, estado } (p.id)}
             {@const importado = chats.contextos[p.id]?.importacion}
-            {@const detalle = [importado && (importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'), gitProyecto[p.id]?.rama ?? importado?.rama, `${numeroCR.format(tareas.length)} ${tareas.length === 1 ? 'tarea' : 'tareas'}`, necesitan ? `${numeroCR.format(necesitan)} te necesitan` : ''].filter(Boolean).join(' · ')}
-            <li class="aviso">
-              <button class="fila" data-fila data-proyecto-lista={p.id} onclick={e => {
-                abrirDesdeIcono(nav, p.id, e, `[data-proyecto-lista="${CSS.escape(p.id)}"]`, 'lista-proyectos');
-                if (terminado) irRecorrido(p.id);
-                else irProyecto(p.id);
-              }} oncontextmenu={e => menuProyecto(e, p)} onkeydown={e => {
-                if (e.key === 'ContextMenu' || e.shiftKey && e.key === 'F10') menuProyecto(e, p);
-              }}><ProgresoProyecto {...avance} /><strong>{p.nombre}</strong><small>{terminado ? 'Terminado · Ver recorrido' : detalle}</small></button>
-              <button class="control-vista icono-vista mas-acciones" aria-label={`Opciones de ${p.nombre}`} aria-haspopup="menu"
-                aria-expanded={menu?.tipo === 'proyecto' && menu.proyecto === p.id} onclick={e => menuProyecto(e, p)}><Icono nombre="ordenar" /></button>
+            {@const detalle = [importado && (importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'), gitProyecto[p.id]?.rama ?? importado?.rama, `${numeroCR.format(tareas.length)} ${tareas.length === 1 ? 'tarea' : 'tareas'}`].filter(Boolean).join(' · ')}
+            <li class="proyecto tarjeta-accion" data-urgencia={estado.orden} data-entrada-tarjeta use:superficieTarjeta use:activarDesdeTexto>
+              <div class="cabecera-proyecto">
+                <button class="nombre abrir-tarjeta" data-fila data-proyecto-lista={p.id} onclick={e => {
+                  abrirDesdeIcono(nav, p.id, e, `[data-proyecto-lista="${CSS.escape(p.id)}"]`, 'lista-proyectos');
+                  irProyecto(p.id);
+                }} oncontextmenu={e => menuProyecto(e, p)} onkeydown={e => {
+                  if (e.key === 'ContextMenu' || e.shiftKey && e.key === 'F10') menuProyecto(e, p);
+                }}><Icono nombre="maletin" tamano={16} /><strong>{p.nombre}</strong><span class="flecha-tarjeta" aria-hidden="true">↗</span></button>
+                <span class="estado-proyecto">
+                  {#if estado.orden === 1}<PuntoAgente estado="Trabajando" animar={visible()} />{/if}{estado.texto}
+                </span>
+                <button class="control-vista icono-vista" aria-label={`Opciones de ${p.nombre}`} aria-haspopup="menu"
+                  aria-expanded={menu?.tipo === 'proyecto' && menu.proyecto === p.id} onclick={e => menuProyecto(e, p)}><Icono nombre="ordenar" /></button>
+              </div>
+              <small class="detalle-proyecto seleccionable">{detalle}</small>
+              <TiraFasesProyecto proyecto={p.id} fases={segmentosProyecto(tareas)} />
+              {#if cierre}
+                <div class="acciones-proyecto">
+                  <button class="control-vista" onclick={() => irRecorrido(p.id)}>Ver recorrido</button>
+                  {#key cierre.id}<AccionAbrirWeb objetivo={cierre.id} proyecto={p.id} />{/key}
+                </div>
+              {/if}
             </li>
           {/each}
         </ul>
-      </Tarjeta>{/if}
+      {/if}
     {/if}
     <ComoFunciona><p>La lista muestra las tareas que requieren revisión y el avance de cada proyecto.</p></ComoFunciona>
   </PaginaHerramienta>
@@ -206,6 +224,15 @@
 <NuevaTarea abierto={modalTarea} alCerrar={() => (modalTarea = false)} />
 
 <style>
+  ul.proyectos { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); gap:10px; border:0; background:none; overflow:visible; }
+  .proyecto { display:grid; align-content:start; gap:7px; min-width:0; padding:10px; border:1px solid var(--linea); border-top-color:var(--borde-superior-tarjeta); border-radius:var(--r-md); }
+  .cabecera-proyecto,.acciones-proyecto { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+  .nombre { display:flex; align-items:center; justify-content:start; flex:1; gap:7px; min-width:0; min-height:28px; text-align:start; }
+  .nombre :global(svg) { flex:none; }
+  .nombre strong { overflow-wrap:anywhere; }
+  .estado-proyecto,.detalle-proyecto { color:var(--txt2); font-size:var(--f-sec); }
+  [data-urgencia='0'] .estado-proyecto { color:var(--atn); }
+  [data-urgencia='1'] .estado-proyecto { display:flex; align-items:center; color:var(--traza-en-curso); }
   .acciones-lista { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
   .trabajo { display:flex; flex-direction:column; height:100%; container:trabajo / inline-size; }
   .buscar { flex:0 1 260px; height:28px; min-width:60px; border-radius:7px; background:var(--segmento-fondo); border-color:transparent; }
@@ -213,18 +240,16 @@
   ul { list-style:none; margin:0; padding:0; border:1px solid var(--linea); border-radius:12px; background:color-mix(in srgb, var(--panel) 45%, transparent); overflow:hidden; }
   .aviso { display:flex; align-items:center; gap:6px; min-width:0; padding-inline-end:6px; }
   .aviso + .aviso { border-top:1px solid var(--linea); }
-  .aviso.activa-vista { background:var(--hover-vista); }
-  .fila { display:grid; grid-template-columns:auto minmax(0, auto) minmax(0, 1fr); align-items:center; gap:10px; flex:1; min-width:0; min-height:40px; padding:0 12px; border:0; border-radius:0; background:transparent; color:var(--txt); text-align:left; translate:none!important; }
+  .fila { display:grid; grid-template-columns:auto minmax(0, auto) minmax(0, 1fr) auto; align-items:center; gap:10px; flex:1; min-width:0; min-height:40px; padding:0 12px; border:0; border-radius:0; background:transparent; color:var(--txt); text-align:left; translate:none!important; }
   .fila :global(.estado) { width:14px; height:14px; }
   .fila strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--f-base); font-weight:600; }
   .fila small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--txt3); font-size:var(--f-sec); }
-  .fila:focus-visible { outline:2px solid var(--focus-line); outline-offset:-2px; }
   .revisar { flex:none; min-height:26px; padding:0 12px; }
   .mas-acciones { flex:none; min-height:26px!important; width:26px!important; opacity:0;  }
   .aviso:hover .mas-acciones, .aviso:focus-within .mas-acciones, .mas-acciones[aria-expanded='true'] { opacity:1; }
   @media (hover:none) { .mas-acciones { opacity:1; } }
   @container trabajo (max-width:560px) {
-    .fila { grid-template-columns:auto minmax(0, 1fr); }
+    .fila { grid-template-columns:auto minmax(0, 1fr) auto; }
     .fila small { display:none; }
     .agregar span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   }

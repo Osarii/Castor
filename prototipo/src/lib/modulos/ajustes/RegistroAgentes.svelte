@@ -10,12 +10,16 @@
   import { invoke } from '@tauri-apps/api/core';
   import { consultarAccesosAgentes, consultarInstalacion, consultarModelosAgente, consultarRegistro, type EstadoAgente, type LlaveAgente, type InstalacionAgente } from '$lib/servicios/registroAgentes';
   import type { CuentaCodex } from '$lib/servicios/cuentasCodex';
+  import { ventanas } from '../cuotas/modelo';
   import { lecturasCuotas } from '../cuotas/estado';
   import { servicioCuotas } from '../cuotas/servicio';
   import { conPlazo } from '$lib/util/conPlazo';
   import { sondear } from '$lib/util/sondeo';
   import { plegable } from '$lib/ui/transicion';
-  import { relleno, superficieHover } from '$lib/ui/movimiento';
+  import { aparecer, desde, fundirSeleccion, relleno, superficieTarjeta, type Movimiento } from '$lib/ui/movimiento';
+  import { escalonarTarjetas } from '$lib/ui/movimiento/vista.svelte';
+  import { activarDesdeTexto } from '$lib/ui/tarjetaAccion';
+  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
@@ -28,6 +32,7 @@
   import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
+  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import CuotaAgente from './CuotaAgente.svelte';
   import {
@@ -50,6 +55,7 @@
     inspector: () => HTMLElement | undefined;
     abrirInspector: () => void;
   }>('quimera:agentes');
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   let agentes = $state.raw<EstadoAgente[]>();
   let llavesLocales = $state.raw<LlaveAgente[]>();
   let cuentas = $state.raw<Partial<Record<ProveedorCuenta, CuentaCodex[]>>>({});
@@ -84,12 +90,16 @@
   const sitioInspector = $derived(armazon?.inspector());
   const verInspector = $derived(!!sitioInspector || !armazon);
   const trabajando = $derived(filas.some(f => f.grupo === 'trabajando'));
+  const estadosVistos = new Map<string, string>();
+  const corridasVistas = new Map<string, Set<string>>();
   let animarOrbes = $state(false);
   $effect(() => {
     if (trabajando) return despuesDePintar(() => { animarOrbes = true; });
   });
+  const cuotasAgotadas = $derived(Object.keys(proveedorCuenta).some(id =>
+    ventanas(cuotaDe(id), reloj).some(v => v.restante === 0 && v.marcaReinicio !== null && !v.reinicioPasado)));
   $effect(() => {
-    if (!trabajando) return;
+    if (!trabajando && !cuotasAgotadas) return;
     reloj = Date.now();
     const timer = setInterval(() => { reloj = Date.now(); }, 1000);
     return () => clearInterval(timer);
@@ -241,6 +251,36 @@
     if (import.meta.env.DEV && armazon && id) return despuesDePintar(() => armazon.medir(id));
   });
 
+  function mostrarEstado(nodo: HTMLElement, fila: FilaAgente) {
+    let movimiento: ReturnType<typeof desde> | undefined;
+    function update({ id, estado, actividad }: FilaAgente) {
+      const misiones = actividad?.flatMap(trabajo => trabajo.mision ? [trabajo.mision] : []);
+      if (misiones?.length && estado === 'Trabajando') {
+        const previas = corridasVistas.get(id) ?? [];
+        corridasVistas.set(id, new Set([...new Set([...previas, ...misiones])].slice(-10)));
+      }
+      const anterior = estadosVistos.get(id);
+      estadosVistos.set(id, estado);
+      if (anterior && anterior !== estado) {
+        movimiento?.matar();
+        movimiento = desde(nodo, { y: 4, opacidad: .35 }, { dur: .14 });
+      }
+    }
+    update(fila);
+    return { update, destroy: () => movimiento?.matar() };
+  }
+
+  function mostrarResultado(nodo: HTMLElement, datos: { agente: string; corrida: HistorialAgente }) {
+    let movimiento: Movimiento | undefined;
+    function update({ agente, corrida }: typeof datos) {
+      if (corrida.resultado === 'Registrada' || !corridasVistas.get(agente)?.delete(corrida.id)) return;
+      movimiento?.matar();
+      movimiento = desde(nodo, { y: 4, opacidad: .35 }, { dur: .14 });
+    }
+    update(datos);
+    return { update, destroy: () => movimiento?.matar() };
+  }
+
   function abrir(fila: FilaAgente) {
     if (armazon) { interfaz.agente = fila.id; armazon.abrirInspector(); }
     else local = fila.id;
@@ -348,6 +388,12 @@
     });
   }
 
+  function entradaInspector(nodo: HTMLElement) {
+    if (!document.activeElement?.matches(':focus-visible')) {
+      return aparecer(nodo, { vars: { x: 8, opacidad: .3 }, dur: .128 });
+    }
+  }
+
   function montarInspector(nodo: HTMLElement, destino: HTMLElement) {
     destino.append(nodo);
     return { update: (siguiente: HTMLElement) => siguiente.append(nodo), destroy: () => nodo.remove() };
@@ -413,20 +459,21 @@
 {/snippet}
 
 {#snippet renglones(miembros: FilaAgente[])}
-  <ul class:tarjetas={miembros[0]?.grupo === 'trabajando' || miembros[0]?.grupo === 'listos'}>
+  <ul class="tarjetas">
     {#each miembros as fila (fila.id)}
+      {@const cuota = cuotaDe(fila.id)}
       {@const cuenta = nombreCuenta(fila.id)}
       {@const recientes = historial.get(aliasAgente(fila.id))}
       {@const ultimo = recientes?.[0]}
       {@const modelo = fila.modelo ?? recientes?.find(c => c.modelo)?.modelo}
-      <li class:tarjeta={fila.grupo === 'trabajando' || fila.grupo === 'listos'}
+      <li class="tarjeta tarjeta-accion" data-entrada-tarjeta use:superficieTarjeta use:activarDesdeTexto use:fundirSeleccion={elegida?.id === fila.id}
         class:seleccionada={elegida?.id === fila.id}>
         <div class="cabecera-fila">
-          <button class="fila-vista agente" data-agente={fila.id} aria-current={elegida?.id === fila.id ? 'true' : undefined}
+          <button class="agente abrir-tarjeta" data-agente={fila.id} aria-current={elegida?.id === fila.id ? 'true' : undefined}
             onclick={() => abrir(fila)} onkeydown={mover} oncontextmenu={e => menu(e, fila)}>
             <span class="icono">
               {#if fila.grupo === 'trabajando'}
-                {#if animarOrbes}<Orbe estado="segundoPlano" tamano={30} decorativo />
+                {#if animarOrbes && !movimientoReducido()}<Orbe estado="segundoPlano" tamano={30} decorativo />
                 {:else}<PuntoAgente estado="Trabajando" animar={false} />{/if}
               {:else}<Icono nombre="agente" tamano={17} />{/if}
             </span>
@@ -434,25 +481,31 @@
               <strong>{fila.nombre}</strong>
               {#if fila.grupo === 'listos' && (cuenta || modelo)}<small>{[cuenta, modelo && `Último modelo · ${modelo}`].filter(Boolean).join(' · ')}</small>{/if}
             </span>
-            <span class="estado"><PuntoAgente estado={fila.estado} animar={false} />{fila.estado}</span>
+            <span class="estado" use:mostrarEstado={fila} class:en-marcha={fila.grupo === 'trabajando'}>
+              <PuntoAgente estado={fila.estado} animar={visible()} />{fila.estado}
+            </span>
+            <span class="flecha-tarjeta" aria-hidden="true">↗</span>
           </button>
-          {#if fila.accion && fila.grupo !== 'trabajando' && fila.grupo !== 'listos' && (fila.grupo !== 'api' || !fila.activo)}
+          {#if fila.accion && fila.grupo !== 'trabajando'}
+            {@const texto = fila.accion === 'probar' ? 'Comprobar acceso' : textosAccion[fila.accion]}
             <button class="control-vista fantasma accion-fila" onclick={() => ejecutar(fila)} disabled={cargando || operacion?.pendiente}
-              aria-label={`${textosAccion[fila.accion]} · ${fila.nombre}`}>{operacion?.id === fila.id && operacion.pendiente ? 'Procesando…' : textosAccion[fila.accion]}</button>
+              aria-label={`${texto} · ${fila.nombre}`}>{operacion?.id === fila.id && operacion.pendiente ? 'Procesando…' : texto}</button>
           {/if}
         </div>
         {#if fila.grupo === 'trabajando'}
           {#each fila.actividad ?? [] as trabajo}{@render corrida(trabajo, fila.id)}{/each}
-        {:else if fila.grupo === 'listos'}
-          {@const cuota = cuotaDe(fila.id)}
-          {#if cuota || ultimo}
-            <div class="resumen-fila">
-              <CuotaAgente {cuota} ahora={armazon?.ahora() ?? reloj} compacta />
-              {#if ultimo}<small>{textoCorrida(ultimo, armazon?.ahora() ?? reloj)}</small>{/if}
-            </div>
-          {/if}
         {:else if fila.motivo && fila.grupo !== 'ausentes'}
           <p class="motivo seleccionable">{fila.motivo}</p>
+        {/if}
+        {#if cuota || (ultimo && fila.grupo !== 'trabajando')}
+          <div class="resumen-fila">
+            <CuotaAgente {cuota} ahora={Math.max(armazon?.ahora() ?? 0, reloj)} compacta />
+            {#if ultimo && fila.grupo !== 'trabajando'}
+              <small use:mostrarResultado={{ agente: fila.id, corrida: ultimo }} >
+                {textoCorrida(ultimo, armazon?.ahora() ?? reloj)}
+              </small>
+            {/if}
+          </div>
         {/if}
       </li>
     {/each}
@@ -461,12 +514,14 @@
 
 {#snippet detalle()}
   <aside class="vista-escritorio detalle" aria-label="Inspector de agentes">
+    {#key elegida?.id}
+    <div use:entradaInspector>
     {#if elegida}
       <h2>{elegida.nombre}</h2>
       {#if inspector}
         {@const Inspector = inspector}
         <Inspector fila={elegida} cuenta={nombreCuenta(elegida.id)} cuota={cuotaDe(elegida.id)}
-          ahora={armazon?.ahora() ?? reloj} historial={historial.get(aliasAgente(elegida.id))} instalacion={configuracionElegida?.instalacion} modelos={modeloDisponible}
+          ahora={Math.max(armazon?.ahora() ?? 0, reloj)} historial={historial.get(aliasAgente(elegida.id))} instalacion={configuracionElegida?.instalacion} modelos={modeloDisponible}
           ejecutar={() => elegida && ejecutar(elegida)} bloqueado={cargando || !!operacion?.pendiente}
           operacion={operacion?.id === elegida.id ? operacion : undefined} />
       {:else}
@@ -476,6 +531,8 @@
       <h2>Inspector</h2>
       <p>Selecciona un agente para ver su configuración.</p>
     {/if}
+    </div>
+    {/key}
   </aside>
 {/snippet}
 
@@ -490,10 +547,19 @@
     <div class="inventario">
       <span class="solo-lectores" role="status">{cargando ? 'Detectando agentes…' : ''}</span>
       <div class="filtro"><input bind:this={buscar} type="search" class="control-vista" aria-label="Buscar agentes" placeholder="Buscar agentes" bind:value={filtro} onkeydown={mover} /></div>
-      <div class="lista" role="region" aria-label="Inventario de agentes" bind:this={lista}>
+      <div class="lista" role="region" aria-label="Inventario de agentes" bind:this={lista}
+        use:escalonarTarjetas={{ pantalla: armazon ? 'agentes' : 'registro-local', lista: !!inventario, visible: visible() }}>
         {#each Object.keys(gruposAgentes) as id (id)}{@render grupo(id as GrupoAgentes)}{/each}
         {#if !filtradas.length}
-          <p class="nota" role="status">{filtro ? 'No se encontraron agentes.' : error ? 'No se pudo cargar el registro de agentes.' : 'Consultando el registro local…'}</p>
+          {#if filtro}
+            <EstadoVacio titulo="No se encontraron agentes"><button class="control-vista" onclick={() => { filtro = ''; buscar?.focus(); }}>Limpiar búsqueda</button></EstadoVacio>
+          {:else if error}
+            <EstadoVacio tipo="error" titulo="No se pudo cargar el registro"><button class="control-vista" disabled={cargando} onclick={() => cargar(true)}>Reintentar</button></EstadoVacio>
+          {:else if !inventario}
+            <p class="nota" role="status">{enEscritorio ? 'Consultando el registro local…' : 'La detección está disponible en la aplicación de escritorio.'}</p>
+          {:else}
+            <EstadoVacio titulo="No hay agentes registrados"><button class="control-vista" onclick={() => abrirHoja('Agregar agente personalizado')}>Agregar agente</button></EstadoVacio>
+          {/if}
         {/if}
       </div>
       {#if error}<p class="nota error seleccionable" role="alert">{error}</p>{/if}
@@ -527,19 +593,21 @@
   :is(section h2, summary) > span { margin-left:4px; color:var(--txt3); font-size:var(--f-etiqueta); }
   ul { padding:0; margin:0; list-style:none; }
   ul.tarjetas { display:grid; gap:6px; padding-block:2px; }
-  li:not(.tarjeta) + li { border-top:1px solid var(--linea); }
-  .tarjeta { background:var(--panel); border:1px solid var(--linea); border-radius:var(--r-control); }
-  .seleccionada { background:var(--sel); border-radius:var(--r-control); }
+  .tarjeta { border:1px solid var(--linea); border-top-color:var(--borde-superior-tarjeta); border-radius:var(--r-control); }
+  .tarjeta.seleccionada { border-color:var(--focus-line); }
   .cabecera-fila { display:flex; align-items:center; min-width:0; gap:6px; }
   button.agente { flex:1; display:flex; text-align:start; align-items:center; gap:8px; min-width:0; min-height:38px; padding:4px 8px; }
-  button.agente:hover { background:var(--hover); }
-  .seleccionada button.agente:hover { background:var(--sel); }
   .icono { display:grid; place-items:center; width:28px; height:28px; flex:none; color:var(--txt2); }
   .identidad { display:grid; flex:1; min-width:0; }
   strong { font-weight:600; overflow-wrap:anywhere; }
   small, .metadatos { font-size:var(--f-sec); color:var(--txt3); overflow-wrap:anywhere; }
   .estado, .estado-inspector { display:flex; align-items:center; gap:3px; font-size:var(--f-sec); color:var(--txt2); }
+  .estado.en-marcha { color:var(--traza-en-curso); }
   .accion-fila { margin-inline-end:6px; font-size:var(--f-etiqueta); }
+  @media (hover:hover) and (pointer:fine) {
+    li:not(:hover,:focus-within) .accion-fila { opacity:0; }
+  }
+
   .corrida, .resumen-fila, .motivo { margin:0; padding:5px 10px 8px 44px; }
   .corrida + .corrida { border-top:1px solid var(--linea); }
   .encabezado-corrida { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; }

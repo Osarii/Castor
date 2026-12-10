@@ -38,6 +38,9 @@ impl EjecutorPorManifiesto {
 
 impl EjecutorMision for EjecutorPorManifiesto {
     fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], _: &Path) -> Result<EvidenciaCorrida, String> {
+        if crate::prueba_ui::activa() {
+            return Err("El despacho de fases está desactivado en el modo de prueba de interfaz".into());
+        }
         let mut entorno = self.entorno();
         fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, cuentas);
         fiber_rs::despacho_real::ejecutar_manifiesto_real(manifiesto.clone(), run_id, cancelar, &entorno)
@@ -54,6 +57,9 @@ impl EjecutorMision for EjecutorPorManifiesto {
 
 /// Activa un trabajador por objetivo; también se usa tras la recuperación al arrancar.
 pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
+    if crate::prueba_ui::activa() {
+        return Err("El trabajador de objetivos está desactivado en el modo de prueba de interfaz".into());
+    }
     {
         let mut activos = activos().lock().unwrap_or_else(|e| e.into_inner());
         if !activos.insert(id.clone()) {
@@ -113,7 +119,9 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
                         std::thread::sleep(std::time::Duration::from_secs(2));
                         continue;
                     }
-                    let aviso = if objetivo.ejecucion_automatica() {
+                    let aviso = if let Some(aviso) = actual.as_ref().ok().and_then(aviso_auditoria_incompleta) {
+                        Some(aviso)
+                    } else if objetivo.ejecucion_automatica() {
                         Some("El despacho se detuvo. Consulta el motivo de las fases pendientes o bloqueadas.")
                     } else { aviso_sin_despacho(hubo_despacho) };
                     if !actual.is_ok_and(|o| o.fallo_por_presupuesto()
@@ -186,11 +194,16 @@ fn aviso_sin_despacho(hubo_despacho: bool) -> Option<&'static str> {
     (!hubo_despacho).then_some("No había una tarea despachable o el proyecto estaba ocupado; confirme de nuevo tras revisar el estado.")
 }
 
+fn aviso_auditoria_incompleta(objetivo: &fiber_rs::objetivos::Objetivo) -> Option<&'static str> {
+    objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::AuditoriaIncompleta)
+        .then_some("Hay una fase con auditoría incompleta. Pulsa «Volver a auditar» en esa fase para continuar.")
+}
+
 fn pausar_sin_despacho(store: &mut StorePorOperacion, id: &str, motivo: Option<&str>) {
     let _ = store.cambiar(id, "despacho_detenido", &mut |objetivo| {
         if !objetivo.cancelado && !objetivo.pausado {
             objetivo.pausado = true;
-            if let Some(motivo) = motivo.filter(|_| objetivo.avisos.len() < 100) {
+            if let Some(motivo) = motivo.filter(|m| objetivo.avisos.len() < 100 && !objetivo.avisos.iter().any(|a| a == m)) {
                 objetivo.avisos.push(motivo.to_string());
             }
         }
@@ -294,8 +307,13 @@ pub fn prevalidar_inicio(data: &Path, id: &str, plan_aprobado: bool) -> Result<(
             fiber_rs::agents::ejecutor_desde_env(manifiesto, &entorno)?;
         }
     }
-    if !objetivo.ejecucion_automatica() && !(0..candidato.tareas.len()).any(|i| candidato.lista(i)) {
-        return Err("No hay una tarea lista para despachar; revise aprobaciones, dependencias y horario antes de continuar.".into());
+    if !(0..candidato.tareas.len()).any(|i| candidato.lista(i)) {
+        if !(objetivo.ejecucion_automatica() && fiber_rs::fases_integracion::tiene_integracion_pendiente(&candidato)) {
+            if let Some(aviso) = aviso_auditoria_incompleta(&candidato) { return Err(aviso.into()); }
+        }
+        if !objetivo.ejecucion_automatica() {
+            return Err("No hay una tarea lista para despachar; revise aprobaciones, dependencias y horario antes de continuar.".into());
+        }
     }
     Ok(())
 }
@@ -435,6 +453,33 @@ mod tests {
         assert!(final_obj.pausado);
         assert!(final_obj.avisos.is_empty());
         let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn auditoria_incompleta_indica_reauditar_y_el_despacho_no_repite_avisos() {
+        use fiber_rs::objetivos::{EstadoTarea, TareaInput};
+        let data = std::env::temp_dir().join(format!("quimera-aviso-{}", uuid::Uuid::new_v4()));
+        let mut o = NuevoObjetivo {
+            solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "Auditoría incompleta".into(),
+            cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
+            politica: Politica { permisos: Some(fiber_rs::permisos::ModoPermisos::Estricto), ..Default::default() },
+            tareas: vec![TareaInput {
+                id: "fase-1".into(), criterio: "Archivo verificado".into(), depende_de: vec![],
+                variantes: vec![], revision_manual: true, archivos_aceptacion: vec![],
+                prueba_aceptacion: None, cuenta: None,
+            }],
+        }.construir();
+        o.tareas[0].estado = EstadoTarea::AuditoriaIncompleta;
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        store.crear(&o).unwrap();
+        let aviso = prevalidar(&data, &o.id).unwrap_err();
+        assert!(aviso.contains("«Volver a auditar»"), "{aviso}");
+        for _ in 0..3 {
+            store.cambiar(&o.id, "continuar_prueba", &mut |actual| { actual.pausado = false; Ok(()) }).unwrap();
+            pausar_sin_despacho(&mut store, &o.id, Some(&aviso));
+        }
+        assert_eq!(store.obtener(&o.id).unwrap().avisos, vec![aviso]);
+        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

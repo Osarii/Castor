@@ -34,6 +34,9 @@ tokio = { version = "1", features = ["time", "net", "fs", "io-util", "sync"] }
 fiber-rs = { path = "../fiber-rs" }
 servidor-rs = { path = "../servidor-rs" }
 sha2 = "0.10"
+# Versiones ya presentes en el árbol de Tauri y del servidor embebido.
+dirs = "7"
+rusqlite = { version = "0.43", features = ["bundled"] }
 base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-dialog = "2"

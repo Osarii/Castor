@@ -437,6 +437,10 @@ pub async fn analizar_importacion(
     cuenta: String,
     proyecto: String,
 ) -> Result<Analisis, String> {
+    if crate::prueba_ui::activa() {
+        return informe_importacion(app, repo).await?
+            .ok_or_else(|| "La copia no tiene un informe guardado y el análisis por agente está desactivado".into());
+    }
     if !matches!(agente.as_str(), "claude" | "codex" | "agy" | "gemini") {
         return Err("Elige un agente de escritorio con aislamiento de solo lectura.".into());
     }

@@ -20,7 +20,7 @@
   import { untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
-  import { cambio, superficieHover } from '$lib/ui/movimiento';
+  import { cambio } from '$lib/ui/movimiento';
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
 
   type Fila = { id: string; nombre: string; icono?: NombreIcono; detalle?: string; subdetalle?: string; urlGithub?: string | null; cantidad?: number; ruta?: string; error?: string; trabajando?: boolean };
@@ -98,7 +98,7 @@
           <button class="grupo destino" data-fila aria-current={activa === grupo.destino ? 'page' : undefined}
             onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
             onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
-            onclick={() => seleccionar(grupo.destino!)} use:superficieHover>{grupo.titulo}</button>
+            onclick={() => seleccionar(grupo.destino!)}>{grupo.titulo}</button>
         {:else}
           <h2 class="grupo">{grupo.titulo}</h2>
         {/if}
@@ -108,7 +108,7 @@
           <button class="fila" class:con-subdetalle={fila.subdetalle} title={fila.error ?? (fila.subdetalle ? [fila.nombre, fila.subdetalle, fila.detalle].join(' · ') : undefined)} data-fila data-lateral-id={fila.id} data-recorrido={fila.id === 'lista-proyectos' ? 'arbol' : undefined} aria-current={activa === fila.id ? 'page' : undefined}
             onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
             onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
-            onclick={() => seleccionar(fila.id)} oncontextmenu={e => contexto(e, fila)} use:superficieHover>
+            onclick={() => seleccionar(fila.id)} oncontextmenu={e => contexto(e, fila)}>
             <span class="marca-fila">
               {#if fila.trabajando}
                 {#await import('$lib/ui/orbe/Orbe.svelte')}
@@ -153,11 +153,11 @@
   .semaforos { height:52px; flex:none; }
   nav { flex:1; min-height:0; overflow:auto; padding:0 8px 8px; }
   .fila,.grupo { display:flex; width:100%; gap:8px; align-items:center; text-align:start; padding:0 8px; }
-  .fila { position:relative; isolation:isolate; height:28px; border-radius:6px; color:var(--txt2); font-size:13px; }
-  button.grupo:not(.destino):hover { background:var(--hover); }
-  .destino { position:relative; isolation:isolate; }
+  .fila { height:28px; border-radius:6px; color:var(--txt2); font-size:13px; }
+  @media (hover: hover) {
+    button:is(.grupo,.fila):hover:not([aria-current]) { background:var(--hover); }
+  }
   :is(.fila,.destino)[aria-current] { background:var(--sel); color:var(--pri-t); }
-  [aria-current] :global(.superficie-hover) { visibility:hidden; }
   :global(:root[data-ventana-inactiva]) :is(.fila,.destino)[aria-current] { color:var(--txt2); }
   .fila:active { background:var(--sel); }
   .fila :global(svg) { flex:none; }

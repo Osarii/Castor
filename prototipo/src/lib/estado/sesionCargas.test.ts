@@ -49,7 +49,7 @@ test('la cadena inicial de App no carga tareas ni cambia navegación después de
   const carga = diferida<boolean>();
   let detener!: () => void, tareas = 0;
   const deps = { $effect: (f: () => () => void) => { detener = f(); }, untrack: (f: () => void) => f(), authFde,
-    rapido: false, auxiliar: false, etiqueta: 'main', detenerRealtimeAvisos: () => {}, trabajos, avisos, dispositivos, cargarProyectos: () => carga.promesa,
+    rapido: false, estresPintado: false, auxiliar: false, etiqueta: 'main', detenerRealtimeAvisos: () => {}, trabajos, avisos, dispositivos, cargarProyectos: () => carga.promesa,
     cargarReuniones: async () => {}, cargarTareas: async () => { tareas++; },
     nav: { seccion: 'proyectos', proyecto: null }, tareasVisibles: () => [], irProyecto: () => { throw Error('No debe navegar'); } };
   authFde.usuario = usuario('A');

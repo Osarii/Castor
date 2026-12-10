@@ -8,6 +8,7 @@
   import Pestanas from "../internet/Pestanas.svelte";
   import Icono from "$lib/ui/Icono.svelte";
   import CargaEscritorio from "$lib/ui/CargaEscritorio.svelte";
+  import { servidoresVista } from "./servidoresVista.svelte";
   import { createPreviewOwner } from "./previewOwner";
   import { previewVisibility } from "./previewVisibility.svelte";
   import { exportPreview } from "./exportPreview";
@@ -85,6 +86,12 @@
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   const estadoPreview = $derived(estadoVistaPrevia(ready, !!page, abrirImportado || conectando || (ready && !consultado)));
   let directoryListing = $derived(page ? isDirectoryListing(page) : false);
+  $effect(() => {
+    const id = project;
+    const direccion = page?.url ?? (serverStarted ? esperada : '');
+    if (id && direccion) servidoresVista[id] = direccion;
+  });
+
   let history = $state<string[]>([]),
     index = $state(-1);
   let source = $derived(proyectos.lista.find((p) => p.id === project));

@@ -129,6 +129,9 @@ if (habilitado) {
   }, true);
   window.addEventListener('scroll', e => {
     if (e.target instanceof Element && e.target.matches('.cuerpo-hoy')) duracionGesto('Desplazar Hoy');
+    if (e.target instanceof Element && e.target.matches('[data-medir-desplazamiento]')) {
+      duracionGesto(e.target.getAttribute('data-medir-desplazamiento')!);
+    }
   }, true);
   window.addEventListener('pointermove', e => {
     if (e.buttons && e.target instanceof Element && e.target.closest('.lienzo')) duracionGesto('Mover el Lienzo');

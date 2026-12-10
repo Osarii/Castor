@@ -5,6 +5,10 @@ use crate::llavero::{con_almacen, habilitado};
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(debug_assertions)]
+mod memoria;
+#[cfg(debug_assertions)]
+pub(super) use memoria::LlaveroMemoria;
 
 pub(crate) const LOG_TARGET: &str = "quimera::migracion_llavero";
 const SERVICIO: &str = "quimera";
@@ -19,6 +23,11 @@ trait Almacen {
     fn leer(&self, servicio: &str) -> Lectura;
     fn guardar(&self, servicio: &str, token: &str) -> Result<(), String>;
     fn borrar(&self, servicio: &str) -> Result<(), String>;
+}
+
+#[cfg(debug_assertions)]
+pub(super) fn preparar_prueba(ruta: &std::path::Path, almacen: &LlaveroMemoria) -> Result<(), String> {
+    memoria::preparar_prueba(ruta, almacen)
 }
 
 struct Llavero;
@@ -122,6 +131,12 @@ fn preparar_cuenta(app: &AppHandle, token: Option<String>) -> Lectura {
 }
 
 pub(super) async fn leer_async(app: &AppHandle) -> Lectura {
+    #[cfg(debug_assertions)]
+    if crate::prueba_ui::activa() {
+        return app.try_state::<LlaveroMemoria>()
+            .ok_or_else(|| "La sesión de prueba todavía no está disponible".to_owned())?
+            .leer(SERVICIO);
+    }
     if !habilitado() {
         return Ok(None);
     }

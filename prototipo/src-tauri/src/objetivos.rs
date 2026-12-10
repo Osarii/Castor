@@ -18,14 +18,23 @@ pub async fn objetivos(
     accion: String,
     datos: Value,
 ) -> Result<Value, String> {
+    if crate::prueba_ui::activa() && !matches!(
+        accion.as_str(),
+        "listar" | "listar_si_cambio" | "listar_plantillas" | "eventos" | "reporte" | "trabajando" | "estado_carpeta"
+    ) {
+        return Err("Los objetivos están en modo de consulta durante la prueba de interfaz".into());
+    }
     validar_confirmacion(&accion, &datos)?;
     if accion == "crear" && datos["tareas"].as_array().is_some_and(|t| t.len() == 1) {
         return Err("Revisa el plan de fases antes de empezar. Una fase única requiere justificación del planificador.".into());
     }
     let data_dir = crate::rutas_datos::directorio_datos_o_temporal(&app);
 
-    let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> =
-        Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()));
+    let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = if crate::prueba_ui::activa() {
+        Arc::new(fiber_rs::runner::EjecutorFailClosed)
+    } else {
+        Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()))
+    };
 
     // Un comando síncrono bloquea la ventana (hilo principal): se ejecuta en un hilo aparte.
     // El almacén usa un bloqueo exclusivo, así que las acciones que lo abren se serializan;

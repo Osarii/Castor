@@ -29,10 +29,13 @@
     type FasePrevista,
     type AgentePlan,
     type CapaStack,
+    type DatoFaltante,
     type TipoProyecto,
   } from '$lib/servicios/vistaFases';
   import RecomendacionesProyecto from './RecomendacionesProyecto.svelte';
+  import { normalizarStackDelModelo } from './catalogoStack';
   import { stackParaEnvio } from './recomendacionesProyectoModelo';
+  import { errorDatosNegocio, pedidoConDatosNegocio } from './datosNegocioModelo';
 
   let {
     prompt,
@@ -49,6 +52,7 @@
     decisiones = $bindable(),
     alCambiarFases,
     accionesExternas = false,
+    revisarAntesDePlanificar = false,
     alCambiarEstado,
     borradorPlan,
     alCambiarBorradorPlan,
@@ -65,13 +69,14 @@
     cuentasFases?: Record<string, string>;
     proveedoresPermitidos?: readonly string[];
     proyectoPlan?: string;
-    planificarConDecisiones?: (pedido: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modelo?: string) =>
+    planificarConDecisiones?: (pedido: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modelo?: string, stack?: CapaStack[]) =>
       Promise<{ fases?: FasePrevista[]; decisiones?: Decisiones; aviso?: string; pregunta?: string }>;
     editarDecisiones?: Snippet<[Decisiones, string, boolean, FasePrevista[]]>;
     decisiones?: Decisiones;
     alCambiarFases?: (origen: string, destino: string, accion: 'unir' | 'partir') => void;
     /** Cuando es true, la ventana contenedora muestra los botones principales de planificar y crear. */
     accionesExternas?: boolean;
+    revisarAntesDePlanificar?: boolean;
     alCambiarEstado?: (estado: EstadoFasesPrevistas) => void;
     borradorPlan?: BorradorPlanFases;
     alCambiarBorradorPlan?: (borrador: BorradorPlanFases) => void;
@@ -204,7 +209,10 @@
   let planificadoStack = $state('[]');
   let tipoProyecto = $state<TipoProyecto | undefined>(undefined);
   let stackRecomendado = $state<CapaStack[]>([]);
+  let stackSugerido = $state<CapaStack[]>();
   let palabrasSkills = $state<string[]>([]);
+  let datosFaltantes = $state<DatoFaltante[]>();
+  let respuestasNegocio = $state<Record<string, string>>({});
   let skillsMarcadas = $state<string[]>([]);
   let redactandoSkill = $state(false);
   let recRef = $state<ReturnType<typeof RecomendacionesProyecto>>();
@@ -227,6 +235,8 @@
     if (!reiniciar) return;
     confirmado = false; original = ''; aceptado = ''; planificado = ''; planificadoStack = '[]'; fases = [];
     tipoProyecto = undefined; stackRecomendado = []; palabrasSkills = []; skillsMarcadas = [];
+    stackSugerido = undefined;
+    datosFaltantes = undefined; respuestasNegocio = {};
     decisiones = undefined; avisoDecisiones = ''; pregunta = '';
   });
   $effect(() => {
@@ -251,15 +261,18 @@
   let fases = $state<FasePrevista[]>([]);
   let creando = $state(false);
   let errorCrear = $state('');
-  const textoPlan = $derived((original ? aceptado : prompt).trim());
+  const faltaNegocio = $derived(errorDatosNegocio(datosFaltantes ?? [], respuestasNegocio));
+  const textoBase = $derived((original ? aceptado : prompt).trim());
+  const textoPlan = $derived(pedidoConDatosNegocio(textoBase, datosFaltantes ?? [], respuestasNegocio));
   const huellaStackActual = $derived(JSON.stringify(stackParaEnvio(stackRecomendado)));
   const planListo = $derived(
-    fases.length > 0 && aceptado.trim() === planificado && huellaStackActual === planificadoStack,
+    !faltaNegocio && fases.length > 0 && textoPlan === planificado && huellaStackActual === planificadoStack,
   );
   const faltaPlan = $derived.by(() => {
     if (planListo) return '';
     if (!repo.trim()) return 'Falta elegir la carpeta';
-    if (!textoPlan) return 'Falta describir qué debe hacer';
+    if (!textoBase) return 'Falta describir qué debe hacer';
+    if (faltaNegocio) return faltaNegocio;
     if (proveedorCuenta && !cuentaPlanificacion) return 'Falta elegir la cuenta';
     if (esDirecto && !modeloPlan) return 'Falta elegir el modelo';
     if (!confirmado) return 'Falta autorizar la planificación';
@@ -283,8 +296,12 @@
     });
   });
 
-  export function planificar() {
+  export async function planificar() {
     if (!puedePlanificar) return;
+    if (revisarAntesDePlanificar && !datosFaltantes) {
+      await detallar(true, Boolean(original));
+      if (!datosFaltantes || !puedePlanificar) return;
+    }
     if (!original) {
       const base = prompt.trim();
       if (!base) return;
@@ -306,7 +323,10 @@
     planificadoStack = '[]';
     tipoProyecto = undefined;
     stackRecomendado = [];
+    stackSugerido = undefined;
     palabrasSkills = [];
+    datosFaltantes = undefined;
+    respuestasNegocio = {};
     skillsMarcadas = [];
     fases = [];
     decisiones = undefined;
@@ -328,9 +348,9 @@
       : { vars: { y: 4, opacidad: 0 }, dur: .22 });
   }
 
-  async function detallar(mejorar: boolean) {
-    if (cargando || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)) return;
-    const texto = (mejorar ? prompt : aceptado).trim();
+  async function detallar(mejorar: boolean, conservarRevision = false) {
+    if (cargando || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan) || (!mejorar && (faltaNegocio || !textoBase))) return;
+    const texto = mejorar ? prompt.trim() : textoPlan;
     const ruta = repo.trim();
     const agenteConsultado = proveedorPlan;
     const pedido = prompt;
@@ -360,10 +380,13 @@
         const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado);
         if (sigueVigente()) {
           original = texto;
-          aceptado = propuesta.prompt;
+          if (!conservarRevision || !aceptado.trim()) aceptado = propuesta.prompt;
           tipoProyecto = propuesta.tipo_proyecto;
-          stackRecomendado = propuesta.stack;
+          stackSugerido = normalizarStackDelModelo(propuesta.stack);
+          if (!conservarRevision || !stackRecomendado.length) stackRecomendado = stackSugerido;
           palabrasSkills = propuesta.palabras_skills;
+          datosFaltantes = propuesta.datos_faltantes ?? [];
+          respuestasNegocio = Object.fromEntries(datosFaltantes.map(({ clave }) => [clave, '']));
           planificado = '';
           planificadoStack = '[]';
           fases = [];
@@ -372,7 +395,7 @@
         const stackEnvio = stackParaEnvio(stackRecomendado);
         const huellaEnvio = JSON.stringify(stackEnvio);
         const resultado = planificarConDecisiones
-          ? await planificarConDecisiones(texto, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined)
+          ? await planificarConDecisiones(texto, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, stackEnvio)
           : { fases: await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan, stackEnvio) };
         if (sigueVigente()) {
           pregunta = resultado.pregunta ?? '';
@@ -392,20 +415,20 @@
   }
 
   async function crearObjetivo() {
-    if (creando || !fases.length || aceptado.trim() !== planificado) return;
+    if (!puedeCrear) return;
     errorCrear = '';
     const concurrencia = Number(concurrenciaMaximaFases);
     if (!onCrear || !Number.isInteger(concurrencia) || concurrencia < 1 || concurrencia > 4) {
       errorCrear = 'Configura una concurrencia entre 1 y 4.';
       return;
     }
-    if (repartirCuentas && proveedor && !todasCuentas[proveedor]) await cargarCuentas(proveedor);
-    if (repartirCuentas && proveedor && errorCuentas) {
-      errorCrear = errorCuentas;
-      return;
-    }
     creando = true;
     try {
+      if (repartirCuentas && proveedor && !todasCuentas[proveedor]) await cargarCuentas(proveedor);
+      if (repartirCuentas && proveedor && errorCuentas) {
+        errorCrear = errorCuentas;
+        return;
+      }
       const stackEnvio = stackParaEnvio(stackRecomendado);
       const opciones: RevisionFases = {
         prompt: planificado,
@@ -486,11 +509,22 @@
       <label class="pedido-col">Pedido original<CampoSugerencia value={original} readonly pista={false} maxAlto="240px" /></label>
       <label class="pedido-col">Especificación para el plan<CampoSugerencia bind:value={aceptado} disabled={cargando || creando} pista={false} maxAlto="240px" /></label>
     </div>
+    {#if datosFaltantes?.length}
+      <fieldset disabled={cargando || creando} aria-label="Datos del negocio">
+        {#each datosFaltantes as dato (dato.clave)}
+          <label>
+            <span>{dato.pregunta}{#if dato.obligatorio} <strong>(obligatorio)</strong>{/if}</span>
+            <input type="text" bind:value={respuestasNegocio[dato.clave]} required={dato.obligatorio} />
+          </label>
+        {/each}
+        {#if faltaNegocio}<p class="fp-detalle" role="status">{faltaNegocio}</p>{/if}
+      </fieldset>
+    {/if}
     <div class="fp-cab">
       <button type="button" class="control-vista" disabled={cargando || creando || aceptado === original} onclick={() => (aceptado = original)}>Usar el original</button>
       {#if !accionesExternas}
         <button type="button" class="control-vista"
-          disabled={cargando || creando || !aceptado.trim() || !confirmado}
+          disabled={!puedePlanificar}
           onclick={() => void detallar(false)}>{cargando ? 'Planificando…' : 'Aceptar pedido y planificar'}</button>
       {/if}
     </div>
@@ -507,6 +541,8 @@
     {proyectoPlan}
     {tipoProyecto}
     bind:stack={stackRecomendado}
+    {stackSugerido}
+    mostrarStack={revisarAntesDePlanificar && Boolean(original)}
     {palabrasSkills}
     bind:skillsMarcadas
     deshabilitado={cargando || creando}
@@ -572,7 +608,7 @@
       </ol>
       <p class="fp-detalle">{accionesExternas ? 'Al crear se autoriza' : 'Empezar autoriza'} el primer intento de cada fase revisada y consume cuota según las cuentas de ejecución y los límites configurados.</p>
       {#if !accionesExternas}
-        <button type="button" class="control-vista primaria-vista" use:relleno disabled={creando || cargando || cargandoCuentas} onclick={() => void crearObjetivo()}>
+        <button type="button" class="control-vista primaria-vista" use:relleno disabled={!puedeCrear} onclick={() => void crearObjetivo()}>
           <Icono nombre={creando ? 'girando' : 'nodo'} clase={creando ? 'gira' : ''} />
           {creando ? 'Guardando…' : 'Empezar'}
         </button>

@@ -40,6 +40,7 @@ mod vista_fases;
 mod recomendacion_proyecto;
 mod rutas_datos;
 mod llavero;
+mod prueba_ui;
 mod preparacion;
 mod terminal;
 mod inspector;
@@ -51,10 +52,20 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    let contexto = tauri::generate_context!();
+    #[cfg(debug_assertions)]
+    let contexto = {
+        let mut contexto = contexto;
+        prueba_ui::configurar(contexto.config_mut()).expect("No se pudo aislar el modo de prueba");
+        contexto
+    };
+    let mut builder = tauri::Builder::default();
+    if !prueba_ui::activa() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(ventana) = app.get_webview_window("main") { let _ = escritorio::mostrar(&ventana); }
-        }))
+        }));
+    }
+    let builder = builder
         .plugin(tauri_plugin_window_state::Builder::default()
             .with_denylist(&["panel-rapido"])
             .with_state_flags(escritorio::ESTADO_VENTANAS)
@@ -88,6 +99,8 @@ pub fn run() {
         .manage(terminal::Terminales::default())
         .manage(voz::Voz::default())
         .setup(|app| {
+            #[cfg(debug_assertions)]
+            prueba_ui::crear_ventanas(app.handle())?;
             escritorio::configurar(app.handle())?;
             voz::iniciar_expiracion(app.handle());
             if let Ok(directorio) = app.path().app_data_dir() {
@@ -102,10 +115,12 @@ pub fn run() {
             }
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                let data = handle.path().app_data_dir().ok();
-                tauri::async_runtime::spawn_blocking(move || {
-                    if let Some(data) = data { browser_lifecycle::recover(&data); }
-                }).await.ok();
+                if !prueba_ui::activa() {
+                    let data = handle.path().app_data_dir().ok();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        if let Some(data) = data { browser_lifecycle::recover(&data); }
+                    }).await.ok();
+                }
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
                     let design = handle.state::<design::DesignState>().inner().clone();
@@ -118,7 +133,9 @@ pub fn run() {
                 objetivos::despacho::fijar_concurrencia_global(maximo as usize);
             }
             #[cfg(debug_assertions)]
-            ui_bridge::iniciar(app.handle().clone());
+            if !prueba_ui::activa() {
+                ui_bridge::iniciar(app.handle().clone(), None);
+            }
             app.handle().plugin(
                 tauri_plugin_log::Builder::default()
                     .level(log::LevelFilter::Info)
@@ -126,8 +143,10 @@ pub fn run() {
                     .build(),
             )?;
             let data_dir = rutas_datos::directorio_datos_o_temporal(app.handle());
-            objetivos::iniciar_recuperacion(data_dir.clone());
-            app.manage(objetivos::despacho::iniciar_vigilante_cuotas(data_dir)?);
+            if !prueba_ui::activa() {
+                objetivos::iniciar_recuperacion(data_dir.clone());
+                app.manage(objetivos::despacho::iniciar_vigilante_cuotas(data_dir)?);
+            }
             app.manage(despertar::iniciar(app.handle().clone())?);
             llavero::configurar(app.handle());
             api_keys::conectar();
@@ -136,13 +155,31 @@ pub fn run() {
                 planificador_api::revisar,
             );
             fiber_rs::agente_personalizado::conectar(&rutas_datos::directorio_datos_o_temporal(app.handle()));
-            quimera::servidor::iniciar(app.handle().clone());
+            if !prueba_ui::activa() {
+                quimera::servidor::iniciar(app.handle().clone());
+            }
+            #[cfg(debug_assertions)]
+            let puerto_prueba = prueba_ui::datos()
+                .map(|datos| quimera::servidor::iniciar_prueba(app.handle(), datos))
+                .transpose()?;
             app.manage(fiber::iniciar(app.handle()).map_err(std::io::Error::other)?);
+            #[cfg(debug_assertions)]
+            if let Some(puerto) = puerto_prueba {
+                ui_bridge::iniciar(app.handle().clone(), Some(puerto));
+            }
             Ok(())
         })
         .invoke_handler(|invoke| {
             if !escritorio::admite_comando(invoke.message.webview_ref().label(), invoke.message.command()) {
                 invoke.resolver.reject("Acceso exclusivo de Quimera");
+                return true;
+            }
+            if prueba_ui::activa() && matches!(invoke.message.command(),
+                "iniciar_mision_fiber" | "chat_quimera" | "asistente_consultar" | "crear_objetivo_por_fases"
+                | "planificar_fases" | "planificar_decisiones" | "mejorar_prompt_fases"
+                | "redactar_skill_proyecto" | "aceptar_plan_importacion"
+            ) {
+                invoke.resolver.reject("La ejecución de agentes está desactivada en el modo de prueba de interfaz");
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
@@ -198,6 +235,8 @@ pub fn run() {
             config_agentes::sistema_macos,
             config_agentes::concurrencia_fases_global,
             config_agentes::guardar_concurrencia_fases_global,
+            config_agentes::llavero_antigravity,
+            config_agentes::guardar_llavero_antigravity,
             quimera::comandos::listar_dispositivos,
             quimera::comandos::listar_proyectos,
             quimera::comandos::crear_proyecto,
@@ -330,7 +369,7 @@ pub fn run() {
                 });
             }
         })
-        .build(tauri::generate_context!())
+        .build(contexto)
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {

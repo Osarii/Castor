@@ -5,12 +5,13 @@
   import { aparecer, menu } from '$lib/ui/movimiento';
   import { plegable } from '$lib/ui/transicion';
 
-  let { titulo, descripcion, controles, principal, secundarias, tarjetaEstado, metricas, children, ocupado = false, expandir = false, llenar = false, soloBarra = false, cabeceraLocal = false }: {
+  let { titulo, descripcion, controles, principal, secundarias, tarjetaEstado, metricas, children, ocupado = false, expandir = false, llenar = false, soloBarra = false, cabeceraLocal = false, sinEntrada = false, medirDesplazamiento }: {
     titulo?: string; descripcion?: string; controles?: Snippet; principal?: Snippet; secundarias?: Snippet;
-    tarjetaEstado?: Snippet; metricas?: Snippet; children?: Snippet; ocupado?: boolean; expandir?: boolean; llenar?: boolean; soloBarra?: boolean; cabeceraLocal?: boolean;
+    tarjetaEstado?: Snippet; metricas?: Snippet; children?: Snippet; ocupado?: boolean; expandir?: boolean; llenar?: boolean; soloBarra?: boolean; cabeceraLocal?: boolean; sinEntrada?: boolean; medirDesplazamiento?: string;
   } = $props();
   const animarEntrada = getContext<() => boolean>('quimera:movimiento-de-entrada');
   function entrar(nodo: HTMLElement, retraso: number) {
+    if (sinEntrada) return;
     if (animarEntrada && !animarEntrada()) return;
     if (document.activeElement !== document.body && document.activeElement?.matches(':focus-visible')) return;
     return aparecer(nodo, movimientoReducido()
@@ -33,7 +34,7 @@
 {/if}
 
 {#if !soloBarra}
-<div class="pagina-herramienta" class:expandir class:llenar aria-busy={ocupado}>
+<div class="pagina-herramienta" class:expandir class:llenar aria-busy={ocupado} data-medir-desplazamiento={medirDesplazamiento}>
   {#if tarjetaEstado}<div class="estado" use:entrar={0}>{@render tarjetaEstado()}</div>{/if}
   {#if metricas}<div class="metricas" use:entrar={.02}>{@render metricas()}</div>{/if}
   <div class="contenido-herramienta" use:entrar={.04}>{@render children?.()}</div>

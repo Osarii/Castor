@@ -1,9 +1,20 @@
 const CONCURRENCIA: &str = "concurrencia_fases.json";
 
 use crate::rutas_datos::directorio_datos;
+use fiber_rs::{agents::agy, despacho_real::entorno_base};
 
 #[tauri::command]
 pub fn sistema_macos() -> bool { cfg!(target_os = "macos") }
+
+#[tauri::command]
+pub fn llavero_antigravity(app: tauri::AppHandle) -> Result<agy::PermisoLlavero, String> {
+    Ok(agy::ajuste_llavero(&entorno_base(&directorio_datos(&app)?, false)))
+}
+
+#[tauri::command]
+pub fn guardar_llavero_antigravity(app: tauri::AppHandle, activo: bool) -> Result<agy::PermisoLlavero, String> {
+    agy::guardar_ajuste_llavero(&entorno_base(&directorio_datos(&app)?, false), activo)
+}
 
 #[tauri::command]
 pub fn concurrencia_fases_global(app: tauri::AppHandle) -> Result<u8, String> {

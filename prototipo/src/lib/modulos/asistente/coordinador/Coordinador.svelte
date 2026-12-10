@@ -9,12 +9,11 @@
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import { aplicarRolesAManifiesto, crearConfigRolesPorDefecto } from '$lib/util/rolesAgentes';
   import FasesPrevistas from '$lib/modulos/persistente/FasesPrevistas.svelte';
-  import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
+  import { crearObjetivoPorFases, type CapaStack, type RevisionFases } from '$lib/servicios/vistaFases';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import { agruparTareas } from '$lib/modulos/hoy/hoyModelo';
-  import { desfaseHaz, estadoHazProyecto, estiloHaz } from '$lib/ui/hazBordeModelo';
-  import HazBorde from '$lib/ui/HazBorde.svelte';
+  import { estadoHazProyecto, estiloHaz } from '$lib/ui/hazBordeModelo';
   import Icono from '$lib/ui/Icono.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import { servicioCoordinador as servicio } from './servicio';
@@ -96,12 +95,12 @@
     try { await fn(); } catch (e) { if (vigente) error = String(e); }
     finally { if (vigente) ocupado = false; }
   }
-  function planificarConDecisiones(texto: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modelo?: string) {
+  function planificarConDecisiones(texto: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modelo?: string, stack?: CapaStack[]) {
     return servicio.planificarDecisiones(texto, {
       proyecto_id: proyectoMotor, repo: repo.trim(), base_commit: base.trim(), test_command: pruebas.trim(),
       archivos_codigo: contextoDetectado?.repo === repo.trim() ? contextoDetectado.archivos_codigo : lineas(codigo),
       archivos_pruebas: contextoDetectado?.repo === repo.trim() ? contextoDetectado.archivos_pruebas : lineas(archivosPruebas),
-    }, agente, cuenta, confirmado, modelo, proyectoMotor);
+    }, agente, cuenta, confirmado, modelo, proyectoMotor, stack);
   }
   async function guardar(revision: RevisionFases, decisiones?: Decisiones) {
     const p = proyectos.lista.find(p => p.id === proyecto);
@@ -177,10 +176,10 @@
         {#each proyectos.lista as p (p.id)}
           {@const estado = estadoHazProyecto(grupos.get(p.id) ?? [])}
           {@const estilo = estiloHaz(estado)}
-          <button class="proyecto" type="button" aria-pressed={proyecto === p.id} title={p.nombre}
+          <button class="proyecto" type="button" aria-pressed={proyecto === p.id} title={p.nombre} style:--borde-estado={estilo?.color}
             onclick={() => { if (proyecto !== p.id) { proyecto = p.id; cambiarProyecto(); } }}>
             <strong>{p.nombre}</strong>
-            {#if estilo}<small>{estilo.etiqueta}</small><HazBorde {estado} desfase={desfaseHaz(p.id)} />{/if}
+            {#if estilo}<small>{estilo.etiqueta}</small>{/if}
           </button>
         {:else}
           <p>Todavía no hay proyectos disponibles.</p>
@@ -280,6 +279,7 @@
     position:relative; display:grid; align-content:center; gap:2px; min-width:0; padding:6px 10px;
     border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); text-align:start; color:var(--txt);
   }
+  .proyecto:not([aria-pressed='true']) { border-color:var(--borde-estado, var(--linea2)); }
   .proyecto:hover:not(:disabled) { background:var(--hover); }
   .proyecto[aria-pressed='true'] { border-color:var(--atn); box-shadow:inset 0 0 0 1px var(--atn); }
   .proyecto :is(strong,small) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

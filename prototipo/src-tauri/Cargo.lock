@@ -3838,6 +3838,7 @@ name = "quimera"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "dirs 7.0.0",
  "fiber-rs",
  "keyring",
  "log",
@@ -3845,6 +3846,7 @@ dependencies = [
  "quimera-browser-core",
  "quimera-design-mode",
  "reqwest 0.12.28",
+ "rusqlite",
  "serde",
  "serde_json",
  "servidor-rs",

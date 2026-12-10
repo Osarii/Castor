@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { prepararPermisos } from '$lib/modulos/permisos/servicio';
 import type { NuevoObjetivoInput, ObjetivoPersistente } from './objetivos';
 import type { PasoLineaActividad, TipoCuerpoPaso } from './vistaCambios';
+import { actividadEstres } from '$lib/modulos/persistente/estresPintadoModelo';
 
 export type TipoPasoActividadRust =
   | 'comando'
@@ -73,11 +74,15 @@ export function gitHead(repo: string): Promise<string> {
   return invoke<string>('git_head', { repo });
 }
 
-export function actividadCorrida(mision: string, desde: number): Promise<RespuestaActividadCorrida> {
+export async function actividadCorrida(mision: string, desde: number): Promise<RespuestaActividadCorrida> {
+  const simulada = actividadEstres(mision, desde);
+  if (simulada) return simulada;
   return invoke<RespuestaActividadCorrida>('actividad_corrida', { mision, desde });
 }
 
-export function resumenCorrida(mision: string): Promise<RespuestaActividadCorrida> {
+export async function resumenCorrida(mision: string): Promise<RespuestaActividadCorrida> {
+  const simulada = actividadEstres(mision, 0, true);
+  if (simulada) return simulada;
   return invoke<RespuestaActividadCorrida>('actividad_corrida', { mision, desde: 0, resumen: true });
 }
 
@@ -121,11 +126,18 @@ export interface ContextoProyectoDetectado {
   stack_detectado?: TecnologiaDetectada[];
 }
 
+export interface DatoFaltante {
+  clave: string;
+  pregunta: string;
+  obligatorio: boolean;
+}
+
 export interface RevisionPedido {
   prompt: string;
   tipo_proyecto?: TipoProyecto;
   stack: CapaStack[];
   palabras_skills: string[];
+  datos_faltantes?: DatoFaltante[];
 }
 
 export interface SkillGenerada {
@@ -198,6 +210,7 @@ export async function mejorarPromptFases(
     tipo_proyecto: res.tipo_proyecto,
     stack: Array.isArray(res.stack) ? res.stack : [],
     palabras_skills: Array.isArray(res.palabras_skills) ? res.palabras_skills : [],
+    datos_faltantes: Array.isArray(res.datos_faltantes) ? res.datos_faltantes : undefined,
   };
 }
 

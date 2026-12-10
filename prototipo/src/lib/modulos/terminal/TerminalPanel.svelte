@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { activarDesdeTexto } from '$lib/ui/tarjetaAccion';
+  import { escalonarTarjetas } from '$lib/ui/movimiento/vista.svelte';
 
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import { relleno } from '$lib/ui/movimiento';
+  import { relleno, superficieTarjeta } from '$lib/ui/movimiento';
   import Icono from '$lib/ui/Icono.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { plegable } from '$lib/ui/transicion';
@@ -9,12 +11,11 @@
   import { proyectos, chats, nav, cargarProyectos, irSeccion } from '$lib/estado';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { abrirTerminal, seleccionarTerminal, cerrarTerminal } from '$lib/shell/accionesSeccion';
-  import { proyectoSesion, proyectosConCarpeta, resumirSesiones } from './terminalVistaModelo';
+  import { motivoTerminal, proyectoSesion, proyectosConCarpeta } from './terminalVistaModelo';
   import { terminalesUI } from './estado.svelte';
   import { gestoHumano, MAX_TERMINALES, tituloTerminal, type ProveedorTerminal } from './modelo';
   import { crearServicioCuentasAgente, type CuentaCodex } from '$lib/servicios/cuentasCodex';
@@ -32,8 +33,13 @@
   const activo = $derived(disponibles.find(item => item.proyecto.id === nav.proyecto));
   const elegido = $derived(disponibles.find(item => item.proyecto.id === (proyectoId || activo?.proyecto.id)));
   const sesiones = $derived(terminalesUI.solicitudes.filter(s => s.solicitud || s.clave !== id));
-  const resumen = $derived(resumirSesiones(terminalesUI.solicitudes));
   const limite = $derived(terminalesUI.solicitudes.length >= MAX_TERMINALES);
+  const motivoNueva = $derived(motivoTerminal({
+    iniciada: !!actual?.solicitud, limite, preparada: !!actual, hayCarpetas: !!disponibles.length,
+    elegida: !!elegido, cargandoPerfiles: cargando, faltaPerfil: !!proveedor && !cuenta,
+  }));
+  const idMotivo = $props.id();
+
   const importarSesion = () => import('./TerminalSesion.svelte').catch(e => {
     if (actual) actual.estado = 'Error';
     throw e;
@@ -68,24 +74,35 @@
     error = '';
   }
 
-  function nueva(e: MouseEvent, configurar = false) {
+  function nueva(e: Event, configurar = false) {
     if (!gestoHumano(e) || limite) return;
     try {
         abrirTerminal(!configurar && activo ? { repo: activo.carpeta, proyectoId: activo.proyecto.id } : undefined);
     } catch (e) { error = String(e); }
   }
+  function atajo(e: KeyboardEvent) {
+    if (!visible || !(seccionVisible?.() ?? true) || e.defaultPrevented || e.repeat || motivoNueva
+      || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key !== 'Enter') return;
+    if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    e.preventDefault();
+    if (actual?.solicitud) nueva(e);
+    else iniciar(e);
+  }
 </script>
 
-<section class="panel-aplicacion vista-escritorio" aria-label="Terminales">
-  <PaginaHerramienta titulo="Terminales" llenar={!!actual?.solicitud} expandir={!actual?.solicitud}>
+<svelte:window onkeydown={atajo} />
+
+<section class="panel-aplicacion vista-escritorio" aria-label="Terminales"
+  use:escalonarTarjetas={{ pantalla: 'terminal', lista: !!actual?.solicitud || proyectos.cargado, visible: visible && (seccionVisible?.() ?? true) }}>
+  <PaginaHerramienta sinEntrada titulo="Terminales" llenar={!!actual?.solicitud} expandir={!actual?.solicitud}>
     {#snippet principal()}
     {#if actual?.solicitud}
-      <button class="control-vista primaria-vista" use:relleno onclick={e => nueva(e)} disabled={limite}
+      <button class="control-vista primaria-vista" use:relleno onclick={e => nueva(e)} disabled={!!motivoNueva} aria-describedby={motivoNueva ? idMotivo : undefined} aria-keyshortcuts="Meta+Enter Control+Enter"
         title={limite ? 'Máximo de cuatro terminales' : activo?.carpeta}>
         <Icono nombre="mas" /><EtiquetaRodante>Nueva terminal</EtiquetaRodante>
       </button>
     {:else}
-      <button class="control-vista primaria-vista" type="button" onclick={e => iniciar(e)} use:relleno disabled={!elegido || cargando || (!!proveedor && !cuenta)} title={elegido?.carpeta ?? 'Selecciona un proyecto con carpeta local'}>
+      <button class="control-vista primaria-vista" type="button" onclick={e => iniciar(e)} use:relleno disabled={!!motivoNueva} aria-describedby={motivoNueva ? idMotivo : undefined} aria-keyshortcuts="Meta+Enter Control+Enter" title={elegido?.carpeta ?? motivoNueva}>
         <Icono nombre="mas" /><EtiquetaRodante>Nueva terminal</EtiquetaRodante>
       </button>
     {/if}
@@ -100,11 +117,7 @@
         if (!actual?.solicitud || window.confirm('¿Cerrar esta sesión de terminal?')) cerrarTerminal(id);
       }}>Cerrar sesión</button>
     {/snippet}
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Sesiones iniciadas" valor={resumen.iniciadas} />
-      <TarjetaMetrica etiqueta="En ejecución" valor={resumen.enEjecucion} />
-      <TarjetaMetrica etiqueta="Proyectos con carpeta" valor={disponibles.length || proyectos.cargado ? disponibles.length : undefined} />
-    {/snippet}
+    {#if motivoNueva}<p class="motivo-nueva" id={idMotivo}>{motivoNueva}</p>{/if}
     <div class="terminales" class:operativa={!!actual?.solicitud} class:con-sesiones={!!sesiones.length}>
       {#if sesiones.length}
         <aside class="sesiones">
@@ -113,7 +126,7 @@
               {#each sesiones as sesion (sesion.clave)}
                 {@const carpeta = sesion.abierta?.carpeta ?? sesion.solicitud?.repo}
                 {@const proyecto = proyectoSesion(disponibles, sesion.solicitud?.proyectoId, sesion.solicitud?.repo)}
-                <button class="fila-escritorio" data-fila aria-current={sesion.clave === id ? 'true' : undefined}
+                <button class="fila-escritorio seleccion-suave" data-fila data-entrada-tarjeta aria-current={sesion.clave === id ? 'true' : undefined}
                   onclick={() => seleccionarTerminal(sesion.clave)}>
                   <Icono nombre="portatil" />
                   <span class="fila-principal">
@@ -170,14 +183,15 @@
                 </EstadoVacio>
               </Tarjeta>
             {:else if disponibles.length}
-              <Tarjeta titulo="Proyectos con carpeta local">
+              <h2>Proyectos con carpeta local</h2>
               <nav class="proyectos" aria-label="Abrir una terminal por proyecto" use:navegarFilas>
                 {#each disponibles as item (item.proyecto.id)}
-                  <button class="fila-escritorio" data-fila aria-label={`Abrir terminal en ${item.proyecto.nombre}`} onclick={e => iniciar(e, item, false)}>
-                    <Icono nombre="maletin" />
-                    <span class="fila-principal"><strong>{item.proyecto.nombre}</strong><small title={item.carpeta}>{item.carpeta}</small></span>
-                    <Icono nombre="sig" />
-                  </button>
+                  <article class="proyecto tarjeta-accion" data-entrada-tarjeta use:superficieTarjeta use:activarDesdeTexto>
+                    <Icono nombre="portatil" tamano={20} />
+                    <span class="identidad"><strong>{item.proyecto.nombre}</strong><small class="seleccionable">{item.carpeta}</small></span>
+                    <button class="control-vista abrir-tarjeta" data-fila aria-label={`Abrir terminal aquí · ${item.proyecto.nombre}`}
+                      disabled={!actual} onclick={e => iniciar(e, item, false)}>Abrir terminal aquí<span class="flecha-tarjeta" aria-hidden="true">↗</span></button>
+                  </article>
                 {/each}
               </nav>
               <details class="opciones" use:plegable>
@@ -200,7 +214,6 @@
                   {#if error}<p class="estado-escritorio" role="alert">{error}</p>{/if}
                 </form>
               </details>
-              </Tarjeta>
             {/if}
             {@render funcionamiento()}
           </div>
@@ -211,7 +224,8 @@
 </section>
 
 {#snippet funcionamiento()}
-  <ComoFunciona>
+  <div class="atajos" aria-label="Atajos de terminal"><span><kbd>⌘</kbd><kbd>↵</kbd> Nueva terminal</span><span><kbd>↑</kbd><kbd>↓</kbd> Mover por la lista</span><span><kbd>↵</kbd> Abrir selección</span></div>
+  <ComoFunciona discreta>
     <p>La sesión se inicia en la carpeta local del proyecto. Las terminales en ejecución siguen activas al cambiar de sección.</p>
   </ComoFunciona>
 {/snippet}
@@ -230,7 +244,15 @@
   .fila-principal { display:grid; gap:2px; }
   .fila-principal :is(strong,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .sesiones .fila-escritorio { align-items:flex-start; }
-  .proyectos .fila-escritorio + .fila-escritorio { border-top:1px solid var(--linea); }
+  h2 { margin:0; color:var(--txt2); font-size:var(--f-vista); }
+  .proyectos,.identidad { display:grid; gap:5px; }
+  .proyecto { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; padding:8px; border:1px solid var(--linea); border-top-color:var(--borde-superior-tarjeta); border-radius:var(--r-md); }
+  .identidad { gap:2px; overflow-wrap:anywhere; }
+  .identidad small,.motivo-nueva,.atajos { color:var(--txt2); font-size:var(--f-sec); }
+  .motivo-nueva { margin:0; }
+  .atajos { display:flex; flex-wrap:wrap; gap:8px 14px; }
+  kbd { padding:1px 4px; border:1px solid var(--linea2); border-radius:4px; background:var(--campo); color:var(--txt); }
+  @container aplicacion (max-width:440px) { .proyecto button { grid-column:2; justify-self:start; } }
   .opciones { margin-top:12px; border-top:1px solid var(--linea); }
   summary { min-height:32px; align-content:center; cursor:default; color:var(--txt2); }
   form { display:grid; gap:8px; padding-block:8px; }

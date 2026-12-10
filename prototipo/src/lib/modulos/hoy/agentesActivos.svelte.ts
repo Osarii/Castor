@@ -4,6 +4,7 @@ import { hitoActivo } from './colaHoyModelo';
 import { actualizarAgentes } from './hoyModelo';
 import { ultimoPasoHoy } from './panoramaHoyModelo';
 import { sondear } from '$lib/util/sondeo';
+import { porCuadro } from '$lib/ui/movimiento/cuadro';
 import type { AgenteTraza } from '$lib/modulos/persistente/trazaAgente';
 import type { CorridaViva } from '$lib/modulos/persistente/corridaVivaModelo';
 
@@ -43,6 +44,7 @@ export function observarAgentes(misiones: () => string[]) {
       ultimos = new Map([...estado].flatMap(([id, lectura]) => lectura.vigente && lectura.ultimoPaso ? [[id, lectura.ultimoPaso]] : []));
       usos = new Map([...estado].flatMap(([id, lectura]) => lectura.vigente && lectura.uso ? [[id, lectura.uso]] : []));
     }
+    const cuadro = porCuadro(publicar);
     publicar();
     cargando = [...estado.values()].some(lectura => lectura.vigente === undefined);
     sinActualizar = [...estado.values()].some(lectura => lectura.vigente === false);
@@ -69,11 +71,14 @@ export function observarAgentes(misiones: () => string[]) {
       }));
       if (!vigente) return;
       cargando = false;
-      if (cambio) publicar();
+      if (cambio) {
+        if (document.hidden) cuadro.aplicar();
+        else cuadro.pedir();
+      }
       sinActualizar = fallo;
     }
     const detener = ids.length ? sondear(consultar, 500, true, true) : undefined;
-    return () => { vigente = false; detener?.(); };
+    return () => { vigente = false; cuadro.cancelar(); detener?.(); };
   });
   return { get hitos() { return hitos; }, get porMision() { return agentes; }, get corridas() { return corridas; },
     get ultimos() { return ultimos; }, get usos() { return usos; }, get cargando() { return cargando; }, get sinActualizar() { return sinActualizar; } };

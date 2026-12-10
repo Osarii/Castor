@@ -492,6 +492,9 @@ pub async fn proyecto_cierre(
     accion: String,
     paso: Option<usize>,
 ) -> Result<Value, String> {
+    if crate::prueba_ui::activa() && accion == "rehacer" {
+        return Err("El cierre de objetivos está en modo de consulta durante la prueba de interfaz".into());
+    }
     let data = crate::rutas_datos::directorio_datos_o_temporal(&app);
     tauri::async_runtime::spawn_blocking(move || {
         if accion == "rehacer" {

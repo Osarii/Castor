@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { alternarMovimiento, contar, relleno, superficieHover } from '$lib/ui/movimiento';
+  import { alternarMovimiento, contar, relleno } from '$lib/ui/movimiento';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
@@ -220,10 +220,11 @@
   const mostrarInspector = $derived(admiteInspector && interfaz.inspector);
   const enAsistente = $derived(esVistaAsistente(nav.seccion));
   const vistaActiva = $derived(nav.proyecto ? `${nav.proyecto}:${nav.tarea ?? ''}` : mostrarHoy ? 'hoy' : enAsistente ? 'bot-quimera' : nav.seccion);
+  const vistaConTarjetas = () => ['lista-proyectos', 'proyectos', 'agentes', 'terminal', 'navegador', 'automatizaciones'].some(id => id === vistaActiva);
   usarCambioVista(() => contenido, () => `${vistaActiva}:${mostrarInspector}`, 'Ventana principal',
-    { activa: () => nav.seccion !== 'agentes' && (!nav.proyecto || nav.pestana !== 'diseno') });
+    { activa: () => !nav.proyecto || nav.pestana !== 'diseno', copiar: () => !vistaConTarjetas(), quietaAlReducir: true });
   usarCambioVista(() => contenidoInspector, () => JSON.stringify([agente?.id, proyecto?.id, tarea?.id, faseSeleccionada?.id]),
-    'Objeto del inspector', { desplazar: false, activa: () => mostrarInspector && nav.seccion !== 'agentes' && nav.pestana !== 'diseno', fondo: 'var(--panel)' });
+    'Objeto del inspector', { desplazar: false, activa: () => mostrarInspector && nav.seccion !== 'agentes' && nav.pestana !== 'diseno', fondo: 'var(--panel)', quietaAlReducir: true });
   const verProyectos = $derived(!nav.proyecto && grupo.id === 'proyectos');
   const titulo = $derived(faseSeleccionada ? `Fase ${fases.indexOf(faseSeleccionada) + 1}` : proyecto?.nombre ??
     (mostrarHoy ? 'Hoy' : grupo.pestanas.find(p => p.id === nav.seccion)?.titulo ?? grupo.mas.find(p => p.id === nav.seccion)?.titulo ?? grupo.titulo));
@@ -374,9 +375,9 @@
   }
 
   const movimientoInspector = () => ({
-    habilitado: () => nav.seccion !== 'agentes',
-    vars: { x: Math.min(inspectorAncho, (contenido?.parentElement?.clientWidth ?? inspectorAncho / .4) * .4), opacidad: .65 },
-    dur: .14, durSalida: .14, durReducida: .06,
+    habilitado: () => nav.seccion !== 'agentes' || !document.activeElement?.matches(':focus-visible'),
+    vars: { x: 8, opacidad: .65 },
+    dur: .14, durSalida: .14, durReducida: 0,
   });
 
   let verEstadoMotor = $state(false);
@@ -640,11 +641,11 @@
         {:else}Verificaciones sin dato{/if}
       </span>
     </button>
-    <button class="estado-consumo" aria-label={'Ver consumo de hoy · ' + consumo} title={'Consumo de hoy · ' + consumo} onclick={destinoConsumo} use:superficieHover
+    <button class="estado-consumo" aria-label={'Ver consumo de hoy · ' + consumo} title={'Consumo de hoy · ' + consumo} onclick={destinoConsumo}
       oncontextmenu={e => contextoEstado(e, 'Ver consumo', destinoConsumo)}>
       <Icono nombre="modelo" tamano={14} /><span class="etiqueta-estado">Consumo hoy · {consumo}</span>
     </button>
-    <button class="estado-cuota" class:cuota-agotada={cuota.agotada} aria-label={`Ver cuotas por cuenta · ${cuota.texto}`} title={cuota.detalle} onclick={destinoCuota} use:superficieHover
+    <button class="estado-cuota" class:cuota-agotada={cuota.agotada} aria-label={`Ver cuotas por cuenta · ${cuota.texto}`} title={cuota.detalle} onclick={destinoCuota}
       oncontextmenu={e => contextoEstado(e, 'Ver cuotas por cuenta', destinoCuota)}>
       <Icono nombre="reloj" tamano={14} /><span class="etiqueta-estado">{cuota.texto}</span>
     </button>
@@ -696,10 +697,10 @@
   :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) main.ajustes-integrados:has(:global(.barra-ajustes)) { background:transparent; }
   .trabajo { position:relative; overflow:clip; }
   .inspector,.reserva-inspector { width:min(var(--ancho-inspector),40%); flex:none; }
-  .inspector { position:absolute; inset:0 0 0 auto; z-index:9; min-height:0; overflow:auto; background:var(--panel); }
+  .inspector { position:absolute; inset:0 0 0 auto; z-index:9; min-height:0; overflow:auto; background:var(--panel); box-shadow:var(--sombra-flotante); }
   .redimensionar { position:relative; z-index:9; width:5px; margin:0; flex:none; touch-action:none; background:linear-gradient(90deg,var(--centro) 2px,var(--linea) 2px 3px,var(--panel) 3px); cursor:col-resize; }
   .estado { height:32px; display:flex; align-items:stretch; flex:none; min-width:0; overflow:clip; white-space:nowrap; font-size:12px; border-top:1px solid var(--linea); background:var(--lado); color:var(--txt2); font-variant-numeric:tabular-nums; }
-  .estado :is(button,.estado-motor) { position:relative; isolation:isolate; display:flex; min-width:0; align-items:center; gap:5px; padding:0 9px; border-inline-end:1px solid var(--linea); }
+  .estado :is(button,.estado-motor) { position:relative; display:flex; min-width:0; align-items:center; gap:5px; padding:0 9px; border-inline-end:1px solid var(--linea); }
   .estado :is(button,.estado-motor) :global(svg) { flex:none; }
   .estado button:focus-visible { outline-offset:-2px; }
   .etiqueta-estado { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

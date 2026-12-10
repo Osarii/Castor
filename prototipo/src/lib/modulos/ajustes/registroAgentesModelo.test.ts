@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { accesoAgente, camposConfiguracion, capacidadesAgente, gruposAgentes, historialAgentes, perfilAgente, presentarAgente, seleccionarAgente } from './registroAgentesModelo';
+import { accesoAgente, camposConfiguracion, capacidadesAgente, cuentaRegresivaCuota, giroCuota, gruposAgentes, historialAgentes, iconoHistorial, perfilAgente, presentarAgente, seleccionarAgente } from './registroAgentesModelo';
 import { fuenteAgenteSeleccionada } from '$lib/shell/armazonModelo';
 import type { EstadoAgente, LlaveAgente } from '$lib/servicios/registroAgentes';
 
@@ -116,4 +116,27 @@ test('el historial conserva las cinco corridas más recientes y el modelo del re
   const corridas = historialAgentes(filas, []).get('codex');
   expect(corridas?.map(c => c.id)).toEqual(['m9', 'm7', 'm6', 'm5', 'm4']);
   expect(corridas?.[0].modelo).toBe('modelo más reciente');
+});
+
+test('el indicador de trabajo se detiene cuando la lectura pierde vigencia o la corrida termina', () => {
+  const acceso = accesoAgente(cli);
+  const trabajo = { estado: 'Trabajando' as const, actividad: [{ nombre: 'Codex', proyecto: 'Proyecto' }] };
+  expect(presentarAgente(cli, acceso, trabajo, true).grupo).toBe('trabajando');
+  expect(presentarAgente(cli, acceso, trabajo, false)).toMatchObject({ grupo: 'listos', estado: 'Requiere atención', actividad: undefined });
+  expect(presentarAgente(cli, acceso, undefined, true)).toMatchObject({ grupo: 'listos', estado: 'En reposo', actividad: undefined });
+});
+
+test('la cuenta regresiva usa la marca real y distingue la cuota vigente de la caducada', () => {
+  const ahora = Date.parse('2026-12-09T10:00:00Z');
+  expect(cuentaRegresivaCuota(0, ahora + 3_661_000, ahora)).toBe('01:01:01');
+  expect(cuentaRegresivaCuota(0, ahora + 99, ahora)).toBe('00:00:01');
+  expect(cuentaRegresivaCuota(0, ahora, ahora)).toBeUndefined();
+  expect(cuentaRegresivaCuota(0, null, ahora)).toBeUndefined();
+  expect(cuentaRegresivaCuota(0, Number.NaN, ahora)).toBeUndefined();
+  expect(cuentaRegresivaCuota(1, ahora + 1000, ahora)).toBeUndefined();
+});
+
+test('el arco se extiende por ambas mitades y los hitos usan sus propios iconos', () => {
+  expect([0, 25, 50, 75, 100].map(giroCuota)).toEqual([[0, 0], [90, 0], [180, 0], [180, 90], [180, 180]]);
+  expect(['Terminó', 'Con errores', 'Cuota agotada', 'Registrada'].map(iconoHistorial)).toEqual(['hecho', 'alerta', 'reloj', 'onda']);
 });

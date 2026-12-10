@@ -83,8 +83,8 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
     });
   };
 
-  // Texto, incluidos campos, selección y hover (4.5:1).
-  for (const fondo of ['centro', 'panel', 'campo', 'sel', 'hover', 'secundario-hover']) {
+  // Texto, incluidos campos, selección, hover y tarjeta elevada (4.5:1).
+  for (const fondo of ['centro', 'panel', 'tarjeta-elevada', 'campo', 'sel', 'hover', 'secundario-hover']) {
     for (const elem of ['txt', 'txt2', 'txt3']) {
       check(elem, fondo, 'texto', 4.5);
     }
@@ -107,7 +107,7 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
   check('sobre-boton-pri', 'boton-pri-hover', 'texto', 4.5);
 
   // Los estados también aparecen como texto normal: se exige 4.5:1.
-  for (const fondo of ['centro', 'panel']) {
+  for (const fondo of ['centro', 'panel', 'tarjeta-elevada']) {
     for (const elem of ['atn', 'ok', 'rojo']) {
       check(elem, fondo, 'texto', 4.5);
     }
@@ -122,6 +122,11 @@ export function evaluarPares(tema: 'claro' | 'oscuro', tokens: Record<string, st
   }
   check('atn', 'atnf', 'texto', 4.5);
   check('traza-en-curso', 'centro', 'texto', 4.5);
+  check('traza-en-curso', 'panel', 'texto', 4.5);
+  check('traza-en-curso', 'tarjeta-elevada', 'texto', 4.5);
+  check('traza-en-curso', 'fondo-informativo', 'texto', 4.5);
+  check('txt', 'fondo-informativo', 'texto', 4.5);
+  check('focus-line', 'tarjeta-elevada', 'icono/borde', 3);
   for (const fondo of ['centro', 'sel', 'hover']) {
     for (const estado of ['traza-en-curso', 'traza-cache', 'ok', 'rojo', 'linea2', 'txt2']) check(estado, fondo, 'icono/borde', 3);
     check('rojo', fondo, 'texto', 4.5);

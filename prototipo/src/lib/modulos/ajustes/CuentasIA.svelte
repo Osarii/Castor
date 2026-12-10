@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
+  import FilaAjuste from './FilaAjuste.svelte';
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import { consultarRegistro } from '$lib/servicios/registroAgentes';
   import CuentasCodex from '../persistente/CuentasCodex.svelte';
@@ -13,6 +14,32 @@
   let consulta = $state(0);
   const gemini = $derived(consultarRegistro(consulta > 0).then(filas => filas.find(a => a.id === 'gemini')));
   let iniciando = $state(false), error = $state(''), aviso = $state('');
+  type PermisoLlavero = { activo: boolean; fijado_por_entorno: boolean };
+  let llave = $state<PermisoLlavero>();
+  let consultaLlave = $state(0), guardandoLlave = $state(false), errorLlave = $state('');
+
+  $effect(() => {
+    if (!mac) return;
+    void consultaLlave;
+    let vigente = true;
+    void invoke<PermisoLlavero>('llavero_antigravity').then(
+      (valor) => { if (vigente) { llave = valor; errorLlave = ''; } },
+      () => { if (vigente) errorLlave = 'No se pudo leer el permiso del llavero.'; },
+    );
+    return () => { vigente = false; };
+  });
+
+  async function cambiarLlave(evento: Event & { currentTarget: HTMLInputElement }) {
+    const campo = evento.currentTarget;
+    guardandoLlave = true;
+    errorLlave = '';
+    try {
+      llave = await invoke<PermisoLlavero>('guardar_llavero_antigravity', { activo: campo.checked });
+    } catch {
+      campo.checked = llave?.activo === true;
+      errorLlave = 'No se pudo guardar el permiso del llavero. Intenta cambiarlo de nuevo.';
+    } finally { guardandoLlave = false; }
+  }
 
   async function iniciarGemini() {
     iniciando = true; error = ''; aviso = '';
@@ -30,8 +57,24 @@
     <section aria-label="Codex"><CuentasCodex /></section>
     <section aria-label="Claude Code"><CuentasCodex servicio={claude} proveedor="claude" titulo="Claude Code"
       limitacion={mac ? 'Para ejecutar Claude con un perfil aislado, usa el token de configuración de ese perfil.' : undefined} /></section>
-    <section aria-label="Antigravity"><CuentasCodex servicio={antigravity} proveedor="agy" titulo="Antigravity"
-      limitacion="Los perfiles pueden compartir la sesión del CLI." /></section>
+    <section aria-label="Antigravity">
+      <CuentasCodex servicio={antigravity} proveedor="agy" titulo="Antigravity"
+        limitacion="Los perfiles pueden compartir la sesión del CLI." />
+      {#if mac}
+        <FilaAjuste titulo="Permitir que Antigravity lea su sesión del llavero"
+          descripcion={llave?.fijado_por_entorno ? 'El permiso lo controla la variable ORCHESTOR_AGY_KEYCHAIN_CLI.' : undefined}>
+          {#snippet control(id, ayuda)}
+            <input {id} aria-describedby={ayuda} type="checkbox" role="switch"
+              checked={llave?.activo ?? false} disabled={!llave || llave.fijado_por_entorno || guardandoLlave}
+              onchange={cambiarLlave} />
+          {/snippet}
+        </FilaAjuste>
+        {#if errorLlave}
+          <p role="alert">{errorLlave}</p>
+          {#if !llave}<button class="control-vista" onclick={() => consultaLlave++}>Reintentar</button>{/if}
+        {/if}
+      {/if}
+    </section>
     <section aria-label="Gemini CLI">
       <h3>Gemini CLI</h3>
       {#await gemini}<p role="status">Consultando el CLI…</p>

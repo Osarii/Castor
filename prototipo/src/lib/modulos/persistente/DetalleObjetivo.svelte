@@ -58,6 +58,7 @@
 
   const urgente = $derived(requiereAtencionOperador(objetivo));
   const ventanas = $derived(presentarVentanas(objetivo.politica.ventanas_utc));
+  const avisosMotor = $derived([...new Set(objetivo.avisos)]);
   const vencimiento = $derived(presentarVencimiento(objetivo.politica.vence_en));
   const promptFaseUnica = $derived(
     objetivo.tareas.length === 1
@@ -98,11 +99,11 @@
 
   {/if}
   <!-- Avisos del objetivo -->
-  {#if !herramienta && objetivo.avisos?.length > 0}
+  {#if !herramienta && avisosMotor.length}
     <div class="avisos-caja">
       <strong>Avisos del motor</strong>
       <ul>
-        {#each objetivo.avisos as av, i (i)}
+        {#each avisosMotor as av (av)}
           <li>{av}</li>
         {/each}
       </ul>

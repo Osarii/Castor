@@ -10,18 +10,23 @@ use servidor::atender;
 use std::{net::{Ipv4Addr, TcpListener}, sync::{mpsc, Arc, Mutex}, time::Duration};
 use tauri::Manager;
 
-pub fn iniciar(app: tauri::AppHandle) {
+pub fn iniciar(app: tauri::AppHandle, puerto_servidor: Option<u16>) {
     if std::env::var("CASTOR_UI_BRIDGE").ok().as_deref() != Some("1") { return; }
     let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST,0)) else { return; };
     if listener.set_nonblocking(true).is_err() { return; }
     let Ok(window) = app.get_webview_window("main").ok_or(()) else { return; };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     let token = uuid::Uuid::new_v4().simple().to_string();
-    let path = match std::env::var_os("CASTOR_DATA_DIR") {
-        Some(path) => std::path::PathBuf::from(path),
-        None => match app.path().app_data_dir() { Ok(path) => path, Err(_) => return },
+    let path = match (crate::prueba_ui::datos(), std::env::var_os("CASTOR_DATA_DIR")) {
+        (Some(path), _) => path.to_owned(),
+        (None, Some(path)) => std::path::PathBuf::from(path),
+        (None, None) => match app.path().app_data_dir() { Ok(path) => path, Err(_) => return },
     };
-    let Ok(file) = credencial::guardar(&path, &json!({"puerto":port,"token":token}).to_string()) else { return; };
+    let mut conexion = json!({"puerto":port,"token":token});
+    if let Some(puerto) = puerto_servidor {
+        conexion["puerto_servidor"] = json!(puerto);
+    }
+    let Ok(file) = credencial::guardar(&path, &conexion.to_string()) else { return; };
     let lock = Arc::new(Mutex::new(()));
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let thread_stop = stop.clone();

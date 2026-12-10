@@ -73,6 +73,11 @@ fn con_cache(cache: &Mutex<Cache>, clave: String, ahora: Instant, consultar: imp
 pub async fn cuota_cuenta(app: tauri::AppHandle, proveedor: String, cuenta: String) -> Result<Lectura, String> {
     validar_id(&cuenta)?;
     let tipo = proveedor.parse::<Proveedor>()?;
+    if crate::prueba_ui::activa() {
+        let mut lectura = lectura_sin_dato(&proveedor, &cuenta);
+        lectura.motivo = Some("Consulta de cuota desactivada en el modo de prueba de interfaz".into());
+        return Ok(lectura);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let almacen = almacen_agente(&app, tipo)?;
         let ruta = almacen.ruta(&cuenta)?;

@@ -1,7 +1,5 @@
-export { anunciarTransformacion as prepararArrastre } from './motor';
-
-/** Agrupa las muestras del puntero en una sola escritura por cuadro. */
-export function porCuadro(actualizar: () => void) {
+/** Agrupa solicitudes en una sola escritura por cuadro. */
+export function porCuadro(actualizar: FrameRequestCallback) {
   let id: number | undefined;
   function cancelar() {
     if (id !== undefined) cancelAnimationFrame(id);
@@ -9,9 +7,9 @@ export function porCuadro(actualizar: () => void) {
   }
   return {
     pedir() {
-      id ??= requestAnimationFrame(() => { id = undefined; actualizar(); });
+      id ??= requestAnimationFrame(ahora => { id = undefined; actualizar(ahora); });
     },
-    aplicar() { cancelar(); actualizar(); },
+    aplicar() { cancelar(); actualizar(performance.now()); },
     cancelar,
   };
 }

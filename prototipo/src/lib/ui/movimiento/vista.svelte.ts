@@ -1,6 +1,6 @@
 import { tick, untrack } from 'svelte';
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-import { cambiosVigentes, duracionVista, entradaCola, retrasoFila } from './cambioVistaModelo';
+import { cambiosVigentes, duracionVista, entradaCola, entradasPorSesion, entradaTarjetas, retrasoFila } from './cambioVistaModelo';
 import { desde, fotogramas, grupo, type Movimiento } from './motor';
 import { puedeAnimar } from './curvas';
 
@@ -47,8 +47,8 @@ function prepararMedidor() {
 
 export function usarCambioVista(
   elemento: () => HTMLElement | undefined, clave: () => unknown, nombre: string,
-  { desplazar = true, activa = () => true, fondo = 'var(--centro)' }: {
-    desplazar?: boolean; activa?: () => boolean; fondo?: string;
+  { desplazar = true, activa = () => true, fondo = 'var(--centro)', copiar = () => true, quietaAlReducir = false }: {
+    desplazar?: boolean; activa?: () => boolean; fondo?: string; copiar?: () => boolean; quietaAlReducir?: boolean;
   } = {},
 ) {
   const cambios = cambiosVigentes();
@@ -69,7 +69,7 @@ export function usarCambioVista(
     const inicio = performance.now();
     const reducido = untrack(movimientoReducido);
     const nodo = untrack(elemento);
-    const copia = nodo && !reducido && puedeAnimar(nodo) ? copiaVisual(nodo, fondo) : undefined;
+    const copia = nodo && !reducido && puedeAnimar(nodo) && untrack(copiar) ? copiaVisual(nodo, fondo) : undefined;
     let movimiento: Movimiento | undefined;
     let medicion: ReturnType<NonNullable<typeof medirCambio>>;
     let animado: HTMLElement | undefined;
@@ -77,6 +77,7 @@ export function usarCambioVista(
       const actual = untrack(elemento);
       if (vigente.aborted || !actual?.isConnected || actual.closest('[hidden], [inert]')) { copia?.remove(); return; }
       medicion = medirCambio?.(nombre, inicio);
+      if (reducido && quietaAlReducir) { medicion?.terminar(); return; }
       animado = actual;
       actual.dataset.seccionEnMovimiento = '';
       const entrada = desde(actual, reducido || !desplazar ? { opacidad: copia ? .55 : .72 } : { y: 6, opacidad: copia ? .25 : .55 },
@@ -97,6 +98,27 @@ export function usarCambioVista(
       medicion?.cancelar();
     };
   });
+}
+
+const pantallasAbiertas = entradasPorSesion();
+
+/** Primera presentación de tarjetas visibles. La disponibilidad puede llegar después de montarse la vista. */
+export function escalonarTarjetas(nodo: HTMLElement, datos: { pantalla: string; lista: boolean; visible: boolean }) {
+  let movimiento: Movimiento | undefined;
+  function update({ pantalla, lista, visible }: typeof datos) {
+    if (!visible) { movimiento?.matar(); return; }
+    if (!pantallasAbiertas.iniciar(pantalla, lista, !puedeAnimar(nodo))) return;
+    const tarjetas: HTMLElement[] = [];
+    for (const tarjeta of nodo.querySelectorAll<HTMLElement>('[data-entrada-tarjeta]')) {
+      if (!tarjeta.closest('[hidden], [inert]') && tarjeta.getClientRects().length) tarjetas.push(tarjeta);
+      if (tarjetas.length === entradaTarjetas.limite) break;
+    }
+    movimiento = grupo(tarjetas.map((tarjeta, i) => desde(tarjeta, { opacidad: .72 }, {
+      dur: entradaTarjetas.duracion, retraso: i * entradaTarjetas.intervalo, curva: 'power2.out',
+    })));
+  }
+  update(datos);
+  return { update, destroy: () => movimiento?.matar() };
 }
 
 export function entrarFilas(nodo: HTMLElement, espera: number | 'cola') {

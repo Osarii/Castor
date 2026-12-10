@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+mod coherencia;
+
 pub const TIPOS_PROYECTO: &[&str] = &[
     "landing",
     "sitio_web",
@@ -31,6 +33,7 @@ const MAX_MOTIVO_CHARS: usize = 160;
 const MAX_PALABRA_CHARS: usize = 40;
 const MAX_PALABRAS_SKILLS: usize = 8;
 const MAX_CAPAS_STACK: usize = 5;
+const MAX_DATOS_FALTANTES: usize = 5;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CapaStack {
@@ -38,6 +41,13 @@ pub struct CapaStack {
     pub tecnologia: String,
     #[serde(default)]
     pub motivo: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DatoFaltante {
+    pub clave: String,
+    pub pregunta: String,
+    pub obligatorio: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -49,6 +59,8 @@ pub struct RevisionPedido {
     pub stack: Vec<CapaStack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub palabras_skills: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub datos_faltantes: Vec<DatoFaltante>,
 }
 
 fn es_linea_segura(texto: &str, max_chars: usize) -> bool {
@@ -98,7 +110,7 @@ fn validar_capa(valor: &str) -> Option<String> {
     CAPAS_STACK.contains(&limpio.as_str()).then_some(limpio)
 }
 
-pub fn validar_revision_pedido(texto: &str) -> Result<RevisionPedido, String> {
+pub fn validar_revision_pedido(texto: &str, pedido: &str, proyecto_existente: bool) -> Result<RevisionPedido, String> {
     let texto = texto.trim();
     let json = texto
         .strip_prefix("```json")
@@ -166,12 +178,42 @@ pub fn validar_revision_pedido(texto: &str) -> Result<RevisionPedido, String> {
         }
     }
 
-    Ok(RevisionPedido {
+    let mut claves = HashSet::new();
+    let datos_faltantes = valor["datos_faltantes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| serde_json::from_value::<DatoFaltante>(item.clone()).ok())
+        .filter(|dato| {
+            let clave = dato.clave.as_bytes();
+            clave.first().is_some_and(u8::is_ascii_lowercase)
+                && clave.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+                && es_linea_segura(&dato.clave, MAX_PALABRA_CHARS)
+                && es_linea_segura(&dato.pregunta, MAX_MOTIVO_CHARS)
+                && !dato.pregunta.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+                && claves.insert(dato.clave.clone())
+        })
+        .map(|mut dato| {
+            dato.pregunta = dato.pregunta.trim().to_owned();
+            dato
+        })
+        .take(MAX_DATOS_FALTANTES)
+        .collect();
+
+    let mut revision = RevisionPedido {
         prompt: prompt.to_owned(),
         tipo_proyecto,
         stack,
         palabras_skills,
-    })
+        datos_faltantes,
+    };
+    coherencia::ajustar_recomendaciones(
+        &mut revision,
+        pedido,
+        valor["nombre_negocio_en_pedido"].as_str(),
+        proyecto_existente,
+    );
+    Ok(revision)
 }
 
 pub fn validar_stack_elegido(stack: Option<Vec<CapaStack>>) -> Result<Vec<CapaStack>, String> {
@@ -237,7 +279,7 @@ mod tests {
         })
         .to_string();
 
-        let rev = validar_revision_pedido(&crudo).unwrap();
+        let rev = validar_revision_pedido(&crudo, "", false).unwrap();
         assert_eq!(rev.tipo_proyecto.as_deref(), Some("crm"));
         assert_eq!(rev.stack.len(), 3);
         assert_eq!(rev.stack[0].tecnologia, "Svelte 5 + TypeScript");
@@ -251,7 +293,7 @@ mod tests {
     #[test]
     fn tolera_falta_de_recomendaciones_y_descarta_datos_invalidos() {
         let solo_prompt = r#"{"prompt":"Corrige el texto del botón."}"#;
-        let rev = validar_revision_pedido(solo_prompt).unwrap();
+        let rev = validar_revision_pedido(solo_prompt, "", false).unwrap();
         assert_eq!(rev.prompt, "Corrige el texto del botón.");
         assert_eq!(rev.tipo_proyecto, None);
         assert!(rev.stack.is_empty());
@@ -269,7 +311,7 @@ mod tests {
             "palabras_skills": ["tienda", "https://url.com", "../secretos", "pagos", "catalogo", "tienda"]
         })
         .to_string();
-        let rev = validar_revision_pedido(&con_invalidos).unwrap();
+        let rev = validar_revision_pedido(&con_invalidos, "", false).unwrap();
         assert_eq!(rev.tipo_proyecto, None);
         assert_eq!(rev.stack.len(), 1);
         assert_eq!(rev.stack[0].capa, "pruebas");
@@ -284,5 +326,41 @@ mod tests {
             motivo: "".into(),
         }];
         assert!(validar_stack_elegido(Some(malo)).is_err());
+    }
+
+    #[test]
+    fn lee_datos_faltantes_y_descarta_entradas_invalidas() {
+        let respuesta = serde_json::json!({
+            "prompt": "Plan de implementación.",
+            "datos_faltantes": [
+                {"clave": "Nombre", "pregunta": "¿Cuál?", "obligatorio": true},
+                {"clave": "telefono", "pregunta": "https://ejemplo.test", "obligatorio": false},
+                {"clave": "telefono", "pregunta": "¿Cuál es el teléfono?\nSegunda línea", "obligatorio": false},
+                {"clave": "telefono", "pregunta": "  ¿Cuál es el teléfono?  ", "obligatorio": false},
+                {"clave": "telefono", "pregunta": "¿Qué número?", "obligatorio": true},
+                {"clave": "direccion", "pregunta": "/tmp/direccion", "obligatorio": false},
+                {"clave": "direccion", "pregunta": "¿Cuál es la dirección?", "obligatorio": "no"},
+                {"clave": "precio_base", "pregunta": "¿Cuál es el precio?", "obligatorio": true},
+                {"clave": "correo", "pregunta": "¿Cuál es el correo?", "obligatorio": false},
+                {"clave": "horario", "pregunta": "¿Cuál es el horario?", "obligatorio": false},
+                {"clave": "contacto", "pregunta": "¿Quién es el contacto?", "obligatorio": false},
+                {"clave": "ciudad", "pregunta": "¿Cuál es la ciudad?", "obligatorio": false}
+            ]
+        });
+        let rev = validar_revision_pedido(&respuesta.to_string(), "", false).unwrap();
+        assert_eq!(rev.datos_faltantes.iter().map(|d| d.clave.as_str()).collect::<Vec<_>>(),
+            ["telefono", "precio_base", "correo", "horario", "contacto"]);
+        assert_eq!(rev.datos_faltantes[0].pregunta, "¿Cuál es el teléfono?");
+        assert!(!rev.datos_faltantes[0].obligatorio);
+        assert!(rev.datos_faltantes[1].obligatorio);
+    }
+
+    #[test]
+    fn json_viejo_serializa_sin_datos_faltantes() {
+        let rev = validar_revision_pedido(r#"{"prompt":"Corrige el botón."}"#, "", false).unwrap();
+        assert!(rev.datos_faltantes.is_empty());
+        assert_eq!(serde_json::to_value(rev).unwrap(), serde_json::json!({"prompt": "Corrige el botón."}));
+        let directa: RevisionPedido = serde_json::from_str(r#"{"prompt":"Corrige el botón."}"#).unwrap();
+        assert!(directa.datos_faltantes.is_empty());
     }
 }
