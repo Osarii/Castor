@@ -25,7 +25,7 @@ CASTOR_PRUEBA_UI=1 CASTOR_ESTRES_PINTADO=1 CASTOR_DATA_DIR="$datos_prueba" \
 
 La prueba usa el perfil aislado y la sesión ficticia de `CASTOR_PRUEBA_UI`. Abre el proyecto de prueba en Fases con una fase terminada y otra en curso. La actividad simulada usa la lectura incremental habitual y muestra la línea de tiempo «En vivo». Se generan cuatro lecturas del plan cada 20 ms mientras la ventana está visible. Cada ráfaga conserva los avisos fijos y cambia una entrada. En release, el modo queda desactivado.
 
-Con la fase activa, alterná entre Coordinar, Actividad y Cambios. Abrí el inspector y desplazá el contenido. Revisá las tarjetas de proyecto, los textos y el avatar de la barra lateral, las barras de título y estado, y los avisos y pestañas de Fases. Minimizá y restaurá la ventana, cambiá el foco y activá Reducir movimiento para comprobar el comportamiento de los orbes.
+Con la fase activa, alterna entre Coordinar, Actividad y Cambios. Abre el inspector y desplaza el contenido. Revisa las tarjetas de proyecto, los textos y el avatar de la barra lateral, las barras de título y estado, y los avisos y pestañas de Fases. Minimiza y restaura la ventana, cambia el foco y activa Reducir movimiento para comprobar el comportamiento de los orbes.
 
 ## Resultado de la verificación
 
