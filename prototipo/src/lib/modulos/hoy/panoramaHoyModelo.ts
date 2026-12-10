@@ -98,14 +98,47 @@ export function actividadHoy(corrida: CorridaViva | undefined, inicio: number | 
 }
 
 export function avanceHoy(tareas: readonly TareaProyecto[]) {
-  const avance = { integradas: 0, verificadas: 0, fallidas: 0, pendientes: 0, descartadas: 0 };
+  const avance = { integradas: 0, verificadas: 0, enCurso: 0, fallidas: 0, pendientes: 0, descartadas: 0 };
   for (const { objetivo } of tareas) for (const fase of objetivo.tareas) {
     if (fase.estado === 'verificada') avance[fase.integrada_en ? 'integradas' : 'verificadas']++;
+    else if (fase.estado === 'en_curso' && !objetivo.cancelado && !objetivo.pausado && !objetivo.vencido) avance.enCurso++;
     else if (fallida(fase)) avance.fallidas++;
     else if (fase.estado === 'descartada') avance.descartadas++;
     else avance.pendientes++;
   }
   return avance;
+}
+
+export function segmentosAvanceHoy(avance: ReturnType<typeof avanceHoy>) {
+  const total = Object.values(avance).reduce((suma, valor) => suma + valor, 0);
+  let inicio = 0;
+  const partes = Object.entries(avance).filter(([, valor]) => valor > 0).map(([estado, valor]) => {
+    const fraccion = valor / total;
+    const parte = { estado, valor, inicio, fraccion, activa: estado === 'enCurso', etiqueta: estado === 'enCurso' ? 'en curso' : estado };
+    inicio += fraccion;
+    return parte;
+  });
+  return { partes, porcentaje: total ? Math.round(avance.integradas / total * 100) : 0 };
+}
+
+export function vigilarBrilloHoy(ciclo: Pick<Animation, 'pause' | 'play'>, doc: Document) {
+  const ventana = doc.defaultView;
+  const sincronizar = () => {
+    if (doc.hidden || !doc.hasFocus() || doc.documentElement.hasAttribute('data-ventana-inactiva')) ciclo.pause();
+    else ciclo.play();
+  };
+  doc.addEventListener('visibilitychange', sincronizar);
+  ventana?.addEventListener('focus', sincronizar);
+  ventana?.addEventListener('blur', sincronizar);
+  const observador = typeof MutationObserver === 'function' ? new MutationObserver(sincronizar) : undefined;
+  observador?.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-ventana-inactiva'] });
+  sincronizar();
+  return () => {
+    doc.removeEventListener('visibilitychange', sincronizar);
+    ventana?.removeEventListener('focus', sincronizar);
+    ventana?.removeEventListener('blur', sincronizar);
+    observador?.disconnect();
+  };
 }
 
 export function proyectosHoy<T extends TareaProyecto>(proyectos: readonly Proyecto[], tareas: readonly T[], bitacora: BitacoraHoy, cierres: CierresHoy) {

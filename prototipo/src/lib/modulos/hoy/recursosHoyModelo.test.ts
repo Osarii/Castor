@@ -4,7 +4,7 @@ import type { FilaConsumo } from '$lib/servicios/consumo';
 import type { Automatizacion } from '$lib/modulos/automatizaciones/modelo';
 import type { CuotaCuenta } from '$lib/shell/cuotaEstadoModelo';
 import type { TareaProyecto } from './hoyModelo';
-import { consumoHoy, cuotasHoy, proximoHoy } from './recursosHoyModelo';
+import { consumoHoy, cuotasHoy, graficaConsumoHoy, proximoHoy } from './recursosHoyModelo';
 
 const hoy = new Date(2026, 11, 9, 8);
 
@@ -20,11 +20,51 @@ test('consumo agrupa recibos en horas locales y conserva tarifas y datos parcial
   expect(uso.llamadas).toBe(5);
   expect(uso.horas[8]).toEqual({ hora: 8, llamadas: 4, tokens: 80 });
   expect(uso.horas[9]).toEqual({ hora: 9, llamadas: 1, tokens: undefined });
+  expect(uso.costosPorHora[8]).toMatchObject({ disponible: true, parcial: true });
+  expect(uso.costosPorHora[9].disponible).toBe(false);
   expect(uso.costo).toMatchObject({ parcial: true, disponible: true });
   expect(uso.costo.valor).toBeGreaterThan(0.5);
   expect(uso.fechas).toEqual(['2026-11-27', '2026-12-01']);
   expect(uso.personalizada).toBe(true);
   expect(uso.total.cache_lectura).toBe(36);
+});
+
+test('la gráfica escala los datos, abrevia marcas y presenta cada métrica y el costo de su hora', () => {
+  const recibo = { agent: 'claude', role: 'auditor', fecha_ms: +hoy, uso: { entrada: 182_000 }, costo_api: { usd: .15, fecha_tarifa: null } };
+  const mayor = { ...recibo, fecha_ms: +hoy - 2 * 3_600_000, uso: { entrada: 1_100_000 }, costo_api: undefined };
+  const uso = consumoHoy([{ recibos: [recibo, mayor] } as FilaConsumo], {}, hoy);
+  const tokens = graficaConsumoHoy(uso, 'tokens', +hoy);
+  expect(tokens).toMatchObject({ actual: 8, maximo: 1_200_000, total: 1_282_000, marcas: [{ texto: '1,2 M' }, { texto: '600 mil' }] });
+  expect(tokens.barras).toHaveLength(24);
+  expect(tokens.barras[8]).toMatchObject({ hora: '08:00', etiqueta: '182 mil tokens', actual: true, costo: expect.stringContaining('0,15') });
+  expect(tokens.barras[6]).toMatchObject({ hora: '06:00', actual: false, costo: undefined });
+  expect(tokens.barras[0].etiqueta).toBe('Tokens sin datos');
+  const llamadas = graficaConsumoHoy(uso, 'llamadas', +hoy);
+  expect(llamadas).toMatchObject({ maximo: 2, total: 2 });
+  expect(llamadas.barras[8]).toMatchObject({ etiqueta: '1 llamada', valor: 1, costo: tokens.barras[8].costo });
+  expect(llamadas.barras[0].etiqueta).toBe('0 llamadas');
+});
+
+test('la gráfica señala el estado vacío cuando faltan recibos o datos de la métrica', () => {
+  for (const uso of [undefined, consumoHoy([], {}, hoy)]) {
+    expect(graficaConsumoHoy(uso, 'llamadas', +hoy)).toMatchObject({ maximo: 0, marcas: [], total: 0 });
+  }
+  const fila = { recibos: [{ agent: 'claude', role: 'auditor', fecha_ms: +hoy, uso: null }] } as FilaConsumo;
+  const uso = consumoHoy([fila], {}, hoy);
+  expect(graficaConsumoHoy(uso, 'tokens', +hoy).maximo).toBe(0);
+  expect(graficaConsumoHoy(uso, 'llamadas', +hoy).maximo).toBe(2);
+});
+
+test('el CSS de las tarjetas de Hoy usa el motor y contempla movimiento reducido', async () => {
+  for (const archivo of ['AvanceHoy.svelte', 'RecursosHoy.svelte']) {
+    const fuente = await Bun.file(new URL(archivo, import.meta.url)).text();
+    const css = fuente.split('<style>')[1];
+    expect(css).toContain('prefers-reduced-motion: reduce');
+    expect(css).not.toMatch(/@keyframes|\btransition(?:-[\w-]+)?\s*:/);
+    expect(css).not.toMatch(/\b(?:will-change|filter|backdrop-filter|box-shadow)\s*:|translateZ\(/);
+    if (archivo === 'AvanceHoy.svelte') expect(fuente).toContain('class:en-curso={activa}');
+    else expect(fuente).toContain('Sin consumo registrado hoy');
+  }
 });
 
 test('Próximo ordena reinicios, reintentos y avisos y excluye lecturas vencidas y planes pausados', () => {
