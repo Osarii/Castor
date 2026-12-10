@@ -1,12 +1,15 @@
 <script lang="ts">
-  import { alternarMovimiento, desde } from '$lib/ui/movimiento';
+  import { a as llevarA, alternarMovimiento, cancelar, desde } from '$lib/ui/movimiento';
+  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
+  import Orbe from '$lib/ui/orbe/Orbe.svelte';
+  import { agruparPorSeccion, iconoComando, seccionMenu, teclasAtajo, type SeccionPaleta } from './paletaModelo';
   import Portal from '$lib/ui/Portal.svelte';
   import { buscarEnNavegador } from './estadoInternet.svelte';
   import { comandosEscritorio } from './armazonModelo';
   import { enEscritorio, esMac, leerLocal, interfaz } from './escritorio.svelte';
   import { authFde } from '$lib/estado/authEscritorio.svelte';
   import { leerConversaciones, tituloConversacion } from '$lib/modulos/asistente/conversacionModelo';
-  let { ejecutar, registro, habilitadas }: { habilitadas: string[]; ejecutar: (id: string) => void; registro: { id: string; nombre: string; estado: string }[] } = $props();
+  let { ejecutar = () => {}, registro = [], habilitadas = [] }: { habilitadas?: string[]; ejecutar?: (id: string) => void; registro?: { id: string; nombre: string; estado: string }[] } = $props();
   import { tick } from 'svelte';
   import { chats, tareasUI, tareasVisibles, proyectos, irSeccion, irProyecto, irTarea, abrirPestanaTarea, cerrarPestanaTarea, cambiarTema, tema, nav, cerrarMenuMovil, historial, avanzar } from '$lib/estado';
   import { siguienteQueNecesita, resumenTarea } from '$lib/estado/tareasModelo';
@@ -25,11 +28,14 @@
   import { borradorBot } from '$lib/modulos/asistente/borradorBot.svelte';
 
   let resultadosSkill = $state.raw<{ id: string; nombre: string }[]>([]);
+  let buscandoSkills = $state(false);
   $effect(() => {
     const texto = consulta.trim();
     resultadosSkill = [];
+    buscandoSkills = false;
     if (!enEscritorio || !tareasUI.buscarAbierto || texto.length < 2) return;
     let vigente = true;
+    buscandoSkills = true;
     const buscar = setTimeout(async () => {
       try {
         const { servicioCatalogo } = await import('$lib/modulos/skills/catalogoServicio');
@@ -37,26 +43,28 @@
         const resultado = await servicioCatalogo().consultarCatalogo({ texto, tipo: 'skills', limite: 12 });
         if (vigente) resultadosSkill = resultado.items.map(item => ({ id: item.id, nombre: item.name }));
       } catch { /* La búsqueda de secciones y objetos locales sigue disponible. */ }
+      if (vigente) buscandoSkills = false;
     }, 180);
     return () => { vigente = false; clearTimeout(buscar); };
   });
 
-  type Opcion = { id: string; grupo: 'Internet' | 'Secciones' | 'Tareas' | 'Proyectos' | 'Comandos'; titulo: string; detalle?: string; alias?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: (evento: MouseEvent | KeyboardEvent) => void };
-  const tipos = { Internet: 'Internet', Secciones: 'Sección', Tareas: 'Tarea', Proyectos: 'Proyecto', Comandos: 'Comando' };
+  type Opcion = { id: string; grupo: 'Internet' | 'Secciones' | 'Tareas' | 'Proyectos' | 'Comandos'; seccion?: SeccionPaleta; titulo: string; detalle?: string; alias?: string; icono?: NombreIcono; estado?: EstadoTarjeta; tecla?: string; accion: (evento: MouseEvent | KeyboardEvent) => void };
+  const seccionGrupo: Record<Opcion['grupo'], SeccionPaleta> = { Internet: 'Más', Secciones: 'Ir a', Tareas: 'Tareas', Proyectos: 'Proyectos', Comandos: 'Acciones' };
+  const seccionDe = (o: Opcion) => o.seccion ?? seccionGrupo[o.grupo];
 
   let consulta = $state(''), sel = $state(0), campo = $state<HTMLInputElement>(), lista = $state<HTMLElement>();
   let origen: HTMLElement | null = null;
-  const conPuntero = () => tareasUI.origenPaleta !== null;
-  const efectoPaleta = { vars: { y: -4, escala: .97, opacidad: 0 }, dur: .16, durSalida: .12, durReducida: .06,
-    pivote: () => tareasUI.origenPaleta ?? undefined, habilitado: conPuntero };
-  const veloPaleta = { vars: { opacidad: 0 }, dur: .26, durSalida: .16, habilitado: conPuntero };
+  // Abre igual con teclado o con puntero: el buscador recibe el foco desde el primer cuadro.
+  const efectoPaleta = { vars: { y: -10, escala: .965, opacidad: 0 }, dur: .3, durSalida: .16, curva: 'expo.out' as const,
+    pivote: () => tareasUI.origenPaleta ?? undefined };
+  const veloPaleta = { vars: { opacidad: 0 }, dur: .3, durSalida: .16 };
   let modalTarea = $state(false), modalApp = $state(false);
   const proyectoActivo = $derived(proyectosConCarpeta(proyectos.lista, chats.contextos).find(item => item.proyecto.id === nav.proyecto));
   let entranFilas = false;
 
   function entradaResultado(nodo: HTMLElement, indice: number) {
-    if (!entranFilas || !conPuntero() || indice > 7) return;
-    return { destroy: desde(nodo, { y: -4, opacidad: 0 }, { dur: .18, retraso: indice * .035 }).matar };
+    if (!entranFilas || indice > 9) return;
+    return { destroy: desde(nodo, { y: 6, opacidad: 0 }, { dur: .32, curva: 'expo.out', retraso: .05 + indice * .028 }).matar };
   }
   const tareas = $derived(tareasVisibles());
 
@@ -118,27 +126,29 @@
       if (c.id === 'siguiente') return !!siguienteQueNecesita(tareas, nav.tarea);
       return !['buscar', 'buscar-vista'].includes(c.id);
     }).map(c => ({
-      id: `escritorio-${c.id}`, grupo: 'Comandos', titulo: c.nombre,
-      tecla: c.atajo ? c.atajo.replace('CmdOrCtrl+', esMac ? '⌘' : 'Ctrl+').replace('⌘Shift+', '⌘⇧').replace('Enter', '↩') : undefined,
+      id: `escritorio-${c.id}`, grupo: 'Comandos', seccion: seccionMenu(c.menu), titulo: c.nombre, icono: iconoComando(c.id),
+      tecla: c.atajo || undefined,
       accion: () => ejecutar(c.id),
     }));
     let chatsGuardados: ReturnType<typeof leerConversaciones> = [];
     try { chatsGuardados = leerConversaciones(leerLocal(`quimera-bot-historial-v1:${authFde.usuario?.id ?? 'local'}`) ?? '[]'); } catch {}
     const objetos: Opcion[] = [
-      ...registro.map(a => ({ id: `agente-${a.id}`, titulo: a.nombre, detalle: a.estado, grupo: 'Secciones' as const,
+      ...registro.map(a => ({ id: `agente-${a.id}`, titulo: a.nombre, detalle: a.estado, grupo: 'Secciones' as const, seccion: 'Agentes' as const, icono: 'agente' as const,
         accion: () => ejecutar(`agente:${a.id}`) })),
-      ...chatsGuardados.map(c => ({ id: `conversacion-${c.id}`, titulo: tituloConversacion(c), grupo: 'Secciones' as const,
+      ...chatsGuardados.slice(0, 8).map(c => ({ id: `conversacion-${c.id}`, titulo: tituloConversacion(c), grupo: 'Secciones' as const, seccion: 'Conversaciones' as const, icono: 'chat' as const,
         accion: () => { interfaz.conversacion = c.id; irSeccion('bot-quimera'); } })),
     ];
     const todas = [...registroComandos, ...v, ...objetos, ...t, ...p, ...comandos];
-    if (!q) return [...registroComandos, ...v, ...objetos, ...t.slice(0, 6), ...p.slice(0, 6), ...comandos];
-    const preguntar: Opcion = { id: 'c-preguntar', grupo: 'Comandos', titulo: 'Preguntarle a Quimera…', detalle: busqueda, icono: 'chat',
+    if (!q) return agruparPorSeccion([...registroComandos, ...v, ...objetos, ...t.slice(0, 6), ...p.slice(0, 6), ...comandos].map(o => ({ ...o, seccion: seccionDe(o) })));
+    const preguntar: Opcion = { id: 'c-preguntar', grupo: 'Comandos', seccion: 'Más', titulo: 'Preguntarle a Quimera…', detalle: busqueda, icono: 'chat',
       accion: () => { borradorBot.texto = busqueda.slice(0, 1000); irSeccion('bot-quimera'); } };
     const skills: Opcion[] = resultadosSkill.map(skill => ({
-      id: `skill-${skill.id}`, titulo: skill.nombre, detalle: 'Catálogo de Skills', grupo: 'Secciones', icono: 'herramienta',
+      id: `skill-${skill.id}`, titulo: skill.nombre, detalle: 'Catálogo de Skills', grupo: 'Secciones', seccion: 'Skills', icono: 'herramienta',
       accion: () => { interfaz.skill = skill; irSeccion('skills'); },
     }));
-    return [...todas.filter(o => norm(`${o.titulo} ${o.detalle ?? ''} ${o.alias ?? ''}`).includes(q)), ...skills, preguntar, { id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${consulta.trim()}`, icono:'globo', accion:() => buscarEnNavegador(busqueda) }];
+    const internet: Opcion = { id:'internet-search', grupo:'Internet', titulo:`Buscar en navegador: ${busqueda}`, icono:'globo', accion:() => buscarEnNavegador(busqueda) };
+    return agruparPorSeccion([...todas.filter(o => norm(`${o.titulo} ${o.detalle ?? ''} ${o.alias ?? ''}`).includes(q)), ...skills, preguntar, internet]
+      .map(o => ({ ...o, seccion: seccionDe(o) })));
   });
 
   function elegir(o: Opcion | undefined, evento: MouseEvent | KeyboardEvent) {
@@ -149,6 +159,7 @@
   }
   async function mover(d: number) {
     if (!opciones.length) return;
+    deslizar = 'teclado';
     sel = (sel + d + opciones.length) % opciones.length;
     await tick();
     lista?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -181,6 +192,27 @@
     void tick().then(() => { entranFilas = false; campo?.focus(); });
   });
   $effect(() => { void consulta; sel = 0; });
+
+  // Resaltado único que se desliza entre filas. Al escribir o al abrir se coloca sin movimiento.
+  let foco = $state<HTMLElement>(), deslizar: 'teclado' | 'puntero' | null = null, focoListo = false;
+  function apuntar(i: number) { if (i !== sel) { deslizar = 'puntero'; sel = i; } }
+  $effect(() => {
+    const fila = opciones[sel] && lista?.querySelector<HTMLElement>(`[id="op-${CSS.escape(opciones[sel].id)}"]`);
+    const modo = deslizar; deslizar = null;
+    if (!foco) return;
+    if (!fila) { foco.style.opacity = '0'; focoListo = false; return; }
+    foco.style.height = `${fila.offsetHeight}px`;
+    if (!modo || !focoListo || movimientoReducido()) {
+      cancelar(foco);
+      foco.style.transform = `translateY(${fila.offsetTop}px)`;
+      foco.style.opacity = '1';
+      focoListo = true;
+      return;
+    }
+    llevarA(foco, { y: fila.offsetTop }, { dur: modo === 'teclado' ? .16 : .24, curva: 'seleccion' });
+  });
+  $effect(() => { if (!tareasUI.buscarAbierto) focoListo = false; });
+  const estadoOrbe = $derived(buscandoSkills ? 'herramienta' : consulta.trim() && opciones.length <= 2 ? 'esperando' : consulta.trim() ? 'escuchando' : 'reposo');
   $effect(() => { if (sel >= opciones.length) sel = Math.max(0, opciones.length - 1); });
 </script>
 
@@ -190,21 +222,29 @@
 <Portal>
   <div class="fondo" transition:alternarMovimiento|global={veloPaleta} role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
     <div class="paleta" transition:alternarMovimiento|global={efectoPaleta} role="dialog" tabindex="-1" aria-modal="true" aria-label="Buscar o ejecutar" onkeydown={(e) => { if (e.key === 'Tab') { e.preventDefault(); campo?.focus(); } }}>
-      <div class="q"><Icono nombre="buscar" /><input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca secciones, tareas, proyectos o comandos…" aria-label="Buscar o ejecutar" role="combobox" aria-expanded="true" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} /><kbd>Esc</kbd></div>
-      <div class="lst" id="paleta-lista" role="listbox" bind:this={lista}>
-        {#each opciones as o, i (o.id)}
-          <button type="button" id={`op-${o.id}`} class="op" class:act={i === sel} role="option" tabindex="-1"
-            aria-selected={i === sel} use:entradaResultado={i} onmousemove={() => (sel = i)} onclick={(evento) => elegir(o, evento)}>
-            {#if o.estado}<IconoEstado estado={o.estado} />{:else}<Icono nombre={o.icono ?? 'panel'} />{/if}
-            <span class="t"><span>{o.titulo}</span>{#if o.detalle}<small>{o.detalle}</small>{/if}</span>
-            {#if o.tecla}<kbd>{o.tecla}</kbd>{/if}
-            <span class="tipo">{tipos[o.grupo]}</span>
-          </button>
-        {:else}
-          <p class="nada">Nada coincide con «{consulta}».</p>
-        {/each}
+      <div class="q">
+        <span class="orbe-q"><Orbe estado={estadoOrbe} tamano={22} decorativo /></span>
+        <input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca secciones, tareas, proyectos o comandos…" aria-label="Buscar o ejecutar" role="combobox" aria-expanded="true" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} />
+        <kbd class="tecla">Esc</kbd>
       </div>
-      <div class="pie"><span><kbd>↑</kbd><kbd>↓</kbd> moverse</span><span><kbd>↩</kbd> abrir</span><span><kbd>⌘K</kbd> cerrar</span></div>
+      <div class="lst" id="paleta-lista" role="listbox" bind:this={lista}>
+        <div class="filas">
+          <span class="foco" bind:this={foco} aria-hidden="true"></span>
+          {#each opciones as o, i (o.id)}
+            {#if i === 0 || opciones[i - 1].seccion !== o.seccion}<div class="seccion" role="presentation">{o.seccion}</div>{/if}
+            <button type="button" id={`op-${o.id}`} class="op" class:act={i === sel} role="option" tabindex="-1"
+              aria-selected={i === sel} use:entradaResultado={i} onmousemove={() => apuntar(i)} onclick={(evento) => elegir(o, evento)}>
+              <span class="ico">{#if o.estado}<IconoEstado estado={o.estado} />{:else}<Icono nombre={o.icono ?? 'panel'} />{/if}</span>
+              <span class="titulo">{o.titulo}</span>
+              {#if o.detalle}<small>{o.detalle}</small>{/if}
+              {#if o.tecla}<span class="atajo" aria-label={`Atajo ${o.tecla}`}>{#each teclasAtajo(o.tecla, esMac) as tecla, n (n)}<kbd class="tecla">{tecla}</kbd>{/each}</span>{/if}
+            </button>
+          {:else}
+            <div class="nada"><Orbe estado="esperando" tamano={32} decorativo /><p>Nada coincide con «{consulta}».</p></div>
+          {/each}
+        </div>
+      </div>
+      <div class="pie"><span><kbd class="tecla">↑</kbd><kbd class="tecla">↓</kbd> moverse</span><span><kbd class="tecla">↩</kbd> abrir</span><span class="der"><kbd class="tecla">{esMac ? '⌘' : 'Ctrl'}</kbd><kbd class="tecla">K</kbd> cerrar</span></div>
     </div>
   </div>
 </Portal>
@@ -214,21 +254,39 @@
 <NuevaTarea abierto={modalTarea} proyectoInicial={nav.proyecto ?? ''} alCerrar={() => (modalTarea = false)} />
 
 <style>
-  .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: min(12vh, 96px) 16px 16px; background: var(--velo-escritorio); }
-  .paleta { width: min(620px, 100%); max-height: 64vh; display: flex; flex-direction: column; overflow: hidden; border-radius:12px; background:var(--panel); border:1px solid var(--linea2); box-shadow:var(--shadow-raised); }
-  .q { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--linea); color: var(--txt3); }
-  .q:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus-line); }
-  .q input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--txt); font-size: 0.9375rem; user-select: text; }
+  .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: min(13vh, 108px) 16px 16px; background: var(--velo-escritorio); }
+  .paleta { position: relative; isolation: isolate; width: min(640px, 100%); max-height: 66vh; display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 16px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--linea2) 55%, transparent); box-shadow: var(--shadow-raised); }
+  /* Halo de orbe: luz cálida que nace detrás del buscador. */
+  .paleta::before { content: ''; position: absolute; z-index: -1; inset: -120px auto auto -90px; width: 360px; height: 260px; pointer-events: none;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--pri) 13%, transparent), transparent); }
+  .q { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--linea); }
+  .q:has(input:focus-visible) { border-bottom-color: color-mix(in srgb, var(--pri) 45%, var(--linea)); }
+  .orbe-q { display: grid; place-items: center; inline-size: 26px; block-size: 26px; flex: none; }
+  .q input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--txt); font-size: 1rem; user-select: text; }
   .q input::placeholder { color: var(--txt3); }
-  .lst { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
-  .tipo { font:var(--f-etiqueta) var(--mono); color:var(--txt3); min-width:7ch; text-align:end; }
-  .op { display: flex; align-items: center; gap: 10px; width:100%; min-height: 36px; padding: 4px 10px; border-radius: 8px; color: var(--txt); text-align:left; }
-  .op.act { background:var(--sel); box-shadow:inset 2px 0 var(--focus-line); }
-  .op :global(.ic), .op :global(svg.estado.estado) { width: 16px; height: 16px; color: var(--txt3); flex: none; }
-  .op .t { flex: 1; min-width: 0; display: grid; }
-  .op .t > span, .op small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .op small { font-size: var(--f-sec); color: var(--txt3); }
-  .nada { margin: 0; padding: 18px 12px; color: var(--txt3); text-align: center; }
-  .pie { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--linea); font-size: var(--f-sec); color: var(--txt3); }
+  .lst { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 8px; scroll-padding: 28px 0 8px; }
+  .filas { position: relative; display: block; }
+  .foco { position: absolute; inset: 0 0 auto; z-index: 0; height: 40px; border-radius: 10px; opacity: 0; pointer-events: none;
+    background: radial-gradient(120px 60px at 18px 50%, color-mix(in srgb, var(--pri) 20%, transparent), transparent 70%), var(--sel);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pri) 18%, transparent); }
+  .seccion { padding: 12px 12px 4px; font-size: var(--f-sec); font-weight: 600; color: var(--txt3); letter-spacing: .01em; }
+  .op { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 12px; border-radius: 10px;
+    background: transparent; color: var(--txt2); text-align: left; }
+  .op.act { color: var(--txt); }
+  .ico { display: grid; place-items: center; inline-size: 18px; flex: none; color: var(--txt3); }
+  .op.act .ico { color: var(--pri-t); }
+  .ico :global(.ic), .ico :global(svg.estado.estado) { width: 16px; height: 16px; }
+  .titulo { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .op small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f-sec); color: var(--txt3); }
+  .op:not(:has(small)) .titulo { flex: 1 1 auto; }
+  .atajo { display: inline-flex; gap: 3px; flex: none; margin-inline-start: auto; }
+  .tecla { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; font: 500 11px/1 var(--sans, inherit);
+    color: var(--txt3); background: color-mix(in srgb, var(--txt) 5%, transparent); border: 1px solid color-mix(in srgb, var(--linea2) 45%, transparent); box-shadow: none; }
+  .op.act .tecla { color: var(--txt2); }
+  .nada { display: grid; justify-items: center; gap: 8px; padding: 28px 12px 22px; color: var(--txt3); text-align: center; }
+  .nada p { margin: 0; }
+  .pie { display: flex; gap: 16px; padding: 9px 16px; border-top: 1px solid var(--linea); font-size: var(--f-sec); color: var(--txt3); }
   .pie span { display: inline-flex; align-items: center; gap: 4px; }
+  .pie .der { margin-inline-start: auto; }
 </style>

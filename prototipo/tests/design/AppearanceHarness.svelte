@@ -6,7 +6,6 @@
   iniciarAccesibilidad();
   import { onMount } from 'svelte';
   import Principal from '../../src/lib/shell/Principal.svelte';
-  import Paleta from '../../src/lib/shell/Paleta.svelte';
   import { authFde } from '../../src/lib/estado/authEscritorio.svelte';
   import Login from '../../src/lib/modulos/trabajos/LoginFdeEscritorio.svelte';
   import EscuchaPublico from '../../src/lib/modulos/escucha-publico/EscuchaPublico.svelte';
@@ -53,7 +52,7 @@
     {#if screen === 'login'}<section class="entry-card"><Login /></section>{:else}<EscuchaPublico />{/if}
   </main>
 {:else}
-  <div class="prueba-app"><Principal /><Paleta /></div>
+  <div class="prueba-app"><Principal /></div>
 {/if}
 
 <style>
