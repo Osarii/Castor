@@ -91,7 +91,7 @@
   const comandos = $derived<Opcion[]>([
     ...(historial.adelante ? [{ id: 'c-adelante', grupo: 'Comandos' as const, titulo: 'Adelante en el historial', icono: 'sig' as const, accion: avanzar }] : []),
     ...(nav.tarea ? [{ id: 'c-cerrar-tarea', grupo: 'Comandos' as const, titulo: 'Cerrar tarea actual', icono: 'cerrar' as const, accion: cerrarTarea }] : []),
-    { id: 'c-nueva-app', grupo: 'Comandos', titulo: 'Nueva app de escritorio', icono: 'ventanas', accion: () => modalApp = true },
+    { id: 'c-nueva-app', grupo: 'Comandos', titulo: 'Nueva app', icono: 'ventanas', accion: () => modalApp = true },
     ...(proyectoActivo && terminalesUI.solicitudes.length < MAX_TERMINALES ? [{ id: 'c-terminal-activa', grupo: 'Comandos' as const, titulo: 'Abrir terminal en el proyecto activo',
       detalle: proyectoActivo.proyecto.nombre, icono: 'codigo' as const, accion: terminalActiva }] : []),
     { id: 'c-navegador', grupo: 'Comandos', titulo: 'Buscar en navegador', icono: 'globo', accion: () => buscarEnNavegador() },

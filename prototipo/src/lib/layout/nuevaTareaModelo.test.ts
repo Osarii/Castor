@@ -51,6 +51,7 @@ test('indica qué falta en orden claro cuando el formulario está incompleto', (
     'Falta autorizar la planificación',
   );
   expect(queFaltaNuevaTarea(base())).toBe('');
+  expect(queFaltaNuevaTarea(base({ carpetaAutomatica: true, repo: '', estadoCarpeta: 'no_existe' }))).toBe('');
 });
 
 test('avanza el paso y actualiza etiqueta y habilitación del botón principal', () => {

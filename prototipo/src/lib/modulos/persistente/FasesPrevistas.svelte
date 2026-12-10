@@ -57,6 +57,9 @@
     borradorPlan,
     alCambiarBorradorPlan,
     asegurarProyecto,
+    esApp = false,
+    tipoProyectoInicial,
+    asegurarCarpeta,
   }: {
     prompt: string;
     repo?: string;
@@ -81,6 +84,9 @@
     borradorPlan?: BorradorPlanFases;
     alCambiarBorradorPlan?: (borrador: BorradorPlanFases) => void;
     asegurarProyecto?: () => Promise<{ id: string; nombre: string } | null>;
+    esApp?: boolean;
+    tipoProyectoInicial?: TipoProyecto;
+    asegurarCarpeta?: () => Promise<string | null>;
   } = $props();
 
   const proveedor = $derived(proveedorDeAgente(agente));
@@ -108,10 +114,12 @@
         original = borradorPlan.original;
         aceptado = borradorPlan.aceptado;
         confirmado = borradorPlan.confirmado;
-        tipoProyecto = borradorPlan.tipoProyecto;
+        tipoProyecto = tipoProyectoInicial ?? borradorPlan.tipoProyecto;
         stackRecomendado = borradorPlan.stackEditado ? [...borradorPlan.stackEditado] : [];
         palabrasSkills = borradorPlan.palabrasSkills ? [...borradorPlan.palabrasSkills] : [];
         skillsMarcadas = borradorPlan.skillsMarcadas ? [...borradorPlan.skillsMarcadas] : [];
+      } else if (tipoProyectoInicial) {
+        tipoProyecto = tipoProyectoInicial;
       }
       return;
     }
@@ -234,7 +242,7 @@
     ultimoContextoPlan = actual;
     if (!reiniciar) return;
     confirmado = false; original = ''; aceptado = ''; planificado = ''; planificadoStack = '[]'; fases = [];
-    tipoProyecto = undefined; stackRecomendado = []; palabrasSkills = []; skillsMarcadas = [];
+    tipoProyecto = tipoProyectoInicial; stackRecomendado = []; palabrasSkills = []; skillsMarcadas = [];
     stackSugerido = undefined;
     datosFaltantes = undefined; respuestasNegocio = {};
     decisiones = undefined; avisoDecisiones = ''; pregunta = '';
@@ -270,7 +278,7 @@
   );
   const faltaPlan = $derived.by(() => {
     if (planListo) return '';
-    if (!repo.trim()) return 'Falta elegir la carpeta';
+    if (!repo.trim() && !asegurarCarpeta) return 'Falta elegir la carpeta';
     if (!textoBase) return 'Falta describir qué debe hacer';
     if (faltaNegocio) return faltaNegocio;
     if (proveedorCuenta && !cuentaPlanificacion) return 'Falta elegir la cuenta';
@@ -321,7 +329,7 @@
     aceptado = '';
     planificado = '';
     planificadoStack = '[]';
-    tipoProyecto = undefined;
+    tipoProyecto = tipoProyectoInicial;
     stackRecomendado = [];
     stackSugerido = undefined;
     palabrasSkills = [];
@@ -351,17 +359,29 @@
   async function detallar(mejorar: boolean, conservarRevision = false) {
     if (cargando || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan) || (!mejorar && (faltaNegocio || !textoBase))) return;
     const texto = mejorar ? prompt.trim() : textoPlan;
-    const ruta = repo.trim();
+    let ruta = repo.trim();
     const agenteConsultado = proveedorPlan;
     const pedido = prompt;
     const proyectoConsultado = proyectoPlan;
-    if (!texto || !ruta) return;
+    if (!texto || (!ruta && !asegurarCarpeta)) return;
     cargando = true;
     etapaCarga = mejorar ? 'revisando' : 'planificando';
     agenteEnCurso = agenteConsultado;
     error = null;
     pregunta = '';
     try {
+      if (asegurarCarpeta) {
+        const rutaLista = await asegurarCarpeta();
+        if (!rutaLista) return;
+        ruta = rutaLista;
+        ultimoContextoPlan = {
+          prompt: pedido,
+          repo: ruta,
+          proveedor: proveedor ?? '',
+          proveedorPlan: agenteConsultado,
+          proyectoPlan: proyectoConsultado?.trim() ?? '',
+        };
+      }
       const contextoConsultado: ContextoPlanFases = {
         prompt: pedido,
         repo: ruta,
@@ -371,7 +391,7 @@
       };
       const sigueVigente = () => !debeReiniciarPlan(contextoConsultado, {
         prompt,
-        repo: repo.trim(),
+        repo: repo.trim() || ruta,
         proveedor: proveedor ?? '',
         proveedorPlan,
         proyectoPlan: proyectoPlan?.trim() ?? '',
@@ -381,9 +401,14 @@
         if (sigueVigente()) {
           original = texto;
           if (!conservarRevision || !aceptado.trim()) aceptado = propuesta.prompt;
-          tipoProyecto = propuesta.tipo_proyecto;
+          tipoProyecto = tipoProyectoInicial ?? propuesta.tipo_proyecto;
           stackSugerido = normalizarStackDelModelo(propuesta.stack);
-          if (!conservarRevision || !stackRecomendado.length) stackRecomendado = stackSugerido;
+          if (!stackRecomendado.length) {
+            stackRecomendado = stackSugerido;
+          } else if (!conservarRevision) {
+            const elegidas = new Set(stackRecomendado.map(item => item.capa));
+            stackRecomendado = [...stackRecomendado, ...stackSugerido.filter(item => !elegidas.has(item.capa))];
+          }
           palabrasSkills = propuesta.palabras_skills;
           datosFaltantes = propuesta.datos_faltantes ?? [];
           respuestasNegocio = Object.fromEntries(datosFaltantes.map(({ clave }) => [clave, '']));
@@ -492,16 +517,16 @@
   {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
   {#if pregunta}<p class="fp-detalle seleccionable" role="status">{pregunta}</p>{/if}
   {#if !original}
-    {#if !repo.trim()}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
+    {#if !repo.trim() && !asegurarCarpeta}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
     {#if accionesExternas}
       <div class="fp-cab">
         <button type="button" class="control-vista"
-          disabled={cargando || !repo.trim() || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
+          disabled={cargando || (!repo.trim() && !asegurarCarpeta) || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
           onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
       </div>
     {:else}
       <button type="button" class="control-vista primaria-vista" use:relleno
-        disabled={cargando || !repo.trim() || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
+        disabled={cargando || (!repo.trim() && !asegurarCarpeta) || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
         onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
     {/if}
   {:else}
@@ -542,7 +567,7 @@
     {tipoProyecto}
     bind:stack={stackRecomendado}
     {stackSugerido}
-    mostrarStack={revisarAntesDePlanificar && Boolean(original)}
+    mostrarStack={esApp || (revisarAntesDePlanificar && Boolean(original))}
     {palabrasSkills}
     bind:skillsMarcadas
     deshabilitado={cargando || creando}

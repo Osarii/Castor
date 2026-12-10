@@ -64,6 +64,58 @@ struct Crear {
     tipo: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CarpetaNueva {
+    destino: String,
+}
+
+fn dentro_de_app(ruta: &Path) -> bool {
+    ruta.ancestors()
+        .any(|parte| parte.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app")))
+}
+
+fn fuera_de_paquete(ruta: &Path) -> Result<(), String> {
+    let fisica = ruta.ancestors().find_map(|parte| parte.canonicalize().ok());
+    if dentro_de_app(ruta) || fisica.as_deref().is_some_and(dentro_de_app) {
+        return Err("APPS_DESTINO: elige una carpeta fuera del paquete de una aplicación.".into());
+    }
+    Ok(())
+}
+
+fn validar_destino_vacio(destino: &Path) -> Result<(), String> {
+    if !destino.is_absolute() {
+        return Err("APPS_DESTINO: selecciona una ruta absoluta".into());
+    }
+    fuera_de_paquete(destino)?;
+    if let Ok(meta) = fs::symlink_metadata(destino) {
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return Err("APPS_DESTINO: la carpeta debe ser normal y estar vacía".into());
+        }
+        if fs::read_dir(destino)
+            .map_err(|_| "APPS_DESTINO: no se pudo revisar la carpeta")?
+            .next()
+            .is_some()
+        {
+            return Err("APPS_DESTINO: elige una carpeta vacía".into());
+        }
+    }
+    Ok(())
+}
+
+fn carpeta_nueva(datos: Value) -> Result<Value, String> {
+    let req: CarpetaNueva = serde_json::from_value(datos)
+        .map_err(|_| "APPS_ENTRADA: indica una ruta de destino válida".to_string())?;
+    let destino = PathBuf::from(req.destino);
+    validar_destino_vacio(&destino)?;
+    fs::create_dir_all(&destino).map_err(|e| format!("APPS_CREAR: {e}"))?;
+    let raiz = destino
+        .canonicalize()
+        .map_err(|e| format!("APPS_CREAR: {e}"))?;
+    fuera_de_paquete(&raiz)?;
+    Ok(json!({ "destino": raiz }))
+}
+
 #[derive(Serialize)]
 struct Dependencia {
     nombre: &'static str,
@@ -444,6 +496,7 @@ fn leer_manifiesto(datos: Value) -> Result<Value, String> {
 pub fn comando(_data: &Path, accion: &str, datos: Value) -> Result<Value, String> {
     match accion {
         "crear" => crear(datos),
+        "carpeta_nueva" => carpeta_nueva(datos),
         "doctor" => doctor(
             datos
                 .get("tipo")
@@ -496,5 +549,60 @@ mod tests {
                 .any(|ruta| ruta == "src-tauri/icons/icon.ico"));
             fs::remove_dir_all(destino).expect("limpiar la plantilla de prueba");
         }
+    }
+
+    #[test]
+    fn carpeta_nueva_crea_y_valida_destinos() {
+        let base = std::env::temp_dir().join(format!("quimera-carpeta-nueva-{}", uuid::Uuid::new_v4()));
+        let destino = base.join("mi-app");
+
+        let creado = comando(&PathBuf::new(), "carpeta_nueva", json!({ "destino": destino }))
+            .expect("debe crear la carpeta nueva");
+        let ruta_creada = PathBuf::from(creado["destino"].as_str().unwrap());
+        assert!(ruta_creada.is_dir());
+
+        // Rechaza ruta relativa.
+        assert!(comando(&PathBuf::new(), "carpeta_nueva", json!({ "destino": "relativa/mi-app" })).is_err());
+
+        // Rechaza carpeta existente no vacía.
+        fs::write(ruta_creada.join("archivo.txt"), "hola").unwrap();
+        assert!(comando(&PathBuf::new(), "carpeta_nueva", json!({ "destino": ruta_creada })).is_err());
+
+        // Rechaza destinos dentro de un paquete .app.
+        assert!(comando(
+            &PathBuf::new(),
+            "carpeta_nueva",
+            json!({ "destino": base.join("Quimera.app/Contents/mi-app") })
+        )
+        .is_err());
+        assert!(comando(
+            &PathBuf::new(),
+            "carpeta_nueva",
+            json!({ "destino": base.join("Demo.APP") })
+        )
+        .is_err());
+
+        // Rechaza enlace simbólico.
+        #[cfg(unix)]
+        {
+            let vacia = base.join("vacia-real");
+            fs::create_dir_all(&vacia).unwrap();
+            let enlace = base.join("enlace-app");
+            std::os::unix::fs::symlink(&vacia, &enlace).unwrap();
+            assert!(comando(&PathBuf::new(), "carpeta_nueva", json!({ "destino": enlace })).is_err());
+
+            let paquete = base.join("Paquete.app/Contents");
+            fs::create_dir_all(&paquete).unwrap();
+            let enlace_paquete = base.join("alias-paquete");
+            std::os::unix::fs::symlink(&paquete, &enlace_paquete).unwrap();
+            assert!(comando(
+                &PathBuf::new(),
+                "carpeta_nueva",
+                json!({ "destino": enlace_paquete.join("sub") })
+            )
+            .is_err());
+        }
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

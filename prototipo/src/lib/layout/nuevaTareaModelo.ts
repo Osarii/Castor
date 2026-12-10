@@ -77,6 +77,7 @@ export const PASOS_NUEVA_TAREA: readonly { numero: PasoNuevaTarea; etiqueta: str
 
 export interface DatosNuevaTarea {
   crearProyecto: boolean;
+  carpetaAutomatica?: boolean;
   proyectoId: string;
   titulo: string;
   repo: string;
@@ -92,13 +93,15 @@ export interface DatosNuevaTarea {
 }
 
 export function queFaltaDatos(
-  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
+  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'carpetaAutomatica' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
 ): string {
   if (!datos.crearProyecto && !datos.proyectoId.trim()) return 'Falta elegir el proyecto';
   if (!datos.titulo.trim()) return 'Falta el nombre';
-  if (!datos.repo.trim()) return 'Falta elegir la carpeta';
-  if (datos.estadoCarpeta === 'no_existe') return 'La carpeta no existe';
-  if (datos.estadoCarpeta === 'sin_git' || datos.estadoCarpeta === 'vacia') return 'Falta preparar la carpeta con Git';
+  if (!datos.carpetaAutomatica) {
+    if (!datos.repo.trim()) return 'Falta elegir la carpeta';
+    if (datos.estadoCarpeta === 'no_existe') return 'La carpeta no existe';
+    if (datos.estadoCarpeta === 'sin_git' || datos.estadoCarpeta === 'vacia') return 'Falta preparar la carpeta con Git';
+  }
   if (datos.crearProyecto && !datos.criterio.trim()) return 'Falta describir qué debe hacer';
   if (datos.deteccion === 'cargando') return 'Detectando agentes…';
   if (datos.deteccion === 'vacia') return 'Falta iniciar sesión en un agente';
@@ -107,7 +110,7 @@ export function queFaltaDatos(
 }
 
 export function datosListosParaPlan(
-  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
+  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'carpetaAutomatica' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
 ): boolean {
   return queFaltaDatos(datos) === '';
 }

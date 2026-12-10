@@ -20,7 +20,18 @@ describe('selector de stack del pedido', () => {
     }
     expect(CATALOGO_STACK.animacion.map(o => o.nombre)).toEqual(['Motion', 'GSAP', 'solo CSS']);
     expect(CATALOGO_STACK.pruebas.map(o => o.nombre)).toEqual([
-      'Bun test', 'Pytest', 'Python unittest', 'Cargo test', 'Go test',
+      'Bun test',
+      'Pytest',
+      'Python unittest',
+      'Cargo test',
+      'Go test',
+      'JUnit',
+      'xUnit (.NET)',
+      'Flutter test',
+      'XCTest',
+      'PHPUnit',
+      'RSpec',
+      'Vitest',
     ]);
     expect(normalizarStackDelModelo([
       { capa: 'pruebas', tecnologia: 'Playwright con Bun', motivo: 'Pruebas de interfaz' },
@@ -33,9 +44,33 @@ describe('selector de stack del pedido', () => {
     expect(normalizarTecnologiaRecomendada('frontend', 'Svelte Kit + Svelte 5')).toBe('SvelteKit');
     expect(normalizarTecnologiaRecomendada('frontend', 'HTML/CSS')).toBe('HTML + CSS + JavaScript (sin framework)');
     expect(normalizarTecnologiaRecomendada('frontend', 'Svelte 5 con GSAP 3')).toBe('Svelte 5 + Vite + GSAP');
-    expect(normalizarTecnologiaRecomendada('frontend', 'React Native + Expo')).toBe('React Native + Expo');
+    expect(normalizarTecnologiaRecomendada('frontend', 'React Native + Expo')).toBe('React Native con Expo');
+    expect(normalizarTecnologiaRecomendada('frontend', 'React Native')).toBe('React Native con Expo');
+    expect(normalizarTecnologiaRecomendada('frontend', 'Tauri 2 + Svelte 5')).toBe('Tauri (interfaz web + Rust)');
+    expect(normalizarTecnologiaRecomendada('frontend', 'Electron + React')).toBe('Electron');
+    expect(normalizarTecnologiaRecomendada('frontend', 'Flutter 3')).toBe('Flutter (Dart)');
+    expect(normalizarTecnologiaRecomendada('frontend', 'SwiftUI para macOS')).toBe('SwiftUI (Apple)');
+    expect(normalizarTecnologiaRecomendada('frontend', 'Kotlin con Jetpack Compose')).toBe('Kotlin + Jetpack Compose (Android)');
+    expect(normalizarTecnologiaRecomendada('frontend', '.NET MAUI')).toBe('.NET MAUI (C#)');
+    expect(normalizarTecnologiaRecomendada('frontend', 'WPF con C#')).toBe('WPF (.NET, Windows)');
+    expect(normalizarTecnologiaRecomendada('frontend', 'Qt6 C++')).toBe('Qt (C++)');
+    expect(normalizarTecnologiaRecomendada('frontend', 'Python + PySide6 (Qt)')).toBe('Python + PySide');
+    expect(normalizarTecnologiaRecomendada('frontend', 'CLI en terminal')).toBe('Terminal (sin interfaz gráfica)');
+    expect(normalizarTecnologiaRecomendada('backend', 'Go + Gin')).toBe('Go (net/http o Gin)');
+    expect(normalizarTecnologiaRecomendada('backend', 'Spring Boot 3')).toBe('Java + Spring Boot');
+    expect(normalizarTecnologiaRecomendada('backend', 'ASP.NET Core 9')).toBe('ASP.NET Core (C#)');
+    expect(normalizarTecnologiaRecomendada('backend', 'Ruby on Rails 8')).toBe('Ruby on Rails');
+    expect(normalizarTecnologiaRecomendada('backend', 'Laravel 11')).toBe('PHP + Laravel');
+    expect(normalizarTecnologiaRecomendada('backend', 'Flask')).toBe('Python + Flask');
     expect(normalizarTecnologiaRecomendada('base_de_datos', 'Postgres administrado por Supabase')).toBe('Supabase (PostgreSQL)');
     expect(normalizarTecnologiaRecomendada('pruebas', 'python3 -m unittest')).toBe('Python unittest');
+    expect(normalizarTecnologiaRecomendada('pruebas', 'JUnit 5')).toBe('JUnit');
+    expect(normalizarTecnologiaRecomendada('pruebas', 'xUnit')).toBe('xUnit (.NET)');
+    expect(normalizarTecnologiaRecomendada('pruebas', 'flutter test')).toBe('Flutter test');
+    expect(normalizarTecnologiaRecomendada('pruebas', 'XCTest')).toBe('XCTest');
+    expect(normalizarTecnologiaRecomendada('pruebas', 'PHPUnit')).toBe('PHPUnit');
+    expect(normalizarTecnologiaRecomendada('pruebas', 'RSpec')).toBe('RSpec');
+    expect(normalizarTecnologiaRecomendada('pruebas', 'Vitest')).toBe('Vitest');
   });
 
   test('mantiene recomendaciones desconocidas elegibles con su motivo', () => {

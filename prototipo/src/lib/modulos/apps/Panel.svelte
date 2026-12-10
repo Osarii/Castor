@@ -13,7 +13,7 @@
   import { relleno } from '$lib/ui/movimiento';
   import { tareasVisibles } from '$lib/estado';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
-  import { esPedidoAppEscritorio } from './appsVistaModelo';
+  import { esPedidoApp } from './appsVistaModelo';
   import HerramientasApps from './HerramientasApps.svelte';
 
   const herramientas = [
@@ -23,7 +23,7 @@
   ];
   let seleccionado = $state('portada');
   let creando = $state(false);
-  const tareasApp = $derived(tareasVisibles().filter(tarea => tarea.objetivo.tareas.some(fase => esPedidoAppEscritorio(fase.criterio))));
+  const tareasApp = $derived(tareasVisibles().filter(tarea => tarea.objetivo.tareas.some(fase => esPedidoApp(fase.criterio))));
   const proyectosApp = $derived([...new Map(tareasApp.map(tarea => [tarea.proyecto.id, tarea.proyecto])).values()]);
   const herramienta = $derived(herramientas.find(item => item.id === seleccionado));
 
@@ -52,9 +52,9 @@
           <TarjetaMetrica etiqueta="Tareas de apps" valor={tareasApp.length} />
           <TarjetaMetrica etiqueta="Vistas previas activas" valor={previewApp.activa ? 1 : 0} />
         {/snippet}
-        <Tarjeta titulo="Apps de escritorio">
+        <Tarjeta titulo="Apps">
           {#if proyectosApp.length}
-            <nav aria-label="Proyectos de apps de escritorio" use:navegarFilas>
+            <nav aria-label="Proyectos de apps" use:navegarFilas>
               {#each proyectosApp as p (p.id)}
                 <button class="fila-escritorio" data-fila onclick={() => abrirProyecto(p.id)}>
                   <Icono nombre="maletin" />
@@ -69,7 +69,7 @@
           {/if}
         </Tarjeta>
         <ComoFunciona>
-          <p>La lista se arma con las tareas visibles que piden una app de escritorio. Una prueba web iniciada desde Probar y preparar puede anunciar una vista previa local al Navegador.</p>
+          <p>La lista se arma con las tareas visibles que piden una app. Una prueba web iniciada desde Probar y preparar puede anunciar una vista previa local al Navegador.</p>
         </ComoFunciona>
       </PaginaHerramienta>
     {:else}

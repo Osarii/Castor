@@ -5,6 +5,8 @@
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { listen } from '@tauri-apps/api/event';
   import { apps, seleccionarCarpeta } from '$lib/servicios/apps';
+  import { servicioObjetivos } from '$lib/servicios/objetivos';
+  import { plantillaATipoApp, type TipoApp } from './nuevaAppModelo';
   import { previewApp } from './preview.svelte';
 
   let { herramienta }: { herramienta: string } = $props();
@@ -13,9 +15,11 @@
     { id: 'web-servidor', nombre: 'Web con servidor' }, { id: 'web-estatica', nombre: 'Web estática' },
     { id: 'consola', nombre: 'Consola' }, { id: 'escritorio', nombre: 'Escritorio (Tauri)' }, { id: 'android', nombre: 'Android' },
   ];
-  let tipo = $state('web-servidor');
+  let tipoCrear = $state('web-servidor');
+  let tipoDoctor = $state('web-servidor');
   let rutaCrear = $state('');
   let plantillaPreparada = $state('');
+  let tipoAppPlantilla = $state<TipoApp>('auto');
   let planificarPlantilla = $state(false);
   let repo = $state('');
   let autor = $state('');
@@ -49,10 +53,15 @@
   }
   async function prepararPlantilla() {
     if (plantillaPreparada !== rutaCrear) {
-      const preparada = await operar(() => apps('crear', { tipo, destino: rutaCrear }));
+      const preparada = await operar(async () => {
+        const res = await apps('crear', { tipo: tipoCrear, destino: rutaCrear });
+        await servicioObjetivos.prepararCarpeta(rutaCrear);
+        return res;
+      });
       if (!preparada) return;
       plantillaPreparada = rutaCrear;
     }
+    tipoAppPlantilla = plantillaATipoApp(tipoCrear);
     planificarPlantilla = true;
   }
 
@@ -160,7 +169,7 @@
 
   <article hidden={herramienta !== 'crear'}>
     <h3>Crear proyecto</h3>
-    <label>Tipo de app<select bind:value={tipo}>{#each tipos as t}<option value={t.id}>{t.nombre}</option>{/each}</select></label>
+    <label>Tipo de app<select bind:value={tipoCrear}>{#each tipos as t}<option value={t.id}>{t.nombre}</option>{/each}</select></label>
     <div class="fila"><label>Carpeta vacía de destino<input bind:value={rutaCrear} placeholder="Ruta de una carpeta vacía" /></label><button class="b" aria-label="Elegir carpeta de destino" onclick={() => carpeta('crear')}>Elegir carpeta</button></div>
     <button class="b principal" disabled={ocupado || !rutaCrear} onclick={prepararPlantilla}>Preparar proyecto desde plantilla</button>
     <ComoFunciona><p>Quimera prepara la carpeta con la plantilla y abre la revisión del proyecto por fases.</p></ComoFunciona>
@@ -187,13 +196,16 @@
   </article>
 
   <article hidden={herramienta !== 'doctor'}>
-    <h3>Doctor</h3><label>Tipo de app<select bind:value={tipo}>{#each tipos as t}<option value={t.id}>{t.nombre}</option>{/each}</select></label>
-    <button class="b" disabled={ocupado} onclick={async () => { doctor = await operar(() => apps<Record<string, any>>('doctor', { tipo })); }}>Revisar dependencias</button>
+    <h3>Doctor</h3><label>Tipo de app<select bind:value={tipoDoctor}>{#each tipos as t}<option value={t.id}>{t.nombre}</option>{/each}</select></label>
+    <button class="b" disabled={ocupado} onclick={async () => { doctor = await operar(() => apps<Record<string, any>>('doctor', { tipo: tipoDoctor })); }}>Revisar dependencias</button>
     {#if doctor}<p>{doctor.mensaje}</p><ul>{#each doctor.dependencias as d}<li><strong>{d.nombre}: {d.presente ? 'disponible' : d.recomendado ? 'falta' : 'opcional'}</strong>{#if !d.presente && d.recomendado}<p>{d.ayuda}</p>{/if}</li>{/each}</ul>{/if}
   </article>
 
   <article hidden={herramienta !== 'cambios'}>
     <h3>Explicar cambios</h3>
+    {#if !repo}
+      <p>Elige primero la carpeta del proyecto en la pestaña «Probar y preparar» para poder resumir sus cambios de Git.</p>
+    {/if}
     <button class="b" disabled={ocupado || !repo} onclick={async () => { resumen = await operar(() => apps<Record<string, any>>('explicar', { repo })); }}>Resumir cambios</button>
     {#if resumen}<p>{resumen.resumen}</p>{#if resumen.archivos?.length}<ul>{#each resumen.archivos as archivo}<li><code>{archivo}</code></li>{/each}</ul>{/if}{/if}
     <ComoFunciona><p>El resumen reúne nombres de archivos y estadísticas de Git.</p></ComoFunciona>
@@ -211,7 +223,7 @@
 </section>
 
 {#if planificarPlantilla}
-  <NuevaTarea abierto nuevoProyecto repoInicial={plantillaPreparada}
+  <NuevaTarea abierto appEscritorio repoInicial={plantillaPreparada} tipoAppInicial={tipoAppPlantilla}
     alCerrar={() => (planificarPlantilla = false)} />
 {/if}
 
