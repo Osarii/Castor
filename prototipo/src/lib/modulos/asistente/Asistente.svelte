@@ -5,7 +5,7 @@
   import { fechaRelativa, sugerenciasConversar } from './conversarPaginaModelo';
   import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { estadoOrbe } from '$lib/ui/orbe/orbeModelo';
-  import ControlDictado from '$lib/ui/voz/ControlDictado.svelte';
+  import CajaDictado from '$lib/ui/voz/CajaDictado.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { onMount, tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -447,25 +447,36 @@
             </div>
           {/if}
           <form class="compositor" aria-label="Enviar mensaje" onsubmit={consultar}>
-            <textarea bind:this={campo} bind:value={mensaje} onfocus={() => editando = true} oninput={() => editando = true}
-              onblur={() => editando = false} onkeydown={e => {
-                if (e.key === 'Enter' && !e.isComposing && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
-                  e.preventDefault(); void consultar();
-                }
-              }} rows={portada ? 2 : 1} maxlength="1000" placeholder="Mensaje para Quimera" aria-label="Mensaje para Quimera" readonly={ocupado || aplicando}></textarea>
-            {#if visible}
-              <ControlDictado deshabilitado={ocupado || aplicando} alEscuchar={activo => { dictando = activo; }}
-                alOcupar={activo => { vozOcupada = activo; }} alTexto={dictado => {
-                  mensaje = [mensaje.trimEnd(), dictado].filter(Boolean).join(' ');
-                  campo?.focus();
-                }} />
-            {/if}
-            {#if ocupado || aplicando}
-              <button class="control-vista" type="button" onclick={cancelar}>Detener</button>
-            {:else}
-              <button class="control-vista icono-vista" type="submit" aria-label="Enviar mensaje"
-                title="Enviar consulta y usar cuota" disabled={comprobando || vozOcupada || !proveedor || !mensaje.trim() || mensaje.length > 1000}><EtiquetaRodante><Icono nombre="enviar" /></EtiquetaRodante></button>
-            {/if}
+            <CajaDictado
+              texto={mensaje}
+              {visible}
+              deshabilitado={ocupado || aplicando}
+              alEscuchar={activo => { dictando = activo; }}
+              alOcupar={activo => { vozOcupada = activo; }}
+              alTexto={dictado => {
+                mensaje = [mensaje.trimEnd(), dictado].filter(Boolean).join(' ');
+              }}
+              alTerminar={() => campo?.focus()}
+            >
+              {#snippet entrada(oculto)}
+                <textarea bind:this={campo} bind:value={mensaje} class:oculto-dictado={oculto}
+                  tabindex={oculto ? -1 : undefined} aria-hidden={oculto || undefined}
+                  onfocus={() => editando = true} oninput={() => editando = true}
+                  onblur={() => editando = false} onkeydown={e => {
+                    if (e.key === 'Enter' && !e.isComposing && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                      e.preventDefault(); void consultar();
+                    }
+                  }} rows={portada ? 2 : 1} maxlength="1000" placeholder="Mensaje para Quimera" aria-label="Mensaje para Quimera" readonly={ocupado || aplicando || oculto}></textarea>
+              {/snippet}
+              {#snippet accion()}
+                {#if ocupado || aplicando}
+                  <button class="control-vista" type="button" onclick={cancelar}>Detener</button>
+                {:else}
+                  <button class="control-vista icono-vista" type="submit" aria-label="Enviar mensaje"
+                    title="Enviar consulta y usar cuota" disabled={comprobando || vozOcupada || !proveedor || !mensaje.trim() || mensaje.length > 1000}><EtiquetaRodante><Icono nombre="enviar" /></EtiquetaRodante></button>
+                {/if}
+              {/snippet}
+            </CajaDictado>
           </form>
           {#if mensaje.length > 1000}<p class="estado-escritorio" role="status">Acorta el mensaje a 1 000 caracteres antes de enviarlo.</p>{/if}
           {#if portada && sugerencias.length}
@@ -546,10 +557,11 @@
   footer { padding:6px 12px 10px; border-top:1px solid var(--linea); }
   .estado-proveedor { display:flex; gap:6px; align-items:center; }
   .estado-proveedor p { flex:1; padding:4px 0; }
-  .compositor { display:flex; align-items:flex-end; gap:6px; padding:5px 6px; border:1px solid var(--linea2); border-radius:var(--r-md); background:var(--campo); }
+  .compositor { border:1px solid var(--linea2); border-radius:var(--r-md); background:var(--campo); }
   .compositor:focus-within { border-color:var(--focus-line); }
   textarea { width:100%; min-width:0; min-height:32px; padding:6px; border:0; border-radius:var(--r-sm); background:var(--campo); color:var(--txt); font:inherit; line-height:1.5; resize:vertical; }
-  .compositor textarea { flex:1; max-height:24vh; background:transparent; }
-  .compositor .icono-vista { border-radius:50%; }
+  .compositor textarea { max-height:24vh; background:transparent; }
+  .compositor textarea.oculto-dictado { visibility:hidden; resize:none; }
+  .compositor :global(.icono-vista) { border-radius:50%; }
   label { display:grid; gap:4px; }
 </style>
