@@ -21,12 +21,27 @@ pub(crate) fn causa_error(sobre: &serde_json::Value) -> Option<&'static str> {
     })
 }
 
+pub(crate) fn ocultar_ventana(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
+
 static PROCESOS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 fn matar_grupo(pid: u32) {
     #[cfg(unix)]
     { let _ = Command::new("/bin/kill").args(["-KILL", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
     #[cfg(windows)]
-    { let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
+    {
+        let mut cmd = Command::new("taskkill");
+        ocultar_ventana(&mut cmd);
+        let _ = cmd.args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
 }
 pub fn cancelar_todos() {
     // Al salir no queda tiempo para que el hilo atienda la señal de cancelación.
@@ -58,6 +73,7 @@ impl Drop for Hijo {
 pub(crate) fn iniciar(cmd: &mut Command, cancel: Option<&AtomicBool>) -> Result<Hijo, String> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);
+    ocultar_ventana(cmd);
     let mut procesos = PROCESOS.lock().map_err(|_| "No se pudo registrar la herramienta de IA")?;
     if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) { return Err("Consulta cancelada".into()); }
     let hijo = Hijo(cmd.spawn().map_err(|_| "No se pudo iniciar la herramienta de IA")?, false, false);

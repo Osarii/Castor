@@ -8,7 +8,9 @@ use std::{
 };
 
 fn consultar_comando(programa: &str, args: &[&str], limite: Duration) -> (bool, bool) {
-    let Ok(mut hijo) = Command::new(programa)
+    let mut cmd = Command::new(programa);
+    crate::asistente_proceso::ocultar_ventana(&mut cmd);
+    let Ok(mut hijo) = cmd
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -60,7 +62,9 @@ pub async fn devtools_estado() -> Result<Value, String> {
 #[tauri::command]
 pub async fn devtools_github_repos() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let salida = Command::new("gh")
+        let mut cmd = Command::new("gh");
+        crate::asistente_proceso::ocultar_ventana(&mut cmd);
+        let salida = cmd
             .args([
                 "repo",
                 "list",
@@ -86,7 +90,9 @@ pub async fn devtools_github_repos() -> Result<Value, String> {
 pub async fn devtools_github_prs(repo: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let carpeta = carpeta_proyecto(&repo)?;
-        let salida = Command::new("gh").args(["pr", "list", "--json", "number,title,state,url,updatedAt,author", "--limit", "20"])
+        let mut cmd = Command::new("gh");
+        crate::asistente_proceso::ocultar_ventana(&mut cmd);
+        let salida = cmd.args(["pr", "list", "--json", "number,title,state,url,updatedAt,author", "--limit", "20"])
             .current_dir(carpeta).stdin(Stdio::null()).output().map_err(|_| "GitHub CLI no está instalado en este equipo.".to_string())?;
         if !salida.status.success() { return Err("No se pudieron consultar los pull requests. Revisa la sesión de GitHub y el repositorio de este proyecto.".into()); }
         serde_json::from_slice(&salida.stdout).map_err(|_| "GitHub devolvió pull requests que no se pudieron leer.".into())
@@ -108,7 +114,9 @@ pub async fn devtools_postman_ejecutar(
         if !archivo.starts_with(&carpeta) || !archivo.is_file() || !matches!(archivo.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase().as_str(), "json" | "yaml" | "yml") {
             return Err("Elige una colección JSON o YAML dentro del proyecto activo.".into());
         }
-        let salida = Command::new("postman").args(["collection", "run"])
+        let mut cmd = Command::new("postman");
+        crate::asistente_proceso::ocultar_ventana(&mut cmd);
+        let salida = cmd.args(["collection", "run"])
             .arg(&archivo).args(["--timeout", "300000", "--timeout-request", "30000", "--timeout-script", "10000", "--no-insecure-file-read", "--no-report-events", "--reporters", "cli"])
             .current_dir(&carpeta).stdin(Stdio::null()).output()
             .map_err(|_| "Postman CLI no está instalado en este equipo.".to_string())?;

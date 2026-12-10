@@ -44,11 +44,23 @@ pub(crate) fn ejecutar_con_entrada(cmd: &mut Command, limite: usize, timeout: Op
     ejecutar_observado(cmd, limite, timeout, entrada, || false, |_| {})
 }
 
+pub(crate) fn ocultar_ventana(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
+
 pub(crate) fn ejecutar_observado(
     cmd: &mut Command, limite: usize, timeout: Option<Duration>, entrada: Option<Vec<u8>>,
     cancelado: impl Fn() -> bool, observar_error: impl Fn(&[u8]) + Send + 'static,
 ) -> io::Result<Salida> {
     if cancelado() { return Err(io::Error::new(io::ErrorKind::Interrupted, "Proceso cancelado")); }
+    ocultar_ventana(cmd);
     cmd.stdin(if entrada.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(cmd, 0);

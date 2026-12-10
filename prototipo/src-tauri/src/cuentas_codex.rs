@@ -286,6 +286,7 @@ fn comando_gemini() -> Result<Command, String> {
     {
         use std::os::windows::process::CommandExt;
         let mut cmd = Command::new("cmd");
+        crate::asistente_proceso::ocultar_ventana(&mut cmd);
         cmd.raw_arg(argumentos_terminal_windows(&bin, "")?);
         Ok(cmd)
     }
@@ -353,6 +354,7 @@ fn comando_terminal_agente(
         Proveedor::Agy => "",
     };
     let mut cmd = Command::new("cmd");
+    crate::asistente_proceso::ocultar_ventana(&mut cmd);
     if proveedor == Proveedor::Claude && predeterminada {
         cmd.env_remove(clave);
     } else {

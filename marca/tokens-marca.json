@@ -1,0 +1,134 @@
+{
+  "marca": {
+    "nombreVisible": "Quimera",
+    "motor": "Fiber",
+    "identificadorPaquete": "cr.castor.fde",
+    "identificadorMovil": "cr.castor.movil",
+    "legado": "Castor"
+  },
+  "colores": {
+    "escritorio": {
+      "oscuro": {
+        "bg": "#090909",
+        "riel": "#090909",
+        "lado": "#111110",
+        "panel": "#151412",
+        "panel2": "#282623",
+        "campo": "#111110",
+        "hover": "#282623",
+        "sel": "#282623",
+        "linea": "#34312d",
+        "linea2": "#777168",
+        "txt": "#f3f0e8",
+        "txt2": "#d0cbc1",
+        "txt3": "#a19b90",
+        "pri": "#e52e28",
+        "priT": "#ff5148",
+        "sobrePri": "#ffffff",
+        "botonPri": "#bf4f27",
+        "botonPriHover": "#ad4521",
+        "atn": "#e5cc91",
+        "atnf": "#302919",
+        "ok": "#e5cc91",
+        "rojo": "#ff786e"
+      },
+      "claro": {
+        "bg": "#f3f0e8",
+        "riel": "#f3f0e8",
+        "lado": "#e9e6de",
+        "panel": "#faf8f2",
+        "panel2": "#dedbd2",
+        "campo": "#faf8f2",
+        "hover": "#dedbd2",
+        "sel": "#dedbd2",
+        "linea": "#c8c3b8",
+        "linea2": "#777168",
+        "txt": "#171614",
+        "txt2": "#45423c",
+        "txt3": "#706b62",
+        "pri": "#d92822",
+        "priT": "#b51e19",
+        "sobrePri": "#ffffff",
+        "botonPri": "#bf4f27",
+        "botonPriHover": "#ad4521",
+        "atn": "#795d1d",
+        "atnf": "#f0e5c6",
+        "ok": "#315b3c",
+        "rojo": "#a72420"
+      }
+    },
+    "movil": {
+      "oscuro": {
+        "bg": "#080808",
+        "panel": "#101010",
+        "panel2": "#181818",
+        "linea": "#454545",
+        "linea2": "#c4cbd2",
+        "txt": "#f5f1e8",
+        "txt2": "#c4cbd2",
+        "txt3": "#9ba3aa",
+        "pri": "#f12d24",
+        "sobrePri": "#ffffff"
+      },
+      "claro": {
+        "bg": "#f1f1ef",
+        "panel": "#ffffff",
+        "panel2": "#dde1e4",
+        "linea": "#17191b",
+        "linea2": "#17191b",
+        "txt": "#090a0b",
+        "txt2": "#363c42",
+        "txt3": "#596168",
+        "pri": "#f12d24",
+        "priT": "#c51e17",
+        "sobrePri": "#ffffff"
+      }
+    },
+    "isotiposYIconos": {
+      "svgPrincipal": "#bf4f27",
+      "svgClaro": "#e56b3f",
+      "svgGranate": "#800303",
+      "svgBlanco": "#ffffff",
+      "svgNegro": "#000000",
+      "wordmarkAcentoQ": "#b83228",
+      "androidAdaptiveBg": "#121315",
+      "pwaThemeColor": "#b4232a",
+      "pwaBackgroundColor": "#f5f5f6",
+      "pandaClaro": "#fff2df",
+      "pandaOscuro": "#292124",
+      "pandaPliegue": "#872b30"
+    },
+    "legadoCastor": {
+      "bosque": "#0b3d2e",
+      "hoja": "#1e6b43",
+      "lima": "#7cb342",
+      "crema": "#f6f3e8",
+      "salvia": "#8fa89a"
+    }
+  },
+  "tipografia": {
+    "sans": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    "titulo": "'Barlow Condensed', 'DM Sans', -apple-system, sans-serif",
+    "display": "'Barlow Condensed', 'Arial Narrow', Impact, sans-serif",
+    "mono": "'JetBrains Mono', ui-monospace, monospace",
+    "wordmark": "'Nunito Variable', 'DM Sans', sans-serif",
+    "escalaRem": {
+      "etiqueta": "0.6875rem",
+      "secundario": "0.75rem",
+      "base": "0.8125rem",
+      "vista": "1.125rem",
+      "dialogo": "1.125rem"
+    }
+  },
+  "espaciadoPx": [4, 8, 12, 16, 24, 32, 40, 48],
+  "radios": {
+    "accionCompacta": "6px",
+    "control": "8px",
+    "boton": "8px",
+    "tarjeta": "10px",
+    "panel": "11px",
+    "dialogo": "12px",
+    "capsula": "1.25rem",
+    "movil": "0px"
+  }
+}

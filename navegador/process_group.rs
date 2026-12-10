@@ -13,6 +13,11 @@ impl ProcessGroup {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
         command.spawn().map(|child| Self(Some(child)))
     }
 
@@ -87,9 +92,11 @@ impl ProcessGroup {
         }
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
             // shortcut: taskkill cannot contain detached descendants; use Job Objects for Windows containment.
             let _ = Command::new("taskkill")
                 .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                .creation_flags(0x0800_0000)
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status();

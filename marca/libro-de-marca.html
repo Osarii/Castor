@@ -1,0 +1,1219 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Libro de Marca · Quimera</title>
+  <link rel="icon" type="image/png" href="./quimera/panda.png" />
+  <style>
+    :root {
+      --sans: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --titulo: 'Barlow Condensed', 'DM Sans', -apple-system, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+      --wordmark: 'Nunito', 'Nunito Variable', var(--sans);
+      --r-accion: 6px;
+      --r-control: 8px;
+      --r-tarjeta: 10px;
+      --r-panel: 11px;
+      --r-dialogo: 12px;
+    }
+
+    :root[data-theme='dark'] {
+      color-scheme: dark;
+      --bg: #090909;
+      --lado: #111110;
+      --panel: #151412;
+      --panel-2: #282623;
+      --campo: #111110;
+      --hover: #282623;
+      --sel: #282623;
+      --linea: #34312d;
+      --linea2: #777168;
+      --txt: #f3f0e8;
+      --txt2: #d0cbc1;
+      --txt3: #a19b90;
+      --pri: #e52e28;
+      --pri-t: #ff5148;
+      --sobre-pri: #ffffff;
+      --boton-pri: #bf4f27;
+      --boton-pri-hover: #ad4521;
+      --atn: #e5cc91;
+      --atnf: #302919;
+      --ok: #e5cc91;
+      --okf: color-mix(in srgb, #e5cc91 14%, transparent);
+      --rojo: #ff786e;
+      --rojof: color-mix(in srgb, #ff786e 14%, transparent);
+      --focus-line: #e5cc91;
+      --sombra: 0 20px 56px rgba(0, 0, 0, 0.55), 0 3px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    :root[data-theme='light'] {
+      color-scheme: light;
+      --bg: #f3f0e8;
+      --lado: #e9e6de;
+      --panel: #faf8f2;
+      --panel-2: #dedbd2;
+      --campo: #faf8f2;
+      --hover: #dedbd2;
+      --sel: #dedbd2;
+      --linea: #c8c3b8;
+      --linea2: #777168;
+      --txt: #171614;
+      --txt2: #45423c;
+      --txt3: #706b62;
+      --pri: #d92822;
+      --pri-t: #b51e19;
+      --sobre-pri: #ffffff;
+      --boton-pri: #bf4f27;
+      --boton-pri-hover: #ad4521;
+      --atn: #795d1d;
+      --atnf: #f0e5c6;
+      --ok: #315b3c;
+      --okf: color-mix(in srgb, #315b3c 14%, transparent);
+      --rojo: #a72420;
+      --rojof: color-mix(in srgb, #a72420 14%, transparent);
+      --focus-line: #b51e19;
+      --sombra: 0 18px 48px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--txt);
+      font: 400 14px/1.55 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    aside.sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--lado);
+      border-right: 1px solid var(--linea);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--linea);
+    }
+
+    .brand-header img {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--linea);
+    }
+
+    .nombre-marca {
+      position: relative;
+      display: inline-block;
+      font-family: var(--wordmark);
+      font-weight: 900;
+      font-size: 22px;
+      letter-spacing: -0.055em;
+      line-height: 1.15;
+      color: var(--txt);
+      white-space: nowrap;
+    }
+
+    .nombre-marca svg {
+      position: absolute;
+      left: 0.34em;
+      bottom: -0.025em;
+      width: 0.46em;
+      height: 0.29em;
+      fill: #b83228;
+      pointer-events: none;
+    }
+
+    .lbl {
+      font: 600 10.5px/1.2 var(--mono);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--txt3);
+    }
+
+    nav.toc {
+      display: grid;
+      gap: 4px;
+    }
+
+    nav.toc a {
+      text-decoration: none;
+      color: var(--txt2);
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid transparent;
+    }
+
+    nav.toc a:hover {
+      background: var(--hover);
+      color: var(--txt);
+    }
+
+    nav.toc a span.num {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--txt3);
+    }
+
+    .theme-box {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--linea);
+      display: grid;
+      gap: 8px;
+    }
+
+    .theme-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      background: var(--panel);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-control);
+    }
+
+    .theme-toggle button {
+      border: 0;
+      background: transparent;
+      color: var(--txt2);
+      padding: 6px 8px;
+      border-radius: 5px;
+      font: 600 12px var(--sans);
+      cursor: pointer;
+    }
+
+    .theme-toggle button.active {
+      background: var(--boton-pri);
+      color: var(--sobre-pri);
+    }
+
+    main.content {
+      padding: 36px clamp(20px, 4vw, 56px) 80px;
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      display: grid;
+      gap: 48px;
+    }
+
+    .hero {
+      background: var(--panel);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-dialogo);
+      padding: 28px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.8fr);
+      gap: 28px;
+      align-items: center;
+    }
+
+    .hero h1 {
+      font-family: var(--titulo);
+      font-size: clamp(32px, 4vw, 48px);
+      line-height: 0.98;
+      letter-spacing: -0.01em;
+      text-transform: uppercase;
+      margin: 10px 0 12px;
+    }
+
+    .hero p {
+      color: var(--txt2);
+      margin: 0 0 18px;
+      max-width: 58ch;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .hero-visual {
+      display: grid;
+      place-items: center;
+      background: var(--bg);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-tarjeta);
+      padding: 20px;
+    }
+
+    .hero-visual img {
+      width: 100%;
+      max-width: 240px;
+      border-radius: 18px;
+      display: block;
+    }
+
+    .logo-theme-light { display: none; }
+    :root[data-theme='light'] .logo-theme-dark { display: none; }
+    :root[data-theme='light'] .logo-theme-light { display: block; }
+
+    section.sec {
+      display: grid;
+      gap: 18px;
+      scroll-margin-top: 24px;
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--linea);
+      padding-bottom: 10px;
+    }
+
+    .sec-head h2 {
+      font-family: var(--titulo);
+      font-size: 28px;
+      letter-spacing: 0.01em;
+      text-transform: uppercase;
+      margin: 0;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-tarjeta);
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .card h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--txt);
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--txt2);
+    }
+
+    .asset-stage {
+      height: 156px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--linea);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+
+    .asset-stage.dark-bg { background: #090909; color: #f3f0e8; }
+    .asset-stage.light-bg { background: #f3f0e8; color: #171614; }
+    .asset-stage img { max-height: 112px; max-width: 100%; object-fit: contain; border-radius: 14px; }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 10px;
+    }
+
+    .swatch {
+      background: var(--panel);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-control);
+      overflow: hidden;
+      cursor: pointer;
+      text-align: left;
+      padding: 0;
+      color: inherit;
+      font: inherit;
+      transition: border-color 140ms ease;
+    }
+
+    .swatch:hover { border-color: var(--linea2); }
+
+    .swatch-color {
+      height: 62px;
+      border-bottom: 1px solid var(--linea);
+    }
+
+    .swatch-info {
+      padding: 10px 12px;
+      display: grid;
+      gap: 2px;
+    }
+
+    .swatch-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--txt);
+    }
+
+    .swatch-meta {
+      font: 500 11px/1.35 var(--mono);
+      color: var(--txt3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .type-row {
+      background: var(--panel);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-tarjeta);
+      padding: 18px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .specimen-display { font-family: var(--titulo); font-weight: 800; font-size: 32px; line-height: 1.05; text-transform: uppercase; }
+    .specimen-ui { font-family: var(--sans); font-weight: 500; font-size: 16px; line-height: 1.45; }
+    .specimen-mono { font-family: var(--mono); font-weight: 500; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--txt2); }
+
+    /* Componentes fieles de base.css */
+    .comp-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .b {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-accion);
+      font: 550 13px/1.2 var(--sans);
+      border: 1px solid transparent;
+      background: color-mix(in srgb, var(--panel-2) 80%, transparent);
+      color: var(--txt);
+      cursor: pointer;
+    }
+    .b.primario { background: var(--boton-pri); color: var(--sobre-pri); }
+    .b.primario:hover { background: var(--boton-pri-hover); }
+    .b.fantasma { background: transparent; color: var(--txt2); }
+    .b.fantasma:hover { background: var(--hover); color: var(--txt); }
+    .b.peligro { background: var(--rojof); color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 40%, transparent); }
+
+    .pil {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      font: 600 11px/1 var(--sans);
+      border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    }
+    .pil .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pil.necesita { color: var(--atn); background: var(--atnf); }
+    .pil.trabajando { color: var(--ok); background: var(--okf); }
+    .pil.hecha { color: var(--txt2); background: var(--hover); }
+    .pil.error { color: var(--rojo); background: var(--rojof); }
+    .pil.dormida { color: var(--txt3); border-style: dashed; border-color: var(--linea2); }
+
+    .entrada {
+      display: flex;
+      align-items: center;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--r-control);
+      background: var(--campo);
+      border: 1px solid var(--linea2);
+      color: var(--txt);
+      font: 400 13px var(--sans);
+      width: 100%;
+      max-width: 320px;
+    }
+
+    kbd {
+      font: 500 11px/1rem var(--mono);
+      color: var(--txt3);
+      padding: 2px 6px;
+      border: 1px solid var(--linea2);
+      border-radius: 4px;
+      background: var(--campo);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--panel);
+      border: 1px solid var(--linea);
+      border-radius: var(--r-tarjeta);
+      overflow: hidden;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--linea);
+      vertical-align: top;
+    }
+    th {
+      font: 600 11px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--txt3);
+      background: var(--lado);
+    }
+    tr:last-child td { border-bottom: 0; }
+    code { font-family: var(--mono); font-size: 12px; color: var(--pri-t); }
+
+    .do-dont {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .do { border-left: 3px solid var(--ok); }
+    .dont { border-left: 3px solid var(--rojo); }
+
+    /* Maqueta realista de cómo se debe ver Quimera (Escritorio y Móvil) */
+    .desktop-mock {
+      background: var(--bg);
+      border: 1px solid var(--linea2);
+      border-radius: var(--r-dialogo);
+      overflow: hidden;
+      box-shadow: var(--sombra);
+      display: grid;
+      grid-template-rows: 40px 1fr 52px;
+      min-height: 430px;
+    }
+    .dm-topbar {
+      background: var(--bg);
+      border-bottom: 1px solid var(--linea);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 12px;
+      font-size: 12px;
+    }
+    .dm-brand { display: flex; align-items: center; gap: 8px; }
+    .dm-lights { display: flex; gap: 6px; margin-right: 4px; }
+    .dm-lights i { width: 10px; height: 10px; border-radius: 50%; background: var(--linea2); display: block; opacity: 0.6; }
+    .dm-tabs { display: flex; gap: 4px; align-items: center; }
+    .dm-tab {
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--txt2);
+      background: transparent;
+      border: 1px solid transparent;
+    }
+    .dm-tab.active {
+      background: var(--panel);
+      color: var(--txt);
+      border-color: var(--linea);
+    }
+    .dm-body {
+      display: grid;
+      grid-template-columns: 58px 230px minmax(0, 1fr);
+      min-height: 0;
+    }
+    .dm-rail {
+      background: var(--lado);
+      border-right: 1px solid var(--linea);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 6px;
+      gap: 8px;
+    }
+    .dm-rail-btn {
+      width: 38px;
+      height: 36px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      color: var(--txt2);
+      font: 600 11px var(--mono);
+      border: 1px solid transparent;
+    }
+    .dm-rail-btn.active {
+      background: var(--atn);
+      color: #090909;
+    }
+    .dm-tree {
+      background: var(--lado);
+      border-right: 1px solid var(--linea);
+      padding: 12px 10px;
+      display: grid;
+      align-content: start;
+      gap: 6px;
+    }
+    .dm-row {
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--txt2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .dm-row.active {
+      background: var(--panel-2);
+      color: var(--txt);
+      font-weight: 600;
+    }
+    .dm-main {
+      background: var(--bg);
+      padding: 16px 20px;
+      display: grid;
+      align-content: start;
+      gap: 14px;
+    }
+    .dm-subtabs {
+      display: flex;
+      gap: 14px;
+      border-bottom: 1px solid var(--linea);
+      padding-bottom: 8px;
+      font-size: 12.5px;
+      color: var(--txt3);
+    }
+    .dm-subtabs span.active {
+      color: var(--txt);
+      font-weight: 600;
+      box-shadow: 0 9px 0 -7px var(--atn);
+    }
+    .dm-decision {
+      background: var(--panel);
+      border: 1px solid var(--linea);
+      border-left: 3px solid var(--pri);
+      border-radius: var(--r-tarjeta);
+      padding: 14px 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .dm-dock {
+      background: var(--lado);
+      border-top: 1px solid var(--linea);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      font-size: 12px;
+      color: var(--txt2);
+    }
+    .dm-dock-panda {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--linea2);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+    .dm-dock-panda img { width: 100%; height: 100%; object-fit: cover; }
+
+    .mobile-wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 20px;
+      align-items: start;
+    }
+    .mobile-mock {
+      background: #080808;
+      color: #f5f1e8;
+      border: 2px solid #454545;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+      font-family: var(--sans);
+    }
+    :root[data-theme='light'] .mobile-mock {
+      background: #f1f1ef;
+      color: #090a0b;
+      border-color: #17191b;
+    }
+    .mm-card {
+      background: #101010;
+      border: 1px solid #454545;
+      padding: 12px;
+      display: grid;
+      gap: 6px;
+    }
+    :root[data-theme='light'] .mm-card {
+      background: #ffffff;
+      border-color: #17191b;
+    }
+    .mm-btn {
+      background: #f12d24;
+      color: #ffffff;
+      padding: 9px 12px;
+      font: 600 12.5px var(--sans);
+      text-align: center;
+      border: 0;
+    }
+    @media (max-width: 880px) {
+      .dm-body { grid-template-columns: 48px minmax(0, 1fr); }
+      .dm-tree { display: none; }
+      .mobile-wrap { grid-template-columns: 1fr; }
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--panel);
+      color: var(--txt);
+      border: 1px solid var(--linea2);
+      border-radius: var(--r-control);
+      padding: 10px 14px;
+      font: 500 12.5px var(--mono);
+      box-shadow: var(--sombra);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 140ms ease, transform 140ms ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 880px) {
+      .app-layout { grid-template-columns: 1fr; }
+      aside.sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--linea); }
+      .hero { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      aside.sidebar, .toast { display: none; }
+      .app-layout { grid-template-columns: 1fr; }
+      main.content { padding: 0; max-width: 100%; }
+      .card, .hero, table, .swatch { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="brand-header">
+        <img src="./quimera/panda.png" alt="Quimera" />
+        <div>
+          <span class="nombre-marca">Quimera<svg aria-hidden="true" viewBox="0 0 40 26"><path d="M2 6C16-1 21 22 38 13C32 31 17 26 12 16C8 9 5 8 2 6Z"/></svg></span>
+          <div class="lbl" style="margin-top:2px;">Libro de Marca · v1</div>
+        </div>
+      </div>
+
+      <nav class="toc">
+        <a href="#esencia">Esencia y Nombres <span class="num">01</span></a>
+        <a href="#logos">Logotipos e Iconos <span class="num">02</span></a>
+        <a href="#vectores">Isotipos Vectoriales <span class="num">03</span></a>
+        <a href="#paleta">Paleta de Color <span class="num">04</span></a>
+        <a href="#tipografia">Tipografía y Escala <span class="num">05</span></a>
+        <a href="#componentes">Sistema UI y Voz <span class="num">06</span></a>
+        <a href="#como-se-ve">Cómo se debe ver <span class="num">07</span></a>
+        <a href="#legado">Evolución e Historia <span class="num">08</span></a>
+      </nav>
+
+      <div class="theme-box">
+        <span class="lbl">Vista previa del tema</span>
+        <div class="theme-toggle" role="group" aria-label="Cambiar tema">
+          <button type="button" id="btn-dark" class="active">Oscuro</button>
+          <button type="button" id="btn-light">Claro</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="hero">
+        <div>
+          <span class="lbl">Manual de identidad · Quimera &amp; Fiber</span>
+          <h1>Sistema visual de operación verificada</h1>
+          <p>
+            Quimera es la plataforma de escritorio y móvil (Tauri 2 + Svelte 5) que permite a consultores FDE
+            y empresarios convertir reuniones y reportes en misiones ejecutadas por agentes de código bajo
+            fases verificadas por el motor <strong>Fiber</strong>.
+          </p>
+          <div class="hero-meta">
+            <span class="pil trabajando"><span class="dot"></span> Identidad vigente: Carbón, Carmesí y Marfil</span>
+            <span class="pil necesita"><span class="dot"></span> Contraste AA · Español neutro</span>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <img class="logo-theme-dark" src="./quimera/quimera-logo-oscuro.png" alt="Emblema oficial Quimera modo oscuro" />
+          <img class="logo-theme-light" src="./quimera/quimera-logo-claro.png" alt="Emblema oficial Quimera modo claro" />
+        </div>
+      </header>
+
+      <section class="sec" id="esencia">
+        <div class="sec-head">
+          <h2>01 · Esencia y Arquitectura de Nombres</h2>
+          <span class="lbl">Marca visible vs. contrato interno</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Capa</th>
+              <th>Nombre</th>
+              <th>Dónde se usa</th>
+              <th>Regla</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Marca visible</strong></td>
+              <td><code>Quimera</code></td>
+              <td>Escritorio, móvil, portal público, notificaciones, instaladores y textos al usuario.</td>
+              <td>Única marca visible hacia el exterior.</td>
+            </tr>
+            <tr>
+              <td><strong>Motor de ejecución</strong></td>
+              <td><code>Fiber</code></td>
+              <td>Documentación técnica, estados de misión, <code>fiber-rs</code>, worktrees y auditoría.</td>
+              <td>Nombrar al motor cuando el usuario necesita saber quién verifica la fase.</td>
+            </tr>
+            <tr>
+              <td><strong>Legado técnico</strong></td>
+              <td><code>Castor</code></td>
+              <td><code>cr.castor.fde</code>, <code>cr.castor.movil</code>, <code>CASTOR_DATA_DIR</code>, <code>castor-tema</code>, <code>castor.json</code>.</td>
+              <td>Conservado solo por compatibilidad técnica; no usar en textos visibles nuevos.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="sec" id="logos">
+        <div class="sec-head">
+          <h2>02 · Emblema, Mascota y Wordmark</h2>
+          <span class="lbl">Activos oficiales en marca/quimera/</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="asset-stage dark-bg">
+              <img src="./quimera/quimera-logo-oscuro.png" alt="Logo oscuro" />
+            </div>
+            <h3>Emblema Oscuro</h3>
+            <p>Uso en escritorio oscuro, PWA y origen de iconos de Windows/macOS.</p>
+            <code>quimera/quimera-logo-oscuro.png</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage light-bg">
+              <img src="./quimera/quimera-logo-claro.png" alt="Logo claro" />
+            </div>
+            <h3>Emblema Claro</h3>
+            <p>Uso automático en <code>data-theme="light"</code> sobre superficies marfil.</p>
+            <code>quimera/quimera-logo-claro.png</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage dark-bg">
+              <img src="./quimera/panda.png" alt="Mascota panda" />
+            </div>
+            <h3>Mascota (Panda)</h3>
+            <p>Insignia simplificada para docks, avatares y tarjetas compactas.</p>
+            <code>quimera/panda.png</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage light-bg">
+              <img src="./quimera/app.png" alt="Icono escritorio" />
+            </div>
+            <h3>Icono Escritorio</h3>
+            <p>Versión con margen estándar para macOS, Windows y web.</p>
+            <code>quimera/app.png</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage dark-bg">
+              <img src="./quimera/app-movil.png" alt="Icono móvil" />
+            </div>
+            <h3>Icono Móvil (A sangre)</h3>
+            <p>Sobre <code>#241B19</code> para recortes adaptativos de iOS y Android.</p>
+            <code>quimera/app-movil.png</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage">
+              <span class="nombre-marca" style="font-size:38px;">Quimera<svg aria-hidden="true" viewBox="0 0 40 26"><path d="M2 6C16-1 21 22 38 13C32 31 17 26 12 16C8 9 5 8 2 6Z"/></svg></span>
+            </div>
+            <h3>Wordmark (<code>NombreMarca</code>)</h3>
+            <p>Nunito peso <code>1000</code>, tracking <code>-0.055em</code>, trazo en Q <code>#B83228</code>.</p>
+            <code>src/lib/ui/NombreMarca.svelte</code>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="vectores">
+        <div class="sec-head">
+          <h2>03 · Isotipos Vectoriales SVG</h2>
+          <span class="lbl">marca/quimera/vectores/</span>
+        </div>
+        <div class="grid-5">
+          <div class="card">
+            <div class="asset-stage light-bg"><img src="./quimera/vectores/quimera-logo.svg" alt="SVG cobre" /></div>
+            <h3>Principal</h3>
+            <code>#BF4F27</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage dark-bg"><img src="./quimera/vectores/quimera-logo-claro.svg" alt="SVG claro" /></div>
+            <h3>Sobre oscuro</h3>
+            <code>#E56B3F</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage light-bg"><img src="./quimera/vectores/quimera-logo-granate.svg" alt="SVG granate" /></div>
+            <h3>Granate</h3>
+            <code>#800303</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage dark-bg"><img src="./quimera/vectores/quimera-logo-blanco.svg" alt="SVG blanco" /></div>
+            <h3>Negativo</h3>
+            <code>#FFFFFF</code>
+          </div>
+          <div class="card">
+            <div class="asset-stage light-bg"><img src="./quimera/vectores/quimera-logo-negro.svg" alt="SVG negro" /></div>
+            <h3>1 tinta</h3>
+            <code>#000000</code>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="paleta">
+        <div class="sec-head">
+          <h2>04 · Paleta de Color (Tokens reales)</h2>
+          <span class="lbl">Haz clic en cualquier muestra para copiar</span>
+        </div>
+
+        <span class="lbl">Modo Oscuro · Escritorio (app.css)</span>
+        <div class="swatch-grid" id="swatches-dark"></div>
+
+        <span class="lbl" style="margin-top:8px;">Modo Claro · Escritorio (app.css)</span>
+        <div class="swatch-grid" id="swatches-light"></div>
+
+        <span class="lbl" style="margin-top:8px;">Móvil, Iconos y Panda</span>
+        <div class="swatch-grid" id="swatches-brand"></div>
+      </section>
+
+      <section class="sec" id="tipografia">
+        <div class="sec-head">
+          <h2>05 · Tipografía y Escala</h2>
+          <span class="lbl">Fuentes servidas localmente</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">--display / --titulo · Barlow Condensed (600–900)</span>
+          <div class="specimen-display">Orquestación de fases verificadas</div>
+        </div>
+        <div class="type-row">
+          <span class="lbl">--sans · DM Sans (400–800) + respaldo Inter Variable · Base 13px (0.8125rem)</span>
+          <div class="specimen-ui">
+            Interfaz operativa compacta: cada vista indica dónde está el proyecto, qué ocurrió en Fiber y cuál es la siguiente decisión humana.
+          </div>
+        </div>
+        <div class="type-row">
+          <span class="lbl">--mono · JetBrains Mono (400–600) · tabular-nums</span>
+          <div class="specimen-mono">
+            rama: castor/fase/04-entrega · commit: a8f31c9 · duración: 00:42 · estado: VERIFIED · PASS
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="componentes">
+        <div class="sec-head">
+          <h2>06 · Sistema UI, Reglas y Microcopy</h2>
+          <span class="lbl">Una app de escritorio, no una página web</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Botones y controles (<code>base.css</code>)</h3>
+            <div class="comp-row">
+              <button class="b primario" type="button">Continuar fase · Codex</button>
+              <button class="b" type="button">Secundario</button>
+              <button class="b fantasma" type="button">Fantasma</button>
+              <button class="b peligro" type="button">Cancelar</button>
+            </div>
+            <div class="comp-row" style="margin-top:6px;">
+              <input class="entrada" type="text" value="Buscar proyecto o tarea…" readonly />
+              <kbd>⌘K</kbd>
+              <kbd>Esc</kbd>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Píldoras de estado (texto + forma + color)</h3>
+            <div class="comp-row">
+              <span class="pil necesita"><span class="dot"></span>Te necesita</span>
+              <span class="pil trabajando"><span class="dot"></span>Trabajando</span>
+              <span class="pil hecha"><span class="dot"></span>Hecha</span>
+              <span class="pil error"><span class="dot"></span>Error</span>
+              <span class="pil dormida"><span class="dot"></span>En reposo</span>
+            </div>
+            <p>Ningún estado depende exclusivamente del color para cumplir modos daltónicos y accesibilidad AA.</p>
+          </div>
+        </div>
+
+        <div class="do-dont">
+          <div class="card do">
+            <h3>Sí hacer</h3>
+            <p>• Usar un solo botón primario por vista describiendo la acción y si gasta cuota.</p>
+            <p>• Mantener superficies planas delimitadas por <code>--linea</code> y contraste tonal.</p>
+            <p>• Respetar <code>prefers-reduced-motion</code> y el escalado tipográfico <code>75%–150%</code>.</p>
+          </div>
+          <div class="card dont">
+            <h3>No hacer</h3>
+            <p>• No usar degradados web ni sombras neón en tarjetas o botones.</p>
+            <p>• No inventar nombres de rama ni estados optimistas que no vengan de Fiber.</p>
+            <p>• No introducir el nombre o el castor de la marca anterior en pantallas nuevas.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="como-se-ve">
+        <div class="sec-head">
+          <h2>07 · Cómo se debe ver Quimera</h2>
+          <span class="lbl">Maqueta fiel · Escritorio y Móvil</span>
+        </div>
+
+        <div class="desktop-mock" aria-label="Maqueta de cómo se debe ver Quimera en escritorio">
+          <div class="dm-topbar">
+            <div class="dm-brand">
+              <div class="dm-lights"><i></i><i></i><i></i></div>
+              <span class="nombre-marca" style="font-size:15px;">Quimera<svg aria-hidden="true" viewBox="0 0 40 26"><path d="M2 6C16-1 21 22 38 13C32 31 17 26 12 16C8 9 5 8 2 6Z"/></svg></span>
+              <span class="specimen-mono" style="font-size:11px;">rama: castor/fase/04</span>
+            </div>
+            <div class="dm-tabs">
+              <span class="dm-tab active">Pagos con tarjeta</span>
+              <span class="dm-tab">Portal de reportes</span>
+            </div>
+            <div class="dm-tabs">
+              <kbd>⌘K</kbd>
+              <span class="pil trabajando"><span class="dot"></span>Fiber activo</span>
+            </div>
+          </div>
+
+          <div class="dm-body">
+            <div class="dm-rail">
+              <div class="dm-rail-btn active" title="Trabajo">TR</div>
+              <div class="dm-rail-btn" title="Reuniones">RE</div>
+              <div class="dm-rail-btn" title="Reportes">RP</div>
+              <div class="dm-rail-btn" title="Biblioteca">BI</div>
+              <div class="dm-rail-btn" style="margin-top:auto;" title="Ajustes">AJ</div>
+            </div>
+
+            <div class="dm-tree">
+              <span class="lbl">Bandeja · Te necesita (1)</span>
+              <div class="dm-row active">
+                <span>Pagos con tarjeta</span>
+                <span class="pil necesita"><span class="dot"></span>1</span>
+              </div>
+              <div class="dm-row">
+                <span>Panel de facturas</span>
+                <span class="pil trabajando"><span class="dot"></span></span>
+              </div>
+              <div class="dm-row">
+                <span>Onboarding móvil</span>
+                <span class="pil hecha"><span class="dot"></span></span>
+              </div>
+              <div class="dm-row">
+                <span>Sync de inventario</span>
+                <span class="pil dormida"><span class="dot"></span></span>
+              </div>
+            </div>
+
+            <div class="dm-main">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div>
+                  <span class="lbl">Proyecto · Comercio MX</span>
+                  <h3 style="margin:2px 0 0;font-size:18px;">Pagos con tarjeta · Fase 3 de 6</h3>
+                </div>
+                <span class="pil necesita"><span class="dot"></span>Requiere aprobación</span>
+              </div>
+
+              <div class="dm-subtabs">
+                <span class="active">Chat</span>
+                <span>Fases</span>
+                <span>Cambios</span>
+                <span>Diseño</span>
+              </div>
+
+              <div class="dm-decision">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>Siguiente paso verificado por Fiber</strong>
+                  <span class="specimen-mono">alcance: Todo el proyecto · commit a8f31c9</span>
+                </div>
+                <p style="margin:0;color:var(--txt2);font-size:13px;">
+                  El plan de pruebas unitarias e integración está listo. Al continuar se ejecutará Codex en un worktree aislado y se consumirá cuota de la cuenta elegida.
+                </p>
+                <div class="comp-row">
+                  <button class="b primario" type="button">Continuar fase 3 · Codex</button>
+                  <button class="b" type="button">Ver diff (4 archivos)</button>
+                  <button class="b fantasma" type="button">Pausar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dm-dock">
+            <span class="specimen-mono">2 ventanas abiertas · 0 errores</span>
+            <div class="dm-dock-panda" title="Asistente Quimera">
+              <img src="./quimera/panda.png" alt="Asistente Quimera" />
+            </div>
+            <span class="specimen-mono">Cuota Codex: 84% disponible</span>
+          </div>
+        </div>
+
+        <div class="mobile-wrap">
+          <div class="card">
+            <h3>Principios visuales de esta pantalla</h3>
+            <p>• <strong>Densidad de escritorio:</strong> texto base de 13 px, riel estrecho, árbol legible sin tarjetas infladas con sombras neón.</p>
+            <p>• <strong>Secuencia dónde estoy → qué pasa → qué hago:</strong> cabecera con rama real, subpestañas claras y decisión humana anclada con botón primario único.</p>
+            <p>• <strong>App Móvil (derecha):</strong> usa <code>movil.css</code> con bordes rectos (<code>0px</code>), contraste extremo en carbón/marfil y rojo vivo <code>#F12D24</code> para aprobación rápida del empresario.</p>
+          </div>
+
+          <div class="mobile-mock" aria-label="Maqueta móvil de Quimera">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="nombre-marca" style="font-size:18px;color:inherit;">Quimera<svg aria-hidden="true" viewBox="0 0 40 26"><path d="M2 6C16-1 21 22 38 13C32 31 17 26 12 16C8 9 5 8 2 6Z"/></svg></span>
+              <span class="lbl" style="color:#9ba3aa;">MÓVIL</span>
+            </div>
+            <div class="mm-card">
+              <span class="lbl" style="color:#9ba3aa;">ENTREGA LISTA</span>
+              <strong>Pagos con tarjeta</strong>
+              <span style="font-size:12px;opacity:.82;">Fase 3 verificada · 12 pruebas en verde</span>
+            </div>
+            <button class="mm-btn" type="button">Aprobar entrega</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="legado">
+        <div class="sec-head">
+          <h2>08 · Archivo Histórico (Etapa Castor)</h2>
+          <span class="lbl">Conservado en marca/ como trazabilidad</span>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <img src="./libro-de-marca.webp" alt="Libro de marca histórico Castor" style="width:100%;border-radius:8px;border:1px solid var(--linea);" />
+            <h3>Referencia inicial · Castor</h3>
+            <p>Paleta verde bosque (<code>#0B3D2E</code>, <code>#1E6B43</code>, <code>#7CB342</code>, <code>#F6F3E8</code>, <code>#8FA89A</code>) previa al renombre visible a Quimera.</p>
+          </div>
+          <div class="card">
+            <img src="./modo-claro-oscuro.png" alt="Comparativa claro y oscuro Castor" style="width:100%;border-radius:8px;border:1px solid var(--linea);" />
+            <h3>Iconografía anterior</h3>
+            <p>Los archivos originales permanecen en <code>marca/</code> como registro histórico; toda pieza nueva debe usar el sistema gráfico de Quimera.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast">Copiado</div>
+
+  <script>
+    const DARK = [
+      ['Fondo / Riel', '--bg', '#090909'],
+      ['Barra lateral / Campo', '--lado', '#111110'],
+      ['Panel / Tarjeta', '--panel', '#151412'],
+      ['Hover / Selección', '--panel-2', '#282623'],
+      ['Línea sutil', '--linea', '#34312D'],
+      ['Línea controles', '--linea2', '#777168'],
+      ['Texto principal', '--txt', '#F3F0E8'],
+      ['Texto secundario', '--txt2', '#D0CBC1'],
+      ['Texto terciario', '--txt3', '#A19B90'],
+      ['Acento Carmesí', '--pri', '#E52E28'],
+      ['Texto de acento', '--pri-t', '#FF5148'],
+      ['Botón primario', '--boton-pri', '#BF4F27'],
+      ['Atención / Foco / Éxito', '--atn', '#E5CC91'],
+      ['Error', '--rojo', '#FF786E'],
+    ];
+
+    const LIGHT = [
+      ['Fondo / Papel Marfil', '--bg', '#F3F0E8'],
+      ['Barra lateral', '--lado', '#E9E6DE'],
+      ['Panel / Tarjeta', '--panel', '#FAF8F2'],
+      ['Hover / Selección', '--panel-2', '#DEDBD2'],
+      ['Línea sutil', '--linea', '#C8C3B8'],
+      ['Texto principal', '--txt', '#171614'],
+      ['Texto secundario', '--txt2', '#45423C'],
+      ['Texto terciario', '--txt3', '#706B62'],
+      ['Acento Carmesí', '--pri', '#D92822'],
+      ['Texto de acento', '--pri-t', '#B51E19'],
+      ['Atención', '--atn', '#795D1D'],
+      ['Éxito', '--ok', '#315B3C'],
+      ['Error', '--rojo', '#A72420'],
+    ];
+
+    const BRAND = [
+      ['Panda Claro', '--panda-claro', '#FFF2DF'],
+      ['Panda Oscuro', '--panda-oscuro', '#292124'],
+      ['Panda Pliegue', '--panda-pliegue', '#872B30'],
+      ['Acento Q Wordmark', 'NombreMarca.svelte', '#B83228'],
+      ['SVG Principal', 'quimera-logo.svg', '#BF4F27'],
+      ['SVG Sobre Oscuro', 'quimera-logo-claro.svg', '#E56B3F'],
+      ['SVG Granate', 'quimera-logo-granate.svg', '#800303'],
+      ['Móvil Rojo', 'movil.css --pri', '#F12D24'],
+      ['PWA Theme', 'manifest.webmanifest', '#B4232A'],
+      ['Android Adaptive Bg', 'iconos-quimera.ts', '#121315'],
+    ];
+
+    const toast = document.getElementById('toast');
+    let timer;
+    function showToast(text) {
+      toast.textContent = text;
+      toast.classList.add('show');
+      clearTimeout(timer);
+      timer = setTimeout(() => toast.classList.remove('show'), 1400);
+    }
+
+    function renderSwatches(targetId, items) {
+      const root = document.getElementById(targetId);
+      for (const [name, token, hex] of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch';
+        btn.innerHTML = `
+          <div class="swatch-color" style="background:${hex};"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">${name}</span>
+            <span class="swatch-meta">${hex} · ${token}</span>
+          </div>
+        `;
+        btn.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(hex); } catch {}
+          showToast(`Copiado ${hex} (${token})`);
+        });
+        root.appendChild(btn);
+      }
+    }
+
+    renderSwatches('swatches-dark', DARK);
+    renderSwatches('swatches-light', LIGHT);
+    renderSwatches('swatches-brand', BRAND);
+
+    const btnDark = document.getElementById('btn-dark');
+    const btnLight = document.getElementById('btn-light');
+    btnDark.addEventListener('click', () => {
+      document.documentElement.dataset.theme = 'dark';
+      btnDark.classList.add('active');
+      btnLight.classList.remove('active');
+    });
+    btnLight.addEventListener('click', () => {
+      document.documentElement.dataset.theme = 'light';
+      btnLight.classList.add('active');
+      btnDark.classList.remove('active');
+    });
+  </script>
+</body>
+</html>

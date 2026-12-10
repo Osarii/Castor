@@ -6,6 +6,7 @@ use std::process::Command;
 /// Comando local: la configuración del repositorio no puede ejecutar monitores, hooks ni transportes.
 pub fn comando_git_local(cwd: &Path) -> Command {
     let mut cmd = Command::new("git");
+    crate::proceso::ocultar_ventana(&mut cmd);
     cmd.current_dir(cwd).env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", std::env::var_os("HOME").unwrap_or_default())
@@ -25,6 +26,7 @@ pub fn comando_git_local(cwd: &Path) -> Command {
 pub fn git_red(cwd: &Path, args: &[&str], permitir_file: bool, helper: Option<&str>) -> Result<String, String> {
     use std::process::Stdio;
     let mut cmd = Command::new("git");
+    crate::proceso::ocultar_ventana(&mut cmd);
     cmd.current_dir(cwd).env_clear()
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("HOME", std::env::var("HOME").unwrap_or_default())

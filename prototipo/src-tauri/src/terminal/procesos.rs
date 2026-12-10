@@ -99,5 +99,9 @@ pub fn terminar(pid: u32, tty: Option<&Path>) {
     }
     let _ = tty;
     #[cfg(windows)]
-    { let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
+    {
+        let mut cmd = Command::new("taskkill");
+        crate::asistente_proceso::ocultar_ventana(&mut cmd);
+        let _ = cmd.args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
 }

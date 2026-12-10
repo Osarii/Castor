@@ -1,0 +1,84 @@
+/* Tokens oficiales de identidad de Quimera (extraídos de prototipo/src/app.css y movil.css) */
+
+:root {
+  --quimera-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --quimera-titulo: 'Barlow Condensed', 'DM Sans', -apple-system, sans-serif;
+  --quimera-display: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
+  --quimera-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --quimera-wordmark: 'Nunito Variable', var(--quimera-sans);
+
+  --quimera-s1: 4px;
+  --quimera-s2: 8px;
+  --quimera-s3: 12px;
+  --quimera-s4: 16px;
+  --quimera-s5: 24px;
+  --quimera-s6: 32px;
+  --quimera-s7: 40px;
+  --quimera-s8: 48px;
+
+  --quimera-r-accion: 6px;
+  --quimera-r-control: 8px;
+  --quimera-r-tarjeta: 10px;
+  --quimera-r-panel: 11px;
+  --quimera-r-dialogo: 12px;
+
+  --quimera-f-etiqueta: 0.6875rem;
+  --quimera-f-sec: 0.75rem;
+  --quimera-f-base: 0.8125rem;
+  --quimera-f-vista: 1.125rem;
+  --quimera-f-dialogo: 1.125rem;
+
+  --quimera-panda-claro: #fff2df;
+  --quimera-panda-oscuro: #292124;
+  --quimera-panda-pliegue: #872b30;
+  --quimera-wordmark-q: #b83228;
+  --quimera-svg-cobre: #e56b3f;
+  --quimera-svg-granate: #800303;
+}
+
+:root[data-theme='dark'],
+:root {
+  --quimera-bg: #090909;
+  --quimera-riel: #090909;
+  --quimera-lado: #111110;
+  --quimera-panel: #151412;
+  --quimera-panel-2: #282623;
+  --quimera-campo: #111110;
+  --quimera-hover: #282623;
+  --quimera-sel: #282623;
+  --quimera-linea: #34312d;
+  --quimera-linea2: #777168;
+  --quimera-txt: #f3f0e8;
+  --quimera-txt2: #d0cbc1;
+  --quimera-txt3: #a19b90;
+  --quimera-pri: #e52e28;
+  --quimera-pri-t: #ff5148;
+  --quimera-sobre-pri: #ffffff;
+  --quimera-atn: #e5cc91;
+  --quimera-atnf: #302919;
+  --quimera-ok: #e5cc91;
+  --quimera-rojo: #ff786e;
+}
+
+:root[data-theme='light'] {
+  --quimera-bg: #f3f0e8;
+  --quimera-riel: #f3f0e8;
+  --quimera-lado: #e9e6de;
+  --quimera-panel: #faf8f2;
+  --quimera-panel-2: #dedbd2;
+  --quimera-campo: #faf8f2;
+  --quimera-hover: #dedbd2;
+  --quimera-sel: #dedbd2;
+  --quimera-linea: #c8c3b8;
+  --quimera-linea2: #777168;
+  --quimera-txt: #171614;
+  --quimera-txt2: #45423c;
+  --quimera-txt3: #706b62;
+  --quimera-pri: #d92822;
+  --quimera-pri-t: #b51e19;
+  --quimera-sobre-pri: #ffffff;
+  --quimera-atn: #795d1d;
+  --quimera-atnf: #f0e5c6;
+  --quimera-ok: #315b3c;
+  --quimera-rojo: #a72420;
+}

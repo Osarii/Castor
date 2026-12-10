@@ -2,6 +2,7 @@ use std::{path::Path, process::Command};
 
 fn comando(root: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new("git");
+    crate::asistente_proceso::ocultar_ventana(&mut cmd);
     cmd.current_dir(root).env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })

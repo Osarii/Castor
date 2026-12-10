@@ -530,7 +530,9 @@ pub fn ejecutar_verificacion(
 
     verificar_cwd_en_raiz(cwd, allowed_root)?;
 
-    let salida = Command::new(programa)
+    let mut cmd = Command::new(programa);
+    crate::proceso::ocultar_ventana(&mut cmd);
+    let salida = cmd
         .args(args)
         .current_dir(cwd)
         .env_clear()
