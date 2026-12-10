@@ -8,6 +8,7 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
   const nav = $state({
     seccion: vistaDestino(inicial) as VistaNavegacion | 'proyectos',
     proyecto: null as string | null,
+    automatizaciones: null as { proyecto: string; filtrar: boolean } | null,
     tarea: null as string | null,
     fase: null as string | null,
     modoCodigo: 'archivos' as 'archivos' | 'cambios',
@@ -18,12 +19,12 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     recorrido: null as string | null,
     urlDiseno: null as string | null,
   });
-  type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana' | 'modoCodigo' | 'faseCodigo'>;
+  type Destino = Pick<typeof nav, 'seccion' | 'proyecto' | 'tarea' | 'pestana' | 'modoCodigo' | 'faseCodigo' | 'automatizaciones'>;
   const MAX_HISTORIAL = 100;
   const anteriores: Destino[] = [];
   const siguientes: Destino[] = [];
   const historial = $state({ atras: false, adelante: false });
-  function destino(): Destino { const { seccion, proyecto, tarea, pestana, modoCodigo, faseCodigo } = nav; return { seccion, proyecto, tarea, pestana, modoCodigo, faseCodigo }; }
+  function destino(): Destino { const { seccion, proyecto, tarea, pestana, modoCodigo, faseCodigo, automatizaciones } = nav; return { seccion, proyecto, tarea, pestana, modoCodigo, faseCodigo, automatizaciones }; }
   function apilar(pila: Destino[], valor: Destino) {
     pila.push(valor);
     if (pila.length > MAX_HISTORIAL) pila.splice(0, pila.length - MAX_HISTORIAL);
@@ -44,12 +45,15 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
   function alternarMenuMovil() { nav.menuMovil = !nav.menuMovil; }
   function cerrarMenuMovil() { nav.menuMovil = false; }
 
-  function irSeccion(destino: Seccion) {
+  function irSeccion(destino: Seccion, filtroAutomatizaciones?: string) {
     const seccion = vistaDestino(destino);
     recordarVista(seccion, nav.seccion);
     if (seccionDeHoy(seccion)) nav.solicitudHoy++;
-    if (nav.seccion === seccion && !nav.proyecto) { nav.menuMovil = false; return; }
+    if (nav.seccion === seccion && !nav.proyecto && !filtroAutomatizaciones) { nav.menuMovil = false; return; }
     registrar();
+    const proyectoAbierto = filtroAutomatizaciones ?? nav.proyecto;
+    nav.automatizaciones = seccion === 'automatizaciones' && proyectoAbierto
+      ? { proyecto: proyectoAbierto, filtrar: !!filtroAutomatizaciones } : null;
     nav.seccion = seccion;
     nav.proyecto = null;
     nav.tarea = null;

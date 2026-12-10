@@ -1,4 +1,5 @@
 mod despertar;
+mod automatizaciones;
 mod internet;
 mod importacion;
 mod internet_policy;
@@ -149,6 +150,7 @@ pub fn run() {
                 app.manage(objetivos::despacho::iniciar_vigilante_cuotas(data_dir)?);
             }
             app.manage(despertar::iniciar(app.handle().clone())?);
+            automatizaciones::iniciar(app.handle()).map_err(std::io::Error::other)?;
             llavero::configurar(app.handle());
             api_keys::conectar();
             fiber_rs::revision_api::conectar(
@@ -184,6 +186,13 @@ pub fn run() {
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+            automatizaciones::automatizaciones_listar,
+            automatizaciones::automatizaciones_guardar,
+            automatizaciones::automatizaciones_borrar,
+            automatizaciones::automatizaciones_pausar,
+            automatizaciones::automatizaciones_ejecutar,
+            automatizaciones::automatizaciones_corridas,
+            automatizaciones::automatizaciones_cancelar,
             escritorio::escritorio_fases,
             escritorio::escritorio_edicion,
             escritorio::escritorio_tray,

@@ -1,0 +1,19 @@
+.auto-vista { font-size:13px; }
+.auto-vista .auto-bloque { display:grid; gap:8px; padding:10px 12px; border-top:1px solid var(--linea); }
+.auto-vista .auto-bloque > button { justify-self:start; }
+.auto-vista .auto-paso { display:grid; gap:7px; }
+.auto-vista .auto-campo { display:grid; gap:4px; min-width:0; }
+.auto-vista .auto-campo :is(input,select,textarea) {
+  min-width:0; width:100%; padding:5px 7px; border:1px solid var(--linea2); border-radius:var(--r-control);
+  background:var(--campo); color:var(--txt); font:inherit;
+}
+.auto-vista textarea { resize:vertical; }
+.auto-vista .auto-controles { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.auto-vista .auto-relleno { flex:1; }
+.auto-vista .auto-meta, .auto-vista small { color:var(--txt2); font-size:12px; }
+.auto-vista .auto-error {
+  color:var(--rojo); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text;
+}
+.vista-escritorio button.control-vista.auto-peligro { color:var(--rojo); }
+.auto-vista :is(button,summary,select) { cursor:default; }
+.auto-vista :is(h3,h4,label,summary,button) { user-select:none; -webkit-user-select:none; }

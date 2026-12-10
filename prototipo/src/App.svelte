@@ -41,6 +41,12 @@
   const rapido = etiqueta === 'panel-rapido';
   const estresPintado = estresPintadoActivo();
 
+  onMount(() => {
+    if (!enTauri || etiqueta !== 'main' || estresPintado) return;
+    void import('$lib/modulos/automatizaciones/motor/estado').then(({ motor }) => motor.iniciar())
+      .catch(error => console.warn('No se pudo escuchar el motor de automatizaciones', error));
+  });
+
   $effect(() => {
     if (!estresPintado || !authFde.usuario || rapido) return;
     let vigente = true;

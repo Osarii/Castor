@@ -9,7 +9,7 @@ const iconosComando: Record<string, NombreIcono> = {
   'nueva-conversacion': 'chat', 'agentes-detectar': 'girando', 'agentes-agregar': 'agente',
   fuentes: 'panel', 'panel-inspector': 'panel', 'lista-proyectos': 'ordenar', lienzo: 'mosaico',
   atras: 'atras', cuotas: 'reloj', trabajos: 'celular', hoy: 'sol', 'bot-quimera': 'chat', coordinar: 'nodo',
-  proyectos: 'maletin', agentes: 'agente', skills: 'herramienta', siguiente: 'campana',
+  proyectos: 'maletin', agentes: 'agente', skills: 'herramienta', automatizaciones: 'reloj', siguiente: 'campana',
   'fase-aprobar': 'check', 'fase-auditar': 'escudo', 'fase-ajustar': 'ajustar', 'fase-descartar': 'cerrar',
   consumo: 'onda', terminal: 'codigo', navegador: 'globo', notas: 'notas', inspector: 'ojo', apps: 'ventanas',
   concentracion: 'pausa', recorrido: 'play',

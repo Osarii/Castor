@@ -1,0 +1,4 @@
+Proveedor: Papelería El Nogal
+Fecha: 2025-12-30
+Total: 18450.00
+Moneda: CRC

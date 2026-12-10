@@ -4,7 +4,7 @@ import { rebotarConfirmacion } from '$lib/ui/movimiento';
 
 type Accion = { id: string; text: string; action: () => void };
 type Entidad =
-  { urlGithub?: string | null; tipo: 'proyecto' | 'fase' | 'agente' | 'conversación' | 'skill' | 'tarea' | 'perfil' | 'herramienta'; abrir?: () => void; ruta?: string; error?: string; comando?: string; acciones?: Accion[] };
+  { urlGithub?: string | null; tipo: 'proyecto' | 'fase' | 'agente' | 'conversación' | 'skill' | 'tarea' | 'perfil' | 'herramienta' | 'automatización'; abrir?: () => void; ruta?: string; error?: string; comando?: string; acciones?: Accion[] };
 
 export async function copiar(texto: string, boton?: HTMLElement) {
   try {

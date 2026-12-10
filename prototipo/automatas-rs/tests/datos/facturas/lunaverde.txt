@@ -1,0 +1,4 @@
+Proveedor: Suministros Luna Verde
+Fecha: 2026-01-03
+Total: 9200.00
+Moneda: CRC
