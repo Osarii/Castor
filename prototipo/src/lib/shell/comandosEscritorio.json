@@ -19,6 +19,7 @@
   ["Ir", "proyectos", "Proyectos", "CmdOrCtrl+3"],
   ["Ir", "agentes", "Agentes", "CmdOrCtrl+4"],
   ["Ir", "skills", "Skills", "CmdOrCtrl+5"],
+  ["Ir", "automatizaciones", "Abrir automatizaciones", ""],
   ["Ir", "siguiente", "Revisar siguiente decisión", "CmdOrCtrl+Enter"],
   ["Ir", "buscar", "Buscar o ir a…", "CmdOrCtrl+K"],
   ["Edición", "buscar-vista", "Buscar en la vista", "CmdOrCtrl+F"],

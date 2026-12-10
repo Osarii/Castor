@@ -1,0 +1,4 @@
+Proveedor: Mensajería Clara Paz
+Fecha: 2026-01-02
+Total: 32.50
+Moneda: USD

@@ -477,7 +477,8 @@
       {#if vista.soloFde && !authFde.usuario?.esFde}
         <p role="status" class="estado-escritorio">{AVISO_CONSULTOR}</p>
       {:else}
-        <SeccionDiferida cargar={vista.cargar} mensajes={vista.mensajes} {visible} ocultarCarga={id === 'agentes'} previa={id === 'agentes' ? previaAgentes : undefined} />
+        <SeccionDiferida cargar={vista.cargar} mensajes={vista.mensajes} {visible}
+          ocultarCarga={id === 'agentes' || id === 'automatizaciones'} previa={id === 'agentes' ? previaAgentes : undefined} />
       {/if}
     </SuperficieSeccion>
   {/if}
