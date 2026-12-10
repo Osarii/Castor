@@ -12,9 +12,21 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use portable_pty::CommandBuilder;
 use tauri::Manager;
 use serde::Serialize;
-use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex}};
+use std::{collections::HashMap, io::Write, path::PathBuf, sync::{Arc, Mutex}};
 
 const MAX_SESIONES: usize = 4;
+
+/// Orden que abre el inicio de sesión del CLI de la cuenta dentro de la terminal.
+/// Claude con un perfil propio usa `setup-token`: el token resultante se guarda en
+/// la carpeta de la cuenta desde Ajustes y sirve también para las corridas aisladas.
+fn orden_inicio_sesion(proveedor: &str, predeterminada: bool) -> String {
+    let sub = match (proveedor, predeterminada) {
+        ("claude", true) => "auth login",
+        ("claude", false) => "setup-token",
+        _ => "login",
+    };
+    format!("\"$QUIMERA_CLI\" {sub}\n")
+}
 #[derive(Default, Clone)]
 pub struct Terminales(Arc<Mutex<HashMap<String, Sesion>>>);
 impl Terminales {
@@ -32,6 +44,7 @@ pub async fn terminal_abrir(
     repo: Option<String>,
     proveedor: Option<String>,
     cuenta: Option<String>,
+    iniciar_sesion: Option<bool>,
     canal: tauri::ipc::Channel<SalidaTerminal>,
 ) -> Result<Abierta, String> {
     let estado = estado.inner().clone();
@@ -40,7 +53,14 @@ pub async fn terminal_abrir(
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
         let datos = app.path().app_data_dir().map_err(|_| "Carpeta de datos no disponible")?;
         let datos_fiber = crate::vista_fases::directorio_datos(&app)?;
-        let carpeta = rutas::validar(repo.as_deref(), &PathBuf::from(home), &[datos, datos_fiber])?;
+        // La terminal de una cuenta sirve para iniciar sesión: no necesita un proyecto abierto.
+        let sin_repo = repo.as_deref().is_none_or(|r| r.trim().is_empty());
+        let carpeta = if sin_repo && matches!(proveedor.as_deref(), Some("codex" | "claude")) {
+            rutas::carpeta_inicio_sesion(&std::env::temp_dir())?
+        } else {
+            rutas::validar(repo.as_deref(), &PathBuf::from(home), &[datos, datos_fiber])?
+        };
+        let mut orden_inicial = None;
         let shell = if cfg!(windows) { PathBuf::from(std::env::var_os("SystemRoot").ok_or("No se encontró SystemRoot")?).join("System32/cmd.exe") } else { PathBuf::from("/bin/sh") };
         let mut cmd = CommandBuilder::new(shell);
         cmd.arg(if cfg!(windows) { "/D" } else { "-i" });
@@ -66,6 +86,7 @@ pub async fn terminal_abrir(
             let bin = fiber_rs::objetivo_proveedores::resolver_binario(&proveedor, None).ok_or("El CLI de este proveedor no está instalado")?;
             entorno::preparar(&mut cmd, std::env::vars_os(), Some((&proveedor, &ruta, &bin)))?;
             titulo = format!("{} · {nombre}", if proveedor == "codex" { "Codex" } else { "Claude" });
+            if iniciar_sesion == Some(true) { orden_inicial = Some(orden_inicio_sesion(&proveedor, id == "predeterminada")); }
             cli = Some(bin.to_string_lossy().into_owned());
         } else {
             if cuenta.is_some() { return Err("Falta el proveedor".into()); }
@@ -78,6 +99,10 @@ pub async fn terminal_abrir(
             canal.send(SalidaTerminal { datos, fin }).is_ok()
         });
         let sesion = iniciar_con_emisor(cmd, 80, 24, Some(emisor))?;
+        if let Some(orden) = orden_inicial {
+            // El shell lee la orden en cuanto arranca; el usuario ve el comando escrito.
+            let _ = sesion.writer.lock().map(|mut w| { let _ = w.write_all(orden.as_bytes()); let _ = w.flush(); });
+        }
         let id = uuid::Uuid::new_v4().to_string();
         sesiones.insert(id.clone(), sesion);
         Ok(Abierta { id, titulo, carpeta: carpeta.to_string_lossy().into_owned(), cli })

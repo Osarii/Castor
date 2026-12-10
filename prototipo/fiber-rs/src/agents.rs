@@ -23,6 +23,7 @@ pub(crate) const CLAUDE_OAUTH: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 pub mod agy;
 #[cfg(target_os = "macos")]
 pub(crate) mod claude_oauth;
+pub use claude_oauth::guardar as guardar_token_claude;
 
 #[derive(Debug, Clone)]
 pub struct ConfigAgentes {

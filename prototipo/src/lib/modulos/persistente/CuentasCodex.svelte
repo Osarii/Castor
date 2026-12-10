@@ -7,6 +7,10 @@
   import { nav, buscarProyecto, chats } from '$lib/estado';
   import { crearServicioCuentasAgente, type CuentaCodex, type ServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import { nombres, type Proveedor } from '$lib/modulos/cuotas/modelo';
+  import { servicioCuotas } from '$lib/modulos/cuotas/servicio';
+
+  /** Al confirmar la sesión, la cuota de esa cuenta se vuelve a leer. */
+  function refrescarCuota(id: string) { void servicioCuotas.consultar(proveedor, id).catch(() => {}); }
 
   let { servicio = crearServicioCuentasAgente('codex'), proveedor = 'codex', titulo = 'Cuentas de Codex', limitacion = '' }: { servicio?: ServicioCuentasAgente; proveedor?: Proveedor; titulo?: string; limitacion?: string } = $props();
   const nombreProveedor = $derived(nombres[proveedor]);
@@ -18,10 +22,14 @@
   let aviso = $state('');
   let esperando = $state<string[]>([]);
   const idTitulo = $props.id();
-  async function abrirTerminal(e: Event, cuenta: CuentaCodex) {
+  async function abrirTerminal(e: Event, cuenta: CuentaCodex, iniciarSesion = false) {
     try {
       const repo = nav.proyecto ? buscarProyecto(nav.proyecto)?.repo || chats.contextos[nav.proyecto]?.repo : undefined;
-      await abrirTerminalHumana(e, { repo, proveedor, cuenta: cuenta.id, nombreCuenta: cuenta.nombre });
+      await abrirTerminalHumana(e, { repo, proveedor, cuenta: cuenta.id, nombreCuenta: cuenta.nombre, iniciarSesion });
+      if (iniciarSesion) {
+        esperando = [...new Set([...esperando, cuenta.id])];
+        aviso = instruccionInicio(cuenta);
+      }
     } catch (e) { error = String(e); }
   }
 
@@ -56,7 +64,7 @@
 
   function iniciar(e: Event, cuenta: CuentaCodex) {
     if (!e.isTrusted) return;
-    if (proveedor !== 'agy') return abrirTerminal(e, cuenta);
+    if (proveedor !== 'agy') return abrirTerminal(e, cuenta, true);
     return ejecutar(async () => {
       await servicio.iniciarSesion(cuenta.id);
       esperando = [...new Set([...esperando, cuenta.id])];
@@ -64,11 +72,32 @@
     }, `No se pudo abrir el inicio de sesión. Comprueba que ${nombreProveedor} y Terminal estén disponibles y vuelve a intentarlo.`);
   }
 
+  function instruccionInicio(cuenta: CuentaCodex) {
+    if (proveedor === 'claude' && !cuenta.predeterminada) {
+      return 'Se abrió la terminal con «claude setup-token». Completa el acceso en el navegador, copia el token que aparece en la terminal y pégalo aquí abajo.';
+    }
+    return `Se abrió la terminal con el inicio de sesión de ${nombreProveedor}. Completa el acceso en el navegador y pulsa «Comprobar».`;
+  }
+
+  let tokens = $state<Record<string, string>>({});
+  function guardarToken(event: SubmitEvent, cuenta: CuentaCodex) {
+    event.preventDefault();
+    const token = tokens[cuenta.id] ?? '';
+    if (!token.trim()) { error = 'Pega el token que mostró la terminal.'; return; }
+    return ejecutar(async () => {
+      const estado = await servicio.guardarToken(cuenta.id, token);
+      tokens = { ...tokens, [cuenta.id]: '' };
+      cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
+      if (estado.sesion_iniciada) { esperando = esperando.filter((id) => id !== cuenta.id); refrescarCuota(cuenta.id); }
+      aviso = estado.sesion_iniciada ? `Token guardado. «${cuenta.nombre}» quedó conectada.` : `Token guardado, pero Claude no confirmó la sesión: ${estado.detalle}`;
+    }, 'No se pudo guardar el token. Copia el token completo de la terminal y vuelve a intentarlo.');
+  }
+
   function comprobar(cuenta: CuentaCodex) {
     return ejecutar(async () => {
       const estado = await servicio.estado(cuenta.id);
       cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
-      if (estado.sesion_iniciada) esperando = esperando.filter((id) => id !== cuenta.id);
+      if (estado.sesion_iniciada) { esperando = esperando.filter((id) => id !== cuenta.id); refrescarCuota(cuenta.id); }
       aviso = estado.sesion_iniciada ? `Sesión iniciada en «${cuenta.nombre}».` : estado.detalle || etiquetaSesion(estado);
     }, `No se pudo comprobar la sesión de ${nombreProveedor}. Comprueba que esté instalado y vuelve a pulsar «Comprobar».`);
   }
@@ -101,7 +130,7 @@
     <div><h2 id={idTitulo}>{titulo}</h2><p>Elige la cuenta por defecto o selecciona otra al crear un objetivo.</p></div>
     <button type="button" class="b" disabled={ocupado} onclick={cargar}>Actualizar</button>
   </header>
-  <p class="instruccion">{proveedor === 'agy' ? '«Iniciar sesión» abre la Terminal del sistema.' : 'Abre la terminal, escribe el comando de acceso y pulsa «Comprobar» al terminar.'} {limitacion}</p>
+  <p class="instruccion">{proveedor === 'agy' ? '«Iniciar sesión» abre la Terminal del sistema.' : proveedor === 'claude' ? '«Iniciar sesión» abre la terminal con el acceso de Claude. En una cuenta propia, pega aquí el token que muestra y quedará lista también para las corridas.' : '«Iniciar sesión» abre la terminal con el acceso de Codex. Al terminar en el navegador, pulsa «Comprobar».'} {limitacion}</p>
   <form onsubmit={crear}>
     <label>Nombre de la cuenta<input bind:value={nombre} disabled={ocupado} required autocomplete="off" placeholder="Por ejemplo, Trabajo" /></label>
     <button type="submit" class="b primario" disabled={ocupado || !nombre.trim()}><Icono nombre="mas" />Crear cuenta</button>
@@ -121,12 +150,18 @@
         <li>
           <div class="datos">
             <div class="nombre"><h3>{cuenta.nombre}</h3>{#if cuenta.elegida}<span class="elegida"><Icono nombre="check" />Por defecto en Quimera</span>{/if}</div>
-            <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{estado}</p>
+            <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{estado}{#if cuenta.sesion_iniciada && cuenta.correo}<span class="correo">· {cuenta.correo}</span>{/if}</p>
             {#if cuenta.detalle && cuenta.detalle !== estado}<p>{cuenta.detalle}</p>{/if}
             <code>{cuenta.ruta}</code>
-            <CuotaCuenta {proveedor} cuenta={cuenta.id} />
+            <CuotaCuenta {proveedor} cuenta={cuenta.id} conectada={cuenta.sesion_iniciada} />
             {#if cuenta.predeterminada}<p>Cuenta predeterminada del equipo. No se puede eliminar.</p>{/if}
-            {#if esperando.includes(cuenta.id)}<p class="instruccion">Completa el acceso en Terminal y pulsa «Comprobar».</p>{/if}
+            {#if esperando.includes(cuenta.id)}<p class="instruccion">{instruccionInicio(cuenta)}</p>{/if}
+            {#if proveedor === 'claude' && !cuenta.predeterminada && !cuenta.sesion_iniciada}
+              <form class="token" onsubmit={(e) => guardarToken(e, cuenta)}>
+                <label>Token de «claude setup-token»<input type="password" bind:value={tokens[cuenta.id]} disabled={ocupado} autocomplete="off" spellcheck="false" placeholder="sk-ant-oat…" /></label>
+                <button type="submit" class="b" disabled={ocupado || !(tokens[cuenta.id] ?? '').trim()}>Guardar token</button>
+              </form>
+            {/if}
           </div>
           <div class="acciones">
             {#if proveedor !== 'agy'}<button type="button" class="b" disabled={ocupado} aria-label={`Abrir terminal de ${nombreProveedor}, ${cuenta.nombre}`} onclick={(e) => abrirTerminal(e, cuenta)}>Abrir terminal</button>{/if}
@@ -160,12 +195,14 @@
   .nombre, .acciones { flex-wrap: wrap; }
   .elegida { font-size: 0.75rem; color: var(--txt2); }
   .conectada { color: var(--ok); }
+  .correo { color: var(--txt); user-select: text; overflow-wrap: anywhere; }
   code { font: 0.75rem/1.45 var(--mono); color: var(--txt2); overflow-wrap: anywhere; user-select: text; }
   .acciones { display: flex; gap: 8px; }
   .b { min-height: 36px; border-radius: 8px; }
   .eliminar, .error { color: var(--rojo); }
   .aviso:empty { display: none; }
   .vacio { padding: 24px 0; }
+  .token { align-items: flex-end; }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 2px; }
   button:disabled { opacity: .55; cursor: default; }
   @media (max-width: 720px) { .cuentas { padding: 16px; } form { align-items: stretch; flex-direction: column; } header { flex-wrap: wrap; } }

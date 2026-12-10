@@ -2,7 +2,7 @@ import type { Estado } from '$lib/modulos/asistente/modelo';
 import type { EstadoPuntos } from './puntos';
 
 export const estilosOrbe = {
-  reposo: { forma: 'base', variante: 'default', tono: '--txt2', velocidad: .6, limite: 5, etiqueta: 'Disponible' },
+  reposo: { forma: 'base', variante: 'default', tono: '--txt2', velocidad: .6, limite: Infinity, etiqueta: 'Disponible' },
   escuchando: { forma: 'searching', variante: 'lighthouse', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Escuchando' },
   pensando: { forma: 'working', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Pensando' },
   razonando: { forma: 'reasoning', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Razonando' },
@@ -18,6 +18,11 @@ export const estilosOrbe = {
 } as const satisfies Record<string, { forma: EstadoPuntos; variante: string; tono: string; velocidad: number; limite: number; etiqueta: string }>;
 
 export type EstadoOrbe = keyof typeof estilosOrbe;
+
+/** Cuadros por segundo: en reposo el orbe sigue girando, pero a la mitad para gastar poco. */
+export const FPS_ORBE = 24;
+export const FPS_REPOSO = 12;
+export function fpsOrbe(estado: EstadoOrbe): number { return estado === 'reposo' ? FPS_REPOSO : FPS_ORBE; }
 export type ActividadOrbe = 'dictado' | 'razonamiento' | 'herramienta' | 'resultado' | 'texto';
 
 export function estadoOrbe({ estado, ultimaActividad, hayBorrador, yaRespondio }: {

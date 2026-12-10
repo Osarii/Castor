@@ -81,12 +81,7 @@ fn ejecutar_acotado(
     timeout_ms: u64,
     env_vars: Option<&HashMap<String, String>>,
 ) -> SalidaAcotada {
-    let path_val = std::env::var("PATH").unwrap_or_default();
-    let path_val = if path_val.is_empty() {
-        "/usr/bin:/bin:/usr/local/bin".to_string()
-    } else {
-        path_val
-    };
+    let path_val = path_para_cli(Some(ejecutable), std::env::var_os("PATH").as_deref());
 
     let mut cmd = Command::new(ejecutable);
     cmd.args(args)
@@ -127,6 +122,35 @@ fn ejecutar_acotado(
             spawn_error: error.kind() != std::io::ErrorKind::TimedOut,
         },
     }
+}
+
+/// PATH para ejecutar un CLI de agente desde la app de escritorio.
+///
+/// Al abrirse desde el Finder, macOS entrega un PATH mínimo (`/usr/bin:/bin:…`).
+/// Codex se instala como script `#!/usr/bin/env node`, así que sin la carpeta de
+/// `node` termina con «env: node: No such file or directory» y la sesión parece
+/// no comprobable. Se antepone la carpeta del binario (y la de su destino real si
+/// es un enlace) y se agregan las ubicaciones habituales que falten.
+pub fn path_para_cli(binario: Option<&Path>, heredado: Option<&std::ffi::OsStr>) -> std::ffi::OsString {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut agregar = |d: PathBuf| { if !d.as_os_str().is_empty() && !dirs.contains(&d) { dirs.push(d); } };
+    if let Some(bin) = binario {
+        if let Some(padre) = bin.parent() { agregar(padre.to_path_buf()); }
+        if let Some(padre) = std::fs::canonicalize(bin).ok().as_deref().and_then(Path::parent) { agregar(padre.to_path_buf()); }
+    }
+    for d in std::env::split_paths(heredado.unwrap_or_default()) { agregar(d); }
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        agregar(home.join(".local").join("bin"));
+        agregar(home.join(".bun").join("bin"));
+    }
+    if cfg!(target_os = "macos") {
+        agregar(PathBuf::from("/opt/homebrew/bin"));
+        agregar(PathBuf::from("/opt/local/bin"));
+    }
+    if cfg!(unix) {
+        for d in ["/usr/local/bin", "/usr/bin", "/bin"] { agregar(PathBuf::from(d)); }
+    }
+    std::env::join_paths(dirs).unwrap_or_default()
 }
 
 /// Comprueba si una ruta corresponde a un archivo ejecutable.
@@ -427,6 +451,17 @@ pub fn diagnosticar_proveedores(env: Option<&HashMap<String, String>>) -> Diagno
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn path_para_cli_agrega_la_carpeta_del_binario_y_las_habituales_al_path_minimo() {
+        let path = super::path_para_cli(Some(std::path::Path::new("/opt/agentes/bin/codex")), Some(std::ffi::OsStr::new("/usr/bin:/bin:/usr/sbin:/sbin")));
+        let dirs: Vec<_> = std::env::split_paths(&path).collect();
+        assert_eq!(dirs[0], std::path::PathBuf::from("/opt/agentes/bin"));
+        assert!(dirs.contains(&std::path::PathBuf::from("/usr/sbin")));
+        #[cfg(unix)]
+        assert!(dirs.contains(&std::path::PathBuf::from("/usr/local/bin")));
+        assert_eq!(dirs.iter().filter(|d| d.as_path() == std::path::Path::new("/usr/bin")).count(), 1);
+    }
+
     use super::*;
 
     #[test]

@@ -3,7 +3,7 @@
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
   import { cuadrosOrbe } from './cuadrosOrbe';
   import { aspectoDe, prepararOrbe, reloj as relojAspecto } from './puntos';
-  import { estilosOrbe, type EstadoOrbe } from './orbeModelo';
+  import { estilosOrbe, fpsOrbe, type EstadoOrbe } from './orbeModelo';
 
   let { estado = 'reposo', tamano = 32, decorativo = false, fijo = false }: {
     estado?: EstadoOrbe; tamano?: number; decorativo?: boolean; fijo?: boolean;
@@ -14,6 +14,7 @@
 
   $effect(() => {
     const config = estilo;
+    const fps = fpsOrbe(estado);
     const aspecto = aspectoDe(config.forma, config.variante);
     const orbe = prepararOrbe(aspecto, tamano);
     const clave = `${aspecto}@${config.velocidad}`;
@@ -46,7 +47,7 @@
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
       }
-    });
+    }, fps);
     const reloj = lienzoVisible(canvas, ahora => cuadros.cuadro(ahora, fijoActual || movimientoReducido()), true);
     const preferencia = matchMedia('(prefers-reduced-motion: reduce)');
     const observador = new MutationObserver(colores);

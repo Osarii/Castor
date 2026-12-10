@@ -18,6 +18,7 @@ export const abrir = (solicitud: SolicitudTerminal, alSalida: (salida: SalidaTer
     repo: solicitud.repo ?? null,
     proveedor: solicitud.proveedor ?? null,
     cuenta: solicitud.cuenta ?? null,
+    iniciarSesion: solicitud.iniciarSesion === true,
     canal,
   });
 };

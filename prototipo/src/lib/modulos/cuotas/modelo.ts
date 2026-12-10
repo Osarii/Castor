@@ -1,4 +1,4 @@
-import { tokensLocales, type UsoLocal } from './usoLocalModelo';
+import { costoApiAproximado, tokensLocales, type UsoLocal } from './usoLocalModelo';
 
 export type Ventana = {
   usedPercent?: number | null;
@@ -50,7 +50,7 @@ export function ventanas(lectura?: Lectura | null, ahora = Date.now()) {
     const dato = datos.find(d => d?.windowDurationMins === minutos);
     const vista = presentarVentana(dato, ahora);
     const tokens = tokensLocales(lectura?.usoLocal, minutos);
-    return { nombre, ...vista, tokensLocales: tokens,
+    return { nombre, ...vista, tokensLocales: tokens, costoApi: costoApiAproximado(lectura?.usoLocal, minutos, ahora),
       motivo: tokens !== null ? 'Uso local' : !lectura ? 'Sin consultar' : lectura.motivo ? 'Cuota no disponible' : !dato ? 'Ventana no informada' : 'Porcentaje no válido' };
   });
 }

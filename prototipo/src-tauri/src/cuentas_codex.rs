@@ -13,6 +13,8 @@ pub struct EstadoCuenta {
     sesion_iniciada: bool,
     estado_sesion: &'static str,
     detalle: String,
+    /// Correo de la cuenta conectada, si el CLI lo guarda en un archivo legible.
+    correo: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -23,6 +25,7 @@ pub struct CuentaAgente {
     sesion_iniciada: bool,
     estado_sesion: &'static str,
     detalle: String,
+    correo: Option<String>,
     predeterminada: bool,
     elegida: bool,
 }
@@ -93,10 +96,12 @@ fn estado_agente_con_bin(
         ),
         _ => (false, format!("No se pudo comprobar la sesión de {nombre}")),
     };
+    let correo = sesion_iniciada.then(|| crate::cuentas_correo::correo(proveedor, ruta, predeterminada)).flatten();
     EstadoCuenta {
         sesion_iniciada,
         estado_sesion: categoria,
         detalle,
+        correo,
     }
 }
 
@@ -124,6 +129,7 @@ fn cuenta_agente(
         sesion_iniciada: estado.sesion_iniciada,
         estado_sesion: estado.estado_sesion,
         detalle: estado.detalle,
+        correo: estado.correo,
     })
 }
 
@@ -164,6 +170,7 @@ pub async fn cuentas_agente_listar(
                             sesion_iniciada: estado.sesion_iniciada,
                             estado_sesion: estado.estado_sesion,
                             detalle: estado.detalle,
+                            correo: estado.correo,
                         }
                     })
                 })
@@ -209,10 +216,21 @@ pub async fn cuentas_agente_estado(
     if proveedor == Proveedor::Agy {
         let data = crate::rutas_datos::directorio_datos(&app)?;
         return tauri::async_runtime::spawn_blocking(move || {
+            // `agy usage` con el HOME del perfil confirma la sesión de ese perfil
+            // sin abrir el aislamiento ni el llavero.
+            if let Some(bin) = proveedores::resolver_binario("agy", None) {
+                match crate::cuotas::gravity::consultar(&bin, &ruta, std::time::Duration::from_secs(20)) {
+                    Ok(_) => return EstadoCuenta { sesion_iniciada: true, estado_sesion: proveedores::SESION_ACTIVA, detalle: "Sesión iniciada".into(), correo: None },
+                    Err(motivo) if motivo == crate::cuotas::gravity::SIN_SESION => {
+                        return EstadoCuenta { sesion_iniciada: false, estado_sesion: proveedores::SIN_SESION, detalle: motivo, correo: None };
+                    }
+                    Err(_) => {}
+                }
+            }
             let mut env = fiber_rs::despacho_real::entorno_base(&data, false);
             fiber_rs::despacho_real::aplicar_cuentas(&mut env, [None, None, Some(&id)]);
             let (estado_sesion, detalle) = fiber_rs::agents::agy::comprobar_sesion(&env);
-            EstadoCuenta { sesion_iniciada: estado_sesion == proveedores::SESION_ACTIVA, estado_sesion, detalle }
+            EstadoCuenta { sesion_iniciada: estado_sesion == proveedores::SESION_ACTIVA, estado_sesion, detalle, correo: None }
         }).await.map_err(|_| "Fallo interno al comprobar la cuenta de Antigravity".into());
     }
     tauri::async_runtime::spawn_blocking(move || Ok(estado_agente(proveedor, &ruta, id == PREDETERMINADA)))
@@ -272,6 +290,40 @@ pub async fn cuentas_agente_iniciar_sesion(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Guarda el token de `claude setup-token` en la carpeta de un perfil propio de Claude.
+#[tauri::command]
+pub async fn cuentas_agente_guardar_token(
+    app: tauri::AppHandle,
+    proveedor: String,
+    id: String,
+    token: String,
+) -> Result<EstadoCuenta, String> {
+    let tipo = proveedor.parse::<Proveedor>()?;
+    if tipo != Proveedor::Claude {
+        return Err("Solo las cuentas de Claude usan un token guardado.".into());
+    }
+    if id == PREDETERMINADA {
+        return Err("La cuenta predeterminada de Claude usa su inicio de sesión habitual.".into());
+    }
+    let ruta = almacen_agente(&app, tipo)?.ruta(&id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        guardar_token_en(&ruta, &token)?;
+        Ok(estado_agente(tipo, &ruta, false))
+    })
+    .await
+    .map_err(|_| "Fallo interno al guardar el token".to_string())?
+}
+
+#[cfg(unix)]
+fn guardar_token_en(ruta: &Path, token: &str) -> Result<(), String> {
+    fiber_rs::agents::guardar_token_claude(ruta, token)
+}
+
+#[cfg(not(unix))]
+fn guardar_token_en(_ruta: &Path, _token: &str) -> Result<(), String> {
+    Err("Guardar el token de Claude solo está disponible en macOS y Linux.".into())
 }
 
 #[tauri::command]

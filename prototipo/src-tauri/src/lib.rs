@@ -24,6 +24,7 @@ mod coordinador_alcance;
 mod asistente_acciones;
 mod asistente_proceso;
 mod cuentas_codex;
+mod cuentas_correo;
 mod api_keys;
 mod planificador_api;
 mod consumo;
@@ -228,6 +229,7 @@ pub fn run() {
             cuentas_codex::cuentas_agente_elegir,
             cuentas_codex::cuentas_agente_eliminar,
             cuentas_codex::cuentas_agente_iniciar_sesion,
+            cuentas_codex::cuentas_agente_guardar_token,
             cuentas_codex::gemini_iniciar_sesion,
             consumo::listar_consumo,
             cuotas::cuotas_cuentas,

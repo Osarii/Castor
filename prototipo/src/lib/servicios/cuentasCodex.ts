@@ -6,6 +6,8 @@ export interface EstadoCuentaCodex {
   sesion_iniciada: boolean;
   estado_sesion?: 'sesion_activa' | 'sin_sesion' | 'no_comprobable' | 'no_instalado' | 'error_de_ejecucion';
   detalle: string;
+  /** Correo de la cuenta conectada, cuando el CLI lo guarda en un archivo legible. */
+  correo?: string | null;
 }
 
 export interface CuentaCodex extends EstadoCuentaCodex {
@@ -36,6 +38,12 @@ export function crearServicioCuentasAgente(proveedor: ProveedorCuenta, invocar: 
     estado: (id: string) => llamar<EstadoCuentaCodex>('cuentas_agente_estado', id),
     eliminar: (id: string) => llamar<void>('cuentas_agente_eliminar', id),
     elegir: (id: string) => llamar<void>('cuentas_agente_elegir', id),
+    guardarToken(id: string, token: string): Promise<EstadoCuentaCodex> {
+      if (!idCuentaCodexValido(id)) return Promise.reject(new Error('Cuenta inválida.'));
+      const limpio = token.replace(/\s+/g, '');
+      if (!limpio) return Promise.reject(new Error('Pega el token que mostró la terminal.'));
+      return invocar<EstadoCuentaCodex>('cuentas_agente_guardar_token', { proveedor, id, token: limpio });
+    },
   };
 }
 

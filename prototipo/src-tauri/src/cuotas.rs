@@ -1,5 +1,7 @@
 mod codex;
 mod claude;
+pub(crate) mod gravity;
+mod historial_codex;
 pub(crate) use codex::LimitesCodex;
 use crate::cuentas_codex::almacen_agente;
 use fiber_rs::{cuentas_agente::{validar_id, Proveedor, PREDETERMINADA}, objetivo_proveedores::resolver_binario};
@@ -7,6 +9,13 @@ use serde::Serialize;
 use std::{collections::HashMap, sync::{Arc, Mutex}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 const INTERVALO: Duration = Duration::from_secs(300);
+/// Una lectura fallida (sin sesión, CLI lento) se reintenta pronto: al iniciar sesión
+/// la cuota debe aparecer sin esperar cinco minutos.
+const INTERVALO_FALLO: Duration = Duration::from_secs(30);
+
+fn vigencia(lectura: &Lectura) -> Duration {
+    if lectura.datos.is_none() && lectura.uso_local.is_none() && lectura.motivo.is_some() { INTERVALO_FALLO } else { INTERVALO }
+}
 type Entrada = Arc<Mutex<Option<(Instant, Lectura)>>>;
 type Cache = HashMap<String, Entrada>;
 static CACHE: std::sync::LazyLock<Mutex<Cache>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -41,28 +50,21 @@ pub async fn cuotas_cuentas(app: tauri::AppHandle) -> Result<Vec<Cuenta>, String
     }).await.map_err(|_| "No se pudieron listar las cuentas")?
 }
 
-fn motivo_sin_cuenta(proveedor: &str) -> Option<&'static str> {
-    match proveedor {
-        "agy" => Some("agy usage muestra la cuota de la sesión de Gravity, pero no permite verificar que corresponde a este perfil local. Quimera aún no dispone de un historial local de tokens atribuible a este perfil."),
-        _ => None,
-    }
-}
-
 fn lectura_sin_dato(proveedor: &str, cuenta: &str) -> Lectura {
-    Lectura { proveedor: proveedor.into(), cuenta: cuenta.into(), recibido_en: None, datos: None, uso_local: None, motivo: motivo_sin_cuenta(proveedor).map(str::to_owned) }
+    Lectura { proveedor: proveedor.into(), cuenta: cuenta.into(), recibido_en: None, datos: None, uso_local: None, motivo: None }
 }
 
 fn con_cache(cache: &Mutex<Cache>, clave: String, ahora: Instant, consultar: impl FnOnce() -> Lectura) -> Result<Lectura, String> {
     let entrada = {
         let mut cache = cache.lock().map_err(|_| "Consulta de cuota bloqueada")?;
         cache.retain(|_, entrada| Arc::strong_count(entrada) > 1 || entrada.try_lock().map_or(true, |dato|
-            dato.as_ref().is_some_and(|(fecha, _)| ahora.saturating_duration_since(*fecha) < INTERVALO)));
+            dato.as_ref().is_some_and(|(fecha, lectura)| ahora.saturating_duration_since(*fecha) < vigencia(lectura))));
         cache.entry(clave).or_default().clone()
     };
     // Cada perfil serializa sus consultas; ningún proceso retiene el bloqueo global.
     let mut dato = entrada.lock().map_err(|_| "Consulta de cuota bloqueada")?;
     if let Some((fecha, lectura)) = dato.as_ref() {
-        if ahora.saturating_duration_since(*fecha) < INTERVALO { return Ok(lectura.clone()) }
+        if ahora.saturating_duration_since(*fecha) < vigencia(lectura) { return Ok(lectura.clone()) }
     }
     let lectura = consultar();
     *dato = Some((ahora, lectura.clone()));
@@ -82,7 +84,6 @@ pub async fn cuota_cuenta(app: tauri::AppHandle, proveedor: String, cuenta: Stri
         let almacen = almacen_agente(&app, tipo)?;
         let ruta = almacen.ruta(&cuenta)?;
         let inicial = lectura_sin_dato(&proveedor, &cuenta);
-        if inicial.motivo.is_some() { return Ok(inicial) }
         let clave = format!("{proveedor}:{}", ruta.display());
         con_cache(&CACHE, clave, Instant::now(), || {
             let recibido_en = || SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64);
@@ -93,14 +94,25 @@ pub async fn cuota_cuenta(app: tauri::AppHandle, proveedor: String, cuenta: Stri
                     Err(motivo) => Lectura { motivo: Some(motivo), ..inicial },
                 };
             }
+            if tipo == Proveedor::Agy {
+                let resultado = resolver_binario("agy", None).ok_or_else(|| "Gravity no está instalado".to_string())
+                    .and_then(|bin| gravity::consultar(&bin, &ruta, Duration::from_secs(20)));
+                return match resultado {
+                    Ok(datos) => Lectura { datos: Some(datos), recibido_en: recibido_en(), ..inicial },
+                    Err(motivo) => Lectura { motivo: Some(motivo), ..inicial },
+                };
+            }
             let resultado = (|| {
                 let bin = resolver_binario("codex", None).ok_or("Codex no está instalado")?;
                 let comando = codex::comando_cuenta(&bin, &ruta);
                 codex::consultar(comando, Duration::from_secs(20))
             })();
+            // El historial local alimenta el costo aproximado por API aunque falle el límite.
+            let ahora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+            let uso_local = historial_codex::consultar(&ruta, ahora).ok();
             match resultado {
-                Ok(datos) => Lectura { datos: Some(datos), recibido_en: recibido_en(), ..inicial },
-                Err(motivo) => Lectura { motivo: Some(motivo), ..inicial },
+                Ok(datos) => Lectura { datos: Some(datos), recibido_en: recibido_en(), uso_local, ..inicial },
+                Err(motivo) => Lectura { motivo: Some(motivo), recibido_en: uso_local.as_ref().and_then(|_| recibido_en()), uso_local, ..inicial },
             }
         })
     }).await.map_err(|_| "No se pudo consultar la cuota")?
@@ -144,6 +156,12 @@ mod tests {
         let nuevo = con_cache(&cache, "uno".into(), ahora + INTERVALO + Duration::from_secs(1), || lectura_sin_dato("codex", "uno"));
         assert!(nuevo.unwrap().motivo.is_none());
         assert!("otro".parse::<Proveedor>().is_err());
+        // Un fallo caduca a los 30 s; una lectura con datos dura cinco minutos.
+        let mut fallo = lectura_sin_dato("codex", "tres");
+        fallo.motivo = Some("Sin sesión".into());
+        con_cache(&cache, "tres".into(), ahora, || fallo.clone()).unwrap();
+        let tras_fallo = con_cache(&cache, "tres".into(), ahora + INTERVALO_FALLO + Duration::from_secs(1), || lectura_sin_dato("codex", "tres"));
+        assert!(tras_fallo.unwrap().motivo.is_none());
         assert!(validar_id("../otra").is_err());
     }
 }

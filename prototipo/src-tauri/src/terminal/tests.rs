@@ -138,3 +138,11 @@ fn emisor_empuja_salida_en_lotes_y_notifica_fin_sin_sondeo() {
     assert!(texto.matches('x').count() >= 25000);
     drop(sesion);
 }
+
+#[test]
+fn orden_de_inicio_de_sesion_por_proveedor_y_cuenta() {
+    assert_eq!(super::orden_inicio_sesion("codex", false), "\"$QUIMERA_CLI\" login\n");
+    assert_eq!(super::orden_inicio_sesion("codex", true), "\"$QUIMERA_CLI\" login\n");
+    assert_eq!(super::orden_inicio_sesion("claude", true), "\"$QUIMERA_CLI\" auth login\n");
+    assert_eq!(super::orden_inicio_sesion("claude", false), "\"$QUIMERA_CLI\" setup-token\n");
+}

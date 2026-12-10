@@ -19,6 +19,18 @@ pub struct LimitesCodex {
     secondary: Option<Ventana>,
 }
 
+impl Ventana {
+    pub(super) fn nueva(usado: f64, minutos: u64, reinicio: Option<u64>) -> Self {
+        Self { used_percent: Some(usado).filter(|n| n.is_finite() && (0.0..=100.0).contains(n)), window_duration_mins: Some(minutos), resets_at: reinicio.filter(|n| *n > 0) }
+    }
+}
+
+impl LimitesCodex {
+    pub(super) fn con_ventanas(primary: Option<Ventana>, secondary: Option<Ventana>) -> Self {
+        Self { plan_type: None, primary, secondary }
+    }
+}
+
 fn ventana(v: Option<&Value>) -> Option<Ventana> {
     let v = v?;
     Some(Ventana {
@@ -78,6 +90,7 @@ pub(crate) fn consultar(mut comando: Command, limite: Duration) -> Result<Limite
 pub(crate) fn comando_cuenta(bin: &Path, ruta: &Path) -> Command {
     let mut comando = Command::new(bin);
     comando.arg("app-server").env("CODEX_HOME", ruta)
+        .env("PATH", fiber_rs::objetivo_proveedores::path_para_cli(Some(bin), std::env::var_os("PATH").as_deref()))
         .env_remove("OPENAI_API_KEY").env_remove("CODEX_API_KEY")
         .current_dir(std::env::temp_dir());
     comando

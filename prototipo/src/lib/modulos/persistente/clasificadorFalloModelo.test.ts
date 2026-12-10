@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { causaNoCompletada, clasificarFallo } from './clasificadorFalloModelo';
+import { causaNoCompletada, clasificarFallo, redactarMotivoNominal } from './clasificadorFalloModelo';
 import { presentarFase } from './presentacionFaseModelo';
 import { agruparTrazaHumana } from './trazaHumanaModelo';
 import { decisionTarea } from '../proyecto/tareaInterior';
@@ -124,4 +124,25 @@ test('la tarjeta de fase fallida y el aviso de Chat/Portada muestran «No se com
   expect(decision?.porQue).toContain('vite');
 
   expect(causaNoCompletada({ ...fase, estado: 'verificada' })).toBeUndefined();
+});
+
+test('los motivos nominales del motor se redactan como oración después de «No se completó porque …»', () => {
+  const casos: Array<[string, TareaObjetivo['estado'], string]> = [
+    ['Misión cancelada por el operador', 'esperando_aprobacion', 'No se completó porque el operador canceló la misión.'],
+    ['Fase cancelada por el operador', 'fallida', 'No se completó porque el operador canceló la fase.'],
+    ['FAILED: RUN_CANCELLED: corrida cancelada por el operador', 'fallida', 'No se completó porque el operador canceló la corrida.'],
+    ['Pregunta y tarea canceladas por el operador', 'bloqueada', 'No se completó porque el operador canceló la pregunta y la tarea.'],
+    ['Tarea descartada por el operador. Se conserva su historial y evidencia previa.', 'fallida', 'No se completó porque el operador descartó la tarea.'],
+    ['Corrida interrumpida por reinicio de la app', 'esperando_aprobacion', 'No se completó porque la corrida se interrumpió al reiniciarse la app.'],
+    ['SILENCIO: Reinicio solicitado por el operador; x', 'esperando_aprobacion', 'No se completó porque el operador pidió reiniciar la corrida.'],
+    ['Agotadas todas las variantes autorizadas para la tarea', 'bloqueada', 'No se completó porque se agotaron todas las variantes autorizadas para la tarea.'],
+    ['Límite de fases por corrida alcanzado', 'bloqueada', 'No se completó porque se alcanzó el límite de fases por corrida.'],
+    ['BLOQUEO: confirme una base Git que incluya las dependencias', 'bloqueada', 'No se completó porque falta confirmar una base Git que incluya las dependencias.'],
+    ['FAILED: IMPLEMENTER_NONZERO_EXIT: Implementador codex salió con 1', 'fallida', 'No se completó porque Codex terminó con código de salida 1.'],
+    ['BLOCKED: AUDIT_DIFF_TRUNCADO: 245116 caracteres en 51 archivos', 'bloqueada', 'No se completó porque los cambios de 51 archivos superan el tamaño que la revisión puede leer.'],
+  ];
+  for (const [motivo, estado, esperado] of casos) {
+    expect(causaNoCompletada({ ...faseBase, estado, motivo })).toBe(esperado);
+  }
+  expect(redactarMotivoNominal('FAILED: TESTS_REQUIRED_FOR_PASS')).toBeUndefined();
 });

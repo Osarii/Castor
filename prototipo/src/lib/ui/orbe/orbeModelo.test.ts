@@ -20,3 +20,19 @@ test('solo usa actividad observada durante una consulta', () => {
   expect(estadoOrbe({ ...turno, ultimaActividad: 'resultado' })).toBe('resultado');
   expect(estadoOrbe({ ...turno, ultimaActividad: 'texto' })).toBe('escribiendo');
 });
+
+test('en reposo el orbe sigue girando, a la mitad de cuadros por segundo', async () => {
+  const { fpsOrbe, FPS_ORBE } = await import('./orbeModelo');
+  const { cuadrosOrbe } = await import('./cuadrosOrbe');
+  expect(estilosOrbe.reposo.limite).toBe(Infinity);
+  expect(fpsOrbe('reposo')).toBe(FPS_ORBE / 2);
+  expect(fpsOrbe('pensando')).toBe(FPS_ORBE);
+  let pintados = 0;
+  const cuadros = cuadrosOrbe(estilosOrbe.reposo.limite, () => { pintados++; }, fpsOrbe('reposo'));
+  // Diez segundos simulados a 60 Hz: sigue animando y pinta ~12 cuadros por segundo.
+  let animando = true;
+  for (let ms = 0; ms <= 10_000; ms += 1000 / 60) animando = cuadros.cuadro(ms, false);
+  expect(animando).toBe(true);
+  expect(pintados).toBeGreaterThan(100);
+  expect(pintados).toBeLessThan(130);
+});

@@ -164,7 +164,7 @@
               </Tarjeta>
               <ComoFunciona><p>El límite global se combina con el máximo de cada objetivo. Las cuentas se configuran por proveedor.</p></ComoFunciona>
               {#if !ventana}<Tarjeta><CuentasCodex /></Tarjeta>
-              <Tarjeta><CuentasCodex servicio={cuentasClaude} proveedor="claude" titulo="Cuentas de Claude" limitacion={macOS ? 'Para ejecutar Claude de forma aislada, crea un token con claude setup-token y guárdalo en la carpeta de tu cuenta con scripts/guardar-token-claude.sh. El llavero está bloqueado.' : undefined} /></Tarjeta>
+              <Tarjeta><CuentasCodex servicio={cuentasClaude} proveedor="claude" titulo="Cuentas de Claude"  /></Tarjeta>
               <Tarjeta><CuentasCodex servicio={cuentasAgy} proveedor="agy" titulo="Cuentas de Gravity" limitacion="Las cuentas pueden compartir la misma sesión." /></Tarjeta>{/if}
             {:else if activa.id === 'avisos'}
               <Tarjeta>

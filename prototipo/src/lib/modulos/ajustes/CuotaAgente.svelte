@@ -1,6 +1,7 @@
 <script lang="ts">
   import { abreviarTokens } from '$lib/servicios/consumo';
   import { ventanas, type Lectura } from '../cuotas/modelo';
+  import { formatoUsd } from '../cuotas/usoLocalModelo';
   import { textoReinicio } from '$lib/shell/armazonModelo';
   import { arcoCuota } from '$lib/ui/movimiento';
   import { cuentaRegresivaCuota, giroCuota } from './registroAgentesModelo';
@@ -31,7 +32,7 @@
 {/each}
 {#if !compacta || !visibles.length}
   {#each lecturas.filter(v => v.tokensLocales != null).slice(0, compacta ? 1 : undefined) as v (v.nombre)}
-    <div class="ventana">{abreviarTokens(v.tokensLocales!)} tokens locales · {v.nombre === 'Sesión' ? 'últimas 5 h' : 'últimos 7 días'}</div>
+    <div class="ventana">{v.costoApi ? `≈ ${formatoUsd(v.costoApi.usd)} si fuera por API` : `${abreviarTokens(v.tokensLocales!)} tokens locales`} · {v.nombre === 'Sesión' ? 'últimas 5 h' : 'últimos 7 días'}</div>
   {/each}
 {/if}
 {#if cuota && !validas.length && !lecturas.some(v => v.tokensLocales != null)}

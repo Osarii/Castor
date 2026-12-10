@@ -17,9 +17,10 @@ pub fn preparar(cmd: &mut CommandBuilder, heredado: impl Iterator<Item = (OsStri
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default();
         if proveedor != "claude" || ruta != Path::new(&home).join(".claude") { cmd.env(clave, ruta); }
         cmd.env("QUIMERA_CLI", bin);
-        let mut paths = vec![bin.parent().ok_or("Ruta de CLI inválida")?.to_path_buf()];
-        paths.extend(std::env::split_paths(cmd.get_env("PATH").unwrap_or_default()));
-        cmd.env("PATH", std::env::join_paths(paths).map_err(|_| "PATH inválido")?);
+        bin.parent().ok_or("Ruta de CLI inválida")?;
+        // Incluye la carpeta de `node` aunque Quimera se haya abierto desde el Finder.
+        let path = fiber_rs::objetivo_proveedores::path_para_cli(Some(bin), cmd.get_env("PATH"));
+        cmd.env("PATH", path);
     }
     Ok(())
 }

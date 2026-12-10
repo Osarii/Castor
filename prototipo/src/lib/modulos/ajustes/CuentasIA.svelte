@@ -55,8 +55,7 @@
   <div class="sesiones">
     <h2>Sesiones de agentes</h2>
     <section aria-label="Codex"><CuentasCodex /></section>
-    <section aria-label="Claude Code"><CuentasCodex servicio={claude} proveedor="claude" titulo="Claude Code"
-      limitacion={mac ? 'Para ejecutar Claude con un perfil aislado, usa el token de configuración de ese perfil.' : undefined} /></section>
+    <section aria-label="Claude Code"><CuentasCodex servicio={claude} proveedor="claude" titulo="Claude Code" /></section>
     <section aria-label="Antigravity">
       <CuentasCodex servicio={antigravity} proveedor="agy" titulo="Antigravity"
         limitacion="Los perfiles pueden compartir la sesión del CLI." />

@@ -283,6 +283,53 @@ export function clasificarFallo(entrada: EntradaFallo): ClasificacionFallo {
 
 const PROPIOS = /^(?:Codex|Claude|Gemini|Antigravity|Git|Vite|Playwright|macOS|HTTP|API|SQL|`)/;
 
+const ARTICULO: Record<string, string> = {
+  misión: 'la misión', objetivo: 'el objetivo', fase: 'la fase', corrida: 'la corrida',
+  pregunta: 'la pregunta', tarea: 'la tarea',
+};
+
+/**
+ * Motivos que el motor escribe como frase nominal («Misión cancelada por el operador»)
+ * y que no se leen bien detrás de «No se completó porque …». Devuelve la oración ya
+ * redactada para ir después de «porque», o undefined si el motivo no es de este tipo.
+ */
+export function redactarMotivoNominal(motivo?: string | null): string | undefined {
+  const texto = limpiarTexto(motivo)
+    .replace(/^(?:FAILED|BLOCKED|BLOQUEO|RUN_CANCELLED|SILENCIO)\s*:\s*/i, '')
+    .replace(/^RUN_CANCELLED\s*:\s*/i, '')
+    .trim();
+  if (!texto) return undefined;
+  const sujeto = (palabra: string) => ARTICULO[palabra.toLowerCase()];
+
+  let m = texto.match(/^(Pregunta) y (tarea) canceladas por el operador\b/i);
+  if (m) return 'el operador canceló la pregunta y la tarea';
+  m = texto.match(/^(Misión|Objetivo|Fase|Corrida|Pregunta|Tarea) (?:cancelad[oa]|detenid[oa]) por el operador\b/i);
+  if (m) return `el operador canceló ${sujeto(m[1])}`;
+  m = texto.match(/^(Misión|Objetivo|Fase|Corrida|Pregunta|Tarea) descartad[oa] por el operador\b/i);
+  if (m) return `el operador descartó ${sujeto(m[1])}`;
+  if (/^Corrida interrumpida por reinicio de la app\b/i.test(texto)) return 'la corrida se interrumpió al reiniciarse la app';
+  m = texto.match(/^(Misión|Objetivo|Fase|Corrida|Tarea) interrumpid[oa]\b/i);
+  if (m) return `se interrumpió ${sujeto(m[1])}`;
+  if (/^Reinicio solicitado por el operador\b/i.test(texto)) return 'el operador pidió reiniciar la corrida';
+  if (/^El worktree de la fase se perdió/i.test(texto)) return 'se perdió la copia de trabajo de la fase; hay que revisarla y volver a ejecutarla';
+  if (/^Agotadas todas las variantes autorizadas para la tarea\b/i.test(texto)) return 'se agotaron todas las variantes autorizadas para la tarea';
+  if (/^Límite de fases por corrida alcanzado\b/i.test(texto)) return 'se alcanzó el límite de fases por corrida';
+  if (/^confirme una base Git que incluya las dependencias\b/i.test(texto)) return 'falta confirmar una base Git que incluya las dependencias';
+  if (/^integre la rama de la dependencia\b/i.test(texto)) return 'falta integrar la rama de la dependencia antes de ejecutar esta fase';
+  m = texto.match(/^IMPLEMENTER_NONZERO_EXIT\s*:\s*Implementador (\w+) salió con (\d+)/i);
+  if (m) return `${detectarProveedor(m[1])} terminó con código de salida ${m[2]}`;
+  m = texto.match(/^AUDIT_DIFF_TRUNCADO\b.*?([\d.,]+) archivos/i);
+  if (m) return `los cambios de ${m[1]} archivos superan el tamaño que la revisión puede leer`;
+  return undefined;
+}
+
+function minusculaInicial(causa: string): string {
+  if (PROPIOS.test(causa)) return causa;
+  // Siglas o códigos técnicos (p. ej. «HTTP», «IMPLEMENTER_…») se dejan como vienen.
+  if (/^[A-ZÁÉÍÓÚÑ]{2}/.test(causa)) return causa;
+  return causa.charAt(0).toLowerCase() + causa.slice(1);
+}
+
 /**
  * Devuelve «No se completó porque …» para una fase fallida, bloqueada o detenida.
  */
@@ -293,6 +340,9 @@ export function causaNoCompletada(fase: TareaObjetivo, evidencia?: EvidenciaFase
       || evidencia?.status === 'FAILED'
     ));
   if (!esFallo) return undefined;
+
+  const redactado = redactarMotivoNominal(fase.motivo);
+  if (redactado) return `No se completó porque ${redactado}.`;
 
   const clasificacion = clasificarFallo({
     motivo: fase.motivo,
@@ -305,6 +355,6 @@ export function causaNoCompletada(fase: TareaObjetivo, evidencia?: EvidenciaFase
   const causa = clasificacion.causa.trim();
   if (!causa) return undefined;
   if (/^no se complet[oó] porque /i.test(causa)) return causa;
-  const cuerpo = PROPIOS.test(causa) ? causa : causa.charAt(0).toLowerCase() + causa.slice(1);
+  const cuerpo = minusculaInicial(causa);
   return `No se completó porque ${cuerpo}`;
 }
