@@ -26,6 +26,7 @@
     alOcupar,
     alTerminar,
     entrada,
+    herramientas,
     accion,
   }: {
     texto?: string;
@@ -36,6 +37,7 @@
     alOcupar?: (activo: boolean) => void;
     alTerminar?: () => void;
     entrada: Snippet<[boolean]>;
+    herramientas?: Snippet;
     accion?: Snippet;
   } = $props();
 
@@ -280,7 +282,7 @@
     </div>
   {/if}
 
-  <div class="cuerpo-caja">
+  <div class="cuerpo-caja" class:con-herramientas={!!herramientas}>
     <div class="zona-texto" class:con-margen={enDictado}>
       {@render entrada(enDictado)}
       {#if enDictado}
@@ -300,36 +302,43 @@
       {/if}
     </div>
 
-    <div class="controles-caja">
-      {#if visible}
-        <button
-          type="button"
-          class="control-vista icono-vista mic"
-          class:grande={enDictado}
-          class:grabando={fase === 'escuchando'}
-          bind:this={botonMic}
-          aria-label={etiqueta}
-          title={etiqueta}
-          aria-pressed={fase === 'escuchando'}
-          disabled={fase !== 'escuchando' && (deshabilitado || ['abriendo', 'descargando', 'transcribiendo', 'listo'].includes(fase))}
-          onclick={iniciar}
-        >
-          {#key iconoClave}
-            <span class="icono-mic" use:aparecer={{ vars: { opacidad: 0, escala: 0.8 }, dur: 0.14 }}>
-              {#if fase === 'escuchando'}
-                <span class="cuadro"></span>
-              {:else if enDictado}
-                <span class="puntos" aria-hidden="true"><span></span><span></span><span></span></span>
-              {:else}
-                <Icono nombre="mic" tamano={17} />
-              {/if}
-            </span>
-          {/key}
-        </button>
+    <div class="pie-caja" class:solo-controles={!herramientas}>
+      {#if herramientas && !enDictado}
+        <div class="herramientas-caja">
+          {@render herramientas()}
+        </div>
       {/if}
-      {#if !enDictado}
-        {@render accion?.()}
-      {/if}
+      <div class="controles-caja">
+        {#if visible}
+          <button
+            type="button"
+            class="control-vista icono-vista mic"
+            class:grande={enDictado}
+            class:grabando={fase === 'escuchando'}
+            bind:this={botonMic}
+            aria-label={etiqueta}
+            title={etiqueta}
+            aria-pressed={fase === 'escuchando'}
+            disabled={fase !== 'escuchando' && (deshabilitado || ['abriendo', 'descargando', 'transcribiendo', 'listo'].includes(fase))}
+            onclick={iniciar}
+          >
+            {#key iconoClave}
+              <span class="icono-mic" use:aparecer={{ vars: { opacidad: 0, escala: 0.8 }, dur: 0.14 }}>
+                {#if fase === 'escuchando'}
+                  <span class="cuadro"></span>
+                {:else if enDictado}
+                  <span class="puntos" aria-hidden="true"><span></span><span></span><span></span></span>
+                {:else}
+                  <Icono nombre="mic" tamano={17} />
+                {/if}
+              </span>
+            {/key}
+          </button>
+        {/if}
+        {#if !enDictado}
+          {@render accion?.()}
+        {/if}
+      </div>
     </div>
   </div>
 </div>
@@ -354,7 +363,9 @@
   .punto { display:block; width:5px; height:5px; border-radius:50%; background:var(--txt); }
 
   .cuerpo-caja { position:relative; z-index:1; display:flex; align-items:flex-end; gap:6px; padding:5px 6px; width:100%; }
+  .cuerpo-caja.con-herramientas { flex-direction:column; align-items:stretch; gap:4px; padding:6px 8px; }
   .caja-dictado.dictando .cuerpo-caja { flex:1; align-items:flex-start; padding:10px 12px; }
+  .caja-dictado.dictando .cuerpo-caja.con-herramientas { flex-direction:row; }
 
   .zona-texto { display:grid; flex:1; min-width:0; }
   .zona-texto > :global(*) { grid-area:1 / 1; }
@@ -365,7 +376,12 @@
   .escuchando { color:var(--txt2); }
   .palabra { display:inline-block; opacity:0; }
 
-  .controles-caja { display:flex; align-items:flex-end; gap:6px; flex:none; }
+  .pie-caja { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-width:0; }
+  .pie-caja.solo-controles { display:contents; }
+  .caja-dictado.dictando .pie-caja { width:auto; }
+  .herramientas-caja { display:flex; align-items:center; gap:4px; min-width:0; }
+  .controles-caja { display:flex; align-items:center; gap:6px; flex:none; margin-inline-start:auto; }
+  .pie-caja.solo-controles .controles-caja { align-items:flex-end; margin-inline-start:0; }
   .mic { border-radius:50%; }
   .icono-mic { display:grid; place-items:center; }
   .mic.grande { position:absolute; inset-inline-end:12px; inset-block-end:14px; z-index:2;

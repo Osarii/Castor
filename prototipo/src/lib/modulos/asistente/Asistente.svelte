@@ -5,7 +5,6 @@
   import { fechaRelativa, sugerenciasConversar } from './conversarPaginaModelo';
   import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { estadoOrbe } from '$lib/ui/orbe/orbeModelo';
-  import CajaDictado from '$lib/ui/voz/CajaDictado.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -16,7 +15,6 @@
   import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { relleno } from '$lib/ui/movimiento';
   import { entrarFilas, usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
@@ -24,6 +22,9 @@
   import { aplicarAcciones } from './orbe';
   import { herramientasAsistente } from '$lib/modulos/registro';
   import Hilo from './hilo/Hilo.svelte';
+  import CompositorConversar from './compositor/CompositorConversar.svelte';
+  import VacioConversar from './compositor/VacioConversar.svelte';
+  import { estadoAvisoSesion } from './compositor/compositorModelo';
 
   let { cerrar, alEstado = () => {}, mensajeInicial = '', historial = 'local', visible = true, solicitud = '', alRecibirSolicitud }: {
     cerrar?: () => void; alEstado?: (estado: Estado, texto: string, respuesta?: string) => void;
@@ -40,7 +41,7 @@
   let sugerenciaProyecto: { proyecto: string; texto: string } | undefined;
   let dictando = $state(false), vozOcupada = $state(false);
   let ahora = $state(Date.now());
-  let proveedorComprobado = $state(false);
+  let avisoFoco = $state(false);
   let detalle = $state<HTMLElement>();
   const inicioHistorial = performance.now();
   let esperaHistorial = $state(0);
@@ -81,7 +82,7 @@
     seleccion = id; nuevoId = '';
     if (coordinando) irSeccion('bot-quimera');
     mensaje = ''; sugerenciaProyecto = undefined; respuesta = null; accionesRecientes = []; aplicada = false; interrumpida = false; descartada = false; pasos = [];
-    resumen = ''; busqueda = ''; mostrarBusqueda = false; mostrarBorrador = false; borrador = null; error = '';
+    resumen = ''; busqueda = ''; mostrarBusqueda = false; mostrarBorrador = false; borrador = null; error = ''; avisoFoco = false;
   }
   async function elegirConversacion(id: string, evento: MouseEvent) {
     const recuperarFoco = coordinando && evento.detail === 0;
@@ -116,14 +117,17 @@
     });
   });
 
-  function borrarConversacion() {
-    if (!mensajes.length || ocupado || aplicando || vozOcupada || errorLectura || !window.confirm('¿Borrar esta conversación de este equipo?')) return;
+  function borrarConversacion(objetivo = seleccion) {
+    const existe = conversaciones.some(chat => chat.id === objetivo && chat.mensajes.length > 0);
+    if (!existe || ocupado || aplicando || vozOcupada || errorLectura || !window.confirm('¿Borrar esta conversación de este equipo?')) return;
     const antes = conversaciones;
-    conversaciones = conversaciones.filter(chat => chat.id !== seleccion);
+    conversaciones = conversaciones.filter(chat => chat.id !== objetivo);
     pendiente = true; guardarHistorial();
     if (errorGuardado) { conversaciones = antes; return; }
-    seleccionar(conversaciones[0]?.id ?? crypto.randomUUID());
-    void tick().then(() => campo?.focus());
+    if (objetivo === seleccion) {
+      seleccionar(conversaciones[0]?.id ?? crypto.randomUUID());
+      void tick().then(() => campo?.focus());
+    }
   }
   function sugerirBusqueda() {
     mostrarBusqueda = true;
@@ -176,6 +180,7 @@
     descartada,
     pasosCompletados: pasos.length,
   });
+  const avisoSesion = $derived(estadoAvisoSesion({ comprobando, ocupado, hayProveedor: !!proveedor, error, avisoFoco }));
   $effect(() => {
     const actual = estadoPanda, texto = etiquetaPanda, contenido = coordinando ? undefined : respuesta?.texto;
     untrack(() => alEstado(actual, texto, contenido));
@@ -192,9 +197,14 @@
     return { ps, ts, contexto };
   }
   async function comprobar() {
-    if (comprobando || ocupado || document.hidden || !document.hasFocus()) return;
+    if (comprobando || ocupado) return;
+    if (document.hidden || !document.hasFocus()) {
+      avisoFoco = true;
+      return;
+    }
+    avisoFoco = false;
     const consulta = crypto.randomUUID(); id = consulta;
-    comprobando = true; proveedorComprobado = false; error = '';
+    comprobando = true; error = '';
     try {
       const estado = await invoke<{ proveedores: unknown; version: string }>('asistente_proveedores', { id: consulta });
       const lista = proveedoresValidos(estado.proveedores);
@@ -204,11 +214,15 @@
       try { guardado = localStorage.getItem(clave); } catch {}
       proveedor = elegirProveedor(lista, guardado);
     } catch (e) { if (vigente && id === consulta) { proveedores = []; proveedor = ''; error = String(e); } }
-    finally { if (vigente && id === consulta) { comprobando = false; proveedorComprobado = true; id = ''; } }
+    finally { if (vigente && id === consulta) { comprobando = false; id = ''; } }
   }
   function recordar() {
     try { localStorage.setItem(clave, proveedor); }
     catch { error = 'La elección se usará en esta sesión; no se pudo guardar en este equipo.'; }
+  }
+  function elegirHerramienta(elegido: Proveedor) {
+    proveedor = elegido;
+    recordar();
   }
   function cancelar() {
     if (aplicando) { interrumpida = true; error = 'Acciones pendientes canceladas. Las ya aplicadas se conservan; envía otra consulta para continuar.'; }
@@ -220,7 +234,7 @@
   }
   async function enviarConsulta(texto: string, omitirAgregarUsuario = false) {
     if (ocupado || aplicando || comprobando || vozOcupada || !proveedor || !texto || texto.length > 1000 || document.hidden) return;
-    editando = false; error = ''; respuesta = null; accionesRecientes = []; aplicada = false; interrumpida = false; descartada = false;
+    editando = false; error = ''; avisoFoco = false; respuesta = null; accionesRecientes = []; aplicada = false; interrumpida = false; descartada = false;
     borrador = null; busqueda = ''; resumen = ''; mostrarBusqueda = false; mostrarBorrador = false; pasos = [];
     captura = capturar();
     mensaje = '';
@@ -319,7 +333,13 @@
           <button class="fila-escritorio ficha-chat" data-fila aria-current={chat.id === seleccion && !coordinando ? 'true' : undefined}
             disabled={ocupado || aplicando || vozOcupada}
             onclick={evento => elegirConversacion(chat.id, evento)}
-            oncontextmenu={e => void menuEntidad(e, { tipo: 'conversación', abrir: () => seleccionar(chat.id) })}>
+            oncontextmenu={e => void menuEntidad(e, {
+              tipo: 'conversación',
+              abrir: () => seleccionar(chat.id),
+              acciones: ocupado || aplicando || vozOcupada || errorLectura
+                ? []
+                : [{ id: 'borrar', text: 'Borrar conversación', action: () => borrarConversacion(chat.id) }],
+            })}>
             <span class="fila-principal">
               <span class="resumen-ficha"><strong title={tituloConversacion(chat)}>{tituloConversacion(chat)}</strong>
                 <time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time>
@@ -387,18 +407,7 @@
           {/snippet}
           {#snippet vacio()}
             {#if portada}
-              <div class="vacio-conversacion">
-                <Orbe estado={orbe} tamano={64} decorativo />
-                <h3>Consulta tus proyectos y tareas</h3>
-                <p>El historial se guarda en este equipo y el dictado se transcribe aquí. Al enviar el mensaje, el proveedor recibe el texto y los nombres y estados de los proyectos y tareas visibles.</p>
-                <nav aria-label="Acciones de conversación" use:navegarFilas>
-                  <button class="control-vista" data-fila data-buscar-vista onclick={sugerirBusqueda}>Buscar proyectos y tareas</button>
-                  {#if proyectos.lista.length}
-                    <button class="control-vista" data-fila onclick={() => { captura = capturar(); ejecutar({ tipo: 'resumir' }); }}>Resumir el trabajo visible</button>
-                    <button class="control-vista" data-fila onclick={sugerirBorrador}>Preparar una tarea</button>
-                  {/if}
-                </nav>
-              </div>
+              <VacioConversar {orbe} />
             {/if}
           {/snippet}
           {#snippet complemento()}
@@ -434,74 +443,37 @@
             {/if}
           {/snippet}
         </Hilo>
-        <footer>
-          <div class="ajustes-chat">
-            <select class="control-vista" aria-label="Herramienta de IA" bind:value={proveedor} onchange={recordar} disabled={ocupado || aplicando || comprobando || !proveedores.length}>
-              {#if !proveedores.length}<option value="">{comprobando ? 'Comprobando sesiones…' : 'Herramienta de IA sin dato'}</option>{/if}
-              {#each proveedores as p}<option value={p}>{p === 'claude' ? `Claude Code ${version}`.trim() : 'Codex'}</option>{/each}
-            </select>
-            {#if proveedor}<button class="control-vista" type="button" onclick={comprobar} disabled={comprobando || ocupado || aplicando}>Comprobar sesión</button>{/if}
-            {#if mensajes.length}<button class="control-vista" type="button" disabled={ocupado || aplicando || vozOcupada || !!errorLectura}
-              onclick={borrarConversacion}>Borrar conversación</button>{/if}
-          </div>
-          {#if comprobando && !ocupado}
-            <p class="estado-escritorio" role="status">Comprobando sesión de IA…</p>
-          {:else if !proveedor}
-            <div class="estado-proveedor">
-              <p class="estado-escritorio" role="status">
-                {proveedorComprobado ? 'No hay una sesión de IA disponible.' : 'Comprueba tu sesión de IA para enviar un mensaje.'}
-              </p>
-              <button class="control-vista" onclick={comprobar}>{proveedorComprobado ? 'Reintentar' : 'Comprobar sesión'}</button>
-            </div>
-          {/if}
-          <form class="compositor" aria-label="Enviar mensaje" onsubmit={consultar}>
-            <CajaDictado
-              texto={mensaje}
-              {visible}
-              deshabilitado={ocupado || aplicando}
-              alEscuchar={activo => { dictando = activo; }}
-              alOcupar={activo => { vozOcupada = activo; }}
-              alTexto={dictado => {
-                mensaje = [mensaje.trimEnd(), dictado].filter(Boolean).join(' ');
-              }}
-              alTerminar={() => campo?.focus()}
-            >
-              {#snippet entrada(oculto)}
-                <textarea bind:this={campo} bind:value={mensaje} class:oculto-dictado={oculto}
-                  tabindex={oculto ? -1 : undefined} aria-hidden={oculto || undefined}
-                  onfocus={() => editando = true} oninput={() => editando = true}
-                  onblur={() => editando = false} onkeydown={e => {
-                    if (e.key === 'Enter' && !e.isComposing && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
-                      e.preventDefault(); void consultar();
-                    }
-                  }} rows={portada ? 2 : 1} maxlength="1000" placeholder="Mensaje para Quimera" aria-label="Mensaje para Quimera" readonly={ocupado || aplicando || oculto}></textarea>
-              {/snippet}
-              {#snippet accion()}
-                {#if ocupado || aplicando}
-                  <button class="control-vista" type="button" onclick={cancelar}>Detener</button>
-                {:else}
-                  <button class="control-vista icono-vista" type="submit" aria-label="Enviar mensaje"
-                    title="Enviar consulta y usar cuota" disabled={comprobando || vozOcupada || !proveedor || !mensaje.trim() || mensaje.length > 1000}><EtiquetaRodante><Icono nombre="enviar" /></EtiquetaRodante></button>
-                {/if}
-              {/snippet}
-            </CajaDictado>
-          </form>
-          {#if mensaje.length > 1000}<p class="estado-escritorio" role="status">Acorta el mensaje a 1 000 caracteres antes de enviarlo.</p>{/if}
-          {#if portada && sugerencias.length}
-            <nav class="sugerencias" aria-label="Sugerencias de tus proyectos y tareas" use:navegarFilas>
-              {#each sugerencias as sugerencia}
-                <button type="button" class="control-vista" data-fila disabled={vozOcupada || !!mensaje.trim()}
-                  onclick={() => {
-                    mensaje = sugerencia.texto;
-                    sugerenciaProyecto = sugerencia.proyecto ? { proyecto: sugerencia.proyecto, texto: sugerencia.texto } : undefined;
-                    campo?.focus();
-                  }}>
-                  <Icono nombre={sugerencia.proyecto ? 'maletin' : 'onda'} tamano={14} />{sugerencia.texto}
-                </button>
-              {/each}
-            </nav>
-          {/if}
-        </footer>
+        <CompositorConversar
+          bind:mensaje
+          bind:campo
+          {visible}
+          {portada}
+          {ocupado}
+          {aplicando}
+          {comprobando}
+          {vozOcupada}
+          {proveedores}
+          {proveedor}
+          {version}
+          {avisoSesion}
+          {sugerencias}
+          hayProyectos={proyectos.lista.length > 0}
+          alEnviar={consultar}
+          alCancelar={cancelar}
+          alElegirProveedor={elegirHerramienta}
+          alComprobar={comprobar}
+          alEditando={activo => { editando = activo; }}
+          alEscuchar={activo => { dictando = activo; }}
+          alOcuparVoz={activo => { vozOcupada = activo; }}
+          alElegirSugerencia={sugerencia => {
+            mensaje = sugerencia.texto;
+            sugerenciaProyecto = sugerencia.proyecto ? { proyecto: sugerencia.proyecto, texto: sugerencia.texto } : undefined;
+            campo?.focus();
+          }}
+          alBuscar={sugerirBusqueda}
+          alResumir={() => { captura = capturar(); ejecutar({ tipo: 'resumir' }); }}
+          alPreparar={sugerirBorrador}
+        />
       {/if}
     </div>
   </div>
@@ -520,15 +492,7 @@
 <style>
   .division-escritorio.conversar { grid-template-columns:clamp(205px, 25%, 300px) minmax(0, 1fr); }
   .portada { justify-content:safe center; overflow:auto; }
-  .portada footer { width:min(100%, 41rem); align-self:center; border:0; padding:12px 22px; }
-  .vacio-conversacion { display:grid; justify-items:center; gap:6px; text-align:center; padding-block:18px 6px; }
-  .vacio-conversacion h3 { font-size:var(--f-vista); }
-  .vacio-conversacion p { max-width:48ch; font-size:var(--f-sec); color:var(--txt2); }
-  .vacio-conversacion nav,.ajustes-chat { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-  .ajustes-chat { margin-block-end:6px; }
   .encabezado-conversaciones { display:flex; align-items:center; justify-content:space-between; padding-inline-end:8px; border-bottom:1px solid var(--linea); }
-  .sugerencias { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; padding-block:12px; }
-  .sugerencias button { border-radius:999px; white-space:normal; text-align:start; font-size:var(--f-sec); }
   @container aplicacion (max-width:560px) { .division-escritorio.conversar { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); } .conversar .lateral-escritorio { max-height:8rem; } }
   .detalle { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .estado-orbe { display:inline-flex; }
@@ -548,16 +512,6 @@
   h3 { font-size:var(--f-base); }
   p { line-height:1.5; overflow-wrap:anywhere; }
   .resultado { display:grid; justify-items:start; gap:6px; width:100%; max-width:72ch; margin:12px auto; padding-block:10px; border-block-start:1px solid var(--linea); }
-  footer { padding:6px 12px 10px; border-top:1px solid var(--linea); }
-  .estado-proveedor { display:flex; gap:6px; align-items:center; }
-  .estado-proveedor p { flex:1; padding:4px 0; }
-  .compositor { border:1px solid var(--linea2); border-radius:var(--r-md); background:var(--campo); }
-  .compositor:focus-within { border-color:var(--focus-line); }
   textarea { width:100%; min-width:0; min-height:32px; padding:6px; border:0; border-radius:var(--r-sm); background:var(--campo); color:var(--txt); font:inherit; line-height:1.5; resize:vertical; }
-  .compositor textarea { max-height:24vh; background:transparent; }
-  .compositor textarea:focus,
-  .compositor textarea:focus-visible { outline:none; }
-  .compositor textarea.oculto-dictado { visibility:hidden; resize:none; }
-  .compositor :global(.icono-vista) { border-radius:50%; }
   label { display:grid; gap:4px; }
 </style>
