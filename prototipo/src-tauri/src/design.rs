@@ -7,7 +7,7 @@ use quimera_browser_core::{
 use quimera_design_mode::{
     browser::NavigationControl,
     development::DevServer,
-    static_server::{StaticServer, dev_command},
+    static_server::StaticServer,
     inspection::{Snapshot, snapshot},
     policy::LocalProject,
     source,
@@ -114,7 +114,7 @@ pub async fn design_mode(
         crate::paquete_app::fuera_de_paquete(&root)?;
         crate::paquete_app::fuera_de_paquete(&directory)?;
         let landing_path = source::landing_path(&root)?;
-        let dev_command = dev_command(&root)?;
+        let (dev_command, dev_backend) = fiber_rs::arranque_proyecto::comandos_diseno(&root);
         let is_static = dev_command.is_none() && landing_path.is_some();
         {
             let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
@@ -138,7 +138,7 @@ pub async fn design_mode(
                     .map(|r| r.status())
                     .unwrap_or(json!({"status":"idle"}));
                 return Ok(
-                    json!({"ready":true,"page":existing.page.as_deref(),"server_running":running,"agent":agent,"landing_path":landing_path,"reused":true,"static_url":static_url,"dev_command":dev_command}),
+                    json!({"ready":true,"page":existing.page.as_deref(),"server_running":running,"agent":agent,"landing_path":landing_path,"reused":true,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend}),
                 );
             }
         }
@@ -190,7 +190,7 @@ pub async fn design_mode(
                 let agent = old.agent.lock().map_err(|e| e.to_string())?.as_ref()
                     .map(|r| r.status()).unwrap_or(json!({"status":"idle"}));
                 return Ok(
-                    json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"server_running":running,"agent":agent,"static_url":static_url,"dev_command":dev_command}),
+                    json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"server_running":running,"agent":agent,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend}),
                 );
             }
         }
@@ -212,7 +212,7 @@ pub async fn design_mode(
             },
         );
         return Ok(
-            json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"static_url":static_url,"dev_command":dev_command}),
+            json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend}),
         );
     }
     if action == "cancel" {

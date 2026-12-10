@@ -29,6 +29,16 @@ export type Colision = { estado: 'existe'; ruta: string; utilizable: boolean };
 export type ResultadoImportacion = Colision | { estado: 'importado'; proyecto: Omit<ProyectoImportado, 'nombre' | 'repo'> & { label: string; repo_root: string } };
 
 export type SeccionInforme = { titulo: string | null; puntos: string[]; comandos: string[] };
+export type Severidad = 'critico' | 'medio' | 'leve';
+export type ClasificacionHallazgo = Severidad | 'sinClasificar';
+
+export interface Hallazgo {
+  categoria: string;
+  archivo: string;
+  linea: number;
+  detalle: string;
+  severidad?: Severidad | null;
+}
 
 export interface Informe {
   resumen: string;
@@ -37,7 +47,7 @@ export interface Informe {
   pruebas: string;
   ejecucion_detalle?: SeccionInforme[];
   pruebas_detalle?: SeccionInforme[];
-  hallazgos: { categoria: string; archivo: string; linea: number; detalle: string }[];
+  hallazgos: Hallazgo[];
   hallazgos_descartados?: number;
   fases: FasePrevista[];
   fases_descartadas?: number;
@@ -98,6 +108,34 @@ export function objetivosSeleccionados(
 export function buscarHallazgos(hallazgos: Informe['hallazgos'], filtro: string) {
   const consulta = filtro.trim().toLocaleLowerCase('es-CR');
   return consulta ? hallazgos.filter(h => `${h.categoria} ${h.archivo}:${h.linea} ${h.detalle}`.toLocaleLowerCase('es-CR').includes(consulta)) : hallazgos;
+}
+
+export const clasificacionesHallazgos = [
+  { id: 'critico', etiqueta: 'Crítico', singular: 'crítico', plural: 'críticos' },
+  { id: 'medio', etiqueta: 'Medio', singular: 'medio', plural: 'medios' },
+  { id: 'leve', etiqueta: 'Leve', singular: 'leve', plural: 'leves' },
+  { id: 'sinClasificar', etiqueta: 'Sin clasificar', singular: 'sin clasificar', plural: 'sin clasificar' },
+] as const;
+
+function clasificacionHallazgo(hallazgo: Hallazgo): ClasificacionHallazgo {
+  return hallazgo.severidad ?? 'sinClasificar';
+}
+
+export function contarHallazgos(hallazgos: Hallazgo[]): Record<ClasificacionHallazgo, number> {
+  const conteo = { critico: 0, medio: 0, leve: 0, sinClasificar: 0 };
+  for (const hallazgo of hallazgos) conteo[clasificacionHallazgo(hallazgo)]++;
+  return conteo;
+}
+
+export function hallazgosVisibles(hallazgos: Hallazgo[], busqueda: string, severidad: ClasificacionHallazgo | null) {
+  const encontrados = buscarHallazgos(hallazgos, busqueda);
+  const grupos = clasificacionesHallazgos.filter(grupo => !severidad || grupo.id === severidad);
+  return grupos.flatMap(grupo => encontrados.filter(h => clasificacionHallazgo(h) === grupo.id)
+    .map(hallazgo => ({ hallazgo, clasificacion: grupo })));
+}
+
+export function alternarFiltroSeveridad(actual: ClasificacionHallazgo | null, pulsado: ClasificacionHallazgo) {
+  return actual === pulsado ? null : pulsado;
 }
 
 export function agruparHallazgos(hallazgos: Informe['hallazgos'], filtro: string) {

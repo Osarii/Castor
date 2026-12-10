@@ -45,9 +45,6 @@ export function leerPlan(texto: string): NuevoObjetivoInput {
   if (!plan || !Array.isArray(plan.tareas) || !plan.politica) throw new Error('El borrador no contiene un plan de objetivo.');
   const validacion = validarNuevoObjetivo(plan);
   if (!validacion.ok) throw new Error(validacion.error);
-  if (plan.politica.modo !== 'supervisado' || plan.tareas.some(t => !t.revision_manual)) {
-    throw new Error('El coordinador requiere modo supervisado y aprobación por fase.');
-  }
   if (!plan.politica.max_invocaciones || plan.politica.repartir_cuentas) throw new Error('Indica un presupuesto máximo y cuentas explícitas sin reparto automático.');
   for (const tarea of plan.tareas) for (const v of tarea.variantes) {
     const cuenta = v.agente === 'antigravity' ? plan.cuenta_agy : v.agente === 'claude' ? plan.cuenta_claude : plan.cuenta_codex;
@@ -57,7 +54,9 @@ export function leerPlan(texto: string): NuevoObjetivoInput {
       if (rol && !cuentaRol) throw new Error(`Elige la cuenta del rol ${rol}.`);
     }
   }
-  return plan;
+  // Conserva el alcance revisado del borrador importado y su ejecución en serie.
+  return { ...plan, politica: { ...plan.politica, modo: 'supervisado' },
+    tareas: plan.tareas.map(t => ({ ...t, revision_manual: false })) };
 }
 
 export function cuentasDelPlan(cuentas: CuentaCuota[], plan: Pick<ObjetivoPersistente, 'cuenta_codex' | 'cuenta_claude' | 'cuenta_agy'> & { tareas: Array<{ cuenta?: string | null; variantes?: Array<{ agente: string }>; agentes?: string[] }> }): CuentaCuota[] {

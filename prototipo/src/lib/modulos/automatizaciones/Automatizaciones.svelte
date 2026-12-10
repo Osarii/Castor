@@ -1,20 +1,19 @@
 <script lang="ts">
-  import { totalEjecuciones } from './automatizacionesPaginaModelo';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import { borradorRecordatorio, mostrarPlantillas, plantillasRecordatorio } from './automatizacionesPaginaModelo';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { numeroCR } from '$lib/shell/navegacionModelo';
   import { plegable } from '$lib/ui/transicion';
-  import { onMount, tick } from 'svelte';
+  import { getContext, onMount, tick } from 'svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import GrupoFilas from '$lib/ui/GrupoFilas.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { alternarMovimiento, duraciones, rebotarConfirmacion, relleno } from '$lib/ui/movimiento';
+  import { alternarMovimiento, rebotarConfirmacion, relleno } from '$lib/ui/movimiento';
+  import { escalonarTarjetas } from '$lib/ui/movimiento/vista.svelte';
   import { nombresEjecucion, nombresFrecuencia, resumirAutomatizacion } from './automatizacionesVistaModelo';
   import { automatizaciones } from './estado';
   import { fechaUtc, MAX_AUTOMATIZACIONES, MAX_HISTORIAL, type Frecuencia, type Automatizacion } from './modelo';
@@ -22,6 +21,7 @@
   import { presentarVentanas, presentarVencimiento } from '../persistente/horarioPresentacion';
   import { tareasVisibles, cargarTareas } from '$lib/estado/tareas.svelte';
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   let titulo = $state(''), tipo = $state('recordatorio'), objetivo = $state('');
   let frecuencia = $state<Frecuencia>('diaria'), fecha = $state(''), hora = $state('');
   let objetivos = $state<ObjetivoPersistente[]>([]), cargando = $state(false), ocupado = $state(false);
@@ -39,7 +39,7 @@
   let lista = $state<HTMLElement>();
   let tituloEntrada = $state<HTMLInputElement>();
   const activa = $derived($automatizaciones.lista.find(a => a.id === seleccion) ?? $automatizaciones.lista[0]);
-  const inspector = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => !teclado };
+  const inspector = { vars: { opacidad: 0 }, dur: .128, durReducida: 0, habilitado: () => !teclado };
   function confirmacion(nodo: HTMLElement) {
     const movimiento = rebotarConfirmacion(nodo);
     return { destroy: movimiento.matar };
@@ -51,9 +51,13 @@
   }
   const programadas = $derived($automatizaciones.lista.filter(a => !a.pausada));
   const pausadas = $derived($automatizaciones.lista.filter(a => a.pausada));
-  const lecturaDisponible = $derived(!leyendo && (!$automatizaciones.error || $automatizaciones.lista.length > 0));
+
   const porRevisar = $derived($automatizaciones.lista.find(a => ['error', 'pendiente'].includes(a.historial[0]?.estado)));
-  async function abrirFormulario(evento: MouseEvent, modalidad = 'recordatorio') {
+  async function abrirFormulario(evento: MouseEvent, modalidad = 'recordatorio', plantilla?: typeof plantillasRecordatorio[number]) {
+    if (plantilla) {
+      const borrador = borradorRecordatorio(plantilla, new Date());
+      ({ titulo, frecuencia, fecha, hora } = borrador);
+    }
     teclado = evento.detail === 0;
     tipo = modalidad;
     error = ''; confirmado = false;
@@ -99,7 +103,8 @@
   onMount(() => { void leer(); void cargar(); });
 </script>
 
-<section class="automatizaciones panel-aplicacion vista-escritorio" aria-label="Automatizaciones">
+<section class="automatizaciones panel-aplicacion vista-escritorio" aria-label="Automatizaciones"
+  use:escalonarTarjetas={{ pantalla: 'automatizaciones', lista: !leyendo, visible: visible() }}>
   <PaginaHerramienta titulo="Automatizaciones" soloBarra>
     {#snippet controles()}
     {#if confirmado}<span class="confirmado" role="status"><span use:confirmacion><Icono nombre="hecho" /></span>Guardada</span>{/if}
@@ -113,7 +118,7 @@
   </PaginaHerramienta>
 
 
-  <PaginaHerramienta expandir ocupado={leyendo || ocupado}>
+  <PaginaHerramienta sinEntrada expandir ocupado={leyendo || ocupado}>
     {#snippet tarjetaEstado()}
   {#if porRevisar && !$automatizaciones.error}
     <TarjetaEstado nombre="Ejecución por revisar" activo={false} detalle={porRevisar.titulo}>
@@ -126,21 +131,16 @@
     </p>
   {/if}
     {/snippet}
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Activas" valor={lecturaDisponible ? programadas.length : null} />
-      <TarjetaMetrica etiqueta="Pausadas" valor={lecturaDisponible ? pausadas.length : null} />
-      <TarjetaMetrica etiqueta="Ejecuciones registradas" valor={lecturaDisponible ? totalEjecuciones($automatizaciones.lista) : null} />
-    {/snippet}
   <div class="columnas-herramienta" data-momento-contenido>
     {#if $automatizaciones.lista.length || leyendo}<Tarjeta titulo="Programadas">
     <aside class="lista-automatizaciones" bind:this={lista} aria-label="Automatizaciones programadas" use:navegarFilas>
-      <p>{numeroCR.format($automatizaciones.lista.length)} de {numeroCR.format(MAX_AUTOMATIZACIONES)}</p>
+      {#if $automatizaciones.lista.length}<p>{numeroCR.format($automatizaciones.lista.length)} de {numeroCR.format(MAX_AUTOMATIZACIONES)}</p>{/if}
       {#if leyendo && !$automatizaciones.lista.length}
         <CargaEscritorio mensaje="Leyendo automatizaciones…" />
       {:else}
         {#snippet fila(a: Automatizacion)}
           {@const resumen = resumirAutomatizacion(a)}
-          <button class="fila-escritorio" data-fila disabled={creando && ocupado} aria-current={activa?.id === a.id ? 'true' : undefined} onclick={(e) => { teclado = e.detail === 0; seleccion = a.id; creando = false; verEjecucion = null; confirmado = false; }}>
+          <button class="fila-escritorio seleccion-suave" data-fila data-entrada-tarjeta disabled={creando && ocupado} aria-current={activa?.id === a.id ? 'true' : undefined} onclick={(e) => { teclado = e.detail === 0; seleccion = a.id; creando = false; verEjecucion = null; confirmado = false; }}>
             <Icono nombre={a.objetivo ? 'nodo' : 'campana'} />
             <span class="fila-principal">
               <strong>{a.titulo}</strong><small>{resumen.estado}</small>
@@ -230,12 +230,22 @@
           </section>
           </Tarjeta>
         {/if}
-      {:else if !leyendo && !$automatizaciones.error}
-        <Tarjeta><EstadoVacio icono="campana" titulo="Sin automatizaciones" detalle="Programa un recordatorio o una solicitud de trabajo con agente.">
-          <button class="control-vista" onclick={e => abrirFormulario(e)}>Crear recordatorio</button>
-        </EstadoVacio></Tarjeta>
+      {:else if mostrarPlantillas(leyendo, !!$automatizaciones.error, creando, $automatizaciones.lista.length)}
+        <section class="inicio-recordatorios" aria-labelledby="primer-recordatorio">
+          <h2 id="primer-recordatorio">Programa un recordatorio</h2>
+          <p>Elige una plantilla para empezar.</p>
+          <div class="plantillas" use:navegarFilas>
+            {#each plantillasRecordatorio as plantilla (plantilla.id)}
+              <button class="fila-vista plantilla seleccion-suave" data-fila data-entrada-tarjeta onclick={e => abrirFormulario(e, 'recordatorio', plantilla)}>
+                <Icono nombre={plantilla.frecuencia === 'una' ? 'campana' : 'cal'} />
+                <span><strong>{plantilla.titulo}</strong><small>{plantilla.detalle}</small></span>
+                <Icono nombre="sig" tamano={14} />
+              </button>
+            {/each}
+          </div>
+        </section>
       {/if}
-      <ComoFunciona>
+      <ComoFunciona discreta>
         <p>Las automatizaciones funcionan mientras Quimera está abierta en este equipo. Al volver después de un cierre o suspensión, se registra un aviso por automatización.</p>
         <p>Los horarios se guardan en UTC. Tu zona actual es {Intl.DateTimeFormat().resolvedOptions().timeZone}.</p>
         <p>Pausar detiene nuevos avisos programados. Los trabajos autorizados y las solicitudes pendientes conservan su estado.</p>
@@ -246,6 +256,13 @@
 </section>
 
 <style>
+  .inicio-recordatorios { display:grid; align-content:start; gap:8px; }
+  .inicio-recordatorios h2 { margin:0; color:var(--txt); font-size:var(--f-vista); }
+  .plantillas { display:grid; gap:6px; max-width:38rem; }
+  .plantilla { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px; align-items:center; padding:9px; border:1px solid var(--linea); border-top-color:var(--borde-superior-tarjeta); border-radius:var(--r-md); background:var(--panel); text-align:start; }
+  .plantilla:focus-visible { background:var(--tarjeta-elevada); }
+  .plantilla span { display:grid; gap:3px; }
+  .plantilla small { color:var(--txt2); font-size:var(--f-sec); }
   .lista-automatizaciones { min-width:0; }
   p,dl,dd { margin:0; }
   p { color:var(--txt2); line-height:1.55; overflow-wrap:anywhere; }

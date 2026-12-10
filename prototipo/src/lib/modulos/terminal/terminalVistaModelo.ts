@@ -23,3 +23,16 @@ export function proyectoSesion<T extends { id: string }>(
   const coincidencias = proyectos.filter(item => item.carpeta === carpeta);
   return coincidencias.length === 1 ? coincidencias[0].proyecto : undefined;
 }
+
+export function motivoTerminal({ iniciada, limite, preparada, hayCarpetas, elegida, cargandoPerfiles, faltaPerfil }: {
+  iniciada: boolean; limite: boolean; preparada: boolean; hayCarpetas: boolean; elegida: boolean;
+  cargandoPerfiles: boolean; faltaPerfil: boolean;
+}) {
+  if (iniciada) return limite ? 'Cierra una sesión para abrir otra terminal.' : '';
+  if (!preparada) return 'Espera a que esté disponible la configuración de terminal.';
+  if (!hayCarpetas) return 'Vincula una carpeta local a un proyecto para abrir su terminal.';
+  if (!elegida) return 'Elige un proyecto en Opciones de sesión o abre su terminal directamente.';
+  if (cargandoPerfiles) return 'Espera a que se carguen los perfiles.';
+  if (faltaPerfil) return 'Elige un perfil o usa el shell del proyecto.';
+  return '';
+}

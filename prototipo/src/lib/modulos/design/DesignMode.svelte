@@ -8,6 +8,7 @@
   import Pestanas from "../internet/Pestanas.svelte";
   import Icono from "$lib/ui/Icono.svelte";
   import CargaEscritorio from "$lib/ui/CargaEscritorio.svelte";
+  import { servidoresVista } from "./servidoresVista.svelte";
   import { createPreviewOwner } from "./previewOwner";
   import { previewVisibility } from "./previewVisibility.svelte";
   import { exportPreview } from "./exportPreview";
@@ -69,7 +70,7 @@
     agent = $state<Record<string, unknown>>({ status: "idle" }),
     serverStarted = $state(false);
   let landingPath = $state("");
-  let staticProject = $state(false), comandoDetectado = $state("");
+  let staticProject = $state(false), comandoDetectado = $state(""), comandoBackend = $state("");
   let informe = $state<Informe>(), consultandoInforme = $state(false);
   const devCommand = $derived(comandoProyecto(informe?.ejecucion ?? "", comandoDetectado));
   const esperada = $derived.by(() => {
@@ -81,6 +82,12 @@
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   const estadoPreview = $derived(estadoVistaPrevia(ready, !!page, abrirImportado || conectando || (ready && !consultado)));
   let directoryListing = $derived(page ? isDirectoryListing(page) : false);
+  $effect(() => {
+    const id = project;
+    const direccion = page?.url ?? (serverStarted ? esperada : '');
+    if (id && direccion) servidoresVista[id] = direccion;
+  });
+
   let history = $state<string[]>([]),
     index = $state(-1);
   let source = $derived(proyectos.lista.find((p) => p.id === project));
@@ -101,6 +108,16 @@
     if (!abrirImportado || busy || !visible() || nav.pestana !== 'diseno') return;
     abrirImportado = false;
     untrack(() => void run(() => conectarProyecto()));
+  });
+  $effect(() => {
+    const destino = nav.urlDiseno;
+    if (!destino || busy || !visible() || nav.pestana !== 'diseno' || !project) return;
+    nav.urlDiseno = null;
+    untrack(() => void run(async () => {
+      url = destino;
+      if (!ready && !await open(false, true)) return;
+      await navigate(destino);
+    }));
   });
   $effect(() => {
     const carpeta = repo;
@@ -163,7 +180,7 @@
     exportMessage = "";
     enabled = false;
     landingPath = "";
-    staticProject = false; comandoDetectado = "";
+    staticProject = false; comandoDetectado = ""; comandoBackend = "";
     styles = null;
     candidates = [];
     history = [];
@@ -193,7 +210,7 @@
     enabled = true;
     if (page) page.elements = [...page.elements.filter(old => old.node !== element.node), element];
   }
-  async function open(resuming = false) {
+  async function open(resuming = false, omitirAutoNavegacion = false) {
     const id = project, carpeta = repo;
     const loaded = await preview.open(id, carpeta, "cdp");
     if (!loaded || project !== id || repo !== carpeta) return false;
@@ -209,6 +226,7 @@
     landingPath = restored.landing_path ?? "";
     staticProject = !!restored.static_url;
     comandoDetectado = restored.dev_command ?? "";
+    comandoBackend = restored.dev_backend ?? "";
     consultado = staticProject;
     if (restored.static_url) url = restored.static_url;
     else if (!resuming) url = esperada;
@@ -223,7 +241,7 @@
     selected = null;
     history = [];
     index = -1;
-    if (!page && restored.static_url) await navigate(restored.static_url);
+    if (!page && restored.static_url && !omitirAutoNavegacion) await navigate(restored.static_url);
     return true;
   }
   async function conectarProyecto() {
@@ -719,7 +737,13 @@
           {:else if estadoPreview === 'sin-servidor'}
             <h2>La página del proyecto no está corriendo</h2>
             {#if devCommand}
-              <p>Inicia el servidor desde la carpeta del proyecto.</p>
+              {#if comandoBackend}
+                <p>Inicia el backend desde la carpeta del proyecto.</p>
+                <code class="seleccionable">{comandoBackend}</code>
+                <p>En otra terminal, inicia la interfaz desde la misma carpeta.</p>
+              {:else}
+                <p>Inicia el servidor desde la carpeta del proyecto.</p>
+              {/if}
               <code class="seleccionable">{devCommand}</code>
             {:else}
               <p>No se pudo identificar el comando para iniciar este proyecto.</p>

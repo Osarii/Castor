@@ -17,7 +17,11 @@ echo ORCHESTOR_CANARY_V1
         let mut sol = pruebas.clone();
         sol.programa = "/bin/sh".into();
         sol.args = vec!["-c".into(), script.into(), "canary".into(), candidato.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned(), fuera.to_string_lossy().into_owned(), puerto.to_string()];
-        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
+        let resultado = {
+            let _etapa = self.registro_actividad.as_ref().map(|(data, mision)|
+                crate::actividad_corrida::EtapaActividad::iniciar(data, mision, "pruebas", None));
+            self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado)
+        };
         let creado_fuera = fuera.exists();
         if creado_fuera { let _ = fs::remove_file(&fuera); }
         let salida = resultado.map_err(|e| format!("TEST_SANDBOX_CANARY_FAILED: {e}"))?;
@@ -45,6 +49,11 @@ echo ORCHESTOR_CANARY_V1
 }
 
 impl ProveedorMisionReal {
+    pub(crate) fn con_comando_pruebas(mut self, comando: Result<Vec<String>, String>) -> Self {
+        self.comando_pruebas = comando;
+        self
+    }
+
     pub(super) fn probar_candidato(&self, repo: &Path, ruta_candidato: &Path, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
         let rastreados = git_seguro_crudo(ruta_candidato, &["ls-files", "-z"])?;
         let mut rutas: Vec<String> = rastreados
@@ -77,18 +86,20 @@ impl ProveedorMisionReal {
         fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;
         self.verificar_no_cancelado()?;
         self.recoger_fase(ruta_candidato, "despues")?;
-        let argv_base = if self.comando_pruebas.is_empty() {
+        let comando = self.comando_pruebas.as_ref().map_err(Clone::clone)?;
+        let argv_base = if comando.is_empty() {
             let comando = crate::contexto_proyecto::comando_pruebas(ruta_candidato).ok_or("TESTS_COMMAND_EMPTY")?;
             crate::trusted_runner::argv_pruebas(&comando)?
         } else {
-            self.comando_pruebas.clone()
+            comando.clone()
         };
-        let argv = crate::trusted_runner::preparar_argv_pruebas(&argv_base, ruta_candidato)?;
+        let (cwd_paquete, argv_paquete) = crate::trusted_runner::resolver_raiz_paquete(&argv_base, ruta_candidato, archivos)?;
+        let argv = crate::trusted_runner::preparar_argv_pruebas(&argv_paquete, &cwd_paquete)?;
         let (programa, args) = argv.split_first().ok_or("TESTS_COMMAND_EMPTY")?;
         let mut sol = SolicitudAislada {
             programa: programa.clone(),
             args: args.to_vec(),
-            cwd: ruta_candidato.to_path_buf(),
+            cwd: cwd_paquete,
             lectura_rx: vec![ruta_candidato.to_path_buf()],
             escritura_rw: vec![ruta_candidato.to_path_buf()],
             permitir_red: false,
@@ -111,12 +122,14 @@ impl ProveedorMisionReal {
             return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
         }
         let salida = resultado?;
+        let ok = salida.exit_code == 0;
         let texto_pruebas = if salida.stdout.is_empty() {
             salida.stderr
+        } else if !ok && !salida.stderr.is_empty() {
+            format!("{}\n{}", salida.stdout, salida.stderr)
         } else {
             salida.stdout
         };
-        let ok = salida.exit_code == 0;
         let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
         Ok(ResultadoPruebasAisladas {
             ok,

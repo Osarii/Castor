@@ -3,7 +3,8 @@ import { enTauri } from '$lib/util/tauri';
 import { chats } from './chats.svelte';
 import { proyectos } from './proyectos.svelte';
 import { estadoTarea, firmaTarea, ordenarSalto, type PestanaTarea } from './tareasModelo';
-import { conciliarObjetivos, idsObjetivosVinculados } from './objetivosListaModelo';
+import { agruparLecturasObjetivos, conciliarObjetivos, idsObjetivosVinculados } from './objetivosListaModelo';
+import { estresPintadoActivo } from '$lib/modulos/persistente/estresPintadoModelo';
 
 const CLAVE = 'castor:tareas-ui:v1';
 type Preferencias = { vistas: Record<string, string>; fijadas: string[]; pestanas: Record<string, PestanaTarea>; abiertas: string[] };
@@ -111,13 +112,22 @@ export function tareasVisibles(): TareaVisible[] {
 
 let cargaEnCurso: Promise<void> | null = null;
 let versionSondeo: string | null = null;
+const lecturas = agruparLecturasObjetivos(nuevos => {
+  tareasUI.objetivos = conciliarObjetivos(tareasUI.objetivos, nuevos);
+  tareasUI.cargado = true;
+  tareasUI.error = '';
+});
+
+export function recibirObjetivos(nuevos: ObjetivoPersistente[], inmediato = false) {
+  lecturas.recibir(nuevos, inmediato || typeof document === 'undefined' || document.hidden);
+}
 
 export function sondearTareas(): Promise<void> {
   return cargarTareas(false, true);
 }
 
 export function cargarTareas(actualizarTrasCurso = false, sondeo = false): Promise<void> {
-  if (!enTauri()) return Promise.resolve();
+  if (!enTauri() || estresPintadoActivo()) return Promise.resolve();
   if (cargaEnCurso) return actualizarTrasCurso ? cargaEnCurso.then(() => cargarTareas()) : cargaEnCurso;
   if (!sondeo || !tareasUI.cargado) tareasUI.cargando = true;
   cargaEnCurso = (async () => {
@@ -125,14 +135,15 @@ export function cargarTareas(actualizarTrasCurso = false, sondeo = false): Promi
       if (!sondeo) versionSondeo = null;
       const lectura = sondeo ? await servicioObjetivos.listarSiCambio(versionSondeo) : null;
       const nuevos = lectura ? lectura.objetivos : await servicioObjetivos.listar();
-      if (nuevos) {
-        tareasUI.objetivos = conciliarObjetivos(tareasUI.objetivos, nuevos);
-      }
+      if (nuevos) recibirObjetivos(nuevos, !sondeo || !tareasUI.cargado);
+      else tareasUI.error = '';
       if (lectura) versionSondeo = lectura.version;
-      tareasUI.cargado = true;
-      tareasUI.error = '';
     }
-    catch (e) { tareasUI.error = e instanceof Error ? e.message : String(e); }
+    catch (e) {
+      lecturas.cancelar();
+      if (sondeo) versionSondeo = null;
+      tareasUI.error = e instanceof Error ? e.message : String(e);
+    }
     finally { tareasUI.cargando = false; cargaEnCurso = null; }
   })();
   return cargaEnCurso;
@@ -141,6 +152,8 @@ export function cargarTareas(actualizarTrasCurso = false, sondeo = false): Promi
 /** Elimina la tarea de Quimera y la quita de pestañas y fijadas. */
 export async function eliminarTarea(id: string) {
   await servicioObjetivos.eliminar(id);
+  lecturas.cancelar();
+  versionSondeo = null;
   tareasUI.objetivos = tareasUI.objetivos.filter((o) => o.id !== id);
   tareasUI.fijadas = tareasUI.fijadas.filter((x) => x !== id);
   tareasUI.abiertas = tareasUI.abiertas.filter((x) => x !== id);

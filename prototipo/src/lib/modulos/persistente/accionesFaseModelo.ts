@@ -1,5 +1,5 @@
 import type { ObjetivoPersistente, TareaObjetivo } from './contrato';
-import { siguientePasoTarea } from './modelo';
+import { ejecucionAutomatica, siguientePasoTarea } from './modelo';
 import { puedeAmpliarAlcance } from './alcance';
 import { puedeCancelarFase, puedeIntegrarFase, puedeReejecutarFase } from './faseModelo';
 import { motivoCorrida } from './corridaDetenida';
@@ -20,7 +20,7 @@ export interface GestionFase {
 }
 
 export const accionesPrincipales = {
-  continuar: { texto: 'Continuar fase', consecuencia: 'Esto puede iniciar agentes y usar cuota.' },
+  continuar: { texto: 'Reanudar fase', consecuencia: 'Esto puede iniciar agentes y usar cuota.' },
   revisarRecuperacion: { texto: 'Revisar recuperación', consecuencia: 'Registra la revisión antes de autorizar otro intento.' },
   revisarIntegracion: { texto: 'Revisar integración', consecuencia: 'Comprueba la entrega y abre la revisión para decidir si la integras.' },
   recuperar: { texto: 'Recuperar última entrega', consecuencia: 'Comprueba la entrega guardada sin iniciar agentes.' },
@@ -40,35 +40,45 @@ export function reservaContinuarFase<T extends Pick<TareaObjetivo, 'estado' | 'r
 }
 
 export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjetivo, gestionar = true) {
-  const bloqueoRegistrado = t.estado === 'esperando_aprobacion' && t.motivo?.startsWith('BLOQUEO:');
+  const automatica = ejecucionAutomatica(objetivo);
+  const basePendienteLegada = automatica && t.intentos === 0 && t.estado === 'esperando_aprobacion'
+    && /^BLOQUEO: (integre la rama de la dependencia con confirmar_integracion|confirme una base Git que incluya las dependencias)/.test(t.motivo);
+  const bloqueoRegistrado = t.estado === 'esperando_aprobacion' && t.motivo?.startsWith('BLOQUEO:') && !basePendienteLegada;
   const bloqueada = t.estado === 'bloqueada' || bloqueoRegistrado;
-  const confirmarBase = gestionar && t.depende_de?.length > 0 && t.intentos === 0 && !t.base_integrada && !objetivo.cancelado;
+  const faltaBase = gestionar && !automatica && t.depende_de?.length > 0 && t.intentos === 0
+    && !t.base_integrada && !objetivo.cancelado && ['pendiente', 'esperando_aprobacion'].includes(t.estado);
+  const dependencia = faltaBase ? objetivo.tareas.findIndex(fase => t.depende_de.includes(fase.id)
+    && puedeIntegrarFase(fase)) : -1;
+  const integrarDependencia = dependencia < 0 ? null : { id: objetivo.tareas[dependencia].id, numero: dependencia + 1 };
+  const confirmarBase = faltaBase && !integrarDependencia;
   const intentosAgotados = t.intentos >= objetivo.politica.intentos_totales;
   const porIntegrar = puedeIntegrarFase(t);
   const enCurso = puedeCancelarFase(t);
   const incompleta = t.estado === 'parcial' || t.estado === 'fallida';
   let principal: Principal | null = null;
   let deshabilitada = false;
-  let motivo = siguientePasoTarea(t, objetivo.politica.intentos_totales);
+  let motivo = siguientePasoTarea(basePendienteLegada ? { ...t, estado: 'pendiente' } : t, objetivo.politica.intentos_totales, objetivo);
   if (enCurso) {
     motivo = t.mision ? 'Sin paso activo informado por el motor.' : 'Esperando que el motor asigne una corrida.';
     if (t.mision) principal = 'actividad';
   } else if (porIntegrar) {
-    motivo = 'La fase está verificada y pendiente de integrar.';
-    principal = 'revisarIntegracion';
+    motivo = t.motivo?.startsWith('INTEGRACION_CAMBIOS_LOCALES:')
+      ? t.motivo.slice('INTEGRACION_CAMBIOS_LOCALES:'.length).trim() : 'La fase está verificada y pendiente de integrar.';
+    if (!automatica) principal = 'revisarIntegracion';
   } else if (t.estado === 'verificada' && t.integrada_en) {
-    motivo = 'La fase está verificada e integrada.';
+    motivo = t.rama_integracion ? `Integrada en ${t.rama_integracion} (${t.integrada_en.slice(0, 7)})`
+      : automatica ? `Integrada (${t.integrada_en.slice(0, 7)})` : 'La fase está verificada e integrada.';
   } else if (bloqueada) {
     motivo = t.estado === 'bloqueada' && !objetivo.pausado
       ? 'Pausa la tarea para revisar la recuperación.'
       : 'Revisa la causa registrada para recuperar la fase.';
-    if (gestionar) principal = 'revisarRecuperacion';
+    if (gestionar && !integrarDependencia && !(automatica && t.rama_fase)) principal = 'revisarRecuperacion';
   } else if (incompleta) {
     if (t.estado === 'parcial') motivo = 'La fase dejó una entrega sin verificar.';
     if (gestionar && t.checkpoint) principal = 'recuperar';
   } else if (t.estado === 'descartada' && (objetivo.cancelado || t.motivo?.startsWith('Fase cancelada'))) {
     motivo = 'La fase fue cancelada. Su historial se conserva.';
-  } else if (gestionar && reservaContinuarFase(t)) {
+  } else if (gestionar && !automatica && !integrarDependencia && reservaContinuarFase(t)) {
     principal = 'continuar';
     deshabilitada = objetivo.cancelado || objetivo.vencido || (t.estado === 'esperando_aprobacion' && intentosAgotados);
   } else if (confirmarBase && t.estado === 'pendiente') {
@@ -87,16 +97,16 @@ export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjet
   const mas: AccionAdicional[] = [];
   if (gestionar && objetivo.pausado && !objetivo.cancelado) {
     if (t.estado === 'pendiente' && t.intentos === 0 && !t.division_aplicada) mas.push('dividir');
-    if (t.estado === 'verificada') mas.push('revertir');
+    if (t.estado === 'verificada' && !automatica) mas.push('revertir');
   }
   if (gestionar && ['pendiente', 'esperando_aprobacion', 'fallida'].includes(t.estado)) mas.push('descartar');
   if (enCurso) mas.push('cancelar');
-  if (puedeReejecutarFase(t)) mas.push('reejecutar');
+  if (!automatica && puedeReejecutarFase(t)) mas.push('reejecutar');
   if (objetivo.politica.permisos == null && objetivo.pausado && !objetivo.cancelado &&
       !objetivo.tareas.some(puedeCancelarFase) && puedeAmpliarAlcance(t)) mas.push('ampliar');
 
   const informe = t.estado === 'descartada' ? '' : motivoCorrida(t.motivo?.trim() ?? '');
-  return { principal, motivo, informe, deshabilitada, mas, confirmarBase, porIntegrar };
+  return { principal, motivo, informe, deshabilitada, mas, confirmarBase, integrarDependencia, porIntegrar, basePendienteLegada };
 }
 
 export function accionPrincipalVisible(principal: Principal | null, decisionCompartida: boolean) {

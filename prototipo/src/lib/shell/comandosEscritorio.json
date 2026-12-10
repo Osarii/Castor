@@ -1,8 +1,8 @@
 [
   ["Quimera", "ajustes", "Abrir Ajustes", "CmdOrCtrl+,"],
   ["Quimera", "llaves", "Abrir Cuentas de IA", ""],
-  ["Archivo", "nuevo-proyecto", "Nuevo proyecto", "CmdOrCtrl+N"],
-  ["Archivo", "agregar-proyecto", "Agregar proyecto existente…", "CmdOrCtrl+Shift+N"],
+  ["Archivo", "nuevo-proyecto", "Nuevo proyecto", "CmdOrCtrl+Shift+N"],
+  ["Archivo", "agregar-proyecto", "Agregar proyecto existente…", "CmdOrCtrl+N"],
   ["Archivo", "nueva-conversacion", "Nueva conversación", ""],
   ["Archivo", "agentes-detectar", "Volver a detectar agentes", "CmdOrCtrl+Alt+D"],
   ["Archivo", "agentes-agregar", "Agregar agente personalizado", "CmdOrCtrl+Alt+A"],

@@ -272,10 +272,8 @@
     box-shadow: inset 0 0 0 1px var(--linea2);
   }
 
-  /* Código con fondo sólido y capa propia: desplazarlo no repinta el cristal ni el desenfoque de debajo. */
   .cuerpo {
     background: var(--bg);
-    transform: translateZ(0);
     contain: paint;
     overscroll-behavior: contain;
     overflow: auto;

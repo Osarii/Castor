@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { alternarMovimiento, contar, relleno, superficieHover } from '$lib/ui/movimiento';
+  import { alternarMovimiento, contar, relleno } from '$lib/ui/movimiento';
+  import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { textoHumano } from '$lib/modulos/persistente/textoHumanoModelo';
   import { actividadConAnalisis, textoAgentes, textoVerificadas } from './contadorEstadoModelo';
-  import { abrirTerminal } from './accionesSeccion';
+  import { abrirTareaTablero, abrirTerminal } from './accionesSeccion';
   import { terminalesUI } from '$lib/modulos/terminal/estado.svelte';
   import { onMount, setContext, tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -18,22 +19,24 @@
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import { observarAgentes } from '$lib/modulos/hoy/agentesActivos.svelte';
   import { agruparTareas, progresoProyecto, faseActual } from '$lib/modulos/hoy/hoyModelo';
+  import { atencionHoy } from '$lib/modulos/hoy/panoramaHoyModelo';
   import { etiquetaEstadoTarea } from '$lib/servicios/objetivos';
   import { usarBitacora } from './bitacora.svelte';
   import { verificacionesDesdeBitacora } from './actividadModelo';
   import { cargarSeccion } from './cargadoresSecciones';
   import { esVistaAsistente, grupoDe, gruposNavegacion, pestanaDeAjustes, seccionDeHoy, type VistaNavegacion } from './navegacionModelo';
   import { preferenciasNavegacion } from './preferenciasNavegacion.svelte';
-  import { agentesVisibles, aliasAgente, anchoInspector, comandoTeclado, comandosEscritorio, estadoAgente, modeloDeFase, motivosAgentes, proyectoVisible, type AgenteActivo } from './armazonModelo';
+  import { actividadDeFases, agentesVisibles, agruparActividad, aliasAgente, anchoInspector, comandoTeclado, comandosEscritorio, estadoAgente, fuenteAgenteSeleccionada, modeloDeFase, motivosAgentes, proyectoVisible } from './armazonModelo';
   import { buscarEnVista, enEscritorio, esMac, guardarLocal, informar, interfaz, leerLocal, type DestinoPrincipal } from './escritorio.svelte';
   import { accionesMenuFase, menuEntidad } from './menuEntidad';
   import { iniciarRecorrido } from './estadoRecorrido.svelte';
   import { usarDatosArmazon } from './datosArmazon.svelte';
 
   import Icono from '$lib/ui/Icono.svelte';
+  import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
   import ListaFuentes from './ListaFuentes.svelte';
   import SuperficieSeccion from './SuperficieSeccion.svelte';
-  import SeccionDiferida from './SeccionDiferida.svelte';
+  import SeccionDiferida, { precargarSeccion } from './SeccionDiferida.svelte';
   import LimiteVista from './LimiteVista.svelte';
   import { abrirVistaDiferida } from './cargaVistaModelo';
   import Paleta from './Paleta.svelte';
@@ -46,21 +49,19 @@
   const grupos = $derived(agruparTareas(tareas));
   const avances = $derived(new Map([...grupos].map(([id, tareas]) => [id, progresoProyecto(tareas)])));
   const pendientes = $derived(tareas.filter(t => t.estado === 'necesita'));
-  const siguiente = $derived(siguienteQueNecesita(tareas, nav.tarea));
-  const cierres = usarBitacora(() => tareas.filter(t => t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora);
   const datos = usarDatosArmazon();
+  const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
+  const cierres = usarBitacora(() => tareas.filter(t => mostrarHoy || t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora);
+  const atencionHoyActual = $derived(atencionHoy(tareas, cierres.datos, datos.ahora));
+  const siguiente = $derived(siguienteQueNecesita(mostrarHoy ? atencionHoyActual.decisiones : tareas, nav.tarea));
   const verificadasHoy = $derived(cierres.cargando || cierres.fallos.length || !tareasUI.cargado || !!tareasUI.error || !enEscritorio ? undefined
     : tareas.reduce((total, t) => total + t.objetivo.tareas.filter(f => f.estado === 'verificada' && datos.esHoy(cierres.datos[t.id]?.fases[f.id])).length, 0));
 
   const misiones = $derived([...new Set(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ? [f.mision] : [])))].sort().join('\n'));
   const agentes = observarAgentes(() => misiones ? misiones.split('\n') : []);
   setContext('quimera:corridas', agentes);
-  const actividadFases = $derived(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ?
-    [...(agentes.porMision.get(f.mision)?.values() ?? [])].map<AgenteActivo>(a => ({
-      nombre: a.nombre, proyecto: t.proyecto.nombre,
-      modelo: modeloDeFase(f, a),
-    })) : [])));
   const tareasVigentes = $derived(tareasUI.cargado && !tareasUI.error);
+  const actividadFases = $derived(tareasVigentes ? actividadDeFases(tareas, agentes.porMision) : []);
   const actividadVigente = $derived(tareasVigentes && !agentes.cargando && !agentes.sinActualizar);
   const requierenAtencion = $derived(motivosAgentes(tareas));
   const actividadAnalisis = $derived(proyectos.lista.flatMap(p => {
@@ -69,32 +70,19 @@
     const nombre = datos.registro?.find(a => aliasAgente(a.id) === aliasAgente(analisis.agente))?.nombre ?? analisis.agente;
     return [{ nombre, proyecto: p.nombre }];
   }));
-  const actividad = $derived(actividadConAnalisis(actividadFases, actividadAnalisis));
-  const registro = $derived((datos.registro ?? []).filter(a => a.instalado || a.api).map(a => {
-    const analizando = actividadAnalisis.find(activo => aliasAgente(activo.nombre) === aliasAgente(a.id));
-    return { id: a.id, nombre: a.nombre, ...(analizando
-      ? { estado: 'Trabajando', proyecto: analizando.proyecto, modelo: null, motivo: undefined }
-      : estadoAgente(a, actividad, requierenAtencion, tareasVigentes, datos.llaves,
-        datos.cuotaAgotada(aliasAgente(a.id)), actividadVigente)) };
-  }));
-  const visibles = $derived(agentesVisibles(registro));
-  const agentesFuentes = $derived(registro.filter(a => a.estado === 'En reposo' || visibles.includes(a)));
+  const actividad = $derived(agruparActividad(actividadConAnalisis(actividadFases, actividadAnalisis)));
+  const registro = $derived((datos.registro ?? []).map(a => ({
+    id: a.id, nombre: a.nombre, disponible: a.instalado || a.api, ...estadoAgente(a, actividad, requierenAtencion, tareasVigentes, datos.llaves,
+      datos.cuotaAgotada(aliasAgente(a.id)), actividadVigente),
+  })));
+  const registrados = $derived(registro.filter(a => a.disponible || a.estado === 'Trabajando'));
+  const visibles = $derived(new Set(agentesVisibles(registrados)));
+  const agentesFuentes = $derived(registro.filter(a => (nav.seccion === 'agentes' && a.id === interfaz.agente) ||
+    (a.disponible && a.estado === 'En reposo') || visibles.has(a)));
   const agente = $derived(nav.seccion === 'agentes' && registro.find(a => a.id === interfaz.agente) || undefined);
   const proyecto = $derived(proyectos.lista.find(p => p.id === nav.proyecto));
   const importacion = $derived(proyecto && chats.contextos[proyecto.id]?.importacion);
   const estadoImportacion = { pendiente: 'Informe pendiente', analizando: 'Analizando', listo: 'Informe listo', error: 'Requiere atención', aceptado: 'Plan aceptado' };
-  let ultimoProyecto = $state(leerLocal('quimera:ultimo-proyecto') ?? '');
-  $effect(() => {
-    if (!nav.proyecto) return;
-    ultimoProyecto = nav.proyecto;
-    guardarLocal('quimera:ultimo-proyecto', nav.proyecto);
-  });
-  const resumenHoy = $derived([
-    ['Agentes', registro.length ? registro.map(a => `${a.nombre} · ${a.estado}`).join('\n') : 'Sin registro disponible'],
-    ['Consumo de hoy', datos.consumo ?? 'Sin dato'],
-    ['Cuotas', datos.cuotas.length ? datos.cuotas.join('\n') : 'Sin cuotas publicadas'],
-    ['Último proyecto abierto', proyectos.lista.find(p => p.id === ultimoProyecto)?.nombre ?? 'Sin registro'],
-  ] as [string, string][]);
   const tarea = $derived(tareas.find(t => t.id === nav.tarea));
   const fases = $derived(tarea?.objetivo.tareas ?? (proyecto ? (grupos.get(proyecto.id) ?? []).flatMap(t => t.objetivo.tareas) : []));
   const faseSeleccionada = $derived(nav.pestana === 'fases' && tarea ? fases.find(f => f.id === (nav.fase ?? interfaz.fase)) : undefined);
@@ -105,7 +93,9 @@
   const repositorio = $derived(proyecto?.repo || (proyecto ? chats.contextos[proyecto.id]?.repo : undefined));
   let rutasFase = $state<{ clave: string; ruta: string | null }>();
   let ramaRepo = $state<{ repo: string; rama: string }>();
-  const ramaFase = $derived(fase?.rama_fase || null);
+  const ramaFase = $derived(fase?.rama_fase
+    ?? fase?.checkpoint?.base_rama?.match(/^refs\/heads\/(castor\/fase\/.+)$/)?.[1]
+    ?? (fase?.estado === 'en_curso' && fase.mision ? `castor/fase/${fase.mision}` : null));
   const claveRuta = $derived(JSON.stringify([repositorio, ramaFase]));
   const worktree = $derived(rutasFase?.clave === claveRuta ? rutasFase.ruta : undefined);
   const ruta = $derived(worktree || repositorio);
@@ -123,7 +113,7 @@
   });
 
   $effect(() => {
-    if (!interfaz.inspector || !enEscritorio || !repositorio) return;
+    if (!interfaz.inspector || !enEscritorio || !repositorio || (faseSeleccionada && !ramaFase)) return;
     const repo = repositorio;
     const clave = claveRuta;
     let vigente = true;
@@ -135,7 +125,7 @@
 
   const fuentes = $derived([
     { filas: [
-      { id: 'hoy', nombre: 'Hoy', icono: 'sol' as const, cantidad: tareasUI.cargado && !tareasUI.error ? pendientes.length : undefined, detalle: tareasUI.cargado && !tareasUI.error ? undefined : 'Sin dato' },
+      { id: 'hoy', nombre: 'Hoy', icono: 'sol' as const, cantidad: tareasUI.cargado && !tareasUI.error ? atencionHoyActual.decisiones.length : undefined, detalle: tareasUI.cargado && !tareasUI.error ? undefined : 'Sin dato' },
       { id: 'bot-quimera', nombre: 'Conversar', icono: 'chat' as const },
       { id: 'coordinar', nombre: 'Coordinar', icono: 'nodo' as const },
     ] },
@@ -158,7 +148,9 @@
           : p.estadoTexto || 'Sin dato' }];
       }),
     ] },
-    { titulo: 'Agentes', destino: 'agentes', filas: agentesFuentes.map(a => ({ id: `agente:${a.id}`, nombre: a.nombre, detalle: a.estado, error: a.motivo, trabajando: a.estado === 'Trabajando' })) },
+    { titulo: 'Agentes', destino: 'agentes', filas: agentesFuentes.map(a => ({
+      id: `agente:${a.id}`, nombre: a.nombre, detalle: a.estado, subdetalle: a.subtitulo, error: a.motivo, trabajando: a.estado === 'Trabajando',
+    })) },
     { titulo: 'Capacidades', plegable: true, filas: [
       { id: 'skills', nombre: 'Skills', icono: 'herramienta' as const }, { id: 'automatizaciones', nombre: 'Automatizaciones', icono: 'reloj' as const },
     ] },
@@ -171,10 +163,10 @@
       titulo: g.titulo, plegable: true, filas: g.pestanas.map(p => ({ id: p.id, nombre: p.titulo, icono: p.icono })),
     })),
   ]);
-  const activa = $derived(nav.proyecto ? `proyecto:${nav.proyecto}` : agente && agentesFuentes.some(fila => fila.id === agente.id) ? `agente:${agente.id}` :
+  const activa = $derived(nav.proyecto ? `proyecto:${nav.proyecto}` : fuenteAgenteSeleccionada(nav.seccion === 'agentes', interfaz.agente, agentesFuentes) ?? (
     !nav.proyecto && pestanaDeAjustes(nav.seccion) ? 'ajustes' :
     ['lista-proyectos', 'lienzo', 'fases-proyecto', 'integracion', 'proyectos'].includes(nav.seccion) ? 'lista-proyectos' :
-      seccionDeHoy(nav.seccion) || nav.seccion === 'actividad' ? 'hoy' : nav.seccion);
+      seccionDeHoy(nav.seccion) || nav.seccion === 'actividad' ? 'hoy' : nav.seccion));
 
   let creando = $state(false), creandoApp = $state(false);
   let importando = $state(false);
@@ -184,17 +176,35 @@
   let cabecera = $state<HTMLElement>();
   let contenido = $state<HTMLElement>();
   let contenidoInspector = $state<HTMLElement>();
+  let medicionAgentes: { id: string; inicio: number } | undefined;
+  function medirAgente(id: string) {
+    if (nav.seccion !== 'agentes' || interfaz.agente !== id || medicionAgentes?.id !== id) return;
+    console.debug(`[Quimera] Conversar → ${id} · primera vista ${(performance.now() - medicionAgentes.inicio).toFixed(1)} ms`);
+    medicionAgentes = undefined;
+  }
+  function medirPrevia(_: HTMLElement, id: string) {
+    if (import.meta.env.DEV) return { destroy: despuesDePintar(() => medirAgente(id)) };
+  }
+  function abrirInspectorAgentes() {
+    if (interfaz.inspector) return;
+    interfaz.inspector = true;
+    guardarLocal('quimera:inspector', 'true');
+  }
   setContext('quimera:agentes', {
     registro: () => datos.registro,
     accesos: () => datos.accesos,
     actividadVigente: () => actividadVigente,
     actividad: (id: string) => registro.find(a => a.id === id),
+    ahora: () => datos.ahora,
+    tareas: () => tareas,
+    consumo: () => datos.usoHoy?.listado.filas,
+    inicio: (tarea: string, fase: string, mision: string) => cierres.datos[tarea]?.hitos
+      .filter(h => h.tipo === 'iniciada' && h.fase === fase && h.mision === mision).at(-1)?.fecha,
+    corridas: agentes,
+    medir: medirAgente,
     actualizar: datos.actualizarAgentes,
     inspector: () => mostrarInspector ? contenidoInspector : undefined,
-    abrirInspector: () => {
-      interfaz.inspector = true;
-      guardarLocal('quimera:inspector', 'true');
-    },
+    abrirInspector: abrirInspectorAgentes,
   });
   let botonInspector = $state<HTMLButtonElement>();
   let habilitadas = $state<string[]>([]);
@@ -204,15 +214,16 @@
   interfaz.inspector = leerLocal('quimera:inspector') === 'true';
 
   const grupo = $derived(grupoDe(nav.seccion));
-  const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
   const enAjustes = $derived(!nav.proyecto && !!pestanaDeAjustes(nav.seccion));
   const admiteInspector = $derived((!enAjustes && nav.seccion !== 'consumo') || nav.seccion === 'ajustes-agentes');
   const mostrarInspector = $derived(admiteInspector && interfaz.inspector);
   const enAsistente = $derived(esVistaAsistente(nav.seccion));
   const vistaActiva = $derived(nav.proyecto ? `${nav.proyecto}:${nav.tarea ?? ''}` : mostrarHoy ? 'hoy' : enAsistente ? 'bot-quimera' : nav.seccion);
-  usarCambioVista(() => contenido, () => `${vistaActiva}:${mostrarInspector}`, 'Ventana principal', { activa: () => !nav.proyecto || nav.pestana !== 'diseno' });
+  const vistaConTarjetas = () => ['lista-proyectos', 'proyectos', 'agentes', 'terminal', 'navegador', 'automatizaciones'].some(id => id === vistaActiva);
+  usarCambioVista(() => contenido, () => `${vistaActiva}:${mostrarInspector}`, 'Ventana principal',
+    { activa: () => !nav.proyecto || nav.pestana !== 'diseno', copiar: () => !vistaConTarjetas(), quietaAlReducir: true });
   usarCambioVista(() => contenidoInspector, () => JSON.stringify([agente?.id, proyecto?.id, tarea?.id, faseSeleccionada?.id]),
-    'Objeto del inspector', { desplazar: false, activa: () => mostrarInspector && nav.pestana !== 'diseno', fondo: 'var(--panel)' });
+    'Objeto del inspector', { desplazar: false, activa: () => mostrarInspector && nav.seccion !== 'agentes' && nav.pestana !== 'diseno', fondo: 'var(--panel)', quietaAlReducir: true });
   const verProyectos = $derived(!nav.proyecto && grupo.id === 'proyectos');
   const titulo = $derived(faseSeleccionada ? `Fase ${fases.indexOf(faseSeleccionada) + 1}` : proyecto?.nombre ??
     (mostrarHoy ? 'Hoy' : grupo.pestanas.find(p => p.id === nav.seccion)?.titulo ?? grupo.mas.find(p => p.id === nav.seccion)?.titulo ?? grupo.titulo));
@@ -239,14 +250,19 @@
     if (id === 'terminal' && !terminalesUI.activa) { abrirTerminal(); return; }
     if (id.startsWith('proyecto:')) irProyecto(id.slice(9));
     else if (id.startsWith('agente:')) {
+      if (import.meta.env.DEV) medicionAgentes = enAsistente && !nav.proyecto && actividad.has(aliasAgente(id.slice(7))) ? { id: id.slice(7), inicio: performance.now() } : undefined;
       interfaz.agente = id.slice(7);
-      interfaz.inspector = true;
-      guardarLocal('quimera:inspector', 'true');
       irSeccion('agentes');
+      abrirInspectorAgentes();
     } else {
       if (id === 'agentes') interfaz.agente = '';
       irSeccion(id as VistaNavegacion);
     }
+  }
+
+  function prepararAgentes() {
+    const vista = cargarSeccion('agentes');
+    if (nav.seccion !== 'agentes' && vista) void precargarSeccion(vista.cargar).catch(() => {});
   }
 
   function abrirDecision(t: NonNullable<typeof siguiente>) {
@@ -358,8 +374,9 @@
   }
 
   const movimientoInspector = () => ({
-    vars: { x: Math.min(inspectorAncho, (contenido?.parentElement?.clientWidth ?? inspectorAncho / .4) * .4), opacidad: .65 },
-    dur: .14, durSalida: .14, durReducida: .06,
+    habilitado: () => nav.seccion !== 'agentes' || !document.activeElement?.matches(':focus-visible'),
+    vars: { x: 8, opacidad: .65 },
+    dur: .14, durSalida: .14, durReducida: 0,
   });
 
   let verEstadoMotor = $state(false);
@@ -373,9 +390,11 @@
   const consumo = $derived(datos.consumo ?? 'Sin dato');
   $effect(() => {
     if (!enEscritorio || !esMac) return;
-    const cantidad = actividadVigente ? actividad.length : null;
+    const cantidad = actividadVigente ? actividad.size : null;
     const filas = pendientes.map(t => ({ id: t.id, nombre: t.titulo, proyecto: t.proyecto.nombre }));
-    const activos = actividadVigente ? actividad : null;
+    const activos = actividadVigente ? [...actividad.values()].map(grupo => ({
+      nombre: grupo[0].nombre, proyecto: [...new Set(grupo.map(a => a.proyecto))].join(' · '),
+    })) : null;
     void invoke('escritorio_tray', { pendientes: tareasUI.cargado && !tareasUI.error ? filas.length : null, agentes: cantidad,
       resumen: { filas, activos, consumo, disponible: tareasUI.cargado && !tareasUI.error } }).catch(informar);
   });
@@ -425,6 +444,30 @@
 
 <svelte:window onkeydown={teclas} />
 
+{#snippet previaAgentes()}
+  {@const activos = registrados.filter(a => a.estado === 'Trabajando')}
+  {@const filas = agente ? [agente] : [...activos, ...registrados.filter(a => a.estado !== 'Trabajando')]}
+  <div class="previa-agentes vista-escritorio">
+    {#each filas as fila (fila.id)}
+      <section use:medirPrevia={fila.id} aria-label={fila.nombre}>
+        <header><PuntoAgente estado={fila.estado} animar={false} /><strong>{fila.nombre}</strong><small>{fila.estado}</small></header>
+        {#if fila.motivo}<p class="seleccionable">{fila.motivo}</p>{/if}
+        {#each fila.actividad ?? [] as trabajo}
+          <div class="trabajo-previo">
+            <span>{[trabajo.proyecto, trabajo.fase?.texto, trabajo.etapa].filter(Boolean).join(' · ')}</span>
+            {#if trabajo.fase}
+              {@const destino = trabajo.fase.destino}
+              <button class="control-vista" onclick={() => abrirTareaTablero(...destino)}>Ir a la fase</button>
+            {/if}
+          </div>
+        {/each}
+      </section>
+    {:else}
+      {#if !datos.registro}<p role="status">Consultando el registro local…</p>{/if}
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet seccion(id: VistaNavegacion | 'proyectos', visible: boolean)}
   {@const vista = cargarSeccion(id)}
   {#if vista}
@@ -432,7 +475,7 @@
       {#if vista.soloFde && !authFde.usuario?.esFde}
         <p role="status" class="estado-escritorio">{AVISO_CONSULTOR}</p>
       {:else}
-        <SeccionDiferida cargar={vista.cargar} mensajes={vista.mensajes} {visible} />
+        <SeccionDiferida cargar={vista.cargar} mensajes={vista.mensajes} {visible} ocultarCarga={id === 'agentes'} previa={id === 'agentes' ? previaAgentes : undefined} />
       {/if}
     </SuperficieSeccion>
   {/if}
@@ -440,7 +483,7 @@
 
 <div class="armazon">
   <div class="cuerpos">
-    {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {activa} {seleccionar} />{/if}
+    {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {activa} {seleccionar} {prepararAgentes} />{/if}
     <div class="centro">
       <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} data-tauri-drag-region>
         <h1 data-tauri-drag-region>{titulo}</h1>
@@ -486,8 +529,9 @@
           {:else if mostrarHoy}
             <SuperficieSeccion visible animar={() => false}>
               <LimiteVista mensaje="No se pudo abrir Hoy.">
-                <Hoy {tareas} bitacora={cierres} {agentes} actividad={actividadVigente ? actividad.length : undefined}
-                  atencion={visibles.filter(a => a.estado === 'Requiere atención').length} consumo={datos.consumo} cuota={datos.menorCuota} ahora={datos.ahora} />
+                <Hoy {tareas} bitacora={cierres} {agentes} {datos} activos={actividadVigente ? actividad.size : undefined}
+                  necesitan={atencionHoyActual.decisiones}
+                  antiguas={atencionHoyActual.antiguas} nuevo={crearProyecto} importar={enEscritorio ? agregarProyecto : undefined} />
               </LimiteVista>
             </SuperficieSeccion>
           {:else if nav.seccion === 'lienzo'}
@@ -522,24 +566,25 @@
             {#await abrirVistaDiferida(() => import('./InspectorComun.svelte'))}
               <CargaEscritorio forma="inspector" mensaje="Cargando inspector…" />
             {:then modulo}
-              <modulo.default titulo={faseSeleccionada ? titulo : proyecto?.nombre ?? (mostrarHoy ? 'Resumen de Hoy' : undefined)}
+              <modulo.default titulo={faseSeleccionada ? titulo : proyecto?.nombre ?? (mostrarHoy ? 'Agentes de Quimera' : undefined)}
                 subtitulo={faseSeleccionada ? proyecto?.nombre : proyecto?.subtitulo}
                 propiedades={proyecto ? [
                   ['Estado', faseSeleccionada ? etiquetaEstadoTarea(faseSeleccionada.estado) : proyecto.estadoTexto],
-                  ['Rama', fase?.rama_fase ?? gitProyecto[proyecto.id]?.rama ?? ramaProyecto ?? importacion?.rama],
+                  ['Rama', faseSeleccionada ? faseSeleccionada.rama_fase ?? (worktree ? ramaFase : null) ?? faseSeleccionada.rama_integracion
+                    : gitProyecto[proyecto.id]?.rama ?? ramaProyecto ?? importacion?.rama],
                   ...(importacion ? [
                     ['Origen', importacion.origen.tipo === 'github' ? 'GitHub' : importacion.origen.valor],
                     ['Rama de trabajo', importacion.rama], ['Importación', estadoImportacion[importacion.estado]],
                     ...(importacion.url ? [['URL de GitHub', importacion.url]] : []),
                   ] as [string, string][] : []),
-                  ['Repositorio', repositorio], ['Worktree', worktree], ['Base', proyecto.base_commit], ['Modelo', modelo],
+                  ['Repositorio', repositorio], ['Worktree', faseSeleccionada && !ramaFase ? undefined : worktree], ['Base', proyecto.base_commit], ['Modelo', modelo],
                   ['Fase', fase ? `${fases.indexOf(fase) + 1} de ${fases.length}` : undefined],
                   ...(faseSeleccionada ? [
                     ['Objetivo', faseSeleccionada.objetivo_agente || faseSeleccionada.criterio],
                     ['Criterios', faseSeleccionada.plan_fase?.criterios?.join('\n') || faseSeleccionada.criterio],
                     ['Motivo', textoHumano(faseSeleccionada.motivo).mensaje], ['Veredicto del auditor', textoHumano(evidencia?.audit_verdict).mensaje],
                   ] as [string, string | undefined][] : []),
-                ] : mostrarHoy ? resumenHoy : []}
+                ] : mostrarHoy ? (registro.length ? registro.map(a => [a.nombre, a.estado]) : [['Actividad', 'Sin registro disponible']]) : []}
                 {ruta} urlGithub={importacion?.url ?? undefined} archivos={evidencia?.changed_files} error={[faseSeleccionada?.motivo, evidencia?.extra?.test_output].filter(Boolean).join('\n')}
                 principal={faseSeleccionada ? (
                   habilitadas.includes('fase-aprobar') ? { texto: 'Revisar y aprobar', accion: () => ejecutar('fase-aprobar') }
@@ -566,7 +611,7 @@
     </div>
   </div>
 
-  {#if verEstadoMotor}
+  {#if verEstadoMotor && (!mostrarHoy || datos.motor === false)}
     <div class="fallo detalle-motor" role="status">
       <span>{datos.motor ? 'Fiber responde a las consultas de Quimera.' : datos.motor === false ? 'Fiber no responde. Revisa la conexión con el motor antes de iniciar una fase.' : 'Todavía no hay una lectura del motor.'}</span>
       <button class="control-vista" onclick={() => verEstadoMotor = false}>Cerrar detalle</button>
@@ -574,14 +619,18 @@
   {/if}
   {#if interfaz.error}<div class="fallo" role="alert"><span class="seleccionable">{interfaz.error}</span><button class="control-vista" onclick={() => interfaz.error = ''}>Cerrar aviso</button></div>{/if}
   <footer class="estado" aria-label="Estado de Quimera">
-    <button class:en-linea={datos.motor} class:desconectado={datos.motor === false} title={motor} aria-expanded={verEstadoMotor} onclick={() => { verEstadoMotor = !verEstadoMotor; }}>
-      <Icono nombre="onda" tamano={14} /><span class="etiqueta-estado">{motor}</span>
-    </button>
+    {#snippet indicadorMotor()}<Icono nombre="onda" tamano={14} /><span class="etiqueta-estado">{motor}</span>{/snippet}
+    {#if mostrarHoy && datos.motor !== false}
+      <span class="estado-motor" class:en-linea={datos.motor} title={motor}>{@render indicadorMotor()}</span>
+    {:else}
+      <button class:en-linea={datos.motor} class:desconectado={datos.motor === false} title={motor}
+        aria-expanded={verEstadoMotor} onclick={() => { verEstadoMotor = !verEstadoMotor; }}>{@render indicadorMotor()}</button>
+    {/if}
     <button class="estado-agentes" data-recorrido="trabajando" onclick={() => seleccionar('agentes')}
       oncontextmenu={e => contextoEstado(e, 'Ver agentes', () => seleccionar('agentes'))}
-      title={actividadVigente ? textoAgentes(actividad.length) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.length) : 'Ver agentes'}>
+      title={actividadVigente ? textoAgentes(actividad.size) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.size) : 'Ver agentes'}>
       <Icono nombre="agente" tamano={14} /><span class="etiqueta-estado" aria-hidden="true">
-        {#if actividadVigente}<span use:contar={{ valor: actividad.length, entrada: false, cambios: true }}></span> {actividad.length === 1 ? 'agente trabajando' : 'agentes trabajando'}
+        {#if actividadVigente}<span use:contar={{ valor: actividad.size, entrada: false, cambios: true }}></span> {actividad.size === 1 ? 'agente trabajando' : 'agentes trabajando'}
         {:else}Actividad sin dato{/if}
       </span>
     </button>
@@ -591,18 +640,18 @@
         {:else}Verificaciones sin dato{/if}
       </span>
     </button>
-    <button class="estado-consumo" aria-label={'Ver consumo de hoy · ' + consumo} title={'Consumo de hoy · ' + consumo} onclick={destinoConsumo} use:superficieHover
+    <button class="estado-consumo" aria-label={'Ver consumo de hoy · ' + consumo} title={'Consumo de hoy · ' + consumo} onclick={destinoConsumo}
       oncontextmenu={e => contextoEstado(e, 'Ver consumo', destinoConsumo)}>
       <Icono nombre="modelo" tamano={14} /><span class="etiqueta-estado">Consumo hoy · {consumo}</span>
     </button>
-    <button class="estado-cuota" class:cuota-agotada={cuota.agotada} aria-label={`Ver cuotas por cuenta · ${cuota.texto}`} title={cuota.detalle} onclick={destinoCuota} use:superficieHover
+    <button class="estado-cuota" class:cuota-agotada={cuota.agotada} aria-label={`Ver cuotas por cuenta · ${cuota.texto}`} title={cuota.detalle} onclick={destinoCuota}
       oncontextmenu={e => contextoEstado(e, 'Ver cuotas por cuenta', destinoCuota)}>
       <Icono nombre="reloj" tamano={14} /><span class="etiqueta-estado">{cuota.texto}</span>
     </button>
   </footer>
 </div>
 
-<Paleta {ejecutar} {registro} {habilitadas} />
+<Paleta {ejecutar} registro={registrados} {habilitadas} />
 {#if creando}
   {#await import('$lib/layout/ModalCrearProyecto.svelte') then modulo}
     <modulo.default abierto origenMovimiento={origenHoja} alCerrar={() => creando = false} />
@@ -620,6 +669,14 @@
 {/if}
 
 <style>
+  .previa-agentes { height:100%; overflow:auto; padding:12px 16px; }
+  .previa-agentes section { padding:8px; margin-bottom:6px; border:1px solid var(--linea); border-radius:var(--r-control); background:var(--panel); }
+  .previa-agentes header, .trabajo-previo { display:flex; align-items:center; gap:8px; }
+  .previa-agentes small, .previa-agentes p { color:var(--txt2); font-size:var(--f-sec); }
+  .previa-agentes small { margin-inline-start:auto; }
+  .previa-agentes section p { margin:5px 0 0 12px; }
+  .trabajo-previo { flex-wrap:wrap; justify-content:space-between; padding:6px 0 0 12px; }
+
   .armazon,.centro { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; background:transparent; }
   .cuerpos,.trabajo { display:flex; flex:1; min-height:0; min-width:0; }
   .barra { display:flex; align-items:center; gap:8px; height:52px; flex:none; padding:0 12px; border-bottom:1px solid var(--linea); background:var(--lado); }
@@ -639,11 +696,11 @@
   :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) main.ajustes-integrados:has(:global(.barra-ajustes)) { background:transparent; }
   .trabajo { position:relative; overflow:clip; }
   .inspector,.reserva-inspector { width:min(var(--ancho-inspector),40%); flex:none; }
-  .inspector { position:absolute; inset:0 0 0 auto; z-index:9; min-height:0; overflow:auto; background:var(--panel); }
+  .inspector { position:absolute; inset:0 0 0 auto; z-index:9; min-height:0; overflow:auto; background:var(--panel); box-shadow:var(--sombra-flotante); }
   .redimensionar { position:relative; z-index:9; width:5px; margin:0; flex:none; touch-action:none; background:linear-gradient(90deg,var(--centro) 2px,var(--linea) 2px 3px,var(--panel) 3px); cursor:col-resize; }
   .estado { height:32px; display:flex; align-items:stretch; flex:none; min-width:0; overflow:clip; white-space:nowrap; font-size:12px; border-top:1px solid var(--linea); background:var(--lado); color:var(--txt2); font-variant-numeric:tabular-nums; }
-  .estado button { position:relative; isolation:isolate; display:flex; min-width:0; align-items:center; gap:5px; padding:0 9px; border-inline-end:1px solid var(--linea); }
-  .estado button :global(svg) { flex:none; }
+  .estado :is(button,.estado-motor) { position:relative; display:flex; min-width:0; align-items:center; gap:5px; padding:0 9px; border-inline-end:1px solid var(--linea); }
+  .estado :is(button,.estado-motor) :global(svg) { flex:none; }
   .estado button:focus-visible { outline-offset:-2px; }
   .etiqueta-estado { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .estado .estado-consumo { flex:0 8 auto; max-width:38%; }

@@ -1,4 +1,4 @@
-//! Despacho únicamente después de una confirmación Tauri.
+//! Despacho y reanudación de objetivos persistentes desde Tauri.
 use fiber_rs::autonomia::paso_objetivo;
 use fiber_rs::evidence::EvidenciaCorrida;
 use fiber_rs::misiones_activas::MisionesActivas;
@@ -38,6 +38,9 @@ impl EjecutorPorManifiesto {
 
 impl EjecutorMision for EjecutorPorManifiesto {
     fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], _: &Path) -> Result<EvidenciaCorrida, String> {
+        if crate::prueba_ui::activa() {
+            return Err("El despacho de fases está desactivado en el modo de prueba de interfaz".into());
+        }
         let mut entorno = self.entorno();
         fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, cuentas);
         fiber_rs::despacho_real::ejecutar_manifiesto_real(manifiesto.clone(), run_id, cancelar, &entorno)
@@ -52,8 +55,11 @@ impl EjecutorMision for EjecutorPorManifiesto {
     }
 }
 
-/// Sólo se llama tras una autorización humana (continuar, aprobar o responder); nunca al arrancar.
+/// Activa un trabajador por objetivo; también se usa tras la recuperación al arrancar.
 pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
+    if crate::prueba_ui::activa() {
+        return Err("El trabajador de objetivos está desactivado en el modo de prueba de interfaz".into());
+    }
     {
         let mut activos = activos().lock().unwrap_or_else(|e| e.into_inner());
         if !activos.insert(id.clone()) {
@@ -65,7 +71,9 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
         let misiones = misiones();
         let mut store = StorePorOperacion::nuevo(data.clone());
         let ejecutor = EjecutorPorManifiesto::nuevo(data.clone());
-        for _ in 0..100 {
+        let mut hubo_despacho = false;
+        let mut pasos = 0;
+        while pasos < 100 {
             let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
             let objetivo = match store.obtener(&id_hilo) {
                 Ok(o) => o,
@@ -74,37 +82,66 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
                     return;
                 }
             };
-            if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
+            if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
+                drop(turno);
+                if cerrar_proyecto(&data, misiones, &objetivo) { pasos += 1; continue; }
                 activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                 return;
             }
-            if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
+            if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
                 activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                 return;
             }
             drop(turno);
             match paso_objetivo(&mut store, &ejecutor, &data, misiones, &id_hilo) {
-                Ok(true) => continue,
+                Ok(true) => {
+                    hubo_despacho = true;
+                    pasos += 1;
+                }
                 Ok(false) => {
-                    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+                    let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+                    let actual = store.obtener(&id_hilo);
+                    if actual.as_ref().is_ok_and(|o| o.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado) {
+                        drop(turno);
+                        if actual.is_ok_and(|o| cerrar_proyecto(&data, misiones, &o)) { pasos += 1; continue; }
+                        activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+                        return;
+                    }
                     // Una respuesta llegada durante el último paso no puede perder su despertar.
-                    if store.obtener(&id_hilo).is_ok_and(|o| o.tareas.iter().zip(&objetivo.tareas)
+                    if actual.as_ref().is_ok_and(|o| o.tareas.iter().zip(&objetivo.tareas)
                         .any(|(a, b)| a.estado != b.estado && a.estado == fiber_rs::objetivos::EstadoTarea::Pendiente)) { continue; }
-                    pausar_sin_despacho(&mut store, &id_hilo, "No había una tarea despachable o el proyecto estaba ocupado; confirme de nuevo tras revisar el estado.");
+                    if actual.as_ref().is_ok_and(|o| !o.pausado && !o.cancelado && !o.vencido
+                        && o.ejecucion_automatica()
+                        && (fiber_rs::fases_integracion::tiene_integracion_pendiente(o)
+                            || (!o.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada)
+                                && (0..o.tareas.len()).any(|i| o.lista(i))))) {
+                        drop(turno);
+                        std::thread::sleep(std::time::Duration::from_secs(2));
+                        continue;
+                    }
+                    let aviso = if let Some(aviso) = actual.as_ref().ok().and_then(aviso_auditoria_incompleta) {
+                        Some(aviso)
+                    } else if objetivo.ejecucion_automatica() {
+                        Some("El despacho se detuvo. Consulta el motivo de las fases pendientes o bloqueadas.")
+                    } else { aviso_sin_despacho(hubo_despacho) };
+                    if !actual.is_ok_and(|o| o.fallo_por_presupuesto()
+                        || o.tareas.iter().any(|t| t.agoto_por_pruebas() || t.esperando_cuota())) {
+                        pausar_sin_despacho(&mut store, &id_hilo, aviso);
+                    }
                     activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                     return;
                 }
                 Err(e) => {
                     let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
                     let _ = fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, &data, &id_hilo);
-                    pausar_sin_despacho(&mut store, &id_hilo, &format!("Despacho detenido: {e}"));
+                    pausar_sin_despacho(&mut store, &id_hilo, Some(&format!("Despacho detenido: {e}")));
                     activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                     return;
                 }
             }
         }
         let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-        pausar_sin_despacho(&mut store, &id_hilo, "Despacho detenido tras alcanzar el límite de 100 tareas por autorización.");
+        pausar_sin_despacho(&mut store, &id_hilo, Some("Despacho detenido tras alcanzar el límite de 100 tareas por autorización."));
         activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
     });
     if let Err(e) = lanzamiento {
@@ -114,14 +151,112 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
     Ok(())
 }
 
-fn pausar_sin_despacho(store: &mut StorePorOperacion, id: &str, motivo: &str) {
+fn cerrar_proyecto(data: &Path, misiones: &MisionesActivas, o: &fiber_rs::objetivos::Objetivo) -> bool {
+    use fiber_rs::cierre_proyecto as cierre;
+    if !cierre::pendiente(data, o) { return false; }
+    let proyecto = o.tareas.first().and_then(|t| t.entrada.variantes.get(t.variante))
+        .and_then(|v| v.manifiesto.pointer("/project/id")).and_then(Value::as_str).unwrap_or(&o.id);
+    let run = uuid::Uuid::new_v4().to_string();
+    let Ok(reserva) = misiones.reservar_en_almacen(proyecto, data, &run) else { return false; };
+    if let Err(error) = cierre::ejecutar_verificado(data, o, &run, &reserva.cancelar, |proyecto, pasos, progreso| {
+        crate::cierre_proyecto::tomar_recorrido(data, proyecto, pasos, &reserva.cancelar, progreso)
+    }) {
+        log::warn!("No se pudo guardar el cierre del objetivo {}: {error}", o.id);
+    }
+    let Ok(Some(c)) = cierre::leer(data, &o.id) else { return false; };
+    let invocaciones = c.invocaciones();
+    if invocaciones <= o.invocaciones_cierre && c.error_recorrido.is_none() { return false; }
+    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    let mut store = StorePorOperacion::nuevo(data.to_owned());
+    let mut agregada = false;
+    if let Err(error) = super::reintentar_si_bloqueado(|| store.cambiar(&o.id, "resultado_cierre", &mut |actual| {
+        actual.conciliar_uso_cierre(invocaciones.max(actual.invocaciones_cierre));
+        if let (Some(error), Some(commit)) = (&c.error_recorrido, &c.commit) {
+            agregada = cierre::agregar_reparacion(actual, commit, error)?;
+        }
+        Ok(())
+    })) {
+        log::warn!("No se pudo guardar el resultado del cierre {}: {error}", o.id);
+    }
+    agregada
+}
+
+pub(super) fn despertar_cierre(data: &Path, id: &str) {
+    use fiber_rs::objetivos_store::JsonObjetivosStore;
+    if JsonObjetivosStore::obtener_solo_lectura(data, id).is_ok_and(|o| fiber_rs::cierre_proyecto::pendiente(data, &o)) {
+        if let Err(error) = despertar(data.to_owned(), id.to_owned()) {
+            log::warn!("No se pudo iniciar el cierre del objetivo {id}: {error}");
+        }
+    }
+}
+
+fn aviso_sin_despacho(hubo_despacho: bool) -> Option<&'static str> {
+    (!hubo_despacho).then_some("No había una tarea despachable o el proyecto estaba ocupado; confirme de nuevo tras revisar el estado.")
+}
+
+fn aviso_auditoria_incompleta(objetivo: &fiber_rs::objetivos::Objetivo) -> Option<&'static str> {
+    objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::AuditoriaIncompleta)
+        .then_some("Hay una fase con auditoría incompleta. Pulsa «Volver a auditar» en esa fase para continuar.")
+}
+
+fn pausar_sin_despacho(store: &mut StorePorOperacion, id: &str, motivo: Option<&str>) {
     let _ = store.cambiar(id, "despacho_detenido", &mut |objetivo| {
         if !objetivo.cancelado && !objetivo.pausado {
             objetivo.pausado = true;
-            if objetivo.avisos.len() < 100 { objetivo.avisos.push(motivo.to_string()); }
+            if let Some(motivo) = motivo.filter(|m| objetivo.avisos.len() < 100 && !objetivo.avisos.iter().any(|a| a == m)) {
+                objetivo.avisos.push(motivo.to_string());
+            }
         }
         Ok(())
     });
+}
+
+/// Selecciona objetivos con ejecución o integración pendiente tras recuperar el almacén.
+pub(super) fn pendiente_al_arrancar(o: &fiber_rs::objetivos::Objetivo) -> bool {
+    if o.pausado || o.cancelado || o.vencido { return false; }
+    let mut candidato = o.clone();
+    candidato.desbloquear_plan_automatico();
+    (0..candidato.tareas.len()).any(|i| candidato.lista(i))
+        || (o.ejecucion_automatica() && fiber_rs::fases_integracion::tiene_integracion_pendiente(o))
+}
+
+pub struct VigilanteCuotas(std::sync::mpsc::Sender<()>);
+impl Drop for VigilanteCuotas {
+    fn drop(&mut self) { let _ = self.0.send(()); }
+}
+
+/// Revisa periódicamente las fases en espera por cuota y las despacha al llegar su hora.
+pub fn iniciar_vigilante_cuotas(data_dir: PathBuf) -> std::io::Result<VigilanteCuotas> {
+    let (fin, esperar) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("quimera-cuotas-timer".into())
+        .stack_size(256 * 1024)
+        .spawn(move || {
+            while matches!(
+                esperar.recv_timeout(std::time::Duration::from_secs(15)),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            ) {
+                let Ok(objetivos) = fiber_rs::objetivos_store::JsonObjetivosStore::listar_solo_lectura(&data_dir) else {
+                    continue;
+                };
+                for o in objetivos {
+                    if fiber_rs::cierre_proyecto::pendiente(&data_dir, &o) {
+                        let _ = despertar(data_dir.clone(), o.id.clone());
+                        continue;
+                    }
+                    if o.pausado || o.cancelado || o.vencido || trabajando(&o.id) {
+                        continue;
+                    }
+                    let lista_por_cuota = o.tareas.iter().enumerate().any(|(i, t)| t.esperando_cuota() && o.lista(i));
+                    if lista_por_cuota {
+                        if let Err(e) = despertar(data_dir.clone(), o.id.clone()) {
+                            log::warn!("No se pudo despertar el objetivo {} tras espera de cuota: {e}", o.id);
+                        }
+                    }
+                }
+            }
+        })?;
+    Ok(VigilanteCuotas(fin))
 }
 
 /// Indica si el objetivo tiene un trabajador vivo en este proceso.
@@ -137,40 +272,48 @@ pub fn recuperar_interrumpida(data: &Path, id: &str) -> Result<(), String> {
 }
 
 /// Comprueba el ejecutor real antes de cambiar `pausado`; no ejecuta agentes.
+#[cfg(test)]
 pub fn prevalidar(data: &Path, id: &str) -> Result<(), String> {
     prevalidar_inicio(data, id, false)
 }
 
 pub fn prevalidar_inicio(data: &Path, id: &str, plan_aprobado: bool) -> Result<(), String> {
-    if activos().lock().unwrap_or_else(|e| e.into_inner()).contains(id) {
-        return Err("Este objetivo ya tiene un despacho activo".into());
-    }
     let mut store = StorePorOperacion::nuevo(data.to_path_buf());
-    let misiones = misiones();
-    recuperar_con_reservas(misiones, data, &mut store, id)?;
-    let objetivo = store.obtener(id)?;
-    if objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada) {
-        return Err("La ejecución anterior quedó incierta; revise el objetivo antes de continuar. No se repetirá automáticamente.".into());
+    let mut objetivo = store.obtener(id)?;
+    if !trabajando(id) && objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::EnCurso) {
+        recuperar_con_reservas(misiones(), data, &mut store, id)?;
+        objetivo = store.obtener(id)?;
+    }
+    if objetivo.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada)
+        && !(objetivo.ejecucion_automatica() && fiber_rs::fases_integracion::tiene_integracion_pendiente(&objetivo)) {
+        return Err("La ejecución anterior quedó incierta; revisa el estado de la fase antes de reanudar.".into());
     }
     let mut entorno = EjecutorPorManifiesto::nuevo(data.to_path_buf()).entorno();
     fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, [objetivo.cuenta_codex.as_deref(), objetivo.cuenta_claude.as_deref(), objetivo.cuenta_agy.as_deref()]);
     let mut candidato = objetivo.clone();
     if plan_aprobado { candidato.autorizar_plan_inicial()?; }
+    fiber_rs::objetivo_reinicio::migrar_fallos_pruebas(&mut candidato);
+    candidato.desbloquear_plan_automatico();
     candidato.pausado = false;
-    let mut hay_lista = false;
-    for (i, tarea) in objetivo.tareas.iter().enumerate() {
+
+    for (i, tarea) in candidato.tareas.iter().enumerate() {
         if candidato.lista(i) {
-            hay_lista = true;
             let variante = tarea.entrada.variantes.get(tarea.variante)
                 .ok_or("Variante de misión inválida")?;
-            let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
+            let mut manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
                 .map_err(|e| format!("Manifiesto inválido: {e}"))?;
+            manifiesto.turno.preparacion_automatica = objetivo.ejecucion_automatica();
             fiber_rs::mission::validar_manifiesto(&manifiesto)?;
             fiber_rs::agents::ejecutor_desde_env(manifiesto, &entorno)?;
         }
     }
-    if !hay_lista {
-        return Err("No hay una tarea lista para despachar; revise aprobaciones, dependencias y horario antes de continuar.".into());
+    if !(0..candidato.tareas.len()).any(|i| candidato.lista(i)) {
+        if !(objetivo.ejecucion_automatica() && fiber_rs::fases_integracion::tiene_integracion_pendiente(&candidato)) {
+            if let Some(aviso) = aviso_auditoria_incompleta(&candidato) { return Err(aviso.into()); }
+        }
+        if !objetivo.ejecucion_automatica() {
+            return Err("No hay una tarea lista para despachar; revise aprobaciones, dependencias y horario antes de continuar.".into());
+        }
     }
     Ok(())
 }
@@ -304,7 +447,63 @@ mod tests {
         let final_obj = store.obtener(&id).unwrap();
         assert!(final_obj.pausado);
         assert!(final_obj.avisos.iter().any(|a| a.contains("No había una tarea despachable")));
+        store.cambiar(&id, "continuar_prueba", &mut |o| { o.pausado = false; o.avisos.clear(); Ok(()) }).unwrap();
+        pausar_sin_despacho(&mut store, &id, aviso_sin_despacho(true));
+        let final_obj = store.obtener(&id).unwrap();
+        assert!(final_obj.pausado);
+        assert!(final_obj.avisos.is_empty());
         let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn auditoria_incompleta_indica_reauditar_y_el_despacho_no_repite_avisos() {
+        use fiber_rs::objetivos::{EstadoTarea, TareaInput};
+        let data = std::env::temp_dir().join(format!("quimera-aviso-{}", uuid::Uuid::new_v4()));
+        let mut o = NuevoObjetivo {
+            solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "Auditoría incompleta".into(),
+            cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
+            politica: Politica { permisos: Some(fiber_rs::permisos::ModoPermisos::Estricto), ..Default::default() },
+            tareas: vec![TareaInput {
+                id: "fase-1".into(), criterio: "Archivo verificado".into(), depende_de: vec![],
+                variantes: vec![], revision_manual: true, archivos_aceptacion: vec![],
+                prueba_aceptacion: None, cuenta: None,
+            }],
+        }.construir();
+        o.tareas[0].estado = EstadoTarea::AuditoriaIncompleta;
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        store.crear(&o).unwrap();
+        let aviso = prevalidar(&data, &o.id).unwrap_err();
+        assert!(aviso.contains("«Volver a auditar»"), "{aviso}");
+        for _ in 0..3 {
+            store.cambiar(&o.id, "continuar_prueba", &mut |actual| { actual.pausado = false; Ok(()) }).unwrap();
+            pausar_sin_despacho(&mut store, &o.id, Some(&aviso));
+        }
+        assert_eq!(store.obtener(&o.id).unwrap().avisos, vec![aviso]);
+        std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn al_arrancar_selecciona_integracion_pendiente_aunque_no_haya_fases_para_despachar() {
+        use fiber_rs::objetivos::{EstadoTarea, TareaInput};
+        use fiber_rs::permisos::ModoPermisos;
+        let mut o = NuevoObjetivo {
+            solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "Integración pendiente".into(),
+            cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
+            politica: Politica { permisos: Some(ModoPermisos::Estricto), ..Default::default() },
+            tareas: vec![TareaInput {
+                id: "fase-1".into(), criterio: "Archivo verificado".into(), depende_de: vec![],
+                variantes: vec![], revision_manual: true, archivos_aceptacion: vec![],
+                prueba_aceptacion: None, cuenta: None,
+            }],
+        }.construir();
+        o.tareas[0].estado = EstadoTarea::Verificada;
+        o.tareas[0].rama_fase = Some("castor/fase/candidata".into());
+        assert!(!pendiente_al_arrancar(&o));
+        o.pausado = false;
+        assert!(!o.lista(0));
+        assert!(pendiente_al_arrancar(&o));
+        o.tareas[0].rama_fase = None;
+        assert!(!pendiente_al_arrancar(&o));
     }
 
     #[test]

@@ -2,6 +2,10 @@ use std::path::PathBuf;
 use tauri::Manager;
 
 pub(crate) fn directorio_datos(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(debug_assertions)]
+    if let Some(datos) = crate::prueba_ui::datos() {
+        return Ok(datos.join("fiber"));
+    }
     if let Some(dir) = std::env::var_os("ORCHESTOR_DATA_DIR")
         .or_else(|| std::env::var_os("CASTOR_DATA_DIR"))
     {

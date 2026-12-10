@@ -18,14 +18,23 @@ pub async fn objetivos(
     accion: String,
     datos: Value,
 ) -> Result<Value, String> {
+    if crate::prueba_ui::activa() && !matches!(
+        accion.as_str(),
+        "listar" | "listar_si_cambio" | "listar_plantillas" | "eventos" | "reporte" | "trabajando" | "estado_carpeta"
+    ) {
+        return Err("Los objetivos están en modo de consulta durante la prueba de interfaz".into());
+    }
     validar_confirmacion(&accion, &datos)?;
     if accion == "crear" && datos["tareas"].as_array().is_some_and(|t| t.len() == 1) {
         return Err("Revisa el plan de fases antes de empezar. Una fase única requiere justificación del planificador.".into());
     }
     let data_dir = crate::rutas_datos::directorio_datos_o_temporal(&app);
 
-    let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> =
-        Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()));
+    let ejecutor: Arc<dyn fiber_rs::runner::EjecutorMision> = if crate::prueba_ui::activa() {
+        Arc::new(fiber_rs::runner::EjecutorFailClosed)
+    } else {
+        Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone()))
+    };
 
     // Un comando síncrono bloquea la ventana (hilo principal): se ejecuta en un hilo aparte.
     // El almacén usa un bloqueo exclusivo, así que las acciones que lo abren se serializan;
@@ -50,13 +59,28 @@ pub async fn objetivos(
             despacho::recuperar_interrumpida(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?)?;
             return Ok(serde_json::json!({ "ok": true }));
         }
+        if accion == "reanudar_fase" {
+            let id = id.as_deref().ok_or("Falta parámetro 'id'")?;
+            if !despacho::trabajando(id) {
+                let o = fiber_rs::objetivos_store::JsonObjetivosStore::listar_solo_lectura(&data_dir)?
+                    .into_iter().find(|o| o.id == id).ok_or("Objetivo desconocido")?;
+                if o.tareas.iter().any(|t| Some(t.entrada.id.as_str()) == datos["tarea"].as_str()
+                    && t.estado == fiber_rs::objetivos::EstadoTarea::EnCurso) {
+                    despacho::recuperar_interrumpida(&data_dir, id)?;
+                }
+            }
+        }
         if accion == "continuar" {
             despacho::prevalidar_inicio(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?, datos["plan_aprobado"] == true)?;
         }
         let resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
         // Aprobar en la tarjeta también reanuda el objetivo: hay que despachar igual que con «continuar».
-        let reanudado = matches!(accion.as_str(), "aprobar_tarea" | "reejecutar_fase") && resultado.get("pausado") == Some(&Value::Bool(false));
-        if accion == "continuar" || reanudado {
+        let reanudado = matches!(accion.as_str(), "aprobar_tarea" | "reanudar_fase" | "reejecutar_fase" | "reintentar_fase") && resultado.get("pausado") == Some(&Value::Bool(false));
+        if accion == "confirmar_integracion" {
+            if let Some(id) = id {
+                despacho::despertar_cierre(&data_dir, &id);
+            }
+        } else if accion == "continuar" || reanudado {
             if let Err(e) = despacho::despertar(data_dir.clone(), id.unwrap_or_default()) {
                 let _ = comando_con_reintento(&data_dir, Arc::new(despacho::EjecutorPorManifiesto::nuevo(data_dir.clone())), "pausar", serde_json::json!({"id":resultado["id"]}));
                 return Err(e);
@@ -71,8 +95,11 @@ pub async fn objetivos(
 }
 
 fn validar_confirmacion(accion: &str, datos: &Value) -> Result<(), String> {
-    if matches!(accion, "continuar" | "aprobar_tarea" | "recuperar_ultima" | "reejecutar_fase" | "recuperar_interrumpida") && datos.get("confirmado") != Some(&Value::Bool(true)) {
-        return Err(match accion { "continuar" => "Continuar requiere confirmación explícita del operador", "aprobar_tarea" => "Aprobar una tarea requiere confirmación explícita del operador", "reejecutar_fase" => "Reejecutar una fase requiere confirmación explícita del operador", "recuperar_interrumpida" => "Recuperar una fase interrumpida requiere confirmación explícita del operador", _ => "Recuperar una entrega requiere confirmación explícita del operador" }.into());
+    if accion == "reintentar_fase" && datos["confirmado"] != true {
+        return Err("Reintentar una fase requiere confirmación explícita del usuario".into());
+    }
+    if matches!(accion, "continuar" | "aprobar_tarea" | "reanudar_fase" | "recuperar_ultima" | "reejecutar_fase" | "recuperar_interrumpida") && datos.get("confirmado") != Some(&Value::Bool(true)) {
+        return Err(match accion { "continuar" => "Continuar requiere confirmación explícita del operador", "aprobar_tarea" => "Aprobar una tarea requiere confirmación explícita del operador", "reanudar_fase" => "Reanudar una fase requiere confirmación explícita", "reejecutar_fase" => "Reejecutar una fase requiere confirmación explícita del operador", "recuperar_interrumpida" => "Recuperar una fase interrumpida requiere confirmación explícita del operador", _ => "Recuperar una entrega requiere confirmación explícita del operador" }.into());
     }
     Ok(())
 }
@@ -206,7 +233,15 @@ pub(crate) fn iniciar_recuperacion(data_dir: PathBuf) {
             let mut store = fiber_rs::objetivos_store::JsonObjetivosStore::abrir(&data_dir)?;
             fiber_rs::objetivo_reinicio::recuperar(&mut store, &data_dir)?;
             // Después de recuperar los intentos: confirma resultados sin commit y borra worktrees de fase sobrantes.
-            fiber_rs::fases_reconciliar::reconciliar(&mut store, &data_dir).map(|_| ())
+            fiber_rs::fases_reconciliar::reconciliar(&mut store, &data_dir)?;
+            let objetivos = fiber_rs::objetivos_store::ObjetivosStore::listar(&store)?;
+            drop(store);
+            for o in objetivos.iter().filter(|o| despacho::pendiente_al_arrancar(o)) {
+                if let Err(e) = despacho::despertar(data_dir.clone(), o.id.clone()) {
+                    log::warn!("No se pudo despertar el objetivo {}: {e}", o.id);
+                }
+            }
+            Ok(())
         })();
         if let Err(error) = recuperacion {
             eprintln!("No se pudieron recuperar misiones pendientes al arrancar: {error}");

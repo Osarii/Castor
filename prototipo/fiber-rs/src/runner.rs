@@ -16,7 +16,8 @@ use crate::mission::{ManifiestoMision, validar_manifiesto};
 
 /// Extrae el texto final de la salida JSON o JSONL de Claude Code.
 pub fn claude_final_text(output: &str) -> String {
-    for linea in output.lines().rev() {
+    let salida = output.trim();
+    for linea in std::iter::once(salida).chain(salida.lines().rev()) {
         let trim = linea.trim();
         if trim.is_empty() {
             continue;

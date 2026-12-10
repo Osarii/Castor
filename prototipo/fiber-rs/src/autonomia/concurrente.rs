@@ -33,7 +33,7 @@ enum Lanzamiento {
 }
 
 /// Fases que este objetivo puede ejecutar a la vez. El modo supervisado pausa tras cada tarea,
-/// así que siempre es 1; con límite 1 se usa el despacho serial de siempre.
+/// así que siempre es 1.
 pub(super) fn limite_efectivo(o: &Objetivo, misiones: &MisionesActivas) -> usize {
     if o.politica.modo == Modo::Supervisado {
         return 1;
@@ -44,7 +44,8 @@ pub(super) fn limite_efectivo(o: &Objetivo, misiones: &MisionesActivas) -> usize
 
 fn bloquear(store: &mut dyn ObjetivosStore, objetivo: &str, tid: &str, evento: &str, motivo: String) -> Result<(), String> {
     store.cambiar(objetivo, evento, &mut |obj| {
-        if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
+        if obj.pausado || obj.cancelado || obj.vencido { return Ok(()); }
+        if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente) {
             t.estado = EstadoTarea::EsperandoAprobacion;
             t.motivo = motivo.clone();
         }
@@ -66,6 +67,14 @@ pub(super) fn paso_concurrente(
     misiones: &MisionesActivas,
     objetivo_id: &str,
 ) -> Result<bool, String> {
+    let o = store.obtener(objetivo_id)?;
+    if o.ejecucion_automatica() && !o.pausado
+        && o.tareas.iter().any(|t| t.entrada.revision_manual || Objetivo::espera_inicio_legado(t)) {
+        store.cambiar(objetivo_id, "plan_automatico", &mut |o| {
+            if !o.pausado && !o.cancelado && !o.vencido { o.desbloquear_plan_automatico(); }
+            Ok(())
+        })?;
+    }
     let (tx, rx) = mpsc::channel::<Terminado>();
     let mut en_vuelo: Vec<Vuelo> = Vec::new();
     let mut lanzadas = false;
@@ -80,7 +89,11 @@ pub(super) fn paso_concurrente(
                 version_vista = crate::objetivos_store::version_cambios();
                 ultima_revision = std::time::Instant::now();
                 revisar = false;
-                if let Err(e) = llenar(s, store, ejecutor, data_dir, misiones, objetivo_id, &tx, &mut en_vuelo, &mut lanzadas) {
+                if let Err(e) = store.obtener(objetivo_id)
+                    .and_then(|o| if o.vencio(ahora()) { Ok(()) } else {
+                        crate::fases_integracion::integrar_pendientes(store, data_dir, &o)
+                    })
+                    .and_then(|()| llenar(s, store, ejecutor, data_dir, misiones, objetivo_id, &tx, &mut en_vuelo, &mut lanzadas)) {
                     error = Some(e);
                 }
             }
@@ -128,7 +141,8 @@ fn llenar<'scope, 'env, 'a>(
 ) -> Result<(), String> {
     loop {
         let o = store.obtener(objetivo_id)?;
-        if en_vuelo.len() >= limite_efectivo(&o, misiones) || o.pausado || o.cancelado || o.vencido {
+        if o.tareas.iter().filter(|t| t.estado == EstadoTarea::EnCurso).count() >= limite_efectivo(&o, misiones)
+            || o.pausado || o.cancelado || o.vencido {
             return Ok(());
         }
         if o.vencio(ahora()) {
@@ -151,11 +165,19 @@ fn llenar<'scope, 'env, 'a>(
                 continue;
             }
             if !o.permite_intento(i) {
-                bloquear(store, objetivo_id, &t.entrada.id, "presupuesto_agotado", "BLOQUEO: presupuesto de invocaciones agotado".into())?;
+                if !o.presupuesto_agotado() { return Ok(()); }
+                super::despacho::fallar_por_presupuesto(store, objetivo_id, &t.entrada.id)?;
                 lanzada_en_vuelta = true;
                 break;
             }
             if !t.entrada.depende_de.is_empty() && t.base_integrada.is_none() {
+                if o.ejecucion_automatica() {
+                    if let Err(e) = completar_base_integrada(store, &o, i) {
+                        bloquear(store, objetivo_id, &t.entrada.id, "integracion_pendiente", format!("BLOQUEO: {e}"))?;
+                    }
+                    lanzada_en_vuelta = true;
+                    break;
+                }
                 bloquear(store, objetivo_id, &t.entrada.id, "integracion_pendiente",
                     "BLOQUEO: integre la rama de la dependencia con confirmar_integracion antes de ejecutar esta fase".into())?;
                 lanzada_en_vuelta = true;
@@ -171,6 +193,44 @@ fn llenar<'scope, 'env, 'a>(
             return Ok(());
         }
     }
+}
+
+// Algunos planes guardaron el commit de integración sin registrar la base de cada dependiente.
+fn completar_base_integrada(store: &mut dyn ObjetivosStore, o: &Objetivo, i: usize) -> Result<(), String> {
+    let t = &o.tareas[i];
+    if t.checkpoint.is_some() { return Err("La fase conserva trabajo sobre otra base Git".into()); }
+    let repo = t.entrada.variantes.get(t.variante).and_then(|v| v.manifiesto.pointer("/project/repo"))
+        .and_then(Value::as_str).ok_or("Falta el repositorio de la fase")?;
+    let ruta = Path::new(repo);
+    let base = crate::safe_git::head_sha(ruta)?;
+    for previa in o.tareas.iter().filter(|p| t.entrada.depende_de.contains(&p.entrada.id)) {
+        let integrada = previa.integrada_en.as_deref()
+            .ok_or_else(|| format!("Falta el registro de integración de '{}'", previa.entrada.id))?;
+        if !crate::safe_git::es_ancestro(ruta, integrada, &base)?
+            || previa.candidato_reversion.as_ref().is_some_and(|r| {
+                crate::safe_git::es_ancestro(ruta, &r.commit, &base).unwrap_or(true)
+            }) {
+            return Err(format!("La rama actual no conserva la integración de '{}'", previa.entrada.id));
+        }
+    }
+    let mut variantes = t.entrada.variantes.clone();
+    for v in &mut variantes {
+        if v.manifiesto.pointer("/project/repo").and_then(Value::as_str) != Some(repo) {
+            return Err("Las variantes de la fase no comparten repositorio".into());
+        }
+        v.manifiesto["project"]["base_commit"] = json!(base);
+        validar_manifiesto(&serde_json::from_value(v.manifiesto.clone()).map_err(|e| e.to_string())?)?;
+    }
+    store.cambiar(&o.id, "base_integracion_automatica", &mut |actual| {
+        if actual.revision_plan != o.revision_plan || !actual.lista(i) || actual.tareas.get(i) != Some(t) {
+            return Ok(());
+        }
+        actual.tareas[i].base_integrada = Some(base.clone());
+        actual.tareas[i].entrada.variantes = variantes.clone();
+        actual.revision_plan += 1;
+        Ok(())
+    })?;
+    Ok(())
 }
 
 /// Proyectos con tareas en curso en OTROS objetivos: allí no se conocen los alcances, así que no se comparten.
@@ -215,8 +275,8 @@ fn lanzar<'scope, 'env, 'a>(
         Err(_) => return Ok(Lanzamiento::SinPlaza),
     };
     let copia = crate::actividad_corrida::EtapaActividad::iniciar(data_dir, &run_id, "copia", None);
-    let retomada = match tarea.checkpoint.as_ref().map(|c| crate::fase_silencio::retomar(data_dir, Path::new(&manifiesto.project.repo), c, &run_id)).transpose() {
-        Ok(fase) => fase.flatten(),
+    let retomada = match tarea.checkpoint.as_ref().map(|c| crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)).transpose() {
+        Ok(fase) => fase,
         Err(e) => {
             bloquear(store, &o.id, &tarea.entrada.id, "checkpoint_no_disponible", format!("BLOQUEO: no se pudo retomar el checkpoint: {e}"))?;
             return Ok(Lanzamiento::Saltada);
@@ -234,13 +294,14 @@ fn lanzar<'scope, 'env, 'a>(
     };
     #[cfg(test)]
     crate::banco_escala::SUMA_WORKTREES_US.fetch_add(antes.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
-    let mut turno = match registrar_intento(store, &o.id, i, &run_id, o.costo_intento(i), &variante.agente, ahora(), &manifiesto) {
+    let mut turno = match registrar_intento(store, &o.id, i, &run_id, &variante.agente, ahora(), &manifiesto, Some(&fase)) {
         Ok(turno) => turno,
         Err(e) => {
             crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
             return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
         }
     };
+    turno.fallo_pruebas_anterior = super::intento::contexto_pruebas(data_dir, tarea, &manifiesto);
     turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &run_id);
     let prestamo = crate::secretos::Prestamo::de(&run_id);
 
@@ -315,12 +376,14 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
             }
         }
     }
-    if commit.is_some() {
-        vuelo.fase.quitar_worktree(); // la rama conserva el resultado hasta la compuerta de integración
-    } else if !reanudar && (cancelada || (evidencia.status != "AUDIT_INCOMPLETE" && crate::corrida_silencio::motivo(&evidencia).is_none())) {
-        vuelo.fase.eliminar_todo(data_dir);
-    }
-    let nueva_base = if commit.is_none() {
+    let pruebas_fallidas = evidencia.status == "FAILED"
+        && evidencia.reason.as_deref() == Some(crate::mission_orchestration::FALLO_PRUEBAS);
+    let checkpoint = if commit.is_none() && (!cancelada || reanudar) && (!pruebas_fallidas || reanudar) {
+        crate::fase_silencio::checkpoint(data_dir, &vuelo.fase)?
+    } else {
+        None
+    };
+    let nueva_base = if commit.is_none() && checkpoint.is_none() {
         store.obtener(objetivo_id).ok().and_then(|obj| {
             obj.tareas.iter().any(|t| t.integrada_en.is_some()).then(|| {
                 let repo = Path::new(&vuelo.manifiesto.project.repo);
@@ -333,7 +396,10 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     } else {
         None
     };
-    let fallo_sin_commit = commit.is_none() && evidencia.status != "AUDIT_INCOMPLETE";
+    let conservar_parcial = reanudar || evidencia.status == "AUDIT_INCOMPLETE"
+        || crate::corrida_silencio::motivo(&evidencia).is_some()
+        || crate::cuota_espera::es_evidencia(&evidencia);
+    let fallo_sin_commit = commit.is_none() && !conservar_parcial && checkpoint.is_none();
     let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit };
     let mut descartada = false;
     let guardado = store.cambiar(objetivo_id, "resultado_intento", &mut |obj| {
@@ -341,7 +407,16 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
             .ok_or("La tarea desapareció antes de reconciliar su resultado")?;
         let cancelada = vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
         descartada = obj.cancelado || cancelada;
-        aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado), cancelada)?;
+        if !descartada && checkpoint.is_some() {
+            obj.tareas[i].checkpoint = checkpoint.clone();
+        }
+        aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado), cancelada, data_dir)?;
+        let tarea = &mut obj.tareas[i];
+        if (!descartada || reanudar) && checkpoint.is_some() {
+            tarea.checkpoint = checkpoint.clone();
+        } else if !conservar_parcial {
+            tarea.checkpoint = None;
+        }
         if !descartada && fallo_sin_commit && obj.tareas.iter().any(|t| t.integrada_en.is_some()) {
             if let Some(base) = &nueva_base {
                 let tarea = &mut obj.tareas[i];
@@ -360,9 +435,21 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
         }
         Ok(())
     });
-    if guardado.is_ok() && descartada && resultado.commit.is_some() {
-        vuelo.fase.eliminar_todo(data_dir);
+    if guardado.is_ok() {
+        if !descartada && resultado.commit.is_some() {
+            vuelo.fase.quitar_worktree(); // La rama conserva el resultado hasta la integración.
+        } else if (descartada && !reanudar) || fallo_sin_commit {
+            vuelo.fase.eliminar_todo(data_dir);
+        }
     }
     drop(vuelo.reserva);
     guardado.map(|_| ())
 }
+
+#[cfg(test)]
+#[path = "concurrente_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "completo_tests.rs"]
+mod completo_tests;

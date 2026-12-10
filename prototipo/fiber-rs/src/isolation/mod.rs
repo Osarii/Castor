@@ -1,5 +1,5 @@
 //! Aislamiento de procesos de agentes detrás de un `trait` con implementaciones por sistema operativo.
-//! - macOS: `sandbox-exec` (Seatbelt) y llavero opt-in (`ORCHESTOR_AGY_KEYCHAIN_CLI=1`).
+//! - macOS: `sandbox-exec` (Seatbelt) y acceso al llavero configurable para Antigravity.
 //! - Windows: AppContainer para Codex y Claude Code; token restringido para Antigravity (`agy`).
 
 pub mod silencio;
@@ -30,6 +30,8 @@ pub mod macos;
 #[cfg(target_os = "macos")]
 mod privado;
 #[cfg(target_os = "macos")]
+mod git_worktree;
+#[cfg(target_os = "macos")]
 pub mod navegador;
 #[cfg(target_os = "windows")]
 pub mod windows;
@@ -44,6 +46,8 @@ pub enum ModoAislamiento {
     ContenedorEstricto,
     /// Servidor de evidencia, con entrada solo por un puerto de loopback.
     VistaLocal(u16),
+    /// Procesos de una copia desechable, con los puertos reservados para el recorrido.
+    RecorridoLocal([u16; 4]),
     /// Modo específico para Antigravity (`agy`): conserva acceso a credenciales del usuario
     /// (llavero en macOS solo con opt-in; token restringido en Windows).
     TokenRestringidoAgy,

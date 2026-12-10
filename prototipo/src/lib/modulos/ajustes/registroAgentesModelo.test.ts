@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { accesoAgente, capacidadesAgente, perfilAgente, presentarAgente } from './registroAgentesModelo';
+import { accesoAgente, camposConfiguracion, capacidadesAgente, cuentaRegresivaCuota, giroCuota, gruposAgentes, historialAgentes, iconoHistorial, perfilAgente, presentarAgente, seleccionarAgente } from './registroAgentesModelo';
+import { fuenteAgenteSeleccionada } from '$lib/shell/armazonModelo';
 import type { EstadoAgente, LlaveAgente } from '$lib/servicios/registroAgentes';
 
 const cli: EstadoAgente = {
@@ -41,8 +42,9 @@ test('la actividad y el bloqueo del motor tienen prioridad sobre el acceso', () 
   const acceso = accesoAgente(cli);
   expect(presentarAgente(cli, acceso)).toMatchObject({ estado: 'En reposo' });
   expect(presentarAgente(cli, acceso, undefined, false)).toMatchObject({ estado: 'Requiere atención', motivo: 'Actividad sin comprobar' });
-  expect(presentarAgente(cli, acceso, { estado: 'Trabajando', proyecto: 'Proyecto', modelo: 'Modelo' }))
-    .toMatchObject({ estado: 'Trabajando', motivo: 'Proyecto', modelo: 'Modelo' });
+  const actividad = [{ nombre: 'Codex', proyecto: 'Proyecto' }];
+  expect(presentarAgente(cli, acceso, { estado: 'Trabajando', actividad, subtitulo: 'Proyecto', modelo: 'Modelo' }))
+    .toMatchObject({ estado: 'Trabajando', actividad, subtitulo: 'Proyecto', motivo: undefined, modelo: 'Modelo' });
   expect(presentarAgente(cli, acceso, { estado: 'Requiere atención', motivo: 'Cuota agotada' }))
     .toMatchObject({ estado: 'Requiere atención', motivo: 'Cuota agotada' });
 });
@@ -68,4 +70,73 @@ test('usa el perfil preferido solo si tiene sesión comprobada', () => {
   expect(perfilAgente([predeterminada, otra])?.id).toBe('trabajo');
   expect(perfilAgente([predeterminada, { ...otra, sesion_iniciada: false }])?.id).toBe('predeterminada');
   expect(perfilAgente()).toBeUndefined();
+});
+
+test('selecciona por ID aunque el trabajo cambie de grupo y orden', () => {
+  const otra = presentarAgente({ ...cli, id: 'antigravity' }, accesoAgente(cli));
+  const trabajo = { nombre: 'Codex', proyecto: 'Generador', etapa: 'Implementar', mision: 'm1',
+    fase: { numero: 2, texto: 'Fase 2 de 3', destino: ['p', 't', 'f'] as const } };
+  const activa = presentarAgente(cli, accesoAgente(cli), { estado: 'Trabajando', actividad: [trabajo] });
+  const reposo = presentarAgente(cli, accesoAgente(cli));
+  expect(Object.keys(gruposAgentes)[0]).toBe('trabajando');
+  expect(activa).toMatchObject({ grupo: 'trabajando', actividad: [trabajo] });
+  expect(seleccionarAgente([otra, activa], 'codex')).toBe(activa);
+  expect(seleccionarAgente([reposo, otra], 'codex')).toBe(reposo);
+  expect(seleccionarAgente([otra], 'codex')).toBeUndefined();
+  expect(fuenteAgenteSeleccionada(true, 'codex', [otra, activa])).toBe('agente:codex');
+  expect(fuenteAgenteSeleccionada(true, 'codex', [otra])).toBe('agentes');
+});
+
+test('omite las propiedades técnicas que el agente no informó', () => {
+  const fila = presentarAgente(cli, accesoAgente(cli));
+  expect(camposConfiguracion(fila, { ruta: '/bin/codex', version: null }, [], [''])).toEqual([
+    ['Ejecutable', '/bin/codex'],
+    ['Capacidades en Quimera', capacidadesAgente(fila)],
+  ]);
+});
+
+test('el historial atribuye por recibo, omite corridas activas y conserva el resultado', () => {
+  const corrida = { run_id: 'm1', objetivo_id: 't', objetivo_titulo: 'Generador',
+    fase: 'Fase 2', fecha: 1, en_curso: false,
+    recibos: [{ agent: 'codex', role: 'implementer', modelo: 'gpt', fecha_ms: 900, exit_code: 0 },
+      { agent: 'antigravity', role: 'auditor', exit_code: 1 }] };
+  const historial = historialAgentes([corrida, { ...corrida, run_id: 'm2', en_curso: true }], []);
+  expect(historial.get('codex')).toMatchObject([{ id: 'm1', fecha: 900, resultado: 'Terminó', modelo: 'gpt' }]);
+  expect(historial.get('agy')).toMatchObject([{ id: 'm1', resultado: 'Con errores' }]);
+});
+
+test('el historial conserva las cinco corridas más recientes y el modelo del recibo con fecha más nueva', () => {
+  const filas = [7, 2, 1, 9, 5, 4, 6].map(n => ({
+    run_id: `m${n}`, objetivo_id: null, objetivo_titulo: 'Proyecto', fase: null, fecha: n, en_curso: false,
+    recibos: [
+      { agent: 'codex', role: 'auditor', modelo: 'modelo más reciente', fecha_ms: n * 1000, exit_code: 0 },
+      { agent: 'codex', role: 'implementer', modelo: 'modelo anterior', fecha_ms: n * 1000 - 100, exit_code: 0 },
+    ],
+  }));
+  const corridas = historialAgentes(filas, []).get('codex');
+  expect(corridas?.map(c => c.id)).toEqual(['m9', 'm7', 'm6', 'm5', 'm4']);
+  expect(corridas?.[0].modelo).toBe('modelo más reciente');
+});
+
+test('el indicador de trabajo se detiene cuando la lectura pierde vigencia o la corrida termina', () => {
+  const acceso = accesoAgente(cli);
+  const trabajo = { estado: 'Trabajando' as const, actividad: [{ nombre: 'Codex', proyecto: 'Proyecto' }] };
+  expect(presentarAgente(cli, acceso, trabajo, true).grupo).toBe('trabajando');
+  expect(presentarAgente(cli, acceso, trabajo, false)).toMatchObject({ grupo: 'listos', estado: 'Requiere atención', actividad: undefined });
+  expect(presentarAgente(cli, acceso, undefined, true)).toMatchObject({ grupo: 'listos', estado: 'En reposo', actividad: undefined });
+});
+
+test('la cuenta regresiva usa la marca real y distingue la cuota vigente de la caducada', () => {
+  const ahora = Date.parse('2026-12-09T10:00:00Z');
+  expect(cuentaRegresivaCuota(0, ahora + 3_661_000, ahora)).toBe('01:01:01');
+  expect(cuentaRegresivaCuota(0, ahora + 99, ahora)).toBe('00:00:01');
+  expect(cuentaRegresivaCuota(0, ahora, ahora)).toBeUndefined();
+  expect(cuentaRegresivaCuota(0, null, ahora)).toBeUndefined();
+  expect(cuentaRegresivaCuota(0, Number.NaN, ahora)).toBeUndefined();
+  expect(cuentaRegresivaCuota(1, ahora + 1000, ahora)).toBeUndefined();
+});
+
+test('el arco se extiende por ambas mitades y los hitos usan sus propios iconos', () => {
+  expect([0, 25, 50, 75, 100].map(giroCuota)).toEqual([[0, 0], [90, 0], [180, 0], [180, 90], [180, 180]]);
+  expect(['Terminó', 'Con errores', 'Cuota agotada', 'Registrada'].map(iconoHistorial)).toEqual(['hecho', 'alerta', 'reloj', 'onda']);
 });

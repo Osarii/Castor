@@ -5,12 +5,21 @@ use serde::Serialize;
 use std::{fs, path::{Path, PathBuf}};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct TecnologiaDetectada {
+    pub capa: String,
+    pub tecnologia: String,
+    pub evidencia: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ContextoProyecto {
     pub repo: String,
     pub base_commit: String,
     pub archivos_codigo: Vec<String>,
     pub archivos_pruebas: Vec<String>,
     pub comando_pruebas: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack_detectado: Vec<TecnologiaDetectada>,
 }
 
 pub fn detectar_contexto(repo: &Path) -> Result<ContextoProyecto, String> {
@@ -29,7 +38,8 @@ pub fn detectar_contexto(repo: &Path) -> Result<ContextoProyecto, String> {
     let comando_pruebas = comando_pruebas(&repo).or_else(|| {
         archivos_pruebas.iter().any(|p| p.ends_with(".test.ts") || p.ends_with(".test.js")).then(|| "bun test".into())
     });
-    Ok(ContextoProyecto { repo: repo.to_string_lossy().into_owned(), base_commit, archivos_codigo, archivos_pruebas, comando_pruebas })
+    let stack_detectado = detectar_stack(&repo, comando_pruebas.as_deref());
+    Ok(ContextoProyecto { repo: repo.to_string_lossy().into_owned(), base_commit, archivos_codigo, archivos_pruebas, comando_pruebas, stack_detectado })
 }
 
 fn recolectar(repo: &Path, dir: &Path, rutas: &mut Vec<String>, restantes: &mut usize) -> Result<(), String> {
@@ -114,6 +124,128 @@ pub fn comando_pruebas(repo: &Path) -> Option<String> {
     None
 }
 
+fn leer_texto_acotado(path: &Path, limite: usize) -> Option<String> {
+    use std::io::Read;
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > limite as u64 { return None; }
+    let mut archivo = fs::File::open(path).ok()?;
+    let mut buf = Vec::with_capacity(meta.len() as usize);
+    archivo.take(limite as u64 + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() > limite { return None; }
+    String::from_utf8(buf).ok()
+}
+
+fn agregar_capa(lista: &mut Vec<TecnologiaDetectada>, capa: &str, tecnologia: impl Into<String>, evidencia: impl Into<String>) {
+    if lista.iter().any(|item| item.capa == capa) { return; }
+    let tecnologia = tecnologia.into();
+    if tecnologia.trim().is_empty() { return; }
+    lista.push(TecnologiaDetectada {
+        capa: capa.into(),
+        tecnologia,
+        evidencia: evidencia.into(),
+    });
+}
+
+fn tiene_dep(pkg: &serde_json::Value, nombre: &str) -> bool {
+    pkg.get("dependencies").and_then(|v| v.get(nombre)).is_some()
+        || pkg.get("devDependencies").and_then(|v| v.get(nombre)).is_some()
+}
+
+pub fn detectar_stack(repo: &Path, comando_pruebas: Option<&str>) -> Vec<TecnologiaDetectada> {
+    let mut stack = Vec::new();
+    let pkg = leer_texto_acotado(&repo.join("package.json"), 128 * 1024)
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+
+    if let Some(pkg) = pkg.as_ref() {
+        let mut front = Vec::new();
+        if tiene_dep(pkg, "@sveltejs/kit") { front.push("SvelteKit"); }
+        else if tiene_dep(pkg, "svelte") { front.push("Svelte"); }
+        else if tiene_dep(pkg, "next") { front.push("Next.js"); }
+        else if tiene_dep(pkg, "react") { front.push("React"); }
+        else if tiene_dep(pkg, "nuxt") { front.push("Nuxt"); }
+        else if tiene_dep(pkg, "vue") { front.push("Vue"); }
+        else if tiene_dep(pkg, "@angular/core") { front.push("Angular"); }
+        else if tiene_dep(pkg, "astro") { front.push("Astro"); }
+        if !front.is_empty() {
+            if tiene_dep(pkg, "typescript") { front.push("TypeScript"); }
+            if tiene_dep(pkg, "tailwindcss") { front.push("Tailwind CSS"); }
+            agregar_capa(&mut stack, "frontend", front.join(" + "), "package.json");
+        } else if tiene_dep(pkg, "vite") {
+            let tech = if tiene_dep(pkg, "typescript") { "Vite + TypeScript" } else { "Vite" };
+            agregar_capa(&mut stack, "frontend", tech, "package.json");
+        }
+
+        let mut back = Vec::new();
+        if tiene_dep(pkg, "hono") { back.push("Hono"); }
+        else if tiene_dep(pkg, "elysia") { back.push("Elysia"); }
+        else if tiene_dep(pkg, "express") { back.push("Express"); }
+        else if tiene_dep(pkg, "fastify") { back.push("Fastify"); }
+        else if tiene_dep(pkg, "@nestjs/core") { back.push("NestJS"); }
+        if !back.is_empty() {
+            if repo.join("bun.lock").is_file() || repo.join("bun.lockb").is_file() { back.push("Bun"); }
+            else if tiene_dep(pkg, "typescript") { back.push("TypeScript"); }
+            agregar_capa(&mut stack, "backend", back.join(" + "), "package.json");
+        }
+
+        let mut bd = Vec::new();
+        if tiene_dep(pkg, "@supabase/supabase-js") { bd.push("Supabase"); }
+        if tiene_dep(pkg, "prisma") || tiene_dep(pkg, "@prisma/client") || repo.join("prisma/schema.prisma").is_file() { bd.push("Prisma"); }
+        if tiene_dep(pkg, "drizzle-orm") { bd.push("Drizzle"); }
+        if tiene_dep(pkg, "pg") || tiene_dep(pkg, "postgres") { bd.push("PostgreSQL"); }
+        if tiene_dep(pkg, "better-sqlite3") || tiene_dep(pkg, "sqlite3") { bd.push("SQLite"); }
+        if tiene_dep(pkg, "mongoose") || tiene_dep(pkg, "mongodb") { bd.push("MongoDB"); }
+        if !bd.is_empty() {
+            agregar_capa(&mut stack, "base_de_datos", bd.join(" + "), "package.json");
+        }
+    }
+
+    if repo.join("src-tauri/Cargo.toml").is_file() {
+        agregar_capa(&mut stack, "backend", "Rust (Tauri)", "src-tauri/Cargo.toml");
+    } else if repo.join("Cargo.toml").is_file() {
+        agregar_capa(&mut stack, "backend", "Rust", "Cargo.toml");
+    } else if repo.join("go.mod").is_file() {
+        agregar_capa(&mut stack, "backend", "Go", "go.mod");
+    } else if repo.join("pyproject.toml").is_file() || repo.join("requirements.txt").is_file() {
+        let contenido = leer_texto_acotado(&repo.join("pyproject.toml"), 64 * 1024)
+            .or_else(|| leer_texto_acotado(&repo.join("requirements.txt"), 64 * 1024))
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let tech = if contenido.contains("fastapi") { "Python (FastAPI)" }
+            else if contenido.contains("django") { "Python (Django)" }
+            else if contenido.contains("flask") { "Python (Flask)" }
+            else { "Python" };
+        agregar_capa(&mut stack, "backend", tech, "pyproject.toml");
+    }
+
+    if let Some(cmd) = comando_pruebas {
+        let lower = cmd.to_ascii_lowercase();
+        let tech = if lower.starts_with("bun ") { "Bun test" }
+            else if lower.starts_with("cargo ") { "Cargo test" }
+            else if lower.contains("pytest") { "Pytest" }
+            else if lower.contains("unittest") { "Python unittest" }
+            else if lower.starts_with("go test") { "Go test" }
+            else if lower.starts_with("node ") { "Node test" }
+            else { cmd };
+        agregar_capa(&mut stack, "pruebas", tech, cmd);
+    } else if let Some(pkg) = pkg.as_ref() {
+        if tiene_dep(pkg, "vitest") { agregar_capa(&mut stack, "pruebas", "Vitest", "package.json"); }
+        else if tiene_dep(pkg, "playwright") || tiene_dep(pkg, "@playwright/test") { agregar_capa(&mut stack, "pruebas", "Playwright", "package.json"); }
+        else if tiene_dep(pkg, "jest") { agregar_capa(&mut stack, "pruebas", "Jest", "package.json"); }
+    }
+
+    if repo.join("Dockerfile").is_file() || repo.join("docker-compose.yml").is_file() {
+        agregar_capa(&mut stack, "despliegue", "Docker", "Dockerfile");
+    } else if repo.join("vercel.json").is_file() {
+        agregar_capa(&mut stack, "despliegue", "Vercel", "vercel.json");
+    } else if repo.join("fly.toml").is_file() {
+        agregar_capa(&mut stack, "despliegue", "Fly.io", "fly.toml");
+    } else if repo.join("netlify.toml").is_file() {
+        agregar_capa(&mut stack, "despliegue", "Netlify", "netlify.toml");
+    }
+
+    stack
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,6 +303,23 @@ mod tests {
         fs::remove_file(p.join("package.json")).unwrap();
         fs::remove_file(p.join("bun.lock")).unwrap();
         assert_eq!(comando_pruebas(&p), None);
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn detecta_stack_existente_desde_archivos_del_repo() {
+        let p = repo();
+        fs::write(
+            p.join("package.json"),
+            r#"{"dependencies":{"svelte":"^5.0.0","@supabase/supabase-js":"^2.0.0"},"devDependencies":{"typescript":"^5.0.0","tailwindcss":"^4.0.0"}}"#,
+        ).unwrap();
+        fs::write(p.join("bun.lock"), "").unwrap();
+        fs::write(p.join("Dockerfile"), "FROM oven/bun\n").unwrap();
+        let c = detectar_contexto(&p).unwrap();
+        assert!(c.stack_detectado.iter().any(|t| t.capa == "frontend" && t.tecnologia.contains("Svelte")));
+        assert!(c.stack_detectado.iter().any(|t| t.capa == "base_de_datos" && t.tecnologia.contains("Supabase")));
+        assert!(c.stack_detectado.iter().any(|t| t.capa == "pruebas" && t.tecnologia == "Bun test"));
+        assert!(c.stack_detectado.iter().any(|t| t.capa == "despliegue" && t.tecnologia == "Docker"));
         fs::remove_dir_all(p).unwrap();
     }
 }

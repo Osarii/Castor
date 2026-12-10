@@ -19,7 +19,7 @@ fn ruta_sesion(id: &str, sufijo: &str) -> Result<String, ErrorServicio> {
 }
 
 async fn listar(app: &AppHandle, ruta: &str, campo: &str) -> Result<Value, ErrorServicio> {
-    if !crate::llavero::habilitado() {
+    if !crate::llavero::habilitado() && !crate::prueba_ui::activa() {
         return Ok(json!({ (campo): [] }));
     }
     cliente::pedir(app, Method::GET, ruta, None, true).await
@@ -89,7 +89,7 @@ pub async fn obtener_transcripcion(app: AppHandle, id: String) -> Result<Value, 
 
 #[tauri::command]
 pub async fn buscar_casos(app: AppHandle, consulta: String) -> Result<Value, ErrorServicio> {
-    if !crate::llavero::habilitado() {
+    if !crate::llavero::habilitado() && !crate::prueba_ui::activa() {
         return Ok(json!({ "hay_caso": false, "casos": [] }));
     }
     cliente::pedir(

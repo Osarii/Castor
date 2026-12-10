@@ -64,6 +64,10 @@
   --velo-escritorio:#1c1a1854;
   --centro:#f4f2ee;
   --panel:#ffffff;
+  --tarjeta-elevada:#faf9f7;
+  --borde-superior-tarjeta:#e2dfd9;
+  --fondo-informativo:#e1edf5;
+  --sombra-flotante:0 4px 14px #00000018;
   --panel-2:#e9e6df;
   --carga-brillo:color-mix(in srgb,var(--panel) 68%,transparent);
   --campo:#eeebe6;
@@ -130,6 +134,10 @@
   --velo-escritorio:#0e0e10a0;
   --centro:#191a1b;
   --panel:#232426;
+  --tarjeta-elevada:#2a2b2e;
+  --borde-superior-tarjeta:#38393c;
+  --fondo-informativo:#283c49;
+  --sombra-flotante:0 4px 16px #00000040;
   --panel-2:#2d2d30;
   --carga-brillo:color-mix(in srgb,var(--linea2) 38%,transparent);
   --campo:#1e1f20;

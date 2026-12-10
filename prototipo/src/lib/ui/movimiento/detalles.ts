@@ -1,19 +1,32 @@
 import { puedeAnimar } from './curvas';
 import { cancelar, desde, duraciones, fotograma, fotogramas, llevar, type Movimiento } from './motor';
 
-export function progreso(nodo: HTMLElement, avance: { valor: number; id: string; valores: Map<string, number>; entrada?: boolean }) {
-  function actualizar({ valor, id, valores, entrada }: typeof avance) {
+export function progreso(nodo: HTMLElement, avance: { valor: number; id: string; valores: Map<string, number>; entrada?: boolean; duracion?: number }) {
+  function actualizar({ valor, id, valores, entrada, duracion }: typeof avance) {
     const anterior = valores.get(id) ?? (entrada === false ? valor : 0);
     if (id !== avance.id || !nodo.style.transform) {
       cancelar(nodo);
       nodo.style.transform = `scaleX(${anterior})`;
     }
-    avance = { valor, id, valores, entrada };
+    avance = { valor, id, valores, entrada, duracion };
     valores.set(id, valor);
-    if (anterior !== valor) llevar(nodo, { transform: `scaleX(${valor})` }, .6);
+    if (anterior !== valor) llevar(nodo, { transform: `scaleX(${valor})` }, duracion ?? .6);
   }
   actualizar(avance);
   return { update: actualizar, destroy: () => cancelar(nodo) };
+}
+
+export function arcoCuota(nodo: HTMLElement, grados: number) {
+  const giro = (valor: number) => `rotate(${valor}deg)`;
+  nodo.style.transform = giro(grados);
+  return {
+    update(valor: number) {
+      if (valor === grados) return;
+      grados = valor;
+      llevar(nodo, { transform: giro(valor) }, .16);
+    },
+    destroy: () => cancelar(nodo),
+  };
 }
 
 /** Jared (2026-12-08): los botones principales no se animan al pasar el mouse; el hover es un cambio de color inmediato en CSS. */
@@ -93,4 +106,52 @@ export function superficieHover(nodo: HTMLElement) {
     nodo.removeEventListener('pointerenter', entrar);
     nodo.removeEventListener('pointerleave', salir);
   } };
+}
+
+export function superficieTarjeta(nodo: HTMLElement) {
+  const capa = nodo.ownerDocument.createElement('span');
+  capa.className = 'superficie-hover';
+  capa.setAttribute('aria-hidden', 'true');
+  nodo.prepend(capa);
+
+  let activa: Element | undefined;
+  let flecha: HTMLElement | null | undefined;
+  function mostrar(boton?: Element) {
+    if (boton === activa) return;
+    if (flecha) llevar(flecha, { opacity: 0 }, .14, 'power2.out');
+    activa = boton;
+    flecha = boton?.querySelector<HTMLElement>('.flecha-tarjeta');
+    if (flecha) llevar(flecha, { opacity: 1 }, .14, 'power2.out');
+    llevar(capa, { opacity: boton ? 1 : 0 }, .14, 'power2.out');
+  }
+  function cambiar(e: PointerEvent) {
+    if (e.pointerType === 'touch') return;
+    const destino = e.type === 'pointerover' ? e.target : e.relatedTarget;
+    const boton = destino instanceof Element && nodo.contains(destino) ? destino.closest('.abrir-tarjeta:not(:disabled)') : null;
+    mostrar(boton ?? undefined);
+  }
+  nodo.addEventListener('pointerover', cambiar);
+  nodo.addEventListener('pointerout', cambiar);
+  return { destroy() {
+    cancelar(capa);
+    if (flecha) cancelar(flecha);
+    capa.remove();
+    nodo.removeEventListener('pointerover', cambiar);
+    nodo.removeEventListener('pointerout', cambiar);
+  } };
+}
+
+export function fundirSeleccion(nodo: HTMLElement, elegida: boolean) {
+  let movimiento: Movimiento | undefined;
+  return {
+    update(siguiente: boolean) {
+      if (siguiente === elegida) return;
+      elegida = siguiente;
+      movimiento?.matar();
+      if (!nodo.ownerDocument.activeElement?.matches(':focus-visible')) {
+        movimiento = desde(nodo, { opacidad: .85 }, { dur: .14, curva: 'power2.out' });
+      }
+    },
+    destroy: () => movimiento?.matar(),
+  };
 }

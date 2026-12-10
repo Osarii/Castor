@@ -49,7 +49,6 @@
   let intentosTotales = $state(6);
   let estancamiento = $state(2);
   let maxInvocaciones = $state<number | undefined>(undefined);
-  let maxFasesPorCorrida = $state<number | undefined>(undefined);
   let concurrenciaFases = $state(1);
   let repartirCuentas = $state(false);
   let venceEn = $state('');
@@ -67,7 +66,7 @@
   // Tarea asistida
   let tareaId = $state('principal');
   let criterio = $state('');
-  const revisionManual = $derived(permisos === 'estricto');
+  const revisionManual = false;
   let archivosAceptacionTexto = $state('');
   let dependenciasTexto = $state('');
   let roles = $state<ConfigRolesMision>(crearConfigRolesPorDefecto());
@@ -122,7 +121,7 @@
       tareaId, criterio, revisionManual, cuentaFase, permisos,
       solicitudId, titulo, cuentaCodex, cuentaClaude, cuentaAgy,
       modo, intentosAgente, intentosTotales, estancamiento, maxInvocaciones,
-      maxFasesPorCorrida, concurrenciaFases, repartirCuentas,
+      maxFasesPorCorrida: undefined, concurrenciaFases, repartirCuentas,
     });
   }
 
@@ -147,7 +146,7 @@
     try {
       const solicitud = construirSolicitud();
       if (solicitud.tareas.length !== 1) throw new Error('El formulario requiere una sola tarea base para el plan aprobado.');
-      const objetivo = await crearObjetivoPorFases(revision.prompt, repoPath.trim(), solicitud, { ...revision, maxFasesPorCorrida });
+      const objetivo = await crearObjetivoPorFases(revision.prompt, repoPath.trim(), solicitud, revision);
       let aviso = 'Objetivo creado por fases.';
       try { await servicioObjetivos.continuar(objetivo.id, true, true); }
       catch (e) { aviso += ` Quedó en pausa. ${String(e)}`; }
@@ -209,7 +208,7 @@
       <section class="bloque-form">
         <h3 class="sec-titulo">Política de intentos y límites</h3>
         <div class="grid-2">
-          <div class="campo"><span class="etiqueta">Autonomía según permisos</span><p>{permisos === 'estricto' ? 'Aprobación por fase.' : 'Avance de las fases sin aprobaciones adicionales.'}</p></div>
+          <div class="campo"><span class="etiqueta">Autonomía según permisos</span><p>Las fases avanzan automáticamente al aceptar el plan.</p></div>
 
           <label class="campo">
             <span class="etiqueta">Intentos por agente:</span>
@@ -274,10 +273,6 @@
           </label>
         </div>
 
-        <label class="campo">
-          <span class="etiqueta">Máximo de fases por corrida (opcional):</span>
-          <input type="number" min="1" step="1" aria-label="Máximo de fases por corrida" placeholder="Sin límite" bind:value={maxFasesPorCorrida} disabled={guardando || validando || permisos === 'estricto'} />
-        </label>
         <label class="campo">
           <span class="etiqueta">Concurrencia máxima de fases (1 a 4):</span>
           <input type="number" min="1" max="4" step="1" aria-label="Concurrencia máxima de fases" bind:value={concurrenciaFases} disabled={guardando || validando} />
@@ -401,7 +396,7 @@
             ></textarea>
           </label>
 
-          <p>La aprobación por fase se define con el modo de permisos: {revisionManual ? 'activada en Estricto' : 'desactivada'}.</p>
+          <p>El modo de permisos define el alcance y los límites de cada intento.</p>
 
           <div class="bloque-roles">
             <span class="etiqueta">Agentes, modelos y esfuerzo por rol:</span>

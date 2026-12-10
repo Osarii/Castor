@@ -19,11 +19,58 @@ fn reserva_suma_proveedores_repetidos_y_respeta_roles_del_manifiesto() {
         "authorized_files":["a.rs"], "supervisor":"claude", "auditor":"codex",
         "assignments":[{"id":"a","agent":"claude","write_scope":["a.rs"]}]
     })).unwrap();
-    registrar_intento(&mut store, "reserva", 0, "mision", 3, "claude", 0, &manifiesto).unwrap();
+    registrar_intento(&mut store, "reserva", 0, "mision", "claude", 0, &manifiesto, None).unwrap();
     let reserva = &store.obtener("reserva").unwrap().tareas[0].uso_intentos[0];
     assert_eq!(reserva.reservadas_por_proveedor.get("claude"), Some(&2));
     assert_eq!(reserva.reservadas_por_proveedor.get("codex"), Some(&1));
     assert_eq!(reserva.reservadas_por_proveedor.values().sum::<u64>(), 3);
+    drop(store);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn devuelve_reserva_en_cada_resultado_y_limita_el_siguiente_intento_al_restante() {
+    let dir = std::env::temp_dir().join(format!("presupuesto-{}", Uuid::new_v4()));
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id":"presupuesto", "titulo":"Presupuesto",
+        "politica":{"modo":"autonomo_controlado","intentos_por_agente":5,
+            "intentos_totales":5,"sustituciones":0,"estancamiento":5,"max_invocaciones":600},
+        "tareas":[{"id":"fase","criterio":"ok","variantes":[{"agente":"codex","manifiesto":{
+            "schema":"orchestor.mission/v1", "objective":"Presupuesto",
+            "project":{"id":"p","repo":"/tmp/p","base_commit":"a".repeat(40)},
+            "authorized_files":["a.rs"], "assignments":[{"id":"a","agent":"codex","write_scope":["a.rs"]}],
+            "budget":{"max_provider_invocations":96}
+        }}]}]
+    })).unwrap();
+    let mut o = entrada.construir();
+    o.pausado = false;
+    let m = serde_json::from_value(o.tareas[0].entrada.variantes[0].manifiesto.clone()).unwrap();
+    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    store.crear(&o).unwrap();
+    let mut total = 0;
+    for llamadas in [2, 0, 9] {
+        let run = Uuid::new_v4().to_string();
+        registrar_intento(&mut store, &o.id, 0, &run, "codex", 0, &m, None).unwrap();
+        assert_eq!(store.obtener(&o.id).unwrap().invocaciones_reservadas, total + 96);
+        let mut ev = evidencia_fallida(&run, &m, format!("Fallo tras {llamadas} invocaciones"));
+        ev.provider_invocations = llamadas;
+        store.cambiar(&o.id, "resultado_intento", &mut |o| {
+            aplicar_resultado(o, 0, &ev, &m, &run, &Err("Sin repo".into()), None, false, &dir)
+        }).unwrap();
+        total += u64::from(llamadas);
+        assert_eq!(store.obtener(&o.id).unwrap().invocaciones_reservadas, total);
+    }
+    assert_eq!(total, 11);
+    store.cambiar(&o.id, "acotar_presupuesto", &mut |o| {
+        o.politica.max_invocaciones = Some(35);
+        Ok(())
+    }).unwrap();
+    let turno = registrar_intento(&mut store, &o.id, 0, "siguiente", "codex", 0, &m, None).unwrap();
+    let o = store.obtener(&o.id).unwrap();
+    assert_eq!(turno.tope_invocaciones, Some(24));
+    assert_eq!(o.tareas[0].uso_intentos.last().unwrap().reservadas, 24);
+    assert_eq!(o.invocaciones_reservadas, 35);
+    assert!(!o.presupuesto_agotado());
     drop(store);
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -48,6 +95,10 @@ fn sin_hilo_revierte_solo_su_reserva_y_pausa() {
     obj.tareas[0].intentos += 1;
     obj.tareas[0].intentos_agente += 1;
     obj.invocaciones_reservadas = 7 + previo.costo_intento(0);
+    obj.tareas[0].uso_intentos.push(UsoIntento {
+        mision: "sin-hilo".into(), agente: "codex".into(), reservadas: previo.costo_intento(0),
+        reservadas_por_proveedor: Default::default(), uso_observado: None,
+    });
     revertir_sin_hilo(&mut obj, &previo, 0, "sin-hilo");
     assert_eq!(obj.tareas[0], previo.tareas[0]);
     assert_eq!(obj.invocaciones_reservadas, 7);
@@ -87,7 +138,7 @@ fn cancelacion_prevalece_sobre_exito_y_fallo_sin_contarlos() {
                     evidencia.audit_verdict = Some("PASS".into());
                 }
                 aplicar_resultado(&mut obj, 0, &evidencia, &manifiesto, "mision",
-                    &Ok(("a".repeat(40), "main".into())), concurrente.then_some(&fase), !cancelado).unwrap();
+                    &Ok(("a".repeat(40), "main".into())), concurrente.then_some(&fase), !cancelado, Path::new("/tmp")).unwrap();
                 let t = &obj.tareas[0];
                 assert_eq!(t.estado, if cancelado { EstadoTarea::Descartada } else { EstadoTarea::EsperandoAprobacion });
                 assert_eq!(t.repetidos, 1);

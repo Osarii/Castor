@@ -24,6 +24,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { iniciarTema } from '$lib/estado/tema.svelte';
+  import { estresPintadoActivo } from '$lib/modulos/persistente/estresPintadoModelo';
   import { CLAVE_TRANSLUCIDEZ, iniciarAtajo, leerLocal, esMac } from '$lib/shell/escritorio.svelte';
 
   let verPortalPublico = $state(
@@ -38,6 +39,17 @@
   const enTauri = esEntornoTauri();
   const etiqueta = enTauri ? getCurrentWindow().label : 'main';
   const rapido = etiqueta === 'panel-rapido';
+  const estresPintado = estresPintadoActivo();
+
+  $effect(() => {
+    if (!estresPintado || !authFde.usuario || rapido) return;
+    let vigente = true;
+    let detener: (() => void) | undefined;
+    void import('$lib/modulos/persistente/estresPintado').then(({ iniciarEstresPintado }) => {
+      if (vigente) detener = iniciarEstresPintado();
+    });
+    return () => { vigente = false; detener?.(); };
+  });
 
   $effect(() => {
     if (rapido) return;
@@ -51,7 +63,7 @@
       avisos.lista = []; avisos.bannerActivo = null; avisos.cargado = false; avisos.error = null;
       dispositivos.codigoQr = null; dispositivos.recienVinculado = null; dispositivos.segundosRestantes = 0;
       dispositivos.lista = dispositivos.lista.filter(d => d.sistema !== 'movil');
-      if (usuario) {
+      if (usuario && !estresPintado) {
         void (async () => {
           await cargarProyectos();
           if (!vigente || authFde.usuario !== usuario) return;
@@ -65,12 +77,12 @@
 
   // La primera vez que se abre esta versión, se ofrece el recorrido guiado.
   $effect(() => {
-    if (rapido || !authFde.usuario || !recorridoPendiente()) return;
+    if (rapido || estresPintado || !authFde.usuario || !recorridoPendiente()) return;
     const espera = setTimeout(iniciarRecorrido, 700);
     return () => clearTimeout(espera);
   });
 
-  sondearVisible(sondearTareas, 5000, () => !rapido && !!authFde.usuario, false, enTauri && esMac);
+  sondearVisible(sondearTareas, 5000, () => !rapido && !estresPintado && !!authFde.usuario, false, enTauri && esMac);
 
   $effect(() => {
     void authFde.usuario?.id;
@@ -78,7 +90,7 @@
   });
 
   $effect(() => {
-    if (!rapido && enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
+    if (!rapido && !estresPintado && enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
   });
 
   onMount(() => {

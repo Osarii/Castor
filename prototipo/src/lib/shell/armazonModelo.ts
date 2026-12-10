@@ -4,13 +4,69 @@ import type { TareaObjetivo } from '$lib/servicios/objetivos';
 import type { AgenteTraza } from '$lib/modulos/persistente/trazaAgente';
 import type { EstadoAgente } from '$lib/servicios/registroAgentes';
 import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
+import { tituloCorto } from '$lib/util/tituloCorto';
 import { ventanas, type Lectura } from '$lib/modulos/cuotas/modelo';
 
 export const comandosEscritorio = registro.map(([menu, id, nombre, atajo]) => ({ menu, id, nombre, atajo }));
-export type AgenteActivo = { nombre: string; proyecto: string; modelo?: string | null };
+export type AgenteActivo = {
+  nombre: string;
+  proyecto: string;
+  modelo?: string;
+  objetivo?: string;
+  etapa?: string;
+  mision?: string;
+  rama?: string;
+  fase?: { numero: number; texto: string; destino: readonly [proyecto: string, tarea: string, fase: string] };
+};
 export const aliasAgente = (nombre: string) => nombre.trim().toLowerCase().replace(/ api$/, '')
   .replace(/^claude code$/, 'claude').replace(/^antigravity$/, 'agy').replace(/^gemini cli$/, 'gemini')
   .replace(/^agente personalizado$/, 'personalizado');
+
+const etapasAgente: Record<NonNullable<AgenteTraza['rol']>, string> = {
+  supervisor: 'Planificar', planificador: 'Planificar', implementador: 'Implementar', auditor: 'Auditar',
+  redactor: 'Redactar', ejecutor: 'Ejecutar', verificador: 'Verificar',
+};
+
+type FaseActividad = Pick<TareaObjetivo, 'id' | 'criterio' | 'plan_fase' | 'estado' | 'mision' | 'variantes' | 'variante' | 'rama_fase'>;
+
+export function actividadDeFases(
+  tareas: readonly { id: string; titulo: string; proyecto: { id: string; nombre: string }; objetivo: { tareas: readonly FaseActividad[] } }[],
+  porMision: ReadonlyMap<string, ReadonlyMap<string, AgenteTraza>>,
+): AgenteActivo[] {
+  return tareas.flatMap(t => t.objetivo.tareas.flatMap((fase, indice, fases) => {
+    if (fase.estado !== 'en_curso' || !fase.mision) return [];
+    const agentes = porMision.get(fase.mision);
+    if (!agentes?.size) return [];
+    const numero = indice + 1;
+    const titulo = tituloCorto(fase.plan_fase?.titulo?.trim() || fase.criterio || '');
+    const texto = [`Fase ${numero} de ${fases.length}`, titulo].filter(Boolean).join(' · ');
+    return [...agentes.values()].map(agente => ({
+      nombre: agente.nombre,
+      proyecto: t.proyecto.nombre,
+      objetivo: t.titulo.trim() || undefined,
+      etapa: agente.rol && etapasAgente[agente.rol],
+      mision: fase.mision ?? undefined,
+      rama: fase.rama_fase ?? undefined,
+      modelo: modeloDeFase(fase, agente),
+      fase: { numero, texto, destino: [t.proyecto.id, t.id, fase.id] as const },
+    }));
+  }));
+}
+
+export function agruparActividad(activos: readonly AgenteActivo[]) {
+  const grupos = new Map<string, AgenteActivo[]>();
+  for (const activo of activos) {
+    const id = aliasAgente(activo.nombre);
+    const grupo = grupos.get(id);
+    if (grupo) grupo.push(activo);
+    else grupos.set(id, [activo]);
+  }
+  return grupos;
+}
+
+function subtituloActividad(activos: readonly AgenteActivo[]) {
+  return activos.map(a => a.fase ? `${a.proyecto} · Fase ${a.fase.numero}` : a.proyecto).join(' / ');
+}
 
 export function motivosAgentes(tareas: readonly { titulo: string; objetivo: { tareas: readonly Pick<TareaObjetivo, 'estado' | 'motivo' | 'uso_intentos'>[] } }[]) {
   return new Map(tareas.flatMap(t => t.objetivo.tareas.flatMap((fase, i) => {
@@ -25,11 +81,18 @@ export function agentesVisibles<T extends { estado: string }>(registro: readonly
   return registro.filter(a => a.estado === 'Trabajando' || a.estado === 'Requiere atención');
 }
 
-export function estadoAgente(agente: EstadoAgente, activos: readonly AgenteActivo[], bloqueados: ReadonlyMap<string, string>,
+export function fuenteAgenteSeleccionada(enAgentes: boolean, id: string, filas: readonly { id: string }[]) {
+  if (enAgentes) return id && filas.some(f => f.id === id) ? `agente:${id}` : 'agentes';
+}
+
+export function estadoAgente(agente: EstadoAgente, activos: ReadonlyMap<string, readonly AgenteActivo[]>, bloqueados: ReadonlyMap<string, string>,
   actualizado: boolean, llaves?: ReadonlyMap<string, EstadoLlave>, cuotaAgotada?: string, actividadCompleta = actualizado) {
   const id = aliasAgente(agente.id);
-  const activo = activos.find(a => aliasAgente(a.nombre) === id);
-  if (activo && actualizado) return { estado: 'Trabajando', proyecto: activo.proyecto, modelo: activo.modelo };
+  const actividad = activos.get(id);
+  if (actividad?.length) return {
+    estado: 'Trabajando', actividad, subtitulo: subtituloActividad(actividad),
+    modelo: [...new Set(actividad.flatMap(a => a.modelo ? [a.modelo] : []))].join(' · ') || undefined,
+  };
   const motivo = actualizado ? bloqueados.get(id) : undefined;
   if (motivo || cuotaAgotada) return { estado: 'Requiere atención', motivo: motivo || cuotaAgotada };
   if (agente.api) {
@@ -92,8 +155,9 @@ export function rutaArchivo(raiz: string | undefined, archivo: string) {
   return raiz.replace(/[\\/]$/, '') + '/' + partes.join('/');
 }
 
-export function modeloDeFase(fase: Pick<TareaObjetivo, 'variantes'>, agente?: AgenteTraza) {
-  const manifiestos = (fase.variantes ?? []).map(v => v.manifiesto);
+export function modeloDeFase(fase: Pick<TareaObjetivo, 'variantes' | 'variante'>, agente?: AgenteTraza) {
+  const variante = fase.variante === undefined ? undefined : fase.variantes?.[fase.variante];
+  const manifiestos = (variante ? [variante] : fase.variantes ?? []).map(v => v.manifiesto);
   const modelos = manifiestos.flatMap(m => {
     if (agente?.rol === 'auditor' || agente?.rol === 'supervisor') {
       return leerModelo(m[agente.rol === 'auditor' ? 'auditor_config' : 'supervisor_config']);

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  const { irPestana } = usarNavegacion();
 
   // Lista de mensajes del chat con soporte para tarjetas de plan y confirmación de acciones críticas.
   import { tick } from 'svelte';
@@ -124,8 +122,7 @@
             <p>
               <Icono nombre="alerta" />
               {#if m.accionPendiente.intencion === 'continuar'}
-                Continuar puede iniciar agentes reales y consumir cuota. ¿Autorizas el objetivo
-                <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
+                El proyecto está listo para reanudar. Esto puede iniciar agentes y usar cuota.
               {:else}
                 ¿Deseas cancelar el objetivo <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
               {/if}
@@ -135,13 +132,13 @@
                 type="button"
                 class={m.accionPendiente.intencion === 'continuar' ? 'b primario' : 'b peligro'}
                 disabled={confirmandoId === m.id}
-                onclick={() => m.accionPendiente!.intencion === 'continuar' ? irPestana('fases') : void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
+                onclick={() => void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
               >
                 {#if confirmandoId === m.id}
                   <Icono nombre="girando" clase="gira" />
-                  {m.accionPendiente.intencion === 'continuar' ? 'Continuando…' : 'Cancelando…'}
+                  {m.accionPendiente.intencion === 'continuar' ? 'Reanudando…' : 'Cancelando…'}
                 {:else}
-                  {m.accionPendiente.intencion === 'continuar' ? 'Revisar en Fases' : 'Confirmar cancelación'}
+                  {m.accionPendiente.intencion === 'continuar' ? 'Reanudar proyecto' : 'Confirmar cancelación'}
                 {/if}
               </button>
               <button

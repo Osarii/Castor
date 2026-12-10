@@ -92,6 +92,13 @@ pub struct TareaInput {
     pub cuenta: Option<String>,
 }
 
+impl TareaInput {
+    pub(crate) fn es_fase_prevista(&self) -> bool {
+        self.variantes.iter().any(|v| v.manifiesto.pointer("/datos_proyecto/plan_fase").is_some_and(|p| !p.is_null()))
+            || self.id.strip_prefix("fase-").and_then(|n| n.parse::<usize>().ok()).is_some_and(|n| n > 0)
+    }
+}
+
 /// Solicitud de creación de un objetivo.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NuevoObjetivo {
@@ -210,6 +217,9 @@ pub struct Tarea {
     pub variante: usize,
     pub intentos: u32,
     pub intentos_agente: u32,
+    /// Número del intento excepcional autorizado, incluso si queda en espera por cuota.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intento_concedido: Option<u32>,
     pub repetidos: u32,
     pub firma_error: Option<String>,
     pub mision: Option<String>,
@@ -241,6 +251,18 @@ pub struct Tarea {
     /// HEAD resultante cuando la compuerta `confirmar_integracion` integró la rama.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integrada_en: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rama_integracion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub espera_cuota: Option<EsperaCuota>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EsperaCuota {
+    pub agente: String,
+    pub hasta_unix: u64,
+    #[serde(default)]
+    pub hora_conocida: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -271,6 +293,8 @@ pub struct Objetivo {
     pub cancelado: bool,
     pub creado_en: String,
     pub invocaciones_reservadas: u64,
+    #[serde(default)]
+    pub invocaciones_cierre: u64,
     pub vencido: bool,
     pub revision_plan: u64,
     #[serde(default)]
@@ -285,20 +309,32 @@ pub struct Objetivo {
 mod entrada;
 
 impl Tarea {
+    pub fn agoto_por_pruebas(&self) -> bool {
+        self.estado == EstadoTarea::Fallida
+            && self.firma_error.as_deref() == Some(crate::mission_orchestration::FALLO_PRUEBAS)
+    }
+
+    pub fn esperando_cuota(&self) -> bool {
+        self.estado == EstadoTarea::Pendiente && self.espera_cuota.is_some()
+    }
+
     pub fn nueva(entrada: TareaInput) -> Self {
         let cuenta = entrada.cuenta.clone();
+        let motivo = if entrada.revision_manual { "Pendiente de autorización del operador" }
+            else { "Pendiente de despacho automático" };
         Self {
             entrada,
             estado: EstadoTarea::Pendiente,
             variante: 0,
             intentos: 0,
             intentos_agente: 0,
+            intento_concedido: None,
             repetidos: 0,
             firma_error: None,
             mision: None,
             historial_misiones: Vec::new(),
             uso_intentos: Vec::new(),
-            motivo: "Pendiente de autorización del operador".into(),
+            motivo: motivo.into(),
             base_integrada: None,
             division_aplicada: false,
             candidato_reversion: None,
@@ -310,6 +346,8 @@ impl Tarea {
             rama_fase: None,
             commit_fase: None,
             integrada_en: None,
+            rama_integracion: None,
+            espera_cuota: None,
         }
     }
 
@@ -325,6 +363,28 @@ impl Tarea {
 }
 
 impl Objetivo {
+    pub fn ejecucion_automatica(&self) -> bool {
+        self.politica.permisos.is_some() || self.tareas.iter().any(|t| t.entrada.es_fase_prevista())
+    }
+
+    pub fn desbloquear_plan_automatico(&mut self) {
+        if !self.ejecucion_automatica() { return; }
+        for t in &mut self.tareas {
+            t.entrada.revision_manual = false;
+            if Self::espera_inicio_legado(t) {
+                t.estado = EstadoTarea::Pendiente;
+                t.motivo = "Pendiente de despacho automático".into();
+            }
+        }
+    }
+
+    pub(crate) fn espera_inicio_legado(t: &Tarea) -> bool {
+        t.intentos == 0 && matches!(t.estado, EstadoTarea::Pendiente | EstadoTarea::EsperandoAprobacion)
+            && (crate::fases_integracion::bloqueo_base_legado(&t.motivo)
+                || t.motivo == "Pendiente de autorización del operador"
+                || t.motivo.contains("autoriza el primer intento"))
+    }
+
     /// Determina el estado consolidado del objetivo según el contrato.
     pub fn estado(&self) -> EstadoObjetivo {
         if self.cancelado {
@@ -341,6 +401,9 @@ impl Objetivo {
             && self.tareas.iter().any(|t| t.estado == EstadoTarea::Verificada)
         {
             if self.tareas.iter().any(|t| t.rama_fase.is_some() && t.integrada_en.is_none()) {
+                if self.ejecucion_automatica() {
+                    return if self.pausado { EstadoObjetivo::Pausado } else { EstadoObjetivo::EnCurso };
+                }
                 return EstadoObjetivo::EsperandoOperador;
             }
             return EstadoObjetivo::Verificado;
@@ -368,33 +431,38 @@ impl Objetivo {
 
     /// Comprueba si la tarea en índice `i` está lista para ser despachada.
     pub fn lista(&self, i: usize) -> bool {
-        if self.pausado || self.cancelado || i >= self.tareas.len() {
+        self.lista_en(i, crate::cuota_espera::ahora_secs())
+    }
+
+    /// Comprueba si la tarea en índice `i` está lista para ser despachada en el instante `ahora_secs`.
+    pub fn lista_en(&self, i: usize, ahora_secs: u64) -> bool {
+        if self.pausado || self.cancelado || self.vencido || i >= self.tareas.len() {
             return false;
         }
         let t = &self.tareas[i];
         if t.estado != EstadoTarea::Pendiente {
             return false;
         }
-        if t.entrada.revision_manual && !t.intento_aprobado {
+        if t.espera_cuota.as_ref().is_some_and(|e| e.hasta_unix > ahora_secs) {
+            return false;
+        }
+        if t.entrada.revision_manual && !t.intento_aprobado && !self.ejecucion_automatica() {
             return false;
         }
         t.entrada.depende_de.iter().all(|dep| {
             self.tareas
                 .iter()
-                .any(|p| p.entrada.id == *dep && p.estado == EstadoTarea::Verificada)
+                .any(|p| p.entrada.id == *dep && p.estado == EstadoTarea::Verificada
+                    && (!self.ejecucion_automatica() || p.rama_fase.is_none()))
         })
     }
 
-    /// La confirmación del plan completo autoriza únicamente los primeros intentos del plan intacto.
-    pub fn autorizar_plan_inicial(&mut self) -> Result<(), String> {
+    /// Comprueba que la aceptación corresponde al plan intacto antes de cualquier intento.
+    pub fn autorizar_plan_inicial(&self) -> Result<(), String> {
         if self.tareas.is_empty() || self.tareas.iter().any(|t| {
-            t.estado != EstadoTarea::Pendiente || t.intentos != 0 ||
-                t.entrada.variantes.iter().any(|v| v.manifiesto.pointer("/datos_proyecto/plan_fase").is_none())
+            t.estado != EstadoTarea::Pendiente || t.intentos != 0 || !t.entrada.es_fase_prevista()
         }) {
-            return Err("La autorización del plan completo solo aplica al primer inicio de un plan revisado.".into());
-        }
-        for tarea in &mut self.tareas {
-            tarea.intento_aprobado = true;
+            return Err("La aceptación solo aplica al primer inicio de un plan revisado.".into());
         }
         Ok(())
     }
@@ -432,15 +500,13 @@ impl Objetivo {
             .unwrap_or(3)
     }
 
-    /// Comprueba si el presupuesto restante cubre un intento de la tarea `i`.
+    pub(crate) fn reserva_intento(&self, i: usize) -> u64 {
+        let costo = self.costo_intento(i);
+        self.politica.max_invocaciones.map_or(costo, |max| costo.min(max.saturating_sub(self.invocaciones_reservadas)))
+    }
+
     pub fn permite_intento(&self, i: usize) -> bool {
-        match self.politica.max_invocaciones {
-            Some(max) => {
-                let restante = max.saturating_sub(self.invocaciones_reservadas);
-                self.costo_intento(i) <= restante
-            }
-            None => true,
-        }
+        self.reserva_intento(i) > 0 || self.costo_intento(i) == 0
     }
 
     /// Aplica el resultado de un fallo a la tarea `i`, administrando reintentos y política.
@@ -450,6 +516,26 @@ impl Objetivo {
 
     /// Aplica un fallo conservando la firma técnica separada del motivo visible.
     pub fn fallo_con_motivo(&mut self, i: usize, firma: String, motivo: String, bloqueo: bool) {
+        self.clasificar_fallo(i, firma, motivo, bloqueo, false);
+    }
+
+    pub(crate) fn fallo_pruebas(&mut self, i: usize) {
+        use crate::mission_orchestration::{FALLO_PRUEBAS, MOTIVO_FALLO_PRUEBAS};
+        let motivo = format!("{FALLO_PRUEBAS}: {MOTIVO_FALLO_PRUEBAS}");
+        self.clasificar_fallo(i, FALLO_PRUEBAS.into(), motivo.clone(), false, true);
+        if self.presupuesto_agotado() {
+            self.fallar_por_presupuesto(i);
+            return;
+        }
+        let automatica = self.ejecucion_automatica();
+        let t = &mut self.tareas[i];
+        t.diagnostico = Some(Diagnostico::Pruebas);
+        t.motivo = motivo;
+        t.intento_aprobado = t.estado == EstadoTarea::Pendiente && !automatica;
+    }
+
+    fn clasificar_fallo(&mut self, i: usize, firma: String, motivo: String, bloqueo: bool, pruebas: bool) {
+        let automatica = pruebas || self.ejecucion_automatica();
         let t = &mut self.tareas[i];
         if t.firma_error.as_deref() == Some(&firma) {
             t.repetidos += 1;
@@ -472,15 +558,15 @@ impl Objetivo {
             return;
         }
 
-        if t.intentos >= self.politica.intentos_totales {
+        if t.intentos >= self.politica.intentos_totales || t.intento_concedido == Some(t.intentos) {
             t.estado = EstadoTarea::Fallida;
             return;
         }
 
-        if t.repetidos >= self.politica.estancamiento {
-            t.estado = EstadoTarea::EsperandoAprobacion;
+        if !pruebas && t.repetidos >= self.politica.estancamiento {
+            t.estado = if automatica { EstadoTarea::Fallida } else { EstadoTarea::EsperandoAprobacion };
             t.motivo = format!(
-                "Pausa por estancamiento: {} firmas consecutivas iguales. Requiere revisión del operador. Último fallo: {}",
+                "Pausa por estancamiento: {} firmas consecutivas iguales. Último fallo: {}",
                 t.repetidos, t.motivo
             );
             return;
@@ -489,7 +575,7 @@ impl Objetivo {
         // Si se agotaron los intentos del agente actual
         if t.intentos_agente >= self.politica.intentos_por_agente {
             if t.variante < self.politica.sustituciones && t.variante + 1 < t.entrada.variantes.len() {
-                if self.politica.modo == Modo::AutonomoControlado {
+                if automatica || self.politica.modo == Modo::AutonomoControlado {
                     // Sustitución de agente: NO se reinicia el contador total de intentos
                     t.variante += 1;
                     t.intentos_agente = 0;
@@ -515,7 +601,7 @@ impl Objetivo {
         }
 
         // Si es autónomo controlado y no requiere revisión manual por cada intento, se vuelve a encolar
-        if self.politica.modo == Modo::AutonomoControlado && !t.entrada.revision_manual {
+        if automatica || (self.politica.modo == Modo::AutonomoControlado && !t.entrada.revision_manual) {
             t.estado = EstadoTarea::Pendiente;
         } else {
             t.estado = EstadoTarea::EsperandoAprobacion;

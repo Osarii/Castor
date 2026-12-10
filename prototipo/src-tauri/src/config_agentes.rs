@@ -1,13 +1,25 @@
 const CONCURRENCIA: &str = "concurrencia_fases.json";
 
 use crate::rutas_datos::directorio_datos;
+use fiber_rs::{agents::agy, despacho_real::entorno_base};
 
 #[tauri::command]
 pub fn sistema_macos() -> bool { cfg!(target_os = "macos") }
 
 #[tauri::command]
+pub fn llavero_antigravity(app: tauri::AppHandle) -> Result<agy::PermisoLlavero, String> {
+    Ok(agy::ajuste_llavero(&entorno_base(&directorio_datos(&app)?, false)))
+}
+
+#[tauri::command]
+pub fn guardar_llavero_antigravity(app: tauri::AppHandle, activo: bool) -> Result<agy::PermisoLlavero, String> {
+    agy::guardar_ajuste_llavero(&entorno_base(&directorio_datos(&app)?, false), activo)
+}
+
+#[tauri::command]
 pub fn concurrencia_fases_global(app: tauri::AppHandle) -> Result<u8, String> {
     let ruta = directorio_datos(&app)?.join(CONCURRENCIA);
+    // Este límite controla cuántas fases se ejecutan a la vez; todas usan su propio worktree.
     if !ruta.exists() { return Ok(1); }
     let valor: u8 = serde_json::from_slice(&std::fs::read(ruta).map_err(|e| e.to_string())?)
         .map_err(|e| format!("Ajuste de concurrencia inválido: {e}"))?;

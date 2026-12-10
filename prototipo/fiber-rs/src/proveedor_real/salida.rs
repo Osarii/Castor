@@ -14,18 +14,31 @@ pub(super) fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Resul
             }
         }
     }
-    // El agente puede escribir otros objetos JSON antes del veredicto: se toma el primero que encaja.
+    // Con prosa o varios objetos JSON, se toma el último objeto JSON válido del mensaje final.
+    let mut ultimo_ok = None;
     let mut ultimo_error = None;
+    for objeto in super::evento_terminal::extraer_objetos_json(limpio) {
+        match serde_json::from_value(objeto) {
+            Ok(v) => ultimo_ok = Some(v),
+            Err(e) => ultimo_error = Some(e),
+        }
+    }
+    if let Some(v) = ultimo_ok {
+        return Ok(v);
+    }
     for (inicio, _) in limpio.match_indices('{') {
         let mut stream = serde_json::Deserializer::from_str(&limpio[inicio..]).into_iter::<Value>();
         if let Some(Ok(valor)) = stream.next() {
             if valor.is_object() {
                 match serde_json::from_value(valor) {
-                    Ok(v) => return Ok(v),
+                    Ok(v) => ultimo_ok = Some(v),
                     Err(e) => ultimo_error = Some(e),
                 }
             }
         }
+    }
+    if let Some(v) = ultimo_ok {
+        return Ok(v);
     }
     if let Some(e) = ultimo_error {
         return Err(e);
@@ -64,9 +77,23 @@ pub(super) fn textos_por_pasos(stdout: &str) -> Vec<String> {
 pub(crate) fn texto_final(agente: &str, stdout: &str) -> String {
     if agente == "gemini" {
         return serde_json::from_str::<Value>(stdout).ok()
-            .and_then(|v| v["response"].as_str().map(str::to_owned)).unwrap_or_else(|| stdout.to_string());
+            .and_then(|v| v["response"].as_str().map(str::to_owned))
+            .or_else(|| {
+                super::evento_terminal::extraer_objetos_json(stdout)
+                    .into_iter()
+                    .rev()
+                    .find_map(|v| v["response"].as_str().map(str::to_owned))
+            })
+            .unwrap_or_else(|| stdout.to_string());
     }
     if agente == "claude" {
+        if let Some(texto) = super::evento_terminal::extraer_objetos_json(stdout)
+            .into_iter()
+            .rev()
+            .find_map(|v| v.get("result").and_then(Value::as_str).map(str::to_owned))
+        {
+            return texto;
+        }
         return claude_final_text(stdout);
     }
     // Último mensaje de texto de los eventos JSONL; si no hay eventos, la salida tal cual.

@@ -49,6 +49,7 @@ pub mod permisos;
 pub mod objetivos_store;
 pub mod autonomia;
 pub mod objetivo_resultado;
+mod objetivo_presupuesto;
 pub mod objetivo_fases;
 pub mod objetivo_texto;
 pub mod reparto_cuentas;
@@ -81,3 +82,9 @@ pub mod registro_agentes;
 pub mod api_costos;
 pub mod agente_personalizado;
 pub mod revision_api;
+pub mod cuota_espera;
+pub mod cierre_proyecto;
+pub mod alcance_pruebas;
+
+pub mod arranque_proyecto;
+pub mod guia_web;

@@ -1,6 +1,26 @@
 //! Piezas compartidas por el despacho serial y el concurrente: registro del intento,
 //! evidencia final y aplicación del resultado al objetivo.
 use super::*;
+use crate::mission_orchestration::{salida_fallida, FALLO_PRUEBAS, MOTIVO_FALLO_PRUEBAS};
+
+pub(super) fn contexto_pruebas(data: &Path, tarea: &Tarea, m: &ManifiestoMision) -> Option<String> {
+    if let Some(anterior) = tarea.historial_misiones.last().or(tarea.mision.as_ref()) {
+        let leer = |m: &ManifiestoMision| crate::objetivo_resultado::leer_resultado(data, anterior, m).ok().flatten();
+        let evidencia = leer(m).or_else(|| {
+            let variante = tarea.variante.checked_sub(1).and_then(|i| tarea.entrada.variantes.get(i))?;
+            let m = serde_json::from_value(variante.manifiesto.clone()).ok()?;
+            leer(&m)
+        });
+        if let Some(evidencia) = evidencia {
+            if evidencia.reason.as_deref() == Some(FALLO_PRUEBAS) {
+                return Some(evidencia.extra["test_output"].as_str().filter(|s| !s.is_empty())
+                    .map(salida_fallida).unwrap_or_else(|| MOTIVO_FALLO_PRUEBAS.into()));
+            }
+        }
+    }
+    (tarea.diagnostico == Some(Diagnostico::Pruebas) && tarea.motivo.starts_with(FALLO_PRUEBAS))
+        .then(|| MOTIVO_FALLO_PRUEBAS.into())
+}
 
 /// Datos extra de una fase concurrente al aplicar su resultado.
 pub(super) struct ResultadoFase {
@@ -16,10 +36,10 @@ pub(super) fn registrar_intento(
     objetivo_id: &str,
     i: usize,
     mision_id: &str,
-    costo: u64,
     agente_nombre: &str,
     ahora_secs: u64,
     manifiesto: &ManifiestoMision,
+    fase: Option<&crate::fases_git::FaseWorktree>,
 ) -> Result<crate::turno_operador::TurnoOperador, String> {
     let mut turno = crate::turno_operador::TurnoOperador::default();
     store.cambiar(objetivo_id, "intento_reservado", &mut |obj| {
@@ -32,15 +52,29 @@ pub(super) fn registrar_intento(
             turno = crate::mensajes_cola::tomar(obj, &obj.tareas[i].entrada.id.clone(), mision_id);
         }
         turno.permisos = obj.politica.permisos;
-        obj.invocaciones_reservadas += costo;
+        turno.preparacion_automatica = obj.ejecucion_automatica();
+        let costo = obj.reserva_intento(i);
+        if costo < obj.costo_intento(i) {
+            turno.tope_invocaciones = Some(costo as u32);
+        }
+        obj.invocaciones_reservadas = obj.invocaciones_reservadas.saturating_add(costo);
         let t = &mut obj.tareas[i];
         t.intento_aprobado = false;
         t.arranque_reserva = identidad_arranque();
         t.intentos += 1;
         t.intentos_agente += 1;
         t.mision = Some(mision_id.to_string());
+        if let Some(fase) = fase {
+            t.checkpoint = Some(CheckpointTarea {
+                run_id: mision_id.to_string(),
+                archivos_tocados: t.checkpoint.take().map_or_else(Vec::new, |c| c.archivos_tocados),
+                base_commit: fase.base_commit.clone(),
+                base_rama: Some(format!("refs/heads/{}", fase.rama)),
+            });
+        }
         t.historial_misiones.push(mision_id.to_string());
         t.estado = EstadoTarea::EnCurso;
+        t.espera_cuota = None;
         t.motivo = "Ejecutando misión autorizada".into();
 
         let mut por_prov = BTreeMap::new();
@@ -66,8 +100,10 @@ pub(super) fn registrar_intento(
 pub(super) fn revertir_sin_hilo(obj: &mut Objetivo, previo: &Objetivo, i: usize, run_id: &str) {
     crate::mensajes_cola::devolver_sin_recibos(obj, run_id);
     if obj.tareas[i].mision.as_deref() == Some(run_id) {
+        if let Some(uso) = obj.tareas[i].uso_intentos.iter().find(|u| u.mision == run_id) {
+            obj.invocaciones_reservadas = obj.invocaciones_reservadas.saturating_sub(uso.reservadas);
+        }
         obj.tareas[i] = previo.tareas[i].clone();
-        obj.invocaciones_reservadas = obj.invocaciones_reservadas.saturating_sub(previo.costo_intento(i));
         obj.pausado = true;
     }
 }
@@ -135,7 +171,9 @@ pub(super) fn completar_evidencia(
 
     if let Some(nombre) = prueba_aceptacion.filter(|_| crate::corrida_silencio::motivo(evidencia).is_none()
         && evidencia.error.as_deref().is_none_or(|e| !e.contains("TERMINATION_UNCONFIRMED") && !e.contains("CANCELLED"))
-        && !crate::cerebro::preguntas::es_pregunta(evidencia) && !crate::cerebro::cupos::es_espera(evidencia)) {
+        && !matches!(evidencia.reason.as_deref(), Some("TESTS_NOT_EXECUTABLE" | FALLO_PRUEBAS))
+        && !crate::cerebro::preguntas::es_pregunta(evidencia) && !crate::cerebro::cupos::es_espera(evidencia)
+        && !crate::cuota_espera::es_evidencia(evidencia)) {
         let aceptada = evidencia.extra.get("test_output").and_then(Value::as_str)
             .is_some_and(|salida| super::despacho::salida_prueba_exitosa(salida, nombre));
         if !aceptada && evidencia.reason.as_deref() != Some("HEAD_CAMBIO_DURANTE_FASE") {
@@ -148,9 +186,17 @@ pub(super) fn completar_evidencia(
 
 /// Indica si la evidencia cumple todo lo exigido para marcar la tarea como verificada.
 pub(super) fn es_exito(evidencia: &EvidenciaCorrida, manifiesto: &ManifiestoMision) -> bool {
+    let mut alcance = manifiesto.authorized_files.clone();
+    if let Some(ampliadas) = evidencia.extra.get("alcance_pruebas_ampliado").and_then(Value::as_array) {
+        for ruta in ampliadas.iter().filter_map(Value::as_str) {
+            if crate::alcance_pruebas::es_archivo_prueba(ruta) && !alcance.iter().any(|a| a == ruta) {
+                alcance.push(ruta.to_string());
+            }
+        }
+    }
     evidencia.status == "VERIFIED"
         && evidencia.audit_verdict.as_deref() == Some("PASS")
-        && evidencia.changed_files.iter().all(|c| crate::scope_audit::ruta_autorizada(c, &manifiesto.authorized_files))
+        && evidencia.changed_files.iter().all(|c| crate::scope_audit::ruta_autorizada(c, &alcance))
 }
 
 /// Aplica el resultado de un intento al objetivo. Con `fase` (despacho concurrente) la tarea
@@ -165,6 +211,7 @@ pub(super) fn aplicar_resultado(
     identidad_git_antes: &Result<(String, String), String>,
     fase: Option<&ResultadoFase>,
     cancelada: bool,
+    data: &Path,
 ) -> Result<(), String> {
     if obj.tareas[i].mision.as_deref() != Some(mision_id) {
         return Err("La misión cambió antes de reconciliar su resultado".into());
@@ -172,11 +219,7 @@ pub(super) fn aplicar_resultado(
     if evidencia.receipts.is_empty() {
         crate::mensajes_cola::devolver_sin_recibos(obj, mision_id);
     }
-    if !evidencia.receipts.is_empty() {
-        if let Some(uso) = obj.tareas[i].uso_intentos.iter_mut().find(|u| u.mision == evidencia.run_id) {
-            uso.uso_observado = Some(UsoObservado::desde_recibos(&evidencia.receipts));
-        }
-    }
+    obj.liquidar_intento(i, evidencia, Some(data));
     if !obj.cancelado && cancelada && crate::corrida_silencio::reanudacion_solicitada(obj, &obj.tareas[i].entrada.id) {
         crate::corrida_silencio::conciliar_reanudacion(obj, i, evidencia, manifiesto,
             identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.as_str()));
@@ -184,34 +227,58 @@ pub(super) fn aplicar_resultado(
     }
     if obj.cancelado || cancelada {
         let t = &mut obj.tareas[i];
+        t.checkpoint = None;
         t.estado = if obj.cancelado { EstadoTarea::Descartada } else { EstadoTarea::EsperandoAprobacion };
         t.intento_aprobado = false;
         t.motivo = if obj.cancelado { "Objetivo cancelado por el operador" }
-            else { "Misión cancelada por el operador; requiere aprobación para reintentar" }.into();
+            else { "Misión cancelada por el operador" }.into();
         return Ok(());
     }
     if crate::corrida_silencio::conciliar(obj, i, evidencia, manifiesto,
         identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.as_str())) { return Ok(()) }
     if crate::cerebro::preguntas::conciliar(obj, i, evidencia, false) { return Ok(()) }
     if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
-    if resolver_estado_auditoria(obj, i, evidencia) { return Ok(()); }
+    if crate::cuota_espera::conciliar(obj, i, evidencia) { return Ok(()) }
+    if let Some(ampliadas) = evidencia.extra.get("alcance_pruebas_ampliado").and_then(Value::as_array) {
+        for ruta in ampliadas.iter().filter_map(Value::as_str) {
+            if crate::alcance_pruebas::es_archivo_prueba(ruta) {
+                let aviso = crate::alcance_pruebas::mensaje_autorizacion(ruta);
+                if obj.avisos.len() < 100 && !obj.avisos.contains(&aviso) {
+                    obj.avisos.push(aviso);
+                }
+            }
+        }
+    }
     let exito = es_exito(evidencia, manifiesto);
-
+    if !exito && obj.presupuesto_agotado() {
+        obj.fallar_por_presupuesto(i);
+        return Ok(());
+    }
+    if resolver_fallo_pruebas(obj, i, evidencia) { return Ok(()); }
+    if resolver_estado_auditoria(obj, i, evidencia) { return Ok(()); }
+    if let Some(error) = evidencia.error.as_deref().filter(|e| obj.ejecucion_automatica() && e.starts_with("PREPARACION_")) {
+        obj.tareas[i].estado = EstadoTarea::EsperandoAprobacion;
+        obj.tareas[i].motivo = format!("BLOQUEO: {error}");
+        return Ok(());
+    }
     if exito {
+        let automatica = obj.ejecucion_automatica();
         let t = &mut obj.tareas[i];
         t.estado = EstadoTarea::Verificada;
         t.checkpoint = None;
+        t.diagnostico = None;
         t.motivo = "Misión verificada con éxito (PASS)".into();
         if let Some(f) = fase {
             t.rama_fase = Some(f.rama.clone());
             t.commit_fase = f.commit.clone();
             t.motivo = format!("Misión verificada; resultado en la rama {} a la espera de integración", f.rama);
         }
-        if obj.politica.modo == Modo::Supervisado {
+        if obj.politica.modo == Modo::Supervisado && !obj.ejecucion_automatica() {
             obj.pausado = true;
         }
         obj.fases_verificadas_corrida = obj.fases_verificadas_corrida.saturating_add(1);
-        if obj.politica.max_fases_por_corrida.is_some_and(|max| obj.fases_verificadas_corrida >= max) {
+        if !automatica
+            && obj.politica.max_fases_por_corrida.is_some_and(|max| obj.fases_verificadas_corrida >= max) {
             obj.pausado = true;
             obj.tareas[i].motivo = "Límite de fases por corrida alcanzado".into();
         }
@@ -232,8 +299,7 @@ pub(super) fn aplicar_resultado(
         .collect();
     let tiene_parcial = !archivos_tocados.is_empty();
     obj.fallo_con_motivo(i, firma, motivo, false);
-    // Solo cuando ya no hay reintento ni aprobación pendiente: un fallo con reintentos disponibles sigue siendo Pendiente.
-    // Una fase concurrente descarta su worktree, así que no deja un checkpoint con archivos inexistentes.
+    // Los objetivos antiguos pueden dejar un parcial en la carpeta original.
     if fase.is_none() && tiene_parcial && obj.tareas[i].estado == EstadoTarea::Fallida {
         let t = &mut obj.tareas[i];
         t.estado = EstadoTarea::Parcial;
@@ -244,7 +310,7 @@ pub(super) fn aplicar_resultado(
             base_rama: identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.clone()),
         });
     }
-    if obj.politica.modo == Modo::Supervisado {
+    if obj.politica.modo == Modo::Supervisado && !obj.ejecucion_automatica() {
         obj.pausado = true;
     }
     Ok(())
@@ -254,9 +320,75 @@ pub(super) fn aplicar_resultado(
 #[path = "intento_tests.rs"]
 mod tests;
 
+pub(crate) fn resolver_fallo_pruebas(obj: &mut Objetivo, i: usize, ev: &EvidenciaCorrida) -> bool {
+    if ev.status != "FAILED" || ev.reason.as_deref() != Some(FALLO_PRUEBAS) { return false; }
+    ampliar_alcance_pruebas_tarea(obj, i, ev);
+    obj.fallo_pruebas(i);
+    obj.tareas[i].checkpoint = None;
+    true
+}
+
+fn ampliar_alcance_pruebas_tarea(obj: &mut Objetivo, i: usize, ev: &EvidenciaCorrida) {
+    let Some(salida) = ev.extra.get("test_output").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let Some(t) = obj.tareas.get(i) else { return };
+    let Some(variante) = t.entrada.variantes.get(t.variante) else { return };
+    let Ok(manifiesto) = serde_json::from_value::<ManifiestoMision>(variante.manifiesto.clone()) else {
+        return;
+    };
+    let nuevas = crate::alcance_pruebas::extraer_pruebas_fallidas(
+        salida,
+        Path::new(&manifiesto.project.repo),
+        &manifiesto.authorized_files,
+        &t.entrada.archivos_aceptacion,
+    );
+    if nuevas.is_empty() {
+        return;
+    }
+    let mut variantes = t.entrada.variantes.clone();
+    let mut cambio = false;
+    for v in &mut variantes {
+        let Ok(mut m) = serde_json::from_value::<ManifiestoMision>(v.manifiesto.clone()) else {
+            continue;
+        };
+        for ruta in &nuevas {
+            if !m.authorized_files.contains(ruta) {
+                m.authorized_files.push(ruta.clone());
+                cambio = true;
+            }
+            for asig in &mut m.assignments {
+                if !asig.write_scope.contains(ruta) {
+                    asig.write_scope.push(ruta.clone());
+                }
+            }
+        }
+        if validar_manifiesto(&m).is_ok() {
+            if let Ok(val) = serde_json::to_value(&m) {
+                v.manifiesto = val;
+            }
+        }
+    }
+    if cambio {
+        obj.tareas[i].entrada.variantes = variantes;
+        obj.revision_plan += 1;
+        for ruta in &nuevas {
+            let aviso = crate::alcance_pruebas::mensaje_autorizacion(ruta);
+            if obj.avisos.len() < 100 && !obj.avisos.contains(&aviso) {
+                obj.avisos.push(aviso);
+            }
+        }
+    }
+}
+
 pub(crate) fn resolver_estado_auditoria(obj: &mut Objetivo, i: usize, ev: &EvidenciaCorrida) -> bool {
     let estado = if ev.status == "AUDIT_INCOMPLETE" {
         EstadoTarea::AuditoriaIncompleta
+    } else if ev.reason.as_deref() == Some("TESTS_NOT_EXECUTABLE") || (ev.status != "VERIFIED"
+        && obj.tareas[i].checkpoint.as_ref().is_some_and(|c| !c.archivos_tocados.is_empty()
+            && c.base_rama.as_deref().is_some_and(|rama| rama.starts_with("refs/heads/castor/fase/"))))
+    {
+        EstadoTarea::EsperandoAprobacion
     } else if matches!(ev.reason.as_deref(), Some("AUDITOR_BLOCK" | "MAX_REPAIRS_EXCEEDED" | "AUDITOR_REPAIR")) {
         EstadoTarea::FallidaAuditoria
     } else {
@@ -265,8 +397,7 @@ pub(crate) fn resolver_estado_auditoria(obj: &mut Objetivo, i: usize, ev: &Evide
     let tarea = &mut obj.tareas[i];
     tarea.estado = estado;
     tarea.intento_aprobado = false;
-    tarea.checkpoint = None;
     tarea.motivo = ev.error.clone().or_else(|| ev.reason.clone()).unwrap_or_default();
-    if obj.politica.modo == Modo::Supervisado { obj.pausado = true; }
+    if obj.politica.modo == Modo::Supervisado && !obj.ejecucion_automatica() { obj.pausado = true; }
     true
 }

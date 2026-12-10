@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   plugins: [svelte()],
+  define: { __QUIMERA_DEBUG__: process.env.TAURI_ENV_DEBUG === 'true' },
   resolve: { alias: { $lib: fileURLToPath(new URL('./src/lib', import.meta.url)) } },
   server: { port: 5199, strictPort: true, host: '127.0.0.1' },
   // Evita que en desarrollo Vite recargue toda la página al descubrir esta dependencia al abrir el asistente.

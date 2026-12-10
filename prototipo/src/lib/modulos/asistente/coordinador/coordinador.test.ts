@@ -60,7 +60,7 @@ test('el seguimiento cuenta objetivos y fases por sus estados efectivos', () => 
 function plan(): NuevoObjetivoInput {
   return { solicitud_id: '12345678-1234-4234-8234-123456789abc', titulo: 'Pedido', cuenta_codex: 'trabajo', cuenta_claude: 'personal',
     politica: { modo: 'supervisado', intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, max_invocaciones: 3 },
-    tareas: [{ id: 'fase-1', criterio: 'Criterio verificable', depende_de: [], revision_manual: true, variantes: [{ agente: 'codex', manifiesto: {
+    tareas: [{ id: 'fase-1', criterio: 'Criterio verificable', depende_de: [], revision_manual: false, variantes: [{ agente: 'codex', manifiesto: {
       schema: 'orchestor.mission/v1', objective: 'Implementar', project: { id: 'p', repo: '/proyecto', base_commit: 'a'.repeat(40), test_command: 'bun test' },
       authorized_files: ['src/a.ts'], assignments: [{ id: 'a', agent: 'codex', write_scope: ['src/a.ts'] }], supervisor: 'claude', auditor: 'claude',
     } }] }] };
@@ -75,7 +75,7 @@ function doble(respuesta: unknown = { texto: '[]', acciones: [] }) {
     previsualizar: async (p: NuevoObjetivoInput) => { llamadas.push(['previsualizar', p]); return { politica: p.politica, tareas: [] }; },
     crear: async (p: NuevoObjetivoInput) => { llamadas.push(['crear', p]); return { ...p, id: 'obj' } as unknown as ObjetivoPersistente; },
     continuar: async (id: string, confirmado: true) => { llamadas.push(['continuar', { id, confirmado }]); return {} as ObjetivoPersistente; },
-    aprobarTarea: async (id: string, tarea: string, origen: string) => { llamadas.push(['aprobar', { id, tarea, origen }]); return {} as ObjetivoPersistente; },
+    reanudarFase: async (id: string, tarea: string) => { llamadas.push(['reanudar', { id, tarea }]); return {} as ObjetivoPersistente; },
     pausar: async (id: string) => { llamadas.push(['pausar', id]); return {} as ObjetivoPersistente; },
   };
   return { servicio: crearServicioCoordinador(invocar, objetivos), llamadas };
@@ -110,20 +110,25 @@ test('revisar no crea y cualquier edición invalida la confirmación anterior', 
   await expect(servicio.guardar(texto, revision, false)).rejects.toThrow('Revisa');
   expect(llamadas.map(([n]) => n)).toEqual(['coordinador_validar', 'previsualizar']);
   await servicio.guardar(texto, revision, true);
-  expect(llamadas.map(([n]) => n)).toEqual(['coordinador_validar', 'previsualizar', 'coordinador_validar', 'crear']);
+  expect(llamadas.map(([n]) => n)).toEqual(['coordinador_validar', 'previsualizar', 'coordinador_validar', 'crear', 'continuar']);
 });
-test('reutiliza aprobación, continuación, pausa y cancelación existentes', async () => {
+test('reutiliza la reanudación de proyecto y de fase, pausa y cancelación existentes', async () => {
   const { servicio, llamadas } = doble();
   await servicio.continuar('obj', true);
   await servicio.continuar('obj', true, 'fase-1');
   await servicio.detener('obj');
   await servicio.cancelarPlanificacion('consulta');
-  expect(llamadas).toEqual([['continuar', { id: 'obj', confirmado: true }], ['aprobar', { id: 'obj', tarea: 'fase-1', origen: 'coordinador-panda' }], ['pausar', 'obj'], ['asistente_cancelar', { id: 'consulta' }]]);
+  expect(llamadas).toEqual([['continuar', { id: 'obj', confirmado: true }], ['reanudar', { id: 'obj', tarea: 'fase-1' }], ['pausar', 'obj'], ['asistente_cancelar', { id: 'consulta' }]]);
 });
-test('no admite quitar aprobación, presupuesto o cuentas de los roles', () => {
-  expect(leerPlan(JSON.stringify(plan())).tareas).toHaveLength(1);
+test('admite fases automáticas y exige presupuesto y cuentas de los roles', () => {
+  const borrador = plan();
+  borrador.politica.modo = 'autonomo_controlado';
+  borrador.tareas[0].revision_manual = true;
+  expect(leerPlan(JSON.stringify(borrador))).toMatchObject({
+    politica: { modo: 'supervisado' },
+    tareas: [{ revision_manual: false, variantes: [{ manifiesto: { authorized_files: ['src/a.ts'] } }] }],
+  });
   const cambios = [
-    (p: NuevoObjetivoInput) => { p.tareas[0].revision_manual = false; },
     (p: NuevoObjetivoInput) => { delete p.politica.max_invocaciones; },
     (p: NuevoObjetivoInput) => { delete p.cuenta_claude; },
     (p: NuevoObjetivoInput) => { p.politica.repartir_cuentas = true; },

@@ -205,6 +205,7 @@ impl NuevoObjetivo {
             cancelado: false,
             creado_en: ahora_rfc3339,
             invocaciones_reservadas: 0,
+            invocaciones_cierre: 0,
             vencido: false,
             revision_plan: 0,
             observaciones_host: Vec::new(),

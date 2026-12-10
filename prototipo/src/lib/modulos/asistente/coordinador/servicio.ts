@@ -3,7 +3,7 @@ import { servicioObjetivos } from '$lib/servicios/objetivos';
 import { validarRespuesta } from '../modelo';
 import { leerPlan, mensajePlanificacion, type ContextoCoordinador } from './modelo';
 import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
-import type { AgentePlan, FasePrevista } from '$lib/servicios/vistaFases';
+import type { AgentePlan, CapaStack, FasePrevista } from '$lib/servicios/vistaFases';
 import { detectarStack, leerDecisiones, manifiestosStack, terminosSkills, type SkillDisponible } from './decisionesModelo';
 
 export function crearServicioCoordinador(invocar: typeof invoke = invoke, objetivos = servicioObjetivos) {
@@ -30,7 +30,7 @@ export function crearServicioCoordinador(invocar: typeof invoke = invoke, objeti
         test_command: contexto.test_command || propuesta.test_command };
       return { plan, contexto: resuelto, ...leerDecisiones(decisiones, []) };
     },
-    async planificarDecisiones(pedido: string, contexto: ContextoCoordinador, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string) {
+    async planificarDecisiones(pedido: string, contexto: ContextoCoordinador, agente: AgentePlan, cuenta: string, confirmado: boolean, modeloPlan?: string, proyectoPlan?: string, stackElegido?: CapaStack[]) {
       if (!confirmado || !cuenta) throw new Error('Confirma la cuenta y el consumo de cuota para planificar.');
       const repo = contexto.repo;
       const [{ arbol, contenido }, { servicioCatalogo }, { servicioInstalacion }, { servicioReforzado }, { puedeInstalarElemento }, { puedePrepararReforzado }] = await Promise.all([
@@ -79,7 +79,8 @@ export function crearServicioCoordinador(invocar: typeof invoke = invoke, objeti
       const mensaje = mensajePlanificacion(pedido, { ...contexto, test_command: stack?.test_command ?? (stack ? '' : contexto.test_command) },
         { detallado: true, stack, skills: [...skills.values()], incluidas });
       const respuesta = await invocar<{ fases?: FasePrevista[]; decisiones?: unknown; pregunta?: string }>('planificar_decisiones',
-        { prompt: pedido, mensaje, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
+        { prompt: pedido, mensaje, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan,
+          ...(stackElegido?.length ? { stackElegido } : {}) });
       if (respuesta.pregunta) return { pregunta: respuesta.pregunta };
       if (!respuesta.fases?.length) throw new Error('El coordinador no devolvió fases para revisar.');
       const detectado = stack ?? { archivos: [], test_command: contexto.test_command };
@@ -97,11 +98,12 @@ export function crearServicioCoordinador(invocar: typeof invoke = invoke, objeti
       if (!confirmado || texto !== revision.texto) throw new Error('Revisa y confirma de nuevo el plan modificado.');
       const plan = leerPlan(texto);
       await invocar('coordinador_validar', { plan });
-      return objetivos.crear(plan);
+      const objetivo = await objetivos.crear(plan);
+      return objetivos.continuar(objetivo.id, true);
     },
     async continuar(id: string, confirmado: boolean, tarea?: string) {
       if (!confirmado) throw new Error('Confirma las cuentas y el consumo de cuota antes de continuar.');
-      return tarea ? objetivos.aprobarTarea(id, tarea, 'coordinador-panda') : objetivos.continuar(id, true);
+      return tarea ? objetivos.reanudarFase(id, tarea) : objetivos.continuar(id, true);
     },
     detener: (id: string) => objetivos.pausar(id),
     cancelarPlanificacion: (id: string) => invocar('asistente_cancelar', { id }),

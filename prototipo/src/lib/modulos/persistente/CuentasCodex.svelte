@@ -113,11 +113,16 @@
   {:else if cargado}
     <ul aria-label={titulo}>
       {#each cuentas as cuenta (cuenta.id)}
+        {@const estado = proveedor === 'agy' && cuenta.estado_sesion === 'no_comprobable'
+          ? 'Sesión por comprobar'
+          : proveedor === 'agy' && cuenta.estado_sesion === 'error_de_ejecucion'
+            ? cuenta.detalle
+            : etiquetaSesion(cuenta)}
         <li>
           <div class="datos">
             <div class="nombre"><h3>{cuenta.nombre}</h3>{#if cuenta.elegida}<span class="elegida"><Icono nombre="check" />Por defecto en Quimera</span>{/if}</div>
-            <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{etiquetaSesion(cuenta)}</p>
-            {#if cuenta.detalle && cuenta.detalle !== etiquetaSesion(cuenta)}<p>{cuenta.detalle}</p>{/if}
+            <p class="estado" class:conectada={cuenta.sesion_iniciada}><Icono nombre={cuenta.sesion_iniciada ? 'hecho' : 'candado'} />{estado}</p>
+            {#if cuenta.detalle && cuenta.detalle !== estado}<p>{cuenta.detalle}</p>{/if}
             <code>{cuenta.ruta}</code>
             <CuotaCuenta {proveedor} cuenta={cuenta.id} />
             {#if cuenta.predeterminada}<p>Cuenta predeterminada del equipo. No se puede eliminar.</p>{/if}

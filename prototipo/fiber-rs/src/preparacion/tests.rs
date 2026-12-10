@@ -87,6 +87,26 @@ fn propone_dependencias_bloqueadas_sin_ejecutarlas_hasta_aprobar_la_version() {
     fs::remove_dir_all(repo.parent().unwrap()).unwrap();
 }
 
+#[test]
+fn preparacion_automatica_exige_bloqueo_y_rechaza_comandos_personalizados() {
+    let (repo, _, sha) = repo();
+    let error = plan_automatico(&repo, &sha).unwrap_err();
+    assert!(error.starts_with("PREPARACION_AUTOMATICA:") && error.contains("castor.json"));
+    fs::remove_file(repo.join("castor.json")).unwrap();
+    fs::write(repo.join("package.json"), br#"{"dependencies":{"vite":"7.2.2"}}"#).unwrap();
+    run(&repo, &["add", "-A"]);
+    run(&repo, &["commit", "-m", "Dependencias"]);
+    let sin_bloqueo = run(&repo, &["rev-parse", "HEAD"]);
+    assert!(plan_automatico(&repo, &sin_bloqueo).unwrap_err().contains("archivo de bloqueo"));
+    fs::write(repo.join("bun.lock"), "{}").unwrap();
+    run(&repo, &["add", "bun.lock"]);
+    run(&repo, &["commit", "-m", "Bloqueo"]);
+    let plan = plan_automatico(&repo, &run(&repo, &["rev-parse", "HEAD"])).unwrap().unwrap();
+    assert_eq!(plan.preparacion, ["bun install --frozen-lockfile --ignore-scripts"]);
+    assert!(plan.limpieza.is_empty());
+    fs::remove_dir_all(repo.parent().unwrap()).unwrap();
+}
+
 #[derive(Default)]
 struct Falso(Mutex<Vec<bool>>);
 impl Aislamiento for Falso {
@@ -206,6 +226,26 @@ fn la_limpieza_de_una_fase_no_puede_cambiar_el_resultado() {
     assert!(correr("escribe:otro.txt", true).arbol_alterado.is_some());
     // En el candidato desechable no se exige.
     assert!(correr("escribe:resultado.txt", false).arbol_alterado.is_none());
+    let _ = fs::remove_dir_all(repo.parent().unwrap());
+}
+
+#[test]
+fn acepta_un_checkpoint_siempre_que_la_preparacion_lo_conserve() {
+    let (repo, _, sha) = repo();
+    let wt = repo.parent().unwrap().join("fase");
+    run(&repo, &["worktree", "add", wt.to_str().unwrap(), &sha]);
+    fs::write(wt.join("candidato.txt"), "implementación").unwrap();
+    let mut plan = Plan { preparacion: vec!["true".into()], limpieza: vec![], timeout_segundos: 10, red: false };
+    let cancelar = AtomicBool::new(false);
+    let (contenido, _) = envolver(Some(&plan), &wt, &Guion, &cancelar, &|_, _| Ok(()), true, || {
+        fs::read_to_string(wt.join("candidato.txt")).map_err(|e| e.to_string())
+    }).unwrap();
+    assert_eq!(contenido, "implementación");
+    plan.preparacion = vec!["escribe:candidato.txt".into()];
+    let error = envolver(Some(&plan), &wt, &Guion, &cancelar, &|_, _| Ok(()), true, || -> Result<(), String> {
+        panic!("la preparación alteró el candidato")
+    }).unwrap_err();
+    assert!(error.contains("PREPARACION_INTEGRIDAD"), "{error}");
     let _ = fs::remove_dir_all(repo.parent().unwrap());
 }
 

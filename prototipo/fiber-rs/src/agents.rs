@@ -20,6 +20,7 @@ use crate::safe_git::head_sha;
 use crate::registro_agentes::{self, AgenteCli};
 
 pub(crate) const CLAUDE_OAUTH: &str = "CLAUDE_CODE_OAUTH_TOKEN";
+pub mod agy;
 #[cfg(target_os = "macos")]
 pub(crate) mod claude_oauth;
 
@@ -51,7 +52,7 @@ impl ConfigAgentes {
             .unwrap_or_else(|_| home_dir.join(".codex"));
         let mut claude_config_dir = home_dir.join(".claude");
         let mut agy_home = home_dir.clone();
-        if let Some(data) = env.get("ORCHESTOR_DATA_DIR").or_else(|| env.get("CASTOR_DATA_DIR")) {
+        if let Some(data) = agy::directorio_datos(env) {
             let cuentas = crate::cuentas_agente::AlmacenCuentas::nuevo(std::path::Path::new(data), &home_dir);
             let id = match env.get("CASTOR_CUENTA_CODEX") {
                 Some(id) => Some(id.clone()),
@@ -78,15 +79,13 @@ impl ConfigAgentes {
                 crate::objetivo_proveedores::resolver_binario(id, Some(env)).map(|p| p.to_string_lossy().into_owned())
             }).unwrap_or_else(|| format!("{id} (no encontrado)"))
         };
-        let permitir_llavero_agy = env
-            .get("ORCHESTOR_AGY_KEYCHAIN_CLI")
-            .map(|v| v == "1")
-            .unwrap_or(false);
+        let agy_bin = agy::binario(env, &home_dir).unwrap_or_else(|| "agy (no encontrado)".into());
+        let permitir_llavero_agy = agy::permiso_llavero(env, &agy_bin).activo;
 
         Ok(Self {
             claude_bin: bin("ORCHESTOR_CLAUDE_BIN", "claude"),
             codex_bin: bin("ORCHESTOR_CODEX_BIN", "codex"),
-            agy_bin: bin("ORCHESTOR_AGY_BIN", "agy"),
+            agy_bin,
             home_dir,
             codex_home,
             claude_config_dir,
@@ -426,6 +425,7 @@ pub struct EjecutorAgentes {
     pub config: ConfigAgentes,
     pub manifiesto: ManifiestoMision,
     pub comando_pruebas: Vec<String>,
+    resolver_pruebas: bool,
     pub exigir_canario: bool,
     pub aislamiento: Arc<dyn Aislamiento>,
     vivos: Arc<std::sync::Mutex<EstadoVivos>>,
@@ -446,6 +446,7 @@ impl EjecutorAgentes {
             config,
             manifiesto,
             comando_pruebas,
+            resolver_pruebas: false,
             exigir_canario,
             aislamiento,
             vivos: Default::default(),
@@ -465,48 +466,62 @@ impl EjecutorAgentes {
     }
 }
 
+fn resolver_comando_pruebas_manifiesto(manifiesto: &ManifiestoMision) -> Result<Vec<String>, String> {
+    let repo = std::path::Path::new(&manifiesto.project.repo);
+    // Sin comando en el manifiesto se deduce del plan de fase o del repositorio; una web sin pruebas (o aún vacía) solo exige que exista una página.
+    let pruebas = manifiesto.project.test_command.clone().filter(|c| !c.trim().is_empty())
+        .or_else(|| crate::evidencia_fase::plan(manifiesto).and_then(|f| f.comando_pruebas).filter(|c| !c.trim().is_empty()))
+        .or_else(|| crate::contexto_proyecto::comando_pruebas(repo))
+        .or_else(|| crate::evidencia_fase::plan(manifiesto).is_some().then(String::new))
+        .or_else(|| crate::objetivo_completar::comando_pagina_estatica(repo))
+        .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
+    // Solo la comprobación interna de HTML conserva su shell fijo; nunca texto del modelo.
+    if pruebas.is_empty() {
+        return Ok(vec![]);
+    }
+    match crate::trusted_runner::argv_pruebas(&pruebas) {
+        Ok(argv) => {
+            if matches!(argv.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), ["npm", "test"] | ["npm", "run", "test"]) {
+                if repo.join("package.json").is_file() {
+                    crate::trusted_runner::resolver_npm_test(repo)
+                } else {
+                    Ok(argv)
+                }
+            } else if argv.first().map(String::as_str) == Some("node") {
+                crate::trusted_runner::validar_comando_node_test(&pruebas)
+            } else {
+                Ok(argv)
+            }
+        }
+        Err(error) => {
+            let estatica = crate::objetivo_completar::comando_pagina_estatica(repo);
+            if estatica.as_deref() != Some(pruebas.as_str()) { return Err(error); }
+            if cfg!(windows) { Ok(vec!["cmd".into(), "/C".into(), pruebas]) }
+            else { Ok(vec!["sh".into(), "-c".into(), pruebas]) }
+        }
+    }
+}
+
 /// Preflight y construcción compartidos por Tauri y el CLI.
 pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, String>) -> Result<Arc<dyn EjecutorMision>, String> {
     let repo = PathBuf::from(&manifiesto.project.repo);
     if head_sha(&repo)? != manifiesto.project.base_commit {
         return Err("El repositorio cambió desde el commit base del manifiesto".into());
     }
-    crate::preparacion::plan_aprobado(&repo, &manifiesto.project.base_commit,
-        env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(std::path::Path::new))?;
+    if !manifiesto.turno.preparacion_automatica {
+        crate::preparacion::plan_aprobado(&repo, &manifiesto.project.base_commit,
+            env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(std::path::Path::new))?;
+    }
     crate::mission::validar_roles(&manifiesto)?;
     let config = ConfigAgentes::desde_env(env, repo)?;
     verificar_agentes_instalados(&config, &manifiesto.agentes_usados())?;
-    // Sin comando en el manifiesto se deduce del repositorio; una web sin pruebas (o aún vacía) solo exige que exista una página.
-    let pruebas = manifiesto.project.test_command.clone().filter(|c| !c.trim().is_empty())
-        .or_else(|| crate::contexto_proyecto::comando_pruebas(std::path::Path::new(&manifiesto.project.repo)))
-        .or_else(|| crate::evidencia_fase::plan(&manifiesto).is_some().then(String::new))
-        .or_else(|| crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo)))
-        .ok_or("No sé cómo probar este proyecto: indica un comando de pruebas en su contexto")?;
-    // Solo la comprobación interna de HTML conserva su shell fijo; nunca texto del modelo.
-    let comando = if pruebas.is_empty() { vec![] } else { match crate::trusted_runner::argv_pruebas(&pruebas) {
-        Ok(argv) => {
-            if matches!(argv.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), ["npm", "test"] | ["npm", "run", "test"]) {
-                crate::trusted_runner::resolver_npm_test(std::path::Path::new(&manifiesto.project.repo))?
-            } else if argv.first().map(String::as_str) == Some("node") {
-                crate::trusted_runner::validar_comando_node_test(&pruebas)?
-            } else {
-                argv
-            }
-        }
-        Err(error) => {
-            let estatica = crate::objetivo_completar::comando_pagina_estatica(std::path::Path::new(&manifiesto.project.repo));
-            if estatica.as_deref() != Some(pruebas.as_str()) { return Err(error); }
-            if cfg!(windows) { vec!["cmd".into(), "/C".into(), pruebas] }
-            else { vec!["sh".into(), "-c".into(), pruebas] }
-        }
-    }};
     let plantillas = env.get("ORCHESTOR_PLANTILLAS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
     let actividad = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
-    Ok(Arc::new(
-        EjecutorAgentes::nuevo(config, manifiesto, comando, true, Arc::from(aislamiento_nativo()))
-            .con_plantillas(plantillas)
-            .con_directorio_actividad(actividad),
-    ))
+    let mut ejecutor = EjecutorAgentes::nuevo(config, manifiesto, vec![], true, Arc::from(aislamiento_nativo()))
+        .con_plantillas(plantillas)
+        .con_directorio_actividad(actividad);
+    ejecutor.resolver_pruebas = true;
+    Ok(Arc::new(ejecutor))
 }
 
 pub(crate) fn proveedor_de_reauditoria(
@@ -522,7 +537,8 @@ pub(crate) fn proveedor_de_reauditoria(
         .con_auditor(auditor)
         .con_timeout(m.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms))
         .con_silencio(m.budget.as_ref().and_then(|b| b.silence_timeout_ms))
-        .con_config_auditor(m.modelo_auditoria()))
+        .con_config_auditor(m.modelo_auditoria())
+        .con_plan_fase(m))
 }
 
 /// El agente trabaja en el repo del manifiesto (en una fase concurrente, su worktree propio),
@@ -544,6 +560,9 @@ impl EjecutorMision for EjecutorAgentes {
         let mut ejecutor = Self::nuevo(config, manifiesto.clone(), self.comando_pruebas.clone(), self.exigir_canario, self.aislamiento.clone())
             .con_plantillas(self.plantillas_dir.clone())
             .con_directorio_actividad(self.actividad_data_dir.clone());
+        ejecutor.resolver_pruebas = self.resolver_pruebas
+            || manifiesto.project.test_command.as_deref().is_some_and(|c| !c.trim().is_empty())
+            || crate::evidencia_fase::plan(manifiesto).and_then(|f| f.comando_pruebas).is_some_and(|c| !c.trim().is_empty());
         ejecutor.vivos = self.vivos.clone();
         ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
     }
@@ -566,11 +585,18 @@ impl EjecutorMision for EjecutorAgentes {
         }
         crate::cerebro::cupos::comprobar_mision(&self.config, &manifiesto)?;
         // Se verifica una sola vez, antes de cualquier agente; después el plan no se vuelve a leer.
-        let plan = crate::preparacion::plan_aprobado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())?;
+        let plan = if manifiesto.turno.preparacion_automatica {
+            crate::preparacion::plan_automatico(&self.config.worktree, &manifiesto.project.base_commit)?
+        } else {
+            crate::preparacion::plan_aprobado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())?
+        };
         // Solo se prepara un worktree creado por Quimera para la fase, nunca el repo del usuario.
         let es_fase = plan.is_some()
             && crate::safe_git::git_seguro(&self.config.worktree, &["branch", "--show-current"])?
                 == crate::fases_git::nombre_rama(run_id);
+        if manifiesto.turno.preparacion_automatica && plan.is_some() && !es_fase {
+            return Err("PREPARACION_AUTOMATICA: la instalación requiere un worktree de fase".into());
+        }
         let vivo = VivoCorrida::nuevo();
         if let Ok(mut m) = self.vivos.lock() {
             m.insertar(run_id.to_string(), vivo.clone());
@@ -584,13 +610,19 @@ impl EjecutorMision for EjecutorAgentes {
             proyecto_id: (!proyecto_modulos.trim().is_empty()).then_some(proyecto_modulos.clone()),
             datos_dir: self.actividad_data_dir.clone(),
         };
+        let comando_pruebas = if self.resolver_pruebas {
+            resolver_comando_pruebas_manifiesto(&manifiesto)
+        } else {
+            Ok(self.comando_pruebas.clone())
+        };
         let proveedor = ProveedorMisionReal::nuevo(
             self.config.clone(),
             self.aislamiento.clone(),
-            self.comando_pruebas.clone(),
+            vec![],
             self.exigir_canario,
             cancelado.clone(),
         )
+        .con_comando_pruebas(comando_pruebas)
         .con_timeout(manifiesto.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms))
         .con_silencio(manifiesto.budget.as_ref().and_then(|b| b.silence_timeout_ms))
         .con_vivo(vivo)
@@ -677,6 +709,17 @@ impl EjecutorMision for EjecutorAgentes {
         let arranque_fase = proveedor.arranque_fase.lock().map_err(|e| e.to_string())?;
         let comparacion_fase = proveedor.comparacion_fase.lock().map_err(|e| e.to_string())?;
         let auditor_mismo_proveedor = manifiesto.auditor_mismo_proveedor();
+        let mut alcance_efectivo = manifiesto.authorized_files.clone();
+        for ruta in &res.pruebas_autorizadas {
+            if !alcance_efectivo.contains(ruta) {
+                alcance_efectivo.push(ruta.clone());
+            }
+        }
+        let avisos_alcance: Vec<String> = res
+            .pruebas_autorizadas
+            .iter()
+            .map(|r| crate::alcance_pruebas::mensaje_autorizacion(r))
+            .collect();
         Ok(EvidenciaCorrida {
             file_diffs,
             before_capture_id: evidencia_fase["antes"]["captura"].as_str().map(str::to_owned),
@@ -700,13 +743,16 @@ impl EjecutorMision for EjecutorAgentes {
                 "isolation": self.aislamiento.nombre(),
                 "huella_sistema": huella_sistema,
                 "cycles": res.cycles,
-                "audit_scope": manifiesto.plantilla.is_none().then_some(&manifiesto.authorized_files),
+                "audit_scope": manifiesto.plantilla.is_none().then_some(&alcance_efectivo),
+                "alcance_pruebas_ampliado": res.pruebas_autorizadas,
+                "avisos_alcance": avisos_alcance,
                 "audit_session_isolated": auditor_mismo_proveedor,
                 "audit_snapshot": proveedor.snapshot.lock().map_err(|e| e.to_string())?.clone(),
                 "audit_completed_lots": proveedor.lotes_verificados.load(std::sync::atomic::Ordering::Relaxed),
                 "audit_read_attempted": proveedor.lectura_intentada.load(std::sync::atomic::Ordering::Relaxed),
                 "audit_reviewed_files": proveedor.archivos_revisados.lock().map_err(|e| e.to_string())?.clone(),
                 "test_output": res.test_output,
+                "failed_test_output": res.failed_test_output,
                 "limpieza_error": cierre.error_limpieza,
                 "diff_error": diff_error,
                 "audit_findings": dictamen["audit_findings"],

@@ -20,7 +20,8 @@ export function abreviarTokens(valor: number): string {
   return `${new Intl.NumberFormat('es', { maximumFractionDigits: cifra < 10 ? 1 : 0 }).format(cifra)} ${escala === 1_000 ? 'mil' : 'M'}`;
 }
 
-// USD por millón, consultado el 2026-11-27 en las fuentes oficiales:
+export const TARIFAS_CONSULTADAS_EN = '2026-11-27';
+// USD por millón, consultado en las fuentes oficiales:
 // https://platform.claude.com/docs/en/about-claude/pricing
 // https://developers.openai.com/api/docs/pricing
 // https://ai.google.dev/gemini-api/docs/pricing

@@ -147,3 +147,39 @@
 .vista-escritorio .segmentado-vista button:is([aria-pressed='true'], [aria-selected='true']) { background:var(--segmento-activo); color:var(--txt); box-shadow:0 1px 2px var(--linea2), inset 0 0 0 1px var(--linea); }
 .vista-escritorio .segmentado-vista button + button:not([aria-pressed='true'], [aria-selected='true'])::before { content:''; position:absolute; inset:5px auto 5px -1px; width:1px; background:var(--linea); pointer-events:none; }
 .vista-escritorio .segmentado-vista button:active { color:var(--pri-t); }
+
+.vista-escritorio .tarjeta-accion {
+  position: relative;
+  isolation: isolate;
+  background: var(--panel);
+  border-block-start-color: var(--borde-superior-tarjeta);
+}
+.vista-escritorio .tarjeta-accion:is(.activa-vista, .seleccionada) { background-color: var(--sel); }
+.vista-escritorio .tarjeta-accion .superficie-hover { background: var(--tarjeta-elevada); }
+.vista-escritorio .tarjeta-accion:is(.activa-vista, .seleccionada) .superficie-hover { display: none; }
+.vista-escritorio .tarjeta-accion .abrir-tarjeta { position: static; }
+.vista-escritorio .tarjeta-accion .abrir-tarjeta:focus-visible:not(:disabled) { outline: none; }
+.vista-escritorio .abrir-tarjeta:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.vista-escritorio .abrir-tarjeta:focus-visible:not(:disabled)::after {
+  outline: 2px solid var(--focus-line);
+  outline-offset: -2px;
+}
+.vista-escritorio .tarjeta-accion :is(button:not(.abrir-tarjeta), a, .seleccionable) { position: relative; z-index: 2; }
+.vista-escritorio .flecha-tarjeta {
+  flex: none;
+  color: var(--txt2);
+  opacity: 0;
+}
+.vista-escritorio .abrir-tarjeta:focus-visible .flecha-tarjeta { opacity: 1 !important; }
+@media (hover: hover) {
+  .vista-escritorio .fila-escritorio.seleccion-suave:hover:not([aria-current='true'], :disabled) { background: var(--hover); }
+  .vista-escritorio .plantilla.seleccion-suave:hover:not(:disabled) { background: var(--tarjeta-elevada); }
+}
+.vista-escritorio .contenido-popover-vista { box-shadow: var(--sombra-flotante); }

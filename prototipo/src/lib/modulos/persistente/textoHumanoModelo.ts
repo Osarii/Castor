@@ -77,6 +77,15 @@ export function motivoLegible(motivo: string | null | undefined): string {
     codigos.push(codigo);
   }
   for (const codigo of codigos.reverse()) {
+    if (codigo === 'CEREBRO_CUPOS_ESPERA') {
+      const unix = detalle.match(/reinicio en Unix (\d+)/)?.[1];
+      const fecha = unix ? new Date(Number(unix) * 1000) : undefined;
+      if (fecha && Number.isFinite(fecha.getTime())) {
+        const hora = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium', timeStyle: 'short' }).format(fecha);
+        return `Agente sin cuota. Disponible el ${hora}.`;
+      }
+      return detalle ? `En espera de cuota. ${detalle}.` : 'En espera de cuota. Consulta Cuotas para confirmar la disponibilidad.';
+    }
     if (codigo === 'AUDIT_DIFF_TRUNCADO') {
       const archivo = detalle.match(/el parche de\s+(.+?)\s+tiene\s+\d/i)?.[1]
         ?? detalle.match(/^(.+?)\s+\([\d.,]+ caracteres\):/)?.[1];

@@ -51,6 +51,9 @@ pub fn start(
     annotations: Vec<String>,
     before_capture: Option<String>,
 ) -> Result<AgentRun, String> {
+    if crate::prueba_ui::activa() {
+        return Err("El agente de diseño está desactivado en el modo de prueba de interfaz".into());
+    }
     if project_root(Path::new(&manifest.project.repo))? != project_root(root)? {
         return Err("El manifiesto apunta a otro repositorio".into());
     }

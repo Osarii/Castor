@@ -1,4 +1,4 @@
-//! Preparación aprobada por el usuario, ligada a los bytes del commit base.
+//! Preparación ligada al commit base, con instalación automática protegida para las fases.
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::AtomicBool, Mutex, MutexGuard}, time::{Duration, Instant}};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -116,6 +116,26 @@ pub fn plan_aprobado(repo: &Path, commit: &str, data: Option<&Path>) -> Result<O
     Ok(Some(Plan { preparacion: state.preparacion, limpieza: state.limpieza, red: state.red, timeout_segundos: state.timeout_segundos }))
 }
 
+pub(crate) fn plan_automatico(repo: &Path, commit: &str) -> Result<Option<Plan>, String> {
+    let resolver = || -> Result<Option<Plan>, String> {
+        let declarado = leer(repo, commit)?.map(|(plan, _)| plan)
+            .filter(|p| !p.preparacion.is_empty() || !p.limpieza.is_empty());
+        if declarado.as_ref().is_some_and(|p| p.preparacion.as_slice() != [dependencias::COMANDO]
+            || !p.limpieza.is_empty()) {
+            return Err("castor.json requiere comandos fuera de la instalación con archivo de bloqueo y sin scripts.".into());
+        }
+        let seguro = dependencias::plan(repo, commit, true)?;
+        if declarado.is_some() && seguro.is_none() {
+            return Err("No se pudo verificar una instalación segura para castor.json.".into());
+        }
+        Ok(seguro.map(|mut plan| {
+            if let Some(p) = declarado { plan.timeout_segundos = p.timeout_segundos; plan.red = p.red; }
+            plan
+        }))
+    };
+    resolver().map_err(|e| format!("PREPARACION_AUTOMATICA: {e}"))
+}
+
 fn guardar(path: &Path, map: &HashMap<String, String>) -> Result<(), String> {
     let tmp = path.with_file_name(format!(".{ARCHIVO}-{}", Uuid::new_v4()));
     let bytes = serde_json::to_vec(map).map_err(|e| e.to_string())?;
@@ -156,6 +176,8 @@ pub fn huella(worktree: &Path, git_antes: &[u8]) -> Result<Vec<u8>, String> {
     if git_file(worktree)? != git_antes { return Err("PREPARACION_INTEGRIDAD: cambió el archivo .git".into()); }
     let mut hash = Sha256::new();
     let mut agregar = |bytes: &[u8]| { hash.update((bytes.len() as u64).to_le_bytes()); hash.update(bytes); };
+    agregar(crate::safe_git::head_sha(worktree)?.as_bytes());
+    agregar(crate::safe_git::git_seguro(worktree, &["branch", "--show-current"])?.as_bytes());
     let status = git(worktree, &["status", "--porcelain", "-z", "-uall"])?;
     let registros = String::from_utf8_lossy(&status);
     let mut filtrado = Vec::new();
@@ -215,8 +237,18 @@ pub fn envolver<T>(
 ) -> Result<(T, Cierre), String> {
     let Some(plan) = plan else { return Ok((cuerpo()?, Cierre::default())) };
     let git_antes = git_file(worktree)?;
+    let candidato = if proteger { Some(huella(worktree, &git_antes)?) } else { None };
     let valor = ejecutar(plan, worktree, aislamiento, cancelado, false, canario)
-        .and_then(|_| verificar_limpio(worktree, &git_antes))
+        .and_then(|_| {
+            if let Some(antes) = candidato {
+                if huella(worktree, &git_antes)? != antes {
+                    return Err("PREPARACION_INTEGRIDAD: la preparación cambió el candidato".into());
+                }
+                Ok(())
+            } else {
+                verificar_limpio(worktree, &git_antes)
+            }
+        })
         .and_then(|_| cuerpo());
     let antes = (proteger && valor.is_ok()).then(|| huella(worktree, &git_antes));
     let error_limpieza = ejecutar(plan, worktree, aislamiento, cancelado, true, canario).err();

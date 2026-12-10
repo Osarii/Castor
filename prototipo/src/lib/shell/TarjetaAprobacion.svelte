@@ -4,14 +4,15 @@
   import { duraciones, relleno, salida } from '$lib/ui/movimiento';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Confirmacion, { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
-  import type { decisionTarea } from '$lib/modulos/proyecto/tareaInterior';
+  import { accionAvisoChat, type decisionTarea } from '$lib/modulos/proyecto/tareaInterior';
   import { servicioCorridaDetenida } from '$lib/modulos/persistente/corridaDetenidaServicio';
+  import ReintentarFase from '$lib/modulos/persistente/ReintentarFase.svelte';
 
   let { objetivo, decision, alVerCambios, alRevisar }: {
     objetivo: ObjetivoPersistente;
     decision: ReturnType<typeof decisionTarea>;
     alVerCambios: (evento: MouseEvent) => void;
-    alRevisar: (fase: string, evento: MouseEvent) => void;
+    alRevisar: (fase: string) => void;
   } = $props();
   let ocupado = $state(false);
   let error = $state('');
@@ -20,20 +21,29 @@
   const idObjetivo = $derived(objetivo.id);
   $effect(() => { void idObjetivo; confirmada = undefined; });
 
-  async function continuar(evento: MouseEvent) {
-    if (!decision || ocupado || autorizada === decision.clave) return;
-    const { id, accion, clave } = decision;
+  const pausado = $derived(objetivo.pausado && !objetivo.cancelado && !objetivo.vencido);
+  const faseReintento = $derived(decision?.reintento.length ? objetivo.tareas.find(f => f.id === decision?.id) : undefined);
+  const clave = $derived(pausado ? `pausa:${objetivo.id}` : decision?.clave);
+  const accion = $derived(accionAvisoChat(objetivo, decision, {
+    continuar: servicioObjetivos.continuar,
+    fase: servicioCorridaDetenida.reanudar,
+    aprobar: servicioObjetivos.aprobarTarea,
+    revisar: alRevisar,
+  }));
+
+  async function ejecutar() {
+    if (!accion || !clave || ocupado || autorizada === clave) return;
+    if (!pausado && decision?.accion === 'revisar') { accion.ejecutar(); return; }
+    const actual = accion;
     const objetivoId = objetivo.id;
-    if (accion === 'revisar') { alRevisar(id, evento); return; }
-    if (accion === 'aprobar' && objetivo.politica.permisos !== 'completo' && !window.confirm('Esta fase usará cuota de los agentes. ¿Continuar?')) return;
+    const iniciada = clave;
     ocupado = true;
     error = '';
     try {
-      if (accion === 'reanudar') await servicioCorridaDetenida.reanudar(objetivoId, id);
-      else await servicioObjetivos.aprobarTarea(objetivoId, id, 'boton:TarjetaAprobacion');
+      await actual.ejecutar();
       if (objetivo.id === objetivoId) {
         confirmada = marcarConfirmacion();
-        autorizada = clave;
+        autorizada = iniciada;
       }
       await cargarTareas(true);
     } catch (e) { error = e instanceof Error ? e.message : String(e); }
@@ -41,26 +51,33 @@
   }
 
   $effect(() => {
-    if (decision?.clave !== autorizada) autorizada = '';
+    if (clave !== autorizada) autorizada = '';
   });
 </script>
 
-{#if decision && decision.clave !== autorizada}
-  <section class="aviso-decision" aria-label="Decisión de la fase"
+{#if faseReintento && decision}
+  <section class="aviso-decision" aria-label="Estado de la fase">
+    <div class="motivo" role="status">
+      <strong>La fase {decision.numero} requiere atención</strong><p>{decision.porQue || decision.motivo}</p>
+    </div>
+    <button class="control-vista ver" onclick={alVerCambios}>Ver cambios</button>
+    {#key faseReintento.id}<ReintentarFase {objetivo} fase={faseReintento} botones={decision.reintento} />{/key}
+  </section>
+{:else if clave && accion && clave !== autorizada}
+  <section class="aviso-decision" aria-label={pausado ? 'Proyecto en pausa' : 'Estado de la fase'}
     out:salida={{ vars: { escalaY: .15, opacidad: 0 }, dur: duraciones.control }}>
     <div class="motivo" role="status">
-      <strong>La fase {decision.numero} espera tu decisión</strong>
-      <p>{decision.motivo}</p>
+      {#if pausado}<strong>Proyecto en pausa</strong>
+      {:else if decision}<strong>La fase {decision.numero} requiere atención</strong><p>{decision.porQue || decision.motivo}</p>{/if}
     </div>
     <button class="control-vista ver" onclick={alVerCambios}>Ver cambios</button>
     <button class="control-vista primaria-vista" use:relleno disabled={ocupado}
-      title={decision.accion === 'revisar' ? 'Abre la fase para revisar la decisión pendiente.' : 'Continuar puede iniciar agentes y usar cuota.'}
-      onclick={(evento) => void continuar(evento)}><EtiquetaRodante>{ocupado ? 'Continuando…' : 'Continuar'}</EtiquetaRodante></button>
+      onclick={ejecutar}><EtiquetaRodante>{ocupado ? 'Reanudando…' : accion.texto}</EtiquetaRodante></button>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
 {/if}
 {#if confirmada}
-  <div class="fase-confirmada">{#key confirmada}<Confirmacion marca={confirmada} mensaje="Continuación de la fase confirmada" />{/key}</div>
+  <div class="fase-confirmada">{#key confirmada}<Confirmacion marca={confirmada} mensaje="Reanudación confirmada" />{/key}</div>
 {/if}
 
 <style>

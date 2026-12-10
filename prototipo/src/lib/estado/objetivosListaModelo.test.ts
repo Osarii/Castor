@@ -22,3 +22,17 @@ test('conserva la referencia de objetivos estables incluso al cambiar el orden o
   expect(nuevos[0]).not.toBe(b);
   expect(conciliarObjetivos(actuales, [{ ...b }])[0]).toBe(b);
 });
+
+test('una fase actualizada conserva los avisos, la política y las otras fases', () => {
+  const inicial = {
+    id: 'obj', avisos: ['Primer aviso'], politica: { modo: 'supervisado' },
+    tareas: [{ id: 'fase-1', estado: 'verificada' }, { id: 'fase-2', estado: 'en_curso' }],
+  } as ObjetivoPersistente;
+  const lectura = structuredClone(inicial);
+  lectura.tareas[1].motivo = 'Llegó una actualización';
+  const [actualizado] = conciliarObjetivos([inicial], [lectura]);
+  expect(actualizado.tareas[0]).toBe(inicial.tareas[0]);
+  expect(actualizado.tareas[1]).toEqual(lectura.tareas[1]);
+  expect(actualizado.avisos).toBe(inicial.avisos);
+  expect(actualizado.politica).toBe(inicial.politica);
+});

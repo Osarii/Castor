@@ -36,6 +36,7 @@ pub fn variables(nav: &NavegadorSistema) -> Vec<(&'static str, String)> {
     if nav.chromium {
         vars.push(("CHROME_PATH", ruta.clone()));
         vars.push(("PUPPETEER_EXECUTABLE_PATH", ruta));
+        vars.push(("QUIMERA_NAVEGADOR_ARGS", "--use-mock-keychain --password-store=basic --no-first-run".into()));
     }
     vars
 }
@@ -116,5 +117,11 @@ mod tests {
         assert_eq!(variables(&nav).len(), 1);
         nav.chromium = true;
         assert!(variables(&nav).iter().any(|(k, _)| *k == "PUPPETEER_EXECUTABLE_PATH"));
+        assert_eq!(variables(&nav), vec![
+            ("QUIMERA_NAVEGADOR", nav.ejecutable.to_string_lossy().into_owned()),
+            ("CHROME_PATH", nav.ejecutable.to_string_lossy().into_owned()),
+            ("PUPPETEER_EXECUTABLE_PATH", nav.ejecutable.to_string_lossy().into_owned()),
+            ("QUIMERA_NAVEGADOR_ARGS", "--use-mock-keychain --password-store=basic --no-first-run".into()),
+        ]);
     }
 }

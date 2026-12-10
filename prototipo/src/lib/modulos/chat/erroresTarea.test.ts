@@ -16,7 +16,7 @@ test('los errores de validación, rechazo tardío y cancelación permanecen en l
     agregarMensajeChat: (_: string, m: typeof mensajes[number]) => mensajes.push(m),
     servicioChatQuimera: { enviar: () => new Promise((_, reject) => { rechazar = reject; }) },
     servicioObjetivos: { cancelar: async () => { throw Error('Sin conexión'); } },
-    actualizarMensajeChat: () => {}, irPestana: () => {},
+    actualizarMensajeChat: () => {},
   };
   const handlers = new Function(...Object.keys(deps), transpilar.transformSync(`let enviando = false, editandoContexto = false;
     ${envio}
@@ -33,7 +33,23 @@ return { enviar: manejarEnvioMensaje, cancelar: manejarConfirmarAccion };`))(...
   const visibles = new Function('m', 'nav', `return ${filtro}`);
   const recibidos = mensajes.filter(m => visibles(m, { tarea: 'A' }));
   expect(recibidos.filter(m => m.rol === 'sistema').map(m => m.texto)).toEqual([
-    'Falta alcance', 'No se pudo completar la consulta: Rechazo local', 'No se pudo cancelar el objetivo: Sin conexión',
+    'Falta alcance', 'No se pudo completar la consulta: Rechazo local', 'No se pudo cancelar el objetivo. Sin conexión',
   ]);
   expect(mensajes.every(m => m.objetivoId === 'A')).toBe(true);
+});
+
+test('la confirmación de un aviso previo de Chat reanuda el objetivo y actualiza el estado', async () => {
+  const acciones: unknown[][] = [];
+  const deps = {
+    proyecto: { id: 'proyecto' },
+    servicioObjetivos: { continuar: async (...args: unknown[]) => { acciones.push(['continuar', ...args]); } },
+    cargarTareas: async (forzar: boolean) => { acciones.push(['cargar', forzar]); },
+    actualizarMensajeChat: () => {},
+    agregarMensajeChat: () => {},
+  };
+  const confirmar = new Function(...Object.keys(deps),
+    transpilar.transformSync(`${cancelacion}
+return manejarConfirmarAccion;`))(...Object.values(deps));
+  await confirmar('mensaje', 'objetivo', 'continuar');
+  expect(acciones).toEqual([['continuar', 'objetivo', true], ['cargar', true]]);
 });

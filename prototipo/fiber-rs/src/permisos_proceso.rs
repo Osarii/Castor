@@ -47,7 +47,7 @@ fn es_temporal_preparacion(ruta: &std::path::Path) -> bool {
         && ruta.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("quimera-preparacion-"))
 }
 
-pub(crate) struct Temporal(PathBuf);
+pub(crate) struct Temporal(pub(crate) PathBuf);
 impl Drop for Temporal {
     fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
 }

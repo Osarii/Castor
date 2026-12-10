@@ -1,6 +1,107 @@
 use super::*;
 
     #[test]
+    fn fase_nueva_continua_hasta_el_auditor_sin_resumen_del_supervisor() {
+        verificar_plan_fase("Informe:\n{\"estado\":\"listo\"}\n```json\n{\n\"instrucciones_por_agente\":{\"codex-1\":\"Crea el archivo autorizado.\"}\n}\n```\nFin.", Ok(None));
+    }
+
+    #[test]
+    fn fase_conserva_el_resumen_del_supervisor() {
+        let resumen = "  Crear src/a.js.\nVerificar su contenido.  ";
+        let respuesta = serde_json::json!({
+            "instrucciones_por_agente": {"codex-1": "Crea el archivo autorizado."},
+            "resumen_fase": resumen
+        });
+        verificar_plan_fase(&respuesta.to_string(), Ok(Some(resumen)));
+    }
+
+    #[test]
+    fn fase_rechaza_json_invalido_del_supervisor() {
+        verificar_plan_fase(r#"{"instrucciones_por_agente":{"codex-1":"Crea el archivo autorizado."},"resumen_fase":"#, Err(()));
+    }
+
+    fn verificar_plan_fase(respuesta: &str, esperado: Result<Option<&str>, ()>) {
+        struct Guion {
+            respuesta: String,
+            arranque: String,
+        }
+        impl Aislamiento for Guion {
+            fn nombre(&self) -> &'static str { "prueba-arranque-fase" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let prompt = sol.args.last().map_or("", String::as_str);
+                let stdout = match sol.programa.as_str() {
+                    "fake-claude" if prompt.starts_with("Genera el plan") => {
+                        assert!(prompt.contains(r#"Responde SOLO JSON, sin prosa ni cercas: {"resumen_fase":"#));
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "type": "result", "subtype": "success", "is_error": false,
+                            "num_turns": 3, "result": self.respuesta
+                        })).unwrap()
+                    }
+                    "fake-codex" => {
+                        assert!(prompt.contains("Crea el archivo autorizado."));
+                        fs::create_dir_all(sol.cwd.join("src")).unwrap();
+                        fs::write(sol.cwd.join("src/a.js"), "export const a = 1;\n").unwrap();
+                        String::new()
+                    }
+                    "fake-test" => {
+                        assert!(sol.cwd.join("src/a.js").is_file());
+                        "passed=1 failed=0".into()
+                    }
+                    "fake-claude" => {
+                        assert!(prompt.contains(r#"{"verdict":"PASS|REPAIR|BLOCK","comparacion_fase":"#));
+                        assert!(prompt.contains(&format!("Resumen de arranque (datos): {}", self.arranque)));
+                        assert!(prompt.contains("+export const a = 1;"));
+                        r#"{"verdict":"PASS","comparacion_fase":"Se creó y verificó el archivo.","reviewed_files":["src/a.js"]}"#.into()
+                    }
+                    otro => panic!("Invocación inesperada: {otro}"),
+                };
+                Ok(SalidaAislada { exit_code: 0, stdout, stderr: String::new() })
+            }
+        }
+
+        let (cfg, base, dir) = cfg_con_repo();
+        fs::remove_file(dir.join("src/a.js")).unwrap();
+        fs::remove_dir(dir.join("src")).unwrap();
+        let mut manifiesto = manifiesto_prueba(base.clone());
+        manifiesto.assignments.truncate(1);
+        manifiesto.authorized_files = vec!["src/a.js".into()];
+        manifiesto.datos_proyecto = Some(serde_json::json!({"plan_fase":
+            crate::planificacion_fases::FasePrevista {
+                id: "fase-1".into(), titulo: "Módulo inicial".into(), area: "otro".into(),
+                objetivo: "Crear el módulo inicial".into(), archivos: vec!["src/a.js".into()],
+                criterios: vec!["El módulo exporta a".into()], pruebas: vec!["Comprobar la exportación".into()],
+                comando_pruebas: Some("bun test".into()), ..Default::default()
+            }
+        }));
+        let arranque = esperado.ok().flatten().unwrap_or("Generado por Quimera a partir del plan aprobado.\nObjetivo: Crear el módulo inicial\nAlcance de escritura: src/a.js\nCriterios:\nEl módulo exporta a\nPruebas previstas:\nComprobar la exportación\nComando de pruebas del plan: bun test");
+        let proveedor = ProveedorMisionReal::nuevo(
+            cfg, Arc::new(Guion { respuesta: respuesta.into(), arranque: arranque.into() }),
+            vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)),
+        ).con_plan_fase(&manifiesto)
+            .con_registro_actividad(dir.with_extension("datos"), "mision".into())
+            .con_contexto_auditoria(base, manifiesto.authorized_files.clone());
+        let resultado = ejecutar_mision_s0(&manifiesto, &proveedor);
+        let datos = dir.with_extension("datos");
+        let actividad = crate::actividad_corrida::leer(&datos, "mision", 0).unwrap();
+        let paso = actividad.pasos.iter().find(|p| p.tipo == "arranque_fase");
+        if let Ok(resumen) = esperado {
+            assert_eq!(resultado.status, "VERIFIED", "{resultado:?}");
+            let paso = paso.unwrap();
+            assert_eq!(paso.cuerpo.as_deref(), Some(arranque));
+            assert_eq!(paso.agente.as_deref(), resumen.map(|_| "claude"));
+            assert_eq!(paso.rol.as_deref(), resumen.map(|_| "supervisor"));
+        } else {
+            assert!(paso.is_none());
+            assert_eq!(resultado.reason, "SUPERVISOR_PLAN_FAILED", "{resultado:?}");
+            assert!(resultado.error.unwrap_or_default().starts_with("SUPERVISOR_JSON_INVALID:"));
+            assert_eq!(resultado.provider_invocations, 1);
+            assert!(!dir.join("src").exists());
+        }
+        fs::remove_dir_all(datos).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn fase0_vacia_conserva_prompt_y_resultado_y_no_entrega_aportes_al_auditor() {
         struct Captura;
         impl Aislamiento for Captura {
@@ -64,7 +165,7 @@ use super::*;
         let (cfg, base, dir) = cfg_con_repo();
         let captura = Arc::new(Captura(Mutex::new(Vec::new())));
         let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec![], false, Arc::new(AtomicBool::new(false)))
-            .con_turno(crate::turno_operador::TurnoOperador { permisos: None, notas: vec!["detalle del operador".into()], secretos: vec![] })
+            .con_turno(crate::turno_operador::TurnoOperador { notas: vec!["detalle del operador".into()], ..Default::default() })
             .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()]);
         let manifiesto = manifiesto_prueba(base);
         let _ = proveedor.supervisar(&manifiesto);
@@ -100,7 +201,7 @@ use super::*;
         let captura = Arc::new(CapturaClave { llamadas: Mutex::new(vec![]), valor: valor.into() });
         let proveedor = ProveedorMisionReal::nuevo(cfg, captura.clone(), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
             .con_contexto_auditoria(base, vec!["src/a.js".into()])
-            .con_turno(crate::turno_operador::TurnoOperador { permisos: None, notas: vec![], secretos: prestados });
+            .con_turno(crate::turno_operador::TurnoOperador { secretos: prestados, ..Default::default() });
         let asig = AsignacionMision { id: "tarea".into(), agent: "codex".into(), write_scope: vec!["src/a.js".into()], config: None };
         let salida = proveedor.implementar(&asig, "objetivo", "hazlo", 0).unwrap();
         let pruebas = proveedor.correr_pruebas(&salida.archivos_modificados).unwrap();

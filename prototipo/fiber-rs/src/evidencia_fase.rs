@@ -1,5 +1,5 @@
 //! Evidencia generada sobre la copia de la fase y su candidato aislado.
-use crate::{isolation::{Aislamiento, ModoAislamiento, SolicitudAislada}, planificacion_fases::{FasePrevista, ruta_local}};
+use crate::{isolation::{Aislamiento, ModoAislamiento, SolicitudAislada}, planificacion_fases::{FasePrevista, codificar_ruta_url, ruta_local}};
 use serde_json::{Value, json};
 use std::{
     net::{TcpListener, TcpStream},
@@ -15,6 +15,24 @@ pub fn conectar_capturas(funcion: impl Fn(&Path, &str, &str, Option<&str>, &str)
     let _ = CAPTURADOR.set(Box::new(funcion));
 }
 
+pub struct CapturaAuditoria {
+    pub png: Vec<u8>,
+    pub png_movil: Option<Vec<u8>>,
+    pub rasgos: Value,
+    pub defecto: Option<String>,
+}
+
+type LectorCaptura = dyn Fn(&str, &str) -> Result<CapturaAuditoria, String> + Send + Sync;
+static LECTOR_CAPTURA: OnceLock<Box<LectorCaptura>> = OnceLock::new();
+
+pub fn conectar_lectura_visual(funcion: impl Fn(&str, &str) -> Result<CapturaAuditoria, String> + Send + Sync + 'static) {
+    let _ = LECTOR_CAPTURA.set(Box::new(funcion));
+}
+
+pub(crate) fn lector_captura() -> Option<&'static LectorCaptura> {
+    LECTOR_CAPTURA.get().map(Box::as_ref)
+}
+
 pub fn plan(manifiesto: &crate::mission::ManifiestoMision) -> Option<FasePrevista> {
     serde_json::from_value(manifiesto.datos_proyecto.as_ref()?.get("plan_fase")?.clone()).ok()
 }
@@ -23,14 +41,15 @@ pub fn recoger(
     repo: &Path, fase: &FasePrevista, proyecto: &str, momento: &str,
     aislamiento: &dyn Aislamiento, cancelado: &AtomicBool,
 ) -> Value {
+    let ruta_captura = fase.ruta_captura.as_deref().or_else(|| (fase.area == "frontend").then_some("/"));
     let obtener = || -> Result<Value, String> {
-        if fase.ruta_captura.iter().chain(&fase.endpoints).any(|r| !ruta_local(r)) {
+        if ruta_captura.into_iter().chain(fase.endpoints.iter().map(String::as_str)).any(|r| !ruta_local(r)) {
             return Err("Corrige la ruta de evidencia en el plan. Usa una ruta local como /api/salud.".into());
         }
         let mut evidencia = json!({});
         let tomar = |origen: Option<&str>| -> Result<Value, String> {
             let mut datos = json!({});
-            if let Some(ruta) = &fase.ruta_captura {
+            if let Some(ruta) = ruta_captura {
                 let capturador = CAPTURADOR.get().ok_or("Abre Quimera Escritorio para capturar esta fase.")?;
                 datos["captura"] = match capturador(repo, proyecto, ruta, origen, momento) {
                     Ok(id) => json!(id),
@@ -45,25 +64,48 @@ pub fn recoger(
             }
             Ok(datos)
         };
-        if fase.ruta_captura.is_none() && fase.endpoints.is_empty() {
+        if ruta_captura.is_none() && fase.endpoints.is_empty() {
             if fase.area == "backend" {
                 evidencia["aviso"] = json!("El plan no declara rutas de lectura para esta fase. Agrega los endpoints a verificar.");
             }
             return Ok(evidencia);
         }
-        let paquete = leer_paquete(repo);
+        if momento == "despues" && ruta_captura.is_some() && CAPTURADOR.get().is_some()
+            && crate::arranque_proyecto::requiere_arranque(repo)
+        {
+            return crate::arranque_proyecto::con_copia_fase(repo, |copia| {
+                crate::arranque_proyecto::con_app(copia, cancelado, 90_000, |web, api| {
+                    let mut datos = tomar(Some(web))?;
+                    if let Some(api) = api.filter(|api| *api != web) {
+                        if !fase.endpoints.is_empty() {
+                            datos["endpoints"] = json!(fase.endpoints.iter().map(|ruta| pedir(api, ruta)).collect::<Vec<_>>());
+                        }
+                    }
+                    Ok(datos)
+                })
+            });
+        }
+        let raiz = crate::arranque_proyecto::raiz_js(repo, ruta_captura.is_some()).unwrap_or_else(|| repo.to_owned());
+        let paquete = leer_paquete(&raiz);
         let script = paquete.as_ref().and_then(script_dev);
-        if fase.endpoints.is_empty() && repo.join("index.html").is_file() && script.is_none() {
-            return tomar(None);
+        if fase.endpoints.is_empty() && script.is_none() {
+            if let Some(html) = crate::arranque_proyecto::raiz_estatica(repo) {
+                let capturador = CAPTURADOR.get().ok_or("Abre Quimera Escritorio para capturar esta fase.")?;
+                if let Some(ruta) = ruta_captura {
+                    let prefijo = html.strip_prefix(repo).unwrap_or(Path::new("")).to_string_lossy();
+                    let ruta = if prefijo.is_empty() { ruta.to_owned() } else { format!("/{prefijo}{ruta}") };
+                    return capturador(repo, proyecto, &ruta, None, momento).map(|id| json!({"captura": id}));
+                }
+            }
         }
         let Some(script) = script else {
             return Err("No hay vista previa para esta versión. Agrega index.html o un script dev en package.json que escuche en HOST y PORT.".into());
         };
-        let modulos = crate::scope_audit::ruta_segura(repo, "node_modules").ok();
+        let modulos = crate::scope_audit::ruta_segura(&raiz, "node_modules").ok();
         if paquete.as_ref().is_some_and(usa_dependencias) && !modulos.as_ref().is_some_and(|ruta| ruta.is_dir()) {
             return Err("Faltan las dependencias del proyecto en esta copia. La evidencia de la vista previa se omitió.".into());
         }
-        con_servidor(repo, script, aislamiento, cancelado, |url| tomar(Some(url)))
+        con_servidor(&raiz, script, aislamiento, cancelado, 45_000, |url| tomar(Some(url)))
     };
     match obtener() {
         Ok(datos) => datos,
@@ -71,7 +113,7 @@ pub fn recoger(
     }
 }
 
-fn leer_paquete(repo: &Path) -> Option<Value> {
+pub(crate) fn leer_paquete(repo: &Path) -> Option<Value> {
     crate::scope_audit::ruta_segura(repo, "package.json").ok()
         .and_then(|p| std::fs::metadata(&p).ok().filter(|m| m.len() <= 128 * 1024).map(|_| p))
         .and_then(|p| std::fs::read(p).ok())
@@ -87,8 +129,9 @@ pub(crate) fn usa_dependencias(paquete: &Value) -> bool {
         .any(|campo| paquete[*campo].as_object().is_some_and(|deps| !deps.is_empty()))
 }
 
-fn con_servidor<T>(
-    repo: &Path, script: &str, aislamiento: &dyn Aislamiento, cancelado: &AtomicBool, usar: impl FnOnce(&str) -> Result<T, String>,
+pub(crate) fn con_servidor<T>(
+    repo: &Path, script: &str, aislamiento: &dyn Aislamiento, cancelado: &AtomicBool, tiempo_ms: u64,
+    usar: impl FnOnce(&str) -> Result<T, String>,
 ) -> Result<T, String> {
     if aislamiento.nombre() != "macos-sandbox-exec" {
         return Err("La vista previa automática requiere el aislamiento de puertos de macOS.".into());
@@ -108,7 +151,7 @@ fn con_servidor<T>(
         denegadas: vec![], permitir_red: false, modo: ModoAislamiento::VistaLocal(direccion.port()),
         permitir_llavero_agy: false,
         env: vec![("HOST".into(), "127.0.0.1".into()), ("PORT".into(), direccion.port().to_string())],
-        timeout_ms: Some(45000), silence_timeout_ms: None,
+        timeout_ms: Some(tiempo_ms), silence_timeout_ms: None,
     };
     let detener = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -147,10 +190,11 @@ fn caches_vite(repo: &Path) -> Vec<std::path::PathBuf> {
     }).collect()
 }
 
-fn pedir(origen: &str, ruta: &str) -> Value {
+pub fn pedir(origen: &str, ruta: &str) -> Value {
+    let url = format!("{origen}{}", codificar_ruta_url(ruta));
     let salida = std::process::Command::new("/usr/bin/curl")
         .args(["-q", "--noproxy", "*", "--globoff", "--max-time", "2", "--max-filesize", "8192",
-            "--silent", "--show-error", "--write-out", "\n%{http_code}", &format!("{origen}{ruta}")])
+            "--silent", "--show-error", "--write-out", "\n%{http_code}", &url])
         .output();
     let mut evidencia = json!({"metodo":"GET", "ruta":ruta});
     match salida {
@@ -161,7 +205,8 @@ fn pedir(origen: &str, ruta: &str) -> Value {
                 evidencia["respuesta"] = json!(crate::secretos::redactar(cuerpo));
             }
         }
-        _ => evidencia["aviso"] = json!("No se obtuvo una respuesta de hasta 8 KiB. Revisa el endpoint y el servidor local."),
+        Ok(salida) => evidencia["aviso"] = json!(crate::runner::diagnostic_text(&String::from_utf8_lossy(&salida.stderr), 500)),
+        Err(error) => evidencia["aviso"] = json!(format!("No se pudo consultar el endpoint: {error}")),
     }
     evidencia
 }

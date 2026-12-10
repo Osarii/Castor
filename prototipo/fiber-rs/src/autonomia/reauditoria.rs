@@ -1,11 +1,20 @@
 use super::*;
 use crate::evidence::SnapshotAuditoria;
 use crate::mission_orchestration::{ProveedorMision, ResultadoPruebasAisladas};
-use std::sync::atomic::Ordering;
+use crate::proveedor_real::ProveedorMisionReal;
+use std::{collections::HashMap, sync::{Arc, atomic::{AtomicBool, Ordering}}};
 
 static MISIONES: std::sync::OnceLock<MisionesActivas> = std::sync::OnceLock::new();
 
 pub(super) fn comando(data: &Path, datos: &Value) -> Result<Value, String> {
+    comando_con_proveedor(data, datos, crate::agents::proveedor_de_reauditoria)
+}
+
+fn comando_con_proveedor(
+    data: &Path,
+    datos: &Value,
+    crear_proveedor: impl FnOnce(&ManifiestoMision, &HashMap<String, String>, Arc<AtomicBool>) -> Result<ProveedorMisionReal, String>,
+) -> Result<Value, String> {
     if datos["confirmado"] != true { return Err("Volver a auditar requiere confirmación del operador".into()); }
     let id = datos["id"].as_str().ok_or("Falta el objetivo")?;
     let tid = datos["tarea"].as_str().ok_or("Falta la tarea")?;
@@ -48,8 +57,9 @@ pub(super) fn comando(data: &Path, datos: &Value) -> Result<Value, String> {
     let cuentas = crate::fase_concurrencia::cuenta_para_tarea(&objetivo, i);
     crate::despacho_real::aplicar_cuentas(&mut entorno, cuentas.each_ref().map(|c| c.as_deref()));
     let _memoria = crate::cerebro::ambito(Some(data));
-    let proveedor = crate::agents::proveedor_de_reauditoria(&m, &entorno, reserva.cancelar.clone())?
+    let mut proveedor = crear_proveedor(&m, &entorno, reserva.cancelar.clone())?
         .con_turno(crate::turno_operador::TurnoOperador { permisos: objetivo.politica.permisos, ..Default::default() });
+    hidratar_contexto_fase(&mut proveedor, &ev)?;
     *proveedor.snapshot.lock().map_err(|e| e.to_string())? = Some(snapshot.clone());
     proveedor.lotes_verificados.store(ev.extra["audit_completed_lots"].as_u64().unwrap_or(0) as usize, Ordering::Relaxed);
     proveedor.lectura_intentada.store(ev.extra["audit_read_attempted"] == true, Ordering::Relaxed);
@@ -67,6 +77,10 @@ pub(super) fn comando(data: &Path, datos: &Value) -> Result<Value, String> {
     ev.extra["audit_completed_lots"] = json!(proveedor.lotes_verificados.load(Ordering::Relaxed));
     ev.extra["audit_read_attempted"] = json!(proveedor.lectura_intentada.load(Ordering::Relaxed));
     ev.extra["audit_reviewed_files"] = json!(proveedor.archivos_revisados.lock().map_err(|e| e.to_string())?.clone());
+    let comparacion = proveedor.comparacion_fase.lock().map_err(|e| e.to_string())?.clone();
+    if !comparacion.is_empty() {
+        ev.extra["comparacion_fase"] = json!(comparacion);
+    }
     if let Some(dictamen) = proveedor.ultimo_dictamen() {
         for clave in ["audit_findings", "audit_raw_verdict", "audit_response_excerpt"] {
             ev.extra[clave] = dictamen[clave].clone();
@@ -98,18 +112,44 @@ pub(super) fn comando(data: &Path, datos: &Value) -> Result<Value, String> {
             }
         }
         guardar_resultado(data, &ev)?;
-        super::intento::aplicar_resultado(obj, i, &ev, &m, run, &identidad, resultado_fase.as_ref(), false)?;
-        obj.invocaciones_reservadas += u64::from(usadas);
+        if !obj.tareas[i].uso_intentos.iter().any(|uso| uso.mision == run) {
+            obj.tareas[i].uso_intentos.push(UsoIntento {
+                mision: run.into(), agente: m.agente_auditor().into(), reservadas: 0,
+                reservadas_por_proveedor: Default::default(), uso_observado: None,
+            });
+        }
+        super::intento::aplicar_resultado(obj, i, &ev, &m, run, &identidad, resultado_fase.as_ref(), false, data)?;
         Ok(())
     })?;
+    let actualizado = store.obtener(id)?;
+    let conserva_checkpoint = actualizado.tareas.iter().any(|t| t.entrada.id == tid && t.checkpoint.is_some());
     if let Some(fase) = &fase {
         match status {
             "VERIFIED" => fase.quitar_worktree(),
-            "FAILED" => fase.eliminar_todo(data),
+            "FAILED" if !conserva_checkpoint => fase.eliminar_todo(data),
             _ => {}
         }
     }
-    serde_json::to_value(store.obtener(id)?).map_err(|e| e.to_string())
+    serde_json::to_value(actualizado).map_err(|e| e.to_string())
+}
+
+fn hidratar_contexto_fase(
+    proveedor: &mut crate::proveedor_real::ProveedorMisionReal,
+    ev: &crate::evidence::EvidenciaCorrida,
+) -> Result<(), String> {
+    if proveedor.plan_fase.is_none() && !ev.extra["plan_fase"].is_null() {
+        proveedor.plan_fase = serde_json::from_value(ev.extra["plan_fase"].clone()).ok();
+    }
+    if let Some(arranque) = ev.extra["arranque_fase"].as_str().filter(|s| !s.trim().is_empty()) {
+        *proveedor.arranque_fase.lock().map_err(|e| e.to_string())? = arranque.to_string();
+    }
+    if !ev.extra["evidencia_fase"].is_null() {
+        *proveedor.evidencia_fase.lock().map_err(|e| e.to_string())? = ev.extra["evidencia_fase"].clone();
+    }
+    if let Some(comparacion) = ev.extra["comparacion_fase"].as_str().filter(|s| !s.trim().is_empty()) {
+        *proveedor.comparacion_fase.lock().map_err(|e| e.to_string())? = comparacion.to_string();
+    }
+    Ok(())
 }
 
 fn indice_reauditable(obj: &Objetivo, tid: &str, run: &str) -> Result<usize, String> {
@@ -181,5 +221,195 @@ mod tests {
         let pruebas = ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: String::new() };
         let ((estado, motivo, error), invocaciones) = solo_auditoria(&SoloAuditor, &["src/app.ts".into()], &pruebas, 2);
         assert_eq!((estado, motivo, error, invocaciones), ("VERIFIED", "AUDITOR_PASS", None, 1));
+    }
+
+    #[test]
+    fn reauditada_con_block_conserva_la_fase_solo_si_tiene_checkpoint() {
+        use crate::agents::ConfigAgentes;
+        use crate::fases_git::FaseWorktree;
+        use crate::isolation::{Aislamiento, SalidaAislada, SolicitudAislada};
+        use crate::proveedor_real::ProveedorMisionReal;
+        use std::{fs, sync::Arc};
+
+        struct AuditorBlock;
+        impl Aislamiento for AuditorBlock {
+            fn nombre(&self) -> &'static str { "prueba-reauditoria" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                assert_eq!(sol.programa, "codex");
+                Ok(SalidaAislada {
+                    exit_code: 0,
+                    stdout: json!({"verdict":"BLOCK", "reviewed_files":["candidato.txt"],
+                        "findings":[{"file":"candidato.txt","message":"Falta el dato requerido","severity":"high"}]}).to_string(),
+                    stderr: String::new(),
+                })
+            }
+        }
+
+        for conservar in [true, false] {
+            let data = std::env::temp_dir().join(format!("reauditoria-{}", Uuid::new_v4()));
+            let repo = data.join("repo");
+            let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+            let run = Uuid::new_v4().to_string();
+            let fase = FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
+            fs::write(fase.ruta().join("candidato.txt"), "candidato\n").unwrap();
+            let manifiesto = json!({
+                "schema":"orchestor.mission/v1", "project":{"id":"p", "repo":repo,"base_commit":base},
+                "objective":"Crear candidato", "supervisor":"claude", "auditor":"codex",
+                "assignments":[{"id":"a","agent":"claude","write_scope":["candidato.txt"]}],
+                "authorized_files":["candidato.txt"]
+            });
+            let mut m: ManifiestoMision = serde_json::from_value(manifiesto.clone()).unwrap();
+            m.project.repo.clone_from(&fase.ruta);
+            let (snapshot, _) = SnapshotAuditoria::capturar(fase.ruta(), &base, &m.authorized_files).unwrap();
+            let mut ev = super::super::intento::evidencia_fallida(&run, &m, "Auditoría incompleta".into());
+            ev.status = "AUDIT_INCOMPLETE".into();
+            ev.extra = json!({"audit_snapshot":snapshot, "test_output":"pruebas completadas"});
+            ev.receipts.push(serde_json::from_value(json!({
+                "agent":"codex","role":"auditor","executable":"codex","exit_code":1,"termination":"CLEAN"
+            })).unwrap());
+            guardar_resultado(&data, &ev).unwrap();
+            let entrada: NuevoObjetivo = serde_json::from_value(json!({
+                "solicitud_id":Uuid::new_v4().to_string(), "titulo":"Prueba de reauditoría",
+                "tareas":[{"id":"fase","criterio":"Crear candidato","variantes":[{"agente":"claude","manifiesto":manifiesto}]}]
+            })).unwrap();
+            let mut objetivo = entrada.construir();
+            let tarea = &mut objetivo.tareas[0];
+            tarea.estado = EstadoTarea::AuditoriaIncompleta;
+            tarea.mision = Some(run.clone());
+            if conservar {
+                let (meta, _) = crate::fase_silencio::metadato_mision(&m).unwrap().unwrap();
+                let plan = PlanSupervisor { instrucciones_por_agente: Default::default() };
+                crate::fase_silencio::guardar(&meta, &fase, &m, 0, &plan).unwrap();
+                tarea.checkpoint = crate::fase_silencio::checkpoint(&data, &fase).unwrap();
+            }
+            JsonObjetivosStore::abrir(&data).unwrap().crear(&objetivo).unwrap();
+            let resultado = comando_con_proveedor(&data, &json!({"id":objetivo.id,"tarea":"fase","confirmado":true}),
+                |m, _, cancelado| {
+                    let cfg = ConfigAgentes {
+                        claude_bin: "claude".into(), codex_bin: "codex".into(), agy_bin: "agy".into(),
+                        home_dir: data.clone(), codex_home: data.join("codex"), claude_config_dir: data.join("claude"),
+                        agy_home: data.join("agy"), worktree: m.project.repo.clone().into(), permitir_llavero_agy: false,
+                    };
+                    Ok(ProveedorMisionReal::nuevo(cfg, Arc::new(AuditorBlock), vec![], false, cancelado)
+                        .con_contexto_auditoria(base.clone(), m.authorized_files.clone())
+                        .con_objetivo_auditoria(&m.objective).con_auditor("codex"))
+                }).unwrap();
+            let guardado = &resultado["tareas"][0];
+            assert_eq!(guardado.get("checkpoint").is_some(), conservar);
+            assert_eq!(fase.ruta().join("candidato.txt").is_file(), conservar);
+            let rama = crate::safe_git::git_seguro(&repo, &["branch", "--list", &fase.rama]).unwrap();
+            assert_eq!(!rama.is_empty(), conservar);
+            let guardada = crate::objetivo_resultado::leer_resultado(&data, &run, &m).unwrap().unwrap();
+            assert_eq!(guardada.audit_verdict.as_deref(), Some("BLOCK"));
+            if conservar { fase.eliminar_todo(&data); }
+            fs::remove_dir_all(data).unwrap();
+        }
+    }
+
+    #[test]
+    fn reauditoria_con_pass_sin_comparacion_fase_es_incompleta() {
+        use crate::agents::ConfigAgentes;
+        use crate::evidence::EvidenciaCorrida;
+        use crate::isolation::{Aislamiento, SalidaAislada, SolicitudAislada};
+        use crate::planificacion_fases::FasePrevista;
+        use crate::proveedor_real::ProveedorMisionReal;
+        use std::sync::{Arc, Mutex, atomic::AtomicBool};
+
+        struct AuditorPassSinComparacion {
+            prompts: Arc<Mutex<Vec<String>>>,
+        }
+        impl Aislamiento for AuditorPassSinComparacion {
+            fn nombre(&self) -> &'static str { "reauditoria-falsa" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                if let Some(p) = sol.args.last() {
+                    self.prompts.lock().unwrap().push(p.clone());
+                }
+                Ok(SalidaAislada {
+                    exit_code: 0,
+                    stdout: r#"{"type":"result","is_error":false,"result":"{\"verdict\":\"PASS\",\"reviewed_files\":[\"src/app.ts\"],\"findings\":[]}"}"#.into(),
+                    stderr: String::new(),
+                })
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("fiber-reaudit-fase-{}", uuid::Uuid::new_v4()));
+        crate::safe_git::inicializar_repo_desechable(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/app.ts"), "export const v = 1;\n").unwrap();
+        crate::safe_git::git_seguro(&dir, &["add", "src/app.ts"]).unwrap();
+        crate::safe_git::git_seguro(&dir, &["commit", "-m", "base"]).unwrap();
+        let base = crate::safe_git::head_sha(&dir).unwrap();
+        std::fs::write(dir.join("src/app.ts"), "export const v = 2;\n").unwrap();
+
+        let cfg = ConfigAgentes {
+            claude_bin: "claude".into(),
+            codex_bin: "codex".into(),
+            agy_bin: "agy".into(),
+            home_dir: dir.clone(),
+            codex_home: dir.join(".codex"),
+            claude_config_dir: dir.join(".claude"),
+            agy_home: dir.clone(),
+            worktree: dir.clone(),
+            permitir_llavero_agy: false,
+        };
+        let prompts = Arc::new(Mutex::new(Vec::new()));
+        let mut proveedor = ProveedorMisionReal::nuevo(
+            cfg,
+            Arc::new(AuditorPassSinComparacion { prompts: prompts.clone() }),
+            vec![],
+            false,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .con_contexto_auditoria(base, vec!["src/app.ts".into()])
+        .con_objetivo_auditoria("Actualizar app.ts")
+        .con_auditor("claude");
+
+        let fase = FasePrevista {
+            id: "1".into(),
+            titulo: "Fase 1".into(),
+            area: "backend".into(),
+            detalle: "detalle".into(),
+            archivos: vec!["src/app.ts".into()],
+            objetivo: "Actualizar valor".into(),
+            pasos: vec!["Cambiar v a 2".into()],
+            criterios: vec!["v == 2".into()],
+            pruebas: vec!["bun test".into()],
+            comando_pruebas: Some("bun test".into()),
+            ..FasePrevista::default()
+        };
+        let ev = EvidenciaCorrida {
+            run_id: "r1".into(),
+            project_id: "p1".into(),
+            mode: "mission".into(),
+            status: "AUDIT_INCOMPLETE".into(),
+            objective: "Actualizar app.ts".into(),
+            changed_files: vec!["src/app.ts".into()],
+            provider_invocations: 1,
+            receipts: vec![],
+            audit_verdict: None,
+            reason: Some("AUDIT_INCOMPLETE".into()),
+            error: None,
+            file_diffs: vec![],
+            before_capture_id: None,
+            after_capture_id: None,
+            extra: json!({
+                "plan_fase": fase,
+                "arranque_fase": "Resumen de arranque original de prueba",
+                "evidencia_fase": {"despues": {"endpoints": [{"ruta": "/api/salud", "codigo": 200}]}},
+            }),
+        };
+        hidratar_contexto_fase(&mut proveedor, &ev).unwrap();
+        let pruebas = ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "1 passed; 0 failed;".into() };
+        let ((estado, motivo, error), _) = solo_auditoria(&proveedor, &["src/app.ts".into()], &pruebas, 2);
+        assert_eq!(estado, "AUDIT_INCOMPLETE");
+        assert_eq!(motivo, "AUDIT_INCOMPLETE");
+        assert!(error.unwrap_or_default().contains("comparar el resumen de arranque"));
+
+        let prompt = prompts.lock().unwrap().join("\n");
+        assert!(prompt.contains("Resumen de arranque original de prueba"), "{prompt}");
+        assert!(prompt.contains("/api/salud"), "{prompt}");
+        assert!(prompt.contains("comparacion_fase"), "{prompt}");
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

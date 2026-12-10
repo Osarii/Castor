@@ -4,7 +4,7 @@
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
 
   // Siempre sobre HEAD: es el commit base que el motor exige al lanzar la misión.
-  let { repo }: { repo: string } = $props();
+  let { repo, dependenciasLegadas = true }: { repo: string; dependenciasLegadas?: boolean } = $props();
   const enTauri = esEntornoTauri();
   let estado = $state<EstadoPreparacion | null>(null);
   let dependencias = $state(false);
@@ -17,7 +17,7 @@
     if (!ruta || !enTauri) return;
     try {
       const res = await preparacionProyecto.estado(ruta);
-      const sugerencia = res.presente ? null : await preparacionProyecto.dependencias(ruta);
+      const sugerencia = res.presente || !dependenciasLegadas ? null : await preparacionProyecto.dependencias(ruta);
       if (revision === actual) {
         estado = sugerencia ?? res;
         dependencias = !!sugerencia;

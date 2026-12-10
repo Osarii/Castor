@@ -70,7 +70,7 @@ pub fn crear_por_fases(
             .iter()
             .map(|d| format!("fase-{}", numeros[*d]))
             .collect();
-        tarea.revision_manual = true;
+        tarea.revision_manual = false;
         tarea.archivos_aceptacion.clear();
         tarea.prueba_aceptacion = None;
         if fase.agente.is_some() { tarea.variantes.truncate(1); }
@@ -78,6 +78,9 @@ pub fn crear_por_fases(
             let mut manifiesto: ManifiestoMision =
                 serde_json::from_value(variante.manifiesto.clone()).map_err(|e| e.to_string())?;
             manifiesto.objective = crate::objetivo_texto::componer(&plantilla.titulo, &tarea.criterio);
+            let datos = manifiesto.datos_proyecto.get_or_insert_with(|| serde_json::json!({}));
+            datos.as_object_mut().ok_or("Los datos del proyecto deben ser un objeto para guardar el plan.")?
+                .insert("base_inicial_cierre".into(), serde_json::json!(manifiesto.project.base_commit));
             let alcance = if !fase.objetivo.is_empty() {
                 if let Some(comando) = &fase.comando_pruebas {
                     crate::trusted_runner::validar_pruebas_planificador(comando)?;
@@ -211,7 +214,7 @@ mod tests {
         assert!(m["objective"].as_str().unwrap().contains("Crear web"));
         assert_eq!(m["authorized_files"], json!(["**"]));
         assert_eq!(m["assignments"][0]["write_scope"], json!(["**"]));
-        assert!(plan.tareas[0].revision_manual);
+        assert!(!plan.tareas[0].revision_manual);
     }
 
     #[test]
@@ -240,7 +243,7 @@ mod tests {
         );
         assert_eq!(objetivo.tareas[2].depende_de, ["fase-2"]);
         for (tarea, fase) in objetivo.tareas.iter().zip(fases) {
-            assert!(tarea.revision_manual);
+            assert!(!tarea.revision_manual);
             assert_eq!(tarea.variantes[0].manifiesto["objective"], crate::objetivo_texto::componer(&objetivo.titulo, &tarea.criterio));
             assert_eq!(
                 tarea.variantes[0].manifiesto["authorized_files"],

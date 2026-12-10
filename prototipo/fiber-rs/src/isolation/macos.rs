@@ -38,6 +38,12 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         if let super::ModoAislamiento::VistaLocal(puerto) = solicitud.modo {
             lineas.push(format!("(allow network-bind network-inbound (local ip \"127.0.0.1:{puerto}\"))"));
         }
+        if let super::ModoAislamiento::RecorridoLocal(puertos) = solicitud.modo {
+            for puerto in puertos.into_iter().filter(|&p| p != 0) {
+                lineas.push(format!(r#"(allow network-bind network-inbound (local ip "127.0.0.1:{puerto}"))"#));
+                lineas.push(format!(r#"(allow network-outbound (remote ip "127.0.0.1:{puerto}"))"#));
+            }
+        }
         // Sockets Unix dentro del TMPDIR del proceso (IPC local, p. ej. la instancia única de Chromium): no son red.
         let tmp = tmp_solicitud(solicitud);
         let t = escapar_sb(&tmp.to_string_lossy());
@@ -49,7 +55,14 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push("(deny process-exec (literal \"/usr/bin/security\"))".to_string());
     }
 
-    lineas.push(super::privado::perfil(solicitud));
+    let comun = super::git_worktree::directorio_comun(&solicitud.cwd);
+    lineas.push(super::privado::perfil(solicitud, comun.as_deref()));
+    if let Some(comun) = comun {
+        let comun = escapar_sb(&comun.to_string_lossy());
+        lineas.push(format!("(deny file-write* (subpath \"{comun}\"))"));
+        let enlace = solicitud.cwd.canonicalize().unwrap_or_else(|_| solicitud.cwd.clone()).join(".git");
+        lineas.push(format!("(deny file-write* (literal \"{}\"))", escapar_sb(&enlace.to_string_lossy())));
+    }
     for ruta in &solicitud.denegadas {
         lineas.push(format!("(deny file-read* file-write* (subpath \"{}\"))", escapar_sb(&ruta.to_string_lossy())));
     }
@@ -58,6 +71,34 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
 
 fn tmp_solicitud(solicitud: &SolicitudAislada) -> std::path::PathBuf {
     solicitud.env.iter().find(|(k, _)| k == "TMPDIR").map(|(_, v)| v.into()).unwrap_or_else(std::env::temp_dir)
+}
+
+fn preparar_entorno_git(sol: &mut SolicitudAislada) -> Result<crate::permisos_proceso::Temporal, String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let tmp = std::env::temp_dir().canonicalize().map_err(|e| format!("Temporal de Git inválido: {e}"))?
+        .join(format!("quimera-git-{}", uuid::Uuid::new_v4()));
+    std::fs::DirBuilder::new().mode(0o700).create(&tmp).map_err(|e| format!("No se pudo crear el temporal de Git: {e}"))?;
+    let temporal = crate::permisos_proceso::Temporal(tmp.clone());
+    let config = tmp.join("git-config-vacio");
+    std::fs::File::create(&config).map_err(|e| format!("No se pudo crear la configuración vacía de Git: {e}"))?;
+    sol.escritura_rw.push(tmp.clone());
+    sol.env.retain(|(k, _)| !k.starts_with("GIT_") && k != "TMPDIR");
+    sol.env.extend([
+        ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
+        ("GIT_CONFIG_GLOBAL".into(), config.to_string_lossy().into_owned()),
+        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+        // git status puede leer el índice sin intentar actualizarlo.
+        ("GIT_OPTIONAL_LOCKS".into(), "0".into()),
+        ("GIT_TERMINAL_PROMPT".into(), "0".into()),
+        ("GIT_CONFIG_COUNT".into(), "3".into()),
+        ("GIT_CONFIG_KEY_0".into(), "credential.helper".into()),
+        ("GIT_CONFIG_VALUE_0".into(), String::new()),
+        ("GIT_CONFIG_KEY_1".into(), "core.fsmonitor".into()),
+        ("GIT_CONFIG_VALUE_1".into(), "false".into()),
+        ("GIT_CONFIG_KEY_2".into(), "core.hooksPath".into()),
+        ("GIT_CONFIG_VALUE_2".into(), "/dev/null".into()),
+    ]);
+    Ok(temporal)
 }
 
 const OUTPUT_LIMIT: usize = 8_000_000;
@@ -165,6 +206,11 @@ impl Aislamiento for AislamientoMacOs {
 impl AislamientoMacOs {
     fn ejecutar_cancelable_interno(&self, solicitud: &SolicitudAislada, cancelado: &AtomicBool, callback: Option<OutputCallback>) -> Result<SalidaAislada, String> {
         if cancelado.load(Ordering::SeqCst) { return Err("CANCELLED".into()); }
+        let mut protegida = solicitud.clone();
+        let _temporal = if super::git_worktree::directorio_comun(&protegida.cwd).is_some() {
+            Some(preparar_entorno_git(&mut protegida)?)
+        } else { None };
+        let solicitud = &protegida;
         let token = validar_sesion(solicitud)?.map(Arc::<str>::from);
         // También cubre el proceso padre del sandbox nativo; nunca se degrada sin Seatbelt.
         // shortcut: Codex puede rechazar Seatbelt anidado; habilitar compatibilidad solo con protección equivalente.

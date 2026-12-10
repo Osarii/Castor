@@ -89,8 +89,7 @@ fn estado_agente_con_bin(
         }
         _ if proveedor == Proveedor::Agy => (
             false,
-            "Gravity no permite comprobar la sesión desde Quimera. Puedes usar tu sesión habitual."
-                .into(),
+            "Pulsa «Comprobar» para consultar la sesión de Antigravity.".into(),
         ),
         _ => (false, format!("No se pudo comprobar la sesión de {nombre}")),
     };
@@ -207,6 +206,15 @@ pub async fn cuentas_agente_estado(
 ) -> Result<EstadoCuenta, String> {
     let proveedor = proveedor.parse::<Proveedor>()?;
     let ruta = almacen_agente(&app, proveedor)?.ruta(&id)?;
+    if proveedor == Proveedor::Agy {
+        let data = crate::rutas_datos::directorio_datos(&app)?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            let mut env = fiber_rs::despacho_real::entorno_base(&data, false);
+            fiber_rs::despacho_real::aplicar_cuentas(&mut env, [None, None, Some(&id)]);
+            let (estado_sesion, detalle) = fiber_rs::agents::agy::comprobar_sesion(&env);
+            EstadoCuenta { sesion_iniciada: estado_sesion == proveedores::SESION_ACTIVA, estado_sesion, detalle }
+        }).await.map_err(|_| "Fallo interno al comprobar la cuenta de Antigravity".into());
+    }
     tauri::async_runtime::spawn_blocking(move || Ok(estado_agente(proveedor, &ruta, id == PREDETERMINADA)))
         .await
         .map_err(|_| "Fallo interno al comprobar la cuenta")?

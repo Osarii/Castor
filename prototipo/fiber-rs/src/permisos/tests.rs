@@ -15,17 +15,17 @@ fn entrada() -> NuevoObjetivo {
 
 #[test]
 fn politica_por_modo_y_tope_total() {
-    for (modo, reparaciones, llamadas, manual, alcance) in [
-        (ModoPermisos::Completo, 10, 96, true, "src/main.ts"),
-        (ModoPermisos::Medio, 3, 32, true, "src/main.ts"),
-        (ModoPermisos::Estricto, 0, 3, true, "src/main.ts"),
+    for (modo, reparaciones, llamadas, alcance) in [
+        (ModoPermisos::Completo, 10, 96, "src/main.ts"),
+        (ModoPermisos::Medio, 3, 32, "src/main.ts"),
+        (ModoPermisos::Estricto, 0, 3, "src/main.ts"),
     ] {
         let mut e = entrada();
         e.politica.permisos = Some(modo);
         aplicar(&mut e, true).unwrap();
         e.validar().unwrap();
         assert_eq!(e.politica.max_invocaciones, Some(600));
-        assert_eq!(e.tareas[0].revision_manual, manual);
+        assert!(!e.tareas[0].revision_manual);
         assert_eq!(e.politica.modo, Modo::Supervisado);
         let m = &e.tareas[0].variantes[0].manifiesto;
         assert_eq!(m["budget"]["max_repairs"], reparaciones);
@@ -36,7 +36,7 @@ fn politica_por_modo_y_tope_total() {
 }
 
 #[test]
-fn modos_autonomos_respetan_revision_y_medio_aprueba_todas_las_raices() {
+fn modos_autonomos_despachan_las_raices_y_conservan_su_alcance() {
     for modo in [ModoPermisos::Completo, ModoPermisos::Medio] {
         let mut e = entrada();
         e.politica.modo = Modo::AutonomoControlado;
@@ -54,16 +54,13 @@ fn modos_autonomos_respetan_revision_y_medio_aprueba_todas_las_raices() {
         aplicar(&mut e, true).unwrap();
         e.validar().unwrap();
         assert_eq!(e.politica.modo, Modo::AutonomoControlado);
-        for t in &e.tareas[..2] { assert_eq!(t.revision_manual, modo == ModoPermisos::Medio); }
-        assert!(!e.tareas[2].revision_manual);
-        assert!(e.tareas[3].revision_manual);
+        assert!(e.tareas.iter().all(|t| !t.revision_manual));
         assert_eq!(e.tareas[0].variantes[0].manifiesto["authorized_files"], json!(["**"]));
         assert_eq!(e.tareas[3].variantes[0].manifiesto["authorized_files"], json!(["src/main.ts"]));
         let mut obj = e.construir();
         obj.pausado = false;
-        assert_eq!(obj.lista(0), modo == ModoPermisos::Completo);
-        obj.tareas[0].intento_aprobado = true;
-        assert!(obj.lista(0));
+        assert!(obj.lista(0) && obj.lista(1));
+        assert!(!obj.lista(2) && !obj.lista(3));
     }
 }
 
@@ -132,7 +129,7 @@ fn cambio_explicito_atomico_conserva_limites_y_revoca_aprobacion() {
     assert!(cambiar(&mut o, ModoPermisos::Estricto, true, &["../fuera".into()]).is_err());
     assert_eq!(o, antes);
     cambiar(&mut o, ModoPermisos::Estricto, true, &["index.html".into()]).unwrap();
-    assert!(o.tareas[0].entrada.revision_manual);
+    assert!(!o.tareas[0].entrada.revision_manual);
     for ruta in [".git/config", ".env", "llave.pem", "/tmp/fuera"] {
         assert!(cambiar(&mut o, ModoPermisos::Estricto, true, &[ruta.into()]).is_err(), "{ruta}");
     }
@@ -172,8 +169,8 @@ fn comando_crea_previsualiza_y_reanuda_todos_los_modos() {
         let o = JsonObjetivosStore::abrir(&data).unwrap().obtener(&id).unwrap();
         assert!(!o.pausado);
         assert_eq!(o.politica.modo, Modo::Supervisado);
-        assert!(o.tareas[0].entrada.revision_manual);
-        assert!(!o.lista(0), "Continuar no sustituye la aprobación por fase del Coordinador");
+        assert!(!o.tareas[0].entrada.revision_manual);
+        assert!(o.lista(0), "La aceptación del plan basta para despachar la fase");
         assert_eq!(o.tareas[0].entrada.variantes[0].manifiesto["authorized_files"], json!(["src/main.ts"]));
         std::fs::remove_dir_all(data).unwrap();
     }

@@ -269,6 +269,203 @@ pub fn preparar_argv_pruebas(argv: &[String], raiz: &Path) -> Result<Vec<String>
     Ok(resultado)
 }
 
+fn es_ruta_pytest_valida(arg: &str) -> bool {
+    let (ruta, selector) = match arg.split_once("::") {
+        Some((r, s)) => (r, Some(s)),
+        None => (arg, None),
+    };
+    if !es_ruta_o_glob_relativo_valido(ruta) {
+        return false;
+    }
+    selector.is_none_or(|s| {
+        !s.is_empty()
+            && s.split("::")
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')))
+    })
+}
+
+fn es_ruta_go_test_valida(arg: &str) -> bool {
+    if arg == "." || arg == "./..." {
+        return true;
+    }
+    let limpia = arg.strip_suffix("/...").unwrap_or(arg);
+    es_ruta_o_glob_relativo_valido(limpia)
+}
+
+fn validar_python_pytest(resto: &[&str]) -> Result<(), String> {
+    const FLAGS: &[&str] = &[
+        "-q", "--quiet", "-v", "--verbose", "-x", "--exitfirst",
+        "--tb=short", "--tb=line", "--tb=no", "--tb=auto",
+        "--disable-warnings", "--no-header", "--color=no",
+    ];
+    let mut i = 0;
+    while i < resto.len() {
+        let arg = resto[i];
+        if matches!(arg, "-k" | "-m") {
+            i += 1;
+            let Some(val) = resto.get(i) else {
+                return Err(format!("Falta el valor de {arg} en pytest"));
+            };
+            if val.starts_with('-') || val.is_empty() {
+                return Err(format!("Valor inválido para {arg} en pytest"));
+            }
+        } else if let Some(n) = arg.strip_prefix("--maxfail=") {
+            if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("El valor de --maxfail en pytest debe ser numérico".into());
+            }
+        } else if arg.starts_with('-') {
+            if !FLAGS.contains(&arg) {
+                return Err("El comando incluye una opción de pytest no autorizada".into());
+            }
+        } else if !es_ruta_pytest_valida(arg) {
+            return Err("pytest solo admite rutas relativas dentro del proyecto".into());
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+fn validar_python_unittest(resto: &[&str]) -> Result<(), String> {
+    const FLAGS_SIMPLES: &[&str] = &["-v", "--verbose", "-f", "--failfast", "-b", "--buffer"];
+    let (discover, args) = match resto {
+        ["discover", cola @ ..] => (true, cola),
+        _ => (false, resto),
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i];
+        if discover && matches!(arg, "-s" | "-t" | "-p") {
+            i += 1;
+            let Some(val) = args.get(i) else {
+                return Err(format!("Falta el valor de {arg} en unittest"));
+            };
+            let valido = if arg == "-t" && *val == "." {
+                true
+            } else {
+                es_ruta_o_glob_relativo_valido(val)
+            };
+            if !valido {
+                return Err(format!("Ruta inválida para {arg} en unittest"));
+            }
+        } else if arg.starts_with('-') {
+            if !FLAGS_SIMPLES.contains(&arg) {
+                return Err("El comando incluye una opción de unittest no autorizada".into());
+            }
+        } else if !es_ruta_o_glob_relativo_valido(arg) {
+            return Err("unittest solo admite módulos o rutas relativas dentro del proyecto".into());
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+fn validar_go_test(resto: &[&str]) -> Result<(), String> {
+    const FLAGS_SIMPLES: &[&str] = &["-v", "-race", "-short", "-failfast", "-count=1"];
+    let mut i = 0;
+    while i < resto.len() {
+        let arg = resto[i];
+        if matches!(arg, "-run" | "-timeout" | "-count") {
+            i += 1;
+            let Some(val) = resto.get(i) else {
+                return Err(format!("Falta el valor de {arg} en go test"));
+            };
+            if val.starts_with('-') || val.is_empty() {
+                return Err(format!("Valor inválido para {arg} en go test"));
+            }
+        } else if arg.starts_with('-') {
+            if !FLAGS_SIMPLES.contains(&arg) {
+                return Err("El comando incluye una opción de go test no autorizada".into());
+            }
+        } else if !es_ruta_go_test_valida(arg) {
+            return Err("go test solo admite paquetes relativos dentro del proyecto".into());
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+/// Archivos de configuración que el comando necesita en el repositorio o en la fase/sus dependencias.
+pub fn archivos_config_requeridos(comando: &str) -> &'static [&'static str] {
+    let Ok(argv) = argv_pruebas(comando) else {
+        return &[];
+    };
+    let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["cargo", "test", ..] => &["Cargo.toml"],
+        ["go", "test", ..] => &["go.mod"],
+        ["bun", "run", "test", ..]
+        | ["bun", "--bun", "run", "test", ..]
+        | ["npm", "test"]
+        | ["npm", "run", "test"] => &["package.json"],
+        _ => &[],
+    }
+}
+
+/// Resuelve la raíz del paquete dentro del candidato para ejecutar el comando de pruebas.
+/// Si el marcador del stack está en la raíz del candidato, mantiene esa raíz; si no,
+/// busca un único subdirectorio padre de `archivos_fase` que contenga el marcador y ajusta rutas relativas.
+pub fn resolver_raiz_paquete(
+    argv: &[String],
+    ruta_candidato: &Path,
+    archivos_fase: &[String],
+) -> Result<(std::path::PathBuf, Vec<String>), String> {
+    let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let marcadores: &[&str] = match args.as_slice() {
+        ["cargo", "test", ..] => &["Cargo.toml"],
+        ["go", "test", ..] => &["go.mod"],
+        ["bun", "run", "test", ..]
+        | ["bun", "--bun", "run", "test", ..]
+        | ["npm", "test"]
+        | ["npm", "run", "test"] => &["package.json"],
+        ["bun", "test", ..] | ["node", ..] => &["package.json", "bun.lock", "bun.lockb"],
+        ["python3", "-m", "pytest", ..] => &["pyproject.toml", "pytest.ini", "conftest.py"],
+        ["python3", "-m", "unittest", ..] => &["pyproject.toml"],
+        _ => return Ok((ruta_candidato.to_path_buf(), argv.to_vec())),
+    };
+    if marcadores.iter().any(|m| ruta_candidato.join(m).is_file()) {
+        return Ok((ruta_candidato.to_path_buf(), argv.to_vec()));
+    }
+    let mut candidatos = std::collections::BTreeSet::new();
+    for archivo in archivos_fase {
+        let mut actual = Path::new(archivo).parent();
+        while let Some(dir) = actual {
+            let rel = dir.to_string_lossy().replace('\\', "/");
+            if rel.is_empty() || rel == "." {
+                break;
+            }
+            if let Ok(seguro) = crate::scope_audit::ruta_segura(ruta_candidato, &rel) {
+                if seguro.is_dir() && marcadores.iter().any(|m| seguro.join(m).is_file()) {
+                    candidatos.insert(rel);
+                }
+            }
+            actual = dir.parent();
+        }
+    }
+    if candidatos.len() != 1 {
+        return Ok((ruta_candidato.to_path_buf(), argv.to_vec()));
+    }
+    let rel_sub = candidatos.into_iter().next().unwrap();
+    let sub = crate::scope_audit::ruta_segura(ruta_candidato, &rel_sub)?;
+    verificar_cwd_en_raiz(&sub, ruta_candidato)?;
+    let prefijo = format!("{rel_sub}/");
+    let mut ajustado = Vec::with_capacity(argv.len());
+    for (idx, tok) in argv.iter().enumerate() {
+        if idx == 0 || tok.starts_with('-') {
+            ajustado.push(tok.clone());
+            continue;
+        }
+        let limpio = tok.strip_prefix("./").unwrap_or(tok);
+        if let Some(resto) = limpio.strip_prefix(&prefijo) {
+            ajustado.push(if resto.is_empty() { ".".into() } else { resto.to_string() });
+        } else if limpio == rel_sub {
+            ajustado.push(".".into());
+        } else {
+            ajustado.push(tok.clone());
+        }
+    }
+    Ok((sub, ajustado))
+}
+
 /// Comandos que puede proponer el planificador, con opciones de pruebas acotadas.
 pub fn validar_pruebas_planificador(comando: &str) -> Result<(), String> {
     let argv = argv_pruebas(comando)?;
@@ -279,11 +476,17 @@ pub fn validar_pruebas_planificador(comando: &str) -> Result<(), String> {
     if matches!(args.as_slice(), ["npm", "test"] | ["npm", "run", "test"]) {
         return Ok(());
     }
+    match args.as_slice() {
+        ["python3", "-m", "pytest", resto @ ..] => return validar_python_pytest(resto),
+        ["python3", "-m", "unittest", resto @ ..] => return validar_python_unittest(resto),
+        ["go", "test", resto @ ..] => return validar_go_test(resto),
+        _ => {}
+    }
     let (resto, flags): (&[&str], &[&str]) = match args.as_slice() {
         ["cargo", "test", resto @ ..] => (resto, &["--offline", "--locked", "--frozen", "--workspace", "--all-targets", "--all-features", "--no-default-features", "--lib", "--bins", "--tests", "--benches", "--doc", "--release", "--quiet", "-q", "--package", "-p", "--test", "--bin", "--features"]),
         ["bun", "test", resto @ ..] | ["bun", "run", "test", resto @ ..] | ["bun", "--bun", "run", "test", resto @ ..] =>
             (resto, &["--timeout", "--bail", "--coverage", "--only", "--todo", "--test-name-pattern", "-t"]),
-        _ => return Err("Indica cargo test, bun test, bun run test o node --test sin shell ni descargas en Avanzado".into()),
+        _ => return Err("Indica cargo test, bun test, bun run test, python3 -m pytest, python3 -m unittest, go test ./... o node --test sin shell ni descargas".into()),
     };
     if resto.iter().any(|a| a.starts_with('-') && !flags.contains(a)) {
         return Err("El comando incluye una opción de pruebas no autorizada".into());
@@ -481,5 +684,51 @@ mod tests {
             assert!(encontrado.is_some());
         }
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn acepta_pytest_unittest_go_test_y_rechaza_shell_o_playwright() {
+        for ok in [
+            "python3 -m pytest",
+            "python3 -m pytest -q tests/test_api.py",
+            "python3 -m pytest -q tests/test_api.py::test_salud",
+            "python3 -m unittest discover -s tests -t .",
+            "python3 -m unittest discover -s tests",
+            "go test ./...",
+            "go test -v -count=1 ./internal/api",
+        ] {
+            assert!(validar_pruebas_planificador(ok).is_ok(), "{ok}");
+        }
+        for mal in [
+            "python3 -m pytest && echo x",
+            "python3 -m pytest; id",
+            "python3 -m pytest > salida.txt",
+            "python3 -m pytest -c /etc/passwd",
+            "python3 -m pytest -o addopts=mal",
+            "python3 -m pytest ../fuera.py",
+            "python3 -m unittest discover -s ../fuera",
+            "go test -exec sh ./...",
+            "go test /etc/passwd",
+            "bunx playwright test",
+            "npx playwright test",
+        ] {
+            assert!(validar_pruebas_planificador(mal).is_err(), "{mal}");
+        }
+    }
+
+    #[test]
+    fn resuelve_raiz_del_paquete_en_subdirectorio_del_candidato() {
+        let dir = std::env::temp_dir().join(format!("fiber-rs-pkg-root-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("backend/tests")).unwrap();
+        std::fs::write(dir.join("backend/pyproject.toml"), "[project]\nname='api'\n").unwrap();
+        std::fs::write(dir.join("backend/tests/test_ok.py"), "def test_ok(): assert True\n").unwrap();
+
+        let argv = argv_pruebas("python3 -m pytest -q backend/tests/test_ok.py").unwrap();
+        let archivos = vec!["backend/pyproject.toml".into(), "backend/tests/test_ok.py".into()];
+        let (cwd, ajustado) = resolver_raiz_paquete(&argv, &dir, &archivos).unwrap();
+        assert_eq!(cwd.canonicalize().unwrap(), dir.join("backend").canonicalize().unwrap());
+        assert_eq!(ajustado, ["python3", "-m", "pytest", "-q", "tests/test_ok.py"]);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

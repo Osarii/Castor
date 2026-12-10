@@ -4,7 +4,7 @@ import { actividadCorrida } from '$lib/servicios/vistaFases';
 import { respondioTrasDespertar } from './corridaDetenida';
 
 export const servicioCorridaDetenida = {
-  reanudar: (objetivo: string, tarea: string) => servicioObjetivos.aprobarTarea(objetivo, tarea, 'boton:ReanudarCorrida'),
+  reanudar: (objetivo: string, tarea: string) => servicioObjetivos.reanudarFase(objetivo, tarea),
   cancelar: (objetivo: string, tarea: string) => servicioObjetivos.descartarTarea(objetivo, tarea),
   async comprobarSalida(mision: string, despertar: number, desde: number) {
     const actividad = await actividadCorrida(mision, desde);

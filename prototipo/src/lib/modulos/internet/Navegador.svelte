@@ -1,10 +1,9 @@
 <script lang="ts">
+  import { escalonarTarjetas } from '$lib/ui/movimiento/vista.svelte';
   import { relleno } from '$lib/ui/movimiento';
   import { onDestroy, onMount, untrack } from 'svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
@@ -13,19 +12,35 @@
   import { previewApp } from '$lib/modulos/apps/preview.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import ProyectoNavegador from './ProyectoNavegador.svelte';
+  import { tareasVisibles } from '$lib/estado/tareas.svelte';
+  import { agruparTareas } from '../hoy/hoyModelo';
+  import { ultimoIntegrado } from '../proyecto/cierre/recorridoModelo';
+  import { enEscritorio } from '$lib/shell/escritorio.svelte';
   import Pestanas from './Pestanas.svelte';
   import { internet } from '$lib/shell/estadoInternet.svelte';
   import { direccionInternet } from '$lib/shell/direccionInternet';
-  import { irProyecto } from '$lib/estado/navegacion.svelte';
+  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { crearNavegador, type PaginaInternet } from './servicio';
   import { seguirVista, type AreaWeb } from './geometria';
   let { visible = true }: { visible?: boolean } = $props();
   const navegador = crearNavegador();
+  const { irDiseno, irProyecto } = usarNavegacion();
   let entrada = $state(''), error = $state(''), ocupado = $state(false);
   let reintentar = $state<() => void>();
   let direccion = $state<HTMLInputElement>();
-  const locales = $derived(proyectos.lista.filter(proyecto => proyecto.repo || chats.contextos[proyecto.id]?.repo));
+  const grupos = $derived(agruparTareas(tareasVisibles()));
+  const locales = $derived(proyectos.lista.flatMap(proyecto => {
+    const carpeta = chats.contextos[proyecto.id]?.importacion?.repo || proyecto.repo || chats.contextos[proyecto.id]?.repo;
+    const tareas = grupos.get(proyecto.id) ?? [];
+    const cierre = ultimoIntegrado(tareas);
+    const mision = [...(cierre?.objetivo.tareas ?? tareas.flatMap(t => t.objetivo.tareas))]
+      .reverse().find(f => f.mision)?.mision ?? undefined;
+    return carpeta || cierre ? [{ proyecto, carpeta, objetivo: cierre?.id, mision }] : [];
+  }));
+  const pruebaSinProyecto = $derived(previewApp.activa && !locales.some(item => item.carpeta === previewApp.activa?.repo)
+    ? previewApp.activa : null);
   let editando = false, destruido = false, aplicada = 0;
   let pagina = $state<PaginaInternet>({ url: null, tabs: [] });
   let visor: HTMLDivElement;
@@ -102,11 +117,20 @@
     try { await apps('abrir_preview', { url }); }
     catch (e) { if (!destruido) error = String(e instanceof Error ? e.message : e); }
   }
-  function abrirDiseno(id: string) {
+  async function abrirEnSistema(url: string) {
+    if (previewApp.activa?.url === url) await apps('abrir_preview', { url });
+    else await (await import('@tauri-apps/plugin-opener')).openUrl(url);
+  }
 
-    irProyecto(id, 'diseno');
+  function atajoDireccion(e: KeyboardEvent) {
+    if (!visible || e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'l') return;
+    e.preventDefault();
+    direccion?.focus();
+    direccion?.select();
   }
 </script>
+
+<svelte:window onkeydown={atajoDireccion} />
 
 <section class="panel-aplicacion vista-escritorio" aria-busy={ocupado} aria-label="Navegador de Internet">
   <PaginaHerramienta titulo="Navegador" soloBarra>
@@ -120,7 +144,7 @@
           </div>
         {/if}
         <div class="direccion">
-          <input aria-label="Dirección o búsqueda" placeholder="Dirección o búsqueda" bind:this={direccion} bind:value={entrada}
+          <input aria-label="Dirección o búsqueda" aria-keyshortcuts="Meta+L Control+L" title="Enfocar dirección (⌘L)" placeholder="Dirección o búsqueda" bind:this={direccion} bind:value={entrada}
             onfocus={() => editando = true} onblur={() => editando = false} />
         </div>
       </form>
@@ -145,7 +169,8 @@
         alCrear={() => { if (pagina.url) void ejecutar('tab_new', { url: pagina.url }); }} />
     {/if}
   <div class="cuerpo" data-momento-contenido>
-    <div class="pagina" bind:this={visor}>
+    <div class="pagina" bind:this={visor}
+      use:escalonarTarjetas={{ pantalla: 'navegador', lista: !!pagina.url || proyectos.cargado, visible }}>
       {#if pagina.url}
         <div class="inicio">
           <button class="control-vista" disabled={!visible} onclick={() => ejecutar('focus')}>Enfocar página</button>
@@ -153,53 +178,36 @@
       {:else if ocupado}
         <div class="inicio"><CargaEscritorio mensaje="Abriendo página…" /></div>
       {:else}
-        <PaginaHerramienta expandir>
-          {#snippet metricas()}
-            <TarjetaMetrica etiqueta="Pestañas abiertas" valor={pagina.tabs.length} />
-            <TarjetaMetrica etiqueta="Proyectos con carpeta" valor={locales.length || proyectos.cargado ? locales.length : undefined} />
-            <TarjetaMetrica etiqueta="Pruebas locales activas" valor={previewApp.activa ? 1 : 0} />
-          {/snippet}
-          {#if !previewApp.activa && !locales.length && !proyectos.cargando && !proyectos.error}
-            <Tarjeta>
-              <EstadoVacio icono="globo" titulo="Sin páginas ni vistas previas abiertas">
-                <button class="control-vista" onclick={() => direccion?.focus()}>Escribir dirección o búsqueda</button>
-              </EstadoVacio>
-            </Tarjeta>
-          {/if}
-          {#if previewApp.activa}
+        <PaginaHerramienta sinEntrada expandir>
+          {#if pruebaSinProyecto}
             <Tarjeta titulo="Prueba local activa">
-              <nav aria-label="Prueba local activa" use:navegarFilas>
-                <button class="fila-escritorio" data-fila title={previewApp.activa.repo}
-                  onclick={() => { if (previewApp.activa) void abrirPreview(previewApp.activa.url); }}>
-                  <Icono nombre="globo" /><span class="fila-principal">{previewApp.activa.url}</span><small>Abrir en el navegador del sistema</small>
-                </button>
-              </nav>
+              <div class="prueba">
+                <span class="seleccionable">{pruebaSinProyecto.url}</span>
+                <button class="control-vista" onclick={() => pruebaSinProyecto && void abrirPreview(pruebaSinProyecto.url)}>Abrir en el navegador</button>
+              </div>
             </Tarjeta>
           {/if}
-          {#if locales.length || proyectos.cargando || proyectos.error}
-            <Tarjeta titulo="Vistas previas en Diseño">
-              {#if proyectos.cargando && !locales.length}
-                <CargaEscritorio mensaje="Buscando proyectos locales…" />
-              {/if}
-              {#if proyectos.error}
-                <EstadoVacio tipo="error" titulo={locales.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error.mensaje}>
-                  <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
-                </EstadoVacio>
-              {/if}
-              {#if locales.length}
-                <nav aria-label="Vistas previas de proyectos" use:navegarFilas>
-                  {#each locales as proyecto (proyecto.id)}
-                    <button class="fila-escritorio" data-fila onclick={() => abrirDiseno(proyecto.id)}>
-                      <Icono nombre="codigo" /><span class="fila-principal">{proyecto.nombre}</span><small>Abrir en Diseño</small>
-                    </button>
-                  {/each}
-                </nav>
-              {/if}
-            </Tarjeta>
+          {#if proyectos.cargando && !locales.length}<CargaEscritorio mensaje="Buscando proyectos locales…" />{/if}
+          {#if proyectos.error}
+            <EstadoVacio tipo="error" titulo={locales.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error.mensaje}>
+              <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
+            </EstadoVacio>
           {/if}
-          <ComoFunciona>
-            <p>Puedes buscar o abrir una dirección desde la barra. Las pruebas de apps locales se abren en el navegador del sistema. Las demás filas llevan a Diseño del proyecto.</p>
-          </ComoFunciona>
+          {#if locales.length}
+            <h2>Vistas previas de proyectos</h2>
+            <div class="proyectos" use:navegarFilas>
+              {#each locales as { proyecto, carpeta, objetivo, mision } (proyecto.id)}
+                <ProyectoNavegador id={proyecto.id} nombre={proyecto.nombre} {carpeta} {objetivo} {mision} {visible}
+                  prueba={carpeta && previewApp.activa?.repo === carpeta ? previewApp.activa?.url : undefined}
+                  abrirDiseno={() => irProyecto(proyecto.id, 'diseno')} abrirNavegador={abrirEnSistema}
+                  abrirWeb={url => irDiseno(proyecto.id, url)} />
+              {/each}
+            </div>
+          {:else if !pruebaSinProyecto && !proyectos.cargando && !proyectos.error}
+            <EstadoVacio icono="globo" titulo="Abre una página" detalle={enEscritorio ? 'Escribe una dirección o búsqueda.' : 'El navegador integrado está disponible en la aplicación de escritorio.'}>
+              {#if enEscritorio}<button class="control-vista" onclick={() => direccion?.focus()}>Escribir dirección</button>{/if}
+            </EstadoVacio>
+          {/if}
         </PaginaHerramienta>
       {/if}
     </div>
@@ -216,6 +224,9 @@
   .aviso { display:flex; align-items:center; gap:8px; padding:6px 12px; color:var(--rojo); font-size:var(--f-sec); overflow-wrap:anywhere; }
   .cuerpo,.pagina { display:flex; min-width:0; min-height:0; flex:1; }
   .cuerpo { overflow:hidden; }
-  .pagina { flex-direction:column; overflow:auto; background:var(--campo); }
+  .pagina { flex-direction:column; overflow:auto; background:var(--centro); }
+  h2 { margin:0; color:var(--txt2); font-size:var(--f-vista); }
+  .proyectos { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+  .prueba { display:flex; gap:8px; align-items:center; flex-wrap:wrap; overflow-wrap:anywhere; }
   .inicio { display:grid; gap:12px; align-content:start; padding:12px; }
 </style>

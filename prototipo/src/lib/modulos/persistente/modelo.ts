@@ -334,10 +334,32 @@ export function requiereAtencionOperador(obj: ObjetivoPersistente): boolean {
   );
 }
 
+export function accionReanudarProyecto(
+  objetivo: Pick<ObjetivoPersistente, 'id' | 'pausado' | 'cancelado' | 'vencido'>,
+  continuar: (id: string, confirmado: true) => Promise<unknown>,
+) {
+  return objetivo.pausado && !objetivo.cancelado && !objetivo.vencido
+    ? { texto: 'Reanudar proyecto', ejecutar: () => continuar(objetivo.id, true) }
+    : null;
+}
+
+export function ejecucionAutomatica(objetivo: ObjetivoPersistente): boolean {
+  return objetivo.politica.permisos != null || objetivo.tareas.some(t => t.plan_fase || /^fase-0*[1-9]\d*$/.test(t.id));
+}
+
 /**
  * Describe la siguiente acción recomendada o necesaria para una tarea.
  */
-export function siguientePasoTarea(t: TareaObjetivo, limiteTotales: number): string {
+export function siguientePasoTarea(t: TareaObjetivo, limiteTotales: number, objetivo?: ObjetivoPersistente): string {
+  if (objetivo && ejecucionAutomatica(objetivo) && t.estado === 'esperando_aprobacion') {
+    return t.motivo;
+  }
+  if (objetivo && ejecucionAutomatica(objetivo) && t.estado === 'pendiente') {
+    const espera = objetivo.tareas.findIndex(fase => t.depende_de.includes(fase.id)
+      && (fase.estado !== 'verificada' || Boolean(fase.rama_fase && !fase.integrada_en)));
+    return espera < 0 ? 'Lista para despacho automático en cuanto haya un agente disponible.'
+      : `Esperando a la fase ${espera + 1}.`;
+  }
   if (t.estado === 'bloqueada') {
     return 'Tarea bloqueada tras reinicio. Pause el objetivo y use la revisión de recuperación.';
   }

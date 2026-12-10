@@ -29,13 +29,13 @@ fn permitir_paquete_npm(reglas: &mut String, programa: &std::path::Path) {
     reglas.push_str(")\n");
 }
 
-pub(super) fn perfil(sol: &SolicitudAislada) -> String {
+pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>) -> String {
     let env = |k: &str| sol.env.iter().find(|(key, _)| key == k).map(|(_, v)| std::path::PathBuf::from(v));
     let home = env("HOME").or_else(|| std::env::var_os("HOME").map(Into::into)).unwrap_or_default();
     let sesion = env("CLAUDE_CONFIG_DIR");
     let tmp = env("TMPDIR").unwrap_or_else(std::env::temp_dir);
     // Gravity (agy) lee su token ejecutando /usr/bin/security: es la única excepción al bloqueo del llavero,
-    // solo con el opt-in por corrida (`ORCHESTOR_AGY_KEYCHAIN_CLI=1`) y nunca para otros agentes.
+    // solo si lo permite el ajuste de Antigravity o la variable ORCHESTOR_AGY_KEYCHAIN_CLI.
     let llavero_agy = sol.permitir_llavero_agy && sol.modo == super::ModoAislamiento::TokenRestringidoAgy;
     // La lectura se concede por rutas: nunca por todo HOME ni por todo el disco.
     let mut reglas = String::from("(deny file-read*)\n");
@@ -43,6 +43,7 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
     reglas.push_str("(allow file-read* (literal \"/\") (path-ancestors \"/System/Cryptexes/OS\") (path-ancestors \"/System/Volumes/Preboot/Cryptexes/OS\"))\n");
     let mut permitidas = vec![sol.cwd.clone(), tmp.clone()];
     permitidas.extend(sol.lectura_rx.iter().chain(&sol.escritura_rw).cloned());
+    permitidas.extend(git_comun.map(std::path::Path::to_path_buf));
     // OS es un enlace a Preboot: autorizar su padre no permite leer la caché de dyld en la ruta física.
     permitidas.extend(["/System/Library", "/System/Applications", "/System/Cryptexes", "/System/Cryptexes/OS", "/usr", "/bin", "/sbin", "/dev", "/opt/homebrew", "/opt/local/bin", "/opt/local/lib", "/Library/Developer", "/Library/Apple", "/private/etc/ssl"].map(Into::into));
     permitidas.extend([".bun/bin", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup", ".local/bin", ".local/share/claude/versions", ".nvm/versions", ".local/share/mise/installs"].map(|p| home.join(p)));
@@ -87,7 +88,9 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
         let excepciones: String = [&sol.cwd, &tmp].into_iter().chain(sesion.iter())
             .chain(env("CODEX_HOME").iter()).chain(sesion_agy.iter()).filter(|p| p.starts_with(&ruta))
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).collect();
-        reglas.push_str(&format!("(deny file-read* file-write* (require-all (subpath \"{}\"){excepciones}))\n", literal(&ruta)));
+        let excepcion_git = git_comun.filter(|p| p.starts_with(&ruta))
+            .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).unwrap_or_default();
+        reglas.push_str(&format!("(deny file-read* (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n(deny file-write* (require-all (subpath \"{}\"){excepciones}))\n", literal(&ruta), literal(&ruta)));
     }
     for ruta in [".cargo/registry", ".cargo/git", ".cargo/bin"] {
         reglas.push_str(&format!("(deny file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
@@ -120,11 +123,18 @@ pub(super) fn perfil(sol: &SolicitudAislada) -> String {
             reglas.push_str(&format!("(deny file-read* file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
         }
     }
-    reglas.push_str(r#"(deny file-read* file-write* (regex #"(^|/)\.[eE][nN][vV]($|[./])" #"\.([pP][eE][mM]|[kK][eE][yY]|[pP]12|[pP][fF][xX]|[kK][eE][yY][sS][tT][oO][rR][eE])$" #"(^|/)([iI][dD]_[rR][sS][aA]|[iI][dD]_[eE][dD]25519|[iI][dD]_[eE][cC][dD][sS][aA])(\.|$)" #"(^|/)\.[gG][iI][tT]/([cC][oO][nN][fF][iI][gG]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]|[hH][oO][oO][kK][sS](/.*)?)$" #"(^|/)(\.[nN][eE][tT][rR][cC]|\.[gG][iI][tT]-[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]|\.[gG][iI][tT][cC][oO][nN][fF][iI][gG])$"))
+    reglas.push_str(r#"(deny file-read* file-write* (regex #"(^|/)\.[eE][nN][vV]($|[./])" #"\.([pP][eE][mM]|[kK][eE][yY]|[pP]12|[pP][fF][xX]|[kK][eE][yY][sS][tT][oO][rR][eE])$" #"(^|/)([iI][dD]_[rR][sS][aA]|[iI][dD]_[eE][dD]25519|[iI][dD]_[eE][cC][dD][sS][aA])(\.|$)" #"(^|/)\.[gG][iI][tT]/([cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]|[hH][oO][oO][kK][sS](/.*)?)$" #"(^|/)(\.[nN][eE][tT][rR][cC]|\.[gG][iI][tT]-[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]|\.[gG][iI][tT][cC][oO][nN][fF][iI][gG])$"))
 (deny file-read* file-write* (subpath "/Library/Keychains"))
 (deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.secd"))
 (deny process-exec (literal "/usr/bin/security"))
 "#);
+    let config_git = r#"(regex #"(^|/)\.[gG][iI][tT]/[cC][oO][nN][fF][iI][gG]$")"#;
+    if let Some(comun) = git_comun {
+        reglas.push_str(&format!("(deny file-read* (require-all {config_git} (require-not (literal \"{}\"))))\n", literal(&comun.join("config"))));
+    } else {
+        reglas.push_str(&format!("(deny file-read* {config_git})\n"));
+    }
+    reglas.push_str(&format!("(deny file-write* {config_git})\n"));
     if llavero_agy {
         for linea in [
             "(deny file-read* file-write* (subpath \"/Library/Keychains\"))\n",

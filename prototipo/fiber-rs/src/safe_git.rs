@@ -115,7 +115,17 @@ pub fn head_sha(repo: &Path) -> Result<String, String> {
 
 /// Lista los archivos modificados o sin seguimiento respecto a `HEAD`.
 pub fn archivos_modificados(repo: &Path) -> Result<Vec<String>, String> {
-    let salida = git_seguro_crudo(repo, &["status", "--porcelain", "-z", "-uall"])?;
+    let salida = git_seguro_crudo(repo, &["--no-optional-locks", "status", "--porcelain", "-z", "-uall"])?;
+    Ok(rutas_porcelain(&salida)?.into_iter()
+        .filter(|ruta| !crate::evidence::es_basura_del_sistema(ruta)).collect())
+}
+
+pub(crate) fn archivos_seguidos_modificados(repo: &Path) -> Result<Vec<String>, String> {
+    let salida = git_seguro_crudo(repo, &["--no-optional-locks", "status", "--porcelain", "-z", "-uno"])?;
+    rutas_porcelain(&salida)
+}
+
+fn rutas_porcelain(salida: &str) -> Result<Vec<String>, String> {
     let mut lista = Vec::new();
     let mut registros = salida.split_terminator('\0');
     while let Some(registro) = registros.next() {
@@ -123,8 +133,7 @@ pub fn archivos_modificados(repo: &Path) -> Result<Vec<String>, String> {
         if bytes.len() < 4 || bytes[2] != b' ' {
             return Err("ORCH_GIT_STATUS: registro porcelain inválido".into());
         }
-        let ruta = registro[3..].to_string();
-        if !crate::evidence::es_basura_del_sistema(&ruta) { lista.push(ruta); }
+        lista.push(registro[3..].to_string());
         if (bytes[0] == b'R' || bytes[0] == b'C' || bytes[1] == b'R' || bytes[1] == b'C')
             && registros.next().is_none()
         {

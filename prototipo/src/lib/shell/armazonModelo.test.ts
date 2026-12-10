@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { agentesVisibles, aliasAgente, anchoInspector, comandoTeclado, comandosEscritorio, estadoAgente, modeloDeFase, motivoCuotaAgotada, motivosAgentes, proyectoVisible, rutaArchivo, textoReinicio, type EstadoLlave } from './armazonModelo';
+import { actividadDeFases, agentesVisibles, agruparActividad, aliasAgente, anchoInspector, comandoTeclado, comandosEscritorio, estadoAgente, modeloDeFase, motivoCuotaAgotada, motivosAgentes, proyectoVisible, rutaArchivo, textoReinicio, type EstadoLlave } from './armazonModelo';
+import { actualizarAgentes } from '$lib/modulos/hoy/hoyModelo';
 import type { Lectura } from '$lib/modulos/cuotas/modelo';
 
 test('el menú y los atajos comparten identificadores únicos y el modificador de la plataforma', () => {
@@ -47,39 +48,88 @@ test('las fuentes solo muestran agentes trabajando o que requieren atención', (
 });
 
 test('el reposo de CLI requiere una sesión comprobada y actividad actualizada', () => {
-  const activo = { nombre: 'Claude', proyecto: 'Repositorio' };
-  expect(estadoAgente(agente, [activo], new Map(), true)).toEqual({ estado: 'Trabajando', proyecto: activo.proyecto, modelo: undefined });
-  expect(estadoAgente(agente, [], new Map(), true).estado).toBe('En reposo');
-  expect(estadoAgente(agente, [activo], new Map(), false).estado).toBe('Sin dato');
-  expect(estadoAgente(agente, [activo], new Map(), true, undefined, undefined, false).estado).toBe('Trabajando');
-  expect(estadoAgente(agente, [], new Map(), true, undefined, undefined, false).estado).toBe('Sin dato');
+  expect(estadoAgente(agente, new Map(), new Map(), true).estado).toBe('En reposo');
+  expect(estadoAgente(agente, new Map(), new Map(), false).estado).toBe('Sin dato');
+  expect(estadoAgente(agente, new Map(), new Map(), true, undefined, undefined, false).estado).toBe('Sin dato');
   for (const id of ['codex', 'agy', 'gemini']) {
-    expect(estadoAgente({ ...agente, id, estado_sesion: 'no_comprobable' }, [], new Map(), true).estado).toBe('Sin dato');
+    expect(estadoAgente({ ...agente, id, estado_sesion: 'no_comprobable' }, new Map(), new Map(), true).estado).toBe('Sin dato');
   }
   expect(aliasAgente('Gemini CLI')).toBe('gemini');
 });
 
+const fases = [
+  { id: 'a', estado: 'verificada', criterio: 'Preparar repositorio', mision: 'm-a' },
+  { id: 'b', estado: 'en_curso', criterio: 'Criterios de la API', mision: 'm-b',
+    plan_fase: { id: 'b', titulo: 'API REST y generación de anuncios', area: 'backend', detalle: '', archivos: [] } },
+  { id: 'c', estado: 'en_curso', criterio: 'Revisar la interfaz', mision: 'm-c' },
+  { id: 'd', estado: 'pendiente', criterio: 'Publicar' },
+] as const satisfies Parameters<typeof actividadDeFases>[0][number]['objetivo']['tareas'];
+const tarea = { id: 'objetivo-1', titulo: 'Generar anuncios', proyecto: { id: 'proyecto-1', nombre: 'Generador de publicidad' },
+  objetivo: { tareas: fases } };
+const agentesEnPaso = (rol: string | null, agente = 'claude') =>
+  actualizarAgentes(new Map(), [], { tipo: 'agente', inicio_ms: 10, agente, rol });
+
+test('muestra el objetivo, el número, el título y la etapa que informa la traza', () => {
+  for (const [rol, etapa] of [['supervisor', 'Planificar'], ['implementer', 'Implementar'], ['auditor', 'Auditar'], [null, undefined]] as const) {
+    const activos = actividadDeFases([tarea], new Map([['m-a', agentesEnPaso(rol)], ['m-b', agentesEnPaso(rol)]]));
+    expect(activos).toHaveLength(1);
+    expect(activos[0]).toMatchObject({ proyecto: 'Generador de publicidad', objetivo: 'Generar anuncios',
+      etapa, fase: { numero: 2, texto: 'Fase 2 de 4 · API REST y generación de anuncios' } });
+    const estado = estadoAgente(agente, agruparActividad(activos), new Map(), true);
+    expect(estado.subtitulo).toBe('Generador de publicidad · Fase 2');
+  }
+});
+
+test('sin fase ni objetivo registrados muestra solo el proyecto', () => {
+  const activo = { nombre: 'Claude', proyecto: 'Repositorio' };
+  expect(estadoAgente(agente, agruparActividad([activo]), new Map(), false)).toEqual({
+    estado: 'Trabajando', actividad: [activo], subtitulo: 'Repositorio', modelo: undefined,
+  });
+});
+
+test('un agente con dos fases simultáneas cuenta una vez y conserva ambas', () => {
+  const activos = actividadDeFases([tarea], new Map([['m-b', agentesEnPaso('implementer')], ['m-c', agentesEnPaso('auditor', 'Claude Code')]]));
+  const actividad = agruparActividad(activos);
+  expect(actividad.size).toBe(1);
+  const estado = estadoAgente(agente, actividad, new Map(), true);
+  expect(estado.actividad?.map(a => [a.fase?.texto, a.etapa])).toEqual([
+    ['Fase 2 de 4 · API REST y generación de anuncios', 'Implementar'], ['Fase 3 de 4 · Revisar la interfaz', 'Auditar'],
+  ]);
+});
+
+test('Ir a la fase abre el proyecto y selecciona la fase dentro de su tarea', async () => {
+  const otraTarea = { ...tarea, id: 'objetivo-2', proyecto: { id: 'proyecto-2', nombre: 'Otro proyecto' },
+    objetivo: { tareas: [{ ...fases[1], id: 'fase-propia', mision: 'm-otra' }] } };
+  const activos = actividadDeFases([tarea, otraTarea], new Map([['m-b', agentesEnPaso('implementer')], ['m-otra', agentesEnPaso('auditor')]]));
+  if (typeof globalThis.$state === 'undefined') Object.assign(globalThis, { $state: (valor: unknown) => valor });
+  const { nav } = await import('$lib/estado/navegacion.svelte');
+  const { abrirTareaTablero } = await import('./accionesSeccion');
+  const fase = activos[1].fase!;
+  abrirTareaTablero(...fase.destino);
+  expect(nav).toMatchObject({ proyecto: 'proyecto-2', tarea: 'objetivo-2', pestana: 'fases', fase: 'fase-propia' });
+});
+
 test('la atención por sesión, error, fase y cuota incluye el motivo accionable', () => {
   for (const [estado_sesion, motivo] of [['sin_sesion', 'Inicia sesión'], ['error_de_ejecucion', 'Revisa los permisos']]) {
-    expect(estadoAgente({ ...agente, estado_sesion }, [], new Map(), true)).toMatchObject({
+    expect(estadoAgente({ ...agente, estado_sesion }, new Map(), new Map(), true)).toMatchObject({
       estado: estado_sesion === 'sin_sesion' ? 'Sin sesión' : 'Requiere atención', motivo: expect.stringContaining(motivo),
     });
   }
   const motivo = 'Fase bloqueada. Revisa el acceso al repositorio.';
-  expect(estadoAgente(agente, [], new Map([['claude', motivo]]), true)).toEqual({ estado: 'Requiere atención', motivo });
+  expect(estadoAgente(agente, new Map(), new Map([['claude', motivo]]), true)).toEqual({ estado: 'Requiere atención', motivo });
   const cuota = 'Cuota de sesión agotada · reinicia a las 15:54.';
-  expect(estadoAgente(agente, [], new Map(), true, undefined, cuota)).toEqual({ estado: 'Requiere atención', motivo: cuota });
+  expect(estadoAgente(agente, new Map(), new Map(), true, undefined, cuota)).toEqual({ estado: 'Requiere atención', motivo: cuota });
 });
 
 test('los servicios API toman su estado del llavero y distinguen ausencia, validación e incertidumbre', () => {
   const api = { ...agente, id: 'openrouter', api: true, instalado: false, estado_sesion: 'sin_sesion' };
-  const ver = (llave?: EstadoLlave) => estadoAgente(api, [], new Map(), true,
+  const ver = (llave?: EstadoLlave) => estadoAgente(api, new Map(), new Map(), true,
     llave ? new Map([[api.id, llave]]) : new Map());
   expect(ver().estado).toBe('Falta llave');
   expect(ver('valida').estado).toBe('En reposo');
   expect(ver('invalida')).toMatchObject({ estado: 'Requiere atención', motivo: expect.stringContaining('Reemplaza') });
   expect(ver('sin_probar').estado).toBe('Sin dato');
-  expect(estadoAgente(api, [], new Map(), true).estado).toBe('Sin dato');
+  expect(estadoAgente(api, new Map(), new Map(), true).estado).toBe('Sin dato');
   expect(aliasAgente('DeepSeek API')).toBe('deepseek');
 });
 
