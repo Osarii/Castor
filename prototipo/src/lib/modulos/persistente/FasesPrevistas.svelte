@@ -34,7 +34,7 @@
   } from '$lib/servicios/vistaFases';
   import RecomendacionesProyecto from './RecomendacionesProyecto.svelte';
   import { normalizarStackDelModelo } from './catalogoStack';
-  import { stackParaEnvio } from './recomendacionesProyectoModelo';
+  import { combinarStackRevision, stackParaEnvio } from './recomendacionesProyectoModelo';
   import { errorDatosNegocio, pedidoConDatosNegocio } from './datosNegocioModelo';
 
   let {
@@ -403,12 +403,7 @@
           if (!conservarRevision || !aceptado.trim()) aceptado = propuesta.prompt;
           tipoProyecto = tipoProyectoInicial ?? propuesta.tipo_proyecto;
           stackSugerido = normalizarStackDelModelo(propuesta.stack);
-          if (!stackRecomendado.length) {
-            stackRecomendado = stackSugerido;
-          } else if (!conservarRevision) {
-            const elegidas = new Set(stackRecomendado.map(item => item.capa));
-            stackRecomendado = [...stackRecomendado, ...stackSugerido.filter(item => !elegidas.has(item.capa))];
-          }
+          stackRecomendado = combinarStackRevision(stackRecomendado, stackSugerido, { conservarRevision, esApp });
           palabrasSkills = propuesta.palabras_skills;
           datosFaltantes = propuesta.datos_faltantes ?? [];
           respuestasNegocio = Object.fromEntries(datosFaltantes.map(({ clave }) => [clave, '']));

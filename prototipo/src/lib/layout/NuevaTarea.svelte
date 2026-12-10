@@ -34,6 +34,7 @@
   } from '$lib/modulos/persistente/planFasesModelo';
   import {
     aplicarDatosInicialesSobreBorrador,
+    claveBorradorNuevaTarea,
     datosListosParaPlan,
     etiquetaBotonPrincipal,
     guardarBorradorNuevoProyecto,
@@ -77,6 +78,7 @@
     pivote: () => origenMovimiento,
   };
   const crearProyecto = $derived(appEscritorio || nuevoProyecto);
+  const claveBorrador = $derived(claveBorradorNuevaTarea(appEscritorio));
   let proyectoCreado = $state.raw<Proyecto>();
   let solicitudApp: string | undefined;
   let proyectoId = $state('');
@@ -236,13 +238,13 @@
 
   function cerrar() {
     if (estaOcupado) return;
-    if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual());
+    if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual(), undefined, claveBorrador);
     alCerrar();
   }
 
   function empezarDeCero() {
     if (estaOcupado) return;
-    limpiarBorradorNuevoProyecto();
+    limpiarBorradorNuevoProyecto(undefined, claveBorrador);
     borradorRecuperado = false;
     rolesDesdeBorrador = false;
     cuentasDesdeBorrador = false;
@@ -379,7 +381,7 @@
       void homeDir().then((dir) => { homeUsuario = dir; }).catch(() => {});
     }
     historialPedidos = leerHistorialPedidos();
-    const guardado = leerBorradorNuevoProyecto();
+    const guardado = leerBorradorNuevoProyecto(undefined, claveBorrador);
     if (guardado) {
       const aplicado = aplicarDatosInicialesSobreBorrador(guardado, { tituloInicial, repoInicial, criterioInicial });
       titulo = aplicado.titulo;
@@ -435,16 +437,18 @@
   $effect(() => {
     if (!abierto || !borradorListo) return;
     const instantanea = datosBorradorActual();
+    const clave = claveBorrador;
     const temporizador = setTimeout(() => {
-      guardarBorradorNuevoProyecto(instantanea);
+      guardarBorradorNuevoProyecto(instantanea, undefined, clave);
     }, 400);
     return () => clearTimeout(temporizador);
   });
 
   $effect(() => {
     if (!abierto) return;
+    const clave = claveBorrador;
     const alSalir = () => {
-      if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual());
+      if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual(), undefined, clave);
     };
     window.addEventListener('pagehide', alSalir);
     window.addEventListener('beforeunload', alSalir);
@@ -564,7 +568,7 @@
       if (crearProyecto && criterio.trim()) {
         historialPedidos = registrarPedidoHistorial(criterio);
       }
-      limpiarBorradorNuevoProyecto();
+      limpiarBorradorNuevoProyecto(undefined, claveBorrador);
       borradorRecuperado = false;
       borradorListo = false;
       rolesDesdeBorrador = false;

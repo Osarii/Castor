@@ -24,7 +24,12 @@ export type EstadoDeteccion = 'cargando' | 'lista' | 'vacia' | 'error';
 export type PasoNuevaTarea = 1 | 2 | 3;
 
 export const CLAVE_BORRADOR_NUEVO_PROYECTO = 'quimera:borrador-nuevo-proyecto';
+export const CLAVE_BORRADOR_NUEVA_APP = 'quimera:borrador-nueva-app';
 export const VERSION_BORRADOR_NUEVO_PROYECTO = 1;
+
+export function claveBorradorNuevaTarea(esApp: boolean): string {
+  return esApp ? CLAVE_BORRADOR_NUEVA_APP : CLAVE_BORRADOR_NUEVO_PROYECTO;
+}
 
 const AGENTES_PLAN_VALIDOS: readonly AgentePlan[] = [
   'codex',
@@ -368,11 +373,12 @@ function obtenerAlmacen(almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeI
 
 export function leerBorradorNuevoProyecto(
   almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  clave = CLAVE_BORRADOR_NUEVO_PROYECTO,
 ): BorradorNuevoProyecto | null {
   try {
     const storage = obtenerAlmacen(almacen);
     if (!storage) return null;
-    const borrador = deserializarBorradorNuevoProyecto(storage.getItem(CLAVE_BORRADOR_NUEVO_PROYECTO));
+    const borrador = deserializarBorradorNuevoProyecto(storage.getItem(clave));
     return borrador && borradorTieneContenido(borrador) ? borrador : null;
   } catch {
     return null;
@@ -382,13 +388,14 @@ export function leerBorradorNuevoProyecto(
 export function guardarBorradorNuevoProyecto(
   entrada: Partial<Omit<BorradorNuevoProyecto, 'version'>>,
   almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  clave = CLAVE_BORRADOR_NUEVO_PROYECTO,
 ): void {
   try {
     const storage = obtenerAlmacen(almacen);
     if (!storage) return;
     const normalizado = normalizarBorradorNuevoProyecto(entrada);
     if (!borradorTieneContenido(normalizado)) return;
-    storage.setItem(CLAVE_BORRADOR_NUEVO_PROYECTO, JSON.stringify(normalizado));
+    storage.setItem(clave, JSON.stringify(normalizado));
   } catch {
     // Ignorar errores de cuota o almacenamiento no disponible.
   }
@@ -396,9 +403,10 @@ export function guardarBorradorNuevoProyecto(
 
 export function limpiarBorradorNuevoProyecto(
   almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  clave = CLAVE_BORRADOR_NUEVO_PROYECTO,
 ): void {
   try {
-    obtenerAlmacen(almacen)?.removeItem(CLAVE_BORRADOR_NUEVO_PROYECTO);
+    obtenerAlmacen(almacen)?.removeItem(clave);
   } catch {
     // Ignorar errores de almacenamiento no disponible.
   }

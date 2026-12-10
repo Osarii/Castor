@@ -4,6 +4,7 @@ import type { ElementoInstalado } from '$lib/modulos/skills/instalacionModelo';
 import type { SkillDetectada } from '$lib/modulos/skills/skillsLocalesModelo';
 import type { CapaStack, TecnologiaDetectada } from '$lib/servicios/vistaFases';
 import {
+  combinarStackRevision,
   detectarConflictosStack,
   editarTecnologiaStack,
   puntuarSkillRecomendada,
@@ -72,6 +73,25 @@ test('edita, quita y detecta conflictos del stack recomendado frente al proyecto
   expect(stackParaEnvio(editarTecnologiaStack(sinBd, 'backend', '   '))).toHaveLength(1);
   expect(tituloRecomendaciones('crm')).toBe('Recomendado para este proyecto (CRM)');
   expect(tituloRecomendaciones('landing')).toBe('Recomendado para este proyecto (Landing page)');
+});
+
+test('combinarStackRevision conserva y completa solo en Nueva app; en proyecto y tarea reemplaza al volver a revisar', () => {
+  const actual: CapaStack[] = [{ capa: 'frontend', tecnologia: 'Svelte 5', motivo: 'Elegido' }];
+  const sugerido: CapaStack[] = [
+    { capa: 'frontend', tecnologia: 'React', motivo: 'Sugerido' },
+    { capa: 'backend', tecnologia: 'Rust', motivo: 'API' },
+  ];
+
+  expect(combinarStackRevision(actual, sugerido, { conservarRevision: false, esApp: false })).toEqual(sugerido);
+  expect(combinarStackRevision(actual, sugerido, { conservarRevision: true, esApp: false })).toEqual(actual);
+  expect(combinarStackRevision([], sugerido, { conservarRevision: true, esApp: false })).toEqual(sugerido);
+
+  expect(combinarStackRevision(actual, sugerido, { conservarRevision: false, esApp: true })).toEqual([
+    { capa: 'frontend', tecnologia: 'Svelte 5', motivo: 'Elegido' },
+    { capa: 'backend', tecnologia: 'Rust', motivo: 'API' },
+  ]);
+  expect(combinarStackRevision(actual, sugerido, { conservarRevision: true, esApp: true })).toEqual(actual);
+  expect(combinarStackRevision([], sugerido, { conservarRevision: false, esApp: true })).toEqual(sugerido);
 });
 
 test('puntúa y filtra skills instaladas según tipo de proyecto y palabras clave', () => {

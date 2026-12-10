@@ -1,83 +1,174 @@
 <script lang="ts">
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { previewApp } from './preview.svelte';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
-  import { relleno } from '$lib/ui/movimiento';
-  import { tareasVisibles } from '$lib/estado';
+  import { menu, relleno } from '$lib/ui/movimiento';
+  import { plegable } from '$lib/ui/transicion';
+  import { chats, tareasVisibles } from '$lib/estado';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
-  import { esPedidoApp } from './appsVistaModelo';
+  import { armarFilasApps, type AccionPrincipalApp, type FilaApp } from './appsVistaModelo';
+  import ListaApps from './ListaApps.svelte';
+  import InspectorApp from './InspectorApp.svelte';
   import HerramientasApps from './HerramientasApps.svelte';
 
-  const herramientas = [
-    { id: 'crear', nombre: 'Crear proyecto' }, { id: 'probar', nombre: 'Probar y preparar' },
-    { id: 'doctor', nombre: 'Revisar dependencias' }, { id: 'cambios', nombre: 'Explicar cambios' },
-    { id: 'github', nombre: 'Explorar GitHub' },
-  ];
-  let seleccionado = $state('portada');
   let creando = $state(false);
-  const tareasApp = $derived(tareasVisibles().filter(tarea => tarea.objetivo.tareas.some(fase => esPedidoApp(fase.criterio))));
-  const proyectosApp = $derived([...new Map(tareasApp.map(tarea => [tarea.proyecto.id, tarea.proyecto])).values()]);
-  const herramienta = $derived(herramientas.find(item => item.id === seleccionado));
+  let seleccionadaId = $state('');
+  let herramientaActiva = $state<'crear' | 'github' | null>(null);
+  let solicitudPrueba = $state(0);
 
-  function abrirProyecto(id: string) {
-    navegacionPrincipal.irProyecto(id);
+  const reposPorProyecto = $derived(
+    Object.fromEntries(Object.entries(chats.contextos).map(([id, ctx]) => [id, ctx?.repo])),
+  );
+  const filas = $derived(armarFilasApps(tareasVisibles(), reposPorProyecto));
+  const seleccionada = $derived(filas.find(f => f.id === seleccionadaId) ?? null);
+  const principalEnBarra = $derived(herramientaActiva !== null || (filas.length > 0 && !seleccionada));
+
+  $effect(() => {
+    if (seleccionadaId && !filas.some(f => f.id === seleccionadaId)) {
+      seleccionadaId = '';
+    }
+  });
+
+  function abrirProyecto(app: FilaApp) {
+    navegacionPrincipal.irProyecto(app.id);
   }
 
+  function ejecutarPrincipal(accion: AccionPrincipalApp) {
+    if (!seleccionada) return;
+    if (accion.id === 'aprobar') {
+      navegacionPrincipal.irTarea(seleccionada.id, accion.tareaId, 'fases');
+      navegacionPrincipal.nav.fase = accion.faseId ?? null;
+      return;
+    }
+    navegacionPrincipal.irProyecto(seleccionada.id);
+  }
+
+  function probarAppDesdeMenu(app: FilaApp) {
+    herramientaActiva = null;
+    seleccionadaId = app.id;
+    solicitudPrueba += 1;
+  }
+
+  function abrirHerramienta(id: 'crear' | 'github') {
+    herramientaActiva = id;
+  }
+
+  function teclaVentana(evento: KeyboardEvent) {
+    if (evento.key !== 'Escape' || evento.defaultPrevented || creando) return;
+    if (evento.target instanceof HTMLInputElement || evento.target instanceof HTMLTextAreaElement || evento.target instanceof HTMLSelectElement) return;
+    if (herramientaActiva) {
+      evento.preventDefault();
+      herramientaActiva = null;
+    } else if (seleccionadaId) {
+      evento.preventDefault();
+      seleccionadaId = '';
+    }
+  }
 </script>
 
-<section class="panel-aplicacion vista-escritorio" aria-label="Apps">
+<svelte:window onkeydown={teclaVentana} />
+
+<section class="panel-aplicacion vista-escritorio vista-apps" aria-label="Apps">
   <PaginaHerramienta titulo="Apps" soloBarra>
+    {#snippet controles()}
+      <details class="popover-vista menu-mas" use:plegable={{ popover: true, efecto: menu }}>
+        <summary class="control-vista" aria-label="Más herramientas">Más</summary>
+        <div class="contenido-popover-vista">
+          <button type="button" class="control-vista" data-cierra-popover onclick={() => abrirHerramienta('crear')}>
+            Crear desde plantilla
+          </button>
+          <button type="button" class="control-vista" data-cierra-popover onclick={() => abrirHerramienta('github')}>
+            Explorar GitHub
+          </button>
+        </div>
+      </details>
+    {/snippet}
     {#snippet principal()}
-      <button class="control-vista primaria-vista" use:relleno onclick={() => creando = true}>
-        <Icono nombre="mas" /><EtiquetaRodante>Nueva app</EtiquetaRodante>
-      </button>
+      {#if principalEnBarra}
+        <button type="button" class="control-vista primaria-vista" use:relleno onclick={() => (creando = true)}>
+          <Icono nombre="mas" /><EtiquetaRodante>Nueva app</EtiquetaRodante>
+        </button>
+      {:else}
+        <button type="button" class="control-vista" onclick={() => (creando = true)}>
+          <Icono nombre="mas" />Nueva app
+        </button>
+      {/if}
     {/snippet}
   </PaginaHerramienta>
-  <PestanasSeccion etiqueta="Apps y herramientas" activa={seleccionado}
-    seleccionar={id => seleccionado = id}
-    secciones={[{ filas: [{ id: 'portada', titulo: 'Portada', icono: 'mosaico' }] },
-      { filas: herramientas.map(h => ({ id: h.id, titulo: h.nombre, icono: 'herramienta' })) }]}>
-    {#if seleccionado === 'portada'}
-      <PaginaHerramienta expandir>
-        {#snippet metricas()}
-          <TarjetaMetrica etiqueta="Proyectos de apps" valor={proyectosApp.length} />
-          <TarjetaMetrica etiqueta="Tareas de apps" valor={tareasApp.length} />
-          <TarjetaMetrica etiqueta="Vistas previas activas" valor={previewApp.activa ? 1 : 0} />
-        {/snippet}
-        <Tarjeta titulo="Apps">
-          {#if proyectosApp.length}
-            <nav aria-label="Proyectos de apps" use:navegarFilas>
-              {#each proyectosApp as p (p.id)}
-                <button class="fila-escritorio" data-fila onclick={() => abrirProyecto(p.id)}>
-                  <Icono nombre="maletin" />
-                  <span class="fila-principal">{p.nombre}</span><small>{p.estadoTexto}</small>
-                </button>
-              {/each}
-            </nav>
-          {:else}
-            <EstadoVacio icono="ventanas" titulo="Todavía no hay proyectos de apps">
-              <button class="control-vista" onclick={() => creando = true}>Nueva app</button>
-            </EstadoVacio>
-          {/if}
-        </Tarjeta>
-        <ComoFunciona>
-          <p>La lista se arma con las tareas visibles que piden una app. Una prueba web iniciada desde Probar y preparar puede anunciar una vista previa local al Navegador.</p>
-        </ComoFunciona>
-      </PaginaHerramienta>
-    {:else}
-      <PaginaHerramienta expandir>
-        <Tarjeta><HerramientasApps herramienta={herramienta?.id ?? ''} /></Tarjeta>
-      </PaginaHerramienta>
-    {/if}
-  </PestanasSeccion>
+
+  {#if herramientaActiva}
+    <div class="area-herramienta">
+      <div class="barra-volver">
+        <button type="button" class="control-vista" onclick={() => (herramientaActiva = null)}>
+          <Icono nombre="atras" tamano={14} />Volver a Apps
+        </button>
+      </div>
+      <HerramientasApps herramienta={herramientaActiva} />
+    </div>
+  {:else}
+    <div class="cuerpo-apps">
+      <ListaApps
+        {filas}
+        {seleccionadaId}
+        alSeleccionar={id => (seleccionadaId = id)}
+        alAbrirProyecto={abrirProyecto}
+        alProbarApp={probarAppDesdeMenu}
+        alLimpiarSeleccion={() => (seleccionadaId = '')}
+        alCrearNueva={() => (creando = true)}
+      />
+      {#if seleccionada}
+        <InspectorApp
+          app={seleccionada}
+          {solicitudPrueba}
+          alEjecutarPrincipal={ejecutarPrincipal}
+          alCerrar={() => (seleccionadaId = '')}
+        />
+      {/if}
+    </div>
+  {/if}
 </section>
 
-{#if creando}<NuevaTarea abierto appEscritorio alCerrar={() => creando = false} />{/if}
+{#if creando}
+  <NuevaTarea abierto appEscritorio alCerrar={() => (creando = false)} />
+{/if}
+
+<style>
+  .vista-apps {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .cuerpo-apps {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .area-herramienta {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .barra-volver {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--linea);
+  }
+
+  .menu-mas .contenido-popover-vista {
+    display: grid;
+    gap: 4px;
+    min-width: 11rem;
+    padding: 4px;
+  }
+
+  .menu-mas .contenido-popover-vista button {
+    justify-content: flex-start;
+    width: 100%;
+  }
+</style>

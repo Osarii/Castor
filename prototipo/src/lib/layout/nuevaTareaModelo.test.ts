@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test';
 import {
   aplicarDatosInicialesSobreBorrador,
   borradorTieneContenido,
+  CLAVE_BORRADOR_NUEVA_APP,
   CLAVE_BORRADOR_NUEVO_PROYECTO,
+  claveBorradorNuevaTarea,
   deserializarBorradorNuevoProyecto,
   etiquetaBotonPrincipal,
   formatearTiempoTranscurrido,
@@ -204,6 +206,31 @@ test('los datos iniciales mandan sobre el borrador y el almacenamiento ignora bo
 
   limpiarBorradorNuevoProyecto(almacen);
   expect(leerBorradorNuevoProyecto(almacen)).toBeNull();
+});
+
+test('Nueva app usa su propia clave de borrador y conserva los borradores previos de Nuevo proyecto', () => {
+  const almacen = crearAlmacenMemoria();
+  expect(claveBorradorNuevaTarea(false)).toBe(CLAVE_BORRADOR_NUEVO_PROYECTO);
+  expect(claveBorradorNuevaTarea(true)).toBe(CLAVE_BORRADOR_NUEVA_APP);
+
+  guardarBorradorNuevoProyecto(
+    { titulo: 'Proyecto viejo', repo: '/tmp/proyecto-viejo', criterio: 'Texto de proyecto', permisos: 'medio' },
+    almacen,
+  );
+  expect(leerBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP)).toBeNull();
+  expect(leerBorradorNuevoProyecto(almacen)?.repo).toBe('/tmp/proyecto-viejo');
+
+  guardarBorradorNuevoProyecto(
+    { titulo: 'Mi App', repo: '', criterio: 'Una app de gastos', permisos: 'medio' },
+    almacen,
+    CLAVE_BORRADOR_NUEVA_APP,
+  );
+  expect(leerBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP)?.titulo).toBe('Mi App');
+  expect(leerBorradorNuevoProyecto(almacen)?.titulo).toBe('Proyecto viejo');
+
+  limpiarBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP);
+  expect(leerBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP)).toBeNull();
+  expect(leerBorradorNuevoProyecto(almacen)?.titulo).toBe('Proyecto viejo');
 });
 
 test('formatea tiempo transcurrido y texto de carga según agente, etapa y reintento', () => {

@@ -131,6 +131,7 @@
     ] },
     { titulo: 'Proyectos', filas: [
       { id: 'lista-proyectos', nombre: 'Todos los proyectos', icono: 'maletin' as const },
+      { id: 'apps', nombre: 'Apps', icono: 'ventanas' as const },
       ...proyectos.lista.flatMap(p => {
         const trabajo = grupos.get(p.id) ?? [];
         const importado = chats.contextos[p.id]?.importacion;
@@ -484,7 +485,7 @@
 
 <div class="armazon">
   <div class="cuerpos">
-    {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {activa} {seleccionar} {prepararAgentes} />{/if}
+    {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
       <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} data-tauri-drag-region>
         <h1 data-tauri-drag-region>{titulo}</h1>
