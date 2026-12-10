@@ -188,22 +188,26 @@
   .vacio {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
     gap: 8px;
+    margin-inline: auto;
     padding: 32px 24px;
     max-width: 420px;
+    text-align: center;
   }
 
   .vacio h2 {
     margin: 0;
-    font-size: 14px;
+    font-family: var(--sans);
+    font-size: 15px;
     font-weight: 600;
     color: var(--txt);
   }
 
   .vacio p {
     margin: 0 0 4px;
+    max-width: 42ch;
     font-size: 13px;
     line-height: 1.45;
     color: var(--txt2);
