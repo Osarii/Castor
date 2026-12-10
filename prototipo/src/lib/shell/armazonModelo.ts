@@ -139,7 +139,10 @@ export function anchoInspector(ancho: number) {
 
 export function comandoTeclado(evento: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>, mac: boolean) {
   const tecla = evento.code === 'Digit0' || (evento.shiftKey && /^Digit[0-9]$/.test(evento.code))
-    ? evento.code.slice(-1) : evento.key.toLowerCase();
+    ? evento.code.slice(-1)
+    : evento.altKey && /^Key[A-Z]$/.test(evento.code)
+      ? evento.code.slice(-1).toLowerCase()
+      : evento.key.toLowerCase();
   return comandosEscritorio.find(({ atajo }) => {
     if (atajo === 'Ctrl+Super+S') return tecla === 's' && evento.ctrlKey && !evento.altKey &&
       (mac ? evento.metaKey && !evento.shiftKey : !evento.metaKey && evento.shiftKey);

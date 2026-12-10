@@ -3,7 +3,7 @@
   ["Quimera", "llaves", "Abrir Cuentas de IA", ""],
   ["Archivo", "nuevo-proyecto", "Nuevo proyecto", "CmdOrCtrl+Shift+N"],
   ["Archivo", "agregar-proyecto", "Agregar proyecto existente…", "CmdOrCtrl+N"],
-  ["Archivo", "nueva-conversacion", "Nueva conversación", ""],
+  ["Archivo", "nueva-conversacion", "Nueva conversación", "CmdOrCtrl+Alt+N"],
   ["Archivo", "agentes-detectar", "Volver a detectar agentes", "CmdOrCtrl+Alt+D"],
   ["Archivo", "agentes-agregar", "Agregar agente personalizado", "CmdOrCtrl+Alt+A"],
   ["Ver", "fuentes", "Mostrar u ocultar lista de fuentes", "Ctrl+Super+S"],

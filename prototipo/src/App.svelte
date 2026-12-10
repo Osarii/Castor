@@ -15,6 +15,7 @@
   import Actualizacion from '$lib/ui/Actualizacion.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import LimiteVista from '$lib/shell/LimiteVista.svelte';
+  import FalloVista from '$lib/shell/FalloVista.svelte';
   import { abrirVistaDiferida } from '$lib/shell/cargaVistaModelo';
   import { procesarAvisos } from '$lib/servicios/vigilanteAvisos';
   import { reiniciarAvisosRemotos } from '$lib/servicios/avisosRemotos';
@@ -40,6 +41,12 @@
   const etiqueta = enTauri ? getCurrentWindow().label : 'main';
   const rapido = etiqueta === 'panel-rapido';
   const estresPintado = estresPintadoActivo();
+
+  onMount(() => {
+    if (rapido || verPortalPublico || !authFde.configurado) return;
+    // Adelanta el grafo mientras se resuelve la sesión o se muestra el login, también en producción.
+    void import('$lib/shell/Principal.svelte').catch(() => {});
+  });
 
   $effect(() => {
     if (!estresPintado || !authFde.usuario || rapido) return;
@@ -163,7 +170,8 @@
   <LimiteVista mensaje="No se pudo abrir el panel rápido.">
     {#await abrirVistaDiferida(() => import('$lib/shell/PanelRapido.svelte'))}
       <p class="estado-escritorio" role="status">Abriendo panel rápido…</p>
-    {:then modulo}<modulo.default />{/await}
+    {:then modulo}<modulo.default />
+    {:catch error}<FalloVista mensaje="No se pudo abrir el panel rápido." {error} />{/await}
   </LimiteVista>
 {:else if verPortalPublico}
   <main class="puerta puerta-escucha-publico">
@@ -204,6 +212,8 @@
       <p class="estado-escritorio" role="status">Abriendo Quimera…</p>
     {:then modulo}
       <modulo.default />
+    {:catch error}
+      <FalloVista mensaje="No se pudo abrir la ventana principal." {error} />
     {/await}
     </LimiteVista>
     <div class="avisos-flotantes">
