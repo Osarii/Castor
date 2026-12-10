@@ -20,7 +20,9 @@
   const reposPorProyecto = $derived(
     Object.fromEntries(Object.entries(chats.contextos).map(([id, ctx]) => [id, ctx?.repo])),
   );
-  const filas = $derived(armarFilasApps(tareasVisibles(), reposPorProyecto));
+  const tareas = $derived(tareasVisibles());
+  const filas = $derived(armarFilasApps(tareas, reposPorProyecto));
+  const revisionDependencias = $derived(tareas.flatMap(t => t.objetivo.tareas.map(f => f.integrada_en ?? '')).join(','));
   const seleccionada = $derived(filas.find(f => f.id === seleccionadaId) ?? null);
   const principalEnBarra = $derived(herramientaActiva !== null || (filas.length > 0 && !seleccionada));
 
@@ -121,6 +123,7 @@
         <InspectorApp
           app={seleccionada}
           {solicitudPrueba}
+          {revisionDependencias}
           alEjecutarPrincipal={ejecutarPrincipal}
           alCerrar={() => (seleccionadaId = '')}
         />

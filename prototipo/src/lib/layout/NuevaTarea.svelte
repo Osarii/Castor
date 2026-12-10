@@ -51,6 +51,7 @@
   import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
   import { servicioInstalacion } from '$lib/modulos/skills/instalacionServicio';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
+  import { dependenciasProyecto } from '$lib/servicios/dependencias';
   import DatosNuevaApp from '$lib/modulos/apps/DatosNuevaApp.svelte';
   import {
     pedidoApp,
@@ -127,6 +128,7 @@
   );
   let repo = $state('');
   let tipoApp = $state<TipoApp>('auto');
+  let permitirDependencias = $state(true);
   let homeUsuario = $state('');
   let carpetaPersonalizada = $state(false);
   let carpetaAutoLista = $state('');
@@ -219,6 +221,7 @@
       archivos,
       pruebas,
       comando,
+      ...(appEscritorio ? { permitirDependencias } : {}),
       roles: $state.snapshot(roles),
       cuentaCodex,
       cuentaClaude,
@@ -252,6 +255,7 @@
     criterio = '';
     repo = crearProyecto ? repoInicial : '';
     tipoApp = tipoAppInicial;
+    permitirDependencias = true;
     carpetaPersonalizada = Boolean(repoInicial.trim());
     carpetaAutoLista = '';
     base = '';
@@ -376,6 +380,7 @@
     estabaAbierto = true;
     borradorListo = false;
     tipoApp = tipoAppInicial;
+    permitirDependencias = true;
     carpetaAutoLista = '';
     if (appEscritorio && !homeUsuario) {
       void homeDir().then((dir) => { homeUsuario = dir; }).catch(() => {});
@@ -393,6 +398,7 @@
       archivos = aplicado.archivos;
       pruebas = aplicado.pruebas;
       comando = aplicado.comando;
+      permitirDependencias = aplicado.permitirDependencias ?? true;
       cuentaCodex = aplicado.cuentaCodex;
       cuentaClaude = aplicado.cuentaClaude;
       cuentaAgy = aplicado.cuentaAgy;
@@ -536,6 +542,7 @@
       if (cambiosSkills.length > 0) {
         await servicioInstalacion().consultarSkillsLocales(idMotorProyecto, ruta, cambiosSkills);
       }
+      if (appEscritorio) await dependenciasProyecto.nuevaApp(ruta, permitirDependencias);
       tareasUI.creando = { proyectoId: idProyecto, titulo: nombre };
       const manifiesto = aplicarRolesAManifiesto({
         schema: 'orchestor.mission/v1', name: nombre,
@@ -579,6 +586,7 @@
       carpetaPersonalizada = false;
       carpetaAutoLista = '';
       tipoApp = tipoAppInicial;
+      permitirDependencias = true;
       titulo = ''; criterio = ''; repo = ''; base = ''; archivos = ''; pruebas = ''; comando = '';
       alCerrar();
     } catch (e) { error = normalizarErrorServidor(e).mensaje; }
@@ -651,7 +659,10 @@
         <details use:plegable><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Quimera usa el último commit y el alcance del proyecto si dejas esos campos vacíos.</p>
-            {#if appEscritorio}<SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />{/if}
+            {#if appEscritorio}
+              <label class="permiso-dependencias"><input type="checkbox" bind:checked={permitirDependencias} disabled={estaOcupado} /> Quimera puede instalar las dependencias que necesite esta app</label>
+              <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
+            {/if}
             <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={estaOcupado || deteccion !== 'lista'} opciones={agentes} {revisores} compacto />
             {#if !criterioInicial && !crearProyecto}{@render campoCriterio()}{/if}
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={estaOcupado} /></label>
@@ -705,6 +716,8 @@
 {/if}
 
 <style>
+  label.permiso-dependencias { display: flex; align-items: center; gap: 6px; }
+  .permiso-dependencias input { width: auto; }
   .velo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--s4); }
   .fondo { background: var(--velo-escritorio); position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; }
   .dialogo {

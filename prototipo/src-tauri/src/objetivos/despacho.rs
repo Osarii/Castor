@@ -43,7 +43,7 @@ impl EjecutorMision for EjecutorPorManifiesto {
         }
         let mut entorno = self.entorno();
         fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, cuentas);
-        fiber_rs::despacho_real::ejecutar_manifiesto_real(manifiesto.clone(), run_id, cancelar, &entorno)
+        crate::dependencias::pruebas::ejecutar_fase(manifiesto, run_id, cancelar, &entorno, &self.data_dir)
     }
 
     fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
@@ -69,8 +69,15 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
     let id_hilo = id.clone();
     let lanzamiento = std::thread::Builder::new().name("quimera-objetivo-autorizado".into()).spawn(move || {
         let misiones = misiones();
-        let mut store = StorePorOperacion::nuevo(data.clone());
+        let mut store = crate::dependencias::fases::Store::nuevo(data.clone());
         let ejecutor = EjecutorPorManifiesto::nuevo(data.clone());
+        if let Ok(objetivo) = store.obtener(&id_hilo) {
+            if !objetivo.pausado && !objetivo.cancelado && !objetivo.vencido {
+                if let Err(e) = crate::dependencias::fases::despues_de_integrar(&mut store, &data, &objetivo, true) {
+                    pausar_sin_despacho(&mut store, &id_hilo, Some(&e));
+                }
+            }
+        }
         let mut hubo_despacho = false;
         let mut pasos = 0;
         while pasos < 100 {
@@ -90,6 +97,11 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
             }
             if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
                 activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+                return;
+            }
+            if let Err(e) = crate::dependencias::fases::comprobar_herramientas(&data, &objetivo) {
+                pausar_sin_despacho(&mut store, &id_hilo, Some(&e));
+                activos().lock().unwrap_or_else(|p| p.into_inner()).remove(&id_hilo);
                 return;
             }
             drop(turno);
@@ -199,7 +211,7 @@ fn aviso_auditoria_incompleta(objetivo: &fiber_rs::objetivos::Objetivo) -> Optio
         .then_some("Hay una fase con auditoría incompleta. Pulsa «Volver a auditar» en esa fase para continuar.")
 }
 
-fn pausar_sin_despacho(store: &mut StorePorOperacion, id: &str, motivo: Option<&str>) {
+fn pausar_sin_despacho(store: &mut dyn ObjetivosStore, id: &str, motivo: Option<&str>) {
     let _ = store.cambiar(id, "despacho_detenido", &mut |objetivo| {
         if !objetivo.cancelado && !objetivo.pausado {
             objetivo.pausado = true;
@@ -288,6 +300,12 @@ pub fn prevalidar_inicio(data: &Path, id: &str, plan_aprobado: bool) -> Result<(
         && !(objetivo.ejecucion_automatica() && fiber_rs::fases_integracion::tiene_integracion_pendiente(&objetivo)) {
         return Err("La ejecución anterior quedó incierta; revisa el estado de la fase antes de reanudar.".into());
     }
+    objetivo = crate::dependencias::fases::despues_de_integrar(&mut store, data, &objetivo, false)?;
+    let repos: std::collections::BTreeSet<_> = objetivo.tareas.iter()
+        .filter_map(|t| t.entrada.variantes.get(t.variante)?.manifiesto.pointer("/project/repo")?.as_str().map(str::to_owned)).collect();
+    for repo in repos {
+        objetivo = crate::dependencias::fases::actualizar_base(&mut store, data, &objetivo, Path::new(&repo))?;
+    }
     let mut entorno = EjecutorPorManifiesto::nuevo(data.to_path_buf()).entorno();
     fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, [objetivo.cuenta_codex.as_deref(), objetivo.cuenta_claude.as_deref(), objetivo.cuenta_agy.as_deref()]);
     let mut candidato = objetivo.clone();
@@ -304,6 +322,7 @@ pub fn prevalidar_inicio(data: &Path, id: &str, plan_aprobado: bool) -> Result<(
                 .map_err(|e| format!("Manifiesto inválido: {e}"))?;
             manifiesto.turno.preparacion_automatica = objetivo.ejecucion_automatica();
             fiber_rs::mission::validar_manifiesto(&manifiesto)?;
+            crate::dependencias::pruebas::plan_aprobado(Path::new(&manifiesto.project.repo), &manifiesto.project.base_commit, data)?;
             fiber_rs::agents::ejecutor_desde_env(manifiesto, &entorno)?;
         }
     }

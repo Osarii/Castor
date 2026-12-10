@@ -306,3 +306,8 @@ test('el borrador conserva stack editado y skills marcadas', () => {
   expect(recuperado.palabrasSkills).toEqual(['crm', 'clientes']);
   expect(recuperado.skillsMarcadas).toEqual(['crm-tablas']);
 });
+
+test('Nueva app conserva la decisión sobre instalar dependencias al recuperar el borrador', () => {
+  const borrador = serializarBorradorNuevoProyecto({ titulo: 'Mi app', permitirDependencias: false });
+  expect(deserializarBorradorNuevoProyecto(borrador)?.permitirDependencias).toBe(false);
+});

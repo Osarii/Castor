@@ -8,20 +8,24 @@
     type AccionPrincipalApp,
     type FilaApp,
   } from './appsVistaModelo';
+  import PermitirDependencias from './PermitirDependencias.svelte';
   import ProbarApp from './ProbarApp.svelte';
 
   let {
     app,
     solicitudPrueba = 0,
+    revisionDependencias = '',
     alEjecutarPrincipal,
     alCerrar,
   }: {
     app: FilaApp;
     solicitudPrueba?: number;
+    revisionDependencias?: string;
     alEjecutarPrincipal: (accion: AccionPrincipalApp) => void;
     alCerrar: () => void;
   } = $props();
 
+  let commitDependencias = $state('');
   let tieneManifiesto = $state(false);
   let tipoManifiesto = $state('');
   let tipoDependencias = $state('web-servidor');
@@ -38,6 +42,7 @@
 
   $effect(() => {
     void app.id;
+    commitDependencias = '';
     tieneManifiesto = false;
     tipoManifiesto = '';
     tipoDependencias = app.tipoDoctor;
@@ -131,8 +136,12 @@
   </dl>
 
   {#if app.carpeta}
+    {#key app.carpeta}
+      <PermitirDependencias repo={app.carpeta} revision={revisionDependencias} alAprobar={commit => commitDependencias = commit} />
+    {/key}
     <ProbarApp
       repo={app.carpeta}
+      revision={`${revisionDependencias}:${commitDependencias}`}
       solicitudPrueba={solicitudEfectiva}
       alCambiarManifiesto={(disponible, tipo) => {
         tieneManifiesto = disponible;

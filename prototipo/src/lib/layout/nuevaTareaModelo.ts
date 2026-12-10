@@ -53,6 +53,7 @@ export interface BorradorNuevoProyecto {
   pruebas: string;
   comando: string;
   roles?: ConfigRolesMision;
+  permitirDependencias?: boolean;
   cuentaCodex: string;
   cuentaClaude: string;
   cuentaAgy: string;
@@ -270,6 +271,7 @@ export function normalizarBorradorNuevoProyecto(entrada: Partial<Omit<BorradorNu
     autorizado: entrada.autorizado === true,
   };
   if (roles) borrador.roles = roles;
+  if (typeof entrada.permitirDependencias === 'boolean') borrador.permitirDependencias = entrada.permitirDependencias;
   if (proveedorPlan) borrador.proveedorPlan = proveedorPlan;
   if (tipoProyecto) borrador.tipoProyecto = tipoProyecto;
   if (stackEditado.length) borrador.stackEditado = stackEditado;
@@ -322,6 +324,7 @@ export function deserializarBorradorNuevoProyecto(crudo: string | null | undefin
     pruebas: textoSeguro(obj.pruebas),
     comando: textoSeguro(obj.comando),
     roles: obj.roles as ConfigRolesMision | undefined,
+    permitirDependencias: typeof obj.permitirDependencias === 'boolean' ? obj.permitirDependencias : undefined,
     cuentaCodex: textoSeguro(obj.cuentaCodex),
     cuentaClaude: textoSeguro(obj.cuentaClaude),
     cuentaAgy: textoSeguro(obj.cuentaAgy),

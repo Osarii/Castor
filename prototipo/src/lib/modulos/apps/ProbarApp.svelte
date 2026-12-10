@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
+  import { preparacionProyecto, type EstadoPreparacion } from '$lib/servicios/preparacion';
   import { apps } from '$lib/servicios/apps';
   import { copiar } from '$lib/shell/menuEntidad';
   import {
@@ -16,14 +17,17 @@
   let {
     repo,
     solicitudPrueba = 0,
+    revision = '',
     alCambiarManifiesto,
   }: {
     repo: string;
     solicitudPrueba?: number;
+    revision?: string;
     alCambiarManifiesto?: (disponible: boolean, tipo?: string) => void;
   } = $props();
 
   let manifiesto = $state<ManifiestoBase | null>(null);
+  let preparacionAprobada = $state<EstadoPreparacion | null>(null);
   let cargandoManifiesto = $state(false);
   let sinManifiesto = $state(false);
   let confirmando = $state<AccionEjecucion | null>(null);
@@ -41,12 +45,20 @@
 
   const comandoArrancar = $derived(manifiesto ? formatearComando(manifiesto.manifiesto.arrancar.argv) : '');
   const comandoTests = $derived(manifiesto ? formatearComando(manifiesto.manifiesto.probar) : '');
-  const comandoPreparar = $derived(manifiesto ? formatearComandosPreparacion(manifiesto.manifiesto.preparar) : '');
+  const comandoPreparar = $derived(preparacionAprobada ? preparacionAprobada.preparacion.join(' · ') : manifiesto ? formatearComandosPreparacion(manifiesto.manifiesto.preparar) : '');
 
   function comandoDe(accion: AccionEjecucion): string {
     if (accion === 'probar') return comandoArrancar;
     if (accion === 'probar_tests') return comandoTests;
     return comandoPreparar;
+  }
+
+  function textoConfirmar(accion: AccionEjecucion, redApp: boolean): string {
+    const comando = comandoDe(accion);
+    if (accion === 'preparar' && preparacionAprobada?.red === false) {
+      return `Se ejecutará \`${comando}\` en aislamiento, sin red`;
+    }
+    return textoConfirmacionEjecucion(accion, comando, redApp);
   }
 
   function etiquetaConfirmar(accion: AccionEjecucion): string {
@@ -57,7 +69,9 @@
 
   $effect(() => {
     const ruta = repo.trim();
+    void revision;
     manifiesto = null;
+    preparacionAprobada = null;
     sinManifiesto = false;
     confirmando = null;
     estado = '';
@@ -75,6 +89,9 @@
         manifiesto = resultado;
         sinManifiesto = false;
         alCambiarManifiesto?.(true, resultado.manifiesto.tipo);
+        void preparacionProyecto.estado(ruta, resultado.base_commit).then(estado => {
+          if (vigente && estado.presente && estado.aprobado) preparacionAprobada = estado;
+        }).catch(() => {});
       })
       .catch(() => {
         if (!vigente) return;
@@ -242,7 +259,7 @@
 
     {#if confirmando}
       <div class="confirmacion" role="region" aria-label="Confirmar ejecución">
-        <p>{textoConfirmacionEjecucion(confirmando, comandoDe(confirmando), manifiesto.manifiesto.red)}</p>
+        <p>{textoConfirmar(confirmando, manifiesto.manifiesto.red)}</p>
         <div class="botones-confirmar">
           <button type="button" class="control-vista" disabled={ocupado} onclick={ejecutarConfirmado}>
             {etiquetaConfirmar(confirmando)}

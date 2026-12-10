@@ -509,9 +509,11 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     if head_sha(&repo)? != manifiesto.project.base_commit {
         return Err("El repositorio cambió desde el commit base del manifiesto".into());
     }
-    if !manifiesto.turno.preparacion_automatica {
-        crate::preparacion::plan_aprobado(&repo, &manifiesto.project.base_commit,
-            env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(std::path::Path::new))?;
+    let data = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(std::path::Path::new);
+    if !manifiesto.turno.preparacion_automatica
+        || crate::preparacion::estado(&repo, &manifiesto.project.base_commit, data).is_ok_and(|e| e.presente && e.aprobado)
+    {
+        crate::preparacion::plan_aprobado(&repo, &manifiesto.project.base_commit, data)?;
     }
     crate::mission::validar_roles(&manifiesto)?;
     let config = ConfigAgentes::desde_env(env, repo)?;
@@ -586,7 +588,10 @@ impl EjecutorMision for EjecutorAgentes {
         }
         crate::cerebro::cupos::comprobar_mision(&self.config, &manifiesto)?;
         // Se verifica una sola vez, antes de cualquier agente; después el plan no se vuelve a leer.
-        let plan = if manifiesto.turno.preparacion_automatica {
+        let plan = if manifiesto.turno.preparacion_automatica
+            && !crate::preparacion::estado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())
+                .is_ok_and(|e| e.presente && e.aprobado)
+        {
             crate::preparacion::plan_automatico(&self.config.worktree, &manifiesto.project.base_commit)?
         } else {
             crate::preparacion::plan_aprobado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())?

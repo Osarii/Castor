@@ -1,0 +1,237 @@
+use super::*;
+
+#[test]
+fn detecta_cada_ecosistema_por_sus_archivos() {
+    for (archivo, nombre) in [
+        ("bun.lock", "Bun"),
+        ("bun.lockb", "Bun"),
+        ("package-lock.json", "npm"),
+        ("pnpm-lock.yaml", "pnpm"),
+        ("yarn.lock", "Yarn"),
+        ("uv.lock", "uv"),
+        ("poetry.lock", "Poetry"),
+        ("requirements.txt", "pip"),
+        ("Cargo.lock", "Cargo"),
+        ("Cargo.toml", "Cargo"),
+        ("go.mod", "Go"),
+        ("go.sum", "Go"),
+        ("build.gradle", "Gradle"),
+        ("build.gradle.kts", "Gradle"),
+        ("gradlew", "Gradle"),
+        ("pom.xml", "Maven"),
+        ("App.csproj", ".NET"),
+        ("packages.lock.json", ".NET"),
+        ("pubspec.yaml", "Dart"),
+        ("pubspec.lock", "Dart"),
+        ("composer.json", "Composer"),
+        ("composer.lock", "Composer"),
+        ("Gemfile", "Bundler"),
+        ("Gemfile.lock", "Bundler"),
+    ] {
+        let plan = planificar([archivo], |_| false, None).unwrap();
+        assert_eq!(plan.pasos.len(), 1, "{archivo}");
+        assert_eq!(plan.pasos[0].ecosistema, nombre, "{archivo}");
+    }
+    let plan = planificar(["pubspec.yaml"], |_| true, None).unwrap();
+    assert_eq!(plan.pasos[0].ecosistema, "Flutter");
+}
+
+#[test]
+fn combina_paquetes_y_sus_caches_dentro_de_cada_carpeta() {
+    let plan = planificar(
+        [
+            "bun.lock",
+            "src-tauri/Cargo.lock",
+            "src-tauri/Cargo.toml",
+            "backend/go.mod",
+            "node_modules/ajeno/package-lock.json",
+            "vendor/ajeno/Gemfile",
+        ],
+        |_| false,
+        None,
+    )
+    .unwrap();
+    assert_eq!(plan.pasos.len(), 3);
+    let [bun, go, cargo] = plan.pasos.as_slice() else {
+        unreachable!()
+    };
+    assert!(
+        bun.instalar
+            .contains("bun install --frozen-lockfile --ignore-scripts")
+    );
+    assert!(
+        bun.pruebas
+            .contains("BUN_INSTALL_CACHE_DIR=\"$PWD/.quimera-deps/bun\"")
+    );
+    assert!(
+        go.instalar
+            .contains("GOMODCACHE=\"$PWD/.quimera-deps/go/mod\"")
+    );
+    assert!(go.pruebas.contains("GOTOOLCHAIN=local go test ./..."));
+    assert!(
+        cargo
+            .instalar
+            .starts_with("cd './src-tauri' && CARGO_HOME=")
+    );
+    assert!(cargo.instalar.ends_with("cargo fetch --locked"));
+    assert!(cargo.pruebas.ends_with("cargo test --offline"));
+    let ignore = plan.gitignore("original\n!.quimera-deps/\n");
+    assert!(ignore.ends_with(".quimera-deps/\nnode_modules/\ntarget/\n"));
+    assert_eq!(plan.gitignore(&ignore), ignore);
+}
+
+#[test]
+fn respeta_bloqueos_controles_y_advertencias_del_catalogo() {
+    for (archivos, comando, ejecuta) in [
+        (&["package-lock.json"][..], "npm ci --ignore-scripts", false),
+        (
+            &["pnpm-lock.yaml"][..],
+            "pnpm install --frozen-lockfile --ignore-scripts",
+            false,
+        ),
+        (
+            &["yarn.lock"][..],
+            "yarn install --frozen-lockfile --ignore-scripts",
+            false,
+        ),
+        (
+            &["yarn.lock", ".yarnrc.yml"][..],
+            "yarn install --immutable --mode=skip-build",
+            true,
+        ),
+        (&["uv.lock"][..], "uv sync --frozen", true),
+        (&["poetry.lock"][..], "install --no-root", true),
+        (
+            &["requirements.txt"][..],
+            "--target .quimera-deps/python",
+            true,
+        ),
+        (&["gradlew"][..], "sh ./gradlew --no-daemon", true),
+        (&["pom.xml"][..], "dependency:go-offline", true),
+        (
+            &["App.csproj", "packages.lock.json"][..],
+            "dotnet restore --locked-mode",
+            true,
+        ),
+        (&["App.csproj"][..], "dotnet restore", true),
+        (
+            &["pubspec.lock"][..],
+            "flutter pub get --enforce-lockfile",
+            true,
+        ),
+        (
+            &["composer.lock"][..],
+            "composer install --no-plugins --no-scripts",
+            false,
+        ),
+        (
+            &["Gemfile.lock"][..],
+            "BUNDLE_DEPLOYMENT=true bundle install",
+            true,
+        ),
+    ] {
+        let plan = planificar(archivos.iter().copied(), |_| true, None).unwrap();
+        let paso = &plan.pasos[0];
+        assert!(paso.instalar.contains(comando), "{}", paso.instalar);
+        assert!(
+            paso.entorno_pruebas
+                .iter()
+                .any(|(_, dir)| dir.starts_with(".quimera-deps/"))
+        );
+        assert_eq!(paso.ejecuta_codigo_al_instalar, ejecuta, "{comando}");
+    }
+}
+
+#[test]
+fn json_respeta_formato_y_limites_de_fiber() {
+    let plan = planificar(["app con 'espacios'/requirements.txt"], |_| false, None).unwrap();
+    let bytes = plan.castor_json().unwrap();
+    let valor: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(bytes.len() <= 16 * 1024);
+    assert_eq!(valor["preparacion"][0], plan.pasos[0].instalar);
+    assert_eq!(valor["limpieza"], serde_json::json!([]));
+    assert_eq!(valor["red"], true);
+    assert!((1..=1800).contains(&valor["timeout_segundos"].as_u64().unwrap()));
+    assert!(
+        plan.pasos[0]
+            .instalar
+            .starts_with("cd './app con '\\''espacios'")
+    );
+    assert!(planificar(["mal\nicioso/go.mod"], |_| false, None).is_err());
+    let rutas: Vec<_> = (0..21).map(|i| format!("app{i}/Cargo.lock")).collect();
+    assert!(planificar(rutas.iter().map(String::as_str), |_| false, None).is_err());
+    let rutas: Vec<_> = (0..19)
+        .map(|i| format!("app{i}{}/requirements.txt", "a".repeat(1300)))
+        .collect();
+    assert!(
+        planificar(rutas.iter().map(String::as_str), |_| false, None)
+            .unwrap_err()
+            .contains("16 KiB")
+    );
+}
+
+#[test]
+fn informa_herramienta_faltante_sin_ejecutarla() {
+    let plan = planificar(
+        ["requirements.txt", "otro/requirements.txt"],
+        |_| false,
+        Some(OsStr::new("")),
+    )
+    .unwrap();
+    assert_eq!(
+        plan.faltantes,
+        ["Falta Python 3 para instalar las dependencias de esta app."]
+    );
+    let ruta = std::env::temp_dir().join(format!("quimera-deps-path-{}", std::process::id()));
+    std::fs::create_dir(&ruta).unwrap();
+    let bin = ruta.join("python3");
+    std::fs::write(&bin, "esto no es un ejecutable válido").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let plan = planificar(["requirements.txt"], |_| false, Some(ruta.as_os_str())).unwrap();
+    assert!(plan.faltantes.is_empty());
+    std::fs::remove_dir_all(ruta).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn el_shell_acepta_los_comandos_del_catalogo_sin_ejecutarlos() {
+    let plan = planificar(
+        [
+            "bun.lock",
+            "npm/package-lock.json",
+            "yarn/yarn.lock",
+            "pnpm/pnpm-lock.yaml",
+            "android/gradlew",
+            "java/pom.xml",
+            "dotnet/Test.csproj",
+            "flutter/pubspec.yaml",
+            "ruby/Gemfile",
+            "php/composer.json",
+            "python/requirements.txt",
+            "poetry/poetry.lock",
+            "uv/uv.lock",
+            "go/go.mod",
+            "cargo con 'espacios'/Cargo.toml",
+        ],
+        |dir| dir == "flutter",
+        None,
+    )
+    .unwrap();
+    for paso in plan.pasos {
+        for comando in [paso.instalar, paso.pruebas] {
+            let salida = std::process::Command::new("/bin/sh")
+                .args(["-n", "-c", &comando])
+                .output()
+                .unwrap();
+            assert!(
+                salida.status.success(),
+                "{comando}: {}",
+                String::from_utf8_lossy(&salida.stderr)
+            );
+        }
+    }
+}

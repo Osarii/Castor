@@ -32,6 +32,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
 tokio = { version = "1", features = ["time", "net", "fs", "io-util", "sync"] }
 fiber-rs = { path = "../fiber-rs" }
+dependencias-rs = { path = "../dependencias-rs" }
 servidor-rs = { path = "../servidor-rs" }
 sha2 = "0.10"
 # Versiones ya presentes en el árbol de Tauri y del servidor embebido.

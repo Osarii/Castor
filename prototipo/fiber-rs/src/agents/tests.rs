@@ -568,3 +568,63 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
         assert_eq!(revision, original);
     }
 
+
+#[test]
+fn fase_automatica_prefiere_castor_aprobado_y_respeta_su_hash() {
+    use crate::{fases_git::FaseWorktree, preparacion, safe_git::git_seguro};
+    use std::fs;
+
+    struct CapturarPreparacion;
+    impl Aislamiento for CapturarPreparacion {
+        fn nombre(&self) -> &'static str { "capturar-preparacion" }
+        fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            Err(format!("Comando de prueba: {}", sol.args.last().unwrap()))
+        }
+    }
+
+    let cfg = cfg_prueba();
+    let repo = &cfg.worktree;
+    let data = cfg.home_dir.parent().unwrap().join("datos");
+    fs::create_dir_all(&data).unwrap();
+    crate::safe_git::inicializar_repo_desechable(repo).unwrap();
+    let confirmar = |archivos: &[&str]| {
+        let mut add = vec!["add", "--"];
+        add.extend_from_slice(archivos);
+        git_seguro(repo, &add).unwrap();
+        git_seguro(repo, &["-c", "user.name=Prueba", "-c", "user.email=test@local.invalid", "commit", "-m", "Base"]).unwrap();
+        head_sha(repo).unwrap()
+    };
+    let ejecutar = |commit: &str| {
+        let run = Uuid::new_v4().to_string();
+        let fase = FaseWorktree::crear(&data, repo, &run, commit).unwrap();
+        let mut cfg = cfg.clone();
+        cfg.worktree = fase.ruta().to_path_buf();
+        let mut m: ManifiestoMision = serde_json::from_value(json!({
+            "schema":"orchestor.mission/v1", "objective":"Probar preparación",
+            "project":{"id":"p","repo":fase.ruta(),"base_commit":commit},
+            "assignments":[{"id":"a","agent":"claude","write_scope":["candidato.txt"]}],
+            "authorized_files":["candidato.txt"]
+        })).unwrap();
+        m.turno.preparacion_automatica = true;
+        let resultado = EjecutorAgentes::nuevo(cfg, m, vec![], false, Arc::new(CapturarPreparacion))
+            .con_directorio_actividad(Some(data.clone()))
+            .ejecutar(&run, "p", "", &Arc::new(AtomicBool::new(false))).unwrap_err();
+        fase.eliminar_todo(&data);
+        resultado
+    };
+
+    fs::write(repo.join("package.json"), r#"{"dependencies":{"vite":"7.2.2"}}"#).unwrap();
+    fs::write(repo.join("bun.lock"), "{}").unwrap();
+    let base = confirmar(&["package.json", "bun.lock"]);
+    assert!(ejecutar(&base).contains("Comando de prueba: bun install --frozen-lockfile --ignore-scripts"));
+    fs::write(repo.join("castor.json"), r#"{"preparacion":["echo aprobado"],"red":true}"#).unwrap();
+    let base = confirmar(&["castor.json"]);
+    assert!(ejecutar(&base).contains("PREPARACION_AUTOMATICA: castor.json"));
+    let hash = preparacion::estado(repo, &base, Some(&data)).unwrap().hash.unwrap();
+    preparacion::aprobar(repo, &base, &hash, &data).unwrap();
+    assert!(ejecutar(&base).contains("Comando de prueba: echo aprobado"));
+    fs::write(repo.join("castor.json"), r#"{"preparacion":["echo distinto"],"red":true}"#).unwrap();
+    let nueva = confirmar(&["castor.json"]);
+    assert!(ejecutar(&nueva).contains("PREPARACION_AUTOMATICA: castor.json"));
+    fs::remove_dir_all(cfg.home_dir.parent().unwrap()).unwrap();
+}

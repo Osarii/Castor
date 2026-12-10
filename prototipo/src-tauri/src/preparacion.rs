@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use fiber_rs::{preparacion, safe_git::{es_sha_git, head_sha}};
 
-fn repo_valido(repo: &str) -> Result<PathBuf, String> {
+pub(crate) fn repo_valido(repo: &str) -> Result<PathBuf, String> {
     let ruta = Path::new(repo);
     if !ruta.is_absolute() { return Err("El repositorio debe tener una ruta absoluta".into()); }
     ruta.canonicalize().map_err(|e| format!("No se pudo abrir el repositorio: {e}"))
@@ -40,7 +40,7 @@ pub async fn preparacion_aprobar(app: tauri::AppHandle, repo: String, commit: St
 #[tauri::command]
 pub async fn preparacion_revocar(app: tauri::AppHandle, repo: String) -> Result<(), String> {
     let data = crate::vista_fases::directorio_datos(&app)?;
-    tauri::async_runtime::spawn_blocking(move || preparacion::revocar(&repo_valido(&repo)?, &data))
+    tauri::async_runtime::spawn_blocking(move || crate::dependencias::revocar(&repo_valido(&repo)?, &data))
         .await.map_err(|e| e.to_string())?
 }
 
