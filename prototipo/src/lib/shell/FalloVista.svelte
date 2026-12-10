@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { getContext } from 'svelte';
+  import { REINTENTAR_VISTA } from './cargaVistaModelo';
   import { plegable } from '$lib/ui/transicion';
-  let { mensaje, error, reintentar }: { mensaje: string; error: unknown; reintentar: () => void } = $props();
+  const reintentarVista = getContext<() => void>(REINTENTAR_VISTA);
+  let { mensaje, error, reintentar = reintentarVista }: { mensaje: string; error: unknown; reintentar?: () => void } = $props();
 </script>
 
 <div class="fallo vista-escritorio" role="alert">
