@@ -14,6 +14,7 @@
     agenteNombre, agentesAnalisis, analizarImportado, aprobarImportacion,
     leerInforme, type OpcionAnalisis,
   } from './estadoImportacion.svelte';
+  import PermitirDependencias from '$lib/modulos/apps/PermitirDependencias.svelte';
   import DatosClaveInforme from './DatosClaveInforme.svelte';
   import ValorCopiableInforme from './ValorCopiableInforme.svelte';
   import {
@@ -152,6 +153,9 @@
   {/if}
 
   {#if informe && !activo}
+    {#key importacion.repo}
+      <PermitirDependencias repo={importacion.repo} revision={analisis?.revision} />
+    {/key}
     {#snippet fichas()}{@render tecnologias(informe!.stack)}{/snippet}
     {#if inspector}
       <div class="bloque">

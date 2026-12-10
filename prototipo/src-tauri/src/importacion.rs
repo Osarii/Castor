@@ -552,14 +552,17 @@ pub async fn aceptar_plan_importacion(
         let importado = motor::leer(&base, Path::new(&repo))?;
         let repo = Path::new(&importado.proyecto.repo_root);
         let analisis = leer_analisis(repo)?.ok_or("Todavía no hay un informe de importación.")?;
+        let vigente = rama_y_head(repo, &importado)?;
         if analisis.revision != revision
             || analisis.head != head
-            || rama_y_head(repo, &importado)? != head
+            || (vigente != head
+                && crate::dependencias::padre_preparacion(repo, &vigente, &data)?.as_deref() != Some(head.as_str()))
         {
             return Err(
                 "El repositorio cambió. Vuelve a analizarlo antes de aceptar fases.".into(),
             );
         }
+        let head = vigente;
         let fases = fases_aceptadas(analisis.informe, &objetivos)?;
         let archivos: std::collections::BTreeSet<_> =
             fases.iter().flat_map(|f| &f.archivos).collect();

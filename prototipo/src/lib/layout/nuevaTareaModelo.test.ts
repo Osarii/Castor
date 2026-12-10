@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test';
 import {
   aplicarDatosInicialesSobreBorrador,
   borradorTieneContenido,
+  CLAVE_BORRADOR_NUEVA_APP,
   CLAVE_BORRADOR_NUEVO_PROYECTO,
+  claveBorradorNuevaTarea,
   deserializarBorradorNuevoProyecto,
   etiquetaBotonPrincipal,
   formatearTiempoTranscurrido,
@@ -51,6 +53,7 @@ test('indica qué falta en orden claro cuando el formulario está incompleto', (
     'Falta autorizar la planificación',
   );
   expect(queFaltaNuevaTarea(base())).toBe('');
+  expect(queFaltaNuevaTarea(base({ carpetaAutomatica: true, repo: '', estadoCarpeta: 'no_existe' }))).toBe('');
 });
 
 test('avanza el paso y actualiza etiqueta y habilitación del botón principal', () => {
@@ -205,6 +208,31 @@ test('los datos iniciales mandan sobre el borrador y el almacenamiento ignora bo
   expect(leerBorradorNuevoProyecto(almacen)).toBeNull();
 });
 
+test('Nueva app usa su propia clave de borrador y conserva los borradores previos de Nuevo proyecto', () => {
+  const almacen = crearAlmacenMemoria();
+  expect(claveBorradorNuevaTarea(false)).toBe(CLAVE_BORRADOR_NUEVO_PROYECTO);
+  expect(claveBorradorNuevaTarea(true)).toBe(CLAVE_BORRADOR_NUEVA_APP);
+
+  guardarBorradorNuevoProyecto(
+    { titulo: 'Proyecto viejo', repo: '/tmp/proyecto-viejo', criterio: 'Texto de proyecto', permisos: 'medio' },
+    almacen,
+  );
+  expect(leerBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP)).toBeNull();
+  expect(leerBorradorNuevoProyecto(almacen)?.repo).toBe('/tmp/proyecto-viejo');
+
+  guardarBorradorNuevoProyecto(
+    { titulo: 'Mi App', repo: '', criterio: 'Una app de gastos', permisos: 'medio' },
+    almacen,
+    CLAVE_BORRADOR_NUEVA_APP,
+  );
+  expect(leerBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP)?.titulo).toBe('Mi App');
+  expect(leerBorradorNuevoProyecto(almacen)?.titulo).toBe('Proyecto viejo');
+
+  limpiarBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP);
+  expect(leerBorradorNuevoProyecto(almacen, CLAVE_BORRADOR_NUEVA_APP)).toBeNull();
+  expect(leerBorradorNuevoProyecto(almacen)?.titulo).toBe('Proyecto viejo');
+});
+
 test('formatea tiempo transcurrido y texto de carga según agente, etapa y reintento', () => {
   expect(formatearTiempoTranscurrido(0)).toBe('0:00');
   expect(formatearTiempoTranscurrido(5)).toBe('0:05');
@@ -277,4 +305,9 @@ test('el borrador conserva stack editado y skills marcadas', () => {
   expect(recuperado.stackEditado).toEqual([{ capa: 'frontend', tecnologia: 'Svelte 5', motivo: 'Rápido' }]);
   expect(recuperado.palabrasSkills).toEqual(['crm', 'clientes']);
   expect(recuperado.skillsMarcadas).toEqual(['crm-tablas']);
+});
+
+test('Nueva app conserva la decisión sobre instalar dependencias al recuperar el borrador', () => {
+  const borrador = serializarBorradorNuevoProyecto({ titulo: 'Mi app', permitirDependencias: false });
+  expect(deserializarBorradorNuevoProyecto(borrador)?.permitirDependencias).toBe(false);
 });

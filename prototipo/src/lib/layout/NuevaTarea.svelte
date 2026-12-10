@@ -20,6 +20,8 @@
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import { guardarContextoLocal, obtenerContextoLocal } from '$lib/estado/chats.svelte';
   import { open } from '@tauri-apps/plugin-dialog';
+  import { homeDir } from '@tauri-apps/api/path';
+  import { apps } from '$lib/servicios/apps';
   import { detectarRoles } from '$lib/modulos/persistente/detectarRoles';
   import { NOMBRE_AGENTE } from '$lib/util/rolesAgentes';
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
@@ -32,6 +34,7 @@
   } from '$lib/modulos/persistente/planFasesModelo';
   import {
     aplicarDatosInicialesSobreBorrador,
+    claveBorradorNuevaTarea,
     datosListosParaPlan,
     etiquetaBotonPrincipal,
     guardarBorradorNuevoProyecto,
@@ -48,7 +51,15 @@
   import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
   import { servicioInstalacion } from '$lib/modulos/skills/instalacionServicio';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
-  import { pedidoAppEscritorio } from '$lib/modulos/apps/appsVistaModelo';
+  import { dependenciasProyecto } from '$lib/servicios/dependencias';
+  import DatosNuevaApp from '$lib/modulos/apps/DatosNuevaApp.svelte';
+  import {
+    pedidoApp,
+    resolverCarpetaLibre,
+    rutaVisibleApp,
+    tipoAppATipoProyecto,
+    type TipoApp,
+  } from '$lib/modulos/apps/nuevaAppModelo';
   import type { Proyecto } from '$lib/tipos';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import {
@@ -59,15 +70,16 @@
     type ConfigRolesMision,
   } from '$lib/util/rolesAgentes';
 
-  let { abierto, proyectoInicial = '', tituloInicial = '', repoInicial = '', criterioInicial = '', appEscritorio = false, nuevoProyecto = false, alCerrar, origenMovimiento }: {
+  let { abierto, proyectoInicial = '', tituloInicial = '', repoInicial = '', criterioInicial = '', appEscritorio = false, tipoAppInicial = 'auto', nuevoProyecto = false, alCerrar, origenMovimiento }: {
     abierto: boolean; proyectoInicial?: string; tituloInicial?: string; repoInicial?: string; criterioInicial?: string;
-    appEscritorio?: boolean; nuevoProyecto?: boolean; alCerrar: () => void; origenMovimiento?: { x: number; y: number };
+    appEscritorio?: boolean; tipoAppInicial?: TipoApp; nuevoProyecto?: boolean; alCerrar: () => void; origenMovimiento?: { x: number; y: number };
   } = $props();
   const efectoHoja = {
     ...caja, vars: { escala: .97, opacidad: 0 }, dur: .16, durSalida: .12, durReducida: .06,
     pivote: () => origenMovimiento,
   };
   const crearProyecto = $derived(appEscritorio || nuevoProyecto);
+  const claveBorrador = $derived(claveBorradorNuevaTarea(appEscritorio));
   let proyectoCreado = $state.raw<Proyecto>();
   let solicitudApp: string | undefined;
   let proyectoId = $state('');
@@ -114,8 +126,15 @@
   const sugerenciaPedido = $derived(
     crearProyecto ? buscarSugerenciaHistorial(criterio, historialPedidos) : undefined,
   );
-  const pedido = $derived(appEscritorio ? pedidoAppEscritorio(titulo.trim(), criterio) : criterio.trim() || titulo.trim());
   let repo = $state('');
+  let tipoApp = $state<TipoApp>('auto');
+  let permitirDependencias = $state(true);
+  let homeUsuario = $state('');
+  let carpetaPersonalizada = $state(false);
+  let carpetaAutoLista = $state('');
+  const pedido = $derived(appEscritorio ? pedidoApp(titulo.trim(), criterio, tipoApp) : criterio.trim() || titulo.trim());
+  const tipoProyectoApp = $derived(appEscritorio ? tipoAppATipoProyecto(tipoApp) : undefined);
+  const rutaVisible = $derived(rutaVisibleApp(carpetaPersonalizada ? repo : carpetaAutoLista, homeUsuario, titulo, carpetaPersonalizada));
   let base = $state('');
   let archivos = $state('');
   let pruebas = $state('');
@@ -146,6 +165,7 @@
   const estaOcupado = $derived(ocupado || preparando || estadoPlan.cargando || estadoPlan.creando);
   const datosEstado = $derived({
     crearProyecto,
+    carpetaAutomatica: appEscritorio,
     proyectoId,
     titulo,
     repo,
@@ -201,6 +221,7 @@
       archivos,
       pruebas,
       comando,
+      ...(appEscritorio ? { permitirDependencias } : {}),
       roles: $state.snapshot(roles),
       cuentaCodex,
       cuentaClaude,
@@ -220,19 +241,23 @@
 
   function cerrar() {
     if (estaOcupado) return;
-    if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual());
+    if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual(), undefined, claveBorrador);
     alCerrar();
   }
 
   function empezarDeCero() {
     if (estaOcupado) return;
-    limpiarBorradorNuevoProyecto();
+    limpiarBorradorNuevoProyecto(undefined, claveBorrador);
     borradorRecuperado = false;
     rolesDesdeBorrador = false;
     cuentasDesdeBorrador = false;
     titulo = '';
     criterio = '';
     repo = crearProyecto ? repoInicial : '';
+    tipoApp = tipoAppInicial;
+    permitirDependencias = true;
+    carpetaPersonalizada = Boolean(repoInicial.trim());
+    carpetaAutoLista = '';
     base = '';
     archivos = '';
     pruebas = '';
@@ -286,11 +311,61 @@
     finally { preparando = false; }
   }
 
+  /** Crea o prepara automáticamente la carpeta y Git para Nueva app. */
+  async function asegurarCarpetaApp(): Promise<string | null> {
+    if (!appEscritorio) return repo.trim() || null;
+    preparando = true;
+    error = '';
+    try {
+      if (carpetaPersonalizada) {
+        const ruta = repo.trim();
+        if (!ruta) {
+          error = 'Elige una carpeta con «Cambiar».';
+          return null;
+        }
+        const actual = await servicioObjetivos.estadoCarpeta(ruta);
+        estadoCarpeta = actual.estado;
+        if (actual.estado === 'repositorio') return ruta;
+        if (actual.estado === 'no_existe') {
+          error = 'La carpeta elegida no existe. Elige otra con «Cambiar».';
+          return null;
+        }
+        await servicioObjetivos.prepararCarpeta(ruta);
+        estadoCarpeta = 'repositorio';
+        return ruta;
+      }
+      if (carpetaAutoLista && repo.trim() === carpetaAutoLista && estadoCarpeta === 'repositorio') {
+        return carpetaAutoLista;
+      }
+      const home = homeUsuario || await homeDir();
+      homeUsuario = home;
+      const destino = await resolverCarpetaLibre(home, titulo, async (ruta) => (await servicioObjetivos.estadoCarpeta(ruta)).estado);
+      const creada = await apps<{ destino?: string }>('carpeta_nueva', { destino });
+      const rutaFinal = creada?.destino?.trim() || destino;
+      await servicioObjetivos.prepararCarpeta(rutaFinal);
+      repo = rutaFinal;
+      carpetaAutoLista = rutaFinal;
+      estadoCarpeta = 'repositorio';
+      return rutaFinal;
+    } catch (e) {
+      error = normalizarErrorServidor(e).mensaje;
+      return null;
+    } finally {
+      preparando = false;
+    }
+  }
+
   /** Abre el explorador del sistema para elegir la carpeta del repositorio. */
   async function elegirCarpeta() {
     try {
       const elegida = await open({ directory: true, multiple: false, title: 'Carpeta del repositorio', defaultPath: repo.trim() || undefined });
-      if (typeof elegida === 'string') repo = elegida;
+      if (typeof elegida === 'string') {
+        repo = elegida;
+        if (appEscritorio) {
+          carpetaPersonalizada = true;
+          carpetaAutoLista = '';
+        }
+      }
     } catch (e) { error = `No se pudo abrir el explorador de archivos: ${e instanceof Error ? e.message : String(e)}`; }
   }
 
@@ -304,18 +379,26 @@
     if (estabaAbierto) return;
     estabaAbierto = true;
     borradorListo = false;
+    tipoApp = tipoAppInicial;
+    permitirDependencias = true;
+    carpetaAutoLista = '';
+    if (appEscritorio && !homeUsuario) {
+      void homeDir().then((dir) => { homeUsuario = dir; }).catch(() => {});
+    }
     historialPedidos = leerHistorialPedidos();
-    const guardado = leerBorradorNuevoProyecto();
+    const guardado = leerBorradorNuevoProyecto(undefined, claveBorrador);
     if (guardado) {
       const aplicado = aplicarDatosInicialesSobreBorrador(guardado, { tituloInicial, repoInicial, criterioInicial });
       titulo = aplicado.titulo;
       repo = aplicado.repo;
+      carpetaPersonalizada = Boolean(aplicado.repo.trim());
       criterio = aplicado.criterio;
       permisos = aplicado.permisos;
       base = aplicado.base;
       archivos = aplicado.archivos;
       pruebas = aplicado.pruebas;
       comando = aplicado.comando;
+      permitirDependencias = aplicado.permitirDependencias ?? true;
       cuentaCodex = aplicado.cuentaCodex;
       cuentaClaude = aplicado.cuentaClaude;
       cuentaAgy = aplicado.cuentaAgy;
@@ -345,8 +428,10 @@
       cuentasDesdeBorrador = false;
       borradorPlan = { ...BORRADOR_PLAN_VACIO };
       permisos = leerModoPredeterminado();
-      if (crearProyecto) repo = repoInicial;
-      else {
+      if (crearProyecto) {
+        repo = repoInicial;
+        carpetaPersonalizada = Boolean(repoInicial.trim());
+      } else {
         proyectoId = proyectoInicial || proyectos.lista[0]?.id || '';
         ultimoProyectoId = '';
       }
@@ -358,16 +443,18 @@
   $effect(() => {
     if (!abierto || !borradorListo) return;
     const instantanea = datosBorradorActual();
+    const clave = claveBorrador;
     const temporizador = setTimeout(() => {
-      guardarBorradorNuevoProyecto(instantanea);
+      guardarBorradorNuevoProyecto(instantanea, undefined, clave);
     }, 400);
     return () => clearTimeout(temporizador);
   });
 
   $effect(() => {
     if (!abierto) return;
+    const clave = claveBorrador;
     const alSalir = () => {
-      if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual());
+      if (borradorListo) guardarBorradorNuevoProyecto(datosBorradorActual(), undefined, clave);
     };
     window.addEventListener('pagehide', alSalir);
     window.addEventListener('beforeunload', alSalir);
@@ -395,6 +482,10 @@
     if (existente) return { id: existente.trabajo_id ?? existente.id, nombre: existente.nombre };
     if (!crearProyecto) return null;
     const nombre = titulo.trim();
+    if (appEscritorio && estadoCarpeta !== 'repositorio') {
+      const lista = await asegurarCarpetaApp();
+      if (!lista) return null;
+    }
     const ruta = repo.trim();
     const partida = base.trim() || 'HEAD';
     if (!nombre || !ruta) {
@@ -451,6 +542,7 @@
       if (cambiosSkills.length > 0) {
         await servicioInstalacion().consultarSkillsLocales(idMotorProyecto, ruta, cambiosSkills);
       }
+      if (appEscritorio) await dependenciasProyecto.nuevaApp(ruta, permitirDependencias);
       tareasUI.creando = { proyectoId: idProyecto, titulo: nombre };
       const manifiesto = aplicarRolesAManifiesto({
         schema: 'orchestor.mission/v1', name: nombre,
@@ -483,7 +575,7 @@
       if (crearProyecto && criterio.trim()) {
         historialPedidos = registrarPedidoHistorial(criterio);
       }
-      limpiarBorradorNuevoProyecto();
+      limpiarBorradorNuevoProyecto(undefined, claveBorrador);
       borradorRecuperado = false;
       borradorListo = false;
       rolesDesdeBorrador = false;
@@ -491,6 +583,10 @@
       borradorPlan = { ...BORRADOR_PLAN_VACIO };
       solicitudApp = undefined;
       proyectoCreado = undefined;
+      carpetaPersonalizada = false;
+      carpetaAutoLista = '';
+      tipoApp = tipoAppInicial;
+      permitirDependencias = true;
       titulo = ''; criterio = ''; repo = ''; base = ''; archivos = ''; pruebas = ''; comando = '';
       alCerrar();
     } catch (e) { error = normalizarErrorServidor(e).mensaje; }
@@ -524,30 +620,49 @@
             <button type="button" class="control-vista" onclick={empezarDeCero} disabled={estaOcupado}>Empezar de cero</button>
           </div>
         {/if}
-        {#if !crearProyecto}<label>Proyecto<select bind:value={proyectoId} required disabled={estaOcupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>{/if}
-        <label>{appEscritorio ? 'Nombre de la app' : nuevoProyecto ? 'Nombre del proyecto' : 'Nombre de la tarea'}<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Nombre" disabled={estaOcupado || !!proyectoCreado} /></label>
-        {#if crearProyecto || !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" disabled={estaOcupado || !!proyectoCreado} /><button type="button" class="control-vista" onclick={elegirCarpeta} disabled={estaOcupado || !!proyectoCreado}>Elegir…</button></span><small class="ayuda">{crearProyecto ? 'Este repositorio se guarda con el proyecto.' : 'Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.'}</small></label>{/if}
-        {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" use:relleno class="control-vista primaria-vista" onclick={prepararCarpeta} disabled={estaOcupado}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
-        {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
+        {#if appEscritorio}
+          <DatosNuevaApp
+            bind:titulo
+            bind:criterio
+            bind:tipo={tipoApp}
+            {sugerenciaPedido}
+            bind:sugerenciaPedidoVisible
+            {rutaVisible}
+            deshabilitado={estaOcupado}
+            bloquearNombre={!!proyectoCreado}
+            bloquearCarpeta={!!proyectoCreado}
+            alCambiarCarpeta={elegirCarpeta}
+          />
+        {:else}
+          {#if !crearProyecto}<label>Proyecto<select bind:value={proyectoId} required disabled={estaOcupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>{/if}
+          <label>{nuevoProyecto ? 'Nombre del proyecto' : 'Nombre de la tarea'}<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Nombre" disabled={estaOcupado || !!proyectoCreado} /></label>
+          {#if crearProyecto || !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" disabled={estaOcupado || !!proyectoCreado} /><button type="button" class="control-vista" onclick={elegirCarpeta} disabled={estaOcupado || !!proyectoCreado}>Elegir…</button></span><small class="ayuda">{crearProyecto ? 'Este repositorio se guarda con el proyecto.' : 'Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.'}</small></label>{/if}
+          {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" use:relleno class="control-vista primaria-vista" onclick={prepararCarpeta} disabled={estaOcupado}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
+          {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
+          {#if crearProyecto}
+            <label>¿Qué debe hacer el proyecto?<CampoSugerencia
+              id="nuevo-proyecto-pedido"
+              bind:value={criterio}
+              sugerencia={sugerenciaPedido}
+              required
+              disabled={estaOcupado}
+              maxAlto="220px"
+              aria-describedby={sugerenciaPedidoVisible ? 'nuevo-proyecto-pedido-pista' : undefined}
+              alCambiarVisible={(visible) => (sugerenciaPedidoVisible = visible)}
+            />{#if sugerenciaPedidoVisible}<small id="nuevo-proyecto-pedido-pista" class="ayuda">Tab acepta · Esc descarta</small>{/if}</label>
+          {:else if criterioInicial}{@render campoCriterio()}{/if}
+          <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
+        {/if}
         {#snippet campoCriterio()}
           <label>Criterio de aceptación<CampoSugerencia bind:value={criterio} placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={estaOcupado} pista={false} maxAlto="220px" /></label>
         {/snippet}
-        {#if crearProyecto}
-          <label>¿Qué debe hacer {appEscritorio ? 'la app' : 'el proyecto'}?<CampoSugerencia
-            id="nuevo-proyecto-pedido"
-            bind:value={criterio}
-            sugerencia={sugerenciaPedido}
-            required
-            disabled={estaOcupado}
-            maxAlto="220px"
-            aria-describedby={sugerenciaPedidoVisible ? 'nuevo-proyecto-pedido-pista' : undefined}
-            alCambiarVisible={(visible) => (sugerenciaPedidoVisible = visible)}
-          />{#if sugerenciaPedidoVisible}<small id="nuevo-proyecto-pedido-pista" class="ayuda">Tab acepta · Esc descarta</small>{/if}</label>
-        {:else if criterioInicial}{@render campoCriterio()}{/if}
-        <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
         <details use:plegable><summary>Opciones avanzadas</summary>
           <div class="avanzado">
             <p class="ayuda">Quimera usa el último commit y el alcance del proyecto si dejas esos campos vacíos.</p>
+            {#if appEscritorio}
+              <label class="permiso-dependencias"><input type="checkbox" bind:checked={permitirDependencias} disabled={estaOcupado} /> Quimera puede instalar las dependencias que necesite esta app</label>
+              <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
+            {/if}
             <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={estaOcupado || deteccion !== 'lista'} opciones={agentes} {revisores} compacto />
             {#if !criterioInicial && !crearProyecto}{@render campoCriterio()}{/if}
             <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={estaOcupado} /></label>
@@ -570,6 +685,8 @@
           <FasesPrevistas bind:this={fasesRef} prompt={pedido} {repo} agente={roles.implementador.agente}
             proveedoresPermitidos={agentes} proyectoPlan={proyectoParaPlan?.trabajo_id ?? proyectoParaPlan?.id}
             concurrenciaMaximaFases={2} onCrear={crear} accionesExternas revisarAntesDePlanificar={crearProyecto}
+            esApp={appEscritorio} tipoProyectoInicial={tipoProyectoApp}
+            asegurarCarpeta={appEscritorio ? asegurarCarpetaApp : undefined}
             {borradorPlan} alCambiarBorradorPlan={(siguiente) => (borradorPlan = siguiente)}
             asegurarProyecto={asegurarProyectoParaBiblioteca}
             alCambiarEstado={(estado) => (estadoPlan = estado)} />
@@ -599,6 +716,8 @@
 {/if}
 
 <style>
+  label.permiso-dependencias { display: flex; align-items: center; gap: 6px; }
+  .permiso-dependencias input { width: auto; }
   .velo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--s4); }
   .fondo { background: var(--velo-escritorio); position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; }
   .dialogo {

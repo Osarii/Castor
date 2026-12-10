@@ -15,6 +15,17 @@ export const CATALOGO_STACK: Record<CapaStackNombre | 'animacion', readonly Opci
     { nombre: 'Vue 3 + Vite', descripcion: 'Interfaces reactivas con Vue y compilación rápida.', alias: /\bvue(?:js)?\b/i },
     { nombre: 'Astro', descripcion: 'Páginas de contenido con componentes interactivos donde hagan falta.', alias: /\bastro\b/i },
     { nombre: 'HTML + CSS + JavaScript (sin framework)', descripcion: 'Páginas con las herramientas estándar de la web.', alias: /^(?:html5?\b|css3?$|(?:javascript|js)(?: puro)?$|vanilla\b|sin framework$)/i },
+    { nombre: 'Tauri (interfaz web + Rust)', descripcion: 'Apps de escritorio ligeras con interfaz web y núcleo en Rust.', alias: /\btauri\b/i },
+    { nombre: 'Electron', descripcion: 'Apps de escritorio multiplataforma con tecnologías web y Chromium.', alias: /\belectron\b/i },
+    { nombre: 'Flutter (Dart)', descripcion: 'Apps multiplataforma para móvil, escritorio y web con Dart.', alias: /\bflutter\b/i },
+    { nombre: 'React Native con Expo', descripcion: 'Apps móviles con React Native y herramientas de Expo.', alias: /\breact[ -]native\b|\bexpo\b/i },
+    { nombre: 'SwiftUI (Apple)', descripcion: 'Interfaces nativas en Swift para macOS, iOS y dispositivos Apple.', alias: /\bswift\s?ui\b/i },
+    { nombre: 'Kotlin + Jetpack Compose (Android)', descripcion: 'Interfaces nativas de Android en Kotlin con Jetpack Compose.', alias: /\bjetpack\s+compose\b|\bcompose\b.*\bkotlin\b|\bkotlin\b.*\bcompose\b/i },
+    { nombre: '.NET MAUI (C#)', descripcion: 'Apps multiplataforma en C# y .NET para móvil y escritorio.', alias: /(?:\.net\s+)?\bmaui\b/i },
+    { nombre: 'WPF (.NET, Windows)', descripcion: 'Apps de escritorio para Windows con .NET y XAML.', alias: /\bwpf\b/i },
+    { nombre: 'Qt (C++)', descripcion: 'Apps de escritorio nativas en C++ con el framework Qt.', alias: /\bqt[56]?\b/i },
+    { nombre: 'Python + PySide', descripcion: 'Apps de escritorio en Python sobre Qt con PySide.', alias: /\bpyside[26]?\b|\bpyqt[56]?\b/i },
+    { nombre: 'Terminal (sin interfaz gráfica)', descripcion: 'Aplicación de línea de comandos sin ventanas ni interfaz gráfica.', alias: /^(?:terminal|cli|consola|sin interfaz(?:\s+gr[áa]fica)?)\b/i },
   ],
   animacion: [
     { nombre: 'Motion', descripcion: 'Transiciones, gestos y animaciones de interfaz.' },
@@ -29,6 +40,12 @@ export const CATALOGO_STACK: Record<CapaStackNombre | 'animacion', readonly Opci
     { nombre: 'Express', descripcion: 'Framework ligero de JavaScript para rutas y middleware.', alias: /\bexpress(?:js)?\b/i },
     { nombre: 'Rust + Axum', descripcion: 'API en Rust con soporte asíncrono.', alias: /\baxum\b|^rust$/i },
     { nombre: 'Supabase', descripcion: 'Servicio con autenticación, almacenamiento y API de datos.', alias: /\bsupabase\b/i },
+    { nombre: 'Go (net/http o Gin)', descripcion: 'Servicios y API rápidas compiladas en Go.', alias: /\bgin\b|\bnet\/http\b|\bgolang\b|^go(?:\s|$|\()/i },
+    { nombre: 'Java + Spring Boot', descripcion: 'Servicios empresariales y API en Java con Spring Boot.', alias: /\bspring(?:\s+boot)?\b/i },
+    { nombre: 'ASP.NET Core (C#)', descripcion: 'Servicios web y API de alto rendimiento en C# y .NET.', alias: /\basp\.?net(?:\s+core)?\b/i },
+    { nombre: 'Ruby on Rails', descripcion: 'Framework completo en Ruby para aplicaciones web y API.', alias: /\b(?:ruby on )?rails\b/i },
+    { nombre: 'PHP + Laravel', descripcion: 'Framework en PHP para API y aplicaciones con servidor.', alias: /\blaravel\b/i },
+    { nombre: 'Python + Flask', descripcion: 'Microframework ligero de Python para servicios web y API.', alias: /\bflask\b/i },
   ],
   base_de_datos: [
     { nombre: 'Sin base de datos', descripcion: 'El proyecto funciona sin una base de datos.', alias: /^(?:sin (?:base de datos|bd)|ninguna)\b/i },
@@ -43,6 +60,13 @@ export const CATALOGO_STACK: Record<CapaStackNombre | 'animacion', readonly Opci
     { nombre: 'Python unittest', descripcion: 'Pruebas locales con la biblioteca estándar de Python.', alias: /\bunittest\b/i },
     { nombre: 'Cargo test', descripcion: 'Pruebas locales de Rust con Cargo.', alias: /\bcargo(?:\s+test)?\b/i },
     { nombre: 'Go test', descripcion: 'Pruebas locales con las herramientas estándar de Go.', alias: /\bgo\s+test\b/i },
+    { nombre: 'JUnit', descripcion: 'Pruebas unitarias y de integración para Java y Kotlin.', alias: /\bjunit\d*\b/i },
+    { nombre: 'xUnit (.NET)', descripcion: 'Pruebas unitarias para proyectos en C# y .NET.', alias: /\bxunit\b/i },
+    { nombre: 'Flutter test', descripcion: 'Pruebas unitarias y de widgets para aplicaciones Flutter.', alias: /\bflutter\s+test\b/i },
+    { nombre: 'XCTest', descripcion: 'Pruebas unitarias y de interfaz para apps de Apple en Swift.', alias: /\bxctest\b/i },
+    { nombre: 'PHPUnit', descripcion: 'Pruebas unitarias para aplicaciones en PHP.', alias: /\bphpunit\b/i },
+    { nombre: 'RSpec', descripcion: 'Pruebas expresivas de comportamiento para proyectos en Ruby.', alias: /\brspec\b/i },
+    { nombre: 'Vitest', descripcion: 'Pruebas rápidas para proyectos con Vite, JavaScript y TypeScript.', alias: /\bvitest\b/i },
   ],
   despliegue: [
     { nombre: 'Local (sin desplegar)', descripcion: 'El proyecto se ejecuta en tu equipo.', alias: /^(?:local|sin despliegue|sin desplegar)\b/i },
@@ -74,7 +98,15 @@ export function normalizarTecnologiaRecomendada(capa: CapaStackNombre, tecnologi
   const opciones = CATALOGO_STACK[capa];
   // Un framework más específico prevalece sobre la biblioteca o base que usa.
   const especifica = capa === 'frontend'
-    ? ['Next.js', 'SvelteKit', 'Astro']
+    ? [
+      'Next.js',
+      'SvelteKit',
+      'Astro',
+      'Tauri (interfaz web + Rust)',
+      'Electron',
+      'React Native con Expo',
+      'Python + PySide',
+    ]
     : capa === 'base_de_datos' ? ['Supabase (PostgreSQL)'] : [];
   const opcion = opciones.find(o => o.nombre.toLowerCase() === base.toLowerCase())
     ?? opciones.find(o => especifica.includes(o.nombre) && o.alias?.test(base))

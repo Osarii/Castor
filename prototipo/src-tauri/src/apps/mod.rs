@@ -1,4 +1,6 @@
 //! Adaptador Tauri de Apps. La ejecución requiere confirmación visible y usa el aislamiento nativo.
+mod dependencias;
+
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -31,10 +33,10 @@ pub async fn apps(app: tauri::AppHandle, accion: String, datos: Value) -> Result
         "explorar" => explorar(datos).await,
         "leer_archivo" => leer_archivo(datos).await,
         "probar" => iniciar_prueba(app, datos),
-        "probar_tests" => ejecutar_pruebas(datos).await,
+        "probar_tests" => ejecutar_pruebas(&app, datos).await,
         "detener" => detener(datos),
         "abrir_preview" => abrir_preview(datos),
-        "preparar" => preparar(datos).await,
+        "preparar" => preparar(&app, datos).await,
         _ => {
             use tauri::Manager;
             let data = app
@@ -91,7 +93,7 @@ fn abrir_preview(datos: Value) -> Result<Value, String> {
     Ok(json!({"abierto":true}))
 }
 
-async fn ejecutar_pruebas(datos: Value) -> Result<Value, String> {
+async fn ejecutar_pruebas(app: &tauri::AppHandle, datos: Value) -> Result<Value, String> {
     if datos.get("confirmado").and_then(Value::as_bool) != Some(true) {
         return Err("APPS_APROBACION: revisa el comando y autoriza las pruebas".into());
     }
@@ -100,18 +102,20 @@ async fn ejecutar_pruebas(datos: Value) -> Result<Value, String> {
     comprobar_base(&datos, &head)?;
     let m = fiber_rs::contratos::manifiesto::leer_base(&repo, &head)?
         .ok_or("APPS_MANIFIESTO: falta quimera-app.json")?;
-    let argv = m.probar;
+    let mut argv = m.probar;
+    let entorno = dependencias::entorno(app, &repo, &head, &mut argv)?;
     let repo_run = repo.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let temporal = std::env::temp_dir().join(format!("quimera-app-tests-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&temporal).map_err(|e| format!("APPS_TMP: {e}"))?;
-        let solicitud = fiber_rs::isolation::SolicitudAislada {
+        let mut solicitud = fiber_rs::isolation::SolicitudAislada {
             programa: argv[0].clone(), args: argv.iter().skip(1).cloned().collect(), cwd: repo_run.clone(),
             lectura_rx: vec![repo_run.clone()], escritura_rw: vec![repo_run.clone(), temporal.clone()], denegadas: vec![],
             permitir_red: false, modo: fiber_rs::isolation::ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
             env: vec![("PATH".into(), std::env::var("PATH").unwrap_or_default()), ("TMPDIR".into(), temporal.to_string_lossy().into_owned())],
             timeout_ms: Some(600_000), silence_timeout_ms: None,
         };
+        solicitud.env.extend(entorno);
         let r = fiber_rs::isolation::aislamiento_nativo().ejecutar_cancelable(&solicitud, &AtomicBool::new(false));
         let _ = std::fs::remove_dir_all(temporal);
         let salida = r?;
@@ -119,13 +123,18 @@ async fn ejecutar_pruebas(datos: Value) -> Result<Value, String> {
     }).await.map_err(|_| "APPS_FALLO: fallaron las pruebas aisladas".to_string())?
 }
 
-async fn preparar(datos: Value) -> Result<Value, String> {
+async fn preparar(app: &tauri::AppHandle, datos: Value) -> Result<Value, String> {
     if datos.get("confirmado").and_then(Value::as_bool) != Some(true) {
         return Err("APPS_APROBACION: revisa los comandos y autoriza la preparación".into());
     }
     let repo = ruta_repo(&datos)?;
     let head = fiber_rs::safe_git::head_sha(&repo)?;
     comprobar_base(&datos, &head)?;
+    let data = crate::vista_fases::directorio_datos(app)?;
+    if fiber_rs::preparacion::estado(&repo, &head, Some(&data)).is_ok_and(|e| e.presente && e.aprobado) {
+        return tauri::async_runtime::spawn_blocking(move || dependencias::preparar(&repo, &head, &data))
+            .await.map_err(|e| e.to_string())?;
+    }
     let m = fiber_rs::contratos::manifiesto::leer_base(&repo, &head)?
         .ok_or("APPS_MANIFIESTO: falta quimera-app.json")?;
     if m.preparar.is_empty() {
@@ -205,12 +214,14 @@ fn iniciar_prueba(app: tauri::AppHandle, datos: Value) -> Result<Value, String> 
     let manifiesto = fiber_rs::contratos::manifiesto::leer_base(&repo, &head)?
         .ok_or("APPS_MANIFIESTO: el commit actual no tiene quimera-app.json")?;
     let url = manifiesto.arrancar.url.clone();
+    let mut argv = manifiesto.arrancar.argv;
+    let entorno = dependencias::entorno(&app, &repo, &head, &mut argv)?;
     let temporal =
         std::env::temp_dir().join(format!("quimera-app-prueba-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temporal).map_err(|e| format!("APPS_TMP: {e}"))?;
-    let solicitud = fiber_rs::isolation::SolicitudAislada {
-        programa: manifiesto.arrancar.argv[0].clone(),
-        args: manifiesto.arrancar.argv.iter().skip(1).cloned().collect(),
+    let mut solicitud = fiber_rs::isolation::SolicitudAislada {
+        programa: argv[0].clone(),
+        args: argv.into_iter().skip(1).collect(),
         cwd: repo.clone(),
         lectura_rx: vec![repo.clone()],
         escritura_rw: vec![repo.clone(), temporal.clone()],
@@ -228,6 +239,7 @@ fn iniciar_prueba(app: tauri::AppHandle, datos: Value) -> Result<Value, String> 
         ],
         timeout_ms: None, silence_timeout_ms: None,
     };
+    solicitud.env.extend(entorno);
     let id = uuid::Uuid::new_v4().to_string();
     let cancelado = Arc::new(AtomicBool::new(false));
     corridas()

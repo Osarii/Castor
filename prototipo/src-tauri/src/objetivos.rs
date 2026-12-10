@@ -73,11 +73,20 @@ pub async fn objetivos(
         if accion == "continuar" {
             despacho::prevalidar_inicio(&data_dir, id.as_deref().ok_or("Falta parámetro 'id'")?, datos["plan_aprobado"] == true)?;
         }
-        let resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
+        let mut resultado = comando_con_reintento(&data_dir, ejecutor, &accion, datos)?;
         // Aprobar en la tarjeta también reanuda el objetivo: hay que despachar igual que con «continuar».
         let reanudado = matches!(accion.as_str(), "aprobar_tarea" | "reanudar_fase" | "reejecutar_fase" | "reintentar_fase") && resultado.get("pausado") == Some(&Value::Bool(false));
         if accion == "confirmar_integracion" {
             if let Some(id) = id {
+                let mut store = fiber_rs::objetivos_store::StorePorOperacion::nuevo(data_dir.clone());
+                if let Ok(objetivo) = fiber_rs::objetivos_store::ObjetivosStore::obtener(&store, &id) {
+                    let actualizado = crate::dependencias::fases::despues_de_integrar(&mut store, &data_dir, &objetivo, true)?;
+                    if actualizado.revision_plan != objetivo.revision_plan || actualizado.pausado != objetivo.pausado
+                        || actualizado.avisos != objetivo.avisos
+                    {
+                        resultado = serde_json::to_value(actualizado).map_err(|e| e.to_string())?;
+                    }
+                }
                 despacho::despertar_cierre(&data_dir, &id);
             }
         } else if accion == "continuar" || reanudado {

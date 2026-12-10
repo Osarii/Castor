@@ -227,6 +227,20 @@ export function quitarCapaStack(stack: readonly CapaStack[], capa: CapaStackNomb
   return stack.filter(item => item.capa !== capa);
 }
 
+export function combinarStackRevision(
+  actual: readonly CapaStack[],
+  sugerido: readonly CapaStack[],
+  opciones: { conservarRevision: boolean; esApp: boolean },
+): CapaStack[] {
+  if (!opciones.esApp) {
+    return !opciones.conservarRevision || !actual.length ? [...sugerido] : [...actual];
+  }
+  if (!actual.length) return [...sugerido];
+  if (opciones.conservarRevision) return [...actual];
+  const elegidas = new Set(actual.map(item => item.capa));
+  return [...actual, ...sugerido.filter(item => !elegidas.has(item.capa))];
+}
+
 export function stackParaEnvio(stack: readonly CapaStack[]): CapaStack[] {
   return stack
     .map(item => ({

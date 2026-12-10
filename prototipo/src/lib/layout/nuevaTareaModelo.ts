@@ -24,7 +24,12 @@ export type EstadoDeteccion = 'cargando' | 'lista' | 'vacia' | 'error';
 export type PasoNuevaTarea = 1 | 2 | 3;
 
 export const CLAVE_BORRADOR_NUEVO_PROYECTO = 'quimera:borrador-nuevo-proyecto';
+export const CLAVE_BORRADOR_NUEVA_APP = 'quimera:borrador-nueva-app';
 export const VERSION_BORRADOR_NUEVO_PROYECTO = 1;
+
+export function claveBorradorNuevaTarea(esApp: boolean): string {
+  return esApp ? CLAVE_BORRADOR_NUEVA_APP : CLAVE_BORRADOR_NUEVO_PROYECTO;
+}
 
 const AGENTES_PLAN_VALIDOS: readonly AgentePlan[] = [
   'codex',
@@ -48,6 +53,7 @@ export interface BorradorNuevoProyecto {
   pruebas: string;
   comando: string;
   roles?: ConfigRolesMision;
+  permitirDependencias?: boolean;
   cuentaCodex: string;
   cuentaClaude: string;
   cuentaAgy: string;
@@ -77,6 +83,7 @@ export const PASOS_NUEVA_TAREA: readonly { numero: PasoNuevaTarea; etiqueta: str
 
 export interface DatosNuevaTarea {
   crearProyecto: boolean;
+  carpetaAutomatica?: boolean;
   proyectoId: string;
   titulo: string;
   repo: string;
@@ -92,13 +99,15 @@ export interface DatosNuevaTarea {
 }
 
 export function queFaltaDatos(
-  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
+  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'carpetaAutomatica' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
 ): string {
   if (!datos.crearProyecto && !datos.proyectoId.trim()) return 'Falta elegir el proyecto';
   if (!datos.titulo.trim()) return 'Falta el nombre';
-  if (!datos.repo.trim()) return 'Falta elegir la carpeta';
-  if (datos.estadoCarpeta === 'no_existe') return 'La carpeta no existe';
-  if (datos.estadoCarpeta === 'sin_git' || datos.estadoCarpeta === 'vacia') return 'Falta preparar la carpeta con Git';
+  if (!datos.carpetaAutomatica) {
+    if (!datos.repo.trim()) return 'Falta elegir la carpeta';
+    if (datos.estadoCarpeta === 'no_existe') return 'La carpeta no existe';
+    if (datos.estadoCarpeta === 'sin_git' || datos.estadoCarpeta === 'vacia') return 'Falta preparar la carpeta con Git';
+  }
   if (datos.crearProyecto && !datos.criterio.trim()) return 'Falta describir qué debe hacer';
   if (datos.deteccion === 'cargando') return 'Detectando agentes…';
   if (datos.deteccion === 'vacia') return 'Falta iniciar sesión en un agente';
@@ -107,7 +116,7 @@ export function queFaltaDatos(
 }
 
 export function datosListosParaPlan(
-  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
+  datos: Pick<DatosNuevaTarea, 'crearProyecto' | 'carpetaAutomatica' | 'proyectoId' | 'titulo' | 'repo' | 'criterio' | 'estadoCarpeta' | 'deteccion'>,
 ): boolean {
   return queFaltaDatos(datos) === '';
 }
@@ -262,6 +271,7 @@ export function normalizarBorradorNuevoProyecto(entrada: Partial<Omit<BorradorNu
     autorizado: entrada.autorizado === true,
   };
   if (roles) borrador.roles = roles;
+  if (typeof entrada.permitirDependencias === 'boolean') borrador.permitirDependencias = entrada.permitirDependencias;
   if (proveedorPlan) borrador.proveedorPlan = proveedorPlan;
   if (tipoProyecto) borrador.tipoProyecto = tipoProyecto;
   if (stackEditado.length) borrador.stackEditado = stackEditado;
@@ -314,6 +324,7 @@ export function deserializarBorradorNuevoProyecto(crudo: string | null | undefin
     pruebas: textoSeguro(obj.pruebas),
     comando: textoSeguro(obj.comando),
     roles: obj.roles as ConfigRolesMision | undefined,
+    permitirDependencias: typeof obj.permitirDependencias === 'boolean' ? obj.permitirDependencias : undefined,
     cuentaCodex: textoSeguro(obj.cuentaCodex),
     cuentaClaude: textoSeguro(obj.cuentaClaude),
     cuentaAgy: textoSeguro(obj.cuentaAgy),
@@ -365,11 +376,12 @@ function obtenerAlmacen(almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeI
 
 export function leerBorradorNuevoProyecto(
   almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  clave = CLAVE_BORRADOR_NUEVO_PROYECTO,
 ): BorradorNuevoProyecto | null {
   try {
     const storage = obtenerAlmacen(almacen);
     if (!storage) return null;
-    const borrador = deserializarBorradorNuevoProyecto(storage.getItem(CLAVE_BORRADOR_NUEVO_PROYECTO));
+    const borrador = deserializarBorradorNuevoProyecto(storage.getItem(clave));
     return borrador && borradorTieneContenido(borrador) ? borrador : null;
   } catch {
     return null;
@@ -379,13 +391,14 @@ export function leerBorradorNuevoProyecto(
 export function guardarBorradorNuevoProyecto(
   entrada: Partial<Omit<BorradorNuevoProyecto, 'version'>>,
   almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  clave = CLAVE_BORRADOR_NUEVO_PROYECTO,
 ): void {
   try {
     const storage = obtenerAlmacen(almacen);
     if (!storage) return;
     const normalizado = normalizarBorradorNuevoProyecto(entrada);
     if (!borradorTieneContenido(normalizado)) return;
-    storage.setItem(CLAVE_BORRADOR_NUEVO_PROYECTO, JSON.stringify(normalizado));
+    storage.setItem(clave, JSON.stringify(normalizado));
   } catch {
     // Ignorar errores de cuota o almacenamiento no disponible.
   }
@@ -393,9 +406,10 @@ export function guardarBorradorNuevoProyecto(
 
 export function limpiarBorradorNuevoProyecto(
   almacen?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  clave = CLAVE_BORRADOR_NUEVO_PROYECTO,
 ): void {
   try {
-    obtenerAlmacen(almacen)?.removeItem(CLAVE_BORRADOR_NUEVO_PROYECTO);
+    obtenerAlmacen(almacen)?.removeItem(clave);
   } catch {
     // Ignorar errores de almacenamiento no disponible.
   }

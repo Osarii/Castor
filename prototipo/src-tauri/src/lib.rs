@@ -43,6 +43,7 @@ mod rutas_datos;
 mod llavero;
 mod prueba_ui;
 mod preparacion;
+mod dependencias;
 mod terminal;
 mod inspector;
 mod integraciones;
@@ -318,6 +319,9 @@ pub fn run() {
             preparacion::preparacion_estado,
             preparacion::preparacion_aprobar,
             preparacion::preparacion_revocar,
+            dependencias::dependencias_plan,
+            dependencias::dependencias_confirmar,
+            dependencias::dependencias_nueva_app,
             preparacion::dependencias_estado,
             preparacion::dependencias_aprobar,
             vista_fases::detectar_contexto_proyecto,

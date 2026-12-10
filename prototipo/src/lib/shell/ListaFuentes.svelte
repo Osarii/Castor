@@ -25,8 +25,8 @@
 
   type Fila = { id: string; nombre: string; icono?: NombreIcono; detalle?: string; subdetalle?: string; urlGithub?: string | null; cantidad?: number; ruta?: string; error?: string; trabajando?: boolean };
   type Grupo = { titulo?: string; destino?: string; plegable?: boolean; filas: Fila[]; vacio?: string };
-  let { grupos, activa, seleccionar, prepararAgentes }: {
-    grupos: Grupo[]; activa: string; seleccionar: (id: string) => void; prepararAgentes?: () => void;
+  let { grupos, activa, seleccionar, prepararAgentes, nuevaApp }: {
+    grupos: Grupo[]; activa: string; seleccionar: (id: string) => void; prepararAgentes?: () => void; nuevaApp?: () => void;
   } = $props();
   let plegados = $state<Record<string, boolean>>({});
   for (const grupo of ['Capacidades', 'Conocimiento', 'Reuniones']) {
@@ -74,6 +74,12 @@
       if (comando) void menuEntidad(evento, { tipo: 'herramienta', acciones: [
         { id: comando.id, text: comando.nombre, action: () => seleccionar(comando.id) },
       ] });
+      return;
+    }
+    if (fila.id === 'apps') {
+      const acciones = [{ id: 'abrir', text: 'Abrir', action: () => seleccionar('apps') }];
+      if (nuevaApp) acciones.push({ id: 'nueva-app', text: 'Nueva app', action: nuevaApp });
+      void menuEntidad(evento, { tipo: 'herramienta', acciones });
       return;
     }
     if (['terminal', 'navegador', 'notas'].includes(fila.id)) {
