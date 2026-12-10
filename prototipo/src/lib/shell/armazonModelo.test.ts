@@ -11,6 +11,9 @@ test('el menú y los atajos comparten identificadores únicos y el modificador d
   expect(comandoTeclado({ ...base, code: 'BracketLeft', key: '[' }, true)).toBe('atras');
   expect(comandoTeclado({ ...base, ctrlKey: true, metaKey: false }, false)).toBe('hoy');
   expect(comandoTeclado({ ...base, code: 'Digit0', key: 'º', altKey: true }, true)).toBe('panel-inspector');
+  expect(comandoTeclado({ ...base, code: 'KeyN', key: 'n' }, true)).toBe('agregar-proyecto');
+  expect(comandoTeclado({ ...base, code: 'KeyN', key: 'Dead', altKey: true }, true)).toBe('nueva-conversacion');
+  expect(comandoTeclado({ ...base, code: 'KeyN', key: 'n', metaKey: false, ctrlKey: true, altKey: true }, false)).toBe('nueva-conversacion');
 });
 
 test('la lista conserva proyectos fijados y usa los estados de tarea', () => {

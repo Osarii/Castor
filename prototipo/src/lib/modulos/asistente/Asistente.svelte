@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { interfaz } from '$lib/shell/escritorio.svelte';
-  import { menuEntidad } from '$lib/shell/menuEntidad';
+  import { esMac, interfaz } from '$lib/shell/escritorio.svelte';
+  import { copiar, menuEntidad } from '$lib/shell/menuEntidad';
   import LimiteVista from '$lib/shell/LimiteVista.svelte';
   import { fechaRelativa, sugerenciasConversar } from './conversarPaginaModelo';
-  import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { estadoOrbe } from '$lib/ui/orbe/orbeModelo';
   import { onMount, tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -18,7 +17,17 @@
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { relleno } from '$lib/ui/movimiento';
   import { entrarFilas, usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
-  import { agregarMensaje, leerConversaciones, recuperarConversaciones, tituloConversacion, type ConversacionBot, type MensajeBot } from './conversacionModelo';
+  import {
+    agregarMensaje,
+    formatearConversacion,
+    leerConversaciones,
+    MAX_TITULO_CONVERSACION,
+    recuperarConversaciones,
+    renombrarConversacion,
+    tituloConversacion,
+    type ConversacionBot,
+    type MensajeBot,
+  } from './conversacionModelo';
   import { aplicarAcciones } from './orbe';
   import { herramientasAsistente } from '$lib/modulos/registro';
   import Hilo from './hilo/Hilo.svelte';
@@ -47,6 +56,7 @@
   let esperaHistorial = $state(0);
   let buscarCampo = $state<HTMLInputElement>();
   let barraConversaciones = $state<HTMLElement>();
+  let renombrandoId = $state<string | null>(null), tituloEditado = $state(''), campoTitulo = $state<HTMLInputElement>();
   let mostrarBusqueda = $state(false), mostrarBorrador = $state(false);
   const mensajes = $derived(conversaciones.find(chat => chat.id === seleccion)?.mensajes ?? []);
   const sugerencias = $derived(sugerenciasConversar(proyectos.lista, tareasVisibles(), nav.proyecto ?? undefined));
@@ -78,28 +88,97 @@
     pendiente = true; guardarHistorial();
   }
   function seleccionar(id: string) {
-    if (ocupado || aplicando || vozOcupada || id === seleccion) return;
+    if (listaBloqueada || id === seleccion) return;
+    renombrandoId = null;
     seleccion = id; nuevoId = '';
     if (coordinando) irSeccion('bot-quimera');
     mensaje = ''; sugerenciaProyecto = undefined; respuesta = null; accionesRecientes = []; aplicada = false; interrumpida = false; descartada = false; pasos = [];
     resumen = ''; busqueda = ''; mostrarBusqueda = false; mostrarBorrador = false; borrador = null; error = ''; avisoFoco = false;
   }
-  async function elegirConversacion(id: string, evento: MouseEvent) {
-    const recuperarFoco = coordinando && evento.detail === 0;
+  function abrirConversacion(id: string) {
+    if (listaBloqueada) return;
     if (id === seleccion) {
       if (coordinando) irSeccion('bot-quimera');
     } else seleccionar(id);
+  }
+  async function elegirConversacion(id: string, evento: MouseEvent) {
+    const recuperarFoco = coordinando && evento.detail === 0;
+    abrirConversacion(id);
     if (recuperarFoco) {
       await tick();
       barraConversaciones?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
     }
+  }
+  async function enfocarFilaConversacion(id: string) {
+    await tick();
+    for (const boton of barraConversaciones?.querySelectorAll<HTMLButtonElement>('button[data-chat-id]') ?? []) {
+      if (boton.dataset.chatId === id) { boton.focus(); return; }
+    }
+  }
+  function iniciarRenombrar(chat: ConversacionBot) {
+    if (listaBloqueada || errorLectura) return;
+    renombrandoId = chat.id;
+    tituloEditado = tituloConversacion(chat);
+    void tick().then(() => { campoTitulo?.focus(); campoTitulo?.select(); });
+  }
+  function guardarRenombrar(devolverFoco = false) {
+    const objetivo = renombrandoId;
+    if (!objetivo) return;
+    renombrandoId = null;
+    if (!listaBloqueada && !errorLectura) {
+      const antes = conversaciones;
+      conversaciones = renombrarConversacion(conversaciones, objetivo, tituloEditado);
+      pendiente = true; guardarHistorial();
+      if (errorGuardado) conversaciones = antes;
+    }
+    if (devolverFoco) void enfocarFilaConversacion(objetivo);
+  }
+  function cancelarRenombrar(devolverFoco = false) {
+    const objetivo = renombrandoId;
+    if (!objetivo) return;
+    renombrandoId = null;
+    if (devolverFoco) void enfocarFilaConversacion(objetivo);
+  }
+  function teclaTitulo(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); guardarRenombrar(true); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelarRenombrar(true); return; }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation();
+  }
+  function teclaFila(e: KeyboardEvent, chat: ConversacionBot) {
+    if (e.defaultPrevented || e.isComposing || listaBloqueada || errorLectura) return;
+    if (e.key === 'F2' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      iniciarRenombrar(chat);
+    } else if (e.key === 'Backspace' && (esMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      borrarConversacion(chat.id);
+    }
+  }
+  function menuConversacion(e: MouseEvent, chat: ConversacionBot) {
+    if (listaBloqueada) {
+      void menuEntidad(e, { tipo: 'conversación', acciones: [] });
+      return;
+    }
+    void menuEntidad(e, {
+      tipo: 'conversación',
+      abrir: () => abrirConversacion(chat.id),
+      acciones: [
+        ...(!errorLectura ? [{ id: 'renombrar', text: 'Renombrar…', action: () => iniciarRenombrar(chat) }] : []),
+        { id: 'copiar', text: 'Copiar conversación', action: () => void copiar(formatearConversacion(chat)) },
+        ...(!errorLectura ? [
+          { item: 'Separator' as const },
+          { id: 'borrar', text: 'Borrar conversación', action: () => borrarConversacion(chat.id) },
+        ] : []),
+      ],
+    });
   }
   function nuevo() {
     seleccionar(crypto.randomUUID());
     void tick().then(() => campo?.focus());
   }
   $effect(() => {
-    if (!visible || coordinando || !solicitud || ocupado || aplicando || vozOcupada || formulario || cargandoHistorial) return;
+    if (!visible || coordinando || !solicitud || listaBloqueada || formulario || cargandoHistorial) return;
     const texto = solicitud;
     untrack(() => {
       nuevo();
@@ -108,7 +187,7 @@
     });
   });
   $effect(() => {
-    if (historial === 'local' || !visible || coordinando || cargandoHistorial || ocupado || aplicando || vozOcupada || formulario || interfaz.conversacion === null) return;
+    if (cerrar || !visible || coordinando || cargandoHistorial || listaBloqueada || formulario || interfaz.conversacion === null) return;
     const solicitada = interfaz.conversacion;
     untrack(() => {
       if (solicitada === 'nueva') nuevo();
@@ -118,15 +197,20 @@
   });
 
   function borrarConversacion(objetivo = seleccion) {
-    const existe = conversaciones.some(chat => chat.id === objetivo && chat.mensajes.length > 0);
-    if (!existe || ocupado || aplicando || vozOcupada || errorLectura || !window.confirm('¿Borrar esta conversación de este equipo?')) return;
+    const indice = conversaciones.findIndex(chat => chat.id === objetivo && chat.mensajes.length > 0);
+    if (indice < 0 || listaBloqueada || errorLectura || !window.confirm('¿Borrar esta conversación de este equipo?')) return;
+    const focoEnLista = !!barraConversaciones?.contains(document.activeElement);
     const antes = conversaciones;
+    if (renombrandoId === objetivo) renombrandoId = null;
     conversaciones = conversaciones.filter(chat => chat.id !== objetivo);
     pendiente = true; guardarHistorial();
     if (errorGuardado) { conversaciones = antes; return; }
     if (objetivo === seleccion) {
       seleccionar(conversaciones[0]?.id ?? crypto.randomUUID());
       void tick().then(() => campo?.focus());
+    } else if (focoEnLista) {
+      const siguiente = conversaciones[indice]?.id ?? conversaciones[indice - 1]?.id;
+      if (siguiente) void enfocarFilaConversacion(siguiente);
     }
   }
   function sugerirBusqueda() {
@@ -157,6 +241,8 @@
   let validandoSesion = $state(false);
   let accionActual = $state(''), editando = $state(false);
   let pasos = $state<string[]>([]);
+  const listaBloqueada = $derived(ocupado || aplicando || vozOcupada || dictando);
+  $effect(() => { if (listaBloqueada && renombrandoId) renombrandoId = null; });
   let estadoCoordinador = $state<Estado>('reposo'), textoCoordinador = $state('Coordinador disponible');
   const estado: Estado = $derived(error ? 'error' : comprobando || (ocupado && validandoSesion) ? 'comprobando' : ocupado ? 'pensando' : aplicando ? 'ejecutando' : editando && mensaje.trim() ? 'leyendo' : respuesta?.acciones.length && !aplicada ? 'esperando' : respuesta ? 'listo' : 'reposo');
   const etiqueta = $derived(error ? error : estado === 'comprobando' ? 'Comprobando sesión…' : ocupado ? 'Pensando…' : aplicando ? accionActual : estado === 'leyendo' ? 'Leyendo tu mensaje' : estado === 'esperando' ? 'Revisa la propuesta' : aplicada ? 'Acciones aplicadas' : respuesta ? 'Respuesta lista' : 'Disponible');
@@ -319,7 +405,8 @@
 <section class="panel-aplicacion vista-escritorio" aria-label="Bot Quimera" onkeydown={tecla}>
   <BarraHerramientas titulo={coordinando ? 'Coordinar' : 'Conversar'}>
     <button class="control-vista primaria-vista" use:relleno type="button"
-      onclick={nuevo} disabled={ocupado || aplicando || vozOcupada}>Crear conversación</button>
+      title={esMac ? 'Crear conversación (⌥⌘N)' : 'Crear conversación (Ctrl+Alt+N)'}
+      onclick={nuevo} disabled={listaBloqueada}>Crear conversación</button>
     {#if cerrar}<button class="control-vista" onclick={cerrar}>Cerrar</button>{/if}
   </BarraHerramientas>
 
@@ -330,36 +417,56 @@
         {#each conversaciones as chat (chat.id)}
           {@const ultimo = chat.mensajes.at(-1)!}
           {@const proyecto = proyectos.lista.find(p => p.id === chat.proyecto)}
-          <button class="fila-escritorio ficha-chat" data-fila aria-current={chat.id === seleccion && !coordinando ? 'true' : undefined}
-            disabled={ocupado || aplicando || vozOcupada}
-            onclick={evento => elegirConversacion(chat.id, evento)}
-            oncontextmenu={e => void menuEntidad(e, {
-              tipo: 'conversación',
-              abrir: () => seleccionar(chat.id),
-              acciones: ocupado || aplicando || vozOcupada || errorLectura
-                ? []
-                : [{ id: 'borrar', text: 'Borrar conversación', action: () => borrarConversacion(chat.id) }],
-            })}>
-            <span class="fila-principal">
-              <span class="resumen-ficha"><strong title={tituloConversacion(chat)}>{tituloConversacion(chat)}</strong>
-                <time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time>
+          {@const titulo = tituloConversacion(chat)}
+          {@const seleccionada = chat.id === seleccion && !coordinando}
+          {#if renombrandoId === chat.id}
+            <div class="fila-escritorio ficha-chat editando-titulo" aria-current={seleccionada ? 'true' : undefined}>
+              <span class="fila-principal">
+                <span class="resumen-ficha">
+                  <input
+                    class="campo-titulo"
+                    type="text"
+                    maxlength={MAX_TITULO_CONVERSACION}
+                    aria-label="Renombrar conversación"
+                    bind:this={campoTitulo}
+                    bind:value={tituloEditado}
+                    onkeydown={teclaTitulo}
+                    onblur={() => guardarRenombrar(false)}
+                  />
+                  <time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time>
+                </span>
+                {#if !coordinando}
+                  <span class="extracto" title={ultimo.texto}>{ultimo.texto.trim().replace(/\s+/g, ' ')}</span>
+                  {#if proyecto}<small class="proyecto-chat"><Icono nombre="maletin" tamano={13} />{proyecto.nombre}</small>{/if}
+                {/if}
               </span>
-              {#if !coordinando}
-                <span class="extracto" title={ultimo.texto}>{ultimo.texto.trim().replace(/\s+/g, ' ')}</span>
-                {#if proyecto}<small class="proyecto-chat"><Icono nombre="maletin" tamano={13} />{proyecto.nombre}</small>{/if}
-              {/if}
-            </span>
-          </button>
+            </div>
+          {:else}
+            <button class="fila-escritorio ficha-chat" data-fila data-chat-id={chat.id}
+              aria-current={seleccionada ? 'true' : undefined}
+              disabled={listaBloqueada}
+              onclick={evento => elegirConversacion(chat.id, evento)}
+              ondblclick={e => { if ((e.target as HTMLElement)?.closest('strong')) iniciarRenombrar(chat); }}
+              onkeydown={e => teclaFila(e, chat)}
+              oncontextmenu={e => menuConversacion(e, chat)}>
+              <span class="fila-principal">
+                <span class="resumen-ficha"><strong title={titulo}>{titulo}</strong>
+                  <time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time>
+                </span>
+                {#if !coordinando}
+                  <span class="extracto" title={ultimo.texto}>{ultimo.texto.trim().replace(/\s+/g, ' ')}</span>
+                  {#if proyecto}<small class="proyecto-chat"><Icono nombre="maletin" tamano={13} />{proyecto.nombre}</small>{/if}
+                {/if}
+              </span>
+            </button>
+          {/if}
         {/each}
       </nav>
     {/if}
   {/snippet}
   <div class="division-escritorio con-categorias" class:conversar={!coordinando} data-momento-contenido>
     <aside class="lateral-escritorio" aria-label="Conversaciones guardadas" bind:this={barraConversaciones}>
-      <header class="encabezado-conversaciones">
-        <h3 class="titulo-lista-escritorio">Conversaciones</h3>
-        <span class="estado-orbe" title={etiquetaPanda}><Orbe estado={orbe} tamano={32} /></span>
-      </header>
+      <h3 class="titulo-lista-escritorio">Conversaciones</h3>
       {@render listaConversaciones()}
       {#if !conversaciones.length && !cargandoHistorial && !errorLectura}<p class="estado-escritorio">Las conversaciones que crees se guardarán en este equipo.</p>{/if}
     </aside>
@@ -492,25 +599,26 @@
 <style>
   .division-escritorio.conversar { grid-template-columns:clamp(205px, 25%, 300px) minmax(0, 1fr); }
   .portada { justify-content:safe center; overflow:auto; }
-  .encabezado-conversaciones { display:flex; align-items:center; justify-content:space-between; padding-inline-end:8px; border-bottom:1px solid var(--linea); }
   @container aplicacion (max-width:560px) { .division-escritorio.conversar { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); } .conversar .lateral-escritorio { max-height:8rem; } }
   .detalle { display:flex; flex-direction:column; min-width:0; min-height:0; }
-  .estado-orbe { display:inline-flex; }
   .coordinador { flex:1; }
   .lateral-escritorio { padding-block-end:10px; }
   .fila-principal { display:grid; gap:3px; width:100%; min-width:0; }
   .ficha-chat { width:100%; border:0; border-bottom:1px solid var(--linea); border-radius:0; padding:6px 10px; text-align:start; }
-  .ficha-chat[aria-current='true'] { background:var(--sel); }
+  .ficha-chat[aria-current='true'] { background:var(--sel); color:var(--txt); }
+  :global(:root[data-ventana-inactiva]) .ficha-chat[aria-current='true'] { background:color-mix(in srgb, var(--sel) 55%, transparent); color:var(--txt2); }
+  .editando-titulo { background:var(--hover); }
+  .editando-titulo[aria-current='true'] { background:var(--sel); }
+  .campo-titulo { flex:1; min-width:0; width:100%; height:22px; padding:0 5px; border:1px solid var(--focus-line); border-radius:4px; background:var(--campo); color:var(--txt); font-weight:600; }
   .resumen-ficha { display:flex; align-items:baseline; justify-content:space-between; gap:6px; min-width:0; }
   .resumen-ficha time,.extracto,.proyecto-chat { color:var(--txt2); font-size:var(--f-sec); }
-  .resumen-ficha time { white-space:nowrap; }
+  .resumen-ficha time { white-space:nowrap; flex:none; }
   .extracto,.proyecto-chat { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .proyecto-chat :global(svg) { vertical-align:middle; margin-inline-end:3px; color:var(--salvia-estado, var(--ok)); }
   .fila-principal strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .fila-principal small, time { font-variant-numeric:tabular-nums; }
-  h3,p { margin:0; }
-  h3 { font-size:var(--f-base); }
-  p { line-height:1.5; overflow-wrap:anywhere; }
+  p { margin:0; line-height:1.5; overflow-wrap:anywhere; }
+  .resultado h3 { margin:0; font-size:var(--f-base); }
   .resultado { display:grid; justify-items:start; gap:6px; width:100%; max-width:72ch; margin:12px auto; padding-block:10px; border-block-start:1px solid var(--linea); }
   textarea { width:100%; min-width:0; min-height:32px; padding:6px; border:0; border-radius:var(--r-sm); background:var(--campo); color:var(--txt); font:inherit; line-height:1.5; resize:vertical; }
   label { display:grid; gap:4px; }

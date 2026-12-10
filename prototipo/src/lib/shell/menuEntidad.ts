@@ -2,7 +2,7 @@ import { enEscritorio, informar } from './escritorio.svelte';
 import { comandosEscritorio } from './armazonModelo';
 import { rebotarConfirmacion } from '$lib/ui/movimiento';
 
-type Accion = { id: string; text: string; action: () => void };
+type Accion = { id: string; text: string; action: () => void; enabled?: boolean } | { item: 'Separator' };
 type Entidad =
   { urlGithub?: string | null; tipo: 'proyecto' | 'fase' | 'agente' | 'conversación' | 'skill' | 'tarea' | 'perfil' | 'herramienta'; abrir?: () => void; ruta?: string; error?: string; comando?: string; acciones?: Accion[] };
 
@@ -53,7 +53,9 @@ export async function mostrarMenuEntidad(entidad: Entidad, punto?: { x: number; 
     const { Menu } = await import('@tauri-apps/api/menu');
     await anterior?.close();
     anterior = undefined;
-    const menu = await Menu.new({ items: items.map(item => ({ ...item, id: `contexto:${item.id}` })) });
+    const menu = await Menu.new({
+      items: items.map(item => 'item' in item ? item : { ...item, id: `contexto:${item.id}` }),
+    });
     anterior = menu;
     const posicion = punto ? new (await import('@tauri-apps/api/dpi')).LogicalPosition(punto.x, punto.y) : undefined;
     await menu.popup(posicion);
