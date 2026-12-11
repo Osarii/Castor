@@ -30,6 +30,7 @@ use crate::runner::{claude_final_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
 mod preparacion;
+mod registro_fallos;
 mod dependencias;
 mod prompt_implementador;
 use prompt_implementador::prompt_implementador;
@@ -224,6 +225,7 @@ pub struct ProveedorMisionReal {
     auditor: String,
     auditor_config: Option<ConfigModelo>,
     registro_actividad: Option<(PathBuf, String)>,
+    historial_reparacion: Mutex<registro_fallos::Historial>,
     siguiente_actividad: std::sync::atomic::AtomicU64,
     preparacion: Option<crate::preparacion::Plan>,
     pub(crate) preparador_dependencias: Option<crate::preparacion::PreparadorDependencias>,
@@ -267,6 +269,7 @@ impl ProveedorMisionReal {
             auditor: crate::mission::AUDITOR_POR_DEFECTO.into(),
             auditor_config: None,
             registro_actividad: None,
+            historial_reparacion: Mutex::new(Default::default()),
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
             preparacion: None,
             preparador_dependencias: None,
@@ -401,6 +404,9 @@ mod salida;
 use salida::{extraer_json, textos_jsonl};
 
 impl ProveedorMision for ProveedorMisionReal {
+    fn registrar_reparacion(&self, m: &ManifiestoMision, a: &AsignacionMision, ciclo: u32, motivo: &str) {
+        registro_fallos::registrar(self, m, a, ciclo, motivo);
+    }
     fn preparar_plantilla(&self, archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
         self.verificar_no_cancelado()?;
         let base = self.base_commit.as_deref().ok_or("CANDIDATE_BASE_UNAVAILABLE")?;

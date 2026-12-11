@@ -109,6 +109,7 @@ pub struct ResultadoMisionS0 {
 
 /// Contrato inyectable para los proveedores de la misión (agentes reales o dobles en pruebas).
 pub trait ProveedorMision {
+    fn registrar_reparacion(&self, _m: &ManifiestoMision, _a: &AsignacionMision, _ciclo: u32, _motivo: &str) {}
     fn preparar_plantilla(&self, _archivos: &[(String, Vec<u8>)]) -> Result<Vec<String>, String> {
         Err("PROVIDER_TEMPLATE_CANDIDATE_UNAVAILABLE".into())
     }
@@ -524,6 +525,11 @@ fn ejecutar_ciclos(
                 Some(instrucciones_auditoria(instrucciones, &manifiesto.assignments, &asig.id, &hallazgos_reparacion))
             } else { None };
             let instr = instr_reparacion.as_deref().unwrap_or(instrucciones);
+            if instr_reparacion.is_some() {
+                let motivo = if reparar_pruebas { format!("{FALLO_PRUEBAS}: {}", ultima_salida_fallida.as_deref().or(fallo_intento_anterior).unwrap_or_default()) }
+                    else { format!("AUDITOR_REPAIR: {}", resumir_hallazgos(&hallazgos_reparacion)) };
+                proveedor.registrar_reparacion(&manifiesto, asig, ciclo, &motivo);
+            }
 
             #[cfg(test)]
             crate::banco_caidas::abortar_en("implementando");
