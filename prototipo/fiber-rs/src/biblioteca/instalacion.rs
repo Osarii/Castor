@@ -55,7 +55,8 @@ pub fn preparar_propuesta(
     }
     if archivos_descargados.len() > MAX_ARCHIVOS_ELEMENTO {
         return Err(format!(
-            "BIBLIOTECA_LIMITE: el elemento supera el máximo permitido de {MAX_ARCHIVOS_ELEMENTO} archivos."
+            "BIBLIOTECA_LIMITE: Este elemento trae {} archivos; el máximo es {MAX_ARCHIVOS_ELEMENTO}.",
+            archivos_descargados.len()
         ));
     }
 
@@ -89,8 +90,8 @@ pub fn preparar_propuesta(
         bytes_totales = bytes_totales.saturating_add(bytes);
         if bytes_totales > MAX_BYTES_ELEMENTO {
             return Err(format!(
-                "BIBLIOTECA_LIMITE: el elemento supera el máximo permitido de {} KiB en total.",
-                MAX_BYTES_ELEMENTO / 1024
+                "BIBLIOTECA_LIMITE: Los archivos de este elemento superan el máximo de {} MiB en total.",
+                MAX_BYTES_ELEMENTO / (1024 * 1024)
             ));
         }
         let sha256 = sha256_hex(contenido.as_bytes());

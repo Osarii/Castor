@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const VERSION_CATALOGO: u32 = 1;
 const MAX_ELEMENTOS_SECCION: usize = 5_000;
 const MAX_KEYWORDS: usize = 32;
-const MAX_REFERENCIAS: usize = 64;
+const MAX_REFERENCIAS: usize = 5_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -345,9 +345,12 @@ fn parsear_referencias(valor: Option<&Value>) -> Result<Vec<String>, String> {
     let Some(v) = valor else { return Ok(vec![]); };
     if v.is_null() { return Ok(vec![]); }
     let lista = v.as_array().ok_or("BIBLIOTECA_FORMATO: 'references' debe ser una lista")?;
+    if lista.len() > MAX_REFERENCIAS {
+        return Err("BIBLIOTECA_FORMATO: demasiadas referencias en el elemento".into());
+    }
     let mut vistas = BTreeSet::new();
     let mut salida = Vec::with_capacity(lista.len().min(MAX_REFERENCIAS));
-    for item in lista.iter().take(MAX_REFERENCIAS) {
+    for item in lista {
         let raw = item.as_str().ok_or("BIBLIOTECA_FORMATO: cada referencia debe ser texto")?;
         // Una referencia con ruta insegura (p. ej. caracteres no ASCII) se omite; no invalida el catálogo.
         let Ok(ruta) = validar_ruta_relativa(raw) else { continue; };

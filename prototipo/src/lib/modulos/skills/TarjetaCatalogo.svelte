@@ -1,6 +1,7 @@
 <script lang="ts">
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
+  import { estadoTamanoInstalacion } from './instalacionLimitesModelo';
   import {
     insigniaSeguridad,
     nombreTipoSingular,
@@ -14,6 +15,8 @@
     resumen = '',
     skillspector = null,
     descargas = 0,
+    archivosCantidad = 0,
+    bytesTotales,
     metricaTexto,
     variacion = null,
     posicion,
@@ -27,6 +30,8 @@
     resumen?: string;
     skillspector?: RevisionSeguridad | null;
     descargas?: number;
+    archivosCantidad?: number;
+    bytesTotales?: number | null;
     metricaTexto?: string;
     variacion?: 'positiva' | 'negativa' | null;
     posicion?: number;
@@ -37,6 +42,7 @@
   } = $props();
 
   const seg = $derived(insigniaSeguridad(skillspector));
+  const tamano = $derived(estadoTamanoInstalacion({ archivosCantidad, bytesTotales }));
   const recomendacion = $derived(skillspector?.recommendation ?? null);
   const textoResumen = $derived(resumen.trim() || 'Sin resumen disponible.');
   const textoMetrica = $derived(
@@ -85,6 +91,9 @@
     </div>
 
     <p class="resumen" title={textoResumen}>{textoResumen}</p>
+    {#if tamano.deshabilitado && (tipo === 'skills' || tipo === 'agents' || tipo === 'commands')}
+      <p class="tamano" title={tamano.motivo}>{tamano.etiqueta}</p>
+    {/if}
 
     <div class="pie">
       <span class="seg">
@@ -113,6 +122,7 @@
 
 <style>
   p { margin: 0; }
+  .tamano { color: var(--atn); font-size: var(--f-etiqueta); overflow-wrap: anywhere; }
   .tarjeta-catalogo {
     display: flex;
     flex-direction: column;

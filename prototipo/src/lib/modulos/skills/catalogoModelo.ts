@@ -53,6 +53,7 @@ export type ResumenElemento = {
   skillspector: RevisionSeguridad | null;
   politica: string;
   archivosCantidad: number;
+  bytesTotales?: number | null;
 };
 
 export type RespuestaCatalogo = {
@@ -97,6 +98,7 @@ export type DetalleElemento = {
   source: string | null;
   politica: string;
   archivos: ArchivoElemento[];
+  bytesTotales?: number | null;
 };
 
 export type RespuestaArchivo = {

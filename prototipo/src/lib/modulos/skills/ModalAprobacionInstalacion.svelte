@@ -28,10 +28,12 @@
     propuesta,
     alAprobar,
     alCancelar,
+    alError,
   }: {
     propuesta: PropuestaInstalacion;
     alAprobar: (instalado: ElementoInstalado) => void;
     alCancelar: () => void;
+    alError?: (id: string, mensaje: string) => void;
   } = $props();
 
   let rutaActiva = $state('');
@@ -99,6 +101,10 @@
     } catch (e) {
       error = limpiarErrorBiblioteca(e, 'No se pudo completar la instalación.');
       aprobando = false;
+      if (alError) {
+        alError(propuesta.elementoId, error);
+        await cancelar();
+      }
     }
   }
 

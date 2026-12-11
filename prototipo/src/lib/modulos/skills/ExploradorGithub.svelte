@@ -9,6 +9,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import { categorias, type Vista, type Repositorio } from './modelo';
   import { servicioSkills, abrirRepositorio, type Resultado } from './servicio';
+  import { limpiarErrorBiblioteca } from './catalogoServicio';
 
   const vistas: { id: Vista; nombre: string }[] = [
     { id: 'recientes', nombre: 'Recientes destacados' },
@@ -40,7 +41,7 @@
       const datos = await servicioSkills().consultar({ vista, categoria, texto }, control.signal);
       if (actual === turno) resultado = datos;
     } catch (e) {
-      if (actual === turno) error = e instanceof Error ? e.message : 'No se pudo consultar GitHub.';
+      if (actual === turno) error = limpiarErrorBiblioteca(e, 'No se pudo consultar GitHub.');
     } finally {
       if (actual === turno) cargando = false;
     }

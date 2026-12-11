@@ -229,6 +229,8 @@
           {#each detalle.componentes as comp (comp.id)}
             <TarjetaCatalogo
               nombre={comp.name}
+              archivosCantidad={comp.archivosCantidad}
+              bytesTotales={comp.bytesTotales}
               tipo={comp.tipo}
               resumen={comp.resumenEs ?? comp.descriptionCorta}
               skillspector={comp.skillspector}

@@ -352,6 +352,8 @@
             {#each respuesta.items as item (item.id)}
               <TarjetaCatalogo
                 nombre={item.name}
+                archivosCantidad={item.archivosCantidad}
+                bytesTotales={item.bytesTotales}
                 tipo={item.tipo}
                 resumen={item.resumenEs ?? item.descriptionCorta}
                 skillspector={item.skillspector}

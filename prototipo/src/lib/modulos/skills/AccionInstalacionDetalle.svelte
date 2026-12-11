@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
   import type { DetalleElemento } from './catalogoModelo';
+  import { estadoTamanoInstalacion } from './instalacionLimitesModelo';
   import {
     NOTA_ALMACENAMIENTO_QUIMERA,
     esTipoInstalable,
@@ -19,6 +20,7 @@
   } = $props();
 
   const elegibilidad = $derived(puedeInstalarElemento(detalle.tipo, detalle.skillspector));
+  const tamano = $derived(estadoTamanoInstalacion({ archivosCantidad: detalle.archivos.length, bytesTotales: detalle.bytesTotales }));
   const instalado = $derived(contextoInstalacion?.instaladosPorId[detalle.id] ?? null);
   const proyecto = $derived(contextoInstalacion?.proyecto ?? null);
   const preparandoEste = $derived(contextoInstalacion?.preparandoId === detalle.id);
@@ -60,7 +62,8 @@
           <button
             type="button"
             class="b chico primario"
-            disabled={preparandoAlguno}
+            disabled={preparandoAlguno || tamano.deshabilitado}
+            title={tamano.motivo}
             onclick={() => contextoInstalacion.alSolicitarInstalacion(detalle.id, true)}
           >
             <Icono nombre="girando" clase={preparandoEste ? 'gira' : ''} />
@@ -93,7 +96,8 @@
           <button
             type="button"
             class="b chico primario"
-            disabled={preparandoAlguno}
+            disabled={preparandoAlguno || tamano.deshabilitado}
+            title={tamano.motivo}
             onclick={() => contextoInstalacion.alSolicitarInstalacion(detalle.id, false)}
           >
             <Icono nombre={preparandoEste ? 'girando' : 'descargar'} clase={preparandoEste ? 'gira' : ''} />
@@ -107,6 +111,9 @@
           </button>
         </div>
       </div>
+    {/if}
+    {#if tamano.deshabilitado}
+      <p class="nota" role="status">{tamano.etiqueta}</p>
     {/if}
   </section>
 {/if}

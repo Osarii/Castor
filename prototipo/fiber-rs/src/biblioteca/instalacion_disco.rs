@@ -16,7 +16,8 @@ use std::{
 };
 
 pub(super) const MAX_MANIFIESTO_BYTES: u64 = 2 * 1024 * 1024;
-pub(super) const MAX_PROPUESTA_BYTES: u64 = 3 * 1024 * 1024;
+// El JSON puede duplicar el texto al escapar comillas, barras y saltos de línea.
+pub(super) const MAX_PROPUESTA_BYTES: u64 = 2 * super::instalacion_tipos::MAX_BYTES_ELEMENTO as u64 + 1024 * 1024;
 
 pub(super) fn bloquear_proyecto(
     data: &Path,

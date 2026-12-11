@@ -24,7 +24,8 @@ async function invocarTauri(accion: string, datos: Record<string, unknown>): Pro
 export function limpiarErrorBiblioteca(error: unknown, respaldo: string): string {
   const texto = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
   if (!texto) return respaldo;
-  return texto.replace(/^BIBLIOTECA_[A-Z_]+:\s*/, '') || respaldo;
+  if (texto.includes('BIBLIOTECA_')) console.error('Biblioteca:', texto);
+  return texto.replace(/BIBLIOTECA_[A-Z0-9_]+\s*:?\s*/g, '').trim() || respaldo;
 }
 
 export function crearServicioCatalogo({ invocar = invocarTauri }: { invocar?: Invocador } = {}) {
