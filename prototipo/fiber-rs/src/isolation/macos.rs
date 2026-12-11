@@ -35,13 +35,14 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
 
     if !solicitud.permitir_red {
         lineas.push("(deny network*)".to_string());
+        // Seatbelt exige localhost para loopback; rechaza direcciones IP literales.
         if let super::ModoAislamiento::VistaLocal(puerto) = solicitud.modo {
-            lineas.push(format!("(allow network-bind network-inbound (local ip \"127.0.0.1:{puerto}\"))"));
+            lineas.push(format!("(allow network-bind network-inbound (local ip \"localhost:{puerto}\"))"));
         }
         if let super::ModoAislamiento::RecorridoLocal(puertos) = solicitud.modo {
             for puerto in puertos.into_iter().filter(|&p| p != 0) {
-                lineas.push(format!(r#"(allow network-bind network-inbound (local ip "127.0.0.1:{puerto}"))"#));
-                lineas.push(format!(r#"(allow network-outbound (remote ip "127.0.0.1:{puerto}"))"#));
+                lineas.push(format!(r#"(allow network-bind network-inbound (local ip "localhost:{puerto}"))"#));
+                lineas.push(format!(r#"(allow network-outbound (remote ip "localhost:{puerto}"))"#));
             }
         }
         // Sockets Unix dentro del TMPDIR del proceso (IPC local, p. ej. la instancia única de Chromium): no son red.
@@ -284,6 +285,89 @@ mod tests {
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
             denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None, silence_timeout_ms: None,
         }
+    }
+
+    #[test]
+    fn perfiles_locales_solo_agregan_los_puertos_autorizados() {
+        let mut sol = solicitud("/usr/bin/true", &[]);
+        let base = construir_perfil_seatbelt(&sol);
+        for (modo, reglas) in [
+            (ModoAislamiento::VistaLocal(59777), vec![
+                "(allow network-bind network-inbound (local ip \"localhost:59777\"))",
+            ]),
+            (ModoAislamiento::RecorridoLocal([59777, 59778, 0, 0]), vec![
+                "(allow network-bind network-inbound (local ip \"localhost:59777\"))",
+                "(allow network-outbound (remote ip \"localhost:59777\"))",
+                "(allow network-bind network-inbound (local ip \"localhost:59778\"))",
+                "(allow network-outbound (remote ip \"localhost:59778\"))",
+            ]),
+        ] {
+            sol.modo = modo;
+            let esperado = base.replace("(deny network*)", &format!("(deny network*)\n{}", reglas.join("\n")));
+            assert_eq!(construir_perfil_seatbelt(&sol), esperado);
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn sandbox_exec_acepta_perfiles_locales_reales() {
+        let dir = std::env::temp_dir().join(format!("seatbelt-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let _temporal = crate::permisos_proceso::Temporal(dir.clone());
+        let perfil = dir.join("local.sb");
+        let mut sol = solicitud("/usr/bin/true", &[]);
+        for modo in [ModoAislamiento::VistaLocal(59777), ModoAislamiento::RecorridoLocal([59777, 0, 0, 0])] {
+            sol.modo = modo;
+            std::fs::write(&perfil, construir_perfil_seatbelt(&sol)).unwrap();
+            let salida = Command::new("/usr/bin/sandbox-exec")
+                .arg("-f").arg(&perfil).arg("/usr/bin/true").output().unwrap();
+            assert_eq!(salida.status.code(), Some(0), "{modo:?}: {}", String::from_utf8_lossy(&salida.stderr));
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn vista_local_sirve_http_en_127_0_0_1() {
+        use std::io::Write;
+        use std::net::{TcpListener, TcpStream};
+
+        const PUERTO: &str = "FIBER_TEST_VISTA_LOCAL_PUERTO";
+        if let Ok(puerto) = std::env::var(PUERTO) {
+            let servidor = TcpListener::bind(format!("127.0.0.1:{puerto}")).unwrap();
+            let (mut conexion, _) = servidor.accept().unwrap();
+            conexion.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut peticion = [0; 1024];
+            assert!(conexion.read(&mut peticion).unwrap() > 0);
+            conexion.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK").unwrap();
+            return;
+        }
+
+        let reserva = TcpListener::bind("127.0.0.1:0").unwrap();
+        let direccion = reserva.local_addr().unwrap();
+        let ejecutable = std::env::current_exe().unwrap();
+        let mut sol = solicitud(ejecutable.to_str().unwrap(), &["--exact", "isolation::macos::tests::vista_local_sirve_http_en_127_0_0_1"]);
+        sol.lectura_rx.push(ejecutable.parent().unwrap().into());
+        sol.modo = ModoAislamiento::VistaLocal(direccion.port());
+        sol.env.push((PUERTO.into(), direccion.port().to_string()));
+        sol.timeout_ms = Some(5000);
+        drop(reserva);
+        let servidor = std::thread::spawn(move || AislamientoMacOs.ejecutar(&sol));
+        let inicio = std::time::Instant::now();
+        let mut respuesta = String::new();
+        while inicio.elapsed() < Duration::from_secs(5) {
+            if let Ok(mut conexion) = TcpStream::connect_timeout(&direccion, Duration::from_millis(100)) {
+                conexion.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                conexion.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+                conexion.read_to_string(&mut respuesta).unwrap();
+                break;
+            }
+            if servidor.is_finished() { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let salida = servidor.join().unwrap().unwrap();
+        assert_eq!(salida.exit_code, 0, "{}", salida.stderr);
+        assert!(respuesta.starts_with("HTTP/1.1 200 OK\r\n"), "{respuesta}");
+        assert!(respuesta.ends_with("\r\n\r\nOK"));
     }
 
     #[test]
