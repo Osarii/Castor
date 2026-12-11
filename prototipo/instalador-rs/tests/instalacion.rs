@@ -1,0 +1,279 @@
+use instalador_rs::{
+    ComandoInstalacion, EjecutorComando, MENSAJE_COMMIT, OpcionesInstalacion, SalidaComando,
+    instalar, planificar,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+static CONTADOR: AtomicU64 = AtomicU64::new(0);
+
+struct RepoTemporal {
+    ruta: PathBuf,
+}
+
+impl RepoTemporal {
+    fn nuevo(nombre: &str) -> Self {
+        let id = CONTADOR.fetch_add(1, Ordering::Relaxed);
+        let base = std::env::temp_dir().join(format!(
+            "quimera-instalador-test-{}-{}-{id}",
+            std::process::id(),
+            nombre
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let ruta = base.canonicalize().unwrap();
+        git(&ruta, &["init", "-b", "main"]);
+        git(&ruta, &["config", "user.name", "Prueba Quimera"]);
+        git(&ruta, &["config", "user.email", "prueba@quimera.local"]);
+        Self { ruta }
+    }
+
+    fn escribir(&self, relativa: &str, contenido: &str) {
+        let destino = self.ruta.join(relativa);
+        if let Some(padre) = destino.parent() {
+            fs::create_dir_all(padre).unwrap();
+        }
+        fs::write(destino, contenido).unwrap();
+    }
+
+    fn confirmar_todo(&self, mensaje: &str) -> String {
+        git(&self.ruta, &["add", "-A"]);
+        git(&self.ruta, &["commit", "--no-verify", "-m", mensaje]);
+        git(&self.ruta, &["rev-parse", "HEAD"])
+    }
+}
+
+impl Drop for RepoTemporal {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.ruta);
+    }
+}
+
+fn git(repo: &Path, args: &[&str]) -> String {
+    let salida = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        salida.status.success(),
+        "git {:?} falló: {}",
+        args,
+        String::from_utf8_lossy(&salida.stderr)
+    );
+    String::from_utf8_lossy(&salida.stdout).trim().to_owned()
+}
+
+struct EjecutorSimulado<F> {
+    accion: F,
+}
+
+impl<F> EjecutorComando for EjecutorSimulado<F>
+where
+    F: Fn(&ComandoInstalacion) -> Result<SalidaComando, String> + Send + Sync,
+{
+    fn ejecutar(&self, comando: &ComandoInstalacion) -> Result<SalidaComando, String> {
+        (self.accion)(comando)
+    }
+}
+
+fn exito() -> SalidaComando {
+    SalidaComando {
+        exito: true,
+        codigo: Some(0),
+        stdout: String::new(),
+        stderr: String::new(),
+    }
+}
+
+#[test]
+fn app_bun_nueva_crea_commit_solo_con_bun_lock_y_no_toca_gitignore() {
+    let repo = RepoTemporal::nuevo("bun-simulado");
+    repo.escribir(
+        "package.json",
+        "{\n  \"name\": \"app-prueba\",\n  \"version\": \"0.1.0\"\n}\n",
+    );
+    repo.escribir(".gitignore", "dist/\n");
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta)
+        .unwrap()
+        .expect("debe detectar plan Bun");
+    assert_eq!(plan.pasos.len(), 1);
+    assert_eq!(plan.pasos[0].ecosistema, "Bun");
+    assert!(plan.pasos[0].comando.contains("--ignore-scripts"));
+    assert!(plan.lockfiles_permitidos.contains(&"bun.lock".to_owned()));
+
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            fs::write(cmd.repo.join("bun.lock"), "{\n  \"lockfileVersion\": 1\n}\n")
+                .map_err(|e| e.to_string())?;
+            fs::create_dir_all(cmd.repo.join("node_modules/pkg")).map_err(|e| e.to_string())?;
+            fs::write(cmd.repo.join("node_modules/pkg/index.js"), "export {};\n")
+                .map_err(|e| e.to_string())?;
+            fs::create_dir_all(cmd.repo.join(".quimera-deps/bun")).map_err(|e| e.to_string())?;
+            fs::write(cmd.repo.join(".quimera-deps/bun/cache.txt"), "ok\n")
+                .map_err(|e| e.to_string())?;
+            Ok(exito())
+        },
+    });
+
+    let resultado = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    let commit = resultado.commit.expect("debe crear commit de lockfile");
+    assert_ne!(commit, head_antes);
+    assert_eq!(resultado.lockfiles, vec!["bun.lock".to_owned()]);
+
+    // Mensaje y archivos del commit
+    assert_eq!(
+        git(&repo.ruta, &["show", "-s", "--format=%s", &commit]),
+        MENSAJE_COMMIT
+    );
+    assert_eq!(
+        git(&repo.ruta, &["diff", "--name-only", &head_antes, &commit]),
+        "bun.lock"
+    );
+
+    // .gitignore intacto
+    assert_eq!(
+        fs::read_to_string(repo.ruta.join(".gitignore")).unwrap(),
+        "dist/\n"
+    );
+
+    // .git/info/exclude contiene node_modules/ y .quimera-deps/
+    let exclude = fs::read_to_string(repo.ruta.join(".git/info/exclude")).unwrap();
+    assert!(exclude.lines().any(|l| l == "node_modules/"));
+    assert!(exclude.lines().any(|l| l == ".quimera-deps/"));
+
+    // Árbol limpio tras el commit
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn ejecutor_que_cambia_archivo_ajeno_falla_y_revierte_el_repo() {
+    let repo = RepoTemporal::nuevo("archivo-ajeno");
+    let pkg_original = "{\n  \"name\": \"app-prueba\",\n  \"version\": \"0.1.0\"\n}\n";
+    repo.escribir("package.json", pkg_original);
+    repo.escribir("src/app.ts", "export const ok = true;\n");
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            // Crea lockfile válido, modifica archivo rastreado y crea uno ajeno
+            fs::write(cmd.repo.join("bun.lock"), "{}\n").map_err(|e| e.to_string())?;
+            fs::write(cmd.repo.join("src/app.ts"), "export const ok = false;\n")
+                .map_err(|e| e.to_string())?;
+            fs::write(cmd.repo.join("intruso.txt"), "no autorizado\n")
+                .map_err(|e| e.to_string())?;
+            Ok(exito())
+        },
+    });
+
+    let err = instalar(&repo.ruta, &plan, &opciones).unwrap_err();
+    assert!(err.contains("intruso.txt") || err.contains("src/app.ts"));
+
+    // El repo quedó exactamente igual que antes
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head_antes);
+    assert_eq!(
+        fs::read_to_string(repo.ruta.join("src/app.ts")).unwrap(),
+        "export const ok = true;\n"
+    );
+    assert!(!repo.ruta.join("intruso.txt").exists());
+    assert!(!repo.ruta.join("bun.lock").exists());
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn sin_manifiestos_planificar_devuelve_none_y_nada_cambia() {
+    let repo = RepoTemporal::nuevo("sin-manifiesto");
+    repo.escribir("README.md", "# Solo texto\n");
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta).unwrap();
+    assert!(plan.is_none());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head_antes);
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn segunda_instalacion_sin_cambios_no_crea_commit() {
+    let repo = RepoTemporal::nuevo("segunda-instalacion");
+    repo.escribir(
+        "package.json",
+        "{\n  \"name\": \"app-prueba\",\n  \"version\": \"0.1.0\"\n}\n",
+    );
+    repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            fs::write(cmd.repo.join("bun.lock"), "{\n  \"lockfileVersion\": 1\n}\n")
+                .map_err(|e| e.to_string())?;
+            Ok(exito())
+        },
+    });
+
+    let primero = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    let commit_primero = primero.commit.expect("primera corrida debe confirmar");
+
+    let segundo = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    assert!(segundo.commit.is_none());
+    assert!(segundo.lockfiles.is_empty());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), commit_primero);
+}
+
+#[test]
+fn instalacion_real_con_bun_sin_dependencias() {
+    let bun_disponible = Command::new("bun")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !bun_disponible {
+        eprintln!("SALTADA: `bun` no está disponible en PATH.");
+        return;
+    }
+
+    let repo = RepoTemporal::nuevo("bun-real");
+    repo.escribir(
+        "package.json",
+        "{\n  \"name\": \"app-sin-deps\",\n  \"version\": \"0.1.0\"\n}\n",
+    );
+    repo.escribir(".gitignore", "dist/\n");
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta)
+        .unwrap()
+        .expect("debe detectar Bun");
+    assert_eq!(plan.pasos[0].ecosistema, "Bun");
+    assert!(plan.pasos[0].comando.contains("--ignore-scripts"));
+
+    let resultado = instalar(&repo.ruta, &plan, &OpcionesInstalacion::default()).unwrap();
+
+    // .gitignore intacto e info/exclude actualizado
+    assert_eq!(
+        fs::read_to_string(repo.ruta.join(".gitignore")).unwrap(),
+        "dist/\n"
+    );
+    let exclude = fs::read_to_string(repo.ruta.join(".git/info/exclude")).unwrap();
+    assert!(exclude.lines().any(|l| l == "node_modules/"));
+    assert!(exclude.lines().any(|l| l == ".quimera-deps/"));
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+
+    // Si bun creó bun.lock, el commit solo incluye lockfiles del catálogo
+    if let Some(commit) = resultado.commit {
+        assert_ne!(commit, head_antes);
+        assert_eq!(
+            git(&repo.ruta, &["show", "-s", "--format=%s", &commit]),
+            MENSAJE_COMMIT
+        );
+        for archivo in &resultado.lockfiles {
+            assert!(plan.lockfiles_permitidos.contains(archivo));
+        }
+    }
+}

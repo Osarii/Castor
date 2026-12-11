@@ -2392,6 +2392,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "instalador-rs"
+version = "0.1.0"
+dependencies = [
+ "dependencias-rs",
+ "serde",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3860,6 +3868,7 @@ dependencies = [
  "dependencias-rs",
  "dirs 7.0.0",
  "fiber-rs",
+ "instalador-rs",
  "keyring",
  "log",
  "portable-pty",
