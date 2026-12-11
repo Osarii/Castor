@@ -226,6 +226,7 @@ pub struct ProveedorMisionReal {
     siguiente_actividad: std::sync::atomic::AtomicU64,
     preparacion: Option<crate::preparacion::Plan>,
     pub(crate) preparador_dependencias: Option<crate::preparacion::PreparadorDependencias>,
+    archivos_instalacion: Mutex<BTreeMap<String, Vec<u8>>>,
     pub(crate) plan_fase: Option<crate::planificacion_fases::FasePrevista>,
     pub(crate) pedido_aceptado: Option<String>,
     pub(crate) arranque_fase: Mutex<String>,
@@ -268,6 +269,7 @@ impl ProveedorMisionReal {
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
             preparacion: None,
             preparador_dependencias: None,
+            archivos_instalacion: Mutex::default(),
             plan_fase: None,
             pedido_aceptado: None,
             arranque_fase: Mutex::default(),
@@ -390,22 +392,7 @@ impl ProveedorMisionReal {
     }
 }
 
-fn hash_archivo_streaming(archivo: &Path) -> Result<Vec<u8>, String> {
-    use std::io::{BufReader, Read};
-    let mut lector = match fs::File::open(archivo) {
-        Ok(f) => BufReader::new(f),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("IMPLEMENTER_FINGERPRINT: {e}")),
-    };
-    let mut hasher = Sha256::new();
-    let mut buf = [0u8; 16 * 1024];
-    loop {
-        let leidos = lector.read(&mut buf).map_err(|e| format!("IMPLEMENTER_FINGERPRINT: {e}"))?;
-        if leidos == 0 { break; }
-        hasher.update(&buf[..leidos]);
-    }
-    Ok(hasher.finalize().to_vec())
-}
+use preparacion::hash_archivo_streaming;
 
 fn instantanea_archivos(repo: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     archivos_modificados(repo)?
@@ -625,8 +612,15 @@ impl ProveedorMision for ProveedorMisionReal {
         if self.preparador_dependencias.is_none() { return Ok(vec![]); }
         let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
         let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
-        self.preparar_dependencias(repo)?;
+        self.preparar_dependencias(repo, true)?;
+        self.exigir_instalacion(repo)?;
         archivos_modificados(repo)
+    }
+
+    fn archivos_instalacion(&self) -> Vec<String> { self.archivos_instalados() }
+
+    fn restaurar_instalacion(&self, archivos: &[String]) -> Result<(), String> {
+        self.restaurar_archivos_instalados(archivos)
     }
 
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
@@ -659,6 +653,7 @@ impl ProveedorMision for ProveedorMisionReal {
         // Incluye restos de intentos anteriores, no solo lo cambiado en este ciclo.
         crate::secretos::revisar_archivos(repo, &archivos_modificados(repo)?)?;
         let alcance = self.alcance_actual();
+        self.exigir_instalacion(repo)?;
         let (snapshot, diffs) = crate::evidence::SnapshotAuditoria::capturar(repo, base, &alcance)?;
         let mut archivos = archivos.to_vec();
         archivos.extend(diffs.into_iter().map(|d| d.path));
@@ -685,6 +680,7 @@ impl ProveedorMision for ProveedorMisionReal {
         let (mut pruebas, cierre) = self.envolver_preparacion(&candidato.ruta, false, || self.probar_candidato(repo, &candidato.ruta, &archivos))?;
         if let Some(e) = cierre.error_limpieza { pruebas.output.push_str(&format!("\nLimpieza: {e}")); }
         snapshot.exigir(repo, &alcance)?;
+        self.exigir_instalacion(repo)?;
         *self.snapshot.lock().map_err(|e| e.to_string())? = Some(snapshot);
         Ok(pruebas)
         })();
@@ -714,6 +710,7 @@ impl ProveedorMision for ProveedorMisionReal {
         let plantilla = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
         let repo = plantilla.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
         let alcance = self.alcance_actual();
+        self.exigir_instalacion(repo)?;
         let (snapshot, diffs) = crate::evidence::SnapshotAuditoria::capturar(repo, base, &alcance)
             .map_err(|e| format!("AUDITOR_DIFF_UNAVAILABLE: {e}"))?;
         {

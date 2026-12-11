@@ -67,7 +67,7 @@ fn plan(repo: &Path) -> Result<dependencias_rs::Plan, String> {
     )
 }
 
-fn preparar(repo: &Path) -> Result<Option<preparacion::Plan>, String> {
+fn preparar(repo: &Path) -> Result<Option<preparacion::InstalacionAutorizada>, String> {
     let plan = plan(repo)?;
     if plan.pasos.is_empty() {
         return Ok(None);
@@ -80,7 +80,7 @@ fn preparar(repo: &Path) -> Result<Option<preparacion::Plan>, String> {
     }
     // La autorización cubre el catálogo sin scripts, nunca comandos escritos por el agente.
     // info/exclude pertenece al directorio común de Git también en los worktrees.
-    // La instalación no debe cambiar archivos versionados del agente.
+    // Las exclusiones de artefactos no cambian el .gitignore del proyecto.
     let _cambio = super::CAMBIO.lock().unwrap_or_else(|e| e.into_inner());
     let common = git_seguro_crudo(
         repo,
@@ -101,9 +101,10 @@ fn preparar(repo: &Path) -> Result<Option<preparacion::Plan>, String> {
             .map_err(|e| e.to_string())?;
         fs::write(ignore, actualizado).map_err(|e| e.to_string())?;
     }
-    serde_json::from_slice(&plan.castor_json()?)
-        .map(Some)
-        .map_err(|e| e.to_string())
+    Ok(Some(preparacion::InstalacionAutorizada {
+        plan: serde_json::from_slice(&plan.castor_json()?).map_err(|e| e.to_string())?,
+        archivos: plan.archivos_instalacion(),
+    }))
 }
 
 pub(super) fn ejecutar_fase(

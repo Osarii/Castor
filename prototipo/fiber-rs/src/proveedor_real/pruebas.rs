@@ -80,7 +80,21 @@ impl ProveedorMisionReal {
         }
         rutas.sort();
         rutas.dedup();
-        self.preparar_dependencias(ruta_candidato)?;
+        self.preparar_dependencias(ruta_candidato, false)?;
+        self.exigir_instalacion(ruta_candidato)?;
+        let snapshot_instalado = if self.preparador_dependencias.is_some() {
+            let base = self.base_commit.as_deref().ok_or("CANDIDATE_BASE_UNAVAILABLE")?;
+            let alcance = self.alcance_actual();
+            let (origen, _) = crate::evidence::SnapshotAuditoria::capturar(repo, base, &alcance)?;
+            let (candidato, _) = crate::evidence::SnapshotAuditoria::capturar(ruta_candidato, base, &alcance)?;
+            if origen.arbol != candidato.arbol {
+                return Err("El candidato difiere del contenido generado por la instalación".into());
+            }
+            Some(candidato)
+        } else { None };
+        rutas.extend(self.archivos_instalados());
+        rutas.sort();
+        rutas.dedup();
         // La huella se toma después de generar los lockfiles autorizados.
         let antes = huella_candidato(ruta_candidato, &rutas)?;
         let tmp = ruta_candidato.join(".fiber-tmp");
@@ -121,6 +135,9 @@ impl ProveedorMisionReal {
         let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
         if huella_candidato(ruta_candidato, &rutas)? != antes {
             return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
+        }
+        if let Some(snapshot) = snapshot_instalado {
+            snapshot.exigir(ruta_candidato, &self.alcance_actual())?;
         }
         let salida = resultado?;
         let ok = salida.exit_code == 0;

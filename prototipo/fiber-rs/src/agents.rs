@@ -727,6 +727,7 @@ impl EjecutorMision for EjecutorAgentes {
         let comparacion_fase = proveedor.comparacion_fase.lock().map_err(|e| e.to_string())?;
         let auditor_mismo_proveedor = manifiesto.auditor_mismo_proveedor();
         let mut alcance_efectivo = manifiesto.authorized_files.clone();
+        alcance_efectivo.extend(proveedor.archivos_instalados());
         for ruta in &res.pruebas_autorizadas {
             if !alcance_efectivo.contains(ruta) {
                 alcance_efectivo.push(ruta.clone());
@@ -761,6 +762,7 @@ impl EjecutorMision for EjecutorAgentes {
                 "huella_sistema": huella_sistema,
                 "cycles": res.cycles,
                 "audit_scope": manifiesto.plantilla.is_none().then_some(&alcance_efectivo),
+                "archivos_instalacion": proveedor.archivos_instalados(),
                 "alcance_pruebas_ampliado": res.pruebas_autorizadas,
                 "avisos_alcance": avisos_alcance,
                 "audit_session_isolated": auditor_mismo_proveedor,

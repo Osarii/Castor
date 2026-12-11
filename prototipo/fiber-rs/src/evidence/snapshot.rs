@@ -78,6 +78,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sin_instalacion_el_lock_y_archivos_ajenos_siguen_fuera_del_alcance() {
+        let repo = std::env::temp_dir().join(format!("fiber-snapshot-lock-{}", uuid::Uuid::new_v4()));
+        let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+        let repo = repo.canonicalize().unwrap();
+        fs::write(repo.join("index.html"), "web").unwrap();
+        fs::write(repo.join("bun.lock"), "lock manual").unwrap();
+        let alcance = ["index.html".into()];
+        assert!(SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap_err().contains("bun.lock"));
+        fs::remove_file(repo.join("bun.lock")).unwrap();
+        SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap();
+        fs::write(repo.join("ajeno.txt"), "ajeno").unwrap();
+        assert!(SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap_err().contains("ajeno.txt"));
+        fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
     fn snapshot_equivale_al_arbol_git_y_rechaza_cambios_de_archivo_y_rama() {
         let repo = std::env::temp_dir().join(format!("fiber-snapshot-test-{}", uuid::Uuid::new_v4()));
         let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();

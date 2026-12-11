@@ -47,6 +47,10 @@ fn comando_con_proveedor(
         m.project.repo = fase.ruta.clone();
     }
     let repo = Path::new(&m.project.repo);
+    if let Some(archivos) = ev.extra.get("archivos_instalacion") {
+        let archivos: Vec<String> = serde_json::from_value(archivos.clone()).map_err(|e| e.to_string())?;
+        m.authorized_files.extend(archivos);
+    }
     let reserva = MISIONES.get_or_init(|| MisionesActivas::nueva(1)).reservar_en_almacen(&m.project.id, data, run)?;
     let objetivo = JsonObjetivosStore::obtener_solo_lectura(data, id)?;
     let i = indice_reauditable(&objetivo, tid, run)?;
@@ -245,13 +249,17 @@ mod tests {
             }
         }
 
-        for conservar in [true, false] {
+        for (conservar, instalacion) in [(true, false), (false, false), (true, true), (false, true)] {
             let data = std::env::temp_dir().join(format!("reauditoria-{}", Uuid::new_v4()));
             let repo = data.join("repo");
             let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
             let run = Uuid::new_v4().to_string();
             let fase = FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
             fs::write(fase.ruta().join("candidato.txt"), "candidato\n").unwrap();
+            let instalados = if instalacion {
+                fs::write(fase.ruta().join("bun.lock"), "generado\n").unwrap();
+                vec!["bun.lock".to_string()]
+            } else { vec![] };
             let manifiesto = json!({
                 "schema":"orchestor.mission/v1", "project":{"id":"p", "repo":repo,"base_commit":base},
                 "objective":"Crear candidato", "supervisor":"claude", "auditor":"codex",
@@ -260,10 +268,12 @@ mod tests {
             });
             let mut m: ManifiestoMision = serde_json::from_value(manifiesto.clone()).unwrap();
             m.project.repo.clone_from(&fase.ruta);
-            let (snapshot, _) = SnapshotAuditoria::capturar(fase.ruta(), &base, &m.authorized_files).unwrap();
+            let mut alcance = m.authorized_files.clone();
+            alcance.extend(instalados.clone());
+            let (snapshot, _) = SnapshotAuditoria::capturar(fase.ruta(), &base, &alcance).unwrap();
             let mut ev = super::super::intento::evidencia_fallida(&run, &m, "Auditoría incompleta".into());
             ev.status = "AUDIT_INCOMPLETE".into();
-            ev.extra = json!({"audit_snapshot":snapshot, "test_output":"pruebas completadas"});
+            ev.extra = json!({"audit_snapshot":snapshot, "test_output":"pruebas completadas", "archivos_instalacion":instalados});
             ev.receipts.push(serde_json::from_value(json!({
                 "agent":"codex","role":"auditor","executable":"codex","exit_code":1,"termination":"CLEAN"
             })).unwrap());
@@ -279,7 +289,7 @@ mod tests {
             if conservar {
                 let (meta, _) = crate::fase_silencio::metadato_mision(&m).unwrap().unwrap();
                 let plan = PlanSupervisor { instrucciones_por_agente: Default::default() };
-                crate::fase_silencio::guardar(&meta, &fase, &m, 0, &plan).unwrap();
+                crate::fase_silencio::guardar_con_instalacion(&meta, &fase, &m, 0, &plan, instalados.clone()).unwrap();
                 tarea.checkpoint = crate::fase_silencio::checkpoint(&data, &fase).unwrap();
             }
             JsonObjetivosStore::abrir(&data).unwrap().crear(&objetivo).unwrap();

@@ -223,7 +223,13 @@ pub type Canario<'a> = &'a dyn Fn(&SolicitudAislada, &Path) -> Result<(), String
 
 /// Plan del catálogo del anfitrión, autorizado antes de iniciar la fase.
 /// Se resuelve después de implementar, tanto en la fase como en el candidato.
-pub type PreparadorDependencias = std::sync::Arc<dyn Fn(&Path) -> Result<Option<Plan>, String> + Send + Sync>;
+pub type PreparadorDependencias = std::sync::Arc<dyn Fn(&Path) -> Result<Option<InstalacionAutorizada>, String> + Send + Sync>;
+
+/// Lista explícita del catálogo del anfitrión; nunca se lee del manifiesto del agente.
+pub struct InstalacionAutorizada {
+    pub plan: Plan,
+    pub archivos: Vec<String>,
+}
 
 #[derive(Debug, Default)]
 pub struct Cierre {

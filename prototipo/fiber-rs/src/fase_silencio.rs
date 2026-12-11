@@ -21,6 +21,8 @@ pub(crate) struct Candidato {
 pub(crate) struct ContinuacionPruebas {
     pub ciclo: u32,
     pub plan: PlanSupervisor,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archivos_instalacion: Vec<String>,
 }
 
 fn ruta_meta(data: &Path, run: &str) -> PathBuf {
@@ -43,7 +45,9 @@ fn candidato(meta: &Value) -> Result<Option<Candidato>, String> {
 
 impl Candidato {
     fn verificar(&self, fase: &FaseWorktree, m: &ManifiestoMision) -> Result<(), String> {
-        let (actual, archivos) = capturar(fase, m)?;
+        let mut m = m.clone();
+        m.authorized_files.extend(self.pruebas.archivos_instalacion.clone());
+        let (actual, archivos) = capturar(fase, &m)?;
         // Mover el worktree a un nuevo intento cambia su rama.
         let mut anterior = self.snapshot.clone();
         anterior.rama.clone_from(&fase.rama);
@@ -89,14 +93,21 @@ pub(crate) fn cargar(ruta: &Path, fase: &FaseWorktree, m: &ManifiestoMision) -> 
     Ok(Some((c.pruebas, c.archivos)))
 }
 
+#[cfg(test)]
 pub(crate) fn guardar(ruta: &Path, fase: &FaseWorktree, m: &ManifiestoMision, ciclo: u32, plan: &PlanSupervisor) -> Result<(), String> {
-    let (snapshot, archivos) = capturar(fase, m)?;
+    guardar_con_instalacion(ruta, fase, m, ciclo, plan, vec![])
+}
+
+pub(crate) fn guardar_con_instalacion(ruta: &Path, fase: &FaseWorktree, m: &ManifiestoMision, ciclo: u32, plan: &PlanSupervisor, archivos_instalacion: Vec<String>) -> Result<(), String> {
+    let mut m = m.clone();
+    m.authorized_files.extend(archivos_instalacion.clone());
+    let (snapshot, archivos) = capturar(fase, &m)?;
     let mut plan = plan.clone();
     for instruccion in plan.instrucciones_por_agente.values_mut() {
         *instruccion = crate::secretos::redactar(instruccion);
     }
     let mut meta = leer_meta(ruta)?;
-    meta["candidato"] = serde_json::to_value(Candidato { pruebas: ContinuacionPruebas { ciclo, plan }, snapshot, archivos })
+    meta["candidato"] = serde_json::to_value(Candidato { pruebas: ContinuacionPruebas { ciclo, plan, archivos_instalacion }, snapshot, archivos })
         .map_err(|e| e.to_string())?;
     escribir_meta(ruta, &meta)
 }
@@ -170,6 +181,41 @@ pub fn devolver(data: &Path, fase: &FaseWorktree, checkpoint: Option<&Checkpoint
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checkpoint_con_instalacion_retoma_el_lock_y_rechaza_ediciones_y_archivos_ajenos() {
+        let tmp = std::env::temp_dir().join(format!("checkpoint-lock-{}", uuid::Uuid::new_v4()));
+        let base = crate::safe_git::inicializar_repo_desechable(&tmp.join("repo")).unwrap();
+        let tmp = tmp.canonicalize().unwrap();
+        let repo = tmp.join("repo");
+        let data = tmp.join("data");
+        let run = uuid::Uuid::new_v4().to_string();
+        let fase = FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
+        let mut m: ManifiestoMision = serde_json::from_value(serde_json::json!({
+            "schema":"orchestor.mission/v1", "project":{"id":"p","repo":fase.ruta,"base_commit":base},
+            "objective":"app", "assignments":[], "authorized_files":["package.json"]
+        })).unwrap();
+        fs::write(fase.ruta().join("package.json"), "{}").unwrap();
+        fs::write(fase.ruta().join("bun.lock"), "generado").unwrap();
+        let meta = ruta_meta(&data, &run);
+        let plan = PlanSupervisor { instrucciones_por_agente: Default::default() };
+        assert!(guardar(&meta, &fase, &m, 0, &plan).is_err());
+        guardar_con_instalacion(&meta, &fase, &m, 0, &plan, vec!["bun.lock".into()]).unwrap();
+        let c = checkpoint(&data, &fase).unwrap().unwrap();
+        m.project.repo = repo.to_string_lossy().into_owned();
+        let nueva = retomar(&data, &m, &c, &uuid::Uuid::new_v4().to_string()).unwrap();
+        let meta = ruta_meta(&data, &nueva.run_id);
+        let (etapa, archivos) = cargar(&meta, &nueva, &m).unwrap().unwrap();
+        assert_eq!(etapa.archivos_instalacion, ["bun.lock"]);
+        assert!(archivos.contains(&"bun.lock".into()));
+        fs::write(nueva.ruta().join("bun.lock"), "editado").unwrap();
+        assert!(cargar(&meta, &nueva, &m).is_err());
+        fs::write(nueva.ruta().join("bun.lock"), "generado").unwrap();
+        fs::write(nueva.ruta().join("ajeno.txt"), "ajeno").unwrap();
+        assert!(cargar(&meta, &nueva, &m).err().unwrap().contains("ajeno.txt"));
+        nueva.eliminar_todo(&data);
+        fs::remove_dir_all(tmp).unwrap();
+    }
     #[test]
     fn despacho_fallido_devuelve_el_worktree_sin_perder_el_parcial() {
         let data = std::env::temp_dir().join(format!("fase-silencio-{}", uuid::Uuid::new_v4()));

@@ -125,6 +125,10 @@ pub trait ProveedorMision {
     ) -> Result<SalidaImplementador, String>;
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String>;
     fn preparar_pruebas(&self) -> Result<Vec<String>, String> { Ok(vec![]) }
+    fn archivos_instalacion(&self) -> Vec<String> { vec![] }
+    fn restaurar_instalacion(&self, archivos: &[String]) -> Result<(), String> {
+        if archivos.is_empty() { Ok(()) } else { Err("El checkpoint requiere instalación autorizada".into()) }
+    }
     fn auditar(
         &self,
         archivos: &[String],
@@ -433,6 +437,9 @@ fn ejecutar_ciclos(
     };
     let fallo_intento_anterior = manifiesto.turno.fallo_pruebas_anterior.as_deref();
     let (inicio, mut archivos_acumulados, plan) = if let Some((etapa, archivos)) = retomada {
+        if let Err(e) = proveedor.restaurar_instalacion(&etapa.archivos_instalacion) {
+            return fallo_checkpoint(e, invocaciones);
+        }
         let ciclo = if fallo_intento_anterior.is_some() { 0 } else { etapa.ciclo };
         (ciclo, archivos.into_iter().collect::<BTreeSet<_>>(), etapa.plan)
     } else {
@@ -652,7 +659,7 @@ fn ejecutar_ciclos(
         }
         // 3. Pruebas aisladas
         if let Some((ruta, fase)) = &fase {
-            if let Err(e) = crate::fase_silencio::guardar(ruta, fase, &manifiesto, ciclo, &plan) {
+            if let Err(e) = crate::fase_silencio::guardar_con_instalacion(ruta, fase, &manifiesto, ciclo, &plan, proveedor.archivos_instalacion()) {
                 return fallo_checkpoint(e, invocaciones);
             }
         }

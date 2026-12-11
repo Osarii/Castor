@@ -11,6 +11,7 @@ struct Simulado {
     autorizado: bool,
     lock_ilegible: bool,
     cambia_gitignore: bool,
+    escenario: &'static str,
     fallo: usize,
     eventos: Mutex<Vec<String>>,
 }
@@ -37,16 +38,29 @@ impl Aislamiento for Simulado {
                 salida.stderr = "No hay conexión al registro de paquetes".into();
             } else {
                 fs::create_dir_all(sol.cwd.join("node_modules/react")).unwrap();
-                fs::write(
-                    sol.cwd.join("bun.lock"),
-                    "lock generado por el ejecutor simulado",
-                )
-                .unwrap();
+                if self.escenario != "sin_regenerar" {
+                    fs::write(
+                        sol.cwd.join("bun.lock"),
+                        "lock generado por el ejecutor simulado",
+                    ).unwrap();
+                }
+                if self.escenario == "ajeno" {
+                    fs::write(sol.cwd.join("ajeno.txt"), "creado al instalar").unwrap();
+                }
+                if self.escenario == "manifiesto" {
+                    fs::write(sol.cwd.join("package.json"), r#"{"name":"normalizado"}"#).unwrap();
+                }
+                if self.escenario == "lock_distinto" && eventos.iter().filter(|e| *e == "instalar").count() == 2 {
+                    fs::write(sol.cwd.join("bun.lock"), "regenerado distinto en el candidato").unwrap();
+                }
             }
         } else if sol.programa == "bun" {
             assert!(!sol.permitir_red);
             assert_eq!(sol.cwd.join("node_modules/react").is_dir(), self.autorizado);
             eventos.push("pruebas".into());
+            if self.escenario == "lock_editado" {
+                fs::write(sol.cwd.join("bun.lock"), "edición posterior a instalar").unwrap();
+            }
             salida.stdout = "1 pass\n0 fail".into();
         } else {
             let prompt = sol.args.last().unwrap();
@@ -79,8 +93,7 @@ impl Aislamiento for Simulado {
                         "lock generado por el ejecutor simulado"
                     );
                 }
-                // Bloquear termina la prueba sin necesitar la lectura MCP de un auditor real.
-                salida.stdout = serde_json::json!({"result":r#"{"verdict":"BLOCK","findings":[{"file":"package.json","message":"Fin de la simulación"}]}"#}).to_string();
+                salida.stdout = serde_json::json!({"result":r#"{"verdict":"PASS","reviewed_files":["package.json","bun.lock"],"findings":[]}"#}).to_string();
             }
         }
         Ok(salida)
@@ -96,6 +109,16 @@ fn correr_con_gitignore(
     lock_ilegible: bool,
     fallo: usize,
     cambia_gitignore: bool,
+) -> (EvidenciaCorrida, Vec<String>) {
+    correr_escenario(autorizado, lock_ilegible, fallo, cambia_gitignore, "normal")
+}
+
+fn correr_escenario(
+    autorizado: bool,
+    lock_ilegible: bool,
+    fallo: usize,
+    cambia_gitignore: bool,
+    escenario: &'static str,
 ) -> (EvidenciaCorrida, Vec<String>) {
     let tmp = std::env::temp_dir().join(format!("instalar-app-{}", uuid::Uuid::new_v4()));
     let repo = tmp.join("repo");
@@ -124,10 +147,11 @@ fn correr_con_gitignore(
         },
     )
     .unwrap();
+    let alcance = if autorizado && !(lock_ilegible && escenario == "normal") { vec!["package.json"] } else { vec!["package.json", "bun.lock"] };
     let m: ManifiestoMision = serde_json::from_value(serde_json::json!({
         "schema":"orchestor.mission/v1", "project":{"id":"mini","repo":ruta_fase,"base_commit":base,"test_command":"bun test"},
-        "objective":"Construir app", "assignments":[{"id":"uno","agent":"codex","write_scope":["package.json","bun.lock"]}],
-        "authorized_files":["package.json","bun.lock"], "budget":{"max_provider_invocations":12,"max_repairs":4}
+        "objective":"Construir app", "assignments":[{"id":"uno","agent":"codex","write_scope":alcance}],
+        "authorized_files": alcance, "budget":{"max_provider_invocations":12,"max_repairs":4}
     })).unwrap();
     let config = ConfigAgentes {
         claude_bin: "fake-claude".into(),
@@ -144,6 +168,7 @@ fn correr_con_gitignore(
         autorizado,
         lock_ilegible,
         cambia_gitignore,
+        escenario,
         fallo,
         eventos: Mutex::default(),
     });
@@ -176,7 +201,8 @@ fn correr_con_gitignore(
         )
         .unwrap();
     let eventos = simulado.eventos.lock().unwrap().clone();
-    if autorizado && fallo == 0 && !cambia_gitignore {
+    if autorizado && fallo == 0 && !cambia_gitignore && matches!(escenario, "normal" | "manifiesto") {
+        assert_eq!(evidencia.status, "VERIFIED", "{:?}", evidencia.error);
         let exclusiones = fs::read_to_string(&exclude).unwrap();
         assert!(exclusiones.starts_with(std::str::from_utf8(&exclude_antes).unwrap()));
         assert!(exclusiones.lines().any(|linea| linea == "node_modules/"));
@@ -188,6 +214,13 @@ fn correr_con_gitignore(
             "lock generado por el ejecutor simulado"
         );
         assert!(evidencia.file_diffs.iter().any(|d| d.path == "bun.lock"));
+        let snapshot: fiber_rs::evidence::SnapshotAuditoria =
+            serde_json::from_value(evidencia.extra["audit_snapshot"].clone()).unwrap();
+        let alcance: Vec<String> = serde_json::from_value(evidencia.extra["audit_scope"].clone()).unwrap();
+        snapshot.exigir(&ruta_fase, &alcance).unwrap();
+        let commit = fase.confirmar("Fase simulada").unwrap();
+        assert_eq!(git_seguro(&ruta_fase, &["rev-parse", "HEAD^{tree}"]).unwrap(), snapshot.arbol);
+        assert_eq!(git_seguro(&ruta_fase, &["show", &format!("{commit}:bun.lock")]).unwrap(), "lock generado por el ejecutor simulado");
     }
     if !cambia_gitignore {
         assert_eq!(fs::read_to_string(ruta_fase.join(".gitignore")).unwrap(), ignore_base);
@@ -198,6 +231,41 @@ fn correr_con_gitignore(
     fase.eliminar_todo(&data);
     fs::remove_dir_all(tmp).unwrap();
     (evidencia, eventos)
+}
+
+#[test]
+fn archivo_ajeno_creado_por_instalacion_no_amplia_el_alcance() {
+    let (ev, eventos) = correr_escenario(true, false, 0, false, "ajeno");
+    assert!(!eventos.iter().any(|e| e == "auditar"));
+    assert!(ev.error.unwrap().contains("ajeno.txt"));
+}
+
+#[test]
+fn candidato_debe_reproducir_el_lock_generado_en_la_fase() {
+    let (ev, eventos) = correr_escenario(true, false, 0, false, "lock_distinto");
+    assert!(!eventos.iter().any(|e| e == "auditar"));
+    assert!(ev.error.unwrap().contains("bun.lock"));
+}
+
+#[test]
+fn lock_editado_despues_de_instalar_se_rechaza() {
+    let (ev, eventos) = correr_escenario(true, false, 0, false, "lock_editado");
+    assert!(!eventos.iter().any(|e| e == "auditar"));
+    assert!(ev.error.unwrap().contains("CANDIDATE_CHANGED_DURING_TESTS"));
+}
+
+#[test]
+fn lock_manual_que_no_regenera_la_instalacion_sigue_fuera_del_alcance() {
+    let (ev, eventos) = correr_escenario(true, true, 0, false, "sin_regenerar");
+    assert!(!eventos.iter().any(|e| e == "auditar"));
+    assert!(ev.error.unwrap().contains("bun.lock"));
+}
+
+#[test]
+fn manifiesto_normalizado_por_instalacion_conserva_su_contenido_exacto() {
+    let (ev, eventos) = correr_escenario(true, false, 0, false, "manifiesto");
+    assert_eq!(eventos.last().map(String::as_str), Some("auditar"));
+    assert!(!ev.error.unwrap_or_default().contains("fuera del alcance"));
 }
 
 #[test]

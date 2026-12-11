@@ -179,7 +179,11 @@ impl ProveedorMisionReal {
     }
 
     pub(super) fn alcance_actual(&self) -> Vec<String> {
-        self.authorized_files.lock().map(|g| g.clone()).unwrap_or_default()
+        let mut alcance = self.authorized_files.lock().map(|g| g.clone()).unwrap_or_default();
+        for ruta in self.archivos_instalados() {
+            if !alcance.contains(&ruta) { alcance.push(ruta); }
+        }
+        alcance
     }
 
     pub(super) fn registrar_ampliacion_pruebas(&self, archivos: &[String]) {

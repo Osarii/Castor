@@ -32,6 +32,34 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// Únicos archivos versionables que puede incorporar la instalación de cada gestor.
+    pub fn archivos_instalacion(&self) -> Vec<String> {
+        self.pasos.iter().flat_map(|paso| {
+            let nombres: &[&str] = match paso.ecosistema {
+                "Bun" => &["package.json", "bun.lock", "bun.lockb"],
+                "npm" => &["package.json", "package-lock.json", "npm-shrinkwrap.json"],
+                "pnpm" => &["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"],
+                "Yarn" => &["package.json", "yarn.lock"],
+                "Cargo" => &["Cargo.toml", "Cargo.lock"],
+                "Go" => &["go.mod", "go.sum"],
+                "Dart" | "Flutter" => &["pubspec.yaml", "pubspec.lock"],
+                "uv" => &["pyproject.toml", "uv.lock"],
+                "Poetry" => &["pyproject.toml", "poetry.lock"],
+                "pip" => &["requirements.txt"],
+                "Composer" => &["composer.json", "composer.lock"],
+                "Bundler" => &["Gemfile", "Gemfile.lock"],
+                ".NET" => &["packages.lock.json"],
+                "Gradle" => &["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile"],
+                "Maven" => &["pom.xml"],
+                _ => &[],
+            };
+            nombres.iter().map(move |nombre| {
+                if paso.carpeta.is_empty() { (*nombre).into() }
+                else { format!("{}/{nombre}", paso.carpeta) }
+            })
+        }).collect()
+    }
+
     pub fn castor_json(&self) -> Result<Vec<u8>, String> {
         let comandos: Vec<_> = self.pasos.iter().map(|p| p.instalar.as_str()).collect();
         if comandos.len() > 20

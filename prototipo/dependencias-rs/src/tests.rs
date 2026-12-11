@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn archivos_de_instalacion_son_del_gestor_y_la_carpeta_del_plan() {
+    for (manifiesto, esperados) in [
+        ("package.json", vec!["package.json", "bun.lock", "bun.lockb"]),
+        ("package-lock.json", vec!["package.json", "package-lock.json", "npm-shrinkwrap.json"]),
+        ("pnpm-lock.yaml", vec!["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]),
+        ("yarn.lock", vec!["package.json", "yarn.lock"]),
+        ("Cargo.toml", vec!["Cargo.toml", "Cargo.lock"]),
+        ("pubspec.yaml", vec!["pubspec.yaml", "pubspec.lock"]),
+        ("go.mod", vec!["go.mod", "go.sum"]),
+        ("requirements.txt", vec!["requirements.txt"]),
+        ("pom.xml", vec!["pom.xml"]),
+    ] {
+        let ruta = format!("app/{manifiesto}");
+        let plan = planificar_app([ruta.as_str()], |_| false, None).unwrap();
+        assert_eq!(plan.archivos_instalacion(), esperados.iter().map(|n| format!("app/{n}")).collect::<Vec<_>>());
+        assert!(!plan.archivos_instalacion().iter().any(|n| n.ends_with("castor.json")));
+    }
+}
+
+#[test]
 fn app_nueva_detecta_el_manifiesto_y_permite_generar_locks_sin_cambiar_el_modo_anterior() {
     assert!(planificar(["package.json"], |_| false, None).unwrap().pasos.is_empty());
     for archivos in [vec!["package.json"], vec!["package.json", "bun.lock"]] {
