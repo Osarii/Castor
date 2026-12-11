@@ -230,7 +230,11 @@
             <modulo.default {proyecto} {importacion} />
           {/await}
         </LimiteVista>
-      {:else if nav.pestana === 'chat' || nav.pestana === 'fases'}
+      {:else if nav.pestana === 'fases'}
+        {#if tareasUI.error}<EstadoVacio tipo="error" titulo="No se pudieron cargar las tareas" detalle={tareasUI.error} />
+        {:else if !tareasUI.cargado}<CargaEscritorio mensaje="Cargando fases…" />
+        {:else}<EstadoVacio icono="onda" titulo="Este proyecto todavía no tiene tareas" />{/if}
+      {:else if nav.pestana === 'chat'}
         {@const destino = nav.pestana}
         <div class="elegir-tarea" aria-label="Tareas del proyecto">
           {#each tareasVisibles().filter(t => t.proyecto.id === proyecto.id) as fila (fila.id)}

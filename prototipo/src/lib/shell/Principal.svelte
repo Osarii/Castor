@@ -44,9 +44,10 @@
   import Lienzo from '$lib/modulos/lienzo/Lienzo.svelte';
 
   const cargarProyecto = () => import('$lib/modulos/proyecto/Proyecto.svelte');
-  const { nav, irSeccion, irProyecto, irTarea, irPestana, retroceder } = usarNavegacion();
+  const { nav, resolverFases, irSeccion, irProyecto, irTarea, irPestana, retroceder } = usarNavegacion();
   const tareas = $derived(tareasVisibles());
   const grupos = $derived(agruparTareas(tareas));
+  $effect.pre(() => { resolverFases(); });
   const avances = $derived(new Map([...grupos].map(([id, tareas]) => [id, progresoProyecto(tareas)])));
   const pendientes = $derived(tareas.filter(t => t.estado === 'necesita'));
   const datos = usarDatosArmazon();
@@ -493,6 +494,12 @@
         {#if proyecto}<span class="meta" data-tauri-drag-region>{proyecto.estadoTexto}</span>{/if}
         <div class="espacio" data-tauri-drag-region></div>
         <div class="controles-vista vista-escritorio" bind:this={cabecera}></div>
+        {#if proyecto && nav.pestana === 'fases' && (grupos.get(proyecto.id)?.length ?? 0) > 1}
+          <select class="control-vista selector-tarea-fases" aria-label="Elegir tarea en Fases" value={nav.tarea ?? ''}
+            onchange={e => irTarea(proyecto.id, e.currentTarget.value, 'fases')}>
+            {#each grupos.get(proyecto.id) ?? [] as opcion (opcion.id)}<option value={opcion.id}>{opcion.titulo}</option>{/each}
+          </select>
+        {/if}
         {#if verProyectos}
           <select aria-label="Vista de Proyectos" class="control-vista" value={nav.seccion} onchange={e => irSeccion(e.currentTarget.value as VistaNavegacion)}>
             <option value="lista-proyectos">Lista</option><option value="lienzo">Lienzo</option>
@@ -689,6 +696,7 @@
   .meta { color:var(--txt3); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .espacio { flex:1 0 20px; align-self:stretch; }
   .barra :is(button,select) { height:28px; min-height:28px; flex:none; }
+  .barra .selector-tarea-fases { min-width:0; max-width: min(32vw, 280px); }
   .barra .buscar { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
   kbd { color:var(--txt3); font-size:11px; }
   .controles-vista { min-width:0; background:transparent; }
