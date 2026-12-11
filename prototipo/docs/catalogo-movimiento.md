@@ -32,6 +32,16 @@ La secuencia completa puede llegar a 780 ms. Los controles responden desde que a
 
 ## Superficies
 
+### Portada del proyecto · fases compactas
+
+- La tarjeta conserva el acordeón: `desplegarAcordeon` abre y cierra en **240 ms**, con opacidad y desplazamiento de 4 px. Reserva el alto mediante la técnica de apertura del motor y compensa las filas vecinas con FLIP; la superficie independiente también usa FLIP para acompañar el alto sin escalar el texto. Las inversiones parten de la pose visible. La flecha gira en **200 ms**, con curva de salida `seleccion`, sin rebote.
+- Las fases aparecen a **35 ms** de distancia, con 3 px y opacidad durante **180 ms**, solo al desplegar con puntero. Esta secuencia responde a la apertura solicitada, no a la carga de la vista.
+- El hover eleva la superficie de la fase **1 px** y funde su fondo y sombra como una capa de opacidad; el botón → aparece en **140 ms**, con `power3.out`. No se interpola la sombra.
+- Una sola fase expande su resumen mediante `desplegarAcordeon` en **200 ms**; Enter alterna, las flechas recorren filas y Espacio abre Fases. El teclado responde de inmediato.
+- El símbolo en curso late con opacidad **.6–1**, ciclo suave de **1,8 s** muestreado por `bucleLineal`. Se detiene con la tarjeta cerrada, la sección oculta o el documento oculto. No se inventa un porcentaje: la barra fina indica actividad; la línea vertical alcanza las fases verificadas y la fase en curso.
+- La línea de tiempo se llena con `scaleY` y la barra de actividad con `scaleX`, en **450 ms**, curva `power3.out`, mediante el motor. Los cambios parten del valor visible.
+- Con **Reducir movimiento**, todos estos movimientos son inmediatos y el símbolo queda quieto. Las acciones se implementan en `movimientoPortada.ts` y consumen exclusivamente `src/lib/ui/movimiento`.
+
 | Superficie | Qué explica | Movimiento |
 | --- | --- | --- |
 | Proyecto | El nombre y la navegación del proyecto permanecen visibles al cambiar entre Portada y Código. | El contenido usa el fundido de sección al abrirse. El subrayado usa FLIP y el panel de la pestaña se desplaza 8 px. |

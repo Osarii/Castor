@@ -2,11 +2,12 @@ import { puedeAnimar } from './curvas';
 import { flip } from './flip';
 import { cancelar, fotogramas, lectura, llevar, type Movimiento } from './motor';
 
-type Estado = { abierto: boolean; animar: () => boolean };
+type Estado = { abierto: boolean; animar: () => boolean; duracion?: number };
 
 export function desplegarAcordeon(nodo: HTMLElement, { abierto }: Estado) {
   const contenido = nodo.firstElementChild?.firstElementChild as HTMLElement;
   const fila = nodo.parentElement!;
+  const superficie = fila.querySelector<HTMLElement>(':scope > [data-superficie-acordeon]');
   const chevron = nodo.previousElementSibling?.querySelector<HTMLElement>('[data-chevron]');
   let movimiento: Movimiento | undefined;
   let filas: Movimiento | undefined;
@@ -27,6 +28,7 @@ export function desplegarAcordeon(nodo: HTMLElement, { abierto }: Estado) {
       for (let vecina = fila.nextElementSibling; vecina instanceof HTMLElement; vecina = vecina.nextElementSibling) {
         vecinas.push(vecina);
       }
+      if (superficie) vecinas.push(superficie);
 
       const origen = suave && (abierto || nodo.hasAttribute('data-saliendo'))
         ? lectura(contenido) : { transform: 'translateY(-4px)', opacity: 0 };
@@ -34,9 +36,9 @@ export function desplegarAcordeon(nodo: HTMLElement, { abierto }: Estado) {
       abierto = siguiente.abierto;
       nodo.toggleAttribute('data-saliendo', suave && !abierto);
 
-      const dur = abierto ? .22 : .16;
+      const dur = siguiente.duracion ?? (abierto ? .22 : .16);
       if (suave) {
-        filas = flip(vecinas, aplicar, { dur, eje: 'y', curva: 'seleccion' });
+        filas = flip(vecinas, aplicar, { dur, eje: superficie ? undefined : 'y', curva: 'seleccion' });
         const corrida = movimiento = fotogramas(contenido, [origen, abierto
           ? { transform: 'translateY(0)', opacity: 1 }
           : { transform: 'translateY(-4px)', opacity: 0 }], dur, 'seleccion');

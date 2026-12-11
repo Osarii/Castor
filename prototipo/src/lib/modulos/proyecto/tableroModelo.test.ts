@@ -1,7 +1,62 @@
 import { expect, test } from 'bun:test';
 import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
 import type { TareaObjetivo } from '$lib/modulos/persistente/contrato';
-import { contarTareas, faseViva, filtrarTareas, motivoLegible, mostrarCriterio, paginaTablero } from './tableroModelo';
+import { contarTareas, duracionFase, faseViva, filtrarTareas, motivoFasePortada, motivoLegible, mostrarCriterio, paginaTablero, resumenFasePortada, tituloCortoFase } from './tableroModelo';
+
+test('Portada reemplaza motivos genéricos por acceso a evidencia y conserva causas humanas', () => {
+  expect(motivoFasePortada({ estado: 'fallida', motivo: 'ERROR_DESCONOCIDO: detalle interno' })).toBe('Consulta la evidencia de esta fase.');
+  expect(motivoFasePortada({ estado: 'bloqueada', motivo: 'FAILED: IMPLEMENTER_NO_CHANGES' })).toBe('El agente terminó sin guardar cambios.');
+  expect(motivoFasePortada({ estado: 'verificada', motivo: 'detalle' })).toBe('');
+  expect(motivoFasePortada({ estado: 'pendiente', motivo: '' })).toBe('');
+});
+
+test('resumen en línea elimina el encabezado y formato, sin repetir la consigna completa', () => {
+  expect(resumenFasePortada('Bandeja: Mostrar **tickets** y `prioridad`.')).toBe('Mostrar tickets y prioridad.');
+  expect(resumenFasePortada('Sin encabezado')).toBe('Sin encabezado');
+  expect(resumenFasePortada('')).toBe('');
+  expect(resumenFasePortada('Detalle: ' + 'palabra '.repeat(100)).split(' ')).toHaveLength(45);
+});
+
+test('título corto toma el encabezado anterior a los dos puntos', () => {
+  expect(tituloCortoFase(' Bandeja de tickets, filtro por prioridad y vista de detalle: construir la interfaz')).toBe('Bandeja de tickets, filtro por prioridad y vista de detalle');
+});
+test('título sin encabezado toma hasta ocho palabras', () => {
+  expect(tituloCortoFase('Crear una bandeja de tickets con filtro por prioridad y detalle')).toBe('Crear una bandeja de tickets con filtro por');
+  expect(tituloCortoFase('Una fase corta')).toBe('Una fase corta');
+});
+test('título vacío y espacios no producen contenido', () => {
+  expect(tituloCortoFase('')).toBe('');
+  expect(tituloCortoFase(' \n ')).toBe('');
+});
+test('título muy largo mantiene solo ocho palabras sin encabezado y conserva el encabezado completo', () => {
+  expect(tituloCortoFase('palabra '.repeat(1000)).split(' ')).toHaveLength(8);
+  const encabezado = 'palabra '.repeat(100).trim();
+  expect(tituloCortoFase(`${encabezado}: detalle`)).toBe(encabezado);
+});
+test('duración usa solo datos observados, el intento en curso o el total terminado', () => {
+  const uso = (mision: string, duracion_ms?: number) => ({ mision, agente: 'codex', reservadas: 1,
+    uso_observado: { invocaciones_por_proveedor: {}, duracion_ms } });
+  const fase = { estado: 'en_curso' as const, mision: 'actual', uso_intentos: [uso('anterior', 2000), uso('actual', 61000)] };
+  expect(duracionFase(fase)).toBe('1 min 1 s');
+  expect(duracionFase({ ...fase, estado: 'verificada' })).toBe('1 min 3 s');
+  expect(duracionFase({ ...fase, estado: 'pendiente' })).toBe('—');
+  expect(duracionFase({ ...fase, uso_intentos: [uso('actual')] })).toBe('');
+  expect(duracionFase({ ...fase, uso_intentos: [uso('actual', NaN), uso('actual', -1)] })).toBe('');
+  expect(duracionFase({ ...fase, uso_intentos: [uso('actual', 0)] })).toBe('0 s');
+});
+
+test('Portada resume las fases sin el antiguo criterio desplegable ni actividad suelta', async () => {
+  const portada = await Bun.file(new URL('./TableroProyecto.svelte', import.meta.url)).text();
+  const fases = await Bun.file(new URL('./FasesPortada.svelte', import.meta.url)).text();
+  expect(portada).not.toContain('ActividadFila');
+  expect(portada).not.toContain('criteriosAbiertos');
+  expect(portada).not.toContain('class="barras"');
+  expect(portada + fases).not.toContain('>Ver más<');
+  expect(fases).not.toContain('<details');
+  expect(fases).not.toContain('>{motivoLegible(fase.motivo)}');
+  expect(fases).toContain('use:desplegarAcordeon');
+  expect(fases).toContain('aria-expanded={expandida === fase.id}');
+});
 
 test('limita las filas montadas a una página y ajusta la página al reducirse el resultado', () => {
   const ids = Array.from({ length: 81 }, (_, i) => i);
