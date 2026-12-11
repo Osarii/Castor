@@ -669,16 +669,7 @@ impl EjecutorMision for EjecutorAgentes {
             None => proveedor,
         };
         let mision = || {
-            let tipo = proveedor.plan_fase.as_ref().and_then(|fase| {
-                if fase.ruta_captura.is_some() { Some("captura_antes") }
-                else if !fase.endpoints.is_empty() { Some("evidencia_antes") }
-                else { None }
-            });
-            let etapa = self.actividad_data_dir.as_ref().zip(tipo).map(|(data, tipo)|
-                crate::actividad_corrida::EtapaActividad::iniciar(data, run_id, tipo, None));
-            let evidencia = proveedor.recoger_fase(&self.config.worktree, "antes");
-            if let Some(etapa) = etapa { etapa.registrar_fin("Recolección de evidencia inicial", evidencia.is_err()); }
-            evidencia?;
+            proveedor.recoger_fase(&self.config.worktree, "antes")?;
             match (&manifiesto.plantilla, &self.plantillas_dir) {
             (Some(_), Some(dir)) => Ok(ejecutar_mision_plantilla(&manifiesto, &proveedor, dir)),
             (Some(_), None) => Err("Falta ORCHESTOR_PLANTILLAS_DIR para una misión con plantilla".to_string()),

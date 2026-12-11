@@ -66,7 +66,7 @@ pub struct SolicitudAislada {
     pub denegadas: Vec<PathBuf>,
     pub permitir_red: bool,
     pub modo: ModoAislamiento,
-    /// Cierra procesos sobrantes de pruebas sin fallar, independientemente del perfil de permisos.
+    /// Marca una corrida de pruebas: solo loopback y cierre de descendientes, con cualquier perfil de permisos.
     pub limpiar_descendientes: bool,
     pub permitir_llavero_agy: bool,
     pub env: Vec<(String, String)>,

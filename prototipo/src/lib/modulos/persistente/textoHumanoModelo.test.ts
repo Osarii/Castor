@@ -1,6 +1,27 @@
 import { expect, test } from 'bun:test';
 import { auditoriaLegible, detalleFalloFase, falloTrazaLegible, registrosFase, textoHumano, usoLegible } from './textoHumanoModelo';
 
+test('explica el puerto de pruebas sin mostrar el registro crudo', () => {
+  const crudo = 'TESTS_REQUIRED_FOR_PASS: bun test\nEADDRINUSE: Failed to start server. Is port 0 in use? /private/tmp/copia/tests/arranque.test.ts:12';
+  const esperado = 'Las pruebas intentaron abrir un puerto y el entorno no lo permitió.';
+  expect(textoHumano(crudo).mensaje).toBe(esperado);
+  expect(detalleFalloFase('TESTS_REQUIRED_FOR_PASS', crudo)).toBe(esperado);
+  expect(falloTrazaLegible(crudo)).toBe(esperado);
+});
+
+test('captura explica el comando seguro y distingue salida, puerto y tiempo', () => {
+  for (const [causa, frase] of [['exit 7', 'terminó con código 7'], ['sin_puerto', 'sin abrir el puerto'], ['timeout', 'agotó el tiempo']]) {
+    const registro = `ARRANQUE_FALLIDO: comando=bun --bun run dev; causa=${causa}; stderr: /private/tmp/secretos`;
+    const texto = falloTrazaLegible(registro);
+    expect(texto).toContain('«bun --bun run dev»');
+    expect(texto).toContain(frase);
+    expect(texto).not.toMatch(/stderr|private|secretos|ARRANQUE/);
+  }
+  expect(falloTrazaLegible('ARRANQUE_FALLIDO: comando=bun run dev; causa=timeout; Código de salida 143.')).toContain('agotó el tiempo');
+  expect(falloTrazaLegible('ARRANQUE_FALLIDO: comando=bun run dev; causa=sin_puerto; causa=exit 3;')).toContain('código 3');
+  expect(falloTrazaLegible('ARRANQUE_FALLIDO: comando=python3 -m uvicorn api:app --host 127.0.0.1 --port 8123; causa=exit 4;')).toContain('«python3 -m uvicorn api:app --host 127.0.0.1 --port 8123»');
+});
+
 test('conserva el hallazgo resumido de la reparación sin mostrar códigos internos', () => {
   const resumen = 'La reparación no cambió nada: el problema sigue. bun.lock no permite instalar las dependencias del proyecto.';
   expect(textoHumano(`BLOQUEO: BLOCKED: REPAIR_NO_CHANGES: ${resumen}`).mensaje).toBe(resumen);

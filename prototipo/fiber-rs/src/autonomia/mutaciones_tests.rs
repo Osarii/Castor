@@ -160,6 +160,19 @@ impl EjecutorMision for EjecutorReintento {
 }
 
 #[test]
+fn reintentar_con_candidato_conserva_checkpoint_y_base_original() {
+    let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
+    git_seguro(&caso.repo, &["commit", "--allow-empty", "-m", "Otra base"]).unwrap();
+    let pedido = json!({"id":caso.id,"tarea":"fase","confirmado":true,"conservar_candidato":true});
+    let resultado = crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().unwrap();
+    let objetivo: Objetivo = serde_json::from_value(resultado).unwrap();
+    let tarea = &objetivo.tareas[0];
+    assert_eq!(tarea.checkpoint.as_ref().unwrap().run_id, caso.fase.run_id);
+    assert_eq!(tarea.entrada.variantes[0].manifiesto["project"]["base_commit"], caso.fase.base_commit);
+    assert!(caso.fase.ruta().is_dir() && caso.meta().is_file());
+}
+
+#[test]
 fn reintentar_fallida_sin_checkpoint_limpia_y_ejecuta_desde_head_con_su_dependiente() {
     let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
     let mut store = crate::objetivos_store::StorePorOperacion::nuevo(caso.data.clone());

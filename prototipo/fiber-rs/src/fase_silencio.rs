@@ -113,6 +113,12 @@ pub(crate) fn guardar_con_instalacion(ruta: &Path, fase: &FaseWorktree, m: &Mani
 }
 
 pub(crate) fn checkpoint(data: &Path, fase: &FaseWorktree) -> Result<Option<CheckpointTarea>, String> {
+    let meta = leer_meta(&ruta_meta(data, &fase.run_id))?;
+    if let Some(parches) = meta.get("parches") {
+        let diffs: Vec<crate::evidence::DiffArchivo> = serde_json::from_value(parches.clone()).map_err(|e| e.to_string())?;
+        return Ok(Some(CheckpointTarea { run_id: fase.run_id.clone(), archivos_tocados: diffs.into_iter().map(|d| d.path).collect(),
+            base_commit: fase.base_commit.clone(), base_rama: None }));
+    }
     Ok(candidato(&leer_meta(&ruta_meta(data, &fase.run_id))?)?.map(|c| CheckpointTarea {
         run_id: fase.run_id.clone(),
         archivos_tocados: c.archivos,
@@ -121,11 +127,78 @@ pub(crate) fn checkpoint(data: &Path, fase: &FaseWorktree) -> Result<Option<Chec
     }))
 }
 
+pub(crate) fn conservar_cancelada(data: &Path, fase: &FaseWorktree) -> Result<Option<CheckpointTarea>, String> {
+    let archivos = crate::safe_git::archivos_modificados(fase.ruta())?;
+    crate::secretos::revisar_archivos(fase.ruta(), &archivos)?;
+    let diffs = crate::evidence::diff_checkpoint(fase.ruta(), &fase.base_commit, &archivos)?;
+    if diffs.is_empty() { return Ok(None); }
+    if diffs.iter().any(|d| d.truncated || d.resumen || d.patch.is_empty()) {
+        return Err("No se puede guardar el candidato completo; se conserva la copia de trabajo".into());
+    }
+    let ruta = ruta_meta(data, &fase.run_id);
+    let mut meta = leer_meta(&ruta)?;
+    if let Some(c) = candidato(&meta)? { meta["archivos_instalacion"] = serde_json::json!(c.pruebas.archivos_instalacion); }
+    meta.as_object_mut().ok_or("Metadato de fase inválido")?.remove("candidato");
+    meta["parches"] = serde_json::to_value(diffs).map_err(|e| e.to_string())?;
+    escribir_meta(&ruta, &meta)?;
+    checkpoint(data, fase)
+}
+
+pub(crate) fn desde_resultado(data: &Path, m: &ManifiestoMision, run: &str) -> Result<Option<CheckpointTarea>, String> {
+    let Some(ev) = crate::objetivo_resultado::leer_evidencia(data, run)? else { return Ok(None) };
+    if ev.project_id != m.project.id || ev.objective != m.objective {
+        return Err("El resultado guardado pertenece a otro proyecto u objetivo".into());
+    }
+    if ev.extra.pointer("/audit_snapshot/base").and_then(Value::as_str).is_some_and(|base| base != m.project.base_commit) {
+        return Err("La base del resultado guardado no coincide con la fase".into());
+    }
+    if ev.file_diffs.is_empty() || ev.file_diffs.iter().any(|d| d.truncated || d.resumen || d.patch.is_empty()) { return Ok(None); }
+    if ev.changed_files.iter().filter(|p| !crate::evidence::es_basura_del_sistema(p))
+        .any(|p| !ev.file_diffs.iter().any(|d| &d.path == p)) { return Ok(None); }
+    Ok(Some(CheckpointTarea { run_id: run.into(), base_commit: m.project.base_commit.clone(), base_rama: None,
+        archivos_tocados: ev.file_diffs.into_iter().map(|d| d.path).collect() }))
+}
+
+fn reconstruir(data: &Path, m: &ManifiestoMision, c: &CheckpointTarea, run: &str, meta: Option<&Value>) -> Result<FaseWorktree, String> {
+    if c.base_commit != m.project.base_commit { return Err("La base del punto de control cambió".into()); }
+    let mut m = m.clone();
+    let diffs: Vec<crate::evidence::DiffArchivo> = if let Some(p) = meta.and_then(|v| v.get("parches")) {
+        if let Some(rutas) = meta.and_then(|v| v.get("archivos_instalacion")) {
+            m.authorized_files.extend(serde_json::from_value::<Vec<String>>(rutas.clone()).map_err(|e| e.to_string())?);
+        }
+        serde_json::from_value(p.clone()).map_err(|e| e.to_string())?
+    } else {
+        desde_resultado(data, &m, &c.run_id)?.ok_or("Falta un candidato completo para reconstruir")?;
+        let ev = crate::objetivo_resultado::leer_evidencia(data, &c.run_id)?.ok_or("Falta el resultado")?;
+        m.authorized_files = ev.alcance_con_instalacion(&m.authorized_files);
+        ev.file_diffs
+    };
+    if diffs.is_empty() || diffs.iter().any(|d| d.truncated || d.resumen || d.patch.is_empty()
+        || !c.archivos_tocados.contains(&d.path) || crate::evidence::es_basura_del_sistema(&d.path)) {
+        return Err("Los parches del candidato no están completos".into());
+    }
+    let fase = FaseWorktree::crear(data, Path::new(&m.project.repo), run, &c.base_commit)?;
+    let restaurar = || -> Result<(), String> {
+        let parche = data.join("fases-meta").join(format!("{run}.patch"));
+        fs::write(&parche, diffs.iter().map(|d| d.patch.as_str()).collect::<String>()).map_err(|e| e.to_string())?;
+        let aplicado = crate::safe_git::git_seguro(fase.ruta(), &["apply", "--index", "--", &parche.to_string_lossy()]);
+        let _ = fs::remove_file(parche);
+        aplicado?;
+        let (_, archivos) = capturar(&fase, &m)?;
+        if archivos.iter().any(|a| !c.archivos_tocados.contains(a)) || c.archivos_tocados.iter().any(|a| !archivos.contains(a)) {
+            return Err("Los archivos reconstruidos no coinciden con el punto de control".into());
+        }
+        Ok(())
+    };
+    if let Err(e) = restaurar() { fase.eliminar_todo(data); return Err(e); }
+    Ok(fase)
+}
+
 pub fn retomar(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, run: &str) -> Result<FaseWorktree, String> {
     uuid::Uuid::parse_str(&checkpoint.run_id).map_err(|e| e.to_string())?;
     uuid::Uuid::parse_str(run).map_err(|e| e.to_string())?;
-    let anterior = listar_fases(data).into_iter().find(|f| f.run_id == checkpoint.run_id)
-        .ok_or("Falta el worktree registrado en el checkpoint")?;
+    let anterior = listar_fases(data).into_iter().find(|f| f.run_id == checkpoint.run_id);
+    let Some(anterior) = anterior else { return reconstruir(data, m, checkpoint, run, None) };
     let repo = Path::new(&m.project.repo);
     let repo_real = repo.canonicalize().map_err(|e| e.to_string())?;
     if Path::new(&anterior.repo).canonicalize().map_err(|e| e.to_string())? != repo_real
@@ -135,6 +208,9 @@ pub fn retomar(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, 
         return Err("El checkpoint pertenece a otro repositorio o base".into());
     }
     let vieja = crate::scope_audit::ruta_segura(data, &format!("fases-worktrees/{}", checkpoint.run_id))?;
+    if anterior.ruta() == vieja && !vieja.exists() {
+        return reconstruir(data, m, checkpoint, run, Some(&leer_meta(&ruta_meta(data, &checkpoint.run_id))?));
+    }
     if anterior.ruta() != vieja || !vieja.is_dir() {
         return Err("Falta el worktree registrado en el checkpoint o su ruta cambió".into());
     }
@@ -165,6 +241,11 @@ pub fn retomar(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, 
 pub fn devolver(data: &Path, fase: &FaseWorktree, checkpoint: Option<&CheckpointTarea>) -> Result<(), String> {
     let Some(c) = checkpoint else { fase.eliminar_todo(data); return Ok(()) };
     let ruta = data.join("fases-worktrees").join(&c.run_id);
+    if !ruta.exists() && (leer_meta(&ruta_meta(data, &c.run_id)).ok().is_some_and(|m| m.get("parches").is_some())
+        || crate::objetivo_resultado::leer_evidencia(data, &c.run_id)?.is_some_and(|e| !e.file_diffs.is_empty())) {
+        fase.eliminar_todo(data);
+        return Ok(());
+    }
     let rama = crate::fases_git::nombre_rama(&c.run_id);
     crate::safe_git::git_seguro(fase.ruta(), &["branch", "-m", &rama])?;
     let anterior = FaseWorktree { run_id: c.run_id.clone(), ruta: ruta.to_string_lossy().into_owned(), rama, ..fase.clone() };
@@ -181,6 +262,55 @@ pub fn devolver(data: &Path, fase: &FaseWorktree, checkpoint: Option<&Checkpoint
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelacion_guarda_parches_y_reconstruye_tambien_desde_resultados() {
+        let data = std::env::temp_dir().join(format!("cancelada-{}", uuid::Uuid::new_v4()));
+        let repo = data.join("repo");
+        let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+        fs::write(repo.join("existente.txt"), "original\n").unwrap();
+        crate::safe_git::git_seguro(&repo, &["add", "."]).unwrap();
+        crate::safe_git::git_seguro(&repo, &["-c", "user.name=Test", "-c", "user.email=test@local", "commit", "-m", "base"]).unwrap();
+        let base = crate::safe_git::head_sha(&repo).unwrap_or(base);
+        let run = uuid::Uuid::new_v4().to_string();
+        let fase = FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
+        fs::write(fase.ruta().join("existente.txt"), "editado\n").unwrap();
+        fs::write(fase.ruta().join("nuevo.txt"), "sin perder\n").unwrap();
+        let binario = [0, 255, 0, 128, 1, 2, 3];
+        fs::write(fase.ruta().join("imagen.bin"), binario).unwrap();
+        let m: ManifiestoMision = serde_json::from_value(serde_json::json!({
+            "schema":"orchestor.mission/v1", "project":{"id":"p","repo":repo,"base_commit":base},
+            "objective":"recuperar", "assignments":[], "authorized_files":["existente.txt", "nuevo.txt", "imagen.bin"]
+        })).unwrap();
+        let c = conservar_cancelada(&data, &fase).unwrap().unwrap();
+        assert!(ruta_meta(&data, &run).is_file());
+        let diffs = crate::evidence::diff_checkpoint(fase.ruta(), &base, &c.archivos_tocados).unwrap();
+        fase.quitar_worktree();
+        let nueva = retomar(&data, &m, &c, &uuid::Uuid::new_v4().to_string()).unwrap();
+        assert_eq!(fs::read_to_string(nueva.ruta().join("nuevo.txt")).unwrap(), "sin perder\n");
+        assert_eq!(fs::read_to_string(nueva.ruta().join("existente.txt")).unwrap(), "editado\n");
+        assert_eq!(fs::read(nueva.ruta().join("imagen.bin")).unwrap(), binario);
+        nueva.eliminar_todo(&data);
+        fase.eliminar_todo(&data);
+        let ev: crate::evidence::EvidenciaCorrida = serde_json::from_value(serde_json::json!({
+            "run_id":run,"project_id":"p","objective":"recuperar","mode":"mission","status":"CANCELLED",
+            "changed_files":["existente.txt","nuevo.txt","imagen.bin"],"provider_invocations":0,"receipts":[],"extra":{},"file_diffs":diffs
+        })).unwrap();
+        crate::objetivo_resultado::guardar_resultado(&data, &ev).unwrap();
+        let c = desde_resultado(&data, &m, &run).unwrap().unwrap();
+        let reconstruida = retomar(&data, &m, &c, &uuid::Uuid::new_v4().to_string()).unwrap();
+        assert_eq!(fs::read_to_string(reconstruida.ruta().join("nuevo.txt")).unwrap(), "sin perder\n");
+        assert_eq!(fs::read_to_string(reconstruida.ruta().join("existente.txt")).unwrap(), "editado\n");
+        assert_eq!(fs::read(reconstruida.ruta().join("imagen.bin")).unwrap(), binario);
+        reconstruida.eliminar_todo(&data);
+        let mut incompleto = ev.clone();
+        incompleto.file_diffs[0].truncated = true;
+        crate::objetivo_resultado::guardar_resultado(&data, &incompleto).unwrap();
+        assert!(desde_resultado(&data, &m, &run).unwrap().is_none());
+        assert!(retomar(&data, &m, &c, &uuid::Uuid::new_v4().to_string()).is_err());
+        assert_eq!(fs::read_to_string(repo.join("existente.txt")).unwrap(), "original\n");
+        fs::remove_dir_all(data).unwrap();
+    }
 
     #[test]
     fn checkpoint_con_instalacion_retoma_el_lock_y_rechaza_ediciones_y_archivos_ajenos() {

@@ -134,7 +134,7 @@ function diagnostico(span: SpanTraza, reintentado = false): ClasificacionFallo {
     reintentado,
   });
   if (clasificacion.severidad !== 'fallo') return clasificacion;
-  const combinado = [span.salida, span.detail, span.crudo].filter(Boolean).join('\n');
+  const combinado = [span.label, span.comando, span.salida, span.detail, span.crudo].filter(Boolean).join('\n');
   const legado = falloTrazaLegible(combinado);
   const tieneDetalleEspecifico = /La prueba `|Falló la prueba `|vuelve a las /i.test(clasificacion.causa);
   if (legado !== falloGenericoTraza && !tieneDetalleEspecifico) {

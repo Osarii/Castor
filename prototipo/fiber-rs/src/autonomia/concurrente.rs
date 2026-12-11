@@ -379,7 +379,9 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     let pruebas_fallidas = evidencia.status == "FAILED"
         && evidencia.reason.as_deref() == Some(crate::mission_orchestration::FALLO_PRUEBAS);
     let necesita_dependencia = evidencia.error.as_deref().is_some_and(|e| e.starts_with("NECESITA_DEPENDENCIA:"));
-    let checkpoint = if !necesita_dependencia && commit.is_none() && (!cancelada || reanudar) && (!pruebas_fallidas || reanudar) {
+    let checkpoint = if cancelada {
+        crate::fase_silencio::conservar_cancelada(data_dir, &vuelo.fase)?
+    } else if !necesita_dependencia && commit.is_none() && (!pruebas_fallidas || reanudar) {
         crate::fase_silencio::checkpoint(data_dir, &vuelo.fase)?
     } else {
         None
@@ -413,7 +415,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
         }
         aplicar_resultado(obj, i, &evidencia, &vuelo.manifiesto, &vuelo.run_id, &vuelo.identidad, Some(&resultado), cancelada, data_dir)?;
         let tarea = &mut obj.tareas[i];
-        if (!descartada || reanudar) && checkpoint.is_some() {
+        if checkpoint.is_some() {
             tarea.checkpoint = checkpoint.clone();
         } else if !conservar_parcial {
             tarea.checkpoint = None;
@@ -439,6 +441,9 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     if guardado.is_ok() {
         if !descartada && resultado.commit.is_some() {
             vuelo.fase.quitar_worktree(); // La rama conserva el resultado hasta la integración.
+        } else if cancelada && checkpoint.is_some() && !reanudar {
+            vuelo.fase.quitar_worktree();
+            let _ = crate::safe_git::git_seguro(Path::new(&vuelo.fase.repo), &["branch", "-D", &vuelo.fase.rama]);
         } else if (descartada && !reanudar) || fallo_sin_commit {
             vuelo.fase.eliminar_todo(data_dir);
         }

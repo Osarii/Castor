@@ -44,6 +44,22 @@ pub fn recoger(
     recoger_preparada(repo, fase, proyecto, momento, aislamiento, cancelado, false)
 }
 
+pub(crate) fn recoger_con_actividad(
+    repo: &Path, fase: &FasePrevista, proyecto: &str, momento: &str,
+    aislamiento: &dyn Aislamiento, cancelado: &AtomicBool, dependencias_autorizadas: bool,
+    registro: Option<&(std::path::PathBuf, String)>,
+) -> Value {
+    let etapa = registro.filter(|_| fase.ruta_captura.is_some() || fase.area == "frontend" || !fase.endpoints.is_empty())
+        .map(|(data, run)| crate::actividad_corrida::EtapaActividad::iniciar(data, run,
+            if momento == "antes" { "captura_antes" } else { "captura_despues" }, None));
+    let datos = recoger_preparada(repo, fase, proyecto, momento, aislamiento, cancelado, dependencias_autorizadas);
+    if let Some(etapa) = etapa {
+        let causa = datos["aviso"].as_str().or_else(|| datos["error_contrato_arranque"].as_str());
+        etapa.registrar_fin_con_causa("Levantó la app para la captura", causa.is_some(), causa);
+    }
+    datos
+}
+
 pub(crate) fn recoger_preparada(
     repo: &Path, fase: &FasePrevista, proyecto: &str, momento: &str,
     aislamiento: &dyn Aislamiento, cancelado: &AtomicBool, dependencias_autorizadas: bool,
@@ -174,25 +190,28 @@ pub(crate) fn con_servidor<T>(
         timeout_ms: Some(tiempo_ms), silence_timeout_ms: None,
     };
     let detener = AtomicBool::new(false);
+    let comando = format!("bun {}", solicitud.args.join(" "));
     std::thread::scope(|scope| {
         let proceso = scope.spawn(|| aislamiento.ejecutar_cancelable(&solicitud, &detener));
         let limite = Instant::now() + Duration::from_secs(8);
         let resultado = loop {
             if cancelado.load(Ordering::Relaxed) || proceso.is_finished() || Instant::now() >= limite {
-                break Err("El script dev no dejó un servidor disponible. Verifica las dependencias y que el script escuche en 127.0.0.1 con el PORT asignado.".into());
+                let causa = if proceso.is_finished() { "sin_puerto" } else { "timeout" };
+                break Err(format!("ARRANQUE_FALLIDO: comando={comando}; causa={causa}; El script dev no dejó un servidor disponible."));
             }
             if TcpStream::connect_timeout(&direccion, Duration::from_millis(80)).is_ok() {
                 break usar(&format!("http://{direccion}"));
             }
             std::thread::sleep(Duration::from_millis(80));
         };
+        let termino = proceso.is_finished();
         detener.store(true, Ordering::Relaxed);
         let salida = proceso.join().map_err(|_| "Falló el hilo de la vista previa.")?;
         match salida {
             Err(error) if error.contains("TERMINATION_UNCONFIRMED") => return Err(error),
-            Ok(salida) if resultado.is_err() && salida.exit_code != 0 => {
+            Ok(salida) if termino && resultado.is_err() && salida.exit_code != 0 => {
                 let detalle = crate::runner::diagnostic_text(&salida.stderr, 300);
-                return resultado.map_err(|e| format!("{e} El proceso terminó con código {}. {detalle}", salida.exit_code));
+                return resultado.map_err(|e| format!("ARRANQUE_FALLIDO: comando={comando}; causa=exit {}; {e} {detalle}", salida.exit_code));
             }
             _ => {}
         }

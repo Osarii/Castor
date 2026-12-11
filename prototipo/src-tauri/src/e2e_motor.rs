@@ -38,10 +38,11 @@ impl Aislamiento for Agentes {
         let archivo = format!("src/fase{}.ts", self.numero);
         let prueba = format!("tests/fase{}.test.ts", self.numero);
         let mut archivos = vec![archivo.clone(), prueba.clone()];
-        if self.numero >= 6 { archivos.push("quimera.arranque.json".into()); }
+        if matches!(self.numero, 6 | 7) { archivos.push("quimera.arranque.json".into()); }
         let texto = if prompt.starts_with("Genera el plan") {
             json!({"result":json!({"instrucciones_por_agente":{"codex-1":"Implementa la fase de Mini Tickets"}}).to_string()}).to_string()
         } else if sol.programa == "fake-codex" {
+            let reparando = sol.cwd.join(&prueba).exists();
             assert!(prompt.contains(fiber_rs::dependencias_stack::CONSIGNA));
             assert!(sol.cwd.join("node_modules/react/index.js").is_file());
             if self.pedir && !sol.cwd.join("node_modules/zod/index.js").is_file() {
@@ -54,9 +55,32 @@ impl Aislamiento for Agentes {
             if self.numero == 4 || self.numero == 5 {
                 fs::write(sol.cwd.join(&prueba), format!("import {{ test, expect }} from 'bun:test';\ntest('procesos sobrantes', () => {{ const p = Bun.spawn(['/bin/sleep', '60'], {{ stdout: 'ignore', stderr: 'ignore' }}); p.unref(); expect({}).toBe(4); }});\n", self.numero)).unwrap();
             }
-            if self.numero >= 6 {
+            if matches!(self.numero, 6 | 7) {
                 let campo = if self.numero == 6 { "comando" } else { "inventado" };
                 fs::write(sol.cwd.join("quimera.arranque.json"), json!({campo:"bun dev", "requisitos_sistema":[],"endpoints":[]}).to_string()).unwrap();
+            }
+            if self.numero == 8 {
+                fs::write(sol.cwd.join(&prueba), r#"import { test, expect } from 'bun:test';
+test('loopback HTTP permitido y red externa denegada', async () => {
+  const servidor = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('local') });
+  try { expect(await (await fetch(`http://127.0.0.1:${servidor.port}`)).text()).toBe('local'); }
+  finally { servidor.stop(true); }
+  let temporizador;
+  try {
+    const resultado = await Promise.race([
+      Bun.connect({ hostname: '1.1.1.1', port: 80, socket: { data() {}, open(s) { s.end(); } } }).then(() => 'conectado', () => 'denegado'),
+      new Promise(r => { temporizador = setTimeout(() => r('timeout'), 1000); })
+    ]);
+    expect(resultado).toBe('denegado');
+  } finally { clearTimeout(temporizador); }
+});
+"#).unwrap();
+            }
+            if self.numero == 9 {
+                let intento = fs::read_to_string(sol.cwd.join(&archivo)).unwrap_or_default();
+                fs::write(sol.cwd.join(&archivo), format!("{intento}// reparación {}\n", uuid::Uuid::new_v4())).unwrap();
+                let codigo = if reparando { "EADDRINUSE" } else { "EACCES" };
+                fs::write(sol.cwd.join(&prueba), format!("import {{ test }} from 'bun:test'; test('arranque', () => {{ throw new Error('{codigo}: tests/arranque.test.ts:12:4'); }});\n")).unwrap();
             }
             // Los dos intentos se rechazan y restauran sin perder el código permitido.
             fs::write(sol.cwd.join("bun.lock"), "lock del agente").unwrap();
@@ -75,8 +99,8 @@ impl Aislamiento for Agentes {
             assert!(!sol.permitir_red);
             assert!(!sol.args.iter().any(|a| a == "install"));
             assert!(sol.cwd.join("node_modules/react/index.js").is_file());
-            if self.numero == 4 || self.numero == 5 {
-                assert_eq!(sol.modo, fiber_rs::isolation::ModoAislamiento::ProyectoPrivado);
+            if matches!(self.numero, 4 | 5 | 8) {
+                if self.numero != 8 { assert_eq!(sol.modo, fiber_rs::isolation::ModoAislamiento::ProyectoPrivado); }
                 assert!(sol.limpiar_descendientes);
                 assert!(!sol.permitir_llavero_agy);
                 return fiber_rs::isolation::aislamiento_nativo().ejecutar(sol);
@@ -100,10 +124,11 @@ fn manifiesto(repo: &Path, base: &str, numero: usize) -> ManifiestoMision {
         "authorized_files":[format!("src/fase{numero}.ts"),format!("tests/fase{numero}.test.ts")],
         "budget":{"max_provider_invocations":6,"max_repairs":1,"timeout_per_invocation_ms":30000}
     })).unwrap();
-    if numero >= 6 {
+    if matches!(numero, 6 | 7) {
         m.assignments[0].write_scope.push("quimera.arranque.json".into());
         m.authorized_files.push("quimera.arranque.json".into());
     }
+    if numero == 9 { let budget = m.budget.as_mut().unwrap(); budget.max_repairs = Some(4); budget.max_provider_invocations = 12; }
     m
 }
 
@@ -146,7 +171,7 @@ impl Informe {
                 self.fallos.push(format!("FAIL · {nombre}: {causa}"));
             }
         }
-        let texto = format!("Encargo 76 · motor real sin red\n{}\n{}\n{} fallas\n", self.pasos.join("\n"), self.fallos.join("\n"), self.fallos.len());
+        let texto = format!("Encargo 79 · motor real sin internet, loopback en pruebas\n{}\n{}\n{} fallas\n", self.pasos.join("\n"), self.fallos.join("\n"), self.fallos.len());
         fs::write(&self.ruta, texto).unwrap();
     }
 }
@@ -204,6 +229,8 @@ fn e2e_motor() {
     informe.caso("objetivo persistente: despacho, pausa por zod, reintento único y compuerta de integración reales hasta VERIFIED", || objetivo::recorrer(&raiz, &texto));
     informe.caso("pruebas con permisos Medio y descendientes: salida 0 sigue con aviso, salida 1 falla", || regresiones::procesos(&repo, &data));
     informe.caso("contrato de arranque: comando raíz no bloquea; inventado da reparación precisa", || regresiones::contrato(&repo, &data));
+    informe.caso("pruebas: HTTP en 127.0.0.1:0 permitido y conexión externa denegada", || regresiones::loopback(&repo, &data));
+    informe.caso("reparación: causa repetida detiene la fase sin tercera reparación", || regresiones::bucle(&repo, &data));
     let _ = fs::remove_dir_all(raiz);
     assert!(informe.fallos.is_empty(), "{}", informe.fallos.join("\n"));
 }

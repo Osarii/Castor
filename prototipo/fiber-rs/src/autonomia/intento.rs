@@ -249,7 +249,7 @@ pub(super) fn aplicar_resultado(
     if matches!(evidencia.reason.as_deref(), Some("REPAIR_REPEATED_CAUSE" | "REPAIR_NO_CHANGES")) {
         obj.tareas[i].estado = EstadoTarea::EsperandoAprobacion;
         let causa = evidencia.error.as_deref().unwrap_or("La reparación repitió el fallo anterior");
-        obj.tareas[i].motivo = if causa.starts_with("El criterio no se puede cumplir") { causa.into() }
+        obj.tareas[i].motivo = if causa.starts_with("El criterio no se puede cumplir") || causa.starts_with("La reparación repite el mismo fallo:") { causa.into() }
             else { format!("El criterio no se puede cumplir dentro de la fase: {causa}") };
         return Ok(());
     }

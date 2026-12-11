@@ -416,6 +416,7 @@ impl Entorno<'_> {
             ),
         };
         let sol = self.solicitud(proceso, &runtime(programa)?, args, direccion.port());
+        let comando = format!("{programa} {}", sol.args.join(" "));
         let detener = AtomicBool::new(false);
         let ultimas = Mutex::new(std::collections::VecDeque::new());
         let error_http = Mutex::new(None);
@@ -443,8 +444,9 @@ impl Entorno<'_> {
                     break Err("CANCELLED".into());
                 }
                 if hilo.is_finished() || Instant::now() >= limite {
+                    let causa = if hilo.is_finished() { "sin_puerto" } else { "timeout" };
                     break Err(format!(
-                        "{} no dejó un servidor disponible en {direccion}.",
+                        "ARRANQUE_FALLIDO: comando={comando}; causa={causa}; {} no dejó un servidor disponible en {direccion}.",
                         proceso.instrucciones(self.repo)
                     ));
                 }
@@ -470,10 +472,12 @@ impl Entorno<'_> {
                     .collect::<Vec<_>>()
                     .join("\n");
                 let detalle = match &salida {
-                    Ok(s) => format!(
-                        "Código de salida {}. {}\n{}",
+                    Ok(s) if termino && s.exit_code != 0 => format!(
+                        "ARRANQUE_FALLIDO: comando={comando}; causa=exit {}; Código de salida {}. {}\n{}",
+                        s.exit_code,
                         s.exit_code, s.stderr, s.stdout
                     ),
+                    Ok(_) => String::new(),
                     Err(e) => e.clone(),
                 };
                 return resultado

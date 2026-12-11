@@ -198,8 +198,9 @@ export const servicioObjetivos = {
   async reejecutarFase(id: string, tarea: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('reejecutar_fase', { id, tarea, confirmado: true });
   },
-  reintentarFase(id: string, tarea: string) {
-    return invocarComando<ObjetivoPersistente>('reintentar_fase', { id, tarea, confirmado: true });
+  reintentarFase(id: string, tarea: string, conservarCandidato = false) {
+    return invocarComando<ObjetivoPersistente>('reintentar_fase', { id, tarea, confirmado: true,
+      ...(conservarCandidato ? { conservar_candidato: true } : {}) });
   },
 
   async prepararReversion(id: string, tarea: string, candidato: string): Promise<ObjetivoPersistente> {

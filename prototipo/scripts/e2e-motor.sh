@@ -6,7 +6,7 @@ raiz=${0:A:h:h}
 salidas=$(mktemp -d "${TMPDIR:-/tmp}/quimera-e2e-motor.XXXXXX") || exit 1
 export QUIMERA_E2E_INFORME="$salidas/informe.txt"
 unset QUIMERA_INSTALACION_EN_FASE
-print -r -- 'Iniciando Mini Tickets, procesos sobrantes de pruebas y contrato de quimera.arranque.json…' > "$QUIMERA_E2E_INFORME"
+print -r -- 'Iniciando Mini Tickets, procesos sobrantes de pruebas y contrato de quimera.arranque.json, puertos loopback y límite de reparaciones…' > "$QUIMERA_E2E_INFORME"
 cargo test --offline --manifest-path "$raiz/src-tauri/Cargo.toml" --lib e2e_motor::e2e_motor -- --ignored --exact --nocapture 2>&1 | tee "$salidas/compilacion.txt"
 resultado=$?
 if (( resultado != 0 )); then

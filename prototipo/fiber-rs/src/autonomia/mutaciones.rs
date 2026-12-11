@@ -72,6 +72,12 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             }
             let automatica = o.ejecucion_automatica();
             let t = &mut o.tareas[i];
+            if t.checkpoint.is_none() {
+                if let Some(run) = t.mision.as_ref().or_else(|| t.historial_misiones.last()) {
+                    let m: ManifiestoMision = serde_json::from_value(t.entrada.variantes[t.variante].manifiesto.clone()).map_err(|e| e.to_string())?;
+                    t.checkpoint = crate::fase_silencio::desde_resultado(data, &m, run)?;
+                }
+            }
             if !extra_pendiente && t.intentos_agente >= o.politica.intentos_por_agente {
                 if t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len() {
                     return Err("No quedan intentos de agentes autorizados para esta fase".into());
