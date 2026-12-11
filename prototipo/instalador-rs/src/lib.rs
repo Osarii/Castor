@@ -75,8 +75,37 @@ pub trait EjecutorComando: Send + Sync {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EjecutorReal;
 
+fn validar_bandera_sin_scripts(ecosistema: &str, comando: &str) -> Result<(), String> {
+    if comando.trim().is_empty() {
+        return Err(format!("El comando de instalación de {ecosistema} está vacío."));
+    }
+    let valido = match ecosistema {
+        "Bun" | "npm" | "pnpm" => comando.split_whitespace().any(|t| t == "--ignore-scripts"),
+        "Yarn" => {
+            comando.split_whitespace().any(|t| t == "--ignore-scripts")
+                || (comando.contains("YARN_ENABLE_SCRIPTS=false")
+                    && comando.split_whitespace().any(|t| t == "--mode=skip-build"))
+        }
+        "Composer" => comando.split_whitespace().any(|t| t == "--no-scripts"),
+        _ => true,
+    };
+    if valido {
+        Ok(())
+    } else {
+        Err(format!(
+            "El comando de {ecosistema} debe incluir la bandera del catálogo para no ejecutar scripts."
+        ))
+    }
+}
+
 impl EjecutorComando for EjecutorReal {
     fn ejecutar(&self, comando: &ComandoInstalacion) -> Result<SalidaComando, String> {
+        validar_bandera_sin_scripts(&comando.ecosistema, &comando.comando)?;
+
+        let tmpdir = git::ruta_sin_enlaces(&comando.repo, ".quimera-deps/tmp")?;
+        fs::create_dir_all(&tmpdir)
+            .map_err(|e| format!("No se pudo crear el directorio temporal de instalación: {e}"))?;
+
         #[cfg(unix)]
         let mut cmd = {
             let mut c = Command::new("/bin/sh");
@@ -89,6 +118,25 @@ impl EjecutorComando for EjecutorReal {
             c.arg("/C").arg(&comando.comando);
             c
         };
+
+        cmd.env_clear();
+        for var in ["PATH", "HOME", "LANG"] {
+            if let Some(valor) = std::env::var_os(var) {
+                cmd.env(var, valor);
+            }
+        }
+        cmd.env("TMPDIR", &tmpdir);
+        #[cfg(windows)]
+        {
+            for var in ["SYSTEMROOT", "COMSPEC"] {
+                if let Some(valor) = std::env::var_os(var) {
+                    cmd.env(var, valor);
+                }
+            }
+            cmd.env("TEMP", &tmpdir);
+            cmd.env("TMP", &tmpdir);
+        }
+
         let salida = cmd
             .current_dir(&comando.repo)
             .output()
@@ -224,8 +272,9 @@ pub fn instalar(
 ) -> Result<ResultadoInstalacion, String> {
     let inicio = Instant::now();
     let raiz = git::raiz_repo(repo)?;
-    let _head_inicial = git::head_sha(&raiz)
+    let head_inicial = git::head_sha(&raiz)
         .map_err(|_| "El repositorio debe tener al menos un commit antes de instalar.".to_owned())?;
+    let rama_inicial = git::rama_actual(&raiz)?;
 
     if plan.pasos.is_empty() {
         return Ok(ResultadoInstalacion {
@@ -233,6 +282,10 @@ pub fn instalar(
             commit: None,
             duracion_ms: inicio.elapsed().as_millis() as u64,
         });
+    }
+
+    for paso in &plan.pasos {
+        validar_bandera_sin_scripts(&paso.ecosistema, &paso.comando)?;
     }
 
     if opciones.verificar_faltantes && !plan.faltantes.is_empty() {
@@ -282,8 +335,7 @@ pub fn instalar(
         match resultado {
             Ok(salida) if salida.exito => {}
             Ok(salida) => {
-                let cambios = git::estado_cambios(&raiz).unwrap_or_default();
-                let _ = git::revertir_cambios(&raiz, &cambios);
+                let _ = git::restaurar_head_y_rama(&raiz, &head_inicial, rama_inicial.as_deref());
                 let detalle = if !salida.stderr.trim().is_empty() {
                     salida.stderr.trim().to_owned()
                 } else if !salida.stdout.trim().is_empty() {
@@ -297,14 +349,22 @@ pub fn instalar(
                 ));
             }
             Err(error) => {
-                let cambios = git::estado_cambios(&raiz).unwrap_or_default();
-                let _ = git::revertir_cambios(&raiz, &cambios);
+                let _ = git::restaurar_head_y_rama(&raiz, &head_inicial, rama_inicial.as_deref());
                 return Err(format!(
                     "Error al ejecutar la instalación de {}: {error}",
                     paso.ecosistema
                 ));
             }
         }
+    }
+
+    let head_despues = git::head_sha(&raiz)?;
+    let rama_despues = git::rama_actual(&raiz)?;
+    if head_despues != head_inicial || rama_despues != rama_inicial {
+        git::restaurar_head_y_rama(&raiz, &head_inicial, rama_inicial.as_deref())?;
+        return Err(format!(
+            "La instalación alteró HEAD o la rama actual y se restauró al estado inicial ({head_inicial})."
+        ));
     }
 
     let cambios = git::estado_cambios(&raiz)?;

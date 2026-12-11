@@ -277,3 +277,139 @@ fn instalacion_real_con_bun_sin_dependencias() {
         }
     }
 }
+
+#[test]
+fn archivo_nuevo_agregado_al_indice_falla_y_revierte_el_repo() {
+    let repo = RepoTemporal::nuevo("archivo-agregado-indice");
+    repo.escribir(
+        "package.json",
+        "{\n  \"name\": \"app-prueba\",\n  \"version\": \"0.1.0\"\n}\n",
+    );
+    repo.escribir("src/app.ts", "export const ok = true;\n");
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            // Archivo nuevo en estado `A `
+            fs::write(cmd.repo.join("extra.txt"), "ajeno en indice\n")
+                .map_err(|e| e.to_string())?;
+            git(&cmd.repo, &["add", "extra.txt"]);
+
+            // Archivo nuevo en estado `AM`
+            fs::write(cmd.repo.join("extra_am.txt"), "v1\n").map_err(|e| e.to_string())?;
+            git(&cmd.repo, &["add", "extra_am.txt"]);
+            fs::write(cmd.repo.join("extra_am.txt"), "v2\n").map_err(|e| e.to_string())?;
+
+            // Archivo rastreado modificado también
+            fs::write(cmd.repo.join("src/app.ts"), "export const ok = false;\n")
+                .map_err(|e| e.to_string())?;
+            Ok(exito())
+        },
+    });
+
+    let err = instalar(&repo.ruta, &plan, &opciones).unwrap_err();
+    assert!(err.contains("extra.txt"));
+
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head_antes);
+    assert!(!repo.ruta.join("extra.txt").exists());
+    assert!(!repo.ruta.join("extra_am.txt").exists());
+    assert_eq!(
+        fs::read_to_string(repo.ruta.join("src/app.ts")).unwrap(),
+        "export const ok = true;\n"
+    );
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn ejecutor_que_hace_commit_falla_y_vuelve_al_head_inicial() {
+    let repo = RepoTemporal::nuevo("ejecutor-commit");
+    repo.escribir(
+        "package.json",
+        "{\n  \"name\": \"app-prueba\",\n  \"version\": \"0.1.0\"\n}\n",
+    );
+    repo.escribir("src/app.ts", "export const ok = true;\n");
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            fs::write(cmd.repo.join("comprometido.txt"), "no autorizado\n")
+                .map_err(|e| e.to_string())?;
+            fs::write(cmd.repo.join("src/app.ts"), "export const ok = false;\n")
+                .map_err(|e| e.to_string())?;
+            git(&cmd.repo, &["add", "-A"]);
+            git(&cmd.repo, &["commit", "--no-verify", "-m", "commit intruso"]);
+            Ok(exito())
+        },
+    });
+
+    let err = instalar(&repo.ruta, &plan, &opciones).unwrap_err();
+    assert!(err.contains("HEAD"));
+
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head_antes);
+    assert_eq!(
+        git(&repo.ruta, &["symbolic-ref", "--quiet", "HEAD"]),
+        "refs/heads/main"
+    );
+    assert!(!repo.ruta.join("comprometido.txt").exists());
+    assert_eq!(
+        fs::read_to_string(repo.ruta.join("src/app.ts")).unwrap(),
+        "export const ok = true;\n"
+    );
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn ejecutor_que_cambia_de_rama_falla_y_restaura_rama_y_head() {
+    let repo = RepoTemporal::nuevo("ejecutor-cambia-rama");
+    repo.escribir(
+        "package.json",
+        "{\n  \"name\": \"app-prueba\",\n  \"version\": \"0.1.0\"\n}\n",
+    );
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            git(&cmd.repo, &["checkout", "-b", "rama-intrusa"]);
+            fs::write(cmd.repo.join("en_otra_rama.txt"), "intruso\n")
+                .map_err(|e| e.to_string())?;
+            git(&cmd.repo, &["add", "en_otra_rama.txt"]);
+            git(&cmd.repo, &["commit", "--no-verify", "-m", "en otra rama"]);
+            Ok(exito())
+        },
+    });
+
+    let err = instalar(&repo.ruta, &plan, &opciones).unwrap_err();
+    assert!(err.contains("HEAD") || err.contains("rama"));
+
+    assert_eq!(
+        git(&repo.ruta, &["symbolic-ref", "--quiet", "HEAD"]),
+        "refs/heads/main"
+    );
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head_antes);
+    assert!(!repo.ruta.join("en_otra_rama.txt").exists());
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn comando_sin_bandera_de_no_scripts_es_rechazado() {
+    let repo = RepoTemporal::nuevo("sin-bandera-scripts");
+    repo.escribir(
+        "package.json",
+        "{\n  \"name\": \"app-prueba\",\n  \"version\": \"0.1.0\"\n}\n",
+    );
+    let head_antes = repo.confirmar_todo("inicial");
+
+    let mut plan = planificar(&repo.ruta).unwrap().unwrap();
+    plan.pasos[0].comando = "bun install".to_owned();
+
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |_cmd: &ComandoInstalacion| Ok(exito()),
+    });
+
+    let err = instalar(&repo.ruta, &plan, &opciones).unwrap_err();
+    assert!(err.contains("scripts"));
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head_antes);
+}
