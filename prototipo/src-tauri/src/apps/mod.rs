@@ -1,5 +1,6 @@
 //! Adaptador Tauri de Apps. La ejecución requiere confirmación visible y usa el aislamiento nativo.
 mod dependencias;
+mod carpetas;
 
 use serde_json::{Value, json};
 use std::{
@@ -30,6 +31,7 @@ pub fn cerrar_todo() {
 #[tauri::command]
 pub async fn apps(app: tauri::AppHandle, accion: String, datos: Value) -> Result<Value, String> {
     match accion.as_str() {
+        "carpetas" => carpetas::consultar(datos),
         "explorar" => explorar(datos).await,
         "leer_archivo" => leer_archivo(datos).await,
         "probar" => iniciar_prueba(app, datos),

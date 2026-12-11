@@ -165,6 +165,40 @@ describe('aceptar sesión y crear proyecto (con doble en memoria)', () => {
     expect(proyectos.lista.some((p) => p.id === creado.id)).toBe(false);
   });
 
+  test('dos intentos con la misma carpeta reutilizan un proyecto incluso tras reiniciar la lista', async () => {
+    const primero = await crearProyectoPropio({ nombre: 'Mini Tickets', repo: '/apps/mini-tickets' }, false);
+    proyectos.lista = [];
+    const segundo = await crearProyectoPropio({ nombre: 'Otro nombre', repo: '/apps/mini-tickets/' }, false, undefined, primero.id);
+    expect(segundo.id).toBe(primero.id);
+    expect(await servicios.listarProyectos()).toHaveLength(1);
+  });
+
+  test('serializa dos creaciones simultáneas de la misma carpeta', async () => {
+    const resultados = await Promise.all([
+      crearProyectoPropio({ nombre: 'Primero', repo: '/apps/mini-tickets' }, false),
+      crearProyectoPropio({ nombre: 'Segundo', repo: '/apps/mini-tickets' }, false),
+    ]);
+    expect(resultados[0].id).toBe(resultados[1].id);
+    expect(await servicios.listarProyectos()).toHaveLength(1);
+  });
+
+  test('prefiere el id del borrador entre duplicados existentes y no elimina ninguno', async () => {
+    const primero = await servicios.crearProyecto({ nombre: 'Uno', repo: '/apps/repetida' });
+    const segundo = await servicios.crearProyecto({ nombre: 'Dos', repo: '/apps/repetida' });
+    const recuperado = await crearProyectoPropio({ nombre: 'Reintento', repo: '/apps/repetida' }, false, undefined, primero.id);
+    expect(recuperado.id).toBe(primero.id);
+    expect((await servicios.listarProyectos()).map(p => p.id).sort()).toEqual([primero.id, segundo.id].sort());
+  });
+
+  test('si no puede consultar proyectos no crea a ciegas', async () => {
+    const doble = crearDobleServicios(false, new Error('Sin conexión'));
+    let creados = 0;
+    doble.crearProyecto = async () => { creados++; return proyectoPrueba; };
+    configurarServicios(doble);
+    await expect(crearProyectoPropio({ nombre: 'Reintento', repo: '/apps/repetida' }, false)).rejects.toThrow('Sin conexión');
+    expect(creados).toBe(0);
+  });
+
   test('distingue vacío de verdad de fallo en cargarProyectos', async () => {
     // Vacío de verdad: servidor responde 200 con lista vacía
     configurarServicios(crearDobleServicios(false, null));

@@ -95,6 +95,7 @@ function crearAlmacenMemoria() {
 
 test('serializa y recupera un borrador completo de ida y vuelta', () => {
   const entrada: Omit<BorradorNuevoProyecto, 'version'> = {
+    proyectoCreadoId: 'mini-tickets-existente',
     titulo: 'Panel de campañas',
     repo: '/Users/jared/proyectos/campanas',
     criterio: 'Crear API y pantalla de seguimiento.',
@@ -122,6 +123,14 @@ test('serializa y recupera un borrador completo de ida y vuelta', () => {
   const serializado = serializarBorradorNuevoProyecto(entrada);
   const recuperado = deserializarBorradorNuevoProyecto(serializado);
   expect(recuperado).toEqual({ version: VERSION_BORRADOR_NUEVO_PROYECTO, ...entrada });
+});
+
+test('lee borradores anteriores sin id y descarta el id si se elige otra carpeta', () => {
+  const anterior = deserializarBorradorNuevoProyecto(serializarBorradorNuevoProyecto({ titulo: 'App', repo: '/apps/uno' }))!;
+  expect(anterior.proyectoCreadoId).toBeUndefined();
+  const borrador = { ...anterior, proyectoCreadoId: 'p-guardado' };
+  expect(aplicarDatosInicialesSobreBorrador(borrador, { repoInicial: '/apps/uno' }).proyectoCreadoId).toBe('p-guardado');
+  expect(aplicarDatosInicialesSobreBorrador(borrador, { repoInicial: '/apps/dos' }).proyectoCreadoId).toBeUndefined();
 });
 
 test('ignora borradores corruptos, sin versión o de otra versión', () => {

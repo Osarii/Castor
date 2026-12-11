@@ -43,6 +43,7 @@ const AGENTES_PLAN_VALIDOS: readonly AgentePlan[] = [
 ];
 
 export interface BorradorNuevoProyecto {
+  proyectoCreadoId?: string;
   version: typeof VERSION_BORRADOR_NUEVO_PROYECTO;
   titulo: string;
   repo: string;
@@ -271,6 +272,7 @@ export function normalizarBorradorNuevoProyecto(entrada: Partial<Omit<BorradorNu
     autorizado: entrada.autorizado === true,
   };
   if (roles) borrador.roles = roles;
+  if (textoSeguro(entrada.proyectoCreadoId).trim()) borrador.proyectoCreadoId = textoSeguro(entrada.proyectoCreadoId).trim();
   if (typeof entrada.permitirDependencias === 'boolean') borrador.permitirDependencias = entrada.permitirDependencias;
   if (proveedorPlan) borrador.proveedorPlan = proveedorPlan;
   if (tipoProyecto) borrador.tipoProyecto = tipoProyecto;
@@ -315,6 +317,7 @@ export function deserializarBorradorNuevoProyecto(crudo: string | null | undefin
   if (obj.version !== VERSION_BORRADOR_NUEVO_PROYECTO) return null;
   if (obj.permisos !== 'completo' && obj.permisos !== 'medio' && obj.permisos !== 'estricto') return null;
   return normalizarBorradorNuevoProyecto({
+    proyectoCreadoId: textoSeguro(obj.proyectoCreadoId),
     titulo: textoSeguro(obj.titulo),
     repo: textoSeguro(obj.repo),
     criterio: textoSeguro(obj.criterio),
@@ -355,6 +358,7 @@ export function aplicarDatosInicialesSobreBorrador(
     ...borrador,
     titulo: tituloInicial || borrador.titulo,
     repo: repoInicial || borrador.repo,
+    proyectoCreadoId: repoInicial && repoInicial !== borrador.repo.trim() ? undefined : borrador.proyectoCreadoId,
     criterio: criterioInicial || borrador.criterio,
     pedidoOriginal: cambiaContextoPlan ? '' : borrador.pedidoOriginal,
     especificacion: cambiaContextoPlan ? '' : borrador.especificacion,

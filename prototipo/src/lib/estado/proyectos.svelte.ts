@@ -11,6 +11,7 @@ import { normalizarErrorServidor, type ErrorServidorQuimera } from './servidor';
 import type { ProyectoImportado } from '$lib/modulos/importacion/importacionModelo';
 import { mapearProyecto } from '$lib/servicios/tauri/mapeo';
 import { conPlazo } from '$lib/util/conPlazo';
+import { consultarCarpetasProyectos } from '$lib/servicios/carpetasProyectos';
 
 export const proyectos = $state({
   lista: [] as Proyecto[],
@@ -110,13 +111,37 @@ export async function cargarProyectos(): Promise<boolean> {
   }
 }
 
-/**
- * Crea un proyecto propio invocando servicios.crearProyecto.
- * Al completarse, recarga los proyectos y abre el chat y lienzo de ese proyecto.
- */
-export async function crearProyectoPropio(datos: DatosNuevoProyecto, abrir = true, importado?: ProyectoImportado): Promise<Proyecto> {
+let creacionProyecto: Promise<unknown> = Promise.resolve();
+
+/** Reutiliza la carpeta registrada o crea el proyecto; serializa intentos en esta ventana. */
+export function crearProyectoPropio(datos: DatosNuevoProyecto, abrir = true, importado?: ProyectoImportado, proyectoGuardadoId?: string): Promise<Proyecto> {
+  const resultado = creacionProyecto.then(() => crearOReutilizarProyecto(datos, abrir, importado, proyectoGuardadoId));
+  creacionProyecto = resultado.catch(() => {});
+  return resultado;
+}
+
+async function crearOReutilizarProyecto(datos: DatosNuevoProyecto, abrir: boolean, importado?: ProyectoImportado, proyectoGuardadoId?: string): Promise<Proyecto> {
   proyectos.error = null;
   const usuario = authFde.usuario?.id ?? 'local';
+  if (datos.repo?.trim()) {
+    // Consultar el servidor evita duplicar al recuperar un borrador antes de cargar la pantalla.
+    const remotos = await servicios.listarProyectos().catch(error => {
+      if (importado && ['sin_token', 'sin_conexion'].includes(normalizarErrorServidor(error).tipo)) return [];
+      throw error;
+    });
+    const candidatos = [...remotos, ...proyectos.lista.filter(p => !remotos.some(r => r.id === p.id))];
+    if (proyectoGuardadoId) candidatos.sort((a, b) => Number(b.id === proyectoGuardadoId) - Number(a.id === proyectoGuardadoId));
+    const rutas = candidatos.map(p => (p.repo || chats.contextos[p.id]?.repo || '').trim());
+    const [destino, ...carpetas] = await consultarCarpetasProyectos([datos.repo.trim(), ...rutas]);
+    if (!destino?.canonica) throw new Error('No se pudo comprobar la carpeta del proyecto. Reintenta.');
+    const existente = candidatos.find((_, i) => carpetas[i]?.canonica === destino.canonica);
+    if (existente) {
+      if (!proyectos.lista.some(p => p.id === existente.id)) proyectos.lista = [...proyectos.lista, existente];
+      if (abrir) { seleccionarChatProyecto(existente.id); irProyecto(existente.id); }
+      return existente;
+    }
+    datos = { ...datos, repo: destino.canonica };
+  }
   let creado: Proyecto;
   try { creado = await servicios.crearProyecto(datos); }
   catch (error) {

@@ -5,7 +5,8 @@
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   import { menu, relleno } from '$lib/ui/movimiento';
   import { plegable } from '$lib/ui/transicion';
-  import { chats, tareasVisibles } from '$lib/estado';
+  import { chats, proyectos, tareasVisibles } from '$lib/estado';
+  import { consultarCarpetasProyectos } from '$lib/servicios/carpetasProyectos';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import { armarFilasApps, type AccionPrincipalApp, type FilaApp } from './appsVistaModelo';
   import ListaApps from './ListaApps.svelte';
@@ -16,15 +17,28 @@
   let seleccionadaId = $state('');
   let herramientaActiva = $state<'crear' | 'github' | null>(null);
   let solicitudPrueba = $state(0);
+  let idsAppsDetectadas = $state<string[]>([]);
+  let proyectoPlan = $state<FilaApp | null>(null);
 
   const reposPorProyecto = $derived(
     Object.fromEntries(Object.entries(chats.contextos).map(([id, ctx]) => [id, ctx?.repo])),
   );
   const tareas = $derived(tareasVisibles());
-  const filas = $derived(armarFilasApps(tareas, reposPorProyecto));
+  const proyectosApp = $derived(proyectos.lista.filter(p => chats.contextos[p.id]?.app || idsAppsDetectadas.includes(p.id)));
+  const filas = $derived(armarFilasApps(tareas, reposPorProyecto, proyectosApp));
   const revisionDependencias = $derived(tareas.flatMap(t => t.objetivo.tareas.map(f => f.integrada_en ?? '')).join(','));
   const seleccionada = $derived(filas.find(f => f.id === seleccionadaId) ?? null);
   const principalEnBarra = $derived(herramientaActiva !== null || (filas.length > 0 && !seleccionada));
+
+  $effect(() => {
+    const lista = proyectos.lista;
+    const rutas = lista.map(p => p.repo || reposPorProyecto[p.id] || '');
+    let vigente = true;
+    void consultarCarpetasProyectos(rutas).then(carpetas => {
+      if (vigente) idsAppsDetectadas = lista.filter((_, i) => carpetas[i]?.esApp).map(p => p.id);
+    }).catch(() => { if (vigente) idsAppsDetectadas = []; });
+    return () => { vigente = false; };
+  });
 
   $effect(() => {
     if (seleccionadaId && !filas.some(f => f.id === seleccionadaId)) {
@@ -38,6 +52,7 @@
 
   function ejecutarPrincipal(accion: AccionPrincipalApp) {
     if (!seleccionada) return;
+    if (accion.id === 'planificar') { proyectoPlan = seleccionada; return; }
     if (accion.id === 'aprobar') {
       navegacionPrincipal.irTarea(seleccionada.id, accion.tareaId, 'fases');
       navegacionPrincipal.nav.fase = accion.faseId ?? null;
@@ -57,7 +72,7 @@
   }
 
   function teclaVentana(evento: KeyboardEvent) {
-    if (evento.key !== 'Escape' || evento.defaultPrevented || creando) return;
+    if (evento.key !== 'Escape' || evento.defaultPrevented || creando || proyectoPlan) return;
     if (evento.target instanceof HTMLInputElement || evento.target instanceof HTMLTextAreaElement || evento.target instanceof HTMLSelectElement) return;
     if (herramientaActiva) {
       evento.preventDefault();
@@ -134,6 +149,9 @@
 
 {#if creando}
   <NuevaTarea abierto appEscritorio alCerrar={() => (creando = false)} />
+{/if}
+{#if proyectoPlan}
+  <NuevaTarea abierto appEscritorio tituloInicial={proyectoPlan.nombre} repoInicial={proyectoPlan.carpeta} alCerrar={() => (proyectoPlan = null)} />
 {/if}
 
 <style>

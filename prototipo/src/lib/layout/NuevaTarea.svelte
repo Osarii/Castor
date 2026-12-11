@@ -81,6 +81,7 @@
   const crearProyecto = $derived(appEscritorio || nuevoProyecto);
   const claveBorrador = $derived(claveBorradorNuevaTarea(appEscritorio));
   let proyectoCreado = $state.raw<Proyecto>();
+  let proyectoCreadoId = $state<string>();
   let solicitudApp: string | undefined;
   let proyectoId = $state('');
   let titulo = $state('');
@@ -213,6 +214,7 @@
 
   function datosBorradorActual() {
     return {
+      proyectoCreadoId: proyectoCreado?.id ?? proyectoCreadoId,
       titulo,
       repo,
       criterio,
@@ -248,6 +250,8 @@
   function empezarDeCero() {
     if (estaOcupado) return;
     limpiarBorradorNuevoProyecto(undefined, claveBorrador);
+    proyectoCreado = undefined;
+    proyectoCreadoId = undefined;
     borradorRecuperado = false;
     rolesDesdeBorrador = false;
     cuentasDesdeBorrador = false;
@@ -390,6 +394,8 @@
     if (guardado) {
       const aplicado = aplicarDatosInicialesSobreBorrador(guardado, { tituloInicial, repoInicial, criterioInicial });
       titulo = aplicado.titulo;
+      proyectoCreadoId = aplicado.proyectoCreadoId;
+      proyectoCreado = proyectos.lista.find(p => p.id === proyectoCreadoId);
       repo = aplicado.repo;
       carpetaPersonalizada = Boolean(aplicado.repo.trim());
       criterio = aplicado.criterio;
@@ -423,6 +429,8 @@
         ultimoProyectoId = proyectoId;
       }
     } else {
+      proyectoCreadoId = undefined;
+      proyectoCreado = undefined;
       borradorRecuperado = false;
       rolesDesdeBorrador = false;
       cuentasDesdeBorrador = false;
@@ -478,7 +486,7 @@
   });
 
   async function asegurarProyectoParaBiblioteca(): Promise<{ id: string; nombre: string } | null> {
-    const existente = crearProyecto ? proyectoCreado : proyectos.lista.find((p) => p.id === proyectoId);
+    const existente = crearProyecto ? undefined : proyectos.lista.find((p) => p.id === proyectoId);
     if (existente) return { id: existente.trabajo_id ?? existente.id, nombre: existente.nombre };
     if (!crearProyecto) return null;
     const nombre = titulo.trim();
@@ -500,9 +508,17 @@
         : 'Prepara la carpeta como repositorio Git antes de instalar o guardar una skill.';
       return null;
     }
-    const nuevo = await crearProyectoPropio({ nombre, repo: ruta, base_commit: partida }, false);
-    proyectoCreado = nuevo;
+    const nuevo = await guardarProyectoDelBorrador(nombre, ruta, partida);
     return { id: nuevo.trabajo_id ?? nuevo.id, nombre: nuevo.nombre };
+  }
+
+  async function guardarProyectoDelBorrador(nombre: string, ruta: string, partida: string): Promise<Proyecto> {
+    const proyecto = await crearProyectoPropio({ nombre, repo: ruta, base_commit: partida }, false, undefined, proyectoCreadoId);
+    proyectoCreado = proyecto;
+    proyectoCreadoId = proyecto.id;
+    if (appEscritorio) guardarContextoLocal(proyecto.id, { ...obtenerContextoLocal(proyecto.id), app: true });
+    guardarBorradorNuevoProyecto(datosBorradorActual(), undefined, claveBorrador);
+    return proyecto;
   }
 
   async function crear(revision: RevisionFases) {
@@ -524,7 +540,7 @@
     ocupado = true;
     error = '';
     try {
-      if (crearProyecto && !proyecto) {
+      if (crearProyecto) {
         const carpeta = await servicioObjetivos.estadoCarpeta(ruta);
         estadoCarpeta = carpeta.estado;
         if (carpeta.estado !== 'repositorio') {
@@ -532,8 +548,7 @@
             : 'Prepara la carpeta como repositorio Git antes de crear el proyecto.';
           return;
         }
-        proyecto = await crearProyectoPropio({ nombre, repo: ruta, base_commit: partida }, false);
-        proyectoCreado = proyecto;
+        proyecto = await guardarProyectoDelBorrador(nombre, ruta, partida);
       }
       if (!proyecto) return;
       const idProyecto = proyecto.id;
@@ -583,6 +598,7 @@
       borradorPlan = { ...BORRADOR_PLAN_VACIO };
       solicitudApp = undefined;
       proyectoCreado = undefined;
+      proyectoCreadoId = undefined;
       carpetaPersonalizada = false;
       carpetaAutoLista = '';
       tipoApp = tipoAppInicial;

@@ -8,6 +8,7 @@ export { esPedidoApp, pedidoApp, type TipoApp };
 export type EstadoAppClave = 'espera_aprobacion' | 'trabajando' | 'verificada' | 'detenida' | 'planificando';
 
 export type AccionPrincipalApp =
+  | { id: 'planificar'; etiqueta: 'Planificar' }
   | { id: 'aprobar'; etiqueta: 'Aprobar lo que espera'; tareaId: string; faseId?: string }
   | { id: 'probar'; etiqueta: 'Probar la app' }
   | { id: 'ver'; etiqueta: 'Ver el proyecto'; tareaId?: string };
@@ -171,12 +172,12 @@ export function estadoYAccionApp(
   const primera = tareas[0];
   return {
     claveEstado: 'planificando',
-    estadoTexto: 'Planificando',
+    estadoTexto: primera ? 'Planificando' : 'Sin fases todavía',
     fasesTotal,
     fasesVerificadas,
     fasesResumen,
     tareaPrincipalId: primera?.id,
-    accionPrincipal: { id: 'ver', etiqueta: 'Ver el proyecto', ...(primera ? { tareaId: primera.id } : {}) },
+    accionPrincipal: primera ? { id: 'ver', etiqueta: 'Ver el proyecto', tareaId: primera.id } : { id: 'planificar', etiqueta: 'Planificar' },
   };
 }
 
@@ -190,6 +191,7 @@ export function accionPrincipalConManifiesto(fila: FilaApp, tieneManifiesto: boo
 export function armarFilasApps(
   tareas: readonly TareaAppFuente[],
   reposPorProyecto: Record<string, string | undefined> = {},
+  proyectosApp: readonly TareaAppFuente['proyecto'][] = [],
 ): FilaApp[] {
   const tareasApp = tareas.filter(t => t.objetivo.tareas.some(fase => esPedidoApp(fase.criterio)));
   const porProyecto = new Map<string, TareaAppFuente[]>();
@@ -199,9 +201,11 @@ export function armarFilasApps(
     else porProyecto.set(tarea.proyecto.id, [tarea]);
   }
 
+  const proyectos = new Map(proyectosApp.map(p => [p.id, p]));
+  for (const tarea of tareasApp) proyectos.set(tarea.proyecto.id, tarea.proyecto);
   const filas: FilaApp[] = [];
-  for (const [proyectoId, grupo] of porProyecto) {
-    const proyecto = grupo[0].proyecto;
+  for (const [proyectoId, proyecto] of proyectos) {
+    const grupo = porProyecto.get(proyectoId) ?? tareas.filter(t => t.proyecto.id === proyectoId);
     const carpeta = (proyecto.repo || reposPorProyecto[proyectoId] || '').trim();
     let tipoOStack = '';
     for (const tarea of grupo) {

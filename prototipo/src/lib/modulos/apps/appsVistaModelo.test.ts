@@ -54,6 +54,28 @@ function tareaApp(parcial: {
   };
 }
 
+test('incluye proyectos de app sin tareas y permite planificarlos', () => {
+  const proyecto = tareaApp({ fases: [] }).proyecto;
+  const [fila] = armarFilasApps([], { [proyecto.id]: '/apps/mini-tickets' }, [proyecto]);
+  expect(fila.nombre).toBe(proyecto.nombre);
+  expect(fila.carpeta).toBe('/apps/mini-tickets');
+  expect(fila.estadoTexto).toBe('Sin fases todavía');
+  expect(fila.fasesTotal).toBe(0);
+  expect(fila.accionPrincipal).toEqual({ id: 'planificar', etiqueta: 'Planificar' });
+});
+
+test('no duplica la fila al reconocer el proyecto y sus tareas como app', () => {
+  const tarea = tareaApp({ fases: [fase('f1', 'pendiente', pedidoApp('Notas', 'Guardar notas'))] });
+  expect(armarFilasApps([tarea], {}, [tarea.proyecto])).toHaveLength(1);
+  expect(armarFilasApps([tarea], {}, [tarea.proyecto])[0].tareaPrincipalId).toBe(tarea.id);
+  expect(armarFilasApps([], {}, [])).toEqual([]);
+});
+
+test('conserva filas de duplicados existentes sin borrar ni fusionar proyectos', () => {
+  const proyecto = tareaApp({ fases: [], repo: '/apps/repetida' }).proyecto;
+  expect(armarFilasApps([], {}, [proyecto, { ...proyecto, id: 'duplicado' }])).toHaveLength(2);
+});
+
 test('el pedido del motor conserva el nombre, el tipo opcional y el alcance escrito para la app', () => {
   expect(pedidoApp('  Registros ', ' Guarda y exporta los registros. ')).toBe(
     'Construir la app «Registros».\n\nGuarda y exporta los registros.',

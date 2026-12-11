@@ -38,6 +38,7 @@ export interface ConversacionProyecto {
 }
 
 export interface ContextoLocalProyecto {
+  app?: boolean;
   repo: string;
   base_commit: string;
   archivos_codigo: string[];
@@ -206,6 +207,7 @@ export function obtenerContextoLocal(proyectoId: string): ContextoLocalProyecto 
     carpeta_docs: guardado?.carpeta_docs ?? '',
     test_command: guardado?.test_command ?? '',
     importacion: guardado?.importacion,
+    app: guardado?.app,
   };
 }
 
@@ -218,6 +220,7 @@ export function guardarContextoLocal(proyectoId: string, ctx: ContextoLocalProye
     carpeta_docs: ctx.carpeta_docs?.trim() || '',
     test_command: ctx.test_command?.trim() || '',
     importacion: ctx.importacion ?? chats.contextos[proyectoId]?.importacion,
+    app: ctx.app ?? chats.contextos[proyectoId]?.app,
   };
   persistirContextos();
 }
