@@ -36,8 +36,37 @@ pub(crate) struct Oferta {
     personalizado: bool,
 }
 
+/// Con el puente de UI activo un agente puede pulsar botones, así que no se aprueba nada,
+/// salvo que la persona lo permita a propósito con `QUIMERA_PUENTE_APROBAR=1` y fuera del modo de prueba.
+pub(crate) fn aprobacion_bloqueada_por_puente() -> bool {
+    bloqueada_por_puente(
+        cfg!(debug_assertions),
+        std::env::var("CASTOR_UI_BRIDGE").as_deref() == Ok("1"),
+        std::env::var("QUIMERA_PUENTE_APROBAR").as_deref() == Ok("1"),
+        crate::prueba_ui::activa(),
+    )
+}
+
+fn bloqueada_por_puente(debug: bool, puente: bool, permite: bool, modo_prueba: bool) -> bool {
+    debug && puente && (!permite || modo_prueba)
+}
+
+#[cfg(test)]
+mod pruebas_puente {
+    use super::bloqueada_por_puente;
+
+    #[test]
+    fn con_puente_solo_se_aprueba_si_se_permite_y_fuera_del_modo_de_prueba() {
+        assert!(!bloqueada_por_puente(false, true, false, false));
+        assert!(!bloqueada_por_puente(true, false, false, false));
+        assert!(bloqueada_por_puente(true, true, false, false));
+        assert!(!bloqueada_por_puente(true, true, true, false));
+        assert!(bloqueada_por_puente(true, true, true, true));
+    }
+}
+
 fn habilitar_aprobacion() -> Result<(), String> {
-    if cfg!(debug_assertions) && std::env::var("CASTOR_UI_BRIDGE").as_deref() == Ok("1") {
+    if aprobacion_bloqueada_por_puente() {
         return Err(
             "No se puede aprobar la preparación con el puente de UI de pruebas activo".into(),
         );

@@ -26,7 +26,7 @@ pub async fn preparacion_estado(app: tauri::AppHandle, repo: String, commit: Opt
 #[tauri::command]
 pub async fn preparacion_aprobar(app: tauri::AppHandle, repo: String, commit: String, hash: String) -> Result<(), String> {
     // El puente de UI de pruebas permite a un agente pulsar botones: con él activo no se aprueba nada.
-    if cfg!(debug_assertions) && std::env::var("CASTOR_UI_BRIDGE").ok().as_deref() == Some("1") {
+    if crate::dependencias::aprobacion_bloqueada_por_puente() {
         return Err("No se puede aprobar la preparación con el puente de UI de pruebas activo".into());
     }
     let data = crate::vista_fases::directorio_datos(&app)?;
@@ -55,7 +55,7 @@ pub async fn dependencias_estado(app: tauri::AppHandle, repo: String) -> Result<
 
 #[tauri::command]
 pub async fn dependencias_aprobar(app: tauri::AppHandle, repo: String, commit: String) -> Result<(), String> {
-    if cfg!(debug_assertions) && std::env::var("CASTOR_UI_BRIDGE").ok().as_deref() == Some("1") {
+    if crate::dependencias::aprobacion_bloqueada_por_puente() {
         return Err("No se puede aprobar la instalación con el puente de UI de pruebas activo.".into());
     }
     let data = crate::vista_fases::directorio_datos(&app)?;
