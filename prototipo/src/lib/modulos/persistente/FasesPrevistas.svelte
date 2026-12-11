@@ -35,7 +35,7 @@
   import RecomendacionesProyecto from './RecomendacionesProyecto.svelte';
   import { normalizarStackDelModelo } from './catalogoStack';
   import { combinarStackRevision, stackParaEnvio } from './recomendacionesProyectoModelo';
-  import { errorDatosNegocio, pedidoConDatosNegocio } from './datosNegocioModelo';
+  import { DECIDE_QUIMERA, MAX_RESPUESTA_NEGOCIO, errorDatosNegocio, pedidoConDatosNegocio } from './datosNegocioModelo';
 
   let {
     prompt,
@@ -269,9 +269,13 @@
   let fases = $state<FasePrevista[]>([]);
   let creando = $state(false);
   let errorCrear = $state('');
-  const faltaNegocio = $derived(errorDatosNegocio(datosFaltantes ?? [], respuestasNegocio));
+  const preguntasPlan = $derived([
+    ...(datosFaltantes ?? []),
+    ...(pregunta ? [{ clave: 'pregunta_planificador', pregunta, obligatorio: true }] : []),
+  ]);
+  const faltaNegocio = $derived(errorDatosNegocio(preguntasPlan, respuestasNegocio));
   const textoBase = $derived((original ? aceptado : prompt).trim());
-  const textoPlan = $derived(pedidoConDatosNegocio(textoBase, datosFaltantes ?? [], respuestasNegocio));
+  const textoPlan = $derived(pedidoConDatosNegocio(textoBase, preguntasPlan, respuestasNegocio));
   const huellaStackActual = $derived(JSON.stringify(stackParaEnvio(stackRecomendado)));
   const planListo = $derived(
     !faltaNegocio && fases.length > 0 && textoPlan === planificado && huellaStackActual === planificadoStack,
@@ -356,6 +360,25 @@
       : { vars: { y: 4, opacidad: 0 }, dur: .22 });
   }
 
+  function plantearPregunta(texto: string) {
+    const respuestaAnterior = respuestasNegocio.pregunta_planificador?.trim();
+    if (pregunta && respuestaAnterior) {
+      const clave = `decision_plan_${datosFaltantes?.length ?? 0}`;
+      datosFaltantes = [...(datosFaltantes ?? []), { clave, pregunta, obligatorio: true }];
+      respuestasNegocio = { ...respuestasNegocio, [clave]: respuestaAnterior };
+    }
+    pregunta = texto;
+    respuestasNegocio = { ...respuestasNegocio, pregunta_planificador: '' };
+  }
+
+  function preguntarPorContenido(mensaje: string): boolean {
+    const marca = mensaje.indexOf('CONTENIDO_SIN_DEFINIR:');
+    if (marca < 0) return false;
+    plantearPregunta(mensaje.slice(marca + 'CONTENIDO_SIN_DEFINIR:'.length).trim());
+    planificado = '';
+    return true;
+  }
+
   async function detallar(mejorar: boolean, conservarRevision = false) {
     if (cargando || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan) || (!mejorar && (faltaNegocio || !textoBase))) return;
     const texto = mejorar ? prompt.trim() : textoPlan;
@@ -368,7 +391,6 @@
     etapaCarga = mejorar ? 'revisando' : 'planificando';
     agenteEnCurso = agenteConsultado;
     error = null;
-    pregunta = '';
     try {
       if (asegurarCarpeta) {
         const rutaLista = await asegurarCarpeta();
@@ -406,6 +428,7 @@
           stackRecomendado = combinarStackRevision(stackRecomendado, stackSugerido, { conservarRevision, esApp });
           palabrasSkills = propuesta.palabras_skills;
           datosFaltantes = propuesta.datos_faltantes ?? [];
+          pregunta = '';
           respuestasNegocio = Object.fromEntries(datosFaltantes.map(({ clave }) => [clave, '']));
           planificado = '';
           planificadoStack = '[]';
@@ -418,16 +441,19 @@
           ? await planificarConDecisiones(texto, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, stackEnvio)
           : { fases: await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan, stackEnvio) };
         if (sigueVigente()) {
-          pregunta = resultado.pregunta ?? '';
+          if (resultado.pregunta) {
+            plantearPregunta(resultado.pregunta);
+          }
           decisiones = resultado.decisiones;
           avisoDecisiones = resultado.aviso ?? '';
           fases = explicitarDependencias(resultado.fases ?? []);
-          planificado = pregunta ? '' : texto;
-          planificadoStack = pregunta ? '[]' : huellaEnvio;
+          planificado = resultado.pregunta ? '' : texto;
+          planificadoStack = resultado.pregunta ? '[]' : huellaEnvio;
         }
       }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+      if (preguntarPorContenido(error)) error = null;
     } finally {
       cargando = false;
       etapaCarga = null;
@@ -467,6 +493,7 @@
       await onCrear?.(opciones, decisiones ? $state.snapshot(decisiones) : undefined);
     } catch (e) {
       errorCrear = e instanceof Error ? e.message : String(e);
+      if (preguntarPorContenido(errorCrear)) errorCrear = '';
     } finally {
       creando = false;
     }
@@ -510,7 +537,6 @@
   <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con el agente seleccionado. {proveedorPlan === 'ollama' ? 'Se ejecuta localmente.' : 'Puede consumir cuota o generar costo.'}</label>
   {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
-  {#if pregunta}<p class="fp-detalle seleccionable" role="status">{pregunta}</p>{/if}
   {#if !original}
     {#if !repo.trim() && !asegurarCarpeta}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
     {#if accionesExternas}
@@ -529,13 +555,15 @@
       <label class="pedido-col">Pedido original<CampoSugerencia value={original} readonly pista={false} maxAlto="240px" /></label>
       <label class="pedido-col">Especificación para el plan<CampoSugerencia bind:value={aceptado} disabled={cargando || creando} pista={false} maxAlto="240px" /></label>
     </div>
-    {#if datosFaltantes?.length}
+    {#if preguntasPlan.length}
       <fieldset disabled={cargando || creando} aria-label="Datos del negocio">
-        {#each datosFaltantes as dato (dato.clave)}
+        {#each preguntasPlan as dato (dato.clave)}
           <label>
-            <span>{dato.pregunta}{#if dato.obligatorio} <strong>(obligatorio)</strong>{/if}</span>
-            <input type="text" bind:value={respuestasNegocio[dato.clave]} required={dato.obligatorio} />
+            <span>{dato.pregunta}</span>
+            <textarea bind:value={respuestasNegocio[dato.clave]} required maxlength={MAX_RESPUESTA_NEGOCIO} rows="2"></textarea>
           </label>
+          <button type="button" class="control-vista" aria-pressed={respuestasNegocio[dato.clave] === DECIDE_QUIMERA}
+            onclick={() => (respuestasNegocio[dato.clave] = DECIDE_QUIMERA)}>Que Quimera lo decida</button>
         {/each}
         {#if faltaNegocio}<p class="fp-detalle" role="status">{faltaNegocio}</p>{/if}
       </fieldset>

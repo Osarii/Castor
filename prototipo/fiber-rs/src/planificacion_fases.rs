@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+pub const CONTENIDO_DEL_PEDIDO: &str = "Si el pedido solicita que la app traiga datos o contenido fijo (tickets, preguntas, productos, textos), encarga a una fase crearlos y guardarlos en el archivo de datos, antes de consumirlos. Incluye criterios y pruebas de cantidad exacta pedida, campos completos, identificadores únicos y contenido sin repetirse; nunca archivos vacíos, marcadores ni contenido por confirmar o pendiente de confirmación. Para tickets con tres soluciones, crea tres opciones distintas y exactamente una correcta por ticket, con una prueba que lo compruebe. El contenido que se pide crear es un entregable, no un dato del negocio que deba aportar la persona. Si la persona elige «Que Quimera lo decida», inventa contenido realista respetando el pedido y escribe esa decisión en el plan. Si falta una decisión imprescindible ajena al contenido solicitado, pregunta antes de crear; no dejes entregables pendientes.";
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct FasePrevista {
@@ -172,6 +174,14 @@ pub fn validar_plan_nuevo(fases: &[FasePrevista]) -> Result<(), String> {
 pub fn validar_detalle(fases: &[FasePrevista]) -> Result<(), String> {
     validar_plan_nuevo(fases)?;
     for fase in fases {
+        if std::iter::once(&fase.detalle).chain([&fase.objetivo, &fase.titulo])
+            .chain(&fase.pasos).chain(&fase.criterios).chain(&fase.pruebas)
+            .any(|texto| {
+                let texto = texto.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+                ["por confirmar", "pendiente de confirmación", "pendiente de confirmacion"].iter().any(|marca| texto.contains(marca))
+            }) {
+            return Err(format!("CONTENIDO_SIN_DEFINIR: ¿Qué debe producir la fase «{}»? Responde con el contenido o elige «Que Quimera lo decida» para crearlo con cantidad exacta, campos completos, sin repetirse y pruebas.", fase.titulo));
+        }
         if fase.objetivo.trim().is_empty() || fase.archivos.is_empty()
             || [&fase.pasos, &fase.criterios, &fase.pruebas].iter().any(|lista| lista.is_empty() || lista.iter().any(|s| s.trim().is_empty()))
         {
@@ -887,5 +897,32 @@ mod tests {
         assert!(validar_detalle_con_contexto(&docs, Some(&dir), None).is_ok());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rechaza_entregables_sin_definir_y_acepta_crear_tickets_completos() {
+        let base = FasePrevista {
+            id: "datos".into(), titulo: "Crear los tickets".into(), area: "datos".into(),
+            objetivo: "Crear 10 tickets de soporte realistas; la persona eligió que Quimera lo decida".into(),
+            detalle: "Guardar los 10 tickets en public/datos/tickets.json".into(),
+            archivos: vec!["public/datos/tickets.json".into(), "tests/tickets.test.ts".into()],
+            pasos: vec!["Crear asunto, solicitante, prioridad, estado y detalle de cada ticket".into()],
+            criterios: vec!["Exactamente 10 tickets sin repetirse, campos completos, identificadores únicos, tres opciones distintas y una sola correcta por ticket".into()],
+            pruebas: vec!["Comprobar cantidad, campos, unicidad y una sola solución correcta".into()],
+            motivo_fase_unica: Some("Solo crear los datos".into()),
+            ..FasePrevista::default()
+        };
+        assert!(validar_detalle(&[base.clone()]).is_ok());
+        for marca in ["por confirmar", "PENDIENTE DE CONFIRMACIÓN", "por\nconfirmar"] {
+            for campo in 0..6 {
+                let mut fase = base.clone();
+                match campo {
+                    0 => fase.detalle = marca.into(), 1 => fase.objetivo = marca.into(),
+                    2 => fase.titulo = marca.into(), 3 => fase.pasos.push(marca.into()),
+                    4 => fase.criterios.push(marca.into()), _ => fase.pruebas.push(marca.into()),
+                }
+                assert!(validar_detalle(&[fase]).unwrap_err().starts_with("CONTENIDO_SIN_DEFINIR:"));
+            }
+        }
     }
 }
