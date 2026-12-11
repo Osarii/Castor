@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn exito_admite_solo_archivos_de_instalacion_registrados() {
+    let m: ManifiestoMision = serde_json::from_value(json!({
+        "schema":"orchestor.mission/v1", "objective":"Construir app",
+        "project":{"id":"p", "repo":"/tmp/p", "base_commit":"a".repeat(40)},
+        "authorized_files":["package.json"],
+        "assignments":[{"id":"a","agent":"codex","write_scope":["package.json"]}]
+    })).unwrap();
+    let mut ev = evidencia_fallida("mision", &m, String::new());
+    ev.status = "VERIFIED".into();
+    ev.audit_verdict = Some("PASS".into());
+    ev.changed_files = vec!["package.json".into()];
+    assert!(es_exito(&ev, &m));
+    ev.changed_files.push("bun.lock".into());
+    assert!(!es_exito(&ev, &m));
+    ev.extra = json!({"archivos_instalacion":["bun.lock"]});
+    assert!(es_exito(&ev, &m));
+    ev.changed_files.push("Cargo.lock".into());
+    assert!(!es_exito(&ev, &m));
+}
+
+#[test]
 fn reserva_suma_proveedores_repetidos_y_respeta_roles_del_manifiesto() {
     let dir = std::env::temp_dir().join(format!("reserva-{}", Uuid::new_v4()));
     let entrada: NuevoObjetivo = serde_json::from_value(json!({

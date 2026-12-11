@@ -217,7 +217,7 @@ fn correr_escenario(
     };
     let mut ejecutor = EjecutorAgentes::nuevo(
         config,
-        m,
+        m.clone(),
         vec!["bun".into(), "test".into()],
         escenario == "canario",
         aislamiento,
@@ -234,6 +234,41 @@ fn correr_escenario(
         )
         .unwrap();
     let eventos = simulado.eventos.lock().unwrap().clone();
+    if matches!(escenario, "canario" | "tmpdir") {
+        use fiber_rs::objetivos::{EstadoTarea, NuevoObjetivo};
+        use fiber_rs::objetivos_store::{ObjetivosStore, StorePorOperacion};
+        // Despachar otra fase completa por el trabajador para recorrer aplicar_resultado.
+        let mut original = m.clone();
+        original.project.repo = repo.to_string_lossy().into_owned();
+        let entrada: NuevoObjetivo = serde_json::from_value(serde_json::json!({
+            "solicitud_id": uuid::Uuid::new_v4().to_string(), "titulo":"Mini Tickets",
+            "politica":{"modo":"autonomo_controlado", "concurrencia_maxima_fases":2,
+                "intentos_por_agente":3,"intentos_totales":6,"sustituciones":0,"estancamiento":2},
+            "tareas":[{"id":"fase","criterio":"Construir app","variantes":[{
+                "agente":"codex","manifiesto":original
+            }]}]
+        })).unwrap();
+        let mut obj = entrada.construir();
+        obj.pausado = false;
+        obj.tareas[0].estado = EstadoTarea::Pendiente;
+        obj.tareas[0].intento_aprobado = true;
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        store.crear(&obj).unwrap();
+        assert!(fiber_rs::autonomia::paso_objetivo(&mut store, &ejecutor, &data,
+            &fiber_rs::misiones_activas::MisionesActivas::nueva(2), &obj.id).unwrap());
+        let verificada = store.obtener(&obj.id).unwrap();
+        let tarea = &verificada.tareas[0];
+        assert_eq!(tarea.estado, EstadoTarea::Verificada, "{}", tarea.motivo);
+        assert_eq!(tarea.intentos, 1, "Un PASS no debe consumir reintentos");
+        assert!(tarea.commit_fase.is_some());
+        let ev = fiber_rs::objetivo_resultado::leer_resultado(&data, tarea.mision.as_deref().unwrap(), &original)
+            .unwrap().unwrap();
+        assert_eq!(ev.extra["archivos_instalacion"], serde_json::json!(["bun.lock"]));
+        assert!(fiber_rs::fases_integracion::es_integracion_de_fase(&store, &obj.id, "fase"));
+        let integrada = fiber_rs::fases_integracion::integrar_fase(&mut store, &data, &obj.id, "fase").unwrap();
+        assert!(integrada.tareas[0].integrada_en.is_some());
+        assert_eq!(fs::read_to_string(repo.join("bun.lock")).unwrap(), "lock generado por el ejecutor simulado");
+    }
     if autorizado && fallo == 0 && !cambia_gitignore && matches!(escenario, "normal" | "manifiesto" | "canario" | "tmpdir") {
         assert_eq!(evidencia.status, "VERIFIED", "{:?}", evidencia.error);
         let exclusiones = fs::read_to_string(&exclude).unwrap();

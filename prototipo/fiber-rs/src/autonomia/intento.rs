@@ -186,7 +186,7 @@ pub(super) fn completar_evidencia(
 
 /// Indica si la evidencia cumple todo lo exigido para marcar la tarea como verificada.
 pub(super) fn es_exito(evidencia: &EvidenciaCorrida, manifiesto: &ManifiestoMision) -> bool {
-    let mut alcance = manifiesto.authorized_files.clone();
+    let mut alcance = evidencia.alcance_con_instalacion(&manifiesto.authorized_files);
     if let Some(ampliadas) = evidencia.extra.get("alcance_pruebas_ampliado").and_then(Value::as_array) {
         for ruta in ampliadas.iter().filter_map(Value::as_str) {
             if crate::alcance_pruebas::es_archivo_prueba(ruta) && !alcance.iter().any(|a| a == ruta) {
@@ -293,8 +293,9 @@ pub(super) fn aplicar_resultado(
     };
     let firma = format!("{}:{}", evidencia.status, sha256_hex(&err_msg));
     let motivo = format!("{}: {err_msg}", evidencia.status);
+    let alcance = evidencia.alcance_con_instalacion(&manifiesto.authorized_files);
     let archivos_tocados: Vec<String> = evidencia.changed_files.iter()
-        .filter(|ruta| crate::scope_audit::ruta_autorizada(ruta, &manifiesto.authorized_files))
+        .filter(|ruta| crate::scope_audit::ruta_autorizada(ruta, &alcance))
         .cloned()
         .collect();
     let tiene_parcial = !archivos_tocados.is_empty();

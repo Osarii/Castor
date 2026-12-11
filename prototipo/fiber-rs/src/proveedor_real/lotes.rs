@@ -325,6 +325,7 @@ fn diagnostico_diffs_grandes() {
             let m: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone()).unwrap();
             let ruta = dir.join("objetivos-resultados").join(format!("{id}.json"));
             let e: EvidenciaCorrida = serde_json::from_slice(&fs::read(ruta).unwrap()).unwrap();
+            let alcance = e.alcance_con_instalacion(&m.authorized_files);
             let previas = e.receipts.iter().filter(|r| r.role != "auditor").count() as u32;
             let disponibles = m.budget.as_ref().map_or(1, |b| b.max_provider_invocations.saturating_sub(previas));
             let auditor = m.agente_auditor();
@@ -333,11 +334,11 @@ fn diagnostico_diffs_grandes() {
             let repo = fase.as_ref().map_or(m.project.repo.as_str(), |f| &f.ruta);
             let repo = Path::new(repo);
             let identidad = serde_json::from_value::<SnapshotAuditoria>(e.extra["audit_snapshot"].clone())
-                .is_ok_and(|s| s.exigir(repo, &m.authorized_files).is_ok());
+                .is_ok_and(|s| s.exigir(repo, &alcance).is_ok());
             println!("{} ({id}) · {} · auditor {auditor}, {disponibles} invocaciones antes de auditar · snapshot comprobado: {identidad}", objetivo.titulo, e.status);
             for (origen, diffs) in [
                 ("evidencia", Ok(e.file_diffs)),
-                ("worktree actual", diff_fase_autorizado(repo, &m.project.base_commit, &m.authorized_files)),
+                ("worktree actual", diff_fase_autorizado(repo, &m.project.base_commit, &alcance)),
             ] {
                 match diffs {
                     Ok(diffs) => {

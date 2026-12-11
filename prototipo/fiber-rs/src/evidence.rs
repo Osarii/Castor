@@ -361,6 +361,21 @@ pub struct EvidenciaCorrida {
     pub extra: Value,
 }
 
+impl EvidenciaCorrida {
+    /// La instalación autorizada registra las rutas exactas que puede añadir al alcance.
+    pub fn alcance_con_instalacion(&self, autorizados: &[String]) -> Vec<String> {
+        let mut alcance = autorizados.to_vec();
+        if let Some(archivos) = self.extra.get("archivos_instalacion").and_then(Value::as_array) {
+            for ruta in archivos.iter().filter_map(Value::as_str) {
+                if !alcance.iter().any(|a| a == ruta) {
+                    alcance.push(ruta.to_owned());
+                }
+            }
+        }
+        alcance
+    }
+}
+
 pub fn ruta_evidencia(data_dir: &Path, run_id: &str) -> PathBuf {
     data_dir.join("evidence").join(format!("{run_id}.json"))
 }

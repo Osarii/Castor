@@ -70,7 +70,7 @@ pub fn guardar_resultado(dir: &Path, ev: &EvidenciaCorrida) -> Result<(), String
 /// 1. Coincidencia exacta de ID y manifiesto (proyecto y objetivo).
 /// 2. Estado terminal válido (VERIFIED, FAILED, BLOCKED, CANCELLED, INTERRUPTED).
 /// 3. Terminación confirmada de todos los recibos y procesos.
-/// 4. Si el estado es VERIFIED: auditoría PASS y alcance limpio dentro de `authorized_files`.
+/// 4. Si el estado es VERIFIED: auditoría PASS y alcance autorizado, incluida la instalación registrada.
 pub fn leer_resultado(
     dir: &Path,
     id: &str,
@@ -133,8 +133,9 @@ fn validar_resultado(ev: EvidenciaCorrida, manifiesto: &ManifiestoMision) -> Res
             return Err("RESULT_AUDIT_NOT_PASS: estado VERIFIED sin veredicto de auditoría PASS".into());
         }
         // Alcance de archivos modificados debe ser un subconjunto de los autorizados
+        let alcance = ev.alcance_con_instalacion(&manifiesto.authorized_files);
         for cambio in &ev.changed_files {
-            if !crate::scope_audit::ruta_autorizada(cambio, &manifiesto.authorized_files) {
+            if !crate::scope_audit::ruta_autorizada(cambio, &alcance) {
                 return Err(format!(
                     "RESULT_SCOPE_VIOLATION: archivo modificado '{cambio}' fuera de los autorizados"
                 ));

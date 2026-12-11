@@ -55,7 +55,8 @@ fn conservar(obj: &mut Objetivo, i: usize, ev: &EvidenciaCorrida, manifiesto: &M
     if cambio_base { t.motivo.push_str("; El HEAD o la rama cambiaron: revise la base antes de reanudar"); }
     let mut archivos_tocados = ev.changed_files.clone();
     if let Some(previo) = &t.checkpoint { archivos_tocados.extend(previo.archivos_tocados.clone()); }
-    archivos_tocados.retain(|r| crate::scope_audit::ruta_autorizada(r, &manifiesto.authorized_files));
+    let alcance = ev.alcance_con_instalacion(&manifiesto.authorized_files);
+    archivos_tocados.retain(|r| crate::scope_audit::ruta_autorizada(r, &alcance));
     archivos_tocados.sort();
     archivos_tocados.dedup();
     t.checkpoint = Some(CheckpointTarea {

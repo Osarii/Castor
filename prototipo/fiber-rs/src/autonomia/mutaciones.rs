@@ -123,7 +123,8 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                 return Err("El resultado guardado no corresponde al checkpoint, proyecto y objetivo".into());
             }
             let mut fallos = Vec::new();
-            if let Some(ruta) = resultado.changed_files.iter().find(|r| !crate::scope_audit::ruta_autorizada(r, &manifiesto.authorized_files)) {
+            let alcance = resultado.alcance_con_instalacion(&manifiesto.authorized_files);
+            if let Some(ruta) = resultado.changed_files.iter().find(|r| !crate::scope_audit::ruta_autorizada(r, &alcance)) {
                 fallos.push(format!("alcance: archivo '{ruta}' fuera del alcance autorizado"));
             }
             if let Some(nombre) = tarea.entrada.prueba_aceptacion.as_deref() {

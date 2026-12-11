@@ -61,8 +61,9 @@ fn evidencia(data: &Path, t: &Tarea) -> Result<(ManifiestoMision, crate::evidenc
     }
     if ev.file_diffs.is_empty() { return Err("La evidencia no contiene cambios para publicar".into()); }
     // `changed_files` omite lo que ya estaba sucio antes de la misión; los diffs sí lo incluyen.
+    let alcance = ev.alcance_con_instalacion(&m.authorized_files);
     if let Some(d) = ev.file_diffs.iter().find(|d| !crate::evidence::es_basura_del_sistema(&d.path)
-        && !crate::scope_audit::ruta_autorizada(&d.path, &m.authorized_files)) {
+        && !crate::scope_audit::ruta_autorizada(&d.path, &alcance)) {
         return Err(format!("La evidencia incluye '{}', fuera del alcance autorizado", d.path));
     }
     Ok((m, ev))

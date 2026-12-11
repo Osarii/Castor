@@ -59,7 +59,9 @@ pub async fn actividad_corrida(
                 let manifiesto: fiber_rs::mission::ManifiestoMision =
                     serde_json::from_value(variante.manifiesto.clone())
                         .map_err(|e| format!("Manifiesto de la variante actual inválido: {e}"))?;
-                let mut patrones = manifiesto.authorized_files;
+                let mut patrones = fiber_rs::objetivo_resultado::leer_resultado(&data, &mision, &manifiesto).ok().flatten()
+                    .map(|ev| ev.alcance_con_instalacion(&manifiesto.authorized_files))
+                    .unwrap_or_else(|| manifiesto.authorized_files.clone());
                 for asignacion in manifiesto.assignments {
                     patrones.extend(asignacion.write_scope);
                 }
