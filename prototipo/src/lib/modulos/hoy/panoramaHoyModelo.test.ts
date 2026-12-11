@@ -93,34 +93,45 @@ test('la barra reparte las fases y distingue el trabajo activo de las fases pend
   const activa = tarea('activa', [fase(1, 'en_curso')]);
   const pausada = tarea('pausada', [fase(1, 'en_curso')], 'dormida', { pausado: true });
   expect(segmentosAvanceHoy(avanceHoy([integradas, activa, pausada]))).toEqual({ porcentaje: 50, partes: [
-    { estado: 'integradas', activa: false, etiqueta: 'integradas', valor: 2, inicio: 0, fraccion: .5 },
-    { estado: 'enCurso', activa: true, etiqueta: 'en curso', valor: 1, inicio: .5, fraccion: .25 },
-    { estado: 'pendientes', activa: false, etiqueta: 'pendientes', valor: 1, inicio: .75, fraccion: .25 },
+    { estado: 'integradas', activa: false, animacion: 'completada', etiqueta: 'integradas', valor: 2, inicio: 0, fraccion: .5 },
+    { estado: 'enCurso', activa: true, animacion: 'en-curso', etiqueta: 'en curso', valor: 1, inicio: .5, fraccion: .25 },
+    { estado: 'pendientes', activa: false, animacion: 'ninguna', etiqueta: 'pendientes', valor: 1, inicio: .75, fraccion: .25 },
   ] });
   expect(segmentosAvanceHoy(avanceHoy([integradas])).porcentaje).toBe(100);
   expect(segmentosAvanceHoy(avanceHoy([]))).toEqual({ porcentaje: 0, partes: [] });
 });
 
-test('el brillo se pausa al ocultar o desenfocar la ventana y retira sus oyentes', () => {
+test('cada estado declara su animación y deja estáticas las fases en cola, fallidas y descartadas', () => {
+  const avance = avanceHoy([tarea('t', [fase(1, 'verificada', { integrada_en: 'abc' }),
+    fase(2, 'verificada'), fase(3, 'en_curso'), fase(4, 'pendiente'), fase(5, 'fallida'), fase(6, 'descartada')])]);
+  expect(segmentosAvanceHoy(avance).partes.map(({ estado, animacion }) => [estado, animacion])).toEqual([
+    ['integradas', 'completada'], ['verificadas', 'completada'], ['enCurso', 'en-curso'],
+    ['fallidas', 'ninguna'], ['pendientes', 'ninguna'], ['descartadas', 'ninguna'],
+  ]);
+});
+
+test('el brillo sigue sin foco, solo se pausa al ocultar el documento y retira su oyente', () => {
   const ventana = new EventTarget();
-  let enfocada = true;
-  let oculta = true;
+  let enfocada = false;
+  let oculta = false;
   const doc = Object.assign(new EventTarget(), {
-    defaultView: ventana, hasFocus: () => enfocada, documentElement: { hasAttribute: () => false },
+    defaultView: ventana, hasFocus: () => enfocada, documentElement: { hasAttribute: () => true },
   });
   Object.defineProperty(doc, 'hidden', { get: () => oculta });
   const acciones: string[] = [];
   const retirar = vigilarBrilloHoy({ pause: () => acciones.push('pausa'), play: () => acciones.push('reproduce') }, doc as unknown as Document);
-  oculta = false;
-  doc.dispatchEvent(new Event('visibilitychange'));
-  enfocada = false;
   ventana.dispatchEvent(new Event('blur'));
+  doc.dispatchEvent(new Event('visibilitychange'));
+  oculta = true;
+  doc.dispatchEvent(new Event('visibilitychange'));
   enfocada = true;
   ventana.dispatchEvent(new Event('focus'));
+  oculta = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
   retirar();
   doc.dispatchEvent(new Event('visibilitychange'));
   ventana.dispatchEvent(new Event('blur'));
-  expect(acciones).toEqual(['pausa', 'reproduce', 'pausa', 'reproduce']);
+  expect(acciones).toEqual(['reproduce', 'reproduce', 'pausa', 'reproduce']);
 });
 
 test('las fechas de las tres fases salen de instantáneas de Fiber, incluso con todos los objetivos todavía abiertos', () => {

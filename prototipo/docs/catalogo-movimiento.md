@@ -103,10 +103,16 @@ En el armazón 01c, el área activa, las pestañas internas, Ajustes y el detall
 
 ## Hoy, Lienzo y paleta de comandos
 
+### Barra de avance de Hoy
+
+En Trabajo en curso y Proyectos recientes, cada segmento declara `completada`, `en-curso` o `ninguna`. Integradas y verificadas pulsan su luminosidad en **4 s**, con una capa de `--txt` al 65 % y opacidad de .12 a .85. En curso desplaza rayas diagonales 16 px en **1,8 s**, con opacidad de .55 a 1 y mezclas de `--txt` y `--panel` sobre `--traza-en-curso`. Pendientes, fallidas y descartadas permanecen estáticas.
+
+Cada segmento móvil usa un solo `bucleLineal` del motor sobre `transform` y/o `opacity`. La proporción se actualiza de inmediato, sin animación de entrada o relleno, para que los estados estáticos no se muevan y no se acumulen animaciones por segmento. Los bucles siguen sin foco, incluso con `data-ventana-inactiva`, y solo se pausan cuando `document.hidden` es verdadero; se cancelan al desmontar. Reducir movimiento, tanto en Quimera como en el sistema, cancela los bucles y conserva los colores de los estados.
+
 | Superficie | Qué explica | Movimiento |
 | --- | --- | --- |
 | Acceso de escritorio | El título orienta y la acción de GitHub queda lista para continuar. El diagrama ilustra cómo convergen los agentes en Quimera. | `momento` solapa la cabecera, las instrucciones y el botón. Los pulsos decorativos recorren un circuito a la vez hacia el centro, con traslación y opacidad en 1,15 s y pausas de 550 ms. El ciclo se pausa con la ventana oculta y se cancela al salir. Con movimiento reducido, el formulario funde en 120 ms y quedan tres circuitos iluminados fijos. |
-| Hoy | La fecha y los agentes observados se leen en la cabecera. Te necesita conserva su conteo, En curso muestra salvia para el avance y Terminadas hoy registra las verificaciones del día. | Los tres grupos comparten el FLIP vertical del acordeón. Los segmentos se rellenan cuando cambia el estado de una fase. |
+| Hoy | La fecha y los agentes observados se leen en la cabecera. Te necesita conserva su conteo, En curso muestra salvia para el avance y Terminadas hoy registra las verificaciones del día. | Los tres grupos comparten el FLIP vertical del acordeón. La barra de avance usa los bucles por estado descritos arriba y actualiza las proporciones de inmediato. |
 | Hoy al día | Los proyectos recientes y el último cierre se pueden abrir desde el resumen. | Las tarjetas aparecen juntas con el fundido de sección que ya usa Hoy. Nuevo proyecto reutiliza `relleno` y abre el diálogo existente. |
 | Casilla de Hoy | La fase quedó autorizada por el motor después de la confirmación. | Escala 1 → .8 → 1.12 → 1 y visto desde −20° en 480 ms. La fila se funde en el mismo intervalo y se retira del grupo al terminar. |
 | Selección de la barra lateral | La pastilla sigue el destino seleccionado. | FLIP de 520 ms con un estiramiento vertical a 1.08 y `cubic-bezier(.22,1,.36,1)`. La selección por teclado y con movimiento reducido se actualiza de inmediato. |
