@@ -137,6 +137,8 @@ impl ProveedorMisionReal {
             return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
         }
         if let Some(snapshot) = snapshot_instalado {
+            // Fiber creó este TMPDIR después del snapshot; no es contenido del agente.
+            fs::remove_dir_all(&tmp).map_err(|e| format!("TEST_TMPDIR_REMOVE: {e}"))?;
             snapshot.exigir(ruta_candidato, &self.alcance_actual())?;
         }
         let salida = resultado?;

@@ -27,7 +27,14 @@ impl Aislamiento for Simulado {
             stdout: String::new(),
             stderr: String::new(),
         };
-        if sol.programa == "/bin/sh" && sol.args.iter().any(|a| a.contains("bun install")) {
+        if sol.programa == "/bin/sh" && sol.args.get(2).is_some_and(|a| a == "canary") {
+            assert!(!sol.permitir_red);
+            let tmp = Path::new(&sol.args[4]);
+            assert_eq!(tmp.canonicalize().unwrap(), tmp);
+            fs::write(tmp.join("canary"), "").unwrap();
+            eventos.push("canario".into());
+            salida.stdout = "READ_OK\nTMP_OK\nOUTSIDE_DENIED\nNET_TRIED\nORCHESTOR_CANARY_V1\n".into();
+        } else if sol.programa == "/bin/sh" && sol.args.iter().any(|a| a.contains("bun install")) {
             assert!(sol.permitir_red);
             assert!(sol.args[1].contains("--ignore-scripts"));
             assert!(!sol.args[1].contains("--frozen-lockfile"));
@@ -38,6 +45,8 @@ impl Aislamiento for Simulado {
                 salida.stderr = "No hay conexión al registro de paquetes".into();
             } else {
                 fs::create_dir_all(sol.cwd.join("node_modules/react")).unwrap();
+                fs::create_dir_all(sol.cwd.join(".quimera-deps/bun")).unwrap();
+                fs::write(sol.cwd.join(".quimera-deps/bun/cache"), "cache").unwrap();
                 if self.escenario != "sin_regenerar" {
                     fs::write(
                         sol.cwd.join("bun.lock"),
@@ -58,6 +67,20 @@ impl Aislamiento for Simulado {
             assert!(!sol.permitir_red);
             assert_eq!(sol.cwd.join("node_modules/react").is_dir(), self.autorizado);
             eventos.push("pruebas".into());
+            if matches!(self.escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+                let tmp = Path::new(&sol.env.iter().find(|(k, _)| k == "TMPDIR").unwrap().1);
+                assert_eq!(tmp, sol.cwd.join(".fiber-tmp"));
+                assert_eq!(tmp.canonicalize().unwrap(), tmp);
+                if self.escenario.starts_with("tmpdir") {
+                    // Variante sin listener para entornos que prohíben abrir sockets locales.
+                    fs::write(tmp.join("canary"), "").unwrap();
+                }
+                assert!(tmp.join("canary").is_file());
+                fs::write(tmp.join("resultado-temporal"), "temporal de pruebas").unwrap();
+                if self.escenario == "tmpdir_ajeno" {
+                    fs::write(sol.cwd.join("ajeno.txt"), "fuera del TMPDIR").unwrap();
+                }
+            }
             if self.escenario == "lock_editado" {
                 fs::write(sol.cwd.join("bun.lock"), "edición posterior a instalar").unwrap();
             }
@@ -77,6 +100,11 @@ impl Aislamiento for Simulado {
                     r#"{"name":"mini","dependencies":{"react":"19.0.0"}}"#,
                 )
                 .unwrap();
+                if matches!(self.escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+                    fs::create_dir_all(sol.cwd.join("src")).unwrap();
+                    fs::write(sol.cwd.join("src/App.tsx"), "export const App = () => <h1>Mini Tickets</h1>;\n").unwrap();
+                    fs::write(sol.cwd.join("app.test.ts"), "import { test, expect } from 'bun:test';\ntest('app', () => expect(1).toBe(1));\n").unwrap();
+                }
                 if self.cambia_gitignore {
                     fs::write(sol.cwd.join(".gitignore"), "secreto.txt\n").unwrap();
                 }
@@ -93,7 +121,10 @@ impl Aislamiento for Simulado {
                         "lock generado por el ejecutor simulado"
                     );
                 }
-                salida.stdout = serde_json::json!({"result":r#"{"verdict":"PASS","reviewed_files":["package.json","bun.lock"],"findings":[]}"#}).to_string();
+                let revisados = if matches!(self.escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+                    vec!["package.json", "src/App.tsx", "app.test.ts", "bun.lock"]
+                } else { vec!["package.json", "bun.lock"] };
+                salida.stdout = serde_json::json!({"result": serde_json::json!({"verdict":"PASS", "reviewed_files":revisados, "findings":[]}).to_string()}).to_string();
             }
         }
         Ok(salida)
@@ -147,7 +178,9 @@ fn correr_escenario(
         },
     )
     .unwrap();
-    let alcance = if autorizado && !(lock_ilegible && escenario == "normal") { vec!["package.json"] } else { vec!["package.json", "bun.lock"] };
+    let alcance = if matches!(escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+        vec!["package.json", "src/App.tsx", "app.test.ts"]
+    } else if autorizado && !(lock_ilegible && escenario == "normal") { vec!["package.json"] } else { vec!["package.json", "bun.lock"] };
     let m: ManifiestoMision = serde_json::from_value(serde_json::json!({
         "schema":"orchestor.mission/v1", "project":{"id":"mini","repo":ruta_fase,"base_commit":base,"test_command":"bun test"},
         "objective":"Construir app", "assignments":[{"id":"uno","agent":"codex","write_scope":alcance}],
@@ -186,7 +219,7 @@ fn correr_escenario(
         config,
         m,
         vec!["bun".into(), "test".into()],
-        false,
+        escenario == "canario",
         aislamiento,
     );
     if usar {
@@ -201,7 +234,7 @@ fn correr_escenario(
         )
         .unwrap();
     let eventos = simulado.eventos.lock().unwrap().clone();
-    if autorizado && fallo == 0 && !cambia_gitignore && matches!(escenario, "normal" | "manifiesto") {
+    if autorizado && fallo == 0 && !cambia_gitignore && matches!(escenario, "normal" | "manifiesto" | "canario" | "tmpdir") {
         assert_eq!(evidencia.status, "VERIFIED", "{:?}", evidencia.error);
         let exclusiones = fs::read_to_string(&exclude).unwrap();
         assert!(exclusiones.starts_with(std::str::from_utf8(&exclude_antes).unwrap()));
@@ -221,6 +254,8 @@ fn correr_escenario(
         let commit = fase.confirmar("Fase simulada").unwrap();
         assert_eq!(git_seguro(&ruta_fase, &["rev-parse", "HEAD^{tree}"]).unwrap(), snapshot.arbol);
         assert_eq!(git_seguro(&ruta_fase, &["show", &format!("{commit}:bun.lock")]).unwrap(), "lock generado por el ejecutor simulado");
+        let confirmados = git_seguro(&ruta_fase, &["ls-tree", "-r", "--name-only", &commit]).unwrap();
+        assert!(!confirmados.lines().any(|ruta| ruta.starts_with(".fiber-tmp/") || ruta.starts_with(".quimera-deps/") || ruta.starts_with("node_modules/")));
     }
     if !cambia_gitignore {
         assert_eq!(fs::read_to_string(ruta_fase.join(".gitignore")).unwrap(), ignore_base);
@@ -231,6 +266,27 @@ fn correr_escenario(
     fase.eliminar_todo(&data);
     fs::remove_dir_all(tmp).unwrap();
     (evidencia, eventos)
+}
+
+#[test]
+fn fase_bun_autorizada_con_canarios_y_tmpdir_llega_a_verified_y_confirma_lock() {
+    let (ev, eventos) = correr_escenario(true, false, 0, false, "canario");
+    assert_eq!(ev.status, "VERIFIED", "{:?}", ev.error);
+    assert_eq!(eventos, ["implementar", "canario", "instalar", "canario", "instalar", "canario", "pruebas", "auditar"]);
+}
+
+#[test]
+fn limpiar_tmpdir_no_oculta_archivos_ajenos_creados_en_pruebas() {
+    let (ev, _) = correr_escenario(true, false, 0, false, "tmpdir_ajeno");
+    assert_eq!(ev.status, "BLOCKED");
+    assert!(ev.error.unwrap().contains("ajeno.txt"));
+}
+
+#[test]
+fn fase_bun_autorizada_con_temporales_simulados_confirma_solo_el_arbol_auditado() {
+    let (ev, eventos) = correr_escenario(true, false, 0, false, "tmpdir");
+    assert_eq!(ev.status, "VERIFIED", "{:?}", ev.error);
+    assert_eq!(eventos, ["implementar", "instalar", "instalar", "pruebas", "auditar"]);
 }
 
 #[test]
