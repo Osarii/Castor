@@ -303,6 +303,7 @@ pub fn ejecutar(plan: &Plan, worktree: &Path, aislamiento: &dyn Aislamiento, can
                 restante.min(plan.timeout_segundos * 1000)
             } else { plan.timeout_segundos * 1000 };
             let solicitud = SolicitudAislada {
+                limpiar_descendientes: false,
                 programa: if cfg!(windows) { "cmd" } else { "/bin/sh" }.into(),
                 args: if cfg!(windows) { vec!["/C".into(), cmd.clone()] } else { vec!["-c".into(), cmd.clone()] },
                 cwd: worktree.clone(), lectura_rx: vec![worktree.clone()], escritura_rw: vec![worktree.clone(), tmp.clone()],

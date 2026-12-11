@@ -164,6 +164,7 @@ fn construir_solicitud_claude_con_cache(cfg: &ConfigAgentes, prompt: &str, cache
         env
     };
     Ok(SolicitudAislada {
+        limpiar_descendientes: false,
         programa: cfg.claude_bin.clone(),
         args: vec![
             "--permission-mode".into(),
@@ -202,6 +203,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
     let auth_json = cfg.codex_home.join("auth.json");
     let escritura_rw = vec![cfg.worktree.clone(), cfg.codex_home.clone(), auth_json];
     Ok(SolicitudAislada {
+        limpiar_descendientes: false,
         programa: cfg.codex_bin.clone(),
         args: vec![
             "exec".into(),
@@ -256,6 +258,7 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
     ];
     let configuracion_permisos = serde_json::json!({"permissions": {"allow": AGY_COMANDOS_SEGUROS}});
     Ok(SolicitudAislada {
+        limpiar_descendientes: false,
         programa: cfg.agy_bin.clone(),
         args: vec![
             "-p".into(),
@@ -294,6 +297,7 @@ fn construir_solicitud_gemini(cfg: &ConfigAgentes, prompt: &str, rol: RolAgente)
     let escribe = rol == RolAgente::Implementacion;
     // Seatbelt es el único sandbox en macOS. Gemini usa un perfil efímero con una llave de Google.
     Ok(SolicitudAislada {
+        limpiar_descendientes: false,
         programa: programa.to_string_lossy().into_owned(),
         args: vec!["--skip-trust".into(), "--approval-mode".into(), if escribe { "auto_edit" } else { "plan" }.into(),
             "--output-format".into(), "json".into(), "-p".into(), prompt.into()],

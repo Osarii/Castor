@@ -93,6 +93,7 @@ pub(crate) fn solicitud(cwd: &Path, rol: RolAgente, prompt: &str) -> Result<Soli
     let perfil = leer()?.filter(|p| p.salida.is_some()).ok_or("Configura el agente personalizado sin interacción en Ajustes.")?;
     let (programa, args) = perfil.preparar(cwd, prompt)?;
     Ok(SolicitudAislada {
+        limpiar_descendientes: false,
         programa: programa.to_string_lossy().into_owned(), args, cwd: cwd.into(), lectura_rx: vec![cwd.into()],
         escritura_rw: (rol == RolAgente::Implementacion).then(|| cwd.into()).into_iter().collect(),
         denegadas: vec![], permitir_red: true, modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,

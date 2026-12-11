@@ -118,7 +118,7 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
             ("antigravity", vec!["-p".into(), "prompt".into()], vec!["--model", "model-x", "--effort", "high", "-p", "prompt"]),
             ("codex", vec!["exec".into(), "prompt".into()], vec!["exec", "-m", "model-x", "-c", "model_reasoning_effort=high", "prompt"]),
         ] {
-            let mut sol = SolicitudAislada { programa: agente.into(), args: std::mem::take(&mut args), cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None, silence_timeout_ms: None };
+            let mut sol = SolicitudAislada { limpiar_descendientes: false, programa: agente.into(), args: std::mem::take(&mut args), cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None, silence_timeout_ms: None };
             aplicar_modelo(&mut sol, agente, &cfg);
             assert_eq!(sol.args, expected.iter().map(|s| s.to_string()).collect::<Vec<_>>());
             assert_eq!(sol.args.last().map(String::as_str), Some("prompt"));
@@ -127,7 +127,7 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
 
     #[test]
     fn config_vacia_no_cambia_args() {
-        let mut sol = SolicitudAislada { programa: "claude".into(), args: vec!["-p".into(), "prompt".into()], cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None, silence_timeout_ms: None };
+        let mut sol = SolicitudAislada { limpiar_descendientes: false, programa: "claude".into(), args: vec!["-p".into(), "prompt".into()], cwd: PathBuf::new(), lectura_rx: vec![], escritura_rw: vec![], permitir_red: false, modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None, silence_timeout_ms: None };
         let args = sol.args.clone();
         aplicar_modelo(&mut sol, "claude", &ConfigModelo::default());
         assert_eq!(sol.args, args);

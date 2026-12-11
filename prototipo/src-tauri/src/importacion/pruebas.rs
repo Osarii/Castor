@@ -60,6 +60,7 @@ pub(super) fn comprobar(repo: &Path) -> PruebasBase {
     let tmp = tmp.canonicalize().unwrap_or(tmp);
     let ruta_tmp = tmp.to_string_lossy().into_owned();
     let solicitud = SolicitudAislada {
+        limpiar_descendientes: false,
         programa: programa.clone(),
         args: args.to_vec(),
         cwd: repo.to_owned(),

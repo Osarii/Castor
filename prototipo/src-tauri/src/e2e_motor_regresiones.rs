@@ -5,7 +5,7 @@ pub(super) fn procesos(repo: &Path, data: &Path) {
     assert_eq!(serde_json::to_value(d.0).unwrap(), "motor");
     assert_eq!(serde_json::to_value(d.1).unwrap(), "procesos_sobrantes_pruebas");
     for numero in [4, 5] {
-        let (fase, ev) = ejecutar(repo, data, numero, false).unwrap();
+        let (fase, ev) = ejecutar(repo, data, numero, false, Some(fiber_rs::permisos::ModoPermisos::Medio)).unwrap();
         let evidencia = serde_json::to_string(&ev).unwrap();
         fase.eliminar_todo(data);
         if numero == 4 {
@@ -24,7 +24,7 @@ pub(super) fn contrato(repo: &Path, data: &Path) {
     assert_eq!(serde_json::to_value(d.0).unwrap(), "motor");
     assert_eq!(serde_json::to_value(d.1).unwrap(), "contrato_arranque_ambiguo");
     for numero in [6, 7] {
-        let (fase, ev) = ejecutar(repo, data, numero, false).unwrap();
+        let (fase, ev) = ejecutar(repo, data, numero, false, None).unwrap();
         fase.eliminar_todo(data);
         if numero == 6 { assert_eq!(ev.status, "VERIFIED", "{ev:?}"); }
         else {

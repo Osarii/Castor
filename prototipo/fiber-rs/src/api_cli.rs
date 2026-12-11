@@ -196,6 +196,7 @@ mod tests {
     #[test]
     fn llave_solo_en_entorno_privado_y_salida_redactada() {
         let mut sol = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: "codex".into(), args: vec!["exec".into()], cwd: PathBuf::from("/tmp/demo"),
             lectura_rx: vec![], escritura_rw: vec![], denegadas: vec![], permitir_red: true,
             modo: crate::isolation::ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,

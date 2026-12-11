@@ -165,6 +165,7 @@ pub(crate) fn con_servidor<T>(
         caches = caches_vite(repo);
     }
     let solicitud = SolicitudAislada {
+        limpiar_descendientes: false,
         programa: "bun".into(), args,
         cwd: repo.into(), lectura_rx: vec![repo.into()], escritura_rw: caches,
         denegadas: vec![], permitir_red: false, modo: ModoAislamiento::VistaLocal(direccion.port()),

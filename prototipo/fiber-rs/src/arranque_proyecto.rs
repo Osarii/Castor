@@ -300,6 +300,7 @@ impl Entorno<'_> {
             ]);
         }
         SolicitudAislada {
+            limpiar_descendientes: false,
             programa: programa.to_string_lossy().into_owned(),
             args,
             cwd: proceso.cwd.clone(),
