@@ -45,6 +45,9 @@
       onclick={() => void ejecutar(boton.accion)}>{boton.texto}</button>
   {/each}
   {#if botones[0]?.deshabilitado}<span class="detalle">{limite}</span>{/if}
+  <span class="detalle">{botones.find(boton => boton.principal)?.accion === 'reanudar'
+    ? 'Se recomienda reanudar para conservar el trabajo y continuar desde el punto guardado.'
+    : 'Se recomienda reintentar para iniciar desde la base actual con una nueva autorización.'}</span>
   {#if error}<span class="detalle error" role="alert">{error}</span>{/if}
 </div>
 

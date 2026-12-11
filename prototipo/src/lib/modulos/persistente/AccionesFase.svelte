@@ -126,10 +126,15 @@
       {@render formularioBase(false)}
     {/if}
     {#if decision.integrarDependencia}
+      {#if decision.reintento.length}
+      <button type="button" class="control-vista" disabled={ocupado || objetivo.vencido}
+        onclick={() => alRevisarIntegracion(decision.integrarDependencia?.id)}>Integrar fase {decision.integrarDependencia.numero}</button>
+      {:else}
       <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado || objetivo.vencido}
         onclick={() => alRevisarIntegracion(decision.integrarDependencia?.id)}>
         <EtiquetaRodante>Integrar fase {decision.integrarDependencia.numero}</EtiquetaRodante>
       </button>
+      {/if}
     {/if}
     {#if detenida && !objetivo.cancelado}
       <button type="button" class="control-vista peligro" disabled={ocupado}

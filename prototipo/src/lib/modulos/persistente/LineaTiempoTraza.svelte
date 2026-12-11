@@ -16,10 +16,11 @@
   import type { SpanTraza } from './trazaModelo';
   import ReglaTraza from './ReglaTraza.svelte';
 
-  let { spans, activa, origenReloj, resultado, motivo, tokens, tokensParciales, visible, alVerRegistro }: {
+  let { spans, activa, origenReloj, resultado, motivo, tokens, tokensParciales, visible, alVerRegistro, ocultarResumen = false }: {
     spans: readonly SpanTraza[]; activa: boolean; origenReloj?: number; resultado?: ResultadoTraza;
     motivo?: string | null; tokens?: number; tokensParciales: boolean; visible: () => boolean;
     alVerRegistro?: (registros: string[]) => void;
+    ocultarResumen?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -324,6 +325,7 @@
 
 <section bind:this={raiz} class="traza" aria-label="Traza de la corrida">
   {#if etapas.length}
+    {#if !ocultarResumen}
     <header class="resumen" data-estado={activa ? 'running' : estado === 'Con error' ? 'error' : estado === 'Terminada' ? 'ok' : 'queued'}>
       <span class="estado-punto" aria-hidden="true"></span>
       <div>
@@ -337,6 +339,7 @@
       </div>
       <span class="estado" use:cambioEstado={{ valor: estado }}>{estado}</span>
     </header>
+    {/if}
 
     <div class="desplazamiento">
       <div class="cabecera">

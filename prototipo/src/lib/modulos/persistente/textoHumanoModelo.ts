@@ -77,6 +77,11 @@ export function motivoLegible(motivo: string | null | undefined): string {
     codigos.push(codigo);
   }
   for (const codigo of codigos.reverse()) {
+    if (codigo === 'REPAIR_NO_CHANGES') {
+      return detalle.startsWith('La reparación no cambió nada:')
+        ? detalle.split(/\r?\n/)[0].slice(0, 200)
+        : 'La reparación no cambió nada: el problema sigue.';
+    }
     if (codigo === 'CEREBRO_CUPOS_ESPERA') {
       const unix = detalle.match(/reinicio en Unix (\d+)/)?.[1];
       const fecha = unix ? new Date(Number(unix) * 1000) : undefined;
@@ -116,7 +121,7 @@ export function textoHumano(valor?: string | null) {
   }
   const veredicto = { PASS: 'El auditor aprobó los cambios.', BLOCK: 'El auditor encontró un problema que debes revisar antes de continuar.', FAIL: 'Los cambios requieren correcciones.', REPAIR: 'El auditor pidió corregir los cambios antes de continuar.', INCOMPLETE: 'La revisión quedó incompleta. Puedes reintentarla.' };
   if (Object.hasOwn(veredicto, tecnico)) return { mensaje: veredicto[tecnico as keyof typeof veredicto], tecnico };
-  if (/^(?:El agente|El auditor|La fase|La revisión|Inicia sesión|Revisa los permisos) /i.test(tecnico)
+  if (/^(?:El agente|El auditor|La fase|La revisión|La reparación|Inicia sesión|Revisa los permisos) /i.test(tecnico)
       && tecnico.length <= 300 && !/[{}\n]/.test(tecnico) && !/\b[A-Z]+_[A-Z_]+\b/.test(tecnico))
     return { mensaje: tecnico, tecnico };
   const motivo = motivoLegible(tecnico);

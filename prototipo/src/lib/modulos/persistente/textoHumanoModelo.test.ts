@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 import { auditoriaLegible, detalleFalloFase, falloTrazaLegible, registrosFase, textoHumano, usoLegible } from './textoHumanoModelo';
 
+test('conserva el hallazgo resumido de la reparación sin mostrar códigos internos', () => {
+  const resumen = 'La reparación no cambió nada: el problema sigue. bun.lock no permite instalar las dependencias del proyecto.';
+  expect(textoHumano(`BLOQUEO: BLOCKED: REPAIR_NO_CHANGES: ${resumen}`).mensaje).toBe(resumen);
+  expect(detalleFalloFase(`BLOCKED: REPAIR_NO_CHANGES: ${resumen}`)).toBe(resumen);
+  expect(textoHumano(resumen).mensaje).toBe(resumen);
+});
+
 test('traduce fallos conocidos sin mostrar códigos, comandos ni rutas', () => {
   const casos = [
     ['TEST_SANDBOX_CANARY_FAILED: exit=1 /tmp/traza', 'entorno de pruebas'],

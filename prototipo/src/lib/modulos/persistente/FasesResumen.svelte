@@ -372,6 +372,7 @@
                       ? vista?.evidence.extra?.failed_test_output || vista?.evidence.error || tarea.motivo
                       : vista?.evidence.extra?.failed_test_output || vista?.evidence.error}
                     abrirRegistro={ids => { registroTraza = { corrida: id, ids }; panel = 'Evidencia'; }}
+                    ocultarResumen={id === ultima && decision.detenidaPorFallo}
                     modo={panel} evidencia={vista?.evidence} />{/key}
                 {:else}
                   <EstadoVacio titulo={tarea.estado === 'en_curso' ? 'Esperando que el motor asigne una corrida…' : 'Todavía no hay actividad registrada'} icono="onda" />

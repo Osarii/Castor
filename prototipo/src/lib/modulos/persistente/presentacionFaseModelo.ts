@@ -26,7 +26,13 @@ export function corridaParaDiagnostico(fase: TareaObjetivo) {
   return fase.mision ?? fase.historial_misiones?.at(-1);
 }
 
-export function botonesReintento(objetivo: ObjetivoPersistente, fase: TareaObjetivo) {
+function faseDetenida(fase: TareaObjetivo, evidencia?: EvidenciaFase) {
+  return ['fallida', 'fallida_auditoria', 'bloqueada', 'parcial'].includes(fase.estado)
+    || (fase.estado === 'esperando_aprobacion' && (/^(?:FAILED:|BLOCKED:|BLOQUEO:|SILENCIO:|CEREBRO_CUPOS_ESPERA:|Corrida interrumpida|Misión cancelada)/.test(fase.motivo)
+      || ['FAILED', 'BLOCKED'].includes(evidencia?.status ?? '')));
+}
+
+export function botonesReintento(objetivo: ObjetivoPersistente, fase: TareaObjetivo, evidencia?: EvidenciaFase) {
   if (objetivo.cancelado || objetivo.vencido || fase.integrada_en || fase.motivo.startsWith('CEREBRO_PREGUNTA')) return [];
   const politica = objetivo.politica;
   const variante = fase.variante ?? 0;
@@ -39,13 +45,15 @@ export function botonesReintento(objetivo: ObjetivoPersistente, fase: TareaObjet
     || /No quedan intentos autorizados para esta fase|^Intentos del agente agotados/.test(fase.motivo));
   const interrumpida = espera && (/^(Corrida interrumpida|Misión cancelada por el operador|SILENCIO:|CEREBRO_CUPOS_ESPERA:)/.test(fase.motivo)
     || (fase.checkpoint && !fase.motivo.startsWith('BLOQUEO:')));
-  if (!['fallida', 'parcial', 'fallida_auditoria'].includes(fase.estado) && !autorizacionAgotada && !interrumpida) return [];
+  if (!faseDetenida(fase, evidencia) && !autorizacionAgotada && !interrumpida) return [];
+  if (fase.estado === 'bloqueada' && !fase.motivo && !autorizacionAgotada) return [];
 
   const limite = agotados && (fase.intento_concedido ?? 0) <= fase.intentos;
   const sinPresupuesto = fase.motivo.startsWith('Se agotó el presupuesto de invocaciones del proyecto.');
+  const nuevoIntento = limite || /REPAIR_NO_CHANGES|La reparación no cambió nada|PREPARACION_|TESTS_NOT_EXECUTABLE|sin cuota|conexi[oó]n|conectar|dependencias|InvalidLockfile|command not found/i.test(`${fase.motivo} ${evidencia?.error ?? ''}`);
   const botones: Array<{ accion: 'reanudar' | 'reintentar'; texto: string; principal: boolean; deshabilitado: boolean }> = [];
-  if (fase.checkpoint && !sinPresupuesto) botones.push({ accion: 'reanudar', texto: 'Reanudar fase', principal: true, deshabilitado: limite });
-  botones.push({ accion: 'reintentar', texto: 'Reintentar fase', principal: !botones.length, deshabilitado: false });
+  if (fase.checkpoint && !sinPresupuesto) botones.push({ accion: 'reanudar', texto: 'Reanudar fase', principal: !nuevoIntento, deshabilitado: limite });
+  botones.push({ accion: 'reintentar', texto: 'Reintentar fase', principal: nuevoIntento || !botones.length, deshabilitado: false });
   return botones;
 }
 
@@ -58,19 +66,21 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
   const errorPruebas = /\bTESTS_EXEC_FAILED\b/.test(fase.motivo);
   const diagnosticoPruebas = fase.diagnostico === 'pruebas' || errorPruebas || /\bTESTS_REQUIRED_FOR_PASS\b/.test(fase.motivo);
   const vigente = !objetivo.cancelado && !objetivo.vencido;
-  const reintento = gestionar ? botonesReintento(objetivo, fase) : [];
+  const detenidaPorFallo = faseDetenida(fase, evidencia);
+  const reintento = gestionar ? botonesReintento(objetivo, fase, evidencia) : [];
   const descartada = fase.estado === 'descartada';
   // Una fase descartada sin archivos cambiados no tiene cambios que ver.
   const sinCambios = descartada && !evidencia?.changed_files?.length;
   const accion: Exclude<typeof decision.principal, 'actividad'> | 'reauditar' | 'reanudar' | 'reintentar' | 'cambios' = incompleta && vigente ? 'reauditar'
-    : reintento.length ? reintento[0].accion
+    : reintento.length ? reintento.find(boton => boton.principal)!.accion
     : decision.confirmarBase && decision.principal === 'continuar' && !decision.deshabilitada ? 'confirmarBase'
     : decision.principal && decision.principal !== 'actividad' ? decision.principal
     : tieneCorrida && !sinCambios ? 'cambios' : null;
   const automatica = ejecucionAutomatica(objetivo);
   const esperaCuota = fase.estado === 'pendiente' ? fase.espera_cuota ?? null : null;
-  const esperaDecision = !automatica && !esperaCuota && (fase.estado === 'esperando_aprobacion' || decision.principal === 'continuar');
+  const esperaDecision = !detenidaPorFallo && !automatica && !esperaCuota && (fase.estado === 'esperando_aprobacion' || decision.principal === 'continuar');
   const estado = esperaCuota ? 'Esperando cuota'
+    : detenidaPorFallo && fase.estado === 'esperando_aprobacion' ? 'Detenida'
     : decision.basePendienteLegada ? 'Pendiente'
     : automatica && fase.estado === 'esperando_aprobacion' && fase.motivo.startsWith('BLOQUEO:') ? 'Bloqueada'
     : esperaDecision ? 'Esperando tu decisión'
@@ -121,8 +131,10 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
     resumen = decision.motivo;
   }
   const porQue = causaNoCompletada(fase, evidencia);
+  const reparacion = (evidencia?.error || fase.motivo).match(/La reparación no cambió nada: el problema sigue[^\n]*/)?.[0];
   return {
-    ...decision, accion, detenida, reintento, esperaDecision, estado, resumen, porQue,
+    ...decision, accion, detenida, detenidaPorFallo, reintento, esperaDecision, estado,
+    resumen: reparacion ?? resumen, porQue: reparacion ? undefined : porQue,
     titulo: extractoConsigna(fase.criterio ?? '').extracto || 'Sin consigna registrada',
   };
 }

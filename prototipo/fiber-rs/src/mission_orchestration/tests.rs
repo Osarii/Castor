@@ -466,7 +466,7 @@ fn implementador_sin_cambios_se_detecta_aunque_otro_si_modifique() {
     }
     let res = ejecutar_mision_s0(&manifiesto_s0(), &UnoSinCambios);
     assert_eq!(res.reason, "IMPLEMENTER_NO_CHANGES");
-    assert_eq!(res.error.as_deref(), Some("El implementador antigravity (agy-1) terminó sin modificar archivos"));
+    assert_eq!(res.error.as_deref(), Some("El implementador antigravity (agy-1) no agregó cambios en este intento"));
     assert_eq!(res.changed_files, vec!["src/a.js", "tests/a.test.js"]);
 }
 
@@ -481,15 +481,48 @@ fn reparacion_exige_cambios_al_agente_con_hallazgos() {
         }
         fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> { Ok(ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "ok".into() }) }
         fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, ciclo: u32) -> Result<RespuestaAuditor, String> {
-            Ok(if ciclo == 0 { RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Falta validar nulo".into(), severity: None }] } } else { RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] } })
+            Ok(if ciclo == 0 { RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![
+                HallazgoAuditor { file: "src/a.js".into(), message: "Primer hallazgo".into(), severity: None },
+                HallazgoAuditor { file: "src/a.js".into(), message: "Falta validar nulo".into(), severity: None },
+            ] } } else { RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] } })
         }
     }
     let doble = SinCambioEnReparacion(RefCell::new(vec![]));
     let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
     assert_eq!(res.status, "BLOCKED");
-    assert_eq!(res.reason, "IMPLEMENTER_NO_CHANGES");
+    assert_eq!(res.reason, "REPAIR_NO_CHANGES");
+    assert_eq!(res.error.as_deref(), Some("La reparación no cambió nada: el problema sigue. src/a.js: Falta validar nulo"));
+    assert!(!res.changed_files.is_empty());
+    assert!(!res.error.as_deref().unwrap().contains("Primer hallazgo"));
+    assert!(res.error.as_deref().unwrap().chars().count() <= 200);
     assert_eq!(res.cycles, 2);
     assert_eq!(*doble.0.borrow(), vec![("codex".into(), 0), ("antigravity".into(), 0), ("codex".into(), 1)]);
+}
+
+#[test]
+fn reparacion_sin_cambios_conserva_la_prueba_que_sigue_fallando() {
+    struct PruebaFallida;
+    impl ProveedorMision for PruebaFallida {
+        fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+            Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
+        }
+        fn implementar(&self, a: &AsignacionMision, _: &str, _: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+            Ok(SalidaImplementador { archivos_modificados: if ciclo == 0 { a.write_scope.clone() } else { vec![] }, exit_code: 0 })
+        }
+        fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+            Ok(ResultadoPruebasAisladas { ok: false, passed: 1, failed: 1,
+                output: "bun test\n(fail) rechaza tickets vacíos\n1 pass\n1 fail".into() })
+        }
+        fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
+            panic!("no se audita una prueba fallida")
+        }
+    }
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &PruebaFallida);
+    assert_eq!(res.reason, "REPAIR_NO_CHANGES");
+    assert_eq!(res.cycles, 2);
+    assert_eq!(res.error.as_deref(), Some("La reparación no cambió nada: el problema sigue. Falló la prueba: rechaza tickets vacíos."));
+    assert!(res.test_output.unwrap().contains("1 pass\n1 fail"));
+    assert!(!res.changed_files.is_empty());
 }
 
 #[test]

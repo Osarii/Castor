@@ -148,7 +148,7 @@ test('la tarjeta puede leer la causa en segundo plano cuando el estado solo expl
 test('permite reanudar una fase interrumpida o detenida por cuota y respeta el tope de intentos', () => {
   for (const motivo of ['Corrida interrumpida por reinicio de la app', 'CEREBRO_CUPOS_ESPERA: Codex sin cuota']) {
     const fase = { estado: 'esperando_aprobacion' as const, motivo, checkpoint: { run_id: 'intento' } };
-    expect(presentar(fase)).toMatchObject({ accion: 'reanudar', reintento: [
+    expect(presentar(fase)).toMatchObject({ accion: motivo.includes('sin cuota') ? 'reintentar' : 'reanudar', reintento: [
       { accion: 'reanudar', deshabilitado: false }, { accion: 'reintentar', deshabilitado: false },
     ] });
     expect(presentar({ ...fase, intentos: 3 }).reintento[0].deshabilitado).toBe(true);
@@ -163,14 +163,38 @@ test('los botones distinguen un intento nuevo de un punto de control disponible'
     const actual = { ...fase, estado, intentos: estado === 'bloqueada' || estado === 'esperando_aprobacion' ? 3 : 1 };
     expect(botonesReintento(objetivo, actual)).toEqual([reintentar]);
     expect(botonesReintento(objetivo, { ...actual, checkpoint })).toEqual([
-      { accion: 'reanudar', texto: 'Reanudar fase', principal: true, deshabilitado: actual.intentos === 3 },
-      { ...reintentar, principal: false },
+      { accion: 'reanudar', texto: 'Reanudar fase', principal: actual.intentos !== 3, deshabilitado: actual.intentos === 3 },
+      { ...reintentar, principal: actual.intentos === 3 },
     ]);
   }
   for (const estado of ['pendiente', 'en_curso', 'verificada', 'bloqueada', 'descartada'] as const) {
     expect(botonesReintento(objetivo, { ...fase, estado, checkpoint })).toEqual([]);
   }
   expect(botonesReintento({ ...objetivo, cancelado: true }, { ...fase, estado: 'fallida' })).toEqual([]);
+});
+
+test('una reparación estancada muestra un estado único y recomienda un intento nuevo', () => {
+  const resumen = 'La reparación no cambió nada: el problema sigue. bun.lock no permite instalar las dependencias del proyecto.';
+  const vista = presentar({ estado: 'esperando_aprobacion', historial_misiones: ['intento'],
+    motivo: `BLOQUEO: BLOCKED: REPAIR_NO_CHANGES: ${resumen}`, checkpoint: { run_id: 'intento' } });
+  expect(vista).toMatchObject({ estado: 'Detenida', esperaDecision: false, detenidaPorFallo: true,
+    accion: 'reintentar', resumen, porQue: undefined });
+  expect(vista.reintento.filter(b => b.principal)).toMatchObject([{ accion: 'reintentar', deshabilitado: false }]);
+  expect(vista.reintento.find(b => b.accion === 'reanudar')?.principal).toBe(false);
+});
+
+test('recomienda según la causa y mantiene una sola acción principal habilitada', () => {
+  for (const motivo of ['FAILED: PREPARACION_FALLIDA: faltan dependencias', 'FAILED: SUPERVISOR_PLAN_FAILED: No pudo conectar']) {
+    const vista = presentar({ estado: 'esperando_aprobacion', motivo, checkpoint: { run_id: 'intento' } });
+    expect(vista.estado).toBe('Detenida');
+    expect(vista.accion).toBe('reintentar');
+    expect(vista.reintento.filter(b => b.principal && !b.deshabilitado)).toHaveLength(1);
+  }
+  const vista = presentar({ estado: 'esperando_aprobacion', motivo: 'Corrida interrumpida por reinicio de la app', checkpoint: { run_id: 'intento' } });
+  expect(vista.accion).toBe('reanudar');
+  expect(vista.reintento.filter(b => b.principal && !b.deshabilitado)).toHaveLength(1);
+  expect(presentar({ estado: 'esperando_aprobacion', motivo: 'Se agotaron los intentos', historial_misiones: ['intento'] }, {},
+    { ...evidencia, status: 'BLOCKED', error: 'Faltan dependencias' }).estado).toBe('Detenida');
 });
 
 test('la espera de cuota muestra una fecha legible y permite volver a solicitar el intento', () => {

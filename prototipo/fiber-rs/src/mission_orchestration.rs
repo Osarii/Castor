@@ -12,6 +12,8 @@ use crate::mission::{
 };
 use crate::scope_audit::{auditar_alcance, coincide_alcance};
 
+mod reparacion;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanSupervisor {
     /// Instrucciones por ID de asignación (un agente puede tener varias).
@@ -482,6 +484,7 @@ fn ejecutar_ciclos(
     // 2. Ciclos de implementación + auditoría + reparaciones
     for ciclo in inicio..=max_repairs {
         let mut violacion_alcance: Option<String> = None;
+        let mut cambios_ciclo = false;
 
         for asig in &manifiesto.assignments {
             if !objetivos_ciclo.contains(&asig.id) {
@@ -562,23 +565,33 @@ fn ejecutar_ciclos(
 
             if salida.archivos_modificados.is_empty()
                 && !reparar_pruebas && (ciclo == 0 || hallazgos_reparacion.iter().any(|h| {
-                    dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str())
+                    h.file.trim().is_empty() || dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str())
                 }))
             {
+                let reparando = ciclo > 0 || reparar_pruebas;
+                let detalle = hallazgos_reparacion.iter().rev()
+                    .find(|h| h.file.trim().is_empty() || dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str()))
+                    .map(|h| if h.file.trim().is_empty() { h.message.clone() }
+                        else { format!("{}: {}", h.file, h.message) }).unwrap_or_default();
+                let mensaje = if reparando { reparacion::motivo(&detalle) }
+                    else if archivos_acumulados.is_empty() {
+                        format!("El implementador {} ({}) terminó sin modificar archivos", asig.agent, asig.id)
+                    } else { format!("El implementador {} ({}) no agregó cambios en este intento", asig.agent, asig.id) };
                 return ResultadoMisionS0 {
                     status: "BLOCKED".into(),
-                    reason: "IMPLEMENTER_NO_CHANGES".into(),
+                    reason: if reparando { "REPAIR_NO_CHANGES" } else { "IMPLEMENTER_NO_CHANGES" }.into(),
                     cycles: ciclo + 1,
                     provider_invocations: invocaciones,
                     changed_files: archivos_acumulados.into_iter().collect(),
                     audit_verdict: None,
-                    error: Some(format!("El implementador {} ({}) terminó sin modificar archivos", asig.agent, asig.id)),
+                    error: Some(mensaje),
                     test_output: None,
                     failed_test_output: None,
                     pruebas_autorizadas: vec![],
                 };
             }
 
+            cambios_ciclo |= !salida.archivos_modificados.is_empty();
             let scope = auditar_alcance(&salida.archivos_modificados, &asig.write_scope);
             if !scope.ok {
                 violacion_alcance = Some(format!(
@@ -690,6 +703,14 @@ fn ejecutar_ciclos(
 
         if !pruebas.ok && !no_ejecutables {
             let salida = salida_fallida(&pruebas.output);
+            if reparar_pruebas && !cambios_ciclo {
+                return ResultadoMisionS0 {
+                    status: "BLOCKED".into(), reason: "REPAIR_NO_CHANGES".into(),
+                    cycles: ciclo + 1, provider_invocations: invocaciones, changed_files: lista_archivos,
+                    audit_verdict: None, error: Some(reparacion::motivo(&salida)),
+                    test_output: Some(salida), failed_test_output: None, pruebas_autorizadas: vec![],
+                };
+            }
             if !pruebas.output.trim().is_empty()
                 && ciclo < max_repairs && presupuesto - invocaciones > manifiesto.assignments.len() as u32
             {

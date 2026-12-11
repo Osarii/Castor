@@ -21,7 +21,7 @@
     registrarFalloSondeo,
   } from './actividadModelo';
 
-  let { mision, activa, modo, evidencia, resultado, motivo, abrirRegistro, registrosSolicitados }: {
+  let { mision, activa, modo, evidencia, resultado, motivo, abrirRegistro, registrosSolicitados, ocultarResumen = false }: {
     mision: string;
     activa: boolean;
     modo: 'Actividad' | 'Cambios' | 'Evidencia';
@@ -30,6 +30,7 @@
     motivo?: string | null;
     abrirRegistro?: (registros: string[]) => void;
     registrosSolicitados?: readonly string[];
+    ocultarResumen?: boolean;
   } = $props();
 
   const limiteArchivos = 60;
@@ -213,7 +214,7 @@
 
 {#if modo === 'Actividad' && spans.length}
   <LineaTiempoTraza {spans} {activa} {origenReloj}
-    resultado={resultadoRegistrado} {motivo} visible={ventanaVisible} alVerRegistro={abrirRegistro}
+    resultado={resultadoRegistrado} {motivo} {ocultarResumen} visible={ventanaVisible} alVerRegistro={abrirRegistro}
     tokens={traza?.tokens} tokensParciales={traza?.tokensParciales ?? false} />
 {:else if modo === 'Actividad'}
   <EstadoVacio titulo={sondeoDetenido ? 'No se pudo leer la actividad' : !traza ? 'Leyendo actividad…' : 'Todavía no hay etapas registradas'} icono="onda" />
