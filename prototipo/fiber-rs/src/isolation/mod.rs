@@ -44,7 +44,7 @@ pub enum ModoAislamiento {
     NativoDelAgente,
     /// Aislamiento estricto por carpeta (Codex, Claude Code, pruebas).
     ContenedorEstricto,
-    /// Mismo sandbox estricto; al finalizar las pruebas se limpian sus procesos sobrantes.
+    /// Sandbox estricto de pruebas; la limpieza se indica en `SolicitudAislada::limpiar_descendientes`.
     Pruebas,
     /// Servidor de evidencia, con entrada solo por un puerto de loopback.
     VistaLocal(u16),
@@ -66,6 +66,8 @@ pub struct SolicitudAislada {
     pub denegadas: Vec<PathBuf>,
     pub permitir_red: bool,
     pub modo: ModoAislamiento,
+    /// Cierra procesos sobrantes de pruebas sin fallar, independientemente del perfil de permisos.
+    pub limpiar_descendientes: bool,
     pub permitir_llavero_agy: bool,
     pub env: Vec<(String, String)>,
     pub timeout_ms: Option<u64>,
@@ -78,6 +80,7 @@ impl std::fmt::Debug for SolicitudAislada {
             .field("programa", &self.programa)
             .field("cwd", &self.cwd)
             .field("modo", &self.modo)
+            .field("limpiar_descendientes", &self.limpiar_descendientes)
             .finish_non_exhaustive()
     }
 }

@@ -213,6 +213,7 @@ use super::*;
         let tmp = tmp.canonicalize().unwrap();
         let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(AislamientoMacOs), vec![], true, Arc::new(AtomicBool::new(false)));
         let mut solicitud = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: String::new(), args: vec![], cwd: dir.clone(),
             lectura_rx: vec![dir.clone()], escritura_rw: vec![dir.clone()],
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
@@ -243,6 +244,7 @@ use super::*;
         fs::create_dir(&tmp).unwrap();
         let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(PerfilLaxo), vec![], true, Arc::new(AtomicBool::new(false)));
         let solicitud = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.parent().unwrap().to_path_buf()], permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,
@@ -269,6 +271,7 @@ use super::*;
         fs::create_dir(&tmp).unwrap();
         let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(RedAbierta), vec![], true, Arc::new(AtomicBool::new(false)));
         let solicitud = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: String::new(), args: vec![], cwd: dir.clone(), lectura_rx: vec![dir.clone()],
             escritura_rw: vec![dir.clone()], permitir_red: false,
             modo: ModoAislamiento::ContenedorEstricto, denegadas: vec![], permitir_llavero_agy: false,

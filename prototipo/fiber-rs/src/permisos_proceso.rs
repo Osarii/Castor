@@ -141,6 +141,43 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
+    fn pruebas_con_permisos_cierran_descendientes_sin_relajar_el_perfil() {
+        let (cfg, _base) = config();
+        std::fs::create_dir_all(&cfg.worktree).unwrap();
+        for modo in [ModoPermisos::Completo, ModoPermisos::Medio, ModoPermisos::Estricto] {
+            let proteccion = proteccion(cfg.clone(), modo);
+            for (limpiar, codigo) in [(true, 0), (true, 7), (false, 0)] {
+                let mut sol = crate::agents::construir_solicitud_claude(&cfg, "p").unwrap();
+                sol.programa = "/bin/sh".into();
+                sol.args = vec!["-c".into(), format!("/bin/sleep 60 >/dev/null 2>&1 & echo $!; echo salida >&2; exit {codigo}")];
+                sol.modo = ModoAislamiento::Pruebas;
+                sol.limpiar_descendientes = limpiar;
+                sol.permitir_red = false;
+                let (mut preparada, _temporal) = proteccion.solicitud(&sol).unwrap();
+                assert_eq!(preparada.modo, ModoAislamiento::ProyectoPrivado);
+                assert_eq!(preparada.limpiar_descendientes, limpiar);
+                let perfil = crate::isolation::macos::construir_perfil_seatbelt(&preparada);
+                preparada.limpiar_descendientes = !limpiar;
+                assert_eq!(perfil, crate::isolation::macos::construir_perfil_seatbelt(&preparada));
+                assert!(!preparada.permitir_red);
+                assert!(!preparada.permitir_llavero_agy);
+                let resultado = proteccion.ejecutar(&sol);
+                if limpiar {
+                    let salida = resultado.unwrap();
+                    assert_eq!(salida.exit_code, codigo, "{salida:?}");
+                    assert!(salida.stderr.contains("salida"));
+                    assert!(salida.stderr.contains(crate::isolation::AVISO_PROCESOS_PRUEBAS));
+                    let pid = salida.stdout.trim().parse::<u32>().unwrap();
+                    assert!(!std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]).output().unwrap().status.success());
+                } else {
+                    assert!(resultado.unwrap_err().contains("TERMINATION_LEAK"));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn sin_sesion_por_archivo_falla_sin_degradar_en_todos_los_modos() {
         if !cfg!(target_os = "macos") { return; }
         let (cfg, _base) = config();

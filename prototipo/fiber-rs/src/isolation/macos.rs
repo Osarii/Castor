@@ -160,10 +160,10 @@ fn terminar_grupo(pgid: i32, child: &mut std::process::Child, timeout: bool) -> 
     Ok(())
 }
 
-fn cerrar_descendientes(pgid: i32, child: &mut std::process::Child, modo: super::ModoAislamiento) -> Result<bool, String> {
+fn cerrar_descendientes(pgid: i32, child: &mut std::process::Child, limpiar: bool) -> Result<bool, String> {
     if !grupo_vivo(pgid) { return Ok(false); }
     terminar_grupo(pgid, child, false)?;
-    if modo != super::ModoAislamiento::Pruebas {
+    if !limpiar {
         return Err("TERMINATION_LEAK: el hijo salió con descendientes activos".into());
     }
     Ok(true)
@@ -269,7 +269,7 @@ impl AislamientoMacOs {
             }
             match child.try_wait() {
                 Ok(Some(estado)) => {
-                    procesos_cerrados = cerrar_descendientes(pgid, &mut child, solicitud.modo)?;
+                    procesos_cerrados = cerrar_descendientes(pgid, &mut child, solicitud.limpiar_descendientes)?;
                     break estado;
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(15)),
@@ -295,6 +295,7 @@ mod tests {
 
     fn solicitud(programa: &str, args: &[&str]) -> SolicitudAislada {
         SolicitudAislada {
+            limpiar_descendientes: false,
             programa: programa.into(), args: args.iter().map(|s| (*s).into()).collect(),
             cwd: PathBuf::from("/tmp"), lectura_rx: vec![], escritura_rw: vec![],
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
@@ -310,7 +311,7 @@ mod tests {
             let pgid = child.id() as i32;
             let estado = child.wait().unwrap();
             assert!(grupo_vivo(pgid));
-            let limpieza = cerrar_descendientes(pgid, &mut child, modo);
+            let limpieza = cerrar_descendientes(pgid, &mut child, modo == ModoAislamiento::Pruebas);
             assert!(!grupo_vivo(pgid));
             assert_eq!(estado.code(), Some(codigo));
             if modo == ModoAislamiento::Pruebas { assert_eq!(limpieza.unwrap(), true); }
@@ -323,6 +324,7 @@ mod tests {
         let mut sol = solicitud("/usr/bin/true", &[]);
         let perfil = construir_perfil_seatbelt(&sol);
         sol.modo = ModoAislamiento::Pruebas;
+        sol.limpiar_descendientes = true;
         assert_eq!(perfil, construir_perfil_seatbelt(&sol));
     }
 
@@ -586,6 +588,7 @@ mod tests {
     #[test]
     fn perfil_seatbelt_niega_escritura_global_y_permite_worktree() {
         let sol = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: "/bin/echo".into(),
             args: vec!["hola".into()],
             cwd: PathBuf::from("/tmp"),
@@ -609,6 +612,7 @@ mod tests {
     #[test]
     fn perfil_agy_bloquea_security_en_ambos_casos() {
         let mut sol = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: "/bin/true".into(),
             args: vec![],
             cwd: PathBuf::from("/tmp"),
@@ -629,6 +633,7 @@ mod tests {
     #[test]
     fn ejecuta_comando_benigno_bajo_sandbox_exec() {
         let sol = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: "/bin/echo".into(),
             args: vec!["fiber-macos-ok".into()],
             cwd: PathBuf::from("/tmp"),
@@ -651,6 +656,7 @@ mod tests {
         use std::time::Instant;
 
         let sol = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: "/bin/sleep".into(),
             args: vec!["30".into()],
             cwd: PathBuf::from("/tmp"),
@@ -681,6 +687,7 @@ mod tests {
 
         if std::env::var_os("FIBER_TEST_STDIN_ABIERTO").is_some() {
             let sol = SolicitudAislada {
+                limpiar_descendientes: false,
                 programa: "/bin/cat".into(),
                 args: vec![],
                 cwd: PathBuf::from("/tmp"),

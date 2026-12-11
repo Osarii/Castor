@@ -51,6 +51,7 @@ mod tests {
         let fase = crate::fases_git::FaseWorktree::crear(&datos, &repo, &uuid::Uuid::new_v4().to_string(), &base).unwrap();
         for implementador in [true, false] {
             let sol = SolicitudAislada {
+                limpiar_descendientes: false,
                 programa: "/bin/sh".into(),
                 args: vec!["-c".into(), "test -f \"$GIT_CONFIG_GLOBAL\" && touch \"$TMPDIR/cache\" && git status --short --branch".into()],
                 cwd: fase.ruta().into(), lectura_rx: vec![],

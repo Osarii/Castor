@@ -200,6 +200,7 @@ pub fn cli(
         )
     };
     let sol = SolicitudAislada {
+        limpiar_descendientes: false,
         programa: programa.into(),
         args,
         cwd: repo.into(),

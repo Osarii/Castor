@@ -111,6 +111,7 @@ async fn ejecutar_pruebas(app: &tauri::AppHandle, datos: Value) -> Result<Value,
         let temporal = std::env::temp_dir().join(format!("quimera-app-tests-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&temporal).map_err(|e| format!("APPS_TMP: {e}"))?;
         let mut solicitud = fiber_rs::isolation::SolicitudAislada {
+            limpiar_descendientes: false,
             programa: argv[0].clone(), args: argv.iter().skip(1).cloned().collect(), cwd: repo_run.clone(),
             lectura_rx: vec![repo_run.clone()], escritura_rw: vec![repo_run.clone(), temporal.clone()], denegadas: vec![],
             permitir_red: false, modo: fiber_rs::isolation::ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false,
@@ -162,6 +163,7 @@ async fn preparar(app: &tauri::AppHandle, datos: Value) -> Result<Value, String>
         let resultado = (|| {
             for argv in &m.preparar {
                 let solicitud = fiber_rs::isolation::SolicitudAislada {
+                    limpiar_descendientes: false,
                     programa: argv[0].clone(), args: argv.iter().skip(1).cloned().collect(), cwd: repo_run.clone(),
                     lectura_rx: vec![repo_run.clone()], escritura_rw: vec![repo_run.clone(), cache.clone()], denegadas: vec![],
                     permitir_red: true, modo: fiber_rs::isolation::ModoAislamiento::ContenedorEstricto,
@@ -222,6 +224,7 @@ fn iniciar_prueba(app: tauri::AppHandle, datos: Value) -> Result<Value, String> 
         std::env::temp_dir().join(format!("quimera-app-prueba-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temporal).map_err(|e| format!("APPS_TMP: {e}"))?;
     let mut solicitud = fiber_rs::isolation::SolicitudAislada {
+        limpiar_descendientes: false,
         programa: argv[0].clone(),
         args: argv.into_iter().skip(1).collect(),
         cwd: repo.clone(),

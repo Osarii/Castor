@@ -333,6 +333,7 @@ mod tests {
 
     fn solicitud(base: &std::path::Path) -> SolicitudAislada {
         SolicitudAislada {
+            limpiar_descendientes: false,
             programa: "/bin/sh".into(), args: vec![], cwd: base.join("proyecto"),
             lectura_rx: vec![], escritura_rw: vec![base.join("proyecto"), base.join("sesion"), base.join("tmp")],
             permitir_red: true, modo: ModoAislamiento::ProyectoPrivado, denegadas: vec![], permitir_llavero_agy: false,

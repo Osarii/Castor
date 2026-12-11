@@ -288,6 +288,7 @@ mod tests {
         };
         let raiz = PathBuf::from("/candidato");
         let sol = SolicitudAislada {
+            limpiar_descendientes: false,
             programa: "false".into(),
             args: vec![],
             cwd: raiz.clone(),

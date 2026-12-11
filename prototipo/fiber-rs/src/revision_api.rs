@@ -16,6 +16,7 @@ pub fn disponible(agente: &str) -> bool { DISPONIBLE.get().is_some_and(|f| f(age
 
 pub(crate) fn solicitud(agente: &str, cwd: &Path, prompt: &str) -> SolicitudAislada {
     SolicitudAislada {
+        limpiar_descendientes: false,
         programa: agente.into(), args: vec!["-p".into(), prompt.into()], cwd: cwd.into(),
         lectura_rx: vec![], escritura_rw: vec![], denegadas: vec![], permitir_red: true,
         modo: ModoAislamiento::ContenedorEstricto, permitir_llavero_agy: false, env: vec![],

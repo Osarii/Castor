@@ -465,6 +465,7 @@ fn el_adaptador_automatico_reutiliza_la_cache_de_cargo_y_conserva_las_pruebas_si
     )
     .unwrap();
     let sol = SolicitudAislada {
+        limpiar_descendientes: false,
         programa: "cargo".into(),
         args: vec!["test".into()],
         cwd: repo.clone(),

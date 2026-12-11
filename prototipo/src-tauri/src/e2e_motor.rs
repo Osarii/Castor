@@ -76,7 +76,9 @@ impl Aislamiento for Agentes {
             assert!(!sol.args.iter().any(|a| a == "install"));
             assert!(sol.cwd.join("node_modules/react/index.js").is_file());
             if self.numero == 4 || self.numero == 5 {
-                assert_eq!(sol.modo, fiber_rs::isolation::ModoAislamiento::Pruebas);
+                assert_eq!(sol.modo, fiber_rs::isolation::ModoAislamiento::ProyectoPrivado);
+                assert!(sol.limpiar_descendientes);
+                assert!(!sol.permitir_llavero_agy);
                 return fiber_rs::isolation::aislamiento_nativo().ejecutar(sol);
             }
             let salida = std::process::Command::new(&sol.programa).args(&sol.args).current_dir(&sol.cwd)
@@ -105,7 +107,7 @@ fn manifiesto(repo: &Path, base: &str, numero: usize) -> ManifiestoMision {
     m
 }
 
-fn ejecutar(repo: &Path, data: &Path, numero: usize, pedir: bool) -> Result<(FaseWorktree, fiber_rs::evidence::EvidenciaCorrida), String> {
+fn ejecutar(repo: &Path, data: &Path, numero: usize, pedir: bool, permisos: Option<fiber_rs::permisos::ModoPermisos>) -> Result<(FaseWorktree, fiber_rs::evidence::EvidenciaCorrida), String> {
     let base = head_sha(repo)?;
     let run = uuid::Uuid::new_v4().to_string();
     let fase = FaseWorktree::crear(data, repo, &run, &base)?;
@@ -113,7 +115,8 @@ fn ejecutar(repo: &Path, data: &Path, numero: usize, pedir: bool) -> Result<(Fas
     let cfg = ConfigAgentes { claude_bin:"fake-claude".into(), codex_bin:"fake-codex".into(), agy_bin:"fake-agy".into(),
         home_dir:data.join("home"), codex_home:data.join("codex"), claude_config_dir:data.join("claude"), agy_home:data.join("agy"),
         worktree:fase.ruta().to_owned(), permitir_llavero_agy:false };
-    let m = manifiesto(fase.ruta(), &base, numero);
+    let mut m = manifiesto(fase.ruta(), &base, numero);
+    m.turno.permisos = permisos;
     let ev = EjecutorAgentes::nuevo(cfg, m, vec!["bun".into(), "test".into()], false, Arc::new(Agentes { numero, pedir }))
         .con_directorio_actividad(Some(data.to_owned())).ejecutar(&run, "mini-tickets", "Mini Tickets", &Arc::new(AtomicBool::new(false)))?;
     Ok((fase, ev))
@@ -174,12 +177,12 @@ fn e2e_motor() {
     });
     for numero in 1..=3 {
         informe.caso(&format!("fase {numero}: Fiber → snapshot → integración VERIFIED; coverage y escrituras de dependencias"), || {
-            let (mut fase, mut ev) = ejecutar(&repo, &data, numero, numero == 2).unwrap();
+            let (mut fase, mut ev) = ejecutar(&repo, &data, numero, numero == 2, None).unwrap();
             if numero == 2 {
                 assert_eq!(ev.error.as_deref(), Some("NECESITA_DEPENDENCIA: zod"));
                 fase.eliminar_todo(&data);
                 resolver_zod(&repo, &data, &opciones);
-                (fase, ev) = ejecutar(&repo, &data, numero, true).unwrap();
+                (fase, ev) = ejecutar(&repo, &data, numero, true, None).unwrap();
             }
             assert_eq!(ev.status, "VERIFIED", "{ev:?}");
             let snapshot: SnapshotAuditoria = serde_json::from_value(ev.extra["audit_snapshot"].clone()).unwrap();
@@ -199,7 +202,7 @@ fn e2e_motor() {
         assert!(git_seguro(&repo, &["status", "--porcelain"]).unwrap().is_empty());
     });
     informe.caso("objetivo persistente: despacho, pausa por zod, reintento único y compuerta de integración reales hasta VERIFIED", || objetivo::recorrer(&raiz, &texto));
-    informe.caso("pruebas con descendientes: salida 0 sigue con aviso, salida 1 falla", || regresiones::procesos(&repo, &data));
+    informe.caso("pruebas con permisos Medio y descendientes: salida 0 sigue con aviso, salida 1 falla", || regresiones::procesos(&repo, &data));
     informe.caso("contrato de arranque: comando raíz no bloquea; inventado da reparación precisa", || regresiones::contrato(&repo, &data));
     let _ = fs::remove_dir_all(raiz);
     assert!(informe.fallos.is_empty(), "{}", informe.fallos.join("\n"));

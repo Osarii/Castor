@@ -16,6 +16,7 @@ echo ORCHESTOR_CANARY_V1
 "#;
         let mut sol = pruebas.clone();
         sol.modo = ModoAislamiento::ContenedorEstricto;
+        sol.limpiar_descendientes = false;
         sol.programa = "/bin/sh".into();
         sol.args = vec!["-c".into(), script.into(), "canary".into(), candidato.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned(), fuera.to_string_lossy().into_owned(), puerto.to_string()];
         let resultado = {
@@ -115,6 +116,7 @@ impl ProveedorMisionReal {
         let argv = crate::trusted_runner::preparar_argv_pruebas(&argv_paquete, &cwd_paquete)?;
         let (programa, args) = argv.split_first().ok_or("TESTS_COMMAND_EMPTY")?;
         let mut sol = SolicitudAislada {
+            limpiar_descendientes: true,
             programa: programa.clone(),
             args: args.to_vec(),
             cwd: cwd_paquete,
