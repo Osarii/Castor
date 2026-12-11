@@ -10,8 +10,9 @@ pub(super) fn prompt_implementador(
     } else {
         ""
     };
+    let dependencias = if crate::dependencias_stack::instalacion_en_fase() { "" } else { crate::dependencias_stack::CONSIGNA };
     format!(
-        "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}{}\nNo toques otros archivos ni hagas commit. Si necesitas un navegador para probar, usa solo el de la variable de entorno QUIMERA_NAVEGADOR (executablePath en Playwright o Puppeteer, sin interfaz). Si existe QUIMERA_NAVEGADOR_ARGS, separa su valor por espacios y pasa cada argumento al lanzar el navegador (args en Playwright o Puppeteer). No uses channel 'chrome' ni descargues navegadores, y si QUIMERA_NAVEGADOR no existe no abras navegadores. Al finalizar, no hagas nada más.",
+        "Objetivo: {}\nAsignación: {} ({})\nAlcance exacto autorizado: {}\nInstrucciones: {}{}\nNo toques otros archivos ni hagas commit. Si necesitas un navegador para probar, usa solo el de la variable de entorno QUIMERA_NAVEGADOR (executablePath en Playwright o Puppeteer, sin interfaz). Si existe QUIMERA_NAVEGADOR_ARGS, separa su valor por espacios y pasa cada argumento al lanzar el navegador (args en Playwright o Puppeteer). No uses channel 'chrome' ni descargues navegadores, y si QUIMERA_NAVEGADOR no existe no abras navegadores. Al finalizar, no hagas nada más.\n{dependencias}",
         objetivo,
         asignacion.id,
         asignacion.agent,

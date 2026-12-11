@@ -1413,6 +1413,7 @@ dependencies = [
  "flate2",
  "hex",
  "hmac",
+ "instalador-rs",
  "libc",
  "rand 0.8.8",
  "rusqlite",
@@ -2397,6 +2398,7 @@ version = "0.1.0"
 dependencies = [
  "dependencias-rs",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { a, apertura, aparecer, cancelar, duraciones, progreso, segmentado } from '$lib/ui/movimiento';
+  import { desplegarAcordeon, segmentado } from '$lib/ui/movimiento';
   import Confirmacion, { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
   import { plegable } from '$lib/ui/transicion';
   const formularioId = $props.id();
@@ -12,8 +12,7 @@
   import { abrirDesdeFila } from './movimientoProyecto';
 
   import { onMount, tick, untrack } from 'svelte';
-  import { SvelteSet } from 'svelte/reactivity';
-  import { tareasVisibles, cargarTareas, tareasUI, abrirPestanaTarea } from '$lib/estado';
+  import { tareasVisibles, cargarTareas, abrirPestanaTarea } from '$lib/estado';
   import { type EstadoTarjeta, type PestanaTarea } from '$lib/estado/tareasModelo';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import type { Proyecto } from '$lib/tipos';
@@ -22,8 +21,9 @@
   import PortadaApp from '$lib/ui/PortadaApp.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
-  import ActividadFila from './ActividadFila.svelte';
-  import { contarTareas, estadosFase, faseViva, filtrarTareas, filtrosTablero, motivoLegible, mostrarCriterio, paginaTablero, type FiltroTablero } from './tableroModelo';
+  import FasesPortada from './FasesPortada.svelte';
+  import { abrirEvidenciaPortada } from './navegacionPortada';
+  import { contarTareas, faseViva, filtrarTareas, filtrosTablero, paginaTablero, type FiltroTablero } from './tableroModelo';
   import { causaNoCompletada } from '../persistente/clasificadorFalloModelo';
 
   let { proyecto, repo = '', nuevaTarea, avances }: {
@@ -50,15 +50,6 @@
   const paginaGuardada = untrack(() => paginasPorProyecto.get(proyecto.id));
   let filtro = $state<FiltroTablero | null>(paginaGuardada?.filtro ?? null);
   let expansionConPuntero = $state(false);
-  function rotarFila(nodo: HTMLElement, abierta: boolean) {
-    nodo.style.transform = `rotate(${abierta ? 90 : 0}deg)`;
-    return {
-      update(siguiente: boolean) {
-        a(nodo, { rotar: siguiente ? 90 : 0 }, { curva: 'resorte', dur: expansionConPuntero ? duraciones.control : 0 });
-      },
-      destroy() { cancelar(nodo); },
-    };
-  }
   let expandida = $state<string | null>(null);
   const filas = $derived(filtrarTareas(tareas, filtro && conteos[filtro] ? filtro : null));
   let pagina = $state(paginaGuardada?.pagina ?? 0);
@@ -78,8 +69,6 @@
   const estados: Record<EstadoTarjeta, string> = {
     necesita: 'Te necesita', trabajando: 'Trabajando', hecha: 'Terminada', error: 'Con problemas', dormida: 'En pausa',
   };
-  const criteriosAbiertos = new SvelteSet<string>();
-  const criteriosLargos = new SvelteSet<string>();
   const clave = $derived(`castor:tablero:${proyecto.id}`);
   const nota = $derived(notas[0]?.texto ?? '');
 
@@ -116,24 +105,12 @@
   }
   function agregarPaso() { if (nuevoPaso.trim()) { pasos = [...pasos, { id: crypto.randomUUID(), texto: nuevoPaso.trim(), hecho: false }]; nuevoPaso = ''; guardar(); } }
   function quitarPaso(id: string) { pasos = pasos.filter((p) => p.id !== id); guardar(); }
-  function abrir(id: string, pestana: PestanaTarea, evento: MouseEvent) {
-    abrirDesdeFila(nav, id, evento);
+  function abrir(id: string, pestana: PestanaTarea, _evento: MouseEvent | KeyboardEvent, fase?: string, evidencia = false) {
+    abrirDesdeFila(nav, id);
     abrirPestanaTarea(id);
     irTarea(proyecto.id, id, pestana);
-  }
-  function medirCriterio(nodo: HTMLElement, { id }: { id: string; texto: string }) {
-    let vigente = true;
-    function medir() {
-      if (!vigente || criteriosAbiertos.has(id)) return;
-      if (nodo.scrollHeight > nodo.clientHeight) criteriosLargos.add(id);
-      else criteriosLargos.delete(id);
-    }
-    const observador = new ResizeObserver(medir);
-    observador.observe(nodo);
-    return {
-      update() { void tick().then(medir); },
-      destroy() { vigente = false; observador.disconnect(); criteriosLargos.delete(id); criteriosAbiertos.delete(id); },
-    };
+    nav.fase = fase ?? null;
+    if (fase && evidencia) abrirEvidenciaPortada(nav, id, fase);
   }
   function ajustarNota(nodo: HTMLTextAreaElement, _nota: string) {
     let vigente = true, ancho = -1;
@@ -230,7 +207,6 @@
           {#each filasVisibles as t (t.id)}
             {@const fases = t.objetivo.tareas}
             {@const viva = faseViva(fases, t.estado)}
-            {@const mision = t.estado === 'trabajando' ? fases[viva]?.mision : null}
             {@const actual = viva >= 0 ? viva : t.estado === 'hecha' ? fases.length - 1 : fases.findIndex(fase => fase.estado !== 'verificada' && fase.estado !== 'descartada')}
             {@const indiceFase = actual >= 0 ? actual : fases.length - 1}
             {@const resumen = [fases.length ? `Fase ${indiceFase + 1} de ${fases.length}` : '', estados[t.estado], fases[indiceFase]?.agentes?.join(', ') || t.agente].filter(Boolean).join(' · ')}
@@ -238,7 +214,8 @@
             {@const puedeSeguir = t.objetivo.pausado && !t.objetivo.cancelado && !t.objetivo.vencido}
             {@const recuperables = fases.filter((fase) => (fase.estado === 'parcial' || fase.estado === 'fallida') && fase.checkpoint)}
             {@const panelId = `${formularioId}-fases-${t.id}`}
-            <li class="fila" data-estado={t.estado} data-origen-tarea={t.id} use:tecladoFila={t.id}>
+            <li class="fila" class:abierta={expandida === t.id} data-estado={t.estado} data-origen-tarea={t.id} use:tecladoFila={t.id}>
+              <span class="superficie-tarea" data-superficie-acordeon aria-hidden="true"></span>
               <div class="fila-cabecera">
                 <button class="t" aria-expanded={expandida === t.id} aria-controls={panelId}
                   onclick={(e) => { expansionConPuntero = e.detail > 0; expandida = expandida === t.id ? null : t.id; }}>
@@ -246,30 +223,22 @@
                   <span class="texto-tarea">
                     <strong title={t.titulo}>{t.titulo}</strong>
                     <span class="progreso">
-                      {#if fases.length > 1}
-                        <span class="barras" aria-hidden="true">
-                          {#each fases as fase, i (fase.id)}
-                            <span class="barra">
-                              <span class="relleno-progreso" class:viva={i === viva}
-                                use:progreso={{ id: JSON.stringify([t.id, fase.id]), valores: avances, valor: Number(fase.estado === 'verificada' || i === viva) }}></span>
-                            </span>
-                          {/each}
-                        </span>
-                      {/if}
                       <small title={resumen}>{resumen}</small>
                     </span>
                   </span>
                   <code class="identificador" title={t.id}>{t.id.slice(0, 8)}</code>
-                  <span class="chevron-fila" aria-hidden="true" use:rotarFila={expandida === t.id}><Icono nombre="sig" /></span>
+                  <span class="chevron-fila" aria-hidden="true" data-chevron><Icono nombre="sig" /></span>
                 </button>
                 {#if expandida !== t.id}
                   <button class="control-vista accion-fila" onclick={(evento) => abrir(t.id, accionPrincipal.pestana, evento)}>{accionPrincipal.etiqueta}</button>
                 {/if}
                 {#if confirmada?.id === t.id}{#key confirmada.marca}<Confirmacion marca={confirmada.marca} mensaje="Continuación confirmada" />{/key}{/if}
-                {#if puedeSeguir || recuperables.length}
                   <details class="acciones-tarea" use:plegable={{ popover: true }}>
                     <summary class="control-vista icono-vista" title="Acciones de la tarea" aria-label={`Acciones de ${t.titulo}`}><Icono nombre="ordenar" /></summary>
                     <div class="acciones-disponibles">
+                      {#each acciones.filter(a => a !== accionPrincipal) as accion (accion.pestana)}
+                        <button class="b" data-cierra-popover onclick={e => abrir(t.id, accion.pestana, e)}>{accion.etiqueta}</button>
+                      {/each}
                       {#if puedeSeguir}<button class="b" disabled={!!continuando} title="Inicia agentes y gasta cuota" onclick={() => void continuar(t.id)}><Icono nombre="play" />{continuando === t.id ? 'Reanudando…' : 'Reanudar proyecto'}</button>{/if}
                       {#each recuperables as fase (fase.id)}
                         <button class="b" aria-label={`${fase.estado === 'fallida' ? 'Reanudar fase' : 'Recuperar última entrega'} ${fase.criterio || fase.id}`} disabled={!!recuperando} onclick={() => void recuperar(t.id, fase.id, fase.estado === 'fallida')}>
@@ -278,56 +247,16 @@
                       {/each}
                     </div>
                   </details>
-                {/if}
               </div>
-              <div id={panelId} hidden={expandida !== t.id}>
-                {#if expandida === t.id}
-                  <div class="detalle" use:aparecer={{ ...apertura, dur: expansionConPuntero ? apertura.dur : 0 }}>
-                    {#if mision}<ActividadFila {mision} />{/if}
-                    {#if fases.length}
-                      <ol class="fases" role="list">
-                        {#each fases as fase, i (fase.id)}
-                          {@const [simbolo, etiqueta] = estadosFase[fase.estado]}
-                          {@const criterioId = `${panelId}-criterio-${i}`}
-                          {@const criterioAbierto = criteriosAbiertos.has(criterioId)}
-                          <li data-fase={fase.estado}>
-                            <span class="simbolo" aria-hidden="true">{simbolo}</span>
-                            <div>
-                              <strong>Fase {i + 1}</strong>
-                              <small>{etiqueta}{fase.agentes?.length ? ` · ${fase.agentes.join(', ')}` : ''}</small>
-                              {#if mostrarCriterio(t.titulo, fase.criterio)}
-                                <p id={criterioId} class="criterio" class:recortado={!criterioAbierto}
-                                  use:medirCriterio={{ id: criterioId, texto: fase.criterio }}>{fase.criterio}</p>
-                                {#if criterioAbierto || criteriosLargos.has(criterioId)}
-                                  <button class="control-vista texto-detalle" aria-expanded={criterioAbierto} aria-controls={criterioId}
-                                    onclick={() => criterioAbierto ? criteriosAbiertos.delete(criterioId) : criteriosAbiertos.add(criterioId)}>{criterioAbierto ? 'Ver menos' : 'Ver más'}</button>
-                                {/if}
-                              {/if}
-                              {#if fase.motivo?.trim()}
-                                <p class="motivo">{motivoLegible(fase.motivo)}</p>
-                                <details use:plegable>
-                                  <summary class="texto-detalle">Ver detalle</summary>
-                                  <pre>{fase.motivo}</pre>
-                                </details>
-                              {/if}
-                            </div>
-                          </li>
-                        {/each}
-                      </ol>
-                    {:else}
-                      <p>Esta tarea todavía no tiene fases.</p>
-                    {/if}
-                    <div class="enlaces-tarea">
-                      {#each acciones as accion (accion.pestana)}
-                        {#if accion === accionPrincipal}
-                          <button class="control-vista" onclick={(evento) => abrir(t.id, accion.pestana, evento)}>{accion.etiqueta}</button>
-                        {:else}
-                          <button class="control-vista" onclick={(evento) => abrir(t.id, accion.pestana, evento)}>{accion.etiqueta}</button>
-                        {/if}
-                      {/each}
-                    </div>
+              <div id={panelId} class="recorte-acordeon" inert={expandida !== t.id}
+                use:desplegarAcordeon={{ abierto: expandida === t.id, animar: () => expansionConPuntero, duracion: .24 }}>
+                <div class="caja-acordeon"><div class="detalle">
+                  <FasesPortada {fases} abierta={expandida === t.id} animar={expansionConPuntero}
+                    abrir={(fase, evento, evidencia) => abrir(t.id, 'fases', evento, fase, evidencia)} />
+                  <div class="enlaces-tarea">
+                    <button class="control-vista" onclick={evento => abrir(t.id, accionPrincipal.pestana, evento)}>{accionPrincipal.etiqueta}</button>
                   </div>
-                {/if}
+                </div></div>
               </div>
             </li>
           {/each}
@@ -364,7 +293,7 @@
 </section>
 
 <style>
-  .tablero { display:grid; gap:16px; align-content:start; min-width:0; padding:var(--espacio-vista); }
+  .tablero { font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif; display:grid; gap:16px; align-content:start; min-width:0; padding:var(--espacio-vista); }
   .sin-tareas { min-height:100%; grid-template-rows:minmax(10rem,1fr) auto; }
   .sin-tareas .vacio { align-self:center; }
   .filtros { display:flex; flex-wrap:wrap; gap:6px; }
@@ -376,8 +305,7 @@
   .tareas, .lateral { min-width:0; }
   pre { white-space:pre-wrap; overflow-wrap:anywhere; }
   .cnt { font:500 var(--f-etiqueta) var(--mono); color:var(--txt3); }
-  .filas, .fases { margin:0; padding:0; list-style:none; }
-  .fila + .fila { border-top:1px solid var(--linea); }
+  .filas { margin:0; padding:0; list-style:none; }
   [data-estado="necesita"] { --estado:var(--atn); }
   [data-estado="trabajando"] { --estado:var(--ok); }
   [data-estado="error"] { --estado:var(--rojo); }
@@ -397,31 +325,18 @@
   .texto-tarea strong { font-weight:600; }
   .progreso { display:flex; min-width:0; align-items:center; gap:6px; }
   .progreso small { color:var(--txt3); font-size:var(--f-sec); }
-  .barras { display:flex; flex-wrap:wrap; flex:none; gap:3px; max-width:45%; }
-  .barra { flex:none; width:18px; height:4px; border-radius:2px; overflow:hidden; background:color-mix(in srgb, var(--txt3) 62%, var(--panel)); }
-  .barra .relleno-progreso { background:var(--progreso-tinta); }
-  .barra .viva { background:var(--estado); }
   .acciones-tarea { flex:none; }
   .acciones-tarea[open] { display:flex; flex-basis:100%; padding-bottom:6px; }
   .acciones-tarea summary { list-style:none; cursor:default; }
   .acciones-tarea summary::-webkit-details-marker { display:none; }
   .acciones-disponibles, .enlaces-tarea { display:flex; flex-wrap:wrap; gap:4px; }
-  .detalle { margin:0 12px 10px 52px; padding-top:8px; border-top:1px solid var(--linea); }
-  .detalle p { margin:0; color:var(--txt3); }
-  .fases { display:grid; gap:7px; }
-  .fases li { display:grid; grid-template-columns:14px minmax(0, 1fr); gap:5px; font-size:var(--f-sec); overflow-wrap:anywhere; }
-  .fases small { display:block; color:var(--txt3); font-size:inherit; }
-  .simbolo { color:var(--estado, var(--txt3)); }
-  .fases li[data-fase] { --estado:var(--txt3); }
-  .fases li:is([data-fase="en_curso"], [data-fase="verificada"]) { --estado:var(--ok); }
-  .fases li:is([data-fase="esperando_aprobacion"], [data-fase="bloqueada"]) { --estado:var(--atn); }
-  .fases li[data-fase="fallida"] { --estado:var(--rojo); }
-  .enlaces-tarea { margin-top:8px; gap:6px; }
-  .detalle :is(.criterio, .motivo) { margin-top:3px; color:var(--txt); }
-  .criterio { white-space:pre-wrap; line-height:1.45; }
-  .criterio.recortado { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
-  .detalle .texto-detalle { min-height:0; padding:3px 0; color:var(--txt2); text-decoration:underline; cursor:default; }
-  .fases pre { margin:3px 0 0; font:var(--f-etiqueta)/1.45 var(--mono); user-select:text; }
+  .filas { background:var(--fondo); border:0; display:grid; gap:5px; }
+  .fila { position:relative; border:1px solid transparent; border-radius:11px; min-width:0; }
+  .superficie-tarea { position:absolute; inset:0; pointer-events:none; border-radius:11px; transform-origin:top; }
+  .fila-cabecera, .recorte-acordeon { position:relative; }
+  .fila.abierta > .superficie-tarea, .fila:has(> .recorte-acordeon:global([data-saliendo])) > .superficie-tarea { border:1px solid color-mix(in srgb,var(--linea) 65%,var(--fondo)); background:color-mix(in srgb,var(--fondo) 94%,var(--linea)); box-shadow:0 2px 8px color-mix(in srgb,var(--txt) 5%,transparent); }
+  .detalle { margin:0 12px 10px 42px; }
+  .enlaces-tarea { justify-content:flex-end; margin-top:8px; }
   .vacio { display:grid; justify-items:center; gap:8px; padding:22px 12px; text-align:center; color:var(--txt3); }
   .vacio p { margin:0; }
   .cuaderno { display:grid; gap:12px; padding:10px; }
@@ -430,7 +345,6 @@
   }
   @container proyecto (max-width:420px) {
     .progreso { flex-wrap:wrap; }
-    .barras { max-width:100%; }
   }
   @media (any-pointer:coarse) {
     .paso label, .filtros button { min-height:44px; }

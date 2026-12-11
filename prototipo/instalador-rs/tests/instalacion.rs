@@ -93,6 +93,54 @@ fn exito() -> SalidaComando {
 }
 
 #[test]
+fn plan_instala_manifiesto_y_lock_en_un_commit_y_rechaza_paquetes_antes_de_escribir() {
+    let repo = RepoTemporal::nuevo("plan-transaccion");
+    repo.escribir("README.md", "Mini Tickets");
+    repo.confirmar_todo("base");
+    let dep = instalador_rs::Dependencia { nombre: "react".into(), version: "^19.0.0".into(), desarrollo: false };
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado { accion: |c: &ComandoInstalacion| {
+        assert!(fs::read_to_string(c.repo.join("package.json")).unwrap().contains("react"));
+        fs::write(c.repo.join("bun.lock"), "resuelto por gestor").unwrap();
+        Ok(exito())
+    }});
+    let res = instalador_rs::instalar_proyecto(&repo.ruta, &[dep], &opciones).unwrap().unwrap();
+    assert!(res.commit.is_some());
+    let archivos = git(&repo.ruta, &["show", "--format=", "--name-only", "HEAD"]);
+    assert!(archivos.contains("package.json") && archivos.contains("bun.lock"));
+    let head = git(&repo.ruta, &["rev-parse", "HEAD"]);
+    let invalida = instalador_rs::Dependencia { nombre:"zod".into(), version:"git+https://invalido".into(), desarrollo:false };
+    assert!(instalador_rs::instalar_proyecto(&repo.ruta, &[invalida], &opciones).is_err());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn lock_ajeno_se_elimina_antes_de_resolver_y_lock_propio_se_conserva() {
+    let repo = RepoTemporal::nuevo("procedencia-lock");
+    repo.escribir("package.json", "{\"name\":\"procedencia\"}");
+    repo.escribir("bun.lock", "contenido ajeno");
+    repo.confirmar_todo("lock no confiable");
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado { accion: |c: &ComandoInstalacion| {
+        assert!(!c.repo.join("bun.lock").exists(), "No debe consumir un lock ajeno");
+        fs::write(c.repo.join("bun.lock"), "resuelto seguro").unwrap();
+        Ok(exito())
+    }});
+    instalar(&repo.ruta, &planificar(&repo.ruta).unwrap().unwrap(), &opciones).unwrap();
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado { accion: |c: &ComandoInstalacion| {
+        assert_eq!(fs::read_to_string(c.repo.join("bun.lock")).unwrap(), "resuelto seguro");
+        Ok(exito())
+    }});
+    instalar(&repo.ruta, &planificar(&repo.ruta).unwrap().unwrap(), &opciones).unwrap();
+    repo.escribir("bun.lock", "lock manipulado");
+    repo.confirmar_todo("edición fuera del instalador");
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado { accion: |c: &ComandoInstalacion| {
+        assert!(!c.repo.join("bun.lock").exists());
+        fs::write(c.repo.join("bun.lock"), "resuelto otra vez").unwrap();
+        Ok(exito())
+    }});
+    instalar(&repo.ruta, &planificar(&repo.ruta).unwrap().unwrap(), &opciones).unwrap();
+}
+
+#[test]
 fn app_bun_nueva_crea_commit_solo_con_bun_lock_y_no_toca_gitignore() {
     let repo = RepoTemporal::nuevo("bun-simulado");
     repo.escribir(

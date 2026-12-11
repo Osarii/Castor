@@ -109,12 +109,16 @@ export function avanceHoy(tareas: readonly TareaProyecto[]) {
   return avance;
 }
 
+export type AnimacionAvanceHoy = 'completada' | 'en-curso' | 'ninguna';
+
 export function segmentosAvanceHoy(avance: ReturnType<typeof avanceHoy>) {
   const total = Object.values(avance).reduce((suma, valor) => suma + valor, 0);
   let inicio = 0;
   const partes = Object.entries(avance).filter(([, valor]) => valor > 0).map(([estado, valor]) => {
     const fraccion = valor / total;
-    const parte = { estado, valor, inicio, fraccion, activa: estado === 'enCurso', etiqueta: estado === 'enCurso' ? 'en curso' : estado };
+    const animacion: AnimacionAvanceHoy = estado === 'enCurso' ? 'en-curso'
+      : estado === 'integradas' || estado === 'verificadas' ? 'completada' : 'ninguna';
+    const parte = { estado, valor, inicio, fraccion, animacion, activa: estado === 'enCurso', etiqueta: estado === 'enCurso' ? 'en curso' : estado };
     inicio += fraccion;
     return parte;
   });
@@ -122,22 +126,14 @@ export function segmentosAvanceHoy(avance: ReturnType<typeof avanceHoy>) {
 }
 
 export function vigilarBrilloHoy(ciclo: Pick<Animation, 'pause' | 'play'>, doc: Document) {
-  const ventana = doc.defaultView;
   const sincronizar = () => {
-    if (doc.hidden || !doc.hasFocus() || doc.documentElement.hasAttribute('data-ventana-inactiva')) ciclo.pause();
+    if (doc.hidden) ciclo.pause();
     else ciclo.play();
   };
   doc.addEventListener('visibilitychange', sincronizar);
-  ventana?.addEventListener('focus', sincronizar);
-  ventana?.addEventListener('blur', sincronizar);
-  const observador = typeof MutationObserver === 'function' ? new MutationObserver(sincronizar) : undefined;
-  observador?.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-ventana-inactiva'] });
   sincronizar();
   return () => {
     doc.removeEventListener('visibilitychange', sincronizar);
-    ventana?.removeEventListener('focus', sincronizar);
-    ventana?.removeEventListener('blur', sincronizar);
-    observador?.disconnect();
   };
 }
 

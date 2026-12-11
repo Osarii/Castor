@@ -80,6 +80,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dependencias-rs"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -110,6 +118,7 @@ dependencies = [
  "flate2",
  "hex",
  "hmac",
+ "instalador-rs",
  "libc",
  "rand",
  "rusqlite",
@@ -230,6 +239,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
 dependencies = [
  "digest",
+]
+
+[[package]]
+name = "instalador-rs"
+version = "0.1.0"
+dependencies = [
+ "dependencias-rs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

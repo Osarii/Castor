@@ -73,6 +73,19 @@ pub(crate) fn head_sha(repo: &Path) -> Result<String, String> {
     git_trim(repo, &["rev-parse", "--verify", "HEAD"])
 }
 
+pub(crate) fn registrar_instalacion(repo: &Path, commit: &str) -> Result<(), String> {
+    git_trim(repo, &["update-ref", "refs/quimera/dependencias", commit])?;
+    Ok(())
+}
+
+pub(crate) fn lockfile_propio(repo: &Path, ruta: &str) -> Result<bool, String> {
+    let Ok(propio) = git_trim(repo, &["rev-parse", "--verify", "refs/quimera/dependencias"]) else { return Ok(false); };
+    let ultimo = git_trim(repo, &["log", "-1", "--format=%H", "--", ruta])?;
+    if propio != ultimo { return Ok(false); }
+    let esperado = git_trim(repo, &["rev-parse", &format!("{propio}:{ruta}")])?;
+    Ok(git_trim(repo, &["hash-object", "--no-filters", "--", ruta])? == esperado)
+}
+
 pub(crate) fn rama_actual(repo: &Path) -> Result<Option<String>, String> {
     let salida = comando_git(repo)
         .args(["symbolic-ref", "--quiet", "HEAD"])
@@ -352,9 +365,11 @@ pub(crate) fn confirmar_lockfiles(
     lockfiles: &[String],
     mensaje: &str,
 ) -> Result<String, String> {
-    let mut add_args = vec!["add", "--"];
-    add_args.extend(lockfiles.iter().map(String::as_str));
-    git_crudo(repo, &add_args)?;
+    if !lockfiles.is_empty() {
+        let mut add_args = vec!["add", "--"];
+        add_args.extend(lockfiles.iter().map(String::as_str));
+        git_crudo(repo, &add_args)?;
+    }
 
     let tiene_nombre = git_trim(repo, &["config", "--get", "user.name"])
         .is_ok_and(|v| !v.is_empty());
@@ -368,7 +383,7 @@ pub(crate) fn confirmar_lockfiles(
     if !tiene_correo {
         cmd.args(["-c", "user.email=quimera@local"]);
     }
-    cmd.args(["commit", "--no-verify", "-m", mensaje, "--"]);
+    cmd.args(["commit", "--allow-empty", "--no-verify", "-m", mensaje, "--"]);
     cmd.args(lockfiles);
 
     let salida = cmd

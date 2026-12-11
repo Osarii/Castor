@@ -7,6 +7,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import PermisosTarea from '$lib/modulos/permisos/PermisosTarea.svelte';
   import FasesPrevistas from './FasesPrevistas.svelte';
+  import InstalacionStack from './InstalacionStack.svelte';
   import TarjetaSecretos from './TarjetaSecretos.svelte';
   import { type ResultadoAccion } from './accionesFaseModelo';
   import { presentarVentanas, presentarVencimiento } from './horarioPresentacion';
@@ -110,7 +111,7 @@
     </div>
   {/if}
 
-  {#if !herramienta}{@render fases()}{/if}
+  {#if !herramienta}<InstalacionStack {repo} {ocupado} />{@render fases()}{/if}
   {#if !herramientasEnMenu || herramienta}
   <div class="herramientas-tarea">
   {#if !herramienta || herramienta === 'claves'}

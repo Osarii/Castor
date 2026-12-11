@@ -46,6 +46,10 @@ mod prueba_ui;
 mod preparacion;
 mod dependencias;
 mod instalador;
+mod instalador_plan;
+mod instalador_faltante;
+#[cfg(test)]
+mod e2e_motor;
 mod terminal;
 mod inspector;
 mod integraciones;
@@ -337,6 +341,7 @@ pub fn run() {
             vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
+            instalador_plan::instalacion_stack_estado,
             vista_fases::planificar_decisiones,
             vista_fases::mejorar_prompt_fases,
             vista_fases::redactar_skill_proyecto,

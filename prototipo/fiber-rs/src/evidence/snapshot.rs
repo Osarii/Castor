@@ -23,7 +23,9 @@ impl SnapshotAuditoria {
         let commit = head_sha(repo)?;
         let rama = git_seguro(repo, &["branch", "--show-current"])?;
         let fuera = crate::safe_git::archivos_modificados(repo)?.into_iter().find(|ruta| {
-            !ignorados.contains(ruta) && !crate::contratos::es_reservado(ruta) && !crate::scope_audit::ruta_autorizada(ruta, alcance)
+            !ignorados.contains(ruta) && !super::es_basura_del_sistema(ruta)
+                && !(crate::dependencias_stack::es_dependencia(ruta) && !crate::dependencias_stack::instalacion_en_fase())
+                && !crate::scope_audit::ruta_autorizada(ruta, alcance)
         });
         if let Some(ruta) = fuera {
             return Err(format!("Hay cambios fuera del alcance auditado: {ruta}"));
@@ -105,14 +107,14 @@ mod tests {
         fs::create_dir(repo.join("coverage")).unwrap();
         fs::write(repo.join("coverage/x"), "caché de pruebas").unwrap();
         snapshot.exigir_tras_pruebas(&repo, &alcance, &rutas).unwrap();
-        assert!(snapshot.exigir(&repo, &alcance).is_err());
+        snapshot.exigir(&repo, &alcance).unwrap();
         git_seguro(&repo, &["add", "coverage/x"]).unwrap();
-        assert!(snapshot.exigir_tras_pruebas(&repo, &alcance, &rutas).is_err());
+        snapshot.exigir_tras_pruebas(&repo, &alcance, &rutas).unwrap();
         git_seguro(&repo, &["reset", "--", "coverage/x"]).unwrap();
         fs::write(repo.join("app.txt"), "alterado").unwrap();
         assert!(snapshot.exigir_tras_pruebas(&repo, &alcance, &rutas).is_err());
         fs::write(repo.join("app.txt"), "agente").unwrap();
-        assert!(SnapshotAuditoria::capturar(&repo, &base, &["app.txt".into()]).unwrap_err().contains("coverage/x"));
+        SnapshotAuditoria::capturar(&repo, &base, &["app.txt".into()]).unwrap();
         fs::remove_dir_all(repo).unwrap();
     }
 
@@ -124,7 +126,9 @@ mod tests {
         fs::write(repo.join("index.html"), "web").unwrap();
         fs::write(repo.join("bun.lock"), "lock manual").unwrap();
         let alcance = ["index.html".into()];
-        assert!(SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap_err().contains("bun.lock"));
+        if crate::dependencias_stack::instalacion_en_fase() {
+            assert!(SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap_err().contains("bun.lock"));
+        } else { SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap(); }
         fs::remove_file(repo.join("bun.lock")).unwrap();
         SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap();
         fs::write(repo.join("ajeno.txt"), "ajeno").unwrap();

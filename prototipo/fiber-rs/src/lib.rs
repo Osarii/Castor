@@ -32,6 +32,8 @@ mod banco_escala;
 #[path = "../tests/fases_concurrentes/banco_caidas.rs"]
 mod banco_caidas;
 pub mod preparacion;
+pub mod dependencias_stack;
+pub mod plan_stack;
 pub mod provider_usage;
 pub mod runner;
 pub mod safe_git;

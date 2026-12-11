@@ -32,6 +32,16 @@ La secuencia completa puede llegar a 780 ms. Los controles responden desde que a
 
 ## Superficies
 
+### Portada del proyecto · fases compactas
+
+- La tarjeta conserva el acordeón: `desplegarAcordeon` abre y cierra en **240 ms**, con opacidad y desplazamiento de 4 px. Reserva el alto mediante la técnica de apertura del motor y compensa las filas vecinas con FLIP; la superficie independiente también usa FLIP para acompañar el alto sin escalar el texto. Las inversiones parten de la pose visible. La flecha gira en **200 ms**, con curva de salida `seleccion`, sin rebote.
+- Las fases aparecen a **35 ms** de distancia, con 3 px y opacidad durante **180 ms**, solo al desplegar con puntero. Esta secuencia responde a la apertura solicitada, no a la carga de la vista.
+- El hover eleva la superficie de la fase **1 px** y funde su fondo y sombra como una capa de opacidad; el botón → aparece en **140 ms**, con `power3.out`. No se interpola la sombra.
+- Una sola fase expande su resumen mediante `desplegarAcordeon` en **200 ms**; Enter alterna, las flechas recorren filas y Espacio abre Fases. El teclado responde de inmediato.
+- El símbolo en curso late con opacidad **.6–1**, ciclo suave de **1,8 s** muestreado por `bucleLineal`. Se detiene con la tarjeta cerrada, la sección oculta o el documento oculto. No se inventa un porcentaje: la barra fina indica actividad; la línea vertical alcanza las fases verificadas y la fase en curso.
+- La línea de tiempo se llena con `scaleY` y la barra de actividad con `scaleX`, en **450 ms**, curva `power3.out`, mediante el motor. Los cambios parten del valor visible.
+- Con **Reducir movimiento**, todos estos movimientos son inmediatos y el símbolo queda quieto. Las acciones se implementan en `movimientoPortada.ts` y consumen exclusivamente `src/lib/ui/movimiento`.
+
 | Superficie | Qué explica | Movimiento |
 | --- | --- | --- |
 | Proyecto | El nombre y la navegación del proyecto permanecen visibles al cambiar entre Portada y Código. | El contenido usa el fundido de sección al abrirse. El subrayado usa FLIP y el panel de la pestaña se desplaza 8 px. |
@@ -103,10 +113,16 @@ En el armazón 01c, el área activa, las pestañas internas, Ajustes y el detall
 
 ## Hoy, Lienzo y paleta de comandos
 
+### Barra de avance de Hoy
+
+En Trabajo en curso y Proyectos recientes, cada segmento declara `completada`, `en-curso` o `ninguna`. Integradas y verificadas pulsan su luminosidad en **4 s**, con una capa de `--txt` al 65 % y opacidad de .12 a .85. En curso desplaza rayas diagonales 16 px en **1,8 s**, con opacidad de .55 a 1 y mezclas de `--txt` y `--panel` sobre `--traza-en-curso`. Pendientes, fallidas y descartadas permanecen estáticas.
+
+Cada segmento móvil usa un solo `bucleLineal` del motor sobre `transform` y/o `opacity`. La proporción se actualiza de inmediato, sin animación de entrada o relleno, para que los estados estáticos no se muevan y no se acumulen animaciones por segmento. Los bucles siguen sin foco, incluso con `data-ventana-inactiva`, y solo se pausan cuando `document.hidden` es verdadero; se cancelan al desmontar. Reducir movimiento, tanto en Quimera como en el sistema, cancela los bucles y conserva los colores de los estados.
+
 | Superficie | Qué explica | Movimiento |
 | --- | --- | --- |
 | Acceso de escritorio | El título orienta y la acción de GitHub queda lista para continuar. El diagrama ilustra cómo convergen los agentes en Quimera. | `momento` solapa la cabecera, las instrucciones y el botón. Los pulsos decorativos recorren un circuito a la vez hacia el centro, con traslación y opacidad en 1,15 s y pausas de 550 ms. El ciclo se pausa con la ventana oculta y se cancela al salir. Con movimiento reducido, el formulario funde en 120 ms y quedan tres circuitos iluminados fijos. |
-| Hoy | La fecha y los agentes observados se leen en la cabecera. Te necesita conserva su conteo, En curso muestra salvia para el avance y Terminadas hoy registra las verificaciones del día. | Los tres grupos comparten el FLIP vertical del acordeón. Los segmentos se rellenan cuando cambia el estado de una fase. |
+| Hoy | La fecha y los agentes observados se leen en la cabecera. Te necesita conserva su conteo, En curso muestra salvia para el avance y Terminadas hoy registra las verificaciones del día. | Los tres grupos comparten el FLIP vertical del acordeón. La barra de avance usa los bucles por estado descritos arriba y actualiza las proporciones de inmediato. |
 | Hoy al día | Los proyectos recientes y el último cierre se pueden abrir desde el resumen. | Las tarjetas aparecen juntas con el fundido de sección que ya usa Hoy. Nuevo proyecto reutiliza `relleno` y abre el diálogo existente. |
 | Casilla de Hoy | La fase quedó autorizada por el motor después de la confirmación. | Escala 1 → .8 → 1.12 → 1 y visto desde −20° en 480 ms. La fila se funde en el mismo intervalo y se retira del grupo al terminar. |
 | Selección de la barra lateral | La pastilla sigue el destino seleccionado. | FLIP de 520 ms con un estiramiento vertical a 1.08 y `cubic-bezier(.22,1,.36,1)`. La selección por teclado y con movimiento reducido se actualiza de inmediato. |

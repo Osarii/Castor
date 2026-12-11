@@ -1,5 +1,34 @@
 import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
 import type { TareaObjetivo } from '$lib/modulos/persistente/contrato';
+import { duracionLegible } from '../persistente/faseModelo';
+import { motivoLegible } from '../persistente/textoHumanoModelo';
+
+export function motivoFasePortada(fase: Pick<TareaObjetivo, 'estado' | 'motivo'>): string {
+  if (!['fallida', 'fallida_auditoria', 'bloqueada', 'parcial', 'auditoria_incompleta'].includes(fase.estado)) return '';
+  const motivo = motivoLegible(fase.motivo);
+  return motivo && motivo !== 'Hay información adicional sobre esta fase.' ? motivo : 'Consulta la evidencia de esta fase.';
+}
+
+export function resumenFasePortada(criterio: string): string {
+  const texto = criterio.replace(/^[^:]+:\s*/, '').replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim();
+  const palabras = texto.split(' ');
+  return palabras.slice(0, 45).join(' ') + (palabras.length > 45 ? '…' : '');
+}
+
+export function tituloCortoFase(criterio: string): string {
+  const texto = criterio.trim().replace(/\s+/g, ' ');
+  const separador = texto.indexOf(':');
+  return separador >= 0 ? texto.slice(0, separador).trim() : texto.split(' ').slice(0, 8).join(' ');
+}
+
+export function duracionFase(fase: Pick<TareaObjetivo, 'estado' | 'mision' | 'uso_intentos'>): string {
+  if (fase.estado === 'pendiente') return '—';
+  const intentos = fase.uso_intentos ?? [];
+  const tiempos = (fase.estado === 'en_curso' ? intentos.filter(i => i.mision === fase.mision) : intentos)
+    .flatMap(i => typeof i.uso_observado?.duracion_ms === 'number' && Number.isFinite(i.uso_observado.duracion_ms)
+      && i.uso_observado.duracion_ms >= 0 ? [i.uso_observado.duracion_ms] : []);
+  return tiempos.length ? duracionLegible(tiempos.reduce((a, b) => a + b, 0)) : '';
+}
 
 export const filtrosTablero = {
   necesita: ['te necesita', 'te necesitan'],
@@ -37,7 +66,7 @@ export function faseViva(fases: readonly Pick<TareaObjetivo, 'estado' | 'revisio
   });
 }
 
-export { motivoLegible } from '../persistente/textoHumanoModelo';
+export { motivoLegible };
 
 export function mostrarCriterio(titulo: string, criterio: string | null | undefined): boolean {
   const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '')

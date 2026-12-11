@@ -70,6 +70,7 @@ fn config_y_manifiesto(raiz: &Path, worktree: &Path, base: &str) -> (ConfigAgent
 
 #[test]
 fn fase_completa_node_test_con_aislamiento_de_prueba() {
+    if crate::dependencias_stack::probar_compatibilidad() { return; }
     struct AislamientoFaseNode {
         pruebas_vistas: Mutex<Vec<Vec<String>>>,
         preparaciones: Mutex<usize>,

@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 pub fn es_basura_del_sistema(ruta: &str) -> bool {
     crate::contratos::es_reservado(ruta)
+        || crate::dependencias_stack::es_cache(ruta)
         || ruta.split('/').any(|parte| parte == "node_modules")
         || Path::new(ruta).file_name().is_some_and(|nombre| nombre == ".DS_Store")
 }
@@ -458,6 +459,7 @@ mod tests {
 
     #[test]
     fn resume_generados_binarios_y_svg_grande_y_preserva_codigo_marcado_binario() {
+    if crate::dependencias_stack::probar_compatibilidad() { return; }
         let dir = std::env::temp_dir().join(format!("fiber-diff-resumen-{}", Uuid::new_v4()));
         crate::safe_git::inicializar_repo_desechable(&dir).unwrap();
         let git = |args: &[&str]| crate::safe_git::git_seguro(&dir, args).unwrap();

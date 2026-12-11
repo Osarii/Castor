@@ -378,7 +378,8 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     }
     let pruebas_fallidas = evidencia.status == "FAILED"
         && evidencia.reason.as_deref() == Some(crate::mission_orchestration::FALLO_PRUEBAS);
-    let checkpoint = if commit.is_none() && (!cancelada || reanudar) && (!pruebas_fallidas || reanudar) {
+    let necesita_dependencia = evidencia.error.as_deref().is_some_and(|e| e.starts_with("NECESITA_DEPENDENCIA:"));
+    let checkpoint = if !necesita_dependencia && commit.is_none() && (!cancelada || reanudar) && (!pruebas_fallidas || reanudar) {
         crate::fase_silencio::checkpoint(data_dir, &vuelo.fase)?
     } else {
         None

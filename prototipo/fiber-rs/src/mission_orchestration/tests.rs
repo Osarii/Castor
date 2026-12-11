@@ -412,9 +412,9 @@ fn pass_del_auditor_no_verifica_pruebas_fallidas() {
         }
     }
     let resultado = ejecutar_mision_s0(&manifiesto_s0(), &PruebasFallidas);
-    assert_eq!(resultado.status, "FAILED");
-    assert_eq!(resultado.reason, "TESTS_REQUIRED_FOR_PASS");
-    assert_eq!(resultado.cycles, 3);
+    assert_eq!(resultado.status, "BLOCKED");
+    assert_eq!(resultado.reason, "REPAIR_REPEATED_CAUSE");
+    assert_eq!(resultado.cycles, 2);
     assert_eq!(resultado.test_output.as_deref(), Some("falló"));
 }
 
@@ -543,7 +543,7 @@ fn agota_max_repairs_y_bloquea() {
     };
     let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
     assert_eq!(res.status, "BLOCKED");
-    assert_eq!(res.reason, "MAX_REPAIRS_EXCEEDED");
+    assert_eq!(res.reason, "REPAIR_REPEATED_CAUSE");
     assert!(res.error.as_deref().unwrap().contains("[unknown] src/a.js: Sigue fallando"));
 }
 

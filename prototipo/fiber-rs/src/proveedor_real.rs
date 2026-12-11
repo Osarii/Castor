@@ -30,6 +30,7 @@ use crate::runner::{claude_final_text, test_canary_expected};
 use crate::safe_git::{archivos_modificados, es_sha_git, git_seguro, git_seguro_crudo};
 
 mod preparacion;
+mod dependencias;
 mod prompt_implementador;
 use prompt_implementador::prompt_implementador;
 mod invocacion;
@@ -394,16 +395,7 @@ impl ProveedorMisionReal {
 
 use preparacion::hash_archivo_streaming;
 
-fn instantanea_archivos(repo: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    archivos_modificados(repo)?
-        .into_iter()
-        .map(|ruta| {
-            let archivo = ruta_segura(repo, &ruta)?;
-            let huella = hash_archivo_streaming(&archivo)?;
-            Ok((ruta, huella))
-        })
-        .collect()
-}
+use dependencias::instantanea_archivos;
 
 mod salida;
 use salida::{extraer_json, textos_jsonl};
@@ -550,6 +542,7 @@ impl ProveedorMision for ProveedorMisionReal {
             prompt.push_str("\nNo escribas lockfiles a mano. Quimera genera los archivos de bloqueo reales al instalar las dependencias antes de las pruebas y la auditoría.");
         }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
+        if !crate::dependencias_stack::instalacion_en_fase() { sol.env.push(("QUIMERA_DEPENDENCIAS_FIJAS".into(), "1".into())); }
         let mcp = crate::contratos::motor::con_contexto(
             self.contexto_modulos.clone(),
             || crate::biblioteca::config_mcp_activa(&tarea.copia, &asignacion.agent),
@@ -562,10 +555,13 @@ impl ProveedorMision for ProveedorMisionReal {
         sol.timeout_ms = self.timeout_ms;
         sol.silence_timeout_ms = self.silence_timeout_ms;
         sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "implementador").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
+        let dependencias_antes = dependencias::capturar(&self.config.worktree)?;
         let antes = instantanea_archivos(&self.config.worktree)?;
         crate::cerebro::preguntas::preparar(&self.config.worktree)?;
         let rol = if ciclo == 0 { "implementer" } else { "reparación" };
         let salida = self.ejecutar_agente(&mut sol, &asignacion.agent, rol)?;
+        self.restaurar_dependencias(&dependencias_antes)?;
+        if let Some(paquete) = crate::dependencias_stack::solicitud(&format!("{}\n{}", salida.stdout, textos_jsonl(&salida.stdout).collect::<Vec<_>>().join("\n"))) { return Err(format!("NECESITA_DEPENDENCIA: {paquete}")); }
         let terminal = evento_terminal::analizar(&asignacion.agent, &salida);
         if !terminal.es_exito() {
             let detalle = terminal.motivo().unwrap_or("");

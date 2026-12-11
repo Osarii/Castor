@@ -51,6 +51,9 @@ pub(crate) fn padre_instalacion(repo: &Path, actual: &str) -> Result<Option<Stri
     if !es_sha_git(actual) {
         return Ok(None);
     }
+    if git_seguro(repo, &["rev-parse", "--verify", "refs/quimera/dependencias"]).ok().as_deref() != Some(actual) {
+        return Ok(None);
+    }
     let registro = git_seguro(repo, &["show", "-s", "--format=%P%n%s", actual])?;
     let Some((base, asunto)) = registro.split_once('\n') else {
         return Ok(None);

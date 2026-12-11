@@ -97,7 +97,7 @@ pub(crate) fn preparar(
     }
     // Los préstamos para pruebas solo se conservan en herramientas, nunca en agentes.
     sol.env.retain(|(k, _)| match k.as_str() {
-        "CARGO_TARGET_DIR" | "LANG" => true,
+        "CARGO_TARGET_DIR" | "LANG" | "QUIMERA_DEPENDENCIAS_FIJAS" => true,
         crate::agents::CLAUDE_OAUTH => es_claude,
         CLAUDE_TMPDIR => false,
         _ => agente == "herramienta" && claves_pruebas.contains(k),

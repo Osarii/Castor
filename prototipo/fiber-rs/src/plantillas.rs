@@ -106,7 +106,7 @@ fn ignored_name(name: &str) -> bool {
     name.split('/').any(|part| part == "node_modules")
         || matches!(
             name.rsplit('/').next(),
-            Some("package-lock.json" | "pnpm-lock.yaml" | "yarn.lock" | "bun.lockb")
+            Some("package-lock.json" | "pnpm-lock.yaml" | "yarn.lock" | "bun.lockb" | "bun.lock")
         )
 }
 

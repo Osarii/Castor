@@ -69,6 +69,7 @@ pub fn ruta_segura(raiz: &std::path::Path, relativa: &str) -> Result<std::path::
 
 /// Comprueba si `ruta` coincide con un patrón de `write_scope`.
 pub fn coincide_alcance(ruta: &str, patron: &str) -> bool {
+    if !crate::dependencias_stack::instalacion_en_fase() && crate::dependencias_stack::es_dependencia(ruta) { return false; }
     let r = ruta;
     let p = patron;
     if crate::contratos::es_reservado(r) || !ruta_relativa_valida(r) || es_ruta_protegida(r) || !patron_valido(p) {
@@ -102,6 +103,7 @@ pub fn auditar_alcance(archivos_modificados: &[String], write_scope: &[String]) 
 
     for archivo in archivos_modificados {
         let norm = archivo.as_str();
+        if !crate::dependencias_stack::instalacion_en_fase() && crate::dependencias_stack::es_dependencia(norm) { continue; }
         if ruta_relativa_valida(norm) && crate::contratos::es_reservado(norm) { continue; }
         if !ruta_relativa_valida(norm) {
             violations.push(ViolacionAlcance {
@@ -139,13 +141,16 @@ mod tests {
     #[test]
     fn todo_el_proyecto_incluye_raiz_pero_nunca_secretos_git_ni_escapes() {
         let scope = vec!["**".into()];
-        for ruta in ["index.html", "package.json", "Cargo.toml", "assets/icon.svg", ".github/workflows/check.yml", "src/app.ts"] {
+        for ruta in ["index.html", "assets/icon.svg", ".github/workflows/check.yml", "src/app.ts"] {
             assert!(ruta_autorizada(ruta, &scope), "{ruta}");
             assert!(auditar_alcance(&[ruta.into()], &scope).ok);
         }
         for ruta in [".git", ".git/config", "lib/.git/hooks/pre-commit", ".env", ".env.local", ".envrc", "src/.env.prod", "llave.pem", "cert.key", ".ssh/id_rsa", "id_ed25519", "../escape", "./../escape", "/etc/passwd", "C:/escape", "C:\\escape", "src/../fuera", "./index.html", "", "src//x", ".git./config", "src/.git /config", "NUL", "con.txt", "COM1"] {
             assert!(!ruta_autorizada(ruta, &scope), "{ruta}");
             assert!(!auditar_alcance(&[ruta.into()], &scope).ok, "{ruta}");
+        }
+        if !crate::dependencias_stack::instalacion_en_fase() {
+            for p in ["package.json", "bun.lock", "Cargo.toml"] { assert!(!ruta_autorizada(p, &scope)); assert!(auditar_alcance(&[p.into()], &scope).ok); }
         }
         for patron in ["*", "***", "**/src", "/**", "../**", "C:/**", ".git/**", ".env/**", "src//**", "src///"] { assert!(!patron_valido(patron), "{patron}"); }
     }

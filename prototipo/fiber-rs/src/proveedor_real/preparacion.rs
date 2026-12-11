@@ -8,6 +8,8 @@ use crate::preparacion::{envolver, Cierre, Plan};
 
 impl ProveedorMisionReal {
     pub(super) fn preparar_dependencias(&self, worktree: &Path, registrar: bool) -> Result<(), String> {
+        // Obsoleto: el instalador del proyecto sustituye esta ruta.
+        if !crate::dependencias_stack::instalacion_en_fase() { return Ok(()); }
         let Some(preparador) = &self.preparador_dependencias else { return Ok(()); };
         let resultado = (|| {
             let Some(instalacion) = preparador(worktree)? else { return Ok(()); };
@@ -61,6 +63,7 @@ impl ProveedorMisionReal {
     }
 
     pub(crate) fn archivos_instalados(&self) -> Vec<String> {
+        if !crate::dependencias_stack::instalacion_en_fase() { return vec![]; }
         self.archivos_instalacion.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect()
     }
 
@@ -102,7 +105,7 @@ impl ProveedorMisionReal {
             sin_red.permitir_red = false;
             self.sonda_canario(&sol.cwd, tmp, &sin_red)
         };
-        let plan = self.preparacion.as_ref();
+        let plan = self.preparacion.as_ref().filter(|_| crate::dependencias_stack::instalacion_en_fase());
         let tipo = plan.filter(|plan| !plan.preparacion.is_empty()).map(|plan| {
             if plan.preparacion.iter().any(|cmd| cmd == "bun install --frozen-lockfile --ignore-scripts") { "dependencias" }
             else { "preparacion" }

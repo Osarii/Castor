@@ -67,6 +67,10 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
     for ruta in &solicitud.denegadas {
         lineas.push(format!("(deny file-read* file-write* (subpath \"{}\"))", escapar_sb(&ruta.to_string_lossy())));
     }
+    if solicitud.env.iter().any(|(k, v)| k == "QUIMERA_DEPENDENCIAS_FIJAS" && v == "1") {
+        let raiz = solicitud.cwd.canonicalize().unwrap_or_else(|_| solicitud.cwd.clone());
+        lineas.push(super::privado::dependencias_solo_lectura(&raiz));
+    }
     lineas.join("\n")
 }
 

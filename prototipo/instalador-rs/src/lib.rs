@@ -5,6 +5,8 @@
 //! y confirma únicamente lockfiles del catálogo en su propio commit.
 
 mod git;
+mod proyecto;
+pub use proyecto::{Dependencia, instalar_proyecto, validar_dependencias};
 
 use serde::Serialize;
 use std::{
@@ -16,7 +18,9 @@ use std::{
     time::Instant,
 };
 
-pub const MENSAJE_COMMIT: &str = "Quimera: dependencias instaladas";
+pub const MENSAJE_COMMIT: &str = "Dependencias del proyecto";
+pub const CACHES_PRUEBAS: &[&str] = &["coverage", ".pytest_cache", "__pycache__", ".vitest",
+    "test-results", ".svelte-kit", ".next", ".fiber-tmp"];
 
 const NOMBRES_LOCKFILE: &[&str] = &[
     "bun.lock",
@@ -270,6 +274,13 @@ pub fn instalar(
     plan: &PlanInstalacion,
     opciones: &OpcionesInstalacion,
 ) -> Result<ResultadoInstalacion, String> {
+    let limpio = git::estado_cambios(repo)?.is_empty();
+    let resultado = instalar_interno(repo, plan, opciones, &[]);
+    if resultado.is_err() && limpio { git::revertir_cambios(repo, &git::estado_cambios(repo)?)?; }
+    resultado
+}
+
+fn instalar_interno(repo: &Path, plan: &PlanInstalacion, opciones: &OpcionesInstalacion, manifiestos: &[String]) -> Result<ResultadoInstalacion, String> {
     let inicio = Instant::now();
     let raiz = git::raiz_repo(repo)?;
     let head_inicial = git::head_sha(&raiz)
@@ -301,13 +312,14 @@ pub fn instalar(
     }
 
     let sucios_antes = git::estado_cambios(&raiz)?;
-    if !sucios_antes.is_empty() {
+    if sucios_antes.iter().any(|c| !manifiestos.contains(&c.ruta)) {
         return Err(
             "El repositorio tiene cambios sin confirmar antes de instalar dependencias.".into(),
         );
     }
 
     let mut patrones_exclude: Vec<String> = Vec::new();
+    patrones_exclude.extend(CACHES_PRUEBAS.iter().map(|p| format!("{p}/")));
     for patron in ["node_modules/", ".quimera-deps/"]
         .into_iter()
         .chain(plan.ignorar.iter().map(String::as_str))
@@ -317,6 +329,20 @@ pub fn instalar(
         }
     }
     git::actualizar_info_exclude(&raiz, &patrones_exclude)?;
+    let manifiestos_antes: Vec<_> = manifiestos.iter().map(|ruta| {
+        let archivo = git::ruta_sin_enlaces(&raiz, ruta)?;
+        fs::read(archivo).map(|bytes| (ruta.clone(), bytes)).map_err(|e| e.to_string())
+    }).collect::<Result<_, String>>()?;
+
+    // Un lock ajeno no demuestra una resolución segura: el gestor debe regenerarlo.
+    let mut regenerado = false;
+    for ruta in &plan.lockfiles_permitidos {
+        let archivo = git::ruta_sin_enlaces(&raiz, ruta)?;
+        if archivo.is_file() && !git::lockfile_propio(&raiz, ruta)? {
+            fs::remove_file(archivo).map_err(|e| format!("No se pudo regenerar {ruta}: {e}"))?;
+            regenerado = true;
+        }
+    }
 
     let real = EjecutorReal;
     let ejecutor: &dyn EjecutorComando = match &opciones.ejecutor {
@@ -367,11 +393,22 @@ pub fn instalar(
         ));
     }
 
+    for (ruta, bytes) in &manifiestos_antes {
+        if fs::read(git::ruta_sin_enlaces(&raiz, ruta)?).ok().as_ref() != Some(bytes) {
+            git::restaurar_head_y_rama(&raiz, &head_inicial, rama_inicial.as_deref())?;
+            return Err(format!("La instalación alteró el manifiesto {ruta}; se restauró el proyecto."));
+        }
+    }
     let cambios = git::estado_cambios(&raiz)?;
     if cambios.is_empty() {
+        let commit = if regenerado {
+            let commit = git::confirmar_lockfiles(&raiz, &[], MENSAJE_COMMIT)?;
+            git::registrar_instalacion(&raiz, &commit)?;
+            Some(commit)
+        } else { None };
         return Ok(ResultadoInstalacion {
             lockfiles: Vec::new(),
-            commit: None,
+            commit,
             duracion_ms: inicio.elapsed().as_millis() as u64,
         });
     }
@@ -379,6 +416,7 @@ pub fn instalar(
     let permitidos: BTreeSet<&str> = plan
         .lockfiles_permitidos
         .iter()
+        .chain(manifiestos)
         .map(String::as_str)
         .collect();
     let mut ajenos: Vec<String> = Vec::new();
@@ -405,6 +443,8 @@ pub fn instalar(
     lockfiles.sort();
     lockfiles.dedup();
     let commit = git::confirmar_lockfiles(&raiz, &lockfiles, MENSAJE_COMMIT)?;
+    git::registrar_instalacion(&raiz, &commit)?;
+    lockfiles.retain(|ruta| es_lockfile(ruta));
 
     Ok(ResultadoInstalacion {
         lockfiles,

@@ -73,6 +73,10 @@ pub(crate) fn ejecutar_fase(
     env: &HashMap<String, String>,
     data: &Path,
 ) -> Result<EvidenciaCorrida, String> {
+    if !fiber_rs::dependencias_stack::instalacion_en_fase() {
+        fiber_rs::dependencias_stack::reutilizar_modulos_principal(Path::new(&m.project.repo))?;
+        return fiber_rs::despacho_real::ejecutar_manifiesto_real(m.clone(), run_id, cancelar, env);
+    }
     let repo = Path::new(&m.project.repo);
     let data = env
         .get("ORCHESTOR_DATA_DIR")

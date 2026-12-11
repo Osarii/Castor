@@ -83,8 +83,11 @@ impl FaseWorktree {
 
     fn confirmar_con_arbol(&self, mensaje: &str, auditado: Option<&str>) -> Result<String, String> {
         let wt = self.ruta();
-        // El glob exacto evita que Git trate una carpeta ignorada como un argumento explícito.
-        git_seguro(wt, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**", ":(glob,exclude)[n]ode_modules", ":(glob,exclude)**/node_modules/**"])?;
+        // La exclusión exacta en la raíz usa [n] para que Git no intente agregar la carpeta ignorada.
+        let mut args = vec!["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**", ":(top,glob,exclude)[n]ode_modules", ":(glob,exclude)**/node_modules/**"];
+        let caches: Vec<_> = crate::dependencias_stack::CACHES_PRUEBAS.iter().flat_map(|p| [format!(":(top,glob,exclude)[{}]{}", &p[..1], &p[1..]), format!(":(glob,exclude)**/{p}/**")]).collect();
+        args.extend(caches.iter().map(String::as_str));
+        git_seguro(wt, &args)?;
         let reservados = git_seguro(wt, &["diff", "--cached", "--name-only", "-z"])?;
         if reservados.split_terminator('\0').any(crate::contratos::es_reservado) {
             return Err("MODULOS_RESERVADO: .quimera/ nunca se confirma".into());

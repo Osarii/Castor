@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 pub(crate) struct Store {
     interno: StorePorOperacion,
     data: PathBuf,
+    #[cfg(test)]
+    opciones: Option<instalador_rs::OpcionesInstalacion>,
 }
 
 impl Store {
@@ -18,7 +20,14 @@ impl Store {
         Self {
             interno: StorePorOperacion::nuevo(data.clone()),
             data,
+            #[cfg(test)]
+            opciones: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn con_instalador(data: PathBuf, opciones: instalador_rs::OpcionesInstalacion) -> Self {
+        Self { opciones: Some(opciones), ..Self::nuevo(data) }
     }
 }
 
@@ -28,6 +37,7 @@ pub(crate) fn despues_de_integrar(
     objetivo: &Objetivo,
     pausar: bool,
 ) -> Result<Objetivo, String> {
+    if !fiber_rs::dependencias_stack::instalacion_en_fase() { return Ok(objetivo.clone()); }
     let repos: std::collections::BTreeSet<_> = objetivo
         .tareas
         .iter()
@@ -192,6 +202,13 @@ impl ObjetivosStore for Store {
         f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>,
     ) -> Result<Objetivo, String> {
         let objetivo = self.interno.cambiar(id, evento, f)?;
+        if evento == "resultado_intento" {
+            #[cfg(test)]
+            if let Some(opciones) = &self.opciones {
+                return crate::instalador_faltante::resolver_con_opciones(&mut self.interno, &objetivo, opciones);
+            }
+            return crate::instalador_faltante::resolver(&mut self.interno, &objetivo);
+        }
         if evento == "integracion_fase" {
             return despues_de_integrar(&mut self.interno, &self.data, &objetivo, true);
         }

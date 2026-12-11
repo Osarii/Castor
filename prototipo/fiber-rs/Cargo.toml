@@ -17,6 +17,7 @@ name = "castor-mcp"
 path = "src/bin/quimera_mcp.rs"
 
 [dependencies]
+instalador-rs = { path = "../instalador-rs" }
 flate2 = "1.1"
 base64 = "0.22"
 hex = "0.4"
