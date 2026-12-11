@@ -1,6 +1,18 @@
 use super::*;
 
 #[test]
+fn app_nueva_detecta_el_manifiesto_y_permite_generar_locks_sin_cambiar_el_modo_anterior() {
+    assert!(planificar(["package.json"], |_| false, None).unwrap().pasos.is_empty());
+    for archivos in [vec!["package.json"], vec!["package.json", "bun.lock"]] {
+        let plan = planificar_app(archivos, |_| false, None).unwrap();
+        assert_eq!(plan.pasos.len(), 1);
+        assert!(plan.pasos[0].instalar.ends_with("bun install --ignore-scripts"));
+        assert!(!plan.pasos[0].ejecuta_codigo_al_instalar);
+    }
+    assert!(planificar_app(["package.json", "bunfig.toml"], |_| false, None).unwrap().pasos[0].ejecuta_codigo_al_instalar);
+}
+
+#[test]
 fn detecta_cada_ecosistema_por_sus_archivos() {
     for (archivo, nombre) in [
         ("bun.lock", "Bun"),

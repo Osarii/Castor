@@ -221,6 +221,10 @@ pub fn verificar_limpio(worktree: &Path, git_antes: &[u8]) -> Result<(), String>
 /// Comprobación del sandbox antes de cada comando de preparación (solicitud y carpeta temporal).
 pub type Canario<'a> = &'a dyn Fn(&SolicitudAislada, &Path) -> Result<(), String>;
 
+/// Plan del catálogo del anfitrión, autorizado antes de iniciar la fase.
+/// Se resuelve después de implementar, tanto en la fase como en el candidato.
+pub type PreparadorDependencias = std::sync::Arc<dyn Fn(&Path) -> Result<Option<Plan>, String> + Send + Sync>;
+
 #[derive(Debug, Default)]
 pub struct Cierre {
     /// La limpieza falló; no cambia el veredicto, pero queda registrado.

@@ -122,6 +122,7 @@ pub trait ProveedorMision {
         ciclo: u32,
     ) -> Result<SalidaImplementador, String>;
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String>;
+    fn preparar_pruebas(&self) -> Result<Vec<String>, String> { Ok(vec![]) }
     fn auditar(
         &self,
         archivos: &[String],
@@ -239,10 +240,14 @@ pub fn ejecutar_mision_plantilla(
         }
         pending.push((dest, bytes));
     }
-    let changed = match proveedor.preparar_plantilla(&pending) {
+    let mut changed = match proveedor.preparar_plantilla(&pending) {
         Ok(v) => v,
         Err(e) => return failed("TEMPLATE_WRITE_FAILED", e, calls),
     };
+    match proveedor.preparar_pruebas() {
+        Ok(archivos) => { changed.extend(archivos); changed.sort(); changed.dedup(); }
+        Err(e) => return failed("PREPARACION_FALLIDA", e, calls),
+    }
     let tests = match proveedor.correr_pruebas(&changed) {
         Ok(v) => v,
         Err(e) => return failed("TESTS_EXEC_FAILED", e, calls),
@@ -588,7 +593,7 @@ fn ejecutar_ciclos(
             }
         }
 
-        let lista_archivos: Vec<String> = archivos_acumulados.iter().cloned().collect();
+        let mut lista_archivos: Vec<String> = archivos_acumulados.iter().cloned().collect();
         if let Some(viol) = violacion_alcance {
             return ResultadoMisionS0 {
                 status: "BLOCKED".into(),
@@ -619,6 +624,19 @@ fn ejecutar_ciclos(
             };
         }
 
+        // La preparación puede generar locks; el checkpoint debe incluirlos.
+        match proveedor.preparar_pruebas() {
+            Ok(archivos) => {
+                archivos_acumulados.extend(archivos);
+                lista_archivos = archivos_acumulados.iter().cloned().collect();
+            }
+            Err(e) => return ResultadoMisionS0 {
+                status: "FAILED".into(), reason: "PREPARACION_FALLIDA".into(),
+                cycles: ciclo + 1, provider_invocations: invocaciones,
+                changed_files: lista_archivos, audit_verdict: None, error: Some(e),
+                test_output: None, failed_test_output: None, pruebas_autorizadas: vec![],
+            },
+        }
         // 3. Pruebas aisladas
         if let Some((ruta, fase)) = &fase {
             if let Err(e) = crate::fase_silencio::guardar(ruta, fase, &manifiesto, ciclo, &plan) {
@@ -630,7 +648,7 @@ fn ejecutar_ciclos(
         let (pruebas, no_ejecutables) = match proveedor.correr_pruebas(&lista_archivos) {
             Ok(p) => (p, false),
             Err(e) if fase.is_none() || ["AUDITOR_DIFF_UNAVAILABLE:", "CANDIDATE_BASE_", "CANDIDATE_CHANGED_DURING_TESTS",
-                "MODULOS_", "SECRETO_", "RUN_CANCELLED"]
+                "MODULOS_", "SECRETO_", "RUN_CANCELLED", "PREPARACION_"]
                 .iter().any(|prefijo| e.starts_with(prefijo))
                 || e.contains("TERMINATION_UNCONFIRMED") || e.contains("SILENCIO:") => {
                 let sin_diff = e.starts_with("AUDITOR_DIFF_UNAVAILABLE:");
@@ -638,6 +656,8 @@ fn ejecutar_ciclos(
                     status: if sin_diff { "BLOCKED" } else { "FAILED" }.into(),
                     reason: if sin_diff {
                         "AUDIT_UNPARSEABLE"
+                    } else if e.starts_with("PREPARACION_") {
+                        "PREPARACION_FALLIDA"
                     } else {
                         "TESTS_EXEC_FAILED"
                     }

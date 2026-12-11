@@ -41,6 +41,13 @@ pub fn recoger(
     repo: &Path, fase: &FasePrevista, proyecto: &str, momento: &str,
     aislamiento: &dyn Aislamiento, cancelado: &AtomicBool,
 ) -> Value {
+    recoger_preparada(repo, fase, proyecto, momento, aislamiento, cancelado, false)
+}
+
+pub(crate) fn recoger_preparada(
+    repo: &Path, fase: &FasePrevista, proyecto: &str, momento: &str,
+    aislamiento: &dyn Aislamiento, cancelado: &AtomicBool, dependencias_autorizadas: bool,
+) -> Value {
     let ruta_captura = fase.ruta_captura.as_deref().or_else(|| (fase.area == "frontend").then_some("/"));
     let obtener = || -> Result<Value, String> {
         if ruta_captura.into_iter().chain(fase.endpoints.iter().map(String::as_str)).any(|r| !ruta_local(r)) {
@@ -73,8 +80,8 @@ pub fn recoger(
         if momento == "despues" && ruta_captura.is_some() && CAPTURADOR.get().is_some()
             && crate::arranque_proyecto::requiere_arranque(repo)
         {
-            return crate::arranque_proyecto::con_copia_fase(repo, |copia| {
-                crate::arranque_proyecto::con_app(copia, cancelado, 90_000, |web, api| {
+            let capturar = |copia: &Path| {
+                crate::arranque_proyecto::con_app_preparada(copia, cancelado, 90_000, dependencias_autorizadas, |web, api| {
                     let mut datos = tomar(Some(web))?;
                     if let Some(api) = api.filter(|api| *api != web) {
                         if !fase.endpoints.is_empty() {
@@ -83,7 +90,12 @@ pub fn recoger(
                     }
                     Ok(datos)
                 })
-            });
+            };
+            return if dependencias_autorizadas {
+                crate::arranque_proyecto::con_copia_fase_preparada(repo, true, capturar)
+            } else {
+                crate::arranque_proyecto::con_copia_fase(repo, capturar)
+            };
         }
         let raiz = crate::arranque_proyecto::raiz_js(repo, ruta_captura.is_some()).unwrap_or_else(|| repo.to_owned());
         let paquete = leer_paquete(&raiz);

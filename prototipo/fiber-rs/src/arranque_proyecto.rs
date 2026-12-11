@@ -310,6 +310,7 @@ fn runtime(programa: &str) -> Result<PathBuf, String> {
 }
 
 struct Entorno<'a> {
+    cache_local: bool,
     repo: &'a Path,
     aislamiento: &'a dyn Aislamiento,
     cancelar: &'a AtomicBool,
@@ -409,9 +410,9 @@ impl Entorno<'_> {
             .to_vec(),
             0,
         );
-        if let Some(cache) = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .map(|h| h.join(".bun/install/cache"))
+        if let Some(cache) = self.cache_local.then(|| proceso.cwd.join(".quimera-deps/bun"))
+            .filter(|p| p.is_dir())
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from).map(|h| h.join(".bun/install/cache")))
             .filter(|p| p.is_dir())
         {
             sol.env.push((
@@ -579,6 +580,13 @@ pub fn con_app<T>(
     tiempo_ms: u64,
     usar: impl FnOnce(&str, Option<&str>) -> Result<T, String>,
 ) -> Result<T, String> {
+    con_app_preparada(repo, cancelar, tiempo_ms, false, usar)
+}
+
+pub(crate) fn con_app_preparada<T>(
+    repo: &Path, cancelar: &AtomicBool, tiempo_ms: u64, cache_local: bool,
+    usar: impl FnOnce(&str, Option<&str>) -> Result<T, String>,
+) -> Result<T, String> {
     comprobar_requisitos(repo)?;
     let a = Arranque::detectar(repo);
     if a.backend_sin_comando {
@@ -614,6 +622,7 @@ pub fn con_app<T>(
         *p = direccion.port();
     }
     let entorno = Entorno {
+        cache_local,
         repo,
         aislamiento: &*aislamiento,
         cancelar,
@@ -652,6 +661,12 @@ pub(crate) fn con_copia_fase<T>(
     repo: &Path,
     usar: impl FnOnce(&Path) -> Result<T, String>,
 ) -> Result<T, String> {
+    con_copia_fase_preparada(repo, false, usar)
+}
+
+pub(crate) fn con_copia_fase_preparada<T>(
+    repo: &Path, cache_local: bool, usar: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
     let temporal = std::env::temp_dir()
         .canonicalize()
         .map_err(|e| e.to_string())?
@@ -685,12 +700,78 @@ pub(crate) fn con_copia_fase<T>(
             .map_err(|e| e.to_string())?;
         fs::copy(origen, destino).map_err(|e| e.to_string())?;
     }
+    // La instalación autorizada conserva su caché en la fase, fuera de Git.
+    // La vista previa necesita esa caché para resolver el lock sin acceder a la red.
+    for archivo in archivos.split_terminator('\0').filter(|a| cache_local && (a == &"package.json" || a.ends_with("/package.json"))) {
+        let carpeta = Path::new(archivo).parent().unwrap_or(Path::new(""));
+        let relativa = carpeta.join(".quimera-deps/bun");
+        let cache = crate::scope_audit::ruta_sin_enlaces(repo, &relativa.to_string_lossy())?;
+        if cache.is_dir() {
+            copiar_cache_bun(&cache, &temporal.0.join(relativa))?;
+        }
+    }
     usar(&temporal.0)
+}
+
+fn copiar_cache_bun(origen: &Path, destino: &Path) -> Result<(), String> {
+    let raiz = origen.canonicalize().map_err(|e| e.to_string())?;
+    copiar_cache_bun_bajo(&raiz, destino, &raiz)
+}
+
+fn copiar_cache_bun_bajo(origen: &Path, destino: &Path, raiz: &Path) -> Result<(), String> {
+    fs::create_dir_all(destino).map_err(|e| e.to_string())?;
+    for entrada in fs::read_dir(origen).map_err(|e| e.to_string())? {
+        let entrada = entrada.map_err(|e| e.to_string())?;
+        let tipo = entrada.file_type().map_err(|e| e.to_string())?;
+        let destino = destino.join(entrada.file_name());
+        if tipo.is_dir() {
+            copiar_cache_bun_bajo(&entrada.path(), &destino, raiz)?;
+        } else if tipo.is_file() {
+            fs::copy(entrada.path(), destino).map_err(|e| e.to_string())?;
+        } else if tipo.is_symlink() {
+            #[cfg(unix)]
+            {
+                let enlace = fs::read_link(entrada.path()).map_err(|e| e.to_string())?;
+                if enlace.is_relative() && entrada.path().canonicalize().is_ok_and(|p| p.starts_with(raiz)) {
+                    std::os::unix::fs::symlink(enlace, destino).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn la_copia_visual_conserva_la_cache_local_sin_copiar_node_modules() {
+        let raiz = std::env::temp_dir().join(format!("cache-vista-{}", uuid::Uuid::new_v4()));
+        crate::safe_git::inicializar_repo_desechable(&raiz).unwrap();
+        fs::write(raiz.join(".gitignore"), ".quimera-deps/\nnode_modules/\n").unwrap();
+        fs::write(raiz.join("package.json"), "{}").unwrap();
+        fs::create_dir_all(raiz.join(".quimera-deps/bun/react")).unwrap();
+        fs::write(raiz.join(".quimera-deps/bun/react/index.js"), "react").unwrap();
+        fs::create_dir_all(raiz.join("node_modules/react")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/no/leer", raiz.join(".quimera-deps/bun/enlace")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("react", raiz.join(".quimera-deps/bun/alias")).unwrap();
+        con_copia_fase(&raiz, |copia| {
+            assert!(!copia.join(".quimera-deps/bun").exists());
+            Ok(())
+        }).unwrap();
+        con_copia_fase_preparada(&raiz, true, |copia| {
+            assert_eq!(fs::read_to_string(copia.join(".quimera-deps/bun/react/index.js")).unwrap(), "react");
+            assert!(!copia.join("node_modules").exists());
+            assert!(fs::symlink_metadata(copia.join(".quimera-deps/bun/enlace")).is_err());
+            #[cfg(unix)]
+            assert_eq!(fs::read_to_string(copia.join(".quimera-deps/bun/alias/index.js")).unwrap(), "react");
+            Ok(())
+        }).unwrap();
+        fs::remove_dir_all(raiz).unwrap();
+    }
 
     struct Temporal(PathBuf);
     impl Temporal {
@@ -795,6 +876,7 @@ mod tests {
             },
         };
         let entorno = Entorno {
+            cache_local: false,
             repo: &temp.0,
             aislamiento: &BackendFallido,
             cancelar: &AtomicBool::new(false),

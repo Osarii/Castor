@@ -225,6 +225,7 @@ pub struct ProveedorMisionReal {
     registro_actividad: Option<(PathBuf, String)>,
     siguiente_actividad: std::sync::atomic::AtomicU64,
     preparacion: Option<crate::preparacion::Plan>,
+    pub(crate) preparador_dependencias: Option<crate::preparacion::PreparadorDependencias>,
     pub(crate) plan_fase: Option<crate::planificacion_fases::FasePrevista>,
     pub(crate) pedido_aceptado: Option<String>,
     pub(crate) arranque_fase: Mutex<String>,
@@ -266,6 +267,7 @@ impl ProveedorMisionReal {
             registro_actividad: None,
             siguiente_actividad: std::sync::atomic::AtomicU64::new(1),
             preparacion: None,
+            preparador_dependencias: None,
             plan_fase: None,
             pedido_aceptado: None,
             arranque_fase: Mutex::default(),
@@ -289,7 +291,7 @@ impl ProveedorMisionReal {
     pub(super) fn recoger_fase(&self, repo: &Path, momento: &str) -> Result<(), String> {
         if let Some(plan) = &self.plan_fase {
             let proyecto = self.contexto_modulos.as_ref().and_then(|c| c.proyecto_id.as_deref()).unwrap_or_default();
-            let resultado = crate::evidencia_fase::recoger(repo, plan, proyecto, momento, self.aislamiento.as_ref(), &self.cancelado);
+            let resultado = crate::evidencia_fase::recoger_preparada(repo, plan, proyecto, momento, self.aislamiento.as_ref(), &self.cancelado, self.preparador_dependencias.is_some());
             self.evidencia_fase.lock().map_err(|e| e.to_string())?[momento] = resultado;
         }
         Ok(())
@@ -556,7 +558,10 @@ impl ProveedorMision for ProveedorMisionReal {
             || crate::contratos::modulos().preparar(&tarea),
         );
         crate::contratos::exigir_bien(&hallazgos)?;
-        let prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones) + &self.especificacion_fase(), &self.turno) + &informacion;
+        let mut prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones) + &self.especificacion_fase(), &self.turno) + &informacion;
+        if self.preparador_dependencias.is_some() {
+            prompt.push_str("\nNo escribas lockfiles a mano. Quimera genera los archivos de bloqueo reales al instalar las dependencias antes de las pruebas y la auditoría.");
+        }
         let mut sol = construir_solicitud_rol(&self.config, &asignacion.agent, RolAgente::Implementacion, &prompt)?;
         let mcp = crate::contratos::motor::con_contexto(
             self.contexto_modulos.clone(),
@@ -614,6 +619,14 @@ impl ProveedorMision for ProveedorMisionReal {
         crate::cerebro::lecciones::implementacion(Some(&tarea), &asignacion.write_scope,
             resultado.as_ref().err().map(String::as_str))?;
         resultado
+    }
+
+    fn preparar_pruebas(&self) -> Result<Vec<String>, String> {
+        if self.preparador_dependencias.is_none() { return Ok(vec![]); }
+        let guard = self.candidato_plantilla.lock().map_err(|e| e.to_string())?;
+        let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
+        self.preparar_dependencias(repo)?;
+        archivos_modificados(repo)
     }
 
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {

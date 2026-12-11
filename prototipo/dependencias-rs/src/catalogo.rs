@@ -10,6 +10,7 @@ pub(crate) fn paso(
     eco: Ecosistema,
     archivos: &Archivos<'_>,
     es_flutter: &impl Fn(&str) -> bool,
+    app_nueva: bool,
 ) -> Result<Paso, String> {
     use Ecosistema::*;
     let tiene = |nombre| archivos.contains(nombre);
@@ -25,7 +26,7 @@ pub(crate) fn paso(
         Bun => (
             "Bun",
             &[("bun", "Bun")],
-            "bun install --frozen-lockfile --ignore-scripts",
+            if app_nueva { "bun install --ignore-scripts" } else { "bun install --frozen-lockfile --ignore-scripts" },
             "bun test",
             &[("BUN_INSTALL_CACHE_DIR", ".quimera-deps/bun")],
             &["node_modules/"],
@@ -34,7 +35,7 @@ pub(crate) fn paso(
         Npm => (
             "npm",
             &[("npm", "npm"), ("node", "Node.js")],
-            "npm ci --ignore-scripts --no-audit --no-fund",
+            if app_nueva { "npm install --ignore-scripts --no-audit --no-fund" } else { "npm ci --ignore-scripts --no-audit --no-fund" },
             "npm test",
             &[("npm_config_cache", ".quimera-deps/npm")],
             &["node_modules/"],
@@ -43,7 +44,7 @@ pub(crate) fn paso(
         Pnpm => (
             "pnpm",
             &[("pnpm", "pnpm"), ("node", "Node.js")],
-            "pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --store-dir .quimera-deps/pnpm/store",
+            if app_nueva { "pnpm install --no-frozen-lockfile --fix-lockfile --ignore-scripts --ignore-pnpmfile --store-dir .quimera-deps/pnpm/store" } else { "pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --store-dir .quimera-deps/pnpm/store" },
             "pnpm test",
             &[
                 ("PNPM_HOME", ".quimera-deps/pnpm"),
@@ -82,7 +83,7 @@ pub(crate) fn paso(
         Yarn => (
             "Yarn",
             &[("yarn", "Yarn"), ("node", "Node.js")],
-            "yarn install --frozen-lockfile --ignore-scripts --non-interactive",
+            if app_nueva { "yarn install --ignore-scripts --non-interactive" } else { "yarn install --frozen-lockfile --ignore-scripts --non-interactive" },
             "yarn test",
             &[
                 ("YARN_CACHE_FOLDER", ".quimera-deps/yarn/cache"),
@@ -298,7 +299,7 @@ pub(crate) fn paso(
         Bundler if !tiene("Gemfile.lock") => Some("Gemfile.lock"),
         _ => None,
     };
-    if let Some(lock) = lock_generado {
+    if let Some(lock) = lock_generado.filter(|_| !app_nueva) {
         let cd = prefijo_carpeta(dir)?;
         let comando = paso.instalar.strip_prefix(&cd).unwrap();
         paso.instalar = format!(

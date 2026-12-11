@@ -433,6 +433,7 @@ pub struct EjecutorAgentes {
     /// Carpeta de plantillas `.zip` (`ORCHESTOR_PLANTILLAS_DIR`) para misiones con `plantilla`.
     pub plantillas_dir: Option<PathBuf>,
     pub actividad_data_dir: Option<PathBuf>,
+    preparador_dependencias: Option<crate::preparacion::PreparadorDependencias>,
 }
 
 impl EjecutorAgentes {
@@ -453,6 +454,7 @@ impl EjecutorAgentes {
             vivos: Default::default(),
             plantillas_dir: None,
             actividad_data_dir: None,
+            preparador_dependencias: None,
         }
     }
 
@@ -463,6 +465,11 @@ impl EjecutorAgentes {
 
     pub fn con_directorio_actividad(mut self, dir: Option<PathBuf>) -> Self {
         self.actividad_data_dir = dir;
+        self
+    }
+
+    pub fn con_preparador_dependencias(mut self, preparador: crate::preparacion::PreparadorDependencias) -> Self {
+        self.preparador_dependencias = Some(preparador);
         self
     }
 }
@@ -567,6 +574,7 @@ impl EjecutorMision for EjecutorAgentes {
             || manifiesto.project.test_command.as_deref().is_some_and(|c| !c.trim().is_empty())
             || crate::evidencia_fase::plan(manifiesto).and_then(|f| f.comando_pruebas).is_some_and(|c| !c.trim().is_empty());
         ejecutor.vivos = self.vivos.clone();
+        ejecutor.preparador_dependencias = self.preparador_dependencias.clone();
         ejecutor.ejecutar(run_id, &manifiesto.project.id, &manifiesto.objective, cancelado)
     }
 
@@ -587,8 +595,10 @@ impl EjecutorMision for EjecutorAgentes {
             manifiesto.objective = objetivo.to_string();
         }
         crate::cerebro::cupos::comprobar_mision(&self.config, &manifiesto)?;
-        // Se verifica una sola vez, antes de cualquier agente; después el plan no se vuelve a leer.
-        let plan = if manifiesto.turno.preparacion_automatica
+        // Los planes del commit se verifican una vez; el catálogo autorizado se resuelve tras implementar.
+        let plan = if self.preparador_dependencias.is_some() {
+            None
+        } else if manifiesto.turno.preparacion_automatica
             && !crate::preparacion::estado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())
                 .is_ok_and(|e| e.presente && e.aprobado)
         {
@@ -597,10 +607,10 @@ impl EjecutorMision for EjecutorAgentes {
             crate::preparacion::plan_aprobado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())?
         };
         // Solo se prepara un worktree creado por Quimera para la fase, nunca el repo del usuario.
-        let es_fase = plan.is_some()
+        let es_fase = (plan.is_some() || self.preparador_dependencias.is_some())
             && crate::safe_git::git_seguro(&self.config.worktree, &["branch", "--show-current"])?
                 == crate::fases_git::nombre_rama(run_id);
-        if manifiesto.turno.preparacion_automatica && plan.is_some() && !es_fase {
+        if ((manifiesto.turno.preparacion_automatica && plan.is_some()) || self.preparador_dependencias.is_some()) && !es_fase {
             return Err("PREPARACION_AUTOMATICA: la instalación requiere un worktree de fase".into());
         }
         let vivo = VivoCorrida::nuevo();
@@ -643,7 +653,8 @@ impl EjecutorMision for EjecutorAgentes {
         .con_turno(manifiesto.turno.clone())
         .con_config_auditor(manifiesto.modelo_auditoria())
         .con_plan_fase(&manifiesto);
-        let proveedor = proveedor.con_preparacion(plan);
+        let mut proveedor = proveedor.con_preparacion(plan);
+        proveedor.preparador_dependencias = self.preparador_dependencias.clone();
         let proveedor = match &self.actividad_data_dir {
             Some(data) => proveedor.con_registro_actividad(data.clone(), run_id.to_string()),
             None => proveedor,

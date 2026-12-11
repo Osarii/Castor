@@ -79,6 +79,9 @@ pub(crate) fn ejecutar_fase(
         .filter(|s| !s.is_empty())
         .map(Path::new)
         .unwrap_or(data);
+    if super::instalacion::usar_preparador(repo, &m.project.base_commit, data)? {
+        return super::instalacion::ejecutar_fase(m, run_id, cancelar, env, data);
+    }
     let Some(plan) = plan_aprobado(repo, &m.project.base_commit, data)? else {
         return fiber_rs::despacho_real::ejecutar_manifiesto_real(m.clone(), run_id, cancelar, env);
     };
@@ -97,13 +100,32 @@ pub(crate) fn ejecutar_fase(
                 .and_then(|f| f.comando_pruebas)
                 .filter(|s| !s.trim().is_empty())
         });
-    let mut argv = match declarado.as_deref() {
+    let argv = match declarado.as_deref() {
         Some(comando) => fiber_rs::trusted_runner::argv_pruebas(comando)?,
         None => fiber_rs::contexto_proyecto::comando_pruebas(repo)
             .and_then(|c| fiber_rs::trusted_runner::argv_pruebas(&c).ok())
             .unwrap_or_default(),
     };
-    let mut paso = elegir_paso(&plan.pasos, &m.authorized_files, &argv);
+    let (paso, sustituir, comando) = preparar_comando(&plan, &m.authorized_files, argv);
+    let aislamiento = EntornoPruebas {
+        nativo: aislamiento_nativo(),
+        paso,
+        sustituir,
+    };
+    // Fiber reserva este argv para el cuerpo de pruebas. El adaptador cambia el ejecutable
+    // solo en esa solicitud y deja que Fiber valide la huella y ejecute su canario habitual.
+    EjecutorAgentes::nuevo(config, m.clone(), comando, true, Arc::new(aislamiento))
+        .con_plantillas(
+            env.get("ORCHESTOR_PLANTILLAS_DIR")
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from),
+        )
+        .con_directorio_actividad(Some(data.to_path_buf()))
+        .ejecutar(run_id, &m.project.id, &m.objective, cancelar)
+}
+
+pub(super) fn preparar_comando(plan: &Plan, alcance: &[String], mut argv: Vec<String>) -> (Paso, bool, Vec<String>) {
+    let mut paso = elegir_paso(&plan.pasos, alcance, &argv);
     let python = argv.first().is_some_and(|bin| bin == "python3")
         && matches!(paso.ecosistema, "uv" | "Poetry");
     if python {
@@ -131,22 +153,8 @@ pub(crate) fn ejecutar_fase(
             _ => {}
         }
     }
-    let aislamiento = EntornoPruebas {
-        nativo: aislamiento_nativo(),
-        paso,
-        sustituir: !mantener,
-    };
-    // Fiber reserva este argv para el cuerpo de pruebas. El adaptador cambia el ejecutable
-    // solo en esa solicitud y deja que Fiber valide la huella y ejecute su canario habitual.
     let comando = if mantener { argv } else { vec!["false".into()] };
-    EjecutorAgentes::nuevo(config, m.clone(), comando, true, Arc::new(aislamiento))
-        .con_plantillas(
-            env.get("ORCHESTOR_PLANTILLAS_DIR")
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from),
-        )
-        .con_directorio_actividad(Some(data.to_path_buf()))
-        .ejecutar(run_id, &m.project.id, &m.objective, cancelar)
+    (paso, !mantener, comando)
 }
 
 fn mismo_ejecutor(paso: &Paso, argv: &[String]) -> bool {
@@ -181,14 +189,14 @@ fn elegir_paso(pasos: &[Paso], alcance: &[String], argv: &[String]) -> Paso {
         .clone()
 }
 
-struct EntornoPruebas {
-    nativo: Box<dyn Aislamiento>,
-    paso: Paso,
-    sustituir: bool,
+pub(super) struct EntornoPruebas {
+    pub(super) nativo: Box<dyn Aislamiento>,
+    pub(super) paso: Paso,
+    pub(super) sustituir: bool,
 }
 
 impl EntornoPruebas {
-    fn solicitud(&self, sol: &SolicitudAislada) -> SolicitudAislada {
+    pub(super) fn solicitud(&self, sol: &SolicitudAislada) -> SolicitudAislada {
         let mut sol = sol.clone();
         let [raiz] = sol.lectura_rx.as_slice() else {
             return sol;

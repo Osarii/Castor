@@ -7,6 +7,30 @@ use crate::isolation::SolicitudAislada;
 use crate::preparacion::{envolver, Cierre, Plan};
 
 impl ProveedorMisionReal {
+    pub(super) fn preparar_dependencias(&self, worktree: &Path) -> Result<(), String> {
+        let Some(preparador) = &self.preparador_dependencias else { return Ok(()); };
+        let resultado = (|| {
+            let Some(plan) = preparador(worktree)? else { return Ok(()); };
+            let git_antes = crate::preparacion::git_file(worktree)?;
+            let canario = |sol: &SolicitudAislada, tmp: &Path| {
+                if !self.exigir_canario { return Ok(()); }
+                let mut sin_red = sol.clone();
+                sin_red.permitir_red = false;
+                self.sonda_canario(worktree, tmp, &sin_red)
+            };
+            let etapa = self.registro_actividad.as_ref().map(|(data, mision)|
+                crate::actividad_corrida::EtapaActividad::iniciar(data, mision, "dependencias", None));
+            let resultado = crate::preparacion::ejecutar(&plan, worktree, self.aislamiento.as_ref(), &self.cancelado, false, &canario);
+            if let Some(etapa) = etapa { etapa.registrar_fin("Instalación de dependencias", resultado.is_err()); }
+            resultado?;
+            if crate::preparacion::git_file(worktree)? != git_antes {
+                return Err("cambió el archivo .git de la copia".into());
+            }
+            Ok(())
+        })();
+        resultado.map_err(|e: String| format!("PREPARACION_FALLIDA: No se pudieron instalar las dependencias: {e}"))
+    }
+
     /// Plan ya verificado al inicio de la misión; no se vuelve a leer del disco.
     pub fn con_preparacion(mut self, plan: Option<Plan>) -> Self {
         self.preparacion = plan;

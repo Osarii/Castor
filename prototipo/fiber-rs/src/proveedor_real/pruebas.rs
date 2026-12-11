@@ -80,7 +80,8 @@ impl ProveedorMisionReal {
         }
         rutas.sort();
         rutas.dedup();
-        // Solo archivos de la base y copiados: Cargo.lock, target/ y .fiber-tmp/ son artefactos.
+        self.preparar_dependencias(ruta_candidato)?;
+        // La huella se toma después de generar los lockfiles autorizados.
         let antes = huella_candidato(ruta_candidato, &rutas)?;
         let tmp = ruta_candidato.join(".fiber-tmp");
         fs::create_dir(&tmp).map_err(|e| format!("TEST_TMPDIR_CREATE: {e}"))?;

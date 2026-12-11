@@ -2,6 +2,7 @@
 pub(crate) mod fases;
 pub(crate) mod git;
 pub(crate) mod pruebas;
+mod instalacion;
 
 use dependencias_rs::Plan;
 use fiber_rs::{

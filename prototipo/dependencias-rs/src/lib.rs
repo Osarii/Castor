@@ -79,11 +79,29 @@ pub fn planificar<'a>(
     es_flutter: impl Fn(&str) -> bool,
     path: Option<&OsStr>,
 ) -> Result<Plan, String> {
+    planificar_modo(rutas, es_flutter, path, false)
+}
+
+/// Instalación autorizada de una app en construcción: conserva los locks generados.
+pub fn planificar_app<'a>(
+    rutas: impl IntoIterator<Item = &'a str>,
+    es_flutter: impl Fn(&str) -> bool,
+    path: Option<&OsStr>,
+) -> Result<Plan, String> {
+    planificar_modo(rutas, es_flutter, path, true)
+}
+
+fn planificar_modo<'a>(
+    rutas: impl IntoIterator<Item = &'a str>,
+    es_flutter: impl Fn(&str) -> bool,
+    path: Option<&OsStr>,
+    app_nueva: bool,
+) -> Result<Plan, String> {
     let mut pasos = Vec::new();
     let mut ignorar = vec![".quimera-deps/"];
     let mut faltantes = Vec::new();
-    for (dir, ecosistema, archivos) in deteccion::detectar(rutas) {
-        let paso = catalogo::paso(dir, ecosistema, &archivos, &es_flutter)?;
+    for (dir, ecosistema, archivos) in deteccion::detectar(rutas, app_nueva) {
+        let paso = catalogo::paso(dir, ecosistema, &archivos, &es_flutter, app_nueva)?;
         for patron in paso.ignorar {
             if !ignorar.contains(patron) {
                 ignorar.push(patron);

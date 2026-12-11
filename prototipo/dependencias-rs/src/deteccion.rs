@@ -25,6 +25,7 @@ pub(crate) type Archivos<'a> = BTreeSet<&'a str>;
 /// quedan a cargo de quien llama.
 pub(crate) fn detectar<'a>(
     rutas: impl IntoIterator<Item = &'a str>,
+    app_nueva: bool,
 ) -> Vec<(&'a str, Ecosistema, Archivos<'a>)> {
     use Ecosistema::*;
     let mut carpetas = BTreeMap::<_, Archivos>::new();
@@ -56,7 +57,9 @@ pub(crate) fn detectar<'a>(
             .chain((!dir.is_empty()).then_some(""))
             .any(|d| carpetas.get(d).is_some_and(|a| a.contains("Cargo.toml")));
         for (ecosistema, presente) in [
-            (Bun, contiene(&["bun.lock", "bun.lockb"])),
+            (Bun, contiene(&["bun.lock", "bun.lockb"]) || (app_nueva
+                && contiene(&["package.json"])
+                && !contiene(&["package-lock.json", "pnpm-lock.yaml", "yarn.lock"]))),
             (Npm, contiene(&["package-lock.json"])),
             (Pnpm, contiene(&["pnpm-lock.yaml"])),
             (Yarn, contiene(&["yarn.lock"])),
