@@ -73,6 +73,54 @@ pub(crate) fn head_sha(repo: &Path) -> Result<String, String> {
     git_trim(repo, &["rev-parse", "--verify", "HEAD"])
 }
 
+pub(crate) fn rama_actual(repo: &Path) -> Result<Option<String>, String> {
+    let salida = comando_git(repo)
+        .args(["symbolic-ref", "--quiet", "HEAD"])
+        .output()
+        .map_err(|e| format!("No se pudo consultar la rama actual: {e}"))?;
+    if salida.status.success() {
+        let ref_rama = String::from_utf8(salida.stdout)
+            .map_err(|e| format!("Salida de git no válida: {e}"))?;
+        let trimmed = ref_rama.trim();
+        return Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()));
+    }
+    if salida.status.code() == Some(1) {
+        return Ok(None);
+    }
+    let stderr = String::from_utf8_lossy(&salida.stderr).trim().to_owned();
+    Err(if stderr.is_empty() {
+        format!("git symbolic-ref falló con estado {}", salida.status)
+    } else {
+        stderr
+    })
+}
+
+fn existe_en_head(repo: &Path, ruta: &str) -> bool {
+    let spec = format!("HEAD:{ruta}");
+    comando_git(repo)
+        .args(["cat-file", "-e", &spec])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn ruta_relativa_dentro(base: &Path, relativa: &str) -> Result<PathBuf, String> {
+    let mut actual = base.to_path_buf();
+    let mut tuvo_componentes = false;
+    for comp in Path::new(relativa).components() {
+        match comp {
+            Component::Normal(seg) => {
+                tuvo_componentes = true;
+                actual.push(seg);
+            }
+            _ => return Err(format!("Ruta relativa inválida: {relativa}")),
+        }
+    }
+    if !tuvo_componentes {
+        return Err("Ruta relativa vacía.".into());
+    }
+    Ok(actual)
+}
+
 pub(crate) fn ruta_sin_enlaces(base: &Path, relativa: &str) -> Result<PathBuf, String> {
     let mut actual = base.to_path_buf();
     let mut tuvo_componentes = false;
@@ -175,11 +223,20 @@ pub(crate) fn estado_cambios(repo: &Path) -> Result<Vec<CambioGit>, String> {
         let es_rename_o_copia =
             matches!(bytes[0], b'R' | b'C') || matches!(bytes[1], b'R' | b'C');
         if es_rename_o_copia {
-            let _origen = partes.next();
+            if let Some(origen) = partes.next() {
+                cambios.push(CambioGit {
+                    ruta: origen.to_owned(),
+                    es_nuevo: false,
+                });
+            }
         }
+        let es_nuevo = xy == "??"
+            || bytes[0] == b'A'
+            || bytes[1] == b'A'
+            || (es_rename_o_copia && !existe_en_head(repo, ruta));
         cambios.push(CambioGit {
             ruta: ruta.to_owned(),
-            es_nuevo: xy == "??",
+            es_nuevo,
         });
     }
     Ok(cambios)
@@ -189,28 +246,103 @@ pub(crate) fn revertir_cambios(repo: &Path, cambios: &[CambioGit]) -> Result<(),
     if cambios.is_empty() {
         return Ok(());
     }
-    let _ = git_crudo(repo, &["reset", "-q", "HEAD", "--"]);
+    let mut errores: Vec<String> = Vec::new();
+    if let Err(e) = git_crudo(repo, &["reset", "-q", "HEAD", "--"]) {
+        errores.push(format!("No se pudo restaurar el índice: {e}"));
+    }
     let mut rastreados: Vec<&str> = Vec::new();
     for cambio in cambios {
         if cambio.es_nuevo {
-            let destino = repo.join(&cambio.ruta);
-            if let Ok(meta) = fs::symlink_metadata(&destino) {
-                if meta.file_type().is_dir() {
-                    fs::remove_dir_all(&destino)
-                        .map_err(|e| format!("No se pudo limpiar {}: {e}", cambio.ruta))?;
-                } else {
-                    fs::remove_file(&destino)
-                        .map_err(|e| format!("No se pudo limpiar {}: {e}", cambio.ruta))?;
+            let destino = match ruta_relativa_dentro(repo, &cambio.ruta) {
+                Ok(p) => p,
+                Err(e) => {
+                    errores.push(e);
+                    continue;
+                }
+            };
+            match fs::symlink_metadata(&destino) {
+                Ok(meta) if meta.file_type().is_dir() => {
+                    if let Err(e) = fs::remove_dir_all(&destino) {
+                        errores.push(format!("No se pudo limpiar {}: {e}", cambio.ruta));
+                    }
+                }
+                Ok(_) => {
+                    if let Err(e) = fs::remove_file(&destino) {
+                        errores.push(format!("No se pudo limpiar {}: {e}", cambio.ruta));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    errores.push(format!("No se pudo inspeccionar {}: {e}", cambio.ruta));
                 }
             }
         } else {
             rastreados.push(cambio.ruta.as_str());
         }
     }
+    rastreados.sort_unstable();
+    rastreados.dedup();
     if !rastreados.is_empty() {
         let mut args = vec!["checkout", "HEAD", "--"];
         args.extend(rastreados);
-        git_crudo(repo, &args)?;
+        if let Err(e) = git_crudo(repo, &args) {
+            errores.push(format!("No se pudieron restaurar archivos modificados: {e}"));
+        }
+    }
+    if errores.is_empty() {
+        Ok(())
+    } else {
+        Err(errores.join("; "))
+    }
+}
+
+/// Restaura la rama y el `HEAD` iniciales cuando un paso de instalación los alteró.
+///
+/// Evita `git reset --hard`: intenta primero `git reset --keep` (que protege cambios locales
+/// no confirmados si hubiera conflicto) y, si `--keep` rechaza por ediciones superpuestas del
+/// propio paso, usa `git reset --soft` seguido de la reversión controlada del índice y árbol.
+pub(crate) fn restaurar_head_y_rama(
+    repo: &Path,
+    head_inicial: &str,
+    rama_inicial: Option<&str>,
+) -> Result<(), String> {
+    let rama_despues = rama_actual(repo)?;
+    if rama_despues.as_deref() != rama_inicial {
+        let cambiar = || -> Result<String, String> {
+            match rama_inicial {
+                Some(ref_rama) => {
+                    let nombre = ref_rama.strip_prefix("refs/heads/").unwrap_or(ref_rama);
+                    git_crudo(repo, &["checkout", nombre])
+                }
+                None => git_crudo(repo, &["checkout", "--detach", head_inicial]),
+            }
+        };
+        if cambiar().is_err() {
+            if let Ok(cambios) = estado_cambios(repo) {
+                let _ = revertir_cambios(repo, &cambios);
+            }
+            cambiar()?;
+        }
+    }
+
+    let head_despues = head_sha(repo)?;
+    if head_despues != head_inicial {
+        if git_crudo(repo, &["reset", "--keep", head_inicial]).is_err() {
+            git_crudo(repo, &["reset", "--soft", head_inicial])?;
+        }
+    }
+
+    let restantes = estado_cambios(repo)?;
+    if !restantes.is_empty() {
+        revertir_cambios(repo, &restantes)?;
+    }
+
+    let head_final = head_sha(repo)?;
+    let rama_final = rama_actual(repo)?;
+    if head_final != head_inicial || rama_final.as_deref() != rama_inicial {
+        return Err(format!(
+            "No se pudo restaurar HEAD ({head_inicial}) y la rama inicial."
+        ));
     }
     Ok(())
 }
