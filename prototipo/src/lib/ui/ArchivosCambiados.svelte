@@ -261,9 +261,9 @@
   }
 
   .estado-a {
-    color: var(--ok);
-    background: var(--okf);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 28%, transparent);
+    color: var(--txt2);
+    background: var(--hover);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--txt2) 28%, transparent);
   }
 
   .estado-r {
@@ -273,9 +273,9 @@
   }
 
   .estado-d {
-    color: var(--rojo);
-    background: var(--rojof);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rojo) 28%, transparent);
+    color: var(--txt2);
+    background: var(--hover);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--txt2) 28%, transparent);
   }
 
   .ruta {
@@ -298,7 +298,7 @@
   .fila.eliminado .nombre {
     color: var(--txt2);
     text-decoration: line-through;
-    text-decoration-color: color-mix(in srgb, var(--rojo) 55%, transparent);
+    text-decoration-color: color-mix(in srgb, var(--txt2) 55%, transparent);
   }
 
   .metricas {
@@ -311,11 +311,11 @@
   }
 
   .mas {
-    color: var(--ok);
+    color: var(--txt2);
   }
 
   .menos {
-    color: var(--rojo);
+    color: var(--txt2);
   }
 
   .cero {
@@ -340,11 +340,11 @@
   }
 
   .cuadro.verde {
-    background: var(--ok);
+    background: var(--txt2);
   }
 
   .cuadro.rojo {
-    background: var(--rojo);
+    background: var(--txt2);
   }
 
   .churn-ok {

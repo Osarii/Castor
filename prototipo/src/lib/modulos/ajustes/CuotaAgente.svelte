@@ -52,5 +52,5 @@
   .izquierda { clip-path:inset(0 50% 0 0); }
   .derecha .arco { clip-path:inset(0 50% 0 0); }
   .izquierda .arco { clip-path:inset(0 0 0 50%); }
-  .arco { background:var(--traza-en-curso); }
+  .arco { background:var(--txt2); }
 </style>

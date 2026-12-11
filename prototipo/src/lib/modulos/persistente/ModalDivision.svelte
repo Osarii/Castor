@@ -181,7 +181,7 @@
   .modal-telon {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--velo-hoja);
     display: grid;
     place-items: center;
     padding: 20px;

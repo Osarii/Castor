@@ -5,7 +5,7 @@ import { colorEstado } from './estadoColorModelo';
 const estilo = {
   necesita: { color: colorEstado('necesita'), duracion: 5, etiqueta: 'Te necesita' },
   curso: { color: colorEstado('en_curso'), duracion: 4, etiqueta: 'En curso' },
-  error: { color: colorEstado('fallida'), duracion: 3, etiqueta: 'Bloqueado o con error' },
+  error: { color: colorEstado('fallida'), duracion: 3, etiqueta: 'Con error' },
   terminado: { color: colorEstado('verificada'), duracion: 0, etiqueta: 'Verificado' },
 } as const;
 
@@ -21,9 +21,9 @@ export function estadoHazProyecto(tareas: readonly {
 }[]): EstadoHaz {
   const fases = tareas.flatMap(t => t.objetivo.tareas);
   if (!fases.length) return 'inactivo';
-  if (tareas.some(t => t.objetivo.estado === 'bloqueado')
-    || fases.some(f => f.estado === 'bloqueada' || f.estado === 'fallida_auditoria' || f.estado === 'fallida' || f.estado === 'parcial')) return 'error';
-  if (tareas.some(t => t.estado === 'necesita') || fases.some(f => f.estado === 'esperando_aprobacion')) return 'necesita';
+  if (fases.some(f => f.estado === 'fallida_auditoria' || f.estado === 'fallida')) return 'error';
+  if (tareas.some(t => t.estado === 'necesita' || t.objetivo.estado === 'bloqueado')
+    || fases.some(f => ['bloqueada', 'parcial', 'auditoria_incompleta', 'esperando_aprobacion'].includes(f.estado))) return 'necesita';
   if (tareas.some(t => t.estado === 'trabajando') || fases.some(f => f.estado === 'en_curso')) return 'curso';
   return fases.every(f => f.estado === 'verificada') ? 'terminado' : 'inactivo';
 }

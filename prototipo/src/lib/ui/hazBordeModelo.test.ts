@@ -15,10 +15,12 @@ test('las fases reales determinan la prioridad del borde', () => {
   const estado = (tarea: Tarea['estado'], ...fases: Tarea['objetivo']['tareas'][number]['estado'][]) =>
     estadoHazProyecto([{ estado: tarea, objetivo: { tareas: fases.map(estado => ({ estado })) } }]);
   expect(estado('trabajando')).toBe('inactivo');
-  expect(estado('necesita', 'bloqueada', 'en_curso')).toBe('error');
+  expect(estado('necesita', 'bloqueada', 'en_curso')).toBe('necesita');
   expect(estado('necesita', 'pendiente')).toBe('necesita');
   expect(estado('dormida', 'esperando_aprobacion')).toBe('necesita');
-  expect(estadoHazProyecto([{ estado: 'error', objetivo: { estado: 'bloqueado', tareas: [{ estado: 'pendiente' }] } }])).toBe('error');
+  expect(estadoHazProyecto([{ estado: 'error', objetivo: { estado: 'bloqueado', tareas: [{ estado: 'pendiente' }] } }])).toBe('necesita');
+  expect(estado('necesita', 'fallida', 'bloqueada')).toBe('error');
+  expect(estado('necesita', 'parcial')).toBe('necesita');
   expect(estado('trabajando', 'en_curso')).toBe('curso');
   expect(estado('hecha', 'verificada', 'pendiente')).toBe('inactivo');
   expect(estado('hecha', 'verificada')).toBe('terminado');

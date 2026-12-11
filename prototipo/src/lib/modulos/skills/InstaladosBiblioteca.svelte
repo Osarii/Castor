@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import { contarValoresDistintos } from '$lib/ui/pagina/metricasHerramientasModelo';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
@@ -16,8 +17,7 @@
   import UsoAgentesBiblioteca from './UsoAgentesBiblioteca.svelte';
   import {
     formatearBytes, formatearFechaUnix,
-    insigniaSeguridad,
-    nombreTipoSingular,
+    insigniaSeguridad, nombreTipoSingular,
     textoAutor,
     textoLicencia,
   } from './catalogoModelo';
@@ -285,8 +285,8 @@
                       <div class="item-titulo">
                         <strong>{el.name}</strong>
                         <span class="pil trabajando">Instalado</span>
-                        <span class="pil hecha">{nombreTipoSingular(el.tipo)}</span>
-                        <span class="pil hecha">{el.category}</span>
+                        <PastillaCategoria texto={nombreTipoSingular(el.tipo)} />
+                        <PastillaCategoria texto={el.category} />
                       </div>
                       <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
                     </div>

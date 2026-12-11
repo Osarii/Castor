@@ -44,18 +44,18 @@
 <svg class="diagrama" viewBox={`0 0 ${ancho} ${alto}`} aria-hidden="true" focusable="false">
   <defs>
     <radialGradient id={`${id}-halo`}>
-      <stop stop-color="var(--pri)" stop-opacity=".28" />
+      <stop stop-color="var(--txt2)" stop-opacity=".28" />
       <stop offset=".52" stop-color="var(--boton-pri)" stop-opacity=".17" />
       <stop offset="1" stop-color="var(--boton-pri)" stop-opacity="0" />
     </radialGradient>
     <linearGradient id={`${id}-centro`} x2="1" y2="1">
-      <stop stop-color="var(--pri)" />
+      <stop stop-color="var(--txt2)" />
       <stop offset="1" stop-color="var(--boton-pri)" />
     </linearGradient>
     {#if !reducido}
       <radialGradient id={`${id}-pulso`}>
-        <stop stop-color="var(--pri)" />
-        <stop offset=".35" stop-color="var(--pri)" stop-opacity=".75" />
+        <stop stop-color="var(--txt2)" />
+        <stop offset=".35" stop-color="var(--txt2)" stop-opacity=".75" />
         <stop offset="1" stop-color="var(--boton-pri)" stop-opacity="0" />
       </radialGradient>
       <mask id={`${id}-rutas`} maskUnits="userSpaceOnUse" x="0" y="0" width={ancho} height={alto}>
@@ -106,15 +106,15 @@
 <style>
   .diagrama {
     --trazo: color-mix(in srgb, var(--linea2) 76%, var(--boton-pri));
-    --nodo-fondo: color-mix(in srgb, var(--sobre-pri) 89%, var(--pri));
-    --borde-centro: color-mix(in srgb, var(--pri) 79%, var(--sobre-boton-pri));
+    --nodo-fondo: color-mix(in srgb, var(--sobre-pri) 89%, var(--txt2));
+    --borde-centro: color-mix(in srgb, var(--txt2) 79%, var(--sobre-boton-pri));
     display: block;
     width: min(100%, 600px);
     max-height: 100%;
     pointer-events: none;
   }
   .circuito { color: var(--trazo); }
-  .iluminado { color: color-mix(in srgb, var(--pri) 72%, var(--trazo)); }
+  .iluminado { color: color-mix(in srgb, var(--txt2) 72%, var(--trazo)); }
   .satelite { color: var(--sobre-boton-pri); }
   text { fill: currentColor; font: 600 18px var(--sans); }
   .pulso { opacity: 0; transform-box: view-box; transform-origin: 0 0; }

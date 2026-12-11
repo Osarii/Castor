@@ -16,7 +16,7 @@
     />{:else}<rect
       width="100%"
       height="100%"
-      fill="white"
+      fill="var(--blanco-tecnico)"
     />{#each capture.original.paint as p}{#if p.text !== null}<text
           x={p.rect.x}
           y={p.rect.y + (p.font_size ?? 16)}
@@ -30,6 +30,6 @@
   svg {
     display: block;
     width: 100%;
-    background: #fff;
+    background: var(--blanco-tecnico);
   }
 </style>

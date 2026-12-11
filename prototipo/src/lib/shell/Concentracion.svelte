@@ -135,7 +135,7 @@
   .reloj { display:grid; align-items:center; justify-items:center; }
   .indicador { display:grid; justify-items:center; gap:8px; padding:10px; }
   .tiempo { font:600 clamp(2rem,10cqi,5rem)/1 var(--mono); font-variant-numeric:tabular-nums; letter-spacing:-.05em; }
-  .activa .tiempo { color:var(--ok); }
+  .activa .tiempo { color:var(--txt2); }
   p { margin:0; display:flex; gap:6px; align-items:center; color:var(--txt2); }
   ul { list-style:none; margin:0; padding:0; }
   li { display:flex; justify-content:space-between; gap:6px; padding:8px; font-size:var(--f-sec); border-bottom:1px solid var(--linea); }

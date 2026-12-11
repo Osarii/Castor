@@ -282,7 +282,7 @@
     flex-shrink: 0;
     border: 1px solid var(--linea);
     border-radius: 6px;
-    background: repeating-conic-gradient(var(--panel-2) 0% 25%, #fff 0% 50%) 50% / 8px
+    background: repeating-conic-gradient(var(--panel-2) 0% 25%, var(--blanco-tecnico) 0% 50%) 50% / 8px
       8px;
     overflow: hidden;
   }

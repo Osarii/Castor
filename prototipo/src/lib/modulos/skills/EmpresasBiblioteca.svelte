@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
@@ -36,7 +37,6 @@
     alIrAGithub: () => void;
     contextoInstalacion?: ContextoInstalacionUi;
   } = $props();
-
   let respuesta = $state<RespuestaEmpresas | null>(null);
   let origen = $state<FiltroOrigenEmpresa>('todas');
   let orden = $state<OrdenEmpresas>('instalaciones');
@@ -344,7 +344,7 @@
           <div class="grupo-empresas">
             <div class="grupo-cabecera">
               <h3>Mantenidas por la comunidad</h3>
-              <span class="pil hecha">{agrupadas.comunidad.length}</span>
+              <PastillaCategoria texto={agrupadas.comunidad.length} />
             </div>
             {@render listaEmpresas(agrupadas.comunidad)}
           </div>

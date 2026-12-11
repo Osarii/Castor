@@ -148,3 +148,7 @@ La acción «Volver a auditar» en Hoy, Lienzo, Fases y la portada de la tarea u
 En la hoja de importación, el tramo indeterminado recorre la pista en 1,5 s mientras Git aún no entrega un porcentaje. Con un porcentaje, el motor interpola el ancho visible hasta el valor recibido. Al cambiar de decena, un destello de 450 ms recorre solo el relleno. Con movimiento reducido, el tramo indeterminado queda fijo y el avance determinado se actualiza al recibir el dato. Los orbes del informe y de la lista de fuentes usan el estado de trabajo existente y el lienzo dibuja solo cuando resulta visible.
 
 En Ajustes, API keys reutiliza el fundido de sección y el relleno de «Agregar API key». Las filas muestran el estado del llavero de inmediato y el foco pasa al campo de la llave. El perfil de agente personalizado y las tarifas por modelo reutilizan el desplegable de la aplicación. Nuevo proyecto y Coordinador conservan el movimiento de sus paneles al mostrar los agentes detectados.
+
+## Patrón 74 · Punto activo compartido
+
+`src/lib/ui/PuntoAgente.svelte` usa `bucleLineal` del motor: 2,8 s, escala 1 → 0,84 → 1 y opacidad 1 → 0,54 → 1. `PastillaEstado` lo incluye para toda la familia Activo; también lo consumen sidebar, barra inferior y «En vivo». Pausa al ocultar el documento, se cancela al ocultar la sección o desmontar y respeta movimiento reducido del sistema y de Quimera. En movimiento reducido conserva el punto estático y el nombre del estado.

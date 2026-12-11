@@ -5,7 +5,7 @@
 
 <!-- Origami original: cada plano termina en una arista, sin curvas ni recursos externos. -->
 <svg viewBox="0 0 100 100" aria-hidden="true">
-  <path fill="var(--pri)" d="M12 43 9 9 30 16 40 29 60 29 70 16 91 9 88 43 95 62 78 83 50 94 22 83 5 62Z" />
+  <path fill="var(--txt2)" d="M12 43 9 9 30 16 40 29 60 29 70 16 91 9 88 43 95 62 78 83 50 94 22 83 5 62Z" />
   <path fill="var(--panda-pliegue)" d="m9 9 21 7 10 13-22 10ZM91 9 70 16 60 29l22 10ZM5 62l19 14 26 18-28-11Zm90 0L76 76 50 94l28-11ZM40 29h20L50 62Z" />
   <path fill="var(--panda-claro)" d="m15 17 12 5-9 17Zm70 0-12 5 9 17ZM12 48l25 8-13 20-12-12Zm76 0-25 8 13 20 12-12ZM30 76l20-14 20 14-20 14Z" />
   <path fill="var(--panda-claro)" d="m21 41 16-6 5 12-14-2Zm58 0-16-6-5 12 14-2Z" />

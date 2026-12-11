@@ -67,3 +67,7 @@ Para dar relieve sin `backdrop-filter`, glow ni grano, se usan tres niveles opac
 | Borde superior de tarjeta (1 px) | `--borde-superior-tarjeta` | `#e2dfd9` | `#38393c` |
 | Fondo informativo pastel | `--fondo-informativo` | `#e1edf5` | `#283c49` |
 | Sombra flotante (una capa) | `--sombra-flotante` | `0 4px 14px #00000018` | `0 4px 16px #00000040` |
+
+## Patrón semántico · 74
+
+La norma vigente es [patron-color.md](patron-color.md). Sustituye las asociaciones históricas de actividad y éxito descritas arriba: éxito es verde, actividad azul con punto del motor, atención ámbar, error carmín e información violeta. La marca #8C0E03 se reserva para acción principal y selección; categorías y datos se presentan en grises. No se cambian las superficies ni los textos base del encargo 73.

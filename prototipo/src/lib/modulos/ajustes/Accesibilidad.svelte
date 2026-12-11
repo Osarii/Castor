@@ -68,7 +68,7 @@
   .muestra { padding:8px 0; }
   ul { display:flex; flex-wrap:wrap; gap:10px; list-style:none; margin:10px 0 0; padding:0; }
   li { display:flex; align-items:center; gap:7px; font-size: .8125rem; padding:4px 6px; border:1px solid var(--linea); border-radius:8px; }
-  .necesita { color:var(--atn); } .trabajando { color:var(--ok); } .hecha { color:var(--txt2); } .error { color:var(--rojo); } .dormida { color:var(--txt3); }
+  .necesita { color:var(--atn); } .trabajando { color:var(--traza-en-curso); } .hecha { color:var(--txt2); } .error { color:var(--rojo); } .dormida { color:var(--txt3); }
   li.hecha :global(svg.estado.hecha) { color:inherit; }
   .guardado { font-size: .75rem; color:var(--txt3); }
 </style>

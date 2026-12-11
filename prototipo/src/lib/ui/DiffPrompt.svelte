@@ -231,11 +231,11 @@
   }
 
   .mas {
-    color: var(--ok);
+    color: var(--txt2);
   }
 
   .menos {
-    color: var(--rojo);
+    color: var(--txt2);
   }
 
   .controles {
@@ -311,20 +311,20 @@
   }
 
   .tipo-agregada {
-    background: var(--okf);
+    background: var(--hover);
   }
 
   .tipo-agregada .signo {
-    color: var(--ok);
+    color: var(--txt2);
     font-weight: 700;
   }
 
   .tipo-quitada {
-    background: var(--rojof);
+    background: var(--hover);
   }
 
   .tipo-quitada .signo {
-    color: var(--rojo);
+    color: var(--txt2);
     font-weight: 700;
   }
 

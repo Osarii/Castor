@@ -189,9 +189,9 @@
   }
 
   .actualizador-al-dia {
-    background-color: color-mix(in srgb, var(--ok) 8%, transparent);
-    color: var(--ok);
-    border: 1px solid color-mix(in srgb, var(--ok) 20%, transparent);
+    background-color: color-mix(in srgb, var(--informacion) 8%, transparent);
+    color: var(--informacion);
+    border: 1px solid color-mix(in srgb, var(--informacion) 20%, transparent);
   }
 
   .actualizador-disponible,
@@ -279,7 +279,7 @@
   .progreso-barra {
     width: 100%;
     height: 0.375rem;
-    background-color: rgba(0, 0, 0, 0.08);
+    background-color: var(--actualizacion-hover);
     border-radius: 9999px;
     overflow: hidden;
   }
@@ -316,7 +316,7 @@
 
   .btn-descartar {
     appearance: none;
-    border: 1px solid rgba(0, 0, 0, 0.15);
+    border: 1px solid var(--actualizacion-borde);
     background-color: transparent;
     color: inherit;
     font-size: 0.75rem;
@@ -326,7 +326,7 @@
   }
 
   .btn-descartar:hover {
-    background-color: rgba(0, 0, 0, 0.04);
+    background-color: var(--actualizacion-control);
   }
 
   :global(.icono-giro) {
@@ -346,7 +346,7 @@
   :global(.icono-exito) {
     width: 1rem;
     height: 1rem;
-    color: var(--ok);
+    color: var(--informacion);
   }
 
   :global(.icono-alerta) {

@@ -55,7 +55,7 @@
 <style>
   .propuesta { display: grid; gap: 8px; min-width: 0; padding: 12px 16px; overflow-wrap: anywhere; }
   header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-  header > :global(.ic) { flex: none; color: var(--pri-t); }
+  header > :global(.ic) { flex: none; color: var(--txt2); }
   .titulo { flex: 1 1 12rem; min-width: 0; }
   h2 { margin: 0; font-size: var(--f-base); }
   p { margin: 0; font-size: var(--f-sec); color: var(--txt2); }

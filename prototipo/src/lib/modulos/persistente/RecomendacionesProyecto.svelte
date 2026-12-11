@@ -630,8 +630,8 @@
     color: var(--ok);
   }
   .rec-insignia.necesita {
-    border-color: var(--ambar, var(--rojo));
-    color: var(--ambar, var(--rojo));
+    border-color: var(--atencion);
+    color: var(--atencion);
   }
   .rec-crear-skill {
     justify-items: start;

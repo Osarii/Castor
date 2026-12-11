@@ -194,7 +194,7 @@
   .nombre, .estado, .elegida, .error { display: flex; align-items: center; gap: 8px; }
   .nombre, .acciones { flex-wrap: wrap; }
   .elegida { font-size: 0.75rem; color: var(--txt2); }
-  .conectada { color: var(--ok); }
+  .conectada { color: var(--txt2); }
   .correo { color: var(--txt); user-select: text; overflow-wrap: anywhere; }
   code { font: 0.75rem/1.45 var(--mono); color: var(--txt2); overflow-wrap: anywhere; user-select: text; }
   .acciones { display: flex; gap: 8px; }

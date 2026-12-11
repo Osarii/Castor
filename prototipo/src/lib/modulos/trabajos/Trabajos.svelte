@@ -336,7 +336,7 @@
 <HojaNuevoTrabajo />
 <style>
   :global(html:not([data-daltonismo='rojo-verde'], [data-daltonismo='azul-amarillo'], [data-daltonismo='sin-color'])) .vista-trabajos {
-    --salvia-estado:color-mix(in srgb, var(--ok) 72%, #99ad75);
+    --salvia-estado:var(--traza-en-curso);
   }
   .opciones .contenido-popover-vista { width:max-content; min-width:11rem; padding:4px; }
   .opciones button { display:flex; width:100%; justify-content:flex-start; }

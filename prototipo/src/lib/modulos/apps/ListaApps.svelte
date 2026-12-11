@@ -1,4 +1,8 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
+
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { fundirSeleccion, relleno } from '$lib/ui/movimiento';
@@ -69,17 +73,10 @@
         <span class="identidad">
           <span class="nombre">{app.nombre}</span>
           {#if app.tipoOStack}
-            <span class="meta">{app.tipoOStack}</span>
+            <PastillaCategoria texto={app.tipoOStack} />
           {/if}
         </span>
-        <span
-          class="estado"
-          class:atencion={app.claveEstado === 'espera_aprobacion'}
-          class:detenida={app.claveEstado === 'detenida'}
-          class:verificada={app.claveEstado === 'verificada'}
-        >
-          {app.estadoTexto}
-        </span>
+        <PastillaEstado estado={app.claveEstado} texto={app.estadoTexto} />
       </button>
     {/each}
   </nav>
@@ -156,34 +153,10 @@
     white-space: nowrap;
   }
 
-  .meta {
-    font-size: 11px;
-    color: var(--txt3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
 
-  .estado {
-    margin-inline-start: auto;
-    flex: none;
-    font-size: 12px;
-    color: var(--txt2);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
 
-  .estado.atencion {
-    color: var(--atn);
-  }
 
-  .estado.detenida {
-    color: var(--rojo);
-  }
 
-  .estado.verificada {
-    color: var(--ok);
-  }
 
   .vacio {
     display: flex;

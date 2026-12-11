@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import { alternarMovimiento, relleno } from '$lib/ui/movimiento';
   import { abrirRuta, copiar } from '$lib/shell/menuEntidad';
   import { apps } from '$lib/servicios/apps';
@@ -105,7 +107,7 @@
   <header class="cabecera">
     <div class="titulo-wrap">
       <h2>{app.nombre}</h2>
-      <p class="estado-sub">{app.estadoTexto}</p>
+      <p class="estado-sub"><PastillaEstado estado={app.claveEstado} texto={app.estadoTexto} /></p>
     </div>
     <button type="button" class="control-vista icono-vista" aria-label="Cerrar inspector" onclick={alCerrar}>×</button>
   </header>

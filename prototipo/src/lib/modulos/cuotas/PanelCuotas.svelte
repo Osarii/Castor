@@ -96,5 +96,5 @@
   .cuentas { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%, 390px),1fr)); align-items:start; }
   .encabezado-cuenta { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
   .encabezado-cuenta > div { flex:1; min-width:0; }
-  button[aria-pressed="true"] { border-color:var(--ok); }
+  button[aria-pressed="true"] { border-color:var(--acento-texto); }
 </style>

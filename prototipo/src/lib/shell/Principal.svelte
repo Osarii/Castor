@@ -639,7 +639,7 @@
     <button class="estado-agentes" data-recorrido="trabajando" onclick={() => seleccionar('agentes')}
       oncontextmenu={e => contextoEstado(e, 'Ver agentes', () => seleccionar('agentes'))}
       title={actividadVigente ? textoAgentes(actividad.size) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.size) : 'Ver agentes'}>
-      <Icono nombre="agente" tamano={14} /><span class="etiqueta-estado" aria-hidden="true">
+      <Icono nombre="agente" tamano={14} />{#if actividadVigente && actividad.size > 0}<PuntoAgente estado="Trabajando" />{/if}<span class="etiqueta-estado" aria-hidden="true">
         {#if actividadVigente}<span use:contar={{ valor: actividad.size, entrada: false, cambios: true }}></span> {actividad.size === 1 ? 'agente trabajando' : 'agentes trabajando'}
         {:else}Actividad sin dato{/if}
       </span>
@@ -723,7 +723,7 @@
   @media (max-width:640px) { .estado .estado-consumo { display:none; } }
   @media (max-width:420px) { .estado .estado-agentes { display:none; } }
   .detalle-motor { color:var(--txt); }
-  .en-linea { color:var(--ok); }
+  .en-linea { color:var(--txt2); }
   .desconectado { color:var(--atn); }
   .fallo { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 12px; background:var(--panel); color:var(--rojo); border-top:1px solid var(--linea); }
 </style>

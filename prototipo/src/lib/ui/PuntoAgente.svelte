@@ -1,11 +1,16 @@
 <script lang="ts">
+  import { getContext } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { familiaDeEstado, colorEstado } from './estadoColorModelo';
   import { bucleLineal } from './movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
 
   let { estado, animar = true }: { estado?: string; animar?: boolean } = $props();
+  const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
+  const reducido = new MediaQuery('(prefers-reduced-motion: reduce)');
   let punto: HTMLElement;
   $effect(() => {
-    if (estado !== 'Trabajando' || !animar || movimientoReducido()) return;
+    if (familiaDeEstado(estado ?? '') !== 'activo' || !animar || !visible() || reducido.current || movimientoReducido()) return;
     const ciclo = bucleLineal(punto, [
       { offset: 0, opacity: 1, transform: 'scale(1)' },
       { offset: .5, opacity: .54, transform: 'scale(.84)' },
@@ -18,11 +23,8 @@
   });
 </script>
 
-<span bind:this={punto} aria-hidden="true" class:trabaja={estado === 'Trabajando'}
-  class:atencion={['Requiere atención', 'Sin sesión', 'Falta llave'].includes(estado ?? '')}></span>
+<span bind:this={punto} aria-hidden="true" style:background={colorEstado(estado ?? '')}></span>
 
 <style>
   span { display:inline-block; width:7px; height:7px; margin-inline:4px 3px; border-radius:50%; flex:none; background:var(--txt3); }
-  .trabaja { background:var(--ok); }
-  .atencion { background:var(--atn); }
 </style>

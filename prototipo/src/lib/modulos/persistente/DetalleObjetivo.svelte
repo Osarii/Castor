@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { colorEstado } from '$lib/ui/estadoColorModelo';
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import { lenguajeLlano } from './hechosActividadModelo';
   import type { RevisionFases } from '$lib/servicios/vistaFases';
   import Confirmacion from '$lib/ui/Confirmacion.svelte';
@@ -90,12 +91,7 @@
     <div>
       <h2 class="detalle-h2" title={`Id interno: ${objetivo.id}`}>{objetivo.titulo}</h2>
     </div>
-    <span
-      class="badge-est"
-      style:--estado={colorEstado(urgente ? 'requiere_atencion' : objetivo.estado)}
-    >
-      {etiquetaEstadoObjetivo(objetivo.estado)}
-    </span>
+    <PastillaEstado estado={urgente ? 'requiere_atencion' : objetivo.estado} texto={etiquetaEstadoObjetivo(objetivo.estado)} />
   </div>
 
   {/if}
@@ -311,13 +307,7 @@
     margin: 4px 0 0;
     color: var(--txt);
   }
-  .badge-est {
-    padding: 3px 8px;
-    border-radius: 99px;
-    font: 600 0.6875rem var(--mono);
-    background: color-mix(in srgb, var(--estado) 13%, var(--panel));
-    color: var(--estado);
-  }
+
 
   .permisos-autonomia {
     padding: 0 6px;

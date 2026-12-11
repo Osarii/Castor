@@ -271,8 +271,8 @@
   .nombre > span, small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   small { color:var(--txt2); }
   .sumas, .restas { flex:none; font-size:var(--f-etiqueta); font-weight:600; font-variant-numeric:tabular-nums; }
-  .sumas { color:var(--ok); }
-  .restas { color:var(--rojo); }
+  .sumas { color:var(--txt2); }
+  .restas { color:var(--txt2); }
   .detalle-archivo { padding-inline:12px; padding-block-start:10px; }
   .vista-imagen { display:block; max-width:min(100%, 20rem); max-height:12rem; margin:0 auto 12px; object-fit:contain; }
   .vista-binaria h3 { display:flex; gap:6px; align-items:center; overflow-wrap:anywhere; }

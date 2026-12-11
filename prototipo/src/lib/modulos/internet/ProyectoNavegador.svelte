@@ -149,8 +149,7 @@
   h3 { margin:0; color:var(--txt); font-size:var(--f-base); overflow-wrap:anywhere; }
   .servidor,.ficha small { color:var(--txt2); font-size:var(--f-sec); overflow-wrap:anywhere; }
   .servidor { display:flex; align-items:center; }
-  .servidor[data-estado='activo'] { color:var(--traza-en-curso); }
-  .servidor[data-estado='activo'] :global(span) { background:var(--traza-en-curso); }
+  .servidor[data-estado='activo'] { color:var(--txt2); }
   .servidor[data-estado='caido'],.ficha .error { color:var(--rojo); }
   .acciones { display:flex; gap:5px; flex-wrap:wrap; }
   @container aplicacion (max-width:450px) { .proyecto { grid-template-columns:1fr; } }

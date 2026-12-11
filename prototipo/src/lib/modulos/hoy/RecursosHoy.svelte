@@ -254,6 +254,6 @@
   @media (prefers-reduced-motion: reduce) { .columna { transform:none !important; } }
   .cuenta,.ventana { display:grid; gap:3px; padding-block:4px; }
   .medidor { height:4px; border-radius:var(--r-control); background:var(--linea2); overflow:hidden; }
-  .medidor span { display:block; height:100%; background:var(--ok); }
+  .medidor span { display:block; height:100%; background:var(--txt2); }
   summary { cursor:default; }
 </style>

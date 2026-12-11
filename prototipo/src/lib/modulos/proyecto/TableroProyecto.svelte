@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import { colorEstado } from '$lib/ui/estadoColorModelo';
   import { falloTrazaLegible } from '$lib/modulos/persistente/textoHumanoModelo';
   import { desplegarAcordeon, segmentado } from '$lib/ui/movimiento';
@@ -221,7 +223,7 @@
               <div class="fila-cabecera">
                 <button class="t" aria-expanded={expandida === t.id} aria-controls={panelId}
                   onclick={(e) => { expansionConPuntero = e.detail > 0; expandida = expandida === t.id ? null : t.id; }}>
-                  <span class="estado-tarea"><Icono nombre={iconos[t.estado]} /></span>
+                  <PastillaEstado estado={t.estado} texto={estados[t.estado]} />
                   <span class="texto-tarea">
                     <strong title={t.titulo}>{t.titulo}</strong>
                     <span class="progreso">
@@ -314,8 +316,6 @@
   .identificador { color:var(--txt3); font:var(--f-etiqueta) var(--mono); }
   .chevron-fila { display:grid; place-items:center; flex:none; margin-left:auto; }
   .t { display:flex; flex:1; align-items:center; min-width:0; min-height:50px; gap:10px; padding:6px; border-radius:8px; text-align:left; }
-  .estado-tarea { display:grid; place-items:center; flex:none; width:30px; height:30px; border-radius:9px; color:var(--estado); background:color-mix(in srgb, var(--estado) 16%, transparent); }
-  .estado-tarea :global(.ic) { width:16px; height:16px; }
   .texto-tarea { display:grid; gap:3px; flex:1; min-width:0; line-height:1.25; }
   .texto-tarea :is(strong, small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .texto-tarea strong { font-weight:600; }

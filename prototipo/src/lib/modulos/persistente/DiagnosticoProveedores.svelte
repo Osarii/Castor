@@ -281,7 +281,7 @@
     gap: 6px;
   }
   .card-prov.ok {
-    border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+    border-color: color-mix(in srgb, var(--txt2) 40%, transparent);
   }
   .cab-prov {
     display: flex;
@@ -296,8 +296,8 @@
     color: var(--atn);
   }
   .badge.ok {
-    background: color-mix(in srgb, var(--ok) 20%, transparent);
-    color: var(--ok);
+    background: color-mix(in srgb, var(--txt2) 20%, transparent);
+    color: var(--txt2);
   }
   .card-prov p {
     margin: 0;
@@ -324,7 +324,7 @@
     justify-content: space-between;
   }
   .ok-tx {
-    color: var(--ok);
+    color: var(--txt2);
   }
   .aviso-turno {
     margin: 6px 0 0;

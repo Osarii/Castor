@@ -8,7 +8,7 @@ test('cada estado usa el token compartido y actividad difiere de verificación',
     [['pendiente', 'desconocido'], '--txt2'],
     [['detenida', 'Requiere atención', 'esperando_aprobacion', 'bloqueada'], '--atn'],
     [['fallida', 'fallida_auditoria', 'error'], '--rojo'],
-    [['descartada'], '--txt3'],
+    [['descartada'], '--txt2'],
   ] as const) for (const estado of estados) expect(colorEstado(estado)).toBe(`var(${token})`);
   expect(colorEstado('en_curso')).not.toBe(colorEstado('verificada'));
 });

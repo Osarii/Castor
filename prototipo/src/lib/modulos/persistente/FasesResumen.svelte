@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import { falloTrazaLegible, registrosFase, textoHumano } from './textoHumanoModelo';
   import { mensajeDeTraza } from './trazaHumanaModelo';
   import { lenguajeLlano } from './hechosActividadModelo';
@@ -306,9 +308,8 @@
           <span class="extracto" title={decision.titulo}>{decision.titulo}</span>
           <span class="estados">
             <PastillaAreaFase area={tarea.plan_fase?.area} />
-            <span class="pildora-vista estado-fase" class:interrumpida={estadoTrabajo?.interrumpida}
-              use:cambio={{ valor: estadoTrabajo?.estado ?? decision.estado }}>{estadoTrabajo?.estado ?? decision.estado}</span>
-            {#if puedeIntegrarFase(tarea)}<span class="pildora-vista por-integrar">Por integrar</span>{/if}
+            <span use:cambio={{ valor: estadoTrabajo?.estado ?? decision.estado }}><PastillaEstado estado={estadoTrabajo?.estado ?? decision.estado} /></span>
+            {#if puedeIntegrarFase(tarea)}<PastillaEstado estado="Por integrar" />{/if}
           </span>
         {/snippet}
         <header class="cabecera">
@@ -473,7 +474,7 @@
   .aviso-captura { margin:4px 0; padding:7px 9px; border-radius:var(--r-control); background:var(--atnf); color:var(--atn); font-size:var(--f-sec); }
   .lista-fases { display:grid; gap:10px; list-style:none; margin:0; padding:0; }
   .tarjeta-fase { min-width:0; border:1px solid var(--borde-vista); border-radius:var(--r-tarjeta); background:var(--tarjeta-vidrio, var(--panel)); --estado:var(--txt2); --fondo-estado:var(--campo); }
-  .tarjeta-fase.seleccionada { border-color:color-mix(in srgb, var(--estado) 34%, var(--borde-vista)); }
+  .tarjeta-fase.seleccionada { border-color:var(--acento-texto); }
   .cabecera { display:grid; gap:8px; padding:12px 14px; border-radius:inherit; background:linear-gradient(105deg, color-mix(in srgb, var(--fondo-estado) 50%, transparent), transparent 72%); }
   .fase { display:flex; align-items:center; gap:6px 10px; width:100%; font-size:var(--f-base); text-align:start; color:var(--txt); }
   button.fase { border-radius:var(--r-control); }
@@ -481,8 +482,6 @@
   .numero { flex:none; color:var(--estado); font-size:var(--f-etiqueta); font-variant-numeric:tabular-nums; }
   .extracto { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .estados { display:flex; flex-wrap:wrap; gap:4px; }
-  .estado-fase { background:var(--fondo-estado); color:var(--estado); white-space:normal; }
-  .por-integrar { background:var(--atnf); color:var(--atn); }
   .datos-fase { display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--txt2); font-size:var(--f-sec); font-variant-numeric:tabular-nums; }
   .datos-fase:empty { display:none; }
   .datos-fase span { display:inline-flex; align-items:center; gap:6px; }
@@ -501,7 +500,7 @@
   .consigna-completa { max-width:75ch; white-space:pre-wrap; line-height:1.55; }
   .capturar { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:12px 0; }
   .capturar label { display:grid; gap:4px; min-width:0; max-width:100%; }
-  .sumas { color:var(--pri-t); font-variant-numeric:tabular-nums; }
+  .sumas { color:var(--txt2); font-variant-numeric:tabular-nums; }
   pre { overflow:auto; max-height:28rem; margin:6px 0; padding:10px; border-radius:var(--r-control); background:var(--campo); font-size:var(--f-etiqueta); line-height:1.5; }
   .fase:focus-visible, select:focus-visible, pre:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   @media (any-pointer:coarse) { .paneles button, button.fase { min-height:44px; } }

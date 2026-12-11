@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import { untrack } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
@@ -207,7 +208,7 @@
                 <li class="aporte-item">
                   <div class="aporte-top">
                     <strong>{el.name}</strong>
-                    <span class="pil hecha">{nombreTipoSingular(el.tipo)}</span>
+                    <PastillaCategoria texto={nombreTipoSingular(el.tipo)} />
                     {#if el.camposIgnorados.length > 0}
                       <span class="pil necesita">Ignora: {el.camposIgnorados.join(', ')}</span>
                     {/if}

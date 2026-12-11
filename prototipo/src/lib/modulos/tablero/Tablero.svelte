@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
@@ -123,7 +125,7 @@
                       {#if fase}
                         <button class="fase {fase.estado}" title={fase.criterio || 'Sin criterio definido'} aria-label={`${fila.tarea.titulo}, fase ${i + 1}: ${etiquetaEstadoTarea(fase.estado)}. ${fase.criterio || 'Sin criterio definido'}. Abrir fase.`} onclick={e => abrir(e, grupo.proyecto.id, fila.tarea.id, fase.id)}>
                           <span class="numero">Fase {i + 1}</span><span class="criterio dos-lineas">{fase.criterio || 'Sin criterio definido'}</span>
-                          <span class="estado"><Icono nombre={iconos[fase.estado]} />{etiquetaEstadoTarea(fase.estado)}</span>
+                          <PastillaEstado estado={fase.estado} texto={etiquetaEstadoTarea(fase.estado)} />
                         </button>
                       {:else}<span aria-label="Esta fase no existe en el plan">—</span>{/if}
                     </td>
@@ -184,7 +186,7 @@
   .criterio { overflow-wrap:anywhere; color:var(--txt); font-weight:400; }
   .estado { display:flex; align-items:center; gap:.375rem; font-size:var(--f-sec); }
   .fase.verificada { background:var(--okf); color:var(--ok); }
-  .fase.en_curso { background:var(--prif); color:var(--pri-t); }
+  .fase.en_curso { color:var(--txt); }
   .fase.esperando_aprobacion, .fase.bloqueada, .fase.parcial { background:var(--atnf); color:var(--atn); }
   .fase.fallida, .fase.fallida_auditoria { background:var(--rojof); color:var(--rojo); }
   .fase:hover { outline:1px solid currentColor; outline-offset:-1px; }

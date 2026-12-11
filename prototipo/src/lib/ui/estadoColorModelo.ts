@@ -1,14 +1,29 @@
-const colores: Record<string, string> = {
-  verificada: '--ok', integrada: '--ok', verificado: '--ok', verificadas: '--ok', integradas: '--ok', hecha: '--ok', terminado: '--ok', ok: '--ok',
-  en_curso: '--traza-en-curso', enCurso: '--traza-en-curso', trabajando: '--traza-en-curso', running: '--traza-en-curso', curso: '--traza-en-curso',
-  pendiente: '--txt2', pendientes: '--txt2', queued: '--txt2',
-  detenida: '--atn', interrumpida: '--atn', requiere_atencion: '--atn', esperando_aprobacion: '--atn',
-  bloqueada: '--atn', bloqueado: '--atn', esperando_operador: '--atn', auditoria_incompleta: '--atn', parcial: '--atn', necesita: '--atn', espera: '--atn',
-  fallida: '--rojo', fallidas: '--rojo', fallida_auditoria: '--rojo', error: '--rojo',
-  descartada: '--txt3', descartadas: '--txt3', dormida: '--txt3', cached: '--txt3',
-};
+export const tokensFamilia = {
+  acento: '--acento-texto', exito: '--ok', activo: '--traza-en-curso',
+  atencion: '--atn', error: '--rojo', informacion: '--informacion', neutro: '--txt2',
+} as const;
+export type FamiliaColor = keyof typeof tokensFamilia;
+
+export const estadosPorFamilia = {
+  acento: [],
+  exito: ['verificada', 'integrada', 'verificado', 'verificadas', 'integradas', 'hecha', 'terminado', 'terminada', 'ok', 'verified', 'passed', 'done', 'success', 'cerrado'],
+  activo: ['en_curso', 'trabajando', 'running', 'curso', 'en_vivo', 'analizando', 'planificando', 'ejecutando', 'construyendo', 'probando', 'instalando', 'corriendo', 'en_marcha', 'en_ejecucion'],
+  atencion: ['detenida', 'interrumpida', 'requiere_atencion', 'esperando_aprobacion', 'espera_aprobacion', 'espera_tu_aprobacion', 'bloqueada', 'bloqueado', 'blocked', 'esperando_operador', 'auditoria_incompleta', 'parcial', 'necesita', 'espera', 'pausado', 'sin_sesion', 'falta_llave', 'por_integrar', 'esperando_cuota', 'esperando_tu_decision', 'te_necesita', 'requiere_revision', 'revision_manual', 'en_pausa', 'requiere_operador'],
+  error: ['fallida', 'fallidas', 'fallida_auditoria', 'error', 'failed', 'con_error', 'fallido', 'fallida_por_auditoria'],
+  informacion: ['informacion', 'version_nueva', 'consejo'],
+  neutro: ['pendiente', 'pendientes', 'queued', 'descartada', 'descartadas', 'dormida', 'cached', 'cancelado', 'en_reposo', 'disponible', 'sin_fases_todavia', 'recibido', 'revision', 'propuesta', 'aceptado', 'abierto', 'inactivo', 'tomado'],
+} as const satisfies Record<FamiliaColor, readonly string[]>;
+
+function normalizar(estado: string) {
+  return estado.replace(/\s*\([^)]*\)$/, '').replace(/([a-z])([A-Z])/g, '$1_$2').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s-]+/g, '_');
+}
+const familias = new Map<string, FamiliaColor>(Object.entries(estadosPorFamilia)
+  .flatMap(([familia, estados]) => estados.map(estado => [estado, familia as FamiliaColor] as const)));
+
+export function familiaDeEstado(estado: string): FamiliaColor {
+  return familias.get(normalizar(estado)) ?? 'neutro';
+}
 
 export function colorEstado(estado: string) {
-  const clave = estado.replace(/([a-z])([A-Z])/g, '$1_$2').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s-]+/g, '_');
-  return `var(${colores[clave] ?? '--txt2'})`;
+  return `var(${tokensFamilia[familiaDeEstado(estado)]})`;
 }

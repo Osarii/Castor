@@ -118,14 +118,14 @@
             <span class="marca-fila">
               {#if fila.trabajando}
                 {#await import('$lib/ui/orbe/Orbe.svelte')}
-                  <PuntoAgente estado="Trabajando" animar={false} />
+                  <PuntoAgente estado="Trabajando" animar={true} />
                 {:then modulo}
                   <modulo.default estado="pensando" tamano={20} decorativo />
                 {:catch}
-                  <PuntoAgente estado="Trabajando" animar={false} />
+                  <PuntoAgente estado="Trabajando" animar={true} />
                 {/await}
               {:else if fila.icono}<Icono nombre={fila.icono} tamano={14} />
-              {:else}<PuntoAgente estado={fila.detalle} animar={false} />{/if}
+              {:else}<PuntoAgente estado={fila.detalle} animar={true} />{/if}
             </span>
             <span class="identidad">
               <span class="nombre" title={fila.error ?? fila.nombre}>{fila.nombre}</span>

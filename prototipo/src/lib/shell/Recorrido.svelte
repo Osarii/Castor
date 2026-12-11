@@ -81,15 +81,15 @@
 
 <style>
   .capa { position: fixed; inset: 0; z-index: 80; }
-  .velo { position: absolute; inset: 0; background: rgba(0, 0, 0, .58); }
+  .velo { position: absolute; inset: 0; background: var(--velo-recorrido); }
   .foco {
     position: absolute; border-radius: 12px; pointer-events: none;
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
+    box-shadow: 0 0 0 9999px var(--velo-recorrido), 0 0 0 1.5px color-mix(in srgb, var(--txt) 55%, transparent);
   }
   .tarjeta {
     position: absolute; display: grid; gap: 12px; max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; outline: none;
     border-radius: 14px; background: var(--panel); border: 1px solid var(--linea2);
-    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, .6), 0 1px 0 var(--resalte) inset;
+    box-shadow: 0 24px 60px -18px var(--sombra-recorrido), 0 1px 0 var(--resalte) inset;
   }
   .contenido { display: grid; gap: 6px; }
   h2 { margin: 2px 0 0; font-size: 1rem; letter-spacing: -.015em; }

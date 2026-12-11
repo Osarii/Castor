@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
+
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import { nombresEstado, textoDisparador, textoProxima, type Automatizacion, type Corrida } from './motor/modelo';
@@ -34,7 +36,7 @@
         <button class="fila-vista fila" data-fila data-automatizacion={a.id} aria-current={seleccion === a.id ? 'true' : undefined}
           onclick={() => abrir(a)}
           oncontextmenu={e => menuEntidad(e, { tipo: 'automatización', abrir: () => abrir(a) })}>
-          <span class="punto" data-estado={ultima?.estado} aria-hidden="true"></span>
+          <PuntoAgente estado={ultima?.estado === 'corriendo' ? 'trabajando' : ultima?.estado === 'error' ? 'error' : 'pendiente'} />
           <span class="nombre" title={a.nombre}>{a.nombre}</span>
           <span class="estado">{estado}</span>
           <small>{textoDisparador(a.disparador)} · {textoProxima(a)}</small>
@@ -56,8 +58,5 @@
   .nombre { font-weight:600; }
   small,.estado { color:var(--txt2); font-size:11px; font-variant-numeric:tabular-nums; }
   small { grid-column:2 / -1; }
-  .punto { width:7px; height:7px; border-radius:50%; background:var(--linea2); }
-  [data-estado="lista"] { background:var(--ok); }
-  [data-estado="error"] { background:var(--rojo); }
-  [data-estado="corriendo"] { background:var(--traza-en-curso); }
+
 </style>

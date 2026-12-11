@@ -120,7 +120,7 @@
   .modal-telon {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.65);
+    background: var(--velo-eventos);
     display: grid;
     place-items: center;
     padding: 20px;
@@ -134,7 +134,7 @@
     flex-direction: column;
     background: var(--panel);
     border-radius: 16px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 16px 36px var(--sombra-eventos);
     padding: 24px;
     gap: 16px;
     border: 1px solid var(--linea2);

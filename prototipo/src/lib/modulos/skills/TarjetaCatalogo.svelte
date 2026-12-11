@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
   import { estadoTamanoInstalacion } from './instalacionLimitesModelo';
@@ -85,7 +86,7 @@
           <span class="pil necesita">Apagado</span>
         {/if}
         {#if tipo}
-          <span class="pil hecha">{nombreTipoSingular(tipo)}</span>
+          <PastillaCategoria texto={nombreTipoSingular(tipo)} />
         {/if}
       </div>
     </div>
@@ -180,9 +181,9 @@
     font-weight: 700;
     flex: none;
   }
-  .posicion.podio-uno { background: var(--prif); border-color: var(--pri); color: var(--pri-t); }
-  .posicion.podio-dos { background: var(--atnf); border-color: var(--atn); color: var(--atn); }
-  .posicion.podio-tres { background: var(--sel); border-color: var(--linea2); color: var(--txt); }
+  .posicion.podio-uno { background:transparent; border-color:var(--linea2); color:var(--txt2); }
+  .posicion.podio-dos { background:transparent; border-color:var(--linea2); color:var(--txt2); }
+  .posicion.podio-tres { background:transparent; border-color:var(--linea2); color:var(--txt2); }
   .resumen {
     font-size: var(--f-sec);
     color: var(--txt2);
@@ -232,6 +233,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .descargas.positiva { color: var(--ok); font-weight: 600; }
-  .descargas.negativa { color: var(--rojo); font-weight: 600; }
+  .descargas.positiva { color: var(--txt2); font-weight: 600; }
+  .descargas.negativa { color: var(--txt2); font-weight: 600; }
 </style>

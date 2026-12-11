@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
+
   import { lenguajeLlano } from '$lib/modulos/persistente/hechosActividadModelo';
   import { tick, untrack } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
@@ -169,7 +171,7 @@
         {llamadas} {llamadas === 1 ? 'llamada' : 'llamadas'}
       </span>
       {#if resumen !== `${llamadas} ${llamadas === 1 ? 'llamada' : 'llamadas'}`}<span class="resumen acciones">{resumen}</span>{/if}
-      <span class="chip" role="status">{detenida ? 'Sondeo detenido' : activa ? 'En vivo' : 'Terminada'}</span>
+      <span class="chip" role="status">{#if activa && !detenida}<PuntoAgente estado="Trabajando" />{/if}{detenida ? 'Sondeo detenido' : activa ? 'En vivo' : 'Terminada'}</span>
     </header>
     <div class="regla columnas">
       <div class="eje regla-eje" bind:clientWidth={anchoEje} use:arrastrable aria-hidden="true">
@@ -255,7 +257,7 @@
   .cabecera,.reproductor{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px}
   .cabecera{border-bottom:1px solid var(--linea);font:var(--f-sec) var(--mono)}
   .punto{width:7px;height:7px;border-radius:50%;background:var(--txt2)}
-  .punto.activo{background:var(--pri);box-shadow:0 0 0 3px color-mix(in srgb,var(--pri) 18%,transparent)}
+  .punto.activo{background:var(--traza-en-curso)}
   .resumen,.chip,.reloj{color:var(--txt2)}
   .chip{border:1px solid var(--linea2);border-radius:var(--r-capsula);padding:2px 7px;margin-left:auto}
   .intento{margin-left:0;padding:0 4px;font:inherit}
@@ -282,14 +284,14 @@
   .sangria{position:absolute;inset:0 auto 0 0;width:calc(var(--nivel) * 11px);background:repeating-linear-gradient(to right,transparent 0 5px,var(--linea2) 5px 6px,transparent 6px 11px)}
   .resultado{justify-content:flex-end;padding-left:7px;color:var(--txt2);font-size:var(--f-micro,.625rem)}
   .nombre :global(.ic),.resultado :global(.ic){flex:none;width:14px;height:14px;color:var(--txt2)}
-  .acento:not([data-estado='queued']) .nombre :global(.ic){color:var(--pri-t,var(--pri))}
+  .acento:not([data-estado='queued']) .nombre :global(.ic){color:var(--txt2)}
   .fila[data-estado='error'] .resultado :global(.ic),.fila[data-estado='error'] .duracion{color:var(--rojo)}
   .ellipses{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .duracion,.reloj{white-space:nowrap;font-variant-numeric:tabular-nums}
   .tramo{height:100%}
   .barra{position:absolute;top:calc(50% - 4px);height:8px;min-width:3px;overflow:hidden;border-radius:var(--r-capsula);background:var(--linea2)}
   .relleno{position:absolute;inset:0;transform-origin:left;background:var(--txt2)}
-  .acento .relleno{background:var(--pri)}
+  .acento .relleno{background:var(--txt2)}
   [data-estado='cached'] .relleno{background:var(--txt3)}
   [data-estado='error'] .relleno{background:var(--rojo)}
   [data-estado='running'] .relleno{animation:pulso 1.5s ease-in-out infinite alternate}

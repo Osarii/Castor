@@ -94,7 +94,7 @@
     padding: 0 5px;
     border-radius: 0;
     background: var(--pri);
-    color: #fff;
+    color: var(--blanco-tecnico);
     font: 700 0.65625rem var(--mono);
     display: grid;
     place-items: center;

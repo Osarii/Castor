@@ -41,7 +41,7 @@
 
 <style>
   .barra { height:8px; overflow:hidden; border:1px solid var(--linea2); border-radius:4px; background:var(--campo); }
-  .avance, .barrido { display:block; height:100%; border-radius:inherit; background:var(--ok); }
+  .avance, .barrido { display:block; height:100%; border-radius:inherit; background:var(--traza-en-curso); }
   .avance { transform-origin:left center; overflow:hidden; }
   .barrido { width:30%; }
   .brillo { display:block; width:25%; height:100%; opacity:0;
