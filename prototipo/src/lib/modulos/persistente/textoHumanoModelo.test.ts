@@ -20,7 +20,7 @@ test('traduce fallos conocidos sin mostrar códigos, comandos ni rutas', () => {
     ['Could not resolve host /tmp/registro', 'No hubo acceso a internet'],
     ['ETIMEDOUT: /tmp/registro', 'Se agotó el tiempo de espera'],
     ['EACCES: permission denied /tmp/registro', 'El sistema denegó el permiso'],
-    ['UNKNOWN_ERROR: /tmp/registro', 'Puedes ver el registro técnico en Evidencia'],
+    ['UNKNOWN_ERROR: /tmp/registro', 'Vuelve a intentarlo o revisa las dependencias'],
   ];
   for (const [registro, esperado] of casos) {
     const texto = falloTrazaLegible(registro);
@@ -31,7 +31,7 @@ test('traduce fallos conocidos sin mostrar códigos, comandos ni rutas', () => {
 
 test('la fase fallida conserva el motivo y distingue problemas de instalación o de sesión', () => {
   expect(detalleFalloFase('FAILED: SUPERVISOR_PLAN_FAILED: El supervisor no entregó el resumen de arranque de la fase.'))
-    .toBe('El supervisor no entregó el resumen de arranque de la fase.');
+    .toBe('El agente no entregó el resumen de arranque de la fase.');
   expect(detalleFalloFase('FAILED: SUPERVISOR_PLAN_FAILED', 'CLAUDE_AUTH_FAILED: OAuth expired'))
     .toContain('Vuelve a iniciar sesión');
   expect(detalleFalloFase('FAILED: FALLO_NUEVO: El archivo de configuración no se pudo leer.'))
@@ -50,10 +50,10 @@ test('la fase fallida conserva el motivo y distingue problemas de instalación o
 
 test('el auditor explica el límite y conserva el registro completo', () => {
   const crudo = 'BLOCKED: AUDIT_DIFF_TRUNCADO: 220540 caracteres en 25 archivos';
-  expect(textoHumano(crudo)).toEqual({ mensaje: 'El auditor no pudo revisar todo el cambio de 25 archivos. Puedes volver a auditar por partes.', tecnico: crudo });
+  expect(textoHumano(crudo)).toEqual({ mensaje: 'La revisión no pudo revisar todo el cambio de 25 archivos. Puedes volver a auditar por partes.', tecnico: crudo });
   expect(textoHumano('BLOCK').mensaje).toContain('debes revisar');
   expect(textoHumano('Error opening /private/var/select/sh: Operation not permitted').mensaje).toContain('macOS');
-  expect(textoHumano('NUEVO_CODIGO: detalle')).toEqual({ mensaje: 'Hay un diagnóstico de la fase. Abre el detalle técnico para revisarlo.', tecnico: 'NUEVO_CODIGO: detalle' });
+  expect(textoHumano('NUEVO_CODIGO: detalle')).toEqual({ mensaje: 'No se pudo completar este paso. Vuelve a intentarlo.', tecnico: 'NUEVO_CODIGO: detalle' });
 });
 
 test('los tokens muestran entrada, caché y salida en cifras legibles', () => {
@@ -64,5 +64,5 @@ test('los tokens muestran entrada, caché y salida en cifras legibles', () => {
 
 test('la traza de auditoría conserva el veredicto y el conteo sin mostrar el JSON', () => {
   expect(auditoriaLegible(JSON.stringify({ verdict: 'REPAIR', reviewed_files: ['src/app.css'], findings: [{}] })))
-    .toBe('El auditor pidió corregir los cambios antes de continuar. · 1 archivo revisado · 1 hallazgo');
+    .toBe('La revisión pidió corregir los cambios antes de continuar. · 1 archivo revisado · 1 hallazgo');
 });

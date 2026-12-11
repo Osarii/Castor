@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { falloTrazaLegible } from '$lib/modulos/persistente/textoHumanoModelo';
   import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import {
@@ -154,7 +155,7 @@
           </button>
         </div>
         {#if estado.error}
-          <details use:plegable class="actualizador-detalle"><summary>Ver detalle</summary><pre>{estado.error}</pre></details>
+          <p>{falloTrazaLegible(estado.error)}</p>
         {/if}
         <div class="actualizador-acciones">
           <button type="button" class="btn-reintentar" onclick={reintentar}>
@@ -170,8 +171,6 @@
 {/if}
 
 <style>
-  .actualizador-detalle { font: 0.6875rem var(--mono); color: var(--txt3); }
-  .actualizador-detalle pre { margin: 4px 0 0; white-space: pre-wrap; user-select: text; }
 
   .actualizador {
     display: block;

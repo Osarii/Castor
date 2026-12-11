@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
   import { MediaQuery } from 'svelte/reactivity';
   import { bucleLineal } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
@@ -31,8 +32,8 @@
 {#if partes.length}
   <div class="avance">
     <div class="barra" aria-hidden="true" style:--huecos={`${(partes.length - 1) * 2}px`}>
-      {#each partes as { estado, inicio, fraccion, activa, animacion }, indice (estado)}
-        <span class="segmento" class:en-curso={activa} data-estado={estado} style:--fraccion={fraccion}
+      {#each partes as { estado, inicio, fraccion, animacion }, indice (estado)}
+        <span class="segmento" style:background={colorEstado(estado)} data-estado={estado} style:--fraccion={fraccion}
           style:left={`calc(${inicio * 100}% + ${(indice - inicio * (partes.length - 1)) * 2}px)`}>
           {#if animacion !== 'ninguna'}<i data-animacion={animacion} use:animar={animacion}></i>{/if}
         </span>
@@ -46,11 +47,6 @@
   .avance { display:grid; gap:5px; }
   .barra { position:relative; height:7px; border-radius:var(--r-capsula); overflow:hidden; background:var(--panel-2); }
   .segmento { position:absolute; inset-block:0; width:calc((100% - var(--huecos)) * var(--fraccion)); border-radius:3.5px; overflow:hidden; background:var(--linea2); }
-  [data-estado="integradas"] { background:var(--ok); }
-  [data-estado="verificadas"] { background:color-mix(in srgb,var(--ok) 48%,var(--panel)); }
-  .en-curso { background:var(--traza-en-curso); }
-  [data-estado="fallidas"] { background:var(--rojo); }
-  [data-estado="descartadas"] { background:var(--linea); }
   i { position:absolute; inset:0; opacity:0; background:color-mix(in srgb,var(--txt) 65%,transparent); }
   i[data-animacion="en-curso"] { left:-16px; background:linear-gradient(135deg,color-mix(in srgb,var(--txt) 75%,transparent) 25%,color-mix(in srgb,var(--panel) 42%,transparent) 25% 50%,color-mix(in srgb,var(--txt) 75%,transparent) 50% 75%,color-mix(in srgb,var(--panel) 42%,transparent) 75%); background-size:16px 16px; }
   small { display:flex; justify-content:space-between; align-items:baseline; gap:5px; font-size:11px; color:var(--txt3); font-variant-numeric:tabular-nums; }

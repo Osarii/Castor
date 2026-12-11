@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
+  import { leerAgenteTraza } from '$lib/modulos/persistente/trazaAgente';
+  const etapas: Record<string, string> = { supervisor: 'Plan de la fase', implementer: 'Cambios del proyecto', implementador: 'Cambios del proyecto', auditor: 'Revisión del trabajo' };
   import { getContext, onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { accesibilidad } from '$lib/estado/accesibilidad.svelte';
@@ -42,16 +45,18 @@
 </script>
 
 <section class="traza" aria-label={rotulo}>
-  <header><span class="punto" class:vivo={enVivo}></span><strong>{rotulo}</strong><code>{corridaId.slice(0, 8)}</code><small>{spans.length} invocaciones</small><span class="chip">{enVivo ? 'En curso' : 'Completada'}</span></header>
+  <header><span class="punto" class:vivo={enVivo}></span><strong>{rotulo}</strong><small>{spans.length} invocaciones</small><span class="chip" style:color={colorEstado(enVivo ? 'en_curso' : 'verificada')}>{enVivo ? 'En curso' : 'Completada'}</span></header>
   <div class="grafico">
     <div class="regla"><span></span><div class="pista">{#each marcas as m}<span class="marca" style:left="{m / total * 100}%">{formatMs(m)}</span>{/each}</div><span></span></div>
     <div class="filas">
       <div class="guias" aria-hidden="true">{#each marcas as m}<i style:left="{m / total * 100}%"></i>{/each}<i class="cabezal" style:transform="translateX({tiempo / total * 100 - 100}%)"></i></div>
       {#each spans as span (span.id)}
+        {@const nombre = leerAgenteTraza(`${span.agente} · ${span.rol}`)?.nombre ?? 'Agente'}
+        {@const etapa = etapas[span.rol] ?? 'Trabajo de la fase'}
         {@const fin = span.estado === 'corriendo' ? Math.max(span.fin, duracion) : span.fin}
         <div class="fila" class:activa={span.estado === 'corriendo'}>
-          <span class="nombre"><b class="icono">{#if span.agente === 'codex'}Cx{:else if span.agente === 'antigravity'}Ag{:else}<IconoIa proveedor="claude" tamano={14} />{/if}</b><span><code>{span.etiqueta}</code><small>{span.rol}</small></span></span>
-          <div class="riel" role="img" aria-label="{span.agente}, {span.rol}: {span.estado === 'error' ? 'error' : span.estado === 'corriendo' ? 'en curso' : 'hecho'}, de {formatMs(span.inicio)} a {formatMs(span.fin)}">
+          <span class="nombre"><b class="icono">{#if span.agente === 'codex'}Cx{:else if span.agente === 'antigravity'}Ag{:else}<IconoIa proveedor="claude" tamano={14} />{/if}</b><span><code>{nombre}</code><small>{etapa}</small></span></span>
+          <div class="riel" role="img" aria-label="{nombre}, {etapa}: {span.estado === 'error' ? 'error' : span.estado === 'corriendo' ? 'en curso' : 'hecho'}, de {formatMs(span.inicio)} a {formatMs(span.fin)}">
             <i class="fantasma" style:left="{span.inicio / total * 100}%" style:width="{Math.max(0, (fin - span.inicio) / total * 100)}%"></i>
             <i class="barra" class:error={span.estado === 'error'} style:left="{span.inicio / total * 100}%" style:width="{Math.max(0, (Math.min(fin, tiempo) - span.inicio) / total * 100)}%"></i>
           </div>
@@ -66,7 +71,7 @@
 <style>
   .traza{contain:layout paint;background:var(--panel);color:var(--txt);border:1px solid var(--linea2);border-radius:14px;box-shadow:var(--sombra-panel);overflow:hidden;font: 0.75rem var(--sans)}
   header,footer{display:flex;align-items:center;gap:9px;padding:12px;border-bottom:1px solid var(--linea2)}header{flex-wrap:wrap}
-  header strong{font-size: 0.8125rem} code,.regla{font-family:var(--mono)} header code,header small{color:var(--txt3)} header small{margin-left:auto;white-space:nowrap}
-  .punto{height:8px;width:8px;border-radius:50%;background:var(--ok)} .punto.vivo{background:var(--atn)} .chip{border:1px solid var(--linea2);border-radius:20px;padding:3px 7px;white-space:nowrap;color:var(--txt2)}
+  header strong{font-size: 0.8125rem} code,.regla{font-family:var(--mono)} header small{color:var(--txt3)} header small{margin-left:auto;white-space:nowrap}
+  .punto{height:8px;width:8px;border-radius:50%;background:var(--ok)} .punto.vivo{background:var(--traza-en-curso)} .chip{border:1px solid var(--linea2);border-radius:20px;padding:3px 7px;white-space:nowrap;color:var(--txt2)}
   .grafico{padding:10px 12px}.regla,.fila{display:grid;grid-template-columns:100px minmax(0,1fr) 48px;gap:8px;align-items:center}.regla{height:22px;color:var(--txt3);font-size: 0.5625rem}.pista,.riel{position:relative}.marca{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.marca:first-child{transform:none}.filas{position:relative}.guias{position:absolute;inset:0 56px 0 108px;pointer-events:none}.guias i{position:absolute;top:0;bottom:0;border-left:1px solid var(--linea2)}.guias .cabezal{left:0;width:100%;border-left:0;border-right:1px solid var(--pri);z-index:2}.fila{position:relative;min-height:38px;border-top:1px solid var(--linea2)}.fila.activa{background:color-mix(in srgb,var(--pri) 9%,transparent)}.nombre{display:flex;align-items:center;gap:6px;min-width:0}.nombre span{min-width:0}.nombre code{display:block;overflow:hidden;text-overflow:ellipsis}.nombre small{display:block;color:var(--txt3);font-size: 0.5625rem}.icono :global(svg){width:14px;height:14px}.icono{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;background:var(--linea2);font-size: 0.625rem}.riel{height:12px}.riel i{position:absolute;top:2px;height:8px;border-radius:4px}.fantasma{background:var(--linea2)}.barra{background:var(--pri)}.barra.error{background:var(--atn)}.fila>code{text-align:right;font-size: 0.625rem}.fila>code.error{color:var(--atn)} footer{border-top:1px solid var(--linea2);border-bottom:0}footer button{background:none;border:0;color:var(--txt);cursor:default}footer button:disabled{opacity:.5}footer input{flex:1;min-width:0;accent-color: var(--pri)}footer code{color:var(--txt2);white-space:nowrap;font-size: 0.625rem}
 </style>

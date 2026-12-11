@@ -1,3 +1,5 @@
+import { lenguajeLlano } from './hechosActividadModelo';
+
 const motivos: Record<string, string> = {
   AUDIT_BUDGET_EXHAUSTED: 'Se agotó la cuota reservada para revisar los cambios.',
   BUDGET_EXHAUSTED: 'Se agotó la cuota de la tarea.',
@@ -40,7 +42,7 @@ const motivos: Record<string, string> = {
   SILENCIO: 'La corrida se detuvo tras un periodo sin actividad.',
 };
 
-export function detalleFalloFase(motivo: string, error?: string | null): string {
+function interpretarDetalleFalloFase(motivo: string, error?: string | null): string {
   const registro = error?.trim() || motivo.trim();
   if (!registro) return '';
   if (/\bvite: command not found\b/i.test(registro))
@@ -108,7 +110,7 @@ export function motivoLegible(motivo: string | null | undefined): string {
 }
 
 
-export function textoHumano(valor?: string | null) {
+function interpretarTextoHumano(valor?: string | null) {
   const tecnico = valor?.trim();
   if (!tecnico) return { mensaje: '', tecnico };
   if (limiteProveedor(tecnico)) return { mensaje: 'El agente alcanzó el límite de uso del proveedor.', tecnico };
@@ -125,7 +127,7 @@ export function textoHumano(valor?: string | null) {
       && tecnico.length <= 300 && !/[{}\n]/.test(tecnico) && !/\b[A-Z]+_[A-Z_]+\b/.test(tecnico))
     return { mensaje: tecnico, tecnico };
   const motivo = motivoLegible(tecnico);
-  return { mensaje: motivo === 'Hay información adicional sobre esta fase.' ? 'Hay un diagnóstico de la fase. Abre el detalle técnico para revisarlo.' : motivo, tecnico };
+  return { mensaje: motivo === 'Hay información adicional sobre esta fase.' ? 'No se pudo completar este paso. Vuelve a intentarlo.' : motivo, tecnico };
 }
 
 const numero = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 });
@@ -172,7 +174,7 @@ export function auditoriaLegible(crudo?: string) {
   } catch { return ''; }
 }
 
-export function falloTrazaLegible(registro = '') {
+function interpretarFalloTraza(registro = '') {
   if (/\bTEST_SANDBOX_CANARY_FAILED\b/.test(registro)) return motivos.TEST_SANDBOX_CANARY_FAILED;
   const paquete = nombreDeDependencia(registro.match(/(?:cannot find (?:module|package)|no module named)\s+['"](?:@[\w.-]+\/)?([\w.-]+)['"]/i)?.[1]);
   if (paquete) return 'La ejecución no pudo arrancar porque falta una herramienta o librería: '
@@ -182,7 +184,7 @@ export function falloTrazaLegible(registro = '') {
   const programa = registro.match(/command not found:\s*([\w.-]+)/i)
     ?? registro.match(/(?:^|[:\s])([\w.-]+):\s*(?:command not found|not found)\b/im);
   if (programa || /(?:exit(?:_code)?|código(?: de salida)?)\s*[=:]?\s*127\b/i.test(registro)) {
-    const nombre = nombreDeDependencia(programa?.[1]);
+    const nombre = programa?.[1]?.toLowerCase() === 'rtk' ? undefined : nombreDeDependencia(programa?.[1]);
     return (nombre ? 'Falta un programa: ' + nombre + '.' : 'Falta un programa necesario para este paso.')
       + ' Revisa que esté instalado y vuelve a intentarlo.';
   }
@@ -195,9 +197,22 @@ export function falloTrazaLegible(registro = '') {
   if (limiteProveedor(registro)) return 'El agente alcanzó el límite de uso del proveedor.';
   const codigo = registro.match(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\b/g)?.find(c => Object.hasOwn(motivos, c));
   if (codigo) return motivos[codigo];
-  return 'El paso falló. Puedes ver el registro técnico en Evidencia.';
+  return 'El paso falló. Vuelve a intentarlo o revisa las dependencias del proyecto.';
 }
 
 function nombreDeDependencia(nombre?: string) {
   return nombre && /[a-z]/.test(nombre) ? nombre.replace(/[-_.]+/g, ' ').trim() : '';
+}
+
+export function falloTrazaLegible(registro = '') {
+  return lenguajeLlano(interpretarFalloTraza(registro));
+}
+
+export function detalleFalloFase(motivo: string, error?: string | null): string {
+  return lenguajeLlano(interpretarDetalleFalloFase(motivo, error));
+}
+
+export function textoHumano(valor?: string | null) {
+  const resultado = interpretarTextoHumano(valor);
+  return { ...resultado, mensaje: lenguajeLlano(resultado.mensaje) };
 }

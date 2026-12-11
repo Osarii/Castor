@@ -2,7 +2,7 @@
   import { cargarTareas } from '$lib/estado/tareas.svelte';
   import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
   import type { botonesReintento } from './presentacionFaseModelo';
-  import { motivoLegible } from './textoHumanoModelo';
+  import { motivoLegible, falloTrazaLegible } from './textoHumanoModelo';
 
   let { objetivo, fase, botones, deshabilitado = false }: {
     objetivo: ObjetivoPersistente;
@@ -48,7 +48,7 @@
   <span class="detalle">{botones.find(boton => boton.principal)?.accion === 'reanudar'
     ? 'Se recomienda reanudar para conservar el trabajo y continuar desde el punto guardado.'
     : 'Se recomienda reintentar para iniciar desde la base actual con una nueva autorización.'}</span>
-  {#if error}<span class="detalle error" role="alert">{error}</span>{/if}
+  {#if error}<span class="detalle error" role="alert">{falloTrazaLegible(error)}</span>{/if}
 </div>
 
 <style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { falloTrazaLegible } from './textoHumanoModelo';
   import { plegable } from '$lib/ui/transicion';
   import { leerFase, type TareaObjetivo, type VistaEvidenciaFase } from '$lib/servicios/objetivos';
   import EvidenciaVisibleFase from './EvidenciaVisibleFase.svelte';
@@ -34,7 +35,7 @@
     <summary>{fase.plan_fase?.titulo ?? fase.criterio}<PastillaAreaFase area={fase.plan_fase?.area} /></summary>
     {#if fase.plan_fase?.motivo_fase_unica}<p>{fase.plan_fase.motivo_fase_unica}</p>{/if}
     {#if vista?.evidence.run_id === run}<EvidenciaVisibleFase {vista} />
-    {:else if error}<p role="status">No se pudo leer la evidencia de esta corrida. {error}</p>
+    {:else if error}<p role="status">No se pudo leer la evidencia de esta corrida. {falloTrazaLegible(error)}</p>
     {:else}<p role="status">{activa ? 'Esperando el resumen del agente…' : 'Cargando evidencia…'}</p>{/if}
   </details>
 {/if}

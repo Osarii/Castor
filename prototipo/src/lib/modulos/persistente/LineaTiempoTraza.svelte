@@ -15,12 +15,12 @@
   import { falloTrazaLegible } from './textoHumanoModelo';
   import { clasificarFallo } from './clasificadorFalloModelo';
   import type { SpanTraza } from './trazaModelo';
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
   import ReglaTraza from './ReglaTraza.svelte';
 
-  let { spans, activa, origenReloj, resultado, motivo, tokens, tokensParciales, visible, alVerRegistro, ocultarResumen = false }: {
+  let { spans, activa, origenReloj, resultado, motivo, tokens, tokensParciales, visible, ocultarResumen = false }: {
     spans: readonly SpanTraza[]; activa: boolean; origenReloj?: number; resultado?: ResultadoTraza;
     motivo?: string | null; tokens?: number; tokensParciales: boolean; visible: () => boolean;
-    alVerRegistro?: (registros: string[]) => void;
     ocultarResumen?: boolean;
   } = $props();
 
@@ -225,8 +225,6 @@
     void menuEntidad(evento, { tipo: 'herramienta', acciones: [
       { id: 'detalle', text: 'Ver detalle', action: () => elegir(fila) },
       { id: 'copiar', text: 'Copiar resumen', action: () => void copiar(texto) },
-      ...(alVerRegistro && fila.registros.length
-        ? [{ id: 'registro', text: 'Ver registro técnico', action: () => alVerRegistro?.(fila.registros) }] : []),
     ] });
   }
 
@@ -352,7 +350,7 @@
           {#if tokens != null} · {formatoTokens.format(tokens)} tokens{tokensParciales ? ' (registro parcial)' : ''}{/if}
         </div>
       </div>
-      <span class="estado" use:cambioEstado={{ valor: estado }}>{estado}</span>
+      <span class="estado" style:color={colorEstado(activa ? 'en_curso' : estado === 'Terminada' ? 'verificada' : estado === 'Con error' ? 'fallida' : 'pendiente')} use:cambioEstado={{ valor: estado }}>{estado}</span>
     </header>
     {/if}
 
@@ -414,9 +412,7 @@
           {#if activa && (!detalle.severidadFallo || detalle.severidadFallo === 'fallo')}<p>La corrida sigue en curso. Consulta el estado de la etapa para saber si pudo continuar.</p>{/if}
         {/if}
         {#if !detalle.resumen && !detalle.archivos.length && !detalle.fallo}<p>No hay más información registrada sobre este paso.</p>{/if}
-        {#if alVerRegistro && detalle.registros.length}
-          <button type="button" class="control-vista" onclick={() => alVerRegistro?.(detalle.registros)}>Ver registro técnico</button>
-        {/if}
+
       </section>
     {/if}
   {:else}
@@ -476,7 +472,6 @@
   .error { color:var(--rojo); }
   .detalle { padding:10px; border-top:1px solid var(--linea); background:var(--panel); }
   .detalle p { margin:4px 0; max-inline-size:70ch; overflow-wrap:anywhere; line-height:1.45; }
-  .detalle button { margin-top:4px; }
   .sin-etapas { padding:8px 10px; color:var(--txt2); }
   @container ventana (max-width:740px) {
     .traza { --nombre:46%; --metadatos:110px; }

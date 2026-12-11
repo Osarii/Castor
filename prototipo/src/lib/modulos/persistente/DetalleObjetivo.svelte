@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
+  import { lenguajeLlano } from './hechosActividadModelo';
   import type { RevisionFases } from '$lib/servicios/vistaFases';
   import Confirmacion from '$lib/ui/Confirmacion.svelte';
   import { plegable } from '$lib/ui/transicion';
@@ -90,9 +92,7 @@
     </div>
     <span
       class="badge-est"
-      class:curso={objetivo.estado === 'en_curso'}
-      class:espera={urgente || objetivo.estado === 'esperando_operador' || objetivo.estado === 'bloqueado'}
-      class:verif={objetivo.estado === 'verificado'}
+      style:--estado={colorEstado(urgente ? 'requiere_atencion' : objetivo.estado)}
     >
       {etiquetaEstadoObjetivo(objetivo.estado)}
     </span>
@@ -105,7 +105,7 @@
       <strong>Avisos del motor</strong>
       <ul>
         {#each avisosMotor as av (av)}
-          <li>{av}</li>
+          <li>{lenguajeLlano(av)}</li>
         {/each}
       </ul>
     </div>
@@ -315,20 +315,8 @@
     padding: 3px 8px;
     border-radius: 99px;
     font: 600 0.6875rem var(--mono);
-    background: var(--panel);
-    color: var(--txt2);
-  }
-  .badge-est.curso {
-    background: var(--sel);
-    color: var(--pri-t);
-  }
-  .badge-est.espera {
-    background: var(--atnf);
-    color: var(--atn);
-  }
-  .badge-est.verif {
-    background: color-mix(in srgb, var(--ok) 20%, transparent);
-    color: var(--ok);
+    background: color-mix(in srgb, var(--estado) 13%, var(--panel));
+    color: var(--estado);
   }
 
   .permisos-autonomia {

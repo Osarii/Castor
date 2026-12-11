@@ -11,7 +11,9 @@ test('panel diferido y sesión presentan errores recuperables con Reintentar', a
   expect(limite).toContain('<svelte:boundary>');
   expect(limite).toContain('reintentar={reset}');
   const fallo = await Bun.file(new URL('../../shell/FalloVista.svelte', import.meta.url)).text();
-  expect(fallo).toContain('Ver detalle técnico');
+  expect(fallo).not.toContain('Ver detalle técnico');
+  expect(fallo).toContain('falloTrazaLegible(');
+  expect(fallo).not.toContain('<pre');
   expect(fallo).toContain('onclick={reintentar}>Reintentar');
   const sesion = await Bun.file(new URL('./TerminalSesion.svelte', import.meta.url)).text();
   expect(sesion).toMatch(/<button\b[^>]*onclick=\{iniciar\}[^>]*><EtiquetaRodante>Reintentar<\/EtiquetaRodante><\/button>/);

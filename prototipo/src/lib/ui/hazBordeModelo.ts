@@ -1,11 +1,12 @@
 import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
 import type { EstadoObjetivo, EstadoTarea } from '$lib/modulos/persistente/contrato';
+import { colorEstado } from './estadoColorModelo';
 
 const estilo = {
-  necesita: { color: 'var(--atn)', duracion: 5, etiqueta: 'Te necesita' },
-  curso: { color: 'var(--salvia-estado, var(--ok))', duracion: 4, etiqueta: 'En curso' },
-  error: { color: 'var(--error)', duracion: 3, etiqueta: 'Bloqueado o con error' },
-  terminado: { color: 'color-mix(in srgb, var(--salvia-estado, var(--ok)) 68%, var(--txt2))', duracion: 0, etiqueta: 'Verificado' },
+  necesita: { color: colorEstado('necesita'), duracion: 5, etiqueta: 'Te necesita' },
+  curso: { color: colorEstado('en_curso'), duracion: 4, etiqueta: 'En curso' },
+  error: { color: colorEstado('fallida'), duracion: 3, etiqueta: 'Bloqueado o con error' },
+  terminado: { color: colorEstado('verificada'), duracion: 0, etiqueta: 'Verificado' },
 } as const;
 
 export type EstadoHaz = keyof typeof estilo | 'inactivo';

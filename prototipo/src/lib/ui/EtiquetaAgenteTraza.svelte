@@ -2,7 +2,7 @@
   import type { AgenteTraza } from '$lib/modulos/persistente/trazaAgente';
 
   let { agente }: { agente: AgenteTraza } = $props();
-  const texto = $derived(agente.rol ? `${agente.nombre} · ${agente.rol}` : agente.nombre);
+  const texto = $derived(agente.nombre);
 </script>
 
 <span class="etiqueta" title={texto}>

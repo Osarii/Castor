@@ -4,8 +4,8 @@ import { desfaseHaz, estadoHazProyecto, estiloHaz } from './hazBordeModelo';
 test('el borde distingue actividad, atención, error y cierre', () => {
   expect(estiloHaz('inactivo')).toBeNull();
   expect(estiloHaz('necesita')?.color).toBe('var(--atn)');
-  expect(estiloHaz('curso')?.color).toBe('var(--salvia-estado, var(--ok))');
-  expect(estiloHaz('error')?.color).toBe('var(--error)');
+  expect(estiloHaz('curso')?.color).toBe('var(--traza-en-curso)');
+  expect(estiloHaz('error')?.color).toBe('var(--rojo)');
   expect((['necesita', 'curso', 'error', 'terminado'] as const).map(e => estiloHaz(e)?.duracion))
     .toEqual([5, 4, 3, 0]);
 });

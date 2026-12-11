@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lenguajeLlano } from '$lib/modulos/persistente/hechosActividadModelo';
   import { focoDialogo } from './focoDialogo';
   import { ETIQUETAS_ACCIONES, type AuditoriaEscucha } from '$lib/servicios/escucha';
   let { auditoria, cargandoAuditoria, alCerrar }: {
@@ -31,8 +32,8 @@
             <tbody>
               {#each auditoria as a (a.id)}
                 <tr>
-                  <td><b>{ETIQUETAS_ACCIONES[a.accion] || a.accion}</b></td>
-                  <td>{a.detalle || '—'}</td>
+                  <td><b>{ETIQUETAS_ACCIONES[a.accion] || 'Acción completada'}</b></td>
+                  <td>{lenguajeLlano(a.detalle || '—', 'La acción quedó registrada.')}</td>
                   <td class="mono">{new Date(a.creado).toLocaleString('es-CR')}</td>
                 </tr>
               {/each}

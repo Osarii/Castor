@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { falloTrazaLegible } from '$lib/modulos/persistente/textoHumanoModelo';
   import type { RevisionFases } from '$lib/servicios/vistaFases';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import { relleno } from '$lib/ui/movimiento';
@@ -346,7 +347,7 @@
       detalle={objetivosDelProyecto.length ? 'Se muestra lo último que se cargó.' : 'Revisa que la app de escritorio esté abierta y vuelve a intentar.'}>
       <button type="button" class="b" disabled={cargando || ocupado} onclick={cargarObjetivos}>Reintentar</button>
       <button type="button" class="b fantasma solo-icono" aria-label="Cerrar aviso" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
-      <details use:plegable><summary>Ver detalle</summary><pre>{errorGeneral}</pre></details>
+      <p>{falloTrazaLegible(errorGeneral)}</p>
     </EstadoVacio>
   {/if}
 
@@ -468,7 +469,6 @@
   .banner-operador { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s2); padding:var(--s3); border-radius:var(--r-md); background:var(--atnf); color:var(--atn); }
   .banner-operador > div { flex:1 1 16rem; min-width:0; }
   p { color:var(--txt2); margin:var(--s1) 0; max-width:70ch; }
-  pre { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
   .btn-cerrar-alerta { margin-left:auto; color:inherit; }
   .panel-contenido { display:grid; grid-template-columns:minmax(13rem, 27%) minmax(0,1fr); gap:10px; align-items:start; }
   .panel-contenido.solo-detalle { grid-template-columns:minmax(0,1fr); }

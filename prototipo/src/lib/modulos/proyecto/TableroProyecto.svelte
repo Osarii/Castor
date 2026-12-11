@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
+  import { falloTrazaLegible } from '$lib/modulos/persistente/textoHumanoModelo';
   import { desplegarAcordeon, segmentado } from '$lib/ui/movimiento';
   import Confirmacion, { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
   import { plegable } from '$lib/ui/transicion';
@@ -182,7 +184,7 @@
     <div class="filtros" role="group" use:segmentado={filtro} aria-label="Filtrar tareas por estado">
       {#each filtros as estado (estado)}
         {#if conteos[estado]}
-          <button class="pildora-vista" data-estado={estado} aria-pressed={filtro === estado}
+          <button class="pildora-vista" data-estado={estado} style:--estado={colorEstado(estado)} aria-pressed={filtro === estado}
             onclick={() => { filtro = filtro === estado ? null : estado; pagina = 0; }}>
             {conteos[estado]} {filtrosTablero[estado][conteos[estado] === 1 ? 0 : 1]}
           </button>
@@ -200,7 +202,7 @@
   <div class="columnas">
     <section class="tareas" aria-label="Tareas del proyecto">
       <PreparacionProyecto {repo} dependenciasLegadas={false} />
-      {#if error}<EstadoVacio tipo="error" titulo="No se pudo completar la acción"><details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details></EstadoVacio>{/if}
+      {#if error}<EstadoVacio tipo="error" titulo="No se pudo completar la acción"><p>{falloTrazaLegible(error)}</p></EstadoVacio>{/if}
       {#if tareas.length}
         <h3 class="etiqueta">Tareas</h3>
         <ul class="tarjeta filas" role="list">
@@ -214,7 +216,7 @@
             {@const puedeSeguir = t.objetivo.pausado && !t.objetivo.cancelado && !t.objetivo.vencido}
             {@const recuperables = fases.filter((fase) => (fase.estado === 'parcial' || fase.estado === 'fallida') && fase.checkpoint)}
             {@const panelId = `${formularioId}-fases-${t.id}`}
-            <li class="fila" class:abierta={expandida === t.id} data-estado={t.estado} data-origen-tarea={t.id} use:tecladoFila={t.id}>
+            <li class="fila" class:abierta={expandida === t.id} style:--estado={colorEstado(t.estado)} data-estado={t.estado} data-origen-tarea={t.id} use:tecladoFila={t.id}>
               <span class="superficie-tarea" data-superficie-acordeon aria-hidden="true"></span>
               <div class="fila-cabecera">
                 <button class="t" aria-expanded={expandida === t.id} aria-controls={panelId}
@@ -303,14 +305,8 @@
   .etiqueta { display:block; margin:0 0 6px; color:var(--txt3); font-size:var(--f-etiqueta); font-weight:650; }
   .tarjeta { border:1px solid var(--linea); border-radius:var(--r-tarjeta); background:var(--tarjeta-vidrio); }
   .tareas, .lateral { min-width:0; }
-  pre { white-space:pre-wrap; overflow-wrap:anywhere; }
   .cnt { font:500 var(--f-etiqueta) var(--mono); color:var(--txt3); }
   .filas { margin:0; padding:0; list-style:none; }
-  [data-estado="necesita"] { --estado:var(--atn); }
-  [data-estado="trabajando"] { --estado:var(--ok); }
-  [data-estado="error"] { --estado:var(--rojo); }
-  [data-estado="hecha"] { --estado:var(--ok); }
-  [data-estado="dormida"] { --estado:var(--txt3); }
   .accion-fila { background:transparent; box-shadow:none; border-color:transparent; color:var(--txt2); }
   .accion-fila:hover { color:var(--txt); background:var(--hover); }
   .fila-cabecera { display:flex; align-items:center; flex-wrap:wrap; padding-inline:6px; }

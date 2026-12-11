@@ -30,7 +30,7 @@ test('reproduce 1 000 eventos sin agentes y mide actualizaciones y DOM', async (
   expect(errores).toEqual([]);
 });
 
-test('Fases conserva 1 000 eventos en vivo y permite recorrer el registro completo', async ({ page }) => {
+test('Fases resume 1 000 eventos sin exponer el registro técnico', async ({ page }) => {
   const ruta = process.env.ACTIVIDAD_JSONL;
   test.skip(!ruta, 'Indique ACTIVIDAD_JSONL con la traza real de solo lectura.');
   const pasos = readFileSync(ruta!, 'utf8').trim().split('\n').slice(0, 1000).map(linea => JSON.parse(linea));
@@ -41,23 +41,17 @@ test('Fases conserva 1 000 eventos en vivo y permite recorrer el registro comple
     await page.evaluate(pasos => (window as any).agregarActividad(pasos), pasos.slice(i, i + 20));
     await page.clock.runFor(1100);
   }
-  await expect(page.getByRole('button', { name: 'Ver todo · 1000 eventos' })).toBeVisible();
   await expect(page.getByRole('tree')).toBeVisible();
   expect(await page.locator('.traza *').count()).toBeLessThan(600);
   expect(await page.locator('canvas').count()).toBe(0);
-  await page.getByRole('button', { name: 'Ver todo · 1000 eventos' }).click();
-  const registro = page.getByRole('region', { name: 'Registro completo de actividad' });
+  const registro = page.getByRole('region', { name: 'Resumen de actividad' });
   const esperado = new RegistroActividad();
   esperado.agregar(pasos);
-  let grupos = 0;
-  do {
-    grupos += await registro.locator('li').count();
-    expect(await registro.locator('li').count()).toBeLessThanOrEqual(60);
-    if (await registro.getByRole('button', { name: 'Ver anteriores' }).isDisabled()) break;
-    await registro.getByRole('button', { name: 'Ver anteriores' }).click();
-  } while (true);
-  expect(grupos).toBe(esperado.pagina().total);
-  await registro.getByRole('button', { name: /Ver registro/ }).first().click();
-  await expect(registro.locator('pre').first()).toContainText(pasos[0].id);
+  await expect(registro).toBeVisible();
+  await expect(registro.locator('li')).toHaveText(esperado.resumen().hechos);
+  expect(await registro.locator('li').count()).toBeLessThanOrEqual(8);
+  await expect(page.getByRole('button', { name: /Ver registro|Ver todo|Ver detalle técnico|Copiar detalle/ })).toHaveCount(0);
+  await expect(page.locator('pre')).toHaveCount(0);
+  expect(await page.locator('main').innerText()).not.toMatch(/implementer|supervisor|auditor\b|rtk|\{"type"|truncado|fiber\/|\.fiber-tmp/);
   await page.screenshot({ path: 'node_modules/.cache/fases-1000.png', fullPage: true });
 });

@@ -39,7 +39,7 @@ export function presentarCorridaViva(corrida: CorridaViva | undefined, ahora: nu
   const rol = agente?.rol;
   const ultimo = Math.max(paso?.inicio_ms ?? 0, corrida?.ultimo_evento_ms ?? 0);
   return {
-    mensaje: agente ? `${agente.nombre}${rol && rol !== 'implementador' ? ` (${rol})` : ''} ${rol ? acciones[rol] : 'está trabajando'}`
+    mensaje: agente ? `${agente.nombre} ${rol ? acciones[rol] : 'está trabajando'}`
       : (paso && etiquetaEtapaViva(paso.tipo)) ?? 'Sin paso activo informado por el motor',
     tiempo: paso ? tiempoVivo(ahora - paso.inicio_ms) : undefined,
     silencio: ultimo > 0 && ahora - ultimo >= 90_000 ? tiempoVivo(ahora - ultimo) : undefined,

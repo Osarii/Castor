@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
   import { getContext, tick } from 'svelte';
   import type { TareaObjetivo } from '../persistente/contrato';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
@@ -49,7 +50,7 @@
       {@const agentes = fase.agentes?.join(', ') || ''}
       {@const motivo = motivoFasePortada(fase)}
       {@const panel = `${id}-${fase.id}`}
-      <li data-fase={fase.estado} use:entradaFasePortada={{ abierta, animar, indice: i }}>
+      <li style:--fase={colorEstado(fase.estado)} data-fase={fase.estado} use:entradaFasePortada={{ abierta, animar, indice: i }}>
         {#if i < fases.length - 1}
           <span class="trayecto" aria-hidden="true"><span use:avancePortada={{ abierta, valor: Math.max(0, Math.min(1, avance * (fases.length - 1) - i)), animar }}></span></span>
         {/if}
@@ -81,9 +82,6 @@
 <style>
   .fases-portada { margin:0; padding:0; list-style:none; display:grid; gap:4px; font-family:inherit; font-size:var(--f-sec); }
   li { position:relative; min-width:0; --fase:var(--txt3); }
-  li:is([data-fase="en_curso"],[data-fase="verificada"]) { --fase:var(--ok); }
-  li:is([data-fase="esperando_aprobacion"],[data-fase="bloqueada"],[data-fase="auditoria_incompleta"],[data-fase="parcial"]) { --fase:var(--atn); }
-  li:is([data-fase="fallida"],[data-fase="fallida_auditoria"]) { --fase:var(--rojo); }
   .fila-fase { position:relative; display:flex; align-items:center; border-radius:6px; min-height:32px; }
   .superficie-fase { position:absolute; inset:0; border-radius:6px; background:color-mix(in srgb,var(--linea) 30%,var(--fondo)); box-shadow:0 2px 5px color-mix(in srgb,var(--txt) 7%,transparent); opacity:0; pointer-events:none; }
   .resumen-fase { position:relative; display:grid; grid-template-columns:18px minmax(0,1fr) 90px 76px; align-items:center; gap:6px; text-align:left; flex:1; min-width:0; min-height:32px; padding:0 4px; border-radius:6px; }

@@ -282,10 +282,7 @@
                 await command(project, "agent_cancel");
               })}>Cancelar misión</button
           >{/if}
-        <details use:plegable>
-          <summary>Progreso y resultado</summary>
-          <pre>{JSON.stringify(agent, null, 2)}</pre>
-        </details>
+
         <small
           >Las anotaciones y capturas se conservan. El historial registra los
           archivos anteriores y posteriores a la ejecución.</small

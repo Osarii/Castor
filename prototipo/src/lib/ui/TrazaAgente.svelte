@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lenguajeLlano } from '$lib/modulos/persistente/hechosActividadModelo';
   import { tick, untrack } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import type { NombreIcono } from '$lib/iconos';
@@ -162,7 +163,7 @@
   {:else}
     <header class="cabecera">
       <span class="punto" class:activo={activa} aria-hidden="true"></span>
-      <strong title={corrida}>{corrida.slice(0, 12)}</strong>
+      <strong>Actividad de la fase</strong>
       <span class="resumen" title={agentes.join(', ') || undefined}>
         {#if agentes.length}{agentes.length} {agentes.length === 1 ? 'agente' : 'agentes'} · {/if}
         {llamadas} {llamadas === 1 ? 'llamada' : 'llamadas'}
@@ -196,10 +197,10 @@
               aria-controls={seleccionado === span.id ? idDetalle : undefined}
               onclick={(evento) => seleccionar(span, evento)} onkeydown={(evento) => navegarFilas(evento, ventana.desde + i)}>
               <span class="nombre">
-                <span class="accion" title={span.label} style:--nivel={Math.min(nivel, 4)}>
+                <span class="accion" title={lenguajeLlano(span.label, 'Comprobación del proyecto')} style:--nivel={Math.min(nivel, 4)}>
                   {#if nivel}<span aria-hidden="true" class="sangria"></span>{/if}
                   <Icono nombre={iconos[span.kind]} />
-                  <span class="ellipses">{span.label}</span>
+                  <span class="ellipses">{lenguajeLlano(span.label, 'Comprobación del proyecto')}</span>
                   {#if span.attempt && span.attempt > 1}<small class="chip intento" aria-label={`Intento ${span.attempt}`}>×{span.attempt}</small>{/if}
                 </span>
                 {#if span.agente}<EtiquetaAgenteTraza agente={span.agente} />{/if}
@@ -238,7 +239,7 @@
         {@const fila = pintarFila(detalle, detalle.end, true)}
         <section id={idDetalle} class="detalle" aria-label="Detalle de la acción">
           <h4>
-            {detalle.resumen ?? detalle.label}
+            {lenguajeLlano(detalle.resumen ?? detalle.label, 'Comprobación del proyecto')}
             {#if detalle.agente}<EtiquetaAgenteTraza agente={detalle.agente} />{/if}
           </h4>
           <p>{fila.estadoTexto} · {formatoDuracion(detalle.end - detalle.start)} · {detalle.tokens == null ? 'Tokens sin registro' : `${formatoTokens.format(detalle.tokens)} tokens`}</p>
