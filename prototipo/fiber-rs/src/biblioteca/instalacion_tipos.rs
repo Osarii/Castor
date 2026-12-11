@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 pub const VERSION_INSTALADOS: u32 = 1;
 pub const FUENTE_REPO_OFICIAL: &str = "davila7/claude-code-templates";
 
-pub const MAX_ARCHIVOS_ELEMENTO: usize = 32;
+pub const MAX_ARCHIVOS_ELEMENTO: usize = 256;
 pub const MAX_BYTES_ARCHIVO: usize = 256 * 1024;
-pub const MAX_BYTES_ELEMENTO: usize = 1024 * 1024;
+pub const MAX_BYTES_ELEMENTO: usize = 4 * 1024 * 1024;
 pub const MAX_INSTALADOS_PROYECTO: usize = 100;
 pub const MAX_PROPUESTAS_PENDIENTES: usize = 16;
 pub const TTL_PROPUESTA_SEGS: u64 = 1_800;

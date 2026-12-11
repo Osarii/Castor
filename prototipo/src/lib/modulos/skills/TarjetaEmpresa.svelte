@@ -120,7 +120,7 @@
     color: var(--txt2);
     font: 700 0.8125rem var(--mono);
   }
-  .monograma.oficial { background: var(--okf); border-color: color-mix(in srgb, var(--ok) 55%, var(--linea)); color: var(--ok); }
+  .monograma.oficial { background:transparent; border-color:var(--linea2); color:var(--txt2); }
   .nombre-grupo { display: grid; gap: 0.1rem; min-width: 0; }
   .nombre-grupo strong { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
   .slug { font-size: var(--f-etiqueta); color: var(--txt3); overflow-wrap: anywhere; }

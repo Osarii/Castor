@@ -279,8 +279,10 @@ async fn accion_detalle(data: &Path, datos: Value) -> Result<Value, String> {
         .ok_or("BIBLIOTECA_DATOS: falta el identificador del elemento")?
         .to_string();
     let (mem, _, _) = cargar_catalogo_en_memoria(data, false).await?;
+    let ruta = data.to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
-        let det = consulta::detalle(&mem.catalogo, &id)?;
+        let mut det = consulta::detalle(&mem.catalogo, &id)?;
+        det.bytes_totales = consulta::bytes_cacheados(&ruta, &det.id, &det.archivos);
         serde_json::to_value(det)
             .map_err(|_| "BIBLIOTECA_DATOS: no se pudo serializar el detalle".to_string())
     })

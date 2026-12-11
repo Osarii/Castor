@@ -1,4 +1,8 @@
 <script lang="ts">
+  import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
+
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import { tick, untrack } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { copiar, menuEntidad } from '$lib/shell/menuEntidad';
@@ -15,12 +19,12 @@
   import { falloTrazaLegible } from './textoHumanoModelo';
   import { clasificarFallo } from './clasificadorFalloModelo';
   import type { SpanTraza } from './trazaModelo';
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
   import ReglaTraza from './ReglaTraza.svelte';
 
-  let { spans, activa, origenReloj, resultado, motivo, tokens, tokensParciales, visible, alVerRegistro, ocultarResumen = false }: {
+  let { spans, activa, origenReloj, resultado, motivo, tokens, tokensParciales, visible, ocultarResumen = false }: {
     spans: readonly SpanTraza[]; activa: boolean; origenReloj?: number; resultado?: ResultadoTraza;
     motivo?: string | null; tokens?: number; tokensParciales: boolean; visible: () => boolean;
-    alVerRegistro?: (registros: string[]) => void;
     ocultarResumen?: boolean;
   } = $props();
 
@@ -225,8 +229,6 @@
     void menuEntidad(evento, { tipo: 'herramienta', acciones: [
       { id: 'detalle', text: 'Ver detalle', action: () => elegir(fila) },
       { id: 'copiar', text: 'Copiar resumen', action: () => void copiar(texto) },
-      ...(alVerRegistro && fila.registros.length
-        ? [{ id: 'registro', text: 'Ver registro técnico', action: () => alVerRegistro?.(fila.registros) }] : []),
     ] });
   }
 
@@ -352,7 +354,7 @@
           {#if tokens != null} · {formatoTokens.format(tokens)} tokens{tokensParciales ? ' (registro parcial)' : ''}{/if}
         </div>
       </div>
-      <span class="estado" use:cambioEstado={{ valor: estado }}>{estado}</span>
+      <span use:cambioEstado={{ valor: estado }}><PastillaEstado estado={activa ? 'en_curso' : estado} texto={estado} /></span>
     </header>
     {/if}
 
@@ -399,7 +401,7 @@
           manual = undefined;
           raiz.querySelector('input')?.focus();
         }}>Seguir en vivo</button>
-      {:else if activa}<span class="vivo">En vivo</span>{/if}
+      {:else if activa}<span class="vivo"><PuntoAgente estado="Trabajando" />En vivo</span>{/if}
     </div>
     {#if detalle}
       <section class="detalle" aria-label="Detalle de la selección">
@@ -414,9 +416,7 @@
           {#if activa && (!detalle.severidadFallo || detalle.severidadFallo === 'fallo')}<p>La corrida sigue en curso. Consulta el estado de la etapa para saber si pudo continuar.</p>{/if}
         {/if}
         {#if !detalle.resumen && !detalle.archivos.length && !detalle.fallo}<p>No hay más información registrada sobre este paso.</p>{/if}
-        {#if alVerRegistro && detalle.registros.length}
-          <button type="button" class="control-vista" onclick={() => alVerRegistro?.(detalle.registros)}>Ver registro técnico</button>
-        {/if}
+
       </section>
     {/if}
   {:else}
@@ -431,7 +431,7 @@
   .resumen strong { display:block; overflow-wrap:anywhere; }
   .estado-punto { width:7px; height:7px; margin-top:5px; border-radius:50%; background:var(--traza-color); }
   .meta { color:var(--txt2); font-size:12px; line-height:1.4; }
-  .estado { align-self:center; padding:3px 8px; border:1px solid var(--linea2); border-radius:var(--r-capsula); color:var(--traza-color); font-size:11px; white-space:nowrap; }
+
   .desplazamiento { max-height:310px; overflow:auto; overscroll-behavior:contain; scroll-padding-top:26px; border-top:1px solid var(--linea); }
   .cabecera, .fila { display:grid; grid-template-columns:var(--nombre) minmax(0,1fr) var(--metadatos); }
   .cabecera { position:sticky; top:0; z-index:3; align-items:center; background:var(--campo); color:var(--txt2); font-size:11px; }
@@ -446,9 +446,9 @@
   .resaltado { position:absolute; inset:0 0 auto; height:var(--alto-fila); background:var(--sel); pointer-events:none; }
   .nombre, .medida { display:flex; align-items:center; min-width:0; gap:5px; padding-inline:8px; }
   .icono { display:flex; color:var(--txt2); }
-  .icono[data-agente="Codex"] { color:var(--traza-en-curso); }
-  .icono[data-agente="Claude"] { color:var(--ok); }
-  .icono[data-agente="Gemini"] { color:var(--traza-cache); }
+  .icono[data-agente="Codex"] { color:var(--txt2); }
+  .icono[data-agente="Claude"] { color:var(--txt2); }
+  .icono[data-agente="Gemini"] { color:var(--txt2); }
   .etiqueta { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .subfila .nombre { position:relative; padding-inline-start:26px; }
   .subfila .nombre::before { content:''; position:absolute; inset:0 auto 0 16px; border-inline-start:1px solid var(--linea2); }
@@ -472,11 +472,10 @@
   .reproduccion { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:7px 8px; border-top:1px solid var(--linea); font-size:12px; color:var(--txt2); }
   .reproduccion input { flex:1 1 50px; min-width:40px; accent-color:var(--pri); cursor:default; }
   .reproduccion .reproducir { width:28px; padding:0; border-radius:50%; justify-content:center; }
-  .vivo { color:var(--traza-en-curso); }
+  .vivo { display:inline-flex; align-items:center; color:var(--txt2); }
   .error { color:var(--rojo); }
   .detalle { padding:10px; border-top:1px solid var(--linea); background:var(--panel); }
   .detalle p { margin:4px 0; max-inline-size:70ch; overflow-wrap:anywhere; line-height:1.45; }
-  .detalle button { margin-top:4px; }
   .sin-etapas { padding:8px 10px; color:var(--txt2); }
   @container ventana (max-width:740px) {
     .traza { --nombre:46%; --metadatos:110px; }

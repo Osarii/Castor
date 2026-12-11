@@ -30,10 +30,10 @@
   h3,p { margin:0; }
   h3 { font-size:var(--f-base); }
   .punto { display:inline-block; width:7px; height:7px; border-radius:50%; margin-inline-end:7px; background:var(--txt3); }
-  .punto.activo { background:var(--ok); }
+  .punto.activo { background:var(--txt2); }
   p,small { color:var(--txt2); font-size:var(--f-sec); }
   .pista { display:flex; align-items:center; width:28px; height:16px; border:1px solid var(--linea2); border-radius:10px; padding:2px; background:var(--campo); }
   .pista::before { content:''; display:block; width:10px; height:10px; border-radius:50%; background:var(--txt3); }
-  [aria-checked='true'] .pista { justify-content:end; border-color:var(--ok); }
-  [aria-checked='true'] .pista::before { background:var(--ok); }
+  [aria-checked='true'] .pista { justify-content:end; border-color:var(--acento-texto); }
+  [aria-checked='true'] .pista::before { background:var(--acento-texto); }
 </style>

@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { auditoriaLegible, textoHumano, usoLegible } from './textoHumanoModelo';
   import DetalleTecnico from './DetalleTecnico.svelte';
   import LineaTiempoTraza from './LineaTiempoTraza.svelte';
   import RegistroActividadVista from './RegistroActividad.svelte';
   import { RegistroActividad } from './actividadVisibleModelo';
   import { incluirPasoVivo, type ResultadoTraza } from './trazaLineaTiempoModelo';
 
-  import { getContext, tick, untrack } from 'svelte';
+  import { getContext, untrack } from 'svelte';
   import { sondear } from '$lib/util/sondeo';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import type { EvidenciaFase } from './contrato';
@@ -23,22 +22,19 @@
     registrarFalloSondeo,
   } from './actividadModelo';
 
-  let { mision, activa, modo, evidencia, resultado, motivo, abrirRegistro, registrosSolicitados, ocultarResumen = false }: {
+  let { mision, activa, modo, evidencia, resultado, motivo, ocultarResumen = false }: {
     mision: string;
     activa: boolean;
     modo: 'Actividad' | 'Cambios' | 'Evidencia';
     evidencia?: EvidenciaFase;
     resultado?: ResultadoTraza;
     motivo?: string | null;
-    abrirRegistro?: (registros: string[]) => void;
-    registrosSolicitados?: readonly string[];
     ocultarResumen?: boolean;
   } = $props();
 
   const limiteArchivos = 60;
   let registro = $state.raw(new RegistroActividad());
   let revisionRegistro = $state(0);
-  let verTodo = $state(false);
   let finArchivos = $state<number>();
   let todosLosArchivos = $state.raw<PasoLineaActividad[]>([]);
   const paginaArchivos = $derived(todosLosArchivos.slice(Math.max(0, (finArchivos ?? todosLosArchivos.length) - limiteArchivos), finArchivos));
@@ -49,15 +45,9 @@
   let pasoVivo = $state.raw<PasoVivoCorrida | null>(null);
   let origen = $state<number>();
   let origenReloj = $state<number>();
-  let detalleTecnico = $state<HTMLElement>();
-  let accionSeleccionada = $state('');
   const spans = $derived(incluirPasoVivo(acciones, activa ? pasoVivo : null, origen));
   const resultadoRegistrado = $derived(resultado ?? (evidencia?.status === 'VERIFIED' ? 'Terminada'
     : evidencia?.status === 'FAILED' || evidencia?.status === 'BLOCKED' ? 'Con error' : undefined));
-  const accion = $derived(acciones.find(paso => paso.id === accionSeleccionada)
-    ?? acciones.find(paso => paso.id === registrosSolicitados?.[0]) ?? acciones.at(-1));
-  const accionesRecientes = $derived(acciones.slice(-60));
-  const opcionesAccion = $derived(accion && !accionesRecientes.includes(accion) ? [accion, ...accionesRecientes] : accionesRecientes);
   let sondeoDetenido = $state(false);
   let errorSondeo = $state('');
   let reintento = $state(0);
@@ -83,7 +73,6 @@
     const vista = modo;
     registro = new RegistroActividad();
     revisionRegistro = 0;
-    verTodo = false;
     todosLosArchivos = [];
     finArchivos = undefined;
     archivosLimitados = false;
@@ -92,7 +81,6 @@
     pasoVivo = null;
     origen = undefined;
     origenReloj = undefined;
-    accionSeleccionada = '';
     sondeoDetenido = false;
     errorSondeo = '';
     if (!idMision) return;
@@ -199,18 +187,6 @@
     };
   });
 
-  const registrosVinculados = $derived(registrosSolicitados?.length ? new Set(registrosSolicitados) : undefined);
-  $effect(() => {
-    const elemento = detalleTecnico;
-    if (registrosVinculados && elemento) {
-      void tick().then(() => {
-        if (!elemento.isConnected) return;
-        elemento.querySelector('summary')?.focus({ preventScroll: true });
-        elemento.scrollIntoView({ block: 'nearest' });
-      });
-    }
-  });
-
   function reintentarSondeo() {
     sondeoDetenido = false;
     errorSondeo = '';
@@ -228,9 +204,9 @@
 
 {#if modo === 'Actividad' && spans.length}
   <LineaTiempoTraza {spans} {activa} {origenReloj}
-    resultado={resultadoRegistrado} {motivo} {ocultarResumen} visible={ventanaVisible} alVerRegistro={abrirRegistro}
+    resultado={resultadoRegistrado} {motivo} {ocultarResumen} visible={ventanaVisible}
     tokens={traza?.tokens} tokensParciales={traza?.tokensParciales ?? false} />
-  <p>Se muestran las etapas recientes y hasta 24 marcas por grupo. El registro completo conserva todos los eventos.</p>
+
 {:else if modo === 'Actividad'}
   <EstadoVacio titulo={sondeoDetenido ? 'No se pudo leer la actividad' : !traza ? 'Leyendo actividad…' : 'Todavía no hay etapas registradas'} icono="onda" />
 {:else if modo === 'Cambios'}
@@ -252,44 +228,16 @@
     </div>
   {:else if traza}<p>No hay cambios de archivos registrados en la actividad.</p>
   {:else if !sondeoDetenido}<p role="status">Leyendo los cambios registrados en la actividad…</p>{/if}
-{:else if !traza && !sondeoDetenido}
-  <p role="status">Leyendo el registro de actividad…</p>
-{:else}
-  {#if accion}
-    <label class="lectura">Acción registrada
-      <select value={accion.id} onchange={(evento) => accionSeleccionada = evento.currentTarget.value}>
-        {#each opcionesAccion as paso (paso.id)}<option value={paso.id}>{paso.resumen ?? paso.label}</option>{/each}
-      </select>
-    </label>
-    {@const registro = [...new Set([accion.comando, accion.salida, accion.crudo ?? accion.detail].filter(Boolean))].join('\n')}
-    {#if registro}<p>{usoLegible(accion.crudo) || auditoriaLegible(accion.crudo) || (accion.salida ? textoHumano(accion.salida).mensaje : 'Hay un registro técnico para este paso.')}</p>
-      {#key accion.id}
-        <div bind:this={detalleTecnico}>
-          <DetalleTecnico texto={registro} etiqueta="Detalle técnico" abierto={registrosVinculados?.has(accion.id)} />
-        </div>
-      {/key}
-    {/if}
-  {/if}
-  {#if traza?.llamadas.some(llamada => llamada.crudo)}
-    <h4>Salida de los agentes</h4>
-    {#each traza.llamadas as llamada (llamada.id)}
-      {#if llamada.crudo}
-        <strong>{llamada.resumen === 'Turno del modelo' ? 'El modelo terminó un turno' : llamada.resumen}</strong>
-        <p>{usoLegible(llamada.crudo) || auditoriaLegible(llamada.crudo) || (llamada.estado === 'Falló' ? textoHumano(llamada.crudo).mensaje : 'Hay un registro técnico para este paso.')}</p>
-        <DetalleTecnico texto={llamada.crudo} etiqueta={`Ver salida · ${llamada.resumen}`} />
-      {/if}
-    {/each}
-  {/if}
 {/if}
 
-{#if revisionRegistro}
-  <button class="control-vista" aria-expanded={verTodo} onclick={() => verTodo = !verTodo}>{verTodo ? 'Ocultar registro completo' : 'Ver todo'} · {revisionRegistro} eventos</button>
-  {#if verTodo}<RegistroActividadVista modelo={registro} revision={revisionRegistro} />{/if}
+{#if revisionRegistro && modo !== 'Cambios'}
+  <RegistroActividadVista modelo={registro} revision={revisionRegistro} />
+{:else if modo === 'Evidencia' && !sondeoDetenido}
+  <p role="status">Todavía no hay resultados para resumir.</p>
 {/if}
 
 <style>
   .lectura { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; color:var(--txt2); }
-  .lectura select { max-width:100%; min-width:0; min-height:var(--h-control); background:var(--campo); color:var(--txt); }
   .archivos { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:10px; }
   @container ventana (max-width:550px) { .archivos { grid-template-columns:minmax(0,1fr); } }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { falloTrazaLegible } from '$lib/modulos/persistente/textoHumanoModelo';
   import { estadoDelParche, misionesDeFases, misionesAntesDeAprobar, type Alcance } from './alcanceCambiosModelo';
   import { decisionTarea } from './tareaInterior';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
@@ -191,7 +192,7 @@
     <div class="nota" role="alert">
       No se pudieron leer todos los cambios.
       {#if idsPendientes.length}<button class="control-vista" onclick={cargarCambios}>Reintentar</button>{/if}
-      <details use:plegable><summary>Ver detalle</summary><pre>{error}</pre></details>
+      <p>{falloTrazaLegible(error)}</p>
     </div>
   {:else if sinEvidencia}<p class="nota" role="status">Una o más corridas todavía no tienen evidencia disponible.</p>{/if}
   {#if cargando}<p class="nota" role="status">Cargando cambios…</p>{/if}
@@ -259,8 +260,7 @@
   .columnas { flex:1; min-height:0; display:grid; grid-template-columns:min(240px, 42%) minmax(0,1fr); }
   .lista-archivos { padding-inline:6px; background:var(--lateral-vista); border-inline-end:1px solid var(--borde-vista); }
   .grupo { margin:0; padding-block:6px; border-bottom:1px solid var(--borde-vista); }
-  h4, summary, .generados { margin:0; padding:5px 7px; overflow-wrap:anywhere; color:var(--txt2); font-size:var(--f-etiqueta); font-weight:650; }
-  summary { cursor:default; }
+  h4, .generados { margin:0; padding:5px 7px; overflow-wrap:anywhere; color:var(--txt2); font-size:var(--f-etiqueta); font-weight:650; }
   .generados { width:100%; justify-content:flex-start; }
   .generados span { margin-inline-start:auto; color:var(--txt3); }
   ul { list-style:none; margin:0; padding:0; }
@@ -271,14 +271,13 @@
   .nombre > span, small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   small { color:var(--txt2); }
   .sumas, .restas { flex:none; font-size:var(--f-etiqueta); font-weight:600; font-variant-numeric:tabular-nums; }
-  .sumas { color:var(--ok); }
-  .restas { color:var(--rojo); }
+  .sumas { color:var(--txt2); }
+  .restas { color:var(--txt2); }
   .detalle-archivo { padding-inline:12px; padding-block-start:10px; }
   .vista-imagen { display:block; max-width:min(100%, 20rem); max-height:12rem; margin:0 auto 12px; object-fit:contain; }
   .vista-binaria h3 { display:flex; gap:6px; align-items:center; overflow-wrap:anywhere; }
   .vista-binaria p, .nota { color:var(--txt2); font-size:var(--f-sec); }
   .nota { margin:0; padding:6px 12px; }
   .entrega { max-height:min(45%, 20rem); overflow:auto; padding:8px 12px; }
-  pre { white-space:pre-wrap; overflow-wrap:anywhere; }
   @media (any-pointer:coarse) { .archivo { min-height:44px; } }
 </style>

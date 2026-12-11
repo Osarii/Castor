@@ -229,6 +229,8 @@
           {#each detalle.componentes as comp (comp.id)}
             <TarjetaCatalogo
               nombre={comp.name}
+              archivosCantidad={comp.archivosCantidad}
+              bytesTotales={comp.bytesTotales}
               tipo={comp.tipo}
               resumen={comp.resumenEs ?? comp.descriptionCorta}
               skillspector={comp.skillspector}
@@ -267,7 +269,7 @@
     border-radius: var(--r-sm); background: var(--campo); border: 1px solid var(--linea);
     color: var(--txt2); font: 700 0.875rem var(--mono);
   }
-  .monograma.oficial { background: var(--okf); border-color: color-mix(in srgb, var(--ok) 55%, var(--linea)); color: var(--ok); }
+  .monograma.oficial { background:transparent; border-color:var(--linea2); color:var(--txt2); }
   .titulos { display: grid; gap: 0.25rem; min-width: 0; }
   .etiquetas { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
   .slug { font-size: var(--f-etiqueta); color: var(--txt3); }

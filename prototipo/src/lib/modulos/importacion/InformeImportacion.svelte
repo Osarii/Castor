@@ -366,8 +366,8 @@
   .resumen-severidad { margin-top:8px; color:var(--txt2); }
   .pastilla { display:inline-block; padding:1px 7px; border:1px solid transparent; border-radius:var(--r-capsula); font-size:var(--f-sec); font-weight:600; color:var(--txt2); background:var(--panel-2); }
   .pastilla.critico { color:var(--error); background:var(--error-fondo); }
-  .pastilla.medio { color:var(--atencion); background:var(--atencion-fondo); filter:hue-rotate(36deg); }
-  .pastilla.leve { color:color-mix(in srgb, var(--traza-en-curso) 45%, var(--txt2)); background:color-mix(in srgb, currentColor 14%, transparent); }
+  .pastilla.medio { color:var(--atencion); background:var(--atencion-fondo); }
+  .pastilla.leve { color:var(--informacion); background:color-mix(in srgb, currentColor 14%, transparent); }
   button.pastilla { cursor:pointer; min-height:24px; }
   button.pastilla:hover, button.pastilla[aria-pressed="true"] { border-color:currentColor; }
   button.pastilla[aria-pressed="true"] { text-decoration:underline; text-underline-offset:2px; }

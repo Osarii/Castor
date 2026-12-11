@@ -1,3 +1,4 @@
+import { textoPublicable, lenguajeLlano } from './hechosActividadModelo';
 import { formatoDuracion, limitar } from '$lib/ui/trazaTiempo';
 import { comandoLimpio } from './trazaEventos';
 import { auditoriaLegible, falloTrazaLegible } from './textoHumanoModelo';
@@ -101,7 +102,8 @@ function proposito(span: SpanTraza) {
 
 function archivosDe(spans: readonly SpanTraza[]) {
   const rutas = new Set(spans.flatMap(span => span.rutas ?? [...(span.resumen ?? span.label).matchAll(/«([^»]+)»/g)].map(m => m[1])));
-  return { cantidad: rutas.size, nombres: [...new Set([...rutas].map(archivoAmigable).filter(Boolean))] };
+  const visibles = [...rutas].filter(textoPublicable);
+  return { cantidad: visibles.length, nombres: [...new Set(visibles.map(archivoAmigable).filter(Boolean))] };
 }
 
 export function mensajeDeTraza(texto?: string) {
@@ -113,7 +115,7 @@ export function mensajeDeTraza(texto?: string) {
     .replace(/!\[[^\]]*\]\([^)]+\)/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
   return limpio.split(/\n+|(?<=[.!?])\s+(?=[\p{Lu}¿¡])/u).map(linea => linea.trim()
     .replace(/^(?:#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/[*~]/g, '').trim())
-    .filter(linea => /^[¿¡«"'\p{L}]/u.test(linea)
+    .filter(linea => textoPublicable(linea) && /^[¿¡«"'\p{L}]/u.test(linea)
       && /\b(?:el|la|los|las|un|una|que|para|del|hice)\b|\b(?:completé|cambié|revisé|probé)(?=\W|$)/i.test(linea)
       && !/[/\\{}\[\]\x60_$|<>:=]|(?:^|\s)--?\w|\b[\w-]+\.(?:[a-z]{1,8})\b|\b(?:exit|stdout|stderr|json|tool|span|io|gpt-[\w.-]+|claude-[\w.-]+|gemini-[\w.-]+|o[134](?:-mini)?|stack trace)\b/i.test(linea)
       && !/\b(?:npm|bun|git|cargo|node|curl|cd|rtk|sudo|pnpm|yarn|python\d*|bash|zsh)\s+[\w-]+|\b(?:ERR[A-Z]\w*|E[A-Z]{4,})\b|^(?:at |error\b|warning\b)/.test(linea))
@@ -189,7 +191,7 @@ function hijosDe(spans: SpanTraza[], padre: string, activa: boolean) {
       id: padre + ':' + clave, parentId: padre, label, kind: ultima.kind, status: estadoFinal, attempt: intento,
       start: marcas.reduce((min, span) => Math.min(min, span.start), ultima.start),
       end: marcas.reduce((max, span) => Math.max(max, span.end), ultima.start),
-      archivos: archivos.nombres, fallo, severidadFallo, registros, marcas,
+      archivos: archivos.nombres, fallo: fallo ? lenguajeLlano(fallo) : undefined, severidadFallo, registros, marcas,
     };
   }).sort((a, b) => a.start - b.start);
 }
@@ -261,7 +263,7 @@ export function agruparTrazaHumana(spans: readonly SpanTraza[], activa: boolean)
       agente: proveedor && ultima.agente && tipo !== 'apoyo' ? ultima.agente : undefined,
       tokens: tokens.length ? tokens.reduce((a, b) => a + b, 0) : undefined,
       resumen, archivos: [...new Set(grupos.filter(grupo => grupo.id.endsWith(':edicion')).flatMap(grupo => grupo.archivos))],
-      fallo, severidadFallo, registros, marcas: [],
+      fallo: fallo ? lenguajeLlano(fallo) : undefined, severidadFallo, registros, marcas: [],
     }, ...grupos];
   });
 }

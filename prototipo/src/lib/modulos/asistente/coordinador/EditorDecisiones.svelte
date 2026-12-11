@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Component } from 'svelte';
   import { aparecer } from '$lib/ui/movimiento';
+  import { limpiarErrorBiblioteca } from '$lib/modulos/skills/catalogoServicio';
   import { camposTecnicos, sinDecidir, type Decisiones } from './decisionesModelo';
   import type { FasePrevista } from '$lib/servicios/vistaFases';
   import type { ElementoInstalado, PropuestaInstalacion, ProyectoDestino } from '$lib/modulos/skills/instalacionModelo';
@@ -21,13 +22,13 @@
     proyecto: ProyectoDestino; elemento: ElementoReforzado; alActivado: (elemento: ElementoReforzado) => void; alCancelar: () => void;
   }> }>();
   let preparando = $state('');
-  let error = $state('');
+  let errores = $state<Record<string, string>>({});
   let confirmada = $state('');
   const id = $props.id();
   const campos = Object.entries(camposTecnicos) as [keyof typeof camposTecnicos, string][];
 
   async function preparar(skill: Skill) {
-    error = '';
+    errores[skill.id] = '';
     preparando = skill.id;
     try {
       await import('$lib/modulos/skills/biblioteca.css');
@@ -50,7 +51,7 @@
         }
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      errores[skill.id] = limpiarErrorBiblioteca(e, 'No se pudo preparar la skill.');
     } finally {
       preparando = '';
     }
@@ -86,11 +87,15 @@
   <fieldset disabled={deshabilitado} aria-label="Skills y plugins">
     <legend>Skills y plugins</legend>
     {#if aviso}<p role="status" class="seleccionable">{aviso}</p>{/if}
-    {#if error}<p role="alert" class="seleccionable">{error}</p>{/if}
     {#each decisiones.skills as skill (skill.id)}
       <div class="skill">
         <label class="elegir"><input type="checkbox" bind:checked={skill.elegida} /><strong>{skill.nombre}</strong></label>
         <p class="seleccionable">{skill.motivo}</p>
+        {#if errores[skill.id]}
+          <p role="alert" class="seleccionable">Skill «{skill.nombre}»: {errores[skill.id]}</p>
+          <button type="button" class="control-vista" aria-label={`Cerrar error de ${skill.nombre}`}
+            onclick={() => { errores[skill.id] = ''; }}>Cerrar</button>
+        {/if}
         {#if skill.elegida}
           <div class="uso">
             <label>Usar en

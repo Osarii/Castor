@@ -1,0 +1,153 @@
+{
+  "bg": [
+    "#f4f2ee",
+    "#191a1b",
+    "#090909",
+    "#f3f0e8"
+  ],
+  "riel": [
+    "#eae7e1",
+    "#141516",
+    "#090909",
+    "#f3f0e8"
+  ],
+  "lado": [
+    "#eae7e1",
+    "#141516",
+    "#111110",
+    "#e9e6de"
+  ],
+  "lado-translucido": [
+    "color-mix(in srgb,var(--lado) 58%,transparent)",
+    "color-mix(in srgb,var(--lado) 58%,transparent)",
+    "var(--lado)"
+  ],
+  "centro": [
+    "#f4f2ee",
+    "#191a1b",
+    "#090909",
+    "#f3f0e8"
+  ],
+  "panel": [
+    "#ffffff",
+    "#232426",
+    "#151412",
+    "#faf8f2"
+  ],
+  "panel-2": [
+    "#e9e6df",
+    "#2d2d30",
+    "#282623",
+    "#dedbd2"
+  ],
+  "campo": [
+    "#eeebe6",
+    "#1e1f20",
+    "#111110",
+    "#faf8f2"
+  ],
+  "hover": [
+    "#e5e1da",
+    "#27282a",
+    "#282623",
+    "#dedbd2"
+  ],
+  "sel": [
+    "#f0dcd5",
+    "#352622",
+    "var(--panel-2)",
+    "#282623",
+    "#dedbd2"
+  ],
+  "linea": [
+    "#dcd7ce",
+    "#333336",
+    "#34312d",
+    "#c8c3b8"
+  ],
+  "linea2": [
+    "#81786d",
+    "#777274",
+    "#777168",
+    "#777168"
+  ],
+  "txt": [
+    "#222521",
+    "#f1eeea",
+    "#f3f0e8",
+    "#171614"
+  ],
+  "txt2": [
+    "#4e4b45",
+    "#beb7b0",
+    "#d0cbc1",
+    "#45423c"
+  ],
+  "txt3": [
+    "#615b53",
+    "#a9a19b",
+    "#a19b90",
+    "#706b62"
+  ],
+  "workspace": [
+    "#f4f2ee",
+    "#191a1b",
+    "#090909",
+    "#f3f0e8"
+  ],
+  "workspace-nav": [
+    "#eae7e1",
+    "#141516",
+    "#111110",
+    "#e9e6de"
+  ],
+  "lane-surface": [
+    "var(--tarjeta-vidrio)",
+    "var(--tarjeta-vidrio)",
+    "#151412",
+    "#faf8f2"
+  ],
+  "lane-border": [
+    "var(--linea)",
+    "var(--linea)",
+    "#34312d",
+    "#c8c3b8"
+  ],
+  "ticket-line": [
+    "var(--linea)",
+    "var(--linea)",
+    "#34312d",
+    "#c8c3b8"
+  ],
+  "ticket-surface": [
+    "var(--tarjeta-vidrio)",
+    "var(--tarjeta-vidrio)",
+    "#151412",
+    "#faf8f2"
+  ],
+  "escritorio": [
+    "#eae7e1",
+    "#191a1b",
+    "#090909",
+    "#f3f0e8"
+  ],
+  "halo-escritorio": [
+    "#151412",
+    "#e9e6de"
+  ],
+  "sidebar-texto": [
+    "#4e4b45",
+    "#beb7b0",
+    "#d0cbc1",
+    "#45423c"
+  ],
+  "superficie": [
+    "var(--panel)"
+  ],
+  "superficie-secundaria": [
+    "var(--panel)"
+  ],
+  "superficie-hover": [
+    "var(--hover)"
+  ]
+}

@@ -1,4 +1,5 @@
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
+import { HechosActividad } from './hechosActividadModelo';
 import type { HitoTraza } from './trazaHumanaModelo';
 
 export const LIMITE_HITOS = 60;
@@ -37,9 +38,12 @@ export interface GrupoActividad {
 /** Agrupa solo parches idénticos de la misma ruta, conservando cada ocurrencia completa. */
 export class RegistroActividad {
   private grupos: GrupoActividad[] = [];
+  private hechos = new HechosActividad();
+  resumen() { return this.hechos.resumen(); }
   private archivos = new Map<string, number>();
 
   agregar(pasos: readonly PasoActividadRust[]) {
+    this.hechos.agregar(pasos);
     for (const paso of pasos) {
       const clave = paso.tipo === 'archivo' && paso.ruta
         ? JSON.stringify([paso.ruta, paso.cuerpo_tipo, paso.cuerpo, paso.fallo]) : undefined;

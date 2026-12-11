@@ -1,6 +1,8 @@
 # Catálogo de movimiento de Quimera
 
-En Fases, la actividad en vivo usa un reloj de un segundo y filas sin animación de entrada. Las filas plegadas se desmontan y cada grupo dibuja hasta 24 marcas recientes. El registro completo se consulta por demanda en páginas de 60 grupos, sin animaciones. La reproducción manual conserva el motor de movimiento; el indicador de agente en la cabecera usa un ícono fijo para evitar un canvas permanente durante corridas largas.
+En Fases, la actividad en vivo usa un reloj de un segundo y filas sin animación de entrada. Las filas plegadas se desmontan y cada grupo dibuja hasta 24 marcas recientes. El resumen muestra hasta ocho hechos agrupados, sin animaciones ni acceso al registro técnico. Los archivos de actividad se conservan en disco. La reproducción manual conserva el motor de movimiento; la cabecera muestra únicamente la pastilla de estado y el agente permanece en su línea de información.
+
+Fases, Portada y Hoy comparten `src/lib/ui/estadoColorModelo.ts`: actividad en azul pastel, verificación e integración en verde, atención en ámbar y fallos en rojo. Los cambios de color conservan el movimiento existente del motor; el resumen de hechos no agrega animaciones.
 
 Una **interacción** responde a una acción frecuente, como pulsar un botón, abrir un menú o cambiar de pestaña. Mueve una sola pieza y dura de 220 a 320 ms. Un **momento** marca un cambio de contexto, como abrir un diálogo o desplegar las fases de un proyecto. Parte de un origen visible y solapa la superficie, la cabecera, el contenido y las acciones.
 
@@ -48,6 +50,7 @@ La secuencia completa puede llegar a 780 ms. Los controles responden desde que a
 | Tarea | La fila identifica la tarea que se abrió. | El contenido usa el fundido de sección. Volver enfoca la fila de origen cuando sigue visible. |
 | Chat, Fases, Cambios, Diseño y Código | La tarea sigue abierta y cambia su área de trabajo. | Fundido de `control` con 8 px según la dirección de la pestaña. El teclado cambia de inmediato. |
 | Plan de fases de la tarea | El plan conserva su contexto al consultar una fase. | Entrada en un solo bloque, 4 px y 220 ms. Con foco visible de teclado es inmediata y con movimiento reducido usa 120 ms de fundido. El botón principal usa el relleno del motor. |
+| Fases del proyecto | La tarea se resuelve antes de pintar el plan; con varias tareas se cambia desde el selector compacto de la barra, que recuerda la elección por proyecto durante la sesión. | Conserva la entrada en bloque del plan y el cambio de vista de `usarCambioVista` del motor. No presenta ni anima una lista intermedia; el selector nativo conserva su foco al cambiar de tarea. |
 | Revisión de un proyecto nuevo | La especificación y el plan aparecen en el mismo diálogo donde se capturó el pedido. | Cada bloque usa 4 px y 220 ms con el motor de movimiento. El teclado omite la entrada y el movimiento reducido usa 120 ms de fundido. Los detalles usan el desplegable y «Empezar» usa el relleno del botón principal. |
 | Diálogos | La caja pasa al primer plano y el velo señala que el diálogo tiene el foco. | `panel` con entrada de 24 px, escala .96 y velo con opacidad. |
 | Menús y popovers | El menú pertenece al control que lo abrió. | `control` con pivote en el botón. Se cierra por el mismo lado. |
@@ -145,3 +148,7 @@ La acción «Volver a auditar» en Hoy, Lienzo, Fases y la portada de la tarea u
 En la hoja de importación, el tramo indeterminado recorre la pista en 1,5 s mientras Git aún no entrega un porcentaje. Con un porcentaje, el motor interpola el ancho visible hasta el valor recibido. Al cambiar de decena, un destello de 450 ms recorre solo el relleno. Con movimiento reducido, el tramo indeterminado queda fijo y el avance determinado se actualiza al recibir el dato. Los orbes del informe y de la lista de fuentes usan el estado de trabajo existente y el lienzo dibuja solo cuando resulta visible.
 
 En Ajustes, API keys reutiliza el fundido de sección y el relleno de «Agregar API key». Las filas muestran el estado del llavero de inmediato y el foco pasa al campo de la llave. El perfil de agente personalizado y las tarifas por modelo reutilizan el desplegable de la aplicación. Nuevo proyecto y Coordinador conservan el movimiento de sus paneles al mostrar los agentes detectados.
+
+## Patrón 74 · Punto activo compartido
+
+`src/lib/ui/PuntoAgente.svelte` usa `bucleLineal` del motor: 2,8 s, escala 1 → 0,84 → 1 y opacidad 1 → 0,54 → 1. `PastillaEstado` lo incluye para toda la familia Activo; también lo consumen sidebar, barra inferior y «En vivo». Pausa al ocultar el documento, se cancela al ocultar la sección o desmontar y respeta movimiento reducido del sistema y de Quimera. En movimiento reducido conserva el punto estático y el nombre del estado.

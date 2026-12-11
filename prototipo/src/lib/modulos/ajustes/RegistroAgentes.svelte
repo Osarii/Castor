@@ -602,7 +602,7 @@
   strong { font-weight:600; overflow-wrap:anywhere; }
   small, .metadatos { font-size:var(--f-sec); color:var(--txt3); overflow-wrap:anywhere; }
   .estado, .estado-inspector { display:flex; align-items:center; gap:3px; font-size:var(--f-sec); color:var(--txt2); }
-  .estado.en-marcha { color:var(--traza-en-curso); }
+  .estado.en-marcha { color:var(--txt2); }
   .accion-fila { margin-inline-end:6px; font-size:var(--f-etiqueta); }
   @media (hover:hover) and (pointer:fine) {
     li:not(:hover,:focus-within) .accion-fila { opacity:0; }

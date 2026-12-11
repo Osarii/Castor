@@ -540,6 +540,7 @@ impl ObjetivosStore for JsonObjetivosStore {
             .position(|o| o.id == id)
             .ok_or_else(|| format!("Objetivo desconocido: '{id}'"))?;
 
+        let anterior = doc.objetivos[pos].clone();
         f(&mut doc.objetivos[pos])?;
         let modificado = doc.objetivos[pos].clone();
 
@@ -553,6 +554,7 @@ impl ObjetivosStore for JsonObjetivosStore {
         // y evitar recorrer objetivos_eventos.json dos veces.
         let tmp_eventos = self.preparar_evento(id, evento_tipo, doc_json)?;
         self.guardar_cambio(&doc, &tmp_eventos)?;
+        crate::registro_fallos::registrar_cambios(&self.data_dir, &anterior, &modificado);
         lectura::notificar_cambio();
         Ok(modificado)
     }

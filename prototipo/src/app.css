@@ -523,3 +523,48 @@ button, a, input, select, textarea, summary { -webkit-tap-highlight-color: trans
   --secundario:#dedbd2; --sobre-secundario:#171614; --inspeccion:#d92822;
   --marca-bosque:#e9e6de; --marca-hoja:#d92822; --marca-lima:#d92822; --marca-crema:#171614; --marca-salvia:#706b62;
 }
+
+/* Patrón 74: solo roles semánticos; superficies y textos base intactos. */
+:root, :root[data-theme='dark'], :root[data-tema='oscuro'] {
+  --pri:#8c0e03; --pri-t:#f5a497; --boton-pri:var(--pri); --boton-pri-hover:#a51b0e;
+  --sobre-pri:#ffffff; --sobre-boton-pri:#ffffff;
+  --traza-en-curso:#83bfdc; --ok:#8ccea0; --atn:#e5cc91; --rojo:#ffacb7; --informacion:#c5b2ed;
+  --informacion-fondo:color-mix(in srgb,var(--informacion) 12%,transparent);
+  --focus-line:var(--pri-t); --focus-ink:var(--pri-t);
+  --sidebar-activo:var(--pri); --sidebar-activo-texto:#ffffff; --sidebar-aviso:var(--atn);
+  --traza-cache:var(--txt3); --progreso-tinta:var(--traza-en-curso);
+}
+:root[data-theme='light'], :root[data-tema='claro'] {
+  --pri:#8c0e03; --pri-t:#8c0e03; --boton-pri-hover:#720b02;
+  --traza-en-curso:#275b7a; --ok:#315b3c; --atn:#75591b; --rojo:#9c2444; --informacion:#604182;
+}
+.pastilla-semantica {
+  display:inline-flex; align-items:center; gap:5px; box-sizing:border-box;
+  height:24px; padding:0 7px; border-radius:var(--r-capsula);
+  border:1px solid currentColor; font:600 var(--f-etiqueta)/1 var(--sans);
+  white-space:nowrap; vertical-align:middle; color:var(--tinta-estado,var(--txt2)); background:transparent;
+}
+.categoria-semantica { color:var(--txt2); border-color:var(--linea2); }
+
+/* Valores técnicos de máscara, QR, velos y sombras conservados del encargo 73. */
+:root {
+  --blanco-tecnico:#fff;
+  --velo-captura:#0009;
+  --velo-hoja:rgba(0, 0, 0, 0.45);
+  --velo-eventos:rgba(0, 0, 0, 0.65);
+  --sombra-eventos:rgba(0, 0, 0, 0.35);
+  --velo-herramienta:rgb(0 0 0 / .35);
+  --blanco-qr:#ffffff;
+  --tinta-qr:#121315;
+  --velo-recorrido:rgba(0, 0, 0, .58);
+  --sombra-recorrido:rgba(0, 0, 0, .6);
+  --actualizacion-hover:rgba(0, 0, 0, 0.08);
+  --actualizacion-borde:rgba(0, 0, 0, 0.15);
+  --actualizacion-control:rgba(0, 0, 0, 0.04);
+  --velo-menu:#0006;
+  --mascara-opaca:#000;
+  --sombra-dictado:rgb(0 0 0 / .2);
+  --tinta-movil-seleccion:#080808;
+}
+
+:root { --velo-modal:rgba(0, 0, 0, 0.5); }

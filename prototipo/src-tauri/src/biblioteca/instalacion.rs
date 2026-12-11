@@ -68,7 +68,8 @@ async fn descargar_insumos_propuesta(
     }
     if plan.len() > MAX_ARCHIVOS_ELEMENTO {
         return Err(format!(
-            "BIBLIOTECA_LIMITE: el elemento supera el máximo permitido de {MAX_ARCHIVOS_ELEMENTO} archivos."
+            "BIBLIOTECA_LIMITE: Este elemento trae {} archivos; el máximo es {MAX_ARCHIVOS_ELEMENTO}.",
+            plan.len()
         ));
     }
 
@@ -114,8 +115,8 @@ async fn descargar_insumos_propuesta(
                     bytes_acumulados = bytes_acumulados.saturating_add(resp.cuerpo.len());
                     if bytes_acumulados > MAX_BYTES_ELEMENTO {
                         return Err(format!(
-                            "BIBLIOTECA_LIMITE: el elemento supera el máximo permitido de {} KiB en total.",
-                            MAX_BYTES_ELEMENTO / 1024
+                            "BIBLIOTECA_LIMITE: Los archivos de este elemento superan el máximo de {} MiB en total.",
+                            MAX_BYTES_ELEMENTO / (1024 * 1024)
                         ));
                     }
                     let nombre = if archivo_el.principal {
@@ -505,5 +506,14 @@ mod tests {
             .starts_with("BIBLIOTECA_LIMITE:"));
         hilo.join().unwrap();
         assert_eq!(contador.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn rechaza_257_archivos_antes_de_descargar_con_conteo_claro() {
+        let mut skill = catalogo_prueba().into_iter().find(|e| e.id == "skills/development/rust-expert").unwrap();
+        skill.references = (0..256).map(|i| format!("rules/regla-{i}.md")).collect();
+        // Puerto sin servidor: el límite debe resolverse antes de cualquier solicitud.
+        let error = descargar_insumos_propuesta(&skill, &fuente_local(0)).await.unwrap_err();
+        assert_eq!(error, "BIBLIOTECA_LIMITE: Este elemento trae 257 archivos; el máximo es 256.");
     }
 }

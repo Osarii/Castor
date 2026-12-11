@@ -237,6 +237,6 @@
     .barra-movil { display:flex; padding:4px 8px; background:var(--lado); border-bottom:1px solid var(--linea); }
     .barra-lateral-app { position:absolute; grid-area:2 / 1; z-index:42; inset:0 auto 0 0; width:min(280px,85vw); box-shadow:var(--shadow-raised); }
     .barra-lateral-app :global(button) { min-height:36px; }
-    .velo-menu { display:block; position:absolute; grid-area:2 / 1; z-index:41; inset:0; background:#0006; }
+    .velo-menu { display:block; position:absolute; grid-area:2 / 1; z-index:41; inset:0; background:var(--velo-menu); }
   }
 </style>

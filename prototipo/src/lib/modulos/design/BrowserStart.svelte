@@ -97,7 +97,7 @@
   .start-top { display: flex; justify-content: space-between; gap: 16px; align-items: center; font-size: 0.6875rem; color: var(--txt2); }
   .session { display: flex; gap: 8px; align-items: center; }
   .session > span { width: 6px; height: 6px; border-radius: 50%; background: var(--txt3); }
-  .session > .connected { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 12%, transparent); }
+  .session > .connected { background: var(--txt2); box-shadow: 0 0 0 4px color-mix(in srgb, var(--txt2) 12%, transparent); }
   .connection { font-size: 0.625rem; color: var(--txt3); }
   .center { width: min(100%, 650px); margin: auto; padding: 44px 0; text-align: center; }
   h2 { font-size: clamp(1.25rem, calc(2vw * var(--escala-texto, 1)), 1.75rem); font-weight: 450; line-height: 1.25; letter-spacing: -.03em; margin: 24px 0; }
@@ -123,7 +123,7 @@
   .stats strong { display: block; font-size: 1.5625rem; font-weight: 450; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
   .stats span { display: block; font-size: 0.625rem; color: var(--txt2); line-height: 1.5; margin-top: 4px; }
   .protection { display: flex; align-items: center; gap: 7px; font-size: 0.625rem; color: var(--txt2); margin: 0; padding-bottom: 2px; flex-wrap: wrap; }
-  .protection :global(.ic) { width: 14px; height: 14px; color: var(--ok); }
+  .protection :global(.ic) { width: 14px; height: 14px; color: var(--txt2); }
   .protection > span { margin-left: auto; color: var(--txt3); }
   .start-empty { min-height:320px; display:grid; place-items:center; padding:24px; }
   .unconnected { display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }

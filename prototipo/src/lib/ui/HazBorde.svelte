@@ -66,11 +66,11 @@
 
 <style>
   .haz {
-    --haz-coral: color-mix(in srgb, var(--atn) 60%, #ffad98);
-    --haz-luz: color-mix(in srgb, var(--color) 78%, white);
+    --haz-coral: var(--traza-en-curso);
+    --haz-luz: color-mix(in srgb, var(--color) 78%, var(--blanco-tecnico));
     position:absolute; inset:-1px; border-radius:inherit; border:var(--grosor) solid transparent;
     pointer-events:none; container-type:size;
-    mask:linear-gradient(#000, #000) padding-box, linear-gradient(#000, #000) border-box;
+    mask:linear-gradient(var(--mascara-opaca), var(--mascara-opaca)) padding-box, linear-gradient(var(--mascara-opaca), var(--mascara-opaca)) border-box;
     mask-composite:exclude;
   }
   .quieto { background:var(--color) border-box; }

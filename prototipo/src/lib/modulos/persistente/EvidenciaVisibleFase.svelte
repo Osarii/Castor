@@ -1,5 +1,6 @@
 <script lang="ts">
-  import DetalleTecnico from './DetalleTecnico.svelte';
+  import { resumenPruebas, lenguajeLlano } from './hechosActividadModelo';
+  import { falloTrazaLegible } from './textoHumanoModelo';
   import { plegable } from '$lib/ui/transicion';
   import CaptureView from '$lib/modulos/design/CaptureView.svelte';
   import type { VistaEvidenciaFase } from './contrato';
@@ -14,10 +15,10 @@
 
 {#if extra?.audit_session_isolated}<p>Auditoría con el mismo proveedor (sesión aislada)</p>{/if}
 {#if arranque && extra?.arranque_fase}
-  <section aria-label="Resumen de arranque"><h4>Resumen de arranque</h4><p>{extra.arranque_fase}</p></section>
+  <section aria-label="Resumen de arranque"><h4>Resumen de arranque</h4><p>{lenguajeLlano(extra.arranque_fase)}</p></section>
 {/if}
 {#if extra?.comparacion_fase}
-  <section aria-label="Comparación de la auditoría"><h4>Qué se cumplió</h4><p>{extra.comparacion_fase}</p></section>
+  <section aria-label="Comparación de la auditoría"><h4>Qué se cumplió</h4><p>{lenguajeLlano(extra.comparacion_fase)}</p></section>
 {/if}
 {#if momentos.some(m => m.captura || m.dato?.aviso || m.dato?.endpoints?.length)}
   <div class="comparacion">
@@ -25,12 +26,12 @@
       <section aria-label={momento.titulo}>
         <h4>{momento.titulo}</h4>
         {#if momento.captura}<CaptureView capture={momento.captura} />{/if}
-        {#if momento.dato?.aviso}<p role="status">{momento.dato.aviso}</p>{/if}
+        {#if momento.dato?.aviso}<p role="status">{lenguajeLlano(momento.dato.aviso)}</p>{/if}
         {#each momento.dato?.endpoints ?? [] as respuesta (respuesta.ruta)}
           <details use:plegable>
             <summary><code>{respuesta.metodo} {respuesta.ruta}</code> {respuesta.estado ?? 'Sin respuesta'}</summary>
-            {#if respuesta.aviso}<p>{respuesta.aviso}</p>{/if}
-            {#if respuesta.respuesta != null}<DetalleTecnico texto={respuesta.respuesta} />{/if}
+            {#if respuesta.aviso}<p>{lenguajeLlano(respuesta.aviso)}</p>{/if}
+            
           </details>
         {/each}
         {#if !momento.captura && !momento.dato?.aviso && !momento.dato?.endpoints?.length}<p>Sin evidencia registrada.</p>{/if}
@@ -39,10 +40,10 @@
   </div>
 {/if}
 {#if extra?.failed_test_output}
-  <DetalleTecnico texto={extra.failed_test_output} etiqueta="Ver último fallo de pruebas" />
+  <p>{resumenPruebas(extra.failed_test_output) || falloTrazaLegible(extra.failed_test_output)}</p>
 {/if}
 {#if extra?.test_output}
-  <DetalleTecnico texto={extra.test_output} etiqueta="Ver salida de pruebas" />
+  {#if resumenPruebas(extra.test_output)}<p>{resumenPruebas(extra.test_output)}</p>{/if}
 {/if}
 
 <style>

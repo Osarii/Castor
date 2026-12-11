@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import { untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import ResumenAnalisisReforzado from './ResumenAnalisisReforzado.svelte';
@@ -70,7 +71,7 @@
     <div class="titulo-grupo">
       {#if elemento}
         <div class="etiquetas">
-          <span class="pil hecha">{nombreTipoSingular(elemento.tipo)}</span>
+          <PastillaCategoria texto={nombreTipoSingular(elemento.tipo)} />
           <span class={`pil ${elemento.activo ? 'trabajando' : 'necesita'}`}>
             {elemento.activo ? 'Activo (Claude aislado)' : 'Apagado'}
           </span>

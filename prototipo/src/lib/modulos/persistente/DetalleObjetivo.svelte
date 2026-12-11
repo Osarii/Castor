@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
+  import { lenguajeLlano } from './hechosActividadModelo';
   import type { RevisionFases } from '$lib/servicios/vistaFases';
   import Confirmacion from '$lib/ui/Confirmacion.svelte';
   import { plegable } from '$lib/ui/transicion';
@@ -88,14 +91,7 @@
     <div>
       <h2 class="detalle-h2" title={`Id interno: ${objetivo.id}`}>{objetivo.titulo}</h2>
     </div>
-    <span
-      class="badge-est"
-      class:curso={objetivo.estado === 'en_curso'}
-      class:espera={urgente || objetivo.estado === 'esperando_operador' || objetivo.estado === 'bloqueado'}
-      class:verif={objetivo.estado === 'verificado'}
-    >
-      {etiquetaEstadoObjetivo(objetivo.estado)}
-    </span>
+    <PastillaEstado estado={urgente ? 'requiere_atencion' : objetivo.estado} texto={etiquetaEstadoObjetivo(objetivo.estado)} />
   </div>
 
   {/if}
@@ -105,7 +101,7 @@
       <strong>Avisos del motor</strong>
       <ul>
         {#each avisosMotor as av (av)}
-          <li>{av}</li>
+          <li>{lenguajeLlano(av)}</li>
         {/each}
       </ul>
     </div>
@@ -311,25 +307,7 @@
     margin: 4px 0 0;
     color: var(--txt);
   }
-  .badge-est {
-    padding: 3px 8px;
-    border-radius: 99px;
-    font: 600 0.6875rem var(--mono);
-    background: var(--panel);
-    color: var(--txt2);
-  }
-  .badge-est.curso {
-    background: var(--sel);
-    color: var(--pri-t);
-  }
-  .badge-est.espera {
-    background: var(--atnf);
-    color: var(--atn);
-  }
-  .badge-est.verif {
-    background: color-mix(in srgb, var(--ok) 20%, transparent);
-    color: var(--ok);
-  }
+
 
   .permisos-autonomia {
     padding: 0 6px;

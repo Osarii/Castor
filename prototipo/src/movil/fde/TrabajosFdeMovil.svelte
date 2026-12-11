@@ -167,7 +167,7 @@
     font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.035em; text-transform: uppercase;
   }
   .chip + .chip { border-left: 1px solid var(--linea); }
-  .chip[aria-pressed='true'] { background: var(--sel); color: #080808; box-shadow: inset 0 -5px 0 var(--pri); }
+  .chip[aria-pressed='true'] { background: var(--sel); color: var(--tinta-movil-seleccion); box-shadow: inset 0 -5px 0 var(--pri); }
 
   .sec-cab { display: flex; justify-content: space-between; color: var(--txt3); margin: 12px 2px 6px; }
   .filas { display: grid; gap: 8px; }

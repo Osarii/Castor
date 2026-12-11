@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { textoHumano } from './textoHumanoModelo';
+  import { mensajeDeTraza } from './trazaHumanaModelo';
   import Portal from '$lib/ui/Portal.svelte';
   import { focoDialogo } from '$lib/modulos/escucha/focoDialogo';
   import { onMount } from 'svelte';
@@ -67,7 +69,7 @@
     {#if error}
       <div class="alerta error" role="alert">
         <Icono nombre="alerta" />
-        <span>{error}</span>
+        <span>{textoHumano(error).mensaje}</span>
       </div>
     {/if}
 
@@ -84,29 +86,11 @@
           <p>Aún no se han producido eventos ni transiciones en este objetivo.</p>
         </div>
       {:else}
-        <ol class="lista-eventos">
-          {#each eventos as ev, idx (idx)}
-            <li class="item-evento">
-              <div class="cab-item">
-                <strong class="tipo-ev">{ev.tipo ?? 'evento'}</strong>
-                {#if ev.at || ev.fecha}
-                  <span class="mono">{ev.at || ev.fecha}</span>
-                {/if}
-              </div>
-              {#if ev.mision}
-                <div class="meta-mision">
-                  <span class="mono">Misión: {ev.mision}</span>
-                </div>
-              {/if}
-              {#if ev.detalle}
-                <p class="detalle-ev">{ev.detalle}</p>
-              {/if}
-              {#if ev.payload}
-                <pre class="codigo-payload">{JSON.stringify(ev.payload, null, 2)}</pre>
-              {/if}
-            </li>
-          {/each}
-        </ol>
+        <ul class="lista-eventos">
+          {#each [...new Set(eventos.map(ev => mensajeDeTraza(ev.detalle ?? '')).filter(Boolean))].slice(-8) as hecho (hecho)}
+            <li class="item-evento"><p class="detalle-ev">{hecho}</p></li>
+          {:else}<li>La actividad del objetivo quedó guardada. Consulta Fases para ver el avance y los resultados.</li>{/each}
+        </ul>
       {/if}
     {:else if pestana === 'reporte'}
       {#if !reporte || Object.keys(reporte).length === 0}
@@ -117,7 +101,7 @@
         </div>
       {:else}
         <div class="reporte-cuerpo">
-          <pre class="codigo-payload">{JSON.stringify(reporte, null, 2)}</pre>
+          <p>Consulta Fases para revisar los resultados, los archivos cambiados y las comprobaciones del objetivo.</p>
         </div>
       {/if}
     {/if}
@@ -136,7 +120,7 @@
   .modal-telon {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.65);
+    background: var(--velo-eventos);
     display: grid;
     place-items: center;
     padding: 20px;
@@ -150,7 +134,7 @@
     flex-direction: column;
     background: var(--panel);
     border-radius: 16px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 16px 36px var(--sombra-eventos);
     padding: 24px;
     gap: 16px;
     border: 1px solid var(--linea2);
@@ -199,32 +183,10 @@
     display: grid;
     gap: 4px;
   }
-  .cab-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .tipo-ev {
-    font-size: 0.84375rem;
-    color: var(--txt);
-  }
   .detalle-ev {
     margin: 4px 0 0;
     font-size: 0.8125rem;
     color: var(--txt2);
-  }
-  .meta-mision {
-    font-size: 0.75rem;
-    color: var(--pri-t);
-  }
-  .codigo-payload {
-    margin: 6px 0 0;
-    padding: 8px 10px;
-    background: var(--bg);
-    border-radius: 8px;
-    font: 0.6875rem var(--mono);
-    color: var(--txt);
-    overflow-x: auto;
   }
   .reporte-cuerpo {
     overflow-y: auto;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { textoHumano } from './textoHumanoModelo';
   import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
   import { tick } from 'svelte';
   import { relleno } from '$lib/ui/movimiento';
@@ -167,7 +168,7 @@
   {#if resultado}
     <p class="resultado" class:error={resultado.error} role={resultado.error ? 'alert' : 'status'}>
       {#if resultado.confirmacion}{#key resultado.confirmacion}<Confirmacion marca={resultado.confirmacion} />{/key}{/if}
-      {resultado.error ? 'No se pudo completar la acción. Consulta Evidencia para ver el detalle.' : resultado.texto}
+      {resultado.error ? textoHumano(resultado.texto).mensaje : resultado.texto}
     </p>
   {/if}
 </section>

@@ -8,6 +8,7 @@ pub(super) fn obj(props: Value, required: &[&str]) -> Value {
 }
 pub(super) fn herramientas() -> Vec<Value> {
     let mut lista = vec![
+        herramienta("fallos_resumen", "Resume incidentes locales por culpa y subcausa; solo lectura.", obj(json!({"desde":{"type":"string","format":"date"},"proyecto":{"type":"string"},"agente":{"type":"string"},"clasificacion":{"enum":["ia","motor","entorno","indeterminado"]},"limite":{"type":"integer","minimum":0,"maximum":1000}}), &[])),
         herramienta(
             "objetivos_listar",
             "Lista objetivos y estado de tareas.",

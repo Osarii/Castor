@@ -141,7 +141,7 @@
     padding: 6px 10px;
     border-radius: 99px;
     background: var(--sel);
-    color: var(--pri-t);
+    color: var(--informacion);
   }
   .permiso-nota { font-size: 0.75rem; color: var(--txt3); }
   .aviso-off {

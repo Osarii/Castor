@@ -11,5 +11,5 @@
 
 <style>
   .barra-uso { height:5px; width:100%; border-radius:var(--r-capsula); background:var(--linea2); overflow:hidden; }
-  span { display:block; height:100%; background:var(--ok); border-radius:inherit; transform-origin:left; transform:scaleX(0); }
+  span { display:block; height:100%; background:var(--txt2); border-radius:inherit; transform-origin:left; transform:scaleX(0); }
 </style>

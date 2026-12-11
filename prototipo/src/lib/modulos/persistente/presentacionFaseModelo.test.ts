@@ -94,7 +94,7 @@ test('una fase manual sin corridas muestra la decisión y una fallida conserva e
   expect(presentar({ revision_manual: true, motivo: 'Pendiente de autorización del operador' }).resumen)
     .toContain('primer intento');
   expect(presentar({ estado: 'fallida', motivo: 'FAILED: SUPERVISOR_PLAN_FAILED: El supervisor no entregó el resumen.' }).resumen)
-    .toBe('El supervisor no entregó el resumen.');
+    .toBe('El agente no entregó el resumen.');
 });
 
 test('la actividad histórica usa el rol, la duración y la salida de los recibos registrados', () => {

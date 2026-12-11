@@ -275,7 +275,7 @@
                 Registro persistente de triaje, rotación de claves y preparación de misiones.
               </p>
               <button type="button" class="b chico" onclick={verAuditoria}>
-                Ver registro de auditoría
+                Consultar acciones
               </button>
             </div>
           </section>

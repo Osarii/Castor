@@ -1,7 +1,68 @@
 import { expect, test } from 'bun:test';
+import { tareaFases } from './fasesProyectoModelo.test';
 
 if (typeof (globalThis as any).$state === 'undefined') (globalThis as any).$state = (value: unknown) => value;
 const { crearNavegacion, nav, historial, irSeccion, irProyecto, irPestana, retroceder, avanzar } = await import('./navegacion.svelte');
+
+test('abrir Fases del proyecto resuelve la tarea en la misma navegación', () => {
+  const tareas = [tareaFases('unica')];
+  const n = crearNavegacion('hoy', () => tareas);
+  n.irProyecto('p', 'fases');
+  expect(n.nav.tarea).toBe('unica');
+  n.irProyecto('p');
+  n.irPestana('fases');
+  expect(n.nav.tarea).toBe('unica');
+});
+
+test('Fases recuerda la elección por proyecto durante la sesión sin compartirla entre navegaciones', () => {
+  const tareas = [tareaFases('reposo'), tareaFases('curso', 'trabajando'), tareaFases('otra', 'dormida', '', 'otro')];
+  const n = crearNavegacion('hoy', () => tareas);
+  n.irProyecto('p', 'fases');
+  expect(n.nav.tarea).toBe('curso');
+  n.irTarea('p', 'reposo', 'fases');
+  n.irProyecto('otro', 'fases');
+  expect(n.nav.tarea).toBe('otra');
+  n.irProyecto('p');
+  n.irPestana('fases');
+  expect(n.nav.tarea).toBe('reposo');
+  const otra = crearNavegacion('hoy', () => tareas);
+  otra.irProyecto('p', 'fases');
+  expect(otra.nav.tarea).toBe('curso');
+});
+
+test('un enlace explícito de Portada conserva tarea y fase por encima de la elección recordada', () => {
+  const n = crearNavegacion('hoy', () => [tareaFases('reposo'), tareaFases('curso', 'trabajando')]);
+  n.irTarea('p', 'reposo', 'fases');
+  n.irProyecto('p');
+  n.irTarea('p', 'curso', 'fases');
+  n.nav.fase = 'fase-exacta';
+  n.resolverFases();
+  expect(n.nav.tarea).toBe('curso');
+  expect(n.nav.fase).toBe('fase-exacta');
+});
+
+test('los datos tardíos resuelven Fases sin añadir pasos al historial', () => {
+  let tareas: ReturnType<typeof tareaFases>[] = [];
+  const n = crearNavegacion('hoy', () => tareas);
+  n.irProyecto('p', 'fases');
+  expect(n.nav.tarea).toBeNull();
+  tareas = [tareaFases('cargada')];
+  n.resolverFases();
+  expect(n.nav.tarea).toBe('cargada');
+  n.retroceder();
+  expect(n.nav.seccion).toBe('hoy');
+  expect(n.nav.proyecto).toBeNull();
+});
+
+test('la actividad observada desempata tareas sin una marca general de modificación', () => {
+  const tareas = [tareaFases('antigua'), tareaFases('nueva', 'dormida', '2026-12-05')];
+  const n = crearNavegacion('hoy', () => tareas);
+  n.resolverFases();
+  tareas[0].objetivo.revision_plan++;
+  n.resolverFases();
+  n.irProyecto('p', 'fases');
+  expect(n.nav.tarea).toBe('antigua');
+});
 
 test('la fase solicitada se cancela al cambiar de tarea o de pestaña', async () => {
   const { crearNavegacion } = await import('./navegacion.svelte');

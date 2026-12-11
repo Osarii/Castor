@@ -188,7 +188,7 @@
   .cuadro { width:10px; height:10px; border-radius:2px; background:currentColor; }
   .placa { position:absolute; z-index:4; inset-inline-end:0; inset-block-end:calc(100% + 8px); inline-size:min(22rem, 62vw);
     display:grid; gap:8px; padding:12px; border-radius:16px; border:1px solid var(--linea2);
-    background:var(--panel); color:var(--txt); box-shadow:0 12px 28px rgb(0 0 0 / .2); }
+    background:var(--panel); color:var(--txt); box-shadow:0 12px 28px var(--sombra-dictado); }
   header,.acciones { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   .acciones { justify-content:flex-end; flex-wrap:wrap; }
   p { margin:0; color:var(--txt2); line-height:1.45; font-size:var(--f-sec); }

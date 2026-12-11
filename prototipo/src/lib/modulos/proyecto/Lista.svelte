@@ -232,7 +232,7 @@
   .nombre strong { overflow-wrap:anywhere; }
   .estado-proyecto,.detalle-proyecto { color:var(--txt2); font-size:var(--f-sec); }
   [data-urgencia='0'] .estado-proyecto { color:var(--atn); }
-  [data-urgencia='1'] .estado-proyecto { display:flex; align-items:center; color:var(--traza-en-curso); }
+  [data-urgencia='1'] .estado-proyecto { display:flex; align-items:center; color:var(--txt2); }
   .acciones-lista { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
   .trabajo { display:flex; flex-direction:column; height:100%; container:trabajo / inline-size; }
   .buscar { flex:0 1 260px; height:28px; min-width:60px; border-radius:7px; background:var(--segmento-fondo); border-color:transparent; }

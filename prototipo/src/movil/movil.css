@@ -255,3 +255,13 @@ body.app-movil-body .movil-card :is(input, textarea, select) {
   color: var(--pri-t);
   flex: none;
 }
+
+/* Los roles semánticos comparten el patrón de escritorio; superficies móviles intactas. */
+:root, :root[data-theme='dark'] {
+  --pri:#8c0e03; --pri-t:#f5a497; --ok:#8ccea0; --rojo:#ffacb7; --atn:#e5cc91;
+  --informacion:#c5b2ed;
+}
+:root[data-theme='light'] {
+  --pri:#8c0e03; --pri-t:#8c0e03; --ok:#315b3c; --rojo:#9c2444; --atn:#75591b;
+  --informacion:#604182;
+}

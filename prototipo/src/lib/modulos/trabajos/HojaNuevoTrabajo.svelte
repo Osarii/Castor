@@ -131,7 +131,7 @@
     position: fixed;
     inset: 0;
     z-index: 40;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--velo-hoja);
   }
   .hoja-panel {
     position: fixed;

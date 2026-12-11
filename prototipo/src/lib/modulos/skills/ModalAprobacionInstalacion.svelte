@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { untrack } from 'svelte';
   import { modalNativo } from '$lib/ui/transicion';
@@ -28,10 +29,12 @@
     propuesta,
     alAprobar,
     alCancelar,
+    alError,
   }: {
     propuesta: PropuestaInstalacion;
     alAprobar: (instalado: ElementoInstalado) => void;
     alCancelar: () => void;
+    alError?: (id: string, mensaje: string) => void;
   } = $props();
 
   let rutaActiva = $state('');
@@ -99,6 +102,10 @@
     } catch (e) {
       error = limpiarErrorBiblioteca(e, 'No se pudo completar la instalación.');
       aprobando = false;
+      if (alError) {
+        alError(propuesta.elementoId, error);
+        await cancelar();
+      }
     }
   }
 
@@ -122,8 +129,8 @@
   <header class="cabecera">
     <div class="titulos">
       <div class="etiquetas">
-        <span class="pil hecha">{nombreTipoSingular(propuesta.tipo)}</span>
-        <span class="pil hecha">{propuesta.category}</span>
+        <PastillaCategoria texto={nombreTipoSingular(propuesta.tipo)} />
+        <PastillaCategoria texto={propuesta.category} />
         <span class={`pil ${seguridad.clase}`}>{seguridad.etiqueta}</span>
         {#if propuesta.esActualizacion}
           <span class="pil necesita">Actualización</span>

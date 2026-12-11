@@ -8,6 +8,25 @@ use std::sync::{MutexGuard, OnceLock};
 static ENTORNO: OnceLock<Mutex<()>> = OnceLock::new();
 
 #[test]
+fn fallos_resumen_mcp_es_lectura_y_cuenta_la_muestra() {
+    let data = std::env::temp_dir().join(format!("mcp-fallos-{}", Uuid::new_v4()));
+    let dir = data.join("registro-fallos"); fs::create_dir_all(&dir).unwrap();
+    let muestra = include_bytes!("../../../scripts/muestras/fallos/registro-fallos/2025-01.jsonl");
+    let ruta = dir.join("2025-01.jsonl"); fs::write(&ruta, muestra).unwrap();
+    let modificado = fs::metadata(&ruta).unwrap().modified().unwrap();
+    let r = llamar(&data, "fallos_resumen", json!({"desde":"2025-01-01","limite":1})).unwrap();
+    assert_eq!(r["total"],2); assert_eq!(r["recientes"].as_array().unwrap().len(),1);
+    let motor = r["por_clasificacion"].as_array().unwrap().iter().find(|r| r["nombre"] == "motor").unwrap();
+    assert_eq!(motor["conteo"],1); assert_eq!(motor["porcentaje"],50.0);
+    assert_eq!(r["motor_top3"][0]["subcausa"],"checkpoint");
+    assert!(herramientas().iter().any(|h| h["name"] == "fallos_resumen"));
+    assert_eq!(fs::read(&ruta).unwrap(), muestra);
+    assert_eq!(fs::metadata(&ruta).unwrap().modified().unwrap(),modificado);
+    assert_eq!(fs::read_dir(&data).unwrap().count(),1); assert_eq!(fs::read_dir(&dir).unwrap().count(),1);
+    fs::remove_dir_all(data).unwrap();
+}
+
+#[test]
 fn recuperar_ultima_exige_confirmacion_antes_de_tocar_el_almacen() {
     let _guard = entorno();
     std::env::set_var("CASTOR_MCP_PERMITIR_ESCRITURA", "1");

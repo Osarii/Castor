@@ -44,9 +44,10 @@
   import Lienzo from '$lib/modulos/lienzo/Lienzo.svelte';
 
   const cargarProyecto = () => import('$lib/modulos/proyecto/Proyecto.svelte');
-  const { nav, irSeccion, irProyecto, irTarea, irPestana, retroceder } = usarNavegacion();
+  const { nav, resolverFases, irSeccion, irProyecto, irTarea, irPestana, retroceder } = usarNavegacion();
   const tareas = $derived(tareasVisibles());
   const grupos = $derived(agruparTareas(tareas));
+  $effect.pre(() => { resolverFases(); });
   const avances = $derived(new Map([...grupos].map(([id, tareas]) => [id, progresoProyecto(tareas)])));
   const pendientes = $derived(tareas.filter(t => t.estado === 'necesita'));
   const datos = usarDatosArmazon();
@@ -493,6 +494,12 @@
         {#if proyecto}<span class="meta" data-tauri-drag-region>{proyecto.estadoTexto}</span>{/if}
         <div class="espacio" data-tauri-drag-region></div>
         <div class="controles-vista vista-escritorio" bind:this={cabecera}></div>
+        {#if proyecto && nav.pestana === 'fases' && (grupos.get(proyecto.id)?.length ?? 0) > 1}
+          <select class="control-vista selector-tarea-fases" aria-label="Elegir tarea en Fases" value={nav.tarea ?? ''}
+            onchange={e => irTarea(proyecto.id, e.currentTarget.value, 'fases')}>
+            {#each grupos.get(proyecto.id) ?? [] as opcion (opcion.id)}<option value={opcion.id}>{opcion.titulo}</option>{/each}
+          </select>
+        {/if}
         {#if verProyectos}
           <select aria-label="Vista de Proyectos" class="control-vista" value={nav.seccion} onchange={e => irSeccion(e.currentTarget.value as VistaNavegacion)}>
             <option value="lista-proyectos">Lista</option><option value="lienzo">Lienzo</option>
@@ -632,7 +639,7 @@
     <button class="estado-agentes" data-recorrido="trabajando" onclick={() => seleccionar('agentes')}
       oncontextmenu={e => contextoEstado(e, 'Ver agentes', () => seleccionar('agentes'))}
       title={actividadVigente ? textoAgentes(actividad.size) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.size) : 'Ver agentes'}>
-      <Icono nombre="agente" tamano={14} /><span class="etiqueta-estado" aria-hidden="true">
+      <Icono nombre="agente" tamano={14} />{#if actividadVigente && actividad.size > 0}<PuntoAgente estado="Trabajando" />{/if}<span class="etiqueta-estado" aria-hidden="true">
         {#if actividadVigente}<span use:contar={{ valor: actividad.size, entrada: false, cambios: true }}></span> {actividad.size === 1 ? 'agente trabajando' : 'agentes trabajando'}
         {:else}Actividad sin dato{/if}
       </span>
@@ -689,6 +696,7 @@
   .meta { color:var(--txt3); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .espacio { flex:1 0 20px; align-self:stretch; }
   .barra :is(button,select) { height:28px; min-height:28px; flex:none; }
+  .barra .selector-tarea-fases { min-width:0; max-width: min(32vw, 280px); }
   .barra .buscar { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
   kbd { color:var(--txt3); font-size:11px; }
   .controles-vista { min-width:0; background:transparent; }
@@ -715,7 +723,7 @@
   @media (max-width:640px) { .estado .estado-consumo { display:none; } }
   @media (max-width:420px) { .estado .estado-agentes { display:none; } }
   .detalle-motor { color:var(--txt); }
-  .en-linea { color:var(--ok); }
+  .en-linea { color:var(--txt2); }
   .desconectado { color:var(--atn); }
   .fallo { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 12px; background:var(--panel); color:var(--rojo); border-top:1px solid var(--linea); }
 </style>

@@ -8,7 +8,7 @@ const supervisor = { tipo: 'invocacion', agente: 'claude', rol: 'supervisor', in
 
 test('muestra la etapa actual y la duración incluso sin salida de la invocación', () => {
   expect(presentarCorridaViva({ paso_vivo: supervisor }, 13_000)).toEqual({
-    mensaje: 'Claude (supervisor) está preparando el plan', tiempo: '0:12', silencio: undefined,
+    mensaje: 'Claude está preparando el plan', tiempo: '0:12', silencio: undefined,
   });
   const codex = { ...supervisor, agente: 'codex', rol: 'implementer' };
   expect(presentarCorridaViva({ paso_vivo: codex, ultimo_evento_ms: 220_000 }, 221_000)).toMatchObject({

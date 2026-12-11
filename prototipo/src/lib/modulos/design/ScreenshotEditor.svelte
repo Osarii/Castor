@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { COLOR_TRAZO_INICIAL } from '$lib/ui/tokensContenido';
   import { drawingBounds, type Drawing, type Snapshot } from "./service";
   import DrawingLayer from "./DrawingLayer.svelte";
   let {
@@ -11,7 +12,7 @@
     onclose: () => void;
   } = $props();
   let tool = $state<Drawing["tool"] | "select" | "erase">("rect"),
-    color = $state("#ef4444"),
+    color = $state(COLOR_TRAZO_INICIAL),
     text = $state(""),
     comment = $state("");
   // Los trazos confirmados se reemplazan; el historial comparte sus puntos inmutables.
@@ -165,7 +166,7 @@
           />{:else}<rect
             width="100%"
             height="100%"
-            fill="white"
+            fill="var(--blanco-tecnico)"
           />{#each page.paint as item}{#if item.text !== null}<text
                 x={item.rect.x}
                 y={item.rect.y + (item.font_size ?? 16)}
@@ -219,7 +220,7 @@
     position: fixed;
     inset: 0;
     z-index: 1000;
-    background: #0009;
+    background: var(--velo-captura);
     display: grid;
     place-items: center;
     padding: 20px;

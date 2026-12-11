@@ -40,6 +40,7 @@ pub mod safe_git;
 pub mod contexto_proyecto;
 pub mod vista_cambios;
 pub mod actividad_corrida;
+pub mod registro_fallos;
 pub mod planificacion_fases;
 pub mod evidencia_fase;
 pub mod scope_audit;

@@ -1,7 +1,10 @@
 <script lang="ts">
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import { falloTrazaLegible, registrosFase, textoHumano } from './textoHumanoModelo';
   import { mensajeDeTraza } from './trazaHumanaModelo';
-  import DetalleTecnico from './DetalleTecnico.svelte';
+  import { lenguajeLlano } from './hechosActividadModelo';
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
   import { cambio, relleno, segmentado } from '$lib/ui/movimiento';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
 
@@ -63,7 +66,6 @@
   let pestanaEnfocada = $state<(typeof paneles)[number]>();
   const panelId = $props.id();
   let corridaSolicitada = $state<string | null>(null);
-  let registroTraza = $state.raw<{ corrida: string; ids: string[] }>();
   let errorRevision = $state(false);
   let vistaVeredicto = $state<Promise<typeof import('../cerebro/Veredicto.svelte')> | null>(null);
   let archivoSeleccionado = $state('');
@@ -244,7 +246,7 @@
         irPestana('chat');
       },
     });
-    void menuEntidad(evento, { tipo: 'fase', abrir: () => void mostrarFase(id), error, acciones });
+    void menuEntidad(evento, { tipo: 'fase', abrir: () => void mostrarFase(id), error: error ? falloTrazaLegible(error) : undefined, acciones });
   }
 
   function abrir(id: string) {
@@ -298,16 +300,16 @@
         || (tarea.motivo && ['fallida', 'fallida_auditoria', 'bloqueada'].includes(tarea.estado) ? falloTrazaLegible(tarea.motivo) : '')
         : decision.resumen}
       <li class="tarjeta-fase {tarea.estado}" class:seleccionada={abierta === tarea.id}
-        class:espera={decision.esperaDecision} data-fase-entidad>
+        class:espera={decision.esperaDecision} data-fase-entidad
+        style:--estado={colorEstado(estadoTrabajo ? 'interrumpida' : decision.estado === 'Detenida' ? 'detenida' : decision.esperaDecision ? 'esperando_aprobacion' : tarea.estado)}
+        style:--fondo-estado="color-mix(in srgb, var(--estado) 13%, var(--campo))">
         {#snippet tituloFase()}
           <span class="numero">Fase {i + 1}</span>
           <span class="extracto" title={decision.titulo}>{decision.titulo}</span>
           <span class="estados">
             <PastillaAreaFase area={tarea.plan_fase?.area} />
-            {#if pasoVivo}<Icono nombre={pasoVivo.agente ? 'agente' : 'herramienta'} tamano={14} />{/if}
-            <span class="pildora-vista estado-fase" class:interrumpida={estadoTrabajo?.interrumpida}
-              use:cambio={{ valor: estadoTrabajo?.estado ?? decision.estado }}>{estadoTrabajo?.estado ?? decision.estado}</span>
-            {#if puedeIntegrarFase(tarea)}<span class="pildora-vista por-integrar">Por integrar</span>{/if}
+            <span use:cambio={{ valor: estadoTrabajo?.estado ?? decision.estado }}><PastillaEstado estado={estadoTrabajo?.estado ?? decision.estado} /></span>
+            {#if puedeIntegrarFase(tarea)}<PastillaEstado estado="Por integrar" />{/if}
           </span>
         {/snippet}
         <header class="cabecera">
@@ -320,8 +322,8 @@
             {#if agente || tarea.agentes?.length}<span><Icono nombre="agente" tamano={14} />{agente ? nombreProveedor(agente) : fase.proveedores}</span>{/if}
             {#if duracion != null}<span><Icono nombre="reloj" tamano={14} />{duracionLegible(duracion)}</span>{/if}
           </div>
-          {#if tarea.plan_fase?.motivo_fase_unica}<p class="resultado-humano">{tarea.plan_fase.motivo_fase_unica}</p>{/if}
-          {#if !viendoTraza && evidencia?.extra?.arranque_fase}<p class="resultado-humano"><strong>Resumen de arranque</strong> {evidencia.extra.arranque_fase}</p>{/if}
+          {#if tarea.plan_fase?.motivo_fase_unica}<p class="resultado-humano">{lenguajeLlano(tarea.plan_fase.motivo_fase_unica)}</p>{/if}
+          {#if !viendoTraza && evidencia?.extra?.arranque_fase}<p class="resultado-humano"><strong>Resumen de arranque</strong> {lenguajeLlano(evidencia.extra.arranque_fase)}</p>{/if}
           {#if estadoTrabajo}<p class="resultado-humano seleccionable" role="status">{estadoTrabajo.resumen}</p>
             {#if gestion}
               <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado || ejecutando}
@@ -329,8 +331,8 @@
             {/if}
           {:else if tarea.estado === 'en_curso' && tarea.mision && !viendoTraza}
             {@render pasoEnVivo(corrida, true)}
-          {:else if decision.porQue}<p class="resultado-humano seleccionable" aria-live="polite">{decision.porQue}</p>
-          {:else if resumenVisible}<p class="resultado-humano seleccionable" aria-live="polite">{resumenVisible}</p>{/if}
+          {:else if decision.porQue}<p class="resultado-humano seleccionable" aria-live="polite">{lenguajeLlano(decision.porQue)}</p>
+          {:else if resumenVisible}<p class="resultado-humano seleccionable" aria-live="polite">{lenguajeLlano(resumenVisible)}</p>{/if}
           {#if decision.reintento.length}
             <ReintentarFase {objetivo} fase={tarea} botones={decision.reintento} deshabilitado={ocupado || ejecutando} />
           {/if}
@@ -350,12 +352,12 @@
                 {#each paneles as nombre (nombre)}
                   <button type="button" role="tab" data-fila id={`${panelId}-${nombre}`} aria-controls={panelId}
                     aria-selected={panel === nombre} tabindex={(pestanaEnfocada ?? panel) === nombre ? 0 : -1}
-                    onfocus={() => pestanaEnfocada = nombre} onclick={() => { registroTraza = undefined; panel = nombre; }}>{nombre}</button>
+                    onfocus={() => pestanaEnfocada = nombre} onclick={() => { panel = nombre; }}>{nombre}</button>
                 {/each}
               </div>
               {#if ids.length > 1 && panel !== 'Consigna' && panel !== 'Uso'}
                 <label class="intento">Intento
-                  <select value={id} onchange={(evento) => { corridaSolicitada = evento.currentTarget.value; archivoSeleccionado = ''; registroTraza = undefined; }}>
+                  <select value={id} onchange={(evento) => { corridaSolicitada = evento.currentTarget.value; archivoSeleccionado = ''; }}>
                     {#each ids as corrida, intento (corrida)}<option value={corrida}>Intento {intento + 1}</option>{/each}
                   </select>
                 </label>
@@ -370,7 +372,6 @@
                     motivo={id === ultima
                       ? vista?.evidence.extra?.failed_test_output || vista?.evidence.error || tarea.motivo
                       : vista?.evidence.extra?.failed_test_output || vista?.evidence.error}
-                    abrirRegistro={ids => { registroTraza = { corrida: id, ids }; panel = 'Evidencia'; }}
                     ocultarResumen={id === ultima && decision.detenidaPorFallo}
                     modo={panel} evidencia={vista?.evidence} />{/key}
                 {:else}
@@ -422,7 +423,6 @@
                 {@const activa = tarea.estado === 'en_curso' && tarea.mision === id}
                 {@const diagnosticos = registrosFase(activa ? null : tarea.motivo, aviso?.error ? aviso.texto : null, errorAuditoria[tarea.id])}
                 {@const esperaEvidencia = activa && id && errores[id]?.includes('os error 2')}
-                {@const registros = registrosFase(...diagnosticos, vista?.evidence.error, id && !esperaEvidencia ? errores[id] : null, id ? `Corrida ${id}` : null)}
                 {#each avisosUnicos as aviso (aviso)}<p class="aviso-captura" role="status">{aviso}</p>{/each}
                 {#if decision.porIntegrar && vistaVeredicto}
                   {#await vistaVeredicto}<p role="status">Abriendo revisión…</p>
@@ -436,7 +436,6 @@
                   <h4>Diagnóstico registrado de la fase</h4>
                   {#each diagnosticos as diagnostico (diagnostico)}<p>{textoHumano(diagnostico).mensaje}</p>{/each}
                 {/if}
-                {#if registros.length}<DetalleTecnico texto={registros.join('\n\n')} />{/if}
                 {#if id}
                   {#if esperaEvidencia}
                     <p role="status">La evidencia se guarda cuando termina la corrida.</p>
@@ -456,7 +455,7 @@
                     {:else if !tarea.plan_fase}<button type="button" class="control-vista" onclick={() => irPestana('diseno')}>Tomar captura en Diseño</button>{/if}
                   {:else if !errores[id]}<p role="status">Cargando evidencia…</p>{/if}
                   {#key id}<ActividadEnVivo mision={id} activa={tarea.estado === 'en_curso' && tarea.mision === id} modo={panel} evidencia={vista?.evidence}
-                    registrosSolicitados={registroTraza?.corrida === id ? registroTraza.ids : undefined} />{/key}
+ />{/key}
                 {:else if !tarea.motivo}<p>Esta fase todavía no tiene evidencia registrada.</p>{/if}
               {/if}
             </div>
@@ -475,10 +474,7 @@
   .aviso-captura { margin:4px 0; padding:7px 9px; border-radius:var(--r-control); background:var(--atnf); color:var(--atn); font-size:var(--f-sec); }
   .lista-fases { display:grid; gap:10px; list-style:none; margin:0; padding:0; }
   .tarjeta-fase { min-width:0; border:1px solid var(--borde-vista); border-radius:var(--r-tarjeta); background:var(--tarjeta-vidrio, var(--panel)); --estado:var(--txt2); --fondo-estado:var(--campo); }
-  .tarjeta-fase.seleccionada { border-color:color-mix(in srgb, var(--estado) 34%, var(--borde-vista)); }
-  .tarjeta-fase:is(.en_curso, .verificada) { --estado:var(--ok); --fondo-estado:var(--okf); }
-  .tarjeta-fase:is(.espera, .auditoria_incompleta, .parcial, .esperando_aprobacion) { --estado:var(--atn); --fondo-estado:var(--atnf); }
-  .tarjeta-fase:is(.fallida, .fallida_auditoria, .bloqueada) { --estado:var(--rojo); --fondo-estado:var(--rojof); }
+  .tarjeta-fase.seleccionada { border-color:var(--acento-texto); }
   .cabecera { display:grid; gap:8px; padding:12px 14px; border-radius:inherit; background:linear-gradient(105deg, color-mix(in srgb, var(--fondo-estado) 50%, transparent), transparent 72%); }
   .fase { display:flex; align-items:center; gap:6px 10px; width:100%; font-size:var(--f-base); text-align:start; color:var(--txt); }
   button.fase { border-radius:var(--r-control); }
@@ -486,9 +482,6 @@
   .numero { flex:none; color:var(--estado); font-size:var(--f-etiqueta); font-variant-numeric:tabular-nums; }
   .extracto { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .estados { display:flex; flex-wrap:wrap; gap:4px; }
-  .estado-fase { background:var(--fondo-estado); color:var(--estado); white-space:normal; }
-  .estado-fase.interrumpida { color:var(--atn); }
-  .por-integrar { background:var(--atnf); color:var(--atn); }
   .datos-fase { display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--txt2); font-size:var(--f-sec); font-variant-numeric:tabular-nums; }
   .datos-fase:empty { display:none; }
   .datos-fase span { display:inline-flex; align-items:center; gap:6px; }
@@ -507,7 +500,7 @@
   .consigna-completa { max-width:75ch; white-space:pre-wrap; line-height:1.55; }
   .capturar { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:12px 0; }
   .capturar label { display:grid; gap:4px; min-width:0; max-width:100%; }
-  .sumas { color:var(--pri-t); font-variant-numeric:tabular-nums; }
+  .sumas { color:var(--txt2); font-variant-numeric:tabular-nums; }
   pre { overflow:auto; max-height:28rem; margin:6px 0; padding:10px; border-radius:var(--r-control); background:var(--campo); font-size:var(--f-etiqueta); line-height:1.5; }
   .fase:focus-visible, select:focus-visible, pre:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   @media (any-pointer:coarse) { .paneles button, button.fase { min-height:44px; } }

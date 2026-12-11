@@ -145,10 +145,10 @@
     gap: 2px;
   }
   .cifra + .cifra { border-left: 1px solid var(--txt2); }
-  .cifra:first-child { background: var(--pri); color: #fff; }
+  .cifra:first-child { background: var(--pri); color: var(--blanco-tecnico); }
   .cifra b { font: 900 2.2rem/0.95 Impact, Haettenschweiler, 'Arial Narrow Bold', 'Nunito Variable', sans-serif; color: inherit; font-variant-numeric: tabular-nums; }
   .cifra.alerta b { color: var(--atn); }
-  .cifra:first-child span { color: #fff; }
+  .cifra:first-child span { color: var(--blanco-tecnico); }
   .cifra span { font-size: 0.625rem; font-weight: 800; color: var(--txt2); text-transform: uppercase; letter-spacing: 0.06em; text-align:center; }
   .resumen-pausa { margin-top: 10px; }
 

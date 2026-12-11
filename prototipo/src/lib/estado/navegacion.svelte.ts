@@ -1,10 +1,31 @@
 import { interfaz } from '$lib/shell/escritorio.svelte';
+import { tareasVisibles } from './tareas.svelte';
+import { resolverTareaFases, type TareaFases } from './fasesProyectoModelo';
+import { firmaTarea } from './tareasModelo';
 import { pestanaRecordada, seccionDeHoy, vistaDestino, type DestinoNavegacion, type VistaNavegacion } from '$lib/shell/navegacionModelo';
 import { preferenciasNavegacion, recordarVista } from '$lib/shell/preferenciasNavegacion.svelte';
 export type Seccion = DestinoNavegacion;
 export type PestanaProyecto = 'resumen' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno' | 'codigo';
 
-export function crearNavegacion(inicial: Seccion = 'proyectos') {
+export function crearNavegacion(inicial: Seccion = 'proyectos', leerTareas: () => readonly TareaFases[] = tareasVisibles) {
+  const tareasFases = new Map<string, string>();
+  const actividad = new Map<string, number>();
+  const firmas = new Map<string, string>();
+  function resolverFases() {
+    const tareas = leerTareas();
+    for (const t of tareas) {
+      const firma = firmaTarea(t.objetivo);
+      if (firmas.has(t.id) && firmas.get(t.id) !== firma) actividad.set(t.id, Date.now());
+      firmas.set(t.id, firma);
+    }
+    if (nav.pestana !== 'fases' || !nav.proyecto) return;
+    if (nav.tarea && !tareas.some(t => t.proyecto.id === nav.proyecto)) {
+      tareasFases.set(nav.proyecto, nav.tarea);
+      return;
+    }
+    nav.tarea = resolverTareaFases(tareas, nav.proyecto, nav.tarea ?? tareasFases.get(nav.proyecto), actividad);
+    if (nav.tarea) tareasFases.set(nav.proyecto, nav.tarea);
+  }
   const nav = $state({
     seccion: vistaDestino(inicial) as VistaNavegacion | 'proyectos',
     proyecto: null as string | null,
@@ -37,6 +58,7 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     nav.recorrido = null;
     nav.urlDiseno = null;
     Object.assign(nav, d);
+    resolverFases();
     if (!d.proyecto && seccionDeHoy(d.seccion)) nav.solicitudHoy++;
     nav.menuMovil = false;
     return true;
@@ -69,6 +91,7 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
       nav.faseCodigo = fase;
     }
     nav.pestana = pestana === 'diff' ? 'codigo' : pestana;
+    resolverFases();
   }
 
   function irProyecto(id: string, pestana: PestanaProyecto = 'lienzo') {
@@ -98,9 +121,9 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     nav.fase = null;
     nav.seccion = 'proyectos';
     nav.proyecto = proyectoId;
+    nav.tarea = tareaId;
     aplicarPestana(pestana ?? 'chat');
     nav.menuMovil = false;
-    nav.tarea = tareaId;
     nav.recorrido = null;
   }
 
@@ -126,7 +149,7 @@ export function crearNavegacion(inicial: Seccion = 'proyectos') {
     if (restaurar(siguientes[siguientes.length - 1])) { siguientes.pop(); apilar(anteriores, actual); actualizarHistorial(); }
   }
 
-  return { nav, historial, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irRecorrido, irDiseno, irTarea, irPestana, abrirChat, retroceder, avanzar };
+  return { nav, historial, resolverFases, alternarMenuMovil, cerrarMenuMovil, irSeccion, irProyecto, irRecorrido, irDiseno, irTarea, irPestana, abrirChat, retroceder, avanzar };
 }
 
 const ultimaVista = preferenciasNavegacion.ultimaVista ?? pestanaRecordada('hoy', preferenciasNavegacion.pestanas);

@@ -45,7 +45,7 @@
       if (enabled) onselect(point(e));
     }}
   >
-    <rect width="100%" height="100%" fill="white" />
+    <rect width="100%" height="100%" fill="var(--blanco-tecnico)" />
     {#each page.paint as item, i (i)}
       {#if item.text !== null}
         <text

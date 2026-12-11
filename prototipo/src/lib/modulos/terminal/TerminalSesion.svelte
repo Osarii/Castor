@@ -79,7 +79,7 @@
   .sesion { display:flex; flex-direction:column; min-height:0; height:100%; }
   .sesion[hidden] { display:none; }
   .indicador { width:6px; height:6px; border-radius:50%; background:var(--txt3); }
-  .indicador.ejecutando { background:var(--ok); }
+  .indicador.ejecutando { background:var(--txt2); }
   .comando { display:flex; gap:8px; padding:6px 8px; border-bottom:1px solid var(--linea); }
   .comando label { display:flex; flex:1; align-items:center; gap:8px; min-width:0; }
   .comando input { flex:1; min-width:0; font-family:monospace; }

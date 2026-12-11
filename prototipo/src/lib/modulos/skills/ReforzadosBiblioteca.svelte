@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
   import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
@@ -261,7 +262,7 @@
                     <div class="item-top">
                       <div class="item-titulo">
                         <strong>{el.name}</strong>
-                        <span class="pil hecha">{nombreTipoSingular(el.tipo)}</span>
+                        <PastillaCategoria texto={nombreTipoSingular(el.tipo)} />
                         <span class={`pil ${el.activo ? 'trabajando' : 'necesita'}`}>
                           {el.activo ? 'Activo (Claude aislado)' : el.analisis.tieneContenidoActivable ? 'Pendiente de aprobación' : 'Solo lectura'}
                         </span>

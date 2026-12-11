@@ -41,6 +41,8 @@ pub struct ResumenElemento {
     pub skillspector: Option<RevisionSeguridad>,
     pub politica: String,
     pub archivos_cantidad: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes_totales: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +91,8 @@ pub struct DetalleElemento {
     pub source: Option<String>,
     pub politica: String,
     pub archivos: Vec<ArchivoElemento>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes_totales: Option<usize>,
 }
 
 fn recortar_descripcion(texto: &str, max_chars: usize) -> String {
@@ -118,7 +122,8 @@ pub(crate) fn resumen_elemento(el: &ElementoCatalogo) -> ResumenElemento {
         downloads: el.downloads,
         skillspector: seguridad::revision_con_hallazgos(el, 0),
         politica: el.tipo.politica().into(),
-        archivos_cantidad: 1 + el.references.len(),
+        archivos_cantidad: resolver_archivos_elemento(el).len(),
+        bytes_totales: None,
     }
 }
 
@@ -134,8 +139,11 @@ pub fn consultar(
 ) -> Result<RespuestaLista, String> {
     let resultado = indice::buscar(data, huella, catalogo, filtro)?;
     let items = resultado.filas.into_iter().map(|rowid| {
-        rowid.checked_sub(1).and_then(|i| catalogo.elementos.get(i)).map(resumen_elemento)
-            .ok_or("BIBLIOTECA_INDICE: el índice contiene una fila fuera del catálogo")
+        let el = rowid.checked_sub(1).and_then(|i| catalogo.elementos.get(i))
+            .ok_or("BIBLIOTECA_INDICE: el índice contiene una fila fuera del catálogo")?;
+        let mut resumen = resumen_elemento(el);
+        resumen.bytes_totales = data.and_then(|ruta| bytes_cacheados(ruta, &el.id, &resolver_archivos_elemento(el)));
+        Ok::<_, String>(resumen)
     }).collect::<Result<_, _>>()?;
     Ok(RespuestaLista {
         version: VERSION_CATALOGO,
@@ -153,6 +161,14 @@ pub fn consultar(
         conteos_grupo: resultado.conteos_grupo,
         bloqueadas: resultado.bloqueadas,
         items,
+    })
+}
+
+pub fn bytes_cacheados(data: &Path, id: &str, archivos: &[ArchivoElemento]) -> Option<usize> {
+    archivos.iter().try_fold(0usize, |total, archivo| {
+        let clave = format!("{}:{}", id, archivo.ruta_repo);
+        let cache = super::cache::leer_archivo(data, &clave)?;
+        total.checked_add(cache.bytes)
     })
 }
 
@@ -189,5 +205,6 @@ pub fn detalle(catalogo: &CatalogoValidado, id: &str) -> Result<DetalleElemento,
         source: el.source.clone(),
         politica: el.tipo.politica().into(),
         archivos,
+        bytes_totales: None,
     })
 }

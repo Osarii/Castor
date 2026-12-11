@@ -15,6 +15,7 @@ echo NET_TRIED
 echo ORCHESTOR_CANARY_V1
 "#;
         let mut sol = pruebas.clone();
+        sol.modo = ModoAislamiento::ContenedorEstricto;
         sol.programa = "/bin/sh".into();
         sol.args = vec!["-c".into(), script.into(), "canary".into(), candidato.to_string_lossy().into_owned(), tmp.to_string_lossy().into_owned(), fuera.to_string_lossy().into_owned(), puerto.to_string()];
         let resultado = {
@@ -120,7 +121,7 @@ impl ProveedorMisionReal {
             lectura_rx: vec![ruta_candidato.to_path_buf()],
             escritura_rw: vec![ruta_candidato.to_path_buf()],
             permitir_red: false,
-            modo: ModoAislamiento::ContenedorEstricto,
+            modo: ModoAislamiento::Pruebas,
             denegadas: vec![], permitir_llavero_agy: false,
             env: vec![
                 ("LANG".into(), "C".into()),
@@ -151,7 +152,7 @@ impl ProveedorMisionReal {
         let ok = salida.exit_code == 0;
         let texto_pruebas = if salida.stdout.is_empty() {
             salida.stderr
-        } else if !ok && !salida.stderr.is_empty() {
+        } else if !salida.stderr.is_empty() {
             format!("{}\n{}", salida.stdout, salida.stderr)
         } else {
             salida.stdout

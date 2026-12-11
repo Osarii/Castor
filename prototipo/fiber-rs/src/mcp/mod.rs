@@ -364,6 +364,7 @@ fn llamar_con_servidor(data: &Path, name: &str, args: Value, cancelada: Option<&
                 json!({"run_id":v["run_id"],"status":v["status"],"reason":v["reason"],"changed_files":v["changed_files"],"file_diffs":v["file_diffs"],"before_capture_id":v["before_capture_id"],"after_capture_id":v["after_capture_id"]}),
             )
         }
+        "fallos_resumen" => crate::registro_fallos::resumen(data, &args),
         "actividad_corrida" => {
             let mision = string(&args, "mision")?;
             let desde = args

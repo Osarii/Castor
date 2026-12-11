@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { estiloHaz } from '$lib/ui/hazBordeModelo';
+  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
+
   import { estadoVisualTrabajo } from './trabajosVistaModelo';
   import { plegable } from '$lib/ui/transicion';
   import {
@@ -201,9 +202,7 @@
           <Icono nombre="escudo" />
           <span>Trabajo persistente</span>
         </button>
-        <span class="badge-est" style:--estado={estiloHaz(estadoVisualTrabajo(trabajo))?.color ?? 'var(--txt2)'}>
-          {etiquetaEstadoTrabajo(trabajo.estadoDb ?? trabajo.estado)}
-        </span>
+        <PastillaEstado estado={estadoVisualTrabajo(trabajo)} texto={etiquetaEstadoTrabajo(trabajo.estadoDb ?? trabajo.estado)} />
       </div>
     </div>
 
@@ -435,14 +434,8 @@
     background: var(--hover);
     border-color: var(--pri-t);
   }
-  .badge-est {
-    padding: 4px 10px;
-    border-radius: 99px;
-    font: 600 0.71875rem var(--mono);
-    background: var(--panel);
-    color: var(--txt2);
-  }
-  .badge-est { color:var(--estado); background:color-mix(in srgb, var(--estado) 11%, var(--panel)); }
+
+
 
   .resumen-grid {
     display: grid;

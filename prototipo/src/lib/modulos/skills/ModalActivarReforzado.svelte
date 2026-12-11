@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { untrack } from 'svelte';
   import { modalNativo } from '$lib/ui/transicion';
@@ -110,7 +111,7 @@
     <div class="titulos">
       <div class="etiquetas">
         <span class="pil necesita">Paso {paso} de 2 · {paso === 1 ? 'Primera confirmación' : 'Segunda confirmación'}</span>
-        <span class="pil hecha">{nombreTipoSingular(elemento.tipo)}</span>
+        <PastillaCategoria texto={nombreTipoSingular(elemento.tipo)} />
       </div>
       <h3 id="titulo-activar-l5">Activar en {proyecto.nombre}: {elemento.name}</h3>
       <p class="nota mono">

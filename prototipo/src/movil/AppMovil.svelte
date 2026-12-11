@@ -151,7 +151,7 @@
   .top-marca { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .top-logo {
     width: 40px; height: 40px; flex: none; display: grid; place-items: center;
-    background: var(--pri); color: #fff; border: 2px solid var(--txt);
+    background: var(--pri); color: var(--blanco-tecnico); border: 2px solid var(--txt);
     box-shadow: 5px 5px 0 var(--txt2);
     font: 900 1.55rem/1 Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
   }

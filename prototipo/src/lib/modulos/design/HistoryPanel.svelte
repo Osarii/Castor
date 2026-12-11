@@ -63,7 +63,7 @@
         >{/if}
       <details use:plegable>
         <summary>Evidencia de verificación</summary>
-        <pre>{JSON.stringify(operation.verification, null, 2)}</pre>
+        <p>La comprobación de esta operación quedó guardada junto con sus cambios.</p>
       </details>
     </article>{/each}
   {#if pending}<div role="alert">

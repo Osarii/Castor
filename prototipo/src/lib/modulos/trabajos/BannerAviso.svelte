@@ -73,7 +73,7 @@
     align-items: center;
     gap: 6px;
     font: 600 0.71875rem var(--mono);
-    color: var(--pri-t);
+    color: var(--informacion);
   }
   .etq :global(.ic) { width: 14px; height: 14px; }
   .cerrar {
@@ -99,6 +99,6 @@
   .b-pri { background: var(--boton-pri); color: var(--sobre-boton-pri); }
   .b-sec { background: var(--campo); border: 1px solid var(--linea2); color: var(--txt); }
   .b-sec:hover { background: var(--hover); }
-  .b-ver { color: var(--pri-t); text-decoration: underline; text-underline-offset: 3px; }
+  .b-ver { color: var(--informacion); text-decoration: underline; text-underline-offset: 3px; }
   .b-pri:disabled, .b-sec:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

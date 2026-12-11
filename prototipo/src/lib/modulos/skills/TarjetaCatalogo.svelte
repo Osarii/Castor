@@ -1,6 +1,8 @@
 <script lang="ts">
+  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
+  import { estadoTamanoInstalacion } from './instalacionLimitesModelo';
   import {
     insigniaSeguridad,
     nombreTipoSingular,
@@ -14,6 +16,8 @@
     resumen = '',
     skillspector = null,
     descargas = 0,
+    archivosCantidad = 0,
+    bytesTotales,
     metricaTexto,
     variacion = null,
     posicion,
@@ -27,6 +31,8 @@
     resumen?: string;
     skillspector?: RevisionSeguridad | null;
     descargas?: number;
+    archivosCantidad?: number;
+    bytesTotales?: number | null;
     metricaTexto?: string;
     variacion?: 'positiva' | 'negativa' | null;
     posicion?: number;
@@ -37,6 +43,7 @@
   } = $props();
 
   const seg = $derived(insigniaSeguridad(skillspector));
+  const tamano = $derived(estadoTamanoInstalacion({ archivosCantidad, bytesTotales }));
   const recomendacion = $derived(skillspector?.recommendation ?? null);
   const textoResumen = $derived(resumen.trim() || 'Sin resumen disponible.');
   const textoMetrica = $derived(
@@ -79,12 +86,15 @@
           <span class="pil necesita">Apagado</span>
         {/if}
         {#if tipo}
-          <span class="pil hecha">{nombreTipoSingular(tipo)}</span>
+          <PastillaCategoria texto={nombreTipoSingular(tipo)} />
         {/if}
       </div>
     </div>
 
     <p class="resumen" title={textoResumen}>{textoResumen}</p>
+    {#if tamano.deshabilitado && (tipo === 'skills' || tipo === 'agents' || tipo === 'commands')}
+      <p class="tamano" title={tamano.motivo}>{tamano.etiqueta}</p>
+    {/if}
 
     <div class="pie">
       <span class="seg">
@@ -113,6 +123,7 @@
 
 <style>
   p { margin: 0; }
+  .tamano { color: var(--atn); font-size: var(--f-etiqueta); overflow-wrap: anywhere; }
   .tarjeta-catalogo {
     display: flex;
     flex-direction: column;
@@ -170,9 +181,9 @@
     font-weight: 700;
     flex: none;
   }
-  .posicion.podio-uno { background: var(--prif); border-color: var(--pri); color: var(--pri-t); }
-  .posicion.podio-dos { background: var(--atnf); border-color: var(--atn); color: var(--atn); }
-  .posicion.podio-tres { background: var(--sel); border-color: var(--linea2); color: var(--txt); }
+  .posicion.podio-uno { background:transparent; border-color:var(--linea2); color:var(--txt2); }
+  .posicion.podio-dos { background:transparent; border-color:var(--linea2); color:var(--txt2); }
+  .posicion.podio-tres { background:transparent; border-color:var(--linea2); color:var(--txt2); }
   .resumen {
     font-size: var(--f-sec);
     color: var(--txt2);
@@ -222,6 +233,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .descargas.positiva { color: var(--ok); font-weight: 600; }
-  .descargas.negativa { color: var(--rojo); font-weight: 600; }
+  .descargas.positiva { color: var(--txt2); font-weight: 600; }
+  .descargas.negativa { color: var(--txt2); font-weight: 600; }
 </style>

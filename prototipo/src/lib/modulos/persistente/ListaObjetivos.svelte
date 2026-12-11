@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { colorEstado } from '$lib/ui/estadoColorModelo';
   import Icono from '$lib/ui/Icono.svelte';
   import { requiereAtencionOperador, etiquetaEstadoObjetivo } from './modelo';
   import type { ObjetivoPersistente } from './contrato';
@@ -21,7 +22,7 @@
           onclick={() => (seleccionadoId = o.id)}>
           {#if urgente}<span class="urgente" aria-label="Requiere atención del operador" role="img"><Icono nombre="alerta" /></span>{/if}
           <span class="datos"><strong>{o.titulo}</strong><small>{o.id.slice(0, 8)} · {verificadas}/{o.tareas.length} tareas verificadas · {o.politica.modo}</small></span>
-          <span class="pildora-vista">{etiquetaEstadoObjetivo(o.estado)}</span>
+          <span class="pildora-vista" style:color={colorEstado(o.estado)}>{etiquetaEstadoObjetivo(o.estado)}</span>
         </button>
       </li>
     {/each}

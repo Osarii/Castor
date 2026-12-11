@@ -6,6 +6,7 @@
   import { limpiarErrorBiblioteca, servicioCatalogo } from '$lib/modulos/skills/catalogoServicio';
   import type { ElementoInstalado, PropuestaInstalacion } from '$lib/modulos/skills/instalacionModelo';
   import { servicioInstalacion } from '$lib/modulos/skills/instalacionServicio';
+  import { estadoTamanoInstalacion } from '$lib/modulos/skills/instalacionLimitesModelo';
   import ModalAprobacionInstalacion from '$lib/modulos/skills/ModalAprobacionInstalacion.svelte';
   import type { CambioSkillLocal, SkillDetectada } from '$lib/modulos/skills/skillsLocalesModelo';
   import {
@@ -68,6 +69,7 @@
   let candidatosCatalogo = $state<ResumenElemento[]>([]);
   let buscandoSkills = $state(false);
   let errorAccion = $state('');
+  let erroresSkills = $state<Record<string, string>>({});
   let avisoGuardado = $state('');
 
   let preparandoId = $state<string | null>(null);
@@ -229,6 +231,7 @@
 
   async function alternarSkillLocal(name: string, sha256Total: string, marcada: boolean) {
     errorAccion = '';
+    erroresSkills[name] = '';
     const siguiente = marcada
       ? [...new Set([...skillsMarcadas, name])]
       : skillsMarcadas.filter(n => n.toLowerCase() !== name.toLowerCase());
@@ -241,13 +244,15 @@
         { name, sha256Total: marcada ? sha256Total : null },
       ]);
     } catch (e) {
-      errorAccion = limpiarErrorBiblioteca(e, 'No se pudo actualizar la skill en este proyecto.');
+      erroresSkills[name] = limpiarErrorBiblioteca(e, 'No se pudo actualizar la skill en este proyecto.');
     }
   }
 
   async function solicitarInstalacion(id: string) {
     if (preparandoId || deshabilitado) return;
-    errorAccion = '';
+    const item = candidatosCatalogo.find(item => item.id === id);
+    if (!item || estadoTamanoInstalacion(item).deshabilitado) return;
+    erroresSkills[id] = '';
     avisoGuardado = '';
     preparandoId = id;
     try {
@@ -259,7 +264,7 @@
         proyectoNombre: destino.nombre,
       });
     } catch (e) {
-      errorAccion = limpiarErrorBiblioteca(e, 'No se pudo preparar la instalación de la skill.');
+      erroresSkills[id] = limpiarErrorBiblioteca(e, 'No se pudo preparar la instalación de la skill.');
     } finally {
       preparandoId = null;
     }
@@ -297,7 +302,7 @@
       );
       borradorSkill = generada.contenido;
     } catch (e) {
-      errorAccion = e instanceof Error ? e.message : String(e);
+      errorAccion = limpiarErrorBiblioteca(e, 'No se pudo redactar la skill.');
     } finally {
       redactandoSkill = false;
     }
@@ -373,6 +378,13 @@
                     {/if}
                   </span>
                 </label>
+                {#if erroresSkills[skill.name]}
+                  <div class="rec-error" role="alert">
+                    <span>Skill «{skill.name}»: {erroresSkills[skill.name]}</span>
+                    <button type="button" class="control-vista" aria-label={`Cerrar error de ${skill.name}`}
+                      onclick={() => { erroresSkills[skill.name] = ''; }}>Cerrar</button>
+                  </div>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -384,6 +396,7 @@
           <h4>De la biblioteca de Quimera</h4>
           <ul class="rec-lista-skills">
             {#each skillsCatalogo as entrada (entrada.item.id)}
+              {@const tamano = estadoTamanoInstalacion(entrada.item)}
               <li class="rec-skill-item rec-catalogo-fila">
                 <div class="rec-skill-cuerpo">
                   <div class="rec-skill-titulo">
@@ -400,11 +413,22 @@
                     <p class="rec-motivo">{entrada.item.resumenEs || entrada.item.descriptionCorta}</p>
                   {/if}
                   <p class="rec-aviso-seg">{entrada.avisoSeguridad}</p>
+                  {#if tamano.deshabilitado}
+                    <p class="rec-error" title={tamano.motivo}>{tamano.etiqueta}</p>
+                  {/if}
+                  {#if erroresSkills[entrada.item.id]}
+                    <div class="rec-error" role="alert">
+                      <span>Skill «{entrada.item.name}»: {erroresSkills[entrada.item.id]}</span>
+                      <button type="button" class="control-vista" aria-label={`Cerrar error de ${entrada.item.name}`}
+                        onclick={() => { erroresSkills[entrada.item.id] = ''; }}>Cerrar</button>
+                    </div>
+                  {/if}
                 </div>
                 <button
                   type="button"
                   class="control-vista rec-instalar"
-                  disabled={deshabilitado || preparandoId !== null}
+                  disabled={deshabilitado || preparandoId !== null || tamano.deshabilitado}
+                  title={tamano.motivo || 'Revisar los archivos antes de instalar'}
                   onclick={() => void solicitarInstalacion(entrada.item.id)}
                 >
                   {preparandoId === entrada.item.id ? 'Preparando…' : 'Instalar'}
@@ -479,6 +503,7 @@
     propuesta={propuestaActiva}
     alAprobar={alAprobarInstalacion}
     alCancelar={() => (propuestaActiva = null)}
+    alError={(id, mensaje) => { erroresSkills[id] = mensaje; }}
   />
 {/if}
 
@@ -605,8 +630,8 @@
     color: var(--ok);
   }
   .rec-insignia.necesita {
-    border-color: var(--ambar, var(--rojo));
-    color: var(--ambar, var(--rojo));
+    border-color: var(--atencion);
+    color: var(--atencion);
   }
   .rec-crear-skill {
     justify-items: start;

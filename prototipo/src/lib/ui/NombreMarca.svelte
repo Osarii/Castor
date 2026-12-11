@@ -6,5 +6,5 @@
 
 <style>
   .nombre-marca { position:relative; display:inline-block; font-family:'Nunito Variable', var(--sans); font-weight:1000; font-style:normal; letter-spacing:-.055em; line-height:1.15; color:var(--txt); white-space:nowrap; }
-  svg { position:absolute; left:.34em; bottom:-.025em; width:.46em; height:.29em; fill:#b83228; pointer-events:none; }
+  svg { position:absolute; left:.34em; bottom:-.025em; width:.46em; height:.29em; fill:var(--txt2); pointer-events:none; }
 </style>

@@ -350,7 +350,7 @@
 <style>
   .lienzo { display:flex; flex-direction:column; height:100%; position:relative; }
   :global(html:not([data-daltonismo='rojo-verde'], [data-daltonismo='azul-amarillo'], [data-daltonismo='sin-color'])) .lienzo {
-    --salvia-estado:color-mix(in srgb, var(--ok) 72%, #99ad75);
+    --salvia-estado:var(--traza-en-curso);
   }
   .plano { flex:1; min-height:0; overflow:clip; position:relative; isolation:isolate; touch-action:none; cursor:grab; background-color:var(--bg);
     background-image:radial-gradient(circle, var(--punto-lienzo) .5px, transparent .75px); background-size:18px 18px; }

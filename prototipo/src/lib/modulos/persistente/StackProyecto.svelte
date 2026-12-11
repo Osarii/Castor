@@ -131,12 +131,12 @@
     border-radius: var(--r-sm);
     background: var(--panel);
   }
-  li.conflicto { border-color: var(--ambar, var(--rojo)); }
+  li.conflicto { border-color: var(--atencion); }
   .fila { display: flex; align-items: end; gap: 6px; min-width: 0; }
   .campo { flex: 1; display: grid; gap: 3px; min-width: 0; }
   .capa { font-size: var(--f-etiqueta); font-weight: 600; color: var(--txt3); }
   .animacion, .agregar { justify-self: start; max-width: 100%; }
   .quitar { flex: none; padding-inline: 10px; font-size: var(--f-sec); }
   p { margin: 0; font-size: var(--f-etiqueta); line-height: 1.4; overflow-wrap: anywhere; color: var(--txt2); }
-  .aviso { color: var(--ambar, var(--rojo)); font-weight: 600; }
+  .aviso { color: var(--atencion); font-weight: 600; }
 </style>

@@ -1,3 +1,4 @@
+import { COLOR_NEGRO_CONTENIDO } from '$lib/ui/tokensContenido';
 export const visualGroups = [
   {
     title: "Colores",
@@ -79,5 +80,5 @@ export function colorHex(value: string): string {
           .slice(1, 4)
           .map((n) => Math.min(255, Number(n)).toString(16).padStart(2, "0"))
           .join("")
-    : "#000000";
+    : COLOR_NEGRO_CONTENIDO;
 }

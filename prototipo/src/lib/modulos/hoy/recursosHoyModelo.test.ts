@@ -63,7 +63,7 @@ test('el CSS de las tarjetas de Hoy usa el motor y contempla movimiento reducido
     expect(css).not.toMatch(/@keyframes|\btransition(?:-[\w-]+)?\s*:/);
     expect(css).not.toMatch(/\b(?:will-change|filter|backdrop-filter|box-shadow)\s*:|translateZ\(/);
     if (archivo === 'AvanceHoy.svelte') {
-      expect(fuente).toContain('class:en-curso={activa}');
+      expect(fuente).toContain('style:background={colorEstado(estado)}');
       expect(fuente).toContain('bucleLineal');
       expect(fuente).toContain('movimientoReducido()');
       expect(fuente).toContain("animacion !== 'ninguna'");

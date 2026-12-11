@@ -525,7 +525,10 @@ fn caution_exige_confirmacion_y_bloquea_do_not_install_y_limites() {
         .unwrap_err()
         .starts_with("BIBLIOTECA_LIMITE:"));
 
-    let mucho_peso: Vec<ArchivoDescargado> = (0..5)
+    let permitidos = preparar_propuesta(&dir, "proy-1", None, &cmd, &commit(COMMIT_A), &demasiados[..256], 2_100).unwrap();
+    assert_eq!(permitidos.archivos.len(), 256);
+
+    let mucho_peso: Vec<ArchivoDescargado> = (0..17)
         .map(|i| ArchivoDescargado {
             nombre: format!("g{i}.md"),
             ruta_repo: format!("cli-tool/components/commands/git/g{i}.md"),
@@ -539,4 +542,83 @@ fn caution_exige_confirmacion_y_bloquea_do_not_install_y_limites() {
         .starts_with("BIBLIOTECA_LIMITE:"));
 
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn instala_skill_de_cien_archivos_sin_perder_referencias() {
+    let referencias: Vec<String> = (1..100).map(|i| format!("rules/regla-{i}.md")).collect();
+    let catalogo = parsear_catalogo(&serde_json::to_vec(&json!({"skills": [{
+        "name": "React", "path": "development/react", "category": "development",
+        "description": "Reglas React", "references": referencias
+    }]})).unwrap()).unwrap();
+    let el = &catalogo.elementos[0];
+    let archivos = resolver_archivos_elemento(el);
+    assert_eq!(archivos.len(), 100);
+    assert_eq!(super::consulta::resumen_elemento(el).archivos_cantidad, 100);
+    let descargados: Vec<_> = archivos.iter().map(|a| ArchivoDescargado {
+        nombre: a.nombre.clone(), ruta_repo: a.ruta_repo.clone(),
+        ruta_relativa: ruta_relativa_desde_archivo(el, a).unwrap(), bytes: b"Regla segura de texto".to_vec(),
+    }).collect();
+    instalar_y_verificar_grande(el, &descargados);
+}
+
+#[test]
+fn instala_cuatro_mib_inclusivos_aun_con_json_escapado() {
+    let el = buscar_el(&catalogo_l3(), "skills/development/rust-expert");
+    let archivos: Vec<_> = (0..16).map(|i| ArchivoDescargado {
+        nombre: format!("regla-{i}.md"), ruta_repo: format!("skills/rust/regla-{i}.md"),
+        ruta_relativa: format!("regla-{i}.md"), bytes: vec![b'"'; MAX_BYTES_ARCHIVO],
+    }).collect();
+    assert_eq!(archivos.len() * MAX_BYTES_ARCHIVO, MAX_BYTES_ELEMENTO);
+    assert_eq!(MAX_BYTES_ELEMENTO, super::aportes::MAX_BYTES_ENTREGA_L3);
+    assert_eq!(MAX_ARCHIVOS_ELEMENTO, super::aportes::MAX_ARCHIVOS_ENTREGA_L3);
+    instalar_y_verificar_grande(&el, &archivos);
+}
+
+fn instalar_y_verificar_grande(el: &ElementoCatalogo, archivos: &[ArchivoDescargado]) {
+    let dir = temporal();
+    let propuesta = preparar_propuesta(&dir, "grande", None, el, &commit(COMMIT_A), archivos, 1_000).unwrap();
+    let instalado = aprobar_propuesta(&dir, &SolicitudAprobacion {
+        proyecto_id: "grande".into(), propuesta_id: propuesta.propuesta_id,
+        commit_sha: propuesta.commit_sha, sha256_total: propuesta.sha256_total,
+        archivos_revisados: propuesta.archivos.iter().map(|a| a.ruta_relativa.clone()).collect(),
+        acepto_precaucion: false, aprobado: true,
+    }, 1_001).unwrap();
+    assert_eq!(instalado.archivos.len(), archivos.len());
+    let detalle = leer_instalado(&dir, "grande", &el.id).unwrap();
+    assert_eq!(detalle.archivos.len(), archivos.len());
+    assert!(detalle.archivos.iter().all(|a| a.integro));
+    assert_eq!(detalle.archivos.iter().map(|a| a.bytes).sum::<usize>(), archivos.iter().map(|a| a.bytes.len()).sum::<usize>());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn catalogo_informa_todos_los_archivos_aunque_no_quepan() {
+    let referencias: Vec<String> = (1..300).map(|i| format!("rules/regla-{i}.md")).collect();
+    let catalogo = parsear_catalogo(&serde_json::to_vec(&json!({"skills": [{
+        "name": "Grande", "path": "development/grande", "category": "development",
+        "description": "Reglas", "references": referencias
+    }]})).unwrap()).unwrap();
+    assert_eq!(catalogo.elementos[0].references.len(), 299);
+    assert_eq!(super::consulta::resumen_elemento(&catalogo.elementos[0]).archivos_cantidad, 300);
+}
+
+#[test]
+fn bytes_del_cache_son_desconocidos_hasta_tener_todos_los_archivos() {
+    use super::{cache::{guardar_archivo, CacheArchivo}, consulta::bytes_cacheados, esquema::VERSION_CATALOGO};
+    let dir = temporal();
+    let el = buscar_el(&catalogo_l3(), "skills/development/rust-expert");
+    let archivos = resolver_archivos_elemento(&el);
+    assert_eq!(bytes_cacheados(&dir, &el.id, &archivos), None);
+    for (i, a) in archivos.iter().enumerate() {
+        guardar_archivo(&dir, &CacheArchivo {
+            version: VERSION_CATALOGO, clave: format!("{}:{}", el.id, a.ruta_repo),
+            ruta_repo: a.ruta_repo.clone(), nombre: a.nombre.clone(), fuente: "prueba".into(),
+            actualizado_en: 1_000, sha256: "a".repeat(64), sha256_original: None,
+            bytes: 7, contenido: "pruebas".into(),
+        }).unwrap();
+        if i == 0 { assert_eq!(bytes_cacheados(&dir, &el.id, &archivos), None); }
+    }
+    assert_eq!(bytes_cacheados(&dir, &el.id, &archivos), Some(14));
+    fs::remove_dir_all(dir).unwrap();
 }
