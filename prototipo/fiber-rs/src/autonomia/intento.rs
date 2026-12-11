@@ -239,6 +239,20 @@ pub(super) fn aplicar_resultado(
     if crate::cerebro::preguntas::conciliar(obj, i, evidencia, false) { return Ok(()) }
     if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
     if crate::cuota_espera::conciliar(obj, i, evidencia) { return Ok(()) }
+    if let Some(error) = evidencia.error.as_deref().filter(|e| e.starts_with("NECESITA_DEPENDENCIA:")) {
+        let t = &mut obj.tareas[i];
+        t.estado = EstadoTarea::EsperandoAprobacion;
+        t.motivo = error.into();
+        t.intento_aprobado = false;
+        return Ok(());
+    }
+    if matches!(evidencia.reason.as_deref(), Some("REPAIR_REPEATED_CAUSE" | "REPAIR_NO_CHANGES")) {
+        obj.tareas[i].estado = EstadoTarea::EsperandoAprobacion;
+        let causa = evidencia.error.as_deref().unwrap_or("La reparación repitió el fallo anterior");
+        obj.tareas[i].motivo = if causa.starts_with("El criterio no se puede cumplir") { causa.into() }
+            else { format!("El criterio no se puede cumplir dentro de la fase: {causa}") };
+        return Ok(());
+    }
     if let Some(ampliadas) = evidencia.extra.get("alcance_pruebas_ampliado").and_then(Value::as_array) {
         for ruta in ampliadas.iter().filter_map(Value::as_str) {
             if crate::alcance_pruebas::es_archivo_prueba(ruta) {

@@ -299,6 +299,7 @@ impl Aislamiento for Registro {
 
 #[test]
 fn el_ejecutor_falla_cerrado_y_solo_prepara_el_worktree_de_fase() {
+    if crate::dependencias_stack::probar_compatibilidad() { return; }
     use crate::{agents::{ConfigAgentes, EjecutorAgentes}, runner::EjecutorMision};
     use std::sync::Arc;
     let (repo, data, _) = repo();
@@ -350,6 +351,7 @@ fn el_ejecutor_falla_cerrado_y_solo_prepara_el_worktree_de_fase() {
 
 #[test]
 fn dependencias_aprobadas_preparan_worktree_del_implementador_sin_filtrar_node_modules_al_diff() {
+    if crate::dependencias_stack::probar_compatibilidad() { return; }
     use crate::{agents::{ConfigAgentes, EjecutorAgentes}, runner::EjecutorMision};
     use std::sync::Arc;
     struct AislamientoDeps(Mutex<Vec<String>>);

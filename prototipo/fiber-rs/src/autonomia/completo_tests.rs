@@ -192,11 +192,11 @@ fn agota_reparaciones_e_intentos_sin_detener_la_fase_independiente() {
     let finalizado = store.obtener(&o.id).unwrap();
     let tarea = &finalizado.tareas[0];
     assert!(!finalizado.pausado);
-    assert_eq!(tarea.estado, EstadoTarea::Fallida);
-    assert_eq!(tarea.intentos, 2);
+    assert_eq!(tarea.estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(tarea.intentos, 1);
     for run in &tarea.historial_misiones {
         let evidencia = evidencia_pruebas(&e, run);
-        assert_eq!(evidencia.extra["cycles"], 4);
+        assert_eq!(evidencia.extra["cycles"], 2);
         assert_eq!(evidencia.extra["test_output"], FALLO_SIMULADO);
         assert!(evidencia.audit_verdict.is_none());
     }

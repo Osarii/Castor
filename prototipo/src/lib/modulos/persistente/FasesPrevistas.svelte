@@ -17,6 +17,7 @@
     type EtapaCargaPlan,
   } from './planFasesModelo';
   import PastillaAreaFase from './PastillaAreaFase.svelte';
+  import InstalacionStack from './InstalacionStack.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import CampoSugerencia from '$lib/ui/CampoSugerencia.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
@@ -537,6 +538,7 @@
   <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con el agente seleccionado. {proveedorPlan === 'ollama' ? 'Se ejecuta localmente.' : 'Puede consumir cuota o generar costo.'}</label>
   {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
   {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
+  <InstalacionStack {repo} ocupado={cargando} reintentar={() => void detallar(false)} />
   {#if !original}
     {#if !repo.trim() && !asegurarCarpeta}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
     {#if accionesExternas}

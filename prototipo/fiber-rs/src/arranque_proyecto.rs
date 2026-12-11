@@ -373,6 +373,7 @@ impl Entorno<'_> {
     }
 
     fn preparar(&self, proceso: &Proceso) -> Result<(), String> {
+        if !crate::dependencias_stack::instalacion_en_fase() { return Ok(()); }
         let Tipo::Bun {
             dependencias: true, ..
         } = proceso.tipo
@@ -389,7 +390,7 @@ impl Entorno<'_> {
         .all(|lock| !ruta_segura(&proceso.cwd, lock).is_ok_and(|p| p.is_file()))
         {
             return Err(format!(
-                "Falta un archivo de bloqueo de dependencias en {}. Genera y versiona bun.lock.",
+                "Falta un archivo de bloqueo de dependencias en {}. Reintenta la instalación de dependencias del stack desde Quimera.",
                 proceso
                     .cwd
                     .strip_prefix(self.repo)

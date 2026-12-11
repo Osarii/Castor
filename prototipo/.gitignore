@@ -3,3 +3,4 @@
 .env.local
 .env*.local
 puente/.env
+/e2e-motor-compilacion.txt

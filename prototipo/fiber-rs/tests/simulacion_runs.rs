@@ -112,6 +112,9 @@ impl Aislamiento for Falso {
             _ => ("src/a.js", format!("export const a = '{}';\n", self.implementadores.lock().unwrap().len())),
         };
         fs::write(sol.cwd.join(ruta), contenido).unwrap();
+        if self.escenario == Escenario::LockfileEnorme && !fiber_rs::dependencias_stack::instalacion_en_fase() {
+            fs::write(sol.cwd.join("src/a.js"), "export const a = 1;\n").unwrap();
+        }
         if self.escenario == Escenario::FueraDeAlcance { fs::write(sol.cwd.join("docs/afuera.txt"), "fuera").unwrap(); }
         if self.escenario == Escenario::RepairPass || self.escenario == Escenario::RepairSiempre || self.escenario == Escenario::ScopeDirectorioRepair {
             // Diferencia el contenido en cada reparación para que git registre el segundo ciclo.
@@ -137,7 +140,7 @@ fn correr(e: Escenario) -> Corrida {
     let sha = git_seguro(&dir, &["rev-parse", "HEAD"]).unwrap();
     let cfg = ConfigAgentes { claude_bin:"fake-claude".into(), codex_bin:"fake-codex".into(), agy_bin:"fake-agy".into(), home_dir:PathBuf::from("/tmp"), codex_home:PathBuf::from("/tmp/codex-home"), claude_config_dir:PathBuf::from("/tmp/claude-config"), agy_home:PathBuf::from("/tmp/agy-home"), worktree:dir.clone(), permitir_llavero_agy:false};
     let (scope, imp, aud, repairs) = match e {
-        Escenario::LockfileEnorme => (vec!["package-lock.json".into()], "codex", "antigravity", 0),
+        Escenario::LockfileEnorme => (vec![if fiber_rs::dependencias_stack::instalacion_en_fase() { "package-lock.json" } else { "src/a.js" }.into()], "codex", "antigravity", 0),
         Escenario::ScopeDirectorioRepair => (vec!["src/**".into()], "codex", "claude", 1),
         Escenario::AuditorImplementador => (vec!["src/a.js".into()], "claude", "claude", 1),
         _ => (vec!["src/a.js".into()], "codex", "antigravity", if e == Escenario::RepairSiempre { 2 } else if e == Escenario::RepairPass { 1 } else { 0 }),
@@ -164,7 +167,7 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
     let r=&c.resultado;
     let esperado: (&str,&str)=match e {
         Escenario::PassInicial|Escenario::RepairPass|Escenario::JsonEnProsa|Escenario::DsStore => ("VERIFIED","AUDITOR_PASS"),
-        Escenario::RepairSiempre => ("BLOCKED","MAX_REPAIRS_EXCEEDED"), Escenario::AuditorBlock => ("BLOCKED","AUDITOR_BLOCK"),
+        Escenario::RepairSiempre => ("BLOCKED","REPAIR_REPEATED_CAUSE"), Escenario::AuditorBlock => ("BLOCKED","AUDITOR_BLOCK"),
         Escenario::AuditorVacio|Escenario::AuditorExit1 => ("AUDIT_INCOMPLETE","AUDIT_INCOMPLETE"),
         Escenario::SupervisorExit1|Escenario::SupervisorJsonInvalido|Escenario::TimeoutImplementador => ("FAILED",if e==Escenario::TimeoutImplementador {"IMPLEMENTER_FAILED"} else {"SUPERVISOR_PLAN_FAILED"}),
         Escenario::FueraDeAlcance => ("BLOCKED","SCOPE_VIOLATION"), Escenario::SinCambios => ("BLOCKED","IMPLEMENTER_NO_CHANGES"),
@@ -183,7 +186,7 @@ fn comprobar(e: Escenario, c: &Corrida) -> Result<(), String> {
         Escenario::DiffEnormePass if c.auditorias != 4 || r.provider_invocations != 6 => return Err("no se registraron las cuatro auditorías".into()),
         Escenario::DiffSinPresupuesto if c.auditorias != 1 || r.provider_invocations != 3
             || !r.error.as_deref().unwrap_or_default().contains("max_provider_invocations") => return Err("el auditor no respetó el presupuesto".into()),
-        Escenario::LockfileEnorme if c.auditorias != 1 || r.provider_invocations != 3 || !c.resumen_lockfile => return Err("el lockfile no quedó resumido en la evidencia".into()),
+        Escenario::LockfileEnorme if c.auditorias != 1 || r.provider_invocations != 3 || c.resumen_lockfile != fiber_rs::dependencias_stack::instalacion_en_fase() => return Err("el lockfile no respetó la política de dependencias de Quimera".into()),
         Escenario::RepairPass if c.prompts_impl.len()!=2 || !c.prompts_impl[1].contains("falta corregir") => return Err("la reparación no recibió el hallazgo".into()),
         Escenario::SupervisorExit1 if !r.error.as_deref().unwrap_or("").contains("SUPERVISOR_STDOUT_ERROR") => return Err("error no incluye stdout del supervisor".into()),
         Escenario::AuditorVacio if !r.error.as_deref().unwrap_or("").contains("AUDITOR_JSON_INVALID") => return Err("falta diagnóstico JSON inválido".into()),

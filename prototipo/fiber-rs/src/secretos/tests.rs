@@ -67,6 +67,7 @@ fn no_persiste_valor_en_actividad_evidencia_ni_resultado() {
 
 #[test]
 fn no_corta_media_clave_ni_renombra_campos_y_limita_proveedores() {
+    if crate::dependencias_stack::probar_compatibilidad() { return; }
     let valor = "falso-limite-0123456789";
     guardar("CLAVE_FALSA_4", valor).unwrap();
     let dir = std::env::temp_dir().join(format!("secretos-corte-{}", uuid::Uuid::new_v4()));

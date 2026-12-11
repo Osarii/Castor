@@ -80,6 +80,7 @@ impl ProveedorMisionReal {
         }
         rutas.sort();
         rutas.dedup();
+        if !crate::dependencias_stack::instalacion_en_fase() { crate::dependencias_stack::reutilizar_modulos(repo, ruta_candidato)?; }
         self.preparar_dependencias(ruta_candidato, false)?;
         self.exigir_instalacion(ruta_candidato)?;
         let snapshot_instalado = if self.preparador_dependencias.is_some() {

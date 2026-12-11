@@ -5,6 +5,17 @@ fn literal(ruta: &std::path::Path) -> String {
     ruta.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"")
 }
 
+pub(super) fn dependencias_solo_lectura(repo: &std::path::Path) -> String {
+    // La regla cubre también archivos aún inexistentes y manifiestos en subproyectos.
+    let escapar_regex = |s: &str| s.chars().map(|c| {
+        if ".^$[]()|*+?{}\\".contains(c) { format!("\\{c}") } else { c.to_string() }
+    }).collect::<String>();
+    let raiz = escapar_regex(&repo.to_string_lossy());
+    let nombres = "package\\.json|bun\\.lockb?|package-lock\\.json|npm-shrinkwrap\\.json|pnpm-lock\\.yaml|yarn\\.lock|Cargo\\.toml|Cargo\\.lock|requirements\\.txt|pyproject\\.toml|uv\\.lock|poetry\\.lock|go\\.mod|go\\.sum|pubspec\\.yaml|pubspec\\.lock|composer\\.json|composer\\.lock|Gemfile|Gemfile\\.lock|node_modules";
+    let regex = format!("^{raiz}/(.*/)?({nombres})(/|$)").replace('\\', "\\\\").replace('"', "\\\"");
+    format!("(deny file-write* (regex #\"{regex}\"))")
+}
+
 fn permitir_paquete_npm(reglas: &mut String, programa: &std::path::Path) {
     if programa.read_link().is_err() {
         return;
@@ -183,6 +194,18 @@ mod tests {
             }
             assert!(!perfil.contains(&format!("(allow file-write* (subpath \"{}\"))", literal(&os))));
         }
+    }
+
+    #[test]
+    fn dependencias_fijas_se_pueden_leer_pero_no_escribir_desde_el_agente() {
+        let mut sol = solicitud(std::path::Path::new("/private/tmp/app.prueba"));
+        sol.env.push(("QUIMERA_DEPENDENCIAS_FIJAS".into(), "1".into()));
+        let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+        let regla = dependencias_solo_lectura(&sol.cwd);
+        assert!(perfil.contains(&regla));
+        assert!(regla.starts_with("(deny file-write*"));
+        assert!(regla.contains("package") && regla.contains("node_modules") && regla.contains("bun"));
+        assert!(!regla.contains("file-read"));
     }
 
     #[test]

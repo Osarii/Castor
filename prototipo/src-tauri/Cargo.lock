@@ -1413,6 +1413,7 @@ dependencies = [
  "flate2",
  "hex",
  "hmac",
+ "instalador-rs",
  "libc",
  "rand 0.8.8",
  "rusqlite",
@@ -2389,6 +2390,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4200d433cbd5178df7797c9c2e75b348b728e39631cf14520d1e2fc424201f4"
 dependencies = [
  "cfb",
+]
+
+[[package]]
+name = "instalador-rs"
+version = "0.1.0"
+dependencies = [
+ "dependencias-rs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3860,6 +3870,7 @@ dependencies = [
  "dependencias-rs",
  "dirs 7.0.0",
  "fiber-rs",
+ "instalador-rs",
  "keyring",
  "log",
  "portable-pty",

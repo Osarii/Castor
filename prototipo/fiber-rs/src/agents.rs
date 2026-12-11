@@ -469,7 +469,8 @@ impl EjecutorAgentes {
     }
 
     pub fn con_preparador_dependencias(mut self, preparador: crate::preparacion::PreparadorDependencias) -> Self {
-        self.preparador_dependencias = Some(preparador);
+        // Obsoleto: compatibilidad explícita con la instalación dentro de fases.
+        if crate::dependencias_stack::instalacion_en_fase() { self.preparador_dependencias = Some(preparador); }
         self
     }
 }
@@ -591,12 +592,16 @@ impl EjecutorMision for EjecutorAgentes {
     ) -> Result<EvidenciaCorrida, String> {
         let _memoria = crate::cerebro::ambito(self.actividad_data_dir.as_deref());
         let mut manifiesto = self.manifiesto.clone();
+        if !crate::dependencias_stack::instalacion_en_fase() {
+            manifiesto.authorized_files.retain(|p| !crate::dependencias_stack::es_dependencia(p));
+            for a in &mut manifiesto.assignments { a.write_scope.retain(|p| !crate::dependencias_stack::es_dependencia(p)); }
+        }
         if !objetivo.trim().is_empty() {
             manifiesto.objective = objetivo.to_string();
         }
         crate::cerebro::cupos::comprobar_mision(&self.config, &manifiesto)?;
         // Los planes del commit se verifican una vez; el catálogo autorizado se resuelve tras implementar.
-        let plan = if self.preparador_dependencias.is_some() {
+        let plan = if !crate::dependencias_stack::instalacion_en_fase() || self.preparador_dependencias.is_some() {
             None
         } else if manifiesto.turno.preparacion_automatica
             && !crate::preparacion::estado(&self.config.worktree, &manifiesto.project.base_commit, self.actividad_data_dir.as_deref())

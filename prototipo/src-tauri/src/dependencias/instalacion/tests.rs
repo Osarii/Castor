@@ -316,6 +316,7 @@ fn correr_escenario(
 
 #[test]
 fn fase_bun_autorizada_con_canarios_y_tmpdir_llega_a_verified_y_confirma_lock() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, false, 0, false, "canario");
     assert_eq!(ev.status, "VERIFIED", "{:?}", ev.error);
     assert_eq!(eventos, ["implementar", "canario", "instalar", "canario", "instalar", "canario", "pruebas", "auditar"]);
@@ -323,6 +324,7 @@ fn fase_bun_autorizada_con_canarios_y_tmpdir_llega_a_verified_y_confirma_lock() 
 
 #[test]
 fn cache_sin_seguimiento_creada_por_pruebas_no_se_confirma_y_llega_a_verificada() {
+    if compatibilidad() { return; }
     let (ev, _) = correr_escenario(true, false, 0, false, "coverage");
     assert_eq!(ev.status, "VERIFIED", "{ev:?}");
     assert!(!ev.changed_files.iter().any(|ruta| ruta.starts_with("coverage/")));
@@ -330,12 +332,14 @@ fn cache_sin_seguimiento_creada_por_pruebas_no_se_confirma_y_llega_a_verificada(
 
 #[test]
 fn corredor_que_elimina_su_tmpdir_llega_a_verificada() {
+    if compatibilidad() { return; }
     let (ev, _) = correr_escenario(true, false, 0, false, "tmpdir_borrado");
     assert_eq!(ev.status, "VERIFIED", "{ev:?}");
 }
 
 #[test]
 fn reparacion_edita_manifiesto_normalizado_y_reinstala_sin_reescribirlo() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, false, 0, false, "reparacion_manifiesto");
     assert_eq!(ev.status, "VERIFIED", "{ev:?}");
     assert_eq!(eventos.iter().filter(|e| *e == "implementar").count(), 2);
@@ -345,6 +349,7 @@ fn reparacion_edita_manifiesto_normalizado_y_reinstala_sin_reescribirlo() {
 
 #[test]
 fn fase_bun_autorizada_con_temporales_simulados_confirma_solo_el_arbol_auditado() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, false, 0, false, "tmpdir");
     assert_eq!(ev.status, "VERIFIED", "{:?}", ev.error);
     assert_eq!(eventos, ["implementar", "instalar", "instalar", "pruebas", "auditar"]);
@@ -352,6 +357,7 @@ fn fase_bun_autorizada_con_temporales_simulados_confirma_solo_el_arbol_auditado(
 
 #[test]
 fn archivo_ajeno_creado_por_instalacion_no_amplia_el_alcance() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, false, 0, false, "ajeno");
     assert!(!eventos.iter().any(|e| e == "auditar"));
     assert!(ev.error.unwrap().contains("ajeno.txt"));
@@ -359,6 +365,7 @@ fn archivo_ajeno_creado_por_instalacion_no_amplia_el_alcance() {
 
 #[test]
 fn candidato_debe_reproducir_el_lock_generado_en_la_fase() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, false, 0, false, "lock_distinto");
     assert!(!eventos.iter().any(|e| e == "auditar"));
     assert!(ev.error.unwrap().contains("bun.lock"));
@@ -366,6 +373,7 @@ fn candidato_debe_reproducir_el_lock_generado_en_la_fase() {
 
 #[test]
 fn lock_editado_despues_de_instalar_se_rechaza() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, false, 0, false, "lock_editado");
     assert!(!eventos.iter().any(|e| e == "auditar"));
     assert!(ev.error.unwrap().contains("CANDIDATE_CHANGED_DURING_TESTS"));
@@ -373,6 +381,7 @@ fn lock_editado_despues_de_instalar_se_rechaza() {
 
 #[test]
 fn lock_manual_que_no_regenera_la_instalacion_sigue_fuera_del_alcance() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, true, 0, false, "sin_regenerar");
     assert!(!eventos.iter().any(|e| e == "auditar"));
     assert!(ev.error.unwrap().contains("bun.lock"));
@@ -380,6 +389,7 @@ fn lock_manual_que_no_regenera_la_instalacion_sigue_fuera_del_alcance() {
 
 #[test]
 fn manifiesto_normalizado_por_instalacion_conserva_su_contenido_exacto() {
+    if compatibilidad() { return; }
     let (ev, eventos) = correr_escenario(true, false, 0, false, "manifiesto");
     assert_eq!(eventos.last().map(String::as_str), Some("auditar"));
     assert!(!ev.error.unwrap_or_default().contains("fuera del alcance"));
@@ -387,6 +397,7 @@ fn manifiesto_normalizado_por_instalacion_conserva_su_contenido_exacto() {
 
 #[test]
 fn instalacion_autorizada_con_alcance_acotado_llega_a_la_auditoria_sin_cambiar_gitignore() {
+    if compatibilidad() { return; }
     let (evidencia, eventos) = correr(true, false, 0);
     assert_eq!(eventos.last().map(String::as_str), Some("auditar"));
     assert!(!evidencia.file_diffs.iter().any(|d| d.path == ".gitignore"));
@@ -395,6 +406,7 @@ fn instalacion_autorizada_con_alcance_acotado_llega_a_la_auditoria_sin_cambiar_g
 
 #[test]
 fn gitignore_cambiado_por_el_agente_sin_autorizacion_sigue_rechazado() {
+    if compatibilidad() { return; }
     let (evidencia, eventos) = correr_con_gitignore(true, false, 0, true);
     assert!(!eventos.iter().any(|e| e == "auditar"));
     let error = evidencia.error.unwrap();
@@ -403,6 +415,7 @@ fn gitignore_cambiado_por_el_agente_sin_autorizacion_sigue_rechazado() {
 
 #[test]
 fn instala_en_la_fase_y_el_candidato_antes_de_probar_y_auditar() {
+    if compatibilidad() { return; }
     let (_, eventos) = correr(true, false, 0);
     assert_eq!(
         eventos,
@@ -412,12 +425,14 @@ fn instala_en_la_fase_y_el_candidato_antes_de_probar_y_auditar() {
 
 #[test]
 fn sin_autorizacion_no_genera_plan_ni_instala() {
+    if compatibilidad() { return; }
     let (_, eventos) = correr(false, false, 0);
     assert_eq!(eventos, ["implementar", "pruebas", "auditar"]);
 }
 
 #[test]
 fn regenera_el_lock_ilegible_sin_reparaciones() {
+    if compatibilidad() { return; }
     let (_, eventos) = correr(true, true, 0);
     assert_eq!(
         eventos,
@@ -427,6 +442,7 @@ fn regenera_el_lock_ilegible_sin_reparaciones() {
 
 #[test]
 fn falla_la_preparacion_sin_pruebas_auditoria_ni_reparaciones() {
+    if compatibilidad() { return; }
     let (evidencia, eventos) = correr(true, false, 1);
     assert_eq!(eventos, ["implementar", "instalar"]);
     assert_eq!(evidencia.reason.as_deref(), Some("PREPARACION_FALLIDA"));
@@ -440,6 +456,7 @@ fn falla_la_preparacion_sin_pruebas_auditoria_ni_reparaciones() {
 
 #[test]
 fn el_adaptador_automatico_reutiliza_la_cache_de_cargo_y_conserva_las_pruebas_sin_red() {
+    if compatibilidad() { return; }
     let repo = std::env::temp_dir().join(format!("cache-pruebas-{}", uuid::Uuid::new_v4()));
     inicializar_repo_desechable(&repo).unwrap();
     fs::write(
@@ -485,6 +502,7 @@ fn el_adaptador_automatico_reutiliza_la_cache_de_cargo_y_conserva_las_pruebas_si
 
 #[test]
 fn el_fallo_al_instalar_en_el_candidato_tampoco_gasta_reparaciones() {
+    if compatibilidad() { return; }
     let (evidencia, eventos) = correr(true, false, 2);
     assert_eq!(eventos, ["implementar", "instalar", "instalar"]);
     assert_eq!(evidencia.reason.as_deref(), Some("PREPARACION_FALLIDA"));
@@ -494,4 +512,15 @@ fn el_fallo_al_instalar_en_el_candidato_tampoco_gasta_reparaciones() {
             .unwrap()
             .contains("No se pudieron instalar las dependencias:")
     );
+}
+
+// Aísla la bandera heredada del resto de pruebas, que verifican el comportamiento nuevo.
+fn compatibilidad() -> bool {
+    if fiber_rs::dependencias_stack::instalacion_en_fase() { return false; }
+    let hilo = std::thread::current();
+    let salida = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", hilo.name().unwrap(), "--nocapture"])
+        .env("QUIMERA_INSTALACION_EN_FASE", "1").output().unwrap();
+    assert!(salida.status.success(), "{}\n{}", String::from_utf8_lossy(&salida.stdout), String::from_utf8_lossy(&salida.stderr));
+    true
 }

@@ -710,11 +710,11 @@ fn ejecutar_ciclos(
 
         if !pruebas.ok && !no_ejecutables {
             let salida = salida_fallida(&pruebas.output);
-            if reparar_pruebas && !cambios_ciclo {
+            if reparar_pruebas && (!cambios_ciclo || ultima_salida_fallida.as_deref().is_some_and(|antes| reparacion::motivo(antes) == reparacion::motivo(&salida))) {
                 return ResultadoMisionS0 {
-                    status: "BLOCKED".into(), reason: "REPAIR_NO_CHANGES".into(),
+                    status: "BLOCKED".into(), reason: if cambios_ciclo { "REPAIR_REPEATED_CAUSE" } else { "REPAIR_NO_CHANGES" }.into(),
                     cycles: ciclo + 1, provider_invocations: invocaciones, changed_files: lista_archivos,
-                    audit_verdict: None, error: Some(reparacion::motivo(&salida)),
+                    audit_verdict: None, error: Some(if cambios_ciclo { reparacion::criterio_imposible(&salida) } else { reparacion::motivo(&salida) }),
                     test_output: Some(salida), failed_test_output: None, pruebas_autorizadas: vec![],
                 };
             }
@@ -845,6 +845,9 @@ fn ejecutar_ciclos(
                 };
             }
             VeredictoAuditoria::Repair => {
+                if reparacion::mismos_hallazgos(&hallazgos_reparacion, &aud.findings) {
+                    return reparacion::detener(ciclo, invocaciones, lista_archivos, &aud.findings, pruebas.output);
+                }
                 reparar_pruebas = false;
                 hallazgos_reparacion = aud.findings.into_iter()
                     .filter(|h| !h.message.trim().is_empty()).collect();

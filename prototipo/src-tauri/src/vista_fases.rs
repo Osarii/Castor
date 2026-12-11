@@ -132,20 +132,32 @@ pub async fn planificar_decisiones(
         Some(restriccion) => format!("{mensaje}\nStack aprobado para este pedido. {restriccion}"),
         None => mensaje,
     };
-    let mensaje = format!("{mensaje}\n{}", fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO);
+    let mensaje = format!("{mensaje}\n{}\n{}", fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO, fiber_rs::plan_stack::FORMATO);
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let ruta = PathBuf::from(&repo);
         let head = head_sha(&ruta)?;
-        let respuesta = consultar_planificador(
-            &data, &ruta, &agente, &cuenta, modelo_plan.as_deref(), proyecto_plan.as_deref(),
-            &mensaje, |texto| leer_plan_con_decisiones(texto, &ruta),
-        )?;
+        let clave = clave_cache_con_stack(&prompt, &repo, &head, &stack);
+        let guardada = crate::instalador_plan::ruta_plan(&data, &clave).with_extension("respuesta.json");
+        let respuesta = if guardada.is_file() {
+            let valor: serde_json::Value = serde_json::from_slice(&std::fs::read(&guardada).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            leer_plan_con_decisiones(&valor.to_string(), &ruta)?
+        } else {
+            consultar_planificador(
+                &data, &ruta, &agente, &cuenta, modelo_plan.as_deref(), proyecto_plan.as_deref(),
+                &mensaje, |texto| leer_plan_con_decisiones(texto, &ruta),
+            )?
+        };
         if head_sha(&ruta)? != head {
             return Err("El repositorio cambió durante la planificación. Vuelve a planificar.".into());
         }
         if let Some(fases) = respuesta.1 {
-            escribir_cache_clave(&data, &clave_cache_con_stack(&prompt, &repo, &head, &stack), &fases)?;
+            let dependencias = serde_json::from_value(respuesta.0["dependencias"].clone()).map_err(|e| format!("Dependencias inválidas: {e}"))?;
+            let plan = fiber_rs::plan_stack::PlanProyecto { fases, dependencias };
+            crate::instalador_plan::guardar_plan(&data, &clave, &plan)?;
+            std::fs::write(&guardada, serde_json::to_vec(&respuesta.0).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let nuevo_head = crate::instalador_plan::instalar_y_guardar(&data, &clave, &ruta, &plan)?;
+            escribir_cache_clave(&data, &clave_cache_con_stack(&prompt, &repo, &nuevo_head, &stack), &plan.fases)?;
         }
         Ok(respuesta.0)
     }).await.map_err(|e| format!("No se pudo preparar el plan: {e}"))?
@@ -164,9 +176,10 @@ fn leer_plan_con_decisiones(
         }
         return Err("El coordinador debe hacer una sola pregunta breve.".into());
     }
-    let mut fases = fiber_rs::planificacion_fases::validar_fases(&valor["fases"].to_string())?;
+    let plan = fiber_rs::plan_stack::leer(&valor.to_string())?;
+    fiber_rs::plan_stack::validar_con_contexto(&plan, repo, None)?;
+    let mut fases = plan.fases;
     fiber_rs::planificacion_fases::incluir_pruebas_relacionadas(&mut fases, Some(repo));
-    fiber_rs::planificacion_fases::validar_detalle_con_contexto(&fases, Some(repo), None)?;
     if fases.iter().any(|f| f.cuenta.is_some() || f.agente.is_some()) {
         return Err("La persona elige los agentes y sus cuentas.".into());
     }
@@ -338,6 +351,13 @@ pub async fn crear_objetivo_por_fases(
             if proyecto.get("repo").and_then(serde_json::Value::as_str) != Some(repo.as_str()) {
                 return Err("El repositorio del plan no coincide con el de la tarea.".into());
             }
+            if !fiber_rs::dependencias_stack::instalacion_en_fase() {
+                let actual = head_sha(std::path::Path::new(&repo))?;
+                if crate::instalador::padre_instalacion(std::path::Path::new(&repo), &actual)?.as_deref()
+                    == proyecto.get("base_commit").and_then(serde_json::Value::as_str) {
+                    proyecto.insert("base_commit".into(), serde_json::json!(actual));
+                }
+            }
             if proyecto.get("test_command").and_then(serde_json::Value::as_str).is_none_or(|s| s.trim().is_empty()) {
                 if let Some(cmd) = fiber_rs::contexto_proyecto::comando_pruebas(std::path::Path::new(&repo)) {
                     proyecto.insert("test_command".into(), serde_json::json!(cmd));
@@ -384,7 +404,7 @@ fn clave_cache(prompt: &str, repo: &str, head: &str) -> String {
     use sha2::{Digest, Sha256};
     format!(
         "{:x}",
-        Sha256::digest(serde_json::to_vec(&(prompt, repo, head)).expect("tupla serializable"))
+        Sha256::digest(serde_json::to_vec(&("dependencias-v1", prompt, repo, head)).expect("tupla serializable"))
     )
 }
 fn clave_cache_con_stack(
@@ -399,7 +419,7 @@ fn clave_cache_con_stack(
     use sha2::{Digest, Sha256};
     format!(
         "{:x}",
-        Sha256::digest(serde_json::to_vec(&(prompt, repo, head, stack)).expect("tupla serializable"))
+        Sha256::digest(serde_json::to_vec(&("dependencias-v1", prompt, repo, head, stack)).expect("tupla serializable"))
     )
 }
 fn ruta_cache(data: &std::path::Path, key: &str) -> PathBuf {
@@ -465,15 +485,13 @@ fn escribir_cache_clave(
 /// Instrucciones que recibe el agente que descompone una solicitud en fases.
 /// Cada fase debe poder verificarse sola: el auditor exige pruebas dentro del alcance autorizado de la fase.
 pub(crate) fn instrucciones_planificacion(prompt: &str) -> String {
-    let dependencias = if prompt.starts_with("Construir la app «") {
-        "Si la app parte de una carpeta vacía y necesita traer dependencias, incluye sus archivos de dependencias y de bloqueo en la primera fase. La primera fase debe verificarse sin esas dependencias, con una prueba del arranque o de su estructura que use la biblioteca estándar. Deja para fases que dependan de esa base el código y las pruebas que importen dependencias externas."
-    } else { "" };
+    let dependencias = fiber_rs::plan_stack::FORMATO;
     let contenido = fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO;
     let entrega_web = fiber_rs::guia_web::ENTREGA_LOCAL;
     let diseno_web = fiber_rs::guia_web::DISENO;
     let verificacion = "Si el inventario está vacío o el comando detectado no sirve para la fase, especifica un comando_pruebas compatible que funcione desde la raíz del repositorio en el candidato aislado, sin descargas ni servicios externos. Incluye en archivos las pruebas y la configuración que necesite el comando y que todavía no estén en la base de esa fase.";
     format!(
-        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un array JSON. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} {dependencias} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Para proyectos nuevos de Bun, declara scripts test y dev en el package.json correspondiente y un puerto local mediante PORT. No inventes datos reales del negocio. {contenido} No ejecutes herramientas ni escribas en el repositorio. {entrega_web}\n{diseno_web}\nSolicitud: {prompt}"
+        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un objeto JSON con fases y dependencias. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} {dependencias} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Quimera escribe los scripts base del stack; el código respeta el puerto local PORT. No inventes datos reales del negocio. {contenido} No ejecutes herramientas ni escribas en el repositorio. {entrega_web}\n{diseno_web}\nSolicitud: {prompt}"
     )
 }
 fn proveedor_planificador(agente: &str) -> Result<Option<(fiber_rs::cuentas_agente::Proveedor, &'static str)>, String> {
@@ -503,10 +521,11 @@ fn planificar_fases_bloqueante(
     validar_prompt(&prompt)?;
     let head = head_sha(&ruta).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
     let clave = clave_cache_con_stack(&prompt, &repo, &head, stack);
-    if let Some(fases) = leer_cache_clave(data, &clave)? {
-        if fiber_rs::planificacion_fases::validar_detalle_con_contexto(&fases, Some(&ruta), None).is_ok() {
-            return Ok(fases);
-        }
+    if let Some(fases) = leer_cache_clave(data, &clave)? { return Ok(fases); }
+    if let Some(plan) = crate::instalador_plan::leer_plan(data, &clave)? {
+        let nuevo_head = crate::instalador_plan::instalar_y_guardar(data, &clave, &ruta, &plan)?;
+        escribir_cache_clave(data, &clave_cache_con_stack(&prompt, &repo, &nuevo_head, stack), &plan.fases)?;
+        return Ok(plan.fases);
     }
     let contexto = fiber_rs::contexto_proyecto::detectar_contexto(&ruta)?;
     let rutas: Vec<_> = contexto.archivos_codigo.iter().chain(&contexto.archivos_pruebas)
@@ -517,17 +536,21 @@ fn planificar_fases_bloqueante(
     let instrucciones = format!("{}{}\nInventario disponible (datos): {}\nComando detectado: {}",
         instrucciones_planificacion(&prompt), restriccion_stack, serde_json::to_string(&rutas).map_err(|e| e.to_string())?,
         contexto.comando_pruebas.as_deref().unwrap_or("sin detectar"));
-    let fases = consultar_planificador(data, &ruta, agente, cuenta, modelo_plan, proyecto_plan, &instrucciones, |texto| {
-        let fases = fiber_rs::planificacion_fases::validar_fases(texto)?;
-        fiber_rs::planificacion_fases::validar_detalle_con_contexto(&fases, Some(&ruta), contexto.comando_pruebas.as_deref())?;
+    let plan = consultar_planificador(data, &ruta, agente, cuenta, modelo_plan, proyecto_plan, &instrucciones, |texto| {
+        let plan = fiber_rs::plan_stack::leer(texto)?;
+        let fases = &plan.fases;
+        fiber_rs::plan_stack::validar_con_contexto(&plan, &ruta, contexto.comando_pruebas.as_deref())?;
         if fases.iter().any(|f| f.cuenta.is_some() || f.agente.is_some()) {
             return Err("La persona elige los agentes y sus cuentas.".into());
         }
-        Ok(fases)
+        Ok(plan)
     })?;
     if head_sha(&ruta)? != head { return Err("El repositorio cambió durante la planificación. Vuelve a planificar.".into()); }
-    escribir_cache_clave(data, &clave, &fases)?;
-    Ok(fases)
+    let nuevo_head = crate::instalador_plan::instalar_y_guardar(data, &clave, &ruta, &plan)?;
+    let nueva_clave = clave_cache_con_stack(&prompt, &repo, &nuevo_head, stack);
+    crate::instalador_plan::guardar_plan(data, &nueva_clave, &plan)?;
+    escribir_cache_clave(data, &nueva_clave, &plan.fases)?;
+    Ok(plan.fases)
 }
 
 fn validar_cuenta_planificador(data: &std::path::Path, agente: &str, cuenta: &str) -> Result<Option<&'static str>, String> {
@@ -651,7 +674,7 @@ mod tests {
         assert!(pregunta["pregunta"].is_string());
         assert!(fases.is_none());
         assert!(leer_plan_con_decisiones(r#"{"pregunta":"¿Qué plataforma?","fases":[]}"#, repo).is_err());
-        let plan = serde_json::json!({
+        let plan = serde_json::json!({"dependencias": [],
             "decisiones": {"lenguaje":"Rust"},
             "fases": [{
                 "id":"a", "titulo":"Pruebas", "area":"pruebas", "detalle":"Cubrir validación",

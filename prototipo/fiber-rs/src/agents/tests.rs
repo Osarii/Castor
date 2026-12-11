@@ -571,6 +571,7 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
 
 #[test]
 fn fase_automatica_prefiere_castor_aprobado_y_respeta_su_hash() {
+    if crate::dependencias_stack::probar_compatibilidad() { return; }
     use crate::{fases_git::FaseWorktree, preparacion, safe_git::git_seguro};
     use std::fs;
 

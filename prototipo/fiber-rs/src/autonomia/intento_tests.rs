@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn exito_admite_solo_archivos_de_instalacion_registrados() {
+    if crate::dependencias_stack::probar_compatibilidad() { return; }
     let m: ManifiestoMision = serde_json::from_value(json!({
         "schema":"orchestor.mission/v1", "objective":"Construir app",
         "project":{"id":"p", "repo":"/tmp/p", "base_commit":"a".repeat(40)},
