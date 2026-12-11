@@ -331,8 +331,9 @@ fn pruebas_con_stdout_conservan_el_aviso_de_limpieza_en_evidencia() {
             Ok(SalidaAislada { exit_code:0, stdout:"1 pass\n0 fail".into(), stderr:crate::isolation::AVISO_PROCESOS_PRUEBAS.into() })
         }
     }
-    let (cfg, _, repo) = cfg_con_repo();
-    let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Pruebas), vec!["bun".into(), "test".into()], false, Arc::new(AtomicBool::new(false)));
+    let (cfg, base, repo) = cfg_con_repo();
+    let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Pruebas), vec!["bun".into(), "test".into()], false, Arc::new(AtomicBool::new(false)))
+        .con_contexto_auditoria(base, vec!["src/a.js".into()]);
     let resultado = proveedor.correr_pruebas(&["src/a.js".into()]).unwrap();
     assert!(resultado.ok);
     assert!(resultado.output.contains(crate::isolation::AVISO_PROCESOS_PRUEBAS));
