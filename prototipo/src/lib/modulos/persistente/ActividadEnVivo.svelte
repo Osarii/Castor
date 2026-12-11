@@ -2,6 +2,8 @@
   import { auditoriaLegible, textoHumano, usoLegible } from './textoHumanoModelo';
   import DetalleTecnico from './DetalleTecnico.svelte';
   import LineaTiempoTraza from './LineaTiempoTraza.svelte';
+  import RegistroActividadVista from './RegistroActividad.svelte';
+  import { RegistroActividad } from './actividadVisibleModelo';
   import { incluirPasoVivo, type ResultadoTraza } from './trazaLineaTiempoModelo';
 
   import { getContext, tick, untrack } from 'svelte';
@@ -34,7 +36,13 @@
   } = $props();
 
   const limiteArchivos = 60;
-  let pasos = $state.raw<PasoLineaActividad[]>([]);
+  let registro = $state.raw(new RegistroActividad());
+  let revisionRegistro = $state(0);
+  let verTodo = $state(false);
+  let finArchivos = $state<number>();
+  let todosLosArchivos = $state.raw<PasoLineaActividad[]>([]);
+  const paginaArchivos = $derived(todosLosArchivos.slice(Math.max(0, (finArchivos ?? todosLosArchivos.length) - limiteArchivos), finArchivos));
+  const pasos = $derived(paginaArchivos);
   let archivosLimitados = $state(false);
   let traza = $state.raw<ReturnType<TrazaFase['instantanea']>>();
   let acciones = $state.raw<SpanTraza[]>([]);
@@ -47,7 +55,9 @@
   const resultadoRegistrado = $derived(resultado ?? (evidencia?.status === 'VERIFIED' ? 'Terminada'
     : evidencia?.status === 'FAILED' || evidencia?.status === 'BLOCKED' ? 'Con error' : undefined));
   const accion = $derived(acciones.find(paso => paso.id === accionSeleccionada)
-    ?? acciones.find(paso => paso.id === registrosSolicitados?.[0]) ?? acciones[0]);
+    ?? acciones.find(paso => paso.id === registrosSolicitados?.[0]) ?? acciones.at(-1));
+  const accionesRecientes = $derived(acciones.slice(-60));
+  const opcionesAccion = $derived(accion && !accionesRecientes.includes(accion) ? [accion, ...accionesRecientes] : accionesRecientes);
   let sondeoDetenido = $state(false);
   let errorSondeo = $state('');
   let reintento = $state(0);
@@ -71,7 +81,11 @@
   $effect(() => {
     const idMision = mision.trim();
     const vista = modo;
-    pasos = [];
+    registro = new RegistroActividad();
+    revisionRegistro = 0;
+    verTodo = false;
+    todosLosArchivos = [];
+    finArchivos = undefined;
     archivosLimitados = false;
     traza = undefined;
     acciones = [];
@@ -113,13 +127,18 @@
           if (acumulador) acumulador = new AcumuladorTraza(vista === 'Evidencia');
           acciones = [];
           porRuta.clear();
-          pasos = [];
+          registro = new RegistroActividad();
+          revisionRegistro = 0;
+          todosLosArchivos = [];
+          finArchivos = undefined;
           archivosLimitados = false;
         }
         if (cancelado) return;
         fallosConsecutivos = 0;
         errorSondeo = '';
         if (Array.isArray(res?.pasos) && res.pasos.length > 0) {
+          registro.agregar(res.pasos);
+          revisionRegistro += res.pasos.length;
           modelo.agregar(res.pasos);
           acumulador?.agregar(res.pasos);
           if (acumulador) acciones = acumulador.instantanea();
@@ -131,15 +150,10 @@
             if (!ruta || !esCambio) continue;
             porRuta.delete(ruta);
             porRuta.set(ruta, convertirPasoActividad(paso));
-            if (porRuta.size > limiteArchivos) {
-              // shortcut: conserva los últimos archivos modificados en vivo, ampliar si se pagina el listado.
-              const anterior = porRuta.keys().next().value;
-              if (anterior !== undefined) porRuta.delete(anterior);
-              archivosLimitados = true;
-            }
+            archivosLimitados = porRuta.size > limiteArchivos;
             cambiaronArchivos = true;
           }
-          if (cambiaronArchivos) pasos = [...porRuta.values()];
+          if (cambiaronArchivos) todosLosArchivos = [...porRuta.values()];
           desde = typeof res.total === 'number' ? res.total : desde + res.pasos.length;
         }
         const reloj = Date.now();
@@ -216,11 +230,20 @@
   <LineaTiempoTraza {spans} {activa} {origenReloj}
     resultado={resultadoRegistrado} {motivo} {ocultarResumen} visible={ventanaVisible} alVerRegistro={abrirRegistro}
     tokens={traza?.tokens} tokensParciales={traza?.tokensParciales ?? false} />
+  <p>Se muestran las etapas recientes y hasta 24 marcas por grupo. El registro completo conserva todos los eventos.</p>
 {:else if modo === 'Actividad'}
   <EstadoVacio titulo={sondeoDetenido ? 'No se pudo leer la actividad' : !traza ? 'Leyendo actividad…' : 'Todavía no hay etapas registradas'} icono="onda" />
 {:else if modo === 'Cambios'}
   {#if archivosCambiados.length}
-    {#if archivosLimitados}<p>Se muestran hasta {limiteArchivos} archivos recientes.</p>{/if}
+    {#if archivosLimitados}
+      <div class="lectura">
+        <span>Se muestran hasta {limiteArchivos} archivos por página.</span>
+        <button class="control-vista" disabled={(finArchivos ?? todosLosArchivos.length) <= limiteArchivos}
+          onclick={() => finArchivos = (finArchivos ?? todosLosArchivos.length) - limiteArchivos}>Ver anteriores</button>
+        <button class="control-vista" disabled={finArchivos === undefined}
+          onclick={() => finArchivos = (finArchivos ?? 0) + limiteArchivos >= todosLosArchivos.length ? undefined : (finArchivos ?? 0) + limiteArchivos}>Ver siguientes</button>
+      </div>
+    {/if}
     <div class="archivos">
       <ArchivosCambiados archivos={archivosCambiados} bind:seleccionado={archivoSeleccionado} titulo="Archivos registrados" />
       {#if lineasDiffArchivo.length}
@@ -235,7 +258,7 @@
   {#if accion}
     <label class="lectura">Acción registrada
       <select value={accion.id} onchange={(evento) => accionSeleccionada = evento.currentTarget.value}>
-        {#each acciones as paso (paso.id)}<option value={paso.id}>{paso.resumen ?? paso.label}</option>{/each}
+        {#each opcionesAccion as paso (paso.id)}<option value={paso.id}>{paso.resumen ?? paso.label}</option>{/each}
       </select>
     </label>
     {@const registro = [...new Set([accion.comando, accion.salida, accion.crudo ?? accion.detail].filter(Boolean))].join('\n')}
@@ -257,6 +280,11 @@
       {/if}
     {/each}
   {/if}
+{/if}
+
+{#if revisionRegistro}
+  <button class="control-vista" aria-expanded={verTodo} onclick={() => verTodo = !verTodo}>{verTodo ? 'Ocultar registro completo' : 'Ver todo'} · {revisionRegistro} eventos</button>
+  {#if verTodo}<RegistroActividadVista modelo={registro} revision={revisionRegistro} />{/if}
 {/if}
 
 <style>

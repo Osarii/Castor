@@ -10,7 +10,6 @@
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { corridaParaDiagnostico, presentarFase, trabajoFase } from './presentacionFaseModelo';
   import { sondear } from '$lib/util/sondeo';
-  import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { esBinario } from '../proyecto/diffModelo';
   import Icono from '$lib/ui/Icono.svelte';
   import { interfaz } from '$lib/shell/escritorio.svelte';
@@ -305,7 +304,7 @@
           <span class="extracto" title={decision.titulo}>{decision.titulo}</span>
           <span class="estados">
             <PastillaAreaFase area={tarea.plan_fase?.area} />
-            {#if pasoVivo}<Orbe estado={pasoVivo.agente ? 'segundoPlano' : 'herramienta'} tamano={14} decorativo />{/if}
+            {#if pasoVivo}<Icono nombre={pasoVivo.agente ? 'agente' : 'herramienta'} tamano={14} />{/if}
             <span class="pildora-vista estado-fase" class:interrumpida={estadoTrabajo?.interrumpida}
               use:cambio={{ valor: estadoTrabajo?.estado ?? decision.estado }}>{estadoTrabajo?.estado ?? decision.estado}</span>
             {#if puedeIntegrarFase(tarea)}<span class="pildora-vista por-integrar">Por integrar</span>{/if}

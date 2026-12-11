@@ -1,5 +1,7 @@
 # Catálogo de movimiento de Quimera
 
+En Fases, la actividad en vivo usa un reloj de un segundo y filas sin animación de entrada. Las filas plegadas se desmontan y cada grupo dibuja hasta 24 marcas recientes. El registro completo se consulta por demanda en páginas de 60 grupos, sin animaciones. La reproducción manual conserva el motor de movimiento; el indicador de agente en la cabecera usa un ícono fijo para evitar un canvas permanente durante corridas largas.
+
 Una **interacción** responde a una acción frecuente, como pulsar un botón, abrir un menú o cambiar de pestaña. Mueve una sola pieza y dura de 220 a 320 ms. Un **momento** marca un cambio de contexto, como abrir un diálogo o desplegar las fases de un proyecto. Parte de un origen visible y solapa la superficie, la cabecera, el contenido y las acciones.
 
 ## Tokens y curvas

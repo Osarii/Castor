@@ -3,7 +3,8 @@
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { copiar, menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
-  import { aparecer, cambio as cambioEstado, desplegarAcordeon } from '$lib/ui/movimiento';
+  import { aparecer, cambio as cambioEstado } from '$lib/ui/movimiento';
+  import { estabilizarHitos, limitarHitos, marcasVisibles } from './actividadVisibleModelo';
   import { funciones, puedeAnimar } from '$lib/ui/movimiento/curvas';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
   import { llevar } from '$lib/ui/movimiento/motor';
@@ -49,7 +50,11 @@
   let desdeFin = 0;
   let origenAnterior: number | undefined;
   const vistas = new Set<string>();
-  const hitos = $derived(agruparTrazaHumana(spans, activa));
+  let previos: HitoTraza[] = [];
+  const hitos = $derived.by(() => {
+    previos = estabilizarHitos(previos, limitarHitos(agruparTrazaHumana(spans, activa)));
+    return previos;
+  });
   const etapas = $derived(hitos.filter(hito => !hito.parentId));
   const etapaActiva = $derived(etapas.filter(etapa => etapa.status === 'running').at(-1));
   const etapaFallida = $derived(etapas.filter(etapa => etapa.status === 'error').at(-1));
@@ -97,7 +102,7 @@
       if (!visible() || !enPrimerPlano()) { ultimoCuadro = undefined; return false; }
       const quieto = !puedeAnimar(raiz);
       dibujar(performance.now(), quieto);
-      return !quieto && (reproduciendo || activa && origenReloj !== undefined || suavizado < 1);
+      return !quieto && (reproduciendo || !activa && suavizado < 1);
     });
     function volver() { ultimoCuadro = undefined; if (enPrimerPlano()) lazo?.pedir(); }
     const focoVentana = new MutationObserver(volver);
@@ -105,7 +110,10 @@
     window.addEventListener('focus', volver);
     window.addEventListener('blur', volver);
     document.addEventListener('visibilitychange', volver);
+    // En vivo basta un reloj por segundo; no recalcular todas las marcas a 60 Hz.
+    const relojVivo = setInterval(() => { if (activa && visible() && enPrimerPlano()) lazo?.pedir(); }, 1000);
     return () => {
+      clearInterval(relojVivo);
       lazo?.destruir();
       focoVentana.disconnect();
       window.removeEventListener('focus', volver);
@@ -115,8 +123,8 @@
   });
 
   $effect(() => {
-    const nuevos = hitos.flatMap(hito => hito.marcas.length ? hito.marcas : [hito]);
-    const hayMovimiento = visible() && !movimientoReducido();
+    const nuevos = hitos.flatMap(marcasVisibles);
+    const hayMovimiento = !activa && visible() && !movimientoReducido();
     const origen = origenReloj;
     untrack(() => {
       const previa = muestra.size > 0;
@@ -134,7 +142,7 @@
       desdeInicio = previa ? inicioVisual + ajuste : inicio;
       desdeFin = previa ? finVisual + ajuste : Math.max(fin, activa && origen !== undefined ? Date.now() - origen : fin);
       cambio = performance.now();
-      dibujar(cambio, !previa || !hayMovimiento || !puedeAnimar(raiz) || !enPrimerPlano());
+      dibujar(cambio, activa || !previa || !hayMovimiento || !puedeAnimar(raiz) || !enPrimerPlano());
       if (hayMovimiento) lazo?.pedir();
     });
   });
@@ -223,6 +231,7 @@
   }
 
   function entradaFila(nodo: HTMLElement, id: string) {
+    if (activa) return;
     if (vistas.has(id)) return;
     vistas.add(id);
     return aparecer(nodo, { vars: { y: -3, opacidad: .4 }, dur: .12 });
@@ -248,10 +257,16 @@
       if (!fila) { resaltado.hidden = true; resaltadoY = undefined; return; }
       const y = fila.getBoundingClientRect().top - arbol.getBoundingClientRect().top;
       if (resaltadoY === y) return;
-      const dur = suave && !resaltado.hidden && puedeAnimar(resaltado) ? .14 : 0;
+      const dur = !activa && suave && !resaltado.hidden && puedeAnimar(resaltado) ? .14 : 0;
       resaltado.hidden = false;
       resaltadoY = y;
-      llevar(resaltado, { transform: 'translateY(' + y + 'px)' }, dur, 'seleccion');
+      if (activa) {
+        resaltado.style.transform = 'none';
+        resaltado.style.top = y + 'px';
+      } else {
+        resaltado.style.top = '0px';
+        llevar(resaltado, { transform: 'translateY(' + y + 'px)' }, dur, 'seleccion');
+      }
     }
     if (!arbol) return;
     const observador = new ResizeObserver(() => colocar(false));
@@ -307,7 +322,7 @@
       <span class="etiqueta" title={nombre}>{nombre}</span>
     </span>
     <span class="pista" aria-hidden="true">
-      {#each hito.marcas.length ? hito.marcas : [hito] as tramo (tramo.id)}
+      {#each marcasVisibles(hito) as tramo (tramo.id)}
         {@const forma = geometria(tramo)}
         <span class="tramo" class:punto={forma.punto} data-estado={tramo.status}
           style:left={'clamp(0px, ' + forma.inicio + '%, 100% - 4px)'} style:width={forma.punto ? '5px' : forma.ancho + '%'}>
@@ -354,10 +369,9 @@
           {@const pasos = hijos(etapa)}
           <div role="presentation">
             {@render fila(etapa, pasos.length)}
-            {#if pasos.length}
-              <div id={uid + '-hijos-' + etapa.id} class="hijos recorte-acordeon" role="group" inert={!estaAbierta(etapa.id)}
-                use:desplegarAcordeon={{ abierto: estaAbierta(etapa.id), animar: () => visible() }}>
-                <div class="caja-acordeon"><div>{#each pasos as paso (paso.id)}{@render fila(paso)}{/each}</div></div>
+            {#if pasos.length && estaAbierta(etapa.id)}
+              <div id={uid + '-hijos-' + etapa.id} class="hijos" role="group">
+                {#each pasos as paso (paso.id)}{@render fila(paso)}{/each}
               </div>
             {/if}
           </div>
@@ -444,7 +458,7 @@
   .medida { justify-content:flex-end; color:var(--txt2); font-size:11px; white-space:nowrap; }
   .medida span { color:var(--txt2); }
   .pista { position:relative; overflow:hidden; }
-  .tramo { position:absolute; top:50%; height:8px; transform:translateY(-50%); border-radius:var(--r-capsula); background:color-mix(in srgb,var(--traza-color) 17%,transparent); }
+  .tramo { position:absolute; top:calc(50% - 4px); height:8px; border-radius:var(--r-capsula); background:color-mix(in srgb,var(--traza-color) 17%,transparent); }
   .tramo.punto { height:5px; }
   .avance { display:block; height:100%; border-radius:inherit; background:var(--traza-color); }
   [data-estado="running"] { --traza-color:var(--traza-en-curso); }

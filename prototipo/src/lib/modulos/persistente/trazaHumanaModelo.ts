@@ -174,10 +174,13 @@ function hijosDe(spans: SpanTraza[], padre: string, activa: boolean) {
     const diagReintento = previoFallido ? diagnostico(previoFallido, true) : undefined;
     const sinResultados = diagError?.severidad === 'sin_resultados';
     const estadoFinal = sinResultados ? 'ok' : estado;
-    const marcas = grupo.map(span => ({ ...span, status: span.status === 'running'
+    const marcas = grupo.map(span => {
+      const status = span.status === 'running'
       ? enCurso && span === ultima ? 'running' as const : 'ok' as const
-      : sinResultados && span.status === 'error' ? 'ok' as const : span.status,
-      end: tieneRelojPropio(span) || span.duracionReal ? span.end : span.start }));
+      : sinResultados && span.status === 'error' ? 'ok' as const : span.status;
+      const end = tieneRelojPropio(span) || span.duracionReal ? span.end : span.start;
+      return span.status === status && span.end === end ? span : { ...span, status, end };
+    });
     const fallo = diagError?.causa ?? diagReintento?.causa;
     const severidadFallo = diagError?.severidad ?? diagReintento?.severidad;
     const registros = [...grupo].reverse().filter(tieneRegistro).map(span => span.id);
