@@ -79,7 +79,17 @@ fn preparar(repo: &Path) -> Result<Option<preparacion::Plan>, String> {
         return Err("El plan requiere revisión porque puede ejecutar código al instalar. Revisa el plan en Apps y permite la instalación.".into());
     }
     // La autorización cubre el catálogo sin scripts, nunca comandos escritos por el agente.
-    let ignore = fiber_rs::scope_audit::ruta_sin_enlaces(repo, ".gitignore")?;
+    // info/exclude pertenece al directorio común de Git también en los worktrees.
+    // La instalación no debe cambiar archivos versionados del agente.
+    let _cambio = super::CAMBIO.lock().unwrap_or_else(|e| e.into_inner());
+    let common = git_seguro_crudo(
+        repo,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let ignore = fiber_rs::scope_audit::ruta_sin_enlaces(
+        Path::new(common.trim()),
+        "info/exclude",
+    )?;
     let anterior = match fs::read_to_string(&ignore) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -87,6 +97,8 @@ fn preparar(repo: &Path) -> Result<Option<preparacion::Plan>, String> {
     };
     let actualizado = plan.gitignore(&anterior);
     if actualizado != anterior {
+        fs::create_dir_all(ignore.parent().ok_or("Git no tiene directorio info")?)
+            .map_err(|e| e.to_string())?;
         fs::write(ignore, actualizado).map_err(|e| e.to_string())?;
     }
     serde_json::from_slice(&plan.castor_json()?)

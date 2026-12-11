@@ -3,13 +3,14 @@ use fiber_rs::{
     agents::ConfigAgentes,
     fases_git::FaseWorktree,
     isolation::{Aislamiento, SalidaAislada, SolicitudAislada},
-    safe_git::inicializar_repo_desechable,
+    safe_git::{git_seguro, inicializar_repo_desechable},
 };
 use std::sync::Mutex;
 
 struct Simulado {
     autorizado: bool,
     lock_ilegible: bool,
+    cambia_gitignore: bool,
     fallo: usize,
     eventos: Mutex<Vec<String>>,
 }
@@ -62,6 +63,9 @@ impl Aislamiento for Simulado {
                     r#"{"name":"mini","dependencies":{"react":"19.0.0"}}"#,
                 )
                 .unwrap();
+                if self.cambia_gitignore {
+                    fs::write(sol.cwd.join(".gitignore"), "secreto.txt\n").unwrap();
+                }
                 if self.lock_ilegible {
                     fs::write(sol.cwd.join("bun.lock"), "esto no es un lockfile").unwrap();
                 }
@@ -84,10 +88,24 @@ impl Aislamiento for Simulado {
 }
 
 fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorrida, Vec<String>) {
+    correr_con_gitignore(autorizado, lock_ilegible, fallo, false)
+}
+
+fn correr_con_gitignore(
+    autorizado: bool,
+    lock_ilegible: bool,
+    fallo: usize,
+    cambia_gitignore: bool,
+) -> (EvidenciaCorrida, Vec<String>) {
     let tmp = std::env::temp_dir().join(format!("instalar-app-{}", uuid::Uuid::new_v4()));
     let repo = tmp.join("repo");
     let data = tmp.join("datos/fiber");
-    let base = inicializar_repo_desechable(&repo).unwrap();
+    inicializar_repo_desechable(&repo).unwrap();
+    let ignore_base = "# Reglas del proyecto\n*.log\n";
+    fs::write(repo.join(".gitignore"), ignore_base).unwrap();
+    git_seguro(&repo, &["add", ".gitignore"]).unwrap();
+    git_seguro(&repo, &["commit", "-m", "Base de prueba con reglas de ignorar"]).unwrap();
+    let base = fiber_rs::safe_git::head_sha(&repo).unwrap();
     fs::create_dir_all(&data).unwrap();
     let tmp = tmp.canonicalize().unwrap();
     let repo = repo.canonicalize().unwrap();
@@ -95,6 +113,8 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
     let run = uuid::Uuid::new_v4().to_string();
     let fase = FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
     let ruta_fase = fase.ruta().canonicalize().unwrap();
+    let exclude = repo.join(".git/info/exclude");
+    let exclude_antes = fs::read(&exclude).unwrap();
     let permiso = crate::dependencias::ruta_permiso(&repo, &data).unwrap();
     crate::dependencias::guardar_permiso(
         &permiso,
@@ -106,8 +126,8 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
     .unwrap();
     let m: ManifiestoMision = serde_json::from_value(serde_json::json!({
         "schema":"orchestor.mission/v1", "project":{"id":"mini","repo":ruta_fase,"base_commit":base,"test_command":"bun test"},
-        "objective":"Construir app", "assignments":[{"id":"uno","agent":"codex","write_scope":["**"]}],
-        "authorized_files":["**"], "budget":{"max_provider_invocations":12,"max_repairs":4}
+        "objective":"Construir app", "assignments":[{"id":"uno","agent":"codex","write_scope":["package.json","bun.lock"]}],
+        "authorized_files":["package.json","bun.lock"], "budget":{"max_provider_invocations":12,"max_repairs":4}
     })).unwrap();
     let config = ConfigAgentes {
         claude_bin: "fake-claude".into(),
@@ -123,6 +143,7 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
     let simulado = Arc::new(Simulado {
         autorizado,
         lock_ilegible,
+        cambia_gitignore,
         fallo,
         eventos: Mutex::default(),
     });
@@ -131,7 +152,7 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
     let aislamiento: Arc<dyn Aislamiento> = if usar {
         Arc::new(EntornoAutomatico {
             nativo: simulado.clone(),
-            alcance: vec!["**".into()],
+            alcance: m.authorized_files.clone(),
         })
     } else {
         simulado.clone()
@@ -155,7 +176,12 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
         )
         .unwrap();
     let eventos = simulado.eventos.lock().unwrap().clone();
-    if autorizado && fallo == 0 {
+    if autorizado && fallo == 0 && !cambia_gitignore {
+        let exclusiones = fs::read_to_string(&exclude).unwrap();
+        assert!(exclusiones.starts_with(std::str::from_utf8(&exclude_antes).unwrap()));
+        assert!(exclusiones.lines().any(|linea| linea == "node_modules/"));
+        assert!(exclusiones.lines().any(|linea| linea == ".quimera-deps/"));
+        assert!(!evidencia.file_diffs.iter().any(|d| d.path.starts_with("node_modules/")));
         assert!(fase.ruta().join("node_modules/react").is_dir());
         assert_eq!(
             fs::read_to_string(fase.ruta().join("bun.lock")).unwrap(),
@@ -163,9 +189,31 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
         );
         assert!(evidencia.file_diffs.iter().any(|d| d.path == "bun.lock"));
     }
+    if !cambia_gitignore {
+        assert_eq!(fs::read_to_string(ruta_fase.join(".gitignore")).unwrap(), ignore_base);
+    }
+    if !autorizado {
+        assert_eq!(fs::read(&exclude).unwrap(), exclude_antes);
+    }
     fase.eliminar_todo(&data);
     fs::remove_dir_all(tmp).unwrap();
     (evidencia, eventos)
+}
+
+#[test]
+fn instalacion_autorizada_con_alcance_acotado_llega_a_la_auditoria_sin_cambiar_gitignore() {
+    let (evidencia, eventos) = correr(true, false, 0);
+    assert_eq!(eventos.last().map(String::as_str), Some("auditar"));
+    assert!(!evidencia.file_diffs.iter().any(|d| d.path == ".gitignore"));
+    assert!(!evidencia.error.as_deref().unwrap_or_default().contains("fuera del alcance"));
+}
+
+#[test]
+fn gitignore_cambiado_por_el_agente_sin_autorizacion_sigue_rechazado() {
+    let (evidencia, eventos) = correr_con_gitignore(true, false, 0, true);
+    assert!(!eventos.iter().any(|e| e == "auditar"));
+    let error = evidencia.error.unwrap();
+    assert!(error.contains(".gitignore"), "{error}");
 }
 
 #[test]
