@@ -45,6 +45,7 @@ mod llavero;
 mod prueba_ui;
 mod preparacion;
 mod dependencias;
+mod instalador;
 mod terminal;
 mod inspector;
 mod integraciones;

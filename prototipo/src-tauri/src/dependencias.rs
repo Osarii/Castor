@@ -84,7 +84,7 @@ pub(crate) fn repositorio(repo: &str) -> Result<PathBuf, String> {
     Ok(repo)
 }
 
-fn ruta_permiso(repo: &Path, data: &Path) -> Result<PathBuf, String> {
+pub(crate) fn ruta_permiso(repo: &Path, data: &Path) -> Result<PathBuf, String> {
     let repo = repo.canonicalize().map_err(|e| e.to_string())?;
     let data = match data.canonicalize() {
         Ok(ruta) => ruta,
@@ -139,6 +139,13 @@ fn es_copia_fase(repo: &Path, data: &Path, run_id: &str) -> Result<bool, String>
             .canonicalize()
             .map_err(|e| e.to_string())?
         && Path::new(&raiz).canonicalize().map_err(|e| e.to_string())? == repo)
+}
+
+pub(crate) fn permiso_automatico(repo: &Path, data: &Path) -> Result<bool, String> {
+    let Ok(ruta) = ruta_permiso(repo, data) else {
+        return Ok(false);
+    };
+    Ok(leer_permiso(&ruta)?.automatico)
 }
 
 fn leer_permiso(ruta: &Path) -> Result<Permiso, String> {

@@ -44,7 +44,12 @@ pub(crate) fn despues_de_integrar(
     let mut actual = objetivo.clone();
     for repo in repos {
         let ruta = Path::new(repo);
-        match super::al_integrar(ruta, data) {
+        let resultado = if crate::instalador::activo() {
+            crate::instalador::instalar_entre_fases(ruta, data).map(|_| ())
+        } else {
+            super::al_integrar(ruta, data)
+        };
+        match resultado {
             Ok(_) => actual = actualizar_base(store, data, &actual, ruta)?,
             Err(error) if pausar => {
                 actual = store.cambiar(&actual.id, "dependencias_en_espera", &mut |o| {
@@ -122,7 +127,12 @@ pub(crate) fn actualizar_base(
     if !candidatos(objetivo) {
         return Ok(objetivo.clone());
     }
-    let Some(base) = padre_preparacion(repo, &actual, data)? else {
+    let base = if crate::instalador::activo() {
+        crate::instalador::padre_instalacion(repo, &actual)?
+    } else {
+        padre_preparacion(repo, &actual, data)?
+    };
+    let Some(base) = base else {
         return Ok(objetivo.clone());
     };
 

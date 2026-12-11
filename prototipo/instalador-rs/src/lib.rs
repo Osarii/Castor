@@ -1,0 +1,354 @@
+//! Motor independiente de instalación de dependencias para Quimera.
+//!
+//! Corre fuera de las fases de Fiber, usa el catálogo de `dependencias-rs`,
+//! escribe exclusiones solo en `.git/info/exclude` (nunca en `.gitignore`)
+//! y confirma únicamente lockfiles del catálogo en su propio commit.
+
+mod git;
+
+use serde::Serialize;
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Arc,
+    time::Instant,
+};
+
+pub const MENSAJE_COMMIT: &str = "Quimera: dependencias instaladas";
+
+const NOMBRES_LOCKFILE: &[&str] = &[
+    "bun.lock",
+    "bun.lockb",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Cargo.lock",
+    "go.sum",
+    "pubspec.lock",
+    "uv.lock",
+    "poetry.lock",
+    "composer.lock",
+    "Gemfile.lock",
+    "packages.lock.json",
+    "gradle.lockfile",
+];
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PasoInstalacion {
+    pub ecosistema: String,
+    pub carpeta: String,
+    pub comando: String,
+    pub ejecuta_codigo_al_instalar: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PlanInstalacion {
+    pub pasos: Vec<PasoInstalacion>,
+    pub ignorar: Vec<String>,
+    pub lockfiles_permitidos: Vec<String>,
+    pub faltantes: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComandoInstalacion {
+    pub ecosistema: String,
+    pub repo: PathBuf,
+    pub carpeta: String,
+    pub comando: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SalidaComando {
+    pub exito: bool,
+    pub codigo: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+pub trait EjecutorComando: Send + Sync {
+    fn ejecutar(&self, comando: &ComandoInstalacion) -> Result<SalidaComando, String>;
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EjecutorReal;
+
+impl EjecutorComando for EjecutorReal {
+    fn ejecutar(&self, comando: &ComandoInstalacion) -> Result<SalidaComando, String> {
+        #[cfg(unix)]
+        let mut cmd = {
+            let mut c = Command::new("/bin/sh");
+            c.arg("-c").arg(&comando.comando);
+            c
+        };
+        #[cfg(windows)]
+        let mut cmd = {
+            let mut c = Command::new("cmd");
+            c.arg("/C").arg(&comando.comando);
+            c
+        };
+        let salida = cmd
+            .current_dir(&comando.repo)
+            .output()
+            .map_err(|e| format!("No se pudo iniciar el comando de instalación: {e}"))?;
+        Ok(SalidaComando {
+            exito: salida.status.success(),
+            codigo: salida.status.code(),
+            stdout: String::from_utf8_lossy(&salida.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&salida.stderr).into_owned(),
+        })
+    }
+}
+
+pub struct OpcionesInstalacion {
+    pub permitir_codigo_al_instalar: bool,
+    pub verificar_faltantes: bool,
+    ejecutor: Option<Arc<dyn EjecutorComando>>,
+}
+
+impl Default for OpcionesInstalacion {
+    fn default() -> Self {
+        Self {
+            permitir_codigo_al_instalar: false,
+            verificar_faltantes: true,
+            ejecutor: None,
+        }
+    }
+}
+
+impl OpcionesInstalacion {
+    pub fn con_ejecutor(ejecutor: impl EjecutorComando + 'static) -> Self {
+        Self {
+            permitir_codigo_al_instalar: false,
+            verificar_faltantes: false,
+            ejecutor: Some(Arc::new(ejecutor)),
+        }
+    }
+
+    pub fn permitir_codigo(mut self, permitir: bool) -> Self {
+        self.permitir_codigo_al_instalar = permitir;
+        self
+    }
+
+    pub fn verificar_faltantes(mut self, verificar: bool) -> Self {
+        self.verificar_faltantes = verificar;
+        self
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ResultadoInstalacion {
+    pub lockfiles: Vec<String>,
+    pub commit: Option<String>,
+    pub duracion_ms: u64,
+}
+
+fn es_lockfile(ruta: &str) -> bool {
+    Path::new(ruta)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|nombre| NOMBRES_LOCKFILE.contains(&nombre))
+}
+
+/// Detecta gestores de dependencias en el repositorio usando el catálogo de `dependencias-rs`.
+/// Nunca lee comandos escritos por el agente.
+pub fn planificar(repo: &Path) -> Result<Option<PlanInstalacion>, String> {
+    let raiz = git::raiz_repo(repo)?;
+    let rutas = git::archivos_visibles(&raiz)?;
+    let plan = dependencias_rs::planificar_app(
+        rutas.iter().map(String::as_str),
+        |dir| {
+            let pubspec = if dir.is_empty() {
+                raiz.join("pubspec.yaml")
+            } else {
+                raiz.join(dir).join("pubspec.yaml")
+            };
+            fs::read_to_string(pubspec).is_ok_and(|yaml| {
+                yaml.lines()
+                    .any(|l| l.trim() == "sdk: flutter" || l.trim() == "flutter:")
+            })
+        },
+        std::env::var_os("PATH").as_deref(),
+    )?;
+
+    if plan.pasos.is_empty() {
+        return Ok(None);
+    }
+
+    let mut ignorar: Vec<String> = Vec::new();
+    for patron in ["node_modules/", ".quimera-deps/"]
+        .into_iter()
+        .chain(plan.ignorar.iter().copied())
+    {
+        if !ignorar.iter().any(|p| p == patron) {
+            ignorar.push(patron.to_owned());
+        }
+    }
+
+    let lockfiles_permitidos: Vec<String> = plan
+        .archivos_instalacion()
+        .into_iter()
+        .filter(|ruta| es_lockfile(ruta))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let pasos = plan
+        .pasos
+        .into_iter()
+        .map(|p| PasoInstalacion {
+            ecosistema: p.ecosistema.to_owned(),
+            carpeta: p.carpeta,
+            comando: p.instalar,
+            ejecuta_codigo_al_instalar: p.ejecuta_codigo_al_instalar,
+        })
+        .collect();
+
+    Ok(Some(PlanInstalacion {
+        pasos,
+        ignorar,
+        lockfiles_permitidos,
+        faltantes: plan.faltantes,
+    }))
+}
+
+/// Ejecuta la instalación en el repositorio dado, actualiza `.git/info/exclude`
+/// (nunca `.gitignore`), verifica que solo cambien lockfiles del catálogo y, si
+/// hubo cambios, crea un único commit «Quimera: dependencias instaladas».
+pub fn instalar(
+    repo: &Path,
+    plan: &PlanInstalacion,
+    opciones: &OpcionesInstalacion,
+) -> Result<ResultadoInstalacion, String> {
+    let inicio = Instant::now();
+    let raiz = git::raiz_repo(repo)?;
+    let _head_inicial = git::head_sha(&raiz)
+        .map_err(|_| "El repositorio debe tener al menos un commit antes de instalar.".to_owned())?;
+
+    if plan.pasos.is_empty() {
+        return Ok(ResultadoInstalacion {
+            lockfiles: Vec::new(),
+            commit: None,
+            duracion_ms: inicio.elapsed().as_millis() as u64,
+        });
+    }
+
+    if opciones.verificar_faltantes && !plan.faltantes.is_empty() {
+        return Err(plan.faltantes.join(" "));
+    }
+
+    if !opciones.permitir_codigo_al_instalar
+        && plan.pasos.iter().any(|p| p.ejecuta_codigo_al_instalar)
+    {
+        return Err(
+            "El plan puede ejecutar código al instalar y requiere aprobación explícita.".into(),
+        );
+    }
+
+    let sucios_antes = git::estado_cambios(&raiz)?;
+    if !sucios_antes.is_empty() {
+        return Err(
+            "El repositorio tiene cambios sin confirmar antes de instalar dependencias.".into(),
+        );
+    }
+
+    let mut patrones_exclude: Vec<String> = Vec::new();
+    for patron in ["node_modules/", ".quimera-deps/"]
+        .into_iter()
+        .chain(plan.ignorar.iter().map(String::as_str))
+    {
+        if !patrones_exclude.iter().any(|p| p == patron) {
+            patrones_exclude.push(patron.to_owned());
+        }
+    }
+    git::actualizar_info_exclude(&raiz, &patrones_exclude)?;
+
+    let real = EjecutorReal;
+    let ejecutor: &dyn EjecutorComando = match &opciones.ejecutor {
+        Some(custom) => custom.as_ref(),
+        None => &real,
+    };
+
+    for paso in &plan.pasos {
+        let comando = ComandoInstalacion {
+            ecosistema: paso.ecosistema.clone(),
+            repo: raiz.clone(),
+            carpeta: paso.carpeta.clone(),
+            comando: paso.comando.clone(),
+        };
+        let resultado = ejecutor.ejecutar(&comando);
+        match resultado {
+            Ok(salida) if salida.exito => {}
+            Ok(salida) => {
+                let cambios = git::estado_cambios(&raiz).unwrap_or_default();
+                let _ = git::revertir_cambios(&raiz, &cambios);
+                let detalle = if !salida.stderr.trim().is_empty() {
+                    salida.stderr.trim().to_owned()
+                } else if !salida.stdout.trim().is_empty() {
+                    salida.stdout.trim().to_owned()
+                } else {
+                    format!("código {:?}", salida.codigo)
+                };
+                return Err(format!(
+                    "Falló la instalación de {}: {detalle}",
+                    paso.ecosistema
+                ));
+            }
+            Err(error) => {
+                let cambios = git::estado_cambios(&raiz).unwrap_or_default();
+                let _ = git::revertir_cambios(&raiz, &cambios);
+                return Err(format!(
+                    "Error al ejecutar la instalación de {}: {error}",
+                    paso.ecosistema
+                ));
+            }
+        }
+    }
+
+    let cambios = git::estado_cambios(&raiz)?;
+    if cambios.is_empty() {
+        return Ok(ResultadoInstalacion {
+            lockfiles: Vec::new(),
+            commit: None,
+            duracion_ms: inicio.elapsed().as_millis() as u64,
+        });
+    }
+
+    let permitidos: BTreeSet<&str> = plan
+        .lockfiles_permitidos
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let mut ajenos: Vec<String> = Vec::new();
+    let mut lockfiles: Vec<String> = Vec::new();
+
+    for cambio in &cambios {
+        let permitido = permitidos.contains(cambio.ruta.as_str())
+            && git::ruta_sin_enlaces(&raiz, &cambio.ruta).is_ok_and(|p| p.is_file());
+        if permitido {
+            lockfiles.push(cambio.ruta.clone());
+        } else {
+            ajenos.push(cambio.ruta.clone());
+        }
+    }
+
+    if !ajenos.is_empty() {
+        git::revertir_cambios(&raiz, &cambios)?;
+        return Err(format!(
+            "La instalación modificó archivos fuera del catálogo de lockfiles y fue revertida: {}",
+            ajenos.join(", ")
+        ));
+    }
+
+    lockfiles.sort();
+    lockfiles.dedup();
+    let commit = git::confirmar_lockfiles(&raiz, &lockfiles, MENSAJE_COMMIT)?;
+
+    Ok(ResultadoInstalacion {
+        lockfiles,
+        commit: Some(commit),
+        duracion_ms: inicio.elapsed().as_millis() as u64,
+    })
+}
