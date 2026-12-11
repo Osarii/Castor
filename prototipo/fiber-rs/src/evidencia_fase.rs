@@ -119,10 +119,17 @@ pub(crate) fn recoger_preparada(
         }
         con_servidor(&raiz, script, aislamiento, cancelado, 45_000, |url| tomar(Some(url)))
     };
-    match obtener() {
+    let avisos = crate::arranque_proyecto::comprobar_requisitos(repo);
+    let mut datos = match obtener() {
         Ok(datos) => datos,
         Err(error) => json!({"aviso": crate::secretos::redactar(&error)}),
+    };
+    match avisos {
+        Ok(avisos) if !avisos.is_empty() => datos["avisos_arranque"] = json!(avisos),
+        Err(error) => datos["error_contrato_arranque"] = json!(crate::secretos::redactar(&error)),
+        _ => {}
     }
+    datos
 }
 
 pub(crate) fn leer_paquete(repo: &Path) -> Option<Value> {

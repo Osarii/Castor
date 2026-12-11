@@ -9,6 +9,8 @@ use serde_json::json;
 use std::{fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}}};
 #[path = "e2e_motor_objetivo.rs"]
 mod objetivo;
+#[path = "e2e_motor_regresiones.rs"]
+mod regresiones;
 
 struct Gestor(Arc<AtomicUsize>);
 impl EjecutorComando for Gestor {
@@ -35,6 +37,8 @@ impl Aislamiento for Agentes {
         let prompt = sol.args.last().cloned().unwrap_or_default();
         let archivo = format!("src/fase{}.ts", self.numero);
         let prueba = format!("tests/fase{}.test.ts", self.numero);
+        let mut archivos = vec![archivo.clone(), prueba.clone()];
+        if self.numero >= 6 { archivos.push("quimera.arranque.json".into()); }
         let texto = if prompt.starts_with("Genera el plan") {
             json!({"result":json!({"instrucciones_por_agente":{"codex-1":"Implementa la fase de Mini Tickets"}}).to_string()}).to_string()
         } else if sol.programa == "fake-codex" {
@@ -47,17 +51,34 @@ impl Aislamiento for Agentes {
             fs::write(sol.cwd.join(&archivo), format!("export const fase{} = {};\n", self.numero, self.numero)).unwrap();
             fs::create_dir_all(sol.cwd.join("tests")).unwrap();
             fs::write(sol.cwd.join(&prueba), format!("import {{ test, expect }} from 'bun:test';\nimport {{ mkdirSync, writeFileSync }} from 'node:fs';\nimport {{ fase{0} }} from '../src/fase{0}';\ntest('Mini Tickets fase {0}', () => {{ expect(fase{0}).toBe({0}); mkdirSync('coverage', {{ recursive: true }}); writeFileSync('coverage/resultado.json', '{{}}'); }});\n", self.numero)).unwrap();
+            if self.numero == 4 || self.numero == 5 {
+                fs::write(sol.cwd.join(&prueba), format!("import {{ test, expect }} from 'bun:test';\ntest('procesos sobrantes', () => {{ const p = Bun.spawn(['/bin/sleep', '60'], {{ stdout: 'ignore', stderr: 'ignore' }}); p.unref(); expect({}).toBe(4); }});\n", self.numero)).unwrap();
+            }
+            if self.numero >= 6 {
+                let campo = if self.numero == 6 { "comando" } else { "inventado" };
+                fs::write(sol.cwd.join("quimera.arranque.json"), json!({campo:"bun dev", "requisitos_sistema":[],"endpoints":[]}).to_string()).unwrap();
+            }
             // Los dos intentos se rechazan y restauran sin perder el código permitido.
             fs::write(sol.cwd.join("bun.lock"), "lock del agente").unwrap();
             fs::write(sol.cwd.join("package.json"), "{}").unwrap();
-            json!({"changed_files":[archivo, prueba]}).to_string()
+            json!({"changed_files":archivos}).to_string()
         } else if prompt.contains("Audita ciclo") {
             assert!(!prompt.contains("lock del agente"));
-            json!({"result":json!({"verdict":"PASS","comparacion_fase":"El código y la prueba de la fase coinciden con el plan; Bun verificó el resultado y el diff conserva las dependencias del arranque.","findings":[],"reviewed_files":[archivo, prueba]}).to_string()}).to_string()
+            if self.numero == 6 { assert!(prompt.contains(fiber_rs::arranque_proyecto::AVISO_COMANDO_RAIZ), "{prompt}"); }
+            if self.numero == 7 {
+                assert!(prompt.contains("campos desconocidos en la raíz: inventado"), "{prompt}");
+                assert!(prompt.contains(fiber_rs::arranque_proyecto::CONTRATO_ARRANQUE), "{prompt}");
+                return Ok(SalidaAislada { exit_code:0, stdout:json!({"result":json!({"verdict":"REPAIR","findings":[{"file":"quimera.arranque.json","severity":"medium","message":format!("campos desconocidos en la raíz: inventado. {}",fiber_rs::arranque_proyecto::CONTRATO_ARRANQUE)}],"reviewed_files":[archivo, prueba, "quimera.arranque.json"]}).to_string()}).to_string(), stderr:String::new() });
+            }
+            json!({"result":json!({"verdict":"PASS","comparacion_fase":"El código y la prueba de la fase coinciden con el plan; Bun verificó el resultado y el diff conserva las dependencias del arranque.","findings":[],"reviewed_files":archivos}).to_string()}).to_string()
         } else if Path::new(&sol.programa).file_name().and_then(|n| n.to_str()) == Some("bun") {
             assert!(!sol.permitir_red);
             assert!(!sol.args.iter().any(|a| a == "install"));
             assert!(sol.cwd.join("node_modules/react/index.js").is_file());
+            if self.numero == 4 || self.numero == 5 {
+                assert_eq!(sol.modo, fiber_rs::isolation::ModoAislamiento::Pruebas);
+                return fiber_rs::isolation::aislamiento_nativo().ejecutar(sol);
+            }
             let salida = std::process::Command::new(&sol.programa).args(&sol.args).current_dir(&sol.cwd)
                 .env_clear().env("HOME", sol.cwd.join(".fiber-tmp")).env("TMPDIR", sol.cwd.join(".fiber-tmp"))
                 .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -69,14 +90,19 @@ impl Aislamiento for Agentes {
 }
 
 fn manifiesto(repo: &Path, base: &str, numero: usize) -> ManifiestoMision {
-    serde_json::from_value(json!({"schema":"orchestor.mission/v1",
+    let mut m: ManifiestoMision = serde_json::from_value(json!({"schema":"orchestor.mission/v1",
         "project":{"id":"mini-tickets","repo":repo,"base_commit":base,"test_command":"bun test"},
         "objective":"Mini Tickets: Bun + Vite + React + TypeScript, tres fases verificables",
         "supervisor":"claude","auditor":"claude",
         "assignments":[{"id":"codex-1","agent":"codex","write_scope":[format!("src/fase{numero}.ts"),format!("tests/fase{numero}.test.ts")]}],
         "authorized_files":[format!("src/fase{numero}.ts"),format!("tests/fase{numero}.test.ts")],
         "budget":{"max_provider_invocations":6,"max_repairs":1,"timeout_per_invocation_ms":30000}
-    })).unwrap()
+    })).unwrap();
+    if numero >= 6 {
+        m.assignments[0].write_scope.push("quimera.arranque.json".into());
+        m.authorized_files.push("quimera.arranque.json".into());
+    }
+    m
 }
 
 fn ejecutar(repo: &Path, data: &Path, numero: usize, pedir: bool) -> Result<(FaseWorktree, fiber_rs::evidence::EvidenciaCorrida), String> {
@@ -117,7 +143,7 @@ impl Informe {
                 self.fallos.push(format!("FAIL · {nombre}: {causa}"));
             }
         }
-        let texto = format!("Encargo 70 · motor real sin red\n{}\n{}\n{} fallas\n", self.pasos.join("\n"), self.fallos.join("\n"), self.fallos.len());
+        let texto = format!("Encargo 76 · motor real sin red\n{}\n{}\n{} fallas\n", self.pasos.join("\n"), self.fallos.join("\n"), self.fallos.len());
         fs::write(&self.ruta, texto).unwrap();
     }
 }
@@ -173,6 +199,8 @@ fn e2e_motor() {
         assert!(git_seguro(&repo, &["status", "--porcelain"]).unwrap().is_empty());
     });
     informe.caso("objetivo persistente: despacho, pausa por zod, reintento único y compuerta de integración reales hasta VERIFIED", || objetivo::recorrer(&raiz, &texto));
+    informe.caso("pruebas con descendientes: salida 0 sigue con aviso, salida 1 falla", || regresiones::procesos(&repo, &data));
+    informe.caso("contrato de arranque: comando raíz no bloquea; inventado da reparación precisa", || regresiones::contrato(&repo, &data));
     let _ = fs::remove_dir_all(raiz);
     assert!(informe.fallos.is_empty(), "{}", informe.fallos.join("\n"));
 }

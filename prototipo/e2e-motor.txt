@@ -1,10 +1,4 @@
-Encargo 70 · motor real sin red
-PASS · dependencia git+ rechazada antes de fase 1
-PASS · planificación e instalación previa con commit propio
-PASS · fase 1: Fiber → snapshot → integración VERIFIED; coverage y escrituras de dependencias
-PASS · fase 2: Fiber → snapshot → integración VERIFIED; coverage y escrituras de dependencias
-PASS · fase 3: Fiber → snapshot → integración VERIFIED; coverage y escrituras de dependencias
-PASS · instalaciones solo fuera de fases y árbol final limpio
-PASS · objetivo persistente: despacho, pausa por zod, reintento único y compuerta de integración reales hasta VERIFIED
-
-0 fallas
+Iniciando Mini Tickets, procesos sobrantes de pruebas y contrato de quimera.arranque.json…
+Verificación pendiente: la ejecución compiló, pero quedó detenida antes de iniciar el arnés Rust y se interrumpió.
+No se obtuvo un resultado E2E; este informe no certifica 0 fallas.
+Repetir: zsh scripts/e2e-motor.sh

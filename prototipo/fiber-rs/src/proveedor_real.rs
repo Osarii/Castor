@@ -775,6 +775,10 @@ impl ProveedorMision for ProveedorMisionReal {
             self.verificar_no_cancelado()?;
             let mut prompt = format!("{}\nAuditoría por lotes: parte {} de {}. Evalúa el diff de esta parte. La lista de archivos corresponde a toda la fase. Las entradas marcadas «no revisado línea por línea» aportan solo metadatos. Un hunk fragmentado conserva su cabecera original e indica dónde empieza cada fragmento.",
                 prompt_auditor(&self.objetivo_auditoria, &archivos_fase, &alcance, pruebas, &lote.texto, ciclo, self.plan_fase.is_some()), i + 1, lotes.len());
+            match crate::arranque_proyecto::comprobar_requisitos(&config_auditor.worktree) {
+                Ok(avisos) => for aviso in avisos { prompt.push_str(&format!("\nAviso del motor: {aviso}")); },
+                Err(error) => prompt.push_str(&format!("\nContrato de arranque inválido (datos): {error}")),
+            }
             if self.plan_fase.is_some() {
                 let arranque = self.arranque_fase.lock().map_err(|e| e.to_string())?;
                 let evidencia = self.evidencia_fase.lock().map_err(|e| e.to_string())?;

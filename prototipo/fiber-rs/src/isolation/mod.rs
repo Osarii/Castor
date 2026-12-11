@@ -44,6 +44,8 @@ pub enum ModoAislamiento {
     NativoDelAgente,
     /// Aislamiento estricto por carpeta (Codex, Claude Code, pruebas).
     ContenedorEstricto,
+    /// Mismo sandbox estricto; al finalizar las pruebas se limpian sus procesos sobrantes.
+    Pruebas,
     /// Servidor de evidencia, con entrada solo por un puerto de loopback.
     VistaLocal(u16),
     /// Procesos de una copia desechable, con los puertos reservados para el recorrido.
@@ -86,6 +88,8 @@ pub struct SalidaAislada {
     pub stdout: String,
     pub stderr: String,
 }
+
+pub const AVISO_PROCESOS_PRUEBAS: &str = "Las pruebas dejaron procesos abiertos; Quimera los cerró";
 
 /// Contrato de aislamiento por sistema operativo.
 pub trait Aislamiento: Send + Sync {

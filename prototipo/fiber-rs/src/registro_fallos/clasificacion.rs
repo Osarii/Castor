@@ -9,6 +9,7 @@ pub enum Subcausa {
     Integracion, Manifiesto, Checkpoint, Sandbox, PresupuestoInvocaciones, ReparacionSinSalida,
     PerdidaEstado, NoCompila, PruebasFallan, CriterioIncumplido, SeRindio, SilencioAgente,
     FueraDeAlcance, Cuota, Red, Disco, PermisoSistema, SinRegla, MotivoVacio, CanceladaPorOperador,
+    ProcesosSobrantesPruebas, ContratoArranqueAmbiguo,
 }
 pub type Decision = (Culpa, Subcausa, &'static str);
 #[derive(Default)]
@@ -58,6 +59,12 @@ pub fn clasificar(e: &Entrada<'_>) -> Decision {
     }
     if !e.archivos_exigidos_bloqueados.is_empty() {
         return (Motor, CriterioImposiblePorAlcance, "M00");
+    }
+    if t.contains("pruebas") && (t.contains("termination_leak") || t.contains("termination_unconfirmed") || t.contains("las pruebas dejaron procesos abiertos")) {
+        return (Motor, ProcesosSobrantesPruebas, "M12");
+    }
+    if t.contains("quimera.arranque.json") && (t.contains("unknown field") || t.contains("campos desconocidos en la raíz") || t.contains("campo comando en la raíz")) {
+        return (Motor, ContratoArranqueAmbiguo, "M13");
     }
     if e.repeticiones_sin_cambios >= 3 { return (Motor, ReparacionSinSalida, "M11"); }
     let mut candidatas: Vec<_> = REGLAS.iter().filter(|r| {

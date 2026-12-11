@@ -45,6 +45,13 @@ regla!(m07_manifiesto, "BLOQUEO: el manifiesto no es válido contra la nueva bas
 regla!(m08_checkpoint, "BLOCKED: CHECKPOINT_INVALIDO", Motor, Checkpoint, "M08");
 regla!(m09_sandbox, "TEST_SANDBOX_CANARY_FAILED", Motor, Sandbox, "M09");
 regla!(m10_presupuesto, "BLOQUEO: presupuesto de invocaciones agotado", Motor, PresupuestoInvocaciones, "M10");
+regla!(m12_procesos, "pruebas no ejecutables: TERMINATION_LEAK: el hijo salió con descendientes activos", Motor, ProcesosSobrantesPruebas, "M12");
+regla!(m13_contrato, "Auditoría: REPAIR quimera.arranque.json es inválido: unknown field 'comando'", Motor, ContratoArranqueAmbiguo, "M13");
+
+#[test] fn contrato_ambiguo_no_se_atribuye_a_ia_por_el_prefijo_repair() {
+    assert_eq!(clasificar(&Entrada { motivo: "AUDITOR_REPAIR: quimera.arranque.json: campos desconocidos en la raíz: inventado", criterio_cumplible: true, ..Default::default() }),
+        (Culpa::Motor, Subcausa::ContratoArranqueAmbiguo, "M13"));
+}
 regla!(i01_compila, "error: could not compile `app`", Ia, NoCompila, "I01");
 regla!(i02_pruebas, "TESTS_REQUIRED_FOR_PASS: Las pruebas del candidato fallaron.", Ia, PruebasFallan, "I02");
 regla!(i03_rendicion, "FAILED: IMPLEMENTER_NO_CHANGES", Ia, SeRindio, "I03");

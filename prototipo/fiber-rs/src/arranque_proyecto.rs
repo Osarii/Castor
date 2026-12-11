@@ -218,61 +218,8 @@ pub fn requiere_arranque(repo: &Path) -> bool {
 pub const PREFIJO_SISTEMA: &str = "Requiere intervención en el sistema.";
 pub const PREFIJO_ENTORNO: &str = "No se pudo preparar el entorno de verificación.";
 
-pub fn comprobar_requisitos(repo: &Path) -> Result<(), String> {
-    let ruta = ruta_segura(repo, "quimera.arranque.json")?;
-    if !ruta.exists() {
-        return Ok(());
-    }
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Config {
-        #[serde(default)]
-        requisitos_sistema: Vec<Requisito>,
-        #[serde(default)]
-        endpoints: Vec<String>,
-    }
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Requisito {
-        programa: String,
-        servicio: String,
-        comando: String,
-    }
-    let texto = leer(&ruta, 16 * 1024).ok_or("No se pudo leer quimera.arranque.json.")?;
-    let config: Config = serde_json::from_str(&texto)
-        .map_err(|e| format!("quimera.arranque.json es inválido: {e}"))?;
-    if config
-        .endpoints
-        .iter()
-        .any(|ruta| !crate::planificacion_fases::ruta_local(ruta))
-    {
-        return Err(
-            "Los endpoints de quimera.arranque.json deben ser rutas locales de lectura.".into(),
-        );
-    }
-    for r in config.requisitos_sistema {
-        if r.programa.is_empty()
-            || !r
-                .programa
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-            || r.servicio.trim().is_empty()
-            || r.comando.trim().is_empty()
-        {
-            return Err(
-                "Cada requisito del sistema debe declarar programa, servicio y comando exacto."
-                    .into(),
-            );
-        }
-        if buscar_programa(&r.programa).is_none() {
-            return Err(format!(
-                "{PREFIJO_SISTEMA} Falta {} ({}). Ejecuta este comando en tu terminal.\n{}\nDespués, vuelve a verificar.",
-                r.servicio, r.programa, r.comando
-            ));
-        }
-    }
-    Ok(())
-}
+mod contrato;
+pub use contrato::{comprobar_requisitos, CONTRATO_ARRANQUE, EJEMPLO_ARRANQUE, AVISO_COMANDO_RAIZ};
 
 fn buscar_programa(programa: &str) -> Option<PathBuf> {
     let paths = std::env::var_os("PATH").unwrap_or_default();
@@ -588,7 +535,7 @@ pub(crate) fn con_app_preparada<T>(
     repo: &Path, cancelar: &AtomicBool, tiempo_ms: u64, cache_local: bool,
     usar: impl FnOnce(&str, Option<&str>) -> Result<T, String>,
 ) -> Result<T, String> {
-    comprobar_requisitos(repo)?;
+    for aviso in comprobar_requisitos(repo)? { eprintln!("{aviso}"); }
     let a = Arranque::detectar(repo);
     if a.backend_sin_comando {
         return Err("Se detectó un backend sin comando compatible. Declara quimera:dev en el package.json raíz para iniciar frontend, backend y servicios.".into());

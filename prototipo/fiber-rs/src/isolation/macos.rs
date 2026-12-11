@@ -160,6 +160,15 @@ fn terminar_grupo(pgid: i32, child: &mut std::process::Child, timeout: bool) -> 
     Ok(())
 }
 
+fn cerrar_descendientes(pgid: i32, child: &mut std::process::Child, modo: super::ModoAislamiento) -> Result<bool, String> {
+    if !grupo_vivo(pgid) { return Ok(false); }
+    terminar_grupo(pgid, child, false)?;
+    if modo != super::ModoAislamiento::Pruebas {
+        return Err("TERMINATION_LEAK: el hijo salió con descendientes activos".into());
+    }
+    Ok(true)
+}
+
 fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, canal: CanalSalida, callback: Option<OutputCallback>, token: Option<Arc<str>>) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut salida = Vec::new();
@@ -240,9 +249,10 @@ impl AislamientoMacOs {
         let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let excedido = std::sync::Arc::new(AtomicBool::new(false));
         let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stdout, callback.clone(), token.clone());
-        let stderr = leer_salida(child.stderr.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stderr, callback, token);
+        let stderr = leer_salida(child.stderr.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stderr, callback.clone(), token);
         let inicio = std::time::Instant::now();
         let mut silencio = super::silencio::Vigilancia::nueva(solicitud.silence_timeout_ms);
+        let procesos_cerrados;
         let estado = loop {
             if let Some(grupo) = &mut huella { grupo.observar(); }
             let motivo = if cancelado.load(Ordering::SeqCst) { Some("CANCELLED".to_string()) }
@@ -259,10 +269,7 @@ impl AislamientoMacOs {
             }
             match child.try_wait() {
                 Ok(Some(estado)) => {
-                    if grupo_vivo(pgid) {
-                        terminar_grupo(pgid, &mut child, false)?;
-                        return Err("TERMINATION_LEAK: el hijo salió con descendientes activos".into());
-                    }
+                    procesos_cerrados = cerrar_descendientes(pgid, &mut child, solicitud.modo)?;
                     break estado;
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(15)),
@@ -270,7 +277,11 @@ impl AislamientoMacOs {
             }
         };
         let stdout = stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
-        let stderr = stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
+        let mut stderr = stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
+        if procesos_cerrados {
+            stderr.push_str(&format!("\n{}\n", super::AVISO_PROCESOS_PRUEBAS));
+            if let Some(callback) = callback { callback(CanalSalida::Stderr, super::AVISO_PROCESOS_PRUEBAS); }
+        }
         if excedido.load(Ordering::SeqCst) { return Err("OUTPUT_LIMIT".into()); }
         Ok(SalidaAislada { exit_code: estado.code().unwrap_or(-1), stdout, stderr })
     }
@@ -289,6 +300,30 @@ mod tests {
             permitir_red: false, modo: ModoAislamiento::ContenedorEstricto,
             denegadas: vec![], permitir_llavero_agy: false, env: vec![], timeout_ms: None, silence_timeout_ms: None,
         }
+    }
+
+    #[test]
+    fn limpieza_de_pruebas_preserva_salida_y_no_relaja_los_comandos_del_agente() {
+        for (modo, codigo) in [(ModoAislamiento::Pruebas, 0), (ModoAislamiento::Pruebas, 7), (ModoAislamiento::ContenedorEstricto, 0)] {
+            let mut child = Command::new("/bin/sh").args(["-c", &format!("sleep 60 >/dev/null 2>&1 & exit {codigo}")])
+                .process_group(0).spawn().unwrap();
+            let pgid = child.id() as i32;
+            let estado = child.wait().unwrap();
+            assert!(grupo_vivo(pgid));
+            let limpieza = cerrar_descendientes(pgid, &mut child, modo);
+            assert!(!grupo_vivo(pgid));
+            assert_eq!(estado.code(), Some(codigo));
+            if modo == ModoAislamiento::Pruebas { assert_eq!(limpieza.unwrap(), true); }
+            else { assert!(limpieza.unwrap_err().contains("TERMINATION_LEAK")); }
+        }
+    }
+
+    #[test]
+    fn pruebas_conservan_el_mismo_perfil_estricto_del_agente() {
+        let mut sol = solicitud("/usr/bin/true", &[]);
+        let perfil = construir_perfil_seatbelt(&sol);
+        sol.modo = ModoAislamiento::Pruebas;
+        assert_eq!(perfil, construir_perfil_seatbelt(&sol));
     }
 
     #[test]
