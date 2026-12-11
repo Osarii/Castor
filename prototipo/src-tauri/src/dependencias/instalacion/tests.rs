@@ -70,7 +70,10 @@ impl Aislamiento for Simulado {
                 eventos.push("auditar".into());
                 if self.autorizado {
                     assert!(sol.cwd.join("node_modules/react").is_dir());
-                    assert_eq!(fs::read_to_string(sol.cwd.join("bun.lock")).unwrap(), "lock generado por el ejecutor simulado");
+                    assert_eq!(
+                        fs::read_to_string(sol.cwd.join("bun.lock")).unwrap(),
+                        "lock generado por el ejecutor simulado"
+                    );
                 }
                 // Bloquear termina la prueba sin necesitar la lectura MCP de un auditor real.
                 salida.stdout = serde_json::json!({"result":r#"{"verdict":"BLOCK","findings":[{"file":"package.json","message":"Fin de la simulación"}]}"#}).to_string();
@@ -83,11 +86,16 @@ impl Aislamiento for Simulado {
 fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorrida, Vec<String>) {
     let tmp = std::env::temp_dir().join(format!("instalar-app-{}", uuid::Uuid::new_v4()));
     let repo = tmp.join("repo");
-    let data = tmp.join("datos");
+    let data = tmp.join("datos/fiber");
     let base = inicializar_repo_desechable(&repo).unwrap();
+    fs::create_dir_all(&data).unwrap();
+    let tmp = tmp.canonicalize().unwrap();
+    let repo = repo.canonicalize().unwrap();
+    let data = data.canonicalize().unwrap();
     let run = uuid::Uuid::new_v4().to_string();
     let fase = FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
-    let permiso = crate::dependencias::ruta_permiso(fase.ruta(), &data).unwrap();
+    let ruta_fase = fase.ruta().canonicalize().unwrap();
+    let permiso = crate::dependencias::ruta_permiso(&repo, &data).unwrap();
     crate::dependencias::guardar_permiso(
         &permiso,
         &crate::dependencias::Permiso {
@@ -97,7 +105,7 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
     )
     .unwrap();
     let m: ManifiestoMision = serde_json::from_value(serde_json::json!({
-        "schema":"orchestor.mission/v1", "project":{"id":"mini","repo":fase.ruta(),"base_commit":base,"test_command":"bun test"},
+        "schema":"orchestor.mission/v1", "project":{"id":"mini","repo":ruta_fase,"base_commit":base,"test_command":"bun test"},
         "objective":"Construir app", "assignments":[{"id":"uno","agent":"codex","write_scope":["**"]}],
         "authorized_files":["**"], "budget":{"max_provider_invocations":12,"max_repairs":4}
     })).unwrap();
@@ -109,7 +117,7 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
         codex_home: tmp.join("codex"),
         claude_config_dir: tmp.join("claude"),
         agy_home: tmp.join("agy"),
-        worktree: fase.ruta().to_owned(),
+        worktree: ruta_fase.clone(),
         permitir_llavero_agy: false,
     };
     let simulado = Arc::new(Simulado {
@@ -118,7 +126,7 @@ fn correr(autorizado: bool, lock_ilegible: bool, fallo: usize) -> (EvidenciaCorr
         fallo,
         eventos: Mutex::default(),
     });
-    let usar = usar_preparador(fase.ruta(), &m.project.base_commit, &data).unwrap();
+    let usar = usar_preparador(&ruta_fase, &m.project.base_commit, &data).unwrap();
     assert_eq!(usar, autorizado);
     let aislamiento: Arc<dyn Aislamiento> = if usar {
         Arc::new(EntornoAutomatico {

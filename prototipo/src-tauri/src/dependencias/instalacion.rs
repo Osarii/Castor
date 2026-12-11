@@ -102,9 +102,7 @@ pub(super) fn ejecutar_fase(
     data: &Path,
 ) -> Result<EvidenciaCorrida, String> {
     let repo = Path::new(&m.project.repo);
-    if fiber_rs::safe_git::git_seguro(repo, &["branch", "--show-current"])?
-        != fiber_rs::fases_git::nombre_rama(run_id)
-    {
+    if !super::es_copia_fase(repo, data, run_id)? {
         return Err(
             "PREPARACION_FALLIDA: la instalación requiere una copia de fase de Quimera".into(),
         );

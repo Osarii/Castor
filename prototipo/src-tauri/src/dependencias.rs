@@ -1,8 +1,8 @@
 //! Aprobación desde el escritorio. Fiber sigue leyendo castor.json desde el commit de la fase.
 pub(crate) mod fases;
 pub(crate) mod git;
-pub(crate) mod pruebas;
 mod instalacion;
+pub(crate) mod pruebas;
 
 use dependencias_rs::Plan;
 use fiber_rs::{
@@ -85,25 +85,60 @@ pub(crate) fn repositorio(repo: &str) -> Result<PathBuf, String> {
 }
 
 fn ruta_permiso(repo: &Path, data: &Path) -> Result<PathBuf, String> {
+    let repo = repo.canonicalize().map_err(|e| e.to_string())?;
     let data = match data.canonicalize() {
         Ok(ruta) => ruta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => data.to_path_buf(),
         Err(e) => return Err(e.to_string()),
     };
     let common = PathBuf::from(git_seguro(
-        repo,
+        &repo,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?)
     .canonicalize()
     .map_err(|e| e.to_string())?;
-    if data.starts_with(repo)
-        || repo.starts_with(&data)
-        || common.parent().is_some_and(|p| data.starts_with(p))
+    let principal = common.parent().ok_or("El repositorio no tiene raíz")?;
+    // El permiso pertenece al proyecto; solo las copias de fase pueden vivir en los datos.
+    let copia = if repo.starts_with(&data) {
+        let run_id = repo.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        es_copia_fase(&repo, &data, run_id)?
+    } else {
+        false
+    };
+    if data.starts_with(&repo)
+        || (repo.starts_with(&data) && !copia)
+        || data.starts_with(principal)
+        || principal.starts_with(&data)
     {
         return Err("El repositorio debe estar separado de los datos de Quimera.".into());
     }
     let clave = Sha256::digest(common.as_os_str().as_encoded_bytes());
     Ok(data.join(format!("dependencias-proyecto-{clave:x}.json")))
+}
+
+fn es_copia_fase(repo: &Path, data: &Path, run_id: &str) -> Result<bool, String> {
+    let repo = repo.canonicalize().map_err(|e| e.to_string())?;
+    let data = data.canonicalize().map_err(|e| e.to_string())?;
+    if uuid::Uuid::parse_str(run_id).is_err()
+        || repo != data.join("fases-worktrees").join(run_id)
+        || git_seguro(&repo, &["branch", "--show-current"])?
+            != fiber_rs::fases_git::nombre_rama(run_id)
+    {
+        return Ok(false);
+    }
+    let common = git_seguro(
+        &repo,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let git_dir = git_seguro(&repo, &["rev-parse", "--absolute-git-dir"])?;
+    let raiz = git_seguro(&repo, &["rev-parse", "--show-toplevel"])?;
+    Ok(Path::new(&common)
+        .canonicalize()
+        .map_err(|e| e.to_string())?
+        != Path::new(&git_dir)
+            .canonicalize()
+            .map_err(|e| e.to_string())?
+        && Path::new(&raiz).canonicalize().map_err(|e| e.to_string())? == repo)
 }
 
 fn leer_permiso(ruta: &Path) -> Result<Permiso, String> {
