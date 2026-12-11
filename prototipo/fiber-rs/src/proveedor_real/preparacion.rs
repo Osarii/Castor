@@ -48,7 +48,9 @@ impl ProveedorMisionReal {
             } else {
                 let versionables = crate::safe_git::archivos_modificados(worktree)?;
                 for (ruta, huella) in despues {
-                    if versionables.contains(&ruta) && antes.get(&ruta) != Some(&huella) {
+                    // La instalación más reciente autoriza también las reparaciones del manifiesto.
+                    if registrados.contains_key(&ruta)
+                        || (versionables.contains(&ruta) && antes.get(&ruta) != Some(&huella)) {
                         registrados.insert(ruta, huella);
                     }
                 }

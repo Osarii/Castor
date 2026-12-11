@@ -56,7 +56,7 @@ impl Aislamiento for Simulado {
                 if self.escenario == "ajeno" {
                     fs::write(sol.cwd.join("ajeno.txt"), "creado al instalar").unwrap();
                 }
-                if self.escenario == "manifiesto" {
+                if self.escenario == "manifiesto" || (self.escenario == "reparacion_manifiesto" && eventos.iter().filter(|e| *e == "instalar").count() == 1) {
                     fs::write(sol.cwd.join("package.json"), r#"{"name":"normalizado"}"#).unwrap();
                 }
                 if self.escenario == "lock_distinto" && eventos.iter().filter(|e| *e == "instalar").count() == 2 {
@@ -67,24 +67,32 @@ impl Aislamiento for Simulado {
             assert!(!sol.permitir_red);
             assert_eq!(sol.cwd.join("node_modules/react").is_dir(), self.autorizado);
             eventos.push("pruebas".into());
-            if matches!(self.escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+            if matches!(self.escenario, "canario" | "tmpdir" | "coverage" | "tmpdir_borrado") {
                 let tmp = Path::new(&sol.env.iter().find(|(k, _)| k == "TMPDIR").unwrap().1);
                 assert_eq!(tmp, sol.cwd.join(".fiber-tmp"));
                 assert_eq!(tmp.canonicalize().unwrap(), tmp);
-                if self.escenario.starts_with("tmpdir") {
+                if self.escenario != "canario" {
                     // Variante sin listener para entornos que prohíben abrir sockets locales.
                     fs::write(tmp.join("canary"), "").unwrap();
                 }
                 assert!(tmp.join("canary").is_file());
                 fs::write(tmp.join("resultado-temporal"), "temporal de pruebas").unwrap();
-                if self.escenario == "tmpdir_ajeno" {
-                    fs::write(sol.cwd.join("ajeno.txt"), "fuera del TMPDIR").unwrap();
+                if self.escenario == "coverage" {
+                    fs::create_dir_all(sol.cwd.join("coverage")).unwrap();
+                    fs::write(sol.cwd.join("coverage/x"), "cobertura").unwrap();
+                }
+                if self.escenario == "tmpdir_borrado" {
+                    fs::remove_dir_all(tmp).unwrap();
                 }
             }
             if self.escenario == "lock_editado" {
                 fs::write(sol.cwd.join("bun.lock"), "edición posterior a instalar").unwrap();
             }
             salida.stdout = "1 pass\n0 fail".into();
+            if self.escenario == "reparacion_manifiesto" && eventos.iter().filter(|e| *e == "pruebas").count() == 1 {
+                salida.exit_code = 1;
+                salida.stdout = "0 pass\n1 fail".into();
+            }
         } else {
             let prompt = sol.args.last().unwrap();
             if prompt.starts_with("Genera el plan") {
@@ -100,10 +108,13 @@ impl Aislamiento for Simulado {
                     r#"{"name":"mini","dependencies":{"react":"19.0.0"}}"#,
                 )
                 .unwrap();
-                if matches!(self.escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+                if matches!(self.escenario, "canario" | "tmpdir" | "coverage" | "tmpdir_borrado") {
                     fs::create_dir_all(sol.cwd.join("src")).unwrap();
                     fs::write(sol.cwd.join("src/App.tsx"), "export const App = () => <h1>Mini Tickets</h1>;\n").unwrap();
                     fs::write(sol.cwd.join("app.test.ts"), "import { test, expect } from 'bun:test';\ntest('app', () => expect(1).toBe(1));\n").unwrap();
+                }
+                if self.escenario == "reparacion_manifiesto" && eventos.iter().filter(|e| *e == "implementar").count() > 1 {
+                    fs::write(sol.cwd.join("package.json"), r#"{"name":"reparado","dependencies":{"react":"19.0.0"}}"#).unwrap();
                 }
                 if self.cambia_gitignore {
                     fs::write(sol.cwd.join(".gitignore"), "secreto.txt\n").unwrap();
@@ -121,7 +132,7 @@ impl Aislamiento for Simulado {
                         "lock generado por el ejecutor simulado"
                     );
                 }
-                let revisados = if matches!(self.escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+                let revisados = if matches!(self.escenario, "canario" | "tmpdir" | "coverage" | "tmpdir_borrado") {
                     vec!["package.json", "src/App.tsx", "app.test.ts", "bun.lock"]
                 } else { vec!["package.json", "bun.lock"] };
                 salida.stdout = serde_json::json!({"result": serde_json::json!({"verdict":"PASS", "reviewed_files":revisados, "findings":[]}).to_string()}).to_string();
@@ -178,7 +189,7 @@ fn correr_escenario(
         },
     )
     .unwrap();
-    let alcance = if matches!(escenario, "canario" | "tmpdir" | "tmpdir_ajeno") {
+    let alcance = if matches!(escenario, "canario" | "tmpdir" | "coverage" | "tmpdir_borrado") {
         vec!["package.json", "src/App.tsx", "app.test.ts"]
     } else if autorizado && !(lock_ilegible && escenario == "normal") { vec!["package.json"] } else { vec!["package.json", "bun.lock"] };
     let m: ManifiestoMision = serde_json::from_value(serde_json::json!({
@@ -234,7 +245,7 @@ fn correr_escenario(
         )
         .unwrap();
     let eventos = simulado.eventos.lock().unwrap().clone();
-    if matches!(escenario, "canario" | "tmpdir") {
+    if matches!(escenario, "canario" | "tmpdir" | "coverage" | "tmpdir_borrado") {
         use fiber_rs::objetivos::{EstadoTarea, NuevoObjetivo};
         use fiber_rs::objetivos_store::{ObjetivosStore, StorePorOperacion};
         // Despachar otra fase completa por el trabajador para recorrer aplicar_resultado.
@@ -269,7 +280,7 @@ fn correr_escenario(
         assert!(integrada.tareas[0].integrada_en.is_some());
         assert_eq!(fs::read_to_string(repo.join("bun.lock")).unwrap(), "lock generado por el ejecutor simulado");
     }
-    if autorizado && fallo == 0 && !cambia_gitignore && matches!(escenario, "normal" | "manifiesto" | "canario" | "tmpdir") {
+    if autorizado && fallo == 0 && !cambia_gitignore && matches!(escenario, "normal" | "manifiesto" | "canario" | "tmpdir" | "coverage" | "tmpdir_borrado") {
         assert_eq!(evidencia.status, "VERIFIED", "{:?}", evidencia.error);
         let exclusiones = fs::read_to_string(&exclude).unwrap();
         assert!(exclusiones.starts_with(std::str::from_utf8(&exclude_antes).unwrap()));
@@ -290,7 +301,7 @@ fn correr_escenario(
         assert_eq!(git_seguro(&ruta_fase, &["rev-parse", "HEAD^{tree}"]).unwrap(), snapshot.arbol);
         assert_eq!(git_seguro(&ruta_fase, &["show", &format!("{commit}:bun.lock")]).unwrap(), "lock generado por el ejecutor simulado");
         let confirmados = git_seguro(&ruta_fase, &["ls-tree", "-r", "--name-only", &commit]).unwrap();
-        assert!(!confirmados.lines().any(|ruta| ruta.starts_with(".fiber-tmp/") || ruta.starts_with(".quimera-deps/") || ruta.starts_with("node_modules/")));
+        assert!(!confirmados.lines().any(|ruta| ruta.starts_with("coverage/") || ruta.starts_with(".fiber-tmp/") || ruta.starts_with(".quimera-deps/") || ruta.starts_with("node_modules/")));
     }
     if !cambia_gitignore {
         assert_eq!(fs::read_to_string(ruta_fase.join(".gitignore")).unwrap(), ignore_base);
@@ -311,10 +322,25 @@ fn fase_bun_autorizada_con_canarios_y_tmpdir_llega_a_verified_y_confirma_lock() 
 }
 
 #[test]
-fn limpiar_tmpdir_no_oculta_archivos_ajenos_creados_en_pruebas() {
-    let (ev, _) = correr_escenario(true, false, 0, false, "tmpdir_ajeno");
-    assert_eq!(ev.status, "BLOCKED");
-    assert!(ev.error.unwrap().contains("ajeno.txt"));
+fn cache_sin_seguimiento_creada_por_pruebas_no_se_confirma_y_llega_a_verificada() {
+    let (ev, _) = correr_escenario(true, false, 0, false, "coverage");
+    assert_eq!(ev.status, "VERIFIED", "{ev:?}");
+    assert!(!ev.changed_files.iter().any(|ruta| ruta.starts_with("coverage/")));
+}
+
+#[test]
+fn corredor_que_elimina_su_tmpdir_llega_a_verificada() {
+    let (ev, _) = correr_escenario(true, false, 0, false, "tmpdir_borrado");
+    assert_eq!(ev.status, "VERIFIED", "{ev:?}");
+}
+
+#[test]
+fn reparacion_edita_manifiesto_normalizado_y_reinstala_sin_reescribirlo() {
+    let (ev, eventos) = correr_escenario(true, false, 0, false, "reparacion_manifiesto");
+    assert_eq!(ev.status, "VERIFIED", "{ev:?}");
+    assert_eq!(eventos.iter().filter(|e| *e == "implementar").count(), 2);
+    assert_eq!(eventos.iter().filter(|e| *e == "instalar").count(), 4);
+    assert!(ev.file_diffs.iter().any(|d| d.path == "package.json"));
 }
 
 #[test]

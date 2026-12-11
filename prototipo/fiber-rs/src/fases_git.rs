@@ -83,7 +83,8 @@ impl FaseWorktree {
 
     fn confirmar_con_arbol(&self, mensaje: &str, auditado: Option<&str>) -> Result<String, String> {
         let wt = self.ruta();
-        git_seguro(wt, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**", ":(glob,exclude)**/node_modules/**"])?;
+        // El glob exacto evita que Git trate una carpeta ignorada como un argumento explícito.
+        git_seguro(wt, &["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**", ":(glob,exclude)[n]ode_modules", ":(glob,exclude)**/node_modules/**"])?;
         let reservados = git_seguro(wt, &["diff", "--cached", "--name-only", "-z"])?;
         if reservados.split_terminator('\0').any(crate::contratos::es_reservado) {
             return Err("MODULOS_RESERVADO: .quimera/ nunca se confirma".into());
@@ -144,4 +145,40 @@ pub fn carpetas_sin_meta(data: &Path) -> Vec<PathBuf> {
                 .is_some_and(|n| ruta_meta(data, n).map(|m| !m.exists()).unwrap_or(true))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmar_excluye_node_modules_raiz_como_archivo_enlace_o_carpeta_ignorada() {
+        let tmp = std::env::temp_dir().join(format!("fiber-fase-node-modules-{}", Uuid::new_v4()));
+        let repo = tmp.join("repo");
+        let data = tmp.join("data");
+        let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+        let fase = FaseWorktree::crear(&data, &repo, &Uuid::new_v4().to_string(), &base).unwrap();
+        let nodo = fase.ruta().join("node_modules");
+        fs::write(&nodo, "archivo").unwrap();
+        for variante in 0..3 {
+            if variante == 1 {
+                fs::remove_file(&nodo).unwrap();
+                #[cfg(unix)]
+                std::os::unix::fs::symlink("destino-ausente", &nodo).unwrap();
+            } else if variante == 2 {
+                #[cfg(unix)]
+                fs::remove_file(&nodo).unwrap();
+                fs::create_dir(&nodo).unwrap();
+                fs::write(nodo.join("dep"), "dependencia").unwrap();
+                fs::write(repo.join(".git/info/exclude"), "node_modules/\n").unwrap();
+            }
+            fs::write(fase.ruta().join("app.txt"), variante.to_string()).unwrap();
+            fase.confirmar("Fase sin artefactos").unwrap();
+            let archivos = git_seguro(fase.ruta(), &["ls-tree", "-r", "--name-only", "HEAD"]).unwrap();
+            assert!(archivos.lines().any(|ruta| ruta == "app.txt"));
+            assert!(!archivos.lines().any(|ruta| ruta == "node_modules" || ruta.starts_with("node_modules/")));
+        }
+        fase.eliminar_todo(&data);
+        fs::remove_dir_all(tmp).unwrap();
+    }
 }

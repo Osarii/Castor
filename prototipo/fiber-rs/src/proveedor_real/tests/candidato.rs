@@ -1,6 +1,45 @@
 use super::*;
 
     #[test]
+    fn reinstalar_refresca_manifiesto_registrado_aunque_el_gestor_no_lo_reescriba() {
+        struct NormalizaUnaVez(Mutex<bool>);
+        impl Aislamiento for NormalizaUnaVez {
+            fn nombre(&self) -> &'static str { "normaliza-una-vez" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let mut primera = self.0.lock().unwrap();
+                if *primera {
+                    fs::write(sol.cwd.join("package.json"), r#"{"name":"normalizado"}"#).unwrap();
+                    *primera = false;
+                }
+                Ok(SalidaAislada { exit_code: 0, stdout: String::new(), stderr: String::new() })
+            }
+        }
+        let (mut cfg, base, repo) = cfg_con_repo();
+        let data = repo.with_extension("data");
+        let fase = crate::fases_git::FaseWorktree::crear(&data, &repo, &Uuid::new_v4().to_string(), &base).unwrap();
+        let dir = fase.ruta();
+        cfg.worktree = dir.to_path_buf();
+        fs::write(dir.join("package.json"), "{}").unwrap();
+        let mut proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(NormalizaUnaVez(Mutex::new(true))), vec![], false, Arc::new(AtomicBool::new(false)));
+        proveedor.preparador_dependencias = Some(Arc::new(|_| Ok(Some(crate::preparacion::InstalacionAutorizada {
+            plan: crate::preparacion::Plan { preparacion: vec!["instalar".into()], limpieza: vec![], red: true, timeout_segundos: 10 },
+            archivos: vec!["package.json".into()],
+        }))));
+        proveedor.preparar_dependencias(&dir, true).unwrap();
+        assert_eq!(proveedor.archivos_instalados(), ["package.json"]);
+        fs::write(dir.join("package.json"), r#"{"name":"reparado"}"#).unwrap();
+        assert!(proveedor.exigir_instalacion(&dir).is_err());
+        proveedor.preparar_dependencias(&dir, true).unwrap();
+        proveedor.exigir_instalacion(&dir).unwrap();
+        assert_eq!(proveedor.archivos_instalados(), ["package.json"]);
+        fs::write(dir.join("package.json"), "edición después de instalar").unwrap();
+        assert!(proveedor.exigir_instalacion(&dir).is_err());
+        fase.eliminar_todo(&data);
+        fs::remove_dir_all(repo).unwrap();
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
     fn preparacion_antes_de_copia_y_limpieza_tras_pruebas_fallidas() {
         struct Orden(Mutex<Vec<&'static str>>, bool);
         impl Aislamiento for Orden {

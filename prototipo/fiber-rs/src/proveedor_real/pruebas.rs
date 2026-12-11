@@ -90,6 +90,7 @@ impl ProveedorMisionReal {
             if origen.arbol != candidato.arbol {
                 return Err("El candidato difiere del contenido generado por la instalación".into());
             }
+            rutas.extend(crate::safe_git::archivos_modificados(ruta_candidato)?);
             Some(candidato)
         } else { None };
         rutas.extend(self.archivos_instalados());
@@ -138,8 +139,12 @@ impl ProveedorMisionReal {
         }
         if let Some(snapshot) = snapshot_instalado {
             // Fiber creó este TMPDIR después del snapshot; no es contenido del agente.
-            fs::remove_dir_all(&tmp).map_err(|e| format!("TEST_TMPDIR_REMOVE: {e}"))?;
-            snapshot.exigir(ruta_candidato, &self.alcance_actual())?;
+            match fs::remove_dir_all(&tmp) {
+                Ok(()) => {},
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                Err(e) => return Err(format!("TEST_TMPDIR_REMOVE: {e}")),
+            }
+            snapshot.exigir_tras_pruebas(ruta_candidato, &self.alcance_actual(), &rutas)?;
         }
         let salida = resultado?;
         let ok = salida.exit_code == 0;

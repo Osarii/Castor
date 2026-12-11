@@ -257,6 +257,33 @@ fn ni_el_proyecto_ni_los_datos_pueden_contener_al_otro_incluso_desde_una_fase() 
 }
 
 #[test]
+fn copia_de_fase_exige_metadato_presente_valido_y_correspondiente() {
+    let (_tmp, repo, data) = repo();
+    let base = head_sha(&repo).unwrap();
+    let run = uuid::Uuid::new_v4().to_string();
+    let fase = fiber_rs::fases_git::FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
+    let copia = fase.ruta().canonicalize().unwrap();
+    let meta = data.join("fases-meta").join(format!("{run}.json"));
+    let original = fs::read(&meta).unwrap();
+    assert!(es_copia_fase(&copia, &data, &run).unwrap());
+    fs::remove_file(&meta).unwrap();
+    assert!(ruta_permiso(&copia, &data).is_err());
+    fs::write(&meta, "inválido").unwrap();
+    assert!(ruta_permiso(&copia, &data).is_err());
+    let mut ajena = fase.clone();
+    ajena.run_id = uuid::Uuid::new_v4().to_string();
+    fs::write(&meta, serde_json::to_vec(&ajena).unwrap()).unwrap();
+    assert!(!es_copia_fase(&copia, &data, &run).unwrap());
+    ajena.run_id = run.clone();
+    ajena.ruta = repo.to_string_lossy().into_owned();
+    fs::write(&meta, serde_json::to_vec(&ajena).unwrap()).unwrap();
+    assert!(!es_copia_fase(&copia, &data, &run).unwrap());
+    fs::write(&meta, original).unwrap();
+    assert!(es_copia_fase(&copia, &data, &run).unwrap());
+    fase.eliminar_todo(&data);
+}
+
+#[test]
 fn una_rama_o_ubicacion_ajena_no_es_una_copia_de_fase_autorizada() {
     let (_tmp, repo, data) = repo();
     let base = head_sha(&repo).unwrap();

@@ -16,15 +16,19 @@ pub struct SnapshotAuditoria {
 
 impl SnapshotAuditoria {
     pub fn capturar(repo: &Path, base: &str, alcance: &[String]) -> Result<(Self, Vec<DiffArchivo>), String> {
+        Self::capturar_ignorando(repo, base, alcance, &[])
+    }
+
+    fn capturar_ignorando(repo: &Path, base: &str, alcance: &[String], ignorados: &[String]) -> Result<(Self, Vec<DiffArchivo>), String> {
         let commit = head_sha(repo)?;
         let rama = git_seguro(repo, &["branch", "--show-current"])?;
         let fuera = crate::safe_git::archivos_modificados(repo)?.into_iter().find(|ruta| {
-            !crate::contratos::es_reservado(ruta) && !crate::scope_audit::ruta_autorizada(ruta, alcance)
+            !ignorados.contains(ruta) && !crate::contratos::es_reservado(ruta) && !crate::scope_audit::ruta_autorizada(ruta, alcance)
         });
         if let Some(ruta) = fuera {
             return Err(format!("Hay cambios fuera del alcance auditado: {ruta}"));
         }
-        let diffs = super::diff_fase_autorizado(repo, base, alcance)?;
+        let diffs = super::diff_fase_ignorando(repo, base, Some(alcance), ignorados)?;
         let arbol = arbol_candidato(repo, base, &diffs)?;
         let diff_sha256 = crate::contracts::sha256_hex(
             &serde_json::to_string(&diffs).map_err(|e| e.to_string())?,
@@ -38,6 +42,19 @@ impl SnapshotAuditoria {
             return Err("El worktree o la rama cambió desde la auditoría original. Restablece el candidato exacto antes de volver a auditar.".into());
         }
         Ok(diffs)
+    }
+
+    /// Solo omite archivos sin seguimiento que aparecieron durante el corredor autorizado.
+    pub(crate) fn exigir_tras_pruebas(&self, repo: &Path, alcance: &[String], rutas_antes: &[String]) -> Result<(), String> {
+        let nuevos = git_seguro(repo, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+        let ignorados: Vec<_> = nuevos.split_terminator('\0')
+            .filter(|ruta| !rutas_antes.iter().any(|antes| antes == ruta))
+            .map(str::to_string).collect();
+        let (actual, _) = Self::capturar_ignorando(repo, &self.base, alcance, &ignorados)?;
+        if actual != *self {
+            return Err("El candidato cambió durante las pruebas".into());
+        }
+        Ok(())
     }
 }
 
@@ -76,6 +93,28 @@ fn arbol_candidato(repo: &Path, base: &str, diffs: &[DiffArchivo]) -> Result<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tras_pruebas_omite_solo_nuevos_sin_seguimiento_y_conserva_la_auditoria_previa() {
+        let repo = std::env::temp_dir().join(format!("fiber-snapshot-pruebas-{}", uuid::Uuid::new_v4()));
+        let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+        fs::write(repo.join("app.txt"), "agente").unwrap();
+        let alcance = ["**".into()];
+        let rutas = ["app.txt".into()];
+        let (snapshot, _) = SnapshotAuditoria::capturar(&repo, &base, &alcance).unwrap();
+        fs::create_dir(repo.join("coverage")).unwrap();
+        fs::write(repo.join("coverage/x"), "caché de pruebas").unwrap();
+        snapshot.exigir_tras_pruebas(&repo, &alcance, &rutas).unwrap();
+        assert!(snapshot.exigir(&repo, &alcance).is_err());
+        git_seguro(&repo, &["add", "coverage/x"]).unwrap();
+        assert!(snapshot.exigir_tras_pruebas(&repo, &alcance, &rutas).is_err());
+        git_seguro(&repo, &["reset", "--", "coverage/x"]).unwrap();
+        fs::write(repo.join("app.txt"), "alterado").unwrap();
+        assert!(snapshot.exigir_tras_pruebas(&repo, &alcance, &rutas).is_err());
+        fs::write(repo.join("app.txt"), "agente").unwrap();
+        assert!(SnapshotAuditoria::capturar(&repo, &base, &["app.txt".into()]).unwrap_err().contains("coverage/x"));
+        fs::remove_dir_all(repo).unwrap();
+    }
 
     #[test]
     fn sin_instalacion_el_lock_y_archivos_ajenos_siguen_fuera_del_alcance() {

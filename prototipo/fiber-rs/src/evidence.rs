@@ -218,6 +218,10 @@ impl GitDeEvidencia {
 }
 
 fn diff_fase_filtrado(repo: &Path, base: &str, autorizados: Option<&[String]>) -> Result<Vec<DiffArchivo>, String> {
+    diff_fase_ignorando(repo, base, autorizados, &[])
+}
+
+fn diff_fase_ignorando(repo: &Path, base: &str, autorizados: Option<&[String]>, ignorados: &[String]) -> Result<Vec<DiffArchivo>, String> {
     use crate::safe_git::{es_sha_git, git_seguro};
     if !es_sha_git(base) { return Err("Base Git inválida".into()); }
     let git_dir = git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
@@ -228,6 +232,7 @@ fn diff_fase_filtrado(repo: &Path, base: &str, autorizados: Option<&[String]>) -
     let sin_seguir = git(&["ls-files", "--others", "--exclude-standard", "-z"])?;
     let nuevos: Vec<&str> = sin_seguir
         .split_terminator('\0')
+        .filter(|path| !ignorados.iter().any(|ignorado| ignorado == path))
         .filter(|path| !es_basura_del_sistema(path) && autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)))
         .collect();
     for bloque in nuevos.chunks(200) {
@@ -244,7 +249,7 @@ fn diff_fase_filtrado(repo: &Path, base: &str, autorizados: Option<&[String]>) -
         let removed = parts.next().unwrap_or_default();
         let path = parts.next().ok_or("Diff Git inválido")?;
         if path.is_empty() { return Err("Ruta de diff vacía".into()); }
-        if es_basura_del_sistema(path) || !autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)) { continue; }
+        if ignorados.iter().any(|ignorado| ignorado == path) || es_basura_del_sistema(path) || !autorizados.map_or(true, |a| crate::scope_audit::ruta_autorizada(path, a)) { continue; }
         let marcado_binario = added == "-" && removed == "-";
         let generado = archivo_generado(path);
         let binario = marcado_binario && (generado || contiene_blob_binario(repo, base, path)?);

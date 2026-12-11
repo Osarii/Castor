@@ -126,6 +126,13 @@ fn es_copia_fase(repo: &Path, data: &Path, run_id: &str) -> Result<bool, String>
     {
         return Ok(false);
     }
+    let meta = data.join("fases-meta").join(format!("{run_id}.json"));
+    let fase: fiber_rs::fases_git::FaseWorktree =
+        serde_json::from_slice(&fs::read(meta).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    if fase.run_id != run_id || fase.ruta().canonicalize().ok().as_ref() != Some(&repo) {
+        return Ok(false);
+    }
     let common = git_seguro(
         &repo,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
