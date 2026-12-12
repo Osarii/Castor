@@ -344,7 +344,9 @@ mod tests {
     #[test]
     fn perfiles_locales_solo_agregan_los_puertos_autorizados() {
         let mut sol = solicitud("/usr/bin/true", &[]);
-        let base = construir_perfil_seatbelt(&sol);
+        // Los modos locales también ajustan la lectura; aquí solo se compara la red.
+        let reglas_red = |perfil: &str| perfil.lines().filter(|linea| linea.contains("network")).collect::<Vec<_>>().join("\n");
+        let base = reglas_red(&construir_perfil_seatbelt(&sol));
         for (modo, reglas) in [
             (ModoAislamiento::VistaLocal(59777), vec![
                 "(allow network-bind network-inbound (local ip \"localhost:59777\"))",
@@ -358,7 +360,7 @@ mod tests {
         ] {
             sol.modo = modo;
             let esperado = base.replace("(deny network*)", &format!("(deny network*)\n{}", reglas.join("\n")));
-            assert_eq!(construir_perfil_seatbelt(&sol), esperado);
+            assert_eq!(reglas_red(&construir_perfil_seatbelt(&sol)), esperado, "{modo:?}");
         }
     }
 
