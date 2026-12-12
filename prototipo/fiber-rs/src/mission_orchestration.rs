@@ -851,6 +851,16 @@ fn ejecutar_ciclos(
                 };
             }
             VeredictoAuditoria::Repair => {
+                if aud.findings.iter().any(|h| crate::arranque_proyecto::fallo_arranque_motor(&h.message)) {
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(), reason: "AUDITOR_BLOCK".into(),
+                        cycles: ciclo + 1, provider_invocations: invocaciones,
+                        changed_files: lista_archivos, audit_verdict: Some(VeredictoAuditoria::Block),
+                        error: Some(crate::secretos::redactar(&resumir_hallazgos(&aud.findings))),
+                        test_output: Some(pruebas.output), failed_test_output: None,
+                        pruebas_autorizadas: vec![],
+                    };
+                }
                 if reparacion::mismos_hallazgos(&hallazgos_reparacion, &aud.findings) {
                     return reparacion::detener(ciclo, invocaciones, lista_archivos, &aud.findings, pruebas.output);
                 }

@@ -222,6 +222,9 @@ pub const PREFIJO_ENTORNO: &str = "No se pudo preparar el entorno de verificaciÃ
 pub fn fallo_arranque_motor(texto: &str) -> bool {
     texto.contains("ARRANQUE_MOTOR:")
         || ["MACOS_SANDBOX_", "sandbox_apply:", "sandbox-exec: sandbox"].iter().any(|s| texto.contains(s))
+        || (texto.contains("ARRANQUE_FALLIDO:")
+            && ["command not found", "exit 127", "Operation not permitted", "Permission denied"]
+                .iter().any(|s| texto.contains(s)))
 }
 
 mod contrato;
@@ -287,10 +290,8 @@ impl Entorno<'_> {
         ];
         let previa = std::env::var_os("PATH").unwrap_or_default();
         if let Ok(path) = std::env::join_paths(
-            programa
-                .parent()
-                .into_iter()
-                .map(Path::to_path_buf)
+            std::iter::once(proceso.cwd.join("node_modules/.bin"))
+                .chain(programa.parent().map(Path::to_path_buf))
                 .chain(std::env::split_paths(&previa)),
         ) {
             env.push(("PATH".into(), path.to_string_lossy().into_owned()));
@@ -712,6 +713,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn solicitud_antepone_binarios_locales_al_runtime_y_path_heredado() {
+        let temp = Temporal::crear();
+        let proceso = Proceso { cwd: temp.0.join("frontend"), tipo: Tipo::Bun {
+            script: "dev".into(), vite: true, dependencias: true,
+        } };
+        let aislamiento = crate::isolation::aislamiento_nativo();
+        let cancelar = AtomicBool::new(false);
+        let entorno = Entorno { cache_local: false, repo: &temp.0, aislamiento: &*aislamiento,
+            cancelar: &cancelar, tiempo_ms: 1000, puertos: [60845, 0, 0, 0] };
+        let sol = entorno.solicitud(&proceso, Path::new("/runtime/bin/bun"), vec![], 60845);
+        let path = sol.env.iter().find(|(k, _)| k == "PATH").unwrap();
+        let mut rutas = std::env::split_paths(&path.1);
+        assert_eq!(rutas.next().unwrap(), proceso.cwd.join("node_modules/.bin"));
+        assert_eq!(rutas.next().unwrap(), Path::new("/runtime/bin"));
+        assert!(!sol.permitir_red);
+        assert_eq!(sol.escritura_rw, vec![temp.0.clone()]);
+    }
+
+    #[test]
     fn la_copia_visual_conserva_la_cache_local_sin_copiar_node_modules() {
         let raiz = std::env::temp_dir().join(format!("cache-vista-{}", uuid::Uuid::new_v4()));
         crate::safe_git::inicializar_repo_desechable(&raiz).unwrap();
@@ -887,3 +907,7 @@ mod tests {
 #[cfg(all(test, target_os = "macos"))]
 #[path = "arranque_proyecto/vite_real.rs"]
 mod vite_real;
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "arranque_proyecto/vite_library.rs"]
+mod vite_library;

@@ -189,7 +189,9 @@ fn solo_auditoria(
         Ok(r) if r.verdict == Pass => ("VERIFIED", "AUDITOR_PASS", None),
         Ok(r) => {
             let detalle = r.findings.iter().map(|h| h.message.as_str()).collect::<Vec<_>>().join("\n");
-            if detalle.starts_with("AUDIT_INCOMPLETE:") {
+            if crate::arranque_proyecto::fallo_arranque_motor(&detalle) {
+                ("FAILED", "AUDITOR_BLOCK", Some(crate::secretos::redactar(&detalle)))
+            } else if detalle.starts_with("AUDIT_INCOMPLETE:") {
                 ("AUDIT_INCOMPLETE", "AUDIT_INCOMPLETE", Some(detalle))
             } else {
                 ("FAILED", if r.verdict == Repair { "AUDITOR_REPAIR" } else { "AUDITOR_BLOCK" }, Some(detalle))
@@ -230,6 +232,25 @@ mod tests {
         let pruebas = ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: String::new() };
         let ((estado, motivo, error), invocaciones) = solo_auditoria(&SoloAuditor, &["src/app.ts".into()], &pruebas, 2);
         assert_eq!((estado, motivo, error, invocaciones), ("VERIFIED", "AUDITOR_PASS", None, 1));
+    }
+
+    #[test]
+    fn reauditoria_no_devuelve_repair_por_fallo_de_arranque_del_motor() {
+        struct ArranqueFallido;
+        impl ProveedorMision for ArranqueFallido {
+            fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> { unreachable!() }
+            fn implementar(&self, _: &AsignacionMision, _: &str, _: &str, _: u32) -> Result<SalidaImplementador, String> { unreachable!() }
+            fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> { unreachable!() }
+            fn auditar(&self, _: &[String], _: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
+                Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![crate::mission_orchestration::HallazgoAuditor {
+                    file: "src/app.ts".into(), message: "ARRANQUE_FALLIDO: vite: command not found; exit 127".into(), severity: None,
+                }] })
+            }
+        }
+        let pruebas = ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: String::new() };
+        let ((estado, motivo, error), _) = solo_auditoria(&ArranqueFallido, &[], &pruebas, 2);
+        assert_eq!((estado, motivo), ("FAILED", "AUDITOR_BLOCK"));
+        assert!(crate::arranque_proyecto::fallo_arranque_motor(error.as_deref().unwrap()));
     }
 
     #[test]

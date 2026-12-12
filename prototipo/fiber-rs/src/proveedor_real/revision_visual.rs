@@ -181,6 +181,8 @@ mod tests {
     fn fallo_del_aislamiento_no_se_envia_al_reparador() {
         for detalle in [
             "ARRANQUE_MOTOR: ARRANQUE_FALLIDO: causa=exit 127; vite instalado",
+            "ARRANQUE_FALLIDO: /bin/bash: vite: command not found",
+            "ARRANQUE_FALLIDO: causa=exit 127",
             "ARRANQUE_FALLIDO: causa=exit 1; sandbox-exec: sandbox_apply: Operation not permitted",
             "No se pudo preparar el entorno de verificación. Puerto no disponible",
         ] {

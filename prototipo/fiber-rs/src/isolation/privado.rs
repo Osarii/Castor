@@ -45,6 +45,8 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
     let home = env("HOME").or_else(|| std::env::var_os("HOME").map(Into::into)).unwrap_or_default();
     let sesion = env("CLAUDE_CONFIG_DIR");
     let tmp = env("TMPDIR").unwrap_or_else(std::env::temp_dir);
+    let recorrido = matches!(sol.modo, super::ModoAislamiento::RecorridoLocal(_) | super::ModoAislamiento::VistaLocal(_));
+    let cwd = sol.cwd.canonicalize().unwrap_or_else(|_| sol.cwd.clone());
     // Gravity (agy) lee su token ejecutando /usr/bin/security: es la única excepción al bloqueo del llavero,
     // solo si lo permite el ajuste de Antigravity o la variable ORCHESTOR_AGY_KEYCHAIN_CLI.
     let llavero_agy = sol.permitir_llavero_agy && sol.modo == super::ModoAislamiento::TokenRestringidoAgy;
@@ -68,6 +70,10 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
         let ruta = ruta.canonicalize().unwrap_or(ruta);
         if ruta.is_absolute() && !home.starts_with(&ruta) && ruta.parent().is_some() {
             reglas.push_str(&format!("(allow file-read* (subpath \"{}\"))\n", literal(&ruta)));
+            if recorrido && (ruta == cwd || sol.lectura_rx.iter().chain(&sol.escritura_rw)
+                .any(|p| p.canonicalize().unwrap_or_else(|_| p.clone()) == ruta && cwd.starts_with(&ruta))) {
+                reglas.push_str(&format!("(allow process-exec (subpath \"{}\"))\n", literal(&ruta)));
+            }
             ancestros.extend(ruta.ancestors().skip(1).filter(|a| a.parent().is_some()).map(std::path::Path::to_path_buf));
         }
     }
@@ -95,18 +101,20 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
         if let Some(ruta) = std::env::var_os(clave) { datos.push(ruta.into()); }
     }
     let sesion_agy = (sol.modo == super::ModoAislamiento::TokenRestringidoAgy).then(|| home.join(".gemini"));
-    let recorrido = matches!(sol.modo, super::ModoAislamiento::RecorridoLocal(_) | super::ModoAislamiento::VistaLocal(_));
     for ruta in datos {
+        let ruta = if recorrido { ruta.canonicalize().unwrap_or(ruta) } else { ruta };
         let excepciones: String = [&sol.cwd, &tmp].into_iter()
             .chain(sol.lectura_rx.iter().chain(&sol.escritura_rw).filter(|p| recorrido && sol.cwd.starts_with(p)))
             .chain(sesion.iter())
-            .chain(env("CODEX_HOME").iter()).chain(sesion_agy.iter()).filter(|p| p.starts_with(&ruta))
-            .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).collect();
+            .chain(env("CODEX_HOME").iter()).chain(sesion_agy.iter())
+            .map(|p| if recorrido { p.canonicalize().unwrap_or_else(|_| p.to_path_buf()) } else { p.to_path_buf() })
+            .filter(|p| p.starts_with(&ruta))
+            .map(|p| format!(" (require-not (subpath \"{}\"))", literal(&p))).collect();
         let excepcion_git = git_comun.filter(|p| p.starts_with(&ruta))
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).unwrap_or_default();
         // Los ancestros privados solo exponen metadatos para realpath/lstat, nunca su contenido.
-        let ancestros = if recorrido && sol.cwd.starts_with(&ruta) {
-            format!(" (require-not (path-ancestors \"{}\"))", literal(&sol.cwd))
+        let ancestros = if recorrido && cwd.starts_with(&ruta) {
+            format!(" (require-not (path-ancestors \"{}\"))", literal(&cwd))
         } else { String::new() };
         if recorrido {
             reglas.push_str(&format!("(deny file-read-data (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n(deny file-read-metadata (require-all (subpath \"{}\"){excepciones}{excepcion_git}{ancestros}))\n", literal(&ruta), literal(&ruta)));
@@ -175,6 +183,28 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
 mod tests {
     use super::*;
     use crate::isolation::ModoAislamiento;
+    #[test]
+    fn recorrido_library_permite_ejecutar_la_fase_sin_abrir_datos_vecinos() {
+        let home = std::path::Path::new("/Users/prueba-vite");
+        let raiz = home.join("Library/Application Support/cr.castor.fde/fiber/fases-worktrees/fase");
+        let mut sol = solicitud(home);
+        sol.cwd = raiz.join("frontend");
+        sol.lectura_rx = vec![raiz.clone()];
+        sol.escritura_rw = vec![raiz.clone()];
+        sol.permitir_red = false;
+        sol.modo = ModoAislamiento::RecorridoLocal([60845, 0, 0, 0]);
+        let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+        assert!(perfil.contains(&format!("(allow file-read* (subpath \"{}\"))", literal(&raiz))));
+        assert!(perfil.contains(&format!("(allow process-exec (subpath \"{}\"))", literal(&raiz))));
+        let datos = literal(&home.join("Library/Application Support/cr.castor.fde"));
+        for regla in perfil.lines().filter(|l| l.starts_with("(deny file-read-") && l.contains(&datos)) {
+            assert!(regla.contains(&format!("(require-not (subpath \"{}\"))", literal(&raiz))));
+        }
+        assert!(!perfil.contains(&format!("(allow file-read* (subpath \"{datos}\"))")));
+        assert!(perfil.contains("(deny network*)"));
+        assert!(perfil.contains(r#"(allow network-bind network-inbound (local ip "localhost:60845"))"#));
+    }
+
     #[test]
     fn worktree_privado_con_espacios_conserva_metadatos_de_ancestros_y_lectura_de_la_raiz() {
         let base = std::path::Path::new("/private/tmp/arranque con espacios");

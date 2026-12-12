@@ -306,6 +306,26 @@ fn repair_sin_motivo_concreto_no_invoca_al_implementador() {
 }
 
 #[test]
+fn auditor_repair_por_arranque_del_motor_detiene_sin_reparar() {
+    for motivo in [
+        "ARRANQUE_FALLIDO: /bin/bash: vite: command not found",
+        "ARRANQUE_FALLIDO: causa=exit 127",
+        "ARRANQUE_FALLIDO: sandbox_apply: Operation not permitted",
+        "ARRANQUE_MOTOR: no se pudo iniciar",
+    ] {
+        let doble = registrar_reparacion("Implementar interfaz", &[("src/a.js", motivo)]);
+        let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+        assert_eq!(res.status, "BLOCKED", "{motivo}");
+        assert_eq!(res.reason, "AUDITOR_BLOCK");
+        assert!(res.error.as_deref().unwrap().contains(motivo));
+        assert!(doble.prompts.borrow().is_empty());
+        assert_eq!(crate::registro_fallos::clasificar(&crate::registro_fallos::Entrada {
+            motivo: res.error.as_deref().unwrap(), criterio_cumplible: true, ..Default::default()
+        }).0, crate::registro_fallos::Culpa::Motor);
+    }
+}
+
+#[test]
 fn prueba_fallida_sin_salida_no_dispara_reparacion() {
     let mut doble = registrar_reparacion("Revisá el formulario.", &[]);
     doble.salida_pruebas_fallidas = Some(" \n ".into());
