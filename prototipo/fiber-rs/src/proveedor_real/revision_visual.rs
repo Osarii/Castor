@@ -147,10 +147,7 @@ impl ProveedorMisionReal {
             let detalle = despues["aviso"]
                 .as_str()
                 .unwrap_or("La vista no produjo una captura.");
-            return Ok(Err(reparar(
-                archivo,
-                format!("No se pudo comprobar la interfaz. {detalle}"),
-            )));
+            return sin_captura(archivo, detalle).map(|respuesta| Err(respuesta));
         };
         let proyecto = self
             .contexto_modulos
@@ -165,9 +162,33 @@ impl ProveedorMisionReal {
     }
 }
 
+fn sin_captura(archivo: &str, detalle: &str) -> Result<RespuestaAuditor, String> {
+    use crate::arranque_proyecto::{fallo_arranque_motor, PREFIJO_ENTORNO, PREFIJO_SISTEMA};
+    if fallo_arranque_motor(detalle) || detalle.starts_with(PREFIJO_ENTORNO)
+        || detalle.starts_with(PREFIJO_SISTEMA) || detalle.contains("CANCELLED")
+        || detalle.contains("TERMINATION_UNCONFIRMED")
+    {
+        return Err(crate::secretos::redactar(detalle));
+    }
+    Ok(reparar(archivo, format!("No se pudo comprobar la interfaz. {detalle}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallo_del_aislamiento_no_se_envia_al_reparador() {
+        for detalle in [
+            "ARRANQUE_MOTOR: ARRANQUE_FALLIDO: causa=exit 127; vite instalado",
+            "ARRANQUE_FALLIDO: causa=exit 1; sandbox-exec: sandbox_apply: Operation not permitted",
+            "No se pudo preparar el entorno de verificación. Puerto no disponible",
+        ] {
+            assert!(sin_captura("src/App.svelte", detalle).is_err());
+        }
+        assert_eq!(sin_captura("src/App.svelte", "ARRANQUE_FALLIDO: causa=exit 1; SyntaxError en App.svelte")
+            .unwrap().verdict, VeredictoAuditoria::Repair);
+    }
 
     #[test]
     fn auditor_rechaza_captura_sin_estilo_aunque_el_dictamen_general_apruebe() {

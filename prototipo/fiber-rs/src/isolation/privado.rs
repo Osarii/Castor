@@ -95,13 +95,25 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
         if let Some(ruta) = std::env::var_os(clave) { datos.push(ruta.into()); }
     }
     let sesion_agy = (sol.modo == super::ModoAislamiento::TokenRestringidoAgy).then(|| home.join(".gemini"));
+    let recorrido = matches!(sol.modo, super::ModoAislamiento::RecorridoLocal(_) | super::ModoAislamiento::VistaLocal(_));
     for ruta in datos {
-        let excepciones: String = [&sol.cwd, &tmp].into_iter().chain(sesion.iter())
+        let excepciones: String = [&sol.cwd, &tmp].into_iter()
+            .chain(sol.lectura_rx.iter().chain(&sol.escritura_rw).filter(|p| recorrido && sol.cwd.starts_with(p)))
+            .chain(sesion.iter())
             .chain(env("CODEX_HOME").iter()).chain(sesion_agy.iter()).filter(|p| p.starts_with(&ruta))
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).collect();
         let excepcion_git = git_comun.filter(|p| p.starts_with(&ruta))
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).unwrap_or_default();
-        reglas.push_str(&format!("(deny file-read* (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n(deny file-write* (require-all (subpath \"{}\"){excepciones}))\n", literal(&ruta), literal(&ruta)));
+        // Los ancestros privados solo exponen metadatos para realpath/lstat, nunca su contenido.
+        let ancestros = if recorrido && sol.cwd.starts_with(&ruta) {
+            format!(" (require-not (path-ancestors \"{}\"))", literal(&sol.cwd))
+        } else { String::new() };
+        if recorrido {
+            reglas.push_str(&format!("(deny file-read-data (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n(deny file-read-metadata (require-all (subpath \"{}\"){excepciones}{excepcion_git}{ancestros}))\n", literal(&ruta), literal(&ruta)));
+        } else {
+            reglas.push_str(&format!("(deny file-read* (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n", literal(&ruta)));
+        }
+        reglas.push_str(&format!("(deny file-write* (require-all (subpath \"{}\"){excepciones}))\n", literal(&ruta)));
     }
     for ruta in [".cargo/registry", ".cargo/git", ".cargo/bin"] {
         reglas.push_str(&format!("(deny file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
@@ -163,6 +175,22 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
 mod tests {
     use super::*;
     use crate::isolation::ModoAislamiento;
+    #[test]
+    fn worktree_privado_con_espacios_conserva_metadatos_de_ancestros_y_lectura_de_la_raiz() {
+        let base = std::path::Path::new("/private/tmp/arranque con espacios");
+        let raiz = base.join("Library/Application Support/cr.castor.fde/fiber/fases-worktrees/fase");
+        let mut sol = solicitud(base);
+        sol.modo = ModoAislamiento::RecorridoLocal([59578, 0, 0, 0]);
+        sol.cwd = raiz.join("frontend");
+        sol.lectura_rx = vec![raiz.clone()];
+        sol.escritura_rw = vec![raiz.clone()];
+        let perfil = perfil(&sol, None);
+        let datos = literal(&base.join("Library/Application Support/cr.castor.fde"));
+        let regla = perfil.lines().find(|l| l.starts_with("(deny file-read-metadata") && l.contains(&datos)).expect("la denegación de datos privados debe preservar los metadatos autorizados");
+        assert!(regla.contains(&format!("(require-not (path-ancestors \"{}\"))", literal(&sol.cwd))));
+        assert!(regla.contains(&format!("(require-not (subpath \"{}\"))", literal(&raiz))));
+        assert!(perfil.contains(&format!("(deny file-read-data (require-all (subpath \"{datos}\")")));
+    }
     #[test]
     fn perfil_permite_arranque_libignition_sin_abrir_subarboles() {
         for modo in [ModoAislamiento::ProyectoPrivado, ModoAislamiento::ContenedorEstricto, ModoAislamiento::NativoDelAgente, ModoAislamiento::TokenRestringidoAgy] {

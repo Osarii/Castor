@@ -44,6 +44,7 @@ regla!(m06_integracion, "CONFLICTO_INTEGRACION: la rama no se integra limpiament
 regla!(m07_manifiesto, "BLOQUEO: el manifiesto no es válido contra la nueva base", Motor, Manifiesto, "M07");
 regla!(m08_checkpoint, "BLOCKED: CHECKPOINT_INVALIDO", Motor, Checkpoint, "M08");
 regla!(m09_sandbox, "TEST_SANDBOX_CANARY_FAILED", Motor, Sandbox, "M09");
+regla!(m09_arranque, "AUDITOR_REPAIR: ARRANQUE_MOTOR: ARRANQUE_FALLIDO: causa=exit 127; Operation not permitted", Motor, Sandbox, "M09");
 regla!(m10_presupuesto, "BLOQUEO: presupuesto de invocaciones agotado", Motor, PresupuestoInvocaciones, "M10");
 regla!(m12_procesos, "pruebas no ejecutables: TERMINATION_LEAK: el hijo salió con descendientes activos", Motor, ProcesosSobrantesPruebas, "M12");
 regla!(m13_contrato, "Auditoría: REPAIR quimera.arranque.json es inválido: unknown field 'comando'", Motor, ContratoArranqueAmbiguo, "M13");

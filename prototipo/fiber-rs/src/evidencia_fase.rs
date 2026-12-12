@@ -210,9 +210,10 @@ pub(crate) fn con_servidor<T>(
         match salida {
             Err(error) if error.contains("TERMINATION_UNCONFIRMED") => return Err(error),
             Ok(salida) if termino && resultado.is_err() && salida.exit_code != 0 => {
-                let detalle = crate::runner::diagnostic_text(&salida.stderr, 300);
+                let detalle = crate::arranque_proyecto::diagnostico(&salida.stderr);
                 return resultado.map_err(|e| format!("ARRANQUE_FALLIDO: comando={comando}; causa=exit {}; {e} {detalle}", salida.exit_code));
             }
+            Err(error) if resultado.is_err() => return resultado.map_err(|e| format!("{e} {}", crate::arranque_proyecto::diagnostico(&error))),
             _ => {}
         }
         resultado

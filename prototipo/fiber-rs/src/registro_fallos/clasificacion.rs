@@ -53,6 +53,9 @@ pub fn clasificar(e: &Entrada<'_>) -> Decision {
         return (Indeterminado, CanceladaPorOperador, "D01");
     }
     if t.trim().is_empty() { return (Indeterminado, MotivoVacio, "D02"); }
+    if crate::arranque_proyecto::fallo_arranque_motor(e.motivo) {
+        return (Motor, Sandbox, "M09");
+    }
     // Reutilizar el detector del proveedor, sin otra lista de señales de cuota.
     if t.contains("cerebro_cupos_espera") || crate::proveedor_real::evento_terminal::es_texto_cuota(&t) {
         return (Entorno, Cuota, "E01");

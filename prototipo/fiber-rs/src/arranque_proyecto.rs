@@ -218,6 +218,12 @@ pub fn requiere_arranque(repo: &Path) -> bool {
 pub const PREFIJO_SISTEMA: &str = "Requiere intervención en el sistema.";
 pub const PREFIJO_ENTORNO: &str = "No se pudo preparar el entorno de verificación.";
 
+/// Solo señales de infraestructura; un exit 1 o un timeout por sí solos no atribuyen culpa.
+pub fn fallo_arranque_motor(texto: &str) -> bool {
+    texto.contains("ARRANQUE_MOTOR:")
+        || ["MACOS_SANDBOX_", "sandbox_apply:", "sandbox-exec: sandbox"].iter().any(|s| texto.contains(s))
+}
+
 mod contrato;
 pub use contrato::{comprobar_requisitos, CONTRATO_ARRANQUE, EJEMPLO_ARRANQUE, AVISO_COMANDO_RAIZ};
 
@@ -418,15 +424,16 @@ impl Entorno<'_> {
         let sol = self.solicitud(proceso, &runtime(programa)?, args, direccion.port());
         let comando = format!("{programa} {}", sol.args.join(" "));
         let detener = AtomicBool::new(false);
-        let ultimas = Mutex::new(std::collections::VecDeque::new());
+        let ultimas = Mutex::new([std::collections::VecDeque::new(), std::collections::VecDeque::new()]);
         let error_http = Mutex::new(None);
-        let linea = |_: CanalSalida, linea: &str| {
+        let linea = |canal: CanalSalida, linea: &str| {
             if error_http_en_log(linea) {
                 if let Ok(mut error) = error_http.lock() {
                     *error = Some(diagnostico(linea));
                 }
             }
-            if let Ok(mut lineas) = ultimas.lock() {
+            if let Ok(mut canales) = ultimas.lock() {
+                let lineas = &mut canales[usize::from(canal == CanalSalida::Stderr)];
                 if lineas.len() == 12 {
                     lineas.pop_front();
                 }
@@ -464,21 +471,19 @@ impl Entorno<'_> {
                 }
             }
             if termino || resultado.is_err() {
-                let texto = ultimas
+                let canales = ultimas
                     .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .iter()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let detalle = match &salida {
-                    Ok(s) if termino && s.exit_code != 0 => format!(
-                        "ARRANQUE_FALLIDO: comando={comando}; causa=exit {}; Código de salida {}. {}\n{}",
+                    .unwrap_or_else(|e| e.into_inner());
+                let texto = canales.iter().map(|lineas| lineas.iter().cloned().collect::<Vec<_>>().join("\n"))
+                    .collect::<Vec<_>>().join("\nstderr:\n");
+                let (causa, detalle) = match &salida {
+                    Ok(s) if termino && s.exit_code != 0 => (format!(
+                        "ARRANQUE_FALLIDO: comando={comando}; causa=exit {}; Código de salida {}.",
                         s.exit_code,
-                        s.exit_code, s.stderr, s.stdout
-                    ),
-                    Ok(_) => String::new(),
-                    Err(e) => e.clone(),
+                        s.exit_code
+                    ), format!("{}\nstderr:\n{}", diagnostico(&s.stdout), diagnostico(&s.stderr))),
+                    Ok(_) => (String::new(), String::new()),
+                    Err(e) => (String::new(), e.clone()),
                 };
                 return resultado
                     .and_then(|valor| {
@@ -491,7 +496,15 @@ impl Entorno<'_> {
                             Ok(valor)
                         }
                     })
-                    .map_err(|e| format!("{e} {}", diagnostico(&format!("{texto}\n{detalle}"))));
+                    .map_err(|e| {
+                        let error = format!("{causa} {e} {}", diagnostico(&format!("{texto}\n{detalle}")));
+                        let binario_instalado = matches!(proceso.tipo, Tipo::Bun { vite: true, .. })
+                            && proceso.cwd.join("node_modules/.bin/vite").is_file();
+                        let resolucion_fallida = matches!(&salida, Ok(s) if s.exit_code == 127) && binario_instalado;
+                        if fallo_arranque_motor(&error) || resolucion_fallida {
+                            format!("{PREFIJO_ENTORNO} ARRANQUE_MOTOR: {error}")
+                        } else { error }
+                    });
             }
             if let Some(error) = error_http
                 .lock()
@@ -515,7 +528,7 @@ fn error_http_en_log(linea: &str) -> bool {
     codigo.is_some_and(|n| (500..600).contains(&n)) || linea.contains("http proxy error:")
 }
 
-fn diagnostico(texto: &str) -> String {
+pub(crate) fn diagnostico(texto: &str) -> String {
     crate::secretos::redactar(texto)
         .chars()
         .rev()
@@ -814,8 +827,8 @@ mod tests {
                 assert_eq!(sol.args, ["--bun", "run", "dev"]);
                 Ok(crate::isolation::SalidaAislada {
                     exit_code: 17,
-                    stdout: String::new(),
-                    stderr: "No se pudo abrir la base SQLite de la copia.".into(),
+                    stdout: "ruido de stdout\n".repeat(1000),
+                    stderr: format!("$ vite {}\nNo se pudo abrir la base SQLite de la copia.", "ruido\n".repeat(1000)),
                 })
             }
         }
@@ -844,4 +857,33 @@ mod tests {
         assert!(error.contains("Código de salida 17"));
         assert!(error.contains("base SQLite"));
     }
+
+    #[test]
+    fn vite_instalado_no_encontrado_es_fallo_del_motor_pero_un_error_de_codigo_no() {
+        struct Fallido(i32);
+        impl Aislamiento for Fallido {
+            fn nombre(&self) -> &'static str { "simulado" }
+            fn ejecutar(&self, _: &SolicitudAislada) -> Result<crate::isolation::SalidaAislada, String> {
+                Ok(crate::isolation::SalidaAislada {
+                    exit_code: self.0, stdout: String::new(),
+                    stderr: if self.0 == 127 { "vite: command not found" } else { "SyntaxError en App.svelte" }.into(),
+                })
+            }
+        }
+        let temp = Temporal::crear();
+        fs::create_dir_all(temp.0.join("node_modules/.bin")).unwrap();
+        fs::write(temp.0.join("node_modules/.bin/vite"), "instalado").unwrap();
+        let proceso = Proceso { cwd: temp.0.clone(), tipo: Tipo::Bun { script: "dev".into(), vite: true, dependencias: true } };
+        for codigo in [127, 1] {
+            let entorno = Entorno { cache_local: false, repo: &temp.0, aislamiento: &Fallido(codigo),
+                cancelar: &AtomicBool::new(false), tiempo_ms: 1000, puertos: [8123, 0, 0, 0] };
+            let error = entorno.con_proceso::<()>(&proceso, "127.0.0.1:8123".parse().unwrap(), |_| panic!("no escucha")).unwrap_err();
+            assert!(error.contains(&format!("causa=exit {codigo}")), "{error}");
+            assert_eq!(fallo_arranque_motor(&error), codigo == 127, "{error}");
+        }
+    }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "arranque_proyecto/vite_real.rs"]
+mod vite_real;
