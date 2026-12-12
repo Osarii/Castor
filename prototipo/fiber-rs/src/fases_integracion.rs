@@ -324,8 +324,10 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
     let resultado = if accion != "confirmar_integracion" {
         match (id, tid) {
             _ if datos.get("confirmado") != Some(&Value::Bool(true)) =>
-                Err("Iniciar un intento nuevo puede usar cuota y descarta la copia de la fase. Requiere \"confirmado\": true".into()),
-            (Some(id), Some(tid)) if accion == "reintentar_fase" => reejecutar(&mut store, data, id, tid, if datos["conservar_candidato"] == true { Reejecucion::FalloConCandidato } else { Reejecucion::Fallo }),
+                Err("Continuar puede usar cuota. Empezar de cero descarta el trabajo guardado. Requiere \"confirmado\": true".into()),
+            (Some(id), Some(tid)) if accion == "reintentar_fase" => {
+                reejecutar(&mut store, data, id, tid, if datos["empezar_de_cero"] == true { Reejecucion::Fallo } else { Reejecucion::FalloConCandidato })
+            },
             (Some(id), Some(tid)) => reejecutar_fase(&mut store, data, id, tid),
             _ => Err("Faltan los parámetros 'id' y 'tarea'".into()),
         }
@@ -342,7 +344,12 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
 /// Salida de un conflicto de integración: descarta la rama de la fase y la deja pendiente para
 /// ejecutarse de nuevo sobre el HEAD actual del repositorio. Respeta los límites de intentos.
 pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
-    reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual)
+    let o = store.obtener(objetivo_id)?;
+    if o.tareas.iter().any(|t| t.entrada.id == tid && admite_reintento(&o, t)) {
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::FalloConCandidato)
+    } else {
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -362,7 +369,7 @@ pub(crate) fn admite_reintento(o: &Objetivo, t: &Tarea) -> bool {
             agotados || t.estado == EstadoTarea::EsperandoAprobacion && (
                 ["CEREBRO_CUPOS_ESPERA:", "Corrida interrumpida", "Misión cancelada por el operador", "SILENCIO:"]
                     .iter().any(|p| t.motivo.starts_with(p))
-                || (t.checkpoint.is_some() && !t.motivo.starts_with("BLOQUEO:"))
+                || t.checkpoint.is_some() || t.motivo.starts_with("BLOQUEO: no se pudo guardar el punto de control:")
             )
         }
         _ => false,
@@ -404,14 +411,16 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         .ok_or("Falta repo en el manifiesto")?.to_string();
     let repo = Path::new(&repo_txt);
     let checkpoint = if conservar {
-        Some(match &tarea.checkpoint {
+        match &tarea.checkpoint {
             Some(c) => Some(c.clone()),
             None => {
                 let m: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone()).map_err(|e| e.to_string())?;
-                let run = tarea.mision.as_ref().or_else(|| tarea.historial_misiones.last()).ok_or("No hay un intento anterior para recuperar")?;
-                crate::fase_silencio::desde_resultado(data, &m, run)?
+                match tarea.mision.as_ref() {
+                    Some(run) => crate::fase_silencio::recuperar(data, &m, run)?,
+                    None => None,
+                }
             }
-        }.ok_or("No hay un punto de control ni parches completos para recuperar")?)
+        }
     } else { None };
     let base = match &checkpoint { Some(c) => c.base_commit.clone(), None => head_sha(repo)? };
     let mut variantes = tarea.entrada.variantes.clone();
@@ -460,7 +469,7 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         t.intento_aprobado = !automatico;
         if let Some(n) = concesion { t.intento_concedido = Some(n); }
         if !t.entrada.depende_de.is_empty() {
-            t.base_integrada = if reintento && es_plan_automatico { None } else { Some(base.clone()) };
+            t.base_integrada = if reintento && es_plan_automatico && checkpoint.is_none() { None } else { Some(base.clone()) };
         }
         if reintento {
             t.checkpoint = checkpoint.clone();

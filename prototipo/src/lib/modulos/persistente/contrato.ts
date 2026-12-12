@@ -111,7 +111,7 @@ export interface TareaObjetivo {
   historial_misiones?: string[];
   uso_intentos?: UsoIntento[];
   diagnostico?: 'pruebas' | 'auditoria' | null;
-  checkpoint?: { run_id: string; base_rama?: string | null } | null;
+  checkpoint?: { run_id: string; base_rama?: string | null; archivos_tocados?: string[]; base_commit?: string } | null;
   rama_fase?: string | null;
   commit_fase?: string | null;
   integrada_en?: string | null;

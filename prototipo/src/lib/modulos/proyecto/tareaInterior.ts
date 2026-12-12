@@ -39,7 +39,7 @@ export function decisionTarea(objetivo: ObjetivoPersistente) {
       : (accion.porIntegrar ? accion.motivo : motivoLegible(fase.motivo)) || accion.motivo,
     porQue: presentacion.porQue,
     reintento: presentacion.reintento,
-    accion: presentacion.accion === 'reanudar' || presentacion.accion === 'reintentar' ? presentacion.accion
+    accion: presentacion.accion === 'reintentar' ? presentacion.accion
       : accion.principal === 'continuar' && !accion.deshabilitada && !accion.confirmarBase ? 'aprobar'
         : 'revisar',
   };

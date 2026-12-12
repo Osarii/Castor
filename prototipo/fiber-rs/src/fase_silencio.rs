@@ -117,7 +117,7 @@ pub(crate) fn checkpoint(data: &Path, fase: &FaseWorktree) -> Result<Option<Chec
     if let Some(parches) = meta.get("parches") {
         let diffs: Vec<crate::evidence::DiffArchivo> = serde_json::from_value(parches.clone()).map_err(|e| e.to_string())?;
         return Ok(Some(CheckpointTarea { run_id: fase.run_id.clone(), archivos_tocados: diffs.into_iter().map(|d| d.path).collect(),
-            base_commit: fase.base_commit.clone(), base_rama: None }));
+            base_commit: fase.base_commit.clone(), base_rama: Some(format!("refs/heads/{}", fase.rama)) }));
     }
     Ok(candidato(&leer_meta(&ruta_meta(data, &fase.run_id))?)?.map(|c| CheckpointTarea {
         run_id: fase.run_id.clone(),
@@ -127,7 +127,7 @@ pub(crate) fn checkpoint(data: &Path, fase: &FaseWorktree) -> Result<Option<Chec
     }))
 }
 
-pub(crate) fn conservar_cancelada(data: &Path, fase: &FaseWorktree) -> Result<Option<CheckpointTarea>, String> {
+pub(crate) fn conservar(data: &Path, fase: &FaseWorktree, desde_pruebas: bool) -> Result<Option<CheckpointTarea>, String> {
     let archivos = crate::safe_git::archivos_modificados(fase.ruta())?;
     crate::secretos::revisar_archivos(fase.ruta(), &archivos)?;
     let diffs = crate::evidence::diff_checkpoint(fase.ruta(), &fase.base_commit, &archivos)?;
@@ -138,10 +138,32 @@ pub(crate) fn conservar_cancelada(data: &Path, fase: &FaseWorktree) -> Result<Op
     let ruta = ruta_meta(data, &fase.run_id);
     let mut meta = leer_meta(&ruta)?;
     if let Some(c) = candidato(&meta)? { meta["archivos_instalacion"] = serde_json::json!(c.pruebas.archivos_instalacion); }
-    meta.as_object_mut().ok_or("Metadato de fase inválido")?.remove("candidato");
+    let candidato_vigente = candidato(&meta)?.is_some_and(|c| {
+        let mut anterior = c.snapshot;
+        anterior.rama.clone_from(&fase.rama);
+        SnapshotAuditoria::capturar(fase.ruta(), &fase.base_commit, &archivos)
+            .is_ok_and(|(actual, _)| actual == anterior)
+    });
+    if !desde_pruebas || !candidato_vigente { meta.as_object_mut().ok_or("Metadato de fase inválido")?.remove("candidato"); }
     meta["parches"] = serde_json::to_value(diffs).map_err(|e| e.to_string())?;
     escribir_meta(&ruta, &meta)?;
     checkpoint(data, fase)
+}
+
+/// Primero salva el disco; si la copia desapareció, usa metadatos o evidencia completa.
+pub(crate) fn recuperar(data: &Path, m: &ManifiestoMision, run: &str) -> Result<Option<CheckpointTarea>, String> {
+    if crate::objetivo_resultado::leer_evidencia(data, run).ok().flatten().is_some_and(|ev| ev.status == "VERIFIED") {
+        return Ok(None);
+    }
+    if let Some(fase) = listar_fases(data).into_iter().find(|f| f.run_id == run) {
+        if fase.ruta().is_dir() { return conservar(data, &fase, false); }
+        if let Some(c) = checkpoint(data, &fase)? { return Ok(Some(c)); }
+    }
+    let c = desde_resultado(data, m, run)?;
+    if c.is_none() && crate::objetivo_resultado::leer_evidencia(data, run)?.is_some_and(|ev| !ev.changed_files.is_empty()) {
+        return Err("No se pudo recuperar el trabajo guardado: faltan parches completos. Conserva el respaldo o elige «Empezar de cero».".into());
+    }
+    Ok(c)
 }
 
 pub(crate) fn desde_resultado(data: &Path, m: &ManifiestoMision, run: &str) -> Result<Option<CheckpointTarea>, String> {
@@ -188,6 +210,15 @@ fn reconstruir(data: &Path, m: &ManifiestoMision, c: &CheckpointTarea, run: &str
         if archivos.iter().any(|a| !c.archivos_tocados.contains(a)) || c.archivos_tocados.iter().any(|a| !archivos.contains(a)) {
             return Err("Los archivos reconstruidos no coinciden con el punto de control".into());
         }
+        let ruta = ruta_meta(data, run);
+        let mut nueva_meta = leer_meta(&ruta)?;
+        nueva_meta["parches"] = serde_json::to_value(&diffs).map_err(|e| e.to_string())?;
+        if let Some(anterior) = meta {
+            for clave in ["candidato", "archivos_instalacion"] {
+                if let Some(valor) = anterior.get(clave) { nueva_meta[clave] = valor.clone(); }
+            }
+        }
+        escribir_meta(&ruta, &nueva_meta)?;
         Ok(())
     };
     if let Err(e) = restaurar() { fase.eliminar_todo(data); return Err(e); }
@@ -197,6 +228,9 @@ fn reconstruir(data: &Path, m: &ManifiestoMision, c: &CheckpointTarea, run: &str
 pub fn retomar(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, run: &str) -> Result<FaseWorktree, String> {
     uuid::Uuid::parse_str(&checkpoint.run_id).map_err(|e| e.to_string())?;
     uuid::Uuid::parse_str(run).map_err(|e| e.to_string())?;
+    if crate::safe_git::head_sha(Path::new(&m.project.repo))? != checkpoint.base_commit {
+        return Err("La base cambió desde el último intento. El trabajo sigue guardado; elige «Empezar de cero» para usar la base actual.".into());
+    }
     let anterior = listar_fases(data).into_iter().find(|f| f.run_id == checkpoint.run_id);
     let Some(anterior) = anterior else { return reconstruir(data, m, checkpoint, run, None) };
     let repo = Path::new(&m.project.repo);
@@ -227,6 +261,9 @@ pub fn retomar(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, 
         rama, pid: Some(std::process::id()), ..anterior.clone() };
     let mut meta = serde_json::to_value(&fase).map_err(|e| e.to_string())?;
     if let Some(c) = meta_anterior.get("candidato") { meta["candidato"] = c.clone(); }
+    for clave in ["parches", "archivos_instalacion"] {
+        if let Some(valor) = meta_anterior.get(clave) { meta[clave] = valor.clone(); }
+    }
     let guardar = escribir_meta(&ruta_meta(data, run), &meta);
     if let Err(e) = guardar {
         let rama = crate::safe_git::git_seguro(fase.ruta(), &["branch", "-m", &anterior.rama]);
@@ -251,8 +288,9 @@ pub fn devolver(data: &Path, fase: &FaseWorktree, checkpoint: Option<&Checkpoint
     let anterior = FaseWorktree { run_id: c.run_id.clone(), ruta: ruta.to_string_lossy().into_owned(), rama, ..fase.clone() };
     crate::safe_git::git_seguro(Path::new(&fase.repo), &["worktree", "move", &fase.ruta, &anterior.ruta])?;
     let mut meta = serde_json::to_value(&anterior).map_err(|e| e.to_string())?;
-    if let Some(c) = leer_meta(&ruta_meta(data, &fase.run_id))?.get("candidato") {
-        meta["candidato"] = c.clone();
+    let actual = leer_meta(&ruta_meta(data, &fase.run_id))?;
+    for clave in ["candidato", "parches", "archivos_instalacion"] {
+        if let Some(valor) = actual.get(clave) { meta[clave] = valor.clone(); }
     }
     escribir_meta(&ruta_meta(data, &anterior.run_id), &meta)?;
     fase.olvidar(data);
@@ -282,7 +320,7 @@ mod tests {
             "schema":"orchestor.mission/v1", "project":{"id":"p","repo":repo,"base_commit":base},
             "objective":"recuperar", "assignments":[], "authorized_files":["existente.txt", "nuevo.txt", "imagen.bin"]
         })).unwrap();
-        let c = conservar_cancelada(&data, &fase).unwrap().unwrap();
+        let c = conservar(&data, &fase, false).unwrap().unwrap();
         assert!(ruta_meta(&data, &run).is_file());
         let diffs = crate::evidence::diff_checkpoint(fase.ruta(), &base, &c.archivos_tocados).unwrap();
         fase.quitar_worktree();

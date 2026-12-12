@@ -183,7 +183,7 @@ fn alcances_solapados_o_dependencias_no_concurren() {
 }
 
 #[test]
-fn una_fase_fallida_se_descarta_sin_tocar_a_las_demas() {
+fn una_fase_fallida_conserva_su_trabajo_sin_tocar_a_las_demas() {
     let e = Entorno::nuevo();
     let id = e.objetivo(2, vec![e.tarea("ok", "src/ok.rs", &[]), e.tarea("mal", "src/mal.rs", &[])]);
     let ejecutor = EjecutorFases::con_pausa(100);
@@ -195,7 +195,8 @@ fn una_fase_fallida_se_descarta_sin_tocar_a_las_demas() {
     assert_ne!(mal.estado, EstadoTarea::Verificada);
     assert!(mal.rama_fase.is_none());
     let rama_mal = format!("castor/fase/{}", mal.mision.unwrap());
-    assert!(!e.rama_existe(&rama_mal), "la rama de una fase fallida se elimina");
+    assert!(e.rama_existe(&rama_mal), "la rama fallida conserva el trabajo");
+    assert_eq!(mal.checkpoint.unwrap().archivos_tocados, ["src/mal.rs"]);
 }
 
 #[test]
@@ -286,6 +287,7 @@ fn fase_con_clave_en_un_archivo_no_hace_commit_ni_queda_verificada() {
     let t = e.tarea_de(&id, "fuga-falsa-fase");
     assert_ne!(t.estado, EstadoTarea::Verificada, "{}", t.motivo);
     assert!(t.commit_fase.is_none() && t.rama_fase.is_none());
-    assert!(!e.rama_existe(&format!("castor/fase/{}", t.mision.unwrap())));
+    assert!(e.rama_existe(&format!("castor/fase/{}", t.mision.unwrap())));
+    assert!(t.motivo.contains("El trabajo sigue en la copia"));
     fiber_rs::secretos::borrar("CLAVE_FUGA_FASE");
 }

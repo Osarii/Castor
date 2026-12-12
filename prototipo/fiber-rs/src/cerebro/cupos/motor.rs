@@ -33,8 +33,7 @@ pub(crate) fn comprobar_mision(cfg: &ConfigAgentes, m: &crate::mission::Manifies
     let mut agentes = vec![m.agente_auditor()];
     let fase = crate::fase_silencio::metadato_mision(m)?;
     let retoma_pruebas = match fase {
-        Some((_, fase)) => Path::new(&fase.ruta).parent().and_then(Path::parent)
-            .map(|data| crate::fase_silencio::checkpoint(data, &fase)).transpose()?.flatten().is_some(),
+        Some((ruta, fase)) => crate::fase_silencio::cargar(&ruta, &fase, m)?.is_some(),
         None => false,
     };
     if m.plantilla.is_none() && !retoma_pruebas {

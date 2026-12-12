@@ -194,13 +194,14 @@ fn fase_con_limite_uno_conserva_el_candidato_y_continua_desde_pruebas() {
     assert!(!worktrees[0].ruta().exists());
     fase.quitar_worktree();
     reanudar();
-    assert!(!paso(&mut store));
+    assert!(paso(&mut store));
     let sin_copia = store.obtener(&obj.id).unwrap().tareas.remove(0);
-    assert!(sin_copia.motivo.contains("Falta un candidato completo para reconstruir"), "{}", sin_copia.motivo);
-    assert_eq!(ejecutor.ejecuciones.load(Ordering::SeqCst), 2);
+    assert!(sin_copia.checkpoint.is_some(), "Se reconstruye desde los parches guardados");
+    assert_eq!(ejecutor.ejecuciones.load(Ordering::SeqCst), 3);
     assert_eq!(fs::read_to_string(repo.join("del-usuario.txt")).unwrap(), "cambio local");
     assert_eq!(crate::safe_git::archivos_modificados(&repo).unwrap(), ["del-usuario.txt"]);
     fase.eliminar_todo(&data);
+    for restante in crate::fases_git::listar_fases(&data) { restante.eliminar_todo(&data); }
     assert!(crate::fases_git::listar_fases(&data).is_empty());
     assert!(crate::safe_git::git_seguro(&repo, &["branch", "--list", "castor/fase/*"]).unwrap().is_empty());
     fs::remove_dir_all(raiz).unwrap();

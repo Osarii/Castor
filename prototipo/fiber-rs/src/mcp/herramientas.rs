@@ -71,12 +71,12 @@ pub(super) fn herramientas() -> Vec<Value> {
         ),
         herramienta(
             "fase_cancelar",
-            "Cancela solo una fase en curso de un objetivo y elimina su worktree.",
+            "Cancela solo una fase en curso y guarda su trabajo para continuar después.",
             obj(json!({"id":{"type":"string"},"tarea":{"type":"string"}}), &["id", "tarea"]),
         ),
         herramienta(
             "fase_reejecutar",
-            "Tras un conflicto de integración, descarta la rama de la fase y la ejecuta de nuevo sobre el HEAD actual; consume cuota y requiere confirmación.",
+            "Continúa una fase sin verificar desde el trabajo guardado. También permite reejecutar un conflicto de integración; consume cuota y requiere confirmación.",
             obj(json!({"id":{"type":"string"},"tarea":{"type":"string"},"confirmado":{"type":"boolean"}}), &["id", "tarea", "confirmado"]),
         ),
         herramienta(

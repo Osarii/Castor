@@ -275,14 +275,18 @@ fn lanzar<'scope, 'env, 'a>(
         Err(_) => return Ok(Lanzamiento::SinPlaza),
     };
     let copia = crate::actividad_corrida::EtapaActividad::iniciar(data_dir, &run_id, "copia", None);
-    let retomada = match tarea.checkpoint.as_ref().map(|c| crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)).transpose() {
+    let recuperado = if tarea.checkpoint.is_none() {
+        tarea.mision.as_deref().map(|run| crate::fase_silencio::recuperar(data_dir, &manifiesto, run)).transpose()?.flatten()
+    } else { None };
+    let checkpoint = tarea.checkpoint.as_ref().or(recuperado.as_ref());
+    let retomada = match checkpoint.map(|c| crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)).transpose() {
         Ok(fase) => fase,
         Err(e) => {
-            bloquear(store, &o.id, &tarea.entrada.id, "checkpoint_no_disponible", format!("BLOQUEO: no se pudo retomar el checkpoint: {e}"))?;
+            bloquear(store, &o.id, &tarea.entrada.id, "checkpoint_no_disponible", format!("BLOQUEO: no se pudo continuar desde el trabajo guardado: {e}. Puedes elegir «Empezar de cero»."))?;
             return Ok(Lanzamiento::Saltada);
         }
     };
-    let checkpoint_retomado = retomada.as_ref().and(tarea.checkpoint.as_ref());
+    let checkpoint_retomado = retomada.as_ref().and(checkpoint);
     #[cfg(test)]
     let antes = std::time::Instant::now();
     let fase = match retomada.map(Ok).unwrap_or_else(|| FaseWorktree::crear(data_dir, Path::new(&manifiesto.project.repo), &run_id, &manifiesto.project.base_commit)) {
@@ -302,6 +306,18 @@ fn lanzar<'scope, 'env, 'a>(
         }
     };
     turno.fallo_pruebas_anterior = super::intento::contexto_pruebas(data_dir, tarea, &manifiesto);
+    if let Some(c) = checkpoint {
+        let ev = crate::objetivo_resultado::leer_evidencia(data_dir, &c.run_id).ok().flatten();
+        let motivo = ev.as_ref().and_then(|e| e.reason.as_deref()).unwrap_or(&tarea.motivo);
+        let fallo = if motivo.contains("TESTS_EXEC_FAILED") || motivo.contains("TESTS_NOT_EXECUTABLE") { "No se pudieron ejecutar las pruebas." }
+            else if motivo.contains("TESTS") { "Las pruebas fallaron." }
+            else if motivo.contains("REPAIR") { "La reparación se detuvo sin resolver el problema." }
+            else if motivo.contains("CUPO") || motivo.contains("BUDGET") || motivo.contains("QUOTA") { "Se agotó la cuota disponible." }
+            else if motivo.contains("AUDITOR_BLOCK") { "La revisión encontró problemas pendientes." }
+            else { "El intento anterior terminó sin verificar la fase." };
+        turno.notas.push(format!("Continúa desde el intento {}. Archivos ya guardados: {}. Último fallo: {} Continúa desde ahí sin reescribir lo que ya sirve.",
+            tarea.intentos, c.archivos_tocados.iter().take(20).cloned().collect::<Vec<_>>().join(", "), fallo));
+    }
     turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &run_id);
     let prestamo = crate::secretos::Prestamo::de(&run_id);
 
@@ -330,6 +346,13 @@ fn lanzar<'scope, 'env, 'a>(
             Err(_) => evidencia_fallida(&hilo_run, &manifiesto_fase, "FASE_PANIC: el ejecutor de la fase terminó con un pánico".into()),
         };
         completar_evidencia(&mut evidencia, Path::new(&ruta), archivos_antes, &hilo_identidad, prueba.as_deref());
+        if cancelar.load(std::sync::atomic::Ordering::SeqCst) && evidencia.status == "VERIFIED" {
+            evidencia.status = "CANCELLED".into();
+            evidencia.reason = Some("RUN_CANCELLED".into());
+        }
+        if evidencia.status != "VERIFIED" {
+            let _ = super::intento::completar_candidato(&mut evidencia, Path::new(&ruta), &manifiesto_fase.project.base_commit);
+        }
         crate::secretos::redactar_evidencia(&mut evidencia);
         if let Err(e) = guardar_resultado(data_dir, &evidencia) {
             evidencia.status = "FAILED".into();
@@ -351,8 +374,9 @@ fn lanzar<'scope, 'env, 'a>(
 }
 
 fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str, vuelo: Vuelo, mut evidencia: EvidenciaCorrida) -> Result<(), String> {
-    let cancelada = vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
-    let reanudar = cancelada && crate::corrida_silencio::reanudacion_solicitada(&store.obtener(objetivo_id)?, &vuelo.tarea_id);
+    let actual = store.obtener(objetivo_id)?;
+    let cancelada = actual.cancelado || vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
+    let reanudar = cancelada && crate::corrida_silencio::reanudacion_solicitada(&actual, &vuelo.tarea_id);
     let mut commit = None;
     if !cancelada && es_exito(&evidencia, &vuelo.manifiesto) {
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
@@ -372,17 +396,19 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
                 evidencia.status = "FAILED".into();
                 evidencia.reason = Some("FASE_COMMIT_FALLIDO".into());
                 evidencia.error = Some(e);
+                let _ = super::intento::completar_candidato(&mut evidencia, vuelo.fase.ruta(), &vuelo.fase.base_commit);
                 guardar_resultado(data_dir, &evidencia)?;
             }
         }
     }
-    let pruebas_fallidas = evidencia.status == "FAILED"
-        && evidencia.reason.as_deref() == Some(crate::mission_orchestration::FALLO_PRUEBAS);
-    let necesita_dependencia = evidencia.error.as_deref().is_some_and(|e| e.starts_with("NECESITA_DEPENDENCIA:"));
-    let checkpoint = if cancelada {
-        crate::fase_silencio::conservar_cancelada(data_dir, &vuelo.fase)?
-    } else if !necesita_dependencia && commit.is_none() && (!pruebas_fallidas || reanudar) {
-        crate::fase_silencio::checkpoint(data_dir, &vuelo.fase)?
+    let mut error_checkpoint = None;
+    let checkpoint = if commit.is_none() {
+        let desde_pruebas = !cancelada && !matches!(evidencia.reason.as_deref(),
+            Some(crate::mission_orchestration::FALLO_PRUEBAS | "MAX_REPAIRS_EXCEEDED" | "REPAIR_NO_CHANGES" | "REPAIR_REPEATED_CAUSE" | "AUDITOR_BLOCK" | "AUDITOR_REPAIR"));
+        match crate::fase_silencio::conservar(data_dir, &vuelo.fase, desde_pruebas) {
+            Ok(c) => c,
+            Err(e) => { error_checkpoint = Some(e); None }
+        }
     } else {
         None
     };
@@ -402,7 +428,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     let conservar_parcial = reanudar || evidencia.status == "AUDIT_INCOMPLETE"
         || crate::corrida_silencio::motivo(&evidencia).is_some()
         || crate::cuota_espera::es_evidencia(&evidencia);
-    let fallo_sin_commit = commit.is_none() && !conservar_parcial && checkpoint.is_none();
+    let fallo_sin_commit = commit.is_none() && !conservar_parcial && checkpoint.is_none() && error_checkpoint.is_none();
     let resultado = ResultadoFase { rama: vuelo.fase.rama.clone(), commit };
     let mut descartada = false;
     let guardado = store.cambiar(objetivo_id, "resultado_intento", &mut |obj| {
@@ -419,6 +445,10 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
             tarea.checkpoint = checkpoint.clone();
         } else if !conservar_parcial {
             tarea.checkpoint = None;
+        }
+        if let Some(error) = &error_checkpoint {
+            tarea.estado = EstadoTarea::EsperandoAprobacion;
+            tarea.motivo = format!("BLOQUEO: no se pudo guardar el punto de control: {error}. El trabajo sigue en la copia de la fase; revisa la causa antes de continuar.");
         }
         if !descartada && fallo_sin_commit && obj.tareas.iter().any(|t| t.integrada_en.is_some()) {
             if let Some(base) = &nueva_base {
@@ -444,7 +474,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
         } else if cancelada && checkpoint.is_some() && !reanudar {
             vuelo.fase.quitar_worktree();
             let _ = crate::safe_git::git_seguro(Path::new(&vuelo.fase.repo), &["branch", "-D", &vuelo.fase.rama]);
-        } else if (descartada && !reanudar) || fallo_sin_commit {
+        } else if error_checkpoint.is_none() && checkpoint.is_none() && ((descartada && !reanudar) || fallo_sin_commit) {
             vuelo.fase.eliminar_todo(data_dir);
         }
     }

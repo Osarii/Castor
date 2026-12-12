@@ -135,7 +135,7 @@ fn se_informa_el_choque_detectado_por_git_en_un_disco_sin_distincion_de_mayuscul
 }
 
 #[test]
-fn integrar_mueve_la_base_de_la_fase_fallida_y_su_reintento_serial_funciona() {
+fn integrar_conserva_la_base_del_checkpoint_de_la_fase_fallida() {
     let e = Entorno::nuevo();
     let id = e.objetivo(2, vec![e.tarea("ok", "src/ok.rs", &[]), e.tarea("mal", "src/mal.rs", &[])]);
     let ejecutor = EjecutorFases::con_pausa(50);
@@ -146,11 +146,13 @@ fn integrar_mueve_la_base_de_la_fase_fallida_y_su_reintento_serial_funciona() {
     let mal = e.tarea_de(&id, "mal");
     assert!(mal.intentos > 0);
     assert_ne!(mal.estado, EstadoTarea::Verificada);
-    assert_eq!(mal.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
+    assert_ne!(nueva_base, e.base);
+    assert_eq!(mal.entrada.variantes[0].manifiesto["project"]["base_commit"], e.base);
+    assert_eq!(mal.checkpoint.unwrap().base_commit, e.base);
 }
 
 #[test]
-fn integrar_mientras_otra_fase_espera_actualiza_la_base_de_su_fallo() {
+fn integrar_mientras_otra_fase_espera_conserva_la_base_de_su_checkpoint() {
     let e = Entorno::nuevo();
     let id = e.objetivo(2, vec![e.tarea("ok", "src/ok.rs", &[]), e.tarea("mal", "src/mal.rs", &[])]);
     let ejecutor = Arc::new(EjecutorFases { cita: 2, ..Default::default() });
@@ -170,7 +172,9 @@ fn integrar_mientras_otra_fase_espera_actualiza_la_base_de_su_fallo() {
         assert!(hilo.join().unwrap());
         let mal = e.tarea_de(&id, "mal");
         assert_ne!(mal.estado, EstadoTarea::Verificada);
-        assert_eq!(mal.entrada.variantes[0].manifiesto["project"]["base_commit"], nueva_base.as_str());
+        assert_ne!(nueva_base, e.base);
+        assert_eq!(mal.entrada.variantes[0].manifiesto["project"]["base_commit"], e.base);
+        assert_eq!(mal.checkpoint.unwrap().base_commit, e.base);
     });
 }
 

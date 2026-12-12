@@ -11,6 +11,8 @@ use std::{fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, AtomicUsiz
 mod objetivo;
 #[path = "e2e_motor_regresiones.rs"]
 mod regresiones;
+#[path = "e2e_motor_continuidad.rs"]
+mod continuidad;
 
 struct Gestor(Arc<AtomicUsize>);
 impl EjecutorComando for Gestor {
@@ -231,6 +233,7 @@ fn e2e_motor() {
     informe.caso("contrato de arranque: comando raíz no bloquea; inventado da reparación precisa", || regresiones::contrato(&repo, &data));
     informe.caso("pruebas: HTTP en 127.0.0.1:0 permitido y conexión externa denegada", || regresiones::loopback(&repo, &data));
     informe.caso("reparación: causa repetida detiene la fase sin tercera reparación", || regresiones::bucle(&repo, &data));
+    informe.caso("fallos, bucle, cuota y cierre: la siguiente corrida conserva el candidato", || continuidad::recorrer(&raiz));
     let _ = fs::remove_dir_all(raiz);
     assert!(informe.fallos.is_empty(), "{}", informe.fallos.join("\n"));
 }

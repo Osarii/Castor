@@ -116,6 +116,11 @@ fn comando_con_proveedor(
             }
         }
         guardar_resultado(data, &ev)?;
+        if status != "VERIFIED" {
+            if let Some(fase) = &fase {
+                obj.tareas[i].checkpoint = crate::fase_silencio::conservar(data, fase, false)?;
+            }
+        }
         if !obj.tareas[i].uso_intentos.iter().any(|uso| uso.mision == run) {
             obj.tareas[i].uso_intentos.push(UsoIntento {
                 mision: run.into(), agente: m.agente_auditor().into(), reservadas: 0,
@@ -228,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn reauditada_con_block_conserva_la_fase_solo_si_tiene_checkpoint() {
+    fn reauditada_con_block_guarda_checkpoint_y_conserva_la_fase() {
         use crate::agents::ConfigAgentes;
         use crate::fases_git::FaseWorktree;
         use crate::isolation::{Aislamiento, SalidaAislada, SolicitudAislada};
@@ -305,13 +310,13 @@ mod tests {
                         .con_objetivo_auditoria(&m.objective).con_auditor("codex"))
                 }).unwrap();
             let guardado = &resultado["tareas"][0];
-            assert_eq!(guardado.get("checkpoint").is_some(), conservar);
-            assert_eq!(fase.ruta().join("candidato.txt").is_file(), conservar);
+            assert!(guardado.get("checkpoint").is_some());
+            assert!(fase.ruta().join("candidato.txt").is_file());
             let rama = crate::safe_git::git_seguro(&repo, &["branch", "--list", &fase.rama]).unwrap();
-            assert_eq!(!rama.is_empty(), conservar);
+            assert!(!rama.is_empty());
             let guardada = crate::objetivo_resultado::leer_resultado(&data, &run, &m).unwrap().unwrap();
             assert_eq!(guardada.audit_verdict.as_deref(), Some("BLOCK"));
-            if conservar { fase.eliminar_todo(&data); }
+            fase.eliminar_todo(&data);
             fs::remove_dir_all(data).unwrap();
         }
     }
