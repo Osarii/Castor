@@ -184,6 +184,18 @@ pub(super) fn completar_evidencia(
     }
 }
 
+/// Respaldo completo contra la base, incluidos archivos heredados del intento anterior.
+pub(super) fn completar_candidato(ev: &mut EvidenciaCorrida, repo: &Path, base: &str) -> Result<(), String> {
+    let archivos = crate::safe_git::archivos_modificados(repo)?;
+    crate::secretos::revisar_archivos(repo, &archivos)?;
+    let diffs = crate::evidence::diff_checkpoint(repo, base, &archivos)?;
+    for diff in &diffs {
+        if !ev.changed_files.contains(&diff.path) { ev.changed_files.push(diff.path.clone()); }
+    }
+    ev.file_diffs = diffs;
+    Ok(())
+}
+
 /// Indica si la evidencia cumple todo lo exigido para marcar la tarea como verificada.
 pub(super) fn es_exito(evidencia: &EvidenciaCorrida, manifiesto: &ManifiestoMision) -> bool {
     let mut alcance = evidencia.alcance_con_instalacion(&manifiesto.authorized_files);
@@ -249,7 +261,7 @@ pub(super) fn aplicar_resultado(
     if matches!(evidencia.reason.as_deref(), Some("REPAIR_REPEATED_CAUSE" | "REPAIR_NO_CHANGES")) {
         obj.tareas[i].estado = EstadoTarea::EsperandoAprobacion;
         let causa = evidencia.error.as_deref().unwrap_or("La reparación repitió el fallo anterior");
-        obj.tareas[i].motivo = if causa.starts_with("El criterio no se puede cumplir") { causa.into() }
+        obj.tareas[i].motivo = if causa.starts_with("El criterio no se puede cumplir") || causa.starts_with("La reparación repite el mismo fallo:") { causa.into() }
             else { format!("El criterio no se puede cumplir dentro de la fase: {causa}") };
         return Ok(());
     }
@@ -339,7 +351,6 @@ pub(crate) fn resolver_fallo_pruebas(obj: &mut Objetivo, i: usize, ev: &Evidenci
     if ev.status != "FAILED" || ev.reason.as_deref() != Some(FALLO_PRUEBAS) { return false; }
     ampliar_alcance_pruebas_tarea(obj, i, ev);
     obj.fallo_pruebas(i);
-    obj.tareas[i].checkpoint = None;
     true
 }
 

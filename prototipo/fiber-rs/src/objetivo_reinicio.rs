@@ -175,6 +175,29 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                 let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
                     .map_err(|e| format!("Manifiesto inválido en recuperación de tarea '{tid}': {e}"))?;
 
+                let verificada = crate::objetivo_resultado::leer_evidencia(dir_resultados, &mision_id).ok().flatten()
+                    .is_some_and(|ev| ev.status == "VERIFIED");
+                if !verificada {
+                    match crate::fase_silencio::recuperar(dir_resultados, &manifiesto, &mision_id) {
+                        Ok(Some(c)) => {
+                            store.cambiar(&o.id, "checkpoint_interrumpido", &mut |obj| {
+                                obj.tareas[i].checkpoint = Some(c.clone());
+                                Ok(())
+                            })?;
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            store.cambiar(&o.id, "checkpoint_no_disponible", &mut |obj| {
+                                liquidar_interrupcion(obj, i, dir_resultados, &mision_id);
+                                obj.tareas[i].estado = EstadoTarea::EsperandoAprobacion;
+                                obj.tareas[i].motivo = format!("BLOQUEO: no se pudo guardar el punto de control: {error}. El respaldo se conserva; puedes elegir «Empezar de cero».");
+                                Ok(())
+                            })?;
+                            continue;
+                        }
+                    }
+                }
+
                 match leer_resultado(dir_resultados, &mision_id, &manifiesto) {
                     Ok(Some(ev)) => {
                         // Resultado válido encontrado: aplicar una sola vez

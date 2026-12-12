@@ -34,10 +34,14 @@ impl EtapaActividad {
     }
 
     pub(crate) fn registrar_fin(&self, titulo: &str, fallo: bool) {
+        self.registrar_fin_con_causa(titulo, fallo, None);
+    }
+
+    pub(crate) fn registrar_fin_con_causa(&self, titulo: &str, fallo: bool, causa: Option<&str>) {
         let paso = PasoActividad {
             id: self.id.to_string(), tipo: "etapa".into(), titulo: titulo.into(),
             subtitulo: None, ruta: None, duracion_ms: Some(self.inicio.elapsed().as_millis() as u64),
-            fallo, en_curso: false, cuerpo_tipo: None, cuerpo: None, comando: None,
+            fallo, en_curso: false, cuerpo_tipo: causa.map(|_| "texto".into()), cuerpo: causa.map(crate::secretos::redactar), comando: None,
             codigo_salida: None, rol: None, agente: None, ts: None, truncado: false,
         };
         if let Err(error) = agregar_eventos(&self.clave.0, &self.clave.1, &[paso]) {
@@ -62,6 +66,19 @@ pub(super) fn leer(data: &Path, mision: &str) -> Option<PasoVivo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn etapa_fallida_entrega_el_diagnostico_al_detalle_del_paso() {
+        let dir = std::env::temp_dir().join(format!("actividad-causa-{}", uuid::Uuid::new_v4()));
+        let etapa = EtapaActividad::iniciar(&dir, "m1", "captura_despues", None);
+        let causa = "ARRANQUE_FALLIDO: comando=bun --bun run dev; causa=exit 7;";
+        etapa.registrar_fin_con_causa("Levantó la app para la captura", true, Some(causa));
+        let lectura = super::super::leer(&dir, "m1", 0).unwrap();
+        assert!(lectura.pasos[0].fallo);
+        assert_eq!(lectura.pasos[0].cuerpo.as_deref(), Some(causa));
+        drop(etapa);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn la_lectura_incremental_expone_la_etapa_aunque_no_haya_salida_y_la_limpia_al_cerrar() {

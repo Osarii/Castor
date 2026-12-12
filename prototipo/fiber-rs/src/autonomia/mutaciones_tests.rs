@@ -144,7 +144,12 @@ impl EjecutorMision for EjecutorReintento {
         let archivo = &m.authorized_files[0];
         if archivo == "candidato.txt" {
             assert_eq!(m.project.base_commit, self.base);
-            assert!(!repo.join(archivo).exists(), "El intento nuevo no contiene el parcial");
+            if let Some(nota) = m.turno.notas.iter().find(|n| n.contains("Archivos ya guardados")) {
+                assert!(nota.contains("candidato.txt"));
+                assert_eq!(fs::read_to_string(repo.join(archivo)).unwrap(), "cambio parcial");
+            } else {
+                assert!(!repo.join(archivo).exists(), "Empezar de cero descarta el parcial");
+            }
         } else {
             assert!(repo.join("candidato.txt").is_file(), "La dependiente parte de la integración");
         }
@@ -157,6 +162,38 @@ impl EjecutorMision for EjecutorReintento {
         evidencia.changed_files.push(archivo.clone());
         Ok(evidencia)
     }
+}
+
+#[test]
+fn reintentar_con_candidato_conserva_checkpoint_y_base_original() {
+    let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
+    git_seguro(&caso.repo, &["commit", "--allow-empty", "-m", "Otra base"]).unwrap();
+    let pedido = json!({"id":caso.id,"tarea":"fase","confirmado":true});
+    let resultado = crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().unwrap();
+    let objetivo: Objetivo = serde_json::from_value(resultado).unwrap();
+    let tarea = &objetivo.tareas[0];
+    assert_eq!(tarea.checkpoint.as_ref().unwrap().run_id, caso.fase.run_id);
+    assert_eq!(tarea.entrada.variantes[0].manifiesto["project"]["base_commit"], caso.fase.base_commit);
+    assert!(caso.fase.ruta().is_dir() && caso.meta().is_file());
+    let m: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[0].manifiesto.clone()).unwrap();
+    let error = crate::fase_silencio::retomar(&caso.data, &m, tarea.checkpoint.as_ref().unwrap(), &Uuid::new_v4().to_string()).unwrap_err();
+    assert!(error.contains("La base cambió") && error.contains("Empezar de cero"));
+    assert_eq!(fs::read_to_string(caso.fase.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
+}
+
+#[test]
+fn empezar_de_cero_descarta_solo_despues_de_confirmar() {
+    let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
+    let antes = JsonObjetivosStore::abrir(&caso.data).unwrap().obtener(&caso.id).unwrap();
+    let mut pedido = json!({"id":caso.id,"tarea":"fase","empezar_de_cero":true});
+    assert!(crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().is_err());
+    assert_eq!(JsonObjetivosStore::abrir(&caso.data).unwrap().obtener(&caso.id).unwrap(), antes);
+    assert_eq!(fs::read_to_string(caso.fase.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
+    pedido["confirmado"] = json!(true);
+    let despues = crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().unwrap();
+    assert!(despues["tareas"][0].get("checkpoint").is_none());
+    assert!(!caso.fase.ruta().exists() && !caso.meta().exists());
+    assert!(caso.evidencia().exists());
 }
 
 #[test]
@@ -183,7 +220,7 @@ fn reintentar_fallida_sin_checkpoint_limpia_y_ejecuta_desde_head_con_su_dependie
     let base = crate::safe_git::head_sha(&caso.repo).unwrap();
     assert_ne!(base, caso.fase.base_commit);
     let ejecutor = Arc::new(EjecutorReintento { base, sin_cuota: false });
-    let pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true});
+    let pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true, "empezar_de_cero": true});
     comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido).unwrap();
     assert!(!caso.fase.ruta().exists() && !caso.meta().exists());
     assert!(git_seguro(&caso.repo, &["branch", "--list", &caso.fase.rama]).unwrap().is_empty());
@@ -212,8 +249,8 @@ fn reintentar_agotada_registra_una_concesion_y_la_conserva_si_no_hay_cuota() {
     let pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true});
     let programado = comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido.clone()).unwrap();
     assert_eq!(programado["tareas"][0]["intento_concedido"], 7);
-    assert!(programado["tareas"][0].get("checkpoint").is_none());
-    assert!(!caso.fase.ruta().exists() && !caso.meta().exists());
+    assert!(programado["tareas"][0].get("checkpoint").is_some());
+    assert!(caso.fase.ruta().exists() && caso.meta().exists());
     assert!(comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido.clone()).is_err(), "No se duplica un reintento ya en cola");
     assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &caso.data, &MisionesActivas::nueva(1), &caso.id).unwrap());
     let espera = store.obtener(&caso.id).unwrap();

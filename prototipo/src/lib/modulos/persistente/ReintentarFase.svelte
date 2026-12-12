@@ -15,18 +15,13 @@
   const limite = 'Se alcanzó el límite de intentos. Puedes autorizar un intento nuevo.';
   const esperaCuota = $derived(fase.motivo.startsWith('CEREBRO_CUPOS_ESPERA:') ? motivoLegible(fase.motivo) : '');
 
-  async function ejecutar(accion: 'reanudar' | 'reintentar') {
+  async function ejecutar(accion: 'reanudar' | 'reintentar' | 'desdeCero') {
     if (ocupado || deshabilitado) return;
-    if (accion === 'reintentar') {
-      const ampliar = fase.motivo.startsWith('Se agotó el presupuesto de invocaciones del proyecto.')
-        ? ' Si el presupuesto sigue agotado, autorizas invocaciones adicionales para este intento.' : '';
-      if (!window.confirm('¿Iniciar un intento nuevo desde la base Git actual? Se eliminará la copia de trabajo anterior de la fase y su punto de control guardado. El nuevo intento puede usar cuota.' + ampliar)) return;
-    }
+    if (accion === 'desdeCero' && !window.confirm('¿Empezar de cero? Se descartará el trabajo guardado de esta fase y el próximo intento partirá de la base actual.')) return;
     ocupado = true;
     error = '';
     try {
-      if (accion === 'reanudar') await servicioObjetivos.reanudarFase(objetivo.id, fase.id);
-      else await servicioObjetivos.reintentarFase(objetivo.id, fase.id);
+      await servicioObjetivos.reintentarFase(objetivo.id, fase.id, accion !== 'desdeCero');
       await cargarTareas(true);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -37,17 +32,14 @@
 </script>
 
 <div class="acciones" role="group" aria-label="Recuperar la fase" aria-busy={ocupado}>
+  {#if fase.checkpoint}<span class="detalle">Sigue desde el intento {fase.intentos} · {fase.checkpoint.archivos_tocados?.length ?? 0} archivos</span>{/if}
   {#each botones as boton (boton.accion)}
     <button type="button" class="control-vista" class:primaria-vista={boton.principal}
       disabled={ocupado || deshabilitado || boton.deshabilitado}
-      title={boton.deshabilitado ? limite : esperaCuota || (boton.accion === 'reanudar'
-        ? 'Continúa desde el punto de control guardado.' : 'Inicia desde cero sobre la base Git actual.')}
+      title={boton.accion === 'desdeCero' ? 'Descarta el trabajo guardado después de confirmar.' : esperaCuota || 'Continúa desde el último trabajo guardado. El intento puede usar cuota.'}
       onclick={() => void ejecutar(boton.accion)}>{boton.texto}</button>
   {/each}
   {#if botones[0]?.deshabilitado}<span class="detalle">{limite}</span>{/if}
-  <span class="detalle">{botones.find(boton => boton.principal)?.accion === 'reanudar'
-    ? 'Se recomienda reanudar para conservar el trabajo y continuar desde el punto guardado.'
-    : 'Se recomienda reintentar para iniciar desde la base actual con una nueva autorización.'}</span>
   {#if error}<span class="detalle error" role="alert">{falloTrazaLegible(error)}</span>{/if}
 </div>
 

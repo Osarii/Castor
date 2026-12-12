@@ -72,10 +72,12 @@ test('reintentar desde cero y reanudar un checkpoint invocan acciones distintas'
   invocaciones.length = 0;
   await servicioObjetivos.reintentarFase('obj-1', 'fase1');
   await servicioObjetivos.reanudarFase('obj-1', 'fase1');
+  await servicioObjetivos.reintentarFase('obj-1', 'fase1', false);
   const datos = { id: 'obj-1', tarea: 'fase1', confirmado: true };
   expect(invocaciones).toEqual([
     ['objetivos', { accion: 'reintentar_fase', datos }],
     ['objetivos', { accion: 'reanudar_fase', datos }],
+    ['objetivos', { accion: 'reintentar_fase', datos: { ...datos, empezar_de_cero: true } }],
   ]);
 });
 

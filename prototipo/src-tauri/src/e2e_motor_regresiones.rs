@@ -1,5 +1,22 @@
 use super::*;
 
+pub(super) fn loopback(repo: &Path, data: &Path) {
+    for permisos in [None, Some(fiber_rs::permisos::ModoPermisos::Medio)] {
+        let (fase, ev) = ejecutar(repo, data, 8, false, permisos).unwrap();
+        fase.eliminar_todo(data);
+        assert_eq!(ev.status, "VERIFIED", "{ev:?}");
+    }
+}
+
+pub(super) fn bucle(repo: &Path, data: &Path) {
+    let (fase, ev) = ejecutar(repo, data, 9, false, None).unwrap();
+    fase.eliminar_todo(data);
+    assert_eq!(ev.reason.as_deref(), Some("REPAIR_REPEATED_CAUSE"), "{ev:?}");
+    assert!(ev.error.as_deref().unwrap().starts_with("La reparación repite el mismo fallo:"));
+    let reparaciones = ev.receipts.iter().filter(|r| r.role == "reparación").count();
+    assert_eq!(reparaciones, 2, "{ev:?}");
+}
+
 pub(super) fn procesos(repo: &Path, data: &Path) {
     let d = fiber_rs::registro_fallos::clasificar(&fiber_rs::registro_fallos::Entrada { motivo:"pruebas no ejecutables: TERMINATION_LEAK: el hijo salió con descendientes activos", ..Default::default() });
     assert_eq!(serde_json::to_value(d.0).unwrap(), "motor");

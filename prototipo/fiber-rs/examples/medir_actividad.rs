@@ -26,7 +26,7 @@ fn leer_antes(ruta: &Path, desde: usize, patrones: &[String]) -> ActividadCorrid
         (con_cuerpo && !fiber_rs::scope_audit::ruta_autorizada(&ruta, patrones)).then_some(ruta)
     }).collect();
     fuera.sort();
-    ActividadCorrida { pasos, total, alcance: AlcanceActividad { definido: true, fuera }, huella_sistema: Default::default(), paso_vivo: None, ultimo_evento_ms: None }
+    ActividadCorrida { pasos, total, alcance: AlcanceActividad { definido: true, fuera }, huella_sistema: Default::default(), paso_vivo: None, ultimo_evento_ms: None, uso_en_curso: Default::default() }
 }
 
 #[cfg(unix)]

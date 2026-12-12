@@ -324,8 +324,10 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
     let resultado = if accion != "confirmar_integracion" {
         match (id, tid) {
             _ if datos.get("confirmado") != Some(&Value::Bool(true)) =>
-                Err("Iniciar un intento nuevo puede usar cuota y descarta la copia de la fase. Requiere \"confirmado\": true".into()),
-            (Some(id), Some(tid)) if accion == "reintentar_fase" => reejecutar(&mut store, data, id, tid, Reejecucion::Fallo),
+                Err("Continuar puede usar cuota. Empezar de cero descarta el trabajo guardado. Requiere \"confirmado\": true".into()),
+            (Some(id), Some(tid)) if accion == "reintentar_fase" => {
+                reejecutar(&mut store, data, id, tid, if datos["empezar_de_cero"] == true { Reejecucion::Fallo } else { Reejecucion::FalloConCandidato })
+            },
             (Some(id), Some(tid)) => reejecutar_fase(&mut store, data, id, tid),
             _ => Err("Faltan los parámetros 'id' y 'tarea'".into()),
         }
@@ -342,11 +344,16 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
 /// Salida de un conflicto de integración: descarta la rama de la fase y la deja pendiente para
 /// ejecutarse de nuevo sobre el HEAD actual del repositorio. Respeta los límites de intentos.
 pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
-    reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual)
+    let o = store.obtener(objetivo_id)?;
+    if o.tareas.iter().any(|t| t.entrada.id == tid && admite_reintento(&o, t)) {
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::FalloConCandidato)
+    } else {
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Reejecucion { ConflictoAutomatico, ConflictoManual, Fallo }
+enum Reejecucion { ConflictoAutomatico, ConflictoManual, Fallo, FalloConCandidato }
 
 pub(crate) fn admite_reintento(o: &Objetivo, t: &Tarea) -> bool {
     if t.integrada_en.is_some() || crate::cerebro::preguntas::esperando(t) { return false; }
@@ -362,7 +369,7 @@ pub(crate) fn admite_reintento(o: &Objetivo, t: &Tarea) -> bool {
             agotados || t.estado == EstadoTarea::EsperandoAprobacion && (
                 ["CEREBRO_CUPOS_ESPERA:", "Corrida interrumpida", "Misión cancelada por el operador", "SILENCIO:"]
                     .iter().any(|p| t.motivo.starts_with(p))
-                || (t.checkpoint.is_some() && !t.motivo.starts_with("BLOQUEO:"))
+                || t.checkpoint.is_some() || t.motivo.starts_with("BLOQUEO: no se pudo guardar el punto de control:")
             )
         }
         _ => false,
@@ -371,7 +378,8 @@ pub(crate) fn admite_reintento(o: &Objetivo, t: &Tarea) -> bool {
 
 fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, tipo: Reejecucion) -> Result<Objetivo, String> {
     let automatico = tipo == Reejecucion::ConflictoAutomatico;
-    let reintento = tipo == Reejecucion::Fallo;
+    let reintento = matches!(tipo, Reejecucion::Fallo | Reejecucion::FalloConCandidato);
+    let conservar = tipo == Reejecucion::FalloConCandidato;
     let _turno = INTEGRACION.lock().unwrap_or_else(|e| e.into_inner());
     let o = store.obtener(objetivo_id)?;
     let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
@@ -402,7 +410,19 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         .and_then(|v| v.manifiesto.pointer("/project/repo")).and_then(Value::as_str)
         .ok_or("Falta repo en el manifiesto")?.to_string();
     let repo = Path::new(&repo_txt);
-    let base = head_sha(repo)?;
+    let checkpoint = if conservar {
+        match &tarea.checkpoint {
+            Some(c) => Some(c.clone()),
+            None => {
+                let m: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[tarea.variante].manifiesto.clone()).map_err(|e| e.to_string())?;
+                match tarea.mision.as_ref() {
+                    Some(run) => crate::fase_silencio::recuperar(data, &m, run)?,
+                    None => None,
+                }
+            }
+        }
+    } else { None };
+    let base = match &checkpoint { Some(c) => c.base_commit.clone(), None => head_sha(repo)? };
     let mut variantes = tarea.entrada.variantes.clone();
     for v in &mut variantes {
         if v.manifiesto.pointer("/project/repo").and_then(Value::as_str) != Some(repo_txt.as_str()) {
@@ -449,16 +469,17 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         t.intento_aprobado = !automatico;
         if let Some(n) = concesion { t.intento_concedido = Some(n); }
         if !t.entrada.depende_de.is_empty() {
-            t.base_integrada = if reintento && es_plan_automatico { None } else { Some(base.clone()) };
+            t.base_integrada = if reintento && es_plan_automatico && checkpoint.is_none() { None } else { Some(base.clone()) };
         }
         if reintento {
-            t.checkpoint = None;
+            t.checkpoint = checkpoint.clone();
             t.mision = None;
             t.firma_error = None;
             t.repetidos = 0;
             t.diagnostico = None;
             t.arranque_reserva = None;
-            t.motivo = if nuevo_tope.is_some() { "Presupuesto ampliado por el usuario. En cola para iniciar desde cero." }
+            t.motivo = if conservar { "En cola para continuar desde el punto de control guardado." }
+                else if nuevo_tope.is_some() { "Presupuesto ampliado por el usuario. En cola para iniciar desde cero." }
                 else if concesion.is_some() { "Intento adicional concedido por el usuario. En cola para iniciar desde cero." }
                 else { "En cola para iniciar desde cero." }.into();
             obj.desbloquear_plan_automatico();
@@ -472,7 +493,7 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
     })?;
 
     // La copia anterior se borra solo cuando el almacén ya no la referencia.
-    let avisos = crate::autonomia::limpiar_fase_descartada(data, tarea);
+    let avisos = if conservar { vec![] } else { crate::autonomia::limpiar_fase_descartada(data, tarea) };
     if avisos.is_empty() { return Ok(actualizado); }
     store.cambiar(objetivo_id, "limpieza_fase_incompleta", &mut |o| {
         o.avisos.extend(avisos.iter().map(|aviso| format!("Fase '{tid}'. {aviso}")));

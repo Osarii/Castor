@@ -40,6 +40,19 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             crate::objetivo_reinicio::migrar_fallos_pruebas(o);
             crate::objetivo_presupuesto::recalcular(o, data);
             o.desbloquear_plan_automatico();
+            let automatica = o.ejecucion_automatica();
+            for i in 0..o.tareas.len() {
+                let t = &o.tareas[i];
+                if t.checkpoint.is_some() && crate::fases_integracion::admite_reintento(o, t)
+                    && !t.motivo.starts_with("BLOQUEO:") && o.permite_intento(i)
+                    && t.intentos < o.politica.intentos_totales
+                    && (t.intentos_agente < o.politica.intentos_por_agente || t.intento_concedido.is_some_and(|n| n > t.intentos)) {
+                    let t = &mut o.tareas[i];
+                    t.estado = EstadoTarea::Pendiente;
+                    t.intento_aprobado = !automatica;
+                    t.motivo = "En cola para continuar desde el trabajo guardado.".into();
+                }
+            }
             o.pausado = false;
             o.fases_verificadas_corrida = 0;
             Ok(())
@@ -72,6 +85,12 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             }
             let automatica = o.ejecucion_automatica();
             let t = &mut o.tareas[i];
+            if t.checkpoint.is_none() {
+                if let Some(run) = t.mision.as_ref().or_else(|| t.historial_misiones.last()) {
+                    let m: ManifiestoMision = serde_json::from_value(t.entrada.variantes[t.variante].manifiesto.clone()).map_err(|e| e.to_string())?;
+                    t.checkpoint = crate::fase_silencio::recuperar(data, &m, run)?;
+                }
+            }
             if !extra_pendiente && t.intentos_agente >= o.politica.intentos_por_agente {
                 if t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len() {
                     return Err("No quedan intentos de agentes autorizados para esta fase".into());

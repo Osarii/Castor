@@ -45,6 +45,8 @@ const motivos: Record<string, string> = {
 function interpretarDetalleFalloFase(motivo: string, error?: string | null): string {
   const registro = error?.trim() || motivo.trim();
   if (!registro) return '';
+  const concreta = causaConcreta([motivo, error].filter(Boolean).join('\n'));
+  if (concreta) return concreta;
   if (/\bvite: command not found\b/i.test(registro))
     return 'Falta Vite en la copia de la fase. Aprueba la instalación de las dependencias del proyecto.';
   if (limiteProveedor(registro)) return 'El supervisor alcanzó el límite de uso del proveedor.';
@@ -113,6 +115,8 @@ export function motivoLegible(motivo: string | null | undefined): string {
 function interpretarTextoHumano(valor?: string | null) {
   const tecnico = valor?.trim();
   if (!tecnico) return { mensaje: '', tecnico };
+  const concreta = causaConcreta(tecnico);
+  if (concreta) return { mensaje: concreta, tecnico };
   if (limiteProveedor(tecnico)) return { mensaje: 'El agente alcanzó el límite de uso del proveedor.', tecnico };
   if (/Error opening .*select\/sh: Operation not permitted/i.test(tecnico))
     return { mensaje: 'macOS impidió abrir el intérprete de comandos. Revisa los permisos o vuelve a abrir la terminal del proyecto.', tecnico };
@@ -174,7 +178,35 @@ export function auditoriaLegible(crudo?: string) {
   } catch { return ''; }
 }
 
+export function causaConcreta(registro: string): string {
+  if (/EADDRINUSE/.test(registro) && /prueba|test|bun|port 0/i.test(registro))
+    return 'Las pruebas intentaron abrir un puerto y el entorno no lo permitió.';
+  if (/REPAIR_REPEATED_CAUSE|La reparación repite el mismo fallo:/.test(registro)) {
+    if (/EADDRINUSE/.test(registro)) return 'La reparación repite el mismo fallo: las pruebas no pudieron abrir un puerto local.';
+    const causa = registro.match(/La reparación repite el mismo fallo:\s*([^\n]+)/)?.[1];
+    const respaldo = 'La reparación repite el mismo fallo. La fase se detuvo para evitar más intentos iguales.';
+    return causa ? lenguajeLlano(`La reparación repite el mismo fallo: ${causa}`, respaldo) : respaldo;
+  }
+  if (/ARRANQUE_FALLIDO|servidor disponible|captura|captur|arranque/i.test(registro)) {
+    // Solo se publica un comando de arranque reconocido, nunca la salida del proceso.
+    const comando = registro.match(/comando=(bun(?: --bun)? run [\w:.-]+(?: --host 127\.0\.0\.1 --port \d+ --strictPort)?|python3 -m uvicorn [\w.:]+ --host 127\.0\.0\.1 --port \d+);/)?.[1];
+    const inicio = comando ? `El arranque «${comando}»` : 'El arranque de la app para la captura';
+    if (/sandbox_apply|sandbox-exec.*Operation not permitted/i.test(registro))
+      return `${inicio} no pudo crear el entorno aislado porque el sistema lo denegó.`;
+    const codigo = registro.match(/causa=exit (-?\d+)/)?.[1]
+      ?? (!/causa=/.test(registro) ? registro.match(/código(?: de salida)?\s*(-?\d+)/i)?.[1] : undefined);
+    if (codigo) return `${inicio} terminó con código ${codigo} antes de responder.`;
+    if (/causa=timeout|timed?\s*out|tiempo (?:agotado|de espera)|se agotó el tiempo/i.test(registro))
+      return `${inicio} agotó el tiempo de espera sin responder.`;
+    if (/causa=sin_puerto|no dejó un servidor|no.*puerto/i.test(registro))
+      return `${inicio} terminó sin abrir el puerto local esperado.`;
+  }
+  return '';
+}
+
 function interpretarFalloTraza(registro = '') {
+  const concreta = causaConcreta(registro);
+  if (concreta) return concreta;
   if (/\bTEST_SANDBOX_CANARY_FAILED\b/.test(registro)) return motivos.TEST_SANDBOX_CANARY_FAILED;
   const paquete = nombreDeDependencia(registro.match(/(?:cannot find (?:module|package)|no module named)\s+['"](?:@[\w.-]+\/)?([\w.-]+)['"]/i)?.[1]);
   if (paquete) return 'La ejecución no pudo arrancar porque falta una herramienta o librería: '

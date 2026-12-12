@@ -1,4 +1,10 @@
 import { expect, test } from 'bun:test';
+
+test('el puerto denegado explica la causa aunque haya nombre de prueba', () => {
+  const fallo = clasificarFallo({ comando: 'bun test', codigoSalida: 1,
+    salida: 'error: EADDRINUSE: Failed to start server. Is port 0 in use?\n(fail) arranque\n1 fail' });
+  expect(fallo.causa).toBe('Las pruebas intentaron abrir un puerto y el entorno no lo permitió.');
+});
 import { causaNoCompletada, clasificarFallo, redactarMotivoNominal } from './clasificadorFalloModelo';
 import { presentarFase } from './presentacionFaseModelo';
 import { agruparTrazaHumana } from './trazaHumanaModelo';

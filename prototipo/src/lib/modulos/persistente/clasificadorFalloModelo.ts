@@ -1,5 +1,5 @@
 import type { EvidenciaFase, TareaObjetivo } from './contrato';
-import { detalleFalloFase, motivoLegible } from './textoHumanoModelo';
+import { causaConcreta, detalleFalloFase, motivoLegible } from './textoHumanoModelo';
 import { comandoLimpio } from './trazaEventos';
 import { nombreProveedor } from './resumenFases';
 
@@ -209,6 +209,8 @@ export function clasificarFallo(entrada: EntradaFallo): ClasificacionFallo {
   // 3. Cuota / límite de uso del proveedor (con hora si está disponible).
   const cuota = detectarCuota(entrada, todo);
   if (cuota) return envolver(cuota);
+  const concreta = causaConcreta([etiqueta, comando, todo].join('\n'));
+  if (concreta) return envolver(concreta);
 
   // 4. Pruebas fallidas con nombre de prueba y aserción.
   const prueba = detectarPruebaFallida(salidaPruebas || todo);

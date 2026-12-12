@@ -12,4 +12,6 @@ El script muestra la carpeta temporal de cada ejecución: `informe.txt` contiene
 
 Los casos de procesos sobrantes ejecutan Bun con permisos Medio y el perfil `ProyectoPrivado`: conservan el resultado de las pruebas, cierran el `sleep` y registran el aviso de limpieza.
 
+El caso de puertos abre `127.0.0.1:0`, sirve HTTP y exige que una conexión externa sea denegada, tanto sin ajuste de permisos como con Medio. El caso de reparación produce primero una causa distinta y luego el mismo fallo en dos reparaciones consecutivas: exige detener la fase antes de una tercera reparación. Los casos de aislamiento necesitan ejecutarse en macOS con permiso para aplicar Seatbelt; un sandbox exterior que rechace `sandbox_apply` impide verificarlos.
+
 Un caso adicional recorre el objetivo persistente con el despachador real, el almacén de Quimera y la compuerta real de integración: exige tres fases integradas, el objetivo `Verificado`, exactamente dos intentos en la fase que pide zod y exactamente dos instalaciones en todo el proyecto.

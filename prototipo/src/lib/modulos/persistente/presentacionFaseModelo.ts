@@ -44,16 +44,14 @@ export function botonesReintento(objetivo: ObjetivoPersistente, fase: TareaObjet
   const autorizacionAgotada = bloqueada && (agotados
     || /No quedan intentos autorizados para esta fase|^Intentos del agente agotados/.test(fase.motivo));
   const interrumpida = espera && (/^(Corrida interrumpida|Misión cancelada por el operador|SILENCIO:|CEREBRO_CUPOS_ESPERA:)/.test(fase.motivo)
-    || (fase.checkpoint && !fase.motivo.startsWith('BLOQUEO:')));
+    || fase.checkpoint);
   if (!faseDetenida(fase, evidencia) && !autorizacionAgotada && !interrumpida) return [];
   if (fase.estado === 'bloqueada' && !fase.motivo && !autorizacionAgotada) return [];
 
-  const limite = agotados && (fase.intento_concedido ?? 0) <= fase.intentos;
-  const sinPresupuesto = fase.motivo.startsWith('Se agotó el presupuesto de invocaciones del proyecto.');
-  const nuevoIntento = limite || /REPAIR_NO_CHANGES|La reparación no cambió nada|PREPARACION_|TESTS_NOT_EXECUTABLE|sin cuota|conexi[oó]n|conectar|dependencias|InvalidLockfile|command not found/i.test(`${fase.motivo} ${evidencia?.error ?? ''}`);
-  const botones: Array<{ accion: 'reanudar' | 'reintentar'; texto: string; principal: boolean; deshabilitado: boolean }> = [];
-  if (fase.checkpoint && !sinPresupuesto) botones.push({ accion: 'reanudar', texto: 'Reanudar fase', principal: !nuevoIntento, deshabilitado: limite });
-  botones.push({ accion: 'reintentar', texto: 'Reintentar fase', principal: nuevoIntento || !botones.length, deshabilitado: false });
+  const botones: Array<{ accion: 'reanudar' | 'reintentar' | 'desdeCero'; texto: string; principal: boolean; deshabilitado: boolean }> = [
+    { accion: 'reintentar', texto: 'Continuar', principal: true, deshabilitado: false },
+    { accion: 'desdeCero', texto: 'Empezar de cero', principal: false, deshabilitado: false },
+  ];
   return botones;
 }
 
@@ -72,7 +70,7 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
   // Una fase descartada sin archivos cambiados no tiene cambios que ver.
   const sinCambios = descartada && !evidencia?.changed_files?.length;
   const accion: Exclude<typeof decision.principal, 'actividad'> | 'reauditar' | 'reanudar' | 'reintentar' | 'cambios' = incompleta && vigente ? 'reauditar'
-    : reintento.length ? reintento.find(boton => boton.principal)!.accion
+    : reintento.length ? 'reintentar'
     : decision.confirmarBase && decision.principal === 'continuar' && !decision.deshabilitada ? 'confirmarBase'
     : decision.principal && decision.principal !== 'actividad' ? decision.principal
     : tieneCorrida && !sinCambios ? 'cambios' : null;
@@ -91,6 +89,8 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
   let resumen = motivoLegible(fase.motivo) || decision.motivo;
   if (fase.motivo.startsWith('Se agotó el presupuesto de invocaciones del proyecto.')) {
     resumen = fase.motivo;
+  } else if (fase.motivo.includes('no se pudo continuar desde el trabajo guardado')) {
+    resumen = 'No se pudo aplicar el trabajo guardado sobre la base actual. El respaldo sigue disponible. Puedes elegir «Empezar de cero».';
   } else if (esperaCuota) {
     resumen = mensajeEsperaCuota(esperaCuota);
   } else if (descartada) {

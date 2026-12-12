@@ -8,6 +8,60 @@ use crate::objetivos_store::StorePorOperacion;
 use std::fs;
 use std::sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc};
 
+#[test]
+fn cancelar_fase_persiste_candidato_y_reanudar_lo_entrega_al_nuevo_intento() {
+    struct CancelarUnaVez(AtomicUsize);
+    impl EjecutorMision for CancelarUnaVez {
+        fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> { unreachable!() }
+        fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, cancelar: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+            let archivo = Path::new(&m.project.repo).join("candidato.txt");
+            if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                fs::write(archivo, "trabajo cancelado\n").unwrap();
+                cancelar.store(true, Ordering::SeqCst);
+            } else {
+                assert_eq!(fs::read_to_string(archivo).unwrap(), "trabajo cancelado\n");
+            }
+            Ok(evidencia_fallida(run, m, "RUN_CANCELLED".into()))
+        }
+    }
+    let data = std::env::temp_dir().join(format!("cancelacion-fase-{}", Uuid::new_v4()));
+    let repo = data.join("repo");
+    let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+    let entrada: crate::objetivos::NuevoObjetivo = serde_json::from_value(json!({
+        "titulo":"cancelación", "solicitud_id":Uuid::new_v4().to_string(),
+        "politica":{"modo":"supervisado","intentos_totales":3,"intentos_por_agente":3,"sustituciones":0,"estancamiento":3},
+        "tareas":[{"id":"fase","criterio":"guardar trabajo", "variantes":[{"agente":"codex", "manifiesto":{
+            "schema":"orchestor.mission/v1","objective":"guardar trabajo",
+            "project":{"id":"p","repo":repo,"base_commit":base,"test_command":"bun test"},
+            "datos_proyecto":{"plan_fase": crate::planificacion_fases::FasePrevista {
+                id:"fase".into(), titulo:"guardar trabajo".into(), area:"otro".into(),
+                archivos:vec!["candidato.txt".into()], pruebas:vec!["conserva trabajo".into()], ..Default::default()
+            }},
+            "assignments":[{"id":"a","agent":"codex","write_scope":["candidato.txt"]}],
+            "authorized_files":["candidato.txt"],"budget":{"max_provider_invocations":3,"max_repairs":0}
+        }}]}]
+    })).unwrap();
+    let mut obj = entrada.construir();
+    obj.pausado = false;
+    obj.tareas[0].estado = EstadoTarea::Pendiente;
+    obj.tareas[0].intento_aprobado = true;
+    let mut store = StorePorOperacion::nuevo(data.clone());
+    store.crear(&obj).unwrap();
+    let ejecutor = Arc::new(CancelarUnaVez(AtomicUsize::new(0)));
+    let misiones = MisionesActivas::nueva(1);
+    assert!(super::super::paso_objetivo(&mut store, ejecutor.as_ref(), &data, &misiones, &obj.id).unwrap());
+    let cancelada = store.obtener(&obj.id).unwrap().tareas.remove(0);
+    let c = cancelada.checkpoint.unwrap();
+    assert_eq!(c.archivos_tocados, ["candidato.txt"]);
+    assert!(!data.join("fases-worktrees").join(&c.run_id).exists());
+    assert!(data.join("fases-meta").join(format!("{}.json", c.run_id)).is_file());
+    crate::autonomia::comando(&data, ejecutor.clone(), "reanudar_fase", json!({"id":obj.id,"tarea":"fase","confirmado":true})).unwrap();
+    assert!(super::super::paso_objetivo(&mut store, ejecutor.as_ref(), &data, &misiones, &obj.id).unwrap());
+    assert_eq!(ejecutor.0.load(Ordering::SeqCst), 2);
+    for fase in crate::fases_git::listar_fases(&data) { fase.eliminar_todo(&data); }
+    fs::remove_dir_all(data).unwrap();
+}
+
 #[derive(Default)]
 struct MotorPrueba {
     ejecuciones: AtomicUsize,
@@ -140,13 +194,14 @@ fn fase_con_limite_uno_conserva_el_candidato_y_continua_desde_pruebas() {
     assert!(!worktrees[0].ruta().exists());
     fase.quitar_worktree();
     reanudar();
-    assert!(!paso(&mut store));
+    assert!(paso(&mut store));
     let sin_copia = store.obtener(&obj.id).unwrap().tareas.remove(0);
-    assert!(sin_copia.motivo.contains("Falta el worktree registrado"), "{}", sin_copia.motivo);
-    assert_eq!(ejecutor.ejecuciones.load(Ordering::SeqCst), 2);
+    assert!(sin_copia.checkpoint.is_some(), "Se reconstruye desde los parches guardados");
+    assert_eq!(ejecutor.ejecuciones.load(Ordering::SeqCst), 3);
     assert_eq!(fs::read_to_string(repo.join("del-usuario.txt")).unwrap(), "cambio local");
     assert_eq!(crate::safe_git::archivos_modificados(&repo).unwrap(), ["del-usuario.txt"]);
     fase.eliminar_todo(&data);
+    for restante in crate::fases_git::listar_fases(&data) { restante.eliminar_todo(&data); }
     assert!(crate::fases_git::listar_fases(&data).is_empty());
     assert!(crate::safe_git::git_seguro(&repo, &["branch", "--list", "castor/fase/*"]).unwrap().is_empty());
     fs::remove_dir_all(raiz).unwrap();

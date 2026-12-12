@@ -27,7 +27,7 @@
   } = $props();
 
   const accion = $derived(decision.accion);
-  const principal = $derived(accion && accion !== 'cambios' && accion !== 'reauditar' && accion !== 'reanudar' && accion !== 'reintentar'
+  const principal = $derived(accion && accion !== 'cambios' && accion !== 'reauditar' && accion !== 'reintentar'
     ? accionesPrincipales[accion] : undefined);
   const detenida = $derived(decision.detenida);
   let base = $state('');

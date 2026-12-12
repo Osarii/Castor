@@ -33,8 +33,12 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push(format!("(allow file-write* (subpath \"{s}\"))"));
     }
 
-    if !solicitud.permitir_red {
+    if !solicitud.permitir_red || solicitud.modo == super::ModoAislamiento::Pruebas || solicitud.limpiar_descendientes {
         lineas.push("(deny network*)".to_string());
+        if solicitud.modo == super::ModoAislamiento::Pruebas || solicitud.limpiar_descendientes {
+            lineas.push(r#"(allow network-bind network-inbound (local ip "localhost:*"))"#.into());
+            lineas.push(r#"(allow network-outbound (remote ip "localhost:*"))"#.into());
+        }
         // Seatbelt exige localhost para loopback; rechaza direcciones IP literales.
         if let super::ModoAislamiento::VistaLocal(puerto) = solicitud.modo {
             lineas.push(format!("(allow network-bind network-inbound (local ip \"localhost:{puerto}\"))"));
@@ -320,12 +324,21 @@ mod tests {
     }
 
     #[test]
-    fn pruebas_conservan_el_mismo_perfil_estricto_del_agente() {
+    fn pruebas_solo_agregan_loopback_al_perfil_estricto_del_agente() {
         let mut sol = solicitud("/usr/bin/true", &[]);
         let perfil = construir_perfil_seatbelt(&sol);
         sol.modo = ModoAislamiento::Pruebas;
         sol.limpiar_descendientes = true;
-        assert_eq!(perfil, construir_perfil_seatbelt(&sol));
+        let local = construir_perfil_seatbelt(&sol);
+        assert!(local.contains("(deny network*)"));
+        assert!(!perfil.contains("localhost:*"));
+        assert_eq!(local.lines().filter(|l| !l.contains("localhost:*")).collect::<Vec<_>>().join("\n"), perfil.lines().collect::<Vec<_>>().join("\n"));
+        sol.modo = ModoAislamiento::ProyectoPrivado;
+        assert!(construir_perfil_seatbelt(&sol).contains("localhost:*"));
+        sol.permitir_red = true;
+        assert!(construir_perfil_seatbelt(&sol).contains("(deny network*)"));
+        sol.limpiar_descendientes = false;
+        assert!(!construir_perfil_seatbelt(&sol).contains("localhost:*"));
     }
 
     #[test]

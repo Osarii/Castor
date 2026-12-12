@@ -37,7 +37,7 @@ test('el aviso conserva los pasos previos y la reanudación desde checkpoint', (
   expect(decisionTarea({ ...objetivo, tareas: [{ ...fase, estado: 'bloqueada' }] })?.accion).toBe('revisar');
   const parcial = { ...fase, estado: 'parcial' as const, motivo: 'SILENCIO: agente detenido' };
   expect(decisionTarea({ ...objetivo, tareas: [parcial] })?.accion).toBe('reintentar');
-  expect(decisionTarea({ ...objetivo, tareas: [{ ...parcial, checkpoint: { run_id: 'intento' } }] })?.accion).toBe('reanudar');
+  expect(decisionTarea({ ...objetivo, tareas: [{ ...parcial, checkpoint: { run_id: 'intento' } }] })?.accion).toBe('reintentar');
   expect(decisionTarea({ ...objetivo, estado: 'esperando_operador', tareas: [
     { ...fase, estado: 'verificada', rama_fase: 'castor/fase/test', commit_fase: 'a'.repeat(40) },
   ] })).toMatchObject({ accion: 'revisar', motivo: 'La fase está verificada y pendiente de integrar.' });

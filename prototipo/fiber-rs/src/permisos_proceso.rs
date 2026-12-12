@@ -159,7 +159,9 @@ mod tests {
                 assert_eq!(preparada.limpiar_descendientes, limpiar);
                 let perfil = crate::isolation::macos::construir_perfil_seatbelt(&preparada);
                 preparada.limpiar_descendientes = !limpiar;
-                assert_eq!(perfil, crate::isolation::macos::construir_perfil_seatbelt(&preparada));
+                let sin_loopback = |p: &str| p.lines().filter(|l| !l.contains("localhost:*")).collect::<Vec<_>>().join("\n");
+                assert_eq!(sin_loopback(&perfil), sin_loopback(&crate::isolation::macos::construir_perfil_seatbelt(&preparada)));
+                assert_eq!(perfil.contains("localhost:*"), limpiar);
                 assert!(!preparada.permitir_red);
                 assert!(!preparada.permitir_llavero_agy);
                 let resultado = proteccion.ejecutar(&sol);

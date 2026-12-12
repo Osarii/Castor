@@ -83,8 +83,28 @@ fn reconciliar_fase(
         }
         EstadoTarea::Verificada => fase.quitar_worktree(),
         _ => {
-            fase.eliminar_todo(data);
-            informe.eliminadas.push(fase.run_id.clone());
+            let m = t.entrada.variantes.get(t.variante).ok_or("Falta el manifiesto de la fase interrumpida")?;
+            let m = serde_json::from_value(m.manifiesto.clone()).map_err(|e| e.to_string())?;
+            match crate::fase_silencio::recuperar(data, &m, &fase.run_id) {
+                Ok(Some(c)) => {
+                    store.cambiar(&o_id, "checkpoint_recuperado", &mut |o| {
+                        o.tareas[ti].checkpoint = Some(c.clone());
+                        Ok(())
+                    })?;
+                    objetivos[oi].tareas[ti].checkpoint = Some(c);
+                }
+                Ok(None) => {
+                    fase.eliminar_todo(data);
+                    informe.eliminadas.push(fase.run_id.clone());
+                }
+                Err(error) => {
+                    store.cambiar(&o_id, "checkpoint_no_disponible", &mut |o| {
+                        o.tareas[ti].estado = EstadoTarea::EsperandoAprobacion;
+                        o.tareas[ti].motivo = format!("BLOQUEO: no se pudo guardar el punto de control: {error}. El trabajo sigue en la copia de la fase; puedes elegir «Empezar de cero».");
+                        Ok(())
+                    })?;
+                }
+            }
         }
     }
     Ok(())

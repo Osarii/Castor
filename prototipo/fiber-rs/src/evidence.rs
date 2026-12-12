@@ -223,6 +223,14 @@ fn diff_fase_filtrado(repo: &Path, base: &str, autorizados: Option<&[String]>) -
 }
 
 fn diff_fase_ignorando(repo: &Path, base: &str, autorizados: Option<&[String]>, ignorados: &[String]) -> Result<Vec<DiffArchivo>, String> {
+    diff_fase_completo(repo, base, autorizados, ignorados, false)
+}
+
+pub(crate) fn diff_checkpoint(repo: &Path, base: &str, archivos: &[String]) -> Result<Vec<DiffArchivo>, String> {
+    diff_fase_completo(repo, base, Some(archivos), &[], true)
+}
+
+fn diff_fase_completo(repo: &Path, base: &str, autorizados: Option<&[String]>, ignorados: &[String], completo: bool) -> Result<Vec<DiffArchivo>, String> {
     use crate::safe_git::{es_sha_git, git_seguro};
     if !es_sha_git(base) { return Err("Base Git inválida".into()); }
     let git_dir = git_seguro(repo, &["rev-parse", "--git-path", "index"])?;
@@ -255,7 +263,7 @@ fn diff_fase_ignorando(repo: &Path, base: &str, autorizados: Option<&[String]>, 
         let generado = archivo_generado(path);
         let binario = marcado_binario && (generado || contiene_blob_binario(repo, base, path)?);
         let forzar_texto = marcado_binario && !binario;
-        let resumen = if binario || generado {
+        let resumen = if !completo && (binario || generado) {
             Some(blob_resumido(repo, base, path)?)
         } else {
             None
@@ -274,7 +282,7 @@ fn diff_fase_ignorando(repo: &Path, base: &str, autorizados: Option<&[String]>, 
     }
     let mut diffs = Vec::with_capacity(filas.len());
     for bloque in filas.chunks(200) {
-        let opciones = ["--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"];
+        let opciones = ["--literal-pathspecs", "-c", "core.quotePath=false", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3", "--binary"];
         let mut args = opciones.to_vec();
         args.extend([base, "--"]);
         args.extend(bloque.iter().filter(|fila| fila.resumen.is_none() && !fila.forzar_texto).map(|fila| fila.ruta));
@@ -311,7 +319,7 @@ fn diff_fase_ignorando(repo: &Path, base: &str, autorizados: Option<&[String]>, 
                 (fila.agregadas, fila.eliminadas)
             };
             // Redactar antes de truncar: un corte no debe dejar media clave.
-            let patch = crate::secretos::redactar(&crudo);
+            let patch = if completo { crudo } else { crate::secretos::redactar(&crudo) };
             let limit = if autorizados.is_some() || fila.resumen.is_some() { patch.len() } else { 32 * 1024 };
             let truncated = patch.len() > limit;
             let mut cut = patch.len().min(limit);
