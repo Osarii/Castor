@@ -474,6 +474,92 @@ fn sin_cambios_bloquea_antes_de_pruebas_y_auditoria() {
 }
 
 #[test]
+fn fase_reconstruida_sin_cambios_nuevos_audita_el_trabajo_previo() {
+    use crate::{evidence, fase_silencio, fases_git::FaseWorktree, safe_git};
+    use std::fs;
+
+    struct SinCambios {
+        llamadas: RefCell<Vec<String>>,
+        reparar: bool,
+    }
+    impl ProveedorMision for SinCambios {
+        fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+            Ok(PlanSupervisor { instrucciones_por_agente: BTreeMap::new() })
+        }
+        fn implementar(&self, _: &AsignacionMision, _: &str, _: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+            self.llamadas.borrow_mut().push(format!("implementar:{ciclo}"));
+            Ok(SalidaImplementador { archivos_modificados: vec![], exit_code: 0 })
+        }
+        fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+            assert_eq!(archivos, ["src/a.js", "tests/a.test.js"]);
+            self.llamadas.borrow_mut().push("pruebas".into());
+            Ok(ResultadoPruebasAisladas { ok: true, passed: 35, failed: 0, output: "35 pass".into() })
+        }
+        fn auditar(&self, archivos: &[String], pruebas: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
+            assert_eq!(archivos, ["src/a.js", "tests/a.test.js"]);
+            assert_eq!(pruebas.passed, 35);
+            self.llamadas.borrow_mut().push("auditar".into());
+            Ok(RespuestaAuditor {
+                verdict: if self.reparar { VeredictoAuditoria::Repair } else { VeredictoAuditoria::Pass },
+                findings: if self.reparar { vec![HallazgoAuditor {
+                    file: "src/a.js".into(), message: "Falta validar nulo".into(), severity: None,
+                }] } else { vec![] },
+            })
+        }
+    }
+
+    for (sin_trabajo, reparar) in [(false, false), (true, false), (false, true)] {
+        let data = std::env::temp_dir().join(format!("reanudar-completa-{}", uuid::Uuid::new_v4()));
+        let repo = data.join("repo");
+        let base = safe_git::inicializar_repo_desechable(&repo).unwrap();
+        let mut m = manifiesto_s0();
+        m.assignments.truncate(1);
+        m.authorized_files = m.assignments[0].write_scope.clone();
+        m.project.repo = repo.to_string_lossy().into_owned();
+        m.project.base_commit = base.clone();
+        let run = uuid::Uuid::new_v4().to_string();
+        let anterior = FaseWorktree::crear(&data, &repo, &run, &base).unwrap();
+        for archivo in &m.authorized_files {
+            let ruta = anterior.ruta().join(archivo);
+            fs::create_dir_all(ruta.parent().unwrap()).unwrap();
+            fs::write(ruta, "trabajo guardado\n").unwrap();
+        }
+        let diffs = evidence::diff_checkpoint(anterior.ruta(), &base, &m.authorized_files).unwrap();
+        anterior.eliminar_todo(&data);
+        let ev = serde_json::from_value(serde_json::json!({
+            "run_id":run, "project_id":"p1", "objective":m.objective, "mode":"mission",
+            "status":"BLOCKED", "changed_files":m.authorized_files,
+            "provider_invocations":0, "receipts":[], "extra":{}, "file_diffs":diffs
+        })).unwrap();
+        crate::objetivo_resultado::guardar_resultado(&data, &ev).unwrap();
+        let checkpoint = fase_silencio::recuperar(&data, &m, &run).unwrap().unwrap();
+        let fase = fase_silencio::retomar(&data, &m, &checkpoint, &uuid::Uuid::new_v4().to_string()).unwrap();
+        m.project.repo = fase.ruta.clone();
+        if sin_trabajo {
+            safe_git::git_seguro(fase.ruta(), &["reset", "--hard", &base]).unwrap();
+        }
+        let proveedor = SinCambios { llamadas: RefCell::new(vec![]), reparar };
+        let res = ejecutar_mision_s0(&m, &proveedor);
+        fase.eliminar_todo(&data);
+        fs::remove_dir_all(data).unwrap();
+        if sin_trabajo {
+            assert_eq!(res.reason, "IMPLEMENTER_NO_CHANGES", "{res:?}");
+            assert_eq!(res.status, "BLOCKED");
+            assert!(res.changed_files.is_empty());
+            assert_eq!(res.error.as_deref(), Some("El implementador codex (codex-1) terminó sin modificar archivos"));
+            assert_eq!(*proveedor.llamadas.borrow(), ["implementar:0"]);
+        } else {
+            assert_eq!(res.reason, if reparar { "REPAIR_NO_CHANGES" } else { "AUDITOR_PASS" }, "{res:?}");
+            assert_eq!(res.status, if reparar { "BLOCKED" } else { "VERIFIED" });
+            assert_eq!(res.changed_files, m.authorized_files);
+            let mut esperadas = vec!["implementar:0", "pruebas", "auditar"];
+            if reparar { esperadas.push("implementar:1"); }
+            assert_eq!(*proveedor.llamadas.borrow(), esperadas);
+        }
+    }
+}
+
+#[test]
 fn implementador_sin_cambios_se_detecta_aunque_otro_si_modifique() {
     struct UnoSinCambios;
     impl ProveedorMision for UnoSinCambios {

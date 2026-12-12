@@ -486,6 +486,16 @@ fn ejecutar_ciclos(
     } else {
         vec![]
     };
+    // Los parches reconstruidos pueden existir sin un checkpoint de pruebas.
+    if archivos_acumulados.is_empty() {
+        if let Some((_, fase)) = &fase {
+            match crate::evidence::diff_fase_autorizado(fase.ruta(), &fase.base_commit, &manifiesto.authorized_files) {
+                Ok(diffs) => archivos_acumulados.extend(diffs.into_iter().map(|d| d.path)),
+                Err(e) => return fallo_checkpoint(e, invocaciones),
+            }
+        }
+    }
+    let hay_trabajo_previo = !archivos_acumulados.is_empty();
     let mut hallazgos_reparacion = Vec::<HallazgoAuditor>::new();
     let mut reparar_pruebas = fallo_intento_anterior.is_some();
 
@@ -577,9 +587,9 @@ fn ejecutar_ciclos(
             }
 
             if salida.archivos_modificados.is_empty()
-                && !reparar_pruebas && (ciclo == 0 || hallazgos_reparacion.iter().any(|h| {
+                && !reparar_pruebas && ((ciclo == 0 && !hay_trabajo_previo) || (ciclo > 0 && hallazgos_reparacion.iter().any(|h| {
                     h.file.trim().is_empty() || dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str())
-                }))
+                })))
             {
                 let reparando = ciclo > 0 || reparar_pruebas;
                 let detalle = hallazgos_reparacion.iter().rev()
