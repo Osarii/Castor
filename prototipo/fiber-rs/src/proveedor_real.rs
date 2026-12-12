@@ -294,7 +294,7 @@ impl ProveedorMisionReal {
         self
     }
 
-    pub(super) fn recoger_fase(&self, repo: &Path, momento: &str) -> Result<(), String> {
+    pub(crate) fn recoger_fase(&self, repo: &Path, momento: &str) -> Result<(), String> {
         if let Some(plan) = &self.plan_fase {
             let proyecto = self.contexto_modulos.as_ref().and_then(|c| c.proyecto_id.as_deref()).unwrap_or_default();
             let resultado = crate::evidencia_fase::recoger_con_actividad(repo, plan, proyecto, momento, self.aislamiento.as_ref(), &self.cancelado, self.preparador_dependencias.is_some(), self.registro_actividad.as_ref());

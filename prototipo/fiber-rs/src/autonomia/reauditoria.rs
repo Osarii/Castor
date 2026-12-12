@@ -63,7 +63,6 @@ fn comando_con_proveedor(
     let _memoria = crate::cerebro::ambito(Some(data));
     let mut proveedor = crear_proveedor(&m, &entorno, reserva.cancelar.clone())?
         .con_turno(crate::turno_operador::TurnoOperador { permisos: objetivo.politica.permisos, ..Default::default() });
-    hidratar_contexto_fase(&mut proveedor, &ev)?;
     *proveedor.snapshot.lock().map_err(|e| e.to_string())? = Some(snapshot.clone());
     proveedor.lotes_verificados.store(ev.extra["audit_completed_lots"].as_u64().unwrap_or(0) as usize, Ordering::Relaxed);
     proveedor.lectura_intentada.store(ev.extra["audit_read_attempted"] == true, Ordering::Relaxed);
@@ -74,6 +73,7 @@ fn comando_con_proveedor(
     let permitido = objetivo.politica.max_invocaciones.map_or(limite, |max|
         max.saturating_sub(objetivo.invocaciones_reservadas).min(u64::from(limite)) as u32);
     if permitido == 0 { return Err("El presupuesto del objetivo se agotó. Se requiere ampliar el presupuesto antes de volver a auditar.".into()); }
+    hidratar_contexto_fase(&mut proveedor, &ev, repo)?;
     let (resultado, usadas) = solo_auditoria(&proveedor, &archivos, &pruebas, permitido);
     let recibos = proveedor.recibos();
     ev.provider_invocations += usadas;
@@ -81,10 +81,10 @@ fn comando_con_proveedor(
     ev.extra["audit_completed_lots"] = json!(proveedor.lotes_verificados.load(Ordering::Relaxed));
     ev.extra["audit_read_attempted"] = json!(proveedor.lectura_intentada.load(Ordering::Relaxed));
     ev.extra["audit_reviewed_files"] = json!(proveedor.archivos_revisados.lock().map_err(|e| e.to_string())?.clone());
+    ev.extra["evidencia_fase"] = proveedor.evidencia_fase.lock().map_err(|e| e.to_string())?.clone();
+    ev.after_capture_id = ev.extra["evidencia_fase"]["despues"]["captura"].as_str().map(str::to_owned);
     let comparacion = proveedor.comparacion_fase.lock().map_err(|e| e.to_string())?.clone();
-    if !comparacion.is_empty() {
-        ev.extra["comparacion_fase"] = json!(comparacion);
-    }
+    ev.extra["comparacion_fase"] = json!(comparacion);
     if let Some(dictamen) = proveedor.ultimo_dictamen() {
         for clave in ["audit_findings", "audit_raw_verdict", "audit_response_excerpt"] {
             ev.extra[clave] = dictamen[clave].clone();
@@ -145,6 +145,7 @@ fn comando_con_proveedor(
 fn hidratar_contexto_fase(
     proveedor: &mut crate::proveedor_real::ProveedorMisionReal,
     ev: &crate::evidence::EvidenciaCorrida,
+    repo: &Path,
 ) -> Result<(), String> {
     if proveedor.plan_fase.is_none() && !ev.extra["plan_fase"].is_null() {
         proveedor.plan_fase = serde_json::from_value(ev.extra["plan_fase"].clone()).ok();
@@ -152,13 +153,32 @@ fn hidratar_contexto_fase(
     if let Some(arranque) = ev.extra["arranque_fase"].as_str().filter(|s| !s.trim().is_empty()) {
         *proveedor.arranque_fase.lock().map_err(|e| e.to_string())? = arranque.to_string();
     }
-    if !ev.extra["evidencia_fase"].is_null() {
+    if ev.extra["evidencia_fase"].is_object() {
         *proveedor.evidencia_fase.lock().map_err(|e| e.to_string())? = ev.extra["evidencia_fase"].clone();
     }
-    if let Some(comparacion) = ev.extra["comparacion_fase"].as_str().filter(|s| !s.trim().is_empty()) {
+    let reutilizable = proveedor.plan_fase.as_ref().is_none_or(|plan|
+        evidencia_reutilizable(&ev.extra["evidencia_fase"]["despues"], plan));
+    if !reutilizable {
+        // Conserva el antes histórico; el después debe corresponder a un arranque comprobado.
+        proveedor.recoger_fase(repo, "despues")?;
+    } else if let Some(comparacion) = ev.extra["comparacion_fase"].as_str().filter(|s| !s.trim().is_empty()) {
         *proveedor.comparacion_fase.lock().map_err(|e| e.to_string())? = comparacion.to_string();
     }
     Ok(())
+}
+
+fn evidencia_reutilizable(datos: &Value, plan: &crate::planificacion_fases::FasePrevista) -> bool {
+    if !datos.is_object() || !datos["aviso"].is_null() || !datos["error_contrato_arranque"].is_null()
+        || crate::arranque_proyecto::fallo_arranque_motor(&datos.to_string()) {
+        return false;
+    }
+    if (plan.ruta_captura.is_some() || plan.area == "frontend")
+        && !datos["captura"].as_str().is_some_and(|id| !id.trim().is_empty()) {
+        return false;
+    }
+    plan.endpoints.iter().all(|ruta| datos["endpoints"].as_array().is_some_and(|endpoints|
+        endpoints.iter().any(|ep| ep["ruta"].as_str() == Some(ruta.as_str())
+            && ep["estado"].as_u64().is_some_and(|estado| (100..600).contains(&estado)))))
 }
 
 fn indice_reauditable(obj: &Objetivo, tid: &str, run: &str) -> Result<usize, String> {
@@ -201,6 +221,9 @@ fn solo_auditoria(
     };
     (resultado, limite - disponibles)
 }
+
+#[cfg(test)]
+mod evidencia_tests;
 
 #[cfg(test)]
 mod tests {
@@ -431,10 +454,10 @@ mod tests {
             extra: json!({
                 "plan_fase": fase,
                 "arranque_fase": "Resumen de arranque original de prueba",
-                "evidencia_fase": {"despues": {"endpoints": [{"ruta": "/api/salud", "codigo": 200}]}},
+                "evidencia_fase": {"despues": {"endpoints": [{"ruta": "/api/salud", "estado": 200}]}},
             }),
         };
-        hidratar_contexto_fase(&mut proveedor, &ev).unwrap();
+        hidratar_contexto_fase(&mut proveedor, &ev, &dir).unwrap();
         let pruebas = ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "1 passed; 0 failed;".into() };
         let ((estado, motivo, error), _) = solo_auditoria(&proveedor, &["src/app.ts".into()], &pruebas, 2);
         assert_eq!(estado, "AUDIT_INCOMPLETE");
