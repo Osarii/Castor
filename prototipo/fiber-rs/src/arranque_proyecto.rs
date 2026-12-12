@@ -328,6 +328,7 @@ impl Entorno<'_> {
     }
 
     fn preparar(&self, proceso: &Proceso) -> Result<(), String> {
+        if proceso.cwd.join("node_modules").is_dir() { return Ok(()); }
         if !crate::dependencias_stack::instalacion_en_fase() { return Ok(()); }
         let Tipo::Bun {
             dependencias: true, ..
@@ -394,6 +395,12 @@ impl Entorno<'_> {
         direccion: SocketAddr,
         usar: impl FnOnce(&str) -> Result<T, String>,
     ) -> Result<T, String> {
+        if matches!(proceso.tipo, Tipo::Bun { dependencias: true, .. })
+            && !proceso.cwd.ancestors().take_while(|p| p.starts_with(self.repo))
+                .any(|p| p.join("node_modules").is_dir())
+        {
+            return Err(format!("Faltan dependencias instaladas en la fase: {}. Reintenta la instalación de dependencias desde Quimera.", proceso.cwd.display()));
+        }
         let puerto = direccion.port().to_string();
         let (programa, args) = match &proceso.tipo {
             Tipo::Bun { script, vite, .. } => {
@@ -422,7 +429,8 @@ impl Entorno<'_> {
                 ],
             ),
         };
-        let sol = self.solicitud(proceso, &runtime(programa)?, args, direccion.port());
+        let mut sol = self.solicitud(proceso, &runtime(programa)?, args, direccion.port());
+        modulos_enlazados(self.repo, &mut sol.lectura_rx)?;
         let comando = format!("{programa} {}", sol.args.join(" "));
         let detener = AtomicBool::new(false);
         let ultimas = Mutex::new([std::collections::VecDeque::new(), std::collections::VecDeque::new()]);
@@ -669,8 +677,32 @@ pub(crate) fn con_copia_fase_preparada<T>(
     }
     // La instalación autorizada conserva su caché en la fase, fuera de Git.
     // La vista previa necesita esa caché para resolver el lock sin acceder a la red.
-    for archivo in archivos.split_terminator('\0').filter(|a| cache_local && (a == &"package.json" || a.ends_with("/package.json"))) {
+    for archivo in archivos.split_terminator('\0').filter(|a| a == &"package.json" || a.ends_with("/package.json")) {
+        if !temporal.0.join(archivo).is_file() { continue; }
         let carpeta = Path::new(archivo).parent().unwrap_or(Path::new(""));
+        let cwd = repo.join(carpeta);
+        if leer_paquete(&cwd).is_some_and(|p| usa_dependencias(&p))
+            && !cwd.ancestors().take_while(|p| p.starts_with(repo))
+                .any(|p| p.join("node_modules").is_dir())
+        {
+            return Err(format!("Faltan dependencias instaladas en la fase: {}. Reintenta la instalación de dependencias desde Quimera.", cwd.display()));
+        }
+        let relativa_modulos = carpeta.join("node_modules");
+        let modulos = crate::scope_audit::ruta_sin_enlaces(repo, &relativa_modulos.to_string_lossy())?;
+        if modulos.is_dir() {
+            let modulos = modulos.canonicalize().map_err(|e| e.to_string())?;
+            let destino = temporal.0.join(relativa_modulos);
+            fs::create_dir_all(&destino).map_err(|e| e.to_string())?;
+            // Vite escribe .vite y .vite-temp: las cachés viven en la copia, los paquetes se enlazan.
+            for entrada in fs::read_dir(&modulos).map_err(|e| e.to_string())? {
+                let entrada = entrada.map_err(|e| e.to_string())?;
+                if matches!(entrada.file_name().to_str(), Some(".vite" | ".vite-temp" | ".cache")) { continue; }
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(entrada.path(), destino.join(entrada.file_name()))
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        if !cache_local { continue; }
         let relativa = carpeta.join(".quimera-deps/bun");
         let cache = crate::scope_audit::ruta_sin_enlaces(repo, &relativa.to_string_lossy())?;
         if cache.is_dir() {
@@ -678,6 +710,30 @@ pub(crate) fn con_copia_fase_preparada<T>(
         }
     }
     usar(&temporal.0)
+}
+
+// No seguir enlaces del código ni recorrer dependencias/cachés para construir los permisos.
+fn modulos_enlazados(carpeta: &Path, lecturas: &mut Vec<PathBuf>) -> Result<(), String> {
+    for entrada in fs::read_dir(carpeta).map_err(|e| e.to_string())? {
+        let entrada = entrada.map_err(|e| e.to_string())?;
+        let tipo = entrada.file_type().map_err(|e| e.to_string())?;
+        if entrada.file_name() == "node_modules" {
+            if tipo.is_dir() {
+                for paquete in fs::read_dir(entrada.path()).map_err(|e| e.to_string())? {
+                    let paquete = paquete.map_err(|e| e.to_string())?;
+                    if !paquete.file_type().map_err(|e| e.to_string())?.is_symlink() { continue; }
+                    let destino = fs::read_link(paquete.path()).map_err(|e| e.to_string())?;
+                    if let Some(origen) = destino.parent().filter(|p| p.is_absolute() && p.ends_with("node_modules")) {
+                        let origen = origen.canonicalize().map_err(|e| e.to_string())?;
+                        if !lecturas.contains(&origen) { lecturas.push(origen); }
+                    }
+                }
+            }
+        } else if tipo.is_dir() && !matches!(entrada.file_name().to_str(), Some(".git" | ".quimera-deps" | "target")) {
+            modulos_enlazados(&entrada.path(), lecturas)?;
+        }
+    }
+    Ok(())
 }
 
 fn copiar_cache_bun(origen: &Path, destino: &Path) -> Result<(), String> {
@@ -750,7 +806,8 @@ mod tests {
         }).unwrap();
         con_copia_fase_preparada(&raiz, true, |copia| {
             assert_eq!(fs::read_to_string(copia.join(".quimera-deps/bun/react/index.js")).unwrap(), "react");
-            assert!(!copia.join("node_modules").exists());
+            assert!(fs::symlink_metadata(copia.join("node_modules/react")).unwrap().is_symlink());
+            assert_eq!(copia.join("node_modules/react").canonicalize().unwrap(), raiz.join("node_modules/react").canonicalize().unwrap());
             assert!(fs::symlink_metadata(copia.join(".quimera-deps/bun/enlace")).is_err());
             #[cfg(unix)]
             assert_eq!(fs::read_to_string(copia.join(".quimera-deps/bun/alias/index.js")).unwrap(), "react");
@@ -911,3 +968,7 @@ mod vite_real;
 #[cfg(all(test, target_os = "macos"))]
 #[path = "arranque_proyecto/vite_library.rs"]
 mod vite_library;
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "arranque_proyecto/copia_visual.rs"]
+mod copia_visual;

@@ -46,6 +46,8 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
     let sesion = env("CLAUDE_CONFIG_DIR");
     let tmp = env("TMPDIR").unwrap_or_else(std::env::temp_dir);
     let recorrido = matches!(sol.modo, super::ModoAislamiento::RecorridoLocal(_) | super::ModoAislamiento::VistaLocal(_));
+    let modulos: Vec<_> = sol.lectura_rx.iter().filter(|p| recorrido && p.ends_with("node_modules"))
+        .map(|p| p.canonicalize().unwrap_or_else(|_| p.clone())).collect();
     let cwd = sol.cwd.canonicalize().unwrap_or_else(|_| sol.cwd.clone());
     // Gravity (agy) lee su token ejecutando /usr/bin/security: es la única excepción al bloqueo del llavero,
     // solo si lo permite el ajuste de Antigravity o la variable ORCHESTOR_AGY_KEYCHAIN_CLI.
@@ -70,7 +72,7 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
         let ruta = ruta.canonicalize().unwrap_or(ruta);
         if ruta.is_absolute() && !home.starts_with(&ruta) && ruta.parent().is_some() {
             reglas.push_str(&format!("(allow file-read* (subpath \"{}\"))\n", literal(&ruta)));
-            if recorrido && (ruta == cwd || sol.lectura_rx.iter().chain(&sol.escritura_rw)
+            if recorrido && (ruta == cwd || modulos.contains(&ruta) || sol.lectura_rx.iter().chain(&sol.escritura_rw)
                 .any(|p| p.canonicalize().unwrap_or_else(|_| p.clone()) == ruta && cwd.starts_with(&ruta))) {
                 reglas.push_str(&format!("(allow process-exec (subpath \"{}\"))\n", literal(&ruta)));
             }
@@ -112,16 +114,24 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(&p))).collect();
         let excepcion_git = git_comun.filter(|p| p.starts_with(&ruta))
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).unwrap_or_default();
+        let excepcion_modulos: String = modulos.iter().filter(|p| p.starts_with(&ruta))
+            .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).collect();
         // Los ancestros privados solo exponen metadatos para realpath/lstat, nunca su contenido.
-        let ancestros = if recorrido && cwd.starts_with(&ruta) {
+        let mut ancestros = if recorrido && cwd.starts_with(&ruta) {
             format!(" (require-not (path-ancestors \"{}\"))", literal(&cwd))
         } else { String::new() };
+        for modulo in modulos.iter().filter(|p| p.starts_with(&ruta)) {
+            ancestros.push_str(&format!(" (require-not (path-ancestors \"{}\"))", literal(modulo)));
+        }
         if recorrido {
-            reglas.push_str(&format!("(deny file-read-data (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n(deny file-read-metadata (require-all (subpath \"{}\"){excepciones}{excepcion_git}{ancestros}))\n", literal(&ruta), literal(&ruta)));
+            reglas.push_str(&format!("(deny file-read-data (require-all (subpath \"{}\"){excepciones}{excepcion_git}{excepcion_modulos}))\n(deny file-read-metadata (require-all (subpath \"{}\"){excepciones}{excepcion_git}{excepcion_modulos}{ancestros}))\n", literal(&ruta), literal(&ruta)));
         } else {
             reglas.push_str(&format!("(deny file-read* (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n", literal(&ruta)));
         }
         reglas.push_str(&format!("(deny file-write* (require-all (subpath \"{}\"){excepciones}))\n", literal(&ruta)));
+    }
+    for modulo in &modulos {
+        reglas.push_str(&format!("(deny file-write* (subpath \"{}\"))\n", literal(modulo)));
     }
     for ruta in [".cargo/registry", ".cargo/git", ".cargo/bin"] {
         reglas.push_str(&format!("(deny file-write* (subpath \"{}\"))\n", literal(&home.join(ruta))));
