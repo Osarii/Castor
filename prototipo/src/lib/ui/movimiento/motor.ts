@@ -126,10 +126,17 @@ export function soloPropiedades(valores: Fotograma, propiedades: Fotograma): Fot
   return cuadro;
 }
 
-export function crearAnimacion(el: HTMLElement, cuadros: Fotograma[], opciones: KeyframeAnimationOptions) {
-  const animacion = el.animate(cuadros.map(cuadro => soloPropiedades(cuadro, cuadro)), opciones);
+export function crearAnimacion(el: Element, cuadros: (Fotograma & { offset?: number })[], opciones: KeyframeAnimationOptions) {
+  const animacion = el.animate(cuadros.map(({ offset, ...cuadro }) => ({
+    ...soloPropiedades(cuadro, cuadro), ...(offset === undefined ? {} : { offset }),
+  })), opciones);
   if (import.meta.env?.DEV && opciones.iterations !== Infinity) medirAnimacion?.(el, animacion);
   return animacion;
+}
+
+export function bucleLineal(el: Element, cuadros: (Fotograma & { offset: number })[], segundos: number) {
+  if (!puedeAnimar(el) || segundos <= 0) return;
+  return crearAnimacion(el, cuadros, { duration: ms(segundos), iterations: Infinity, easing: 'linear' });
 }
 
 export function giroContinuo(el: HTMLElement, segundos: number, inverso: boolean, desfase: number) {

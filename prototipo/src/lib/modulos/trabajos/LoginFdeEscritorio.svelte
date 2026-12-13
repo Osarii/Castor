@@ -1,7 +1,6 @@
 <script lang="ts">
   import NombreMarca from '$lib/ui/NombreMarca.svelte';
   import Logo from '$lib/ui/Logo.svelte';
-  import FiguraAscii from '$lib/ui/FiguraAscii.svelte';
   import { momento } from '$lib/ui/movimiento';
   import { authFde, entrarConGithub, cancelarAccesoGithub } from '$lib/estado/authEscritorio.svelte';
   let { abrirPortal }: { abrirPortal: () => void } = $props();
@@ -10,7 +9,11 @@
 <div class="login-esc">
   <aside class="identidad" aria-label="Quimera">
     <div class="marca"><span class="logo" aria-hidden="true"><Logo /></span><NombreMarca /></div>
-    <FiguraAscii />
+    <div class="ilustracion">
+      {#await import('$lib/ui/DiagramaAgentes.svelte') then { default: DiagramaAgentes }}
+        <DiagramaAgentes />
+      {/await}
+    </div>
   </aside>
   <section class="acceso" aria-labelledby="titulo-acceso">
     <div class="contenido" use:momento={{ soloCapas: true }}>
@@ -35,7 +38,8 @@
 
 <style>
   .login-esc { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); min-height:100%; width:100%; background:var(--superficie); }
-  .identidad { display:grid; grid-template-rows:auto minmax(220px, 1fr); gap:18px; min-width:0; padding:32px clamp(16px, 4vw, 48px); --txt:#fff3ed; background:radial-gradient(ellipse at top left, color-mix(in srgb, var(--boton-pri) 20%, #161210), #161210 68%); border-right:1px solid color-mix(in srgb, var(--boton-pri) 35%, transparent); }
+  .identidad { display:grid; grid-template-rows:auto minmax(220px, 1fr); gap:18px; min-width:0; padding:32px clamp(16px, 4vw, 48px); --txt:var(--sobre-boton-pri); background:radial-gradient(ellipse at top left, color-mix(in srgb, var(--boton-pri) 20%, var(--sobre-pri)), var(--sobre-pri) 68%); border-right:1px solid color-mix(in srgb, var(--boton-pri) 35%, transparent); }
+  .ilustracion { display:grid; place-items:center; min-height:0; }
   .marca { display:flex; align-items:center; gap:12px; font-size:2rem; }
   .logo { display:block; width:42px; height:42px; flex:none; }
   .acceso { display:grid; place-items:center; padding:48px 32px; }
@@ -43,6 +47,8 @@
   header { display:grid; gap:8px; padding-bottom:16px; border-bottom:1px solid var(--linea); }
   h1 { font-size:clamp(1.65rem, 2.8vw, 2.25rem); line-height:1.15; letter-spacing:-.025em; margin:0; text-wrap:balance; }
   p { margin:0; color:var(--txt2); line-height:1.6; }
+  .marca, header, button { -webkit-user-select:none; user-select:none; }
+  button.b { cursor:default; }
   .github { min-height:52px; display:flex; align-items:center; justify-content:center; gap:12px; margin-top:8px; }
   .github svg { width:22px; height:22px; flex:none; }
   .portal { border-top:1px solid var(--linea); padding-top:20px; margin-top:12px; }

@@ -7,7 +7,7 @@ const { momento, momentoSalida } = await import('./movimiento/momento');
 const { posicion } = await import('./movimiento/linea');
 const { ms } = await import('./movimiento/curvas');
 const { diferencia } = await import('./movimiento/flip');
-const { anunciarTransformacion, crearAnimacion, duracion, fotograma } = await import('./movimiento/motor');
+const { anunciarTransformacion, bucleLineal, crearAnimacion, duracion, fotograma } = await import('./movimiento/motor');
 const { borde, duracionSalida } = await import('./movimiento/svelte');
 const { geometriaOnda, progreso, rebotarConfirmacion, relleno } = await import('./movimiento/detalles');
 
@@ -168,6 +168,14 @@ test('las vars solo generan transform y opacidad, con ejes de escala independien
   const el = simular(), cuadro = { opacity: .3, width: '50px', filter: 'blur(4px)' };
   crearAnimacion(el.nodo, [cuadro], { duration: 160 });
   expect(el.corridas[0].cuadros).toEqual([{ opacity: .3 }]);
+});
+
+test('el bucle lineal conserva los tiempos de los fotogramas', () => {
+  const { nodo, corridas } = simular();
+  const cuadros = [{ offset: 0, opacity: 0 }, { offset: .3, opacity: 1 }, { offset: 1, opacity: 0 }];
+  bucleLineal(nodo, cuadros, 2);
+  expect(corridas[0].cuadros).toEqual(cuadros);
+  expect(corridas[0].opciones).toEqual({ duration: 2000, iterations: Infinity, easing: 'linear' });
 });
 
 test('las posiciones relativas cuentan el inicio anterior y el fin de la línea', () => {
