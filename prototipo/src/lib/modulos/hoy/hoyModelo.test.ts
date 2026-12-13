@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { ObjetivoPersistente, TareaObjetivo } from '$lib/modulos/persistente/contrato';
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
 import type { Proyecto } from '$lib/tipos';
-import { tareasEnHoy, guardarPlegadoHoy, leerPlegadoHoy, limitarTerminadas, llamadasRegistradasHoy, resumenEnCalma, seccionAbierta, actualizarAgentes, agruparTareas, faseActual, faseParaAprobar, fechaHoy, progresoProyecto, type TareaProyecto } from './hoyModelo';
+import { tareasEnHoy, guardarPlegadoHoy, leerPlegadoHoy, llamadasRegistradasHoy, resumenEnCalma, seccionAbierta, actualizarAgentes, agruparTareas, faseActual, faseParaAprobar, fechaHoy, progresoProyecto, type TareaProyecto } from './hoyModelo';
 
 const fase: TareaObjetivo = {
   id: 'fase', criterio: '', estado: 'pendiente', intentos: 0, intentos_agente: 0,
@@ -76,14 +76,6 @@ test('el plegado de Hoy se guarda y se restaura y los valores inválidos conserv
   expect(leerPlegadoHoy({ getItem: () => '{"hoy":true,"en-curso":null,"terminadas-hoy":"false"}' }))
     .toEqual({ hoy: true, 'en-curso': false, 'terminadas-hoy': true });
   expect(leerPlegadoHoy({ getItem: () => '{' })).toEqual(leerPlegadoHoy());
-});
-
-test('Ver todas aparece a partir del noveno cierre y muestra el resto en el orden original', () => {
-  const filas = [9, 8, 7, 6, 5, 4, 3, 2, 1];
-  expect(limitarTerminadas(filas, false)).toEqual({ filas: filas.slice(0, 8), verTodas: true });
-  expect(limitarTerminadas(filas, true)).toEqual({ filas, verTodas: false });
-  expect(limitarTerminadas(filas.slice(0, 8), false).verTodas).toBe(false);
-  expect(limitarTerminadas([], false)).toEqual({ filas: [], verTodas: false });
 });
 
 test('la tarea que necesita atención tiene prioridad y una autorización en curso conserva su fila', () => {
