@@ -1,0 +1,88 @@
+- [user_origin_language](user_origin_language.md) — User is from Costa Rica - avoid Mexican Spanish slang (like "te late", "órale", etc.)
+- [Mac de Jared](user_mac_macports.md) — vieja Intel con MacPorts; Mac mini Apple Silicon desde 2026-12-13, gestor por confirmar
+- [PC con GPU](user_pc_gpu.md) — RTX 4060 8 GB, i5 11.ª gen, 16 GB DDR4; ahí corre Ollama
+- [Paralelismo](feedback_paralelismo.md) — en desarrollo se puede paralelizar; solo las mediciones de latencia van de a una
+- [Modelo del auditor](feedback_modelo_auditor.md) — Sonnet para auditar en Castor; Haiku dio muchos errores
+- [Al volver a la PC](project_al_volver_a_la_pc.md) — con «estoy en mi casa», arrancar con los 3 pendientes de la PC en ESTADO.md
+- [Prompts con pedido](feedback_prompt_con_pedido.md) — todo prompt empieza con «Sí: implementa la tarea…»; Codex rechaza si falta
+- [Videos con IA](project_videos_ia.md) — quiere publicar videos hechos con IA; renderiza en la PC; él elige la voz
+- [Cambiar de sesión](feedback_cambiar_de_sesion.md) — proponer sesión nueva tras ~25–30 mensajes, muchas horas o cambio de tema; ahorrar tokens
+- [Fiber y Castor](project_fiber_castor_roles.md) — Fiber controla las IAs y es el único que llama a Castor al recibir un error; los agentes nunca
+- [Fiber→Castor medido](project_fiber_castor_medicion.md) — implementado y medido 2026-11-09, sin commit; pendientes: commit, release B12, app Tauri por Codex
+- [Weir: Rust + Svelte](project_weir_rust_svelte.md) — decisión 2026-11-09: Tauri+Svelte sin Node; Gravity limpia antes; amigo en Windows
+- [Prueba .sp y motor para Fable](project_sp_prueba_y_fable_motor.md) — .sp DESCARTADO (confirmado 2026-11-16); ahorro está en el motor
+- [Integración en main 2026-11-11](project_integracion_main_2026_11_11.md) — origin/main a692335 con todas las ramas; pendientes: PC, plantillas zip
+- [Runs de Weir pendientes](project_runs_weir_pendientes.md) — Run A casi completa; B y C para mañana; extractor arreglado en rama aparte
+- [Plantillas y motor 2026-11-12](project_plantillas_motor_2026_11_12.md) — Run A/B OK, motor multiarchivo en curso, 3 plantillas elegidas
+- [Plantillas y Run C 2026-11-12 noche](project_plantillas_run_c_2026_11_12.md) — 3 plantillas VERIFIED, Run C con Castor (presupuesto 6→7), main sin push
+- [Multiusuario nodos](project_multiusuario_nodos.md) — amigos con sus cuentas; nodos, cableado y lease hechos; falta estado compartido y UI
+- [Hackathons nov 2026](project_hackathons_2026_11.md) — Space Apps 14–15 y Dojo 20–22; textos sin nombrar el proyecto
+- [Estado 2026-11-13 OpenCode y logo](project_estado_2026_11_13_opencode_logo.md) — commits, prueba de Castor del lunes 16 y logo en sesión aparte
+- [Enfoque FDE](project_enfoque_fde.md) — Weir como herramienta para el FDE (curso); entrevista→fases con compuertas; sin APIs de pago
+- [Bot de reuniones 2026-11-16](project_bot_reuniones_2026_11_16.md) — copiloto que solo escucha; prueba con 2 videos hecha; falta entrevista real propia
+- [Base de conocimiento con embeddings](project_base_conocimiento_embeddings.md) — mejora futura: reutilizar casos entre clientes; anonimizar, NDA, embeddings locales
+- [Prueba sintética del extractor](project_bot_reuniones_prueba_sintetica.md) — v2 78/78 citas; falta entrevista realista; todo en ~/Documents/weir-reuniones
+- [Estado 2026-11-16 extractor y Orca](project_estado_2026_11_16_extractor_y_orca.md) — extractor v4, Gravity limpieza y Codex uso/avisos en curso
+- [Cola nocturna 2026-11-18](project_cola_nocturna_2026_11_18.md) — fases 3-5 Castor↔app, argon sin cuota, usar flash-high
+- [Integración fase2 y app 2026-11-18](project_integracion_fase2_app_2026_11_18.md) — rama integracion-fase2 lista; 3 fallos de la app; Gravity pendiente
+- [Rediseño UI de Castor](project_rediseno_ui_castor_2026_11_22.md) — ramas claude/ui-logica y gravity/updater, estado y pendientes; yo orquesto, Codex/Gravity construyen
+- [Codex: gpt-6.1-sol en medium](feedback_codex_modelo_luna_bajo.md) — modelo para programar desde 2026-11-30
+- [Tarea de prueba: empanadas](reference_tarea_prueba_empanadas.md) — landing con menú y pedidos por WhatsApp en ~/Desktop/controllers
+- [Castor roles y 0.1.5 (2026-11-23)](project_castor_roles_y_015_2026_11_23.md) — commits sin push, prueba empanadas pendiente, botones duplicados
+- [Empanadas 2026-11-24](project_empanadas_verified_2026_11_24.md) — auditor agy vacío en sandbox; 5 commits sin push; sigue sesión Sonnet
+- [Estado 2026-11-24 rediseño y updater](project_estado_2026_11_24_rediseno_updater.md) — ui-logica con seguridad y updater; pendientes de Chat, móvil, push y primera versión
+- [Updater y lanzamientos 2026-11-24](project_updater_castor_2026_11_24.md) — 0.1.4 Latest con aviso; falta 0.1.5 para probar la actualización
+- [Empanadas 2026-11-24](project_empanadas_estado_2026_11_24.md) — auditor agy sin herramientas, commits locales y pendientes
+- [Release 0.1.6 (2026-11-24)](project_release_016_2026_11_24.md) — rama con push, macOS reintentando, pendientes
+- [Trello de Castor](reference_trello_castor.md) — solo listas «jared», nunca las de Yubran
+- [Lógica del motor 2026-11-24](project_logica_motor_2026_11_24.md) — rama logica/roles-modelo, 4 commits sin push, pendientes
+- [Cierre de sesión 2026-11-24](project_estado_2026_11_24_cierre_sesion.md) — todo unido en logica/roles-modelo; Trello al día; pendientes y reglas de reparto (leer primero)
+- [Empanadas VERIFIED y motor 2026-11-24 noche](project_empanadas_verified_motor_2026_11_24_noche.md) — VERIFIED desde la app; arreglos en logica/roles-modelo; pendientes UI, Trello, streaming
+- [Paso 0 actividad 2026-11-24](project_paso0_actividad_2026_11_24.md) — JSONL confirmado, agy pide login; brief egm v3 sin commit; cómo manejar tauri dev
+- [Mejoras de Castor 2026-11-24](project_mejoras_castor_brainstorm_2026_11_24.md) — brief Goldfish, top 5, traspaso UI sin PR a integrado
+- [Pulido de fases y MCP 2026-11-25](project_pulido_fases_mcp_2026_11_25.md) — ramas, qué está unido, MCP con capturas y agentes reales; sin push
+- [MCP tercera corrida 2026-11-25](project_mcp_real_tercera_corrida_2026_11_25.md) — modo real hecho sin commit; parche del llavero; Brave headless no captura
+- [Sin Node](feedback_sin_node.md) — regla principal: nada de Node, ni en herramientas de prueba; preguntar por bun
+- [Funciones t3code 2026-11-26](project_funciones_t3code_2026_11_26.md) — ya en integrado (b449884); falta probar parte en la app y borrar worktrees t3
+- [App móvil de Castor](project_app_movil_castor.md) — interfaz nueva estilo Deska, Tauri+Svelte, sin GitHub Actions (cuota al límite)
+- [Paleta oficial de Castor](project_paleta_oficial_castor.md) — rojo #8C0E03 + azul pastel; reparto sin definir, no aplicar aún
+- [Noche Quimera 2026-11-27](project_noche_quimera_2026_11_27.md) — cola Codex en ~/Documents/Quimera_noche; revisar noche/final (leer al volver)
+- [Quimera nombre/barras/login 2026-11-29](project_quimera_union_2026_11_29.md) — ramas noche/logo y noche/login en verde, sin aplicar ni push
+- [Bot panda rojo de Quimera](project_quimera_bot_panda.md) — asistente por voz/chat con proveedor a elegir; después del login
+- [Quimera estado 2026-11-30](project_quimera_estado_2026_11_30.md) — unido hasta 0a90174d; p42 (modos) NO unir, bloquea ejecución (leer primero)
+- [Commits a su cuenta](feedback_commits_cuenta.md) — todos los commits salen como Osarii
+- [Limpieza y crear apps (2026-11-30)](project_quimera_limpieza_apps_2026_11_30.md) — solo rama integrado, 0.1.9 sin lanzar, Quimera debe crear apps (leer primero)
+- [Cadena nocturna Quimera (2026-11-30)](project_quimera_cadena_nocturna_2026_11_30.md) — fase 0 se sube sola, parte A local; leer ESTADO.log y RESUMEN-MI-PARTE.md primero
+- [LinkedIn y arquitectura 2026-12-01](project_linkedin_arquitectura_2026_12_01.md) — Fiber decisiones, Castor biblioteca; textos en linkedin-textos.md
+- [Release 0.1.9 y arreglos 2026-12-02](project_quimera_release_019_2026_12_02.md) — 0.1.9 publicada; integrado 3a4e9dea; falta logos + 0.1.10
+- [Corridas detenidas 2026-12-02](project_corridas_detenidas_2026_12_02.md) — rama motor/reanudar-corridas abf5fade con push; sin probar en app ni unir a integrado
+- [Traza, orbe y rediseño Fases 2026-12-02](project_traza_orbe_fases_2026_12_02.md) — rama claude/actividad-orbe 8a8cd0e3 sin push; informe de Fases listo; falta implementar y otras pestañas
+- [Estado 2026-12-03 traza, auditor y DropZone](project_estado_2026_12_03_traza_auditor_dropzone.md) — local/ver-todo, Codex en traza y auditor, run DropZone React en curso
+- [Proyectos Launchpad y sin animaciones 2026-12-03](project_proyectos_launchpad_animaciones_2026_12_03.md) — rama festive-northcutt sin push; app sin animaciones, inventario para reagregar de a una (leer primero)
+- [Sin controlar pantalla](feedback_sin_controlar_pantalla.md) — ver Quimera por el MCP/puente de UI, nunca computer-use
+- [Identidad visual Quimera 2026-12-04](project_identidad_visual_quimera_2026_12_04.md) — paleta de Jared, migración a una ventana hecha sin commit, release compilado (leer primero)
+- [Quimera 6 dic: commit y medición](project_quimera_2026_12_06_commit_medicion.md) — e232f46e con push; botón Linear; corrida medida; hallazgos (leer primero)
+- [Diseño de app de escritorio 2026-12-07](project_diseno_app_escritorio_2026_12_07.md) — "parece web"; investigación de Gravity y borrador de skill en Quimera_noche/investigacion-apps
+- [Rediseño escritorio 2026-12-07](project_rediseno_escritorio_2026_12_07.md) — fase 1 hasta 01l (informe de importación) + 02 importar repo + orbes nuevos, sin commit; esperando prueba de Jared (leer primero)
+- [No hablar con otras sesiones](feedback_no_hablar_otras_sesiones.md) — nada de SendMessage a sesiones vinculadas; coordinar a través de Jared
+- [Estado 2026-12-08 integrado subido](project_estado_2026_12_08_fase_mycar_union.md) — integrado f3724bf3 con rediseño y arreglos de fases; falta probar Nuevo proyecto, una fase completa y el 08 (leer primero)
+- [Auditoría del motor 2026-12-08](project_auditoria_motor_2026_12_08.md) — encargos 18–20c, en curso 20a/20b, 20c sin lanzar, cuotas (leer primero)
+- [No romper lo que funciona](feedback_no_romper.md) — cada brief con sección anti-regresión; al revisar, el conteo de pruebas no baja
+- [Estado 2026-12-09 cola 29–34 subida](project_estado_2026_12_09_cola_29_34_subida.md) — integrado 9429a3e1, app reabierta; pendientes de prueba (leer primero)
+- [Pruebas de app y briefs 35–40 (2026-12-09)](project_pruebas_app_y_briefs_35_40_2026_12_09.md) — 35/36 hechos sin commit; 37/38/39 sin lanzar, 40 cancelado; diseño sutil sin glass (leer primero)
+- [Agy llavero y sandbox 2026-12-10](project_agy_llavero_sandbox_2026_12_10.md) — abrir con ORCHESTOR_AGY_KEYCHAIN_CLI=1; 37/41/42 verificados sin commit; brief 43 (nombre obligatorio + stack) lanzado 09:58, sin verificar (leer primero)
+- [Integrado subido 2026-12-10](project_integrado_subido_2026_12_10.md) — 35–45 en origin/integrado 39b0d5d7, verificado; 46 en 8b35c1af; 0.1.12 publicada Latest con Windows y las dos Mac (leer primero)
+- [Motor de movimiento propio](feedback_motor_movimiento.md) — toda animación usa src/lib/ui/movimiento y el catálogo; exigirlo en los briefs
+- [Paleta ⌘K con orbes 2026-12-10](project_paleta_orbes_2026_12_10.md) — en origin/integrado 7fd185ee; falta prueba en la app
+- [Multicuentas 2026-12-10](project_multicuentas_2026_12_10.md) — origin/integrado c7c92613 (con paleta) subido; falta probar Claude/Gravity y cuota de cuenta 2
+- [Automatizaciones n8n 2026-12-10](project_automatizaciones_n8n_2026_12_10.md) — motor aparte automatas-rs + pantalla de pasos; 47/48 en commit 3239605c sin push; falta prueba real de Jared (leer primero)
+- [Crear apps 2026-12-10](project_crear_apps_2026_12_10.md) — encargos 47/48 verificados sin commit en reverent-payne; cualquier stack, lo más sencillo; lote 3 pendiente
+- [Commit por fase](feedback_commit_por_fase.md) — un commit por cada encargo/fase, nunca uno solo con varios
+- [Rediseño Conversar 2026-12-10](project_conversar_rediseno_2026_12_10.md) — encargos 51–54 en 4 commits sin push en claude/vigorous-chaplygin-ee9d05; falta prueba con voz y respuestas reales
+- [Unión 3 ramas 2026-12-10](project_union_tres_ramas_2026_12_10.md) — integrado local 8c0431b0 con Conversar, Apps y Automatizaciones; subido a origin (leer primero)
+- [Demo simulador IT](project_demo_simulador_it.md) — Mini Tickets falló en fase 1 (dependencias); cadena 56–60 terminada en claude/apps-e2e, falta revisar y unir (leer primero)
+- [Cola 68–73 (2026-12-11)](project_cola_68_73_2026_12_11.md) — integrado 9fe0f64c con 68–70 sin push; cola 71→72→73 en apps-e2e; Mini Tickets 3 corriendo (leer primero)
+- [Cola 71–78 (2026-12-11 tarde)](project_cola_71_78_2026_12_11.md) — 3 fases en main 619652a, cierre falló por deps (87), arreglo-app-1 descartada; 86/87 sin lanzar; no pulsar Reanudar, Codex 5 % (leer primero)
+- [Presentación martes 15 dic](project_presentacion_martes_2026_12_15.md) — Quimera se presenta el martes; priorizar estabilidad y demo
+- [Skill de pitch guardada](project_skill_pitch_guardada.md) — pitch-tecnologico lista; usar cuando Quimera funcione de inicio a fin
+- [Migración a Mac mini 2026-12-13](project_estado_2026_12_13_migracion_mac_mini.md) — todo subido; integrado 1f7db985, diseño ya unido; qué no viaja (leer primero)
