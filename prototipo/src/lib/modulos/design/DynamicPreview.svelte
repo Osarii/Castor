@@ -256,7 +256,7 @@
     max-width: 300px;
     overflow: hidden;
   }
-  .viewport:focus-within {
+  .viewport:has(:focus-visible) {
     outline: 2px solid var(--inspeccion);
     outline-offset: -2px;
   }

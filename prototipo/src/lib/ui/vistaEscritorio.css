@@ -110,7 +110,7 @@
 .vista-escritorio .estado-panel .simbolo { padding-top: 0; }
 .vista-escritorio .estado-panel .simbolo .ic { width: 14px; height: 14px; }
 .vista-escritorio .popover-vista { position: relative; flex: none; }
-.vista-escritorio .popover-vista summary { list-style: none; cursor: pointer; }
+.vista-escritorio .popover-vista summary { list-style: none; cursor: default; }
 .vista-escritorio .popover-vista summary::-webkit-details-marker { display: none; }
 .vista-escritorio .contenido-popover-vista {
   position: absolute;

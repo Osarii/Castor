@@ -578,7 +578,7 @@
     gap: 8px;
     font-size: 0.8125rem;
     color: var(--txt);
-    cursor: pointer;
+    cursor: default;
   }
   .ventana-campos {
     margin-top: 4px;

@@ -240,7 +240,7 @@
     padding: 12px 0;
   }
   summary {
-    cursor: pointer;
+    cursor: default;
     font-size: 0.75rem;
     font-weight: 550;
   }
@@ -298,7 +298,7 @@
     width: 100%;
     height: 100%;
     opacity: 0;
-    cursor: pointer;
+    cursor: default;
   }
   input[type="color"] {
     width: 34px;
@@ -331,7 +331,7 @@
     border-color: var(--focus-line);
   }
   button {
-    cursor: pointer;
+    cursor: default;
   }
   button:disabled {
     opacity: 0.45;

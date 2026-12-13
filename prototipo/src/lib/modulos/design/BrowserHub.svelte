@@ -283,7 +283,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    cursor: pointer;
+    cursor: default;
     list-style: none;
     font-size: 0.6875rem;
     color: var(--txt2);
@@ -436,7 +436,7 @@
     padding-top: 12px;
   }
   .shield-panel details > summary {
-    cursor: pointer;
+    cursor: default;
     font-size: 0.6875rem;
     color: var(--txt2);
   }

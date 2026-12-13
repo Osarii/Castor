@@ -266,7 +266,7 @@
   .confirmacion { background:var(--panel-2); border:1px solid var(--linea); }
   .confirmacion { padding:8px; border-radius:var(--r-control); }
   .confirmacion button { margin:5px 4px 0 0; }
-  summary { cursor:pointer; padding-block:8px; }
+  summary { cursor:default; padding-block:8px; }
   ol { padding-left:20px; }
   li { padding:8px 0; border-bottom:1px solid var(--linea); }
 </style>

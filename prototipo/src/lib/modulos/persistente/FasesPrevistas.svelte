@@ -312,7 +312,7 @@
   .fp-error { margin: 0; padding: 8px; color: var(--rojo); background: var(--rojof); }
   .fp-lista { list-style: none; margin: 0; padding: 0; }
   .fp-item { display: grid; gap: 5px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
-  .fp-tit { cursor: pointer; min-height: 30px; padding-block: 5px; font-size: .8125rem; }
+  .fp-tit { cursor: default; min-height: 30px; padding-block: 5px; font-size: .8125rem; }
   .fp-detalle { margin: 0; font-size: .8125rem; color: var(--txt2); }
   fieldset { border: 0; margin: 0; padding: 6px 0; min-inline-size: 0; }
 </style>

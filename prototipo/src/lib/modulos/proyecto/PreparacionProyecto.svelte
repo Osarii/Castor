@@ -80,7 +80,7 @@
 
 <style>
   .preparacion{border-bottom:1px solid var(--linea);padding:3px 4px;display:grid;gap:8px;color:var(--txt2)}
-  summary{cursor:pointer;min-height:32px;align-content:center}
+  summary{cursor:default;min-height:32px;align-content:center}
   summary strong{color:var(--txt)}
   .detalle{display:grid;gap:8px;min-width:0}
   details[open] .detalle{margin-top:8px}

@@ -69,7 +69,7 @@
     padding:4px 8px 6px;
   }
   .pantalla { height:100%; background:var(--panel); overflow:hidden; font-size:var(--f-base); }
-  .pantalla:focus-within { outline:1px solid var(--borde-vista); }
+  .pantalla:has(:global(.xterm-helper-textarea:focus-visible)) { outline:2px solid var(--focus-line); }
   .pantalla :global(.xterm) { height:100%; padding:2px; }
   .pantalla :global(.xterm-viewport) { overscroll-behavior:contain; }
 </style>

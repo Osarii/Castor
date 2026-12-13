@@ -21,6 +21,7 @@
   import { sondearTareas, tareasUI } from '$lib/estado/tareas.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
   let verPortalPublico = $state(
     typeof window !== 'undefined' &&
@@ -73,6 +74,31 @@
 
   $effect(() => {
     if (enTauri && authFde.usuario && tareasUI.cargado) procesarAvisos(tareasUI.objetivos);
+  });
+
+  onMount(() => {
+    if (!enTauri) return;
+    const raiz = document.documentElement;
+    const ventana = getCurrentWindow();
+    const actualizarFoco = (enfocada: boolean) => raiz.toggleAttribute('data-ventana-inactiva', !enfocada);
+    let vigente = true;
+    let cancelar: (() => void) | undefined;
+    let recibioEvento = false;
+    void ventana.onFocusChanged(({ payload }) => {
+      if (!vigente) return;
+      recibioEvento = true;
+      actualizarFoco(payload);
+    }).then(async desuscribir => {
+      if (!vigente) { desuscribir(); return; }
+      cancelar = desuscribir;
+      const enfocada = await ventana.isFocused();
+      if (vigente && !recibioEvento) actualizarFoco(enfocada);
+    }).catch(error => console.warn('No se pudo consultar el foco de la ventana', error));
+    return () => {
+      vigente = false;
+      cancelar?.();
+      raiz.removeAttribute('data-ventana-inactiva');
+    };
   });
 
   onMount(() => {

@@ -222,7 +222,7 @@
   .datos dd { margin:0; font-weight:650; }
   .nota { padding:8px 10px; margin:10px 0; background:var(--panel-2); border-radius:var(--r-control); }
   details { border-top:1px solid var(--linea); min-width:0; }
-  summary { cursor:pointer; padding:8px 0; font-weight:650; }
+  summary { cursor:default; padding:8px 0; font-weight:650; }
   .fila { display:flex; flex-wrap:wrap; gap:2px 10px; padding:7px 0; border-bottom:1px solid var(--linea); overflow-wrap:anywhere; }
   .fila strong,.fila p { flex-basis:100%; }
   .fila span { color:var(--txt2); }

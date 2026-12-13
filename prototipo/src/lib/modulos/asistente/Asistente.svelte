@@ -540,7 +540,7 @@
   .mensaje.usuario .burbuja { background:var(--hover-vista); }
   .turno { display:flex; align-items:center; gap:6px; padding:10px 0; color:var(--txt2); font-size:var(--f-sec); }
   .pasos { color:var(--txt2); font-size:var(--f-sec); border:1px solid var(--linea); border-radius:var(--r-control); padding:6px 8px; }
-  .pasos summary { cursor:pointer; }
+  .pasos summary { cursor:default; }
   .pasos :global(svg) { vertical-align:middle; margin-inline-end:4px; }
   footer > :global(details) { margin-block-start:6px; }
   .mensaje header { display:flex; align-items:baseline; gap:8px; margin-bottom:3px; color:var(--txt2); font-size:var(--f-sec); }

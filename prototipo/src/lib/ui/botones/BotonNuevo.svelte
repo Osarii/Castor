@@ -16,7 +16,7 @@
 </button>
 
 <style>
-  .boton-nuevo{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:2.5rem;padding:7px 12px;border:1px solid var(--linea2);border-radius:var(--r-control,8px);background:var(--campo);color:var(--txt);font:600 var(--f-sec, .8125rem) var(--sans);cursor:pointer;}
+  .boton-nuevo{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:2.5rem;padding:7px 12px;border:1px solid var(--linea2);border-radius:var(--r-control,8px);background:var(--campo);color:var(--txt);font:600 var(--f-sec, .8125rem) var(--sans);cursor:default;}
   .boton-nuevo:hover:not(:disabled){background:var(--hover);border-color:var(--focus-line)}
   .boton-nuevo:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}.boton-nuevo:disabled{opacity:.55;cursor:not-allowed}
   .primario{background:var(--vidrio-pri-fondo);color:var(--vidrio-pri-texto);border-color:var(--vidrio-pri-borde);box-shadow:var(--vidrio-pri-sombra)}.primario:hover:not(:disabled){background:var(--vidrio-pri-hover);border-color:var(--vidrio-pri-borde-hover)}.primario :global(:is(.ic,svg)){color:var(--vidrio-pri-icono)}.secundario{background:var(--campo);color:var(--txt)}

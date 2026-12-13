@@ -11,7 +11,7 @@
 }
 .pagina-panel :is(.b, .btn-pri, .btn-sec) { max-width: 100%; white-space: normal; }
 .pagina-panel .entrada { min-width: 0; }
-.pagina-panel summary { cursor: pointer; overflow-wrap: anywhere; }
+.pagina-panel summary { cursor: default; overflow-wrap: anywhere; }
 .pagina-panel summary::marker { color: var(--txt2); }
 .pagina-panel :is(input, select, textarea) { min-width: 0; max-width: 100%; }
 @media (any-pointer: coarse) {

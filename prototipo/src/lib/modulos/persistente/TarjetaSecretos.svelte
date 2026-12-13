@@ -77,7 +77,7 @@
 
 <style>
   .tarjeta-secretos { border: 1px solid var(--linea); border-radius: 8px; padding: 1rem; margin: 1rem 0; }
-  summary { cursor: pointer; font-weight: 600; }
+  summary { cursor: default; font-weight: 600; }
   form, .tarjeta-secretos div, .claves div { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
   label { display: grid; gap: .25rem; }
   input, select { max-width: 18rem; padding: 6px 8px; border: 1px solid var(--linea2); border-radius: var(--r-control); background: var(--campo); color: var(--txt); font: inherit; }

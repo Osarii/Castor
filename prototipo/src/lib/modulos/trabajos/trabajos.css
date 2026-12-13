@@ -98,7 +98,7 @@
   font-size: 0.84375rem;
   font-weight: 500;
   color: var(--txt2);
-  cursor: pointer;
+  cursor: default;
 }
 
 .trab-plegable summary::-webkit-details-marker { display: none; }

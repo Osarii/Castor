@@ -26,7 +26,7 @@
 
 <style>
   details { min-width: 0; color: var(--txt2); font-size: var(--f-sec); }
-  summary { cursor: pointer; }
+  summary { cursor: default; }
   details div { margin-top: 6px; }
   pre { max-height: 11rem; overflow: auto; margin: 4px 0 0; padding: 8px; border-radius: var(--r-sm); background: var(--campo); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--f-sec) var(--mono); }
   :is(summary, pre):focus-visible { outline: 2px solid var(--focus-line); outline-offset: -2px; }

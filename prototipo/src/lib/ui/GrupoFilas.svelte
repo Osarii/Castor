@@ -12,7 +12,7 @@
 
 <style>
   details { min-width:0; }
-  summary { display:flex; align-items:center; gap:5px; min-height:28px; padding:0 6px; border-radius:var(--r-sm); color:var(--txt3); font-size:var(--f-etiqueta); font-weight:600; cursor:pointer; list-style:none; }
+  summary { display:flex; align-items:center; gap:5px; min-height:28px; padding:0 6px; border-radius:var(--r-sm); color:var(--txt3); font-size:var(--f-etiqueta); font-weight:600; cursor:default; list-style:none; }
   summary:hover { background:var(--hover); }
   summary::-webkit-details-marker { display:none; }
   summary :global(.ic) { width:12px; height:12px; }

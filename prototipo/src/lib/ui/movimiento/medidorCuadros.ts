@@ -51,7 +51,7 @@ function duracionGesto(interaccion: string) {
   iniciar(corrida);
 }
 
-export function medirAnimacion(nodo: HTMLElement, animacion: Animation) {
+export function medirAnimacion(nodo: Element, animacion: Animation) {
   const corrida = entrada ?? (gestos.size === 1 ? gestos.values().next().value : undefined) ??
     nueva(nodo.closest('[data-medicion]')?.getAttribute('data-medicion') ?? 'Movimiento del motor');
   const vigente = () => animacion.pending || animacion.playState === 'running';

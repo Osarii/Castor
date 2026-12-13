@@ -337,7 +337,7 @@
     overflow-wrap: anywhere;
   }
   .permisos-autonomia > summary {
-    cursor: pointer;
+    cursor: default;
     font-weight: 600;
     min-height: 36px;
     align-content: center;
@@ -397,7 +397,7 @@
   .plegable-plan summary, .plegable-plantilla summary {
     font-size: 0.8125rem;
     font-weight: 600;
-    cursor: pointer;
+    cursor: default;
   }
   .form-reordenar {
     margin-top: 10px;

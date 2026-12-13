@@ -180,7 +180,7 @@
   .fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: min(12vh, 96px) 16px 16px; background: #060a11a0; }
   .paleta { width: min(620px, 100%); max-height: 64vh; display: flex; flex-direction: column; overflow: hidden; border-radius:12px; background:var(--panel); border:1px solid var(--linea2); box-shadow:var(--shadow-raised); }
   .q { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--linea); color: var(--txt3); }
-  .q:focus-within { box-shadow: inset 0 0 0 2px var(--focus-line); }
+  .q:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus-line); }
   .q input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--txt); font-size: 0.9375rem; user-select: text; }
   .q input::placeholder { color: var(--txt3); }
   .lst { flex: 1; min-height: 0; overflow: auto; padding: 6px; }

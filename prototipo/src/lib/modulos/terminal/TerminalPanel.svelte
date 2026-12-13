@@ -232,7 +232,7 @@
   .sesiones .fila-escritorio { align-items:flex-start; }
   .proyectos .fila-escritorio + .fila-escritorio { border-top:1px solid var(--linea); }
   .opciones { margin-top:12px; border-top:1px solid var(--linea); }
-  summary { min-height:32px; align-content:center; cursor:pointer; color:var(--txt2); }
+  summary { min-height:32px; align-content:center; cursor:default; color:var(--txt2); }
   form { display:grid; gap:8px; padding-block:8px; }
   label { display:grid; gap:4px; color:var(--txt2); font-size:var(--f-sec); }
   select { width:100%; }

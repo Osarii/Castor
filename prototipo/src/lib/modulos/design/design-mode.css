@@ -42,7 +42,7 @@
   padding: 9px;
 }
 .design-workspace button {
-  cursor: pointer;
+  cursor: default;
 }
 .design-workspace button:disabled {
   opacity: 0.45;
@@ -197,7 +197,7 @@
 .design-workspace .project-setup summary {
   display: flex;
   align-items: center;
-  cursor: pointer;
+  cursor: default;
   font-size: 0.8125rem;
   list-style: none;
 }
@@ -443,7 +443,7 @@
 .design-workspace .browser-navigation { border:0; border-radius:0; padding:0; background:transparent; }
 .design-workspace .browser-navigation > button { border:0; border-radius:var(--r-boton); background:transparent; min-width:36px; min-height:36px; }
 .design-workspace .browser-navigation form { max-width:48rem; margin-inline:auto; border:1px solid var(--linea2); border-radius:var(--r-boton); background:var(--campo); }
-.design-workspace .browser-navigation form:focus-within { outline:2px solid var(--focus-line); outline-offset:1px; }
+.design-workspace .browser-navigation form:has(input:focus-visible) { outline:2px solid var(--focus-line); outline-offset:1px; }
 .design-workspace .browser-navigation form input:focus-visible { outline:none; }
 .design-workspace .browser-navigation form button { border:0; border-radius:var(--r-boton); }
 .design-workspace .panels > main, .design-workspace .panels > aside { border-color:var(--marco-linea); box-shadow:none; }

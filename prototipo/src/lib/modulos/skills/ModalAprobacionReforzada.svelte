@@ -317,7 +317,7 @@
   .item-meta { font-size: var(--f-etiqueta); color: var(--txt3); }
   .ruta { overflow-wrap: anywhere; font-size: var(--f-sec); }
   .codigo { padding: 0.7rem; max-height: 18rem; overflow: auto; color: var(--txt); font: 400 0.75rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: pointer; }
+  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: default; }
   .caja-confirmacion { padding: 0.75rem 0.85rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); font-weight: 550; }
   .caja-confirmacion:has(input:checked) { border-color: color-mix(in srgb, var(--pri) 55%, var(--linea)); background: var(--prif); }
   .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; }

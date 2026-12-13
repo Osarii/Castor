@@ -395,7 +395,7 @@
   .barra .viva { background:var(--estado); }
   .acciones-tarea { flex:none; }
   .acciones-tarea[open] { display:flex; flex-basis:100%; padding-bottom:6px; }
-  .acciones-tarea summary { list-style:none; cursor:pointer; }
+  .acciones-tarea summary { list-style:none; cursor:default; }
   .acciones-tarea summary::-webkit-details-marker { display:none; }
   .acciones-disponibles, .enlaces-tarea { display:flex; flex-wrap:wrap; gap:4px; }
   .detalle { margin:0 12px 10px 52px; padding-top:8px; border-top:1px solid var(--linea); }
@@ -412,7 +412,7 @@
   .detalle :is(.criterio, .motivo) { margin-top:3px; color:var(--txt); }
   .criterio { white-space:pre-wrap; line-height:1.45; }
   .criterio.recortado { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; }
-  .detalle .texto-detalle { min-height:0; padding:3px 0; color:var(--txt2); text-decoration:underline; cursor:pointer; }
+  .detalle .texto-detalle { min-height:0; padding:3px 0; color:var(--txt2); text-decoration:underline; cursor:default; }
   .fases pre { margin:3px 0 0; font:var(--f-etiqueta)/1.45 var(--mono); user-select:text; }
   .vacio { display:grid; justify-items:center; gap:8px; padding:22px 12px; text-align:center; color:var(--txt3); }
   .vacio p { margin:0; }

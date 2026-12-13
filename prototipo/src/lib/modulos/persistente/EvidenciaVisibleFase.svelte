@@ -45,5 +45,5 @@
   h4 { margin: 0 0 4px; font-size: .8125rem; }
   p, pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; }
   pre { max-height: 210px; overflow: auto; }
-  summary { cursor: pointer; font-size: .8125rem; padding: 4px 0; }
+  summary { cursor: default; font-size: .8125rem; padding: 4px 0; }
 </style>

@@ -7,6 +7,6 @@ export { segmentado } from './segmentado';
 export { progreso, pulsacionPrimaria, rebotarConfirmacion, relleno } from './detalles';
 export { entradaLateral, momento, momentoSalida, salirMomento } from './momento';
 export { contar } from './cifra';
-export { fotogramas, giroContinuo } from './motor';
+export { bucleLineal, fotogramas, giroContinuo } from './motor';
 export { porCuadro, prepararArrastre } from './cuadro';
 export { desplegarAcordeon } from './acordeon';
