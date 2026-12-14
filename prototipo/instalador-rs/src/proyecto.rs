@@ -72,11 +72,11 @@ pub fn instalar_proyecto(repo: &Path, deps: &[Dependencia], opciones: &OpcionesI
     let scripts = scripts.as_object_mut().ok_or("Los scripts del manifiesto deben ser un objeto")?;
     scripts.entry("test").or_insert(json!("bun test"));
     if deps.iter().any(|d| d.nombre == "vite") {
-        scripts.entry("dev").or_insert(json!("vite --host 127.0.0.1 --port ${PORT:-5173}"));
-        scripts.entry("build").or_insert(json!("vite build"));
+        scripts.entry("dev").or_insert(json!("bun --bun ./node_modules/.bin/vite --host 127.0.0.1 --port ${PORT:-5173}"));
+        scripts.entry("build").or_insert(json!("bun --bun ./node_modules/.bin/vite build"));
     } else if deps.iter().any(|d| d.nombre == "next") {
-        scripts.entry("dev").or_insert(json!("next dev --hostname 127.0.0.1 --port ${PORT:-3000}"));
-        scripts.entry("build").or_insert(json!("next build"));
+        scripts.entry("dev").or_insert(json!("bun --bun ./node_modules/.bin/next dev --hostname 127.0.0.1 --port ${PORT:-3000}"));
+        scripts.entry("build").or_insert(json!("bun --bun ./node_modules/.bin/next build"));
     } else if anterior.is_none() {
         scripts.entry("dev").or_insert(json!("bun --watch src/index.ts"));
     }
@@ -104,5 +104,36 @@ mod tests {
         for (nombre, version) in [("git+https://x", "1"), ("zod", "git+https://x"), ("zod", "file:../x"), ("zod", "1; touch x"), ("../x", "1"), ("zod", "https://x")] {
             assert!(validar_dependencias(&[Dependencia { nombre: nombre.into(), version: version.into(), desarrollo: false }]).is_err());
         }
+    }
+
+    #[test]
+    fn scripts_base_de_vite_ejecutan_con_bun_sin_depender_de_node() {
+        use crate::{ComandoInstalacion, EjecutorComando, SalidaComando};
+        struct EjecutorLock;
+        impl EjecutorComando for EjecutorLock {
+            fn ejecutar(&self, c: &ComandoInstalacion) -> Result<SalidaComando, String> {
+                fs::write(c.repo.join("bun.lock"), "{}\n").map_err(|e| e.to_string())?;
+                Ok(SalidaComando { exito: true, codigo: Some(0), stdout: String::new(), stderr: String::new() })
+            }
+        }
+        let repo = std::env::temp_dir().join(format!(
+            "instalador-vite-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git").arg("-C").arg(&repo).args(args).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+        let deps = [Dependencia { nombre: "vite".into(), version: "^7.0.0".into(), desarrollo: true }];
+        instalar_proyecto(&repo, &deps, &OpcionesInstalacion::con_ejecutor(EjecutorLock)).unwrap();
+        let pkg: Value = serde_json::from_slice(&fs::read(repo.join("package.json")).unwrap()).unwrap();
+        assert_eq!(pkg["scripts"]["dev"], "bun --bun ./node_modules/.bin/vite --host 127.0.0.1 --port ${PORT:-5173}");
+        assert_eq!(pkg["scripts"]["build"], "bun --bun ./node_modules/.bin/vite build");
+        assert_eq!(pkg["scripts"]["test"], "bun test");
+        let _ = fs::remove_dir_all(&repo);
     }
 }
