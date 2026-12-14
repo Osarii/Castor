@@ -87,3 +87,9 @@ test('la traza de auditoría conserva el veredicto y el conteo sin mostrar el JS
   expect(auditoriaLegible(JSON.stringify({ verdict: 'REPAIR', reviewed_files: ['src/app.css'], findings: [{}] })))
     .toBe('La revisión pidió corregir los cambios antes de continuar. · 1 archivo revisado · 1 hallazgo');
 });
+
+test('la importación dice la causa real y cómo resolverla', () => {
+  expect(falloTrazaLegible('No se pudo invocar al agente claude: CLAUDE_PRIVATE_SESSION_REQUIRED: genera un token')).toContain('claude setup-token');
+  const sucio = 'Guarda los cambios del repositorio antes de continuar con el análisis: index.html.';
+  expect(falloTrazaLegible(sucio)).toBe(sucio);
+});

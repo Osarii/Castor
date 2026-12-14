@@ -205,6 +205,10 @@ export function causaConcreta(registro: string): string {
 }
 
 function interpretarFalloTraza(registro = '') {
+  if (/\bCLAUDE_PRIVATE_SESSION_REQUIRED\b/.test(registro))
+    return 'Claude no tiene un token para trabajar aislado. Genéralo con «claude setup-token» y guárdalo con scripts/guardar-token-claude.sh, o elige otro agente.';
+  const repositorio = registro.match(/(?:Guarda los cambios del repositorio|Vuelve a la rama|El repositorio cambió durante el análisis)[^\n]{0,240}/);
+  if (repositorio) return repositorio[0];
   const concreta = causaConcreta(registro);
   if (concreta) return concreta;
   if (/\bTEST_SANDBOX_CANARY_FAILED\b/.test(registro)) return motivos.TEST_SANDBOX_CANARY_FAILED;
