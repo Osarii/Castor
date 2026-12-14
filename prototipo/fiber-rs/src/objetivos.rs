@@ -255,6 +255,9 @@ pub struct Tarea {
     pub rama_integracion: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub espera_cuota: Option<EsperaCuota>,
+    /// Cuentas de Codex, Claude y Gravity con las que arrancó el último intento.
+    #[serde(default)]
+    pub cuentas_intento: [Option<String>; 3],
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -341,6 +344,7 @@ impl Tarea {
             intento_aprobado: false,
             diagnostico: None,
             arranque_reserva: None,
+            cuentas_intento: Default::default(),
             checkpoint: None,
             cuenta,
             rama_fase: None,

@@ -58,6 +58,7 @@ pub(super) fn registrar_intento(
             turno.tope_invocaciones = Some(costo as u32);
         }
         obj.invocaciones_reservadas = obj.invocaciones_reservadas.saturating_add(costo);
+        crate::rotacion_cuentas::registrar(obj, i);
         let t = &mut obj.tareas[i];
         t.intento_aprobado = false;
         t.arranque_reserva = identidad_arranque();
@@ -250,7 +251,10 @@ pub(super) fn aplicar_resultado(
         identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.as_str())) { return Ok(()) }
     if crate::cerebro::preguntas::conciliar(obj, i, evidencia, false) { return Ok(()) }
     if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
-    if crate::cuota_espera::conciliar(obj, i, evidencia) { return Ok(()) }
+    if crate::cuota_espera::conciliar(obj, i, evidencia) {
+        crate::rotacion_cuentas::rotar(obj, i, data);
+        return Ok(())
+    }
     if let Some(error) = evidencia.error.as_deref().filter(|e| e.starts_with("NECESITA_DEPENDENCIA:")) {
         let t = &mut obj.tareas[i];
         t.estado = EstadoTarea::EsperandoAprobacion;
