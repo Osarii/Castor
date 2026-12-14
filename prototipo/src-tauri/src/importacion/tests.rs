@@ -242,3 +242,15 @@ fn rescata_fases_validas_y_revalida_el_conjunto() {
             .contains("Completa el objetivo")
     );
 }
+
+#[test]
+fn solo_la_pagina_inicial_intacta_no_bloquea_el_analisis() {
+    let dir = std::env::temp_dir().join(format!("quimera-inicial-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("index.html"), quimera_design_mode::source::PAGINA_INICIAL).unwrap();
+    assert!(solo_pagina_inicial(&dir, "?? index.html"));
+    assert!(!solo_pagina_inicial(&dir, "?? index.html\n M README.md"));
+    std::fs::write(dir.join("index.html"), "<h1>Mi trabajo</h1>").unwrap();
+    assert!(!solo_pagina_inicial(&dir, "?? index.html"));
+    std::fs::remove_dir_all(dir).unwrap();
+}

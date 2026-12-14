@@ -47,15 +47,7 @@ pub fn landing_path(root: &Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-/// Crea una página estática inicial cuando el repositorio aún no tiene un punto de entrada.
-/// create_new evita reemplazar cualquier archivo que aparezca entre la comprobación y la escritura.
-pub fn create_starter_page(root: &Path) -> Result<String, String> {
-    let root = project_root(root)?;
-    if landing_path(&root)?.is_some() {
-        return Err("Este repositorio ya contiene una página de inicio.".into());
-    }
-    let path = root.join("index.html");
-    let contenido = r##"<!doctype html>
+pub const PAGINA_INICIAL: &str = r##"<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -82,6 +74,15 @@ pub fn create_starter_page(root: &Path) -> Result<String, String> {
 </body>
 </html>
 "##;
+
+/// Crea una página estática inicial cuando el repositorio aún no tiene un punto de entrada.
+/// create_new evita reemplazar cualquier archivo que aparezca entre la comprobación y la escritura.
+pub fn create_starter_page(root: &Path) -> Result<String, String> {
+    let root = project_root(root)?;
+    if landing_path(&root)?.is_some() {
+        return Err("Este repositorio ya contiene una página de inicio.".into());
+    }
+    let path = root.join("index.html");
     use std::io::Write;
     let mut archivo = std::fs::OpenOptions::new()
         .write(true)
@@ -90,7 +91,7 @@ pub fn create_starter_page(root: &Path) -> Result<String, String> {
         .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists {
             "index.html ya existe; vuelve a abrir el proyecto para cargarlo.".to_string()
         } else { format!("No se pudo crear index.html: {e}") })?;
-    archivo.write_all(contenido.as_bytes()).map_err(|e| format!("No se pudo escribir index.html: {e}"))?;
+    archivo.write_all(PAGINA_INICIAL.as_bytes()).map_err(|e| format!("No se pudo escribir index.html: {e}"))?;
     archivo.sync_all().map_err(|e| format!("No se pudo guardar index.html: {e}"))?;
     Ok("index.html".into())
 }
