@@ -49,11 +49,11 @@
 </div>
 
 <style>
-  .regla { position:relative; min-width:0; height:26px; touch-action:none; cursor:default; }
+  .regla { position:relative; min-width:0; height:30px; touch-action:none; cursor:default; }
   .regla:focus-visible { outline-offset:-2px; }
-  .marca { position:absolute; bottom:0; padding:0 0 4px 4px; border-left:1px solid var(--linea2); white-space:nowrap; }
+  .marca { position:absolute; bottom:0; padding:0 0 6px 4px; border-left:1px solid color-mix(in srgb, var(--linea2) 55%, transparent); color:var(--txt3); font-size:10.5px; font-weight:500; white-space:nowrap; }
   .marca:not(:first-child) { transform:translateX(-50%); border-left:0; padding-left:0; }
-  .marca:not(:first-child)::after { content:''; position:absolute; bottom:0; left:50%; height:3px; border-left:1px solid var(--linea2); }
-  .cabezal { position:absolute; inset-block:0; border-left:1px solid var(--focus-line); }
-  .cabezal::after { content:''; position:absolute; top:2px; width:6px; height:6px; background:var(--focus-line); transform:translateX(-50%) rotate(45deg); }
+  .marca:not(:first-child)::after { content:''; position:absolute; bottom:0; left:50%; height:4px; border-left:1px solid color-mix(in srgb, var(--linea2) 55%, transparent); }
+  .cabezal { position:absolute; inset-block:0; border-left:1.5px solid color-mix(in srgb, var(--traza-en-curso) 78%, var(--focus-line)); }
+  .cabezal::after { content:''; position:absolute; top:4px; width:7px; height:7px; border-radius:999px; background:var(--traza-en-curso); transform:translateX(-50%); box-shadow:0 0 8px color-mix(in srgb, var(--traza-en-curso) 65%, transparent); }
 </style>

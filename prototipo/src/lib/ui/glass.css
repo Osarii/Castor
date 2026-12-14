@@ -1,4 +1,123 @@
-/* Menú flotante sobre el área de trabajo. Los tokens sólidos viven en app.css. */
+/* Capa visual moderna estilo vidrio macOS (Apple Silicon / WebKit).
+ * Estática: sin transition ni animation en CSS (el movimiento pasa por src/lib/ui/movimiento/).
+ * Respeta prefers-reduced-transparency, data-solido y data-ventana-inactiva. */
+
+:root:not([data-theme='light']):not([data-tema='claro']) {
+  --bg: #0b0b0e;
+  --centro: #0c0c0f;
+  --riel: rgba(15, 15, 19, 0.78);
+  --lado: rgba(16, 16, 20, 0.76);
+  --lado-translucido: rgba(16, 16, 20, 0.56);
+  --panel: rgba(24, 24, 29, 0.74);
+  --panel-2: rgba(38, 38, 45, 0.76);
+  --tarjeta-elevada: rgba(34, 34, 41, 0.84);
+  --borde-superior-tarjeta: rgba(255, 255, 255, 0.14);
+  --campo: rgba(16, 16, 21, 0.68);
+  --hover: rgba(255, 255, 255, 0.065);
+  --sel: rgba(255, 255, 255, 0.105);
+  --linea: rgba(255, 255, 255, 0.085);
+  --linea2: rgba(255, 255, 255, 0.17);
+  --workspace: #0c0c0f;
+  --workspace-nav: rgba(16, 16, 20, 0.76);
+  --escritorio: #0c0c0f;
+  --secundario: rgba(255, 255, 255, 0.08);
+  --secundario-hover: rgba(255, 255, 255, 0.13);
+  --control-suave: rgba(255, 255, 255, 0.075);
+  --segmento-fondo: rgba(255, 255, 255, 0.055);
+  --segmento-activo: rgba(255, 255, 255, 0.13);
+  --vidrio-pri-fondo: linear-gradient(180deg, #bc281d 0%, #8f130a 100%);
+  --vidrio-pri-hover: linear-gradient(180deg, #cf3024 0%, #a5180d 100%);
+  --vidrio-pri-borde: rgba(255, 205, 196, 0.24);
+  --vidrio-pri-borde-hover: rgba(255, 220, 212, 0.36);
+  --vidrio-pri-sombra: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(0, 0, 0, 0.42), 0 6px 18px rgba(140, 14, 3, 0.32);
+  --vidrio-pastilla-sombra: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 4px rgba(0, 0, 0, 0.28);
+  --sombra-tarjeta: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --sombra-flotante: 0 16px 40px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --shadow-raised: 0 24px 64px rgba(0, 0, 0, 0.56), 0 4px 16px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --fondo-vidrio-app:
+    radial-gradient(62% 48% at 88% -8%, rgba(168, 42, 32, 0.13) 0%, transparent 64%),
+    radial-gradient(52% 44% at 8% 106%, rgba(124, 146, 186, 0.075) 0%, transparent 62%),
+    #0b0b0e;
+  --blur-vidrio: blur(22px) saturate(165%);
+  --blur-tarjeta: blur(14px) saturate(140%);
+}
+
+:root:is([data-theme='light'], [data-tema='claro']) {
+  --linea: rgba(23, 22, 20, 0.09);
+  --linea2: rgba(23, 22, 20, 0.18);
+  --panel: rgba(255, 255, 255, 0.78);
+  --panel-2: rgba(235, 232, 224, 0.78);
+  --lado: rgba(239, 236, 229, 0.76);
+  --hover: rgba(23, 22, 20, 0.055);
+  --sel: rgba(23, 22, 20, 0.085);
+  --vidrio-pri-fondo: linear-gradient(180deg, #ad2116 0%, #860e05 100%);
+  --vidrio-pri-hover: linear-gradient(180deg, #be271b 0%, #981308 100%);
+  --vidrio-pri-borde: rgba(255, 255, 255, 0.24);
+  --vidrio-pri-borde-hover: rgba(255, 255, 255, 0.36);
+  --vidrio-pri-sombra: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 2px 8px rgba(134, 14, 5, 0.22);
+  --vidrio-pastilla-sombra: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 3px rgba(0, 0, 0, 0.07);
+  --sombra-tarjeta: 0 6px 20px rgba(23, 22, 20, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --fondo-vidrio-app:
+    radial-gradient(62% 48% at 88% -8%, rgba(185, 58, 40, 0.07) 0%, transparent 64%),
+    radial-gradient(52% 44% at 8% 106%, rgba(92, 126, 168, 0.06) 0%, transparent 62%),
+    #f2efe8;
+  --blur-vidrio: blur(22px) saturate(160%);
+  --blur-tarjeta: blur(14px) saturate(135%);
+}
+
+:root:not([data-solido], [data-solido-sistema]) body {
+  background: var(--fondo-vidrio-app);
+  background-attachment: fixed;
+}
+
+:root:not([data-solido], [data-solido-sistema]) main#seccion-activa {
+  background: var(--fondo-vidrio-app);
+}
+
+:root:not([data-solido], [data-solido-sistema]) main#seccion-activa .vista-escritorio {
+  --superficie-vista: transparent;
+}
+
+:root:not([data-solido], [data-solido-sistema]) :is(.fuentes, .barra, .inspector, .estado, .contenido-popover-vista, .menu-tarea, .modal-telon > .modal-caja) {
+  -webkit-backdrop-filter: var(--blur-vidrio);
+  backdrop-filter: var(--blur-vidrio);
+}
+
+:root:not([data-solido], [data-solido-sistema]) :is(.tarjeta, .tarjeta-accion, .servicio) {
+  -webkit-backdrop-filter: var(--blur-tarjeta);
+  backdrop-filter: var(--blur-tarjeta);
+  box-shadow: var(--sombra-tarjeta);
+}
+
+:root:not([data-ventana-inactiva]) :is(.b.primario, button.btn-pri, button.btn-principal, .vista-escritorio .primaria-vista, .btn, .boton-nuevo.primario) {
+  background: var(--vidrio-pri-fondo);
+  border-color: var(--vidrio-pri-borde);
+  box-shadow: var(--vidrio-pri-sombra);
+}
+
+:root:not([data-ventana-inactiva]) :is(.b.primario, button.btn-pri, button.btn-principal, .vista-escritorio .primaria-vista, .btn, .boton-nuevo.primario):hover:not(:disabled) {
+  background: var(--vidrio-pri-hover);
+  border-color: var(--vidrio-pri-borde-hover);
+}
+
 :root:not([data-theme='light']):not([data-tema='claro']) .menu-tarea {
-  background:var(--centro);
+  background: var(--panel);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-theme='light']):not([data-tema='claro']) {
+    --lado: #121216;
+    --panel: #19191e;
+    --panel-2: #24242b;
+    --campo: #141418;
+    --blur-vidrio: none;
+    --blur-tarjeta: none;
+  }
+  :root:is([data-theme='light'], [data-tema='claro']) {
+    --lado: #eae7e0;
+    --panel: #faf8f4;
+    --panel-2: #e7e4dc;
+    --blur-vidrio: none;
+    --blur-tarjeta: none;
+  }
 }

@@ -65,7 +65,8 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
   const elegido = () => nodo.querySelector<HTMLButtonElement>(`button[${atributo}]:not([${atributo}="false"])`);
   const captar = (e: MouseEvent) => {
     const boton = e.target instanceof Element ? e.target.closest('button') : null;
-    puntero = e.detail && boton?.getAttribute(atributo) === 'false' ? boton : undefined;
+    const valorAttr = boton?.getAttribute(atributo);
+    puntero = e.detail && boton && (!valorAttr || valorAttr === 'false') ? boton : undefined;
     if (puntero && !subrayado) setTimeout(() => { if (puntero === boton) puntero = undefined; }, 0);
   };
   nodo.classList.add('grupo-movimiento');

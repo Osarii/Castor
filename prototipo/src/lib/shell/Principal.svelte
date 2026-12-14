@@ -516,7 +516,7 @@
         {#if admiteInspector}<button class="control-vista icono-vista" bind:this={botonInspector} aria-label="Inspector" aria-pressed={interfaz.inspector} title="Mostrar u ocultar inspector" onclick={alternarInspector}><Icono nombre="panel" /></button>{/if}
       </header>
       <div class="trabajo" style:--ancho-inspector={`${inspectorAncho}px`}>
-        <main id="seccion-activa" class:ajustes-integrados={enAjustes} tabindex="-1" bind:this={contenido} use:observarFase>
+        <main id="seccion-activa" class:ajustes-integrados={enAjustes} tabindex="-1" bind:this={contenido} use:observarFase use:scrollSuave={{ delegar: true }}>
           <LimiteVista mensaje="No se pudo mostrar el área de trabajo.">
           {#if terminalesUI.solicitudes.length}
             {@const vista = cargarSeccion('terminal')!}

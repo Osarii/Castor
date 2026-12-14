@@ -20,7 +20,7 @@ function copiaVisual(nodo: HTMLElement, fondo: string) {
   const originales: Element[] = [nodo];
   const recorrido = nodo.ownerDocument.createTreeWalker(nodo, NodeFilter.SHOW_ELEMENT);
   for (let hijo = recorrido.nextNode() as Element | null; hijo; hijo = recorrido.nextNode() as Element | null) {
-    if (originales.length > 350 || hijo.matches('iframe,video,dialog[open],[aria-modal="true"]')) return;
+    if (originales.length > 500 || hijo.matches('iframe,video,dialog[open],[aria-modal="true"]')) return;
     originales.push(hijo);
   }
   const caja = nodo.getBoundingClientRect();
@@ -94,31 +94,37 @@ export function usarCambioVista(
       if (reducido && quietaAlReducir) { medicion?.terminar(); return; }
       animado = actual;
       actual.dataset.seccionEnMovimiento = '';
-      const dur = reducido ? .07 : sentido ? duracionPestana : duracionTransicionVista;
+      const dur = reducido ? .09 : sentido ? duracionPestana : duracionTransicionVista;
       const varsEntrada = reducido || !desplazar
-        ? { opacidad: copia ? .45 : .68 }
+        ? { opacidad: copia ? .8 : .65 }
         : sentido
-          ? { x: sentido * desplazamientoPestana, escala: .992, opacidad: copia ? .15 : .4 }
-          : { y: desplazamientoVista, escala: .994, opacidad: copia ? .18 : .45 };
-      const entrada = desde(actual, varsEntrada, { dur, curva: reducido ? 'power2.out' : 'power4.out', fundirReducido: true });
+          ? { x: sentido * desplazamientoPestana, opacidad: copia ? .75 : .55 }
+          : { y: desplazamientoVista, opacidad: copia ? .75 : .55 };
+      const entrada = desde(actual, varsEntrada, { dur, curva: reducido ? 'power2.out' : 'resorte.suave', fundirReducido: true });
       const salidaCopia = copia
         ? fotogramas(
             copia,
             sentido
               ? [
-                  { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
-                  { transform: `translate(${-sentido * 10}px, 0px) scale(.99)`, opacity: 0 },
+                  { transform: 'translate(0px, 0px)', opacity: 1 },
+                  { transform: `translate(${-sentido * 12}px, 0px)`, opacity: 0 },
                 ]
               : desplazar
                 ? [
-                    { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
-                    { transform: 'translate(0px, -6px) scale(.992)', opacity: 0 },
+                    { transform: 'translate(0px, 0px)', opacity: 1 },
+                    { transform: 'translate(0px, -8px)', opacity: 0 },
                   ]
                 : [{ opacity: 1 }, { opacity: 0 }],
             duracionSalidaCopia,
             'power3.out',
           )
         : undefined;
+      if (salidaCopia && copia) {
+        void salidaCopia.terminado.then(() => {
+          copia.style.opacity = '0';
+          copia.remove();
+        });
+      }
       movimiento = grupo(salidaCopia ? [entrada, salidaCopia] : [entrada]);
       void movimiento.terminado.then(() => {
         if (vigente.aborted) return;
