@@ -107,19 +107,20 @@
     width: fit-content;
     gap: var(--tetris-espacio);
     flex: none;
-    --tetris-celda-1: oklch(0.797 0.134 211.5);
-    --tetris-celda-2: oklch(0.861 0.173 91.9);
-    --tetris-celda-3: oklch(0.709 0.159 293.5);
-    --tetris-celda-4: oklch(0.8 0.182 151.7);
-    --tetris-celda-5: oklch(0.711 0.166 22.2);
-    --tetris-celda-6: oklch(0.714 0.143 254.6);
-    --tetris-celda-7: oklch(0.758 0.159 55.9);
-    --tetris-celda-8: var(--txt);
-    --tetris-celda-9: color-mix(in srgb, var(--txt) 35%, transparent);
+    /* 7 tonos estrictamente derivados de la paleta de Quimera (Opción 2). */
+    --tetris-celda-1: #992f3d;
+    --tetris-celda-2: #a8b64f;
+    --tetris-celda-3: #c44e5e;
+    --tetris-celda-4: #c3ce6e;
+    --tetris-celda-5: #e5e1e6;
+    --tetris-celda-6: #52638a;
+    --tetris-celda-7: #7a8bb3;
+    --tetris-celda-8: #ffffff;
+    --tetris-celda-9: color-mix(in srgb, var(--txt) 32%, transparent);
   }
   .celda {
     height: var(--tetris-celda);
     border-radius: calc(var(--tetris-celda) / 3);
-    background: color-mix(in srgb, var(--txt) 11%, transparent);
+    background: color-mix(in srgb, var(--txt) 10%, transparent);
   }
 </style>
