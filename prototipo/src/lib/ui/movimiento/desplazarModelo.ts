@@ -16,7 +16,8 @@ export function esRuedaDiscreta(evento: Pick<WheelEvent, 'deltaMode' | 'deltaY' 
   if (evento.ctrlKey) return false;
   if (evento.deltaMode !== 0) return true;
   const abs = Math.abs(evento.deltaY);
-  return abs >= 48 && Number.isInteger(evento.deltaY) && abs % 4 === 0;
+  // Un clic de rueda en WebKit/macOS llega como 40 px.
+  return abs >= 40 && Number.isInteger(evento.deltaY) && abs % 4 === 0;
 }
 
 /** Calcula el destino vertical dentro del contenedor para mantener visible un elemento hijo. */

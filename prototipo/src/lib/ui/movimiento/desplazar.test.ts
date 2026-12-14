@@ -33,6 +33,7 @@ test('esRuedaDiscreta distingue saltos de ratón frente a gestos continuos de tr
   expect(esRuedaDiscreta({ deltaMode: 0, deltaY: 100, ctrlKey: false })).toBe(true);
   expect(esRuedaDiscreta({ deltaMode: 0, deltaY: -120, ctrlKey: false })).toBe(true);
   expect(esRuedaDiscreta({ deltaMode: 0, deltaY: 48, ctrlKey: false })).toBe(true);
+  expect(esRuedaDiscreta({ deltaMode: 0, deltaY: -40, ctrlKey: false })).toBe(true);
 
   // Trackpad de macOS: deltas pequeños, decimales o no múltiplos de 4.
   expect(esRuedaDiscreta({ deltaMode: 0, deltaY: 12, ctrlKey: false })).toBe(false);

@@ -95,8 +95,6 @@
 }
 
 :root:not([data-solido], [data-solido-sistema]) :is(.tarjeta, .tarjeta-accion, .servicio, .traza, .panel-vidrio) {
-  -webkit-backdrop-filter: var(--blur-tarjeta);
-  backdrop-filter: var(--blur-tarjeta);
   box-shadow: var(--sombra-tarjeta);
 }
 
@@ -105,17 +103,9 @@
   background: var(--control-suave);
   border-color: var(--linea);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  -webkit-backdrop-filter: var(--blur-control);
-  backdrop-filter: var(--blur-control);
 }
 
-/* Dentro de Fases (Actividad, Cambios, Consigna, Uso, Evidencia) los paneles son opacos:
-   omitir backdrop-filter evita recomposiciones costosas por cuadro al hacer scroll en WebKit/macOS. */
-:root:not([data-solido], [data-solido-sistema]) :is(.traza, .diff-prompt, .archivos-cambiados),
-:root:not([data-solido], [data-solido-sistema]) .fases :is(.tarjeta, .traza, .panel-vidrio, .control-vista, .b) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
+/* Tarjetas y controles no llevan backdrop-filter: se desplazan con la página y WebKit lo recalcula en cada cuadro. */
 
 :root:not([data-solido], [data-solido-sistema]) :is(.vista-escritorio .control-vista:not(.primaria-vista, .fantasma, .icono-vista), .b:not(.primario, .fantasma, .peligro)):hover:not(:disabled) {
   background: var(--secundario-hover);
