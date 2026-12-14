@@ -29,18 +29,22 @@ export const MODELOS_SUGERIDOS: Record<AgenteRol, ReadonlyArray<{ valor: string;
   openrouter: [],
   personalizado: [],
   claude: [
-    { valor: 'claude-sonnet-4-6', etiqueta: 'claude-sonnet-4-6' },
-    { valor: 'claude-opus-4-6', etiqueta: 'claude-opus-4-6' },
-    { valor: 'claude-haiku-4-5', etiqueta: 'claude-haiku-4-5' },
+    { valor: 'claude-sonnet-5-5', etiqueta: 'claude-sonnet-5-5' },
+    { valor: 'claude-opus-5-5', etiqueta: 'claude-opus-5-5' },
+    { valor: 'claude-haiku-5-5', etiqueta: 'claude-haiku-5-5' },
+    { valor: 'claude-fable-5-2', etiqueta: 'claude-fable-5-2' },
   ],
   codex: [
-    { valor: 'gpt-5.4', etiqueta: 'gpt-5.4' },
-    { valor: 'gpt-5.3-codex', etiqueta: 'gpt-5.3-codex' },
-    { valor: 'o3', etiqueta: 'o3' },
+    { valor: 'gpt-6.2-sol', etiqueta: 'gpt-6.2-sol' },
+    { valor: 'gpt-6.3-astra', etiqueta: 'gpt-6.3-astra' },
+    { valor: 'gpt-6.1-sol', etiqueta: 'gpt-6.1-sol' },
+    { valor: 'gpt-6.1-terra', etiqueta: 'gpt-6.1-terra' },
+    { valor: 'gpt-6-luna', etiqueta: 'gpt-6-luna' },
   ],
   antigravity: [
-    { valor: 'gemini-3.1-pro', etiqueta: 'gemini-3.1-pro' },
-    { valor: 'gemini-3-flash', etiqueta: 'gemini-3-flash' },
+    { valor: 'gemini-4-neon', etiqueta: 'gemini-4-neon' },
+    { valor: 'gemini-4-carbon', etiqueta: 'gemini-4-carbon' },
+    { valor: 'gemini-4-hydrogen', etiqueta: 'gemini-4-hydrogen' },
   ],
 };
 
