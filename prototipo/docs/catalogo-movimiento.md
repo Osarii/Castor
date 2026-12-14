@@ -1,6 +1,6 @@
 # Catálogo de movimiento de Quimera
 
-En Fases, la actividad en vivo usa un reloj de un segundo y filas sin animación de entrada. Las filas plegadas se desmontan y cada grupo dibuja hasta 24 marcas recientes. El resumen muestra hasta ocho hechos agrupados, sin animaciones ni acceso al registro técnico. Los archivos de actividad se conservan en disco. La reproducción manual conserva el motor de movimiento; la cabecera muestra únicamente la pastilla de estado y el agente permanece en su línea de información.
+En Fases, la actividad en vivo avanza de forma continua a 60 fps vía `lienzoVisible` (con pausa automática fuera de pantalla, oculta o sin foco, y respaldo de un segundo en movimiento reducido) y filas sin animación de entrada. Las filas plegadas se desmontan y cada grupo dibuja hasta 24 marcas recientes. El resumen muestra hasta ocho hechos agrupados, sin animaciones ni acceso al registro técnico. Los archivos de actividad se conservan en disco. La reproducción manual conserva el motor de movimiento; la cabecera muestra únicamente la pastilla de estado y el agente permanece en su línea de información.
 
 Fases, Portada y Hoy comparten `src/lib/ui/estadoColorModelo.ts`: actividad en azul pastel, verificación e integración en verde, atención en ámbar y fallos en rojo. Los cambios de color conservan el movimiento existente del motor; el resumen de hechos no agrega animaciones.
 

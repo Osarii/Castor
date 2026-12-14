@@ -86,7 +86,7 @@
 
   function dibujar(instante: number, quieto: boolean) {
     reloj = activa && origenReloj !== undefined ? Math.max(fin, Date.now() - origenReloj) : fin;
-    suavizado = quieto ? 1 : funciones.seleccion(limitar((instante - cambio) / 200, 1));
+    suavizado = quieto ? 1 : funciones['power3.out'](limitar((instante - cambio) / 260, 1));
     inicioVisual = tiempoInterpolado(desdeInicio, inicio, suavizado);
     finVisual = tiempoInterpolado(desdeFin, reloj, suavizado);
     if (reproduciendo && manual !== undefined) {
@@ -102,11 +102,14 @@
   }
 
   $effect(() => {
-    lazo = lienzoVisible(raiz, () => {
+    let ultimoPintado = -Infinity;
+    lazo = lienzoVisible(raiz, ahora => {
       if (!visible() || !enPrimerPlano()) { ultimoCuadro = undefined; return false; }
       const quieto = !puedeAnimar(raiz);
-      dibujar(performance.now(), quieto);
-      return !quieto && (reproduciendo || !activa && suavizado < 1);
+      if (!quieto && activa && !reproduciendo && suavizado >= 1 && ahora - ultimoPintado < 15.5) return true;
+      ultimoPintado = ahora;
+      dibujar(ahora, quieto);
+      return !quieto && (reproduciendo || suavizado < 1 || (activa && origenReloj !== undefined));
     });
     function volver() { ultimoCuadro = undefined; if (enPrimerPlano()) lazo?.pedir(); }
     const focoVentana = new MutationObserver(volver);
@@ -114,8 +117,8 @@
     window.addEventListener('focus', volver);
     window.addEventListener('blur', volver);
     document.addEventListener('visibilitychange', volver);
-    // En vivo basta un reloj por segundo; no recalcular todas las marcas a 60 Hz.
-    const relojVivo = setInterval(() => { if (activa && visible() && enPrimerPlano()) lazo?.pedir(); }, 1000);
+    // En movimiento reducido conserva un reloj sobrio de 1 s; con movimiento activo corre fluido en lienzoVisible (60 fps).
+    const relojVivo = setInterval(() => { if (activa && visible() && enPrimerPlano() && !puedeAnimar(raiz)) lazo?.pedir(); }, 1000);
     return () => {
       clearInterval(relojVivo);
       lazo?.destruir();
@@ -128,7 +131,7 @@
 
   $effect(() => {
     const nuevos = hitos.flatMap(marcasVisibles);
-    const hayMovimiento = !activa && visible() && !movimientoReducido();
+    const hayMovimiento = visible() && !movimientoReducido();
     const origen = origenReloj;
     untrack(() => {
       const previa = muestra.size > 0;
@@ -146,8 +149,8 @@
       desdeInicio = previa ? inicioVisual + ajuste : inicio;
       desdeFin = previa ? finVisual + ajuste : Math.max(fin, activa && origen !== undefined ? Date.now() - origen : fin);
       cambio = performance.now();
-      dibujar(cambio, activa || !previa || !hayMovimiento || !puedeAnimar(raiz) || !enPrimerPlano());
-      if (hayMovimiento) lazo?.pedir();
+      dibujar(cambio, !previa || !hayMovimiento || !puedeAnimar(raiz) || !enPrimerPlano());
+      if (hayMovimiento || (activa && origen !== undefined && visible() && enPrimerPlano())) lazo?.pedir();
     });
   });
 
@@ -259,16 +262,11 @@
       if (!fila) { resaltado.hidden = true; resaltadoY = undefined; return; }
       const y = fila.getBoundingClientRect().top - arbol.getBoundingClientRect().top;
       if (resaltadoY === y) return;
-      const dur = !activa && suave && !resaltado.hidden && puedeAnimar(resaltado) ? .14 : 0;
+      const dur = suave && !resaltado.hidden && puedeAnimar(resaltado) ? .18 : 0;
       resaltado.hidden = false;
       resaltadoY = y;
-      if (activa) {
-        resaltado.style.transform = 'none';
-        resaltado.style.top = y + 'px';
-      } else {
-        resaltado.style.top = '0px';
-        llevar(resaltado, { transform: 'translateY(' + y + 'px)' }, dur, 'seleccion');
-      }
+      resaltado.style.top = '0px';
+      llevar(resaltado, { transform: 'translateY(' + y + 'px)' }, dur, 'resorte.suave');
     }
     if (!arbol) return;
     const observador = new ResizeObserver(() => colocar(false));
