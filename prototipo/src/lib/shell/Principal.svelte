@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { alternarMovimiento, contar, relleno } from '$lib/ui/movimiento';
+  import { alternarMovimiento, contar, relleno, scrollSuave } from '$lib/ui/movimiento';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
@@ -450,7 +450,7 @@
 {#snippet previaAgentes()}
   {@const activos = registrados.filter(a => a.estado === 'Trabajando')}
   {@const filas = agente ? [agente] : [...activos, ...registrados.filter(a => a.estado !== 'Trabajando')]}
-  <div class="previa-agentes vista-escritorio">
+  <div class="previa-agentes vista-escritorio" use:scrollSuave>
     {#each filas as fila (fila.id)}
       <section use:medirPrevia={fila.id} aria-label={fila.nombre}>
         <header><PuntoAgente estado={fila.estado} animar={false} /><strong>{fila.nombre}</strong><small>{fila.estado}</small></header>
@@ -569,7 +569,7 @@
           <div class="reserva-inspector" aria-hidden="true"></div>
         {/if}
         {#if mostrarInspector}
-          <div class="inspector" inert={!mostrarInspector} transition:alternarMovimiento={movimientoInspector()}>
+          <div class="inspector" inert={!mostrarInspector} use:scrollSuave transition:alternarMovimiento={movimientoInspector()}>
             <div bind:this={contenidoInspector}>
             <LimiteVista mensaje="No se pudo abrir el inspector.">
             {#if nav.seccion !== 'agentes' && nav.seccion !== 'ajustes-agentes'}

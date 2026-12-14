@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { a as llevarA, alternarMovimiento, cancelar, desde } from '$lib/ui/movimiento';
+  import { a as llevarA, alternarMovimiento, cancelar, desde, desplazarHacia, scrollSuave } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { agruparPorSeccion, iconoComando, seccionMenu, teclasAtajo, type SeccionPaleta } from './paletaModelo';
@@ -162,7 +162,7 @@
     deslizar = 'teclado';
     sel = (sel + d + opciones.length) % opciones.length;
     await tick();
-    lista?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    desplazarHacia(lista?.querySelector<HTMLElement>('[aria-selected="true"]'), { bloque: 'nearest', margen: 28, dur: .2 });
   }
   function teclasCampo(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { e.preventDefault(); void mover(1); }
@@ -227,7 +227,7 @@
         <input bind:this={campo} bind:value={consulta} onkeydown={teclasCampo} placeholder="Busca secciones, tareas, proyectos o comandos…" aria-label="Buscar o ejecutar" role="combobox" aria-expanded="true" aria-controls="paleta-lista" aria-activedescendant={opciones[sel] ? `op-${opciones[sel].id}` : undefined} />
         <kbd class="tecla">Esc</kbd>
       </div>
-      <div class="lst" id="paleta-lista" role="listbox" bind:this={lista}>
+      <div class="lst" id="paleta-lista" role="listbox" bind:this={lista} use:scrollSuave>
         <div class="filas">
           <span class="foco" bind:this={foco} aria-hidden="true"></span>
           {#each opciones as o, i (o.id)}

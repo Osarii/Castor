@@ -1,5 +1,5 @@
 import { puedeAnimar } from './curvas';
-import { cancelar, desde, duraciones, fotograma, fotogramas, llevar, type Movimiento } from './motor';
+import { bucleLineal, cancelar, desde, duraciones, fotograma, fotogramas, llevar, type Movimiento } from './motor';
 
 export function progreso(nodo: HTMLElement, avance: { valor: number; id: string; valores: Map<string, number>; entrada?: boolean; duracion?: number }) {
   function actualizar({ valor, id, valores, entrada, duracion }: typeof avance) {
@@ -10,10 +10,62 @@ export function progreso(nodo: HTMLElement, avance: { valor: number; id: string;
     }
     avance = { valor, id, valores, entrada, duracion };
     valores.set(id, valor);
-    if (anterior !== valor) llevar(nodo, { transform: `scaleX(${valor})` }, duracion ?? .6);
+    if (anterior !== valor) llevar(nodo, { transform: `scaleX(${valor})` }, duracion ?? .68, 'power4.out');
   }
   actualizar(avance);
   return { update: actualizar, destroy: () => cancelar(nodo) };
+}
+
+/**
+ * Barrido indeterminado estilo GSAP para barras de carga y progreso de fases activas.
+ * Estira suavemente el haz al cruzar el centro y se pausa automáticamente cuando el documento queda oculto.
+ */
+export function barridoCarga(
+  nodo: HTMLElement,
+  opciones: { activo?: boolean; segundos?: number; recorrido?: number } = {},
+) {
+  let ciclo: Animation | undefined;
+  let actual = { activo: opciones.activo ?? true, segundos: opciones.segundos ?? 1.55, recorrido: opciones.recorrido ?? 340 };
+
+  const sincronizar = () => {
+    if (!ciclo) return;
+    if (nodo.ownerDocument.hidden) ciclo.pause();
+    else ciclo.play();
+  };
+
+  function iniciar() {
+    ciclo?.cancel();
+    ciclo = undefined;
+    if (!actual.activo || !puedeAnimar(nodo)) return;
+    const fin = actual.recorrido;
+    const pasos = 20;
+    const cuadros = Array.from({ length: pasos + 1 }, (_, i) => {
+      const t = i / pasos;
+      // Curva en S suave con aceleración natural al entrar y desaceleración al salir.
+      const e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      const x = -110 + (fin + 110) * e;
+      const estiramiento = .85 + .55 * Math.sin(Math.PI * t);
+      const opacidad = Math.min(1, .35 + .65 * Math.sin(Math.PI * t) ** .65);
+      return { offset: t, transform: `translateX(${x.toFixed(1)}%) scaleX(${estiramiento.toFixed(3)})`, opacity: Number(opacidad.toFixed(3)) };
+    });
+    ciclo = bucleLineal(nodo, cuadros, actual.segundos);
+    sincronizar();
+  }
+
+  nodo.ownerDocument.addEventListener('visibilitychange', sincronizar);
+  iniciar();
+  return {
+    update(siguiente: { activo?: boolean; segundos?: number; recorrido?: number } = {}) {
+      const proximo = { activo: siguiente.activo ?? true, segundos: siguiente.segundos ?? 1.55, recorrido: siguiente.recorrido ?? 340 };
+      if (proximo.activo === actual.activo && proximo.segundos === actual.segundos && proximo.recorrido === actual.recorrido) return;
+      actual = proximo;
+      iniciar();
+    },
+    destroy() {
+      ciclo?.cancel();
+      nodo.ownerDocument.removeEventListener('visibilitychange', sincronizar);
+    },
+  };
 }
 
 export function arcoCuota(nodo: HTMLElement, grados: number) {

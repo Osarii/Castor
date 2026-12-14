@@ -21,7 +21,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { superficieHover } from '$lib/ui/movimiento';
+  import { desplazarHacia, scrollSuave, superficieHover } from '$lib/ui/movimiento';
   import { entrarFilas } from '$lib/ui/movimiento/vista.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import type { observarAgentes } from './agentesActivos.svelte';
@@ -96,7 +96,7 @@
     void tick().then(() => {
       if (!vigente) return;
       const titulo = document.getElementById(seccion)?.querySelector<HTMLElement>('h3');
-      titulo?.scrollIntoView({ block: 'start' });
+      desplazarHacia(titulo, { bloque: 'start', margen: 8 });
       titulo?.focus({ preventScroll: true });
     });
     return () => { vigente = false; };
@@ -124,7 +124,7 @@
   }
 </script>
 
-<div class="hoy vista-escritorio" data-recorrido="bandeja" bind:this={cuerpo} tabindex="-1" use:navegarFilas>
+<div class="hoy vista-escritorio" data-recorrido="bandeja" bind:this={cuerpo} tabindex="-1" use:navegarFilas use:scrollSuave>
   <header class="encabezado">
     <Orbe estado={estado.orbe} tamano={38} decorativo />
     <div class="bienvenida">
