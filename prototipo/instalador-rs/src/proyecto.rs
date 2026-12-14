@@ -71,6 +71,7 @@ pub fn instalar_proyecto(repo: &Path, deps: &[Dependencia], opciones: &OpcionesI
     let scripts = valor.as_object_mut().unwrap().entry("scripts").or_insert(json!({}));
     let scripts = scripts.as_object_mut().ok_or("Los scripts del manifiesto deben ser un objeto")?;
     scripts.entry("test").or_insert(json!("bun test"));
+    scripts.entry("quimera:dev").or_insert(json!("bun --bun arranque.ts"));
     if deps.iter().any(|d| d.nombre == "vite") {
         scripts.entry("dev").or_insert(json!("bun --bun ./node_modules/.bin/vite --host 127.0.0.1 --port ${PORT:-5173}"));
         scripts.entry("build").or_insert(json!("bun --bun ./node_modules/.bin/vite build"));
@@ -134,6 +135,7 @@ mod tests {
         assert_eq!(pkg["scripts"]["dev"], "bun --bun ./node_modules/.bin/vite --host 127.0.0.1 --port ${PORT:-5173}");
         assert_eq!(pkg["scripts"]["build"], "bun --bun ./node_modules/.bin/vite build");
         assert_eq!(pkg["scripts"]["test"], "bun test");
+        assert_eq!(pkg["scripts"]["quimera:dev"], "bun --bun arranque.ts");
         let _ = fs::remove_dir_all(&repo);
     }
 }

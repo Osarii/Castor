@@ -282,9 +282,15 @@ struct Arranque {
 
 impl Arranque {
     fn detectar(repo: &Path) -> Self {
-        if let Some(principal) = Proceso::bun(repo.into(), &["quimera:dev"])
-            .or_else(|| Proceso::bun_archivo(repo, "arranque.ts"))
-        {
+        let quimera_dev = Proceso::bun(repo.into(), &["quimera:dev"]).filter(|p| match &p.tipo {
+            Tipo::Bun { comando, .. }
+                if comando.split_whitespace().any(|t| t == "arranque.ts" || t == "./arranque.ts") =>
+            {
+                repo.join("arranque.ts").is_file()
+            }
+            _ => true,
+        });
+        if let Some(principal) = quimera_dev.or_else(|| Proceso::bun_archivo(repo, "arranque.ts")) {
             return Self {
                 principal: Some(principal),
                 backend: None,
