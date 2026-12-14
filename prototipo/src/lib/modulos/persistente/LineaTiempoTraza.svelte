@@ -1,5 +1,6 @@
 <script lang="ts">
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
+  import Orbe from '$lib/ui/orbe/Orbe.svelte';
 
   import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
 
@@ -328,7 +329,7 @@
             style:left={'clamp(0px, ' + forma.inicio + '%, 100% - 6px)'} style:width={forma.punto ? '7px' : forma.ancho + '%'}>
             <span class="avance" style:width={(forma.punto ? Number(forma.visible) : forma.avance) * 100 + '%'}>
               {#if tramo.status === 'running' && !forma.punto}
-                <span class="brillo-vivo" use:barridoCarga={{ activo: activa && visible(), segundos: 1.65 }}></span>
+                <span class="brillo-vivo" use:barridoCarga={{ activo: activa && visible(), segundos: 1.85, recorrido: 390 }}></span>
               {/if}
             </span>
           </span>
@@ -346,17 +347,13 @@
   {#if etapas.length}
     {#if !ocultarResumen}
     <header class="resumen" data-estado={activa ? 'running' : estado === 'Con error' ? 'error' : estado === 'Terminada' ? 'ok' : 'queued'}>
-      <span class="estado-insignia" aria-hidden="true">
-        {#if activa}
-          <PuntoAgente estado="Trabajando" />
-        {:else if estado === 'Con error'}
-          <Icono nombre="alerta" tamano={14} />
-        {:else if estado === 'Terminada'}
-          <Icono nombre="check" tamano={14} />
-        {:else}
-          <span class="estado-punto"></span>
-        {/if}
-      </span>
+      {#if activa}
+        <span class="estado-marca" aria-hidden="true"><Orbe estado="pensando" tamano={28} decorativo /></span>
+      {:else if estado === 'Con error'}
+        <span class="estado-marca" aria-hidden="true"><Icono nombre="alerta" tamano={18} /></span>
+      {:else if estado === 'Terminada'}
+        <span class="estado-marca" aria-hidden="true"><Icono nombre="check" tamano={18} /></span>
+      {/if}
       <div class="resumen-texto">
         <strong class="resumen-titulo">
           <span aria-live="polite">{titulo}</span>
@@ -400,7 +397,6 @@
           </div>
         {/each}
         <div class="cuadricula" aria-hidden="true">
-          {#each marcas as marca (marca.tiempo)}<span style:left={marca.posicion + '%'}></span>{/each}
           <span class="cabezal" style:left={cabezal}></span>
         </div>
       </div>
@@ -448,13 +444,10 @@
 <style>
   .traza { --nombre:34%; --metadatos:clamp(96px, 19%, 156px); --alto-fila:36px; border:1px solid var(--linea); border-radius:14px; overflow:hidden;
     background:var(--panel); box-shadow:var(--sombra-tarjeta); color:var(--txt); user-select:none; -webkit-user-select:none; font:13px var(--sans); font-variant-numeric:tabular-nums; }
-  .resumen { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:14px 16px;
+  .resumen { display:flex; align-items:center; gap:12px; padding:14px 16px;
     background:linear-gradient(180deg, color-mix(in srgb, var(--traza-color) 8%, transparent), transparent); }
-  .estado-insignia { display:grid; place-items:center; width:30px; height:30px; border-radius:10px;
-    background:color-mix(in srgb, var(--traza-color) 14%, var(--panel-2)); color:var(--traza-color);
-    border:1px solid color-mix(in srgb, var(--traza-color) 24%, var(--linea)); }
-  .estado-punto { width:8px; height:8px; border-radius:50%; background:var(--traza-color); }
-  .resumen-texto { display:grid; gap:5px; min-width:0; }
+  .estado-marca { display:grid; place-items:center; flex:none; color:var(--traza-color); }
+  .resumen-texto { display:grid; gap:5px; flex:1; min-width:0; }
   .resumen-titulo { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:14px; font-weight:600; letter-spacing:-.01em; overflow-wrap:anywhere; }
   .cronometro { display:inline-flex; align-items:center; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600;
     background:color-mix(in srgb, var(--traza-en-curso) 16%, transparent); color:var(--traza-en-curso);
@@ -470,9 +463,8 @@
     background:color-mix(in srgb, var(--campo) 88%, var(--panel)); border-bottom:1px solid var(--linea); color:var(--txt3); font-size:11px; font-weight:600; letter-spacing:.02em; }
   .cabecera > span { padding-inline:12px; }
   .cabecera > span:last-child { text-align:right; }
-  .cuerpo { position:relative; padding-block:4px; }
-  .fila { position:relative; height:var(--alto-fila); border-bottom:1px solid color-mix(in srgb, var(--linea) 48%, transparent); box-sizing:border-box; cursor:default; }
-  .fila:last-child { border-bottom:0; }
+  .cuerpo { position:relative; padding-block:6px; }
+  .fila { position:relative; height:var(--alto-fila); box-sizing:border-box; cursor:default; }
   @media (hover: hover) {
     .fila:hover:not([aria-selected='true']) { background:var(--hover); }
   }
@@ -497,19 +489,18 @@
     background:color-mix(in srgb, var(--traza-color) 16%, transparent); overflow:hidden; }
   .subfila .tramo { top:calc(50% - 3.5px); height:7px; }
   .tramo.punto { top:calc(50% - 3.5px); height:7px; }
-  .tramo[data-estado="running"] { box-shadow:0 0 12px color-mix(in srgb, var(--traza-en-curso) 38%, transparent); }
+  .tramo[data-estado="running"] { box-shadow:0 0 14px color-mix(in srgb, var(--traza-en-curso) 44%, transparent); }
   .avance { position:relative; display:block; height:100%; border-radius:inherit; overflow:hidden;
-    background:linear-gradient(90deg, color-mix(in srgb, var(--traza-color) 82%, var(--txt)), var(--traza-color)); }
-  .brillo-vivo { position:absolute; inset:0; width:46%; border-radius:inherit; pointer-events:none;
-    background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--txt) 55%, transparent), transparent); opacity:.55; }
+    background:linear-gradient(90deg, color-mix(in srgb, var(--traza-color) 80%, var(--bg)), var(--traza-color)); }
+  .brillo-vivo { position:absolute; inset:0; width:34%; border-radius:inherit; pointer-events:none;
+    background:linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--sobre-pri) 40%, var(--traza-color)) 28%, color-mix(in srgb, var(--sobre-pri) 92%, transparent) 50%, color-mix(in srgb, var(--sobre-pri) 40%, var(--traza-color)) 72%, transparent 100%); }
   [data-estado="running"] { --traza-color:var(--traza-en-curso); }
   [data-estado="ok"] { --traza-color:var(--ok); }
   [data-estado="error"] { --traza-color:var(--rojo); }
   [data-estado="queued"] { --traza-color:var(--linea2); }
   [data-estado="cached"] { --traza-color:var(--traza-cache); }
   .cuadricula { position:absolute; inset:0 var(--metadatos) 0 var(--nombre); pointer-events:none; z-index:1; }
-  .cuadricula span { position:absolute; inset-block:0; border-inline-start:1px dashed color-mix(in srgb, var(--linea) 55%, transparent); }
-  .cuadricula .cabezal { border-inline-start:1.5px solid color-mix(in srgb, var(--traza-en-curso) 72%, var(--focus-line)); }
+  .cuadricula .cabezal { position:absolute; inset-block:0; border-inline-start:1.5px solid color-mix(in srgb, var(--traza-en-curso) 55%, transparent); }
   .reproduccion { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 14px; border-top:1px solid var(--linea);
     background:color-mix(in srgb, var(--campo) 70%, transparent); font-size:12px; color:var(--txt2); }
   .reproduccion input { flex:1 1 80px; min-width:48px; accent-color:var(--traza-en-curso); cursor:default; }
