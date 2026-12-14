@@ -141,7 +141,7 @@ export const tiposInstalables: readonly { id: TipoInstalable; nombre: string }[]
 ];
 
 export const NOTA_ALMACENAMIENTO_QUIMERA =
-  'Se guarda por proyecto en los datos de Quimera, nunca en ~/.claude, ~/.codex ni ~/.gemini.';
+  'Se guarda en los datos de Quimera, nunca en ~/.claude, ~/.codex ni ~/.gemini.';
 
 export function esTipoInstalable(tipo: TipoElemento): tipo is TipoInstalable {
   return tipo === 'skills' || tipo === 'agents' || tipo === 'commands';
