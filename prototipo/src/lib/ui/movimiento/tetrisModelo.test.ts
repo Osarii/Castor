@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { generarCuadrosTetris } from './tetrisModelo';
+import { generarCuadrosTetris, generarCuadrosTetrisProgreso } from './tetrisModelo';
 
 describe('tetrisModelo', () => {
   it('genera una partida completa con dimensiones acotadas y valores válidos', () => {
@@ -11,5 +11,14 @@ describe('tetrisModelo', () => {
       expect(celda).toBeLessThanOrEqual(9);
     }
     expect(cuadros.at(-1)?.every(v => v === 0)).toBe(true);
+  });
+
+  it('llena el tablero proporcionalmente al porcentaje de avance', () => {
+    const bajo = generarCuadrosTetrisProgreso(8, 14, 25);
+    const alto = generarCuadrosTetrisProgreso(8, 14, 85);
+    const ocupadas = (tablero: number[]) => tablero.filter(v => v > 0).length;
+    expect(ocupadas(alto[0])).toBeGreaterThan(ocupadas(bajo[0]));
+    const lleno = generarCuadrosTetrisProgreso(8, 14, 100);
+    expect(ocupadas(lleno[0])).toBe(8 * 14);
   });
 });

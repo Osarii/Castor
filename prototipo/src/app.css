@@ -544,6 +544,10 @@ button, a, input, select, textarea, summary { -webkit-tap-highlight-color: trans
   border:1px solid currentColor; font:600 var(--f-etiqueta)/1 var(--sans);
   white-space:nowrap; vertical-align:middle; color:var(--tinta-estado,var(--txt2)); background:transparent;
 }
+.pastilla-semantica[data-familia='activo'] {
+  color:var(--txt);
+  border-color:color-mix(in srgb,var(--txt) 55%,transparent);
+}
 .categoria-semantica { color:var(--txt2); border-color:var(--linea2); }
 
 /* Valores técnicos de máscara, QR, velos y sombras conservados del encargo 73. */

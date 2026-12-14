@@ -190,7 +190,7 @@
               <li class="corrida" data-origen-tarea={tarea.id} data-clave-hoy={claveFilaHoy(fila)}>
                 <div class="corrida-cuerpo">
                   <div class="tetris-col">
-                    <CargadorTetris columnas={8} filas={14} tamanoCelda={5} espacio={1.5} velocidad={55} etiqueta={`Fase ${indice + 1} en curso (${pctFase} %)`} />
+                    <CargadorTetris columnas={8} filas={14} tamanoCelda={5} espacio={1.5} velocidad={65} progreso={pctFase} etiqueta={`Fase ${indice + 1} en curso (${pctFase} %)`} />
                     <span class="tetris-pct" aria-label={`Avance estimado ${pctFase} %`}>
                       <span class="tetris-punto" aria-hidden="true"></span>
                       <span>{pctFase}<small>%</small></span>

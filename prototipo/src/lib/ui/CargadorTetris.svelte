@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { lienzoVisible } from './movimiento/lienzoVisible';
-  import { generarCuadrosTetris, type CuadrosTetris } from './movimiento/tetrisModelo';
+  import { generarCuadrosTetris, generarCuadrosTetrisProgreso, type CuadrosTetris } from './movimiento/tetrisModelo';
 
   interface Props {
     columnas?: number;
@@ -10,6 +9,8 @@
     espacio?: number;
     velocidad?: number;
     activo?: boolean;
+    /** Porcentaje de avance (0..100). Si se pasa, el tablero se llena acorde al %. */
+    progreso?: number;
     etiqueta?: string;
   }
 
@@ -20,6 +21,7 @@
     espacio = 1.5,
     velocidad = 55,
     activo = true,
+    progreso,
     etiqueta = 'Fase en curso',
   }: Props = $props();
 
@@ -28,43 +30,52 @@
 
   let rejilla: HTMLDivElement | undefined;
 
-  onMount(() => {
+  $effect(() => {
     if (!rejilla) return;
+    const ancho = w;
+    const alto = h;
+    const pct = progreso;
+    const vel = velocidad;
+    const estaActivo = activo;
+    const nodo = rejilla;
+
     const consulta = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let cuadros: CuadrosTetris = generarCuadrosTetris(w, h);
+    const crear = (): CuadrosTetris =>
+      pct !== undefined ? generarCuadrosTetrisProgreso(ancho, alto, pct) : generarCuadrosTetris(ancho, alto);
+
+    let cuadros = crear();
     let indice = 0;
     let ultimo = performance.now();
     let acumulado = 0;
 
     const pintar = (pos: number) => {
-      if (!rejilla) return;
       const tablero = cuadros[pos];
       if (!tablero) return;
-      const puntos = rejilla.children;
+      const puntos = nodo.children;
       for (let i = 0; i < puntos.length; i++) {
         const valor = tablero[i] ?? 0;
         (puntos[i] as HTMLElement).style.backgroundColor = valor ? `var(--tetris-celda-${valor})` : '';
       }
     };
 
-    if (consulta.matches || !activo) {
-      pintar(Math.floor(cuadros.length * 0.55));
+    if (consulta.matches || !estaActivo || cuadros.length <= 1) {
+      pintar(cuadros.length > 1 ? Math.floor(cuadros.length * 0.55) : 0);
       return;
     }
 
     pintar(0);
     const controlador = lienzoVisible(
-      rejilla,
+      nodo,
       ahora => {
-        if (consulta.matches || !activo) return false;
+        if (consulta.matches || !estaActivo) return false;
         acumulado += ahora - ultimo;
         ultimo = ahora;
-        if (acumulado > velocidad * 4) acumulado = velocidad;
-        while (acumulado >= velocidad) {
-          acumulado -= velocidad;
+        if (acumulado > vel * 4) acumulado = vel;
+        while (acumulado >= vel) {
+          acumulado -= vel;
           indice++;
           if (indice >= cuadros.length) {
-            cuadros = generarCuadrosTetris(w, h);
+            cuadros = crear();
             indice = 0;
           }
         }
