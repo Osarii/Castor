@@ -328,7 +328,7 @@
             style:left={'clamp(0px, ' + forma.inicio + '%, 100% - 6px)'} style:width={forma.punto ? '7px' : forma.ancho + '%'}>
             <span class="avance" style:width={(forma.punto ? Number(forma.visible) : forma.avance) * 100 + '%'}>
               {#if tramo.status === 'running' && !forma.punto}
-                <span class="brillo-vivo" use:barridoCarga={{ activo: activa && visible(), segundos: 1.65 }}></span>
+                <span class="brillo-vivo" use:barridoCarga={{ activo: activa && visible(), segundos: 1.85, recorrido: 390 }}></span>
               {/if}
             </span>
           </span>
@@ -400,7 +400,6 @@
           </div>
         {/each}
         <div class="cuadricula" aria-hidden="true">
-          {#each marcas as marca (marca.tiempo)}<span style:left={marca.posicion + '%'}></span>{/each}
           <span class="cabezal" style:left={cabezal}></span>
         </div>
       </div>
@@ -470,9 +469,8 @@
     background:color-mix(in srgb, var(--campo) 88%, var(--panel)); border-bottom:1px solid var(--linea); color:var(--txt3); font-size:11px; font-weight:600; letter-spacing:.02em; }
   .cabecera > span { padding-inline:12px; }
   .cabecera > span:last-child { text-align:right; }
-  .cuerpo { position:relative; padding-block:4px; }
-  .fila { position:relative; height:var(--alto-fila); border-bottom:1px solid color-mix(in srgb, var(--linea) 48%, transparent); box-sizing:border-box; cursor:default; }
-  .fila:last-child { border-bottom:0; }
+  .cuerpo { position:relative; padding-block:6px; }
+  .fila { position:relative; height:var(--alto-fila); box-sizing:border-box; cursor:default; }
   @media (hover: hover) {
     .fila:hover:not([aria-selected='true']) { background:var(--hover); }
   }
@@ -497,19 +495,18 @@
     background:color-mix(in srgb, var(--traza-color) 16%, transparent); overflow:hidden; }
   .subfila .tramo { top:calc(50% - 3.5px); height:7px; }
   .tramo.punto { top:calc(50% - 3.5px); height:7px; }
-  .tramo[data-estado="running"] { box-shadow:0 0 12px color-mix(in srgb, var(--traza-en-curso) 38%, transparent); }
+  .tramo[data-estado="running"] { box-shadow:0 0 14px color-mix(in srgb, var(--traza-en-curso) 44%, transparent); }
   .avance { position:relative; display:block; height:100%; border-radius:inherit; overflow:hidden;
-    background:linear-gradient(90deg, color-mix(in srgb, var(--traza-color) 82%, var(--txt)), var(--traza-color)); }
-  .brillo-vivo { position:absolute; inset:0; width:46%; border-radius:inherit; pointer-events:none;
-    background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--txt) 55%, transparent), transparent); opacity:.55; }
+    background:linear-gradient(90deg, color-mix(in srgb, var(--traza-color) 80%, var(--bg)), var(--traza-color)); }
+  .brillo-vivo { position:absolute; inset:0; width:34%; border-radius:inherit; pointer-events:none;
+    background:linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--sobre-pri) 40%, var(--traza-color)) 28%, color-mix(in srgb, var(--sobre-pri) 92%, transparent) 50%, color-mix(in srgb, var(--sobre-pri) 40%, var(--traza-color)) 72%, transparent 100%); }
   [data-estado="running"] { --traza-color:var(--traza-en-curso); }
   [data-estado="ok"] { --traza-color:var(--ok); }
   [data-estado="error"] { --traza-color:var(--rojo); }
   [data-estado="queued"] { --traza-color:var(--linea2); }
   [data-estado="cached"] { --traza-color:var(--traza-cache); }
   .cuadricula { position:absolute; inset:0 var(--metadatos) 0 var(--nombre); pointer-events:none; z-index:1; }
-  .cuadricula span { position:absolute; inset-block:0; border-inline-start:1px dashed color-mix(in srgb, var(--linea) 55%, transparent); }
-  .cuadricula .cabezal { border-inline-start:1.5px solid color-mix(in srgb, var(--traza-en-curso) 72%, var(--focus-line)); }
+  .cuadricula .cabezal { position:absolute; inset-block:0; border-inline-start:1.5px solid color-mix(in srgb, var(--traza-en-curso) 55%, transparent); }
   .reproduccion { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 14px; border-top:1px solid var(--linea);
     background:color-mix(in srgb, var(--campo) 70%, transparent); font-size:12px; color:var(--txt2); }
   .reproduccion input { flex:1 1 80px; min-width:48px; accent-color:var(--traza-en-curso); cursor:default; }
