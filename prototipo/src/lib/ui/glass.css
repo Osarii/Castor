@@ -139,8 +139,13 @@
 }
 
 /* Mantiene legible el panel elevado del inspector y modales sobre fondos translúcidos. */
-:root:not([data-theme='light']):not([data-tema='claro']):not([data-solido], [data-solido-sistema]) :is(.inspector, .modal-telon > .modal-caja, .contenido-popover-vista) {
+:root:not([data-theme='light']):not([data-tema='claro']):not([data-solido], [data-solido-sistema]) :is(.inspector, .contenido-popover-vista) {
   background: rgba(20, 22, 28, 0.62);
+  border-color: var(--linea2);
+}
+
+:root:not([data-theme='light']):not([data-tema='claro']):not([data-solido], [data-solido-sistema]) .modal-telon > .modal-caja {
+  background: rgba(20, 22, 28, 0.94);
   border-color: var(--linea2);
 }
 
