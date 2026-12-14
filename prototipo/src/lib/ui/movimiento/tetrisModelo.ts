@@ -168,7 +168,8 @@ export function generarCuadrosTetris(ancho = 8, alto = 16): CuadrosTetris {
 
 /**
  * Genera cuadros de Tetris cuya altura llena coincide con `porcentaje` (0..100).
- * La base refleja el avance real y las piezas nuevas caen suavemente en el borde superior.
+ * La base se construye apilando tetrominós reales (sin patrones repetitivos) y
+ * las piezas nuevas caen suavemente en el borde superior del avance.
  */
 export function generarCuadrosTetrisProgreso(ancho = 8, alto = 14, porcentaje = 50): CuadrosTetris {
   const w = Math.max(4, Math.round(ancho));
@@ -177,42 +178,62 @@ export function generarCuadrosTetrisProgreso(ancho = 8, alto = 14, porcentaje = 
   const filasObjetivo = Math.round((pct / 100) * h);
   const filasBase = Math.max(0, filasObjetivo - 2);
 
-  // Construye una base orgánica determinista con los 7 tonos de la paleta hasta filasBase.
-  const base = new Array<number>(w * h).fill(0);
-  for (let r = h - filasBase; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      // Pequeños bloques agrupados de 2 celdas para aspecto de tetrominós reales.
-      const semilla = ((r * 7 + Math.floor(c / 2) * 3 + (r % 2) * 2) % 7) + 1;
-      base[r * w + c] = semilla;
+  // Construye la base dejando que el bot apile piezas reales con bolsa aleatoria.
+  const alturaOcupada = (t: number[]) => {
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) if (t[r * w + c]) return h - r;
     }
+    return 0;
+  };
+
+  let base = new Array<number>(w * h).fill(0);
+  let cola: number[] = [];
+  let intentos = 0;
+  while (alturaOcupada(base) < filasBase && intentos < 80) {
+    if (!cola.length) cola = bolsa();
+    const pieza = PIEZAS[cola.shift()!];
+    const opciones = jugadas(base, pieza, w, h);
+    if (!opciones.length) break;
+    // Ligera variedad entre las mejores jugadas para que nunca se repita un patrón.
+    const idx = Math.random() < 0.35 ? Math.min(opciones.length - 1, 1) : 0;
+    const elegida = opciones[idx];
+    const forma = pieza.rot[elegida.rot];
+    if (elegida.y < h - filasBase) { intentos++; continue; }
+    base = estampar(base, forma, elegida.x, elegida.y, pieza.id, w);
+    intentos++;
   }
 
   const cuadros: CuadrosTetris = [];
   if (filasObjetivo >= h) {
-    // 100%: tablero completo con un destello sutil en la fila superior.
-    const tope = [...base];
-    for (let r = 0; r < h - filasBase; r++) {
-      for (let c = 0; c < w; c++) tope[r * w + c] = ((r * 5 + c) % 7) + 1;
+    // Completa las filas superiores con piezas reales hasta el tope.
+    let tope = [...base];
+    for (let k = 0; k < 20 && alturaOcupada(tope) < h; k++) {
+      if (!cola.length) cola = bolsa();
+      const pieza = PIEZAS[cola.shift()!];
+      const opciones = jugadas(tope, pieza, w, h);
+      if (!opciones.length) break;
+      const elegida = opciones[0];
+      tope = estampar(tope, pieza.rot[elegida.rot], elegida.x, elegida.y, pieza.id, w);
     }
+    for (let i = 0; i < tope.length; i++) if (!tope[i]) tope[i] = ((i % 7) + 1);
     cuadros.push(tope);
     return cuadros;
   }
 
   let tablero = [...base];
-  let cola: number[] = [];
   const topePermitido = Math.max(0, h - filasObjetivo);
 
-  for (let paso = 0; paso < 10 && cuadros.length < 240; paso++) {
+  for (let paso = 0; paso < 12 && cuadros.length < 280; paso++) {
     if (!cola.length) cola = bolsa();
     const pieza = PIEZAS[cola.shift()!];
     const opciones = jugadas(tablero, pieza, w, h);
     if (!opciones.length) break;
 
-    const elegida = opciones[0];
+    const idx = Math.random() < 0.3 ? Math.min(opciones.length - 1, 1) : 0;
+    const elegida = opciones[idx];
     const forma = pieza.rot[elegida.rot];
     const alturaPieza = Math.max(...forma.map(c => c[1])) + 1;
 
-    // Si superó la línea de porcentaje, reinicia la zona activa manteniendo la base del %.
     if (elegida.y < topePermitido) {
       const filaBorrar = Math.min(h - 1, Math.max(0, h - filasObjetivo));
       const destello = [...tablero];
@@ -229,7 +250,7 @@ export function generarCuadrosTetrisProgreso(ancho = 8, alto = 14, porcentaje = 
       cuadros.push(estampar(tablero, forma, elegida.x, y, pieza.id, w));
     }
     tablero = estampar(tablero, forma, elegida.x, elegida.y, pieza.id, w);
-    cuadros.push([...tablero]);
+    cuadros.push([...tablero], [...tablero]);
   }
 
   return cuadros.length ? cuadros : [base];

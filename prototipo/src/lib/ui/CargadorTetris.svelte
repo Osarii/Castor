@@ -118,14 +118,14 @@
     width: fit-content;
     gap: var(--tetris-espacio);
     flex: none;
-    /* 7 tonos estrictamente derivados de la paleta de Quimera (Opción 2). */
+    /* 7 tonos bien diferenciados dentro de la paleta de Quimera (Opción 2). */
     --tetris-celda-1: #992f3d;
     --tetris-celda-2: #a8b64f;
-    --tetris-celda-3: #c44e5e;
-    --tetris-celda-4: #c3ce6e;
+    --tetris-celda-3: #d65a6a;
+    --tetris-celda-4: #d4e07c;
     --tetris-celda-5: #e5e1e6;
-    --tetris-celda-6: #52638a;
-    --tetris-celda-7: #7a8bb3;
+    --tetris-celda-6: #4f6391;
+    --tetris-celda-7: #8f9fc9;
     --tetris-celda-8: #ffffff;
     --tetris-celda-9: color-mix(in srgb, var(--txt) 32%, transparent);
   }
