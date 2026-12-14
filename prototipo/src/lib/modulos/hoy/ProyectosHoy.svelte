@@ -5,7 +5,6 @@
   import { fechaRelativa } from '$lib/modulos/asistente/conversarPaginaModelo';
   import type { proyectosHoy } from './panoramaHoyModelo';
   import AccionObjetivoHoy from './AccionObjetivoHoy.svelte';
-  import AvanceHoy from './AvanceHoy.svelte';
 
   type ProyectoHoy = ReturnType<typeof proyectosHoy<TareaVisible>>[number];
   let { proyectos, ahora, errorCierres, abrirFase }: {
@@ -36,7 +35,6 @@
             <Icono nombre="maletin" tamano={15} /><strong>{p.proyecto.nombre}</strong>
           </button>
           <small>{p.estado}{importacion?.origen.tipo === 'github' ? ' · GitHub' : ''}</small>
-          <AvanceHoy avance={p.avance} />
           <div class="pie">
             <small>{p.fecha ? fechaRelativa(p.fecha, ahora) : 'Actividad sin fecha'}</small>
             {#if p.accion === 'Reanudar' && p.tarea}<AccionObjetivoHoy tarea={p.tarea} accion="Reanudar" />
@@ -73,7 +71,7 @@
   h3 { margin:0 0 7px; font-size:14px; }
   ul { margin:0; padding:0; list-style:none; }
   .proyectos { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:1px; border:1px solid var(--linea); border-radius:var(--r-panel); overflow:hidden; background:var(--linea); }
-  .proyectos li { display:grid; grid-template-rows:auto auto 1fr auto; align-content:start; gap:5px; padding:9px 10px; background:var(--campo); min-width:0; }
+  .proyectos li { display:grid; grid-template-rows:auto auto auto; align-content:start; gap:6px; padding:10px 12px; background:var(--panel); min-width:0; }
   .nombre,.cierres button { display:flex; align-items:center; gap:8px; text-align:start; min-width:0; width:100%; height:auto; }
   .nombre { padding:3px 0; }
   strong { font-size:13px; overflow-wrap:anywhere; }

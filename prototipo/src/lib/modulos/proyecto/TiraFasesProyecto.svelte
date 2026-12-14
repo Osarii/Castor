@@ -1,40 +1,102 @@
 <script lang="ts">
   import { colorEstado } from '$lib/ui/estadoColorModelo';
-  import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { progreso } from '$lib/ui/movimiento';
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
   import { etiquetaEstadoTarea } from '../persistente/modelo';
   import type { segmentosProyecto } from './listaPaginaModelo';
+
   let { proyecto, fases }: { proyecto: string; fases: ReturnType<typeof segmentosProyecto> } = $props();
   const valores = new Map<string, number>();
-  const navegarFases = (nodo: HTMLElement) => navegarFilas(nodo, 'button', true);
-  const verificadas = $derived(fases.filter(f => f.tono === 'verificada').length);
+
+  const actual = $derived.by(() => {
+    if (!fases.length) return undefined;
+    return (
+      fases.find(f => f.estado === 'en_curso') ??
+      fases.find(f => f.tono === 'atencion') ??
+      fases.find(f => f.tono === 'pendiente') ??
+      fases.at(-1)
+    );
+  });
+
+  function porcentajeDeFase(estado: string): number {
+    if (estado === 'verificada') return 100;
+    if (estado === 'esperando_aprobacion') return 90;
+    if (estado === 'en_curso') return 50;
+    if (estado === 'parcial' || estado === 'auditoria_incompleta') return 75;
+    return 0;
+  }
+
+  const porcentaje = $derived(actual ? porcentajeDeFase(actual.estado) : 0);
 </script>
 
-{#if fases.length}
-  <div class="avance">
-    <span>{verificadas} de {fases.length} {fases.length === 1 ? 'fase verificada' : 'fases verificadas'}</span>
-    <div class="tira" use:navegarFases role="group" aria-label="Fases del proyecto">
-      {#each fases as f (f.id)}
-        {@const texto = `${f.titulo} · Fase ${f.numero} · ${etiquetaEstadoTarea(f.estado)}`}
-        <button class="fila-vista segmento" data-tono={f.tono} style:--fase={colorEstado(f.estado)} title={texto} aria-label={texto}
-          onclick={() => abrirTareaTablero(proyecto, f.tarea, f.fase)}>
-          <span class="relleno" aria-hidden="true" use:progreso={{ id: f.id, valores, valor: Number(f.tono === 'verificada'), entrada: false, duracion: .16 }}></span>
-        </button>
-      {/each}
+{#if actual}
+  {@const texto = `${actual.titulo} · Fase ${actual.numero} de ${fases.length} · ${etiquetaEstadoTarea(actual.estado)} (${porcentaje} %)`}
+  <button
+    type="button"
+    class="avance-fase"
+    style:--fase={colorEstado(actual.estado)}
+    title={texto}
+    aria-label={texto}
+    onclick={() => abrirTareaTablero(proyecto, actual.tarea, actual.fase)}
+  >
+    <div class="meta">
+      <span>Fase {actual.numero} de {fases.length} · {etiquetaEstadoTarea(actual.estado)}</span>
+      <span class="pct">{porcentaje} %</span>
     </div>
-  </div>
+    <span class="pista" aria-hidden="true">
+      <span
+        class="relleno"
+        use:progreso={{ id: actual.id, valores, valor: porcentaje / 100, entrada: false, duracion: 0.24 }}
+      ></span>
+    </span>
+  </button>
 {:else}
-  <span class="avance">Sin fases registradas</span>
+  <span class="vacio">Sin fases registradas</span>
 {/if}
 
 <style>
-  .avance { display:grid; gap:4px; color:var(--txt2); font-size:var(--f-sec); font-variant-numeric:tabular-nums; }
-  .tira { display:grid; gap:3px; grid-template-columns:repeat(auto-fit,minmax(18px,1fr)); }
-  .segmento { position:relative; display:grid; align-items:center; border:0; padding:3px 0; min-height:22px; background:transparent; }
-  .segmento::before,.relleno { grid-area:1 / 1; border-radius:var(--r-sm); height:6px; }
-  .segmento::before { content:''; background:var(--fase); }
-  .segmento:hover { background:var(--hover); }
-  .segmento:active { background:var(--sel); }
-  .relleno { background:var(--fase); transform-origin:left; }
+  .avance-fase {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: var(--txt2);
+    font-size: var(--f-sec);
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    cursor: pointer;
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pct {
+    font-weight: 600;
+    color: var(--txt);
+  }
+  .pista {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--txt) 14%, transparent);
+  }
+  .relleno {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ok);
+    transform-origin: left;
+  }
+  .vacio {
+    color: var(--txt3);
+    font-size: var(--f-sec);
+  }
 </style>
