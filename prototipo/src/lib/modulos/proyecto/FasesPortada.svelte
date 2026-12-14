@@ -5,7 +5,7 @@
   import { getContext, tick } from 'svelte';
   import type { TareaObjetivo } from '../persistente/contrato';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-  import { desplegarAcordeon } from '$lib/ui/movimiento';
+  import { barridoCarga, desplegarAcordeon } from '$lib/ui/movimiento';
   import { entradaFasePortada, hoverFasePortada, pulsoFasePortada, avancePortada } from './movimientoPortada';
   import { duracionFase, estadosFase, motivoFasePortada, resumenFasePortada, tituloCortoFase } from './tableroModelo';
 
@@ -69,7 +69,7 @@
           </button>
           <button class="abrir-fase" title="Abrir en Fases" aria-label={`Abrir fase ${i + 1} en Fases`} onclick={e => abrir(fase.id, e)}>→</button>
         </div>
-        {#if fase.estado === 'en_curso'}<span class="avance-fase" aria-hidden="true"><span use:avancePortada={{ abierta, valor: 1, animar }}></span></span>{/if}
+        {#if fase.estado === 'en_curso'}<span class="avance-fase" aria-hidden="true"><span use:barridoCarga={{ activo: abierta && visible() && !movimientoReducido(), segundos: 1.65, recorrido: 300 }}></span></span>{/if}
         <div id={panel} class="recorte-acordeon" inert={expandida !== fase.id}
           use:desplegarAcordeon={{ abierto: expandida === fase.id, animar: () => conPuntero, duracion: .2 }}>
           <div class="caja-acordeon"><div class="detalle-fase">
@@ -100,7 +100,7 @@
   .trayecto { position:absolute; left:12px; top:20px; bottom:-16px; width:1px; background:var(--linea); pointer-events:none; }
   .trayecto > span, .avance-fase > span { display:block; width:100%; height:100%; background:var(--fase); transform-origin:top; }
   .avance-fase { display:block; margin-left:28px; height:2px; background:var(--linea); border-radius:2px; overflow:hidden; }
-  .avance-fase > span { width:35%; transform-origin:left; opacity:.55; }
+  .avance-fase > span { width:35%; transform-origin:center; opacity:.55; }
   .motivo { color:var(--txt3); }
   .detalle-fase { padding:5px 30px 8px 28px; color:var(--txt2); }
   .detalle-fase p { margin:0 0 5px; line-height:1.5; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }

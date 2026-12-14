@@ -5,7 +5,7 @@
   import { mensajeDeTraza } from './trazaHumanaModelo';
   import { lenguajeLlano } from './hechosActividadModelo';
   import { colorEstado } from '$lib/ui/estadoColorModelo';
-  import { cambio, relleno, segmentado } from '$lib/ui/movimiento';
+  import { cambio, desplazarHacia, relleno, segmentado } from '$lib/ui/movimiento';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
 
   import { aparecer } from '$lib/ui/movimiento';
@@ -152,7 +152,7 @@
     const cabecera = Array.from(seccion?.querySelectorAll<HTMLElement>('[data-fase-id]') ?? [])
       .find(elemento => elemento.dataset.faseId === id);
     cabecera?.focus({ preventScroll: true });
-    cabecera?.scrollIntoView({ block: 'nearest' });
+    desplazarHacia(cabecera, { bloque: 'nearest', margen: 14, dur: .28 });
   }
 
   async function mostrarFase(id: string) {

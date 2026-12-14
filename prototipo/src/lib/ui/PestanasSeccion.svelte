@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import BarraPestanas from './BarraPestanas.svelte';
   import type { NombreIcono } from '$lib/iconos';
+  import { sentidoPestana } from './movimiento/movimientoModelo';
   import { usarCambioVista } from './movimiento/vista.svelte';
 
   let { etiqueta, secciones, activa, seleccionar, children }: {
@@ -10,10 +11,14 @@
   } = $props();
   const panel = $props.id();
   let contenido = $state<HTMLElement>();
-  usarCambioVista(() => contenido, () => activa, 'Pestañas internas');
+  const filas = $derived(secciones.flatMap(seccion => seccion.filas));
+  const ids = $derived(filas.map(fila => fila.id));
+  usarCambioVista(() => contenido, () => activa, 'Pestañas internas', {
+    direccion: (ant, sig) => sentidoPestana(ids, ant as string, sig as string),
+  });
 </script>
 
-<BarraPestanas {etiqueta} filas={secciones.flatMap(seccion => seccion.filas)} {activa} {seleccionar} {panel} />
+<BarraPestanas {etiqueta} {filas} {activa} {seleccionar} {panel} />
 <div class="contenido-seccion" bind:this={contenido} id={panel} role="tabpanel" aria-labelledby={`${panel}-${activa}`}>{@render children()}</div>
 
 <style>

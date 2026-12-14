@@ -29,10 +29,10 @@ test('en reposo el orbe sigue girando, a la mitad de cuadros por segundo', async
   expect(fpsOrbe('pensando')).toBe(FPS_ORBE);
   let pintados = 0;
   const cuadros = cuadrosOrbe(estilosOrbe.reposo.limite, () => { pintados++; }, fpsOrbe('reposo'));
-  // Diez segundos simulados a 60 Hz: sigue animando y pinta ~12 cuadros por segundo.
+  // Diez segundos simulados a 60 Hz: sigue animando y pinta ~30 cuadros por segundo.
   let animando = true;
   for (let ms = 0; ms <= 10_000; ms += 1000 / 60) animando = cuadros.cuadro(ms, false);
   expect(animando).toBe(true);
-  expect(pintados).toBeGreaterThan(100);
-  expect(pintados).toBeLessThan(130);
+  expect(pintados).toBeGreaterThan(280);
+  expect(pintados).toBeLessThan(320);
 });

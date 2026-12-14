@@ -7,7 +7,7 @@
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { copiar, menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
-  import { aparecer, cambio as cambioEstado } from '$lib/ui/movimiento';
+  import { aparecer, cambio as cambioEstado, desplazarHacia, scrollSuave } from '$lib/ui/movimiento';
   import { estabilizarHitos, limitarHitos, marcasVisibles } from './actividadVisibleModelo';
   import { funciones, puedeAnimar } from '$lib/ui/movimiento/curvas';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
@@ -192,7 +192,7 @@
     if (!hito) return;
     elegir(hito);
     await tick();
-    document.getElementById(uid + '-' + hito.id)?.scrollIntoView({ block: 'nearest' });
+    desplazarHacia(document.getElementById(uid + '-' + hito.id), { bloque: 'nearest', margen: 28, dur: .22 });
   }
 
   function teclas(evento: KeyboardEvent) {
@@ -358,7 +358,7 @@
     </header>
     {/if}
 
-    <div class="desplazamiento">
+    <div class="desplazamiento" use:scrollSuave>
       <div class="cabecera">
         <span>Etapa</span>
         <ReglaTraza {total} {tiempo} {marcas} bind:ancho {mover} />
