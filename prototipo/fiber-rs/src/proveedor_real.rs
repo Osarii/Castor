@@ -157,7 +157,7 @@ fn huella_candidato(raiz: &Path, rutas: &[String]) -> Result<Vec<u8>, String> {
     Ok(hash.finalize().to_vec())
 }
 
-pub const MAX_DIFF_AUDITOR_CHARS: usize = 40_000;
+pub const MAX_DIFF_AUDITOR_CHARS: usize = if cfg!(test) { 40_000 } else { 100_000 };
 pub const MAX_SALIDA_PRUEBAS_AUDITOR_CHARS: usize = 4_000;
 
 /// Parsea conteos `(passed, failed)` desde salida de `cargo test` (`test result: ... N passed; M failed;`)

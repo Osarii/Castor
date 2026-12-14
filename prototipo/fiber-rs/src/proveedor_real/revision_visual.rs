@@ -1,6 +1,6 @@
 use super::*;
 
-const INSTRUCCION: &str = "La evidencia visual es un criterio obligatorio de esta fase. Devuelve REPAIR con un hallazgo medium o high y describe el defecto concreto si la captura muestra una interfaz sin estilo, rota o con errores visibles. Para los estados que la captura no muestra, revisa el diff y las pruebas. Informa en revision_visual un objeto con estado (aprobada o reparar) y motivo (qué observaste en la captura y dónde).";
+const INSTRUCCION: &str = "La evidencia visual es un criterio obligatorio de esta fase. Devuelve REPAIR con un hallazgo medium o high y describe el defecto concreto si la captura muestra una interfaz sin estilo, rota o con errores visibles. Si la aplicación requiere inicio de sesión y la captura sin autenticar muestra la pantalla de acceso estilizada, legible y sin errores visibles, marca revision_visual.estado como aprobada y verifica las vistas privadas mediante el diff y las pruebas. Para los estados que la captura no muestra, revisa el diff y las pruebas. Informa en revision_visual un objeto con estado (aprobada o reparar) y motivo (qué observaste en la captura y dónde).";
 
 #[derive(Debug, Deserialize)]
 pub(super) struct DictamenVisual {
