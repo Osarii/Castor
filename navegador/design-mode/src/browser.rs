@@ -96,7 +96,13 @@ fn executable() -> Result<PathBuf, String> {
         "chrome.exe",
     ];
     #[cfg(target_os = "macos")]
-    names.push("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    names.extend([
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Arc.app/Contents/MacOS/Arc",
+    ]);
     #[cfg(windows)]
     names.extend([
         "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
@@ -164,6 +170,8 @@ impl Browser {
                 "--disable-dev-shm-usage",
                 "--no-first-run",
                 "--no-default-browser-check",
+                "--use-mock-keychain",
+                "--password-store=basic",
                 "--disable-background-networking",
                 "--disable-sync",
                 "--disable-extensions",

@@ -36,8 +36,9 @@ pub(crate) fn capturar(
     if !estado.status.success() {
         return Err(format!("La ruta {ruta} no respondió correctamente. Revisa la ruta declarada y el servidor de la fase."));
     }
-    let mut navegador = ManagedBrowser::launch(directorio)
-        .map_err(|e| format!("No se pudo abrir el navegador de Diseño. Revisa su instalación. {e}"))?;
+    let mut navegador = ManagedBrowser::launch(directorio).map_err(|e| {
+        format!("{} No se pudo abrir el navegador de Diseño. Revisa su instalación. {e}", fiber_rs::arranque_proyecto::PREFIJO_ENTORNO)
+    })?;
     let mut captura = navegador.get(true).navigate(&url)?;
     if captura.screenshot.is_none() {
         return Err(format!("Diseño no obtuvo una imagen de {ruta}. Comprueba que la vista renderice sin errores."));
