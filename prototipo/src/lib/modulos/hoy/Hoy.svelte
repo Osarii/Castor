@@ -191,7 +191,10 @@
                 <div class="corrida-cuerpo">
                   <div class="tetris-col">
                     <CargadorTetris columnas={8} filas={14} tamanoCelda={5} espacio={1.5} velocidad={55} etiqueta={`Fase ${indice + 1} en curso (${pctFase} %)`} />
-                    <span class="tetris-pct">{pctFase} %</span>
+                    <span class="tetris-pct" aria-label={`Avance estimado ${pctFase} %`}>
+                      <span class="tetris-punto" aria-hidden="true"></span>
+                      <span>{pctFase}<small>%</small></span>
+                    </span>
                   </div>
                   <div class="corrida-info">
                     <div class="fila">
@@ -327,8 +330,16 @@
   .corridas { display:grid; gap:6px; }
   .corrida { display:grid; gap:8px; padding:10px 12px; border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--panel); }
   .corrida-cuerpo { display:flex; align-items:stretch; gap:14px; min-width:0; }
-  .tetris-col { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:5px; flex:none; }
-  .tetris-pct { font-size:11px; font-weight:600; color:var(--ok); font-variant-numeric:tabular-nums; line-height:1; }
+  .tetris-col { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:6px; flex:none; }
+  .tetris-pct {
+    display:inline-flex; align-items:center; justify-content:center; gap:4px;
+    width:100%; padding:3px 6px; border-radius:6px;
+    background:rgba(168,182,79,0.14); border:1px solid rgba(168,182,79,0.34);
+    font-family:var(--mono); font-size:11px; font-weight:700; letter-spacing:0.02em;
+    color:#ffffff; font-variant-numeric:tabular-nums; line-height:1;
+  }
+  .tetris-pct small { font-size:9.5px; font-weight:600; color:var(--ok); margin-left:1px; }
+  .tetris-punto { width:5px; height:5px; border-radius:999px; background:var(--ok); box-shadow:0 0 6px rgba(168,182,79,0.75); }
   .corrida-info { flex:1; min-width:0; display:grid; gap:8px; align-content:center; }
   .corrida strong { font-size:14px; }
   .ultimo { display:grid; gap:2px; font-size:12px; padding-top:6px; border-top:1px solid var(--linea); }
