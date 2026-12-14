@@ -73,7 +73,7 @@
   --pri:#992f3d;
   --pri-t:#802330;
   --sobre-pri:#ffffff;
-  --boton-pri:rgba(153,47,61,0.12); --boton-pri-hover:rgba(153,47,61,0.2); --sobre-boton-pri:#802330; --vidrio-pri-fondo:rgba(153,47,61,0.12); --vidrio-pri-hover:rgba(153,47,61,0.2); --vidrio-pri-borde:rgba(153,47,61,0.28); --vidrio-pri-borde-hover:rgba(153,47,61,0.48); --vidrio-pri-texto:#802330; --vidrio-pri-icono:#802330; --vidrio-pri-sombra:none;
+  --boton-pri:rgba(153,47,61,0.88); --boton-pri-hover:rgba(153,47,61,0.96); --sobre-boton-pri:#ffffff; --vidrio-pri-fondo:rgba(153,47,61,0.88); --vidrio-pri-hover:rgba(153,47,61,0.96); --vidrio-pri-borde:rgba(153,47,61,0.45); --vidrio-pri-borde-hover:rgba(153,47,61,0.7); --vidrio-pri-texto:#ffffff; --vidrio-pri-icono:#ffffff; --vidrio-pri-sombra:none;
   --tarjeta-vidrio:var(--panel); --tarjeta-vidrio-hover:var(--hover); --tarjeta-vidrio-borde:var(--linea); --tarjeta-vidrio-borde-hover:var(--linea2);
   --lateral-vidrio:var(--lado); --segmento-fondo:#171c260d; --segmento-activo:#ffffff;
   --atn:#6e7a25;
@@ -143,7 +143,7 @@
   --pri:#992f3d;
   --pri-t:#e07a87;
   --sobre-pri:#ffffff;
-  --boton-pri:rgba(153,47,61,0.2); --boton-pri-hover:rgba(153,47,61,0.3); --sobre-boton-pri:#e6828e; --vidrio-pri-fondo:rgba(153,47,61,0.2); --vidrio-pri-hover:rgba(153,47,61,0.3); --vidrio-pri-borde:rgba(153,47,61,0.36); --vidrio-pri-borde-hover:rgba(230,130,142,0.52); --vidrio-pri-texto:#e6828e; --vidrio-pri-icono:#e6828e; --vidrio-pri-sombra:none;
+  --boton-pri:rgba(153,47,61,0.28); --boton-pri-hover:rgba(153,47,61,0.4); --sobre-boton-pri:#ffffff; --vidrio-pri-fondo:rgba(153,47,61,0.28); --vidrio-pri-hover:rgba(153,47,61,0.4); --vidrio-pri-borde:rgba(153,47,61,0.48); --vidrio-pri-borde-hover:rgba(217,108,122,0.62); --vidrio-pri-texto:#ffffff; --vidrio-pri-icono:#ffffff; --vidrio-pri-sombra:none;
   --tarjeta-vidrio:var(--panel); --tarjeta-vidrio-hover:var(--hover); --tarjeta-vidrio-borde:var(--linea); --tarjeta-vidrio-borde-hover:var(--linea2);
   --lateral-vidrio:var(--lado); --segmento-fondo:#e5e1e60f; --segmento-activo:#e5e1e61f;
   --atn:#a8b64f;
