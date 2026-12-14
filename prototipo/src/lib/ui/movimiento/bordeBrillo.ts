@@ -19,7 +19,10 @@ export interface OpcionesBordeBrillo {
   deshabilitado?: boolean;
 }
 
-const COLORES_DEFECTO: ParColoresBrillo = ['#992F3D', '#E5E1E6'];
+const COLORES_DEFECTO: ParColoresBrillo = ['#992F3D', '#D94B5E'];
+const COLORES_ESTADO: ParColoresBrillo = ['#A8B64F', '#D1DF6C'];
+const SELECTOR_PRIMARIO =
+  '.b.primario, button.btn-pri, button.btn-principal, .vista-escritorio .primaria-vista, .btn, .boton-nuevo.primario';
 
 /**
  * Acción Svelte que anima el borde luminoso usando `lienzoVisible` del motor propio de Quimera.
@@ -146,5 +149,58 @@ export function bordeBrillo(el: HTMLElement, iniciales: OpcionesBordeBrillo = {}
       consultaReducido.removeEventListener('change', sincronizar);
       ro.disconnect();
     },
+  };
+}
+
+/**
+ * Delega el efecto hover-to-glow (8.5 s, fondo negro + luz del color del botón)
+ * sobre los botones primarios de la app sin tocar su DOM interno.
+ */
+export function activarBrilloBotonesPrimarios(raiz: Document) {
+  const activos = new Map<HTMLElement, ReturnType<typeof bordeBrillo>>();
+
+  function coloresPara(el: HTMLElement): ParColoresBrillo {
+    if (el.dataset.brillo === 'estado' || el.classList.contains('ok') || el.classList.contains('aprobar')) {
+      return COLORES_ESTADO;
+    }
+    return COLORES_DEFECTO;
+  }
+
+  function adjuntar(objetivo: EventTarget | null) {
+    if (!(objetivo instanceof Element)) return;
+    const boton = objetivo.closest<HTMLElement>(SELECTOR_PRIMARIO);
+    if (!boton || boton.classList.contains('boton-brillo') || activos.has(boton)) return;
+    const controlador = bordeBrillo(boton, {
+      activar: 'hover',
+      duracion: DURACION_BRILLO_DEFECTO,
+      colores: coloresPara(boton),
+    });
+    activos.set(boton, controlador);
+    // Dispara el arranque inmediato en el primer hover/foco que lo creó.
+    boton.dispatchEvent(new PointerEvent('pointerenter'));
+  }
+
+  const limpiarDesconectados = () => {
+    for (const [el, ctrl] of activos) {
+      if (!el.isConnected) {
+        ctrl.destroy();
+        activos.delete(el);
+      }
+    }
+  };
+
+  const alEntrar = (e: Event) => {
+    limpiarDesconectados();
+    adjuntar(e.target);
+  };
+
+  raiz.addEventListener('pointerover', alEntrar, { passive: true });
+  raiz.addEventListener('focusin', alEntrar, { passive: true });
+
+  return () => {
+    raiz.removeEventListener('pointerover', alEntrar);
+    raiz.removeEventListener('focusin', alEntrar);
+    for (const ctrl of activos.values()) ctrl.destroy();
+    activos.clear();
   };
 }

@@ -31,10 +31,10 @@
   const coloresEfectivos = $derived<ParColoresBrillo>(
     colores ??
       (variante === 'estado'
-        ? ['#A8B64F', '#E5E1E6']
+        ? ['#A8B64F', '#D1DF6C']
         : variante === 'neutro'
-          ? ['#252D40', '#E5E1E6']
-          : ['#992F3D', '#E5E1E6']),
+          ? ['#4F6394', '#E5E1E6']
+          : ['#992F3D', '#D94B5E']),
   );
 </script>
 
@@ -70,8 +70,8 @@
     padding: 0.72em 1.55em;
     border: 0;
     border-radius: 9999px;
-    background: #171c26;
-    color: #e5e1e6;
+    background: #000000;
+    color: #ffffff;
     font: inherit;
     font-weight: 500;
     line-height: 1;
@@ -81,25 +81,17 @@
     -webkit-tap-highlight-color: transparent;
     box-shadow:
       inset 0 0 0 1px rgb(229 225 230 / 0.1),
-      0 2px 10px rgb(0 0 0 / 0.35);
+      0 2px 10px rgb(0 0 0 / 0.45);
     --glow-ring: max(1px, 0.085em);
     --glow-blur: 0.072em;
     --glow-haze: 0.145em;
   }
 
-  .boton-brillo[data-variante='marca'] {
-    background: #23141a;
-    color: #ffffff;
-  }
-
-  .boton-brillo[data-variante='estado'] {
-    background: #1b221a;
-    color: #e5e1e6;
-  }
-
+  .boton-brillo[data-variante='marca'],
+  .boton-brillo[data-variante='estado'],
   .boton-brillo[data-variante='neutro'] {
-    background: #1d2433;
-    color: #e5e1e6;
+    background: #000000;
+    color: #ffffff;
   }
 
   .boton-brillo:focus-visible {

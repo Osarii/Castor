@@ -12,5 +12,5 @@ export { porCuadro } from './cuadro';
 export { anunciarTransformacion as prepararArrastre } from './motor';
 export { desplegarAcordeon } from './acordeon';
 export { calcularDestinoVisible, desplazarA, desplazarHacia, esRuedaDiscreta, pasoDesplazamiento, scrollSuave } from './desplazar';
-export { bordeBrillo, type OpcionesBordeBrillo } from './bordeBrillo';
+export { activarBrilloBotonesPrimarios, bordeBrillo, type OpcionesBordeBrillo } from './bordeBrillo';
 export { DURACION_BRILLO_DEFECTO, type ParColoresBrillo } from './bordeBrilloModelo';
