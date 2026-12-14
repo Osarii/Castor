@@ -23,6 +23,8 @@
   import { onDestroy, untrack, type Snippet } from 'svelte';
   import { abrirVistaDiferida } from './cargaVistaModelo';
   import { entrarFilas } from '$lib/ui/movimiento/vista.svelte';
+  import { desde } from '$lib/ui/movimiento';
+  import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import LimiteVista from './LimiteVista.svelte';
   import FalloVista from './FalloVista.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
@@ -57,6 +59,14 @@
   }
 
   if (!enCache) untrack(iniciar);
+
+  function entrarModulo(nodo: HTMLElement, espera: number) {
+    if (espera < 60 || !visible || movimientoReducido()) return;
+    const hijo = nodo.firstElementChild;
+    if (!(hijo instanceof HTMLElement)) return;
+    const mov = desde(hijo, { y: 10, opacidad: .55 }, { dur: .28, curva: 'resorte.suave' });
+    return { destroy: mov.matar };
+  }
 </script>
 
 {#if carga.estado === 'cargando'}
@@ -66,7 +76,7 @@
 {:else}
   {@const { modulo, espera } = carga}
   <LimiteVista mensaje={mensajes[1]}>
-    <div class="vista-cargada" use:entrarFilas={visible && !ocultarCarga ? espera : 0}><modulo.default {visible} {id} /></div>
+    <div class="vista-cargada" use:entrarModulo={espera} use:entrarFilas={visible && !ocultarCarga ? espera : 0}><modulo.default {visible} {id} /></div>
   </LimiteVista>
 {/if}
 

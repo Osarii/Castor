@@ -7,7 +7,7 @@
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { copiar, menuEntidad } from '$lib/shell/menuEntidad';
   import Icono from '$lib/ui/Icono.svelte';
-  import { aparecer, cambio as cambioEstado, desplazarHacia, scrollSuave } from '$lib/ui/movimiento';
+  import { aparecer, barridoCarga, cambio as cambioEstado, desplazarHacia, scrollSuave } from '$lib/ui/movimiento';
   import { estabilizarHitos, limitarHitos, marcasVisibles } from './actividadVisibleModelo';
   import { funciones, puedeAnimar } from '$lib/ui/movimiento/curvas';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
@@ -86,7 +86,7 @@
 
   function dibujar(instante: number, quieto: boolean) {
     reloj = activa && origenReloj !== undefined ? Math.max(fin, Date.now() - origenReloj) : fin;
-    suavizado = quieto ? 1 : funciones.seleccion(limitar((instante - cambio) / 200, 1));
+    suavizado = quieto ? 1 : funciones['power3.out'](limitar((instante - cambio) / 260, 1));
     inicioVisual = tiempoInterpolado(desdeInicio, inicio, suavizado);
     finVisual = tiempoInterpolado(desdeFin, reloj, suavizado);
     if (reproduciendo && manual !== undefined) {
@@ -102,11 +102,14 @@
   }
 
   $effect(() => {
-    lazo = lienzoVisible(raiz, () => {
+    let ultimoPintado = -Infinity;
+    lazo = lienzoVisible(raiz, ahora => {
       if (!visible() || !enPrimerPlano()) { ultimoCuadro = undefined; return false; }
       const quieto = !puedeAnimar(raiz);
-      dibujar(performance.now(), quieto);
-      return !quieto && (reproduciendo || !activa && suavizado < 1);
+      if (!quieto && activa && !reproduciendo && suavizado >= 1 && ahora - ultimoPintado < 15.5) return true;
+      ultimoPintado = ahora;
+      dibujar(ahora, quieto);
+      return !quieto && (reproduciendo || suavizado < 1 || (activa && origenReloj !== undefined));
     });
     function volver() { ultimoCuadro = undefined; if (enPrimerPlano()) lazo?.pedir(); }
     const focoVentana = new MutationObserver(volver);
@@ -114,8 +117,8 @@
     window.addEventListener('focus', volver);
     window.addEventListener('blur', volver);
     document.addEventListener('visibilitychange', volver);
-    // En vivo basta un reloj por segundo; no recalcular todas las marcas a 60 Hz.
-    const relojVivo = setInterval(() => { if (activa && visible() && enPrimerPlano()) lazo?.pedir(); }, 1000);
+    // En movimiento reducido conserva un reloj sobrio de 1 s; con movimiento activo corre fluido en lienzoVisible (60 fps).
+    const relojVivo = setInterval(() => { if (activa && visible() && enPrimerPlano() && !puedeAnimar(raiz)) lazo?.pedir(); }, 1000);
     return () => {
       clearInterval(relojVivo);
       lazo?.destruir();
@@ -128,7 +131,7 @@
 
   $effect(() => {
     const nuevos = hitos.flatMap(marcasVisibles);
-    const hayMovimiento = !activa && visible() && !movimientoReducido();
+    const hayMovimiento = visible() && !movimientoReducido();
     const origen = origenReloj;
     untrack(() => {
       const previa = muestra.size > 0;
@@ -146,8 +149,8 @@
       desdeInicio = previa ? inicioVisual + ajuste : inicio;
       desdeFin = previa ? finVisual + ajuste : Math.max(fin, activa && origen !== undefined ? Date.now() - origen : fin);
       cambio = performance.now();
-      dibujar(cambio, activa || !previa || !hayMovimiento || !puedeAnimar(raiz) || !enPrimerPlano());
-      if (hayMovimiento) lazo?.pedir();
+      dibujar(cambio, !previa || !hayMovimiento || !puedeAnimar(raiz) || !enPrimerPlano());
+      if (hayMovimiento || (activa && origen !== undefined && visible() && enPrimerPlano())) lazo?.pedir();
     });
   });
 
@@ -259,16 +262,11 @@
       if (!fila) { resaltado.hidden = true; resaltadoY = undefined; return; }
       const y = fila.getBoundingClientRect().top - arbol.getBoundingClientRect().top;
       if (resaltadoY === y) return;
-      const dur = !activa && suave && !resaltado.hidden && puedeAnimar(resaltado) ? .14 : 0;
+      const dur = suave && !resaltado.hidden && puedeAnimar(resaltado) ? .18 : 0;
       resaltado.hidden = false;
       resaltadoY = y;
-      if (activa) {
-        resaltado.style.transform = 'none';
-        resaltado.style.top = y + 'px';
-      } else {
-        resaltado.style.top = '0px';
-        llevar(resaltado, { transform: 'translateY(' + y + 'px)' }, dur, 'seleccion');
-      }
+      resaltado.style.top = '0px';
+      llevar(resaltado, { transform: 'translateY(' + y + 'px)' }, dur, 'resorte.suave');
     }
     if (!arbol) return;
     const observador = new ResizeObserver(() => colocar(false));
@@ -323,15 +321,19 @@
       </span>
       <span class="etiqueta" title={nombre}>{nombre}</span>
     </span>
-    <span class="pista" aria-hidden="true">
-      {#each marcasVisibles(hito) as tramo (tramo.id)}
-        {@const forma = geometria(tramo)}
-        <span class="tramo" class:punto={forma.punto} data-estado={tramo.status}
-          style:left={'clamp(0px, ' + forma.inicio + '%, 100% - 4px)'} style:width={forma.punto ? '5px' : forma.ancho + '%'}>
-          <span class="avance" style:width={(forma.punto ? Number(forma.visible) : forma.avance) * 100 + '%'}></span>
-        </span>
-      {/each}
-    </span>
+      <span class="pista" aria-hidden="true">
+        {#each marcasVisibles(hito) as tramo (tramo.id)}
+          {@const forma = geometria(tramo)}
+          <span class="tramo" class:punto={forma.punto} data-estado={tramo.status}
+            style:left={'clamp(0px, ' + forma.inicio + '%, 100% - 6px)'} style:width={forma.punto ? '7px' : forma.ancho + '%'}>
+            <span class="avance" style:width={(forma.punto ? Number(forma.visible) : forma.avance) * 100 + '%'}>
+              {#if tramo.status === 'running' && !forma.punto}
+                <span class="brillo-vivo" use:barridoCarga={{ activo: activa && visible(), segundos: 1.65 }}></span>
+              {/if}
+            </span>
+          </span>
+        {/each}
+      </span>
     <span class="medida" class:error={hito.status === 'error'}>
       {#if hito.status === 'error'}<Icono nombre="alerta" tamano={12} />{/if}
       {medida || (hito.status === 'error' ? 'Falló' : etiquetaMenor ? etiquetaMenor.charAt(0).toUpperCase() + etiquetaMenor.slice(1) : '')}
@@ -344,14 +346,33 @@
   {#if etapas.length}
     {#if !ocultarResumen}
     <header class="resumen" data-estado={activa ? 'running' : estado === 'Con error' ? 'error' : estado === 'Terminada' ? 'ok' : 'queued'}>
-      <span class="estado-punto" aria-hidden="true"></span>
-      <div>
-        <strong><span aria-live="polite">{titulo}</span>{#if etapaActiva} · {tiempoVivo(duracion(etapaActiva))}{/if}</strong>
+      <span class="estado-insignia" aria-hidden="true">
+        {#if activa}
+          <PuntoAgente estado="Trabajando" />
+        {:else if estado === 'Con error'}
+          <Icono nombre="alerta" tamano={14} />
+        {:else if estado === 'Terminada'}
+          <Icono nombre="check" tamano={14} />
+        {:else}
+          <span class="estado-punto"></span>
+        {/if}
+      </span>
+      <div class="resumen-texto">
+        <strong class="resumen-titulo">
+          <span aria-live="polite">{titulo}</span>
+          {#if etapaActiva}<span class="cronometro">{tiempoVivo(duracion(etapaActiva))}</span>{/if}
+        </strong>
         <div class="meta">
-          {#if etapaActiva}Etapa {etapas.indexOf(etapaActiva) + 1} de {etapas.length}
-          {:else}{etapas.length} {etapas.length === 1 ? 'etapa' : 'etapas'}{/if}
-          · {duracionHumana(total)} en total
-          {#if tokens != null} · {formatoTokens.format(tokens)} tokens{tokensParciales ? ' (registro parcial)' : ''}{/if}
+          <span class="chip-meta">
+            {#if etapaActiva}Paso {etapas.indexOf(etapaActiva) + 1} de {etapas.length}
+            {:else}{etapas.length} {etapas.length === 1 ? 'paso' : 'pasos'}{/if}
+          </span>
+          <span class="chip-meta">{duracionHumana(total)}</span>
+          {#if tokens != null}
+            <span class="chip-meta sutil" title={tokensParciales ? 'Conteo parcial mientras la corrida sigue en curso' : undefined}>
+              {formatoTokens.format(tokens)} tokens
+            </span>
+          {/if}
         </div>
       </div>
       <span use:cambioEstado={{ valor: estado }}><PastillaEstado estado={activa ? 'en_curso' : estado} texto={estado} /></span>
@@ -360,9 +381,9 @@
 
     <div class="desplazamiento" use:scrollSuave>
       <div class="cabecera">
-        <span>Etapa</span>
+        <span>Actividad</span>
         <ReglaTraza {total} {tiempo} {marcas} bind:ancho {mover} />
-        <span>Duración y uso</span>
+        <span>Tiempo</span>
       </div>
       <div class="cuerpo" bind:this={arbol} role="tree" aria-label="Etapas de la corrida" tabindex="0"
         aria-activedescendant={enfocada ? uid + '-' + enfocada.id : undefined} onkeydown={teclas} onclick={clic} oncontextmenu={contexto}>
@@ -394,7 +415,7 @@
       <input type="range" min="0" max={total} step="any" value={tiempo} disabled={!total}
         aria-label="Tiempo de reproducción" aria-valuetext={formatoReproduccion(tiempo)}
         onpointerdown={pausar} oninput={evento => mover(evento.currentTarget.valueAsNumber)} />
-      <span>{formatoReproduccion(tiempo)} / {formatoReproduccion(total)}</span>
+      <span class="tiempo-reproduccion">{formatoReproduccion(tiempo)} / {formatoReproduccion(total)}</span>
       {#if activa && manual !== undefined}
         <button type="button" class="control-vista" onclick={() => {
           pausar();
@@ -425,65 +446,90 @@
 </section>
 
 <style>
-  .traza { --nombre:32%; --metadatos:clamp(94px, 20%, 156px); --alto-fila:28px; border-block:1px solid var(--linea);
-    background:var(--centro); color:var(--txt); user-select:none; -webkit-user-select:none; font:13px var(--sans); font-variant-numeric:tabular-nums; }
-  .resumen { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:8px; padding:10px; }
-  .resumen strong { display:block; overflow-wrap:anywhere; }
-  .estado-punto { width:7px; height:7px; margin-top:5px; border-radius:50%; background:var(--traza-color); }
-  .meta { color:var(--txt2); font-size:12px; line-height:1.4; }
+  .traza { --nombre:34%; --metadatos:clamp(96px, 19%, 156px); --alto-fila:36px; border:1px solid var(--linea); border-radius:14px; overflow:hidden;
+    background:var(--panel); box-shadow:var(--sombra-tarjeta); color:var(--txt); user-select:none; -webkit-user-select:none; font:13px var(--sans); font-variant-numeric:tabular-nums; }
+  .resumen { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:14px 16px;
+    background:linear-gradient(180deg, color-mix(in srgb, var(--traza-color) 8%, transparent), transparent); }
+  .estado-insignia { display:grid; place-items:center; width:30px; height:30px; border-radius:10px;
+    background:color-mix(in srgb, var(--traza-color) 14%, var(--panel-2)); color:var(--traza-color);
+    border:1px solid color-mix(in srgb, var(--traza-color) 24%, var(--linea)); }
+  .estado-punto { width:8px; height:8px; border-radius:50%; background:var(--traza-color); }
+  .resumen-texto { display:grid; gap:5px; min-width:0; }
+  .resumen-titulo { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:14px; font-weight:600; letter-spacing:-.01em; overflow-wrap:anywhere; }
+  .cronometro { display:inline-flex; align-items:center; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600;
+    background:color-mix(in srgb, var(--traza-en-curso) 16%, transparent); color:var(--traza-en-curso);
+    border:1px solid color-mix(in srgb, var(--traza-en-curso) 28%, transparent); }
+  .meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--txt2); font-size:12px; line-height:1.4; }
+  .chip-meta { display:inline-flex; align-items:center; padding:1px 8px; border-radius:999px; font-size:11.5px;
+    background:color-mix(in srgb, var(--panel-2) 72%, transparent); border:1px solid var(--linea); color:var(--txt2); }
+  .chip-meta.sutil { color:var(--txt3); background:transparent; }
 
-  .desplazamiento { max-height:310px; overflow:auto; overscroll-behavior:contain; scroll-padding-top:26px; border-top:1px solid var(--linea); }
+  .desplazamiento { max-height:360px; overflow:auto; overscroll-behavior:contain; scroll-padding-top:30px; border-top:1px solid var(--linea); }
   .cabecera, .fila { display:grid; grid-template-columns:var(--nombre) minmax(0,1fr) var(--metadatos); }
-  .cabecera { position:sticky; top:0; z-index:3; align-items:center; background:var(--campo); color:var(--txt2); font-size:11px; }
-  .cabecera > span { padding-inline:8px; }
+  .cabecera { position:sticky; top:0; z-index:3; align-items:center; min-height:30px;
+    background:color-mix(in srgb, var(--campo) 88%, var(--panel)); border-bottom:1px solid var(--linea); color:var(--txt3); font-size:11px; font-weight:600; letter-spacing:.02em; }
+  .cabecera > span { padding-inline:12px; }
   .cabecera > span:last-child { text-align:right; }
-  .cuerpo { position:relative; }
-  .fila { position:relative; height:var(--alto-fila); border-bottom:1px solid var(--linea); box-sizing:border-box; cursor:default; }
+  .cuerpo { position:relative; padding-block:4px; }
+  .fila { position:relative; height:var(--alto-fila); border-bottom:1px solid color-mix(in srgb, var(--linea) 48%, transparent); box-sizing:border-box; cursor:default; }
+  .fila:last-child { border-bottom:0; }
   @media (hover: hover) {
     .fila:hover:not([aria-selected='true']) { background:var(--hover); }
   }
-  .cuerpo:focus-visible .fila.enfocada { outline:1px solid var(--focus-line); outline-offset:-2px; }
-  .resaltado { position:absolute; inset:0 0 auto; height:var(--alto-fila); background:var(--sel); pointer-events:none; }
-  .nombre, .medida { display:flex; align-items:center; min-width:0; gap:5px; padding-inline:8px; }
-  .icono { display:flex; color:var(--txt2); }
-  .icono[data-agente="Codex"] { color:var(--txt2); }
-  .icono[data-agente="Claude"] { color:var(--txt2); }
-  .icono[data-agente="Gemini"] { color:var(--txt2); }
+  .cuerpo:focus-visible .fila.enfocada { outline:1px solid var(--focus-line); outline-offset:-2px; border-radius:8px; }
+  .resaltado { position:absolute; inset:0 6px auto; height:var(--alto-fila); border-radius:8px; background:var(--sel); pointer-events:none; }
+  .nombre, .medida { display:flex; align-items:center; min-width:0; gap:8px; padding-inline:12px; }
+  .fila:not(.subfila) .etiqueta { font-weight:550; color:var(--txt); }
+  .subfila .etiqueta { font-size:12.5px; color:var(--txt2); }
+  .icono { display:grid; place-items:center; width:22px; height:22px; flex:none; border-radius:7px;
+    background:color-mix(in srgb, var(--traza-color) 12%, var(--panel-2)); color:var(--traza-color); }
+  .subfila .icono { width:18px; height:18px; border-radius:5px; background:transparent; color:var(--txt3); }
   .etiqueta { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .subfila .nombre { position:relative; padding-inline-start:26px; }
-  .subfila .nombre::before { content:''; position:absolute; inset:0 auto 0 16px; border-inline-start:1px solid var(--linea2); }
-  .pliegue { display:grid; place-items:center; width:15px; height:22px; flex:none; padding:0; border:0; background:none; color:var(--txt2); cursor:default; }
-  .pliegue:hover { background:var(--hover); }
+  .subfila .nombre { position:relative; padding-inline-start:34px; }
+  .subfila .nombre::before { content:''; position:absolute; inset:0 auto 0 22px; border-inline-start:1px solid color-mix(in srgb, var(--linea2) 60%, transparent); }
+  .pliegue { display:grid; place-items:center; width:18px; height:22px; flex:none; padding:0; border:0; border-radius:5px; background:none; color:var(--txt2); cursor:default; }
+  .pliegue:hover { background:var(--hover); color:var(--txt); }
   .pliegue span { display:flex; }
-  .medida { justify-content:flex-end; color:var(--txt2); font-size:11px; white-space:nowrap; }
-  .medida span { color:var(--txt2); }
+  .medida { justify-content:flex-end; gap:6px; color:var(--txt2); font-size:11.5px; white-space:nowrap; }
+  .medida span { color:var(--txt3); font-size:11px; }
   .pista { position:relative; overflow:hidden; }
-  .tramo { position:absolute; top:calc(50% - 4px); height:8px; border-radius:var(--r-capsula); background:color-mix(in srgb,var(--traza-color) 17%,transparent); }
-  .tramo.punto { height:5px; }
-  .avance { display:block; height:100%; border-radius:inherit; background:var(--traza-color); }
+  .tramo { position:absolute; top:calc(50% - 5px); height:10px; border-radius:var(--r-capsula);
+    background:color-mix(in srgb, var(--traza-color) 16%, transparent); overflow:hidden; }
+  .subfila .tramo { top:calc(50% - 3.5px); height:7px; }
+  .tramo.punto { top:calc(50% - 3.5px); height:7px; }
+  .tramo[data-estado="running"] { box-shadow:0 0 12px color-mix(in srgb, var(--traza-en-curso) 38%, transparent); }
+  .avance { position:relative; display:block; height:100%; border-radius:inherit; overflow:hidden;
+    background:linear-gradient(90deg, color-mix(in srgb, var(--traza-color) 82%, var(--txt)), var(--traza-color)); }
+  .brillo-vivo { position:absolute; inset:0; width:46%; border-radius:inherit; pointer-events:none;
+    background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--txt) 55%, transparent), transparent); opacity:.55; }
   [data-estado="running"] { --traza-color:var(--traza-en-curso); }
-  [data-estado="ok"] { --traza-color:var(--txt2); }
+  [data-estado="ok"] { --traza-color:var(--ok); }
   [data-estado="error"] { --traza-color:var(--rojo); }
   [data-estado="queued"] { --traza-color:var(--linea2); }
   [data-estado="cached"] { --traza-color:var(--traza-cache); }
   .cuadricula { position:absolute; inset:0 var(--metadatos) 0 var(--nombre); pointer-events:none; z-index:1; }
-  .cuadricula span { position:absolute; inset-block:0; border-inline-start:1px solid var(--linea); }
-  .cuadricula .cabezal { border-color:var(--focus-line); }
-  .reproduccion { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:7px 8px; border-top:1px solid var(--linea); font-size:12px; color:var(--txt2); }
-  .reproduccion input { flex:1 1 50px; min-width:40px; accent-color:var(--pri); cursor:default; }
-  .reproduccion .reproducir { width:28px; padding:0; border-radius:50%; justify-content:center; }
-  .vivo { display:inline-flex; align-items:center; color:var(--txt2); }
+  .cuadricula span { position:absolute; inset-block:0; border-inline-start:1px dashed color-mix(in srgb, var(--linea) 55%, transparent); }
+  .cuadricula .cabezal { border-inline-start:1.5px solid color-mix(in srgb, var(--traza-en-curso) 72%, var(--focus-line)); }
+  .reproduccion { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 14px; border-top:1px solid var(--linea);
+    background:color-mix(in srgb, var(--campo) 70%, transparent); font-size:12px; color:var(--txt2); }
+  .reproduccion input { flex:1 1 80px; min-width:48px; accent-color:var(--traza-en-curso); cursor:default; }
+  .reproduccion .reproducir { width:30px; height:30px; min-height:30px; padding:0; border-radius:999px; justify-content:center;
+    background:var(--panel-2); border:1px solid var(--linea); }
+  .tiempo-reproduccion { font-size:11.5px; color:var(--txt2); }
+  .vivo { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:600;
+    background:color-mix(in srgb, var(--traza-en-curso) 14%, transparent); color:var(--traza-en-curso);
+    border:1px solid color-mix(in srgb, var(--traza-en-curso) 26%, transparent); }
   .error { color:var(--rojo); }
-  .detalle { padding:10px; border-top:1px solid var(--linea); background:var(--panel); }
-  .detalle p { margin:4px 0; max-inline-size:70ch; overflow-wrap:anywhere; line-height:1.45; }
-  .sin-etapas { padding:8px 10px; color:var(--txt2); }
+  .detalle { margin:10px 12px 12px; padding:12px 14px; border-radius:10px; border:1px solid var(--linea); background:var(--campo); }
+  .detalle p { margin:5px 0 0; max-inline-size:70ch; overflow-wrap:anywhere; line-height:1.5; }
+  .sin-etapas { padding:14px 16px; color:var(--txt2); }
   @container ventana (max-width:740px) {
     .traza { --nombre:46%; --metadatos:110px; }
-    .medida { gap:3px; padding-inline:4px; }
+    .medida { gap:3px; padding-inline:6px; }
   }
   @container ventana (max-width:420px) {
     .traza { --nombre:49%; --metadatos:86px; }
     .medida { flex-wrap:wrap; gap:0 3px; line-height:1; align-content:center; }
-    .resumen { gap:5px; padding-inline:6px; }
+    .resumen { gap:8px; padding-inline:10px; }
   }
 </style>
