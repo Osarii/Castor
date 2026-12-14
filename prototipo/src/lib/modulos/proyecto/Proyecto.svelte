@@ -6,7 +6,7 @@
   import { regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
   import { ultimoIntegrado } from './cierre/recorridoModelo';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
-  import { alternarMovimiento, borde, menu, relleno } from '$lib/ui/movimiento';
+  import { alternarMovimiento, borde, menu, relleno, scrollSuave } from '$lib/ui/movimiento';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import LimiteVista from '$lib/shell/LimiteVista.svelte';
   import { modalNativo, plegable } from '$lib/ui/transicion';
@@ -210,7 +210,7 @@
     {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
     {#if tarea}<div hidden={nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto" data-momento-contenido>
-    <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && nav.pestana === 'chat'}>
+    <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && nav.pestana === 'chat'} use:scrollSuave>
     {#if nav.pestana === 'codigo'}
       <LimiteVista mensaje="No se pudo abrir Código.">
       {#await import('../inspector/Inspector.svelte')}<CargaEscritorio mensaje="Cargando código…" />{:then modulo}

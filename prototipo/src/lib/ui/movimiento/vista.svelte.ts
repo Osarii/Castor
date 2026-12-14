@@ -1,6 +1,17 @@
 import { tick, untrack } from 'svelte';
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-import { cambiosVigentes, duracionVista, entradaCola, entradasPorSesion, entradaTarjetas, retrasoFila } from './cambioVistaModelo';
+import {
+  cambiosVigentes,
+  desplazamientoPestana,
+  desplazamientoVista,
+  duracionPestana,
+  duracionSalidaCopia,
+  duracionTransicionVista,
+  entradaCola,
+  entradasPorSesion,
+  entradaTarjetas,
+  retrasoFila,
+} from './cambioVistaModelo';
 import { desde, fotogramas, grupo, type Movimiento } from './motor';
 import { puedeAnimar } from './curvas';
 
@@ -47,8 +58,9 @@ function prepararMedidor() {
 
 export function usarCambioVista(
   elemento: () => HTMLElement | undefined, clave: () => unknown, nombre: string,
-  { desplazar = true, activa = () => true, fondo = 'var(--centro)', copiar = () => true, quietaAlReducir = false }: {
+  { desplazar = true, activa = () => true, fondo = 'var(--centro)', copiar = () => true, quietaAlReducir = false, direccion }: {
     desplazar?: boolean; activa?: () => boolean; fondo?: string; copiar?: () => boolean; quietaAlReducir?: boolean;
+    direccion?: (anterior: unknown, siguiente: unknown) => number;
   } = {},
 ) {
   const cambios = cambiosVigentes();
@@ -59,12 +71,14 @@ export function usarCambioVista(
     const visible = activa();
     if (!visible) { iniciada = false; return; }
     if (iniciada && siguiente === anterior) return;
+    const previa = anterior;
     anterior = siguiente;
     if (!iniciada) {
       iniciada = true;
       prepararMedidor();
       return;
     }
+    const sentido = direccion ? Math.sign(direccion(previa, siguiente)) : 0;
     const vigente = cambios.iniciar();
     const inicio = performance.now();
     const reducido = untrack(movimientoReducido);
@@ -80,9 +94,32 @@ export function usarCambioVista(
       if (reducido && quietaAlReducir) { medicion?.terminar(); return; }
       animado = actual;
       actual.dataset.seccionEnMovimiento = '';
-      const entrada = desde(actual, reducido || !desplazar ? { opacidad: copia ? .55 : .72 } : { y: 6, opacidad: copia ? .25 : .55 },
-        { dur: reducido ? .06 : duracionVista, curva: 'power2.out', fundirReducido: true });
-      movimiento = grupo(copia ? [entrada, fotogramas(copia, [{ opacity: 1 }, { opacity: 0 }], duracionVista)] : [entrada]);
+      const dur = reducido ? .07 : sentido ? duracionPestana : duracionTransicionVista;
+      const varsEntrada = reducido || !desplazar
+        ? { opacidad: copia ? .45 : .68 }
+        : sentido
+          ? { x: sentido * desplazamientoPestana, escala: .992, opacidad: copia ? .15 : .4 }
+          : { y: desplazamientoVista, escala: .994, opacidad: copia ? .18 : .45 };
+      const entrada = desde(actual, varsEntrada, { dur, curva: reducido ? 'power2.out' : 'power4.out', fundirReducido: true });
+      const salidaCopia = copia
+        ? fotogramas(
+            copia,
+            sentido
+              ? [
+                  { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+                  { transform: `translate(${-sentido * 10}px, 0px) scale(.99)`, opacity: 0 },
+                ]
+              : desplazar
+                ? [
+                    { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+                    { transform: 'translate(0px, -6px) scale(.992)', opacity: 0 },
+                  ]
+                : [{ opacity: 1 }, { opacity: 0 }],
+            duracionSalidaCopia,
+            'power3.out',
+          )
+        : undefined;
+      movimiento = grupo(salidaCopia ? [entrada, salidaCopia] : [entrada]);
       void movimiento.terminado.then(() => {
         if (vigente.aborted) return;
         copia?.remove();

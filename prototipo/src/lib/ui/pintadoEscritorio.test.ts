@@ -32,13 +32,13 @@ function relojFalso() {
   };
 }
 
-test('el orbe pinta a un máximo de 24 cuadros por segundo y queda estático en reducido', () => {
+test('el orbe pinta a un máximo de 60 cuadros por segundo y queda estático en reducido', () => {
   const pinturas: { ahora: number; quieto: boolean }[] = [];
   const cuadros = cuadrosOrbe(Infinity, (ahora, quieto) => pinturas.push({ ahora, quieto }));
   for (let i = 0; i < 120; i++) cuadros.cuadro(i * 1000 / 120, false);
-  expect(pinturas.length).toBeGreaterThanOrEqual(20);
-  expect(pinturas.length).toBeLessThanOrEqual(24);
-  expect(pinturas.every((p, i) => !i || p.ahora - pinturas[i - 1].ahora >= 1000 / 24)).toBe(true);
+  expect(pinturas.length).toBeGreaterThanOrEqual(55);
+  expect(pinturas.length).toBeLessThanOrEqual(60);
+  expect(pinturas.every((p, i) => !i || p.ahora - pinturas[i - 1].ahora >= 1000 / 60 - 0.5)).toBe(true);
 
   expect(cuadros.cuadro(1100, true)).toBe(false);
   cuadros.invalidar();

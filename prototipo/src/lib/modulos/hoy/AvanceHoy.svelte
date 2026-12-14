@@ -13,15 +13,17 @@
     $effect(() => {
       if (sistemaReducido.current || movimientoReducido() || tipo === 'ninguna') return;
       const enCurso = tipo === 'en-curso';
-      const ciclo = bucleLineal(nodo, enCurso ? [
-        { offset: 0, transform: 'translateX(0)', opacity: .55 },
-        { offset: .5, transform: 'translateX(8px)', opacity: 1 },
-        { offset: 1, transform: 'translateX(16px)', opacity: .55 },
-      ] : [
-        { offset: 0, opacity: .12 },
-        { offset: .5, opacity: .85 },
-        { offset: 1, opacity: .12 },
-      ], enCurso ? 1.8 : 4);
+      const pasos = 24;
+      const cuadros = Array.from({ length: pasos + 1 }, (_, i) => {
+        const t = i / pasos;
+        const onda = .5 - .5 * Math.cos(t * Math.PI * 2);
+        if (enCurso) {
+          const x = 16 * (t - .025 * Math.sin(t * Math.PI * 2));
+          return { offset: t, transform: `translateX(${x.toFixed(2)}px)`, opacity: Number((.52 + .48 * onda).toFixed(3)) };
+        }
+        return { offset: t, opacity: Number((.14 + .71 * onda).toFixed(3)) };
+      });
+      const ciclo = bucleLineal(nodo, cuadros, enCurso ? 1.7 : 4);
       if (!ciclo) return;
       const limpiar = vigilarBrilloHoy(ciclo, nodo.ownerDocument);
       return () => { limpiar(); ciclo.cancel(); };

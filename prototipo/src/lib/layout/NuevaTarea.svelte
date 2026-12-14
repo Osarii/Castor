@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { bucleLineal, caja, alternarMovimiento, relleno, velo } from '$lib/ui/movimiento';
+  import { barridoCarga, caja, alternarMovimiento, relleno, velo } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
@@ -75,8 +75,8 @@
     appEscritorio?: boolean; tipoAppInicial?: TipoApp; nuevoProyecto?: boolean; alCerrar: () => void; origenMovimiento?: { x: number; y: number };
   } = $props();
   const efectoHoja = {
-    ...caja, vars: { escala: .97, opacidad: 0 }, dur: .16, durSalida: .12, durReducida: .06,
-    pivote: () => origenMovimiento,
+    ...caja, vars: { escala: .96, y: 12, opacidad: 0 }, dur: .26, durSalida: .18, durReducida: .07,
+    curva: 'power4.out' as const, pivote: () => origenMovimiento,
   };
   const crearProyecto = $derived(appEscritorio || nuevoProyecto);
   const claveBorrador = $derived(claveBorradorNuevaTarea(appEscritorio));
@@ -147,7 +147,6 @@
   let estadoPlan = $state<EstadoFasesPrevistas>(ESTADO_FASES_VACIO);
   let fasesRef = $state<ReturnType<typeof FasesPrevistas>>();
   let segundosCarga = $state(0);
-  let indicadorCarga = $state<HTMLElement>();
   const reducido = $derived(movimientoReducido());
   const cargandoPlan = $derived(Boolean(estadoPlan.cargando && estadoPlan.etapaCarga));
   const cargaPlan = $derived(
@@ -201,15 +200,6 @@
       segundosCarga = Math.floor((Date.now() - inicio) / 1000);
     }, 500);
     return () => clearInterval(intervalo);
-  });
-
-  $effect(() => {
-    if (!indicadorCarga || !cargandoPlan || reducido) return;
-    const animacion = bucleLineal(indicadorCarga, [
-      { offset: 0, transform: 'translateX(-100%)' },
-      { offset: 1, transform: 'translateX(325%)' },
-    ], 1.45);
-    return () => animacion?.cancel();
   });
 
   function datosBorradorActual() {
@@ -715,7 +705,7 @@
             <span class="carga-plan-tiempo tiempo">{cargaPlan.tiempo}</span>
           </div>
           <div class="carga-plan-barra" role="progressbar" aria-label={cargaPlan.etiquetaBarra}>
-            <span class="carga-plan-indicador" class:estatica={reducido} bind:this={indicadorCarga}></span>
+            <span class="carga-plan-indicador" class:estatica={reducido} use:barridoCarga={{ activo: cargandoPlan && !reducido, segundos: 1.5, recorrido: 330 }}></span>
           </div>
         </section>
       {/if}

@@ -1,5 +1,5 @@
-export function cuadrosOrbe(limite: number, pintar: (ahora: number, quieto: boolean) => void, fps = 24) {
-  const INTERVALO_MS = 1000 / fps;
+export function cuadrosOrbe(limite: number, pintar: (ahora: number, quieto: boolean) => void, fps = 60) {
+  const INTERVALO_MS = Math.max(0, 1000 / fps - .5);
   let ultimo = -Infinity;
   let tiempo = 0;
   let pendiente = true;
