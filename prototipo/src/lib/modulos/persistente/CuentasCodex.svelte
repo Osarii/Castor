@@ -177,7 +177,7 @@
 </section>
 
 <style>
-  .cuentas { padding: 24px; border: 1px solid var(--linea); border-radius: 14px; background: var(--panel); display: grid; gap: 16px; max-width: 960px; color: var(--txt); }
+  .cuentas { padding: 24px; border: 1px solid var(--linea); border-radius: 14px; background: var(--panel); display: grid; gap: 16px; color: var(--txt); }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   h2 { margin: 0 0 8px; font-size: 1.0625rem; }
   h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
@@ -187,9 +187,8 @@
   label { display: grid; gap: 8px; font-size: 0.875rem; font-weight: 600; flex: 1; min-width: 0; }
   input { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid var(--linea2); border-radius: 8px; background: var(--campo); color: var(--txt); font: inherit; }
   input::placeholder { color: var(--txt2); }
-  ul { list-style: none; padding: 0; margin: 0; border: 1px solid var(--linea); border-radius: 12px; background: var(--panel); }
-  li { display: grid; gap: 16px; padding: 16px; }
-  li + li { border-top: 1px solid var(--linea); }
+  ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
+  li { display: grid; gap: 16px; padding: 16px; align-content: space-between; min-width: 0; border: 1px solid var(--linea); border-radius: 12px; }
   .datos { display: grid; gap: 8px; min-width: 0; }
   .nombre, .estado, .elegida, .error { display: flex; align-items: center; gap: 8px; }
   .nombre, .acciones { flex-wrap: wrap; }
