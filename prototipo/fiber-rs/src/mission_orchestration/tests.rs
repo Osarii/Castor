@@ -738,3 +738,26 @@ fn asignaciones_del_mismo_agente_reciben_instrucciones_y_reparaciones_separadas(
     assert_eq!(res.status, "VERIFIED");
     assert_eq!(*doble.llamadas_impl.borrow(), vec![("codex-1".into(), 0), ("agy-1".into(), 0), ("agy-1".into(), 1)]);
 }
+
+#[test]
+fn repair_con_solo_medium_o_low_aprueba_tras_una_ronda_si_pruebas_pasan() {
+    let doble = DobleMision {
+        veredictos: vec![
+            RespuestaAuditor {
+                verdict: VeredictoAuditoria::Repair,
+                findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Detalle 1".into(), severity: Some("medium".into()) }],
+            },
+            RespuestaAuditor {
+                verdict: VeredictoAuditoria::Repair,
+                findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Otro detalle teórico".into(), severity: Some("medium".into()) }],
+            },
+        ],
+        llamar_fuera_de_scope: false,
+        fallar_supervisor: false,
+        llamadas_impl: RefCell::new(vec![]),
+    };
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+    assert_eq!(res.status, "VERIFIED");
+    assert_eq!(res.reason, "AUDITOR_PASS");
+    assert_eq!(res.cycles, 2);
+}

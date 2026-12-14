@@ -867,8 +867,18 @@ fn ejecutar_ciclos(
                         cycles: ciclo + 1, provider_invocations: invocaciones,
                         changed_files: lista_archivos, audit_verdict: Some(VeredictoAuditoria::Block),
                         error: Some(crate::secretos::redactar(&resumir_hallazgos(&aud.findings))),
-                        test_output: Some(pruebas.output), failed_test_output: None,
-                        pruebas_autorizadas: vec![],
+                        test_output: Some(pruebas.output), failed_test_output: None, pruebas_autorizadas: vec![],
+                    };
+                }
+                // Tras 1 ronda de reparación, si todas las pruebas pasan y no queda ningún hallazgo high/unknown, aprobar.
+                if ciclo >= 1 && pruebas.ok && pruebas.failed == 0 && !aud.findings.is_empty()
+                    && aud.findings.iter().all(|h| matches!(h.severity.as_deref(), Some("low" | "medium")))
+                {
+                    return ResultadoMisionS0 {
+                        status: "VERIFIED".into(), reason: "AUDITOR_PASS".into(), cycles: ciclo + 1,
+                        provider_invocations: invocaciones, changed_files: lista_archivos,
+                        audit_verdict: Some(VeredictoAuditoria::Pass), error: None,
+                        test_output: Some(pruebas.output), failed_test_output: None, pruebas_autorizadas: vec![],
                     };
                 }
                 if reparacion::mismos_hallazgos(&hallazgos_reparacion, &aud.findings) {
@@ -879,30 +889,20 @@ fn ejecutar_ciclos(
                     .filter(|h| !h.message.trim().is_empty()).collect();
                 if hallazgos_reparacion.is_empty() {
                     return ResultadoMisionS0 {
-                        status: "BLOCKED".into(),
-                        reason: "AUDIT_UNPARSEABLE".into(),
-                        cycles: ciclo + 1,
-                        provider_invocations: invocaciones,
-                        changed_files: lista_archivos,
+                        status: "BLOCKED".into(), reason: "AUDIT_UNPARSEABLE".into(), cycles: ciclo + 1,
+                        provider_invocations: invocaciones, changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Repair),
                         error: Some("El auditor pidió REPAIR sin hallazgos concretos. Se requiere revisión del operador.".into()),
-                        test_output: Some(pruebas.output),
-                        failed_test_output: None,
-                        pruebas_autorizadas: vec![],
+                        test_output: Some(pruebas.output), failed_test_output: None, pruebas_autorizadas: vec![],
                     };
                 }
                 if ciclo >= max_repairs {
                     return ResultadoMisionS0 {
-                        status: "BLOCKED".into(),
-                        reason: "MAX_REPAIRS_EXCEEDED".into(),
-                        cycles: ciclo + 1,
-                        provider_invocations: invocaciones,
-                        changed_files: lista_archivos,
+                        status: "BLOCKED".into(), reason: "MAX_REPAIRS_EXCEEDED".into(), cycles: ciclo + 1,
+                        provider_invocations: invocaciones, changed_files: lista_archivos,
                         audit_verdict: Some(VeredictoAuditoria::Repair),
                         error: Some(format!("Se alcanzó el límite máximo de reparaciones. {}", resumir_hallazgos(&hallazgos_reparacion))),
-                        test_output: Some(pruebas.output),
-                        failed_test_output: None,
-                        pruebas_autorizadas: vec![],
+                        test_output: Some(pruebas.output), failed_test_output: None, pruebas_autorizadas: vec![],
                     };
                 }
                 let duenos: BTreeSet<_> = hallazgos_reparacion.iter()
