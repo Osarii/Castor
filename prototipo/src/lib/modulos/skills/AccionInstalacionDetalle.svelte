@@ -28,7 +28,7 @@
 </script>
 
 {#if esTipoInstalable(detalle.tipo)}
-  <section class="bloque accion-instalacion" aria-label="Instalación por proyecto">
+  <section class="bloque accion-instalacion" aria-label="Instalación">
     {#if elegibilidad.bloqueado}
       <div class="banda" role="status">
         <Icono nombre="candado" />

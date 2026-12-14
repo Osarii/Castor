@@ -230,6 +230,9 @@ pub fn validar_politica_y_seguridad(
     Ok(false)
 }
 
+/// Destino de las skills instaladas para todo Quimera: cada proyecto las recibe además de las suyas.
+pub const PROYECTO_EQUIPO: &str = "equipo";
+
 pub fn validar_proyecto_id(proyecto_id: &str) -> Result<String, String> {
     let limpio = proyecto_id.trim();
     if limpio.is_empty() || limpio.chars().count() > MAX_PROYECTO_ID_CHARS {
