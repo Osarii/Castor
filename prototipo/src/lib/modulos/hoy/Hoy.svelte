@@ -21,7 +21,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import Orbe from '$lib/ui/orbe/Orbe.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { desplazarHacia, scrollSuave, superficieHover } from '$lib/ui/movimiento';
+  import { anilloProgreso, desplazarHacia, scrollSuave, superficieHover } from '$lib/ui/movimiento';
   import { entrarFilas } from '$lib/ui/movimiento/vista.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import type { observarAgentes } from './agentesActivos.svelte';
@@ -33,9 +33,11 @@
   import { estadosDeFases } from './verificacionesHoyModelo';
   import { observarFilasHoy } from './movimientoHoy.svelte';
   import AccionObjetivoHoy from './AccionObjetivoHoy.svelte';
-  import CargadorTetris from '$lib/ui/CargadorTetris.svelte';
   import ProyectosHoy from './ProyectosHoy.svelte';
   import RecursosHoy from './RecursosHoy.svelte';
+
+  const RADIO_PROGRESO = 25;
+  const CIRCUNFERENCIA_PROGRESO = 2 * Math.PI * RADIO_PROGRESO;
 
   let { tareas, necesitan, antiguas, bitacora, agentes, activos, datos, nuevo, importar }: {
     tareas: TareaVisible[]; necesitan: TareaVisible[]; antiguas: TareaVisible[];
@@ -189,10 +191,22 @@
               {@const pctFase = pasoTexto.includes('auditor') || pasoTexto.includes('revis') ? 85 : pasoTexto.includes('prueba') || pasoTexto.includes('captura') ? 70 : pasoTexto.includes('repar') ? 65 : pasoTexto.includes('plan') ? 20 : 45}
               <li class="corrida" data-origen-tarea={tarea.id} data-clave-hoy={claveFilaHoy(fila)}>
                 <div class="corrida-cuerpo">
-                  <div class="tetris-col">
-                    <CargadorTetris columnas={8} filas={14} tamanoCelda={5} espacio={1.5} velocidad={135} progreso={pctFase} etiqueta={`Fase ${indice + 1} en curso (${pctFase} %)`} />
-                    <span class="tetris-pct" aria-label={`Avance estimado ${pctFase} %`}>
-                      <span class="tetris-punto" aria-hidden="true"></span>
+                  <div class="progreso-col">
+                    <div class="progreso-anillo" role="img" aria-label={`Fase ${indice + 1} en curso (${pctFase} %)`}>
+                      <svg viewBox="0 0 58 58" aria-hidden="true">
+                        <circle class="anillo-pista" cx="29" cy="29" r={RADIO_PROGRESO} />
+                        <circle
+                          class="anillo-valor"
+                          cx="29"
+                          cy="29"
+                          r={RADIO_PROGRESO}
+                          use:anilloProgreso={{ porcentaje: pctFase, circunferencia: CIRCUNFERENCIA_PROGRESO }}
+                        />
+                      </svg>
+                      <Orbe estado="pensando" tamano={34} decorativo />
+                    </div>
+                    <span class="progreso-pct" aria-label={`Avance estimado ${pctFase} %`}>
+                      <span class="progreso-punto" aria-hidden="true"></span>
                       <span>{pctFase}<small>%</small></span>
                     </span>
                   </div>
@@ -330,16 +344,22 @@
   .corridas { display:grid; gap:6px; }
   .corrida { display:grid; gap:8px; padding:10px 12px; border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--panel); }
   .corrida-cuerpo { display:flex; align-items:stretch; gap:14px; min-width:0; }
-  .tetris-col { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:6px; flex:none; }
-  .tetris-pct {
+  .progreso-col { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; flex:none; min-width:62px; }
+  .progreso-anillo { display:grid; place-items:center; width:58px; height:58px; }
+  .progreso-anillo svg, .progreso-anillo > :global(.orbe) { grid-area:1/1; }
+  .progreso-anillo svg { width:58px; height:58px; transform:rotate(-90deg); display:block; overflow:visible; }
+  .progreso-anillo circle { fill:none; stroke-width:3.5; stroke-linecap:round; }
+  .anillo-pista { stroke:color-mix(in srgb, var(--ok) 18%, var(--linea)); }
+  .anillo-valor { stroke:var(--ok); }
+  .progreso-pct {
     display:inline-flex; align-items:center; justify-content:center; gap:4px;
     width:100%; padding:3px 6px; border-radius:6px;
     background:rgba(168,182,79,0.14); border:1px solid rgba(168,182,79,0.34);
     font-family:var(--mono); font-size:11px; font-weight:700; letter-spacing:0.02em;
     color:#ffffff; font-variant-numeric:tabular-nums; line-height:1;
   }
-  .tetris-pct small { font-size:9.5px; font-weight:600; color:var(--ok); margin-left:1px; }
-  .tetris-punto { width:5px; height:5px; border-radius:999px; background:var(--ok); box-shadow:0 0 6px rgba(168,182,79,0.75); }
+  .progreso-pct small { font-size:9.5px; font-weight:600; color:var(--ok); margin-left:1px; }
+  .progreso-punto { width:5px; height:5px; border-radius:999px; background:var(--ok); box-shadow:0 0 6px rgba(168,182,79,0.75); }
   .corrida-info { flex:1; min-width:0; display:grid; gap:8px; align-content:center; }
   .corrida strong { font-size:14px; }
   .ultimo { display:grid; gap:2px; font-size:12px; padding-top:6px; border-top:1px solid var(--linea); }

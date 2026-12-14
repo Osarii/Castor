@@ -107,7 +107,7 @@
     lazo = lienzoVisible(raiz, ahora => {
       if (!visible() || !enPrimerPlano()) { ultimoCuadro = undefined; return false; }
       const quieto = !puedeAnimar(raiz);
-      if (!quieto && activa && !reproduciendo && suavizado >= 1 && ahora - ultimoPintado < 15.5) return true;
+      if (!quieto && activa && !reproduciendo && suavizado >= 1 && ahora - ultimoPintado < 80) return true;
       ultimoPintado = ahora;
       dibujar(ahora, quieto);
       return !quieto && (reproduciendo || suavizado < 1 || (activa && origenReloj !== undefined));
@@ -463,8 +463,8 @@
     background:color-mix(in srgb, var(--campo) 88%, var(--panel)); border-bottom:1px solid var(--linea); color:var(--txt3); font-size:11px; font-weight:600; letter-spacing:.02em; }
   .cabecera > span { padding-inline:12px; }
   .cabecera > span:last-child { text-align:right; }
-  .cuerpo { position:relative; padding-block:6px; }
-  .fila { position:relative; height:var(--alto-fila); box-sizing:border-box; cursor:default; }
+  .cuerpo { position:relative; padding-block:6px; contain:layout style; }
+  .fila { position:relative; height:var(--alto-fila); box-sizing:border-box; cursor:default; content-visibility:auto; contain-intrinsic-size:auto 36px; }
   @media (hover: hover) {
     .fila:hover:not([aria-selected='true']) { background:var(--hover); }
   }

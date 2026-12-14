@@ -113,17 +113,24 @@ export function desplazarHacia(elemento: HTMLElement | null | undefined, opcione
   return desplazarA(contenedor, { top: destino, dur: opciones.dur ?? .34, curva: opciones.curva ?? 'power4.out' });
 }
 
-function buscarDesplazableEn(origen: EventTarget | null, limite: HTMLElement): HTMLElement | null {
+function puedeDesplazarEnDireccion(elemento: HTMLElement, deltaY: number) {
+  if (deltaY < 0) return elemento.scrollTop > .5;
+  if (deltaY > 0) return elemento.scrollTop + elemento.clientHeight < elemento.scrollHeight - .5;
+  return false;
+}
+
+function buscarDesplazableEn(origen: EventTarget | null, limite: HTMLElement, deltaY: number): HTMLElement | null {
   let actual = origen instanceof Element ? origen : null;
   while (actual) {
     if (actual instanceof HTMLElement) {
       if (actual.matches('.terminal-panel, .internet .pagina, iframe, [data-scroll-nativo]')) return null;
       if (actual !== limite && actual.hasAttribute('data-scroll-suave')) return null;
       if (typeof getComputedStyle === 'function') {
-        const { overflowY } = getComputedStyle(actual);
+        const { overflowY, overscrollBehaviorY } = getComputedStyle(actual);
         if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay')
           && actual.scrollHeight > actual.clientHeight + 1) {
-          return actual;
+          if (actual === limite || puedeDesplazarEnDireccion(actual, deltaY)) return actual;
+          if (overscrollBehaviorY === 'contain' || overscrollBehaviorY === 'none') return null;
         }
       }
     }
@@ -168,11 +175,12 @@ export function scrollSuave(contenedor: HTMLElement, opciones?: { delegar?: bool
   });
 
   function alGirar(evento: WheelEvent) {
+    if (evento.defaultPrevented) return;
     if (movimientoReducido() || armazonQuieto(contenedor) || !esRuedaDiscreta(evento)) {
       detener();
       return;
     }
-    const destino = delegar ? buscarDesplazableEn(evento.target, contenedor) : contenedor;
+    const destino = delegar ? buscarDesplazableEn(evento.target, contenedor, evento.deltaY) : contenedor;
     if (!destino) return;
     const max = Math.max(0, destino.scrollHeight - destino.clientHeight);
     if (max <= 0) return;

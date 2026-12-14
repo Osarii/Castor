@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import { scrollSuave } from '$lib/ui/movimiento';
   import type { LineaDiff } from '$lib/servicios/vistaCambios';
 
   interface Props {
@@ -153,7 +154,7 @@
   {#if lineas.length === 0}
     <div class="vacio-diff">Sin diferencias para mostrar</div>
   {:else if modo === 'unificado'}
-    <div class="cuerpo mono" role="region" aria-label="Diferencias en modo unificado">
+    <div class="cuerpo mono" role="region" aria-label="Diferencias en modo unificado" use:scrollSuave>
       {#each verTodo ? lineas : lineas.slice(0, LIMITE) as linea, idx (idx)}
         <div class="linea-u tipo-{linea.tipo}">
           <span class="num">{linea.num_antes ?? ''}</span>
@@ -166,7 +167,7 @@
       {/each}
     </div>
   {:else}
-    <div class="cuerpo dividido mono" role="region" aria-label="Diferencias en modo dividido">
+    <div class="cuerpo dividido mono" role="region" aria-label="Diferencias en modo dividido" use:scrollSuave>
       {#each verTodo ? filasDivididas : filasDivididas.slice(0, LIMITE) as fila, idx (idx)}
         <div class="fila-d">
           <div class="celda tipo-{fila.izq?.tipo ?? 'vacia'}">
@@ -287,12 +288,16 @@
     display: grid;
     grid-template-columns: 38px 38px 16px minmax(0, 1fr);
     padding: 1px 10px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 20px;
   }
 
   .fila-d {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     border-bottom: 1px solid color-mix(in srgb, var(--linea) 45%, transparent);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 20px;
   }
 
   .fila-d:last-child {

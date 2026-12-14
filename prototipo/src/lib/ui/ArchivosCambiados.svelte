@@ -216,6 +216,7 @@
     padding: 4px;
     gap: 2px;
     outline: none;
+    contain: layout style;
   }
 
   .lista:focus-visible {
@@ -233,6 +234,8 @@
     padding: 5px 8px;
     border-radius: var(--r-panel);
     text-align: left;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 32px;
   }
 
   .fila:hover {

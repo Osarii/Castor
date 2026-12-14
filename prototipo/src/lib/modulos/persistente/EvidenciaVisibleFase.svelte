@@ -48,7 +48,7 @@
 
 <style>
   .comparacion { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 8px; }
-  .comparacion > section { min-width: 0; overflow: hidden; background: var(--campo); border: 1px solid var(--linea); border-radius: var(--r-sm); padding: 8px; }
+  .comparacion > section { min-width: 0; overflow: hidden; contain: content; background: var(--campo); border: 1px solid var(--linea); border-radius: var(--r-sm); padding: 8px; }
   h4 { margin: 0 0 4px; font-size: .8125rem; }
   p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; }
   summary { cursor: default; font-size: .8125rem; padding: 4px 0; }

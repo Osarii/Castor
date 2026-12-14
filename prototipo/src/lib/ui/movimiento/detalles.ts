@@ -1,4 +1,5 @@
-import { puedeAnimar } from './curvas';
+import { porCuadro } from './cuadro';
+import { funciones, ms, puedeAnimar } from './curvas';
 import { bucleLineal, cancelar, desde, duraciones, fotograma, fotogramas, llevar, type Movimiento } from './motor';
 
 export function progreso(nodo: HTMLElement, avance: { valor: number; id: string; valores: Map<string, number>; entrada?: boolean; duracion?: number }) {
@@ -78,6 +79,69 @@ export function arcoCuota(nodo: HTMLElement, grados: number) {
       llevar(nodo, { transform: giro(valor) }, .16);
     },
     destroy: () => cancelar(nodo),
+  };
+}
+
+/** Anima suavemente el `stroke-dashoffset` de un anillo SVG de progreso con el reloj compartido del motor. */
+export function anilloProgreso(
+  nodo: SVGGeometryElement,
+  opciones: { porcentaje: number; circunferencia: number; duracion?: number },
+) {
+  let circunferencia = opciones.circunferencia;
+  const limitar = (valor: number) => Math.max(0, Math.min(100, valor));
+  let actual = limitar(opciones.porcentaje);
+  let objetivo = actual;
+  let origen = actual;
+  let inicio = 0;
+  let durMs = ms(opciones.duracion ?? .48);
+
+  const aplicar = (valor: number) => {
+    actual = valor;
+    nodo.style.strokeDasharray = String(circunferencia);
+    nodo.style.strokeDashoffset = String(circunferencia * (1 - valor / 100));
+  };
+
+  const cuadro = porCuadro(ahora => {
+    if (!nodo.isConnected || nodo.ownerDocument.hidden || !puedeAnimar(nodo)) {
+      aplicar(objetivo);
+      return;
+    }
+    inicio ||= ahora;
+    const fraccion = durMs > 0 ? Math.min(1, (ahora - inicio) / durMs) : 1;
+    aplicar(origen + (objetivo - origen) * funciones['power4.out'](fraccion));
+    if (fraccion < 1) cuadro.pedir();
+  });
+
+  if (puedeAnimar(nodo) && actual > 0) {
+    origen = 0;
+    aplicar(0);
+    cuadro.pedir();
+  } else {
+    aplicar(actual);
+  }
+
+  return {
+    update(siguiente: { porcentaje: number; circunferencia: number; duracion?: number }) {
+      const nuevo = limitar(siguiente.porcentaje);
+      circunferencia = siguiente.circunferencia;
+      durMs = ms(siguiente.duracion ?? .48);
+      if (Math.abs(nuevo - objetivo) < 0.01) {
+        aplicar(actual);
+        return;
+      }
+      cuadro.cancelar();
+      objetivo = nuevo;
+      if (!puedeAnimar(nodo)) {
+        aplicar(objetivo);
+        return;
+      }
+      origen = actual;
+      inicio = 0;
+      cuadro.pedir();
+    },
+    destroy() {
+      cuadro.cancelar();
+    },
   };
 }
 

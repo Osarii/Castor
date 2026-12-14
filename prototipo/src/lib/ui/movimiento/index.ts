@@ -4,7 +4,7 @@ export { linea } from './linea';
 export { flip, desdeRectangulo, haciaRectangulo } from './flip';
 export * from './svelte';
 export { segmentado } from './segmentado';
-export { arcoCuota, barridoCarga, fundirSeleccion, progreso, pulsacionPrimaria, rebotarConfirmacion, relleno, superficieHover, superficieTarjeta } from './detalles';
+export { anilloProgreso, arcoCuota, barridoCarga, fundirSeleccion, progreso, pulsacionPrimaria, rebotarConfirmacion, relleno, superficieHover, superficieTarjeta } from './detalles';
 export { entradaLateral, momento, momentoSalida, salirMomento } from './momento';
 export { contar } from './cifra';
 export { bucleLineal, fotogramas, giroContinuo } from './motor';
