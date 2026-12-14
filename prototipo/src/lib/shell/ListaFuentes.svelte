@@ -20,7 +20,7 @@
   import { untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
-  import { cambio } from '$lib/ui/movimiento';
+  import { cambio, scrollSuave, segmentado } from '$lib/ui/movimiento';
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
 
   type Fila = { id: string; nombre: string; icono?: NombreIcono; detalle?: string; subdetalle?: string; urlGithub?: string | null; cantidad?: number; ruta?: string; error?: string; trabajando?: boolean };
@@ -95,7 +95,7 @@
 
 <aside class="fuentes" data-recorrido="riel" aria-label="Lista de fuentes">
   <div class="semaforos" data-tauri-drag-region></div>
-  <nav aria-label="Fuentes" bind:this={lista}>
+  <nav aria-label="Fuentes" bind:this={lista} use:scrollSuave use:segmentado={{ valor: activa, lateral: true, actual: true }}>
     {#each grupos as grupo (grupo.titulo ?? '')}
       {#if grupo.titulo}
         {#if grupo.plegable}
@@ -164,6 +164,8 @@
     button:is(.grupo,.fila):hover:not([aria-current]) { background:var(--hover); }
   }
   :is(.fila,.destino)[aria-current] { background:var(--sel); color:var(--pri-t); }
+  nav:global([data-pastilla]) :is(.fila,.destino)[aria-current] { background:transparent; }
+  nav :global(.pastilla-movimiento) { background:var(--sel) !important; box-shadow:var(--vidrio-pastilla-sombra, none) !important; }
   :global(:root[data-ventana-inactiva]) :is(.fila,.destino)[aria-current] { color:var(--txt2); }
   .fila:active { background:var(--sel); }
   .fila :global(svg) { flex:none; }
