@@ -189,18 +189,14 @@
         if (!cancelado) detectadas = [];
       });
 
-    const cargaInstaladas = proy
-      ? instSrv
-          .listarInstalados(proy, { tipo: 'skills' })
-          .then(res => {
-            if (!cancelado) instaladas = res.elementos;
-          })
-          .catch(() => {
-            if (!cancelado) instaladas = [];
-          })
-      : Promise.resolve().then(() => {
-          if (!cancelado) instaladas = [];
-        });
+    // Las skills globales («equipo») valen también para una app que todavía no existe.
+    const cargaInstaladas = Promise.all(
+      ['equipo', ...(proy ? [proy] : [])].map(id =>
+        instSrv.listarInstalados(id, { tipo: 'skills' }).then(res => res.elementos).catch(() => []),
+      ),
+    ).then(listas => {
+      if (!cancelado) instaladas = listas.flat();
+    });
 
     const terminos = palabras.slice(0, 6);
     const cargaCatalogo = terminos.length
