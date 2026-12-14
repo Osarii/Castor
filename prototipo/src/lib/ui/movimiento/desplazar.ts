@@ -113,11 +113,34 @@ export function desplazarHacia(elemento: HTMLElement | null | undefined, opcione
   return desplazarA(contenedor, { top: destino, dur: opciones.dur ?? .34, curva: opciones.curva ?? 'power4.out' });
 }
 
+function buscarDesplazableEn(origen: EventTarget | null, limite: HTMLElement): HTMLElement | null {
+  let actual = origen instanceof Element ? origen : null;
+  while (actual) {
+    if (actual instanceof HTMLElement) {
+      if (actual.matches('.terminal-panel, .internet .pagina, iframe, [data-scroll-nativo]')) return null;
+      if (actual !== limite && actual.hasAttribute('data-scroll-suave')) return null;
+      if (typeof getComputedStyle === 'function') {
+        const { overflowY } = getComputedStyle(actual);
+        if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay')
+          && actual.scrollHeight > actual.clientHeight + 1) {
+          return actual;
+        }
+      }
+    }
+    if (actual === limite) break;
+    actual = actual.parentElement;
+  }
+  return null;
+}
+
 /**
  * Acción Svelte para suavizar saltos discretos de rueda de ratón en contenedores principales
  * sin interferir con la inercia nativa del trackpad ni con el teclado.
  */
-export function scrollSuave(contenedor: HTMLElement) {
+export function scrollSuave(contenedor: HTMLElement, opciones?: { delegar?: boolean }) {
+  const delegar = opciones?.delegar === true;
+  if (!delegar) contenedor.dataset.scrollSuave = '';
+  let blanco: HTMLElement = contenedor;
   let objetivo = contenedor.scrollTop;
   let activo = false;
   let ultimoMs = 0;
@@ -128,19 +151,19 @@ export function scrollSuave(contenedor: HTMLElement) {
   };
 
   const cuadro = porCuadro(ahora => {
-    if (!activo || !contenedor.isConnected || contenedor.ownerDocument.hidden) { detener(); return; }
+    if (!activo || !blanco.isConnected || blanco.ownerDocument.hidden) { detener(); return; }
     const dt = ultimoMs ? Math.min(48, Math.max(4, ahora - ultimoMs)) : 16.67;
     ultimoMs = ahora;
-    const actual = contenedor.scrollTop;
+    const actual = blanco.scrollTop;
     const diferencia = objetivo - actual;
-    if (Math.abs(diferencia) < .6) {
-      contenedor.scrollTop = objetivo;
+    if (Math.abs(diferencia) < .5) {
+      blanco.scrollTop = objetivo;
       detener();
       return;
     }
     // Amortiguamiento exponencial independiente de la tasa de refresco (60/120 Hz).
-    const factor = 1 - Math.exp(-0.015 * dt);
-    contenedor.scrollTop = actual + diferencia * factor;
+    const factor = 1 - Math.exp(-0.0115 * dt);
+    blanco.scrollTop = actual + diferencia * factor;
     cuadro.pedir();
   });
 
@@ -149,14 +172,20 @@ export function scrollSuave(contenedor: HTMLElement) {
       detener();
       return;
     }
-    const max = Math.max(0, contenedor.scrollHeight - contenedor.clientHeight);
+    const destino = delegar ? buscarDesplazableEn(evento.target, contenedor) : contenedor;
+    if (!destino) return;
+    const max = Math.max(0, destino.scrollHeight - destino.clientHeight);
     if (max <= 0) return;
-    const paso = evento.deltaMode === 1 ? evento.deltaY * 32 : evento.deltaMode === 2 ? evento.deltaY * contenedor.clientHeight * .85 : evento.deltaY;
-    const base = activo ? objetivo : contenedor.scrollTop;
+    const paso = evento.deltaMode === 1 ? evento.deltaY * 32 : evento.deltaMode === 2 ? evento.deltaY * destino.clientHeight * .85 : evento.deltaY;
+    if (destino !== blanco) {
+      detener();
+      blanco = destino;
+    }
+    const base = activo ? objetivo : blanco.scrollTop;
     const siguiente = Math.max(0, Math.min(max, base + paso));
     if (Math.abs(siguiente - base) < .5) return;
     evento.preventDefault();
-    cancelarDesplazamiento(contenedor);
+    cancelarDesplazamiento(blanco);
     objetivo = siguiente;
     if (!activo) {
       activo = true;
@@ -171,7 +200,8 @@ export function scrollSuave(contenedor: HTMLElement) {
   return {
     destroy() {
       detener();
-      cancelarDesplazamiento(contenedor);
+      cancelarDesplazamiento(blanco);
+      if (!delegar) delete contenedor.dataset.scrollSuave;
       contenedor.removeEventListener('wheel', alGirar);
       contenedor.removeEventListener('pointerdown', detener);
       contenedor.removeEventListener('touchstart', detener);
