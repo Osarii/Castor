@@ -185,9 +185,14 @@
               {@const viva = actividadHoy(mision ? agentes.corridas.get(mision) : undefined, inicio ?? hito?.inicio, ahora)}
               {@const agente = activos?.values().next().value}
               {@const modelo = modeloDeFase(fase, agente)}
+              {@const pasoTexto = (ultimo?.titulo ?? hito?.ultimo ?? viva.etapa ?? '').toLowerCase()}
+              {@const pctFase = pasoTexto.includes('auditor') || pasoTexto.includes('revis') ? 85 : pasoTexto.includes('prueba') || pasoTexto.includes('captura') ? 70 : pasoTexto.includes('repar') ? 65 : pasoTexto.includes('plan') ? 20 : 45}
               <li class="corrida" data-origen-tarea={tarea.id} data-clave-hoy={claveFilaHoy(fila)}>
                 <div class="corrida-cuerpo">
-                  <CargadorTetris columnas={8} filas={14} tamanoCelda={4} espacio={1.5} velocidad={55} etiqueta={`Fase ${indice + 1} en curso`} />
+                  <div class="tetris-col">
+                    <CargadorTetris columnas={8} filas={14} tamanoCelda={5} espacio={1.5} velocidad={55} etiqueta={`Fase ${indice + 1} en curso (${pctFase} %)`} />
+                    <span class="tetris-pct">{pctFase} %</span>
+                  </div>
                   <div class="corrida-info">
                     <div class="fila">
                       <span><small>{tarea.proyecto.nombre}</small>
@@ -320,9 +325,11 @@
   .destello { position:absolute; inset:0; z-index:-1; opacity:0; background:var(--atnf); pointer-events:none; }
   .verificada .destello { background:color-mix(in srgb,var(--ok) 18%,var(--panel)); }
   .corridas { display:grid; gap:6px; }
-  .corrida { display:grid; gap:8px; padding:11px 13px; border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--panel); }
-  .corrida-cuerpo { display:flex; align-items:center; gap:14px; min-width:0; }
-  .corrida-info { flex:1; min-width:0; display:grid; gap:8px; }
+  .corrida { display:grid; gap:8px; padding:10px 12px; border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--panel); }
+  .corrida-cuerpo { display:flex; align-items:stretch; gap:14px; min-width:0; }
+  .tetris-col { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:5px; flex:none; }
+  .tetris-pct { font-size:11px; font-weight:600; color:var(--ok); font-variant-numeric:tabular-nums; line-height:1; }
+  .corrida-info { flex:1; min-width:0; display:grid; gap:8px; align-content:center; }
   .corrida strong { font-size:14px; }
   .ultimo { display:grid; gap:2px; font-size:12px; padding-top:6px; border-top:1px solid var(--linea); }
   .linea time { min-width:40px; align-self:start; margin-top:2px; font-size:11px; color:var(--txt3); }
