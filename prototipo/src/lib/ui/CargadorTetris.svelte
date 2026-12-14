@@ -75,7 +75,7 @@
           acumulado -= vel;
           indice++;
           if (indice >= cuadros.length) {
-            cuadros = crear();
+            if (pct === undefined) cuadros = crear();
             indice = 0;
           }
         }
