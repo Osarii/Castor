@@ -165,3 +165,72 @@ export function generarCuadrosTetris(ancho = 8, alto = 16): CuadrosTetris {
   cuadros.push([...lleno], vacio, [...lleno], vacio, vacio);
   return cuadros;
 }
+
+/**
+ * Genera cuadros de Tetris cuya altura llena coincide con `porcentaje` (0..100).
+ * La base refleja el avance real y las piezas nuevas caen suavemente en el borde superior.
+ */
+export function generarCuadrosTetrisProgreso(ancho = 8, alto = 14, porcentaje = 50): CuadrosTetris {
+  const w = Math.max(4, Math.round(ancho));
+  const h = Math.max(6, Math.round(alto));
+  const pct = Math.max(0, Math.min(100, porcentaje));
+  const filasObjetivo = Math.round((pct / 100) * h);
+  const filasBase = Math.max(0, filasObjetivo - 2);
+
+  // Construye una base orgánica determinista con los 7 tonos de la paleta hasta filasBase.
+  const base = new Array<number>(w * h).fill(0);
+  for (let r = h - filasBase; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      // Pequeños bloques agrupados de 2 celdas para aspecto de tetrominós reales.
+      const semilla = ((r * 7 + Math.floor(c / 2) * 3 + (r % 2) * 2) % 7) + 1;
+      base[r * w + c] = semilla;
+    }
+  }
+
+  const cuadros: CuadrosTetris = [];
+  if (filasObjetivo >= h) {
+    // 100%: tablero completo con un destello sutil en la fila superior.
+    const tope = [...base];
+    for (let r = 0; r < h - filasBase; r++) {
+      for (let c = 0; c < w; c++) tope[r * w + c] = ((r * 5 + c) % 7) + 1;
+    }
+    cuadros.push(tope);
+    return cuadros;
+  }
+
+  let tablero = [...base];
+  let cola: number[] = [];
+  const topePermitido = Math.max(0, h - filasObjetivo);
+
+  for (let paso = 0; paso < 10 && cuadros.length < 240; paso++) {
+    if (!cola.length) cola = bolsa();
+    const pieza = PIEZAS[cola.shift()!];
+    const opciones = jugadas(tablero, pieza, w, h);
+    if (!opciones.length) break;
+
+    const elegida = opciones[0];
+    const forma = pieza.rot[elegida.rot];
+    const alturaPieza = Math.max(...forma.map(c => c[1])) + 1;
+
+    // Si superó la línea de porcentaje, reinicia la zona activa manteniendo la base del %.
+    if (elegida.y < topePermitido) {
+      const filaBorrar = Math.min(h - 1, Math.max(0, h - filasObjetivo));
+      const destello = [...tablero];
+      for (let c = 0; c < w; c++) destello[filaBorrar * w + c] = 8;
+      cuadros.push(destello, [...tablero], destello);
+      tablero = [...base];
+      cuadros.push([...tablero]);
+      continue;
+    }
+
+    const inicioY = Math.max(-alturaPieza, topePermitido - 4);
+    for (let y = inicioY; y <= elegida.y; y++) {
+      if (y + alturaPieza <= 0) continue;
+      cuadros.push(estampar(tablero, forma, elegida.x, y, pieza.id, w));
+    }
+    tablero = estampar(tablero, forma, elegida.x, elegida.y, pieza.id, w);
+    cuadros.push([...tablero]);
+  }
+
+  return cuadros.length ? cuadros : [base];
+}
