@@ -399,12 +399,22 @@ fn rama_y_head(repo: &Path, importado: &Importado) -> Result<String, String> {
             "--untracked-files=normal",
         ],
     )?;
-    if !estado.is_empty() {
-        return Err(
-            "Guarda los cambios del repositorio antes de continuar con el análisis.".into(),
-        );
+    if !estado.is_empty() && !solo_pagina_inicial(repo, &estado) {
+        let archivos: Vec<_> = estado.lines().take(3)
+            .map(|linea| linea.split_whitespace().last().unwrap_or(linea)).collect();
+        return Err(format!(
+            "Guarda los cambios del repositorio antes de continuar con el análisis: {}.",
+            archivos.join(", ")
+        ));
     }
     head_sha(repo)
+}
+
+/// La página que Diseño crea sola no es trabajo del usuario y no debe bloquear el análisis.
+fn solo_pagina_inicial(repo: &Path, estado: &str) -> bool {
+    estado == "?? index.html"
+        && fs::read_to_string(repo.join("index.html"))
+            .is_ok_and(|texto| texto == quimera_design_mode::source::PAGINA_INICIAL)
 }
 
 fn leer_analisis(repo: &Path) -> Result<Option<Analisis>, String> {
