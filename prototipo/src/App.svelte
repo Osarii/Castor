@@ -2,8 +2,12 @@
   import { iniciarAccesibilidad } from '$lib/estado/accesibilidad.svelte';
   iniciarAccesibilidad();
   import { onMount, untrack } from 'svelte';
-  import { pulsacionPrimaria } from '$lib/ui/movimiento';
-  onMount(() => pulsacionPrimaria(document));
+  import { activarBrilloBotonesPrimarios, pulsacionPrimaria } from '$lib/ui/movimiento';
+  onMount(() => {
+    const detenerPulso = pulsacionPrimaria(document);
+    const detenerBrillo = activarBrilloBotonesPrimarios(document);
+    return () => { detenerPulso(); detenerBrillo(); };
+  });
   import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, retroceder, irSeccion } from '$lib/estado';
   import { supabase } from '$lib/supabase';
   import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio, invalidarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
