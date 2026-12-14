@@ -57,6 +57,7 @@
   let errores = $state<Record<string, string>>({});
   let seleccion = $state<Record<string, string>>({});
   const paneles = ['Actividad', 'Cambios', 'Consigna', 'Uso', 'Evidencia'] as const;
+  const iconosPanel = { Actividad: 'onda', Cambios: 'codigo', Consigna: 'notas', Uso: 'reloj', Evidencia: 'ojo' } as const;
   const invocacionesProyecto = $derived(objetivo.tareas.flatMap(t => t.uso_intentos ?? [])
     .reduce((total, uso) => total + invocacionesObservadas(uso), 0));
   function invocacionesObservadas(uso: NonNullable<ObjetivoPersistente['tareas'][number]['uso_intentos']>[number]) {
@@ -346,13 +347,13 @@
               alErrorAuditoria={(error) => errorAuditoria[tarea.id] = error}
               alRevisarIntegracion={revisarIntegracion} />
             <div class="barra-panel">
-              <div class="segmentado-vista paneles" use:segmentado={{ valor: panel, rapido: true }} use:navegarPestanas
+              <div class="paneles" use:segmentado={{ valor: panel, rapido: true, subrayado: true }} use:navegarPestanas
                 role="tablist" aria-label={`Contenido de la fase ${i + 1}`}
                 onfocusout={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) pestanaEnfocada = undefined; }}>
                 {#each paneles as nombre (nombre)}
                   <button type="button" role="tab" data-fila id={`${panelId}-${nombre}`} aria-controls={panelId}
                     aria-selected={panel === nombre} tabindex={(pestanaEnfocada ?? panel) === nombre ? 0 : -1}
-                    onfocus={() => pestanaEnfocada = nombre} onclick={() => { panel = nombre; }}>{nombre}</button>
+                    onfocus={() => pestanaEnfocada = nombre} onclick={() => { panel = nombre; }}><Icono nombre={iconosPanel[nombre]} tamano={14} />{nombre}</button>
                 {/each}
               </div>
               {#if ids.length > 1 && panel !== 'Consigna' && panel !== 'Uso'}
@@ -489,9 +490,12 @@
   .silencio-vivo { margin:0; color:var(--atn); font-size:var(--f-sec); }
   .cifra-viva { font-variant-numeric:tabular-nums; }
   .detalle { display:grid; gap:12px; min-width:0; padding:0 14px 14px; font-size:var(--f-sec); user-select:text; }
-  .barra-panel { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; padding-top:10px; border-top:1px solid var(--borde-vista); }
-  .paneles { width:max-content; max-width:100%; flex-wrap:wrap; border-radius:var(--r-md); }
-  .paneles button { border-radius:var(--r-sm); }
+  .barra-panel { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; border-bottom:1px solid var(--borde-vista); }
+  .paneles { position:relative; display:flex; flex-wrap:wrap; gap:4px; max-width:100%; }
+  .paneles button { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border:0; background:none; color:var(--txt2); font:inherit; font-size:var(--f-sec); font-weight:550; white-space:nowrap; cursor:default; }
+  .paneles button:hover { color:var(--txt); }
+  .paneles button[aria-selected='true'] { color:var(--txt); }
+  .paneles button:focus-visible { outline:2px solid var(--focus-line); outline-offset:-2px; border-radius:var(--r-sm); }
   .panel-fase { min-width:0; contain:layout style; }
   .panel-fase h4:not(:first-child) { margin:14px 0 8px; }
   .intento, .archivo { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; min-width:0; color:var(--txt2); }
