@@ -281,3 +281,25 @@ fn detecta_arranque_ts_en_raiz_cuando_falta_quimera_dev() {
         Some("bun --bun run quimera:dev")
     );
 }
+
+#[test]
+fn ignora_quimera_dev_por_defecto_si_aun_no_existe_arranque_ts() {
+    let repo = Temporal::crear();
+    fs::write(
+        repo.0.join("package.json"),
+        r#"{"scripts":{"quimera:dev":"bun --bun arranque.ts","dev":"bun --bun ./node_modules/.bin/vite --host 127.0.0.1 --port ${PORT:-5173}"},"devDependencies":{"vite":"7.1.4"}}"#,
+    )
+    .unwrap();
+    // Sin arranque.ts, cae a dev (Vite) en lugar de fallar con archivo inexistente.
+    let sin_archivo = Arranque::detectar(&repo.0);
+    assert!(!sin_archivo.completo);
+    assert_eq!(comandos_diseno(&repo.0).0.as_deref(), Some("bun --bun run dev"));
+    // En cuanto el agente crea arranque.ts, usa bun --bun run quimera:dev.
+    fs::write(repo.0.join("arranque.ts"), "console.log('ok')").unwrap();
+    let con_archivo = Arranque::detectar(&repo.0);
+    assert!(con_archivo.completo);
+    assert_eq!(
+        comandos_diseno(&repo.0).0.as_deref(),
+        Some("bun --bun run quimera:dev")
+    );
+}
