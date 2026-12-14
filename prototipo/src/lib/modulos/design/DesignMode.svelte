@@ -577,6 +577,21 @@
         })
         .catch((e) => (error = String(e)));
   }, 1500, () => ready && (completionPending || agent.status === "running"), false);
+  async function abrirEnNavegadorExterno() {
+    if (!staticProject && devCommand && !serverStarted) {
+      await iniciarServidor();
+    }
+    const destino = (serverUrl || url || "").trim();
+    if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(destino)) {
+      error = "No hay una dirección local disponible todavía. Inicia la vista previa primero.";
+      return;
+    }
+    try {
+      await (await import("@tauri-apps/plugin-opener")).openUrl(destino);
+    } catch {
+      window.open(destino, "_blank", "noopener,noreferrer");
+    }
+  }
 </script>
 <svelte:window
   onkeydowncapture={(e) => {
@@ -644,6 +659,7 @@
       {:else if !serverStarted && !page && devCommand}<small>Inicia la vista previa del proyecto con <code>{devCommand}</code>.</small>
       {:else if !serverStarted && !page && !landingPath}<small>El repositorio todavía no tiene una página de inicio. Crea una página inicial para usar la vista previa.</small>{/if}
       {#if !staticProject && devCommand && !serverStarted}<button use:relleno class="control-vista primaria-vista" disabled={blocked} onclick={() => run(iniciarServidor)}>Iniciar vista previa</button>{/if}
+      {#if serverStarted || staticProject || devCommand}<button class="control-vista" disabled={blocked} onclick={() => run(abrirEnNavegadorExterno)}>Abrir en navegador</button>{/if}
       {#if !staticProject && !devCommand && !landingPath}<button class="control-vista" disabled={blocked} onclick={() => run(crearPaginaInicial)}>Crear página inicial</button>{/if}
       {#if serverStarted}<button
         class="control-vista"
