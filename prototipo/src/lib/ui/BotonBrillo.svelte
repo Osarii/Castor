@@ -69,9 +69,9 @@
     gap: 0.5em;
     padding: 0.72em 1.55em;
     border: 0;
-    border-radius: 9999px;
-    background: #000000;
-    color: #ffffff;
+    border-radius: 10px;
+    background: rgba(153, 47, 61, 0.2);
+    color: #e6828e;
     font: inherit;
     font-weight: 500;
     line-height: 1;
@@ -79,19 +79,28 @@
     white-space: nowrap;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    box-shadow:
-      inset 0 0 0 1px rgb(229 225 230 / 0.1),
-      0 2px 10px rgb(0 0 0 / 0.45);
-    --glow-ring: max(1px, 0.085em);
-    --glow-blur: 0.072em;
-    --glow-haze: 0.145em;
+    box-shadow: inset 0 0 0 1px rgba(153, 47, 61, 0.36);
+    --glow-ring: max(1.2px, 0.08em);
+    --glow-blur: 0.06em;
+    --glow-haze: 0.12em;
   }
 
-  .boton-brillo[data-variante='marca'],
-  .boton-brillo[data-variante='estado'],
+  .boton-brillo[data-variante='marca'] {
+    background: rgba(153, 47, 61, 0.2);
+    color: #e6828e;
+    box-shadow: inset 0 0 0 1px rgba(153, 47, 61, 0.36);
+  }
+
+  .boton-brillo[data-variante='estado'] {
+    background: rgba(168, 182, 79, 0.16);
+    color: #a8b64f;
+    box-shadow: inset 0 0 0 1px rgba(168, 182, 79, 0.34);
+  }
+
   .boton-brillo[data-variante='neutro'] {
-    background: #000000;
-    color: #ffffff;
+    background: rgba(42, 51, 72, 0.9);
+    color: #e5e1e6;
+    box-shadow: inset 0 0 0 1px rgba(229, 225, 230, 0.14);
   }
 
   .boton-brillo:focus-visible {
