@@ -210,8 +210,11 @@ pub fn validar_detalle(fases: &[FasePrevista]) -> Result<(), String> {
     }
     let frontend: Vec<_> = fases.iter().filter(|f| f.area == "frontend").collect();
     let backend: Vec<_> = fases.iter().filter(|f| f.area == "backend").collect();
-    if frontend.iter().any(|f| backend.iter().any(|b| f.archivos.iter().any(|a| b.archivos.iter().any(|p| solapan(a, p))))) {
-        return Err("Frontend y backend deben tener alcances de escritura separados.".into());
+    let compartido = frontend.iter().flat_map(|f| &f.archivos)
+        .find(|a| backend.iter().any(|b| b.archivos.iter().any(|p| solapan(a, p))));
+    if let Some(archivo) = compartido {
+        // El nombre permite que el reintento del planificador sepa qué mover.
+        return Err(format!("Frontend y backend deben tener alcances de escritura separados. Ambos incluyen «{archivo}»: déjalo solo en una fase inicial de area otro o en la de integracion."));
     }
     if !frontend.is_empty() && !backend.is_empty() && !fases.iter().any(|f| f.area == "integracion") {
         return Err("Agrega una fase de integración posterior al frontend y al backend.".into());
