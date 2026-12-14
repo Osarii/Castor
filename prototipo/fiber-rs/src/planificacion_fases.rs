@@ -171,6 +171,11 @@ pub fn validar_plan_nuevo(fases: &[FasePrevista]) -> Result<(), String> {
     Ok(())
 }
 
+/// El manifiesto y sus acompañantes son de todo el proyecto: ambas áreas pueden tocarlos.
+fn es_configuracion_compartida(ruta: &str) -> bool {
+    matches!(ruta.rsplit('/').next(), Some("package.json" | "bun.lock" | "tsconfig.json" | ".gitignore" | "README.md"))
+}
+
 pub fn validar_detalle(fases: &[FasePrevista]) -> Result<(), String> {
     validar_plan_nuevo(fases)?;
     for fase in fases {
@@ -211,7 +216,7 @@ pub fn validar_detalle(fases: &[FasePrevista]) -> Result<(), String> {
     let frontend: Vec<_> = fases.iter().filter(|f| f.area == "frontend").collect();
     let backend: Vec<_> = fases.iter().filter(|f| f.area == "backend").collect();
     let compartido = frontend.iter().flat_map(|f| &f.archivos)
-        .find(|a| backend.iter().any(|b| b.archivos.iter().any(|p| solapan(a, p))));
+        .find(|a| !es_configuracion_compartida(a) && backend.iter().any(|b| b.archivos.iter().any(|p| solapan(a, p))));
     if let Some(archivo) = compartido {
         // El nombre permite que el reintento del planificador sepa qué mover.
         return Err(format!("Frontend y backend deben tener alcances de escritura separados. Ambos incluyen «{archivo}»: déjalo solo en una fase inicial de area otro o en la de integracion."));
@@ -549,7 +554,7 @@ pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
             let compartidos: Vec<_> = fases[i]
                 .archivos
                 .iter()
-                .filter(|a| fases[j].archivos.iter().any(|b| solapan(a, b)))
+                .filter(|a| !es_configuracion_compartida(a) && fases[j].archivos.iter().any(|b| solapan(a, b)))
                 .collect();
             if !compartidos.is_empty() {
                 return Err(format!(
@@ -678,6 +683,9 @@ mod tests {
         assert!(validar_detalle(&validar_fases(&mezclado).unwrap()).is_err());
         let mezclado = entrada.replace("\"frontend/index.html\"", "\"frontend/index.html\",\"server.ts\"");
         assert!(validar_detalle(&validar_fases(&mezclado).unwrap()).is_err());
+        let compartido = entrada.replace("\"backend/server.ts\"", "\"backend/server.ts\",\"package.json\"")
+            .replace("\"frontend/index.html\"", "\"frontend/index.html\",\"package.json\"");
+        assert!(validar_detalle(&validar_fases(&compartido).unwrap()).is_ok());
     }
     #[test]
     fn valida_estructura_y_rechaza_array_vacio() {
