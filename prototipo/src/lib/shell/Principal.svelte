@@ -131,7 +131,7 @@
       { id: 'coordinar', nombre: 'Coordinar', icono: 'nodo' as const },
     ] },
     { titulo: 'Proyectos', filas: [
-      { id: 'lista-proyectos', nombre: 'Todos los proyectos', icono: 'maletin' as const },
+      { id: 'fases-proyecto', nombre: 'Todos los proyectos', icono: 'maletin' as const },
       { id: 'apps', nombre: 'Apps', icono: 'ventanas' as const },
       ...proyectos.lista.flatMap(p => {
         const trabajo = grupos.get(p.id) ?? [];
@@ -168,7 +168,7 @@
   ]);
   const activa = $derived(nav.proyecto ? `proyecto:${nav.proyecto}` : fuenteAgenteSeleccionada(nav.seccion === 'agentes', interfaz.agente, agentesFuentes) ?? (
     !nav.proyecto && pestanaDeAjustes(nav.seccion) ? 'ajustes' :
-    ['lista-proyectos', 'lienzo', 'fases-proyecto', 'integracion', 'proyectos'].includes(nav.seccion) ? 'lista-proyectos' :
+    ['lista-proyectos', 'lienzo', 'fases-proyecto', 'integracion', 'proyectos'].includes(nav.seccion) ? 'fases-proyecto' :
       seccionDeHoy(nav.seccion) || nav.seccion === 'actividad' ? 'hoy' : nav.seccion));
 
   let creando = $state(false), creandoApp = $state(false);
@@ -501,13 +501,7 @@
           </select>
         {/if}
         {#if verProyectos}
-          <select aria-label="Vista de Proyectos" class="control-vista" value={nav.seccion} onchange={e => irSeccion(e.currentTarget.value as VistaNavegacion)}>
-            <option value="lista-proyectos">Lista</option><option value="lienzo">Lienzo</option>
-            <option value="fases-proyecto">Fases</option><option value="integracion">Integración de fases</option>
-          </select>
-          {#if nav.seccion !== 'lista-proyectos' && nav.seccion !== 'lienzo'}
-            <button class="control-vista primaria-vista" use:relleno onclick={crearProyecto}>Crear proyecto</button>
-          {/if}
+          <button class="control-vista primaria-vista" use:relleno onclick={crearProyecto}>Crear proyecto</button>
         {:else if mostrarHoy && siguiente}
           <button class="control-vista primaria-vista" use:relleno onclick={() => ejecutar('siguiente')}>Revisar siguiente</button>
         {/if}
@@ -555,7 +549,7 @@
           {:else if nav.seccion === 'terminal' && !terminalesUI.activa}
             <p class="estado-escritorio">No hay terminales abiertas. <button class="control-vista" onclick={() => abrirTerminal()}>Abrir terminal</button></p>
           {:else if nav.seccion === 'lista-proyectos' || nav.seccion === 'proyectos'}
-            {@render seccion('lista-proyectos', true)}
+            {@render seccion('fases-proyecto', true)}
           {:else if !enAsistente && nav.seccion !== 'navegador' && !(nav.seccion === 'terminal' && terminalesUI.activa)}
             {#key nav.seccion}{@render seccion(nav.seccion, true)}{/key}
           {/if}
