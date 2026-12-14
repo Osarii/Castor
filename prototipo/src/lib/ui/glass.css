@@ -109,6 +109,14 @@
   backdrop-filter: var(--blur-control);
 }
 
+/* Dentro de Fases (Actividad, Cambios, Consigna, Uso, Evidencia) los paneles son opacos:
+   omitir backdrop-filter evita recomposiciones costosas por cuadro al hacer scroll en WebKit/macOS. */
+:root:not([data-solido], [data-solido-sistema]) :is(.traza, .diff-prompt, .archivos-cambiados),
+:root:not([data-solido], [data-solido-sistema]) .fases :is(.tarjeta, .traza, .panel-vidrio, .control-vista, .b) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 :root:not([data-solido], [data-solido-sistema]) :is(.vista-escritorio .control-vista:not(.primaria-vista, .fantasma, .icono-vista), .b:not(.primario, .fantasma, .peligro)):hover:not(:disabled) {
   background: var(--secundario-hover);
   border-color: var(--linea2);

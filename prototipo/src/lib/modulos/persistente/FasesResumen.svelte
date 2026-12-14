@@ -492,7 +492,7 @@
   .barra-panel { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; padding-top:10px; border-top:1px solid var(--borde-vista); }
   .paneles { width:max-content; max-width:100%; flex-wrap:wrap; border-radius:var(--r-md); }
   .paneles button { border-radius:var(--r-sm); }
-  .panel-fase { min-width:0; }
+  .panel-fase { min-width:0; contain:layout style; }
   .panel-fase h4:not(:first-child) { margin:14px 0 8px; }
   .intento, .archivo { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; min-width:0; color:var(--txt2); }
   .archivo { margin:10px 0; }
@@ -501,7 +501,7 @@
   .capturar { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:12px 0; }
   .capturar label { display:grid; gap:4px; min-width:0; max-width:100%; }
   .sumas { color:var(--txt2); font-variant-numeric:tabular-nums; }
-  pre { overflow:auto; max-height:28rem; margin:6px 0; padding:10px; border-radius:var(--r-control); background:var(--campo); font-size:var(--f-etiqueta); line-height:1.5; }
+  pre { overflow:auto; overscroll-behavior:contain; contain:content; max-height:28rem; margin:6px 0; padding:10px; border-radius:var(--r-control); background:var(--campo); font-size:var(--f-etiqueta); line-height:1.5; }
   .fase:focus-visible, select:focus-visible, pre:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   @media (any-pointer:coarse) { .paneles button, button.fase { min-height:44px; } }
   @container ventana (max-width:520px) {
