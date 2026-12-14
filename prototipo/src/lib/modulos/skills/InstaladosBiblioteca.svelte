@@ -118,7 +118,7 @@
       if (seleccionId === id) cerrarDetalle();
       confirmarQuitarId = null;
     } catch (e) {
-      errorAccion = limpiarErrorBiblioteca(e, 'No se pudo quitar el elemento del proyecto.');
+      errorAccion = limpiarErrorBiblioteca(e, 'No se pudo quitar el elemento.');
     } finally {
       quitandoId = null;
     }
@@ -170,10 +170,10 @@
       <TarjetaMetrica etiqueta="Tipos instalados" valor={respuesta ? contarValoresDistintos(respuesta.elementos.map(e => e.tipo)) : null} />
       <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? filtrados.length : null} />
     {/snippet}
-<section class="instalados" aria-label="Mis instalados por proyecto">
+<section class="instalados" aria-label="Mis instalados">
   {#if !proyecto}
     <Tarjeta><EstadoVacio icono="maletin" titulo="Selecciona o crea un proyecto"
-      detalle="Las instalaciones se guardan por proyecto.">
+      detalle="Las instalaciones valen para todo Quimera.">
       <button class="control-vista" onclick={alIrACatalogo}>Explorar catálogo</button>
     </EstadoVacio></Tarjeta>
   {:else}

@@ -788,3 +788,14 @@ fn mcp_biblioteca_solo_permite_lectura_y_bloquea_aprobaciones() {
 
     let _ = fs::remove_dir_all(&raiz);
 }
+
+#[test]
+fn lo_instalado_para_el_equipo_llega_a_cualquier_proyecto_sin_duplicarse() {
+    let dir = temporal("equipo");
+    instalar_paquete_prueba(&dir, super::instalacion_tipos::PROYECTO_EQUIPO);
+    let ajeno = preparar_entrega_proyecto(&dir, "proy-nuevo").unwrap();
+    assert_eq!(ajeno.archivos.len(), 4);
+    assert!(ajeno.problemas_integridad.is_empty());
+    instalar_paquete_prueba(&dir, "proy-nuevo");
+    assert_eq!(preparar_entrega_proyecto(&dir, "proy-nuevo").unwrap().archivos.len(), 4);
+}

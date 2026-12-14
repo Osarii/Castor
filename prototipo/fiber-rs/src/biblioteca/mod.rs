@@ -70,6 +70,7 @@ pub(crate) fn comprobaciones_activas() -> bool {
     let Ok(proyecto) = instalacion_tipos::validar_proyecto_id(&proyecto) else { return true };
     // Un proyecto sin instalados no necesita otra copia aunque otros proyectos sí los usen.
     [instalacion_disco::ruta_manifiesto_proyecto(&carpeta, &proyecto),
+        instalacion_disco::ruta_manifiesto_proyecto(&carpeta, instalacion_tipos::PROYECTO_EQUIPO),
         reforzado::ruta_manifiesto_reforzados(&carpeta, &proyecto),
         skills_locales_disco::ruta_seleccion(&carpeta, &proyecto)].iter()
         .any(|p| !std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))

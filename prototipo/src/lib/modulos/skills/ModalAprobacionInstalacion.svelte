@@ -140,7 +140,7 @@
         {propuesta.esActualizacion ? 'Revisar actualización' : 'Revisar antes de instalar'}: {propuesta.name}
       </h3>
       <p class="nota">
-        Proyecto destino: <strong>{propuesta.proyectoNombre ?? propuesta.proyectoId}</strong>.
+        Destino: <strong>{propuesta.proyectoNombre ?? propuesta.proyectoId}</strong>.
         {NOTA_ALMACENAMIENTO_QUIMERA}
       </p>
     </div>
@@ -309,7 +309,7 @@
       {#if !estadoAprobacion.ok}
         {estadoAprobacion.motivo}
       {:else}
-        Todos los archivos revisados. Al aprobar se copiarán solo estos archivos de texto al proyecto.
+        Todos los archivos revisados. Al aprobar se copiarán solo estos archivos de texto a Quimera.
       {/if}
     </p>
     <div class="acciones-pie">

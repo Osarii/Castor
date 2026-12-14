@@ -68,8 +68,10 @@
   const proyectoActivo = $derived(
     resolverProyectoDestino(listaProyectos, nav.proyecto, seleccionManualId),
   );
+  /** Las skills se instalan una vez para todo Quimera; los MCPs y plugins siguen por proyecto. */
+  const destinoSkills: ProyectoDestino = { id: 'equipo', nombre: 'todo Quimera' };
   const repoActivo = $derived(proyectos.lista.find(p => p.id === proyectoActivo?.id)?.repo ?? null);
-  const instaladosActuales = $derived(respuestaDelProyecto(respuestaInstalados, proyectoActivo));
+  const instaladosActuales = $derived(respuestaDelProyecto(respuestaInstalados, destinoSkills));
   const bloqueadas = $derived([
     ...(instaladosActuales?.revisiones ?? []).filter(copia => copia.bloqueada).map(copia => ({ copia, origen: 'instalada' as const })),
     ...papelera.revisionesLocales.filter(copia => copia.bloqueada).map(copia => ({ copia, origen: 'local' as const })),
@@ -86,16 +88,12 @@
     ) as Record<string, ElementoReforzado>,
   );
 
-  async function cargarInstalados(proyectoId: string | null = proyectoActivo?.id ?? null) {
+  async function cargarInstalados(proyectoId: string = destinoSkills.id) {
     const actual = ++turnoInstalados;
-    if (!proyectoId) {
-      respuestaInstalados = null; errorInstalados = ''; cargandoInstalados = false;
-      return;
-    }
     cargandoInstalados = true; errorInstalados = '';
     try {
       const datos = await servicioInstalacion().listarInstalados(proyectoId);
-      if (actual === turnoInstalados && proyectoActivo?.id === proyectoId) respuestaInstalados = datos;
+      if (actual === turnoInstalados) respuestaInstalados = datos;
     } catch (e) {
       if (actual === turnoInstalados) {
         respuestaInstalados = null;
@@ -107,8 +105,9 @@
   }
 
   function desinstalar(origen: OrigenCopia, id: string) {
-    void papelera.desinstalar(origen, id, proyectoActivo?.id ?? null, repoActivo, async proyecto => {
-      if (proyectoActivo?.id === proyecto) await cargarInstalados(proyecto);
+    const destino = origen === 'instalada' ? destinoSkills.id : proyectoActivo?.id ?? null;
+    void papelera.desinstalar(origen, id, destino, repoActivo, async () => {
+      await cargarInstalados();
     });
   }
 
@@ -137,20 +136,19 @@
       errorInstalacion = ''; avisoInstalacion = '';
       activarObjetivo = null;
       if (enTauri) {
-        void cargarInstalados(proyectoId);
+        void cargarInstalados();
         void cargarReforzados(proyectoId);
       }
     });
   });
 
   async function solicitarInstalacion(id: string, esActualizacion: boolean) {
-    if (!proyectoActivo) { errorInstalacion = 'Crea o selecciona un proyecto antes de instalar.'; return; }
     if (esActualizacion && !instaladosPorId[id]) return;
     if (preparandoId || preparandoRefId) return;
     preparandoId = id; errorInstalacion = ''; avisoInstalacion = '';
     try {
-      propuestaActiva = await servicioInstalacion().prepararInstalacion(proyectoActivo.id, id, {
-        proyectoNombre: proyectoActivo.nombre,
+      propuestaActiva = await servicioInstalacion().prepararInstalacion(destinoSkills.id, id, {
+        proyectoNombre: destinoSkills.nombre,
         forzarCatalogo: esActualizacion,
       });
     } catch (e) {
@@ -181,10 +179,10 @@
     const fueAct = propuestaActiva?.esActualizacion === true;
     propuestaActiva = null;
     avisoInstalacion = fueAct
-      ? `Se actualizó «${instalado.name}» en ${proyectoActivo?.nombre ?? 'el proyecto'}.`
-      : `Se instaló «${instalado.name}» en ${proyectoActivo?.nombre ?? 'el proyecto'}.`;
+      ? `Se actualizó «${instalado.name}» en ${destinoSkills.nombre}.`
+      : `Se instaló «${instalado.name}» en ${destinoSkills.nombre}.`;
     if (seccion === 'instalados') focoInstaladoId = instalado.id;
-    if (proyectoActivo) void cargarInstalados(proyectoActivo.id);
+    void cargarInstalados();
   }
 
   function alAprobarReforzado(instalado: ElementoReforzado) {
@@ -216,12 +214,10 @@
   }
 
   async function quitarElemento(id: string) {
-    const proyecto = proyectoActivo;
-    if (!proyecto || !instaladosPorId[id]) return;
-    const quitado = await servicioInstalacion().quitarInstalado(proyecto.id, id);
-    if (proyectoActivo?.id !== proyecto.id) return;
-    if (quitado) avisoInstalacion = `Se quitó el elemento de ${proyecto.nombre}.`;
-    await cargarInstalados(proyecto.id);
+    if (!instaladosPorId[id]) return;
+    const quitado = await servicioInstalacion().quitarInstalado(destinoSkills.id, id);
+    if (quitado) avisoInstalacion = `Se quitó el elemento de ${destinoSkills.nombre}.`;
+    await cargarInstalados();
   }
 
   async function quitarReforzado(id: string) {
@@ -235,7 +231,7 @@
 
   function abrirEnInstalados(id: string) {
     focoInstaladoId = id; seccion = 'instalados';
-    if (proyectoActivo && !respuestaInstalados && !cargandoInstalados) void cargarInstalados(proyectoActivo.id);
+    if (!respuestaInstalados && !cargandoInstalados) void cargarInstalados();
   }
 
   function abrirEnReforzados(id: string) {
@@ -249,7 +245,7 @@
     if (evento.detail) void tick().then(() => {
       if (seccion === nueva && cuerpoBiblioteca?.isConnected) desde(cuerpoBiblioteca, { opacidad: 0 }, { dur: duraciones.control, fundirReducido: true });
     });
-    if (nueva === 'instalados' && proyectoActivo && !respuestaInstalados && !cargandoInstalados) void cargarInstalados(proyectoActivo.id);
+    if (nueva === 'instalados' && !respuestaInstalados && !cargandoInstalados) void cargarInstalados();
     if (nueva === 'reforzados' && proyectoActivo && !respuestaReforzados && !cargandoReforzados) void cargarReforzados(proyectoActivo.id);
   }
 
@@ -268,7 +264,7 @@
   });
 
   const contextoInstalacion = $derived<ContextoInstalacionUi>({
-    proyecto: proyectoActivo,
+    proyecto: destinoSkills,
     instaladosPorId,
     preparandoId,
     alSolicitarInstalacion: (id, esAct) => { void solicitarInstalacion(id, esAct); },
@@ -346,10 +342,10 @@
       {#if seccion === 'instalados' || visitadas.includes('instalados')}
         <div hidden={seccion !== 'instalados'}>
           <InstaladosBiblioteca
-            proyecto={proyectoActivo}
+            proyecto={destinoSkills}
             respuesta={instaladosActuales}
             cargando={cargandoInstalados}
-            error={enTauri ? errorInstalados : 'Abre Quimera de escritorio para leer las instalaciones del proyecto.'}
+            error={enTauri ? errorInstalados : 'Abre Quimera de escritorio para leer las instalaciones.'}
             {preparandoId} focoId={focoInstaladoId}
             alRecargar={() => { void cargarInstalados(); }}
             alSolicitarActualizacion={(id) => { void solicitarInstalacion(id, true); }}

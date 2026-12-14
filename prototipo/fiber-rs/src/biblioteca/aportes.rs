@@ -1,5 +1,6 @@
 //! Entrega segura de elementos instalados a agentes (L4): `.quimera/aportes/biblioteca/`
 //! y contexto solo para el implementador. Nunca altera el auditor ni permisos/modelos.
+use super::instalacion_tipos::PROYECTO_EQUIPO;
 use crate::biblioteca::{
     cache::sha256_hex,
     esquema::TipoElemento,
@@ -378,6 +379,10 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
     let mut elementos_l3 = leer_manifiesto(data, &proyecto_id)?
         .map(|m| m.elementos)
         .unwrap_or_default();
+    let equipo = leer_manifiesto(data, PROYECTO_EQUIPO)?.map(|m| m.elementos).unwrap_or_default();
+    let ids_equipo: BTreeSet<String> = equipo.iter().map(|e| e.id.clone()).collect();
+    elementos_l3.retain(|e| !ids_equipo.contains(&e.id));
+    elementos_l3.extend(equipo);
 
     let mut bytes_declarados = 0usize;
     let mut archivos_declarados = 0usize;
@@ -413,7 +418,8 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
         if !es_tipo_instalable(el.tipo) {
             continue;
         }
-        let detalle = match leer_instalado(data, &proyecto_id, &el.id) {
+        let dueno = if ids_equipo.contains(&el.id) { PROYECTO_EQUIPO } else { proyecto_id.as_str() };
+        let detalle = match leer_instalado(data, dueno, &el.id) {
             Ok(d) => d,
             Err(err) => {
                 problemas_integridad.push(format!("{}: {err}", el.name));
