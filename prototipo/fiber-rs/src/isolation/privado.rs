@@ -84,6 +84,11 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
         for ancestro in &ancestros { reglas.push_str(&format!(" (literal \"{}\")", literal(ancestro))); }
         reglas.push_str(")\n");
     }
+    // Bun 1.4+ ejecuta readdir sobre el directorio padre de node_modules al resolver ESM vía enlaces simbólicos.
+    // Solo se autoriza el literal del directorio (nunca subpath ni archivos dentro).
+    for padre in modulos.iter().filter_map(|p| p.parent()).filter(|p| p.parent().is_some() && !home.starts_with(p)) {
+        reglas.push_str(&format!("(allow file-read-data (literal \"{}\"))\n", literal(padre)));
+    }
     reglas.push_str("(allow file-read-metadata (literal \"/etc\"))\n");
     // Security.framework valida los certificados HTTPS con esta base (solo lectura); sin ella Codex no conecta («error sending request»).
     reglas.push_str("(allow file-read* (subpath \"/private/var/db/mds\"))\n");
@@ -116,6 +121,9 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).unwrap_or_default();
         let excepcion_modulos: String = modulos.iter().filter(|p| p.starts_with(&ruta))
             .map(|p| format!(" (require-not (subpath \"{}\"))", literal(p))).collect();
+        let excepcion_padres_modulos: String = modulos.iter()
+            .filter_map(|p| p.parent().filter(|padre| padre.parent().is_some() && !home.starts_with(padre) && padre.starts_with(&ruta)))
+            .map(|padre| format!(" (require-not (literal \"{}\"))", literal(padre))).collect();
         // Los ancestros privados solo exponen metadatos para realpath/lstat, nunca su contenido.
         let mut ancestros = if recorrido && cwd.starts_with(&ruta) {
             format!(" (require-not (path-ancestors \"{}\"))", literal(&cwd))
@@ -124,7 +132,7 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
             ancestros.push_str(&format!(" (require-not (path-ancestors \"{}\"))", literal(modulo)));
         }
         if recorrido {
-            reglas.push_str(&format!("(deny file-read-data (require-all (subpath \"{}\"){excepciones}{excepcion_git}{excepcion_modulos}))\n(deny file-read-metadata (require-all (subpath \"{}\"){excepciones}{excepcion_git}{excepcion_modulos}{ancestros}))\n", literal(&ruta), literal(&ruta)));
+            reglas.push_str(&format!("(deny file-read-data (require-all (subpath \"{}\"){excepciones}{excepcion_git}{excepcion_modulos}{excepcion_padres_modulos}))\n(deny file-read-metadata (require-all (subpath \"{}\"){excepciones}{excepcion_git}{excepcion_modulos}{ancestros}))\n", literal(&ruta), literal(&ruta)));
         } else {
             reglas.push_str(&format!("(deny file-read* (require-all (subpath \"{}\"){excepciones}{excepcion_git}))\n", literal(&ruta)));
         }
@@ -230,6 +238,26 @@ mod tests {
         assert!(regla.contains(&format!("(require-not (path-ancestors \"{}\"))", literal(&sol.cwd))));
         assert!(regla.contains(&format!("(require-not (subpath \"{}\"))", literal(&raiz))));
         assert!(perfil.contains(&format!("(deny file-read-data (require-all (subpath \"{datos}\")")));
+    }
+
+    #[test]
+    fn recorrido_permite_readdir_del_padre_de_node_modules_sin_exponer_archivos_del_worktree() {
+        let home = std::path::Path::new("/Users/prueba-vite");
+        let worktree = home.join("Library/Application Support/cr.castor.fde/fiber/fases-worktrees/fase");
+        let modulos = worktree.join("node_modules");
+        let copia = std::path::PathBuf::from("/private/tmp/copia-fase");
+        let mut sol = solicitud(home);
+        sol.modo = ModoAislamiento::RecorridoLocal([60846, 0, 0, 0]);
+        sol.cwd = copia.clone();
+        sol.lectura_rx = vec![modulos.clone()];
+        sol.escritura_rw = vec![copia.clone()];
+        let perfil = perfil(&sol, None);
+        let datos = literal(&home.join("Library/Application Support/cr.castor.fde"));
+        assert!(perfil.contains(&format!("(allow file-read-data (literal \"{}\"))", literal(&worktree))));
+        assert!(!perfil.contains(&format!("(allow file-read* (subpath \"{}\"))", literal(&worktree))));
+        let deny_data = perfil.lines().find(|l| l.starts_with("(deny file-read-data") && l.contains(&datos)).expect("debe denegar lectura de datos privados");
+        assert!(deny_data.contains(&format!("(require-not (literal \"{}\"))", literal(&worktree))));
+        assert!(!deny_data.contains(&format!("(require-not (subpath \"{}\"))", literal(&worktree))));
     }
     #[test]
     fn perfil_permite_arranque_libignition_sin_abrir_subarboles() {
