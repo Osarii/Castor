@@ -1,5 +1,6 @@
 <script lang="ts">
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
+  import Orbe from '$lib/ui/orbe/Orbe.svelte';
 
   import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
 
@@ -346,17 +347,13 @@
   {#if etapas.length}
     {#if !ocultarResumen}
     <header class="resumen" data-estado={activa ? 'running' : estado === 'Con error' ? 'error' : estado === 'Terminada' ? 'ok' : 'queued'}>
-      <span class="estado-insignia" aria-hidden="true">
-        {#if activa}
-          <PuntoAgente estado="Trabajando" />
-        {:else if estado === 'Con error'}
-          <Icono nombre="alerta" tamano={14} />
-        {:else if estado === 'Terminada'}
-          <Icono nombre="check" tamano={14} />
-        {:else}
-          <span class="estado-punto"></span>
-        {/if}
-      </span>
+      {#if activa}
+        <span class="estado-marca" aria-hidden="true"><Orbe estado="pensando" tamano={28} decorativo /></span>
+      {:else if estado === 'Con error'}
+        <span class="estado-marca" aria-hidden="true"><Icono nombre="alerta" tamano={18} /></span>
+      {:else if estado === 'Terminada'}
+        <span class="estado-marca" aria-hidden="true"><Icono nombre="check" tamano={18} /></span>
+      {/if}
       <div class="resumen-texto">
         <strong class="resumen-titulo">
           <span aria-live="polite">{titulo}</span>
@@ -447,13 +444,10 @@
 <style>
   .traza { --nombre:34%; --metadatos:clamp(96px, 19%, 156px); --alto-fila:36px; border:1px solid var(--linea); border-radius:14px; overflow:hidden;
     background:var(--panel); box-shadow:var(--sombra-tarjeta); color:var(--txt); user-select:none; -webkit-user-select:none; font:13px var(--sans); font-variant-numeric:tabular-nums; }
-  .resumen { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:14px 16px;
+  .resumen { display:flex; align-items:center; gap:12px; padding:14px 16px;
     background:linear-gradient(180deg, color-mix(in srgb, var(--traza-color) 8%, transparent), transparent); }
-  .estado-insignia { display:grid; place-items:center; width:30px; height:30px; border-radius:10px;
-    background:color-mix(in srgb, var(--traza-color) 14%, var(--panel-2)); color:var(--traza-color);
-    border:1px solid color-mix(in srgb, var(--traza-color) 24%, var(--linea)); }
-  .estado-punto { width:8px; height:8px; border-radius:50%; background:var(--traza-color); }
-  .resumen-texto { display:grid; gap:5px; min-width:0; }
+  .estado-marca { display:grid; place-items:center; flex:none; color:var(--traza-color); }
+  .resumen-texto { display:grid; gap:5px; flex:1; min-width:0; }
   .resumen-titulo { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:14px; font-weight:600; letter-spacing:-.01em; overflow-wrap:anywhere; }
   .cronometro { display:inline-flex; align-items:center; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600;
     background:color-mix(in srgb, var(--traza-en-curso) 16%, transparent); color:var(--traza-en-curso);
