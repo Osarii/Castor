@@ -28,12 +28,12 @@
   import { observarCierresHoy } from './cierresHoy.svelte';
   import { claveFilaHoy, colaDeVerificaciones, type FilaHoy } from './colaHoyModelo';
   import { agruparTareas, fechaHoy, faseParaAprobar, type IdSeccionHoy } from './hoyModelo';
-  import { actividadHoy, avanceHoy, estadoHoy, fasesEnCurso, lineaHoy, proyectosHoy, saludoHoy, ultimaActividad } from './panoramaHoyModelo';
+  import { actividadHoy, estadoHoy, fasesEnCurso, lineaHoy, proyectosHoy, saludoHoy, ultimaActividad } from './panoramaHoyModelo';
   import { horaHoy } from './recursosHoyModelo';
   import { estadosDeFases } from './verificacionesHoyModelo';
   import { observarFilasHoy } from './movimientoHoy.svelte';
   import AccionObjetivoHoy from './AccionObjetivoHoy.svelte';
-  import AvanceHoy from './AvanceHoy.svelte';
+  import CargadorTetris from '$lib/ui/CargadorTetris.svelte';
   import ProyectosHoy from './ProyectosHoy.svelte';
   import RecursosHoy from './RecursosHoy.svelte';
 
@@ -186,25 +186,29 @@
               {@const agente = activos?.values().next().value}
               {@const modelo = modeloDeFase(fase, agente)}
               <li class="corrida" data-origen-tarea={tarea.id} data-clave-hoy={claveFilaHoy(fila)}>
-                <div class="fila">
-                  <span><small>{tarea.proyecto.nombre}</small>
-                    <strong>Fase {indice + 1} de {total}{fase.plan_fase?.titulo ? ` · ${fase.plan_fase.titulo}` : ''}</strong>
-                  </span>
-                  <button class="control-vista" data-fila use:superficieHover onclick={e => abrir(tarea, e, 'en-curso', fase.id)}
-                    oncontextmenu={e => menuFila(e, tarea, 'en-curso', fase.id, ultimo?.fallo?.causa)}>Ir a la fase</button>
+                <div class="corrida-cuerpo">
+                  <CargadorTetris columnas={8} filas={14} tamanoCelda={4} espacio={1.5} velocidad={55} etiqueta={`Fase ${indice + 1} en curso`} />
+                  <div class="corrida-info">
+                    <div class="fila">
+                      <span><small>{tarea.proyecto.nombre}</small>
+                        <strong>Fase {indice + 1} de {total}{fase.plan_fase?.titulo ? ` · ${fase.plan_fase.titulo}` : ''}</strong>
+                      </span>
+                      <button class="control-vista" data-fila use:superficieHover onclick={e => abrir(tarea, e, 'en-curso', fase.id)}
+                        oncontextmenu={e => menuFila(e, tarea, 'en-curso', fase.id, ultimo?.fallo?.causa)}>Ir a la fase</button>
+                    </div>
+                    <div class="metadatos">
+                      <PastillaEstado estado="en_curso" texto="En curso" />
+                      <span>{viva.agente ?? agente?.nombre ?? 'Agente sin datos'} · {viva.etapa ?? 'Etapa sin datos'}</span>
+                      {#if viva.tiempo}<span>{viva.tiempo} {inicio !== undefined ? 'transcurridos' : viva.desdePaso ? 'en el paso actual' : 'desde el primer registro'}</span>{/if}
+                      {#if modelo}<span>{modelo}</span>{/if}
+                      {#if fase.rama_fase}<span class="seleccionable">{fase.rama_fase}</span>{/if}
+                    </div>
+                    <div class="ultimo"><small>Último paso</small>
+                      <span class="seleccionable">{ultimo?.titulo ?? hito?.ultimo ?? 'Sin pasos registrados'}</span>
+                      {#if ultimo?.fallo}<small class="seleccionable">Por qué · {ultimo.fallo.causa}</small>{/if}
+                    </div>
+                  </div>
                 </div>
-                <div class="metadatos">
-                  <PastillaEstado estado="en_curso" texto="En curso" />
-                  <span>{viva.agente ?? agente?.nombre ?? 'Agente sin datos'} · {viva.etapa ?? 'Etapa sin datos'}</span>
-                  {#if viva.tiempo}<span>{viva.tiempo} {inicio !== undefined ? 'transcurridos' : viva.desdePaso ? 'en el paso actual' : 'desde el primer registro'}</span>{/if}
-                  {#if modelo}<span>{modelo}</span>{/if}
-                  {#if fase.rama_fase}<span class="seleccionable">{fase.rama_fase}</span>{/if}
-                </div>
-                <div class="ultimo"><small>Último paso</small>
-                  <span class="seleccionable">{ultimo?.titulo ?? hito?.ultimo ?? 'Sin pasos registrados'}</span>
-                  {#if ultimo?.fallo}<small class="seleccionable">Por qué · {ultimo.fallo.causa}</small>{/if}
-                </div>
-                <AvanceHoy avance={avanceHoy(grupos.get(tarea.proyecto.id) ?? [tarea])} />
               </li>
             {:else}<li class="vacio">{sinActualizar ? 'Actividad sin datos.' : 'No hay fases en marcha.'}</li>{/each}
           </ul>
@@ -316,9 +320,11 @@
   .destello { position:absolute; inset:0; z-index:-1; opacity:0; background:var(--atnf); pointer-events:none; }
   .verificada .destello { background:color-mix(in srgb,var(--ok) 18%,var(--panel)); }
   .corridas { display:grid; gap:6px; }
-  .corrida { display:grid; gap:8px; padding:9px 11px; border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--campo); }
+  .corrida { display:grid; gap:8px; padding:11px 13px; border:1px solid var(--linea); border-radius:var(--r-panel); background:var(--panel); }
+  .corrida-cuerpo { display:flex; align-items:center; gap:14px; min-width:0; }
+  .corrida-info { flex:1; min-width:0; display:grid; gap:8px; }
   .corrida strong { font-size:14px; }
-  .ultimo { display:grid; gap:2px; font-size:12px; padding-block:5px; border-block:1px solid var(--linea); }
+  .ultimo { display:grid; gap:2px; font-size:12px; padding-top:6px; border-top:1px solid var(--linea); }
   .linea time { min-width:40px; align-self:start; margin-top:2px; font-size:11px; color:var(--txt3); }
   .detalle-evento { display:block; padding:0 5px 5px 52px; }
   .vacio { margin:0; padding:3px 0; }
