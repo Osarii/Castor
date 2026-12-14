@@ -89,7 +89,7 @@
 }
 
 /* Superficies principales con vidrio esmerilado real. */
-:root:not([data-solido], [data-solido-sistema]) :is(.fuentes, .barra, .inspector, .estado, .contenido-popover-vista, .menu-tarea, .modal-telon > .modal-caja) {
+:root:not([data-solido], [data-solido-sistema]) :is(.fuentes, .barra, .inspector, footer.estado, .contenido-popover-vista, .menu-tarea, .modal-telon > .modal-caja) {
   -webkit-backdrop-filter: var(--blur-vidrio);
   backdrop-filter: var(--blur-vidrio);
 }
@@ -140,7 +140,7 @@
   color: #ffffff;
 }
 
-:root:not([data-theme='light']):not([data-tema='claro']) :is(.fuentes, .barra, .estado) {
+:root:not([data-theme='light']):not([data-tema='claro']) :is(.fuentes, .barra, footer.estado) {
   background: var(--lado);
 }
 
