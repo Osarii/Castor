@@ -31,17 +31,17 @@ export function desplegarAcordeon(nodo: HTMLElement, { abierto }: Estado) {
       if (superficie) vecinas.push(superficie);
 
       const origen = suave && (abierto || nodo.hasAttribute('data-saliendo'))
-        ? lectura(contenido) : { transform: 'translateY(-4px)', opacity: 0 };
+        ? lectura(contenido) : { transform: 'translateY(-8px)', opacity: 0 };
       movimiento?.matar();
       abierto = siguiente.abierto;
       nodo.toggleAttribute('data-saliendo', suave && !abierto);
 
-      const dur = siguiente.duracion ?? (abierto ? .22 : .16);
+      const dur = siguiente.duracion ?? (abierto ? .30 : .22);
       if (suave) {
-        filas = flip(vecinas, aplicar, { dur, eje: superficie ? undefined : 'y', curva: 'seleccion' });
+        filas = flip(vecinas, aplicar, { dur, eje: superficie ? undefined : 'y', curva: 'resorte.suave' });
         const corrida = movimiento = fotogramas(contenido, [origen, abierto
           ? { transform: 'translateY(0)', opacity: 1 }
-          : { transform: 'translateY(-4px)', opacity: 0 }], dur, 'seleccion');
+          : { transform: 'translateY(-6px)', opacity: 0 }], dur, 'power4.out');
         void corrida.terminado.then(() => {
           if (movimiento === corrida) nodo.removeAttribute('data-saliendo');
         });
@@ -50,7 +50,7 @@ export function desplegarAcordeon(nodo: HTMLElement, { abierto }: Estado) {
         vecinas.forEach(cancelar);
         aplicar();
       }
-      if (chevron) giro = llevar(chevron, { transform: `rotate(${abierto ? 90 : 0}deg)` }, suave ? .2 : 0, 'seleccion');
+      if (chevron) giro = llevar(chevron, { transform: `rotate(${abierto ? 90 : 0}deg)` }, suave ? .28 : 0, 'resorte.suave');
     },
     destroy() { movimiento?.matar(); filas?.matar(); giro?.matar(); },
   };

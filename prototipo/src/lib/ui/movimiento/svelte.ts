@@ -10,12 +10,12 @@ export type Efecto = Opciones & {
   pivote?: () => { x: number; y: number } | undefined;
   durReducida?: number;
 };
-export const caja: Efecto = { vars: { escala: .96, y: 24, opacidad: 0 }, dur: duraciones.panel };
-export const velo: Efecto = { vars: { opacidad: 0 }, dur: duraciones.panel };
-export const menu: Efecto = { vars: { escala: .97, y: 3, opacidad: 0 }, dur: .14, esquina: 'izquierda' };
-export const borde: Efecto = { vars: { y: -24, opacidad: 0 }, dur: duraciones.panel };
-export const apertura: Efecto = { vars: { y: -4, opacidad: 0 }, dur: duraciones.control };
-export const aviso: Efecto = { vars: { y: -8, escala: .96, opacidad: 0 }, dur: duraciones.control, esquina: 'derecha' };
+export const caja: Efecto = { vars: { escala: .955, y: 20, opacidad: 0 }, dur: duraciones.panel, curva: 'power4.out' };
+export const velo: Efecto = { vars: { opacidad: 0 }, dur: duraciones.panel, curva: 'power3.out' };
+export const menu: Efecto = { vars: { escala: .96, y: 6, opacidad: 0 }, dur: .22, curva: 'power4.out', esquina: 'izquierda' };
+export const borde: Efecto = { vars: { y: -24, opacidad: 0 }, dur: duraciones.panel, curva: 'power4.out' };
+export const apertura: Efecto = { vars: { y: -6, opacidad: 0 }, dur: duraciones.control, curva: 'power4.out' };
+export const aviso: Efecto = { vars: { y: -10, escala: .95, opacidad: 0 }, dur: duraciones.control, curva: 'power4.out', esquina: 'derecha' };
 
 export function duracionSalida(efecto: Efecto) {
   return efecto.durSalida === undefined ? duracion(efecto, 'salida') : Math.min(duraciones.salida, Math.max(0, efecto.durSalida));
@@ -65,7 +65,7 @@ function transicion(el: HTMLElement, efecto: Efecto, salida: boolean, natural = 
   }
   const tieneTransform = fotograma(vars).transform !== undefined;
   if (tieneTransform) anunciarTransicion(el);
-  const curva = salida ? funciones['power2.in'] : funciones[efecto.curva ?? 'power3.out'];
+  const curva = salida ? funciones['power2.in'] : funciones[efecto.curva ?? 'power4.out'];
   return {
     duration: ms(segundos),
     delay: salida ? 0 : ms(efecto.retraso ?? 0),

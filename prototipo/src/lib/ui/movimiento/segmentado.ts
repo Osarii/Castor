@@ -1,7 +1,7 @@
 import { diferencia, flip } from './flip';
 import { cancelar, fotogramas, llevar, type Movimiento } from './motor';
 import { porCuadro } from './cuadro';
-import { duracionVista } from './cambioVistaModelo';
+import { duracionPestana } from './cambioVistaModelo';
 
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
 
@@ -38,7 +38,7 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
         const destino = `translate(${x}px, ${y + caja.height - 2}px) scaleX(${caja.width})`;
         if (destino !== pose) {
           pose = destino;
-          if (animar) movimiento = llevar(pastilla, { transform: pose }, leer(seleccion).rapido ? duracionVista : .28, 'seleccion');
+          if (animar) movimiento = llevar(pastilla, { transform: pose }, leer(seleccion).rapido ? duracionPestana + .04 : .34, 'resorte.vivo');
           else {
             cancelar(pastilla);
             pastilla.style.transform = pose;
@@ -91,7 +91,7 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
       const animar = !!boton && (leer(siguiente).rapido || puntero === boton) && !pastilla.hidden && !movimientoReducido();
       if (subrayado) medirSubrayado(animar);
       else if (animar) {
-        if (leer(siguiente).rapido) movimiento = flip(pastilla, () => ubicar(boton), { dur: duracionVista, curva: 'seleccion' });
+        if (leer(siguiente).rapido) movimiento = flip(pastilla, () => ubicar(boton), { dur: duracionPestana + .04, curva: 'resorte.vivo' });
         else if (leer(siguiente).lateral) {
           const antes = pastilla.getBoundingClientRect();
           cancelar(pastilla);
@@ -99,10 +99,10 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
           const delta = diferencia(antes, pastilla.getBoundingClientRect(), .5);
           if (delta) movimiento = fotogramas(pastilla, [
             { transform: `translate(${delta.x}px,${delta.y}px) scale(${delta.escalaX},${delta.escalaY})` },
-            { transform: `translate(${delta.x * .5}px,${delta.y * .5}px) scaleY(1.08)` },
+            { transform: `translate(${delta.x * .45}px,${delta.y * .45}px) scaleY(1.09)` },
             { transform: 'none' },
-          ], .52, 'seleccion');
-        } else movimiento = flip(pastilla, () => ubicar(boton));
+          ], .46, 'resorte.suave');
+        } else movimiento = flip(pastilla, () => ubicar(boton), { dur: .34, curva: 'resorte.vivo' });
       }
       else { cancelar(pastilla); ubicar(boton); }
       puntero = undefined;

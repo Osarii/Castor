@@ -20,8 +20,8 @@ export const estilosOrbe = {
 export type EstadoOrbe = keyof typeof estilosOrbe;
 
 /** Cuadros por segundo: en reposo el orbe sigue girando, pero a la mitad para gastar poco. */
-export const FPS_ORBE = 24;
-export const FPS_REPOSO = 12;
+export const FPS_ORBE = 60;
+export const FPS_REPOSO = 30;
 export function fpsOrbe(estado: EstadoOrbe): number { return estado === 'reposo' ? FPS_REPOSO : FPS_ORBE; }
 export type ActividadOrbe = 'dictado' | 'razonamiento' | 'herramienta' | 'resultado' | 'texto';
 

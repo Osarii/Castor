@@ -95,7 +95,7 @@ test('el progreso parte de cero, continúa desde el valor visible y no vuelve a 
   const avance = { id: 'fase-1', valores: new Map<string, number>(), valor: .4 };
   const accion = progreso(el.nodo, avance);
   expect(el.corridas[0].cuadros).toEqual([{ transform: 'scaleX(0)' }, { transform: 'scaleX(0.4)' }]);
-  expect(el.corridas[0].opciones.duration).toBeCloseTo(ms(.6));
+  expect(el.corridas[0].opciones.duration).toBeCloseTo(ms(.68));
   el.mostrar('scaleX(0.25)');
   accion.update({ ...avance, valor: .8 });
   expect(el.corridas[0].cancelada).toBe(true);

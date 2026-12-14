@@ -1,4 +1,10 @@
 export const duracionVista = .128;
+/** Duraciones fluidas estilo GSAP para cambios de pestaña y transiciones principales (M6 / 60–120 Hz). */
+export const duracionTransicionVista = .28;
+export const duracionPestana = .26;
+export const duracionSalidaCopia = .19;
+export const desplazamientoPestana = 14;
+export const desplazamientoVista = 10;
 export const esperaEsqueleto = 80;
 export const entradaCola = { duracion: .10, intervalo: .015, limite: 4 };
 export const entradaTarjetas = { duracion: .12, intervalo: .025, limite: 8 };
