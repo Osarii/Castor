@@ -174,12 +174,9 @@ pub(crate) fn con_servidor<T>(
     let oyente = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("No se pudo abrir un puerto local: {e}. Revisa los permisos del entorno."))?;
     let direccion = oyente.local_addr().map_err(|e| e.to_string())?;
     drop(oyente);
-    let mut args = vec!["--bun".into(), "run".into(), "dev".into()];
-    let mut caches = vec![];
-    if script.split_whitespace().next() == Some("vite") {
-        args.extend(["--host".into(), "127.0.0.1".into(), "--port".into(), direccion.port().to_string(), "--strictPort".into()]);
-        caches = caches_vite(repo);
-    }
+    let vite = crate::arranque_proyecto::es_script_vite(script);
+    let args = crate::arranque_proyecto::args_bun_script(repo, repo, "dev", script, vite, direccion.port());
+    let caches = if vite { caches_vite(repo) } else { vec![] };
     let solicitud = SolicitudAislada {
         limpiar_descendientes: false,
         programa: "bun".into(), args,

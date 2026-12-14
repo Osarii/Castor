@@ -4,7 +4,7 @@ use super::*;
 fn solicitud_antepone_binarios_locales_al_runtime_y_path_heredado() {
     let temp = Temporal::crear();
     let proceso = Proceso { cwd: temp.0.join("frontend"), tipo: Tipo::Bun {
-        script: "dev".into(), vite: true, dependencias: true,
+        script: "dev".into(), comando: "vite".into(), vite: true, dependencias: true,
     } };
     let aislamiento = crate::isolation::aislamiento_nativo();
     let cancelar = AtomicBool::new(false);
@@ -146,6 +146,7 @@ fn conserva_la_salida_real_del_backend_que_sale_antes_de_escuchar() {
         cwd: temp.0.clone(),
         tipo: Tipo::Bun {
             script: "dev".into(),
+            comando: "bun server.ts".into(),
             vite: false,
             dependencias: false,
         },
@@ -182,7 +183,7 @@ fn vite_instalado_no_encontrado_es_fallo_del_motor_pero_un_error_de_codigo_no() 
     let temp = Temporal::crear();
     fs::create_dir_all(temp.0.join("node_modules/.bin")).unwrap();
     fs::write(temp.0.join("node_modules/.bin/vite"), "instalado").unwrap();
-    let proceso = Proceso { cwd: temp.0.clone(), tipo: Tipo::Bun { script: "dev".into(), vite: true, dependencias: true } };
+    let proceso = Proceso { cwd: temp.0.clone(), tipo: Tipo::Bun { script: "dev".into(), comando: "vite".into(), vite: true, dependencias: true } };
     for codigo in [127, 1] {
         let entorno = Entorno { cache_local: false, repo: &temp.0, aislamiento: &Fallido(codigo),
             cancelar: &AtomicBool::new(false), tiempo_ms: 1000, puertos: [8123, 0, 0, 0] };
@@ -190,4 +191,93 @@ fn vite_instalado_no_encontrado_es_fallo_del_motor_pero_un_error_de_codigo_no() 
         assert!(error.contains(&format!("causa=exit {codigo}")), "{error}");
         assert_eq!(fallo_arranque_motor(&error), codigo == 127, "{error}");
     }
+}
+
+#[test]
+fn vite_se_ejecuta_directo_con_bun_sin_shebang_node_y_conserva_banderas() {
+    let repo = Temporal::crear();
+    fs::create_dir_all(repo.0.join("node_modules/vite/bin")).unwrap();
+    fs::write(repo.0.join("node_modules/vite/bin/vite.js"), "// vite").unwrap();
+    assert_eq!(
+        args_bun_script(
+            &repo.0,
+            &repo.0,
+            "dev",
+            "vite --host 127.0.0.1 --port ${PORT:-5173}",
+            true,
+            52832,
+        ),
+        [
+            "--bun",
+            "node_modules/vite/bin/vite.js",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "52832",
+            "--strictPort",
+        ]
+    );
+    assert_eq!(
+        args_bun_script(
+            &repo.0,
+            &repo.0,
+            "dev",
+            "bun --bun ./node_modules/.bin/vite --config cliente/vite.config.ts --port ${PORT:-5173}",
+            true,
+            52832,
+        ),
+        [
+            "--bun",
+            "node_modules/vite/bin/vite.js",
+            "--config",
+            "cliente/vite.config.ts",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "52832",
+            "--strictPort",
+        ]
+    );
+    assert_eq!(
+        args_bun_script(&repo.0, &repo.0, "dev", "vite --version", true, 60845),
+        [
+            "--bun",
+            "node_modules/vite/bin/vite.js",
+            "--version",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "60845",
+            "--strictPort",
+        ]
+    );
+    assert!(es_script_vite("bun --bun ./node_modules/.bin/vite --host 127.0.0.1"));
+}
+
+#[test]
+fn detecta_arranque_ts_en_raiz_cuando_falta_quimera_dev() {
+    let repo = Temporal::crear();
+    fs::write(
+        repo.0.join("package.json"),
+        r#"{"scripts":{"dev":"vite --host 127.0.0.1 --port ${PORT:-5173}"},"devDependencies":{"vite":"7.1.4"}}"#,
+    )
+    .unwrap();
+    fs::write(repo.0.join("arranque.ts"), "console.log('ok')").unwrap();
+    let a = Arranque::detectar(&repo.0);
+    assert!(a.completo);
+    assert!(a.backend.is_none());
+    assert_eq!(
+        comandos_diseno(&repo.0).0.as_deref(),
+        Some("bun --bun arranque.ts")
+    );
+    // Si quimera:dev sí existe en package.json, conserva prioridad sobre arranque.ts.
+    fs::write(
+        repo.0.join("package.json"),
+        r#"{"scripts":{"quimera:dev":"bun iniciar.ts","dev":"vite"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        comandos_diseno(&repo.0).0.as_deref(),
+        Some("bun --bun run quimera:dev")
+    );
 }

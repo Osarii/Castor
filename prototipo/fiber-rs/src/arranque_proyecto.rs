@@ -54,12 +54,130 @@ pub fn raiz_estatica(repo: &Path) -> Option<PathBuf> {
 enum Tipo {
     Bun {
         script: String,
+        comando: String,
         vite: bool,
+        dependencias: bool,
+    },
+    BunArchivo {
+        archivo: String,
         dependencias: bool,
     },
     Uvicorn {
         modulo: String,
     },
+}
+
+fn resto_script_vite(comando: &str) -> Option<Vec<&str>> {
+    let tokens: Vec<&str> = comando.split_whitespace().collect();
+    match tokens.as_slice() {
+        ["vite", resto @ ..] => Some(resto.to_vec()),
+        ["bun", "--bun", bin, resto @ ..] | ["bun", bin, resto @ ..]
+            if matches!(
+                *bin,
+                "vite"
+                    | "./node_modules/.bin/vite"
+                    | "node_modules/.bin/vite"
+                    | "./node_modules/vite/bin/vite.js"
+                    | "node_modules/vite/bin/vite.js"
+            ) =>
+        {
+            Some(resto.to_vec())
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn es_script_vite(comando: &str) -> bool {
+    resto_script_vite(comando).is_some()
+}
+
+fn args_directos_vite(comando: &str) -> Option<Vec<String>> {
+    if comando.contains([';', '&', '|', '>', '<', '`', '\n', '\r']) {
+        return None;
+    }
+    let resto = resto_script_vite(comando)?;
+    let mut filtrados = Vec::new();
+    let mut i = 0;
+    while i < resto.len() {
+        let tok = resto[i];
+        if tok.contains("$(") || tok.contains('"') || tok.contains('\'') {
+            return None;
+        }
+        if matches!(tok, "--host" | "--port" | "-p") {
+            i += 2;
+            continue;
+        }
+        if tok.starts_with("--host=") || tok.starts_with("--port=") || tok == "--strictPort" {
+            i += 1;
+            continue;
+        }
+        if tok.contains('$') {
+            return None;
+        }
+        filtrados.push(tok.to_owned());
+        i += 1;
+    }
+    Some(filtrados)
+}
+
+fn binario_vite(cwd: &Path, raiz: &Path) -> Option<String> {
+    for dir in cwd.ancestors().take_while(|p| p.starts_with(raiz)) {
+        for rel in ["node_modules/vite/bin/vite.js", "node_modules/.bin/vite"] {
+            let candidato = dir.join(rel);
+            if candidato.is_file() {
+                return Some(if dir == cwd {
+                    rel.to_owned()
+                } else {
+                    candidato.to_string_lossy().into_owned()
+                });
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn args_bun_script(
+    cwd: &Path,
+    raiz: &Path,
+    script: &str,
+    comando: &str,
+    vite: bool,
+    puerto: u16,
+) -> Vec<String> {
+    let puerto_txt = puerto.to_string();
+    if vite {
+        if let Some(bin) = binario_vite(cwd, raiz) {
+            if let Some(extras) = if comando.trim().is_empty() {
+                Some(vec![])
+            } else {
+                args_directos_vite(comando)
+            } {
+                let mut args = Vec::with_capacity(extras.len() + 7);
+                args.push("--bun".into());
+                args.push(bin);
+                args.extend(extras);
+                args.extend([
+                    "--host".into(),
+                    "127.0.0.1".into(),
+                    "--port".into(),
+                    puerto_txt,
+                    "--strictPort".into(),
+                ]);
+                return args;
+            }
+        }
+    }
+    let mut args = vec!["--bun".into(), "run".into(), script.to_owned()];
+    if vite {
+        args.extend([
+            "--host".into(),
+            "127.0.0.1".into(),
+            "--port".into(),
+            puerto_txt,
+            "--strictPort".into(),
+        ]);
+    }
+    args
 }
 
 #[derive(Debug)]
@@ -81,8 +199,24 @@ impl Proceso {
             cwd,
             tipo: Tipo::Bun {
                 script: script.into(),
-                vite: comando.split_whitespace().next() == Some("vite"),
+                comando: comando.into(),
+                vite: es_script_vite(comando),
                 dependencias: usa_dependencias(&paquete),
+            },
+        })
+    }
+
+    fn bun_archivo(repo: &Path, archivo: &str) -> Option<Self> {
+        let ruta = ruta_segura(repo, archivo).ok()?;
+        if !ruta.is_file() {
+            return None;
+        }
+        let dependencias = leer_paquete(repo).is_some_and(|p| usa_dependencias(&p));
+        Some(Self {
+            cwd: repo.into(),
+            tipo: Tipo::BunArchivo {
+                archivo: archivo.into(),
+                dependencias,
             },
         })
     }
@@ -116,6 +250,7 @@ impl Proceso {
     fn instrucciones(&self, repo: &Path) -> String {
         let comando = match &self.tipo {
             Tipo::Bun { script, .. } => format!("bun --bun run {script}"),
+            Tipo::BunArchivo { archivo, .. } => format!("bun --bun {archivo}"),
             Tipo::Uvicorn { modulo } => {
                 format!("python3 -m uvicorn {modulo} --host 127.0.0.1 --port 8000")
             }
@@ -147,7 +282,9 @@ struct Arranque {
 
 impl Arranque {
     fn detectar(repo: &Path) -> Self {
-        if let Some(principal) = Proceso::bun(repo.into(), &["quimera:dev"]) {
+        if let Some(principal) = Proceso::bun(repo.into(), &["quimera:dev"])
+            .or_else(|| Proceso::bun_archivo(repo, "arranque.ts"))
+        {
             return Self {
                 principal: Some(principal),
                 backend: None,
@@ -330,9 +467,12 @@ impl Entorno<'_> {
     fn preparar(&self, proceso: &Proceso) -> Result<(), String> {
         if proceso.cwd.join("node_modules").is_dir() { return Ok(()); }
         if !crate::dependencias_stack::instalacion_en_fase() { return Ok(()); }
-        let Tipo::Bun {
+        let (Tipo::Bun {
             dependencias: true, ..
-        } = proceso.tipo
+        }
+        | Tipo::BunArchivo {
+            dependencias: true, ..
+        }) = proceso.tipo
         else {
             return Ok(());
         };
@@ -395,7 +535,16 @@ impl Entorno<'_> {
         direccion: SocketAddr,
         usar: impl FnOnce(&str) -> Result<T, String>,
     ) -> Result<T, String> {
-        if matches!(proceso.tipo, Tipo::Bun { dependencias: true, .. })
+        if matches!(
+            proceso.tipo,
+            Tipo::Bun {
+                dependencias: true,
+                ..
+            } | Tipo::BunArchivo {
+                dependencias: true,
+                ..
+            }
+        )
             && !proceso.cwd.ancestors().take_while(|p| p.starts_with(self.repo))
                 .any(|p| p.join("node_modules").is_dir())
         {
@@ -403,19 +552,23 @@ impl Entorno<'_> {
         }
         let puerto = direccion.port().to_string();
         let (programa, args) = match &proceso.tipo {
-            Tipo::Bun { script, vite, .. } => {
-                let mut args = vec!["--bun".into(), "run".into(), script.clone()];
-                if *vite {
-                    args.extend([
-                        "--host".into(),
-                        "127.0.0.1".into(),
-                        "--port".into(),
-                        puerto,
-                        "--strictPort".into(),
-                    ]);
-                }
-                ("bun", args)
-            }
+            Tipo::Bun {
+                script,
+                comando,
+                vite,
+                ..
+            } => (
+                "bun",
+                args_bun_script(
+                    &proceso.cwd,
+                    self.repo,
+                    script,
+                    comando,
+                    *vite,
+                    direccion.port(),
+                ),
+            ),
+            Tipo::BunArchivo { archivo, .. } => ("bun", vec!["--bun".into(), archivo.clone()]),
             Tipo::Uvicorn { modulo } => (
                 "python3",
                 vec![
