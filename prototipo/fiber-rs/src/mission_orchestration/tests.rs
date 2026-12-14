@@ -740,24 +740,32 @@ fn asignaciones_del_mismo_agente_reciben_instrucciones_y_reparaciones_separadas(
 }
 
 #[test]
-fn repair_con_solo_medium_o_low_aprueba_tras_una_ronda_si_pruebas_pasan() {
-    let doble = DobleMision {
-        veredictos: vec![
-            RespuestaAuditor {
-                verdict: VeredictoAuditoria::Repair,
-                findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Detalle 1".into(), severity: Some("medium".into()) }],
-            },
-            RespuestaAuditor {
-                verdict: VeredictoAuditoria::Repair,
-                findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Otro detalle teórico".into(), severity: Some("medium".into()) }],
-            },
-        ],
+fn repair_con_solo_medium_o_low_aprueba_si_pruebas_pasan_y_high_si_repara() {
+    let solo_medium = DobleMision {
+        veredictos: vec![RespuestaAuditor {
+            verdict: VeredictoAuditoria::Repair,
+            findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Detalle teórico".into(), severity: Some("medium".into()) }],
+        }],
         llamar_fuera_de_scope: false,
         fallar_supervisor: false,
         llamadas_impl: RefCell::new(vec![]),
     };
-    let res = ejecutar_mision_s0(&manifiesto_s0(), &doble);
+    let res = ejecutar_mision_s0(&manifiesto_s0(), &solo_medium);
     assert_eq!(res.status, "VERIFIED");
     assert_eq!(res.reason, "AUDITOR_PASS");
-    assert_eq!(res.cycles, 2);
+    assert_eq!(res.cycles, 1);
+
+    // Un hallazgo high sí debe disparar la reparación antes de aprobar.
+    let con_high = DobleMision {
+        veredictos: vec![RespuestaAuditor {
+            verdict: VeredictoAuditoria::Repair,
+            findings: vec![HallazgoAuditor { file: "src/a.js".into(), message: "Fallo grave".into(), severity: Some("high".into()) }],
+        }],
+        llamar_fuera_de_scope: false,
+        fallar_supervisor: false,
+        llamadas_impl: RefCell::new(vec![]),
+    };
+    let res_high = ejecutar_mision_s0(&manifiesto_s0(), &con_high);
+    assert_eq!(res_high.status, "VERIFIED");
+    assert_eq!(res_high.cycles, 2);
 }

@@ -870,8 +870,8 @@ fn ejecutar_ciclos(
                         test_output: Some(pruebas.output), failed_test_output: None, pruebas_autorizadas: vec![],
                     };
                 }
-                // Tras 1 ronda de reparación, si todas las pruebas pasan y no queda ningún hallazgo high/unknown, aprobar.
-                if ciclo >= 1 && pruebas.ok && pruebas.failed == 0 && !aud.findings.is_empty()
+                // Si todas las pruebas pasan y solo hay hallazgos low/medium (sin high ni unknown), aprobar sin bucle de reparación.
+                if pruebas.ok && pruebas.failed == 0 && !aud.findings.is_empty()
                     && aud.findings.iter().all(|h| matches!(h.severity.as_deref(), Some("low" | "medium")))
                 {
                     return ResultadoMisionS0 {
