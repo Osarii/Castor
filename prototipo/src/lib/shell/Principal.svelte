@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contarCriterios, resumirObjetivo } from './resumenFaseModelo';
   import { alternarMovimiento, contar, relleno, scrollSuave } from '$lib/ui/movimiento';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
@@ -214,7 +215,7 @@
   let origenArrastre: { x: number; ancho: number } | undefined;
   let inspectorAncho = $state(anchoInspector(Number(leerLocal('quimera:inspector-ancho') ?? 300)));
   interfaz.fuentes = leerLocal('quimera:fuentes') !== 'false';
-  interfaz.inspector = leerLocal('quimera:inspector') === 'true';
+  interfaz.inspector = leerLocal('quimera:inspector') !== 'false';
 
   const grupo = $derived(grupoDe(nav.seccion));
   const enAjustes = $derived(!nav.proyecto && !!pestanaDeAjustes(nav.seccion));
@@ -584,8 +585,8 @@
                   ['Repositorio', repositorio], ['Worktree', faseSeleccionada && !ramaFase ? undefined : worktree], ['Base', proyecto.base_commit], ['Modelo', modelo],
                   ['Fase', fase ? `${fases.indexOf(fase) + 1} de ${fases.length}` : undefined],
                   ...(faseSeleccionada ? [
-                    ['Objetivo', faseSeleccionada.objetivo_agente || faseSeleccionada.criterio],
-                    ['Criterios', faseSeleccionada.plan_fase?.criterios?.join('\n') || faseSeleccionada.criterio],
+                    ['Objetivo', resumirObjetivo(faseSeleccionada.objetivo_agente || faseSeleccionada.criterio)],
+                    ['Criterios', contarCriterios(faseSeleccionada.plan_fase?.criterios)],
                     ['Motivo', textoHumano(faseSeleccionada.motivo).mensaje], ['Veredicto del auditor', textoHumano(evidencia?.audit_verdict).mensaje],
                   ] as [string, string | undefined][] : []),
                 ] : mostrarHoy ? (registro.length ? registro.map(a => [a.nombre, a.estado]) : [['Actividad', 'Sin registro disponible']]) : []}
