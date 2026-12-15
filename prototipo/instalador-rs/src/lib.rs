@@ -6,7 +6,7 @@
 
 mod git;
 mod proyecto;
-pub use proyecto::{Dependencia, instalar_proyecto, validar_dependencias};
+pub use proyecto::{Dependencia, dependencias_omitidas, instalar_proyecto, validar_dependencias};
 
 use serde::Serialize;
 use std::{
@@ -187,6 +187,13 @@ impl OpcionesInstalacion {
     pub fn verificar_faltantes(mut self, verificar: bool) -> Self {
         self.verificar_faltantes = verificar;
         self
+    }
+
+    fn ejecutar(&self, comando: &ComandoInstalacion) -> Result<SalidaComando, String> {
+        match &self.ejecutor {
+            Some(propio) => propio.ejecutar(comando),
+            None => EjecutorReal.ejecutar(comando),
+        }
     }
 }
 

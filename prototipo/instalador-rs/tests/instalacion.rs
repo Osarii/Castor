@@ -97,7 +97,7 @@ fn plan_instala_manifiesto_y_lock_en_un_commit_y_rechaza_paquetes_antes_de_escri
     let repo = RepoTemporal::nuevo("plan-transaccion");
     repo.escribir("README.md", "Mini Tickets");
     repo.confirmar_todo("base");
-    let dep = instalador_rs::Dependencia { nombre: "react".into(), version: "^19.0.0".into(), desarrollo: false };
+    let dep = instalador_rs::Dependencia { nombre: "react".into(), version: "^19.0.0".into(), desarrollo: false, ecosistema: String::new() };
     let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado { accion: |c: &ComandoInstalacion| {
         assert!(fs::read_to_string(c.repo.join("package.json")).unwrap().contains("react"));
         fs::write(c.repo.join("bun.lock"), "resuelto por gestor").unwrap();
@@ -108,7 +108,7 @@ fn plan_instala_manifiesto_y_lock_en_un_commit_y_rechaza_paquetes_antes_de_escri
     let archivos = git(&repo.ruta, &["show", "--format=", "--name-only", "HEAD"]);
     assert!(archivos.contains("package.json") && archivos.contains("bun.lock"));
     let head = git(&repo.ruta, &["rev-parse", "HEAD"]);
-    let invalida = instalador_rs::Dependencia { nombre:"zod".into(), version:"git+https://invalido".into(), desarrollo:false };
+    let invalida = instalador_rs::Dependencia { nombre:"zod".into(), version:"git+https://invalido".into(), desarrollo:false, ecosistema: String::new() };
     assert!(instalador_rs::instalar_proyecto(&repo.ruta, &[invalida], &opciones).is_err());
     assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head);
 }
