@@ -18,6 +18,7 @@
   } from './planFasesModelo';
   import PastillaAreaFase from './PastillaAreaFase.svelte';
   import InstalacionStack from './InstalacionStack.svelte';
+  import { guardarAvance, leerAvance, olvidarAvance } from './avancePlanModelo';
   import Icono from '$lib/ui/Icono.svelte';
   import CampoSugerencia from '$lib/ui/CampoSugerencia.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
@@ -122,6 +123,7 @@
       } else if (tipoProyectoInicial) {
         tipoProyecto = tipoProyectoInicial;
       }
+      recuperarAvance();
       return;
     }
     if (agenteActual === ultimoAgenteProp) return;
@@ -263,6 +265,17 @@
       skillsMarcadas: $state.snapshot(skillsMarcadas),
     });
   });
+  function recuperarAvance() {
+    const avance = leerAvance(repo.trim(), original);
+    if (!avance) return;
+    ({ datosFaltantes, respuestasNegocio, pregunta, fases, planificado, planificadoStack, decisiones, avisoDecisiones, error } = avance);
+  }
+  $effect(() => {
+    if (!proveedorInicialAplicado) return;
+    guardarAvance(repo.trim(), original, $state.snapshot({
+      datosFaltantes, respuestasNegocio, pregunta, fases, planificado, planificadoStack, decisiones, avisoDecisiones, error,
+    }));
+  });
   let cargando = $state(false);
   let etapaCarga = $state<EtapaCargaPlan>(null);
   let agenteEnCurso = $state<AgentePlan>('codex');
@@ -329,6 +342,7 @@
   }
 
   export function reiniciar() {
+    olvidarAvance(repo.trim(), original);
     confirmado = false;
     original = '';
     aceptado = '';
