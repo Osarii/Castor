@@ -84,6 +84,6 @@ test('la revisión aplica la validación en ambos botones y usa el pedido comple
   expect(revision).toContain("pregunta_planificador: ''");
   expect(revision).toContain('Que Quimera lo decida</button>');
   expect(revision).toContain('onclick={() => (aceptado = original)}');
-  expect(ventana).toContain('disabled={principalDeshabilitado}');
+  expect(ventana).toContain('disabled={pie.deshabilitado}');
   expect(ventana).toContain('crearObjetivoPorFases(revision.prompt');
 });

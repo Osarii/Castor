@@ -20,6 +20,8 @@ import {
   VERSION_BORRADOR_NUEVO_PROYECTO,
   type BorradorNuevoProyecto,
   type DatosNuevaTarea,
+  pasoVisibleNuevaTarea,
+  pieNuevaTarea,
 } from './nuevaTareaModelo';
 
 function base(parcial: Partial<DatosNuevaTarea> = {}): DatosNuevaTarea {
@@ -319,4 +321,21 @@ test('el borrador conserva stack editado y skills marcadas', () => {
 test('Nueva app conserva la decisión sobre instalar dependencias al recuperar el borrador', () => {
   const borrador = serializarBorradorNuevoProyecto({ titulo: 'Mi app', permitirDependencias: false });
   expect(deserializarBorradorNuevoProyecto(borrador)?.permitirDependencias).toBe(false);
+});
+
+test('cada pantalla se limita a lo que permiten los datos y el plan', () => {
+  const datos: Parameters<typeof pasoVisibleNuevaTarea>[1] = {
+    crearProyecto: true, carpetaAutomatica: true, proyectoId: '', titulo: 'radar', repo: '', criterio: 'ver el wifi',
+    estadoCarpeta: '', deteccion: 'lista', faltaPlan: 'Falta autorizar la planificación', planListo: false,
+    planificando: false, creando: false, puedePlanificar: false, puedeCrear: false,
+  };
+  expect(pasoVisibleNuevaTarea(1, datos)).toBe(1);
+  expect(pasoVisibleNuevaTarea(3, datos)).toBe(2);
+  expect(pasoVisibleNuevaTarea(3, { ...datos, planListo: true })).toBe(3);
+  expect(pasoVisibleNuevaTarea(2, { ...datos, titulo: '' })).toBe(1);
+  expect(pieNuevaTarea(1, datos)).toEqual({ falta: '', etiqueta: 'Siguiente', deshabilitado: false });
+  expect(pieNuevaTarea(1, { ...datos, titulo: '' })).toEqual({ falta: 'Falta el nombre', etiqueta: 'Siguiente', deshabilitado: true });
+  expect(pieNuevaTarea(2, datos)).toEqual({ falta: 'Falta autorizar la planificación', etiqueta: 'Planificar', deshabilitado: true });
+  expect(pieNuevaTarea(2, { ...datos, planListo: true })).toEqual({ falta: '', etiqueta: 'Ver fases', deshabilitado: false });
+  expect(pieNuevaTarea(3, { ...datos, planListo: true, puedeCrear: true }).etiqueta).toBe('Crear proyecto');
 });
