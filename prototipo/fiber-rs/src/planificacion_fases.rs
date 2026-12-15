@@ -418,6 +418,53 @@ pub fn incluir_pruebas_relacionadas(fases: &mut [FasePrevista], repo: Option<&st
 }
 
 pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
+    validar_fases_con(texto, false)
+}
+
+/// Como `validar_fases`, pero corrige antes los errores deterministas de un plan recién generado,
+/// para no gastar otra consulta en ellos.
+pub fn validar_fases_del_planificador(texto: &str) -> Result<Vec<FasePrevista>, String> {
+    validar_fases_con(texto, true)
+}
+
+fn corregir_plan(fases: &mut [FasePrevista]) {
+    let de_capa: Vec<usize> = (0..fases.len())
+        .filter(|&i| matches!(fases[i].area.as_str(), "frontend" | "backend"))
+        .collect();
+    for &i in &de_capa {
+        let fase = &mut fases[i];
+        let ajena = if fase.area == "frontend" { "backend" } else { "frontend" };
+        if fase.archivos.iter().any(|p| area_archivo(p) == Some(ajena)) {
+            fase.area = "otro".into();
+            fase.ruta_captura = None;
+        } else if fase.area == "backend" {
+            fase.ruta_captura = None;
+        }
+    }
+    // Sin las dos capas no hay nada que integrar.
+    if !["frontend", "backend"].iter().all(|a| fases.iter().any(|f| f.area == *a)) {
+        return;
+    }
+    for i in 0..fases.len() {
+        if fases[i].area != "integracion" {
+            continue;
+        }
+        for &j in &de_capa {
+            let actuales = fases[i].depende_de.clone().unwrap_or_else(|| {
+                i.checked_sub(1).map(|previa| fases[previa].id.clone()).into_iter().collect()
+            });
+            // Si la otra fase ya depende de la integración, añadirla crearía un ciclo.
+            if actuales.contains(&fases[j].id) || ancestros_fases(fases)[j].contains(&i) {
+                continue;
+            }
+            let mut nuevas = actuales;
+            nuevas.push(fases[j].id.clone());
+            fases[i].depende_de = Some(nuevas);
+        }
+    }
+}
+
+fn validar_fases_con(texto: &str, corregir: bool) -> Result<Vec<FasePrevista>, String> {
     if texto.len() > 64 * 1024 { return Err("El plan supera 64 KiB.".into()); }
     let json = primer_array_json(texto).unwrap_or(texto);
     let mut fases: Vec<FasePrevista> =
@@ -475,6 +522,9 @@ pub fn validar_fases(texto: &str) -> Result<Vec<FasePrevista>, String> {
                 f.archivos.push(ruta);
             }
         }
+    }
+    if corregir {
+        corregir_plan(&mut fases);
     }
     let indices: HashMap<_, _> = fases
         .iter()
