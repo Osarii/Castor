@@ -16,7 +16,7 @@ fn fallo_y_reintento_reutilizan_el_plan_y_guardan_una_causa_clara() {
     let raiz = std::env::temp_dir().join(format!("plan-stack-{}", uuid::Uuid::new_v4()));
     let repo = raiz.join("repo"); let data = raiz.join("data");
     let base = inicializar_repo_desechable(&repo).unwrap();
-    let plan = PlanProyecto { fases:vec![], dependencias:vec![instalador_rs::Dependencia { nombre:"zod".into(), version:"^3".into(), desarrollo:false }] };
+    let plan = PlanProyecto { fases:vec![], dependencias:vec![instalador_rs::Dependencia { nombre:"zod".into(), version:"^3".into(), desarrollo:false, ecosistema:String::new() }] };
     guardar_plan(&data, "prueba", &plan).unwrap();
     let error = instalar_con_opciones(&repo, &plan, &OpcionesInstalacion::con_ejecutor(Gestor { falla:true })).unwrap_err();
     assert!(error.contains("registro no está disponible"));

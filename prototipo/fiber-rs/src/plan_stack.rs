@@ -8,7 +8,7 @@ pub struct PlanProyecto {
     pub dependencias: Vec<Dependencia>,
 }
 
-pub const FORMATO: &str = "Devuelve un objeto JSON con fases y dependencias. dependencias es la lista COMPLETA de paquetes runtime y desarrollo según el stack elegido y todas las fases; cada entrada contiene nombre, version (versión o rango numérico) y desarrollo (booleano). Usa [] si no hay dependencias. Solo paquetes de registro; nunca URLs, git+, rutas locales ni scripts. Quimera crea el manifiesto, los scripts base e instala antes de la fase 1. Ninguna fase edita manifiestos ni lockfiles ni exige generarlos o versionarlos.";
+pub const FORMATO: &str = "Devuelve un objeto JSON con fases y dependencias. dependencias es la lista COMPLETA de paquetes runtime y desarrollo según el stack elegido y todas las fases; cada entrada contiene nombre, version (versión o rango numérico), desarrollo (booleano) y ecosistema (\"npm\" para paquetes de JavaScript/TypeScript, que instala Bun, o \"cargo\" para crates de Rust). Usa [] si no hay dependencias. Solo paquetes de registro; nunca URLs, git+, rutas locales ni scripts. Quimera crea el manifiesto, los scripts base e instala antes de la fase 1. Ninguna fase edita manifiestos ni lockfiles ni exige generarlos o versionarlos.";
 
 pub fn leer(texto: &str) -> Result<PlanProyecto, String> {
     if texto.len() > 64 * 1024 { return Err("El plan supera 64 KiB.".into()); }

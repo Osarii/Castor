@@ -14,7 +14,7 @@ pub(crate) fn resolver_con_opciones(store: &mut dyn ObjetivosStore, objetivo: &O
     let paquete = t.motivo.trim_start_matches("NECESITA_DEPENDENCIA:").trim();
     let m = &t.entrada.variantes[t.variante].manifiesto;
     let repo = m["project"]["repo"].as_str().ok_or("Falta la carpeta del proyecto")?;
-    let deps = [Dependencia { nombre: paquete.into(), version: "*".into(), desarrollo: false }];
+    let deps = [Dependencia { nombre: paquete.into(), version: "*".into(), desarrollo: false, ecosistema: String::new() }];
     let resultado = (|| {
         if m.pointer("/datos_proyecto/dependencia_reintentada").and_then(|v| v.as_bool()) == Some(true) {
             return Err("La fase ya pidió una dependencia adicional. Revisa el plan antes de continuar.".to_owned());
