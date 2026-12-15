@@ -487,11 +487,12 @@ fn escribir_cache_clave(
 pub(crate) fn instrucciones_planificacion(prompt: &str) -> String {
     let dependencias = fiber_rs::plan_stack::FORMATO;
     let contenido = fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO;
+    let reglas = fiber_rs::planificacion_fases::REGLAS_DEL_PLAN;
     let entrega_web = fiber_rs::guia_web::ENTREGA_LOCAL;
     let diseno_web = fiber_rs::guia_web::DISENO;
     let verificacion = "Si el inventario está vacío o el comando detectado no sirve para la fase, especifica un comando_pruebas compatible que funcione desde la raíz del repositorio en el candidato aislado, sin descargas ni servicios externos. Incluye en archivos las pruebas y la configuración que necesite el comando y que todavía no estén en la base de esa fase.";
     format!(
-        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un objeto JSON con fases y dependencias. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} {dependencias} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Quimera escribe los scripts base del stack; el código respeta el puerto local PORT. No inventes datos reales del negocio. {contenido} No ejecutes herramientas ni escribas en el repositorio. {entrega_web}\n{diseno_web}\nSolicitud: {prompt}"
+        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un objeto JSON con fases y dependencias. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} {dependencias} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Quimera escribe los scripts base del stack; el código respeta el puerto local PORT. No inventes datos reales del negocio. {reglas} {contenido} No ejecutes herramientas ni escribas en el repositorio. {entrega_web}\n{diseno_web}\nSolicitud: {prompt}"
     )
 }
 fn proveedor_planificador(agente: &str) -> Result<Option<(fiber_rs::cuentas_agente::Proveedor, &'static str)>, String> {
@@ -711,6 +712,15 @@ mod tests {
         assert_eq!(llamadas, 2);
         assert!(error.contains("tras un reintento: mal"));
         assert!(instrucciones_reintento("p", &"ñ".repeat(100_000), "mal").chars().count() < 17_000);
+    }
+
+    #[test]
+    fn instrucciones_declaran_las_reglas_que_se_validan() {
+        let texto = instrucciones_planificacion("pedido");
+        assert!(texto.contains(fiber_rs::planificacion_fases::REGLAS_DEL_PLAN));
+        for regla in ["ruta_captura", "depende_de", "area \"otro\"", "cargo test", "Cargo.toml"] {
+            assert!(fiber_rs::planificacion_fases::REGLAS_DEL_PLAN.contains(regla), "{regla}");
+        }
     }
 
     #[test]
