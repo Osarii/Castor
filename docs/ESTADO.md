@@ -1,5 +1,25 @@
 # Estado de Quimera
 
+## Traspaso 2026-12-14 19:40 — demo de mañana: `radar-wifi` (leer primero)
+
+El usuario presenta Quimera el 2026-12-15. Responderle en español neutro con «tú». Quimera construye la app; la sesión solo prepara el pedido y la lanza.
+
+**Qué es:** app «¿Quién está en mi wifi?»: radar, categorías con iconos (móvil, PC, consola, TV, impresora…), avisos de desconocidos, medidor de consumo de ESTA Mac y semáforo «Protege tu red». Prioridad: que funcione, que consuma poco, que se vea muy bien.
+
+**Stack decidido:** Bun + TypeScript + Svelte 5 + Vite, sin Node, Rust ni Tauri. Se pasó a Bun porque el instalador de Quimera mete las librerías de Rust en `package.json` y da 404. Swift tampoco sirve: el motor no acepta `swift test`.
+
+**Pedido completo:** `/Users/osari/Library/Application Support/Claude/side-session-notes/local_6fc73c32-c880-46b9-8ca8-df30ea9873f4/radar-wifi-pedido.md` (incluye la regla: las cinco fases con area `otro`, para que no falle la validación).
+
+**Estado en Quimera:** Apps → Nueva app, abierto, nombre `radar-wifi`, tipo Escritorio, pedido Bun ya cargado. NO autorizado ni enviado a revisión; sin fases. Carpeta `~/Quimera/Apps/radar-wifi` creada (puede tener restos `.quimera-deps` del intento con Rust). Implementa y supervisa Gravity (agy); planifica Codex, cuenta predeterminada (se renueva a las 22:16). `rust-pro` quedó instalada y ya no hace falta.
+
+**Siguiente paso:** marcar la autorización → «Revisar pedido con IA» → comprobar que la especificación conserva la regla de áreas → «Planificar» → revisar fases y lanzar. No instalar skills ni cerrar la ventana mientras planifica. La primera autorización se desmarca sola si se crea la carpeta.
+
+**Cómo ver y pulsar la app:** corre en desarrollo desde `/Users/osari/Documents/Castor` con puente de UI (`~/Library/Application Support/cr.castor.fde/ui-bridge.json`, el mismo del MCP `quimera_mcp`, que no está conectado): POST `/ui` con `{"accion":"snapshot"|"texto"|"click"|"escribir"}`. Los desplegables no se pueden cambiar así. No tocar ese checkout ni reiniciar la app.
+
+**Ramas sin unir (no unir mientras haya algo corriendo):**
+- `claude/gallant-heyrovsky-945284`: asistente por pantallas, fallo de la autorización, botón «Actualizar recomendaciones» y skills opcionales (`ac34986d`, toca Rust). Reportado por esa sesión, no probado en la app.
+- `claude/planificador-sin-fallos-6c6464`: reintento con el error, reglas al planificador y corrección automática; además, encargos aprobados sobre Cargo/instalador y planificación reanudable (mensaje en cola, sin confirmar lectura). En curso.
+
 **Última sesión documentada:** 2026-11-25 (MCP, puente de UI, rondas de Codex, cuentas multiagente): `docs/SESION_2026-11-25_mcp_ui_cuentas.md`.
 
 ## Navegador propio — P01 (rama `experimentos/servo-lodge`)
