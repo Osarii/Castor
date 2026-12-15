@@ -107,7 +107,7 @@
     lazo = lienzoVisible(raiz, ahora => {
       if (!visible() || !enPrimerPlano()) { ultimoCuadro = undefined; return false; }
       const quieto = !puedeAnimar(raiz);
-      if (!quieto && activa && !reproduciendo && suavizado >= 1 && ahora - ultimoPintado < 80) return true;
+      if (!quieto && activa && !reproduciendo && suavizado >= 1 && ahora - ultimoPintado < 30) return true;
       ultimoPintado = ahora;
       dibujar(ahora, quieto);
       return !quieto && (reproduciendo || suavizado < 1 || (activa && origenReloj !== undefined));
@@ -118,7 +118,7 @@
     window.addEventListener('focus', volver);
     window.addEventListener('blur', volver);
     document.addEventListener('visibilitychange', volver);
-    // En movimiento reducido conserva un reloj sobrio de 1 s; con movimiento activo corre fluido en lienzoVisible (60 fps).
+    // En movimiento reducido conserva un reloj sobrio de 1 s; con movimiento activo corre en lienzoVisible a unos 30 fps.
     const relojVivo = setInterval(() => { if (activa && visible() && enPrimerPlano() && !puedeAnimar(raiz)) lazo?.pedir(); }, 1000);
     return () => {
       clearInterval(relojVivo);
