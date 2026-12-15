@@ -3,6 +3,15 @@ use std::collections::{HashMap, HashSet};
 
 pub const CONTENIDO_DEL_PEDIDO: &str = "Si el pedido solicita que la app traiga datos o contenido fijo (tickets, preguntas, productos, textos), encarga a una fase crearlos y guardarlos en el archivo de datos, antes de consumirlos. Incluye criterios y pruebas de cantidad exacta pedida, campos completos, identificadores únicos y contenido sin repetirse; nunca archivos vacíos, marcadores ni contenido por confirmar o pendiente de confirmación. Para tickets con tres soluciones, crea tres opciones distintas y exactamente una correcta por ticket, con una prueba que lo compruebe. El contenido que se pide crear es un entregable, no un dato del negocio que deba aportar la persona. Si la persona elige «Que Quimera lo decida», inventa contenido realista respetando el pedido y escribe esa decisión en el plan. Si falta una decisión imprescindible ajena al contenido solicitado, pregunta antes de crear; no dejes entregables pendientes.";
 
+/// Reglas que comprueban `validar_detalle` y `validar_fases`, dichas al planificador antes de que responda.
+pub const REGLAS_DEL_PLAN: &str = "El plan se rechaza si incumple cualquiera de estas reglas. \
+1) Cada fase tiene objetivo, pasos, criterios, pruebas y archivos, sin elementos vacíos. \
+2) Archivos de backend son los de las carpetas api/, backend/, server/ o migrations/, los llamados server.* o api.* y los .sql. Archivos de frontend son los de la carpeta frontend/ y los .html, .css, .svelte, .vue, .jsx y .tsx. Una fase con area \"backend\" no lleva archivos de frontend y una con area \"frontend\" no lleva archivos de backend; si una fase necesita ambos, usa area \"otro\". \
+3) Toda fase con area \"frontend\" declara ruta_captura; una fase \"backend\" nunca la declara. \
+4) Si hay alguna fase \"frontend\" y alguna \"backend\", existe una fase \"integracion\" cuyo depende_de incluye el id de todas ellas, y ningún archivo de frontend se repite en backend. \
+5) Dos fases que no dependen una de otra no comparten archivos. \
+6) comando_pruebas solo puede ser: cargo test --offline (requiere Cargo.toml), bun test, bun run test o npm test (estos dos requieren package.json), python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... (requiere go.mod) o node --test. No agregues otras opciones, como --manifest-path, ni operadores de shell. El archivo que requiere el comando existe ya o está en los archivos de la fase o de una fase de la que depende. Sin comando detectado, toda fase de código declara comando_pruebas.";
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct FasePrevista {
