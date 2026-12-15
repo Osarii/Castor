@@ -61,6 +61,7 @@
     esApp = false,
     tipoProyectoInicial,
     asegurarCarpeta,
+    vista = 'todo',
   }: {
     prompt: string;
     repo?: string;
@@ -88,6 +89,8 @@
     esApp?: boolean;
     tipoProyectoInicial?: TipoProyecto;
     asegurarCarpeta?: () => Promise<string | null>;
+    /** El asistente por pantallas muestra la revisión y las fases por separado, sin desmontarlas. */
+    vista?: 'todo' | 'revision' | 'fases';
   } = $props();
 
   const proveedor = $derived(proveedorDeAgente(agente));
@@ -513,95 +516,97 @@
 </script>
 
 <div class="fases-previstas">
-  <div class="pedidos">
-    <label>Agente para planificar
-      <select bind:value={proveedorPlan} disabled={cargando || creando}>
-        {#each opcionesPlan as [id, nombre] (id)}<option value={id}>{nombre}</option>{/each}
-      </select>
-    </label>
-    {#if proveedorCuenta}<label>Cuenta para planificar
-      <select bind:value={cuentaPlanificacion} disabled={cargando || creando || cargandoCuentas} onchange={() => (confirmado = false)}>
-        <option value="">Elige una cuenta de {NOMBRE_PROVEEDOR[proveedorCuenta]}</option>
-        {#each elegiblesPlan as cuenta (cuenta.id)}<option value={cuenta.id}>{cuenta.nombre}</option>{/each}
-      </select>
-    </label>
-    {:else if esDirecto}
-      <label>Modelo para planificar
-        <select bind:value={modeloPlan} disabled={cargandoModelos || cargando || creando} onchange={() => (confirmado = false)}>
-          <option value="">{cargandoModelos ? 'Consultando modelos…' : 'Selecciona un modelo'}</option>
-          {#each modelos as modelo (modelo)}<option value={modelo}>{modelo}</option>{/each}
+  <div class="preparacion" hidden={vista === 'fases'}>
+    <div class="pedidos">
+      <label>Agente para planificar
+        <select bind:value={proveedorPlan} disabled={cargando || creando}>
+          {#each opcionesPlan as [id, nombre] (id)}<option value={id}>{nombre}</option>{/each}
         </select>
       </label>
-    {/if}
-  </div>
-  {#if errorModelos}<p role="alert" class="fp-error">{errorModelos} <button type="button" class="control-vista" onclick={() => cargarModelos(proveedorPlan)}>Reintentar</button></p>{/if}
-  <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con el agente seleccionado. {proveedorPlan === 'ollama' ? 'Se ejecuta localmente.' : 'Puede consumir cuota o generar costo.'}</label>
-  {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
-  {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
-  <InstalacionStack {repo} ocupado={cargando} reintentar={() => void detallar(false)} />
-  {#if !original}
-    {#if !repo.trim() && !asegurarCarpeta}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
-    {#if accionesExternas}
-      <div class="fp-cab">
-        <button type="button" class="control-vista"
-          disabled={cargando || (!repo.trim() && !asegurarCarpeta) || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
-          onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
-      </div>
-    {:else}
-      <button type="button" class="control-vista primaria-vista" use:relleno
-        disabled={cargando || (!repo.trim() && !asegurarCarpeta) || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
-        onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
-    {/if}
-  {:else}
-    <div class="pedidos pedidos-comparacion" use:entrar>
-      <label class="pedido-col">Pedido original<CampoSugerencia value={original} readonly pista={false} maxAlto="240px" /></label>
-      <label class="pedido-col">Especificación para el plan<CampoSugerencia bind:value={aceptado} disabled={cargando || creando} pista={false} maxAlto="240px" /></label>
-    </div>
-    {#if preguntasPlan.length}
-      <fieldset disabled={cargando || creando} aria-label="Datos del negocio">
-        {#each preguntasPlan as dato (dato.clave)}
-          <label>
-            <span>{dato.pregunta}</span>
-            <textarea bind:value={respuestasNegocio[dato.clave]} required maxlength={MAX_RESPUESTA_NEGOCIO} rows="2"></textarea>
-          </label>
-          <button type="button" class="control-vista" aria-pressed={respuestasNegocio[dato.clave] === DECIDE_QUIMERA}
-            onclick={() => (respuestasNegocio[dato.clave] = DECIDE_QUIMERA)}>Que Quimera lo decida</button>
-        {/each}
-        {#if faltaNegocio}<p class="fp-detalle" role="status">{faltaNegocio}</p>{/if}
-      </fieldset>
-    {/if}
-    <div class="fp-cab">
-      <button type="button" class="control-vista" disabled={cargando || creando || aceptado === original} onclick={() => (aceptado = original)}>Usar el original</button>
-      {#if !accionesExternas}
-        <button type="button" class="control-vista"
-          disabled={!puedePlanificar}
-          onclick={() => void detallar(false)}>{cargando ? 'Planificando…' : 'Aceptar pedido y planificar'}</button>
+      {#if proveedorCuenta}<label>Cuenta para planificar
+        <select bind:value={cuentaPlanificacion} disabled={cargando || creando || cargandoCuentas} onchange={() => (confirmado = false)}>
+          <option value="">Elige una cuenta de {NOMBRE_PROVEEDOR[proveedorCuenta]}</option>
+          {#each elegiblesPlan as cuenta (cuenta.id)}<option value={cuenta.id}>{cuenta.nombre}</option>{/each}
+        </select>
+      </label>
+      {:else if esDirecto}
+        <label>Modelo para planificar
+          <select bind:value={modeloPlan} disabled={cargandoModelos || cargando || creando} onchange={() => (confirmado = false)}>
+            <option value="">{cargandoModelos ? 'Consultando modelos…' : 'Selecciona un modelo'}</option>
+            {#each modelos as modelo (modelo)}<option value={modelo}>{modelo}</option>{/each}
+          </select>
+        </label>
       {/if}
     </div>
-  {/if}
+    {#if errorModelos}<p role="alert" class="fp-error">{errorModelos} <button type="button" class="control-vista" onclick={() => cargarModelos(proveedorPlan)}>Reintentar</button></p>{/if}
+    <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con el agente seleccionado. {proveedorPlan === 'ollama' ? 'Se ejecuta localmente.' : 'Puede consumir cuota o generar costo.'}</label>
+    {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
+    {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
+    <InstalacionStack {repo} ocupado={cargando} reintentar={() => void detallar(false)} />
+    {#if !original}
+      {#if !repo.trim() && !asegurarCarpeta}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
+      {#if accionesExternas}
+        <div class="fp-cab">
+          <button type="button" class="control-vista"
+            disabled={cargando || (!repo.trim() && !asegurarCarpeta) || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
+            onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
+        </div>
+      {:else}
+        <button type="button" class="control-vista primaria-vista" use:relleno
+          disabled={cargando || (!repo.trim() && !asegurarCarpeta) || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
+          onclick={() => void detallar(true)}>{cargando ? 'Revisando el pedido…' : 'Revisar pedido con IA'}</button>
+      {/if}
+    {:else}
+      <div class="pedidos pedidos-comparacion" use:entrar>
+        <label class="pedido-col">Pedido original<CampoSugerencia value={original} readonly pista={false} maxAlto="240px" /></label>
+        <label class="pedido-col">Especificación para el plan<CampoSugerencia bind:value={aceptado} disabled={cargando || creando} pista={false} maxAlto="240px" /></label>
+      </div>
+      {#if preguntasPlan.length}
+        <fieldset disabled={cargando || creando} aria-label="Datos del negocio">
+          {#each preguntasPlan as dato (dato.clave)}
+            <label>
+              <span>{dato.pregunta}</span>
+              <textarea bind:value={respuestasNegocio[dato.clave]} required maxlength={MAX_RESPUESTA_NEGOCIO} rows="2"></textarea>
+            </label>
+            <button type="button" class="control-vista" aria-pressed={respuestasNegocio[dato.clave] === DECIDE_QUIMERA}
+              onclick={() => (respuestasNegocio[dato.clave] = DECIDE_QUIMERA)}>Que Quimera lo decida</button>
+          {/each}
+          {#if faltaNegocio}<p class="fp-detalle" role="status">{faltaNegocio}</p>{/if}
+        </fieldset>
+      {/if}
+      <div class="fp-cab">
+        <button type="button" class="control-vista" disabled={cargando || creando || aceptado === original} onclick={() => (aceptado = original)}>Usar el original</button>
+        {#if !accionesExternas}
+          <button type="button" class="control-vista"
+            disabled={!puedePlanificar}
+            onclick={() => void detallar(false)}>{cargando ? 'Planificando…' : 'Aceptar pedido y planificar'}</button>
+        {/if}
+      </div>
+    {/if}
 
-  <RecomendacionesProyecto
-    bind:this={recRef}
-    prompt={textoPlan}
-    {repo}
-    agentePlan={proveedorPlan}
-    {cuentaConsulta}
-    {confirmado}
-    {modeloPlan}
-    {proyectoPlan}
-    {tipoProyecto}
-    bind:stack={stackRecomendado}
-    {stackSugerido}
-    mostrarStack={esApp || (revisarAntesDePlanificar && Boolean(original))}
-    {palabrasSkills}
-    bind:skillsMarcadas
-    deshabilitado={cargando || creando}
-    {asegurarProyecto}
-    alCambiarRedactando={(valor) => (redactandoSkill = valor)}
-  />
+    <RecomendacionesProyecto
+      bind:this={recRef}
+      prompt={textoPlan}
+      {repo}
+      agentePlan={proveedorPlan}
+      {cuentaConsulta}
+      {confirmado}
+      {modeloPlan}
+      {proyectoPlan}
+      {tipoProyecto}
+      bind:stack={stackRecomendado}
+      {stackSugerido}
+      mostrarStack={esApp || (revisarAntesDePlanificar && Boolean(original))}
+      {palabrasSkills}
+      bind:skillsMarcadas
+      deshabilitado={cargando || creando}
+      {asegurarProyecto}
+      alCambiarRedactando={(valor) => (redactandoSkill = valor)}
+    />
+  </div>
 
   {#if planListo}
-    <div class="revision" use:entrar>
+    <div class="revision" hidden={vista === 'revision'} use:entrar>
       {#if errorCrear}<p class="fp-error" role="alert">{errorCrear}</p>{/if}
       {#if decisiones && editarDecisiones}{@render editarDecisiones(decisiones, avisoDecisiones, creando || cargando, fases)}{/if}
       <h3>Fases previstas</h3>
@@ -668,12 +673,13 @@
 </div>
 
 <style>
-  .fases-previstas, .revision, fieldset {
+  .fases-previstas, .preparacion, .revision, fieldset {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     min-width: 0;
   }
+  .preparacion[hidden], .revision[hidden] { display: none; }
   .fases-previstas {
     padding: 12px;
     border: 1px solid var(--linea);
