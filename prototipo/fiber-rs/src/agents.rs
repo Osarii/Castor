@@ -258,6 +258,8 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
         "command(ls)", "command(pwd)", "command(cat)", "command(head)", "command(tail)",
         "command(grep)", "command(git status)", "command(git diff)",
         "command(git log)", "command(sleep)",
+        // Sin esto el implementador no puede probar su trabajo y en modo sin ventana se rinde.
+        "command(bun test)", "command(bun run build)",
     ];
     let configuracion_permisos = serde_json::json!({"permissions": {"allow": AGY_COMANDOS_SEGUROS}});
     Ok(SolicitudAislada {

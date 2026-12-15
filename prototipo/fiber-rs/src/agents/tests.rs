@@ -311,7 +311,7 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
         let indice = sol.args.iter().position(|arg| arg == "--settings").unwrap();
         let settings: serde_json::Value = serde_json::from_str(&sol.args[indice + 1]).unwrap();
         let permitidos = settings["permissions"]["allow"].as_array().unwrap();
-        for comando in ["ls", "pwd", "cat", "head", "tail", "grep", "git status", "git diff", "git log", "sleep"] {
+        for comando in ["ls", "pwd", "cat", "head", "tail", "grep", "git status", "git diff", "git log", "sleep", "bun test", "bun run build"] {
             assert!(permitidos.contains(&serde_json::Value::String(format!("command({comando})"))));
         }
         assert!(!permitidos.contains(&serde_json::Value::String("command(find)".to_string())));
