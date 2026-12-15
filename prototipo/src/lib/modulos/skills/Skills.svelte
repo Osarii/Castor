@@ -68,7 +68,7 @@
   const proyectoActivo = $derived(
     resolverProyectoDestino(listaProyectos, nav.proyecto, seleccionManualId),
   );
-  /** Las skills se instalan una vez para todo Quimera; los MCPs y plugins siguen por proyecto. */
+  /** Las skills se instalan una vez para todo Quimera y cada proyecto marca cuáles usa; MCPs y plugins siguen por proyecto. */
   const destinoSkills: ProyectoDestino = { id: 'equipo', nombre: 'todo Quimera' };
   const repoActivo = $derived(proyectos.lista.find(p => p.id === proyectoActivo?.id)?.repo ?? null);
   const instaladosActuales = $derived(respuestaDelProyecto(respuestaInstalados, destinoSkills));

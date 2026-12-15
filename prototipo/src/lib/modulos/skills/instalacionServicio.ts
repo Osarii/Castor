@@ -167,6 +167,17 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
     }
   }
 
+  /** Skills instaladas que el proyecto marcó; `siempre` son las de todos los proyectos. */
+  async function skillsMarcadas(proyectoId: string, cambios?: { id: string; marcada: boolean }[]) {
+    const proy = validarProyectoIdCliente(proyectoId);
+    const respuesta = await invocar(cambios ? 'marcar_skills' : 'skills_marcadas',
+      cambios ? { proyectoId: proy, cambios } : { proyectoId: proy });
+    const v = respuesta as { marcadas?: unknown; siempre?: unknown } | null;
+    const textos = (lista: unknown): lista is string[] => Array.isArray(lista) && lista.every(x => typeof x === 'string');
+    if (!v || !textos(v.marcadas) || !textos(v.siempre)) throw new Error('No se pudo leer qué skills usa el proyecto.');
+    return { marcadas: v.marcadas, siempre: v.siempre };
+  }
+
   const comparaciones = new WeakMap<RevisionCopia, Promise<boolean>>();
 
   function compararCopia(copia: RevisionCopia): Promise<boolean> {
@@ -185,6 +196,7 @@ export function crearServicioInstalacion({ invocar = invocarTauri }: { invocar?:
 
   return {
     consultarSkillsLocales,
+    skillsMarcadas,
     guardarSkillLocal,
     desinstalarCopia,
     compararCopia,

@@ -209,6 +209,9 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
             "exec".into(),
             "--json".into(),
             "--ignore-user-config".into(),
+            // Sin esto Codex ofrece las skills globales del equipo aunque el proyecto no las marque.
+            "-c".into(),
+            "skills.include_instructions=false".into(),
             "--sandbox".into(),
             sandbox_propio_codex().into(),
             "--cd".into(),

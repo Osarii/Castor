@@ -49,7 +49,6 @@
     type PasoNuevaTarea,
   } from './nuevaTareaModelo';
   import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
-  import { servicioInstalacion } from '$lib/modulos/skills/instalacionServicio';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { dependenciasProyecto } from '$lib/servicios/dependencias';
   import DatosNuevaApp from '$lib/modulos/apps/DatosNuevaApp.svelte';
@@ -571,10 +570,7 @@
       if (!proyecto) return;
       const idProyecto = proyecto.id;
       const idMotorProyecto = proyecto.trabajo_id ?? proyecto.id;
-      const cambiosSkills = fasesRef?.cambiosSkillsLocalesParaActivar() ?? [];
-      if (cambiosSkills.length > 0) {
-        await servicioInstalacion().consultarSkillsLocales(idMotorProyecto, ruta, cambiosSkills);
-      }
+      await fasesRef?.activarSkillsElegidas(idMotorProyecto, ruta);
       if (appEscritorio) await dependenciasProyecto.nuevaApp(ruta, permitirDependencias);
       tareasUI.creando = { proyectoId: idProyecto, titulo: nombre };
       const manifiesto = aplicarRolesAManifiesto({

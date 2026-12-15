@@ -329,23 +329,29 @@ export function puntuarSkillRecomendada(
 }
 
 export interface SkillInstaladaRecomendada {
+  /** Solo las instaladas desde la biblioteca; las detectadas se identifican por nombre. */
+  id?: string;
   name: string;
   description: string;
-  origen: 'local' | 'proyecto';
+  origen: 'local' | 'instalada';
   etiquetaOrigen: string;
   sha256Total: string;
   conflicto: boolean;
   puntaje: number;
+  recomendada: boolean;
 }
 
+/** Todas las instaladas y, de las detectadas, las afines o ya elegidas. Ninguna queda marcada por sí sola. */
 export function recomendarSkillsInstaladas(params: {
   detectadas: readonly SkillDetectada[];
   instaladas: readonly ElementoInstalado[];
   bloqueadasNombres?: ReadonlySet<string>;
+  elegidas?: ReadonlySet<string>;
   tipoProyecto?: TipoProyecto;
   palabrasSkills: readonly string[];
 }): SkillInstaladaRecomendada[] {
   const bloqueadas = params.bloqueadasNombres ?? new Set<string>();
+  const contexto = { tipoProyecto: params.tipoProyecto, palabrasSkills: params.palabrasSkills };
   const porNombre = new Map<string, SkillInstaladaRecomendada>();
 
   for (const inst of params.instaladas) {
@@ -354,29 +360,26 @@ export function recomendarSkillsInstaladas(params: {
     const clave = inst.name.toLowerCase();
     if (bloqueadas.has(clave)) continue;
     const puntaje = puntuarSkillRecomendada(
-      { name: inst.name, description: inst.description, category: inst.category },
-      { tipoProyecto: params.tipoProyecto, palabrasSkills: params.palabrasSkills },
-    );
-    if (puntaje < PUNTAJE_MINIMO_RECOMENDACION) continue;
+      { name: inst.name, description: inst.description, category: inst.category }, contexto);
     porNombre.set(clave, {
+      id: inst.id,
       name: inst.name,
       description: inst.description,
-      origen: 'proyecto',
-      etiquetaOrigen: 'Instalada en este proyecto',
+      origen: 'instalada',
+      etiquetaOrigen: 'Instalada desde la biblioteca',
       sha256Total: inst.sha256Total,
       conflicto: false,
       puntaje,
+      recomendada: puntaje >= PUNTAJE_MINIMO_RECOMENDACION,
     });
   }
 
   for (const det of params.detectadas) {
     const clave = det.name.toLowerCase();
     if (bloqueadas.has(clave) || porNombre.has(clave)) continue;
-    const puntaje = puntuarSkillRecomendada(
-      { name: det.name, description: det.description },
-      { tipoProyecto: params.tipoProyecto, palabrasSkills: params.palabrasSkills },
-    );
-    if (puntaje < PUNTAJE_MINIMO_RECOMENDACION) continue;
+    const puntaje = puntuarSkillRecomendada({ name: det.name, description: det.description }, contexto);
+    const recomendada = puntaje >= PUNTAJE_MINIMO_RECOMENDACION;
+    if (!recomendada && !params.elegidas?.has(clave)) continue;
     porNombre.set(clave, {
       name: det.name,
       description: det.description,
@@ -385,6 +388,7 @@ export function recomendarSkillsInstaladas(params: {
       sha256Total: det.sha256Total,
       conflicto: det.conflicto,
       puntaje,
+      recomendada,
     });
   }
 
