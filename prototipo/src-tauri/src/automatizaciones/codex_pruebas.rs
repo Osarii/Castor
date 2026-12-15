@@ -16,6 +16,8 @@ fn construye_los_argumentos_sin_interpretar_el_prompt() {
             "exec",
             "--json",
             "--ignore-user-config",
+            "-c",
+            "skills.include_instructions=false",
             "--sandbox",
             "read-only",
             "--cd",

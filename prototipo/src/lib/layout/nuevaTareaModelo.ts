@@ -152,6 +152,31 @@ export function principalDeshabilitadoNuevaTarea(datos: DatosNuevaTarea): boolea
   return !datos.puedePlanificar;
 }
 
+/** Pantalla que se muestra: la pedida, sin pasar de la que los datos y el plan permiten. */
+export function pasoVisibleNuevaTarea(solicitado: PasoNuevaTarea, datos: DatosNuevaTarea): PasoNuevaTarea {
+  return Math.min(solicitado, pasoActualNuevaTarea(datos)) as PasoNuevaTarea;
+}
+
+/** Texto y estado del pie según la pantalla visible. */
+export function pieNuevaTarea(paso: PasoNuevaTarea, datos: DatosNuevaTarea) {
+  const ocupado = datos.creando || datos.planificando;
+  if (paso === 1) {
+    return {
+      falta: ocupado ? '' : queFaltaDatos(datos),
+      etiqueta: 'Siguiente',
+      deshabilitado: ocupado || !datosListosParaPlan(datos),
+    };
+  }
+  if (paso === 2 && datos.planListo && !ocupado) {
+    return { falta: '', etiqueta: 'Ver fases', deshabilitado: false };
+  }
+  return {
+    falta: queFaltaNuevaTarea(datos),
+    etiqueta: etiquetaBotonPrincipal(datos),
+    deshabilitado: principalDeshabilitadoNuevaTarea(datos),
+  };
+}
+
 const NOMBRE_AGENTE_PLAN: Record<AgentePlan, string> = {
   codex: 'Codex',
   claude: 'Claude Code',

@@ -30,6 +30,7 @@ pub mod reforzado_tipos;
 pub mod skill_generada;
 mod skills_locales;
 mod skills_locales_disco;
+mod skills_marcadas;
 
 pub(crate) use skills_locales_disco::{CONSIGNA as CONSIGNA_SKILLS_LOCALES, ORIGEN_INDICE as ORIGEN_SKILLS_LOCALES};
 
@@ -72,7 +73,8 @@ pub(crate) fn comprobaciones_activas() -> bool {
     [instalacion_disco::ruta_manifiesto_proyecto(&carpeta, &proyecto),
         instalacion_disco::ruta_manifiesto_proyecto(&carpeta, instalacion_tipos::PROYECTO_EQUIPO),
         reforzado::ruta_manifiesto_reforzados(&carpeta, &proyecto),
-        skills_locales_disco::ruta_seleccion(&carpeta, &proyecto)].iter()
+        skills_locales_disco::ruta_seleccion(&carpeta, &proyecto),
+        skills_locales_disco::ruta_seleccion(&carpeta, instalacion_tipos::PROYECTO_EQUIPO)].iter()
         .any(|p| !std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
 }
 
@@ -313,6 +315,7 @@ pub fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, String>
         "detectar_skills_locales" | "seleccionar_skills_locales" => {
             skills_locales_disco::comando(data, accion, datos)
         }
+        "skills_marcadas" | "marcar_skills" => skills_marcadas::comando(data, accion, datos),
         "guardar_skill_local" => skills_locales_disco::guardar_generada(data, datos),
         "desinstalar_bloqueada" => seguridad_copias::desinstalar(data, datos),
         "estado_agentes" => aportes::comando_estado_agentes(data, datos),
