@@ -19,6 +19,7 @@
   } from '$lib/servicios/vistaFases';
   import {
     etiquetaCapaStack,
+    hayOtrasRecomendaciones,
     recomendarSkillsInstaladas,
     seleccionarSkillsCatalogo,
     stackParaEnvio,
@@ -80,8 +81,16 @@
   let borradorSkill = $state('');
   let skillGuardadaNombre = $state('');
 
+  // «Actualizar» oculta lo mostrado y no elegido; las elegidas se quedan.
+  let descartadas = $state.raw<ReadonlySet<string>>(new Set());
+  let recarga = $state(0);
+  let actualizando = $state(false);
+  let avisoRecomendaciones = $state('');
+  let rondaPendiente: { visibles: string[]; descartadas: ReadonlySet<string> } | undefined;
+  let claveRonda = '';
+
   const tieneStack = $derived(mostrarStack || stackSugerido !== undefined || stack.length > 0);
-  const skillsInstaladas = $derived(
+  const candidatasInstaladas = $derived(
     recomendarSkillsInstaladas({
       detectadas,
       instaladas,
@@ -90,9 +99,13 @@
       palabrasSkills,
     }),
   );
+  const skillsInstaladas = $derived(
+    candidatasInstaladas.filter(s => s.origen === 'proyecto' || estaMarcada(s.name) || !descartadas.has(s.name.toLowerCase())),
+  );
   const nombresExcluidos = $derived(
     new Set([
-      ...skillsInstaladas.map(s => s.name.toLowerCase()),
+      ...descartadas,
+      ...candidatasInstaladas.map(s => s.name.toLowerCase()),
       ...instaladas.map(i => i.name.toLowerCase()),
     ]),
   );
@@ -120,6 +133,36 @@
       !skillGuardadaNombre &&
       Boolean(tipoProyecto || palabrasSkills.length > 0),
   );
+
+  function estaMarcada(name: string) {
+    return skillsMarcadas.some(n => n.toLowerCase() === name.toLowerCase());
+  }
+
+  function nombresVisibles() {
+    return [...skillsInstaladas.map(s => s.name), ...skillsCatalogo.map(e => e.item.name)].map(n => n.toLowerCase());
+  }
+
+  function actualizarRecomendaciones() {
+    if (buscandoSkills) return;
+    const visibles = nombresVisibles();
+    rondaPendiente = { visibles, descartadas };
+    descartadas = new Set([...descartadas, ...visibles.filter(n => !estaMarcada(n))]);
+    avisoRecomendaciones = '';
+    actualizando = true;
+    recarga += 1;
+  }
+
+  function cerrarRonda(falloBiblioteca: boolean) {
+    const ronda = rondaPendiente;
+    if (!ronda) return;
+    rondaPendiente = undefined;
+    actualizando = false;
+    if (hayOtrasRecomendaciones(ronda.visibles, nombresVisibles())) return;
+    descartadas = ronda.descartadas;
+    avisoRecomendaciones = falloBiblioteca
+      ? 'No se pudo consultar la biblioteca. Inténtalo de nuevo.'
+      : 'No hay otras recomendaciones para este pedido.';
+  }
 
   export function cambiosSkillsLocalesParaActivar(): CambioSkillLocal[] {
     const marcadas = new Set(skillsMarcadas.map(n => n.toLowerCase()));
@@ -156,6 +199,15 @@
     const proy = proyectoPlan?.trim() || null;
     const palabras = [...palabrasSkills];
     const tipo = tipoProyecto;
+    const clave = `${tipo ?? ''}|${palabras.join(',')}`;
+    void recarga;
+    if (clave !== claveRonda) {
+      claveRonda = clave;
+      descartadas = new Set();
+      rondaPendiente = undefined;
+      actualizando = false;
+      avisoRecomendaciones = '';
+    }
     if (!enTauri() || (!tipo && palabras.length === 0)) {
       detectadas = [];
       instaladas = [];
@@ -165,6 +217,7 @@
     }
 
     let cancelado = false;
+    let falloBiblioteca = false;
     buscandoSkills = true;
     const instSrv = servicioInstalacion();
     const catSrv = servicioCatalogo();
@@ -206,10 +259,13 @@
     const cargaCatalogo = terminos.length
       ? Promise.allSettled(
           terminos.map(texto =>
-            catSrv.consultarCatalogo({ tipo: 'skills', texto, limite: 5, mostrarBloqueadas: false }),
+            catSrv.consultarCatalogo({ tipo: 'skills', texto, limite: 20, mostrarBloqueadas: false }),
           ),
         ).then(resultados => {
           if (cancelado) return;
+          falloBiblioteca = resultados.some(r => r.status === 'rejected');
+          // Sin respuesta de la biblioteca se conserva lo que ya se veía.
+          if (resultados.every(r => r.status === 'rejected')) return;
           const acumulados: ResumenElemento[] = [];
           for (const r of resultados) {
             if (r.status === 'fulfilled') acumulados.push(...r.value.items);
@@ -221,7 +277,9 @@
         });
 
     Promise.allSettled([cargaLocales, cargaInstaladas, cargaCatalogo]).finally(() => {
-      if (!cancelado) buscandoSkills = false;
+      if (cancelado) return;
+      buscandoSkills = false;
+      cerrarRonda(falloBiblioteca);
     });
 
     return () => {
@@ -439,6 +497,16 @@
         </section>
       {/if}
 
+      {#if tipoProyecto || palabrasSkills.length > 0}
+        <div class="rec-actualizar">
+          <button type="button" class="control-vista" disabled={deshabilitado || buscandoSkills || preparandoId !== null}
+            aria-busy={actualizando} onclick={actualizarRecomendaciones}>
+            {actualizando ? 'Buscando otras…' : 'Actualizar recomendaciones'}
+          </button>
+          <span class="rec-meta" role="status">{avisoRecomendaciones || 'Busca otras skills. No consume cuota.'}</span>
+        </div>
+      {/if}
+
       {#if puedeOfrecerCrearSkill && !borradorSkill}
         <section class="rec-seccion rec-crear-skill" aria-label="Crear una skill para este proyecto">
           <p class="rec-motivo">
@@ -636,6 +704,8 @@
   .rec-crear-skill {
     justify-items: start;
   }
+  .rec-actualizar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rec-actualizar .control-vista { flex: none; padding-inline: 10px; font-size: var(--f-sec); }
   .rec-textarea-skill {
     width: 100%;
     min-width: 0;
