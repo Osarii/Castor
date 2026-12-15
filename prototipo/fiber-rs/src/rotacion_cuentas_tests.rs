@@ -45,3 +45,19 @@ fn pasa_a_la_otra_cuenta_y_espera_solo_cuando_todas_se_agotan() {
     assert_eq!((espera.hasta_unix, espera.hora_conocida), (5901, false), "no espera una hora lejana");
     let _ = std::fs::remove_dir_all(&data);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn claude_no_rota_a_una_cuenta_sin_sesion() {
+    let data = std::env::temp_dir().join(format!("rotar-{}", uuid::Uuid::new_v4()));
+    let cuenta = data.join("cuentas-claude/propia");
+    std::fs::create_dir_all(&cuenta).unwrap();
+    std::fs::create_dir_all(data.join(".claude")).unwrap();
+    std::fs::write(data.join("cuentas_claude.json"),
+        r#"[{"id":"propia","nombre":"propia","creada":"2026-12-14T00:00:00Z"}]"#).unwrap();
+    assert!(!puede_trabajar(Proveedor::Claude, &data.join(".claude"))
+        || std::env::var_os("ANTHROPIC_API_KEY").is_some() || std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN").is_some());
+    std::fs::write(cuenta.join("oauth-token"), "x").unwrap();
+    assert!(puede_trabajar(Proveedor::Claude, &cuenta));
+    let _ = std::fs::remove_dir_all(&data);
+}

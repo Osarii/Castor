@@ -29,6 +29,14 @@ fn fijada_por_la_persona(t: &Tarea, indice: usize) -> bool {
         .and_then(|v| proveedor(&v.agente)).is_some_and(|(i, _)| i == indice)
 }
 
+/// En macOS el proceso aislado no abre el llavero: una cuenta de Claude sin sesión en archivo
+/// no puede trabajar, así que rotar a ella solo cambiaría la espera por un fallo.
+fn puede_trabajar(tipo: Proveedor, ruta: &Path) -> bool {
+    !(cfg!(target_os = "macos") && tipo == Proveedor::Claude)
+        || ["oauth-token", ".credentials.json"].iter().any(|archivo| ruta.join(archivo).is_file())
+        || ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"].iter().any(|v| std::env::var_os(v).is_some())
+}
+
 /// Tras dejar la tarea en espera por cuota, la libera si queda otra cuenta sin agotar.
 pub(crate) fn rotar(o: &mut Objetivo, i: usize, data: &Path) {
     let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else { return };
@@ -63,7 +71,8 @@ fn rotar_en(o: &mut Objetivo, i: usize, data: &Path, home: &Path, ahora: u64) {
     let Ok(lista) = almacen.listar() else { return };
     let libre = [actual, PREDETERMINADA.into()].into_iter()
         .chain(lista.into_iter().map(|c| c.id))
-        .find(|id| !agotadas.contains_key(&clave(id)) && almacen.ruta(id).is_ok());
+        .find(|id| !agotadas.contains_key(&clave(id))
+            && almacen.ruta(id).is_ok_and(|ruta| puede_trabajar(tipo, &ruta)));
     let Some(nueva) = libre else { return };
 
     match indice {
