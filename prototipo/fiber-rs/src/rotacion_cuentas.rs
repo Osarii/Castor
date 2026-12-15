@@ -7,6 +7,8 @@ use crate::cuentas_agente::{AlmacenCuentas, Proveedor, PREDETERMINADA};
 use crate::objetivos::{Objetivo, Tarea};
 
 const ARCHIVO: &str = "cuentas_agotadas.json";
+/// La hora de reinicio del proveedor puede venir en otra zona horaria; se vuelve a probar sin fiarse de ella.
+const MAXIMA_ESPERA_SECS: u64 = crate::cuota_espera::INTERVALO_REINTENTO_SECS;
 
 /// Recuerda con qué cuentas arrancó el intento: otra fase puede cambiarlas antes de que termine.
 pub(crate) fn registrar(o: &mut Objetivo, i: usize) {
@@ -34,8 +36,14 @@ pub(crate) fn rotar(o: &mut Objetivo, i: usize, data: &Path) {
 }
 
 fn rotar_en(o: &mut Objetivo, i: usize, data: &Path, home: &Path, ahora: u64) {
-    let Some(espera) = o.tareas[i].espera_cuota.clone() else { return };
+    let Some(mut espera) = o.tareas[i].espera_cuota.clone() else { return };
     let Some((indice, tipo)) = proveedor(&espera.agente) else { return };
+    if espera.hasta_unix > ahora + MAXIMA_ESPERA_SECS {
+        espera.hasta_unix = ahora + MAXIMA_ESPERA_SECS;
+        espera.hora_conocida = false;
+        o.tareas[i].motivo = crate::cuota_espera::mensaje_espera(&espera);
+        o.tareas[i].espera_cuota = Some(espera.clone());
+    }
     let almacen = AlmacenCuentas::para(data, home, tipo);
     let usada = o.tareas[i].cuentas_intento[indice].clone().unwrap_or_else(|| PREDETERMINADA.into());
 
