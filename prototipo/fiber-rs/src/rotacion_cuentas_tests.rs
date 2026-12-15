@@ -38,5 +38,10 @@ fn pasa_a_la_otra_cuenta_y_espera_solo_cuando_todas_se_agotan() {
 
     agotar(&mut o, &data, 5000);
     assert_eq!(o.cuenta_codex.as_deref(), Some("predeterminada"), "pasado el plazo vuelve a probar");
+    registrar(&mut o, 0);
+    o.tareas[0].espera_cuota = Some(EsperaCuota { agente: "codex".into(), hasta_unix: 100_000, hora_conocida: true });
+    rotar_en(&mut o, 0, &data, &data, 5001);
+    let espera = o.tareas[0].espera_cuota.as_ref().expect("todas agotadas");
+    assert_eq!((espera.hasta_unix, espera.hora_conocida), (5901, false), "no espera una hora lejana");
     let _ = std::fs::remove_dir_all(&data);
 }
