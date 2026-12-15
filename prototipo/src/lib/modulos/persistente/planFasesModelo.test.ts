@@ -80,3 +80,9 @@ test('FasesPrevistas no enlaza undefined a SelectorCuentaFase', async () => {
   expect(fuente).not.toContain('bind:cuenta={cuentasFases[fase.id]}');
   expect(fuente).toContain('bind:cuenta={() => cuentasFases[fase.id] ?? \'\'');
 });
+
+test('crear la carpeta al revisar no reinicia la autorización de cuota', async () => {
+  const fuente = await Bun.file(new URL('./FasesPrevistas.svelte', import.meta.url)).text();
+  expect(fuente).toContain('if (asegurandoCarpeta && ultimoContextoPlan) actual.repo = ultimoContextoPlan.repo;');
+  expect(fuente).toContain('asegurandoCarpeta = true;\n        const rutaLista = await asegurarCarpeta();');
+});

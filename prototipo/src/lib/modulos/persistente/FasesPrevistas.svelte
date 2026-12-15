@@ -230,6 +230,8 @@
   let recRef = $state<ReturnType<typeof RecomendacionesProyecto>>();
   let avisoDecisiones = $state('');
   let pregunta = $state('');
+  // Crear la carpeta cambia `repo` a mitad de la consulta; ese cambio no debe borrar la autorización.
+  let asegurandoCarpeta = false;
   $effect(() => {
     const actual: ContextoPlanFases = {
       prompt,
@@ -238,6 +240,7 @@
       proveedorPlan,
       proyectoPlan: proyectoPlan?.trim() ?? '',
     };
+    if (asegurandoCarpeta && ultimoContextoPlan) actual.repo = ultimoContextoPlan.repo;
     if (ultimoContextoPlan === undefined) {
       ultimoContextoPlan = actual;
       return;
@@ -397,6 +400,7 @@
     error = null;
     try {
       if (asegurarCarpeta) {
+        asegurandoCarpeta = true;
         const rutaLista = await asegurarCarpeta();
         if (!rutaLista) return;
         ruta = rutaLista;
@@ -407,6 +411,7 @@
           proveedorPlan: agenteConsultado,
           proyectoPlan: proyectoConsultado?.trim() ?? '',
         };
+        asegurandoCarpeta = false;
       }
       const contextoConsultado: ContextoPlanFases = {
         prompt: pedido,
@@ -459,6 +464,7 @@
       error = e instanceof Error ? e.message : String(e);
       if (preguntarPorContenido(error)) error = null;
     } finally {
+      asegurandoCarpeta = false;
       cargando = false;
       etapaCarga = null;
     }
