@@ -139,7 +139,7 @@ export function bucleLineal(el: Element, cuadros: (Fotograma & { offset: number 
   return crearAnimacion(el, cuadros, { duration: ms(segundos), iterations: Infinity, easing: 'linear' });
 }
 
-export function giroContinuo(el: HTMLElement, segundos: number, inverso: boolean, desfase: number) {
+export function giroContinuo(el: HTMLElement | SVGElement, segundos: number, inverso: boolean, desfase: number) {
   if (!puedeAnimar(el) || !Number.isFinite(segundos) || segundos <= 0) return;
   const duracion = ms(segundos);
   const cuadros = [fotograma({ rotar: 0 }), fotograma({ rotar: inverso ? -360 : 360 })];

@@ -176,6 +176,7 @@ Los valores de los tokens eran 150 ms para `--t-rapido`, 200 ms para `--t-medio`
 
 | Archivo:línea | Elemento o componente | Propiedad, duración y curva | Tipo | ¿Tiene sentido? |
 | --- | --- | --- | --- | --- |
+| src/lib/ui/CargadorProgreso.svelte:29 | Cargador de fases de Hoy | Rotación sobre (100,100): halvan antihorario 10 s, strecken horario 3 s, lineal | `girarIndicador` → `giroContinuo` | Sí: estático con movimiento reducido; pausa fuera de pantalla, sección o ventana oculta |
 | src/app.css:443 | Botones y resúmenes | Escala .98 al pulsar y desplazamiento −1 px al pasar el puntero | Estados CSS | no: el estado del control ya se distingue |
 | src/app.css:376 | .btn | transition: transform var(--t-rapido) var(--e-out) | Transición CSS | no: el cambio de estado basta |
 | src/app.css:384 | .btn:active:not(:disabled) | transform: scale(.97) | Estado CSS | no: el estado es visible de inmediato |

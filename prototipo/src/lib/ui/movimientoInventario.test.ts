@@ -37,7 +37,7 @@ function visitar(valor: unknown, fn: (nodo: Record<string, any>) => void) {
 
 const motor = 'lib/ui/movimiento/motor.ts';
 const adaptadores = new Set(['entrada', 'salida', 'alternarMovimiento']);
-const accionesMotor = new Set(['momento', 'relleno', 'progreso', 'contar', 'entradaLateral', 'desplegarAcordeon', 'aparecer']);
+const accionesMotor = new Set(['momento', 'relleno', 'progreso', 'contar', 'entradaLateral', 'desplegarAcordeon', 'aparecer', 'girarIndicador']);
 const lienzosDelMotor = ['lib/ui/orbe/Orbe.svelte', 'lib/ui/voz/DictadoMonticulo.svelte'];
 const estiloSuelto = /(?:^|[;{])\s*(?:-webkit-)?(?:animation|transition)(?:-[\w-]+)?\s*:/im;
 

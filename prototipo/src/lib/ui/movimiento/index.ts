@@ -15,3 +15,4 @@ export { desplegarAcordeon } from './acordeon';
 export { calcularDestinoVisible, desplazarA, desplazarHacia, esRuedaDiscreta, pasoDesplazamiento, scrollSuave } from './desplazar';
 export { activarBrilloBotonesPrimarios, bordeBrillo, type OpcionesBordeBrillo } from './bordeBrillo';
 export { DURACION_BRILLO_DEFECTO, type ParColoresBrillo } from './bordeBrilloModelo';
+export { girarIndicador } from './girarIndicador.svelte';

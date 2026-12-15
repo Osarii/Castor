@@ -3,6 +3,8 @@
 @import './lib/ui/accesibilidad.css';
 @import './lib/ui/vistaEscritorio.css';
 
+:root { --cargador-rosa:#f700a8; --cargador-naranja:#ff8000; }
+
 :root { --panda-claro:#fff2df; --panda-oscuro:#292124; --panda-pliegue:#872b30; }
 
 @font-face {
