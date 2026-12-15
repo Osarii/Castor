@@ -393,6 +393,12 @@ export function recomendarSkillsInstaladas(params: {
   );
 }
 
+/** Indica si tras actualizar aparece alguna skill que antes no se veía. */
+export function hayOtrasRecomendaciones(antes: readonly string[], despues: readonly string[]): boolean {
+  const vistas = new Set(antes);
+  return despues.some(nombre => !vistas.has(nombre));
+}
+
 export interface SkillCatalogoRecomendada {
   item: ResumenElemento;
   puntaje: number;

@@ -13,6 +13,7 @@ import {
   seleccionarSkillsCatalogo,
   stackParaEnvio,
   tituloRecomendaciones,
+  hayOtrasRecomendaciones,
 } from './recomendacionesProyectoModelo';
 
 function skillLocal(name: string, description: string): SkillDetectada {
@@ -183,4 +184,10 @@ test('excluye bloqueadas, limita a 5 y prioriza relevancia en catálogo de Quime
   expect(catalogoRec).toHaveLength(5);
   expect(catalogoRec.some(s => s.item.name === 'tienda-bloqueada')).toBe(false);
   expect(catalogoRec.some(s => s.item.name === 'pagos-stripe')).toBe(false);
+});
+
+test('actualizar solo cuenta como novedad una skill que antes no se veía', () => {
+  expect(hayOtrasRecomendaciones(['a', 'b'], ['a', 'c'])).toBe(true);
+  expect(hayOtrasRecomendaciones(['a', 'b'], ['a'])).toBe(false);
+  expect(hayOtrasRecomendaciones([], [])).toBe(false);
 });
