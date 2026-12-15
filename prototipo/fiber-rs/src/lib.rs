@@ -86,6 +86,7 @@ pub mod api_costos;
 pub mod agente_personalizado;
 pub mod revision_api;
 pub mod cuota_espera;
+mod rotacion_cuentas;
 pub mod cierre_proyecto;
 pub mod alcance_pruebas;
 
