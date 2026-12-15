@@ -21,6 +21,52 @@ pub fn leer(texto: &str) -> Result<PlanProyecto, String> {
     Ok(PlanProyecto { fases, dependencias })
 }
 
+const SIN_RUNNER: &[&str] = &[
+    "swift", "swiftui", "xctest", "kotlin", "java", "c#", ".net", "asp.net", "dotnet", "flutter", "dart",
+    "php", "laravel", "ruby", "rails", "elixir",
+];
+
+/// Lenguaje sin ejecutor de pruebas admitido que el pedido exige, si lo hay.
+fn lenguaje_sin_runner(prompt: &str, tecnologias: &[&str], repo: &std::path::Path) -> Option<String> {
+    let palabras = |texto: &str| -> Vec<String> {
+        texto.to_lowercase()
+            .split(|c: char| !(c.is_alphanumeric() || matches!(c, '#' | '.')))
+            .map(|p| p.trim_end_matches('.').to_owned())
+            .filter(|p| !p.is_empty())
+            .collect()
+    };
+    if !tecnologias.is_empty() {
+        return tecnologias.iter().flat_map(|t| palabras(t)).find(|p| SIN_RUNNER.contains(&p.as_str()));
+    }
+    let es_swift = std::fs::read_dir(repo).ok()?.flatten().any(|e| {
+        let nombre = e.file_name().to_string_lossy().into_owned();
+        nombre == "Package.swift" || nombre.ends_with(".xcodeproj") || nombre.ends_with(".xcworkspace")
+    });
+    if es_swift {
+        return Some("swift".into());
+    }
+    // Sin stack elegido solo se mira Swift en el texto, y se respeta un «sin Swift».
+    let palabras = palabras(prompt);
+    palabras.iter().enumerate()
+        .find(|(i, p)| matches!(p.as_str(), "swift" | "swiftui")
+            && !palabras[i.saturating_sub(2)..*i].iter().any(|a| matches!(a.as_str(), "no" | "sin")))
+        .map(|(_, p)| p.clone())
+}
+
+/// Avisa antes de gastar cuota si el plan no podría tener pruebas que Quimera sepa ejecutar.
+pub fn exigir_runner(prompt: &str, tecnologias: &[&str], repo: &std::path::Path) -> Result<(), String> {
+    // Un repositorio con comando propio ya puede verificarse.
+    if crate::contexto_proyecto::comando_pruebas(repo).is_some() {
+        return Ok(());
+    }
+    match lenguaje_sin_runner(prompt, tecnologias, repo) {
+        None => Ok(()),
+        Some(lenguaje) => Err(format!(
+            "Quimera todavía no puede ejecutar pruebas de «{lenguaje}», así que no se planificó y no se gastó cuota. Elige un stack con pruebas admitidas: Rust (cargo test), TypeScript con Bun (bun test), Python (pytest) o Go (go test)."
+        )),
+    }
+}
+
 pub fn quitar_criterios_de_instalacion(fases: &mut [FasePrevista]) {
     if crate::dependencias_stack::instalacion_en_fase() { return; }
     for f in fases {
@@ -90,6 +136,30 @@ mod tests {
             fase("api", "backend", &["server/a.ts"], &["union"])]);
         assert_eq!(fases[1].depende_de.as_deref().unwrap(), ["ui"]);
         assert!(crate::planificacion_fases::validar_detalle(&fases).is_err());
+    }
+
+    fn repo_vacio() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("plan-stack-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn avisa_stack_sin_runner_y_no_confunde_los_admitidos() {
+        let repo = repo_vacio();
+        for techs in [&["Swift"][..], &["SwiftUI + SwiftData"], &["Kotlin"], &["Java 21"], &["ASP.NET"], &["C#"]] {
+            assert!(exigir_runner("app", techs, &repo).is_err(), "{techs:?}");
+        }
+        for techs in [&["Tauri + Svelte", "Rust"][..], &["JavaScript"], &["React + Vite + TypeScript"], &["Go"]] {
+            assert!(exigir_runner("app", techs, &repo).is_ok(), "{techs:?}");
+        }
+        assert!(exigir_runner("Haz una app nativa en Swift.", &[], &repo).is_err());
+        assert!(exigir_runner("Una app de notas, sin Swift", &[], &repo).is_ok());
+        std::fs::write(repo.join("Package.swift"), "").unwrap();
+        assert!(exigir_runner("Agrega filtros", &[], &repo).is_err());
+        std::fs::write(repo.join("Cargo.toml"), "").unwrap();
+        assert!(exigir_runner("Agrega filtros", &["Swift"], &repo).is_ok());
+        let _ = std::fs::remove_dir_all(repo);
     }
 
     #[test]

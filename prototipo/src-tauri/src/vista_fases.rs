@@ -143,6 +143,7 @@ pub async fn planificar_decisiones(
             let valor: serde_json::Value = serde_json::from_slice(&std::fs::read(&guardada).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             leer_plan_con_decisiones(&valor.to_string(), &ruta)?
         } else {
+            exigir_runner(&prompt, &stack, &ruta)?;
             consultar_planificador(
                 &data, &ruta, &agente, &cuenta, modelo_plan.as_deref(), proyecto_plan.as_deref(),
                 &mensaje, |texto| leer_plan_con_decisiones(texto, &ruta),
@@ -528,6 +529,7 @@ fn planificar_fases_bloqueante(
         escribir_cache_clave(data, &clave_cache_con_stack(&prompt, &repo, &nuevo_head, stack), &plan.fases)?;
         return Ok(plan.fases);
     }
+    exigir_runner(&prompt, stack, &ruta)?;
     let contexto = fiber_rs::contexto_proyecto::detectar_contexto(&ruta)?;
     let rutas: Vec<_> = contexto.archivos_codigo.iter().chain(&contexto.archivos_pruebas)
         .filter(|p| fiber_rs::scope_audit::patron_valido(p)).take(80).collect();
@@ -552,6 +554,19 @@ fn planificar_fases_bloqueante(
     crate::instalador_plan::guardar_plan(data, &nueva_clave, &plan)?;
     escribir_cache_clave(data, &nueva_clave, &plan.fases)?;
     Ok(plan.fases)
+}
+
+/// Falla antes de invocar al agente cuando el stack no tiene un ejecutor de pruebas admitido.
+fn exigir_runner(
+    prompt: &str,
+    stack: &[crate::recomendacion_proyecto::CapaStack],
+    repo: &std::path::Path,
+) -> Result<(), String> {
+    let codigo: Vec<&str> = stack.iter()
+        .filter(|c| matches!(c.capa.as_str(), "frontend" | "backend" | "pruebas"))
+        .map(|c| c.tecnologia.as_str())
+        .collect();
+    fiber_rs::plan_stack::exigir_runner(prompt, &codigo, repo)
 }
 
 fn validar_cuenta_planificador(data: &std::path::Path, agente: &str, cuenta: &str) -> Result<Option<&'static str>, String> {
@@ -721,6 +736,23 @@ mod tests {
         for regla in ["ruta_captura", "depende_de", "area \"otro\"", "cargo test", "Cargo.toml"] {
             assert!(fiber_rs::planificacion_fases::REGLAS_DEL_PLAN.contains(regla), "{regla}");
         }
+    }
+
+    #[test]
+    fn stack_swift_se_rechaza_antes_de_invocar_al_agente() {
+        let repo = tempfile_repo();
+        let stack = [crate::recomendacion_proyecto::CapaStack {
+            capa: "frontend".into(), tecnologia: "SwiftUI".into(), motivo: String::new(),
+        }];
+        assert!(exigir_runner("Una app", &stack, &repo).unwrap_err().contains("no se gastó cuota"));
+        assert!(exigir_runner("Una app", &[], &repo).is_ok());
+        let _ = std::fs::remove_dir_all(repo);
+    }
+
+    fn tempfile_repo() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("planificador-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
