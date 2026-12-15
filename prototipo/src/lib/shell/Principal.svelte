@@ -257,7 +257,6 @@
       if (import.meta.env.DEV) medicionAgentes = enAsistente && !nav.proyecto && actividad.has(aliasAgente(id.slice(7))) ? { id: id.slice(7), inicio: performance.now() } : undefined;
       interfaz.agente = id.slice(7);
       irSeccion('agentes');
-      abrirInspectorAgentes();
     } else {
       if (id === 'agentes') interfaz.agente = '';
       irSeccion(id as VistaNavegacion);
