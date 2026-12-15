@@ -1,0 +1,47 @@
+use super::*;
+use crate::objetivos::{EsperaCuota, NuevoObjetivo, Politica, TareaInput, Variante};
+
+fn objetivo() -> Objetivo {
+    NuevoObjetivo {
+        cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
+        solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "x".into(), politica: Politica::default(),
+        tareas: vec![TareaInput {
+            id: "f".into(), criterio: "f".into(), depende_de: vec![], revision_manual: false,
+            archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,
+            variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::json!({}) }],
+        }],
+    }.construir()
+}
+
+fn agotar(o: &mut Objetivo, data: &Path, ahora: u64) {
+    registrar(o, 0);
+    o.tareas[0].espera_cuota = Some(EsperaCuota { agente: "codex".into(), hasta_unix: ahora + 900, hora_conocida: false });
+    rotar_en(o, 0, data, data, ahora);
+}
+
+#[test]
+fn pasa_a_la_otra_cuenta_y_espera_solo_cuando_todas_se_agotan() {
+    let data = std::env::temp_dir().join(format!("rotar-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(data.join("cuentas-codex/cuenta-2")).unwrap();
+    std::fs::create_dir_all(data.join(".codex")).unwrap();
+    std::fs::write(data.join("cuentas_codex.json"),
+        r#"[{"id":"cuenta-2","nombre":"cuenta 2","creada":"2026-12-14T00:00:00Z"}]"#).unwrap();
+
+    let mut o = objetivo();
+    agotar(&mut o, &data, 1000);
+    assert_eq!(o.cuenta_codex.as_deref(), Some("cuenta-2"));
+    assert!(o.tareas[0].espera_cuota.is_none());
+    assert_eq!(o.avisos.len(), 1);
+
+    agotar(&mut o, &data, 1001);
+    assert!(o.tareas[0].espera_cuota.is_some(), "sin cuentas libres debe seguir esperando");
+
+    agotar(&mut o, &data, 5000);
+    assert_eq!(o.cuenta_codex.as_deref(), Some("predeterminada"), "pasado el plazo vuelve a probar");
+    registrar(&mut o, 0);
+    o.tareas[0].espera_cuota = Some(EsperaCuota { agente: "codex".into(), hasta_unix: 100_000, hora_conocida: true });
+    rotar_en(&mut o, 0, &data, &data, 5001);
+    let espera = o.tareas[0].espera_cuota.as_ref().expect("todas agotadas");
+    assert_eq!((espera.hasta_unix, espera.hora_conocida), (5901, false), "no espera una hora lejana");
+    let _ = std::fs::remove_dir_all(&data);
+}

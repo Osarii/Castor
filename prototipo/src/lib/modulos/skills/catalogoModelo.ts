@@ -169,7 +169,7 @@ export function descripcionPolitica(politica: string, bloqueado: boolean): strin
   }
   switch (politica) {
     case 'inspeccionable_texto':
-      return 'Archivos de texto instalables por proyecto. Revisa todos sus archivos antes de aprobar la instalación.';
+      return 'Archivos de texto instalables en todo Quimera. Revisa todos sus archivos antes de aprobar la instalación.';
     case 'requiere_aprobacion_reforzada':
       return 'Aprobación reforzada: muestra qué ejecuta y a qué se conecta, queda apagado por defecto y exige segunda confirmación dentro del aislamiento.';
     default:
