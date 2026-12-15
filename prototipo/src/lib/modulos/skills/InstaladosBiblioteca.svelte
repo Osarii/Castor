@@ -13,6 +13,7 @@
   import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import { untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import UsarSiempre from './UsarSiempre.svelte';
   import DetalleInstaladoPanel from './DetalleInstalado.svelte';
   import UsoAgentesBiblioteca from './UsoAgentesBiblioteca.svelte';
   import {
@@ -173,7 +174,7 @@
 <section class="instalados" aria-label="Mis instalados">
   {#if !proyecto}
     <Tarjeta><EstadoVacio icono="maletin" titulo="Selecciona o crea un proyecto"
-      detalle="Las instalaciones valen para todo Quimera.">
+      detalle="Las skills instaladas se guardan en este equipo y cada proyecto elige cuáles usa.">
       <button class="control-vista" onclick={alIrACatalogo}>Explorar catálogo</button>
     </EstadoVacio></Tarjeta>
   {:else}
@@ -300,6 +301,7 @@
                       <span>Actualizado: {formatearFechaUnix(el.actualizadoEn)}</span>
                     </div>
                   </button>
+                  {#if proyecto.id === 'equipo' && el.tipo === 'skills'}<UsarSiempre id={el.id} deshabilitado={copia?.bloqueada} />{/if}
                   {#if copia}<AvisoCopiaBiblioteca {copia} {desinstalando} alDesinstalar={() => alDesinstalar(el.id)} />{/if}
                   <MenuBiblioteca nombre={el.name}>
                     <button type="button" class="b chico" data-cierra-popover onclick={(e) => abrirDetalle(el.id, e)}>
@@ -392,7 +394,5 @@
   .desc { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
   .item-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; font-size: var(--f-sec); color: var(--txt3); }
   .item-meta strong { color: var(--txt2); font-weight: 600; }
-  @container biblioteca (max-width: 520px) {
-    .buscador { max-width: none; width: 100%; }
-  }
+  @container biblioteca (max-width: 520px) { .buscador { max-width: none; width: 100%; } }
 </style>

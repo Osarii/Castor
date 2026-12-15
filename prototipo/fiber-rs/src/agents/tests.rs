@@ -270,7 +270,8 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
         let cfg = cfg_prueba();
         let sol = construir_solicitud_codex(&cfg, "Objetivo").unwrap();
         assert_eq!(sol.modo, if cfg!(target_os = "macos") { ModoAislamiento::NativoDelAgente } else { ModoAislamiento::ContenedorEstricto });
-        assert_eq!(sol.args[4], sandbox_propio_codex());
+        assert!(sol.args.windows(2).any(|a| a == ["-c", "skills.include_instructions=false"]));
+        assert!(sol.args.windows(2).any(|a| a == ["--sandbox", sandbox_propio_codex()]));
         assert_eq!(sandbox_propio_codex(), if cfg!(target_os = "macos") { "danger-full-access" } else { "workspace-write" });
         assert!(sol.escritura_rw.contains(&cfg.codex_home));
         assert!(sol.escritura_rw.contains(&cfg.codex_home.join("auth.json")));

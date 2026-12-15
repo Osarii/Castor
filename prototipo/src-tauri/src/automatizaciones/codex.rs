@@ -86,6 +86,8 @@ fn comando(binario: &Path, cuenta: &Path, carpeta: &Path, salida: &Path, prompt:
             "exec",
             "--json",
             "--ignore-user-config",
+            "-c",
+            "skills.include_instructions=false",
             "--sandbox",
             "read-only",
             "--cd",

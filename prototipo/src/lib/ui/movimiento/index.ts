@@ -9,6 +9,7 @@ export { entradaLateral, momento, momentoSalida, salirMomento } from './momento'
 export { contar } from './cifra';
 export { bucleLineal, fotogramas, giroContinuo } from './motor';
 export { porCuadro } from './cuadro';
+export { pantalla } from './pantalla';
 export { anunciarTransformacion as prepararArrastre } from './motor';
 export { desplegarAcordeon } from './acordeon';
 export { calcularDestinoVisible, desplazarA, desplazarHacia, esRuedaDiscreta, pasoDesplazamiento, scrollSuave } from './desplazar';

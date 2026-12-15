@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { barridoCarga, caja, alternarMovimiento, relleno, velo } from '$lib/ui/movimiento';
+  import { untrack } from 'svelte';
+  import { barridoCarga, caja, alternarMovimiento, pantalla, relleno, velo } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
@@ -36,20 +37,18 @@
     aplicarDatosInicialesSobreBorrador,
     claveBorradorNuevaTarea,
     datosListosParaPlan,
-    etiquetaBotonPrincipal,
     guardarBorradorNuevoProyecto,
     leerBorradorNuevoProyecto,
     limpiarBorradorNuevoProyecto,
-    pasoActualNuevaTarea,
     PASOS_NUEVA_TAREA,
-    principalDeshabilitadoNuevaTarea,
-    queFaltaNuevaTarea,
+    pasoVisibleNuevaTarea,
+    pieNuevaTarea,
     textoCargaPlanificacion,
     type EstadoCarpeta,
     type EstadoDeteccion,
+    type PasoNuevaTarea,
   } from './nuevaTareaModelo';
   import { crearObjetivoPorFases, type RevisionFases } from '$lib/servicios/vistaFases';
-  import { servicioInstalacion } from '$lib/modulos/skills/instalacionServicio';
   import { crearProyectoPropio } from '$lib/estado/proyectos.svelte';
   import { dependenciasProyecto } from '$lib/servicios/dependencias';
   import DatosNuevaApp from '$lib/modulos/apps/DatosNuevaApp.svelte';
@@ -180,13 +179,32 @@
     puedeCrear: estadoPlan.puedeCrear && !ocupado,
   });
   const mostrarPlan = $derived(datosListosParaPlan(datosEstado));
-  const pasoActual = $derived(pasoActualNuevaTarea(datosEstado));
-  const faltaTexto = $derived(queFaltaNuevaTarea(datosEstado));
-  const etiquetaPrincipal = $derived(etiquetaBotonPrincipal(datosEstado));
-  const principalDeshabilitado = $derived(principalDeshabilitadoNuevaTarea(datosEstado));
+  let pasoSolicitado = $state<PasoNuevaTarea>(1);
+  const paso = $derived(pasoVisibleNuevaTarea(pasoSolicitado, datosEstado));
+  const pie = $derived(pieNuevaTarea(paso, datosEstado));
+
+  // La revisión queda montada (oculta) para no perder su resultado al cambiar de pantalla.
+  let planMontado = $state(false);
+  $effect(() => {
+    if (!abierto) planMontado = false;
+    else if (mostrarPlan && (paso > 1 || borradorPlan.original)) planMontado = true;
+  });
+  // Lo que recibe la revisión se congela en Datos: deshacer un cambio no la reinicia.
+  let entradaPlan = $state.raw<{ pedido: string; repo: string; proyecto?: string }>({ pedido: '', repo: '' });
+  $effect.pre(() => {
+    if (planMontado && paso === 1) return;
+    entradaPlan = { pedido, repo, proyecto: proyectoParaPlan?.trabajo_id ?? proyectoParaPlan?.id };
+  });
 
   $effect(() => {
-    if (!abierto || !mostrarPlan) estadoPlan = ESTADO_FASES_VACIO;
+    if (!abierto || !planMontado) estadoPlan = ESTADO_FASES_VACIO;
+  });
+
+  let planListoPrevio = false;
+  $effect(() => {
+    const listo = estadoPlan.planListo;
+    if (listo && !planListoPrevio && untrack(() => pasoSolicitado) === 2) pasoSolicitado = 3;
+    planListoPrevio = listo;
   });
 
   $effect(() => {
@@ -262,6 +280,8 @@
     cuentaAgy = '';
     borradorPlan = { ...BORRADOR_PLAN_VACIO };
     estadoPlan = ESTADO_FASES_VACIO;
+    pasoSolicitado = 1;
+    planMontado = false;
     error = '';
     fasesRef?.reiniciar();
     if (!crearProyecto) {
@@ -283,9 +303,15 @@
   }
 
   function accionPrincipal() {
-    if (principalDeshabilitado) return;
-    if (estadoPlan.planListo) void fasesRef?.crear();
+    if (pie.deshabilitado) return;
+    if (paso === 1) pasoSolicitado = 2;
+    else if (paso === 3) void fasesRef?.crear();
+    else if (estadoPlan.planListo) pasoSolicitado = 3;
     else void fasesRef?.planificar();
+  }
+
+  function volver() {
+    if (!estaOcupado && paso > 1) pasoSolicitado = (paso - 1) as PasoNuevaTarea;
   }
   $effect(() => {
     const ruta = repo.trim();
@@ -373,6 +399,7 @@
     if (estabaAbierto) return;
     estabaAbierto = true;
     borradorListo = false;
+    pasoSolicitado = 1;
     tipoApp = tipoAppInicial;
     permitirDependencias = true;
     carpetaAutoLista = '';
@@ -543,10 +570,7 @@
       if (!proyecto) return;
       const idProyecto = proyecto.id;
       const idMotorProyecto = proyecto.trabajo_id ?? proyecto.id;
-      const cambiosSkills = fasesRef?.cambiosSkillsLocalesParaActivar() ?? [];
-      if (cambiosSkills.length > 0) {
-        await servicioInstalacion().consultarSkillsLocales(idMotorProyecto, ruta, cambiosSkills);
-      }
+      await fasesRef?.activarSkillsElegidas(idMotorProyecto, ruta);
       if (appEscritorio) await dependenciasProyecto.nuevaApp(ruta, permitirDependencias);
       tareasUI.creando = { proyectoId: idProyecto, titulo: nombre };
       const manifiesto = aplicarRolesAManifiesto({
@@ -610,93 +634,97 @@
           <button type="button" class="control-vista icono-vista" aria-label="Cerrar" onclick={cerrar} disabled={estaOcupado}>×</button>
         </div>
         <ol class="pasos" aria-label="Pasos">
-          {#each PASOS_NUEVA_TAREA as paso (paso.numero)}
-            <li class="paso" class:activo={pasoActual === paso.numero} class:listo={pasoActual > paso.numero} aria-current={pasoActual === paso.numero ? 'step' : undefined}>
-              <span class="paso-num">{paso.numero}</span>
-              <span>{paso.etiqueta}</span>
+          {#each PASOS_NUEVA_TAREA as item (item.numero)}
+            <li class="paso" class:activo={paso === item.numero} class:listo={paso > item.numero} aria-current={paso === item.numero ? 'step' : undefined}>
+              <span class="paso-num">{item.numero}</span>
+              <span>{item.etiqueta}</span>
             </li>
           {/each}
         </ol>
       </header>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Evita el envío implícito desde los campos del asistente) -->
       <form class="cuerpo" onsubmit={(evento) => evento.preventDefault()} onkeydown={evitarEnvioConEnter}>
-        {#if borradorRecuperado}
-          <div class="aviso-borrador" role="status">
-            <span>Se recuperó lo que habías escrito</span>
-            <button type="button" class="control-vista" onclick={empezarDeCero} disabled={estaOcupado}>Empezar de cero</button>
+        <div class="pantalla" hidden={paso !== 1} use:pantalla={{ numero: 1, visible: paso }}>
+          {#if borradorRecuperado}
+            <div class="aviso-borrador" role="status">
+              <span>Se recuperó lo que habías escrito</span>
+              <button type="button" class="control-vista" onclick={empezarDeCero} disabled={estaOcupado}>Empezar de cero</button>
+            </div>
+          {/if}
+          {#if appEscritorio}
+            <DatosNuevaApp
+              bind:titulo
+              bind:criterio
+              bind:tipo={tipoApp}
+              {sugerenciaPedido}
+              bind:sugerenciaPedidoVisible
+              {rutaVisible}
+              deshabilitado={estaOcupado}
+              bloquearNombre={!!proyectoCreado}
+              bloquearCarpeta={!!proyectoCreado}
+              alCambiarCarpeta={elegirCarpeta}
+            />
+          {:else}
+            {#if !crearProyecto}<label>Proyecto<select bind:value={proyectoId} required disabled={estaOcupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>{/if}
+            <label>{nuevoProyecto ? 'Nombre del proyecto' : 'Nombre de la tarea'}<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Nombre" disabled={estaOcupado || !!proyectoCreado} /></label>
+            {#if crearProyecto || !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" disabled={estaOcupado || !!proyectoCreado} /><button type="button" class="control-vista" onclick={elegirCarpeta} disabled={estaOcupado || !!proyectoCreado}>Elegir…</button></span><small class="ayuda">{crearProyecto ? 'Este repositorio se guarda con el proyecto.' : 'Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.'}</small></label>{/if}
+            {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" use:relleno class="control-vista primaria-vista" onclick={prepararCarpeta} disabled={estaOcupado}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
+            {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
+            {#if crearProyecto}
+              <label>¿Qué debe hacer el proyecto?<CampoSugerencia
+                id="nuevo-proyecto-pedido"
+                bind:value={criterio}
+                sugerencia={sugerenciaPedido}
+                required
+                disabled={estaOcupado}
+                maxAlto="220px"
+                aria-describedby={sugerenciaPedidoVisible ? 'nuevo-proyecto-pedido-pista' : undefined}
+                alCambiarVisible={(visible) => (sugerenciaPedidoVisible = visible)}
+              />{#if sugerenciaPedidoVisible}<small id="nuevo-proyecto-pedido-pista" class="ayuda">Tab acepta · Esc descarta</small>{/if}</label>
+            {:else if criterioInicial}{@render campoCriterio()}{/if}
+            <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
+          {/if}
+          {#snippet campoCriterio()}
+            <label>Criterio de aceptación<CampoSugerencia bind:value={criterio} placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={estaOcupado} pista={false} maxAlto="220px" /></label>
+          {/snippet}
+          <details use:plegable><summary>Opciones avanzadas</summary>
+            <div class="avanzado">
+              <p class="ayuda">Quimera usa el último commit y el alcance del proyecto si dejas esos campos vacíos.</p>
+              {#if appEscritorio}
+                <label class="permiso-dependencias"><input type="checkbox" bind:checked={permitirDependencias} disabled={estaOcupado} /> Quimera puede instalar las dependencias que necesite esta app</label>
+                <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
+              {/if}
+              <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={estaOcupado || deteccion !== 'lista'} opciones={agentes} {revisores} compacto />
+              {#if !criterioInicial && !crearProyecto}{@render campoCriterio()}{/if}
+              <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={estaOcupado} /></label>
+              <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="Vacío: todo el proyecto. Para restringir: src/**, un patrón por línea" disabled={estaOcupado}></textarea></label>
+              <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={estaOcupado}></textarea></label>
+              <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="{comando ? 'Detectado automáticamente' : 'No se detectó; escribe el comando'}" disabled={estaOcupado} /></label>
+              {#if !comando.trim()}<p class="ayuda" role="status">Este proyecto no tiene un comando de pruebas detectado. Escribe uno para ejecutar pruebas; si lo dejas vacío, el auditor verá que no se ejecutaron.</p>{/if}
+            </div>
+          </details>
+          {#if deteccion === 'cargando'}<p role="status" class="ayuda">Detectando agentes…</p>
+          {:else if deteccion === 'lista'}
+            <p class="ayuda">{NOMBRE_AGENTE[roles.implementador.agente]} implementa · {NOMBRE_AGENTE[roles.supervisor.agente]} supervisa</p>
+            {#if roles.auditor.agente === roles.implementador.agente}<p class="ayuda">Auditoría con el mismo proveedor (sesión aislada)</p>{/if}
+          {:else}
+            <p role="status" class="ayuda">{deteccion === 'vacia' ? 'Inicia sesión en un agente para continuar.' : 'No se pudieron consultar los agentes.'} <button type="button" class="control-vista" onclick={cargarAgentes}>Reintentar</button></p>
+          {/if}
+        </div>
+        {#if planMontado}
+          <div class="pantalla" hidden={paso === 1} use:pantalla={{ numero: paso === 1 ? 2 : paso, visible: paso }}>
+            <FasesPrevistas bind:this={fasesRef} prompt={entradaPlan.pedido} repo={entradaPlan.repo} agente={roles.implementador.agente}
+              proveedoresPermitidos={agentes} proyectoPlan={entradaPlan.proyecto} vista={paso === 3 ? 'fases' : 'revision'}
+              concurrenciaMaximaFases={2} onCrear={crear} accionesExternas revisarAntesDePlanificar={crearProyecto}
+              esApp={appEscritorio} tipoProyectoInicial={tipoProyectoApp}
+              asegurarCarpeta={appEscritorio ? asegurarCarpetaApp : undefined}
+              {borradorPlan} alCambiarBorradorPlan={(siguiente) => (borradorPlan = siguiente)}
+              asegurarProyecto={asegurarProyectoParaBiblioteca}
+              alCambiarEstado={(estado) => (estadoPlan = estado)} />
           </div>
         {/if}
-        {#if appEscritorio}
-          <DatosNuevaApp
-            bind:titulo
-            bind:criterio
-            bind:tipo={tipoApp}
-            {sugerenciaPedido}
-            bind:sugerenciaPedidoVisible
-            {rutaVisible}
-            deshabilitado={estaOcupado}
-            bloquearNombre={!!proyectoCreado}
-            bloquearCarpeta={!!proyectoCreado}
-            alCambiarCarpeta={elegirCarpeta}
-          />
-        {:else}
-          {#if !crearProyecto}<label>Proyecto<select bind:value={proyectoId} required disabled={estaOcupado}>{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option>{/each}</select></label>{/if}
-          <label>{nuevoProyecto ? 'Nombre del proyecto' : 'Nombre de la tarea'}<input name="titulo" bind:value={titulo} maxlength="200" required autocomplete="off" placeholder="Nombre" disabled={estaOcupado || !!proyectoCreado} /></label>
-          {#if crearProyecto || !repoDelProyecto}<label>Carpeta del repositorio<span class="carpeta"><input bind:value={repo} autocomplete="off" disabled={estaOcupado || !!proyectoCreado} /><button type="button" class="control-vista" onclick={elegirCarpeta} disabled={estaOcupado || !!proyectoCreado}>Elegir…</button></span><small class="ayuda">{crearProyecto ? 'Este repositorio se guarda con el proyecto.' : 'Este proyecto todavía no tiene carpeta. Se guarda para las próximas tareas.'}</small></label>{/if}
-          {#if estadoCarpeta === 'sin_git' || estadoCarpeta === 'vacia'}<div class="aviso" role="status"><p>{#if estadoCarpeta === 'vacia'}Esta carpeta no tiene archivos. Si la preparas, Quimera crea un README.md y el primer commit para que los agentes tengan desde dónde partir.{:else}Esta carpeta todavía no usa Git. Quimera lo necesita para que cada agente trabaje en una copia aparte y para revisar y deshacer sus cambios. Si la preparas, se crea el repositorio y un primer commit con lo que ya tiene; tus archivos no cambian.{/if}</p><button type="button" use:relleno class="control-vista primaria-vista" onclick={prepararCarpeta} disabled={estaOcupado}>{preparando ? 'Preparando…' : 'Preparar carpeta'}</button></div>
-          {:else if estadoCarpeta === 'no_existe'}<p class="ayuda">Esa carpeta no existe.</p>{/if}
-          {#if crearProyecto}
-            <label>¿Qué debe hacer el proyecto?<CampoSugerencia
-              id="nuevo-proyecto-pedido"
-              bind:value={criterio}
-              sugerencia={sugerenciaPedido}
-              required
-              disabled={estaOcupado}
-              maxAlto="220px"
-              aria-describedby={sugerenciaPedidoVisible ? 'nuevo-proyecto-pedido-pista' : undefined}
-              alCambiarVisible={(visible) => (sugerenciaPedidoVisible = visible)}
-            />{#if sugerenciaPedidoVisible}<small id="nuevo-proyecto-pedido-pista" class="ayuda">Tab acepta · Esc descarta</small>{/if}</label>
-          {:else if criterioInicial}{@render campoCriterio()}{/if}
-          <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
-        {/if}
-        {#snippet campoCriterio()}
-          <label>Criterio de aceptación<CampoSugerencia bind:value={criterio} placeholder="Si lo dejas vacío, se usa el nombre de la tarea" disabled={estaOcupado} pista={false} maxAlto="220px" /></label>
-        {/snippet}
-        <details use:plegable><summary>Opciones avanzadas</summary>
-          <div class="avanzado">
-            <p class="ayuda">Quimera usa el último commit y el alcance del proyecto si dejas esos campos vacíos.</p>
-            {#if appEscritorio}
-              <label class="permiso-dependencias"><input type="checkbox" bind:checked={permitirDependencias} disabled={estaOcupado} /> Quimera puede instalar las dependencias que necesite esta app</label>
-              <SelectorPermisos valor={permisos} deshabilitado={estaOcupado} alCambiar={valor => { permisos = valor; }} />
-            {/if}
-            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={estaOcupado || deteccion !== 'lista'} opciones={agentes} {revisores} compacto />
-            {#if !criterioInicial && !crearProyecto}{@render campoCriterio()}{/if}
-            <label>Partir de (rama o commit)<input bind:value={base} autocomplete="off" placeholder="HEAD" disabled={estaOcupado} /></label>
-            <label>Archivos que puede modificar<textarea bind:value={archivos} rows="3" placeholder="Vacío: todo el proyecto. Para restringir: src/**, un patrón por línea" disabled={estaOcupado}></textarea></label>
-            <label>Archivos de prueba<textarea bind:value={pruebas} rows="2" placeholder="Opcional, uno por línea" disabled={estaOcupado}></textarea></label>
-            <label>Comando de pruebas<input bind:value={comando} autocomplete="off" placeholder="{comando ? 'Detectado automáticamente' : 'No se detectó; escribe el comando'}" disabled={estaOcupado} /></label>
-            {#if !comando.trim()}<p class="ayuda" role="status">Este proyecto no tiene un comando de pruebas detectado. Escribe uno para ejecutar pruebas; si lo dejas vacío, el auditor verá que no se ejecutaron.</p>{/if}
-          </div>
-        </details>
         {#if error}<p role="alert" class="error">{error}</p>{/if}
         {#if proyectoCreado && error}<p class="ayuda">El proyecto «{proyectoCreado.nombre}» quedó guardado. Puedes reintentar la creación de la tarea aquí.</p>{/if}
-        {#if deteccion === 'cargando'}<p role="status" class="ayuda">Detectando agentes…</p>
-        {:else if deteccion === 'lista'}
-          <p class="ayuda">{NOMBRE_AGENTE[roles.implementador.agente]} implementa · {NOMBRE_AGENTE[roles.supervisor.agente]} supervisa</p>
-          {#if roles.auditor.agente === roles.implementador.agente}<p class="ayuda">Auditoría con el mismo proveedor (sesión aislada)</p>{/if}
-        {:else}
-          <p role="status" class="ayuda">{deteccion === 'vacia' ? 'Inicia sesión en un agente para continuar.' : 'No se pudieron consultar los agentes.'} <button type="button" class="control-vista" onclick={cargarAgentes}>Reintentar</button></p>
-        {/if}
-        {#if mostrarPlan}
-          <FasesPrevistas bind:this={fasesRef} prompt={pedido} {repo} agente={roles.implementador.agente}
-            proveedoresPermitidos={agentes} proyectoPlan={proyectoParaPlan?.trabajo_id ?? proyectoParaPlan?.id}
-            concurrenciaMaximaFases={2} onCrear={crear} accionesExternas revisarAntesDePlanificar={crearProyecto}
-            esApp={appEscritorio} tipoProyectoInicial={tipoProyectoApp}
-            asegurarCarpeta={appEscritorio ? asegurarCarpetaApp : undefined}
-            {borradorPlan} alCambiarBorradorPlan={(siguiente) => (borradorPlan = siguiente)}
-            asegurarProyecto={asegurarProyectoParaBiblioteca}
-            alCambiarEstado={(estado) => (estadoPlan = estado)} />
-        {/if}
       </form>
       {#if cargaPlan}
         <section class="carga-plan" aria-label="Progreso de planificación">
@@ -710,10 +738,11 @@
         </section>
       {/if}
       <footer class="pie">
-        <p class="pie-estado" role="status">{faltaTexto}</p>
+        <p class="pie-estado" role="status">{pie.falta}</p>
         <div class="pie-acciones">
+          {#if paso > 1}<button type="button" class="control-vista" onclick={volver} disabled={estaOcupado}>Atrás</button>{/if}
           <button type="button" class="control-vista" onclick={cerrar} disabled={estaOcupado}>Cancelar</button>
-          <button type="button" use:relleno class="control-vista primaria-vista" onclick={accionPrincipal} disabled={principalDeshabilitado}>{etiquetaPrincipal}</button>
+          <button type="button" use:relleno class="control-vista primaria-vista" onclick={accionPrincipal} disabled={pie.deshabilitado}>{pie.etiqueta}</button>
         </div>
       </footer>
     </div>
@@ -789,6 +818,9 @@
     grid-auto-rows: max-content;
   }
   .cuerpo > * { min-width: 0; }
+  .pantalla { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .pantalla > :global(*) { min-width: 0; }
+  .pantalla[hidden] { display: none; }
   .aviso-borrador {
     display: flex;
     flex-wrap: wrap;
@@ -855,10 +887,7 @@
     color: var(--txt2);
     min-width: 0;
   }
-  .carga-plan-mensaje {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
+  .carga-plan-mensaje { min-width: 0; overflow-wrap: anywhere; }
   .carga-plan-tiempo {
     flex: none;
     font-family: var(--mono);
@@ -879,16 +908,8 @@
     border-radius: inherit;
     background: var(--pri);
   }
-  .carga-plan-indicador.estatica {
-    width: 100%;
-    opacity: .55;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .carga-plan-indicador {
-      width: 100%;
-      opacity: .55;
-    }
-  }
+  .carga-plan-indicador.estatica { width: 100%; opacity: .55; }
+  @media (prefers-reduced-motion: reduce) { .carga-plan-indicador { width: 100%; opacity: .55; } }
   .pie {
     flex: none;
     display: flex;
