@@ -583,21 +583,53 @@ fn consultar_planificador<T>(
     data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
     modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str, validar: impl Fn(&str) -> Result<T, String>,
 ) -> Result<T, String> {
-    consultar_planificador_con_modelo(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar)
+    let memoria = ruta_respuesta(data, repo, instrucciones);
+    consultar_con_memoria(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar, Some(&memoria))
         .map(|(valor, _)| valor)
+}
+
+/// Última respuesta del agente para una misma consulta: sobrevive a cerrar la ventana o reiniciar.
+fn ruta_respuesta(data: &std::path::Path, repo: &std::path::Path, instrucciones: &str) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let clave = serde_json::to_vec(&(repo, instrucciones)).expect("tupla serializable");
+    data.join("planificacion-respuestas").join(format!("{:x}.txt", Sha256::digest(clave)))
+}
+
+fn guardar_respuesta(memoria: Option<&std::path::Path>, texto: &str) {
+    use std::io::Write;
+    let Some(ruta) = memoria else { return };
+    let resultado = fiber_rs::datos_locales::crear_directorio(ruta.parent().expect("con carpeta"))
+        .and_then(|()| fiber_rs::datos_locales::opciones_archivo().create(true).truncate(true).write(true).open(ruta))
+        .and_then(|mut archivo| archivo.write_all(texto.as_bytes()));
+    if let Err(e) = resultado { eprintln!("No se pudo guardar la respuesta del planificador: {e}"); }
 }
 
 pub(crate) fn consultar_planificador_con_modelo<T>(
     data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
     modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str, validar: impl Fn(&str) -> Result<T, String>,
 ) -> Result<(T, Option<String>), String> {
+    consultar_con_memoria(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn consultar_con_memoria<T>(
+    data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
+    modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str, validar: impl Fn(&str) -> Result<T, String>,
+    memoria: Option<&std::path::Path>,
+) -> Result<(T, Option<String>), String> {
     let clave = validar_cuenta_planificador(data, agente, cuenta)?;
     let repo_id = repo.to_string_lossy();
     let proyecto = proyecto_plan.filter(|id| !id.trim().is_empty()).unwrap_or(&repo_id);
+    let previa = memoria.and_then(|ruta| std::fs::read_to_string(ruta).ok());
+    // Lo ya devuelto se revisa primero: si sirve, no se consulta de nuevo.
+    if let Some(valor) = previa.as_deref().and_then(|texto| validar(texto).ok()) {
+        return Ok((valor, None));
+    }
     if crate::planificador_api::admite(agente) {
         let modelo = modelo_plan.filter(|m| !m.is_empty() && m.len() <= 128).ok_or("Selecciona un modelo para planificar.")?;
-        return validar(&crate::planificador_api::consultar(data, repo, proyecto, agente, modelo, instrucciones)?)
-            .map(|valor| (valor, Some(modelo.into())));
+        let texto = crate::planificador_api::consultar(data, repo, proyecto, agente, modelo, instrucciones)?;
+        guardar_respuesta(memoria, &texto);
+        return validar(&texto).map(|valor| (valor, Some(modelo.into())));
     }
     let mut env: HashMap<String, String> = std::env::vars().collect();
     if let Some(clave) = clave { env.insert(clave.into(), cuenta.into()); }
@@ -605,7 +637,7 @@ pub(crate) fn consultar_planificador_con_modelo<T>(
     let cfg = ConfigAgentes::desde_env(&env, repo.to_owned())?;
     let aislamiento = aislamiento_nativo();
     let cancelado = AtomicBool::new(false);
-    con_reintento(instrucciones, validar, |instrucciones| {
+    con_reintento(instrucciones, previa.as_deref(), validar, |instrucciones| {
         let solicitud = construir_solicitud_rol(&cfg, agente, RolAgente::Revision, instrucciones)?;
         let inicio = std::time::Instant::now();
         let mut informe = fiber_rs::api_cli::Informe::default();
@@ -642,17 +674,22 @@ pub(crate) fn consultar_planificador_con_modelo<T>(
             salida.stdout = fiber_rs::agente_personalizado::extraer(
                 solicitud.env.iter().find(|(k, _)| k == "QUIMERA_SALIDA_JSON").map(|(_, v)| v.as_str()), &salida.stdout)?;
         }
-        Ok((extraer_texto(agente, &salida.stdout), modelo))
+        let texto = extraer_texto(agente, &salida.stdout);
+        guardar_respuesta(memoria, &texto);
+        Ok((texto, modelo))
     })
 }
 
 /// Una consulta y, si su respuesta no valida, un solo reintento que le dice al agente qué corregir.
+/// Con una respuesta rechazada de antes, la primera consulta ya parte de ella.
 fn con_reintento<T>(
     instrucciones: &str,
+    previa: Option<&str>,
     validar: impl Fn(&str) -> Result<T, String>,
     mut invocar: impl FnMut(&str) -> Result<(String, Option<String>), String>,
 ) -> Result<(T, Option<String>), String> {
-    let (texto, modelo) = invocar(instrucciones)?;
+    let primera = previa.and_then(|texto| validar(texto).err().map(|e| instrucciones_reintento(instrucciones, texto, &e)));
+    let (texto, modelo) = invocar(primera.as_deref().unwrap_or(instrucciones))?;
     let error = match validar(&texto) {
         Ok(valor) => return Ok((valor, modelo)),
         Err(error) => error,
@@ -703,6 +740,7 @@ mod tests {
         let mut enviadas = Vec::new();
         let (valor, _) = con_reintento(
             "PLANIFICA",
+            None,
             |t| if t == "buena" { Ok(t.to_owned()) } else { Err("La fase de integración debe depender del frontend y del backend.".into()) },
             |instrucciones| {
                 enviadas.push(instrucciones.to_owned());
@@ -720,13 +758,35 @@ mod tests {
     #[test]
     fn reintento_es_uno_solo_y_acota_la_respuesta() {
         let mut llamadas = 0;
-        let error = con_reintento::<()>("p", |_| Err("mal".into()), |_| {
+        let error = con_reintento::<()>("p", None, |_| Err("mal".into()), |_| {
             llamadas += 1;
             Ok(("x".repeat(100_000), None))
         }).unwrap_err();
         assert_eq!(llamadas, 2);
         assert!(error.contains("tras un reintento: mal"));
         assert!(instrucciones_reintento("p", &"ñ".repeat(100_000), "mal").chars().count() < 17_000);
+    }
+
+    #[test]
+    fn una_respuesta_rechazada_antes_se_corrige_en_vez_de_empezar_de_cero() {
+        let mut enviadas = Vec::new();
+        con_reintento("PLANIFICA", Some("plan viejo"),
+            |t| if t == "buena" { Ok(()) } else { Err("faltan pruebas".into()) },
+            |i| { enviadas.push(i.to_owned()); Ok(("buena".into(), None)) }).unwrap();
+        assert_eq!(enviadas.len(), 1);
+        assert!(enviadas[0].contains("plan viejo") && enviadas[0].contains("faltan pruebas"));
+    }
+
+    #[test]
+    fn una_respuesta_guardada_valida_no_vuelve_a_consultar_al_agente() {
+        let data = tempfile_repo();
+        let repo = std::path::Path::new("/repo");
+        guardar_respuesta(Some(&ruta_respuesta(&data, repo, "PLANIFICA")), "guardada");
+        let valor = consultar_planificador(&data, repo, "ollama", "predeterminada", None, None, "PLANIFICA",
+            |t| if t == "guardada" { Ok(t.to_owned()) } else { Err("mal".into()) }).unwrap();
+        assert_eq!(valor, "guardada");
+        assert_ne!(ruta_respuesta(&data, repo, "PLANIFICA"), ruta_respuesta(&data, repo, "OTRA"));
+        let _ = std::fs::remove_dir_all(data);
     }
 
     #[test]
