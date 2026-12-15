@@ -10,6 +10,49 @@ pub struct Dependencia {
     pub version: String,
     #[serde(default)]
     pub desarrollo: bool,
+    /// "npm" o "cargo"; vacío en planes antiguos o si el agente no lo declara.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ecosistema: String,
+}
+
+/// Crates habituales que no existen (o son otra cosa) en el registro de Bun.
+const CRATES_CONOCIDOS: &[&str] = &["tauri", "tauri-build", "serde", "serde_json", "serde_yaml", "serde_derive",
+    "tempfile", "tokio", "anyhow", "thiserror", "reqwest", "rusqlite", "sqlx", "axum", "walkdir", "rayon"];
+
+impl Dependencia {
+    pub fn es_cargo(&self) -> bool {
+        match self.ecosistema.as_str() {
+            "cargo" => true,
+            "" => CRATES_CONOCIDOS.contains(&self.nombre.as_str()) || self.nombre.starts_with("tauri-plugin-"),
+            _ => false,
+        }
+    }
+}
+
+fn manifiesto_cargo(raiz: &Path) -> Result<Option<&'static str>, String> {
+    for ruta in ["src-tauri/Cargo.toml", "Cargo.toml"] {
+        if git::ruta_sin_enlaces(raiz, ruta)?.is_file() { return Ok(Some(ruta)); }
+    }
+    Ok(None)
+}
+
+/// Librerías de Rust que no se pueden instalar porque el proyecto no tiene `Cargo.toml`.
+pub fn dependencias_omitidas(repo: &Path, deps: &[Dependencia]) -> Result<Vec<String>, String> {
+    if manifiesto_cargo(&git::raiz_repo(repo)?)?.is_some() { return Ok(Vec::new()); }
+    Ok(deps.iter().filter(|d| d.es_cargo()).map(|d| d.nombre.clone()).collect())
+}
+
+/// `cargo add` sin caracteres de shell: nombre validado y solo el primer número del rango.
+fn comando_cargo_add(manifiesto: &str, d: &Dependencia) -> String {
+    let version = d.version.split_whitespace().next().unwrap_or("")
+        .trim_start_matches(['^', '~', '>', '<', '=']);
+    let version = version.split(".*").next().unwrap_or("").split(".x").next().unwrap_or("");
+    let paquete = if version.starts_with(|c: char| c.is_ascii_digit()) { format!("{}@{version}", d.nombre) } else { d.nombre.clone() };
+    let mut comando = format!("cargo add --manifest-path {manifiesto} {paquete}");
+    if d.desarrollo { comando.push_str(" --dev"); }
+    if d.nombre == "tauri-build" { comando.push_str(" --build"); }
+    if d.nombre == "serde" { comando.push_str(" --features derive"); }
+    comando
 }
 
 pub fn validar_dependencias(deps: &[Dependencia]) -> Result<(), String> {
@@ -24,7 +67,9 @@ pub fn validar_dependencias(deps: &[Dependencia]) -> Result<(), String> {
         } else { segmento(&d.nombre) };
         // Solo rangos numéricos de registro, nunca etiquetas ejecutables, URL o alias.
         let version = rango_valido(&d.version);
-        if !nombre || !version || !nombres.insert(&d.nombre) {
+        let ecosistema = matches!(d.ecosistema.as_str(), "" | "npm" | "cargo");
+        let nombre = nombre && !(d.es_cargo() && d.nombre.contains(['@', '.']));
+        if !ecosistema || !nombre || !version || !nombres.insert((d.es_cargo(), &d.nombre)) {
             return Err(format!("Dependencia inválida: {} ({}). Usa un paquete de registro con versión o rango, sin URL, rutas ni scripts.", d.nombre, d.version));
         }
     }
@@ -52,7 +97,13 @@ pub fn instalar_proyecto(repo: &Path, deps: &[Dependencia], opciones: &OpcionesI
     let raiz = git::raiz_repo(repo)?;
     if !git::estado_cambios(&raiz)?.is_empty() { return Err("Guarda los cambios del proyecto antes de instalar dependencias.".into()); }
     let manifiesto = git::ruta_sin_enlaces(&raiz, "package.json")?;
-    if deps.is_empty() && !manifiesto.exists() {
+    // Rust va por Cargo. Sin Cargo.toml se omite: `dependencias_omitidas` permite avisarlo antes.
+    let ruta_cargo = manifiesto_cargo(&raiz)?;
+    let crates: Vec<&Dependencia> = deps.iter().filter(|d| d.es_cargo() && ruta_cargo.is_some()).collect();
+    let paquetes: Vec<Dependencia> = deps.iter().filter(|d| !d.es_cargo()).cloned().collect();
+    let deps = paquetes.as_slice();
+    let tocar_paquetes = !deps.is_empty() || manifiesto.exists();
+    if !tocar_paquetes && crates.is_empty() {
         return crate::planificar(&raiz)?.map(|p| crate::instalar(&raiz, &p, opciones)).transpose();
     }
     let anterior = fs::read(&manifiesto).ok();
@@ -83,9 +134,17 @@ pub fn instalar_proyecto(repo: &Path, deps: &[Dependencia], opciones: &OpcionesI
     }
     let bytes = serde_json::to_vec_pretty(&valor).map_err(|e| e.to_string())?;
     let resultado = (|| {
-        fs::write(&manifiesto, bytes).map_err(|e| e.to_string())?;
+        let mut manifiestos: Vec<String> = Vec::new();
+        if tocar_paquetes {
+            fs::write(&manifiesto, bytes).map_err(|e| e.to_string())?;
+            manifiestos.push("package.json".into());
+        }
+        if let (Some(ruta), false) = (ruta_cargo, crates.is_empty()) {
+            agregar_crates(&raiz, ruta, &crates, opciones)?;
+            manifiestos.push(ruta.into());
+        }
         let plan = crate::planificar(&raiz)?.ok_or("No hay un gestor compatible para las dependencias del plan")?;
-        crate::instalar_interno(&raiz, &plan, opciones, &["package.json".into()]).map(Some)
+        crate::instalar_interno(&raiz, &plan, opciones, &manifiestos).map(Some)
     })();
     if resultado.is_err() {
         git::revertir_cambios(&raiz, &git::estado_cambios(&raiz)?)?;
@@ -94,16 +153,38 @@ pub fn instalar_proyecto(repo: &Path, deps: &[Dependencia], opciones: &OpcionesI
     resultado
 }
 
+fn agregar_crates(raiz: &Path, manifiesto: &str, crates: &[&Dependencia], opciones: &OpcionesInstalacion) -> Result<(), String> {
+    // `cargo add` también toca el lockfile; se restaura y `cargo fetch` lo resuelve en la instalación.
+    let locks = ["Cargo.lock".to_owned(), manifiesto.replace("Cargo.toml", "Cargo.lock")];
+    let previos: Vec<_> = locks.iter().map(|r| (raiz.join(r), fs::read(raiz.join(r)).ok())).collect();
+    for d in crates {
+        let salida = opciones.ejecutar(&crate::ComandoInstalacion {
+            ecosistema: "Cargo".into(), repo: raiz.to_path_buf(), carpeta: String::new(),
+            comando: comando_cargo_add(manifiesto, d),
+        })?;
+        if !salida.exito {
+            return Err(format!("Falló la instalación de Cargo ({}): {}", d.nombre, salida.stderr.trim()));
+        }
+    }
+    for (ruta, bytes) in previos {
+        match bytes {
+            Some(bytes) => fs::write(ruta, bytes).map_err(|e| e.to_string())?,
+            None => { let _ = fs::remove_file(ruta); }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn paquetes_del_plan_solo_admiten_registro() {
         for (nombre, version) in [("react", "^19.0.0"), ("@types/react", ">=18 <20"), ("zod", "3.24.1")] {
-            validar_dependencias(&[Dependencia { nombre: nombre.into(), version: version.into(), desarrollo: false }]).unwrap();
+            validar_dependencias(&[Dependencia { nombre: nombre.into(), version: version.into(), desarrollo: false, ecosistema: String::new() }]).unwrap();
         }
         for (nombre, version) in [("git+https://x", "1"), ("zod", "git+https://x"), ("zod", "file:../x"), ("zod", "1; touch x"), ("../x", "1"), ("zod", "https://x")] {
-            assert!(validar_dependencias(&[Dependencia { nombre: nombre.into(), version: version.into(), desarrollo: false }]).is_err());
+            assert!(validar_dependencias(&[Dependencia { nombre: nombre.into(), version: version.into(), desarrollo: false, ecosistema: String::new() }]).is_err());
         }
     }
 
@@ -129,7 +210,7 @@ mod tests {
         };
         git(&["init", "-q", "-b", "main"]);
         git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
-        let deps = [Dependencia { nombre: "vite".into(), version: "^7.0.0".into(), desarrollo: true }];
+        let deps = [Dependencia { nombre: "vite".into(), version: "^7.0.0".into(), desarrollo: true, ecosistema: String::new() }];
         instalar_proyecto(&repo, &deps, &OpcionesInstalacion::con_ejecutor(EjecutorLock)).unwrap();
         let pkg: Value = serde_json::from_slice(&fs::read(repo.join("package.json")).unwrap()).unwrap();
         assert_eq!(pkg["scripts"]["dev"], "bun --bun ./node_modules/.bin/vite --host 127.0.0.1 --port ${PORT:-5173}");
@@ -137,5 +218,74 @@ mod tests {
         assert_eq!(pkg["scripts"]["test"], "bun test");
         assert_eq!(pkg["scripts"]["quimera:dev"], "bun --bun arranque.ts");
         let _ = fs::remove_dir_all(&repo);
+    }
+
+    fn dep(nombre: &str, version: &str, ecosistema: &str) -> Dependencia {
+        Dependencia { nombre: nombre.into(), version: version.into(), desarrollo: false, ecosistema: ecosistema.into() }
+    }
+
+    /// Repositorio Git temporal y un ejecutor que anota los comandos sin descargar nada.
+    fn instalar_en(archivos: &[(&str, &str)], deps: &[Dependencia]) -> (std::path::PathBuf, Vec<String>, Vec<String>) {
+        use crate::{ComandoInstalacion, EjecutorComando, SalidaComando};
+        use std::sync::{Arc, Mutex};
+        struct Anota(Arc<Mutex<Vec<String>>>);
+        impl EjecutorComando for Anota {
+            fn ejecutar(&self, c: &ComandoInstalacion) -> Result<SalidaComando, String> {
+                self.0.lock().unwrap().push(c.comando.clone());
+                if c.comando.starts_with("cargo add") {
+                    let ruta = c.repo.join("src-tauri/Cargo.toml");
+                    let previo = fs::read_to_string(&ruta).unwrap();
+                    fs::write(ruta, format!("{previo}# {}\n", c.comando)).unwrap();
+                }
+                Ok(SalidaComando { exito: true, codigo: Some(0), stdout: String::new(), stderr: String::new() })
+            }
+        }
+        static CUENTA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let repo = std::env::temp_dir().join(format!("instalador-cargo-{}-{}", std::process::id(),
+            CUENTA.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(&repo).unwrap();
+        for (ruta, texto) in archivos {
+            fs::create_dir_all(repo.join(ruta).parent().unwrap()).unwrap();
+            fs::write(repo.join(ruta), texto).unwrap();
+        }
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git").arg("-C").arg(&repo).args(args).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["add", "-A"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+        let comandos = Arc::new(Mutex::new(Vec::new()));
+        let omitidas = dependencias_omitidas(&repo, deps).unwrap();
+        instalar_proyecto(&repo, deps, &OpcionesInstalacion::con_ejecutor(Anota(comandos.clone()))).unwrap();
+        let comandos = comandos.lock().unwrap().clone();
+        (repo, comandos, omitidas)
+    }
+
+    #[test]
+    fn rust_va_por_cargo_y_nunca_llega_a_package_json() {
+        let toml = "[package]\nname=\"a\"\nversion=\"0.1.0\"\n";
+        let (repo, comandos, omitidas) = instalar_en(
+            &[("src-tauri/Cargo.toml", toml), ("package.json", "{}")],
+            &[dep("tauri", "^2", "cargo"), dep("serde", ">=1 <2", ""), dep("tauri-build", "2", "cargo"), dep("zod", "^3", "npm")],
+        );
+        assert!(omitidas.is_empty());
+        let pkg = fs::read_to_string(repo.join("package.json")).unwrap();
+        assert!(pkg.contains("zod") && !pkg.contains("serde") && !pkg.contains("tauri"));
+        assert!(comandos.contains(&"cargo add --manifest-path src-tauri/Cargo.toml tauri@2".into()), "{comandos:?}");
+        assert!(comandos.contains(&"cargo add --manifest-path src-tauri/Cargo.toml serde@1 --features derive".into()));
+        assert!(comandos.iter().any(|c| c.ends_with("tauri-build@2 --build")));
+        let _ = fs::remove_dir_all(repo);
+    }
+
+    #[test]
+    fn sin_cargo_toml_las_librerias_de_rust_se_omiten_con_aviso() {
+        let (repo, comandos, omitidas) = instalar_en(&[],
+            &["tauri", "tauri-build", "serde", "serde_json", "tempfile", "tauri-plugin-notification"].map(|n| dep(n, "1", "")));
+        assert_eq!(omitidas.len(), 6);
+        assert!(comandos.is_empty(), "{comandos:?}");
+        assert!(!repo.join("package.json").exists());
+        let _ = fs::remove_dir_all(repo);
     }
 }
