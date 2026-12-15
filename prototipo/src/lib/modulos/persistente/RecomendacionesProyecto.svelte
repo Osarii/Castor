@@ -8,7 +8,7 @@
   import { servicioInstalacion } from '$lib/modulos/skills/instalacionServicio';
   import { estadoTamanoInstalacion } from '$lib/modulos/skills/instalacionLimitesModelo';
   import ModalAprobacionInstalacion from '$lib/modulos/skills/ModalAprobacionInstalacion.svelte';
-  import type { CambioSkillLocal, SkillDetectada } from '$lib/modulos/skills/skillsLocalesModelo';
+  import type { SkillDetectada } from '$lib/modulos/skills/skillsLocalesModelo';
   import {
     detectarContextoProyecto,
     redactarSkillProyecto,
@@ -21,6 +21,7 @@
     etiquetaCapaStack,
     hayOtrasRecomendaciones,
     recomendarSkillsInstaladas,
+    type SkillInstaladaRecomendada,
     seleccionarSkillsCatalogo,
     stackParaEnvio,
     tituloRecomendaciones,
@@ -68,6 +69,9 @@
   let instaladas = $state<ElementoInstalado[]>([]);
   let bloqueadasNombres = $state<Set<string>>(new Set());
   let candidatosCatalogo = $state<ResumenElemento[]>([]);
+  // «Usar siempre»: ids de instaladas y nombres de detectadas que valen para todos los proyectos.
+  let siempreIds = $state.raw<ReadonlySet<string>>(new Set());
+  let siempreLocales = $state.raw<ReadonlySet<string>>(new Set());
   let buscandoSkills = $state(false);
   let errorAccion = $state('');
   let erroresSkills = $state<Record<string, string>>({});
@@ -95,12 +99,13 @@
       detectadas,
       instaladas,
       bloqueadasNombres,
+      elegidas: new Set([...skillsMarcadas.map(n => n.toLowerCase()), ...siempreLocales]),
       tipoProyecto,
       palabrasSkills,
     }),
   );
   const skillsInstaladas = $derived(
-    candidatasInstaladas.filter(s => s.origen === 'proyecto' || estaMarcada(s.name) || !descartadas.has(s.name.toLowerCase())),
+    candidatasInstaladas.filter(s => usaSiempre(s) || estaMarcada(s.name) || !descartadas.has(s.name.toLowerCase())),
   );
   const nombresExcluidos = $derived(
     new Set([
@@ -128,7 +133,7 @@
   );
   const puedeOfrecerCrearSkill = $derived(
     !buscandoSkills &&
-      skillsInstaladas.length === 0 &&
+      !skillsInstaladas.some(s => s.recomendada) &&
       skillsCatalogo.length === 0 &&
       !skillGuardadaNombre &&
       Boolean(tipoProyecto || palabrasSkills.length > 0),
@@ -136,6 +141,10 @@
 
   function estaMarcada(name: string) {
     return skillsMarcadas.some(n => n.toLowerCase() === name.toLowerCase());
+  }
+
+  function usaSiempre(skill: SkillInstaladaRecomendada) {
+    return skill.id ? siempreIds.has(skill.id) : siempreLocales.has(skill.name.toLowerCase());
   }
 
   function nombresVisibles() {
@@ -146,7 +155,7 @@
     if (buscandoSkills) return;
     const visibles = nombresVisibles();
     rondaPendiente = { visibles, descartadas };
-    descartadas = new Set([...descartadas, ...visibles.filter(n => !estaMarcada(n))]);
+    descartadas = new Set([...descartadas, ...visibles.filter(n => !estaMarcada(n) && !skillsInstaladas.some(s => usaSiempre(s) && s.name.toLowerCase() === n))]);
     avisoRecomendaciones = '';
     actualizando = true;
     recarga += 1;
@@ -164,11 +173,16 @@
       : 'No hay otras recomendaciones para este pedido.';
   }
 
-  export function cambiosSkillsLocalesParaActivar(): CambioSkillLocal[] {
-    const marcadas = new Set(skillsMarcadas.map(n => n.toLowerCase()));
-    return detectadas
-      .filter(s => !s.conflicto && marcadas.has(s.name.toLowerCase()))
+  /** Aplica al proyecto recién creado las skills marcadas antes de que existiera. */
+  export async function activarSkillsElegidas(proyectoId: string, ruta: string) {
+    const locales = detectadas
+      .filter(s => !s.conflicto && estaMarcada(s.name))
       .map(s => ({ name: s.name, sha256Total: s.sha256Total }));
+    if (locales.length) await servicioInstalacion().consultarSkillsLocales(proyectoId, ruta, locales);
+    const ids = instaladas
+      .filter(s => s.tipo === 'skills' && estaMarcada(s.name))
+      .map(s => ({ id: s.id, marcada: true }));
+    if (ids.length) await servicioInstalacion().skillsMarcadas(proyectoId, ids);
   }
 
   $effect(() => {
@@ -242,18 +256,31 @@
         if (!cancelado) detectadas = [];
       });
 
-    const cargaInstaladas = proy
-      ? instSrv
-          .listarInstalados(proy, { tipo: 'skills' })
-          .then(res => {
-            if (!cancelado) instaladas = res.elementos;
-          })
-          .catch(() => {
-            if (!cancelado) instaladas = [];
-          })
-      : Promise.resolve().then(() => {
-          if (!cancelado) instaladas = [];
-        });
+    // Las instaladas para todo Quimera se ofrecen también antes de que el proyecto exista.
+    const cargaInstaladas = Promise.all([
+      Promise.all([proy, 'equipo'].filter((id): id is string => Boolean(id))
+        .map(id => instSrv.listarInstalados(id, { tipo: 'skills' }))),
+      instSrv.skillsMarcadas(proy ?? 'equipo'),
+    ])
+      .then(([listas, marcas]) => {
+        if (cancelado) return;
+        instaladas = [...new Map(listas.flatMap(l => l.elementos).map(e => [e.id, e])).values()];
+        siempreIds = new Set(marcas.siempre);
+        const propias = proy ? instaladas.filter(e => marcas.marcadas.includes(e.id)).map(e => e.name) : [];
+        if (propias.length) skillsMarcadas = [...new Set([...skillsMarcadas, ...propias])];
+      })
+      .catch(() => {
+        if (!cancelado) instaladas = [];
+      });
+
+    const cargaSiempre = instSrv
+      .consultarSkillsLocales('equipo', ruta || null)
+      .then(res => {
+        if (!cancelado) siempreLocales = new Set(res.activas.map(a => a.name.toLowerCase()));
+      })
+      .catch(() => {
+        if (!cancelado) siempreLocales = new Set();
+      });
 
     const terminos = palabras.slice(0, 6);
     const cargaCatalogo = terminos.length
@@ -276,7 +303,7 @@
           if (!cancelado) candidatosCatalogo = [];
         });
 
-    Promise.allSettled([cargaLocales, cargaInstaladas, cargaCatalogo]).finally(() => {
+    Promise.allSettled([cargaLocales, cargaInstaladas, cargaSiempre, cargaCatalogo]).finally(() => {
       if (cancelado) return;
       buscandoSkills = false;
       cerrarRonda(falloBiblioteca);
@@ -287,22 +314,41 @@
     };
   });
 
-  async function alternarSkillLocal(name: string, sha256Total: string, marcada: boolean) {
+  async function guardarEleccion(proyecto: string, skill: SkillInstaladaRecomendada, marcada: boolean) {
+    if (skill.id) await servicioInstalacion().skillsMarcadas(proyecto, [{ id: skill.id, marcada }]);
+    else await servicioInstalacion().consultarSkillsLocales(proyecto, repo.trim() || null, [
+      { name: skill.name, sha256Total: marcada ? skill.sha256Total : null },
+    ]);
+  }
+
+  async function alternarSkill(skill: SkillInstaladaRecomendada, marcada: boolean) {
     errorAccion = '';
-    erroresSkills[name] = '';
-    const siguiente = marcada
-      ? [...new Set([...skillsMarcadas, name])]
-      : skillsMarcadas.filter(n => n.toLowerCase() !== name.toLowerCase());
-    skillsMarcadas = siguiente;
+    erroresSkills[skill.name] = '';
+    skillsMarcadas = marcada
+      ? [...new Set([...skillsMarcadas, skill.name])]
+      : skillsMarcadas.filter(n => n.toLowerCase() !== skill.name.toLowerCase());
 
     const proy = proyectoPlan?.trim();
     if (!proy || !enTauri()) return;
     try {
-      await servicioInstalacion().consultarSkillsLocales(proy, repo.trim() || null, [
-        { name, sha256Total: marcada ? sha256Total : null },
-      ]);
+      await guardarEleccion(proy, skill, marcada);
     } catch (e) {
-      erroresSkills[name] = limpiarErrorBiblioteca(e, 'No se pudo actualizar la skill en este proyecto.');
+      erroresSkills[skill.name] = limpiarErrorBiblioteca(e, 'No se pudo actualizar la skill en este proyecto.');
+    }
+  }
+
+  async function alternarSiempre(skill: SkillInstaladaRecomendada, siempre: boolean) {
+    erroresSkills[skill.name] = '';
+    try {
+      await guardarEleccion('equipo', skill, siempre);
+      const actual = new Set(skill.id ? siempreIds : siempreLocales);
+      const clave = skill.id ?? skill.name.toLowerCase();
+      if (siempre) actual.add(clave);
+      else actual.delete(clave);
+      if (skill.id) siempreIds = actual;
+      else siempreLocales = actual;
+    } catch (e) {
+      erroresSkills[skill.name] = limpiarErrorBiblioteca(e, 'No se pudo cambiar «usar siempre».');
     }
   }
 
@@ -331,7 +377,7 @@
   function alAprobarInstalacion(instalado: ElementoInstalado) {
     propuestaActiva = null;
     instaladas = [...instaladas.filter(i => i.id !== instalado.id), instalado];
-    avisoGuardado = `Skill «${instalado.name}» instalada en este proyecto.`;
+    avisoGuardado = `Skill «${instalado.name}» instalada. Márcala para usarla en este proyecto.`;
   }
 
   async function redactarSkill() {
@@ -415,26 +461,35 @@
       {#if skillsInstaladas.length > 0}
         <section class="rec-seccion" aria-label="Skills instaladas recomendadas">
           <h4>Skills instaladas</h4>
+          <p class="rec-motivo">Solo se usan las que marques.</p>
           <ul class="rec-lista-skills">
             {#each skillsInstaladas as skill (skill.name)}
-              {@const activa = skill.origen === 'proyecto' || skillsMarcadas.some(n => n.toLowerCase() === skill.name.toLowerCase())}
+              {@const siempre = usaSiempre(skill)}
+              {@const activa = siempre || estaMarcada(skill.name)}
               <li class="rec-skill-item">
                 <label class="rec-skill-check">
                   <input
                     type="checkbox"
                     checked={activa}
-                    disabled={deshabilitado || skill.origen === 'proyecto' || skill.conflicto}
-                    onchange={(e) => void alternarSkillLocal(skill.name, skill.sha256Total, e.currentTarget.checked)}
+                    disabled={deshabilitado || siempre || skill.conflicto}
+                    onchange={(e) => void alternarSkill(skill, e.currentTarget.checked)}
                   />
                   <span class="rec-skill-cuerpo">
                     <span class="rec-skill-titulo">
                       <strong>{skill.name}</strong>
                       <small class="rec-meta">{skill.etiquetaOrigen}</small>
+                      {#if skill.recomendada}<span class="rec-insignia">Recomendada</span>{/if}
                     </span>
                     {#if skill.description}
                       <span class="rec-motivo">{skill.description}</span>
                     {/if}
                   </span>
+                </label>
+                <label class="rec-siempre">
+                  <input type="checkbox" checked={siempre} disabled={deshabilitado || skill.conflicto}
+                    aria-label={`Usar siempre ${skill.name}`}
+                    onchange={(e) => void alternarSiempre(skill, e.currentTarget.checked)} />
+                  Usar siempre
                 </label>
                 {#if erroresSkills[skill.name]}
                   <div class="rec-error" role="alert">
@@ -665,6 +720,7 @@
     flex: none;
     margin-top: 2px;
   }
+  .rec-siempre { display: flex; align-items: center; gap: 6px; padding-left: 22px; font-size: var(--f-etiqueta); color: var(--txt3); }
   .rec-catalogo-fila {
     display: flex;
     align-items: flex-start;

@@ -191,3 +191,11 @@ test('actualizar solo cuenta como novedad una skill que antes no se veía', () =
   expect(hayOtrasRecomendaciones(['a', 'b'], ['a'])).toBe(false);
   expect(hayOtrasRecomendaciones([], [])).toBe(false);
 });
+
+test('las detectadas elegidas se muestran aunque no sean afines, y ninguna se marca sola', () => {
+  const detectadas = [skillLocal('recetas-cocina', 'Guía de recetas caseras sin relación con software.')];
+  const contexto = { detectadas, instaladas: [], tipoProyecto: 'crm' as const, palabrasSkills: ['crm'] };
+  expect(recomendarSkillsInstaladas(contexto)).toEqual([]);
+  const [elegida] = recomendarSkillsInstaladas({ ...contexto, elegidas: new Set(['recetas-cocina']) });
+  expect(elegida.recomendada).toBe(false);
+});

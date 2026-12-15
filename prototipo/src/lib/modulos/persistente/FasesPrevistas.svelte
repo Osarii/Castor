@@ -355,8 +355,8 @@
     errorCrear = '';
   }
 
-  export function cambiosSkillsLocalesParaActivar() {
-    return recRef?.cambiosSkillsLocalesParaActivar() ?? [];
+  export async function activarSkillsElegidas(proyectoId: string, ruta: string) {
+    await recRef?.activarSkillsElegidas(proyectoId, ruta);
   }
 
   function entrar(nodo: HTMLElement) {

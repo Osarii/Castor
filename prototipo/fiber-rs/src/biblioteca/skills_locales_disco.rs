@@ -9,6 +9,7 @@ use super::{
         validar_contenido_texto, validar_proyecto_id, ArchivoInstalado, ElementoInstalado,
         ManifiestoProyecto, MAX_ARCHIVOS_ELEMENTO, MAX_BYTES_ELEMENTO, VERSION_INSTALADOS,
     },
+    instalacion_tipos::PROYECTO_EQUIPO,
     instalacion_disco::{
         bloquear_proyecto, escribir_json_atomico, leer_json, leer_manifiesto,
         ruta_carpeta_proyecto, validar_no_enlace, validar_raiz_datos_quimera,
@@ -419,7 +420,18 @@ fn validar_archivos(
 }
 
 pub(super) fn entrega(data: &Path, proyecto: &str) -> Result<EntregaLocal, String> {
-    let seleccion = Seleccion::leer(data, proyecto)?;
+    let mut seleccion = Seleccion::leer(data, proyecto)?;
+    // Las de «usar siempre» viven en la selección de `equipo`; la del proyecto manda si se repite.
+    if proyecto != PROYECTO_EQUIPO {
+        let mut siempre = Seleccion::leer(data, PROYECTO_EQUIPO)?;
+        for el in siempre.manifiesto.elementos {
+            if seleccion.manifiesto.elementos.iter().any(|propio| propio.id == el.id) { continue; }
+            if let Some(archivos) = siempre.contenido.remove(&el.id) {
+                seleccion.contenido.insert(el.id.clone(), archivos);
+            }
+            seleccion.manifiesto.elementos.push(el);
+        }
+    }
     let mut salida = EntregaLocal::default();
     let mut nombres = BTreeSet::new();
     let mut indices = Vec::new();

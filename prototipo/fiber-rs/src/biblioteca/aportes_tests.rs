@@ -71,6 +71,13 @@ fn temporal(prefijo: &str) -> PathBuf {
     dir
 }
 
+fn marcar(dir_bib: &Path, proyecto_id: &str, marcada: bool) {
+    crate::biblioteca::comando(dir_bib, "marcar_skills", json!({
+        "proyectoId": proyecto_id,
+        "cambios": [{ "id": "skills/development/rust-expert", "marcada": marcada }]
+    })).unwrap();
+}
+
 fn instalar_paquete_prueba(dir_bib: &Path, proyecto_id: &str) {
     let valor = json!({
         "skills": [{
@@ -145,6 +152,8 @@ fn instalar_paquete_prueba(dir_bib: &Path, proyecto_id: &str) {
         1_010,
     )
     .unwrap();
+
+    marcar(dir_bib, proyecto_id, true);
 
     let agente = elementos.iter().find(|e| e.id == "agents/team/frontend-dev").unwrap();
     let md_agente = concat!(
@@ -798,4 +807,20 @@ fn lo_instalado_para_el_equipo_llega_a_cualquier_proyecto_sin_duplicarse() {
     assert!(ajeno.problemas_integridad.is_empty());
     instalar_paquete_prueba(&dir, "proy-nuevo");
     assert_eq!(preparar_entrega_proyecto(&dir, "proy-nuevo").unwrap().archivos.len(), 4);
+}
+
+#[test]
+fn una_skill_instalada_solo_llega_si_el_proyecto_la_marca_o_es_de_siempre() {
+    let dir = temporal("marcadas");
+    let equipo = super::instalacion_tipos::PROYECTO_EQUIPO;
+    instalar_paquete_prueba(&dir, equipo);
+    marcar(&dir, equipo, false);
+    let skills = |proyecto: &str| preparar_entrega_proyecto(&dir, proyecto).unwrap().archivos.iter()
+        .filter(|a| a.ruta.starts_with("biblioteca/skills/")).count();
+    assert_eq!(skills("proy-nuevo"), 0);
+    marcar(&dir, "proy-nuevo", true);
+    assert_eq!(skills("proy-nuevo"), 2);
+    assert_eq!(skills("proy-otro"), 0);
+    marcar(&dir, equipo, true);
+    assert_eq!(skills("proy-otro"), 2);
 }

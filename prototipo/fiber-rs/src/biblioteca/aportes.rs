@@ -383,6 +383,9 @@ pub fn preparar_entrega_proyecto(data: &Path, proyecto_id_crudo: &str) -> Result
     let ids_equipo: BTreeSet<String> = equipo.iter().map(|e| e.id.clone()).collect();
     elementos_l3.retain(|e| !ids_equipo.contains(&e.id));
     elementos_l3.extend(equipo);
+    // Una skill instalada solo llega al agente si el proyecto la marcó o está en «usar siempre».
+    let marcadas = super::skills_marcadas::en_uso(data, &proyecto_id)?;
+    elementos_l3.retain(|e| e.tipo != TipoElemento::Skills || marcadas.contains(&e.id));
 
     let mut bytes_declarados = 0usize;
     let mut archivos_declarados = 0usize;

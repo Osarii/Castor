@@ -161,7 +161,7 @@ pub fn instalar_skill_sintetica(
         1_000,
     )?;
 
-    aprobar_propuesta(
+    let instalada = aprobar_propuesta(
         biblioteca_dir,
         &SolicitudAprobacion {
             proyecto_id: proyecto_id.into(),
@@ -173,7 +173,13 @@ pub fn instalar_skill_sintetica(
             aprobado: true,
         },
         1_010,
-    )
+    )?;
+    // Instalar no basta: el proyecto de prueba la marca como lo haría la persona.
+    crate::biblioteca::comando(biblioteca_dir, "marcar_skills", json!({
+        "proyectoId": proyecto_id,
+        "cambios": [{ "id": instalada.id, "marcada": true }]
+    }))?;
+    Ok(instalada)
 }
 
 #[derive(Debug, Clone)]
