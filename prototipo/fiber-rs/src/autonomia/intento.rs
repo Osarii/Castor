@@ -22,6 +22,15 @@ pub(super) fn contexto_pruebas(data: &Path, tarea: &Tarea, m: &ManifiestoMision)
         .then(|| MOTIVO_FALLO_PRUEBAS.into())
 }
 
+/// Nota para el reintento cuando el intento anterior se cortó por un comando negado.
+pub(super) fn pista_comando_negado(data: &Path, tarea: &Tarea, m: &ManifiestoMision) -> Option<String> {
+    let anterior = tarea.historial_misiones.last().or(tarea.mision.as_ref())?;
+    let error = crate::objetivo_resultado::leer_resultado(data, anterior, m).ok().flatten().and_then(|e| e.error);
+    let negado = [error.as_deref(), Some(tarea.motivo.as_str())].into_iter().flatten()
+        .any(|texto| texto.contains(crate::proveedor_real::MARCA_COMANDO_NEGADO));
+    negado.then(|| "El intento anterior se cortó sin guardar nada porque pediste un comando no permitido. No uses la terminal para listar, buscar, leer ni crear carpetas: usa list_dir, find_by_name, grep_search, view_file y write_to_file. Los únicos comandos que puedes correr son `bun test` y `bun run build`.".into())
+}
+
 /// Datos extra de una fase concurrente al aplicar su resultado.
 pub(super) struct ResultadoFase {
     pub rama: String,

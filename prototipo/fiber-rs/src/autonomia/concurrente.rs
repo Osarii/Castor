@@ -306,6 +306,7 @@ fn lanzar<'scope, 'env, 'a>(
         }
     };
     turno.fallo_pruebas_anterior = super::intento::contexto_pruebas(data_dir, tarea, &manifiesto);
+    turno.notas.extend(super::intento::pista_comando_negado(data_dir, tarea, &manifiesto));
     if let Some(c) = checkpoint {
         let ev = crate::objetivo_resultado::leer_evidencia(data_dir, &c.run_id).ok().flatten();
         let motivo = ev.as_ref().and_then(|e| e.reason.as_deref()).unwrap_or(&tarea.motivo);

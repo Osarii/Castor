@@ -171,3 +171,29 @@ fn cancelacion_prevalece_sobre_exito_y_fallo_sin_contarlos() {
         }
     }
 }
+
+#[test]
+fn el_reintento_lleva_la_pista_solo_si_hubo_un_comando_negado() {
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id": uuid::Uuid::new_v4().to_string(), "titulo": "Pista",
+        "politica": {"modo": "autonomo_controlado", "intentos_por_agente": 3,
+            "intentos_totales": 6, "sustituciones": 0, "estancamiento": 2},
+        "tareas": [{"id": "fase", "criterio": "Cambiar archivo", "variantes": [{
+            "agente": "antigravity", "manifiesto": {
+                "schema": "orchestor.mission/v1", "objective": "Cambiar archivo",
+                "project": {"id": "prueba", "repo": "/tmp/prueba", "base_commit": "a".repeat(40)},
+                "authorized_files": ["src/main.rs"],
+                "assignments": [{"id": "fase", "agent": "antigravity", "write_scope": ["src/main.rs"]}]
+            }
+        }]}]
+    })).unwrap();
+    let manifiesto = serde_json::from_value(entrada.tareas[0].variantes[0].manifiesto.clone()).unwrap();
+    let mut obj = entrada.construir();
+    let data = std::env::temp_dir().join(format!("pista-{}", uuid::Uuid::new_v4()));
+    let tarea = &mut obj.tareas[0];
+    tarea.mision = Some(uuid::Uuid::new_v4().to_string());
+    tarea.motivo = "BLOCKED: IMPLEMENTER_NO_CHANGES: terminó sin modificar archivos".into();
+    assert!(pista_comando_negado(&data, tarea, &manifiesto).is_none());
+    tarea.motivo = format!("BLOCKED: Antigravity {}: find .", crate::proveedor_real::MARCA_COMANDO_NEGADO);
+    assert!(pista_comando_negado(&data, tarea, &manifiesto).unwrap().contains("list_dir"));
+}
