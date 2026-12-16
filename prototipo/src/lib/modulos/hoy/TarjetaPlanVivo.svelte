@@ -17,6 +17,7 @@
   import TrazaAgente from '$lib/ui/TrazaAgente.svelte';
   import { sondear } from '$lib/util/sondeo';
   import { claveFilaHoy, type FilaHoy } from './colaHoyModelo';
+  import { esAvanceDemo } from './planVivoDemoModelo';
   import { nombreAgenteFase, nombreRevisorFase, progresoPlanVivo } from './planVivoHoyModelo';
 
   const RADIO = 23;
@@ -58,6 +59,13 @@
   } = $props();
 
   const clave = $derived(`${tarea.id}:${fase.id}`);
+  const enDemo = $derived(
+    typeof __QUIMERA_DEBUG__ !== 'undefined' && __QUIMERA_DEBUG__ ? esAvanceDemo(avance) : false,
+  );
+  const proveedorEfectivo = $derived(proveedorIA.proveedor || (enDemo ? ('claude' as const) : ''));
+  const proveedoresEfectivos = $derived(
+    proveedorIA.proveedores.length ? proveedorIA.proveedores : enDemo ? (['claude'] as const) : proveedorIA.proveedores,
+  );
   const constructorNombre = $derived(nombreAgenteFase(fase, avance));
   const revisorNombre = $derived(nombreRevisorFase(fase, avance));
   const tituloFase = $derived(avance?.fase_titulo || fase.plan_fase?.titulo || fase.criterio || `Fase ${indice + 1}`);
@@ -88,13 +96,15 @@
   let nuevoMsgId = $state('');
 
   const avisoSesion = $derived(
-    estadoAvisoSesion({
-      comprobando: proveedorIA.comprobando,
-      ocupado: consultando,
-      hayProveedor: !!proveedorIA.proveedor,
-      error: errorPregunta || proveedorIA.error,
-      avisoFoco: proveedorIA.avisoFoco,
-    }),
+    enDemo
+      ? null
+      : estadoAvisoSesion({
+          comprobando: proveedorIA.comprobando,
+          ocupado: consultando,
+          hayProveedor: !!proveedorIA.proveedor,
+          error: errorPregunta || proveedorIA.error,
+          avisoFoco: proveedorIA.avisoFoco,
+        }),
   );
 
   $effect(() => {
@@ -127,7 +137,7 @@
   async function enviarPregunta(evento?: SubmitEvent) {
     evento?.preventDefault();
     const texto = pregunta.trim();
-    if (!texto || texto.length > 1000 || consultando || !proveedorIA.proveedor) return;
+    if (!texto || texto.length > 1000 || consultando || !proveedorEfectivo) return;
     errorPregunta = '';
     pregunta = '';
     const ahoraMs = Date.now();
@@ -141,7 +151,7 @@
     try {
       const resp = await preguntarFaseEnCurso({
         id: idConsulta,
-        proveedor: proveedorIA.proveedor,
+        proveedor: proveedorEfectivo,
         objetivoId: tarea.id,
         tareaId: fase.id,
         pregunta: texto,
@@ -345,9 +355,9 @@
         etiquetaFormulario="Preguntar sobre esta fase"
         etiquetaEnviar="Enviar pregunta sobre la fase"
         notaPrivacidad={NOTA_PRIVACIDAD_FASE}
-        proveedores={proveedorIA.proveedores}
-        proveedor={proveedorIA.proveedor}
-        version={proveedorIA.version}
+        proveedores={proveedoresEfectivos}
+        proveedor={proveedorEfectivo}
+        version={enDemo ? 'demo' : proveedorIA.version}
         {avisoSesion}
         alEnviar={enviarPregunta}
         alCancelar={cancelarPregunta}

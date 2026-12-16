@@ -36,6 +36,7 @@
     type TarjetaProyectoHoy,
   } from './hoySimpleModelo';
   import { actividadHoy, fasesEnCurso, saludoHoy } from './panoramaHoyModelo';
+  import { corridasDemoPlanVivo, esAvanceDemo } from './planVivoDemoModelo';
   import { siguienteFaseHoy } from './planVivoHoyModelo';
   import { observarResumenHoy } from './resumenHoy.svelte';
   import TarjetaPlanVivo from './TarjetaPlanVivo.svelte';
@@ -80,7 +81,7 @@
   );
   const resumenRust = observarResumenHoy(() => firmaObjetivos, () => firmaCuotas);
 
-  const corridas = $derived(fasesEnCurso(tareas).map(corrida => {
+  const corridasReales = $derived(fasesEnCurso(tareas).map(corrida => {
     const mision = corrida.fase.mision;
     const hito = mision ? agentes.hitos.get(mision) : undefined;
     const inicio = bitacora.datos[corrida.tarea.id]?.hitos
@@ -94,8 +95,18 @@
     };
   }).sort((a, b) => b.inicio - a.inicio));
 
+  const avances = observarAvancesHoy(() => corridasReales.length > 0);
+  const inicioDemo = Date.now() - 45_000;
+  const corridasDemo = $derived(
+    typeof __QUIMERA_DEBUG__ !== 'undefined' && __QUIMERA_DEBUG__
+      ? corridasDemoPlanVivo(avances.lista, new Set(corridasReales.map(c => c.clave)), inicioDemo)
+      : [],
+  );
+  const corridas = $derived([...corridasReales, ...corridasDemo]);
   const proyectosConCorrida = $derived(new Set(corridas.map(c => c.tarea.proyecto.id)));
-  const avances = observarAvancesHoy(() => corridas.length > 0);
+  const nombresProyectosDemo = $derived(
+    new Set(corridasDemo.map(c => c.tarea.proyecto.nombre.trim().toLowerCase())),
+  );
   let supuestosRevisados = $state.raw(new Set<string>());
   let abiertasPorClave = $state.raw<Record<string, boolean>>({});
 
@@ -114,13 +125,27 @@
   const tarjetasProyectos = $derived(
     tarjetasProyectosHoy(proyectos.lista, tareas, bitacora.datos, cierres.datos, resumenRust.porObjetivo),
   );
-  const proyectosBento = $derived(tarjetasProyectos.filter(p => !proyectosConCorrida.has(p.proyecto.id)));
+  const proyectosBento = $derived(
+    tarjetasProyectos.filter(p =>
+      !proyectosConCorrida.has(p.proyecto.id)
+      && !nombresProyectosDemo.has(p.proyecto.nombre.trim().toLowerCase()),
+    ),
+  );
+  const totalProyectosVisibles = $derived(
+    tarjetasProyectos.length
+      + corridasDemo.filter(c =>
+        !tarjetasProyectos.some(p => p.proyecto.nombre.trim().toLowerCase() === c.tarea.proyecto.nombre.trim().toLowerCase()),
+      ).length,
+  );
   const necesitanCount = $derived(tarjetasProyectos.filter(p => p.necesitaDeVos).length);
   const siguienteFase = $derived(corridas.length ? null : siguienteFaseHoy(tareas));
 
+  const tareasEncabezado = $derived(
+    corridasDemo.length ? [...tareas, ...corridasDemo.map(c => c.tarea)] : tareas,
+  );
   const encabezado = $derived(
     encabezadoSimpleHoy(
-      tareas,
+      tareasEncabezado,
       avances.porClave,
       necesitanCount,
       !cargando && !sinActualizar && datos.motor !== false,
@@ -213,7 +238,7 @@
         <div class="cabecera-seccion">
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (Destino programático.) -->
           <h3 id="titulo-proyectos" tabindex="-1">
-            Proyectos <span class="total-proyectos">{tarjetasProyectos.length}</span>
+            Proyectos <span class="total-proyectos">{totalProyectosVisibles}</span>
           </h3>
           {#if necesitanCount > 0}
             <span class="aviso-necesitan">
@@ -244,7 +269,18 @@
                 supuestosRevisados={supuestosRevisados.has(clave)}
                 {proveedorIA}
                 alAlternar={() => alternarTarjeta(clave, pos)}
-                alAbrirFase={e => abrir(tarea, e, 'en-curso', fase.id)}
+                alAbrirFase={e => {
+                  const av = avances.porClave.get(clave);
+                  if (typeof __QUIMERA_DEBUG__ !== 'undefined' && __QUIMERA_DEBUG__ && esAvanceDemo(av)) {
+                    const real = proyectos.lista.find(
+                      p => p.nombre.trim().toLowerCase() === tarea.proyecto.nombre.trim().toLowerCase(),
+                    );
+                    if (real) nav.irProyecto(real.id);
+                    else alternarTarjeta(clave, pos);
+                    return;
+                  }
+                  abrir(tarea, e, 'en-curso', fase.id);
+                }}
                 alMenu={e => menuFila(e, tarea, 'en-curso', fase.id, ultimo?.fallo?.causa)}
                 alRevisarSupuestos={() => marcarSupuestosRevisados(clave)}
               />
