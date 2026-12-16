@@ -70,7 +70,11 @@ pub(crate) fn preparar(
     std::fs::create_dir(&tmp).map_err(|e| format!("No se pudo crear el temporal privado: {e}"))?;
     let temporal = Temporal(tmp.clone());
     let tmp = std::fs::canonicalize(tmp).map_err(|e| format!("Temporal privado inválido: {e}"))?;
-    sol.modo = ModoAislamiento::ProyectoPrivado;
+    // La vista previa la lanza el motor y ya trae sus límites: un solo puerto local y las cachés de Vite.
+    // Volverla proyecto privado le quita la red y esas cachés, y la app nunca llega a levantar.
+    let vista = matches!(sol.modo, ModoAislamiento::VistaLocal(_) | ModoAislamiento::RecorridoLocal(_));
+    let propias = if vista { sol.escritura_rw.clone() } else { vec![] };
+    if !vista { sol.modo = ModoAislamiento::ProyectoPrivado; }
     sol.permitir_llavero_agy = false;
     let escribe_proyecto = sol.escritura_rw.contains(&sol.cwd);
     // La preparación del motor trae su propio temporal (dependencias y sonda del sandbox); se conserva solo ese.
@@ -82,6 +86,9 @@ pub(crate) fn preparar(
     if es_claude { sol.escritura_rw.push(cfg.claude_config_dir.clone()); }
     else { sol.denegadas.push(cfg.claude_config_dir.clone()); }
     if escribe_proyecto { sol.escritura_rw.insert(0, sol.cwd.clone()); }
+    for ruta in propias {
+        if !sol.escritura_rw.contains(&ruta) { sol.escritura_rw.push(ruta); }
+    }
     // La autorización de MCP requiere mantener los límites del CLI de Claude.
     if es_claude && matches!(modo, Some(ModoPermisos::Completo | ModoPermisos::Medio))
         && (rol == "implementer" || rol == "reparación")
@@ -100,6 +107,7 @@ pub(crate) fn preparar(
         "CARGO_TARGET_DIR" | "LANG" | "QUIMERA_DEPENDENCIAS_FIJAS" => true,
         crate::agents::CLAUDE_OAUTH => es_claude,
         CLAUDE_TMPDIR => false,
+        "HOST" | "PORT" if vista => true,
         _ => agente == "herramienta" && claves_pruebas.contains(k),
     });
     sol.env.extend([
@@ -176,6 +184,60 @@ mod tests {
                     assert!(resultado.unwrap_err().contains("TERMINATION_LEAK"));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn la_vista_previa_conserva_su_puerto_sus_caches_y_su_host() {
+        if !cfg!(target_os = "macos") { return; }
+        let (cfg, _base) = config();
+        let cache = cfg.worktree.join("node_modules/.vite-temp");
+        let mut sol = crate::agents::construir_solicitud_claude(&cfg, "p").unwrap();
+        sol.programa = "bun".into();
+        sol.args = vec!["server.ts".into()];
+        sol.cwd = cfg.worktree.clone();
+        sol.escritura_rw = vec![cache.clone()];
+        sol.env = vec![("HOST".into(), "127.0.0.1".into()), ("PORT".into(), "59777".into()), ("AJENA".into(), "x".into())];
+        for vista in [ModoAislamiento::VistaLocal(59777), ModoAislamiento::RecorridoLocal([59777, 0, 0, 0])] {
+            for modo in [ModoPermisos::Completo, ModoPermisos::Medio, ModoPermisos::Estricto] {
+                sol.modo = vista;
+                let (preparada, temporal) = proteccion(cfg.clone(), modo).solicitud(&sol).unwrap();
+                assert_eq!(preparada.modo, vista);
+                assert!(preparada.escritura_rw.contains(&cache));
+                assert!(!preparada.escritura_rw.contains(&cfg.worktree), "no se abre el proyecto entero");
+                assert!(preparada.escritura_rw.contains(&std::fs::canonicalize(&temporal.unwrap().0).unwrap()));
+                assert!(preparada.denegadas.contains(&cfg.codex_home));
+                assert!(preparada.denegadas.contains(&cfg.claude_config_dir));
+                let tiene = |k: &str| preparada.env.iter().any(|(clave, _)| clave == k);
+                assert!(tiene("HOST") && tiene("PORT") && !tiene("AJENA"));
+            }
+        }
+    }
+
+    /// Ejecutar fuera de un sandbox que impida Seatbelt anidado:
+    /// cargo test --offline --lib vista_con_permisos -- --ignored
+    #[test]
+    #[cfg(target_os = "macos")]
+    #[ignore = "requiere Bun, permiso de loopback y sandbox-exec nativo"]
+    fn vista_con_permisos_abre_su_puerto_y_escribe_las_caches_de_vite() {
+        let (cfg, _base) = config();
+        let raiz = cfg.worktree.clone();
+        crate::safe_git::inicializar_repo_desechable(&raiz).unwrap();
+        std::fs::write(raiz.join(".gitignore"), "node_modules/\n").unwrap();
+        std::fs::create_dir(raiz.join("node_modules")).unwrap();
+        // La carpeta temporal reproduce lo que hace Vite al cargar su configuración.
+        std::fs::write(raiz.join("server.ts"), r#"
+import { mkdirSync } from "node:fs";
+mkdirSync("node_modules/.vite-temp", { recursive: true });
+Bun.serve({ hostname: process.env.HOST, port: Number(process.env.PORT), fetch: () => new Response("lista") });
+"#).unwrap();
+        std::fs::write(raiz.join("package.json"), r#"{"scripts":{"dev":"bun server.ts"}}"#).unwrap();
+        for modo in [ModoPermisos::Estricto, ModoPermisos::Medio, ModoPermisos::Completo] {
+            let protegido = envolver(Arc::from(crate::isolation::aislamiento_nativo()), cfg.clone(), Some(modo), vec![]);
+            // El primer argumento describe el script: al ser de Vite concede sus cachés ignoradas.
+            let respuesta = crate::evidencia_fase::con_servidor(&raiz, "vite", &*protegido, &AtomicBool::new(false),
+                20_000, |url| Ok(crate::evidencia_fase::pedir(url, "/")));
+            assert_eq!(respuesta.unwrap()["respuesta"], "lista");
         }
     }
 
