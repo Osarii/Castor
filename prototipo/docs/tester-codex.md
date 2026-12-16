@@ -64,3 +64,23 @@ ui '{"accion":"texto"}'
 1. Ejecutá `ui '{"accion":"texto"}'` y comprobá que aparece **Hoy** o **Todos los proyectos**.
 2. En el snapshot, buscá **Todos los proyectos** y usá su referencia con `ui '{"accion":"click","ref":"eN"}'`. Sustituí `eN` por la referencia de esa lectura. En el texto de **Generador de publicidad**, comprobá **Terminado** y **Ver recorrido**. Abrí el recorrido con su referencia para revisar las fases.
 3. Volvé a **Todos los proyectos**, abrí **mycar** y seleccioná **Ver informe** si estás viendo sus tareas. Comprobá que aparece **Informe de importación** con los resultados guardados. Repetí el snapshot después de cada cambio de pantalla para obtener referencias vigentes.
+
+## Vista demo del plan vivo (solo debug)
+
+Para inspeccionar `TarjetaPlanVivo` y `CajaPreguntaIA` en **Hoy** sin lanzar agentes reales ni tocar proyectos, añadí `QUIMERA_PLAN_VIVO_DEMO=1` al arrancar el binario debug. Esta bandera solo se compila bajo `debug_assertions` en Rust y `__QUIMERA_DEBUG__` en el frontend, por lo que no existe en las compilaciones de release.
+
+```sh
+CASTOR_PRUEBA_UI=1 CASTOR_DATA_DIR="$datos" CASTOR_UI_BRIDGE=1 \
+  CASTOR_PRUEBA_PUERTO=0 QUIMERA_PLAN_VIVO_DEMO=1 \
+  "$CARGO_TARGET_DIR/debug/quimera"
+```
+
+También funciona en desarrollo local con `QUIMERA_PLAN_VIVO_DEMO=1 bun --bun tauri dev`.
+
+### Qué se debe ver en Hoy
+
+- En el encabezado: el `<Orbe>` activo y la línea de estado para **La última vigilia · fase 7**.
+- En la sección **Proyectos**: la tarjeta quieta (sin border glow) de **La última vigilia · Fase 7 · Modo historia** ocupando 2×2 en el bento, con el anillo de pasos (`2 / 4` → `3 / 4`), el bloque **Ahora**, 4 pasos (2 hechos con evidencia de `captura` y `6 pruebas`, 1 en curso con sus últimos eventos y 1 pendiente), resumen de repeticiones (`2 arranques · 1 reintento`) y 1 supuesto con botón **Revisar**.
+- Avance automático cada 5 segundos: primero entra un evento nuevo (pruebas que pasan tras el reintento), luego el paso en curso termina y empieza el paso 4, y el ciclo vuelve a repetirse para revisar las transiciones y el movimiento.
+- **Ver línea de tiempo técnica**: despliega `TrazaAgente` con pasos de ejemplo de la fase.
+- **Caja para preguntar**: permite escribir y enviar una pregunta sin detener ningún agente; `preguntar_fase_en_curso` devuelve una respuesta fija en modo demo sin invocar a ningún proveedor externo y la muestra debajo en la tarjeta.

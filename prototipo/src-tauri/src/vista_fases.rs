@@ -38,6 +38,10 @@ pub async fn actividad_corrida(
     tarea_id: Option<String>,
     resumen: Option<bool>,
 ) -> Result<fiber_rs::actividad_corrida::ActividadCorrida, String> {
+    #[cfg(debug_assertions)]
+    if crate::plan_vivo::demo_activo() && mision == crate::plan_vivo_demo::DEMO_MISION_ID {
+        return Ok(crate::plan_vivo_demo::actividad_demo(desde));
+    }
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         if resumen == Some(true) && objetivo_id.is_none() && tarea_id.is_none() {

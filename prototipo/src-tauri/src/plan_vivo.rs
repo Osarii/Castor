@@ -94,12 +94,28 @@ pub async fn resumen_hoy_proyectos(
         .map_err(|e| format!("Fallo interno al resumir los proyectos de Hoy: {e}"))?
 }
 
+/// Indica si el modo demo del plan vivo está activo. En release siempre es `false`.
+pub(crate) fn demo_activo() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        crate::plan_vivo_demo::activo()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
 /// Devuelve el avance en curso de todas las fases activas, combinando plan,
 /// reporte `.quimera/avance.json` (si existe), evidencia disponible y resumen «Ahora».
 #[tauri::command]
 pub async fn avance_fases_en_curso(
     app: tauri::AppHandle,
 ) -> Result<Vec<AvanceFaseActiva>, String> {
+    #[cfg(debug_assertions)]
+    if crate::plan_vivo_demo::activo() {
+        return Ok(vec![crate::plan_vivo_demo::fase_demo_actual()]);
+    }
     let data = crate::rutas_datos::directorio_datos_o_temporal(&app);
     tauri::async_runtime::spawn_blocking(move || fiber_rs::avance_fase::avance_fases_en_curso(&data))
         .await
@@ -122,6 +138,10 @@ pub async fn preguntar_fase_en_curso(
         return Err("Identificador inválido".into());
     }
     let pregunta = fiber_rs::pregunta_fase::validar_pregunta(&pregunta)?;
+    #[cfg(debug_assertions)]
+    if crate::plan_vivo_demo::activo() {
+        return Ok(crate::plan_vivo_demo::responder_pregunta(&pregunta));
+    }
     let data = crate::rutas_datos::directorio_datos_o_temporal(&app);
     let contexto = tauri::async_runtime::spawn_blocking(move || {
         fiber_rs::pregunta_fase::armar_contexto_fase(&data, &objetivo_id, &tarea_id)
@@ -213,5 +233,19 @@ mod tests {
         let esquema: Value = serde_json::from_str(&esquema_respuesta_texto()).unwrap();
         assert_eq!(esquema["additionalProperties"], false);
         assert_eq!(esquema["required"], json!(["texto"]));
+    }
+
+    #[test]
+    fn demo_del_plan_vivo_queda_detras_de_debug_assertions() {
+        let lib_src = include_str!("lib.rs");
+        assert!(
+            lib_src.contains("#[cfg(debug_assertions)]\nmod plan_vivo_demo;"),
+            "plan_vivo_demo debe compilarse únicamente bajo #[cfg(debug_assertions)]"
+        );
+        let plan_src = include_str!("plan_vivo.rs");
+        assert!(plan_src.contains("#[cfg(not(debug_assertions))]"));
+        assert!(plan_src.contains("#[cfg(debug_assertions)]\n    if crate::plan_vivo_demo::activo()"));
+        let vista_src = include_str!("vista_fases.rs");
+        assert!(vista_src.contains("#[cfg(debug_assertions)]\n    if crate::plan_vivo::demo_activo()"));
     }
 }

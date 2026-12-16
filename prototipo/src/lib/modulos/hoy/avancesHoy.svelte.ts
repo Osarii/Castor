@@ -15,7 +15,8 @@ export function observarAvancesHoy(hayActivas: () => boolean) {
 
   $effect(() => {
     const activas = hayActivas();
-    if (!activas) {
+    const enDebug = typeof __QUIMERA_DEBUG__ !== 'undefined' && __QUIMERA_DEBUG__;
+    if (!activas && !enDebug) {
       lista = [];
       porClave = new Map();
       cargando = false;
@@ -25,6 +26,8 @@ export function observarAvancesHoy(hayActivas: () => boolean) {
     }
 
     let vigente = true;
+    let detenerPendiente = false;
+    let detener: (() => void) | undefined;
     cargando = true;
     async function consultar() {
       try {
@@ -37,18 +40,28 @@ export function observarAvancesHoy(hayActivas: () => boolean) {
           porClave = new Map(datos.map(item => [claveAvanceFase(item.objetivo_id, item.tarea_id), item]));
         }
         error = false;
+        // En debug sin fases reales activas, solo seguimos sondeando si Rust devolvió una fase demo.
+        if (!activas && datos.length === 0) {
+          detenerPendiente = true;
+          detener?.();
+        }
       } catch {
         if (!vigente) return;
         error = true;
+        if (!activas) {
+          detenerPendiente = true;
+          detener?.();
+        }
       } finally {
         if (vigente) cargando = false;
       }
     }
 
-    const detener = sondear(consultar, 1500, true, true);
+    detener = sondear(consultar, 1500, true, true);
+    if (detenerPendiente) detener();
     return () => {
       vigente = false;
-      detener();
+      detener?.();
     };
   });
 
