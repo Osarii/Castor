@@ -126,6 +126,7 @@ pub trait ProveedorMision {
     ) -> Result<SalidaImplementador, String>;
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String>;
     fn preparar_pruebas(&self) -> Result<Vec<String>, String> { Ok(vec![]) }
+    fn aviso_sin_cambios(&self) -> Option<String> { None }
     fn archivos_instalacion(&self) -> Vec<String> { vec![] }
     fn restaurar_instalacion(&self, archivos: &[String]) -> Result<(), String> {
         if archivos.is_empty() { Ok(()) } else { Err("El checkpoint requiere instalación autorizada".into()) }
@@ -600,6 +601,10 @@ fn ejecutar_ciclos(
                     else if archivos_acumulados.is_empty() {
                         format!("El implementador {} ({}) terminó sin modificar archivos", asig.agent, asig.id)
                     } else { format!("El implementador {} ({}) no agregó cambios en este intento", asig.agent, asig.id) };
+                let mensaje = match proveedor.aviso_sin_cambios() {
+                    Some(aviso) => format!("{mensaje}. {aviso}"),
+                    None => mensaje,
+                };
                 return ResultadoMisionS0 {
                     status: "BLOCKED".into(),
                     reason: if reparando { "REPAIR_NO_CHANGES" } else { "IMPLEMENTER_NO_CHANGES" }.into(),
