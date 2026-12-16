@@ -1,4 +1,5 @@
 import { porCuadro } from './cuadro';
+import { cuadrosBrilloLinea, normalizarBrilloLinea, type OpcionesBrilloLinea } from './brilloLineaModelo';
 import { funciones, ms, puedeAnimar } from './curvas';
 import { bucleLineal, cancelar, desde, duraciones, fotograma, fotogramas, llevar, type Movimiento } from './motor';
 
@@ -269,5 +270,50 @@ export function fundirSeleccion(nodo: HTMLElement, elegida: boolean) {
       }
     },
     destroy: () => movimiento?.matar(),
+  };
+}
+
+/**
+ * Brillo suave que recorre horizontalmente una línea de estado activa usando `bucleLineal`.
+ * Solo anima `transform` y `opacity`, se pausa si el documento está oculto y respeta movimiento reducido.
+ */
+export function brilloLinea(
+  nodo: HTMLElement,
+  opciones: OpcionesBrilloLinea = {},
+) {
+  let ciclo: Animation | undefined;
+  let actual = normalizarBrilloLinea(opciones);
+
+  const sincronizar = () => {
+    if (!ciclo) return;
+    if (nodo.ownerDocument.hidden) ciclo.pause();
+    else ciclo.play();
+  };
+
+  function iniciar() {
+    ciclo?.cancel();
+    ciclo = undefined;
+    if (!actual.activo || !puedeAnimar(nodo)) {
+      nodo.style.opacity = '0';
+      return;
+    }
+    nodo.style.opacity = '';
+    ciclo = bucleLineal(nodo, cuadrosBrilloLinea(), actual.segundos);
+    sincronizar();
+  }
+
+  nodo.ownerDocument.addEventListener('visibilitychange', sincronizar);
+  iniciar();
+  return {
+    update(siguiente: OpcionesBrilloLinea = {}) {
+      const proximo = normalizarBrilloLinea(siguiente);
+      if (proximo.activo === actual.activo && proximo.segundos === actual.segundos) return;
+      actual = proximo;
+      iniciar();
+    },
+    destroy() {
+      ciclo?.cancel();
+      nodo.ownerDocument.removeEventListener('visibilitychange', sincronizar);
+    },
   };
 }
