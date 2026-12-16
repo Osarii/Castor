@@ -93,7 +93,9 @@ pub(crate) fn recoger_preparada(
             }
             return Ok(evidencia);
         }
-        if momento == "despues" && ruta_captura.is_some() && CAPTURADOR.get().is_some()
+        // Con lanzador propio, el «antes» también necesita el backend: solo con `dev` la app sale rota.
+        if (momento == "despues" || crate::arranque_proyecto::tiene_lanzador(repo))
+            && ruta_captura.is_some() && CAPTURADOR.get().is_some()
             && crate::arranque_proyecto::requiere_arranque(repo)
         {
             let capturar = |copia: &Path| {
@@ -192,9 +194,12 @@ pub(crate) fn con_servidor<T>(
         let proceso = scope.spawn(|| aislamiento.ejecutar_cancelable(&solicitud, &detener));
         let limite = Instant::now() + Duration::from_secs(8);
         let resultado = loop {
-            if cancelado.load(Ordering::Relaxed) || proceso.is_finished() || Instant::now() >= limite {
+            if cancelado.load(Ordering::Relaxed) {
+                break Err("CANCELLED".to_string());
+            }
+            if proceso.is_finished() || Instant::now() >= limite {
                 let causa = if proceso.is_finished() { "sin_puerto" } else { "timeout" };
-                break Err(format!("ARRANQUE_FALLIDO: comando={comando}; causa={causa}; El script dev no dejó un servidor disponible."));
+                break Err(causa.to_string());
             }
             if TcpStream::connect_timeout(&direccion, Duration::from_millis(80)).is_ok() {
                 break usar(&format!("http://{direccion}"));
@@ -206,15 +211,29 @@ pub(crate) fn con_servidor<T>(
         let salida = proceso.join().map_err(|_| "Falló el hilo de la vista previa.")?;
         match salida {
             Err(error) if error.contains("TERMINATION_UNCONFIRMED") => return Err(error),
-            Ok(salida) if termino && resultado.is_err() && salida.exit_code != 0 => {
-                let detalle = crate::arranque_proyecto::diagnostico(&salida.stderr);
-                return resultado.map_err(|e| format!("ARRANQUE_FALLIDO: comando={comando}; causa=exit {}; {e} {detalle}", salida.exit_code));
-            }
-            Err(error) if resultado.is_err() => return resultado.map_err(|e| format!("{e} {}", crate::arranque_proyecto::diagnostico(&error))),
-            _ => {}
+            Ok(salida) => return resultado.map_err(|causa| {
+                if causa == "CANCELLED" { return causa; }
+                let causa = if termino && salida.exit_code != 0 { format!("exit {}", salida.exit_code) } else { causa };
+                fallo_de_vista(&comando, &causa, &format!("{}\n{}", salida.stdout, salida.stderr))
+            }),
+            Err(error) => return resultado.map_err(|causa| fallo_de_vista(&comando, &causa, &error)),
         }
-        resultado
     })
+}
+
+/// El mensaje del servidor va primero: es lo que dice qué hay que arreglar y no debe quedar cortado.
+fn fallo_de_vista(comando: &str, causa: &str, salida: &str) -> String {
+    let lineas = || salida.lines().map(str::trim).filter(|l| !l.is_empty());
+    // «error: script "dev" exited» solo repite el código de salida: no explica nada.
+    let propia = |l: &&str| !l.starts_with("error: script ");
+    let codigo = |l: &str| l.split_once(':').is_some_and(|(c, _)| c.len() > 2 && c.starts_with('E') && c.bytes().all(|b| b.is_ascii_uppercase() || b == b'_'));
+    let motivo = lineas().filter(propia).find(|l| l.to_lowercase().starts_with("error:") || codigo(l))
+        .or_else(|| lineas().filter(propia).find(|l| l.to_lowercase().contains("error")))
+        .or_else(|| lineas().last())
+        .unwrap_or("El proceso no mostró ningún mensaje.");
+    let motivo: String = crate::secretos::redactar(motivo).chars().take(400).collect();
+    format!("ARRANQUE_FALLIDO: El script dev no dejó un servidor disponible. {motivo}\ncomando={comando}; causa={causa}\n{}",
+        crate::arranque_proyecto::diagnostico(salida))
 }
 
 fn caches_vite(repo: &Path) -> Vec<std::path::PathBuf> {
@@ -272,6 +291,18 @@ mod tests {
         std::fs::remove_dir_all(&raiz).unwrap();
         assert!(evidencia["captura"].is_null());
         assert!(evidencia["aviso"].as_str().unwrap().starts_with("Faltan las dependencias"));
+    }
+
+    #[test]
+    fn el_fallo_de_la_vista_empieza_por_el_mensaje_real() {
+        let salida = "failed to load config\nerror when starting dev server:\nError: EPERM: operation not permitted, mkdir 'x'\n    at mkdir";
+        let fallo = fallo_de_vista("bun vite.js", "exit 1", salida);
+        assert!(fallo.lines().next().unwrap().ends_with("Error: EPERM: operation not permitted, mkdir 'x'"), "{fallo}");
+        assert!(fallo.contains("comando=bun vite.js; causa=exit 1"));
+        assert!(fallo.contains("    at mkdir") || fallo.contains("at mkdir"));
+        assert!(fallo_de_vista("bun x", "timeout", "").contains("no mostró ningún mensaje"));
+        let bun = "$ bun server.ts\nEPERM: operation not permitted, mkdir 'x'\nerror: script \"dev\" exited with code 1";
+        assert!(fallo_de_vista("bun x", "exit 1", bun).lines().next().unwrap().ends_with("mkdir 'x'"));
     }
 
     #[test]

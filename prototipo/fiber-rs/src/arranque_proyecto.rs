@@ -371,6 +371,11 @@ pub fn requiere_arranque(repo: &Path) -> bool {
     a.principal.is_some() || a.backend.is_some() || a.backend_sin_comando
 }
 
+/// El proyecto trae un solo comando que inicia frontend, backend y servicios.
+pub(crate) fn tiene_lanzador(repo: &Path) -> bool {
+    Arranque::detectar(repo).completo
+}
+
 pub const PREFIJO_SISTEMA: &str = "Requiere intervención en el sistema.";
 pub const PREFIJO_ENTORNO: &str = "No se pudo preparar el entorno de verificación.";
 
@@ -737,7 +742,10 @@ pub(crate) fn con_app_preparada<T>(
     for aviso in comprobar_requisitos(repo)? { eprintln!("{aviso}"); }
     let a = Arranque::detectar(repo);
     if a.backend_sin_comando {
-        return Err("Se detectó un backend sin comando compatible. Declara quimera:dev en el package.json raíz para iniciar frontend, backend y servicios.".into());
+        let pendiente = if lanzador_pendiente(repo) == Some("arranque.ts") {
+            " package.json ya pide arranque.ts, pero ese archivo todavía no existe."
+        } else { "" };
+        return Err(format!("Se detectó un backend sin comando compatible. Declara quimera:dev en el package.json raíz para iniciar frontend, backend y servicios.{pendiente}"));
     }
     if a.principal.is_none() && a.backend.is_none() {
         return Err("No se encontró un comando de arranque. Declara quimera:dev en package.json o un script dev en la carpeta de la app.".into());

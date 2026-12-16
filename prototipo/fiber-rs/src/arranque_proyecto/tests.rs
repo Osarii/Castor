@@ -303,3 +303,17 @@ fn ignora_quimera_dev_por_defecto_si_aun_no_existe_arranque_ts() {
         Some("bun --bun run quimera:dev")
     );
 }
+
+#[test]
+fn avisa_que_falta_arranque_ts_y_solo_con_el_hay_lanzador() {
+    let repo = Temporal::crear();
+    fs::write(repo.0.join("package.json"),
+        r#"{"scripts":{"quimera:dev":"bun --bun arranque.ts","dev":"vite"}}"#).unwrap();
+    fs::create_dir(repo.0.join("backend")).unwrap();
+    fs::write(repo.0.join("backend/server.ts"), "").unwrap();
+    assert!(!tiene_lanzador(&repo.0));
+    let aviso = con_app(&repo.0, &AtomicBool::new(false), 1_000, |_, _| Ok(())).unwrap_err();
+    assert!(aviso.contains("backend sin comando") && aviso.contains("arranque.ts, pero ese archivo todavía no existe"), "{aviso}");
+    fs::write(repo.0.join("arranque.ts"), "").unwrap();
+    assert!(tiene_lanzador(&repo.0));
+}
