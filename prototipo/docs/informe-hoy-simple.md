@@ -75,3 +75,23 @@ No se borró ningún módulo compartido ni utilizado por otras vistas o pruebas 
 - **Inspección visual interactiva en WebKit / `tauri dev`:** la instancia de prueba abierta por Jared se recarga sola con los cambios, pero desde esta sesión de terminal no hay acceso visual a la ventana de escritorio para comprobar píxel a píxel el bento en distintos anchos, el hover de `superficieHover`, los anillos `anilloProgreso` ni el modo de movimiento reducido en WebKit real.
 - **Consulta en vivo contra los CLIs de Codex, Claude y Gravity desde `cuotas_resumen_hoy`:** depende de sesiones locales activas en cada proveedor; se verificó la lógica de resumen, ventanas vigentes/vencidas, 0 %, sin dato, sesión + semana y umbrales de color con pruebas unitarias deterministas en `src-tauri/src/cuotas/resumen.rs` y `hoySimpleModelo.test.ts`.
 - **Pruebas ignoradas por entorno/sandbox en `fiber-rs` (16) y `src-tauri` (2):** requieren Seatbelt no anidado, red o almacén real y permanecieron intactas.
+
+## Actualización: íconos de agentes en las cuotas de Hoy
+
+Se agregó el componente reutilizable `prototipo/src/lib/ui/IconoAgente.svelte` (junto con `prototipo/src/lib/ui/iconoAgenteModelo.ts` y `prototipo/src/lib/ui/IconoAgente.test.ts`) y se integró únicamente en `prototipo/src/lib/modulos/hoy/CuotasHoySimple.svelte` junto al nombre del agente en cada tarjeta de cuota, usando `currentColor` sobre `--txt2`, tamaño 16 px y `aria-hidden="true"`.
+
+- **Marcas incluidas (SVG en línea, un solo color `currentColor`, sin degradados ni sombras):**
+  - **Codex:** flor hexagonal de OpenAI (`viewBox="-1.6 -1.6 27.2 27.2"`).
+  - **Claude:** destello/estrella de Claude (Anthropic) (`viewBox="-2.45 -3.35 40 40"`).
+  - **Gravity / Antigravity:** arco abierto en «A» sin barra horizontal de Google Antigravity (`viewBox="0 0 24 24"`, redibujado a mano en monocromo para 16 px; conviene que Jared lo revise visualmente en la ventana abierta de `tauri dev` para confirmar las proporciones).
+  - **Genérico:** silueta neutra de agente con trazo de `1.75` acorde al set de `Icono.svelte` (`viewBox="0 0 24 24"`) para proveedores desconocidos.
+
+### Conteos de verificación (íconos de agentes)
+
+| Suite | Base previa (Fase C) | Después de íconos de agentes | Delta |
+| --- | ---: | ---: | ---: |
+| `bun test` | 1222 pass · 12 fail | **1225 pass** · 12 fail | **+3 pass** |
+| `svelte-check` | 0 errores · 0 avisos | **0 errores · 0 avisos** | = |
+| `bun scripts/lineas.ts` (>950 líneas) | 3 preexistentes | **3 preexistentes** (0 nuevos) | = |
+| `bun run build` (Vite) | OK (1,51 s) | **OK (1,54 s)** | verificado |
+
