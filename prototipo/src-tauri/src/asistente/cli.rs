@@ -11,9 +11,9 @@ impl IA {
     fn nombre(self) -> &'static str { match self { Self::Claude => "claude" } }
     fn proveedor(self) -> Proveedor { match self { Self::Claude => Proveedor::Claude } }
 }
-pub(super) struct Carpeta(pub(super) PathBuf);
+pub(crate) struct Carpeta(pub(crate) PathBuf);
 impl Carpeta {
-    pub(super) fn nueva() -> Result<Self, String> {
+    pub(crate) fn nueva() -> Result<Self, String> {
         let ruta = std::env::temp_dir().join(format!("quimera-asistente-{}", uuid::Uuid::new_v4()));
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
@@ -23,7 +23,7 @@ impl Carpeta {
     }
 }
 impl Drop for Carpeta { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
-pub(super) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) -> Result<Command, String> {
+pub(crate) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) -> Result<Command, String> {
     let bin = resolver_binario(ia.nombre(), None).ok_or("Claude Code no está instalado. Instálalo por separado y vuelve a comprobar.")?;
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
     let data = crate::rutas_datos::directorio_datos(app)
@@ -45,8 +45,11 @@ fn entorno_cuenta(cmd: &mut Command, cuenta: &str, ruta: &std::path::Path) {
     if cuenta != PREDETERMINADA { cmd.env("CLAUDE_CONFIG_DIR", ruta); }
 }
 pub(super) fn configurar_consulta(cmd: &mut Command, instrucciones: &str, datos: &str) {
+    configurar_consulta_con_esquema(cmd, instrucciones, &crate::asistente_acciones::esquema(), datos);
+}
+pub(crate) fn configurar_consulta_con_esquema(cmd: &mut Command, instrucciones: &str, esquema: &str, datos: &str) {
     // El comodín de disallowedTools bloquea también StructuredOutput, usado por json-schema.
-    cmd.args(["--print", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--output-format", "json", "--json-schema", &crate::asistente_acciones::esquema(), "--system-prompt", instrucciones, "--", datos]);
+    cmd.args(["--print", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--no-session-persistence", "--disable-slash-commands", "--max-turns", "1", "--output-format", "json", "--json-schema", esquema, "--system-prompt", instrucciones, "--", datos]);
 }
 fn suscripcion(ia: IA, s: &str) -> bool {
     match ia {
@@ -111,7 +114,7 @@ pub(super) fn capacidades(base: &Command, dir: &Carpeta, cancel: &Arc<AtomicBool
     if let Ok(mut cache) = CAPACIDAD.lock() { *cache = Some((bin, meta.len(), revision, version.clone())); }
     Ok(version)
 }
-pub(super) fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<AtomicBool>) -> Result<(), String> {
+pub(crate) fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<AtomicBool>) -> Result<(), String> {
     let version = capacidades(base, dir, cancel)?;
     let mut cmd = copiar_comando(base);
     cmd.current_dir(&dir.0).args(["auth", "status", "--json"]);
