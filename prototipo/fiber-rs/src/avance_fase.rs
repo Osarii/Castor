@@ -88,6 +88,8 @@ pub struct AvanceFaseActiva {
     pub agente_constructor: String,
     pub agente_revisor: String,
     pub avance: AvanceFase,
+    #[serde(default)]
+    pub ahora: crate::ahora_fase::ResumenAhora,
 }
 
 /// Instrucción breve y compatible para el prompt del agente constructor.
@@ -475,6 +477,14 @@ pub fn avance_fase_tarea(
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| tarea.entrada.criterio.clone());
 
+    let ahora = crate::ahora_fase::resumir_ahora(
+        &avance,
+        actividad.as_ref(),
+        tarea.espera_cuota.as_ref(),
+        tarea.intentos,
+        &agente_constructor,
+    );
+
     AvanceFaseActiva {
         objetivo_id: objetivo.id.clone(),
         objetivo_titulo: objetivo.titulo.clone(),
@@ -487,6 +497,7 @@ pub fn avance_fase_tarea(
         agente_constructor,
         agente_revisor,
         avance,
+        ahora,
     }
 }
 
