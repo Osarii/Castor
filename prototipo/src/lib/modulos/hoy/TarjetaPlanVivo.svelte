@@ -10,8 +10,6 @@
   import { AcumuladorTraza, type SpanTraza } from '$lib/modulos/persistente/trazaModelo';
   import { preguntarFaseEnCurso, type AvanceFaseActiva } from '$lib/servicios/planVivo';
   import { actividadCorrida } from '$lib/servicios/vistaFases';
-  import { desfaseHaz, type EstadoHaz } from '$lib/ui/hazBordeModelo';
-  import HazBorde from '$lib/ui/HazBorde.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { anilloProgreso, superficieHover } from '$lib/ui/movimiento';
   import { entrarFilas } from '$lib/ui/movimiento/vista.svelte';
@@ -76,11 +74,6 @@
   const fraseAhora = $derived(avance?.ahora.frase || 'Preparando el trabajo de la fase.');
   const ultimosEventos = $derived(avance?.ahora.ultimos_eventos ?? []);
   const supuestos = $derived(avance?.avance.supuestos ?? []);
-  const estadoHaz: EstadoHaz = $derived(
-    avance?.ahora.estado === 'reintentando' || avance?.ahora.estado === 'esperando_cuota'
-      ? 'necesita'
-      : 'curso',
-  );
 
   let verSupuestos = $state(false);
   let verTraza = $state(false);
@@ -189,8 +182,6 @@
   data-origen-tarea={tarea.id}
   data-clave-hoy={claveFilaHoy(fila)}
 >
-  <HazBorde estado={estadoHaz} desfase={desfaseHaz(clave)} />
-
   <header class="cabecera">
     <div class="anillo-col" role="img" aria-label={`Avance del plan: ${progreso.etiqueta}`}>
       <svg viewBox="0 0 54 54" aria-hidden="true">
@@ -389,14 +380,15 @@
   .plan-vivo {
     position: relative;
     display: grid;
+    align-content: start;
     gap: 12px;
-    padding: 14px 16px;
-    border: 1px solid var(--linea);
+    padding: 16px 18px;
+    border: 1px solid var(--linea2);
     border-radius: var(--r-panel);
-    background: var(--panel);
+    background: color-mix(in srgb, var(--panel) 84%, var(--campo));
     min-width: 0;
   }
-  .plan-vivo.compacta { gap: 6px; padding: 11px 14px; }
+  .plan-vivo.compacta { gap: 6px; padding: 12px 14px; }
 
   .cabecera { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
   .anillo-col {
