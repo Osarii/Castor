@@ -5,7 +5,7 @@ import { nombreProveedor } from '$lib/modulos/persistente/resumenFases';
 import { textoHumano } from '$lib/modulos/persistente/textoHumanoModelo';
 import { decisionTarea } from '$lib/modulos/proyecto/tareaInterior';
 import { abreviarTokens, type ListadoConsumo, type Precios } from '$lib/servicios/consumo';
-import type { AvanceFase, AvanceFaseActiva } from '$lib/servicios/planVivo';
+import type { AvanceFase, AvanceFaseActiva, EventoAgrupado, PasoPlanAvance } from '$lib/servicios/planVivo';
 import { resumirCuotas, type CuotaCuenta } from '$lib/shell/cuotaEstadoModelo';
 import type { EstadoOrbe } from '$lib/ui/orbe/orbeModelo';
 import type { TareaProyecto } from './hoyModelo';
@@ -190,6 +190,53 @@ export function progresoPlanVivo(avance: AvanceFase | undefined, respaldoPct = 0
     porcentaje: respaldoPct,
     etiqueta: 'En curso',
     determinado: false,
+  };
+}
+
+export interface VistaTarjetaPlanVivo {
+  tituloFase: string;
+  constructorNombre: string;
+  revisorNombre: string;
+  pasos: PasoPlanAvance[];
+  progreso: ReturnType<typeof progresoPlanVivo>;
+  fraseAhora: string;
+  ultimosEventos: EventoAgrupado[];
+  repeticiones: string | null;
+  supuestos: string[];
+  etiquetaSupuestos: string;
+  tieneReporte: boolean;
+}
+
+/** Proyecta la respuesta de `avance_fases_en_curso` al estado exacto que pinta `TarjetaPlanVivo`. */
+export function vistaTarjetaPlanVivo(
+  fase: TareaObjetivo,
+  indice: number,
+  avance?: AvanceFaseActiva,
+): VistaTarjetaPlanVivo {
+  const pasos: PasoPlanAvance[] = avance?.avance.pasos.length
+    ? avance.avance.pasos
+    : (fase.plan_fase?.pasos ?? []).map((texto, idx) => ({
+        indice: idx,
+        texto,
+        estado: 'pendiente' as const,
+        evidencia: [],
+      }));
+  const supuestos = avance?.avance.supuestos ?? [];
+  const etiquetaSupuestos = supuestos.length === 1
+    ? '1 supuesto tomado por el agente'
+    : `${supuestos.length} supuestos tomados por el agente`;
+  return {
+    tituloFase: avance?.fase_titulo || fase.plan_fase?.titulo || fase.criterio || `Fase ${indice + 1}`,
+    constructorNombre: nombreAgenteFase(fase, avance),
+    revisorNombre: nombreRevisorFase(fase, avance),
+    pasos,
+    progreso: progresoPlanVivo(avance?.avance, 35),
+    fraseAhora: avance?.ahora.frase || 'Preparando el trabajo de la fase.',
+    ultimosEventos: avance?.ahora.ultimos_eventos ?? [],
+    repeticiones: avance?.ahora.resumen_repeticiones ?? null,
+    supuestos,
+    etiquetaSupuestos,
+    tieneReporte: !!avance?.avance.tiene_reporte,
   };
 }
 
