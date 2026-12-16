@@ -1,6 +1,6 @@
 mod cli;
 pub use cli::IA;
-use cli::{Carpeta, comando, disponible, capacidades, configurar_consulta};
+use cli::{Carpeta, comando, disponible, capacidades, configurar_consulta, configurar_consulta_con_esquema};
 use crate::{asistente_acciones::{Contexto, Respuesta, INSTRUCCIONES, validar_salida}, asistente_proceso::ejecutar};
 use serde::Serialize;
 use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
@@ -60,6 +60,39 @@ pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: I
         if planificar == Some(true) && !respuesta.acciones.is_empty() { return Err("La planificación solo admite un borrador sin acciones.".into()); }
         Ok(respuesta)
     }).await.map_err(|_| "No se pudo completar la consulta")?
+}
+
+/// Ejecuta una consulta de solo lectura (sin herramientas ni acceso al repo) usando el
+/// mismo proveedor y las mismas barreras de Conversar, devolviendo la salida cruda del CLI.
+pub(crate) async fn ejecutar_consulta_estructurada(
+    app: tauri::AppHandle,
+    id: String,
+    proveedor: IA,
+    cuenta: Option<String>,
+    instrucciones: String,
+    esquema: String,
+    datos: String,
+) -> Result<String, String> {
+    if !app.get_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) {
+        return Err("Vuelve a Quimera para consultar al asistente".into());
+    }
+    let cancel = reservar(id.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _turno = Turno;
+        let dir = Carpeta::nueva()?;
+        let mut cmd = comando(&app, proveedor, cuenta)?;
+        disponible(&cmd, proveedor, &dir, &cancel)?;
+        cmd.current_dir(&dir.0);
+        configurar_consulta_con_esquema(&mut cmd, &instrucciones, &esquema, &datos);
+        let _ = app.emit_to("main", "asistente:pensando", serde_json::json!({"id": id}));
+        let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60))?;
+        if cancel.load(Ordering::SeqCst) {
+            return Err("Consulta cancelada".into());
+        }
+        Ok(salida)
+    })
+    .await
+    .map_err(|_| "No se pudo completar la consulta".to_string())?
 }
 #[cfg(test)]
 mod tests {

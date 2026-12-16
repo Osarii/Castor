@@ -547,7 +547,7 @@ impl ProveedorMision for ProveedorMisionReal {
             || crate::contratos::modulos().preparar(&tarea),
         );
         crate::contratos::exigir_bien(&hallazgos)?;
-        let mut prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones) + &self.especificacion_fase(), &self.turno) + &informacion;
+        let mut prompt = crate::turno_operador::con_notas(prompt_implementador(asignacion, objetivo, instrucciones) + &self.especificacion_fase() + &crate::avance_fase::instruccion_prompt(self.plan_fase.as_ref()), &self.turno) + &informacion;
         if self.preparador_dependencias.is_some() {
             prompt.push_str("\nNo escribas lockfiles a mano. Quimera genera los archivos de bloqueo reales al instalar las dependencias antes de las pruebas y la auditoría.");
         }

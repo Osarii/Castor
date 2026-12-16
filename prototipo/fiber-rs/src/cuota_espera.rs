@@ -51,6 +51,38 @@ pub fn formatear_hora_local(unix_secs: u64) -> String {
     format!("{}:{:02}", minutos_dia / 60, minutos_dia % 60)
 }
 
+/// Formatea un reinicio futuro en español neutro relativo a `ahora_secs`:
+/// «Vuelve a las HH:MM», «Vuelve mañana · HH:MM» o «Vuelve el <día> · HH:MM».
+pub fn formatear_reinicio_local(reinicio_unix: u64, ahora_secs: u64) -> String {
+    #[cfg(unix)]
+    {
+        let r = reinicio_unix as libc::time_t;
+        let a = ahora_secs as libc::time_t;
+        let mut tm_r: libc::tm = unsafe { std::mem::zeroed() };
+        let mut tm_a: libc::tm = unsafe { std::mem::zeroed() };
+        let ok_r = unsafe { !libc::localtime_r(&r, &mut tm_r).is_null() };
+        let ok_a = unsafe { !libc::localtime_r(&a, &mut tm_a).is_null() };
+        if ok_r && ok_a {
+            let hora = format!("{:02}:{:02}", tm_r.tm_hour, tm_r.tm_min);
+            if tm_r.tm_year == tm_a.tm_year && tm_r.tm_yday == tm_a.tm_yday {
+                return format!("Vuelve a las {hora}");
+            }
+            let manana_unix = (ahora_secs.saturating_add(86_400)) as libc::time_t;
+            let mut tm_m: libc::tm = unsafe { std::mem::zeroed() };
+            let ok_m = unsafe { !libc::localtime_r(&manana_unix, &mut tm_m).is_null() };
+            if ok_m && tm_r.tm_year == tm_m.tm_year && tm_r.tm_yday == tm_m.tm_yday {
+                return format!("Vuelve mañana · {hora}");
+            }
+            let dias = [
+                "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado",
+            ];
+            let dia = dias.get(tm_r.tm_wday as usize).copied().unwrap_or("pronto");
+            return format!("Vuelve el {dia} · {hora}");
+        }
+    }
+    format!("Vuelve a las {}", formatear_hora_local(reinicio_unix))
+}
+
 /// Texto visible en la tarjeta de fase cuando espera cuota del proveedor.
 pub fn mensaje_espera(espera: &EsperaCuota) -> String {
     let nombre = nombre_proveedor(&espera.agente);
