@@ -63,9 +63,61 @@ export interface RespuestaPreguntaFase {
   contexto_bytes: number;
 }
 
+export type CategoriaProyectoHoy = 'en_curso' | 'fallo' | 'pausado' | 'terminado' | 'sin_fases';
+
+export type AccionProyectoHoy =
+  | 'Ir a la fase'
+  | 'Reanudar'
+  | 'Volver a auditar'
+  | 'Abrir'
+  | 'Ver recorrido';
+
+export interface ResumenObjetivoHoy {
+  objetivo_id: string;
+  proyecto_id: string;
+  fase_id?: string | null;
+  fase_indice?: number | null;
+  total_fases: number;
+  categoria: CategoriaProyectoHoy;
+  etiqueta_estado: string;
+  razon: string;
+  accion: AccionProyectoHoy;
+  necesita_de_vos: boolean;
+  terminado: boolean;
+}
+
+export type TonoCuota = 'rojo' | 'ambar' | 'verde' | 'neutro';
+
+export interface ResumenCuotaCuenta {
+  id: string;
+  proveedor: string;
+  proveedor_nombre: string;
+  cuenta_id: string;
+  cuenta_nombre: string;
+  sesion_disponible?: number | null;
+  sesion_reinicio_unix?: number | null;
+  sesion_reinicio_texto?: string | null;
+  semana_disponible?: number | null;
+  semana_reinicio_unix?: number | null;
+  semana_reinicio_texto?: string | null;
+  tono: TonoCuota;
+  sin_dato: boolean;
+  motivo?: string | null;
+}
+
 export async function avanceFasesEnCurso(): Promise<AvanceFaseActiva[]> {
   if (!enEscritorio) return [];
   return invoke<AvanceFaseActiva[]>('avance_fases_en_curso');
+}
+
+export async function resumenHoyProyectos(): Promise<ResumenObjetivoHoy[]> {
+  if (!enEscritorio) return [];
+  return invoke<ResumenObjetivoHoy[]>('resumen_hoy_proyectos');
+}
+
+export async function cuotasResumenHoy(): Promise<ResumenCuotaCuenta[]> {
+  if (!enEscritorio) return [];
+  return invoke<ResumenCuotaCuenta[]>('cuotas_resumen_hoy');
 }
 
 export async function preguntarFaseEnCurso(params: {
