@@ -1,6 +1,7 @@
 <script lang="ts">
   import { usarNavegacion } from '$lib/estado';
   import type { ResumenCuotaCuenta } from '$lib/servicios/planVivo';
+  import IconoAgente from '$lib/ui/IconoAgente.svelte';
   import { anilloProgreso, contar, superficieHover } from '$lib/ui/movimiento';
 
   const RADIO = 22;
@@ -87,6 +88,9 @@
 
             <div class="info-cuota">
               <div class="identidad-cuota">
+                <span class="icono-agente">
+                  <IconoAgente agente={c.proveedor || c.proveedor_nombre} tamano={16} />
+                </span>
                 <strong>{c.proveedor_nombre}</strong>
                 <span class="cuenta-nombre">{c.cuenta_nombre}</span>
               </div>
@@ -223,10 +227,17 @@
   }
   .identidad-cuota {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 6px;
     min-width: 0;
     flex-wrap: wrap;
+  }
+  .icono-agente {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    color: var(--txt2);
   }
   .identidad-cuota strong {
     font-size: 13px;
