@@ -94,10 +94,8 @@
                 <strong>{c.proveedor_nombre}</strong>
                 <span class="cuenta-nombre">{c.cuenta_nombre}</span>
               </div>
-              <small class="reinicio">{textoReinicioTarjeta(c)}</small>
-              {#if !soloSemana && c.semana_disponible != null}
-                <small class="semana">Semana · {c.semana_disponible}%</small>
-              {/if}
+              <small class="reinicio" title={textoReinicioTarjeta(c)}>{textoReinicioTarjeta(c)}</small>
+              <small class="semana">{#if !soloSemana && c.semana_disponible != null}Semana · {c.semana_disponible}%{:else}&nbsp;{/if}</small>
             </div>
           </button>
         </li>
@@ -154,6 +152,7 @@
   }
   .cuota-item {
     min-width: 0;
+    display: flex;
   }
   .tarjeta-cuota {
     position: relative;
@@ -163,6 +162,8 @@
     align-items: center;
     gap: 12px;
     width: 100%;
+    height: 100%;
+    min-height: 84px;
     padding: 12px 14px;
     border: 1px solid var(--linea);
     border-radius: var(--r-panel);
@@ -230,7 +231,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    flex-wrap: wrap;
+    white-space: nowrap;
   }
   .icono-agente {
     display: inline-flex;
@@ -254,7 +255,9 @@
   .reinicio {
     font-size: 12px;
     color: var(--txt3);
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .semana {
     font-size: 11px;
