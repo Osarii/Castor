@@ -96,3 +96,4 @@ pub mod guia_web;
 pub mod avance_fase;
 pub mod ahora_fase;
 pub mod pregunta_fase;
+pub mod hoy_resumen;

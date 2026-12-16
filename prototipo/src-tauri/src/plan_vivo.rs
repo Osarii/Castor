@@ -1,6 +1,7 @@
 //! Comandos Tauri de solo lectura para «Hoy con plan vivo».
 
 use fiber_rs::avance_fase::AvanceFaseActiva;
+use fiber_rs::hoy_resumen::ResumenObjetivoHoy;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -82,6 +83,17 @@ fn validar_salida_pregunta(salida: &str) -> Result<String, String> {
     validar_texto_respuesta(texto)
 }
 
+/// Devuelve la causa concreta, estado y acción única de cada objetivo para «Hoy simple».
+#[tauri::command]
+pub async fn resumen_hoy_proyectos(
+    app: tauri::AppHandle,
+) -> Result<Vec<ResumenObjetivoHoy>, String> {
+    let data = crate::rutas_datos::directorio_datos_o_temporal(&app);
+    tauri::async_runtime::spawn_blocking(move || fiber_rs::hoy_resumen::resumen_objetivos_hoy(&data))
+        .await
+        .map_err(|e| format!("Fallo interno al resumir los proyectos de Hoy: {e}"))?
+}
+
 /// Devuelve el avance en curso de todas las fases activas, combinando plan,
 /// reporte `.quimera/avance.json` (si existe), evidencia disponible y resumen «Ahora».
 #[tauri::command]
@@ -154,6 +166,8 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let activas = fiber_rs::avance_fase::avance_fases_en_curso(&dir).unwrap();
         assert!(activas.is_empty());
+        let resumen = fiber_rs::hoy_resumen::resumen_objetivos_hoy(&dir).unwrap();
+        assert!(resumen.is_empty());
         let _ = fs::remove_dir_all(dir);
     }
 
