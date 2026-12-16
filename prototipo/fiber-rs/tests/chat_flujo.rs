@@ -1,15 +1,41 @@
 use fiber_rs::autonomia::{comando, paso};
 use fiber_rs::chat::{plan_por_fases, ContextoChat};
 use fiber_rs::evidence::{EvidenciaCorrida, ReciboInvocacion};
+use fiber_rs::mission::ManifiestoMision;
 use fiber_rs::misiones_activas::MisionesActivas;
 use fiber_rs::objetivos::{EstadoTarea, NuevoObjetivo};
 use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore};
 use fiber_rs::runner::EjecutorMision;
+use fiber_rs::safe_git::{git_seguro, head_sha, inicializar_repo_desechable};
 use serde_json::json;
 use std::sync::{atomic::AtomicBool, Arc, Mutex};
 
 struct Guion(Mutex<Vec<String>>);
 impl EjecutorMision for Guion {
+    fn ejecutar_manifiesto(
+        &self,
+        m: &ManifiestoMision,
+        run_id: &str,
+        cancelado: &Arc<AtomicBool>,
+    ) -> Result<EvidenciaCorrida, String> {
+        let copia = std::path::Path::new(&m.project.repo);
+        // Cada fase arranca desde una base que ya trae el trabajo integrado de la anterior.
+        let previas = self.0.lock().unwrap().clone();
+        if previas.iter().any(|o| o != &m.objective) {
+            assert_eq!(head_sha(copia)?, m.project.base_commit);
+            assert!(copia.join("docs/fases/analisis.md").is_file());
+        }
+        // El primer intento falla sin dejar cambios, así se reintenta solo.
+        if !previas.is_empty() {
+            let destino = copia.join(&m.authorized_files[0]);
+            std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
+            std::fs::write(destino, run_id).unwrap();
+        }
+        let mut evidencia = self.ejecutar(run_id, &m.project.id, &m.objective, cancelado)?;
+        evidencia.changed_files = if previas.is_empty() { vec![] } else { vec![m.authorized_files[0].clone()] };
+        Ok(evidencia)
+    }
+
     fn ejecutar(
         &self,
         run_id: &str,
@@ -55,10 +81,17 @@ impl EjecutorMision for Guion {
 #[test]
 fn la_segunda_fase_espera_verificacion_y_base_integrada() {
     let dir = std::env::temp_dir().join(format!("quimera-chat-{}", uuid::Uuid::new_v4()));
+    let repo = dir.join("repo");
+    inicializar_repo_desechable(&repo).unwrap();
+    std::fs::write(repo.join("LEEME.md"), "base\n").unwrap();
+    git_seguro(&repo, &["add", "-A"]).unwrap();
+    git_seguro(&repo, &["commit", "-m", "base"]).unwrap();
+    let base = head_sha(&repo).unwrap();
+    let data = dir.join("data");
     let contexto = ContextoChat {
         proyecto_id: "chat".into(),
-        repo: "/tmp/repo".into(),
-        base_commit: "0123456789abcdef0123456789abcdef01234567".into(),
+        repo: repo.to_string_lossy().into_owned(),
+        base_commit: base.clone(),
         test_command: Some("cargo test".into()),
         archivos_codigo: vec!["src/main.rs".into()],
         archivos_pruebas: vec!["tests/aceptacion.rs".into()],
@@ -72,34 +105,24 @@ fn la_segunda_fase_espera_verificacion_y_base_integrada() {
     let ejecutor: Arc<dyn EjecutorMision> = guion.clone();
     // Una tarea guardada antes de p42 conserva sus aprobaciones y alcance.
     let creado = plan.construir();
-    JsonObjetivosStore::abrir(&dir).unwrap().crear(&creado).unwrap();
+    JsonObjetivosStore::abrir(&data).unwrap().crear(&creado).unwrap();
     assert!(creado.pausado);
-    comando(&dir, ejecutor, "continuar", json!({"id":id})).unwrap();
-    let mut db = JsonObjetivosStore::abrir(&dir).unwrap();
+    comando(&data, ejecutor, "continuar", json!({"id":id})).unwrap();
+    let mut db = JsonObjetivosStore::abrir(&data).unwrap();
     let misiones = MisionesActivas::nueva(1);
-    paso(&mut db, guion.as_ref(), &dir, &misiones).unwrap();
-    assert_ne!(
-        db.obtener(&id).unwrap().tareas[0].estado,
-        EstadoTarea::Verificada
-    );
-    assert_eq!(db.obtener(&id).unwrap().tareas[1].intentos, 0);
-    paso(&mut db, guion.as_ref(), &dir, &misiones).unwrap();
-    assert_eq!(
-        db.obtener(&id).unwrap().tareas[0].estado,
-        EstadoTarea::Verificada
-    );
-    paso(&mut db, guion.as_ref(), &dir, &misiones).unwrap();
-    assert_eq!(db.obtener(&id).unwrap().tareas[1].intentos, 0);
-    drop(db);
-    comando(
-        &dir,
-        Arc::new(fiber_rs::runner::EjecutorFailClosed),
-        "confirmar_integracion",
-        json!({"id":id,"tarea":"plan","base_commit":"0123456789abcdef0123456789abcdef01234567"}),
-    )
-    .unwrap();
-    let mut db = JsonObjetivosStore::abrir(&dir).unwrap();
-    paso(&mut db, guion.as_ref(), &dir, &misiones).unwrap();
-    assert_eq!(db.obtener(&id).unwrap().tareas[1].intentos, 1);
+    for _ in 0..3 {
+        paso(&mut db, guion.as_ref(), &data, &misiones).unwrap();
+    }
+    // La primera fase falla una vez: la segunda no arranca hasta que pase y quede integrada.
+    let llamadas = guion.0.lock().unwrap().clone();
+    assert!(llamadas.len() > 2, "{llamadas:?}");
+    assert_eq!(llamadas[0], llamadas[1]);
+    assert_ne!(llamadas[1], llamadas[2]);
+    let fases = db.obtener(&id).unwrap().tareas;
+    for fase in &fases[..2] {
+        assert_eq!(fase.estado, EstadoTarea::Verificada, "{}", fase.motivo);
+        assert!(fase.integrada_en.is_some());
+    }
+    assert_ne!(head_sha(&repo).unwrap(), base);
     let _ = std::fs::remove_dir_all(&dir);
 }

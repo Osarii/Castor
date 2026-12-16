@@ -107,7 +107,7 @@ impl Aislamiento for Falso {
             return ok(salida(who, "listo"));
         }
         let (ruta, contenido) = match self.escenario {
-            Escenario::DiffEnormePass | Escenario::DiffSinPresupuesto => ("src/a.js", "// contenido\n".repeat(10_000)),
+            Escenario::DiffEnormePass | Escenario::DiffSinPresupuesto => ("src/a.js", "// contenido\n".repeat(25_000)),
             Escenario::LockfileEnorme => ("package-lock.json", "contenido excluido\n".repeat(20_000)),
             _ => ("src/a.js", format!("export const a = '{}';\n", self.implementadores.lock().unwrap().len())),
         };

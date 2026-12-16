@@ -11,10 +11,28 @@ use fiber_rs::objetivo_fases::crear_por_fases;
 use fiber_rs::objetivos::*;
 use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore, StorePorOperacion};
 use fiber_rs::runner::EjecutorMision;
+use fiber_rs::mission::ManifiestoMision;
+use fiber_rs::safe_git::{git_seguro, head_sha, inicializar_repo_desechable};
 use uuid::Uuid;
 
+/// Deja un cambio real en la copia de cada fase y anota la base Git de la que partió.
+struct EjecutorQueEscribe(EjecutorPrueba, std::sync::Mutex<Vec<String>>);
+impl EjecutorMision for EjecutorQueEscribe {
+    fn ejecutar(&self, run: &str, proyecto: &str, objetivo: &str, c: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        self.0.ejecutar(run, proyecto, objetivo, c)
+    }
+    fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, c: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        let copia = std::path::Path::new(&m.project.repo);
+        assert_eq!(head_sha(copia)?, m.project.base_commit);
+        self.1.lock().unwrap().push(m.project.base_commit.clone());
+        fs::create_dir_all(copia.join("src")).unwrap();
+        fs::write(copia.join("src/main.rs"), run).unwrap();
+        self.ejecutar(run, &m.project.id, &m.objective, c)
+    }
+}
+
 #[test]
-fn fases_exigen_aprobacion_y_base_entre_misiones() {
+fn fases_esperan_la_base_integrada_entre_misiones() {
     let dir = std::env::temp_dir().join(format!("quimera-fases-{}", Uuid::new_v4()));
     let fases = ["Backend", "Frontend", "Pruebas"]
         .iter()
@@ -30,47 +48,42 @@ fn fases_exigen_aprobacion_y_base_entre_misiones() {
             ..FasePrevista::default()
         })
         .collect::<Vec<_>>();
-    let entrada =
-        crear_por_fases(crear_entrada_prueba(&Uuid::new_v4().to_string()), &fases).unwrap();
-    let objetivo = entrada.construir();
+    let repo = dir.join("repo");
+    inicializar_repo_desechable(&repo).unwrap();
+    fs::write(repo.join("LEEME.md"), "base\n").unwrap();
+    git_seguro(&repo, &["add", "-A"]).unwrap();
+    git_seguro(&repo, &["commit", "-m", "base"]).unwrap();
+    let mut plantilla = crear_entrada_prueba(&Uuid::new_v4().to_string());
+    let proyecto = &mut plantilla.tareas[0].variantes[0].manifiesto["project"];
+    proyecto["repo"] = json!(repo.to_string_lossy());
+    proyecto["base_commit"] = json!(head_sha(&repo).unwrap());
+    let objetivo = crear_por_fases(plantilla, &fases).unwrap().construir();
     let id = objetivo.id.clone();
-    let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
+    let data = dir.join("data");
+    let mut store = JsonObjetivosStore::abrir(&data).unwrap();
     store.crear(&objetivo).unwrap();
-    let ejecutor = Arc::new(EjecutorPrueba::nuevo(true));
+    let ejecutor = EjecutorQueEscribe(EjecutorPrueba::nuevo(true), Default::default());
     let misiones = MisionesActivas::nueva(1);
+    assert!(!paso_objetivo(&mut store, &ejecutor, &data, &misiones, &id).unwrap());
     store
         .cambiar(&id, "continuar", &mut |o| {
             o.pausado = false;
             Ok(())
         })
         .unwrap();
-    assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
-    for i in 1..=3 {
-        store
-            .cambiar(&id, "aprobar_tarea", &mut |o| {
-                o.tareas[i - 1].intento_aprobado = true;
-                o.pausado = false;
-                Ok(())
-            })
-            .unwrap();
-        if i > 1 {
-            assert!(!paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
-            store
-                .cambiar(&id, "confirmar_integracion", &mut |o| {
-                    o.tareas[i - 1].base_integrada =
-                        Some("0123456789abcdef0123456789abcdef01234567".into());
-                    o.tareas[i - 1].estado = EstadoTarea::Pendiente;
-                    Ok(())
-                })
-                .unwrap();
+    for _ in 0..10 {
+        if !paso_objetivo(&mut store, &ejecutor, &data, &misiones, &id).unwrap() {
+            break;
         }
-        assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &dir, &misiones, &id).unwrap());
-        assert_eq!(
-            store.obtener(&id).unwrap().tareas[i - 1].estado,
-            EstadoTarea::Verificada
-        );
     }
-    assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 3);
+    for tarea in store.obtener(&id).unwrap().tareas {
+        assert_eq!(tarea.estado, EstadoTarea::Verificada, "{}", tarea.motivo);
+        assert!(tarea.integrada_en.is_some());
+    }
+    assert_eq!(ejecutor.0.llamadas.load(Ordering::SeqCst), 3);
+    // Cada misión partió de una base distinta, con el trabajo anterior ya integrado.
+    let bases = ejecutor.1.lock().unwrap();
+    assert_eq!(bases.iter().collect::<std::collections::BTreeSet<_>>().len(), 3, "{bases:?}");
     drop(store);
     let _ = fs::remove_dir_all(dir);
 }
