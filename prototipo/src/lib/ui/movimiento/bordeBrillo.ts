@@ -1,3 +1,8 @@
+/**
+ * Acción Svelte de borde luminoso giratorio.
+ * No usar en pantallas nuevas: decisión de Jared, 2026-12-16.
+ * Se conserva únicamente por compatibilidad del motor de movimiento.
+ */
 import { lienzoVisible } from './lienzoVisible';
 import {
   CUADRO_INICIO_HOVER,

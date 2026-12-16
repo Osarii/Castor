@@ -2,6 +2,7 @@ mod codex;
 mod claude;
 pub(crate) mod gravity;
 mod historial_codex;
+pub mod resumen;
 pub(crate) use codex::LimitesCodex;
 use crate::cuentas_codex::almacen_agente;
 use fiber_rs::{cuentas_agente::{validar_id, Proveedor, PREDETERMINADA}, objetivo_proveedores::resolver_binario};
@@ -20,8 +21,14 @@ type Entrada = Arc<Mutex<Option<(Instant, Lectura)>>>;
 type Cache = HashMap<String, Entrada>;
 static CACHE: std::sync::LazyLock<Mutex<Cache>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Cuenta { proveedor: String, id: String, nombre: String }
+
+impl Cuenta {
+    pub(crate) fn proveedor(&self) -> &str { &self.proveedor }
+    pub(crate) fn id(&self) -> &str { &self.id }
+    pub(crate) fn nombre(&self) -> &str { &self.nombre }
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +39,10 @@ pub struct Lectura {
     pub(crate) motivo: Option<String>,
     pub(crate) datos: Option<LimitesCodex>,
     uso_local: Option<claude::UsoLocal>,
+}
+
+impl Lectura {
+    pub(crate) fn tiene_uso_local(&self) -> bool { self.uso_local.is_some() }
 }
 
 // Lee únicamente los metadatos de Quimera; no comprueba sesiones ni abre credenciales.
@@ -116,6 +127,35 @@ pub async fn cuota_cuenta(app: tauri::AppHandle, proveedor: String, cuenta: Stri
             }
         })
     }).await.map_err(|_| "No se pudo consultar la cuota")?
+}
+
+/// Resumen de cuotas por cuenta para Hoy (reutiliza el caché y las lecturas de `cuota_cuenta`).
+#[tauri::command]
+pub async fn cuotas_resumen_hoy(
+    app: tauri::AppHandle,
+) -> Result<Vec<resumen::ResumenCuotaCuenta>, String> {
+    let cuentas = cuotas_cuentas(app.clone()).await?;
+    let ahora = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let mut tareas = Vec::with_capacity(cuentas.len());
+    for cuenta in cuentas {
+        let app_clon = app.clone();
+        tareas.push(tauri::async_runtime::spawn(async move {
+            let lectura = cuota_cuenta(app_clon, cuenta.proveedor.clone(), cuenta.id.clone())
+                .await
+                .ok();
+            resumen::resumir_lectura(&cuenta, lectura.as_ref(), ahora)
+        }));
+    }
+    let mut salida = Vec::with_capacity(tareas.len());
+    for tarea in tareas {
+        if let Ok(item) = tarea.await {
+            salida.push(item);
+        }
+    }
+    Ok(salida)
 }
 
 #[cfg(test)]

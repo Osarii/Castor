@@ -39,6 +39,7 @@ mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
+mod plan_vivo;
 mod recomendacion_proyecto;
 mod rutas_datos;
 mod llavero;
@@ -184,7 +185,7 @@ pub fn run() {
                 return true;
             }
             if prueba_ui::activa() && matches!(invoke.message.command(),
-                "iniciar_mision_fiber" | "chat_quimera" | "asistente_consultar" | "crear_objetivo_por_fases"
+                "iniciar_mision_fiber" | "chat_quimera" | "asistente_consultar" | "preguntar_fase_en_curso" | "crear_objetivo_por_fases"
                 | "planificar_fases" | "planificar_decisiones" | "mejorar_prompt_fases"
                 | "redactar_skill_proyecto" | "aceptar_plan_importacion"
             ) {
@@ -249,6 +250,7 @@ pub fn run() {
             consumo::listar_consumo,
             cuotas::cuotas_cuentas,
             cuotas::cuota_cuenta,
+            cuotas::cuotas_resumen_hoy,
             config_agentes::sistema_macos,
             config_agentes::concurrencia_fases_global,
             config_agentes::guardar_concurrencia_fases_global,
@@ -347,6 +349,9 @@ pub fn run() {
             vista_fases::redactar_skill_proyecto,
             vista_fases::fases_previstas_guardadas,
             vista_fases::crear_objetivo_por_fases,
+            plan_vivo::avance_fases_en_curso,
+            plan_vivo::preguntar_fase_en_curso,
+            plan_vivo::resumen_hoy_proyectos,
             design::export_design_capture,
             ];
             handler(invoke)
