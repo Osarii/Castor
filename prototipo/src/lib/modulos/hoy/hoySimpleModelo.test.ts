@@ -230,4 +230,7 @@ test('Hoy.svelte y TarjetaPlanVivo.svelte no usan border glow ni secciones retir
   expect(hoySrc).not.toContain('Proyectos terminados');
   expect(hoySrc).not.toContain('<RecursosHoy');
   expect(hoySrc).not.toContain('<ProyectosHoy');
+  expect(hoySrc).toContain('proyectosBento.filter(p => p.necesitaDeVos).length');
+  expect(planSrc).not.toContain('Fase {indice + 1} de {total}');
+  expect(planSrc).not.toContain('Puedes hacer otra pregunta');
 });

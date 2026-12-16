@@ -137,7 +137,7 @@
         !tarjetasProyectos.some(p => p.proyecto.nombre.trim().toLowerCase() === c.tarea.proyecto.nombre.trim().toLowerCase()),
       ).length,
   );
-  const necesitanCount = $derived(tarjetasProyectos.filter(p => p.necesitaDeVos).length);
+  const necesitanCount = $derived(proyectosBento.filter(p => p.necesitaDeVos).length);
   const siguienteFase = $derived(corridas.length ? null : siguienteFaseHoy(tareas));
 
   const tareasEncabezado = $derived(
