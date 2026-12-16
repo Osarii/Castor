@@ -23,11 +23,31 @@ impl Ventana {
     pub(super) fn nueva(usado: f64, minutos: u64, reinicio: Option<u64>) -> Self {
         Self { used_percent: Some(usado).filter(|n| n.is_finite() && (0.0..=100.0).contains(n)), window_duration_mins: Some(minutos), resets_at: reinicio.filter(|n| *n > 0) }
     }
+
+    pub(super) fn used_percent(&self) -> Option<f64> {
+        self.used_percent
+    }
+
+    pub(super) fn window_duration_mins(&self) -> Option<u64> {
+        self.window_duration_mins
+    }
+
+    pub(super) fn resets_at(&self) -> Option<u64> {
+        self.resets_at
+    }
 }
 
 impl LimitesCodex {
     pub(super) fn con_ventanas(primary: Option<Ventana>, secondary: Option<Ventana>) -> Self {
         Self { plan_type: None, primary, secondary }
+    }
+
+    pub(super) fn primary(&self) -> Option<&Ventana> {
+        self.primary.as_ref()
+    }
+
+    pub(super) fn secondary(&self) -> Option<&Ventana> {
+        self.secondary.as_ref()
     }
 }
 

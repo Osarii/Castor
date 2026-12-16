@@ -250,6 +250,7 @@ pub fn run() {
             consumo::listar_consumo,
             cuotas::cuotas_cuentas,
             cuotas::cuota_cuenta,
+            cuotas::cuotas_resumen_hoy,
             config_agentes::sistema_macos,
             config_agentes::concurrencia_fases_global,
             config_agentes::guardar_concurrencia_fases_global,
@@ -350,6 +351,7 @@ pub fn run() {
             vista_fases::crear_objetivo_por_fases,
             plan_vivo::avance_fases_en_curso,
             plan_vivo::preguntar_fase_en_curso,
+            plan_vivo::resumen_hoy_proyectos,
             design::export_design_capture,
             ];
             handler(invoke)
