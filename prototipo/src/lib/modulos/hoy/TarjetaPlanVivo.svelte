@@ -169,7 +169,7 @@
     const anterior = consultaId;
     consultaId = '';
     consultando = false;
-    errorPregunta = 'Consulta cancelada. Puedes hacer otra pregunta cuando quieras.';
+    errorPregunta = 'Consulta cancelada. Podés hacer otra pregunta cuando quieras.';
     void invoke('asistente_cancelar', { id: anterior }).catch(() => {});
   }
 
@@ -229,7 +229,7 @@
         <span>{constructorNombre} construye · {revisorNombre} revisa al final</span>
         {#if tiempo}<span>· {tiempo}</span>{/if}
         {#if modelo}<span>· {modelo}</span>{/if}
-        <span>· Fase {indice + 1} de {total}</span>
+        {#if total > 1}<span>· {indice + 1} de {total}</span>{/if}
       </p>
 
       <p class="ahora">
