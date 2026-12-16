@@ -33,7 +33,8 @@ mod preparacion;
 mod registro_fallos;
 mod dependencias;
 mod prompt_implementador;
-use prompt_implementador::prompt_implementador;
+use prompt_implementador::{comando_negado, prompt_implementador};
+pub(crate) use prompt_implementador::MARCA_COMANDO_NEGADO;
 mod invocacion;
 mod cambios_worktree;
 mod dictamen;
@@ -235,6 +236,8 @@ pub struct ProveedorMisionReal {
     pub(crate) arranque_fase: Mutex<String>,
     pub(crate) evidencia_fase: Mutex<Value>,
     pub(crate) comparacion_fase: Mutex<String>,
+    /// Por qué la última implementación pudo quedar sin cambios.
+    aviso_sin_cambios: Mutex<Option<String>>,
     ultimo_dictamen: Mutex<Option<DictamenAuditor>>,
     pub(crate) snapshot: Mutex<Option<crate::evidence::SnapshotAuditoria>>,
     pub(crate) lotes_verificados: std::sync::atomic::AtomicUsize,
@@ -279,6 +282,7 @@ impl ProveedorMisionReal {
             arranque_fase: Mutex::default(),
             evidencia_fase: Mutex::new(serde_json::json!({})),
             comparacion_fase: Mutex::default(),
+            aviso_sin_cambios: Mutex::default(),
             ultimo_dictamen: Mutex::new(None),
             snapshot: Mutex::new(None),
             lotes_verificados: Default::default(),
@@ -566,6 +570,9 @@ impl ProveedorMision for ProveedorMisionReal {
         crate::cerebro::preguntas::preparar(&self.config.worktree)?;
         let rol = if ciclo == 0 { "implementer" } else { "reparación" };
         let salida = self.ejecutar_agente(&mut sol, &asignacion.agent, rol)?;
+        *self.aviso_sin_cambios.lock().map_err(|e| e.to_string())? = matches!(asignacion.agent.as_str(), "agy" | "antigravity")
+            .then(|| comando_negado(&salida.stdout)).flatten()
+            .map(|comando| format!("Antigravity {MARCA_COMANDO_NEGADO}: {}", sanear_texto(&comando, 200)));
         self.restaurar_dependencias(&dependencias_antes)?;
         if let Some(paquete) = crate::dependencias_stack::solicitud(&format!("{}\n{}", salida.stdout, textos_jsonl(&salida.stdout).collect::<Vec<_>>().join("\n"))) { return Err(format!("NECESITA_DEPENDENCIA: {paquete}")); }
         let terminal = evento_terminal::analizar(&asignacion.agent, &salida);
@@ -608,6 +615,10 @@ impl ProveedorMision for ProveedorMisionReal {
         crate::cerebro::lecciones::implementacion(Some(&tarea), &asignacion.write_scope,
             resultado.as_ref().err().map(String::as_str))?;
         resultado
+    }
+
+    fn aviso_sin_cambios(&self) -> Option<String> {
+        self.aviso_sin_cambios.lock().ok().and_then(|a| a.clone())
     }
 
     fn preparar_pruebas(&self) -> Result<Vec<String>, String> {

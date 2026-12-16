@@ -246,6 +246,59 @@ use super::*;
     }
 
     #[test]
+    fn la_fase_cortada_por_un_comando_negado_lo_dice() {
+        struct Cortada;
+        impl Aislamiento for Cortada {
+            fn nombre(&self) -> &'static str { "falso" }
+            fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                let stdout = if sol.programa == "fake-claude" {
+                    serde_json::json!({"result": r#"{"instrucciones_por_agente":{"antigravity":"hazlo"}}"#}).to_string()
+                } else {
+                    [serde_json::json!({"event":"step_update","step_update":{"state":"ERROR","tool_name":"run_command",
+                        "tool_info":{"parameters":{"CommandLine":"find . -maxdepth 3"}}}}),
+                     serde_json::json!({"event":"result","result":{"status":"SUCCESS","response":"",
+                        "denied_actions":[{"action":"command"}]}})].map(|v| v.to_string()).join("\n")
+                };
+                Ok(SalidaAislada { exit_code: 0, stdout, stderr: String::new() })
+            }
+        }
+        let (mut cfg, base, dir) = cfg_con_repo();
+        cfg.agy_bin = "fake-agy".into();
+        let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Cortada), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
+            .con_contexto_auditoria(base.clone(), vec!["src/a.js".into()]);
+        let mut manifiesto = manifiesto_prueba(base);
+        manifiesto.assignments.truncate(1);
+        manifiesto.assignments[0].agent = "antigravity".into();
+        manifiesto.authorized_files = vec!["src/a.js".into()];
+        let r = ejecutar_mision_s0(&manifiesto, &proveedor);
+        assert_eq!(r.reason, "IMPLEMENTER_NO_CHANGES", "{r:?}");
+        let error = r.error.unwrap_or_default();
+        assert!(error.contains(super::super::MARCA_COMANDO_NEGADO) && error.contains("find . -maxdepth 3"), "{error}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Si la consigna promete un comando que los permisos no dan, el turno vuelve a cortarse.
+    #[test]
+    fn los_comandos_que_promete_la_consigna_estan_permitidos() {
+        let (cfg, _base, dir) = cfg_con_repo();
+        let sol = crate::agents::construir_solicitud_agy(&cfg, "x").unwrap();
+        let ajustes = &sol.args[sol.args.iter().position(|a| a == "--settings").unwrap() + 1];
+        let ajustes: serde_json::Value = serde_json::from_str(ajustes).unwrap();
+        let permitidos = ajustes["permissions"]["allow"].as_array().unwrap();
+        let consigna = super::super::prompt_implementador::CONSIGNA_AGY;
+        let prometidos = consigna.split("solo puedes correr ").nth(1).unwrap().split(". ").next().unwrap();
+        let prometidos: Vec<_> = prometidos.split('`').skip(1).step_by(2).collect();
+        assert!(!prometidos.is_empty());
+        for comando in prometidos {
+            assert!(permitidos.contains(&format!("command({comando})").into()), "{comando}");
+        }
+        for peligroso in ["find", "rm", "node", "npm", "*"] {
+            assert!(!permitidos.contains(&format!("command({peligroso})").into()), "{peligroso}");
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn instruccion_de_edicion_de_archivos_solo_para_agy() {
         let asignacion = |agent: &str| AsignacionMision {
             id: "tarea-1".into(),
@@ -253,7 +306,7 @@ use super::*;
             write_scope: vec!["src/lib.rs".into()],
             config: None,
         };
-        let instruccion = "Para crear o modificar archivos usa solo write_file/edit_file. No ejecutes comandos ni uses run_workflow ni scripts.";
+        let instruccion = super::super::prompt_implementador::CONSIGNA_AGY;
         assert!(prompt_implementador(&asignacion("agy"), "objetivo", "hazlo").contains(instruccion));
         assert!(!prompt_implementador(&asignacion("codex"), "objetivo", "hazlo").contains(instruccion));
     }

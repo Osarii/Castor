@@ -158,6 +158,7 @@ fn paso_filtrado(
 
             manifiesto.turno = registrar_intento(store, &o.id, i, &mision_id_para_ejecutar, &agente_nombre, ahora_secs, &manifiesto, None)?;
             manifiesto.turno.fallo_pruebas_anterior = super::intento::contexto_pruebas(data_dir, tarea, &manifiesto);
+            manifiesto.turno.notas.extend(super::intento::pista_comando_negado(data_dir, tarea, &manifiesto));
             manifiesto.turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &mision_id_para_ejecutar);
             let _prestamo = crate::secretos::Prestamo::de(&mision_id_para_ejecutar);
 
