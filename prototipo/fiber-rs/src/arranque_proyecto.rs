@@ -335,6 +335,19 @@ impl Arranque {
     }
 }
 
+/// Archivo que falta crear cuando hay un backend que todavía no tiene cómo iniciarse.
+pub(crate) fn lanzador_pendiente(repo: &Path) -> Option<&'static str> {
+    if !Arranque::detectar(repo).backend_sin_comando {
+        return None;
+    }
+    let usa_archivo = leer_paquete(repo).is_some_and(|p| {
+        p["scripts"]["quimera:dev"].as_str().is_some_and(|c| {
+            c.split_whitespace().any(|t| t == "arranque.ts" || t == "./arranque.ts")
+        })
+    });
+    Some(if usa_archivo { "arranque.ts" } else { "package.json" })
+}
+
 pub(crate) fn raiz_js(repo: &Path, vista: bool) -> Option<PathBuf> {
     let carpetas = if vista { VISTAS } else { SERVIDORES };
     carpetas
