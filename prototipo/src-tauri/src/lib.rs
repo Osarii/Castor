@@ -39,6 +39,7 @@ mod git_resumen;
 pub mod objetivos;
 mod vista_cambios;
 mod vista_fases;
+mod plan_vivo;
 mod recomendacion_proyecto;
 mod rutas_datos;
 mod llavero;
@@ -347,6 +348,7 @@ pub fn run() {
             vista_fases::redactar_skill_proyecto,
             vista_fases::fases_previstas_guardadas,
             vista_fases::crear_objetivo_por_fases,
+            plan_vivo::avance_fases_en_curso,
             design::export_design_capture,
             ];
             handler(invoke)
