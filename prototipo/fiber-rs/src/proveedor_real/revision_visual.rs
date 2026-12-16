@@ -141,7 +141,11 @@ impl ProveedorMisionReal {
         }) else {
             return Ok(Ok(None));
         };
-        let evidencia = self.evidencia_fase.lock().map_err(|e| e.to_string())?;
+        let mut evidencia = self.evidencia_fase.lock().map_err(|e| e.to_string())?;
+        if lanzador_de_otra_fase(&self.config.worktree, &evidencia["despues"], &self.alcance_actual()) {
+            evidencia["despues"]["aviso"] = AVISO_LANZADOR_PENDIENTE.into();
+            return Ok(Ok(None));
+        }
         let despues = &evidencia["despues"];
         let Some(id) = despues["captura"].as_str() else {
             let detalle = despues["aviso"]
@@ -162,6 +166,17 @@ impl ProveedorMisionReal {
     }
 }
 
+const AVISO_LANZADOR_PENDIENTE: &str = "La pantalla todavía no se puede capturar: el arranque completo se crea en otra fase. No es un defecto de esta fase; revísala con el diff y las pruebas.";
+
+/// La captura falló porque falta el arranque completo y esta fase no tiene permiso para crearlo:
+/// pedir una reparación la dejaría repitiendo el mismo fallo. El cierre del proyecto sí lo exige.
+fn lanzador_de_otra_fase(repo: &std::path::Path, despues: &serde_json::Value, alcance: &[String]) -> bool {
+    despues["captura"].is_null()
+        && despues["aviso"].as_str().is_some_and(|a| a.contains("backend sin comando compatible"))
+        && crate::arranque_proyecto::lanzador_pendiente(repo)
+            .is_some_and(|archivo| !crate::scope_audit::ruta_autorizada(archivo, alcance))
+}
+
 fn sin_captura(archivo: &str, detalle: &str) -> Result<RespuestaAuditor, String> {
     use crate::arranque_proyecto::{fallo_arranque_motor, PREFIJO_ENTORNO, PREFIJO_SISTEMA};
     if fallo_arranque_motor(detalle) || detalle.starts_with(PREFIJO_ENTORNO)
@@ -176,6 +191,23 @@ fn sin_captura(archivo: &str, detalle: &str) -> Result<RespuestaAuditor, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_se_pide_reparar_el_arranque_que_crea_otra_fase() {
+        let repo = std::env::temp_dir().join(format!("lanzador-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(repo.join("server")).unwrap();
+        fs::write(repo.join("server/server.ts"), "Bun.serve({})").unwrap();
+        fs::write(repo.join("package.json"), r#"{"scripts":{"dev":"vite","quimera:dev":"bun --bun arranque.ts"}}"#).unwrap();
+        let despues = serde_json::json!({"aviso": "Se detectó un backend sin comando compatible. Declara quimera:dev."});
+        let frontend = vec!["frontend/App.tsx".to_string(), "package.json".to_string()];
+        let integracion = vec!["arranque.ts".to_string()];
+        assert!(lanzador_de_otra_fase(&repo, &despues, &frontend));
+        assert!(!lanzador_de_otra_fase(&repo, &despues, &integracion));
+        assert!(!lanzador_de_otra_fase(&repo, &serde_json::json!({"aviso": "SyntaxError en App.tsx"}), &frontend));
+        fs::write(repo.join("arranque.ts"), "").unwrap();
+        assert!(!lanzador_de_otra_fase(&repo, &despues, &frontend));
+        fs::remove_dir_all(repo).unwrap();
+    }
 
     #[test]
     fn fallo_del_aislamiento_no_se_envia_al_reparador() {
