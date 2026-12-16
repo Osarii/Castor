@@ -12,7 +12,9 @@ import {
   necesitaDeVosHoy,
   progresoPlanVivo,
   siguienteFaseHoy,
+  vistaTarjetaPlanVivo,
 } from './planVivoHoyModelo';
+import { encabezadoSimpleHoy } from './hoySimpleModelo';
 
 const hoy = new Date(2026, 11, 16, 15, 0);
 const proyecto = { id: 'p1', nombre: 'La última vigilia' } as Proyecto;
@@ -157,4 +159,119 @@ test('cifrasEncabezadoHoy resume verificadas, consumo y cuota más baja', () => 
     consumoDetalle: '0 llamadas',
     cuotaBaja: null,
   });
+});
+
+test('vistaTarjetaPlanVivo pinta pasos, evidencia, eventos, supuesto y vuelta a sin reporte desde la respuesta del comando', () => {
+  const f7 = fase(7, 'en_curso', {
+    plan_fase: {
+      id: 'fase-7',
+      titulo: 'Modo historia',
+      area: 'frontend',
+      detalle: 'Modo historia',
+      archivos: ['src/mapa.ts'],
+      pasos: [
+        'Crear pantalla inicial de capítulos',
+        'Agregar pruebas unitarias de guardado',
+        'Conectar el mapa narrativo con el guardado',
+        'Pulir transiciones finales',
+      ],
+    },
+  });
+
+  // Respuesta con reporte válido (misma estructura JSON devuelta por avance_fases_en_curso en Rust).
+  const respuestaReporte: AvanceFaseActiva = {
+    objetivo_id: 'obj-1',
+    objetivo_titulo: 'La última vigilia',
+    proyecto_id: 'p1',
+    tarea_id: 'fase-7',
+    fase_indice: 6,
+    total_fases: 7,
+    fase_titulo: 'Modo historia',
+    mision_id: 'm-1',
+    agente_constructor: 'codex',
+    agente_revisor: 'claude',
+    avance: {
+      tiene_reporte: true,
+      paso_actual: 2,
+      pasos_hechos: 2,
+      total_pasos: 4,
+      pasos: [
+        { indice: 0, texto: 'Crear pantalla inicial de capítulos', estado: 'hecho', evidencia: ['captura'] },
+        { indice: 1, texto: 'Agregar pruebas unitarias de guardado', estado: 'hecho', evidencia: ['6 pruebas'] },
+        { indice: 2, texto: 'Conectar el mapa narrativo con el guardado', estado: 'en_curso', evidencia: [] },
+        { indice: 3, texto: 'Pulir transiciones finales', estado: 'pendiente', evidencia: [] },
+      ],
+      supuestos: ['Dejé 5 capítulos base con guardado automático al cambiar de escena.'],
+      pruebas_pasadas: 6,
+      tiene_captura: true,
+    },
+    ahora: {
+      frase: 'Conectar el mapa narrativo con el guardado. Una prueba falló y la está corrigiendo.',
+      estado: 'reintentando',
+      ultimos_eventos: [
+        { texto: 'Editó src/mapa.ts', cantidad: 1, fallo: false, ultimo_ts: 3000 },
+        { texto: 'Falló 1 prueba', cantidad: 1, fallo: true, ultimo_ts: 4000 },
+        { texto: 'Reintento de corrección', cantidad: 1, fallo: false, ultimo_ts: 5000 },
+      ],
+      resumen_repeticiones: '1 reintento',
+    },
+  };
+
+  const vista = vistaTarjetaPlanVivo(f7, 6, respuestaReporte);
+  expect(vista.tituloFase).toBe('Modo historia');
+  expect(vista.constructorNombre).toBe('Codex');
+  expect(vista.revisorNombre).toBe('Claude');
+  expect(vista.tieneReporte).toBe(true);
+  expect(vista.progreso).toEqual({ porcentaje: 50, etiqueta: '2 / 4', determinado: true });
+  expect(vista.pasos.map(p => [p.estado, p.evidencia])).toEqual([
+    ['hecho', ['captura']],
+    ['hecho', ['6 pruebas']],
+    ['en_curso', []],
+    ['pendiente', []],
+  ]);
+  expect(vista.supuestos).toEqual(['Dejé 5 capítulos base con guardado automático al cambiar de escena.']);
+  expect(vista.etiquetaSupuestos).toBe('1 supuesto tomado por el agente');
+  expect(vista.fraseAhora).toBe('Conectar el mapa narrativo con el guardado. Una prueba falló y la está corrigiendo.');
+  expect(vista.ultimosEventos).toHaveLength(3);
+  expect(vista.repeticiones).toBe('1 reintento');
+
+  // El encabezado de Hoy simple refleja el estado reintentando del comando.
+  const t = tarea('obj-1', [
+    fase(1, 'verificada'), fase(2, 'verificada'), fase(3, 'verificada'),
+    fase(4, 'verificada'), fase(5, 'verificada'), fase(6, 'verificada'),
+    f7,
+  ]);
+  expect(encabezadoSimpleHoy([t], new Map([['obj-1:fase-7', respuestaReporte]]), 0, true)).toEqual({
+    orbe: 'reintentando',
+    linea: 'Codex reintenta La última vigilia · fase 7',
+    vivo: true,
+  });
+
+  // Cuando el archivo desaparece o trae JSON roto, Rust devuelve tiene_reporte: false y pasos pendientes.
+  const sinReporte: AvanceFaseActiva = {
+    ...respuestaReporte,
+    avance: {
+      tiene_reporte: false,
+      paso_actual: null,
+      pasos_hechos: 0,
+      total_pasos: 4,
+      pasos: respuestaReporte.avance.pasos.map(p => ({ ...p, estado: 'pendiente', evidencia: [] })),
+      supuestos: [],
+      pruebas_pasadas: 6,
+      tiene_captura: true,
+    },
+    ahora: {
+      frase: 'Las últimas 6 pruebas pasaron.',
+      estado: 'construyendo',
+      ultimos_eventos: [{ texto: 'Pasaron 6 pruebas', cantidad: 1, fallo: false, ultimo_ts: 6000 }],
+      resumen_repeticiones: null,
+    },
+  };
+
+  const vistaSinReporte = vistaTarjetaPlanVivo(f7, 6, sinReporte);
+  expect(vistaSinReporte.tieneReporte).toBe(false);
+  expect(vistaSinReporte.progreso).toEqual({ porcentaje: 0, etiqueta: '0 / 4', determinado: true });
+  expect(vistaSinReporte.pasos.every(p => p.estado === 'pendiente')).toBe(true);
+  expect(vistaSinReporte.supuestos).toEqual([]);
+  expect(vistaSinReporte.fraseAhora).toBe('Las últimas 6 pruebas pasaron.');
 });

@@ -18,7 +18,7 @@
   import { sondear } from '$lib/util/sondeo';
   import { claveFilaHoy, type FilaHoy } from './colaHoyModelo';
   import { esAvanceDemo } from './planVivoDemoModelo';
-  import { nombreAgenteFase, nombreRevisorFase, progresoPlanVivo } from './planVivoHoyModelo';
+  import { vistaTarjetaPlanVivo } from './planVivoHoyModelo';
 
   const RADIO = 23;
   const CIRCUNFERENCIA = 2 * Math.PI * RADIO;
@@ -66,22 +66,15 @@
   const proveedoresEfectivos = $derived(
     proveedorIA.proveedores.length ? proveedorIA.proveedores : enDemo ? (['claude'] as const) : proveedorIA.proveedores,
   );
-  const constructorNombre = $derived(nombreAgenteFase(fase, avance));
-  const revisorNombre = $derived(nombreRevisorFase(fase, avance));
-  const tituloFase = $derived(avance?.fase_titulo || fase.plan_fase?.titulo || fase.criterio || `Fase ${indice + 1}`);
-  const pasosPlan = $derived.by(() => {
-    if (avance?.avance.pasos.length) return avance.avance.pasos;
-    return (fase.plan_fase?.pasos ?? []).map((texto, idx) => ({
-      indice: idx,
-      texto,
-      estado: 'pendiente' as const,
-      evidencia: [],
-    }));
-  });
-  const progreso = $derived(progresoPlanVivo(avance?.avance, 35));
-  const fraseAhora = $derived(avance?.ahora.frase || 'Preparando el trabajo de la fase.');
-  const ultimosEventos = $derived(avance?.ahora.ultimos_eventos ?? []);
-  const supuestos = $derived(avance?.avance.supuestos ?? []);
+  const vista = $derived(vistaTarjetaPlanVivo(fase, indice, avance));
+  const constructorNombre = $derived(vista.constructorNombre);
+  const revisorNombre = $derived(vista.revisorNombre);
+  const tituloFase = $derived(vista.tituloFase);
+  const pasosPlan = $derived(vista.pasos);
+  const progreso = $derived(vista.progreso);
+  const fraseAhora = $derived(vista.fraseAhora);
+  const ultimosEventos = $derived(vista.ultimosEventos);
+  const supuestos = $derived(vista.supuestos);
 
   let verSupuestos = $state(false);
   let verTraza = $state(false);
@@ -297,7 +290,7 @@
         <div class="supuestos-cabecera">
           <span class="supuestos-icono" aria-hidden="true"><Icono nombre="alerta" tamano={14} /></span>
           <span class="supuestos-resumen">
-            <strong>{supuestos.length === 1 ? '1 supuesto tomado por el agente' : `${supuestos.length} supuestos tomados por el agente`}</strong>
+            <strong>{vista.etiquetaSupuestos}</strong>
             {#if !verSupuestos}<small>{supuestos[0]}</small>{/if}
           </span>
           <button type="button" class="control-vista fantasma" aria-expanded={verSupuestos} onclick={revisarSupuestos}>
@@ -315,8 +308,8 @@
     {/if}
 
     <div class="enlaces-tecnicos">
-      {#if avance?.ahora.resumen_repeticiones}
-        <small class="repeticiones">{avance.ahora.resumen_repeticiones}</small>
+      {#if vista.repeticiones}
+        <small class="repeticiones">{vista.repeticiones}</small>
       {/if}
       {#if fase.mision}
         <button
