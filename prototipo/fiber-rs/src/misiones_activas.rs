@@ -40,6 +40,7 @@ struct EjecucionActiva {
 pub struct MisionesActivas {
     limite: AtomicUsize,
     estado: Mutex<Estado>,
+    vigilia: &'static crate::vigilia::Vigilia,
 }
 
 /// Reserva activa de un proyecto. Al hacer Drop, libera el lock y la reserva.
@@ -52,18 +53,21 @@ pub struct ReservaMision<'a> {
     recuperacion: bool,
     pub cancelar: Arc<AtomicBool>,
     lock_path: Option<PathBuf>,
+    /// La Mac no entra en reposo mientras la reserva de ejecución exista.
+    _desvelo: Option<crate::vigilia::Desvelo<'static>>,
 }
 
 impl MisionesActivas {
     #[cfg(test)]
     pub(crate) fn para_banco(limite: usize) -> Self {
-        Self { limite: AtomicUsize::new(limite), estado: Mutex::new(Estado::default()) }
+        Self { limite: AtomicUsize::new(limite), estado: Mutex::new(Estado::default()), vigilia: &crate::vigilia::GLOBAL }
     }
 
     pub fn nueva(limite: usize) -> Self {
         Self {
             limite: AtomicUsize::new(limite.clamp(1, 4)),
             estado: Mutex::new(Estado::default()),
+            vigilia: &crate::vigilia::GLOBAL,
         }
     }
 
@@ -104,7 +108,7 @@ impl MisionesActivas {
         }
         let cancelar = Arc::new(AtomicBool::new(false));
         estado.fases.insert(id.to_owned(), FaseActiva { proyecto: proyecto.to_owned(), cancelar: cancelar.clone() });
-        Ok(ReservaMision { cola: self, proyecto: proyecto.to_owned(), fase: Some(id.to_owned()), recuperacion: false, cancelar, lock_path: None })
+        Ok(ReservaMision { cola: self, proyecto: proyecto.to_owned(), fase: Some(id.to_owned()), recuperacion: false, cancelar, lock_path: None, _desvelo: Some(self.vigilia.tomar()) })
     }
 
     /// Candado por proyecto, fuera del checkout para no alterar las evidencias Git.
@@ -148,6 +152,7 @@ impl MisionesActivas {
             recuperacion: true,
             cancelar: Arc::new(AtomicBool::new(false)),
             lock_path: Some(lock_path),
+            _desvelo: None,
         })
     }
 
@@ -189,6 +194,7 @@ impl MisionesActivas {
             recuperacion: false,
             cancelar,
             lock_path: adquirio_lock,
+            _desvelo: Some(self.vigilia.tomar()),
         })
     }
 
@@ -261,5 +267,32 @@ fn adquirir_candado_proyecto(raiz: &Path) -> Result<PathBuf, &'static str> {
             Err("PROJECT_ALREADY_ACTIVE")
         }
         Err(_) => Err("PROJECT_LOCK_FAILED"),
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod desvelo_tests {
+    use super::*;
+
+    #[test]
+    fn las_fases_mantienen_despierta_la_mac_y_la_recuperacion_no() {
+        let mut cola = MisionesActivas::nueva(2);
+        cola.vigilia = Box::leak(Box::default());
+        let data = std::env::temp_dir().join(format!("desvelo-{}", uuid::Uuid::new_v4()));
+        let recuperacion = cola.reservar_recuperacion_en_almacen("r", &data, "rec").unwrap();
+        assert_eq!(cola.vigilia.pid(), None);
+        drop(recuperacion);
+        for reservar_fase in [true, false] {
+            let reserva = if reservar_fase { cola.reservar_fase("p", "run").unwrap() }
+                else { cola.reservar_en_almacen("p", &data, "run").unwrap() };
+            let pid = cola.vigilia.pid().expect("activo durante la fase");
+            // Cancelar o cerrar no lo apaga hasta que la fase suelta su reserva.
+            cola.cancelar("run");
+            assert!(crate::proceso::vivo(pid));
+            drop(reserva);
+            assert_eq!(cola.vigilia.pid(), None);
+            assert!(!crate::proceso::vivo(pid));
+        }
+        let _ = fs::remove_dir_all(data);
     }
 }
