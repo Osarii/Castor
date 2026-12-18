@@ -261,6 +261,11 @@ impl crate::isolation::Aislamiento for AislamientoRedactado {
         comprobar_solicitud(s)?;
         self.0.ejecutar_cancelable_con_lineas(s, c, &|canal, linea| f(canal, &redactar(linea))).map(sanear_salida).map_err(|e| redactar(&e))
     }
+    #[cfg(windows)]
+    fn ejecutar_chat_codex(&self, s: &crate::isolation::SolicitudAislada, c: &std::sync::atomic::AtomicBool, f: &(dyn Fn(crate::isolation::CanalSalida, &str) + Send + Sync)) -> Result<crate::isolation::SalidaAislada, String> {
+        comprobar_solicitud(s)?;
+        self.0.ejecutar_chat_codex(s, c, &|canal, linea| f(canal, &redactar(linea))).map(sanear_salida).map_err(|e| redactar(&e))
+    }
 }
 fn comprobar_solicitud(s: &crate::isolation::SolicitudAislada) -> Result<(), String> {
     if contiene(&s.programa) || s.args.iter().any(|a| contiene(a)) || contiene(&s.cwd.to_string_lossy()) {

@@ -124,6 +124,18 @@ pub trait ProveedorMision {
         instrucciones: &str,
         ciclo: u32,
     ) -> Result<SalidaImplementador, String>;
+    #[doc(hidden)]
+    fn implementar_sesion(
+        &self, asignacion: &AsignacionMision, objetivo: &str, instrucciones: &str, ciclo: u32,
+        _chat: Option<&crate::chat_nuevo::Sesion>,
+    ) -> Result<SalidaImplementador, String> {
+        self.implementar(asignacion, objetivo, instrucciones, ciclo)
+    }
+    #[doc(hidden)]
+    fn verificar_continuacion(&self) -> Result<(), String> { Ok(()) }
+    #[doc(hidden)]
+    fn hay_presupuesto_para_auditar(&self, disponibles: u32) -> bool { disponibles > 0 }
+
     fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String>;
     fn preparar_pruebas(&self) -> Result<Vec<String>, String> { Ok(vec![]) }
     fn aviso_sin_cambios(&self) -> Option<String> { None }
@@ -508,12 +520,16 @@ fn ejecutar_ciclos(
         datos_relevo.map_or(Ok(()), |(data, run)| relevo.guardar(data, run))
     };
 
+    let total_pasos = crate::evidencia_fase::plan(&manifiesto).map_or(0, |plan| plan.pasos.len());
+    let chat_activo = total_pasos > 0 && datos_relevo.is_some_and(|(data, _)| crate::chat_nuevo::activo(data));
+
     // 2. Ciclos de implementación + auditoría + reparaciones
     for ciclo in inicio..=max_repairs {
         let mut violacion_alcance: Option<String> = None;
         let mut cambios_ciclo = false;
 
-        for asig in &manifiesto.assignments {
+        let mut sesiones_codex = 0;
+        for (indice_asig, asig) in manifiesto.assignments.iter().enumerate() {
             if !objetivos_ciclo.contains(&asig.id) {
                 continue;
             }
@@ -554,125 +570,173 @@ fn ejecutar_ciclos(
                 proveedor.registrar_reparacion(&manifiesto, asig, ciclo, &motivo);
             }
 
-            let instrucciones_sesion;
-            let instr = if let Some((_, fase)) = &fase {
-                relevo.marcar_notas_heredadas();
-                if relevo.tiene_notas() {
-                    if let Err(e) = guardar_relevo(&relevo) {
-                        return fallo_checkpoint(format!("No se pudo guardar el relevo antes de iniciar: {e}"), invocaciones - 1);
+            let repo_chat = fase.as_ref()
+                .filter(|_| chat_activo && asig.agent == "codex" && ciclo == 0 && !reparar_pruebas)
+                .map(|(_, fase)| fase.ruta());
+            let mut terminados = repo_chat.map(|repo| crate::chat_nuevo::terminados(repo, total_pasos))
+                .unwrap_or_default();
+            let pendientes: Vec<_> = manifiesto.assignments[indice_asig + 1..].iter()
+                .filter(|a| objetivos_ciclo.contains(&a.id)).collect();
+            let codex_pendientes = pendientes.iter().filter(|a| a.agent == "codex").count() as u32;
+            let reserva = 1 + pendientes.len() as u32; // Auditoría y asignaciones pendientes.
+            let mut anterior = None;
+            loop {
+                let disponibles_para_chat = presupuesto.saturating_sub(invocaciones)
+                    .saturating_sub(reserva + u32::from(anterior.is_some()));
+                let chat = repo_chat.map(|repo| crate::chat_nuevo::Sesion::nueva(
+                    repo, anterior, sesiones_codex + codex_pendientes + 1 < crate::chat_nuevo::MAX_SESIONES
+                        && disponibles_para_chat > 0 && terminados.len() < total_pasos,
+                ));
+                if let Some(chat) = &chat {
+                    sesiones_codex += 1;
+                    if chat.anterior.is_some() {
+                        invocaciones += 1;
                     }
                 }
-                crate::relevo_fase::preparar_sesion(fase.ruta());
-                let relevo_anterior = relevo.para_prompt();
-                instrucciones_sesion = format!("{instr}{}{}", crate::relevo_fase::CONSIGNA,
-                    relevo_anterior.as_deref().unwrap_or_default());
-                &instrucciones_sesion
-            } else {
-                instr
-            };
-            #[cfg(test)]
-            crate::banco_caidas::abortar_en("implementando");
-            let salida = proveedor.implementar(asig, &manifiesto.objective, instr, ciclo);
-            if let Some((_, fase)) = &fase {
-                relevo.capturar(fase.ruta(), Some(&asig.agent));
-                let archivos = crate::safe_git::archivos_modificados(fase.ruta()).unwrap_or_default();
-                let fallo = match &salida {
-                    Err(e) if crate::cuota_espera::es_error(e) => Some(crate::cuota_espera::MOTIVO_CUOTA_AGOTADA),
-                    Err(_) => Some("IMPLEMENTER_FAILED"),
-                    Ok(s) if s.exit_code != 0 => Some("IMPLEMENTER_NONZERO_EXIT"),
-                    Ok(_) => None,
+                let instrucciones_sesion;
+                let instr = if let Some((_, fase)) = &fase {
+                    relevo.marcar_notas_heredadas();
+                    if relevo.tiene_notas() {
+                        if let Err(e) = guardar_relevo(&relevo) {
+                            return fallo_checkpoint(format!("No se pudo guardar el relevo antes de iniciar: {e}"), invocaciones - 1);
+                        }
+                    }
+                    crate::relevo_fase::preparar_sesion(fase.ruta());
+                    let relevo_anterior = relevo.para_prompt();
+                    let consigna_chat = if chat.is_some() { crate::chat_nuevo::CONSIGNA } else { "" };
+                    instrucciones_sesion = format!("{instr}{}{consigna_chat}{}", crate::relevo_fase::CONSIGNA,
+                        relevo_anterior.as_deref().unwrap_or_default());
+                    &instrucciones_sesion
+                } else {
+                    instr
                 };
-                relevo.observar(&archivos, fallo);
-                let _ = guardar_relevo(&relevo);
-            }
-            let salida = match salida {
-                Ok(s) => s,
-                Err(e) => {
-                    let pregunta = crate::cerebro::preguntas::es_error(&e);
-                    let cuota = crate::cuota_espera::es_error(&e);
+                #[cfg(test)]
+                crate::banco_caidas::abortar_en("implementando");
+                let salida = proveedor.implementar_sesion(asig, &manifiesto.objective, instr, ciclo, chat.as_ref());
+                let mut notas_validas = false;
+                if let Some((_, fase)) = &fase {
+                    notas_validas = relevo.capturar(fase.ruta(), Some(&asig.agent));
+                    let archivos = crate::safe_git::archivos_modificados(fase.ruta()).unwrap_or_default();
+                    let fallo = match &salida {
+                        Err(e) if crate::cuota_espera::es_error(e) => Some(crate::cuota_espera::MOTIVO_CUOTA_AGOTADA),
+                        Err(_) => Some("IMPLEMENTER_FAILED"),
+                        Ok(s) if s.exit_code != 0 => Some("IMPLEMENTER_NONZERO_EXIT"),
+                        Ok(_) => None,
+                    };
+                    relevo.observar(&archivos, fallo);
+                    let _ = guardar_relevo(&relevo);
+                }
+                let salida = salida.and_then(|s| {
+                    if chat.as_ref().is_some_and(crate::chat_nuevo::Sesion::cierre_pedido) {
+                        proveedor.verificar_continuacion()?;
+                    }
+                    Ok(s)
+                });
+                let salida = match salida {
+                    Ok(s) => s,
+                    Err(e) => {
+                        let pregunta = crate::cerebro::preguntas::es_error(&e);
+                        let cuota = crate::cuota_espera::es_error(&e);
+                        return ResultadoMisionS0 {
+                            status: if pregunta { "BLOCKED" } else { "FAILED" }.into(),
+                            reason: if pregunta {
+                                crate::cerebro::preguntas::MOTIVO
+                            } else if cuota {
+                                crate::cuota_espera::MOTIVO_CUOTA_AGOTADA
+                            } else {
+                                "IMPLEMENTER_FAILED"
+                            }.into(),
+                            cycles: ciclo + 1,
+                            provider_invocations: invocaciones,
+                            changed_files: archivos_acumulados.into_iter().collect(),
+                            audit_verdict: None,
+                            error: Some(e),
+                            test_output: None,
+                            failed_test_output: None,
+                            pruebas_autorizadas: vec![],
+                        };
+                    }
+                };
+                if salida.exit_code != 0 {
                     return ResultadoMisionS0 {
-                        status: if pregunta { "BLOCKED" } else { "FAILED" }.into(),
-                        reason: if pregunta {
-                            crate::cerebro::preguntas::MOTIVO
-                        } else if cuota {
-                            crate::cuota_espera::MOTIVO_CUOTA_AGOTADA
-                        } else {
-                            "IMPLEMENTER_FAILED"
-                        }.into(),
+                        status: "FAILED".into(),
+                        reason: "IMPLEMENTER_NONZERO_EXIT".into(),
                         cycles: ciclo + 1,
                         provider_invocations: invocaciones,
                         changed_files: archivos_acumulados.into_iter().collect(),
                         audit_verdict: None,
-                        error: Some(e),
+                        error: Some(format!(
+                            "Implementador {} salió con {}",
+                            asig.agent, salida.exit_code
+                        )),
                         test_output: None,
                         failed_test_output: None,
                         pruebas_autorizadas: vec![],
                     };
                 }
-            };
-            if salida.exit_code != 0 {
-                return ResultadoMisionS0 {
-                    status: "FAILED".into(),
-                    reason: "IMPLEMENTER_NONZERO_EXIT".into(),
-                    cycles: ciclo + 1,
-                    provider_invocations: invocaciones,
-                    changed_files: archivos_acumulados.into_iter().collect(),
-                    audit_verdict: None,
-                    error: Some(format!(
-                        "Implementador {} salió con {}",
-                        asig.agent, salida.exit_code
-                    )),
-                    test_output: None,
-                    failed_test_output: None,
-                    pruebas_autorizadas: vec![],
-                };
-            }
 
-            if salida.archivos_modificados.is_empty()
-                && !reparar_pruebas && ((ciclo == 0 && !hay_trabajo_previo) || (ciclo > 0 && hallazgos_reparacion.iter().any(|h| {
-                    h.file.trim().is_empty() || dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str())
-                })))
-            {
-                let reparando = ciclo > 0 || reparar_pruebas;
-                let detalle = hallazgos_reparacion.iter().rev()
-                    .find(|h| h.file.trim().is_empty() || dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str()))
-                    .map(|h| if h.file.trim().is_empty() { h.message.clone() }
-                        else { format!("{}: {}", h.file, h.message) }).unwrap_or_default();
-                let mensaje = if reparando { reparacion::motivo(&detalle) }
-                    else if archivos_acumulados.is_empty() {
-                        format!("El implementador {} ({}) terminó sin modificar archivos", asig.agent, asig.id)
-                    } else { format!("El implementador {} ({}) no agregó cambios en este intento", asig.agent, asig.id) };
-                let mensaje = match proveedor.aviso_sin_cambios() {
-                    Some(aviso) => format!("{mensaje}. {aviso}"),
-                    None => mensaje,
-                };
-                return ResultadoMisionS0 {
-                    status: "BLOCKED".into(),
-                    reason: if reparando { "REPAIR_NO_CHANGES" } else { "IMPLEMENTER_NO_CHANGES" }.into(),
-                    cycles: ciclo + 1,
-                    provider_invocations: invocaciones,
-                    changed_files: archivos_acumulados.into_iter().collect(),
-                    audit_verdict: None,
-                    error: Some(mensaje),
-                    test_output: None,
-                    failed_test_output: None,
-                    pruebas_autorizadas: vec![],
-                };
-            }
-
-            cambios_ciclo |= !salida.archivos_modificados.is_empty();
-            let scope = auditar_alcance(&salida.archivos_modificados, &asig.write_scope);
-            if !scope.ok {
-                violacion_alcance = Some(format!(
-                    "Violación de alcance de {}: {:?}",
-                    asig.agent, scope.violations
-                ));
-                break;
-            } else {
-                for f in salida.archivos_modificados {
-                    archivos_acumulados.insert(f);
+                let siguiente = chat.as_ref().filter(|chat| notas_validas && chat.cierre_pedido())
+                    .and_then(|chat| {
+                        let (data, _) = datos_relevo?;
+                        let repo = fase.as_ref()?.1.ruta();
+                        let nuevos = crate::chat_nuevo::terminados(repo, total_pasos);
+                        if nuevos.len() >= total_pasos || !nuevos.is_superset(&terminados)
+                            || nuevos == terminados
+                            || !proveedor.hay_presupuesto_para_auditar(disponibles_para_chat)
+                            || !crate::chat_nuevo::activo(data)
+                            || !crate::chat_nuevo::objetivo_permite(data, manifiesto.turno.objetivo_id.as_deref())
+                        {
+                            return None;
+                        }
+                        terminados = nuevos;
+                        Some(chat.reanudacion())
+                    });
+                if salida.archivos_modificados.is_empty() && anterior.is_none() && siguiente.is_none()
+                    && !reparar_pruebas && ((ciclo == 0 && !hay_trabajo_previo) || (ciclo > 0 && hallazgos_reparacion.iter().any(|h| {
+                        h.file.trim().is_empty() || dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str())
+                    })))
+                {
+                    let reparando = ciclo > 0 || reparar_pruebas;
+                    let detalle = hallazgos_reparacion.iter().rev()
+                        .find(|h| h.file.trim().is_empty() || dueno_de_archivo(&manifiesto.assignments, &h.file) == Some(asig.id.as_str()))
+                        .map(|h| if h.file.trim().is_empty() { h.message.clone() }
+                            else { format!("{}: {}", h.file, h.message) }).unwrap_or_default();
+                    let mensaje = if reparando { reparacion::motivo(&detalle) }
+                        else if archivos_acumulados.is_empty() {
+                            format!("El implementador {} ({}) terminó sin modificar archivos", asig.agent, asig.id)
+                        } else { format!("El implementador {} ({}) no agregó cambios en este intento", asig.agent, asig.id) };
+                    let mensaje = match proveedor.aviso_sin_cambios() {
+                        Some(aviso) => format!("{mensaje}. {aviso}"),
+                        None => mensaje,
+                    };
+                    return ResultadoMisionS0 {
+                        status: "BLOCKED".into(),
+                        reason: if reparando { "REPAIR_NO_CHANGES" } else { "IMPLEMENTER_NO_CHANGES" }.into(),
+                        cycles: ciclo + 1,
+                        provider_invocations: invocaciones,
+                        changed_files: archivos_acumulados.into_iter().collect(),
+                        audit_verdict: None,
+                        error: Some(mensaje),
+                        test_output: None,
+                        failed_test_output: None,
+                        pruebas_autorizadas: vec![],
+                    };
                 }
+
+                cambios_ciclo |= !salida.archivos_modificados.is_empty();
+                let scope = auditar_alcance(&salida.archivos_modificados, &asig.write_scope);
+                if !scope.ok {
+                    violacion_alcance = Some(format!(
+                        "Violación de alcance de {}: {:?}",
+                        asig.agent, scope.violations
+                    ));
+                    break;
+                }
+                archivos_acumulados.extend(salida.archivos_modificados);
+                let Some(reanudacion) = siguiente else { break; };
+                anterior = Some(reanudacion);
             }
+            if violacion_alcance.is_some() { break; }
         }
 
         let mut lista_archivos: Vec<String> = archivos_acumulados.iter().cloned().collect();

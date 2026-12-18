@@ -142,7 +142,7 @@ unsafe fn lanzar_token(comando: &str, cwd: Option<&str>, entorno: &[u16], timeou
     )?;
     CloseHandle(stdin_nulo)?;
     CloseHandle(escribe)?;
-    let resultado = proceso::capturar(pi, lee, timeout_ms, silence_timeout_ms, cancelado);
+    let resultado = proceso::capturar(pi, lee, timeout_ms, silence_timeout_ms, cancelado, None);
     let _ = CloseHandle(nuevo);
     let _ = CloseHandle(actual);
     resultado.map(|(codigo, salida)| SalidaAislada {
@@ -160,6 +160,7 @@ unsafe fn lanzar_appcontainer(
     entorno: &[u16],
     timeout_ms: Option<u64>, silence_timeout_ms: Option<u64>,
     cancelado: Option<&AtomicBool>,
+    al_linea: Option<&dyn Fn(&str)>,
 ) -> WinResult<SalidaAislada> {
     let mut caps: Vec<SID_AND_ATTRIBUTES> = vec![];
     if red {
@@ -223,7 +224,7 @@ unsafe fn lanzar_appcontainer(
     )?;
     CloseHandle(stdin_nulo)?;
     CloseHandle(escribe)?;
-    let resultado = proceso::capturar(pi, lee, timeout_ms, silence_timeout_ms, cancelado);
+    let resultado = proceso::capturar(pi, lee, timeout_ms, silence_timeout_ms, cancelado, al_linea);
     DeleteProcThreadAttributeList(lista);
     resultado.map(|(codigo, salida)| SalidaAislada {
         exit_code: codigo as i32,
@@ -238,7 +239,7 @@ impl Aislamiento for AislamientoWindows {
     }
 
     fn ejecutar(&self, solicitud: &SolicitudAislada) -> Result<SalidaAislada, String> {
-        self.ejecutar_con_cancelacion(solicitud, None)
+        self.ejecutar_con_cancelacion(solicitud, None, None)
     }
 
     fn ejecutar_cancelable(
@@ -246,7 +247,15 @@ impl Aislamiento for AislamientoWindows {
         solicitud: &SolicitudAislada,
         cancelado: &AtomicBool,
     ) -> Result<SalidaAislada, String> {
-        self.ejecutar_con_cancelacion(solicitud, Some(cancelado))
+        self.ejecutar_con_cancelacion(solicitud, Some(cancelado), None)
+    }
+    fn ejecutar_chat_codex(
+        &self, solicitud: &SolicitudAislada, cancelado: &AtomicBool,
+        al_linea: &(dyn Fn(super::CanalSalida, &str) + Send + Sync),
+    ) -> Result<SalidaAislada, String> {
+        // AppContainer combina stdout y stderr en una sola tubería.
+        self.ejecutar_con_cancelacion(solicitud, Some(cancelado),
+            Some(&|linea| al_linea(super::CanalSalida::Stdout, linea)))
     }
 }
 
@@ -255,6 +264,7 @@ impl AislamientoWindows {
         &self,
         solicitud: &SolicitudAislada,
         cancelado: Option<&AtomicBool>,
+        al_linea: Option<&dyn Fn(&str)>,
     ) -> Result<SalidaAislada, String> {
         if let Some(flag) = cancelado {
             if flag.load(Ordering::SeqCst) {
@@ -307,7 +317,7 @@ impl AislamientoWindows {
                         if !aplicados.contains(&s) { modificar_acl(&s, sid_ac, FILE_ALL_ACCESS.0, GRANT_ACCESS)?; aplicados.push(s); }
                     }
                 }
-                lanzar_appcontainer(sid_ac, solicitud.permitir_red, &comando, Some(&cwd), &entorno, solicitud.timeout_ms, solicitud.silence_timeout_ms, cancelado)
+                lanzar_appcontainer(sid_ac, solicitud.permitir_red, &comando, Some(&cwd), &entorno, solicitud.timeout_ms, solicitud.silence_timeout_ms, cancelado, al_linea)
             })();
 
             for d in &aplicados {

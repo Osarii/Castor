@@ -100,6 +100,7 @@ pub(crate) fn borrar(data: &Path, run: &str) -> Result<(), String> {
 
 /// Cada sesión escribe su propio archivo. Las notas anteriores ya están en su consigna.
 pub(crate) fn preparar_sesion(repo: &Path) {
+    crate::chat_nuevo::limpiar_senal(repo);
     if crate::scope_audit::ruta_segura(repo, ".quimera").is_ok() {
         let _ = fs::remove_file(repo.join(ARCHIVO));
     }
@@ -147,14 +148,17 @@ impl Relevo {
         Some(copia)
     }
 
-    pub(crate) fn capturar(&mut self, repo: &Path, agente: Option<&str>) {
+    /// Registra notas válidas de la sesión actual aunque ya exista un relevo anterior.
+    pub(crate) fn capturar(&mut self, repo: &Path, agente: Option<&str>) -> bool {
         if let Some((texto, ms)) = leer_notas(repo) {
             if Some(texto.as_str()) != self.notas.as_deref() || ms != self.notas_ms {
                 self.autor_notas = agente.map(|nombre| limitar(nombre, 120));
                 self.notas_heredadas = false;
             }
             (self.notas, self.notas_ms) = (Some(texto), ms);
+            return true;
         }
+        false
     }
 
     pub(crate) fn marcar_notas_heredadas(&mut self) {

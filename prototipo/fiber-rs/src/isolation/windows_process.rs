@@ -23,7 +23,7 @@ fn fallo(mensaje: &str) -> Error {
     Error::new(HRESULT(0x80004004u32 as i32), mensaje)
 }
 
-pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<u64>, silence_timeout_ms: Option<u64>, cancelado: Option<&AtomicBool>) -> Result<(u32, Vec<u8>)> {
+pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<u64>, silence_timeout_ms: Option<u64>, cancelado: Option<&AtomicBool>, al_linea: Option<&dyn Fn(&str)>) -> Result<(u32, Vec<u8>)> {
     let proceso = Proceso(pi.hProcess);
     let hilo = Recurso(pi.hThread);
     let lee = Recurso(lee);
@@ -46,6 +46,7 @@ pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<
     let mut silencio = crate::isolation::silencio::Vigilancia::nueva(silence_timeout_ms);
     let mut salida = Vec::new();
     let mut trozo = [0u8; 4096];
+    let mut inicio_linea = 0;
     let mut terminado = false;
     loop {
         if cancelado.is_some_and(|c| c.load(Ordering::SeqCst)) { return Err(fallo("CANCELLED")); }
@@ -62,7 +63,17 @@ pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<
             let mut n = 0;
             ReadFile(lee.0, Some(&mut trozo[..cantidad]), Some(&mut n), None)?;
             if salida.len() + n as usize > 8 * 1024 * 1024 { return Err(fallo("OUTPUT_LIMIT: salida superior a 8 MiB")); }
-            salida.extend_from_slice(&trozo[..n as usize]);
+            let inicio_trozo = salida.len();
+            let bytes = &trozo[..n as usize];
+            salida.extend_from_slice(bytes);
+            if let Some(al_linea) = al_linea {
+                for (i, _) in bytes.iter().enumerate().filter(|(_, b)| **b == b'\n') {
+                    let fin = inicio_trozo + i;
+                    let linea = &salida[inicio_linea..fin];
+                    al_linea(&String::from_utf8_lossy(linea.strip_suffix(b"\r").unwrap_or(linea)));
+                    inicio_linea = fin + 1;
+                }
+            }
         } else if terminado { break; }
         if !terminado {
             match WaitForSingleObject(proceso.0, if disponibles > 0 { 0 } else { 10 }) {
@@ -86,6 +97,9 @@ pub unsafe fn capturar(pi: PROCESS_INFORMATION, lee: HANDLE, timeout_ms: Option<
             WAIT_TIMEOUT => {},
             _ => return Err(Error::from_win32()),
         }
+    }
+    if let Some(al_linea) = al_linea.filter(|_| inicio_linea < salida.len()) {
+        al_linea(&String::from_utf8_lossy(&salida[inicio_linea..]));
     }
     let mut codigo = 0;
     GetExitCodeProcess(proceso.0, &mut codigo)?;
@@ -116,7 +130,7 @@ mod tests {
             CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
             Some(entorno.as_ptr() as *const c_void), PCWSTR::null(), &si, &mut pi)?;
         CloseHandle(escribe)?;
-        capturar(pi, lee, timeout, None, cancelado)
+        capturar(pi, lee, timeout, None, cancelado, None)
     }
 
     #[test]

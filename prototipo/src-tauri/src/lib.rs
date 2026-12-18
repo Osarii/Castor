@@ -259,6 +259,8 @@ pub fn run() {
             config_agentes::sistema_macos,
             config_agentes::ajuste_rtk,
             config_agentes::guardar_ajuste_rtk,
+            config_agentes::ajuste_chat_nuevo,
+            config_agentes::guardar_ajuste_chat_nuevo,
             config_agentes::concurrencia_fases_global,
             config_agentes::guardar_concurrencia_fases_global,
             config_agentes::llavero_antigravity,

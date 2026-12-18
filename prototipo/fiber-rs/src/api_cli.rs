@@ -122,18 +122,33 @@ pub fn ejecutar(
     invocar: impl Fn(&SolicitudAislada, &(dyn Fn(&str) + Send + Sync)) -> Result<SalidaAislada, String>,
     emitir: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<SalidaAislada, String> {
-    ejecutar_con_respaldo(sol, agente, registro, invocar, emitir, true)
+    ejecutar_con_modo(sol, agente, registro, invocar, emitir, Autenticacion::ConRespaldo)
 }
 
-pub(crate) fn ejecutar_con_respaldo(
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Autenticacion {
+    ConRespaldo,
+    SinRespaldo,
+    Suscripcion,
+    Api,
+}
+
+pub(crate) fn ejecutar_con_modo(
     sol: &SolicitudAislada,
     agente: &str,
     registro: Option<Registro<'_>>,
     invocar: impl Fn(&SolicitudAislada, &(dyn Fn(&str) + Send + Sync)) -> Result<SalidaAislada, String>,
     emitir: &(dyn Fn(&str) + Send + Sync),
-    permitir_respaldo: bool,
+    modo: Autenticacion,
 ) -> Result<SalidaAislada, String> {
-    let respaldo = sol.env.iter().any(|(k, _)| k == CUOTA_CONOCIDA);
+    let cuota_conocida = sol.env.iter().any(|(k, _)| k == CUOTA_CONOCIDA);
+    if modo == Autenticacion::Suscripcion {
+        if cuota_conocida {
+            return Err(format!("CEREBRO_CUPOS_ESPERA: {agente} sin cuota en la cuenta de la sesión anterior"));
+        }
+        return invocar(sol, emitir);
+    }
+    let respaldo = cuota_conocida || modo == Autenticacion::Api;
     let credencial = LEER.get().map(|leer| leer(agente)).transpose()?.flatten();
     let Some(credencial) = credencial else {
         if respaldo { return Err("La API key dejó de estar disponible. Revisa Ajustes.".into()); }
@@ -143,7 +158,7 @@ pub(crate) fn ejecutar_con_respaldo(
     if credencial.automatica && !respaldo {
         let salida = invocar(sol, emitir)?;
         let terminal = crate::proveedor_real::evento_terminal::analizar(agente, &salida);
-        if !permitir_respaldo || !terminal.es_cuota()
+        if modo != Autenticacion::ConRespaldo || !terminal.es_cuota()
             || (sol.escritura_rw.contains(&sol.cwd) && !no_inicio_edicion(agente, &salida.stdout))
         {
             return Ok(salida);
@@ -192,6 +207,26 @@ mod tests {
         };
         assert!(crate::proveedor_real::evento_terminal::analizar("claude", &salida).es_cuota());
         assert!(no_inicio_edicion("claude", &salida.stdout));
+    }
+
+    #[test]
+    fn chat_nuevo_no_cambia_la_cuenta_de_suscripcion_al_agotar_cuota() {
+        let mut sol = crate::agents::construir_solicitud_codex(&crate::agents::ConfigAgentes {
+            claude_bin: "claude".into(), codex_bin: "codex".into(), agy_bin: "agy".into(),
+            home_dir: "/tmp/demo".into(), codex_home: "/tmp/demo/cuenta".into(),
+            claude_config_dir: "/tmp/demo".into(), agy_home: "/tmp/demo".into(),
+            worktree: "/tmp/demo".into(), permitir_llavero_agy: false,
+        }, "continúa").unwrap();
+        let ejecutar = |sol: &SolicitudAislada, _: &(dyn Fn(&str) + Send + Sync)| {
+            assert!(sol.env.iter().any(|(var, valor)| var == "CODEX_HOME" && valor == "/tmp/demo/cuenta"));
+            Ok(SalidaAislada { exit_code: 1, stdout: String::new(), stderr: "usage limit".into() })
+        };
+        let salida = ejecutar_con_modo(&sol, "codex", None, ejecutar, &|_| {}, Autenticacion::Suscripcion).unwrap();
+        assert_eq!(salida.stderr, "usage limit");
+        sol.env.push((CUOTA_CONOCIDA.into(), "1".into()));
+        let error = ejecutar_con_modo(&sol, "codex", None, |_, _| panic!("cuota agotada"), &|_| {},
+            Autenticacion::Suscripcion).unwrap_err();
+        assert!(error.starts_with("CEREBRO_CUPOS_ESPERA:"));
     }
 
     #[test]

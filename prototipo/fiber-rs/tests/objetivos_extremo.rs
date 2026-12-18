@@ -32,6 +32,7 @@ impl EjecutorMision for Guion {
         let falla = previas <= *self.fallos_por_proyecto.get(project_id).unwrap_or(&0);
         let recibo = |agent: &str, role: &str| ReciboInvocacion {
             rtk_tokens_ahorrados: None,
+            contexto_codex: None,
             agent: agent.into(),
             role: role.into(),
             executable: agent.into(),

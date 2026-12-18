@@ -103,7 +103,7 @@ pub fn consultar(data: &Path, repo: &Path, proyecto: &str, agente: &str, modelo:
     let recibo = fiber_rs::evidence::ReciboInvocacion {
         agent: agente.into(), role: "planificador".into(), executable: agente.into(), exit_code: if resultado.is_ok() { 0 } else { 1 },
         termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(inicio.elapsed().as_millis() as u64),
-        uso, modelo: Some(modelo.into()), costo_api, rtk_tokens_ahorrados: None,
+        uso, modelo: Some(modelo.into()), costo_api, rtk_tokens_ahorrados: None, contexto_codex: None,
         fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
     };
     if let Err(e) = crate::consumo::guardar_planificador(data, repo, &recibo) { eprintln!("No se pudo guardar el consumo de planificación: {e}"); }

@@ -35,6 +35,8 @@ pub struct ReciboInvocacion {
     pub costo_api: Option<crate::api_costos::CostoApi>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rtk_tokens_ahorrados: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contexto_codex: Option<crate::chat_nuevo::Medicion>,
 }
 
 /// Invocación que está corriendo en este momento.
@@ -534,7 +536,7 @@ mod tests {
         vivo.recibos.lock().unwrap().push(ReciboInvocacion {
             agent: "claude".into(), role: "supervisor".into(), executable: "claude".into(),
             exit_code: 0, termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(4),
-            uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, fecha_ms: None,
+            uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, contexto_codex: None, fecha_ms: None,
         });
         let v = vivo.instantanea();
         assert_eq!(v["active"]["agent"], "codex");
@@ -561,7 +563,7 @@ mod tests {
                 termination: "CONFIRMED".into(),
                 start_ms: None,
                 end_ms: None,
-                uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, fecha_ms: None,
+                uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, contexto_codex: None, fecha_ms: None,
             }],
             audit_verdict: Some("PASS".into()),
             reason: None,
