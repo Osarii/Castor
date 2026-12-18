@@ -54,7 +54,17 @@
 <div class="cuentas vista-escritorio">
   <div class="sesiones">
     <h2>Sesiones de agentes</h2>
-    <section aria-label="Codex"><CuentasCodex /></section>
+    <section aria-label="Codex">
+      <CuentasCodex>
+        {#snippet avisosCuentas(cuentas)}
+          {#each cuentas as cuenta (cuenta.id)}
+            {#if cuenta.duplicada_de}
+              <p role="status">"{cuenta.duplicada_de}" y "{cuenta.id}" son la misma cuenta de Codex. Iniciá sesión con otra cuenta en una de ellas.</p>
+            {/if}
+          {/each}
+        {/snippet}
+      </CuentasCodex>
+    </section>
     <section aria-label="Claude Code"><CuentasCodex servicio={claude} proveedor="claude" titulo="Claude Code" /></section>
     <section aria-label="Antigravity">
       <CuentasCodex servicio={antigravity} proveedor="agy" titulo="Antigravity"

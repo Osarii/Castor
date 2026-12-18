@@ -28,6 +28,8 @@ pub struct CuentaAgente {
     correo: Option<String>,
     predeterminada: bool,
     elegida: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duplicada_de: Option<String>,
 }
 
 pub(crate) fn almacen_agente(
@@ -130,6 +132,7 @@ fn cuenta_agente(
         estado_sesion: estado.estado_sesion,
         detalle: estado.detalle,
         correo: estado.correo,
+        duplicada_de: None,
     })
 }
 
@@ -147,17 +150,18 @@ pub async fn cuentas_agente_listar(
             PREDETERMINADA.to_string(),
             "Predeterminada".to_string(),
             store.ruta(PREDETERMINADA)?,
+            None,
         )];
         for c in store.listar()? {
             let ruta = store.ruta(&c.id)?;
-            entradas.push((c.id, c.nombre, ruta));
+            entradas.push((c.id, c.nombre, ruta, c.duplicada_de));
         }
         let bin_ref = bin.as_deref();
         let elegida_ref = elegida.as_deref();
         std::thread::scope(|s| {
             let handles: Vec<_> = entradas
                 .into_iter()
-                .map(|(id, nombre, ruta)| {
+                .map(|(id, nombre, ruta, duplicada_de)| {
                     s.spawn(move || {
                         let predeterminada = id == PREDETERMINADA;
                         let estado = estado_agente_con_bin(proveedor, bin_ref, &ruta, predeterminada);
@@ -171,6 +175,7 @@ pub async fn cuentas_agente_listar(
                             estado_sesion: estado.estado_sesion,
                             detalle: estado.detalle,
                             correo: estado.correo,
+                            duplicada_de,
                         }
                     })
                 })

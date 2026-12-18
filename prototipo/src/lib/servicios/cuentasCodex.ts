@@ -16,6 +16,7 @@ export interface CuentaCodex extends EstadoCuentaCodex {
   ruta: string;
   predeterminada: boolean;
   elegida: boolean;
+  duplicada_de?: string;
 }
 
 export type ProveedorCuenta = 'codex' | 'claude' | 'agy';
