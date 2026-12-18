@@ -663,7 +663,7 @@ fn consultar_con_memoria<T>(
                 start_ms: Some(0), end_ms: Some(inicio.elapsed().as_millis() as u64),
                 uso: fiber_rs::provider_usage::parsear_uso_proveedor(agente, &salida.stdout),
                 modelo: modelo.clone(),
-                costo_api: informe.costo,
+                costo_api: informe.costo, rtk_tokens_ahorrados: None,
                 fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
             };
             if let Err(e) = crate::consumo::guardar_planificador(data, repo, &recibo) {

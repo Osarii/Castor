@@ -41,6 +41,29 @@
     } finally { guardandoLlave = false; }
   }
 
+  type AjusteRtk = { activo: boolean; disponible: boolean };
+  let rtk = $state<AjusteRtk>();
+  let guardandoRtk = $state(false), errorRtk = $state('');
+
+  async function cargarRtk() {
+    errorRtk = '';
+    try { rtk = await invoke<AjusteRtk>('ajuste_rtk'); }
+    catch { errorRtk = 'No se pudo leer el ajuste de RTK.'; }
+  }
+
+  $effect(() => { void cargarRtk(); });
+
+  async function cambiarRtk(evento: Event & { currentTarget: HTMLInputElement }) {
+    const campo = evento.currentTarget;
+    guardandoRtk = true;
+    errorRtk = '';
+    try { rtk = await invoke<AjusteRtk>('guardar_ajuste_rtk', { activo: campo.checked }); }
+    catch {
+      campo.checked = rtk?.activo === true;
+      errorRtk = 'No se pudo guardar el ajuste de RTK.';
+    } finally { guardandoRtk = false; }
+  }
+
   async function iniciarGemini() {
     iniciando = true; error = ''; aviso = '';
     try {
@@ -64,6 +87,18 @@
           {/each}
         {/snippet}
       </CuentasCodex>
+      <FilaAjuste titulo="Limpiar salidas de comandos (RTK)"
+        descripcion={rtk?.disponible === false ? 'Requiere el binario incluido con Quimera y el aislamiento de macOS.' : 'Reduce la salida de pruebas, compilación y Git en Codex.'}>
+        {#snippet control(id, ayuda)}
+          <input {id} type="checkbox" role="switch" aria-describedby={ayuda}
+            checked={rtk?.activo ?? false} disabled={!rtk?.disponible || guardandoRtk}
+            onchange={cambiarRtk} />
+        {/snippet}
+      </FilaAjuste>
+      {#if errorRtk}
+        <p role="alert">{errorRtk}</p>
+        {#if !rtk}<button class="control-vista" onclick={cargarRtk}>Reintentar</button>{/if}
+      {/if}
     </section>
     <section aria-label="Claude Code"><CuentasCodex servicio={claude} proveedor="claude" titulo="Claude Code" /></section>
     <section aria-label="Antigravity">

@@ -21,6 +21,7 @@ impl EjecutorMision for Guion {
         llamadas.push(objetivo.to_string());
         let pasa = llamadas.len() > 1;
         let recibo = |agent: &str, role: &str| ReciboInvocacion {
+            rtk_tokens_ahorrados: None,
             agent: agent.into(),
             role: role.into(),
             executable: agent.into(),

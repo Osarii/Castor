@@ -253,6 +253,7 @@ fn cero_sustituciones_impide_rotar_aunque_queden_variantes() {
 #[test]
 fn uso_observado_cuenta_recibos_y_no_inventa_tiempos() {
     let recibo = fiber_rs::evidence::ReciboInvocacion {
+        rtk_tokens_ahorrados: None,
         agent: "codex".into(), role: "implementer".into(), executable: "fake".into(),
         exit_code: 1, termination: "FAILED".into(), start_ms: Some(2), end_ms: Some(7),
         uso: None, modelo: None, costo_api: None, fecha_ms: None,

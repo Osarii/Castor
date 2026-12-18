@@ -92,7 +92,7 @@ pub(crate) fn uso_documentado(data: Option<&Path>, run: &str, evidencia: Option<
         let cantidad = inicios.max(fines).max(u64::from(salida));
         if cantidad > 0 { *invocaciones_por_proveedor.entry(agente).or_default() += cantidad; }
     }
-    let mut observado = UsoObservado { invocaciones_por_proveedor, duracion_ms: None };
+    let mut observado = UsoObservado { invocaciones_por_proveedor, duracion_ms: None, rtk_tokens_ahorrados: None };
     let total = evidencia.map_or(0, |ev| u64::from(ev.provider_invocations));
     let sin_atribuir = total.saturating_sub(observado.invocaciones());
     if sin_atribuir > 0 {

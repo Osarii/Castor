@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { etiquetaAhorroRtk } from '../persistente/resumenFases';
   import { invoke } from '@tauri-apps/api/core';
   import type { TareaVisible } from '$lib/estado';
   import type { MensajeBot } from '$lib/modulos/asistente/conversacionModelo';
@@ -58,6 +59,7 @@
     alRevisarSupuestos: () => void;
   } = $props();
 
+  const ahorroRtk = $derived(etiquetaAhorroRtk(fase.uso_intentos?.at(-1)?.uso_observado?.rtk_tokens_ahorrados));
   const clave = $derived(`${tarea.id}:${fase.id}`);
   const enDemo = $derived(
     typeof __QUIMERA_DEBUG__ !== 'undefined' && __QUIMERA_DEBUG__ ? esAvanceDemo(avance) : false,
@@ -228,6 +230,7 @@
       <p class="agentes">
         <span>{constructorNombre} construye · {revisorNombre} revisa al final</span>
         {#if tiempo}<span>· {tiempo}</span>{/if}
+        {#if ahorroRtk}<span>· {ahorroRtk}</span>{/if}
         {#if modelo}<span>· {modelo}</span>{/if}
         {#if total > 1}<span>· {indice + 1} de {total}</span>{/if}
       </p>

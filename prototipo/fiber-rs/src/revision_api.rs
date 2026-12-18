@@ -36,7 +36,7 @@ pub(crate) fn ejecutar(
     let cuenta = registro.as_ref().map(|r| crate::api_costos::Cuenta::abrir(r.datos, r.proyecto)).transpose()?;
     let resultado = consulta(agente, modelo, prompt);
     if let (Some(cuenta), Some(Registro { informe, .. })) = (cuenta, registro) {
-        let Informe { costo, detener } = informe;
+        let Informe { costo, detener, .. } = informe;
         let calculado = cuenta.calcular(Some(modelo), resultado.as_ref().ok().map(|(_, uso)| uso));
         *detener = cuenta.registrar(&calculado)?;
         *costo = Some(calculado);

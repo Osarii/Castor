@@ -19,3 +19,7 @@ prototipo/dist-movil/
 *.apk
 *.apk.idsig
 .serena/
+
+# Recurso descargado durante el empaquetado de Tauri
+/prototipo/src-tauri/resources/rtk/rtk
+/prototipo/src-tauri/resources/rtk/rtk-*.tmp

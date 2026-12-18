@@ -74,6 +74,7 @@ export interface NuevoObjetivoInput {
 export interface UsoObservado {
   invocaciones_por_proveedor: Record<string, number>;
   duracion_ms?: number | null;
+  rtk_tokens_ahorrados?: number | null;
 }
 
 export interface UsoIntento {

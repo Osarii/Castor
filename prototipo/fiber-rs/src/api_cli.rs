@@ -105,6 +105,7 @@ fn invocar_con_llave(
 #[derive(Default)]
 pub struct Informe {
     pub costo: Option<crate::api_costos::CostoApi>,
+    pub rtk_tokens_ahorrados: Option<u64>,
     pub detener: Option<&'static str>,
 }
 

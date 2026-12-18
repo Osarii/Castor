@@ -7,7 +7,7 @@ fn leer_ruta(archivo: &Path) -> Option<String> {
     Some(fs::read_to_string(archivo).ok()?.trim_end_matches(['\r', '\n']).to_owned())
 }
 
-pub(super) fn directorio_comun(cwd: &Path) -> Option<PathBuf> {
+pub(crate) fn directorio_comun(cwd: &Path) -> Option<PathBuf> {
     let archivo = cwd.canonicalize().ok()?.join(".git");
     let enlace = leer_ruta(&archivo)?;
     let admin = cwd.join(enlace.strip_prefix("gitdir: ")?).canonicalize().ok()?;

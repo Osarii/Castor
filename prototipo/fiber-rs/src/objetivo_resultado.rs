@@ -160,7 +160,7 @@ mod tests {
             run_id: id.clone(), project_id: "p".into(), mode: "mission".into(),
             status: "FAILED".into(), objective: "o".into(), changed_files: vec![],
             provider_invocations: 1,
-            receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None, modelo: None, costo_api: None, fecha_ms: None }],
+            receipts: vec![ReciboInvocacion { agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None, uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, fecha_ms: None }],
             audit_verdict: None, reason: Some("IMPLEMENTER_NO_CHANGES".into()),
             error: Some("El implementador codex (a1) terminó sin modificar archivos".into()),
             extra: serde_json::json!({}),

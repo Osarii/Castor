@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { etiquetaAhorroRtk } from '../persistente/resumenFases';
   import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { nombreAgenteFase, nombreRevisorFase } from '../hoy/planVivoHoyModelo';
@@ -13,6 +14,7 @@
     lectura?: LecturaFaseTablero; decisiones: string[];
     resolver: (propuesta: PropuestaTablero, aceptar: boolean) => void; abrir: (evento: MouseEvent) => void;
   } = $props();
+  const ahorroRtk = $derived(etiquetaAhorroRtk(fase.uso_intentos?.at(-1)?.uso_observado?.rtk_tokens_ahorrados));
   const titulo = $derived(fase.plan_fase?.titulo || tituloCortoFase(fase.criterio) || 'Fase sin título');
   const avance = $derived(lectura?.avance ?? undefined);
   const pasos = $derived(pasosTablero(fase, lectura));
@@ -44,6 +46,7 @@
       {#if enCurso && pasoActual}<span class="secundario">Paso actual · {pasoActual.texto}</span>{/if}
     {/if}
     {#if columna === 'fallida' && motivo}<span class="secundario">{motivo}</span>{/if}
+    {#if ahorroRtk}<span class="secundario">{ahorroRtk}</span>{/if}
     {#if propuestas.length}<span class="secundario">{propuestas.length} {propuestas.length === 1 ? 'propuesta' : 'propuestas'}</span>{/if}
   </summary>
   <div class="detalle">

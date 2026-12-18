@@ -7,6 +7,11 @@ export function nombreProveedor(agente: string) {
   return esAgenteValido(nombre) ? NOMBRE_AGENTE[nombre] : agente;
 }
 
+export function etiquetaAhorroRtk(tokens?: number | null): string | undefined {
+  if (tokens == null || tokens <= 0) return;
+  return `RTK ahorró ~${tokens.toLocaleString('es-CR')} tokens`;
+}
+
 export function resumirFases(objetivo: Pick<ObjetivoPersistente, 'tareas' | 'cuenta_codex' | 'cuenta_claude' | 'cuenta_agy'>) {
   const verificadas = new Set(objetivo.tareas.filter(t => t.estado === 'verificada').map(t => t.id));
   const fases = objetivo.tareas.map((tarea, i) => {

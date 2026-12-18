@@ -379,7 +379,7 @@ mod tests {
         intento.reservadas_por_proveedor.insert("claude".into(), 2);
         assert_eq!(atribuir(2, &[], Some(&intento), &BTreeMap::new()), (2, BTreeMap::new()));
         intento.uso_observado = Some(fiber_rs::objetivos::UsoObservado {
-            invocaciones_por_proveedor: BTreeMap::from([("claude".into(), 1)]), duracion_ms: None,
+            invocaciones_por_proveedor: BTreeMap::from([("claude".into(), 1)]), duracion_ms: None, rtk_tokens_ahorrados: None,
         });
         assert_eq!(atribuir(2, &[], Some(&intento), &BTreeMap::from([("claude".into(), 1)])),
             (2, BTreeMap::from([("claude".into(), 1)])));
@@ -419,7 +419,7 @@ mod tests {
         let mut recibos = vec![fiber_rs::evidence::ReciboInvocacion {
             agent: "codex".into(), role: "implementer".into(), executable: "codex".into(),
             exit_code: 0, termination: "CONFIRMED".into(), start_ms: None, end_ms: None,
-            uso: None, modelo: None, costo_api: None, fecha_ms: None,
+            uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, fecha_ms: None,
         }];
         let conteos = completar_desde_actividad(&dir, &id, 1, &mut recibos);
         assert_eq!(conteos.get("codex"), Some(&1));

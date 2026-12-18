@@ -76,6 +76,7 @@ impl EjecutorMision for EjecutorPrueba {
             provider_invocations: 3,
             receipts: vec![
                 ReciboInvocacion {
+                    rtk_tokens_ahorrados: None,
                     agent: "claude".into(),
                     role: "supervisor".into(),
                     executable: "claude".into(),
@@ -86,6 +87,7 @@ impl EjecutorMision for EjecutorPrueba {
                     uso: None, modelo: None, costo_api: None, fecha_ms: None,
                 },
                 ReciboInvocacion {
+                    rtk_tokens_ahorrados: None,
                     agent: "codex".into(),
                     role: "implementer".into(),
                     executable: "codex".into(),
@@ -96,6 +98,7 @@ impl EjecutorMision for EjecutorPrueba {
                     uso: None, modelo: None, costo_api: None, fecha_ms: None,
                 },
                 ReciboInvocacion {
+                    rtk_tokens_ahorrados: None,
                     agent: "claude".into(),
                     role: "auditor".into(),
                     executable: "claude".into(),

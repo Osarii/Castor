@@ -38,3 +38,21 @@ pub fn guardar_concurrencia_fases_global(app: tauri::AppHandle, maximo: u8) -> R
     crate::objetivos::despacho::fijar_concurrencia_global(maximo as usize);
     Ok(())
 }
+
+#[derive(serde::Serialize)]
+pub struct AjusteRtk {
+    activo: bool,
+    disponible: bool,
+}
+
+#[tauri::command]
+pub fn ajuste_rtk(app: tauri::AppHandle) -> Result<AjusteRtk, String> {
+    let datos = directorio_datos(&app)?;
+    Ok(AjusteRtk { activo: fiber_rs::rtk::activo(&datos), disponible: fiber_rs::rtk::disponible() })
+}
+
+#[tauri::command]
+pub fn guardar_ajuste_rtk(app: tauri::AppHandle, activo: bool) -> Result<AjusteRtk, String> {
+    fiber_rs::rtk::guardar(&directorio_datos(&app)?, activo)?;
+    ajuste_rtk(app)
+}

@@ -85,10 +85,7 @@ impl ProveedorMisionReal {
             let mut informe = crate::api_cli::Informe::default();
             let salida = if rol == "redactor" { self.ejecutar_con_autenticacion(sol, agente, rol, &|_| {}, &mut informe) }
                 else { self.ejecutar_sin_control(sol, agente, rol, &mut informe) };
-            let uso = match &salida {
-                Ok(s) => self.registrar_recibo(agente, rol, sol, s.exit_code, activa.start_ms, &s.stdout, informe.costo),
-                Err(_) => self.registrar_recibo(agente, rol, sol, -1, activa.start_ms, "", informe.costo),
-            };
+            let uso = self.registrar_recibo(agente, rol, sol, activa.start_ms, salida.as_ref().ok(), &informe);
             if rol != "redactor" {
                 let duracion = self.vivo.t0.elapsed().as_millis() as u64 - activa.start_ms;
                 let (cuerpo, codigo) = match &salida {
@@ -201,9 +198,30 @@ impl ProveedorMisionReal {
             if crate::revision_api::admite(agente) {
                 return crate::revision_api::ejecutar(sol, agente, registro, &self.cancelado);
             }
-            return crate::api_cli::ejecutar_con_respaldo(sol, agente, registro, |sol, emitir| {
-                self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea))
+            #[cfg(target_os = "macos")]
+            let ahorro = std::cell::Cell::<Option<u64>>::new(None);
+            #[cfg(target_os = "macos")]
+            let datos_rtk = self.contexto_modulos.as_ref().and_then(|c| c.datos_dir.as_deref())
+                .or_else(|| self.registro_actividad.as_ref().map(|(datos, _)| datos.as_path()))
+                .filter(|_| agente == "codex");
+            let salida = crate::api_cli::ejecutar_con_respaldo(sol, agente, registro, |sol, emitir| {
+                let ejecutar = |sol| self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea));
+                #[cfg(target_os = "macos")]
+                if let Some(datos) = datos_rtk {
+                    let mut filtrada = sol.clone();
+                    if let Some(rtk) = crate::rtk::IntentoRtk::preparar(datos, self.aislamiento.as_ref(), &mut filtrada) {
+                        let salida = ejecutar(&filtrada);
+                        if let Some(tokens) = rtk.tokens(&filtrada) {
+                            ahorro.set(Some(ahorro.get().unwrap_or_default().saturating_add(tokens)));
+                        }
+                        return salida;
+                    }
+                }
+                ejecutar(sol)
             }, emitir, rol != "cierre");
+            #[cfg(target_os = "macos")]
+            { informe.rtk_tokens_ahorrados = ahorro.get(); }
+            return salida;
         }
         crate::agents::agy::ejecutar_con_autenticacion(self.aislamiento.as_ref(), sol, &self.cancelado, emitir)
     }
@@ -224,7 +242,8 @@ impl ProveedorMisionReal {
         Ok(())
     }
 
-    fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, exit_code: i32, start_ms: u64, stdout: &str, costo_api: Option<crate::api_costos::CostoApi>) -> Option<crate::provider_usage::UsoProveedor> {
+    fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, start_ms: u64, salida: Option<&crate::isolation::SalidaAislada>, informe: &crate::api_cli::Informe) -> Option<crate::provider_usage::UsoProveedor> {
+        let (exit_code, stdout) = salida.map_or((-1, ""), |s| (s.exit_code, s.stdout.as_str()));
         let exe = Path::new(&sol.programa)
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
@@ -246,7 +265,8 @@ impl ProveedorMisionReal {
                 end_ms: Some(fin),
                 uso: uso.clone(),
                 modelo,
-                costo_api,
+                costo_api: informe.costo.clone(),
+                rtk_tokens_ahorrados: informe.rtk_tokens_ahorrados,
                 fecha_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
             });
         }
