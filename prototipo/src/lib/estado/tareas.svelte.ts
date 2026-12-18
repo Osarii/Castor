@@ -5,6 +5,7 @@ import { proyectos } from './proyectos.svelte';
 import { estadoTarea, firmaTarea, ordenarSalto, type PestanaTarea } from './tareasModelo';
 import { agruparLecturasObjetivos, conciliarObjetivos, idsObjetivosVinculados } from './objetivosListaModelo';
 import { estresPintadoActivo } from '$lib/modulos/persistente/estresPintadoModelo';
+import type { LecturaFaseTablero } from '$lib/servicios/planVivo';
 
 const CLAVE = 'castor:tareas-ui:v1';
 type Preferencias = { vistas: Record<string, string>; fijadas: string[]; pestanas: Record<string, PestanaTarea>; abiertas: string[] };
@@ -112,6 +113,25 @@ export function tareasVisibles(): TareaVisible[] {
 
 let cargaEnCurso: Promise<void> | null = null;
 let versionSondeo: string | null = null;
+const tablerosAbiertos = new Map<symbol, string>();
+const tableroUI = $state({ lecturas: [] as LecturaFaseTablero[] });
+let firmaTablero = '';
+
+export function leerDatosTablero() { return tableroUI.lecturas; }
+
+export function observarTablero(proyectoId: string) {
+  const observador = Symbol();
+  tablerosAbiertos.set(observador, proyectoId);
+  void cargarTareas(true, true);
+  return () => {
+    tablerosAbiertos.delete(observador);
+    if (!tablerosAbiertos.size) {
+      tableroUI.lecturas = [];
+      firmaTablero = '';
+    }
+  };
+}
+
 const lecturas = agruparLecturasObjetivos(nuevos => {
   tareasUI.objetivos = conciliarObjetivos(tareasUI.objetivos, nuevos);
   tareasUI.cargado = true;
@@ -128,16 +148,26 @@ export function sondearTareas(): Promise<void> {
 
 export function cargarTareas(actualizarTrasCurso = false, sondeo = false): Promise<void> {
   if (!enTauri() || estresPintadoActivo()) return Promise.resolve();
-  if (cargaEnCurso) return actualizarTrasCurso ? cargaEnCurso.then(() => cargarTareas()) : cargaEnCurso;
+  if (cargaEnCurso) return actualizarTrasCurso ? cargaEnCurso.then(() => cargarTareas(false, sondeo)) : cargaEnCurso;
   if (!sondeo || !tareasUI.cargado) tareasUI.cargando = true;
   cargaEnCurso = (async () => {
     try {
       if (!sondeo) versionSondeo = null;
-      const lectura = sondeo ? await servicioObjetivos.listarSiCambio(versionSondeo) : null;
+      const idsTablero = sondeo && tablerosAbiertos.size
+        ? [...new Set([...tablerosAbiertos.values()].flatMap(idsObjetivosProyecto))]
+        : undefined;
+      const lectura = sondeo ? await servicioObjetivos.listarSiCambio(versionSondeo, idsTablero) : null;
       const nuevos = lectura ? lectura.objetivos : await servicioObjetivos.listar();
       if (nuevos) recibirObjetivos(nuevos, !sondeo || !tareasUI.cargado);
       else tareasUI.error = '';
       if (lectura) versionSondeo = lectura.version;
+      if (lectura?.tablero && tablerosAbiertos.size) {
+        const firma = JSON.stringify(lectura.tablero);
+        if (firma !== firmaTablero) {
+          tableroUI.lecturas = lectura.tablero;
+          firmaTablero = firma;
+        }
+      }
     }
     catch (e) {
       lecturas.cancelar();

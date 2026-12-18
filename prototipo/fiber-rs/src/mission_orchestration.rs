@@ -569,7 +569,7 @@ fn ejecutar_ciclos(
             crate::banco_caidas::abortar_en("implementando");
             let salida = proveedor.implementar(asig, &manifiesto.objective, instr, ciclo);
             if let Some((_, fase)) = &fase {
-                relevo.capturar(fase.ruta());
+                relevo.capturar(fase.ruta(), Some(&asig.agent));
                 let archivos = crate::safe_git::archivos_modificados(fase.ruta()).unwrap_or_default();
                 let fallo = match &salida {
                     Err(e) if crate::cuota_espera::es_error(e) => Some(crate::cuota_espera::MOTIVO_CUOTA_AGOTADA),

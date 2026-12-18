@@ -58,6 +58,21 @@ export interface AvanceFaseActiva {
   ahora: ResumenAhora;
 }
 
+export interface NotaRelevoFase {
+  texto: string;
+  hora_ms: number | null;
+  agente: string;
+}
+
+export interface LecturaFaseTablero {
+  objetivo_id: string;
+  fase_id: string;
+  mision: string | null;
+  avance: AvanceFaseActiva | null;
+  revisando: boolean;
+  notas: NotaRelevoFase[];
+}
+
 export interface RespuestaPreguntaFase {
   texto: string;
   contexto_bytes: number;

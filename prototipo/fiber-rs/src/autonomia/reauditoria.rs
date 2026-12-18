@@ -74,7 +74,10 @@ fn comando_con_proveedor(
         max.saturating_sub(objetivo.invocaciones_reservadas).min(u64::from(limite)) as u32);
     if permitido == 0 { return Err("El presupuesto del objetivo se agotó. Se requiere ampliar el presupuesto antes de volver a auditar.".into()); }
     hidratar_contexto_fase(&mut proveedor, &ev, repo)?;
-    let (resultado, usadas) = solo_auditoria(&proveedor, &archivos, &pruebas, permitido);
+    let (resultado, usadas) = {
+        let _etapa = crate::actividad_corrida::EtapaActividad::iniciar(data, run, "auditoria", None);
+        solo_auditoria(&proveedor, &archivos, &pruebas, permitido)
+    };
     let recibos = proveedor.recibos();
     ev.provider_invocations += usadas;
     ev.receipts.extend(recibos);

@@ -59,7 +59,7 @@ impl Drop for EtapaActividad {
     }
 }
 
-pub(super) fn leer(data: &Path, mision: &str) -> Option<PasoVivo> {
+pub(crate) fn leer(data: &Path, mision: &str) -> Option<PasoVivo> {
     ACTIVOS.lock().unwrap_or_else(|e| e.into_inner()).get(&(data.to_path_buf(), mision.to_owned())).map(|(_, paso)| paso.clone())
 }
 
