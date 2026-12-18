@@ -36,6 +36,66 @@ impl Drop for Temporal {
 }
 
 #[test]
+fn listar_marca_la_misma_identidad_sin_guardar_datos_de_auth() {
+    let tmp = Temporal::nuevo();
+    let store = tmp.almacen();
+    for cuenta in ["cuenta-2", "otra", "sin-auth", "antigua", "rota"] {
+        store.crear(cuenta).unwrap();
+    }
+    let predeterminada = store.ruta(PREDETERMINADA).unwrap();
+    fs::create_dir_all(&predeterminada).unwrap();
+    let repetida = r#"{"tokens":{"account_id":"id-falso-uno","access_token":"secreto-falso"}}"#;
+    fs::write(predeterminada.join("auth.json"), repetida).unwrap();
+    for (cuenta, auth) in [
+        ("cuenta-2", repetida),
+        ("otra", r#"{"tokens":{"account_id":"id-falso-otro","access_token":"secreto-falso"}}"#),
+        ("antigua", r#"{"OPENAI_API_KEY":"clave-falsa"}"#),
+        ("rota", "{"),
+    ] {
+        fs::write(store.ruta(cuenta).unwrap().join("auth.json"), auth).unwrap();
+    }
+
+    let (lista, huellas) = store.listar_con_huellas().unwrap();
+    assert_eq!(store.listar().unwrap(), lista);
+    assert_eq!(lista.iter().filter_map(|c| c.duplicada_de.as_deref()).collect::<Vec<_>>(), [PREDETERMINADA]);
+    assert_eq!(lista[0].id, "cuenta-2");
+    assert_eq!(lista[0].duplicada_de.as_deref(), Some(PREDETERMINADA));
+    assert_eq!(huellas[PREDETERMINADA], huellas["cuenta-2"]);
+    assert_ne!(huellas[PREDETERMINADA], huellas["otra"]);
+    assert_eq!(huellas.len(), 3);
+    assert!(huellas.values().all(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())));
+    let salida = serde_json::to_string(&lista).unwrap();
+    assert!(!salida.contains("id-falso"));
+    assert!(!salida.contains("secreto-falso"));
+    store.crear("nueva").unwrap();
+    let disco = fs::read_to_string(tmp.0.join("data/cuentas_codex.json")).unwrap();
+    assert!(!disco.contains("duplicada_de"));
+}
+
+#[test]
+fn listar_compara_los_datos_del_id_token_entre_perfiles_aislados() {
+    let tmp = Temporal::nuevo();
+    let store = tmp.almacen();
+    store.crear("primera").unwrap();
+    store.crear("segunda").unwrap();
+    let escribir_token = |cuenta, datos, firma| {
+        let carga = URL_SAFE_NO_PAD.encode(datos);
+        let auth = serde_json::json!({"tokens": {"id_token": format!("e30.{carga}.{firma}")}});
+        fs::write(store.ruta(cuenta).unwrap().join("auth.json"), auth.to_string()).unwrap();
+    };
+    escribir_token("primera", r#"{"sub":"usuario-falso","email":"viejo@example.test"}"#, "firma-falsa-1");
+    escribir_token("segunda", r#"{"sub":"usuario-falso","email":"nuevo@example.test"}"#, "firma-falsa-2");
+    assert_eq!(store.listar().unwrap()[1].duplicada_de.as_deref(), Some("primera"));
+
+    escribir_token("primera", r#"{"email":"FALSO@example.test"}"#, "firma-falsa-3");
+    escribir_token("segunda", r#"{"email":"falso@example.test"}"#, "firma-falsa-4");
+    assert_eq!(store.listar().unwrap()[1].duplicada_de.as_deref(), Some("primera"));
+
+    escribir_token("segunda", r#"{"email":"distinto@example.test"}"#, "firma-falsa-5");
+    assert!(store.listar().unwrap().iter().all(|c| c.duplicada_de.is_none()));
+}
+
+#[test]
 fn crea_slug_y_metadatos_sin_tocar_la_predeterminada() {
     let tmp = Temporal::nuevo();
     let store = tmp.almacen();

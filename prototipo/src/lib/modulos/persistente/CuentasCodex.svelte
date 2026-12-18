@@ -1,18 +1,21 @@
 <script lang="ts">
   import { etiquetaSesion } from './cuentaEstado';
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import CuotaCuenta from '$lib/modulos/cuotas/CuotaCuenta.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
   import { nav, buscarProyecto, chats } from '$lib/estado';
-  import { crearServicioCuentasAgente, type CuentaCodex, type ServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
+  import { crearServicioCuentasAgente, type CuentaCodex, type EstadoCuentaCodex, type ServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import { nombres, type Proveedor } from '$lib/modulos/cuotas/modelo';
   import { servicioCuotas } from '$lib/modulos/cuotas/servicio';
 
   /** Al confirmar la sesión, la cuota de esa cuenta se vuelve a leer. */
   function refrescarCuota(id: string) { void servicioCuotas.consultar(proveedor, id).catch(() => {}); }
 
-  let { servicio = crearServicioCuentasAgente('codex'), proveedor = 'codex', titulo = 'Cuentas de Codex', limitacion = '' }: { servicio?: ServicioCuentasAgente; proveedor?: Proveedor; titulo?: string; limitacion?: string } = $props();
+  let { servicio = crearServicioCuentasAgente('codex'), proveedor = 'codex', titulo = 'Cuentas de Codex', limitacion = '', avisosCuentas }: {
+    servicio?: ServicioCuentasAgente; proveedor?: Proveedor; titulo?: string; limitacion?: string;
+    avisosCuentas?: Snippet<[CuentaCodex[]]>;
+  } = $props();
   const nombreProveedor = $derived(nombres[proveedor]);
   let cuentas = $state<CuentaCodex[]>([]);
   let nombre = $state('');
@@ -95,8 +98,16 @@
 
   function comprobar(cuenta: CuentaCodex) {
     return ejecutar(async () => {
-      const estado = await servicio.estado(cuenta.id);
-      cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
+      let estado: EstadoCuentaCodex;
+      if (avisosCuentas) {
+        await refrescar();
+        const actualizada = cuentas.find((c) => c.id === cuenta.id);
+        if (!actualizada) return;
+        estado = actualizada;
+      } else {
+        estado = await servicio.estado(cuenta.id);
+        cuentas = cuentas.map((c) => c.id === cuenta.id ? { ...c, ...estado } : c);
+      }
       if (estado.sesion_iniciada) { esperando = esperando.filter((id) => id !== cuenta.id); refrescarCuota(cuenta.id); }
       aviso = estado.sesion_iniciada ? `Sesión iniciada en «${cuenta.nombre}».` : estado.detalle || etiquetaSesion(estado);
     }, `No se pudo comprobar la sesión de ${nombreProveedor}. Comprueba que esté instalado y vuelve a pulsar «Comprobar».`);
@@ -137,6 +148,7 @@
   </form>
   {#if error}<p class="error" role="alert"><Icono nombre="alerta" />{error}</p>{/if}
   <p class="aviso" role="status">{ocupado ? 'Trabajando…' : aviso}</p>
+  {@render avisosCuentas?.(cuentas)}
   {#if cargado && cuentas.length === 0}
     <p class="vacio">No hay cuentas disponibles. Pulsa «Actualizar» para buscar la predeterminada o crea una cuenta para iniciar sesión.</p>
   {:else if cargado}

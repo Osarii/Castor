@@ -59,8 +59,26 @@ fn rotar_en(o: &mut Objetivo, i: usize, data: &Path, home: &Path, ahora: u64) {
     let mut agotadas: BTreeMap<String, u64> = std::fs::read(&ruta).ok()
         .and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     agotadas.retain(|_, hasta| *hasta > ahora);
-    let clave = |id: &str| format!("{}/{id}", espera.agente);
-    agotadas.insert(clave(&usada), espera.hasta_unix);
+    let (lista, huellas) = match almacen.listar_con_huellas() {
+        Ok((lista, huellas)) => (Some(lista), huellas),
+        Err(_) => (None, Default::default()),
+    };
+    let clave_perfil = |id: &str| format!("{}/{id}", espera.agente);
+    let clave_huella = |huella: &str| format!("{}/sha256:{huella}", espera.agente);
+    let clave = |id: &str| huellas.get(id).map_or_else(|| clave_perfil(id), |huella| clave_huella(huella));
+    // Los registros previos a las huellas se compartían solo por perfil.
+    for (id, huella) in &huellas {
+        if let Some(hasta) = agotadas.remove(&clave_perfil(id)) {
+            let registrada = agotadas.entry(clave_huella(huella)).or_default();
+            *registrada = (*registrada).max(hasta);
+        }
+    }
+    if huellas.contains_key(&usada) {
+        let registrada = agotadas.entry(clave(&usada)).or_default();
+        *registrada = (*registrada).max(espera.hasta_unix);
+    } else {
+        agotadas.insert(clave(&usada), espera.hasta_unix);
+    }
     // Si no se puede guardar, no se rota: sin ese registro las cuentas se alternarían sin fin.
     let Ok(bytes) = serde_json::to_vec(&agotadas) else { return };
     if crate::objetivos_store::JsonObjetivosStore::escribir_atomico(&ruta, &bytes).is_err() { return }
@@ -68,7 +86,7 @@ fn rotar_en(o: &mut Objetivo, i: usize, data: &Path, home: &Path, ahora: u64) {
 
     let actual = match indice { 0 => &o.cuenta_codex, 1 => &o.cuenta_claude, _ => &o.cuenta_agy }
         .clone().unwrap_or_else(|| PREDETERMINADA.into());
-    let Ok(lista) = almacen.listar() else { return };
+    let Some(lista) = lista else { return };
     let libre = [actual, PREDETERMINADA.into()].into_iter()
         .chain(lista.into_iter().map(|c| c.id))
         .find(|id| !agotadas.contains_key(&clave(id))
