@@ -314,29 +314,29 @@ fn lanzar<'scope, 'env, 'a>(
             return Ok(Lanzamiento::Saltada);
         }
     }
+    let mut prompt_relevo = None;
+    if let Some(relevo) = crate::relevo_fase::Relevo::entre_intentos(data_dir, tarea, checkpoint) {
+        prompt_relevo = relevo.para_prompt();
+        if prompt_relevo.is_some() {
+            if let Err(e) = relevo.guardar(data_dir, &run_id) {
+                crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
+                bloquear(store, &o.id, &tarea.entrada.id, "relevo_no_disponible",
+                    format!("BLOQUEO: no se pudo guardar el relevo antes de iniciar: {e}"))?;
+                return Ok(Lanzamiento::Saltada);
+            }
+        }
+    }
     let mut turno = match registrar_intento(store, &o.id, i, &run_id, &variante.agente, ahora(), &manifiesto_ajustado, Some(&fase)) {
         Ok(turno) => turno,
         Err(e) => {
+            let _ = crate::relevo_fase::borrar(data_dir, &run_id);
             crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
             return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
         }
     };
     turno.fallo_pruebas_anterior = super::intento::contexto_pruebas(data_dir, tarea, &manifiesto);
     turno.notas.extend(super::intento::pista_comando_negado(data_dir, tarea, &manifiesto));
-    if let Some(anterior) = tarea.historial_misiones.last().or(tarea.mision.as_ref())
-        .filter(|run| Some(*run) != tarea.relevo_descartado.as_ref())
-    {
-        let relevo = crate::relevo_fase::Relevo::leer(data_dir, anterior).or_else(|| {
-            // Los checkpoints de versiones anteriores no tienen copia del relevo.
-            let checkpoint = checkpoint?;
-            let evidencia = crate::objetivo_resultado::leer_evidencia(data_dir, anterior).ok().flatten();
-            let mut relevo = crate::relevo_fase::Relevo::default();
-            relevo.observar(&checkpoint.archivos_tocados,
-                evidencia.as_ref().and_then(|ev| ev.reason.as_deref()).or(Some("Intento anterior sin verificar")));
-            Some(relevo)
-        });
-        turno.relevo_anterior = relevo.and_then(|r| r.para_prompt());
-    }
+    turno.relevo_anterior = prompt_relevo;
     turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &run_id);
     let prestamo = crate::secretos::Prestamo::de(&run_id);
 
@@ -356,6 +356,7 @@ fn lanzar<'scope, 'env, 'a>(
     let ruta = fase.ruta.clone();
 
     let lanzado = std::thread::Builder::new().name("quimera-fase".into()).spawn_scoped(s, move || {
+        crate::relevo_fase::preparar_sesion(Path::new(&ruta));
         let cuentas_ref = [cuentas[0].as_deref(), cuentas[1].as_deref(), cuentas[2].as_deref()];
         let ejecucion = catch_unwind(AssertUnwindSafe(|| {
             ejecutor.ejecutar_manifiesto_con_cuenta(&manifiesto_fase, &hilo_run, &cancelar, cuentas_ref, data_dir)
@@ -383,6 +384,7 @@ fn lanzar<'scope, 'env, 'a>(
         let _ = tx.send(Terminado { run_id: hilo_run, evidencia });
     });
     if let Err(e) = lanzado {
+        let _ = crate::relevo_fase::borrar(data_dir, &run_id);
         crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
         store.cambiar(&o.id, "fase_sin_hilo", &mut |obj| {
             super::intento::revertir_sin_hilo(obj, o, i, &run_id);

@@ -166,7 +166,7 @@ mod tests {
 
         let mut copia = Relevo::default();
         copia.capturar(&repo, Some("claude"));
-        copia.guardar(&data, &run);
+        copia.guardar(&data, &run).unwrap();
         fs::remove_file(repo.join(ARCHIVO)).unwrap();
         store
             .cambiar(&objetivo.id, "verificar", &mut |o| {

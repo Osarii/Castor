@@ -35,8 +35,12 @@ impl ProveedorMision for Proveedor<'_> {
             instrucciones_por_agente: [("a".into(), "Escribir la entrega de la fase".into())].into(),
         })
     }
-    fn implementar(&self, _: &AsignacionMision, objetivo: &str, _: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+    fn implementar(&self, _: &AsignacionMision, objetivo: &str, prompt: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
         assert_eq!(ciclo, 0);
+        if objetivo == "relevo" {
+            assert!(prompt.contains("Hallazgo de la sesión A"));
+            abortar_en("implementador_sin_notas");
+        }
         let archivo = &self.m.authorized_files[0];
         std::fs::write(Path::new(&self.m.project.repo).join(archivo), format!("{objetivo}\n")).unwrap();
         Ok(SalidaImplementador { archivos_modificados: vec![archivo.clone()], exit_code: 0 })
@@ -80,6 +84,53 @@ fn hijo() {
     unsafe { libc::setrlimit(libc::RLIMIT_CORE, &libc::rlimit { rlim_cur: 0, rlim_max: 0 }); }
     paso(&e, &id);
     panic!("No se alcanzó el punto de caída");
+}
+
+#[test]
+fn recupera_relevo_despues_de_cerrar_durante_el_implementador() {
+    use crate::relevo_fase::{guardar_cierre, Relevo, ARCHIVO};
+
+    let e = Entorno::nuevo();
+    let mut tarea = e.tarea("relevo", "relevo.txt", &[]);
+    tarea.variantes[0].manifiesto["datos_proyecto"] = json!({
+        "plan_fase": crate::planificacion_fases::FasePrevista {
+            id: "relevo".into(), titulo: "Relevo".into(), area: "otro".into(),
+            archivos: vec!["relevo.txt".into()], ..Default::default()
+        }
+    });
+    let id = e.objetivo(1, vec![tarea]);
+    let a = uuid::Uuid::new_v4().to_string();
+    let repo_a = e.repo.parent().unwrap().join("sesion-a");
+    std::fs::create_dir_all(repo_a.join(".quimera")).unwrap();
+    std::fs::write(repo_a.join(ARCHIVO), "Hallazgo de la sesión A").unwrap();
+    guardar_cierre(&e.data, &a, &repo_a, &[], Some("CUOTA_AGOTADA"));
+    let mut store = e.store();
+    store.cambiar(&id, "registrar_intento_anterior", &mut |obj| {
+        obj.tareas[0].historial_misiones.push(a.clone());
+        Ok(())
+    }).unwrap();
+
+    let salida = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["banco_caidas::hijo", "--ignored", "--exact", "--nocapture"])
+        .env("BANCO_CAIDAS_HIJO", &e.data).env("BANCO_CAIDAS_OBJETIVO", &id)
+        .env("FIBER_FALLA_EN", "implementador_sin_notas").output().unwrap();
+    assert!(!salida.status.success());
+    let stderr = String::from_utf8_lossy(&salida.stderr);
+    assert!(stderr.contains("BANCO_ABORT implementador_sin_notas"), "{stderr}");
+    let b = e.tarea_de(&id, "relevo").mision.unwrap();
+    let copia = Relevo::leer(&e.data, &b).unwrap().para_prompt().unwrap();
+    assert!(copia.contains("Hallazgo de la sesión A") && copia.contains("\"notas_heredadas\": true"));
+
+    crate::objetivo_reinicio::recuperar(&mut store, &e.data).unwrap();
+    let copia = Relevo::leer(&e.data, &b).unwrap().para_prompt().unwrap();
+    assert!(copia.contains("Hallazgo de la sesión A") && copia.contains("INTENTO_INTERRUMPIDO"));
+    comando(&e.data, Arc::new(Ejecutor), "aprobar_tarea",
+        json!({"id": id, "tarea": "relevo", "confirmado": true})).unwrap();
+    assert!(paso(&e, &id));
+    let c = e.tarea_de(&id, "relevo");
+    assert_eq!(c.estado, EstadoTarea::Verificada);
+    assert_eq!(c.historial_misiones.len(), 3);
+    std::fs::remove_dir_all(e.repo.parent().unwrap()).unwrap();
 }
 
 #[test]

@@ -190,22 +190,33 @@ fn reintentar_con_candidato_conserva_checkpoint_y_base_original() {
 #[test]
 fn empezar_de_cero_descarta_solo_despues_de_confirmar() {
     let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
+    let anterior = Uuid::new_v4().to_string();
     fs::create_dir(caso.fase.ruta().join(".quimera")).unwrap();
     fs::write(caso.fase.ruta().join(crate::relevo_fase::ARCHIVO), "Notas del intento descartado").unwrap();
-    crate::relevo_fase::guardar_cierre(&caso.data, &caso.fase.run_id, caso.fase.ruta(), &[], Some("FALLO"));
+    crate::relevo_fase::guardar_cierre(&caso.data, &anterior, caso.fase.ruta(), &[], Some("FALLO"));
+    crate::relevo_fase::preparar_sesion(caso.fase.ruta());
+    let mut heredado = crate::relevo_fase::Relevo::leer(&caso.data, &anterior).unwrap();
+    heredado.marcar_notas_heredadas();
+    heredado.guardar(&caso.data, &caso.fase.run_id).unwrap();
+    let copia_anterior = crate::relevo_fase::ruta_copia(&caso.data, &anterior).unwrap();
     let relevo = crate::relevo_fase::ruta_copia(&caso.data, &caso.fase.run_id).unwrap();
+    let mut store = crate::objetivos_store::StorePorOperacion::nuevo(caso.data.clone());
+    store.cambiar(&caso.id, "registrar_intento_anterior", &mut |obj| {
+        obj.tareas[0].historial_misiones.insert(0, anterior.clone());
+        Ok(())
+    }).unwrap();
     let antes = JsonObjetivosStore::abrir(&caso.data).unwrap().obtener(&caso.id).unwrap();
     let mut pedido = json!({"id":caso.id,"tarea":"fase","empezar_de_cero":true});
     assert!(crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().is_err());
     assert_eq!(JsonObjetivosStore::abrir(&caso.data).unwrap().obtener(&caso.id).unwrap(), antes);
     assert_eq!(fs::read_to_string(caso.fase.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
-    assert!(relevo.is_file());
+    assert!(relevo.is_file() && copia_anterior.is_file());
     pedido["confirmado"] = json!(true);
     let despues = crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().unwrap();
     assert!(despues["tareas"][0].get("checkpoint").is_none());
     assert!(!caso.fase.ruta().exists() && !caso.meta().exists());
     assert!(caso.evidencia().exists());
-    assert!(!relevo.exists());
+    assert!(!relevo.exists() && !copia_anterior.exists());
 }
 
 #[test]
