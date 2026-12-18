@@ -500,14 +500,12 @@ fn ejecutar_ciclos(
     let hay_trabajo_previo = !archivos_acumulados.is_empty();
     let mut hallazgos_reparacion = Vec::<HallazgoAuditor>::new();
     let mut reparar_pruebas = fallo_intento_anterior.is_some();
-    let mut relevo = crate::relevo_fase::Relevo::default();
-    let mut relevo_anterior = manifiesto.turno.relevo_anterior.clone();
+    let datos_relevo = fase.as_ref().and_then(|(ruta, fase)| {
+        ruta.parent().and_then(std::path::Path::parent).map(|data| (data, fase.run_id.as_str()))
+    });
+    let mut relevo = datos_relevo.and_then(|(data, run)| crate::relevo_fase::Relevo::leer(data, run)).unwrap_or_default();
     let guardar_relevo = |relevo: &crate::relevo_fase::Relevo| {
-        if let Some((ruta, fase)) = &fase {
-            if let Some(data) = ruta.parent().and_then(std::path::Path::parent) {
-                relevo.guardar(data, &fase.run_id);
-            }
-        }
+        datos_relevo.map_or(Ok(()), |(data, run)| relevo.guardar(data, run))
     };
 
     // 2. Ciclos de implementación + auditoría + reparaciones
@@ -558,7 +556,14 @@ fn ejecutar_ciclos(
 
             let instrucciones_sesion;
             let instr = if let Some((_, fase)) = &fase {
+                relevo.marcar_notas_heredadas();
+                if relevo.tiene_notas() {
+                    if let Err(e) = guardar_relevo(&relevo) {
+                        return fallo_checkpoint(format!("No se pudo guardar el relevo antes de iniciar: {e}"), invocaciones - 1);
+                    }
+                }
                 crate::relevo_fase::preparar_sesion(fase.ruta());
+                let relevo_anterior = relevo.para_prompt();
                 instrucciones_sesion = format!("{instr}{}{}", crate::relevo_fase::CONSIGNA,
                     relevo_anterior.as_deref().unwrap_or_default());
                 &instrucciones_sesion
@@ -578,7 +583,7 @@ fn ejecutar_ciclos(
                     Ok(_) => None,
                 };
                 relevo.observar(&archivos, fallo);
-                guardar_relevo(&relevo);
+                let _ = guardar_relevo(&relevo);
             }
             let salida = match salida {
                 Ok(s) => s,
@@ -768,8 +773,7 @@ fn ejecutar_ciclos(
         if !pruebas.ok && !no_ejecutables {
             if fase.is_some() {
                 relevo.observar(&lista_archivos, Some(FALLO_PRUEBAS));
-                guardar_relevo(&relevo);
-                relevo_anterior = relevo.para_prompt();
+                let _ = guardar_relevo(&relevo);
             }
             let salida = salida_fallida(&pruebas.output);
             if reparar_pruebas && (!cambios_ciclo || ultima_salida_fallida.as_deref().is_some_and(|antes| reparacion::normalizar(antes) == reparacion::normalizar(&salida))) {
@@ -838,8 +842,7 @@ fn ejecutar_ciclos(
             };
             relevo.hallazgos(hallazgos.as_deref());
             relevo.observar(&lista_archivos, fallo);
-            guardar_relevo(&relevo);
-            relevo_anterior = relevo.para_prompt();
+            let _ = guardar_relevo(&relevo);
         }
         if no_ejecutables {
             let (dictamen, detalle) = match aud {

@@ -209,9 +209,11 @@ fn fase_con_limite_uno_conserva_el_candidato_y_continua_desde_pruebas() {
 
 #[test]
 fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
+    const HALLAZGOS: [&str; 2] = ["corregir el candidato", "completar la entrega"];
     struct Ejecutor;
     struct Sesion<'a> {
         repo: &'a Path,
+        run: &'a str,
     }
 
     impl EjecutorMision for Ejecutor {
@@ -220,7 +222,7 @@ fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
         }
 
         fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
-            let resultado = ejecutar_mision_s0(m, &Sesion { repo: Path::new(&m.project.repo) });
+            let resultado = ejecutar_mision_s0(m, &Sesion { repo: Path::new(&m.project.repo), run });
             let mut evidencia = evidencia_fallida(run, m, resultado.error.unwrap_or_default());
             evidencia.status = resultado.status;
             evidencia.reason = Some(resultado.reason);
@@ -247,6 +249,18 @@ fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
                 fs::write(&notas, "Hecho: descubrimiento del primer agente").unwrap();
                 return Err("CUOTA_AGOTADA: codex; cuota de prueba".into());
             }
+            assert!(prompt.contains("Continúa desde ahí sin reescribir lo que ya sirve"));
+            assert!(prompt.contains("los archivos pueden haber cambiado"));
+            assert!(!notas.exists());
+            let data = self.repo.parent().unwrap().parent().unwrap();
+            let copia = crate::relevo_fase::Relevo::leer(data, self.run)
+                .unwrap().para_prompt().unwrap();
+            assert!(copia.contains("\"notas_heredadas\": true"));
+            if a.agent == "claude" {
+                assert!(prompt.contains("descubrimiento del primer agente"));
+                assert!(copia.contains("descubrimiento del primer agente"));
+                return Err("CUOTA_AGOTADA: claude; cuota de prueba".into());
+            }
             assert_eq!(a.agent, "antigravity");
             if ciclo == 0 {
                 assert_eq!(fs::read_to_string(&candidato).unwrap(), "trabajo parcial");
@@ -257,7 +271,12 @@ fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
                 fs::write(&notas, "Hallazgos: descubrimiento del sustituto").unwrap();
             } else {
                 assert!(prompt.contains("descubrimiento del sustituto"));
-                assert!(prompt.contains("corregir el candidato"));
+                assert!(!prompt.contains("descubrimiento del primer agente"));
+                assert!(prompt.contains(HALLAZGOS[(ciclo - 1) as usize]));
+                assert!(copia.contains("descubrimiento del sustituto"));
+                if ciclo == 1 {
+                    fs::write(&notas, [0xff]).unwrap();
+                }
             }
             fs::write(&candidato, format!("versión {ciclo}")).unwrap();
             Ok(SalidaImplementador { archivos_modificados: vec!["candidato.txt".into()], exit_code: 0 })
@@ -269,10 +288,10 @@ fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
 
         fn auditar(&self, archivos: &[String], _: &ResultadoPruebasAisladas, ciclo: u32) -> Result<RespuestaAuditor, String> {
             assert_eq!(archivos, ["candidato.txt"]);
-            if ciclo == 0 {
+            if ciclo < 2 {
                 return Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![
                     crate::mission_orchestration::HallazgoAuditor {
-                        file: "candidato.txt".into(), message: "corregir el candidato".into(), severity: Some("high".into()),
+                        file: "candidato.txt".into(), message: HALLAZGOS[ciclo as usize].into(), severity: Some("high".into()),
                     }
                 ] });
             }
@@ -283,7 +302,7 @@ fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
     let raiz = std::env::temp_dir().join(format!("relevo-cuota-{}", Uuid::new_v4()));
     let (data, repo) = (raiz.join("datos"), raiz.join("repo"));
     let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
-    let variantes: Vec<_> = ["codex", "antigravity"].into_iter().map(|agente| json!({"agente":agente, "manifiesto":{
+    let variantes: Vec<_> = ["codex", "claude", "antigravity"].into_iter().map(|agente| json!({"agente":agente, "manifiesto":{
         "schema":"orchestor.mission/v1", "objective":"Crear candidato",
         "project":{"id":"p", "repo":repo, "base_commit":base},
         "datos_proyecto":{"plan_fase": crate::planificacion_fases::FasePrevista {
@@ -292,11 +311,11 @@ fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
         }},
         "authorized_files":["candidato.txt"],
         "assignments":[{"id":"a","agent":agente,"write_scope":["candidato.txt"]}],
-        "budget":{"max_provider_invocations":5,"max_repairs":1}
+        "budget":{"max_provider_invocations":7,"max_repairs":2}
     }})).collect();
     let entrada: NuevoObjetivo = serde_json::from_value(json!({
         "solicitud_id":Uuid::new_v4().to_string(), "titulo":"Relevo por cuota",
-        "politica":Politica { modo: Modo::AutonomoControlado, ..Politica::default() },
+        "politica":Politica { modo: Modo::AutonomoControlado, sustituciones: 2, ..Politica::default() },
         "tareas":[{"id":"candidato","criterio":"Crear candidato","variantes":variantes}]
     })).unwrap();
     let mut obj = entrada.construir();
@@ -307,13 +326,14 @@ fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
     store.crear(&obj).unwrap();
     let misiones = MisionesActivas::nueva(1);
     assert!(super::super::paso_objetivo(&mut store, &Ejecutor, &data, &misiones, &obj.id).unwrap());
-    if store.obtener(&obj.id).unwrap().tareas[0].estado == EstadoTarea::Pendiente {
+    for _ in 0..2 {
+        if store.obtener(&obj.id).unwrap().tareas[0].estado != EstadoTarea::Pendiente { break; }
         assert!(super::super::paso_objetivo(&mut store, &Ejecutor, &data, &misiones, &obj.id).unwrap());
     }
     let tarea = store.obtener(&obj.id).unwrap().tareas.remove(0);
     assert_eq!(tarea.estado, EstadoTarea::Verificada, "{}", tarea.motivo);
-    assert_eq!(tarea.historial_misiones.len(), 2);
-    assert_eq!(tarea.variante, 1);
+    assert_eq!(tarea.historial_misiones.len(), 3);
+    assert_eq!(tarea.variante, 2);
     assert!(crate::relevo_fase::Relevo::leer(&data, &tarea.historial_misiones[0]).is_some());
     for fase in crate::fases_git::listar_fases(&data) { fase.eliminar_todo(&data); }
     fs::remove_dir_all(raiz).unwrap();
