@@ -812,6 +812,9 @@ impl ProveedorMision for ProveedorMisionReal {
             let mut sol = construir_solicitud_rol(&config_auditor, &agente, RolAgente::Revision, &prompt)?;
             if let Some(visual) = &visual { visual.acceso(&mut sol, &agente); }
             sol.denegadas.push(self.config.worktree.join(".quimera"));
+            if let Some((data, _)) = &self.registro_actividad {
+                sol.denegadas.push(data.join(crate::relevo_fase::CARPETA_COPIAS));
+            }
             if agente == "claude" {
                 let herramientas = if lectura { "Read,Glob,Grep" } else if visual.is_some() { "Read" } else { "" };
                 sol.args.splice(0..0, ["--tools".into(), herramientas.into()]);

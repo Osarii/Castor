@@ -13,7 +13,12 @@ impl EjecutorMision for MotorContinuidad {
             StorePorOperacion::nuevo(self.data.clone()).cambiar(&self.id, "pausar", &mut |o| { o.pausado = true; Ok(()) }).unwrap();
         } else {
             assert_eq!(fs::read_to_string(&ruta).unwrap(), "trabajo que debe sobrevivir\n");
-            assert!(m.turno.notas.iter().any(|n| n.contains("candidato.txt") && n.contains("sin reescribir")));
+            let relevo = m.turno.relevo_anterior.as_deref().expect("Al retomar se recibe el relevo");
+            let (_, datos) = relevo.split_once("<relevo_anterior>\n").expect("Inicio del relevo");
+            let (datos, _) = datos.split_once("\n</relevo_anterior>").expect("Fin del relevo");
+            let datos: serde_json::Value = serde_json::from_str(datos).unwrap();
+            assert_eq!(datos["archivos"], json!(["candidato.txt"]));
+            assert!(datos["fallo"].as_str().is_some_and(|fallo| !fallo.is_empty()));
         }
         serde_json::from_value(json!({
             "run_id":run,"project_id":m.project.id,"objective":m.objective,"mode":"mission",

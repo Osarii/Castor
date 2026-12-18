@@ -602,8 +602,11 @@ pub(crate) fn limpiar_fase_descartada(data: &Path, tarea: &Tarea) -> Vec<String>
         let referencia = format!("refs/heads/{rama_fase}");
         let fase_conocida = rama == Some(run)
             || checkpoint.is_some_and(|c| c.run_id == run && c.base_rama.as_deref() == Some(referencia.as_str()));
-        limpiar_intento_descartado(data, repo, run, &rama_fase, &referencia, fase_conocida)
-            .err().map(|e| format!("Limpieza incompleta del intento {run}. {e}"))
+        [
+            crate::relevo_fase::borrar(data, run).err(),
+            limpiar_intento_descartado(data, repo, run, &rama_fase, &referencia, fase_conocida).err(),
+        ].into_iter().flatten().reduce(|a, b| format!("{a} {b}"))
+            .map(|e| format!("Limpieza incompleta del intento {run}. {e}"))
     }).collect()
 }
 

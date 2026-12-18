@@ -129,6 +129,9 @@ pub(crate) fn checkpoint(data: &Path, fase: &FaseWorktree) -> Result<Option<Chec
 
 pub(crate) fn conservar(data: &Path, fase: &FaseWorktree, desde_pruebas: bool) -> Result<Option<CheckpointTarea>, String> {
     let archivos = crate::safe_git::archivos_modificados(fase.ruta())?;
+    if !crate::objetivo_resultado::ruta_resultado(data, &fase.run_id).is_ok_and(|ruta| ruta.is_file()) {
+        crate::relevo_fase::guardar_cierre(data, &fase.run_id, fase.ruta(), &archivos, Some("INTENTO_INTERRUMPIDO"));
+    }
     crate::secretos::revisar_archivos(fase.ruta(), &archivos)?;
     let diffs = crate::evidence::diff_checkpoint(fase.ruta(), &fase.base_commit, &archivos)?;
     if diffs.is_empty() { return Ok(None); }

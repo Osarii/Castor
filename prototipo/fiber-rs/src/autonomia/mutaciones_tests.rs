@@ -129,7 +129,11 @@ fn descartar_fase_con_worktree_bloqueado_guarda_un_aviso() {
     assert!(resultado["avisos"][0].as_str().unwrap().contains("No se pudo borrar el worktree"));
 }
 
-struct EjecutorReintento { base: String, sin_cuota: bool }
+struct EjecutorReintento {
+    base: String,
+    sin_cuota: bool,
+    retoma_parcial: bool,
+}
 
 impl EjecutorMision for EjecutorReintento {
     fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
@@ -144,10 +148,12 @@ impl EjecutorMision for EjecutorReintento {
         let archivo = &m.authorized_files[0];
         if archivo == "candidato.txt" {
             assert_eq!(m.project.base_commit, self.base);
-            if let Some(nota) = m.turno.notas.iter().find(|n| n.contains("Archivos ya guardados")) {
-                assert!(nota.contains("candidato.txt"));
+            if self.retoma_parcial {
+                let relevo = m.turno.relevo_anterior.as_deref().expect("Al retomar se recibe el relevo");
+                assert!(relevo.contains("candidato.txt"));
                 assert_eq!(fs::read_to_string(repo.join(archivo)).unwrap(), "cambio parcial");
             } else {
+                assert!(m.turno.relevo_anterior.is_none(), "Empezar de cero descarta el relevo");
                 assert!(!repo.join(archivo).exists(), "Empezar de cero descarta el parcial");
             }
         } else {
@@ -184,16 +190,22 @@ fn reintentar_con_candidato_conserva_checkpoint_y_base_original() {
 #[test]
 fn empezar_de_cero_descarta_solo_despues_de_confirmar() {
     let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
+    fs::create_dir(caso.fase.ruta().join(".quimera")).unwrap();
+    fs::write(caso.fase.ruta().join(crate::relevo_fase::ARCHIVO), "Notas del intento descartado").unwrap();
+    crate::relevo_fase::guardar_cierre(&caso.data, &caso.fase.run_id, caso.fase.ruta(), &[], Some("FALLO"));
+    let relevo = crate::relevo_fase::ruta_copia(&caso.data, &caso.fase.run_id).unwrap();
     let antes = JsonObjetivosStore::abrir(&caso.data).unwrap().obtener(&caso.id).unwrap();
     let mut pedido = json!({"id":caso.id,"tarea":"fase","empezar_de_cero":true});
     assert!(crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().is_err());
     assert_eq!(JsonObjetivosStore::abrir(&caso.data).unwrap().obtener(&caso.id).unwrap(), antes);
     assert_eq!(fs::read_to_string(caso.fase.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
+    assert!(relevo.is_file());
     pedido["confirmado"] = json!(true);
     let despues = crate::fases_integracion::comando_de_fase(&caso.data, "reintentar_fase", &pedido).unwrap().unwrap();
     assert!(despues["tareas"][0].get("checkpoint").is_none());
     assert!(!caso.fase.ruta().exists() && !caso.meta().exists());
     assert!(caso.evidencia().exists());
+    assert!(!relevo.exists());
 }
 
 #[test]
@@ -219,7 +231,7 @@ fn reintentar_fallida_sin_checkpoint_limpia_y_ejecuta_desde_head_con_su_dependie
     git_seguro(&caso.repo, &["commit", "--allow-empty", "-m", "Actualiza la base"]).unwrap();
     let base = crate::safe_git::head_sha(&caso.repo).unwrap();
     assert_ne!(base, caso.fase.base_commit);
-    let ejecutor = Arc::new(EjecutorReintento { base, sin_cuota: false });
+    let ejecutor = Arc::new(EjecutorReintento { base, sin_cuota: false, retoma_parcial: false });
     let pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true, "empezar_de_cero": true});
     comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido).unwrap();
     assert!(!caso.fase.ruta().exists() && !caso.meta().exists());
@@ -245,7 +257,7 @@ fn reintentar_agotada_registra_una_concesion_y_la_conserva_si_no_hay_cuota() {
         o.tareas[0].intentos_agente = o.politica.intentos_por_agente;
         Ok(())
     }).unwrap();
-    let ejecutor = Arc::new(EjecutorReintento { base: caso.fase.base_commit.clone(), sin_cuota: true });
+    let ejecutor = Arc::new(EjecutorReintento { base: caso.fase.base_commit.clone(), sin_cuota: true, retoma_parcial: true });
     let pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true});
     let programado = comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido.clone()).unwrap();
     assert_eq!(programado["tareas"][0]["intento_concedido"], 7);
@@ -259,7 +271,7 @@ fn reintentar_agotada_registra_una_concesion_y_la_conserva_si_no_hay_cuota() {
     assert!(espera.tareas[0].motivo.contains("reinicio en Unix 1893456000"));
     assert_eq!(espera.tareas[0].intentos, 6);
     assert_eq!(espera.tareas[0].intento_concedido, Some(7));
-    let ejecutor = Arc::new(EjecutorReintento { base: caso.fase.base_commit.clone(), sin_cuota: false });
+    let ejecutor = Arc::new(EjecutorReintento { base: caso.fase.base_commit.clone(), sin_cuota: false, retoma_parcial: true });
     comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido).unwrap();
     assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &caso.data, &MisionesActivas::nueva(1), &caso.id).unwrap());
     let finalizado = store.obtener(&caso.id).unwrap();
