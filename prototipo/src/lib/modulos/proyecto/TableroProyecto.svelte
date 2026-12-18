@@ -26,6 +26,8 @@
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import FasesPortada from './FasesPortada.svelte';
+  import VistaTableroIAs from './VistaTableroIAs.svelte';
+  import { claveTableroProyecto, leerPreferenciasTablero, resolverPropuesta, type PropuestaTablero, type TarjetaManual, type VistaTareas } from './tarjetasManualesModelo';
   import { abrirEvidenciaPortada } from './navegacionPortada';
   import { contarTareas, faseViva, filtrarTareas, filtrosTablero, paginaTablero, type FiltroTablero } from './tableroModelo';
   import { causaNoCompletada } from '../persistente/clasificadorFalloModelo';
@@ -36,9 +38,10 @@
   } = $props();
   type Nota = { id: string; texto: string };
   type Paso = { id: string; texto: string; hecho: boolean };
-  // Se conservan las tarjetas de kanban guardadas antes para no perder datos, aunque ya no se muestran.
   let notas = $state<Nota[]>([]), pasos = $state<Paso[]>([]);
-  let kanban: unknown[] = [];
+  let kanban: unknown = [];
+  let preferencias = $state(leerPreferenciasTablero({}));
+  let errorTablero = $state('');
   let nuevoPaso = $state(''), error = $state(''), continuando = $state('');
   let confirmada = $state.raw<{ id: string; marca: MarcaConfirmacion }>();
   let recuperando = $state('');
@@ -73,13 +76,19 @@
   const estados: Record<EstadoTarjeta, string> = {
     necesita: 'Te necesita', trabajando: 'Trabajando', hecha: 'Terminada', error: 'Con problemas', dormida: 'En pausa',
   };
-  const clave = $derived(`castor:tablero:${proyecto.id}`);
+  const clave = $derived(claveTableroProyecto(proyecto.id));
   const nota = $derived(notas[0]?.texto ?? '');
 
   let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
   let guardadoPendiente = false;
   onMount(() => {
-    try { const datos = JSON.parse(localStorage.getItem(clave) ?? '{}'); notas = datos.notas ?? []; pasos = datos.pasos ?? []; kanban = datos.kanban ?? []; }
+    try {
+      const datos = JSON.parse(localStorage.getItem(clave) ?? '{}');
+      notas = datos.notas ?? [];
+      pasos = datos.pasos ?? [];
+      kanban = datos.kanban ?? [];
+      preferencias = leerPreferenciasTablero(datos);
+    }
     catch { /* Sin datos guardados: notas vacías. */ }
     return () => guardarSiPendiente();
   });
@@ -92,8 +101,28 @@
   }
   function guardar() {
     cancelarGuardadoPendiente();
-    try { localStorage.setItem(clave, JSON.stringify({ notas: $state.snapshot(notas), pasos: $state.snapshot(pasos), kanban })); }
-    catch { error = 'No se pudieron guardar las notas en este equipo.'; }
+    try {
+      localStorage.setItem(clave, JSON.stringify({
+        notas: $state.snapshot(notas), pasos: $state.snapshot(pasos), kanban, ...$state.snapshot(preferencias),
+      }));
+      errorTablero = '';
+    } catch {
+      if (preferencias.vistaTablero === 'lista') error = 'No se pudieron guardar las notas en este equipo.';
+      errorTablero = 'No se pudieron guardar los cambios en este equipo.';
+    }
+  }
+  function seleccionarVista(vista: VistaTareas) {
+    if (preferencias.vistaTablero === vista) return;
+    preferencias.vistaTablero = vista;
+    guardar();
+  }
+  function guardarManuales(tarjetas: TarjetaManual[]) {
+    preferencias.manuales = tarjetas;
+    guardar();
+  }
+  function resolver(propuesta: PropuestaTablero, aceptar: boolean) {
+    preferencias = resolverPropuesta(preferencias, propuesta, aceptar ? crypto.randomUUID() : undefined);
+    guardar();
   }
   function guardarSiPendiente() {
     if (guardadoPendiente) guardar();
@@ -169,8 +198,16 @@
   }
 </script>
 
-<section class="tablero" class:sin-tareas={!tareas.length} aria-label={`Proyecto ${proyecto.nombre}`}>
+<section class="tablero" class:sin-tareas={preferencias.vistaTablero === 'lista' && !tareas.length} aria-label={`Proyecto ${proyecto.nombre}`}>
+  <div class="selector-vista" role="group" aria-label="Vista de tareas">
+    <button class="control-vista" aria-pressed={preferencias.vistaTablero === 'lista'} onclick={() => seleccionarVista('lista')}>Lista</button>
+    <button class="control-vista" aria-pressed={preferencias.vistaTablero === 'tablero'} onclick={() => seleccionarVista('tablero')}>Tablero</button>
+  </div>
 
+  {#if preferencias.vistaTablero === 'tablero'}
+    <VistaTableroIAs proyectoId={proyecto.id} {tareas} manuales={preferencias.manuales} decisiones={preferencias.propuestasResueltas}
+      error={errorTablero} {guardarManuales} {resolver} {nuevaTarea} abrir={(id, fase, e) => abrir(id, 'fases', e, fase)} />
+  {:else}
   {#if tareas.length}
     <PortadaApp
       aviso={atencion ? { titulo: atencion.titulo, detalle: causaAtencion, error: atencion.estado === 'error',
@@ -294,11 +331,14 @@
       </div>
     </aside>
   </div>
+  {/if}
 </section>
 
 <style>
   .tablero { font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif; display:grid; gap:16px; align-content:start; min-width:0; padding:var(--espacio-vista); }
-  .sin-tareas { min-height:100%; grid-template-rows:minmax(10rem,1fr) auto; }
+  .selector-vista { display:flex; gap:4px; justify-self:end; }
+  .selector-vista button[aria-pressed="true"] { color:var(--txt); background:var(--sel); border-color:var(--linea); }
+  .sin-tareas { min-height:100%; grid-template-rows:auto minmax(10rem,1fr) auto; }
   .sin-tareas .vacio { align-self:center; }
   .filtros { display:flex; flex-wrap:wrap; gap:6px; }
   .filtros button { min-height:28px; padding-inline:9px; border:1px solid var(--linea); }

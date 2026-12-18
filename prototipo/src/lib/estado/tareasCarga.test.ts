@@ -4,7 +4,7 @@ import { servicioObjetivos } from '$lib/servicios/objetivos';
 
 prepararRunasSvelteEnBun();
 
-const { cargarTareas, tareasUI } = await import('./tareas.svelte');
+const { cargarTareas, leerDatosTablero, observarTablero, sondearTareas, tareasUI } = await import('./tareas.svelte');
 
 test('cargarTareas comparte la petición activa y permite reintentar tras un fallo', async () => {
   const original = servicioObjetivos.listar;
@@ -76,5 +76,35 @@ test('cargarTareas evita reemplazar tareasUI.objetivos cuando la respuesta no ca
     (globalThis as any).window = ventana;
     tareasUI.objetivos = objetivosPrevios;
     tareasUI.cargado = cargadoPrevio;
+  }
+});
+
+test('el tablero usa la misma lectura versionada y deja de pedirse cuando se cierra', async () => {
+  const original = servicioObjetivos.listarSiCambio;
+  const ventana = globalThis.window;
+  const lectura = { objetivo_id: 'o', fase_id: 'f', mision: null, avance: null, revisando: false, notas: [] };
+  const solicitudes: (string[] | undefined)[] = [];
+  (globalThis as any).window = { __TAURI_INTERNALS__: {} };
+  servicioObjetivos.listarSiCambio = async (_version, tablero) => {
+    solicitudes.push(tablero);
+    return { version: 'igual', objetivos: null, tablero: tablero ? [structuredClone(lectura)] : undefined };
+  };
+  const cerrar = observarTablero('proyecto-de-prueba');
+  try {
+    await sondearTareas();
+    expect(solicitudes).toEqual([[]]);
+    expect(leerDatosTablero()).toEqual([lectura]);
+    lectura.revisando = true;
+    await sondearTareas();
+    expect(solicitudes).toEqual([[], []]);
+    expect(leerDatosTablero()[0].revisando).toBe(true);
+    cerrar();
+    await sondearTareas();
+    expect(solicitudes).toEqual([[], [], undefined]);
+    expect(leerDatosTablero()).toEqual([]);
+  } finally {
+    cerrar();
+    servicioObjetivos.listarSiCambio = original;
+    (globalThis as any).window = ventana;
   }
 });

@@ -73,6 +73,7 @@ export {
 
 import { invoke } from '@tauri-apps/api/core';
 import { prepararPermisos } from '$lib/modulos/permisos/servicio';
+import type { LecturaFaseTablero } from './planVivo';
 
 export async function leerFase(runId: string, projectId: string, incluirCapturas?: boolean): Promise<VistaEvidenciaFase> {
   return invoke('fase_evidencia', incluirCapturas === undefined ? { runId, projectId } : { runId, projectId, incluirCapturas });
@@ -110,8 +111,10 @@ export const servicioObjetivos = {
   async listar(): Promise<ObjetivoPersistente[]> {
     return await invocarComando<ObjetivoPersistente[]>('listar', {});
   },
-  listarSiCambio(version: string | null) {
-    return invocarComando<{ version: string; objetivos: ObjetivoPersistente[] | null }>('listar_si_cambio', { version });
+  listarSiCambio(version: string | null, tablero?: string[]) {
+    return invocarComando<{ version: string; objetivos: ObjetivoPersistente[] | null; tablero?: LecturaFaseTablero[] }>(
+      'listar_si_cambio', tablero ? { version, tablero } : { version },
+    );
   },
 
   async previsualizar(datos: NuevoObjetivoInput): Promise<VistaPreviaObjetivo> {

@@ -1,5 +1,6 @@
 import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
-import type { TareaObjetivo } from '$lib/modulos/persistente/contrato';
+import type { EstadoTarea, TareaObjetivo } from '$lib/modulos/persistente/contrato';
+import type { LecturaFaseTablero, NotaRelevoFase, PasoPlanAvance } from '$lib/servicios/planVivo';
 import { duracionLegible } from '../persistente/faseModelo';
 import { motivoLegible } from '../persistente/textoHumanoModelo';
 
@@ -90,3 +91,54 @@ export const estadosFase = {
   parcial: ['◐', 'Parcial'],
   descartada: ['–', 'Descartada'],
 } satisfies Record<TareaObjetivo['estado'], [string, string]>;
+
+export const columnasTablero = {
+  pendiente: { titulo: 'Por hacer', vacio: 'No hay fases ni tarjetas pendientes.' },
+  en_curso: { titulo: 'Haciendo', vacio: 'No hay fases en curso.' },
+  revisando: { titulo: 'En revisión', vacio: 'No hay fases en revisión.' },
+  fallida: { titulo: 'Falla', vacio: 'No hay fallos ni decisiones pendientes.' },
+  verificada: { titulo: 'Hecho', vacio: 'Todavía no hay fases verificadas.' },
+} as const;
+export type ColumnaTablero = keyof typeof columnasTablero;
+
+const columnasPorEstado = {
+  pendiente: 'pendiente',
+  esperando_aprobacion: 'fallida',
+  en_curso: 'en_curso',
+  verificada: 'verificada',
+  fallida: 'fallida',
+  fallida_auditoria: 'fallida',
+  auditoria_incompleta: 'fallida',
+  descartada: null,
+  bloqueada: 'fallida',
+  parcial: 'fallida',
+} as const satisfies Record<EstadoTarea, ColumnaTablero | null>;
+
+export function columnaFase(estado: EstadoTarea, revisando = false, esperaDecision = false): ColumnaTablero | null {
+  if (revisando && (estado === 'en_curso' || estado === 'auditoria_incompleta')) return 'revisando';
+  if (esperaDecision && (estado === 'pendiente' || estado === 'verificada')) return 'fallida';
+  return columnasPorEstado[estado];
+}
+
+export function pasosTablero(fase: TareaObjetivo, activa?: LecturaFaseTablero): PasoPlanAvance[] {
+  return activa?.avance?.avance.pasos ?? (fase.plan_fase?.pasos ?? []).map((texto, indice) => ({
+    texto, indice, estado: fase.estado === 'verificada' ? 'hecho' : 'pendiente',
+  }));
+}
+
+export function separarRelevo(nota: NotaRelevoFase) {
+  const lineas: string[] = [];
+  const propuestas: string[] = [];
+  let enPropuestas = false;
+  for (const linea of nota.texto.split(/\r?\n/)) {
+    if (/^#{1,6}\s+Propuestas\s*#*\s*$/i.test(linea.trim())) {
+      enPropuestas = true;
+      continue;
+    }
+    if (/^#{1,6}\s/.test(linea)) enPropuestas = false;
+    const propuesta = enPropuestas && /^\s*[-*]\s+(.+)$/.exec(linea);
+    if (propuesta) propuestas.push(propuesta[1].trim());
+    else if (!enPropuestas || linea.trim()) lineas.push(linea);
+  }
+  return { nota: { ...nota, texto: lineas.join('\n').trim() }, propuestas: [...new Set(propuestas.filter(Boolean))] };
+}

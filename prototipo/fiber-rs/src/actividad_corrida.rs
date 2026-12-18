@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::{fs, io::Write, path::Path};
 mod lectura;
 mod vivo;
+pub(crate) use vivo::leer as paso_vivo;
 pub(crate) use vivo::EtapaActividad;
 pub use vivo::PasoVivo;
 

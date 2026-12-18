@@ -73,14 +73,25 @@ pub fn comando(
     }
 
     if accion == "listar" || accion == "listar_si_cambio" {
+        let ids_tablero = datos["tablero"].as_array().filter(|_| accion == "listar_si_cambio");
         let version = if accion == "listar_si_cambio" {
             let version = JsonObjetivosStore::version_solo_lectura(data)?;
             if datos["version"].as_str() == Some(&version) {
-                return Ok(json!({ "version": version, "objetivos": null }));
+                let mut salida = json!({ "version": version, "objetivos": null });
+                if let Some(ids) = ids_tablero {
+                    salida["tablero"] = if ids.is_empty() {
+                        json!([])
+                    } else {
+                        let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
+                        json!(crate::tablero_proyecto::leer(data, &objetivos, ids))
+                    };
+                }
+                return Ok(salida);
             }
             Some(version)
         } else { None };
         let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
+        let tablero = ids_tablero.map(|ids| json!(crate::tablero_proyecto::leer(data, &objetivos, ids)));
         let mut filas = Vec::new();
         for o in objetivos {
             let estado_obj = o.estado();
@@ -145,7 +156,11 @@ pub fn comando(
             }));
         }
         return Ok(match version {
-            Some(version) => json!({ "version": version, "objetivos": filas }),
+            Some(version) => {
+                let mut salida = json!({ "version": version, "objetivos": filas });
+                if let Some(tablero) = tablero { salida["tablero"] = tablero; }
+                salida
+            }
             None => Value::Array(filas),
         });
     }
