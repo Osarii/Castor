@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { PasoActividadRust } from '$lib/servicios/vistaFases';
 import { AcumuladorTraza, resumenTraza } from './trazaModelo';
+import { agruparTrazaHumana } from './trazaHumanaModelo';
 
 function salida(i: number, cuerpo: object | string, titulo = 'antigravity · supervisor'): PasoActividadRust {
   return { id: String(i), ts: 1_760_000_000_000 + i * 10, tipo: 'salida', titulo, fallo: false, en_curso: true,
@@ -10,6 +11,21 @@ function salida(i: number, cuerpo: object | string, titulo = 'antigravity · sup
 function fin(i: number, titulo: string, codigo_salida = 0): PasoActividadRust {
   return { ...salida(i, '', titulo), tipo: 'fin', en_curso: false, codigo_salida };
 }
+
+test('la traza de fase muestra el recorte de salida como un paso propio', () => {
+  const titulo = 'codex · implementer';
+  const traza = new AcumuladorTraza();
+  traza.agregar([{
+    ...salida(1, '', titulo), tipo: 'recorte_salida', en_curso: false,
+    comando: 'bun test', subtitulo: 'Codex omitió 151424 bytes al capturar la salida.',
+  }, fin(2, titulo)]);
+  const hitos = agruparTrazaHumana(traza.instantanea(), false);
+  expect(hitos).toHaveLength(2);
+  expect(hitos[1]).toMatchObject({
+    parentId: hitos[0].id, label: 'Se recortó la salida de «bun test»',
+    resumen: 'Codex omitió 151424 bytes al capturar la salida.', status: 'ok',
+  });
+});
 
 test('171 actualizaciones de Antigravity producen tres pasos y una invocación', () => {
   const pasos = Array.from({ length: 171 }, (_, i) => salida(i, {

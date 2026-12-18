@@ -199,6 +199,9 @@ pub(crate) fn sandbox_propio_codex() -> &'static str {
     if cfg!(target_os = "macos") { "danger-full-access" } else { "workspace-write" }
 }
 
+/// Tope de tokens que Codex entrega al modelo por cada salida de herramienta.
+pub(crate) const LIMITE_TOKENS_SALIDA_CODEX: usize = 2000;
+
 pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<SolicitudAislada, String> {
     let auth_json = cfg.codex_home.join("auth.json");
     let escritura_rw = vec![cfg.worktree.clone(), cfg.codex_home.clone(), auth_json];
@@ -212,6 +215,8 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
             // Sin esto Codex ofrece las skills globales del equipo aunque el proyecto no las marque.
             "-c".into(),
             "skills.include_instructions=false".into(),
+            "-c".into(),
+            format!("tool_output_token_limit={LIMITE_TOKENS_SALIDA_CODEX}"),
             "--sandbox".into(),
             sandbox_propio_codex().into(),
             "--cd".into(),
@@ -229,6 +234,7 @@ pub fn construir_solicitud_codex(cfg: &ConfigAgentes, prompt: &str) -> Result<So
         env: vec![
             ("HOME".into(), cfg.home_dir.to_string_lossy().to_string()),
             ("CODEX_HOME".into(), cfg.codex_home.to_string_lossy().to_string()),
+            ("AI_AGENT".into(), "1".into()),
         ],
         timeout_ms: None, silence_timeout_ms: None,
     })

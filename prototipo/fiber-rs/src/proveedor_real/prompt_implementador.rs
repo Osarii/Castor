@@ -37,6 +37,7 @@ pub(super) fn prompt_implementador(
         instrucciones,
         restriccion
     )
+    + super::REGLAS_SALIDA_HERRAMIENTAS
 }
 
 #[cfg(test)]

@@ -33,6 +33,12 @@ mod preparacion;
 mod registro_fallos;
 mod dependencias;
 mod prompt_implementador;
+const REGLAS_SALIDA_HERRAMIENTAS: &str = concat!(
+    "\nPara las herramientas que tengas autorizadas, ejecuta solo las pruebas afectadas ",
+    "(`bun test <archivo>`, `cargo test <nombre>`). Corre la suite completa solo al cierre.",
+    "\nEvita imprimir datos completos. Para JSON grandes muestra conteos, claves o una vista previa con `head`.",
+    "\nRedirige a un archivo cualquier salida que pueda superar unos pocos KB y lee solo lo necesario.",
+);
 use prompt_implementador::{comando_negado, prompt_implementador};
 pub(crate) use prompt_implementador::MARCA_COMANDO_NEGADO;
 mod invocacion;
