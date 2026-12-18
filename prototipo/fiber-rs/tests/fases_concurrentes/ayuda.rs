@@ -149,6 +149,7 @@ pub fn evidencia(run_id: &str, proyecto: &str, objetivo: &str, estado: &str, arc
         run_id: run_id.into(), project_id: proyecto.into(), mode: "mission".into(), status: estado.into(),
         objective: objetivo.into(), changed_files: archivos.to_vec(), provider_invocations: 3,
         receipts: vec![ReciboInvocacion {
+            rtk_tokens_ahorrados: None,
             agent: "codex".into(), role: "implementer".into(), executable: "codex".into(), exit_code: 0,
             termination: "CONFIRMED".into(), start_ms: Some(0), end_ms: Some(1),
             uso: None, modelo: None, costo_api: None, fecha_ms: None,

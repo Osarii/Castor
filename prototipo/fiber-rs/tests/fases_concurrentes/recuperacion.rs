@@ -28,6 +28,7 @@ fn presupuesto_agotado_deja_la_fase_fallida_y_el_usuario_puede_ampliarlo() {
                 reservadas_por_proveedor: Default::default(),
                 uso_observado: Some(UsoObservado {
                     invocaciones_por_proveedor: [("codex".into(), 90)].into(), duracion_ms: None,
+                    rtk_tokens_ahorrados: None,
                 }),
             });
             Ok(())

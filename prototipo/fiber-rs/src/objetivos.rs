@@ -194,18 +194,24 @@ pub struct UsoIntento {
 pub struct UsoObservado {
     pub invocaciones_por_proveedor: BTreeMap<String, u64>,
     pub duracion_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtk_tokens_ahorrados: Option<u64>,
 }
 
 impl UsoObservado {
     pub fn desde_recibos(recibos: &[crate::evidence::ReciboInvocacion]) -> Self {
         let mut invocaciones_por_proveedor = BTreeMap::new();
         let mut duracion_ms = Some(0u64);
+        let mut rtk_tokens_ahorrados = None::<u64>;
         for recibo in recibos {
+            if let Some(tokens) = recibo.rtk_tokens_ahorrados {
+                rtk_tokens_ahorrados = Some(rtk_tokens_ahorrados.unwrap_or_default().saturating_add(tokens));
+            }
             *invocaciones_por_proveedor.entry(recibo.agent.clone()).or_insert(0) += 1;
             duracion_ms = duracion_ms.zip(recibo.start_ms.zip(recibo.end_ms))
                 .and_then(|(total, (inicio, fin))| fin.checked_sub(inicio).and_then(|d| total.checked_add(d)));
         }
-        Self { invocaciones_por_proveedor, duracion_ms }
+        Self { invocaciones_por_proveedor, duracion_ms, rtk_tokens_ahorrados }
     }
 }
 

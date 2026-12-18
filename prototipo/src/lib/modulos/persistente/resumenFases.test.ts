@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { TareaObjetivo } from '$lib/servicios/objetivos';
-import { faseAbiertaInicial, resumirFases, textoProgreso } from './resumenFases';
+import { etiquetaAhorroRtk, faseAbiertaInicial, resumirFases, textoProgreso } from './resumenFases';
 
 function fase(id: string, cambios: Partial<TareaObjetivo> = {}): TareaObjetivo {
   return {
@@ -146,4 +146,10 @@ test('muestra la cuenta heredada del proveedor actual sin perder la selección d
     fase('reemplazo', { agentes: ['codex', 'claude'], uso_intentos: [{ agente: 'claude' } as never] }),
   ] });
   expect(resumen.fases.map(f => f.cuenta)).toEqual(['Cuenta: codex-equipo', 'Cuenta: fase-equipo', 'Cuenta: claude-equipo']);
+});
+
+test('muestra los tokens ahorrados de intentos que usaron RTK', () => {
+  expect(etiquetaAhorroRtk(undefined)).toBeUndefined();
+  expect(etiquetaAhorroRtk(0)).toBeUndefined();
+  expect(etiquetaAhorroRtk(42)).toBe('RTK ahorró ~42 tokens');
 });

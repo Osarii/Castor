@@ -113,6 +113,9 @@ pub fn run() {
             #[cfg(debug_assertions)]
             prueba_ui::crear_ventanas(app.handle())?;
             escritorio::configurar(app.handle())?;
+            if let Ok(ruta) = app.path().resolve("resources/rtk/rtk", tauri::path::BaseDirectory::Resource) {
+                fiber_rs::rtk::configurar_binario(ruta);
+            }
             voz::iniciar_expiracion(app.handle());
             if let Ok(directorio) = app.path().app_data_dir() {
                 let directorio = directorio.join("design-mode");
@@ -254,6 +257,8 @@ pub fn run() {
             cuotas::cuota_cuenta,
             cuotas::cuotas_resumen_hoy,
             config_agentes::sistema_macos,
+            config_agentes::ajuste_rtk,
+            config_agentes::guardar_ajuste_rtk,
             config_agentes::concurrencia_fases_global,
             config_agentes::guardar_concurrencia_fases_global,
             config_agentes::llavero_antigravity,

@@ -31,7 +31,7 @@
   import ReanudarProyecto from './ReanudarProyecto.svelte';
   import type { EjecutarAccionFase, GestionFase, ResultadoAccion } from './accionesFaseModelo';
   import { alcanceTarea } from './alcance';
-  import { faseAbiertaInicial, nombreProveedor, resumirFases, textoProgreso } from './resumenFases';
+  import { faseAbiertaInicial, etiquetaAhorroRtk, nombreProveedor, resumirFases, textoProgreso } from './resumenFases';
   import { cargarTareas } from '$lib/estado/tareas.svelte';
   import { presentarCorridaViva, type CorridaViva } from './corridaVivaModelo';
   import { observarAgentes } from '../hoy/agentesActivos.svelte';
@@ -291,6 +291,7 @@
       {@const evidencia = ultima ? vistas[ultima]?.evidence : undefined}
       {@const uso = ultima ? tarea.uso_intentos?.find(uso => uso.mision === ultima) : tarea.uso_intentos?.at(-1)}
       {@const agente = uso?.agente ?? evidencia?.receipts.find(recibo => ['implementador', 'implementer', 'ejecutor'].includes(recibo.role))?.agent}
+      {@const ahorroRtk = etiquetaAhorroRtk(uso?.uso_observado?.rtk_tokens_ahorrados)}
       {@const duracion = (evidencia && duracionCorrida(evidencia)) ?? uso?.uso_observado?.duracion_ms}
       {@const evidenciaDiagnostico = evidencia && evidencia.status !== 'RUNNING' ? evidencia : ultima ? diagnosticos[ultima] : evidencia}
       {@const decision = presentarFase(objetivo, tarea, !!gestion, evidenciaDiagnostico ?? evidencia)}
@@ -323,6 +324,7 @@
           <div class="datos-fase">
             {#if agente || tarea.agentes?.length}<span><Icono nombre="agente" tamano={14} />{agente ? nombreProveedor(agente) : fase.proveedores}</span>{/if}
             {#if duracion != null}<span><Icono nombre="reloj" tamano={14} />{duracionLegible(duracion)}</span>{/if}
+            {#if ahorroRtk}<span>{ahorroRtk}</span>{/if}
           </div>
           {#if tarea.plan_fase?.motivo_fase_unica}<p class="resultado-humano">{lenguajeLlano(tarea.plan_fase.motivo_fase_unica)}</p>{/if}
           {#if !viendoTraza && evidencia?.extra?.arranque_fase}<p class="resultado-humano"><strong>Resumen de arranque</strong> {lenguajeLlano(evidencia.extra.arranque_fase)}</p>{/if}
@@ -398,6 +400,7 @@
                   <ul>{#each tarea.uso_intentos as uso (uso.mision)}
                     <li>{uso.agente} · {uso.uso_observado ? `${invocacionesObservadas(uso)} invocaciones usadas` : `${uso.reservadas} invocaciones reservadas`}
                       {#if uso.uso_observado?.duracion_ms != null} · {duracionLegible(uso.uso_observado.duracion_ms)}{/if}
+                      {#if etiquetaAhorroRtk(uso.uso_observado?.rtk_tokens_ahorrados)} · {etiquetaAhorroRtk(uso.uso_observado?.rtk_tokens_ahorrados)}{/if}
                     </li>
                   {/each}</ul>
                 {/if}

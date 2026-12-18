@@ -273,7 +273,7 @@ fn migra_reservas_y_reanuda_fase_cuatro_desde_su_checkpoint() {
         for (id, llamadas) in [(Uuid::new_v4().to_string(), Some(2)), (Uuid::new_v4().to_string(), None), (run.clone(), Some(9))] {
             t.historial_misiones.push(id.clone());
             t.uso_intentos.push(UsoIntento { mision: id, agente: "codex".into(), reservadas: 96,
-                reservadas_por_proveedor: Default::default(), uso_observado: llamadas.map(|n| UsoObservado {
+                reservadas_por_proveedor: Default::default(), uso_observado: llamadas.map(|n| UsoObservado { rtk_tokens_ahorrados: None,
                     invocaciones_por_proveedor: BTreeMap::from([("codex".into(), n)]), duracion_ms: None,
                 }),
             });
