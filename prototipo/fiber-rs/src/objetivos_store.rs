@@ -381,13 +381,24 @@ impl JsonObjetivosStore {
         let mut filtrados = Vec::new();
         eventos::recorrer(ruta, |e| {
             if e.objetivo_id == id {
-                filtrados.push(json!({
+                let mut evento = json!({
                     "secuencia": e.secuencia,
                     "objetivo": e.objetivo_id,
                     "fecha": e.fecha,
                     "tipo": e.tipo,
                     "documento": e.documento,
-                }));
+                });
+                if let Some(ajuste) = e.documento.pointer("/detalle/ajuste_proximo_intento") {
+                    if let (Some(fase), Some(texto)) = (ajuste["fase"].as_str(), ajuste["texto"].as_str()) {
+                        let mut resumen = format!("El operador ajustó la fase {fase}: {texto}");
+                        if let Some(rutas) = ajuste["alcance"].as_array() {
+                            let rutas: Vec<_> = rutas.iter().filter_map(Value::as_str).collect();
+                            resumen.push_str(&format!(" · Nuevo alcance: {}", rutas.join(", ")));
+                        }
+                        evento["detalle"] = Value::String(resumen);
+                    }
+                }
+                filtrados.push(evento);
             }
         })?;
         Ok(Value::Array(filtrados))

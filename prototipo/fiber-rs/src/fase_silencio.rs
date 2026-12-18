@@ -277,6 +277,26 @@ pub fn retomar(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, 
     Ok(fase)
 }
 
+/// Una ampliación no puede legitimar cambios que el intento anterior no tenía autorizados.
+pub(crate) fn verificar_cambio_alcance(data: &Path, fase: &FaseWorktree, anterior: &ManifiestoMision, nueva: &ManifiestoMision) -> Result<(), String> {
+    let meta = leer_meta(&ruta_meta(data, &fase.run_id))?;
+    let instalacion = if let Some(c) = candidato(&meta)? {
+        c.pruebas.archivos_instalacion
+    } else {
+        meta.get("archivos_instalacion").cloned().map(serde_json::from_value).transpose()
+            .map_err(|e| e.to_string())?.unwrap_or_default()
+    };
+    for m in [anterior, nueva] {
+        let mut alcance = m.authorized_files.clone();
+        alcance.extend(instalacion.iter().cloned());
+        let (snapshot, _) = SnapshotAuditoria::capturar(fase.ruta(), &fase.base_commit, &alcance)?;
+        if snapshot.commit != fase.base_commit || snapshot.rama != fase.rama {
+            return Err("La rama o la base del checkpoint cambió".into());
+        }
+    }
+    Ok(())
+}
+
 /// Si no se logró despachar, devuelve el parcial al checkpoint que aún guarda la tarea.
 pub fn devolver(data: &Path, fase: &FaseWorktree, checkpoint: Option<&CheckpointTarea>) -> Result<(), String> {
     let Some(c) = checkpoint else { fase.eliminar_todo(data); return Ok(()) };

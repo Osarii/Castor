@@ -57,6 +57,12 @@ pub(super) fn registrar_intento(
         {
             return Err("El objetivo cambió antes del despacho; no se inició misión".into());
         }
+        let ajuste = obj.tareas[i].ajuste_proximo_intento.as_ref();
+        if ajuste.map(|a| &a.texto) != manifiesto.turno.ajuste_proximo_intento.as_ref()
+            || ajuste.and_then(|a| a.alcance.as_ref()).is_some_and(|rutas|
+                rutas != &manifiesto.authorized_files || !crate::fase_concurrencia::elegible_concurrente(obj, i)) {
+            return Err("El ajuste cambió antes del despacho; no se inició misión".into());
+        }
         if manifiesto.plantilla.is_none() {
             turno = crate::mensajes_cola::tomar(obj, &obj.tareas[i].entrada.id.clone(), mision_id);
         }
@@ -69,6 +75,15 @@ pub(super) fn registrar_intento(
         obj.invocaciones_reservadas = obj.invocaciones_reservadas.saturating_add(costo);
         crate::rotacion_cuentas::registrar(obj, i);
         let t = &mut obj.tareas[i];
+        if let Some(ajuste) = t.ajuste_proximo_intento.take() {
+            turno.ajuste_proximo_intento = Some(ajuste.texto);
+            if let Some(rutas) = ajuste.alcance {
+                for variante in &mut t.entrada.variantes {
+                    variante.manifiesto["authorized_files"] = json!(rutas);
+                    variante.manifiesto["assignments"][0]["write_scope"] = json!(rutas);
+                }
+            }
+        }
         t.intento_aprobado = false;
         t.arranque_reserva = identidad_arranque();
         t.intentos += 1;
@@ -259,6 +274,15 @@ pub(super) fn aplicar_resultado(
     if crate::corrida_silencio::conciliar(obj, i, evidencia, manifiesto,
         identidad_git_antes.as_ref().ok().map(|(_, rama)| rama.as_str())) { return Ok(()) }
     if crate::cerebro::preguntas::conciliar(obj, i, evidencia, false) { return Ok(()) }
+    if evidencia.provider_invocations == 0
+        && (crate::cerebro::cupos::es_espera(evidencia) || crate::cuota_espera::es_evidencia(evidencia)) {
+        if let Some(texto) = &manifiesto.turno.ajuste_proximo_intento {
+            // El alcance ya quedó aplicado al reservar, pero el agente aún no recibió el texto.
+            obj.tareas[i].ajuste_proximo_intento = Some(crate::objetivo_alcance::AjusteIntento {
+                texto: texto.clone(), alcance: None,
+            });
+        }
+    }
     if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
     if crate::cuota_espera::conciliar(obj, i, evidencia) {
         crate::rotacion_cuentas::rotar(obj, i, data);

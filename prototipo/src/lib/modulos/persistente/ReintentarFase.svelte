@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AjusteProximoIntento from './AjusteProximoIntento.svelte';
   import { cargarTareas } from '$lib/estado/tareas.svelte';
   import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
   import type { botonesReintento } from './presentacionFaseModelo';
@@ -42,6 +43,8 @@
   {#if botones[0]?.deshabilitado}<span class="detalle">{limite}</span>{/if}
   {#if error}<span class="detalle error" role="alert">{falloTrazaLegible(error)}</span>{/if}
 </div>
+
+<AjusteProximoIntento objetivo={objetivo.id} fase={fase.id} reintento deshabilitado={ocupado || deshabilitado} />
 
 <style>
   .acciones { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }

@@ -32,17 +32,15 @@ pub fn independientes(objetivo: &Objetivo, a: usize, b: usize) -> bool {
     let (Some(ta), Some(tb)) = (objetivo.tareas.get(a), objetivo.tareas.get(b)) else { return false };
     if depende_de(objetivo, &ta.entrada.id, &tb.entrada.id, &mut vec![])
         || depende_de(objetivo, &tb.entrada.id, &ta.entrada.id, &mut vec![]) { return false; }
-    let (Some(va), Some(vb)) = (
-        ta.entrada.variantes.get(ta.variante),
-        tb.entrada.variantes.get(tb.variante),
-    ) else {
-        return false;
-    };
-    let (Ok(ma), Ok(mb)) = (
-        serde_json::from_value::<ManifiestoMision>(va.manifiesto.clone()),
-        serde_json::from_value::<ManifiestoMision>(vb.manifiesto.clone()),
-    ) else { return false };
+    let (Some(ma), Some(mb)) = (manifiesto(ta), manifiesto(tb)) else { return false };
     ma.project.id == mb.project.id && write_scopes_disjuntos(&ma, &mb)
+}
+
+fn manifiesto(tarea: &crate::objetivos::Tarea) -> Option<ManifiestoMision> {
+    let variante = tarea.entrada.variantes.get(tarea.variante)?;
+    let mut m = serde_json::from_value(variante.manifiesto.clone()).ok()?;
+    if let Some(ajuste) = &tarea.ajuste_proximo_intento { ajuste.aplicar(&mut m).ok()?; }
+    Some(m)
 }
 
 /// Dos tareas pueden correr a la vez si no hay dependencia transitiva entre ellas y, de ser
@@ -51,8 +49,6 @@ pub fn concurrentes(objetivo: &Objetivo, a: usize, b: usize) -> bool {
     let (Some(ta), Some(tb)) = (objetivo.tareas.get(a), objetivo.tareas.get(b)) else { return false };
     if depende_de(objetivo, &ta.entrada.id, &tb.entrada.id, &mut vec![])
         || depende_de(objetivo, &tb.entrada.id, &ta.entrada.id, &mut vec![]) { return false; }
-    let manifiesto = |t: &crate::objetivos::Tarea| t.entrada.variantes.get(t.variante)
-        .and_then(|v| serde_json::from_value::<ManifiestoMision>(v.manifiesto.clone()).ok());
     let (Some(ma), Some(mb)) = (manifiesto(ta), manifiesto(tb)) else { return false };
     ma.project.id != mb.project.id || write_scopes_disjuntos(&ma, &mb)
 }

@@ -136,6 +136,12 @@ export const servicioObjetivos = {
     return await invocarComando<ObjetivoPersistente>('continuar', { id, confirmado, ...(planAprobado ? { plan_aprobado: true } : {}) });
   },
 
+  guardarAjusteYContinuar(id: string, tarea: string, ajuste: { texto: string; alcance?: string[] }, reintento: boolean) {
+    return invocarComando<ObjetivoPersistente>(reintento ? 'reintentar_fase' : 'continuar', {
+      id, tarea, confirmado: true, ajuste_proximo_intento: ajuste,
+    });
+  },
+
   reanudarFase(id: string, tarea: string): Promise<ObjetivoPersistente> {
     return invocarComando('reanudar_fase', { id, tarea, confirmado: true });
   },
