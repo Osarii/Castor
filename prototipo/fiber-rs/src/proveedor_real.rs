@@ -539,6 +539,29 @@ impl ProveedorMision for ProveedorMisionReal {
         instrucciones: &str,
         ciclo: u32,
     ) -> Result<SalidaImplementador, String> {
+        self.implementar_sesion(asignacion, objetivo, instrucciones, ciclo, None)
+    }
+
+    fn verificar_continuacion(&self) -> Result<(), String> {
+        self.verificar_no_cancelado()
+    }
+
+    fn hay_presupuesto_para_auditar(&self, disponibles: u32) -> bool {
+        let Some(base) = self.base_commit.as_deref() else { return false; };
+        let Ok(diffs) = crate::evidence::diff_fase_autorizado(&self.config.worktree, base, &self.alcance_actual()) else {
+            return false;
+        };
+        let cupo = disponibles.min(lotes::tope()) as usize;
+        let preparados = lotes::empaquetar(&diffs);
+        let necesarios = preparados.as_ref().map_or(usize::MAX, Vec::len);
+        necesarios <= cupo || (diffs.iter().all(|d| !d.truncated)
+            && lotes::puede_leer(&self.auditor, necesarios, cupo, 0))
+    }
+
+    fn implementar_sesion(
+        &self, asignacion: &AsignacionMision, objetivo: &str, instrucciones: &str, ciclo: u32,
+        chat: Option<&crate::chat_nuevo::Sesion>,
+    ) -> Result<SalidaImplementador, String> {
         let tarea = self.tarea_modulos.clone().unwrap_or_else(|| crate::contratos::Tarea {
             repo: self.config.worktree.clone(), copia: self.config.worktree.clone(),
             base_commit: self.base_commit.clone().unwrap_or_default(),
@@ -575,7 +598,8 @@ impl ProveedorMision for ProveedorMisionReal {
         let antes = instantanea_archivos(&self.config.worktree)?;
         crate::cerebro::preguntas::preparar(&self.config.worktree)?;
         let rol = if ciclo == 0 { "implementer" } else { "reparación" };
-        let salida = self.ejecutar_agente(&mut sol, &asignacion.agent, rol)?;
+        if let Some(chat) = chat { chat.comenzar(&prompt); }
+        let salida = self.ejecutar_agente_con_chat(&mut sol, &asignacion.agent, rol, chat)?;
         *self.aviso_sin_cambios.lock().map_err(|e| e.to_string())? = matches!(asignacion.agent.as_str(), "agy" | "antigravity")
             .then(|| comando_negado(&salida.stdout)).flatten()
             .map(|comando| format!("Antigravity {MARCA_COMANDO_NEGADO}: {}", sanear_texto(&comando, 200)));

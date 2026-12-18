@@ -76,16 +76,25 @@ impl ProveedorMisionReal {
     }
 
     pub(super) fn ejecutar_agente(&self, sol: &mut SolicitudAislada, agente: &str, rol: &str) -> Result<crate::isolation::SalidaAislada, String> {
+        self.ejecutar_agente_con_chat(sol, agente, rol, None)
+    }
+
+    pub(super) fn ejecutar_agente_con_chat(
+        &self, sol: &mut SolicitudAislada, agente: &str, rol: &str, chat: Option<&crate::chat_nuevo::Sesion>,
+    ) -> Result<crate::isolation::SalidaAislada, String> {
         let data = super::super::cerebro::datos().or_else(|| self.registro_actividad.as_ref().map(|(d, _)| d.join("cerebro")));
         crate::cerebro::cupos::ejecutar(data.as_deref(), &self.config, agente, rol, sol, |sol| {
+            if let Some(anterior) = chat.and_then(|chat| chat.anterior) {
+                self.emitir_chat_nuevo(anterior.tokens);
+            }
             let activa = self.iniciar_invocacion(agente, rol);
             self.emitir_invocacion(agente, rol, "invocacion_inicio", None, None, None, None);
             let _etapa = self.registro_actividad.as_ref().map(|(data, mision)|
                 crate::actividad_corrida::EtapaActividad::iniciar(data, mision, "invocacion", Some(&activa)));
             let mut informe = crate::api_cli::Informe::default();
-            let salida = if rol == "redactor" { self.ejecutar_con_autenticacion(sol, agente, rol, &|_| {}, &mut informe) }
-                else { self.ejecutar_sin_control(sol, agente, rol, &mut informe) };
-            let uso = self.registrar_recibo(agente, rol, sol, activa.start_ms, salida.as_ref().ok(), &informe);
+            let salida = if rol == "redactor" { self.ejecutar_con_autenticacion(sol, agente, rol, &|_| {}, &mut informe, None) }
+                else { self.ejecutar_sin_control(sol, agente, rol, &mut informe, chat) };
+            let uso = self.registrar_recibo(agente, rol, sol, activa.start_ms, salida.as_ref().ok(), &informe, chat);
             if rol != "redactor" {
                 let duracion = self.vivo.t0.elapsed().as_millis() as u64 - activa.start_ms;
                 let (cuerpo, codigo) = match &salida {
@@ -104,6 +113,21 @@ impl ProveedorMisionReal {
         })
     }
 
+    fn emitir_chat_nuevo(&self, tokens: usize) {
+        let Some((data, mision)) = &self.registro_actividad else { return; };
+        let paso = crate::actividad_corrida::PasoActividad {
+            id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
+            tipo: "etapa".into(), titulo: "Siguió en un chat nuevo para gastar menos".into(),
+            subtitulo: Some(format!("{tokens} tokens estimados en el chat anterior")),
+            ruta: None, duracion_ms: None, fallo: false, en_curso: false,
+            cuerpo_tipo: None, cuerpo: None, comando: None, codigo_salida: None,
+            rol: None, agente: None, ts: None, truncado: false,
+        };
+        if let Err(e) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+            eprintln!("No se pudo registrar el chat nuevo de la misión {mision}: {e}");
+        }
+    }
+
     fn emitir_invocacion(&self, agente: &str, rol: &str, tipo: &str, cuerpo: Option<String>, codigo: Option<i32>, duracion_ms: Option<u64>, uso: Option<&crate::provider_usage::UsoProveedor>) {
         let Some((data, mision)) = &self.registro_actividad else { return; };
         let paso = crate::actividad_corrida::PasoActividad {
@@ -118,7 +142,7 @@ impl ProveedorMisionReal {
         }
     }
 
-    fn ejecutar_sin_control(&self, sol: &SolicitudAislada, agente: &str, rol: &str, informe: &mut crate::api_cli::Informe) -> Result<crate::isolation::SalidaAislada, String> {
+    fn ejecutar_sin_control(&self, sol: &SolicitudAislada, agente: &str, rol: &str, informe: &mut crate::api_cli::Informe, chat: Option<&crate::chat_nuevo::Sesion>) -> Result<crate::isolation::SalidaAislada, String> {
         std::thread::scope(|scope| {
             let (fin, esperar) = std::sync::mpsc::channel::<()>();
             if let Some((data, mision)) = &self.registro_actividad {
@@ -177,13 +201,13 @@ impl ProveedorMisionReal {
                         eprintln!("No se pudo registrar el recorte de salida de misión {mision}: {error}");
                     }
                 }
-            }, informe);
+            }, informe, chat);
             let _ = fin.send(());
             salida
         })
     }
 
-    fn ejecutar_con_autenticacion(&self, sol: &SolicitudAislada, agente: &str, rol: &str, emitir: &(dyn Fn(&str) + Send + Sync), informe: &mut crate::api_cli::Informe) -> Result<crate::isolation::SalidaAislada, String> {
+    fn ejecutar_con_autenticacion(&self, sol: &SolicitudAislada, agente: &str, rol: &str, emitir: &(dyn Fn(&str) + Send + Sync), informe: &mut crate::api_cli::Informe, chat: Option<&crate::chat_nuevo::Sesion>) -> Result<crate::isolation::SalidaAislada, String> {
         if agente == "personalizado" {
             let mut salida = self.aislamiento.ejecutar_cancelable(sol, &self.cancelado)?;
             if salida.exit_code == 0 { salida.stdout = crate::agente_personalizado::extraer(sol.env.iter().find(|(k, _)| k == "QUIMERA_SALIDA_JSON").map(|(_, v)| v.as_str()), &salida.stdout)?; }
@@ -204,8 +228,31 @@ impl ProveedorMisionReal {
             let datos_rtk = self.contexto_modulos.as_ref().and_then(|c| c.datos_dir.as_deref())
                 .or_else(|| self.registro_actividad.as_ref().map(|(datos, _)| datos.as_path()))
                 .filter(|_| agente == "codex");
-            let salida = crate::api_cli::ejecutar_con_respaldo(sol, agente, registro, |sol, emitir| {
-                let ejecutar = |sol| self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &|_, linea| emitir(linea));
+            use crate::api_cli::Autenticacion;
+            let modo = match chat.and_then(|chat| chat.anterior) {
+                Some(anterior) if anterior.por_api => Autenticacion::Api,
+                Some(_) => Autenticacion::Suscripcion,
+                None if rol == "cierre" => Autenticacion::SinRespaldo,
+                None => Autenticacion::ConRespaldo,
+            };
+            let perfil_codex = self.config.codex_home.to_string_lossy();
+            let salida = crate::api_cli::ejecutar_con_modo(sol, agente, registro, |sol, emitir| {
+                if let Some(chat) = chat {
+                    chat.registrar_autenticacion(sol.env.iter().any(|(k, v)| k == "CODEX_HOME" && v != perfil_codex.as_ref()));
+                }
+                let ejecutar = |sol| {
+                    let procesar_linea = |canal, linea: &str| {
+                        if let (crate::isolation::CanalSalida::Stdout, Some(chat)) = (canal, chat) {
+                            chat.observar(linea);
+                        }
+                        emitir(linea);
+                    };
+                    #[cfg(windows)]
+                    if chat.is_some() {
+                        return self.aislamiento.ejecutar_chat_codex(sol, &self.cancelado, &procesar_linea);
+                    }
+                    self.aislamiento.ejecutar_cancelable_con_lineas(sol, &self.cancelado, &procesar_linea)
+                };
                 #[cfg(target_os = "macos")]
                 if let Some(datos) = datos_rtk {
                     let mut filtrada = sol.clone();
@@ -218,7 +265,7 @@ impl ProveedorMisionReal {
                     }
                 }
                 ejecutar(sol)
-            }, emitir, rol != "cierre");
+            }, emitir, modo);
             #[cfg(target_os = "macos")]
             { informe.rtk_tokens_ahorrados = ahorro.get(); }
             return salida;
@@ -242,7 +289,7 @@ impl ProveedorMisionReal {
         Ok(())
     }
 
-    fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, start_ms: u64, salida: Option<&crate::isolation::SalidaAislada>, informe: &crate::api_cli::Informe) -> Option<crate::provider_usage::UsoProveedor> {
+    fn registrar_recibo(&self, agent: &str, role: &str, sol: &SolicitudAislada, start_ms: u64, salida: Option<&crate::isolation::SalidaAislada>, informe: &crate::api_cli::Informe, chat: Option<&crate::chat_nuevo::Sesion>) -> Option<crate::provider_usage::UsoProveedor> {
         let (exit_code, stdout) = salida.map_or((-1, ""), |s| (s.exit_code, s.stdout.as_str()));
         let exe = Path::new(&sol.programa)
             .file_name()
@@ -264,6 +311,7 @@ impl ProveedorMisionReal {
                 start_ms: Some(start_ms),
                 end_ms: Some(fin),
                 uso: uso.clone(),
+                contexto_codex: chat.map(|chat| chat.medir(uso.as_ref())),
                 modelo,
                 costo_api: informe.costo.clone(),
                 rtk_tokens_ahorrados: informe.rtk_tokens_ahorrados,

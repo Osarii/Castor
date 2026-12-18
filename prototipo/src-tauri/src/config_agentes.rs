@@ -56,3 +56,13 @@ pub fn guardar_ajuste_rtk(app: tauri::AppHandle, activo: bool) -> Result<AjusteR
     fiber_rs::rtk::guardar(&directorio_datos(&app)?, activo)?;
     ajuste_rtk(app)
 }
+
+#[tauri::command]
+pub fn ajuste_chat_nuevo(app: tauri::AppHandle) -> Result<bool, String> {
+    Ok(fiber_rs::chat_nuevo::activo(&directorio_datos(&app)?))
+}
+
+#[tauri::command]
+pub fn guardar_ajuste_chat_nuevo(app: tauri::AppHandle, activo: bool) -> Result<(), String> {
+    fiber_rs::chat_nuevo::guardar(&directorio_datos(&app)?, activo)
+}

@@ -120,6 +120,14 @@ pub trait Aislamiento: Send + Sync {
     ) -> Result<SalidaAislada, String> {
         self.ejecutar_cancelable(solicitud, cancelado)
     }
+    /// Entrega eventos durante un chat cooperativo de Codex.
+    #[cfg(windows)]
+    fn ejecutar_chat_codex(
+        &self, solicitud: &SolicitudAislada, cancelado: &AtomicBool,
+        al_linea: &(dyn Fn(CanalSalida, &str) + Send + Sync),
+    ) -> Result<SalidaAislada, String> {
+        self.ejecutar_cancelable_con_lineas(solicitud, cancelado, al_linea)
+    }
 }
 
 /// Indica si el aislamiento nativo está disponible en el sistema actual y, si no, el motivo.

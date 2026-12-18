@@ -1,5 +1,6 @@
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct TurnoOperador {
+    pub objetivo_id: Option<String>,
     pub permisos: Option<crate::permisos::ModoPermisos>,
     pub preparacion_automatica: bool,
     pub tope_invocaciones: Option<u32>,

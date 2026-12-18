@@ -49,21 +49,24 @@
   let errorAjuste = $state('');
   let macOS = $state(false);
   let concurrencia = $state<number>();
+  let chatNuevo = $state(true);
   let avisos = $state(true);
   let permitidos = $state<boolean | null>(null);
   async function cargar() {
     cargando = true;
     errorLectura = '';
     avisos = avisosActivos();
-    const [sistema, limite, permiso] = await Promise.allSettled([
+    const [sistema, limite, permiso, ajusteChatNuevo] = await Promise.allSettled([
       invoke<boolean>('sistema_macos'),
       invoke<number>('concurrencia_fases_global'),
       isPermissionGranted(),
+      invoke<boolean>('ajuste_chat_nuevo'),
     ]);
     if (sistema.status === 'fulfilled') macOS = sistema.value;
     if (limite.status === 'fulfilled') concurrencia = limite.value;
     if (permiso.status === 'fulfilled') permitidos = permiso.value;
-    if (limite.status === 'rejected') errorLectura = 'No se pudieron leer los ajustes de ejecución.';
+    if (ajusteChatNuevo.status === 'fulfilled') chatNuevo = ajusteChatNuevo.value;
+    if (limite.status === 'rejected' || ajusteChatNuevo.status === 'rejected') errorLectura = 'No se pudieron leer los ajustes de ejecución.';
     if (permiso.status === 'rejected') permitidos = null;
     cargando = false;
   }
@@ -79,6 +82,14 @@
     guardando = true;
     try { await invoke('guardar_concurrencia_fases_global', { maximo }); concurrencia = maximo; errorAjuste = ''; }
     catch (e) { errorAjuste = String(e); }
+    finally { guardando = false; }
+  }
+  async function cambiarChatNuevo(event: Event) {
+    const control = event.currentTarget as HTMLInputElement;
+    const activo = control.checked;
+    guardando = true;
+    try { await invoke('guardar_ajuste_chat_nuevo', { activo }); chatNuevo = activo; errorAjuste = ''; }
+    catch (e) { control.checked = chatNuevo; errorAjuste = String(e); }
     finally { guardando = false; }
   }
 </script>
@@ -157,6 +168,9 @@
               <Tarjeta>
                 <FilaAjuste titulo="Fases simultáneas" descripcion="De 1 a 4 fases en ejecución al mismo tiempo.">
                   {#snippet control(id, ayuda)}<input {id} aria-describedby={ayuda} type="number" min="1" max="4" step="1" value={concurrencia} disabled={cargando || guardando || !!errorLectura} onchange={cambiarConcurrencia} />{/snippet}
+                </FilaAjuste>
+                <FilaAjuste titulo="Abrir un chat nuevo cuando la conversación crece" descripcion="Codex puede continuar en otro chat al completar un paso del plan.">
+                  {#snippet control(id, ayuda)}<input {id} aria-describedby={ayuda} type="checkbox" role="switch" checked={chatNuevo} disabled={cargando || guardando || !!errorLectura} onchange={cambiarChatNuevo} />{/snippet}
                 </FilaAjuste>
                 {#if cargando}<CargaEscritorio mensaje="Leyendo la configuración de ejecución…" />{/if}
                 {#if errorLectura}<p class="estado-escritorio" role="alert">{errorLectura} <button class="control-vista" onclick={cargar}>Reintentar</button></p>{/if}

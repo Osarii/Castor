@@ -66,6 +66,7 @@ pub(super) fn registrar_intento(
         if manifiesto.plantilla.is_none() {
             turno = crate::mensajes_cola::tomar(obj, &obj.tareas[i].entrada.id.clone(), mision_id);
         }
+        turno.objetivo_id = Some(objetivo_id.to_owned());
         turno.permisos = obj.politica.permisos;
         turno.preparacion_automatica = obj.ejecucion_automatica();
         let costo = obj.reserva_intento(i);

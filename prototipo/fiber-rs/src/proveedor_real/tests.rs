@@ -424,6 +424,58 @@ mod fase_node_e2e;
     }
 
     #[test]
+    fn chat_nuevo_registra_el_contexto_original_y_el_uso_real_en_el_recibo() {
+        struct CodexFalso;
+        impl Aislamiento for CodexFalso {
+            fn nombre(&self) -> &'static str { "codex-falso" }
+            fn ejecutar(&self, _: &SolicitudAislada) -> Result<SalidaAislada, String> {
+                unreachable!("Codex entrega eventos durante la sesión")
+            }
+            fn ejecutar_cancelable_con_lineas(
+                &self, sol: &SolicitudAislada, _: &AtomicBool, emitir: &(dyn Fn(CanalSalida, &str) + Send + Sync),
+            ) -> Result<SalidaAislada, String> {
+                assert!(sol.args.iter().any(|arg| arg == "--ephemeral"));
+                let senal = sol.cwd.join(".quimera/cerrar-sesion");
+                assert!(!senal.exists());
+                let evento = |tipo| serde_json::json!({
+                    "type": tipo, "item": {"type": "command_execution", "command": "cargo test",
+                        "aggregated_output": "x".repeat(64_000)}
+                }).to_string();
+                emitir(CanalSalida::Stdout, &evento("item.updated"));
+                assert!(!senal.exists());
+                emitir(CanalSalida::Stdout, &evento("item.completed"));
+                assert!(senal.exists());
+                let stdout = serde_json::json!({"type": "turn.completed",
+                    "usage": {"input_tokens": 150_000, "cached_input_tokens": 120_000, "output_tokens": 5_000}
+                }).to_string();
+                emitir(CanalSalida::Stdout, &stdout);
+                Ok(SalidaAislada { exit_code: 0, stdout, stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(CodexFalso), vec![], false, Arc::new(AtomicBool::new(false)))
+            .con_registro_actividad(dir.clone(), "chat".into());
+        // El contenido previo queda justo por debajo del umbral. Solo el evento final real lo supera.
+        let anterior = crate::chat_nuevo::Reanudacion { tokens: 105_000, por_api: false };
+        let chat = crate::chat_nuevo::Sesion::nueva(&cfg.worktree, Some(anterior), true);
+        let prompt = "x".repeat(394_000);
+        chat.comenzar(&prompt);
+        let mut sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Implementacion, &prompt).unwrap();
+        proveedor.ejecutar_agente_con_chat(&mut sol, "codex", "implementer", Some(&chat)).unwrap();
+        let recibos = proveedor.recibos();
+        assert_eq!(recibos.len(), 1);
+        let medida = recibos[0].contexto_codex.unwrap();
+        assert_eq!(medida.llamadas_herramientas, 1);
+        assert_eq!(medida.tokens_reales, Some(155_000));
+        assert!((100_000..101_000).contains(&medida.tokens_estimados));
+        let actividad = crate::actividad_corrida::leer(&dir, "chat", 0).unwrap();
+        let nueva = actividad.pasos.iter().find(|p| p.titulo == "Siguió en un chat nuevo para gastar menos").unwrap();
+        assert!(nueva.subtitulo.as_deref().unwrap().contains("105000"));
+        assert!(actividad.pasos.iter().any(|p| p.tipo == "recorte_salida"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn las_consignas_de_codex_comparten_las_reglas_de_salida() {
         let (cfg, sha, dir) = cfg_con_repo();
         let manifiesto = manifiesto_prueba(sha);

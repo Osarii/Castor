@@ -38,6 +38,11 @@ impl Aislamiento for Proteccion {
         let (sol, _temporal) = self.solicitud(sol)?;
         self.aislamiento.ejecutar_cancelable_con_lineas(&sol, cancelado, callback)
     }
+    #[cfg(windows)]
+    fn ejecutar_chat_codex(&self, sol: &SolicitudAislada, cancelado: &AtomicBool, callback: &(dyn Fn(CanalSalida, &str) + Send + Sync)) -> Result<SalidaAislada, String> {
+        let (sol, _temporal) = self.solicitud(sol)?;
+        self.aislamiento.ejecutar_chat_codex(&sol, cancelado, callback)
+    }
 }
 
 /// Carpeta `quimera-preparacion-*` creada por `crate::preparacion::ejecutar` directamente en el temporal del sistema.

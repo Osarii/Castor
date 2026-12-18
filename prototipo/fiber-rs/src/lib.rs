@@ -2,6 +2,7 @@
 
 pub mod agents;
 pub mod rtk;
+pub mod chat_nuevo;
 pub mod secretos;
 pub mod mensajes_cola;
 pub mod turno_operador;

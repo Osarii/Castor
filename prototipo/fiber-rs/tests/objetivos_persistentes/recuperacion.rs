@@ -45,6 +45,7 @@ fn recuperacion_reinicio_con_evidencia_valida_aplica_una_vez() {
         provider_invocations: 3,
         receipts: vec![ReciboInvocacion {
             rtk_tokens_ahorrados: None,
+            contexto_codex: None,
             agent: "codex".into(),
             role: "implementer".into(),
             executable: "codex".into(),

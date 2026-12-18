@@ -559,7 +559,7 @@ mod tests {
                     termination: "CONFIRMED".into(),
                     start_ms: None,
                     end_ms: None,
-                    uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, fecha_ms: None,
+                    uso: None, modelo: None, costo_api: None, rtk_tokens_ahorrados: None, contexto_codex: None, fecha_ms: None,
                 }],
                 audit_verdict: Some("PASS".into()),
                 reason: None,
