@@ -12,6 +12,18 @@ pub const REGLAS_DEL_PLAN: &str = "El plan se rechaza si incumple cualquiera de 
 5) Dos fases que no dependen una de otra no comparten archivos. \
 6) comando_pruebas solo puede ser: cargo test --offline (requiere Cargo.toml), bun test, bun run test o npm test (estos dos requieren package.json), python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... (requiere go.mod) o node --test. No agregues otras opciones, como --manifest-path, ni operadores de shell. El archivo que requiere el comando existe ya o está en los archivos de la fase o de una fase de la que depende. Sin comando detectado, toda fase de código declara comando_pruebas.";
 
+pub const REGLA_LOTES: &str = "Toda fase que produzca en serie entidades de un mismo tipo declara lote_datos con serie (nombre estable del tipo de entidad), desde, hasta (índices inclusivos desde 1), total (cantidad exacta pedida, igual en todos los lotes de esa serie) y bytes_estimados (entero positivo para los datos de ese lote). Omite lote_datos para fases que no producen datos en serie, aunque lean muchos datos o editen muchos archivos. Cada lote admite hasta 8 entidades y hasta 200 000 bytes (200 KB). Si la serie cabe en una fase, mantenla junta. Si supera algún límite, propón lotes consecutivos que cubran de 1 a total sin huecos ni repeticiones. Por cantidad, usa hasta 8 por lote (25 partidos: 1–8, 9–16, 17–24 y 25); reduce el rango si hace falta por tamaño. Titula cada lote con su rango, hazlo depender del anterior y dale archivos de escritura propios, incluidas sus pruebas. Pon los archivos compartidos de índice o unión en una fase aparte. Describe el rango exacto y cómo se comprobarán la cantidad y los identificadores únicos. Los lotes de una serie cuentan como una fase para el límite habitual, con un máximo de 50 fases reales por plan.";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct LoteDatos {
+    pub serie: String,
+    pub desde: u32,
+    pub hasta: u32,
+    pub total: u32,
+    pub bytes_estimados: u64,
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct FasePrevista {
@@ -43,6 +55,8 @@ pub struct FasePrevista {
     pub endpoints: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motivo_fase_unica: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lote_datos: Option<LoteDatos>,
 }
 
 fn es_letra_espanol_ruta(c: char) -> bool {
@@ -171,7 +185,14 @@ pub fn normalizar_ruta_local(ruta: &str) -> Option<String> {
 }
 
 pub fn validar_plan_nuevo(fases: &[FasePrevista]) -> Result<(), String> {
-    if !(1..=6).contains(&fases.len()) {
+    crate::objetivo_fases::validar_lotes(fases)?;
+    let continuaciones = fases.iter()
+        .filter(|f| f.lote_datos.as_ref().is_some_and(|l| l.desde > 1))
+        .count();
+    if !(1..=6).contains(&(fases.len() - continuaciones)) || fases.len() > crate::objetivo_fases::MAX_FASES {
+        if continuaciones > 0 {
+            return Err(format!("El plan admite hasta seis fases contando cada serie una sola vez y hasta {} fases en total.", crate::objetivo_fases::MAX_FASES));
+        }
         return Err("El plan debe tener entre una y seis fases.".into());
     }
     if fases.len() == 1 && !fases[0].motivo_fase_unica.as_deref().is_some_and(|m| !m.trim().is_empty()) {
@@ -592,6 +613,7 @@ fn validar_fases_con(texto: &str, corregir: bool) -> Result<Vec<FasePrevista>, S
     if (0..fases.len()).any(|i| !visitar(i, &deps, &mut estado)) {
         return Err("El plan contiene un ciclo de dependencias entre fases".into());
     }
+    crate::objetivo_fases::validar_lotes(&fases)?;
     let mut alcanzables = vec![HashSet::new(); fases.len()];
     fn ancestros(i: usize, deps: &[Vec<usize>], cache: &mut [HashSet<usize>]) {
         for &d in &deps[i] {

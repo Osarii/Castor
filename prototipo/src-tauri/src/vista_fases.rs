@@ -136,7 +136,8 @@ pub async fn planificar_decisiones(
         Some(restriccion) => format!("{mensaje}\nStack aprobado para este pedido. {restriccion}"),
         None => mensaje,
     };
-    let mensaje = format!("{mensaje}\n{}\n{}", fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO, fiber_rs::plan_stack::FORMATO);
+    let mensaje = format!("{mensaje}\n{}\n{}\n{}", fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO,
+        fiber_rs::planificacion_fases::REGLA_LOTES, fiber_rs::plan_stack::FORMATO);
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let ruta = PathBuf::from(&repo);
@@ -304,6 +305,10 @@ pub async fn crear_objetivo_por_fases(
             .ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
         let json = serde_json::to_string(fases_editadas.as_ref().unwrap_or(&previstas)).map_err(|e| e.to_string())?;
         let mut fases = fiber_rs::planificacion_fases::validar_fases(&json)?;
+        if !fases.iter().filter_map(|f| f.lote_datos.as_ref().map(|l| (&f.id, l)))
+            .eq(previstas.iter().filter_map(|f| f.lote_datos.as_ref().map(|l| (&f.id, l)))) {
+            return Err("Vuelve a planificar para cambiar la cantidad o el reparto de los lotes de datos.".into());
+        }
         fiber_rs::planificacion_fases::incluir_pruebas_relacionadas(&mut fases, Some(std::path::Path::new(&repo)));
         let comando_plantilla = plantilla
             .get("tareas")
@@ -493,11 +498,12 @@ pub(crate) fn instrucciones_planificacion(prompt: &str) -> String {
     let dependencias = fiber_rs::plan_stack::FORMATO;
     let contenido = fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO;
     let reglas = fiber_rs::planificacion_fases::REGLAS_DEL_PLAN;
+    let lotes = fiber_rs::planificacion_fases::REGLA_LOTES;
     let entrega_web = fiber_rs::guia_web::ENTREGA_LOCAL;
     let diseno_web = fiber_rs::guia_web::DISENO;
     let verificacion = "Si el inventario está vacío o el comando detectado no sirve para la fase, especifica un comando_pruebas compatible que funcione desde la raíz del repositorio en el candidato aislado, sin descargas ni servicios externos. Incluye en archivos las pruebas y la configuración que necesite el comando y que todavía no estén en la base de esa fase.";
     format!(
-        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un objeto JSON con fases y dependencias. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} {dependencias} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Quimera escribe los scripts base del stack; el código respeta el puerto local PORT. No inventes datos reales del negocio. {reglas} {contenido} No ejecutes herramientas ni escribas en el repositorio. {entrega_web}\n{diseno_web}\nSolicitud: {prompt}"
+        "Descompón el pedido en 2 a 6 fases verificables. Permite una sola solo para un cambio mínimo, con motivo_fase_unica explícito. Devuelve solo un objeto JSON con fases y dependencias. Cada fase tendrá id, titulo, area (backend/frontend/integracion/pruebas/docs/datos/otro), objetivo, detalle breve, pasos, criterios verificables, pruebas, archivos (rutas relativas exactas sin comodines) y depende_de (lista de ids, [] si es independiente). pasos, criterios y pruebas son listas de texto. Usa ruta_captura con una ruta local de la interfaz que empiece con /, sin método ni dominio (como /), para toda fase que la modifique. Para la API declara endpoints de lectura en endpoints como rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1). Separa API REST, migraciones, autenticación y tareas programadas del frontend. Si hay frontend y backend, incluye una fase integracion que dependa de ambas áreas; limita sus cambios a código de conexión y sus pruebas. Los alcances de backend y frontend no se solapan. Usa uno de los comandos permitidos para comando_pruebas sin shell ni descargas: bun test, bun run test, cargo test --offline, python3 -m pytest -q, python3 -m unittest discover -s tests, go test ./... o node --test (nunca bunx ni Playwright). {verificacion} {dependencias} Cada fase de código incluye en sus archivos las pruebas que la cubren; no dejes las pruebas de una fase para otra posterior. Quimera escribe los scripts base del stack; el código respeta el puerto local PORT. No inventes datos reales del negocio. {reglas} {lotes} {contenido} No ejecutes herramientas ni escribas en el repositorio. {entrega_web}\n{diseno_web}\nSolicitud: {prompt}"
     )
 }
 fn proveedor_planificador(agente: &str) -> Result<Option<(fiber_rs::cuentas_agente::Proveedor, &'static str)>, String> {
@@ -757,6 +763,36 @@ mod tests {
         assert!(enviadas[1].starts_with("PLANIFICA"));
         assert!(enviadas[1].contains("debe depender del frontend y del backend"));
         assert!(enviadas[1].contains(r#"plan \"malo\""#));
+    }
+
+    #[test]
+    fn replantea_25_partidos_y_devuelve_el_motivo_si_el_agente_no_corrige() {
+        let fase = |desde, hasta| serde_json::json!({
+            "id": format!("partidos-{desde}"), "titulo": "Partidos", "area": "datos",
+            "detalle": "Crear las fichas", "archivos": [format!("datos/partidos-{desde}.json")],
+            "lote_datos": { "serie": "partidos", "desde": desde, "hasta": hasta, "total": 25, "bytes_estimados": 100_000 }
+        });
+        let plan = |fases| serde_json::json!({ "dependencias": [], "fases": fases }).to_string();
+        let sobredimensionado = plan(vec![fase(1, 25)]);
+        let corregido = plan(vec![fase(1, 8), fase(9, 16), fase(17, 24), fase(25, 25)]);
+        let instrucciones = instrucciones_planificacion("Crear 25 partidos");
+        assert!(instrucciones.contains(fiber_rs::planificacion_fases::REGLA_LOTES));
+        let motivo = "«Partidos» prevé 25 entidades. Divide la fase en al menos 4 lotes de hasta 8 entidades cada uno.";
+        let (resultado, _) = con_reintento(&instrucciones, None, fiber_rs::plan_stack::leer, |consulta| {
+            let respuesta = if consulta == instrucciones {
+                sobredimensionado.clone()
+            } else {
+                assert!(consulta.contains(motivo));
+                corregido.clone()
+            };
+            Ok((respuesta, None))
+        }).unwrap();
+        assert_eq!(resultado.fases.len(), 4);
+
+        let error = con_reintento(&instrucciones, None, fiber_rs::plan_stack::leer, |_| {
+            Ok((sobredimensionado.clone(), None))
+        }).unwrap_err();
+        assert!(error.ends_with(motivo), "{error}");
     }
 
     #[test]

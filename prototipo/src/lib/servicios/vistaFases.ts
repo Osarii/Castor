@@ -68,6 +68,7 @@ export interface FasePrevista {
   endpoints?: string[];
   depende_de?: string[];
   motivo_fase_unica?: string;
+  lote_datos?: { serie: string; desde: number; hasta: number; total: number; bytes_estimados: number };
 }
 
 export function gitHead(repo: string): Promise<string> {
