@@ -206,3 +206,115 @@ fn fase_con_limite_uno_conserva_el_candidato_y_continua_desde_pruebas() {
     assert!(crate::safe_git::git_seguro(&repo, &["branch", "--list", "castor/fase/*"]).unwrap().is_empty());
     fs::remove_dir_all(raiz).unwrap();
 }
+
+#[test]
+fn corte_por_cuota_entrega_relevo_al_sustituto_y_a_su_reparacion() {
+    struct Ejecutor;
+    struct Sesion<'a> {
+        repo: &'a Path,
+    }
+
+    impl EjecutorMision for Ejecutor {
+        fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+            unreachable!()
+        }
+
+        fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+            let resultado = ejecutar_mision_s0(m, &Sesion { repo: Path::new(&m.project.repo) });
+            let mut evidencia = evidencia_fallida(run, m, resultado.error.unwrap_or_default());
+            evidencia.status = resultado.status;
+            evidencia.reason = Some(resultado.reason);
+            evidencia.changed_files = resultado.changed_files;
+            evidencia.provider_invocations = resultado.provider_invocations;
+            evidencia.audit_verdict = resultado.audit_verdict.map(|v| format!("{v:?}").to_ascii_uppercase());
+            Ok(evidencia)
+        }
+    }
+
+    impl ProveedorMision for Sesion<'_> {
+        fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+            Ok(PlanSupervisor { instrucciones_por_agente: Default::default() })
+        }
+
+        fn implementar(&self, a: &AsignacionMision, _: &str, prompt: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+            let candidato = self.repo.join("candidato.txt");
+            let notas = self.repo.join(crate::relevo_fase::ARCHIVO);
+            assert!(prompt.contains(".quimera/estado.md"));
+            assert!(prompt.contains("al terminar cada paso"));
+            if a.agent == "codex" {
+                fs::write(&candidato, "trabajo parcial").unwrap();
+                fs::create_dir_all(notas.parent().unwrap()).unwrap();
+                fs::write(&notas, "Hecho: descubrimiento del primer agente").unwrap();
+                return Err("CUOTA_AGOTADA: codex; cuota de prueba".into());
+            }
+            assert_eq!(a.agent, "antigravity");
+            if ciclo == 0 {
+                assert_eq!(fs::read_to_string(&candidato).unwrap(), "trabajo parcial");
+                assert!(prompt.contains("descubrimiento del primer agente"));
+                assert!(prompt.contains("CUOTA_AGOTADA"));
+                assert!(prompt.contains("candidato.txt"));
+                fs::create_dir_all(notas.parent().unwrap()).unwrap();
+                fs::write(&notas, "Hallazgos: descubrimiento del sustituto").unwrap();
+            } else {
+                assert!(prompt.contains("descubrimiento del sustituto"));
+                assert!(prompt.contains("corregir el candidato"));
+            }
+            fs::write(&candidato, format!("versión {ciclo}")).unwrap();
+            Ok(SalidaImplementador { archivos_modificados: vec!["candidato.txt".into()], exit_code: 0 })
+        }
+
+        fn correr_pruebas(&self, _: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+            Ok(ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: String::new() })
+        }
+
+        fn auditar(&self, archivos: &[String], _: &ResultadoPruebasAisladas, ciclo: u32) -> Result<RespuestaAuditor, String> {
+            assert_eq!(archivos, ["candidato.txt"]);
+            if ciclo == 0 {
+                return Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Repair, findings: vec![
+                    crate::mission_orchestration::HallazgoAuditor {
+                        file: "candidato.txt".into(), message: "corregir el candidato".into(), severity: Some("high".into()),
+                    }
+                ] });
+            }
+            Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] })
+        }
+    }
+
+    let raiz = std::env::temp_dir().join(format!("relevo-cuota-{}", Uuid::new_v4()));
+    let (data, repo) = (raiz.join("datos"), raiz.join("repo"));
+    let base = crate::safe_git::inicializar_repo_desechable(&repo).unwrap();
+    let variantes: Vec<_> = ["codex", "antigravity"].into_iter().map(|agente| json!({"agente":agente, "manifiesto":{
+        "schema":"orchestor.mission/v1", "objective":"Crear candidato",
+        "project":{"id":"p", "repo":repo, "base_commit":base},
+        "datos_proyecto":{"plan_fase": crate::planificacion_fases::FasePrevista {
+            id: "candidato".into(), titulo: "Crear candidato".into(), area: "otro".into(),
+            archivos: vec!["candidato.txt".into()], ..Default::default()
+        }},
+        "authorized_files":["candidato.txt"],
+        "assignments":[{"id":"a","agent":agente,"write_scope":["candidato.txt"]}],
+        "budget":{"max_provider_invocations":5,"max_repairs":1}
+    }})).collect();
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id":Uuid::new_v4().to_string(), "titulo":"Relevo por cuota",
+        "politica":Politica { modo: Modo::AutonomoControlado, ..Politica::default() },
+        "tareas":[{"id":"candidato","criterio":"Crear candidato","variantes":variantes}]
+    })).unwrap();
+    let mut obj = entrada.construir();
+    obj.pausado = false;
+    obj.tareas[0].estado = EstadoTarea::Pendiente;
+    obj.tareas[0].intento_aprobado = true;
+    let mut store = StorePorOperacion::nuevo(data.clone());
+    store.crear(&obj).unwrap();
+    let misiones = MisionesActivas::nueva(1);
+    assert!(super::super::paso_objetivo(&mut store, &Ejecutor, &data, &misiones, &obj.id).unwrap());
+    if store.obtener(&obj.id).unwrap().tareas[0].estado == EstadoTarea::Pendiente {
+        assert!(super::super::paso_objetivo(&mut store, &Ejecutor, &data, &misiones, &obj.id).unwrap());
+    }
+    let tarea = store.obtener(&obj.id).unwrap().tareas.remove(0);
+    assert_eq!(tarea.estado, EstadoTarea::Verificada, "{}", tarea.motivo);
+    assert_eq!(tarea.historial_misiones.len(), 2);
+    assert_eq!(tarea.variante, 1);
+    assert!(crate::relevo_fase::Relevo::leer(&data, &tarea.historial_misiones[0]).is_some());
+    for fase in crate::fases_git::listar_fases(&data) { fase.eliminar_todo(&data); }
+    fs::remove_dir_all(raiz).unwrap();
+}

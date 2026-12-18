@@ -307,17 +307,19 @@ fn lanzar<'scope, 'env, 'a>(
     };
     turno.fallo_pruebas_anterior = super::intento::contexto_pruebas(data_dir, tarea, &manifiesto);
     turno.notas.extend(super::intento::pista_comando_negado(data_dir, tarea, &manifiesto));
-    if let Some(c) = checkpoint {
-        let ev = crate::objetivo_resultado::leer_evidencia(data_dir, &c.run_id).ok().flatten();
-        let motivo = ev.as_ref().and_then(|e| e.reason.as_deref()).unwrap_or(&tarea.motivo);
-        let fallo = if motivo.contains("TESTS_EXEC_FAILED") || motivo.contains("TESTS_NOT_EXECUTABLE") { "No se pudieron ejecutar las pruebas." }
-            else if motivo.contains("TESTS") { "Las pruebas fallaron." }
-            else if motivo.contains("REPAIR") { "La reparación se detuvo sin resolver el problema." }
-            else if motivo.contains("CUPO") || motivo.contains("BUDGET") || motivo.contains("QUOTA") { "Se agotó la cuota disponible." }
-            else if motivo.contains("AUDITOR_BLOCK") { "La revisión encontró problemas pendientes." }
-            else { "El intento anterior terminó sin verificar la fase." };
-        turno.notas.push(format!("Continúa desde el intento {}. Archivos ya guardados: {}. Último fallo: {} Continúa desde ahí sin reescribir lo que ya sirve.",
-            tarea.intentos, c.archivos_tocados.iter().take(20).cloned().collect::<Vec<_>>().join(", "), fallo));
+    if let Some(anterior) = tarea.historial_misiones.last().or(tarea.mision.as_ref())
+        .filter(|run| Some(*run) != tarea.relevo_descartado.as_ref())
+    {
+        let relevo = crate::relevo_fase::Relevo::leer(data_dir, anterior).or_else(|| {
+            // Los checkpoints de versiones anteriores no tienen copia del relevo.
+            let checkpoint = checkpoint?;
+            let evidencia = crate::objetivo_resultado::leer_evidencia(data_dir, anterior).ok().flatten();
+            let mut relevo = crate::relevo_fase::Relevo::default();
+            relevo.observar(&checkpoint.archivos_tocados,
+                evidencia.as_ref().and_then(|ev| ev.reason.as_deref()).or(Some("Intento anterior sin verificar")));
+            Some(relevo)
+        });
+        turno.relevo_anterior = relevo.and_then(|r| r.para_prompt());
     }
     turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &run_id);
     let prestamo = crate::secretos::Prestamo::de(&run_id);
@@ -355,6 +357,8 @@ fn lanzar<'scope, 'env, 'a>(
             let _ = super::intento::completar_candidato(&mut evidencia, Path::new(&ruta), &manifiesto_fase.project.base_commit);
         }
         crate::secretos::redactar_evidencia(&mut evidencia);
+        crate::relevo_fase::guardar_cierre(data_dir, &hilo_run, Path::new(&ruta), &evidencia.changed_files,
+            (evidencia.status != "VERIFIED").then(|| evidencia.reason.as_deref().unwrap_or(&evidencia.status)));
         if let Err(e) = guardar_resultado(data_dir, &evidencia) {
             evidencia.status = "FAILED".into();
             evidencia.reason = Some("RESULT_WRITE".into());
@@ -398,6 +402,8 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
                 evidencia.reason = Some("FASE_COMMIT_FALLIDO".into());
                 evidencia.error = Some(e);
                 let _ = super::intento::completar_candidato(&mut evidencia, vuelo.fase.ruta(), &vuelo.fase.base_commit);
+                crate::relevo_fase::guardar_cierre(data_dir, &vuelo.run_id, vuelo.fase.ruta(), &evidencia.changed_files,
+                    evidencia.reason.as_deref());
                 guardar_resultado(data_dir, &evidencia)?;
             }
         }

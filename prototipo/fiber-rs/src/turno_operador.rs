@@ -4,6 +4,7 @@ pub struct TurnoOperador {
     pub preparacion_automatica: bool,
     pub tope_invocaciones: Option<u32>,
     pub fallo_pruebas_anterior: Option<String>,
+    pub relevo_anterior: Option<String>,
     pub notas: Vec<String>,
     pub secretos: Vec<crate::secretos::Prestado>,
 }

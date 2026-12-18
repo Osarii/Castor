@@ -94,6 +94,7 @@ pub mod alcance_pruebas;
 pub mod arranque_proyecto;
 pub mod guia_web;
 pub mod avance_fase;
+mod relevo_fase;
 #[cfg(test)]
 mod avance_fase_e2e_tests;
 pub mod ahora_fase;

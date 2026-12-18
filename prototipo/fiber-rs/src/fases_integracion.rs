@@ -473,6 +473,9 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         }
         if reintento {
             t.checkpoint = checkpoint.clone();
+            if !conservar {
+                t.relevo_descartado = t.historial_misiones.last().or(t.mision.as_ref()).cloned();
+            }
             t.mision = None;
             t.firma_error = None;
             t.repetidos = 0;

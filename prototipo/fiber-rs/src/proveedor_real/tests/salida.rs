@@ -113,6 +113,7 @@ use super::*;
                     fs::write(sol.cwd.join("src/a.js"), "cambio\n").unwrap();
                     fs::create_dir_all(sol.cwd.join(".quimera/aportes")).unwrap();
                     fs::write(sol.cwd.join(".quimera/aportes/nota"), "dato-privado-del-modulo").unwrap();
+                    fs::write(sol.cwd.join(crate::relevo_fase::ARCHIVO), "nota-privada-del-relevo").unwrap();
                     "ok"
                 } else if sol.programa == "fake-test" {
                     assert!(!sol.cwd.join(".quimera").exists());
@@ -121,6 +122,9 @@ use super::*;
                     let prompt = sol.args.last().unwrap();
                     assert!(!prompt.contains("dato-privado-del-modulo"));
                     assert!(!prompt.contains(".quimera/aportes"));
+                    assert!(!prompt.contains("nota-privada-del-relevo"));
+                    assert!(!prompt.contains("relevo_anterior"));
+                    assert!(sol.denegadas.iter().any(|p| p.ends_with(crate::relevo_fase::CARPETA_COPIAS)));
                     assert!(!sol.cwd.join(".quimera").exists());
                     assert!(sol.denegadas.iter().any(|p| p.ends_with(".quimera")));
                     r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\"]}"}"#
@@ -129,15 +133,23 @@ use super::*;
             }
         }
         let (cfg, base, dir) = cfg_con_repo();
+        let datos = dir.with_extension("datos-relevo");
         let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Captura), vec!["fake-test".into()], false, Arc::new(AtomicBool::new(false)))
-            .con_contexto_auditoria(base, vec!["**".into()]);
+            .con_contexto_auditoria(base, vec!["**".into()])
+            .con_registro_actividad(datos.clone(), uuid::Uuid::new_v4().to_string())
+            .con_turno(crate::turno_operador::TurnoOperador {
+                relevo_anterior: Some("<relevo_anterior>nota-privada-del-relevo</relevo_anterior>".into()),
+                ..Default::default()
+            });
         let asig = AsignacionMision { id: "tarea".into(), agent: "codex".into(), write_scope: vec!["src/a.js".into()], config: None };
         let salida = proveedor.implementar(&asig, "objetivo", "hazlo", 0).unwrap();
         assert_eq!(salida.archivos_modificados, ["src/a.js"]); assert_eq!(salida.exit_code, 0);
         let pruebas = proveedor.correr_pruebas(&salida.archivos_modificados).unwrap();
         assert!(pruebas.ok); assert_eq!((pruebas.passed, pruebas.failed), (1, 0));
         assert_eq!(proveedor.auditar(&salida.archivos_modificados, &pruebas, 0).unwrap().verdict, VeredictoAuditoria::Pass);
-        drop(proveedor); fs::remove_dir_all(dir).unwrap();
+        drop(proveedor);
+        fs::remove_dir_all(datos).unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

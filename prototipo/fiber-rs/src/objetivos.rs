@@ -224,6 +224,9 @@ pub struct Tarea {
     pub firma_error: Option<String>,
     pub mision: Option<String>,
     pub historial_misiones: Vec<String>,
+    /// Última misión descartada al empezar de cero. Nunca se usa su relevo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relevo_descartado: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uso_intentos: Vec<UsoIntento>,
     pub motivo: String,
@@ -336,6 +339,7 @@ impl Tarea {
             firma_error: None,
             mision: None,
             historial_misiones: Vec::new(),
+            relevo_descartado: None,
             uso_intentos: Vec::new(),
             motivo: motivo.into(),
             base_integrada: None,

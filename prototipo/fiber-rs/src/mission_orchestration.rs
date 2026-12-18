@@ -499,6 +499,15 @@ fn ejecutar_ciclos(
     let hay_trabajo_previo = !archivos_acumulados.is_empty();
     let mut hallazgos_reparacion = Vec::<HallazgoAuditor>::new();
     let mut reparar_pruebas = fallo_intento_anterior.is_some();
+    let mut relevo = crate::relevo_fase::Relevo::default();
+    let mut relevo_anterior = manifiesto.turno.relevo_anterior.clone();
+    let guardar_relevo = |relevo: &crate::relevo_fase::Relevo| {
+        if let Some((ruta, fase)) = &fase {
+            if let Some(data) = ruta.parent().and_then(std::path::Path::parent) {
+                relevo.guardar(data, &fase.run_id);
+            }
+        }
+    };
 
     // 2. Ciclos de implementación + auditoría + reparaciones
     for ciclo in inicio..=max_repairs {
@@ -542,9 +551,31 @@ fn ejecutar_ciclos(
                 proveedor.registrar_reparacion(&manifiesto, asig, ciclo, &motivo);
             }
 
+            let instrucciones_sesion;
+            let instr = if let Some((_, fase)) = &fase {
+                crate::relevo_fase::preparar_sesion(fase.ruta());
+                instrucciones_sesion = format!("{instr}{}{}", crate::relevo_fase::CONSIGNA,
+                    relevo_anterior.as_deref().unwrap_or_default());
+                &instrucciones_sesion
+            } else {
+                instr
+            };
             #[cfg(test)]
             crate::banco_caidas::abortar_en("implementando");
-            let salida = match proveedor.implementar(asig, &manifiesto.objective, instr, ciclo) {
+            let salida = proveedor.implementar(asig, &manifiesto.objective, instr, ciclo);
+            if let Some((_, fase)) = &fase {
+                relevo.capturar(fase.ruta());
+                let archivos = crate::safe_git::archivos_modificados(fase.ruta()).unwrap_or_default();
+                let fallo = match &salida {
+                    Err(e) if crate::cuota_espera::es_error(e) => Some(crate::cuota_espera::MOTIVO_CUOTA_AGOTADA),
+                    Err(_) => Some("IMPLEMENTER_FAILED"),
+                    Ok(s) if s.exit_code != 0 => Some("IMPLEMENTER_NONZERO_EXIT"),
+                    Ok(_) => None,
+                };
+                relevo.observar(&archivos, fallo);
+                guardar_relevo(&relevo);
+            }
+            let salida = match salida {
                 Ok(s) => s,
                 Err(e) => {
                     let pregunta = crate::cerebro::preguntas::es_error(&e);
@@ -730,6 +761,11 @@ fn ejecutar_ciclos(
         };
 
         if !pruebas.ok && !no_ejecutables {
+            if fase.is_some() {
+                relevo.observar(&lista_archivos, Some(FALLO_PRUEBAS));
+                guardar_relevo(&relevo);
+                relevo_anterior = relevo.para_prompt();
+            }
             let salida = salida_fallida(&pruebas.output);
             if reparar_pruebas && (!cambios_ciclo || ultima_salida_fallida.as_deref().is_some_and(|antes| reparacion::normalizar(antes) == reparacion::normalizar(&salida))) {
                 return ResultadoMisionS0 {
@@ -783,6 +819,23 @@ fn ejecutar_ciclos(
         crate::banco_caidas::abortar_en("auditando");
         let aud = proveedor.auditar_con_presupuesto(&lista_archivos, &pruebas, ciclo, &mut disponibles);
         invocaciones = presupuesto - disponibles;
+        if fase.is_some() {
+            let (hallazgos, fallo) = match &aud {
+                Ok(a) => {
+                    let fallo = bloqueo_de_lotes(a).map(|(codigo, _)| codigo).or(match a.verdict {
+                        VeredictoAuditoria::Pass => None,
+                        VeredictoAuditoria::Repair => Some("AUDITOR_REPAIR"),
+                        VeredictoAuditoria::Block => Some("AUDITOR_BLOCK"),
+                    });
+                    ((!a.findings.is_empty()).then(|| resumir_hallazgos(&a.findings)), fallo)
+                }
+                Err(_) => (None, Some("AUDIT_INCOMPLETE")),
+            };
+            relevo.hallazgos(hallazgos.as_deref());
+            relevo.observar(&lista_archivos, fallo);
+            guardar_relevo(&relevo);
+            relevo_anterior = relevo.para_prompt();
+        }
         if no_ejecutables {
             let (dictamen, detalle) = match aud {
                 Ok(a) => match bloqueo_de_lotes(&a) {

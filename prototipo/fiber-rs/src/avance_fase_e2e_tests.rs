@@ -289,6 +289,8 @@ fn avance_json_nunca_entra_al_commit_de_fase_ni_a_la_evidencia_del_auditor() {
     )
     .unwrap();
 
+    fs::write(wt.ruta().join(crate::relevo_fase::ARCHIVO), "Relevo privado").unwrap();
+
     // La evidencia del auditor ignora .quimera/avance.json y solo captura src/mapa.ts.
     let alcance = vec!["src/mapa.ts".into()];
     let (snapshot, diffs) = SnapshotAuditoria::capturar(wt.ruta(), &base, &alcance)
