@@ -96,7 +96,7 @@ export const columnasTablero = {
   pendiente: { titulo: 'Por hacer', vacio: 'No hay fases ni tarjetas pendientes.' },
   en_curso: { titulo: 'Haciendo', vacio: 'No hay fases en curso.' },
   revisando: { titulo: 'En revisión', vacio: 'No hay fases en revisión.' },
-  fallida: { titulo: 'Falla', vacio: 'No hay fallos ni decisiones pendientes.' },
+  fallida: { titulo: 'Falla o te espera', vacio: 'No hay fallos ni decisiones pendientes.' },
   verificada: { titulo: 'Hecho', vacio: 'Todavía no hay fases verificadas.' },
 } as const;
 export type ColumnaTablero = keyof typeof columnasTablero;

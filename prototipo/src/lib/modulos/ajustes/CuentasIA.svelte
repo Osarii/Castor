@@ -82,7 +82,7 @@
         {#snippet avisosCuentas(cuentas)}
           {#each cuentas as cuenta (cuenta.id)}
             {#if cuenta.duplicada_de}
-              <p role="status">"{cuenta.duplicada_de}" y "{cuenta.id}" son la misma cuenta de Codex. Iniciá sesión con otra cuenta en una de ellas.</p>
+              <p role="status">"{cuenta.duplicada_de}" y "{cuenta.id}" son la misma cuenta de Codex. Inicia sesión con otra cuenta en una de ellas.</p>
             {/if}
           {/each}
         {/snippet}

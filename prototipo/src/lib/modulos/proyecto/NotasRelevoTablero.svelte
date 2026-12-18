@@ -16,7 +16,10 @@
         {nota.agente ? nombreProveedor(nota.agente) : 'Agente sin identificar'}
         {#if horaValida}<time datetime={horaValida.toISOString()}>{formatoHora.format(horaValida)}</time>{/if}
       </p>
-      <p class="texto">{nota.texto}</p>
+      {#each nota.texto.split(/^#{1,6}[ \t]+(.+)$/m) as parte, i}
+        {#if i % 2}<strong>{parte}</strong>
+        {:else if parte.trim()}<p class="texto">{parte.trim()}</p>{/if}
+      {/each}
     </article>
   {:else}
     <p class="autor">Todavía no hay notas.</p>
@@ -28,6 +31,7 @@
   h4 { font-size:inherit; }
   article { margin-top:8px; }
   .autor { color:var(--txt2); font-size:var(--f-etiqueta); }
-  time { display:block; }
+  time, strong { display:block; }
+  strong { margin-top:8px; font-size:var(--f-etiqueta); }
   .texto { white-space:pre-wrap; overflow-wrap:anywhere; margin-top:4px; }
 </style>
