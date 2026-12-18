@@ -378,6 +378,70 @@ mod fase_node_e2e;
     }
 
     #[test]
+    fn codex_registra_los_recortes_como_pasos_de_actividad() {
+        struct CodexConSalida;
+        impl Aislamiento for CodexConSalida {
+            fn nombre(&self) -> &'static str { "codex-con-salida" }
+            fn ejecutar(&self, _: &SolicitudAislada) -> Result<SalidaAislada, String> { unreachable!() }
+            fn ejecutar_cancelable_con_lineas(&self, _: &SolicitudAislada, _: &AtomicBool, linea: &(dyn Fn(CanalSalida, &str) + Send + Sync)) -> Result<SalidaAislada, String> {
+                let emitir = |tipo, id, salida: &str| {
+                    let evento = serde_json::json!({
+                        "type": tipo,
+                        "item": {"id": id, "type": "command_execution", "command": "bun test",
+                                 "aggregated_output": salida, "exit_code": 0, "status": "completed"}
+                    });
+                    linea(CanalSalida::Stdout, &evento.to_string());
+                };
+                emitir("item.completed", "breve", "\n... 123 bytes omitted ...\n");
+                emitir("item.completed", "mediano", &"x".repeat(5000));
+                emitir("item.updated", "largo", "");
+                emitir("item.completed", "largo", &"á\n".repeat(3000));
+                let extremo = "x".repeat(512 * 1024);
+                emitir("item.completed", "nativo", &format!("{extremo}\n... 151424 bytes omitted ...\n{extremo}"));
+                Ok(SalidaAislada { exit_code: 0, stdout: r#"{"type":"turn.completed"}"#.into(), stderr: String::new() })
+            }
+        }
+        let (cfg, _, dir) = cfg_con_repo();
+        let proveedor = ProveedorMisionReal::nuevo(cfg.clone(), Arc::new(CodexConSalida), vec![], false, Arc::new(AtomicBool::new(false)))
+            .con_registro_actividad(dir.clone(), "recortes".into());
+        let mut sol = construir_solicitud_rol(&cfg, "codex", RolAgente::Implementacion, "prueba").unwrap();
+        proveedor.ejecutar_agente(&mut sol, "codex", "implementer").unwrap();
+        let actividad = crate::actividad_corrida::leer(&dir, "recortes", 0).unwrap();
+        let avisos: Vec<_> = actividad.pasos.iter().filter(|p| p.tipo == "recorte_salida").collect();
+        assert_eq!(avisos.len(), 2);
+        assert!(avisos.iter().all(|p| p.truncado && p.comando.as_deref() == Some("bun test")));
+        assert!(avisos[0].subtitulo.as_deref().unwrap().contains("pesó 9 KB"));
+        assert_eq!(avisos[1].subtitulo.as_deref(), Some("Codex omitió 151424 bytes al capturar la salida."));
+        let eventos: Vec<Value> = actividad.pasos.iter().filter(|p| p.tipo == "salida")
+            .map(|p| serde_json::from_str(p.cuerpo.as_deref().unwrap()).unwrap()).collect();
+        assert_eq!(eventos.len(), 5);
+        assert_eq!(eventos[3]["item"]["id"], "largo");
+        assert_eq!(eventos[3]["item"]["exit_code"], 0);
+        assert!(eventos[3]["item"]["aggregated_output"].as_str().unwrap().starts_with("á\n"));
+        let resumen = crate::actividad_corrida::leer_resumen(&dir, "recortes").unwrap();
+        assert!(resumen.pasos.contains(avisos[1]));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn las_consignas_de_codex_comparten_las_reglas_de_salida() {
+        let (cfg, sha, dir) = cfg_con_repo();
+        let manifiesto = manifiesto_prueba(sha);
+        let implementador = prompt_implementador(&manifiesto.assignments[0], &manifiesto.objective, "Edita el módulo.");
+        let pruebas = ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: "1 passed".into() };
+        let auditor = prompt_auditor(&manifiesto.objective, &[], &[], &pruebas, "", 1, true);
+        for (rol, prompt) in [(RolAgente::Implementacion, implementador), (RolAgente::Revision, auditor)] {
+            let sol = construir_solicitud_rol(&cfg, "codex", rol, &prompt).unwrap();
+            let consigna = sol.args.last().unwrap();
+            assert_eq!(consigna.matches(REGLAS_SALIDA_HERRAMIENTAS).count(), 1);
+            assert!(consigna.contains("`bun test <archivo>`, `cargo test <nombre>`"));
+            assert!(consigna.contains("conteos, claves o una vista previa con `head`"));
+            assert!(consigna.contains("Redirige a un archivo"));
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn agy_sin_sesion_cancela_y_no_registra_url_oauth() {
         struct LoginPendiente;
         impl Aislamiento for LoginPendiente {

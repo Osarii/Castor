@@ -144,6 +144,13 @@ export class AcumuladorTraza {
     const eventos = paso.tipo === 'salida' ? leerEventos(cuerpo, paso.id) : null;
     if (eventos?.length === 0) return;
     const inv = this.invocacion(titulo);
+    if (paso.tipo === 'recorte_salida') {
+      const comando = breve(comandoLimpio(paso.comando ?? undefined));
+      const label = comando ? `Se recortó la salida de «${comando}»` : 'Se recortó la salida';
+      this.crear({ parentId: inv.id, agente: inv.agente, label, kind: 'io', status: 'ok',
+        detail: paso.subtitulo ?? undefined });
+      return;
+    }
     if (paso.tipo === 'salida' && eventos === null) {
       this.mensaje(inv, cuerpo);
       return;

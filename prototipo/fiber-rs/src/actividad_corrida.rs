@@ -6,7 +6,7 @@ mod vivo;
 pub(crate) use vivo::EtapaActividad;
 pub use vivo::PasoVivo;
 
-const LIMITE: usize = 4096;
+pub(super) const LIMITE: usize = 4096;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PasoActividad {

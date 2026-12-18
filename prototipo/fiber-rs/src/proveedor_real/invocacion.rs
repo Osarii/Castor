@@ -1,6 +1,64 @@
 use super::*;
 use crate::registro_agentes::{self, AgenteCli};
 
+fn omision_codex(salida: &str) -> Option<usize> {
+    // En 0.177.4 el buffer de la transcripción guarda 512 KiB por extremo
+    // e intercala esta línea. El límite del contexto del modelo no viaja en este evento.
+    const MITAD: usize = 512 * 1024;
+    salida.match_indices("\n... ").find_map(|(inicio, marca)| {
+        if inicio < MITAD { return None; }
+        let (linea, cola) = salida[inicio + marca.len()..].split_once('\n')?;
+        let cantidad = linea.strip_suffix(" bytes omitted ...")?;
+        if cola.len() < MITAD || !cantidad.bytes().all(|b| b.is_ascii_digit()) { return None; }
+        cantidad.parse::<usize>().ok().filter(|&n| n > 0)
+    })
+}
+
+/// Devuelve el evento reducido para el registro, el comando y, solo si el agente no leyó
+/// la salida completa, el aviso para la actividad.
+fn salida_comando_codex(linea: &str) -> Option<(String, String, Option<String>)> {
+    const TOPE: usize = crate::agents::LIMITE_TOKENS_SALIDA_CODEX;
+    let limite = crate::actividad_corrida::LIMITE;
+    if linea.len() <= limite { return None; }
+    let mut evento: Value = serde_json::from_str(linea).ok()?;
+    if evento["type"] != "item.completed" || evento["item"]["type"] != "command_execution" {
+        return None;
+    }
+    let salida = evento["item"]["aggregated_output"].as_str()?;
+    let omitidos = omision_codex(salida);
+    crate::secretos::redactar_json(&mut evento);
+    let item = &evento["item"];
+    let comando_completo = item["command"].as_str()?;
+    let comando: String = comando_completo.chars().take(240).collect();
+    let salida = item["aggregated_output"].as_str()?;
+    let bytes = salida.len();
+    if omitidos.is_none() && evento.to_string().len() <= limite { return None; }
+
+    // Conserva el evento válido para que la app pueda cerrar el comando y leer su código de salida.
+    let mut fin = limite.min(bytes);
+    while !salida.is_char_boundary(fin) { fin -= 1; }
+    let mut vista = salida[..fin].to_owned();
+    if serde_json::to_string(comando_completo).ok()?.len() > limite / 2 {
+        evento["item"]["command"] = Value::String(comando.clone());
+    }
+    loop {
+        evento["item"]["aggregated_output"] = Value::String(vista.clone());
+        let registro = evento.to_string();
+        if registro.len() <= limite || vista.is_empty() {
+            let detalle = match omitidos {
+                Some(n) => Some(format!("Codex omitió {n} bytes al capturar la salida.")),
+                // Codex estima 4 bytes por token; por debajo del tope el agente la leyó completa.
+                None if bytes > TOPE * 4 => Some(format!("La salida pesó {} KB; el agente lee como máximo unos {TOPE} tokens.", bytes.div_ceil(1024))),
+                None => None,
+            };
+            return Some((registro, comando, detalle));
+        }
+        let mut mitad = vista.len() / 2;
+        while !vista.is_char_boundary(mitad) { mitad -= 1; }
+        vista.truncate(mitad);
+    }
+}
+
 impl ProveedorMisionReal {
     pub(crate) fn redactar_cierre(&self, prompt: &str, modelo: Option<crate::mission::ConfigModelo>) -> Result<String, String> {
         let mut sol = crate::agents::construir_solicitud_rol(&self.config, "claude", crate::agents::RolAgente::Revision, prompt)?;
@@ -104,7 +162,24 @@ impl ProveedorMisionReal {
               });
             }
             let salida = self.ejecutar_con_autenticacion(sol, agente, rol, &|linea| {
-                if !linea.trim().is_empty() { self.emitir_invocacion(agente, rol, "salida", Some(linea.to_owned()), None, None, None); }
+                let Some((data, mision)) = &self.registro_actividad else { return; };
+                if linea.trim().is_empty() { return; }
+                let recorte = (agente == "codex").then(|| salida_comando_codex(linea)).flatten();
+                let cuerpo = recorte.as_ref().map_or(linea, |(registro, _, _)| registro);
+                self.emitir_invocacion(agente, rol, "salida", Some(cuerpo.to_owned()), None, None, None);
+                if let Some((_, comando, Some(detalle))) = recorte {
+                    let paso = crate::actividad_corrida::PasoActividad {
+                        id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
+                        tipo: "recorte_salida".into(), titulo: format!("{agente} · {rol}"),
+                        subtitulo: Some(detalle), ruta: None, duracion_ms: None,
+                        fallo: false, en_curso: false, cuerpo_tipo: None, cuerpo: None,
+                        comando: Some(comando), codigo_salida: None, rol: Some(rol.into()),
+                        agente: Some(agente.into()), ts: None, truncado: true,
+                    };
+                    if let Err(error) = crate::actividad_corrida::agregar_eventos(data, mision, &[paso]) {
+                        eprintln!("No se pudo registrar el recorte de salida de misión {mision}: {error}");
+                    }
+                }
             }, informe);
             let _ = fin.send(());
             salida

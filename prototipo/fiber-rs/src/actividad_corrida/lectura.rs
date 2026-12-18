@@ -121,15 +121,16 @@ impl Lectura {
         let fallo = paso.fallo || (paso.tipo == "fin" && (paso.cuerpo.is_some() || paso.codigo_salida.is_some_and(|n| n != 0)));
         let hito = fallo || matches!(paso.tipo.as_str(), "comando" | "edicion" | "lectura" | "archivo" | "texto" | "salida" | "fin");
         let ultimo = !paso.en_curso && paso.tipo != "pensamiento";
+        let recorte = paso.tipo == "recorte_salida";
         let transicion = clave_transicion(paso);
-        if !(primero || hito || ultimo || transicion.is_some()) { return; }
+        if !(primero || hito || ultimo || recorte || transicion.is_some()) { return; }
         let mut compacto = PasoActividad {
             cuerpo: (fallo && paso.cuerpo_tipo.as_deref() != Some("diff")).then(|| paso.cuerpo.clone()).flatten(),
             fallo, ..paso_sin_cuerpo(paso)
         };
-        if !fallo { compacto.comando = None; }
+        if !fallo && !recorte { compacto.comando = None; }
         let entrada = (self.posiciones.len(), Arc::new(compacto));
-        for (guardar, clave) in [(primero, "primero"), (hito, "hito"), (ultimo, "ultimo")] {
+        for (guardar, clave) in [(primero, "primero"), (hito, "hito"), (ultimo, "ultimo"), (recorte, "recorte_salida")] {
             if guardar { self.resumen.insert(clave.into(), entrada.clone()); }
         }
         if let Some(clave) = transicion { self.resumen.insert(clave, entrada); }

@@ -151,7 +151,8 @@ function hijosDe(spans: SpanTraza[], padre: string, activa: boolean) {
   const grupos = new Map<string, SpanTraza[]>();
   for (const span of spans) {
     if (respuesta.test(span.label) || span.status === 'queued') continue;
-    const clave = edicion.test(span.label) ? 'edicion' : lectura.test(span.resumen ?? span.label) ? 'lectura'
+    const clave = span.label.startsWith('Se recortó la salida') ? `recorte:${span.id}`
+      : edicion.test(span.label) ? 'edicion' : lectura.test(span.resumen ?? span.label) ? 'lectura'
       : span.kind === 'model' ? 'enfoque' : span.kind === 'tool' ? proposito(span)
       : span.status === 'error' ? 'otro' : undefined;
     if (!clave) continue;
@@ -161,6 +162,10 @@ function hijosDe(spans: SpanTraza[], padre: string, activa: boolean) {
   }
   return [...grupos].map(([clave, grupo]): HitoTraza => {
     const ultima = grupo[grupo.length - 1];
+    if (clave.startsWith('recorte:')) {
+      return { ...ultima, id: padre + ':' + clave, parentId: padre, resumen: ultima.detail,
+        archivos: [], registros: [], marcas: [ultima] };
+    }
     const enCurso = activa && ultima.status === 'running' && tieneRelojPropio(ultima);
     const estado = enCurso ? 'running' : ultima.status === 'running' ? 'queued' : ultima.status;
     const archivos = archivosDe(grupo);

@@ -280,6 +280,18 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
         assert!(sol.env.iter().any(|(k, _)| k == "HOME"));
     }
 
+    #[test]
+    fn codex_limita_la_salida_de_herramientas() {
+        let sol = construir_solicitud_codex(&cfg_prueba(), "Objetivo").unwrap();
+        assert!(sol.args.windows(2).any(|a| a == ["-c", "tool_output_token_limit=2000"]));
+    }
+
+    #[test]
+    fn codex_recibe_ai_agent_en_el_entorno_aislado() {
+        let sol = construir_solicitud_codex(&cfg_prueba(), "Objetivo").unwrap();
+        assert!(sol.env.iter().any(|(clave, valor)| clave == "AI_AGENT" && valor == "1"));
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn codex_solicita_rutas_autorizadas_sin_cache_darwin() {
