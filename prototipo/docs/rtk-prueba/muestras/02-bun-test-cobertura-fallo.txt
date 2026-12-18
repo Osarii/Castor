@@ -1,0 +1,57 @@
+# Muestra M02 — bun test tests/cobertura-electoral.test.js (1 fallo real)
+# Origen: a6c0202b L151
+# Comando: bun test tests/cobertura-electoral.test.js
+# Bytes reales completos: 2568 (exit=1)
+---
+bun test v1.4.5 (a7733435c)
+
+tests/cobertura-electoral.test.js:
+(pass) el cotejo conserva las dos papeletas separadas de Guanacaste en 1966 [0.19ms]
+(pass) la declaratoria de 1974 conserva la inscripción republicana y la papeleta de Unificación [0.02ms]
+(pass) las actas del Congreso distinguen votos disidentes y curules sin recuento por papeleta [0.03ms]
+(pass) el censo distingue las inscripciones homónimas de Republicano Nacional y Demócrata [0.02ms]
+(pass) los datos de 2026 reproducen los cómputos con el exterior y los 57 escaños [0.12ms]
+(pass) los recuentos provisionales distinguen votos, curules y dictámenes de minoría [0.03ms]
+(pass) las hojas recuperadas desagregan los dos dictámenes de 1948 y el recuento de 1942 [0.15ms]
+(pass) las curules nuevas de Vanguardia en 1944 distinguen un mandato que seguía vigente [0.08ms]
+(pass) el inventario electoral cruza cada papeleta con un resultado y su referencia [31.89ms]
+(pass) la evidencia electoral reproduce las decisiones de elegibilidad con enteros [3.95ms]
+(pass) las fichas incluidas enlazan todas sus participaciones electorales verificadas [0.43ms]
+(pass) el conjunto de principales y cada motivo se reproducen desde las fuentes del censo [0.63ms]
+(pass) la lista inicial queda resuelta contra el censo y las fuentes [0.30ms]
+375 |     if (grupo.principal) expect(grupo.motivoPrincipal, grupo.id).toBeTruthy();
+376 |   }
+377 |   const principales = elegibles.filter((grupo) => grupo.principal).map(({ id }) => id);
+378 |   const principalesSinFicha = principales.filter((id) => !completas.has(id));
+379 |   const fichasNoPrincipales = [...completas].filter((id) => !principales.includes(id));
+380 |   expect({ principalesSinFicha, fichasNoPrincipales }).toEqual({ principalesSinFicha: [], fichasNoPrincipales: [] });
+                                                             ^
+error: expect(received).toEqual(expected)
+
+  {
+    "fichasNoPrincipales": [],
+-   "principalesSinFicha": [],
++   "principalesSinFicha": [
++     "constitucional",
++     "democrata",
++     "independiente",
++     "nacional-1936",
++     "nacional-independiente",
++     "republicano",
++     "republicano-1928",
++     "unificacion-nacional",
++     "union-nacional-1928",
++     "union-republicana",
++   ],
+  }
+
+- Expected  - 1
++ Received  + 12
+
+      at <anonymous> (<repo-politica-cr>/tests/cobertura-electoral.test.js:380:56)
+(fail) aceptación de F2: solo los partidos importantes, todos con ficha completa [0.21ms]
+
+ 13 pass
+ 1 fail
+ 342187 expect() calls
+Ran 14 tests across 1 file. [43.00ms]

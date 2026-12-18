@@ -1,0 +1,640 @@
+# Muestra M03 — cat docs/cobertura-electoral.md docs/verificacion-historica.md && wc -c datos/*.json && cat tests/cobertura-electoral.test.js
+# Origen: a6c0202b L73
+# Comando: cat docs/cobertura-electoral.md docs/verificacion-historica.md && wc -c datos/*.json && cat tests/cobertura-electoral.test.js
+# Bytes reales completos: 78292 (exit=0)
+---
+# Cobertura electoral de Brújula Tica
+
+**Estado: cobertura parcial al 2026-12-18.** Desde el 1926-01-01 hasta la elección nacional del 1 de febrero de 2026. La última declaratoria nacional registrada es la de diputaciones del 23 de marzo de 2026, resolución 2363-E11-2026. El censo contiene **232 agrupaciones, 1894 filas electorales y 227 combinaciones de fecha, cargo, vuelta y circunscripción**. Hay 62 agrupaciones con elegibilidad documentada y 25 principales conforme al nuevo criterio. 14 fichas cuentan con datos completos en el archivo y 11 fichas principales siguen fuera de aceptación. El conjunto de principales constituye un mínimo documentado hasta cerrar las lagunas históricas.
+
+[Declaratoria de elección de Presidencia y Vicepresidencias 1876-E11-2026](https://www.tse.go.cr/juris/relevantes/1876-E11-2026.html) · [Declaratoria de elección de diputaciones 2363-E11-2026](https://www.tse.go.cr/juris/relevantes/2363-E11-2026.html) · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1)
+
+## Regla reproducible
+
+Se mantiene el inventario completo de papeletas y agrupaciones, incluidas las que solo obtuvieron votos, las que tienen escaños inferiores al umbral y las que están documentadas como integrantes de coaliciones. El campo `elegibilidad` conserva la evidencia histórica más amplia del censo (una curul ordinaria, 5 % presidencial en primera ronda, paso a segunda ronda o asignación de Presidencia). El campo `principal` determina el conjunto que debe tener ficha completa, según [el ajuste de alcance](ajuste-alcance-f2.md).
+
+Para reproducir la importancia electoral de cada agrupación desde 1926:
+
+1. En los resultados nacionales presidenciales, una asignación documentada de Presidencia cumple. Una cifra verificada de votos presidenciales cumple si `votosCandidatura * 10 >= votosValidos`. Se emplean enteros y el denominador de la misma vuelta.
+2. Para diputaciones ordinarias se suman los puestos propietarios documentados por agrupación, fecha y corporación. Cada circunscripción aparece una sola vez. Se incorpora una adjudicación nominativa solamente cuando la identidad y la elección están acreditadas y su puesto no se cuenta en una papeleta registrada. El umbral es cinco curules en una sola elección. Vicepresidencias y constituyentes tienen cargo propio.
+3. Cada motivo guarda la fecha, criterio y las referencias a resultados o adjudicaciones, que contienen las citas y localizadores. La unión de las tres condiciones determina `principal`. Las agrupaciones principales llevan `fichaRequerida: completa`; las demás, `ninguna`. La prueba independiente reconstruye los motivos y conserva intacta la prueba de aceptación de F2.
+4. Los resultados se atribuyen a la papeleta que presentó la candidatura. La mera pertenencia a una coalición no adjudica sus votos ni escaños a los miembros. Las relaciones de alianza, fusión, escisión, cambio de nombre y antecedentes permanecen en el censo.
+
+Cuando una cifra no está documentada se consigna `null`. El dato provisional se conserva identificado y las adjudicaciones desconocidas quedan abiertas. La asignación por llamamiento del Congreso en 1932 y la ratificación de Ulate en 1949 se documentan separadamente de la votación. La cobertura requiere cotejar los procesos históricos pendientes; el estado del censo sigue siendo `cobertura-parcial`.
+
+## Conjunto principal documentado
+
+El siguiente inventario se obtiene del censo. La columna de evidencia es un ejemplo de un motivo por agrupación. El arreglo completo `motivoPrincipal` conserva las demás elecciones que cumplen.
+
+| Agrupación (ID) | Motivo comprobado | Estado de ficha |
+| --- | --- | --- |
+| Bloque de la Victoria (bloque-victoria) | 1944-02-13 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Ficha disponible |
+| Coalición Unidad (unidad) | 1978-02-05 · cinco-diputaciones · 27 curules · [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1978](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18730/0002-1978.pdf?isAllowed=y&sequence=1) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Coalición Unificación Nacional (1966) (unificacion-nacional-1966) | 1966-02-06 · cinco-diputaciones · 26 curules · [Declaratoria de elección de Diputados a la Asamblea Legislativa 1966](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18703/0012-1966.pdf?isAllowed=y&sequence=1) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Constitucional (constitucional) | 1949-10-02 · cinco-diputaciones · 5 curules · [Declaratoria de elección de Diputados a la Asamblea Legislativa, acta 151](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18668/Acta%20151%20%28art.%204%29-1949.pdf?isAllowed=y&sequence=2) · [Su Voto. Elecciones en Costa Rica 1948-1986](https://www.tse.go.cr/imgs/muestra/galeria/su-voto-1948-1986.pdf) | Pendiente de verificación |
+| Demócrata (democrata) | 1944-02-13 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Pendiente de verificación |
+| Frente Amplio (frente-amplio) | 2014-02-02 · cinco-diputaciones · 9 curules · [Declaratoria de elección de diputaciones 0830-E11-2014](https://www.asamblea.go.cr/ca/Documents/Declatoria_diputados_2014-2018.pdf) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Independiente (independiente) | 1958-02-02 · diez-por-ciento · [Elecciones presidenciales en cifras 1953-2022](https://www.tse.go.cr/zip/elecciones/eleccionescifras.zip) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Pendiente de verificación |
+| Liberal Progresista (liberal-progresista) | 2022-02-06 · cinco-diputaciones · 6 curules · [Declaratoria de elección de diputaciones 1555-E11-2022](https://www.tse.go.cr/juris/relevantes/1555-E11-2022.html) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Movimiento Libertario (movimiento-libertario) | 2002-02-03 · cinco-diputaciones · 6 curules · [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 2002](https://www.tse.go.cr/juris/electorales/0432-E-2002.HTM) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Nacional (nacional-1936) | 1936-02-09 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Pendiente de verificación |
+| Nacional Independiente (nacional-independiente) | 1974-02-03 · cinco-diputaciones · 6 curules · [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1974](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18721/0002-1974.pdf?isAllowed=y&sequence=1) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Pendiente de verificación |
+| Nueva República (nueva-republica) | 2022-02-06 · cinco-diputaciones · 7 curules · [Declaratoria de elección de diputaciones 1555-E11-2022](https://www.tse.go.cr/juris/relevantes/1555-E11-2022.html) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Partido Acción Ciudadana (accion-ciudadana) | 2002-02-03 · cinco-diputaciones · 14 curules · [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 2002](https://www.tse.go.cr/juris/electorales/0432-E-2002.HTM) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Partido Liberación Nacional (liberacion-nacional) | 1953-07-26 · cinco-diputaciones · 30 curules · [Declaratoria de elección de Diputados a la Asamblea Legislativa 1953](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18693/diputados-1953.pdf?isAllowed=y&sequence=1) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Progreso Social Democrático (progreso-social-democratico) | 2022-02-06 · cinco-diputaciones · 10 curules · [Declaratoria de elección de diputaciones 1555-E11-2022](https://www.tse.go.cr/juris/relevantes/1555-E11-2022.html) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Pueblo Soberano (pueblo-soberano) | 2026-02-01 · cinco-diputaciones · 31 curules · [Declaratoria de elección de diputaciones 2363-E11-2026](https://www.tse.go.cr/juris/relevantes/2363-E11-2026.html) · [Cómputo de votos. Elecciones febrero 2026](https://www.tse.go.cr/zip/elecciones/computovotos_febrero2026.zip) | Ficha disponible |
+| Republicano (republicano) | 1958-02-02 · cinco-diputaciones · 11 curules · [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1958](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18679/0348-1958.pdf?isAllowed=y&sequence=1) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Pendiente de verificación |
+| Republicano (candidaturas de 1928 y 1932) (republicano-1928) | 1928-02-12 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Pendiente de verificación |
+| Republicano Nacional (republicano-nacional) | 1932-02-14 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Ficha disponible |
+| Restauración Nacional (restauracion-nacional) | 2018-02-04 · cinco-diputaciones · 14 curules · [Declaratoria de elección de diputaciones 1230-E11-2018](https://www.tse.go.cr/juris/relevantes/1230-E11-2018.html) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Ficha disponible |
+| Unidad Social Cristiana (unidad-social-cristiana) | 1986-02-02 · cinco-diputaciones · 25 curules · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) · [Atlas Electoral de Costa Rica. Diputaciones 1986](http://atlaselectoral.tse.go.cr/diputacion/1986/area.xlsx) | Ficha disponible |
+| Unificación Nacional (unificacion-nacional) | 1970-02-01 · cinco-diputaciones · 22 curules · [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1970](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18712/0003-1970.pdf?isAllowed=y&sequence=1) · [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Pendiente de verificación |
+| Unión Nacional (union-nacional) | 1948-02-08 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) · [Las elecciones olvidadas: 1948 a 1949](https://www.tse.go.cr/revista/art/27/para_entender_archivos/mora_chinchilla.htm) | Pendiente de verificación |
+| Unión Nacional (1928) (union-nacional-1928) | 1928-02-12 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Pendiente de verificación |
+| Unión Republicana (union-republicana) | 1932-02-14 · diez-por-ciento · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Pendiente de verificación |
+
+## Resolución de la lista inicial
+
+| Agrupación o antecedente | Resolución | Importancia documentada |
+| --- | --- | --- |
+| Republicano Nacional (republicano-nacional) | Presidencias de 1932, 1936 y 1940 y diputaciones propias. Mantener separados los homónimos posteriores y la coalición de 1944. [Partidos políticos cancelados](https://tse.go.cr/partidos_cancelados.html) · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Sí |
+| Vanguardia Popular (vanguardia-popular) | Tres nuevos propietarios en 1944 y uno en San José en 1946. La victoria de 1944 corresponde a Bloque de la Victoria; en 1948 no se ha acreditado la adjudicación de cinco curules en una elección. Se conserva la ficha anterior en documentación histórica del censo. [Recuento y declaratoria provisional de diputaciones de 1946](https://museodegacetas.imprentanacional.go.cr/pub/1946/05/01/COMP_01_05_1946.pdf) | Umbral aún no acreditado |
+| Antecedente de Vanguardia Popular (bloque-obreros-campesinos) | El movimiento comunista mantuvo este rótulo hasta la disolución y fundación de Vanguardia en 1943. Las candidaturas presidenciales documentadas no alcanzan 10 %. Pendientes adjudicaciones de 1942. [La participación del Partido Comunista de Costa Rica en la década de 1930: el caso de los comicios de 1934](https://agora.edu.es/descarga/articulo/1230949.pdf) | Umbral aún no acreditado |
+| Unión Nacional (union-nacional) | Presidencia de 1949 por ratificación de la elección de 1948 y victoria presidencial en 1958; separar la inscripción de 2005 y la agrupación de 1928. [Democracia y elecciones en Costa Rica. Dos contribuciones polémicas](https://www.sinabi.go.cr/Biblioteca%20Digital/LIBROS%20COMPLETOS/Molina%20Ivan/Democracia%20y%20elecciones%20en%20Costa%20Rica.pdf) · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Sí |
+| Unión Nacional de 1928 (union-nacional-1928) | Victoria presidencial de Cleto González Víquez en 1928. La identidad de las agrupaciones homónimas queda diferenciada mientras falta acreditar continuidad. [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) | Sí |
+| Unión Nacional de 2005 (union-nacional-2005) | Inscripción diferenciada; obtuvo una diputación en 2006 y no cumple el nuevo umbral. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 2006](https://www.tse.go.cr/juris/electorales/1137-E-2006.HTM) | Umbral aún no acreditado |
+| Liberación Nacional (liberacion-nacional) | Presidencias y curules propias desde 1953. Se conserva la fecha de carta fundacional de 1951 y se distingue su inscripción posterior. [Declaratoria de elección de Diputados a la Asamblea Legislativa 1953](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18693/diputados-1953.pdf?isAllowed=y&sequence=1) | Sí |
+| Antecedente de Liberación Nacional (social-democrata) | El Partido Social Demócrata de 1949 tiene representación propia, inferior al nuevo umbral. Su papel como antecedente no transfiere escaños de Liberación Nacional. [Declaratoria de elección de diputaciones constituyentes, acta 17](https://vlex.co.cr/vid/resolucion-n-0017-1949-845658068) | Umbral aún no acreditado |
+| Unidad Social Cristiana (unidad-social-cristiana) | Presidencias y curules propias. Constitución mediante la fusión de cuatro integrantes de Unidad en 1983. [Atlas Electoral de Costa Rica 1953-2026. Votos por agrupación y territorio](https://raw.githubusercontent.com/juaniflls/atlas-electoral-costa-rica/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos/votos.csv) | Sí |
+| Coalición Unidad (unidad) | Presidencia y 27 curules en 1978, 18 en 1982. Se atribuyen los resultados a la coalición. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1978](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18730/0002-1978.pdf?isAllowed=y&sequence=1) | Sí |
+| Antecesor de Unidad Social Cristiana (renovacion-democratica) | Diputaciones propias de 1974 por debajo de cinco. Integró Unidad y la fusión. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1974](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18721/0002-1974.pdf?isAllowed=y&sequence=1) | Umbral aún no acreditado |
+| Antecesor de Unidad Social Cristiana (democrata-cristiano) | Una diputación en San José en 1970. Integró Unidad y la fusión. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1970](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18712/0003-1970.pdf?isAllowed=y&sequence=1) | Umbral aún no acreditado |
+| Antecesor de Unidad Social Cristiana (republicano-calderonista) | Integró Unidad y la fusión. Sin evidencia de cinco curules propias o candidatura presidencial sobre el umbral. [Las alianzas electorales en la perspectiva jurídica costarricense](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4130/sobrado%5B1%5D.pdf?isAllowed=y&sequence=1) | Umbral aún no acreditado |
+| Antecesor de Unidad Social Cristiana (union-popular) | Integró Unidad y la fusión. Sin evidencia de cinco curules propias o candidatura presidencial sobre el umbral. [Las alianzas electorales en la perspectiva jurídica costarricense](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4130/sobrado%5B1%5D.pdf?isAllowed=y&sequence=1) | Umbral aún no acreditado |
+| Coalición Unificación Nacional de 1966 (unificacion-nacional-1966) | Victoria presidencial de José Joaquín Trejos; su inscripción se distingue de la de 1969. [Declaratoria de elección de Diputados a la Asamblea Legislativa 1966](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18703/0012-1966.pdf?isAllowed=y&sequence=1) | Sí |
+| Partido Unificación Nacional (unificacion-nacional) | Inscripción de 1969, con 22 curules en 1970 y 16 en 1974. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1970](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18712/0003-1970.pdf?isAllowed=y&sequence=1) | Sí |
+| Movimiento Libertario (movimiento-libertario) | Seis diputaciones en 2002 y 2006, nueve en 2010. Falta completar la ficha y los retratos. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 1998](https://www.tse.go.cr/juris/electorales/0003-1998.HTM) · [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 2002](https://www.tse.go.cr/juris/electorales/0432-E-2002.HTM) | Sí |
+| Acción Ciudadana (accion-ciudadana) | Dos presidencias y curules propias. Agenda Ciudadana de 2026 mantiene resultados separados. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 2002](https://www.tse.go.cr/juris/electorales/0432-E-2002.HTM) | Sí |
+| Frente Amplio (frente-amplio) | Nueve curules en 2014, seis en 2022 y siete en 2026. [Declaratoria de elección de diputaciones a la Asamblea Legislativa de 2006](https://www.tse.go.cr/juris/electorales/1137-E-2006.HTM) · [Declaratoria de elección de diputaciones 0830-E11-2014](https://www.asamblea.go.cr/ca/Documents/Declatoria_diputados_2014-2018.pdf) | Sí |
+| Restauración Nacional (restauracion-nacional) | Catorce curules y participación en la segunda vuelta en 2018. Inactividad registral desde 2024, distinta de una cancelación. [Restauración Nacional](https://www.tse.go.cr/restauracionnacional.html) · [Información básica sobre la Asamblea Legislativa de la República de Costa Rica](https://www.asamblea.go.cr/p/Documentos%20compartidos/basica_2020.pdf) · [Declaratoria de elección de diputaciones 1230-E11-2018](https://www.tse.go.cr/juris/relevantes/1230-E11-2018.html) | Sí |
+| Nueva República (nueva-republica) | Siete diputaciones en 2022. Organización propia tras la separación de Fabricio Alvarado de Restauración Nacional. [Declaratoria de elección de diputaciones 1555-E11-2022](https://www.tse.go.cr/juris/relevantes/1555-E11-2022.html) | Sí |
+| Liberal Progresista (liberal-progresista) | Seis diputaciones en 2022. [Liberal Progresista](https://www.tse.go.cr/liberalprogresista.html) · [Eliecer Feinzaig Mintz](https://liberal-international.org/people/eliecer-feinzaig-mintz/) · [Declaratoria de elección de diputaciones 1555-E11-2022](https://www.tse.go.cr/juris/relevantes/1555-E11-2022.html) | Sí |
+| Pueblo Soberano (pueblo-soberano) | Presidencia y 31 diputaciones en 2026. Inscripción propia respecto de Progreso Social Democrático. [Declaratoria de elección de diputaciones 2363-E11-2026](https://www.tse.go.cr/juris/relevantes/2363-E11-2026.html) | Sí |
+
+## Series y reconstrucción
+
+Para 1953–2022 se contrastaron las exportaciones por provincia del Atlas Electoral del TSE y la compilación de Juan Ignacio Garbanzo Fallas (versión 39c1fee9f5949ce14d453e52bd591745fc32c90e) con las declaratorias oficiales y cuadros presidenciales. El censo conserva la auditoría de las diferencias fila por fila. Para 2026 se usaron el libro de cómputo y las dos resoluciones definitivas. En las cifras presidenciales nacionales se incluye el voto exterior. Al agregar el detalle provincial de diputaciones se excluyen los subtotales nacionales para evitar duplicaciones.
+
+[Estadísticas del TSE](https://www.tse.go.cr/estadisticas_elecciones.html) · [Atlas Electoral](http://atlaselectoral.tse.go.cr/) · [Compilación de Garbanzo Fallas](https://github.com/juaniflls/atlas-electoral-costa-rica/tree/39c1fee9f5949ce14d453e52bd591745fc32c90e/salidas/datos) · [Colección RIDE](https://ride.tse.go.cr/xmlui/handle/123456789/2372).
+
+Los datos del Congreso Constitucional se reconstruyen con actas legislativas, La Gaceta, la nómina de Obregón y las hojas de la UCR, publicadas en 2001 y recuperadas del archivo web. Cada hoja se identificó por título y cargo, se leyeron los subtotales y encabezados por papeleta y se comprobó que las sumas provinciales correspondieran a los totales. Los rótulos de 1930, 1934, 1938, 1942 y 1948 cuya continuidad registral queda abierta conservan identificadores propios. Los votos blancos se excluyen del subtotal válido. Los disidentes de 1938 se conservan en su campo separado.
+
+Las once elecciones legislativas históricas conservan el estado de verificación. Los datos recuperados no acreditan por sí solos todas las adjudicaciones.
+
+| Elección legislativa | Filas | Resultado del cotejo y límite |
+| --- | --- | --- |
+| 1928-02-12 | 0 | El catálogo identifica el decreto 2 de adjudicación. El acceso directo al expediente devolvió una página de bloqueo. Faltan la nómina comprobable por papeleta y el cuadro legislativo provincial. [Decreto n.° 2 de elección de diputados al Congreso, 1928-1932](https://www.archivodigital.go.cr/index.php/elecciones-para-diputados-decreto-n-2-de-2-de-mayo-se-declaran-legalmente-electos-los-diputados-al-congreso-para-el-per-odo-1928-1932-en-este-expediente-se-resuelven-algunas-demandas-de-nulidad-presentadas-sobre-estas-elecciones-inici-) · [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) |
+| 1930-02-09 | 29 | Se recuperó la hoja E-1930 de Molina: subtotales de las siete provincias (filas 23, 38, 47, 57, 67, 73, 78). Alajuela conserva el subtotal oficial de 6963, superior en 312 al subtotal inicial. En total, 32741 votos por papeleta. Siguen abiertas las restantes adjudicaciones por lista. [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) · [Elecciones de medio período: 9 de febrero de 1930](https://web.archive.org/web/20050413235635/http://historia.fcs.ucr.ac.cr/bases/E-1930%20(15).xls) · [La Gaceta del 1930-05-13](https://museodegacetas.imprentanacional.go.cr/pub/1930/05/13/COMP_13_05_1930.pdf) · [Demoperfectocracia. La democracia pre-reformada en Costa Rica (1885–1948)](https://euna.una.ac.cr/index.php/EUNA/catalog/download/239/13/10?inline=1) · [Urnas de lo inesperado. Fraude electoral y lucha política en Costa Rica (1901–1948)](https://www.asamblea.go.cr/sd/referencia_cedil/2020/25_mujeresparlamentarias/Urnas_inesp.pdf) |
+| 1932-02-14 | 0 | Las nóminas publicadas por la Asamblea mezclan las dos renovaciones del Congreso. Falta un cuadro de votos legislativos por provincia y una declaratoria que identifique las papeletas adjudicadas. [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) · [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) |
+| 1934-02-11 | 32 | Se recuperó E-1934 cantones, subtotales oficiales de las siete provincias (filas 26, 41, 52, 64, 76, 84, 91). Se excluyen 186 votos en blanco, según la columna final. Se conservaron las adjudicaciones documentadas del Bloque y del Republicano Nacional. Faltan adjudicaciones de las restantes papeletas. [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) · [El desempeño electoral del Partido Comunista de Costa Rica (1931-1948)](https://www.kerwa.ucr.ac.cr/bitstreams/330ca336-d157-43cb-bc32-17c26eb19f30/download) · [La participación del Partido Comunista de Costa Rica en la década de 1930: el caso de los comicios de 1934](https://agora.edu.es/descarga/articulo/1230949.pdf) · [Elecciones de medio período: 1934-02-11](https://web.archive.org/web/20050413222057id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1934%20(17).xls) |
+| 1936-02-09 | 7 | Se leyó el decreto 3 con 22 propietarios separados de las suplencias. Se acreditaron los ceros de diputaciones del Bloque por provincia. La nota del cuadro 3 de Molina etiqueta las cifras provinciales de 1936 como presidenciales. Falta el cuadro legislativo por papeleta y la adjudicación partidaria de los titulares. [Decreto n.° 3 de declaratoria de diputados del Congreso Constitucional](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18669/Decreto%203-1936%20%28declaratoria%20diputados%29.pdf?isAllowed=y&sequence=1) · [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) · [Altas expectativas, bajos resultados: la participación de los comunistas costarricenses en las elecciones nacionales de 1936](https://www.kerwa.ucr.ac.cr/bitstreams/6f05fe84-5f7a-46fc-a37f-fa3bada1a7a7/download) · [El desempeño electoral del Partido Comunista de Costa Rica (1931-1948)](https://www.kerwa.ucr.ac.cr/bitstreams/330ca336-d157-43cb-bc32-17c26eb19f30/download) |
+| 1938-02-13 | 24 | Se recuperó E-1938, subtotales provinciales, filas 26, 39, 48, 59, 69, 75 y 81. Se añadió el voto de las papeletas que carecían de recuento en Heredia, Guanacaste y Limón. En San José y Cartago el subtotal de Molina difiere del recuento previamente transcrito de La Gaceta; se conservaron las cifras de ese recuento y se anotó la discrepancia. Faltan adjudicaciones y cotejo de los cómputos definitivos. [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) · [El desempeño electoral del Partido Comunista de Costa Rica (1931-1948)](https://www.kerwa.ucr.ac.cr/bitstreams/330ca336-d157-43cb-bc32-17c26eb19f30/download) · [La hora del sacrificio: el Partido Confraternidad Guanacasteca y su éxito fugaz](https://revistas.ucr.ac.cr/index.php/rdialogos/article/view/2535) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) · [La Gaceta del 1938-04-21](https://museodegacetas.imprentanacional.go.cr/pub/1938/04/21/COMP_21_04_1938.pdf) · [Diputados electos por toda la República](https://www.sinabi.go.cr/biblioteca%20digital/periodicos/diario%20de%20costa%20rica/diario%20de%20costa%20rica%201938/bm-Diario%20de%20Costa%20Rica_14%20feb_1938.pdf) · [Recuento histórico del Poder Legislativo (1917–1948)](https://www.asamblea.go.cr/sd/coleccion_bicentenario/Colecci%C3%B3n%20Asamblea%20Legislativa%20su%20trayectoria%20hist%C3%B3rica%20y%20sus%20edificios/Recuento%20hist%C3%B3rico%20del%20poder%20legislativo%281917-1948%29.pdf) · [Elecciones de medio período: 1938-02-13](https://web.archive.org/web/20050413234550id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1938%20(19).xls) |
+| 1940-02-11 | 7 | Las sesiones 34 a 40 publicadas en La Gaceta y la nómina de 1940–1942 acreditan 23 diputaciones propietarias de Republicano Nacional. Las tablas de votos por agrupación están bajo el epígrafe presidencial. Se registran los totales legislativos que las actas mencionan expresamente y quedan abiertos los votos por papeleta. [Historia de las elecciones presidenciales, 1824-2006](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/4905/HIST_ELEC_PRES%5B1%5D.pdf?isAllowed=y&sequence=1) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) · [El desempeño electoral del Partido Comunista de Costa Rica (1931-1948)](https://www.kerwa.ucr.ac.cr/bitstreams/330ca336-d157-43cb-bc32-17c26eb19f30/download) · [La Gaceta del 1940-03-16](https://museodegacetas.imprentanacional.go.cr/pub/1940/03/16/COMP_16_03_1940.pdf) |
+| 1942-02-08 | 17 | La hoja E-1942 ofrece los subtotales oficiales en las filas 28, 45, 59, 73, 87, 98 y 107, con 104437 votos. Se preserva como discrepancia el cuadro 3 del estudio de Molina, cuyas cifras del Bloque difieren. El dictamen de credenciales mantiene su respaldo para propietarios documentados. Faltan las restantes adjudicaciones por lista. [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) · [El desempeño electoral del Partido Comunista de Costa Rica (1931-1948)](https://www.kerwa.ucr.ac.cr/bitstreams/330ca336-d157-43cb-bc32-17c26eb19f30/download) · [Dictamen de la Comisión de Credenciales sobre la elección de diputaciones](https://museodegacetas.imprentanacional.go.cr/pub/1942/04/29/COMP_29_04_1942.pdf) · [El canciller Lara](https://www.hablandoclarocr.com/images/pdfs/el_canciller_lara.pdf) · [Fernando Lara Bustamante como Benemérito de la Patria](https://www.imprentanacional.go.cr/pub/2021/05/25/COMP_25_05_2021.html) · [Comentarios sobre el 48](https://elespiritudel48.org/comentarios-sobre-el-48/) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) · [Elecciones de medio período: 8 de febrero de 1942](https://web.archive.org/web/20050905182357id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1942%20(21).xls) |
+| 1944-02-13 | 0 | La nota editorial de Discursos menciona cuatro titulares vinculados a Vanguardia. El testimonio de Jaime Cerdas y el estudio de Malavassi distinguen tres titulares electos en 1944 de Manuel Mora, quien conservó la curul de 1942. Boza documenta la lista conjunta de Limón y distingue un suplente. Faltan el cómputo completo y las papeletas originales. [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) · [Discursos 1934-1979](https://www.imprentanacional.go.cr/editorialdigital/libros/literatura%20costarricense/Discursos_1934-1979_edincr.pdf) · [El halago del voto popular. Participación electoral indígena en Talamanca, Costa Rica, 1919-1948](https://www.cepc.gob.es/sites/default/files/2021-12/39525hyp4610boza.html) · [Vida militante](https://elespiritudel48.org/vida-militante/) · [La vivienda de madera de los barrios Luján-El Cerrito y Barrio Keith](https://repositorio.sibdi.ucr.ac.cr/handle/123456789/21771) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) |
+| 1946-02-10 | 19 | La Gaceta del 1 de mayo publica los siete cuadros provinciales provisionales. Sus 23 titulares coinciden con la nómina de la Asamblea para 1946–1948. Falta localizar los cómputos definitivos e identificar la continuidad de los rótulos opositores. [Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) · [Discursos 1934-1979](https://www.imprentanacional.go.cr/editorialdigital/libros/literatura%20costarricense/Discursos_1934-1979_edincr.pdf) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) · [Recuento y declaratoria provisional de diputaciones de 1946](https://museodegacetas.imprentanacional.go.cr/pub/1946/05/01/COMP_01_05_1946.pdf) · [El halago del voto popular. Participación electoral indígena en Talamanca, Costa Rica, 1919-1948](https://www.cepc.gob.es/sites/default/files/2021-12/39525hyp4610boza.html) |
+| 1948-02-08 | 46 | Se recuperaron ambas hojas de Molina de la elección legislativa, mayoría y minoría, con desagregación provincial de Agrícola, Laborista, Obrero y Republicano. Las siete filas provinciales de la mayoría suman 96281 votos; la fila 81 imprime 97407, con cifras nacionales distintas para Vanguardia y Republicano Nacional. La minoría suma 86236. Se privilegia el desglose provincial coherente que coincide con el cuadro 3 del estudio. El Congreso entrante no se instaló y faltan las pp. 583–584 de La Gaceta. [Las elecciones olvidadas: 1948 a 1949](https://www.tse.go.cr/revista/art/27/para_entender_archivos/mora_chinchilla.htm) · [El Poder Legislativo en Costa Rica](https://www.asamblea.go.cr/sd/SiteAssets/Lists/Consultas%20Biblioteca/EditForm/El%20Poder%20Legislativo%20en%20Costa%20Rica%20VC.pdf) · [Democracia y elecciones en Costa Rica. Dos contribuciones polémicas](https://www.sinabi.go.cr/Biblioteca%20Digital/LIBROS%20COMPLETOS/Molina%20Ivan/Democracia%20y%20elecciones%20en%20Costa%20Rica.pdf) · [La Gaceta, edición del 18 de abril de 1948, ejemplar digital](https://museodegacetas.imprentanacional.go.cr/pub/1948/04/18/COMP_18_04_1948.pdf) · [Elecciones de diputados: 8 de febrero de 1948 (dictamen de minoría)](https://web.archive.org/web/20050413220014/http://historia.fcs.ucr.ac.cr/bases/E-1948%20(27).xls) · [El halago del voto popular. Participación electoral indígena en Talamanca, Costa Rica, 1919-1948](https://www.cepc.gob.es/sites/default/files/2021-12/39525hyp4610boza.html) · [Elecciones de diputados: 8 de febrero de 1948 (dictamen de mayoría)](https://web.archive.org/web/20050924212056id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1948%20(26).xls) |
+
+En la hoja de 1948 se reconstruyeron ambos dictámenes de diputado, con las siete provincias y cuatro rótulos menores. La suma de provincias del dictamen mayoritario da 96 281 votos, aunque la fila de total impresa dice 97 407. Para el dictamen minoritario se obtienen 86 236 votos. Se preserva el detalle por papeleta y la alternativa de minoría, con localizador correspondiente. En 1938, San José y Cartago conservan los recuentos de La Gaceta que difieren de Molina. En 1942 se utiliza el subtotal oficial de la hoja y se registra la cifra alternativa del estudio sobre el desempeño comunista.
+
+[Elecciones de medio período: 9 de febrero de 1930](https://web.archive.org/web/20050413235635/http://historia.fcs.ucr.ac.cr/bases/E-1930%20(15).xls) · [Elecciones de medio período: 1934-02-11](https://web.archive.org/web/20050413222057id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1934%20(17).xls) · [Elecciones de medio período: 1938-02-13](https://web.archive.org/web/20050413234550id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1938%20(19).xls) · [Elecciones de medio período: 8 de febrero de 1942](https://web.archive.org/web/20050905182357id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1942%20(21).xls) · [Elecciones de diputados: 8 de febrero de 1948 (dictamen de mayoría)](https://web.archive.org/web/20050924212056id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1948%20(26).xls) · [Elecciones de diputados: 8 de febrero de 1948 (dictamen de minoría)](https://web.archive.org/web/20050413220014/http://historia.fcs.ucr.ac.cr/bases/E-1948%20(27).xls)
+
+## Contrato local
+
+Los archivos JSON se leen en UTF-8, con referencias por ID. `censo-electoral.json` contiene el inventario de papeletas, la evidencia de elegibilidad, las identidades, relaciones, resoluciones de lista inicial y las lagunas. `elecciones.json` conserva una fila por papeleta y provincia o cargo nacional, incluyendo estado de votos y escaños. `partidos.json` contiene las fichas de principales disponibles, con los IDs de resultados, figuras y cronologías. La documentación de Vanguardia Popular se conserva dentro de su entrada de investigación en el censo después de retirar su ficha de la colección de principales.
+
+Las colecciones fotográficas locales guardan el binario en base64 y sus metadatos en cada entrada. La referencia es un objeto con la ruta exacta del JSON y el ID. Los hitos sin fotografía llevan `foto: null`. El archivo `fuentes-historicas.json` resuelve el identificador bibliográfico de cada cita, que incluye un localizador preciso.
+
+## Recorrido local
+
+Desde la raíz, este comando cruza la ficha de Acción Ciudadana con la segunda vuelta de 2014, resuelve la cita del TSE y comprueba el SHA-256 del retrato. La salida muestra la dirección bibliográfica sin abrirla.
+
+```sh
+bun -e '
+const leer = (nombre) => Bun.file("datos/" + nombre + ".json").json();
+const [partidos, cronologias, elecciones, fuentes, figuras] = await Promise.all(
+  ["partidos", "cronologias-partidos", "elecciones", "fuentes-historicas", "figuras"].map(leer)
+);
+const ficha = partidos.find(({ id }) => id === "accion-ciudadana");
+const resultadoId = "2014-04-06-presidencia-2-nacional-accion-ciudadana";
+if (!ficha.resultadosIds.includes(resultadoId)) throw Error(resultadoId);
+const cronologia = cronologias.find(({ id }) => id === ficha.cronologiaId);
+const hito = cronologia.hitos.find(({ resultadosIds }) => resultadosIds.includes(resultadoId));
+const resultado = elecciones.find(({ id }) => id === resultadoId);
+const cita = resultado.fuentes.find(({ id }) => id === "tse-serie-presidencial");
+const fuente = fuentes.find(({ id }) => id === cita.id);
+const figura = figuras.find(({ id }) => id === "luis-guillermo-solis-rivera");
+if (!ficha.figurasIds.includes(figura.id)) throw Error(figura.id);
+const retrato = (await Bun.file(figura.foto.ruta).json()).find(({ id }) => id === figura.foto.id);
+const sha256 = new Bun.CryptoHasher("sha256").update(Buffer.from(retrato.base64, "base64")).digest("hex");
+if (sha256 !== retrato.sha256) throw Error(retrato.id);
+console.log(ficha.nombre, hito.fecha, hito.titulo, resultado.votosCandidatura);
+console.log(fuente.titulo, cita.localizador, fuente.enlace);
+console.log(retrato.ruta + "#" + retrato.id, retrato.mime, sha256);
+'
+```
+
+El resultado muestra el 6 de abril de 2014, 1 338 321 votos, el cuadro 3.18 y el retrato `datos/fotografias-figuras.json#luis-guillermo-solis-rivera`. El hito enlaza también `datos/fotografias-actos.json#votacion-luis-guillermo-solis-2014`. [Serie presidencial del TSE](https://www.tse.go.cr/zip/elecciones/eleccionescifras.zip).
+
+## Aceptación
+
+La prueba de aceptación sigue activa. Consulta [verificación histórica](verificacion-historica.md#pruebas-locales) para ver el resultado efectivo y los límites pendientes. El estado parcial debe quedar visible al integrar los datos.
+
+Brújula Tica es un proyecto educativo independiente y no está afiliado a ningún partido político.
+# Verificación histórica de F2
+
+**Corte documental 2026-12-18. Cobertura parcial.** El archivo contiene 232 agrupaciones, 62 elegibles conforme a la regla amplia del censo y 25 importantes según el umbral revisado. Hay 14 fichas, 14 cronologías con 239 hitos, 549 resultados enlazados desde las fichas, 40 figuras y 27 hitos nacionales. 11 agrupaciones principales siguen sin ficha verificada y las once elecciones del Congreso Constitucional tienen adjudicaciones o recuentos por cerrar.
+
+## Acceso y resultados documentales
+
+Bun 1.4.5 recibió HTTP 200 de las páginas del TSE y Wikimedia Commons. Curl devolvió código 77 porque no podía acceder al almacén de certificados de macOS. La consulta con Bun permitió descargar archivos originales mediante HTTPS. Se recuperaron las hojas XLS de 1928, 1930, 1932, 1934, 1936, 1938, 1940, 1942, 1944, 1946 y 1948 desde capturas de Internet Archive. La consulta inicialmente devolvió tiempos de espera; con las capturas específicas de 2005 se pudo abrir el binario BIFF. Se contrastó el epígrafe de cada hoja y sus celdas de subtotales. En 1928, 1932, 1936, 1940 y 1944 las hojas recuperadas corresponden a Presidencia; la segunda de 1944 corresponde a municipalidades. Las de 1948 (26 y 27) contienen los dictámenes legislativos. Los recuentos de 1946 se cotejaron con los del Consejo Nacional Electoral ya transcritos.
+
+| Hallazgo | Resultado |
+| --- | --- |
+| 1930 | Se incorporaron 32 741 votos por papeleta en siete provincias, con el subtotal corregido de Alajuela. Continúan abiertas las adjudicaciones por agrupación. |
+| 1934 | Se recuperaron los subtotales oficiales de siete provincias. Los 186 votos blancos se excluyen. Se mantienen las dos curules del Bloque en San José y la del Republicano Nacional en Limón. |
+| 1938 | Se completaron votos de tres provincias. Las diferencias de 50 votos de San José y 1 000 de Cartago respecto de Molina están en discrepanciaVotos; se mantienen los datos de La Gaceta previamente citados. |
+| 1942 | El subtotal oficial de las siete provincias da 104 437 votos. Para el Bloque de Obreros y Campesinos se mantiene como alternativa el cuadro 3 del estudio de desempeño comunista. El dictamen de credenciales acredita las curules ya registradas. |
+| 1946 | El recuento provisional acreditado en La Gaceta suma 100 512 votos; 23 titulares coinciden con la nómina posterior. Se registran por separado los rótulos Unión Demócrata y Demócrata. |
+| 1948 | Se recuperaron las hojas con las papeletas menores de ambos dictámenes. Se comprobó la coherencia de cada subtotal provincial y se preserva la discrepancia del total mayoritario impreso (97 407 frente a 96 281 por suma provincial). El menor da 86 236. El Congreso entrante no se instaló. |
+| 1953, 1966 y 1974 | Se mantuvieron los resultados cotejados con las declaratorias. Se distinguen los homónimos Republicano Nacional de 1971 y Unificación Nacional, y se conserva la corrección de Guanacaste en 1966 (1 577 y 15 185 votos, respectivamente). |
+| 2014–2026 | Se conservaron las adjudicaciones oficiales, las diferencias con exportaciones del Atlas y el voto desde el exterior. En 2026 las diputaciones suman 57. |
+| Identidades | Se preservaron las inscripciones separadas de 1966 y 1969 de Unificación Nacional, las denominaciones republicanas y los antecedentes de PUSC. El vínculo de Pueblo Soberano con colaboradores del gobierno de Chaves figura como antecedente político con papeletas independientes. |
+
+[Estadísticas electorales de Costa Rica (1897-1948). Una contribución documental](https://revistas.ucr.ac.cr/index.php/dialogos/article/download/6323/6025/0) · [Elecciones de medio período: 9 de febrero de 1930](https://web.archive.org/web/20050413235635/http://historia.fcs.ucr.ac.cr/bases/E-1930%20(15).xls) · [Elecciones de medio período: 1934-02-11](https://web.archive.org/web/20050413222057id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1934%20(17).xls) · [Elecciones de medio período: 1938-02-13](https://web.archive.org/web/20050413234550id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1938%20(19).xls) · [Elecciones de medio período: 8 de febrero de 1942](https://web.archive.org/web/20050905182357id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1942%20(21).xls) · [Elecciones de diputados: 8 de febrero de 1948 (dictamen de mayoría)](https://web.archive.org/web/20050924212056id_/http://historia.fcs.ucr.ac.cr:80/bases/E-1948%20(26).xls) · [Elecciones de diputados: 8 de febrero de 1948 (dictamen de minoría)](https://web.archive.org/web/20050413220014/http://historia.fcs.ucr.ac.cr/bases/E-1948%20(27).xls) · [Recuento y declaratoria provisional de diputaciones de 1946](https://museodegacetas.imprentanacional.go.cr/pub/1946/05/01/COMP_01_05_1946.pdf) · [Declaratoria de elección de Diputados a la Asamblea Legislativa 1966](https://ride.tse.go.cr/xmlui/bitstream/handle/123456789/18703/0012-1966.pdf?isAllowed=y&sequence=1) · [Declaratoria de elección de diputaciones 2363-E11-2026](https://www.tse.go.cr/juris/relevantes/2363-E11-2026.html)
+
+## Neutralidad y extensión
+
+Cada ficha disponible contiene propuestas en los tres ámbitos, argumento y crítica atribuidos, logros y polémicas, afiliaciones o autodescripciones y lecturas históricas por etapa, además de afinidades documentadas con F1. Las interpretaciones discrepantes se conservan, por ejemplo, entre la identidad socialdemócrata del PPSD y la ubicación centroderecha descrita en Información Básica de la Asamblea, entre la doctrina socialcristiana y la lectura liberal de las propuestas de Unificación de 1966, y entre las ubicaciones del Movimiento Libertario formuladas en estudios y en actas legislativas de 2013.
+
+| Ficha | Economía | Social | Estado | Argumento | Crítica | Logro | Polémica | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Bloque de la Victoria | 23 | 23 | 24 | 23 | 22 | 25 | 24 | 164 |
+| Coalición Unidad | 23 | 23 | 24 | 24 | 26 | 24 | 25 | 169 |
+| Coalición Unificación Nacional (1966) | 24 | 24 | 25 | 24 | 24 | 24 | 24 | 169 |
+| Movimiento Libertario | 25 | 26 | 25 | 23 | 25 | 26 | 25 | 175 |
+| Partido Acción Ciudadana | 22 | 20 | 20 | 22 | 24 | 24 | 23 | 155 |
+| Partido Frente Amplio | 23 | 23 | 22 | 25 | 23 | 24 | 24 | 164 |
+| Partido Liberación Nacional | 23 | 22 | 22 | 23 | 23 | 22 | 24 | 159 |
+| Partido Liberal Progresista | 23 | 24 | 25 | 25 | 24 | 26 | 25 | 172 |
+| Partido Nueva República | 27 | 25 | 24 | 25 | 24 | 24 | 24 | 173 |
+| Partido Progreso Social Democrático | 25 | 24 | 23 | 23 | 25 | 24 | 23 | 167 |
+| Partido Pueblo Soberano | 24 | 24 | 24 | 25 | 24 | 25 | 25 | 171 |
+| Partido Republicano Nacional | 23 | 23 | 23 | 23 | 25 | 26 | 25 | 168 |
+| Partido Restauración Nacional | 22 | 24 | 23 | 23 | 25 | 24 | 23 | 164 |
+| Partido Unidad Social Cristiana | 23 | 23 | 23 | 24 | 23 | 24 | 23 | 163 |
+
+El promedio de los siete pasajes comparables es 166.64 palabras. El intervalo observado es 155–175 palabras. El cálculo aplica la misma normalización que las pruebas locales. La revisión del contenido publicado se limita al conjunto disponible; la neutralidad de las fichas todavía pendientes exige revisión posterior.
+
+Las biografías de Vanguardia Popular se conservaron como contexto de la historia nacional, con vínculos de investigación al registro del censo. Manuel Mora también está vinculado al Bloque de la Victoria. Las figuras mantienen una sola identidad incluso cuando intervienen en más de una agrupación principal.
+
+## Archivo fotográfico
+
+El inventario contiene 48 imágenes codificadas en base64. Los metadatos incluyen ficha individual, autoría, URL de procedencia y descarga, licencia y evidencia, fecha cuando es verificable, descripción alternativa, formato y SHA-256. Los nuevos retratos de 2022 se descargaron de las copias de Commons de la Asamblea Legislativa, y los retratos históricos de Carazo, Trejos y Ulate tienen evidencia individual de licencia. Las fechas de digitalización de los retratos históricos no se usan como fechas de captura. La papeleta de 1953 se fecha por año ya que la ficha de Commons indica una fecha diferente de la votación nacional. El documento y el resultado quedan vinculados al mismo proceso electoral.
+
+| Ruta exacta | Cantidad | IDs |
+| --- | --- | --- |
+| datos/fotografias-figuras.json | 40 | abel-pacheco-de-la-espriella, andres-ariel-robles-barrantes, carlos-alvarado-quesada, carlos-luis-avendano-calvo, carmen-lyra, carmen-quesada-santamaria, edgardo-vinicio-araya-sibaja, eduardo-newton-cruickshank-smith, eliecer-feinzaig-mintz, fabricio-alvarado-munoz, gloria-navas-montero, joaquin-garcia-monge, johana-obando-bonilla, jose-figueres-ferrer, jose-joaquin-trejos-fernandez, jose-maria-villalta-florez-estrada, kattia-cambronero-aguiluz, laura-chinchilla-miranda, laura-fernandez-delgado, leon-cortes-castro, luis-guillermo-solis-rivera, luz-mary-alpizar-loaiza, manuel-mora-valverde, miguel-angel-rodriguez-echeverria, natalia-diaz-quintana, nogui-acosta-jaen, oscar-arias-sanchez, otilio-ulate-blanco, otto-guevara-guth, otton-solis-fallas, patricia-mora-castellanos, pilar-cisneros-gallo, rafael-angel-calderon-fournier, rafael-angel-calderon-guardia, ricardo-jimenez-oreamuno, rodrigo-carazo-odio, rodrigo-chaves-robles, rosalia-brown-young, teodoro-picado-michalski, yara-jimenez-fallas |
+| datos/fotografias-actos.json | 4 | frente-amplio-asamblea-ciudad-quesada-2013, traspaso-presidencial-2026, votacion-luis-guillermo-solis-2014, discurso-presidencial-2022 |
+| datos/fotografias-documentos.json | 4 | constitucion-politica-1949, papeleta-presidencial-1953, papeleta-presidencial-1958, papeleta-presidencial-1966 |
+
+Las descargas originales de Wikimedia para varias imágenes nuevas devolvieron HTTP 429. Se recuperaron versiones reducidas de las mismas fichas, con el cambio de tamaño en los metadatos. En la fotografía de Mario Roa de la abolición del Ejército, la fecha de fallecimiento del autor sigue sin acreditarse, por lo que el hito mantiene foto nula. Se acreditaron los retratos de las tres figuras de Nueva República y las tres del Movimiento Libertario. El retrato de Carmen Quesada corresponde a una etapa posterior a su salida del Movimiento Libertario. Para hitos sin imagen libre individual comprobada, se mantiene `foto: null`. Algunos hitos requieren una búsqueda específica posterior.
+
+## Criterios pendientes
+
+El inventario de principales se reproduce a partir de las cifras documentadas y la lista inicial tiene resolución en el censo. Sin embargo, aún falta el conjunto completo de fichas. Los casos que no alcanzan aceptación son:
+
+- Constitucional (`constitucional`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Demócrata (`democrata`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Independiente (`independiente`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Nacional (`nacional-1936`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Nacional Independiente (`nacional-independiente`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Republicano (`republicano`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Republicano (candidaturas de 1928 y 1932) (`republicano-1928`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Unificación Nacional (`unificacion-nacional`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Unión Nacional (`union-nacional`). Se recuperaron sus votos legislativos provisionales de 1948. Faltan resolver los antecedentes y completar la ficha con tres retratos libres verificados.
+- Unión Nacional (1928) (`union-nacional-1928`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+- Unión Republicana (`union-republicana`). No se completó el cotejo integral de su ficha, cronología y tres retratos con licencia verificable.
+
+Las lagunas legislativas por proceso se detallan en [cobertura electoral](cobertura-electoral.md#series-y-reconstrucción). Permanecen pendientes la identificación completa de escaños propietarios por papeleta de 1928 a 1948, las identidades que carecen de continuidad registral comprobada, la ampliación de las cronologías y retratos de las agrupaciones pendientes y la revisión de la historia política posterior a los hitos disponibles. El estado de aceptación permanece parcial.
+
+## Pruebas locales
+
+Se registrará la ejecución final efectiva de la suite completa y del recorrido local en esta sección después de verificar los archivos.
+    8987 datos/afirmaciones.json
+ 1390898 datos/censo-electoral.json
+    4759 datos/corrientes.json
+  373596 datos/cronologias-partidos.json
+   15695 datos/curiosidades.json
+   21537 datos/ejemplos.json
+    2375 datos/ejes.json
+ 1965294 datos/elecciones.json
+  119593 datos/figuras.json
+  352300 datos/fotografias-actos.json
+  596974 datos/fotografias-documentos.json
+ 5681253 datos/fotografias-figuras.json
+   29213 datos/fuentes-educativas.json
+  120780 datos/fuentes-historicas.json
+    5866 datos/glosario.json
+    2358 datos/guia-electoral.json
+   44844 datos/historia-costa-rica.json
+    3206 datos/mensajes-perezoso.json
+    3687 datos/metodo-test.json
+  133426 datos/partidos.json
+    4768 datos/referencias-test.json
+    6714 datos/variantes.json
+ 10888123 total
+import { expect, test } from "bun:test";
+import { coleccion, leerDatos, ordenAscii, unicos } from "./helpers/validar-contenido.js";
+
+const [censo, resultados, partidos, cronologias, catalogo] = await Promise.all([
+  "censo-electoral", "elecciones", "partidos", "cronologias-partidos", "fuentes-historicas",
+].map(leerDatos));
+
+const fuentes = new Set(catalogo.map(({ id }) => id));
+const porId = new Map(resultados.map((fila) => [fila.id, fila]));
+const agrupaciones = new Set(censo.agrupaciones.map(({ id }) => id));
+const claves = ({ fecha, cargo, vuelta, circunscripcion }) => [fecha, cargo, vuelta, circunscripcion];
+const ordenar = (valores) => [...valores].sort(ordenAscii);
+
+test("el cotejo conserva las dos papeletas separadas de Guanacaste en 1966", () => {
+  const guanacaste = resultados.filter((fila) => fila.fecha === "1966-02-06" &&
+    fila.cargo === "diputaciones" && fila.circunscripcion === "guanacaste");
+  const porAgrupacion = new Map(guanacaste.map((fila) => [fila.agrupacionId, fila]));
+  expect(porAgrupacion.get("republicano-guanacasteco")).toMatchObject({
+    votosCandidatura: 1577, escanos: 0,
+  });
+  expect(porAgrupacion.get("unificacion-nacional-1966")).toMatchObject({
+    votosCandidatura: 15185, escanos: 3,
+  });
+  for (const fila of guanacaste) {
+    expect(fila.fuentes.some(({ id }) => id === "tse-declaratoria-diputaciones-1966")).toBe(true);
+  }
+});
+
+test("la declaratoria de 1974 conserva la inscripción republicana y la papeleta de Unificación", () => {
+  const fecha = "1974-02-03";
+  const inscripcion = porId.get(`${fecha}-diputaciones-1-san-jose-republicano-nacional-1971`);
+  expect(inscripcion).toMatchObject({
+    papeleta: "Republicano Nacional", votosCandidatura: 15253, escanos: 1,
+  });
+  expect(inscripcion.fuentes.some(({ id }) => id === "tse-declaratoria-diputaciones-1974")).toBe(true);
+  expect(porId.get(`${fecha}-diputaciones-1-san-jose-republicano-nacional`)).toBeUndefined();
+  expect(porId.get(`${fecha}-diputaciones-1-san-jose-unificacion-nacional`)).toMatchObject({
+    votosCandidatura: 64160, escanos: 5,
+  });
+});
+
+test("las actas del Congreso distinguen votos disidentes y curules sin recuento por papeleta", () => {
+  const alajuela = censo.inventario.find(({ id }) => id === "1938-02-13-diputaciones-1-alajuela");
+  expect(alajuela).toMatchObject({ votosValidos: 19751, votosDisidentes: { votos: 29 } });
+  expect(alajuela.papeletas).toHaveLength(3);
+  expect(porId.get("1938-02-13-diputaciones-1-alajuela-republicano-independiente-alajuela-1938"))
+    .toMatchObject({ votosCandidatura: 5050, estadoVotos: "provisional", escanos: 1 });
+  expect(porId.get("1940-02-11-diputaciones-1-san-jose-republicano-nacional"))
+    .toMatchObject({ votosValidos: 38610, votosCandidatura: null, estadoVotos: "sin-verificar", escanos: 4 });
+});
+
+test("el censo distingue las inscripciones homónimas de Republicano Nacional y Demócrata", () => {
+  expect(porId.get("1958-02-02-diputaciones-1-cartago-republicano-nacional-cartago-1956"))
+    .toMatchObject({ papeleta: "Republicano Nacional", votosCandidatura: 614, escanos: 0 });
+  expect(porId.get("1986-02-02-diputaciones-1-san-jose-republicano-nacional-1983"))
+    .toMatchObject({ papeleta: "Republicano Nacional", votosCandidatura: 3704, escanos: 0 });
+  expect(porId.get("1942-02-08-diputaciones-1-san-jose-democrata"))
+    .toMatchObject({
+      votosCandidatura: 9628, votosValidos: 38340, estadoVotos: "verificado", escanos: 2,
+      titulares: ["Eladio Trejos Flores", "Fernando Lara Bustamante"],
+    });
+  expect(porId.get("1974-02-03-diputaciones-1-san-jose-democrata-1965"))
+    .toMatchObject({ papeleta: "Demócrata", votosCandidatura: 7749, escanos: 1 });
+  expect(porId.get("1998-02-01-presidencia-1-nacional-democrata-1997"))
+    .toMatchObject({ papeleta: "Demócrata", votosCandidatura: 12952 });
+});
+
+test("los datos de 2026 reproducen los cómputos con el exterior y los 57 escaños", () => {
+  const nacional = porId.get("2026-02-01-presidencia-1-nacional-pueblo-soberano");
+  expect(nacional).toMatchObject({
+    votosValidos: 2561343, votosCandidatura: 1243141, presidenciaAdjudicada: true,
+  });
+  expect(nacional.fuentes.map(({ id }) => id)).toContain("tse-presidencia-2026");
+  const legislativas = resultados.filter(({ fecha, cargo }) => fecha === "2026-02-01" && cargo === "diputaciones");
+  expect(legislativas.reduce((total, { escanos }) => total + escanos, 0)).toBe(57);
+  const oficialismo = legislativas.filter(({ agrupacionId }) => agrupacionId === "pueblo-soberano");
+  expect(oficialismo).toHaveLength(7);
+  expect(oficialismo.reduce((total, { escanos }) => total + escanos, 0)).toBe(31);
+  expect(oficialismo.reduce((total, { votosCandidatura }) => total + votosCandidatura, 0)).toBe(1150147);
+  for (const fila of oficialismo) expect(fila.fuentes.map(({ id }) => id)).toContain("tse-diputaciones-2026");
+});
+
+test("los recuentos provisionales distinguen votos, curules y dictámenes de minoría", () => {
+  const vanguardia1946 = porId.get("1946-02-10-diputaciones-1-san-jose-vanguardia-popular");
+  expect(vanguardia1946).toMatchObject({
+    votosCandidatura: 5425, votosValidos: 36900, estadoVotos: "provisional",
+    escanos: 1, titulares: ["Manuel Mora Valverde"],
+  });
+  expect(porId.get("1946-02-10-diputaciones-1-alajuela-union-democrata-1946")).toMatchObject({
+    votosCandidatura: 10636, escanos: 3, estadoVotos: "provisional",
+    titulares: ["Marcial Rodríguez Conejo", "Otto Cortés Fernández", "Francisco José Orlich Bolmarcich"],
+  });
+  expect(porId.get("1946-02-10-diputaciones-1-limon-vanguardia-popular")).toBeUndefined();
+  expect(porId.get("1946-02-10-diputaciones-1-limon-republicano-nacional")).toMatchObject({
+    votosCandidatura: 2727, escanos: 2, titulares: ["Francisco Fonseca Chamier", "Jaime Cerdas Mora"],
+  });
+  expect(porId.get("1948-02-08-diputaciones-1-limon-vanguardia-popular")).toMatchObject({
+    votosCandidatura: 994, votosValidos: 2734, estadoVotos: "provisional", escanos: null,
+    dictamenMinoria: { votosCandidatura: 913, fuente: { id: "molina-xls-legislativas-1948-minoria" } },
+  });
+});
+
+test("las hojas recuperadas desagregan los dos dictámenes de 1948 y el recuento de 1942", () => {
+  const legislativas = resultados.filter(({ fecha, cargo }) =>
+    fecha === "1948-02-08" && cargo === "diputaciones");
+  expect(legislativas.reduce((suma, fila) => suma + fila.votosCandidatura, 0)).toBe(96281);
+  expect(legislativas.reduce((suma, fila) => suma + fila.dictamenMinoria.votosCandidatura, 0)).toBe(86236);
+  expect(legislativas.filter(({ agrupacionId }) => agrupacionId === "agricola-1948")).toHaveLength(7);
+  const bloque1942 = porId.get("1942-02-08-diputaciones-1-san-jose-bloque-obreros-campesinos");
+  expect(bloque1942).toMatchObject({
+    votosCandidatura: 6748, escanos: 1,
+    discrepanciaVotos: { votosCandidatura: 6537, fuente: { id: "molina-desempeno-comunista" } },
+  });
+  const procesos = censo.inventario.filter(({ fecha, cargo }) =>
+    fecha === "1948-02-08" && cargo === "diputaciones");
+  for (const proceso of procesos) {
+    expect(proceso.papeletas.reduce((suma, papeleta) =>
+      suma + porId.get(papeleta.resultadoId).dictamenMinoria.votosCandidatura, 0))
+      .toBe(proceso.dictamenMinoria.votosValidos);
+  }
+});
+
+test("las curules nuevas de Vanguardia en 1944 distinguen un mandato que seguía vigente", () => {
+  const adjudicaciones = censo.adjudicacionesDocumentadas.filter(({ agrupacionId, fecha }) =>
+    agrupacionId === "vanguardia-popular" && fecha === "1944-02-13");
+  expect(adjudicaciones.reduce((total, { escanos }) => total + escanos, 0)).toBe(3);
+  expect(ordenar(adjudicaciones.flatMap(({ titulares }) => titulares))).toEqual(ordenar([
+    "Alfredo Picado Sáenz", "Carlos Luis Fallas Sibaja", "Luis Carballo Corrales",
+  ]));
+  const sanJose = adjudicaciones.find(({ circunscripcion }) => circunscripcion === "san-jose");
+  expect(sanJose.discrepancia.fuentes.map(({ id }) => id)).toContain("mora-discursos");
+  expect(porId.get("1942-02-08-diputaciones-1-san-jose-bloque-obreros-campesinos"))
+    .toMatchObject({ escanos: 1 });
+});
+
+test("el inventario electoral cruza cada papeleta con un resultado y su referencia", () => {
+  coleccion(resultados, {
+    nombre: "elecciones",
+    requeridos: ["fecha", "cargo", "corporacion", "vuelta", "circunscripcion", "agrupacionId",
+      "papeleta", "votosValidos", "votosCandidatura", "escanos", "estadoEscanos", "estadoVotos", "fuentes"],
+  });
+  coleccion(censo.inventario, { nombre: "votaciones", requeridos: ["papeletas", "corporacion"] });
+  unicos(resultados.map((r) => [...claves(r), r.agrupacionId].join("|")), "resultados por papeleta");
+  const recorridos = [];
+  for (const proceso of censo.inventario) {
+    expect(proceso.id).toBe(claves(proceso).join("-"));
+    expect(proceso.papeletas.length).toBeGreaterThan(0);
+    expect(proceso.fecha >= censo.inicio && proceso.fecha <= censo.corte).toBe(true);
+    for (const papeleta of proceso.papeletas) {
+      const fila = porId.get(papeleta.resultadoId);
+      expect(fila, papeleta.resultadoId).toBeDefined();
+      expect(claves(fila)).toEqual(claves(proceso));
+      expect(fila.corporacion).toBe(proceso.corporacion);
+      expect(fila.votosValidos).toBe(proceso.votosValidos);
+      expect(fila.agrupacionId).toBe(papeleta.agrupacionId);
+      expect(agrupaciones.has(fila.agrupacionId)).toBe(true);
+      expect(fila.papeleta).toBe(papeleta.nombre);
+      expect(fila.votosCandidatura).toBe(papeleta.votos);
+      expect(fila.escanos).toBe(papeleta.escanos);
+      expect(fila.pasoSegunda).toBe(papeleta.pasoSegunda);
+      expect(fila.presidenciaAdjudicada).toBe(papeleta.presidenciaAdjudicada);
+      expect(fila.fuentes.map(({ id }) => id)).toEqual(papeleta.fuentes);
+      expect(fila.fuentes.length).toBeGreaterThan(0);
+      for (const referencia of fila.fuentes) {
+        expect(fuentes.has(referencia.id), referencia.id).toBe(true);
+        expect(referencia.localizador.length).toBeGreaterThan(0);
+      }
+      if (fila.votosValidos !== null) {
+        expect(Number.isSafeInteger(fila.votosValidos)).toBe(true);
+        expect(fila.votosValidos).toBeGreaterThan(0);
+      }
+      if (fila.votosCandidatura !== null) {
+        expect(Number.isSafeInteger(fila.votosCandidatura)).toBe(true);
+        expect(fila.votosCandidatura).toBeGreaterThanOrEqual(0);
+        if (fila.votosValidos !== null) expect(fila.votosCandidatura).toBeLessThanOrEqual(fila.votosValidos);
+      }
+      expect(["verificado", "sin-verificar", "provisional"]).toContain(fila.estadoVotos);
+      expect(fila.votosCandidatura === null).toBe(fila.estadoVotos === "sin-verificar");
+      if (fila.cargo === "presidencia" || fila.cargo === "vicepresidencias") {
+        expect(fila.escanos).toBeNull();
+        expect(fila.estadoEscanos).toBe("no-aplica");
+      } else if (fila.escanos === null) {
+        expect(fila.estadoEscanos).toBe("sin-verificar");
+      } else {
+        expect(Number.isSafeInteger(fila.escanos)).toBe(true);
+        expect(fila.escanos).toBeGreaterThanOrEqual(0);
+        expect(fila.estadoEscanos).toBe("verificado");
+      }
+      if (fila.titulares !== undefined) {
+        expect(fila.estadoEscanos).toBe("verificado");
+        expect(fila.titulares).toHaveLength(fila.escanos);
+        unicos(fila.titulares, fila.id + " titulares");
+      }
+      if (fila.dictamenMinoria !== undefined) {
+        const { votosCandidatura, fuente } = fila.dictamenMinoria;
+        expect(fila.estadoVotos).toBe("provisional");
+        expect(Number.isSafeInteger(votosCandidatura)).toBe(true);
+        expect(votosCandidatura).toBeGreaterThanOrEqual(0);
+        expect(fuentes.has(fuente.id), fuente.id).toBe(true);
+        expect(fuente.localizador).toBeTruthy();
+      }
+      recorridos.push(fila.id);
+    }
+    const votos = proceso.papeletas.map((papeleta) => papeleta.votos);
+    if (proceso.votosDisidentes !== undefined) {
+      const { votos: disidentes, fuente } = proceso.votosDisidentes;
+      expect(proceso.corporacion).toBe("congreso-constitucional");
+      expect(Number.isSafeInteger(disidentes)).toBe(true);
+      expect(disidentes).toBeGreaterThan(0);
+      expect(fuentes.has(fuente.id), fuente.id).toBe(true);
+      expect(fuente.localizador).toBeTruthy();
+      expect(proceso.votosValidos).not.toBeNull();
+      expect(votos.every(Number.isSafeInteger)).toBe(true);
+      votos.push(disidentes);
+    }
+    if (proceso.votosValidos !== null && votos.every(Number.isSafeInteger)) {
+      expect(votos.reduce((suma, n) => suma + n, 0), proceso.id).toBe(proceso.votosValidos);
+    }
+  }
+  expect(ordenar(recorridos)).toEqual(ordenar(porId.keys()));
+});
+
+test("la evidencia electoral reproduce las decisiones de elegibilidad con enteros", () => {
+  coleccion(censo.agrupaciones, { nombre: "agrupaciones", requeridos: ["nombre", "elegibilidad", "pruebas", "aceptacion"] });
+  coleccion(censo.adjudicacionesDocumentadas, { nombre: "adjudicaciones documentadas" });
+  expect(censo.regla.factor).toBe(20);
+  const evidencia = new Map(censo.agrupaciones.map(({ id }) => [id, []]));
+  for (const fila of resultados) {
+    const criterios = [];
+    if (fila.cargo === "diputaciones" && censo.regla.corporacionesOrdinarias.includes(fila.corporacion) && fila.escanos > 0) {
+      criterios.push("diputacion");
+    }
+    if (fila.cargo === "presidencia" && fila.vuelta === 1 && fila.circunscripcion === "nacional" &&
+        fila.votosCandidatura !== null && fila.votosValidos !== null &&
+        fila.votosCandidatura * 20 >= fila.votosValidos) criterios.push("cinco-por-ciento");
+    if (fila.pasoSegunda) {
+      expect(fila.vuelta).toBe(1);
+      expect(resultados.some((r) => r.fecha.slice(0, 4) === fila.fecha.slice(0, 4) &&
+        r.cargo === "presidencia" && r.vuelta === 2 && r.agrupacionId === fila.agrupacionId)).toBe(true);
+      criterios.push("segunda-vuelta");
+    }
+    if (fila.presidenciaAdjudicada) criterios.push("presidencia");
+    if (criterios.length) evidencia.get(fila.agrupacionId).push({ resultadoId: fila.id, criterios });
+  }
+  for (const fila of censo.adjudicacionesDocumentadas) {
+    expect(agrupaciones.has(fila.agrupacionId)).toBe(true);
+    expect(censo.regla.corporacionesOrdinarias).toContain(fila.corporacion);
+    expect(fila.titulares).toHaveLength(fila.escanos);
+    expect(fila.escanos).toBeGreaterThan(0);
+    for (const { id } of fila.fuentes) expect(fuentes.has(id)).toBe(true);
+  }
+  for (const grupo of censo.agrupaciones) {
+    const pruebas = evidencia.get(grupo.id);
+    const adjudicaciones = censo.adjudicacionesDocumentadas.filter((fila) => fila.agrupacionId === grupo.id);
+    expect(grupo.pruebas).toEqual(pruebas);
+    expect(grupo.adjudicacionesIds).toEqual(adjudicaciones.map(({ id }) => id));
+    expect(grupo.elegibilidad).toBe(pruebas.length || adjudicaciones.length ? "elegible" : "sin-evidencia-suficiente");
+    if (grupo.aceptacion === "excluida-por-verificacion") expect(grupo.impedimento).toBeTruthy();
+  }
+  expect(fuentes.has(censo.ultimaDeclaratoria.fuenteId)).toBe(true);
+  expect(censo.vaciosHistoricos.map(({ fecha }) => fecha)).toContain("1946-02-10");
+  for (const proceso of censo.vaciosHistoricos) {
+    expect(proceso.fuentes.length).toBeGreaterThan(0);
+    for (const id of proceso.fuentes) expect(fuentes.has(id), id).toBe(true);
+  }
+  for (const id of censo.declaratoriasConsultables) expect(fuentes.has(id), id).toBe(true);
+  for (const cotejo of censo.auditoriaCotejo) {
+    const fila = porId.get([...claves(cotejo), cotejo.agrupacionId].join("-"));
+    expect(fila?.votosCandidatura, cotejo.agrupacionId).toBe(cotejo.votosPublicados);
+  }
+});
+
+test("las fichas incluidas enlazan todas sus participaciones electorales verificadas", () => {
+  expect(ordenar(partidos.map(({ id }) => id))).toEqual(ordenar(
+    censo.agrupaciones.filter((grupo) => grupo.aceptacion === "publicable").map(({ id }) => id),
+  ));
+  for (const partido of partidos) {
+    const filas = resultados.filter((r) => r.agrupacionId === partido.id);
+    const hitos = cronologias.find(({ id }) => id === partido.cronologiaId).hitos;
+    expect(ordenar(partido.resultadosIds)).toEqual(ordenar(filas.map(({ id }) => id)));
+    expect(ordenar(hitos.filter(({ tipo }) => tipo === "eleccion").flatMap((hito) => hito.resultadosIds)))
+      .toEqual(ordenar(partido.resultadosIds));
+  }
+});
+
+test("el conjunto de principales y cada motivo se reproducen desde las fuentes del censo", () => {
+  expect(censo.regla.principal).toEqual({
+    minimoDiputaciones: 5, criterios: ["presidencia", "diez-por-ciento", "cinco-diputaciones"],
+  });
+  const elegibles = censo.agrupaciones.filter(({ elegibilidad }) => elegibilidad === "elegible");
+  const motivosPorGrupo = new Map(elegibles.map(({ id }) => [id, []]));
+  const eleccionesLegislativas = new Map();
+  for (const fila of [...resultados, ...censo.adjudicacionesDocumentadas]) {
+    const { agrupacionId, fecha, cargo, corporacion } = fila;
+    const motivos = motivosPorGrupo.get(agrupacionId);
+    if (cargo === "presidencia" && fila.circunscripcion === "nacional") {
+      const criterios = [];
+      if (fila.presidenciaAdjudicada) criterios.push("presidencia");
+      if (fila.estadoVotos === "verificado" && fila.votosValidos !== null &&
+          fila.votosCandidatura * 10 >= fila.votosValidos) criterios.push("diez-por-ciento");
+      for (const criterio of criterios) {
+        expect(motivos, fila.id).toBeDefined();
+        motivos.push({ criterio, fecha, vuelta: fila.vuelta, resultadosIds: [fila.id] });
+      }
+    }
+    if (cargo !== "diputaciones" || !censo.regla.corporacionesOrdinarias.includes(corporacion) ||
+        !(fila.escanos > 0)) continue;
+    const clave = [agrupacionId, fecha, corporacion].join("|");
+    if (!eleccionesLegislativas.has(clave)) eleccionesLegislativas.set(clave, []);
+    eleccionesLegislativas.get(clave).push(fila);
+  }
+  for (const filas of eleccionesLegislativas.values()) {
+    const [{ agrupacionId, fecha, corporacion }] = filas;
+    unicos(filas.map(({ circunscripcion }) => circunscripcion), agrupacionId + " " + fecha);
+    const escanos = filas.reduce((total, fila) => total + fila.escanos, 0);
+    if (escanos < 5) continue;
+    motivosPorGrupo.get(agrupacionId).push({
+      criterio: "cinco-diputaciones", fecha, corporacion, escanos,
+      resultadosIds: ordenar(filas.filter(({ id }) => porId.has(id)).map(({ id }) => id)),
+      adjudicacionesIds: ordenar(filas.filter(({ id }) => !porId.has(id)).map(({ id }) => id)),
+    });
+  }
+  const principales = ordenar(elegibles.filter(({ principal }) => principal === true).map(({ id }) => id));
+  expect(principales).toEqual(ordenar(
+    [...motivosPorGrupo].filter(([, motivos]) => motivos.length).map(([id]) => id),
+  ));
+  const ordenarMotivos = (motivos) => motivos.sort((a, b) =>
+    ordenAscii(a.fecha, b.fecha) || ordenAscii(a.criterio, b.criterio));
+  for (const { id, principal, motivoPrincipal, fichaRequerida } of elegibles) {
+    const motivos = motivosPorGrupo.get(id);
+    expect(principal, id).toBe(motivos.length > 0);
+    expect(fichaRequerida, id).toBe(principal ? "completa" : "ninguna");
+    if (principal) expect(motivoPrincipal, id).toEqual(ordenarMotivos(motivos));
+    else expect(motivoPrincipal, id).toBeUndefined();
+  }
+  for (const ficha of partidos) expect(principales).toContain(ficha.id);
+  for (const grupo of censo.agrupaciones.filter(({ elegibilidad }) => elegibilidad !== "elegible")) {
+    expect(grupo.principal, grupo.id).toBe(false);
+    expect(grupo.fichaRequerida, grupo.id).toBe("ninguna");
+    expect(grupo.motivoPrincipal, grupo.id).toBeUndefined();
+  }
+});
+
+test("la lista inicial queda resuelta contra el censo y las fuentes", () => {
+  const requeridos = [
+    "republicano-nacional", "vanguardia-popular", "bloque-obreros-campesinos",
+    "union-nacional", "union-nacional-1928", "union-nacional-2005",
+    "liberacion-nacional", "social-democrata", "unidad-social-cristiana", "unidad",
+    "renovacion-democratica", "democrata-cristiano", "republicano-calderonista",
+    "union-popular", "unificacion-nacional-1966", "unificacion-nacional",
+    "movimiento-libertario", "accion-ciudadana", "frente-amplio",
+    "restauracion-nacional", "nueva-republica", "liberal-progresista", "pueblo-soberano",
+  ];
+  coleccion(censo.resolucionesListaInicial, {
+    nombre: "resoluciones de inclusión", requeridos: ["nombre", "principal", "texto", "fuentes"],
+  });
+  expect(ordenar(censo.resolucionesListaInicial.map(({ id }) => id))).toEqual(ordenar(requeridos));
+  for (const resolucion of censo.resolucionesListaInicial) {
+    const grupo = censo.agrupaciones.find(({ id }) => id === resolucion.id);
+    expect(resolucion.principal, grupo.id).toBe(grupo.principal);
+    expect(resolucion.fuentes.length, grupo.id).toBeGreaterThan(0);
+    for (const { id, localizador } of resolucion.fuentes) {
+      expect(fuentes.has(id), id).toBe(true);
+      expect(localizador).toBeTruthy();
+    }
+  }
+});
+
+test("aceptación de F2: solo los partidos importantes, todos con ficha completa", () => {
+  // Alcance decidido por Jared el 2026-12-17: ver docs/ajuste-alcance-f2.md.
+  const completas = new Set(partidos.map(({ id }) => id));
+  const elegibles = censo.agrupaciones.filter((grupo) => grupo.elegibilidad === "elegible");
+  for (const grupo of elegibles) {
+    expect(typeof grupo.principal, grupo.id).toBe("boolean");
+    if (grupo.principal) expect(grupo.motivoPrincipal, grupo.id).toBeTruthy();
+  }
+  const principales = elegibles.filter((grupo) => grupo.principal).map(({ id }) => id);
+  const principalesSinFicha = principales.filter((id) => !completas.has(id));
+  const fichasNoPrincipales = [...completas].filter((id) => !principales.includes(id));
+  expect({ principalesSinFicha, fichasNoPrincipales }).toEqual({ principalesSinFicha: [], fichasNoPrincipales: [] });
+  expect(principales.length).toBeGreaterThanOrEqual(8);
+  expect(censo.estado).toBe("cobertura-completa");
+});

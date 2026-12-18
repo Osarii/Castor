@@ -1,0 +1,2256 @@
+# Muestra M08 — bun -e (volcado JSON de elecciones 1942/1948)
+# Origen: a6c0202b L176
+# Comando: bun -e 'const r=await Bun.file("datos/elecciones.json").json();console.log(JSON.stringify(r.filter(x=>x.fecha.startsWith("1942")||x.fecha.startsWith("1948")),null,2))'
+# Bytes reales completos: 67270 (exit=0)
+---
+[
+  {
+    "id": "1942-02-08-diputaciones-1-alajuela-bloque-obreros-campesinos",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "bloque-obreros-campesinos",
+    "papeleta": "Bloque de Obreros y Campesinos",
+    "votosValidos": 22134,
+    "votosCandidatura": 1815,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Alajuela"
+      },
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda G45, alajuela"
+      }
+    ],
+    "estadoVotos": "verificado",
+    "discrepanciaVotos": {
+      "votosCandidatura": 1724,
+      "fuente": {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Alajuela"
+      },
+      "texto": "Se conserva la cifra alternativa del cuadro 3 del estudio de Molina. Para el desglose provincial se toma el subtotal oficial de la hoja electoral de 2001."
+    }
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-alajuela-cortesista-alajuelense-1942",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "cortesista-alajuelense-1942",
+    "papeleta": "Cortesista Alajuelense",
+    "votosCandidatura": 8418,
+    "votosValidos": 22134,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda I45, alajuela"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-alajuela-republicano-nacional",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosCandidatura": 11901,
+    "votosValidos": 22134,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda F45, alajuela"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-cartago-bloque-obreros-campesinos",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "bloque-obreros-campesinos",
+    "papeleta": "Bloque de Obreros y Campesinos",
+    "votosValidos": 15361,
+    "votosCandidatura": 3681,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Cartago"
+      },
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda G59, cartago"
+      }
+    ],
+    "estadoVotos": "verificado",
+    "discrepanciaVotos": {
+      "votosCandidatura": 3552,
+      "fuente": {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Cartago"
+      },
+      "texto": "Se conserva la cifra alternativa del cuadro 3 del estudio de Molina. Para el desglose provincial se toma el subtotal oficial de la hoja electoral de 2001."
+    }
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-cartago-republicano-nacional",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosCandidatura": 11680,
+    "votosValidos": 15361,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda F59, cartago"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-guanacaste-confraternidad-guanacasteca",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "confraternidad-guanacasteca",
+    "papeleta": "Confraternidad Guanacasteca",
+    "votosCandidatura": 2554,
+    "votosValidos": 11308,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda J87, guanacaste"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-guanacaste-republicano-nacional",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosCandidatura": 8754,
+    "votosValidos": 11308,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda F87, guanacaste"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-heredia-bloque-obreros-campesinos",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "bloque-obreros-campesinos",
+    "papeleta": "Bloque de Obreros y Campesinos",
+    "votosValidos": 7732,
+    "votosCandidatura": 2601,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Heredia"
+      },
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda G73, heredia"
+      }
+    ],
+    "estadoVotos": "verificado",
+    "discrepanciaVotos": {
+      "votosCandidatura": 2498,
+      "fuente": {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Heredia"
+      },
+      "texto": "Se conserva la cifra alternativa del cuadro 3 del estudio de Molina. Para el desglose provincial se toma el subtotal oficial de la hoja electoral de 2001."
+    }
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-heredia-republicano-nacional",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosCandidatura": 5131,
+    "votosValidos": 7732,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda F73, heredia"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-limon-bloque-obreros-campesinos",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "bloque-obreros-campesinos",
+    "papeleta": "Bloque de Obreros y Campesinos",
+    "votosValidos": 2820,
+    "votosCandidatura": 750,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Limón"
+      },
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda G107, limon"
+      }
+    ],
+    "estadoVotos": "verificado",
+    "discrepanciaVotos": {
+      "votosCandidatura": 661,
+      "fuente": {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Limón"
+      },
+      "texto": "Se conserva la cifra alternativa del cuadro 3 del estudio de Molina. Para el desglose provincial se toma el subtotal oficial de la hoja electoral de 2001."
+    }
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-limon-republicano-nacional",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosCandidatura": 2070,
+    "votosValidos": 2820,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda F107, limon"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-puntarenas-bloque-obreros-campesinos",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "bloque-obreros-campesinos",
+    "papeleta": "Bloque de Obreros y Campesinos",
+    "votosValidos": 6742,
+    "votosCandidatura": 1446,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Puntarenas"
+      },
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda G98, puntarenas"
+      }
+    ],
+    "estadoVotos": "verificado",
+    "discrepanciaVotos": {
+      "votosCandidatura": 1366,
+      "fuente": {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de Puntarenas"
+      },
+      "texto": "Se conserva la cifra alternativa del cuadro 3 del estudio de Molina. Para el desglose provincial se toma el subtotal oficial de la hoja electoral de 2001."
+    }
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-puntarenas-republicano-nacional",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosCandidatura": 4613,
+    "votosValidos": 6742,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda F98, puntarenas"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-puntarenas-republicano-nacional-independiente-1942",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "republicano-nacional-independiente-1942",
+    "papeleta": "Republicano Nacional Independiente",
+    "votosCandidatura": 683,
+    "votosValidos": 6742,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda K98, puntarenas"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-san-jose-bloque-obreros-campesinos",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "bloque-obreros-campesinos",
+    "papeleta": "Bloque de Obreros y Campesinos",
+    "votosValidos": 38340,
+    "votosCandidatura": 6748,
+    "escanos": 1,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de San José"
+      },
+      {
+        "id": "gaceta-dictamen-legislativo-1942",
+        "localizador": "Página 627, Manuel Mora Valverde entre los propietarios de San José"
+      },
+      {
+        "id": "obregon-poder-legislativo",
+        "localizador": "Página 463, nómina de San José del Congreso 1942–1944"
+      },
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda G28, san-jose"
+      }
+    ],
+    "estadoVotos": "verificado",
+    "discrepanciaVotos": {
+      "votosCandidatura": 6537,
+      "fuente": {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1942, provincia de San José"
+      },
+      "texto": "Se conserva la cifra alternativa del cuadro 3 del estudio de Molina. Para el desglose provincial se toma el subtotal oficial de la hoja electoral de 2001."
+    }
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-san-jose-democrata",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "democrata",
+    "papeleta": "Demócrata",
+    "votosValidos": 38340,
+    "votosCandidatura": 9628,
+    "escanos": 2,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "saenz-canciller-lara",
+        "localizador": "Cap. II, inscripción de 1941 y elección parcial de 1942"
+      },
+      {
+        "id": "gaceta-dictamen-legislativo-1942",
+        "localizador": "P. 627, dictamen y propietarios de San José"
+      },
+      {
+        "id": "obregon-poder-legislativo",
+        "localizador": "P. 463, Congreso de 1942–1944, nómina de San José"
+      },
+      {
+        "id": "gaceta-benemerito-lara",
+        "localizador": "Exposición de motivos, elección de Lara Bustamante y Trejos Flores"
+      },
+      {
+        "id": "trejos-comentarios-1948",
+        "localizador": "Apartado II, diferencia entre curules reclamadas y reconocidas"
+      },
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda H28, san-jose"
+      }
+    ],
+    "estadoVotos": "verificado",
+    "titulares": [
+      "Eladio Trejos Flores",
+      "Fernando Lara Bustamante"
+    ]
+  },
+  {
+    "id": "1942-02-08-diputaciones-1-san-jose-republicano-nacional",
+    "fecha": "1942-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosCandidatura": 21964,
+    "votosValidos": 38340,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1942",
+        "localizador": "Hoja E-1942, celda F28, san-jose"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-alajuela-agricola-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "agricola-1948",
+    "papeleta": "Agrícola",
+    "votosCandidatura": 24,
+    "votosValidos": 18952,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda F37, alajuela"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 21,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda F37, alajuela"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-alajuela-laborista-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "laborista-1948",
+    "papeleta": "Laborista",
+    "votosCandidatura": 51,
+    "votosValidos": 18952,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda G37, alajuela"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 53,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda G37, alajuela"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-alajuela-republicano-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "republicano-1948",
+    "papeleta": "Republicano",
+    "votosCandidatura": 29,
+    "votosValidos": 18952,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda I37, alajuela"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 32,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda I37, alajuela"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-alajuela-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 18952,
+    "votosCandidatura": 7550,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Alajuela y columna RN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda L37, alajuela"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 6426,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda L37, alajuela"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-alajuela-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 18952,
+    "votosCandidatura": 9377,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Alajuela y columna UN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda K37, alajuela"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 9504,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda K37, alajuela"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-alajuela-vanguardia-popular",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "alajuela",
+    "agrupacionId": "vanguardia-popular",
+    "papeleta": "Vanguardia Popular",
+    "votosValidos": 18952,
+    "votosCandidatura": 1921,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Alajuela y columna VP+"
+      },
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1948, provincia de Alajuela"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda J37, alajuela"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 1805,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda J37, alajuela"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-cartago-agricola-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "agricola-1948",
+    "papeleta": "Agrícola",
+    "votosCandidatura": 24,
+    "votosValidos": 10988,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda F47, cartago"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 24,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda F47, cartago"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-cartago-laborista-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "laborista-1948",
+    "papeleta": "Laborista",
+    "votosCandidatura": 93,
+    "votosValidos": 10988,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda G47, cartago"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 66,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda G47, cartago"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-cartago-obrero-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "obrero-1948",
+    "papeleta": "Obrero",
+    "votosCandidatura": 2,
+    "votosValidos": 10988,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda H47, cartago"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 2,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda H47, cartago"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-cartago-republicano-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "republicano-1948",
+    "papeleta": "Republicano",
+    "votosCandidatura": 40,
+    "votosValidos": 10988,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda I47, cartago"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 43,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda I47, cartago"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-cartago-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 10988,
+    "votosCandidatura": 4105,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Cartago y columna RN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda L47, cartago"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 4047,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda L47, cartago"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-cartago-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 10988,
+    "votosCandidatura": 5295,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Cartago y columna UN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda K47, cartago"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 5276,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda K47, cartago"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-cartago-vanguardia-popular",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "cartago",
+    "agrupacionId": "vanguardia-popular",
+    "papeleta": "Vanguardia Popular",
+    "votosValidos": 10988,
+    "votosCandidatura": 1429,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Cartago y columna VP+"
+      },
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1948, provincia de Cartago"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda J47, cartago"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 1470,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda J47, cartago"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-guanacaste-agricola-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "agricola-1948",
+    "papeleta": "Agrícola",
+    "votosCandidatura": 24,
+    "votosValidos": 8538,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda F67, guanacaste"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 26,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda F67, guanacaste"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-guanacaste-laborista-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "laborista-1948",
+    "papeleta": "Laborista",
+    "votosCandidatura": 97,
+    "votosValidos": 8538,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda G67, guanacaste"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 93,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda G67, guanacaste"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-guanacaste-obrero-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "obrero-1948",
+    "papeleta": "Obrero",
+    "votosCandidatura": 22,
+    "votosValidos": 8538,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda H67, guanacaste"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 18,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda H67, guanacaste"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-guanacaste-republicano-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "republicano-1948",
+    "papeleta": "Republicano",
+    "votosCandidatura": 25,
+    "votosValidos": 8538,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda I67, guanacaste"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 22,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda I67, guanacaste"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-guanacaste-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 8538,
+    "votosCandidatura": 4320,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Guanacaste y columna RN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda L67, guanacaste"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 3710,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda L67, guanacaste"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-guanacaste-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 8538,
+    "votosCandidatura": 3397,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Guanacaste y columna UN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda K67, guanacaste"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 669,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda K67, guanacaste"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-guanacaste-vanguardia-popular",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "guanacaste",
+    "agrupacionId": "vanguardia-popular",
+    "papeleta": "Vanguardia Popular",
+    "votosValidos": 8538,
+    "votosCandidatura": 653,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Guanacaste y columna VP+"
+      },
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1948, provincia de Guanacaste"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda J67, guanacaste"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 614,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda J67, guanacaste"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-heredia-agricola-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "agricola-1948",
+    "papeleta": "Agrícola",
+    "votosCandidatura": 8,
+    "votosValidos": 7147,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda F57, heredia"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 8,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda F57, heredia"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-heredia-laborista-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "laborista-1948",
+    "papeleta": "Laborista",
+    "votosCandidatura": 78,
+    "votosValidos": 7147,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda G57, heredia"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 72,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda G57, heredia"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-heredia-republicano-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "republicano-1948",
+    "papeleta": "Republicano",
+    "votosCandidatura": 31,
+    "votosValidos": 7147,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda I57, heredia"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 31,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda I57, heredia"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-heredia-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 7147,
+    "votosCandidatura": 3099,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Heredia y columna RN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda L57, heredia"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 2065,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda L57, heredia"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-heredia-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 7147,
+    "votosCandidatura": 2688,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Heredia y columna UN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda K57, heredia"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 3327,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda K57, heredia"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-heredia-vanguardia-popular",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "heredia",
+    "agrupacionId": "vanguardia-popular",
+    "papeleta": "Vanguardia Popular",
+    "votosValidos": 7147,
+    "votosCandidatura": 1243,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Heredia y columna VP+"
+      },
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1948, provincia de Heredia"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda J57, heredia"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 1188,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda J57, heredia"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-limon-agricola-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "agricola-1948",
+    "papeleta": "Agrícola",
+    "votosCandidatura": 6,
+    "votosValidos": 2734,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda F79, limon"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 6,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda F79, limon"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-limon-laborista-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "laborista-1948",
+    "papeleta": "Laborista",
+    "votosCandidatura": 14,
+    "votosValidos": 2734,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda G79, limon"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 13,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda G79, limon"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-limon-obrero-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "obrero-1948",
+    "papeleta": "Obrero",
+    "votosCandidatura": 8,
+    "votosValidos": 2734,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda H79, limon"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 8,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda H79, limon"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-limon-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 2734,
+    "votosCandidatura": 954,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Limón y columna RN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda L79, limon"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 821,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda L79, limon"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-limon-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 2734,
+    "votosCandidatura": 758,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Limón y columna UN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda K79, limon"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 683,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda K79, limon"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-limon-vanguardia-popular",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "limon",
+    "agrupacionId": "vanguardia-popular",
+    "papeleta": "Vanguardia Popular",
+    "votosValidos": 2734,
+    "votosCandidatura": 994,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Limón y columna VP+"
+      },
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1948, provincia de Limón"
+      },
+      {
+        "id": "boza-elecciones-talamanca",
+        "localizador": "Secciones V y VI, elección legislativa en Limón y desconocimiento posterior"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda J79, limon"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 913,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda J79, limon"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-puntarenas-agricola-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "agricola-1948",
+    "papeleta": "Agrícola",
+    "votosCandidatura": 33,
+    "votosValidos": 7911,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda F74, puntarenas"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 32,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda F74, puntarenas"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-puntarenas-laborista-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "laborista-1948",
+    "papeleta": "Laborista",
+    "votosCandidatura": 90,
+    "votosValidos": 7911,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda G74, puntarenas"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 88,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda G74, puntarenas"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-puntarenas-obrero-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "obrero-1948",
+    "papeleta": "Obrero",
+    "votosCandidatura": 34,
+    "votosValidos": 7911,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda H74, puntarenas"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 34,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda H74, puntarenas"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-puntarenas-republicano-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "republicano-1948",
+    "papeleta": "Republicano",
+    "votosCandidatura": 1,
+    "votosValidos": 7911,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda I74, puntarenas"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 0,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda I74, puntarenas"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-puntarenas-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 7911,
+    "votosCandidatura": 3275,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Puntarenas y columna RN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda L74, puntarenas"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 2843,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda L74, puntarenas"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-puntarenas-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 7911,
+    "votosCandidatura": 2823,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Puntarenas y columna UN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda K74, puntarenas"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 2613,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda K74, puntarenas"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-puntarenas-vanguardia-popular",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "puntarenas",
+    "agrupacionId": "vanguardia-popular",
+    "papeleta": "Vanguardia Popular",
+    "votosValidos": 7911,
+    "votosCandidatura": 1655,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, Puntarenas y columna VP+"
+      },
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1948, provincia de Puntarenas"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda J74, puntarenas"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 1550,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda J74, puntarenas"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-san-jose-agricola-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "agricola-1948",
+    "papeleta": "Agrícola",
+    "votosCandidatura": 75,
+    "votosValidos": 40011,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda F24, san-jose"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 92,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda F24, san-jose"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-san-jose-laborista-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "laborista-1948",
+    "papeleta": "Laborista",
+    "votosCandidatura": 384,
+    "votosValidos": 40011,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda G24, san-jose"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 384,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda G24, san-jose"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-san-jose-obrero-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "obrero-1948",
+    "papeleta": "Obrero",
+    "votosCandidatura": 108,
+    "votosValidos": 40011,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda H24, san-jose"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 95,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda H24, san-jose"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-san-jose-republicano-1948",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "republicano-1948",
+    "papeleta": "Republicano",
+    "votosCandidatura": 432,
+    "votosValidos": 40011,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda I24, san-jose"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 433,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda I24, san-jose"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-san-jose-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 40011,
+    "votosCandidatura": 17681,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, San José y columna RN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda L24, san-jose"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 12832,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda L24, san-jose"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-san-jose-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 40011,
+    "votosCandidatura": 16873,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, San José y columna UN+"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda K24, san-jose"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 17960,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda K24, san-jose"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-diputaciones-1-san-jose-vanguardia-popular",
+    "fecha": "1948-02-08",
+    "cargo": "diputaciones",
+    "corporacion": "congreso-constitucional",
+    "vuelta": 1,
+    "circunscripcion": "san-jose",
+    "agrupacionId": "vanguardia-popular",
+    "papeleta": "Vanguardia Popular",
+    "votosValidos": 40011,
+    "votosCandidatura": 4458,
+    "escanos": null,
+    "estadoEscanos": "sin-verificar",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "molina-dictamenes-1948",
+        "localizador": "Cuadro 3, dictamen de mayoría, San José y columna VP+"
+      },
+      {
+        "id": "molina-desempeno-comunista",
+        "localizador": "Cuadro 3, columna 1948, provincia de San José"
+      },
+      {
+        "id": "molina-xls-legislativas-1948-mayoria",
+        "localizador": "Hoja E-1948P&, celda J24, san-jose"
+      }
+    ],
+    "estadoVotos": "provisional",
+    "dictamenMinoria": {
+      "votosCandidatura": 4224,
+      "fuente": {
+        "id": "molina-xls-legislativas-1948-minoria",
+        "localizador": "Hoja E-1948P&, celda J24, san-jose"
+      }
+    }
+  },
+  {
+    "id": "1948-02-08-presidencia-1-nacional-republicano-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "presidencia",
+    "corporacion": "presidencia-republica",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "republicano-nacional",
+    "papeleta": "Republicano Nacional",
+    "votosValidos": 99369,
+    "votosCandidatura": 44438,
+    "escanos": null,
+    "estadoEscanos": "no-aplica",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-historia-presidencial",
+        "localizador": "Página 43 del PDF / total nacional"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Secciones 1 y 2 / escrutinio, anulación y ratificación"
+      },
+      {
+        "id": "archivo-acta-constituyente-2",
+        "localizador": "Acta 2, artículo 2"
+      }
+    ],
+    "candidatura": "Rafael Ángel Calderón Guardia",
+    "estadoVotacion": "anulada-por-congreso",
+    "alcance": "Cómputo histórico del TSE. La elección de Ulate fue ratificada después.",
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-02-08-presidencia-1-nacional-union-nacional",
+    "fecha": "1948-02-08",
+    "cargo": "presidencia",
+    "corporacion": "presidencia-republica",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 99369,
+    "votosCandidatura": 54931,
+    "escanos": null,
+    "estadoEscanos": "no-aplica",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": true,
+    "fuentes": [
+      {
+        "id": "tse-historia-presidencial",
+        "localizador": "Página 43 del PDF / total nacional"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Secciones 1 y 2 / escrutinio, anulación y ratificación"
+      },
+      {
+        "id": "archivo-acta-constituyente-2",
+        "localizador": "Acta 2, artículo 2"
+      }
+    ],
+    "candidatura": "Otilio Ulate Blanco",
+    "procedimiento": "Ratificación de la elección el 16 de enero de 1949 por la Constituyente",
+    "estadoVotacion": "anulada-por-congreso",
+    "alcance": "Cómputo histórico del TSE. La elección de Ulate fue ratificada después.",
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-12-08-constituyentes-1-nacional-asociacion-civica",
+    "fecha": "1948-12-08",
+    "cargo": "constituyentes",
+    "corporacion": "asamblea-nacional-constituyente",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "asociacion-civica",
+    "papeleta": "Asociación Cívica",
+    "votosValidos": 84010,
+    "votosCandidatura": 844,
+    "escanos": 0,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-constituyente-1948",
+        "localizador": "Considerandos III a VII y por tanto"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Sección 2, elección constituyente"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-12-08-constituyentes-1-nacional-confraternidad-nacional",
+    "fecha": "1948-12-08",
+    "cargo": "constituyentes",
+    "corporacion": "asamblea-nacional-constituyente",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "confraternidad-nacional",
+    "papeleta": "Confraternidad Nacional",
+    "votosValidos": 84010,
+    "votosCandidatura": 2439,
+    "escanos": 1,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-constituyente-1948",
+        "localizador": "Considerandos III a VII y por tanto"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Sección 2, elección constituyente"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-12-08-constituyentes-1-nacional-constitucional",
+    "fecha": "1948-12-08",
+    "cargo": "constituyentes",
+    "corporacion": "asamblea-nacional-constituyente",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "constitucional",
+    "papeleta": "Constitucional",
+    "votosValidos": 84010,
+    "votosCandidatura": 10815,
+    "escanos": 6,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-constituyente-1948",
+        "localizador": "Considerandos III a VII y por tanto"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Sección 2, elección constituyente"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-12-08-constituyentes-1-nacional-liberal-constituyente",
+    "fecha": "1948-12-08",
+    "cargo": "constituyentes",
+    "corporacion": "asamblea-nacional-constituyente",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "liberal-constituyente",
+    "papeleta": "Liberal",
+    "votosValidos": 84010,
+    "votosCandidatura": 448,
+    "escanos": 0,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-constituyente-1948",
+        "localizador": "Considerandos III a VII y por tanto"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Sección 2, elección constituyente"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-12-08-constituyentes-1-nacional-movimiento-republicano-popular",
+    "fecha": "1948-12-08",
+    "cargo": "constituyentes",
+    "corporacion": "asamblea-nacional-constituyente",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "movimiento-republicano-popular",
+    "papeleta": "Movimiento Republicano Popular",
+    "votosValidos": 84010,
+    "votosCandidatura": 749,
+    "escanos": 0,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-constituyente-1948",
+        "localizador": "Considerandos III a VII y por tanto"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Sección 2, elección constituyente"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-12-08-constituyentes-1-nacional-social-democrata",
+    "fecha": "1948-12-08",
+    "cargo": "constituyentes",
+    "corporacion": "asamblea-nacional-constituyente",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "social-democrata",
+    "papeleta": "Social Demócrata",
+    "votosValidos": 84010,
+    "votosCandidatura": 6415,
+    "escanos": 4,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-constituyente-1948",
+        "localizador": "Considerandos III a VII y por tanto"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Sección 2, elección constituyente"
+      }
+    ],
+    "estadoVotos": "verificado"
+  },
+  {
+    "id": "1948-12-08-constituyentes-1-nacional-union-nacional",
+    "fecha": "1948-12-08",
+    "cargo": "constituyentes",
+    "corporacion": "asamblea-nacional-constituyente",
+    "vuelta": 1,
+    "circunscripcion": "nacional",
+    "agrupacionId": "union-nacional",
+    "papeleta": "Unión Nacional",
+    "votosValidos": 84010,
+    "votosCandidatura": 62300,
+    "escanos": 34,
+    "estadoEscanos": "verificado",
+    "pasoSegunda": false,
+    "presidenciaAdjudicada": false,
+    "fuentes": [
+      {
+        "id": "tse-constituyente-1948",
+        "localizador": "Considerandos III a VII y por tanto"
+      },
+      {
+        "id": "mora-tres-elecciones",
+        "localizador": "Sección 2, elección constituyente"
+      }
+    ],
+    "estadoVotos": "verificado"
+  }
+]

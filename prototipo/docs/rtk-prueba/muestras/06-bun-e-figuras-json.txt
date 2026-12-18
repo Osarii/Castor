@@ -1,0 +1,460 @@
+# Muestra M06 — bun -e (volcado JSON de 5 figuras históricas)
+# Origen: a6c0202b L98
+# Comando: bun -e 'const a=await Bun.file("datos/figuras.json").json();for(const f of a.filter(x=>["carmen-lyra","joaquin-garcia-monge","manuel-mora-valverde","teodoro-picado-michalski","rafael-angel-calderon-guardia"].includes(x.id)))console.log(JSON.stringify(f,null,2))'
+# Bytes reales completos: 14123 (exit=0)
+---
+{
+  "id": "carmen-lyra",
+  "nombre": "Carmen Lyra (María Isabel Carvajal Quesada)",
+  "nacimiento": 1887,
+  "fallecimiento": 1949,
+  "vida": [
+    {
+      "id": "mep-biografia-carmen-lyra",
+      "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
+    },
+    {
+      "id": "nacion-bautismo-carmen-lyra",
+      "localizador": "Revisión de la fe de bautismo y discrepancia con 1888"
+    },
+    {
+      "id": "una-letras-carmen-lyra",
+      "localizador": "P. 197, variante biográfica de 1888"
+    }
+  ],
+  "descripcion": {
+    "texto": "Fue escritora y educadora. Dirigió la Escuela Maternal y participó en la organización de maestras y trabajadoras. También formó parte del Comité Central del partido.",
+    "fuentes": [
+      {
+        "id": "mep-biografia-carmen-lyra",
+        "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
+      },
+      {
+        "id": "asamblea-biblionotas-carmen-lyra",
+        "localizador": "P. 2, Secretaría de Actas y Comité Central"
+      }
+    ]
+  },
+  "cargos": [
+    {
+      "cargo": "Directora de la Escuela Maternal",
+      "desde": "1926",
+      "hasta": "1933",
+      "fuentes": [
+        {
+          "id": "mep-biografia-carmen-lyra",
+          "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
+        },
+        {
+          "id": "una-letras-carmen-lyra",
+          "localizador": "P. 197, separación del cargo docente"
+        }
+      ]
+    }
+  ],
+  "actuaciones": [
+    {
+      "fecha": "1948",
+      "texto": "Tras la Guerra Civil se exilió en México, donde falleció en 1949 después de haber pedido autorización para regresar a Costa Rica.",
+      "fuentes": [
+        {
+          "id": "mep-biografia-carmen-lyra",
+          "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
+        }
+      ]
+    }
+  ],
+  "vinculos": [
+    {
+      "agrupacionId": "vanguardia-popular",
+      "desde": "1943-06-13",
+      "papel": "Dirigente del movimiento comunista y secretaria de actas del Comité Central en la etapa de Vanguardia Popular.",
+      "fuentes": [
+        {
+          "id": "asamblea-biblionotas-carmen-lyra",
+          "localizador": "P. 2, Secretaría de Actas y Comité Central"
+        },
+        {
+          "id": "manifiesto-vanguardia-1943",
+          "localizador": "Carta de Mora del 14 de junio, respuesta de Sanabria y Manifiesto"
+        }
+      ]
+    }
+  ],
+  "foto": {
+    "ruta": "datos/fotografias-figuras.json",
+    "id": "carmen-lyra"
+  }
+}
+{
+  "id": "joaquin-garcia-monge",
+  "nombre": "Joaquín García Monge",
+  "nacimiento": 1881,
+  "fallecimiento": 1958,
+  "vida": [
+    {
+      "id": "asamblea-joaquin-garcia-monge",
+      "localizador": "Biografía y trayectoria profesional"
+    }
+  ],
+  "descripcion": {
+    "texto": "Fue escritor, educador y secretario de Instrucción Pública. Dirigió la Biblioteca Nacional durante dieciséis años y editó la revista Repertorio Americano desde su fundación en 1919.",
+    "fuentes": [
+      {
+        "id": "asamblea-joaquin-garcia-monge",
+        "localizador": "Biografía y trayectoria profesional"
+      }
+    ]
+  },
+  "cargos": [
+    {
+      "cargo": "Director de la Biblioteca Nacional",
+      "desde": "1920",
+      "hasta": "1936",
+      "fuentes": [
+        {
+          "id": "asamblea-joaquin-garcia-monge",
+          "localizador": "Biografía y trayectoria profesional"
+        }
+      ]
+    }
+  ],
+  "actuaciones": [
+    {
+      "fecha": "1953",
+      "texto": "Encabezó la candidatura legislativa de Progresista Independiente en San José, una opción electoral vinculada a Vanguardia Popular que fue proscrita antes de los comicios.",
+      "fuentes": [
+        {
+          "id": "ucr-contreras-vanguardia-1970",
+          "localizador": "P. 9 del PDF, candidatura de García Monge y proscripción"
+        },
+        {
+          "id": "ucr-contreras-ferreto",
+          "localizador": "P. 78, pronunciamiento de García Monge sobre la candidatura"
+        }
+      ]
+    }
+  ],
+  "vinculos": [
+    {
+      "agrupacionId": "vanguardia-popular",
+      "desde": "1953",
+      "papel": "Candidato legislativo de Progresista Independiente, opción electoral vinculada a Vanguardia durante la proscripción.",
+      "fuentes": [
+        {
+          "id": "ucr-contreras-vanguardia-1970",
+          "localizador": "P. 9 del PDF, candidatura de García Monge y proscripción"
+        },
+        {
+          "id": "ucr-contreras-ferreto",
+          "localizador": "P. 78, candidatura y proscripción"
+        }
+      ]
+    }
+  ],
+  "foto": {
+    "ruta": "datos/fotografias-figuras.json",
+    "id": "joaquin-garcia-monge"
+  }
+}
+{
+  "id": "manuel-mora-valverde",
+  "nombre": "Manuel Mora Valverde",
+  "nacimiento": 1909,
+  "fallecimiento": 1994,
+  "vida": [
+    {
+      "id": "asamblea-manuel-mora",
+      "localizador": "Biografía, nacimiento y fallecimiento en 1994"
+    }
+  ],
+  "descripcion": {
+    "texto": "Fue dirigente del Partido Comunista y encabezó la organización de Vanguardia Popular. Ejercía una diputación por San José cuando se constituyó el nuevo partido.",
+    "fuentes": [
+      {
+        "id": "asamblea-manuel-mora",
+        "localizador": "Biografía, nacimiento y fallecimiento en 1994"
+      },
+      {
+        "id": "vida-militante-cerdas",
+        "localizador": "Tres nuevos propietarios de Vanguardia en 1944 y continuidad de Mora hasta 1946"
+      },
+      {
+        "id": "manifiesto-vanguardia-1943",
+        "localizador": "Carta de Mora del 14 de junio, respuesta de Sanabria y Manifiesto"
+      }
+    ]
+  },
+  "cargos": [
+    {
+      "cargo": "Diputado por San José al Congreso Constitucional",
+      "desde": "1942",
+      "hasta": "1948",
+      "fuentes": [
+        {
+          "id": "obregon-poder-legislativo",
+          "localizador": "Pp. 463–466, nóminas de diputados de 1942–1944 y 1944–1946"
+        },
+        {
+          "id": "vida-militante-cerdas",
+          "localizador": "Tres nuevos propietarios de Vanguardia en 1944 y continuidad de Mora hasta 1946"
+        },
+        {
+          "id": "gaceta-recuento-legislativo-1946",
+          "localizador": "Pp. 714–716, reelección por San José"
+        }
+      ]
+    }
+  ],
+  "actuaciones": [
+    {
+      "fecha": "1943-06-14",
+      "texto": "Escribió al arzobispo Víctor Manuel Sanabria para exponer el programa del partido y buscar que las personas católicas pudieran afiliarse a Vanguardia Popular.",
+      "fuentes": [
+        {
+          "id": "manifiesto-vanguardia-1943",
+          "localizador": "Carta de Mora del 14 de junio, respuesta de Sanabria y Manifiesto"
+        },
+        {
+          "id": "molina-pasados-memoria",
+          "localizador": "Cap. 3, pp. 69–70, disolución y fundación del 13 de junio de 1943"
+        }
+      ]
+    }
+  ],
+  "vinculos": [
+    {
+      "agrupacionId": "vanguardia-popular",
+      "desde": "1943-06-13",
+      "papel": "Dirigente fundador de Vanguardia Popular, diputado en ejercicio y reelecto en 1946.",
+      "fuentes": [
+        {
+          "id": "vida-militante-cerdas",
+          "localizador": "Tres nuevos propietarios de Vanguardia en 1944 y continuidad de Mora hasta 1946"
+        },
+        {
+          "id": "manifiesto-vanguardia-1943",
+          "localizador": "Carta de Mora del 14 de junio, respuesta de Sanabria y Manifiesto"
+        }
+      ]
+    },
+    {
+      "agrupacionId": "bloque-victoria",
+      "desde": "1943-09-22",
+      "papel": "Dirigente de Vanguardia Popular, integrante de la alianza electoral de 1943.",
+      "fuentes": [
+        {
+          "id": "molina-disputados-origenes",
+          "localizador": "Participación comunista, 22 de septiembre de 1943"
+        },
+        {
+          "id": "alpizar-derechos-humanos",
+          "localizador": "Pp. 29–30 y 36, conformación del Bloque"
+        }
+      ]
+    }
+  ],
+  "foto": {
+    "ruta": "datos/fotografias-figuras.json",
+    "id": "manuel-mora-valverde"
+  }
+}
+{
+  "id": "rafael-angel-calderon-guardia",
+  "nombre": "Rafael Ángel Calderón Guardia",
+  "nacimiento": 1900,
+  "fallecimiento": 1970,
+  "vida": [
+    {
+      "id": "asamblea-calderon-guardia",
+      "localizador": "Ficha biográfica, fechas y trayectoria médica"
+    }
+  ],
+  "descripcion": {
+    "texto": "Ejerció la medicina y presidió el Congreso Constitucional antes de asumir la Presidencia. El Republicano Nacional lo postuló a ese cargo en 1940 y 1948.",
+    "fuentes": [
+      {
+        "id": "asamblea-calderon-guardia",
+        "localizador": "Ficha biográfica, fechas y trayectoria médica"
+      },
+      {
+        "id": "tse-historia-presidencial",
+        "localizador": "Pp. 39–43 del PDF, cuadros por papeleta"
+      }
+    ]
+  },
+  "cargos": [
+    {
+      "cargo": "Presidente de la República",
+      "desde": "1940-05-08",
+      "hasta": "1944-05-08",
+      "fuentes": [
+        {
+          "id": "tse-cuadros-presidentes",
+          "localizador": "P. 2, mandatarios 27 a 30"
+        }
+      ]
+    }
+  ],
+  "actuaciones": [
+    {
+      "fecha": "1941-11-01",
+      "texto": "Su gobierno impulsó el seguro social obligatorio para personas trabajadoras y, en 1943, incorporó las garantías sociales al texto constitucional vigente.",
+      "fuentes": [
+        {
+          "id": "jurado-constitucion-1949",
+          "localizador": "Pp. 22–24, tendencia de Calderón Guardia y reforma social"
+        },
+        {
+          "id": "archivo-ccss-1941",
+          "localizador": "Decreto 17, creación del seguro social"
+        }
+      ]
+    }
+  ],
+  "vinculos": [
+    {
+      "agrupacionId": "republicano-nacional",
+      "desde": "1938",
+      "papel": "Encabezó la lista legislativa republicana en San José en 1938 y fue candidato a la Presidencia.",
+      "fuentes": [
+        {
+          "id": "diario-costa-rica-legislativas-1938",
+          "localizador": "P. 1, lista de diputados propietarios por San José"
+        },
+        {
+          "id": "tse-historia-presidencial",
+          "localizador": "Pp. 39–43 del PDF, cuadros por papeleta"
+        }
+      ]
+    },
+    {
+      "agrupacionId": "bloque-victoria",
+      "desde": "1943-09-22",
+      "papel": "Presidente de la República y dirigente del Republicano Nacional que constituyó la coalición.",
+      "fuentes": [
+        {
+          "id": "molina-disputados-origenes",
+          "localizador": "Participación comunista, 22 de septiembre de 1943"
+        },
+        {
+          "id": "alpizar-derechos-humanos",
+          "localizador": "Pp. 29–30 y 36, conformación del Bloque"
+        }
+      ]
+    },
+    {
+      "agrupacionId": "unificacion-nacional-1966",
+      "desde": "1965-08-06",
+      "papel": "Dirigente del sector republicano que integró la coalición.",
+      "fuentes": [
+        {
+          "id": "sistema-partidos-1953-2006",
+          "localizador": "Pp. 15 y 29, coaliciones de oposición y debate de política bancaria de 1966"
+        },
+        {
+          "id": "tse-cancelaciones",
+          "localizador": "Escala nacional, coalición de Unificación Nacional, 06/08/1965–01/04/1966"
+        }
+      ]
+    }
+  ],
+  "foto": {
+    "ruta": "datos/fotografias-figuras.json",
+    "id": "rafael-angel-calderon-guardia"
+  }
+}
+{
+  "id": "teodoro-picado-michalski",
+  "nombre": "Teodoro Picado Michalski",
+  "nacimiento": 1900,
+  "fallecimiento": 1960,
+  "vida": [
+    {
+      "id": "asamblea-obregon-segunda-edicion",
+      "localizador": "P. 126 impresa / p. 118 del PDF, semblanza de Teodoro Picado"
+    }
+  ],
+  "descripcion": {
+    "texto": "Fue abogado y docente, secretario de Educación y presidente del Congreso Constitucional. Asumió la Presidencia tras postularse por una alianza de Republicano Nacional con Vanguardia Popular.",
+    "fuentes": [
+      {
+        "id": "asamblea-obregon-segunda-edicion",
+        "localizador": "P. 126 impresa / p. 118 del PDF, semblanza de Teodoro Picado"
+      },
+      {
+        "id": "jurado-constitucion-1949",
+        "localizador": "Pp. 24–25, notas 29 y 30, oposición y Bloque de la Victoria"
+      }
+    ]
+  },
+  "cargos": [
+    {
+      "cargo": "Presidente de la República",
+      "desde": "1944-05-08",
+      "hasta": "1948-04-14",
+      "fuentes": [
+        {
+          "id": "tse-cuadros-presidentes",
+          "localizador": "P. 2, mandatarios 27 a 30"
+        }
+      ]
+    }
+  ],
+  "actuaciones": [
+    {
+      "fecha": "1946-01-18",
+      "texto": "Promulgó el primer Código Electoral. Durante su gobierno también se instaló el Tribunal Nacional Electoral, que intervino en las elecciones de 1948.",
+      "fuentes": [
+        {
+          "id": "tse-hechos-relevantes",
+          "localizador": "P. 1, Código Electoral de 1946 y Tribunal Nacional Electoral"
+        },
+        {
+          "id": "nacion-reforma-electoral-picado",
+          "localizador": "Mensaje inaugural de Teodoro Picado, 8 de mayo de 1944"
+        },
+        {
+          "id": "tse-efemeride-codigo-electoral-1946",
+          "localizador": "Antecedentes del Tribunal, fecha de la Ley 500"
+        }
+      ]
+    }
+  ],
+  "vinculos": [
+    {
+      "agrupacionId": "republicano-nacional",
+      "desde": "1944",
+      "papel": "Candidato de Bloque de la Victoria, que integraron Republicano Nacional y Vanguardia Popular.",
+      "fuentes": [
+        {
+          "id": "jurado-constitucion-1949",
+          "localizador": "Pp. 24–25, notas 29 y 30, oposición y Bloque de la Victoria"
+        },
+        {
+          "id": "tse-historia-presidencial",
+          "localizador": "Pp. 39–43 del PDF, cuadros por papeleta"
+        }
+      ]
+    },
+    {
+      "agrupacionId": "bloque-victoria",
+      "desde": "1943-09-22",
+      "papel": "Candidato de la alianza y presidente electo en 1944.",
+      "fuentes": [
+        {
+          "id": "molina-disputados-origenes",
+          "localizador": "Participación comunista, 22 de septiembre de 1943"
+        },
+        {
+          "id": "alpizar-derechos-humanos",
+          "localizador": "Pp. 29–30 y 36, conformación del Bloque"
+        }
+      ]
+    }
+  ],
+  "foto": {
+    "ruta": "datos/fotografias-figuras.json",
+    "id": "teodoro-picado-michalski"
+  }
+}

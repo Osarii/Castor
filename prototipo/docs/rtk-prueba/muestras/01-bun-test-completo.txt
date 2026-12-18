@@ -1,0 +1,100 @@
+# Muestra M01 — bun test (Política CR F2 completo, 483k expect)
+# Origen: a6c0202b L36/L83/L169
+# Comando: bun test
+# Bytes reales completos: 5319 (exit=1)
+---
+bun test v1.4.5 (a7733435c)
+
+tests/figuras.test.js:
+(pass) cada ficha enlaza de tres a seis personas y cada persona tiene una sola identidad [3.10ms]
+(pass) los cargos, las actuaciones y cada vínculo tienen dato fechado, cita y retrato admisible [0.71ms]
+
+tests/cobertura-electoral.test.js:
+(pass) el cotejo conserva las dos papeletas separadas de Guanacaste en 1966 [0.11ms]
+(pass) la declaratoria de 1974 conserva la inscripción republicana y la papeleta de Unificación [0.01ms]
+(pass) las actas del Congreso distinguen votos disidentes y curules sin recuento por papeleta [0.02ms]
+(pass) el censo distingue las inscripciones homónimas de Republicano Nacional y Demócrata [0.02ms]
+(pass) los datos de 2026 reproducen los cómputos con el exterior y los 57 escaños [0.10ms]
+(pass) los recuentos provisionales distinguen votos, curules y dictámenes de minoría [0.03ms]
+(pass) las hojas recuperadas desagregan los dos dictámenes de 1948 y el recuento de 1942 [0.17ms]
+(pass) las curules nuevas de Vanguardia en 1944 distinguen un mandato que seguía vigente [0.04ms]
+(pass) el inventario electoral cruza cada papeleta con un resultado y su referencia [32.78ms]
+(pass) la evidencia electoral reproduce las decisiones de elegibilidad con enteros [3.71ms]
+(pass) las fichas incluidas enlazan todas sus participaciones electorales verificadas [0.42ms]
+(pass) el conjunto de principales y cada motivo se reproducen desde las fuentes del censo [0.63ms]
+(pass) la lista inicial queda resuelta contra el censo y las fuentes [0.38ms]
+375 |     if (grupo.principal) expect(grupo.motivoPrincipal, grupo.id).toBeTruthy();
+376 |   }
+377 |   const principales = elegibles.filter((grupo) => grupo.principal).map(({ id }) => id);
+378 |   const principalesSinFicha = principales.filter((id) => !completas.has(id));
+379 |   const fichasNoPrincipales = [...completas].filter((id) => !principales.includes(id));
+380 |   expect({ principalesSinFicha, fichasNoPrincipales }).toEqual({ principalesSinFicha: [], fichasNoPrincipales: [] });
+                                                             ^
+error: expect(received).toEqual(expected)
+
+  {
+    "fichasNoPrincipales": [],
+-   "principalesSinFicha": [],
++   "principalesSinFicha": [
++     "constitucional",
++     "democrata",
++     "independiente",
++     "nacional-1936",
++     "nacional-independiente",
++     "republicano",
++     "republicano-1928",
++     "unificacion-nacional",
++     "union-nacional-1928",
++     "union-republicana",
++   ],
+  }
+
+- Expected  - 1
++ Received  + 12
+
+      at <anonymous> (<repo-politica-cr>/tests/cobertura-electoral.test.js:380:56)
+(fail) aceptación de F2: solo los partidos importantes, todos con ficha completa [0.42ms]
+
+tests/contenido-educativo.test.js:
+(pass) el catálogo bibliográfico tiene enlaces directos y metadatos
+(pass) corrientes y variantes se presentan en orden con fichas comparables y citadas [0.57ms]
+(pass) los dos ejes tienen polos citados y coinciden con la escala [0.09ms]
+(pass) hay un caso verificable por corriente y ámbito y cobertura laboral para las tres [1.24ms]
+
+tests/partidos.test.js:
+(pass) el catálogo y las relaciones conservan IDs estables y enlaces directos [2.65ms]
+(pass) todas las fichas comparten plantilla, orden, citas y enlaces de consumo [3.37ms]
+
+tests/contenido-test.test.js:
+(pass) 26 afirmaciones de ideas, con 13 orientadas hacia cada lado de la escala [0.68ms]
+(pass) el método publica las cinco opciones, las fórmulas y las reglas de orden [0.12ms]
+(pass) cada variante tiene una referencia única, explicación citada y ubicación documentada [0.35ms]
+(pass) neutro completo y entradas inválidas tienen comportamientos distintos [0.15ms]
+(pass) el cálculo pondera y normaliza cada eje y limita las contribuciones visibles [0.06ms]
+(pass) se alcanzan los extremos simultáneos y los de cada eje por separado [0.17ms]
+(pass) cada aporte se compara en la escala normalizada aunque cambien los máximos de eje [0.03ms]
+(pass) los empates y el cálculo se reproducen al cambiar el orden de las entradas [0.07ms]
+
+tests/contenido-complementario.test.js:
+(pass) el glosario entrega definiciones breves, ordenadas y citadas [0.24ms]
+(pass) la guía recorre los planes, la comparación, la comprobación y los resultados oficiales [0.15ms]
+(pass) hay exactamente 60 curiosidades distintas con fuente individual y localizador [0.68ms]
+(pass) el perezoso tiene un mensaje fijo por sección y estado del test [0.17ms]
+
+tests/fotografias.test.js:
+(pass) el inventario local tiene metadatos, créditos y bytes íntegros con formato de imagen [18.61ms]
+(pass) las referencias de fotos resuelven por ruta exacta e ID y el valor nulo se reserva para hitos [0.25ms]
+(pass) las papeletas históricas se ilustran con documentos de la elección correspondiente [0.07ms]
+
+tests/cronologias.test.js:
+(pass) cada cronología respeta la fundación, el corte y el orden por fecha e ID [8.26ms]
+(pass) la cronología nacional documenta el seguro social, 1948, la Constitución, el tratado y la apertura [0.77ms]
+(pass) los hitos añadidos de decisiones disputadas atribuyen ambas posiciones [0.03ms]
+
+1 tests failed:
+(fail) aceptación de F2: solo los partidos importantes, todos con ficha completa [0.42ms]
+
+ 39 pass
+ 1 fail
+ 483612 expect() calls
+Ran 40 tests across 8 files. [113.00ms]

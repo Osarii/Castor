@@ -1,0 +1,252 @@
+# Muestra M05 — rg -n 'principal|aceptación|elegible|...' tests/cobertura-electoral.test.js; sed -n '1,120p' tests/partidos.test.js; sed -n '1,100p' tests/figuras.test.js
+# Origen: a6c0202b L34
+# Comando: rg -n 'principal|aceptación|elegible|10 %|5 diputados|motivoPrincipal' tests/cobertura-electoral.test.js; sed -n '1,120p' tests/partidos.test.js; sed -n '1,100p' tests/figuras.test.js
+# Bytes reales completos: 13479 (exit=0)
+---
+257:    expect(grupo.elegibilidad).toBe(pruebas.length || adjudicaciones.length ? "elegible" : "sin-evidencia-suficiente");
+286:test("el conjunto de principales y cada motivo se reproducen desde las fuentes del censo", () => {
+287:  expect(censo.regla.principal).toEqual({
+290:  const elegibles = censo.agrupaciones.filter(({ elegibilidad }) => elegibilidad === "elegible");
+291:  const motivosPorGrupo = new Map(elegibles.map(({ id }) => [id, []]));
+323:  const principales = ordenar(elegibles.filter(({ principal }) => principal === true).map(({ id }) => id));
+324:  expect(principales).toEqual(ordenar(
+329:  for (const { id, principal, motivoPrincipal, fichaRequerida } of elegibles) {
+331:    expect(principal, id).toBe(motivos.length > 0);
+332:    expect(fichaRequerida, id).toBe(principal ? "completa" : "ninguna");
+333:    if (principal) expect(motivoPrincipal, id).toEqual(ordenarMotivos(motivos));
+334:    else expect(motivoPrincipal, id).toBeUndefined();
+336:  for (const ficha of partidos) expect(principales).toContain(ficha.id);
+337:  for (const grupo of censo.agrupaciones.filter(({ elegibilidad }) => elegibilidad !== "elegible")) {
+338:    expect(grupo.principal, grupo.id).toBe(false);
+340:    expect(grupo.motivoPrincipal, grupo.id).toBeUndefined();
+355:    nombre: "resoluciones de inclusión", requeridos: ["nombre", "principal", "texto", "fuentes"],
+360:    expect(resolucion.principal, grupo.id).toBe(grupo.principal);
+369:test("aceptación de F2: solo los partidos importantes, todos con ficha completa", () => {
+372:  const elegibles = censo.agrupaciones.filter((grupo) => grupo.elegibilidad === "elegible");
+373:  for (const grupo of elegibles) {
+374:    expect(typeof grupo.principal, grupo.id).toBe("boolean");
+375:    if (grupo.principal) expect(grupo.motivoPrincipal, grupo.id).toBeTruthy();
+377:  const principales = elegibles.filter((grupo) => grupo.principal).map(({ id }) => id);
+378:  const principalesSinFicha = principales.filter((id) => !completas.has(id));
+379:  const fichasNoPrincipales = [...completas].filter((id) => !principales.includes(id));
+380:  expect({ principalesSinFicha, fichasNoPrincipales }).toEqual({ principalesSinFicha: [], fichasNoPrincipales: [] });
+381:  expect(principales.length).toBeGreaterThanOrEqual(8);
+import { expect, test } from "bun:test";
+import {
+  coleccion, extensionEquivalente, leerDatos, textoValido, textosUnicos, unicos,
+} from "./helpers/validar-contenido.js";
+
+const [partidos, censo, catalogo, corrientes, variantes, elecciones, figuras, cronologias, historia] = await Promise.all([
+  "partidos", "censo-electoral", "fuentes-historicas", "corrientes", "variantes",
+  "elecciones", "figuras", "cronologias-partidos", "historia-costa-rica",
+].map(leerDatos));
+const fuenteIds = new Set(catalogo.map(({ id }) => id));
+const corrienteIds = new Set(corrientes.fichas.map(({ id }) => id));
+const varianteIds = new Set(variantes.map(({ id }) => id));
+const IDs = (coleccion) => new Set(coleccion.map(({ id }) => id));
+
+function citar(pasaje) {
+  expect(pasaje.fuentes.length).toBeGreaterThan(0);
+  for (const { id, localizador } of pasaje.fuentes) {
+    expect(fuenteIds.has(id), id).toBe(true);
+    textoValido(localizador, id);
+  }
+}
+
+function verificarAfinidad({ corrienteId, varianteId, concepto }) {
+  expect(corrienteId === null || corrienteIds.has(corrienteId)).toBe(true);
+  expect(varianteIds.has(varianteId)).toBe(true);
+  textoValido(concepto, varianteId);
+}
+
+test("el catálogo y las relaciones conservan IDs estables y enlaces directos", () => {
+  coleccion(catalogo, {
+    nombre: "fuentes históricas", requeridos: ["titulo", "autor", "fecha", "enlace", "localizador"],
+  });
+  unicos(catalogo.map(({ enlace }) => enlace), "enlaces de fuentes");
+  for (const entrada of catalogo) {
+    const enlace = new URL(entrada.enlace);
+    expect(enlace.protocol === "https:" || enlace.hostname === "atlaselectoral.tse.go.cr").toBe(true);
+    expect(enlace.pathname).not.toBe("/");
+    if (entrada.fecha !== null) expect(entrada.fecha).toMatch(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/);
+  }
+  const grupos = IDs(censo.agrupaciones);
+  for (const grupo of censo.agrupaciones) {
+    expect(grupo.identidad, grupo.id).toBeArray();
+    citar({ fuentes: grupo.identidad });
+  }
+  coleccion(censo.relaciones, { nombre: "relaciones", requeridos: ["origenId", "destinoId", "tipo", "fecha", "texto", "fuentes"] });
+  for (const relacion of censo.relaciones) {
+    expect(grupos.has(relacion.origenId) && grupos.has(relacion.destinoId), relacion.id).toBe(true);
+    if (relacion.tipo === "cambio-de-nombre") {
+      expect(relacion.origenId).toBe(relacion.destinoId);
+      textoValido(relacion.nombreAnterior, relacion.id);
+      textoValido(relacion.nombrePosterior, relacion.id);
+      expect(relacion.nombreAnterior).not.toBe(relacion.nombrePosterior);
+    } else {
+      expect(relacion.origenId).not.toBe(relacion.destinoId);
+    }
+    citar(relacion);
+  }
+  for (const hito of historia) for (const postura of hito.posiciones) {
+    for (const afinidad of postura.afinidades) verificarAfinidad(afinidad);
+  }
+});
+
+test("todas las fichas comparten plantilla, orden, citas y enlaces de consumo", () => {
+  const campos = ["nombre", "fundacion", "disolucion", "propuestas", "ideologias", "afinidades",
+    "argumento", "critica", "logros", "polemicas", "resultadosIds", "figurasIds", "cronologiaId"];
+  coleccion(partidos, { nombre: "fichas de partidos", requeridos: campos });
+  const nombres = partidos.map(({ nombre }) => nombre);
+  expect(nombres).toEqual([...nombres].sort((a, b) => a.localeCompare(b, "es-CR")));
+  textosUnicos(nombres, "nombres de fichas");
+  const resultados = IDs(elecciones), biografias = IDs(figuras), lineas = IDs(cronologias);
+  const textos = [];
+  for (const partido of partidos) {
+    expect(censo.agrupaciones.find(({ id }) => id === partido.id)?.fichaRequerida, partido.id).toBe("completa");
+    expect(Object.keys(partido).sort()).toEqual(["id", ...campos].sort());
+    expect(Object.keys(partido.propuestas).sort()).toEqual(["economia", "estado", "social"]);
+    expect(partido.fundacion.fecha).toMatch(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/);
+    citar(partido.fundacion);
+    if (partido.disolucion) {
+      citar(partido.disolucion);
+      expect(partido.disolucion.fecha >= partido.fundacion.fecha, partido.id).toBe(true);
+      expect(partido.disolucion.fecha <= censo.corte, partido.id).toBe(true);
+    }
+    const lectura = [...Object.values(partido.propuestas), partido.argumento, partido.critica,
+      ...partido.logros, ...partido.polemicas];
+    for (const pasaje of lectura) citar(pasaje);
+    expect(new Set([
+      partido.fundacion, ...lectura, ...partido.ideologias,
+      ...partido.afinidades.map(({ hecho }) => hecho),
+    ].flatMap(({ fuentes }) => fuentes.map(({ id }) => id))).size, partido.id).toBeGreaterThanOrEqual(2);
+    for (const [postura, posicion] of [[partido.argumento, "a-favor"], [partido.critica, "en-contra"]]) {
+      textoValido(postura.actor, partido.id);
+      expect(postura.posicion).toBe(posicion);
+    }
+    textos.push(...lectura.map(({ texto }) => texto));
+    expect(partido.logros).toHaveLength(partido.polemicas.length);
+    expect(partido.logros.length).toBeGreaterThan(0);
+    expect(partido.ideologias.length).toBeGreaterThan(0);
+    for (const etiqueta of partido.ideologias) {
+      for (const campo of ["etapa", "quien", "clasificacion"]) textoValido(etiqueta[campo], partido.id);
+      expect(etiqueta.corrienteId === null || corrienteIds.has(etiqueta.corrienteId)).toBe(true);
+      expect(etiqueta.varianteId === null || varianteIds.has(etiqueta.varianteId)).toBe(true);
+      citar(etiqueta);
+    }
+    expect(partido.afinidades.length).toBeGreaterThan(0);
+    for (const afinidad of partido.afinidades) {
+      verificarAfinidad(afinidad);
+      citar(afinidad.hecho);
+    }
+    expect(lineas.has(partido.cronologiaId)).toBe(true);
+    for (const [ids, catalogo] of [[partido.resultadosIds, resultados], [partido.figurasIds, biografias]]) {
+      unicos(ids, partido.id);
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) expect(catalogo.has(id), id).toBe(true);
+    }
+    extensionEquivalente([partido.argumento.texto, partido.critica.texto], partido.id + " argumentos");
+    extensionEquivalente([
+      partido.logros.map(({ texto }) => texto).join(" "),
+      partido.polemicas.map(({ texto }) => texto).join(" "),
+    ], partido.id + " logros y polémicas");
+  }
+import { expect, test } from "bun:test";
+import { campos, coleccion, extensionEquivalente, leerDatos, textoValido, textosUnicos, unicos } from "./helpers/validar-contenido.js";
+
+const [censo, partidos, figuras, retratos, fuentes, historia] = await Promise.all([
+  "censo-electoral", "partidos", "figuras", "fotografias-figuras", "fuentes-historicas", "historia-costa-rica",
+].map(leerDatos));
+
+const catalogo = new Set(fuentes.map(({ id }) => id));
+const fotos = new Set(retratos.map(({ id }) => id));
+const bioPorId = new Map(figuras.map((figura) => [figura.id, figura]));
+const fechaValida = (fecha) => {
+  if (typeof fecha !== "string" || !/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fecha)) return false;
+  const completa = { 4: fecha + "-01-01", 7: fecha + "-01", 10: fecha }[fecha.length];
+  const dia = new Date(completa);
+  return Number.isFinite(dia.getTime()) && dia.toISOString().slice(0, 10) === completa;
+};
+
+function citar(referencias) {
+  expect(referencias.length).toBeGreaterThan(0);
+  for (const { id, localizador } of referencias) {
+    expect(catalogo.has(id), id).toBe(true);
+    expect(localizador).toBeTruthy();
+  }
+}
+
+test("cada ficha enlaza de tres a seis personas y cada persona tiene una sola identidad", () => {
+  coleccion(figuras, {
+    nombre: "figuras",
+    requeridos: ["nombre", "nacimiento", "fallecimiento", "vida", "descripcion", "cargos", "actuaciones", "vinculos", "foto"],
+  });
+  textosUnicos(figuras.map(({ nombre }) => nombre), "identidades biográficas");
+  const figurasReferenciadas = [...partidos, ...historia].flatMap(({ figurasIds }) => figurasIds);
+  expect(figuras.map(({ id }) => id).sort()).toEqual([...new Set(figurasReferenciadas)].sort());
+  for (const partido of partidos) {
+    const { figurasIds } = partido;
+    expect(figurasIds.length).toBeGreaterThanOrEqual(3);
+    expect(figurasIds.length).toBeLessThanOrEqual(6);
+    unicos(figurasIds, partido.id);
+    const fechas = [];
+    for (const id of figurasIds) {
+      const figura = bioPorId.get(id);
+      expect(figura, id).toBeDefined();
+      const vinculo = figura.vinculos.find(({ agrupacionId }) => agrupacionId === partido.id);
+      expect(vinculo, id).toBeDefined();
+      fechas.push(vinculo.desde);
+    }
+    expect(fechas).toEqual([...fechas].sort());
+  }
+  extensionEquivalente(figuras.map((figura) => [
+    figura.descripcion.texto, ...figura.actuaciones.map(({ texto }) => texto),
+  ].join(" ")), "extensión de las biografías");
+});
+
+test("los cargos, las actuaciones y cada vínculo tienen dato fechado, cita y retrato admisible", () => {
+  for (const figura of figuras) {
+    expect(Number.isInteger(figura.nacimiento)).toBe(true);
+    if (figura.fallecimiento !== null) {
+      expect(Number.isInteger(figura.fallecimiento), figura.id).toBe(true);
+      expect(figura.fallecimiento).toBeGreaterThan(figura.nacimiento);
+    }
+    const hasta = figura.fallecimiento === null ? Number(censo.corte.slice(0, 4)) : figura.fallecimiento;
+    citar(figura.vida);
+    citar(figura.descripcion.fuentes);
+    expect(figura.cargos.length).toBeGreaterThan(0);
+    expect(figura.actuaciones.length).toBeGreaterThan(0);
+    unicos(figura.vinculos.map(({ agrupacionId }) => agrupacionId), figura.id);
+    for (const cargo of figura.cargos) {
+      expect(fechaValida(cargo.desde) && fechaValida(cargo.hasta), figura.id).toBe(true);
+      expect(cargo.desde >= String(figura.nacimiento), figura.id).toBe(true);
+      expect(cargo.hasta >= cargo.desde && cargo.hasta <= censo.corte, figura.id).toBe(true);
+      expect(Number(cargo.hasta.slice(0, 4)), figura.id).toBeLessThanOrEqual(hasta);
+      expect(cargo.cargo).toBeTruthy();
+      citar(cargo.fuentes);
+    }
+    for (const { agrupacionId, desde, papel, fuentes } of figura.vinculos) {
+      const grupo = censo.agrupaciones.find(({ id }) => id === agrupacionId);
+      expect(grupo, agrupacionId).toBeDefined();
+      const partido = partidos.find(({ id }) => id === agrupacionId) ??
+        grupo.documentacionHistorica?.ficha;
+      expect(partido, agrupacionId).toBeDefined();
+      expect(partido.figurasIds).toContain(figura.id);
+      expect(fechaValida(desde), figura.id).toBe(true);
+      expect(desde >= partido.fundacion.fecha && desde <= (partido.disolucion?.fecha ?? censo.corte), figura.id).toBe(true);
+      expect(Number(desde.slice(0, 4)), figura.id).toBeLessThanOrEqual(hasta);
+      expect(papel).toBeTruthy();
+      citar(fuentes);
+    }
+    for (const actuacion of figura.actuaciones) {
+      campos(actuacion, ["fecha", "texto", "fuentes"], figura.id);
+      expect(fechaValida(actuacion.fecha), figura.id).toBe(true);
+      expect(actuacion.fecha >= String(figura.nacimiento) && actuacion.fecha <= censo.corte, figura.id).toBe(true);
+      expect(Number(actuacion.fecha.slice(0, 4)), figura.id).toBeLessThanOrEqual(hasta);
+      textoValido(actuacion.texto, figura.id);
+      citar(actuacion.fuentes);
+    }
+    expect(figura.foto.ruta).toBe("datos/fotografias-figuras.json");
+    expect(fotos.has(figura.foto.id), figura.id).toBe(true);
+  }
+});

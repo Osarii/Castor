@@ -1,0 +1,1328 @@
+# Muestra M09 — bun -e (volcado JSON completo datos/censo-electoral.json, 1.39 MB)
+# Origen: Patrón F2 (1–1.7 MB JSON)
+# Comando: bun -e 'console.log(await Bun.file("datos/censo-electoral.json").text())'
+# Bytes reales completos: 1390899 (exit=0)
+---
+{
+  "inicio": "1926-01-01",
+  "corte": "2026-12-18",
+  "ultimaDeclaratoria": {
+    "fecha": "2026-03-23",
+    "fuenteId": "tse-diputaciones-2026"
+  },
+  "estado": "cobertura-parcial",
+  "regla": {
+    "factor": 20,
+    "corporacionesOrdinarias": [
+      "congreso-constitucional",
+      "asamblea-legislativa"
+    ],
+    "criterios": [
+      "diputacion",
+      "cinco-por-ciento",
+      "segunda-vuelta",
+      "presidencia"
+    ],
+    "principal": {
+      "minimoDiputaciones": 5,
+      "criterios": [
+        "presidencia",
+        "diez-por-ciento",
+        "cinco-diputaciones"
+      ]
+    }
+  },
+  "agrupaciones": [
+    {
+      "id": "abstencionista-independiente-1946-alajuela",
+      "nombre": "Abstencionista Independiente de Unificación Nacional (Alajuela, 1946)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "nota": "Papeleta de Alajuela en la sesión 50 del Consejo Nacional Electoral; se conserva como inscripción distinta de la coalición Unificación Nacional de 1966.",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "gaceta-recuento-legislativo-1946",
+          "localizador": "Página 716, sesión 50, votación total y declaratoria provisional de Alajuela"
+        }
+      ]
+    },
+    {
+      "id": "accesibilidad-sin-exclusion",
+      "nombre": "Accesibilidad Sin Exclusión",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-san-jose-accesibilidad-sin-exclusion",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-alajuela-accesibilidad-sin-exclusion",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-cartago-accesibilidad-sin-exclusion",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-san-jose-accesibilidad-sin-exclusion",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2014-02-02-diputaciones-1-san-jose-accesibilidad-sin-exclusion",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2006",
+          "localizador": "Considerandos I, II y IV, cuadros de votos válidos y adjudicaciones / San José / Accesibilidad Sin Exclusión."
+        }
+      ]
+    },
+    {
+      "id": "accion-ciudadana",
+      "nombre": "Partido Acción Ciudadana",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "2002-02-03-diputaciones-1-alajuela-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2002-02-03-diputaciones-1-cartago-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2002-02-03-diputaciones-1-heredia-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2002-02-03-diputaciones-1-limon-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2002-02-03-diputaciones-1-puntarenas-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2002-02-03-diputaciones-1-san-jose-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2002-02-03-presidencia-1-nacional-accion-ciudadana",
+          "criterios": [
+            "cinco-por-ciento"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-alajuela-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-cartago-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-guanacaste-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-heredia-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-limon-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-puntarenas-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-diputaciones-1-san-jose-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2006-02-05-presidencia-1-nacional-accion-ciudadana",
+          "criterios": [
+            "cinco-por-ciento"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-alajuela-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-cartago-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-heredia-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-limon-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-puntarenas-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-diputaciones-1-san-jose-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2010-02-07-presidencia-1-nacional-accion-ciudadana",
+          "criterios": [
+            "cinco-por-ciento"
+          ]
+        },
+        {
+          "resultadoId": "2014-02-02-diputaciones-1-alajuela-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2014-02-02-diputaciones-1-cartago-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2014-02-02-diputaciones-1-heredia-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2014-02-02-diputaciones-1-puntarenas-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2014-02-02-diputaciones-1-san-jose-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2014-02-02-presidencia-1-nacional-accion-ciudadana",
+          "criterios": [
+            "cinco-por-ciento",
+            "segunda-vuelta"
+          ]
+        },
+        {
+          "resultadoId": "2014-04-06-presidencia-2-nacional-accion-ciudadana",
+          "criterios": [
+            "presidencia"
+          ]
+        },
+        {
+          "resultadoId": "2018-02-04-diputaciones-1-alajuela-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2018-02-04-diputaciones-1-cartago-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2018-02-04-diputaciones-1-heredia-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2018-02-04-diputaciones-1-san-jose-accion-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "2018-02-04-presidencia-1-nacional-accion-ciudadana",
+          "criterios": [
+            "cinco-por-ciento",
+            "segunda-vuelta"
+          ]
+        },
+        {
+          "resultadoId": "2018-04-01-presidencia-2-nacional-accion-ciudadana",
+          "criterios": [
+            "presidencia"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "publicable",
+      "principal": true,
+      "motivoPrincipal": [
+        {
+          "criterio": "cinco-diputaciones",
+          "fecha": "2002-02-03",
+          "corporacion": "asamblea-legislativa",
+          "escanos": 14,
+          "resultadosIds": [
+            "2002-02-03-diputaciones-1-alajuela-accion-ciudadana",
+            "2002-02-03-diputaciones-1-cartago-accion-ciudadana",
+            "2002-02-03-diputaciones-1-heredia-accion-ciudadana",
+            "2002-02-03-diputaciones-1-limon-accion-ciudadana",
+            "2002-02-03-diputaciones-1-puntarenas-accion-ciudadana",
+            "2002-02-03-diputaciones-1-san-jose-accion-ciudadana"
+          ],
+          "adjudicacionesIds": []
+        },
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "2002-02-03",
+          "vuelta": 1,
+          "resultadosIds": [
+            "2002-02-03-presidencia-1-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "cinco-diputaciones",
+          "fecha": "2006-02-05",
+          "corporacion": "asamblea-legislativa",
+          "escanos": 17,
+          "resultadosIds": [
+            "2006-02-05-diputaciones-1-alajuela-accion-ciudadana",
+            "2006-02-05-diputaciones-1-cartago-accion-ciudadana",
+            "2006-02-05-diputaciones-1-guanacaste-accion-ciudadana",
+            "2006-02-05-diputaciones-1-heredia-accion-ciudadana",
+            "2006-02-05-diputaciones-1-limon-accion-ciudadana",
+            "2006-02-05-diputaciones-1-puntarenas-accion-ciudadana",
+            "2006-02-05-diputaciones-1-san-jose-accion-ciudadana"
+          ],
+          "adjudicacionesIds": []
+        },
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "2006-02-05",
+          "vuelta": 1,
+          "resultadosIds": [
+            "2006-02-05-presidencia-1-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "cinco-diputaciones",
+          "fecha": "2010-02-07",
+          "corporacion": "asamblea-legislativa",
+          "escanos": 11,
+          "resultadosIds": [
+            "2010-02-07-diputaciones-1-alajuela-accion-ciudadana",
+            "2010-02-07-diputaciones-1-cartago-accion-ciudadana",
+            "2010-02-07-diputaciones-1-heredia-accion-ciudadana",
+            "2010-02-07-diputaciones-1-limon-accion-ciudadana",
+            "2010-02-07-diputaciones-1-puntarenas-accion-ciudadana",
+            "2010-02-07-diputaciones-1-san-jose-accion-ciudadana"
+          ],
+          "adjudicacionesIds": []
+        },
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "2010-02-07",
+          "vuelta": 1,
+          "resultadosIds": [
+            "2010-02-07-presidencia-1-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "cinco-diputaciones",
+          "fecha": "2014-02-02",
+          "corporacion": "asamblea-legislativa",
+          "escanos": 13,
+          "resultadosIds": [
+            "2014-02-02-diputaciones-1-alajuela-accion-ciudadana",
+            "2014-02-02-diputaciones-1-cartago-accion-ciudadana",
+            "2014-02-02-diputaciones-1-heredia-accion-ciudadana",
+            "2014-02-02-diputaciones-1-puntarenas-accion-ciudadana",
+            "2014-02-02-diputaciones-1-san-jose-accion-ciudadana"
+          ],
+          "adjudicacionesIds": []
+        },
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "2014-02-02",
+          "vuelta": 1,
+          "resultadosIds": [
+            "2014-02-02-presidencia-1-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "2014-04-06",
+          "vuelta": 2,
+          "resultadosIds": [
+            "2014-04-06-presidencia-2-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "presidencia",
+          "fecha": "2014-04-06",
+          "vuelta": 2,
+          "resultadosIds": [
+            "2014-04-06-presidencia-2-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "cinco-diputaciones",
+          "fecha": "2018-02-04",
+          "corporacion": "asamblea-legislativa",
+          "escanos": 10,
+          "resultadosIds": [
+            "2018-02-04-diputaciones-1-alajuela-accion-ciudadana",
+            "2018-02-04-diputaciones-1-cartago-accion-ciudadana",
+            "2018-02-04-diputaciones-1-heredia-accion-ciudadana",
+            "2018-02-04-diputaciones-1-san-jose-accion-ciudadana"
+          ],
+          "adjudicacionesIds": []
+        },
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "2018-02-04",
+          "vuelta": 1,
+          "resultadosIds": [
+            "2018-02-04-presidencia-1-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "2018-04-01",
+          "vuelta": 2,
+          "resultadosIds": [
+            "2018-04-01-presidencia-2-nacional-accion-ciudadana"
+          ]
+        },
+        {
+          "criterio": "presidencia",
+          "fecha": "2018-04-01",
+          "vuelta": 2,
+          "resultadosIds": [
+            "2018-04-01-presidencia-2-nacional-accion-ciudadana"
+          ]
+        }
+      ],
+      "fichaRequerida": "completa",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2002",
+          "localizador": "Considerandos I y IV, cuadros de votos y adjudicaciones / Alajuela / Acción Ciudadana."
+        }
+      ]
+    },
+    {
+      "id": "accion-del-pueblo",
+      "nombre": "Acción del Pueblo",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1982",
+          "localizador": "Considerandos I y IV, pp. 2–4 / San José / Acción del Pueblo."
+        }
+      ]
+    },
+    {
+      "id": "accion-democratica-alajuelense",
+      "nombre": "Acción Democrática Alajuelense",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1982-02-07-diputaciones-1-alajuela-accion-democratica-alajuelense",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1982",
+          "localizador": "Considerandos I y IV, pp. 2–4 / Alajuela / Acción Democrática Alajuelense."
+        }
+      ]
+    },
+    {
+      "id": "accion-democratica-popular",
+      "nombre": "Acción Democrática Popular",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1962-02-04-diputaciones-1-san-jose-accion-democratica-popular",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1962",
+          "localizador": "Considerando I, pp. 1–2, y considerando IV, p. 3 / Alajuela / Acción Democrática Popular."
+        }
+      ]
+    },
+    {
+      "id": "accion-laborista-agricola",
+      "nombre": "Acción Laborista Agrícola",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1998-02-01-diputaciones-1-alajuela-accion-laborista-agricola",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "garbanzo-votos",
+          "localizador": "1990 / Legislativa / 1 / Alajuela / Acción Laborista Agrícola"
+        }
+      ]
+    },
+    {
+      "id": "accion-socialista",
+      "nombre": "Acción Socialista",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1970-02-01-diputaciones-1-san-jose-accion-socialista",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "1974-02-03-diputaciones-1-puntarenas-accion-socialista",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "1974-02-03-diputaciones-1-san-jose-accion-socialista",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1970",
+          "localizador": "Considerandos 1 y 4, pp. 2–3 / Alajuela / Acción Socialista."
+        }
+      ]
+    },
+    {
+      "id": "accion-socialista-1934",
+      "nombre": "Acción Socialista (1934)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1934",
+          "localizador": "Hoja E-1934 cantones, celda F26, subtotal de san-jose; encabezado F3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "accion-solidarista",
+      "nombre": "Acción Solidarista",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1962",
+          "localizador": "Considerando I, pp. 1–2, y considerando IV, p. 3 / San José / Acción Solidarista."
+        }
+      ]
+    },
+    {
+      "id": "actuemos-ya",
+      "nombre": "Actuemos Ya",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2018",
+          "localizador": "Cuadro de votos válidos y asignación / Actuemos Ya / cartago"
+        }
+      ]
+    },
+    {
+      "id": "agenda-ciudadana",
+      "nombre": "Coalición Agenda Ciudadana",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "2026-02-01-diputaciones-1-san-jose-agenda-ciudadana",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2026",
+          "localizador": "Considerandos I y V / Alajuela"
+        }
+      ]
+    },
+    {
+      "id": "agenda-democratica-nacional",
+      "nombre": "Agenda Democrática Nacional",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-agenda-ciudadana",
+          "localizador": "Resultando I"
+        }
+      ]
+    },
+    {
+      "id": "agrario-nacional",
+      "nombre": "Agrario Nacional",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1994-02-06-diputaciones-1-limon-agrario-nacional",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "garbanzo-votos",
+          "localizador": "1990 / Legislativa / 1 / Limón / Agrario Nacional"
+        }
+      ]
+    },
+    {
+      "id": "agricola-1948",
+      "nombre": "Agrícola (1948)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1948-mayoria",
+          "localizador": "Hoja E-1948P&, celda F24, san-jose"
+        }
+      ],
+      "nota": "Se conserva el rótulo de esta elección; falta acreditar continuidad con inscripciones homónimas."
+    },
+    {
+      "id": "agricola-civil-1934",
+      "nombre": "Agrícola Civil (1934)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1934",
+          "localizador": "Hoja E-1934 cantones, celda G26, subtotal de san-jose; encabezado G3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "agricola-provincial-1934",
+      "nombre": "Agrícola Provincial (1934)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1934",
+          "localizador": "Hoja E-1934 cantones, celda O41, subtotal de alajuela; encabezado O3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "agrupacion-puntarenena-1930",
+      "nombre": "Agrupación Puntareneña (1930)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1930",
+          "localizador": "Hoja E-1930, celda X73, subtotal de puntarenas; encabezado X3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "alajuelense-democrata",
+      "nombre": "Alajuelense Demócrata",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1962",
+          "localizador": "Considerando I, pp. 1–2, y considerando IV, p. 3 / Alajuela / Alajuelense Demócrata."
+        }
+      ]
+    },
+    {
+      "id": "alajuelense-solidario",
+      "nombre": "Alajuelense Solidario",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "garbanzo-votos",
+          "localizador": "1986 / Legislativa / 1 / Alajuela / Alajuelense Solidario"
+        }
+      ]
+    },
+    {
+      "id": "alianza-costa-rica-primero",
+      "nombre": "Alianza Costa Rica Primero",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2026",
+          "localizador": "Considerandos I y V / Alajuela"
+        }
+      ]
+    },
+    {
+      "id": "alianza-de-obreros-y-campesinos-1930",
+      "nombre": "Alianza de Obreros y Campesinos (1930)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1930",
+          "localizador": "Hoja E-1930, celda H23, subtotal de san-jose; encabezado H3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "alianza-democrata-cristiana",
+      "nombre": "Alianza Demócrata Cristiana",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "2014-02-02-diputaciones-1-cartago-alianza-democrata-cristiana",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2014",
+          "localizador": "Cuadro de votos válidos y asignación / cartago"
+        }
+      ]
+    },
+    {
+      "id": "alianza-democratica-nacionalista",
+      "nombre": "Alianza Democrática Nacionalista",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2006",
+          "localizador": "Considerandos I, II y IV, cuadros de votos válidos y adjudicaciones / Alajuela / Alianza Democrática Nacionalista."
+        }
+      ]
+    },
+    {
+      "id": "alianza-mayor",
+      "nombre": "Alianza Mayor",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2010",
+          "localizador": "Considerandos I y II, folios 4–8, cuadros de votos y adjudicaciones / San José / Alianza Mayor."
+        }
+      ]
+    },
+    {
+      "id": "alianza-nacional-cristiana",
+      "nombre": "Alianza Nacional Cristiana",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "garbanzo-votos",
+          "localizador": "1986 / Legislativa / 1 / Alajuela / Alianza Nacional Cristiana"
+        }
+      ]
+    },
+    {
+      "id": "alianza-patriotica",
+      "nombre": "Alianza Patriótica",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2010",
+          "localizador": "Considerandos I y II, folios 4–8, cuadros de votos y adjudicaciones / Alajuela / Alianza Patriótica."
+        }
+      ]
+    },
+    {
+      "id": "alianza-popular",
+      "nombre": "Coalición Alianza Popular",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1986-02-02-diputaciones-1-san-jose-alianza-popular",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "garbanzo-votos",
+          "localizador": "1986 / Legislativa / 1 / Alajuela / Coalición Alianza Popular"
+        }
+      ]
+    },
+    {
+      "id": "anterreeleccionista-de-oposicion-1930",
+      "nombre": "Anterreeleccionista de Oposición (1930)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1930",
+          "localizador": "Hoja E-1930, celda R47, subtotal de cartago; encabezado R3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "anticorrupcion-costarricense",
+      "nombre": "Anticorrupción Costarricense",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2022",
+          "localizador": "Cuadro de votos válidos y asignación / Anticorrupción Costarricense / san-jose"
+        }
+      ]
+    },
+    {
+      "id": "antirreeleccionista-de-guanacaste-1930",
+      "nombre": "Antirreeleccionista de Guanacaste (1930)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1930",
+          "localizador": "Hoja E-1930, celda U67, subtotal de guanacaste; encabezado U3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "antirreeleccionista-guanacaste-1930",
+      "nombre": "Antirreeleccionista Guanacaste (1930)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1930",
+          "localizador": "Hoja E-1930, celda V67, subtotal de guanacaste; encabezado V3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "aqui-costa-rica-manda",
+      "nombre": "Aquí Costa Rica Manda",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2026",
+          "localizador": "Considerandos I y V / Alajuela"
+        }
+      ]
+    },
+    {
+      "id": "asociacion-civica",
+      "nombre": "Asociación Cívica",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-constituyente-1948",
+          "localizador": "Considerandos III a VII y por tanto"
+        }
+      ]
+    },
+    {
+      "id": "autentico-herediano",
+      "nombre": "Auténtico Herediano",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2006",
+          "localizador": "Considerandos I, II y IV, cuadros de votos válidos y adjudicaciones / Heredia / Auténtico Herediano."
+        }
+      ]
+    },
+    {
+      "id": "autentico-limonense",
+      "nombre": "Auténtico Limonense",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1978",
+          "localizador": "Considerandos I y IV, pp. 2–4 / Limón / Auténtico Limonense."
+        }
+      ]
+    },
+    {
+      "id": "autentico-puntarenense",
+      "nombre": "Auténtico Puntarenense",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-declaratoria-diputaciones-1978",
+          "localizador": "Considerandos I y IV, pp. 2–4 / Puntarenas / Auténtico Puntarenense."
+        }
+      ]
+    },
+    {
+      "id": "autentico-turrialbeno-cartagines",
+      "nombre": "Auténtico Turrialbeño Cartaginés",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2006",
+          "localizador": "Considerandos I, II y IV, cuadros de votos válidos y adjudicaciones / Cartago / Auténtico Turrialbeño Cartaginés."
+        }
+      ]
+    },
+    {
+      "id": "avance-nacional",
+      "nombre": "Avance Nacional",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2014",
+          "localizador": "Cuadro de votos válidos y asignación / alajuela"
+        }
+      ]
+    },
+    {
+      "id": "avanza",
+      "nombre": "Avanza",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2026",
+          "localizador": "Considerandos I y V / Alajuela"
+        }
+      ]
+    },
+    {
+      "id": "bloque-obreros-campesinos",
+      "nombre": "Bloque de Obreros y Campesinos",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1934-02-11-diputaciones-1-san-jose-bloque-obreros-campesinos",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "1936-02-09-presidencia-1-nacional-bloque-obreros-campesinos",
+          "criterios": [
+            "cinco-por-ciento"
+          ]
+        },
+        {
+          "resultadoId": "1938-02-13-diputaciones-1-san-jose-bloque-obreros-campesinos",
+          "criterios": [
+            "diputacion"
+          ]
+        },
+        {
+          "resultadoId": "1940-02-11-presidencia-1-nacional-bloque-obreros-campesinos",
+          "criterios": [
+            "cinco-por-ciento"
+          ]
+        },
+        {
+          "resultadoId": "1942-02-08-diputaciones-1-san-jose-bloque-obreros-campesinos",
+          "criterios": [
+            "diputacion"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "censada-no-principal",
+      "impedimento": null,
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "molina-comicios-1934",
+          "localizador": "Cuadro I, p. 190, y adjudicación de Limón, p. 191"
+        }
+      ]
+    },
+    {
+      "id": "bloque-victoria",
+      "nombre": "Bloque de la Victoria",
+      "elegibilidad": "elegible",
+      "pruebas": [
+        {
+          "resultadoId": "1944-02-13-presidencia-1-nacional-bloque-victoria",
+          "criterios": [
+            "cinco-por-ciento",
+            "presidencia"
+          ]
+        }
+      ],
+      "adjudicacionesIds": [],
+      "aceptacion": "publicable",
+      "impedimento": null,
+      "principal": true,
+      "motivoPrincipal": [
+        {
+          "criterio": "diez-por-ciento",
+          "fecha": "1944-02-13",
+          "vuelta": 1,
+          "resultadosIds": [
+            "1944-02-13-presidencia-1-nacional-bloque-victoria"
+          ]
+        },
+        {
+          "criterio": "presidencia",
+          "fecha": "1944-02-13",
+          "vuelta": 1,
+          "resultadosIds": [
+            "1944-02-13-presidencia-1-nacional-bloque-victoria"
+          ]
+        }
+      ],
+      "fichaRequerida": "completa",
+      "identidad": [
+        {
+          "id": "molina-disputados-origenes",
+          "localizador": "Participación comunista, 22 de septiembre de 1943"
+        },
+        {
+          "id": "alpizar-derechos-humanos",
+          "localizador": "Pp. 29–30 y 36, conformación del Bloque"
+        }
+      ]
+    },
+    {
+      "id": "cambio-2000",
+      "nombre": "Cambio 2000",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2002",
+          "localizador": "Considerandos I y IV, cuadros de votos y adjudicaciones / Alajuela / Cambio 2000."
+        }
+      ]
+    },
+    {
+      "id": "cambio-ya",
+      "nombre": "Cambio Ya",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-1998",
+          "localizador": "Considerandos II y V, totales provinciales y adjudicaciones nominativas / Alajuela / Cambio Ya."
+        }
+      ]
+    },
+    {
+      "id": "centro-democratico-y-social",
+      "nombre": "Centro Democrático y Social",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2026",
+          "localizador": "Considerandos I y V / Alajuela"
+        }
+      ]
+    },
+    {
+      "id": "chaconista-1934",
+      "nombre": "Chaconista (1934)",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "identidad": [
+        {
+          "id": "molina-xls-legislativas-1934",
+          "localizador": "Hoja E-1934 cantones, celda S52, subtotal de cartago; encabezado S3"
+        }
+      ],
+      "nota": "Rótulo de la elección documentada. La continuidad con agrupaciones homónimas de otras elecciones requiere cotejo registral.",
+      "principal": false,
+      "fichaRequerida": "ninguna"
+    },
+    {
+      "id": "compatriotas",
+      "nombre": "Compatriotas",
+      "elegibilidad": "sin-evidencia-suficiente",
+      "pruebas": [],
+      "adjudicacionesIds": [],
+      "aceptacion": "no-resuelta",
+      "principal": false,
+      "fichaRequerida": "ninguna",
+      "identidad": [
+        {
+          "id": "tse-diputaciones-2026",
+          "localizador": "Considerandos
+
+[... muestra recortada en disco a 40000 bytes para no inflar git; tamaño real medido: 1390899 bytes ...]
