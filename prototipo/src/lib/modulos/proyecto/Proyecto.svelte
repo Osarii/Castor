@@ -60,6 +60,8 @@
   import PreparacionProyecto from './PreparacionProyecto.svelte';
   import ReanudarProyecto from '../persistente/ReanudarProyecto.svelte';
   import ReintentarFase from '../persistente/ReintentarFase.svelte';
+  import AjusteProximoIntento from '../persistente/AjusteProximoIntento.svelte';
+  import { fasePausadaAjustable } from '../persistente/presentacionFaseModelo';
   import { ejecucionAutomatica } from '../persistente/modelo';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
   import { decisionTarea, herramientasTarea, numeroFase, type HerramientaTarea } from './tareaInterior';
@@ -174,11 +176,15 @@
       }]}>
     {#if tarea && portadaTarea && nav.pestana === 'chat'}
       {@const pausado = tarea.pausado && !tarea.cancelado && !tarea.vencido}
+      {@const fasePausada = tarea.tareas.find(fase => fasePausadaAjustable(tarea, fase))}
       {#snippet reanudarPortada()}
         {#if faseReintento && decision}
           {#key faseReintento.id}<ReintentarFase objetivo={tarea} fase={faseReintento} botones={decision.reintento} />{/key}
         {:else}
           {#key tarea.id}<ReanudarProyecto objetivo={tarea} />{/key}
+          {#if fasePausada}
+            {#key fasePausada.id}<AjusteProximoIntento objetivo={tarea.id} fase={fasePausada.id} />{/key}
+          {/if}
         {/if}
       {/snippet}
       <PortadaApp titulo="Portada de la tarea" subtitulo={proyecto.nombre} icono="maletin" conEntrada={false}

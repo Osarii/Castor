@@ -86,3 +86,16 @@ test('ampliar alcance guarda confirmación sin ejecutar agentes', async () => {
   await servicioObjetivos.ampliarAlcance('obj-1', 'principal');
   expect(invocaciones).toEqual([['objetivos', { accion: 'ampliar_alcance', datos: { id: 'obj-1', tarea: 'principal', confirmado: true } }]]);
 });
+
+test('guarda el ajuste y continúa por el camino de pausa o checkpoint', async () => {
+  invocaciones.length = 0;
+  const datos = { id: 'obj-1', tarea: 'fase1', confirmado: true };
+  const texto = { texto: 'Procesa solo los primeros ocho partidos.' };
+  const ajuste = { ...texto, alcance: ['datos/primer-lote/**'] };
+  await servicioObjetivos.guardarAjusteYContinuar(datos.id, datos.tarea, texto, false);
+  await servicioObjetivos.guardarAjusteYContinuar(datos.id, datos.tarea, ajuste, true);
+  expect(invocaciones).toEqual([
+    ['objetivos', { accion: 'continuar', datos: { ...datos, ajuste_proximo_intento: texto } }],
+    ['objetivos', { accion: 'reintentar_fase', datos: { ...datos, ajuste_proximo_intento: ajuste } }],
+  ]);
+});

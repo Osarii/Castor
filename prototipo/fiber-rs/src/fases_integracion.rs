@@ -56,7 +56,7 @@ pub(crate) fn integrar_pendientes(store: &mut dyn ObjetivosStore, data: &Path, o
         let Err(error) = integrar(store, data, &o.id, tid, None, true) else { continue };
         if error.starts_with("STORE_LOCKED:") { continue; }
         let (motivo, bloqueada) = if error.starts_with("CONFLICTO_INTEGRACION:") {
-            match reejecutar(store, data, &o.id, tid, Reejecucion::ConflictoAutomatico) {
+            match reejecutar(store, data, &o.id, tid, Reejecucion::ConflictoAutomatico, None) {
                 Ok(_) => continue,
                 Err(e) => (format!("BLOQUEO: {e}. {error}"), true),
             }
@@ -326,7 +326,10 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
             _ if datos.get("confirmado") != Some(&Value::Bool(true)) =>
                 Err("Continuar puede usar cuota. Empezar de cero descarta el trabajo guardado. Requiere \"confirmado\": true".into()),
             (Some(id), Some(tid)) if accion == "reintentar_fase" => {
-                reejecutar(&mut store, data, id, tid, if datos["empezar_de_cero"] == true { Reejecucion::Fallo } else { Reejecucion::FalloConCandidato })
+                crate::objetivo_alcance::AjusteIntento::leer(datos).and_then(|ajuste| {
+                    let tipo = if datos["empezar_de_cero"] == true { Reejecucion::Fallo } else { Reejecucion::FalloConCandidato };
+                    reejecutar(&mut store, data, id, tid, tipo, ajuste)
+                })
             },
             (Some(id), Some(tid)) => reejecutar_fase(&mut store, data, id, tid),
             _ => Err("Faltan los parámetros 'id' y 'tarea'".into()),
@@ -346,9 +349,9 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
 pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
     let o = store.obtener(objetivo_id)?;
     if o.tareas.iter().any(|t| t.entrada.id == tid && admite_reintento(&o, t)) {
-        reejecutar(store, data, objetivo_id, tid, Reejecucion::FalloConCandidato)
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::FalloConCandidato, None)
     } else {
-        reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual)
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual, None)
     }
 }
 
@@ -376,7 +379,7 @@ pub(crate) fn admite_reintento(o: &Objetivo, t: &Tarea) -> bool {
     }
 }
 
-fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, tipo: Reejecucion) -> Result<Objetivo, String> {
+fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, tipo: Reejecucion, ajuste: Option<crate::objetivo_alcance::AjusteIntento>) -> Result<Objetivo, String> {
     let automatico = tipo == Reejecucion::ConflictoAutomatico;
     let reintento = matches!(tipo, Reejecucion::Fallo | Reejecucion::FalloConCandidato);
     let conservar = tipo == Reejecucion::FalloConCandidato;
@@ -422,6 +425,11 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
             }
         }
     } else { None };
+    if let Some(ajuste) = &ajuste {
+        let mut recuperada = tarea.clone();
+        recuperada.checkpoint.clone_from(&checkpoint);
+        ajuste.validar(&recuperada)?;
+    }
     let base = match &checkpoint { Some(c) => c.base_commit.clone(), None => head_sha(repo)? };
     let mut variantes = tarea.entrada.variantes.clone();
     for v in &mut variantes {
@@ -444,6 +452,9 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
             detalle["tope_anterior"] = serde_json::json!(o.politica.max_invocaciones);
             detalle["nuevo_tope"] = serde_json::json!(tope);
         }
+    }
+    if let Some(ajuste) = &ajuste {
+        detalle["ajuste_proximo_intento"] = ajuste.detalle(tid);
     }
     let actualizado = store.cambiar_con_detalle(objetivo_id, evento, detalle, &mut |obj| {
         if automatico && (obj.pausado || obj.cancelado || obj.vencido || !obj.ejecucion_automatica()) {
@@ -473,7 +484,11 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         }
         if reintento {
             t.checkpoint = checkpoint.clone();
+            if let Some(ajuste) = &ajuste {
+                t.ajuste_proximo_intento = Some(ajuste.clone());
+            }
             if !conservar {
+                t.ajuste_proximo_intento = None;
                 t.relevo_descartado = t.historial_misiones.last().or(t.mision.as_ref()).cloned();
             }
             t.mision = None;

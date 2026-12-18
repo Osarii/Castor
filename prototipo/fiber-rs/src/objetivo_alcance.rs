@@ -32,6 +32,81 @@ pub fn ampliar(o: &mut Objetivo, tarea: &str, confirmado: bool) -> Result<(), St
     Ok(())
 }
 
+/// Instrucción del operador pendiente de despachar, guardada en el objetivo.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct AjusteIntento {
+    pub texto: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alcance: Option<Vec<String>>,
+}
+
+impl AjusteIntento {
+    pub(crate) fn leer(datos: &serde_json::Value) -> Result<Option<Self>, String> {
+        let Some(valor) = datos.get("ajuste_proximo_intento") else { return Ok(None) };
+        if datos["confirmado"] != true || datos["empezar_de_cero"] == true {
+            return Err("Confirma que quieres guardar el ajuste y continuar desde el trabajo guardado".into());
+        }
+        let mut ajuste: Self = serde_json::from_value(valor.clone())
+            .map_err(|e| format!("Ajuste inválido: {e}"))?;
+        ajuste.texto = ajuste.texto.trim().to_owned();
+        if ajuste.texto.is_empty() {
+            return Err("Escribe el ajuste para el próximo intento".into());
+        }
+        if let Some(rutas) = &ajuste.alcance {
+            if rutas.is_empty() { return Err("Indica al menos una ruta para reemplazar el alcance".into()); }
+            for ruta in rutas {
+                if !crate::scope_audit::patron_valido(ruta) {
+                    return Err(format!("Ruta de alcance inválida o reservada: {ruta}"));
+                }
+            }
+        }
+        Ok(Some(ajuste))
+    }
+
+    pub(crate) fn detalle(&self, fase: &str) -> serde_json::Value {
+        serde_json::json!({ "fase": fase, "texto": self.texto, "alcance": self.alcance })
+    }
+
+    pub(crate) fn validar(&self, tarea: &crate::objetivos::Tarea) -> Result<(), String> {
+        let Some(rutas) = &self.alcance else { return Ok(()) };
+        use crate::scope_audit::{ruta_autorizada, ruta_sin_enlaces};
+        if tarea.entrada.archivos_aceptacion.iter().any(|p| ruta_autorizada(p, rutas)) {
+            return Err("El alcance nuevo incluye archivos de aceptación protegidos".into());
+        }
+        if tarea.checkpoint.as_ref().is_some_and(|c|
+            !crate::scope_audit::auditar_alcance(&c.archivos_tocados, rutas).ok) {
+            return Err("El alcance nuevo debe incluir los archivos del trabajo guardado".into());
+        }
+        for variante in &tarea.entrada.variantes {
+            let mut m: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
+                .map_err(|e| e.to_string())?;
+            self.aplicar(&mut m)?;
+            for ruta in rutas.iter().filter(|p| p.as_str() != "**") {
+                let prefijo = ruta.strip_suffix("/**").or_else(|| ruta.strip_suffix("/*"))
+                    .or_else(|| ruta.strip_suffix('/')).unwrap_or(ruta);
+                ruta_sin_enlaces(std::path::Path::new(&m.project.repo), prefijo)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn preparar(&self, m: &mut ManifiestoMision) -> Result<(), String> {
+        self.aplicar(m)?;
+        m.turno.ajuste_proximo_intento = Some(self.texto.clone());
+        Ok(())
+    }
+
+    pub(crate) fn aplicar(&self, m: &mut ManifiestoMision) -> Result<(), String> {
+        let Some(rutas) = &self.alcance else { return Ok(()) };
+        let [asignacion] = m.assignments.as_mut_slice() else {
+            return Err("Cambiar el alcance requiere un único implementador por variante".into());
+        };
+        asignacion.write_scope.clone_from(rutas);
+        m.authorized_files.clone_from(rutas);
+        validar_manifiesto(m)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

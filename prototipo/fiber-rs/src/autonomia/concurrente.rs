@@ -298,7 +298,23 @@ fn lanzar<'scope, 'env, 'a>(
     };
     #[cfg(test)]
     crate::banco_escala::SUMA_WORKTREES_US.fetch_add(antes.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
-    let mut turno = match registrar_intento(store, &o.id, i, &run_id, &variante.agente, ahora(), &manifiesto, Some(&fase)) {
+    let mut manifiesto_ajustado = manifiesto.clone();
+    if let Some(ajuste) = &tarea.ajuste_proximo_intento {
+        let preparar = (|| {
+            ajuste.preparar(&mut manifiesto_ajustado)?;
+            if checkpoint_retomado.is_some() && manifiesto.authorized_files != manifiesto_ajustado.authorized_files {
+                crate::fase_silencio::verificar_cambio_alcance(data_dir, &fase, &manifiesto, &manifiesto_ajustado)?;
+            }
+            Ok::<_, String>(())
+        })();
+        if let Err(e) = preparar {
+            crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
+            bloquear(store, &o.id, &tarea.entrada.id, "checkpoint_no_disponible",
+                format!("BLOQUEO: no se pudo aplicar el ajuste al trabajo guardado: {e}"))?;
+            return Ok(Lanzamiento::Saltada);
+        }
+    }
+    let mut turno = match registrar_intento(store, &o.id, i, &run_id, &variante.agente, ahora(), &manifiesto_ajustado, Some(&fase)) {
         Ok(turno) => turno,
         Err(e) => {
             crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
@@ -324,7 +340,7 @@ fn lanzar<'scope, 'env, 'a>(
     turno.secretos = crate::secretos::tomar(&o.id, &tarea.entrada.id, &run_id);
     let prestamo = crate::secretos::Prestamo::de(&run_id);
 
-    let mut manifiesto_fase = manifiesto.clone();
+    let mut manifiesto_fase = manifiesto_ajustado.clone();
     manifiesto_fase.turno = turno;
     manifiesto_fase.project.repo = fase.ruta.clone();
     let identidad = super::despacho::identidad_git_fase(fase.ruta());
@@ -374,7 +390,10 @@ fn lanzar<'scope, 'env, 'a>(
         })?;
         return Err(format!("No se pudo iniciar el hilo de la fase: {e}"));
     }
-    en_vuelo.push(Vuelo { run_id, tarea_id: tarea.entrada.id.clone(), manifiesto, fase, reserva, identidad, _prestamo: prestamo });
+    en_vuelo.push(Vuelo {
+        run_id, tarea_id: tarea.entrada.id.clone(), manifiesto: manifiesto_ajustado,
+        fase, reserva, identidad, _prestamo: prestamo,
+    });
     Ok(Lanzamiento::Lanzada)
 }
 

@@ -438,11 +438,12 @@ fn ejecutar_ciclos(
         Err(e) => return fallo_checkpoint(e, invocaciones),
     };
     let fallo_intento_anterior = manifiesto.turno.fallo_pruebas_anterior.as_deref();
+    let ajuste = manifiesto.turno.ajuste_proximo_intento.as_deref();
     let (inicio, mut archivos_acumulados, plan) = if let Some((etapa, archivos)) = retomada {
         if let Err(e) = proveedor.restaurar_instalacion(&etapa.archivos_instalacion) {
             return fallo_checkpoint(e, invocaciones);
         }
-        let ciclo = if fallo_intento_anterior.is_some() { 0 } else { etapa.ciclo };
+        let ciclo = if fallo_intento_anterior.is_some() || ajuste.is_some() { 0 } else { etapa.ciclo };
         (ciclo, archivos.into_iter().collect::<BTreeSet<_>>(), etapa.plan)
     } else {
         if presupuesto == 0 {
@@ -482,7 +483,7 @@ fn ejecutar_ciclos(
     };
 
     let mut manifiesto = manifiesto.clone();
-    let mut objetivos_ciclo: Vec<String> = if (inicio == 0 && archivos_acumulados.is_empty()) || fallo_intento_anterior.is_some() {
+    let mut objetivos_ciclo: Vec<String> = if (inicio == 0 && archivos_acumulados.is_empty()) || fallo_intento_anterior.is_some() || ajuste.is_some() {
         manifiesto.assignments.iter().map(|a| a.id.clone()).collect()
     } else {
         vec![]
@@ -545,6 +546,10 @@ fn ejecutar_ciclos(
                 Some(instrucciones_auditoria(instrucciones, &manifiesto.assignments, &asig.id, &hallazgos_reparacion))
             } else { None };
             let instr = instr_reparacion.as_deref().unwrap_or(instrucciones);
+            let instrucciones_ajustadas = ajuste.map(|texto| format!(
+                "{instr}\n\nAjuste del operador para este intento:\n{texto}\nSigue este ajuste con prioridad sobre las instrucciones anteriores y las notas del relevo. Respeta el alcance de escritura vigente y los permisos de esta misión.\n"
+            ));
+            let instr = instrucciones_ajustadas.as_deref().unwrap_or(instr);
             if instr_reparacion.is_some() {
                 let motivo = if reparar_pruebas { format!("{FALLO_PRUEBAS}: {}", ultima_salida_fallida.as_deref().or(fallo_intento_anterior).unwrap_or_default()) }
                     else { format!("AUDITOR_REPAIR: {}", resumir_hallazgos(&hallazgos_reparacion)) };

@@ -284,3 +284,127 @@ fn reintentar_agotada_registra_una_concesion_y_la_conserva_si_no_hay_cuota() {
     assert_eq!(concesiones.len(), 1);
     assert_eq!(concesiones[0]["documento"]["detalle"], json!({"fase":"fase","intento":7,"concedido_por":"usuario"}));
 }
+
+struct EjecutorAjuste;
+
+impl EjecutorMision for EjecutorAjuste {
+    fn ejecutar(&self, _: &str, _: &str, _: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        unreachable!("La fase se despacha por manifiesto")
+    }
+
+    fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, _: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        use crate::mission::{AsignacionMision, VeredictoAuditoria};
+        use crate::mission_orchestration::*;
+        struct Proveedor<'a>(&'a Path);
+        impl ProveedorMision for Proveedor<'_> {
+            fn supervisar(&self, _: &ManifiestoMision) -> Result<PlanSupervisor, String> {
+                panic!("El candidato conserva su plan")
+            }
+
+            fn implementar(&self, a: &AsignacionMision, _: &str, instrucciones: &str, ciclo: u32) -> Result<SalidaImplementador, String> {
+                assert_eq!(ciclo, 0);
+                assert_eq!(a.write_scope, ["candidato.txt", "nuevo.txt"]);
+                assert!(instrucciones.contains("Completa el primer lote"));
+                assert!(instrucciones.contains("prioridad"));
+                assert!(instrucciones.contains("<relevo_anterior>"));
+                assert_eq!(fs::read_to_string(self.0.join("candidato.txt")).unwrap(), "cambio parcial");
+                fs::write(self.0.join("nuevo.txt"), "Nuevo archivo del lote").unwrap();
+                Ok(SalidaImplementador { archivos_modificados: vec!["nuevo.txt".into()], exit_code: 0 })
+            }
+
+            fn correr_pruebas(&self, archivos: &[String]) -> Result<ResultadoPruebasAisladas, String> {
+                assert_eq!(archivos, ["candidato.txt", "nuevo.txt"]);
+                Ok(ResultadoPruebasAisladas { ok: true, passed: 1, failed: 0, output: String::new() })
+            }
+
+            fn auditar(&self, archivos: &[String], _: &ResultadoPruebasAisladas, _: u32) -> Result<RespuestaAuditor, String> {
+                assert_eq!(archivos, ["candidato.txt", "nuevo.txt"]);
+                Ok(RespuestaAuditor { verdict: VeredictoAuditoria::Pass, findings: vec![] })
+            }
+        }
+
+        assert_eq!(m.authorized_files, ["candidato.txt", "nuevo.txt"]);
+        let resultado = ejecutar_mision_s0(m, &Proveedor(Path::new(&m.project.repo)));
+        assert_eq!(resultado.status, "VERIFIED", "{resultado:?}");
+        let mut evidencia = crate::autonomia::intento::evidencia_fallida(run, m, String::new());
+        evidencia.status = resultado.status;
+        assert_eq!(resultado.audit_verdict, Some(VeredictoAuditoria::Pass));
+        evidencia.audit_verdict = Some("PASS".into());
+        evidencia.reason = None;
+        evidencia.error = None;
+        evidencia.changed_files = resultado.changed_files;
+        Ok(evidencia)
+    }
+}
+
+#[test]
+fn ajuste_conserva_candidato_y_llega_al_implementador_y_auditor() {
+    let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
+    let ejecutor = Arc::new(EjecutorAjuste);
+    let pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true,
+        "ajuste_proximo_intento": {"texto": "Completa el primer lote", "alcance": ["candidato.txt", "nuevo.txt"]}});
+    comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido).unwrap();
+
+    let mut store = crate::objetivos_store::StorePorOperacion::nuevo(caso.data.clone());
+    let guardado = store.obtener(&caso.id).unwrap();
+    assert!(guardado.tareas[0].ajuste_proximo_intento.is_some());
+    assert_eq!(guardado.tareas[0].checkpoint.as_ref().unwrap().run_id, caso.fase.run_id);
+    assert!(!caso.fase.ruta().join("nuevo.txt").exists());
+    assert!(paso_objetivo(&mut store, ejecutor.as_ref(), &caso.data, &MisionesActivas::nueva(1), &caso.id).unwrap());
+    let finalizado = store.obtener(&caso.id).unwrap();
+    let tarea = &finalizado.tareas[0];
+    assert_eq!(tarea.estado, EstadoTarea::Verificada);
+    assert!(tarea.ajuste_proximo_intento.is_none());
+    assert_eq!(tarea.entrada.variantes[0].manifiesto["authorized_files"], json!(["candidato.txt", "nuevo.txt"]));
+    assert!(store.eventos(&caso.id).unwrap().as_array().unwrap().iter()
+        .any(|e| e["detalle"].as_str().is_some_and(|s| s.contains("Completa el primer lote") && s.contains("nuevo.txt"))));
+}
+
+#[test]
+fn ajuste_rechaza_rutas_reservadas_y_no_autoriza_cambios_previos() {
+    let caso = CasoDescarte::nuevo(EstadoTarea::Fallida);
+    let ejecutor = Arc::new(EjecutorAjuste);
+    let mut pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true,
+        "ajuste_proximo_intento": {"texto": "Completa el primer lote"}});
+    for ruta in ["../fuera", "/tmp/fuera", ".quimera/estado.md", ".git/config", ".aws/**"] {
+        pedido["ajuste_proximo_intento"]["alcance"] = json!(["candidato.txt", ruta]);
+        assert!(comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido.clone()).unwrap_err().contains("inválida o reservada"));
+    }
+    pedido["ajuste_proximo_intento"]["alcance"] = json!(["nuevo.txt"]);
+    assert!(comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido.clone()).unwrap_err().contains("trabajo guardado"));
+    fs::write(caso.fase.ruta().join("nuevo.txt"), "cambio externo a la fase").unwrap();
+    pedido["ajuste_proximo_intento"]["alcance"] = json!(["candidato.txt", "nuevo.txt"]);
+    comando(&caso.data, ejecutor.clone(), "reintentar_fase", pedido).unwrap();
+    let mut store = crate::objetivos_store::StorePorOperacion::nuevo(caso.data.clone());
+    paso_objetivo(&mut store, ejecutor.as_ref(), &caso.data, &MisionesActivas::nueva(1), &caso.id).unwrap();
+    let bloqueado = store.obtener(&caso.id).unwrap();
+    assert_eq!(bloqueado.tareas[0].intentos, 0);
+    assert!(bloqueado.tareas[0].motivo.contains("Hay cambios fuera del alcance auditado: nuevo.txt"));
+    assert_eq!(fs::read_to_string(caso.fase.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
+}
+
+#[test]
+fn ajuste_al_continuar_exige_pausa_y_confirmacion_y_conserva_la_base() {
+    let caso = CasoDescarte::nuevo(EstadoTarea::Pendiente);
+    let ejecutor = Arc::new(EjecutorAjuste);
+    let mut pedido = json!({"id": caso.id, "tarea": "fase", "confirmado": true,
+        "ajuste_proximo_intento": {"texto": "Completa el primer lote", "alcance": ["candidato.txt", "nuevo.txt"]}});
+    let mut store = crate::objetivos_store::StorePorOperacion::nuevo(caso.data.clone());
+    store.cambiar(&caso.id, "continuar", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
+    assert!(comando(&caso.data, ejecutor.clone(), "continuar", pedido.clone()).unwrap_err().contains("pausado"));
+
+    store.cambiar(&caso.id, "pausar", &mut |o| { o.pausado = true; Ok(()) }).unwrap();
+    pedido["confirmado"] = json!(false);
+    assert!(comando(&caso.data, ejecutor.clone(), "continuar", pedido.clone()).unwrap_err().contains("Confirma"));
+    assert!(store.obtener(&caso.id).unwrap().tareas[0].ajuste_proximo_intento.is_none());
+
+    git_seguro(&caso.repo, &["commit", "--allow-empty", "-m", "Otra base"]).unwrap();
+    pedido["confirmado"] = json!(true);
+    comando(&caso.data, ejecutor.clone(), "continuar", pedido).unwrap();
+    paso_objetivo(&mut store, ejecutor.as_ref(), &caso.data, &MisionesActivas::nueva(1), &caso.id).unwrap();
+    let objetivo = store.obtener(&caso.id).unwrap();
+    assert_eq!(objetivo.tareas[0].intentos, 0);
+    assert!(objetivo.tareas[0].motivo.contains("La base cambió"));
+    assert!(objetivo.tareas[0].ajuste_proximo_intento.is_some());
+    assert_eq!(fs::read_to_string(caso.fase.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
+}

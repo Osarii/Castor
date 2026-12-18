@@ -80,7 +80,9 @@ fn paso_filtrado(
         if o.pausado || o.cancelado || o.vencido {
             continue;
         }
-        if o.ejecucion_automatica() || super::concurrente::limite_efectivo(o, misiones) > 1 {
+        let ajuste_con_checkpoint = o.tareas.iter().enumerate().any(|(i, t)|
+            t.ajuste_proximo_intento.is_some() && t.checkpoint.is_some() && o.lista_en(i, ahora_secs));
+        if o.ejecucion_automatica() || super::concurrente::limite_efectivo(o, misiones) > 1 || ajuste_con_checkpoint {
             if super::concurrente::paso_concurrente(store, ejecutor, data_dir, misiones, &o.id)? {
                 return Ok(true);
             }
@@ -148,6 +150,15 @@ fn paso_filtrado(
             let mut manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
                 .map_err(|e| format!("Manifiesto inválido en despacho: {e}"))?;
             validar_manifiesto(&manifiesto)?;
+            let repo = Path::new(&manifiesto.project.repo);
+            if let Some(ajuste) = &tarea.ajuste_proximo_intento {
+                if let Some(alcance) = &ajuste.alcance {
+                    for rutas in [&manifiesto.authorized_files, alcance] {
+                        crate::evidence::SnapshotAuditoria::capturar(repo, &manifiesto.project.base_commit, rutas)?;
+                    }
+                }
+                ajuste.preparar(&mut manifiesto)?;
+            }
             let repo = Path::new(&manifiesto.project.repo);
             let identidad_git_antes = identidad_git_fase(repo);
             let archivos_antes = crate::safe_git::archivos_modificados(repo);

@@ -32,6 +32,10 @@ function faseDetenida(fase: TareaObjetivo, evidencia?: EvidenciaFase) {
       || ['FAILED', 'BLOCKED'].includes(evidencia?.status ?? '')));
 }
 
+export function fasePausadaAjustable(objetivo: ObjetivoPersistente, fase: TareaObjetivo) {
+  return objetivo.pausado && !objetivo.cancelado && !objetivo.vencido && fase.estado === 'pendiente';
+}
+
 export function botonesReintento(objetivo: ObjetivoPersistente, fase: TareaObjetivo, evidencia?: EvidenciaFase) {
   if (objetivo.cancelado || objetivo.vencido || fase.integrada_en || fase.motivo.startsWith('CEREBRO_PREGUNTA')) return [];
   const politica = objetivo.politica;

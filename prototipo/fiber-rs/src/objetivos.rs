@@ -227,6 +227,8 @@ pub struct Tarea {
     /// Última misión descartada al empezar de cero. Nunca se usa su relevo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relevo_descartado: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ajuste_proximo_intento: Option<crate::objetivo_alcance::AjusteIntento>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uso_intentos: Vec<UsoIntento>,
     pub motivo: String,
@@ -340,6 +342,7 @@ impl Tarea {
             mision: None,
             historial_misiones: Vec::new(),
             relevo_descartado: None,
+            ajuste_proximo_intento: None,
             uso_intentos: Vec::new(),
             motivo: motivo.into(),
             base_integrada: None,

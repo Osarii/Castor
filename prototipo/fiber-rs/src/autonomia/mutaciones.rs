@@ -19,6 +19,12 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
         return crate::mensajes_cola::comando(&mut store, accion, id, &datos, ahora_secs);
     }
 
+    let ajuste = if matches!(accion, "continuar" | "reanudar_fase") {
+        crate::objetivo_alcance::AjusteIntento::leer(&datos)?
+    } else { None };
+    let detalle_ajuste = ajuste.as_ref().map_or(Value::Null, |ajuste|
+        json!({"ajuste_proximo_intento": ajuste.detalle(datos["tarea"].as_str().unwrap_or_default())}));
+
     let modificado = match accion {
         "cambiar_permisos" => store.cambiar(id, accion, &mut |o| crate::permisos::cambiar_datos(o, &datos))?,
         "ampliar_alcance" => store.cambiar(id, "ampliar_alcance", &mut |o| {
@@ -29,9 +35,18 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             o.pausado = true;
             Ok(())
         })?,
-        "continuar" => store.cambiar(id, "continuar", &mut |o| {
+        "continuar" => store.cambiar_con_detalle(id, "continuar", detalle_ajuste, &mut |o| {
             if o.cancelado || o.vencido || o.vencio(ahora_secs) {
                 return Err("No se puede continuar un objetivo cancelado o vencido".into());
+            }
+            if let Some(ajuste) = &ajuste {
+                let tid = datos["tarea"].as_str().ok_or("Falta tarea")?;
+                let t = o.tareas.iter_mut().find(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
+                if !o.pausado || t.estado != EstadoTarea::Pendiente {
+                    return Err("El ajuste requiere una fase pendiente de un objetivo pausado".into());
+                }
+                ajuste.validar(t)?;
+                t.ajuste_proximo_intento = Some(ajuste.clone());
             }
             if datos["plan_aprobado"] == true {
                 if datos["confirmado"] != true { return Err("Confirma el inicio del plan.".into()); }
@@ -57,7 +72,7 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             o.fases_verificadas_corrida = 0;
             Ok(())
         })?,
-        "reanudar_fase" => store.cambiar(id, "reanudar_fase", &mut |o| {
+        "reanudar_fase" => store.cambiar_con_detalle(id, "reanudar_fase", detalle_ajuste, &mut |o| {
             if datos["confirmado"] != true { return Err("Confirma la reanudación de la fase".into()); }
             if o.cancelado || o.vencido || o.vencio(ahora_secs) {
                 return Err("Objetivo cancelado o vencido".into());
@@ -90,6 +105,10 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                     let m: ManifiestoMision = serde_json::from_value(t.entrada.variantes[t.variante].manifiesto.clone()).map_err(|e| e.to_string())?;
                     t.checkpoint = crate::fase_silencio::recuperar(data, &m, run)?;
                 }
+            }
+            if let Some(ajuste) = &ajuste {
+                ajuste.validar(t)?;
+                t.ajuste_proximo_intento = Some(ajuste.clone());
             }
             if !extra_pendiente && t.intentos_agente >= o.politica.intentos_por_agente {
                 if t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len() {

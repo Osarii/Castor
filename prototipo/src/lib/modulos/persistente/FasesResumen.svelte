@@ -11,7 +11,7 @@
   import { aparecer } from '$lib/ui/movimiento';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import { corridaParaDiagnostico, presentarFase, trabajoFase } from './presentacionFaseModelo';
+  import { corridaParaDiagnostico, fasePausadaAjustable, presentarFase, trabajoFase } from './presentacionFaseModelo';
   import { sondear } from '$lib/util/sondeo';
   import { esBinario } from '../proyecto/diffModelo';
   import Icono from '$lib/ui/Icono.svelte';
@@ -27,6 +27,7 @@
   import ActividadEnVivo from './ActividadEnVivo.svelte';
   import AccionesFase from './AccionesFase.svelte';
   import ReintentarFase from './ReintentarFase.svelte';
+  import AjusteProximoIntento from './AjusteProximoIntento.svelte';
   import ReanudarProyecto from './ReanudarProyecto.svelte';
   import type { EjecutarAccionFase, GestionFase, ResultadoAccion } from './accionesFaseModelo';
   import { alcanceTarea } from './alcance';
@@ -336,6 +337,8 @@
           {:else if resumenVisible}<p class="resultado-humano seleccionable" aria-live="polite">{lenguajeLlano(resumenVisible)}</p>{/if}
           {#if decision.reintento.length}
             <ReintentarFase {objetivo} fase={tarea} botones={decision.reintento} deshabilitado={ocupado || ejecutando} />
+          {:else if fasePausadaAjustable(objetivo, tarea)}
+            <AjusteProximoIntento objetivo={objetivo.id} fase={tarea.id} deshabilitado={ocupado || ejecutando} />
           {/if}
         </header>
         {#if abierta === tarea.id}
