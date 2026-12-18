@@ -1,0 +1,1211 @@
+# Muestra M10 — git diff (4 archivos de datos/docs/tests, 326 KB)
+# Origen: a6c0202b diffs F2
+# Comando: git diff datos/partidos.json datos/figuras.json docs/cobertura-electoral.md tests/cobertura-electoral.test.js
+# Bytes reales completos: 325866 (exit=0)
+---
+diff --git a/datos/figuras.json b/datos/figuras.json
+new file mode 100644
+index 0000000..09963a6
+--- /dev/null
++++ b/datos/figuras.json
+@@ -0,0 +1,3755 @@
++[
++  {
++    "id": "abel-pacheco-de-la-espriella",
++    "nombre": "Abel Pacheco de la Espriella",
++    "nacimiento": 1933,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-abel-pacheco",
++        "localizador": "Nacimiento, especialidad médica y trayectoria"
++      },
++      {
++        "id": "cidob-abel-pacheco",
++        "localizador": "Biografía, trayectoria médica y gobierno"
++      }
++    ],
++    "descripcion": {
++      "texto": "Fue médico psiquiatra y escribió sobre cultura popular. Luego de ocupar una diputación por Unidad Social Cristiana, ganó la Presidencia en la segunda vuelta de 2002.",
++      "fuentes": [
++        {
++          "id": "asamblea-abel-pacheco",
++          "localizador": "Nacimiento, especialidad médica y trayectoria"
++        },
++        {
++          "id": "cidob-abel-pacheco",
++          "localizador": "Biografía, trayectoria médica y gobierno"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Presidencia de la República",
++        "desde": "2002-05-08",
++        "hasta": "2006-05-08",
++        "fuentes": [
++          {
++            "id": "presidencia-expresidencias",
++            "localizador": "Galería oficial y períodos presidenciales"
++          },
++          {
++            "id": "asamblea-abel-pacheco",
++            "localizador": "Nacimiento, especialidad médica y trayectoria"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "texto": "Su gobierno envió a la Asamblea el tratado comercial con Estados Unidos, Centroamérica y República Dominicana en octubre de 2005.",
++        "fuentes": [
++          {
++            "id": "arias-empresarios-tlc",
++            "localizador": "Apartado sobre el retraso y remisión del tratado en octubre de 2005"
++          },
++          {
++            "id": "flacso-quien-decide",
++            "localizador": "Página 144 del PDF, envío del tratado al Congreso"
++          }
++        ],
++        "fecha": "2005-10"
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "unidad-social-cristiana",
++        "desde": "1998-05-01",
++        "papel": "Diputado, candidato presidencial y presidente de la República.",
++        "fuentes": [
++          {
++            "id": "cidob-abel-pacheco",
++            "localizador": "Biografía, trayectoria médica y gobierno"
++          },
++          {
++            "id": "tse-serie-presidencial",
++            "localizador": "Cuadros 3.13 y 3.14"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "abel-pacheco-de-la-espriella"
++    }
++  },
++  {
++    "id": "andres-ariel-robles-barrantes",
++    "nombre": "Andrés Ariel Robles Barrantes",
++    "nacimiento": 1991,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "tse-biografia-ariel-robles",
++        "localizador": "Página 1, fecha de nacimiento, enseñanza y trayectoria política"
++      }
++    ],
++    "descripcion": {
++      "texto": "Fue docente de Estudios Sociales y Educación Cívica. Representó a San José en la Asamblea Legislativa por Frente Amplio y fue candidato presidencial en 2026.",
++      "fuentes": [
++        {
++          "id": "tse-biografia-ariel-robles",
++          "localizador": "Página 1, fecha de nacimiento, enseñanza y trayectoria política"
++        },
++        {
++          "id": "tse-presidencia-2026",
++          "localizador": "Cuadro nacional, papeleta Frente Amplio"
++        },
++        {
++          "id": "nacion-villalta-2026",
++          "localizador": "Bancada de 2026 y candidatura presidencial de Ariel Robles"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputación a la Asamblea Legislativa",
++        "desde": "2022-05-01",
++        "hasta": "2026-04-30",
++        "fuentes": [
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Parte dispositiva, provincia de San José"
++          },
++          {
++            "id": "asamblea-pfa-fraccion",
++            "localizador": "Fracción Frente Amplio, ficha de Ariel Robles"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "texto": "Integró una comisión legislativa especial que estudió proyectos para resolver conflictos en zonas donde el suelo pertenece al patrimonio natural del Estado.",
++        "fuentes": [
++          {
++            "id": "asamblea-acta-comision-patrimonio",
++            "localizador": "Página 25, nombramiento de la comisión, expediente 23.143"
++          }
++        ],
++        "fecha": "2022-06-14"
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "frente-amplio",
++        "desde": "2022-05-01",
++        "papel": "Diputado y candidato presidencial.",
++        "fuentes": [
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Parte dispositiva, provincia de San José"
++          },
++          {
++            "id": "tse-presidencia-2026",
++            "localizador": "Resultado de la papeleta Frente Amplio"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "andres-ariel-robles-barrantes"
++    }
++  },
++  {
++    "id": "carlos-alvarado-quesada",
++    "nombre": "Carlos Alvarado Quesada",
++    "nacimiento": 1980,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "archivo-carlos-alvarado",
++        "localizador": "Fecha de nacimiento"
++      },
++      {
++        "id": "cidob-carlos-alvarado",
++        "localizador": "Datos biográficos"
++      }
++    ],
++    "descripcion": {
++      "texto": "Fue periodista y ocupó cargos en el área social y laboral. Llegó a la Presidencia en las elecciones de 2018 con el Partido Acción Ciudadana.",
++      "fuentes": [
++        {
++          "id": "cidob-carlos-alvarado",
++          "localizador": "Biografía, trayectoria profesional y segunda vuelta"
++        },
++        {
++          "id": "archivo-carlos-alvarado",
++          "localizador": "Trayectoria política"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Presidencia de la República",
++        "desde": "2018-05-08",
++        "hasta": "2022-05-08",
++        "fuentes": [
++          {
++            "id": "presidencia-expresidencias",
++            "localizador": "Carlos Alvarado Quesada"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "texto": "Solicitó elaborar una hoja de ruta para reducir las emisiones y cambiar el uso de combustibles en actividades como el transporte.",
++        "fuentes": [
++          {
++            "id": "minae-descarbonizacion",
++            "localizador": "Introducción, objetivos y ejes 1 a 3"
++          },
++          {
++            "id": "time-alvarado-clima",
++            "localizador": "Entrevista sobre transporte y políticas de emisiones"
++          }
++        ],
++        "fecha": "2019"
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "accion-ciudadana",
++        "desde": "2018-02-04",
++        "papel": "Candidato presidencial y presidente de la República.",
++        "fuentes": [
++          {
++            "id": "cidob-carlos-alvarado",
++            "localizador": "Campaña de 2018"
++          },
++          {
++            "id": "tse-serie-presidencial",
++            "localizador": "Cuadros 3.19 y 3.20"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "carlos-alvarado-quesada"
++    }
++  },
++  {
++    "id": "carlos-luis-avendano-calvo",
++    "nombre": "Carlos Luis Avendaño Calvo",
++    "nacimiento": 1955,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-basica-2019",
++        "localizador": "P. 37, semblanza de Carlos Avendaño"
++      }
++    ],
++    "descripcion": {
++      "texto": "Es pastor evangélico y estudió formación teológica. Participó en la fundación de Restauración Nacional tras haber sido legislador por Renovación Costarricense en 2002.",
++      "fuentes": [
++        {
++          "id": "asamblea-basica-2019",
++          "localizador": "P. 37, semblanza de Carlos Avendaño"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputado por San José",
++        "desde": "2018-05-01",
++        "hasta": "2022-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-basica-2019",
++            "localizador": "P. 37, semblanza de Carlos Avendaño"
++          },
++          {
++            "id": "tse-registro-prn",
++            "localizador": "Fundación del 5 de febrero de 2005 e inactividad, resolución DGRE-0091-DRPP-2024"
++          },
++          {
++            "id": "asamblea-basica-2020",
++            "localizador": "Pp. 96 y 103, Eduardo Cruickshank y Restauración Nacional"
++          },
++          {
++            "id": "tse-diputaciones-2018",
++            "localizador": "Adjudicación de curules por partido y provincia"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "2020-05-01",
++        "texto": "Presentó ante el Plenario la candidatura de Eduardo Cruickshank, integrante de su propia bancada, para ocupar la presidencia del órgano legislativo.",
++        "fuentes": [
++          {
++            "id": "asamblea-cruickshank-presidente",
++            "localizador": "Elección con 36 votos y presentación por Carlos Avendaño"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "restauracion-nacional",
++        "desde": "2005-02-05",
++        "papel": "Fundador y diputado electo por Restauración Nacional.",
++        "fuentes": [
++          {
++            "id": "tse-registro-prn",
++            "localizador": "Fundación del 5 de febrero de 2005 e inactividad, resolución DGRE-0091-DRPP-2024"
++          },
++          {
++            "id": "asamblea-basica-2020",
++            "localizador": "Pp. 96 y 103, Eduardo Cruickshank y Restauración Nacional"
++          },
++          {
++            "id": "tse-diputaciones-2018",
++            "localizador": "Adjudicación de curules por partido y provincia"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "carlos-luis-avendano-calvo"
++    }
++  },
++  {
++    "id": "carmen-lyra",
++    "nombre": "Carmen Lyra (María Isabel Carvajal Quesada)",
++    "nacimiento": 1887,
++    "fallecimiento": 1949,
++    "vida": [
++      {
++        "id": "mep-biografia-carmen-lyra",
++        "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
++      },
++      {
++        "id": "nacion-bautismo-carmen-lyra",
++        "localizador": "Revisión de la fe de bautismo y discrepancia con 1888"
++      },
++      {
++        "id": "una-letras-carmen-lyra",
++        "localizador": "P. 197, variante biográfica de 1888"
++      }
++    ],
++    "descripcion": {
++      "texto": "Fue escritora y educadora. Dirigió la Escuela Maternal y participó en la organización de maestras y trabajadoras. También formó parte del Comité Central del partido.",
++      "fuentes": [
++        {
++          "id": "mep-biografia-carmen-lyra",
++          "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
++        },
++        {
++          "id": "asamblea-biblionotas-carmen-lyra",
++          "localizador": "P. 2, Secretaría de Actas y Comité Central"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Directora de la Escuela Maternal",
++        "desde": "1926",
++        "hasta": "1933",
++        "fuentes": [
++          {
++            "id": "mep-biografia-carmen-lyra",
++            "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
++          },
++          {
++            "id": "una-letras-carmen-lyra",
++            "localizador": "P. 197, separación del cargo docente"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "1948",
++        "texto": "Tras la Guerra Civil se exilió en México, donde falleció en 1949 después de haber pedido autorización para regresar a Costa Rica.",
++        "fuentes": [
++          {
++            "id": "mep-biografia-carmen-lyra",
++            "localizador": "P. 32, fecha de nacimiento y fallecimiento en México"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "vanguardia-popular",
++        "desde": "1943-06-13",
++        "papel": "Dirigente del movimiento comunista y secretaria de actas del Comité Central en la etapa de Vanguardia Popular.",
++        "fuentes": [
++          {
++            "id": "asamblea-biblionotas-carmen-lyra",
++            "localizador": "P. 2, Secretaría de Actas y Comité Central"
++          },
++          {
++            "id": "manifiesto-vanguardia-1943",
++            "localizador": "Carta de Mora del 14 de junio, respuesta de Sanabria y Manifiesto"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "carmen-lyra"
++    }
++  },
++  {
++    "id": "carmen-quesada-santamaria",
++    "nombre": "Carmen Quesada Santamaría",
++    "nacimiento": 1969,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-semblanzas-2014",
++        "localizador": "Página 226 del PDF, semblanza de Carmen Quesada Santamaría"
++      },
++      {
++        "id": "carmen-quesada-trayectoria",
++        "localizador": "Trayectoria en la fracción libertaria 2014–2015 y posterior fundación de Justicia Social"
++      }
++    ],
++    "descripcion": {
++      "texto": "Educadora oriunda de Turrialba con trayectoria en Limón. Fue elegida diputada por esa provincia en 2014, inicialmente como integrante de la fracción del Movimiento Libertario.",
++      "fuentes": [
++        {
++          "id": "asamblea-semblanzas-2014",
++          "localizador": "Página 226 del PDF, semblanza de Carmen Quesada Santamaría"
++        },
++        {
++          "id": "carmen-quesada-trayectoria",
++          "localizador": "Trayectoria en la fracción libertaria 2014–2015 y posterior fundación de Justicia Social"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputada por Limón",
++        "desde": "2014-05-01",
++        "hasta": "2018-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-semblanzas-2014",
++            "localizador": "Página 226 del PDF, semblanza de Carmen Quesada Santamaría"
++          },
++          {
++            "id": "carmen-quesada-trayectoria",
++            "localizador": "Trayectoria en la fracción libertaria 2014–2015 y posterior fundación de Justicia Social"
++          },
++          {
++            "id": "asamblea-semblanzas-2014",
++            "localizador": "Página 226 del PDF, semblanza de Carmen Quesada Santamaría"
++          },
++          {
++            "id": "carmen-quesada-trayectoria",
++            "localizador": "Trayectoria en la fracción libertaria 2014–2015 y posterior fundación de Justicia Social"
++          },
++          {
++            "id": "tse-diputaciones-2014",
++            "localizador": "Cuadro de diputaciones adjudicadas a Movimiento Libertario por provincia"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "2014",
++        "texto": "Presidió la Comisión Especial de la Mujer durante la legislatura 2014–2015, en la que trabajó temas de igualdad y equidad de género.",
++        "fuentes": [
++          {
++            "id": "asamblea-semblanzas-2014",
++            "localizador": "Página 226 del PDF, semblanza de Carmen Quesada Santamaría"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "movimiento-libertario",
++        "desde": "2014-05-01",
++        "papel": "Diputada de Limón, se separó de la fracción en 2015.",
++        "fuentes": [
++          {
++            "id": "asamblea-semblanzas-2014",
++            "localizador": "Página 226 del PDF, semblanza de Carmen Quesada Santamaría"
++          },
++          {
++            "id": "carmen-quesada-trayectoria",
++            "localizador": "Trayectoria en la fracción libertaria 2014–2015 y posterior fundación de Justicia Social"
++          },
++          {
++            "id": "tse-diputaciones-2014",
++            "localizador": "Cuadro de diputaciones adjudicadas a Movimiento Libertario por provincia"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "carmen-quesada-santamaria"
++    }
++  },
++  {
++    "id": "edgardo-vinicio-araya-sibaja",
++    "nombre": "Edgardo Vinicio Araya Sibaja",
++    "nacimiento": 1973,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-semblanzas-2014",
++        "localizador": "Páginas 142-148 del PDF, trayectoria y elección por Alajuela"
++      }
++    ],
++    "descripcion": {
++      "texto": "Fue abogado ambientalista y regidor en San Carlos. Ocupó una curul de Alajuela por Frente Amplio y se postuló a la Presidencia en 2018.",
++      "fuentes": [
++        {
++          "id": "asamblea-semblanzas-2014",
++          "localizador": "Páginas 142-148 del PDF, trayectoria y elección por Alajuela"
++        },
++        {
++          "id": "crhoy-candidatura-araya",
++          "localizador": "Ratificación de la candidatura y trabajo en el caso Crucitas"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputación a la Asamblea Legislativa",
++        "desde": "2014-05-01",
++        "hasta": "2018-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-semblanzas-2014",
++            "localizador": "Páginas 142-148 del PDF, trayectoria y elección por Alajuela"
++          },
++          {
++            "id": "tse-diputaciones-2014",
++            "localizador": "Parte dispositiva, provincia de Alajuela"
++          }
++        ]
++      },
++      {
++        "cargo": "Diputación a la Asamblea Legislativa, en ejercicio al corte",
++        "desde": "2026-05-01",
++        "hasta": "2026-12-18",
++        "fuentes": [
++          {
++            "id": "tse-diputaciones-2026",
++            "localizador": "Parte dispositiva, provincia de Alajuela"
++          },
++          {
++            "id": "nacion-villalta-2026",
++            "localizador": "Bancada de 2026 y candidatura presidencial de Ariel Robles"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "texto": "Formó parte del equipo jurídico que impugnó los permisos del proyecto minero Crucitas ante el Tribunal Contencioso Administrativo, antes de ejercer como diputado.",
++        "fuentes": [
++          {
++            "id": "asamblea-semblanzas-2014",
++            "localizador": "Páginas 142-148 del PDF, trayectoria y elección por Alajuela"
++          },
++          {
++            "id": "crhoy-candidatura-araya",
++            "localizador": "Ratificación de la candidatura y trabajo en el caso Crucitas"
++          },
++          {
++            "id": "tca-crucitas-2010",
++            "localizador": "P. 35 del PDF, representación jurídica en el proceso"
++          }
++        ],
++        "fecha": "2010"
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "frente-amplio",
++        "desde": "2013-02-24",
++        "papel": "Participante de la asamblea provincial, diputado y candidato presidencial.",
++        "fuentes": [
++          {
++            "id": "commons-asamblea-frente-2013",
++            "localizador": "Descripción y fecha de la fotografía"
++          },
++          {
++            "id": "asamblea-semblanzas-2014",
++            "localizador": "Páginas 142-148 del PDF, trayectoria y elección por Alajuela"
++          },
++          {
++            "id": "crhoy-candidatura-araya",
++            "localizador": "Ratificación de la candidatura y trabajo en el caso Crucitas"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "edgardo-vinicio-araya-sibaja"
++    }
++  },
++  {
++    "id": "eduardo-newton-cruickshank-smith",
++    "nombre": "Eduardo Newton Cruickshank Smith",
++    "nacimiento": 1958,
++    "fallecimiento": 2025,
++    "vida": [
++      {
++        "id": "asamblea-basica-2020",
++        "localizador": "Pp. 96 y 103, Eduardo Cruickshank y Restauración Nacional"
++      },
++      {
++        "id": "delfino-cruickshank-fallecimiento",
++        "localizador": "Fallecimiento y trayectoria legislativa"
++      }
++    ],
++    "descripcion": {
++      "texto": "Fue abogado y notario. Ejerció funciones en organizaciones de Limón y fue electo diputado por esa provincia en la papeleta de Restauración Nacional.",
++      "fuentes": [
++        {
++          "id": "asamblea-basica-2020",
++          "localizador": "Pp. 96 y 103, Eduardo Cruickshank y Restauración Nacional"
++        },
++        {
++          "id": "delfino-cruickshank-fallecimiento",
++          "localizador": "Fallecimiento y trayectoria legislativa"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Presidente de la Asamblea Legislativa",
++        "desde": "2020-05-01",
++        "hasta": "2021-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-basica-2020",
++            "localizador": "Pp. 96 y 103, Eduardo Cruickshank y Restauración Nacional"
++          },
++          {
++            "id": "delfino-cruickshank-fallecimiento",
++            "localizador": "Fallecimiento y trayectoria legislativa"
++          },
++          {
++            "id": "tse-diputaciones-2018",
++            "localizador": "Adjudicación de curules por partido y provincia"
++          },
++          {
++            "id": "asamblea-cruickshank-presidente",
++            "localizador": "Elección con 36 votos y presentación por Carlos Avendaño"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "2020-05-01",
++        "texto": "Con un acuerdo entre varias fracciones recibió 36 votos y se convirtió en la primera persona afrodescendiente en presidir la Asamblea Legislativa.",
++        "fuentes": [
++          {
++            "id": "asamblea-cruickshank-presidente",
++            "localizador": "Elección con 36 votos y presentación por Carlos Avendaño"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "restauracion-nacional",
++        "desde": "2018-02-04",
++        "papel": "Diputado de Limón y presidente legislativo.",
++        "fuentes": [
++          {
++            "id": "tse-diputaciones-2018",
++            "localizador": "Adjudicación de curules por partido y provincia"
++          },
++          {
++            "id": "asamblea-cruickshank-presidente",
++            "localizador": "Elección con 36 votos y presentación por Carlos Avendaño"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "eduardo-newton-cruickshank-smith"
++    }
++  },
++  {
++    "id": "eliecer-feinzaig-mintz",
++    "nombre": "Eliécer Feinzaig Mintz",
++    "nacimiento": 1965,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-feinzaig",
++        "localizador": "Fecha de nacimiento, educación y trayectoria"
++      },
++      {
++        "id": "liberal-internacional-feinzaig",
++        "localizador": "Presidente, fundador del PLP y diputado"
++      }
++    ],
++    "descripcion": {
++      "texto": "Estudió economía y administración de empresas. Participó en la fundación del Liberal Progresista y fue candidato presidencial y diputado por San José en 2022.",
++      "fuentes": [
++        {
++          "id": "asamblea-feinzaig",
++          "localizador": "Fecha de nacimiento, educación y trayectoria"
++        },
++        {
++          "id": "liberal-internacional-feinzaig",
++          "localizador": "Presidente, fundador del PLP y diputado"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputado por San José",
++        "desde": "2022-05-01",
++        "hasta": "2026-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-feinzaig",
++            "localizador": "Fecha de nacimiento, educación y trayectoria"
++          },
++          {
++            "id": "liberal-internacional-feinzaig",
++            "localizador": "Presidente, fundador del PLP y diputado"
++          },
++          {
++            "id": "liberal-internacional-feinzaig",
++            "localizador": "Presidente, fundador del PLP y diputado"
++          },
++          {
++            "id": "tse-registro-plp",
++            "localizador": "Fundado el 27 de febrero de 2016; inscripción de 2017"
++          },
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Adjudicación de diputaciones por provincia"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "2023-08-10",
++        "texto": "Su fracción apoyó el proyecto 23.477 para reformar el impuesto a la propiedad de vehículos, junto con diputados de otras agrupaciones.",
++        "fuentes": [
++          {
++            "id": "delfino-marchamo-2023",
++            "localizador": "Proyecto 23.477 y apoyo de PLP, Frente Amplio y PLN"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "liberal-progresista",
++        "desde": "2016-02-27",
++        "papel": "Fundador, candidato presidencial y legislador.",
++        "fuentes": [
++          {
++            "id": "liberal-internacional-feinzaig",
++            "localizador": "Presidente, fundador del PLP y diputado"
++          },
++          {
++            "id": "tse-registro-plp",
++            "localizador": "Fundado el 27 de febrero de 2016; inscripción de 2017"
++          },
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Adjudicación de diputaciones por provincia"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "eliecer-feinzaig-mintz"
++    }
++  },
++  {
++    "id": "fabricio-alvarado-munoz",
++    "nombre": "Fabricio Alvarado Muñoz",
++    "nacimiento": 1974,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-basica-2023",
++        "localizador": "P. 52, perfil y experiencia de Fabricio Alvarado"
++      }
++    ],
++    "descripcion": {
++      "texto": "Es periodista y fue diputado por Restauración Nacional antes de postularse a la Presidencia en 2018. Posteriormente se presentó por una nueva agrupación.",
++      "fuentes": [
++        {
++          "id": "asamblea-basica-2023",
++          "localizador": "P. 52, perfil y experiencia de Fabricio Alvarado"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputado por San José",
++        "desde": "2014-05-01",
++        "hasta": "2017-01",
++        "fuentes": [
++          {
++            "id": "asamblea-basica-2023",
++            "localizador": "P. 52, perfil y experiencia de Fabricio Alvarado"
++          },
++          {
++            "id": "estudio-conservadurismo-2018",
++            "localizador": "Antecedentes, campaña, elección y nuevo conservadurismo religioso"
++          },
++          {
++            "id": "tse-serie-presidencial",
++            "localizador": "Cuadros de elecciones nacionales 1953–2022"
++          }
++        ]
++      },
++      {
++        "cargo": "Diputado por San José",
++        "desde": "2022-05-01",
++        "hasta": "2026-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-basica-2023",
++            "localizador": "P. 52, Fabricio Alvarado, candidato de Nueva República"
++          },
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Declaratoria de curules por provincia"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "2018",
++        "texto": "Participó en la segunda vuelta presidencial por Restauración Nacional. En octubre de ese año se separó del partido y promovió Nueva República.",
++        "fuentes": [
++          {
++            "id": "tse-serie-presidencial",
++            "localizador": "Cuadros de elecciones nacionales 1953–2022"
++          },
++          {
++            "id": "teletica-escision-restauracion",
++            "localizador": "Renuncia de Fabricio Alvarado a Restauración y formación de Nueva República"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "restauracion-nacional",
++        "desde": "2014-02-02",
++        "papel": "Diputado y candidato presidencial del PRN en 2018.",
++        "fuentes": [
++          {
++            "id": "estudio-conservadurismo-2018",
++            "localizador": "Antecedentes, campaña, elección y nuevo conservadurismo religioso"
++          },
++          {
++            "id": "tse-serie-presidencial",
++            "localizador": "Cuadros de elecciones nacionales 1953–2022"
++          }
++        ]
++      },
++      {
++        "agrupacionId": "nueva-republica",
++        "desde": "2018-10-20",
++        "papel": "Fundador, candidato presidencial y diputado de Nueva República.",
++        "fuentes": [
++          {
++            "id": "tse-nueva-republica",
++            "localizador": "Fundación el 20 de octubre de 2018 e inscripción"
++          },
++          {
++            "id": "teletica-escision-restauracion",
++            "localizador": "Renuncia de Fabricio a Restauración y fundación de nueva organización"
++          },
++          {
++            "id": "asamblea-basica-2023",
++            "localizador": "P. 52, Fabricio Alvarado, candidato de Nueva República"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "fabricio-alvarado-munoz"
++    }
++  },
++  {
++    "id": "fernando-lara-bustamante",
++    "nombre": "Fernando Lara Bustamante",
++    "nacimiento": 1911,
++    "fallecimiento": 1984,
++    "vida": [
++      {
++        "id": "asamblea-fernando-lara",
++        "localizador": "Biografía del presidente legislativo 1960–1961"
++      },
++      {
++        "id": "gaceta-benemerito-lara",
++        "localizador": "Exposición de motivos de homenaje a Fernando Lara, fallecimiento el 16 de diciembre de 1984"
++      },
++      {
++        "id": "uned-fernando-lara",
++        "localizador": "Trayectoria, ministerio en gobierno de Ulate y diputación por Unión Nacional en 1958"
++      }
++    ],
++    "descripcion": {
++      "texto": "Abogado y docente universitario, integró el Congreso Constitucional, participó en la elaboración del proyecto de Constitución y fue canciller durante el gobierno de Otilio Ulate.",
++      "fuentes": [
++        {
++          "id": "asamblea-fernando-lara",
++          "localizador": "Biografía del presidente legislativo 1960–1961"
++        },
++        {
++          "id": "gaceta-benemerito-lara",
++          "localizador": "Exposición de motivos de homenaje a Fernando Lara, fallecimiento el 16 de diciembre de 1984"
++        },
++        {
++          "id": "uned-fernando-lara",
++          "localizador": "Trayectoria, ministerio en gobierno de Ulate y diputación por Unión Nacional en 1958"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Presidente de la Asamblea Legislativa",
++        "desde": "1960-05-01",
++        "hasta": "1961-05-01",
++        "fuentes": [
++          {
++            "id": "asamblea-fernando-lara",
++            "localizador": "Biografía del presidente legislativo 1960–1961"
++          },
++          {
++            "id": "gaceta-benemerito-lara",
++            "localizador": "Exposición de motivos de homenaje a Fernando Lara, fallecimiento el 16 de diciembre de 1984"
++          },
++          {
++            "id": "uned-fernando-lara",
++            "localizador": "Trayectoria, ministerio en gobierno de Ulate y diputación por Unión Nacional en 1958"
++          },
++          {
++            "id": "uned-fernando-lara",
++            "localizador": "Trayectoria, ministerio en gobierno de Ulate y diputación por Unión Nacional en 1958"
++          },
++          {
++            "id": "busey-democracia-costarricense",
++            "localizador": "Capítulo III, páginas impresas 23–24, entrevista a Fernando Lara Bustamante del 6 de mayo de 1959"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "1959-05-06",
++        "texto": "Expuso ante James L. Busey la posición económica y diplomática de Unión Nacional, como dirigente y diputado de la agrupación durante el mandato de Echandi.",
++        "fuentes": [
++          {
++            "id": "busey-democracia-costarricense",
++            "localizador": "Capítulo III, páginas impresas 23–24, entrevista a Fernando Lara Bustamante del 6 de mayo de 1959"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "union-nacional",
++        "desde": "1947",
++        "papel": "Dirigente, ministro y diputado; se integró a las fuerzas de Echandi en 1958.",
++        "fuentes": [
++          {
++            "id": "uned-fernando-lara",
++            "localizador": "Trayectoria, ministerio en gobierno de Ulate y diputación por Unión Nacional en 1958"
++          },
++          {
++            "id": "busey-democracia-costarricense",
++            "localizador": "Capítulo III, páginas impresas 23–24, entrevista a Fernando Lara Bustamante del 6 de mayo de 1959"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "fernando-lara-bustamante"
++    }
++  },
++  {
++    "id": "gloria-navas-montero",
++    "nombre": "Gloria Navas Montero",
++    "nacimiento": 1947,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-navas",
++        "localizador": "Nombre, nacimiento, carrera jurídica y período legislativo"
++      }
++    ],
++    "descripcion": {
++      "texto": "Es abogada y notaria. Ejerció como jueza penal, fiscal y jefa de defensores públicos antes de ser elegida diputada por Nueva República en 2022.",
++      "fuentes": [
++        {
++          "id": "asamblea-navas",
++          "localizador": "Nombre, nacimiento, carrera jurídica y período legislativo"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputada por San José",
++        "desde": "2022-05-01",
++        "hasta": "2026-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-navas",
++            "localizador": "Nombre, nacimiento, carrera jurídica y período legislativo"
++          },
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Declaratoria de curules por provincia"
++          },
++          {
++            "id": "teletica-navas-independiente",
++            "localizador": "Declaraciones de Navas y petición del partido"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "2024-04-29",
++        "texto": "Se declaró independiente luego de que su partido solicitara su renuncia a la curul por desacuerdos acerca de sus posiciones sobre las personas encarceladas.",
++        "fuentes": [
++          {
++            "id": "teletica-navas-independiente",
++            "localizador": "Declaraciones de Navas y petición del partido"
++          },
++          {
++            "id": "nacion-navas-independiente",
++            "localizador": "Declaraciones sobre la salida de la fracción"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "nueva-republica",
++        "desde": "2022-02-06",
++        "papel": "Diputada elegida por Nueva República, posteriormente independiente.",
++        "fuentes": [
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Declaratoria de curules por provincia"
++          },
++          {
++            "id": "teletica-navas-independiente",
++            "localizador": "Declaraciones de Navas y petición del partido"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "gloria-navas-montero"
++    }
++  },
++  {
++    "id": "joaquin-garcia-monge",
++    "nombre": "Joaquín García Monge",
++    "nacimiento": 1881,
++    "fallecimiento": 1958,
++    "vida": [
++      {
++        "id": "asamblea-joaquin-garcia-monge",
++        "localizador": "Biografía y trayectoria profesional"
++      }
++    ],
++    "descripcion": {
++      "texto": "Fue escritor, educador y secretario de Instrucción Pública. Dirigió la Biblioteca Nacional durante dieciséis años y editó la revista Repertorio Americano desde su fundación en 1919.",
++      "fuentes": [
++        {
++          "id": "asamblea-joaquin-garcia-monge",
++          "localizador": "Biografía y trayectoria profesional"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Director de la Biblioteca Nacional",
++        "desde": "1920",
++        "hasta": "1936",
++        "fuentes": [
++          {
++            "id": "asamblea-joaquin-garcia-monge",
++            "localizador": "Biografía y trayectoria profesional"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "1953",
++        "texto": "Encabezó la candidatura legislativa de Progresista Independiente en San José, una opción electoral vinculada a Vanguardia Popular que fue proscrita antes de los comicios.",
++        "fuentes": [
++          {
++            "id": "ucr-contreras-vanguardia-1970",
++            "localizador": "P. 9 del PDF, candidatura de García Monge y proscripción"
++          },
++          {
++            "id": "ucr-contreras-ferreto",
++            "localizador": "P. 78, pronunciamiento de García Monge sobre la candidatura"
++          }
++        ]
++      }
++    ],
++    "vinculos": [
++      {
++        "agrupacionId": "vanguardia-popular",
++        "desde": "1953",
++        "papel": "Candidato legislativo de Progresista Independiente, opción electoral vinculada a Vanguardia durante la proscripción.",
++        "fuentes": [
++          {
++            "id": "ucr-contreras-vanguardia-1970",
++            "localizador": "P. 9 del PDF, candidatura de García Monge y proscripción"
++          },
++          {
++            "id": "ucr-contreras-ferreto",
++            "localizador": "P. 78, candidatura y proscripción"
++          }
++        ]
++      }
++    ],
++    "foto": {
++      "ruta": "datos/fotografias-figuras.json",
++      "id": "joaquin-garcia-monge"
++    }
++  },
++  {
++    "id": "johana-obando-bonilla",
++    "nombre": "Johana Obando Bonilla",
++    "nacimiento": 1981,
++    "fallecimiento": null,
++    "vida": [
++      {
++        "id": "asamblea-obando",
++        "localizador": "Fecha de nacimiento, experiencia laboral y partidaria"
++      }
++    ],
++    "descripcion": {
++      "texto": "Trabajó en análisis de calidad de software y estudió derecho. Ocupó puestos partidarios en Paraíso y Cartago antes de ser electa diputada provincial.",
++      "fuentes": [
++        {
++          "id": "asamblea-obando",
++          "localizador": "Fecha de nacimiento, experiencia laboral y partidaria"
++        }
++      ]
++    },
++    "cargos": [
++      {
++        "cargo": "Diputada por Cartago",
++        "desde": "2022-05-01",
++        "hasta": "2026-04-30",
++        "fuentes": [
++          {
++            "id": "asamblea-obando",
++            "localizador": "Fecha de nacimiento, experiencia laboral y partidaria"
++          },
++          {
++            "id": "asamblea-obando",
++            "localizador": "Fecha de nacimiento, experiencia laboral y partidaria"
++          },
++          {
++            "id": "tse-diputaciones-2022",
++            "localizador": "Adjudicación de diputaciones por provincia"
++          },
++          {
++            "id": "delfino-renuncias-plp",
++            "localizador": "Declaraciones de las diputadas al separarse de la fracción"
++          }
++        ]
++      }
++    ],
++    "actuaciones": [
++      {
++        "fecha": "2025-03-06",
++        "texto": "Anunció su separación de la fracción junto con Cynthia Córdoba, alegando desacuerdos sobre el funcionamiento interno de
+
+[... muestra recortada en disco a 40000 bytes para no inflar git; tamaño real medido: 325866 bytes ...]

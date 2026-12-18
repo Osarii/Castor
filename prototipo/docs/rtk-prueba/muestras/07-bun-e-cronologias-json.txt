@@ -1,0 +1,1324 @@
+# Muestra M07 — bun -e (volcado JSON de cronologías de partidos)
+# Origen: a6c0202b L149
+# Comando: bun -e 'const a=await Bun.file("datos/cronologias-partidos.json").json();console.log(JSON.stringify(a.slice(0,3),null,2))'
+# Bytes reales completos: 48133 (exit=0)
+---
+[
+  {
+    "id": "accion-ciudadana",
+    "agrupacionId": "accion-ciudadana",
+    "desde": "2000-12-03",
+    "hasta": "2026-12-18",
+    "hitos": [
+      {
+        "id": "pac-fundacion",
+        "fecha": "2000-12-03",
+        "tipo": "fundacion",
+        "titulo": "Fundación de Acción Ciudadana",
+        "texto": "Se constituyó el Partido Acción Ciudadana. Ottón Solís participó en su fundación y fue su candidato en las tres primeras elecciones nacionales en que participó.",
+        "fuentes": [
+          {
+            "id": "tse-registro-accion-ciudadana",
+            "localizador": "Fundación: 3 de diciembre de 2000"
+          },
+          {
+            "id": "cidob-luis-guillermo-solis",
+            "localizador": "Origen del PAC, estatuto e ideario"
+          },
+          {
+            "id": "araya-procesos-internos",
+            "localizador": "Fundación y candidaturas"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "otton-solis-fallas"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "accion-ciudadana-2002-02-03-diputaciones-1",
+        "fecha": "2002-02-03",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2002",
+        "texto": "La agrupación sumó 334 162 votos válidos en las provincias donde se presentó y obtuvo 14 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2002",
+            "localizador": "Considerandos I y IV, cuadros de votos y adjudicaciones, filas provinciales de Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2002-02-03 / reparto y votación por provincia"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2002-02-03 / reparto y votación por provincia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2002-02-03-diputaciones-1-alajuela-accion-ciudadana",
+          "2002-02-03-diputaciones-1-cartago-accion-ciudadana",
+          "2002-02-03-diputaciones-1-guanacaste-accion-ciudadana",
+          "2002-02-03-diputaciones-1-heredia-accion-ciudadana",
+          "2002-02-03-diputaciones-1-limon-accion-ciudadana",
+          "2002-02-03-diputaciones-1-puntarenas-accion-ciudadana",
+          "2002-02-03-diputaciones-1-san-jose-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2002-02-03-presidencia-1",
+        "fecha": "2002-02-03",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2002 · vuelta 1",
+        "texto": "Ottón Solís Fallas obtuvo 400 681 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.13 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2002 / Presidencial / 1 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2002 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2002-02-03-presidencia-1-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2006-02-05-diputaciones-1",
+        "fecha": "2006-02-05",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2006",
+        "texto": "La agrupación sumó 409 030 votos válidos en las provincias donde se presentó y obtuvo 17 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2006",
+            "localizador": "Considerandos I, II y IV, cuadros de votos válidos y adjudicaciones, filas provinciales de Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2006-02-05 / reparto y votación por provincia"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2006-02-05 / reparto y votación por provincia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2006-02-05-diputaciones-1-alajuela-accion-ciudadana",
+          "2006-02-05-diputaciones-1-cartago-accion-ciudadana",
+          "2006-02-05-diputaciones-1-guanacaste-accion-ciudadana",
+          "2006-02-05-diputaciones-1-heredia-accion-ciudadana",
+          "2006-02-05-diputaciones-1-limon-accion-ciudadana",
+          "2006-02-05-diputaciones-1-puntarenas-accion-ciudadana",
+          "2006-02-05-diputaciones-1-san-jose-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2006-02-05-presidencia-1",
+        "fecha": "2006-02-05",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2006 · vuelta 1",
+        "texto": "Ottón Solís Fallas obtuvo 646 382 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.15 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2006 / Presidencial / 1 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2006 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2006-02-05-presidencia-1-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "pac-no-tlc",
+        "fecha": "2007-10-07",
+        "tipo": "posicion",
+        "titulo": "Campaña contra el tratado comercial",
+        "texto": "Ottón Solís participó en la campaña del No. Después del referéndum propuso apoyos para productores expuestos a la competencia de las importaciones.",
+        "fuentes": [
+          {
+            "id": "tse-referendo-2007",
+            "localizador": "Cuadro de resultados nacionales y parte dispositiva"
+          },
+          {
+            "id": "campana-no-tlc",
+            "localizador": "Intervención de Solís"
+          },
+          {
+            "id": "solis-carta-tlc",
+            "localizador": "Propuestas posteriores al referéndum"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "otton-solis-fallas"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "accion-ciudadana-2010-02-07-diputaciones-1",
+        "fecha": "2010-02-07",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2010",
+        "texto": "La agrupación sumó 334 636 votos válidos en las provincias donde se presentó y obtuvo 11 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2010",
+            "localizador": "Considerandos I y II, folios 4–8, cuadros de votos y adjudicaciones, filas provinciales de Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2010-02-07 / reparto y votación por provincia"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2010-02-07 / reparto y votación por provincia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2010-02-07-diputaciones-1-alajuela-accion-ciudadana",
+          "2010-02-07-diputaciones-1-cartago-accion-ciudadana",
+          "2010-02-07-diputaciones-1-guanacaste-accion-ciudadana",
+          "2010-02-07-diputaciones-1-heredia-accion-ciudadana",
+          "2010-02-07-diputaciones-1-limon-accion-ciudadana",
+          "2010-02-07-diputaciones-1-puntarenas-accion-ciudadana",
+          "2010-02-07-diputaciones-1-san-jose-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2010-02-07-presidencia-1",
+        "fecha": "2010-02-07",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2010 · vuelta 1",
+        "texto": "Ottón Solís Fallas obtuvo 478 877 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.16 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2010 / Presidencial / 1 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2010 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2010-02-07-presidencia-1-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2014-02-02-diputaciones-1",
+        "fecha": "2014-02-02",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2014",
+        "texto": "La agrupación sumó 480 969 votos válidos en las provincias donde se presentó y obtuvo 13 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2014",
+            "localizador": "Cuadro de votos y asignación provincial de 2014"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2014-02-02 / reparto y votación por provincia"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2014-02-02 / reparto y votación por provincia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2014-02-02-diputaciones-1-alajuela-accion-ciudadana",
+          "2014-02-02-diputaciones-1-cartago-accion-ciudadana",
+          "2014-02-02-diputaciones-1-guanacaste-accion-ciudadana",
+          "2014-02-02-diputaciones-1-heredia-accion-ciudadana",
+          "2014-02-02-diputaciones-1-limon-accion-ciudadana",
+          "2014-02-02-diputaciones-1-puntarenas-accion-ciudadana",
+          "2014-02-02-diputaciones-1-san-jose-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2014-02-02-presidencia-1",
+        "fecha": "2014-02-02",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2014 · vuelta 1",
+        "texto": "Luis Guillermo Solís Rivera obtuvo 629 866 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.17 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2014 / Presidencial / 1 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2014 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2014-02-02-presidencia-1-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2014-04-06-presidencia-2",
+        "fecha": "2014-04-06",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2014 · vuelta 2",
+        "texto": "Luis Guillermo Solís Rivera obtuvo 1 338 321 votos válidos en la segunda votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.18 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2014 / Presidencial / 2 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2014 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": {
+          "ruta": "datos/fotografias-actos.json",
+          "id": "votacion-luis-guillermo-solis-2014"
+        },
+        "figurasIds": [],
+        "resultadosIds": [
+          "2014-04-06-presidencia-2-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "pac-gobierno-solis",
+        "fecha": "2014-05-08",
+        "tipo": "presidencia",
+        "titulo": "Presidencia de Luis Guillermo Solís",
+        "texto": "Luis Guillermo Solís asumió la Presidencia tras ganar la segunda vuelta. Fue la primera persona electa a ese cargo por Acción Ciudadana.",
+        "fuentes": [
+          {
+            "id": "tse-solis-electo",
+            "localizador": "Tabla 4.2"
+          },
+          {
+            "id": "cidob-luis-guillermo-solis",
+            "localizador": "Elecciones de 2014"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "luis-guillermo-solis-rivera"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "pac-tendencias-internas",
+        "fecha": "2015",
+        "tipo": "ideologia",
+        "titulo": "Tendencias dentro de Acción Ciudadana",
+        "texto": "Un estudio sobre la organización interna del PAC identificó, a partir de entrevistas, una tendencia cercana al centro y otra más próxima a la izquierda.",
+        "fuentes": [
+          {
+            "id": "gomez-organizacion-partidaria",
+            "localizador": "Sección 3.5, entrevistas a dirigentes"
+          },
+          {
+            "id": "cidob-luis-guillermo-solis",
+            "localizador": "Origen del PAC, estatuto e ideario"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": []
+      },
+      {
+        "id": "accion-ciudadana-2018-02-04-diputaciones-1",
+        "fecha": "2018-02-04",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2018",
+        "texto": "La agrupación sumó 347 703 votos válidos en las provincias donde se presentó y obtuvo 10 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2018",
+            "localizador": "2018-02-04 / reparto y votación por provincia"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2018-02-04 / reparto y votación por provincia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2018-02-04-diputaciones-1-alajuela-accion-ciudadana",
+          "2018-02-04-diputaciones-1-cartago-accion-ciudadana",
+          "2018-02-04-diputaciones-1-guanacaste-accion-ciudadana",
+          "2018-02-04-diputaciones-1-heredia-accion-ciudadana",
+          "2018-02-04-diputaciones-1-limon-accion-ciudadana",
+          "2018-02-04-diputaciones-1-puntarenas-accion-ciudadana",
+          "2018-02-04-diputaciones-1-san-jose-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2018-02-04-presidencia-1",
+        "fecha": "2018-02-04",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2018 · vuelta 1",
+        "texto": "Carlos Alvarado Quesada obtuvo 466 129 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.19 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2018 / Presidencial / 1 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2018 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2018-02-04-presidencia-1-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2018-04-01-presidencia-2",
+        "fecha": "2018-04-01",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2018 · vuelta 2",
+        "texto": "Carlos Alvarado Quesada obtuvo 1 322 908 votos válidos en la segunda votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.20 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2018 / Presidencial / 2 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2018 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2018-04-01-presidencia-2-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "pac-gobierno-alvarado",
+        "fecha": "2018-05-08",
+        "tipo": "presidencia",
+        "titulo": "Presidencia de Carlos Alvarado",
+        "texto": "Carlos Alvarado asumió la Presidencia tras ganar en segunda vuelta. Había trabajado en instituciones del área social y laboral durante el gobierno anterior.",
+        "fuentes": [
+          {
+            "id": "presidencia-expresidencias",
+            "localizador": "Carlos Alvarado Quesada"
+          },
+          {
+            "id": "cidob-carlos-alvarado",
+            "localizador": "Trayectoria y elección"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "carlos-alvarado-quesada"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "pac-reforma-fiscal",
+        "fecha": "2018-12-03",
+        "tipo": "decision",
+        "titulo": "Ley de Fortalecimiento de las Finanzas Públicas",
+        "texto": "La ley transformó el impuesto de ventas en impuesto al valor agregado y estableció una regla fiscal. Sindicatos del sector público se opusieron durante el trámite.",
+        "fuentes": [
+          {
+            "id": "asamblea-finanzas-2018",
+            "localizador": "Artículos 1 a 4 y regla fiscal"
+          },
+          {
+            "id": "hacienda-finanzas-2018",
+            "localizador": "Página 30 del PDF"
+          },
+          {
+            "id": "pen-disputa-finanzas-2018",
+            "localizador": "Página 5 del PDF, trámite y huelga"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "carlos-alvarado-quesada"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "pac-plan-descarbonizacion",
+        "fecha": "2019",
+        "tipo": "decision",
+        "titulo": "Plan Nacional de Descarbonización",
+        "texto": "El gobierno presentó una hoja de ruta sobre emisiones con medidas en transporte, energía y otros sectores. Carlos Alvarado había encargado la elaboración del plan.",
+        "fuentes": [
+          {
+            "id": "minae-descarbonizacion",
+            "localizador": "Introducción, objetivos y ejes 1 a 3"
+          },
+          {
+            "id": "time-alvarado-clima",
+            "localizador": "Entrevista con Carlos Alvarado"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "carlos-alvarado-quesada"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "accion-ciudadana-2022-02-06-diputaciones-1",
+        "fecha": "2022-02-06",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2022",
+        "texto": "La agrupación sumó 44 622 votos válidos en las provincias donde se presentó y obtuvo 0 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2022",
+            "localizador": "2022-02-06 / reparto y votación por provincia"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2022-02-06 / reparto y votación por provincia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2022-02-06-diputaciones-1-alajuela-accion-ciudadana",
+          "2022-02-06-diputaciones-1-cartago-accion-ciudadana",
+          "2022-02-06-diputaciones-1-guanacaste-accion-ciudadana",
+          "2022-02-06-diputaciones-1-heredia-accion-ciudadana",
+          "2022-02-06-diputaciones-1-limon-accion-ciudadana",
+          "2022-02-06-diputaciones-1-puntarenas-accion-ciudadana",
+          "2022-02-06-diputaciones-1-san-jose-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "accion-ciudadana-2022-02-06-presidencia-1",
+        "fecha": "2022-02-06",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2022 · vuelta 1",
+        "texto": "Welmer Ramos González obtuvo 13 803 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.21 / Acción Ciudadana / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2022 / Presidencial / 1 / Nacional / Acción Ciudadana"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2022 / Acción Ciudadana / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2022-02-06-presidencia-1-nacional-accion-ciudadana"
+        ]
+      },
+      {
+        "id": "pac-coalicion-agenda",
+        "fecha": "2025-09-03",
+        "tipo": "alianza",
+        "titulo": "Inscripción de Agenda Ciudadana",
+        "texto": "El Registro Electoral inscribió la Coalición Agenda Ciudadana, integrada por Acción Ciudadana y Agenda Democrática Nacional para participar en las elecciones nacionales de 2026.",
+        "fuentes": [
+          {
+            "id": "tse-agenda-ciudadana",
+            "localizador": "Resultando I y resolución de inscripción"
+          },
+          {
+            "id": "tse-diputaciones-2026",
+            "localizador": "Considerandos I y V, papeleta Agenda Ciudadana"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": []
+      }
+    ]
+  },
+  {
+    "id": "bloque-victoria",
+    "agrupacionId": "bloque-victoria",
+    "desde": "1943-09-22",
+    "hasta": "2026-12-18",
+    "hitos": [
+      {
+        "id": "bloque-victoria-fundacion",
+        "fecha": "1943-09-22",
+        "tipo": "fundacion",
+        "titulo": "Constitución de la coalición",
+        "texto": "Republicano Nacional y Vanguardia Popular constituyeron el Bloque de la Victoria con el apoyo del arzobispo Víctor Manuel Sanabria.",
+        "fuentes": [
+          {
+            "id": "molina-disputados-origenes",
+            "localizador": "Participación comunista, 22 de septiembre de 1943"
+          },
+          {
+            "id": "alpizar-derechos-humanos",
+            "localizador": "Pp. 29–30 y 36, conformación del Bloque"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "manuel-mora-valverde",
+          "rafael-angel-calderon-guardia",
+          "teodoro-picado-michalski"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "bloque-victoria-1944-02-13-presidencia-1",
+        "fecha": "1944-02-13",
+        "tipo": "eleccion",
+        "titulo": "Elección presidencial de 1944",
+        "texto": "Teodoro Picado recibió 90 403 de 136 806 votos válidos y fue declarado presidente. La oposición cuestionó los comicios.",
+        "fuentes": [
+          {
+            "id": "tse-historia-presidencial",
+            "localizador": "Página 42 del PDF / total nacional"
+          },
+          {
+            "id": "diaz-ceremonia-poder",
+            "localizador": "Apartado 1940–1944, controversia de los comicios y estudios de Obregón, Molina y Lehoucq"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "teodoro-picado-michalski"
+        ],
+        "resultadosIds": [
+          "1944-02-13-presidencia-1-nacional-bloque-victoria"
+        ]
+      },
+      {
+        "id": "bloque-victoria-picado",
+        "fecha": "1944-05-08",
+        "tipo": "presidencia",
+        "titulo": "Toma de posesión de Picado",
+        "texto": "Teodoro Picado asumió la Presidencia de la República durante un ambiente de disputa por los resultados electorales.",
+        "fuentes": [
+          {
+            "id": "diaz-ceremonia-poder",
+            "localizador": "Apartado 1940–1944, controversia de los comicios y estudios de Obregón, Molina y Lehoucq"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "teodoro-picado-michalski"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "bloque-victoria-codigo",
+        "fecha": "1946-01-18",
+        "tipo": "decision",
+        "titulo": "Código Electoral",
+        "texto": "El gobierno promulgó la Ley 500, que reguló la actividad electoral y dispuso el Tribunal Nacional Electoral.",
+        "fuentes": [
+          {
+            "id": "tse-hechos-relevantes",
+            "localizador": "P. 1, Código Electoral y Tribunal Nacional Electoral de 1946"
+          },
+          {
+            "id": "nacion-reforma-electoral-picado",
+            "localizador": "Mensaje inaugural de Picado, 8 de mayo de 1944"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "teodoro-picado-michalski"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "bloque-victoria-crisis",
+        "fecha": "1948",
+        "tipo": "organizacion",
+        "titulo": "Crisis de la alianza",
+        "texto": "Alpízar documenta la pérdida de apoyo y las tensiones entre los integrantes de la alianza en 1946 y 1948. No consta aquí una fecha de disolución registral.",
+        "fuentes": [
+          {
+            "id": "alpizar-derechos-humanos",
+            "localizador": "Pp. 36–37, crisis y guerra de 1948"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": []
+      }
+    ]
+  },
+  {
+    "id": "frente-amplio",
+    "agrupacionId": "frente-amplio",
+    "desde": "2004-10-16",
+    "hasta": "2026-12-18",
+    "hitos": [
+      {
+        "id": "frente-amplio-fundacion",
+        "fecha": "2004-10-16",
+        "tipo": "fundacion",
+        "titulo": "Fundación de Frente Amplio",
+        "texto": "José Merino del Río y Ana Patricia Mora Castellanos participaron en la formación de Frente Amplio. La organización empezó con una inscripción provincial en San José.",
+        "fuentes": [
+          {
+            "id": "tse-registro-frente-amplio",
+            "localizador": "Fecha de fundación, 16 de octubre de 2004"
+          },
+          {
+            "id": "gomez-organizacion-partidaria",
+            "localizador": "Sección sobre Frente Amplio: fundación y primera diputación"
+          },
+          {
+            "id": "asamblea-semblanzas-2014",
+            "localizador": "Páginas 134-141 del PDF, fundación, presidencia del partido y trabajo legislativo"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "patricia-mora-castellanos"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-2006-02-05-diputaciones-1",
+        "fecha": "2006-02-05",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2006",
+        "texto": "El partido recibió 17.751 votos válidos en San José y obtuvo una diputación.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2006",
+            "localizador": "Considerandos I, IV y V / san-jose / Frente Amplio"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2006 / Legislativa / 1 / San José / Frente Amplio"
+          },
+          {
+            "id": "atlas-2006-diputaciones-1",
+            "localizador": "Hoja datos / Frente Amplio / San José"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2006 / San José"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2006-02-05-diputaciones-1-san-jose-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-registro-nacional",
+        "fecha": "2009-07-13",
+        "tipo": "organizacion",
+        "titulo": "Inscripción a escala nacional",
+        "texto": "El registro electoral inscribió a Frente Amplio como partido nacional. En las elecciones siguientes pudo presentar por primera vez una fórmula presidencial.",
+        "fuentes": [
+          {
+            "id": "tse-registro-frente-amplio",
+            "localizador": "Resolución DGPP-048-2009, de 13 de julio de 2009"
+          },
+          {
+            "id": "gomez-organizacion-partidaria",
+            "localizador": "Sección sobre Frente Amplio, cambio de escala y elecciones de 2010"
+          },
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.16, papeleta de Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-2010-02-07-diputaciones-1",
+        "fecha": "2010-02-07",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2010",
+        "texto": "El partido sumó 68.987 votos válidos en las provincias donde presentó candidaturas y obtuvo una diputación.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2010",
+            "localizador": "Considerandos I y II, folios 4–8, cuadros de votos y adjudicaciones, filas provinciales de Frente Amplio"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2010-02-07 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "atlas-2010-diputaciones-1",
+            "localizador": "2010-02-07 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2010-02-07 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2010-02-07-diputaciones-1-alajuela-frente-amplio",
+          "2010-02-07-diputaciones-1-cartago-frente-amplio",
+          "2010-02-07-diputaciones-1-guanacaste-frente-amplio",
+          "2010-02-07-diputaciones-1-heredia-frente-amplio",
+          "2010-02-07-diputaciones-1-limon-frente-amplio",
+          "2010-02-07-diputaciones-1-puntarenas-frente-amplio",
+          "2010-02-07-diputaciones-1-san-jose-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-2010-02-07-presidencia-1",
+        "fecha": "2010-02-07",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2010 · vuelta 1",
+        "texto": "Eugenio Trejos Benavides obtuvo 6.782 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.16 / Frente Amplio / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2010 / Presidencial / 1 / Nacional / Frente Amplio"
+          },
+          {
+            "id": "atlas-2010-presidencia-1",
+            "localizador": "Hoja datos / Frente Amplio / Nacional"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2010-02-07-presidencia-1-nacional-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-ley-mineria",
+        "fecha": "2010-12-01",
+        "tipo": "decision",
+        "titulo": "Ley sobre minería metálica a cielo abierto",
+        "texto": "La Asamblea aprobó en 2010 una reforma para impedir nuevas concesiones de minería metálica a cielo abierto. Villalta impulsó el expediente desde el Congreso.",
+        "fuentes": [
+          {
+            "id": "asamblea-ley-mineria-8904",
+            "localizador": "Artículo 2, adición del artículo 8 bis al Código de Minería"
+          },
+          {
+            "id": "anep-prohibicion-mineria",
+            "localizador": "Segundo debate, apoyo de Villalta y expediente 15.948"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "jose-maria-villalta-florez-estrada"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-asamblea-quesada-2013",
+        "fecha": "2013-02-24",
+        "tipo": "organizacion",
+        "titulo": "Asamblea provincial en Ciudad Quesada",
+        "texto": "Edgardo Araya participó en una asamblea provincial del partido en Ciudad Quesada. En 2014 ocuparía una curul en representación de Alajuela.",
+        "fuentes": [
+          {
+            "id": "commons-asamblea-frente-2013",
+            "localizador": "Descripción y fecha de la fotografía del acto"
+          },
+          {
+            "id": "asamblea-semblanzas-2014",
+            "localizador": "Páginas 142-148 del PDF, trayectoria y elección por Alajuela"
+          }
+        ],
+        "posiciones": [],
+        "foto": {
+          "ruta": "datos/fotografias-actos.json",
+          "id": "frente-amplio-asamblea-ciudad-quesada-2013"
+        },
+        "figurasIds": [
+          "edgardo-vinicio-araya-sibaja"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-estatuto-documentado",
+        "fecha": "2014",
+        "tipo": "ideologia",
+        "titulo": "Principios doctrinales descritos en un estudio",
+        "texto": "Un estudio publicado en 2014 documentó que el estatuto del partido se definía como socialista, progresista, ecologista, feminista y humanista.",
+        "fuentes": [
+          {
+            "id": "araya-procesos-internos",
+            "localizador": "Apartado sobre Frente Amplio y sus principios"
+          },
+          {
+            "id": "frente-amplio-estatuto",
+            "localizador": "Artículo 4, principios"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-2014-02-02-diputaciones-1",
+        "fecha": "2014-02-02",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2014",
+        "texto": "El partido sumó 269.178 votos válidos en las provincias donde presentó candidaturas y obtuvo 9 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2014",
+            "localizador": "2014-02-02 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2014-02-02 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "atlas-2014-diputaciones-1",
+            "localizador": "2014-02-02 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2014-02-02 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "patricia-mora-castellanos",
+          "edgardo-vinicio-araya-sibaja"
+        ],
+        "resultadosIds": [
+          "2014-02-02-diputaciones-1-alajuela-frente-amplio",
+          "2014-02-02-diputaciones-1-cartago-frente-amplio",
+          "2014-02-02-diputaciones-1-guanacaste-frente-amplio",
+          "2014-02-02-diputaciones-1-heredia-frente-amplio",
+          "2014-02-02-diputaciones-1-limon-frente-amplio",
+          "2014-02-02-diputaciones-1-puntarenas-frente-amplio",
+          "2014-02-02-diputaciones-1-san-jose-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-2014-02-02-presidencia-1",
+        "fecha": "2014-02-02",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2014 · vuelta 1",
+        "texto": "José María Villalta Flórez-Estrada obtuvo 354.479 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.17 / Frente Amplio / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2014 / Presidencial / 1 / Nacional / Frente Amplio"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2014 / Frente Amplio / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "jose-maria-villalta-florez-estrada"
+        ],
+        "resultadosIds": [
+          "2014-02-02-presidencia-1-nacional-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-amparo-vargas",
+        "fecha": "2015-02-27",
+        "tipo": "resolucion",
+        "titulo": "Amparo sobre la renuncia de Ronal Vargas",
+        "texto": "Ronal Vargas impugnó su renuncia a la diputación en 2015. El Tribunal Supremo de Elecciones desestimó la alegación de coacción y mantuvo la renuncia.",
+        "fuentes": [
+          {
+            "id": "tse-amparo-ronal-vargas",
+            "localizador": "Resultando 1, considerando V y parte dispositiva"
+          },
+          {
+            "id": "amelia-fallo-vargas",
+            "localizador": "Objeto del amparo, versiones y resultado"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-nominacion-araya",
+        "fecha": "2017-08-12",
+        "tipo": "organizacion",
+        "titulo": "Ratificación de Edgardo Araya",
+        "texto": "La Asamblea Nacional de Frente Amplio escogió al diputado por Alajuela Edgardo Araya como su candidato para la elección presidencial de 2018.",
+        "fuentes": [
+          {
+            "id": "crhoy-candidatura-araya",
+            "localizador": "Ratificación de la candidatura y trabajo en el caso Crucitas"
+          },
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.19, candidatura de Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "edgardo-vinicio-araya-sibaja"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-2018-02-04-diputaciones-1",
+        "fecha": "2018-02-04",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2018",
+        "texto": "El partido sumó 84.437 votos válidos en las provincias donde presentó candidaturas y obtuvo una diputación.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2018",
+            "localizador": "2018-02-04 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2018-02-04 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "atlas-2018-diputaciones-1",
+            "localizador": "2018-02-04 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2018-02-04 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [],
+        "resultadosIds": [
+          "2018-02-04-diputaciones-1-alajuela-frente-amplio",
+          "2018-02-04-diputaciones-1-cartago-frente-amplio",
+          "2018-02-04-diputaciones-1-guanacaste-frente-amplio",
+          "2018-02-04-diputaciones-1-heredia-frente-amplio",
+          "2018-02-04-diputaciones-1-limon-frente-amplio",
+          "2018-02-04-diputaciones-1-puntarenas-frente-amplio",
+          "2018-02-04-diputaciones-1-san-jose-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-2018-02-04-presidencia-1",
+        "fecha": "2018-02-04",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2018 · vuelta 1",
+        "texto": "Edgardo Vinicio Araya Sibaja obtuvo 16.862 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.19 / Frente Amplio / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2018 / Presidencial / 1 / Nacional / Frente Amplio"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2018 / Frente Amplio / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "edgardo-vinicio-araya-sibaja"
+        ],
+        "resultadosIds": [
+          "2018-02-04-presidencia-1-nacional-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-mora-inamu",
+        "fecha": "2018-05-08",
+        "tipo": "organizacion",
+        "titulo": "Patricia Mora asume la presidencia del INAMU",
+        "texto": "Patricia Mora pasó de la Asamblea a presidir el Instituto Nacional de las Mujeres en el gobierno iniciado en mayo de 2018.",
+        "fuentes": [
+          {
+            "id": "inamu-historia-presidencias",
+            "localizador": "Período del 8 de mayo de 2018 al 20 de diciembre de 2020"
+          },
+          {
+            "id": "presidencia-renuncia-mora",
+            "localizador": "Cargos ejercidos por Patricia Mora"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "patricia-mora-castellanos"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-2022-02-06-diputaciones-1",
+        "fecha": "2022-02-06",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2022",
+        "texto": "El partido sumó 172.961 votos válidos en las provincias donde presentó candidaturas y obtuvo 6 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2022",
+            "localizador": "2022-02-06 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2022-02-06 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "atlas-2022-diputaciones-1",
+            "localizador": "2022-02-06 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2022-02-06 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "andres-ariel-robles-barrantes"
+        ],
+        "resultadosIds": [
+          "2022-02-06-diputaciones-1-alajuela-frente-amplio",
+          "2022-02-06-diputaciones-1-cartago-frente-amplio",
+          "2022-02-06-diputaciones-1-guanacaste-frente-amplio",
+          "2022-02-06-diputaciones-1-heredia-frente-amplio",
+          "2022-02-06-diputaciones-1-limon-frente-amplio",
+          "2022-02-06-diputaciones-1-puntarenas-frente-amplio",
+          "2022-02-06-diputaciones-1-san-jose-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-2022-02-06-presidencia-1",
+        "fecha": "2022-02-06",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2022 · vuelta 1",
+        "texto": "José María Villalta Flórez-Estrada obtuvo 182.789 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-serie-presidencial",
+            "localizador": "Cuadro 3.21 / Frente Amplio / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2022 / Presidencial / 1 / Nacional / Frente Amplio"
+          },
+          {
+            "id": "garbanzo-formulas",
+            "localizador": "2022 / Frente Amplio / Presidencia"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "jose-maria-villalta-florez-estrada"
+        ],
+        "resultadosIds": [
+          "2022-02-06-presidencia-1-nacional-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-robles-comision-patrimonio",
+        "fecha": "2022-06-14",
+        "tipo": "decision",
+        "titulo": "Comisión sobre el patrimonio natural del Estado",
+        "texto": "La Asamblea designó a Ariel Robles para integrar una comisión multipartidaria sobre zonas con conflictos relacionados con el patrimonio natural del Estado.",
+        "fuentes": [
+          {
+            "id": "asamblea-acta-comision-patrimonio",
+            "localizador": "Página 25 del PDF, expediente 23.143"
+          },
+          {
+            "id": "asamblea-pfa-fraccion",
+            "localizador": "Integración de la fracción 2022-2026"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "andres-ariel-robles-barrantes"
+        ],
+        "resultadosIds": []
+      },
+      {
+        "id": "frente-amplio-2026-02-01-diputaciones-1",
+        "fecha": "2026-02-01",
+        "tipo": "eleccion",
+        "titulo": "Diputaciones de 2026",
+        "texto": "El partido sumó 313.868 votos válidos en las provincias donde presentó candidaturas y obtuvo 7 diputaciones.",
+        "fuentes": [
+          {
+            "id": "tse-diputaciones-2026",
+            "localizador": "2026-02-01 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "tse-computo-2026",
+            "localizador": "2026-02-01 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2026-02-01 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "atlas-2026-diputaciones-1",
+            "localizador": "2026-02-01 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          },
+          {
+            "id": "garbanzo-adjudicaciones",
+            "localizador": "2026-02-01 / Votación provincial y adjudicaciones / Partido Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "jose-maria-villalta-florez-estrada",
+          "edgardo-vinicio-araya-sibaja"
+        ],
+        "resultadosIds": [
+          "2026-02-01-diputaciones-1-alajuela-frente-amplio",
+          "2026-02-01-diputaciones-1-cartago-frente-amplio",
+          "2026-02-01-diputaciones-1-guanacaste-frente-amplio",
+          "2026-02-01-diputaciones-1-heredia-frente-amplio",
+          "2026-02-01-diputaciones-1-limon-frente-amplio",
+          "2026-02-01-diputaciones-1-puntarenas-frente-amplio",
+          "2026-02-01-diputaciones-1-san-jose-frente-amplio"
+        ]
+      },
+      {
+        "id": "frente-amplio-2026-02-01-presidencia-1",
+        "fecha": "2026-02-01",
+        "tipo": "eleccion",
+        "titulo": "Presidencia de 2026 · vuelta 1",
+        "texto": "Andrés Ariel Robles Barrantes obtuvo 96.384 votos válidos en la primera votación nacional.",
+        "fuentes": [
+          {
+            "id": "tse-presidencia-2026",
+            "localizador": "Considerando I, Frente Amplio"
+          },
+          {
+            "id": "tse-computo-2026",
+            "localizador": "Cuadro 1.1 / Frente Amplio / Nacional"
+          },
+          {
+            "id": "garbanzo-votos",
+            "localizador": "2026 / Presidencial / 1 / Nacional / Frente Amplio"
+          }
+        ],
+        "posiciones": [],
+        "foto": null,
+        "figurasIds": [
+          "andres-ariel-robles-barrantes"
+        ],
+        "resultadosIds": [
+          "2026-02-01-presidencia-1-nacional-frente-amplio"
+        ]
+      }
+    ]
+  }
+]
