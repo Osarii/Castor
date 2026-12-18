@@ -49,6 +49,10 @@ test('Svelte muestra el relevo como texto plano junto al agente y la hora', asyn
   expect(body).not.toContain('<img');
   expect(body).toContain('Codex');
   expect(body).toContain('datetime="1970-01-01T00:00:00.000Z"');
+  const conTitulos = render(Componente, { props: { notas: [{ texto: '## Hecho\n- Fuentes listas', hora_ms: 0, agente: 'codex' }] } }).body;
+  expect(conTitulos).not.toContain('##');
+  expect(conTitulos).toContain('>Hecho</strong>');
+  expect(conTitulos).toContain('- Fuentes listas');
 });
 
 test('recupera las tarjetas antiguas, incluso las de texto vacío, y conserva el formato original', () => {
