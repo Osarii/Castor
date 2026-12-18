@@ -25,6 +25,25 @@ test('parte y une sin perder dependencias ni habilitar una fase única', () => {
   expect(editarEstructura(unidas.slice(0, 2), 0, 'unir')).toHaveLength(2);
 });
 
+test('la revisión conserva los rangos al intentar dividir, unir o mover un lote', () => {
+  const fases = plan().map((fase, i) => i === 0 ? fase : {
+    ...fase,
+    lote_datos: { serie: 'partidos', desde: i === 1 ? 1 : 9, hasta: i === 1 ? 8 : 12, total: 12, bytes_estimados: 100_000 },
+  });
+  expect(editarEstructura(fases, 1, 'partir', 'd')).toBe(fases);
+  expect(editarEstructura(fases, 1, 'unir')).toBe(fases);
+  expect(editarEstructura(fases, 0, 'unir')).toBe(fases);
+  expect(editarEstructura(fases, 0, 'bajar')).toBe(fases);
+  expect(editarEstructura(fases, 2, 'subir')).toBe(fases);
+  expect(editarEstructura(fases, 0, 'partir', 'd')[2].lote_datos).toEqual(fases[1].lote_datos);
+});
+
+test('la revisión compartida muestra el motivo de rechazo del plan', async () => {
+  const fuente = await Bun.file(new URL('./FasesPrevistas.svelte', import.meta.url)).text();
+  expect(fuente).toContain('error = e instanceof Error ? e.message : String(e)');
+  expect(fuente).toContain('{#if error}<p class="fp-error" role="alert">{error}</p>{/if}');
+});
+
 test('las entradas de escritorio abren la revisión compartida antes de crear', async () => {
   const leer = (ruta: string) => Bun.file(new URL(ruta, import.meta.url)).text();
   const entradas = await Promise.all([

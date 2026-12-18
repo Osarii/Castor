@@ -233,14 +233,16 @@ pub fn incluir_pruebas_relacionadas(fases: &mut [FasePrevista], repo: Option<&Pa
             if viola_area(&fases[i].area, &ruta) {
                 continue;
             }
-            // No introducir solapamientos con fases independientes (paralelas)
-            let choca_paralela = (0..fases.len()).any(|j| {
-                j != i
-                    && !ancestros[i].contains(&j)
-                    && !ancestros[j].contains(&i)
-                    && fases[j].archivos.iter().any(|a| solapan(a, &ruta))
+            // Tanto las fases paralelas como los lotes de datos necesitan archivos propios.
+            let choca_alcance = fases.iter().enumerate().any(|(j, otra)| {
+                if j == i { return false; }
+                if fases[i].lote_datos.is_some() && otra.lote_datos.is_some() {
+                    return ruta_autorizada(&ruta, &otra.archivos);
+                }
+                !ancestros[i].contains(&j) && !ancestros[j].contains(&i)
+                    && otra.archivos.iter().any(|a| solapan(a, &ruta))
             });
-            if choca_paralela {
+            if choca_alcance {
                 continue;
             }
             fases[i].archivos.push(ruta);
@@ -535,6 +537,25 @@ mod tests {
         assert!(fases[1].archivos.contains(&"tests/test_frontend_contract.py".to_string()));
         incluir_pruebas_relacionadas(&mut fases, None);
         assert_eq!(fases[1].archivos.iter().filter(|a| a.as_str() == "tests/test_frontend_contract.py").count(), 1);
+    }
+
+    #[test]
+    fn planificacion_no_reparte_una_prueba_compartida_entre_lotes() {
+        let repo = std::env::temp_dir().join(format!("lotes-pruebas-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(repo.join("tests")).unwrap();
+        let prueba = "tests/lotes.test.ts";
+        fs::write(repo.join(prueba), "// Revisa lote-1.json y lote-2.json").unwrap();
+        let mut fases = crate::planificacion_fases::validar_fases(r#"[
+            {"id":"l1","titulo":"Lote 1","area":"datos","detalle":"Fichas","archivos":["datos/lote-1.json"],
+             "lote_datos":{"serie":"fichas","desde":1,"hasta":8,"total":10,"bytes_estimados":80000}},
+            {"id":"l2","titulo":"Lote 2","area":"datos","detalle":"Fichas","archivos":["datos/lote-2.json"],
+             "lote_datos":{"serie":"fichas","desde":9,"hasta":10,"total":10,"bytes_estimados":20000}}
+        ]"#).unwrap();
+        incluir_pruebas_relacionadas(&mut fases, Some(&repo));
+        fs::remove_dir_all(repo).unwrap();
+        assert!(fases[0].archivos.iter().any(|ruta| ruta == prueba));
+        assert!(fases[1].archivos.iter().all(|ruta| ruta != prueba));
+        crate::objetivo_fases::validar_lotes(&fases).unwrap();
     }
 
     #[test]

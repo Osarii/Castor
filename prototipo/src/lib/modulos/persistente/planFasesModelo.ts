@@ -88,21 +88,33 @@ export function explicitarDependencias(fases: FasePrevista[]) {
   }));
 }
 
-export function editarEstructura(
-  fases: FasePrevista[], i: number, accion: 'subir' | 'bajar' | 'unir' | 'partir', idNuevo?: string,
-): FasePrevista[] {
+type EdicionFase = 'subir' | 'bajar' | 'unir' | 'partir';
+
+export function puedeEditarEstructura(fases: FasePrevista[], i: number, accion: EdicionFase): boolean {
   const fase = fases[i];
-  if (!fase) return fases;
+  if (!fase || fase.lote_datos) return false;
+  if (accion === 'partir') {
+    return fases.length < 50 && fases.filter(f => !f.lote_datos || f.lote_datos.desde === 1).length < 6;
+  }
+  const vecina = fases[i + (accion === 'subir' ? -1 : 1)];
+  if (!vecina || vecina.lote_datos) return false;
+  return accion !== 'unir' || (fases.length > 2 && vecina.area === fase.area);
+}
+
+export function editarEstructura(
+  fases: FasePrevista[], i: number, accion: EdicionFase, idNuevo?: string,
+): FasePrevista[] {
+  if (!puedeEditarEstructura(fases, i, accion)) return fases;
+  const fase = fases[i];
   const unir = (a: string[] = [], b: string[] = []) => [...new Set([...a, ...b])];
   const lista = [...fases];
   if (accion === 'subir' || accion === 'bajar') {
     const j = i + (accion === 'subir' ? -1 : 1);
-    if (!lista[j]) return fases;
     [lista[i], lista[j]] = [lista[j], lista[i]];
     return lista;
   }
   if (accion === 'partir') {
-    if (!idNuevo || fases.length >= 6 || fases.some(f => f.id === idNuevo)) return fases;
+    if (!idNuevo || fases.some(f => f.id === idNuevo)) return fases;
     const corte = Math.ceil((fase.pasos?.length ?? 0) / 2);
     lista[i] = { ...fase, pasos: fase.pasos?.slice(0, corte), motivo_fase_unica: undefined };
     lista.splice(i + 1, 0, {
@@ -112,7 +124,6 @@ export function editarEstructura(
     return lista.map(f => f.id === idNuevo ? f : { ...f, depende_de: f.depende_de?.map(d => d === fase.id ? idNuevo : d) });
   }
   const siguiente = fases[i + 1];
-  if (fases.length <= 2 || !siguiente || siguiente.area !== fase.area) return fases;
   lista.splice(i, 2, {
     ...fase, titulo: [fase.titulo, siguiente.titulo].join(' / '),
     objetivo: [fase.objetivo, siguiente.objetivo].filter(Boolean).join('\n'),

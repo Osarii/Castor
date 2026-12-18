@@ -10,6 +10,7 @@
     editarEstructura,
     explicitarDependencias,
     lineas,
+    puedeEditarEstructura,
     AREAS_FASE,
     type BorradorPlanFases,
     type ContextoPlanFases,
@@ -673,10 +674,10 @@
             </details>
             <p class="fp-detalle">{fase.objetivo || fase.detalle}</p>
             <div class="edicion-fase" aria-label={'Editar orden de ' + fase.titulo}>
-              <button type="button" class="control-vista" disabled={creando || i === 0} onclick={() => (fases = editarEstructura(fases, i, 'subir'))}>Subir</button>
-              <button type="button" class="control-vista" disabled={creando || i === fases.length - 1} onclick={() => (fases = editarEstructura(fases, i, 'bajar'))}>Bajar</button>
-              <button type="button" class="control-vista" disabled={creando || fases.length <= 2 || fases[i + 1]?.area !== fase.area} onclick={() => cambiarEstructura(i, 'unir')}>Unir con la siguiente</button>
-              <button type="button" class="control-vista" disabled={creando || fases.length === 6} onclick={() => cambiarEstructura(i, 'partir')}>Partir</button>
+              <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'subir')} onclick={() => (fases = editarEstructura(fases, i, 'subir'))}>Subir</button>
+              <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'bajar')} onclick={() => (fases = editarEstructura(fases, i, 'bajar'))}>Bajar</button>
+              <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'unir')} onclick={() => cambiarEstructura(i, 'unir')}>Unir con la siguiente</button>
+              <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'partir')} onclick={() => cambiarEstructura(i, 'partir')}>Partir</button>
             </div>
           </li>
         {/each}
