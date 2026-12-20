@@ -1,6 +1,7 @@
 import type { PestanaProyecto } from '$lib/estado';
 
 export const pestanasProyecto: { id: PestanaProyecto; titulo: string }[] = [
+  { id: 'tablero', titulo: 'Tablero' },
   { id: 'chat', titulo: 'Chat del agente' },
   { id: 'fases', titulo: 'Fases' },
   { id: 'diseno', titulo: 'Diseño / Navegador' },
