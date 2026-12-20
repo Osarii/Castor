@@ -32,9 +32,9 @@
   import { contarTareas, faseViva, filtrarTareas, filtrosTablero, paginaTablero, type FiltroTablero } from './tableroModelo';
   import { causaNoCompletada } from '../persistente/clasificadorFalloModelo';
 
-  let { proyecto, repo = '', nuevaTarea, avances }: {
+  let { proyecto, repo = '', nuevaTarea, avances, vista = 'lista' }: {
     proyecto: Proyecto; repo?: string; nuevaTarea: (criterio?: string) => void;
-    avances: Map<string, number>;
+    avances: Map<string, number>; vista?: VistaTareas;
   } = $props();
   type Nota = { id: string; texto: string };
   type Paso = { id: string; texto: string; hecho: boolean };
@@ -107,14 +107,9 @@
       }));
       errorTablero = '';
     } catch {
-      if (preferencias.vistaTablero === 'lista') error = 'No se pudieron guardar las notas en este equipo.';
+      if (vista === 'lista') error = 'No se pudieron guardar las notas en este equipo.';
       errorTablero = 'No se pudieron guardar los cambios en este equipo.';
     }
-  }
-  function seleccionarVista(vista: VistaTareas) {
-    if (preferencias.vistaTablero === vista) return;
-    preferencias.vistaTablero = vista;
-    guardar();
   }
   function guardarManuales(tarjetas: TarjetaManual[]) {
     preferencias.manuales = tarjetas;
@@ -198,13 +193,8 @@
   }
 </script>
 
-<section class="tablero" class:sin-tareas={preferencias.vistaTablero === 'lista' && !tareas.length} aria-label={`Proyecto ${proyecto.nombre}`}>
-  <div class="selector-vista" role="group" aria-label="Vista de tareas">
-    <button class="control-vista" aria-pressed={preferencias.vistaTablero === 'lista'} onclick={() => seleccionarVista('lista')}>Lista</button>
-    <button class="control-vista" aria-pressed={preferencias.vistaTablero === 'tablero'} onclick={() => seleccionarVista('tablero')}>Tablero</button>
-  </div>
-
-  {#if preferencias.vistaTablero === 'tablero'}
+<section class="tablero" class:sin-tareas={vista === 'lista' && !tareas.length} aria-label={`Proyecto ${proyecto.nombre}`}>
+  {#if vista === 'tablero'}
     <VistaTableroIAs proyectoId={proyecto.id} {tareas} manuales={preferencias.manuales} decisiones={preferencias.propuestasResueltas}
       error={errorTablero} {guardarManuales} {resolver} {nuevaTarea} abrir={(id, fase, e) => abrir(id, 'fases', e, fase)} />
   {:else}
@@ -336,8 +326,6 @@
 
 <style>
   .tablero { font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif; display:grid; gap:16px; align-content:start; min-width:0; padding:var(--espacio-vista); }
-  .selector-vista { display:flex; gap:4px; justify-self:end; }
-  .selector-vista button[aria-pressed="true"] { color:var(--txt); background:var(--sel); border-color:var(--linea); }
   .sin-tareas { min-height:100%; grid-template-rows:auto minmax(10rem,1fr) auto; }
   .sin-tareas .vacio { align-self:center; }
   .filtros { display:flex; flex-wrap:wrap; gap:6px; }

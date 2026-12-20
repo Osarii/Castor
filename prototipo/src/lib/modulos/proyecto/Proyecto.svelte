@@ -100,7 +100,7 @@
   const faseReintento = $derived(decision?.reintento.length ? tarea?.tareas.find(f => f.id === decision?.id) : undefined);
 
   $effect(() => { if (visible() && nav.tarea && tarea) marcarVista(nav.tarea); });
-  const iconosPestana: Record<string, NombreIcono> = { chat: 'chat', fases: 'onda', diff: 'notas', diseno: 'mosaico', codigo: 'codigo' };
+  const iconosPestana: Record<string, NombreIcono> = { tablero: 'ventanas', chat: 'chat', fases: 'onda', diff: 'notas', diseno: 'mosaico', codigo: 'codigo' };
   let portadaTarea = $state(untrack(() => !!idTarea && nav.pestana === 'chat'));
   const faseAuditoria = $derived(tarea && !tarea.cancelado ? faseConAuditoriaIncompleta(tarea.tareas) : undefined);
   const faseConError = $derived(tarea?.tareas.find(fase => fase.estado === 'fallida' || fase.estado === 'fallida_auditoria'));
@@ -132,7 +132,7 @@
 {#if proyecto}
   <section class="proyecto-pagina vista-escritorio">
     <header class="barra-vista-app" class:barra-tarea={tarea} class:barra-proyecto={!tarea}>
-      {#if tarea}<button class="control-vista icono-vista" onclick={volver} aria-label={origen?.lista ? 'Volver a la lista' : 'Ver el tablero del proyecto'} title={origen?.lista ? 'Volver a la lista' : proyecto.nombre}><Icono nombre="atras" /></button>
+      {#if tarea}<button class="control-vista icono-vista" onclick={volver} aria-label={origen?.lista ? 'Volver a la lista' : 'Volver al proyecto'} title={origen?.lista ? 'Volver a la lista' : proyecto.nombre}><Icono nombre="atras" /></button>
       {:else}<button class="control-vista icono-vista" onclick={volver} aria-label={origen?.seccion === 'lienzo' ? 'Volver al lienzo' : 'Volver a proyectos'} title={origen?.seccion === 'lienzo' ? 'Lienzo' : 'Proyectos'}><Icono nombre="atras" /></button>{/if}
       {#if tarea}
         <div class="identidad-tarea" data-momento-cabecera>
@@ -164,7 +164,7 @@
       {/if}
     </header>
     <PestanasSeccion etiqueta={tarea ? 'Vistas de la tarea' : 'Vistas del proyecto'}
-      activa={tarea ? portadaTarea && nav.pestana === 'chat' ? 'portada' : nav.pestana : ['chat', 'fases', 'diseno', 'codigo'].includes(nav.pestana) ? nav.pestana : 'portada'}
+      activa={tarea ? portadaTarea && nav.pestana === 'chat' ? 'portada' : nav.pestana : ['tablero', 'chat', 'fases', 'diseno', 'codigo'].includes(nav.pestana) ? nav.pestana : 'portada'}
       seleccionar={id => {
         if (id === 'portada' && tarea) { cambiar('chat'); portadaTarea = true; }
         else if (id === 'portada') cambiar('lienzo');
@@ -229,6 +229,8 @@
           {#await import('../design/DesignMode.svelte')}<CargaEscritorio mensaje="Cargando diseño…" />{:then modulo}<modulo.default />{/await}
         </LimiteVista>
       </div>
+    {:else if nav.pestana === 'tablero'}
+      {#key proyecto.id}<TableroProyecto vista="tablero" {proyecto} repo={contextoReal?.repo ?? ''} {nuevaTarea} {avances} />{/key}
     {:else if !tarea}
       {#if verInforme && importacion}
         <LimiteVista mensaje="No se pudo abrir el informe de importación.">
