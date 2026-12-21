@@ -107,6 +107,9 @@ pub(crate) fn archivo_generado(ruta: &str) -> bool {
             "svg" | "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "ico" | "bmp" | "tif" | "tiff"
                 | "heic" | "heif" | "jxl" | "apng" | "icns" | "psd"
                 | "woff" | "woff2" | "ttf" | "otf" | "eot" | "ttc"
+                // Audio y video: recursos binarios que una app empaqueta tal cual.
+                | "mp3" | "m4a" | "aac" | "wav" | "ogg" | "oga" | "opus" | "flac" | "aiff" | "aif"
+                | "mp4" | "m4v" | "mov" | "webm" | "mkv"
         ))
 }
 
@@ -467,6 +470,14 @@ mod tests {
         assert!(diff[0].patch.contains("assert True"));
         assert_eq!(std::fs::read(dir.join(".git/index")).unwrap(), indice);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn el_audio_y_el_video_cuentan_como_recursos_binarios() {
+        for ruta in ["libros/noches-blancas/01.m4a", "audio/tema.MP3", "videos/intro.mp4", "sonidos/clic.wav"] {
+            assert!(archivo_generado(ruta), "{ruta}");
+        }
+        assert!(!archivo_generado("src/audio.rs"));
     }
 
     #[test]
