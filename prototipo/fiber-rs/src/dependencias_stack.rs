@@ -20,7 +20,7 @@ pub fn es_cache(ruta: &str) -> bool {
     ruta.split('/').any(|p| CACHES_PRUEBAS.contains(&p))
 }
 
-pub const CONSIGNA: &str = "Las dependencias ya están instaladas. No instales paquetes ni edites package.json ni lockfiles. Si te falta una librería, termina la fase con `NECESITA_DEPENDENCIA: <paquete>`.";
+pub const CONSIGNA: &str = "Las dependencias ya están instaladas. No instales paquetes ni edites package.json, Cargo.toml ni lockfiles. Si te falta una librería, termina la fase con `NECESITA_DEPENDENCIA: <paquete>`.";
 
 pub fn solicitud(texto: &str) -> Option<&str> {
     texto.lines().find_map(|l| l.trim().strip_prefix("NECESITA_DEPENDENCIA:").map(str::trim))

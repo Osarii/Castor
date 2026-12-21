@@ -357,21 +357,6 @@ fn ruta_configuracion(carpeta: Option<&str>, nombre: &str) -> String {
     carpeta.map_or_else(|| nombre.to_owned(), |dir| format!("{dir}/{nombre}"))
 }
 
-fn manifiestos_rust(fase: &FasePrevista) -> std::collections::BTreeSet<String> {
-    fase.archivos.iter().filter(|p| p.ends_with(".rs")).map(|ruta| {
-        let ruta = std::path::Path::new(ruta);
-        let raiz = ruta.ancestors().skip(1)
-            .filter(|dir| matches!(dir.file_name().and_then(|n| n.to_str()),
-                Some("src" | "tests" | "examples" | "benches")))
-            .last().and_then(|dir| dir.parent()).and_then(|dir| dir.to_str())
-            .or_else(|| match ruta.file_name().and_then(|n| n.to_str()) {
-                Some("build.rs") => ruta.parent().and_then(|dir| dir.to_str()),
-                _ => carpeta_configuracion(&fase.archivos),
-            });
-        ruta_configuracion(raiz.filter(|dir| !dir.is_empty()), "Cargo.toml")
-    }).collect()
-}
-
 /// Añade rutas exactas, empezando por las fases de las que dependen otras.
 pub(crate) fn reparar_configuracion(
     fases: &mut [FasePrevista],
@@ -385,8 +370,13 @@ pub(crate) fn reparar_configuracion(
             crate::trusted_runner::archivos_config_requeridos(cmd.trim())
         })
     }).collect();
+    let cargo_en_fase = crate::dependencias_stack::instalacion_en_fase();
     let crates: Vec<_> = fases.iter().zip(&requeridos).map(|(fase, req)| {
-        if req.contains(&"Cargo.toml") { manifiestos_rust(fase) } else { Default::default() }
+        if cargo_en_fase && req.contains(&"Cargo.toml") {
+            instalador_rs::manifiestos_rust(&fase.archivos.iter().map(String::as_str).collect::<Vec<_>>())
+        } else {
+            Default::default()
+        }
     }).collect();
     let usa_workspace = crates.iter().flatten().collect::<HashSet<_>>().len() > 1;
     let ancestros = ancestros_fases(fases);
@@ -400,7 +390,7 @@ pub(crate) fn reparar_configuracion(
         let es_bun = fases[i].comando_pruebas.as_deref()
             .is_some_and(|cmd| cmd.split_ascii_whitespace().next() == Some("bun"));
         for &req in requeridos[i] {
-            if req == "Cargo.toml" && !crates[i].is_empty() {
+            if req == "Cargo.toml" && (!cargo_en_fase || !crates[i].is_empty()) {
                 continue;
             }
             let provisionado = req == "package.json" && paquete_raiz_provisionado;
@@ -450,6 +440,16 @@ pub fn validar_detalle_con_contexto(
     repo: Option<&std::path::Path>,
     comando_base: Option<&str>,
 ) -> Result<(), String> {
+    validar_detalle_con_provision(fases, repo, comando_base, false, false)
+}
+
+pub(crate) fn validar_detalle_con_provision(
+    fases: &[FasePrevista],
+    repo: Option<&std::path::Path>,
+    comando_base: Option<&str>,
+    paquete_provisionado: bool,
+    cargo_provisionado: bool,
+) -> Result<(), String> {
     validar_detalle(fases)?;
     let tiene_comando_base = comando_base.is_some_and(|c| !c.trim().is_empty())
         || repo.and_then(crate::contexto_proyecto::comando_pruebas).is_some();
@@ -464,8 +464,10 @@ pub fn validar_detalle_con_contexto(
         }
         if let Some(cmd) = cmd_fase {
             crate::trusted_runner::validar_pruebas_planificador(cmd)?;
-            for req in crate::trusted_runner::archivos_config_requeridos(cmd) {
-                if !archivo_config_disponible(req, i, fases, &ancestros, repo) {
+            for &req in crate::trusted_runner::archivos_config_requeridos(cmd) {
+                let provisionado = req == "Cargo.toml" && cargo_provisionado
+                    || req == "package.json" && paquete_provisionado;
+                if !provisionado && !archivo_config_disponible(req, i, fases, &ancestros, repo) {
                     return Err(format!(
                         "La fase «{}» usa «{cmd}», pero falta {req} en el repositorio, en sus archivos o en una fase de la que depende.",
                         fase.titulo

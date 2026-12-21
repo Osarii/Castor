@@ -21,7 +21,7 @@
 {#if estado?.estado}
   <section class="instalacion" aria-label="Instalación de dependencias del stack" aria-live="polite">
     <strong>Dependencias del stack</strong>
-    {#if estado.omitidas?.length}<p role="alert">No se instalan estas librerías de Rust porque el proyecto no tiene Cargo.toml: {estado.omitidas.join(', ')}.</p>{/if}
+    {#if estado.omitidas?.length}<p role="alert">Entradas omitidas del manifiesto de dependencias: {estado.omitidas.join(', ')}.</p>{/if}
     {#if estado.estado === 'instalando'}<p>Instalando dependencias del stack…</p>
     {:else if estado.estado === 'listo'}<p>Listo · {estado.paquetes} paquetes</p>
     {:else}<p role="alert">{estado.causa}</p>
