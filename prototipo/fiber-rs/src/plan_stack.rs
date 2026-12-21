@@ -1,5 +1,7 @@
 use crate::{dependencias_stack::{Dependencia, validar_dependencias}, planificacion_fases::{FasePrevista, validar_fases_del_planificador}};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -10,15 +12,54 @@ pub struct PlanProyecto {
 
 pub const FORMATO: &str = "Devuelve un objeto JSON con fases y dependencias. dependencias es la lista COMPLETA de paquetes runtime y desarrollo según el stack elegido y todas las fases; cada entrada contiene nombre, version (versión o rango numérico), desarrollo (booleano) y ecosistema (\"npm\" para paquetes de JavaScript/TypeScript, que instala Bun, o \"cargo\" para crates de Rust). Usa [] si no hay dependencias. Solo paquetes de registro; nunca URLs, git+, rutas locales ni scripts. Quimera crea el manifiesto, los scripts base e instala antes de la fase 1. Ninguna fase edita manifiestos ni lockfiles ni exige generarlos o versionarlos.";
 
-pub fn leer(texto: &str) -> Result<PlanProyecto, String> {
+fn leer_json(texto: &str) -> Result<Value, String> {
     if texto.len() > 64 * 1024 { return Err("El plan supera 64 KiB.".into()); }
     let texto = texto.trim().strip_prefix("```json").and_then(|s| s.trim_end().strip_suffix("```" )).unwrap_or(texto).trim();
-    let valor: serde_json::Value = serde_json::from_str(texto).map_err(|e| format!("Plan inválido: {e}"))?;
+    serde_json::from_str(texto).map_err(|e| format!("Plan inválido: {e}"))
+}
+
+pub fn leer(texto: &str) -> Result<PlanProyecto, String> {
+    let valor = leer_json(texto)?;
     let dependencias: Vec<Dependencia> = serde_json::from_value(valor.get("dependencias").cloned().ok_or("El plan debe declarar dependencias (o una lista vacía)")?).map_err(|e| format!("Dependencias inválidas: {e}"))?;
     validar_dependencias(&dependencias)?;
     let mut fases = validar_fases_del_planificador(&valor.get("fases").ok_or("El plan debe declarar fases")?.to_string())?;
     quitar_criterios_de_instalacion(&mut fases);
     Ok(PlanProyecto { fases, dependencias })
+}
+
+pub fn es_respuesta_con_fases(texto: &str) -> bool {
+    leer_json(texto).is_ok_and(|v| v["fases"].is_array() && v["dependencias"].is_array())
+}
+
+/// Une un arreglo parcial sin normalizar sus fases ni las del plan rechazado.
+/// El formato con `dependencias` sigue representando un plan completo.
+pub fn unir_reintento(rechazada: &str, respuesta: &str) -> Option<String> {
+    fn id(fase: &Value) -> Option<String> {
+        let id = fase.get("id")?;
+        id.as_str().map(str::to_owned).or_else(|| id.as_i64().map(|n| n.to_string()))
+    }
+
+    let mut plan = leer_json(rechazada).ok()?;
+    plan.get("dependencias")?.as_array()?;
+    let arreglo = leer_json(respuesta).ok()?;
+    let campos = arreglo.as_object()?;
+    if campos.keys().any(|k| !matches!(k.as_str(), "fases" | "dependencias_nuevas")) {
+        return None;
+    }
+    let cambios = arreglo["fases"].as_array()?;
+    let fases = plan.get_mut("fases")?.as_array_mut()?;
+    let mut indices = HashMap::new();
+    for (i, fase) in fases.iter().enumerate() {
+        if indices.insert(id(fase)?, i).is_some() { return None; }
+    }
+    for fase in cambios {
+        let indice = indices.remove(&id(fase)?)?;
+        fases[indice] = fase.clone();
+    }
+    if let Some(nuevas) = arreglo.get("dependencias_nuevas") {
+        plan.get_mut("dependencias")?.as_array_mut()?.extend(nuevas.as_array()?.iter().cloned());
+    }
+    Some(plan.to_string())
 }
 
 const SIN_RUNNER: &[&str] = &[
@@ -81,13 +122,44 @@ pub fn quitar_criterios_de_instalacion(fases: &mut [FasePrevista]) {
     }
 }
 
-pub fn validar_con_contexto(plan: &PlanProyecto, repo: &std::path::Path, comando_base: Option<&str>) -> Result<(), String> {
+fn paquete_raiz_provisionado(plan: &PlanProyecto) -> bool {
+    !crate::dependencias_stack::instalacion_en_fase() && plan.dependencias.iter().any(|d| !d.es_cargo())
+}
+
+fn configuracion_del_plan(plan: &PlanProyecto) -> Vec<FasePrevista> {
     let mut configuracion = plan.fases.clone();
-    if !plan.dependencias.is_empty() && !crate::dependencias_stack::instalacion_en_fase() {
+    if paquete_raiz_provisionado(plan) {
         // El instalador provisiona este archivo antes de la fase, sin concederlo al agente.
         for fase in &mut configuracion { fase.archivos.push("package.json".into()); }
     }
-    crate::planificacion_fases::validar_detalle_con_contexto(&configuracion, Some(repo), comando_base)
+    configuracion
+}
+
+pub fn validar_con_contexto(plan: &PlanProyecto, repo: &std::path::Path, comando_base: Option<&str>) -> Result<(), String> {
+    crate::planificacion_fases::validar_detalle_con_contexto(&configuracion_del_plan(plan), Some(repo), comando_base)
+}
+
+pub fn validar_o_reparar_con_contexto(
+    plan: &mut PlanProyecto,
+    repo: &std::path::Path,
+    comando_base: Option<&str>,
+) -> Result<Vec<String>, String> {
+    use crate::planificacion_fases::{reparar_configuracion, validar_detalle, validar_fases};
+
+    validar_detalle(&configuracion_del_plan(plan))?;
+    let mut reparado = plan.clone();
+    let reparaciones = reparar_configuracion(
+        &mut reparado.fases,
+        repo,
+        paquete_raiz_provisionado(plan),
+    ).map_err(|error| validar_con_contexto(plan, repo, comando_base).err().unwrap_or(error))?;
+    validar_con_contexto(&reparado, repo, comando_base)?;
+    if !reparaciones.is_empty() {
+        // Comprueba también lotes y solapamientos entre fases independientes.
+        validar_fases(&serde_json::to_string(&reparado.fases).map_err(|e| e.to_string())?)?;
+        plan.fases = reparado.fases;
+    }
+    Ok(reparaciones)
 }
 
 #[cfg(test)]
@@ -142,6 +214,80 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("plan-stack-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn repara_manifiestos_de_rust_en_cada_crate_y_actualiza_el_workspace() {
+        let repo = repo_vacio();
+        let mut inicial = fase("1", "datos",
+            &["src-tauri/src/lib.rs", "src-tauri/tests/x.rs", "libros/a.json", "docs/guia.md"], &[]);
+        let mut servidor = fase("2", "backend", &["servidor/src/lib.rs"], &["1"]);
+        let mut cambios = fase("3", "backend", &["servidor/src/rutas.rs"], &["2"]);
+        for fase in [&mut inicial, &mut servidor, &mut cambios] {
+            fase["comando_pruebas"] = "cargo test --offline".into();
+        }
+        let mut plan = leer(&serde_json::json!({"fases": [inicial, servidor, cambios], "dependencias": []}).to_string()).unwrap();
+        let originales = plan.fases.clone();
+
+        assert!(validar_con_contexto(&plan, &repo, None).is_err());
+        let reparaciones = validar_o_reparar_con_contexto(&mut plan, &repo, None).unwrap();
+        validar_con_contexto(&plan, &repo, None).unwrap();
+        for (indice, agregados) in [
+            ["Cargo.toml", "src-tauri/Cargo.toml"], ["Cargo.toml", "servidor/Cargo.toml"],
+        ].iter().enumerate() {
+            assert_eq!(plan.fases[indice].archivos[originales[indice].archivos.len()..], *agregados);
+        }
+        assert_eq!(reparaciones.len(), 4);
+        assert_eq!(reparaciones[0], "Quimera agregó Cargo.toml a la fase 1.");
+        assert_eq!(plan.fases[2].archivos, originales[2].archivos);
+        for (fase, original) in plan.fases.iter().zip(originales) {
+            let mut fase = fase.clone();
+            fase.archivos.truncate(original.archivos.len());
+            assert_eq!(serde_json::to_value(fase).unwrap(), serde_json::to_value(original).unwrap());
+        }
+        assert!(validar_o_reparar_con_contexto(&mut plan, &repo, None).unwrap().is_empty());
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn repara_un_crate_nuevo_aunque_cargo_ya_tenga_manifiesto_en_la_raiz() {
+        let repo = repo_vacio();
+        std::fs::write(repo.join("Cargo.toml"), "").unwrap();
+        let mut fase = fase("1", "backend", &["servidor/src/lib.rs"], &[]);
+        fase["comando_pruebas"] = "cargo test --offline".into();
+        fase["motivo_fase_unica"] = "Crear el servidor".into();
+        let mut plan = leer(&serde_json::json!({"fases": [fase], "dependencias": []}).to_string()).unwrap();
+
+        validar_con_contexto(&plan, &repo, None).unwrap();
+        validar_o_reparar_con_contexto(&mut plan, &repo, None).unwrap();
+        assert_eq!(plan.fases[0].archivos, ["servidor/src/lib.rs", "servidor/Cargo.toml"]);
+        std::fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn une_fases_por_id_y_anexa_solo_las_dependencias_nuevas() {
+        let original = serde_json::json!({
+            "fases": [{"id": 1, "detalle": "dato original"}, {"id": "dos", "datos": ["conservar"]}],
+            "dependencias": [{"nombre": "zod", "version": "3"}]
+        });
+        let reemplazo = serde_json::json!({"id": "1", "detalle": "dato corregido"});
+        let arreglo = serde_json::json!({
+            "fases": [reemplazo],
+            "dependencias_nuevas": [{"nombre": "vite", "version": "6"}]
+        });
+        let unido = unir_reintento(&original.to_string(), &arreglo.to_string()).unwrap();
+        let unido = leer_json(&unido).unwrap();
+        assert_eq!(unido["fases"][0], reemplazo);
+        assert_eq!(unido["fases"][1], original["fases"][1]);
+        assert_eq!(unido["dependencias"][0], original["dependencias"][0]);
+        assert_eq!(unido["dependencias"][1], arreglo["dependencias_nuevas"][0]);
+        for respuesta in [
+            serde_json::json!({"fases": [{"id": 9}]}),
+            serde_json::json!({"fases": [{"id": 1}, {"id": "1"}]}),
+            original.clone(),
+        ] {
+            assert!(unir_reintento(&original.to_string(), &respuesta.to_string()).is_none());
+        }
     }
 
     #[test]

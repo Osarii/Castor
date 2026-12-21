@@ -393,7 +393,8 @@ pub fn archivos_config_requeridos(comando: &str) -> &'static [&'static str] {
     match args.as_slice() {
         ["cargo", "test", ..] => &["Cargo.toml"],
         ["go", "test", ..] => &["go.mod"],
-        ["bun", "run", "test", ..]
+        ["bun", "test", ..]
+        | ["bun", "run", "test", ..]
         | ["bun", "--bun", "run", "test", ..]
         | ["npm", "test"]
         | ["npm", "run", "test"] => &["package.json"],
