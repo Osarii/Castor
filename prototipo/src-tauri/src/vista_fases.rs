@@ -163,7 +163,9 @@ pub async fn planificar_decisiones(
             crate::instalador_plan::guardar_plan(&data, &clave, &plan)?;
             std::fs::write(&guardada, serde_json::to_vec(&respuesta.0).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             let nuevo_head = crate::instalador_plan::instalar_y_guardar(&data, &clave, &ruta, &plan)?;
-            escribir_cache_clave(&data, &clave_cache_con_stack(&prompt, &repo, &nuevo_head, &stack), &plan.fases)?;
+            let nueva_clave = clave_cache_con_stack(&prompt, &repo, &nuevo_head, &stack);
+            crate::instalador_plan::guardar_plan(&data, &nueva_clave, &plan)?;
+            escribir_cache_clave(&data, &nueva_clave, &plan.fases)?;
         }
         Ok(respuesta.0)
     }).await.map_err(|e| format!("No se pudo preparar el plan: {e}"))?
@@ -298,15 +300,15 @@ pub async fn crear_objetivo_por_fases(
     let tipo = crate::recomendacion_proyecto::validar_tipo_proyecto(tipo_proyecto.as_deref());
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let previstas = leer_cache_con_stack(&data, &prompt, &repo, &stack)?
+        let ruta = std::path::Path::new(&repo);
+        let head = head_sha(ruta).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
+        let clave = clave_cache_con_stack(&prompt, &repo, &head, &stack);
+        let previstas = leer_cache_clave(&data, &clave)?
             .ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
-        let json = serde_json::to_string(fases_editadas.as_ref().unwrap_or(&previstas)).map_err(|e| e.to_string())?;
-        let mut fases = fiber_rs::planificacion_fases::validar_fases(&json)?;
-        if !fases.iter().filter_map(|f| f.lote_datos.as_ref().map(|l| (&f.id, l)))
-            .eq(previstas.iter().filter_map(|f| f.lote_datos.as_ref().map(|l| (&f.id, l)))) {
-            return Err("Vuelve a planificar para cambiar la cantidad o el reparto de los lotes de datos.".into());
-        }
-        fiber_rs::planificacion_fases::incluir_pruebas_relacionadas(&mut fases, Some(std::path::Path::new(&repo)));
+        let instalacion_en_fase = fiber_rs::dependencias_stack::instalacion_en_fase();
+        let padre = if instalacion_en_fase { None } else { crate::instalador::padre_instalacion(ruta, &head)? };
+        let guardado = leer_plan_para_crear(&data, &prompt, &repo, &stack, &clave, padre.as_deref())?;
+        let dependencias = guardado.map_or_else(Vec::new, |p| p.dependencias);
         let comando_plantilla = plantilla
             .get("tareas")
             .and_then(serde_json::Value::as_array)
@@ -319,17 +321,9 @@ pub async fn crear_objetivo_por_fases(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
-        fiber_rs::planificacion_fases::validar_detalle_con_contexto(
-            &fases,
-            Some(std::path::Path::new(&repo)),
-            comando_plantilla.as_deref(),
+        let mut plan = preparar_plan_para_crear(
+            &repo, &previstas, fases_editadas.as_deref(), dependencias, comando_plantilla.as_deref(),
         )?;
-        for archivo in fases.iter().flat_map(|f| &f.archivos) {
-            crate::coordinador_alcance::validar(&repo, archivo)?;
-        }
-        if fases.len() == 1 && (previstas.len() != 1 || fases[0].motivo_fase_unica != previstas[0].motivo_fase_unica) {
-            return Err("Solo el planificador puede justificar una fase única.".into());
-        }
         let permisos_confirmados = plantilla.get("permisos_confirmados") == Some(&serde_json::Value::Bool(true));
         let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla)
             .map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
@@ -344,7 +338,7 @@ pub async fn crear_objetivo_por_fases(
         if let Some(repartir) = repartir_cuentas {
             entrada.politica.repartir_cuentas = repartir;
         }
-        for fase in &mut fases {
+        for fase in &mut plan.fases {
             fase.cuenta = None;
             if let Some(id) = cuentas_fases.as_ref().and_then(|m| m.get(&fase.id)).filter(|c| !c.is_empty()) {
                 fiber_rs::cuentas_agente::validar_id(id)?;
@@ -358,12 +352,8 @@ pub async fn crear_objetivo_por_fases(
             if proyecto.get("repo").and_then(serde_json::Value::as_str) != Some(repo.as_str()) {
                 return Err("El repositorio del plan no coincide con el de la tarea.".into());
             }
-            if !fiber_rs::dependencias_stack::instalacion_en_fase() {
-                let actual = head_sha(std::path::Path::new(&repo))?;
-                if crate::instalador::padre_instalacion(std::path::Path::new(&repo), &actual)?.as_deref()
-                    == proyecto.get("base_commit").and_then(serde_json::Value::as_str) {
-                    proyecto.insert("base_commit".into(), serde_json::json!(actual));
-                }
+            if padre.as_deref().is_some_and(|p| proyecto.get("base_commit").and_then(serde_json::Value::as_str) == Some(p)) {
+                proyecto.insert("base_commit".into(), serde_json::json!(head));
             }
             if proyecto.get("test_command").and_then(serde_json::Value::as_str).is_none_or(|s| s.trim().is_empty()) {
                 if let Some(cmd) = fiber_rs::contexto_proyecto::comando_pruebas(std::path::Path::new(&repo)) {
@@ -385,17 +375,29 @@ pub async fn crear_objetivo_por_fases(
                 }
             }
         }
-        let mut objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &fases)?;
+        let mut objetivo = fiber_rs::objetivo_fases::crear_por_fases(entrada, &plan.fases)?;
         if let Some(disponibles) = &cuentas_reparto {
             fiber_rs::reparto_cuentas::repartir(&mut objetivo, disponibles)?;
         }
         let ejecutor = std::sync::Arc::new(
             crate::objetivos::despacho::EjecutorPorManifiesto::nuevo(data.clone()),
         );
-        let mut datos = serde_json::to_value(objetivo).map_err(|e| e.to_string())?;
-        datos["permisos_confirmados"] = serde_json::Value::Bool(permisos_confirmados);
         crate::objetivos::esperar_recuperacion();
         let _turno = crate::objetivos::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        if head_sha(ruta)? != head {
+            return Err("El repositorio cambió desde la validación del plan. Vuelve a abrir las fases previstas.".into());
+        }
+        if let Some(nuevo_head) = crate::instalador_plan::completar_cargo_pendiente(ruta, &plan)? {
+            for variante in objetivo.tareas.iter_mut().flat_map(|t| &mut t.variantes) {
+                variante.manifiesto["project"]["base_commit"] = serde_json::json!(nuevo_head);
+                variante.manifiesto["datos_proyecto"]["base_inicial_cierre"] = serde_json::json!(nuevo_head);
+            }
+            let nueva_clave = clave_cache_con_stack(&prompt, &repo, &nuevo_head, &stack);
+            crate::instalador_plan::guardar_plan(&data, &nueva_clave, &plan)?;
+            escribir_cache_clave(&data, &nueva_clave, &plan.fases)?;
+        }
+        let mut datos = serde_json::to_value(objetivo).map_err(|e| e.to_string())?;
+        datos["permisos_confirmados"] = serde_json::Value::Bool(permisos_confirmados);
         crate::objetivos::comando_con_reintento(
             &data,
             ejecutor,
@@ -405,6 +407,50 @@ pub async fn crear_objetivo_por_fases(
     })
     .await
     .map_err(|e| format!("Fallo interno al crear objetivo por fases: {e}"))?
+}
+
+fn leer_plan_para_crear(
+    data: &std::path::Path,
+    prompt: &str,
+    repo: &str,
+    stack: &[crate::recomendacion_proyecto::CapaStack],
+    clave: &str,
+    padre_instalacion: Option<&str>,
+) -> Result<Option<fiber_rs::plan_stack::PlanProyecto>, String> {
+    let plan = crate::instalador_plan::leer_plan(data, clave)?;
+    match (plan, padre_instalacion) {
+        (None, Some(padre)) => crate::instalador_plan::leer_plan(data, &clave_cache_con_stack(prompt, repo, padre, stack)),
+        (plan, _) => Ok(plan),
+    }
+}
+
+pub(crate) fn preparar_plan_para_crear(
+    repo: &str,
+    previstas: &[fiber_rs::planificacion_fases::FasePrevista],
+    editadas: Option<&[fiber_rs::planificacion_fases::FasePrevista]>,
+    dependencias: Vec<instalador_rs::Dependencia>,
+    comando_base: Option<&str>,
+) -> Result<fiber_rs::plan_stack::PlanProyecto, String> {
+    use fiber_rs::{plan_stack, planificacion_fases};
+    let mut fases = editadas.unwrap_or(previstas).to_vec();
+    plan_stack::quitar_criterios_de_instalacion(&mut fases);
+    let json = serde_json::to_string(&fases).map_err(|e| e.to_string())?;
+    let mut fases = planificacion_fases::validar_fases(&json)?;
+    if !fases.iter().filter_map(|f| f.lote_datos.as_ref().map(|l| (&f.id, l)))
+        .eq(previstas.iter().filter_map(|f| f.lote_datos.as_ref().map(|l| (&f.id, l)))) {
+        return Err("Vuelve a planificar para cambiar la cantidad o el reparto de los lotes de datos.".into());
+    }
+    let ruta = std::path::Path::new(repo);
+    planificacion_fases::incluir_pruebas_relacionadas(&mut fases, Some(ruta));
+    let plan = plan_stack::PlanProyecto { fases, dependencias };
+    plan_stack::validar_con_contexto(&plan, ruta, comando_base)?;
+    for archivo in plan.fases.iter().flat_map(|f| &f.archivos) {
+        crate::coordinador_alcance::validar(repo, archivo)?;
+    }
+    if plan.fases.len() == 1 && (previstas.len() != 1 || plan.fases[0].motivo_fase_unica != previstas[0].motivo_fase_unica) {
+        return Err("Solo el planificador puede justificar una fase única.".into());
+    }
+    Ok(plan)
 }
 
 fn clave_cache(prompt: &str, repo: &str, head: &str) -> String {
@@ -533,7 +579,9 @@ fn planificar_fases_bloqueante(
     if let Some(fases) = leer_cache_clave(data, &clave)? { return Ok(fases); }
     if let Some(plan) = crate::instalador_plan::leer_plan(data, &clave)? {
         let nuevo_head = crate::instalador_plan::instalar_y_guardar(data, &clave, &ruta, &plan)?;
-        escribir_cache_clave(data, &clave_cache_con_stack(&prompt, &repo, &nuevo_head, stack), &plan.fases)?;
+        let nueva_clave = clave_cache_con_stack(&prompt, &repo, &nuevo_head, stack);
+        crate::instalador_plan::guardar_plan(data, &nueva_clave, &plan)?;
+        escribir_cache_clave(data, &nueva_clave, &plan.fases)?;
         return Ok(plan.fases);
     }
     exigir_runner(&prompt, stack, &ruta)?;
@@ -876,13 +924,13 @@ mod tests {
     }
 
     #[test]
-    fn repara_cargo_y_bun_sin_reconsultar_al_agente() {
+    fn provisiona_cargo_y_repara_bun_sin_reconsultar_al_agente() {
         let repo = tempfile_repo();
         for (archivo, comando, manifiesto) in [
-            ("src/lib.rs", "cargo test --offline", "Cargo.toml"),
-            ("servidor/src/lib.rs", "cargo test --offline", "servidor/Cargo.toml"),
-            ("src/test.ts", "bun test", "package.json"),
-            ("web/src/test.ts", "bun test", "web/package.json"),
+            ("src/lib.rs", "cargo test --offline", None),
+            ("servidor/src/lib.rs", "cargo test --offline", None),
+            ("src/test.ts", "bun test", Some("package.json")),
+            ("web/src/test.ts", "bun test", Some("web/package.json")),
         ] {
             let previa = serde_json::json!({
                 "fases": [fase_para_reintento(1, archivo, comando)], "dependencias": []
@@ -890,7 +938,7 @@ mod tests {
             let (plan, _) = con_reintento("PLANIFICA", Some(&previa),
                 |texto| leer_plan_reparado(texto, &repo, None),
                 |_| panic!("La respuesta se puede reparar sin consultar al agente"), None).unwrap();
-            assert_eq!(plan.fases[0].archivos, [archivo, manifiesto]);
+            assert_eq!(plan.fases[0].archivos, std::iter::once(archivo).chain(manifiesto).collect::<Vec<_>>());
             fiber_rs::plan_stack::validar_con_contexto(&plan, &repo, None).unwrap();
         }
         std::fs::remove_dir_all(repo).unwrap();

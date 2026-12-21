@@ -6,7 +6,9 @@
 
 mod git;
 mod proyecto;
-pub use proyecto::{Dependencia, dependencias_omitidas, instalar_proyecto, validar_dependencias};
+mod proyecto_cargo;
+pub use proyecto_cargo::{ProyectoCargo, manifiestos_rust};
+pub use proyecto::{Dependencia, dependencias_omitidas, instalar_proyecto, instalar_proyecto_con_cargo, validar_dependencias};
 
 use serde::Serialize;
 use std::{
@@ -405,6 +407,13 @@ fn instalar_interno(repo: &Path, plan: &PlanInstalacion, opciones: &OpcionesInst
             git::restaurar_head_y_rama(&raiz, &head_inicial, rama_inicial.as_deref())?;
             return Err(format!("La instalación alteró el manifiesto {ruta}; se restauró el proyecto."));
         }
+    }
+    // Un workspace recién provisionado debe conservar su resolución para las fases offline.
+    if sucios_antes.iter().any(|c| c.es_nuevo && c.ruta == "Cargo.toml")
+        && plan.lockfiles_permitidos.iter().any(|p| p == "Cargo.lock")
+        && git::ruta_sin_enlaces(&raiz, "Cargo.lock")?.is_file()
+    {
+        git::git_crudo(&raiz, &["add", "--force", "--", "Cargo.lock"])?;
     }
     let cambios = git::estado_cambios(&raiz)?;
     if cambios.is_empty() {

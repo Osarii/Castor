@@ -10,7 +10,7 @@ pub struct PlanProyecto {
     pub dependencias: Vec<Dependencia>,
 }
 
-pub const FORMATO: &str = "Devuelve un objeto JSON con fases y dependencias. dependencias es la lista COMPLETA de paquetes runtime y desarrollo según el stack elegido y todas las fases; cada entrada contiene nombre, version (versión o rango numérico), desarrollo (booleano) y ecosistema (\"npm\" para paquetes de JavaScript/TypeScript, que instala Bun, o \"cargo\" para crates de Rust). Usa [] si no hay dependencias. Solo paquetes de registro; nunca URLs, git+, rutas locales ni scripts. Quimera crea el manifiesto, los scripts base e instala antes de la fase 1. Ninguna fase edita manifiestos ni lockfiles ni exige generarlos o versionarlos.";
+pub const FORMATO: &str = "Devuelve un objeto JSON con fases y dependencias. dependencias es la lista COMPLETA de paquetes runtime y desarrollo según el stack elegido y todas las fases; cada entrada contiene nombre, version (versión o rango numérico), desarrollo (booleano) y ecosistema (\"npm\" para paquetes de JavaScript/TypeScript, que instala Bun, o \"cargo\" para crates de Rust). Usa [] si no hay dependencias. Solo paquetes de registro; nunca URLs, git+, rutas locales ni scripts. Antes de la fase 1 Quimera crea package.json y los scripts base de Bun cuando corresponda, crea los Cargo.toml de las crates y del workspace Rust e instala los paquetes y crates del plan. Ninguna fase edita manifiestos ni lockfiles ni exige generarlos o versionarlos.";
 
 fn leer_json(texto: &str) -> Result<Value, String> {
     if texto.len() > 64 * 1024 { return Err("El plan supera 64 KiB.".into()); }
@@ -126,17 +126,26 @@ fn paquete_raiz_provisionado(plan: &PlanProyecto) -> bool {
     !crate::dependencias_stack::instalacion_en_fase() && plan.dependencias.iter().any(|d| !d.es_cargo())
 }
 
-fn configuracion_del_plan(plan: &PlanProyecto) -> Vec<FasePrevista> {
-    let mut configuracion = plan.fases.clone();
-    if paquete_raiz_provisionado(plan) {
-        // El instalador provisiona este archivo antes de la fase, sin concederlo al agente.
-        for fase in &mut configuracion { fase.archivos.push("package.json".into()); }
+impl PlanProyecto {
+    pub fn proyecto_cargo(&self) -> Option<instalador_rs::ProyectoCargo> {
+        let usa_cargo = self.dependencias.iter().any(Dependencia::es_cargo)
+            || self.fases.iter().filter_map(|f| f.comando_pruebas.as_deref())
+                .any(|cmd| crate::trusted_runner::archivos_config_requeridos(cmd.trim()).contains(&"Cargo.toml"));
+        usa_cargo.then(|| instalador_rs::ProyectoCargo::desde_fases(
+            self.fases.iter().map(|f| f.archivos.iter().map(String::as_str)),
+        ))
     }
-    configuracion
 }
 
 pub fn validar_con_contexto(plan: &PlanProyecto, repo: &std::path::Path, comando_base: Option<&str>) -> Result<(), String> {
-    crate::planificacion_fases::validar_detalle_con_contexto(&configuracion_del_plan(plan), Some(repo), comando_base)
+    let cargo_provisionado = !crate::dependencias_stack::instalacion_en_fase()
+        && match plan.proyecto_cargo() {
+            Some(cargo) => cargo.necesita_manifiestos(repo)?,
+            None => false,
+        };
+    crate::planificacion_fases::validar_detalle_con_provision(
+        &plan.fases, Some(repo), comando_base, paquete_raiz_provisionado(plan), cargo_provisionado,
+    )
 }
 
 pub fn validar_o_reparar_con_contexto(
@@ -146,7 +155,7 @@ pub fn validar_o_reparar_con_contexto(
 ) -> Result<Vec<String>, String> {
     use crate::planificacion_fases::{reparar_configuracion, validar_detalle, validar_fases};
 
-    validar_detalle(&configuracion_del_plan(plan))?;
+    validar_detalle(&plan.fases)?;
     let mut reparado = plan.clone();
     let reparaciones = reparar_configuracion(
         &mut reparado.fases,
@@ -217,7 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn repara_manifiestos_de_rust_en_cada_crate_y_actualiza_el_workspace() {
+    fn instala_manifiestos_de_rust_sin_agregarlos_a_las_fases() {
         let repo = repo_vacio();
         let mut inicial = fase("1", "datos",
             &["src-tauri/src/lib.rs", "src-tauri/tests/x.rs", "libros/a.json", "docs/guia.md"], &[]);
@@ -229,28 +238,14 @@ mod tests {
         let mut plan = leer(&serde_json::json!({"fases": [inicial, servidor, cambios], "dependencias": []}).to_string()).unwrap();
         let originales = plan.fases.clone();
 
-        assert!(validar_con_contexto(&plan, &repo, None).is_err());
-        let reparaciones = validar_o_reparar_con_contexto(&mut plan, &repo, None).unwrap();
         validar_con_contexto(&plan, &repo, None).unwrap();
-        for (indice, agregados) in [
-            ["Cargo.toml", "src-tauri/Cargo.toml"], ["Cargo.toml", "servidor/Cargo.toml"],
-        ].iter().enumerate() {
-            assert_eq!(plan.fases[indice].archivos[originales[indice].archivos.len()..], *agregados);
-        }
-        assert_eq!(reparaciones.len(), 4);
-        assert_eq!(reparaciones[0], "Quimera agregó Cargo.toml a la fase 1.");
-        assert_eq!(plan.fases[2].archivos, originales[2].archivos);
-        for (fase, original) in plan.fases.iter().zip(originales) {
-            let mut fase = fase.clone();
-            fase.archivos.truncate(original.archivos.len());
-            assert_eq!(serde_json::to_value(fase).unwrap(), serde_json::to_value(original).unwrap());
-        }
         assert!(validar_o_reparar_con_contexto(&mut plan, &repo, None).unwrap().is_empty());
+        assert_eq!(plan.fases, originales);
         std::fs::remove_dir_all(repo).unwrap();
     }
 
     #[test]
-    fn repara_un_crate_nuevo_aunque_cargo_ya_tenga_manifiesto_en_la_raiz() {
+    fn usa_el_cargo_toml_existente_sin_agregar_alcance_a_la_fase() {
         let repo = repo_vacio();
         std::fs::write(repo.join("Cargo.toml"), "").unwrap();
         let mut fase = fase("1", "backend", &["servidor/src/lib.rs"], &[]);
@@ -260,7 +255,7 @@ mod tests {
 
         validar_con_contexto(&plan, &repo, None).unwrap();
         validar_o_reparar_con_contexto(&mut plan, &repo, None).unwrap();
-        assert_eq!(plan.fases[0].archivos, ["servidor/src/lib.rs", "servidor/Cargo.toml"]);
+        assert_eq!(plan.fases[0].archivos, ["servidor/src/lib.rs"]);
         std::fs::remove_dir_all(repo).unwrap();
     }
 
