@@ -345,6 +345,104 @@ fn archivo_config_disponible(
     false
 }
 
+fn carpeta_configuracion(archivos: &[String]) -> Option<&str> {
+    let (carpeta, _) = archivos.first()?.split_once('/')?;
+    // Las carpetas convencionales de código y pruebas pertenecen al paquete raíz.
+    (!matches!(carpeta, "src" | "test" | "tests" | "examples" | "benches")
+        && archivos.iter().all(|p| p.split_once('/').is_some_and(|(dir, _)| dir == carpeta)))
+        .then_some(carpeta)
+}
+
+fn ruta_configuracion(carpeta: Option<&str>, nombre: &str) -> String {
+    carpeta.map_or_else(|| nombre.to_owned(), |dir| format!("{dir}/{nombre}"))
+}
+
+fn manifiestos_rust(fase: &FasePrevista) -> std::collections::BTreeSet<String> {
+    fase.archivos.iter().filter(|p| p.ends_with(".rs")).map(|ruta| {
+        let ruta = std::path::Path::new(ruta);
+        let raiz = ruta.ancestors().skip(1)
+            .filter(|dir| matches!(dir.file_name().and_then(|n| n.to_str()),
+                Some("src" | "tests" | "examples" | "benches")))
+            .last().and_then(|dir| dir.parent()).and_then(|dir| dir.to_str())
+            .or_else(|| match ruta.file_name().and_then(|n| n.to_str()) {
+                Some("build.rs") => ruta.parent().and_then(|dir| dir.to_str()),
+                _ => carpeta_configuracion(&fase.archivos),
+            });
+        ruta_configuracion(raiz.filter(|dir| !dir.is_empty()), "Cargo.toml")
+    }).collect()
+}
+
+/// Añade rutas exactas, empezando por las fases de las que dependen otras.
+pub(crate) fn reparar_configuracion(
+    fases: &mut [FasePrevista],
+    repo: &std::path::Path,
+    paquete_raiz_provisionado: bool,
+) -> Result<Vec<String>, String> {
+    use crate::scope_audit::{patron_valido, ruta_segura};
+
+    let requeridos: Vec<_> = fases.iter().map(|f| {
+        f.comando_pruebas.as_deref().map_or(&[][..], |cmd| {
+            crate::trusted_runner::archivos_config_requeridos(cmd.trim())
+        })
+    }).collect();
+    let crates: Vec<_> = fases.iter().zip(&requeridos).map(|(fase, req)| {
+        if req.contains(&"Cargo.toml") { manifiestos_rust(fase) } else { Default::default() }
+    }).collect();
+    let usa_workspace = crates.iter().flatten().collect::<HashSet<_>>().len() > 1;
+    let ancestros = ancestros_fases(fases);
+    let mut orden: Vec<_> = (0..fases.len()).collect();
+    orden.sort_by_key(|&i| ancestros[i].len());
+    let mut crates_vistos = HashSet::new();
+    let mut reparaciones = Vec::new();
+    for i in orden {
+        let carpeta = carpeta_configuracion(&fases[i].archivos);
+        let mut candidatas = crates[i].clone();
+        let es_bun = fases[i].comando_pruebas.as_deref()
+            .is_some_and(|cmd| cmd.split_ascii_whitespace().next() == Some("bun"));
+        for &req in requeridos[i] {
+            if req == "Cargo.toml" && !crates[i].is_empty() {
+                continue;
+            }
+            let provisionado = req == "package.json" && paquete_raiz_provisionado;
+            if es_bun || (!provisionado && !archivo_config_disponible(req, i, fases, &ancestros, Some(repo))) {
+                candidatas.insert(ruta_configuracion(carpeta, req));
+            }
+        }
+        let mut actualiza_workspace = false;
+        if usa_workspace {
+            for manifiesto in &crates[i] {
+                if crates_vistos.insert(manifiesto) && !repo.join(manifiesto).is_file()
+                    && (manifiesto == "Cargo.toml"
+                        || !ancestros[i].iter().any(|&dep| fases[dep].archivos.contains(manifiesto)))
+                {
+                    actualiza_workspace = true;
+                }
+            }
+        }
+        if actualiza_workspace {
+            candidatas.insert("Cargo.toml".into());
+        }
+        for ruta in candidatas {
+            if fases[i].archivos.contains(&ruta) {
+                continue;
+            }
+            let destino = ruta_segura(repo, &ruta).ok().filter(|_| patron_valido(&ruta))
+                .filter(|p| !p.exists() || p.is_file())
+                .ok_or_else(|| format!("No se pudo elegir una ruta segura para {ruta} en la fase {}.", fases[i].id))?;
+            let es_workspace = actualiza_workspace && ruta == "Cargo.toml";
+            if !es_workspace && (destino.is_file()
+                || ruta == "package.json" && paquete_raiz_provisionado
+                || ancestros[i].iter().any(|&dep| fases[dep].archivos.contains(&ruta)))
+            {
+                continue;
+            }
+            reparaciones.push(format!("Quimera agregó {ruta} a la fase {}.", fases[i].id));
+            fases[i].archivos.push(ruta);
+        }
+    }
+    Ok(reparaciones)
+}
+
 /// Valida el detalle del plan y exige un `comando_pruebas` ejecutable (y sus archivos de configuración)
 /// cuando ni el repositorio ni la plantilla tienen ya un comando de pruebas detectado.
 pub fn validar_detalle_con_contexto(
