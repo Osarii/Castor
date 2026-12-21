@@ -128,6 +128,11 @@ impl ProveedorMisionReal {
             env: vec![
                 ("LANG".into(), "C".into()),
                 ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
+                // Cargo lista con git los archivos de un paquete con build.rs y lee ~/.config/git/ignore;
+                // la caja niega HOME y ese error corta la compilación de cualquier proyecto Tauri.
+                ("XDG_CONFIG_HOME".into(), tmp.to_string_lossy().into_owned()),
+                ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
+                ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
                 (
                     "CARGO_TARGET_DIR".into(),
                     ruta_candidato.join("target").to_string_lossy().into_owned(),

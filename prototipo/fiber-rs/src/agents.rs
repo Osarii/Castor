@@ -247,6 +247,18 @@ pub fn construir_solicitud_agy(cfg: &ConfigAgentes, prompt: &str) -> Result<Soli
     construir_solicitud_agy_con_cache(cfg, prompt, None)
 }
 
+/// Variables para que cargo funcione dentro de la caja: crates y toolchain del HOME real, sin leer
+/// la configuración global de git (cargo la consulta al listar paquetes con build.rs y la caja la niega).
+pub(crate) fn entorno_cargo_aislado(home_real: &std::path::Path) -> Vec<(String, String)> {
+    vec![
+        ("CARGO_HOME".into(), home_real.join(".cargo").to_string_lossy().into_owned()),
+        ("RUSTUP_HOME".into(), home_real.join(".rustup").to_string_lossy().into_owned()),
+        ("XDG_CONFIG_HOME".into(), std::env::temp_dir().join("quimera-git-vacio").to_string_lossy().into_owned()),
+        ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
+        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+    ]
+}
+
 fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: Option<&str>) -> Result<SolicitudAislada, String> {
     let mut escritura_rw = vec![cfg.worktree.clone()];
     #[cfg(target_os = "macos")]
@@ -266,6 +278,8 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
         "command(git log)", "command(sleep)",
         // Sin esto el implementador no puede probar su trabajo y en modo sin ventana se rinde.
         "command(bun test)", "command(bun run build)",
+        // Las fases de Rust se verifican con cargo; sin esto el implementador trabaja a ciegas.
+        "command(cargo test)", "command(cargo check)", "command(cargo build)",
     ];
     let configuracion_permisos = serde_json::json!({"permissions": {"allow": AGY_COMANDOS_SEGUROS}});
     Ok(SolicitudAislada {
@@ -284,14 +298,21 @@ fn construir_solicitud_agy_con_cache(cfg: &ConfigAgentes, prompt: &str, cache: O
             serde_json::to_string(&configuracion_permisos).expect("la configuración de permisos es JSON válido"),
         ],
         cwd: cfg.worktree.clone(),
-        lectura_rx: vec![cfg.worktree.clone(), cfg.agy_home.join(".gemini")],
+        lectura_rx: {
+            let mut lectura = vec![cfg.worktree.clone(), cfg.agy_home.join(".gemini")];
+            // Cargo y rustup viven en el HOME real aunque Antigravity use el HOME de su cuenta (solo lectura).
+            lectura.extend([".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup"].map(|p| cfg.home_dir.join(p)));
+            lectura
+        },
         escritura_rw,
         permitir_red: true,
         modo: ModoAislamiento::TokenRestringidoAgy,
         denegadas: vec![], permitir_llavero_agy: cfg.permitir_llavero_agy,
-        env: vec![
-            ("HOME".into(), cfg.agy_home.to_string_lossy().to_string()),
-        ],
+        env: {
+            let mut env = vec![("HOME".into(), cfg.agy_home.to_string_lossy().to_string())];
+            env.extend(entorno_cargo_aislado(&cfg.home_dir));
+            env
+        },
         timeout_ms: None, silence_timeout_ms: None,
     })
 }

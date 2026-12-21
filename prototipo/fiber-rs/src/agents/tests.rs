@@ -155,6 +155,26 @@ fn verificar_reanudacion_con_cupos(auditor_sin_cuota: bool) {
     }
 
     #[test]
+    fn agy_puede_compilar_rust_con_las_crates_del_home_real() {
+        let mut cfg = cfg_prueba();
+        cfg.agy_home = PathBuf::from("/tmp/cuenta-agy");
+        let agy = construir_solicitud_rol(&cfg, "agy", RolAgente::Implementacion, "p").unwrap();
+        let ajustes: serde_json::Value = serde_json::from_str(&agy.args[agy.args.iter().position(|a| a == "--settings").unwrap() + 1]).unwrap();
+        let permitidos = ajustes["permissions"]["allow"].as_array().unwrap();
+        for comando in ["cargo test", "cargo check", "cargo build", "bun test"] {
+            assert!(permitidos.contains(&format!("command({comando})").into()), "{comando}");
+        }
+        let valor = |clave: &str| agy.env.iter().find(|(k, _)| k == clave).map(|(_, v)| v.clone());
+        assert_eq!(valor("HOME").as_deref(), Some("/tmp/cuenta-agy"));
+        assert_eq!(valor("CARGO_HOME"), Some(cfg.home_dir.join(".cargo").to_string_lossy().into_owned()));
+        assert_eq!(valor("RUSTUP_HOME"), Some(cfg.home_dir.join(".rustup").to_string_lossy().into_owned()));
+        assert_eq!(valor("GIT_CONFIG_GLOBAL").as_deref(), Some("/dev/null"));
+        assert!(!valor("XDG_CONFIG_HOME").unwrap().starts_with(&*cfg.home_dir.to_string_lossy()));
+        for ruta in [".cargo/registry", ".rustup"] { assert!(agy.lectura_rx.contains(&cfg.home_dir.join(ruta))); }
+        assert!(!agy.escritura_rw.contains(&cfg.home_dir.join(".cargo")));
+    }
+
+    #[test]
     fn claude_declara_sesion_por_archivo_en_macos_y_cuenta_propia() {
         let mut cfg = cfg_prueba();
         cfg.claude_config_dir = cfg.home_dir.join(".claude");

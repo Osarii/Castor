@@ -1,7 +1,7 @@
 use crate::mission::AsignacionMision;
 
 /// En modo sin ventana, un comando negado corta el turno de Antigravity sin guardar nada.
-pub(super) const CONSIGNA_AGY: &str = "\nPara crear o modificar archivos usa solo write_to_file, replace_file_content o multi_replace_file_content (crean las carpetas que falten). Para listar, buscar y leer usa list_dir, find_by_name, grep_search y view_file; no uses la terminal para eso. Con run_command solo puedes correr `bun test` o `bun run build`. Cualquier otro comando (find, mkdir, node, npm, rm o varios encadenados) se niega y tu turno termina ahí sin guardar nada. No uses run_workflow ni scripts.";
+pub(super) const CONSIGNA_AGY: &str = "\nPara crear o modificar archivos usa solo write_to_file, replace_file_content o multi_replace_file_content (crean las carpetas que falten). Para listar, buscar y leer usa list_dir, find_by_name, grep_search y view_file; no uses la terminal para eso. Con run_command solo puedes correr `bun test`, `bun run build`, `cargo test`, `cargo check` o `cargo build`. En Rust agrega --offline: no hay internet. Cualquier otro comando (find, mkdir, node, npm, rm o varios encadenados) se niega y tu turno termina ahí sin guardar nada. No uses run_workflow ni scripts.";
 
 /// Marca del error de la fase; el reintento la reconoce para repetir la advertencia.
 pub(crate) const MARCA_COMANDO_NEGADO: &str = "intentó un comando que no tiene permitido";

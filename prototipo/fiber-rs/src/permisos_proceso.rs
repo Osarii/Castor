@@ -119,6 +119,8 @@ pub(crate) fn preparar(
         ("HOME".into(), cfg.home_dir.to_string_lossy().into_owned()),
         ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
         ("XDG_CACHE_HOME".into(), tmp.to_string_lossy().into_owned()),
+        // Git y cargo leen $XDG_CONFIG_HOME/git/ignore; en HOME la caja lo niega y cargo aborta.
+        ("XDG_CONFIG_HOME".into(), tmp.to_string_lossy().into_owned()),
         ("BUN_INSTALL_CACHE_DIR".into(), tmp.to_string_lossy().into_owned()),
         ("npm_config_cache".into(), tmp.join("npm").to_string_lossy().into_owned()),
         ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
