@@ -91,11 +91,12 @@
   .accion { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; max-width:240px; opacity:0; }
   li:hover .accion, li:focus-within .accion, .urge .accion { opacity:1; }
   @media (hover: none) { .accion { opacity:1; } }
-  .accion :global(button) { height:34px; min-height:34px; padding:0 15px; border:0; border-radius:17px; background:var(--hoy-suave); color:var(--txt); font-size:14px; font-weight:600; white-space:nowrap; }
-  .accion :global(button:hover:not(:disabled)) { background:var(--hoy-suave-hover); }
+  /* Las reglas generales de los controles tienen más peso; acá mandan las de la lista. */
+  .accion :global(button) { height:34px; min-height:34px; padding:0 15px; border:0; border-radius:17px; background:var(--hoy-suave) !important; color:var(--txt); font-size:14px; font-weight:600; white-space:nowrap; }
+  .accion :global(button:hover:not(:disabled)) { background:var(--hoy-suave-hover) !important; }
   .accion :global(button:disabled) { opacity:.6; }
-  .urge .accion :global(button) { background:var(--alerta-fondo); color:var(--alerta-titulo); }
-  .urge .accion :global(button:hover:not(:disabled)) { background:var(--alerta-suave); }
+  .urge .accion :global(button) { background:var(--alerta-fondo) !important; color:var(--alerta-titulo); }
+  .urge .accion :global(button:hover:not(:disabled)) { background:var(--alerta-suave) !important; }
   .cuenta { color:var(--txt2); font-size:17px; font-weight:600; text-align:end; font-variant-numeric:tabular-nums; }
   .todos { margin-top:10px; padding:6px 0; color:var(--txt2); font-size:14px; font-weight:600; }
   .todos:hover { color:var(--hoy-titulo); }

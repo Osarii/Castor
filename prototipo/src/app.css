@@ -112,7 +112,7 @@
   --sobre-inspeccion:#ffffff;
   --progreso-tinta:#7b882b;
   --punto-lienzo:#a69fab;
-  --menu-fondo:#dbd5dd; --menu-activo:#c9c1cd;
+  --menu-fondo:var(--lado); --menu-activo:var(--sel);
   --hoy-fondo:#e5e1e6; --hoy-suave:#d5ced8; --hoy-suave-hover:#cac2ce; --hoy-fila:#dbd5dd;
   --hoy-titulo:#171c26; --hoy-lleno:#171c26; --hoy-lleno-hover:#2a3244; --hoy-sobre-lleno:#f1ebec;
   --hoy-verde:#59631c; --hoy-rojo-texto:#802330;

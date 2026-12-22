@@ -497,7 +497,7 @@
   {/if}
 {/snippet}
 
-<div class="armazon">
+<div class="armazon" class:de-hoy={mostrarHoy}>
   <div class="cuerpos">
     {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {herramientas} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
@@ -695,6 +695,9 @@
   .cuerpos,.trabajo { display:flex; flex:1; min-height:0; min-width:0; }
   .barra { display:flex; align-items:center; gap:8px; height:52px; flex:none; padding:0 12px; border-bottom:1px solid var(--linea); background:var(--lado); }
   :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) .barra { background:var(--lado-translucido); }
+  /* En claro, el menú y el pie toman el tono de Hoy; las demás vistas conservan su base cálida. */
+  :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy { --menu-fondo:var(--hoy-fila); --menu-activo:var(--hoy-suave-hover); --control-suave:var(--hoy-suave); }
+  :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy > footer.estado { background:var(--hoy-fila); }
   .barra.de-hoy { border-bottom-color:transparent; background:var(--hoy-fondo) !important; }
   /* La portada ya dice de qué trata la pantalla; el título queda para lectores de pantalla. */
   .barra.de-hoy h1 { width:1px; height:1px; clip-path:inset(50%); }
