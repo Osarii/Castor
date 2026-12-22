@@ -22,7 +22,7 @@
   import { agruparTareas, progresoProyecto, faseActual } from '$lib/modulos/hoy/hoyModelo';
   import { ladosDeTareas } from '$lib/modulos/hoy/portadaHoyModelo';
   import { atencionHoy } from '$lib/modulos/hoy/panoramaHoyModelo';
-  import { etiquetaEstadoTarea } from '$lib/servicios/objetivos';
+  import { etiquetaEstadoTarea, servicioObjetivos } from '$lib/servicios/objetivos';
   import { usarBitacora } from './bitacora.svelte';
   import { verificacionesDesdeBitacora } from './actividadModelo';
   import { cargarSeccion } from './cargadoresSecciones';
@@ -54,7 +54,7 @@
   const pendientes = $derived(tareas.filter(t => t.estado === 'necesita'));
   const datos = usarDatosArmazon();
   const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
-  const cierres = usarBitacora(() => tareas.filter(t => mostrarHoy || t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora);
+  const cierres = usarBitacora(() => tareas.filter(t => mostrarHoy || t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora, servicioObjetivos.historial);
   const atencionHoyActual = $derived(atencionHoy(tareas, cierres.datos, datos.ahora));
   const siguiente = $derived(siguienteQueNecesita(mostrarHoy ? atencionHoyActual.decisiones : tareas, nav.tarea));
   const verificadasHoy = $derived(cierres.cargando || cierres.fallos.length || !tareasUI.cargado || !!tareasUI.error || !enEscritorio ? undefined

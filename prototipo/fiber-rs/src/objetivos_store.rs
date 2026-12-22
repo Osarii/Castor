@@ -15,6 +15,7 @@ use crate::objetivos::{tiempo_actual_rfc3339, NuevoObjetivo, Objetivo};
 
 mod transaccional;
 mod eventos;
+mod historial;
 mod lectura;
 pub use lectura::{esperar_cambio, notificar_cambio, version_cambios};
 pub use transaccional::StorePorOperacion;
@@ -227,6 +228,11 @@ impl JsonObjetivosStore {
 
     pub fn eventos_solo_lectura(data_dir: &Path, id: &str) -> Result<Value, String> {
         Self::leer_eventos_de(&data_dir.join("objetivos_eventos.json"), id)
+    }
+
+    /// Historial de cada fase sin planes ni instrucciones. Lee el archivo una vez y después solo lo agregado.
+    pub fn historial_solo_lectura(data_dir: &Path, id: &str) -> Result<Value, String> {
+        historial::leer(&data_dir.join("objetivos_eventos.json"), id)
     }
 
     pub fn reporte_solo_lectura(data_dir: &Path, id: &str) -> Result<Value, String> {

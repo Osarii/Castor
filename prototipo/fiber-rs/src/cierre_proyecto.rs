@@ -81,7 +81,7 @@ fn ruta(data: &Path, id: &str) -> Result<PathBuf, String> {
 
 pub fn leer(data: &Path, id: &str) -> Result<Option<CierreProyecto>, String> {
     match fs::File::open(ruta(data, id)?) {
-        Ok(file) => serde_json::from_reader(file)
+        Ok(file) => serde_json::from_reader(std::io::BufReader::new(file))
             .map(Some)
             .map_err(|e| e.to_string()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

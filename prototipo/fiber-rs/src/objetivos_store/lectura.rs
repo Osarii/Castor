@@ -11,7 +11,7 @@ use super::{DocumentoObjetivos, ESQUEMA_OBJETIVOS_JSON};
 use crate::objetivos::Objetivo;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct ClaveArchivo {
+pub(super) struct ClaveArchivo {
     modificado: Option<SystemTime>,
     longitud: u64,
     #[cfg(unix)]
@@ -29,7 +29,7 @@ fn cache() -> &'static RwLock<HashMap<PathBuf, EntradaCache>> {
     CACHE_OBJETIVOS.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
-fn clave_archivo(ruta: &Path) -> Result<Option<ClaveArchivo>, String> {
+pub(super) fn clave_archivo(ruta: &Path) -> Result<Option<ClaveArchivo>, String> {
     match fs::metadata(ruta) {
         Ok(meta) => {
             #[cfg(unix)]
