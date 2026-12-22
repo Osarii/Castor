@@ -189,9 +189,6 @@ fn matar_el_proceso_mientras_guarda_no_pierde_ni_dana_eventos() {
         let actual = fs::read(&ruta).unwrap();
         let sin_cierre = anterior.strip_suffix(b"\n]").unwrap();
         assert!(actual.starts_with(sin_cierre));
-        // Defecto aparte del candado: si muere entre crearlo y anotar su PID, queda vacío y nadie lo recupera.
-        let candado = dir.join("objetivos.worker.lock");
-        if fs::read(&candado).is_ok_and(|pid| pid.is_empty()) { fs::remove_file(&candado).unwrap(); }
         store.cambiar("corte", "tras_el_corte", &mut |_| Ok(())).unwrap();
         let vistas = secuencias(&ruta);
         assert_eq!(vistas, (1..=vistas.len() as u64).collect::<Vec<_>>());

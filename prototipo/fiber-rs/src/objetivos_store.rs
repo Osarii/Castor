@@ -74,41 +74,19 @@ impl BloqueoArchivo {
         guardia.try_lock().map_err(|e| format!("STORE_LOCKED: otra instancia está adquiriendo el candado: {e}"))?;
         let _guardia = GuardiaAdquisicion(guardia);
 
-        // Intento atómico con create_new(true)
-        match crate::datos_locales::opciones_archivo()
-            .write(true)
-            .create_new(true)
-            .open(ruta)
-        {
-            Ok(mut file) => {
-                let _ = writeln!(file, "{pid}");
-                Ok(Self {
-                    ruta: ruta.to_path_buf(),
-                    pid,
-                    adquirido: true,
-                })
-            }
+        let candado = || Self { ruta: ruta.to_path_buf(), pid, adquirido: true };
+        match crear_candado(ruta, pid) {
+            Ok(()) => Ok(candado()),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                // Comprobar si el archivo de bloqueo pertenece a un proceso muerto
-                if let Ok(contenido) = fs::read_to_string(ruta) {
-                    if let Ok(bloqueo_pid) = contenido.trim().parse::<u32>() {
-                        if !crate::proceso::vivo(bloqueo_pid) {
-                            // Proceso muerto anterior, podemos removerlo y reintentar una vez
-                            let _ = fs::remove_file(ruta);
-                            if let Ok(mut file) = crate::datos_locales::opciones_archivo()
-                                .write(true)
-                                .create_new(true)
-                                .open(ruta)
-                            {
-                                let _ = writeln!(file, "{pid}");
-                                return Ok(Self {
-                                    ruta: ruta.to_path_buf(),
-                                    pid,
-                                    adquirido: true,
-                                });
-                            }
-                        }
-                    }
+                // El PID se anota con la guardia tomada: si ahora es nuestra y el candado está vacío,
+                // su creador murió antes de anotarlo. Cualquier otro contenido ilegible se respeta.
+                let abandonado = fs::read_to_string(ruta).is_ok_and(|contenido| {
+                    contenido.is_empty()
+                        || contenido.trim().parse::<u32>().is_ok_and(|dueno| !crate::proceso::vivo(dueno))
+                });
+                if abandonado {
+                    let _ = fs::remove_file(ruta);
+                    if crear_candado(ruta, pid).is_ok() { return Ok(candado()); }
                 }
                 Err(format!(
                     "STORE_LOCKED: Ya hay un trabajador o proceso activo usando el almacén de objetivos ('{}')",
@@ -122,6 +100,15 @@ impl BloqueoArchivo {
             Err(e) => Err(format!("LOCK_ERROR: No se pudo crear archivo de bloqueo: {e}")),
         }
     }
+}
+
+/// Crea el candado con su PID. Si no puede anotarlo, lo retira: vacío parecería abandonado.
+fn crear_candado(ruta: &Path, pid: u32) -> std::io::Result<()> {
+    let mut archivo = crate::datos_locales::opciones_archivo().write(true).create_new(true).open(ruta)?;
+    let anotado = archivo.write_all(format!("{pid}\n").as_bytes());
+    drop(archivo);
+    if anotado.is_err() { let _ = fs::remove_file(ruta); }
+    anotado
 }
 
 /// En Windows, un candado recién borrado que otro hilo aún tiene abierto queda «pendiente de
