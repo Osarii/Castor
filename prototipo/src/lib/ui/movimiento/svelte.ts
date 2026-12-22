@@ -1,6 +1,6 @@
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
 import type { TransitionConfig } from 'svelte/transition';
-import { curvaCss, funciones, ms } from './curvas';
+import { curvaCss, curvaDe, ms } from './curvas';
 import { anunciarTransformacion, crearAnimacion, desde, desdeRelativo, duracion, duraciones, fotograma, lectura, type Movimiento, type Opciones, type Vars } from './motor';
 import { diferencia, type Rect } from './flip';
 import { fundidoReducido } from './movimientoModelo';
@@ -65,7 +65,7 @@ function transicion(el: HTMLElement, efecto: Efecto, salida: boolean, natural = 
   }
   const tieneTransform = fotograma(vars).transform !== undefined;
   if (tieneTransform) anunciarTransicion(el);
-  const curva = salida ? funciones['power2.in'] : funciones[efecto.curva ?? 'power4.out'];
+  const curva = salida ? curvaDe('power2.in') : curvaDe(efecto.curva ?? 'power4.out');
   return {
     duration: ms(segundos),
     delay: salida ? 0 : ms(efecto.retraso ?? 0),
@@ -75,6 +75,7 @@ function transicion(el: HTMLElement, efecto: Efecto, salida: boolean, natural = 
       for (const clave of Object.keys(vars) as (keyof Vars)[]) {
         const inicial = vars[clave];
         if (inicial === undefined) continue;
+        if (clave === 'perspectiva') { actual.perspectiva = inicial; continue; }
         const final = clave === 'opacidad' ? natural.opacity ?? 1 : clave.startsWith('escala') ? 1 : 0;
         actual[clave] = t * final + u * inicial;
       }

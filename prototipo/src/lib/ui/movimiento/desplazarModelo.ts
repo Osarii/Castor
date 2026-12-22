@@ -1,11 +1,11 @@
-import { funciones, type NombreCurva } from './curvasModelo';
+import { curvaDe, type NombreCurva } from './curvasModelo';
 
 /** Calcula una posición intermedia acotada con la curva del motor. */
 export function pasoDesplazamiento(origen: number, destino: number, fraccion: number, curva: NombreCurva = 'power4.out') {
   const t = Math.max(0, Math.min(1, fraccion));
   if (t <= 0) return origen;
   if (t >= 1) return destino;
-  return origen + (destino - origen) * funciones[curva](t);
+  return origen + (destino - origen) * curvaDe(curva)(t);
 }
 
 /**
