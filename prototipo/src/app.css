@@ -117,6 +117,7 @@
   --hoy-titulo:#171c26; --hoy-lleno:#171c26; --hoy-lleno-hover:#2a3244; --hoy-sobre-lleno:#f1ebec;
   --hoy-verde:#59631c; --hoy-rojo-texto:#802330;
   --figura-lista:#2b3347; --figura-curso:#7b882b; --figura-atencion:#b23a49; --figura-pendiente:#c3bbc7;
+  --camino-1:#b23a49; --camino-2:#d3a3aa; --camino-3:#c4737e;
 }
 
 :root,
@@ -192,9 +193,9 @@
   --hoy-titulo:#f1ebec; --hoy-lleno:#f1ebec; --hoy-lleno-hover:#ffffff; --hoy-sobre-lleno:#171c26;
   --hoy-verde:#a8b64f; --hoy-rojo-texto:#eb8f9b;
   --figura-lista:#f1ebec; --figura-curso:#a8b64f; --figura-atencion:#c04a57; --figura-pendiente:#343e54;
-  /* Portada en rojo pleno: igual en los dos temas, como en el iPhone. */
-  --alerta-fondo:#992f3d; --alerta-suave:#7a2430; --alerta-suave-hover:#6b1e29; --alerta-texto:#f7dfe2;
-  --alerta-titulo:#f1ebec; --alerta-lleno:#f1ebec; --alerta-lleno-hover:#ffffff; --alerta-sobre-lleno:#171c26;
+  --camino-1:#992f3d; --camino-2:#5e2430; --camino-3:#7a2430;
+  /* Botón de lo que te necesita en la lista: igual en los dos temas. */
+  --alerta-fondo:#992f3d; --alerta-suave:#7a2430; --alerta-titulo:#f1ebec;
 }
 
 :root {
