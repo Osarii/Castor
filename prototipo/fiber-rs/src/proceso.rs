@@ -12,7 +12,24 @@ pub(crate) fn vivo(pid: u32) -> bool {
         // Solo ESRCH demuestra que murió: EPERM también significa que existe.
         unsafe { libc::kill(pid, 0) == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+        if pid == 0 { return true; }
+        // Solo un PID inexistente o un proceso ya terminado demuestran que murió; sin permiso, existe.
+        unsafe {
+            match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+                Ok(proceso) => {
+                    let termino = WaitForSingleObject(proceso, 0) == WAIT_OBJECT_0;
+                    let _ = CloseHandle(proceso);
+                    !termino
+                }
+                Err(e) => e.code() != ERROR_INVALID_PARAMETER.to_hresult(),
+            }
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     { let _ = pid; true }
 }
 
@@ -119,6 +136,25 @@ pub(crate) fn ejecutar_observado(
     if let Some(escritor) = escritor { escritor.join().map_err(|_| io::Error::other("Falló la entrada del proceso"))??; }
     let [stdout, stderr] = streams;
     Ok(Salida { status, stdout, stderr, truncada })
+}
+
+#[cfg(test)]
+mod tests_vivo {
+    use super::vivo;
+
+    #[test]
+    fn distingue_un_proceso_vivo_de_uno_terminado() {
+        assert!(vivo(std::process::id()));
+        assert!(vivo(0));
+        // El mismo ejecutable de pruebas sirve de hijo en cualquier sistema.
+        let mut hijo = std::process::Command::new(std::env::current_exe().unwrap()).arg("--list")
+            .stdout(std::process::Stdio::null()).spawn().unwrap();
+        let pid = hijo.id();
+        hijo.wait().unwrap();
+        assert!(!vivo(pid), "terminado, aunque su manejador siga abierto");
+        drop(hijo);
+        assert!(!vivo(pid), "terminado y ya olvidado por el sistema");
+    }
 }
 
 #[cfg(all(test, unix))]
