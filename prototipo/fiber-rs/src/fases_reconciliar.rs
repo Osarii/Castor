@@ -101,8 +101,9 @@ fn reconciliar_fase(
         }
         EstadoTarea::Verificada => fase.quitar_worktree(),
         _ => {
-            let m = t.entrada.variantes.get(t.variante).ok_or("Falta el manifiesto de la fase interrumpida")?;
-            let m = serde_json::from_value(m.manifiesto.clone()).map_err(|e| e.to_string())?;
+            // Sin un plan legible no se sabe qué era trabajo de la fase: se conserva la copia y se sigue con las demás.
+            let Some(m) = t.entrada.variantes.get(t.variante)
+                .and_then(|v| serde_json::from_value(v.manifiesto.clone()).ok()) else { return Ok(()) };
             match crate::fase_silencio::recuperar(data, &m, &fase.run_id) {
                 Ok(Some(c)) => {
                     store.cambiar(&o_id, "checkpoint_recuperado", &mut |o| {

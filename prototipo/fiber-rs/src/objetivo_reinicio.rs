@@ -173,8 +173,19 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                         continue;
                     }
                 };
-                let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
-                    .map_err(|e| format!("Manifiesto inválido en recuperación de tarea '{tid}': {e}"))?;
+                let manifiesto: ManifiestoMision = match serde_json::from_value(variante.manifiesto.clone()) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        // Un plan ilegible es problema de su fase: los demás objetivos se recuperan igual.
+                        store.cambiar(&o.id, "manifiesto_invalido", &mut |obj| {
+                            liquidar_interrupcion(obj, i, dir_resultados, &mision_id);
+                            obj.tareas[i].estado = EstadoTarea::EsperandoAprobacion;
+                            obj.tareas[i].motivo = format!("BLOQUEO: el plan guardado de esta fase no es válido: {e}. El trabajo sigue en su copia.");
+                            Ok(())
+                        })?;
+                        continue;
+                    }
+                };
 
                 let verificada = crate::objetivo_resultado::leer_evidencia(dir_resultados, &mision_id).ok().flatten()
                     .is_some_and(|ev| ev.status == "VERIFIED");

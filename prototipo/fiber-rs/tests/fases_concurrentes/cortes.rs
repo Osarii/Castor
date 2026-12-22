@@ -185,3 +185,22 @@ fn un_manifiesto_danado_detiene_solo_su_fase() {
     assert!(mala.motivo.starts_with("BLOQUEO:"));
     assert_eq!(e.tarea_de(&id, "buena").estado, EstadoTarea::Verificada);
 }
+
+#[test]
+fn un_manifiesto_danado_no_impide_recuperar_los_demas_objetivos() {
+    let e = Entorno::nuevo();
+    let malo = e.objetivo(2, vec![e.tarea("a", "a.txt", &[])]);
+    let bueno = e.objetivo(2, vec![e.tarea("b", "b.txt", &[])]);
+    let copia = cortar(&e, &malo, "a", "a.txt", false);
+    let fase = cortar(&e, &bueno, "b", "b.txt", true);
+    e.store().cambiar(&malo, "danar", &mut |o| {
+        o.tareas[0].entrada.variantes[0].manifiesto.as_object_mut().unwrap().remove("objective");
+        o.tareas[0].checkpoint = None;
+        Ok(())
+    }).unwrap();
+    reiniciar(&e);
+    assert!(copia.ruta().join("a.txt").is_file(), "el trabajo del plan dañado no se borra");
+    assert_eq!(e.tarea_de(&malo, "a").estado, EstadoTarea::EsperandoAprobacion);
+    assert!(e.tarea_de(&malo, "a").motivo.starts_with("BLOQUEO:"));
+    assert_eq!(entregado(&e, &fase, "b.txt").as_deref(), Some("trabajo"));
+}
