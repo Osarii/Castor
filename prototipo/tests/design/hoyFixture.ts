@@ -62,7 +62,7 @@ const resumidos = casos.map((c, i): ObjetivoResumido => {
   };
 });
 
-const portada: PortadaHoy = {
+export const portada: PortadaHoy = {
   estado: estado === 'alerta' ? 'te_necesita' : estado === 'reposo' ? 'reposo' : 'trabajando',
   foco: estado === 'reposo' ? undefined : { ...resumidos[0], archivos_cambiados: 12 },
   proyectos: resumidos, listos: resumidos.filter(r => r.estado === 'terminado').length,
@@ -96,7 +96,7 @@ mockWindows('main');
 mockIPC((comando, args) => {
   const datos = args as Record<string, unknown> | undefined;
   switch (comando) {
-    case 'portada_hoy': return new Promise(listo => setTimeout(() => listo(portada), Number(consulta.get('carga') ?? 0)));
+    case 'portada_hoy': return new Promise(listo => setTimeout(() => listo(structuredClone(portada)), Number(consulta.get('carga') ?? 0)));
     case 'resumen_hoy_proyectos': return resumenes;
     case 'avance_fases_en_curso': return avances;
     case 'cuotas_resumen_hoy': return cuotas;

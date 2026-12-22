@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
-import { getContext } from 'svelte';
+import { candidatosTablero, ladosTarea } from './fasesModelo';
 import { armarTablero, filtrarTablero } from './tableroModelo';
 
 // Renderiza la vista real con lecturas locales, sin navegador ni servicios.
@@ -14,20 +14,16 @@ async function compilar(ruta: string) {
 const runtime = await import(import.meta.resolve('svelte/internal/server'));
 
 const codigo = await compilar('./Tablero.svelte');
-const Tarjeta = new Function('$', await compilar('../../ui/pagina/Tarjeta.svelte'))(runtime);
-const EstadoVacio = new Function('$', 'Icono', await compilar('../../ui/EstadoVacio.svelte'))(runtime, () => {});
-const PaginaHerramienta = new Function('$', 'BarraHerramientas', 'getContext', await compilar('../../ui/pagina/PaginaHerramienta.svelte'))(runtime, () => {}, getContext);
-const ComoFunciona = new Function('$', await compilar('../../ui/pagina/ComoFunciona.svelte'))(runtime);
 
 function mostrar(cargado: boolean, error: object | null, cargando = false) {
   const Tablero = new Function(
     '$', 'proyectos', 'tareasUI', 'tareasVisibles', 'armarTablero', 'filtrarTablero', 'onMount', 'Icono',
-    'PaginaHerramienta', 'Tarjeta', 'TarjetaMetrica', 'EstadoVacio', 'ComoFunciona',
+    'FiguraProyecto', 'memoriaHoy', 'observarPortadaHoy', 'candidatosTablero', 'ladosTarea',
     codigo,
   )(
     runtime, { lista: [], cargado, cargando, error }, { error: null, cargando: false },
     () => [], armarTablero, filtrarTablero, () => {}, () => {},
-    PaginaHerramienta, Tarjeta, () => {}, EstadoVacio, ComoFunciona,
+    () => {}, () => ({}), () => ({ datos: undefined, error: false }), candidatosTablero, ladosTarea,
   );
   return render(Tablero).body;
 }

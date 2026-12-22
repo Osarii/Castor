@@ -54,6 +54,8 @@
   const pendientes = $derived(tareas.filter(t => t.estado === 'necesita'));
   const datos = usarDatosArmazon();
   const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
+  // Las pantallas con el estilo de Hoy comparten su fondo hasta el borde de la ventana.
+  const fondoHoy = $derived(mostrarHoy || (!nav.proyecto && ['fases-proyecto', 'lista-proyectos', 'proyectos'].includes(nav.seccion)));
   const cierres = usarBitacora(() => tareas.filter(t => mostrarHoy || t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora, servicioObjetivos.historial);
   const atencionHoyActual = $derived(atencionHoy(tareas, cierres.datos, datos.ahora));
   const siguiente = $derived(siguienteQueNecesita(mostrarHoy ? atencionHoyActual.decisiones : tareas, nav.tarea));
@@ -63,6 +65,7 @@
   const misiones = $derived([...new Set(tareas.flatMap(t => t.objetivo.tareas.flatMap(f => f.estado === 'en_curso' && f.mision ? [f.mision] : [])))].sort().join('\n'));
   const agentes = observarAgentes(() => misiones ? misiones.split('\n') : []);
   setContext('quimera:corridas', agentes);
+  setContext('quimera:crear-proyecto', crearProyecto);
   const tareasVigentes = $derived(tareasUI.cargado && !tareasUI.error);
   const actividadFases = $derived(tareasVigentes ? actividadDeFases(tareas, agentes.porMision) : []);
   const actividadVigente = $derived(tareasVigentes && !agentes.cargando && !agentes.sinActualizar);
@@ -224,7 +227,7 @@
   const admiteInspector = $derived((!enAjustes && nav.seccion !== 'consumo') || nav.seccion === 'ajustes-agentes');
   // Hoy abre con un solo foco: su inspector arranca cerrado y recuerda su propia elección.
   let inspectorHoy = $state(leerLocal('quimera:inspector-hoy') === 'true');
-  const inspectorPedido = $derived(mostrarHoy ? inspectorHoy : interfaz.inspector);
+  const inspectorPedido = $derived(fondoHoy ? inspectorHoy : interfaz.inspector);
   const mostrarInspector = $derived(admiteInspector && inspectorPedido);
   const enAsistente = $derived(esVistaAsistente(nav.seccion));
   const vistaActiva = $derived(nav.proyecto ? `${nav.proyecto}:${nav.tarea ?? ''}` : mostrarHoy ? 'hoy' : enAsistente ? 'bot-quimera' : nav.seccion);
@@ -281,7 +284,7 @@
   function alternarInspector() {
     const foco = document.activeElement;
     if (inspectorPedido && (contenidoInspector?.parentElement?.contains(foco) || foco?.matches('.redimensionar'))) botonInspector?.focus();
-    if (mostrarHoy) {
+    if (fondoHoy) {
       inspectorHoy = !inspectorHoy;
       guardarLocal('quimera:inspector-hoy', String(inspectorHoy));
       return;
@@ -495,11 +498,11 @@
   {/if}
 {/snippet}
 
-<div class="armazon" class:de-hoy={mostrarHoy}>
+<div class="armazon" class:de-hoy={fondoHoy}>
   <div class="cuerpos">
     {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {herramientas} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
-      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={mostrarHoy} data-tauri-drag-region>
+      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={fondoHoy} class:sin-titulo={mostrarHoy} data-tauri-drag-region>
         <h1 data-tauri-drag-region>{titulo}</h1>
         {#if proyecto}<span class="meta" data-tauri-drag-region>{proyecto.estadoTexto}</span>{/if}
         <div class="espacio" data-tauri-drag-region></div>
@@ -698,7 +701,7 @@
   :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy > footer.estado { background:var(--hoy-fila); }
   .barra.de-hoy { border-bottom-color:transparent; background:var(--hoy-fondo) !important; }
   /* La portada ya dice de qué trata la pantalla; el título queda para lectores de pantalla. */
-  .barra.de-hoy h1 { width:1px; height:1px; clip-path:inset(50%); }
+  .barra.sin-titulo h1 { width:1px; height:1px; clip-path:inset(50%); }
   .barra.plegada { padding-inline-start:78px; }
   .barra h1 { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin:0; }
   .meta { color:var(--txt3); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

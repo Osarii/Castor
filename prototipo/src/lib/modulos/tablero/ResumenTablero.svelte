@@ -1,12 +1,13 @@
 <script lang="ts">
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import { onMount } from 'svelte';
+  import { getContext, onMount } from 'svelte';
   import { cargarProyectos, cargarTareas, proyectos, tareasUI } from '$lib/estado';
   import { irSeccion } from '$lib/estado/navegacion.svelte';
   import { enTauri } from '$lib/util/tauri';
   import Icono from '$lib/ui/Icono.svelte';
   import Tablero from './Tablero.svelte';
 
+  const crear = getContext<((evento: MouseEvent) => void) | undefined>('quimera:crear-proyecto');
   let actualizando = $state(false);
   const disponible = enTauri();
 
@@ -31,5 +32,5 @@
     </button>
     {/snippet}
   </PaginaHerramienta>
-  <Tablero subtitulo={false} reintentar={actualizar} />
+  <Tablero reintentar={actualizar} {crear} />
 </section>
