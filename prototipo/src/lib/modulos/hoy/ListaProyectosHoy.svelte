@@ -2,6 +2,7 @@
   import { chats, usarNavegacion, type TareaVisible } from '$lib/estado';
   import { fechaRelativa } from '$lib/modulos/asistente/conversarPaginaModelo';
   import type { ObjetivoResumido } from '$lib/servicios/planVivo';
+  import { desde } from '$lib/ui/movimiento';
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import AccionObjetivoHoy from './AccionObjetivoHoy.svelte';
   import BotonAccionHoy from './BotonAccionHoy.svelte';
@@ -22,6 +23,11 @@
 
   const nav = usarNavegacion();
   const filas = $derived(filasVisibles(proyectos));
+
+  function entrar(lista: HTMLElement) {
+    const entrada = desde([...lista.children] as HTMLElement[], { y: 8, opacidad: 0 }, { dur: .32, curva: 'power3.out', escalonar: { cada: .035 } });
+    return { destroy: () => entrada.matar() };
+  }
 </script>
 
 <section class="lista-hoy" aria-labelledby="titulo-proyectos">
@@ -30,7 +36,7 @@
     {#if necesitan}<span>{necesitan === 1 ? '1 necesita de vos' : `${necesitan} necesitan de vos`}</span>{/if}
   </header>
   {#if filas.length}
-    <ul>
+    <ul use:entrar>
       {#each filas as p (p.proyecto.id)}
         {@const resumen = p.tarea && resumidos.get(p.tarea.id)}
         {@const estado = estadoFila(resumen, p)}

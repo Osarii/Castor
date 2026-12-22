@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PortadaHoy } from '$lib/servicios/planVivo';
   import { esMac } from '$lib/shell/escritorio.svelte';
-  import { desde } from '$lib/ui/movimiento';
+  import { desde, revelarTexto } from '$lib/ui/movimiento';
   import BotonAccionHoy from './BotonAccionHoy.svelte';
   import FiguraProyecto from './FiguraProyecto.svelte';
   import { accionPendiente, clavePortada, cuentaFases, ladosProyecto, ladosReposo, notaCuota, textoTrabajo } from './portadaHoyModelo';
@@ -30,8 +30,12 @@
   const archivos = $derived(foco?.archivos_cambiados);
 
   function entrar(nodo: HTMLElement) {
-    const entrada = desde(nodo, { y: 14, opacidad: 0 }, { dur: .42, curva: 'power4.out' });
-    return { destroy: () => entrada.matar() };
+    // El título sube por palabras y lo demás lo sigue. Los avances de la misma fase no repiten la entrada.
+    const partes = [...nodo.children].filter((el): el is HTMLElement => el instanceof HTMLElement);
+    const titulo = partes.find(el => el.id === 'titulo-portada');
+    const texto = titulo && revelarTexto(titulo, { dur: .5, cada: .04 });
+    const resto = desde(partes.filter(el => el !== titulo), { y: 14, opacidad: 0 }, { dur: .42, curva: 'power4.out', escalonar: { cada: .05 } });
+    return { destroy() { texto?.revertir(); resto.matar(); } };
   }
 </script>
 
