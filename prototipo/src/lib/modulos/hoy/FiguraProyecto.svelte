@@ -3,17 +3,22 @@
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
   import { DURACION_ARMADO, vigasProyecto, type TonoLado } from './portadaHoyModelo';
 
-  let { lados, tamano, viva = false, entra = false, gruesa = false }: {
+  let { lados, tamano, viva = false, todas = false, entra = false, gruesa = false }: {
     lados: readonly TonoLado[];
     tamano?: number;
-    /** La viga de la fase en curso late. */
+    /** La viga de la fase en curso late y la que falló parpadea. */
     viva?: boolean;
+    /** Parpadea la figura entera. */
+    todas?: boolean;
     /** Las vigas llegan una por una al aparecer. */
     entra?: boolean;
     gruesa?: boolean;
   } = $props();
 
+  // El latido es lento y le alcanza con 30 cuadros; el armado usa todos los de la pantalla.
   const INTERVALO = 1000 / 30 - .5;
+  // Al armarse, las vigas llegan desde afuera: el lienzo deja lugar para que no se corten.
+  const HOLGURA = 1.3;
   let canvas: HTMLCanvasElement;
   const firma = $derived(lados.join(','));
   // Fuera del efecto: un cambio de fase no vuelve a armar la figura.
@@ -23,7 +28,7 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const tonos = firma.split(',') as TonoLado[];
-    const late = viva, arma = entra, gruesas = gruesa;
+    const late = viva, arma = entra, gruesas = gruesa, completa = todas;
     let colores: Record<TonoLado, string>;
     let pendiente = true, ultimo = -Infinity;
 
@@ -35,10 +40,10 @@
       if (canvas.width !== ancho) canvas.width = canvas.height = ancho;
       ctx.setTransform(escala, 0, 0, escala, 0, 0);
       ctx.clearRect(0, 0, lado, lado);
-      const centro = lado / 2, radio = centro * Math.cos(Math.PI / tonos.length) * .94;
-      ctx.lineWidth = Math.max(1, lado * .016);
+      const centro = lado / 2, util = arma ? lado / HOLGURA : lado, radio = util / 2 * Math.cos(Math.PI / tonos.length) * .94;
+      ctx.lineWidth = Math.max(1, util * .016);
       ctx.lineJoin = 'round';
-      for (const { puntos, tono, alfa } of vigasProyecto(tonos, ms, gruesas)) {
+      for (const { puntos, tono, alfa } of vigasProyecto(tonos, ms, gruesas, completa)) {
         ctx.beginPath();
         for (const [i, [x, y]] of puntos.entries()) ctx[i ? 'lineTo' : 'moveTo'](centro + x * radio, centro + y * radio);
         ctx.closePath();
@@ -66,7 +71,8 @@
         inicio ??= ahora - DURACION_ARMADO;
         return false;
       }
-      if (!pendiente && ahora - ultimo < INTERVALO) return true;
+      const armando = arma && (inicio === undefined || ahora - inicio < DURACION_ARMADO);
+      if (!pendiente && !armando && ahora - ultimo < INTERVALO) return true;
       ultimo = ahora;
       pendiente = false;
       if (arma) inicio ??= ahora;
@@ -102,8 +108,9 @@
   });
 </script>
 
-<canvas bind:this={canvas} aria-hidden="true" style:inline-size={tamano ? `${tamano}px` : undefined}></canvas>
+<canvas bind:this={canvas} class:holgado={entra} aria-hidden="true" style:inline-size={tamano ? `${tamano}px` : undefined}></canvas>
 
 <style>
   canvas { display:block; inline-size:100%; aspect-ratio:1; flex:none; }
+  .holgado { inline-size:130%; margin:-15%; pointer-events:none; }
 </style>

@@ -44,7 +44,7 @@
   oncontextmenu={foco ? alMenu : undefined}>
   {#key clavePortada(portada)}
     <div class="figura" role="img" aria-label={cuenta?.lectura ?? `${portada.listos} de ${portada.proyectos.length} proyectos terminados`}>
-      <FiguraProyecto {lados} viva={trabajando} entra />
+      <FiguraProyecto {lados} viva={trabajando || alerta} todas={alerta && !lados.includes('atencion')} entra />
       {#if trabajando && cuenta}
         <p class="numero" aria-hidden="true"><b>{cuenta.numero}</b><small>de {cuenta.total}</small></p>
       {:else if !foco && portada.listos}

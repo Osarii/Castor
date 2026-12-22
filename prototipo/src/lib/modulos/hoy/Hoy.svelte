@@ -12,12 +12,12 @@
   import { enEscritorio } from '$lib/shell/escritorio.svelte';
   import { menuEntidad } from '$lib/shell/menuEntidad';
   import { seccionDeHoy } from '$lib/shell/navegacionModelo';
-  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { desplazarHacia, scrollSuave } from '$lib/ui/movimiento';
   import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
   import type { observarAgentes } from './agentesActivos.svelte';
   import { claveAvanceFase, observarAvancesHoy } from './avancesHoy.svelte';
+  import CargaHoy from './CargaHoy.svelte';
   import { observarCierresHoy } from './cierresHoy.svelte';
   import { claveFilaHoy, type FilaHoy } from './colaHoyModelo';
   import CuotasHoySimple from './CuotasHoySimple.svelte';
@@ -115,7 +115,7 @@
   const tarjetasProyectos = $derived(
     tarjetasProyectosHoy(proyectos.lista, tareas, bitacora.datos, cierres.datos, resumenRust.porObjetivo),
   );
-  const portada = observarPortadaHoy(() => candidatosHoy(tarjetasProyectos, ahora), () => firmaObjetivos);
+  const portada = observarPortadaHoy(() => candidatosHoy(tarjetasProyectos, ahora), () => firmaObjetivos, () => !cargando && !bitacora.cargando);
   const idFoco = $derived(portada.datos?.foco?.id);
   const tareaFoco = $derived([...tareas, ...corridasDemo.map(c => c.tarea)].find(t => t.id === idFoco));
   const resumidos = $derived(new Map(portada.datos?.proyectos.map(p => [p.id, p])));
@@ -217,7 +217,7 @@
   {:else if portada.error && !portada.datos}
     <p class="aviso-carga" role="status">Quimera no pudo leer el avance de los proyectos. Lo vuelve a intentar en unos segundos.</p>
   {:else if cargando || !portada.datos}
-    <CargaEscritorio mensaje="Cargando proyectos…" desde={inicioCarga} />
+    <CargaHoy desde={inicioCarga} />
   {/if}
 
   {#if !cargando && corridasVistas.length}

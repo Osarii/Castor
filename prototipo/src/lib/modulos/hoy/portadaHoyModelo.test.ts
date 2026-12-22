@@ -42,6 +42,15 @@ test('las vigas llegan escalonadas y solo late la fase en curso', () => {
   expect(latiendo[1].puntos).not.toEqual(quieta[1].puntos);
 });
 
+test('parpadea solo la fase que falló, o la figura entera cuando falló el cierre', () => {
+  const lados = ladosProyecto(fases('verificada', 'atencion', 'pendiente'));
+  const alfas = (ms: number | null, todas = false) => vigasProyecto(lados, ms, false, todas).map(v => v.alfa);
+  expect(alfas(1200)).toEqual([1, expect.closeTo(.4), 1]);
+  expect(alfas(2400)).toEqual([1, 1, 1]);
+  expect(alfas(1200, true)).toEqual([expect.closeTo(.4), expect.closeTo(.4), expect.closeTo(.4)]);
+  expect(alfas(null, true)).toEqual([1, 1, 1]);
+});
+
 test('pide la portada con un objetivo por proyecto y marca lo que lleva días quieto', () => {
   const dia = 86_400_000;
   const tarjeta = (id: string, categoria: string, fecha?: number) => ({ tarea: { id }, categoria, fecha }) as unknown as TarjetaProyectoHoy;
