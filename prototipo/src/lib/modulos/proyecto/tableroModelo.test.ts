@@ -46,16 +46,15 @@ test('duración usa solo datos observados, el intento en curso o el total termin
 });
 
 test('Portada resume las fases sin el antiguo criterio desplegable ni actividad suelta', async () => {
-  const portada = await Bun.file(new URL('./TableroProyecto.svelte', import.meta.url)).text();
-  const fases = await Bun.file(new URL('./FasesPortada.svelte', import.meta.url)).text();
+  const portada = await Bun.file(new URL('./PortadaProyecto.svelte', import.meta.url)).text();
+  const fases = await Bun.file(new URL('../persistente/EvidenciaPortadaFase.svelte', import.meta.url)).text();
   expect(portada).not.toContain('ActividadFila');
   expect(portada).not.toContain('criteriosAbiertos');
   expect(portada).not.toContain('class="barras"');
   expect(portada + fases).not.toContain('>Ver más<');
-  expect(fases).not.toContain('<details');
   expect(fases).not.toContain('>{motivoLegible(fase.motivo)}');
-  expect(fases).toContain('use:desplegarAcordeon');
-  expect(fases).toContain('aria-expanded={expandida === fase.id}');
+  expect(portada).not.toContain('>{motivoLegible(');
+  expect(fases).toContain('<details use:plegable bind:open={abierta}>');
 });
 
 test('limita las filas montadas a una página y ajusta la página al reducirse el resultado', () => {

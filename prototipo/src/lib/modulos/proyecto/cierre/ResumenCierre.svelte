@@ -1,129 +1,59 @@
 <script lang="ts">
-  import { accionCierre, leerCierre, prepararWebCierre } from './servicio';
-  import { abrirEnNavegadorIntegrado, seccionesResumen, textoCierre, type CierreProyecto } from './recorridoModelo';
-  import { usarNavegacion } from '$lib/estado/navegacion.svelte';
-  import { enEscritorio } from '$lib/shell/escritorio.svelte';
-  import { relleno } from '$lib/ui/movimiento';
+  import { seccionesResumen, textoCierre } from './recorridoModelo';
+  import type { ControlCierre } from './usarCierre.svelte';
 
-  const { irDiseno } = usarNavegacion();
-  let { id, proyectoId, abrirRecorrido, alAbrirRecorrido }: {
-    id: string; proyectoId: string; abrirRecorrido: boolean; alAbrirRecorrido: () => void;
-  } = $props();
+  /** `enFoco`: el foco de la Portada ya dice cómo va el cierre y ofrece su acción principal. */
+  let { id, cierre, enFoco }: { id: string; cierre: ControlCierre; enFoco: boolean } = $props();
   const titulo = $props.id();
-  let cierre = $state<CierreProyecto | null>(null);
-  let errorLectura = $state('');
-  let aviso = $state('');
-  let ocupado = $state(false);
-  let visor = $state(false);
-  let revision = $state(0);
-  const terminado = $derived(cierre?.estado === 'terminado');
-  const secciones = $derived(seccionesResumen(cierre?.resumen ?? ''));
-
-  $effect(() => {
-    const objetivo = id;
-    void revision;
-    let vigente = true;
-    let temporizador: ReturnType<typeof setTimeout> | undefined;
-    const leer = async () => {
-      let seguir = true;
-      try {
-        const estado = await leerCierre(objetivo);
-        if (!vigente) return;
-        cierre = estado;
-        errorLectura = '';
-        seguir = estado?.estado !== 'terminado' && estado?.estado !== 'fallido';
-      } catch (error) { if (vigente) errorLectura = String(error); }
-      if (vigente && seguir) temporizador = setTimeout(leer, 2000);
-    };
-    if (enEscritorio) void leer();
-    return () => { vigente = false; clearTimeout(temporizador); };
-  });
-
-  $effect(() => {
-    if (abrirRecorrido && terminado) { visor = true; alAbrirRecorrido(); }
-  });
-
-  async function actuar(accion: 'copiar' | 'guardar' | 'rehacer' | 'abrir_web', paso?: number) {
-    ocupado = true;
-    aviso = '';
-    try {
-      if (accion === 'copiar') {
-        await (await import('@tauri-apps/plugin-clipboard-manager')).writeText(cierre?.resumen ?? '');
-        aviso = 'Resumen copiado.';
-      } else {
-        await accionCierre(id, accion, paso);
-        if (accion === 'rehacer') { cierre = null; revision++; }
-        if (accion === 'abrir_web') aviso = 'La vista previa se abrió en el navegador del sistema y estará disponible durante 15 minutos.';
-      }
-    } catch (error) { aviso = String(error); }
-    finally { ocupado = false; }
-  }
-
-  async function abrirIntegrado(paso?: number) {
-    ocupado = true;
-    aviso = '';
-    try {
-      await abrirEnNavegadorIntegrado(id, proyectoId, {
-        paso,
-        preparar: prepararWebCierre,
-        abrirDiseno: irDiseno,
-        cerrarVisor: () => { visor = false; aviso = ''; },
-      });
-    } catch (error) { aviso = String(error); }
-    finally { ocupado = false; }
-  }
+  const datos = $derived(cierre.datos);
+  const secciones = $derived(seccionesResumen(datos?.resumen ?? ''));
 </script>
 
-{#if enEscritorio}
+{#if cierre.terminado || !enFoco || cierre.aviso}
   <section class="cierre" aria-labelledby={titulo}>
-    <header class="barra-vista-app">
-      <h2 class="titulo-vista-app" id={titulo}>{terminado ? 'Proyecto terminado' : 'Verificación final'}</h2>
-      <span class="relleno-vista"></span>
-      {#if terminado}
-        <button class="control-vista primaria-vista" use:relleno onclick={() => visor = true}>Ver recorrido</button>
-      {:else if cierre?.estado === 'fallido'}
-        <button class="control-vista primaria-vista" use:relleno disabled={ocupado} onclick={() => actuar('rehacer')}>Volver a verificar</button>
+    <header>
+      <h3 id={titulo}>{cierre.terminado ? 'Qué se hizo' : 'Verificación final'}</h3>
+      {#if cierre.terminado}
+        {#if !enFoco}<button type="button" onclick={cierre.abrirVisor}>Ver recorrido</button>{/if}
+        {#if datos?.web && !datos.humo_superado}
+          <button type="button" disabled={cierre.ocupado} onclick={() => cierre.actuar('rehacer')}>Verificar aplicación completa</button>
+        {/if}
+        <button type="button" disabled={cierre.ocupado} onclick={() => cierre.actuar('copiar')}>Copiar resumen</button>
+        <button type="button" disabled={cierre.ocupado} onclick={() => cierre.actuar('guardar')}>Guardar como…</button>
+      {:else if !enFoco && datos?.estado === 'fallido'}
+        <button type="button" disabled={cierre.ocupado} onclick={() => cierre.actuar('rehacer')}>Volver a verificar</button>
       {/if}
     </header>
-    {#if terminado}
-      <div class="acciones">
-        {#if cierre?.web && !cierre.humo_superado}
-          <button class="control-vista" disabled={ocupado} onclick={() => actuar('rehacer')}>Verificar aplicación completa</button>
-        {/if}
-        <button class="control-vista" disabled={ocupado} onclick={() => actuar('copiar')}>Copiar resumen</button>
-        <button class="control-vista" disabled={ocupado} onclick={() => actuar('guardar')}>Guardar como…</button>
-      </div>
-      <div class="resumen">
-        {#each secciones as seccion}
-          <h3>{seccion.titulo}</h3>
-          <p>{seccion.cuerpo}</p>
-        {/each}
-      </div>
-    {:else}
-      <p class="mensaje" role="status">{errorLectura || textoCierre(cierre)}</p>
-      {#if cierre?.error}<p class="mensaje">{cierre.error}</p>{/if}
+    {#if cierre.terminado}
+      {#each secciones as seccion}
+        <h4>{seccion.titulo}</h4>
+        <p>{seccion.cuerpo}</p>
+      {:else}<p>{datos?.resumen || 'El cierre no dejó un resumen escrito.'}</p>{/each}
+    {:else if !enFoco}
+      <p role="status">{cierre.errorLectura || textoCierre(datos)}</p>
+      {#if datos?.error}<p>{datos.error}</p>{/if}
     {/if}
-    {#if aviso && !visor}<p class="mensaje" role="status">{aviso}</p>{/if}
+    {#if cierre.aviso && !cierre.visor}<p role="status">{cierre.aviso}</p>{/if}
   </section>
+{/if}
 
-  {#if visor && cierre}
-    {#await import('./VisorRecorrido.svelte') then modulo}
-      <modulo.default {id} pasos={cierre.pasos} {ocupado} {aviso}
-        abrirWeb={cierre.web ? () => void abrirIntegrado() : undefined}
-        abrirPaso={cierre.web ? paso => void abrirIntegrado(paso) : undefined}
-        abrirSistema={cierre.web ? paso => void actuar('abrir_web', paso) : undefined}
-        cerrar={() => { visor = false; aviso = ''; }} />
-    {/await}
-  {/if}
+{#if cierre.visor && datos}
+  {#await import('./VisorRecorrido.svelte') then modulo}
+    <modulo.default {id} pasos={datos.pasos} ocupado={cierre.ocupado} aviso={cierre.aviso}
+      abrirWeb={datos.web ? () => void cierre.abrirIntegrado() : undefined}
+      abrirPaso={datos.web ? paso => void cierre.abrirIntegrado(paso) : undefined}
+      abrirSistema={datos.web ? paso => void cierre.actuar('abrir_web', paso) : undefined}
+      cerrar={cierre.cerrarVisor} />
+  {/await}
 {/if}
 
 <style>
-  .cierre { border-bottom:1px solid var(--linea); background:var(--panel); }
-  .acciones { display:flex; flex-wrap:wrap; gap:6px; padding:8px 14px; border-bottom:1px solid var(--linea); }
-  .resumen { display:grid; grid-template-columns:minmax(105px, 148px) minmax(0, 1fr); gap:0 18px; padding:0 14px; font-size:13px; }
-  .resumen h3, .resumen p { margin:0; padding:10px 0; border-bottom:1px solid var(--linea); }
-  .resumen h3 { font-size:13px; }
-  .resumen p, .mensaje { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
-  .mensaje { margin:0; padding:10px 14px; font-size:13px; }
-  @media (max-width:520px) { .resumen { display:block; } .resumen h3 { border:0; padding-bottom:0; } }
+  header { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 18px; margin-bottom:6px; }
+  h3 { flex:1; margin:0; color:var(--hoy-titulo); font-size:23px; font-weight:700; }
+  header button { color:var(--txt2); font-size:14px; font-weight:600; }
+  header button:hover:not(:disabled) { color:var(--hoy-titulo); }
+  header button:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:3px; border-radius:4px; }
+  header button:disabled { opacity:.6; }
+  h4 { margin:12px 0 2px; color:var(--hoy-titulo); font-family:var(--sans); font-size:16px; font-weight:600; letter-spacing:0; }
+  p { max-width:66ch; margin:0; color:var(--txt2); font-size:15px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
 </style>

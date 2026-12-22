@@ -84,8 +84,7 @@
   <section class="preparacion" aria-label="Preparación del entorno">
     <details use:plegable>
       <summary>
-        <strong>Preparación del entorno</strong>
-        <span class="pil" class:hecha={estado.aprobado} class:necesita={!estado.aprobado}>{estado.aprobado ? 'Aprobada' : 'Requiere aprobación'}</span>
+        <strong class:falta={!estado.aprobado}>{estado.aprobado ? 'Preparación del entorno aprobada' : 'Falta aprobar la preparación'}</strong>
         <span>{estado.red ? 'Con red' : 'Sin red'} · Ver comandos y hashes</span>
       </summary>
       {@render detalle(estado)}
@@ -97,9 +96,10 @@
 {/if}
 
 <style>
-  .preparacion{border-bottom:1px solid var(--linea);padding:3px 4px;display:grid;gap:8px;color:var(--txt2)}
+  .preparacion{display:grid;gap:8px;color:var(--txt2)}
   summary{cursor:default;min-height:32px;align-content:center}
-  summary strong{color:var(--txt)}
+  summary strong{margin-inline-end:10px;color:var(--txt);font-weight:600}
+  summary .falta{color:var(--hoy-rojo-texto)}
   .detalle{display:grid;gap:8px;min-width:0}
   details[open] .detalle{margin-top:8px}
   p{margin:0}.preparacion code{overflow-wrap:anywhere}/* bidi-override: los comandos se ven en el mismo orden en que se ejecutan. */

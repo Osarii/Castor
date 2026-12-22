@@ -14,6 +14,12 @@
   const caso = consulta.get('estado') ?? 'trabaja', tab = consulta.get('tab') ?? 'portada';
   extras.estado_git = () => ({ rama: 'main', cambios: 4, adelante: 2, atras: 0 });
   extras.escritorio_fases = () => null;
+  extras.preparacion_estado = () => ({ presente: consulta.has('preparacion'), aprobado: false, hash: 'abc123', preparacion: ['bun install'], limpieza: [], red: true, timeout_segundos: 300, commit: 'a1b2c3d' });
+  extras.dependencias_estado = () => null;
+  extras.actividad_corrida = () => ({ eventos: [], siguiente: 0 });
+  extras.fase_evidencia = datos => ({ evidence: { run_id: datos?.runId, extra: { arranque_fase: 'Voy a preparar el instalador y probarlo.', comparacion_fase: 'El instalador abre y la biblioteca se ve completa.' } }, captures: [], before: null, after: null });
+  extras.proyecto_cierre = () => ({ estado: consulta.get('cierre') ?? 'terminado', resumen: '## Qué se construyó\nUn reproductor de audiolibros con biblioteca, marcadores y velocidad.\n\n## Cómo se comprobó\nSe abrió la aplicación y se escuchó un capítulo completo.', espera: null, error: consulta.get('cierre') === 'fallido' ? 'No se pudo abrir la página de la biblioteca.' : null, paso: 1, total: 3, web: true, humo_superado: true,
+    pasos: [{ titulo: 'Biblioteca', explicacion: 'Se ven los libros.', ruta: '/', estado: 'funciono', captura: null, respuesta: null, error: null }] });
   localStorage.setItem('quimera:inspector', String(consulta.has('inspector')));
   iniciarAccesibilidad();
   document.documentElement.dataset.theme = tema;
@@ -32,6 +38,7 @@
     const resumen = portada.proyectos[0], objetivo = objetivosEjemplo[0], n = objetivo.tareas.length - 1;
     const fase = a === 'trabaja' ? 'en_curso' : a === 'alerta' ? 'auditoria_incompleta' : 'verificada';
     objetivo.tareas = objetivo.tareas.map((t, i) => i === n ? { ...t, estado: fase } : { ...t, estado: 'verificada' });
+    objetivo.tareas = objetivo.tareas.map((t, i) => ({ ...t, id: t.id || `fase-${i + 1}`, ...(a === 'lista' ? { integrada_en: '2026-12-20', rama_fase: null, mision: `m${i}` } : {}) }) as typeof t);
     resumen.fases = resumen.fases.map((f, i) => i === n ? { ...f, estado: a === 'trabaja' ? 'en_curso' : a === 'alerta' ? 'atencion' : 'verificada' } : { ...f, estado: 'verificada' });
     objetivo.estado = a === 'lista' ? 'verificado' : 'en_curso';
     resumen.estado = a === 'trabaja' ? 'trabajando' : a === 'alerta' ? 'atencion' : 'terminado';

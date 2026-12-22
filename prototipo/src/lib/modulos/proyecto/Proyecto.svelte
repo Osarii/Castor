@@ -1,10 +1,5 @@
 <script lang="ts">
-  import EvidenciaPortadaFase from '$lib/modulos/persistente/EvidenciaPortadaFase.svelte';
-  import { AREAS_FASE } from '$lib/modulos/persistente/planFasesModelo';
-  import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
-  import { faseConAuditoriaIncompleta } from '$lib/modulos/persistente/auditoriaModelo';
-  import { regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
-  import { ultimoIntegrado } from './cierre/recorridoModelo';
+  import { abrirDesdeFila, regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { alternarMovimiento, borde, scrollSuave } from '$lib/ui/movimiento';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
@@ -14,15 +9,14 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana, irProyecto, irTarea, irSeccion } = usarNavegacion();
 
-  import { buscarProyecto, chats, tareasUI, tareasVisibles, marcarVista, recordarPestana } from '$lib/estado';
+  import { buscarProyecto, chats, tareasUI, tareasVisibles, abrirPestanaTarea, marcarVista, recordarPestana } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
   import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
-  import PortadaApp from '$lib/ui/PortadaApp.svelte';
-  import AvisoHuellaTarea from './AvisoHuellaTarea.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { pestanasProyecto } from '$lib/modulos/registro';
   import { getContext, untrack } from 'svelte';
+  import type { PestanaTarea } from '$lib/estado/tareasModelo';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
   let errorTerminal = $state('');
   async function terminal(e: Event) {
@@ -31,7 +25,6 @@
   }
   let herramienta = $state<HerramientaTarea | null>(null);
   let herramientaConPuntero = false;
-  const avances = new Map<string, number>();
   let comentariosPasados = $state.raw<{ tarea: string; marca: MarcaConfirmacion }>();
   const tituloHerramienta = $props.id();
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
@@ -44,6 +37,8 @@
     herramienta = null;
   }
   import TableroProyecto from './TableroProyecto.svelte';
+  import PortadaProyecto from './PortadaProyecto.svelte';
+  import { abrirEvidenciaPortada } from './navegacionPortada';
   import CabeceraProyecto from './CabeceraProyecto.svelte';
   import { ayudaCambios, ayudaProyecto, pedirChat, tomarChatPedido } from './cabeceraProyectoModelo';
   import { resolverTareaFases } from '$lib/estado/fasesProyectoModelo';
@@ -57,14 +52,9 @@
   import ChatTarea from '../chat/ChatTarea.svelte';
   import CorridaDetenida from '../persistente/CorridaDetenida.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
-  import ReanudarProyecto from '../persistente/ReanudarProyecto.svelte';
-  import ReintentarFase from '../persistente/ReintentarFase.svelte';
-  import AjusteProximoIntento from '../persistente/AjusteProximoIntento.svelte';
-  import { fasePausadaAjustable } from '../persistente/presentacionFaseModelo';
   import { ejecucionAutomatica } from '../persistente/modelo';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
   import { decisionTarea, herramientasTarea, type HerramientaTarea } from './tareaInterior';
-  import { causaNoCompletada } from '../persistente/clasificadorFalloModelo';
 
   const idProyecto = untrack(() => nav.proyecto ?? '');
   const idTarea = untrack(() => nav.tarea);
@@ -84,7 +74,6 @@
   // La tarea elegida; si se ve el proyecto entero, la que trabaja, la que te necesita o la más reciente.
   const idPrincipal = $derived(idTarea ?? resolverTareaFases(tareasProyecto, idProyecto));
   const principal = $derived(tareasProyecto.find(t => t.id === idPrincipal));
-  const terminada = $derived(ultimoIntegrado(tareasProyecto));
   $effect(() => {
     const repo = repoGit;
     if (!repo || !enTauri()) return;
@@ -98,14 +87,10 @@
   });
   const tarea = $derived(tareasUI.objetivos.find((o) => o.id === idTarea));
   const decision = $derived(tarea ? decisionTarea(tarea) : null);
-  const faseReintento = $derived(decision?.reintento.length ? tarea?.tareas.find(f => f.id === decision?.id) : undefined);
 
   $effect(() => { if (visible() && nav.tarea && tarea) marcarVista(nav.tarea); });
   let portadaTarea = $state(untrack(() => !tomarChatPedido(idTarea) && !!idTarea && nav.pestana === 'chat'));
   const enPortada = $derived(idTarea ? portadaTarea && nav.pestana === 'chat' : !['tablero', 'chat', 'fases', 'diseno', 'codigo'].includes(nav.pestana));
-  const faseAuditoria = $derived(tarea && !tarea.cancelado ? faseConAuditoriaIncompleta(tarea.tareas) : undefined);
-  const faseConError = $derived(tarea?.tareas.find(fase => fase.estado === 'fallida' || fase.estado === 'fallida_auditoria'));
-  const verificadas = $derived(tarea?.tareas.filter(fase => fase.estado === 'verificada').length ?? 0);
   const nombres: Record<string, string> = { chat: 'Chat', diseno: 'Diseño' };
   function cambiar(id: typeof nav.pestana) {
     portadaTarea = false;
@@ -127,6 +112,18 @@
     if (!id) return irProyecto(idProyecto, ['codigo', 'diseno'].includes(nav.pestana) ? pestana : 'lienzo');
     if (nav.pestana === 'chat' && !enPortada) pedirChat(id);
     irTarea(idProyecto, id, enPortada ? 'chat' : pestana);
+  }
+  /** Abre una tarea, o una de sus fases, desde la Portada o el Tablero. */
+  function abrirTarea(id: string, pestana: PestanaTarea, fase?: string, evidencia = false) {
+    abrirPestanaTarea(id);
+    if (id === idTarea) cambiar(pestana);
+    else {
+      abrirDesdeFila(nav, id);
+      if (pestana === 'chat') pedirChat(id);
+      irTarea(idProyecto, id, pestana);
+    }
+    nav.fase = fase ?? null;
+    if (fase && evidencia) abrirEvidenciaPortada(nav, id, fase);
   }
   const etiquetaVolver = $derived(idTarea ? origen?.lista ? 'Volver a la lista' : 'Volver al proyecto'
     : origen?.seccion === 'lienzo' ? 'Volver al lienzo' : 'Volver a proyectos');
@@ -158,50 +155,15 @@
       secciones={[{ filas: [{ id: 'portada', titulo: 'Portada' }, ...pestanasProyecto.map(p => ({
         id: p.id, titulo: nombres[p.id] ?? p.titulo, ...(p.id === 'codigo' && git?.cambios ? { cantidad: git.cambios, ayuda: ayudaCambios(git) } : {}),
       }))] }]}>
-    {#if tarea && portadaTarea && nav.pestana === 'chat'}
-      {@const pausado = tarea.pausado && !tarea.cancelado && !tarea.vencido}
-      {@const fasePausada = tarea.tareas.find(fase => fasePausadaAjustable(tarea, fase))}
-      {#snippet reanudarPortada()}
-        {#if faseReintento && decision}
-          {#key faseReintento.id}<ReintentarFase objetivo={tarea} fase={faseReintento} botones={decision.reintento} />{/key}
-        {:else}
-          {#key tarea.id}<ReanudarProyecto objetivo={tarea} />{/key}
-          {#if fasePausada}
-            {#key fasePausada.id}<AjusteProximoIntento objetivo={tarea.id} fase={fasePausada.id} />{/key}
-          {/if}
-        {/if}
-      {/snippet}
-      <PortadaApp titulo="Portada de la tarea" subtitulo={proyecto.nombre} icono="maletin" conEntrada={false}
-        vacio="Esta tarea no tiene fases registradas"
-        accionAviso={faseReintento || pausado ? reanudarPortada : undefined}
-        aviso={faseReintento && decision ? { titulo: `La fase ${decision.numero} requiere atención`, detalle: decision.porQue || decision.motivo, error: true }
-          : pausado ? { titulo: 'Proyecto en pausa' } : faseAuditoria ? undefined : faseConError ? { titulo: faseConError.estado === 'fallida_auditoria' ? 'Fallida por auditoría' : 'Una fase registró un error', detalle: causaNoCompletada(faseConError) || faseConError.motivo || faseConError.criterio, error: true,
-          accion: 'Ver fase', abrir: () => { cambiar('fases'); nav.fase = faseConError.id; } }
-          : decision ? { titulo: 'La tarea necesita una revisión', detalle: decision.porQue, accion: 'Revisar fase', abrir: () => { cambiar('fases'); nav.fase = decision.id; } } : undefined}
-        metricas={tarea.tareas.length ? [
-          { etiqueta: 'Fases', valor: tarea.tareas.length }, { etiqueta: 'Verificadas', valor: verificadas, progreso: verificadas / tarea.tareas.length },
-        ] : []}
-        tituloFilas="Fases" filas={tarea.tareas.slice(0, 6).map((fase, i) => ({
-          id: fase.id, titulo: fase.plan_fase?.titulo || fase.criterio || `Fase ${i + 1}`,
-          detalle: fase.plan_fase ? AREAS_FASE[fase.plan_fase.area] : undefined,
-          abrir: () => { cambiar('fases'); nav.fase = fase.id; },
-        }))}>
-        {#if faseAuditoria}<ReauditarFase objetivo={tarea.id} fase={faseAuditoria} />{/if}
-        {#if tarea.tareas.some(f => f.mision || f.historial_misiones?.length)}
-          <section aria-label="Evidencia de las fases">
-            {#each tarea.tareas as fase (fase.id)}<EvidenciaPortadaFase {fase} proyecto={proyecto.id} />{/each}
-          </section>
-        {/if}
-        <AvisoHuellaTarea fases={tarea.tareas} abrir={fase => { cambiar('fases'); nav.fase = fase; }} />
-      </PortadaApp>
-    {:else}
-    {#if tarea && nav.pestana === 'chat'}<TarjetaAprobacion objetivo={tarea} {decision} alVerCambios={() => cambiar('diff')}
+    {#if tarea && nav.pestana === 'chat' && !enPortada}<TarjetaAprobacion objetivo={tarea} {decision} alVerCambios={() => cambiar('diff')}
       alRevisar={fase => { cambiar('fases'); nav.fase = fase; }} />{/if}
     {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
-    {#if tarea}<div hidden={nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
+    {#if tarea}<div hidden={enPortada || nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto" data-momento-contenido>
-    <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && nav.pestana === 'chat'} use:scrollSuave={{ delegar: true }}>
-    {#if nav.pestana === 'codigo'}
+    <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && nav.pestana === 'chat' && !enPortada} class:portada={enPortada} use:scrollSuave={{ delegar: true }}>
+    {#if enPortada && !(verInforme && importacion)}
+      {#key proyecto.id}<PortadaProyecto {proyecto} tareas={tareasProyecto} enfocada={idPrincipal} repo={contextoReal?.repo ?? ''} {nuevaTarea} elegir={elegirTarea} abrir={abrirTarea} />{/key}
+    {:else if nav.pestana === 'codigo'}
       <LimiteVista mensaje="No se pudo abrir Código.">
       {#await import('../inspector/Inspector.svelte')}<CargaEscritorio mensaje="Cargando código…" />{:then modulo}
         <modulo.default repo={contextoReal?.repo ?? ''} modoInicial={nav.modoCodigo} alCambiar={modo => nav.modoCodigo = modo} revisionTarea={tarea ? revisionTarea : undefined} />
@@ -214,7 +176,7 @@
         </LimiteVista>
       </div>
     {:else if nav.pestana === 'tablero'}
-      {#key proyecto.id}<TableroProyecto vista="tablero" {proyecto} repo={contextoReal?.repo ?? ''} {nuevaTarea} {avances} />{/key}
+      {#key proyecto.id}<TableroProyecto proyecto={proyecto.id} tareas={tareasProyecto} {nuevaTarea} abrir={(id, fase) => abrirTarea(id, 'fases', fase)} />{/key}
     {:else if !tarea}
       {#if verInforme && importacion}
         <LimiteVista mensaje="No se pudo abrir el informe de importación.">
@@ -233,16 +195,6 @@
             <button class="fila-escritorio" onclick={() => irTarea(proyecto.id, fila.id, destino)}><Icono nombre={destino === 'chat' ? 'chat' : 'onda'} />{fila.titulo}</button>
           {:else}<p>Este proyecto todavía no tiene tareas.</p>{/each}
         </div>
-      {:else}
-        {#if terminada}
-          {#key terminada.id}
-            {#await import('./cierre/ResumenCierre.svelte') then modulo}
-              <modulo.default id={terminada.id} proyectoId={proyecto.id} abrirRecorrido={nav.recorrido === proyecto.id}
-                alAbrirRecorrido={() => nav.recorrido = null} />
-            {/await}
-          {/key}
-        {/if}
-        {#key proyecto.id}<TableroProyecto {proyecto} repo={contextoReal?.repo ?? ''} {nuevaTarea} {avances} />{/key}
       {/if}
     {:else if nav.pestana === 'chat'}<div class="contenido-pestana"><ChatTarea comentariosPasados={comentariosPasados?.tarea === tarea.id ? comentariosPasados?.marca : undefined} /></div>
     {:else if nav.pestana === 'fases'}<div class="contenido-pestana">
@@ -257,7 +209,6 @@
     {/if}
     </div>
     </div>
-    {/if}
     </PestanasSeccion>
   </section>
   {#if tarea && herramienta}
@@ -297,7 +248,7 @@
   .contenido-herramienta { padding:12px; }
   .vista { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; padding-inline:var(--espacio-vista); padding-block-start:var(--espacio-vista); }
   .vista.codigo { grid-template-rows:minmax(0,1fr); }
-  .vista:has(> :global(.tablero)) { padding:0; overflow-x:hidden; }
+  .vista.portada { padding:0; overflow-x:hidden; }
   .vista.codigo > :global(*) { grid-area:1/1; }
   .elegir-tarea { min-width:0; font-size:13px; color:var(--txt2); }
   .contenido-pestana { grid-area:1/1; min-width:0; }

@@ -3,7 +3,7 @@
   import { actividadCorrida, type RespuestaActividadCorrida } from '$lib/servicios/vistaFases';
   import { enTauri } from '$lib/util/tauri';
   import Icono from '$lib/ui/Icono.svelte';
-  import { avisoHuella } from './huellaModelo';
+  import { avisoHuella, juntarHuellas } from './huellaModelo';
 
   let { fases, abrir }: { fases: TareaObjetivo[]; abrir: (fase: string, evento: MouseEvent) => void } = $props();
   let avisos = $state<{ fase: string; aviso: string; bloqueo: boolean }[]>([]);
@@ -21,7 +21,7 @@
       }
       const aviso = avisoHuella(resumen);
       return aviso ? [{ fase, aviso: aviso.texto, bloqueo: aviso.bloqueo }] : [];
-    })).then(filas => { if (vigente) avisos = filas.flat(); });
+    })).then(filas => { if (vigente) avisos = juntarHuellas(filas.flat()); });
     return () => { vigente = false; };
   });
 </script>
@@ -35,7 +35,7 @@
 {/each}
 
 <style>
-  .huella { display: flex; gap: .5rem; align-items: center; padding: .35rem 0; font-size: 13px; }
+  .huella { display: flex; gap: 10px; align-items: center; padding: 6px 0; color: var(--txt2); font-size: 14px; }
   .huella > span { flex: 1; }
-  .bloqueo > span { font-weight: 600; }
+  .bloqueo > span { color: var(--hoy-rojo-texto); font-weight: 600; }
 </style>

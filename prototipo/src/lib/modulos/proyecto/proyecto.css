@@ -41,6 +41,8 @@
 #seccion-activa .estilo-proyecto .icono-vista:is(:hover, [aria-pressed='true']):not(:disabled) { background:var(--hoy-fila); color:var(--hoy-titulo); }
 #seccion-activa .estilo-proyecto :is(.control-vista, .b):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
 #seccion-activa .estilo-proyecto select:not(.elige select) { border:0; border-radius:9px; background-color:var(--hoy-fila); color:var(--txt); }
+/* La acción principal del foco tiene un solo tamaño, venga del componente que venga. */
+#seccion-activa .estilo-proyecto .acciones-fases .control-vista { min-height:46px; padding:0 24px; border-radius:23px; font-size:16px; font-weight:650; }
 
 /* Menús. */
 #seccion-activa .estilo-proyecto .contenido-popover-vista {

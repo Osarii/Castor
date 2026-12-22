@@ -80,7 +80,7 @@ test('pastillas y tiempo real comparten familia, forma y punto del motor', async
   expect(await leer('./PastillaCategoria.svelte')).toContain('pastilla-semantica categoria-semantica');
   const punto = await leer('./PuntoAgente.svelte');
   for (const requisito of ['bucleLineal(', 'visibilitychange', 'reducido.current', 'movimientoReducido()', 'visible()']) expect(punto).toContain(requisito);
-  for (const ruta of ['../modulos/persistente/FasesResumen.svelte', '../modulos/proyecto/FasesPortada.svelte',
+  for (const ruta of ['../modulos/persistente/FasesResumen.svelte',
     '../modulos/hoy/Hoy.svelte', '../modulos/apps/ListaApps.svelte']) expect(await leer(ruta)).toContain('<PastillaEstado');
   for (const ruta of ['../shell/Principal.svelte', '../shell/ListaFuentes.svelte', '../modulos/persistente/LineaTiempoTraza.svelte']) expect(await leer(ruta)).toContain('<PuntoAgente');
 });
