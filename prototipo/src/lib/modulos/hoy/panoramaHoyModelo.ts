@@ -10,7 +10,7 @@ import { agruparTareas, type TareaProyecto } from './hoyModelo';
 
 export type BitacoraHoy = Readonly<Record<string, ReturnType<typeof verificacionesDesdeBitacora>>>;
 export type CierresHoy = Readonly<Record<string, CierreProyecto | null>>;
-const INACTIVIDAD = 3 * 86_400_000;
+export const INACTIVIDAD = 3 * 86_400_000;
 const fallida = (fase: TareaObjetivo) => ['fallida', 'fallida_auditoria', 'auditoria_incompleta', 'bloqueada', 'parcial'].includes(fase.estado);
 const esperaCuota = (fase: TareaObjetivo) => fase.estado === 'pendiente' ? fase.espera_cuota : undefined;
 

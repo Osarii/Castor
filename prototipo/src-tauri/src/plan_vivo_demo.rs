@@ -12,6 +12,9 @@ use fiber_rs::actividad_corrida::{ActividadCorrida, AlcanceActividad, PasoActivi
 use fiber_rs::ahora_fase::{EstadoActividadAhora, EventoAgrupado, ResumenAhora};
 use fiber_rs::avance_fase::{AvanceFase, AvanceFaseActiva, EstadoPasoPlan, PasoPlanAvance};
 
+use fiber_rs::portada_hoy::{EstadoPortada, PortadaHoy};
+use fiber_rs::resumen_movil::{DetalleMovil, EstadoFaseMovil, EstadoProyectoMovil, FaseMovil, ProyectoMovil};
+
 use crate::plan_vivo::RespuestaPreguntaFase;
 
 pub(crate) const ENV_DEMO: &str = "QUIMERA_PLAN_VIVO_DEMO";
@@ -271,6 +274,39 @@ pub(crate) fn fase_demo_en_segundo(segundos: u64) -> AvanceFaseActiva {
 pub(crate) fn fase_demo_actual() -> AvanceFaseActiva {
     let segs = INICIO_DEMO.get_or_init(Instant::now).elapsed().as_secs();
     fase_demo_en_segundo(segs)
+}
+
+/// Pone la fase de ejemplo en la portada de Hoy, sin acciones que toquen el motor.
+pub(crate) fn portada_demo(real: PortadaHoy) -> PortadaHoy {
+    let fase = fase_demo_actual();
+    let foco = DetalleMovil {
+        proyecto: ProyectoMovil {
+            id: fase.objetivo_id,
+            titulo: fase.objetivo_titulo,
+            estado: EstadoProyectoMovil::Trabajando,
+            creado_en: String::new(),
+            fases: (0..fase.total_fases).map(|i| FaseMovil {
+                id: if i == fase.fase_indice { fase.tarea_id.clone() } else { format!("fase-{}", i + 1) },
+                titulo: if i == fase.fase_indice { fase.fase_titulo.clone() } else { format!("Fase {}", i + 1) },
+                estado: match i.cmp(&fase.fase_indice) {
+                    std::cmp::Ordering::Less => EstadoFaseMovil::Verificada,
+                    std::cmp::Ordering::Equal => EstadoFaseMovil::EnCurso,
+                    std::cmp::Ordering::Greater => EstadoFaseMovil::Pendiente,
+                },
+            }).collect(),
+            fase_actual: Some(fase.fase_indice),
+            ahora: Some(fase.ahora.frase),
+            agente: Some("Codex".into()),
+            aviso: None,
+            acciones: vec![],
+        },
+        inicio_ms: None,
+        pasos: vec![],
+        eventos: vec![],
+        pruebas_pasadas: fase.avance.pruebas_pasadas,
+        archivos_cambiados: None,
+    };
+    PortadaHoy { estado: EstadoPortada::Trabajando, foco: Some(foco), ..real }
 }
 
 /// Respuesta fija razonable en modo demo sin invocar ningún proveedor ni agente.

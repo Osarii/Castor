@@ -123,12 +123,15 @@ pub fn listar(data: &Path, trabajando: &dyn Fn(&str) -> bool) -> Result<Vec<Proy
 /// Detalle de un proyecto con lo que ocurre en su fase actual. Es de solo lectura.
 pub fn detalle(data: &Path, id: &str, trabajando: bool) -> Result<Option<DetalleMovil>, String> {
     let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
-    let Some(o) = objetivos.iter().find(|o| o.id == id) else { return Ok(None) };
+    Ok(objetivos.iter().find(|o| o.id == id).map(|o| detallar(data, o, trabajando)))
+}
+
+pub(crate) fn detallar(data: &Path, o: &Objetivo, trabajando: bool) -> DetalleMovil {
     let proyecto = resumir(data, o, trabajando);
     let mut salida = DetalleMovil {
         proyecto, inicio_ms: None, pasos: vec![], eventos: vec![], pruebas_pasadas: None, archivos_cambiados: None,
     };
-    let Some(indice) = salida.proyecto.fase_actual else { return Ok(Some(salida)) };
+    let Some(indice) = salida.proyecto.fase_actual else { return salida };
     let tarea = &o.tareas[indice];
     let vista = avance_fase_tarea(data, o, tarea, indice);
     salida.pasos = vista.avance.pasos.iter()
@@ -145,7 +148,7 @@ pub fn detalle(data: &Path, id: &str, trabajando: bool) -> Result<Option<Detalle
         salida.archivos_cambiados = crate::objetivo_resultado::leer_evidencia(data, mision).ok().flatten()
             .map(|e| e.changed_files.len());
     }
-    Ok(Some(salida))
+    salida
 }
 
 fn revisando(data: &Path, t: &Tarea) -> bool {
@@ -174,7 +177,7 @@ fn titulo_fase(t: &Tarea, indice: usize) -> String {
         .map_or_else(|| format!("Fase {}", indice + 1), |s| recortar(s, MAX_TITULO))
 }
 
-fn resumir(data: &Path, o: &Objetivo, trabajando: bool) -> ProyectoMovil {
+pub(crate) fn resumir(data: &Path, o: &Objetivo, trabajando: bool) -> ProyectoMovil {
     let vigente = !o.cancelado && !o.vencido;
     let fases: Vec<FaseMovil> = o.tareas.iter().enumerate()
         .map(|(i, t)| FaseMovil { id: t.entrada.id.clone(), titulo: titulo_fase(t, i), estado: estado_fase(data, t) })
@@ -306,4 +309,4 @@ fn recortar(texto: &str, maximo: usize) -> String {
 
 #[cfg(test)]
 #[path = "resumen_movil/tests.rs"]
-mod tests;
+pub(crate) mod tests;

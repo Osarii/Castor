@@ -2,271 +2,56 @@
   import { usarNavegacion } from '$lib/estado';
   import type { ResumenCuotaCuenta } from '$lib/servicios/planVivo';
   import IconoAgente from '$lib/ui/IconoAgente.svelte';
-  import { anilloProgreso, contar, superficieHover } from '$lib/ui/movimiento';
+  import { progreso } from '$lib/ui/movimiento';
+  import { gruposCuota } from './portadaHoyModelo';
 
-  const RADIO = 22;
-  const CIRCUNFERENCIA = 2 * Math.PI * RADIO;
-
-  let {
-    cuotas,
-    consumoLinea,
-  }: {
+  let { cuotas, consumoLinea }: {
     cuotas: readonly ResumenCuotaCuenta[];
     consumoLinea: string | null;
   } = $props();
 
   const nav = usarNavegacion();
-
-  function porcentajeTarjeta(c: ResumenCuotaCuenta): number | null {
-    if (c.sesion_disponible != null) return c.sesion_disponible;
-    if (c.semana_disponible != null) return c.semana_disponible;
-    return null;
-  }
-
-  function textoReinicioTarjeta(c: ResumenCuotaCuenta): string {
-    if (c.sesion_disponible != null) {
-      return c.sesion_reinicio_texto ?? 'Sin hora de reinicio';
-    }
-    if (c.semana_disponible != null) {
-      return c.semana_reinicio_texto ?? 'Ventana semanal';
-    }
-    return c.motivo || 'Cuota sin dato';
-  }
+  const grupos = $derived(gruposCuota(cuotas));
+  const valores = new Map<string, number>();
 </script>
 
-<section id="cuotas-hoy" class="seccion-cuotas" aria-labelledby="titulo-cuotas-hoy">
-  <div class="cabecera-seccion">
-    <h3 id="titulo-cuotas-hoy">Cuotas</h3>
-    {#if consumoLinea}
-      <button
-        type="button"
-        class="consumo-hoy"
-        onclick={() => nav.irSeccion('consumo')}
-        title="Ver detalle del consumo de hoy"
-      >
-        {consumoLinea}
-      </button>
-    {/if}
-  </div>
-
-  {#if cuotas.length}
-    <ul class="cuadricula-cuotas">
-      {#each cuotas as c (c.id)}
-        {@const pct = porcentajeTarjeta(c)}
-        {@const soloSemana = c.sesion_disponible == null && c.semana_disponible != null}
-        <li class="cuota-item">
-          <button
-            type="button"
-            class="tarjeta-cuota"
-            data-fila
-            data-tono={c.tono}
-            use:superficieHover
-            onclick={() => nav.irSeccion('cuotas')}
-            aria-label={`${c.proveedor_nombre} · ${c.cuenta_nombre} · ${pct != null ? `${pct} % disponible` : 'sin dato'}`}
-          >
-            <div class="anillo-cuota" aria-hidden="true">
-              <svg viewBox="0 0 54 54">
-                <circle class="pista" cx="27" cy="27" r={RADIO} />
-                {#if pct != null}
-                  <circle
-                    class="valor"
-                    cx="27"
-                    cy="27"
-                    r={RADIO}
-                    use:anilloProgreso={{ porcentaje: pct, circunferencia: CIRCUNFERENCIA }}
-                  />
-                {/if}
-              </svg>
-              <span class="porcentaje">
-                {#if pct != null}
-                  <span use:contar={{ valor: pct, entrada: true, cambios: true }}>{pct}</span>%
-                {:else}
-                  —
-                {/if}
-              </span>
-            </div>
-
-            <div class="info-cuota">
-              <div class="identidad-cuota">
-                <span class="icono-agente">
-                  <IconoAgente agente={c.proveedor || c.proveedor_nombre} tamano={16} />
-                </span>
-                <strong>{c.proveedor_nombre}</strong>
-                <span class="cuenta-nombre">{c.cuenta_nombre}</span>
-              </div>
-              <small class="reinicio" title={textoReinicioTarjeta(c)}>{textoReinicioTarjeta(c)}</small>
-              <small class="semana">{#if !soloSemana && c.semana_disponible != null}Semana · {c.semana_disponible}%{:else}&nbsp;{/if}</small>
-            </div>
-          </button>
-        </li>
-      {/each}
-    </ul>
+<section id="cuotas-hoy" aria-labelledby="titulo-cuotas-hoy">
+  <h3 id="titulo-cuotas-hoy">Cuotas</h3>
+  {#each grupos as g (g.proveedor)}
+    <button type="button" class="grupo" data-fila onclick={() => nav.irSeccion('cuotas')}>
+      <span class="linea"><strong><IconoAgente agente={g.proveedor} tamano={15} />{g.nombre}</strong><span>{g.resumen}</span></span>
+      <span class="barras">
+        {#each g.cuentas as c (c.id)}
+          <span class="pista-cuota" role="img" aria-label={c.lectura} title={c.lectura} data-tono={c.tono}>
+            <span use:progreso={{ valor: (c.disponible ?? 0) / 100, id: c.id, valores }}></span>
+          </span>
+        {/each}
+      </span>
+      {#if g.nota}<small title={g.nota}>{g.nota}</small>{/if}
+    </button>
   {:else}
-    <p class="vacio">Sin cuentas con datos de cuota todavía.</p>
+    <p>Sin cuentas con datos de cuota todavía.</p>
+  {/each}
+  {#if consumoLinea}
+    <button type="button" class="consumo" onclick={() => nav.irSeccion('consumo')} title="Ver detalle del consumo de hoy">{consumoLinea[0].toLocaleUpperCase('es-CR')}{consumoLinea.slice(1)}</button>
   {/if}
 </section>
 
 <style>
-  .seccion-cuotas {
-    display: grid;
-    gap: 12px;
-    padding-top: 16px;
-    border-top: 1px solid var(--linea);
-  }
-  .cabecera-seccion {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  h3 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 650;
-    color: var(--txt);
-  }
-  .consumo-hoy {
-    padding: 2px 6px;
-    border: 0;
-    border-radius: var(--r-sm);
-    background: transparent;
-    color: var(--txt2);
-    font: inherit;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-  }
-  .consumo-hoy:hover {
-    color: var(--txt);
-    background: var(--hover);
-  }
-
-  .cuadricula-cuotas {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
-    gap: 10px;
-  }
-  .cuota-item {
-    min-width: 0;
-    display: flex;
-  }
-  .tarjeta-cuota {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    height: 100%;
-    min-height: 84px;
-    padding: 12px 14px;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-panel);
-    background: var(--panel);
-    color: var(--txt);
-    text-align: start;
-    font: inherit;
-    cursor: pointer;
-  }
-  .tarjeta-cuota:hover {
-    border-color: var(--linea2);
-  }
-  .tarjeta-cuota[data-tono='rojo'] { --color-cuota: var(--rojo); }
-  .tarjeta-cuota[data-tono='ambar'] { --color-cuota: var(--atn); }
-  .tarjeta-cuota[data-tono='verde'] { --color-cuota: var(--ok); }
-  .tarjeta-cuota[data-tono='neutro'] { --color-cuota: var(--linea2); }
-
-  .anillo-cuota {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    flex: none;
-  }
-  .anillo-cuota svg,
-  .porcentaje {
-    grid-area: 1 / 1;
-  }
-  .anillo-cuota svg {
-    width: 52px;
-    height: 52px;
-    transform: rotate(-90deg);
-    display: block;
-    overflow: visible;
-  }
-  .anillo-cuota circle {
-    fill: none;
-    stroke-width: 3.5;
-    stroke-linecap: round;
-  }
-  .pista {
-    stroke: color-mix(in srgb, var(--color-cuota) 18%, var(--linea));
-  }
-  .valor {
-    stroke: var(--color-cuota);
-  }
-  .porcentaje {
-    font-family: var(--mono);
-    font-size: 12px;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    color: var(--txt);
-    text-align: center;
-  }
-
-  .info-cuota {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    gap: 2px;
-  }
-  .identidad-cuota {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    white-space: nowrap;
-  }
-  .icono-agente {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    color: var(--txt2);
-  }
-  .identidad-cuota strong {
-    font-size: 13px;
-    font-weight: 650;
-    color: var(--txt);
-  }
-  .cuenta-nombre {
-    font-size: 12px;
-    color: var(--txt2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .reinicio {
-    font-size: 12px;
-    color: var(--txt3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .semana {
-    font-size: 11px;
-    color: var(--txt2);
-    font-variant-numeric: tabular-nums;
-  }
-  .vacio {
-    margin: 0;
-    font-size: 12px;
-    color: var(--txt3);
-  }
+  section { min-width:0; }
+  h3 { margin:0 0 10px; color:var(--hoy-titulo); font-size:21px; font-weight:700; letter-spacing:-.015em; }
+  .grupo { display:block; width:calc(100% + 20px); margin:0 -10px 3px; padding:7px 10px; border-radius:10px; }
+  .grupo:hover { background:var(--hoy-fila); }
+  button:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  .linea { display:flex; justify-content:space-between; gap:10px; font-size:15px; }
+  .linea strong { display:inline-flex; align-items:center; gap:7px; color:var(--txt); font-weight:600; }
+  .linea > span { color:var(--txt2); font-variant-numeric:tabular-nums; }
+  .barras { display:flex; gap:5px; margin-top:7px; }
+  .pista-cuota { flex:1; height:9px; overflow:hidden; border-radius:3px; background:var(--figura-pendiente); }
+  .pista-cuota > span { display:block; height:100%; background:var(--figura-lista); transform-origin:left; }
+  .pista-cuota[data-tono='rojo'] > span { background:var(--figura-atencion); }
+  small { display:block; margin-top:6px; overflow:hidden; color:var(--txt2); font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
+  .consumo { margin-top:6px; padding:4px 0; color:var(--txt2); font-size:13px; }
+  .consumo:hover { color:var(--hoy-titulo); }
+  p { margin:0; color:var(--txt2); font-size:14px; }
 </style>

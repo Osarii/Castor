@@ -17,16 +17,18 @@
     ...accionesAjustes,
     { id: 'salir', text: 'Cerrar sesión', action: () => { void cerrarSesionEscritorio(); } },
   ];
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { NombreIcono } from '$lib/iconos';
-  import { cambio, scrollSuave, segmentado } from '$lib/ui/movimiento';
+  import { cambio, desplazarHacia, scrollSuave, segmentado } from '$lib/ui/movimiento';
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
+  import FiguraProyecto from '$lib/modulos/hoy/FiguraProyecto.svelte';
+  import type { TonoLado } from '$lib/modulos/hoy/portadaHoyModelo';
 
-  type Fila = { id: string; nombre: string; icono?: NombreIcono; detalle?: string; subdetalle?: string; urlGithub?: string | null; cantidad?: number; ruta?: string; error?: string; trabajando?: boolean };
+  type Fila = { id: string; nombre: string; icono?: NombreIcono; detalle?: string; subdetalle?: string; urlGithub?: string | null; cantidad?: number; ruta?: string; error?: string; trabajando?: boolean; lados?: readonly TonoLado[] };
   type Grupo = { titulo?: string; destino?: string; plegable?: boolean; filas: Fila[]; vacio?: string };
-  let { grupos, activa, seleccionar, prepararAgentes, nuevaApp }: {
-    grupos: Grupo[]; activa: string; seleccionar: (id: string) => void; prepararAgentes?: () => void; nuevaApp?: () => void;
+  let { grupos, herramientas, activa, seleccionar, prepararAgentes, nuevaApp }: {
+    grupos: Grupo[]; herramientas: Grupo[]; activa: string; seleccionar: (id: string) => void; prepararAgentes?: () => void; nuevaApp?: () => void;
   } = $props();
   let plegados = $state<Record<string, boolean>>({});
   for (const grupo of ['Capacidades', 'Conocimiento', 'Reuniones']) {
@@ -34,9 +36,25 @@
   }
 
   $effect(() => {
-    const grupo = grupos.find(g => g.plegable && g.filas.some(f => f.id === activa))?.titulo;
+    const grupo = herramientas.find(g => g.plegable && g.filas.some(f => f.id === activa))?.titulo;
     if (grupo) untrack(() => { plegados[grupo] = false; });
   });
+
+  const marca = Array<TonoLado>(6).fill('lista');
+  let abiertas = $state(leerLocal('quimera:fuentes:mas') === 'true');
+  let botonMas = $state<HTMLButtonElement>();
+  // Llegar a una herramienta por la paleta, un atajo o un enlace también la deja a la vista.
+  const herramientaActiva = $derived(herramientas.some(g => g.destino === activa || g.filas.some(f => f.id === activa)));
+  $effect(() => { if (herramientaActiva) abiertas = true; });
+  async function alternarHerramientas() {
+    abiertas = !abiertas;
+    guardarLocal('quimera:fuentes:mas', String(abiertas));
+    if (!abiertas) return;
+    await tick();
+    // Sin desborde no hay nada que acercar, y el salto terminaría moviendo la ventana.
+    const lista = botonMas?.parentElement;
+    if (lista && lista.scrollHeight > lista.clientHeight + 1) desplazarHacia(botonMas, { bloque: 'start', margen: 4 });
+  }
 
   function alternar(grupo: string) {
     plegados[grupo] = !plegados[grupo];
@@ -45,7 +63,7 @@
 
   let lista = $state<HTMLElement>();
   $effect.pre(() => {
-    const agentes = grupos.find(grupo => grupo.destino === 'agentes')?.filas;
+    const agentes = herramientas.find(grupo => grupo.destino === 'agentes')?.filas;
     untrack(() => {
       const foco = document.activeElement;
       if (!(foco instanceof HTMLElement) || !lista?.contains(foco)) return;
@@ -93,52 +111,64 @@
 
 <svelte:window onkeydown={mover} />
 
+{#snippet gruposDe(lista: Grupo[])}
+  {#each lista as grupo (grupo.titulo ?? '')}
+    {#if grupo.titulo}
+      {#if grupo.plegable}
+        <button class="grupo" aria-expanded={!plegados[grupo.titulo]} onclick={() => alternar(grupo.titulo!)}>{grupo.titulo}<span aria-hidden="true">{plegados[grupo.titulo] ? '›' : '⌄'}</span></button>
+      {:else if grupo.destino}
+        <button class="grupo destino" data-fila aria-current={activa === grupo.destino ? 'page' : undefined}
+          onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
+          onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
+          onclick={() => seleccionar(grupo.destino!)}>{grupo.titulo}</button>
+      {:else}
+        <h2 class="grupo">{grupo.titulo}</h2>
+      {/if}
+    {/if}
+    {#if !grupo.titulo || !plegados[grupo.titulo]}
+      {#each grupo.filas as fila (fila.id)}
+        <button class="fila" class:con-subdetalle={fila.subdetalle && !fila.lados} aria-label={fila.lados && fila.detalle ? `${fila.nombre}, ${fila.detalle}` : undefined} title={fila.error ?? (fila.subdetalle || fila.lados ? [fila.nombre, fila.subdetalle, fila.detalle].filter(Boolean).join(' · ') : undefined)} data-fila data-lateral-id={fila.id} data-recorrido={fila.id === 'lista-proyectos' ? 'arbol' : undefined} aria-current={activa === fila.id ? 'page' : undefined}
+          onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
+          onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
+          onclick={() => seleccionar(fila.id)} oncontextmenu={e => contexto(e, fila)}>
+          <span class="marca-fila">
+            {#if fila.lados}<FiguraProyecto lados={fila.lados} tamano={20} gruesa />
+            {:else if fila.trabajando}
+              {#await import('$lib/ui/orbe/Orbe.svelte')}
+                <PuntoAgente estado="Trabajando" animar={true} />
+              {:then modulo}
+                <modulo.default estado="pensando" tamano={20} decorativo />
+              {:catch}
+                <PuntoAgente estado="Trabajando" animar={true} />
+              {/await}
+            {:else if fila.id === 'hoy'}<FiguraProyecto lados={marca} tamano={18} gruesa />
+            {:else if fila.icono}<Icono nombre={fila.icono} tamano={16} />
+            {:else}<PuntoAgente estado={fila.detalle} animar={true} />{/if}
+          </span>
+          <span class="identidad">
+            <span class="nombre" title={fila.error ?? fila.nombre}>{fila.nombre}</span>
+            {#if fila.subdetalle && !fila.lados}<span class="subdetalle" title={fila.subdetalle}>{fila.subdetalle}</span>{/if}
+          </span>
+          {#if fila.cantidad}<span data-recorrido="necesitan" class="dato" class:atencion={fila.cantidad > 0} use:cambio={{ valor: fila.cantidad }} aria-label={`${fila.cantidad} esperan tu decisión`}>{fila.cantidad}</span>
+          {:else if fila.detalle && !fila.lados?.length}<span class="dato" class:atencion={fila.detalle === 'Requiere atención'} use:cambio={{ valor: fila.detalle }}>{fila.detalle}</span>{/if}
+        </button>
+      {:else}
+        {#if grupo.vacio}<p>{grupo.vacio}</p>{/if}
+      {/each}
+    {/if}
+  {/each}
+{/snippet}
+
 <aside class="fuentes" data-recorrido="riel" aria-label="Lista de fuentes">
   <div class="semaforos" data-tauri-drag-region></div>
   <nav aria-label="Fuentes" bind:this={lista} use:scrollSuave use:segmentado={{ valor: activa, lateral: true, actual: true }}>
-    {#each grupos as grupo (grupo.titulo ?? '')}
-      {#if grupo.titulo}
-        {#if grupo.plegable}
-          <button class="grupo" aria-expanded={!plegados[grupo.titulo]} onclick={() => alternar(grupo.titulo!)}>{grupo.titulo}<span aria-hidden="true">{plegados[grupo.titulo] ? '›' : '⌄'}</span></button>
-        {:else if grupo.destino}
-          <button class="grupo destino" data-fila aria-current={activa === grupo.destino ? 'page' : undefined}
-            onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
-            onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
-            onclick={() => seleccionar(grupo.destino!)}>{grupo.titulo}</button>
-        {:else}
-          <h2 class="grupo">{grupo.titulo}</h2>
-        {/if}
-      {/if}
-      {#if !grupo.titulo || !plegados[grupo.titulo]}
-        {#each grupo.filas as fila (fila.id)}
-          <button class="fila" class:con-subdetalle={fila.subdetalle} title={fila.error ?? (fila.subdetalle ? [fila.nombre, fila.subdetalle, fila.detalle].join(' · ') : undefined)} data-fila data-lateral-id={fila.id} data-recorrido={fila.id === 'lista-proyectos' ? 'arbol' : undefined} aria-current={activa === fila.id ? 'page' : undefined}
-            onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
-            onfocus={grupo.destino === 'agentes' ? prepararAgentes : undefined}
-            onclick={() => seleccionar(fila.id)} oncontextmenu={e => contexto(e, fila)}>
-            <span class="marca-fila">
-              {#if fila.trabajando}
-                {#await import('$lib/ui/orbe/Orbe.svelte')}
-                  <PuntoAgente estado="Trabajando" animar={true} />
-                {:then modulo}
-                  <modulo.default estado="pensando" tamano={20} decorativo />
-                {:catch}
-                  <PuntoAgente estado="Trabajando" animar={true} />
-                {/await}
-              {:else if fila.icono}<Icono nombre={fila.icono} tamano={14} />
-              {:else}<PuntoAgente estado={fila.detalle} animar={true} />{/if}
-            </span>
-            <span class="identidad">
-              <span class="nombre" title={fila.error ?? fila.nombre}>{fila.nombre}</span>
-              {#if fila.subdetalle}<span class="subdetalle" title={fila.subdetalle}>{fila.subdetalle}</span>{/if}
-            </span>
-            {#if fila.cantidad != null}<span data-recorrido="necesitan" class="dato" class:atencion={fila.cantidad > 0} use:cambio={{ valor: fila.cantidad }} aria-label={`${fila.cantidad} esperan tu decisión`}>{fila.cantidad}</span>
-            {:else if fila.detalle}<span class="dato" class:atencion={fila.detalle === 'Requiere atención'} use:cambio={{ valor: fila.detalle }}>{fila.detalle}</span>{/if}
-          </button>
-        {:else}
-          {#if grupo.vacio}<p>{grupo.vacio}</p>{/if}
-        {/each}
-      {/if}
-    {/each}
+    {@render gruposDe(grupos)}
+    <button type="button" class="fila mas" bind:this={botonMas} aria-expanded={abiertas} onclick={() => void alternarHerramientas()}>
+      <span class="marca-fila"><Icono nombre="mosaico" tamano={16} /></span>
+      <span class="identidad"><span class="nombre">Más herramientas</span></span>
+      <span class="dato" aria-hidden="true">{abiertas ? '⌄' : '›'}</span>
+    </button>
+    {#if abiertas}<div class="herramientas">{@render gruposDe(herramientas)}</div>{/if}
   </nav>
   {#if nombre && enEscritorio}
     <div class="perfil">
@@ -154,25 +184,30 @@
 </aside>
 
 <style>
-  .fuentes { width:232px; flex:none; display:flex; flex-direction:column; min-height:0; border-inline-end:1px solid var(--linea); background:var(--lado); }
+  .fuentes { width:232px; flex:none; display:flex; flex-direction:column; min-height:0; border-inline-end:1px solid var(--linea); background:var(--menu-fondo); }
   :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) .fuentes { background:var(--lado-translucido); }
   .semaforos { height:52px; flex:none; }
-  nav { flex:1; min-height:0; overflow:auto; padding:0 8px 8px; }
+  nav { flex:1; min-height:0; overflow:auto; padding:0 10px 8px; display:flex; flex-direction:column; }
+  nav > :global(*) { flex:none; }
   .fila,.grupo { display:flex; width:100%; gap:8px; align-items:center; text-align:start; padding:0 8px; }
-  .fila { height:28px; border-radius:6px; color:var(--txt2); font-size:13px; }
+  .fila { height:36px; gap:11px; border-radius:9px; color:var(--txt2); font-size:14px; font-weight:500; }
+  /* El margen automático la lleva al fondo; el borde guarda distancia cuando la lista llena el alto. */
+  .mas { height:50px; margin-top:auto; border-top:14px solid transparent; background-clip:padding-box; }
+  .herramientas { padding-bottom:12px; }
+  .herramientas .fila { height:30px; font-size:13px; font-weight:400; }
   @media (hover: hover) {
     button:is(.grupo,.fila):hover:not([aria-current]) { background:var(--hover); }
   }
-  :is(.fila,.destino)[aria-current] { background:var(--sel); color:var(--pri-t); }
+  :is(.fila,.destino)[aria-current] { background:var(--menu-activo); color:var(--hoy-titulo); font-weight:600; }
   nav:global([data-pastilla]) :is(.fila,.destino)[aria-current] { background:transparent; }
-  nav :global(.pastilla-movimiento) { background:var(--sel) !important; box-shadow:var(--vidrio-pastilla-sombra, none) !important; }
+  nav :global(.pastilla-movimiento) { background:var(--menu-activo) !important; box-shadow:var(--vidrio-pastilla-sombra, none) !important; }
   :global(:root[data-ventana-inactiva]) :is(.fila,.destino)[aria-current] { color:var(--txt2); }
   .fila:active { background:var(--sel); }
   .fila :global(svg) { flex:none; }
   .marca-fila { display:grid; place-items:center; width:20px; height:20px; flex:none; }
-  .grupo { justify-content:space-between; margin:10px 0 2px; height:22px; border-radius:6px; color:var(--txt3); font:600 11px var(--sans); }
-  .fila.con-subdetalle { height:40px; }
-  .con-subdetalle[data-lateral-id^="agente:"] { height:36px; }
+  .grupo { justify-content:space-between; margin:14px 0 3px; height:22px; border-radius:6px; color:var(--txt2); font:600 12px var(--sans); }
+  .fila.con-subdetalle, .herramientas .fila.con-subdetalle { height:40px; }
+  .herramientas .con-subdetalle[data-lateral-id^="agente:"] { height:36px; }
   .identidad { display:grid; flex:1; min-width:0; }
   .subdetalle { color:var(--txt3); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .nombre { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

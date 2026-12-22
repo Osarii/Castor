@@ -5,13 +5,13 @@ use serde_json::json;
 
 const SECRETO: &str = "/Users/persona/repositorio-privado";
 
-fn dir() -> std::path::PathBuf {
+pub(crate) fn dir() -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("quimera-movil-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
 
-fn objetivo(data: &Path, estados: &[EstadoTarea]) -> Objetivo {
+pub(crate) fn objetivo(data: &Path, estados: &[EstadoTarea]) -> Objetivo {
     let tareas = (1..=estados.len()).map(|n| TareaInput {
         id: format!("fase-{n}"), criterio: format!("Instrucciones internas {n}"), depende_de: vec![], revision_manual: false,
         archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,
