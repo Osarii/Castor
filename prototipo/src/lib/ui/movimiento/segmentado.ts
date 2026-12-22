@@ -77,10 +77,20 @@ export function segmentado(nodo: HTMLElement, seleccion: unknown) {
     else ubicar(elegido());
   });
   medir.observe(nodo);
-  if (leer(seleccion).subrayado) for (const boton of nodo.querySelectorAll('button')) medir.observe(boton);
-  if (leer(seleccion).lateral) for (const grupo of nodo.children) if (grupo !== pastilla) medir.observe(grupo);
-  const filas = leer(seleccion).actual ? new MutationObserver(() => ubicar(elegido())) : undefined;
-  filas?.observe(nodo, { childList: true });
+  // Los grupos pueden cambiar por dentro sin alterar el alto del nav (flex:1).
+  // Renovar las observaciones también libera las filas que dejaron de existir.
+  const observarFilas = () => {
+    medir.disconnect();
+    medir.observe(nodo);
+    if (subrayado || leer(seleccion).lateral) {
+      for (const boton of nodo.querySelectorAll('button')) medir.observe(boton);
+      for (const grupo of nodo.children) if (grupo !== pastilla) medir.observe(grupo);
+    }
+  };
+  observarFilas();
+  const filas = new MutationObserver(() => { observarFilas(); cuadro.pedir(); });
+  filas.observe(nodo, { childList: true, subtree: true, attributes: true,
+    attributeFilter: [atributo, 'hidden', 'aria-expanded'] });
   const limpiarPuntero = () => { puntero = undefined; };
   nodo.addEventListener('click', captar, true);
   nodo.addEventListener('keydown', limpiarPuntero, true);

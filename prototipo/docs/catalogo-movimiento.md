@@ -198,3 +198,7 @@ Se importan desde `$lib/ui/movimiento`. Las animaciones existentes conservan sus
 El resorte usa el tiempo real, así que se siente igual a 60 y a 120 Hz. Toda la escena comparte un reloj que se apaga en reposo. La geometría se mide al cambiar de tamaño, no en cada cuadro. Un elemento debe llevar un solo efecto que escriba `transform`; para combinar dos, se anidan. `desvelar` y `viajarDesde` animan `clip-path`, que puede salir del compositor: conviene usarlos de a uno.
 
 La demo está en `tests/design/portafolio.html`. Medición en el navegador integrado (Chromium, 144 Hz, 1280×800), recorriendo la página en 9 s: percentil 95 de 7,6 ms, máximo de 7,8 ms y ningún cuadro sobre 20 ms. Falta medir en WebKit.
+
+### Piezas comunes y barra lateral (encargo 00)
+- `ui/pagina/IndicadorDespliegue.svelte`: `a`, rotación 0 → 90°, .18 s, `power3.out`; compartido por Más herramientas, grupos y SeccionPagina. El motor aplica el destino quieto con movimiento reducido.
+- `segmentado`: conserva la selección de botones directos y anidados. Recalcula por cuadro tras cambios internos de filas y observa sus medidas; oculta la pastilla si desaparece la selección. No agrega animaciones de apertura ni entradas a las piezas comunes.

@@ -19,6 +19,7 @@
   ];
   import { tick, untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
   import type { NombreIcono } from '$lib/iconos';
   import { cambio, desplazarHacia, scrollSuave, segmentado } from '$lib/ui/movimiento';
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
@@ -115,7 +116,7 @@
   {#each lista as grupo (grupo.titulo ?? '')}
     {#if grupo.titulo}
       {#if grupo.plegable}
-        <button class="grupo" aria-expanded={!plegados[grupo.titulo]} onclick={() => alternar(grupo.titulo!)}>{grupo.titulo}<span aria-hidden="true">{plegados[grupo.titulo] ? '›' : '⌄'}</span></button>
+        <button class="grupo" aria-expanded={!plegados[grupo.titulo]} onclick={() => alternar(grupo.titulo!)}>{grupo.titulo}<IndicadorDespliegue abierto={!plegados[grupo.titulo]} /></button>
       {:else if grupo.destino}
         <button class="grupo destino" data-fila aria-current={activa === grupo.destino ? 'page' : undefined}
           onpointerenter={grupo.destino === 'agentes' ? prepararAgentes : undefined}
@@ -163,10 +164,11 @@
   <div class="semaforos" data-tauri-drag-region></div>
   <nav aria-label="Fuentes" bind:this={lista} use:scrollSuave use:segmentado={{ valor: activa, lateral: true, actual: true }}>
     {@render gruposDe(grupos)}
+    <div class="espacio-herramientas" aria-hidden="true"></div>
     <button type="button" class="fila mas" bind:this={botonMas} aria-expanded={abiertas} onclick={() => void alternarHerramientas()}>
       <span class="marca-fila"><Icono nombre="mosaico" tamano={16} /></span>
       <span class="identidad"><span class="nombre">Más herramientas</span></span>
-      <span class="dato" aria-hidden="true">{abiertas ? '⌄' : '›'}</span>
+      <IndicadorDespliegue abierto={abiertas} />
     </button>
     {#if abiertas}<div class="herramientas">{@render gruposDe(herramientas)}</div>{/if}
   </nav>
@@ -191,8 +193,9 @@
   nav > :global(*) { flex:none; }
   .fila,.grupo { display:flex; width:100%; gap:8px; align-items:center; text-align:start; padding:0 8px; }
   .fila { height:36px; gap:11px; border-radius:9px; color:var(--txt2); font-size:14px; font-weight:500; }
-  /* El margen automático la lleva al fondo; el borde guarda distancia cuando la lista llena el alto. */
-  .mas { height:50px; margin-top:auto; border-top:14px solid transparent; background-clip:padding-box; }
+  /* El espaciador crece con el alto libre; el margen real conserva los 14 px mínimos. */
+  nav > .espacio-herramientas { flex:1 0 0; }
+  .mas { margin-top:14px; }
   .herramientas { padding-bottom:12px; }
   .herramientas .fila { height:30px; font-size:13px; font-weight:400; }
   @media (hover: hover) {
