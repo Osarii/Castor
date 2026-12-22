@@ -72,3 +72,8 @@ test('las superficies de actividad no ofrecen abrir ni copiar eventos crudos', a
   const fases = await Bun.file(new URL('./FasesResumen.svelte', import.meta.url)).text();
   expect(fases).not.toMatch(/Ver registro|Ver detalle técnico|Copiar detalle|registroTraza|pasoVivo\.agente \? 'agente'/);
 });
+
+test('la palabra auditoría no se confunde con el rol auditor', () => {
+  expect(lenguajeLlano('La fase pasó las pruebas y la auditoría.')).toBe('La fase pasó las pruebas y la auditoría.');
+  expect(lenguajeLlano('auditor: PASS')).toBe('No se pudo completar este paso. Vuelve a intentarlo.');
+});

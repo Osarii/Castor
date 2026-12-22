@@ -62,10 +62,10 @@
 
 <style>
   details { margin-block: 6px; }
-  summary { cursor: pointer; }
+  summary { cursor: default; font-size: 14px; }
   form, label { display: grid; gap: 6px; }
   form { margin-block: 8px; }
-  textarea { box-sizing: border-box; width: 100%; resize: vertical; font: inherit; color: var(--txt); background: var(--atnf); border: 1px solid var(--linea2); border-radius: var(--r-panel); padding: 6px 8px; }
+  textarea { box-sizing: border-box; width: 100%; resize: vertical; font: inherit; color: var(--txt); background: var(--hoy-fila); border: 0; border-radius: 12px; padding: 10px 12px; }
   small { color: var(--txt2); }
   button { justify-self: start; }
   p { color: var(--rojo); margin: 0; overflow-wrap: anywhere; }

@@ -2,6 +2,7 @@
   import { textoHumano } from './textoHumanoModelo';
   import { servicioObjetivos, type ObjetivoPersistente, type TareaObjetivo } from '$lib/servicios/objetivos';
   import { tick } from 'svelte';
+  import { plegable } from '$lib/ui/transicion';
   import { relleno } from '$lib/ui/movimiento';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Confirmacion from '$lib/ui/Confirmacion.svelte';
@@ -33,6 +34,8 @@
   let base = $state('');
   let candidato = $state('');
   let confirmacion = $state(false);
+  let masAbierto = $state(false);
+  const secundarias = $derived(decision.mas.filter(a => a !== 'descartar' || !detenida));
   let cancelar = $state<HTMLButtonElement>();
   let volver = $state<HTMLButtonElement>();
   const pideConfirmacion = $derived(confirmacion && decision.mas.includes('cancelar'));
@@ -109,9 +112,7 @@
     {#if accion === 'reauditar'}
       <ReauditarFase objetivo={objetivo.id} fase={tarea} compacto {ocupado} {alActualizar} alError={alErrorAuditoria} />
     {:else if accion === 'cambios'}
-      <button type="button" class="control-vista primaria-vista" use:relleno onclick={alVerCambios}>
-        <EtiquetaRodante><Icono nombre="codigo" />Ver cambios</EtiquetaRodante>
-      </button>
+      <button type="button" class="control-vista" onclick={alVerCambios}>Ver cambios</button>
     {:else if accion === 'confirmarBase'}
       {@render formularioBase(true)}
     {:else if principal && !enRevision}
@@ -141,28 +142,36 @@
       <button type="button" class="control-vista peligro" disabled={ocupado}
         onclick={() => ejecutarAccion(() => servicioCorridaDetenida.cancelar(objetivo.id, tarea.id), 'Fase cancelada.')}>Cancelar corrida detenida</button>
     {/if}
-    {#each decision.mas as secundaria (secundaria)}
-      {#if secundaria === 'dividir'}
-        <button type="button" class="control-vista" disabled={ocupado} onclick={() => gestion?.alAbrirDivision(objetivo.id, tarea.id, objetivo.revision_plan)}>
-          <Icono nombre="nodo" />Dividir por archivos
-        </button>
-      {:else if secundaria === 'revertir'}
-        <form onsubmit={(e) => { e.preventDefault(); gestion?.alPrepararReversion(objetivo.id, tarea.id, candidato); }}>
-          <label for={`${idBase}-reversion`}>Commit candidato verificado (SHA de 40 caracteres)</label>
-          <input id={`${idBase}-reversion`} type="text" pattern="[0-9a-fA-F]{40}" bind:value={candidato} disabled={ocupado} required />
-          <button type="submit" class="control-vista" disabled={ocupado || !candidato}>Preparar reversión</button>
-        </form>
-      {:else if secundaria === 'descartar' && !detenida}
-        <button type="button" class="control-vista peligro" disabled={ocupado || objetivo.cancelado}
-          data-comando-fase="fase-descartar" onclick={() => gestion?.alDescartarTarea(objetivo.id, tarea.id)}>Descartar fase</button>
-      {:else if secundaria === 'cancelar'}
-        <button type="button" class="control-vista peligro" disabled={ocupado} bind:this={cancelar} onclick={() => void pedirCancelacion()}>Cancelar fase</button>
-      {:else if secundaria === 'reejecutar'}
-        <button type="button" class="control-vista" disabled={ocupado} onclick={reejecutar}>Reejecutar fase</button>
-      {:else if secundaria === 'ampliar'}
-        <button type="button" class="control-vista" disabled={ocupado} onclick={ampliar}>Permitir todo el proyecto</button>
-      {/if}
-    {/each}
+    {#if secundarias.length}
+      <!-- Sigue abierto al volver de confirmar, para devolver el foco al mismo botón. -->
+      <details class="mas-acciones" bind:open={masAbierto} use:plegable>
+        <summary>Más acciones</summary>
+        <div class="controles">
+      {#each secundarias as secundaria (secundaria)}
+        {#if secundaria === 'dividir'}
+          <button type="button" class="control-vista" disabled={ocupado} onclick={() => gestion?.alAbrirDivision(objetivo.id, tarea.id, objetivo.revision_plan)}>
+            <Icono nombre="nodo" />Dividir por archivos
+          </button>
+        {:else if secundaria === 'revertir'}
+          <form onsubmit={(e) => { e.preventDefault(); gestion?.alPrepararReversion(objetivo.id, tarea.id, candidato); }}>
+            <label for={`${idBase}-reversion`}>Commit candidato verificado (SHA de 40 caracteres)</label>
+            <input id={`${idBase}-reversion`} type="text" pattern="[0-9a-fA-F]{40}" bind:value={candidato} disabled={ocupado} required />
+            <button type="submit" class="control-vista" disabled={ocupado || !candidato}>Preparar reversión</button>
+          </form>
+        {:else if secundaria === 'descartar'}
+          <button type="button" class="control-vista peligro" disabled={ocupado || objetivo.cancelado}
+            data-comando-fase="fase-descartar" onclick={() => gestion?.alDescartarTarea(objetivo.id, tarea.id)}>Descartar fase</button>
+        {:else if secundaria === 'cancelar'}
+          <button type="button" class="control-vista peligro" disabled={ocupado} bind:this={cancelar} onclick={() => void pedirCancelacion()}>Cancelar fase</button>
+        {:else if secundaria === 'reejecutar'}
+          <button type="button" class="control-vista" disabled={ocupado} onclick={reejecutar}>Reejecutar fase</button>
+        {:else if secundaria === 'ampliar'}
+          <button type="button" class="control-vista" disabled={ocupado} onclick={ampliar}>Permitir todo el proyecto</button>
+        {/if}
+      {/each}
+        </div>
+      </details>
+    {/if}
     {/if}
   </div>
   {#if resultado}
@@ -177,6 +186,12 @@
   .decision { display:grid; gap:8px; min-width:0; overflow-wrap:anywhere; }
   .decision:has(.controles:empty):not(:has(.resultado)) { display:none; }
   .controles { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .mas-acciones[open] { flex-basis:100%; }
+  .mas-acciones summary { display:inline-flex; align-items:center; min-height:34px; padding:0 8px; border-radius:17px; color:var(--txt2); font-size:14px; font-weight:600; list-style:none; cursor:default; }
+  .mas-acciones summary::-webkit-details-marker { display:none; }
+  .mas-acciones summary:hover { color:var(--hoy-titulo); }
+  .mas-acciones summary:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  .mas-acciones .controles { padding-block:6px; }
   .controles:empty { display:none; }
   p { margin:0; }
   .control-vista { white-space:normal; text-align:start; }
@@ -184,9 +199,9 @@
   input:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
   form { display:grid; grid-template-columns:minmax(0, 22rem) auto; align-items:end; gap:6px 8px; }
   form label { grid-column:1/-1; }
-  input { min-width:0; width:100%; min-height:var(--h-control-g); padding:6px 8px; background:var(--campo); color:var(--txt); border:1px solid var(--linea2); border-radius:var(--r-control); font-family:var(--mono); }
-  .resultado { padding:8px 12px; border-radius:var(--r-control); background:var(--okf); color:var(--ok); }
-  .resultado.error { background:var(--rojof); color:var(--rojo); }
+  input { min-width:0; width:100%; min-height:var(--h-control-g); padding:6px 8px; background:var(--campo); color:var(--txt); border:0; border-radius:9px; font-family:var(--mono); }
+  .resultado { color:var(--ok); }
+  .resultado.error { color:var(--rojo); }
   @container ventana (max-width:520px) {
     form { width:100%; }
     form { grid-template-columns:minmax(0,1fr); }

@@ -17,6 +17,12 @@
   --secundario-hover:var(--hoy-suave-hover);
   --sidebar-activo:var(--hoy-suave);
   --sidebar-activo-texto:var(--hoy-titulo);
+  /* Estados: verde trabaja, rojo te necesita. Lo listo no compite. */
+  --traza-en-curso:var(--hoy-verde);
+  --ok:var(--hoy-verde);
+  --atn:var(--hoy-rojo-texto);
+  --rojo:var(--hoy-rojo-texto);
+  --traza-cache:var(--txt2);
 }
 #seccion-activa .estilo-proyecto {
   --superficie-vista:transparent;
@@ -43,6 +49,12 @@
 #seccion-activa .estilo-proyecto select:not(.elige select) { border:0; border-radius:9px; background-color:var(--hoy-fila); color:var(--txt); }
 /* La acción principal del foco tiene un solo tamaño, venga del componente que venga. */
 #seccion-activa .estilo-proyecto .acciones-fases .control-vista { min-height:46px; padding:0 24px; border-radius:23px; font-size:16px; font-weight:650; }
+
+/* Vistas que se cargan dentro de una pestaña: sin panel propio. */
+#seccion-activa .estilo-proyecto :is(.modulo-persistente, .pagina-panel, .panel-contenido, .traza) { border:0; background:transparent; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; }
+#seccion-activa .estilo-proyecto .pastilla-semantica { height:auto; padding:0; border:0; background:transparent; font-size:14px; line-height:1.3; }
+#seccion-activa .estilo-proyecto input[type='range'] { background:var(--hoy-suave-hover); }
+#seccion-activa .estilo-proyecto input[type='range']::-webkit-slider-thumb { border:0; background:var(--hoy-lleno); box-shadow:none; }
 
 /* Menús. */
 #seccion-activa .estilo-proyecto .contenido-popover-vista {

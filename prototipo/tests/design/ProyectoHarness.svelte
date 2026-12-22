@@ -12,12 +12,17 @@
 
   const consulta = new URLSearchParams(location.search);
   const caso = consulta.get('estado') ?? 'trabaja', tab = consulta.get('tab') ?? 'portada';
+  const inicio = Date.now() - 205_000, vivo = caso === 'trabaja';
   extras.estado_git = () => ({ rama: 'main', cambios: 4, adelante: 2, atras: 0 });
   extras.escritorio_fases = () => null;
   extras.preparacion_estado = () => ({ presente: consulta.has('preparacion'), aprobado: false, hash: 'abc123', preparacion: ['bun install'], limpieza: [], red: true, timeout_segundos: 300, commit: 'a1b2c3d' });
   extras.dependencias_estado = () => null;
-  extras.actividad_corrida = () => ({ eventos: [], siguiente: 0 });
-  extras.fase_evidencia = datos => ({ evidence: { run_id: datos?.runId, extra: { arranque_fase: 'Voy a preparar el instalador y probarlo.', comparacion_fase: 'El instalador abre y la biblioteca se ve completa.' } }, captures: [], before: null, after: null });
+  const pasosEjemplo = ([['pensamiento', 'Revisa el plan', 0, 30, 'implementador'], ['lectura', 'Lee el proyecto', 34, 36, 'implementador'], ['edicion', 'instalador.rs', 72, 60, 'implementador'], ['edicion', 'biblioteca.rs', 96, 40, 'implementador'], ['comando', 'bun test', 142, 36, 'implementador'], ['comando', 'preparar instalador', 180, 20, 'implementador']] as const)
+    .map(([tipo, titulo, s, dur, rol], i) => ({ id: `p${i}`, ts: inicio + s * 1000, tipo, titulo, ruta: tipo === 'edicion' || tipo === 'lectura' ? `src/${titulo}` : null, comando: tipo === 'comando' ? titulo : null,
+      duracion_ms: dur * 1000, fallo: false, en_curso: vivo && i === 5, cuerpo: tipo === 'comando' && i === 4 ? '23 pass\n0 fail' : null, codigo_salida: tipo === 'comando' ? 0 : null, agente: 'codex', rol }));
+  extras.actividad_corrida = datos => ({ pasos: pasosEjemplo.slice(Number(datos?.desde ?? 0)), total: pasosEjemplo.length, paso_vivo: vivo ? { tipo: 'comando', inicio_ms: inicio + 180_000, agente: 'codex', rol: 'implementador' } : null, ultimo_evento_ms: inicio + 200_000 });
+  extras.instalacion_stack_estado = () => ({ estado: '', paquetes: 0 });
+  extras.fase_evidencia = datos => ({ evidence: { run_id: datos?.runId, status: 'VERIFIED', receipts: [{ agent: 'codex', role: 'implementer', exit_code: 0, start_ms: inicio, end_ms: inicio + 200_000 }], audit_verdict: 'PASS', changed_files: ['src/instalador.rs'], file_diffs: [{ path: 'src/instalador.rs', added_lines: 3, removed_lines: 1, truncated: false, patch: '@@ -1,3 +1,5 @@\n pub fn preparar() {\n-    copiar();\n+    incluir();\n+    firmar();\n+    guardar();\n }' }], extra: { arranque_fase: 'Voy a preparar el instalador y probarlo.', comparacion_fase: 'El instalador abre y la biblioteca se ve completa.' } }, captures: [], before: null, after: null });
   extras.proyecto_cierre = () => ({ estado: consulta.get('cierre') ?? 'terminado', resumen: '## Qué se construyó\nUn reproductor de audiolibros con biblioteca, marcadores y velocidad.\n\n## Cómo se comprobó\nSe abrió la aplicación y se escuchó un capítulo completo.', espera: null, error: consulta.get('cierre') === 'fallido' ? 'No se pudo abrir la página de la biblioteca.' : null, paso: 1, total: 3, web: true, humo_superado: true,
     pasos: [{ titulo: 'Biblioteca', explicacion: 'Se ven los libros.', ruta: '/', estado: 'funciono', captura: null, respuesta: null, error: null }] });
   localStorage.setItem('quimera:inspector', String(consulta.has('inspector')));

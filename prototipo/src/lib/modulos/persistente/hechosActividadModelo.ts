@@ -3,7 +3,7 @@ import type { PasoActividadRust } from '$lib/servicios/vistaFases';
 /** Los datos desconocidos se omiten: nunca se usa el evento como texto de respaldo. */
 export function textoPublicable(texto: string) {
   texto = texto.replace(/«(?:bun(?: --bun)? run [\w:.-]+(?: --host 127\.0\.0\.1 --port \d+ --strictPort)?|python3 -m uvicorn [\w.:]+ --host 127\.0\.0\.1 --port \d+)»/g, 'el comando de arranque');
-  return !/(?:^|[\s"'])ts(?:[\s"':=]|$)|[{}]|\b(?:implementer|supervisor|auditor|rtk|truncado|stdout|stderr|command_execution|item\.completed)\b|(?:fiber[/\\]|\.fiber-tmp)|\b(?:bun|npm|git|cargo|curl|sudo|bash|zsh|pnpm|yarn|node|python\d*|rg|cat|ls)\s+\S|\b[A-Z]+_[A-Z_]+\b/i.test(texto);
+  return !/(?:^|[\s"'])ts(?:[\s"':=]|$)|[{}]|\b(?:implementer|supervisor|auditor(?!í)|rtk|truncado|stdout|stderr|command_execution|item\.completed)\b|(?:fiber[/\\]|\.fiber-tmp)|\b(?:bun|npm|git|cargo|curl|sudo|bash|zsh|pnpm|yarn|node|python\d*|rg|cat|ls)\s+\S|\b[A-Z]+_[A-Z_]+\b/i.test(texto);
 }
 
 export function lenguajeLlano(texto: string, respaldo = 'No se pudo completar este paso. Vuelve a intentarlo.') {

@@ -62,6 +62,6 @@
 {#if error}<p role="alert">{error}</p>{/if}
 
 <style>
-  .detenida{padding:12px 16px;margin:8px 16px;border:1px solid var(--linea2);border-radius:var(--r-panel);background:var(--atnf);color:var(--txt);font-size:var(--f-base)}
+  .detenida{padding:10px 24px 10px 58px;color:var(--txt);font-size:15px}
   p{margin:0 0 8px;overflow-wrap:anywhere}.acciones{display:flex;flex-wrap:wrap;gap:8px}
 </style>

@@ -32,6 +32,6 @@
 {/if}
 
 <style>
-  .instalacion { border-bottom:1px solid var(--linea); padding:3px 4px; display:grid; gap:8px; color:var(--txt2); }
-  strong { color:var(--txt); font-size:12px; } p, ol { margin:0; font-size:12px; } ol { padding-left:18px; }
+  .instalacion { display:grid; gap:4px; color:var(--txt2); }
+  strong { color:var(--txt); font-size:15px; font-weight:600; } p, ol { margin:0; font-size:14px; } ol { padding-left:18px; }
 </style>

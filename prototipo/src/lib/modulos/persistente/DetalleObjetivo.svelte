@@ -378,12 +378,11 @@
   .horario-resumen p, .horario-resumen ul { margin: 6px 0; }
 
   .avisos-caja {
-    background: var(--atnf);
-    border: 1px solid color-mix(in srgb, var(--atn) 25%, transparent);
-    border-radius: var(--r-sm);
-    padding: 10px 14px;
-    font-size: 0.78125rem;
+    margin-bottom: 10px;
+    color: var(--txt2);
+    font-size: 14px;
   }
+  .avisos-caja strong { color: var(--atn); font-weight: 600; }
   .avisos-caja ul {
     margin: 4px 0 0;
     padding-left: 18px;
