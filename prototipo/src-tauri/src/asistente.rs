@@ -1,6 +1,6 @@
 mod cli;
 pub use cli::IA;
-use cli::{Carpeta, comando, disponible, capacidades, configurar_consulta, configurar_consulta_con_esquema};
+use cli::{Carpeta, con_cuenta, comando, disponible, capacidades, configurar_consulta, configurar_consulta_con_esquema};
 use crate::{asistente_acciones::{Contexto, Respuesta, INSTRUCCIONES, validar_salida}, asistente_proceso::ejecutar};
 use serde::Serialize;
 use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
@@ -8,17 +8,17 @@ use tauri::{Emitter, Manager};
 
 static ACTIVA: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
 #[derive(Serialize)]
-pub struct Disponibilidad { proveedores: Vec<IA>, version: String }
+pub struct Disponibilidad { proveedores: Vec<IA>, version: String, cuenta: String }
 #[tauri::command]
-pub async fn asistente_proveedores(app: tauri::AppHandle, id: String) -> Result<Disponibilidad, String> {
+pub async fn asistente_proveedores(app: tauri::AppHandle, id: String, cuenta: Option<String>) -> Result<Disponibilidad, String> {
     if !app.get_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para comprobar los proveedores".into()); }
     let cancel = reservar(id)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
-        let base = comando(&app, IA::Claude, None)?;
-        disponible(&base, IA::Claude, &dir, &cancel)?;
-        Ok(Disponibilidad { proveedores: vec![IA::Claude], version: capacidades(&base, &dir, &cancel)? })
+        let (base, cuenta) = comando(&app, IA::Claude, cuenta)?;
+        disponible(&base, IA::Claude, &cuenta, &dir, &cancel)?;
+        Ok(Disponibilidad { proveedores: vec![IA::Claude], version: capacidades(&base, &dir, &cancel)?, cuenta })
     }).await.map_err(|_| "No se pudieron comprobar los proveedores")?
 }
 struct Turno;
@@ -47,14 +47,14 @@ pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: I
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
-        let mut cmd = comando(&app, proveedor, cuenta)?;
-        disponible(&cmd, proveedor, &dir, &cancel)?;
+        let (mut cmd, cuenta) = comando(&app, proveedor, cuenta)?;
+        disponible(&cmd, proveedor, &cuenta, &dir, &cancel)?;
         let datos = serde_json::json!({"mensaje":mensaje,"contexto":contexto}).to_string();
         cmd.current_dir(&dir.0);
         let instrucciones = if planificar == Some(true) { crate::coordinador::INSTRUCCIONES_PLAN } else { INSTRUCCIONES };
         configurar_consulta(&mut cmd, instrucciones, &datos);
         let _ = app.emit_to("main", "asistente:pensando", serde_json::json!({"id":id}));
-        let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60))?;
+        let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60)).map_err(|e| con_cuenta(e, &cuenta))?;
         if cancel.load(Ordering::SeqCst) { return Err("Consulta cancelada".into()); }
         let respuesta = validar_salida(salida.trim(), &contexto)?;
         if planificar == Some(true) && !respuesta.acciones.is_empty() { return Err("La planificación solo admite un borrador sin acciones.".into()); }
@@ -80,12 +80,12 @@ pub(crate) async fn ejecutar_consulta_estructurada(
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;
         let dir = Carpeta::nueva()?;
-        let mut cmd = comando(&app, proveedor, cuenta)?;
-        disponible(&cmd, proveedor, &dir, &cancel)?;
+        let (mut cmd, cuenta) = comando(&app, proveedor, cuenta)?;
+        disponible(&cmd, proveedor, &cuenta, &dir, &cancel)?;
         cmd.current_dir(&dir.0);
         configurar_consulta_con_esquema(&mut cmd, &instrucciones, &esquema, &datos);
         let _ = app.emit_to("main", "asistente:pensando", serde_json::json!({"id": id}));
-        let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60))?;
+        let salida = ejecutar(&mut cmd, &cancel, Duration::from_secs(60)).map_err(|e| con_cuenta(e, &cuenta))?;
         if cancel.load(Ordering::SeqCst) {
             return Err("Consulta cancelada".into());
         }

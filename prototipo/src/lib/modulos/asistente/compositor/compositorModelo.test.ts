@@ -17,6 +17,7 @@ test('formatea etiquetas de proveedor y estado vacío del selector', () => {
   expect(etiquetaSelectorProveedor('', [], '', true)).toBe('Comprobando…');
   expect(etiquetaSelectorProveedor('claude', ['claude', 'codex'], '2.1', false)).toBe('Claude Code 2.1');
   expect(etiquetaSelectorProveedor('codex', ['codex'], '', true)).toBe('Codex');
+  expect(etiquetaSelectorProveedor('claude', ['claude'], '2.1', false, 'trabajo')).toBe('Claude Code 2.1 · trabajo');
 });
 
 test('el aviso de sesión aparece solo al comprobar, sin foco o ante problema de sesión', () => {

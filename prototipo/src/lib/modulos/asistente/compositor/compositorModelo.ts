@@ -30,10 +30,12 @@ export function etiquetaSelectorProveedor(
   proveedores: readonly Proveedor[],
   version: string,
   comprobando: boolean,
+  cuenta = '',
 ): string {
   if (comprobando && !proveedores.length) return 'Comprobando…';
   if (!proveedores.length || !proveedor) return 'Sin sesión de IA';
-  return etiquetaProveedor(proveedor, version);
+  const etiqueta = etiquetaProveedor(proveedor, version);
+  return proveedor === 'claude' && cuenta ? `${etiqueta} · ${cuenta}` : etiqueta;
 }
 
 export function esErrorSesion(error: string): boolean {

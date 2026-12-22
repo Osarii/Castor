@@ -25,6 +25,15 @@ pub mod agy;
 pub(crate) mod claude_oauth;
 pub use claude_oauth::guardar as guardar_token_claude;
 
+/// Token propio de una cuenta de Claude, para entregarlo solo al proceso del CLI.
+/// El CLI no lo busca en la carpeta de la cuenta: sin esta variable la da por cerrada.
+pub fn entorno_token_claude(dir: &std::path::Path) -> Option<(&'static str, String)> {
+    #[cfg(target_os = "macos")]
+    return claude_oauth::leer(dir).map(|token| (CLAUDE_OAUTH, token));
+    #[cfg(not(target_os = "macos"))]
+    { let _ = dir; None }
+}
+
 #[derive(Debug, Clone)]
 pub struct ConfigAgentes {
     pub claude_bin: String,
