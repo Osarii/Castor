@@ -74,41 +74,19 @@ impl BloqueoArchivo {
         guardia.try_lock().map_err(|e| format!("STORE_LOCKED: otra instancia está adquiriendo el candado: {e}"))?;
         let _guardia = GuardiaAdquisicion(guardia);
 
-        // Intento atómico con create_new(true)
-        match crate::datos_locales::opciones_archivo()
-            .write(true)
-            .create_new(true)
-            .open(ruta)
-        {
-            Ok(mut file) => {
-                let _ = writeln!(file, "{pid}");
-                Ok(Self {
-                    ruta: ruta.to_path_buf(),
-                    pid,
-                    adquirido: true,
-                })
-            }
+        let candado = || Self { ruta: ruta.to_path_buf(), pid, adquirido: true };
+        match crear_candado(ruta, pid) {
+            Ok(()) => Ok(candado()),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                // Comprobar si el archivo de bloqueo pertenece a un proceso muerto
-                if let Ok(contenido) = fs::read_to_string(ruta) {
-                    if let Ok(bloqueo_pid) = contenido.trim().parse::<u32>() {
-                        if !crate::proceso::vivo(bloqueo_pid) {
-                            // Proceso muerto anterior, podemos removerlo y reintentar una vez
-                            let _ = fs::remove_file(ruta);
-                            if let Ok(mut file) = crate::datos_locales::opciones_archivo()
-                                .write(true)
-                                .create_new(true)
-                                .open(ruta)
-                            {
-                                let _ = writeln!(file, "{pid}");
-                                return Ok(Self {
-                                    ruta: ruta.to_path_buf(),
-                                    pid,
-                                    adquirido: true,
-                                });
-                            }
-                        }
-                    }
+                // El PID se anota con la guardia tomada: si ahora es nuestra y el candado está vacío,
+                // su creador murió antes de anotarlo. Cualquier otro contenido ilegible se respeta.
+                let abandonado = fs::read_to_string(ruta).is_ok_and(|contenido| {
+                    contenido.is_empty()
+                        || contenido.trim().parse::<u32>().is_ok_and(|dueno| !crate::proceso::vivo(dueno))
+                });
+                if abandonado {
+                    let _ = fs::remove_file(ruta);
+                    if crear_candado(ruta, pid).is_ok() { return Ok(candado()); }
                 }
                 Err(format!(
                     "STORE_LOCKED: Ya hay un trabajador o proceso activo usando el almacén de objetivos ('{}')",
@@ -122,6 +100,15 @@ impl BloqueoArchivo {
             Err(e) => Err(format!("LOCK_ERROR: No se pudo crear archivo de bloqueo: {e}")),
         }
     }
+}
+
+/// Crea el candado con su PID. Si no puede anotarlo, lo retira: vacío parecería abandonado.
+fn crear_candado(ruta: &Path, pid: u32) -> std::io::Result<()> {
+    let mut archivo = crate::datos_locales::opciones_archivo().write(true).create_new(true).open(ruta)?;
+    let anotado = archivo.write_all(format!("{pid}\n").as_bytes());
+    drop(archivo);
+    if anotado.is_err() { let _ = fs::remove_file(ruta); }
+    anotado
 }
 
 /// En Windows, un candado recién borrado que otro hilo aún tiene abierto queda «pendiente de
@@ -188,7 +175,7 @@ impl JsonObjetivosStore {
             lectura::actualizar_cache(&store.ruta_objetivos, &doc.objetivos);
         }
         if store.ruta_eventos.exists() {
-            eventos::recorrer(&store.ruta_eventos, |_| {})?;
+            eventos::validar(&store.ruta_eventos)?;
         }
         if store.ruta_plantillas.exists() {
             store.leer_plantillas()?;
@@ -279,14 +266,18 @@ impl JsonObjetivosStore {
         Self::finalizar_atomico(&tmp_ruta, destino)
     }
 
-    fn preparar_atomico_con(destino: &Path, escribir: impl FnOnce(&mut dyn Write) -> Result<(), String>) -> Result<PathBuf, String> {
+    /// Nombre único junto al destino, para que el `rename` final sea atómico.
+    fn ruta_temporal(destino: &Path) -> Result<PathBuf, String> {
         let padre = destino
             .parent()
             .ok_or_else(|| "Ruta sin directorio padre".to_string())?;
         crate::datos_locales::crear_directorio(padre).map_err(|e| format!("STORE_MKDIR: {e}"))?;
 
-        let tmp_ruta = padre.join(format!(".tmp.{}.{}", destino.file_name().unwrap().to_string_lossy(), Uuid::new_v4()));
+        Ok(padre.join(format!(".tmp.{}.{}", destino.file_name().unwrap().to_string_lossy(), Uuid::new_v4())))
+    }
 
+    fn preparar_atomico_con(destino: &Path, escribir: impl FnOnce(&mut dyn Write) -> Result<(), String>) -> Result<PathBuf, String> {
+        let tmp_ruta = Self::ruta_temporal(destino)?;
         let mut tmp_file = crate::datos_locales::opciones_archivo()
             .write(true)
             .create_new(true)
@@ -354,27 +345,15 @@ impl JsonObjetivosStore {
     }
 
     fn preparar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<PathBuf, String> {
-        use serde::ser::{SerializeSeq, Serializer};
-        Self::preparar_atomico_con(&self.ruta_eventos, |writer| {
-            let error_json = |e| format!("STORE_SERIALIZE_EVENTS: {e}");
-            let mut serializer = serde_json::Serializer::pretty(writer);
-            let mut arreglo = serializer.serialize_seq(None).map_err(error_json)?;
-            let mut ultima = None;
-            let mut error = None;
-            eventos::recorrer(&self.ruta_eventos, |evento| {
-                ultima = Some(evento.secuencia);
-                if error.is_none() { error = arreglo.serialize_element(&evento).err(); }
-            })?;
-            if let Some(error) = error { return Err(error_json(error)); }
-            arreglo.serialize_element(&RegistroEvento {
-                secuencia: ultima.map(|n| n + 1).unwrap_or(1),
-                objetivo_id: objetivo_id.to_string(),
-                fecha: tiempo_actual_rfc3339(),
-                tipo: tipo.to_string(),
-                documento,
-            }).map_err(error_json)?;
-            arreglo.end().map_err(error_json)
-        })
+        let tmp = Self::ruta_temporal(&self.ruta_eventos)?;
+        eventos::preparar(&self.ruta_eventos, &tmp, |secuencia| RegistroEvento {
+            secuencia,
+            objetivo_id: objetivo_id.to_string(),
+            fecha: tiempo_actual_rfc3339(),
+            tipo: tipo.to_string(),
+            documento,
+        })?;
+        Ok(tmp)
     }
 
     #[cfg(test)]
@@ -568,7 +547,6 @@ impl ObjetivosStore for JsonObjetivosStore {
             }
         }
         // Prepara el temporal de eventos antes de guardar objetivos.json para detectar corrupción sin tocar objetivos.json
-        // y evitar recorrer objetivos_eventos.json dos veces.
         let tmp_eventos = self.preparar_evento(id, evento_tipo, doc_json)?;
         self.guardar_cambio(&doc, &tmp_eventos)?;
         crate::registro_fallos::registrar_cambios(&self.data_dir, &anterior, &modificado);
@@ -638,3 +616,6 @@ mod tests;
 
 #[cfg(test)]
 mod bloqueo_tests;
+
+#[cfg(test)]
+mod escritura_tests;

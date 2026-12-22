@@ -82,3 +82,28 @@ fn guardia_impide_borrar_un_candado_observado_por_otro_proceso() {
     drop(recuperado);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn recupera_un_candado_vacio_solo_con_la_guardia_libre() {
+    let dir = std::env::temp_dir().join(format!("fiber-candado-vacio-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let ruta = dir.join("datos.lock");
+    fs::write(&ruta, "").unwrap();
+    // Con la guardia ocupada, otro proceso puede estar por anotar su PID: no se toca.
+    let guardia = OpenOptions::new().read(true).write(true).create_new(true)
+        .open(dir.join("datos.lock.guard")).unwrap();
+    guardia.try_lock().unwrap();
+    assert!(BloqueoArchivo::adquirir(&ruta).err().unwrap().starts_with("STORE_LOCKED:"));
+    assert!(ruta.exists());
+    guardia.unlock().unwrap();
+    let candado = BloqueoArchivo::adquirir(&ruta).unwrap();
+    assert_eq!(fs::read_to_string(&ruta).unwrap().trim(), std::process::id().to_string());
+    assert!(BloqueoArchivo::adquirir(&ruta).is_err());
+    drop(candado);
+    assert!(!ruta.exists());
+    // Un contenido que no se entiende no prueba que el dueño haya muerto.
+    fs::write(&ruta, "desconocido").unwrap();
+    assert!(BloqueoArchivo::adquirir(&ruta).is_err());
+    assert_eq!(fs::read_to_string(&ruta).unwrap(), "desconocido");
+    fs::remove_dir_all(dir).unwrap();
+}
