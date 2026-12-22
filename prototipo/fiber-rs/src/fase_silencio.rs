@@ -34,9 +34,7 @@ fn leer_meta(ruta: &Path) -> Result<Value, String> {
 }
 
 fn escribir_meta(ruta: &Path, meta: &Value) -> Result<(), String> {
-    let tmp = ruta.with_extension("tmp");
-    fs::write(&tmp, serde_json::to_vec(meta).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    fs::rename(tmp, ruta).map_err(|e| e.to_string())
+    crate::objetivos_store::JsonObjetivosStore::escribir_atomico(ruta, &serde_json::to_vec(meta).map_err(|e| e.to_string())?)
 }
 
 fn candidato(meta: &Value) -> Result<Option<Candidato>, String> {

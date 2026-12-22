@@ -53,7 +53,6 @@ impl FaseWorktree {
         fs::create_dir_all(dir_meta(data)).map_err(|e| format!("FASE_MKDIR: {e}"))?;
         let rama = nombre_rama(run_id);
         let ruta_txt = ruta.to_string_lossy().into_owned();
-        git_seguro(repo, &["worktree", "add", "-b", &rama, &ruta_txt, base_commit])?;
         let fase = Self {
             run_id: run_id.into(),
             repo: repo.to_string_lossy().into_owned(),
@@ -62,12 +61,19 @@ impl FaseWorktree {
             base_commit: base_commit.into(),
             pid: Some(std::process::id()),
         };
-        let bytes = serde_json::to_vec_pretty(&fase).map_err(|e| format!("FASE_META: {e}"))?;
-        if let Err(e) = fs::write(&meta, bytes) {
-            fase.eliminar_todo(data);
-            return Err(format!("FASE_META_ESCRITURA: {e}"));
+        // El registro va primero: si hay un corte, el arranque sabe qué carpeta y qué rama limpiar.
+        fase.registrar(&meta)?;
+        if let Err(e) = git_seguro(repo, &["worktree", "add", "-b", &fase.rama, &fase.ruta, base_commit]) {
+            fase.olvidar(data);
+            return Err(e);
         }
         Ok(fase)
+    }
+
+    fn registrar(&self, meta: &Path) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(self).map_err(|e| format!("FASE_META: {e}"))?;
+        crate::objetivos_store::JsonObjetivosStore::escribir_atomico(meta, &bytes)
+            .map_err(|e| format!("FASE_META_ESCRITURA: {e}"))
     }
 
     pub fn ruta(&self) -> &Path { Path::new(&self.ruta) }
@@ -141,11 +147,31 @@ pub fn listar_fases(data: &Path) -> Vec<FaseWorktree> {
     let Ok(entradas) = fs::read_dir(dir_meta(data)) else { return Vec::new() };
     let mut fases: Vec<FaseWorktree> = entradas
         .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
         .filter_map(|e| fs::read(e.path()).ok())
         .filter_map(|b| serde_json::from_slice(&b).ok())
         .collect();
     fases.sort_by(|a, b| a.run_id.cmp(&b.run_id));
     fases
+}
+
+/// Rehace los registros ilegibles (un apagón puede dejarlos vacíos) con lo que sabe el objetivo dueño.
+/// Sin esto la fase deja de verse y su trabajo queda en disco sin que nadie lo recupere.
+pub(crate) fn reparar_registros(data: &Path, objetivos: &[crate::objetivos::Objetivo]) {
+    for tarea in objetivos.iter().flat_map(|o| &o.tareas) {
+        let Some(run) = tarea.mision.as_deref() else { continue };
+        let Ok(meta) = ruta_meta(data, run) else { continue };
+        let ruta = dir_worktrees(data).join(run);
+        let ilegible = fs::read(&meta).is_ok_and(|b| serde_json::from_slice::<FaseWorktree>(&b).is_err());
+        if !ilegible || !ruta.is_dir() { continue; }
+        let Some(proyecto) = tarea.entrada.variantes.get(tarea.variante).and_then(|v| v.manifiesto.get("project")) else { continue };
+        let (Some(repo), Some(base)) = (proyecto["repo"].as_str(), proyecto["base_commit"].as_str()) else { continue };
+        let fase = FaseWorktree {
+            run_id: run.into(), repo: repo.into(), ruta: ruta.to_string_lossy().into_owned(),
+            rama: nombre_rama(run), base_commit: base.into(), pid: None,
+        };
+        if let Err(e) = fase.registrar(&meta) { eprintln!("No se pudo rehacer el registro de la fase {run}: {e}"); }
+    }
 }
 
 /// Carpetas de `fases-worktrees/` que no tienen metadato (restos de un fallo a medias).

@@ -1,12 +1,15 @@
 //! Cortes a mitad de camino (cierre forzado, apagón) y datos dañados: el trabajo no se pierde ni se traba.
 use super::ayuda::*;
-use fiber_rs::fases_git::FaseWorktree;
+use fiber_rs::autonomia::{comando, paso_objetivo};
+use fiber_rs::fases_git::{listar_fases, FaseWorktree};
 use fiber_rs::fases_reconciliar::reconciliar;
+use fiber_rs::misiones_activas::MisionesActivas;
 use fiber_rs::objetivo_reinicio::recuperar;
 use fiber_rs::objetivo_resultado::guardar_resultado;
 use fiber_rs::objetivos::{CheckpointTarea, EstadoTarea};
 use fiber_rs::objetivos_store::ObjetivosStore;
 use fiber_rs::safe_git::git_seguro;
+use serde_json::json;
 use std::path::PathBuf;
 use uuid::Uuid;
 
@@ -39,6 +42,8 @@ fn reiniciar(e: &Entorno) {
     recuperar(&mut store, &e.data).unwrap();
     reconciliar(&mut store, &e.data).unwrap();
 }
+
+fn meta(e: &Entorno, run: &str) -> PathBuf { e.data.join("fases-meta").join(format!("{run}.json")) }
 
 fn candado_git(fase: &FaseWorktree) -> PathBuf {
     PathBuf::from(git_seguro(fase.ruta(), &["rev-parse", "--absolute-git-dir"]).unwrap()).join("index.lock")
@@ -112,4 +117,45 @@ fn si_git_solo_tenia_un_candado_viejo_la_fase_verificada_se_entrega_sola() {
     reiniciar(&e);
     assert_eq!(entregado(&e, &fase, "a.txt").as_deref(), Some("trabajo"));
     assert_eq!(e.tarea_de(&id, "a").estado, EstadoTarea::Verificada);
+}
+#[test]
+fn un_registro_de_fase_danado_no_esconde_el_trabajo() {
+    for (contenido, verificada) in [("", false), ("{", true)] {
+        let e = Entorno::nuevo();
+        let id = e.objetivo(2, vec![e.tarea("a", "a.txt", &[])]);
+        let fase = cortar(&e, &id, "a", "a.txt", verificada);
+        std::fs::write(meta(&e, &fase.run_id), contenido).unwrap();
+        reiniciar(&e);
+        let t = e.tarea_de(&id, "a");
+        assert_eq!(listar_fases(&e.data).len(), 1);
+        if verificada {
+            assert_eq!(t.rama_fase.as_deref(), Some(fase.rama.as_str()));
+            assert_eq!(entregado(&e, &fase, "a.txt").as_deref(), Some("trabajo"));
+        } else {
+            assert_eq!(t.checkpoint.unwrap().archivos_tocados, ["a.txt"]);
+        }
+    }
+}
+
+#[test]
+fn un_corte_al_retomar_una_fase_no_pierde_el_trabajo_guardado() {
+    // 0: tras mover la carpeta; 1: también renombró la rama.
+    for paso in 0..2 {
+        let e = Entorno::nuevo();
+        let id = e.objetivo(2, vec![e.tarea("a", "partes/", &[])]);
+        let fase = cortar(&e, &id, "a", "partes/previo.txt", false);
+        reiniciar(&e);
+        let nuevo = Uuid::new_v4().to_string();
+        let ruta = e.data.join("fases-worktrees").join(&nuevo);
+        git_seguro(&e.repo, &["worktree", "move", &fase.ruta, &ruta.to_string_lossy()]).unwrap();
+        if paso == 1 { git_seguro(&ruta, &["branch", "-m", &fiber_rs::fases_git::nombre_rama(&nuevo)]).unwrap(); }
+        reiniciar(&e);
+        let ejecutor = EjecutorFases::con_pausa(0);
+        comando(&e.data, ejecutor.clone(), "aprobar_tarea", json!({"id": id, "tarea": "a", "confirmado": true})).unwrap();
+        paso_objetivo(&mut e.store(), ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap();
+        let t = e.tarea_de(&id, "a");
+        assert_eq!(t.estado, EstadoTarea::Verificada, "{}", t.motivo);
+        let rama = t.rama_fase.unwrap();
+        assert_eq!(git_seguro(&e.repo, &["show", &format!("{rama}:partes/previo.txt")]).unwrap(), "trabajo");
+    }
 }
