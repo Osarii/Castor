@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::cierre_proyecto::EstadoCierre;
 use crate::objetivos::{EstadoTarea, Objetivo};
 use crate::objetivos_store::JsonObjetivosStore;
-use crate::resumen_movil::{detallar, resumir, AvisoMovil, DetalleMovil, EstadoProyectoMovil, ProyectoMovil};
+use crate::resumen_movil::{detalle_breve, resumir, AvisoMovil, DetalleMovil, EstadoProyectoMovil, ProyectoMovil};
 
 /// Objetivo visible en Hoy. Uno sin actividad reciente se queda en la lista y no ocupa la portada en rojo.
 #[derive(Clone, Debug, Deserialize)]
@@ -49,11 +49,7 @@ pub fn portada(data: &Path, candidatos: &[CandidatoHoy], trabajando: &dyn Fn(&st
     // Primero lo que espera una decisión: es lo único que no avanza solo.
     let elegido = vistos.iter().find(|(_, antiguo, p)| p.estado == EstadoProyectoMovil::Atencion && !antiguo)
         .or_else(|| vistos.iter().find(|(_, _, p)| p.estado == EstadoProyectoMovil::Trabajando));
-    let foco = elegido.map(|(o, _, p)| {
-        let mut d = detallar(data, o, trabajando(&o.id));
-        d.proyecto = p.clone();
-        d
-    });
+    let foco = elegido.map(|(o, _, p)| detalle_breve(data, o, p.clone()));
     let estado = match foco.as_ref().map(|f| f.proyecto.estado) {
         Some(EstadoProyectoMovil::Atencion) => EstadoPortada::TeNecesita,
         Some(_) => EstadoPortada::Trabajando,
