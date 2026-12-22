@@ -23,6 +23,7 @@ Revisión del 22 de diciembre de 2026 sobre `878c0905`. El recorrido completo es
 | 13 | Grave | El motor no compilaba en Windows | Arreglado en `83392cd9` |
 | 14 | Medio | En Windows, el registro de fallos no se guardaba y el destrabador no actuaba | Arreglado en `d15d10f7` |
 | 15 | Medio | En Windows, fallaban clonar un proyecto y limpiar una fase | Arreglado en `bf5b117b` |
+| 16 | Medio | En Windows, la vista previa de una fase queda sin los paquetes de `node_modules` | Sin arreglar |
 
 ## Graves
 
@@ -84,10 +85,22 @@ Confirmados el 22 de diciembre de 2026 en la PC de Jared, con una copia del cód
 Quedan 14. Todas fallaban ya antes de los arreglos de Windows.
 
 - **Por herramientas o rutas propias de Mac, según su mensaje:** 5. Esperan `/usr/sbin`, `node` sin `.exe`, Python instalado o programas de prueba que Windows no puede abrir.
-- **Sin confirmar si falla el motor o la prueba:** 8. Tocan la vista previa del proyecto (3), los scripts del registro (2), la preparación de dependencias (2) y una fase completa con Node (1).
+- **Sin confirmar si falla el motor o la prueba:** 8. Tocan la vista previa del proyecto (3; una es el error 16, confirmado), los scripts del registro (2), la preparación de dependencias (2) y una fase completa con Node (1).
 - **Corte por salida excesiva:** la prueba `captura_y_respeta_timeout_cancelacion_y_tope` no recibe el error esperado. También sin confirmar.
 
-**La app completa no se probó en Windows.** Se probó solo el motor (`fiber-rs`). Para compilar `src-tauri`, a esa PC le falta `libclang`, que usa la dependencia de voz `whisper-rs-sys`.
+### La app en Windows
+
+Con LLVM instalado, `src-tauri` compila y pasan 256 de sus 259 pruebas. No se abrió la ventana de la app. Las tres que fallan:
+
+- `filtra_identidad_y_agota_tiempo` usa `/bin/sh`, que Windows no tiene.
+- `las_pruebas_reutilizan_la_cache…` compara una ruta escrita con `/`.
+- `fase_bun_autorizada_con_canarios…`: sin confirmar si falla el motor o la prueba.
+
+El programa de pruebas no arranca con `cargo test` a secas: Windows responde `STATUS_ENTRYPOINT_NOT_FOUND`. Arrancó al ponerle al lado un manifiesto que pide `Microsoft.Windows.Common-Controls` 6.0. `verificar-pc.yml` corre ese mismo comando, así que probablemente falle igual.
+
+### 16. Vista previa sin paquetes (sin arreglar)
+
+Para mostrar una fase, el motor hace una copia y enlaza en ella los paquetes de `node_modules`. Ese enlace solo está escrito para Mac y Linux (`arranque_proyecto.rs:907`), así que en Windows la copia queda sin paquetes. Lo confirma `la_copia_visual_conserva_la_cache_local…` en la PC. Afecta a los proyectos con dependencias, como los de React. Falta decidir cómo enlazar sin pedir permisos especiales, y `arranque_proyecto.rs` ya pasa de 950 líneas: hay que extraer un módulo.
 
 ## Menores
 
