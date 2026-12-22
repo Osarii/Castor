@@ -204,3 +204,23 @@ fn un_manifiesto_danado_no_impide_recuperar_los_demas_objetivos() {
     assert!(e.tarea_de(&malo, "a").motivo.starts_with("BLOQUEO:"));
     assert_eq!(entregado(&e, &fase, "b.txt").as_deref(), Some("trabajo"));
 }
+
+#[test]
+fn al_arrancar_se_borran_los_temporales_de_un_corte_viejo() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("a", "a.txt", &[])]);
+    let resultados = e.data.join("objetivos-resultados");
+    std::fs::create_dir_all(&resultados).unwrap();
+    let viejos = [e.data.join(format!(".tmp.objetivos.json.{}", Uuid::new_v4())), resultados.join(format!(".tmp.{}.{}", Uuid::new_v4(), Uuid::new_v4()))];
+    let nuevo = e.data.join(format!(".tmp.objetivos.json.{}", Uuid::new_v4()));
+    let respaldo = e.data.join(format!(".respaldo.{}", Uuid::new_v4()));
+    for ruta in viejos.iter().chain([&nuevo, &respaldo]) { std::fs::write(ruta, "resto").unwrap(); }
+    let ayer = std::time::SystemTime::now() - std::time::Duration::from_secs(90_000);
+    for ruta in viejos.iter().chain([&respaldo]) {
+        std::fs::File::options().write(true).open(ruta).unwrap().set_modified(ayer).unwrap();
+    }
+    reiniciar(&e);
+    assert!(viejos.iter().all(|r| !r.exists()));
+    assert!(nuevo.exists() && respaldo.exists());
+    assert!(e.store().obtener(&id).is_ok());
+}

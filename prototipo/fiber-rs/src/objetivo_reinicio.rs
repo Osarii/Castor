@@ -51,6 +51,7 @@ pub fn identidad_arranque() -> Option<String> {
 
 /// Reconcilia y recupera el estado de todos los objetivos tras reiniciar el servicio.
 pub fn recuperar(store: &mut dyn ObjetivosStore, dir_resultados: &Path) -> Result<(), String> {
+    crate::objetivos_store::limpiar_temporales(dir_resultados);
     crate::fases_git::reparar_registros(dir_resultados, &store.listar()?);
     recuperar_filtrado(store, dir_resultados, None, None, None)?;
     for o in store.listar()?.into_iter().filter(|o| !o.cancelado && !o.vencido

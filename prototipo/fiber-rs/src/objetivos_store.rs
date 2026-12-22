@@ -111,6 +111,20 @@ fn crear_candado(ruta: &Path, pid: u32) -> std::io::Result<()> {
     anotado
 }
 
+/// Borra los temporales que dejó un corte a mitad de una escritura. Se respetan los recientes, que
+/// pueden ser de otro proceso, y los `.respaldo.*`, que pueden ser la única copia tras un fallo.
+pub(crate) fn limpiar_temporales(data: &Path) {
+    const UN_DIA: std::time::Duration = std::time::Duration::from_secs(86_400);
+    for carpeta in [data.to_path_buf(), data.join("objetivos-resultados"), data.join("fases-meta")] {
+        let Ok(entradas) = fs::read_dir(carpeta) else { continue };
+        for entrada in entradas.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(".tmp.")) {
+            let viejo = entrada.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok())
+                .and_then(|t| t.elapsed().ok()).is_some_and(|t| t > UN_DIA);
+            if viejo { let _ = fs::remove_file(entrada.path()); }
+        }
+    }
+}
+
 /// En Windows, un candado recién borrado que otro hilo aún tiene abierto queda «pendiente de
 /// borrado» y crearlo da «Acceso denegado» en vez de «ya existe»: es transitorio y se reintenta.
 fn candado_en_transito(e: &std::io::Error) -> bool {
