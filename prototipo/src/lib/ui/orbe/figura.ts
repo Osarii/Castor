@@ -12,6 +12,10 @@ const TAU = Math.PI * 2;
 /** Medidas del logo, relativas a la apotema exterior. */
 export const INTERIOR = 118 / 186, ARISTA = 148 / 186;
 const CICLO = 2600, RODADA = .72;
+/** En reposo las vigas ruedan más despacio que al pensar. */
+export const CICLO_REPOSO = 6000;
+/** Momento de la rodada en que la figura es exactamente el logo: ahí empieza, y ahí queda si no hay movimiento. */
+const FASE_LOGO = RODADA * (.5 - Math.sin(Math.asin(1 - 2 * (ARISTA - INTERIOR) / (1 - INTERIOR)) / 3));
 
 const mezclar = (a: number, b: number, k: number) => a + (b - a) * k;
 const suave = (k: number) => k * k * (3 - 2 * k);
@@ -73,7 +77,11 @@ export function vigasDe(gesto: Gesto, t: number, interior = INTERIOR, lados = 6)
     let alfa = i % 2 ? .5 : 1, giro = arriba, fuera = 0, puntos: [number, number][] | undefined;
     // Dirección media entre los dos lados que toca la viga.
     const hacia = () => giro + lado * (i + .5);
-    if (gesto === 'reposo') giro += t / 24_000 * TAU;
+    if (gesto === 'reposo') {
+      giro += t / 24_000 * TAU;
+      const avance = t / CICLO_REPOSO + FASE_LOGO, ciclo = Math.floor(avance);
+      puntos = rodada(lados, giro, i + ciclo, avance - ciclo, interior);
+    }
     else if (gesto === 'rodar') {
       // Al cerrar cada ciclo la viga ya está en el lado siguiente: la cuenta de vueltas lo conserva.
       giro += t / 18_000 * TAU;
