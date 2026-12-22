@@ -527,3 +527,47 @@ fn recupera_la_base_faltante_desde_una_dependencia_ya_integrada() {
     assert!(e.paso(&mut store, &motor, &o.id, 1));
     assert_eq!(store.obtener(&o.id).unwrap().tareas[1].estado, EstadoTarea::Verificada);
 }
+
+struct ConDestrabador<M>(M);
+
+impl<M: EjecutorMision> EjecutorMision for ConDestrabador<M> {
+    fn destrabador_disponible(&self) -> bool { true }
+    fn ejecutar(&self, run: &str, p: &str, o: &str, c: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> { self.0.ejecutar(run, p, o, c) }
+    fn ejecutar_manifiesto(&self, m: &ManifiestoMision, run: &str, c: &Arc<AtomicBool>) -> Result<EvidenciaCorrida, String> {
+        self.0.ejecutar_manifiesto(m, run, c)
+    }
+}
+
+/// Falla las lecturas indicadas del objetivo, como cuando otro proceso tiene el almacén ocupado.
+struct StoreTropieza { real: StorePorOperacion, lecturas: std::sync::atomic::AtomicUsize, fallan: &'static [usize] }
+
+impl ObjetivosStore for StoreTropieza {
+    fn obtener(&self, id: &str) -> Result<Objetivo, String> {
+        let lectura = self.lecturas.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        if self.fallan.contains(&lectura) { return Err("STORE_LOCKED: ocupado".into()); }
+        self.real.obtener(id)
+    }
+    fn crear(&mut self, o: &Objetivo) -> Result<(), String> { self.real.crear(o) }
+    fn listar(&self) -> Result<Vec<Objetivo>, String> { self.real.listar() }
+    fn cambiar(&mut self, id: &str, tipo: &str, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> { self.real.cambiar(id, tipo, f) }
+    fn cambiar_con_detalle(&mut self, id: &str, tipo: &str, d: Value, f: &mut dyn FnMut(&mut Objetivo) -> Result<(), String>) -> Result<Objetivo, String> { self.real.cambiar_con_detalle(id, tipo, d, f) }
+    fn eventos(&self, id: &str) -> Result<Value, String> { self.real.eventos(id) }
+    fn eliminar(&mut self, id: &str) -> Result<(), String> { self.real.eliminar(id) }
+    fn reporte(&self, id: &str) -> Result<Value, String> { self.real.reporte(id) }
+    fn guardar_plantilla(&mut self, n: &str, o: &Objetivo) -> Result<Value, String> { self.real.guardar_plantilla(n, o) }
+    fn listar_plantillas(&self) -> Result<Value, String> { self.real.listar_plantillas() }
+    fn obtener_plantilla(&self, n: &str) -> Result<NuevoObjetivo, String> { self.real.obtener_plantilla(n) }
+}
+
+#[test]
+fn un_tropiezo_del_destrabador_no_detiene_las_fases() {
+    // La lectura 1 es del destrabador antes de despachar (hace dos); la 4, dentro del despacho concurrente.
+    for fallan in [&[1][..], &[4][..]] {
+        let e = Entorno::nuevo();
+        let (real, o) = e.crear(ModoPermisos::Completo, &FASES[..1]);
+        let mut store = StoreTropieza { real, lecturas: Default::default(), fallan };
+        let motor = ConDestrabador(Simulado(escribir));
+        super::super::paso_objetivo(&mut store, &motor, &e.data, &MisionesActivas::nueva(1), &o.id).unwrap();
+        assert!(store.real.obtener(&o.id).unwrap().tareas[0].integrada_en.is_some());
+    }
+}

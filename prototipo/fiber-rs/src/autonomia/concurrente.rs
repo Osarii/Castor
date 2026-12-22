@@ -94,8 +94,8 @@ pub(super) fn paso_concurrente(
         loop {
             if error.is_none() && revisar {
                 if let Err(e) = crate::destrabador::procesar(store, ejecutor, data_dir, misiones, objetivo_id) {
-                    error = Some(e);
-                    continue;
+                    // Es una ayuda opcional: su tropiezo no detiene las fases ni deja sin guardar las que corren.
+                    eprintln!("Destrabador: {e}");
                 }
                 version_vista = crate::objetivos_store::version_cambios();
                 ultima_revision = std::time::Instant::now();

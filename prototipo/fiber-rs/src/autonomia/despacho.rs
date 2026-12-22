@@ -39,7 +39,9 @@ fn paso_filtrado(
     if ejecutor.destrabador_disponible() {
         for o in &objetivos {
             if objetivo_id.is_none_or(|id| o.id == id) {
-                crate::destrabador::procesar(store, ejecutor, data_dir, misiones, &o.id)?;
+                if let Err(e) = crate::destrabador::procesar(store, ejecutor, data_dir, misiones, &o.id) {
+                    eprintln!("Destrabador: {e}");
+                }
             }
         }
         objetivos = store.listar()?;
