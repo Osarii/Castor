@@ -52,8 +52,10 @@ mod tests {
         assert!(validar("/tmp", "src/nuevo.rs").is_ok());
     }
     #[test]
-    fn no_propone_node_ni_comandos_vacios() {
-        for comando in ["", "node --test", "npm test", "bun run test && npx jest"] { assert!(validar_comando(comando).is_err()); }
+    fn acepta_node_en_proyectos_de_usuarios_y_rechaza_npx_y_vacios() {
+        // «Nada de Node» es una regla de Quimera por dentro, no de los proyectos que construye.
+        for comando in ["node --test", "npm test"] { assert!(validar_comando(comando).is_ok()); }
+        for comando in ["", "npx jest", "bun run test && npx jest"] { assert!(validar_comando(comando).is_err()); }
         for comando in ["bun test", "bun --bun run test", "cargo test --offline"] { assert!(validar_comando(comando).is_ok()); }
     }
     #[cfg(unix)]
