@@ -68,14 +68,23 @@ fn la_segunda_fase_espera_verificacion_y_base_integrada() {
         agente_primario: "codex".into(),
         agente_reemplazo: "antigravity".into(),
     };
-    let plan: NuevoObjetivo = plan_por_fases("crm para empanadas", &contexto).unwrap();
+    let mut plan: NuevoObjetivo = plan_por_fases("crm para empanadas", &contexto).unwrap();
+    assert!(plan.clone().construir().ejecucion_automatica(), "los planes nuevos corren solos");
+    // Un plan anterior al despacho automático: sin fase prevista en el manifiesto ni en el id.
+    for t in &mut plan.tareas {
+        t.id = t.id.replace("fase-", "previa-");
+        for d in &mut t.depende_de { *d = d.replace("fase-", "previa-"); }
+        for v in &mut t.variantes {
+            if let Some(datos) = v.manifiesto.get_mut("datos_proyecto").and_then(|d| d.as_object_mut()) { datos.remove("plan_fase"); }
+        }
+    }
     let id = plan.solicitud_id.clone();
     let guion = Arc::new(Guion(Mutex::new(Vec::new())));
     let ejecutor: Arc<dyn EjecutorMision> = guion.clone();
     // Una tarea guardada antes de p42 conserva sus aprobaciones y alcance.
     let creado = plan.construir();
     JsonObjetivosStore::abrir(&dir).unwrap().crear(&creado).unwrap();
-    assert!(creado.pausado);
+    assert!(creado.pausado && !creado.ejecucion_automatica());
     comando(&dir, ejecutor, "continuar", json!({"id":id})).unwrap();
     let mut db = JsonObjetivosStore::abrir(&dir).unwrap();
     let misiones = MisionesActivas::nueva(1);

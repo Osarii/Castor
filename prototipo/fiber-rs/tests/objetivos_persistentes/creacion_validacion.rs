@@ -13,10 +13,8 @@ use fiber_rs::objetivos_store::{JsonObjetivosStore, ObjetivosStore, StorePorOper
 use fiber_rs::runner::EjecutorMision;
 use uuid::Uuid;
 
-#[test]
-fn fases_exigen_aprobacion_y_base_entre_misiones() {
-    let dir = std::env::temp_dir().join(format!("quimera-fases-{}", Uuid::new_v4()));
-    let fases = ["Backend", "Frontend", "Pruebas"]
+fn tres_fases() -> Vec<FasePrevista> {
+    ["Backend", "Frontend", "Pruebas"]
         .iter()
         .enumerate()
         .map(|(i, titulo)| FasePrevista {
@@ -29,10 +27,55 @@ fn fases_exigen_aprobacion_y_base_entre_misiones() {
             cuenta: None,
             ..FasePrevista::default()
         })
-        .collect::<Vec<_>>();
-    let entrada =
-        crear_por_fases(crear_entrada_prueba(&Uuid::new_v4().to_string()), &fases).unwrap();
+        .collect::<Vec<_>>()
+}
+
+#[test]
+fn fases_automaticas_corren_en_orden_sobre_la_base_integrada() {
+    let e = std::env::temp_dir().join(format!("quimera-fases-{}", Uuid::new_v4()));
+    let (dir, repo) = (e.join("datos"), e.join("repo"));
+    let base = fiber_rs::safe_git::inicializar_repo_desechable(&repo).unwrap();
+    let mut entrada = crear_por_fases(crear_entrada_prueba(&Uuid::new_v4().to_string()), &tres_fases()).unwrap();
+    for v in entrada.tareas.iter_mut().flat_map(|t| &mut t.variantes) {
+        v.manifiesto["project"]["repo"] = json!(repo);
+        v.manifiesto["project"]["base_commit"] = json!(base);
+    }
+    let mut objetivo = entrada.construir();
+    objetivo.autorizar_plan_inicial().unwrap();
+    let id = objetivo.id.clone();
+    let mut store = StorePorOperacion::nuevo(dir.clone());
+    store.crear(&objetivo).unwrap();
+    let ejecutor = EjecutorPrueba::nuevo(true);
+    let misiones = MisionesActivas::nueva(1);
+    assert!(!paso_objetivo(&mut store, &ejecutor, &dir, &misiones, &id).unwrap());
+    assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 0, "nada corre antes de iniciar el plan");
+    store.cambiar(&id, "continuar", &mut |o| { o.pausado = false; Ok(()) }).unwrap();
+    while paso_objetivo(&mut store, &ejecutor, &dir, &misiones, &id).unwrap() {}
+    let final_ = store.obtener(&id).unwrap();
+    let integradas: Vec<_> = final_.tareas.iter().map(|t| t.integrada_en.clone().expect("cada fase queda integrada")).collect();
+    for (i, t) in final_.tareas.iter().enumerate().skip(1) {
+        assert_eq!(t.base_integrada.as_ref(), Some(&integradas[i - 1]), "parte de la fase anterior");
+    }
+    assert_eq!(ejecutor.llamadas.load(Ordering::SeqCst), 3);
+    let _ = fs::remove_dir_all(e);
+}
+
+#[test]
+fn fases_antiguas_exigen_aprobacion_y_base_entre_misiones() {
+    let dir = std::env::temp_dir().join(format!("quimera-fases-{}", Uuid::new_v4()));
+    let mut entrada = crear_por_fases(crear_entrada_prueba(&Uuid::new_v4().to_string()), &tres_fases()).unwrap();
+    // Un plan anterior al despacho automático: sin fase prevista en el manifiesto ni en el id,
+    // y con la aprobación manual que esos planes llevaban guardada.
+    for t in &mut entrada.tareas {
+        t.revision_manual = true;
+        t.id = t.id.replace("fase-", "previa-");
+        for d in &mut t.depende_de { *d = d.replace("fase-", "previa-"); }
+        for v in &mut t.variantes {
+            if let Some(datos) = v.manifiesto.get_mut("datos_proyecto").and_then(|d| d.as_object_mut()) { datos.remove("plan_fase"); }
+        }
+    }
     let objetivo = entrada.construir();
+    assert!(!objetivo.ejecucion_automatica());
     let id = objetivo.id.clone();
     let mut store = JsonObjetivosStore::abrir(&dir).unwrap();
     store.crear(&objetivo).unwrap();
