@@ -317,3 +317,18 @@ fn avisa_que_falta_arranque_ts_y_solo_con_el_hay_lanzador() {
     fs::write(repo.0.join("arranque.ts"), "").unwrap();
     assert!(tiene_lanzador(&repo.0));
 }
+
+#[test]
+fn la_espera_de_arranque_se_extiende_mientras_el_backend_compila() {
+    use std::time::{Duration, Instant};
+    let inicio = Instant::now();
+    assert_eq!(limite_arranque(inicio, None), inicio + Duration::from_secs(15));
+    let a_los_60 = inicio + Duration::from_secs(60);
+    assert_eq!(limite_arranque(inicio, Some(a_los_60)), a_los_60 + Duration::from_secs(20));
+    let tarde = inicio + Duration::from_secs(400);
+    assert_eq!(limite_arranque(inicio, Some(tarde)), inicio + Duration::from_secs(300));
+    assert!(compila_en_log("   Compiling axum-core v0.5.6"));
+    assert!(compila_en_log("    Finished `dev` profile [unoptimized] target(s) in 41s"));
+    assert!(!compila_en_log("error: could not compile `servidor`"));
+    assert!(!compila_en_log("listening on 127.0.0.1:8787"));
+}
