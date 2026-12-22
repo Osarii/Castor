@@ -217,7 +217,8 @@
   {:else if portada.error && !portada.datos}
     <p class="aviso-carga" role="status">Quimera no pudo leer el avance de los proyectos. Lo vuelve a intentar en unos segundos.</p>
   {:else if cargando || !portada.datos}
-    <CargaHoy desde={inicioCarga} />
+    <!-- La silueta solo aparece si la primera carga tarda más de un segundo. -->
+    <CargaHoy desde={inicioCarga + 1000} />
   {/if}
 
   {#if !cargando && corridasVistas.length}

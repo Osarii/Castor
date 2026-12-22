@@ -127,10 +127,7 @@ pub fn detalle(data: &Path, id: &str, trabajando: bool) -> Result<Option<Detalle
 }
 
 pub(crate) fn detallar(data: &Path, o: &Objetivo, trabajando: bool) -> DetalleMovil {
-    let proyecto = resumir(data, o, trabajando);
-    let mut salida = DetalleMovil {
-        proyecto, inicio_ms: None, pasos: vec![], eventos: vec![], pruebas_pasadas: None, archivos_cambiados: None,
-    };
+    let mut salida = detalle_breve(data, o, resumir(data, o, trabajando));
     let Some(indice) = salida.proyecto.fase_actual else { return salida };
     let tarea = &o.tareas[indice];
     let vista = avance_fase_tarea(data, o, tarea, indice);
@@ -145,10 +142,17 @@ pub(crate) fn detallar(data: &Path, o: &Objetivo, trabajando: bool) -> DetalleMo
     if let Some(mision) = tarea.mision.as_deref() {
         salida.inicio_ms = crate::actividad_corrida::leer_resumen(data, mision).ok()
             .and_then(|a| a.pasos.iter().filter_map(|p| p.ts).min());
-        salida.archivos_cambiados = crate::objetivo_resultado::leer_evidencia(data, mision).ok().flatten()
-            .map(|e| e.changed_files.len());
     }
     salida
+}
+
+/// Detalle sin pasos ni eventos: calcularlos recorre todo el registro de la corrida.
+pub(crate) fn detalle_breve(data: &Path, o: &Objetivo, proyecto: ProyectoMovil) -> DetalleMovil {
+    let archivos_cambiados = proyecto.fase_actual
+        .and_then(|i| o.tareas[i].mision.as_deref())
+        .and_then(|m| crate::objetivo_resultado::leer_evidencia(data, m).ok().flatten())
+        .map(|e| e.changed_files.len());
+    DetalleMovil { proyecto, inicio_ms: None, pasos: vec![], eventos: vec![], pruebas_pasadas: None, archivos_cambiados }
 }
 
 fn revisando(data: &Path, t: &Tarea) -> bool {
