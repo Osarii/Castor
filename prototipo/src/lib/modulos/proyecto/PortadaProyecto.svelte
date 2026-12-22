@@ -41,6 +41,7 @@
   import ResumenCierre from './cierre/ResumenCierre.svelte';
   import { ultimoIntegrado } from './cierre/recorridoModelo';
   import { usarCierre } from './cierre/usarCierre.svelte';
+  import VacioProyecto from './VacioProyecto.svelte';
   import NotasProyecto from './NotasProyecto.svelte';
   import { estadoConCierre, loUltimo, textoFoco } from './portadaProyectoModelo';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
@@ -180,12 +181,12 @@
       </div>
     {/key}
   {:else if tareasUI.cargado}
-    <section class="sin-tareas">
-      <FiguraProyecto lados={ladosTarea([])} tamano={210} />
-      <h2>{tareasUI.error ? 'No se pudieron cargar las tareas' : 'Todavía no hay tareas'}</h2>
-      <p>{tareasUI.error ? falloTrazaLegible(tareasUI.error) : 'Contale a Quimera qué querés construir y acá vas a ver cómo avanza.'}</p>
-      {#if !tareasUI.error}<button type="button" class="control-vista primaria-vista" use:relleno onclick={() => nuevaTarea()}>Nueva tarea</button>{/if}
-    </section>
+    {#if tareasUI.error}<VacioProyecto titulo="No se pudieron cargar las tareas" detalle={falloTrazaLegible(tareasUI.error)} />
+    {:else}
+      <VacioProyecto titulo="Todavía no hay tareas" detalle="Contale a Quimera qué querés construir y acá vas a ver cómo avanza.">
+        <button type="button" class="control-vista primaria-vista" use:relleno onclick={() => nuevaTarea()}>Nueva tarea</button>
+      </VacioProyecto>
+    {/if}
   {/if}
 
   <div class="bajo-portada" class:sola={!tareas.length}>
@@ -284,9 +285,6 @@
   header button:focus-visible { outline-offset:3px; border-radius:4px; }
   .vacio-ultimo { margin:0; color:var(--txt2); }
   .error { margin:0; color:var(--hoy-rojo-texto); }
-  .sin-tareas { display:grid; justify-items:center; align-content:center; min-block-size:clamp(340px, 60vh, 560px); padding:24px; text-align:center; }
-  .sin-tareas h2 { margin:22px 0 0; color:var(--hoy-titulo); font-size:clamp(34px, 6cqi, 60px); font-weight:700; line-height:1.04; }
-  .sin-tareas p { max-width:34em; margin:10px 0 22px; color:var(--txt2); font-size:17px; }
   @media (hover:hover) and (pointer:fine) {
     li > details:not([open]) { opacity:0; }
     li:is(:hover, :focus-within) > details { opacity:1; }

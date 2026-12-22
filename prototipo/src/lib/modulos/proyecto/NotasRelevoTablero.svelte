@@ -28,10 +28,10 @@
 
 <style>
   h4, p { margin:0; }
-  h4 { font-size:inherit; }
+  h4 { color:var(--hoy-titulo); font:600 14px var(--sans); letter-spacing:0; }
   article { margin-top:8px; }
-  .autor { color:var(--txt2); font-size:var(--f-etiqueta); }
+  .autor { color:var(--txt2); font-size:14px; }
   time, strong { display:block; }
-  strong { margin-top:8px; font-size:var(--f-etiqueta); }
+  strong { margin-top:8px; font-size:14px; }
   .texto { white-space:pre-wrap; overflow-wrap:anywhere; margin-top:4px; }
 </style>

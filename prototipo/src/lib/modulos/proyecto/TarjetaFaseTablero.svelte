@@ -1,6 +1,5 @@
 <script lang="ts">
   import { etiquetaAhorroRtk } from '../persistente/resumenFases';
-  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { nombreAgenteFase, nombreRevisorFase } from '../hoy/planVivoHoyModelo';
   import type { TareaObjetivo } from '../persistente/contrato';
@@ -37,17 +36,19 @@
 </script>
 
 <details use:plegable>
-  <summary>
-    <strong>{titulo}</strong>
-    <span class="secundario">{objetivoTitulo}</span>
-    <PastillaEstado estado={revisando ? 'requiere_revision' : esperaDecision ? 'esperando_aprobacion' : fase.estado} texto={etiqueta} />
-    {#if revisando || enCurso}
-      <span>{revisando ? nombreRevisorFase(fase, avance) : nombreAgenteFase(fase, avance)}</span>
-      {#if enCurso && pasoActual}<span class="secundario">Paso actual · {pasoActual.texto}</span>{/if}
-    {/if}
-    {#if columna === 'fallida' && motivo}<span class="secundario">{motivo}</span>{/if}
-    {#if ahorroRtk}<span class="secundario">{ahorroRtk}</span>{/if}
-    {#if propuestas.length}<span class="secundario">{propuestas.length} {propuestas.length === 1 ? 'propuesta' : 'propuestas'}</span>{/if}
+  <summary data-columna={columna}>
+    <i aria-hidden="true"></i>
+    <span class="cara">
+      <strong>{titulo}</strong>
+      {#if objetivoTitulo}<span>{objetivoTitulo}</span>{/if}
+      {#if columna === 'fallida'}<span class="estado">{etiqueta}</span>{#if motivo}<span>{motivo}</span>{/if}{/if}
+      {#if revisando || enCurso}
+        <span class="estado">{revisando ? nombreRevisorFase(fase, avance) : nombreAgenteFase(fase, avance)}</span>
+        {#if enCurso && pasoActual}<span>{pasoActual.texto}</span>{/if}
+      {/if}
+      {#if ahorroRtk}<span>{ahorroRtk}</span>{/if}
+      {#if propuestas.length}<span>{propuestas.length} {propuestas.length === 1 ? 'propuesta' : 'propuestas'}</span>{/if}
+    </span>
   </summary>
   <div class="detalle">
     {#if pasos.length}
@@ -76,17 +77,24 @@
 
 <style>
   details { overflow-wrap:anywhere; }
-  summary { cursor:pointer; padding:10px; }
-  summary > span { display:block; margin-top:4px; }
-  summary > strong { line-height:1.45; }
-  .secundario, small { color:var(--txt2); font-size:var(--f-etiqueta); }
-  .detalle { display:grid; gap:10px; padding:10px; border-top:1px solid var(--linea); }
+  summary { display:grid; grid-template-columns:13px minmax(0, 1fr); gap:12px; margin-inline:-10px; padding:10px; border-radius:12px; list-style:none; cursor:default; }
+  summary::-webkit-details-marker { display:none; }
+  summary:hover, details[open] > summary { background:var(--hoy-fila); }
+  summary:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  i { inline-size:11px; block-size:11px; margin-top:5px; border-radius:2.5px; background:var(--figura-pendiente); transform:rotate(45deg); }
+  [data-columna='verificada'] i { background:var(--figura-lista); }
+  :is([data-columna='en_curso'], [data-columna='revisando']) i { background:var(--figura-curso); }
+  [data-columna='fallida'] i { background:var(--figura-atencion); }
+  strong { display:block; font-size:15px; font-weight:600; line-height:1.35; }
+  .cara > span, small { display:block; margin-top:2px; color:var(--txt2); font-size:14px; line-height:1.4; }
+  .cara > .estado { color:var(--hoy-verde); }
+  [data-columna='fallida'] .estado { color:var(--hoy-rojo-texto); }
+  .detalle { display:grid; gap:12px; padding:8px 0 14px 15px; font-size:14px; }
   .detalle > button { justify-self:start; }
   ol { margin:0; padding-inline-start:18px; }
   li + li { margin-top:6px; }
-  small { display:block; }
   h4, p { margin:0; }
-  h4 { font-size:inherit; }
-  p { margin-top:6px; white-space:pre-wrap; }
-  .acciones { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  h4 { color:var(--hoy-titulo); font:600 14px var(--sans); letter-spacing:0; }
+  p { margin-top:4px; white-space:pre-wrap; }
+  .acciones { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
 </style>

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { getContext } from 'svelte';
   import { leerDatosTablero, observarTablero, type TareaVisible } from '$lib/estado/tareas.svelte';
-  import { colorEstado } from '$lib/ui/estadoColorModelo';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { reservaContinuarFase } from '../persistente/accionesFaseModelo';
   import { puedeIntegrarFase } from '../persistente/faseModelo';
@@ -37,39 +36,46 @@
     });
   }));
   const uid = $props.id();
+  const porColumna = $derived(columnas.map(columna => {
+    const tarjetas = fases.filter(fase => fase.columna === columna);
+    return { columna, tarjetas, cuantas: tarjetas.length + (columna === 'pendiente' ? manuales.length : 0) };
+  }));
+  // Las columnas vacías se angostan y dejan el lugar a las que tienen algo.
+  const anchos = $derived(porColumna.map(c => c.cuantas || c.columna === 'pendiente' || !fases.length ? 'minmax(176px, 1fr)' : 'minmax(84px, 128px)').join(' '));
 </script>
 
 {#if error}<EstadoVacio tipo="error" titulo={error} />{/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (Permite desplazar las columnas con teclado.) -->
-<div class="columnas" role="region" aria-label="Columnas del tablero" tabindex="0">
-  {#each columnas as columna (columna)}
-    {@const tarjetas = fases.filter(fase => fase.columna === columna)}
-    <section class="columna" aria-labelledby={`${uid}-${columna}`} style:--estado={colorEstado(columna === 'revisando' ? 'requiere_revision' : columna)}>
-      <h3 id={`${uid}-${columna}`}>{columnasTablero[columna].titulo}</h3>
-      {#if columna === 'pendiente'}
-        <TarjetasManualesTablero tarjetas={manuales} guardar={guardarManuales} {nuevaTarea} />
-      {/if}
+<div class="columnas" role="region" aria-label="Columnas del tablero" tabindex="0" style:grid-template-columns={anchos}>
+  {#each porColumna as { columna, tarjetas, cuantas } (columna)}
+    <section class="columna" class:nada={!cuantas} aria-labelledby={`${uid}-${columna}`}>
+      <h3 id={`${uid}-${columna}`}>{columnasTablero[columna].titulo}{#if cuantas} <small>{cuantas}</small>{/if}</h3>
       {#if tarjetas.length}
         <ul aria-label="Fases">
           {#each tarjetas as { id, clave, titulo, fase, lectura } (clave)}
             <li>
-              <TarjetaFaseTablero objetivoId={id} objetivoTitulo={titulo} {fase} {columna} {lectura} {decisiones} {resolver}
+              <TarjetaFaseTablero objetivoId={id} objetivoTitulo={tareas.length > 1 ? titulo : ''} {fase} {columna} {lectura} {decisiones} {resolver}
                 abrir={evento => abrir(id, fase.id, evento)} />
             </li>
           {/each}
         </ul>
-      {:else if columna !== 'pendiente' || !manuales.length}
-        <p>{columnasTablero[columna].vacio}</p>
+      {:else if !cuantas}
+        <p class="solo-lector">{columnasTablero[columna].vacio}</p>
+      {/if}
+      {#if columna === 'pendiente'}
+        <TarjetasManualesTablero tarjetas={manuales} guardar={guardarManuales} {nuevaTarea} />
       {/if}
     </section>
   {/each}
 </div>
 
 <style>
-  .columnas { display:grid; grid-template-columns:repeat(5, minmax(216px, 1fr)); gap:10px; overflow-x:auto; align-items:start; padding:2px 2px 12px; }
-  .columna { display:grid; align-content:start; gap:8px; min-height:116px; min-width:0; border:1px solid var(--linea); border-radius:var(--r-tarjeta); padding:10px; background:var(--superficie-secundaria); font-size:var(--f-cuerpo); }
-  h3 { margin:0; font-size:var(--f-cuerpo); color:var(--estado); }
-  ul { margin:0; padding:0; display:grid; gap:8px; list-style:none; }
-  li { border:1px solid var(--linea); border-radius:var(--r-tarjeta); background:var(--superficie); }
-  p { margin:4px 0; color:var(--txt2); }
+  .columnas { display:grid; gap:clamp(14px, 2cqi, 26px); align-items:start; min-width:0; overflow-x:auto; padding:2px 10px 12px; margin-inline:-10px; scrollbar-width:thin; }
+  .columnas:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; border-radius:12px; }
+  .columna { min-width:0; }
+  h3 { margin:0 0 8px; color:var(--hoy-titulo); font-size:20px; font-weight:700; line-height:1.15; }
+  h3 small { margin-inline-start:4px; color:var(--txt2); font:600 15px var(--sans); }
+  .nada h3 { color:var(--txt2); }
+  ul { display:grid; margin:0; padding:0; list-style:none; }
+  .solo-lector { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
 </style>

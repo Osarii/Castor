@@ -1,5 +1,5 @@
 import { onMount } from 'svelte';
-import { claveTableroProyecto, leerPreferenciasTablero, resolverPropuesta, type PropuestaTablero, type TarjetaManual } from './tarjetasManualesModelo';
+import { claveTableroProyecto, leerPreferenciasTablero, resolverPropuesta, type PropuestaTablero, type TarjetaManual, type VistaTareas } from './tarjetasManualesModelo';
 
 type Nota = { id: string; texto: string };
 type Paso = { id: string; texto: string; hecho: boolean };
@@ -13,16 +13,14 @@ export function usarCuaderno(proyecto: string) {
   let error = $state(false);
   let espera: ReturnType<typeof setTimeout> | undefined;
 
-  onMount(() => {
-    try {
-      const datos = JSON.parse(localStorage.getItem(clave) ?? '{}');
-      notas = datos.notas ?? [];
-      pasos = datos.pasos ?? [];
-      kanban = datos.kanban ?? [];
-      preferencias = leerPreferenciasTablero(datos);
-    } catch { /* Sin datos guardados: notas vacías. */ }
-    return guardarSiPendiente;
-  });
+  try {
+    const datos = JSON.parse(localStorage.getItem(clave) ?? '{}');
+    notas = datos.notas ?? [];
+    pasos = datos.pasos ?? [];
+    kanban = datos.kanban ?? [];
+    preferencias = leerPreferenciasTablero(datos);
+  } catch { /* Sin datos guardados: notas vacías. */ }
+  onMount(() => guardarSiPendiente);
   function guardar() {
     clearTimeout(espera);
     espera = undefined;
@@ -52,6 +50,7 @@ export function usarCuaderno(proyecto: string) {
       guardar();
     },
     quitar(id: string) { pasos = pasos.filter(p => p.id !== id); guardar(); },
+    cambiarVista(vista: VistaTareas) { preferencias.vistaTablero = vista; guardar(); },
     guardarManuales(tarjetas: TarjetaManual[]) { preferencias.manuales = tarjetas; guardar(); },
     resolver(propuesta: PropuestaTablero, aceptar: boolean) {
       preferencias = resolverPropuesta(preferencias, propuesta, aceptar ? crypto.randomUUID() : undefined);

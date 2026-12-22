@@ -1,7 +1,7 @@
 <script lang="ts">
   import { abrirDesdeFila, regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
-  import { alternarMovimiento, borde, scrollSuave } from '$lib/ui/movimiento';
+  import { alternarMovimiento, borde, relleno, scrollSuave } from '$lib/ui/movimiento';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import LimiteVista from '$lib/shell/LimiteVista.svelte';
   import { modalNativo } from '$lib/ui/transicion';
@@ -36,7 +36,8 @@
     herramientaConPuntero = conPuntero;
     herramienta = null;
   }
-  import TableroProyecto from './TableroProyecto.svelte';
+  import FasesProyecto from './FasesProyecto.svelte';
+  import VacioProyecto from './VacioProyecto.svelte';
   import PortadaProyecto from './PortadaProyecto.svelte';
   import { abrirEvidenciaPortada } from './navegacionPortada';
   import CabeceraProyecto from './CabeceraProyecto.svelte';
@@ -51,8 +52,6 @@
   function nuevaTarea(criterio = '') { criterioNueva = criterio; }
   import ChatTarea from '../chat/ChatTarea.svelte';
   import CorridaDetenida from '../persistente/CorridaDetenida.svelte';
-  import PreparacionProyecto from './PreparacionProyecto.svelte';
-  import { ejecucionAutomatica } from '../persistente/modelo';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
   import { decisionTarea, herramientasTarea, type HerramientaTarea } from './tareaInterior';
 
@@ -90,7 +89,7 @@
 
   $effect(() => { if (visible() && nav.tarea && tarea) marcarVista(nav.tarea); });
   let portadaTarea = $state(untrack(() => !tomarChatPedido(idTarea) && !!idTarea && nav.pestana === 'chat'));
-  const enPortada = $derived(idTarea ? portadaTarea && nav.pestana === 'chat' : !['tablero', 'chat', 'fases', 'diseno', 'codigo'].includes(nav.pestana));
+  const enPortada = $derived(idTarea ? portadaTarea && nav.pestana === 'chat' : !['chat', 'fases', 'diseno', 'codigo'].includes(nav.pestana));
   const nombres: Record<string, string> = { chat: 'Chat', diseno: 'Diseño' };
   function cambiar(id: typeof nav.pestana) {
     portadaTarea = false;
@@ -175,37 +174,26 @@
           {#await import('../design/DesignMode.svelte')}<CargaEscritorio mensaje="Cargando diseño…" />{:then modulo}<modulo.default />{/await}
         </LimiteVista>
       </div>
-    {:else if nav.pestana === 'tablero'}
-      {#key proyecto.id}<TableroProyecto proyecto={proyecto.id} tareas={tareasProyecto} {nuevaTarea} abrir={(id, fase) => abrirTarea(id, 'fases', fase)} />{/key}
-    {:else if !tarea}
-      {#if verInforme && importacion}
-        <LimiteVista mensaje="No se pudo abrir el informe de importación.">
-          {#await import('$lib/modulos/importacion/InformeImportacion.svelte') then modulo}
-            <modulo.default {proyecto} {importacion} />
-          {/await}
-        </LimiteVista>
-      {:else if nav.pestana === 'fases'}
-        {#if tareasUI.error}<EstadoVacio tipo="error" titulo="No se pudieron cargar las tareas" detalle={tareasUI.error} />
-        {:else if !tareasUI.cargado}<CargaEscritorio mensaje="Cargando fases…" />
-        {:else}<EstadoVacio icono="onda" titulo="Este proyecto todavía no tiene tareas" />{/if}
-      {:else if nav.pestana === 'chat'}
-        {@const destino = nav.pestana}
-        <div class="elegir-tarea" aria-label="Tareas del proyecto">
-          {#each tareasVisibles().filter(t => t.proyecto.id === proyecto.id) as fila (fila.id)}
-            <button class="fila-escritorio" onclick={() => irTarea(proyecto.id, fila.id, destino)}><Icono nombre={destino === 'chat' ? 'chat' : 'onda'} />{fila.titulo}</button>
-          {:else}<p>Este proyecto todavía no tiene tareas.</p>{/each}
-        </div>
-      {/if}
-    {:else if nav.pestana === 'chat'}<div class="contenido-pestana"><ChatTarea comentariosPasados={comentariosPasados?.tarea === tarea.id ? comentariosPasados?.marca : undefined} /></div>
+    {:else if !tarea && verInforme && importacion}
+      <LimiteVista mensaje="No se pudo abrir el informe de importación.">
+        {#await import('$lib/modulos/importacion/InformeImportacion.svelte') then modulo}
+          <modulo.default {proyecto} {importacion} />
+        {/await}
+      </LimiteVista>
     {:else if nav.pestana === 'fases'}<div class="contenido-pestana">
-      {#if !ejecucionAutomatica(tarea)}<PreparacionProyecto repo={contextoReal?.repo ?? ''} />{/if}
-      <div class="tarea-fases">
-      <LimiteVista mensaje="No se pudieron abrir las fases.">
-      {#await import('../persistente/TrabajoPersistente.svelte')}<CargaEscritorio mensaje="Cargando fases…" />{:then modulo}
-      <modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea}
-        contexto={contextoReal} seguirNavegacion decisionCompartida={decision?.id} />
-      {/await}
-      </LimiteVista></div></div>
+      {#key proyecto.id}<FasesProyecto {proyecto} {tarea} tareas={tareasProyecto} contexto={contextoReal} decision={decision?.id} {nuevaTarea} abrir={(id, fase) => abrirTarea(id, 'fases', fase)} />{/key}
+    </div>
+    {:else if nav.pestana === 'chat' && tarea}<div class="contenido-pestana"><ChatTarea comentariosPasados={comentariosPasados?.tarea === tarea.id ? comentariosPasados?.marca : undefined} /></div>
+    {:else if nav.pestana === 'chat' && tareasUI.cargado}
+      {#if tareasProyecto.length}
+        <div class="elegir-tarea" aria-label="Tareas del proyecto">
+          {#each tareasProyecto as fila (fila.id)}<button class="fila-escritorio" onclick={() => elegirTarea(fila.id)}>{fila.titulo}</button>{/each}
+        </div>
+      {:else}
+        <VacioProyecto titulo="¿Qué querés construir?" detalle="Contalo con tus palabras. Quimera arma un plan y vos decidís si empieza.">
+          <button class="control-vista primaria-vista" use:relleno onclick={() => nuevaTarea()}>Nueva tarea</button>
+        </VacioProyecto>
+      {/if}
     {/if}
     </div>
     </div>
@@ -251,10 +239,8 @@
   .vista.hoja-fases { padding:18px clamp(24px, 4cqi, 64px) 32px 58px; }
   .vista.portada { padding:0; overflow-x:hidden; }
   .vista.codigo > :global(*) { grid-area:1/1; }
-  .elegir-tarea { min-width:0; font-size:13px; color:var(--txt2); }
+  .elegir-tarea { min-width:0; }
   .contenido-pestana { grid-area:1/1; min-width:0; }
-  .tarea-fases :global(.modulo-persistente) { padding:0; min-height:0; overflow-wrap:anywhere; }
-  .tarea-fases :global(.panel-contenido) { display:block; }
   .vista.area-tarea { grid-template-rows:minmax(0,1fr); padding:0; overflow:hidden; }
   .area-tarea .contenido-pestana { min-height:0; }
 </style>

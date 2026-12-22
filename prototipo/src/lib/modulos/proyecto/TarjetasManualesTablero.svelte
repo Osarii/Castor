@@ -71,10 +71,6 @@
   }
 </script>
 
-<form class="nueva" onsubmit={crear}>
-  <input bind:this={entrada} bind:value={textoNuevo} aria-label="Nueva tarjeta manual" placeholder="Nueva tarjeta…" required />
-  <button class="control-vista" type="submit">Añadir</button>
-</form>
 <div class="solo-lectura" role="status">{anuncio}</div>
 {#if tarjetas.length}
   <ul aria-label="Tarjetas manuales">
@@ -85,8 +81,9 @@
         ondrop={e => soltar(e, indice)}>
         <details use:plegable>
           <summary draggable={tarjetas.length > 1} ondragstart={e => iniciarArrastre(e, tarjeta.id)} ondragend={finArrastre}>
-            <strong>{tarjeta.texto}</strong>
-            <span class="meta">Manual{tarjeta.columnaAnterior ? ` · Antes: ${tarjeta.columnaAnterior}` : ''}</span>
+            <i aria-hidden="true"></i>
+            <span><strong>{tarjeta.texto}</strong>
+            <span class="meta">Tarjeta tuya{tarjeta.columnaAnterior ? ` · Antes: ${tarjeta.columnaAnterior}` : ''}</span></span>
           </summary>
           <div class="detalle">
             <form onsubmit={e => escribir(e, tarjeta, 'texto')}>
@@ -117,22 +114,33 @@
     {/each}
   </ul>
 {/if}
+<form class="nueva" onsubmit={crear}>
+  <input bind:this={entrada} bind:value={textoNuevo} aria-label="Nueva tarjeta manual" placeholder="Añadir tarjeta" required />
+  {#if textoNuevo.trim()}<button class="control-vista" type="submit">Añadir</button>{/if}
+</form>
 
 <style>
   .nueva, .acciones { display:flex; gap:6px; }
   .acciones { flex-wrap:wrap; }
-  .nueva input { flex:1; width:0; min-width:0; }
-  textarea, input { background:var(--bg); color:var(--txt); border:1px solid var(--linea); border-radius:6px; padding:6px; font:inherit; }
-  textarea { display:block; box-sizing:border-box; width:100%; resize:vertical; margin:4px 0 6px; }
-  ul { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
-  li { border:1px solid var(--linea); border-radius:var(--r-tarjeta); background:var(--superficie); overflow-wrap:anywhere; }
-  .destino { border-color:var(--acento-texto); }
-  summary { cursor:pointer; padding:10px; }
-  summary[draggable="true"] { cursor:grab; }
-  .meta { display:block; color:var(--txt2); font-size:var(--f-etiqueta); margin-top:4px; }
-  .detalle { border-top:1px solid var(--linea); display:grid; gap:10px; padding:10px; }
+  .nueva input { flex:1; inline-size:0; min-inline-size:0; block-size:36px; padding:0; border:0; background:none; color:var(--txt); font-size:15px; }
+  :is(input, textarea)::placeholder { color:var(--txt2); opacity:1; }
+  .nueva input:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; border-radius:6px; }
+  textarea { display:block; box-sizing:border-box; inline-size:100%; margin:4px 0 8px; padding:9px 12px; resize:vertical; border:0; border-radius:12px; background:var(--hoy-fila); color:var(--txt); font:15px/1.45 var(--sans); }
+  textarea:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  ul { display:grid; margin:0; padding:0; list-style:none; }
+  li { overflow-wrap:anywhere; }
+  .destino summary { background:var(--hoy-suave); }
+  summary { display:grid; grid-template-columns:13px minmax(0, 1fr); gap:12px; margin-inline:-10px; padding:10px; border-radius:12px; list-style:none; cursor:default; }
+  summary::-webkit-details-marker { display:none; }
+  summary:hover, details[open] > summary { background:var(--hoy-fila); }
+  summary:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  summary[draggable='true'] { cursor:grab; }
+  i { inline-size:11px; block-size:11px; margin-top:5px; border-radius:2.5px; background:var(--figura-pendiente); transform:rotate(45deg); }
+  strong { display:block; font-size:15px; font-weight:600; line-height:1.35; }
+  .meta { display:block; margin-top:2px; color:var(--txt2); font-size:14px; }
+  .detalle { display:grid; gap:12px; padding:8px 0 14px 15px; font-size:14px; }
   h4, p { margin:0; }
-  h4 { font-size:inherit; }
-  p { white-space:pre-wrap; margin-top:4px; }
-  .solo-lectura { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  h4 { color:var(--hoy-titulo); font:600 14px var(--sans); letter-spacing:0; }
+  p { margin-top:4px; white-space:pre-wrap; }
+  .solo-lectura { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
 </style>

@@ -12,7 +12,7 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav } = usarNavegacion();
 
-  import { onMount, getContext } from 'svelte';
+  import { onMount, getContext, type Snippet } from 'svelte';
   import { tareasUI, cargarTareas } from '$lib/estado/tareas.svelte';
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
   import Icono from '$lib/ui/Icono.svelte';
@@ -46,6 +46,7 @@
     seguirNavegacion = false,
     herramienta,
     decisionCompartida,
+    modos,
     alCerrar,
   }: {
     trabajoId?: string;
@@ -58,6 +59,8 @@
     seguirNavegacion?: boolean;
     herramienta?: HerramientaTarea;
     decisionCompartida?: string;
+    /** Selector de vistas que va sobre el plan de fases. */
+    modos?: Snippet;
     alCerrar?: () => void;
   } = $props();
 
@@ -388,7 +391,7 @@
         >
           {#snippet fases()}
             {#key objId}
-            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion} {decisionCompartida}
+            <FasesResumen objetivo={seleccionado} avisos={avisosCaptura[objId] ?? []} {ocupado} {seguirNavegacion} {decisionCompartida} {modos}
               gestion={gestionFase}
               ejecutarAccion={(fase, fn, mensaje) => void ejecutarAccion(fn, mensaje, { objId, fase })}
               resultado={resultado?.fase ? { ...resultado, fase: resultado.fase } : undefined} />

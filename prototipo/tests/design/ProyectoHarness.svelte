@@ -25,6 +25,7 @@
   extras.fase_evidencia = datos => ({ evidence: { run_id: datos?.runId, status: 'VERIFIED', receipts: [{ agent: 'codex', role: 'implementer', exit_code: 0, start_ms: inicio, end_ms: inicio + 200_000 }], audit_verdict: 'PASS', changed_files: ['src/instalador.rs'], file_diffs: [{ path: 'src/instalador.rs', added_lines: 3, removed_lines: 1, truncated: false, patch: '@@ -1,3 +1,5 @@\n pub fn preparar() {\n-    copiar();\n+    incluir();\n+    firmar();\n+    guardar();\n }' }], extra: { arranque_fase: 'Voy a preparar el instalador y probarlo.', comparacion_fase: 'El instalador abre y la biblioteca se ve completa.' } }, captures: [], before: null, after: null });
   extras.proyecto_cierre = () => ({ estado: consulta.get('cierre') ?? 'terminado', resumen: '## Qué se construyó\nUn reproductor de audiolibros con biblioteca, marcadores y velocidad.\n\n## Cómo se comprobó\nSe abrió la aplicación y se escuchó un capítulo completo.', espera: null, error: consulta.get('cierre') === 'fallido' ? 'No se pudo abrir la página de la biblioteca.' : null, paso: 1, total: 3, web: true, humo_superado: true,
     pasos: [{ titulo: 'Biblioteca', explicacion: 'Se ven los libros.', ruta: '/', estado: 'funciono', captura: null, respuesta: null, error: null }] });
+  localStorage.setItem('castor:tablero:p0', JSON.stringify({ vistaTablero: tab === 'tablero' ? 'tablero' : 'lista', manuales: tab === 'tablero' ? [{ id: 'x', texto: 'Cambiar la voz del narrador', comentarios: ['Probar una más grave.'] }, { id: 'y', texto: 'Escribir la ayuda', comentarios: [] }] : [] }));
   localStorage.setItem('quimera:inspector', String(consulta.has('inspector')));
   iniciarAccesibilidad();
   document.documentElement.dataset.theme = tema;
@@ -58,7 +59,7 @@
   if (caso !== 'vacio') cambiar(caso === 'listo' ? 'lista' : caso === 'alerta' ? 'alerta' : 'trabaja');
   const { irProyecto, irTarea } = usarNavegacion();
   if (tab === 'chat' && tareas.length) { pedirChat('o0'); irTarea('p0', 'o0', 'chat'); }
-  else irProyecto('p0', tab === 'portada' ? 'lienzo' : tab === 'cambios' ? 'diff' : tab as 'fases' | 'diseno' | 'codigo' | 'chat');
+  else irProyecto('p0', tab === 'portada' ? 'lienzo' : tab === 'cambios' ? 'diff' : tab === 'tablero' ? 'fases' : tab as 'fases' | 'diseno' | 'codigo' | 'chat');
 </script>
 
 <div class="app-shell"><Principal /></div>

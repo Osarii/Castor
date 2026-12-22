@@ -504,7 +504,7 @@
 
 <style>
   .fases { display:grid; grid-template-columns:minmax(230px, 368fr) minmax(0, 720fr); align-items:start; gap:clamp(24px, 3.4cqi, 44px); min-width:0; color:var(--txt); overflow-wrap:anywhere; }
-  .columna-plan { position:sticky; top:0; min-width:0; margin-inline-start:-6px; padding-inline-start:6px; max-block-size:calc(100dvh - 176px); overflow:auto; scrollbar-width:none; }
+  .columna-plan { position:sticky; top:0; min-width:0; margin-inline-start:-14px; padding-inline-start:14px; max-block-size:calc(100dvh - 176px); overflow:auto; scrollbar-width:none; }
   .resumen-fases { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin-bottom:8px; color:var(--txt2); font-size:14px; }
   .resumen-fases h3 { margin:0; color:var(--hoy-titulo); font-size:23px; font-weight:700; }
   .lista-fases { margin:0 0 0 -6px; padding:0; list-style:none; }

@@ -5,7 +5,7 @@ import { firmaTarea } from './tareasModelo';
 import { pestanaRecordada, seccionDeHoy, vistaDestino, type DestinoNavegacion, type VistaNavegacion } from '$lib/shell/navegacionModelo';
 import { preferenciasNavegacion, recordarVista } from '$lib/shell/preferenciasNavegacion.svelte';
 export type Seccion = DestinoNavegacion;
-export type PestanaProyecto = 'resumen' | 'tablero' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno' | 'codigo';
+export type PestanaProyecto = 'resumen' | 'chat' | 'fases' | 'diff' | 'lienzo' | 'diseno' | 'codigo';
 
 export function crearNavegacion(inicial: Seccion = 'proyectos', leerTareas: () => readonly TareaFases[] = tareasVisibles) {
   const tareasFases = new Map<string, string>();
