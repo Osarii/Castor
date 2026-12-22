@@ -37,6 +37,14 @@ impl EjecutorPorManifiesto {
 }
 
 impl EjecutorMision for EjecutorPorManifiesto {
+    fn destrabador_disponible(&self) -> bool { !crate::prueba_ui::activa() }
+    fn diagnosticar_bloqueo(&self, m: &ManifiestoMision, config: &fiber_rs::destrabador::Configuracion,
+        entrada: &Value, run: &str, cuentas: &[Option<String>; 3]) -> Result<fiber_rs::destrabador::Propuesta, String> {
+        let mut entorno = self.entorno();
+        fiber_rs::despacho_real::aplicar_cuentas(&mut entorno, cuentas.each_ref().map(|c| c.as_deref()));
+        fiber_rs::agents::diagnosticar_bloqueo(m, config, entrada, &entorno, &self.data_dir, run)
+    }
+
     fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelar: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], _: &Path) -> Result<EvidenciaCorrida, String> {
         if crate::prueba_ui::activa() {
             return Err("El despacho de fases está desactivado en el modo de prueba de interfaz".into());
@@ -81,6 +89,9 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
         let mut hubo_despacho = false;
         let mut pasos = 0;
         while pasos < 100 {
+            if let Err(e) = fiber_rs::destrabador::procesar(&mut store, &ejecutor, &data, misiones, &id_hilo) {
+                log::warn!("Destrabador: {e}");
+            }
             let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
             let objetivo = match store.obtener(&id_hilo) {
                 Ok(o) => o,
@@ -111,6 +122,10 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
                     pasos += 1;
                 }
                 Ok(false) => {
+                    if fiber_rs::destrabador::procesar(&mut store, &ejecutor, &data, misiones, &id_hilo).unwrap_or(false) {
+                        pasos += 1;
+                        continue;
+                    }
                     let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
                     let actual = store.obtener(&id_hilo);
                     if actual.as_ref().is_ok_and(|o| o.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado) {
@@ -449,7 +464,7 @@ mod tests {
                 permisos: None,
                 modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1,
                 sustituciones: 0, estancamiento: 1, ventanas_utc: vec![],
-                vence_en: None, max_invocaciones: Some(1), max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false,
+                vence_en: None, max_invocaciones: Some(1), max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false, destrabador: Default::default(),
             },
             tareas: vec![],
         }.construir();

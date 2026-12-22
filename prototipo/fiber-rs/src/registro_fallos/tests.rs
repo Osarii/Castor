@@ -108,7 +108,7 @@ fn objetivo() -> Objetivo {
 }
 fn incidente() -> Incidente {
     Incidente { ts: 1735689600, version:1, quimera_version:"0.1.0".into(), quimera_commit:None,
-        proyecto:Identidad {id:"p".into(),nombre:"Proyecto".into()}, mision:Some("m1".into()), fase:Fase{id:"f1".into(),titulo:"Fase".into()}, intento:1,
+        proyecto:Identidad {id:"p".into(),nombre:"Proyecto".into()}, mision:Some("m1".into()), fase:Fase{id:"f1".into(),titulo:"Fase".into()}, intento:1, ronda:None,
         agente:Agente{proveedor:Some("codex".into()),modelo:None},rol:"implementador".into(), evento:Evento::Fallo, motivo_crudo:"Error".into(),
         clasificacion:Culpa::Motor, subcausa:Subcausa::Checkpoint,regla:"M08".into(),evidencia:Default::default() }
 }
@@ -150,7 +150,7 @@ fn incidente() -> Incidente {
         store.cambiar(&o.id,"estado",&mut |o| { o.tareas[0].estado=estado.clone(); o.tareas[0].motivo="motivo".into(); Ok(()) }).unwrap();
     }
     let m = serde_json::from_value::<crate::mission::ManifiestoMision>(o.tareas[0].entrada.variantes[0].manifiesto.clone()).unwrap();
-    registrar_reparacion(&dir.0,"m1",&m,&m.assignments[0],"AUDITOR_REPAIR: bun.lock versionado",0);
+    registrar_reparacion(&dir.0,"m1",&m,&m.assignments[0],"AUDITOR_REPAIR: bun.lock versionado",0,1);
     store.cambiar(&o.id,"metadatos",&mut |o| { o.avisos.push("aviso".into()); Ok(()) }).unwrap();
     let r = resumen(&dir.0,&json!({})).unwrap(); assert_eq!(r["total"],5);
     let eventos: std::collections::BTreeSet<_> = r["recientes"].as_array().unwrap().iter().map(|i| i["evento"].as_str().unwrap()).collect();

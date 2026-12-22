@@ -87,7 +87,7 @@ export function ultimoPasoHoy(pasos: readonly PasoActividadRust[]) {
 }
 
 const etapas = { supervisor: 'Planificando', planificador: 'Planificando', implementador: 'Implementando',
-  auditor: 'Auditando', verificador: 'Probando', redactor: 'Redactando', ejecutor: 'Ejecutando' } as const;
+  auditor: 'Auditando', destrabador: 'Destrabando', verificador: 'Probando', redactor: 'Redactando', ejecutor: 'Ejecutando' } as const;
 export function actividadHoy(corrida: CorridaViva | undefined, inicio: number | undefined, ahora: number) {
   const paso = corrida?.paso_vivo;
   const agente = agenteDelPaso(paso);

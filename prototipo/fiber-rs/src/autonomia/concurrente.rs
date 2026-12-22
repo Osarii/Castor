@@ -48,6 +48,13 @@ fn bloquear(store: &mut dyn ObjetivosStore, objetivo: &str, tid: &str, evento: &
         if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid && t.estado == EstadoTarea::Pendiente) {
             t.estado = EstadoTarea::EsperandoAprobacion;
             t.motivo = motivo.clone();
+            if t.destrabador.ajuste_en_cola {
+                t.destrabador.aplicadas = false;
+                t.destrabador.ajuste_en_cola = false;
+                t.destrabador.aviso = motivo.clone();
+                let aviso = format!("Fase {tid}: {motivo}");
+                if !obj.avisos.contains(&aviso) { obj.avisos.push(aviso); }
+            }
         }
         Ok(())
     })?;
@@ -86,6 +93,10 @@ pub(super) fn paso_concurrente(
         let mut ultima_revision = std::time::Instant::now();
         loop {
             if error.is_none() && revisar {
+                if let Err(e) = crate::destrabador::procesar(store, ejecutor, data_dir, misiones, objetivo_id) {
+                    error = Some(e);
+                    continue;
+                }
                 version_vista = crate::objetivos_store::version_cambios();
                 ultima_revision = std::time::Instant::now();
                 revisar = false;
@@ -326,9 +337,20 @@ fn lanzar<'scope, 'env, 'a>(
             }
         }
     }
+
+    let recursos = match crate::destrabador::copiar_recursos(fase.ruta(), &tarea.destrabador.recursos,
+        &manifiesto_ajustado.authorized_files, o.politica.destrabador.max_bytes) {
+        Ok(rutas) => rutas,
+        Err(e) => {
+            crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
+            bloquear(store, &o.id, &tarea.entrada.id, "recurso_destrabador", format!("BLOQUEO: Destrabador: {e}"))?;
+            return Ok(Lanzamiento::Saltada);
+        }
+    };
     let mut turno = match registrar_intento(store, &o.id, i, &run_id, &variante.agente, ahora(), &manifiesto_ajustado, Some(&fase)) {
         Ok(turno) => turno,
         Err(e) => {
+            crate::destrabador::borrar_recursos(&recursos);
             let _ = crate::relevo_fase::borrar(data_dir, &run_id);
             crate::fase_silencio::devolver(data_dir, &fase, checkpoint_retomado)?;
             return if e.contains("cambió antes del despacho") { Ok(Lanzamiento::SinPlaza) } else { Err(e) };
@@ -402,7 +424,8 @@ fn lanzar<'scope, 'env, 'a>(
 fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str, vuelo: Vuelo, mut evidencia: EvidenciaCorrida) -> Result<(), String> {
     let actual = store.obtener(objetivo_id)?;
     let cancelada = actual.cancelado || vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
-    let reanudar = cancelada && crate::corrida_silencio::reanudacion_solicitada(&actual, &vuelo.tarea_id);
+    let reanudar = cancelada && (crate::corrida_silencio::reanudacion_solicitada(&actual, &vuelo.tarea_id)
+        || actual.tareas.iter().any(|t| t.entrada.id == vuelo.tarea_id && t.destrabador.cancelando.as_deref() == Some(&vuelo.run_id)));
     let mut commit = None;
     if !cancelada && es_exito(&evidencia, &vuelo.manifiesto) {
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.

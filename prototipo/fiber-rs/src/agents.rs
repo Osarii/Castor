@@ -597,6 +597,18 @@ fn config_para_manifiesto(base: &ConfigAgentes, manifiesto: &ManifiestoMision) -
 }
 
 impl EjecutorMision for EjecutorAgentes {
+    fn destrabador_disponible(&self) -> bool {
+        self.resolver_pruebas && self.actividad_data_dir.is_some()
+    }
+
+    fn diagnosticar_bloqueo(&self, m: &ManifiestoMision, config: &crate::destrabador::Configuracion,
+        entrada: &serde_json::Value, run: &str, cuentas: &[Option<String>; 3]) -> Result<crate::destrabador::Propuesta, String> {
+        let data = self.actividad_data_dir.as_deref().ok_or("Falta el directorio de actividad")?;
+        let mut env = crate::despacho_real::entorno_base(data, true);
+        crate::despacho_real::aplicar_cuentas(&mut env, cuentas.each_ref().map(|c| c.as_deref()));
+        diagnosticar_bloqueo(m, config, entrada, &env, data, run)
+    }
+
     fn ejecutar_manifiesto_con_cuenta(&self, manifiesto: &ManifiestoMision, run_id: &str, cancelado: &Arc<AtomicBool>, cuentas: [Option<&str>; 3], data: &std::path::Path) -> Result<EvidenciaCorrida, String> {
         let mut config = config_para_manifiesto(&self.config, manifiesto);
         if let Some(id) = cuentas[0] {
@@ -816,3 +828,18 @@ impl EjecutorMision for EjecutorAgentes {
 
 #[cfg(test)]
 mod tests;
+
+
+/// Rol de diagnóstico invocado exclusivamente por el despacho de objetivos.
+pub fn diagnosticar_bloqueo(m: &ManifiestoMision, opciones: &crate::destrabador::Configuracion,
+    entrada: &serde_json::Value, env: &HashMap<String, String>, data: &std::path::Path, run: &str) -> Result<crate::destrabador::Propuesta, String> {
+    let agente = opciones.agente.as_deref().unwrap_or_else(|| m.agente_supervisor());
+    let cfg = ConfigAgentes::desde_env(env, PathBuf::from(&m.project.repo))?;
+    verificar_agentes_instalados(&cfg, &[agente.into()])?;
+    let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::from(aislamiento_nativo()), vec![], false, Arc::new(AtomicBool::new(false)))
+        .con_registro_actividad(data.to_owned(), run.into())
+        .con_contexto_modulos(m.project.id.clone(), Some(data.to_owned()))
+        .con_timeout(m.budget.as_ref().and_then(|b| b.timeout_per_invocation_ms))
+        .con_silencio(m.budget.as_ref().and_then(|b| b.silence_timeout_ms));
+    proveedor.diagnosticar_bloqueo(agente, opciones.modelo.as_ref().or_else(|| if opciones.agente.is_none() { m.supervisor_config.as_ref() } else { None }), entrada)
+}

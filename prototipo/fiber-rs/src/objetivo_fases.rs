@@ -254,7 +254,7 @@ mod tests {
                 max_invocaciones: Some(3),
                 max_fases_por_corrida: None,
                 concurrencia_maxima_fases: 1,
-                repartir_cuentas: false,
+                repartir_cuentas: false, destrabador: Default::default(),
             },
             tareas: vec![TareaInput {
                 id: "plantilla".into(),

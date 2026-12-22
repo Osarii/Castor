@@ -26,6 +26,7 @@ pub struct Evidencia {
 pub struct Incidente {
     pub ts: u64, pub version: u8, pub quimera_version: String, pub quimera_commit: Option<String>,
     pub proyecto: Identidad, pub mision: Option<String>, pub fase: Fase, pub intento: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub ronda: Option<u32>,
     pub agente: Agente, pub rol: String, pub evento: Evento, pub motivo_crudo: String,
     pub clasificacion: Culpa, pub subcausa: Subcausa, pub regla: String, pub evidencia: Evidencia,
 }
@@ -68,3 +69,16 @@ pub(crate) fn observar(data: &Path, incidente: &Incidente) {
 }
 
 #[cfg(test)] mod tests;
+
+/// Incidentes ya persistidos de una misión, en orden de registro.
+pub(crate) fn de_mision(data: &Path, proyecto: &str, fase: &str, run: Option<&str>) -> Vec<Incidente> {
+    use std::io::{BufRead, BufReader};
+    let Ok(archivos) = std::fs::read_dir(data.join("registro-fallos")) else { return vec![] };
+    let mut rutas: Vec<_> = archivos.flatten().filter(|a| a.file_type().is_ok_and(|t| t.is_file()))
+        .map(|a| a.path()).filter(|p| p.extension().is_some_and(|e| e == "jsonl")).collect();
+    rutas.sort();
+    rutas.into_iter().filter_map(|p| std::fs::File::open(p).ok())
+        .flat_map(|f| BufReader::new(f).lines().map_while(Result::ok))
+        .filter_map(|l| serde_json::from_str::<Incidente>(&l).ok())
+        .filter(|i| i.proyecto.id == proyecto && i.fase.id == fase && i.mision.as_deref() == run).collect()
+}

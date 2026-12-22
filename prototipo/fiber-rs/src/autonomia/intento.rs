@@ -76,7 +76,11 @@ pub(super) fn registrar_intento(
         obj.invocaciones_reservadas = obj.invocaciones_reservadas.saturating_add(costo);
         crate::rotacion_cuentas::registrar(obj, i);
         let t = &mut obj.tareas[i];
+        let recursos: Vec<_> = t.destrabador.recursos.iter().map(|r| r.hacia.clone()).collect();
         if let Some(ajuste) = t.ajuste_proximo_intento.take() {
+            t.destrabador.ajuste_anterior = Some(ajuste.texto.clone());
+            t.destrabador.recursos.clear();
+            t.destrabador.ajuste_en_cola = false;
             turno.ajuste_proximo_intento = Some(ajuste.texto);
             if let Some(rutas) = ajuste.alcance {
                 for variante in &mut t.entrada.variantes {
@@ -93,7 +97,13 @@ pub(super) fn registrar_intento(
         if let Some(fase) = fase {
             t.checkpoint = Some(CheckpointTarea {
                 run_id: mision_id.to_string(),
-                archivos_tocados: t.checkpoint.take().map_or_else(Vec::new, |c| c.archivos_tocados),
+                archivos_tocados: {
+                    let mut rutas = t.checkpoint.take().map_or_else(Vec::new, |c| c.archivos_tocados);
+                    rutas.extend(recursos);
+                    rutas.sort();
+                    rutas.dedup();
+                    rutas
+                },
                 base_commit: fase.base_commit.clone(),
                 base_rama: Some(format!("refs/heads/{}", fase.rama)),
             });

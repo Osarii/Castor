@@ -13,12 +13,17 @@ impl Drop for LecturaAuditor {
 }
 
 impl LecturaAuditor {
-    pub fn preparar(repo: &Path, base: &str, diffs: &[DiffArchivo]) -> Result<Self, String> {
+    pub fn vacia() -> Result<Self, String> {
         let temporal = if cfg!(target_os = "macos") { PathBuf::from("/tmp") } else { std::env::temp_dir() };
         let ruta = temporal.canonicalize().map_err(|e| e.to_string())?
             .join(format!("fiber-lectura-auditor-{}", Uuid::new_v4()));
         let copia = Self { ruta };
         crate::datos_locales::crear_directorio(&copia.ruta).map_err(|e| e.to_string())?;
+        Ok(copia)
+    }
+
+    pub fn preparar(repo: &Path, base: &str, diffs: &[DiffArchivo]) -> Result<Self, String> {
+        let copia = Self::vacia()?;
         let mut filas = Vec::new();
         let mut resumenes = String::new();
         for diff in diffs {

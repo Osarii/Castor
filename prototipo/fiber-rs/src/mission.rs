@@ -166,7 +166,7 @@ pub fn validar_roles(m: &ManifiestoMision) -> Result<(), String> {
     Ok(())
 }
 
-fn valor_modelo_valido(v: &str) -> bool {
+pub(crate) fn valor_modelo_valido(v: &str) -> bool {
     !v.is_empty() && !v.starts_with('-') && v.len() <= 64 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:/-".contains(&b))
 }
 

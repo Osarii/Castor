@@ -337,6 +337,10 @@
             {@render pasoEnVivo(corrida, true)}
           {:else if decision.porQue}<p class="resultado-humano seleccionable" aria-live="polite">{lenguajeLlano(decision.porQue)}</p>
           {:else if resumenVisible}<p class="resultado-humano seleccionable" aria-live="polite">{lenguajeLlano(resumenVisible)}</p>{/if}
+          {#if tarea.destrabador?.diagnostico}
+            <p class="resultado-humano seleccionable" role="status"><strong>{tarea.destrabador.aplicadas ? 'Lo destrabó Quimera' : 'Destrabador'}</strong> {tarea.destrabador.diagnostico}</p>
+            {#if tarea.destrabador.aviso}<p class="resultado-humano">{tarea.destrabador.aviso}</p>{/if}
+          {/if}
           {#if decision.reintento.length}
             <ReintentarFase {objetivo} fase={tarea} botones={decision.reintento} deshabilitado={ocupado || ejecutando} />
           {:else if fasePausadaAjustable(objetivo, tarea)}

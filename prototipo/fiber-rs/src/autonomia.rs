@@ -118,6 +118,7 @@ pub fn comando(
                         "prueba_aceptacion": t.entrada.prueba_aceptacion,
                         "agentes": t.entrada.variantes.iter().map(|v| &v.agente).collect::<Vec<_>>(),
                         "motivo": t.motivo,
+                        "destrabador": t.destrabador,
                         "firma_error": t.firma_error,
                         "mision": t.mision,
                         "base_integrada": t.base_integrada,
@@ -483,3 +484,8 @@ pub use despacho::{paso, paso_objetivo};
 
 mod trabajador;
 pub use trabajador::{iniciar, Trabajador};
+
+
+pub(crate) fn reauditar_destrabador(data: &Path, id: &str, tid: &str) -> Result<Value, String> {
+    reauditoria::comando(data, &json!({"id": id, "tarea": tid, "confirmado": true}))
+}
