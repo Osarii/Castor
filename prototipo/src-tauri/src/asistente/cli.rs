@@ -1,5 +1,5 @@
 //! Entorno aislado y compatibilidad del CLI; no inicia consultas al modelo.
-use crate::asistente_proceso::ejecutar;
+use crate::asistente_proceso::{ejecutar, ejecutar_con_estado};
 use fiber_rs::{cuentas_agente::{AlmacenCuentas, Proveedor, PREDETERMINADA}, objetivo_proveedores::resolver_binario};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, process::Command, sync::{Arc, Mutex, atomic::AtomicBool}, time::Duration};
@@ -23,26 +23,41 @@ impl Carpeta {
     }
 }
 impl Drop for Carpeta { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
-pub(crate) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) -> Result<Command, String> {
+/// Devuelve el comando preparado y el nombre visible de la cuenta que usa.
+pub(crate) fn comando(app: &tauri::AppHandle, ia: IA, cuenta: Option<String>) -> Result<(Command, String), String> {
     let bin = resolver_binario(ia.nombre(), None).ok_or("Claude Code no está instalado. Instálalo por separado y vuelve a comprobar.")?;
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("Sin carpeta de usuario")?;
     let data = crate::rutas_datos::directorio_datos(app)
         .map_err(|_| "No se pudo localizar la configuración de Quimera".to_string())?;
     let store = AlmacenCuentas::para(&data, &PathBuf::from(home), ia.proveedor());
     let cuenta = match cuenta { Some(cuenta) => cuenta, None => store.elegida().map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?.unwrap_or(PREDETERMINADA.into()) };
-    let ruta = store.ruta(&cuenta).map_err(|_| "Cuenta de Claude inválida. Revisa la cuenta elegida en Ajustes.")?;
+    let ruta = store.ruta(&cuenta).map_err(|_| format!("La cuenta «{cuenta}» de Claude ya no está disponible. Elige otra cuenta con la sesión iniciada."))?;
+    let nombre = nombre_cuenta(&store, &cuenta);
     let mut cmd = Command::new(bin);
     entorno_cuenta(&mut cmd, &cuenta, &ruta);
     cmd.env("DISABLE_AUTOUPDATER", "1").env("DISABLE_TELEMETRY", "1");
     cmd.args(["--safe-mode", "--setting-sources", "", "--settings", "{\"disableAllHooks\":true}"]);
-    Ok(cmd)
+    Ok((cmd, nombre))
+}
+fn nombre_cuenta(store: &AlmacenCuentas, id: &str) -> String {
+    if id == PREDETERMINADA { return "Predeterminada".into(); }
+    store.listar().ok().and_then(|cuentas| cuentas.into_iter().find(|c| c.id == id)).map_or_else(|| id.into(), |c| c.nombre)
+}
+/// Un fallo de sesión al consultar también nombra la cuenta que lo causó.
+pub(super) fn con_cuenta(error: String, cuenta: &str) -> String {
+    if error != crate::asistente_proceso::SESION_INVALIDA { return error; }
+    format!("La sesión de la cuenta «{cuenta}» de Claude no es válida o venció. Vuelve a iniciarla en Ajustes, en Cuentas de Claude, o elige otra cuenta con la sesión iniciada.")
 }
 fn entorno_cuenta(cmd: &mut Command, cuenta: &str, ruta: &std::path::Path) {
     cmd.env_clear();
     for key in ["HOME", "USER", "LOGNAME", "USERPROFILE", "PATH", "TMPDIR", "TEMP", "SystemRoot", "APPDATA", "LOCALAPPDATA"] {
         if let Some(v) = std::env::var_os(key) { cmd.env(key, v); }
     }
-    if cuenta != PREDETERMINADA { cmd.env("CLAUDE_CONFIG_DIR", ruta); }
+    if cuenta != PREDETERMINADA {
+        cmd.env("CLAUDE_CONFIG_DIR", ruta);
+        // Las cuentas propias guardan su acceso en un archivo de Quimera, no en el llavero.
+        if let Some((clave, token)) = fiber_rs::agents::entorno_token_claude(ruta) { cmd.env(clave, token); }
+    }
 }
 pub(super) fn configurar_consulta(cmd: &mut Command, instrucciones: &str, datos: &str) {
     configurar_consulta_con_esquema(cmd, instrucciones, &crate::asistente_acciones::esquema(), datos);
@@ -53,7 +68,9 @@ pub(crate) fn configurar_consulta_con_esquema(cmd: &mut Command, instrucciones: 
 }
 fn suscripcion(ia: IA, s: &str) -> bool {
     match ia {
-        IA::Claude => serde_json::from_str::<serde_json::Value>(s).ok().is_some_and(|v| v["loggedIn"] == true && v["authMethod"] == "claude.ai"),
+        IA::Claude => serde_json::from_str::<serde_json::Value>(s).ok().is_some_and(|v| v["loggedIn"] == true
+            // «oauth_token» es el acceso de suscripción creado con `claude setup-token`.
+            && (v["authMethod"] == "claude.ai" || v["authMethod"] == "oauth_token")),
     }
 }
 fn copiar_comando(base: &Command) -> Command {
@@ -114,16 +131,19 @@ pub(super) fn capacidades(base: &Command, dir: &Carpeta, cancel: &Arc<AtomicBool
     if let Ok(mut cache) = CAPACIDAD.lock() { *cache = Some((bin, meta.len(), revision, version.clone())); }
     Ok(version)
 }
-pub(crate) fn disponible(base: &Command, ia: IA, dir: &Carpeta, cancel: &Arc<AtomicBool>) -> Result<(), String> {
+pub(crate) fn disponible(base: &Command, ia: IA, cuenta: &str, dir: &Carpeta, cancel: &Arc<AtomicBool>) -> Result<(), String> {
     let version = capacidades(base, dir, cancel)?;
     let mut cmd = copiar_comando(base);
     cmd.current_dir(&dir.0).args(["auth", "status", "--json"]);
-    let salida = ejecutar(&mut cmd, cancel, Duration::from_secs(5)).map_err(|e| {
-        if e == crate::asistente_proceso::FALLO_CLI { format!("Claude Code {version}: no se pudo comprobar la sesión. Inicia sesión en el CLI con la cuenta elegida en Ajustes.") } else { e }
-    })?;
-    let datos: serde_json::Value = serde_json::from_str(&salida).map_err(|_| "Estado de sesión del CLI inválido. Actualiza Claude Code y vuelve a comprobar.")?;
-    if datos["loggedIn"] != true { return Err(format!("Claude Code {version}: sesión ausente. Inicia sesión en el CLI y vuelve a comprobar.")); }
-    if !suscripcion(ia, &salida) { return Err(format!("Claude Code {version}: cuenta incompatible. Elige una sesión de suscripción claude.ai en Ajustes.")); }
+    let (exito, salida) = ejecutar_con_estado(&mut cmd, cancel, Duration::from_secs(5))?;
+    let datos = serde_json::from_str::<serde_json::Value>(&salida).unwrap_or_default();
+    // El CLI sale con error cuando no hay sesión: la respuesta manda sobre el código de salida.
+    if datos["loggedIn"] == false {
+        return Err(format!("La cuenta «{cuenta}» de Claude no tiene la sesión iniciada. Iníciala en Ajustes, en Cuentas de Claude, o elige otra cuenta con la sesión iniciada."));
+    }
+    if !exito { return Err(format!("Claude Code {version}: no se pudo comprobar la sesión de la cuenta «{cuenta}». Vuelve a comprobar o elige otra cuenta.")); }
+    if datos["loggedIn"] != true { return Err("Estado de sesión del CLI inválido. Actualiza Claude Code y vuelve a comprobar.".into()); }
+    if !suscripcion(ia, &salida) { return Err(format!("La cuenta «{cuenta}» de Claude no usa una sesión de suscripción de claude.ai. Elige otra cuenta con la sesión iniciada.")); }
     Ok(())
 }
 #[cfg(test)]
@@ -214,6 +234,9 @@ case "$*" in
   *'auth status --json'*)
     case "$MODO" in
       ausente) echo '{"loggedIn":false}';;
+      ausente_con_error) echo '{"loggedIn":false,"authMethod":"none"}'; exit 1;;
+      caido) echo 'diagnóstico privado' >&2; exit 1;;
+      token) echo '{"loggedIn":true,"authMethod":"oauth_token"}';;
       api) echo '{"loggedIn":true,"authMethod":"api_key"}';;
       corrupto) echo 'diagnóstico privado';;
       *) echo '{"loggedIn":true,"authMethod":"claude.ai"}';;
@@ -231,8 +254,8 @@ esac
         let (dir, base) = fixture("compatible");
         assert_eq!(capacidades(&base, &dir, &cancel).unwrap(), "2.1.312");
         assert_eq!(capacidades(&base, &dir, &cancel).unwrap(), "2.1.312");
-        disponible(&base, IA::Claude, &dir, &cancel).unwrap();
-        disponible(&base, IA::Claude, &dir, &cancel).unwrap();
+        disponible(&base, IA::Claude, "trabajo", &dir, &cancel).unwrap();
+        disponible(&base, IA::Claude, "trabajo", &dir, &cancel).unwrap();
         let log = std::fs::read_to_string(dir.0.join("invocaciones")).unwrap();
         assert_eq!(log.lines().count(), 6); // Cuatro pruebas de capacidad, dos de sesión.
         assert_eq!(log.matches("auth status --json").count(), 2);
@@ -243,12 +266,14 @@ esac
         let script = std::fs::read_to_string(&bin).unwrap();
         std::fs::write(&bin, script.replace("2.1.312", "2.1.9999")).unwrap();
         assert_eq!(capacidades(&base, &dir, &cancel).unwrap(), "2.1.9999");
-        for (modo, motivo) in [("incompatible", "parser rechaza --max-turns"), ("tolerante", "parser no rechaza"), ("ausente", "sesión ausente"), ("api", "cuenta incompatible"), ("corrupto", "Estado de sesión del CLI inválido")] {
+        for (modo, motivo) in [("incompatible", "parser rechaza --max-turns"), ("tolerante", "parser no rechaza"), ("ausente", "«trabajo» de Claude no tiene la sesión iniciada"), ("ausente_con_error", "«trabajo» de Claude no tiene la sesión iniciada"), ("caido", "no se pudo comprobar la sesión de la cuenta «trabajo»"), ("api", "«trabajo» de Claude no usa una sesión de suscripción"), ("corrupto", "Estado de sesión del CLI inválido")] {
             let (dir, base) = fixture(modo);
-            let error = disponible(&base, IA::Claude, &dir, &cancel).unwrap_err();
+            let error = disponible(&base, IA::Claude, "trabajo", &dir, &cancel).unwrap_err();
             assert!(error.contains(motivo), "{modo}: {error}");
             assert!(!error.contains("diagnóstico privado"));
         }
+        let (dir, base) = fixture("token");
+        disponible(&base, IA::Claude, "trabajo", &dir, &cancel).unwrap();
         let (dir, base) = fixture("compatible");
         cancel.store(true, Ordering::SeqCst);
         assert_eq!(capacidades(&base, &dir, &cancel).unwrap_err(), "Consulta cancelada");
@@ -263,9 +288,42 @@ esac
             assert_eq!(copiar_comando(&cmd).get_envs().collect::<Vec<_>>(), cmd.get_envs().collect::<Vec<_>>());
         }
     }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn la_cuenta_propia_entrega_su_token_solo_al_cli() {
+        let dir = Carpeta::nueva().unwrap();
+        fiber_rs::agents::guardar_token_claude(&dir.0, &"x".repeat(108)).unwrap();
+        let token = |cuenta: &str| {
+            let mut cmd = Command::new("claude");
+            entorno_cuenta(&mut cmd, cuenta, &dir.0);
+            assert!(cmd.get_args().next().is_none());
+            copiar_comando(&cmd).get_envs().find(|(k, _)| *k == "CLAUDE_CODE_OAUTH_TOKEN").and_then(|(_, v)| v.map(|v| v.to_owned()))
+        };
+        assert_eq!(token("trabajo").unwrap().len(), 108);
+        // La predeterminada usa el inicio de sesión habitual del CLI.
+        assert!(token(PREDETERMINADA).is_none());
+        std::fs::remove_file(dir.0.join("oauth-token")).unwrap();
+        assert!(token("trabajo").is_none());
+    }
+    #[test]
+    fn el_fallo_de_sesion_nombra_la_cuenta() {
+        let error = con_cuenta(crate::asistente_proceso::SESION_INVALIDA.into(), "trabajo");
+        assert!(error.contains("«trabajo»") && error.contains("elige otra cuenta"), "{error}");
+        assert_eq!(con_cuenta("La herramienta excedió el tiempo límite".into(), "trabajo"), "La herramienta excedió el tiempo límite");
+    }
+    #[test]
+    fn el_nombre_visible_sale_del_almacen() {
+        let dir = Carpeta::nueva().unwrap();
+        let store = AlmacenCuentas::para(&dir.0, &dir.0, Proveedor::Claude);
+        let cuenta = store.crear("Cuenta Trabajo").unwrap();
+        assert_eq!(nombre_cuenta(&store, &cuenta.id), "Cuenta Trabajo");
+        assert_eq!(nombre_cuenta(&store, PREDETERMINADA), "Predeterminada");
+    }
     #[test]
     fn solo_suscripciones_y_proveedores_cerrados() {
         assert!(suscripcion(IA::Claude, r#"{"loggedIn":true,"authMethod":"claude.ai"}"#));
+        assert!(suscripcion(IA::Claude, r#"{"loggedIn":true,"authMethod":"oauth_token"}"#));
+        assert!(!suscripcion(IA::Claude, r#"{"loggedIn":false,"authMethod":"oauth_token"}"#));
         assert!(!suscripcion(IA::Claude, r#"{"loggedIn":true,"authMethod":"api_key"}"#));
         assert!(!suscripcion(IA::Claude, r#"{"loggedIn":false,"authMethod":"claude.ai"}"#));
         assert!(serde_json::from_str::<IA>("\"shell\"").is_err());

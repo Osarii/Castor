@@ -3,6 +3,7 @@
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import CajaDictado from '$lib/ui/voz/CajaDictado.svelte';
   import type { Proveedor } from '../modelo';
+  import type { OpcionCuenta } from '../cuentasConversar';
   import SelectorProveedor from './SelectorProveedor.svelte';
   import { NOTA_PRIVACIDAD, type EstadoAvisoSesion } from './compositorModelo';
 
@@ -23,6 +24,9 @@
     proveedores,
     proveedor,
     version = '',
+    nombreCuenta = '',
+    cargarCuentas,
+    alElegirCuenta,
     avisoSesion = null,
     alEnviar,
     alCancelar,
@@ -48,6 +52,9 @@
     proveedores: readonly Proveedor[];
     proveedor: Proveedor | '';
     version?: string;
+    nombreCuenta?: string;
+    cargarCuentas?: () => Promise<OpcionCuenta[]>;
+    alElegirCuenta?: (id: string) => void;
     avisoSesion?: EstadoAvisoSesion | null;
     alEnviar: (evento?: SubmitEvent) => void;
     alCancelar: () => void;
@@ -111,6 +118,9 @@
         deshabilitado={ocupado || aplicando}
         alElegir={alElegirProveedor}
         {alComprobar}
+        {nombreCuenta}
+        {cargarCuentas}
+        {alElegirCuenta}
       />
     {/snippet}
     {#snippet accion()}

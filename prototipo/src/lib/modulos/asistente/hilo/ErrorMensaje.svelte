@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
   import { aparecer } from '$lib/ui/movimiento';
+  import type { OpcionCuenta } from '../cuentasConversar';
   import { accionErrorHilo } from './partesModelo';
 
   let {
@@ -10,6 +11,8 @@
     deshabilitado = false,
     alReintentar,
     alComprobarSesion,
+    cuentas = [],
+    alElegirCuenta,
   }: {
     error: string;
     hayProveedor: boolean;
@@ -17,6 +20,8 @@
     deshabilitado?: boolean;
     alReintentar?: () => void;
     alComprobarSesion?: () => void;
+    cuentas?: readonly OpcionCuenta[];
+    alElegirCuenta?: (id: string) => void;
   } = $props();
 
   const accion = $derived(accionErrorHilo(error, hayProveedor, puedeReintentar));
@@ -28,6 +33,15 @@
   </span>
   <div class="cuerpo-error">
     <p class="motivo-error seleccionable">{error}</p>
+    {#if accion === 'sesion' && alElegirCuenta && cuentas.length}
+      <div class="otras-cuentas" role="group" aria-label="Otras cuentas de Claude con la sesión iniciada">
+        {#each cuentas as cuenta (cuenta.id)}
+          <button class="control-vista" type="button" disabled={deshabilitado} onclick={() => alElegirCuenta(cuenta.id)}>
+            Usar «{cuenta.nombre}»
+          </button>
+        {/each}
+      </div>
+    {/if}
   </div>
   {#if accion === 'sesion' && alComprobarSesion}
     <button class="control-vista" type="button" disabled={deshabilitado} onclick={alComprobarSesion}>
@@ -63,6 +77,13 @@
   .cuerpo-error {
     flex: 1;
     min-width: 0;
+  }
+
+  .otras-cuentas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block-start: 8px;
   }
 
   .motivo-error {

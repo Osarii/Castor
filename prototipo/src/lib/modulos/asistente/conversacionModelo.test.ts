@@ -3,6 +3,7 @@ import {
   agregarMensaje,
   formatearConversacion,
   leerConversaciones,
+  mensajesPrevios,
   recuperarConversaciones,
   renombrarConversacion,
   tituloConversacion,
@@ -81,4 +82,12 @@ test('formatea la conversación completa para copiar con Tú y Quimera', () => {
     ],
   };
   expect(formatearConversacion(chat)).toBe('Tú: ¿Qué falta hoy?\n\nQuimera: Quedan dos fases pendientes.');
+});
+
+test('los mensajes previos excluyen el actual y quedan acotados', () => {
+  const mensajes = Array.from({ length: 7 }, (_, i) => ({ id: `${i}`, rol: i % 2 ? 'asistente' as const : 'usuario' as const, texto: `${i}`.repeat(700), fecha: i }));
+  const previos = mensajesPrevios(mensajes);
+  expect(previos.map(p => p.texto[0])).toEqual(['2', '3', '4', '5']);
+  expect(previos.every(p => p.texto.length === 600)).toBe(true);
+  expect(mensajesPrevios(mensajes.slice(0, 1))).toEqual([]);
 });

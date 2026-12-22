@@ -40,6 +40,7 @@ pub mod provider_usage;
 pub mod runner;
 pub mod safe_git;
 pub mod contexto_proyecto;
+pub mod contexto_asistente;
 pub mod vista_cambios;
 pub mod actividad_corrida;
 pub mod registro_fallos;

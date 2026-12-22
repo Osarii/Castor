@@ -4,6 +4,7 @@
   import type { EstadoOrbe } from '$lib/ui/orbe/orbeModelo';
   import type { MensajeBot } from '../conversacionModelo';
   import type { Accion, Contexto } from '../modelo';
+  import type { OpcionCuenta } from '../cuentasConversar';
   import BajarAlFinal from './BajarAlFinal.svelte';
   import ErrorMensaje from './ErrorMensaje.svelte';
   import IndicadorPensando from './IndicadorPensando.svelte';
@@ -35,6 +36,8 @@
     alDescartar,
     alReintentar,
     alComprobarSesion,
+    cuentas = [],
+    alElegirCuenta,
     encabezado,
     vacio,
     complemento,
@@ -57,6 +60,8 @@
     alDescartar?: () => void;
     alReintentar?: () => void;
     alComprobarSesion?: () => void;
+    cuentas?: readonly OpcionCuenta[];
+    alElegirCuenta?: (id: string) => void;
     encabezado?: Snippet;
     vacio?: Snippet;
     complemento?: Snippet;
@@ -252,6 +257,8 @@
             deshabilitado={deshabilitarAcciones}
             {alReintentar}
             {alComprobarSesion}
+            {cuentas}
+            {alElegirCuenta}
           />
         {/if}
       </div>

@@ -3,12 +3,16 @@
   import { enEscritorio, informar } from '$lib/shell/escritorio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import type { Proveedor } from '../modelo';
+  import type { OpcionCuenta } from '../cuentasConversar';
   import { etiquetaProveedor, etiquetaSelectorProveedor } from './compositorModelo';
 
   let {
     proveedores,
     proveedor,
     version = '',
+    nombreCuenta = '',
+    cargarCuentas,
+    alElegirCuenta,
     comprobando = false,
     deshabilitado = false,
     alElegir,
@@ -17,6 +21,9 @@
     proveedores: readonly Proveedor[];
     proveedor: Proveedor | '';
     version?: string;
+    nombreCuenta?: string;
+    cargarCuentas?: () => Promise<OpcionCuenta[]>;
+    alElegirCuenta?: (id: string) => void;
     comprobando?: boolean;
     deshabilitado?: boolean;
     alElegir: (proveedor: Proveedor) => void;
@@ -24,7 +31,7 @@
   } = $props();
 
   let menuAnterior: { close: () => Promise<void> } | undefined;
-  const etiqueta = $derived(etiquetaSelectorProveedor(proveedor, proveedores, version, comprobando));
+  const etiqueta = $derived(etiquetaSelectorProveedor(proveedor, proveedores, version, comprobando, nombreCuenta));
   const bloqueado = $derived(deshabilitado || comprobando);
 
   onDestroy(() => {
@@ -41,15 +48,25 @@
         import('@tauri-apps/api/menu'),
         import('@tauri-apps/api/dpi'),
       ]);
+      const cuentas = alElegirCuenta && cargarCuentas ? await cargarCuentas().catch(() => []) : [];
       await menuAnterior?.close();
       menuAnterior = undefined;
       const menu = await Menu.new({
-        items: proveedores.map(item => ({
+        items: [...proveedores.map(item => ({
           id: `proveedor:${item}`,
           text: etiquetaProveedor(item, version),
           checked: item === proveedor,
           action: () => alElegir(item),
         })),
+        ...(cuentas.length > 1 ? [
+          { item: 'Separator' as const },
+          ...cuentas.map(cuenta => ({
+            id: `cuenta:${cuenta.id}`,
+            text: `Cuenta «${cuenta.nombre}»`,
+            checked: cuenta.enUso,
+            action: () => alElegirCuenta?.(cuenta.id),
+          })),
+        ] : [])],
       });
       menuAnterior = menu;
       const posicion = rect ? new LogicalPosition(rect.left, rect.bottom) : undefined;

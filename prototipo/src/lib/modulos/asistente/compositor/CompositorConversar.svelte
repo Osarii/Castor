@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Proveedor } from '../modelo';
+  import type { OpcionCuenta } from '../cuentasConversar';
   import CajaPreguntaIA from './CajaPreguntaIA.svelte';
   import SugerenciasPortada from './SugerenciasPortada.svelte';
   import type { EstadoAvisoSesion, SugerenciaReal } from './compositorModelo';
@@ -16,6 +17,9 @@
     proveedores,
     proveedor,
     version = '',
+    nombreCuenta = '',
+    cargarCuentas,
+    alElegirCuenta,
     avisoSesion = null,
     sugerencias,
     hayProyectos = false,
@@ -42,6 +46,9 @@
     proveedores: readonly Proveedor[];
     proveedor: Proveedor | '';
     version?: string;
+    nombreCuenta?: string;
+    cargarCuentas?: () => Promise<OpcionCuenta[]>;
+    alElegirCuenta?: (id: string) => void;
     avisoSesion?: EstadoAvisoSesion | null;
     sugerencias: readonly SugerenciaReal[];
     hayProyectos?: boolean;
@@ -77,6 +84,9 @@
     {alCancelar}
     {alElegirProveedor}
     {alComprobar}
+    {nombreCuenta}
+    {cargarCuentas}
+    {alElegirCuenta}
     {alEditando}
     {alEscuchar}
     {alOcuparVoz}

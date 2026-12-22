@@ -20,6 +20,7 @@
   import {
     agregarMensaje,
     formatearConversacion,
+    mensajesPrevios,
     leerConversaciones,
     MAX_TITULO_CONVERSACION,
     recuperarConversaciones,
@@ -29,11 +30,13 @@
     type MensajeBot,
   } from './conversacionModelo';
   import { aplicarAcciones } from './orbe';
+  import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
+  import { CLAVE_CUENTA_CONVERSAR, cuentaParaGuardar, opcionesCuenta, type OpcionCuenta } from './cuentasConversar';
   import { herramientasAsistente } from '$lib/modulos/registro';
   import Hilo from './hilo/Hilo.svelte';
   import CompositorConversar from './compositor/CompositorConversar.svelte';
   import VacioConversar from './compositor/VacioConversar.svelte';
-  import { estadoAvisoSesion } from './compositor/compositorModelo';
+  import { esErrorSesion, estadoAvisoSesion } from './compositor/compositorModelo';
 
   let { cerrar, alEstado = () => {}, mensajeInicial = '', historial = 'local', visible = true, solicitud = '', alRecibirSolicitud }: {
     cerrar?: () => void; alEstado?: (estado: Estado, texto: string, respuesta?: string) => void;
@@ -228,6 +231,9 @@
   const clave = 'quimera-asistente-proveedor-v1';
   let proveedores = $state<Proveedor[]>([]), proveedor = $state<Proveedor | ''>('');
   let version = $state('');
+  // La cuenta propia de Conversar no cambia la que usan los demás agentes.
+  const servicioCuentas = crearServicioCuentasAgente('claude');
+  let cuentaPropia = leerCuentaPropia(), nombreCuenta = $state(''), alternativas = $state.raw<OpcionCuenta[]>([]);
   // El borrador se copia una vez; abrir el asistente nunca lo envía.
   let comprobando = $state(false), ocupado = $state(false), error = $state(''), mensaje = $state(untrack(() => mensajeInicial));
   let respuesta = $state<Respuesta | null>(null), accionesRecientes = $state<Accion[]>([]), aplicada = $state(false), campo = $state<HTMLTextAreaElement>();
@@ -282,6 +288,27 @@
     const contexto: Contexto = { proyectos: ps.map(p => p.nombre), tareas: ts.map(t => ({ nombre: t.nombre, estado: t.estado })), ventanas: [] };
     return { ps, ts, contexto };
   }
+  function leerCuentaPropia() {
+    try { return localStorage.getItem(CLAVE_CUENTA_CONVERSAR) ?? ''; } catch { return ''; }
+  }
+  async function cargarCuentas() {
+    return opcionesCuenta(await servicioCuentas.listar(), cuentaPropia);
+  }
+  async function buscarAlternativas(motivo: string) {
+    try {
+      const opciones = (await cargarCuentas()).filter(c => !c.enUso);
+      if (vigente && error === motivo) alternativas = opciones;
+    } catch { /* El motivo original sigue visible; la lista solo agrega opciones. */ }
+  }
+  async function elegirCuenta(elegida: string) {
+    if (comprobando || ocupado || aplicando) return;
+    try {
+      cuentaPropia = cuentaParaGuardar(await servicioCuentas.listar(), elegida);
+      if (cuentaPropia) localStorage.setItem(CLAVE_CUENTA_CONVERSAR, cuentaPropia);
+      else localStorage.removeItem(CLAVE_CUENTA_CONVERSAR);
+    } catch { cuentaPropia = elegida; }
+    if (vigente) await comprobar();
+  }
   async function comprobar() {
     if (comprobando || ocupado) return;
     if (document.hidden || !document.hasFocus()) {
@@ -290,16 +317,16 @@
     }
     avisoFoco = false;
     const consulta = crypto.randomUUID(); id = consulta;
-    comprobando = true; error = '';
+    comprobando = true; error = ''; alternativas = [];
     try {
-      const estado = await invoke<{ proveedores: unknown; version: string }>('asistente_proveedores', { id: consulta });
+      const estado = await invoke<{ proveedores: unknown; version: string; cuenta: string }>('asistente_proveedores', { id: consulta, cuenta: cuentaPropia || null });
       const lista = proveedoresValidos(estado.proveedores);
       if (!vigente || id !== consulta) return;
-      proveedores = lista; version = /^[0-9.]{1,40}$/.test(estado.version) ? estado.version : '';
+      proveedores = lista; version = /^[0-9.]{1,40}$/.test(estado.version) ? estado.version : ''; nombreCuenta = estado.cuenta;
       let guardado: string | null = proveedor;
       try { guardado = localStorage.getItem(clave); } catch {}
       proveedor = elegirProveedor(lista, guardado);
-    } catch (e) { if (vigente && id === consulta) { proveedores = []; proveedor = ''; error = String(e); } }
+    } catch (e) { if (vigente && id === consulta) { proveedores = []; proveedor = ''; error = String(e); void buscarAlternativas(error); } }
     finally { if (vigente && id === consulta) { comprobando = false; id = ''; } }
   }
   function recordar() {
@@ -320,7 +347,7 @@
   }
   async function enviarConsulta(texto: string, omitirAgregarUsuario = false) {
     if (ocupado || aplicando || comprobando || vozOcupada || !proveedor || !texto || texto.length > 1000 || document.hidden) return;
-    editando = false; error = ''; avisoFoco = false; respuesta = null; accionesRecientes = []; aplicada = false; interrumpida = false; descartada = false;
+    editando = false; error = ''; alternativas = []; avisoFoco = false; respuesta = null; accionesRecientes = []; aplicada = false; interrumpida = false; descartada = false;
     borrador = null; busqueda = ''; resumen = ''; mostrarBusqueda = false; mostrarBorrador = false; pasos = [];
     captura = capturar();
     mensaje = '';
@@ -329,14 +356,15 @@
     try {
       if (!await escucha) validandoSesion = false;
       if (!vigente || id !== consulta) return;
-      const valor = await invoke('asistente_consultar', { id: consulta, proveedor, mensaje: texto, contexto: captura.contexto });
+      const valor = await invoke('asistente_consultar', { id: consulta, proveedor, cuenta: cuentaPropia || null, mensaje: texto, contexto: captura.contexto,
+        objetivos: captura.ts.map(t => ({ id: t.id, proyecto: captura.ps.find(p => p.id === t.proyecto)?.nombre ?? '' })), previos: mensajesPrevios(mensajes) });
       if (vigente && id === consulta) {
         respuesta = validarRespuesta(valor, captura.contexto);
         accionesRecientes = respuesta.acciones;
         agregar('asistente', respuesta.texto);
         sugerenciaProyecto = undefined;
       }
-    } catch (e) { if (vigente && id === consulta) { error = String(e); mensaje = texto; } }
+    } catch (e) { if (vigente && id === consulta) { error = String(e); mensaje = texto; if (esErrorSesion(error)) void buscarAlternativas(error); } }
     finally { if (vigente && id === consulta) { ocupado = false; id = ''; } }
   }
   async function consultar(e?: SubmitEvent) {
@@ -504,6 +532,8 @@
           alDescartar={descartar}
           alReintentar={reintentar}
           alComprobarSesion={comprobar}
+          cuentas={alternativas}
+          alElegirCuenta={elegirCuenta}
         >
           {#snippet encabezado()}
             {#if errorLectura || errorGuardado}
@@ -562,6 +592,9 @@
           {proveedores}
           {proveedor}
           {version}
+          {nombreCuenta}
+          {cargarCuentas}
+          alElegirCuenta={elegirCuenta}
           {avisoSesion}
           {sugerencias}
           hayProyectos={proyectos.lista.length > 0}
