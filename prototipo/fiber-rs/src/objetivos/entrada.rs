@@ -6,6 +6,7 @@ use super::*;
 impl NuevoObjetivo {
     /// Valida exhaustivamente la solicitud de creación de un objetivo.
     pub fn validar(&self) -> Result<(), String> {
+        self.politica.destrabador.validar()?;
         if let Some(id) = &self.cuenta_codex { crate::cuentas_agente::validar_id(id)?; }
         if let Some(id) = &self.cuenta_claude { crate::cuentas_agente::validar_id(id)?; }
         if let Some(id) = &self.cuenta_agy { crate::cuentas_agente::validar_id(id)?; }

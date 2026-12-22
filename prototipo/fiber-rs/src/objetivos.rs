@@ -46,6 +46,8 @@ pub struct Politica {
     pub concurrencia_maxima_fases: u8,
     #[serde(default, skip_serializing_if = "es_falso")]
     pub repartir_cuentas: bool,
+    #[serde(default, skip_serializing_if = "crate::destrabador::Configuracion::es_defecto")]
+    pub destrabador: crate::destrabador::Configuracion,
 }
 
 impl Default for Politica {
@@ -63,6 +65,7 @@ impl Default for Politica {
             max_fases_por_corrida: None,
             concurrencia_maxima_fases: 1,
             repartir_cuentas: false,
+            destrabador: Default::default(),
         }
     }
 }
@@ -235,6 +238,8 @@ pub struct Tarea {
     pub relevo_descartado: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ajuste_proximo_intento: Option<crate::objetivo_alcance::AjusteIntento>,
+    #[serde(default, skip_serializing_if = "crate::destrabador::Historial::vacio")]
+    pub destrabador: crate::destrabador::Historial,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uso_intentos: Vec<UsoIntento>,
     pub motivo: String,
@@ -349,6 +354,7 @@ impl Tarea {
             historial_misiones: Vec::new(),
             relevo_descartado: None,
             ajuste_proximo_intento: None,
+            destrabador: Default::default(),
             uso_intentos: Vec::new(),
             motivo: motivo.into(),
             base_integrada: None,

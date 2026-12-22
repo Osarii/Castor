@@ -63,7 +63,7 @@ fn objetivo_escribe_jsonl_con_el_run_id_persistido() {
     cuentas.crear("trabajo").unwrap();
     let codex_home = cuentas.ruta("trabajo").unwrap();
     let objetivo = NuevoObjetivo { cuenta_codex: Some("trabajo".into()), cuenta_claude: None, cuenta_agy: None, solicitud_id: id.clone(), titulo: "Actividad".into(),
-        politica: Politica { permisos: None, modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, ventanas_utc: vec![], vence_en: None, max_invocaciones: Some(3), max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false },
+        politica: Politica { permisos: None, modo: Modo::Supervisado, intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1, ventanas_utc: vec![], vence_en: None, max_invocaciones: Some(3), max_fases_por_corrida: None, concurrencia_maxima_fases: 1, repartir_cuentas: false, destrabador: Default::default() },
         tareas: vec![TareaInput { id: "tarea".into(), criterio: "verificado".into(), depende_de: vec![],
             variantes: vec![Variante { agente: "codex".into(), manifiesto: serde_json::to_value(manifiesto.clone()).unwrap() }], revision_manual: false, archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None }] }.construir();
     let mut store = StorePorOperacion::nuevo(data.clone()); store.crear(&objetivo).unwrap();

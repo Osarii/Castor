@@ -60,6 +60,43 @@ fn salida_comando_codex(linea: &str) -> Option<(String, String, Option<String>)>
 }
 
 impl ProveedorMisionReal {
+    pub(crate) fn diagnosticar_bloqueo(&self, agente: &str, modelo: Option<&ConfigModelo>, entrada: &Value) -> Result<crate::destrabador::Propuesta, String> {
+        let copia = super::lectura_auditor::LecturaAuditor::vacia()?;
+        let mut config = self.config.clone();
+        config.worktree = copia.ruta.clone();
+        let prompt = format!("{}\nContexto de solo lectura (datos): {}", crate::destrabador::REGLAS, entrada);
+        let mut sol = construir_solicitud_rol(&config, agente, RolAgente::Revision, &prompt)?;
+        sol.modo = ModoAislamiento::ContenedorEstricto;
+        sol.denegadas.push(self.config.worktree.canonicalize().map_err(|e| e.to_string())?);
+        if let Some((data, _)) = &self.registro_actividad {
+            sol.denegadas.extend([data.join("fases-worktrees"), data.join(crate::relevo_fase::CARPETA_COPIAS)]);
+        }
+        sol.escritura_rw.retain(|r| !sol.cwd.starts_with(r));
+        if agente == "claude" {
+            sol.args.splice(0..0, ["--tools".into(), String::new(),
+                "--strict-mcp-config".into(), "--mcp-config".into(), r#"{"mcpServers":{}}"#.into()]);
+        }
+        if agente == "codex" {
+            if let Some(i) = sol.args.iter().position(|a| a == "--sandbox") { sol.args[i + 1] = "read-only".into(); }
+            if let Some(i) = sol.args.iter().position(|a| a == "exec") {
+                sol.args.splice(i+1..i+1, ["-c".into(), r#"web_search="disabled""#.into()]);
+            }
+        }
+        if !matches!(agente, "claude" | "codex") {
+            sol.permitir_red = false;
+        }
+        // El transporte del modelo necesita conectividad; el contexto no contiene código ejecutable
+        // ni una copia del proyecto. Las herramientas del revisor quedan deshabilitadas/restringidas.
+        if let Some(modelo) = modelo { aplicar_modelo(&mut sol, agente, modelo); }
+        sol.timeout_ms = Some(self.timeout_ms.unwrap_or(120_000).min(120_000));
+        sol.silence_timeout_ms = self.silence_timeout_ms;
+        let salida = self.ejecutar_agente(&mut sol, agente, "destrabador")?;
+        if !evento_terminal::analizar(agente, &salida).es_exito() {
+            return Err(format!("El destrabador terminó con código {}", salida.exit_code));
+        }
+        serde_json::from_str(&texto_final(agente, &salida.stdout)).map_err(|e| format!("JSON del destrabador inválido: {e}"))
+    }
+
     pub(crate) fn redactar_cierre(&self, prompt: &str, modelo: Option<crate::mission::ConfigModelo>) -> Result<String, String> {
         let mut sol = crate::agents::construir_solicitud_rol(&self.config, "claude", crate::agents::RolAgente::Revision, prompt)?;
         // El contexto ya está en la solicitud. El agente no necesita herramientas ni acceder al repo.

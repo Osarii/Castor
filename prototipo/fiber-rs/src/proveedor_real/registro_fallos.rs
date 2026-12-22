@@ -9,7 +9,7 @@ impl Historial {
     }
 }
 
-pub(super) fn registrar(p: &ProveedorMisionReal, m: &ManifiestoMision, a: &AsignacionMision, _ciclo: u32, motivo: &str) {
+pub(super) fn registrar(p: &ProveedorMisionReal, m: &ManifiestoMision, a: &AsignacionMision, ciclo: u32, motivo: &str) {
     let Some((data, run)) = &p.registro_actividad else { return };
     // Hash del contenido, incluidos archivos nuevos; los nombres iguales no prueban estancamiento.
     let huella = (|| -> Result<Vec<u8>, String> {
@@ -35,7 +35,7 @@ pub(super) fn registrar(p: &ProveedorMisionReal, m: &ManifiestoMision, a: &Asign
     })();
     let repeticiones = p.historial_reparacion.lock().ok().map(|mut historial|
         historial.observar(crate::secretos::redactar(motivo), huella.ok())).unwrap_or(0);
-    crate::registro_fallos::registrar_reparacion(data, run, m, a, motivo, repeticiones);
+    crate::registro_fallos::registrar_reparacion(data, run, m, a, motivo, repeticiones, ciclo);
 }
 
 #[cfg(test)] mod tests {

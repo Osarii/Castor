@@ -69,6 +69,12 @@ pub struct CorridaActiva {
 
 /// Abstracción para ejecutar una misión; en pruebas se inyecta un doble sin agentes reales.
 pub trait EjecutorMision: Send + Sync {
+    fn destrabador_disponible(&self) -> bool { false }
+    fn diagnosticar_bloqueo(&self, _m: &ManifiestoMision, _config: &crate::destrabador::Configuracion,
+        _entrada: &Value, _run: &str, _cuentas: &[Option<String>; 3]) -> Result<crate::destrabador::Propuesta, String> {
+        Err("Proveedor del destrabador no configurado".into())
+    }
+
     fn ejecutar(
         &self,
         run_id: &str,
