@@ -16,10 +16,13 @@ Revisión del 22 de diciembre de 2026 sobre `878c0905`. El recorrido completo es
 | 6 | Medio | Un plan dañado detenía el despacho de las demás fases | Arreglado en `4abe9f45` |
 | 7 | Medio | Un plan dañado impedía recuperar los demás proyectos | Arreglado en `c0bee6c9` |
 | 8 | Medio | Un error interno dejaba el proyecto «trabajando» hasta reiniciar | Arreglado en `80302f82` |
-| 9 | Medio | En Windows, un candado de una sesión que se cerró mal no se libera | Sin arreglar: no se puede compilar aquí |
+| 9 | Medio | En Windows, el candado de una sesión que se cerró mal no se liberaba | Arreglado en `002f606b` |
 | 10 | Medio | Un corte entre dos guardados deja un cambio sin su línea en el historial | Decide Jared: cambia los datos guardados |
 | 11 | Menor | Archivos temporales que nadie borraba | Arreglado en `6b1c3d00` |
 | 12 | Menor | El historial crece sin límite | Decide Jared: cambia los datos guardados |
+| 13 | Grave | El motor no compilaba en Windows | Arreglado en `83392cd9` |
+| 14 | Medio | En Windows, el registro de fallos no se guardaba y el destrabador no actuaba | Arreglado en `d15d10f7` |
+| 15 | Medio | En Windows, fallaban clonar un proyecto y limpiar una fase | Arreglado en `bf5b117b` |
 
 ## Graves
 
@@ -60,15 +63,31 @@ Una sola fase con el plan dañado detenía a las demás al despachar y, al arran
 
 Si el hilo del trabajador se rompía, el objetivo seguía marcado como activo y pulsar «Continuar» no hacía nada. Ahora se recupera lo que estaba en curso, el proyecto queda en pausa con un aviso y se puede continuar (`app/objetivos/despacho.rs:89`).
 
-### 9. Candados en Windows (sin arreglar)
+### 9. Candados en Windows
 
-- **Camino:** `proceso.rs:7` responde siempre «vivo» en Windows. Si Quimera se cierra mal, el candado conserva el número del proceso muerto y `objetivos_store.rs` lo respeta para siempre. Se siguió en el código; no se probó en una PC.
-- **Por qué no se arregló:** en esta Mac falta lo necesario para compilar para Windows. Publicar un cambio sin compilar podría romper esa versión.
-- **Propuesta:** preguntar al sistema por el proceso con la dependencia `windows`, que ya está en el proyecto, y probarlo en la PC.
+El motor daba por vivo cualquier proceso, así que el candado de una sesión que se cerró mal no se soltaba nunca. Ahora le pregunta al sistema (`proceso.rs:7`). La prueba fallaba en la PC antes del cambio y pasa después.
 
 ### 10. Dos guardados separados (decide Jared)
 
 `guardar_cambio` (`objetivos_store.rs`) reemplaza primero el estado y después el historial. Un corte justo entre los dos deja el estado correcto, pero falta la línea que lo explica. No se pierde trabajo de las fases. Se siguió en el código, que ya lo advierte en un comentario. Arreglarlo exige un archivo de diario nuevo.
+
+## Solo en Windows
+
+Confirmados el 22 de diciembre de 2026 en la PC de Jared, con una copia del código en una carpeta aparte.
+
+- **13. No compilaba.** `agents.rs` exportaba para todos los sistemas un módulo del token de Claude que solo existía en Mac.
+- **14. Registro de fallos.** Windows no permite poner un candado en un archivo abierto solo para agregar. El registro quedaba vacío y el destrabador, que decide a partir de él, no hacía nada.
+- **15. Rutas.** Rust escribe las rutas como `\\?\C:\…` y Git para Windows no las acepta al clonar. Además, Git las muestra como `C:/…` y el motor creía que eran otras, así que se negaba a borrar la copia y la rama de una fase descartada o repetida.
+
+### Pruebas que siguen fallando en Windows
+
+Quedan 14. Todas fallaban ya antes de los arreglos de Windows.
+
+- **Por herramientas o rutas propias de Mac, según su mensaje:** 5. Esperan `/usr/sbin`, `node` sin `.exe`, Python instalado o programas de prueba que Windows no puede abrir.
+- **Sin confirmar si falla el motor o la prueba:** 8. Tocan la vista previa del proyecto (3), los scripts del registro (2), la preparación de dependencias (2) y una fase completa con Node (1).
+- **Corte por salida excesiva:** la prueba `captura_y_respeta_timeout_cancelacion_y_tope` no recibe el error esperado. También sin confirmar.
+
+**La app completa no se probó en Windows.** Se probó solo el motor (`fiber-rs`). Para compilar `src-tauri`, a esa PC le falta `libclang`, que usa la dependencia de voz `whisper-rs-sys`.
 
 ## Menores
 
