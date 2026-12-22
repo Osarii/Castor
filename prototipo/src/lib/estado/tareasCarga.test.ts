@@ -108,3 +108,26 @@ test('el tablero usa la misma lectura versionada y deja de pedirse cuando se cie
     (globalThis as any).window = ventana;
   }
 });
+
+test('un proyecto sin chat en esta instalación muestra las fases guardadas de su carpeta', async () => {
+  const { proyectos } = await import('./proyectos.svelte');
+  const { chats } = await import('./chats.svelte');
+  const { idsObjetivosProyecto, tareasVisibles } = await import('./tareas.svelte');
+  const antes = [proyectos.lista, tareasUI.objetivos, chats.porProyecto, chats.contextos] as const;
+  const objetivo = { id: 'obj-libros', titulo: 'Libros', estado: 'pausado', revision_plan: 1, avisos: [], tareas: [{
+    id: 'fase-1', estado: 'verificada', intentos: 1, motivo: '', agentes: ['codex'],
+    variantes: [{ agente: 'codex', manifiesto: { project: { repo: '/apps/libros' } } }],
+  }] };
+  try {
+    proyectos.lista = [{ id: 'libros', nombre: 'Libros', repo: '/apps/libros' }] as unknown as typeof proyectos.lista;
+    tareasUI.objetivos = [objetivo] as unknown as typeof tareasUI.objetivos;
+    chats.porProyecto = {};
+    chats.contextos = {};
+    expect(idsObjetivosProyecto('libros')).toEqual(['obj-libros']);
+    expect(tareasVisibles().map(t => [t.proyecto.id, t.id])).toEqual([['libros', 'obj-libros']]);
+    chats.contextos = { libros: { importacion: { id: 'obj-libros', estado: 'listo' } } } as unknown as typeof chats.contextos;
+    expect(tareasVisibles()).toEqual([]);
+  } finally {
+    [proyectos.lista, tareasUI.objetivos, chats.porProyecto, chats.contextos] = antes;
+  }
+});

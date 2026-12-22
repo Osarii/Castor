@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 import type { ImportacionProyecto } from '$lib/modulos/importacion/importacionModelo';
 import type { ConversacionProyecto } from './chats.svelte';
-import { conciliarObjetivos, idsObjetivosVinculados } from './objetivosListaModelo';
+import { conciliarObjetivos, idsObjetivosVinculados, objetivosPorCarpeta } from './objetivosListaModelo';
 
 test('el plan importado y aceptado se lista aunque todavía no exista un chat', () => {
   const importacion = { id: 'plan-importado', estado: 'aceptado' } as ImportacionProyecto;
@@ -35,4 +35,24 @@ test('una fase actualizada conserva los avisos, la política y las otras fases',
   expect(actualizado.tareas[1]).toEqual(lectura.tareas[1]);
   expect(actualizado.avisos).toBe(inicial.avisos);
   expect(actualizado.politica).toBe(inicial.politica);
+});
+
+const enCarpeta = (id: string, ...repos: (string | undefined)[]) => ({ id, tareas: repos.map((repo, i) => ({
+  id: `fase-${i}`, variantes: [{ agente: 'codex', manifiesto: { project: { repo } } }],
+})) }) as unknown as ObjetivoPersistente;
+
+test('un objetivo que ningún chat conoce se enlaza por la carpeta de su proyecto', () => {
+  const proyectos = [{ id: 'libros', repo: '/apps/libros/' }, { id: 'politica', repo: '/apps/politica' }, { id: 'sin-carpeta' }];
+  const enlaces = objetivosPorCarpeta(proyectos,
+    [enCarpeta('a', '/apps/libros', '/apps/libros'), enCarpeta('b', '/apps/politica'), enCarpeta('c', '/apps/libros')], new Set(['c']));
+  expect([...enlaces]).toEqual([['libros', ['a']], ['politica', ['b']]]);
+});
+
+test('una carpeta dudosa no enlaza el objetivo con ningún proyecto', () => {
+  const repetidos = [{ id: 'uno', repo: '/apps/x' }, { id: 'dos', repo: '/apps/x' }, { id: 'tres', repo: '/apps/x' }];
+  expect(objetivosPorCarpeta(repetidos, [enCarpeta('a', '/apps/x')], new Set()).size).toBe(0);
+  const unico = [{ id: 'uno', repo: '/apps/x' }, { id: 'sin-carpeta', repo: '' }];
+  const dudosos = [enCarpeta('b', '/apps/x', '/apps/y'), enCarpeta('c'), enCarpeta('d', undefined), enCarpeta('e', '/apps/x-otra'),
+    { id: 'f', tareas: [{ id: 't', variantes: [{ agente: 'codex', manifiesto: null }] }] } as unknown as ObjetivoPersistente];
+  expect(objetivosPorCarpeta(unico, dudosos, new Set()).size).toBe(0);
 });

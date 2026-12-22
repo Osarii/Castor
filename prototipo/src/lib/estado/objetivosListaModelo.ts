@@ -11,6 +11,36 @@ export function idsObjetivosVinculados(conversacion?: ConversacionProyecto, impo
   ].filter((id): id is string => !!id))];
 }
 
+type ProyectoConCarpeta = { id: string; repo?: string };
+const carpeta = (ruta?: string) => ruta?.trim().replace(/[\\/]+$/, '') || undefined;
+
+/** Carpeta de trabajo del objetivo; nada si sus fases no coinciden en una sola. */
+function carpetaObjetivo(objetivo: ObjetivoPersistente) {
+  const rutas = new Set(objetivo.tareas.flatMap(t => t.variantes ?? [])
+    .map(v => carpeta((v.manifiesto as { project?: { repo?: string } } | null)?.project?.repo)));
+  return rutas.size === 1 ? [...rutas][0] : undefined;
+}
+
+/**
+ * El enlace entre proyecto y objetivo vive en el chat, que es local de cada instalación. Los objetivos que
+ * ningún chat conoce se reconocen por su carpeta, solo si pertenece a un único proyecto.
+ */
+export function objetivosPorCarpeta(proyectos: readonly ProyectoConCarpeta[], objetivos: readonly ObjetivoPersistente[],
+  conocidos: ReadonlySet<string>): Map<string, string[]> {
+  const duenos = new Map<string, string | null>();
+  for (const { id, repo } of proyectos) {
+    const ruta = carpeta(repo);
+    if (ruta) duenos.set(ruta, duenos.has(ruta) ? null : id);
+  }
+  const enlaces = new Map<string, string[]>();
+  for (const objetivo of objetivos) {
+    if (conocidos.has(objetivo.id)) continue;
+    const dueno = duenos.get(carpetaObjetivo(objetivo) ?? '');
+    if (dueno) enlaces.set(dueno, [...enlaces.get(dueno) ?? [], objetivo.id]);
+  }
+  return enlaces;
+}
+
 export function conciliarObjetivos(actuales: ObjetivoPersistente[], nuevos: ObjetivoPersistente[]) {
   return conciliarFilas(actuales, nuevos, (previo, nuevo) => {
     if (previo === nuevo || iguales(previo, nuevo)) return previo;

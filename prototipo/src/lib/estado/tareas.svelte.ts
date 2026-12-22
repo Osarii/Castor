@@ -3,7 +3,7 @@ import { enTauri } from '$lib/util/tauri';
 import { chats } from './chats.svelte';
 import { proyectos } from './proyectos.svelte';
 import { estadoTarea, firmaTarea, ordenarSalto, type PestanaTarea } from './tareasModelo';
-import { agruparLecturasObjetivos, conciliarObjetivos, idsObjetivosVinculados } from './objetivosListaModelo';
+import { agruparLecturasObjetivos, conciliarObjetivos, idsObjetivosVinculados, objetivosPorCarpeta } from './objetivosListaModelo';
 import { estresPintadoActivo } from '$lib/modulos/persistente/estresPintadoModelo';
 import type { LecturaFaseTablero } from '$lib/servicios/planVivo';
 
@@ -62,17 +62,26 @@ export type TareaVisible = {
   fijada: boolean;
 };
 
-export function idsObjetivosProyecto(proyectoId: string): string[] {
-  return idsObjetivosVinculados(chats.porProyecto[proyectoId], chats.contextos[proyectoId]?.importacion);
+function enlacesPorCarpeta() {
+  const conocidos = new Set(Object.values(chats.porProyecto).flatMap(chat => idsObjetivosVinculados(chat)));
+  // Un plan importado sin aceptar tampoco se enlaza por su carpeta.
+  for (const { importacion } of Object.values(chats.contextos)) if (importacion) conocidos.add(importacion.id);
+  return objetivosPorCarpeta(proyectos.lista, tareasUI.objetivos, conocidos);
+}
+
+export function idsObjetivosProyecto(proyectoId: string, porCarpeta = enlacesPorCarpeta()): string[] {
+  return [...idsObjetivosVinculados(chats.porProyecto[proyectoId], chats.contextos[proyectoId]?.importacion),
+    ...porCarpeta.get(proyectoId) ?? []];
 }
 
 function calcularTareasVisibles(): TareaVisible[] {
   const objetivosPorId = new Map(tareasUI.objetivos.map((o) => [o.id, o]));
   const fijadas = new Set(tareasUI.fijadas);
+  const porCarpeta = enlacesPorCarpeta();
   const resultado: TareaVisible[] = [];
   for (const proyecto of proyectos.lista) {
     const conversacion = chats.porProyecto[proyecto.id];
-    const ids = idsObjetivosProyecto(proyecto.id);
+    const ids = idsObjetivosProyecto(proyecto.id, porCarpeta);
     const ultimoMensajePorId = new Map<string, string>();
     for (const m of conversacion?.mensajes ?? []) {
       if (m.planObjetivoCreadoId) {
@@ -154,7 +163,7 @@ export function cargarTareas(actualizarTrasCurso = false, sondeo = false): Promi
     try {
       if (!sondeo) versionSondeo = null;
       const idsTablero = sondeo && tablerosAbiertos.size
-        ? [...new Set([...tablerosAbiertos.values()].flatMap(idsObjetivosProyecto))]
+        ? [...new Set([...tablerosAbiertos.values()].flatMap(id => idsObjetivosProyecto(id)))]
         : undefined;
       const lectura = sondeo ? await servicioObjetivos.listarSiCambio(versionSondeo, idsTablero) : null;
       const nuevos = lectura ? lectura.objetivos : await servicioObjetivos.listar();
