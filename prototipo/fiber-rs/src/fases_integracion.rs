@@ -56,7 +56,7 @@ pub(crate) fn integrar_pendientes(store: &mut dyn ObjetivosStore, data: &Path, o
         let Err(error) = integrar(store, data, &o.id, tid, None, true) else { continue };
         if error.starts_with("STORE_LOCKED:") { continue; }
         let (motivo, bloqueada) = if error.starts_with("CONFLICTO_INTEGRACION:") {
-            match reejecutar(store, data, &o.id, tid, Reejecucion::ConflictoAutomatico, None) {
+            match reejecutar(store, data, &o.id, tid, Reejecucion::ConflictoAutomatico, None, None) {
                 Ok(_) => continue,
                 Err(e) => (format!("BLOQUEO: {e}. {error}"), true),
             }
@@ -328,7 +328,7 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
             (Some(id), Some(tid)) if accion == "reintentar_fase" => {
                 crate::objetivo_alcance::AjusteIntento::leer(datos).and_then(|ajuste| {
                     let tipo = if datos["empezar_de_cero"] == true { Reejecucion::Fallo } else { Reejecucion::FalloConCandidato };
-                    reejecutar(&mut store, data, id, tid, tipo, ajuste)
+                    reejecutar(&mut store, data, id, tid, tipo, ajuste, None)
                 })
             },
             (Some(id), Some(tid)) => reejecutar_fase(&mut store, data, id, tid),
@@ -349,9 +349,9 @@ pub fn comando_de_fase(data: &Path, accion: &str, datos: &Value) -> Option<Resul
 pub fn reejecutar_fase(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str) -> Result<Objetivo, String> {
     let o = store.obtener(objetivo_id)?;
     if o.tareas.iter().any(|t| t.entrada.id == tid && admite_reintento(&o, t)) {
-        reejecutar(store, data, objetivo_id, tid, Reejecucion::FalloConCandidato, None)
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::FalloConCandidato, None, None)
     } else {
-        reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual, None)
+        reejecutar(store, data, objetivo_id, tid, Reejecucion::ConflictoManual, None, None)
     }
 }
 
@@ -379,7 +379,7 @@ pub(crate) fn admite_reintento(o: &Objetivo, t: &Tarea) -> bool {
     }
 }
 
-fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, tipo: Reejecucion, ajuste: Option<crate::objetivo_alcance::AjusteIntento>) -> Result<Objetivo, String> {
+fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid: &str, tipo: Reejecucion, ajuste: Option<crate::objetivo_alcance::AjusteIntento>, intervencion: Option<(crate::destrabador::Historial, &Objetivo)>) -> Result<Objetivo, String> {
     let automatico = tipo == Reejecucion::ConflictoAutomatico;
     let reintento = matches!(tipo, Reejecucion::Fallo | Reejecucion::FalloConCandidato);
     let conservar = tipo == Reejecucion::FalloConCandidato;
@@ -391,8 +391,13 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
     }
     let i = o.tareas.iter().position(|t| t.entrada.id == tid).ok_or("Tarea desconocida")?;
     let tarea = &o.tareas[i];
+    if let Some((_, esperado)) = &intervencion {
+        if o.politica != esperado.politica || o.tareas != esperado.tareas {
+            return Err("El objetivo cambió antes del reintento del destrabador".into());
+        }
+    }
     if reintento {
-        if !admite_reintento(&o, tarea) { return Err("Esta fase no está disponible para reintentar".into()); }
+        if !admite_reintento(&o, tarea) && !(intervencion.is_some() && matches!(tarea.estado, EstadoTarea::EsperandoAprobacion | EstadoTarea::Bloqueada | EstadoTarea::Parcial) && tarea.integrada_en.is_none() && !crate::cerebro::preguntas::esperando(tarea)) { return Err("Esta fase no está disponible para reintentar".into()); }
     } else if !pendiente_de_integrar(&o, tid) || !tarea.motivo.starts_with("CONFLICTO_INTEGRACION") {
         return Err(format!("La tarea '{tid}' no tiene un conflicto de integración pendiente"));
     }
@@ -441,12 +446,12 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         validar_manifiesto(&m)?;
     }
 
-    let evento = if concesion.is_some() || nuevo_tope.is_some() { "intento_concedido_usuario" }
+    let evento = if intervencion.is_some() { "destrabador_reintento" } else if concesion.is_some() || nuevo_tope.is_some() { "intento_concedido_usuario" }
         else if reintento { "reintentar_fase" } else { "reejecutar_fase" };
     let mut detalle = Value::Null;
     if concesion.is_some() || nuevo_tope.is_some() {
         detalle = serde_json::json!({
-            "fase": tid, "intento": concesion, "concedido_por": "usuario"
+            "fase": tid, "intento": concesion, "concedido_por": if intervencion.is_some() { "destrabador" } else { "usuario" }
         });
         if let Some(tope) = nuevo_tope {
             detalle["tope_anterior"] = serde_json::json!(o.politica.max_invocaciones);
@@ -460,7 +465,8 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         if automatico && (obj.pausado || obj.cancelado || obj.vencido || !obj.ejecucion_automatica()) {
             return Err("Reejecución automática detenida".into());
         }
-        if obj.cancelado || obj.vencido || obj.politica != o.politica || obj.tareas.get(i) != Some(tarea) {
+        if obj.cancelado || obj.vencido || obj.politica != o.politica || obj.tareas.get(i) != Some(tarea)
+            || intervencion.is_some() && obj.tareas != o.tareas {
             return Err("La fase cambió antes de reejecutarla".into());
         }
         if let Some(tope) = nuevo_tope {
@@ -484,6 +490,8 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         }
         if reintento {
             t.checkpoint = checkpoint.clone();
+            if let Some((historial, _)) = &intervencion { t.destrabador = historial.clone(); }
+            else { t.destrabador.recursos.clear(); t.destrabador.ajuste_en_cola = false; }
             if let Some(ajuste) = &ajuste {
                 t.ajuste_proximo_intento = Some(ajuste.clone());
             }
@@ -517,4 +525,9 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
         o.avisos.extend(avisos.iter().map(|aviso| format!("Fase '{tid}'. {aviso}")));
         Ok(())
     })
+}
+
+pub(crate) fn reintentar_destrabador(store: &mut dyn ObjetivosStore, data: &Path, id: &str, tid: &str,
+    ajuste: crate::objetivo_alcance::AjusteIntento, historial: crate::destrabador::Historial, esperado: &Objetivo) -> Result<Objetivo, String> {
+    reejecutar(store, data, id, tid, Reejecucion::FalloConCandidato, Some(ajuste), Some((historial, esperado)))
 }

@@ -26,6 +26,14 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
         json!({"ajuste_proximo_intento": ajuste.detalle(datos["tarea"].as_str().unwrap_or_default())}));
 
     let modificado = match accion {
+        "configurar_destrabador" => {
+            let config: crate::destrabador::Configuracion = serde_json::from_value(datos["config"].clone()).map_err(|e| e.to_string())?;
+            config.validar()?;
+            store.cambiar(id, accion, &mut |o| {
+                o.politica.destrabador = config.clone();
+                Ok(())
+            })?
+        },
         "cambiar_permisos" => store.cambiar(id, accion, &mut |o| crate::permisos::cambiar_datos(o, &datos))?,
         "ampliar_alcance" => store.cambiar(id, "ampliar_alcance", &mut |o| {
             crate::objetivo_alcance::ampliar(o, datos.get("tarea").and_then(Value::as_str).ok_or("Falta tarea")?,
@@ -47,6 +55,8 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
                 }
                 ajuste.validar(t)?;
                 t.ajuste_proximo_intento = Some(ajuste.clone());
+                t.destrabador.recursos.clear();
+                t.destrabador.ajuste_en_cola = false;
             }
             if datos["plan_aprobado"] == true {
                 if datos["confirmado"] != true { return Err("Confirma el inicio del plan.".into()); }
@@ -109,6 +119,8 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             if let Some(ajuste) = &ajuste {
                 ajuste.validar(t)?;
                 t.ajuste_proximo_intento = Some(ajuste.clone());
+                t.destrabador.recursos.clear();
+                t.destrabador.ajuste_en_cola = false;
             }
             if !extra_pendiente && t.intentos_agente >= o.politica.intentos_por_agente {
                 if t.variante >= o.politica.sustituciones || t.variante + 1 >= t.entrada.variantes.len() {

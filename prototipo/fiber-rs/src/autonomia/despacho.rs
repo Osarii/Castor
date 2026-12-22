@@ -35,7 +35,15 @@ fn paso_filtrado(
         .unwrap_or_default()
         .as_secs();
 
-    let objetivos = store.listar()?;
+    let mut objetivos = store.listar()?;
+    if ejecutor.destrabador_disponible() {
+        for o in &objetivos {
+            if objetivo_id.is_none_or(|id| o.id == id) {
+                crate::destrabador::procesar(store, ejecutor, data_dir, misiones, &o.id)?;
+            }
+        }
+        objetivos = store.listar()?;
+    }
 
     // 1. Aplicar vencimientos automáticos de objetivos
     for o in &objetivos {
@@ -81,7 +89,7 @@ fn paso_filtrado(
             continue;
         }
         let ajuste_con_checkpoint = o.tareas.iter().enumerate().any(|(i, t)|
-            t.ajuste_proximo_intento.is_some() && t.checkpoint.is_some() && o.lista_en(i, ahora_secs));
+            (t.ajuste_proximo_intento.is_some() && t.checkpoint.is_some() || !t.destrabador.recursos.is_empty()) && o.lista_en(i, ahora_secs));
         if o.ejecucion_automatica() || super::concurrente::limite_efectivo(o, misiones) > 1 || ajuste_con_checkpoint {
             if super::concurrente::paso_concurrente(store, ejecutor, data_dir, misiones, &o.id)? {
                 return Ok(true);

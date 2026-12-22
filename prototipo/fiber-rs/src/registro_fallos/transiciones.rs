@@ -23,7 +23,7 @@ fn crear(t: &Tarea, m: Option<&ManifiestoMision>, evento: Evento, motivo: &str, 
         version: 1, quimera_version: env!("CARGO_PKG_VERSION").into(), quimera_commit: None,
         proyecto: Identidad { id: m.map(|m| m.project.id.clone()).unwrap_or_default(), nombre: nombre.unwrap_or("").into() },
         mision: t.mision.clone(), fase: Fase { id: t.entrada.id.clone(), titulo: datos.and_then(|d| d.pointer("/plan_fase/titulo")).and_then(serde_json::Value::as_str).unwrap_or(criterio).into() },
-        intento: t.intentos, agente: Agente { proveedor: asig.map(|a| a.agent.clone()), modelo: asig.and_then(|a| a.config.as_ref()).and_then(|c| c.modelo.clone()) },
+        intento: t.intentos, ronda: None, agente: Agente { proveedor: asig.map(|a| a.agent.clone()), modelo: asig.and_then(|a| a.config.as_ref()).and_then(|c| c.modelo.clone()) },
         rol: if evento == Evento::Reparacion { "reparador" } else if matches!(t.estado, EstadoTarea::FallidaAuditoria | EstadoTarea::AuditoriaIncompleta) { "auditor" } else { "implementador" }.into(),
         evento, motivo_crudo: motivo.into(), clasificacion: decision.0, subcausa: decision.1, regla: decision.2.into(),
         evidencia: Evidencia { criterio: Some(criterio.clone()), archivo: archivos.first().cloned(), comando: m.and_then(|m| m.project.test_command.clone()), ..Default::default() },
@@ -54,7 +54,7 @@ pub(crate) fn registrar_cambios(data: &Path, antes: &Objetivo, despues: &Objetiv
         let manifiesto = previa.entrada.variantes.get(previa.variante)
             .and_then(|v| serde_json::from_value::<ManifiestoMision>(v.manifiesto.clone()).ok());
         let ev = t.mision.as_ref().filter(|run| crate::actividad_corrida::nombre_seguro(run).is_ok())
-            .and_then(|run| crate::evidence::leer_evidencia(data, run).ok());
+            .and_then(|run| crate::evidence::leer_evidencia(data, run).ok().or_else(|| crate::objetivo_resultado::leer_evidencia(data, run).ok().flatten()));
         let diagnostico = ev.as_ref().map(|ev| format!("{}: {}: {}", ev.reason.as_deref().unwrap_or_default(), ev.error.as_deref().unwrap_or_default(), t.motivo));
         let mut incidente = crear(t, manifiesto.as_ref(), evento, diagnostico.as_deref().unwrap_or(&t.motivo), 0);
         incidente.motivo_crudo = t.motivo.clone();
@@ -75,7 +75,7 @@ pub(crate) fn registrar_cambios(data: &Path, antes: &Objetivo, despues: &Objetiv
     }
 }
 
-pub(crate) fn registrar_reparacion(data: &Path, run: &str, m: &ManifiestoMision, a: &AsignacionMision, motivo: &str, repeticiones: u32) {
+pub(crate) fn registrar_reparacion(data: &Path, run: &str, m: &ManifiestoMision, a: &AsignacionMision, motivo: &str, repeticiones: u32, ronda: u32) {
     let contexto = crate::objetivos_store::JsonObjetivosStore::listar_solo_lectura(data).ok()
         .and_then(|os| os.into_iter().find_map(|o| o.tareas.into_iter().find(|t| t.mision.as_deref() == Some(run)).map(|t| (o.titulo, t))));
     let nombre = contexto.as_ref().map(|(nombre, _)| nombre.clone());
@@ -88,6 +88,7 @@ pub(crate) fn registrar_reparacion(data: &Path, run: &str, m: &ManifiestoMision,
     let mut i = crear(&t, Some(m), Evento::Reparacion, motivo, repeticiones);
     if i.proyecto.nombre.is_empty() { i.proyecto.nombre = nombre.unwrap_or_else(|| m.project.id.clone()); }
     i.intento = t.intentos.max(1);
+    i.ronda = Some(ronda);
     i.agente = Agente { proveedor: Some(a.agent.clone()), modelo: a.config.as_ref().and_then(|c| c.modelo.clone()) };
     observar(data, &i);
 }
