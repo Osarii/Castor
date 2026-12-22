@@ -1,10 +1,11 @@
 import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
-import { funciones, linealCss, type NombreCurva } from './curvasModelo';
+import { curvaDe, linealCss, type CurvaFija, type NombreCurva } from './curvasModelo';
+import { leerCurva } from './familiasCurvas';
 
-export { curvas, funciones, linealCss, ms, TEMPO, type Curva, type NombreCurva } from './curvasModelo';
+export { curvaDe, curvas, funciones, linealCss, ms, TEMPO, type Curva, type CurvaFija, type NombreCurva } from './curvasModelo';
 
 // Aproximaciones para motores sin linear(); conservan el carácter de cada curva.
-const respaldo: Record<NombreCurva, string> = {
+const respaldo: Record<CurvaFija, string> = {
   'expo.out': 'cubic-bezier(.25,1,.5,1)', 'expo.inOut': 'cubic-bezier(.87,0,.13,1)',
   'back.out': 'cubic-bezier(.34,1.45,.64,1)', 'elastic.out': 'cubic-bezier(.34,1.56,.64,1)',
   resorte: 'cubic-bezier(.22,.75,.32,1)',
@@ -17,14 +18,21 @@ const respaldo: Record<NombreCurva, string> = {
   'power2.in': 'cubic-bezier(.5,0,.75,0)',
 };
 
+function respaldoDe(nombre: NombreCurva) {
+  if (Object.hasOwn(respaldo, nombre)) return respaldo[nombre as CurvaFija];
+  return nombre.includes('.inOut') ? 'cubic-bezier(.65,0,.35,1)' : nombre.includes('.in') ? respaldo['power2.in'] : respaldo['power3.out'];
+}
+
 const cache = new Map<NombreCurva, string>();
 let conLineal: boolean | undefined;
 export function curvaCss(nombre: NombreCurva) {
   if (nombre === 'expo.out') return respaldo[nombre];
+  const familia = Object.hasOwn(respaldo, nombre) ? undefined : leerCurva(nombre);
+  if (familia?.css) return familia.css;
   conLineal ??= typeof CSS !== 'undefined' && !!CSS.supports?.('animation-timing-function', 'linear(0, 1)');
-  if (!conLineal) return respaldo[nombre];
+  if (!conLineal) return respaldoDe(nombre);
   let css = cache.get(nombre);
-  if (!css) cache.set(nombre, css = linealCss(funciones[nombre], nombre.startsWith('elastic') || nombre.startsWith('resorte') ? 64 : 48));
+  if (!css) cache.set(nombre, css = linealCss(curvaDe(nombre), familia?.puntos ?? (nombre.startsWith('elastic') || nombre.startsWith('resorte') ? 64 : 48)));
   return css;
 }
 

@@ -1,3 +1,4 @@
+import { leerCurva, type CurvaDeFamilia } from './familiasCurvas';
 import { resorte } from './movimientoModelo';
 
 export type Curva = (t: number) => number;
@@ -20,7 +21,7 @@ export const curvas = {
   },
 } satisfies Record<string, Curva>;
 
-export type NombreCurva =
+export type CurvaFija =
   | 'expo.out'
   | 'expo.inOut'
   | 'back.out'
@@ -33,8 +34,9 @@ export type NombreCurva =
   | 'power4.out'
   | 'power2.in'
   | 'seleccion';
+export type NombreCurva = CurvaFija | CurvaDeFamilia;
 
-export const funciones: Record<NombreCurva, Curva> = {
+export const funciones: Record<CurvaFija, Curva> = {
   // Nombre histórico: hoy es una cuártica (power3.out de GSAP), más pareja que la exponencial.
   'expo.out': (t) => 1 - (1 - t) ** 4,
   'expo.inOut': curvas.expoInOut,
@@ -49,6 +51,19 @@ export const funciones: Record<NombreCurva, Curva> = {
   'power3.out': (t) => 1 - (1 - t) ** 4,
   'power4.out': (t) => 1 - (1 - t) ** 5,
 };
+
+const leidas = new Map<string, Curva>();
+/** Función de una curva por su nombre. Las curvas fijas de Quimera tienen prioridad sobre las familias. */
+export function curvaDe(nombre: NombreCurva): Curva {
+  if (Object.hasOwn(funciones, nombre)) return funciones[nombre as CurvaFija];
+  let funcion = leidas.get(nombre);
+  if (!funcion) {
+    funcion = leerCurva(nombre)?.funcion;
+    if (!funcion) throw new Error(`Curva desconocida: ${nombre}`);
+    leidas.set(nombre, funcion);
+  }
+  return funcion;
+}
 
 /** Convierte una curva JS en `linear(...)` muestreado; se calcula una vez por curva. */
 export function linealCss(curva: Curva, puntos = 48) {

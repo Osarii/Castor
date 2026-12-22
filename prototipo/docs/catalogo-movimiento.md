@@ -164,3 +164,38 @@ Ajustes calibrados para pantallas Apple Silicon manteniendo todas las animacione
 - **Barras de fase**: `AvanceHoy.svelte` muestrea con coseno continuo tanto la onda diagonal de `en-curso` (1,7 s) como la pulsación de `completada` (4 s), manteniendo `vigilarBrilloHoy`, `bucleLineal`, `colorEstado`, `data-estado` y `data-animacion`. En Portada (`movimientoPortada.ts` y `FasesPortada.svelte`), `avancePortada` sube a 620 ms con `power4.out`, `.avance-fase > span` usa `barridoCarga` pausado cuando cerrada/oculta/`hidden`, `entradaFasePortada` entra desde `y: -6` y `escala: .985` en 280 ms, `hoverFasePortada` desliza `.abrir-fase` desde `x: -4 → 0` en 200 ms y `pulsoFasePortada` respira en opacidad y escala (`.95..1.05`). En Fases se mantiene intacta la regla de no animar filas de actividad en vivo ni el resumen de hechos.
 - **Scroll suave (`desplazarModelo.ts` / `desplazar.ts`)**: `use:scrollSuave` suaviza saltos discretos de rueda de ratón (sin interferir con la inercia nativa del trackpad ni zoom) con amortiguamiento exponencial fluido (`-0.0115 * dt`) en modo directo (`Proyecto.svelte`, `Hoy.svelte`, `Principal.svelte`, `ListaFuentes.svelte`, `LineaTiempoTraza.svelte`, `Paleta.svelte`) y delegado (`use:scrollSuave={{ delegar: true }}` en `main#seccion-activa` de `Principal.svelte` para cubrir el resto de vistas desplazables sin tocar terminales ni páginas embebidas), usando el reloj compartido `porCuadro` (cero `requestAnimationFrame` nuevos). `desplazarHacia` reemplaza los `scrollIntoView` abruptos en `Hoy.svelte`, `FasesResumen.svelte`, `LineaTiempoTraza.svelte` y `Paleta.svelte`, con respuesta inmediata bajo `movimientoReducido()`.
 - **Cambio de pestaña y sección sin parpadeo**: `PestanasSeccion.svelte` pasa `direccion: (ant, sig) => sentidoPestana(ids, ant, sig)` a `usarCambioVista`, deslizando el contenido entrante con `resorte.suave` (280 ms en pestañas con 20 px, 320 ms en secciones con 14 px) y retirando la copia saliente (`salidaCopia`, 200 ms `power3.out`) en cuanto termina su propia animación para evitar destellos al cancelar WAAPI. `ListaFuentes.svelte` incorpora pastilla deslizante `use:segmentado` para navegación con puntero y `glass.css` añade acabado de vidrio translúcido estático (`backdrop-filter` + `-webkit-backdrop-filter`, reflejo superior y fondo ambiental suave) respetando `prefers-reduced-transparency`, `data-solido` y `data-ventana-inactiva`.
+
+## Opciones avanzadas del motor
+
+Se importan desde `$lib/ui/movimiento`. Las animaciones existentes conservan sus curvas, tiempos y topes.
+
+| Función | Qué permite |
+| --- | --- |
+| `linea({ repetir, idaYVuelta, libre, alActualizar })` | `pausar`, `continuar`, `reiniciar`, `preparar`, `irA(segundos o '@etiqueta')`, `progreso`, `velocidad`, `etiqueta`, `llamar` y `pasos`. Las posiciones aceptan `<`, `>`, `+=`, `-=` y `@etiqueta+=0.2`. |
+| `escalonar: { cada, total, desde, rejilla, eje, curva, semilla }` | Espera desde el inicio, el centro, los extremos, el final, un índice o al azar. El número simple sigue funcionando igual. |
+| Curvas | `power1` a `power4`, `sine`, `circ`, `expoPura`, `back`, `elastic` y `bounce`, cada una con `.in`, `.out` e `.inOut`. También `back.out(1.7)`, `elastic.out(1, .3)`, `steps(5)`, `bezier(.2, .8, .2, 1)` y `lineal`. `expo.out` conserva su cuártica histórica. |
+| `pasos(el, [{ x, en, curva }])` | Varios pasos en una sola animación, cada tramo con su curva. |
+| `revelarTexto`, `dividirTexto`, `mezclarTexto` | Texto por letras, palabras o renglones. El lector de pantalla recibe el texto completo. No usar en textos con enlaces. |
+| `dibujar` | Trazos SVG. Usa `stroke-dashoffset`, que el navegador repinta: conviene en trazos sueltos. |
+
+`libre: true` quita el tope de duración. Es para escenas; las vistas de Quimera siguen con los tokens de arriba.
+
+## Escena: portafolios y landings
+
+`$lib/ui/movimiento/escena` se importa aparte. **No usar en las vistas de Quimera**, donde sigue vigente la regla de no animar con el scroll ni usar paralaje.
+
+| Función | Efecto |
+| --- | --- |
+| `vincularScroll` | El scroll mueve una línea de tiempo o una función. |
+| `alEntrar`, `desvelar` | Acción al aparecer e imagen que se descubre desde un lado. |
+| `paralaje`, `estirarPorVelocidad` | Movimiento a otro ritmo e inclinación según la velocidad. |
+| `fondoPorSeccion` | El fondo y la tinta cambian con la sección que entra (`data-fondo`, `data-tinta`). Los fondos son capas que solo cambian de opacidad y las tapadas no se dibujan. La tinta cambia en un gesto corto al cruzar la mitad para no igualar nunca el tono del fondo en reposo. |
+| `seccionHorizontal`, `tarjetasApiladas` | Recorrido lateral y tarjetas que se cubren. |
+| `viajarDesde` | Una miniatura se convierte en la portada de la página siguiente, sin deformarse. |
+| `magnetico`, `inclinar`, `seguirPuntero` | Respuesta al puntero. Solo con ratón. |
+| `marquesina` | Banda sin fin que toma la velocidad y la dirección del scroll. |
+| `seguidor` | Resorte crítico para perseguir cualquier valor. |
+
+El resorte usa el tiempo real, así que se siente igual a 60 y a 120 Hz. Toda la escena comparte un reloj que se apaga en reposo. La geometría se mide al cambiar de tamaño, no en cada cuadro. Un elemento debe llevar un solo efecto que escriba `transform`; para combinar dos, se anidan. `desvelar` y `viajarDesde` animan `clip-path`, que puede salir del compositor: conviene usarlos de a uno.
+
+La demo está en `tests/design/portafolio.html`. Medición en el navegador integrado (Chromium, 144 Hz, 1280×800), recorriendo la página en 9 s: percentil 95 de 7,6 ms, máximo de 7,8 ms y ningún cuadro sobre 20 ms. Falta medir en WebKit.

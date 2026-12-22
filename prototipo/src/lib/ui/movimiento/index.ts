@@ -1,12 +1,16 @@
 export * from './curvas';
-export { a, cancelar, desde, desdeRelativo, duraciones, grupo, type Movimiento, type Opciones, type Vars } from './motor';
+export { a, cancelar, pasos, type Paso, desde, desdeRelativo, duraciones, grupo, type Movimiento, type Opciones, type Vars } from './motor';
 export { linea } from './linea';
+export { type Posicion } from './lineaModelo';
+export { type Escalonado } from './escalonado';
 export { flip, desdeRectangulo, haciaRectangulo } from './flip';
 export * from './svelte';
 export { segmentado } from './segmentado';
 export { anilloProgreso, arcoCuota, barridoCarga, brilloLinea, fundirSeleccion, progreso, pulsacionPrimaria, rebotarConfirmacion, relleno, superficieHover, superficieTarjeta } from './detalles';
 export { entradaLateral, momento, momentoSalida, salirMomento } from './momento';
 export { contar } from './cifra';
+export { dividirTexto, mezclarTexto, revelarTexto, type Division } from './texto';
+export { dibujar } from './trazo';
 export { bucleLineal, fotogramas, giroContinuo } from './motor';
 export { porCuadro } from './cuadro';
 export { pantalla } from './pantalla';

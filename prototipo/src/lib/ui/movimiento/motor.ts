@@ -1,4 +1,5 @@
 import { curvaCss, ms, puedeAnimar, type NombreCurva } from './curvas';
+import { repartir, type Escalonado } from './escalonado';
 import { duraciones } from './movimientoModelo';
 
 let medirAnimacion: typeof import('./medidorCuadros').medirAnimacion | undefined;
@@ -9,19 +10,35 @@ if (import.meta.env?.DEV) {
 }
 
 export { duraciones } from './movimientoModelo';
-export type Vars = { x?: number; y?: number; escala?: number; escalaX?: number; escalaY?: number; rotar?: number; opacidad?: number };
-export type Opciones = { dur?: number; curva?: NombreCurva; retraso?: number; escalonar?: number; origen?: string; fundirReducido?: boolean };
+export type Vars = { x?: number; y?: number; escala?: number; escalaX?: number; escalaY?: number; rotar?: number; opacidad?: number;
+  /** Porcentaje del propio tamaño. Es lo que usa una línea que sube desde su máscara. */
+  xPct?: number; yPct?: number;
+  sesgoX?: number; rotarX?: number; rotarY?: number; perspectiva?: number;
+};
+export type Opciones = { dur?: number; curva?: NombreCurva; retraso?: number; escalonar?: number | Escalonado; origen?: string; fundirReducido?: boolean;
+  /** Quita el tope de duración de la interfaz. Es para escenas, portafolios y páginas de presentación. */
+  libre?: boolean;
+  /** Repeticiones adicionales. Infinity mantiene el ciclo hasta matar(). */
+  repetir?: number;
+  /** En cada repetición recorre el camino en sentido contrario. */
+  idaYVuelta?: boolean;
+};
 export type Objetivo = HTMLElement | Iterable<HTMLElement>;
-export type Fotograma = { transform?: string; opacity?: number };
+export type Fotograma = { transform?: string; opacity?: number; clipPath?: string; strokeDashoffset?: number };
 export type Movimiento = { terminado: Promise<void>; matar(): void };
 
 export function fotograma(v: Vars, base = ''): Fotograma {
-  const { x, y, escala, escalaX, escalaY, rotar, opacidad } = v;
+  const { x, y, escala, escalaX, escalaY, rotar, opacidad, xPct, yPct, sesgoX, rotarX, rotarY, perspectiva } = v;
   const cuadro: Fotograma = {};
-  if ([x, y, escala, escalaX, escalaY, rotar].some(valor => valor !== undefined)) {
+  if ([x, y, escala, escalaX, escalaY, rotar, xPct, yPct, sesgoX, rotarX, rotarY].some(valor => valor !== undefined)) {
     const transformaciones = [
+      perspectiva !== undefined ? `perspective(${perspectiva}px)` : '',
+      xPct !== undefined || yPct !== undefined ? `translate(${xPct ?? 0}%, ${yPct ?? 0}%)` : '',
       x !== undefined || y !== undefined ? `translate(${x ?? 0}px, ${y ?? 0}px)` : '',
       rotar !== undefined ? `rotate(${rotar}deg)` : '',
+      rotarX !== undefined ? `rotateX(${rotarX}deg)` : '',
+      rotarY !== undefined ? `rotateY(${rotarY}deg)` : '',
+      sesgoX !== undefined ? `skewX(${sesgoX}deg)` : '',
       escala !== undefined || escalaX !== undefined || escalaY !== undefined
         ? `scale(${escalaX ?? escala ?? 1}, ${escalaY ?? escala ?? 1})` : '',
       base === 'none' ? '' : base,
@@ -42,6 +59,7 @@ export function componer(vars: Vars, base = 'none', normalizar = false) {
     return normalizar ? { ...cuadro, transform: base } : fotograma(vars, base);
   }
   return fotograma({
+    ...vars,
     x: vars.x ?? matriz.e, y: vars.y ?? matriz.f,
     rotar: vars.rotar ?? Math.atan2(matriz.b, matriz.a) * 180 / Math.PI,
     escalaX: vars.escalaX ?? vars.escala ?? escalaX,
@@ -73,14 +91,32 @@ export function elementos(objetivo: Objetivo): HTMLElement[] {
   return Symbol.iterator in objetivo ? [...objetivo] : [objetivo];
 }
 
-export function duracion(opciones: Opciones, fase: 'entrada' | 'salida' | 'otra' = 'entrada') {
+export function duracion(opciones: Pick<Opciones, 'dur' | 'libre'>, fase: 'entrada' | 'salida' | 'otra' = 'entrada') {
   const solicitada = Math.max(0, opciones.dur ?? duraciones.control);
+  if (opciones.libre) return solicitada;
   if (fase === 'salida') return Math.min(duraciones.salida, Math.round(Math.min(.7, solicitada) * 65) / 100);
   return Math.min(fase === 'entrada' ? .7 : duraciones.confirmar, solicitada);
 }
 
-export function demora(opciones: Opciones, indice: number) {
-  return Math.max(0, (opciones.retraso ?? 0) + indice * (opciones.escalonar ?? 0));
+export function demora(opciones: Pick<Opciones, 'retraso' | 'escalonar'>, indice: number) {
+  const paso = typeof opciones.escalonar === 'number' ? opciones.escalonar : 0;
+  return Math.max(0, (opciones.retraso ?? 0) + indice * paso);
+}
+
+/** Espera de cada elemento de un grupo, con separación fija o reparto por distancia. */
+export function demoras(opciones: Pick<Opciones, 'retraso' | 'escalonar'>, cantidad: number) {
+  const { escalonar } = opciones;
+  if (typeof escalonar !== 'object') return Array.from({ length: cantidad }, (_, i) => demora(opciones, i));
+  return repartir(cantidad, escalonar).map(espera => Math.max(0, (opciones.retraso ?? 0) + espera));
+}
+
+/** Repeticiones para WAAPI. Con ida y vuelta, un número impar termina donde empezó. */
+export function repeticiones({ repetir = 0, idaYVuelta }: Pick<Opciones, 'repetir' | 'idaYVuelta'>) {
+  const veces = Math.max(0, repetir);
+  return {
+    vuelveAlInicio: !!idaYVuelta && veces % 2 === 1,
+    ajustes: veces ? { iterations: veces + 1, direction: idaYVuelta ? 'alternate' as const : 'normal' as const } : {},
+  };
 }
 
 type Canal = keyof Fotograma;
@@ -123,12 +159,14 @@ export function soloPropiedades(valores: Fotograma, propiedades: Fotograma): Fot
   const cuadro: Fotograma = {};
   if (propiedades.transform !== undefined && valores.transform !== undefined) cuadro.transform = valores.transform;
   if (propiedades.opacity !== undefined && valores.opacity !== undefined) cuadro.opacity = valores.opacity;
+  if (propiedades.clipPath !== undefined && valores.clipPath !== undefined) cuadro.clipPath = valores.clipPath;
+  if (propiedades.strokeDashoffset !== undefined && valores.strokeDashoffset !== undefined) cuadro.strokeDashoffset = valores.strokeDashoffset;
   return cuadro;
 }
 
-export function crearAnimacion(el: Element, cuadros: (Fotograma & { offset?: number })[], opciones: KeyframeAnimationOptions) {
-  const animacion = el.animate(cuadros.map(({ offset, ...cuadro }) => ({
-    ...soloPropiedades(cuadro, cuadro), ...(offset === undefined ? {} : { offset }),
+export function crearAnimacion(el: Element, cuadros: (Fotograma & { offset?: number; easing?: string })[], opciones: KeyframeAnimationOptions) {
+  const animacion = el.animate(cuadros.map(({ offset, easing, ...cuadro }) => ({
+    ...soloPropiedades(cuadro, cuadro), ...(offset === undefined ? {} : { offset }), ...(easing === undefined ? {} : { easing }),
   })), opciones);
   if (import.meta.env?.DEV && opciones.iterations !== Infinity) medirAnimacion?.(el, animacion);
   return animacion;
@@ -189,10 +227,10 @@ export function ocupar(el: HTMLElement, propiedades: Fotograma, cancelar: () => 
 }
 
 /** Reproduce poses temporales y libera los canales al terminar o cancelar. */
-export function fotogramas(el: HTMLElement, cuadros: Fotograma[], segundos: number, curva: NombreCurva = 'power3.out'): Movimiento {
+export function fotogramas(el: HTMLElement, cuadros: Fotograma[], segundos: number, curva: NombreCurva = 'power3.out', retraso = 0): Movimiento {
   if (!puedeAnimar(el) || !segundos) return grupo([]);
   const propiedades = Object.assign({}, ...cuadros) as Fotograma;
-  const animacion = crearAnimacion(el, cuadros, { duration: ms(segundos), easing: curvaCss(curva), fill: 'both' });
+  const animacion = crearAnimacion(el, cuadros, { duration: ms(segundos), easing: curvaCss(curva), fill: 'both', ...(retraso ? { delay: ms(retraso) } : {}) });
   let vigente = true;
   const matar = () => {
     if (!vigente) return;
@@ -208,6 +246,64 @@ export function llevar(el: HTMLElement, destino: Fotograma, segundos: number, cu
   const { actual } = tomar(el, destino);
   aplicar(el, destino);
   return fotogramas(el, [soloPropiedades(actual, destino), destino], segundos, curva);
+}
+
+export type Paso = Vars & {
+  /** Momento del paso, de 0 a 1. Sin él, los pasos se reparten por igual. */
+  en?: number;
+  /** Curva del tramo que llega a este paso. */
+  curva?: NombreCurva;
+};
+
+/**
+ * Une varios pasos en una sola animación que empieza en la pose visible.
+ * Lo que un paso no menciona conserva el valor del anterior.
+ */
+export function cuadrosDePasos(pasos: readonly Paso[], actual: Fotograma, curva: NombreCurva) {
+  const partePrimero = pasos[0]?.en === 0;
+  let vars: Vars = {};
+  const poses = pasos.map(({ en, curva: propia, ...cambios }, i) => {
+    vars = { ...vars, ...cambios };
+    const offset = en ?? (partePrimero ? i / Math.max(1, pasos.length - 1) : (i + 1) / pasos.length);
+    return { cuadro: componer(vars, actual.transform), offset: Math.max(0, Math.min(1, offset)), curva: propia ?? curva };
+  });
+  const todas = Object.assign({}, ...poses.map(p => p.cuadro)) as Fotograma;
+  // El inicio y cada paso tienen las mismas propiedades para que ningún tramo salte.
+  let previa: Fotograma = soloPropiedades({ ...actual, ...componer({}, actual.transform, true) }, todas);
+  const cuadros = poses.map(({ cuadro, offset }) => ({ ...(previa = { ...previa, ...cuadro }), offset }));
+  if (!partePrimero) cuadros.unshift({ ...soloPropiedades({ ...actual, ...componer({}, actual.transform, true) }, todas), offset: 0 });
+  if (cuadros.at(-1)!.offset < 1) cuadros.push({ ...cuadros.at(-1)!, offset: 1 });
+  // En WAAPI, la curva de un tramo va en el fotograma donde empieza.
+  const curvasTramo = partePrimero ? poses.slice(1).map(p => p.curva) : poses.map(p => p.curva);
+  return cuadros.map((cuadro, i) => i < curvasTramo.length ? { ...cuadro, easing: curvaCss(curvasTramo[i]) } : cuadro);
+}
+
+/** Recorre varios pasos y se queda en el último. */
+export function pasos(objetivo: Objetivo, lista: readonly Paso[], opciones: Opciones = {}): Movimiento {
+  if (!lista.length) return grupo([]);
+  const nodos = elementos(objetivo), esperas = demoras(opciones, nodos.length);
+  return grupo(nodos.map((el, i) => {
+    const destino = Object.assign({}, ...lista.map(({ en, curva, ...vars }) => fotograma(vars))) as Fotograma;
+    const { actual } = tomar(el, destino);
+    const cuadros = cuadrosDePasos(lista, actual, opciones.curva ?? 'power2.inOut');
+    const final = soloPropiedades(cuadros.at(-1)!, destino);
+    const segundos = duracion(opciones, 'otra');
+    if (!puedeAnimar(el, opciones.fundirReducido && destino.transform === undefined) || !segundos) {
+      aplicar(el, final);
+      return grupo([]);
+    }
+    const { vuelveAlInicio, ajustes } = repeticiones(opciones);
+    const animacion = crearAnimacion(el, cuadros, { duration: ms(segundos), delay: ms(esperas[i]), easing: 'linear', fill: 'both', ...ajustes });
+    let vigente = true;
+    const matar = () => {
+      if (!vigente) return;
+      vigente = false;
+      liberar();
+      animacion.cancel();
+    };
+    const liberar = ocupar(el, destino, matar);
+    return { terminado: animacion.finished.then(() => { if (vigente && !vuelveAlInicio) aplicar(el, final); matar(); }, liberar), matar };
+  }));
 }
 
 type Direccion = 'a' | 'desde' | 'relativo';
@@ -230,9 +326,10 @@ function ejecutar(el: HTMLElement, vars: Vars, destino: Fotograma, opciones: Opc
   }
   const inicio = entrada ? { ...solicitado, ...continuas } : pose(actual);
   const fin = entrada ? pose(natural) : solicitado;
+  const { vuelveAlInicio, ajustes } = repeticiones(opciones);
   const animacion = crearAnimacion(el, [inicio, fin], {
     duration: ms(segundos), delay: ms(demora(opciones, 0)),
-    easing: curvaCss(opciones.curva ?? 'power3.out'), fill: 'both',
+    easing: curvaCss(opciones.curva ?? 'power3.out'), fill: 'both', ...ajustes,
   });
   let vigente = true;
   const matar = () => {
@@ -243,7 +340,7 @@ function ejecutar(el: HTMLElement, vars: Vars, destino: Fotograma, opciones: Opc
   };
   const liberar = ocupar(el, destino, matar);
   const terminado = animacion.finished.then(() => {
-    if (vigente && !entrada) aplicar(el, fin);
+    if (vigente && !entrada && !vuelveAlInicio) aplicar(el, fin);
     matar();
   }, liberar);
   return { terminado, matar };
@@ -259,8 +356,9 @@ function varios(objetivo: Objetivo, vars: Vars, opciones: Opciones, direccion: D
   const partes: Fotograma[] = [];
   if (transform !== undefined) partes.push({ transform });
   if (opacity !== undefined) partes.push({ opacity });
-  const movimientos = elementos(objetivo).flatMap((el, i) => partes.map(destino =>
-    ejecutar(el, vars, destino, { ...opciones, retraso: demora(opciones, i) }, direccion),
+  const lista = elementos(objetivo), esperas = demoras(opciones, lista.length);
+  const movimientos = lista.flatMap((el, i) => partes.map(destino =>
+    ejecutar(el, vars, destino, { ...opciones, retraso: esperas[i], escalonar: undefined }, direccion),
   ));
   return movimientos.length === 1 ? movimientos[0] : grupo(movimientos);
 }
