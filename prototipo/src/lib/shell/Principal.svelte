@@ -133,8 +133,7 @@
       { id: 'bot-quimera', nombre: 'Conversar', icono: 'chat' as const },
       { id: 'apps', nombre: 'Apps', icono: 'ventanas' as const },
     ] },
-    { titulo: 'Abiertos', filas: [
-      ...proyectos.lista.flatMap(p => {
+    { titulo: 'Abiertos', filas: proyectos.lista.flatMap(p => {
         const trabajo = grupos.get(p.id) ?? [];
         const importado = chats.contextos[p.id]?.importacion;
         const analizando = !!actividadImportacion[p.id];
@@ -149,9 +148,8 @@
           : importado?.estado === 'analizando' ? 'Informe pendiente'
           : importado ? (trabajo.length && trabajo.every(t => t.estado === 'hecha') ? 'Verificado' : estadoImportacion[importado.estado])
           : p.estadoTexto || 'Sin dato' }];
-      }),
-    ] },
-  ]);
+      }) },
+  ].filter(grupo => grupo.filas.length));
   // Lo que salió del menú corto. Se despliega desde «Más herramientas» con los mismos grupos de siempre.
   const herramientas = $derived([
     { filas: [{ id: 'coordinar', nombre: 'Coordinar', icono: 'nodo' as const }] },

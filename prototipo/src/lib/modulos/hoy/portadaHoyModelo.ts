@@ -58,6 +58,15 @@ export function candidatosHoy<T extends TareaProyecto>(tarjetas: readonly Tarjet
   }] : []);
 }
 
+/** Lo detenido hace días sigue en la lista, pero no pide atención: así coincide con lo que dice la portada. */
+export function conAtencion<T extends TareaProyecto>(tarjetas: readonly TarjetaProyectoHoy<T>[], resumidos: ReadonlyMap<string, ObjetivoResumido>, ahora: number) {
+  const antiguos = new Set(candidatosHoy(tarjetas, ahora).flatMap(c => c.antiguo ? [c.objetivo] : []));
+  return tarjetas.map(p => {
+    const resumen = p.tarea && resumidos.get(p.tarea.id);
+    return resumen ? { ...p, necesitaDeVos: resumen.estado === 'atencion' && !antiguos.has(resumen.id) } : p;
+  });
+}
+
 const textoAccion: Record<NombreAccionHoy, string> = {
   continuar: 'Continuar', volver_a_auditar: 'Volver a auditar', pausar: 'Pausar', cancelar_fase: 'Cancelar fase',
 };
@@ -84,9 +93,9 @@ export function cuentaFases(p: Pick<ObjetivoResumido, 'estado' | 'fases' | 'fase
 export const textoTrabajo = (p: Pick<ObjetivoResumido, 'agente'>) => p.agente ? `${p.agente} está trabajando` : 'Hay un agente trabajando';
 
 /** Línea de estado de una fila. */
-export function estadoFila(p: ObjetivoResumido | undefined, tarjeta: Pick<TarjetaProyectoHoy, 'razon' | 'categoria'>): { texto: string; tono?: 'curso' | 'atencion' } {
+export function estadoFila(p: ObjetivoResumido | undefined, tarjeta: Pick<TarjetaProyectoHoy, 'razon' | 'categoria' | 'necesitaDeVos'>): { texto: string; tono?: 'curso' | 'atencion' } {
   if (p?.estado === 'trabajando') return { texto: textoTrabajo(p), tono: 'curso' };
-  if (p?.estado === 'atencion') return { texto: p.aviso?.titulo ?? tarjeta.razon, tono: 'atencion' };
+  if (p?.estado === 'atencion') return { texto: p.aviso?.titulo ?? tarjeta.razon, tono: tarjeta.necesitaDeVos ? 'atencion' : undefined };
   if (p?.estado === 'pausado') return { texto: 'En pausa' };
   if (p?.estado === 'terminado') return { texto: 'Terminado' };
   return { texto: p?.ahora ?? tarjeta.razon, tono: !p && tarjeta.categoria === 'en_curso' ? 'curso' : undefined };

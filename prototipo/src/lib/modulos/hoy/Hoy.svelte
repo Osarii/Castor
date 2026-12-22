@@ -32,7 +32,7 @@
   import { corridasDemoPlanVivo, esAvanceDemo } from './planVivoDemoModelo';
   import ListaProyectosHoy from './ListaProyectosHoy.svelte';
   import { observarPortadaHoy } from './observarPortada.svelte';
-  import { candidatosHoy } from './portadaHoyModelo';
+  import { candidatosHoy, conAtencion } from './portadaHoyModelo';
   import PortadaHoy from './PortadaHoy.svelte';
   import { observarResumenHoy } from './resumenHoy.svelte';
   import TarjetaPlanVivo from './TarjetaPlanVivo.svelte';
@@ -120,11 +120,7 @@
   const tareaFoco = $derived([...tareas, ...corridasDemo.map(c => c.tarea)].find(t => t.id === idFoco));
   const resumidos = $derived(new Map(portada.datos?.proyectos.map(p => [p.id, p])));
   // El proyecto de la portada no se repite en la lista.
-  // Una pausa que eligió la persona no cuenta como algo que la necesita, igual que en la portada.
-  const proyectosBento = $derived(tarjetasProyectos.filter(p => !idFoco || p.tarea?.id !== idFoco).map(p => {
-    const resumen = p.tarea && resumidos.get(p.tarea.id);
-    return resumen ? { ...p, necesitaDeVos: resumen.estado === 'atencion' } : p;
-  }));
+  const proyectosBento = $derived(conAtencion(tarjetasProyectos.filter(p => !idFoco || p.tarea?.id !== idFoco), resumidos, ahora));
   const necesitanCount = $derived(proyectosBento.filter(p => p.necesitaDeVos).length);
 
   /** Objetivo cuyas fases en curso se ven con sus pasos y la caja para preguntar. */

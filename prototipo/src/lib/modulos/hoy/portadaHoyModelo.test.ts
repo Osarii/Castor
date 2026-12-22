@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { EstadoFaseHoy, ObjetivoResumido, PortadaHoy, ResumenCuotaCuenta } from '$lib/servicios/planVivo';
 import type { TarjetaProyectoHoy } from './hoySimpleModelo';
 import {
-  accionPendiente, candidatosHoy, clavePortada, cuentaFases, DURACION_ARMADO, estadoFila, etiquetaAccion, filasVisibles, FILAS_HOY, gruposCuota, ladosProyecto, ladosReposo,
+  accionPendiente, candidatosHoy, clavePortada, conAtencion, cuentaFases, DURACION_ARMADO, estadoFila, etiquetaAccion, filasVisibles, FILAS_HOY, gruposCuota, ladosProyecto, ladosReposo,
   notaCuota, vigasProyecto,
 } from './portadaHoyModelo';
 
@@ -66,7 +66,7 @@ test('cuenta la fase en juego o las terminadas y las explica al leerlas', () => 
 });
 
 test('cada fila dice su estado real', () => {
-  const tarjeta = { razon: 'Sin fases registradas', categoria: 'sin_fases' } as const;
+  const tarjeta = { razon: 'Sin fases registradas', categoria: 'sin_fases', necesitaDeVos: true } as const;
   expect(estadoFila(objetivo({ agente: 'Codex' }), tarjeta)).toEqual({ texto: 'Codex está trabajando', tono: 'curso' });
   expect(estadoFila(objetivo({ estado: 'atencion', aviso: { fase: 'fase-1', titulo: 'Las pruebas fallaron', detalle: '' } }), tarjeta))
     .toEqual({ texto: 'Las pruebas fallaron', tono: 'atencion' });
@@ -114,4 +114,13 @@ test('las cuotas se agrupan por agente y manda la ventana más gastada', () => {
   expect(codex.cuentas.map(c => c.disponible)).toEqual([82, 0, 0]);
   expect(agy).toMatchObject({ resumen: '99 %', nota: undefined });
   expect(claude).toMatchObject({ resumen: 'Sin dato', nota: 'Iniciá sesión' });
+});
+
+test('lo detenido hace días queda en la lista sin contar como algo que te necesita', () => {
+  const ahora = 10 * 86_400_000;
+  const tarjeta = (id: string, fecha: number) => ({ tarea: { id }, categoria: 'necesitan', necesitaDeVos: true, razon: '', fecha }) as unknown as TarjetaProyectoHoy;
+  const resumidos = new Map(['a', 'b'].map(id => [id, objetivo({ id, estado: 'atencion' })]));
+  const filas = conAtencion([tarjeta('a', ahora - 60_000), tarjeta('b', ahora - 5 * 86_400_000)], resumidos, ahora);
+  expect(filas.map(f => f.necesitaDeVos)).toEqual([true, false]);
+  expect(estadoFila(resumidos.get('b'), filas[1]).tono).toBeUndefined();
 });

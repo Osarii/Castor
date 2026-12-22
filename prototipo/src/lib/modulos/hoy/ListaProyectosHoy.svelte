@@ -37,7 +37,7 @@
         {@const cuenta = resumen && cuentaFases(resumen)}
         {@const pendiente = resumen?.estado === 'atencion' ? accionPendiente(resumen) : undefined}
         {@const importacion = chats.contextos[p.proyecto.id]?.importacion}
-        <li class:urge={resumen?.estado === 'atencion'}>
+        <li class:urge={resumen?.estado === 'atencion' && p.necesitaDeVos}>
           <button type="button" class="abrir" data-fila title={resumen?.aviso?.detalle ?? p.razon}
             onclick={() => nav.irProyecto(p.proyecto.id)}
             oncontextmenu={e => void menuEntidad(e, {
