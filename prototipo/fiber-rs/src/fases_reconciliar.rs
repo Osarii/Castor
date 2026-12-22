@@ -9,6 +9,9 @@ use crate::fases_git::{carpetas_sin_meta, listar_fases, FaseWorktree};
 use crate::objetivos::{EstadoTarea, Objetivo};
 use crate::objetivos_store::ObjetivosStore;
 
+/// Entrega aprobada que Git no pudo guardar: se reintenta en cada arranque, sin gastar cuota.
+const ENTREGA_PENDIENTE: &str = "BLOQUEO: la fase pasó la revisión, pero Git no pudo guardar su entrega";
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct InformeReconciliacion {
     /// Resultados verificados cuyo worktree se confirmó en su rama.
@@ -86,7 +89,9 @@ fn reconciliar_fase(
         EstadoTarea::EnCurso => {}
         EstadoTarea::AuditoriaIncompleta if es_su_intento && !objetivos[oi].cancelado => {}
         // Antes que el checkpoint: la reserva del intento deja uno y la fase quedaría verificada sin integrarse.
-        EstadoTarea::Verificada if es_su_intento && t.rama_fase.is_none() && t.integrada_en.is_none() => {
+        EstadoTarea::Verificada | EstadoTarea::EsperandoAprobacion if es_su_intento && !objetivos[oi].cancelado
+            && t.rama_fase.is_none() && t.integrada_en.is_none()
+            && (t.estado == EstadoTarea::Verificada || t.motivo.starts_with(ENTREGA_PENDIENTE)) => {
             confirmar_huerfana(store, data, &o_id, &tid, fase, &mut objetivos[oi].tareas[ti], informe)?;
         }
         _ if !objetivos[oi].cancelado && t.checkpoint.as_ref().is_some_and(|c| c.run_id == fase.run_id) => {}
@@ -106,6 +111,7 @@ fn reconciliar_fase(
                     })?;
                     objetivos[oi].tareas[ti].checkpoint = Some(c);
                 }
+                Ok(None) if t.estado != EstadoTarea::Descartada && fase.ruta().is_dir() && resultado_verificado(data, fase) => {}
                 Ok(None) => {
                     fase.eliminar_todo(data);
                     informe.eliminadas.push(fase.run_id.clone());
@@ -123,6 +129,23 @@ fn reconciliar_fase(
     Ok(())
 }
 
+fn resultado_verificado(data: &Path, fase: &FaseWorktree) -> bool {
+    crate::objetivo_resultado::leer_evidencia(data, &fase.run_id).ok().flatten().is_some_and(|ev| ev.status == "VERIFIED")
+}
+
+/// Hace el commit que faltó con las mismas compuertas que el cierre normal de una fase.
+fn entregar(data: &Path, tid: &str, fase: &FaseWorktree) -> Result<String, String> {
+    fase.quitar_candado_viejo();
+    let archivos = crate::safe_git::archivos_modificados(fase.ruta())?;
+    crate::secretos::revisar_archivos(fase.ruta(), &archivos)?;
+    let mensaje = format!("Fase {tid} ({}) recuperada", fase.run_id);
+    let evidencia = crate::objetivo_resultado::leer_evidencia(data, &fase.run_id)?;
+    match evidencia.as_ref().and_then(|ev| ev.extra.pointer("/audit_snapshot/arbol")).and_then(serde_json::Value::as_str) {
+        Some(arbol) => fase.confirmar_auditada(&mensaje, arbol),
+        None => fase.confirmar(&mensaje),
+    }
+}
+
 /// El resultado se verificó pero el proceso murió antes del commit: se confirma ahora o se pide revisión.
 fn confirmar_huerfana(
     store: &mut dyn ObjetivosStore,
@@ -133,14 +156,14 @@ fn confirmar_huerfana(
     tarea_cache: &mut crate::objetivos::Tarea,
     informe: &mut InformeReconciliacion,
 ) -> Result<(), String> {
-    let commit = if fase.ruta().is_dir() { fase.confirmar(&format!("Fase {tid} ({}) recuperada", fase.run_id)).ok() } else { None };
-    match commit {
-        Some(sha) => {
+    match fase.ruta().is_dir().then(|| entregar(data, tid, fase)) {
+        Some(Ok(sha)) => {
             fase.quitar_worktree();
             let rama = fase.rama.clone();
             let motivo = format!("Resultado recuperado en la rama {rama} a la espera de integración");
             store.cambiar(objetivo, "fase_recuperada", &mut |obj| {
                 if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
+                    t.estado = EstadoTarea::Verificada;
                     t.rama_fase = Some(rama.clone());
                     t.commit_fase = Some(sha.clone());
                     t.checkpoint = None;
@@ -148,11 +171,29 @@ fn confirmar_huerfana(
                 }
                 Ok(())
             })?;
+            tarea_cache.estado = EstadoTarea::Verificada;
             tarea_cache.rama_fase = Some(rama);
             tarea_cache.commit_fase = Some(sha);
             tarea_cache.checkpoint = None;
             tarea_cache.motivo = motivo;
             informe.confirmadas.push(fase.run_id.clone());
+        }
+        Some(Err(error)) => {
+            // La copia y la rama son lo único que tiene el trabajo aprobado: nunca se borran por un fallo de Git.
+            let checkpoint = crate::fase_silencio::conservar(data, fase, false).ok().flatten();
+            let motivo = format!("{ENTREGA_PENDIENTE}: {error}. El trabajo sigue en su copia; se volverá a intentar al abrir Quimera.");
+            if tarea_cache.motivo == motivo { return Ok(()); }
+            store.cambiar(objetivo, "entrega_pendiente", &mut |obj| {
+                if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
+                    t.estado = EstadoTarea::EsperandoAprobacion;
+                    t.checkpoint = checkpoint.clone();
+                    t.motivo = motivo.clone();
+                }
+                Ok(())
+            })?;
+            tarea_cache.estado = EstadoTarea::EsperandoAprobacion;
+            tarea_cache.checkpoint = checkpoint;
+            tarea_cache.motivo = motivo;
         }
         None => {
             fase.eliminar_todo(data);

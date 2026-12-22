@@ -103,6 +103,17 @@ impl FaseWorktree {
         head_sha(wt)
     }
 
+    /// Un apagón durante `git add` deja un `index.lock` que nadie suelta. Se quita solo el de esta copia,
+    /// privada de Quimera, y solo si ya no puede ser de un Git en marcha.
+    pub(crate) fn quitar_candado_viejo(&self) {
+        let Ok(git) = git_seguro(self.ruta(), &["rev-parse", "--absolute-git-dir"]) else { return };
+        let git = Path::new(&git);
+        let candado = git.join("index.lock");
+        let viejo = fs::metadata(&candado).and_then(|m| m.modified()).ok()
+            .and_then(|t| t.elapsed().ok()).is_some_and(|t| t.as_secs() >= 60);
+        if viejo && git.parent().is_some_and(|p| p.ends_with("worktrees")) { let _ = fs::remove_file(candado); }
+    }
+
     /// Quita únicamente el worktree de esta fase; la rama (con el resultado) se conserva.
     pub fn quitar_worktree(&self) {
         let repo = Path::new(&self.repo);
