@@ -97,7 +97,7 @@ pub(crate) fn leer_evidencia(dir: &Path, id: &str) -> Result<Option<EvidenciaCor
         Err(e) => return Err(format!("RESULT_READ: {e}")),
     };
 
-    let ev: EvidenciaCorrida = serde_json::from_reader(file)
+    let ev: EvidenciaCorrida = serde_json::from_reader(std::io::BufReader::new(file))
         .map_err(|e| format!("RESULT_PARSE: error al parsear evidencia de resultado: {e}"))?;
 
     if ev.run_id != id {

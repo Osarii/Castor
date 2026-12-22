@@ -4,7 +4,8 @@ import { servicioObjetivos, type EventoObjetivo } from '$lib/servicios/objetivos
 import { enTauri } from '$lib/util/tauri';
 
 /** Cada lectura de Fiber recorre la bitácora local. Limita las consultas simultáneas. */
-export function usarBitacora<T>(tareas: () => readonly { id: string; firma: string }[], resumir: (eventos: EventoObjetivo[]) => T) {
+export function usarBitacora<T>(tareas: () => readonly { id: string; firma: string }[], resumir: (eventos: EventoObjetivo[]) => T,
+  leer: (id: string) => Promise<EventoObjetivo[]> = id => servicioObjetivos.eventos(id)) {
   let datos = $state.raw<Record<string, T>>({});
   let fallos = $state.raw<string[]>([]);
   let cargando = $state(false);
@@ -40,7 +41,7 @@ export function usarBitacora<T>(tareas: () => readonly { id: string; firma: stri
     for (let inicio = 0; inicio < pendientes.length && vigente(); inicio += 4) {
       const grupo = pendientes.slice(inicio, inicio + 4);
       const resultados = await Promise.allSettled(grupo.map(async tarea => {
-        const eventos = await servicioObjetivos.eventos(tarea.id);
+        const eventos = await leer(tarea.id);
         if (!Array.isArray(eventos)) throw new Error('Bitácora inválida');
         return resumir(eventos);
       }));

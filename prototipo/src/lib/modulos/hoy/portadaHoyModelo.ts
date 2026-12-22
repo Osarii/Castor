@@ -36,7 +36,7 @@ const CICLO_LATIDO = 2400;
 export const DURACION_ARMADO = 900;
 
 /** Vigas de la figura en coordenadas donde 1 es la apotema exterior. `ms` nulo la deja quieta y armada. */
-export function vigasProyecto(lados: readonly TonoLado[], ms: number | null, gruesa = false) {
+export function vigasProyecto(lados: readonly TonoLado[], ms: number | null, gruesa = false, todas = false) {
   const n = lados.length, arriba = -Math.PI / 2;
   const [arista, interior] = gruesa ? [.72, .5] : [ARISTA, INTERIOR];
   const latido = ms === null ? 0 : suave(.5 - .5 * Math.cos(ms / CICLO_LATIDO * Math.PI * 2));
@@ -46,7 +46,8 @@ export function vigasProyecto(lados: readonly TonoLado[], ms: number | null, gru
     const fuera = (tono === 'curso' ? .06 * latido : 0) + .3 * (1 - llegada);
     const puntos = viga(n, arriba, i, arista, interior)
       .map(([x, y]): [number, number] => [x + Math.cos(hacia) * fuera, y + Math.sin(hacia) * fuera]);
-    return { puntos, tono, alfa: llegada };
+    // La fase que falló parpadea; si falló el cierre, no hay una sola pieza a la cual señalar.
+    return { puntos, tono, alfa: llegada * (tono === 'atencion' || todas ? 1 - .6 * latido : 1) };
   });
 }
 

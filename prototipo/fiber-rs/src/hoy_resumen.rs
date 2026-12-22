@@ -84,7 +84,8 @@ pub fn resumen_objetivos_hoy(data: &Path) -> Result<Vec<ResumenObjetivoHoy>, Str
     for objetivo in &objetivos {
         let cierre = crate::cierre_proyecto::leer(data, &objetivo.id).ok().flatten();
         let fase_elegida = seleccionar_fase_relevante(objetivo);
-        let mision_id = fase_elegida.and_then(|(_, f)| {
+        // Una fase verificada sin fallo no usa su evidencia ni su registro, que pueden pesar varios MB.
+        let mision_id = fase_elegida.filter(|(_, f)| f.estado != EstadoTarea::Verificada).and_then(|(_, f)| {
             f.mision
                 .as_deref()
                 .or_else(|| f.historial_misiones.last().map(String::as_str))

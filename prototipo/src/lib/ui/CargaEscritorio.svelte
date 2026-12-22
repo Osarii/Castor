@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, type Snippet } from 'svelte';
   import { REINTENTAR_VISTA, vigilarEsqueleto } from '$lib/shell/cargaVistaModelo';
   import FalloVista from '$lib/shell/FalloVista.svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { demoraEsqueleto } from './movimiento/cambioVistaModelo';
   import { bucleLineal } from './movimiento';
 
-  let { mensaje, forma = 'filas', desde }: {
+  let { mensaje, forma = 'filas', desde, children }: {
     mensaje: string; forma?: 'filas' | 'inspector' | 'cifra'; desde?: number;
+    /** Silueta propia de la página, en lugar de las barras. */
+    children?: Snippet;
   } = $props();
   let visible = $state(false);
   let agotado = $state(false);
@@ -50,10 +52,10 @@
   <FalloVista mensaje="La carga tardó demasiado." error={`${mensaje} La vista sigue esperando una respuesta.`} {reintentar} />
 {:else if visible}
   <span role="status" class="solo-lectores">{mensaje}</span>
-  <span class="carga {forma}" aria-hidden="true">
+  {#if children}<div aria-hidden="true">{@render children()}</div>{:else}<span class="carga {forma}" aria-hidden="true">
     <i></i>{#if forma !== 'cifra'}<i></i><i></i>{/if}
     <b bind:this={brillo}></b>
-  </span>
+  </span>{/if}
 {/if}
 
 <style>

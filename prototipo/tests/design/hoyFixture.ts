@@ -1,4 +1,4 @@
-// Datos de ejemplo de Hoy: ?estado=trabaja|alerta|reposo&tema=dark|light&proyectos=N. Se carga antes que la app para que se crea en el escritorio.
+// Datos de ejemplo de Hoy: ?estado=trabaja|alerta|reposo&tema=dark|light&proyectos=N&carga=ms. Se carga antes que la app para que se crea en el escritorio.
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { ObjetivoPersistente } from '../../src/lib/modulos/persistente/contrato';
 import type { AvanceFaseActiva, ObjetivoResumido, PortadaHoy, ResumenCuotaCuenta, ResumenObjetivoHoy } from '../../src/lib/servicios/planVivo';
@@ -96,7 +96,7 @@ mockWindows('main');
 mockIPC((comando, args) => {
   const datos = args as Record<string, unknown> | undefined;
   switch (comando) {
-    case 'portada_hoy': return portada;
+    case 'portada_hoy': return new Promise(listo => setTimeout(() => listo(portada), Number(consulta.get('carga') ?? 0)));
     case 'resumen_hoy_proyectos': return resumenes;
     case 'avance_fases_en_curso': return avances;
     case 'cuotas_resumen_hoy': return cuotas;
@@ -104,6 +104,7 @@ mockIPC((comando, args) => {
     case 'objetivos':
       if (datos?.accion === 'listar') return objetivosEjemplo;
       if (datos?.accion === 'listar_si_cambio') return { version: '1', objetivos: objetivosEjemplo };
+      if (datos?.accion === 'historial') return [];
       pedidos.push({ comando, accion: String(datos?.accion), datos: datos?.datos });
       if (datos?.accion === 'pausar' || datos?.accion === 'continuar' || String(datos?.accion).endsWith('_fase')) return objetivosEjemplo[0];
       throw new Error('Operación fuera del ensayo');

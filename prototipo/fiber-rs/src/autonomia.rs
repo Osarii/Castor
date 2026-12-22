@@ -175,6 +175,11 @@ pub fn comando(
         return JsonObjetivosStore::eventos_solo_lectura(data, id);
     }
 
+    if accion == "historial" {
+        let id = datos["id"].as_str().ok_or("Falta id")?;
+        return JsonObjetivosStore::historial_solo_lectura(data, id);
+    }
+
     if accion == "reporte" {
         let id = datos["id"].as_str().ok_or("Falta id")?;
         return JsonObjetivosStore::reporte_solo_lectura(data, id);

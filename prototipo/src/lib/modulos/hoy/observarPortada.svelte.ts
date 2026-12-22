@@ -1,8 +1,10 @@
+import { untrack } from 'svelte';
 import { portadaHoy, type CandidatoHoy, type PortadaHoy } from '$lib/servicios/planVivo';
 import { sondear } from '$lib/util/sondeo';
 
-/** Observa en solo lectura qué proyecto protagoniza Hoy. `firma` reúne los candidatos y los cambios de estado. */
-export function observarPortadaHoy(candidatos: () => CandidatoHoy[], firma: () => string) {
+/** Observa en solo lectura qué proyecto protagoniza Hoy. `firma` reúne los candidatos y los cambios de estado.
+ * La primera lectura espera a `listo`: sin las fechas, la portada elegiría un proyecto y cambiaría enseguida a otro. */
+export function observarPortadaHoy(candidatos: () => CandidatoHoy[], firma: () => string, listo: () => boolean) {
   let datos = $state.raw<PortadaHoy>();
   let error = $state(false);
   let anterior = '';
@@ -10,6 +12,7 @@ export function observarPortadaHoy(candidatos: () => CandidatoHoy[], firma: () =
 
   $effect(() => {
     void firma();
+    if (!listo() && !untrack(() => datos)) return;
     const pedidos: CandidatoHoy[] = JSON.parse(clave);
     let vigente = true;
     const detener = sondear(async () => {

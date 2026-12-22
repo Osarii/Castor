@@ -260,6 +260,11 @@ export const servicioObjetivos = {
     return await invocarComando<EventoObjetivo[]>('eventos', { id });
   },
 
+  /** Los mismos eventos con solo el estado de cada fase, para no traer todo el historial. */
+  async historial(id: string): Promise<EventoObjetivo[]> {
+    return await invocarComando<EventoObjetivo[]>('historial', { id });
+  },
+
   async reporte(id: string): Promise<Record<string, unknown>> {
     return await invocarComando<Record<string, unknown>>('reporte', { id });
   },

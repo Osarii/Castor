@@ -20,7 +20,7 @@ pub async fn objetivos(
 ) -> Result<Value, String> {
     if crate::prueba_ui::activa() && !matches!(
         accion.as_str(),
-        "listar" | "listar_si_cambio" | "listar_plantillas" | "eventos" | "reporte" | "trabajando" | "estado_carpeta"
+        "listar" | "listar_si_cambio" | "listar_plantillas" | "eventos" | "historial" | "reporte" | "trabajando" | "estado_carpeta"
     ) {
         return Err("Los objetivos están en modo de consulta durante la prueba de interfaz".into());
     }
@@ -40,7 +40,7 @@ pub async fn objetivos(
     // El almacén usa un bloqueo exclusivo, así que las acciones que lo abren se serializan;
     // el diagnóstico de proveedores no lo usa y corre sin esperar.
     tauri::async_runtime::spawn_blocking(move || {
-        if matches!(accion.as_str(), "comprobar_proveedores" | "listar_si_cambio") {
+        if matches!(accion.as_str(), "comprobar_proveedores" | "listar_si_cambio" | "eventos" | "historial") {
             return fiber_rs::autonomia::comando(&data_dir, ejecutor, &accion, datos);
         }
         if accion == "cancelar_fase" {
