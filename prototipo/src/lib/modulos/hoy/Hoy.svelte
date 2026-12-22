@@ -1,9 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
-  import { abrirPestanaTarea, cargarProyectos, cargarTareas, chats, proyectos, tareasUI, usarNavegacion, type TareaVisible } from '$lib/estado';
+  import { abrirPestanaTarea, cargarProyectos, cargarTareas, proyectos, tareasUI, usarNavegacion, type TareaVisible } from '$lib/estado';
   import { crearEstadoProveedorConversar } from '$lib/modulos/asistente/compositor/proveedorConversar.svelte';
-  import { fechaRelativa } from '$lib/modulos/asistente/conversarPaginaModelo';
-  import ReauditarFase from '$lib/modulos/persistente/ReauditarFase.svelte';
   import { ultimoIntegrado } from '$lib/modulos/proyecto/cierre/recorridoModelo';
   import { abrirDesdeFila } from '$lib/modulos/proyecto/movimientoProyecto';
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
@@ -16,10 +14,8 @@
   import { seccionDeHoy } from '$lib/shell/navegacionModelo';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { desplazarHacia, scrollSuave, superficieHover } from '$lib/ui/movimiento';
-  import { entrarFilas } from '$lib/ui/movimiento/vista.svelte';
+  import { desplazarHacia, scrollSuave } from '$lib/ui/movimiento';
   import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
-  import AccionObjetivoHoy from './AccionObjetivoHoy.svelte';
   import type { observarAgentes } from './agentesActivos.svelte';
   import { claveAvanceFase, observarAvancesHoy } from './avancesHoy.svelte';
   import { observarCierresHoy } from './cierresHoy.svelte';
@@ -34,6 +30,7 @@
   } from './hoySimpleModelo';
   import { actividadHoy, fasesEnCurso } from './panoramaHoyModelo';
   import { corridasDemoPlanVivo, esAvanceDemo } from './planVivoDemoModelo';
+  import ListaProyectosHoy from './ListaProyectosHoy.svelte';
   import { observarPortadaHoy } from './observarPortada.svelte';
   import { candidatosHoy } from './portadaHoyModelo';
   import PortadaHoy from './PortadaHoy.svelte';
@@ -121,6 +118,7 @@
   const portada = observarPortadaHoy(() => candidatosHoy(tarjetasProyectos, ahora), () => firmaObjetivos);
   const idFoco = $derived(portada.datos?.foco?.id);
   const tareaFoco = $derived([...tareas, ...corridasDemo.map(c => c.tarea)].find(t => t.id === idFoco));
+  const resumidos = $derived(new Map(portada.datos?.proyectos.map(p => [p.id, p])));
   // El proyecto de la portada no se repite en la lista.
   const proyectosBento = $derived(tarjetasProyectos.filter(p => !idFoco || p.tarea?.id !== idFoco));
   const necesitanCount = $derived(proyectosBento.filter(p => p.necesitaDeVos).length);
@@ -278,69 +276,9 @@
       alConversar={() => nav.irSeccion('bot-quimera')}
       alMenu={e => tareaFoco && menuFila(e, tareaFoco, 'hoy', portada.datos?.foco?.aviso?.fase)}
     />
-    <div class="contenido-hoy" use:entrarFilas={'cola'}>
-      <section class="seccion-proyectos" aria-labelledby="titulo-proyectos">
-        <div class="cabecera-seccion">
-          <h3 id="titulo-proyectos">
-            Proyectos <span class="total-proyectos">{tarjetasProyectos.length}</span>
-          </h3>
-          {#if necesitanCount > 0}
-            <span class="aviso-necesitan">
-              {necesitanCount === 1 ? '1 necesita de vos' : `${necesitanCount} necesitan de vos`}
-            </span>
-          {/if}
-        </div>
-
-        <ul class="bento-proyectos">
-          {#each proyectosBento as p (p.proyecto.id)}
-            {@const importacion = chats.contextos[p.proyecto.id]?.importacion}
-            <li
-              class="tarjeta-proyecto"
-              class:necesita={p.necesitaDeVos}
-              data-categoria={p.categoria}
-              use:superficieHover
-            >
-              <div class="proyecto-cabecera">
-                <button
-                  type="button"
-                  class="proyecto-nombre"
-                  data-fila
-                  onclick={() => nav.irProyecto(p.proyecto.id)}
-                  oncontextmenu={e => void menuEntidad(e, {
-                    tipo: 'proyecto',
-                    abrir: () => nav.irProyecto(p.proyecto.id),
-                    ruta: p.proyecto.repo,
-                    urlGithub: importacion?.url,
-                  })}
-                >
-                  <strong>{p.proyecto.nombre}</strong>
-                </button>
-                <PastillaEstado estado={p.estadoPastilla} texto={p.etiquetaEstado} />
-              </div>
-
-              <p class="proyecto-razon">
-                <span>{p.razon}</span>
-                {#if p.fecha}
-                  <small class="tiempo-relativo"> · {fechaRelativa(p.fecha, ahora)}</small>
-                {/if}
-              </p>
-
-              <div class="proyecto-pie">
-                {#if p.accion === 'Volver a auditar' && p.tarea && p.fase}
-                  <ReauditarFase objetivo={p.tarea.id} fase={p.fase} compacto secundario />
-                {:else if p.accion === 'Reanudar' && p.tarea}
-                  <AccionObjetivoHoy tarea={p.tarea} accion="Reanudar" />
-                {:else}
-                  <button type="button" class="control-vista" onclick={e => ejecutarAccionProyecto(p, e)}>
-                    {p.accion}
-                  </button>
-                {/if}
-              </div>
-            </li>
-          {/each}
-        </ul>
-      </section>
-
+    <div class="contenido-hoy">
+      <ListaProyectosHoy proyectos={proyectosBento} total={tarjetasProyectos.length} {resumidos} {ahora} necesitan={necesitanCount}
+        alVerFase={verFase} alAccion={ejecutarAccionProyecto} />
       <CuotasHoySimple cuotas={cuotasVisibles} {consumoLinea} />
     </div>
   {/if}
@@ -361,131 +299,7 @@
   .fase-viva h2 { margin:0; color:var(--hoy-titulo); font-size:clamp(22px, 3cqi, 32px); font-weight:700; letter-spacing:-.02em; outline:none; }
   .fase-viva ul { display:grid; gap:14px; margin:0; padding:0; list-style:none; }
 
-  .contenido-hoy {
-    display: grid;
-    gap: 22px;
-    padding: 10px clamp(18px, 4cqi, 48px) 32px;
-  }
-
-  .seccion-proyectos {
-    display: grid;
-    gap: 12px;
-    padding-top: 16px;
-    border-top: 1px solid var(--linea);
-  }
-  .cabecera-seccion {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  h3 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 650;
-    color: var(--txt);
-    scroll-margin-top: 8px;
-    display: inline-flex;
-    align-items: baseline;
-    gap: 7px;
-  }
-  .total-proyectos {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--txt3);
-  }
-  .aviso-necesitan {
-    font-size: 12px;
-    font-weight: 550;
-    color: var(--atn);
-  }
-
-  .bento-proyectos {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-  @container (min-width: 580px) {
-    .bento-proyectos {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @container (min-width: 860px) {
-    .bento-proyectos {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  .tarjeta-proyecto {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    gap: 10px;
-    padding: 14px 16px;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-panel);
-    background: var(--panel);
-    min-width: 0;
-  }
-  .tarjeta-proyecto:hover {
-    border-color: var(--linea2);
-  }
-  .tarjeta-proyecto.necesita {
-    border-color: color-mix(in srgb, var(--linea2) 78%, var(--linea));
-  }
-
-  .proyecto-cabecera {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-  }
-  .proyecto-nombre {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--txt);
-    text-align: start;
-    font: inherit;
-    cursor: pointer;
-  }
-  .proyecto-nombre strong {
-    font-size: 13px;
-    font-weight: 650;
-    overflow-wrap: anywhere;
-  }
-  .proyecto-nombre:hover strong {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .proyecto-razon {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--txt2);
-    overflow-wrap: anywhere;
-  }
-  .tiempo-relativo {
-    font-size: 12px;
-    color: var(--txt3);
-    white-space: nowrap;
-  }
-
-  .proyecto-pie {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-
+  .contenido-hoy { display:grid; grid-template-columns:minmax(0, 1fr) 300px; align-items:start; gap:32px 56px; padding:26px clamp(20px, 5cqi, 64px) 32px clamp(20px, 3.6cqi, 48px); }
+  @container (max-width: 860px) { .contenido-hoy { gap:32px 36px; grid-template-columns:minmax(0, 1fr) 240px; } }
+  @container (max-width: 680px) { .contenido-hoy { grid-template-columns:minmax(0, 1fr); } }
 </style>

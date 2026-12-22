@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import type { EstadoFaseHoy, ObjetivoResumido, PortadaHoy } from '$lib/servicios/planVivo';
+import type { EstadoFaseHoy, ObjetivoResumido, PortadaHoy, ResumenCuotaCuenta } from '$lib/servicios/planVivo';
 import type { TarjetaProyectoHoy } from './hoySimpleModelo';
 import {
-  accionPendiente, candidatosHoy, clavePortada, cuentaFases, DURACION_ARMADO, estadoFila, etiquetaAccion, ladosProyecto, ladosReposo,
+  accionPendiente, candidatosHoy, clavePortada, cuentaFases, DURACION_ARMADO, estadoFila, etiquetaAccion, filasVisibles, FILAS_HOY, gruposCuota, ladosProyecto, ladosReposo,
   notaCuota, vigasProyecto,
 } from './portadaHoyModelo';
 
@@ -92,4 +92,26 @@ test('la portada conserva la autorización del motor y la tarjeta en vivo', asyn
   for (const archivo of ['./PortadaHoy.svelte', './FiguraProyecto.svelte', './BotonAccionHoy.svelte']) {
     expect(await leer(archivo)).not.toMatch(/@keyframes|requestAnimationFrame|bordeBrillo|backdrop-filter|box-shadow/);
   }
+});
+
+test('con muchos proyectos deja seis, pero nunca esconde lo que urge', () => {
+  const fila = (i: number, necesitaDeVos = false, categoria = 'terminado') => ({ i, necesitaDeVos, categoria });
+  expect(filasVisibles(Array.from({ length: 20 }, (_, i) => fila(i)))).toHaveLength(FILAS_HOY);
+  const mezcla = [...Array.from({ length: 10 }, (_, i) => fila(i)), fila(10, false, 'en_curso')];
+  expect(filasVisibles(mezcla)[0].i).toBe(10);
+  expect(filasVisibles(Array.from({ length: 9 }, (_, i) => fila(i, true)))).toHaveLength(9);
+});
+
+test('las cuotas se agrupan por agente y manda la ventana más gastada', () => {
+  const cuenta = (proveedor: string, id: string, sesion: number | null, semana: number | null, vuelve = 0): ResumenCuotaCuenta => ({
+    id: `${proveedor}:${id}`, proveedor, proveedor_nombre: proveedor, cuenta_id: id, cuenta_nombre: id, sesion_disponible: sesion, semana_disponible: semana,
+    sesion_reinicio_unix: vuelve, sesion_reinicio_texto: vuelve ? `Vuelve a las ${vuelve}` : null, semana_reinicio_unix: vuelve, semana_reinicio_texto: vuelve ? `Vuelve el lunes · ${vuelve}` : null,
+    tono: 'verde', sin_dato: sesion === null, motivo: sesion === null ? 'Iniciá sesión' : null,
+  });
+  const [codex, agy, claude] = gruposCuota([cuenta('codex', 'a', 82, 90), cuenta('codex', 'b', 0, 40, 9), cuenta('codex', 'c', 70, 0, 7), cuenta('agy', 'a', 99, 100), cuenta('claude', 'a', null, null)]);
+  expect(codex.resumen).toBe('1 de 3 cuentas');
+  expect(codex.nota).toBe('La próxima vuelve el lunes · 7');
+  expect(codex.cuentas.map(c => c.disponible)).toEqual([82, 0, 0]);
+  expect(agy).toMatchObject({ resumen: '99 %', nota: undefined });
+  expect(claude).toMatchObject({ resumen: 'Sin dato', nota: 'Iniciá sesión' });
 });

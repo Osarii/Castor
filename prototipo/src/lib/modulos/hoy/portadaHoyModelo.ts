@@ -1,7 +1,7 @@
-import type { AccionPosibleHoy, CandidatoHoy, EstadoFaseHoy, NombreAccionHoy, ObjetivoResumido, PortadaHoy } from '$lib/servicios/planVivo';
+import type { AccionPosibleHoy, CandidatoHoy, EstadoFaseHoy, NombreAccionHoy, ObjetivoResumido, PortadaHoy, ResumenCuotaCuenta, TonoCuota } from '$lib/servicios/planVivo';
 import { ARISTA, INTERIOR, viga } from '$lib/ui/orbe/figura';
 import type { TareaProyecto } from './hoyModelo';
-import type { TarjetaProyectoHoy } from './hoySimpleModelo';
+import { tonoCuotaSimple, type TarjetaProyectoHoy } from './hoySimpleModelo';
 import { INACTIVIDAD } from './panoramaHoyModelo';
 
 export type TonoLado = 'lista' | 'curso' | 'atencion' | 'pendiente';
@@ -95,4 +95,47 @@ export function estadoFila(p: ObjetivoResumido | undefined, tarjeta: Pick<Tarjet
 /** Cambia cuando la portada pasa a contar otra cosa; un avance de la misma fase no la vuelve a presentar. */
 export function clavePortada(p: PortadaHoy) {
   return p.foco ? `${p.estado}:${p.foco.id}:${p.foco.fase_actual ?? ''}` : p.estado;
+}
+
+/** Filas que caben sin tapar las cuotas. Lo que te necesita o trabaja siempre se ve. */
+export const FILAS_HOY = 6;
+export function filasVisibles<T extends { necesitaDeVos: boolean; categoria: string }>(filas: readonly T[]): T[] {
+  const urge = (f: T) => f.necesitaDeVos || f.categoria === 'en_curso';
+  const orden = [...filas.filter(urge), ...filas.filter(f => !urge(f))];
+  return orden.slice(0, Math.max(FILAS_HOY, orden.filter(urge).length));
+}
+
+export interface CuentaCuotaHoy { id: string; nombre: string; disponible: number | null; tono: TonoCuota; lectura: string }
+export interface GrupoCuotaHoy { proveedor: string; nombre: string; resumen: string; nota?: string; cuentas: CuentaCuotaHoy[] }
+
+/** Manda la ventana con menos disponible: con la semana agotada, la sesión libre no sirve. */
+function limite(c: ResumenCuotaCuenta) {
+  const ventanas = [
+    { nombre: 'sesión', disponible: c.sesion_disponible, vuelve: c.sesion_reinicio_unix, texto: c.sesion_reinicio_texto },
+    { nombre: 'semana', disponible: c.semana_disponible, vuelve: c.semana_reinicio_unix, texto: c.semana_reinicio_texto },
+  ].flatMap(v => v.disponible == null ? [] : [{ ...v, disponible: v.disponible }]);
+  return ventanas.sort((a, b) => a.disponible - b.disponible)[0];
+}
+
+/** Reúne las cuentas de cada agente en una sola línea con una barra por cuenta. */
+export function gruposCuota(cuotas: readonly ResumenCuotaCuenta[]): GrupoCuotaHoy[] {
+  const grupos = new Map<string, ResumenCuotaCuenta[]>();
+  for (const c of cuotas) grupos.set(c.proveedor, [...grupos.get(c.proveedor) ?? [], c]);
+  return [...grupos].map(([proveedor, cuentas]) => {
+    const leidas = cuentas.map(cuenta => ({ cuenta, limite: limite(cuenta) }));
+    const conDato = leidas.filter(l => l.limite);
+    const agotadas = conDato.filter(l => l.limite!.disponible <= 0);
+    const proxima = agotadas.filter(l => l.limite!.texto).sort((a, b) => (a.limite!.vuelve ?? Infinity) - (b.limite!.vuelve ?? Infinity))[0]?.limite?.texto;
+    return {
+      proveedor,
+      nombre: cuentas[0].proveedor_nombre,
+      resumen: !conDato.length ? 'Sin dato' : cuentas.length === 1 ? `${conDato[0].limite!.disponible} %` : `${conDato.length - agotadas.length} de ${cuentas.length} cuentas`,
+      nota: !conDato.length ? cuentas.find(c => c.motivo)?.motivo ?? undefined
+        : cuentas.length > 1 ? proxima?.replace(/^Vuelve/, 'La próxima vuelve') : proxima ?? undefined,
+      cuentas: leidas.map(({ cuenta, limite }) => ({
+        id: cuenta.id, nombre: cuenta.cuenta_nombre, disponible: limite?.disponible ?? null, tono: tonoCuotaSimple(limite?.disponible),
+        lectura: [cuenta.cuenta_nombre, limite ? `${limite.disponible} % de la ${limite.nombre}` : 'sin dato', limite?.texto].filter(Boolean).join(' · '),
+      })),
+    };
+  });
 }
