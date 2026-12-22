@@ -1,7 +1,9 @@
 # Estilo visual de escritorio, sacado de Hoy
 
+> **Actualizado el 2026-12-22:** en el escritorio, «te necesita» se marca con caminos rojos y no con rojo pleno. Donde este archivo diga otra cosa, manda la sección de caminos de [SKILL.md](../SKILL.md).
+
 Rutas desde `prototipo/`. HOY = `src/lib/modulos/hoy/`. Valores leídos del código en `claude/hoy-escritorio-9c67d4` (a9a2c54e). **[J]** = lo dijo Jared; **[D]** = lo decidió la sesión de Hoy.
-«Aprobado» acá significa poco: Jared pidió unir Hoy a `integrado`, pero nunca opinó del rojo a media pantalla ni del menú corto. No los des por aprobados.
+«Aprobado» acá significa poco: Jared pidió unir Hoy a `integrado` y después cambió el bloque rojo por caminos. Del menú corto nunca opinó: no lo des por aprobado.
 
 ## 1. Principios, en orden
 1. **Un solo foco por pantalla.** Una cosa grande arriba y el resto callado. El escritorio anterior mostraba todo a la vez, con cajas; el iPhone, no. [D, a partir de la queja de J]
@@ -32,7 +34,7 @@ Rutas desde `prototipo/`. HOY = `src/lib/modulos/hoy/`. Valores leídos del cód
 | `--figura-pendiente` | #c3bbc7 | #343e54 | Lado pendiente; pista de la barra |
 
 Texto común: `--txt` principal, `--txt2` secundario, `--txt3` solo datos menores.
-Zona roja, igual en ambos temas: `--alerta-fondo` #992f3d, `--alerta-suave` #7a2430, `--alerta-suave-hover` #6b1e29, `--alerta-texto` #f7dfe2, `--alerta-titulo` y `--alerta-lleno` #f1ebec, `--alerta-lleno-hover` #ffffff, `--alerta-sobre-lleno` #171c26.
+Caminos de «te necesita»: `--camino-1/2/3`, en claro #b23a49, #d3a3aa y #c4737e; en oscuro #992f3d, #5e2430 y #7a2430. Botón urgente de una fila, igual en ambos temas: `--alerta-fondo` #992f3d, `--alerta-suave` #7a2430 y `--alerta-titulo` #f1ebec.
 
 ### Letra
 Usá `var(--titulo)` y `var(--sans)`, nunca un nombre de fuente. `app.css` 505–506 las deja en Barlow Condensed y DM Sans; las capturas de Jared se ven así.
@@ -62,7 +64,7 @@ Portada: `inline-size:min(100%,440px,50vh)`, sin `tamano`. Lista: `tamano={42}`.
 
 ## 3. Recetas
 - **Portada:** `HOY/PortadaHoy.svelte`. Figura a la izquierda; a la derecha proyecto → título → detalle → dato → acciones → nota. Tres estados: trabaja, te necesita, reposo. La elige Rust (`fiber-rs/src/portada_hoy.rs`), no Svelte.
-- **Zona roja:** clase `alerta`: fondo rojo pleno de lado a lado, sin borde, y se redefinen `--lleno`, `--suave` y `--figura-*`. Solo si algo reciente espera una decisión; lo detenido hace días queda en la lista, sin rojo (`candidatosHoy`, `conAtencion`). Una zona roja por pantalla.
+- **Te necesita:** clase `alerta` con `CaminosHoy` sobre el fondo normal. Solo si algo reciente espera una decisión; lo detenido hace días queda en la lista, sin rojo (`candidatosHoy`, `conAtencion`). Un lugar con caminos por pantalla.
 - **Lados de la figura:** `ladosProyecto(fases)` y `ladosDeTareas` en `HOY/portadaHoyModelo.ts`. Con 1–2 fases sigue siendo polígono; tope de 12 lados, y el grupo toma el estado más urgente.
 - **Lista:** `HOY/ListaProyectosHoy.svelte`: figura 42 + nombre + estado · acción · cuenta. Seis filas (`FILAS_HOY`), más las que urgen, y «Ver los N proyectos». Lo de la portada no se repite.
 - **Acciones al pasar el mouse:** `.accion` con `opacity:0`, visible con `li:hover`, `li:focus-within`, `.urge` y `@media (hover:none)`. Así también funciona con teclado.
@@ -82,7 +84,7 @@ Portada: `inline-size:min(100%,440px,50vh)`, sin `tamano`. Lista: `tamano={42}`.
 | Fase en curso o fallida (`viva`) | `lienzoVisible` | ciclo 2,4 s a 30 cuadros; en curso se abre 6 %, fallida baja a 40 % de opacidad |
 
 - La entrada pasa una vez: `{#key clavePortada(...)}` cambia con el estado, el proyecto o la fase, no con cada avance.
-- **Quieto:** figuras pequeñas, cambios al pasar el mouse, fondo rojo, silueta. Todo se detiene con `movimientoReducido()`, y la figura también sin foco u oculta.
+- **Quieto:** figuras pequeñas, cambios al pasar el mouse, silueta. Todo se detiene con `movimientoReducido()`, y la figura también sin foco u oculta.
 - Prohibido: `@keyframes` sueltos, border beam, glow, vidrio.
 
 ## 5. Textos
@@ -120,4 +122,4 @@ Portada: `inline-size:min(100%,440px,50vh)`, sin `tamano`. Lista: `tamano={42}`.
 - Barras de carga genéricas: «el body no tiene nada que ver con la pagina que carga». Con la silueta ya hecha: «es necesario que salga ese skeleton?».
 - Error: «Cuando este en error que parpadee el logo o el fondo no se».
 **Le gustó [J]:** que la figura de Conversar gire, y pidió que «las partes de adentro tambien se muevan»; la velocidad final: «Así está bien».
-**Decisiones de la sesión, sin opinión suya [D]:** rojo a media pantalla, menú corto con «Más herramientas», seis filas, parpadeo solo en la pieza que falló, acciones al pasar el mouse, panel lateral cerrado en Hoy, silueta después de 1 s, y todos los tamaños de la sección 2.
+**Decisiones de la sesión, sin opinión suya [D]:** menú corto con «Más herramientas», seis filas, parpadeo solo en la pieza que falló, acciones al pasar el mouse, panel lateral cerrado en Hoy, silueta después de 1 s, y todos los tamaños de la sección 2.

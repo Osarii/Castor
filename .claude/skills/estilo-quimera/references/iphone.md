@@ -1,5 +1,7 @@
 # Estilo visual de Quimera en el iPhone
 
+> **Actualizado el 2026-12-22:** en el escritorio, «te necesita» se marca con caminos rojos y no con rojo pleno. Donde este archivo diga otra cosa, manda la sección de caminos de [SKILL.md](../SKILL.md).
+
 Origen: esta parte la escribe la sesión del tráiler, que **no construyó la app**. La construyó otra (transcripción `fd3f0d2f…`, 2026-12-21). Los valores salen del código en commit; las citas de Jared, de esa transcripción. Los «porqué» sin cita son lectura del código, no palabras suyas.
 
 Rutas relativas a `prototipo/iphone/Quimera/`:
