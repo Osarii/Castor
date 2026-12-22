@@ -29,7 +29,16 @@ export interface VentanaUtc {
   fin: number; // minutos desde 00:00 (0..1439)
 }
 
+export interface ConfigDestrabador {
+  activado: boolean;
+  max_intervenciones: number;
+  rondas?: number;
+  max_bytes?: number;
+  agente?: string | null;
+  modelo?: { modelo?: string; esfuerzo?: string } | null;
+}
 export interface PoliticaObjetivo {
+  destrabador?: ConfigDestrabador;
   permisos?: ModoPermisos;
   modo: ModoObjetivo;
   intentos_por_agente: number;
@@ -104,6 +113,7 @@ export interface TareaObjetivo {
   prueba_aceptacion?: string | null;
   agentes: string[];
   motivo: string;
+  destrabador?: { diagnostico: string; aplicadas: boolean; aviso: string };
   firma_error?: string | null;
   mision?: string | null;
   base_integrada?: string | null;

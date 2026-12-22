@@ -11,9 +11,11 @@ const etapas: Record<string, string> = {
   captura_antes: 'Tomando la captura inicial',
   evidencia_antes: 'Recopilando la evidencia inicial',
   pruebas: 'Probando',
+  destrabador: 'Diagnosticando el bloqueo de la fase',
 };
 const acciones: Record<NonNullable<AgenteTraza['rol']>, string> = {
   supervisor: 'está preparando el plan', implementador: 'está implementando', auditor: 'está revisando los cambios',
+  destrabador: 'está diagnosticando el bloqueo',
   redactor: 'está redactando la consigna', ejecutor: 'está ejecutando la fase',
   verificador: 'está verificando el resultado', planificador: 'está preparando el plan',
 };

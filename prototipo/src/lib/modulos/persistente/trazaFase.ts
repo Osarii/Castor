@@ -41,6 +41,7 @@ const resumenRol: Record<NonNullable<AgenteTraza['rol']>, string> = {
   ejecutor: 'Ejecución de la fase', auditor: 'Auditoría de la fase',
   verificador: 'Verificación de la fase', planificador: 'Planificación de la fase',
   implementador: 'Implementación de la fase',
+  destrabador: 'Destrabador',
 };
 
 /** Una misión pertenece a una fase. Los intentos del motor se consultan por su propia misión. */

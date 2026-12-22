@@ -15,6 +15,7 @@
   import { type ResultadoAccion } from './accionesFaseModelo';
   import { presentarVentanas, presentarVencimiento } from './horarioPresentacion';
   import {
+    servicioObjetivos,
     etiquetaEstadoObjetivo,
     etiquetaModo,
     requiereAtencionOperador,
@@ -57,6 +58,10 @@
     alCrearObjetivoPorFases: (plantilla: Record<string, unknown>, opciones: RevisionFases) => Promise<void>;
   } = $props();
 
+  const configDestrabador = $derived<import('./contrato').ConfigDestrabador>(objetivo.politica.destrabador ?? { activado: true, max_intervenciones: 2 });
+  function cambiarDestrabador(cambio: Partial<import('./contrato').ConfigDestrabador>) {
+    ejecutarAccion(() => servicioObjetivos.configurarDestrabador(objetivo.id, { ...configDestrabador, ...cambio }), 'Configuración del destrabador guardada.');
+  }
   let ordenPlanInput = $state('');
   let nombrePlantillaInput = $state('');
 
@@ -165,6 +170,29 @@
   {#snippet administrar()}
     <div class="contenido-permisos administrar">
       <p class="alcance">Esto afecta a toda la tarea.</p>
+      <section class="horario-resumen">
+        <label>
+          <input type="checkbox" checked={configDestrabador.activado} disabled={ocupado}
+            onchange={e => cambiarDestrabador({ activado: e.currentTarget.checked })} />
+          Destrabar fases solo
+        </label>
+        <label class="campo-reordenar">
+          <span class="etiqueta">Máximo de intervenciones por fase</span>
+          <input type="number" min="1" step="1" value={configDestrabador.max_intervenciones} disabled={ocupado}
+            onchange={e => { const valor = e.currentTarget.valueAsNumber; if (Number.isInteger(valor) && valor > 0) cambiarDestrabador({ max_intervenciones: valor }); }} />
+        </label>
+        <label class="campo-reordenar">
+          <span class="etiqueta">Agente destrabador</span>
+          <select value={configDestrabador.agente ?? ''} disabled={ocupado}
+            onchange={e => cambiarDestrabador({ agente: e.currentTarget.value || null, modelo: null })}>
+            <option value="">El mismo que el supervisor</option>
+            <option value="claude">Claude</option>
+            <option value="codex">Codex</option>
+            <option value="antigravity">Antigravity</option>
+            <option value="gemini">Gemini</option>
+          </select>
+        </label>
+      </section>
       <!-- Botones de Acción sobre el Objetivo -->
       <div class="acciones-objetivo">
         {#if objetivo.pausado && !objetivo.cancelado && !objetivo.vencido}

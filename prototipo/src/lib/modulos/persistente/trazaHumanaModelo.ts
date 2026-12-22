@@ -15,6 +15,7 @@ const etapas: Record<string, Frases> = {
   pruebas: ['Probando que todo funcione', 'Probó que todo funcionara'],
   captura: ['Tomando una captura de la pantalla', 'Tomó una captura de la pantalla'],
   auditor: ['revisa el trabajo', 'revisó el trabajo'],
+  destrabador: ['Está diagnosticando el bloqueo', 'Destrabador'],
   integracion: ['Integrando los cambios', 'Integró los cambios'],
   bloqueo: ['El sistema requiere atención', 'El sistema impidió continuar'],
   evidencia: ['Reuniendo evidencia', 'Reunió evidencia'],
@@ -41,6 +42,7 @@ const tareasDeEtapa: Record<string, string> = {
   proyecto: 'preparar el proyecto', dependencias: 'instalar las dependencias', supervisor: 'planificar la fase',
   implementador: 'hacer los cambios', resumen: 'resumir el trabajo', pruebas: 'probar los cambios',
   captura: 'tomar una captura de la pantalla', auditor: 'revisar el trabajo', integracion: 'integrar los cambios',
+  destrabador: 'diagnosticar el bloqueo',
   evidencia: 'reunir evidencia', trabajo: 'completar el trabajo', apoyo: 'ayudar en la fase',
 };
 
@@ -75,6 +77,7 @@ function etapaDe(span: SpanTraza) {
   if (rol === 'implementador' || rol === 'ejecutor') return 'implementador';
   if (rol === 'redactor') return 'resumen';
   if (rol === 'auditor') return 'auditor';
+  if (rol === 'destrabador' || texto === 'destrabador') return 'destrabador';
   if (rol === 'verificador' || /pruebas|verific/.test(texto)) return 'pruebas';
   if (/instaland|dependencias/.test(texto)) return 'dependencias';
   if (/prepar|copia de trabajo/.test(texto)) return 'proyecto';

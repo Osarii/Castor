@@ -11,6 +11,7 @@ const roles = {
   implementer: 'implementador',
   implementador: 'implementador',
   auditor: 'auditor',
+  destrabador: 'destrabador',
   redactor: 'redactor',
   ejecutor: 'ejecutor',
   verificador: 'verificador',
