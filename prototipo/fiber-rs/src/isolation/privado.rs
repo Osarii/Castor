@@ -40,6 +40,41 @@ fn permitir_paquete_npm(reglas: &mut String, programa: &std::path::Path) {
     reglas.push_str(")\n");
 }
 
+/// Caché de `xcrun` en la temporal del usuario (`DARWIN_USER_TEMP_DIR`): ignora TMPDIR.
+const XCRUN_DB: &str = r#"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db"#;
+/// Pseudoterminales: Tauri CLI y otras herramientas abren una PTY para sus subprocesos.
+const PTY: &str = r#"(literal "/dev/ptmx") (regex #"^/dev/ttys[0-9]+$")"#;
+
+/// Escritura para empaquetar en macOS (xcrun, PTY, imágenes de disco con hdiutil).
+/// Los nodos `/dev/disk*` siguen protegidos por sus permisos Unix (root:operator); el sandbox solo deja de negarlos.
+pub(super) fn escritura_herramientas_macos() -> Vec<String> {
+    vec![
+        "(allow pseudo-tty)".into(),
+        format!("(allow file-write* file-ioctl {PTY})"),
+        format!("(allow file-write* (regex #\"{XCRUN_DB}\"))"),
+        r#"(allow file-write* (regex #"^/dev/r?disk[0-9]"))"#.into(),
+        r#"(allow file-write* (subpath "/Volumes"))"#.into(),
+    ]
+}
+
+/// Volúmenes montados al crear el perfil: siguen sin poder leerse ni escribirse.
+/// Solo queda abierto lo que se monte después (la imagen temporal que arma hdiutil).
+fn volumenes_montados() -> Vec<std::path::PathBuf> {
+    std::fs::read_dir("/Volumes").map(|d| d.filter_map(Result::ok).map(|e| e.path()).collect()).unwrap_or_default()
+}
+
+/// Lectura que complementa `escritura_herramientas_macos`; va después del `(deny file-read*)` del perfil.
+pub(super) fn lectura_herramientas_macos() -> String {
+    let mut reglas = format!("(allow file-read* file-ioctl {PTY})\n");
+    reglas.push_str("(allow file-read-metadata (regex #\"^/private/var/folders(/[^/]+(/[^/]+(/T)?)?)?$\"))\n");
+    reglas.push_str(&format!("(allow file-read* (regex #\"{XCRUN_DB}\"))\n"));
+    reglas.push_str("(allow file-read* (subpath \"/Volumes\"))\n");
+    for volumen in volumenes_montados() {
+        reglas.push_str(&format!("(deny file-read* file-write* (subpath \"{}\"))\n", literal(&volumen)));
+    }
+    reglas
+}
+
 pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>) -> String {
     let env = |k: &str| sol.env.iter().find(|(key, _)| key == k).map(|(_, v)| std::path::PathBuf::from(v));
     let home = env("HOME").or_else(|| std::env::var_os("HOME").map(Into::into)).unwrap_or_default();
@@ -97,6 +132,7 @@ pub(super) fn perfil(sol: &SolicitudAislada, git_comun: Option<&std::path::Path>
     }
     // xcode-select (atajo de git) y python3 (realpath de /Library/Developer) necesitan ver estos metadatos y este enlace; sin ellos macOS muestra el aviso falso de «herramientas de desarrollador».
     reglas.push_str("(allow file-read-metadata (literal \"/var\") (literal \"/private\") (literal \"/private/var\") (literal \"/private/var/select\") (literal \"/Library\"))\n(allow file-read* (literal \"/private/var/select/developer_dir\") (literal \"/private/var/select/sh\"))\n");
+    reglas.push_str(&lectura_herramientas_macos());
     let programa = std::path::Path::new(&sol.programa);
     if programa.is_absolute() {
         reglas.push_str(&format!("(allow file-read* (literal \"{}\"))\n", literal(programa)));
@@ -273,6 +309,42 @@ mod tests {
             }
             assert!(!perfil.contains("(allow file-read*)"));
         }
+    }
+
+    #[test]
+    fn perfil_permite_herramientas_de_empaquetado_sin_abrir_volumenes_montados() {
+        let base = std::env::temp_dir().join(format!("quimera-empaquetado-{}", uuid::Uuid::new_v4()));
+        for dir in ["proyecto", "sesion", "tmp"] { std::fs::create_dir_all(base.join(dir)).unwrap(); }
+        for modo in [ModoAislamiento::ProyectoPrivado, ModoAislamiento::Pruebas] {
+            let mut sol = solicitud(&base);
+            sol.modo = modo;
+            sol.limpiar_descendientes = modo == ModoAislamiento::Pruebas;
+            let perfil = crate::isolation::macos::construir_perfil_seatbelt(&sol);
+            assert!(perfil.contains("(allow pseudo-tty)"));
+            assert!(perfil.contains("xcrun_db"));
+            // Lo que ya estaba montado sigue cerrado, y lo negado va después de lo permitido.
+            for volumen in volumenes_montados() {
+                let negado = format!("(deny file-read* file-write* (subpath \"{}\"))", literal(&volumen));
+                assert!(perfil.find(&negado).unwrap() > perfil.find("(allow file-read* (subpath \"/Volumes\"))").unwrap());
+            }
+            let correr = |args: &[&str]| std::process::Command::new("/usr/bin/sandbox-exec")
+                .args(["-p", &perfil]).args(args).current_dir(base.join("proyecto"))
+                .env("TMPDIR", base.join("tmp")).output().unwrap();
+            if std::path::Path::new("/usr/bin/xcrun").exists() {
+                let salida = correr(&["/usr/bin/xcrun", "--find", "ls"]);
+                assert!(!String::from_utf8_lossy(&salida.stderr).contains("couldn't create cache file"), "{}", String::from_utf8_lossy(&salida.stderr));
+            }
+            if std::path::Path::new("/usr/bin/python3").exists() && std::process::Command::new("/usr/bin/xcode-select").arg("-p").output().is_ok_and(|s| s.status.success()) {
+                let salida = correr(&["/usr/bin/python3", "-c", "import os; os.openpty()"]);
+                assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
+            }
+            // El resto de la temporal del usuario sigue sin escritura.
+            let otra = std::path::PathBuf::from(String::from_utf8(std::process::Command::new("/usr/bin/getconf").arg("DARWIN_USER_TEMP_DIR").output().unwrap().stdout).unwrap().trim())
+                .join(format!("quimera-no-{}", uuid::Uuid::new_v4()));
+            assert!(!correr(&["/usr/bin/touch", &otra.to_string_lossy()]).status.success());
+            assert!(!otra.exists());
+        }
+        let _ = std::fs::remove_dir_all(base);
     }
 
     #[test]
