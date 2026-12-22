@@ -82,7 +82,8 @@ La misma barra de pestañas sirve para dos pantallas distintas: el **proyecto** 
 | Dividir, preparar reversión, descartar, cancelar, reejecutar, permitir todo el proyecto, cancelar corrida detenida | «Más acciones» |
 | Ajuste para el próximo intento | Igual |
 | Paneles: Actividad, Cambios, Consigna, Uso, Evidencia; elegir intento | Igual |
-| Actividad en vivo; archivos y parches; adjuntar capturas; veredicto e integración | Igual |
+| Actividad en vivo: línea de tiempo por etapas y pasos, reloj, repaso, mover el cabezal, plegar, detalle, menú contextual, teclado, consumo, resumen de hechos y reintento de lectura | Igual, sin cajas; Portada la abre con «Ver en vivo» |
+| Archivos y parches; adjuntar capturas; veredicto e integración | Igual |
 | Clic derecho en la fase, con «Pedir ajuste…» que lleva a Chat | Igual |
 | Avisos del motor, instalación de dependencias, preparación del entorno, corrida detenida | Igual, arriba y solo si hay algo |
 | Panel lateral con la evidencia de la fase abierta | Igual |

@@ -142,6 +142,19 @@ h3{font:700 23px/1.2 'Barlow Condensed';color:var(--titulo)}
 .modo button{height:30px;padding:0 12px;border-radius:15px;font-size:14px;font-weight:600;color:var(--txt2);white-space:nowrap}
 .modo button:hover{color:var(--titulo)}.modo [aria-pressed=true]{background:var(--suave);color:var(--titulo)}
 
+.ahora{display:flex;align-items:baseline;gap:14px;margin-bottom:12px}
+.ahora p{flex:1;font-size:18px;font-weight:600;color:var(--titulo)}.chica .ahora p{font-size:16px}
+.ahora time,.paso time{font-variant-numeric:tabular-nums}.ahora time{font-weight:600}
+.paso{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) 50px;gap:16px;align-items:center;width:calc(100% + 20px);margin:0 -10px;min-height:34px;padding:5px 10px;border-radius:9px;color:var(--txt2);font-size:15px}
+.chica .paso{grid-template-columns:minmax(0,196px) minmax(0,1fr) 44px;gap:12px;font-size:14px}
+.paso:hover{background:var(--fila)}.paso[aria-expanded=true]{background:var(--suave)}
+.paso.etapa{color:var(--titulo);font-weight:600}.paso:not(.etapa) .nom{padding-left:16px}.paso.va{color:var(--titulo)}
+.paso time{font-size:14px;text-align:right}
+.carril{position:relative;height:6px}.etapa .carril{height:10px}
+.carril i{position:absolute;inset:0;border-radius:2px;background:var(--c);transform-origin:0 50%}
+.mas-paso{padding:4px 0 10px 16px;color:var(--txt2);font-size:14px}
+.gasto{display:flex;align-items:center;gap:14px;margin-top:12px;color:var(--txt2);font-size:14px}
+
 /* Tablero */
 .tablero{padding:22px 40px 30px 58px}.chica .tablero{padding:18px 20px 24px 40px}
 .cols{display:grid;gap:26px;align-items:start}.chica .cols{gap:16px}
@@ -338,6 +351,41 @@ const vacio=(t,d,b='')=>`<section class="vacio"><canvas aria-hidden="true"></can
 const NUEVA='<button class="b g lleno">Nueva tarea</button>';
 const rombo=t=>`<i class="rombo" style="--c:var(--${t})" aria-hidden="true"></i>`;
 
+/* Actividad en vivo. Cada paso: [es etapa, nombre, inicio, fin o null si sigue, detalle], en segundos. */
+const BASE=[[1,'Preparación',0,34,'Leyó el plan y el proyecto.'],[1,'Construcción',34,null,'Codex trabaja en su propia copia.'],[0,'Lee el proyecto',34,70,'18 archivos leídos.'],[0,'Cambia 4 archivos',70,142,'instalador.rs, biblioteca.rs, Reproductor.svelte y estilos.css.'],[0,'Corre las pruebas',142,178,'Pasaron todas.'],[0,'Prepara el instalador de la Mac',178,null,'Todavía no termina.']];
+const LLEGAN=[[8,'Prueba el instalador','Lo abre y revisa que arranque.'],[20,'Corrige el icono','Cambia instalador.rs.'],[34,'Vuelve a probar','Repite la prueba después del arreglo.']];
+let desde=Date.now(),llegaron=0,vivos=[],pasoVe=-1,cabeza=null,repaso=0;
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const seg=()=>205+(Date.now()-desde)/1000;
+function reiniciarVivo(){desde=Date.now();llegaron=0;vivos=BASE.map(p=>[...p]);pasoVe=-1;cabeza=null}
+const enVivo=()=>E.estado==='trabaja'&&fase===5;
+function pasos(){
+  if(enVivo())return vivos;
+  const mal=E.estado==='alerta'&&fase===5,b=BASE.map(p=>[...p]);b[1][3]=b[5][3]=224;b[5][4]='Quedó listo para instalar.';
+  return[...b,[1,'Revisión',224,mal?251:290,mal?'Se cortó antes de terminar. El trabajo está guardado.':'Aprobó la fase.',mal]];
+}
+function pintarTiempo(entra=-1){
+  const c=$('.tiempo');if(!c)return;const l=pasos(),v=enVivo(),mal=l.some(p=>p[5]),foco=document.activeElement?.dataset?.paso;
+  c.innerHTML=`<div class="ahora"><p class="${mal?'r':''}" ${v?'aria-live="polite"':''}>${v?l.at(-1)[1]:mal?'La revisión se cortó antes de terminar':'La fase terminó bien'}</p><time class="${v?'v':''}" data-total></time></div>${l.map((p,i)=>`<button class="paso ${p[0]?'etapa':''} ${p[3]===null?'va':''}" data-paso="${i}" aria-expanded="${i===pasoVe}" style="--c:var(--${p[5]?'atencion':p[3]===null?'curso':'lista'})"><span class="nom">${p[1]}</span><span class="carril"><i></i></span><time></time></button>${i===pasoVe?`<p class="mas-paso">${p[4]}</p>`:''}`).join('')}<div class="gasto"><button class="b suave" data-repaso>${cabeza===null?'Repasar':'Detener'}</button><span>${v?'184 200':'212 640'} tokens</span></div>`;
+  mover();if(foco)$(`[data-paso="${foco}"]`)?.focus();if(entra>=0)subir([$(`[data-paso="${entra}"]`)],8);
+}
+function mover(){
+  const c=$('.tiempo'),l=pasos(),fin=enVivo()?seg():Math.max(...l.map(p=>p[3]));
+  $$('[data-vivo]').forEach(x=>x.textContent=vivos.at(-1)[1]+', '+mmss(seg()));if(!c)return;
+  const hasta=cabeza===null?fin:cabeza*fin;$('[data-total]').textContent=mmss(hasta);
+  c.querySelectorAll('.paso').forEach((b,i)=>{const p=l[i],a=Math.min(p[2],hasta),z=Math.min(p[3]??fin,hasta);$('i',b).style.transform=`translateX(${a/fin*100}%) scaleX(${Math.max(0,z-a)/fin})`;$('time',b).textContent=mmss((p[3]??fin)-p[2])});
+}
+function latir(){
+  if(E.estado==='trabaja'){const s=seg()-205,n=LLEGAN[llegaron];if(n&&s>=n[0]){llegaron++;vivos.at(-1)[3]=205+n[0];vivos.push([0,n[1],205+n[0],null,n[2]]);if(enVivo())pintarTiempo(vivos.length-1)}}
+  if(cabeza===null)mover();
+}
+setInterval(latir,1000);
+function repasar(){
+  cancelAnimationFrame(repaso);if(cabeza!==null||quieto){cabeza=null;return pintarTiempo()}
+  cabeza=0;pintarTiempo();const ini=performance.now(),f=()=>{if(cabeza===null)return;cabeza=(performance.now()-ini)/5000;if(cabeza>=1||!$('.tiempo')){cabeza=null;return pintarTiempo()}mover();repaso=requestAnimationFrame(f)};f();
+}
+reiniciarVivo();
+
 const VISTAS={
 portada(){
   const e=E.estado,cuaderno=`<aside class="cuaderno sec" aria-label="Notas y pendientes"><header><h3>Notas</h3></header><textarea aria-label="Notas" placeholder="Acuerdos, accesos, ideas…"></textarea><h4>Pendientes</h4><label><input type="checkbox" checked><span>Elegir la voz del narrador</span></label><label><input type="checkbox"><span>Probar en Windows</span></label><input class="anade" aria-label="Nuevo pendiente" placeholder="Añadir pendiente"></aside>`;
@@ -347,7 +395,7 @@ portada(){
   const ult=[4,3,2].map(i=>`<button class="fila" data-ir="${i}">${rombo('lista')}<span><b>${TITULOS[i]}</b><small>Verificada</small></span><em>Ver evidencia</em></button>`).join('');
   return`<div><section class="foco" aria-labelledby="t"><canvas class="caminos" aria-hidden="true"></canvas><div class="fig" role="img" aria-label="${e==='listo'?'6 de 6 fases verificadas':'Fase 6 de 6'}"><canvas></canvas>${a?'':`<div class="num" aria-hidden="true"><b>6</b><small>${c?'de 6':'listas'}</small></div>`}</div><div class="texto">${
   a?`<p class="proy r">Fase 6 de 6</p><h2 id="t">La revisión quedó incompleta</h2><p class="det">El trabajo de la fase está guardado. Falta terminar de revisarlo.</p><div class="acc"><button class="b g lleno" data-pasa="trabaja">Volver a auditar</button><button class="b g suave" data-ir="5">Ver qué hizo</button></div><p class="nota">Repite solo la revisión y usa cuota del revisor.</p>`
-  :c?`<h2 id="t">${TITULOS[5]}</h2><p class="agente">Codex está trabajando</p><p class="det">Está preparando el instalador para la Mac.</p><div class="acc"><button class="b g lleno" data-ir="5">Ver la fase</button><button class="b g suave" data-pausar>${pausa?'En pausa':'Pausar'}</button></div>${pausa?'<p class="nota">Esta fase termina y no empieza la siguiente.</p>':''}`
+  :c?`<h2 id="t">${TITULOS[5]}</h2><p class="agente">Codex está trabajando</p><p class="det"><span data-vivo></span></p><div class="acc"><button class="b g lleno" data-ir="5">Ver en vivo</button><button class="b g suave" data-pausar>${pausa?'En pausa':'Pausar'}</button></div>${pausa?'<p class="nota">Esta fase termina y no empieza la siguiente.</p>':''}`
   :`<h2 id="t">Todo quedó listo</h2><p class="det">Las 6 fases quedaron verificadas y la aplicación completa pasó la prueba final.</p><div class="acc"><button class="b g lleno">Ver recorrido</button><button class="b g suave">Abrir la app</button></div>`}</div></section>
   <div class="bajo"><div>${e==='listo'?`<section class="sec resumen"><header><h3>Qué se hizo</h3><div class="acc" style="gap:18px"><button class="enlace">Copiar resumen</button><button class="enlace">Guardar como…</button></div></header><p>Una biblioteca que lee tus libros en voz alta y va marcando cada palabra.</p><h4>Cómo se usa</h4><p>Abrí la app, elegí un libro y tocá Escuchar.</p><h4>Qué falta</h4><p>Probar el instalador en una computadora con Windows.</p></section>`:`<section class="sec"><header><h3>Lo último</h3><button class="enlace" data-tab="fases">Ver las 6 fases</button></header>${ult}</section>`}${otras}</div>${cuaderno}</div></div>`;
 },
@@ -370,13 +418,12 @@ fases(){
   const ts=tonos(),elegir=E.cuantas==='cinco'?`<div class="modo" role="group" aria-label="Ver las fases"><button data-modo="orden" aria-pressed="${modo==='orden'}">Por orden</button><button data-modo="estado" aria-pressed="${modo==='estado'}">Por estado</button></div>`:'';
   if(elegir&&modo==='estado')return`<div><div style="padding:18px ${E.ventana==='chica'?'28px 0':'46px 0'}">${elegir}</div>${VISTAS.tablero()}</div>`;
   const t=ts[fase],a=t==='atencion',c=t==='curso';
-  const linea=(h,x,s='')=>`<div class="linea"><time>${h}</time><p>${x}${s?`<small>${s}</small>`:''}</p></div>`;
-  const cont={Actividad:(c?linea('Ahora','Prepara el instalador de la Mac','Codex'):a?linea('10:42','<span class="r">La revisión se cortó antes de terminar</span>','Revisor'):linea('10:42','La revisión aprobó la fase','Revisor'))+linea('10:31','Pasaron las pruebas','Codex')+linea('10:12','Cambió 4 archivos','Codex')+linea('10:05','Leyó el proyecto y armó sus pasos','Codex'),
+  const cont={Actividad:'<div class="tiempo"></div>',
    Cambios:'<p>4 archivos cambiados.</p><p style="margin-top:12px"><button class="b suave" data-codigo>Ver en Código</button></p>',
    Consigna:`<p style="max-width:60ch">${TITULOS[fase]}. Tiene que quedar probado y listo para usar en este equipo.</p>`,
    Uso:'<p>1 intento de 3.</p>',Evidencia:'<p>Pruebas y revisión de este intento, con sus capturas.</p>'}[sub];
   return`<div class="fases"><nav class="plan" aria-label="Plan de fases">${elegir}<ol>${TITULOS.map((x,i)=>`<li><button class="fase ${i===5?'ultima':''}" data-fase="${i}" aria-current="${i===fase}" style="--c:var(--${ts[i]});--l:var(--${ts[i]==='lista'?'lista':'pendiente'})"><i class="rombo" aria-hidden="true"></i><span>${x}<small class="${ts[i]==='atencion'?'r':ts[i]==='curso'?'v':''}">${DICE[ts[i]]}</small></span></button></li>`).join('')}</ol></nav>
-  <section class="una" aria-labelledby="f"><h2 id="f">${a?'La revisión quedó incompleta':TITULOS[fase]}</h2><p class="meta ${a?'r':c?'v':''}">${a?`Fase ${fase+1}`:c?'Codex está trabajando':'Verificada'}${a?'':', 37 min'}</p>${a?'<p class="det">El trabajo de la fase está guardado. Falta terminar de revisarlo.</p>':''}<div class="acc">${a?'<button class="b lleno" data-pasa="trabaja" title="Repite solo la revisión y usa cuota del revisor.">Volver a auditar</button><button class="b suave">Ajustar el próximo intento</button>':c?'<button class="b suave">Cancelar fase</button>':'<button class="b suave" data-codigo>Ver cambios</button>'}<button class="b solo">Más acciones</button></div>
+  <section class="una" aria-labelledby="f"><h2 id="f">${a?'La revisión quedó incompleta':TITULOS[fase]}</h2><p class="meta ${a?'r':c?'v':''}">${a?`Fase ${fase+1}`:c?'Codex está trabajando':'Verificada'}</p>${a?'<p class="det">El trabajo de la fase está guardado. Falta terminar de revisarlo.</p>':''}<div class="acc">${a?'<button class="b lleno" data-pasa="trabaja" title="Repite solo la revisión y usa cuota del revisor.">Volver a auditar</button><button class="b suave">Ajustar el próximo intento</button>':c?'<button class="b suave">Cancelar fase</button>':'<button class="b suave" data-codigo>Ver cambios</button>'}<button class="b solo">Más acciones</button></div>
   <div class="sub" role="tablist" aria-label="Contenido de la fase">${['Actividad','Cambios','Consigna','Uso','Evidencia'].map(n=>`<button role="tab" data-sub="${n}" aria-selected="${n===sub}">${n}</button>`).join('')}</div><div role="tabpanel">${cont}</div></section></div>`;
 },
 diseno(){
@@ -403,10 +450,12 @@ function pintar(como='nada'){
   lienzos.length=0;cancelAnimationFrame(cuadro);
   $$('.mandos button').forEach(b=>{const[k,v]=b.dataset.m.split(':');b.setAttribute('aria-pressed',E[k]===v)});
   $('.app').className=`app ${E.tema} ${E.ventana}`;medir();
+  if(como!=='nada'&&como!=='tab')reiniciarVivo();
   $('#agentes').textContent=E.estado==='trabaja'?'1 agente trabajando':'0 agentes trabajando';
   pestanas();cabecera();
   const p=$('#panel');p.innerHTML=VISTAS[tab]();
   $$('.yo').slice(-mios.length||99).forEach((el,i)=>el.textContent=mios[i]);
+  pintarTiempo();mover();
   const ch=$('.charla');if(ch)ch.scrollTop=ch.scrollHeight;
   $$('[data-otra]').forEach(c=>lienzo(c,OTRAS[c.dataset.otra][2]));
   const vc=$('.vacio canvas');if(vc)lienzo(vc,tonos());
@@ -437,7 +486,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');cerra
   else if(d.ir!==undefined){fase=+d.ir;modo='orden';sub='Actividad';irTab('fases')}
   else if('codigo'in d){vista='cambios';archivo=0;irTab('codigo')}
   else if('pausar'in d){pausa=!pausa;repinta('[data-pausar]')}
-  else if(d.fase){fase=+d.fase;sub='Actividad';repinta(`[data-fase="${fase}"]`)}
+  else if(d.paso){const i=+d.paso;pasoVe=pasoVe===i?-1:i;pintarTiempo();$(`[data-paso="${i}"]`).focus()}
+  else if('repaso'in d){repasar();$('[data-repaso]').focus()}
+  else if(d.fase){pasoVe=-1;cabeza=null;fase=+d.fase;sub='Actividad';repinta(`[data-fase="${fase}"]`)}
   else if(d.sub){sub=d.sub;repinta(`[data-sub="${sub}"]`)}
   else if(d.modo){modo=d.modo;repinta(`[data-modo="${modo}"]`)}
   else if(d.abre){abierta=abierta===d.abre?'':d.abre;repinta(`[data-abre="${d.abre}"]`)}
