@@ -56,7 +56,7 @@ pub fn agregar(data: &Path, incidente: &Incidente) -> Result<(), String> {
     let mes = crate::actividad_corrida::nombre_seguro(&fecha[..7])?;
     let dir = data.join("registro-fallos");
     crate::datos_locales::crear_directorio(&dir).map_err(|e| e.to_string())?;
-    let archivo = crate::datos_locales::opciones_archivo().create(true).append(true)
+    let archivo = crate::datos_locales::opciones_archivo().read(true).create(true).append(true) // Windows no bloquea un archivo abierto solo para agregar.
         .open(dir.join(format!("{mes}.jsonl"))).map_err(|e| e.to_string())?;
     archivo.try_lock().map_err(|e| e.to_string())?;
     let mut archivo = GuardiaArchivo(archivo);
