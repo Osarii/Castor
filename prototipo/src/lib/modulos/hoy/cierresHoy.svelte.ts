@@ -2,12 +2,15 @@ import { authFde } from '$lib/estado/authEscritorio.svelte';
 import { leerCierre } from '$lib/modulos/proyecto/cierre/servicio';
 import { enEscritorio } from '$lib/shell/escritorio.svelte';
 import { sondear } from '$lib/util/sondeo';
+import { memoriaHoy } from './memoriaHoy';
 import type { CierresHoy } from './panoramaHoyModelo';
 
+const memoria = memoriaHoy<CierresHoy>();
+
 export function observarCierresHoy(clave: () => string) {
-  let datos = $state.raw<CierresHoy>({});
+  let datos = $state.raw<CierresHoy>(memoria.leer() ?? {});
   let error = $state(false);
-  let cuenta: typeof authFde.usuario;
+  let cuenta = authFde.usuario;
   $effect(() => {
     const usuario = authFde.usuario;
     const ids = clave().split('\n').filter(Boolean);
@@ -25,7 +28,7 @@ export function observarCierresHoy(clave: () => string) {
           catch { fallo = true; }
         }));
       }
-      if (vigente) { datos = siguientes; error = fallo; }
+      if (vigente) { datos = siguientes; error = fallo; memoria.guardar(siguientes); }
     }, 10000, true, true);
     return () => { vigente = false; detener(); };
   });

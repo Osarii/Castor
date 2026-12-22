@@ -5,11 +5,15 @@ import {
   type ResumenObjetivoHoy,
 } from '$lib/servicios/planVivo';
 import { sondear } from '$lib/util/sondeo';
+import { memoriaHoy } from './memoriaHoy';
+
+const memoriaObjetivos = memoriaHoy<Map<string, ResumenObjetivoHoy>>();
+const memoriaCuotas = memoriaHoy<ResumenCuotaCuenta[]>();
 
 /** Observa en solo lectura el resumen de proyectos (razón concreta + acción) y cuotas desde Rust. */
 export function observarResumenHoy(firmaObjetivos: () => string, firmaCuotas: () => string) {
-  let porObjetivo = $state.raw(new Map<string, ResumenObjetivoHoy>());
-  let cuotas = $state.raw<ResumenCuotaCuenta[]>([]);
+  let porObjetivo = $state.raw(memoriaObjetivos.leer() ?? new Map<string, ResumenObjetivoHoy>());
+  let cuotas = $state.raw<ResumenCuotaCuenta[]>(memoriaCuotas.leer() ?? []);
   let cuotasCargadas = $state(false);
   let firmaProyectosAnterior = '';
   let firmaCuotasAnterior = '';
@@ -25,6 +29,7 @@ export function observarResumenHoy(firmaObjetivos: () => string, firmaCuotas: ()
         if (firma !== firmaProyectosAnterior) {
           firmaProyectosAnterior = firma;
           porObjetivo = new Map(lista.map(item => [item.objetivo_id, item]));
+          memoriaObjetivos.guardar(porObjetivo);
         }
       } catch {
         /* conserva la última lectura estable */
@@ -48,6 +53,7 @@ export function observarResumenHoy(firmaObjetivos: () => string, firmaCuotas: ()
         if (firma !== firmaCuotasAnterior) {
           firmaCuotasAnterior = firma;
           cuotas = lista;
+          memoriaCuotas.guardar(lista);
         }
         cuotasCargadas = true;
       } catch {
