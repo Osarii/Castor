@@ -661,12 +661,13 @@ fn limpiar_intento_descartado(data: &Path, repo: Option<&Path>, run: &str, rama:
     }
     let ruta = data.canonicalize().map_err(|e| e.to_string())?.join("fases-worktrees").join(run);
     let ruta_txt = ruta.to_str().ok_or("La ruta del worktree no es UTF-8")?;
-    if repo.starts_with(&ruta) || git_seguro(&repo, &["rev-parse", "--show-toplevel"])? != repo.to_string_lossy() {
+    if repo.starts_with(&ruta) || !crate::safe_git::es_ruta_de_git(&repo, &git_seguro(&repo, &["rev-parse", "--show-toplevel"])?) {
         return Err("El repositorio de la fase no coincide con la raíz Git esperada".into());
     }
     let lista = git_seguro(&repo, &["worktree", "list", "--porcelain", "-z"])?;
     let registro = lista.split("\0\0").enumerate()
-        .find(|(_, entrada)| entrada.split('\0').next().and_then(|campo| campo.strip_prefix("worktree ")) == Some(ruta_txt));
+        .find(|(_, entrada)| entrada.split('\0').next().and_then(|campo| campo.strip_prefix("worktree "))
+            .is_some_and(|impresa| crate::safe_git::es_ruta_de_git(&ruta, impresa)));
     match registro {
         Some((i, entrada)) if i > 0 && entrada.split('\0').any(|campo| campo.strip_prefix("branch ") == Some(referencia)) => {
             git_seguro(&repo, &["worktree", "remove", "--force", "--", ruta_txt])

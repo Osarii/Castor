@@ -33,7 +33,7 @@ pub(super) fn comando_clon(
     }
     let fuente = match origen {
         Origen::Github(url) => format!("{url}.git"),
-        Origen::Carpeta(ruta) => ruta.clone(),
+        Origen::Carpeta(ruta) => crate::safe_git::ruta_para_git(ruta).to_owned(),
     };
     cmd.args([
         "clone",
@@ -44,7 +44,7 @@ pub(super) fn comando_clon(
         "--",
         &fuente,
     ])
-    .arg(repo);
+    .arg(crate::safe_git::ruta_para_git(&repo.to_string_lossy()));
     cmd
 }
 

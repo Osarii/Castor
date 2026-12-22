@@ -22,6 +22,18 @@ pub fn comando_git_local(cwd: &Path) -> Command {
     cmd
 }
 
+/// Texto de una ruta que Git entiende. En Windows quita el prefijo `\\?\` que agrega `canonicalize`.
+pub fn ruta_para_git(ruta: &str) -> &str {
+    if !cfg!(windows) { return ruta; }
+    ruta.strip_prefix(r"\\?\").filter(|r| r.as_bytes().get(1) == Some(&b':')).unwrap_or(ruta)
+}
+
+/// Compara una ruta con la que Git imprimió: en Windows Git usa `/` y nunca el prefijo largo.
+pub(crate) fn es_ruta_de_git(ruta: &Path, impresa: &str) -> bool {
+    let ruta = ruta.to_string_lossy();
+    if cfg!(windows) { ruta_para_git(&ruta).replace('\\', "/").eq_ignore_ascii_case(impresa) } else { ruta == impresa }
+}
+
 /// Ejecuta una operación de red con entorno controlado y límite de tiempo.
 pub fn git_red(cwd: &Path, args: &[&str], permitir_file: bool, helper: Option<&str>) -> Result<String, String> {
     use std::process::Stdio;
@@ -86,7 +98,7 @@ pub fn git_seguro_crudo_con_indice(cwd: &Path, args: &[&str], indice: Option<&Pa
 
 pub(crate) fn git_seguro_bytes_con_indice(cwd: &Path, args: &[&str], indice: Option<&Path>) -> Result<Vec<u8>, String> {
     let mut cmd = comando_git_local(cwd);
-    cmd.args(args);
+    cmd.args(args.iter().map(|a| ruta_para_git(a)));
     if let Some(indice) = indice {
         cmd.env("GIT_INDEX_FILE", indice);
     }
