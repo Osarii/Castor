@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { relleno } from '$lib/ui/movimiento';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import TextoRespuesta from '../TextoRespuesta.svelte';
   import LlamadaHerramienta from './LlamadaHerramienta.svelte';
   import { segmentarPartes, type ParteMensaje } from './partesModelo';
@@ -57,19 +57,18 @@
         </div>
         {#if mostrarAprobacion}
           <div class="pie-aprobacion">
-            <button
-              class="control-vista primaria-vista"
-              type="button"
-              use:relleno
+            <BotonPagina
+              variante="lleno"
+              tamano="fila"
               disabled={aplicando}
               onclick={() => alAplicar?.()}
-            >Aplicar propuesta</button>
-            <button
-              class="control-vista"
-              type="button"
+            >Aplicar propuesta</BotonPagina>
+            <BotonPagina
+              variante="discreto"
+              tamano="fila"
               disabled={aplicando}
               onclick={() => alDescartar?.()}
-            >Descartar</button>
+            >Descartar</BotonPagina>
           </div>
         {/if}
       </div>
@@ -99,10 +98,11 @@
 
   .grupo-herramientas.pendiente {
     margin-inline: 0;
-    padding: 6px;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-md);
-    background: var(--panel);
+    padding: 4px 0 4px 16px;
+    border: 0;
+    border-inline-start: 2px solid var(--hoy-verde);
+    border-radius: 0;
+    background: transparent;
   }
 
   .lista-herramientas {
@@ -117,9 +117,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-top: 6px;
-    padding-top: 8px;
-    border-top: 1px solid var(--linea);
+    margin-top: 10px;
+    padding-top: 0;
+    border-top: 0;
   }
 
   .parte-texto {

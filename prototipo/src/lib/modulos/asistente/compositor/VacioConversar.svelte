@@ -6,23 +6,44 @@
 </script>
 
 <div class="vacio-conversacion">
-  <Orbe estado={orbe} tamano={48} decorativo />
-  <h3>¿En qué te ayudo con tus proyectos?</h3>
+  <div class="figura-orbe">
+    <Orbe estado={orbe} tamano={96} decorativo />
+  </div>
+  <h1 class="titulo-portada" tabindex="-1">¿En qué te ayudo con tus proyectos?</h1>
 </div>
 
 <style>
   .vacio-conversacion {
     display: grid;
     justify-items: center;
-    gap: 10px;
+    gap: 18px;
     text-align: center;
-    padding-block: 12px 6px;
+    padding-block: clamp(8px, 3vh, 28px) clamp(10px, 2vh, 20px);
   }
 
-  .vacio-conversacion h3 {
+  .figura-orbe {
+    display: grid;
+    place-items: center;
+    inline-size: 96px;
+    block-size: 96px;
+  }
+
+  .titulo-portada {
     margin: 0;
-    font-size: var(--f-vista);
-    font-weight: 600;
-    color: var(--txt);
+    max-width: 18ch;
+    font: 700 clamp(28px, 3.8cqi, 46px)/1.06 var(--titulo);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    color: var(--hoy-titulo);
+  }
+
+  .titulo-portada:focus-visible {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: 4px;
+    border-radius: 6px;
+  }
+
+  @container (max-height: 620px) {
+    .vacio-conversacion { gap: 12px; padding-block: 4px 10px; }
   }
 </style>

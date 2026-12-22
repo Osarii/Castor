@@ -106,6 +106,14 @@
 </footer>
 
 <style>
-  footer { padding: 6px 12px 10px; border-top: 1px solid var(--linea); }
-  footer.portada { width: min(100%, 41rem); align-self: center; border: 0; padding: 12px 22px; }
+  footer {
+    width: min(100%, 720px);
+    align-self: center;
+    padding: 8px 20px 18px;
+    border: 0;
+  }
+  footer.portada {
+    width: min(100%, 720px);
+    padding: 10px 20px 20px;
+  }
 </style>

@@ -73,7 +73,7 @@
 <div class="indicador-pensando" class:oculto={!visible} role="status" aria-live="polite">
   {#if visible}
     <div class="contenido-pensando" use:aparecer={{ vars: { opacidad: 0 }, dur: 0.14, fundirReducido: true }}>
-      <Orbe estado={orbe} tamano={20} decorativo />
+      <Orbe estado={orbe} tamano={24} decorativo />
       <span class="texto-pensando" bind:this={etiquetaEl}>{etiqueta}</span>
     </div>
   {/if}

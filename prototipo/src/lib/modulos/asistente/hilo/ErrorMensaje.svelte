@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import { aparecer } from '$lib/ui/movimiento';
   import type { OpcionCuenta } from '../cuentasConversar';
   import { accionErrorHilo } from './partesModelo';
@@ -36,33 +37,35 @@
     {#if accion === 'sesion' && alElegirCuenta && cuentas.length}
       <div class="otras-cuentas" role="group" aria-label="Otras cuentas de Claude con la sesión iniciada">
         {#each cuentas as cuenta (cuenta.id)}
-          <button class="control-vista" type="button" disabled={deshabilitado} onclick={() => alElegirCuenta(cuenta.id)}>
+          <BotonPagina variante="suave" tamano="fila" disabled={deshabilitado} onclick={() => alElegirCuenta(cuenta.id)}>
             Usar «{cuenta.nombre}»
-          </button>
+          </BotonPagina>
         {/each}
       </div>
     {/if}
   </div>
   {#if accion === 'sesion' && alComprobarSesion}
-    <button class="control-vista" type="button" disabled={deshabilitado} onclick={alComprobarSesion}>
+    <BotonPagina variante="suave" tamano="fila" disabled={deshabilitado} onclick={alComprobarSesion}>
       Comprobar sesión
-    </button>
+    </BotonPagina>
   {:else if accion === 'reintentar' && alReintentar}
-    <button class="control-vista" type="button" disabled={deshabilitado} onclick={alReintentar}>
+    <BotonPagina variante="suave" tamano="fila" disabled={deshabilitado} onclick={alReintentar}>
       <Icono nombre="reintentar" tamano={14} />Reintentar
-    </button>
+    </BotonPagina>
   {/if}
 </div>
 
 <style>
   .error-hilo {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
-    gap: 10px;
+    gap: 10px 12px;
     width: 100%;
     max-width: min(100%, 72ch);
-    padding: 10px 0;
-    border-top: 1px solid var(--linea);
+    padding: 4px 0 4px 14px;
+    border: 0;
+    border-inline-start: 2px solid var(--figura-atencion);
     color: var(--txt);
   }
 
@@ -70,27 +73,27 @@
     display: grid;
     place-items: center;
     flex: none;
-    margin-top: 2px;
-    color: var(--rojo);
+    margin-top: 3px;
+    color: var(--hoy-rojo-texto);
   }
 
   .cuerpo-error {
     flex: 1;
-    min-width: 0;
+    min-width: 180px;
   }
 
   .otras-cuentas {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-block-start: 8px;
+    margin-block-start: 10px;
   }
 
   .motivo-error {
     margin: 0;
-    font-size: var(--f-base);
+    font-size: 15px;
     line-height: 1.5;
-    color: var(--txt2);
+    color: var(--hoy-rojo-texto);
     overflow-wrap: anywhere;
     -webkit-user-select: text;
     user-select: text;

@@ -38,6 +38,18 @@ export function etiquetaSelectorProveedor(
   return proveedor === 'claude' && cuenta ? `${etiqueta} · ${cuenta}` : etiqueta;
 }
 
+export function etiquetaCortaProveedor(
+  proveedor: Proveedor | '',
+  proveedores: readonly Proveedor[],
+  comprobando: boolean,
+  cuenta = '',
+): string {
+  if (comprobando && !proveedores.length) return 'Comprobando…';
+  if (!proveedores.length || !proveedor) return 'Sin sesión de IA';
+  const base = proveedor === 'claude' ? 'Claude Code' : 'Codex';
+  return proveedor === 'claude' && cuenta ? `${base} · ${cuenta}` : base;
+}
+
 export function esErrorSesion(error: string): boolean {
   return /sesi[oó]n|autentic|inicia sesi[oó]n|proveedor/i.test(error);
 }

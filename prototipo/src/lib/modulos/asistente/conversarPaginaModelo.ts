@@ -23,6 +23,40 @@ export function sugerenciasConversar(
   return sugerencias;
 }
 
+export type GrupoConversaciones = {
+  etiqueta: 'Hoy' | 'Ayer' | 'Antes';
+  chats: ConversacionBot[];
+};
+
+export function agruparConversaciones(
+  conversaciones: readonly ConversacionBot[],
+  ahora: number,
+): GrupoConversaciones[] {
+  const inicioHoy = new Date(ahora);
+  inicioHoy.setHours(0, 0, 0, 0);
+  const tHoy = inicioHoy.getTime();
+  const inicioAyer = new Date(tHoy);
+  inicioAyer.setDate(inicioAyer.getDate() - 1);
+  const tAyer = inicioAyer.getTime();
+
+  const hoy: ConversacionBot[] = [];
+  const ayer: ConversacionBot[] = [];
+  const antes: ConversacionBot[] = [];
+
+  for (const chat of conversaciones) {
+    const fecha = chat.mensajes.at(-1)?.fecha ?? 0;
+    if (fecha >= tHoy) hoy.push(chat);
+    else if (fecha >= tAyer) ayer.push(chat);
+    else antes.push(chat);
+  }
+
+  const grupos: GrupoConversaciones[] = [];
+  if (hoy.length) grupos.push({ etiqueta: 'Hoy', chats: hoy });
+  if (ayer.length) grupos.push({ etiqueta: 'Ayer', chats: ayer });
+  if (antes.length) grupos.push({ etiqueta: 'Antes', chats: antes });
+  return grupos;
+}
+
 const relativa = new Intl.RelativeTimeFormat('es-CR', { numeric: 'auto' });
 export function fechaRelativa(fecha: number, ahora: number) {
   const segundos = (fecha - ahora) / 1000;
@@ -65,6 +99,7 @@ function tramos(texto: string): Tramo[] {
 }
 
 type Bloque = { tipo: 'codigo'; texto: string }
+  | { tipo: 'titulo'; nivel: 1 | 2 | 3; tramos: Tramo[] }
   | { tipo: 'parrafo'; tramos: Tramo[] }
   | { tipo: 'lista' | 'ordenada'; elementos: Tramo[][]; inicio: number };
 
@@ -79,6 +114,13 @@ export function bloquesRespuesta(respuesta: string): Bloque[] {
       parrafo = [];
     };
     for (const linea of parte.texto.split(/\r?\n/)) {
+      const titulo = /^(#{1,3})[ \t]+(.+)$/.exec(linea);
+      if (titulo) {
+        cerrarParrafo();
+        lista = undefined;
+        bloques.push({ tipo: 'titulo', nivel: titulo[1].length as 1 | 2 | 3, tramos: tramos(titulo[2].trim()) });
+        continue;
+      }
       const item = /^ {0,3}(?:[-+*]|(\d{1,9})\.)[ \t]+(.+)$/.exec(linea);
       if (!item) {
         lista = undefined;

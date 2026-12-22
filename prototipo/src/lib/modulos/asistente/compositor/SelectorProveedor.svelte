@@ -4,7 +4,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import type { Proveedor } from '../modelo';
   import type { OpcionCuenta } from '../cuentasConversar';
-  import { etiquetaProveedor, etiquetaSelectorProveedor } from './compositorModelo';
+  import { etiquetaCortaProveedor, etiquetaProveedor } from './compositorModelo';
 
   let {
     proveedores,
@@ -31,7 +31,8 @@
   } = $props();
 
   let menuAnterior: { close: () => Promise<void> } | undefined;
-  const etiqueta = $derived(etiquetaSelectorProveedor(proveedor, proveedores, version, comprobando, nombreCuenta));
+  const etiqueta = $derived(etiquetaCortaProveedor(proveedor, proveedores, comprobando, nombreCuenta));
+  const detalleVersion = $derived(proveedor && version ? etiquetaProveedor(proveedor, version) : undefined);
   const bloqueado = $derived(deshabilitado || comprobando);
 
   onDestroy(() => {
@@ -80,7 +81,7 @@
 {#if !proveedores.length}
   <button
     type="button"
-    class="control-vista fantasma selector-proveedor sin-sesion"
+    class="selector-proveedor sin-sesion"
     disabled={bloqueado}
     onclick={alComprobar}
   >
@@ -89,19 +90,21 @@
 {:else if enEscritorio}
   <button
     type="button"
-    class="control-vista fantasma selector-proveedor"
+    class="selector-proveedor"
     aria-label="Herramienta de IA"
     aria-haspopup="menu"
+    title={detalleVersion}
     disabled={bloqueado}
     onclick={abrirMenu}
   >
     <span class="texto-selector">{etiqueta}</span>
-    <Icono nombre="abajo" tamano={13} />
+    <Icono nombre="abajo" tamano={12} />
   </button>
 {:else}
   <select
-    class="control-vista fantasma selector-select"
+    class="selector-select"
     aria-label="Herramienta de IA"
+    title={detalleVersion}
     value={proveedor}
     disabled={bloqueado}
     onchange={evento => {
@@ -110,7 +113,7 @@
     }}
   >
     {#each proveedores as item (item)}
-      <option value={item}>{etiquetaProveedor(item, version)}</option>
+      <option value={item}>{etiquetaCortaProveedor(item, proveedores, false, nombreCuenta)}</option>
     {/each}
   </select>
 {/if}
@@ -118,19 +121,43 @@
 <style>
   .selector-proveedor,
   .selector-select {
-    min-height: 24px;
-    padding: 0 7px;
-    font-size: var(--f-sec);
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent !important;
+    font: 500 13px/1.2 var(--sans);
     color: var(--txt2);
     max-width: 100%;
+    cursor: pointer;
   }
 
   .selector-proveedor {
-    gap: 4px;
+    gap: 5px;
+  }
+
+  .selector-proveedor:hover:not(:disabled),
+  .selector-select:hover:not(:disabled) {
+    background: var(--hoy-suave-hover) !important;
+    color: var(--txt);
+  }
+
+  .selector-proveedor:focus-visible,
+  .selector-select:focus-visible {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: 2px;
   }
 
   .selector-proveedor.sin-sesion {
     color: var(--txt3);
+  }
+
+  .selector-proveedor:disabled,
+  .selector-select:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
 
   .texto-selector {
@@ -140,8 +167,7 @@
   }
 
   .selector-select {
-    border-color: transparent;
-    background-color: transparent;
-    padding-inline-end: 24px;
+    appearance: auto;
+    padding-inline-end: 8px;
   }
 </style>

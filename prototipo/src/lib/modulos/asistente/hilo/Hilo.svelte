@@ -296,20 +296,20 @@
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
-    padding: 16px 20px 24px;
+    padding: 24px 24px 28px;
   }
 
   .hilo.portada .zona-hilo {
     flex: none;
     overflow: visible;
-    padding-block: 0 8px;
+    padding-block: 0 12px;
     scrollbar-gutter: auto;
   }
 
   .transcripcion {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 28px;
     width: 100%;
     max-width: 72ch;
     margin-inline: auto;

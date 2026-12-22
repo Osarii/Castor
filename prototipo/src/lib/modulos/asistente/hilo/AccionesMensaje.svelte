@@ -97,11 +97,20 @@
   }
 
   .accion-hilo {
+    border: 0 !important;
+    background: transparent !important;
     color: var(--txt3);
+    border-radius: 999px;
   }
 
   .accion-hilo:hover:not(:disabled) {
-    color: var(--txt);
+    background: var(--hoy-suave-hover) !important;
+    color: var(--hoy-titulo);
+  }
+
+  .accion-hilo:focus-visible {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: 2px;
   }
 
   .icono-confirmado {

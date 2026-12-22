@@ -68,7 +68,7 @@
   }
 
   .cabecera-llamada:hover {
-    background: var(--hover-vista);
+    background: var(--hoy-fila);
   }
 
   .icono-llamada {

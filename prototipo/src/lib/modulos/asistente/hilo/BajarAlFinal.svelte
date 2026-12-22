@@ -46,17 +46,22 @@
   .pildora-bajar {
     pointer-events: auto;
     border-radius: 999px;
-    padding-inline: 12px;
-    border: 1px solid var(--linea2);
-    background: var(--panel);
-    color: var(--txt);
-    font-size: var(--f-sec);
-    font-weight: 500;
+    padding: 6px 14px;
+    border: 0 !important;
+    background: var(--hoy-suave) !important;
+    color: var(--hoy-titulo) !important;
+    font-size: 13px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
   .pildora-bajar:hover {
-    background: var(--hover-vista);
+    background: var(--hoy-suave-hover) !important;
+  }
+
+  .pildora-bajar:focus-visible {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: 2px;
   }
 
   .etiqueta-bajar {

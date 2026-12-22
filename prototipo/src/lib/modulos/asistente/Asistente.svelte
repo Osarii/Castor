@@ -2,7 +2,7 @@
   import { esMac, interfaz } from '$lib/shell/escritorio.svelte';
   import { copiar, menuEntidad } from '$lib/shell/menuEntidad';
   import LimiteVista from '$lib/shell/LimiteVista.svelte';
-  import { fechaRelativa, sugerenciasConversar } from './conversarPaginaModelo';
+  import { agruparConversaciones, fechaRelativa, sugerenciasConversar } from './conversarPaginaModelo';
   import { estadoOrbe } from '$lib/ui/orbe/orbeModelo';
   import { onMount, tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -10,12 +10,12 @@
   import { nav, proyectos, tareasVisibles, irProyecto, irTarea, irSeccion, abrirPestanaTarea } from '$lib/estado';
   import { tema, cambiarTema } from '$lib/estado/tema.svelte';
   import { elegirProveedor, proveedoresValidos, validarRespuesta, describir, resumirContexto, type Proveedor, type Respuesta, type Contexto, type Accion, type Estado } from './modelo';
-  import Icono from '$lib/ui/Icono.svelte';
   import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { relleno } from '$lib/ui/movimiento';
   import { entrarFilas, usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
   import {
     agregarMensaje,
@@ -63,6 +63,8 @@
   let mostrarBusqueda = $state(false), mostrarBorrador = $state(false);
   const mensajes = $derived(conversaciones.find(chat => chat.id === seleccion)?.mensajes ?? []);
   const sugerencias = $derived(sugerenciasConversar(proyectos.lista, tareasVisibles(), nav.proyecto ?? undefined));
+  const gruposConversaciones = $derived(agruparConversaciones(conversaciones, ahora));
+  const mostrarLateral = $derived(conversaciones.length > 0 || cargandoHistorial);
   usarCambioVista(() => detalle, () => coordinando ? 'coordinar' : seleccion, 'Conversar', { activa: () => visible });
   const fecha = new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium' });
 
@@ -430,74 +432,81 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="panel-aplicacion vista-escritorio" aria-label="Bot Quimera" onkeydown={tecla}>
-  <BarraHerramientas titulo={coordinando ? 'Coordinar' : 'Conversar'}>
-    <button class="control-vista primaria-vista" use:relleno type="button"
-      title={esMac ? 'Crear conversación (⌥⌘N)' : 'Crear conversación (Ctrl+Alt+N)'}
-      onclick={nuevo} disabled={listaBloqueada}>Crear conversación</button>
-    {#if cerrar}<button class="control-vista" onclick={cerrar}>Cerrar</button>{/if}
-  </BarraHerramientas>
+<section class="panel-aplicacion vista-escritorio conversar-raiz" aria-label="Bot Quimera" onkeydown={tecla}>
+  <div class="barra-conversar">
+    <BarraHerramientas titulo={coordinando ? 'Coordinar' : 'Conversar'}>
+      <BotonPagina
+        variante="suave"
+        tamano="fila"
+        title={esMac ? 'Crear conversación (⌥⌘N)' : 'Crear conversación (Ctrl+Alt+N)'}
+        onclick={nuevo}
+        disabled={listaBloqueada}
+      >Crear conversación</BotonPagina>
+      {#if cerrar}<BotonPagina variante="discreto" tamano="fila" onclick={cerrar}>Cerrar</BotonPagina>{/if}
+    </BarraHerramientas>
+  </div>
 
   {#snippet listaConversaciones()}
     {#if cargandoHistorial}<CargaEscritorio mensaje="Cargando conversaciones…" desde={inicioHistorial} />
     {:else}
       <nav class="lista-chat" aria-label="Historial local" use:navegarFilas use:entrarFilas={esperaHistorial}>
-        {#each conversaciones as chat (chat.id)}
-          {@const ultimo = chat.mensajes.at(-1)!}
-          {@const proyecto = proyectos.lista.find(p => p.id === chat.proyecto)}
-          {@const titulo = tituloConversacion(chat)}
-          {@const seleccionada = chat.id === seleccion && !coordinando}
-          {#if renombrandoId === chat.id}
-            <div class="fila-escritorio ficha-chat editando-titulo" aria-current={seleccionada ? 'true' : undefined}>
-              <span class="fila-principal">
-                <span class="resumen-ficha">
-                  <input
-                    class="campo-titulo"
-                    type="text"
-                    maxlength={MAX_TITULO_CONVERSACION}
-                    aria-label="Renombrar conversación"
-                    bind:this={campoTitulo}
-                    bind:value={tituloEditado}
-                    onkeydown={teclaTitulo}
-                    onblur={() => guardarRenombrar(false)}
-                  />
-                  <time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time>
-                </span>
-                {#if !coordinando}
-                  <span class="extracto" title={ultimo.texto}>{ultimo.texto.trim().replace(/\s+/g, ' ')}</span>
-                  {#if proyecto}<small class="proyecto-chat"><Icono nombre="maletin" tamano={13} />{proyecto.nombre}</small>{/if}
-                {/if}
-              </span>
-            </div>
-          {:else}
-            <button class="fila-escritorio ficha-chat" data-fila data-chat-id={chat.id}
-              aria-current={seleccionada ? 'true' : undefined}
-              disabled={listaBloqueada}
-              onclick={evento => elegirConversacion(chat.id, evento)}
-              ondblclick={e => { if ((e.target as HTMLElement)?.closest('strong')) iniciarRenombrar(chat); }}
-              onkeydown={e => teclaFila(e, chat)}
-              oncontextmenu={e => menuConversacion(e, chat)}>
-              <span class="fila-principal">
-                <span class="resumen-ficha"><strong title={titulo}>{titulo}</strong>
-                  <time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time>
-                </span>
-                {#if !coordinando}
-                  <span class="extracto" title={ultimo.texto}>{ultimo.texto.trim().replace(/\s+/g, ' ')}</span>
-                  {#if proyecto}<small class="proyecto-chat"><Icono nombre="maletin" tamano={13} />{proyecto.nombre}</small>{/if}
-                {/if}
-              </span>
-            </button>
-          {/if}
+        {#each gruposConversaciones as grupo (grupo.etiqueta)}
+          <div class="grupo-chat">
+            <SeccionPagina titulo={grupo.etiqueta}>
+              <div class="filas-grupo">
+                {#each grupo.chats as chat (chat.id)}
+                  {@const ultimo = chat.mensajes.at(-1)!}
+                  {@const proyecto = proyectos.lista.find(p => p.id === chat.proyecto)}
+                  {@const titulo = tituloConversacion(chat)}
+                  {@const seleccionada = chat.id === seleccion && !coordinando}
+                  {#if renombrandoId === chat.id}
+                    <div class="ficha-chat editando-titulo" aria-current={seleccionada ? 'true' : undefined}>
+                      <span class="fila-principal">
+                        <span class="resumen-ficha">
+                          <input
+                            class="campo-titulo"
+                            type="text"
+                            maxlength={MAX_TITULO_CONVERSACION}
+                            aria-label="Renombrar conversación"
+                            bind:this={campoTitulo}
+                            bind:value={tituloEditado}
+                            onkeydown={teclaTitulo}
+                            onblur={() => guardarRenombrar(false)}
+                          />
+                        </span>
+                        <small class="proyecto-chat">{#if proyecto && !coordinando}<span class="nombre-proyecto" title={proyecto.nombre}>{proyecto.nombre}</span><span aria-hidden="true">·</span>{/if}<time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time></small>
+                      </span>
+                    </div>
+                  {:else}
+                    <button class="ficha-chat" data-fila data-chat-id={chat.id}
+                      aria-current={seleccionada ? 'true' : undefined}
+                      disabled={listaBloqueada}
+                      onclick={evento => elegirConversacion(chat.id, evento)}
+                      ondblclick={e => { if ((e.target as HTMLElement)?.closest('strong')) iniciarRenombrar(chat); }}
+                      onkeydown={e => teclaFila(e, chat)}
+                      oncontextmenu={e => menuConversacion(e, chat)}>
+                      <span class="fila-principal">
+                        <span class="resumen-ficha">
+                          <strong title={titulo}>{titulo}</strong>
+                        </span>
+                        <small class="proyecto-chat">{#if proyecto && !coordinando}<span class="nombre-proyecto" title={proyecto.nombre}>{proyecto.nombre}</span><span aria-hidden="true">·</span>{/if}<time datetime={new Date(ultimo.fecha).toISOString()} title={fecha.format(ultimo.fecha)}>{fechaRelativa(ultimo.fecha, ahora)}</time></small>
+                      </span>
+                    </button>
+                  {/if}
+                {/each}
+              </div>
+            </SeccionPagina>
+          </div>
         {/each}
       </nav>
     {/if}
   {/snippet}
-  <div class="division-escritorio con-categorias" class:conversar={!coordinando} data-momento-contenido>
-    <aside class="lateral-escritorio" aria-label="Conversaciones guardadas" bind:this={barraConversaciones}>
-      <h3 class="titulo-lista-escritorio">Conversaciones</h3>
-      {@render listaConversaciones()}
-      {#if !conversaciones.length && !cargandoHistorial && !errorLectura}<p class="estado-escritorio">Las conversaciones que crees se guardarán en este equipo.</p>{/if}
-    </aside>
+  <div class="division-conversar" class:con-lateral={mostrarLateral} data-momento-contenido>
+    {#if mostrarLateral}
+      <aside class="lateral-conversar" aria-label="Conversaciones guardadas" bind:this={barraConversaciones}>
+        {@render listaConversaciones()}
+      </aside>
+    {/if}
     <div class="detalle" bind:this={detalle} class:portada={!coordinando && portada}>
       {#if coordinadorVisitado || coordinando}
         <div class="inspector-escritorio coordinador" hidden={!coordinando}>
@@ -630,29 +639,164 @@
 {/if}
 
 <style>
-  .division-escritorio.conversar { grid-template-columns:clamp(205px, 25%, 300px) minmax(0, 1fr); }
-  .portada { justify-content:safe center; overflow:auto; }
-  @container aplicacion (max-width:560px) { .division-escritorio.conversar { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr); } .conversar .lateral-escritorio { max-height:8rem; } }
-  .detalle { display:flex; flex-direction:column; min-width:0; min-height:0; }
-  .coordinador { flex:1; }
-  .lateral-escritorio { padding-block-end:10px; }
-  .fila-principal { display:grid; gap:3px; width:100%; min-width:0; }
-  .ficha-chat { width:100%; border:0; border-bottom:1px solid var(--linea); border-radius:0; padding:6px 10px; text-align:start; }
-  .ficha-chat[aria-current='true'] { background:var(--sel); color:var(--txt); }
-  :global(:root[data-ventana-inactiva]) .ficha-chat[aria-current='true'] { background:color-mix(in srgb, var(--sel) 55%, transparent); color:var(--txt2); }
-  .editando-titulo { background:var(--hover); }
-  .editando-titulo[aria-current='true'] { background:var(--sel); }
-  .campo-titulo { flex:1; min-width:0; width:100%; height:22px; padding:0 5px; border:1px solid var(--focus-line); border-radius:4px; background:var(--campo); color:var(--txt); font-weight:600; }
-  .resumen-ficha { display:flex; align-items:baseline; justify-content:space-between; gap:6px; min-width:0; }
-  .resumen-ficha time,.extracto,.proyecto-chat { color:var(--txt2); font-size:var(--f-sec); }
-  .resumen-ficha time { white-space:nowrap; flex:none; }
-  .extracto,.proyecto-chat { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .proyecto-chat :global(svg) { vertical-align:middle; margin-inline-end:3px; color:var(--salvia-estado, var(--ok)); }
-  .fila-principal strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .fila-principal small, time { font-variant-numeric:tabular-nums; }
-  p { margin:0; line-height:1.5; overflow-wrap:anywhere; }
-  .resultado h3 { margin:0; font-size:var(--f-base); }
-  .resultado { display:grid; justify-items:start; gap:6px; width:100%; max-width:72ch; margin:12px auto; padding-block:10px; border-block-start:1px solid var(--linea); }
-  textarea { width:100%; min-width:0; min-height:32px; padding:6px; border:0; border-radius:var(--r-sm); background:var(--campo); color:var(--txt); font:inherit; line-height:1.5; resize:vertical; }
-  label { display:grid; gap:4px; }
+  .conversar-raiz {
+    background: var(--hoy-fondo);
+    color: var(--txt);
+    container-type: inline-size;
+  }
+  .barra-conversar :global(.barra-herramientas),
+  .barra-conversar :global(header) {
+    background: var(--hoy-fondo);
+    border-bottom: 0;
+  }
+  .division-conversar {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+  }
+  .division-conversar.con-lateral {
+    grid-template-columns: clamp(220px, 24%, 290px) minmax(0, 1fr);
+  }
+  @container (max-width: 720px) {
+    .division-conversar.con-lateral {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .lateral-conversar {
+      max-height: 11rem;
+      padding-block-end: 8px;
+    }
+  }
+  .lateral-conversar {
+    overflow: auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px 10px 20px 14px;
+    border: 0;
+    background: transparent;
+  }
+  .lista-chat {
+    display: grid;
+    gap: 18px;
+  }
+  .grupo-chat :global(header) {
+    margin-bottom: 4px;
+    padding-inline: 10px;
+  }
+  .grupo-chat :global(h2) {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--txt3);
+    font-family: var(--sans);
+  }
+  .filas-grupo {
+    display: grid;
+    gap: 2px;
+  }
+  .detalle {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    container-type: inline-size;
+  }
+  .portada {
+    justify-content: safe center;
+    overflow: auto;
+    padding-bottom: clamp(12px, 5vh, 52px);
+  }
+  .coordinador { flex: 1; }
+  .fila-principal { display: grid; gap: 3px; width: 100%; min-width: 0; }
+  .ficha-chat {
+    display: flex;
+    width: 100%;
+    border: 0;
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: transparent !important;
+    color: var(--txt);
+    text-align: start;
+    cursor: pointer;
+  }
+  .ficha-chat:hover:not(:disabled) {
+    background: var(--hoy-fila) !important;
+  }
+  .ficha-chat[aria-current='true'] {
+    background: var(--hoy-suave) !important;
+    color: var(--hoy-titulo);
+  }
+  .ficha-chat:focus-visible {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: -2px;
+  }
+  .ficha-chat:disabled { opacity: 0.6; cursor: default; }
+  :global(:root[data-ventana-inactiva]) .ficha-chat[aria-current='true'] {
+    background: var(--hoy-fila) !important;
+    color: var(--txt2);
+  }
+  .editando-titulo { background: var(--hoy-fila); }
+  .editando-titulo[aria-current='true'] { background: var(--hoy-suave); }
+  .campo-titulo {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: 24px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--hoy-fondo);
+    color: var(--hoy-titulo);
+    font-weight: 600;
+    outline: 2px solid var(--hoy-titulo);
+  }
+  .resumen-ficha { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+  .resumen-ficha strong {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ficha-chat[aria-current='true'] .resumen-ficha strong { font-weight: 600; }
+  .proyecto-chat time { flex: none; font-variant-numeric: tabular-nums; }
+  .nombre-proyecto { overflow: hidden; text-overflow: ellipsis; }
+  .proyecto-chat {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    color: var(--txt3);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+  .resultado h3 { margin: 0; font: 700 17px var(--titulo); color: var(--hoy-titulo); }
+  .resultado {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    width: 100%;
+    max-width: 72ch;
+    margin: 16px auto;
+    padding: 12px 0;
+    border: 0;
+  }
+  textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--hoy-fila);
+    color: var(--txt);
+    font: inherit;
+    line-height: 1.5;
+    resize: vertical;
+  }
+  label { display: grid; gap: 4px; width: 100%; font-size: 14px; color: var(--txt2); }
 </style>

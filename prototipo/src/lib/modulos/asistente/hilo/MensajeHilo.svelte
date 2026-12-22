@@ -75,7 +75,7 @@
     <div class="fila-asistente">
       {#if mostrarOrbe}
         <span class="orbe-asistente" aria-hidden="true">
-          <Orbe estado={orbe} tamano={20} decorativo fijo={!aplicando} />
+          <Orbe estado={orbe} tamano={22} decorativo fijo={!aplicando} />
         </span>
       {/if}
       <div class="cuerpo-asistente">
@@ -111,7 +111,7 @@
   .mensaje-hilo.usuario {
     align-items: flex-end;
     align-self: flex-end;
-    max-width: 85%;
+    max-width: 78%;
   }
 
   .mensaje-hilo.asistente {
@@ -122,10 +122,10 @@
   }
 
   .pildora-usuario {
-    padding: 8px 14px;
-    border-radius: var(--r-capsula);
-    background: var(--hover-vista);
-    color: var(--txt);
+    padding: 10px 16px;
+    border-radius: 16px 16px 4px 16px;
+    background: var(--hoy-fila);
+    color: var(--hoy-titulo);
     min-width: 0;
   }
 
@@ -133,7 +133,8 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    line-height: 1.5;
+    font-size: 15.5px;
+    line-height: 1.55;
     -webkit-user-select: text;
     user-select: text;
   }
@@ -141,23 +142,24 @@
   .fila-asistente {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: 12px;
     width: 100%;
     min-width: 0;
   }
 
   .orbe-asistente {
     flex: none;
-    margin-top: 2px;
+    margin-top: 3px;
     display: inline-flex;
   }
 
   .cuerpo-asistente {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     flex: 1;
     min-width: 0;
+    font-size: 15.5px;
   }
 
   .pie-asistente {

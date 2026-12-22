@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import CajaDictado from '$lib/ui/voz/CajaDictado.svelte';
   import type { Proveedor } from '../modelo';
@@ -70,7 +71,7 @@
   <div class="estado-proveedor">
     <p class="estado-escritorio" role="status">{avisoSesion.texto}</p>
     {#if avisoSesion.mostrarBoton}
-      <button class="control-vista fantasma" type="button" disabled={comprobando || ocupado || aplicando} onclick={alComprobar}>Comprobar sesión</button>
+      <BotonPagina variante="discreto" tamano="fila" disabled={comprobando || ocupado || aplicando} onclick={alComprobar}>Comprobar sesión</BotonPagina>
     {/if}
   </div>
 {/if}
@@ -125,15 +126,15 @@
     {/snippet}
     {#snippet accion()}
       {#if ocupado || aplicando}
-        <button class="control-vista" type="button" onclick={alCancelar}>Detener</button>
+        <BotonPagina variante="suave" tamano="fila" onclick={alCancelar}>Detener</BotonPagina>
       {:else}
         <button
-          class="control-vista icono-vista"
+          class="boton-enviar"
           type="submit"
           aria-label={etiquetaEnviar}
           title={notaPrivacidad}
           disabled={comprobando || vozOcupada || !proveedor || !mensaje.trim() || mensaje.length > 1000}
-        ><EtiquetaRodante><Icono nombre="enviar" /></EtiquetaRodante></button>
+        ><EtiquetaRodante><Icono nombre="enviar" tamano={16} /></EtiquetaRodante></button>
       {/if}
     {/snippet}
   </CajaDictado>
@@ -143,26 +144,81 @@
 {/if}
 
 <style>
-  .estado-proveedor { display: flex; gap: 6px; align-items: center; margin-block-end: 6px; }
-  .estado-proveedor p { flex: 1; margin: 0; padding: 2px 0; }
-  .compositor { border: 1px solid var(--linea2); border-radius: var(--r-md); background: var(--campo); }
-  .compositor:focus-within { border-color: var(--focus-line); }
+  .estado-proveedor { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block-end: 8px; padding-inline: 4px; }
+  .estado-proveedor p { flex: 1; margin: 0; padding: 2px 0; color: var(--txt2); font-size: 14px; }
+  .compositor {
+    border: 0;
+    border-radius: 20px;
+    background: var(--hoy-fila);
+    padding: 4px 6px;
+  }
+  .compositor:focus-within {
+    background: var(--hoy-suave);
+    outline: 2px solid color-mix(in srgb, var(--hoy-titulo) 22%, transparent);
+    outline-offset: 0;
+  }
   textarea {
     width: 100%;
     min-width: 0;
-    min-height: 32px;
-    padding: 6px;
+    min-height: 40px;
+    padding: 10px 12px 6px;
     border: 0;
-    border-radius: var(--r-sm);
+    border-radius: 14px;
     background: transparent;
     color: var(--txt);
-    font: inherit;
-    line-height: 1.5;
-    resize: vertical;
-    max-height: 24vh;
+    font: 400 16px/1.5 var(--sans);
+    resize: none;
+    max-height: 26vh;
+  }
+  textarea::placeholder {
+    color: var(--txt3);
   }
   textarea:focus,
   textarea:focus-visible { outline: none; }
   textarea.oculto-dictado { visibility: hidden; resize: none; }
-  .compositor :global(.icono-vista) { border-radius: 50%; }
+  .boton-enviar {
+    display: grid;
+    place-items: center;
+    inline-size: 34px;
+    block-size: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--hoy-lleno) !important;
+    color: var(--hoy-sobre-lleno) !important;
+    cursor: pointer;
+    flex: none;
+  }
+  .boton-enviar:hover:not(:disabled) {
+    background: var(--hoy-lleno-hover) !important;
+  }
+  .boton-enviar:focus-visible {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: 2px;
+  }
+  .boton-enviar:disabled {
+    opacity: 0.32;
+    cursor: default;
+  }
+  .compositor :global(.mic) {
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--txt2) !important;
+    inline-size: 34px;
+    block-size: 34px;
+    min-height: 34px;
+    border-radius: 50%;
+  }
+  .compositor :global(.mic:hover:not(:disabled)) {
+    background: var(--hoy-suave-hover) !important;
+    color: var(--txt) !important;
+  }
+  .compositor :global(.mic:focus-visible) {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: 2px;
+  }
+  .compositor :global(.mic.grande) {
+    background: var(--hoy-suave) !important;
+    color: var(--txt) !important;
+  }
 </style>
