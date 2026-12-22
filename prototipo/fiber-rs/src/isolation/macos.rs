@@ -173,12 +173,38 @@ fn cerrar_descendientes(pgid: i32, child: &mut std::process::Child, limpiar: boo
     Ok(true)
 }
 
-fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, canal: CanalSalida, callback: Option<OutputCallback>, token: Option<Arc<str>>) -> std::thread::JoinHandle<String> {
+/// Tras salir (o cerrarse) el proceso principal, cuánto se espera el EOF de la tubería.
+/// Un nieto que heredó stdout/stderr no puede retener la lectura más que esto.
+const GRACIA_LECTURA: Duration = Duration::from_secs(2);
+pub const AVISO_LECTURA_CORTADA: &str = "Quimera dejó de leer la salida: un proceso descendiente mantenía abierta la tubería";
+pub const AVISO_DESCENDIENTES_SEPARADOS: &str = "Quimera cerró procesos descendientes que se habían separado del grupo";
+
+/// Espera datos en `fd` en tramos cortos; `false` si hay que dejar de leer.
+fn esperar_lectura(fd: i32, abandonar: &AtomicBool) -> bool {
+    loop {
+        if abandonar.load(Ordering::SeqCst) { return false; }
+        let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        match unsafe { libc::poll(&mut p, 1, 100) } {
+            0 => continue,
+            n if n > 0 => return true,
+            _ if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted => continue,
+            _ => return false,
+        }
+    }
+}
+
+fn leer_salida(mut pipe: impl Read + std::os::fd::AsRawFd + Send + 'static, bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>, excedido: std::sync::Arc<AtomicBool>, abandonar: Arc<AtomicBool>, canal: CanalSalida, callback: Option<OutputCallback>, token: Option<Arc<str>>) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut salida = Vec::new();
         let mut trozo = [0; 8192];
         let mut linea = Vec::new();
-        while let Ok(n) = pipe.read(&mut trozo) {
+        let fd = pipe.as_raw_fd();
+        while esperar_lectura(fd, &abandonar) {
+            let n = match pipe.read(&mut trozo) {
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            };
             if n == 0 { break; }
             let previo = bytes.fetch_add(n, Ordering::SeqCst);
             if previo + n > OUTPUT_LIMIT { excedido.store(true, Ordering::SeqCst); }
@@ -197,6 +223,34 @@ fn leer_salida(mut pipe: impl Read + Send + 'static, bytes: std::sync::Arc<std::
         if !linea.is_empty() { if let Some(callback) = &callback { callback(canal, &redactar(String::from_utf8_lossy(&linea), token.as_deref())); } }
         redactar(String::from_utf8_lossy(&salida), token.as_deref()).into_owned()
     })
+}
+
+/// Al salir de la ejecución por cualquier camino, cierra a los descendientes que se
+/// separaron del grupo y suelta a los lectores, para que nada retenga la tubería.
+struct Cierre {
+    arbol: super::descendientes::Arbol,
+    abandonar: Arc<AtomicBool>,
+}
+
+impl Drop for Cierre {
+    fn drop(&mut self) {
+        self.arbol.terminar_escapados();
+        self.abandonar.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Une a los lectores; si el EOF no llega en `GRACIA_LECTURA`, los suelta.
+/// Devuelve también si hubo que cortar la lectura.
+fn unir_lectores(stdout: std::thread::JoinHandle<String>, stderr: std::thread::JoinHandle<String>, abandonar: &AtomicBool) -> Result<(String, String, bool), String> {
+    let inicio = std::time::Instant::now();
+    while !(stdout.is_finished() && stderr.is_finished()) && inicio.elapsed() < GRACIA_LECTURA {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let cortada = !(stdout.is_finished() && stderr.is_finished());
+    if cortada { abandonar.store(true, Ordering::SeqCst); }
+    let stdout = stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
+    let stderr = stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
+    Ok((stdout, stderr, cortada))
 }
 
 impl Aislamiento for AislamientoMacOs {
@@ -250,15 +304,18 @@ impl AislamientoMacOs {
         let mut child = cmd.spawn().map_err(|e| format!("MACOS_SANDBOX_EXEC: no se pudo lanzar {}: {e}", solicitud.programa))?;
         let pgid = child.id() as i32;
         let mut huella = crate::huella_sistema::Grupo::nuevo(pgid);
+        let abandonar = Arc::new(AtomicBool::new(false));
+        let mut cierre = Cierre { arbol: super::descendientes::Arbol::nuevo(pgid), abandonar: abandonar.clone() };
         let bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let excedido = std::sync::Arc::new(AtomicBool::new(false));
-        let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stdout, callback.clone(), token.clone());
-        let stderr = leer_salida(child.stderr.take().unwrap(), bytes.clone(), excedido.clone(), CanalSalida::Stderr, callback.clone(), token);
+        let stdout = leer_salida(child.stdout.take().unwrap(), bytes.clone(), excedido.clone(), abandonar.clone(), CanalSalida::Stdout, callback.clone(), token.clone());
+        let stderr = leer_salida(child.stderr.take().unwrap(), bytes.clone(), excedido.clone(), abandonar.clone(), CanalSalida::Stderr, callback.clone(), token);
         let inicio = std::time::Instant::now();
         let mut silencio = super::silencio::Vigilancia::nueva(solicitud.silence_timeout_ms);
         let procesos_cerrados;
         let estado = loop {
             if let Some(grupo) = &mut huella { grupo.observar(); }
+            cierre.arbol.observar();
             let motivo = if cancelado.load(Ordering::SeqCst) { Some("CANCELLED".to_string()) }
                 else if excedido.load(Ordering::SeqCst) { Some("OUTPUT_LIMIT".to_string()) }
                 else if solicitud.timeout_ms.is_some_and(|ms| inicio.elapsed() >= Duration::from_millis(ms)) {
@@ -267,12 +324,13 @@ impl AislamientoMacOs {
             if let Some(motivo) = motivo {
                 terminar_grupo(pgid, &mut child, motivo.starts_with("TIMEOUT:") || motivo.starts_with("SILENCIO:"))
                     .map_err(|e| if motivo.starts_with("SILENCIO:") { format!("{motivo}; {e}") } else { e })?;
-                stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
-                stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
+                cierre.arbol.terminar_escapados();
+                unir_lectores(stdout, stderr, &abandonar)?;
                 return Err(motivo);
             }
             match child.try_wait() {
                 Ok(Some(estado)) => {
+                    cierre.arbol.observar_ahora();
                     procesos_cerrados = cerrar_descendientes(pgid, &mut child, solicitud.limpiar_descendientes)?;
                     break estado;
                 }
@@ -280,8 +338,11 @@ impl AislamientoMacOs {
                 Err(e) => { terminar_grupo(pgid, &mut child, false)?; return Err(format!("MACOS_SANDBOX_WAIT: {e}")); }
             }
         };
-        let stdout = stdout.join().map_err(|_| "MACOS_STDOUT_PANIC")?;
-        let mut stderr = stderr.join().map_err(|_| "MACOS_STDERR_PANIC")?;
+        let separados = cierre.arbol.terminar_escapados();
+        let (stdout, mut stderr, cortada) = unir_lectores(stdout, stderr, &abandonar)?;
+        for (aviso, ocurrio) in [(AVISO_DESCENDIENTES_SEPARADOS, separados), (AVISO_LECTURA_CORTADA, cortada)] {
+            if ocurrio { stderr.push_str(&format!("\n{aviso}\n")); }
+        }
         if procesos_cerrados {
             stderr.push_str(&format!("\n{}\n", super::AVISO_PROCESOS_PRUEBAS));
             if let Some(callback) = callback { callback(CanalSalida::Stderr, super::AVISO_PROCESOS_PRUEBAS); }
@@ -296,6 +357,7 @@ mod tests {
     use super::*;
     use crate::isolation::ModoAislamiento;
     use std::path::PathBuf;
+    use std::sync::Mutex;
 
     fn solicitud(programa: &str, args: &[&str]) -> SolicitudAislada {
         SolicitudAislada {
@@ -479,9 +541,12 @@ mod tests {
         let entrada = format!("antes {token}\ndespués {token}");
         let lineas = Arc::new(std::sync::Mutex::new(Vec::new()));
         let copia = lineas.clone();
+        let (lectura, mut escritura) = std::io::pipe().unwrap();
+        std::io::Write::write_all(&mut escritura, entrada.as_bytes()).unwrap();
+        drop(escritura);
         let salida = leer_salida(
-            std::io::Cursor::new(entrada.into_bytes()),
-            Arc::default(), Arc::default(), CanalSalida::Stderr,
+            lectura,
+            Arc::default(), Arc::default(), Arc::default(), CanalSalida::Stderr,
             Some(Arc::new(move |_, linea| copia.lock().unwrap().push(linea.to_owned()))),
             Some(Arc::from(token)),
         ).join().unwrap();
@@ -745,5 +810,88 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// Nieto que se va a otra sesión (como `spawn(..., { detached: true })`) y hereda stdout/stderr.
+    const NIETO_SEPARADO: &str = "perl -e 'use POSIX qw(setsid); setsid(); $|=1; print \"nieto=$$\\n\"; exec \"sleep\", \"60\"' &";
+
+    fn pid_nieto(texto: &str) -> i32 {
+        texto.lines().find_map(|l| l.strip_prefix("nieto=")).and_then(|p| p.trim().parse().ok())
+            .unwrap_or_else(|| panic!("sin pid del nieto en: {texto}"))
+    }
+
+    fn vivo(pid: i32) -> bool {
+        unsafe { kill(pid, 0) == 0 }
+    }
+
+    fn espera_muerte(pid: i32) -> bool {
+        let inicio = std::time::Instant::now();
+        while vivo(pid) && inicio.elapsed() < Duration::from_secs(3) { std::thread::sleep(Duration::from_millis(20)); }
+        !vivo(pid)
+    }
+
+    #[test]
+    fn nieto_separado_con_tuberia_abierta_no_cuelga_y_muere() {
+        // El lanzador vive un rato (como `bun run quimera:dev`) y sale dejando al nieto.
+        let sol = solicitud("/bin/sh", &["-c", &format!("{NIETO_SEPARADO} sleep 0.6; echo fin")]);
+        let lineas = Mutex::new(Vec::new());
+        let inicio = std::time::Instant::now();
+        let salida = AislamientoMacOs.ejecutar_cancelable_con_lineas(&sol, &AtomicBool::new(false), &|_, l| lineas.lock().unwrap().push(l.to_owned())).unwrap();
+        assert!(inicio.elapsed() < Duration::from_secs(8), "tardó {:?}", inicio.elapsed());
+        assert_eq!(salida.exit_code, 0);
+        assert!(salida.stdout.contains("fin"));
+        let nieto = pid_nieto(&salida.stdout);
+        assert!(espera_muerte(nieto), "el nieto {nieto} sigue vivo");
+        assert!(salida.stderr.contains(AVISO_DESCENDIENTES_SEPARADOS), "{}", salida.stderr);
+        assert!(lineas.lock().unwrap().iter().any(|l| l == "fin"));
+    }
+
+    #[test]
+    fn cancelar_cierra_al_nieto_separado_y_vuelve_a_tiempo() {
+        // Lo que hace `con_proceso` al terminar de usar la app: activa `detener`.
+        let sol = solicitud("/bin/sh", &["-c", &format!("{NIETO_SEPARADO} sleep 60")]);
+        let detener = AtomicBool::new(false);
+        let lineas = Mutex::new(Vec::new());
+        let inicio = std::time::Instant::now();
+        let error = std::thread::scope(|s| {
+            s.spawn(|| {
+                while !lineas.lock().unwrap().iter().any(|l: &String| l.starts_with("nieto=")) && inicio.elapsed() < Duration::from_secs(5) {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                std::thread::sleep(Duration::from_millis(300));
+                detener.store(true, Ordering::SeqCst);
+            });
+            AislamientoMacOs.ejecutar_cancelable_con_lineas(&sol, &detener, &|_, l| lineas.lock().unwrap().push(l.to_owned())).unwrap_err()
+        });
+        assert_eq!(error, "CANCELLED");
+        assert!(inicio.elapsed() < Duration::from_secs(10), "tardó {:?}", inicio.elapsed());
+        let nieto = pid_nieto(&lineas.lock().unwrap().join("\n"));
+        assert!(espera_muerte(nieto), "el nieto {nieto} sigue vivo");
+    }
+
+    #[test]
+    fn lectura_no_espera_el_eof_de_un_nieto_que_no_se_alcanzo_a_ver() {
+        // Un nieto que quedó huérfano antes de observarlo conserva el escritor abierto.
+        let abrir = |abandonar: &Arc<AtomicBool>| {
+            let (lectura, mut escritura) = std::io::pipe().unwrap();
+            std::io::Write::write_all(&mut escritura, b"fin\n").unwrap();
+            let lector = leer_salida(lectura, Arc::default(), Arc::default(), abandonar.clone(), CanalSalida::Stdout, None, None);
+            (escritura, lector)
+        };
+        let abandonar = Arc::new(AtomicBool::new(false));
+        let (_nieto, stdout) = abrir(&abandonar);
+        let (_nieto2, stderr) = abrir(&abandonar);
+        let inicio = std::time::Instant::now();
+        let (salida, _, cortada) = unir_lectores(stdout, stderr, &abandonar).unwrap();
+        assert!(inicio.elapsed() < GRACIA_LECTURA + Duration::from_secs(2), "tardó {:?}", inicio.elapsed());
+        assert!(cortada);
+        assert_eq!(salida, "fin\n");
+        // Con EOF a tiempo no se corta nada.
+        let abandonar = Arc::new(AtomicBool::new(false));
+        let (escritura, stdout) = abrir(&abandonar);
+        let (escritura2, stderr) = abrir(&abandonar);
+        drop((escritura, escritura2));
+        let (_, _, cortada) = unir_lectores(stdout, stderr, &abandonar).unwrap();
+        assert!(!cortada);
     }
 }

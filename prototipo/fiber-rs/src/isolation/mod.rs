@@ -30,6 +30,8 @@ pub mod macos;
 #[cfg(target_os = "macos")]
 mod privado;
 #[cfg(target_os = "macos")]
+mod descendientes;
+#[cfg(target_os = "macos")]
 pub(crate) mod git_worktree;
 #[cfg(target_os = "macos")]
 pub mod navegador;
