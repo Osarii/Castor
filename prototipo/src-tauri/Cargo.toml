@@ -36,6 +36,7 @@ dependencias-rs = { path = "../dependencias-rs" }
 instalador-rs = { path = "../instalador-rs" }
 automatas-rs = { path = "../automatas-rs" }
 servidor-rs = { path = "../servidor-rs" }
+movil-rs = { path = "../movil-rs" }
 sha2 = "0.10"
 # Versiones ya presentes en el árbol de Tauri y del servidor embebido.
 dirs = "7"

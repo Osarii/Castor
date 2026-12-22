@@ -3,7 +3,7 @@
   import { desde, fotogramas } from '$lib/ui/movimiento';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
   import { cuadrosOrbe } from './cuadrosOrbe';
-  import { aspectoDe, prepararOrbe, reloj as relojAspecto } from './puntos';
+  import { encima, interiorPara, reloj as relojFigura, vigasDe } from './figura';
   import { estilosOrbe, fpsOrbe, type EstadoOrbe } from './orbeModelo';
 
   let { estado = 'reposo', tamano = 32, decorativo = false, fijo = false }: {
@@ -33,11 +33,8 @@
   $effect(() => {
     const config = estilo;
     const actual = estado;
-    const activo = actual !== 'reposo' && actual !== 'error' && actual !== 'listo';
     const fps = fpsOrbe(actual);
-    const aspecto = aspectoDe(config.forma, config.variante);
-    const orbe = prepararOrbe(aspecto, tamano, { densidad: tamano >= 28 ? 1.15 : 1 });
-    const clave = `${aspecto}@${config.velocidad}`;
+    const clave = `${config.gesto}@${config.velocidad}`;
     const fijoActual = fijo;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -49,46 +46,51 @@
     ctx.setTransform(escala, 0, 0, escala, 0, 0);
 
     const centro = tamano / 2;
-    let ultimoT = 0, tinte = '';
-    let halo: CanvasGradient | undefined;
+    // Los vértices llegan a 1/cos(30°) y los gestos separan las vigas: deja aire para ambos.
+    const radio = centro * .78;
+    const separacion = Math.max(.9, tamano * .02);
+    let inicio: number | undefined;
+    let ultimoT = config.gesto === 'armar' ? 10_000 : 0, tinte = '';
     function colores() {
       tinte = getComputedStyle(sonda).color;
-      if (tinte && typeof ctx?.createRadialGradient === 'function') {
-        const grad = ctx.createRadialGradient(centro, centro, centro * .08, centro, centro, centro * .98);
-        grad.addColorStop(0, tinte);
-        grad.addColorStop(1, 'transparent');
-        halo = grad;
-      } else {
-        halo = undefined;
-      }
       cuadros.invalidar();
       reloj.pedir();
     }
 
     const cuadros = cuadrosOrbe(config.limite, (ahora, quieto) => {
-      // Los orbes iguales comparten reloj. En reposo conservan su último cuadro.
-      if (!quieto) ultimoT = relojAspecto(clave, ahora, config.velocidad);
+      // Las figuras con el mismo gesto comparten reloj; armarse empieza de nuevo cada vez.
+      if (!quieto) {
+        if (config.gesto === 'armar') ultimoT = ahora - (inicio ??= ahora);
+        else ultimoT = relojFigura(clave, ahora, config.velocidad);
+      }
       ctx.clearRect(0, 0, tamano, tamano);
-      const onda = activo && !quieto ? Math.sin(ultimoT * .0024) : 0;
-      const pulso = .5 + .5 * onda;
-      if (halo) {
-        ctx.globalAlpha = actual === 'error' ? .14 : activo ? .12 + .1 * pulso : .08;
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(centro, centro, centro * (.92 + .06 * pulso), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      const respiro = activo && !quieto ? 1 + .035 * onda : 1;
       ctx.fillStyle = tinte;
-      for (const p of orbe.cuadro(ultimoT)) {
-        if (p.a < .005) continue;
-        const x = respiro === 1 ? p.x : centro + (p.x - centro) * respiro;
-        const y = respiro === 1 ? p.y : centro + (p.y - centro) * respiro;
-        ctx.globalAlpha = p.a;
+      ctx.strokeStyle = tinte;
+      ctx.lineWidth = encima(config.gesto) ? separacion * 2 : separacion * 1.4;
+      ctx.lineJoin = 'round';
+      const trazar = (puntos: [number, number][]) => {
         ctx.beginPath();
-        ctx.arc(x, y, p.r, 0, Math.PI * 2);
+        puntos.forEach(([x, y], i) => i ? ctx.lineTo(centro + x * radio, centro + y * radio) : ctx.moveTo(centro + x * radio, centro + y * radio));
+        ctx.closePath();
+      };
+      const vigas = vigasDe(config.gesto, ultimoT, interiorPara(tamano));
+      // Las juntas se recortan y dejan ver el fondo en cualquier tema. Si las vigas se enciman,
+      // cada una recorta su contorno sobre las anteriores; si no, se recortan todas al final.
+      const encimadas = encima(config.gesto);
+      const borrar = (relleno: boolean) => {
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'destination-out';
+        if (relleno) ctx.fill();
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+      };
+      for (const { puntos, alfa } of vigas) {
+        trazar(puntos);
+        if (encimadas) borrar(true);
+        ctx.globalAlpha = alfa;
         ctx.fill();
       }
+      if (!encimadas) for (const { puntos } of vigas) { trazar(puntos); borrar(false); }
       ctx.globalAlpha = 1;
     }, fps);
     const reloj = lienzoVisible(canvas, ahora => cuadros.cuadro(ahora, fijoActual || movimientoReducido()), true);

@@ -1,0 +1,105 @@
+// Pruebas de la lógica y vistas previas sin Xcode. Se ejecutan con ./probar.sh
+import AppKit
+import SwiftUI
+
+nonisolated(unsafe) var fallos = 0
+func comprobar(_ ok: Bool, _ que: String) { print(ok ? "ok    \(que)" : "FALLA \(que)"); if !ok { fallos += 1 } }
+
+func fase(_ n: Int, _ t: String, _ e: String) -> String { #"{"id":"fase-\#(n)","titulo":"\#(t)","estado":"\#(e)"}"# }
+func fases(_ nombres: [String], hechas: Int, siguiente: String) -> String {
+    "[" + nombres.enumerated().map { i, t in fase(i + 1, t, i < hechas ? "verificada" : i == hechas ? siguiente : "pendiente") }.joined(separator: ",") + "]"
+}
+let vigilia = fases(["Datos locales y alineación de palabras", "Biblioteca de escritorio", "Reproductor karaoke y sincronización", "Servidor de libros", "Escuchar juntos", "Instaladores locales"], hechas: 2, siguiente: "en_curso")
+let brujula = fases(["Contenido educativo", "Partidos e historia", "Navegación y corrientes", "Explorador de partidos", "Test privado y glosario", "Auditoría de neutralidad"], hechas: 2, siguiente: "atencion")
+let cenit = fases(["Servidor y globo 3D", "Costa Rica con sismos", "Satélites", "Por dentro", "Acabado", "App completa", "Ajustes finales"], hechas: 6, siguiente: "pendiente")
+let play = fases(["Catálogo", "Descubrimiento", "API local", "Biblioteca", "Integración"], hechas: 5, siguiente: "pendiente")
+let suelta = fases(["Arreglo del menú"], hechas: 1, siguiente: "pendiente")
+let vivo = #""id":"v","titulo":"Vigilia de libros","estado":"trabajando","fases":\#(vigilia),"fase_actual":2,"ahora":"Ejecutando las pruebas del reproductor.","agente":"Codex","acciones":[{"accion":"pausar","usa_cuota":false},{"accion":"cancelar_fase","fase":"fase-3","usa_cuota":false}]"#
+let revisar = #""id":"b","titulo":"Brújula Tica","estado":"atencion","fases":\#(brujula),"fase_actual":2,"aviso":{"fase":"fase-3","titulo":"La revisión quedó incompleta","detalle":"El cambio es muy grande y el revisor no pudo leerlo completo. Al volver a auditar se revisa por partes.","revisor":"Claude"},"acciones":[{"accion":"volver_a_auditar","fase":"fase-3","usa_cuota":true}]"#
+let json = #"""
+{"equipo":"Mac mini","proyectos":[
+{"id":"s","titulo":"Landing de empanadas","estado":"terminado","fases":\#(suelta),"fase_actual":0,"acciones":[]},
+{"id":"p","titulo":"Quimera Play","estado":"terminado","fases":\#(play),"fase_actual":4,"acciones":[]},
+{"id":"c","titulo":"Cenit","estado":"pausado","fases":\#(cenit),"fase_actual":6,"acciones":[{"accion":"continuar","usa_cuota":true}]},
+{\#(revisar)},{\#(vivo)}]}
+"""#
+let inicio = Int((Date.now.timeIntervalSince1970 - 724) * 1000)
+let detalleVivo = #"{\#(vivo),"inicio_ms":\#(inicio),"pasos":[{"texto":"a","estado":"hecho"},{"texto":"b","estado":"hecho"},{"texto":"c","estado":"en_curso"}],"eventos":[{"texto":"Editó src/lib/reproductor.ts","cantidad":2,"fallo":false},{"texto":"Leyó la guía de estilo","cantidad":1,"fallo":false},{"texto":"Falló una prueba","cantidad":1,"fallo":true},{"texto":"Pasaron 48 pruebas","cantidad":1,"fallo":false}]}"#
+let detalleRevisar = #"{\#(revisar),"pasos":[],"eventos":[],"pruebas_pasadas":48,"archivos_cambiados":23}"#
+func leer<T: Decodable>(_ t: T.Type, _ s: String) throws -> T { try JSONDecoder.quimera.decode(t, from: Data(s.utf8)) }
+
+let lista = try leer(Lista.self, json), dv = try leer(Detalle.self, detalleVivo), dr = try leer(Detalle.self, detalleRevisar)
+
+comprobar(lista.proyectos.count == 5 && lista.proyectos[4].puede(.cancelarFase)?.fase == "fase-3", "lee la lista y sus acciones")
+comprobar(dv.proyecto.agente == "Codex" && dv.eventos.count == 4 && dv.inicio != nil, "lee el detalle con el proyecto incluido")
+comprobar(dr.pruebasPasadas == 48 && dr.archivosCambiados == 23 && dr.proyecto.aviso?.revisor == "Claude", "lee pruebas, archivos y revisor")
+let futuro = try leer(Proyecto.self, #"{"id":"x","titulo":"X","estado":"nuevo","fases":[{"id":"f","titulo":"F","estado":"otro"}],"acciones":[{"accion":"borrar_todo","usa_cuota":false}]}"#)
+comprobar(futuro.estado == .enEspera && futuro.fases[0].estado == .pendiente && futuro.puede(.continuar) == nil, "un valor desconocido no rompe la lectura")
+
+let clave = String(repeating: "a", count: 24)
+comprobar(CodigoMac("quimera:100.111.187.113:8790#\(clave)")?.direccion == "100.111.187.113:8790", "acepta el código de la Mac")
+for malo in ["quimera:8.8.8.8:8790#\(clave)", "quimera:100.128.0.1:8790#\(clave)", "quimera:100.64.0.1.evil.com:8790#\(clave)", "quimera:100.64.0.1@evil.com:80#\(clave)",
+             "https://100.64.0.1:8790#\(clave)", "quimera:100.64.0.1:0#\(clave)", "quimera:100.64.0.1:8790#corto", "quimera:100.64.0.1:8790/x#\(clave)", ""] {
+    comprobar(CodigoMac(malo) == nil, "rechaza «\(malo.prefix(44))»")
+}
+let novedades = Avisos.novedades(antes: ["v": "trabajando", "b": "trabajando", "c": "pausado", "p": "terminado"], ahora: lista.proyectos).map(\.id)
+comprobar(novedades == ["b"], "avisa solo por cambios que importan")
+for n in [3, 4, 6, 7, 12] {
+    let v = (0..<n).flatMap { Vigas.viga(n, 0, $0, arista: Vigas.arista, interior: Vigas.interior) }
+    comprobar(v.allSatisfy { $0.x.isFinite && hypot($0.x, $0.y) <= 1 / cos(.pi / Double(n)) + 1e-9 }, "la figura de \(n) lados cabe en su espacio")
+}
+comprobar((0..<400).allSatisfy { t in (0..<6).allSatisfy { Vigas.rodando(6, $0, tiempo: Double(t) * 0.1, interior: 0.5).allSatisfy { hypot($0.x, $0.y) < 1.16 } } }, "el cargador nunca se sale")
+
+let a = Almacen.muestra(lista, detalles: [dv, dr])
+comprobar(a.destacado?.id == "v" && a.pendientes.map(\.id) == ["b"], "la portada muestra lo que se mueve")
+
+comprobar(Cronometro.texto(65) == "1:05" && Cronometro.texto(3_725) == "1:02:05", "el cronómetro muestra minutos y horas")
+// Recorrido completo contra `cargo run --example demo` en movil-rs, con el cliente real de la app.
+if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(CodigoMac.init) {
+    do {
+        let v = try await Cliente.vincular(codigo, nombre: "Prueba")
+        let c = Cliente(conexion: Conexion(direccion: codigo.direccion, token: v.token, equipo: v.equipo))
+        comprobar(v.comprobacion.count == 4 && v.equipo == "Mac de prueba", "se vincula con el código")
+        do { _ = try await c.lista(); comprobar(false, "espera la aprobación") } catch { comprobar(error as? Falla == .porAprobar, "espera la aprobación") }
+        do { _ = try await Cliente.vincular(codigo, nombre: "Otro"); comprobar(false, "el código no se reutiliza") } catch { comprobar(true, "el código no se reutiliza") }
+        try await Task.sleep(for: .seconds(3))
+        let l = try await c.lista()
+        comprobar(l.proyectos.count == 3, "aprobado, lee los proyectos")
+        let b = l.proyectos.first { $0.id == "b" }!
+        let vuelta = b.puede(.volverAAuditar)!
+        try await c.actuar(vuelta, en: "b")
+        comprobar(try await c.detalle("b").proyecto.estado == .trabajando, "vuelve a auditar y ve el cambio")
+        do { try await c.actuar(vuelta, en: "b"); comprobar(false, "una acción repetida se rechaza") } catch { comprobar((error as? Falla)?.texto.contains("ya no está disponible") == true, "una acción repetida se rechaza") }
+        try await c.desvincular()
+        do { _ = try await c.lista(); comprobar(false, "desvinculado, pierde el acceso") } catch { comprobar(error as? Falla == .sinVinculo, "desvinculado, pierde el acceso") }
+        let lejos = Cliente(conexion: Conexion(direccion: "127.0.0.1:1", token: "x", equipo: ""))
+        do { _ = try await lejos.lista(); comprobar(false, "sin Mac avisa que no hay conexión") } catch { comprobar(error as? Falla == .sinConexion, "sin Mac avisa que no hay conexión") }
+    } catch { comprobar(false, "recorrido completo: \(error)") }
+}
+
+if CommandLine.arguments.count > 1 {
+    let carpeta = URL(fileURLWithPath: CommandLine.arguments[1])
+    _ = NSApplication.shared
+    func foto<V: View>(_ nombre: String, _ vista: V) {
+        let t = NSSize(width: 440, height: 956)
+        let h = NSHostingView(rootView: vista.environment(a).environment(\.colorScheme, .dark).frame(width: 440, height: 956).padding(.top, 0))
+        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: t), styleMask: .borderless, backing: .buffered, defer: false)
+        w.appearance = NSAppearance(named: .darkAqua)
+        w.contentView = h
+        w.orderBack(nil)
+        RunLoop.main.run(until: .now + 1.2)
+        let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 880, pixelsHigh: 1912, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        r.size = t
+        h.cacheDisplay(in: h.bounds, to: r)
+        try! r.representation(using: .png, properties: [:])!.write(to: carpeta.appending(path: "\(nombre).png"))
+        w.close()
+    }
+    foto("1-proyectos", Principal())
+    foto("2-proyecto", PantallaProyecto(id: "v", irAtencion: {}))
+    foto("3-te-necesita", Principal(seccion: .atencion))
+    foto("4-ajustes", Principal(seccion: .ajustes))
+    foto("5-vincular", PantallaVincular())
+    foto("6-cargador", HStack(spacing: 30) { Cargador(tamano: 120); Cargador(tamano: 40); Cargador(tamano: 22); Logo(tamano: 120, fondo: .tinta) }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.fondo))
+}
+print(fallos == 0 ? "Todo bien" : "\(fallos) fallos")
+exit(fallos == 0 ? 0 : 1)

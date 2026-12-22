@@ -4,6 +4,7 @@ mod internet;
 mod importacion;
 mod internet_policy;
 mod auth_github;
+mod movil;
 mod skills;
 mod cerebro;
 mod apps;
@@ -164,6 +165,7 @@ pub fn run() {
             app.manage(despertar::iniciar(app.handle().clone())?);
             automatizaciones::iniciar(app.handle()).map_err(std::io::Error::other)?;
             llavero::configurar(app.handle());
+            movil::iniciar(app.handle());
             api_keys::conectar();
             fiber_rs::revision_api::conectar(
                 |agente| fiber_rs::revision_api::admite(agente) && api_keys::llave_planificador(agente).is_ok(),
@@ -198,6 +200,11 @@ pub fn run() {
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+            movil::telefono_estado,
+            movil::telefono_codigo,
+            movil::telefono_olvidar_codigo,
+            movil::telefono_responder,
+            movil::telefono_quitar,
             automatizaciones::automatizaciones_listar,
             automatizaciones::automatizaciones_guardar,
             automatizaciones::automatizaciones_borrar,

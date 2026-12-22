@@ -1,25 +1,25 @@
 import type { Estado } from '$lib/modulos/asistente/modelo';
-import type { EstadoPuntos } from './puntos';
+import type { Gesto } from './figura';
 
 export const estilosOrbe = {
-  reposo: { forma: 'base', variante: 'default', tono: '--txt2', velocidad: .6, limite: Infinity, etiqueta: 'Disponible' },
-  escuchando: { forma: 'searching', variante: 'lighthouse', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Escuchando' },
-  pensando: { forma: 'working', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Pensando' },
-  razonando: { forma: 'reasoning', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Razonando' },
-  herramienta: { forma: 'searching', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Usando herramienta' },
-  resultado: { forma: 'reasoning', variante: 'twins', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Leyendo resultado' },
-  escribiendo: { forma: 'working', variante: 'gyro', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Escribiendo' },
-  esperando: { forma: 'waiting', variante: 'default', tono: '--atn', velocidad: .8, limite: Infinity, etiqueta: 'Esperando tu respuesta' },
-  segundoPlano: { forma: 'background', variante: 'spiral', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Trabajando en segundo plano' },
-  reintentando: { forma: 'retrying', variante: 'default', tono: '--atn', velocidad: 1, limite: Infinity, etiqueta: 'Reintentando' },
-  compactando: { forma: 'compacting', variante: 'default', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Resumiendo el contexto' },
-  error: { forma: 'base', variante: 'default', tono: '--rojo', velocidad: 0, limite: 0, etiqueta: 'Error' },
-  listo: { forma: 'base', variante: 'default', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Listo' },
-} as const satisfies Record<string, { forma: EstadoPuntos; variante: string; tono: string; velocidad: number; limite: number; etiqueta: string }>;
+  reposo: { gesto: 'reposo', tono: '--txt2', velocidad: 1, limite: Infinity, etiqueta: 'Disponible' },
+  escuchando: { gesto: 'pulsos', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Escuchando' },
+  pensando: { gesto: 'rodar', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Pensando' },
+  razonando: { gesto: 'rodar', tono: '--pri', velocidad: .7, limite: Infinity, etiqueta: 'Razonando' },
+  herramienta: { gesto: 'pasos', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Usando herramienta' },
+  resultado: { gesto: 'abrir', tono: '--pri', velocidad: 1.4, limite: Infinity, etiqueta: 'Leyendo resultado' },
+  escribiendo: { gesto: 'relevo', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Escribiendo' },
+  esperando: { gesto: 'abrir', tono: '--atn', velocidad: .8, limite: Infinity, etiqueta: 'Esperando tu respuesta' },
+  segundoPlano: { gesto: 'rodar', tono: '--pri', velocidad: .5, limite: Infinity, etiqueta: 'Trabajando en segundo plano' },
+  reintentando: { gesto: 'retroceso', tono: '--atn', velocidad: 1, limite: Infinity, etiqueta: 'Reintentando' },
+  compactando: { gesto: 'compactar', tono: '--pri', velocidad: 1, limite: Infinity, etiqueta: 'Resumiendo el contexto' },
+  error: { gesto: 'rota', tono: '--rojo', velocidad: 0, limite: 0, etiqueta: 'Error' },
+  listo: { gesto: 'armar', tono: '--pri', velocidad: 1, limite: 5, etiqueta: 'Listo' },
+} as const satisfies Record<string, { gesto: Gesto; tono: string; velocidad: number; limite: number; etiqueta: string }>;
 
 export type EstadoOrbe = keyof typeof estilosOrbe;
 
-/** Cuadros por segundo: en reposo el orbe sigue girando, pero a la mitad para gastar poco. */
+/** Cuadros por segundo: en reposo la figura sigue girando, pero a la mitad para gastar poco. */
 export const FPS_ORBE = 60;
 export const FPS_REPOSO = 30;
 export function fpsOrbe(estado: EstadoOrbe): number { return estado === 'reposo' ? FPS_REPOSO : FPS_ORBE; }

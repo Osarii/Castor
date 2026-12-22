@@ -2919,6 +2919,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "movil-rs"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.7.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3873,6 +3885,7 @@ dependencies = [
  "instalador-rs",
  "keyring",
  "log",
+ "movil-rs",
  "portable-pty",
  "quimera-browser-core",
  "quimera-design-mode",

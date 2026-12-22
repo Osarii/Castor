@@ -1,0 +1,73 @@
+//! Puerta con proyectos de mentira, en localhost, para probar la app en el simulador sin tocar Quimera.
+//! Muestra el código por pantalla y aprueba sola a los dos segundos.
+use movil_rs::{Futuro, Motor, PUERTO, Pedido, Puerta, Rechazo};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+struct Demo(Mutex<Vec<Value>>);
+
+fn proyectos() -> Vec<Value> {
+    let fases = |estados: &[&str]| -> Vec<Value> {
+        estados.iter().enumerate().map(|(i, e)| json!({ "id": format!("fase-{}", i + 1), "titulo": format!("Parte {} de la aplicación", i + 1), "estado": e })).collect()
+    };
+    vec![
+        json!({ "id": "c", "titulo": "Cenit", "estado": "pausado", "fase_actual": 2, "fases": fases(&["verificada", "verificada", "pendiente", "pendiente"]), "acciones": [{ "accion": "continuar", "usa_cuota": true }] }),
+        json!({ "id": "b", "titulo": "Brújula Tica", "estado": "atencion", "fase_actual": 1, "fases": fases(&["verificada", "atencion", "pendiente", "pendiente", "pendiente"]),
+            "aviso": { "fase": "fase-2", "titulo": "La revisión quedó incompleta", "detalle": "El cambio es muy grande y el revisor no pudo leerlo completo. Al volver a auditar se revisa por partes.", "revisor": "Claude" },
+            "acciones": [{ "accion": "volver_a_auditar", "fase": "fase-2", "usa_cuota": true }] }),
+        json!({ "id": "v", "titulo": "Vigilia de libros", "estado": "trabajando", "fase_actual": 2, "ahora": "Ejecutando las pruebas del reproductor.", "agente": "Codex",
+            "fases": fases(&["verificada", "verificada", "en_curso", "pendiente", "pendiente", "pendiente"]),
+            "acciones": [{ "accion": "pausar", "usa_cuota": false }, { "accion": "cancelar_fase", "fase": "fase-3", "usa_cuota": false }] }),
+    ]
+}
+
+impl Motor for Demo {
+    fn listar(&self) -> Futuro<Result<Value, String>> { let v = json!(*self.0.lock().unwrap()); Box::pin(async { Ok(v) }) }
+    fn detalle(&self, id: String) -> Futuro<Result<Option<Value>, String>> {
+        let v = self.0.lock().unwrap().iter().find(|p| p["id"] == id).cloned().map(|mut p| {
+            let ahora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
+            p["inicio_ms"] = json!(ahora - ahora % 1_800_000);
+            p["pasos"] = json!([{ "texto": "Crear la base", "estado": "hecho" }, { "texto": "Pulir", "estado": "en_curso" }]);
+            p["eventos"] = json!([{ "texto": "Editó src/lib/reproductor.ts", "cantidad": 2, "fallo": false }, { "texto": "Pasaron 48 pruebas", "cantidad": 1, "fallo": false }]);
+            p["pruebas_pasadas"] = json!(48);
+            p["archivos_cambiados"] = json!(23);
+            p
+        });
+        Box::pin(async { Ok(v) })
+    }
+    fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>> {
+        println!("acción: {pedido:?}");
+        let mut todos = self.0.lock().unwrap();
+        let resultado = match todos.iter_mut().find(|p| p["id"] == pedido.proyecto) {
+            Some(p) if p["acciones"].as_array().unwrap().iter().any(|a| a["accion"] == pedido.accion) => {
+                let (estado, fase) = if pedido.accion == "pausar" || pedido.accion == "cancelar_fase" { ("pausado", "pendiente") } else { ("trabajando", "en_curso") };
+                let i = p["fase_actual"].as_u64().unwrap() as usize;
+                p["estado"] = json!(estado);
+                p["fases"][i]["estado"] = json!(fase);
+                p["aviso"] = Value::Null;
+                p["ahora"] = if estado == "trabajando" { json!("Volviendo a trabajar.") } else { Value::Null };
+                p["acciones"] = if estado == "pausado" { json!([{ "accion": "continuar", "usa_cuota": true }]) } else { json!([{ "accion": "pausar", "usa_cuota": false }]) };
+                Ok(())
+            }
+            _ => Err(Rechazo::NoDisponible("El proyecto cambió y esa acción ya no está disponible.".into())),
+        };
+        Box::pin(async move { tokio::time::sleep(Duration::from_millis(900)).await; resultado })
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let registro = std::env::temp_dir().join(format!("quimera-demo-{}.json", std::process::id()));
+    let puerta = Puerta::nueva(&registro, "Mac de prueba", Arc::new(Demo(Mutex::new(proyectos())))).unwrap();
+    let oyente = tokio::net::TcpListener::bind(("127.0.0.1", PUERTO)).await.unwrap();
+    println!("{}", puerta.crear_codigo_para([127, 0, 0, 1].into()));
+    let p = puerta.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if let Some(s) = p.estado().solicitud { p.aprobar(&s.id).unwrap(); println!("aprobado: {}", s.nombre); }
+        }
+    });
+    axum::serve(oyente, puerta.router()).await.unwrap();
+}

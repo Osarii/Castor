@@ -31,6 +31,7 @@
   import PerfilFde from './PerfilFde.svelte';
   import PrivacidadFde from './PrivacidadFde.svelte';
   import TableroTrabajos from './TableroTrabajos.svelte';
+  import VincularIphone from './VincularIphone.svelte';
   import VincularQr from './VincularQr.svelte';
 
   let { visible = true }: { visible?: boolean } = $props();
@@ -317,6 +318,7 @@
             {:else}
               <div class="configuracion">
                 {#if trabajos.vista === 'vincular'}
+                  {#if enTauri()}<VincularIphone {visible} />{/if}
                   <VincularQr {visible} />
                 {:else if trabajos.vista === 'privacidad'}
                   <PrivacidadFde />

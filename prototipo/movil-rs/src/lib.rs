@@ -1,0 +1,235 @@
+//! Puerta privada para la app de iPhone.
+//!
+//! Escucha únicamente en la dirección de Tailscale, que cifra el trayecto de extremo a extremo, y solo
+//! mientras exista un teléfono vinculado o un código vigente. Ofrece lectura y una lista cerrada de acciones.
+
+pub mod dispositivos;
+pub mod red;
+
+use std::future::Future;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use axum::extract::{DefaultBodyLimit, Path as Ruta, Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use dispositivos::{Acceso, Dispositivos, SolicitudVisible, TelefonoVisible};
+
+pub const PUERTO: u16 = 8790;
+const MAX_CUERPO: usize = 4 * 1024;
+
+pub type Futuro<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// Lo que la app de escritorio ofrece al teléfono.
+pub trait Motor: Send + Sync + 'static {
+    fn listar(&self) -> Futuro<Result<Value, String>>;
+    fn detalle(&self, id: String) -> Futuro<Result<Option<Value>, String>>;
+    fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>>;
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Pedido {
+    #[serde(skip)]
+    pub proyecto: String,
+    pub accion: String,
+    #[serde(default)]
+    pub fase: Option<String>,
+    /// El teléfono lo envía después del gesto de confirmación.
+    pub confirmado: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rechazo { NoDisponible(String), Fallo(String) }
+
+/// Estado que muestra la pantalla «Vincular teléfono» de la Mac.
+#[derive(Clone, Debug, Serialize)]
+pub struct EstadoPuerta {
+    /// Falta cuando Tailscale está apagado.
+    pub direccion: Option<String>,
+    pub abierta: bool,
+    pub error: Option<String>,
+    pub segundos_codigo: Option<u64>,
+    pub solicitud: Option<SolicitudVisible>,
+    pub telefonos: Vec<TelefonoVisible>,
+}
+
+#[derive(Default)]
+struct Escucha { direccion: Option<Ipv4Addr>, abierta: bool, error: Option<String> }
+
+#[derive(Clone)]
+pub struct Puerta {
+    equipo: Arc<str>,
+    dispositivos: Arc<Mutex<Dispositivos>>,
+    escucha: Arc<Mutex<Escucha>>,
+    motor: Arc<dyn Motor>,
+    aviso: Arc<tokio::sync::Notify>,
+}
+
+fn tomar<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
+
+impl Puerta {
+    pub fn nueva(registro: &Path, equipo: &str, motor: Arc<dyn Motor>) -> Result<Self, String> {
+        Ok(Self {
+            equipo: equipo.into(),
+            dispositivos: Arc::new(Mutex::new(Dispositivos::abrir(registro)?)),
+            escucha: Arc::default(),
+            motor,
+            aviso: Arc::default(),
+        })
+    }
+
+    /// Contenido del QR: `quimera:<ip>:<puerto>#<código>`. Ocupa como máximo los 53 bytes del generador local.
+    pub fn crear_codigo(&self) -> Result<String, String> {
+        let ip = red::direccion_tailscale().ok_or("Abrí Tailscale en esta Mac y volvé a intentarlo.")?;
+        Ok(self.crear_codigo_para(ip))
+    }
+
+    pub fn crear_codigo_para(&self, ip: Ipv4Addr) -> String {
+        let codigo = tomar(&self.dispositivos).crear_codigo();
+        self.aviso.notify_one();
+        format!("quimera:{ip}:{PUERTO}#{codigo}")
+    }
+
+    pub fn olvidar_codigo(&self) { tomar(&self.dispositivos).olvidar_codigo(); }
+    pub fn aprobar(&self, id: &str) -> Result<(), String> { tomar(&self.dispositivos).aprobar(id) }
+    pub fn rechazar(&self, id: &str) { tomar(&self.dispositivos).rechazar(id); }
+    pub fn quitar(&self, id: &str) -> Result<(), String> { tomar(&self.dispositivos).quitar(id) }
+
+    pub fn estado(&self) -> EstadoPuerta {
+        let direccion = red::direccion_tailscale().map(|ip| ip.to_string());
+        let (abierta, error) = { let e = tomar(&self.escucha); (e.abierta, e.error.clone()) };
+        let mut d = tomar(&self.dispositivos);
+        EstadoPuerta { direccion, abierta, error, segundos_codigo: d.codigo_vigente(), solicitud: d.solicitud(), telefonos: d.telefonos() }
+    }
+
+    pub fn router(&self) -> Router {
+        Router::new()
+            .route("/v1/estado", get(estado))
+            .route("/v1/proyectos", get(proyectos))
+            .route("/v1/proyectos/{id}", get(proyecto))
+            .route("/v1/proyectos/{id}/acciones", post(actuar))
+            .route("/v1/vinculo", delete(desvincular))
+            .route_layer(middleware::from_fn_with_state(self.clone(), autorizar))
+            .route("/v1/vincular", post(vincular))
+            .fallback(|| async { fallo(StatusCode::NOT_FOUND, "no_existe", "No existe.") })
+            .layer(DefaultBodyLimit::max(MAX_CUERPO))
+            .layer(middleware::from_fn(cabeceras))
+            .with_state(self.clone())
+    }
+
+    /// Abre y cierra la puerta según haga falta. No termina.
+    pub async fn mantener(self) {
+        loop {
+            let destino = if tomar(&self.dispositivos).necesita_puerta() { red::direccion_tailscale() } else { None };
+            if let Some(ip) = destino { self.atender(ip).await; }
+            tokio::select! {
+                () = self.aviso.notified() => {}
+                () = tokio::time::sleep(Duration::from_secs(5)) => {}
+            }
+        }
+    }
+
+    async fn atender(&self, ip: Ipv4Addr) {
+        let oyente = match tokio::net::TcpListener::bind(SocketAddr::from((ip, PUERTO))).await {
+            Ok(o) => o,
+            Err(e) => {
+                *tomar(&self.escucha) = Escucha { direccion: Some(ip), abierta: false, error: Some(format!("No se pudo abrir la conexión del teléfono: {e}")) };
+                return;
+            }
+        };
+        *tomar(&self.escucha) = Escucha { direccion: Some(ip), abierta: true, error: None };
+        let puerta = self.clone();
+        let sobra = async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                if !tomar(&puerta.dispositivos).necesita_puerta() || red::direccion_tailscale() != tomar(&puerta.escucha).direccion { return; }
+            }
+        };
+        // Al cerrarse se abandonan las conexiones abiertas: así revocar el último teléfono es inmediato.
+        tokio::select! {
+            r = async { axum::serve(oyente, self.router()).await } => if let Err(e) = r { tomar(&self.escucha).error = Some(e.to_string()); },
+            () = sobra => {}
+        }
+        tomar(&self.escucha).abierta = false;
+    }
+}
+
+fn fallo(estado: StatusCode, codigo: &str, mensaje: &str) -> Response {
+    (estado, Json(json!({ "error": codigo, "mensaje": mensaje }))).into_response()
+}
+
+async fn cabeceras(pedido: Request, siguiente: Next) -> Response {
+    // La app nativa no envía Origin: así ninguna página web puede hablar con la puerta.
+    let mut r = if pedido.headers().contains_key(header::ORIGIN) { fallo(StatusCode::FORBIDDEN, "origen", "No permitido.") }
+        else { siguiente.run(pedido).await };
+    r.headers_mut().insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
+    r
+}
+
+fn token(h: &HeaderMap) -> Option<&str> { h.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ").filter(|t| t.len() == 64) }
+
+async fn autorizar(State(p): State<Puerta>, pedido: Request, siguiente: Next) -> Response {
+    let acceso = token(pedido.headers()).map_or(Acceso::Denegado, |t| tomar(&p.dispositivos).acceso(t));
+    match acceso {
+        Acceso::Permitido => siguiente.run(pedido).await,
+        Acceso::Pendiente => fallo(StatusCode::FORBIDDEN, "pendiente", "Aprobá este teléfono en la Mac."),
+        Acceso::Denegado => fallo(StatusCode::UNAUTHORIZED, "sin_vincular", "Este teléfono ya no está vinculado."),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Canje { codigo: String, nombre: String }
+
+async fn vincular(State(p): State<Puerta>, Json(c): Json<Canje>) -> Response {
+    match tomar(&p.dispositivos).canjear(&c.codigo, &c.nombre) {
+        Some(v) => Json(json!({ "token": v.token, "comprobacion": v.comprobacion, "equipo": &*p.equipo })).into_response(),
+        None => fallo(StatusCode::UNAUTHORIZED, "codigo", "El código venció o ya se usó. Generá otro en la Mac."),
+    }
+}
+
+async fn desvincular(State(p): State<Puerta>, h: HeaderMap) -> Response {
+    match tomar(&p.dispositivos).quitar_por_token(token(&h).unwrap_or_default()) {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "La Mac no pudo quitar este teléfono."),
+    }
+}
+
+async fn estado(State(p): State<Puerta>) -> Json<Value> { Json(json!({ "equipo": &*p.equipo })) }
+
+async fn proyectos(State(p): State<Puerta>) -> Response {
+    match p.motor.listar().await {
+        Ok(v) => Json(json!({ "equipo": &*p.equipo, "proyectos": v })).into_response(),
+        Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo leer los proyectos."),
+    }
+}
+
+async fn proyecto(State(p): State<Puerta>, Ruta(id): Ruta<String>) -> Response {
+    match p.motor.detalle(id).await {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => fallo(StatusCode::NOT_FOUND, "no_existe", "El proyecto ya no existe."),
+        Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo leer el proyecto."),
+    }
+}
+
+async fn actuar(State(p): State<Puerta>, Ruta(id): Ruta<String>, Json(mut pedido): Json<Pedido>) -> Response {
+    if !pedido.confirmado { return fallo(StatusCode::BAD_REQUEST, "sin_confirmar", "Confirmá la acción."); }
+    pedido.proyecto = id;
+    // Aunque el teléfono pierda la señal, la acción iniciada termina.
+    match tokio::spawn(p.motor.actuar(pedido)).await {
+        Ok(Ok(())) => (StatusCode::ACCEPTED, Json(json!({ "ok": true }))).into_response(),
+        Ok(Err(Rechazo::NoDisponible(m))) => fallo(StatusCode::CONFLICT, "no_disponible", &m),
+        Ok(Err(Rechazo::Fallo(m))) => fallo(StatusCode::UNPROCESSABLE_ENTITY, "motor", &m),
+        Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo completar la acción."),
+    }
+}
