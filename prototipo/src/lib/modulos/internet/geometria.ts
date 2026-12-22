@@ -13,11 +13,11 @@ export function areaWeb(rect: AreaWeb, ancho: number, alto: number): AreaWeb | n
 /** Solo observa cambios; no mantiene un bucle de render ni sondea imágenes. */
 export function seguirVista(elemento: HTMLElement, cambio: (area: AreaWeb | null) => void) {
   let cuadro = 0;
-  const superposicion = '[aria-modal="true"], dialog, [role="menu"], [popover], .velo-menu';
+  const superposicion = '[aria-modal="true"], dialog, [role="menu"], [popover], .velo-menu, .popover-vista';
   const admitePopover = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
   const medir = () => {
     cuadro = 0;
-    const tapada = document.querySelector('[data-superpuesta], [aria-modal="true"], dialog[open], [role="menu"], .velo-menu')
+    const tapada = document.querySelector('[data-superpuesta], [aria-modal="true"], dialog[open], [role="menu"], .velo-menu, .popover-vista[open]')
       || (admitePopover && document.querySelector('[popover]:popover-open:not([data-acordeon]) > :not(.resplandor)'));
     const area = areaWeb(elemento.getBoundingClientRect(), innerWidth, innerHeight);
     const admiteVisibilidad = typeof elemento.checkVisibility === 'function';

@@ -1,7 +1,29 @@
 use super::*;
 
+/// Solo en macOS por ahora: es donde se puede fotografiar la vista.
+pub(super) const NATIVA: bool = cfg!(target_os = "macos");
+
+/// Quién muestra la página: el navegador propio, o el de fondo donde todavía no se puede.
+pub(super) enum Motor {
+    Cdp(ManagedBrowser),
+    Nativa(nativa::VistaNativa),
+}
+impl Motor {
+    pub(super) fn navegacion(&self) -> Arc<NavigationControl> {
+        match self { Self::Cdp(b) => b.navigation.clone(), Self::Nativa(v) => v.navegacion.clone() }
+    }
+    /// La vista propia no gasta un proceso aparte: se cierra al salir de Diseño, no por tiempo.
+    fn expired(&self, ahora: std::time::Instant) -> bool {
+        matches!(self, Self::Cdp(b) if b.expired(ahora))
+    }
+    pub(super) fn inspect(&mut self, punto: Value) -> Result<Value, String> {
+        match self { Self::Cdp(b) => b.get(true).inspect(punto), Self::Nativa(v) => v.inspect(&punto) }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Session {
+    pub(super) marco: nativa::Marco,
     pub(super) root: PathBuf,
     pub(super) preview_id: String,
     pub(super) generation: String,
@@ -9,7 +31,7 @@ pub(super) struct Session {
     pub(super) page: Option<Arc<Snapshot>>,
     pub(super) pending_capture: Option<Arc<Snapshot>>,
     pub(super) dynamic: bool,
-    pub(super) browser: Option<Arc<Mutex<ManagedBrowser>>>,
+    pub(super) browser: Option<Arc<Mutex<Motor>>>,
     pub(super) navigation: Option<Arc<NavigationControl>>,
     pub(super) static_server: Arc<Mutex<Option<StaticServer>>>,
     pub(super) server: Arc<Mutex<Option<DevServer>>>,
@@ -17,6 +39,7 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn nativa(&self) -> bool { self.dynamic && NATIVA }
     pub(super) fn static_url(&self, enabled: bool, landing: Option<&str>) -> Result<Option<String>, String> {
         let mut server = self.static_server.lock().map_err(|e| e.to_string())?;
         if !enabled { server.take(); return Ok(None); }
@@ -24,11 +47,11 @@ impl Session {
         Ok(server.as_ref().map(|s| format!("{}{}", s.url, landing.unwrap_or("/"))))
     }
 
-    pub(super) fn close_owned(&mut self, preview_id: &str) -> Option<Arc<Mutex<ManagedBrowser>>> {
+    pub(super) fn close_owned(&mut self, preview_id: &str) -> Option<Arc<Mutex<Motor>>> {
         if self.preview_id != preview_id { return None; }
         self.close_preview()
     }
-    pub(super) fn close_preview(&mut self) -> Option<Arc<Mutex<ManagedBrowser>>> {
+    pub(super) fn close_preview(&mut self) -> Option<Arc<Mutex<Motor>>> {
         self.cancel.cancel();
         if let Some(navigation) = &self.navigation {
             navigation.cancel();
@@ -77,6 +100,12 @@ impl DesignState {
         drop(sessions);
     }
 
+    pub fn recoger_vistas(&self, app: &tauri::AppHandle) {
+        let motores: Vec<_> = self.0.lock().unwrap_or_else(|e| e.into_inner()).values_mut()
+            .filter(|s| s.nativa()).filter_map(Session::close_preview).collect();
+        drop(motores);
+        nativa::recoger(app);
+    }
     pub fn expire(&self) {
         let mut expired = Vec::new();
         if let Ok(mut sessions) = self.0.try_lock() {
@@ -139,6 +168,7 @@ mod tests {
             page: Some(Arc::new(page)),
             pending_capture: None,
             dynamic: false,
+            marco: Default::default(),
             browser: None,
             navigation: None,
             server: Arc::default(),

@@ -21,13 +21,23 @@ Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor 
 | Actualización y verificación | El navegador mantiene el HMR de Vite. Un contador de mutaciones permite refrescar la captura cuando cambia la página. Después de una misión, la UI actualiza el preview, guarda una captura posterior y vuelve a inspeccionar los selectores de las anotaciones. |
 | Comparación | Galería antes/después. Solo compara capturas con igual URL, viewport, desplazamiento y región. Registra si cambiaron los píxeles y conserva la evidencia de pruebas/auditoría de Fiber. La revisión de diseño sigue siendo del operador. |
 
+## La página en el navegador de Quimera (macOS)
+
+En macOS, Diseño abre la página en una vista propia de Quimera (`design/nativa.rs`, WKWebView hija de la ventana), no como imágenes de un navegador de fondo. Se desplaza y responde como en cualquier navegador. Windows y Linux siguen con CDP hasta tener ahí la foto de la vista.
+
+- **Lugar:** `VistaNativa.svelte` guarda el espacio y manda `layout`, que va sin turno para poder ocultar la página aunque esté cargando. La vista nativa siempre queda encima del HTML: con un menú, un diálogo o la paleta abiertos se deja su imagen (`still`) y se oculta. Todo menú nuevo tiene que estar en los selectores de `internet/geometria.ts`.
+- **Editar:** `editor.js` dibuja el contorno dentro de la página y anota el toque; Quimera lo consulta con `mark` y usa los mismos `inspect.js` y `previa.js` que CDP.
+- **Fotos:** solo al dibujar, exportar o guardar una captura; los campos privados se ocultan al tomarla.
+- **Permisos:** la vista no recibe comandos de Tauri, cámara, micrófono ni descargas, usa datos temporales y solo navega a servidores locales. No filtra anuncios ni los recursos externos que pida la página; por eso no aparece «Protecciones».
+- **Varias vistas en «main»:** `get_webview_window("main")` devuelve `None` mientras la página está abierta. En Rust hay que usar `get_window("main")`.
+
 ## Navegación y rendimiento
 
 La interfaz mantiene Svelte 5, Rust y Tauri. La configuración del proyecto se pliega después de abrirlo, las pestañas y la dirección tienen su propia barra y «Solo navegador» permite ampliar la página. La vista se ajusta al ancho **y al alto** disponibles, sin deformar la imagen ni recortar controles inferiores. Conserva los temas de Quimera y admite pantallas pequeñas y movimiento reducido.
 
 El botón Cancelar interrumpe las cargas CDP sin esperar el bloqueo del navegador y descarta la captura anterior para evitar inspeccionar una página desactualizada. Atrás y adelante esperan una navegación real y el documento cargado antes de generar la captura. Los tiempos agotados se comunican como errores.
 
-Durante el desplazamiento el navegador manda imágenes JPEG en continuo (`Page.startScreencast`, acción `scroll`) y, al detenerse, se toma un PNG nítido (`scroll_end`); los controles privados siguen ocultos todo ese tiempo y el elemento elegido se conserva. La escritura se agrupa antes de solicitar una captura; los clics y las teclas de edición conservan su orden. El pegado se divide por el límite UTF-8 de Rust sin perder caracteres y se admite composición de texto. Los comandos del navegador se serializan por proyecto para que un refresco de fondo no invalide una entrada en curso; la cancelación y otros proyectos permanecen independientes.
+En Windows y Linux, durante el desplazamiento el navegador manda imágenes JPEG en continuo (`Page.startScreencast`, acción `scroll`) y, al detenerse, se toma un PNG nítido (`scroll_end`); los controles privados siguen ocultos todo ese tiempo y el elemento elegido se conserva. La escritura se agrupa antes de solicitar una captura; los clics y las teclas de edición conservan su orden. El pegado se divide por el límite UTF-8 de Rust sin perder caracteres y se admite composición de texto. Los comandos del navegador se serializan por proyecto para que un refresco de fondo no invalide una entrada en curso; la cancelación y otros proyectos permanecen independientes.
 
 Reabrir el mismo proyecto reutiliza su navegador, página, servidor y estado de Fiber. Cambiar su repositorio o motor se rechaza mientras tiene una misión activa. Los procesos de desarrollo que terminaron pueden volver a iniciarse. El tamaño del viewport se mantiene al cambiar de pestaña y los observadores de actualización se instalan de forma idempotente por documento.
 

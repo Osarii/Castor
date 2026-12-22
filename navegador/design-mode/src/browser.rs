@@ -24,6 +24,17 @@ pub struct NavigationControl {
     cancelled: AtomicBool,
 }
 impl NavigationControl {
+    pub fn begin(&self) {
+        self.cancelled.store(false, Ordering::SeqCst);
+        self.active.store(true, Ordering::SeqCst);
+    }
+    pub fn end(&self) {
+        self.active.store(false, Ordering::SeqCst);
+        self.cancelled.store(false, Ordering::SeqCst);
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
     pub fn cancel(&self) {
         if self.active.load(Ordering::SeqCst) {
             self.cancelled.store(true, Ordering::SeqCst);
@@ -45,6 +56,8 @@ pub struct Browser {
     endpoint: String,
     target: String,
     viewport: (u32, u32),
+    /// Píxeles reales por punto de la pantalla donde se ve la página. Pedir más solo la hace lenta.
+    scale: u32,
     /// Imágenes en continuo mientras la persona se desplaza.
     moving: bool,
     last_frame: Option<String>,
@@ -125,10 +138,12 @@ fn executable() -> Result<PathBuf, String> {
     }
     Err("Instala Chromium/Chrome/Edge o configura CASTOR_CHROMIUM_BIN".into())
 }
-/// Dos puntos por píxel: la captura se ve nítida en pantallas Retina.
-const MASK: &str = "(()=>{window.__quimeraMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__quimeraMasks)e.style.setProperty('visibility','hidden','important');return true;})()";
-const UNMASK: &str = "(()=>{for(const [e,s] of window.__quimeraMasks||[])s===null?e.removeAttribute('style'):e.setAttribute('style',s);delete window.__quimeraMasks;return true;})()";
-const SCALE: u32 = 2;
+/// Scripts de la página, iguales para cualquier motor que la muestre.
+pub const INSPECT: &str = include_str!("scripts/inspect.js");
+pub const PREVIEW: &str = include_str!("scripts/previa.js");
+/// Oculta los campos privados en toda imagen de la página; `UNMASK` los deja como estaban.
+pub const MASK: &str = "(()=>{window.__quimeraMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__quimeraMasks)e.style.setProperty('visibility','hidden','important');return true;})()";
+pub const UNMASK: &str = "(()=>{for(const [e,s] of window.__quimeraMasks||[])s===null?e.removeAttribute('style'):e.setAttribute('style',s);delete window.__quimeraMasks;return true;})()";
 
 impl Browser {
     pub fn launch(data: &Path) -> Result<Self, String> {
@@ -265,6 +280,7 @@ impl Browser {
             endpoint,
             target,
             viewport: (1000, 700),
+            scale: 1,
             moving: false,
             last_frame: None,
             protections: crate::protections::Protections::default(),
@@ -280,7 +296,7 @@ impl Browser {
         self.call("Runtime.enable", json!({}))?;
         self.call(
             "Emulation.setDeviceMetricsOverride",
-            json!({"width":self.viewport.0,"height":self.viewport.1,"deviceScaleFactor":SCALE,"mobile":false}),
+            json!({"width":self.viewport.0,"height":self.viewport.1,"deviceScaleFactor":self.scale,"mobile":false}),
         )?;
         self.call(
             "Fetch.enable",
@@ -556,7 +572,7 @@ impl Browser {
             return Err("Selector demasiado largo".into());
         }
         self.stop_moving()?;
-        let script = include_str!("scripts/inspect.js")
+        let script = INSPECT
             .trim()
             .trim_end_matches(';');
         let expression = format!("({script})({point})");
@@ -571,7 +587,7 @@ impl Browser {
         if edit.to_string().len() > 20_000 {
             return Err("El cambio es demasiado largo".into());
         }
-        let script = include_str!("scripts/previa.js").trim().trim_end_matches(';');
+        let script = PREVIEW.trim().trim_end_matches(';');
         let result = self.evaluate(format!("({script})({edit})"))?;
         if result.is_null() {
             return Err("Ese elemento ya no está en la página".into());
@@ -683,13 +699,17 @@ impl Browser {
             region: None,
         })
     }
+    /// Vale para las fotos que siguen; se aplica junto con el tamaño en `resize`.
+    pub fn set_scale(&mut self, ratio: f64) {
+        self.scale = if ratio > 1.25 { 2 } else { 1 };
+    }
     pub fn resize(&mut self, width: u32, height: u32) -> Result<Snapshot, String> {
         if !(320..=2560).contains(&width) || !(240..=1440).contains(&height) {
             return Err("Viewport fuera de límites".into());
         }
         self.call(
             "Emulation.setDeviceMetricsOverride",
-            json!({"width":width,"height":height,"deviceScaleFactor":SCALE,"mobile":false}),
+            json!({"width":width,"height":height,"deviceScaleFactor":self.scale,"mobile":false}),
         )?;
         self.viewport = (width, height);
         self.capture()
@@ -715,7 +735,8 @@ impl Browser {
         if x >= right || y >= bottom {
             return Err("El elemento está fuera del viewport".into());
         }
-        let crop = image.crop_imm(x * SCALE, y * SCALE, (right - x) * SCALE, (bottom - y) * SCALE);
+        let scale = self.scale;
+        let crop = image.crop_imm(x * scale, y * scale, (right - x) * scale, (bottom - y) * scale);
         let mut output = std::io::Cursor::new(Vec::new());
         crop.write_to(&mut output, image::ImageFormat::Png)
             .map_err(|e| e.to_string())?;

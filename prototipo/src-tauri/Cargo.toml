@@ -42,6 +42,7 @@ sha2 = "0.10"
 dirs = "7"
 rusqlite = { version = "0.43", features = ["bundled"] }
 base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
@@ -58,6 +59,12 @@ whisper-rs = "0.16"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-nspanel = "2.1"
+# Ya venían con Tauri; se nombran para tomar la foto de la vista de Diseño.
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSError", "NSString", "NSValue"] }
+objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSResponder", "NSView", "NSWindow", "block2"] }
+objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKSnapshotConfiguration", "block2", "objc2-app-kit"] }
 
 [profile.release]
 # Binario pequeño sin castigar el procesador al compilar (LTO completo +

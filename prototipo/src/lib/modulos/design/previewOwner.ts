@@ -8,6 +8,8 @@ export interface OpenedPreview {
   static_url?: string | null;
   dev_command?: string | null;
   dev_backend?: string | null;
+  /** La página se muestra en el navegador de Quimera, no como imágenes. */
+  native?: boolean;
 }
 
 export function createPreviewOwner(send: Send) {

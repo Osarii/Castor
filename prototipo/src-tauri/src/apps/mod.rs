@@ -260,7 +260,7 @@ fn iniciar_prueba(app: tauri::AppHandle, datos: Value) -> Result<Value, String> 
             use tauri::Manager;
             while !cancel_monitor.load(Ordering::SeqCst) {
                 std::thread::sleep(std::time::Duration::from_millis(500));
-                if app_monitor.get_webview_window("main").is_none() {
+                if app_monitor.get_window("main").is_none() {
                     cancel_monitor.store(true, Ordering::SeqCst);
                     break;
                 }

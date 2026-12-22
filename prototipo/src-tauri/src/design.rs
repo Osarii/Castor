@@ -22,9 +22,11 @@ use std::{
 use tauri::{Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 mod sesion;
+mod nativa;
+pub use nativa::avisos_nativos;
 pub(crate) mod guardado;
 mod operaciones;
-use sesion::Session;
+use sesion::{Motor, NATIVA, Session};
 pub use sesion::DesignState;
 
 enum CdpResult {
@@ -33,6 +35,28 @@ enum CdpResult {
     /// Muestra de un cambio: la página es la misma, solo cambia su imagen.
     Edit(Value, Snapshot),
     Empty,
+}
+
+/// Las mismas operaciones, con los mismos resultados, sobre la vista propia.
+fn operar_nativa(v: &mut nativa::VistaNativa, operacion: &str, args: &Value, selector: Option<&str>) -> Result<CdpResult, String> {
+    let id = || args["id"].as_str().ok_or("Pestaña requerida");
+    Ok(match operacion {
+        "inspect" => CdpResult::Value(v.inspect(&args["point"])?),
+        "edit_preview" => { let (valor, snap) = v.preview_edit(&args["edit"])?; CdpResult::Edit(valor, snap) }
+        "mark" => CdpResult::Value(v.marcar(&args["mark"])?),
+        "still" => CdpResult::Value(v.quieta()?),
+        "tabs" => CdpResult::Value(v.tabs()),
+        "poll" => v.poll()?.map_or(CdpResult::Empty, CdpResult::Snapshot),
+        "element_capture" => CdpResult::Snapshot(v.capture_element(selector.ok_or("Elemento requerido")?)?),
+        "tab_new" => CdpResult::Snapshot(v.new_tab(args["url"].as_str().ok_or("URL requerida")?)?),
+        "tab_switch" => CdpResult::Snapshot(v.switch_tab(id()?)?),
+        "tab_close" => CdpResult::Snapshot(v.close_tab(id()?)?),
+        "history_back" => CdpResult::Snapshot(v.go(-1)?),
+        "history_forward" => CdpResult::Snapshot(v.go(1)?),
+        "refresh" if args["photo"] == true => CdpResult::Snapshot(v.foto()?),
+        "refresh" | "viewport" => CdpResult::Snapshot(v.vista()?),
+        _ => return Err("El navegador de Quimera no necesita esta operación".into()),
+    })
 }
 
 fn mismo_fotograma(prev: &Snapshot, next: &Snapshot) -> bool {
@@ -143,7 +167,7 @@ pub async fn design_mode(
                     .map(|r| r.status())
                     .unwrap_or(json!({"status":"idle"}));
                 return Ok(
-                    json!({"ready":true,"page":existing.page.as_deref(),"server_running":running,"agent":agent,"landing_path":landing_path,"reused":true,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend}),
+                    json!({"ready":true,"page":existing.page.as_deref(),"server_running":running,"agent":agent,"landing_path":landing_path,"reused":true,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend,"native":NATIVA && data["engine"] == "cdp"}),
                 );
             }
         }
@@ -162,11 +186,14 @@ pub async fn design_mode(
         }
         let static_server = if is_static { Some(StaticServer::start(&root)?) } else { None };
         let static_url = static_server.as_ref().map(|s| format!("{}{}", s.url, landing_path.as_deref().unwrap_or("/")));
-        let browser = if data["engine"] == "cdp" {
+        let marco = nativa::Marco::default();
+        let browser = if data["engine"] == "cdp" && NATIVA {
+            Some(Arc::new(Mutex::new(Motor::Nativa(nativa::VistaNativa::nueva(window.window(), marco.clone())))))
+        } else if data["engine"] == "cdp" {
             fiber_rs::datos_locales::crear_directorio(&directory).map_err(|e| e.to_string())?;
             let dir = directory.clone();
             Some(Arc::new(Mutex::new(
-                tauri::async_runtime::spawn_blocking(move || ManagedBrowser::launch(&dir))
+                tauri::async_runtime::spawn_blocking(move || ManagedBrowser::launch(&dir).map(Motor::Cdp))
                     .await
                     .map_err(|e| e.to_string())??,
             )))
@@ -175,7 +202,7 @@ pub async fn design_mode(
         };
         let navigation = browser
             .as_ref()
-            .map(|b| b.lock().map(|b| b.navigation.clone()))
+            .map(|b| b.lock().map(|b| b.navegacion()))
             .transpose()
             .map_err(|e| e.to_string())?;
         let dynamic = browser.is_some();
@@ -185,6 +212,7 @@ pub async fn design_mode(
             old.static_server.lock().map_err(|e| e.to_string())?.take();
             if old.root == root && old.dynamic == dynamic {
                 old.browser = browser;
+                old.marco = marco;
                 *old.static_server.lock().map_err(|e| e.to_string())? = static_server;
                 old.preview_id = preview_id;
                 old.navigation = navigation;
@@ -195,7 +223,7 @@ pub async fn design_mode(
                 let agent = old.agent.lock().map_err(|e| e.to_string())?.as_ref()
                     .map(|r| r.status()).unwrap_or(json!({"status":"idle"}));
                 return Ok(
-                    json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"server_running":running,"agent":agent,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend}),
+                    json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"server_running":running,"agent":agent,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend,"native":NATIVA && data["engine"] == "cdp"}),
                 );
             }
         }
@@ -203,6 +231,7 @@ pub async fn design_mode(
             project,
             Session {
                 root,
+                marco,
                 preview_id,
                 generation: uuid::Uuid::new_v4().to_string(),
                 cancel: CancellationToken::new(),
@@ -217,8 +246,16 @@ pub async fn design_mode(
             },
         );
         return Ok(
-            json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend}),
+            json!({"ready":true,"engine":if dynamic{"cdp"}else{"lodge-static"},"javascript":dynamic,"landing_path":landing_path,"static_url":static_url,"dev_command":dev_command,"dev_backend":dev_backend,"native":NATIVA && data["engine"] == "cdp"}),
         );
+    }
+    // Va sin turno: un menú tiene que poder ocultar la página aunque esté cargando.
+    if action == "layout" {
+        let marco = state.0.lock().map_err(|e| e.to_string())?.get(&project).map(|s| s.marco.clone());
+        if let Some(marco) = marco {
+            tauri::async_runtime::spawn_blocking(move || marco.colocar(&data)).await.map_err(|e| e.to_string())??;
+        }
+        return Ok(Value::Null);
     }
     if action == "cancel" {
         if let Some(s) = state.0.lock().map_err(|e| e.to_string())?.get_mut(&project) {
@@ -261,11 +298,10 @@ pub async fn design_mode(
             .and_then(|s| s.browser.clone());
         let snap = if let Some(browser) = browser {
             let mut snap = tauri::async_runtime::spawn_blocking(move || {
-                browser
-                    .lock()
-                    .map_err(|e| e.to_string())?
-                    .get(true)
-                    .navigate(&url)
+                match &mut *browser.lock().map_err(|e| e.to_string())? {
+                    Motor::Cdp(b) => b.get(true).navigate(&url),
+                    Motor::Nativa(v) => v.navigate(&url),
+                }
             })
             .await
             .map_err(|e| e.to_string())??;
@@ -308,6 +344,8 @@ pub async fn design_mode(
         "input",
         "scroll",
         "scroll_end",
+        "mark",
+        "still",
         "poll",
         "tabs",
         "tab_new",
@@ -351,7 +389,10 @@ pub async fn design_mode(
         let args = data.clone();
         let result = tauri::async_runtime::spawn_blocking(move || -> Result<CdpResult, String> {
             let mut b = browser.lock().map_err(|e| e.to_string())?;
-            let b = b.get(operation != "poll");
+            let b = match &mut *b {
+                Motor::Cdp(b) => b.get(operation != "poll"),
+                Motor::Nativa(v) => return operar_nativa(v, &operation, &args, element_selector.as_deref()),
+            };
             match operation.as_str() {
                 "inspect" => b.inspect(args["point"].clone()).map(CdpResult::Value),
                 "edit_preview" => b
@@ -378,7 +419,11 @@ pub async fn design_mode(
                         .map(CdpResult::Value)
                         .map_err(|e| e.to_string())
                 }
-                "viewport" => b
+                "viewport" => {
+                    if let Some(ratio) = args["scale"].as_f64() {
+                        b.set_scale(ratio);
+                    }
+                    b
                     .resize(
                         args["width"]
                             .as_u64()
@@ -389,7 +434,8 @@ pub async fn design_mode(
                             .and_then(|v| u32::try_from(v).ok())
                             .ok_or("Alto inválido")?,
                     )
-                    .map(CdpResult::Snapshot),
+                    .map(CdpResult::Snapshot)
+                }
                 "element_capture" => b
                     .capture_element(element_selector.as_deref().ok_or("Elemento requerido")?)
                     .map(CdpResult::Snapshot),
@@ -420,7 +466,7 @@ pub async fn design_mode(
         .map_err(|e| e.to_string())??;
         let result = match result {
             CdpResult::Empty => return Ok(Value::Null),
-            CdpResult::Value(value) if action == "tabs" || action == "scroll" || action.starts_with("protection_") => {
+            CdpResult::Value(value) if matches!(action.as_str(), "tabs" | "scroll" | "mark" | "still") || action.starts_with("protection_") => {
                 return Ok(value);
             }
             other => other,

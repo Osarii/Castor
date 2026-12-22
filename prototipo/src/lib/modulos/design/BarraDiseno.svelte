@@ -4,9 +4,9 @@
   import { plegable } from '$lib/ui/transicion';
 
   /** Una sola barra para la página: moverse, tamaño, lo demás en «Más», y editar. */
-  let { conPagina, bloqueado, ocupado, url = $bindable(), tamano = $bindable(), anotando, explorador, conPaneles, pestanas, corriendo, puedeAbrirFuera, configurando,
+  let { conPagina, conProtecciones = true, bloqueado, ocupado, url = $bindable(), tamano = $bindable(), anotando, explorador, conPaneles, pestanas, corriendo, puedeAbrirFuera, configurando,
     alAtras, alAdelante, alRecargar, alIr, alTamano, alAnotar, alCancelar, alHistorial, alDibujar, alExportar, alActualizar, alExplorador, alSoloPagina, alPestana, alAbrirFuera, alInicio, alProtecciones, alSalida, alDetener, alConfigurar }: {
-    conPagina: boolean; bloqueado: boolean; ocupado: boolean; url: string; tamano: string; anotando: boolean; explorador: boolean; conPaneles: boolean;
+    conPagina: boolean; conProtecciones?: boolean; bloqueado: boolean; ocupado: boolean; url: string; tamano: string; anotando: boolean; explorador: boolean; conPaneles: boolean;
     pestanas: number; corriendo: boolean; puedeAbrirFuera: boolean; configurando: boolean;
   } & Record<'alAtras' | 'alAdelante' | 'alRecargar' | 'alIr' | 'alTamano' | 'alAnotar' | 'alCancelar' | 'alHistorial' | 'alDibujar' | 'alExportar' | 'alActualizar'
     | 'alExplorador' | 'alSoloPagina' | 'alPestana' | 'alAbrirFuera' | 'alInicio' | 'alProtecciones' | 'alSalida' | 'alDetener' | 'alConfigurar', () => void> = $props();
@@ -45,7 +45,7 @@
         <button type="button" class="control-vista" data-cierra-popover disabled={quieto || pestanas >= 5} title={pestanas >= 5 ? 'Podés tener hasta cinco pestañas.' : undefined} onclick={alPestana}>Nueva pestaña</button>
         <button type="button" class="control-vista" data-cierra-popover disabled={bloqueado || !puedeAbrirFuera} onclick={alAbrirFuera}>Abrir en navegador</button>
         <button type="button" class="control-vista" data-cierra-popover disabled={!conPagina} onclick={alInicio}>Inicio del navegador</button>
-        <button type="button" class="control-vista" data-cierra-popover onclick={alProtecciones}>Protecciones</button>
+        {#if conProtecciones}<button type="button" class="control-vista" data-cierra-popover onclick={alProtecciones}>Protecciones</button>{/if}
       </div>
       <div role="group" aria-label="Proyecto">
         {#if corriendo}<button type="button" class="control-vista" data-cierra-popover onclick={alSalida}>Mensajes del proyecto</button>

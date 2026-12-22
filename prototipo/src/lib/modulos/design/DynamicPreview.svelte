@@ -105,6 +105,8 @@
   }
   // Mientras se desplaza llegan imágenes ligeras en continuo; al detenerse, una nítida.
   let cuadro = $state.raw<string | null>(null), movimientos = 0, desplazada = false;
+  // La foto nítida ocupa el navegador: se pide solo al parar, no entre un giro de rueda y otro.
+  const REPOSO_SCROLL = 320;
   async function asentar() {
     const ticket = movimientos;
     try {
@@ -133,7 +135,7 @@
       clearTimeout(reposo);
       if (active) {
         if (!interacting) { interacting = true; onactivity(true); }
-      } else reposo = setTimeout(() => { if (desplazada) void asentar(); else { interacting = false; onactivity(false); } }, 150);
+      } else reposo = setTimeout(() => { if (desplazada) void asentar(); else { interacting = false; onactivity(false); } }, desplazada ? REPOSO_SCROLL : 150);
     },
   );
   function input(kind: string, data: Record<string, unknown>) {
@@ -301,7 +303,7 @@
     max-width: 300px;
     overflow: hidden;
   }
-  .viewport:has(:focus-visible) {
+  .viewport:focus-visible {
     outline: 2px solid var(--inspeccion);
     outline-offset: -2px;
   }

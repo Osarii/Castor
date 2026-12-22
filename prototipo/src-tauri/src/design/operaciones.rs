@@ -145,11 +145,19 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 if data["session_id"].as_str() != Some(page.session_id.as_str()) {
                     return Err("Captura de otra navegación".into());
                 }
+                let mut page = (*page).clone();
+                // La vista propia no manda imágenes: la foto se toma al guardar.
+                if page.screenshot.is_none()
+                    && let Some(browser) = &session.browser
+                    && let Motor::Nativa(v) = &mut *browser.lock().map_err(|e| e.to_string())?
+                {
+                    page = Snapshot { session_id: page.session_id, elements: page.elements, ..v.foto()? };
+                }
                 let drawings =
                     serde_json::from_value(data["drawings"].clone()).map_err(|e| e.to_string())?;
                 serde_json::to_value(open_store()?.save_capture(
                     &project,
-                    (*page).clone(),
+                    page,
                     drawings,
                     comment.into(),
                 )?)
@@ -196,7 +204,6 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                         browser
                             .lock()
                             .map_err(|e| e.to_string())?
-                            .get(true)
                             .inspect(json!({"selector":a.element.selector}))
                     } else {
                         session

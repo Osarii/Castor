@@ -9,6 +9,7 @@
     project,
     ready,
     blocked,
+    protege = true,
     home = $bindable(true),
     protecciones = $bindable(false),
     hasPage,
@@ -22,6 +23,8 @@
     project: string;
     ready: boolean;
     blocked: boolean;
+    /** El navegador propio no filtra anuncios: ahí este panel no aplica. */
+    protege?: boolean;
     home?: boolean;
     protecciones?: boolean;
     hasPage: boolean;
@@ -63,7 +66,7 @@
   }
   $effect(() => {
     const id = project,
-      available = ready,
+      available = ready && protege,
       ticket = ++generation;
     status = null;
     rules = "";
@@ -73,7 +76,7 @@
     if (available) void load(id, ticket);
   });
   sondearVisible(async () => {
-    if (ready && !blocked && !saving) await load(project, generation);
+    if (ready && protege && !blocked && !saving) await load(project, generation);
   }, 2000, undefined, false);
   onDestroy(() => { generation++; });
   async function change(action: string, data: Record<string, unknown> = {}) {

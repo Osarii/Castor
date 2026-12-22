@@ -74,10 +74,12 @@ pub fn run() {
     let mut builder = tauri::Builder::default();
     if !prueba_ui::activa() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(ventana) = app.get_webview_window("main") { let _ = escritorio::mostrar(&ventana); }
+            if let Some(ventana) = app.get_window("main") { let _ = escritorio::mostrar(&ventana); }
         }));
     }
     let builder = builder
+        // Primero: protege los avisos de la página de Diseño antes de que otro complemento los cambie.
+        .plugin(design::avisos_nativos())
         .plugin(tauri_plugin_window_state::Builder::default()
             .with_denylist(&["panel-rapido"])
             .with_state_flags(escritorio::ESTADO_VENTANAS)
@@ -86,7 +88,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, evento| {
             if evento.state != tauri_plugin_global_shortcut::ShortcutState::Pressed { return; }
-            if let Some(ventana) = app.get_webview_window("main") {
+            if let Some(ventana) = app.get_window("main") {
                 if ventana.is_focused().unwrap_or(false) { let _ = ventana.hide(); }
                 else { let _ = escritorio::mostrar(&ventana); }
             }
@@ -374,6 +376,12 @@ pub fn run() {
             handler(invoke)
         })
         .on_page_load(|view, payload| {
+            // Si la interfaz se recarga, nadie más cerraría la página que Diseño dejó encima.
+            if view.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                let design = view.state::<design::DesignState>().inner().clone();
+                let app = view.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || design.recoger_vistas(&app));
+            }
             if view.label() == "navegador" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 let state = view.state::<internet::InternetState>().inner().clone();
                 let generation = state.invalidate();

@@ -31,7 +31,7 @@ test('WebKit sin popover no lanza y el menú visible oculta la webview', () => {
       expect(s).toContain(':not([data-acordeon])');
       return portal ? {} : null;
     }
-    return (s.includes('.velo-menu') && menu) || (s.includes('[data-superpuesta]') && acordeon) ? {} : null;
+    return (s.includes('.velo-menu') && s.includes('.popover-vista[open]') && menu) || (s.includes('[data-superpuesta]') && acordeon) ? {} : null;
   } };
   const observador = class { constructor(f: MutationCallback) { mutar = f; } observe() {} disconnect() {} };
   const tamano = class { observe() {} disconnect() {} };

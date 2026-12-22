@@ -17,6 +17,7 @@
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { alCompletarAgente } from './eventosAgente';
   import DynamicPreview from "./DynamicPreview.svelte";
+  import VistaNativa from "./VistaNativa.svelte";
   import ScreenshotEditor from "./ScreenshotEditor.svelte";
   import LandingNotice from "./LandingNotice.svelte";
   import { isDirectoryListing, landingUrl } from "./landing";
@@ -48,7 +49,7 @@
   let previewInteracting = $state(false);
   let incluirDetallesPagina = $state(true);
   const blocked = $derived(busy || previewInteracting);
-  let home = $state(true);
+  let home = $state(true), nativa = $state(false);
   // Arranca con la página sola: los paneles se abren al anotar o desde «Más».
   let explorerVisible = $state(false), inspectorVisible = $state(false), configurando = $state(false), protecciones = $state(false);
   let viewport = $state("ajustar"), hoja = $state({ ancho: 0, alto: 0 });
@@ -240,6 +241,7 @@
     serverStarted = restored.server_running ?? false;
     landingPath = restored.landing_path ?? "";
     staticProject = !!restored.static_url;
+    nativa = !!restored.native;
     comandoDetectado = restored.dev_command ?? "";
     comandoBackend = restored.dev_backend ?? "";
     // Con comando propio se inicia en su dirección: la habitual puede ser de otro proyecto.
@@ -419,9 +421,10 @@
     captures = await command(project, "captures");
     operations = await command(project, "operations");
   }
-  async function refresh() {
+  /** Con foto solo cuando hace falta la imagen: dibujar encima o exportarla. */
+  async function refresh(photo = false) {
     if (expired) return navigate(url);
-    page = await command<Snapshot>(project, "refresh");
+    page = await command<Snapshot>(project, "refresh", { photo });
     selected = null;
   }
   async function executeAgent() {
@@ -501,8 +504,9 @@
           url = next.url;
           // Polling refreshes the screenshot and element list. Preserve the
           // selected inspector target across those refreshes when its node is
-          // still present; otherwise clear the stale selection.
-          if (selected) {
+          // still present; otherwise clear the stale selection. The native
+          // view sends no list: it follows the selector inside the page.
+          if (selected && !nativa) {
             const refreshed = page.elements.find(e => e.node === selected!.node);
             if (refreshed) selected = refreshed;
             else selected = null;
@@ -519,10 +523,10 @@
   }, 1000, () => ready && serverStarted, false);
   // La página se dibuja al tamaño de la hoja; con un panel abierto conserva el suyo.
   $effect(() => {
-    if (viewport !== "ajustar" || !page || busy || expired || previewInteracting || inspectorVisible || explorerVisible || filePath || home) return;
+    if (nativa || viewport !== "ajustar" || !page || busy || expired || previewInteracting || inspectorVisible || explorerVisible || filePath || home) return;
     const width = Math.min(2560, Math.max(320, hoja.ancho)), height = Math.min(1440, Math.max(240, hoja.alto));
     if (!hoja.ancho || (Math.abs(page.width - width) < 2 && Math.abs(page.height - height) < 2)) return;
-    const reloj = setTimeout(() => void run(() => browserAction("viewport", { width, height })), 180);
+    const reloj = setTimeout(() => void run(() => browserAction("viewport", { width, height, scale: window.devicePixelRatio })), 180);
     return () => clearTimeout(reloj);
   });
 
@@ -651,6 +655,11 @@
     tab = "anotar";
     inspectorVisible = enabled = true;
   }
+  function salirUnPaso() {
+    if (editing) editing = null;
+    else if (selected) { if (visualPending) void probar(null).catch(() => {}); visualPending = false; selected = null; }
+    else inspectorVisible = enabled = false;
+  }
   function verHistorial() {
     if (!viendoHistorial) tab = "captures";
     enabled = false;
@@ -659,6 +668,7 @@
   const detenerServidor = () => run(async () => {
     await command(project, "server_stop");
     serverStarted = false;
+    consultado = true;
     serverMessage = "";
     page = selected = null;
     serverOutput = "";
@@ -673,27 +683,25 @@
       draw = false;
     } else if (e.key === "Escape" && (enabled || selected || editing)) {
       e.preventDefault();
-      if (editing) editing = null;
-      else if (selected) { if (visualPending) void probar(null).catch(() => {}); visualPending = false; selected = null; }
-      else inspectorVisible = enabled = false;
+      salirUnPaso();
     }
   }}
 />
 <section class="design-workspace vista-escritorio" aria-busy={busy} aria-label="Diseño">
   {#if ready}
-    <BarraDiseno conPagina={!!page} bloqueado={blocked} ocupado={busy} bind:url bind:tamano={viewport} {anotando} explorador={explorerVisible}
+    <BarraDiseno conPagina={!!page} conProtecciones={!nativa} bloqueado={blocked} ocupado={busy} bind:url bind:tamano={viewport} {anotando} explorador={explorerVisible}
       conPaneles={explorerVisible || inspectorVisible} pestanas={browserTabs.length} corriendo={serverStarted} puedeAbrirFuera={serverStarted || staticProject || !!devCommand} {configurando}
       alAtras={() => void run(() => browserAction("history_back"))} alAdelante={() => void run(() => browserAction("history_forward"))}
       alRecargar={() => void run(() => navigate(url, index))} alIr={() => void run(() => navigate())}
       alTamano={() => void run(async () => {
-        if (viewport === "ajustar") return;
+        if (nativa || viewport === "ajustar") return;
         const [width, height] = viewport.split("x").map(Number);
-        await browserAction("viewport", { width, height });
+        await browserAction("viewport", { width, height, scale: window.devicePixelRatio });
       })}
       alAnotar={alternarAnotar} alCancelar={cancelarCarga} alHistorial={verHistorial}
-      alDibujar={() => void run(async () => { await refresh(); drawPage = page; draw = true; })}
-      alExportar={() => void run(async () => { exportMessage = await exportPreview(page, null); })}
-      alActualizar={() => void run(refresh)} alExplorador={() => (explorerVisible = !explorerVisible)}
+      alDibujar={() => void run(async () => { await refresh(true); drawPage = page; draw = true; })}
+      alExportar={() => void run(async () => { if (nativa) await refresh(true); exportMessage = await exportPreview(page, null); })}
+      alActualizar={() => void run(() => refresh())} alExplorador={() => (explorerVisible = !explorerVisible)}
       alSoloPagina={() => { explorerVisible = inspectorVisible = enabled = false; }}
       alPestana={() => void run(() => browserAction("tab_new", { url }))} alAbrirFuera={() => void run(abrirEnNavegadorExterno)}
       alSalida={() => (verSalida = !verSalida)} alInicio={() => (home = true)} alProtecciones={() => (protecciones = true)} alDetener={() => void detenerServidor()}
@@ -758,7 +766,7 @@
           </p>{/if}
       {/if}
     </aside>
-    <main><BrowserHub {project} {ready} {blocked} bind:home bind:protecciones hasPage={!!page || !!filePath} name={source?.nombre ?? ""} address={url} {history} onopen={(target) => run(() => navigate(target))}>
+    <main><BrowserHub {project} {ready} protege={!nativa} {blocked} bind:home bind:protecciones hasPage={!!page || !!filePath} name={source?.nombre ?? ""} address={url} {history} onopen={(target) => run(() => navigate(target))}>
       {#snippet sinPagina()}
         <section class="conexion-preview" aria-label="Conexión de la vista previa">
           {#if estadoPreview === 'conectando'}
@@ -798,7 +806,9 @@
             >
           </header>
           <pre>{fileText}</pre>
-        </section>{:else if page?.screenshot}<DynamicPreview
+        </section>{:else if page && nativa}{#key project}<VistaNativa {project} titulo={page.title} tamano={viewport} {enabled} {selected}
+          onselect={selectElement} onescape={salirUnPaso} onerror={(e) => (error = e)} />{/key}
+      {:else if page?.screenshot}<DynamicPreview
           {page}
           {project}
           {enabled}

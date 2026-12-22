@@ -1,5 +1,5 @@
 use tauri::{
-    AppHandle, Emitter, Manager, WebviewWindow,
+    AppHandle, Emitter, Manager, Window,
     menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem as Sistema, Submenu},
 };
 
@@ -13,7 +13,8 @@ pub const ESTADO_VENTANAS: StateFlags = StateFlags::all()
 pub struct PanelRapido(Mutex<Option<serde_json::Value>>);
 
 const COMANDOS: &str = include_str!("../../src/lib/shell/comandosEscritorio.json");
-pub fn mostrar(ventana: &WebviewWindow) -> tauri::Result<()> {
+/// Recibe la ventana y no su vista: con la página de Diseño encima, «main» tiene más de una.
+pub fn mostrar(ventana: &Window) -> tauri::Result<()> {
     ventana.unminimize()?;
     ventana.show()?;
     ventana.set_focus()
@@ -114,7 +115,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<()> {
         let Some([grupo, _, _, _]) = comandos.iter().find(|c| c[1] == id) else {
             return;
         };
-        let Some(ventana) = app.get_webview_window("main") else {
+        let Some(ventana) = app.get_window("main") else {
             return;
         };
         if grupo == "Fase" && !ventana.is_focused().unwrap_or(false) {
@@ -271,7 +272,7 @@ pub fn escritorio_cerrar_panel(app: AppHandle) {
 pub fn escritorio_decision(app: AppHandle, id: Option<String>) -> Result<(), String> {
     escritorio_cerrar_panel(app.clone());
     let ventana = app
-        .get_webview_window("main")
+        .get_window("main")
         .ok_or("La ventana principal no está disponible")?;
     mostrar(&ventana).map_err(|e| e.to_string())?;
     if let Some(id) = id {
@@ -328,7 +329,7 @@ pub async fn escritorio_worktree(
 #[tauri::command]
 pub fn escritorio_ir(app: AppHandle, destino: serde_json::Value) -> Result<(), String> {
     let ventana = app
-        .get_webview_window("main")
+        .get_window("main")
         .ok_or("La ventana principal no está disponible")?;
     mostrar(&ventana).map_err(|e| e.to_string())?;
     ventana
@@ -351,7 +352,7 @@ pub fn configurar(app: &AppHandle) -> tauri::Result<()> {
     menu(app)?;
     #[cfg(target_os = "macos")]
     mac::tray(app)?;
-    if let Some(ventana) = app.get_webview_window("main") {
+    if let Some(ventana) = app.get_window("main") {
         ventana.show()?;
     }
     Ok(())
