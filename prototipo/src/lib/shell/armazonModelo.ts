@@ -23,7 +23,7 @@ export const aliasAgente = (nombre: string) => nombre.trim().toLowerCase().repla
   .replace(/^agente personalizado$/, 'personalizado');
 
 const etapasAgente: Record<NonNullable<AgenteTraza['rol']>, string> = {
-  supervisor: 'Planificar', planificador: 'Planificar', implementador: 'Implementar', auditor: 'Auditar',
+  supervisor: 'Planificar', planificador: 'Planificar', implementador: 'Implementar', auditor: 'Auditar', destrabador: 'Destrabar',
   redactor: 'Redactar', ejecutor: 'Ejecutar', verificador: 'Verificar',
 };
 

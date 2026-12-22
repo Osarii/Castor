@@ -91,6 +91,9 @@ async function invocarComando<T>(accion: string, datos: Record<string, unknown> 
 }
 
 export const servicioObjetivos = {
+  configurarDestrabador(id: string, config: import('$lib/modulos/persistente/contrato').ConfigDestrabador) {
+    return invocarComando('configurar_destrabador', { id, config });
+  },
   async encolarMensaje(id: string, texto: string, tarea?: string): Promise<ObjetivoPersistente> {
     return await invocarComando<ObjetivoPersistente>('encolar_mensaje', { id, texto, ...(tarea ? { tarea } : {}) });
   },
