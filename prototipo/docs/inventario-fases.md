@@ -24,3 +24,11 @@ Fuente: `src/lib/modulos/tablero/Tablero.svelte`, `ResumenTablero.svelte` y `tab
 | Lector de pantalla: tabla con encabezados, botones con estado y criterio | Lista y detalle con las mismas lecturas |
 
 Aprobar o continuar **no existe hoy** en Fases. La propuesta lo agrega con `BotonAccionHoy`, solo cuando el motor lo permite.
+
+## Agregado al construirla
+
+- Un proyecto que pasa de un estado a otro lo hace con una animación. El detalle está en `catalogo-movimiento.md`.
+- Doble clic en una fila abre el proyecto y el clic derecho muestra su menú.
+- «Te necesitan» incluye también las fases fallidas y las auditorías incompletas. Una auditoría que el motor ya está repitiendo cuenta como «En curso», y una tarea en pausa o detenida ya no.
+- El inspector arranca cerrado, como en Hoy, y comparte con Hoy la elección guardada.
+- Ensayo visual: `tests/design/fases.html?estado=trabaja|alerta|reposo&tema=dark|light`, con `&varias=1` o `&vacio=1`. En la consola, `cambiar('trabaja' | 'alerta' | 'lista')` muestra la animación.
