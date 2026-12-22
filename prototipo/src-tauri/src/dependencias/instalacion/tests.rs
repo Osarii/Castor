@@ -16,6 +16,9 @@ struct Simulado {
     eventos: Mutex<Vec<String>>,
 }
 
+// El motor instala con el intérprete de cada sistema.
+const INTERPRETE: &str = if cfg!(windows) { "cmd" } else { "/bin/sh" };
+
 impl Aislamiento for Simulado {
     fn nombre(&self) -> &'static str {
         "dependencias-simuladas"
@@ -27,14 +30,14 @@ impl Aislamiento for Simulado {
             stdout: String::new(),
             stderr: String::new(),
         };
-        if sol.programa == "/bin/sh" && sol.args.get(2).is_some_and(|a| a == "canary") {
+        if sol.programa == INTERPRETE && sol.args.get(2).is_some_and(|a| a == "canary") {
             assert!(!sol.permitir_red);
             let tmp = Path::new(&sol.args[4]);
             assert_eq!(tmp.canonicalize().unwrap(), tmp);
             fs::write(tmp.join("canary"), "").unwrap();
             eventos.push("canario".into());
             salida.stdout = "READ_OK\nTMP_OK\nOUTSIDE_DENIED\nNET_TRIED\nORCHESTOR_CANARY_V1\n".into();
-        } else if sol.programa == "/bin/sh" && sol.args.iter().any(|a| a.contains("bun install")) {
+        } else if sol.programa == INTERPRETE && sol.args.iter().any(|a| a.contains("bun install")) {
             assert!(sol.permitir_red);
             assert!(sol.args[1].contains("--ignore-scripts"));
             assert!(!sol.args[1].contains("--frozen-lockfile"));
