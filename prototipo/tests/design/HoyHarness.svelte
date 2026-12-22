@@ -20,4 +20,8 @@
   usarNavegacion().irSeccion('hoy');
 </script>
 
-<Principal />
+<div class="app-shell"><Principal /></div>
+
+<style>
+  .app-shell { display:flex; height:100dvh; overflow:hidden; }
+</style>

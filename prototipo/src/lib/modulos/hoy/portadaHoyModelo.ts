@@ -139,3 +139,12 @@ export function gruposCuota(cuotas: readonly ResumenCuotaCuenta[]): GrupoCuotaHo
     };
   });
 }
+
+/** Figura de un proyecto a partir de sus objetivos: el que trabaja, el que te necesita o el más reciente. */
+export function ladosDeTareas(tareas: readonly TareaProyecto[]): TonoLado[] | undefined {
+  const elegida = tareas.find(t => t.estado === 'trabajando') ?? tareas.find(t => t.estado === 'necesita') ?? tareas[0];
+  if (!elegida?.objetivo.tareas.length) return;
+  return ladosProyecto(elegida.objetivo.tareas.map(({ estado }) => ({
+    estado: estado === 'verificada' || estado === 'en_curso' || estado === 'pendiente' || estado === 'descartada' ? estado : 'atencion',
+  })));
+}

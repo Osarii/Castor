@@ -20,6 +20,7 @@
   import { siguienteQueNecesita } from '$lib/estado/tareasModelo';
   import { observarAgentes } from '$lib/modulos/hoy/agentesActivos.svelte';
   import { agruparTareas, progresoProyecto, faseActual } from '$lib/modulos/hoy/hoyModelo';
+  import { ladosDeTareas } from '$lib/modulos/hoy/portadaHoyModelo';
   import { atencionHoy } from '$lib/modulos/hoy/panoramaHoyModelo';
   import { etiquetaEstadoTarea } from '$lib/servicios/objetivos';
   import { usarBitacora } from './bitacora.svelte';
@@ -128,12 +129,11 @@
   const fuentes = $derived([
     { filas: [
       { id: 'hoy', nombre: 'Hoy', icono: 'sol' as const, cantidad: tareasUI.cargado && !tareasUI.error ? atencionHoyActual.decisiones.length : undefined, detalle: tareasUI.cargado && !tareasUI.error ? undefined : 'Sin dato' },
+      { id: 'fases-proyecto', nombre: 'Proyectos', icono: 'maletin' as const },
       { id: 'bot-quimera', nombre: 'Conversar', icono: 'chat' as const },
-      { id: 'coordinar', nombre: 'Coordinar', icono: 'nodo' as const },
-    ] },
-    { titulo: 'Proyectos', filas: [
-      { id: 'fases-proyecto', nombre: 'Todos los proyectos', icono: 'maletin' as const },
       { id: 'apps', nombre: 'Apps', icono: 'ventanas' as const },
+    ] },
+    { titulo: 'Abiertos', filas: [
       ...proyectos.lista.flatMap(p => {
         const trabajo = grupos.get(p.id) ?? [];
         const importado = chats.contextos[p.id]?.importacion;
@@ -141,7 +141,7 @@
         const trabajando = trabajo.some(t => t.estado === 'trabajando');
         if (!importado && p.id !== nav.proyecto && !proyectoVisible(p.estado, trabajo, preferenciasNavegacion.fijados.includes(p.id))) return [];
         return [{ id: `proyecto:${p.id}`, nombre: p.nombre, ruta: importado?.repo || p.repo,
-          urlGithub: importado?.url,
+          urlGithub: importado?.url, lados: ladosDeTareas(trabajo) ?? [],
           subdetalle: importado ? `${importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'} · ${importado.rama}` : undefined,
           trabajando: trabajando || analizando,
           detalle: analizando ? 'Analizando' : trabajo.some(t => t.estado === 'necesita' || t.estado === 'error')
@@ -151,6 +151,10 @@
           : p.estadoTexto || 'Sin dato' }];
       }),
     ] },
+  ]);
+  // Lo que salió del menú corto. Se despliega desde «Más herramientas» con los mismos grupos de siempre.
+  const herramientas = $derived([
+    { filas: [{ id: 'coordinar', nombre: 'Coordinar', icono: 'nodo' as const }] },
     { titulo: 'Agentes', destino: 'agentes', filas: agentesFuentes.map(a => ({
       id: `agente:${a.id}`, nombre: a.nombre, detalle: a.estado, subdetalle: a.subtitulo, error: a.motivo, trabajando: a.estado === 'Trabajando',
     })) },
@@ -220,7 +224,10 @@
   const grupo = $derived(grupoDe(nav.seccion));
   const enAjustes = $derived(!nav.proyecto && !!pestanaDeAjustes(nav.seccion));
   const admiteInspector = $derived((!enAjustes && nav.seccion !== 'consumo') || nav.seccion === 'ajustes-agentes');
-  const mostrarInspector = $derived(admiteInspector && interfaz.inspector);
+  // Hoy abre con un solo foco: su inspector arranca cerrado y recuerda su propia elección.
+  let inspectorHoy = $state(leerLocal('quimera:inspector-hoy') === 'true');
+  const inspectorPedido = $derived(mostrarHoy ? inspectorHoy : interfaz.inspector);
+  const mostrarInspector = $derived(admiteInspector && inspectorPedido);
   const enAsistente = $derived(esVistaAsistente(nav.seccion));
   const vistaActiva = $derived(nav.proyecto ? `${nav.proyecto}:${nav.tarea ?? ''}` : mostrarHoy ? 'hoy' : enAsistente ? 'bot-quimera' : nav.seccion);
   const vistaConTarjetas = () => ['lista-proyectos', 'proyectos', 'agentes', 'terminal', 'navegador', 'automatizaciones'].some(id => id === vistaActiva);
@@ -275,7 +282,12 @@
 
   function alternarInspector() {
     const foco = document.activeElement;
-    if (interfaz.inspector && (contenidoInspector?.parentElement?.contains(foco) || foco?.matches('.redimensionar'))) botonInspector?.focus();
+    if (inspectorPedido && (contenidoInspector?.parentElement?.contains(foco) || foco?.matches('.redimensionar'))) botonInspector?.focus();
+    if (mostrarHoy) {
+      inspectorHoy = !inspectorHoy;
+      guardarLocal('quimera:inspector-hoy', String(inspectorHoy));
+      return;
+    }
     interfaz.inspector = !interfaz.inspector;
     guardarLocal('quimera:inspector', String(interfaz.inspector));
   }
@@ -487,9 +499,9 @@
 
 <div class="armazon">
   <div class="cuerpos">
-    {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
+    {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {herramientas} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
-      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} data-tauri-drag-region>
+      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={mostrarHoy} data-tauri-drag-region>
         <h1 data-tauri-drag-region>{titulo}</h1>
         {#if proyecto}<span class="meta" data-tauri-drag-region>{proyecto.estadoTexto}</span>{/if}
         <div class="espacio" data-tauri-drag-region></div>
@@ -502,12 +514,10 @@
         {/if}
         {#if verProyectos}
           <button class="control-vista primaria-vista" use:relleno onclick={crearProyecto}>Crear proyecto</button>
-        {:else if mostrarHoy && siguiente}
-          <button class="control-vista primaria-vista" use:relleno onclick={() => ejecutar('siguiente')}>Revisar siguiente</button>
         {/if}
         <button class="control-vista buscar" title="Buscar o ir a…" data-recorrido="buscar" onclick={abrirPaletaDesde}><Icono nombre="buscar" tamano={14} /><span>Buscar o ir a…</span><kbd>{esMac ? '⌘K' : 'Ctrl+K'}</kbd></button>
         {#if !enEscritorio}<button class="control-vista icono-vista" aria-label="Lista de fuentes" aria-pressed={interfaz.fuentes} title="Mostrar u ocultar lista de fuentes" onclick={() => ejecutar('fuentes')}><Icono nombre="menu" /></button>{/if}
-        {#if admiteInspector}<button class="control-vista icono-vista" bind:this={botonInspector} aria-label="Inspector" aria-pressed={interfaz.inspector} title="Mostrar u ocultar inspector" onclick={alternarInspector}><Icono nombre="panel" /></button>{/if}
+        {#if admiteInspector}<button class="control-vista icono-vista" bind:this={botonInspector} aria-label="Inspector" aria-pressed={mostrarInspector} title="Mostrar u ocultar inspector" onclick={alternarInspector}><Icono nombre="panel" /></button>{/if}
       </header>
       <div class="trabajo" style:--ancho-inspector={`${inspectorAncho}px`}>
         <main id="seccion-activa" class:ajustes-integrados={enAjustes} tabindex="-1" bind:this={contenido} use:observarFase use:scrollSuave={{ delegar: true }}>
@@ -685,6 +695,9 @@
   .cuerpos,.trabajo { display:flex; flex:1; min-height:0; min-width:0; }
   .barra { display:flex; align-items:center; gap:8px; height:52px; flex:none; padding:0 12px; border-bottom:1px solid var(--linea); background:var(--lado); }
   :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) .barra { background:var(--lado-translucido); }
+  .barra.de-hoy { border-bottom-color:transparent; background:var(--hoy-fondo) !important; }
+  /* La portada ya dice de qué trata la pantalla; el título queda para lectores de pantalla. */
+  .barra.de-hoy h1 { width:1px; height:1px; clip-path:inset(50%); }
   .barra.plegada { padding-inline-start:78px; }
   .barra h1 { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin:0; }
   .meta { color:var(--txt3); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

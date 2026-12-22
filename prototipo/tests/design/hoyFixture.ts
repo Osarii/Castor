@@ -100,6 +100,7 @@ mockIPC((comando, args) => {
     case 'resumen_hoy_proyectos': return resumenes;
     case 'avance_fases_en_curso': return avances;
     case 'cuotas_resumen_hoy': return cuotas;
+    case 'escritorio_tray': return null;
     case 'objetivos':
       if (datos?.accion === 'listar') return objetivosEjemplo;
       if (datos?.accion === 'listar_si_cambio') return { version: '1', objetivos: objetivosEjemplo };

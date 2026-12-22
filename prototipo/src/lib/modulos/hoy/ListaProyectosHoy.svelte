@@ -91,7 +91,7 @@
   .accion { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; max-width:240px; opacity:0; }
   li:hover .accion, li:focus-within .accion, .urge .accion { opacity:1; }
   @media (hover: none) { .accion { opacity:1; } }
-  .accion :global(button) { height:34px; padding:0 15px; border:0; border-radius:17px; background:var(--hoy-suave); color:var(--txt); font-size:14px; font-weight:600; white-space:nowrap; }
+  .accion :global(button) { height:34px; min-height:34px; padding:0 15px; border:0; border-radius:17px; background:var(--hoy-suave); color:var(--txt); font-size:14px; font-weight:600; white-space:nowrap; }
   .accion :global(button:hover:not(:disabled)) { background:var(--hoy-suave-hover); }
   .accion :global(button:disabled) { opacity:.6; }
   .urge .accion :global(button) { background:var(--alerta-fondo); color:var(--alerta-titulo); }
