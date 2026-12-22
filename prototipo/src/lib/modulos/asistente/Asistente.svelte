@@ -20,6 +20,7 @@
   import {
     agregarMensaje,
     formatearConversacion,
+    mensajesPrevios,
     leerConversaciones,
     MAX_TITULO_CONVERSACION,
     recuperarConversaciones,
@@ -355,7 +356,8 @@
     try {
       if (!await escucha) validandoSesion = false;
       if (!vigente || id !== consulta) return;
-      const valor = await invoke('asistente_consultar', { id: consulta, proveedor, cuenta: cuentaPropia || null, mensaje: texto, contexto: captura.contexto });
+      const valor = await invoke('asistente_consultar', { id: consulta, proveedor, cuenta: cuentaPropia || null, mensaje: texto, contexto: captura.contexto,
+        objetivos: captura.ts.map(t => ({ id: t.id, proyecto: captura.ps.find(p => p.id === t.proyecto)?.nombre ?? '' })), previos: mensajesPrevios(mensajes) });
       if (vigente && id === consulta) {
         respuesta = validarRespuesta(valor, captura.contexto);
         accionesRecientes = respuesta.acciones;

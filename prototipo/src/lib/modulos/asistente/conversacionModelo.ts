@@ -52,6 +52,11 @@ export function renombrarConversacion(conversaciones: readonly ConversacionBot[]
   });
 }
 
+/** Mensajes recientes, sin el que se está enviando, para que se entiendan las preguntas de seguimiento. */
+export function mensajesPrevios(mensajes: readonly MensajeBot[]): Pick<MensajeBot, 'rol' | 'texto'>[] {
+  return mensajes.slice(0, -1).slice(-4).map(({ rol, texto }) => ({ rol, texto: texto.slice(0, 600) }));
+}
+
 export function tituloConversacion(chat: ConversacionBot): string {
   const propio = normalizarTitulo(chat.titulo);
   if (propio) return propio;

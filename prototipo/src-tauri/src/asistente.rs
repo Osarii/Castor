@@ -1,7 +1,8 @@
 mod cli;
 pub use cli::IA;
 use cli::{Carpeta, con_cuenta, comando, disponible, capacidades, configurar_consulta, configurar_consulta_con_esquema};
-use crate::{asistente_acciones::{Contexto, Respuesta, INSTRUCCIONES, validar_salida}, asistente_proceso::ejecutar};
+use crate::{asistente_acciones::{Contexto, Previo, Respuesta, INSTRUCCIONES, validar_previos, validar_salida}, asistente_proceso::ejecutar};
+use fiber_rs::contexto_asistente::{ObjetivoVisible, avance_para_asistente};
 use serde::Serialize;
 use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use tauri::{Emitter, Manager};
@@ -38,10 +39,21 @@ fn reservar(id: String) -> Result<Arc<AtomicBool>, String> {
     *a = Some((id, cancel.clone()));
     Ok(cancel)
 }
+/// Datos que recibe el modelo. Un fallo al leer el avance se declara; no impide conversar.
+fn datos_consulta(data: Result<std::path::PathBuf, String>, mensaje: &str, contexto: &Contexto, objetivos: &[ObjetivoVisible], previos: &[Previo]) -> String {
+    let textos: Vec<&str> = std::iter::once(mensaje).chain(previos.iter().rev().map(|p| p.texto.as_str())).collect();
+    let avance = data.and_then(|d| avance_para_asistente(&d, objetivos, &textos)).map_or_else(
+        |_| serde_json::json!({"error": "No se pudo leer el avance guardado"}),
+        |a| serde_json::json!(a),
+    );
+    serde_json::json!({"mensaje":mensaje,"previos":previos,"contexto":contexto,"avance":avance}).to_string()
+}
 #[tauri::command]
-pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: IA, mensaje: String, contexto: Contexto, cuenta: Option<String>, planificar: Option<bool>, confirmado: Option<bool>) -> Result<Respuesta, String> {
+#[allow(clippy::too_many_arguments)]
+pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: IA, mensaje: String, contexto: Contexto, cuenta: Option<String>, planificar: Option<bool>, confirmado: Option<bool>, objetivos: Option<Vec<ObjetivoVisible>>, previos: Option<Vec<Previo>>) -> Result<Respuesta, String> {
     if planificar == Some(true) { crate::coordinador::validar_confirmacion(cuenta.as_deref(), confirmado)?; }
-    if uuid::Uuid::parse_str(&id).is_err() || mensaje.trim().is_empty() || mensaje.len() > 4000 || !contexto.validar() { return Err("Consulta fuera de los límites".into()); }
+    if uuid::Uuid::parse_str(&id).is_err() || mensaje.trim().is_empty() || mensaje.len() > 4000 || !contexto.validar()
+        || objetivos.as_ref().is_some_and(|o| o.len() > 100) || previos.as_ref().is_some_and(|p| !validar_previos(p)) { return Err("Consulta fuera de los límites".into()); }
     if !app.get_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) { return Err("Vuelve a Quimera para consultar al asistente".into()); }
     let cancel = reservar(id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -49,7 +61,8 @@ pub async fn asistente_consultar(app: tauri::AppHandle, id: String, proveedor: I
         let dir = Carpeta::nueva()?;
         let (mut cmd, cuenta) = comando(&app, proveedor, cuenta)?;
         disponible(&cmd, proveedor, &cuenta, &dir, &cancel)?;
-        let datos = serde_json::json!({"mensaje":mensaje,"contexto":contexto}).to_string();
+        let datos = if planificar == Some(true) { serde_json::json!({"mensaje":mensaje,"contexto":contexto}).to_string() }
+            else { datos_consulta(crate::rutas_datos::directorio_datos(&app), &mensaje, &contexto, &objetivos.unwrap_or_default(), &previos.unwrap_or_default()) };
         cmd.current_dir(&dir.0);
         let instrucciones = if planificar == Some(true) { crate::coordinador::INSTRUCCIONES_PLAN } else { INSTRUCCIONES };
         configurar_consulta(&mut cmd, instrucciones, &datos);
@@ -97,6 +110,13 @@ pub(crate) async fn ejecutar_consulta_estructurada(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn un_avance_ilegible_se_declara_sin_impedir_la_consulta() {
+        let contexto = Contexto { proyectos: vec![], tareas: vec![], ventanas: vec![] };
+        let datos = |data| serde_json::from_str::<serde_json::Value>(&datos_consulta(data, "hola", &contexto, &[], &[])).unwrap();
+        assert_eq!(datos(Err("ruta privada".into()))["avance"], serde_json::json!({"error": "No se pudo leer el avance guardado"}));
+        assert_eq!(datos(Ok("/no-existe".into()))["avance"], serde_json::json!([]));
+    }
     #[test]
     fn cancela_tambien_la_comprobacion_y_no_admite_dos_procesos() {
         assert!(reservar("invalido".into()).is_err());

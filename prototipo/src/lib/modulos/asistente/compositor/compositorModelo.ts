@@ -2,7 +2,7 @@ import type { NombreIcono } from '$lib/iconos';
 import type { Proveedor } from '../modelo';
 
 export const NOTA_PRIVACIDAD =
-  'Al enviar, el proveedor recibe tu mensaje y los nombres y estados de los proyectos y tareas visibles.';
+  'Al enviar, el proveedor recibe tu mensaje, los últimos de esta conversación y los nombres y estados de los proyectos y tareas visibles, con el avance de sus fases.';
 
 export type SugerenciaReal = {
   texto: string;
