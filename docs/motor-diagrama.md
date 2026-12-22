@@ -1,6 +1,6 @@
 # Diagrama del motor de Quimera
 
-Cómo avanza un proyecto desde que se crea hasta que se cierra, según el código del 22 de diciembre de 2026 (`878c0905`). Si este documento y el código no coinciden, manda el código.
+Cómo avanza un proyecto desde que se crea hasta que se cierra, según el código del 22 de diciembre de 2026, con los arreglos de `docs/motor-hallazgos.md`. Si este documento y el código no coinciden, manda el código.
 
 El motor vive en `prototipo/fiber-rs/src`; las rutas sin prefijo son de ahí. Las que empiezan con `app/` son de `prototipo/src-tauri/src`.
 
@@ -20,7 +20,7 @@ flowchart TD
     C -->|"continuar con plan_aprobado<br/>autonomia/mutaciones.rs:46"| D["Despertar un trabajador por objetivo<br/>app/objetivos/despacho.rs:67"]
     D --> E["Despachar<br/>autonomia/concurrente.rs:70"]
     E --> F{"¿Hay una fase lista?<br/>objetivos.rs:456"}
-    F -->|sí| G["Crear o retomar la copia<br/>fases_git.rs:42, fase_silencio.rs:231"]
+    F -->|sí| G["Crear o retomar la copia<br/>fases_git.rs:42, fase_silencio.rs:229"]
     G --> H["Reservar el intento: En curso<br/>autonomia/intento.rs:43"]
     H --> I["Supervisor prepara el trabajo<br/>mission_orchestration.rs:476"]
     I --> J["Agente implementa<br/>mission_orchestration.rs:615"]
@@ -29,7 +29,7 @@ flowchart TD
     L -->|"fallan y queda margen"| J
     L -->|pasan| M["Auditar<br/>mission_orchestration.rs:893"]
     M -->|"pide arreglos<br/>:993"| J
-    M -->|aprueba| N["Guardar resultado y commit en la rama de la fase<br/>autonomia/concurrente.rs:424"]
+    M -->|aprueba| N["Guardar resultado y commit en la rama de la fase<br/>autonomia/concurrente.rs:431"]
     M -->|"bloquea o no alcanza"| X["Fallo: ver sección 3"]
     L -->|"se acaba el margen"| X
     N --> O["Verificada"]
@@ -81,7 +81,8 @@ stateDiagram-v2
 
     Verificada --> Pendiente: conflicto al integrar, se repite
     Verificada --> Bloqueada: no se pudo integrar
-    Verificada --> EsperandoAprobacion: la copia se perdió en un corte
+    Verificada --> EsperandoAprobacion: la copia se perdió o Git no pudo guardar la entrega
+    EsperandoAprobacion --> Verificada: se guardó la entrega pendiente
     Bloqueada --> EsperandoAprobacion: revisar recuperación
     Bloqueada --> Pendiente: reintentar sin intentos, o destrabador
 
@@ -103,7 +104,7 @@ stateDiagram-v2
 |---|---|---|
 | `EnCurso` | `Pendiente` | Reserva del intento: `autonomia/intento.rs:112` |
 | `Verificada` | `EnCurso` | Resultado aprobado: `autonomia/intento.rs:341` |
-| `Verificada` | `EnCurso` | Resultado encontrado al reiniciar: `objetivo_reinicio.rs:219` |
+| `Verificada` | `EnCurso` | Resultado encontrado al reiniciar: `objetivo_reinicio.rs:232` |
 | `Verificada` | `AuditoriaIncompleta` | Volver a auditar: `autonomia/reauditoria.rs:133` |
 | `Verificada` | `Fallida`, `Parcial` | Recuperar la última entrega: `autonomia/mutaciones.rs:199` |
 | `Pendiente` | `EnCurso` | Otro intento o cambio de agente: `objetivos.rs:606`, `objetivos.rs:628` |
@@ -118,11 +119,14 @@ stateDiagram-v2
 | `Parcial`, `Bloqueada` | `EnCurso` | Silencio: `corrida_silencio.rs:52` |
 | `Bloqueada` | `Verificada` | Fallo al integrar: `fases_integracion.rs:74` |
 | `EsperandoAprobacion` | `Pendiente` | No se pudo preparar la fase: `autonomia/concurrente.rs:49` |
-| `EsperandoAprobacion` | `EnCurso` | Corte sin resultado: `objetivo_reinicio.rs:243` |
-| `EsperandoAprobacion` | `EnCurso` | No se pudo guardar el trabajo: `autonomia/concurrente.rs:501` |
+| `EsperandoAprobacion` | `EnCurso` | Corte sin resultado: `objetivo_reinicio.rs:257` |
+| `EsperandoAprobacion` | `EnCurso` | No se pudo guardar el trabajo: `autonomia/concurrente.rs:508` |
 | `EsperandoAprobacion` | `EnCurso` | Pregunta del agente: `cerebro/preguntas.rs:55` |
 | `EsperandoAprobacion` | `EnCurso` | Falta memoria de Cerebro: `cerebro/cupos/mod.rs:154` |
-| `EsperandoAprobacion` | `Verificada` | La copia se perdió: `fases_reconciliar.rs:147` |
+| `EsperandoAprobacion` | `EnCurso` | Plan guardado ilegible al reiniciar: `objetivo_reinicio.rs:181` |
+| `EsperandoAprobacion` | `Verificada` | La copia se perdió: `fases_reconciliar.rs:204` |
+| `EsperandoAprobacion` | `Verificada` | Git no pudo guardar la entrega; se reintenta al abrir la app: `fases_reconciliar.rs:185` |
+| `Verificada` | `EsperandoAprobacion` | Entrega pendiente que ya se pudo guardar: `fases_reconciliar.rs:167` |
 | `EsperandoAprobacion` | `Bloqueada` | Revisión de la persona: `autonomia/mutaciones.rs:350` |
 | `Descartada` | casi todas | Cancelar o descartar: `autonomia/mutaciones.rs:222`, `:310` |
 
@@ -160,10 +164,10 @@ El orden importa: la primera pregunta que se cumple decide el estado.
 
 | Desvío | Qué hace el motor | Dónde |
 |---|---|---|
-| Cuota agotada | No cuenta el intento. Usa otro agente u otra cuenta si hay; si no, espera la hora de renovación o 15 minutos. La app revisa cada 15 segundos | `cuota_espera.rs:246`, `rotacion_cuentas.rs:46`, `app/objetivos/despacho.rs:256` |
+| Cuota agotada | No cuenta el intento. Usa otro agente u otra cuenta si hay; si no, espera la hora de renovación o 15 minutos. La app revisa cada 15 segundos | `cuota_espera.rs:246`, `rotacion_cuentas.rs:46`, `app/objetivos/despacho.rs:276` |
 | Silencio | Si el agente no escribe nada durante el límite, lo detiene, guarda el trabajo y pausa el objetivo | `isolation/silencio.rs:23`, `corrida_silencio.rs:42` |
 | Pausa | No lanza fases nuevas. Las que ya corren terminan y guardan su resultado | `autonomia/mutaciones.rs:42` |
-| Cancelar una fase | Avisa al agente que pare y guarda el trabajo a medias | `despacho_real.rs:61`, `app/objetivos/despacho.rs:374` |
+| Cancelar una fase | Avisa al agente que pare y guarda el trabajo a medias | `despacho_real.rs:61`, `app/objetivos/despacho.rs:394` |
 | Cancelar el objetivo | Detiene los agentes y descarta lo que no estaba verificado | `autonomia/mutaciones.rs:214` |
 | Fase dividida | Reparte una fase grande en 2 a 8. La huella del plan evita aplicar una propuesta vieja | `objetivo_division.rs:151`, `autonomia/mutaciones.rs:486` |
 | Reversión | Prepara un commit que deshace la fase y lo guarda aparte; no lo aplica | `objetivo_reversion.rs:26` |
@@ -191,13 +195,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    S["Arranque<br/>app/objetivos.rs:236"] --> T["Buscar fases que quedaron En curso<br/>objetivo_reinicio.rs:137"]
+    S["Arranque<br/>app/objetivos.rs:236"] --> T["Buscar fases que quedaron En curso<br/>objetivo_reinicio.rs:139"]
     T --> U{"¿Hay resultado guardado?"}
     U -->|sí| V["Aplicarlo como si hubiera terminado"]
     U -->|no| Y["Guardar lo que haya y esperar aprobación"]
-    V --> Z["Revisar las copias en disco<br/>fases_reconciliar.rs:29"]
+    V --> Z["Revisar las copias en disco<br/>fases_reconciliar.rs:32"]
     Y --> Z
-    Z -->|"verificada sin commit"| K["Hacer el commit que faltó<br/>fases_reconciliar.rs:114"]
+    Z -->|"verificada sin commit"| K["Hacer el commit que faltó<br/>fases_reconciliar.rs:151"]
+    K -->|"Git falla"| KE["Conservar la copia y esperar;<br/>se reintenta al próximo arranque"]
     Z -->|"tiene trabajo a medias"| G["Conservar el punto de control"]
     Z -->|"no pertenece a nadie"| D["Borrar la copia y su rama"]
     K --> W["Despertar lo que estaba pendiente"]
@@ -209,7 +214,7 @@ Mientras esto corre, los comandos sobre objetivos esperan (`esperar_recuperacion
 
 ### Cierre del proyecto
 
-`Pendiente → Resumen → Recorrido → Terminado`, con `EsperaCuota` y `Fallido` como desvíos (`cierre_proyecto.rs:327`). Una IA redacta el resumen y luego la app recorre el proyecto y toma capturas. Si el recorrido falla, puede agregar una fase de reparación al plan (`app/objetivos/despacho.rs:181`).
+`Pendiente → Resumen → Recorrido → Terminado`, con `EsperaCuota` y `Fallido` como desvíos (`cierre_proyecto.rs:327`). Una IA redacta el resumen y luego la app recorre el proyecto y toma capturas. Si el recorrido falla, puede agregar una fase de reparación al plan (`app/objetivos/despacho.rs:201`).
 
 ## 4. Archivos, candados y procesos
 
@@ -222,14 +227,14 @@ Mientras esto corre, los comandos sobre objetivos esperan (`esperar_recuperacion
 | Reservar un lugar | — | `MisionesActivas`, de 1 a 4 (`misiones_activas.rs`) | `caffeinate`, para que la Mac no se duerma (`vigilia.rs:24`) |
 | Tarea única por proyecto | `<data>/locks-misiones/<huella>/.castor-mision.lock` | Ese mismo archivo, con PID (`misiones_activas.rs:245`) | — |
 | Copia de la fase | `<data>/fases-worktrees/<run_id>` y rama `castor/fase/<run_id>` | Los de Git | `git` |
-| Registro de la copia | `<data>/fases-meta/<run_id>.json` | Ninguno; se escribe aparte y se renombra (`fase_silencio.rs:36`) | — |
+| Registro de la copia | `<data>/fases-meta/<run_id>.json` | Ninguno; se escribe aparte y se renombra (`fases_git.rs:73`) | — |
 | Agente, pruebas y auditoría | `<data>/objetivos-actividad/<run_id>.jsonl` | — | Hilo `quimera-fase` y procesos aislados (`isolation/mod.rs:102`) |
 | Resultado del intento | `<data>/objetivos-resultados/<run_id>.json` | Ninguno (`objetivo_resultado.rs:25`) | Hilo de la fase |
 | Integrar | El repositorio del proyecto | `INTEGRACION`, solo dentro del mismo proceso (`fases_integracion.rs:22`) | `git merge` |
 | Esperar cuota | `<data>/cuentas_agotadas.json` | — | Hilo `quimera-cuotas-timer` |
 | Cierre | `<data>/objetivos-resultados/<id>-cierre.json` | Reserva del proyecto | Hilo del trabajador |
 
-**Orden al terminar una fase:** resultado en disco → commit en su rama → objetivo guardado → se quita la copia (`autonomia/concurrente.rs:401`, `:432`, `:485`, `:522`). Un corte entre dos de esos pasos es lo que arregla el arranque.
+**Orden al terminar una fase:** resultado en disco → commit en su rama → objetivo guardado → se quita la copia (`autonomia/concurrente.rs:408`, `:439`, `:492`, `:529`). Un corte entre dos de esos pasos es lo que arregla el arranque.
 
 ## 5. Límites que evitan repetir sin fin
 
@@ -239,5 +244,5 @@ Mientras esto corre, los comandos sobre objetivos esperan (`esperar_recuperacion
 | Invocaciones de IA por objetivo | `objetivo_presupuesto.rs:36` |
 | Reparaciones dentro de un intento | `mission_orchestration.rs:993` |
 | Intervenciones del destrabador (2) y rondas (4) | `destrabador.rs` |
-| Pasos por autorización (100) | `app/objetivos/despacho.rs:91` |
+| Pasos por autorización (100) | `app/objetivos/despacho.rs:119` |
 | Fases por plan (50) | `objetivo_fases.rs:72` |
