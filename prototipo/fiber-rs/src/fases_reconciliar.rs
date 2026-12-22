@@ -54,6 +54,18 @@ pub fn recuperar_fases_muertas(store: &mut dyn ObjetivosStore, data: &Path) -> R
     Ok(())
 }
 
+/// Reconcilia las fases de un objetivo sin trabajador vivo, sin esperar al próximo arranque.
+/// Va siempre después de `recuperar_objetivo` o `recuperar_proyecto`.
+pub fn reconciliar_objetivo(store: &mut dyn ObjetivosStore, data: &Path, id: &str) -> Result<(), String> {
+    let mut objetivos = vec![store.obtener(id)?];
+    for fase in listar_fases(data) {
+        let de_otro_proceso = fase.pid.is_some_and(|pid| pid != std::process::id() && crate::proceso::vivo(pid));
+        if de_otro_proceso || dueno(&objetivos, &fase.run_id).is_none() { continue; }
+        reconciliar_fase(store, data, &fase, &mut objetivos, &mut InformeReconciliacion::default())?;
+    }
+    Ok(())
+}
+
 fn reconciliar_fase(
     store: &mut dyn ObjetivosStore,
     data: &Path,
@@ -73,13 +85,14 @@ fn reconciliar_fase(
     match t.estado {
         EstadoTarea::EnCurso => {}
         EstadoTarea::AuditoriaIncompleta if es_su_intento && !objetivos[oi].cancelado => {}
+        // Antes que el checkpoint: la reserva del intento deja uno y la fase quedaría verificada sin integrarse.
+        EstadoTarea::Verificada if es_su_intento && t.rama_fase.is_none() && t.integrada_en.is_none() => {
+            confirmar_huerfana(store, data, &o_id, &tid, fase, &mut objetivos[oi].tareas[ti], informe)?;
+        }
         _ if !objetivos[oi].cancelado && t.checkpoint.as_ref().is_some_and(|c| c.run_id == fase.run_id) => {}
         _ if t.integrada_en.is_some() || !es_su_intento => {
             fase.eliminar_todo(data);
             informe.eliminadas.push(fase.run_id.clone());
-        }
-        EstadoTarea::Verificada if t.rama_fase.is_none() => {
-            confirmar_huerfana(store, data, &o_id, &tid, fase, &mut objetivos[oi].tareas[ti], informe)?;
         }
         EstadoTarea::Verificada => fase.quitar_worktree(),
         _ => {
@@ -130,12 +143,14 @@ fn confirmar_huerfana(
                 if let Some(t) = obj.tareas.iter_mut().find(|t| t.entrada.id == tid) {
                     t.rama_fase = Some(rama.clone());
                     t.commit_fase = Some(sha.clone());
+                    t.checkpoint = None;
                     t.motivo = motivo.clone();
                 }
                 Ok(())
             })?;
             tarea_cache.rama_fase = Some(rama);
             tarea_cache.commit_fase = Some(sha);
+            tarea_cache.checkpoint = None;
             tarea_cache.motivo = motivo;
             informe.confirmadas.push(fase.run_id.clone());
         }

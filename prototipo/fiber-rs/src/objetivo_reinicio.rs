@@ -217,6 +217,7 @@ fn recuperar_filtrado(store: &mut dyn ObjetivosStore, dir_resultados: &Path, obj
                             let tarea = &mut obj.tareas[i];
                             if ev.status == "VERIFIED" {
                                 tarea.estado = EstadoTarea::Verificada;
+                                tarea.checkpoint = None;
                                 tarea.motivo = "Verificación confirmada tras recuperación de reinicio".into();
                                 if obj.politica.modo == Modo::Supervisado && !obj.ejecucion_automatica() {
                                     obj.pausado = true;

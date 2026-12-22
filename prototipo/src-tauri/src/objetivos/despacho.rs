@@ -160,7 +160,10 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
                 }
                 Err(e) => {
                     let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-                    let _ = fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, &data, &id_hilo);
+                    if let Err(e) = fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, &data, &id_hilo)
+                        .and_then(|()| fiber_rs::fases_reconciliar::reconciliar_objetivo(&mut store, &data, &id_hilo)) {
+                        log::warn!("No se pudo recuperar el objetivo {id_hilo}: {e}");
+                    }
                     pausar_sin_despacho(&mut store, &id_hilo, Some(&format!("Despacho detenido: {e}")));
                     activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
                     return;
@@ -367,7 +370,7 @@ fn recuperar_con_reservas(misiones: &MisionesActivas, data: &Path, store: &mut S
             .map_err(|e| format!("No se puede continuar: otra misión o un bloqueo pendiente impide recuperación segura ({e})"))?;
         fiber_rs::objetivo_reinicio::recuperar_proyecto(store, data, id, &proyecto)?;
     }
-    Ok(())
+    fiber_rs::fases_reconciliar::reconciliar_objetivo(store, data, id)
 }
 
 /// Cancela solo la fase `tarea` del objetivo `id`: señala su token y el despacho elimina su worktree.
