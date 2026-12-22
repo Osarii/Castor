@@ -56,6 +56,8 @@
   const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
   // Las pantallas con el estilo de Hoy comparten su fondo hasta el borde de la ventana.
   const fondoHoy = $derived(mostrarHoy || !!nav.proyecto || ['fases-proyecto', 'lista-proyectos', 'proyectos'].includes(nav.seccion));
+  // Solo el color: el inspector de estas vistas sigue siendo el suyo.
+  const estiloHoy = $derived(fondoHoy || ['bot-quimera', 'apps', 'agentes'].includes(nav.seccion));
   const cierres = usarBitacora(() => tareas.filter(t => mostrarHoy || t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora, servicioObjetivos.historial);
   const atencionHoyActual = $derived(atencionHoy(tareas, cierres.datos, datos.ahora));
   const siguiente = $derived(siguienteQueNecesita(mostrarHoy ? atencionHoyActual.decisiones : tareas, nav.tarea));
@@ -498,11 +500,11 @@
   {/if}
 {/snippet}
 
-<div class="armazon" class:de-hoy={fondoHoy}>
+<div class="armazon" class:de-hoy={estiloHoy}>
   <div class="cuerpos">
     {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {herramientas} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
-      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={fondoHoy} class:sin-titulo={mostrarHoy || !!proyecto} data-tauri-drag-region>
+      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={estiloHoy} class:sin-titulo={mostrarHoy || !!proyecto} data-tauri-drag-region>
         <h1 data-tauri-drag-region>{titulo}</h1>
         <div class="espacio" data-tauri-drag-region></div>
         <div class="controles-vista vista-escritorio" bind:this={cabecera}></div>

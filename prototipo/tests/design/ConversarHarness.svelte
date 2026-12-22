@@ -1,10 +1,17 @@
 <script lang="ts">
+  import '@fontsource/barlow-condensed/600.css';
+  import '@fontsource/barlow-condensed/700.css';
+  import '@fontsource/dm-sans/400.css';
+  import '@fontsource/dm-sans/500.css';
+  import '@fontsource/dm-sans/600.css';
+  import '@fontsource/dm-sans/700.css';
   import '../../src/app.css';
   import { onMount, tick } from 'svelte';
   import { iniciarAccesibilidad } from '../../src/lib/estado/accesibilidad.svelte';
   import { chats, proyectos, tareasUI, usarNavegacion } from '../../src/lib/estado';
   import { interfaz } from '../../src/lib/shell/escritorio.svelte';
-  import Asistente from '../../src/lib/modulos/asistente/Asistente.svelte';
+  import Principal from '../../src/lib/shell/Principal.svelte';
+  import { authFde } from '../../src/lib/estado/authEscritorio.svelte';
   import type { ConversacionBot } from '../../src/lib/modulos/asistente/conversacionModelo';
 
   const parametros = new URLSearchParams(location.search);
@@ -16,6 +23,7 @@
   // El panel solo comprueba la sesión con la ventana al frente.
   document.hasFocus = () => true;
   iniciarAccesibilidad();
+  authFde.usuario = { id: historialId, correo: 'prueba@quimera.local', nombre: 'Osarii', github: 'osarii', nombreGithub: 'Osarii', esFde: true } as typeof authFde.usuario;
   document.documentElement.dataset.theme = tema;
 
   const ahora = Date.now();
@@ -180,13 +188,12 @@ Podés abrir el proyecto desde la lista o pedirme que prepare un borrador de tar
 </script>
 
 <div class="marco-ensayo">
-  <Asistente historial={historialId} visible={true} />
+  <Principal />
 </div>
 
 <style>
   .marco-ensayo {
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    display: flex;
     height: 100dvh;
     overflow: hidden;
     background: var(--hoy-fondo);

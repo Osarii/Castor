@@ -1,4 +1,10 @@
 <script lang="ts">
+  import '@fontsource/barlow-condensed/600.css';
+  import '@fontsource/barlow-condensed/700.css';
+  import '@fontsource/dm-sans/400.css';
+  import '@fontsource/dm-sans/500.css';
+  import '@fontsource/dm-sans/600.css';
+  import '@fontsource/dm-sans/700.css';
   import { emit } from '@tauri-apps/api/event';
   import '../../src/app.css';
   import { iniciarAccesibilidad } from '../../src/lib/estado/accesibilidad.svelte';

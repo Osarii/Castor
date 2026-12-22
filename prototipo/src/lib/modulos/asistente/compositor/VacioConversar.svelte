@@ -31,7 +31,7 @@
   .titulo-portada {
     margin: 0;
     max-width: 18ch;
-    font: 700 clamp(28px, 3.8cqi, 46px)/1.06 var(--titulo);
+    font: 700 clamp(38px, 6.4cqi, 66px)/1.02 var(--titulo);
     letter-spacing: -0.03em;
     text-wrap: balance;
     color: var(--hoy-titulo);
