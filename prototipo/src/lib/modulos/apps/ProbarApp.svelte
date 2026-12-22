@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import { listen } from '@tauri-apps/api/event';
   import { preparacionProyecto, type EstadoPreparacion } from '$lib/servicios/preparacion';
   import { apps } from '$lib/servicios/apps';
@@ -106,13 +107,16 @@
   });
 
   $effect(() => {
-    if (solicitudPrueba > ultimaSolicitud) {
-      ultimaSolicitud = solicitudPrueba;
-      if (manifiesto && comandoArrancar && !corrida) {
-        confirmando = 'probar';
-      }
+    if (solicitudPrueba <= ultimaSolicitud || (!manifiesto && !sinManifiesto)) return;
+    ultimaSolicitud = solicitudPrueba;
+    if (manifiesto && comandoArrancar && !corrida) {
+      confirmando = 'probar';
     }
   });
+
+  function enfocarConfirmacion(nodo: HTMLElement) {
+    void tick().then(() => { if (nodo.isConnected) nodo.focus(); });
+  }
 
   async function operar<T>(fn: () => Promise<T>, exito?: (resultado: T) => string) {
     ocupado = true;
@@ -227,7 +231,8 @@
   });
 </script>
 
-<section class="bloque-probar" aria-label="Probar la app">
+<section class="bloque-probar" aria-labelledby="titulo-probar">
+  <h3 id="titulo-probar">Probar la app</h3>
   {#if cargandoManifiesto}
     <p class="nota">Leyendo configuración de prueba…</p>
   {:else if sinManifiesto || !manifiesto}
@@ -258,33 +263,33 @@
     </div>
 
     {#if confirmando}
-      <div class="confirmacion" role="region" aria-label="Confirmar ejecución">
+      <div class="confirmacion" tabindex="-1" use:enfocarConfirmacion role="region" aria-label="Confirmar ejecución">
         <p>{textoConfirmar(confirmando, manifiesto.manifiesto.red)}</p>
         <div class="botones-confirmar">
-          <button type="button" class="control-vista" disabled={ocupado} onclick={ejecutarConfirmado}>
+          <BotonPagina tamano="fila" disabled={ocupado} onclick={ejecutarConfirmado}>
             {etiquetaConfirmar(confirmando)}
-          </button>
-          <button type="button" class="control-vista" disabled={ocupado} onclick={() => (confirmando = null)}>
+          </BotonPagina>
+          <BotonPagina variante="suave" tamano="fila" disabled={ocupado} onclick={() => (confirmando = null)}>
             Cancelar
-          </button>
+          </BotonPagina>
         </div>
       </div>
     {:else}
       <div class="acciones-probar">
         {#if comandoArrancar && !corrida}
-          <button type="button" class="control-vista" disabled={ocupado} onclick={() => (confirmando = 'probar')}>Probar</button>
+          <BotonPagina variante="suave" tamano="fila" disabled={ocupado} onclick={() => (confirmando = 'probar')}>Probar</BotonPagina>
         {/if}
         {#if corrida}
-          <button type="button" class="control-vista" disabled={ocupado} onclick={detener}>Detener</button>
+          <BotonPagina variante="suave" tamano="fila" disabled={ocupado} onclick={detener}>Detener</BotonPagina>
         {/if}
         {#if corrida && previewApp.activa?.id === corrida}
-          <button type="button" class="control-vista" disabled={ocupado} onclick={abrirPreview}>Abrir en el navegador</button>
+          <BotonPagina variante="suave" tamano="fila" disabled={ocupado} onclick={abrirPreview}>Abrir en el navegador</BotonPagina>
         {/if}
         {#if comandoTests}
-          <button type="button" class="control-vista" disabled={ocupado || !!corrida} onclick={() => (confirmando = 'probar_tests')}>Ejecutar pruebas</button>
+          <BotonPagina variante="suave" tamano="fila" disabled={ocupado || !!corrida} onclick={() => (confirmando = 'probar_tests')}>Ejecutar pruebas</BotonPagina>
         {/if}
         {#if comandoPreparar}
-          <button type="button" class="control-vista" disabled={ocupado || !!corrida} onclick={() => (confirmando = 'preparar')}>Preparar dependencias</button>
+          <BotonPagina variante="suave" tamano="fila" disabled={ocupado || !!corrida} onclick={() => (confirmando = 'preparar')}>Preparar dependencias</BotonPagina>
         {/if}
       </div>
     {/if}
@@ -292,7 +297,7 @@
     {#if salida.length}
       <div class="cabecera-salida">
         <h4>Salida del proceso</h4>
-        <button type="button" class="control-vista" onclick={copiarSalida}>Copiar</button>
+        <BotonPagina variante="discreto" tamano="fila" onclick={copiarSalida}>Copiar</BotonPagina>
       </div>
       <pre class="salida seleccionable">{salida.join('\n')}</pre>
     {/if}
@@ -306,104 +311,18 @@
 </section>
 
 <style>
-  .bloque-probar {
-    display: grid;
-    gap: 8px;
-    padding-block: 10px;
-    border-bottom: 1px solid var(--linea);
-  }
-
-  .nota, .meta, .estado, .error {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.45;
-  }
-
-  .nota, .meta {
-    color: var(--txt3);
-  }
-
-  .estado {
-    color: var(--txt2);
-  }
-
-  .error {
-    color: var(--rojo);
-  }
-
-  .comandos {
-    display: grid;
-    gap: 4px;
-  }
-
-  .linea-cmd {
-    display: grid;
-    grid-template-columns: 64px minmax(0, 1fr);
-    gap: 6px;
-    align-items: baseline;
-    font-size: 12px;
-  }
-
-  .etiqueta {
-    color: var(--txt3);
-  }
-
-  code {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--txt);
-    overflow-wrap: anywhere;
-  }
-
-  .acciones-probar, .botones-confirmar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .confirmacion {
-    display: grid;
-    gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--fondo);
-  }
-
-  .confirmacion p {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--txt);
-    overflow-wrap: anywhere;
-  }
-
-  .cabecera-salida {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .cabecera-salida h4 {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--txt2);
-  }
-
-  .salida {
-    margin: 0;
-    padding: 8px;
-    max-height: 16rem;
-    overflow: auto;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--fondo);
-    font-family: var(--mono);
-    font-size: 11px;
-    line-height: 1.4;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
+  .bloque-probar { display:grid; gap:10px; min-width:0; }
+  h3 { margin:0; font:700 21px var(--titulo); color:var(--hoy-titulo); }
+  .nota, .meta, .estado, .error, .confirmacion p { margin:0; font-size:14px; line-height:1.45; overflow-wrap:anywhere; }
+  .nota, .meta, .estado, .etiqueta { color:var(--txt2); }
+  .error { color:var(--hoy-rojo-texto); }
+  .comandos, .confirmacion { display:grid; gap:8px; }
+  .linea-cmd { display:grid; grid-template-columns:64px minmax(0,1fr); gap:8px; align-items:baseline; font-size:13px; }
+  code, .salida { font:12px/1.45 var(--mono); overflow-wrap:anywhere; }
+  .acciones-probar, .botones-confirmar { display:flex; flex-wrap:wrap; gap:6px; }
+  .confirmacion { padding-block:6px; }
+  .confirmacion:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
+  .cabecera-salida { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .cabecera-salida h4 { margin:0; font-size:14px; color:var(--txt2); }
+  .salida { margin:0; max-height:16rem; overflow:auto; white-space:pre-wrap; }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import CampoSugerencia from '$lib/ui/CampoSugerencia.svelte';
   import { OPCIONES_TIPO_APP, type TipoApp } from './nuevaAppModelo';
 
@@ -84,7 +85,7 @@
 <div class="grupo-tipo">
   <span id="nueva-app-tipo-etiqueta" class="etiqueta-grupo">Tipo de app</span>
   <div
-    class="chips-tipo"
+    class="opciones-tipo"
     role="radiogroup"
     aria-labelledby="nueva-app-tipo-etiqueta"
     bind:this={grupoTipos}
@@ -94,7 +95,7 @@
       <button
         type="button"
         role="radio"
-        class="chip-tipo"
+        class="opcion-tipo"
         class:activo
         aria-checked={activo}
         tabindex={activo ? 0 : -1}
@@ -108,20 +109,30 @@
 
 <p class="destino-app">
   <span>Se guardará en <code>{rutaVisible}</code></span>
-  <span aria-hidden="true">·</span>
-  <button
-    type="button"
-    class="cambiar-carpeta"
+  <BotonPagina variante="discreto" tamano="fila"
     onclick={alCambiarCarpeta}
     disabled={deshabilitado || bloquearCarpeta}
-  >Cambiar</button>
+  >Cambiar</BotonPagina>
 </p>
 
 <style>
+  :global(.dialogo[role='dialog']):has(.campo-app) {
+    background:var(--hoy-fondo);
+    border:0;
+    box-shadow:none;
+  }
+  :global(.dialogo[role='dialog']):has(.campo-app) > :global(:is(.cabecera,.pie)) {
+    background:var(--hoy-fondo);
+    border:0;
+  }
+  :global(.dialogo[role='dialog']):has(.campo-app) :global(#nueva-tarea-titulo) {
+    color:var(--hoy-titulo);
+    font:700 28px/1.1 var(--titulo);
+  }
   .campo-app {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
+    gap: 8px;
     font-size: var(--f-base);
     font-weight: 600;
     min-width: 0;
@@ -131,9 +142,10 @@
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
-    padding: 8px 10px;
-    background: var(--campo);
-    border: 1px solid var(--linea2);
+    min-height:42px;
+    padding: 8px 12px;
+    background: var(--hoy-suave);
+    border: 0;
     border-radius: var(--r-control);
     color: var(--txt);
     font: inherit;
@@ -155,38 +167,37 @@
     font-weight: 600;
     color: var(--txt);
   }
-  .chips-tipo {
+  .opciones-tipo {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     min-width: 0;
   }
-  .chip-tipo {
+  .opcion-tipo {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 28px;
-    padding: 0 10px;
-    border: 1px solid var(--linea2);
-    border-radius: var(--r-sm);
-    background: var(--campo);
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 17px;
+    background: transparent;
     color: var(--txt2);
     font-size: var(--f-base);
     font-weight: 500;
     cursor: default;
-    white-space: nowrap;
+
   }
-  .chip-tipo:hover:not(:disabled) {
-    background: var(--hover);
+  .opcion-tipo:hover:not(:disabled) {
+    background: var(--hoy-suave-hover);
     color: var(--txt);
   }
-  .chip-tipo.activo {
-    background: var(--sidebar-activo);
-    border-color: var(--focus-line);
-    color: var(--sidebar-activo-texto);
+  .opcion-tipo.activo {
+    background: var(--hoy-lleno);
+    color: var(--hoy-sobre-lleno);
     font-weight: 600;
   }
-  .chip-tipo:disabled {
+  .opcion-tipo:disabled {
     opacity: .5;
   }
   .destino-app {
@@ -206,25 +217,19 @@
     font-size: var(--f-sec);
     color: var(--txt2);
   }
-  .cambiar-carpeta {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--pri-t);
-    font: inherit;
-    font-weight: 600;
-    cursor: default;
-  }
-  .cambiar-carpeta:hover:not(:disabled) {
-    text-decoration: underline;
-  }
-  .cambiar-carpeta:disabled {
-    opacity: .5;
-  }
   input:focus-visible,
-  .chip-tipo:focus-visible,
-  .cambiar-carpeta:focus-visible {
-    outline: 2px solid var(--focus-line);
+  .opcion-tipo:focus-visible {
+    outline: 2px solid var(--hoy-titulo);
     outline-offset: 2px;
+  }
+
+  .campo-app :global(.campo-sugerencia) {
+    background:var(--hoy-suave);
+    border:0;
+  }
+
+  .campo-app :global(.campo-sugerencia:has(textarea:focus-visible)) {
+    outline:2px solid var(--hoy-titulo);
+    outline-offset:2px;
   }
 </style>

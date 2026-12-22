@@ -81,7 +81,13 @@ test('pastillas y tiempo real comparten familia, forma y punto del motor', async
   const punto = await leer('./PuntoAgente.svelte');
   for (const requisito of ['bucleLineal(', 'visibilitychange', 'reducido.current', 'movimientoReducido()', 'visible()']) expect(punto).toContain(requisito);
   for (const ruta of ['../modulos/persistente/FasesResumen.svelte',
-    '../modulos/hoy/Hoy.svelte', '../modulos/apps/ListaApps.svelte']) expect(await leer(ruta)).toContain('<PastillaEstado');
+    '../modulos/hoy/Hoy.svelte']) expect(await leer(ruta)).toContain('<PastillaEstado');
+  // Apps escribe el estado junto al nombre; el tono sale de la misma tabla en la fila, la portada y el detalle.
+  for (const ruta of ['ListaApps', 'FocoApps', 'InspectorApp']) {
+    const apps = await leer(`../modulos/apps/${ruta}.svelte`);
+    expect(apps).toContain('estadoVisibleApp(app)');
+    expect(apps).toContain('tonoApp[app.claveEstado]');
+  }
   for (const ruta of ['../shell/Principal.svelte', '../shell/ListaFuentes.svelte', '../modulos/persistente/LineaTiempoTraza.svelte']) expect(await leer(ruta)).toContain('<PuntoAgente');
 });
 

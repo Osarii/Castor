@@ -1,22 +1,14 @@
 <script lang="ts">
-  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
-
-  import PastillaEstado from '$lib/ui/PastillaEstado.svelte';
-
-  import Icono from '$lib/ui/Icono.svelte';
+  import FilaPagina from '$lib/ui/pagina/FilaPagina.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import FiguraProyecto from '$lib/modulos/hoy/FiguraProyecto.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { fundirSeleccion, relleno } from '$lib/ui/movimiento';
   import { abrirRuta, copiar, menuEntidad } from '$lib/shell/menuEntidad';
-  import type { FilaApp } from './appsVistaModelo';
+  import { estadoVisibleApp, tonoApp, type FilaApp } from './appsVistaModelo';
 
   let {
-    filas,
-    seleccionadaId,
-    alSeleccionar,
-    alAbrirProyecto,
-    alProbarApp,
-    alLimpiarSeleccion,
-    alCrearNueva,
+    filas, seleccionadaId, alSeleccionar, alAbrirProyecto, alProbarApp, alLimpiarSeleccion,
   }: {
     filas: FilaApp[];
     seleccionadaId: string;
@@ -24,23 +16,50 @@
     alAbrirProyecto: (app: FilaApp) => void;
     alProbarApp: (app: FilaApp) => void;
     alLimpiarSeleccion: () => void;
-    alCrearNueva: () => void;
   } = $props();
 
-  function teclaFila(evento: KeyboardEvent, app: FilaApp) {
-    if (evento.key === 'Enter') {
-      evento.preventDefault();
-      alAbrirProyecto(app);
-    } else if (evento.key === 'Escape') {
-      evento.preventDefault();
-      alLimpiarSeleccion();
+  const grupos = $derived([
+    { titulo: 'En marcha', filas: filas.filter(f => f.claveEstado !== 'verificada') },
+    { titulo: 'Terminadas', filas: filas.filter(f => f.claveEstado === 'verificada') },
+  ]);
+
+  // FilaPagina expone el clic y el menú. La selección y los atajos viven en Apps.
+  function interaccion(nodo: HTMLElement, actual: { app: FilaApp; activa: boolean }) {
+    const boton = nodo.querySelector<HTMLButtonElement>('button[data-fila]');
+    if (!boton) return;
+    const fila = boton;
+    function actualizar(valor: typeof actual) {
+      actual = valor;
+      fila.dataset.appId = valor.app.id;
+      if (valor.activa) fila.setAttribute('aria-current', 'true');
+      else fila.removeAttribute('aria-current');
     }
+    function enfocar() {
+      if (fila.matches(':focus-visible')) alSeleccionar(actual.app.id);
+    }
+    function tecla(evento: KeyboardEvent) {
+      if (evento.key === 'Enter') {
+        evento.preventDefault();
+        alAbrirProyecto(actual.app);
+      } else if (evento.key === 'Escape') {
+        evento.preventDefault();
+        alLimpiarSeleccion();
+      }
+    }
+    actualizar(actual);
+    fila.addEventListener('focus', enfocar);
+    fila.addEventListener('keydown', tecla);
+    return {
+      update: actualizar,
+      destroy() {
+        fila.removeEventListener('focus', enfocar);
+        fila.removeEventListener('keydown', tecla);
+      },
+    };
   }
 
   function menuContextual(evento: MouseEvent, app: FilaApp) {
-    const acciones: { id: string; text: string; action: () => void }[] = [
-      { id: 'abrir-proyecto', text: 'Abrir proyecto', action: () => alAbrirProyecto(app) },
-    ];
+    const acciones = [{ id: 'abrir-proyecto', text: 'Abrir proyecto', action: () => alAbrirProyecto(app) }];
     if (app.carpeta) {
       acciones.push(
         { id: 'probar-app', text: 'Probar', action: () => alProbarApp(app) },
@@ -54,135 +73,52 @@
 
 {#if filas.length}
   <nav class="lista-apps" aria-label="Apps" use:navegarFilas>
-    {#each filas as app (app.id)}
-      <button
-        type="button"
-        class="fila-app"
-        class:activa={seleccionadaId === app.id}
-        data-fila
-        data-app-id={app.id}
-        aria-current={seleccionadaId === app.id ? 'true' : undefined}
-        use:fundirSeleccion={seleccionadaId === app.id}
-        onclick={() => alSeleccionar(app.id)}
-        onfocus={() => alSeleccionar(app.id)}
-        ondblclick={() => alAbrirProyecto(app)}
-        onkeydown={e => teclaFila(e, app)}
-        oncontextmenu={e => menuContextual(e, app)}
-      >
-        <span class="icono-app" aria-hidden="true"><Icono nombre="ventanas" tamano={15} /></span>
-        <span class="identidad">
-          <span class="nombre">{app.nombre}</span>
-          {#if app.tipoOStack}
-            <PastillaCategoria texto={app.tipoOStack} />
-          {/if}
-        </span>
-        <PastillaEstado estado={app.claveEstado} texto={app.estadoTexto} />
-      </button>
+    {#each grupos as grupo (grupo.titulo)}
+      {#if grupo.filas.length}
+        <SeccionPagina titulo={grupo.titulo}>
+          {#each grupo.filas as app (app.id)}
+            {@const estado = estadoVisibleApp(app)}
+            {@const activa = seleccionadaId === app.id}
+            <div class="fila-app" class:activa use:interaccion={{ app, activa }}>
+              <FilaPagina nombre={app.nombre} {estado} tono={tonoApp[app.claveEstado]}
+                dato={app.tipoOStack} lectura={[app.nombre, estado, app.faseVisibleDato, app.tipoOStack].filter(Boolean).join(' · ')}
+                onclick={() => alSeleccionar(app.id)} oncontextmenu={evento => menuContextual(evento, app)}>
+                {#snippet marca()}<FiguraProyecto lados={app.lados} tamano={42} />{/snippet}
+                {#snippet acciones()}
+                  {#if app.carpeta}
+                    <BotonPagina variante="discreto" tamano="fila" aria-label={`Probar ${app.nombre}`} onclick={() => alProbarApp(app)}>Probar</BotonPagina>
+                  {/if}
+                  <BotonPagina variante="discreto" tamano="fila" aria-label={`Abrir ${app.nombre}`} onclick={() => alAbrirProyecto(app)}>Abrir</BotonPagina>
+                {/snippet}
+              </FilaPagina>
+            </div>
+          {/each}
+        </SeccionPagina>
+      {/if}
     {/each}
   </nav>
-{:else}
-  <div class="vacio" role="status">
-    <h2>Todavía no hay apps</h2>
-    <p>Describe qué quieres construir y Quimera crea la carpeta, organiza las fases y te deja probarla aquí.</p>
-    <button type="button" class="control-vista primaria-vista" use:relleno onclick={alCrearNueva}>
-      <Icono nombre="mas" tamano={14} />Nueva app
-    </button>
-  </div>
 {/if}
 
 <style>
-  .lista-apps {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1;
-    overflow: auto;
+  .lista-apps { display:grid; gap:26px; min-width:0; max-inline-size:760px; }
+  .fila-app.activa :global(.fila-pagina) { background:var(--hoy-fila); }
+  .fila-app :global(.fila-pagina .dato) {
+    order:1;
+    flex:0 1 110px;
+    text-align:start;
+    color:var(--txt2);
+    font-size:13px;
+    font-weight:400;
   }
-
-  .fila-app {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 44px;
-    padding: 8px 16px;
-    border: 0;
-    border-bottom: 1px solid var(--linea);
-    border-radius: 0;
-    background: transparent;
-    color: var(--txt);
-    font-size: 13px;
-    text-align: start;
-    cursor: default;
+  .fila-app :global(.fila-pagina .acciones) { order:2; min-inline-size:142px; }
+  @container (max-width:520px) {
+    .fila-app :global(.fila-pagina) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 4px; padding-block:4px; }
+    .fila-app :global(.fila-pagina .abrir) { grid-column:1; padding-block:4px; }
+    .fila-app :global(.fila-pagina .dato) { grid-column:1; padding:0 0 4px 70px; }
+    .fila-app :global(.fila-pagina .acciones) { grid-area:1 / 2 / span 2; margin:0; min-inline-size:0; }
+    .fila-app :global(.fila-pagina .acciones button) { padding-inline:9px; }
   }
-
-  @media (hover: hover) {
-    .fila-app:hover:not(.activa) {
-      background: var(--hover);
-    }
-  }
-
-  .fila-app.activa {
-    background: var(--sel);
-  }
-
-  .icono-app {
-    display: grid;
-    place-items: center;
-    color: var(--txt2);
-    flex: none;
-  }
-
-  .fila-app.activa .icono-app {
-    color: var(--pri-t);
-  }
-
-  .identidad {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .nombre {
-    font-weight: 500;
-    color: var(--txt);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-
-
-
-
-
-  .vacio {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-inline: auto;
-    padding: 32px 24px;
-    max-width: 420px;
-    text-align: center;
-  }
-
-  .vacio h2 {
-    margin: 0;
-    font-family: var(--sans);
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--txt);
-  }
-
-  .vacio p {
-    margin: 0 0 4px;
-    max-width: 42ch;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--txt2);
+  @container (max-width:340px) {
+    .fila-app :global(.fila-pagina .acciones) { flex-direction:column; align-items:flex-end; gap:0; }
   }
 </style>

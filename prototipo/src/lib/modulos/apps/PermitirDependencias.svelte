@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import { plegable } from '$lib/ui/transicion';
   import { dependenciasProyecto, type PlanDependencias } from '$lib/servicios/dependencias';
 
@@ -55,7 +56,7 @@
   <p class="nota" role="status">Instalación de dependencias permitida{nombres ? ` (${nombres})` : ''}.</p>
 {:else if oferta}
   <details use:plegable>
-    <summary class="control-vista">Permitir instalar dependencias{nombres ? ` (${nombres})` : ''}</summary>
+    <summary>Permitir instalar dependencias{nombres ? ` (${nombres})` : ''}</summary>
     <div class="plan">
       <p>Quimera instalará las dependencias en una copia aislada. {oferta.red ? 'La instalación tendrá acceso a internet.' : 'La instalación se hará sin acceso a internet.'}</p>
       <p>El permiso se guarda para este proyecto. Quimera te pedirá revisar los cambios al plan que puedan ejecutar código.</p>
@@ -84,9 +85,9 @@
           <dt>Ignorar en Git</dt><dd><code class="seleccionable">{oferta.plan.ignorar.join(' ')}</code></dd>
         {/if}
       </dl>
-      <button type="button" class="control-vista" onclick={confirmar} disabled={ocupado || !!faltantes.length}>
+      <BotonPagina variante="suave" tamano="fila" onclick={confirmar} disabled={ocupado || !!faltantes.length}>
         {ocupado ? 'Guardando permiso…' : 'Permitir instalación'}
-      </button>
+      </BotonPagina>
     </div>
   </details>
 {/if}
@@ -95,19 +96,20 @@
   <div class="mensaje">
     {#each faltantes as texto}<p role="alert">{texto}</p>{/each}
     {#if error}<p role="alert">{error}</p>{/if}
-    <button type="button" class="control-vista" onclick={revisarOtraVez}>Volver a revisar</button>
+    <BotonPagina variante="suave" tamano="fila" onclick={revisarOtraVez}>Volver a revisar</BotonPagina>
   </div>
 {/if}
 
 <style>
-  details, .mensaje, .nota { font-size: 12px; }
-  summary { cursor: pointer; width: fit-content; }
-  .plan { display: grid; justify-items: start; gap: 7px; padding: 8px 0; }
-  .plan p, .nota, .mensaje p { margin: 0; color: var(--txt2); }
-  .plan .aviso, .mensaje p { color: var(--rojo); }
-  dl { margin: 0; display: grid; gap: 4px; min-width: 0; }
-  dt { color: var(--txt2); }
-  dd { margin: 0 0 4px; overflow-wrap: anywhere; }
-  code { font-family: var(--mono); font-size: 11px; }
-  .mensaje { display: grid; gap: 5px; justify-items: start; }
+  details, .mensaje, .nota { font-size:14px; }
+  summary { display:flex; align-items:center; gap:8px; cursor:pointer; width:fit-content; color:var(--hoy-titulo); font:600 15px/1.35 var(--sans); }
+  summary:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:3px; }
+  .plan { display:grid; justify-items:start; gap:8px; padding-block:10px; min-width:0; }
+  .plan p, .nota, .mensaje p { margin:0; color:var(--txt2); line-height:1.45; }
+  .plan .aviso, .mensaje p { color:var(--hoy-rojo-texto); }
+  dl { margin:0; display:grid; gap:4px; min-width:0; }
+  dt { color:var(--txt2); }
+  dd { margin:0 0 4px; overflow-wrap:anywhere; }
+  code { font:12px/1.45 var(--mono); }
+  .mensaje { display:grid; gap:8px; justify-items:start; }
 </style>

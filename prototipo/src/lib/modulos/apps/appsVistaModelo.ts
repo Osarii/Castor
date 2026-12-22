@@ -1,6 +1,7 @@
 import type { EstadoTarjeta } from '$lib/estado/tareasModelo';
 import type { ObjetivoPersistente } from '$lib/servicios/objetivos';
 import type { Proyecto } from '$lib/tipos';
+import { ladosProyecto, type TonoLado } from '$lib/modulos/hoy/portadaHoyModelo';
 import { esPedidoApp, pedidoApp, type TipoApp } from './nuevaAppModelo';
 
 export { esPedidoApp, pedidoApp, type TipoApp };
@@ -17,7 +18,8 @@ export interface TareaAppFuente {
   id: string;
   estado: EstadoTarjeta;
   proyecto: Pick<Proyecto, 'id' | 'nombre' | 'repo' | 'subtitulo'>;
-  objetivo: Pick<ObjetivoPersistente, 'estado' | 'tareas'>;
+  objetivo: Pick<ObjetivoPersistente, 'estado' | 'tareas'> &
+    Partial<Pick<ObjetivoPersistente, 'creado_en' | 'pausado' | 'cancelado' | 'vencido'>>;
 }
 
 export interface FilaApp {
@@ -34,6 +36,43 @@ export interface FilaApp {
   tareaPrincipalId?: string;
   faseAtencionId?: string;
   accionPrincipal: AccionPrincipalApp;
+  faseVisibleId?: string;
+  faseVisibleTitulo?: string;
+  faseVisibleDato?: string;
+  lados: TonoLado[];
+  esperaAprobacion: boolean;
+  requiereDecision: boolean;
+  fechaReciente: number;
+}
+
+export const tonoApp = {
+  espera_aprobacion: 'atencion', trabajando: 'trabaja', verificada: 'listo',
+  detenida: 'error', planificando: 'pendiente',
+} as const;
+
+export function focoDeApps(filas: FilaApp[], ultimaUsada: string, actividad: Record<string, string | undefined>) {
+  return filas.find(f => f.requiereDecision)
+    ?? filas.find(f => f.claveEstado === 'trabajando')
+    ?? filas.find(f => f.id === ultimaUsada)
+    ?? filas.reduce<FilaApp | undefined>((reciente, fila) => {
+      const fecha = (app: FilaApp) => Math.max(Date.parse(actividad[app.id] ?? '') || 0, app.fechaReciente);
+      return !reciente || fecha(fila) > fecha(reciente) ? fila : reciente;
+    }, undefined);
+}
+
+export function etiquetaAccionApp(app: FilaApp, accion: AccionPrincipalApp) {
+  if (accion.id === 'probar') return 'Probar';
+  if (accion.id === 'aprobar' && app.esperaAprobacion) return 'Aprobar';
+  if (accion.id === 'planificar') return accion.etiqueta;
+  return accion.tareaId ? 'Ver la fase' : 'Abrir proyecto';
+}
+
+export function estadoVisibleApp(app: FilaApp) {
+  if (app.claveEstado === 'trabajando' && app.faseVisibleId) return 'Trabajando';
+  if (app.claveEstado === 'espera_aprobacion' && !app.esperaAprobacion) {
+    return app.requiereDecision ? 'La revisión quedó incompleta' : 'Detenida';
+  }
+  return app.estadoTexto;
 }
 
 export interface ManifiestoBase {
@@ -219,6 +258,17 @@ export function armarFilasApps(
       if (tipoOStack) break;
     }
     const estado = estadoYAccionApp(grupo);
+    const objetivo = grupo.find(tarea => tarea.id === estado.tareaPrincipalId)?.objetivo;
+    const fases = objetivo?.tareas.filter(f => f.estado !== 'descartada') ?? [];
+    const indice = fases.findIndex(f => estado.faseAtencionId ? f.id === estado.faseAtencionId : f.estado === 'en_curso');
+    const primeraPendiente = fases.findIndex(f => f.estado !== 'verificada');
+    const posicion = indice >= 0 ? indice : primeraPendiente >= 0 ? primeraPendiente : fases.length - 1;
+    const fase = fases[posicion];
+    const puedeDecidir = estado.claveEstado === 'espera_aprobacion'
+      && !objetivo?.pausado && !objetivo?.cancelado && !objetivo?.vencido;
+    const esperaAprobacion = puedeDecidir && (fase?.estado === 'esperando_aprobacion'
+      || (fase?.estado === 'pendiente' && fase.revision_manual && fase.intentos === 0));
+    const requiereDecision = esperaAprobacion || (puedeDecidir && fase?.estado === 'auditoria_incompleta');
     filas.push({
       id: proyecto.id,
       nombre: proyecto.nombre,
@@ -226,6 +276,16 @@ export function armarFilasApps(
       tipoOStack,
       tipoDoctor: tipoDoctorDesdeTexto(tipoOStack),
       ...estado,
+      faseVisibleId: fase?.id,
+      faseVisibleTitulo: fase?.plan_fase?.titulo,
+      faseVisibleDato: fase ? `Fase ${posicion + 1} de ${fases.length}` : undefined,
+      lados: ladosProyecto(fases.map(f => ({
+        estado: f.estado === 'verificada' || f.estado === 'en_curso' || f.estado === 'descartada' ? f.estado
+          : f.estado === 'pendiente' && !(requiereDecision && f.id === fase?.id) ? 'pendiente' : 'atencion',
+      }))),
+      esperaAprobacion,
+      requiereDecision,
+      fechaReciente: grupo.reduce((fecha, t) => Math.max(fecha, Date.parse(t.objetivo.creado_en ?? '') || 0), 0),
     });
   }
   return filas;
