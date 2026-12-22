@@ -52,6 +52,7 @@
   let archivosPruebasTexto = $state('');
   let carpetaDocs = $state('');
   let testCommand = $state('');
+  const idContexto = $props.id();
   let editandoContexto = $state(false);
   let enviando = $state(false);
   let borradorPlan = $state<{ titulo: string; pedido: string }>();
@@ -227,14 +228,11 @@
 
 <section class="chat-tablero">
   {#if !proyecto}
-    <section class="tarjeta sin-proyecto">
-      <h1>Chats de orquestación</h1>
-      <p class="sub">No hay proyectos cargados todavía. Crea o abre un proyecto para iniciar su chat.</p>
+    <section class="sin-proyecto">
+      <h2>Todavía no hay un proyecto abierto</h2>
+      <p>Abrí o creá uno para conversar sobre él.</p>
     </section>
   {:else}
-    <ContextoChat bind:abierto={editandoContexto} bind:repo bind:baseCommit bind:archivosCodigoTexto bind:archivosPruebasTexto bind:carpetaDocs bind:testCommand {validacionConstruir} {guardarContexto} />
-
-
     <section class="chat-panel" aria-label="Conversación del proyecto {proyecto.nombre}">
       <ListaMensajes
         mensajes={nav.tarea ? (conversacion?.mensajes ?? []).filter((m) => m.objetivoId === nav.tarea || m.planObjetivoCreadoId === nav.tarea) : conversacion?.mensajes ?? []}
@@ -244,13 +242,18 @@
         onDescartarAccion={manejarDescartarAccion}
       />
 
+      {#if editandoContexto}<div class="contexto" id={idContexto}><ContextoChat bind:repo bind:baseCommit bind:archivosCodigoTexto bind:archivosPruebasTexto bind:carpetaDocs bind:testCommand {validacionConstruir} {guardarContexto} /></div>{/if}
+
       <CompositorChat
         bind:borrador={chats.borradores[borradorClave]}
         {comentariosPasados}
         {enviando}
         objetivoId={nav.tarea ?? conversacion?.objetivoActivoId ?? null}
         onEnviar={manejarEnvioMensaje}
-      />
+      >
+        <button type="button" class="control-vista fantasma" aria-expanded={editandoContexto} aria-controls={idContexto}
+          title="Repositorio, archivos y pruebas que usa Quimera" onclick={() => editandoContexto = !editandoContexto}>Contexto</button>
+      </CompositorChat>
     </section>
   {/if}
 </section>
@@ -261,8 +264,10 @@
 {/if}
 
 <style>
-  .chat-tablero { height:100%; min-height:0; display:flex; flex-direction:column; gap:8px; padding:6px 14px 0; }
-  .chat-tablero > :global(.contexto-panel) { flex:none; max-height:40%; overflow:auto; }
-  .chat-panel { display:flex; flex:1; flex-direction:column; gap:8px; min-height:0; width:min(100%, 52rem); margin-inline:auto; }
-  .sin-proyecto { padding:28px; }
+  .chat-tablero { display:flex; flex-direction:column; height:100%; min-height:0; }
+  .chat-panel { display:flex; flex:1; flex-direction:column; min-height:0; }
+  .contexto { flex:none; inline-size:min(760px, 100% - 48px); max-block-size:48%; margin:0 auto 12px; overflow:auto; scrollbar-width:thin; }
+  .sin-proyecto { margin:auto; padding:28px; text-align:center; }
+  .sin-proyecto h2 { margin:0; color:var(--hoy-titulo); font-size:34px; font-weight:700; line-height:1.05; }
+  .sin-proyecto p { margin:10px 0 0; color:var(--txt2); font-size:17px; }
 </style>

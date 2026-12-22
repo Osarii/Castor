@@ -157,7 +157,7 @@
     {#if tarea && nav.pestana === 'chat' && !enPortada}<TarjetaAprobacion objetivo={tarea} {decision} alVerCambios={() => cambiar('diff')}
       alRevisar={fase => { cambiar('fases'); nav.fase = fase; }} />{/if}
     {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
-    {#if tarea}<div hidden={enPortada || nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
+    {#if tarea}<div class="aviso-corrida" class:centrado={nav.pestana === 'chat'} hidden={enPortada || nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto" data-momento-contenido>
     <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && nav.pestana === 'chat' && !enPortada} class:portada={enPortada} class:hoja-fases={!enPortada && nav.pestana === 'fases'} use:scrollSuave={{ delegar: true }}>
     {#if enPortada && !(verInforme && importacion)}
@@ -240,6 +240,7 @@
   .vista.portada { padding:0; overflow-x:hidden; }
   .vista.codigo > :global(*) { grid-area:1/1; }
   .elegir-tarea { min-width:0; }
+  .aviso-corrida.centrado :global(:is(.detenida, p[role='alert'])) { inline-size:min(760px, 100% - 48px); margin-inline:auto; padding:16px 0 0; }
   .contenido-pestana { grid-area:1/1; min-width:0; }
   .vista.area-tarea { grid-template-rows:minmax(0,1fr); padding:0; overflow:hidden; }
   .area-tarea .contenido-pestana { min-height:0; }

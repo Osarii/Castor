@@ -28,6 +28,8 @@ export function decisionTarea(objetivo: ObjetivoPersistente) {
   if (indice < 0 && objetivo.estado === 'esperando_operador') {
     indice = fases.findIndex(fase => puedeIntegrarFase(fase) || fase.estado === 'fallida' || fase.estado === 'parcial');
   }
+  // La revisión que quedó a medias también espera a la persona: el aviso lleva a la fase, no gasta cuota.
+  if (indice < 0) indice = fases.findIndex(fase => fase.estado === 'auditoria_incompleta');
   if (indice < 0) return null;
   const fase = fases[indice];
   const accion = decidirAccionesFase(objetivo, fase);

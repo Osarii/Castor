@@ -34,9 +34,17 @@
   proyectos.cargado = true;
   tareasUI.cargado = true;
   const tareas = caso === 'vacio' ? [] : consulta.has('varias') ? [0, 2, 4] : [0];
+  const charla = (objetivoId: string) => {
+    const m = (n: number, rol: string, texto: string, resto = {}) => ({ id: `${objetivoId}-${n}`, rol, texto, creadoEn: `2026-12-22T09:0${n}:00-06:00`, objetivoId, ...resto });
+    const fase = (id: string, criterio: string, depende_de: string[]) => ({ id, criterio, depende_de, variantes: [{ agente: 'codex', manifiesto: { objective: 'Preparar el paquete y probarlo en una máquina limpia.', authorized_files: ['src/instalador.rs', 'src/biblioteca.rs'] } }] });
+    return [m(1, 'usuario', 'Quiero que los libros se puedan instalar en la Mac y en Windows.'),
+      m(2, 'asistente', 'Lo dividí en dos partes. Revisá el plan antes de empezar.', consulta.has('plan') ? { plan: { solicitud_id: 's', titulo: 'Instaladores', politica: { modo: 'supervisado', intentos_totales: 3 }, tareas: [fase('mac', 'El instalador abre en una Mac limpia.', []), fase('windows', 'El instalador abre en Windows 11.', ['mac'])] } } : {}),
+      m(3, 'sistema', 'Proyecto reanudado.'), m(4, 'usuario', '¿Cómo va?'),
+      m(5, 'asistente', 'Codex está preparando el instalador de la Mac. Ya pasaron las cinco fases anteriores.', consulta.has('confirma') ? { accionPendiente: { intencion: 'cancelar', objetivoId, estado: 'pendiente' } } : {})];
+  };
   for (const [i, p] of proyectosEjemplo.entries()) {
     const ids = i ? (tareas.includes(i) ? [] : [i]) : tareas;
-    chats.porProyecto[p.id] = { proyectoId: p.id, creadoEn: '', actualizadoEn: '', mensajes: ids.map(n => ({ id: `m${n}`, rol: 'asistente', texto: '', creadoEn: '', objetivoId: objetivosEjemplo[n].id })) } as typeof chats.porProyecto[string];
+    chats.porProyecto[p.id] = { proyectoId: p.id, creadoEn: '', actualizadoEn: '', mensajes: ids.flatMap(n => consulta.has('sinmensajes') ? [] : charla(objetivosEjemplo[n].id)) } as typeof chats.porProyecto[string];
   }
   tareasUI.objetivos = caso === 'vacio' ? objetivosEjemplo.slice(1) : objetivosEjemplo;
 
@@ -46,7 +54,7 @@
     objetivo.tareas = objetivo.tareas.map((t, i) => i === n ? { ...t, estado: fase } : { ...t, estado: 'verificada' });
     objetivo.tareas = objetivo.tareas.map((t, i) => ({ ...t, id: t.id || `fase-${i + 1}`, ...(a === 'lista' ? { integrada_en: '2026-12-20', rama_fase: null, mision: `m${i}` } : {}) }) as typeof t);
     resumen.fases = resumen.fases.map((f, i) => i === n ? { ...f, estado: a === 'trabaja' ? 'en_curso' : a === 'alerta' ? 'atencion' : 'verificada' } : { ...f, estado: 'verificada' });
-    objetivo.estado = a === 'lista' ? 'verificado' : 'en_curso';
+    objetivo.estado = a === 'lista' ? 'verificado' : a === 'alerta' ? 'esperando_operador' : 'en_curso';
     resumen.estado = a === 'trabaja' ? 'trabajando' : a === 'alerta' ? 'atencion' : 'terminado';
     resumen.fase_actual = n;
     resumen.agente = a === 'trabaja' ? 'Codex' : undefined;

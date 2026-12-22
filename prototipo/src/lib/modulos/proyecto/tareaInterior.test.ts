@@ -34,6 +34,8 @@ test('el aviso de la tarea elige una sola fase y expresa el motivo legible', () 
 
 test('el aviso conserva los pasos previos y la reanudación desde checkpoint', () => {
   expect(decisionTarea({ ...objetivo, tareas: [{ ...fase, depende_de: ['falta'] }] })).toBeNull();
+  // La revisión a medias se avisa y solo lleva a la fase: no gasta cuota sola.
+  expect(decisionTarea({ ...objetivo, tareas: [{ ...fase, estado: 'auditoria_incompleta' }] })?.accion).toBe('revisar');
   expect(decisionTarea({ ...objetivo, tareas: [{ ...fase, estado: 'bloqueada' }] })?.accion).toBe('revisar');
   const parcial = { ...fase, estado: 'parcial' as const, motivo: 'SILENCIO: agente detenido' };
   expect(decisionTarea({ ...objetivo, tareas: [parcial] })?.accion).toBe('reintentar');

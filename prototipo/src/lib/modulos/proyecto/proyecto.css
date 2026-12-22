@@ -44,6 +44,8 @@
 #seccion-activa .estilo-proyecto :is(.control-vista, .b).fantasma:is(:hover, [open] > *):not(:disabled) { background:var(--hoy-fila); color:var(--hoy-titulo); }
 #seccion-activa .estilo-proyecto :is(.control-vista, .b).peligro { color:var(--hoy-rojo-texto); }
 #seccion-activa .estilo-proyecto .icono-vista { inline-size:32px; min-block-size:32px; border:0; border-radius:9px; background:transparent; color:var(--txt2); box-shadow:none; }
+/* Enviar: el único botón redondo del compositor. */
+#seccion-activa .estilo-proyecto .enviar { inline-size:40px; min-block-size:40px; border-radius:50%; }
 #seccion-activa .estilo-proyecto .icono-vista:is(:hover, [aria-pressed='true']):not(:disabled) { background:var(--hoy-fila); color:var(--hoy-titulo); }
 #seccion-activa .estilo-proyecto :is(.control-vista, .b):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
 #seccion-activa .estilo-proyecto select:not(.elige select) { border:0; border-radius:9px; background-color:var(--hoy-fila); color:var(--txt); }
@@ -63,6 +65,10 @@
 #seccion-activa .estilo-proyecto .contenido-popover-vista .control-vista:not(select) { display:flex; inline-size:100%; justify-content:flex-start; border-radius:9px; background:transparent; font-weight:500; white-space:normal; text-align:start; }
 #seccion-activa .estilo-proyecto .contenido-popover-vista .control-vista:not(select):hover:not(:disabled) { background:var(--hoy-suave-hover); }
 #seccion-activa .estilo-proyecto .contenido-popover-vista p { padding:4px 15px; color:var(--txt2); }
+/* Un menú con formulario: texto y campos comparten margen. */
+#seccion-activa .estilo-proyecto .con-formulario { max-block-size:min(64vh, 34rem); }
+#seccion-activa .estilo-proyecto .con-formulario p { padding:0; }
+#seccion-activa .estilo-proyecto .con-formulario .control-vista:not(select) { inline-size:auto; justify-content:center; background:var(--hoy-suave-hover); font-weight:600; }
 
 /* Pestañas de la vista: subrayado quieto con el color del título. */
 #seccion-activa .estilo-proyecto > .pestanas-seccion { gap:24px; padding:0 24px 0 58px; border-bottom:0; scrollbar-width:none; }

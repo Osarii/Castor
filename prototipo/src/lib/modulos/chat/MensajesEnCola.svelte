@@ -62,11 +62,11 @@
 </script>
 
 {#if objetivoId && objetivo}
-  <details use:plegable={{ popover: true, efecto: { ...borde, vars: { y: 24, opacidad: 0 } }, origen: 'bottom left' }} class="popover-vista cola" aria-label="Mensajes para el siguiente turno">
-    <summary class="control-vista" title="Notas para el siguiente turno">Nota{pendientes.length ? ` · ${pendientes.length}` : ''}</summary>
-    <div class="contenido-popover-vista">
-    <p>No interrumpe al agente ni gasta cuota; se entrega cuando empiece el siguiente turno que tú autorices.</p>
-    <p>No pegues claves aquí.</p>
+  <details use:plegable={{ popover: true, efecto: { ...borde, vars: { y: 24, opacidad: 0 } }, origen: 'bottom right' }} class="popover-vista cola" aria-label="Mensajes para el siguiente turno">
+    <summary class="control-vista fantasma" title="Notas para el siguiente turno">Nota{pendientes.length ? ` · ${pendientes.length}` : ''}</summary>
+    <div class="contenido-popover-vista con-formulario">
+    <p>No interrumpe al agente ni gasta cuota; se entrega cuando empiece el siguiente turno que autoricés.</p>
+    <p>No pegués claves acá.</p>
     {#if sinTurnos}<p>Este objetivo ya no tiene turnos disponibles.</p>{/if}
     {#if error}<p role="alert">{error}</p>{/if}
     {#if !sinTurnos}
@@ -81,17 +81,17 @@
           </select>
         {/if}
         <div class="accion-nota">
-          <button type="submit" class="b" disabled={ocupada || !notaValida(texto)}>{editando ? 'Guardar edición' : 'Encolar nota'}</button>
+          <button type="submit" class="control-vista" disabled={ocupada || !notaValida(texto)}>{editando ? 'Guardar edición' : 'Encolar nota'}</button>
           {#if encolada}{#key encolada}<Confirmacion marca={encolada} mensaje="Nota encolada" />{/key}{/if}
         </div>
-        {#if editando}<button type="button" class="b" onclick={() => { editando = null; texto = ''; }}>Descartar edición</button>{/if}
+        {#if editando}<button type="button" class="control-vista" onclick={() => { editando = null; texto = ''; }}>Descartar edición</button>{/if}
       </form>
     {/if}
     {#if pendientes.length}
       <ul>{#each pendientes as nota (nota.id)}
         <li><span>{nota.texto} {nota.tarea ? `· ${nota.tarea}` : ''}</span>
-          <button type="button" class="b" disabled={ocupada || sinTurnos} onclick={() => { editando = nota.id; texto = nota.texto; }}>Editar</button>
-          <button type="button" class="b" disabled={ocupada} onclick={() => void cancelar(nota.id)}>Cancelar</button>
+          <button type="button" class="control-vista" disabled={ocupada || sinTurnos} onclick={() => { editando = nota.id; texto = nota.texto; }}>Editar</button>
+          <button type="button" class="control-vista" disabled={ocupada} onclick={() => void cancelar(nota.id)}>Cancelar</button>
         </li>
       {/each}</ul>
     {/if}
@@ -101,16 +101,17 @@
 {/if}
 
 <style>
-  .cola > summary { border:1px solid var(--borde-vista); border-radius:var(--r-boton); }
-  .cola .contenido-popover-vista { inset: auto auto calc(100% + 7px) 0; width:min(21rem, calc(100cqw - 32px)); }
-  summary { cursor: default; color: var(--txt2); }
-  p { margin: 4px 0; color: var(--txt2); }
-  form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-  .accion-nota { display:flex; align-items:center; }
+  .cola .contenido-popover-vista { inset:auto 0 calc(100% + 14px) auto; inline-size:min(21rem, calc(100cqw - 32px)); padding:14px 16px 16px; font-size:14px; }
+  summary { cursor:default; }
+  p { margin:4px 0; color:var(--txt2); }
+  [role='alert'] { color:var(--hoy-rojo-texto); }
+  form { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+  label { color:var(--hoy-titulo); font-weight:600; }
+  .accion-nota { display:flex; align-items:center; margin-top:4px; }
   .accion-nota button { flex:1; }
-  textarea, select { padding: 6px 8px; border: 1px solid var(--linea2); border-radius: var(--r-control); background: var(--campo); color: var(--txt); font: inherit; }
-  textarea { min-height: 56px; resize: vertical; }
-  ul { padding-left: 20px; }
-  li { margin: 6px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-  button { margin-right: 6px; }
+  textarea, select { padding:9px 12px; border:0; border-radius:12px; background:var(--hoy-fila); color:var(--txt); font:15px/1.4 var(--sans); }
+  :is(textarea, select):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  textarea { min-height:64px; resize:vertical; }
+  ul { margin:10px 0 0; padding:0; list-style:none; }
+  li { padding:6px 0; overflow-wrap:anywhere; white-space:pre-wrap; }
 </style>

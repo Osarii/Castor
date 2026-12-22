@@ -83,27 +83,25 @@
 <section class="tarjeta-plan" aria-label="Plan por fases propuesto">
   <header class="plan-cab">
     <div class="plan-campo-titulo">
-      <label class="mono" for="plan-titulo-{plan.solicitud_id}">TÍTULO DEL OBJETIVO ({plan.tareas.length} FASES)</label>
+      <label for="plan-titulo-{plan.solicitud_id}">Plan de {plan.tareas.length} {plan.tareas.length === 1 ? 'fase' : 'fases'}</label>
       <input
         id="plan-titulo-{plan.solicitud_id}"
         type="text"
         bind:value={titulo}
         disabled={enviado || enviando}
-        placeholder="Título del objetivo"
+        placeholder="Nombre de la tarea"
       />
     </div>
     {#if enviado}
-      <span class="insignia-ok mono">
-        <Icono nombre="hecho" />
-        Enviado{objetivoCreadoId ? ` · ${objetivoCreadoId.slice(0, 8)}` : ''}
+      <span class="insignia-ok" title={objetivoCreadoId ?? undefined}>
+        Enviado
       </span>
     {/if}
   </header>
 
   <div class="aviso-fiber" role="note">
-    <Icono nombre="escudo" />
     <p>
-      Cada fase se verifica con el motor Fiber (pruebas + auditoría). Si una fase no pasa, no se continúa con la siguiente.
+      Cada fase se prueba y se revisa. Si una no pasa, Quimera no sigue con la siguiente.
     </p>
   </div>
 
@@ -113,10 +111,10 @@
       {@const archivosAutorizados = extraerArchivosAutorizados(tarea.variantes[0]?.manifiesto)}
       <li class="fase">
         <div class="fase-top">
-          <span class="num mono">{idx + 1}</span>
-          <strong class="fase-id mono">{tarea.id}</strong>
+          <i aria-hidden="true"></i>
+          <strong class="fase-id">{tarea.id}</strong>
           {#if tarea.depende_de.length > 0}
-            <span class="dep mono">depende de: {tarea.depende_de.join(', ')}</span>
+            <span class="dep">Después de {tarea.depende_de.join(', ')}</span>
           {/if}
         </div>
 
@@ -131,7 +129,7 @@
 
         {#if archivosAutorizados.length > 0}
           <div class="alcance-fase">
-            <span class="mono">Archivos autorizados:</span>
+            <span>Puede cambiar</span>
             <ul class="lista-archivos">
               {#each archivosAutorizados as ruta (ruta)}
                 <li class="mono">{ruta}</li>
@@ -142,7 +140,7 @@
 
         {#if promptFase}
           <p class="prompt-fase">
-            <span class="mono">Prompt:</span> {promptFase}
+            <span>Encargo:</span> {promptFase}
           </p>
         {/if}
       </li>
@@ -158,29 +156,27 @@
 
   {#if errorEnvio}
     <p class="error-plan" role="alert">
-      <Icono nombre="alerta" />
       {errorEnvio}
     </p>
   {/if}
 
   <footer class="plan-pie">
-    <span class="nota-politica mono">
-      Modo: {plan.politica.modo} · intentos máx.: {plan.politica.intentos_totales}
+    <span class="nota-politica">
+      Modo {plan.politica.modo}, hasta {plan.politica.intentos_totales} intentos
     </span>
     <button
       type="button"
-      class="b primario"
+      class="control-vista"
       disabled={enviado || enviando}
       onclick={() => void manejarEnvio()}
     >
       {#if enviando}
         <Icono nombre="girando" clase="gira" />
-        Enviando al orquestador…
+        Enviando…
       {:else if enviado}
         <Icono nombre="check" />
-        Enviado al orquestador
+        Enviado
       {:else}
-        <Icono nombre="play" />
         Revisar fases
       {/if}
     </button>
@@ -188,198 +184,31 @@
 </section>
 
 <style>
-  .tarjeta-plan {
-    margin-top: 10px;
-    padding: 14px;
-    border-radius: var(--r-md);
-    background: var(--panel);
-    box-shadow: inset 0 0 0 1px var(--linea2);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .plan-cab {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .plan-campo-titulo {
-    flex: 1;
-    min-width: 220px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .plan-campo-titulo label {
-    color: var(--txt3);
-  }
-  .plan-campo-titulo input {
-    width: 100%;
-    padding: 7px 10px;
-    border-radius: 9px;
-    border: 1px solid var(--linea2);
-    background: var(--panel);
-    font-weight: 600;
-  }
-  .insignia-ok {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 9px;
-    border-radius: 999px;
-    background: var(--okf);
-    color: var(--ok);
-  }
-  .insignia-ok :global(.ic) {
-    width: 14px;
-    height: 14px;
-  }
-  .aviso-fiber {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 9px 11px;
-    border-radius: 10px;
-    background: var(--atnf);
-    color: var(--txt);
-    font-size: 0.78125rem;
-    line-height: 1.4;
-  }
-  .aviso-fiber :global(.ic) {
-    width: 16px;
-    height: 16px;
-    color: var(--atn);
-    margin-top: 1px;
-  }
-  .aviso-fiber p {
-    margin: 0;
-  }
-  .fases {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .fase {
-    padding: 10px;
-    border-radius: 10px;
-    background: var(--panel);
-    box-shadow: inset 0 0 0 1px var(--linea);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .fase-top {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .num {
-    width: 20px;
-    height: 20px;
-    border-radius: 6px;
-    background: var(--panel);
-    display: grid;
-    place-items: center;
-    color: var(--txt2);
-  }
-  .fase-id {
-    color: var(--txt);
-  }
-  .dep {
-    margin-left: auto;
-    color: var(--txt3);
-  }
-  .fase textarea {
-    width: 100%;
-    resize: vertical;
-    padding: 7px 9px;
-    border-radius: 8px;
-    border: 1px solid var(--linea2);
-    background: var(--panel);
-    color: var(--txt);
-    font: inherit;
-    font-size: 0.78125rem;
-    line-height: 1.4;
-  }
-  .prompt-fase {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--txt2);
-    line-height: 1.4;
-  }
-  .prompt-fase .mono {
-    color: var(--txt3);
-  }
-  .alcance-fase {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 0.71875rem;
-    color: var(--txt3);
-  }
-  .lista-archivos {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  .lista-archivos li {
-    padding: 2px 7px;
-    border-radius: 6px;
-    background: var(--panel);
-    box-shadow: inset 0 0 0 1px var(--linea);
-    color: var(--txt2);
-  }
-  .error-plan {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 10px;
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--rojo) 14.000000000000002%, transparent);
-    color: var(--rojo);
-    font-size: 0.78125rem;
-  }
-  .plan-pie {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .nota-politica {
-    color: var(--txt3);
-  }
-  .plegable-roles {
-    border: 1px solid var(--linea);
-    border-radius: 8px;
-    padding: 8px 10px;
-    background: var(--campo);
-  }
-  .plegable-roles summary {
-    cursor: default;
-    font-size: 0.78125rem;
-    font-weight: 600;
-    color: var(--txt2);
-  }
-  .roles-cuerpo {
-    margin-top: 8px;
-  }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
+  .tarjeta-plan { display:flex; flex-direction:column; gap:14px; margin-top:12px; }
+  .plan-cab { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px; }
+  .plan-campo-titulo { flex:1; min-width:220px; }
+  .plan-campo-titulo label { color:var(--txt2); font-size:14px; }
+  .plan-campo-titulo input { display:block; inline-size:100%; margin-inline:-12px; padding:6px 12px; border:0; border-radius:12px; background:none; color:var(--hoy-titulo); font-size:20px; font-weight:650; }
+  :is(input, textarea):not(:disabled):is(:hover, :focus) { background:var(--hoy-fila); }
+  :is(input, textarea):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  .insignia-ok { color:var(--hoy-verde); font-size:14px; font-weight:600; }
+  .aviso-fiber p { margin:0; color:var(--txt2); font-size:14px; }
+  .fases { display:flex; flex-direction:column; margin:0; padding:0; list-style:none; }
+  .fase { position:relative; display:flex; flex-direction:column; gap:4px; padding:0 0 18px 32px; }
+  .fase:not(:last-child)::before { content:''; position:absolute; inset:20px auto -4px 5.5px; inline-size:2px; background:var(--figura-pendiente); }
+  .fase-top { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
+  .fase-top i { position:absolute; inset:5px auto auto 0; inline-size:13px; block-size:13px; border-radius:2.5px; background:var(--figura-pendiente); transform:rotate(45deg); }
+  .fase-id { color:var(--hoy-titulo); font-size:15px; font-weight:600; }
+  .dep, .prompt-fase, .alcance-fase { color:var(--txt2); font-size:14px; line-height:1.45; }
+  .fase textarea { inline-size:calc(100% + 12px); margin-inline:-12px; padding:7px 12px; border:0; border-radius:12px; background:none; color:var(--txt); font:15px/1.45 var(--sans); resize:vertical; field-sizing:content; }
+  .prompt-fase { margin:0; }
+  .lista-archivos { display:flex; flex-wrap:wrap; gap:2px 14px; margin:2px 0 0; padding:0; list-style:none; }
+  .lista-archivos li { color:var(--txt); font-size:13px; }
+  .error-plan { margin:0; color:var(--hoy-rojo-texto); font-size:14px; }
+  .plan-pie { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+  .nota-politica { color:var(--txt2); font-size:14px; }
+  .plegable-roles summary { inline-size:fit-content; color:var(--txt2); font-size:14px; font-weight:600; cursor:default; }
+  .plegable-roles summary:hover { color:var(--hoy-titulo); }
+  .roles-cuerpo { margin-top:10px; }
+  .sr-only { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 </style>

@@ -1,14 +1,11 @@
 <script lang="ts">
-  import Icono from '$lib/ui/Icono.svelte';
   import type { ValidacionContexto } from '$lib/servicios/chatQuimera';
-  let { abierto = $bindable(false), repo = $bindable(''), baseCommit = $bindable(''), archivosCodigoTexto = $bindable(''), archivosPruebasTexto = $bindable(''), carpetaDocs = $bindable(''), testCommand = $bindable(''), validacionConstruir, guardarContexto }: { abierto: boolean; repo: string; baseCommit: string; archivosCodigoTexto: string; archivosPruebasTexto: string; carpetaDocs: string; testCommand: string; validacionConstruir: ValidacionContexto; guardarContexto: () => void } = $props();
+  let { repo = $bindable(''), baseCommit = $bindable(''), archivosCodigoTexto = $bindable(''), archivosPruebasTexto = $bindable(''), carpetaDocs = $bindable(''), testCommand = $bindable(''), validacionConstruir, guardarContexto }: { repo: string; baseCommit: string; archivosCodigoTexto: string; archivosPruebasTexto: string; carpetaDocs: string; testCommand: string; validacionConstruir: ValidacionContexto; guardarContexto: () => void } = $props();
 </script>
-<button type="button" class="control-vista contexto-toggle" aria-expanded={abierto} onclick={() => abierto = !abierto}>Contexto y alcance</button>
-{#if abierto}
-        <section class="tarjeta contexto-panel" aria-label="Contexto del repositorio y alcance">
+        <section class="contexto-panel" aria-label="Contexto del repositorio y alcance">
           <div class="ctx-grid">
             <label>
-              <span class="mono">REPOSITORIO (repo)</span>
+              <span>Repositorio</span>
               <input
                 type="text"
                 bind:value={repo}
@@ -17,7 +14,7 @@
               />
             </label>
             <label>
-              <span class="mono">COMMIT BASE (base_commit)</span>
+              <span>Commit base</span>
               <input
                 type="text"
                 bind:value={baseCommit}
@@ -26,7 +23,7 @@
               />
             </label>
             <label>
-              <span class="mono">COMANDO DE PRUEBAS (test_command)</span>
+              <span>Comando de pruebas</span>
               <input
                 type="text"
                 bind:value={testCommand}
@@ -35,7 +32,7 @@
               />
             </label>
             <label>
-              <span class="mono">CARPETA DE DOCUMENTOS (carpeta_docs)</span>
+              <span>Carpeta de documentos</span>
               <input
                 type="text"
                 bind:value={carpetaDocs}
@@ -47,7 +44,7 @@
 
           <div class="ctx-rutas">
             <label>
-              <span class="mono">ARCHIVOS DE CÓDIGO (uno por línea · obligatorio para construir)</span>
+              <span>Archivos de código, uno por línea. Hacen falta para construir.</span>
               <textarea
                 rows="3"
                 bind:value={archivosCodigoTexto}
@@ -56,7 +53,7 @@
               ></textarea>
             </label>
             <label>
-              <span class="mono">ARCHIVOS DE PRUEBAS (uno por línea · obligatorio para construir)</span>
+              <span>Archivos de pruebas, uno por línea. Hacen falta para construir.</span>
               <textarea
                 rows="3"
                 bind:value={archivosPruebasTexto}
@@ -76,92 +73,28 @@
               <div class="ctx-errores" role="alert">
                 {#each validacionConstruir.errores as err (err)}
                   <span class="ctx-falta">
-                    <Icono nombre="alerta" />
                     {err}
                   </span>
                 {/each}
               </div>
             {:else}
-              <span class="ctx-ok mono">Contexto y alcance listos para construir y consultar.</span>
+              <span class="ctx-ok">Todo listo para construir y consultar.</span>
       {/if}
-            <button type="button" class="b" onclick={guardarContexto}>Guardar contexto</button>
+            <button type="button" class="control-vista" onclick={guardarContexto}>Guardar contexto</button>
           </div>
         </section>
-{/if}
 
 <style>
-  .contexto-toggle { align-self:flex-start; }
-  .contexto-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px 16px;
-  }
-  .ctx-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 10px;
-  }
-  .ctx-rutas {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 10px;
-  }
-  .ctx-grid label,
-  .ctx-rutas label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .ctx-grid label span,
-  .ctx-rutas label span {
-    color: var(--txt3);
-  }
-  .ctx-grid input,
-  .ctx-rutas textarea {
-    padding: 7px 10px;
-    border-radius: 9px;
-    border: 1px solid var(--linea2);
-    background: var(--panel);
-    color: var(--txt);
-    font: inherit;
-  }
-  .ctx-rutas textarea {
-    resize: vertical;
-    font-family: var(--mono);
-    font-size: 0.75rem;
-    line-height: 1.45;
-  }
-  .ctx-ayuda {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--txt3);
-  }
-  .ctx-ayuda code {
-    font-family: var(--mono);
-  }
-  .ctx-pie {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .ctx-errores {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
-    min-width: 240px;
-  }
-  .ctx-falta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--atn);
-    font-size: 0.78125rem;
-  }
-  .ctx-ok {
-    color: var(--pri-t);
-  }
+  .contexto-panel { display:flex; flex-direction:column; gap:14px; padding:4px 2px; font-size:14px; }
+  .ctx-grid, .ctx-rutas { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px; }
+  label { display:flex; flex-direction:column; gap:5px; color:var(--hoy-titulo); font-weight:600; }
+  :is(input, textarea) { inline-size:100%; padding:9px 12px; border:0; border-radius:12px; background:var(--hoy-fila); color:var(--txt); font:15px/1.4 var(--sans); }
+  :is(input, textarea)::placeholder { color:var(--txt2); opacity:1; }
+  :is(input, textarea):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  textarea { resize:vertical; font-family:var(--mono); font-size:13px; }
+  .ctx-ayuda { margin:0; color:var(--txt2); }
+  .ctx-pie { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .ctx-errores { display:flex; flex:1; flex-direction:column; gap:4px; min-width:240px; }
+  .ctx-falta { color:var(--hoy-rojo-texto); }
+  .ctx-ok { color:var(--txt2); }
 </style>

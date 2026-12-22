@@ -60,7 +60,7 @@
     <div class="motivo" role="status">
       <strong>La fase {decision.numero} requiere atención</strong><p>{decision.porQue || decision.motivo}</p>
     </div>
-    <button class="control-vista ver" onclick={alVerCambios}>Ver cambios</button>
+    <button class="control-vista fantasma" onclick={alVerCambios}>Ver cambios</button>
     {#key faseReintento.id}<ReintentarFase {objetivo} fase={faseReintento} botones={decision.reintento} />{/key}
   </section>
 {:else if clave && accion && clave !== autorizada}
@@ -70,7 +70,7 @@
       {#if pausado}<strong>Proyecto en pausa</strong>
       {:else if decision}<strong>La fase {decision.numero} requiere atención</strong><p>{decision.porQue || decision.motivo}</p>{/if}
     </div>
-    <button class="control-vista ver" onclick={alVerCambios}>Ver cambios</button>
+    <button class="control-vista fantasma" onclick={alVerCambios}>Ver cambios</button>
     <button class="control-vista primaria-vista" use:relleno disabled={ocupado}
       onclick={ejecutar}><EtiquetaRodante>{ocupado ? 'Reanudando…' : accion.texto}</EtiquetaRodante></button>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -81,12 +81,10 @@
 {/if}
 
 <style>
-  .aviso-decision { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:8px 12px; border-bottom:1px solid var(--borde-vista); background:var(--lateral-vista); transform-origin:top; }
-  .motivo { display:flex; flex:1 1 14rem; align-items:baseline; gap:4px 10px; flex-wrap:wrap; min-width:0; }
-  .motivo strong { display:inline-flex; align-items:center; gap:8px; }
-  .motivo strong::before { content:''; flex:none; width:7px; height:7px; border-radius:50%; background:var(--rojo); }
-  .motivo p { margin:0; color:var(--txt2); font-size:var(--f-sec); overflow-wrap:anywhere; }
-  .ver { border:1px solid var(--borde-vista); }
-  .error { flex-basis:100%; margin:0; color:var(--rojo); }
-  .fase-confirmada { display:flex; justify-content:flex-end; padding-inline:12px; }
+  .aviso-decision { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:6px 8px; inline-size:min(760px, 100% - 48px); margin:16px auto 0; transform-origin:top; }
+  .motivo { flex:1 1 16rem; min-width:0; }
+  .motivo strong { color:var(--hoy-rojo-texto); font-size:16px; font-weight:600; }
+  .motivo p { margin:2px 0 0; color:var(--txt2); font-size:14px; line-height:1.45; overflow-wrap:anywhere; }
+  .error { flex-basis:100%; margin:0; color:var(--hoy-rojo-texto); font-size:14px; }
+  .fase-confirmada { display:flex; justify-content:flex-end; inline-size:min(760px, 100% - 48px); margin-inline:auto; }
 </style>

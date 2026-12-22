@@ -88,11 +88,8 @@
 >
   {#if mensajes.length === 0}
     <div class="vacio">
-      <span class="icono-vacio"><Icono nombre="chat" /></span>
-      <h3>Chat de orquestación</h3>
-      <p>
-        Describe lo que necesitas construir (por ejemplo, «crm para tienda de empanadas») o consulta el estado, pide un informe o controla el objetivo del proyecto.
-      </p>
+      <h3>¿Cómo seguimos?</h3>
+      <p>Pedí algo nuevo, preguntá cómo va o pedile un informe a Quimera.</p>
     </div>
   {:else}
     {#each mensajes as m (m.id)}
@@ -101,7 +98,7 @@
           <p class="texto"><span>{m.texto}</span> <time datetime={m.creadoEn}>{horaCorta(m.creadoEn)}</time></p>
         {:else}
         <header class="msg-cab">
-          <span class="autor">{m.rol === 'usuario' ? 'Tú' : 'Agente · Orquestación'}</span>
+          <span class="autor" class:solo-lector={m.rol === 'usuario'}>{m.rol === 'usuario' ? 'Vos' : 'Quimera'}</span>
           <time class="hora" datetime={m.creadoEn}>{horaCorta(m.creadoEn)}</time>
         </header>
 
@@ -120,17 +117,16 @@
         {#if m.accionPendiente && m.accionPendiente.estado === 'pendiente'}
           <div class="confirmacion" role="region" aria-label="Confirmar acción">
             <p>
-              <Icono nombre="alerta" />
               {#if m.accionPendiente.intencion === 'continuar'}
                 El proyecto está listo para reanudar. Esto puede iniciar agentes y usar cuota.
               {:else}
-                ¿Deseas cancelar el objetivo <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
+                ¿Cancelar la tarea <code>{m.accionPendiente.objetivoId.slice(0, 8)}</code>?
               {/if}
             </p>
             <div class="confirmacion-btns">
               <button
                 type="button"
-                class={m.accionPendiente.intencion === 'continuar' ? 'b primario' : 'b peligro'}
+                class={m.accionPendiente.intencion === 'continuar' ? 'control-vista' : 'control-vista peligro'}
                 disabled={confirmandoId === m.id}
                 onclick={() => void ejecutarConfirmacion(m.id, m.accionPendiente!.objetivoId, m.accionPendiente!.intencion)}
               >
@@ -143,7 +139,7 @@
               </button>
               <button
                 type="button"
-                class="b"
+                class="control-vista fantasma"
                 disabled={confirmandoId === m.id}
                 onclick={() => onDescartarAccion(m.id)}
               >
@@ -152,9 +148,9 @@
             </div>
           </div>
         {:else if m.accionPendiente && m.accionPendiente.estado === 'confirmada'}
-          <p class="estado-accion mono">{m.accionPendiente.intencion === 'continuar' ? 'Continuación autorizada por el operador.' : 'Cancelación confirmada y enviada al orquestador.'}</p>
+          <p class="estado-accion">{m.accionPendiente.intencion === 'continuar' ? 'La reanudaste vos.' : 'La tarea se canceló.'}</p>
         {:else if m.accionPendiente && m.accionPendiente.estado === 'descartada'}
-          <p class="estado-accion mono">Acción descartada. El objetivo sigue sin cambios.</p>
+          <p class="estado-accion">No se hizo nada. La tarea sigue igual.</p>
         {/if}
       </article>
     {/each}
@@ -168,96 +164,33 @@
   {/if}
 </div>
 {#if hayNuevos}
-  <button class="control-vista nuevos" onclick={bajar}>Mensajes nuevos ↓</button>
+  <button class="control-vista nuevos" onclick={bajar}>Mensajes nuevos</button>
 {/if}
 </div>
 
 <style>
   .historial { position:relative; flex:1; min-height:0; display:flex; }
-  .nuevos { position:absolute; inset:auto auto 8px 50%; transform:translateX(-50%); background:var(--lateral-vista); border:1px solid var(--linea2); border-radius:var(--r-boton); white-space:nowrap; }
-  .lista-mensajes {
-    flex: 1;
-    min-height: 0;
-    min-width: 0;
-    scrollbar-gutter: stable;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 4px 2px 12px;
-  }
-  .vacio {
-    margin: auto;
-    max-width: 440px;
-    text-align: center;
-    padding: 28px 16px;
-    color: var(--txt2);
-  }
-  .icono-vacio {
-    width: 40px;
-    height: 40px;
-    margin: 0 auto 10px;
-    border-radius: 12px;
-    background: var(--panel);
-    color: var(--pri-t);
-    display: grid;
-    place-items: center;
-  }
-  .vacio h3 {
-    margin: 0 0 6px;
-    font-size: 1rem;
-    color: var(--txt);
-  }
-  .vacio p {
-    margin: 0;
-    font-size: 0.8125rem;
-    line-height: 1.5;
-  }
-  .msg { max-width:min(100%,72ch); align-self:flex-start; min-width:0; }
-  .msg.rol-usuario { max-width:85%; align-self:flex-end; padding:8px 12px; border-radius:var(--r-md); background:var(--hover-vista); }
-  .msg.rol-sistema { align-self:center; max-width:90%; text-align:center; color:var(--txt2); font-size:var(--f-etiqueta); }
-  .rol-sistema .texto { display:inline-block; padding:3px 9px; border-radius:var(--r-md); background:var(--lateral-vista); }
+  .nuevos { position:absolute; inset:auto auto 12px 50%; transform:translateX(-50%); background:var(--hoy-suave); white-space:nowrap; }
+  .lista-mensajes { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; gap:20px; overflow-y:auto; padding:22px max(24px, calc((100% - 760px) / 2)); scrollbar-width:thin; }
+  .lista-mensajes > :first-child { margin-block-start:auto; }
+  .vacio { margin:auto; text-align:center; }
+  .vacio h3 { margin:0; color:var(--hoy-titulo); font-size:46px; font-weight:700; line-height:1.05; }
+  .vacio p { max-width:34em; margin:10px 0 0; color:var(--txt2); font-size:17px; }
+  .msg { align-self:flex-start; min-width:0; max-width:92%; font-size:16px; }
+  .msg:has(:global(.tarjeta-plan)) { inline-size:100%; max-width:none; }
+  .rol-usuario { display:flex; flex-direction:column-reverse; align-items:flex-end; align-self:flex-end; max-width:76%; }
+  .rol-usuario > .texto { padding:11px 17px; border-radius:19px 19px 5px 19px; background:var(--hoy-suave); color:var(--hoy-titulo); }
+  .rol-usuario > .msg-cab { margin:4px 4px 0 0; }
+  .rol-sistema { align-self:center; max-width:90%; text-align:center; color:var(--txt2); font-size:14px; }
   .rol-sistema time { padding-inline-start:5px; white-space:nowrap; }
-  .msg-cab { display:flex; align-items:baseline; gap:8px; margin-bottom:2px; font-size:var(--f-etiqueta); color:var(--txt2); }
-  .autor { font-weight:550; }
-  time { font-variant-numeric:tabular-nums; }
-  .texto {
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
-    line-height: 1.5;
-  }
-  .escribiendo {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--txt2);
-    font-size: 0.8125rem;
-  }
-  .confirmacion {
-    margin-top: 10px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--rojof);
-    border: 1px solid color-mix(in srgb, var(--rojo) 35%, transparent);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .confirmacion p {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.78125rem;
-  }
-  .confirmacion-btns {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .estado-accion {
-    margin: 8px 0 0;
-    color: var(--txt3);
-  }
+  .msg-cab { display:flex; align-items:baseline; gap:10px; margin-bottom:3px; font-size:14px; color:var(--txt2); }
+  .autor { font-weight:600; }
+  .solo-lector { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
+  time { font-size:13px; font-variant-numeric:tabular-nums; }
+  .texto { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+  .escribiendo { display:inline-flex; align-items:center; gap:8px; color:var(--txt2); font-size:14px; }
+  .confirmacion { margin-top:10px; }
+  .confirmacion p { margin:0; font-weight:600; }
+  .confirmacion-btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .estado-accion { margin:8px 0 0; color:var(--txt2); font-size:14px; }
 </style>
