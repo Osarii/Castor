@@ -101,6 +101,43 @@ export interface ResumenObjetivoHoy {
   terminado: boolean;
 }
 
+export type EstadoFaseHoy = 'verificada' | 'en_curso' | 'atencion' | 'pendiente' | 'descartada';
+export type EstadoProyectoHoy = 'trabajando' | 'atencion' | 'pausado' | 'en_espera' | 'terminado' | 'cancelado';
+export type NombreAccionHoy = 'continuar' | 'volver_a_auditar' | 'pausar' | 'cancelar_fase';
+
+/** Acción que el motor admite ahora. Sin `fase` actúa sobre el proyecto entero. */
+export interface AccionPosibleHoy {
+  accion: NombreAccionHoy;
+  fase?: string;
+  usa_cuota: boolean;
+}
+
+/** Resumen de un objetivo, el mismo que recibe el teléfono. `id` es el objetivo. */
+export interface ObjetivoResumido {
+  id: string;
+  titulo: string;
+  estado: EstadoProyectoHoy;
+  fases: { id: string; titulo: string; estado: EstadoFaseHoy }[];
+  fase_actual?: number;
+  ahora?: string;
+  agente?: string;
+  aviso?: { fase: string; titulo: string; detalle: string; revisor?: string };
+  acciones: AccionPosibleHoy[];
+}
+
+export interface PortadaHoy {
+  estado: 'trabajando' | 'te_necesita' | 'reposo';
+  foco?: ObjetivoResumido & { archivos_cambiados?: number };
+  proyectos: ObjetivoResumido[];
+  listos: number;
+  reposo: string;
+}
+
+export interface CandidatoHoy {
+  objetivo: string;
+  antiguo: boolean;
+}
+
 export type TonoCuota = 'rojo' | 'ambar' | 'verde' | 'neutro';
 
 export interface ResumenCuotaCuenta {
@@ -128,6 +165,11 @@ export async function avanceFasesEnCurso(): Promise<AvanceFaseActiva[]> {
 export async function resumenHoyProyectos(): Promise<ResumenObjetivoHoy[]> {
   if (!enEscritorio) return [];
   return invoke<ResumenObjetivoHoy[]>('resumen_hoy_proyectos');
+}
+
+export async function portadaHoy(candidatos: CandidatoHoy[]): Promise<PortadaHoy> {
+  if (!enEscritorio) return { estado: 'reposo', proyectos: [], listos: 0, reposo: 'Los proyectos se construyen desde la app de escritorio.' };
+  return invoke<PortadaHoy>('portada_hoy', { candidatos });
 }
 
 export async function cuotasResumenHoy(): Promise<ResumenCuotaCuenta[]> {

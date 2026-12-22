@@ -368,6 +368,7 @@ pub fn run() {
             plan_vivo::avance_fases_en_curso,
             plan_vivo::preguntar_fase_en_curso,
             plan_vivo::resumen_hoy_proyectos,
+            plan_vivo::portada_hoy,
             design::export_design_capture,
             ];
             handler(invoke)

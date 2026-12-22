@@ -2,6 +2,7 @@
 
 use fiber_rs::avance_fase::AvanceFaseActiva;
 use fiber_rs::hoy_resumen::ResumenObjetivoHoy;
+use fiber_rs::portada_hoy::{CandidatoHoy, PortadaHoy};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -92,6 +93,22 @@ pub async fn resumen_hoy_proyectos(
     tauri::async_runtime::spawn_blocking(move || fiber_rs::hoy_resumen::resumen_objetivos_hoy(&data))
         .await
         .map_err(|e| format!("Fallo interno al resumir los proyectos de Hoy: {e}"))?
+}
+
+/// Proyecto que protagoniza «Hoy», con sus acciones vigentes, y el resumen de los demás. Solo lectura.
+#[tauri::command]
+pub async fn portada_hoy(app: tauri::AppHandle, candidatos: Vec<CandidatoHoy>) -> Result<PortadaHoy, String> {
+    let data = crate::rutas_datos::directorio_datos_o_temporal(&app);
+    let portada = tauri::async_runtime::spawn_blocking(move || {
+        fiber_rs::portada_hoy::portada(&data, &candidatos, &crate::objetivos::despacho::trabajando)
+    })
+    .await
+    .map_err(|e| format!("Fallo interno al preparar la portada de Hoy: {e}"))??;
+    #[cfg(debug_assertions)]
+    if crate::plan_vivo_demo::activo() {
+        return Ok(crate::plan_vivo_demo::portada_demo(portada));
+    }
+    Ok(portada)
 }
 
 /// Indica si el modo demo del plan vivo está activo. En release siempre es `false`.
