@@ -21,8 +21,9 @@ use crate::registro_agentes::{self, AgenteCli};
 
 pub(crate) const CLAUDE_OAUTH: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 pub mod agy;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) mod claude_oauth;
+#[cfg(unix)]
 pub use claude_oauth::guardar as guardar_token_claude;
 
 /// Token propio de una cuenta de Claude, para entregarlo solo al proceso del CLI.
