@@ -57,6 +57,16 @@
           {#if c.estado !== 'corriendo'}<span>{nombresEstado[c.estado]}</span>{/if}
           <span class="auto-meta cifra">{duracion(c.inicio, c.fin ?? ahora)}</span>
         </summary>
+        {#each c.pasos ?? [] as paso (paso.id)}
+          <details use:plegable>
+            <summary>{paso.nombre || paso.id} · {nombresEstado[paso.estado]} · {duracion(paso.inicio, paso.fin ?? ahora)}</summary>
+            <p class="auto-meta">Inicio: {fechaLocal(paso.inicio, true)} · Fin: {paso.fin ? fechaLocal(paso.fin, true) : 'En curso'}</p>
+            <p>Entrada</p><pre class="seleccionable">{paso.entrada || 'Sin entrada'}</pre>
+            {#if paso.salida !== null}<p>Salida</p><pre class="seleccionable">{paso.salida}</pre>{/if}
+            {#if paso.salida_json !== null}<p>Salida en JSON</p><pre class="seleccionable">{JSON.stringify(paso.salida_json, null, 2)}</pre>{/if}
+            {#if paso.error}<p class="auto-error seleccionable" role="alert">{paso.error}</p>{/if}
+          </details>
+        {/each}
         {#if c.error}<p class="auto-error seleccionable">{c.error}</p>{/if}
         {#if c.resumen}<ResumenMarkdown texto={c.resumen} />
         {:else if !c.error && c.estado !== 'corriendo'}<p class="auto-meta">Sin resumen.</p>{/if}
@@ -73,6 +83,7 @@
 </section>
 
 <style>
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
   h3,p { margin:0; }
   h3 { font-size:13px; }
   .corrida { border-top:1px solid var(--linea); padding-block:4px; }

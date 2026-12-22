@@ -34,6 +34,8 @@ fn entrada(
         nombre: instruccion.into(),
         disparador,
         pasos: vec![Paso::Agente {
+            id: String::new(),
+            nombre: None,
             agente: "codex".into(),
             cuenta: None,
             carpeta: datos.0.clone(),
@@ -287,4 +289,218 @@ fn el_aviso_de_despertar_revisa_sin_esperar_el_intervalo() {
             .estado,
         Estado::Lista
     );
+}
+
+#[test]
+fn progreso_de_pasos_se_emite_y_se_guarda_antes_del_final() {
+    let datos = Datos::nuevos();
+    let (iniciado, inicio) = mpsc::channel();
+    let liberar = Arc::new(AtomicBool::new(false));
+    let senal = liberar.clone();
+    let (motor, despertar) = Motor::con_progreso(
+        &datos.0,
+        move |a, c, cancelar, cambio| {
+            struct Bloqueado<'a>(&'a mpsc::Sender<()>, &'a AtomicBool);
+            impl Ejecutor for Bloqueado<'_> {
+                fn correr(&self, _: &Paso, _: &str, _: &AtomicBool) -> Result<String, String> {
+                    self.0.send(()).unwrap();
+                    let limite = std::time::Instant::now() + Duration::from_secs(3);
+                    while !self.1.load(Ordering::SeqCst) && std::time::Instant::now() < limite {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Ok("Salida".into())
+                }
+            }
+            automatas_rs::ejecutar_con(
+                a,
+                &Bloqueado(&iniciado, &senal),
+                c,
+                cancelar,
+                || 1001,
+                cambio,
+            )
+        },
+        || Ok(Default::default()),
+    );
+    let a = motor
+        .almacen
+        .guardar(entrada(&datos, "uno", "Progreso", Disparador::Manual), 1000)
+        .unwrap();
+    let c = motor.manual(&a.id, 1000).unwrap();
+    let (enviar, cambios) = mpsc::channel();
+    motor
+        .vigilar(
+            despertar,
+            || 1000,
+            move |c| {
+                let _ = enviar.send(c);
+            },
+        )
+        .unwrap();
+    inicio.recv_timeout(Duration::from_secs(3)).unwrap();
+    let guardada = motor.almacen.corridas(&a.id).unwrap().remove(0);
+    assert_eq!(guardada.pasos[0].estado, Estado::Corriendo);
+    assert_eq!(guardada.pasos[0].inicio, 1001);
+    liberar.store(true, Ordering::SeqCst);
+    let mut recibidos = vec![];
+    for _ in 0..4 {
+        recibidos.push(
+            cambios
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .corrida,
+        );
+    }
+    assert_eq!(recibidos[0].id, c.id);
+    assert!(recibidos[0].pasos.is_empty());
+    assert_eq!(recibidos[1].pasos[0].estado, Estado::Corriendo);
+    assert_eq!(recibidos[2].pasos[0].estado, Estado::Lista);
+    assert_eq!(recibidos[3].estado, Estado::Lista);
+    assert_eq!(motor.almacen.corridas(&a.id).unwrap()[0], recibidos[3]);
+}
+
+#[test]
+fn prueba_aislada_usa_ejemplo_y_no_toca_historial_ni_horario() {
+    let datos = Datos::nuevos();
+    struct Ejemplo;
+    impl Ejecutor for Ejemplo {
+        fn correr(&self, _: &Paso, prompt: &str, _: &AtomicBool) -> Result<String, String> {
+            assert!(prompt.contains("CRC"));
+            assert!(prompt.contains("<datos-"));
+            Ok("Probado".into())
+        }
+    }
+    let (motor, despertar) = Motor::con_progreso(
+        &datos.0,
+        |a, c, s, cambio| automatas_rs::ejecutar_con(a, &Ejemplo, c, s, || 1001, cambio),
+        || Ok(Default::default()),
+    );
+    let mut e = entrada(
+        &datos,
+        "uno",
+        "Primero",
+        Disparador::Intervalo { minutos: 60 },
+    );
+    e.pasos.push(Paso::Agente {
+        id: "segundo".into(),
+        nombre: None,
+        agente: "codex".into(),
+        cuenta: None,
+        instruccion: "{{pasos.paso_1.salida.moneda}}".into(),
+        carpeta: datos.0.clone(),
+    });
+    let a = motor.almacen.guardar(e.clone(), 1000).unwrap();
+    let c = motor
+        .probar(e, "segundo", r#"{"moneda":"CRC"}"#.into(), 1000)
+        .unwrap();
+    assert!(c.prueba);
+    assert!(motor.almacen.corridas(&a.id).unwrap().is_empty());
+    let (enviar, cambios) = mpsc::channel();
+    motor
+        .vigilar(
+            despertar,
+            || 1000,
+            move |c| {
+                let _ = enviar.send(c);
+            },
+        )
+        .unwrap();
+    let fin = loop {
+        let c = cambios
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap()
+            .corrida;
+        if c.estado != Estado::Corriendo {
+            break c;
+        }
+    };
+    assert!(fin.prueba);
+    assert_eq!(fin.estado, Estado::Lista);
+    assert_eq!(fin.pasos.last().unwrap().salida.as_deref(), Some("Probado"));
+    assert_eq!(motor.almacen.listar(None).unwrap(), vec![a.clone()]);
+    assert!(motor.almacen.corridas(&a.id).unwrap().is_empty());
+    assert!(
+        motor
+            .almacen
+            .corridas(&c.automatizacion_id)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn prueba_aislada_se_puede_cancelar_en_cola_sin_guardarla() {
+    let datos = Datos::nuevos();
+    let (motor, _) = motor(&datos, Resumen);
+    let e = entrada(&datos, "uno", "Prueba", Disparador::Manual);
+    let c = motor.probar(e, "paso_1", "dato".into(), 1000).unwrap();
+    motor.cancelar(&c.id).unwrap();
+    let mut trabajos = motor.bloquear().unwrap();
+    assert!(trabajos.en_cola.is_empty());
+    assert_eq!(
+        trabajos.cambios.pop().unwrap().corrida.estado,
+        Estado::Cancelada
+    );
+    assert!(
+        motor
+            .almacen
+            .corridas(&c.automatizacion_id)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn prueba_del_primer_paso_recibe_json_y_permite_un_borrador_incompleto() {
+    let datos = Datos::nuevos();
+    struct SoloEjemplo;
+    impl Ejecutor for SoloEjemplo {
+        fn correr(&self, _: &Paso, prompt: &str, _: &AtomicBool) -> Result<String, String> {
+            assert!(prompt.contains("CRC"));
+            assert!(prompt.contains("<datos-"));
+            Ok("Listo".into())
+        }
+    }
+    let (motor, despertar) = Motor::con_progreso(
+        &datos.0,
+        |a, c, s, cambio| automatas_rs::ejecutar_con(a, &SoloEjemplo, c, s, || 1001, cambio),
+        || Ok(Default::default()),
+    );
+    let mut e = entrada(&datos, "uno", "Leé los datos", Disparador::Manual);
+    e.nombre.clear();
+    e.proyecto_id.clear();
+    e.pasos.push(Paso::Agente {
+        id: "pendiente".into(),
+        nombre: None,
+        agente: "codex".into(),
+        cuenta: None,
+        instruccion: String::new(),
+        carpeta: PathBuf::new(),
+    });
+    let c = motor
+        .probar(e, "paso_1", r#"{"moneda":"CRC"}"#.into(), 1000)
+        .unwrap();
+    let (enviar, cambios) = mpsc::channel();
+    motor
+        .vigilar(
+            despertar,
+            || 1000,
+            move |c| {
+                let _ = enviar.send(c);
+            },
+        )
+        .unwrap();
+    let fin = loop {
+        let c = cambios
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap()
+            .corrida;
+        if c.estado != Estado::Corriendo {
+            break c;
+        }
+    };
+    assert_eq!(fin.id, c.id);
+    assert_eq!(fin.estado, Estado::Lista);
+    assert_eq!(fin.pasos.len(), 1);
+    assert!(motor.almacen.listar(None).unwrap().is_empty());
 }

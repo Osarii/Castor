@@ -14,7 +14,11 @@ pub fn siguiente_en<T: TimeZone>(
     despues_de: DateTime<T>,
 ) -> Option<DateTime<T>> {
     let (hora, dias) = match disparador {
-        Disparador::Manual => return None,
+        Disparador::Manual | Disparador::Carpeta { .. } | Disparador::Fase { .. } => return None,
+        Disparador::Intervalo { minutos } => {
+            return despues_de
+                .checked_add_signed(chrono::Duration::minutes(i64::from(*minutos).max(5)));
+        }
         Disparador::Diario { hora } => (hora, None),
         Disparador::Semanal { hora, dias } => (hora, Some(dias)),
     };

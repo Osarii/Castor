@@ -1,10 +1,11 @@
 <script lang="ts">
   import { open } from '@tauri-apps/plugin-dialog';
   import type { CuentaCodex } from '$lib/servicios/cuentasCodex';
-  import type { Paso } from './motor/modelo';
+  import PruebaPaso from './PruebaPaso.svelte';
+  import type { EntradaAutomatizacion, Paso } from './motor/modelo';
 
-  let { paso = $bindable(), indice, total, cuentas, ocupado, mover, quitar }: {
-    paso: Paso; indice: number; total: number; cuentas: CuentaCodex[]; ocupado: boolean;
+  let { paso = $bindable(), indice, total, cuentas, ocupado, mover, quitar, automatizacion }: {
+    automatizacion: EntradaAutomatizacion; paso: Paso; indice: number; total: number; cuentas: CuentaCodex[]; ocupado: boolean;
     mover: (desde: number, hasta: number) => void; quitar: () => void;
   } = $props();
   let eligiendo = $state(false);
@@ -30,6 +31,8 @@
     <button type="button" class="control-vista" aria-label={`Bajar paso ${indice + 1}`} disabled={ocupado || indice === total - 1} onclick={() => mover(indice, indice + 1)}>Bajar</button>
     <button type="button" class="control-vista" aria-label={`Quitar paso ${indice + 1}`} disabled={ocupado || total === 1} onclick={quitar}>Quitar</button>
   </div>
+  <label class="auto-campo">Nombre del paso (opcional)<input bind:value={paso.nombre} maxlength="120" /></label>
+  <p class="auto-meta seleccionable">Identificador: {paso.id || `paso_${indice + 1}`}</p>
   <label class="auto-campo">Cuenta de Codex
     <select bind:value={paso.cuenta}>
       <option value={null}>{elegida ? `Usar cuenta elegida · ${elegida.nombre}` : 'Usar cuenta predeterminada'}</option>
@@ -50,7 +53,9 @@
     {:else}<small>Sin carpeta</small>{/if}
   </div>
   {#if error}<p class="auto-error seleccionable" role="alert">{error}</p>{/if}
-  {#if indice > 0}<p class="auto-meta">Recibe el resultado del paso anterior</p>{/if}
+  {#if indice > 0}<p class="auto-meta">Sin referencias, recibe el resultado del paso anterior.</p>{/if}
+  <p class="auto-meta seleccionable">Referencias: {'{{pasos.identificador.salida}}'}, {'{{pasos.identificador.salida.campo}}'}, {'{{disparador.archivos}}'} y {'{{fecha}}'}.</p>
+  <PruebaPaso {automatizacion} pasoId={paso.id || `paso_${indice + 1}`} {ocupado} />
 </section>
 
 <style>

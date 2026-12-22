@@ -6,6 +6,7 @@ export function crearEntrega(deps: {
   agregarMensajeChat: (proyecto: string, mensaje: { id: string; rol: 'sistema'; texto: string }) => unknown;
 }) {
   return async (a: Automatizacion, c: Corrida) => {
+    if (c.prueba) return;
     if (c.estado !== 'lista' && c.estado !== 'error') return;
     const extracto = (c.resumen?.trim() || c.error?.trim() || '').split(/\r?\n/).slice(0, 4).join('\n').slice(0, 600);
     const estado = nombresEstado[c.estado];

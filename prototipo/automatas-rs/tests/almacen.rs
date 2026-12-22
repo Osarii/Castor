@@ -240,6 +240,8 @@ fn encadena_el_contexto_recorta_utf8_y_respeta_la_cancelacion() {
     let almacen = Almacen::nuevo(&datos.0);
     let mut entrada = comun::entrada(datos.0.clone(), Disparador::Manual);
     entrada.pasos.push(Paso::Agente {
+        id: String::new(),
+        nombre: None,
         agente: "codex".into(),
         cuenta: None,
         instruccion: "Consolida los datos.".into(),
@@ -256,7 +258,11 @@ fn encadena_el_contexto_recorta_utf8_y_respeta_la_cancelacion() {
         let vistos = cadena.0.lock().unwrap();
         assert_eq!(vistos.len(), 2);
         assert!(vistos[1].starts_with("Consolida los datos."));
-        assert!(vistos[1].ends_with("Resultado del paso anterior: # Primer resultado"));
+        // Ahora el resultado heredado entra delimitado como datos, nunca como órdenes.
+        assert!(vistos[1].contains("Resultado del paso anterior: "));
+        assert!(vistos[1].contains("\"# Primer resultado\""));
+        assert!(vistos[1].contains("<datos-"));
+        assert!(vistos[1].contains("</datos-"));
     }
     cancelar.store(true, Ordering::SeqCst);
     let fin = ejecutar(&a, &cadena, corrida, &cancelar);

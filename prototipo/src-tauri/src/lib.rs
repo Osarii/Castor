@@ -212,6 +212,7 @@ pub fn run() {
             automatizaciones::automatizaciones_ejecutar,
             automatizaciones::automatizaciones_corridas,
             automatizaciones::automatizaciones_cancelar,
+            automatizaciones::automatizaciones_probar_paso,
             escritorio::escritorio_fases,
             escritorio::escritorio_edicion,
             escritorio::escritorio_tray,

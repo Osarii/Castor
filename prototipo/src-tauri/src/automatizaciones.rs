@@ -1,7 +1,8 @@
 mod codex;
+mod fases;
 mod motor;
 
-use automatas_rs::{Automatizacion, Corrida, EntradaAutomatizacion, ahora, ejecutar};
+use automatas_rs::{Automatizacion, Corrida, EntradaAutomatizacion, ahora, ejecutar_con};
 use motor::Motor;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Listener, Manager, State};
@@ -9,9 +10,21 @@ use tauri::{AppHandle, Emitter, Listener, Manager, State};
 pub fn iniciar(app: &AppHandle) -> Result<(), String> {
     let datos = crate::rutas_datos::directorio_datos(app)?;
     let ejecutor = app.clone();
-    let (motor, despertar) = Motor::nuevo(&datos, move |a, corrida, cancelar| {
-        ejecutar(a, &codex::Codex::nuevo(&ejecutor), corrida, cancelar)
-    });
+    let fuente_fases = datos.clone();
+    let (motor, despertar) = Motor::con_progreso(
+        &datos,
+        move |a, corrida, cancelar, cambio| {
+            ejecutar_con(
+                a,
+                &codex::Codex::nuevo(&ejecutor),
+                corrida,
+                cancelar,
+                ahora,
+                cambio,
+            )
+        },
+        move || fases::leer(&fuente_fases),
+    );
     if let Err(error) = motor.recuperar(ahora()) {
         log::warn!("{error}");
     }
@@ -81,4 +94,14 @@ pub fn automatizaciones_cancelar(
     corrida_id: String,
 ) -> Result<(), String> {
     motor.cancelar(&corrida_id)
+}
+
+#[tauri::command]
+pub fn automatizaciones_probar_paso(
+    motor: State<'_, Arc<Motor>>,
+    automatizacion: EntradaAutomatizacion,
+    paso_id: String,
+    entrada: String,
+) -> Result<Corrida, String> {
+    motor.probar(automatizacion, &paso_id, entrada, ahora())
 }

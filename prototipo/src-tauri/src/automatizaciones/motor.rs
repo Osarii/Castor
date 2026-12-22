@@ -31,6 +31,7 @@ struct Trabajos {
     activos: HashMap<String, Arc<AtomicBool>>,
     por_guardar: Vec<Corrida>,
     cambios: Vec<Cambio>,
+    ultima_foto: Option<i64>,
 }
 
 impl Trabajos {
@@ -50,19 +51,42 @@ impl Trabajos {
     }
 }
 
-type Ejecutar = dyn Fn(&Automatizacion, Corrida, &AtomicBool) -> Corrida + Send + Sync;
+type Ejecutar =
+    dyn Fn(&Automatizacion, Corrida, &AtomicBool, &dyn Fn(&Corrida)) -> Corrida + Send + Sync;
+type LeerFases =
+    dyn Fn() -> Result<std::collections::BTreeMap<String, serde_json::Value>, String> + Send + Sync;
 
 pub struct Motor {
     pub(super) almacen: Almacen,
     ejecutar: Box<Ejecutar>,
     trabajos: Mutex<Trabajos>,
     aviso: SyncSender<()>,
+    fases: Box<LeerFases>,
 }
 
 impl Motor {
+    #[cfg(test)]
     pub(super) fn nuevo(
         datos: &Path,
         ejecutar: impl Fn(&Automatizacion, Corrida, &AtomicBool) -> Corrida + Send + Sync + 'static,
+    ) -> (Arc<Self>, Receiver<()>) {
+        Self::con_progreso(
+            datos,
+            move |a, c, cancelar, _| ejecutar(a, c, cancelar),
+            || Ok(Default::default()),
+        )
+    }
+
+    pub(super) fn con_progreso(
+        datos: &Path,
+        ejecutar: impl Fn(&Automatizacion, Corrida, &AtomicBool, &dyn Fn(&Corrida)) -> Corrida
+        + Send
+        + Sync
+        + 'static,
+        fases: impl Fn() -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>
+        + Send
+        + Sync
+        + 'static,
     ) -> (Arc<Self>, Receiver<()>) {
         let (aviso, despertar) = mpsc::sync_channel(1);
         let motor = Self {
@@ -70,6 +94,7 @@ impl Motor {
             ejecutar: Box::new(ejecutar),
             trabajos: Mutex::default(),
             aviso,
+            fases: Box::new(fases),
         };
         (Arc::new(motor), despertar)
     }
@@ -127,6 +152,80 @@ impl Motor {
         Ok(corrida)
     }
 
+    pub(super) fn probar(
+        &self,
+        mut entrada: automatas_rs::EntradaAutomatizacion,
+        paso_id: &str,
+        mut ejemplo: String,
+        instante: i64,
+    ) -> Result<Corrida, String> {
+        if !(1..=5).contains(&entrada.pasos.len()) {
+            return Err("La automatización debe tener entre 1 y 5 pasos.".into());
+        }
+        automatas_rs::Paso::normalizar(&mut entrada.pasos);
+        let indice = entrada
+            .pasos
+            .iter()
+            .enumerate()
+            .position(|(i, p)| p.id(i) == paso_id)
+            .ok_or("No se encontró el paso.")?;
+        entrada.validar_paso(indice)?;
+        automatas_rs::recortar_resumen(&mut ejemplo);
+        let mut a = Automatizacion {
+            id: format!("prueba-{}", uuid::Uuid::new_v4()),
+            proyecto_id: entrada.proyecto_id,
+            nombre: entrada.nombre,
+            disparador: automatas_rs::Disparador::Manual,
+            pasos: entrada.pasos.clone(),
+            salida: entrada.salida,
+            pausada: false,
+            creada: instante,
+            proxima: None,
+        };
+        let mut corrida = Corrida::nueva(&a, automatas_rs::Motivo::Manual, instante);
+        corrida.prueba = true;
+        corrida.disparador = match serde_json::from_str::<serde_json::Value>(&ejemplo) {
+            Ok(serde_json::Value::Object(mut campos)) => {
+                campos
+                    .entry("entrada")
+                    .or_insert_with(|| ejemplo.clone().into());
+                serde_json::Value::Object(campos)
+            }
+            _ => serde_json::json!({"entrada": ejemplo}),
+        };
+        for (i, p) in a.pasos.iter().take(indice).enumerate() {
+            corrida.pasos.push(automatas_rs::RegistroPaso {
+                id: p.id(i),
+                nombre: None,
+                estado: Estado::Lista,
+                inicio: instante,
+                fin: Some(instante),
+                entrada: String::new(),
+                salida: Some(ejemplo.clone()),
+                salida_json: serde_json::from_str(&ejemplo).ok(),
+                error: None,
+            });
+        }
+        a.pasos = vec![a.pasos[indice].clone()];
+        let mut trabajos = self.bloquear()?;
+        if trabajos.en_cola.len() >= 50 {
+            return Err("Esperá a que termine alguna prueba.".into());
+        }
+        trabajos.encolar(a, corrida.clone());
+        let _ = self.aviso.try_send(());
+        Ok(corrida)
+    }
+
+    fn progreso(&self, corrida: &Corrida) -> Result<(), String> {
+        let mut trabajos = self.bloquear()?;
+        if !corrida.prueba {
+            self.almacen.terminar(corrida.clone())?;
+        }
+        trabajos.notificar(corrida.clone());
+        let _ = self.aviso.try_send(());
+        Ok(())
+    }
+
     pub(super) fn cancelar(&self, id: &str) -> Result<(), String> {
         validar_id(id)?;
         let mut trabajos = self.bloquear()?;
@@ -136,7 +235,9 @@ impl Motor {
             let mut corrida = trabajos.en_cola[i].corrida.clone();
             corrida.estado = Estado::Cancelada;
             corrida.fin = Some(ahora().max(corrida.inicio));
-            self.almacen.terminar(corrida.clone())?;
+            if !corrida.prueba {
+                self.almacen.terminar(corrida.clone())?;
+            }
             trabajos.en_cola.remove(i);
             trabajos.notificar(corrida);
         } else {
@@ -152,6 +253,45 @@ impl Motor {
             self.guardar_resultado(&mut trabajos, corrida);
         }
         self.despachar(&mut trabajos);
+        // Las fotos se actualizan aun si todos los trabajadores están ocupados.
+        if trabajos
+            .ultima_foto
+            .is_none_or(|t| ahora.saturating_sub(t) >= 30_000)
+        {
+            trabajos.ultima_foto = Some(ahora);
+            let mut lista = Vec::new();
+            for proyecto in self.almacen.proyectos()? {
+                match self.almacen.listar(Some(&proyecto)) {
+                    Ok(entradas) => lista.extend(entradas),
+                    Err(error) => log::warn!("{error}"),
+                }
+            }
+            let fases = if lista
+                .iter()
+                .any(|a| matches!(a.disparador, automatas_rs::Disparador::Fase { .. }))
+            {
+                (self.fases)()
+            } else {
+                Ok(Default::default())
+            };
+            if let Err(error) = &fases {
+                log::warn!("No se pudieron revisar las fases: {error}");
+            }
+            for a in lista {
+                if matches!(a.disparador, automatas_rs::Disparador::Fase { .. }) && fases.is_err() {
+                    continue;
+                }
+                match self.almacen.revisar_disparador(
+                    &a,
+                    fases.as_ref().unwrap_or(&Default::default()),
+                    ahora,
+                ) {
+                    Ok(Some((a, c))) => trabajos.encolar(a, c),
+                    Ok(None) => {}
+                    Err(e) => log::warn!("{e}"),
+                }
+            }
+        }
         if trabajos.activos.len() < MAX_SIMULTANEAS {
             if let Err(error) = self.programadas(&mut trabajos, ahora) {
                 log::warn!("{error}");
@@ -211,7 +351,11 @@ impl Motor {
                 .name("quimera-corrida".into())
                 .spawn(move || {
                     let resultado =
-                        (motor.ejecutar)(&trabajo.automatizacion, trabajo.corrida, &senal);
+                        (motor.ejecutar)(&trabajo.automatizacion, trabajo.corrida, &senal, &|c| {
+                            if let Err(e) = motor.progreso(c) {
+                                log::warn!("{e}");
+                            }
+                        });
                     motor.terminar(resultado);
                 });
             if hilo.is_ok() {
@@ -243,6 +387,10 @@ impl Motor {
     }
 
     fn guardar_resultado(&self, trabajos: &mut Trabajos, corrida: Corrida) {
+        if corrida.prueba {
+            trabajos.notificar(corrida);
+            return;
+        }
         match self.almacen.terminar(corrida.clone()) {
             Ok(()) => trabajos.notificar(corrida),
             Err(error) => {

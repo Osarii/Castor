@@ -16,7 +16,7 @@ const MAX_CORRIDAS: usize = 50;
 const CORRIDA_ACTIVA: &str = "Espera a que termine o cancela la corrida.";
 
 pub struct Almacen {
-    directorio: PathBuf,
+    pub(crate) directorio: PathBuf,
     mutaciones: Mutex<()>,
 }
 
@@ -34,7 +34,7 @@ impl Almacen {
         }
     }
 
-    fn bloquear(&self) -> Result<MutexGuard<'_, ()>, String> {
+    pub(crate) fn bloquear(&self) -> Result<MutexGuard<'_, ()>, String> {
         let guardia = self
             .mutaciones
             .lock()
@@ -61,12 +61,12 @@ impl Almacen {
                 return Err("Cada proyecto puede tener hasta 50 automatizaciones.".into());
             }
             destino.push(a.clone());
-            escribir(&self.ruta_proyecto(&a.proyecto_id)?, &destino)?;
+            self.escribir_proyecto(&self.ruta_proyecto(&a.proyecto_id)?, &destino)?;
         }
         let cantidad = origen.len();
         origen.retain(|actual| actual.id != a.id);
         if origen.len() != cantidad {
-            escribir(&self.ruta_proyecto(&traslado.origen)?, &origen)?;
+            self.escribir_proyecto(&self.ruta_proyecto(&traslado.origen)?, &origen)?;
         }
         Ok(())
     }
@@ -75,13 +75,53 @@ impl Almacen {
         ruta(&self.directorio, id)
     }
 
+    pub(crate) fn ruta_foto(&self, id: &str) -> Result<PathBuf, String> {
+        ruta(&self.directorio.join("disparadores"), id)
+    }
+
+    pub(crate) fn insertar_corrida(
+        &self,
+        a: &Automatizacion,
+        corrida: &Corrida,
+    ) -> Result<(), String> {
+        let mut lista = self.leer_corridas(&a.id)?;
+        lista.insert(0, corrida.clone());
+        lista.truncate(MAX_CORRIDAS);
+        escribir(&self.ruta_corridas(&a.id)?, &lista)
+    }
+
     fn ruta_corridas(&self, id: &str) -> Result<PathBuf, String> {
         ruta(&self.directorio.join("corridas"), id)
     }
 
     fn proyecto(&self, id: &str) -> Result<Vec<Automatizacion>, String> {
         let ruta = self.ruta_proyecto(id)?;
-        let entradas: Vec<Automatizacion> = leer(&ruta)?;
+        let valores: Vec<serde_json::Value> = leer(&ruta)?;
+        let mut entradas = Vec::new();
+        for valor in valores {
+            let conocido = |v: &serde_json::Value, tipos: &[&str]| {
+                v["tipo"].as_str().is_some_and(|t| tipos.contains(&t))
+            };
+            if !conocido(
+                &valor["disparador"],
+                &[
+                    "manual",
+                    "diario",
+                    "semanal",
+                    "intervalo",
+                    "carpeta",
+                    "fase",
+                ],
+            ) || valor["pasos"]
+                .as_array()
+                .is_some_and(|p| p.iter().any(|p| !conocido(p, &["agente"])))
+            {
+                continue;
+            }
+            let mut a: Automatizacion = serde_json::from_value(valor).map_err(|_| danado(&ruta))?;
+            crate::Paso::normalizar(&mut a.pasos);
+            entradas.push(a);
+        }
         if entradas
             .iter()
             .any(|a| a.proyecto_id != id || validar_id(&a.id).is_err())
@@ -89,6 +129,22 @@ impl Almacen {
             return Err(danado(&ruta));
         }
         Ok(entradas)
+    }
+
+    fn escribir_proyecto(&self, ruta: &Path, lista: &[Automatizacion]) -> Result<(), String> {
+        // Una versión futura puede dejar tipos que esta app todavía no entiende.
+        // Se mantienen intactos aunque se edite otra automatización del proyecto.
+        let anteriores: Vec<serde_json::Value> = leer(ruta)?;
+        let mut valores: Vec<serde_json::Value> = anteriores
+            .into_iter()
+            .filter(|v| serde_json::from_value::<Automatizacion>(v.clone()).is_err())
+            .collect();
+        for a in lista {
+            valores.push(
+                serde_json::to_value(a).map_err(|_| "No se pudo guardar la automatización.")?,
+            );
+        }
+        escribir(ruta, &valores)
     }
 
     pub fn proyectos(&self) -> Result<Vec<String>, String> {
@@ -109,7 +165,7 @@ impl Almacen {
         }
     }
 
-    fn buscar(&self, id: &str) -> Result<(String, Vec<Automatizacion>, usize), String> {
+    pub(crate) fn buscar(&self, id: &str) -> Result<(String, Vec<Automatizacion>, usize), String> {
         validar_id(id)?;
         let mut error = None;
         for proyecto in self.proyectos()? {
@@ -127,9 +183,10 @@ impl Almacen {
 
     pub fn guardar(
         &self,
-        entrada: EntradaAutomatizacion,
+        mut entrada: EntradaAutomatizacion,
         ahora: i64,
     ) -> Result<Automatizacion, String> {
+        crate::Paso::normalizar(&mut entrada.pasos);
         entrada.validar()?;
         let _guardia = self.bloquear()?;
         let anterior = entrada
@@ -156,7 +213,7 @@ impl Almacen {
         match anterior {
             Some((proyecto, mut lista, i)) if proyecto == automatizacion.proyecto_id => {
                 lista[i] = automatizacion.clone();
-                escribir(&destino, &lista)?;
+                self.escribir_proyecto(&destino, &lista)?;
             }
             Some((origen, _, _)) => {
                 if self.proyecto(&automatizacion.proyecto_id)?.len() >= MAX_AUTOMATIZACIONES {
@@ -179,9 +236,10 @@ impl Almacen {
                     return Err("Cada proyecto puede tener hasta 50 automatizaciones.".into());
                 }
                 lista.push(automatizacion.clone());
-                escribir(&destino, &lista)?;
+                self.escribir_proyecto(&destino, &lista)?;
             }
         }
+        self.reiniciar_disparador(&automatizacion.id)?;
         Ok(automatizacion)
     }
 
@@ -190,7 +248,7 @@ impl Almacen {
         let (proyecto, mut lista, i) = self.buscar(id)?;
         self.comprobar_inactiva(id)?;
         lista.remove(i);
-        escribir(&self.ruta_proyecto(&proyecto)?, &lista)
+        self.escribir_proyecto(&self.ruta_proyecto(&proyecto)?, &lista)
     }
 
     pub fn pausar(&self, id: &str, pausada: bool, ahora: i64) -> Result<Automatizacion, String> {
@@ -198,16 +256,17 @@ impl Almacen {
         let (proyecto, mut lista, i) = self.buscar(id)?;
         if lista[i].pausada != pausada {
             let a = &mut lista[i];
+            self.reiniciar_disparador(id)?;
             a.pausada = pausada;
             if !pausada {
                 a.proxima = proxima_desde(&a.disparador, ahora);
             }
-            escribir(&self.ruta_proyecto(&proyecto)?, &lista)?;
+            self.escribir_proyecto(&self.ruta_proyecto(&proyecto)?, &lista)?;
         }
         Ok(lista.swap_remove(i))
     }
 
-    fn leer_corridas(&self, id: &str) -> Result<Vec<Corrida>, String> {
+    pub(crate) fn leer_corridas(&self, id: &str) -> Result<Vec<Corrida>, String> {
         let ruta = self.ruta_corridas(id)?;
         let lista: Vec<Corrida> = leer(&ruta)?;
         if lista.iter().any(|c| {
@@ -277,7 +336,7 @@ impl Almacen {
             .find(|c| c.motivo != Motivo::Manual && a.proxima.is_some_and(|p| c.inicio >= p))
         {
             a.proxima = proxima_desde(&a.disparador, c.inicio);
-            escribir(&self.ruta_proyecto(proyecto)?, &lista)?;
+            self.escribir_proyecto(&self.ruta_proyecto(proyecto)?, &lista)?;
             return Ok(None);
         }
         if corridas.iter().any(|c| c.estado == Estado::Corriendo) {
@@ -286,7 +345,9 @@ impl Almacen {
         let corrida = self.registrar(a, motivo, ahora, corridas)?;
         a.proxima = proxima_desde(&a.disparador, ahora);
         let automatizacion = a.clone();
-        let error = escribir(&self.ruta_proyecto(proyecto)?, &lista).err();
+        let error = self
+            .escribir_proyecto(&self.ruta_proyecto(proyecto)?, &lista)
+            .err();
         Ok(Some((automatizacion, corrida, error)))
     }
 
@@ -331,6 +392,15 @@ impl Almacen {
                     corrida.estado = Estado::Error;
                     corrida.fin = Some(ahora.max(corrida.inicio));
                     corrida.error = Some("La app se cerró durante la corrida.".into());
+                    for paso in corrida
+                        .pasos
+                        .iter_mut()
+                        .filter(|p| p.estado == Estado::Corriendo)
+                    {
+                        paso.estado = Estado::Error;
+                        paso.fin = corrida.fin;
+                        paso.error = corrida.error.clone();
+                    }
                     cambio = true;
                 }
                 if cambio {

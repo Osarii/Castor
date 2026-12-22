@@ -13,12 +13,14 @@
   } = $props();
   const disparadores = [
     { tipo: 'manual', texto: 'Manual' }, { tipo: 'diario', texto: 'Cada día' }, { tipo: 'semanal', texto: 'Cada semana' },
+    { tipo: 'intervalo', texto: 'Por intervalo' }, { tipo: 'carpeta', texto: 'Cambios en carpeta' }, { tipo: 'fase', texto: 'Fin de fase' },
   ] as const;
   const iniciales = ['L', 'K', 'M', 'J', 'V', 'S', 'D'];
   let confirmar = $state(false);
   let nombre: HTMLInputElement;
   let botonBorrar = $state<HTMLButtonElement>();
   let hora = $state('08:00');
+  let unidadIntervalo = $state(1);
   let dias = $state<number[]>([1]);
   const d = $derived(borrador.disparador);
   const enCurso = $derived(automatizacion && $motor.corridas[automatizacion.id]?.some(c => c.estado === 'corriendo'));
@@ -26,9 +28,17 @@
 
   function cambiarDisparador(tipo: Disparador['tipo']) {
     const d = borrador.disparador;
-    if (d.tipo !== 'manual') hora = d.hora;
+    if (d.tipo === 'diario' || d.tipo === 'semanal') hora = d.hora;
     if (d.tipo === 'semanal') dias = [...d.dias];
+    if (tipo === 'intervalo') { borrador.disparador = { tipo, minutos: 60 }; return; }
+    if (tipo === 'carpeta') { borrador.disparador = { tipo, carpeta: '', extension: null, subcarpetas: false }; return; }
+    if (tipo === 'fase') { borrador.disparador = { tipo, proyecto_id: borrador.proyecto_id }; return; }
     borrador.disparador = tipo === 'manual' ? { tipo } : tipo === 'diario' ? { tipo, hora } : { tipo, hora, dias };
+  }
+
+  function cambiarUnidadIntervalo(unidad: number) {
+    unidadIntervalo = unidad;
+    if (d.tipo === 'intervalo' && unidad === 60) d.minutos = Math.max(60, Math.round(d.minutos / 60) * 60);
   }
 
   function alternarDia(d: Extract<Disparador, { tipo: 'semanal' }>, dia: number) {
@@ -90,8 +100,27 @@
           {/each}
         </div>
       {/if}
-      {#if d.tipo !== 'manual'}
+      {#if d.tipo === 'diario' || d.tipo === 'semanal'}
         <label class="auto-campo hora">Hora local<input type="time" bind:value={d.hora} required /></label>
+      {/if}
+      {#if d.tipo === 'intervalo'}
+        <div class="auto-controles">
+          <label class="auto-campo">Cada cuántos<input type="number" min={unidadIntervalo === 60 ? 1 : 5} max={525600 / unidadIntervalo} step="1"
+            value={d.minutos / unidadIntervalo} oninput={e => d.minutos = Number(e.currentTarget.value) * unidadIntervalo} required /></label>
+          <label class="auto-campo">Unidad<select value={unidadIntervalo} onchange={e => cambiarUnidadIntervalo(Number(e.currentTarget.value))}>
+            <option value={1}>Minutos</option><option value={60}>Horas</option>
+          </select></label>
+        </div>
+      {:else if d.tipo === 'carpeta'}
+        <label class="auto-campo">Carpeta absoluta<input bind:value={d.carpeta} placeholder="/ruta/a/la/carpeta" required /></label>
+        <label class="auto-campo">Extensión (opcional, sin punto)<input bind:value={d.extension} placeholder="pdf" /></label>
+        <label class="casilla"><input type="checkbox" bind:checked={d.subcarpetas} /> Incluir subcarpetas</label>
+        <p class="auto-meta">Revisa cada 30 segundos. Espera a que los archivos dejen de cambiar.</p>
+      {:else if d.tipo === 'fase'}
+        <label class="auto-campo">Proyecto de la fase<select bind:value={d.proyecto_id}>
+          {#each proyectos as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
+        </select></label>
+        <p class="auto-meta">Cuando una fase termina verificada o falla.</p>
       {/if}
     </section>
 
@@ -101,7 +130,7 @@
         {#each borrador.pasos as paso, i (paso)}
           <li>
             <PasoAgente bind:paso={borrador.pasos[i]} indice={i} total={borrador.pasos.length}
-              {cuentas} {ocupado} {mover} quitar={() => borrador.pasos.splice(i, 1)} />
+              automatizacion={borrador} {cuentas} {ocupado} {mover} quitar={() => borrador.pasos.splice(i, 1)} />
           </li>
         {/each}
       </ol>

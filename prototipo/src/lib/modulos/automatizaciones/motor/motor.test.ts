@@ -59,7 +59,7 @@ test('aplica los límites de caracteres y de pasos, incluso con caracteres suple
   expect(validar({ ...e, nombre: 'a'.repeat(121) })).toContain('nombre');
   expect(validar({ ...e, pasos: [] })).toContain('cinco');
   expect(validar({ ...e, pasos: Array(6).fill(e.pasos[0]) })).toContain('cinco');
-  expect(validar({ ...e, pasos: Array(5).fill({ ...e.pasos[0], instruccion: 'a'.repeat(8000) }) })).toBeNull();
+  expect(validar({ ...e, pasos: Array.from({ length: 5 }, (_, i) => ({ ...e.pasos[0], id: `paso_${i}`, instruccion: 'a'.repeat(8000) })) })).toBeNull();
   expect(validar({ ...e, pasos: [{ ...e.pasos[0], instruccion: ' '.repeat(10) }] })).toContain('instrucción');
   expect(validar({ ...e, pasos: [{ ...e.pasos[0], instruccion: 'a'.repeat(8001) }] })).toContain('instrucción');
   expect(validar({ ...e, pasos: [{ ...e.pasos[0], carpeta: 'Facturas' }] })).toContain('absoluta');
@@ -225,4 +225,47 @@ test('comunica un fallo de suscripción y permite conectarse de nuevo', async ()
   expect(get(store).errorEscucha).toBe('');
   await store.iniciar();
   expect(intentos).toBe(2);
+});
+
+test('valida intervalos, carpetas y fases, y presenta su frecuencia', () => {
+  const e = entrada();
+  for (const minutos of [0, 4, 5.5, NaN, 525601]) expect(validar({ ...e, disparador: { tipo: 'intervalo', minutos } })).toContain('intervalo');
+  for (const minutos of [5, 60, 120]) expect(validar({ ...e, disparador: { tipo: 'intervalo', minutos } })).toBeNull();
+  expect(textoDisparador({ tipo: 'intervalo', minutos: 120 })).toBe('Cada 2 horas');
+  expect(textoDisparador({ tipo: 'intervalo', minutos: 5 })).toBe('Cada 5 minutos');
+  expect(validar({ ...e, disparador: { tipo: 'carpeta', carpeta: 'relativa', extension: null, subcarpetas: false } })).toContain('absoluta');
+  expect(validar({ ...e, disparador: { tipo: 'carpeta', carpeta: '/Entrada', extension: '.pdf', subcarpetas: true } })).toContain('sin punto');
+  expect(validar({ ...e, disparador: { tipo: 'fase', proyecto_id: '' } })).toContain('proyecto');
+});
+
+test('cada paso nuevo tiene identidad y valida las referencias al reordenar', () => {
+  const e = entrada(); const segundo = entrada().pasos[0];
+  expect(segundo.id).not.toBe(e.pasos[0].id);
+  segundo.instruccion = `Usá {{pasos.${e.pasos[0].id}.salida.campo.otro}} y {{disparador.archivos}} {{fecha}}`;
+  e.pasos.push(segundo); expect(validar(e)).toBeNull();
+  e.pasos.reverse(); expect(validar(e)).toContain('anterior');
+  e.pasos = [{ ...segundo, instruccion: '{{eval(1)}}' }]; expect(validar(e)).toContain('no es válida');
+  e.pasos[0].instruccion = '{{fecha'; expect(validar(e)).toContain('cerrar');
+  e.pasos = [segundo, { ...segundo }]; expect(validar(e)).not.toBeNull();
+});
+
+test('asigna identificadores estables al editar datos anteriores', () => {
+  const anterior = { ...a, pasos: a.pasos.map(({ id, nombre, ...p }) => p) };
+  const editada = editarEntrada(anterior); expect(editada.pasos[0].id).toBe('paso_1');
+  expect(editarEntrada({ ...a, pasos: editada.pasos }).pasos[0].id).toBe('paso_1');
+});
+
+test('la prueba aislada usa el comando nuevo con argumentos del contrato', async () => {
+  const { cliente, llamadas } = doble(() => ({ ...c, prueba: true })); const e = entrada();
+  await cliente.probarPaso(e, e.pasos[0].id!, 'ejemplo');
+  expect(llamadas).toEqual([['automatizaciones_probar_paso', { automatizacion: e, pasoId: e.pasos[0].id, entrada: 'ejemplo' }]]);
+});
+
+test('las pruebas aisladas no entran al historial del cliente ni entregan avisos', async () => {
+  const d = doble(() => [a]); let entregas = 0;
+  const store = crearStore(d.cliente, async () => { entregas++; }); await store.iniciar();
+  d.emitir({ ...lista, prueba: true }); await new Promise(r => setTimeout(r, 0));
+  expect(get(store).corridas).toEqual({}); expect(entregas).toBe(0);
+  const entregar = crearEntrega({ avisosActivos: () => true, enviarAvisosSistema: async () => { entregas++; }, agregarMensajeChat: () => { entregas++; } });
+  await entregar(a, { ...lista, prueba: true }); expect(entregas).toBe(0);
 });
