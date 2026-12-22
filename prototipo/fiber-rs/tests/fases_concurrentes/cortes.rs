@@ -159,3 +159,13 @@ fn un_corte_al_retomar_una_fase_no_pierde_el_trabajo_guardado() {
         assert_eq!(git_seguro(&e.repo, &["show", &format!("{rama}:partes/previo.txt")]).unwrap(), "trabajo");
     }
 }
+
+#[test]
+fn un_candado_de_proyecto_vacio_no_lo_bloquea_para_siempre() {
+    let e = Entorno::nuevo();
+    let misiones = MisionesActivas::nueva(2);
+    drop(misiones.reservar_en_almacen(PROYECTO, &e.data, "uno").unwrap());
+    let carpeta = std::fs::read_dir(e.data.join("locks-misiones")).unwrap().next().unwrap().unwrap().path();
+    std::fs::write(carpeta.join(".castor-mision.lock"), "").unwrap();
+    assert!(misiones.reservar_en_almacen(PROYECTO, &e.data, "dos").is_ok());
+}

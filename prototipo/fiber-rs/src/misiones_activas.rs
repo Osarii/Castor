@@ -4,11 +4,12 @@
 //! y que un mismo proyecto nunca tenga dos ejecuciones en paralelo.
 
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+
+use crate::objetivos_store::BloqueoArchivo;
 
 #[derive(Default)]
 struct Estado {
@@ -52,7 +53,7 @@ pub struct ReservaMision<'a> {
     /// Verdadero solo para reservas de recuperación/prevalidación.
     recuperacion: bool,
     pub cancelar: Arc<AtomicBool>,
-    lock_path: Option<PathBuf>,
+    candado: Option<BloqueoArchivo>,
     /// La Mac no entra en reposo mientras la reserva de ejecución exista.
     _desvelo: Option<crate::vigilia::Desvelo<'static>>,
 }
@@ -108,7 +109,7 @@ impl MisionesActivas {
         }
         let cancelar = Arc::new(AtomicBool::new(false));
         estado.fases.insert(id.to_owned(), FaseActiva { proyecto: proyecto.to_owned(), cancelar: cancelar.clone() });
-        Ok(ReservaMision { cola: self, proyecto: proyecto.to_owned(), fase: Some(id.to_owned()), recuperacion: false, cancelar, lock_path: None, _desvelo: Some(self.vigilia.tomar()) })
+        Ok(ReservaMision { cola: self, proyecto: proyecto.to_owned(), fase: Some(id.to_owned()), recuperacion: false, cancelar, candado: None, _desvelo: Some(self.vigilia.tomar()) })
     }
 
     /// Candado por proyecto, fuera del checkout para no alterar las evidencias Git.
@@ -143,7 +144,7 @@ impl MisionesActivas {
         {
             return Err("RUN_ID_IN_USE".into());
         }
-        let lock_path = adquirir_candado_proyecto(&raiz).map_err(str::to_owned)?;
+        let candado = adquirir_candado_proyecto(&raiz).map_err(str::to_owned)?;
         estado.recuperaciones.insert(proyecto.to_owned(), id.to_owned());
         Ok(ReservaMision {
             cola: self,
@@ -151,7 +152,7 @@ impl MisionesActivas {
             fase: None,
             recuperacion: true,
             cancelar: Arc::new(AtomicBool::new(false)),
-            lock_path: Some(lock_path),
+            candado: Some(candado),
             _desvelo: None,
         })
     }
@@ -176,7 +177,7 @@ impl MisionesActivas {
             return Err("RUN_ID_IN_USE");
         }
 
-        let adquirio_lock = Some(adquirir_candado_proyecto(raiz)?);
+        let candado = Some(adquirir_candado_proyecto(raiz)?);
 
         let cancelar = Arc::new(AtomicBool::new(false));
         estado.proyectos.insert(
@@ -193,7 +194,7 @@ impl MisionesActivas {
             fase: None,
             recuperacion: false,
             cancelar,
-            lock_path: adquirio_lock,
+            candado,
             _desvelo: Some(self.vigilia.tomar()),
         })
     }
@@ -227,9 +228,7 @@ impl MisionesActivas {
 
 impl Drop for ReservaMision<'_> {
     fn drop(&mut self) {
-        if let Some(ref lock_path) = self.lock_path {
-            let _ = fs::remove_file(lock_path);
-        }
+        drop(self.candado.take());
         let mut estado = self.cola.estado.lock().unwrap_or_else(|e| e.into_inner());
         if self.recuperacion {
             estado.recuperaciones.remove(&self.proyecto);
@@ -242,32 +241,10 @@ impl Drop for ReservaMision<'_> {
     }
 }
 
-fn adquirir_candado_proyecto(raiz: &Path) -> Result<PathBuf, &'static str> {
-    let lock_path = raiz.join(".castor-mision.lock");
-    let pid = std::process::id();
-    match OpenOptions::new().write(true).create_new(true).open(&lock_path) {
-        Ok(mut file) => {
-            let _ = writeln!(file, "{pid}");
-            let _ = file.sync_all();
-            Ok(lock_path)
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            if let Ok(contenido) = fs::read_to_string(&lock_path) {
-                if let Ok(bloqueo_pid) = contenido.trim().parse::<u32>() {
-                    if !crate::proceso::vivo(bloqueo_pid) {
-                        let _ = fs::remove_file(&lock_path);
-                        if let Ok(mut file) = OpenOptions::new().write(true).create_new(true).open(&lock_path) {
-                            let _ = writeln!(file, "{pid}");
-                            let _ = file.sync_all();
-                            return Ok(lock_path);
-                        }
-                    }
-                }
-            }
-            Err("PROJECT_ALREADY_ACTIVE")
-        }
-        Err(_) => Err("PROJECT_LOCK_FAILED"),
-    }
+/// El mismo candado del almacén: recupera el de un proceso muerto y el que quedó vacío tras un corte.
+fn adquirir_candado_proyecto(raiz: &Path) -> Result<BloqueoArchivo, &'static str> {
+    BloqueoArchivo::adquirir(&raiz.join(".castor-mision.lock"))
+        .map_err(|e| if e.starts_with("STORE_LOCKED") { "PROJECT_ALREADY_ACTIVE" } else { "PROJECT_LOCK_FAILED" })
 }
 
 #[cfg(all(test, target_os = "macos"))]
