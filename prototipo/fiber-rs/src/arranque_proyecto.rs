@@ -612,7 +612,11 @@ impl Entorno<'_> {
         let detener = AtomicBool::new(false);
         let ultimas = Mutex::new([std::collections::VecDeque::new(), std::collections::VecDeque::new()]);
         let error_http = Mutex::new(None);
+        let compilando = Mutex::new(None::<Instant>);
         let linea = |canal: CanalSalida, linea: &str| {
+            if compila_en_log(linea) {
+                if let Ok(mut ultima) = compilando.lock() { *ultima = Some(Instant::now()); }
+            }
             if error_http_en_log(linea) {
                 if let Ok(mut error) = error_http.lock() {
                     *error = Some(diagnostico(linea));
@@ -631,12 +635,13 @@ impl Entorno<'_> {
                 self.aislamiento
                     .ejecutar_cancelable_con_lineas(&sol, &detener, &linea)
             });
-            let limite = Instant::now() + Duration::from_secs(15);
+            let inicio = Instant::now();
             let resultado = loop {
                 if self.cancelar.load(Ordering::Relaxed) {
                     break Err("CANCELLED".into());
                 }
-                if hilo.is_finished() || Instant::now() >= limite {
+                let ultima_compilacion = compilando.lock().ok().and_then(|c| *c);
+                if hilo.is_finished() || Instant::now() >= limite_arranque(inicio, ultima_compilacion) {
                     let causa = if hilo.is_finished() { "sin_puerto" } else { "timeout" };
                     break Err(format!(
                         "ARRANQUE_FALLIDO: comando={comando}; causa={causa}; {} no dejó un servidor disponible en {direccion}.",
@@ -703,6 +708,26 @@ impl Entorno<'_> {
             }
             resultado
         })
+    }
+}
+
+/// Un backend que compila (Rust, Go…) en su primer arranque tarda más que los 15 s de espera.
+/// Mientras el registro muestre compilación, la espera se extiende hasta un tope.
+const ESPERA_ARRANQUE: Duration = Duration::from_secs(15);
+const ESPERA_TRAS_COMPILAR: Duration = Duration::from_secs(20);
+const TOPE_ARRANQUE_COMPILANDO: Duration = Duration::from_secs(300);
+
+fn compila_en_log(linea: &str) -> bool {
+    let linea = linea.trim_start();
+    ["Compiling ", "Building ", "Finished ", "Blocking waiting for file lock", "Downloaded ", "Locking "]
+        .iter().any(|p| linea.starts_with(p))
+}
+
+fn limite_arranque(inicio: Instant, ultima_compilacion: Option<Instant>) -> Instant {
+    let base = inicio + ESPERA_ARRANQUE;
+    match ultima_compilacion {
+        Some(ultima) => base.max(ultima + ESPERA_TRAS_COMPILAR).min(inicio + TOPE_ARRANQUE_COMPILANDO),
+        None => base,
     }
 }
 
