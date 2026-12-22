@@ -27,6 +27,7 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         "(allow file-write* (literal \"/dev/tty\"))".to_string(),
         "(allow file-write* (regex #\"^/dev/fd/\"))".to_string(),
     ];
+    lineas.extend(super::privado::escritura_herramientas_macos());
 
     for ruta in &solicitud.escritura_rw {
         let s = escapar_sb(&ruta.to_string_lossy());
