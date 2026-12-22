@@ -6,7 +6,7 @@
   import { usarCambioVista } from './movimiento/vista.svelte';
 
   let { etiqueta, secciones, activa, seleccionar, children }: {
-    etiqueta: string; secciones: readonly { titulo?: string; filas: readonly { id: string; titulo: string; icono?: NombreIcono; cantidad?: number }[] }[];
+    etiqueta: string; secciones: readonly { titulo?: string; filas: readonly { id: string; titulo: string; icono?: NombreIcono; cantidad?: number; ayuda?: string }[] }[];
     activa: string; seleccionar: (id: string, evento: MouseEvent) => void; children: Snippet;
   } = $props();
   const panel = $props.id();

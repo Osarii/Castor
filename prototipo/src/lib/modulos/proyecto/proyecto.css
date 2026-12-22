@@ -1,0 +1,58 @@
+/* Estilo de Hoy dentro del proyecto abierto. Las piezas compartidas toman estos valores sin cambiar su lógica;
+   fuera de .estilo-proyecto siguen igual. El id gana a los estilos de vidrio de glass.css. */
+.estilo-proyecto {
+  --centro:var(--hoy-fondo);
+  --fondo:var(--hoy-fondo);
+  --bg:var(--hoy-fila);
+  --panel:var(--hoy-fila);
+  --campo:var(--hoy-fila);
+  --superficie:transparent;
+  --superficie-secundaria:transparent;
+  --tarjeta-vidrio:transparent;
+  --hover:var(--hoy-fila);
+  --linea:var(--hoy-suave);
+  --linea2:var(--hoy-suave-hover);
+  --focus-line:var(--hoy-titulo);
+  --control-suave:var(--hoy-suave);
+  --secundario-hover:var(--hoy-suave-hover);
+  --sidebar-activo:var(--hoy-suave);
+  --sidebar-activo-texto:var(--hoy-titulo);
+}
+#seccion-activa .estilo-proyecto {
+  --superficie-vista:transparent;
+  --hover-vista:var(--hoy-suave-hover);
+  --borde-vista:var(--hoy-suave);
+  background:var(--hoy-fondo);
+}
+
+/* Botones: una píldora llena por foco; el resto, suave. */
+#seccion-activa .estilo-proyecto :is(.control-vista:not(select, .icono-vista), .b:not(.solo-icono)) {
+  min-height:34px; padding:0 15px; border:0; border-radius:17px; background:var(--hoy-suave); color:var(--txt);
+  box-shadow:none; font-size:14px; font-weight:600;
+}
+#seccion-activa .estilo-proyecto :is(.control-vista:not(select, .icono-vista), .b:not(.solo-icono)):is(:hover, [aria-pressed='true'], .activa-vista):not(:disabled) { background:var(--hoy-suave-hover); color:var(--hoy-titulo); }
+#seccion-activa .estilo-proyecto :is(.control-vista.primaria-vista, .b.primario, .b.primaria-vista) { background:var(--hoy-lleno); border:0; color:var(--hoy-sobre-lleno); }
+#seccion-activa .estilo-proyecto :is(.control-vista.primaria-vista, .b.primario, .b.primaria-vista):hover:not(:disabled) { background:var(--hoy-lleno-hover); color:var(--hoy-sobre-lleno); }
+#seccion-activa .estilo-proyecto :is(.primaria-vista, .primario) :is(.ic, svg) { color:inherit; }
+#seccion-activa .estilo-proyecto :is(.control-vista, .b).fantasma { background:transparent; color:var(--txt2); }
+#seccion-activa .estilo-proyecto :is(.control-vista, .b).fantasma:is(:hover, [open] > *):not(:disabled) { background:var(--hoy-fila); color:var(--hoy-titulo); }
+#seccion-activa .estilo-proyecto :is(.control-vista, .b).peligro { color:var(--hoy-rojo-texto); }
+#seccion-activa .estilo-proyecto .icono-vista { inline-size:32px; min-block-size:32px; border:0; border-radius:9px; background:transparent; color:var(--txt2); box-shadow:none; }
+#seccion-activa .estilo-proyecto .icono-vista:is(:hover, [aria-pressed='true']):not(:disabled) { background:var(--hoy-fila); color:var(--hoy-titulo); }
+#seccion-activa .estilo-proyecto :is(.control-vista, .b):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
+#seccion-activa .estilo-proyecto select:not(.elige select) { border:0; border-radius:9px; background-color:var(--hoy-fila); color:var(--txt); }
+
+/* Menús. */
+#seccion-activa .estilo-proyecto .contenido-popover-vista {
+  border:0; border-radius:14px; background:var(--hoy-suave); color:var(--txt); backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:var(--sombra-flotante);
+}
+#seccion-activa .estilo-proyecto .contenido-popover-vista .control-vista:not(select) { display:flex; inline-size:100%; justify-content:flex-start; border-radius:9px; background:transparent; font-weight:500; white-space:normal; text-align:start; }
+#seccion-activa .estilo-proyecto .contenido-popover-vista .control-vista:not(select):hover:not(:disabled) { background:var(--hoy-suave-hover); }
+#seccion-activa .estilo-proyecto .contenido-popover-vista p { padding:4px 15px; color:var(--txt2); }
+
+/* Pestañas de la vista: subrayado quieto con el color del título. */
+#seccion-activa .estilo-proyecto > .pestanas-seccion { gap:24px; padding:0 24px 0 58px; border-bottom:0; scrollbar-width:none; }
+#seccion-activa .estilo-proyecto > .pestanas-seccion .pestana { height:42px; padding:0; color:var(--txt2); font-size:calc(15px * var(--escala-texto,1)); font-weight:600; }
+#seccion-activa .estilo-proyecto > .pestanas-seccion .pestana:is(:hover, [aria-selected='true']) { color:var(--hoy-titulo); }
+#seccion-activa .estilo-proyecto .subrayado-movimiento { background:var(--hoy-titulo); }
+#seccion-activa .estilo-proyecto > .pestanas-seccion:not([data-pastilla]) .pestana[aria-selected='true'] { box-shadow:inset 0 -2px var(--hoy-titulo); }

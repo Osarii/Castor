@@ -8,6 +8,8 @@ const consulta = new URLSearchParams(location.search);
 export const estado = consulta.get('estado') ?? 'trabaja';
 export const tema = consulta.get('tema') ?? 'dark';
 const extra = Number(consulta.get('proyectos') ?? 0);
+/** Respuestas que agrega cada ensayo. */
+export const extras: Record<string, (datos?: Record<string, unknown>) => unknown> = {};
 export const pedidos: { comando: string; accion?: string; datos?: unknown }[] = [];
 
 type Fase = ObjetivoPersistente['tareas'][number]['estado'];
@@ -22,7 +24,7 @@ const activos: Record<string, Caso[]> = {
   alerta: [{ nombre: 'Política CR', fases: [...listas(2), 'fallida', 'pendiente', 'pendiente', 'pendiente'] }, { nombre: 'Vigilia de libros', fases: [...listas(5), 'auditoria_incompleta'] }],
   reposo: [],
 };
-const casos = [...activos[estado], ...terminados, ...Array.from({ length: extra }, (_, i): Caso => ({ nombre: `Proyecto ${i + 1}`, fases: listas(4) }))];
+const casos = [...(activos[estado] ?? activos.trabaja), ...terminados, ...Array.from({ length: extra }, (_, i): Caso => ({ nombre: `Proyecto ${i + 1}`, fases: listas(4) }))];
 const titulos = ['Datos', 'Pantalla principal', 'Fichas de partidos', 'Búsqueda', 'Reproductor', 'Instaladores para Mac y Windows', 'Cierre'];
 
 export const proyectosEjemplo = casos.map((c, i) => ({
@@ -108,7 +110,9 @@ mockIPC((comando, args) => {
       pedidos.push({ comando, accion: String(datos?.accion), datos: datos?.datos });
       if (datos?.accion === 'pausar' || datos?.accion === 'continuar' || String(datos?.accion).endsWith('_fase')) return objetivosEjemplo[0];
       throw new Error('Operación fuera del ensayo');
-    default: throw new Error(`Operación fuera del ensayo: ${comando}`);
+    default:
+      if (extras[comando]) return extras[comando](datos);
+      throw new Error(`Operación fuera del ensayo: ${comando}`);
   }
 }, { shouldMockEvents: true });
 Object.assign(window, { pedidos });

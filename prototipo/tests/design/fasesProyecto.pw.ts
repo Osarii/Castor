@@ -13,7 +13,7 @@ test('Fases abre el plan directamente, permite elegir tarea y recuerda la elecci
     }).observe(document.body, { childList: true, subtree: true });
     irProyecto('visual-project', 'fases');
   }`);
-  const selector = page.getByRole('combobox', { name: 'Elegir tarea en Fases' });
+  const selector = page.getByRole('combobox', { name: 'Elegir tarea' });
   await expect(selector).toHaveValue('active');
   await expect(page.locator('[data-fase-id="fase-1"]')).toBeVisible();
   await selector.focus();
@@ -42,6 +42,6 @@ test('con una sola tarea Fases muestra el plan sin selector ni lista intermedia'
     irProyecto('visual-project', 'fases');
   }`);
   await expect(page.locator('[data-fase-id="fase-1"]')).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Elegir tarea en Fases' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Elegir tarea' })).toHaveCount(0);
   await expect(page.locator('.elegir-tarea')).toHaveCount(0);
 });

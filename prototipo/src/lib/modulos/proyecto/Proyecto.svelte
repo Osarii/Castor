@@ -6,10 +6,10 @@
   import { regresarAlOrigen, tomarOrigenVista } from './movimientoProyecto';
   import { ultimoIntegrado } from './cierre/recorridoModelo';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
-  import { alternarMovimiento, borde, menu, relleno, scrollSuave } from '$lib/ui/movimiento';
+  import { alternarMovimiento, borde, scrollSuave } from '$lib/ui/movimiento';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import LimiteVista from '$lib/shell/LimiteVista.svelte';
-  import { modalNativo, plegable } from '$lib/ui/transicion';
+  import { modalNativo } from '$lib/ui/transicion';
   import { interfaz } from '$lib/shell/escritorio.svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana, irProyecto, irTarea, irSeccion } = usarNavegacion();
@@ -20,7 +20,6 @@
   import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
   import PortadaApp from '$lib/ui/PortadaApp.svelte';
   import AvisoHuellaTarea from './AvisoHuellaTarea.svelte';
-  import type { NombreIcono } from '$lib/iconos';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { pestanasProyecto } from '$lib/modulos/registro';
   import { getContext, untrack } from 'svelte';
@@ -45,16 +44,16 @@
     herramienta = null;
   }
   import TableroProyecto from './TableroProyecto.svelte';
-  import MenuProyecto from './MenuProyecto.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import CabeceraProyecto from './CabeceraProyecto.svelte';
+  import { ayudaCambios, ayudaProyecto, pedirChat, tomarChatPedido } from './cabeceraProyectoModelo';
+  import { resolverTareaFases } from '$lib/estado/fasesProyectoModelo';
+  import './proyecto.css';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
-  import { numeroCR } from '$lib/shell/navegacionModelo';
   import { invoke } from '@tauri-apps/api/core';
   import { enTauri } from '$lib/util/tauri';
   import NuevaTarea from '$lib/layout/NuevaTarea.svelte';
   let criterioNueva = $state<string | null>(null);
   function nuevaTarea(criterio = '') { criterioNueva = criterio; }
-  function verCambios() { cambiar('diff'); }
   import ChatTarea from '../chat/ChatTarea.svelte';
   import CorridaDetenida from '../persistente/CorridaDetenida.svelte';
   import PreparacionProyecto from './PreparacionProyecto.svelte';
@@ -64,7 +63,7 @@
   import { fasePausadaAjustable } from '../persistente/presentacionFaseModelo';
   import { ejecucionAutomatica } from '../persistente/modelo';
   import TarjetaAprobacion from '$lib/shell/TarjetaAprobacion.svelte';
-  import { decisionTarea, herramientasTarea, numeroFase, type HerramientaTarea } from './tareaInterior';
+  import { decisionTarea, herramientasTarea, type HerramientaTarea } from './tareaInterior';
   import { causaNoCompletada } from '../persistente/clasificadorFalloModelo';
 
   const idProyecto = untrack(() => nav.proyecto ?? '');
@@ -82,11 +81,13 @@
   const git = $derived(gitProyecto[idProyecto]);
   const repoGit = $derived(contextoReal?.repo);
   const tareasProyecto = $derived(tareasVisibles().filter(t => t.proyecto.id === idProyecto));
-  const cantidadTareas = $derived(tareasProyecto.length);
+  // La tarea elegida; si se ve el proyecto entero, la que trabaja, la que te necesita o la más reciente.
+  const idPrincipal = $derived(idTarea ?? resolverTareaFases(tareasProyecto, idProyecto));
+  const principal = $derived(tareasProyecto.find(t => t.id === idPrincipal));
   const terminada = $derived(ultimoIntegrado(tareasProyecto));
   $effect(() => {
     const repo = repoGit;
-    if (idTarea || !repo || !enTauri()) return;
+    if (!repo || !enTauri()) return;
     let vigente = true;
     const cancelarLectura = despuesDePintar(() => {
       void invoke<NonNullable<typeof git>>('estado_git', { repo })
@@ -100,17 +101,35 @@
   const faseReintento = $derived(decision?.reintento.length ? tarea?.tareas.find(f => f.id === decision?.id) : undefined);
 
   $effect(() => { if (visible() && nav.tarea && tarea) marcarVista(nav.tarea); });
-  const iconosPestana: Record<string, NombreIcono> = { tablero: 'ventanas', chat: 'chat', fases: 'onda', diff: 'notas', diseno: 'mosaico', codigo: 'codigo' };
-  let portadaTarea = $state(untrack(() => !!idTarea && nav.pestana === 'chat'));
+  let portadaTarea = $state(untrack(() => !tomarChatPedido(idTarea) && !!idTarea && nav.pestana === 'chat'));
+  const enPortada = $derived(idTarea ? portadaTarea && nav.pestana === 'chat' : !['tablero', 'chat', 'fases', 'diseno', 'codigo'].includes(nav.pestana));
   const faseAuditoria = $derived(tarea && !tarea.cancelado ? faseConAuditoriaIncompleta(tarea.tareas) : undefined);
   const faseConError = $derived(tarea?.tareas.find(fase => fase.estado === 'fallida' || fase.estado === 'fallida_auditoria'));
   const verificadas = $derived(tarea?.tareas.filter(fase => fase.estado === 'verificada').length ?? 0);
-  const nombres: Record<string, string> = { chat: 'Chat', fases: 'Fases', diff: 'Cambios', diseno: 'Diseño' };
+  const nombres: Record<string, string> = { chat: 'Chat', diseno: 'Diseño' };
   function cambiar(id: typeof nav.pestana) {
     portadaTarea = false;
     irPestana(id);
     if (nav.tarea && ['chat','fases','diff','diseno'].includes(id)) recordarPestana(nav.tarea, id as 'chat' | 'fases' | 'diff' | 'diseno');
   }
+  function seleccionar(id: string) {
+    if (id === 'portada') {
+      cambiar(idTarea ? 'chat' : 'lienzo');
+      portadaTarea = !!idTarea;
+    } else if (id === 'chat' && !idTarea && idPrincipal) {
+      pedirChat(idPrincipal);
+      irTarea(idProyecto, idPrincipal, 'chat');
+    } else cambiar(id === 'codigo' && !idTarea && git?.cambios ? 'diff' : id as typeof nav.pestana);
+  }
+  /** Cambia de tarea sin salir de la pestaña. */
+  function elegirTarea(id: string) {
+    const pestana = nav.pestana === 'codigo' && nav.modoCodigo === 'cambios' ? 'diff' : nav.pestana;
+    if (!id) return irProyecto(idProyecto, ['codigo', 'diseno'].includes(nav.pestana) ? pestana : 'lienzo');
+    if (nav.pestana === 'chat' && !enPortada) pedirChat(id);
+    irTarea(idProyecto, id, enPortada ? 'chat' : pestana);
+  }
+  const etiquetaVolver = $derived(idTarea ? origen?.lista ? 'Volver a la lista' : 'Volver al proyecto'
+    : origen?.seccion === 'lienzo' ? 'Volver al lienzo' : 'Volver a proyectos');
   function volver(evento: MouseEvent) {
     const lista = regresarAlOrigen(origen, evento);
     if (idTarea && !lista) irProyecto(idProyecto);
@@ -130,50 +149,15 @@
 {/snippet}
 
 {#if proyecto}
-  <section class="proyecto-pagina vista-escritorio">
-    <header class="barra-vista-app" class:barra-tarea={tarea} class:barra-proyecto={!tarea}>
-      {#if tarea}<button class="control-vista icono-vista" onclick={volver} aria-label={origen?.lista ? 'Volver a la lista' : 'Volver al proyecto'} title={origen?.lista ? 'Volver a la lista' : proyecto.nombre}><Icono nombre="atras" /></button>
-      {:else}<button class="control-vista icono-vista" onclick={volver} aria-label={origen?.seccion === 'lienzo' ? 'Volver al lienzo' : 'Volver a proyectos'} title={origen?.seccion === 'lienzo' ? 'Lienzo' : 'Proyectos'}><Icono nombre="atras" /></button>{/if}
-      {#if tarea}
-        <div class="identidad-tarea" data-momento-cabecera>
-          <h2 class="titulo-vista-app" title={tarea.titulo}><span data-texto-titulo>{tarea.titulo}</span></h2>
-          <span class="subtitulo" data-subtitulo title={proyecto.nombre}>{proyecto.nombre}{tarea.tareas.length ? ` · Fase ${numeroCR.format(numeroFase(tarea, decision))} de ${numeroCR.format(tarea.tareas.length)}` : ''}</span>
-        </div>
-      {:else}
-        <div class="identidad-tarea">
-          <h2 class="titulo-vista-app">{proyecto.nombre}</h2>
-          <span class="subtitulo" data-subtitulo>{#if git?.rama}{git.rama} · {:else if proyecto.base_commit}Base {proyecto.base_commit} · {/if}{numeroCR.format(cantidadTareas)} {cantidadTareas === 1 ? 'tarea' : 'tareas'}</span>
-        </div>
-      {/if}
-      <button class="control-vista icono-vista terminal-vista" aria-label="Abrir terminal" title="Abrir terminal" disabled={!contextoReal?.repo} onclick={terminal}><Icono nombre="portatil" /></button>
-      {#if !tarea}
-        {#if git?.cambios}<button class="control-vista" title={`${numeroCR.format(git.adelante)} por subir · ${numeroCR.format(git.atras)} por bajar`} onclick={verCambios}>{numeroCR.format(git.cambios)} {git.cambios === 1 ? 'cambio' : 'cambios'} sin guardar</button>{/if}
-        <MenuProyecto id={proyecto.id} nombre={proyecto.nombre} />
-        {#if importacion}<button class="control-vista" aria-pressed={verInforme} onclick={alternarInforme}>{verInforme ? 'Ver tareas' : 'Ver informe'}</button>{/if}
-        {#if !verInforme}<button class="control-vista primaria-vista" use:relleno title="Nueva tarea (⌘N)" onclick={() => nuevaTarea()}><EtiquetaRodante><Icono nombre="mas" />Nueva tarea</EtiquetaRodante></button>{/if}
-      {/if}
-      {#if tarea}
-        <details class="popover-vista menu-tarea" use:plegable={{ popover: true, efecto: menu }}>
-          <summary class="control-vista icono-vista" aria-label="Opciones de la tarea" title="Opciones de la tarea"><Icono nombre="ordenar" /></summary>
-          <div class="contenido-popover-vista">
-            {#each Object.entries(herramientasTarea) as [id, nombre] (id)}
-              <button type="button" class="control-vista" data-cierra-popover onclick={(evento) => abrirHerramienta(id as HerramientaTarea, evento)}>{nombre}</button>
-            {/each}
-          </div>
-        </details>
-      {/if}
-    </header>
-    <PestanasSeccion etiqueta={tarea ? 'Vistas de la tarea' : 'Vistas del proyecto'}
-      activa={tarea ? portadaTarea && nav.pestana === 'chat' ? 'portada' : nav.pestana : ['tablero', 'chat', 'fases', 'diseno', 'codigo'].includes(nav.pestana) ? nav.pestana : 'portada'}
-      seleccionar={id => {
-        if (id === 'portada' && tarea) { cambiar('chat'); portadaTarea = true; }
-        else if (id === 'portada') cambiar('lienzo');
-        else cambiar(id as typeof nav.pestana);
-      }}
-      secciones={[{ filas: [{ id: 'portada', titulo: 'Portada', icono: 'panel' }] }, {
-        titulo: tarea ? 'Tarea' : 'Proyecto',
-        filas: pestanasProyecto.map(p => ({ id: p.id, titulo: nombres[p.id] ?? p.titulo, icono: iconosPestana[p.id] })),
-      }]}>
+  <section class="proyecto-pagina vista-escritorio estilo-proyecto">
+    <CabeceraProyecto id={proyecto.id} nombre={proyecto.nombre} ayuda={ayudaProyecto(git, proyecto.base_commit)} volver={etiquetaVolver} alVolver={volver}
+      tareas={tareasProyecto} elegida={idTarea} {principal} conTodas={enPortada || !['chat', 'fases'].includes(nav.pestana)} conSenal={!enPortada} alElegir={elegirTarea}
+      terminal={!!contextoReal?.repo} alTerminal={terminal} informe={verInforme} alInforme={importacion && !tarea ? alternarInforme : undefined}
+      alHerramienta={tarea ? abrirHerramienta : undefined} alNueva={verInforme ? undefined : () => nuevaTarea()} />
+    <PestanasSeccion etiqueta={tarea ? 'Vistas de la tarea' : 'Vistas del proyecto'} activa={enPortada ? 'portada' : nav.pestana} {seleccionar}
+      secciones={[{ filas: [{ id: 'portada', titulo: 'Portada' }, ...pestanasProyecto.map(p => ({
+        id: p.id, titulo: nombres[p.id] ?? p.titulo, ...(p.id === 'codigo' && git?.cambios ? { cantidad: git.cambios, ayuda: ayudaCambios(git) } : {}),
+      }))] }]}>
     {#if tarea && portadaTarea && nav.pestana === 'chat'}
       {@const pausado = tarea.pausado && !tarea.cancelado && !tarea.vencido}
       {@const fasePausada = tarea.tareas.find(fase => fasePausadaAjustable(tarea, fase))}
@@ -277,7 +261,7 @@
     </PestanasSeccion>
   </section>
   {#if tarea && herramienta}
-    <dialog class="dialogo-herramienta vista-escritorio" aria-labelledby={tituloHerramienta} use:modalNativo
+    <dialog class="dialogo-herramienta vista-escritorio estilo-proyecto" aria-labelledby={tituloHerramienta} use:modalNativo
       transition:alternarMovimiento|global={{ ...borde, vars: { y: 32, opacidad: 0 }, habilitado: () => herramientaConPuntero }}
       oncancel={(evento) => { evento.preventDefault(); cerrarHerramienta(); }}>
       <header class="barra-vista-app">
@@ -307,13 +291,6 @@
 <style>
   .proyecto-pagina:global([inert]) { position:relative; z-index:1; }
   .proyecto-pagina { display:flex; flex-direction:column; height:100%; container:proyecto / inline-size; }
-  .barra-tarea { position:relative; z-index:5; min-height:52px; }
-  .identidad-tarea { flex:1; min-width:0; }
-  .identidad-tarea h2 { overflow:hidden; }
-  .identidad-tarea span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .subtitulo { color:var(--txt2); font-size:var(--f-etiqueta); }
-  .menu-tarea .contenido-popover-vista { width:max-content; min-width:11rem; padding:4px; }
-  .menu-tarea button { display:flex; width:100%; justify-content:flex-start; }
   .cuerpo-proyecto { display:flex; flex:1; min-height:0; min-width:0; }
   .dialogo-herramienta { width:min(40rem, calc(100vw - 32px)); max-height:80dvh; padding:0; border:1px solid var(--borde-vista); border-radius:var(--r-dialogo); box-shadow:var(--sombra-menu); }
   .dialogo-herramienta::backdrop { background:var(--velo-herramienta); }
@@ -328,10 +305,4 @@
   .tarea-fases :global(.panel-contenido) { display:block; }
   .vista.area-tarea { grid-template-rows:minmax(0,1fr); padding:0; overflow:hidden; }
   .area-tarea .contenido-pestana { min-height:0; }
-  @container proyecto (max-width:680px) {
-    .barra-vista-app { flex-wrap:wrap; padding-block:6px; }
-  }
-  @container proyecto (max-width:520px) {
-    .barra-proyecto .identidad-tarea { flex-basis:calc(100% - 46px); }
-  }
 </style>

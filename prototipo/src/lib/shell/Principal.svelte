@@ -55,7 +55,7 @@
   const datos = usarDatosArmazon();
   const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
   // Las pantallas con el estilo de Hoy comparten su fondo hasta el borde de la ventana.
-  const fondoHoy = $derived(mostrarHoy || (!nav.proyecto && ['fases-proyecto', 'lista-proyectos', 'proyectos'].includes(nav.seccion)));
+  const fondoHoy = $derived(mostrarHoy || !!nav.proyecto || ['fases-proyecto', 'lista-proyectos', 'proyectos'].includes(nav.seccion));
   const cierres = usarBitacora(() => tareas.filter(t => mostrarHoy || t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora, servicioObjetivos.historial);
   const atencionHoyActual = $derived(atencionHoy(tareas, cierres.datos, datos.ahora));
   const siguiente = $derived(siguienteQueNecesita(mostrarHoy ? atencionHoyActual.decisiones : tareas, nav.tarea));
@@ -227,7 +227,7 @@
   const admiteInspector = $derived((!enAjustes && nav.seccion !== 'consumo') || nav.seccion === 'ajustes-agentes');
   // Hoy abre con un solo foco: su inspector arranca cerrado y recuerda su propia elección.
   let inspectorHoy = $state(leerLocal('quimera:inspector-hoy') === 'true');
-  const inspectorPedido = $derived(fondoHoy ? inspectorHoy : interfaz.inspector);
+  const inspectorPedido = $derived(fondoHoy && !nav.proyecto ? inspectorHoy : interfaz.inspector);
   const mostrarInspector = $derived(admiteInspector && inspectorPedido);
   const enAsistente = $derived(esVistaAsistente(nav.seccion));
   const vistaActiva = $derived(nav.proyecto ? `${nav.proyecto}:${nav.tarea ?? ''}` : mostrarHoy ? 'hoy' : enAsistente ? 'bot-quimera' : nav.seccion);
@@ -284,7 +284,7 @@
   function alternarInspector() {
     const foco = document.activeElement;
     if (inspectorPedido && (contenidoInspector?.parentElement?.contains(foco) || foco?.matches('.redimensionar'))) botonInspector?.focus();
-    if (fondoHoy) {
+    if (fondoHoy && !nav.proyecto) {
       inspectorHoy = !inspectorHoy;
       guardarLocal('quimera:inspector-hoy', String(inspectorHoy));
       return;
@@ -502,17 +502,10 @@
   <div class="cuerpos">
     {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {herramientas} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
-      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={fondoHoy} class:sin-titulo={mostrarHoy} data-tauri-drag-region>
+      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={fondoHoy} class:sin-titulo={mostrarHoy || !!proyecto} data-tauri-drag-region>
         <h1 data-tauri-drag-region>{titulo}</h1>
-        {#if proyecto}<span class="meta" data-tauri-drag-region>{proyecto.estadoTexto}</span>{/if}
         <div class="espacio" data-tauri-drag-region></div>
         <div class="controles-vista vista-escritorio" bind:this={cabecera}></div>
-        {#if proyecto && nav.pestana === 'fases' && (grupos.get(proyecto.id)?.length ?? 0) > 1}
-          <select class="control-vista selector-tarea-fases" aria-label="Elegir tarea en Fases" value={nav.tarea ?? ''}
-            onchange={e => irTarea(proyecto.id, e.currentTarget.value, 'fases')}>
-            {#each grupos.get(proyecto.id) ?? [] as opcion (opcion.id)}<option value={opcion.id}>{opcion.titulo}</option>{/each}
-          </select>
-        {/if}
         {#if verProyectos}
           <button class="control-vista primaria-vista" use:relleno onclick={crearProyecto}>Crear proyecto</button>
         {/if}
@@ -699,15 +692,14 @@
   /* En claro, el menú y el pie toman el tono de Hoy; las demás vistas conservan su base cálida. */
   :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy { --menu-fondo:var(--hoy-fila); --menu-activo:var(--hoy-suave-hover); --control-suave:var(--hoy-suave); }
   :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy > footer.estado { background:var(--hoy-fila); }
+  .armazon.de-hoy :is(.inspector,.redimensionar) { --panel:var(--hoy-fila); --centro:var(--hoy-fondo); --linea:var(--hoy-suave-hover); }
   .barra.de-hoy { border-bottom-color:transparent; background:var(--hoy-fondo) !important; }
   /* La portada ya dice de qué trata la pantalla; el título queda para lectores de pantalla. */
   .barra.sin-titulo h1 { width:1px; height:1px; clip-path:inset(50%); }
   .barra.plegada { padding-inline-start:78px; }
   .barra h1 { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin:0; }
-  .meta { color:var(--txt3); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .espacio { flex:1 0 20px; align-self:stretch; }
   .barra :is(button,select) { height:28px; min-height:28px; flex:none; }
-  .barra .selector-tarea-fases { min-width:0; max-width: min(32vw, 280px); }
   .barra .buscar { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
   kbd { color:var(--txt3); font-size:11px; }
   .controles-vista { min-width:0; background:transparent; }

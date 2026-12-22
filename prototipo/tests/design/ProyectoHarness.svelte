@@ -1,0 +1,56 @@
+<script lang="ts">
+  // Ensayo del proyecto abierto. ?estado=trabaja|alerta|listo|vacio&varias=1&tab=portada|chat|fases|diseno|codigo&tema=dark|light
+  // `cambiar('trabaja' | 'alerta' | 'lista')` pasa el proyecto de un estado a otro.
+  import '../../src/app.css';
+  import { iniciarAccesibilidad } from '../../src/lib/estado/accesibilidad.svelte';
+  import { authFde } from '../../src/lib/estado/authEscritorio.svelte';
+  import { chats, proyectos, tareasUI } from '../../src/lib/estado';
+  import { usarNavegacion } from '../../src/lib/estado/navegacion.svelte';
+  import { pedirChat } from '../../src/lib/modulos/proyecto/cabeceraProyectoModelo';
+  import Principal from '../../src/lib/shell/Principal.svelte';
+  import { extras, objetivosEjemplo, portada, proyectosEjemplo, tema } from './hoyFixture';
+
+  const consulta = new URLSearchParams(location.search);
+  const caso = consulta.get('estado') ?? 'trabaja', tab = consulta.get('tab') ?? 'portada';
+  extras.estado_git = () => ({ rama: 'main', cambios: 4, adelante: 2, atras: 0 });
+  extras.escritorio_fases = () => null;
+  localStorage.setItem('quimera:inspector', String(consulta.has('inspector')));
+  iniciarAccesibilidad();
+  document.documentElement.dataset.theme = tema;
+  authFde.usuario = { id: 'u', correo: 'prueba@quimera.local', nombre: 'Osarii', github: 'osarii', nombreGithub: 'Osarii', esFde: true } as typeof authFde.usuario;
+  proyectos.lista = proyectosEjemplo.map((p, i) => i ? p : { ...p, nombre: 'Vigilia de libros', base_commit: 'a1b2c3d4e5f6', repo: '/ejemplo/vigilia' });
+  proyectos.cargado = true;
+  tareasUI.cargado = true;
+  const tareas = caso === 'vacio' ? [] : consulta.has('varias') ? [0, 2, 4] : [0];
+  for (const [i, p] of proyectosEjemplo.entries()) {
+    const ids = i ? (tareas.includes(i) ? [] : [i]) : tareas;
+    chats.porProyecto[p.id] = { proyectoId: p.id, creadoEn: '', actualizadoEn: '', mensajes: ids.map(n => ({ id: `m${n}`, rol: 'asistente', texto: '', creadoEn: '', objetivoId: objetivosEjemplo[n].id })) } as typeof chats.porProyecto[string];
+  }
+  tareasUI.objetivos = caso === 'vacio' ? objetivosEjemplo.slice(1) : objetivosEjemplo;
+
+  function cambiar(a: 'trabaja' | 'alerta' | 'lista') {
+    const resumen = portada.proyectos[0], objetivo = objetivosEjemplo[0], n = objetivo.tareas.length - 1;
+    const fase = a === 'trabaja' ? 'en_curso' : a === 'alerta' ? 'auditoria_incompleta' : 'verificada';
+    objetivo.tareas = objetivo.tareas.map((t, i) => i === n ? { ...t, estado: fase } : { ...t, estado: 'verificada' });
+    resumen.fases = resumen.fases.map((f, i) => i === n ? { ...f, estado: a === 'trabaja' ? 'en_curso' : a === 'alerta' ? 'atencion' : 'verificada' } : { ...f, estado: 'verificada' });
+    objetivo.estado = a === 'lista' ? 'verificado' : 'en_curso';
+    resumen.estado = a === 'trabaja' ? 'trabajando' : a === 'alerta' ? 'atencion' : 'terminado';
+    resumen.fase_actual = n;
+    resumen.agente = a === 'trabaja' ? 'Codex' : undefined;
+    resumen.ahora = a === 'trabaja' ? 'Prepara el instalador de la Mac.' : undefined;
+    resumen.aviso = a === 'alerta' ? { fase: `fase-${n + 1}`, titulo: 'La revisión quedó incompleta', detalle: 'El trabajo de la fase está guardado. Falta terminar de revisarlo.' } : undefined;
+    resumen.acciones = a === 'trabaja' ? [{ accion: 'pausar', usa_cuota: false }] : a === 'alerta' ? [{ accion: 'volver_a_auditar', fase: `fase-${n + 1}`, usa_cuota: true }] : [];
+    tareasUI.objetivos = [...objetivosEjemplo];
+  }
+  Object.assign(window, { cambiar });
+  if (caso !== 'vacio') cambiar(caso === 'listo' ? 'lista' : caso === 'alerta' ? 'alerta' : 'trabaja');
+  const { irProyecto, irTarea } = usarNavegacion();
+  if (tab === 'chat' && tareas.length) { pedirChat('o0'); irTarea('p0', 'o0', 'chat'); }
+  else irProyecto('p0', tab === 'portada' ? 'lienzo' : tab === 'cambios' ? 'diff' : tab as 'fases' | 'diseno' | 'codigo' | 'chat');
+</script>
+
+<div class="app-shell"><Principal /></div>
+
+<style>
+  .app-shell { display:flex; height:100dvh; overflow:hidden; }
+</style>
