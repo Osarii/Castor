@@ -536,6 +536,14 @@
     if (selected && result.rect) selected = { ...selected, rect: result.rect };
     return edicion ? result : null;
   }
+  /** Tras desplazarse, lo elegido sigue elegido: solo cambia dónde está. */
+  async function reubicar(vista: Snapshot) {
+    page = vista;
+    const elegido = selected;
+    if (!elegido) return;
+    const { element } = await command<{ element: Element }>(project, "inspect", { point: { selector: elegido.selector }, session_id: vista.session_id }).catch(() => ({ element: null }));
+    if (element && selected?.selector === elegido.selector) selected = { ...selected, rect: element.rect };
+  }
   /** Devuelve por qué no se pudo escribir, o null si quedó. */
   async function guardar(edicion: Edicion, muestra: Muestra): Promise<string | null> {
     let motivo: string | null = null;
@@ -801,6 +809,7 @@
             url = p.url;
             selected = null;
           }}
+          onscroll={reubicar}
           onerror={(e) => (error = e)}
           onactivity={(active) => (previewInteracting = active)}
           ontamano={(ancho, alto) => (hoja = { ancho, alto })}

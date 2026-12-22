@@ -12,6 +12,7 @@
     selected,
     onselect,
     onpage,
+    onscroll = onpage,
     onerror,
     onactivity = () => {},
     ontamano = () => {},
@@ -23,6 +24,8 @@
     selected: Element | null;
     onselect: (e: Element, styles: unknown) => void;
     onpage: (p: Snapshot) => void;
+    /** La página se detuvo tras desplazarse: es la misma, con otra posición. */
+    onscroll?: (p: Snapshot) => void;
     onerror: (e: string) => void;
     onactivity?: (active: boolean) => void;
     ontamano?: (ancho: number, alto: number) => void;
@@ -71,7 +74,7 @@
     return previewPoint(page, r, e);
   }
   async function inspect(p: { x: number; y: number }, select = false) {
-    if (!select && (inspecting || selecting)) return;
+    if (!select && (inspecting || selecting || cuadro)) return;
     if (select) selecting = true;
     else inspecting = true;
     // Hover responses are intentionally independent from selection responses:
@@ -100,14 +103,29 @@
       else inspecting = false;
     }
   }
+  // Mientras se desplaza llegan imágenes ligeras en continuo; al detenerse, una nítida.
+  let cuadro = $state.raw<string | null>(null), movimientos = 0, desplazada = false;
+  async function asentar() {
+    const ticket = movimientos;
+    try {
+      const { page: nitida } = await dispatch<{ page: Snapshot }>(project, "scroll_end");
+      if (disposed || ticket !== movimientos) return;
+      desplazada = false;
+      cuadro = null;
+      onscroll(nitida);
+    } catch (e) { if (!disposed) { desplazada = false; cuadro = null; onerror(String(e)); } }
+    if (!disposed && ticket === movimientos) { interacting = false; onactivity(false); }
+  }
   const queue = new BrowserInputQueue(
     async ({ kind, data }) => {
-      const inicio = performance.now();
-      const next = await dispatch<Snapshot>(project, "input", { kind, ...data });
-      if (import.meta.env.DEV && kind === 'scroll' && localStorage.getItem('quimera:medir-cuadros') === '1') {
-        performance.measure('Quimera · scroll CDP + captura + IPC', { start: inicio, end: performance.now() });
+      if (kind === "scroll") {
+        desplazada = true;
+        const { image } = await dispatch<{ image: string | null }>(project, "scroll", data);
+        if (!disposed && image) cuadro = image;
+        return;
       }
-      if (!disposed) onpage(next);
+      const next = await dispatch<Snapshot>(project, "input", { kind, ...data });
+      if (!disposed) { desplazada = false; cuadro = null; onpage(next); }
     },
     (error) => { if (!disposed) onerror(String(error)); },
     (active) => {
@@ -115,7 +133,7 @@
       clearTimeout(reposo);
       if (active) {
         if (!interacting) { interacting = true; onactivity(true); }
-      } else reposo = setTimeout(() => { interacting = false; onactivity(false); }, 150);
+      } else reposo = setTimeout(() => { if (desplazada) void asentar(); else { interacting = false; onactivity(false); } }, 150);
     },
   );
   function input(kind: string, data: Record<string, unknown>) {
@@ -158,17 +176,17 @@
     }
   }
   function wheel(e: WheelEvent) {
-    if (!enabled) {
-      e.preventDefault();
-      const p = point(e);
-      if (!p) return;
-      input("scroll", {
-        ...p,
-        delta:
-          e.deltaY *
-          (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? page.height : 1),
-      });
-    }
+    e.preventDefault();
+    const p = point(e);
+    if (!p || !e.deltaY) return;
+    movimientos++;
+    hover = null;
+    input("scroll", {
+      ...p,
+      delta:
+        e.deltaY *
+        (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? page.height : 1),
+    });
   }
 </script>
 
@@ -206,12 +224,12 @@
       spellcheck="false"
     ></textarea>
     <img
-      src={`data:image/png;base64,${page.screenshot}`}
+      src={cuadro ? `data:image/jpeg;base64,${cuadro}` : `data:image/png;base64,${page.screenshot}`}
       alt={page.title}
       draggable="false"
-      decoding="async"
+      decoding={cuadro ? "sync" : "async"}
     />
-    {#each validSize ? [selected, enabled && hover?.selector !== selected?.selector ? hover : null] : [] as element, i (i)}{#if element}
+    {#each validSize && !cuadro ? [selected, enabled && hover?.selector !== selected?.selector ? hover : null] : [] as element, i (i)}{#if element}
       <div
         class="highlight" class:tentativo={i === 1}
         style={`left:${(100 * element.rect.x) / page.width}%;top:${(100 * element.rect.y) / page.height}%;width:${(100 * element.rect.width) / page.width}%;height:${(100 * element.rect.height) / page.height}%`}

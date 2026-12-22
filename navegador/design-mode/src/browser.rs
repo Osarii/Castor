@@ -45,6 +45,9 @@ pub struct Browser {
     endpoint: String,
     target: String,
     viewport: (u32, u32),
+    /// Imágenes en continuo mientras la persona se desplaza.
+    moving: bool,
+    last_frame: Option<String>,
     pub protections: crate::protections::Protections,
     source_url: String,
     _network_guard: std::net::TcpListener,
@@ -123,6 +126,8 @@ fn executable() -> Result<PathBuf, String> {
     Err("Instala Chromium/Chrome/Edge o configura CASTOR_CHROMIUM_BIN".into())
 }
 /// Dos puntos por píxel: la captura se ve nítida en pantallas Retina.
+const MASK: &str = "(()=>{window.__quimeraMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__quimeraMasks)e.style.setProperty('visibility','hidden','important');return true;})()";
+const UNMASK: &str = "(()=>{for(const [e,s] of window.__quimeraMasks||[])s===null?e.removeAttribute('style'):e.setAttribute('style',s);delete window.__quimeraMasks;return true;})()";
 const SCALE: u32 = 2;
 
 impl Browser {
@@ -237,7 +242,7 @@ impl Browser {
             let (mut socket, _) = tungstenite::connect(ws).map_err(|e| e.to_string())?;
             if let MaybeTlsStream::Plain(stream) = socket.get_mut() {
                 stream
-                    .set_read_timeout(Some(Duration::from_millis(200)))
+                    .set_read_timeout(Some(Duration::from_millis(40)))
                     .map_err(|e| e.to_string())?;
                 stream
                     .set_write_timeout(Some(Duration::from_secs(5)))
@@ -260,6 +265,8 @@ impl Browser {
             endpoint,
             target,
             viewport: (1000, 700),
+            moving: false,
+            last_frame: None,
             protections: crate::protections::Protections::default(),
             source_url: "http://localhost/".into(),
             _network_guard: network_guard,
@@ -308,10 +315,12 @@ impl Browser {
         let (mut socket, _) = tungstenite::connect(ws).map_err(|e| e.to_string())?;
         if let MaybeTlsStream::Plain(stream) = socket.get_mut() {
             stream
-                .set_read_timeout(Some(Duration::from_millis(200)))
+                .set_read_timeout(Some(Duration::from_millis(40)))
                 .map_err(|e| e.to_string())?;
         }
         self.socket = socket;
+        self.moving = false;
+        self.last_frame = None;
         self.target = id.into();
         self.configure()?;
         self.call("Page.bringToFront", json!({}))?;
@@ -432,46 +441,7 @@ impl Browser {
                 return Err("Respuesta del navegador demasiado grande".into());
             }
             let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-            if (value["method"] == "Page.frameNavigated"
-                && value["params"]["frame"]["parentId"].is_null())
-                || (value["method"] == "Page.navigatedWithinDocument"
-                    && value["params"]["frameId"] == self.main_frame)
-            {
-                self.navigation_revision += 1;
-                if let Some(url) = value["params"]["frame"]["url"]
-                    .as_str()
-                    .or_else(|| value["params"]["url"].as_str())
-                    .filter(|url| self.validate(url).is_ok())
-                {
-                    self.source_url = url.into();
-                }
-            }
-            if value["method"] == "Fetch.requestPaused" {
-                let p = &value["params"];
-                let raw = p["request"]["url"].as_str().unwrap_or("");
-                let policy_allowed = raw.starts_with("data:")
-                    || raw.starts_with("blob:")
-                    || self.validate(raw).is_ok();
-                let allowed = self.protections.allows(
-                    raw,
-                    &self.source_url,
-                    p["resourceType"].as_str().unwrap_or("Other"),
-                    policy_allowed,
-                );
-                let params = if allowed {
-                    json!({"requestId":p["requestId"]})
-                } else {
-                    json!({"requestId":p["requestId"],"errorReason":"BlockedByClient"})
-                };
-                self.send(
-                    if allowed {
-                        "Fetch.continueRequest"
-                    } else {
-                        "Fetch.failRequest"
-                    },
-                    params,
-                )?;
-            }
+            self.handle_event(&value)?;
             if value["id"].as_u64() == Some(id) {
                 if !value["error"].is_null() {
                     return Err(value["error"].to_string());
@@ -479,6 +449,50 @@ impl Browser {
                 return Ok(value["result"].clone());
             }
         }
+    }
+    /// Avisos del navegador: navegación, permisos de red e imágenes en continuo.
+    fn handle_event(&mut self, value: &Value) -> Result<(), String> {
+        if (value["method"] == "Page.frameNavigated"
+            && value["params"]["frame"]["parentId"].is_null())
+            || (value["method"] == "Page.navigatedWithinDocument"
+                && value["params"]["frameId"] == self.main_frame)
+        {
+            self.navigation_revision += 1;
+            if let Some(url) = value["params"]["frame"]["url"]
+                .as_str()
+                .or_else(|| value["params"]["url"].as_str())
+                .filter(|url| self.validate(url).is_ok())
+            {
+                self.source_url = url.into();
+            }
+        }
+        if value["method"] == "Fetch.requestPaused" {
+            let p = &value["params"];
+            let raw = p["request"]["url"].as_str().unwrap_or("");
+            let policy_allowed = raw.starts_with("data:")
+                || raw.starts_with("blob:")
+                || self.validate(raw).is_ok();
+            let allowed = self.protections.allows(
+                raw,
+                &self.source_url,
+                p["resourceType"].as_str().unwrap_or("Other"),
+                policy_allowed,
+            );
+            let params = if allowed {
+                json!({"requestId":p["requestId"]})
+            } else {
+                json!({"requestId":p["requestId"],"errorReason":"BlockedByClient"})
+            };
+            self.send(
+                if allowed {
+                    "Fetch.continueRequest"
+                } else {
+                    "Fetch.failRequest"
+                },
+                params,
+            )?;
+        }
+        self.keep_frame(value)
     }
     fn evaluate(&mut self, expression: String) -> Result<Value, String> {
         let r=self.call("Runtime.evaluate",json!({"expression":expression,"returnByValue":true,"awaitPromise":true,"timeout":5000}))?;
@@ -541,6 +555,7 @@ impl Browser {
         if point.to_string().len() > 4000 {
             return Err("Selector demasiado largo".into());
         }
+        self.stop_moving()?;
         let script = include_str!("scripts/inspect.js")
             .trim()
             .trim_end_matches(';');
@@ -563,7 +578,70 @@ impl Browser {
         }
         Ok((result, self.capture()?))
     }
+    /// Guarda la última imagen en continuo y la confirma; sin confirmar, el navegador deja de mandarlas.
+    fn keep_frame(&mut self, value: &Value) -> Result<(), String> {
+        if value["method"] != "Page.screencastFrame" {
+            return Ok(());
+        }
+        let params = &value["params"];
+        self.send("Page.screencastFrameAck", json!({"sessionId":params["sessionId"]}))?;
+        if self.moving {
+            self.last_frame = params["data"].as_str().map(str::to_owned);
+        }
+        Ok(())
+    }
+    /// Mueve la página y devuelve la imagen más reciente (JPEG), o nada si la página no se movió.
+    /// Una foto completa por movimiento tarda diez veces más; la nítida se toma al detenerse.
+    pub fn scroll(&mut self, data: &Value) -> Result<Option<String>, String> {
+        if !self.moving {
+            self.evaluate(MASK.into())?;
+            self.moving = true;
+            self.last_frame = None;
+            let (width, height) = self.viewport;
+            if let Err(error) = self.call(
+                "Page.startScreencast",
+                json!({"format":"jpeg","quality":75,"maxWidth":width,"maxHeight":height,"everyNthFrame":1}),
+            ) {
+                self.stop_moving()?;
+                return Err(error);
+            }
+        }
+        self.wheel(data)?;
+        let deadline = Instant::now() + Duration::from_millis(60);
+        while self.last_frame.is_none() && Instant::now() < deadline {
+            match self.socket.read() {
+                Ok(Message::Text(text)) => {
+                    let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                    self.handle_event(&value)?;
+                }
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(e))
+                    if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Ok(self.last_frame.take())
+    }
+    fn stop_moving(&mut self) -> Result<(), String> {
+        if !self.moving {
+            return Ok(());
+        }
+        self.moving = false;
+        self.last_frame = None;
+        let stopped = self.call("Page.stopScreencast", json!({}));
+        self.evaluate(UNMASK.into())?;
+        stopped.map(|_| ())
+    }
+    fn wheel(&mut self, data: &Value) -> Result<(), String> {
+        let dy = data["delta"].as_f64().unwrap_or(400.).clamp(-2000., 2000.);
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({"type":"mouseWheel","x":data["x"].as_f64().unwrap_or(self.viewport.0 as f64/2.).clamp(0.,self.viewport.0 as f64-1.),"y":data["y"].as_f64().unwrap_or(self.viewport.1 as f64/2.).clamp(0.,self.viewport.1 as f64-1.),"deltaX":0,"deltaY":dy}),
+        )?;
+        Ok(())
+    }
     pub fn capture(&mut self) -> Result<Snapshot, String> {
+        self.stop_moving()?;
         let meta = self.evaluate(
             "({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__quimeraRevision||0})".into(),
         )?;
@@ -571,12 +649,12 @@ impl Browser {
         self.validate(meta["url"].as_str().ok_or("Página todavía no disponible")?)?;
         self.source_url = meta["url"].as_str().unwrap_or("http://localhost/").into();
         // Mask private controls for the capture and restore exactly their previous inline styles.
-        self.evaluate("(()=>{window.__quimeraMasks=[...document.querySelectorAll('input,textarea,[contenteditable]')].map(e=>[e,e.getAttribute('style')]);for(const [e] of window.__quimeraMasks)e.style.setProperty('visibility','hidden','important');return true;})()".into())?;
+        self.evaluate(MASK.into())?;
         let capture = self.call(
             "Page.captureScreenshot",
             json!({"format":"png","captureBeyondViewport":false}),
         );
-        let restore=self.evaluate("(()=>{for(const [e,s] of window.__quimeraMasks||[])s===null?e.removeAttribute('style'):e.setAttribute('style',s);delete window.__quimeraMasks;return true;})()".into());
+        let restore = self.evaluate(UNMASK.into());
         let image = capture?;
         restore?;
         let screenshot = image["data"].as_str().ok_or("Captura vacía")?.to_owned();
@@ -660,6 +738,7 @@ impl Browser {
         self.capture().map(Some)
     }
     pub fn input(&mut self, kind: &str, data: Value) -> Result<Snapshot, String> {
+        self.stop_moving()?;
         match kind {
             "click" => {
                 let x = data["x"].as_f64().ok_or("Coordenada inválida")?;
@@ -700,11 +779,7 @@ impl Browser {
                 self.call("Input.insertText", json!({"text":text}))?;
             }
             "scroll" => {
-                let dy = data["delta"].as_f64().unwrap_or(400.).clamp(-2000., 2000.);
-                self.call(
-                    "Input.dispatchMouseEvent",
-                    json!({"type":"mouseWheel","x":data["x"].as_f64().unwrap_or(self.viewport.0 as f64/2.).clamp(0.,self.viewport.0 as f64-1.),"y":data["y"].as_f64().unwrap_or(self.viewport.1 as f64/2.).clamp(0.,self.viewport.1 as f64-1.),"deltaX":0,"deltaY":dy}),
-                )?;
+                self.wheel(&data)?;
             }
             _ => return Err("Interacción no admitida".into()),
         }

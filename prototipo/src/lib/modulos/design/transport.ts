@@ -17,6 +17,8 @@ const browserActions = new Set([
   "close",
   "navigate",
   "input",
+  "scroll",
+  "scroll_end",
   "poll",
   "inspect",
   "edit_preview",

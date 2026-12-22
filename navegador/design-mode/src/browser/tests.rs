@@ -364,6 +364,51 @@ fn brave_engine_blocks_http_requests_and_toggle_changes_real_network() {
 }
 
 #[test]
+#[ignore = "Requires local Chromium. Uses only a controlled loopback fixture."]
+fn scrolling_streams_light_frames_and_settles_on_a_sharp_page() {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut buf = [0; 4096];
+            let _ = stream.read(&mut buf);
+            let html = "<html><body style='margin:0'><input id='secret' style='color:red' value='PRIVATE'><div style='height:6000px;background:linear-gradient(red,blue)'></div></body></html>";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                html.len(),
+                html
+            );
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = Browser::launch_inner(dir.path(), true).unwrap();
+    b.navigate(&url).unwrap();
+    let mut frames = 0;
+    for _ in 0..20 {
+        if let Some(image) = b.scroll(&json!({"delta":40.,"x":200.,"y":200.})).unwrap() {
+            // JPEG en base64.
+            assert!(image.starts_with("/9j/"));
+            frames += 1;
+        }
+    }
+    assert!(frames >= 10, "solo llegaron {frames} imágenes");
+    // Los campos privados siguen ocultos mientras se desplaza.
+    let style = "document.querySelector('#secret').getAttribute('style')";
+    assert!(b.evaluate(style.into()).unwrap().as_str().unwrap().contains("hidden"));
+    let page = b.capture().unwrap();
+    assert!(page.scroll_y > 0.);
+    assert!(page.screenshot.unwrap().starts_with("iVBOR"));
+    assert_eq!(b.evaluate(style.into()).unwrap(), "color:red");
+    // Otra acción a medio desplazamiento también lo termina bien.
+    b.scroll(&json!({"delta":40.})).unwrap();
+    b.inspect(json!({"selector":"div"})).unwrap();
+    assert!(!b.moving);
+    assert_eq!(b.evaluate(style.into()).unwrap(), "color:red");
+}
+#[test]
 fn internet_scope_accepts_https_without_relaxing_project_policy() {
     for url in [
         "https://www.google.com/search?q=quimera",

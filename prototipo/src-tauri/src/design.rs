@@ -306,6 +306,8 @@ pub async fn design_mode(
         "edit_preview",
         "refresh",
         "input",
+        "scroll",
+        "scroll_end",
         "poll",
         "tabs",
         "tab_new",
@@ -406,6 +408,8 @@ pub async fn design_mode(
                     Some(snap) => CdpResult::Snapshot(snap),
                     None => CdpResult::Empty,
                 }),
+                "scroll" => b.scroll(&args).map(|image| CdpResult::Value(json!({"image":image}))),
+                "scroll_end" => b.capture().map(|snap| CdpResult::Edit(Value::Null, snap)),
                 "input" => b
                     .input(args["kind"].as_str().unwrap_or(""), args.clone())
                     .map(CdpResult::Snapshot),
@@ -416,7 +420,7 @@ pub async fn design_mode(
         .map_err(|e| e.to_string())??;
         let result = match result {
             CdpResult::Empty => return Ok(Value::Null),
-            CdpResult::Value(value) if action == "tabs" || action.starts_with("protection_") => {
+            CdpResult::Value(value) if action == "tabs" || action == "scroll" || action.starts_with("protection_") => {
                 return Ok(value);
             }
             other => other,

@@ -56,7 +56,7 @@ export class BrowserInputQueue {
     this.activity(true);
     if (kind !== "text" && kind !== "scroll") this.flush();
     else if (!this.timer)
-      this.timer = setTimeout(() => this.flush(), this.delay);
+      this.timer = setTimeout(() => this.flush(), kind === "scroll" ? Math.min(8, this.delay) : this.delay);
   }
   flush() {
     clearTimeout(this.timer);
