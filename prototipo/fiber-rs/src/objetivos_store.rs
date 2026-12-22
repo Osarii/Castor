@@ -188,7 +188,7 @@ impl JsonObjetivosStore {
             lectura::actualizar_cache(&store.ruta_objetivos, &doc.objetivos);
         }
         if store.ruta_eventos.exists() {
-            eventos::recorrer(&store.ruta_eventos, |_| {})?;
+            eventos::validar(&store.ruta_eventos)?;
         }
         if store.ruta_plantillas.exists() {
             store.leer_plantillas()?;
@@ -279,14 +279,18 @@ impl JsonObjetivosStore {
         Self::finalizar_atomico(&tmp_ruta, destino)
     }
 
-    fn preparar_atomico_con(destino: &Path, escribir: impl FnOnce(&mut dyn Write) -> Result<(), String>) -> Result<PathBuf, String> {
+    /// Nombre único junto al destino, para que el `rename` final sea atómico.
+    fn ruta_temporal(destino: &Path) -> Result<PathBuf, String> {
         let padre = destino
             .parent()
             .ok_or_else(|| "Ruta sin directorio padre".to_string())?;
         crate::datos_locales::crear_directorio(padre).map_err(|e| format!("STORE_MKDIR: {e}"))?;
 
-        let tmp_ruta = padre.join(format!(".tmp.{}.{}", destino.file_name().unwrap().to_string_lossy(), Uuid::new_v4()));
+        Ok(padre.join(format!(".tmp.{}.{}", destino.file_name().unwrap().to_string_lossy(), Uuid::new_v4())))
+    }
 
+    fn preparar_atomico_con(destino: &Path, escribir: impl FnOnce(&mut dyn Write) -> Result<(), String>) -> Result<PathBuf, String> {
+        let tmp_ruta = Self::ruta_temporal(destino)?;
         let mut tmp_file = crate::datos_locales::opciones_archivo()
             .write(true)
             .create_new(true)
@@ -354,27 +358,15 @@ impl JsonObjetivosStore {
     }
 
     fn preparar_evento(&self, objetivo_id: &str, tipo: &str, documento: Value) -> Result<PathBuf, String> {
-        use serde::ser::{SerializeSeq, Serializer};
-        Self::preparar_atomico_con(&self.ruta_eventos, |writer| {
-            let error_json = |e| format!("STORE_SERIALIZE_EVENTS: {e}");
-            let mut serializer = serde_json::Serializer::pretty(writer);
-            let mut arreglo = serializer.serialize_seq(None).map_err(error_json)?;
-            let mut ultima = None;
-            let mut error = None;
-            eventos::recorrer(&self.ruta_eventos, |evento| {
-                ultima = Some(evento.secuencia);
-                if error.is_none() { error = arreglo.serialize_element(&evento).err(); }
-            })?;
-            if let Some(error) = error { return Err(error_json(error)); }
-            arreglo.serialize_element(&RegistroEvento {
-                secuencia: ultima.map(|n| n + 1).unwrap_or(1),
-                objetivo_id: objetivo_id.to_string(),
-                fecha: tiempo_actual_rfc3339(),
-                tipo: tipo.to_string(),
-                documento,
-            }).map_err(error_json)?;
-            arreglo.end().map_err(error_json)
-        })
+        let tmp = Self::ruta_temporal(&self.ruta_eventos)?;
+        eventos::preparar(&self.ruta_eventos, &tmp, |secuencia| RegistroEvento {
+            secuencia,
+            objetivo_id: objetivo_id.to_string(),
+            fecha: tiempo_actual_rfc3339(),
+            tipo: tipo.to_string(),
+            documento,
+        })?;
+        Ok(tmp)
     }
 
     #[cfg(test)]
@@ -568,7 +560,6 @@ impl ObjetivosStore for JsonObjetivosStore {
             }
         }
         // Prepara el temporal de eventos antes de guardar objetivos.json para detectar corrupción sin tocar objetivos.json
-        // y evitar recorrer objetivos_eventos.json dos veces.
         let tmp_eventos = self.preparar_evento(id, evento_tipo, doc_json)?;
         self.guardar_cambio(&doc, &tmp_eventos)?;
         crate::registro_fallos::registrar_cambios(&self.data_dir, &anterior, &modificado);
@@ -638,3 +629,6 @@ mod tests;
 
 #[cfg(test)]
 mod bloqueo_tests;
+
+#[cfg(test)]
+mod escritura_tests;

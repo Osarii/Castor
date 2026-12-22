@@ -18,6 +18,10 @@ pub(super) struct ClaveArchivo {
     inodo: u64,
 }
 
+impl ClaveArchivo {
+    pub(super) fn longitud(&self) -> u64 { self.longitud }
+}
+
 struct EntradaCache {
     clave: ClaveArchivo,
     objetivos: Arc<[Objetivo]>,
