@@ -448,6 +448,8 @@ impl Entorno<'_> {
             ("PORT".into(), puerto.to_string()),
             ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
             ("QUIMERA_VERIFICACION".into(), "1".into()),
+            // La captura usa la web: el lanzador no debe abrir la ventana nativa (Tauri).
+            ("QUIMERA_SIN_TAURI".into(), "1".into()),
         ];
         let previa = std::env::var_os("PATH").unwrap_or_default();
         if let Ok(path) = std::env::join_paths(

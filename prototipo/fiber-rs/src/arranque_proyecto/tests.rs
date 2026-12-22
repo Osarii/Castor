@@ -20,6 +20,22 @@ fn solicitud_antepone_binarios_locales_al_runtime_y_path_heredado() {
 }
 
 #[test]
+fn solicitud_pide_al_lanzador_no_abrir_la_ventana_nativa() {
+    let temp = Temporal::crear();
+    let proceso = Proceso { cwd: temp.0.clone(), tipo: Tipo::Bun {
+        script: "quimera:dev".into(), comando: "bun --bun arranque.ts".into(), vite: false, dependencias: true,
+    } };
+    let aislamiento = crate::isolation::aislamiento_nativo();
+    let cancelar = AtomicBool::new(false);
+    let entorno = Entorno { cache_local: false, repo: &temp.0, aislamiento: &*aislamiento,
+        cancelar: &cancelar, tiempo_ms: 1000, puertos: [60845, 0, 0, 0] };
+    let sol = entorno.solicitud(&proceso, Path::new("/runtime/bin/bun"), vec![], 60845);
+    for clave in ["QUIMERA_VERIFICACION", "QUIMERA_SIN_TAURI"] {
+        assert!(sol.env.iter().any(|(k, v)| k == clave && v == "1"), "falta {clave}");
+    }
+}
+
+#[test]
 fn la_copia_visual_conserva_la_cache_local_sin_copiar_node_modules() {
     let raiz = std::env::temp_dir().join(format!("cache-vista-{}", uuid::Uuid::new_v4()));
     crate::safe_git::inicializar_repo_desechable(&raiz).unwrap();
