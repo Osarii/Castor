@@ -1,0 +1,123 @@
+use super::*;
+use crate::objetivos::{Modo, NuevoObjetivo, Politica, TareaInput, Variante};
+use crate::objetivos_store::{ObjetivosStore, StorePorOperacion};
+use serde_json::json;
+
+const SECRETO: &str = "/Users/persona/repositorio-privado";
+
+fn dir() -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("quimera-movil-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn objetivo(data: &Path, estados: &[EstadoTarea]) -> Objetivo {
+    let tareas = (1..=estados.len()).map(|n| TareaInput {
+        id: format!("fase-{n}"), criterio: format!("Instrucciones internas {n}"), depende_de: vec![], revision_manual: false,
+        archivos_aceptacion: vec![], prueba_aceptacion: None, cuenta: None,
+        variantes: vec![Variante { agente: "codex".into(), manifiesto: json!({
+            "schema":"orchestor.mission/v1", "project":{"id":"p", "repo":SECRETO, "base_commit":"a".repeat(40), "test_command":"true"},
+            "objective":"prueba", "assignments":[{"id":"a", "agent":"codex", "write_scope":["src/a.rs"]}],
+            "authorized_files":["src/a.rs"], "budget":{"max_provider_invocations":3,"max_repairs":0},
+            "datos_proyecto":{"plan_fase":{"titulo":format!("Pantalla {n}")}}
+        }) }],
+    }).collect();
+    let mut o = NuevoObjetivo {
+        cuenta_codex: None, cuenta_claude: None, cuenta_agy: None,
+        solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "Brújula Tica".into(), tareas,
+        politica: Politica { modo: Modo::AutonomoControlado, ..Politica::default() },
+    }.construir();
+    o.pausado = false;
+    for (t, e) in o.tareas.iter_mut().zip(estados) { t.estado = e.clone(); t.motivo.clear(); }
+    StorePorOperacion::nuevo(data.to_path_buf()).crear(&o).unwrap();
+    o
+}
+
+fn vista(o: &Objetivo) -> ProyectoMovil { resumir(Path::new("/inexistente"), o, false) }
+fn nombres(p: &ProyectoMovil) -> Vec<(AccionMovil, Option<&str>)> {
+    p.acciones.iter().map(|a| (a.accion, a.fase.as_deref())).collect()
+}
+
+#[test]
+fn una_fase_en_curso_permite_pausar_y_cancelar_solo_esa_fase() {
+    let d = dir();
+    let p = vista(&objetivo(&d, &[EstadoTarea::Verificada, EstadoTarea::EnCurso, EstadoTarea::Pendiente]));
+    assert_eq!(p.estado, EstadoProyectoMovil::Trabajando);
+    assert_eq!(p.fase_actual, Some(1));
+    assert_eq!(p.fases[1].titulo, "Pantalla 2");
+    assert_eq!(p.agente.as_deref(), Some("Codex"));
+    assert_eq!(nombres(&p), [(AccionMovil::Pausar, None), (AccionMovil::CancelarFase, Some("fase-2"))]);
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn una_revision_incompleta_pide_atencion_y_ofrece_volver_a_auditar() {
+    let d = dir();
+    let mut o = objetivo(&d, &[EstadoTarea::Verificada, EstadoTarea::AuditoriaIncompleta]);
+    o.tareas[1].motivo = "AUDIT_DIFF_TRUNCADO: 23 archivos".into();
+    let p = vista(&o);
+    assert_eq!(p.estado, EstadoProyectoMovil::Atencion);
+    assert_eq!(nombres(&p), [(AccionMovil::VolverAAuditar, Some("fase-2"))]);
+    let aviso = p.aviso.unwrap();
+    assert!(aviso.detalle.contains("por partes"), "{}", aviso.detalle);
+    assert!(aviso.revisor.is_some());
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn continuar_sigue_la_misma_regla_que_el_motor() {
+    let d = dir();
+    let mut o = objetivo(&d, &[EstadoTarea::Fallida]);
+    assert_eq!(nombres(&vista(&o)), [(AccionMovil::Continuar, Some("fase-1"))]);
+    // Una aprobación que el motor no permite reintentar se resuelve en la Mac.
+    o.tareas[0].estado = EstadoTarea::EsperandoAprobacion;
+    o.tareas[0].motivo = "Esperando autorización".into();
+    assert_eq!(crate::fases_integracion::admite_reintento(&o, &o.tareas[0]), false);
+    let p = vista(&o);
+    assert!(p.acciones.is_empty());
+    assert_eq!(p.estado, EstadoProyectoMovil::Atencion);
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn un_proyecto_pausado_se_continua_entero_y_uno_cerrado_no_admite_nada() {
+    let d = dir();
+    let mut o = objetivo(&d, &[EstadoTarea::Verificada, EstadoTarea::Pendiente]);
+    o.pausado = true;
+    let p = vista(&o);
+    assert_eq!(p.estado, EstadoProyectoMovil::Pausado);
+    assert_eq!(nombres(&p), [(AccionMovil::Continuar, None)]);
+    o.cancelado = true;
+    assert_eq!(vista(&o).estado, EstadoProyectoMovil::Cancelado);
+    assert!(vista(&o).acciones.is_empty());
+    o.cancelado = false;
+    o.tareas[1].estado = EstadoTarea::Verificada;
+    assert_eq!(vista(&o).estado, EstadoProyectoMovil::Terminado);
+    assert!(vista(&o).acciones.is_empty());
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn no_expone_rutas_instrucciones_ni_registros() {
+    let d = dir();
+    let o = objetivo(&d, &[EstadoTarea::Fallida, EstadoTarea::Pendiente]);
+    let mut store = StorePorOperacion::nuevo(d.clone());
+    store.cambiar(&o.id, "preparar", &mut |o| {
+        o.tareas[0].motivo = format!("stderr: {{\"ruta\":\"{SECRETO}\"}} TESTS_EXEC_FAILED");
+        Ok(())
+    }).unwrap();
+    let texto = serde_json::to_string(&(listar(&d, &|_| false).unwrap(), detalle(&d, &o.id, false).unwrap().unwrap())).unwrap();
+    for privado in [SECRETO, "Instrucciones internas", "TESTS_EXEC_FAILED", "manifiesto", "authorized_files", "stderr"] {
+        assert!(!texto.contains(privado), "se expuso {privado}: {texto}");
+    }
+    assert!(detalle(&d, "otro", false).unwrap().is_none());
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn recorta_textos_largos_sin_partir_caracteres() {
+    assert_eq!(recortar("  uno \n dos ", 20), "uno dos");
+    let corto = recortar(&"ñ".repeat(50), 10);
+    assert_eq!(corto.chars().count(), 10);
+    assert!(corto.ends_with('…'));
+}

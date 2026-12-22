@@ -104,3 +104,4 @@ mod avance_fase_e2e_tests;
 pub mod ahora_fase;
 pub mod pregunta_fase;
 pub mod hoy_resumen;
+pub mod resumen_movil;

@@ -1,0 +1,105 @@
+import Foundation
+
+/// Datos del QR que muestra la Mac: `quimera:<ip>:<puerto>#<código>`.
+struct CodigoMac: Equatable {
+    let direccion: String
+    let codigo: String
+
+    init?(_ texto: String) {
+        let t = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.hasPrefix("quimera:"), t.utf8.count <= 80 else { return nil }
+        let partes = t.dropFirst("quimera:".count).split(separator: "#", omittingEmptySubsequences: false)
+        guard partes.count == 2, partes[1].count >= 16, partes[1].allSatisfy(\.isHexDigit), Self.esPrivada(partes[0]) else { return nil }
+        direccion = String(partes[0])
+        codigo = String(partes[1])
+    }
+
+    /// Un QR ajeno no puede llevar la app a otro servidor: solo se aceptan direcciones de Tailscale (100.64.0.0/10).
+    private static func esPrivada(_ destino: Substring) -> Bool {
+        let hp = destino.split(separator: ":", omittingEmptySubsequences: false)
+        guard hp.count == 2, let puerto = UInt16(hp[1]), puerto > 0 else { return false }
+        let o = hp[0].split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
+        #if targetEnvironment(simulator) || os(macOS)
+        if o == [127, 0, 0, 1] { return true }
+        #endif
+        return o.count == 4 && hp[0].split(separator: ".", omittingEmptySubsequences: false).count == 4 && o[0] == 100 && (64..<128).contains(o[1])
+    }
+}
+
+enum Falla: Error, Equatable {
+    case sinConexion, porAprobar, sinVinculo, mensaje(String)
+
+    var texto: String {
+        switch self {
+        case .sinConexion: "No llego a la Mac. Revisá que esté encendida, con Quimera abierta, y que Tailscale esté activo en los dos."
+        case .porAprobar: "Falta aprobar este iPhone en la Mac."
+        case .sinVinculo: "Este iPhone ya no está vinculado."
+        case .mensaje(let m): m
+        }
+    }
+}
+
+struct Conexion: Codable, Equatable {
+    let direccion: String
+    let token: String
+    var equipo: String
+}
+
+struct Vinculo: Decodable { let token: String; let comprobacion: String; let equipo: String }
+
+struct Cliente: Sendable {
+    private static let sesion: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 12
+        c.waitsForConnectivity = false
+        c.httpCookieStorage = nil
+        c.urlCache = nil
+        return URLSession(configuration: c)
+    }()
+
+    static func vincular(_ codigo: CodigoMac, nombre: String) async throws -> Vinculo {
+        try await pedir(codigo.direccion, "/v1/vincular", metodo: "POST", cuerpo: ["codigo": codigo.codigo, "nombre": nombre])
+    }
+
+    let conexion: Conexion
+
+    func lista() async throws -> Lista { try await Self.pedir(conexion.direccion, "/v1/proyectos", token: conexion.token) }
+    func detalle(_ id: String) async throws -> Detalle { try await Self.pedir(conexion.direccion, "/v1/proyectos/\(id)", token: conexion.token) }
+    func desvincular() async throws { let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/vinculo", metodo: "DELETE", token: conexion.token) }
+
+    /// Solo se llama después de la confirmación del usuario.
+    func actuar(_ accion: AccionPosible, en proyecto: String) async throws {
+        var cuerpo: [String: Any] = ["accion": accion.accion.rawValue, "confirmado": true]
+        if let fase = accion.fase { cuerpo["fase"] = fase }
+        let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/acciones", metodo: "POST", cuerpo: cuerpo, token: conexion.token)
+    }
+
+    private struct Vacio: Decodable {}
+    private struct Rechazo: Decodable { let error: String; let mensaje: String }
+
+    private static func pedir<T: Decodable>(_ destino: String, _ ruta: String, metodo: String = "GET", cuerpo: [String: Any]? = nil, token: String? = nil) async throws -> T {
+        guard let url = URL(string: "http://\(destino)\(ruta)") else { throw Falla.sinConexion }
+        var p = URLRequest(url: url)
+        p.httpMethod = metodo
+        if let token { p.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let cuerpo {
+            p.httpBody = try JSONSerialization.data(withJSONObject: cuerpo)
+            p.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let datos: Data, respuesta: URLResponse
+        do { (datos, respuesta) = try await sesion.data(for: p) } catch {
+            if Task.isCancelled { throw CancellationError() }
+            throw Falla.sinConexion
+        }
+        let estado = (respuesta as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(estado) {
+            do { return try JSONDecoder.quimera.decode(T.self, from: datos) } catch { throw Falla.mensaje("Actualizá la app: la Mac respondió algo que esta versión no entiende.") }
+        }
+        let rechazo = try? JSONDecoder.quimera.decode(Rechazo.self, from: datos)
+        switch rechazo?.error {
+        case "pendiente": throw Falla.porAprobar
+        case "sin_vincular": throw Falla.sinVinculo
+        default: throw Falla.mensaje(rechazo?.mensaje ?? "La Mac no pudo completar el pedido.")
+        }
+    }
+}
