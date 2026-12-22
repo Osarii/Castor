@@ -270,15 +270,20 @@ fn lanzar<'scope, 'env, 'a>(
     en_vuelo: &mut Vec<Vuelo<'a>>,
 ) -> Result<Lanzamiento, String> {
     let tarea = &o.tareas[i];
-    let variante = tarea.entrada.variantes.get(tarea.variante).ok_or_else(|| {
-        format!(
-            "Variante {} no disponible para la tarea '{}'",
-            tarea.variante, tarea.entrada.id
-        )
-    })?;
-    let manifiesto: ManifiestoMision = serde_json::from_value(variante.manifiesto.clone())
-        .map_err(|e| format!("Manifiesto inválido en despacho: {e}"))?;
-    validar_manifiesto(&manifiesto)?;
+    let leido = tarea.entrada.variantes.get(tarea.variante)
+        .ok_or_else(|| format!("no existe la variante {}", tarea.variante))
+        .and_then(|v| {
+            let m: ManifiestoMision = serde_json::from_value(v.manifiesto.clone()).map_err(|e| e.to_string())?;
+            validar_manifiesto(&m)?;
+            Ok((v, m))
+        });
+    let (variante, manifiesto) = match leido {
+        Ok(leido) => leido,
+        Err(e) => {
+            bloquear(store, &o.id, &tarea.entrada.id, "manifiesto_invalido", format!("BLOQUEO: el plan guardado de esta fase no es válido: {e}"))?;
+            return Ok(Lanzamiento::Saltada);
+        }
+    };
     let run_id = Uuid::new_v4().to_string();
 
     let reserva = match misiones.reservar_fase(&manifiesto.project.id, &run_id) {
@@ -287,10 +292,12 @@ fn lanzar<'scope, 'env, 'a>(
     };
     let copia = crate::actividad_corrida::EtapaActividad::iniciar(data_dir, &run_id, "copia", None);
     let recuperado = if tarea.checkpoint.is_none() {
-        tarea.mision.as_deref().map(|run| crate::fase_silencio::recuperar(data_dir, &manifiesto, run)).transpose()?.flatten()
-    } else { None };
-    let checkpoint = tarea.checkpoint.as_ref().or(recuperado.as_ref());
-    let retomada = match checkpoint.map(|c| crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)).transpose() {
+        tarea.mision.as_deref().map(|run| crate::fase_silencio::recuperar(data_dir, &manifiesto, run)).transpose().map(Option::flatten)
+    } else { Ok(None) };
+    let checkpoint = tarea.checkpoint.as_ref().or(recuperado.as_ref().ok().and_then(Option::as_ref));
+    let retomada = match recuperado.as_ref().map_err(Clone::clone).and_then(|_| {
+        checkpoint.map(|c| crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)).transpose()
+    }) {
         Ok(fase) => fase,
         Err(e) => {
             bloquear(store, &o.id, &tarea.entrada.id, "checkpoint_no_disponible", format!("BLOQUEO: no se pudo continuar desde el trabajo guardado: {e}. Puedes elegir «Empezar de cero»."))?;

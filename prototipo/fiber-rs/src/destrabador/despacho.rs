@@ -88,7 +88,7 @@ pub fn procesar(store: &mut dyn ObjetivosStore, ejecutor: &dyn EjecutorMision, d
         if !o.politica.destrabador.activado || o.cancelado || o.vencido { break; }
         if !matches!(t.estado, EstadoTarea::EnCurso | EstadoTarea::EsperandoAprobacion | EstadoTarea::Bloqueada | EstadoTarea::AuditoriaIncompleta | EstadoTarea::FallidaAuditoria | EstadoTarea::Fallida | EstadoTarea::Parcial) { continue; }
         let Some(v) = t.entrada.variantes.get(t.variante) else { continue };
-        let m: ManifiestoMision = serde_json::from_value(v.manifiesto.clone()).map_err(|e| e.to_string())?;
+        let Ok(m) = serde_json::from_value::<ManifiestoMision>(v.manifiesto.clone()) else { continue };
         let run = t.mision.as_deref().or(t.checkpoint.as_ref().map(|c| c.run_id.as_str()));
         let incidentes = crate::registro_fallos::de_mision(data, &m.project.id, &t.entrada.id, run);
         let actividad_sin_run = format!("{}-{}", id, t.entrada.id);

@@ -169,3 +169,19 @@ fn un_candado_de_proyecto_vacio_no_lo_bloquea_para_siempre() {
     std::fs::write(carpeta.join(".castor-mision.lock"), "").unwrap();
     assert!(misiones.reservar_en_almacen(PROYECTO, &e.data, "dos").is_ok());
 }
+
+#[test]
+fn un_manifiesto_danado_detiene_solo_su_fase() {
+    let e = Entorno::nuevo();
+    let id = e.objetivo(2, vec![e.tarea("mala", "mala.txt", &[]), e.tarea("buena", "buena.txt", &[])]);
+    e.store().cambiar(&id, "danar", &mut |o| {
+        o.tareas[0].entrada.variantes[0].manifiesto.as_object_mut().unwrap().remove("objective");
+        Ok(())
+    }).unwrap();
+    let ejecutor = EjecutorFases::con_pausa(0);
+    paso_objetivo(&mut e.store(), ejecutor.as_ref(), &e.data, &MisionesActivas::nueva(2), &id).unwrap();
+    let mala = e.tarea_de(&id, "mala");
+    assert_eq!((mala.estado, mala.intentos), (EstadoTarea::EsperandoAprobacion, 0));
+    assert!(mala.motivo.starts_with("BLOQUEO:"));
+    assert_eq!(e.tarea_de(&id, "buena").estado, EstadoTarea::Verificada);
+}
