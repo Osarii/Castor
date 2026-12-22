@@ -76,109 +76,126 @@ pub fn despertar(data: PathBuf, id: String) -> Result<(), String> {
     }
     let id_hilo = id.clone();
     let lanzamiento = std::thread::Builder::new().name("quimera-objetivo-autorizado".into()).spawn(move || {
-        let misiones = misiones();
-        let mut store = crate::dependencias::fases::Store::nuevo(data.clone());
-        let ejecutor = EjecutorPorManifiesto::nuevo(data.clone());
-        if let Ok(objetivo) = store.obtener(&id_hilo) {
-            if !objetivo.pausado && !objetivo.cancelado && !objetivo.vencido {
-                if let Err(e) = crate::dependencias::fases::despues_de_integrar(&mut store, &data, &objetivo, true) {
-                    pausar_sin_despacho(&mut store, &id_hilo, Some(&e));
-                }
-            }
-        }
-        let mut hubo_despacho = false;
-        let mut pasos = 0;
-        while pasos < 100 {
-            if let Err(e) = fiber_rs::destrabador::procesar(&mut store, &ejecutor, &data, misiones, &id_hilo) {
-                log::warn!("Destrabador: {e}");
-            }
-            let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-            let objetivo = match store.obtener(&id_hilo) {
-                Ok(o) => o,
-                Err(_) => {
-                    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
-                    return;
-                }
-            };
-            if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
-                drop(turno);
-                if cerrar_proyecto(&data, misiones, &objetivo) { pasos += 1; continue; }
-                activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
-                return;
-            }
-            if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
-                activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
-                return;
-            }
-            if let Err(e) = crate::dependencias::fases::comprobar_herramientas(&data, &objetivo) {
-                pausar_sin_despacho(&mut store, &id_hilo, Some(&e));
-                activos().lock().unwrap_or_else(|p| p.into_inner()).remove(&id_hilo);
-                return;
-            }
-            drop(turno);
-            match paso_objetivo(&mut store, &ejecutor, &data, misiones, &id_hilo) {
-                Ok(true) => {
-                    hubo_despacho = true;
-                    pasos += 1;
-                }
-                Ok(false) => {
-                    if fiber_rs::destrabador::procesar(&mut store, &ejecutor, &data, misiones, &id_hilo).unwrap_or(false) {
-                        pasos += 1;
-                        continue;
-                    }
-                    let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-                    let actual = store.obtener(&id_hilo);
-                    if actual.as_ref().is_ok_and(|o| o.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado) {
-                        drop(turno);
-                        if actual.is_ok_and(|o| cerrar_proyecto(&data, misiones, &o)) { pasos += 1; continue; }
-                        activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
-                        return;
-                    }
-                    // Una respuesta llegada durante el último paso no puede perder su despertar.
-                    if actual.as_ref().is_ok_and(|o| o.tareas.iter().zip(&objetivo.tareas)
-                        .any(|(a, b)| a.estado != b.estado && a.estado == fiber_rs::objetivos::EstadoTarea::Pendiente)) { continue; }
-                    if actual.as_ref().is_ok_and(|o| !o.pausado && !o.cancelado && !o.vencido
-                        && o.ejecucion_automatica()
-                        && (fiber_rs::fases_integracion::tiene_integracion_pendiente(o)
-                            || (!o.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada)
-                                && (0..o.tareas.len()).any(|i| o.lista(i))))) {
-                        drop(turno);
-                        std::thread::sleep(std::time::Duration::from_secs(2));
-                        continue;
-                    }
-                    let aviso = if let Some(aviso) = actual.as_ref().ok().and_then(aviso_auditoria_incompleta) {
-                        Some(aviso)
-                    } else if objetivo.ejecucion_automatica() {
-                        Some("El despacho se detuvo. Consulta el motivo de las fases pendientes o bloqueadas.")
-                    } else { aviso_sin_despacho(hubo_despacho) };
-                    if !actual.is_ok_and(|o| o.fallo_por_presupuesto()
-                        || o.tareas.iter().any(|t| t.agoto_por_pruebas() || t.esperando_cuota())) {
-                        pausar_sin_despacho(&mut store, &id_hilo, aviso);
-                    }
-                    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
-                    return;
-                }
-                Err(e) => {
-                    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Err(e) = fiber_rs::objetivo_reinicio::recuperar_objetivo(&mut store, &data, &id_hilo)
-                        .and_then(|()| fiber_rs::fases_reconciliar::reconciliar_objetivo(&mut store, &data, &id_hilo)) {
-                        log::warn!("No se pudo recuperar el objetivo {id_hilo}: {e}");
-                    }
-                    pausar_sin_despacho(&mut store, &id_hilo, Some(&format!("Despacho detenido: {e}")));
-                    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
-                    return;
-                }
-            }
-        }
-        let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-        pausar_sin_despacho(&mut store, &id_hilo, Some("Despacho detenido tras alcanzar el límite de 100 tareas por autorización."));
-        activos().lock().unwrap_or_else(|e| e.into_inner()).remove(&id_hilo);
+        con_rescate(&data, &id_hilo, || trabajar(&data, &id_hilo));
     });
     if let Err(e) = lanzamiento {
         activos().lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
         return Err(format!("No se pudo iniciar trabajador autorizado: {e}"));
     }
     Ok(())
+}
+
+/// Un error interno del trabajador no puede dejar el proyecto «trabajando» hasta reiniciar la app.
+fn con_rescate(data: &Path, id: &str, trabajo: impl FnOnce()) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(trabajo)).is_ok() { return; }
+    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    let mut store = StorePorOperacion::nuevo(data.to_owned());
+    detener_por_error(&mut store, data, id, "error interno del motor. El trabajo guardado se conserva");
+}
+
+/// Recupera lo que quedó en curso, pausa el objetivo con el motivo y suelta al trabajador.
+fn detener_por_error(store: &mut dyn ObjetivosStore, data: &Path, id: &str, error: &str) {
+    if let Err(e) = fiber_rs::objetivo_reinicio::recuperar_objetivo(store, data, id)
+        .and_then(|()| fiber_rs::fases_reconciliar::reconciliar_objetivo(store, data, id)) {
+        log::warn!("No se pudo recuperar el objetivo {id}: {e}");
+    }
+    pausar_sin_despacho(store, id, Some(&format!("Despacho detenido: {error}")));
+    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+}
+
+fn trabajar(data: &Path, id: &str) {
+    let misiones = misiones();
+    let mut store = crate::dependencias::fases::Store::nuevo(data.to_owned());
+    let ejecutor = EjecutorPorManifiesto::nuevo(data.to_owned());
+    if let Ok(objetivo) = store.obtener(id) {
+        if !objetivo.pausado && !objetivo.cancelado && !objetivo.vencido {
+            if let Err(e) = crate::dependencias::fases::despues_de_integrar(&mut store, data, &objetivo, true) {
+                pausar_sin_despacho(&mut store, id, Some(&e));
+            }
+        }
+    }
+    let mut hubo_despacho = false;
+    let mut pasos = 0;
+    while pasos < 100 {
+        if let Err(e) = fiber_rs::destrabador::procesar(&mut store, &ejecutor, data, misiones, id) {
+            log::warn!("Destrabador: {e}");
+        }
+        let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let objetivo = match store.obtener(id) {
+            Ok(o) => o,
+            Err(_) => {
+                activos().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+                return;
+            }
+        };
+        if objetivo.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado {
+            drop(turno);
+            if cerrar_proyecto(data, misiones, &objetivo) { pasos += 1; continue; }
+            activos().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+            return;
+        }
+        if objetivo.pausado || objetivo.cancelado || objetivo.vencido {
+            activos().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+            return;
+        }
+        if let Err(e) = crate::dependencias::fases::comprobar_herramientas(data, &objetivo) {
+            pausar_sin_despacho(&mut store, id, Some(&e));
+            activos().lock().unwrap_or_else(|p| p.into_inner()).remove(id);
+            return;
+        }
+        drop(turno);
+        match paso_objetivo(&mut store, &ejecutor, data, misiones, id) {
+            Ok(true) => {
+                hubo_despacho = true;
+                pasos += 1;
+            }
+            Ok(false) => {
+                if fiber_rs::destrabador::procesar(&mut store, &ejecutor, data, misiones, id).unwrap_or(false) {
+                    pasos += 1;
+                    continue;
+                }
+                let turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+                let actual = store.obtener(id);
+                if actual.as_ref().is_ok_and(|o| o.estado() == fiber_rs::objetivos::EstadoObjetivo::Verificado) {
+                    drop(turno);
+                    if actual.is_ok_and(|o| cerrar_proyecto(data, misiones, &o)) { pasos += 1; continue; }
+                    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+                    return;
+                }
+                // Una respuesta llegada durante el último paso no puede perder su despertar.
+                if actual.as_ref().is_ok_and(|o| o.tareas.iter().zip(&objetivo.tareas)
+                    .any(|(a, b)| a.estado != b.estado && a.estado == fiber_rs::objetivos::EstadoTarea::Pendiente)) { continue; }
+                if actual.as_ref().is_ok_and(|o| !o.pausado && !o.cancelado && !o.vencido
+                    && o.ejecucion_automatica()
+                    && (fiber_rs::fases_integracion::tiene_integracion_pendiente(o)
+                        || (!o.tareas.iter().any(|t| t.estado == fiber_rs::objetivos::EstadoTarea::Bloqueada)
+                            && (0..o.tareas.len()).any(|i| o.lista(i))))) {
+                    drop(turno);
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    continue;
+                }
+                let aviso = if let Some(aviso) = actual.as_ref().ok().and_then(aviso_auditoria_incompleta) {
+                    Some(aviso)
+                } else if objetivo.ejecucion_automatica() {
+                    Some("El despacho se detuvo. Consulta el motivo de las fases pendientes o bloqueadas.")
+                } else { aviso_sin_despacho(hubo_despacho) };
+                if !actual.is_ok_and(|o| o.fallo_por_presupuesto()
+                    || o.tareas.iter().any(|t| t.agoto_por_pruebas() || t.esperando_cuota())) {
+                    pausar_sin_despacho(&mut store, id, aviso);
+                }
+                activos().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+                return;
+            }
+            Err(e) => {
+                let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+                detener_por_error(&mut store, data, id, &e);
+                return;
+            }
+        }
+    }
+    let _turno = super::CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    pausar_sin_despacho(&mut store, id, Some("Despacho detenido tras alcanzar el límite de 100 tareas por autorización."));
+    activos().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
 }
 
 fn cerrar_proyecto(data: &Path, misiones: &MisionesActivas, o: &fiber_rs::objetivos::Objetivo) -> bool {
@@ -403,6 +420,24 @@ pub fn cancelar_misiones_del_objetivo(objetivo: &Value) {
 mod tests {
     use super::*;
     use fiber_rs::objetivos::{Modo, NuevoObjetivo, Politica};
+
+    #[test]
+    fn un_error_interno_del_trabajador_pausa_el_proyecto_y_lo_suelta() {
+        let data = std::env::temp_dir().join(format!("quimera-rescate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&data).unwrap();
+        let mut objetivo = NuevoObjetivo { solicitud_id: uuid::Uuid::new_v4().to_string(), titulo: "prueba".into(),
+            cuenta_codex: None, cuenta_claude: None, cuenta_agy: None, politica: Politica::default(), tareas: vec![] }.construir();
+        objetivo.pausado = false;
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        store.crear(&objetivo).unwrap();
+        activos().lock().unwrap_or_else(|e| e.into_inner()).insert(objetivo.id.clone());
+        let (carpeta, id) = (data.clone(), objetivo.id.clone());
+        let _ = std::thread::spawn(move || con_rescate(&carpeta, &id, || panic!("fallo simulado"))).join();
+        assert!(!trabajando(&objetivo.id));
+        let guardado = store.obtener(&objetivo.id).unwrap();
+        assert!(guardado.pausado && guardado.avisos.iter().any(|a| a.contains("error interno")), "{:?}", guardado.avisos);
+        std::fs::remove_dir_all(data).unwrap();
+    }
 
     #[test]
     fn recuperacion_reserva_el_proyecto_real_y_no_un_centinela_global() {
