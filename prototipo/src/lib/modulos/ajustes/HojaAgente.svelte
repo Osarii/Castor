@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
-  import { aparecer, relleno } from '$lib/ui/movimiento';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import { aparecer } from '$lib/ui/movimiento';
   import { modalNativo } from '$lib/ui/transicion';
   import AgentePersonalizado from './AgentePersonalizado.svelte';
   import type { LlaveAgente } from '$lib/servicios/registroAgentes';
@@ -26,17 +27,17 @@
   }
 </script>
 
-<dialog class="vista-escritorio" aria-labelledby="titulo-hoja-agente" use:modalNativo use:aparecer
+<dialog aria-labelledby="titulo-hoja-agente" use:modalNativo use:aparecer
   oncancel={e => { e.preventDefault(); if (!guardando) cerrar(); }}>
   <h2 id="titulo-hoja-agente">{titulo}</h2>
   {#if proveedor}
     <form onsubmit={e => { e.preventDefault(); void guardar(); }}>
-      <label>Llave de API<input class="control-vista" type="password" bind:value={llave} required autocomplete="off" disabled={guardando} /></label>
+      <label>Llave de API<input type="password" bind:value={llave} required autocomplete="off" disabled={guardando} /></label>
       <p>Quimera guarda la llave en el llavero y la activa si el proveedor la valida.</p>
       {#if error}<p class="seleccionable error" role="alert">{error}</p>{/if}
       <div class="acciones">
-        <button type="button" class="control-vista" onclick={cerrar} disabled={guardando}>Cancelar</button>
-        <button class="control-vista primaria-vista" use:relleno disabled={guardando || !llave.trim()}>{guardando ? 'Comprobando…' : 'Guardar y activar'}</button>
+        <BotonPagina variante="suave" onclick={cerrar} disabled={guardando}>Cancelar</BotonPagina>
+        <BotonPagina type="submit" ocupado={guardando} textoOcupado="Comprobando…" disabled={!llave.trim()}>Guardar y activar</BotonPagina>
       </div>
     </form>
   {:else}
@@ -45,11 +46,14 @@
 </dialog>
 
 <style>
-  dialog { width:min(460px,calc(100% - 24px)); max-height:calc(100% - 48px); margin:50px auto auto;
-    padding:16px; border:1px solid var(--linea2); border-radius:0 0 var(--r-sm) var(--r-sm); background:var(--panel); }
-  h2 { font-size:16px; margin:0 0 10px; }
-  form, label { display:grid; gap:6px; }
-  label, p { font-size:var(--f-base); margin:0; }
-  .acciones { display:flex; justify-content:flex-end; gap:6px; margin-top:8px; }
-  .error { color:var(--rojo); }
+  dialog { box-sizing:border-box; width:min(540px, calc(100% - 32px)); max-height:calc(100% - 48px); margin:24px auto auto;
+    padding:clamp(18px, 4vw, 32px); border:0; border-radius:0 0 16px 16px; background:var(--hoy-fondo); color:var(--txt); overflow:auto; }
+  h2 { font:700 clamp(28px, 4vw, 38px)/1.05 var(--titulo); color:var(--hoy-titulo); margin:0 0 22px; overflow-wrap:anywhere; }
+  form, label { display:grid; gap:8px; }
+  label, p { font:15px/1.4 var(--sans); margin:0; overflow-wrap:anywhere; }
+  input { padding:9px 12px; border:0; border-radius:9px; background:var(--hoy-suave); }
+  input:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
+  p { color:var(--txt2); }
+  .acciones { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .error { color:var(--hoy-rojo-texto); }
 </style>

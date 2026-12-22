@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es-CR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agentes · ensayo</title>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import './hoyFixture.ts';
+    import { mount } from 'svelte';
+    const { default: AgentesHarness } = await import('./AgentesHarness.svelte');
+    mount(AgentesHarness, { target: document.getElementById('app') });
+  </script>
+</body>
+</html>

@@ -2,13 +2,15 @@
   import { abrirTareaTablero } from '$lib/shell/accionesSeccion';
   import type { InstalacionAgente } from '$lib/servicios/registroAgentes';
   import { ventanas, type Lectura } from '../cuotas/modelo';
+  import type { AgenteActivo } from '$lib/shell/armazonModelo';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import CuotaAgente from './CuotaAgente.svelte';
-  import { camposConfiguracion, iconoHistorial, textoCorrida, textosAccion, type FilaAgente, type HistorialAgente } from './registroAgentesModelo';
+  import { camposConfiguracion, iconoHistorial, motivoVisibleAgente, textoCorrida, textosAccion, type FilaAgente, type HistorialAgente } from './registroAgentesModelo';
 
-  let { fila, cuenta, cuota, ahora, historial, instalacion, modelos, ejecutar, bloqueado, operacion }: {
+  let { fila, cuenta, cuota, ahora, historial, instalacion, modelos, tituloTrabajo, ejecutar, bloqueado, operacion }: {
     fila: FilaAgente; cuenta?: string; cuota?: Lectura; ahora: number; historial?: HistorialAgente[];
-    instalacion?: InstalacionAgente | null; modelos?: string[]; ejecutar: () => void; bloqueado: boolean;
+    instalacion?: InstalacionAgente | null; modelos?: string[]; tituloTrabajo: (trabajo: AgenteActivo) => string; ejecutar: () => void; bloqueado: boolean;
     operacion?: { texto: string; pendiente: boolean; error?: boolean };
   } = $props();
   const campos = $derived(camposConfiguracion(fila, instalacion, modelos));
@@ -25,18 +27,21 @@
 
 <section>
   <h3>Estado</h3>
-  <p>{fila.estado}</p>
+  <p class="estado" class:en-marcha={fila.grupo === 'trabajando'}
+    class:atencion={fila.estado === 'Requiere atención' && !(fila.api && fila.accion === 'llave') && fila.instalado}>
+    {fila.api && fila.accion === 'llave' ? 'Sin llave' : fila.grupo === 'ausentes' ? 'Sin instalar' : fila.estado}
+  </p>
   {#if cuenta}<p>{cuenta}</p>{/if}
-  {#if fila.motivo}<p class="seleccionable">{fila.motivo}</p>{/if}
+  {#if fila.motivo}<p class="seleccionable">{motivoVisibleAgente(fila)}</p>{/if}
   {#each fila.actividad ?? [] as trabajo}
-    <p>{[trabajo.proyecto, trabajo.fase?.texto, trabajo.etapa].filter(Boolean).join(' · ')}</p>
+    <p>{[trabajo.proyecto, tituloTrabajo(trabajo), trabajo.etapa].filter(Boolean).join(' · ')}</p>
     {#if trabajo.fase}
       {@const destino = trabajo.fase.destino}
-      <button class="control-vista" onclick={() => abrirTareaTablero(...destino)}>Ir a la fase</button>
+      <BotonPagina tamano="fila" variante="suave" onclick={() => abrirTareaTablero(...destino)}>Ir a la fase</BotonPagina>
     {/if}
   {/each}
-  {#if fila.accion && fila.activo && (fila.grupo === 'listos' || fila.grupo === 'api')}
-    <button class="control-vista" onclick={ejecutar} disabled={bloqueado}>{textosAccion[fila.accion]}</button>
+  {#if fila.accion && fila.grupo !== 'trabajando'}
+    <BotonPagina tamano="fila" variante="suave" onclick={ejecutar} disabled={bloqueado}>{textosAccion[fila.accion]}</BotonPagina>
   {/if}
   {#if operacion}<p class="seleccionable" role={operacion.error ? 'alert' : 'status'}>{operacion.texto}</p>{/if}
 </section>
@@ -57,7 +62,7 @@
           <Icono nombre={iconoHistorial(corrida.resultado)} tamano={14} />
           {#if corrida.destino}
             {@const destino = corrida.destino}
-            <button class="fila-vista" onclick={() => abrirTareaTablero(...destino)}>{textoCorrida(corrida, ahora)}</button>
+            <button class="enlace-fase" onclick={() => abrirTareaTablero(...destino)}>{textoCorrida(corrida, ahora)}</button>
           {:else}{textoCorrida(corrida, ahora)}{/if}
         </li>
       {/each}
@@ -76,21 +81,24 @@
 {/if}
 
 <style>
-  section { padding-block:10px; border-top:1px solid var(--linea); font-size:var(--f-sec); }
-  h3 { margin:0 0 6px; color:var(--txt2); font-size:var(--f-sec); font-weight:600; }
+  section { display:grid; justify-items:start; gap:6px; min-width:0; margin-block:20px; font-size:14px; }
+  h3 { margin:0; color:var(--hoy-titulo); font:700 20px var(--titulo); }
   p, dl, ol { margin:0; }
-  p + p, p + button { margin-top:6px; }
-  p, dd { overflow-wrap:anywhere; }
+  p, dd, li { overflow-wrap:anywhere; }
+  p { color:var(--txt2); }
+  section > :global(.boton-pagina) { margin-block:3px; }
+  section :global(.ventana) { width:100%; }
+  .estado { font-weight:600; }
+  .en-marcha { color:var(--hoy-verde); }
+  .atencion, [role='alert'] { color:var(--hoy-rojo-texto); }
   dl { display:grid; gap:3px; }
-  dt { color:var(--txt3); }
-  dd { margin:0 0 5px; white-space:pre-line; }
+  dt { color:var(--txt2); }
+  dd { margin:0 0 6px; white-space:pre-line; }
   ol { padding:0; list-style:none; }
-  .evento { position:relative; display:grid; grid-template-columns:14px minmax(0,1fr); align-items:start; gap:8px; padding-block:5px; }
-  .evento:not(:last-child)::after { content:''; position:absolute; inset-block:21px -3px; inset-inline-start:6px; border-inline-start:1px solid var(--linea2); }
-  .evento :global(.ic) { margin-block-start:2px; color:var(--txt2); }
-  .termino :global(.ic) { color:var(--ok); }
-  .fallo :global(.ic) { color:var(--rojo); }
-  .cuota :global(.ic) { color:var(--atn); }
-  li button { width:100%; padding:3px; text-align:start; }
-  [role='alert'] { color:var(--rojo); }
+  .evento { display:grid; grid-template-columns:14px minmax(0,1fr); align-items:start; gap:8px; padding-block:5px; }
+  .evento :global(.ic) { margin-block-start:3px; color:var(--txt2); }
+  .fallo :global(.ic), .cuota :global(.ic) { color:var(--hoy-rojo-texto); }
+  .enlace-fase { border-radius:5px; text-align:start; }
+  .enlace-fase:hover { background:var(--hoy-fila); }
+  .enlace-fase:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
 </style>

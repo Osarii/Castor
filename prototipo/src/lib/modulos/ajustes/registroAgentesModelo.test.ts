@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { accesoAgente, camposConfiguracion, capacidadesAgente, cuentaRegresivaCuota, giroCuota, gruposAgentes, historialAgentes, iconoHistorial, perfilAgente, presentarAgente, seleccionarAgente } from './registroAgentesModelo';
+import { accesoAgente, camposConfiguracion, capacidadesAgente, cuentaRegresivaCuota, agruparFilasAgentes, gruposAgentes, historialAgentes, iconoHistorial, perfilAgente, presentarAgente, seleccionarAgente } from './registroAgentesModelo';
 import { fuenteAgenteSeleccionada } from '$lib/shell/armazonModelo';
 import type { EstadoAgente, LlaveAgente } from '$lib/servicios/registroAgentes';
 
@@ -136,7 +136,16 @@ test('la cuenta regresiva usa la marca real y distingue la cuota vigente de la c
   expect(cuentaRegresivaCuota(1, ahora + 1000, ahora)).toBeUndefined();
 });
 
-test('el arco se extiende por ambas mitades y los hitos usan sus propios iconos', () => {
-  expect([0, 25, 50, 75, 100].map(giroCuota)).toEqual([[0, 0], [90, 0], [180, 0], [180, 90], [180, 180]]);
+test('los hitos usan sus propios iconos', () => {
   expect(['Terminó', 'Con errores', 'Cuota agotada', 'Registrada'].map(iconoHistorial)).toEqual(['hecho', 'alerta', 'reloj', 'onda']);
+});
+
+test('la vista deja las llaves ausentes en servicios y muestra acceso válido o errores en su sección', () => {
+  const ausente = presentarAgente(remoto, accesoAgente(remoto, undefined, true));
+  const invalida = presentarAgente(remoto, accesoAgente(remoto, { ...llave, estado: 'invalida' }));
+  const lista = presentarAgente(remoto, accesoAgente(remoto, llave));
+  const trabajando = presentarAgente(cli, accesoAgente(cli), { estado: 'Trabajando' });
+  expect(agruparFilasAgentes([ausente, invalida, lista, trabajando])).toMatchObject({
+    api: [ausente], pendientes: [invalida], listos: [lista], trabajando: [trabajando], ausentes: [],
+  });
 });

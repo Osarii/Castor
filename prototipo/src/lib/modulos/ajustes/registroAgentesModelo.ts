@@ -1,5 +1,5 @@
 import type { EstadoAgente, InstalacionAgente, LlaveAgente } from '$lib/servicios/registroAgentes';
-import { aliasAgente, type estadoAgente } from '$lib/shell/armazonModelo';
+import { aliasAgente, type AgenteActivo, type estadoAgente } from '$lib/shell/armazonModelo';
 import type { CuentaCodex, ProveedorCuenta } from '$lib/servicios/cuentasCodex';
 import type { FilaConsumo } from '$lib/servicios/consumo';
 import type { TareaProyecto } from '../hoy/hoyModelo';
@@ -86,6 +86,35 @@ export function presentarAgente(agente: EstadoAgente, acceso: Acceso, actividad?
 }
 export type FilaAgente = ReturnType<typeof presentarAgente>;
 
+/** El inventario conserva sus estados. Estas secciones ordenan cómo se muestran. */
+export function agruparFilasAgentes(filas: readonly FilaAgente[]) {
+  const grupos: Record<GrupoAgentes, FilaAgente[]> = { trabajando: [], listos: [], pendientes: [], api: [], ausentes: [] };
+  for (const fila of filas) {
+    let grupo = fila.grupo;
+    if (grupo === 'api' && fila.activo) grupo = fila.estado === 'Requiere atención' ? 'pendientes' : 'listos';
+    else if (grupo === 'api' && (fila.accion === 'reemplazar' || fila.accion === 'activar')) grupo = 'pendientes';
+    grupos[grupo].push(fila);
+  }
+  return grupos;
+}
+
+export function motivoVisibleAgente(fila: FilaAgente) {
+  if (!fila.motivo) return;
+  if (fila.accion === 'sesion') return 'Iniciá sesión para usar este agente.';
+  if (fila.accion === 'reemplazar') return 'La llave no funciona. Reemplazala para volver a usar este agente.';
+  if (fila.accion === 'activar') return 'Activá la llave para usar este agente.';
+  if (fila.accion === 'llave' && !fila.api) return 'Agregá una llave para usar este agente.';
+  if (fila.estado_sesion === 'error_de_ejecucion' && fila.accion === 'comprobar' && !fila.activo) return 'Falló el acceso. Revisá los permisos y la instalación.';
+  return fila.motivo;
+}
+
+export function tituloActividadAgente(trabajo: AgenteActivo, tareas: readonly TareaProyecto[]) {
+  const destino = trabajo.fase?.destino;
+  const tarea = destino && tareas.find(t => t.proyecto.id === destino[0] && t.id === destino[1]);
+  const fase = tarea && tarea.objetivo.tareas.find(f => f.id === destino[2]);
+  return fase?.plan_fase?.titulo?.trim() || fase?.criterio?.trim() || trabajo.fase?.texto || trabajo.objetivo || 'Fase sin título';
+}
+
 export const seleccionarAgente = (filas: readonly FilaAgente[], id: string) => filas.find(fila => fila.id === id);
 
 export function camposConfiguracion(fila: FilaAgente, instalacion?: InstalacionAgente | null, modelos?: string[], sugeridos?: string[]) {
@@ -157,11 +186,6 @@ export function cuentaRegresivaCuota(restante: number | null, reinicio: number |
   const reloj = [Math.floor(segundos / 3600) % 24, Math.floor(segundos / 60) % 60, segundos % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
   return dias ? `${dias} d ${reloj}` : reloj;
-}
-
-export function giroCuota(restante: number): [number, number] {
-  const grados = Math.max(0, Math.min(100, restante)) * 3.6;
-  return [Math.min(180, grados), Math.max(0, grados - 180)];
 }
 
 export function iconoHistorial(resultado: string) {
