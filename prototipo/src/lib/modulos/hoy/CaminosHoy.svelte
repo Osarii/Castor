@@ -1,28 +1,49 @@
 <script lang="ts">
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
+  import { untrack } from 'svelte';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
-  import { alfaCamino, apotema, caminosPortada, type TramoCamino } from './caminosHoyModelo';
+  import { alfaCamino, apotema, caminosPortada, DURACION_RECORRIDO, ENTRADA_CAMINO, recorrido, type TramoCamino } from './caminosHoyModelo';
 
-  let { figura, texto, lados }: { figura?: HTMLElement; texto?: HTMLElement; lados: number } = $props();
+  let { figura, texto, lados, activo = true }: {
+    figura?: HTMLElement;
+    texto?: HTMLElement;
+    lados: number;
+    /** Al apagarse, los caminos se recogen hacia la figura; al volver, crecen desde ella. */
+    activo?: boolean;
+  } = $props();
 
   // El parpadeo es lento: con 30 cuadros alcanza.
   const INTERVALO = 1000 / 30 - .5;
+  // Solo un cambio real de cantidad vuelve a preparar los caminos.
+  const cuantos = $derived(lados);
   let canvas: HTMLCanvasElement;
+  let alternar: ((ver: boolean) => void) | undefined;
+  $effect(() => { const ver = activo; alternar?.(ver); });
 
   $effect(() => {
     const ctx = canvas.getContext('2d');
     if (!ctx || !figura || !texto) return;
-    const f = figura, t = texto, n = lados;
+    const f = figura, t = texto, n = cuantos;
     let tramos: TramoCamino[] = [], colores: string[] = [], junta = 1;
     let pendiente = true, ultimo = -Infinity, inicio: number | undefined;
+    let estado: 'dentro' | 'sale' | 'fuera' = untrack(() => activo) ? 'dentro' : 'fuera';
+    let crece = false, salida: number | undefined, ultimoMs = 0;
 
-    function pintar(ms: number | null) {
+    function pintar(ms: number | null, hasta = 1) {
       const escala = Math.min(2, window.devicePixelRatio || 1), ancho = canvas.clientWidth, alto = canvas.clientHeight;
       if (!ctx || !ancho || !alto) return;
       const w = Math.round(ancho * escala), h = Math.round(alto * escala);
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       ctx.setTransform(escala, 0, 0, escala, 0, 0);
       ctx.clearRect(0, 0, ancho, alto);
+      if (hasta <= 0) return;
+      ctx.save();
+      if (hasta < 1) {
+        const desde = f.offsetLeft + f.offsetWidth / 2;
+        ctx.beginPath();
+        ctx.rect(0, 0, desde + (ancho - desde) * hasta, alto);
+        ctx.clip();
+      }
       ctx.lineJoin = 'round';
       ctx.lineWidth = junta;
       for (const { puntos, tono, espera } of tramos) {
@@ -38,22 +59,40 @@
         ctx.stroke();
         ctx.globalCompositeOperation = 'source-over';
       }
+      ctx.restore();
     }
 
     const reloj = lienzoVisible(canvas, ahora => {
       if (movimientoReducido() || !document.hasFocus()) {
-        if (pendiente) pintar(null);
+        if (estado === 'sale') { estado = 'fuera'; pendiente = true; }
+        if (pendiente) pintar(null, estado === 'fuera' ? 0 : 1);
         pendiente = false;
         return false;
       }
-      if (!pendiente && ahora - ultimo < INTERVALO) return true;
+      if (estado === 'fuera') {
+        if (pendiente) pintar(null, 0);
+        pendiente = false;
+        return false;
+      }
+      if (estado === 'sale') {
+        salida ??= ahora;
+        const queda = 1 - recorrido(ahora - salida);
+        pintar(ultimoMs, queda);
+        if (queda <= 0) estado = 'fuera';
+        return estado === 'sale';
+      }
+      const creciendo = crece && (inicio === undefined || ahora - inicio < DURACION_RECORRIDO);
+      if (!pendiente && !creciendo && ahora - ultimo < INTERVALO) return true;
       ultimo = ahora;
       pendiente = false;
       inicio ??= ahora;
-      pintar(ahora - inicio);
+      ultimoMs = ahora - inicio + (crece ? ENTRADA_CAMINO : 0);
+      pintar(ultimoMs, crece ? recorrido(ahora - inicio) : 1);
       return true;
     });
     function medir() {
+      // Mientras se recogen conservan su forma, aunque el texto ya sea otro.
+      if (estado === 'sale') return;
       const estilo = getComputedStyle(canvas);
       colores = [1, 2, 3].map(i => estilo.getPropertyValue(`--camino-${i}`).trim());
       junta = Math.max(1, apotema(f.offsetWidth, n) * .037);
@@ -65,6 +104,12 @@
       pendiente = true;
       reloj.pedir();
     }
+    alternar = ver => {
+      if (ver === (estado === 'dentro')) return;
+      estado = ver ? 'dentro' : estado === 'fuera' ? 'fuera' : 'sale';
+      if (ver) { crece = true; inicio = undefined; medir(); }
+      else { salida = undefined; reloj.pedir(); }
+    };
     const tema = new MutationObserver(medir);
     tema.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-daltonismo', 'data-estimulacion'] });
     const medida = new ResizeObserver(medir);
@@ -75,6 +120,7 @@
     window.addEventListener('blur', medir);
     medir();
     return () => {
+      alternar = undefined;
       tema.disconnect();
       medida.disconnect();
       preferencia.removeEventListener('change', medir);

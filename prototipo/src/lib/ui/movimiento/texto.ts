@@ -93,18 +93,20 @@ type OpcionesTexto = {
   dur?: number; cada?: number; curva?: NombreCurva; vars?: Vars; mascara?: boolean;
   /** Deja el texto oculto y en pausa hasta llamar a continuar(). */
   esperar?: boolean;
+  /** Segundos con el texto oculto antes de empezar. */
+  retraso?: number;
 };
 const separacion = { letras: .014, palabras: .035, renglones: .09 };
 
 /** El texto sube desde una máscara. Al terminar, el DOM vuelve a quedar como estaba. */
 export function revelarTexto(el: HTMLElement, opciones: OpcionesTexto = {}) {
-  const { por = 'palabras', dur = 1, curva = 'expoPura.out', vars = { yPct: 125 }, mascara = true, esperar } = opciones;
+  const { por = 'palabras', dur = 1, curva = 'expoPura.out', vars = { yPct: 125 }, mascara = true, esperar, retraso = 0 } = opciones;
   const cada = opciones.cada ?? separacion[por];
   const secuencia = linea({ dur, curva, libre: true });
   if (movimientoReducido() || armazonQuieto(el)) return Object.assign(secuencia, { revertir() {} });
   const division = dividirTexto(el, { letras: por === 'letras', mascara });
-  if (por === 'renglones') division.renglones().forEach((renglon, i) => secuencia.desde(renglon, vars, {}, i * cada));
-  else secuencia.desde(por === 'letras' ? division.letras : division.palabras, vars, { escalonar: cada }, 0);
+  if (por === 'renglones') division.renglones().forEach((renglon, i) => secuencia.desde(renglon, vars, {}, retraso + i * cada));
+  else secuencia.desde(por === 'letras' ? division.letras : division.palabras, vars, { escalonar: cada }, retraso);
   void secuencia.terminado.then(division.revertir);
   if (esperar) secuencia.preparar(); else secuencia.reproducir();
   return Object.assign(secuencia, { revertir() { secuencia.matar(); division.revertir(); } });

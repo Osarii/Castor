@@ -51,6 +51,20 @@ export function vigasProyecto(lados: readonly TonoLado[], ms: number | null, gru
   });
 }
 
+export const DURACION_CAMBIO = 700;
+/** Una fase que cambia de estado: su viga se separa, toma el color nuevo y vuelve a encajar. Al salir del rojo espera a que se recojan los caminos. */
+export function cambioLado(antes: TonoLado, ahora: TonoLado, ms: number) {
+  if (antes === ahora) return { fuera: 0, mezcla: 1 };
+  const k = Math.min(1, Math.max(0, (ms - esperaCambio(antes)) / DURACION_CAMBIO));
+  return { fuera: .07 * Math.sin(Math.PI * k), mezcla: suave(Math.min(1, Math.max(0, (k - .2) / .5))) };
+}
+export const esperaCambio = (antes: TonoLado) => antes === 'atencion' ? 380 : 0;
+/** Separa una viga del centro, en la dirección de su lado. */
+export function separarViga(puntos: readonly [number, number][], lados: number, i: number, fuera: number): [number, number][] {
+  const hacia = -Math.PI / 2 + Math.PI * 2 / lados * (i + .5);
+  return puntos.map(([x, y]) => [x + Math.cos(hacia) * fuera, y + Math.sin(hacia) * fuera]);
+}
+
 /** Objetivo de cada proyecto, en el orden de la lista. Lo que lleva días quieto no reclama la portada. */
 export function candidatosHoy<T extends TareaProyecto>(tarjetas: readonly TarjetaProyectoHoy<T>[], ahora: number): CandidatoHoy[] {
   return tarjetas.flatMap(p => p.tarea ? [{

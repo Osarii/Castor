@@ -65,6 +65,10 @@ export function caminosPortada({ ancho, alto, figura, texto, lados }: MedidasCam
 
 const suave = (k: number) => k * k * (3 - 2 * k);
 const CICLO = 2400, ENTRADA = 500;
+export const ENTRADA_CAMINO = ENTRADA;
+/** Tiempo que tardan en recogerse hacia la figura o en crecer desde ella. */
+export const DURACION_RECORRIDO = 600;
+export const recorrido = (ms: number) => suave(Math.min(1, Math.max(0, ms / DURACION_RECORRIDO)));
 /** Parpadeo lento, al mismo ritmo que la fase que falló. Sin movimiento quedan quietos y completos. */
 export function alfaCamino(ms: number | null, espera: number) {
   if (ms === null) return 1;
