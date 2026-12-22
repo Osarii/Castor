@@ -9,13 +9,13 @@
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { nav, irPestana, irProyecto, irTarea, irSeccion } = usarNavegacion();
 
-  import { buscarProyecto, chats, tareasUI, tareasVisibles, abrirPestanaTarea, marcarVista, recordarPestana } from '$lib/estado';
+  import { buscarProyecto, chats, guardarContextoLocal, tareasUI, tareasVisibles, abrirPestanaTarea, marcarVista, recordarPestana } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
   import { marcarConfirmacion, type MarcaConfirmacion } from '$lib/ui/Confirmacion.svelte';
   import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import { pestanasProyecto } from '$lib/modulos/registro';
-  import { getContext, untrack } from 'svelte';
+  import { getContext, untrack, type Snippet } from 'svelte';
   import type { PestanaTarea } from '$lib/estado/tareasModelo';
   import { abrirTerminalHumana } from '$lib/modulos/terminal/servicio';
   let errorTerminal = $state('');
@@ -131,13 +131,20 @@
     if (idTarea && !lista) irProyecto(idProyecto);
     else irSeccion(origen?.seccion ?? 'proyectos');
   }
+  async function elegirCarpeta() {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const id = idProyecto, elegida = await open({ directory: true, multiple: false, title: 'Elegí la carpeta del proyecto' });
+    if (typeof elegida !== 'string') return;
+    const previo = chats.contextos[id];
+    guardarContextoLocal(id, { ...previo, repo: elegida, base_commit: previo?.base_commit ?? '', archivos_codigo: previo?.archivos_codigo ?? [], archivos_pruebas: previo?.archivos_pruebas ?? [] });
+  }
 </script>
 
-{#snippet revisionTarea()}
+{#snippet revisionTarea(selector: Snippet)}
   {#if tarea}
     <LimiteVista mensaje="No se pudieron abrir los cambios.">
     {#await import('./DiffTarea.svelte')}<CargaEscritorio mensaje="Cargando cambios…" />{:then modulo}
-      <modulo.default objetivo={tarea} repo={contextoReal?.repo ?? ''} faseInicial={nav.faseCodigo}
+      <modulo.default objetivo={tarea} repo={contextoReal?.repo ?? ''} faseInicial={nav.faseCodigo} {selector}
         alPasarComentarios={() => { comentariosPasados = { tarea: tarea.id, marca: marcarConfirmacion() }; }} />
     {/await}
     </LimiteVista>
@@ -165,7 +172,7 @@
     {:else if nav.pestana === 'codigo'}
       <LimiteVista mensaje="No se pudo abrir Código.">
       {#await import('../inspector/Inspector.svelte')}<CargaEscritorio mensaje="Cargando código…" />{:then modulo}
-        <modulo.default repo={contextoReal?.repo ?? ''} modoInicial={nav.modoCodigo} alCambiar={modo => nav.modoCodigo = modo} revisionTarea={tarea ? revisionTarea : undefined} />
+        <modulo.default repo={contextoReal?.repo ?? ''} modoInicial={nav.modoCodigo} alCambiar={modo => nav.modoCodigo = modo} revisionTarea={tarea ? revisionTarea : undefined} alElegirCarpeta={() => void elegirCarpeta()} />
       {/await}
       </LimiteVista>
     {:else if nav.pestana === 'diseno'}
@@ -235,7 +242,7 @@
   .dialogo-herramienta::backdrop { background:var(--velo-herramienta); }
   .contenido-herramienta { padding:12px; }
   .vista { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; padding-inline:var(--espacio-vista); padding-block-start:var(--espacio-vista); }
-  .vista.codigo { grid-template-rows:minmax(0,1fr); }
+  .vista.codigo { grid-template-rows:minmax(0,1fr); padding:0; overflow:hidden; }
   .vista.hoja-fases { padding:18px clamp(24px, 4cqi, 64px) 32px 58px; }
   .vista.hoja-diseno { grid-template-rows:minmax(0,1fr); padding:0; overflow:hidden; }
   .hoja-diseno .contenido-pestana { min-height:0; }

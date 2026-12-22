@@ -112,13 +112,13 @@ La misma barra de pestañas sirve para dos pantallas distintas: el **proyecto** 
 |---|---|
 | Archivos / Cambios, y recordar cuál | Igual |
 | Árbol de carpetas; leer un archivo, una imagen o un binario; rutas protegidas | Igual |
-| Propiedades: ruta, acceso, estado en Git, origen | La ruta arriba del contenido; lo demás, a su derecha |
+| Propiedades: ruta, acceso, estado en Git, origen | La ruta arriba del contenido; a su derecha, el estado en Git o «Solo lectura» |
 | Cambios de Git, cambios preparados, generados aparte | Igual, cuando no hay tarea |
 | Cambios de la tarea: Esta fase, Desde la última aprobación, Todo | Igual |
 | Archivos por carpeta, imágenes, generados, corridas repetidas, J/K y flechas | Igual |
-| Comentar una línea, resolver, pasar comentarios al chat | Igual |
+| Comentar una línea, resolver, pasar comentarios al chat | Igual; el botón para pasarlos aparece cuando hay alguno |
 | Abrir PR: elegir tarea, revisar el plan, confirmar, enlace | Igual |
-| Actualizar, reintentar, sin carpeta, sin cambios | Igual |
+| Actualizar, reintentar, sin carpeta, sin cambios | Igual; sin carpeta, ahora se elige ahí mismo |
 
 ## Qué se repite
 

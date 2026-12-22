@@ -60,6 +60,14 @@
   extras.actividad_corrida = datos => ({ pasos: pasosEjemplo.slice(Number(datos?.desde ?? 0)), total: pasosEjemplo.length, paso_vivo: vivo ? { tipo: 'comando', inicio_ms: inicio + 180_000, agente: 'codex', rol: 'implementador' } : null, ultimo_evento_ms: inicio + 200_000 });
   extras.instalacion_stack_estado = () => ({ estado: '', paquetes: 0 });
   extras.fase_evidencia = datos => ({ evidence: { run_id: datos?.runId, status: 'VERIFIED', receipts: [{ agent: 'codex', role: 'implementer', exit_code: 0, start_ms: inicio, end_ms: inicio + 200_000 }], audit_verdict: 'PASS', changed_files: ['src/instalador.rs'], file_diffs: [{ path: 'src/instalador.rs', added_lines: 3, removed_lines: 1, truncated: false, patch: '@@ -1,3 +1,5 @@\n pub fn preparar() {\n-    copiar();\n+    incluir();\n+    firmar();\n+    guardar();\n }' }], extra: { arranque_fase: 'Voy a preparar el instalador y probarlo.', comparacion_fase: 'El instalador abre y la biblioteca se ve completa.' } }, captures: [], before: null, after: null });
+  extras.entrega_pr = datos => datos?.accion === 'candidatos' ? [{ tarea: 'fase-1', mision: 'm1', commit_fase: 'a1b2c3d4' }]
+    : { remoto: 'origin', url: 'https://ejemplo.test/vigilia', rama: 'quimera/fase-1', commit: 'a1b2c3d4', rama_base: 'main', sha_base: 'e5f6a7b8', commits: [{ sha: 'a1b2c3d4', asunto: 'Instalador', autor: 'Quimera', verificado: true }], archivos: ['src/instalador.rs'], hooks: [], titulo: 'Instalador', cuerpo: '', huella: 'h' };
+  extras.inspector_arbol = datos => ({ limitado: false, entradas: datos?.ruta === 'src'
+    ? ['biblioteca.rs', 'instalador.rs', 'voz.rs'].map(nombre => ({ ruta: `src/${nombre}`, nombre, carpeta: false, aviso: null }))
+    : [{ ruta: 'src', nombre: 'src', carpeta: true, aviso: null }, { ruta: '.env', nombre: '.env', carpeta: false, aviso: 'Este archivo guarda claves y no se muestra.' }, { ruta: 'README.md', nombre: 'README.md', carpeta: false, aviso: null }] });
+  extras.inspector_contenido = () => Array.from({ length: 60 }, (_, i) => i % 6 ? `    paso_${i}(biblioteca);` : `pub fn parte_${i}() {`).join('\n');
+  extras.inspector_cambios = extras.inspector_cambios_archivos = () => ([['src/instalador.rs', ' M'], ['src/voz.rs', '??'], ['bun.lock', ' M']] as const).map(([ruta, estado]) => ({ ruta, estado, aviso: null }));
+  extras.inspector_diff = () => [{ tipo: 'igual', num_antes: 1, num_despues: 1, contenido: 'pub fn preparar() {' }, { tipo: 'quitada', num_antes: 2, num_despues: null, contenido: '    copiar();' }, { tipo: 'agregada', num_antes: null, num_despues: 2, contenido: '    incluir();' }, { tipo: 'igual', num_antes: 3, num_despues: 3, contenido: '}' }];
   extras.proyecto_cierre = () => ({ estado: consulta.get('cierre') ?? 'terminado', resumen: '## Qué se construyó\nUn reproductor de audiolibros con biblioteca, marcadores y velocidad.\n\n## Cómo se comprobó\nSe abrió la aplicación y se escuchó un capítulo completo.', espera: null, error: consulta.get('cierre') === 'fallido' ? 'No se pudo abrir la página de la biblioteca.' : null, paso: 1, total: 3, web: true, humo_superado: true,
     pasos: [{ titulo: 'Biblioteca', explicacion: 'Se ven los libros.', ruta: '/', estado: 'funciono', captura: null, respuesta: null, error: null }] });
   localStorage.setItem('castor:tablero:p0', JSON.stringify({ vistaTablero: tab === 'tablero' ? 'tablero' : 'lista', manuales: tab === 'tablero' ? [{ id: 'x', texto: 'Cambiar la voz del narrador', comentarios: ['Probar una más grave.'] }, { id: 'y', texto: 'Escribir la ayuda', comentarios: [] }] : [] }));
@@ -67,7 +75,7 @@
   iniciarAccesibilidad();
   document.documentElement.dataset.theme = tema;
   authFde.usuario = { id: 'u', correo: 'prueba@quimera.local', nombre: 'Osarii', github: 'osarii', nombreGithub: 'Osarii', esFde: true } as typeof authFde.usuario;
-  proyectos.lista = proyectosEjemplo.map((p, i) => i ? p : { ...p, nombre: 'Vigilia de libros', base_commit: 'a1b2c3d4e5f6', repo: '/ejemplo/vigilia' });
+  proyectos.lista = proyectosEjemplo.map((p, i) => i ? p : { ...p, nombre: 'Vigilia de libros', base_commit: 'a1b2c3d4e5f6', repo: consulta.has('sincarpeta') ? '' : '/ejemplo/vigilia' });
   proyectos.cargado = true;
   tareasUI.cargado = true;
   const tareas = caso === 'vacio' ? [] : consulta.has('varias') ? [0, 2, 4] : [0];
@@ -104,6 +112,8 @@
   if (caso !== 'vacio') cambiar(caso === 'listo' ? 'lista' : caso === 'alerta' ? 'alerta' : 'trabaja');
   const { irProyecto, irTarea } = usarNavegacion();
   if (tab === 'chat' && tareas.length) { pedirChat('o0'); irTarea('p0', 'o0', 'chat'); }
+  else if (tab === "inspector") usarNavegacion().irSeccion("inspector");
+  else if (consulta.has('tarea') && tareas.length) irTarea('p0', 'o0', tab === 'cambios' ? 'diff' : tab as 'fases' | 'codigo');
   else irProyecto('p0', tab === 'portada' ? 'lienzo' : tab === 'cambios' ? 'diff' : tab === 'tablero' ? 'fases' : tab as 'fases' | 'diseno' | 'codigo' | 'chat');
 </script>
 

@@ -8,7 +8,7 @@
     ready,
     blocked,
     address,
-   
+
     history = [],
     hasPage,
     onopen,

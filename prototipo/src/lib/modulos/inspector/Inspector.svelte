@@ -3,7 +3,8 @@
   import { untrack, type Snippet } from 'svelte';
   import { irSeccion } from '$lib/estado/navegacion.svelte';
   import { resumirCambios } from '$lib/ui/pagina/metricasHerramientasModelo';
-  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import VacioProyecto from '../proyecto/VacioProyecto.svelte';
+  import '../proyecto/codigo.css';
   import Carpeta from './Carpeta.svelte';
   import DiffPrompt from '$lib/ui/DiffPrompt.svelte';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
@@ -24,8 +25,8 @@
   import type { LineaDiff } from '$lib/servicios/vistaCambios';
 
   type Modo = 'archivos' | 'cambios';
-  let { repo, modoInicial = 'archivos', alCambiar, revisionTarea, integrada = true, proyecto, totalProyectos, conCarpeta, controles: controlesProyecto, estado }: {
-    repo: string; modoInicial?: Modo; alCambiar?: (modo: Modo) => void; revisionTarea?: Snippet; integrada?: boolean; proyecto?: string; totalProyectos?: number; conCarpeta?: number; controles?: Snippet; estado?: Snippet;
+  let { repo, modoInicial = 'archivos', alCambiar, revisionTarea, alElegirCarpeta, integrada = true, proyecto, totalProyectos, conCarpeta, controles: controlesProyecto, estado }: {
+    repo: string; modoInicial?: Modo; alCambiar?: (modo: Modo) => void; revisionTarea?: Snippet<[Snippet]>; alElegirCarpeta?: () => void; integrada?: boolean; proyecto?: string; totalProyectos?: number; conCarpeta?: number; controles?: Snippet; estado?: Snippet;
   } = $props();
   let modo = $state(untrack(() => modoInicial));
   $effect(() => { const solicitado = modoInicial; if (alCambiar) untrack(() => cambiar(solicitado)); });
@@ -84,45 +85,42 @@
   }
 </script>
 
-<section class="panel-aplicacion vista-escritorio" aria-label="Inspector de código">
+<section class={integrada ? 'codigo-integrado' : 'panel-aplicacion vista-escritorio'} aria-label="Inspector de código">
   {#if integrada}
-    <BarraHerramientas>
-      {@render controlesProyecto?.()}
-      {@render segmento()}
-      {#if repo && !(modo === 'cambios' && revisionTarea)}
-        <button class="control-vista icono-vista" aria-label="Actualizar inspector" title="Actualizar inspector" onclick={actualizar}><Icono nombre="girando" /></button>
-      {/if}
-    </BarraHerramientas>
-    {#if estado}<div class="aviso">{@render estado()}</div>{/if}
-    {#if modo === 'cambios' && revisionTarea}{@render revisionTarea()}
+    {#if modo === 'cambios' && revisionTarea}{@render revisionTarea(selector)}
     {:else if !repo}
-      {#if !estado}
-        <div class="aviso"><EstadoVacio icono="codigo" titulo="Este proyecto todavía no tiene carpeta local" detalle="Configura la carpeta del repositorio en el proyecto para consultar sus archivos y cambios." /></div>
-      {/if}
+      {#if revisionTarea}<div class="alto-codigo suelto">{@render selector()}</div>{/if}
+      <VacioProyecto titulo="Este proyecto no tiene carpeta" detalle="Elegí dónde está el código para ver sus archivos y sus cambios.">
+        {#if alElegirCarpeta}<button type="button" class="control-vista primaria-vista" use:relleno onclick={alElegirCarpeta}>Elegir carpeta</button>{/if}
+      </VacioProyecto>
     {:else}
-      <div class="division-escritorio" data-momento-contenido>
-        <aside class="lateral-escritorio" aria-label="Exploración del proyecto" use:navegarFilas>
-          <h3 class="titulo-lista-escritorio">{modo === 'archivos' ? 'Archivos del proyecto' : 'Cambios de Git'}</h3>
+      <div class="codigo-proyecto" data-momento-contenido>
+        <aside class="arbol-codigo" aria-label="Exploración del proyecto" use:navegarFilas>
+          <div class="alto-codigo">{@render selector()}
+            <button type="button" class="control-vista icono-vista" aria-label="Actualizar" title="Actualizar" onclick={actualizar}><Icono nombre="girando" /></button></div>
           {#if modo === 'archivos'}
             {#key `${repo}:${revisionArbol}`}<Carpeta {repo} {elegir} rutaActiva={ruta} />{/key}
           {:else}
             {@render filtroIndice()}
-            {#if leyendoCambios}<CargaEscritorio mensaje="Leyendo cambios…" />{/if}
+            {#if leyendoCambios && !lista.length}<CargaEscritorio mensaje="Leyendo cambios…" />{/if}
             {#if errorCambios}
-              <p class="estado-escritorio" role="alert">{lista.length ? 'Sin actualizar. ' : ''}{errorCambios}</p>
-              <button class="control-vista" onclick={() => revision++}>Reintentar</button>
+              <p class="nota-codigo error" role="alert">{lista.length ? 'Sin actualizar. ' : ''}{errorCambios}</p>
+              <button type="button" class="control-vista" onclick={() => revision++}>Reintentar</button>
             {/if}
             {@render filas()}
-            {#if !leyendoCambios && !errorCambios && !lista.length}<p class="estado-escritorio">No hay cambios en el repositorio.</p>{/if}
           {/if}
         </aside>
-        <div class="inspector-escritorio lectura" aria-busy={cargando}>
+        <section class="lee-codigo" aria-label="Contenido" aria-busy={cargando}>
           {#if ruta}
-            {@render ficha()}
+            <header class="cabecera-codigo"><h2>{ruta}</h2>
+              <small>{restriccion ? 'Restringido' : cambio ? `${etiquetaEstadoGit(cambio.estado)}${indice ? ', preparado' : ''}` : 'Solo lectura'}</small></header>
+            {@render lectura()}
+          {:else if modo === 'cambios' && cambiosCargados && !lista.length && !errorCambios}
+            <div class="centro-codigo"><h2>No hay cambios</h2><p>Todo lo que hay en la carpeta ya está guardado en el historial del proyecto.</p></div>
           {:else}
-            <p class="estado-escritorio">{modo === 'archivos' ? 'Elige un archivo del árbol para consultar sus propiedades y contenido.' : 'Elige un cambio para revisar sus diferencias.'}</p>
+            <div class="centro-codigo"><p>{modo === 'archivos' ? 'Elegí un archivo para leerlo.' : 'Elegí un archivo para ver qué cambió.'}</p></div>
           {/if}
-        </div>
+        </section>
       </div>
     {/if}
   {:else}
@@ -213,6 +211,13 @@
   {/if}
 </section>
 
+{#snippet selector()}
+  <div class="modos-codigo" role="group" aria-label="Qué ver">
+    <button type="button" aria-pressed={modo === 'cambios'} onclick={() => cambiar('cambios')}>Cambios</button>
+    <button type="button" aria-pressed={modo === 'archivos'} onclick={() => cambiar('archivos')}>Archivos</button>
+  </div>
+{/snippet}
+
 {#snippet segmento()}
   {#if repo || revisionTarea}
     <nav class="segmentado-vista" aria-label="Vista del inspector" use:segmentado={{ valor: modo, rapido: true }}>
@@ -238,8 +243,8 @@
     <details use:plegable class="carpeta" open><summary>{nombre}/</summary>{@render rama(subcarpeta)}</details>
   {/each}
   {#each nodo.archivos as c (c.ruta)}
-    <button class="fila-escritorio cambio" data-fila aria-current={c.ruta === ruta ? 'true' : undefined} title={c.ruta} onclick={e => elegir(c.ruta, c.aviso, e.detail > 0)}>
-      <span>{c.ruta.split('/').at(-1)}</span><small>{marcaCambio(c.estado)}{c.aviso ? ' · Protegido' : ''}</small>
+    <button class={integrada ? 'archivo' : 'fila-escritorio cambio'} data-fila aria-current={c.ruta === ruta ? 'true' : undefined} title={c.ruta} onclick={e => elegir(c.ruta, c.aviso, e.detail > 0)}>
+      <span class="nombre">{c.ruta.split('/').at(-1)}</span><small>{marcaCambio(c.estado)}{c.aviso ? ' · Protegido' : ''}</small>
     </button>
   {/each}
 {/snippet}
@@ -258,6 +263,12 @@
           {/if}
         </dl>
       </section>
+      {@render lectura()}
+    </div>
+  {/key}
+{/snippet}
+
+{#snippet lectura()}
       {#if cargando}<CargaEscritorio mensaje={modo === 'archivos' ? 'Leyendo archivo…' : 'Leyendo diferencias…'} />
       {:else if restriccion}<p class="estado-escritorio" role="status">{restriccion}</p>
       {:else if imagen || /binari[oa]/i.test(error)}
@@ -267,23 +278,19 @@
           <button class="control-vista" onclick={() => elegir(ruta, null)}>Reintentar</button>
         </EstadoVacio>
       {:else if modo === 'archivos'}
-        <h3>Contenido</h3>
-        {#if texto}<textarea readonly value={texto} spellcheck="false" aria-label={`Contenido de ${ruta}`}></textarea>
+        {#if !integrada}<h3>Contenido</h3>{/if}
+        {#if texto}<textarea class="texto-codigo" readonly value={texto} spellcheck="false" aria-label={`Contenido de ${ruta}`}></textarea>
         {:else}<p class="estado-escritorio">El archivo está vacío.</p>{/if}
       {:else}
         {#key indice}<DiffPrompt {lineas} titulo={`Cambios de ${ruta}`} />{/key}
         {#if !lineas.some(l => l.tipo !== 'igual')}<p class="estado-escritorio">No hay diferencias de contenido respecto a HEAD.</p>{/if}
       {/if}
-    </div>
-  {/key}
 {/snippet}
 
 <style>
-  .aviso { padding:10px; }
+  .codigo-integrado { block-size:100%; min-block-size:0; }
   .ruta-repo { overflow-wrap:anywhere; user-select:text; }
   .indicacion { margin:0; color:var(--txt2); }
-  .lectura { overflow-wrap:anywhere; }
-  .lectura .detalle { min-height:100%; }
   .indice { display:flex; align-items:center; gap:6px; padding:3px 8px 8px; color:var(--txt2); font-size:var(--f-sec); }
   .carpeta { padding-inline-start:9px; border-inline-start:1px solid var(--linea); }
   .carpeta summary { padding:5px 2px; font-size:12px; }

@@ -32,12 +32,7 @@
   });
 </script>
 
-<article>
-  <h3><code>{archivo.path}</code>
-    {#if archivo.added_lines || archivo.removed_lines}
-      <span class="cuenta"><b class="mas">+{archivo.added_lines}</b> <b class="menos">−{archivo.removed_lines}</b></span>
-    {/if}
-  </h3>
+<article aria-label={`Cambios de ${archivo.path}`}>
     <div class="lineas" aria-busy={cargando}>
       {#each lineas as linea, indice (`${linea.ancla}:${indice}`)}
         {@const claveLinea = `${ruta}:${linea.ancla}`}
@@ -55,28 +50,24 @@
     {#if cargando}<p class="nota" role="status">Leyendo líneas…</p>{/if}
     {#if error}<p class="nota" role="alert">{error}</p>{/if}
     {#if lineas.length < total}<button class="b fantasma mostrar" disabled={cargando} onclick={() => limite += TANDA_DIFF}>Mostrar más ({lineas.length} de {total} líneas)</button>{/if}
-    {#if archivo.truncated}<p class="nota">El cambio es más largo de lo que Fiber guarda (32 KiB); se muestra solo el principio.</p>{/if}
+    {#if archivo.truncated}<p class="nota">El cambio es muy largo: se guarda y se muestra solo el principio (32 KiB).</p>{/if}
 </article>
 
 <style>
-  article{overflow:hidden;border:1px solid var(--borde-vista);border-radius:var(--r-md);background:var(--panel)}
-  h3{display:flex;align-items:center;gap:10px;min-height:36px;margin:0;padding:4px 10px;font:500 var(--f-sec) var(--mono)}
-  h3 code{min-width:0;overflow-wrap:anywhere}
-  .cuenta{margin-left:auto;flex:none}.mas{color:var(--txt2);font-weight:600}.menos{color:var(--txt2);font-weight:600}
-  .lineas{overflow:auto;background:var(--campo);border-top:1px solid var(--linea)}
-  .linea{display:flex;align-items:stretch;min-width:max-content;font:0.75rem/1.6 var(--mono);user-select:text;content-visibility:auto;contain-intrinsic-size:auto 36px}
-  .linea.agregada{background:var(--hover)}.linea.quitada{background:var(--hover)}.linea.cabecera{color:var(--txt3);background:var(--panel)}
-  .anotar{width:36px;min-height:36px;flex:none;display:grid;place-items:center;color:var(--pri-t);opacity:0;user-select:none}
-  .linea:hover .anotar,.anotar:focus-visible{opacity:1}
-  @media(hover:none){.anotar{opacity:1}}
-  .numero{width:44px;flex:none;text-align:right;padding-right:10px;color:var(--txt3);user-select:none}
-  .linea code{white-space:pre;padding-right:12px}
-  .comentario,.nuevo{margin:4px 12px 6px 68px;padding:8px 10px;border:1px solid var(--linea2);border-radius:var(--r-panel);background:var(--panel);font:var(--f-sec)/1.45 var(--sans);user-select:text}
-  .comentario{display:flex;align-items:center;gap:8px}.comentario p{flex:1;margin:0}.comentario.resuelto{opacity:.55}.comentario.resuelto p{text-decoration:line-through}
-  .nuevo label{display:grid;gap:4px;font-weight:600;color:var(--txt2)}
-  .nuevo textarea{width:100%;padding:6px 8px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit;font-weight:400;resize:vertical}
-  .nuevo textarea:focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
-  .fila-acc{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}.mostrar{margin:6px 10px}
-  .nota{margin:0;padding:6px 10px;font-size:var(--f-sec);color:var(--txt3);border-top:1px solid var(--linea)}
-  @container ventana (max-width:720px){.anotar{opacity:1}.comentario,.nuevo{margin-left:12px}}
+  .lineas{overflow-x:auto;scrollbar-width:thin}
+  .linea{display:flex;align-items:stretch;min-width:max-content;border-radius:3px;font:13px/1.75 var(--mono);user-select:text;content-visibility:auto;contain-intrinsic-size:auto 23px}
+  .linea.cabecera{color:var(--txt2)}
+  .anotar{width:26px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--txt2);opacity:.45;user-select:none}
+  .linea:hover .anotar,.anotar:focus-visible{opacity:1;color:var(--hoy-titulo)}
+  .anotar:hover{background:var(--hoy-suave-hover)}
+  .numero{width:44px;flex:none;padding-right:12px;color:var(--txt2);text-align:right;user-select:none}
+  .linea code{padding-right:12px;font:inherit;white-space:pre}
+  .comentario,.nuevo{margin:4px 0 8px 70px;padding:10px 14px;border-radius:12px;background:var(--hoy-fila);font:14px/1.45 var(--sans);user-select:text}
+  .comentario{display:flex;align-items:center;gap:8px}.comentario p{flex:1;margin:0;overflow-wrap:anywhere}.comentario.resuelto p{color:var(--txt2);text-decoration:line-through}
+  .nuevo label{display:grid;gap:6px;color:var(--hoy-titulo);font-weight:600}
+  .nuevo textarea{width:100%;padding:8px 12px;border:0;border-radius:12px;background:var(--hoy-suave);color:var(--txt);font:inherit;font-weight:400;resize:vertical}
+  .fila-acc{display:flex;justify-content:flex-end;gap:6px;margin-top:8px}.mostrar{margin-top:10px}
+  .nota{margin:10px 0 0;color:var(--txt2);font-size:14px}
+  @media(any-pointer:coarse){.anotar{width:44px;min-height:44px;opacity:1}}
+  @container ventana (max-width:760px){.comentario,.nuevo{margin-left:12px}}
 </style>

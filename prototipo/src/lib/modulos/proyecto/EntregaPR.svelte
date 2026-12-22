@@ -42,17 +42,17 @@
 </script>
 
 <section class="entrega" aria-label="Subir rama y abrir PR">
-  <h3>Subir rama y abrir PR</h3>
+  <h3>Subir la rama y abrir un PR</h3>
   {#if candidatos.length}
     <label>Tarea verificada
       <select value={tarea} disabled={ocupado} onchange={(e) => cambiarTarea(e.currentTarget.value)}>
-        <option value="">Selecciona una tarea</option>
+        <option value="">Elegí una tarea</option>
         {#each candidatos as c}<option value={c.tarea}>{c.tarea}</option>{/each}
       </select>
     </label>
     {#if elegido && !elegido.commit_fase}
-      <p>Primero confirma los cambios en un commit propio. Puedes indicar su SHA o dejar el campo vacío para usar HEAD.</p>
-      <label>SHA del commit (opcional)<input value={sha} disabled={ocupado} oninput={(e) => { sha = e.currentTarget.value; plan = null; revisado = false; }} placeholder="HEAD" /></label>
+      <p>Primero guardá los cambios en un commit propio. Podés indicar cuál es o dejar el campo vacío para usar el último.</p>
+      <label>Commit (opcional)<input value={sha} disabled={ocupado} oninput={(e) => { sha = e.currentTarget.value; plan = null; revisado = false; }} placeholder="HEAD" /></label>
     {/if}
     <button class="b primario" disabled={!tarea || ocupado} onclick={preparar}>Preparar PR</button>
     {#if plan}
@@ -65,7 +65,7 @@
         <ul>{#each plan.commits as c}<li><code>{c.sha}</code> — {c.asunto} ({c.autor}){c.verificado ? ' · verificado' : ' · adicional'}</li>{/each}</ul>
         <strong>Archivos</strong><ul>{#each plan.archivos as f}<li><code>{f}</code></li>{/each}</ul>
         <p>Los hooks locales no se ejecutarán{plan.hooks.length ? `: ${plan.hooks.join(', ')}` : '.'}</p>
-        <label class="confirmar"><input type="checkbox" bind:checked={revisado} /> He revisado el remoto, la rama y el commit</label>
+        <label class="confirmar"><input type="checkbox" bind:checked={revisado} /> Ya revisé el remoto, la rama y el commit</label>
         <button class="b primario" disabled={!revisado || ocupado} onclick={publicar}>Subir rama y abrir PR</button>
       </article>
     {/if}
@@ -75,9 +75,11 @@
 </section>
 
 <style>
-  .entrega{display:grid;gap:10px;max-width:1120px;padding:14px;border:1px solid var(--linea);border-radius:var(--r-panel);background:var(--panel);overflow-wrap:anywhere}
-  h3,p,ul{margin:0} h3{font-size:var(--f-sec)} label{display:grid;gap:4px;font-size:var(--f-sec)}
-  select,input:not([type=checkbox]){padding:7px;border:1px solid var(--linea2);border-radius:var(--r-control);background:var(--campo);color:var(--txt);font:inherit}
-  button{justify-self:start} article{display:grid;gap:10px;padding:12px;border:1px solid var(--linea2);border-radius:var(--r-panel)}
-  ul{padding-left:20px} code{user-select:text} .confirmar{display:flex;align-items:center;gap:7px}
+  .entrega{display:grid;gap:12px;max-width:46rem;margin:0 0 22px;color:var(--txt2);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+  h3,p,ul{margin:0} h3{color:var(--hoy-titulo);font-size:20px;font-weight:700;line-height:1.15}
+  label{display:grid;gap:5px;color:var(--hoy-titulo);font-weight:600}
+  select,input:not([type=checkbox]){min-height:36px;padding:8px 12px;border:0;border-radius:12px;background:var(--hoy-fila);color:var(--txt);font:inherit;font-weight:400}
+  button{justify-self:start} article{display:grid;gap:8px} strong{color:var(--hoy-titulo);font-weight:600}
+  ul{padding-left:20px} code{font-size:13px;user-select:text} .confirmar{display:flex;align-items:center;gap:8px;font-weight:500}
+  a{color:var(--hoy-titulo)}
 </style>

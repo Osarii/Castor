@@ -172,11 +172,9 @@ Inventario de todas las referencias a tokens, `color-mix` y colores literales en
 | `src/lib/modulos/proyecto/ArchivoDiff.svelte` | `--borde-vista`, `--campo`, `--f-sec`, `--focus-line`, `--linea`, `--linea2`, `--mono`, `--ok`, `--okf`, `--panel`, `--pri-t`, `--r-control`, `--r-md`, `--r-panel`, `--rojo`, `--rojof`, `--sans`, `--txt`, `--txt2`, `--txt3` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/proyecto/DiffTarea.svelte` | `--borde-vista`, `--f-base`, `--f-etiqueta`, `--f-sec`, `--lateral-vista`, `--ok`, `--r-sm`, `--rojo`, `--txt2`, `--txt3` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/proyecto/EntregaPR.svelte` | `--campo`, `--f-sec`, `--linea`, `--linea2`, `--panel`, `--r-control`, `--r-panel`, `--txt` | Superficies y texto base: conservar; estados: familia correspondiente. |
-| `src/lib/modulos/proyecto/FasesPortada.svelte` | `--f-sec`, `--fase`, `--focus-line`, `--fondo`, `--linea`, `--ok`, `--txt`, `--txt2`, `--txt3` | Estado → PastillaEstado; tipo / stack → PastillaCategoria. |
 | `src/lib/modulos/proyecto/Lista.svelte` | `--atn`, `--borde-superior-tarjeta`, `--f-base`, `--f-sec`, `--linea`, `--panel`, `--r-md`, `--segmento-fondo`, `--traza-en-curso`, `--txt`, `--txt2`, `--txt3` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/proyecto/PreparacionProyecto.svelte` | `--linea`, `--txt`, `--txt2` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/proyecto/Proyecto.svelte` | `--borde-vista`, `--espacio-vista`, `--f-etiqueta`, `--r-dialogo`, `--sombra-menu`, `--txt2`, `rgb(0 0 0 / .35)` | Superficies y texto base: conservar; estados: familia correspondiente. |
-| `src/lib/modulos/proyecto/TableroProyecto.svelte` | `--campo`, `--espacio-vista`, `--estado`, `--f-base`, `--f-etiqueta`, `--f-sec`, `--fondo`, `--h-control`, `--hover`, `--hover-vista`, `--linea`, `--linea2`, `--mono`, `--r-control`, `--r-panel`, `--r-tarjeta`, `--sans`, `--tarjeta-vidrio`, `--txt`, `--txt2`, `--txt3` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/proyecto/TiraFasesProyecto.svelte` | `--f-sec`, `--fase`, `--hover`, `--r-sm`, `--sel`, `--txt2` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/proyecto/cierre/AccionAbrirWeb.svelte` | `--rojo` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/proyecto/cierre/ResumenCierre.svelte` | `--linea`, `--panel` | Superficies y texto base: conservar; estados: familia correspondiente. |
@@ -387,10 +385,8 @@ Lista exacta de archivos del encargo (incluye documentación, fixtures y pruebas
 - `src/lib/modulos/propuesta/Propuesta.svelte`
 - `src/lib/modulos/proyecto/ArchivoDiff.svelte`
 - `src/lib/modulos/proyecto/DiffTarea.svelte`
-- `src/lib/modulos/proyecto/FasesPortada.svelte`
 - `src/lib/modulos/proyecto/Lista.svelte`
 - `src/lib/modulos/proyecto/Proyecto.svelte`
-- `src/lib/modulos/proyecto/TableroProyecto.svelte`
 - `src/lib/modulos/skills/DetalleElemento.svelte`
 - `src/lib/modulos/skills/DetalleEmpresa.svelte`
 - `src/lib/modulos/skills/DetalleInstalado.svelte`

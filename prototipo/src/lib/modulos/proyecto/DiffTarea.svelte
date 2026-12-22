@@ -4,24 +4,23 @@
   import { decisionTarea } from './tareaInterior';
   import { servicioObjetivos } from '$lib/servicios/objetivos';
   import VistaArchivoBinario from '../inspector/VistaArchivoBinario.svelte';
-  import { duraciones, entrada, relleno, segmentado } from '$lib/ui/movimiento';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import { plegable } from '$lib/ui/transicion';
+  import './codigo.css';
+  import { duraciones, entrada, relleno } from '$lib/ui/movimiento';
   import Icono from '$lib/ui/Icono.svelte';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { irPestana, nav } = usarNavegacion();
 
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { chats, recordarPestana } from '$lib/estado';
   import type { ObjetivoPersistente, DiffArchivoFase } from '$lib/servicios/objetivos';
   import { agruparArchivos, esBinario, esImagen, indexarComentarios, miniaturaSvg, borradorComentarios, type ComentarioDiff } from './diffModelo';
   import { crearLectorDiff, leerCambiosCorrida } from './diffServicio';
   import ArchivoDiff from './ArchivoDiff.svelte';
   import { claveBorrador } from '$lib/estado/chats.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
 
-  let { objetivo, repo = '', faseInicial, alPasarComentarios }: { objetivo: ObjetivoPersistente; repo?: string; faseInicial?: string | null; alPasarComentarios: () => void } = $props();
+  let { objetivo, repo = '', faseInicial, selector, alPasarComentarios }: { objetivo: ObjetivoPersistente; repo?: string; faseInicial?: string | null; selector?: Snippet; alPasarComentarios: () => void } = $props();
   const lector = crearLectorDiff();
+  const terminado = $derived(objetivo.tareas.length > 0 && objetivo.tareas.every(f => f.estado === 'verificada'));
   let mostrarEntrega = $state(false);
   let alcance = $state<Alcance>('fase');
   let anteriores = $state.raw<Set<string>>();
@@ -140,88 +139,78 @@
 </script>
 
 {#snippet fila(archivo: Archivo, rutaCompleta: boolean)}
-  {@const binario = esBinario(archivo)}
+  {@const estado = estadoDelParche(archivo.patch)}
   <li>
-    <button type="button" data-archivo class="fila-vista archivo" aria-current={archivoActivo?.id === archivo.id ? 'true' : undefined}
+    <button type="button" data-archivo class="archivo" aria-current={archivoActivo?.id === archivo.id ? 'true' : undefined}
       title={`${archivo.path} · Corrida ${archivo.corrida}`} onkeydown={mover} onclick={(evento) => { evento.currentTarget.focus(); elegir(archivo, evento.detail > 0); }}>
-      {#if miniaturas.get(archivo.id)}
-        <img class="miniatura" src={miniaturas.get(archivo.id)} alt="" loading="lazy" />
-      {:else}
-        <Icono nombre={esImagen(archivo.path) ? 'imagen' : binario ? 'adjunto' : 'codigo'} />
-      {/if}
-      <span class="nombre">
-        <span>{rutaCompleta ? archivo.path : archivo.path.split('/').at(-1)}</span>
-        <small>{estadoDelParche(archivo.patch)}</small>
-        {#if (frecuencia.get(archivo.path) ?? 0) > 1}<small>Corrida {archivo.corrida}</small>{/if}
-      </span>
-      {#if !binario && (!esImagen(archivo.path) || archivo.added_lines || archivo.removed_lines)}
-        <span class="sumas">+{archivo.added_lines}</span>
-      {/if}
+      {#if miniaturas.get(archivo.id)}<img class="miniatura" src={miniaturas.get(archivo.id)} alt="" loading="lazy" />{/if}
+      <span class="nombre">{rutaCompleta ? archivo.path : archivo.path.split('/').at(-1)}</span>
+      {#if (frecuencia.get(archivo.path) ?? 0) > 1}<small>Corrida {archivo.corrida}</small>{/if}
+      <small>{estado === 'Modificado' ? '' : `${estado} `}{#if archivo.added_lines || archivo.removed_lines}+{archivo.added_lines} −{archivo.removed_lines}{/if}</small>
     </button>
   </li>
 {/snippet}
 
-<section class="diff" aria-label="Cambios de la tarea">
-  <header class="barra-cambios">
-    <div class="segmentado-vista" role="group" aria-label="Alcance de cambios" use:segmentado={{ valor: alcance, rapido: true }}>
-      <button aria-pressed={alcance === 'fase'} onclick={() => cambiarAlcance('fase')}>Esta fase</button>
-      <button aria-pressed={alcance === 'aprobacion'} onclick={() => cambiarAlcance('aprobacion')}>Desde la última aprobación</button>
-      <button aria-pressed={alcance === 'todo'} onclick={() => cambiarAlcance('todo')}>Todo</button>
-    </div>
-    <h3>{archivos.length} {archivos.length === 1 ? 'archivo' : 'archivos'} <span>· <b class="sumas">+{totales.mas}</b> <b class="restas">−{totales.menos}</b></span></h3>
-    <button class="control-vista" disabled={!pendientes.length}
-      title={pendientes.length ? 'Abre un borrador en Chat.' : 'Comenta una línea para habilitar esta acción.'} onclick={enviar}>
-      Pasar comentarios al chat{pendientes.length ? ` (${pendientes.length})` : ''}
-    </button>
-    <button class="control-vista primaria-vista" use:relleno title="Subir rama y abrir PR" aria-expanded={mostrarEntrega}
-      onclick={() => mostrarEntrega = !mostrarEntrega}><EtiquetaRodante>Abrir PR</EtiquetaRodante></button>
-  </header>
-  {#if mostrarEntrega}
-    <div class="entrega">
-      {#await import('./EntregaPR.svelte')}<p role="status">Abriendo entrega…</p>
-      {:then modulo}<modulo.default {objetivo} />
-      {:catch}<p role="alert">No se pudo abrir la entrega. Cierra y vuelve a abrirla.</p>{/await}
-    </div>
-  {/if}
-  {#if alcance === 'aprobacion'}
-    {#if leyendoAprobacion}<p role="status">Consultando la bitácora de aprobaciones…</p>
-    {:else if errorAprobacion}<p role="alert">No se pudo consultar la última aprobación. <button class="control-vista" onclick={() => cambiarAlcance('aprobacion')}>Reintentar</button></p>
-    {:else if !anteriores}<p>No hay una aprobación registrada con la que comparar.</p>{/if}
-  {/if}
-  {#if error}
-    <div class="nota" role="alert">
-      No se pudieron leer todos los cambios.
-      {#if idsPendientes.length}<button class="control-vista" onclick={cargarCambios}>Reintentar</button>{/if}
-      <p>{falloTrazaLegible(error)}</p>
-    </div>
-  {:else if sinEvidencia}<p class="nota" role="status">Una o más corridas todavía no tienen evidencia disponible.</p>{/if}
-  {#if cargando}<p class="nota" role="status">Cargando cambios…</p>{/if}
-  {#if archivos.length}
-    <div class="columnas">
-      <nav class="lista-archivos desplazable-vista" aria-label="Archivos modificados">
+<section class="codigo-proyecto" aria-label="Cambios de la tarea">
+  <aside class="arbol-codigo">
+    <div class="alto-codigo">{@render selector?.()}</div>
+    <span class="elige">
+      <select aria-label="Alcance de los cambios" value={alcance} onchange={(e) => cambiarAlcance(e.currentTarget.value as Alcance)}>
+        <option value="fase">Esta fase</option><option value="aprobacion">Desde la última aprobación</option><option value="todo">Todo</option>
+      </select><Icono nombre="abajo" />
+    </span>
+    {#if archivos.length}
+      <p class="total-codigo">{archivos.length} {archivos.length === 1 ? 'archivo' : 'archivos'} · +{totales.mas} −{totales.menos}</p>
+      <nav aria-label="Archivos modificados">
         {#each grupos.carpetas as [carpeta, grupo] (carpeta)}
-          <div class="grupo"><h4>{carpeta || 'Raíz'}</h4>
-            <ul>{#each grupo as archivo (archivo.id)}{@render fila(archivo, false)}{/each}</ul>
-          </div>
+          <h4>{carpeta || 'Raíz'}</h4>
+          <ul>{#each grupo as archivo (archivo.id)}{@render fila(archivo, false)}{/each}</ul>
         {/each}
         {#if grupos.imagenes.length}
-          <div class="grupo"><h4>Imágenes</h4>
-            <ul>{#each grupos.imagenes as archivo (archivo.id)}{@render fila(archivo, true)}{/each}</ul>
-          </div>
+          <h4>Imágenes</h4>
+          <ul>{#each grupos.imagenes as archivo (archivo.id)}{@render fila(archivo, true)}{/each}</ul>
         {/if}
         {#if grupos.generados.length}
-          <div class="grupo">
-            <button class="generados control-vista" type="button" aria-expanded={verGenerados} onclick={() => verGenerados = !verGenerados}>
-              <Icono nombre={verGenerados ? 'menos' : 'mas'} /> Generados <span>{grupos.generados.length}</span>
-            </button>
-            {#if verGenerados}
-              <ul>{#each grupos.generados as archivo (archivo.id)}{@render fila(archivo, true)}{/each}</ul>
-            {/if}
-          </div>
+          <button class="archivo generados" type="button" aria-expanded={verGenerados} onclick={() => verGenerados = !verGenerados}>
+            <span class="nombre">Generados</span><small>{grupos.generados.length}</small><Icono nombre={verGenerados ? 'menos' : 'mas'} />
+          </button>
+          {#if verGenerados}<ul>{#each grupos.generados as archivo (archivo.id)}{@render fila(archivo, true)}{/each}</ul>{/if}
         {/if}
       </nav>
+    {/if}
+  </aside>
+  <section class="lee-codigo" aria-label="Contenido">
+    <header class="cabecera-codigo">
+      <h2>{archivoActivo?.path ?? ''}</h2>
+      {#if pendientes.length}
+        <button type="button" class="control-vista fantasma" title="Abre un borrador en Chat." onclick={enviar}>Pasar comentarios al chat ({pendientes.length})</button>
+      {/if}
+      {#if terminado && !mostrarEntrega}
+        <button type="button" class="control-vista primaria-vista" use:relleno title="Subir rama y abrir PR" aria-expanded="false" onclick={() => mostrarEntrega = true}>Abrir PR</button>
+      {:else}
+        <button type="button" class="control-vista" title="Subir rama y abrir PR" aria-expanded={mostrarEntrega} onclick={() => mostrarEntrega = !mostrarEntrega}>{mostrarEntrega ? 'Cerrar PR' : 'Abrir PR'}</button>
+      {/if}
+    </header>
+    {#if mostrarEntrega}
+      {#await import('./EntregaPR.svelte')}<p role="status">Abriendo entrega…</p>
+      {:then modulo}<modulo.default {objetivo} />
+      {:catch}<p role="alert">No se pudo abrir la entrega. Cerrala y volvé a abrirla.</p>{/await}
+    {/if}
+    {#if alcance === 'aprobacion'}
+      {#if leyendoAprobacion}<p role="status">Buscando la última aprobación…</p>
+      {:else if errorAprobacion}<p role="alert">No se pudo consultar la última aprobación. <button type="button" class="control-vista" onclick={() => cambiarAlcance('aprobacion')}>Reintentar</button></p>
+      {:else if !anteriores}<p>No hay una aprobación registrada con la que comparar.</p>{/if}
+    {/if}
+    {#if error}
+      <div class="nota-codigo error" role="alert">
+        No se pudieron leer todos los cambios. {falloTrazaLegible(error)}
+        {#if idsPendientes.length}<button type="button" class="control-vista" onclick={cargarCambios}>Reintentar</button>{/if}
+      </div>
+    {:else if sinEvidencia}<p role="status">Una o más corridas todavía no tienen sus cambios guardados.</p>{/if}
+    {#if cargando}<p role="status">Cargando cambios…</p>{/if}
+    {#if archivos.length}
       {#key archivoActivo?.id}
-        <div class="detalle-archivo desplazable-vista" in:entrada={{ vars: { opacidad: 0 }, dur: duraciones.rapido, habilitado: () => fundir }}>
+        <div class="detalle-archivo" in:entrada={{ vars: { opacidad: 0 }, dur: duraciones.rapido, habilitado: () => fundir }}>
           {#if archivoActivo}
             {@const archivo = archivoActivo}
             {@const fase = objetivo.tareas.find(f => misionesDeFases([f]).includes(archivo.corrida))}
@@ -234,50 +223,23 @@
               <img class="vista-imagen" src={miniaturas.get(archivo.id)} alt={archivo.path} />
             {/if}
             {#if esBinario(archivo)}
-              <div class="vista-binaria">
-                <h3><Icono nombre={esImagen(archivo.path) ? 'imagen' : 'adjunto'} /> <code>{archivo.path}</code></h3>
-                {#if !antes && !despues}<p>Las versiones del archivo no están registradas en Git.</p>{/if}
-              </div>
+              {#if !antes && !despues}<p class="nota-codigo">Las versiones de este archivo no están registradas en Git.</p>{/if}
             {:else}
               <ArchivoDiff {archivo} ruta={archivo.id} comentarios={indiceComentarios.get(archivo.id)} leer={lector.leer}
                 bind:abierto bind:texto comentar={(ancla) => comentar(archivo.id, ancla)} {resolver} />
             {/if}
-          {:else}<p class="nota">Abre Generados y elige un archivo.</p>{/if}
+          {:else}<p class="nota-codigo">Abrí Generados y elegí un archivo.</p>{/if}
         </div>
       {/key}
-    </div>
-  {:else if !cargando && !error && !idsPendientes.length}
-    <EstadoVacio icono="check" titulo="Todavía no hay cambios de código" detalle="Aparecen aquí cuando una fase termina y Fiber guarda su diff." />
-  {/if}
+    {:else if !cargando && !error && !idsPendientes.length && !(alcance === 'aprobacion' && !anteriores)}
+      <div class="centro-codigo"><h2>Todavía no hay cambios</h2><p>Aparecen acá cuando una fase termina y Quimera guarda lo que cambió.</p></div>
+    {/if}
+  </section>
 </section>
 
 <style>
-  .diff { display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; }
-  .barra-cambios { display:flex; align-items:center; flex-wrap:wrap; gap:5px 8px; padding:8px 12px; border-bottom:1px solid var(--borde-vista); }
-  h3 { margin:0; font-size:var(--f-base); }
-  .barra-cambios h3 { flex:1 1 auto; }
-  .barra-cambios h3 span { color:var(--txt2); font-size:var(--f-sec); }
-  .columnas { flex:1; min-height:0; display:grid; grid-template-columns:min(240px, 42%) minmax(0,1fr); }
-  .lista-archivos { padding-inline:6px; background:var(--lateral-vista); border-inline-end:1px solid var(--borde-vista); }
-  .grupo { margin:0; padding-block:6px; border-bottom:1px solid var(--borde-vista); }
-  h4, .generados { margin:0; padding:5px 7px; overflow-wrap:anywhere; color:var(--txt2); font-size:var(--f-etiqueta); font-weight:650; }
-  .generados { width:100%; justify-content:flex-start; }
-  .generados span { margin-inline-start:auto; color:var(--txt3); }
-  ul { list-style:none; margin:0; padding:0; }
-  .archivo { display:flex; align-items:center; gap:7px; min-height:32px; width:100%; min-width:0; padding:4px 7px; text-align:start; border-radius:var(--r-sm); }
-  .archivo :global(.ic) { flex:none; color:var(--txt2); }
+  .detalle-archivo { min-width:0; }
   .miniatura { flex:none; width:24px; height:24px; object-fit:contain; }
-  .nombre { flex:1; min-width:0; font-size:var(--f-sec); }
-  .nombre > span, small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  small { color:var(--txt2); }
-  .sumas, .restas { flex:none; font-size:var(--f-etiqueta); font-weight:600; font-variant-numeric:tabular-nums; }
-  .sumas { color:var(--txt2); }
-  .restas { color:var(--txt2); }
-  .detalle-archivo { padding-inline:12px; padding-block-start:10px; }
-  .vista-imagen { display:block; max-width:min(100%, 20rem); max-height:12rem; margin:0 auto 12px; object-fit:contain; }
-  .vista-binaria h3 { display:flex; gap:6px; align-items:center; overflow-wrap:anywhere; }
-  .vista-binaria p, .nota { color:var(--txt2); font-size:var(--f-sec); }
-  .nota { margin:0; padding:6px 12px; }
-  .entrega { max-height:min(45%, 20rem); overflow:auto; padding:8px 12px; }
-  @media (any-pointer:coarse) { .archivo { min-height:44px; } }
+  .generados :global(.ic) { flex:none; color:var(--txt2); }
+  .vista-imagen { display:block; max-width:min(100%, 20rem); max-height:12rem; margin:0 0 12px; object-fit:contain; }
 </style>
