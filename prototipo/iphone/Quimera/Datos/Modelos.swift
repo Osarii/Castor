@@ -1,0 +1,95 @@
+import Foundation
+
+/// Un valor nuevo que esta versión no conoce no debe impedir leer el resto.
+protocol ConRespaldo: RawRepresentable, Decodable where RawValue == String { static var respaldo: Self { get } }
+extension ConRespaldo {
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .respaldo
+    }
+}
+
+enum EstadoFase: String, ConRespaldo {
+    case verificada, enCurso = "en_curso", atencion, pendiente, descartada
+    static let respaldo = EstadoFase.pendiente
+}
+
+enum EstadoProyecto: String, ConRespaldo {
+    case trabajando, atencion, pausado, enEspera = "en_espera", terminado, cancelado
+    static let respaldo = EstadoProyecto.enEspera
+}
+
+enum Accion: String, ConRespaldo {
+    case continuar, volverAAuditar = "volver_a_auditar", pausar, cancelarFase = "cancelar_fase", desconocida
+    static let respaldo = Accion.desconocida
+}
+
+enum EstadoPaso: String, ConRespaldo {
+    case hecho, enCurso = "en_curso", pendiente
+    static let respaldo = EstadoPaso.pendiente
+}
+
+struct AccionPosible: Decodable, Hashable { let accion: Accion; let fase: String?; let usaCuota: Bool }
+struct Fase: Decodable, Hashable, Identifiable { let id: String; let titulo: String; let estado: EstadoFase }
+struct Aviso: Decodable, Hashable { let fase: String; let titulo: String; let detalle: String; let revisor: String? }
+
+struct Proyecto: Decodable, Hashable, Identifiable {
+    let id: String
+    let titulo: String
+    let estado: EstadoProyecto
+    let fases: [Fase]
+    let faseActual: Int?
+    let ahora: String?
+    let agente: String?
+    let aviso: Aviso?
+    let acciones: [AccionPosible]
+
+    var fase: Fase? { faseActual.flatMap { fases.indices.contains($0) ? fases[$0] : nil } }
+    var verificadas: Int { fases.filter { $0.estado == .verificada }.count }
+    /// Número que se muestra sobre el total: la fase en la que va.
+    var posicion: Int { estado == .terminado ? verificadas : min((faseActual ?? 0) + 1, max(fases.count, 1)) }
+    func puede(_ accion: Accion) -> AccionPosible? { acciones.first { $0.accion == accion } }
+
+    var resumen: String {
+        switch estado {
+        case .trabajando: ahora ?? "Trabajando"
+        case .atencion: aviso?.titulo ?? "Te necesita"
+        case .pausado: "En pausa"
+        case .enEspera: ahora ?? "En espera"
+        case .terminado: "Terminado"
+        case .cancelado: "Cancelado"
+        }
+    }
+}
+
+struct Paso: Decodable, Hashable { let texto: String; let estado: EstadoPaso }
+struct Evento: Decodable, Hashable { let texto: String; let cantidad: Int; let fallo: Bool; let momentoMs: Double? }
+
+struct Detalle: Decodable, Hashable {
+    let proyecto: Proyecto
+    let inicio: Date?
+    let pasos: [Paso]
+    let eventos: [Evento]
+    let pruebasPasadas: Int?
+    let archivosCambiados: Int?
+
+    private enum Clave: String, CodingKey { case inicioMs, pasos, eventos, pruebasPasadas, archivosCambiados }
+    init(from decoder: Decoder) throws {
+        proyecto = try Proyecto(from: decoder)
+        let c = try decoder.container(keyedBy: Clave.self)
+        inicio = try c.decodeIfPresent(Double.self, forKey: .inicioMs).map { Date(timeIntervalSince1970: $0 / 1000) }
+        pasos = try c.decode([Paso].self, forKey: .pasos)
+        eventos = try c.decode([Evento].self, forKey: .eventos)
+        pruebasPasadas = try c.decodeIfPresent(Int.self, forKey: .pruebasPasadas)
+        archivosCambiados = try c.decodeIfPresent(Int.self, forKey: .archivosCambiados)
+    }
+}
+
+struct Lista: Decodable { let equipo: String; let proyectos: [Proyecto] }
+
+extension JSONDecoder {
+    static var quimera: JSONDecoder {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return d
+    }
+}

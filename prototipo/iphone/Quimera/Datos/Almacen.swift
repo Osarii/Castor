@@ -1,0 +1,150 @@
+import Foundation
+import Observation
+
+/// Estado de la app. Consulta la Mac mientras está a la vista y nunca supone el resultado de una acción.
+@MainActor @Observable
+final class Almacen {
+    enum Vinculacion: Equatable { case ninguna, enviando, esperando(Conexion, comprobacion: String) }
+
+    private(set) var conexion: Conexion?
+    private(set) var vinculacion = Vinculacion.ninguna
+    private(set) var proyectos: [Proyecto] = []
+    private(set) var detalles: [String: Detalle] = [:]
+    private(set) var cargado = false
+    private(set) var falla: Falla?
+    private(set) var ultimaLectura: Date?
+    /// Proyectos con una acción enviada cuyo efecto aún no se ve.
+    private(set) var ocupados: Set<String> = []
+    var mensaje: String?
+    /// Portadas que ya se armaron: volver de otra pestaña no repite la entrada.
+    @ObservationIgnored var armadas: Set<String> = []
+
+    init(conexion: Conexion? = Llavero.leer()) { self.conexion = conexion }
+
+    var pendientes: [Proyecto] { proyectos.filter { $0.estado == .atencion } }
+    /// El que protagoniza la portada: primero lo que se mueve.
+    var destacado: Proyecto? {
+        for estado in [EstadoProyecto.trabajando, .enEspera, .pausado, .atencion] {
+            if let p = proyectos.last(where: { $0.estado == estado }) { return p }
+        }
+        return proyectos.last
+    }
+    func proyecto(_ id: String) -> Proyecto? { proyectos.first { $0.id == id } }
+
+    // MARK: Lectura
+
+    func seguir() async {
+        while !Task.isCancelled {
+            await actualizar()
+            try? await Task.sleep(for: .seconds(falla == nil ? 3 : 6))
+        }
+    }
+
+    func actualizar() async {
+        guard let conexion else { return }
+        do {
+            let l = try await Cliente(conexion: conexion).lista()
+            guard conexion == self.conexion else { return }
+            if l.proyectos != proyectos { proyectos = l.proyectos }
+            cargado = true
+            falla = nil
+            ultimaLectura = .now
+        } catch { recibir(error, de: conexion) }
+    }
+
+    func seguirDetalle(_ id: String) async {
+        while !Task.isCancelled {
+            if let conexion {
+                do {
+                    let d = try await Cliente(conexion: conexion).detalle(id)
+                    if detalles[id] != d { detalles[id] = d }
+                } catch { recibir(error, de: conexion) }
+            }
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
+    private func recibir(_ error: Error, de usada: Conexion) {
+        guard !(error is CancellationError), usada == conexion else { return }
+        let f = error as? Falla ?? .sinConexion
+        if f == .sinVinculo { olvidar(); mensaje = "Este iPhone se quitó desde la Mac. Escaneá un código nuevo para volver." } else { falla = f }
+    }
+
+    // MARK: Acciones
+
+    func actuar(_ accion: AccionPosible, en id: String) async {
+        guard let conexion, ocupados.insert(id).inserted else { return }
+        defer { ocupados.remove(id) }
+        do { try await Cliente(conexion: conexion).actuar(accion, en: id) } catch {
+            mensaje = (error as? Falla)?.texto ?? Falla.sinConexion.texto
+        }
+        if let d = try? await Cliente(conexion: conexion).detalle(id) { detalles[id] = d }
+        await actualizar()
+    }
+
+    // MARK: Vinculación
+
+    func vincular(_ codigo: CodigoMac, nombre: String) async {
+        vinculacion = .enviando
+        do {
+            let v = try await Cliente.vincular(codigo, nombre: nombre)
+            let nueva = Conexion(direccion: codigo.direccion, token: v.token, equipo: v.equipo)
+            vinculacion = .esperando(nueva, comprobacion: v.comprobacion)
+            try await esperarAprobacion(nueva)
+        } catch is CancellationError {
+            vinculacion = .ninguna
+        } catch {
+            vinculacion = .ninguna
+            mensaje = (error as? Falla)?.texto ?? Falla.sinConexion.texto
+        }
+    }
+
+    private func esperarAprobacion(_ nueva: Conexion) async throws {
+        while true {
+            try await Task.sleep(for: .seconds(2))
+            do {
+                let l = try await Cliente(conexion: nueva).lista()
+                guard Llavero.guardar(nueva) else { throw Falla.mensaje("No se pudo guardar el vínculo en el llavero del iPhone.") }
+                conexion = nueva
+                proyectos = l.proyectos
+                cargado = true
+                falla = nil
+                ultimaLectura = .now
+                return
+            } catch Falla.porAprobar { continue
+            } catch Falla.sinConexion { continue
+            } catch Falla.sinVinculo { throw Falla.mensaje("La Mac rechazó la solicitud o venció. Generá otro código.") }
+        }
+    }
+
+    /// Primero se avisa a la Mac para que el acceso deje de servir. Si no responde, se borra igual del iPhone.
+    func desvincular() async {
+        guard let conexion else { return }
+        do { try await Cliente(conexion: conexion).desvincular() } catch Falla.sinVinculo {} catch {
+            mensaje = "Se borró de este iPhone, pero la Mac no respondió. Quitalo también en Quimera, en Teléfono."
+        }
+        olvidar()
+    }
+
+    private func olvidar() {
+        Llavero.guardar(nil)
+        conexion = nil
+        proyectos = []
+        detalles = [:]
+        armadas = []
+        vinculacion = .ninguna
+        cargado = false
+        falla = nil
+    }
+
+    #if DEBUG
+    static func muestra(_ lista: Lista, detalles: [Detalle] = []) -> Almacen {
+        let a = Almacen(conexion: Conexion(direccion: "100.64.0.1:8790", token: "muestra", equipo: lista.equipo))
+        a.proyectos = lista.proyectos
+        a.detalles = Dictionary(uniqueKeysWithValues: detalles.map { ($0.proyecto.id, $0) })
+        a.cargado = true
+        a.ultimaLectura = .now
+        return a
+    }
+    #endif
+}

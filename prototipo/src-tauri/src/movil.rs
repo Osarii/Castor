@@ -1,0 +1,138 @@
+//! Conecta la puerta del iPhone con el mismo motor que usa el escritorio.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use fiber_rs::resumen_movil::{self, AccionMovil};
+use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager, State};
+
+/// Volver a auditar puede tardar minutos: se espera solo lo necesario para detectar un rechazo inmediato.
+const ESPERA_RECHAZO: Duration = Duration::from_secs(6);
+
+struct MotorQuimera(AppHandle);
+
+pub struct Movil(Result<Puerta, String>);
+
+impl Movil {
+    fn puerta(&self) -> Result<&Puerta, String> { self.0.as_ref().map_err(Clone::clone) }
+}
+
+async fn leer<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+/// Traduce una acción del teléfono a la del motor. Todo lo que no está aquí queda fuera de su alcance.
+fn traducir(accion: AccionMovil, proyecto: &str, fase: Option<&str>) -> (&'static str, Value) {
+    match (accion, fase) {
+        (AccionMovil::Continuar, None) => ("continuar", json!({ "id": proyecto, "confirmado": true })),
+        (AccionMovil::Continuar, Some(f)) => ("reintentar_fase", json!({ "id": proyecto, "tarea": f, "confirmado": true })),
+        (AccionMovil::VolverAAuditar, f) => ("volver_a_auditar", json!({ "id": proyecto, "tarea": f, "confirmado": true })),
+        (AccionMovil::Pausar, _) => ("pausar", json!({ "id": proyecto })),
+        (AccionMovil::CancelarFase, f) => ("cancelar_fase", json!({ "id": proyecto, "tarea": f })),
+    }
+}
+
+impl Motor for MotorQuimera {
+    fn listar(&self) -> Futuro<Result<Value, String>> {
+        let data = crate::rutas_datos::directorio_datos(&self.0);
+        Box::pin(leer(move || {
+            serde_json::to_value(resumen_movil::listar(&data?, &crate::objetivos::despacho::trabajando)?).map_err(|e| e.to_string())
+        }))
+    }
+
+    fn detalle(&self, id: String) -> Futuro<Result<Option<Value>, String>> {
+        let data = crate::rutas_datos::directorio_datos(&self.0);
+        Box::pin(leer(move || {
+            resumen_movil::detalle(&data?, &id, crate::objetivos::despacho::trabajando(&id))?
+                .map(|d| serde_json::to_value(d).map_err(|e| e.to_string()))
+                .transpose()
+        }))
+    }
+
+    fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            let cambio = || Rechazo::NoDisponible("El proyecto cambió y esa acción ya no está disponible.".into());
+            let accion = AccionMovil::desde(&pedido.accion).ok_or_else(cambio)?;
+            let data = crate::rutas_datos::directorio_datos(&app).map_err(Rechazo::Fallo)?;
+            let id = pedido.proyecto.clone();
+            let actual = leer(move || resumen_movil::detalle(&data, &id, crate::objetivos::despacho::trabajando(&id)))
+                .await.map_err(|_| Rechazo::Fallo("Quimera no pudo leer el proyecto.".into()))?
+                .ok_or_else(cambio)?;
+            // La pantalla del teléfono puede estar atrasada: decide el estado actual del motor.
+            if !actual.proyecto.acciones.iter().any(|a| a.accion == accion && a.fase == pedido.fase) { return Err(cambio()); }
+            let (nombre, datos) = traducir(accion, &pedido.proyecto, pedido.fase.as_deref());
+            let tarea = tokio::spawn(crate::objetivos::objetivos(app, nombre.into(), datos));
+            match tokio::time::timeout(ESPERA_RECHAZO, tarea).await {
+                Ok(Ok(Ok(_))) | Err(_) => Ok(()),
+                Ok(Ok(Err(e))) => Err(Rechazo::Fallo(fiber_rs::ahora_fase::lenguaje_llano(&e, "Quimera no pudo completar la acción. Revisala en la Mac."))),
+                Ok(Err(_)) => Err(Rechazo::Fallo("Quimera no pudo completar la acción.".into())),
+            }
+        })
+    }
+}
+
+fn nombre_equipo() -> String {
+    #[cfg(target_os = "macos")]
+    if let Ok(s) = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output() {
+        let nombre = String::from_utf8_lossy(&s.stdout).trim().to_owned();
+        if s.status.success() && !nombre.is_empty() { return nombre; }
+    }
+    "Computadora con Quimera".into()
+}
+
+pub fn iniciar(app: &AppHandle) {
+    let puerta = crate::rutas_datos::directorio_datos(app).and_then(|data| {
+        Puerta::nueva(&data.join("telefonos.json"), &nombre_equipo(), Arc::new(MotorQuimera(app.clone())))
+    });
+    if let Ok(p) = &puerta {
+        if !crate::prueba_ui::activa() { tauri::async_runtime::spawn(p.clone().mantener()); }
+    }
+    app.manage(Movil(puerta));
+}
+
+#[tauri::command]
+pub fn telefono_estado(movil: State<'_, Movil>) -> Result<EstadoPuerta, String> { Ok(movil.puerta()?.estado()) }
+
+#[tauri::command]
+pub fn telefono_codigo(movil: State<'_, Movil>) -> Result<String, String> { movil.puerta()?.crear_codigo() }
+
+#[tauri::command]
+pub fn telefono_olvidar_codigo(movil: State<'_, Movil>) -> Result<(), String> { movil.puerta()?.olvidar_codigo(); Ok(()) }
+
+#[tauri::command]
+pub fn telefono_responder(movil: State<'_, Movil>, id: String, aprobar: bool) -> Result<(), String> {
+    let p = movil.puerta()?;
+    if aprobar { p.aprobar(&id) } else { p.rechazar(&id); Ok(()) }
+}
+
+#[tauri::command]
+pub fn telefono_quitar(movil: State<'_, Movil>, id: String) -> Result<(), String> { movil.puerta()?.quitar(&id) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_telefono_solo_alcanza_cinco_ordenes_del_motor() {
+        let casos = [
+            (AccionMovil::Continuar, None, "continuar"),
+            (AccionMovil::Continuar, Some("f"), "reintentar_fase"),
+            (AccionMovil::VolverAAuditar, Some("f"), "volver_a_auditar"),
+            (AccionMovil::Pausar, None, "pausar"),
+            (AccionMovil::CancelarFase, Some("f"), "cancelar_fase"),
+        ];
+        for (accion, fase, esperada) in casos {
+            let (orden, datos) = traducir(accion, "p", fase);
+            assert_eq!(orden, esperada);
+            assert_eq!(datos["id"], "p");
+            assert_eq!(datos["tarea"].as_str(), fase);
+            assert!(datos.get("empezar_de_cero").is_none());
+        }
+        for prohibida in ["cancelar", "crear", "borrar", "aprobar_tarea", "confirmar_integracion", "ampliar_alcance", ""] {
+            assert!(AccionMovil::desde(prohibida).is_none());
+        }
+    }
+}
