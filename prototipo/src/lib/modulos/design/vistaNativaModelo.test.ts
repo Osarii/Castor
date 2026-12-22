@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { esEscape, lugarPagina } from './vistaNativaModelo';
+import { esEscape, libreDeAviso, lugarPagina } from './vistaNativaModelo';
 
 const hoja = { x: 200, y: 150, width: 1200, height: 800 };
 test('ajustada ocupa toda la hoja, sin reducir', () => {
@@ -18,4 +18,10 @@ test('distingue tocar un punto de salir', () => {
   expect(esEscape({ escape: true })).toBe(true);
   expect(esEscape({ x: 1, y: 2 })).toBe(false);
   expect(esEscape(null)).toBe(false);
+});
+test('termina antes de un aviso que flota sobre su borde', () => {
+  expect(libreDeAviso(hoja, { x: 1000, y: 940, width: 300, height: 40 }).height).toBe(782);
+  expect(libreDeAviso(hoja, { x: 1000, y: 960, width: 300, height: 40 })).toEqual(hoja);
+  expect(libreDeAviso(hoja, { x: 1000, y: 200, width: 300, height: 40 })).toEqual(hoja);
+  expect(libreDeAviso(hoja, null)).toEqual(hoja);
 });

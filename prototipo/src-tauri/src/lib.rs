@@ -78,8 +78,6 @@ pub fn run() {
         }));
     }
     let builder = builder
-        // Primero: protege los avisos de la página de Diseño antes de que otro complemento los cambie.
-        .plugin(design::avisos_nativos())
         .plugin(tauri_plugin_window_state::Builder::default()
             .with_denylist(&["panel-rapido"])
             .with_state_flags(escritorio::ESTADO_VENTANAS)

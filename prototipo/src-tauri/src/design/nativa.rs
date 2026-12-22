@@ -100,7 +100,7 @@ impl VistaNativa {
         let cargas = Arc::new(AtomicU64::new(0));
         let (terminadas, abridor) = (cargas.clone(), label.clone());
         // La página no recibe permisos de Quimera: las capacidades son solo de la vista «main».
-        let vista = WebviewBuilder::new(&label, WebviewUrl::External(url))
+        let vista = WebviewBuilder::new(&label, WebviewUrl::External("about:blank".parse().map_err(|_| "URL inválida")?))
             .incognito(true)
             .disable_drag_drop_handler()
             .on_navigation(|url| url.as_str() == "about:blank" || url.as_str() == "about:srcdoc" || validate_url(url.as_str()).is_ok())
@@ -113,7 +113,7 @@ impl VistaNativa {
             .on_download(|_, _| false)
             .on_permission_request(|_, _| PermissionResponse::Deny)
             .on_page_load(move |_, carga| {
-                if matches!(carga.event(), PageLoadEvent::Finished) {
+                if matches!(carga.event(), PageLoadEvent::Finished) && carga.url().scheme() != "about" {
                     terminadas.fetch_add(1, Ordering::SeqCst);
                 }
             });
@@ -123,6 +123,8 @@ impl VistaNativa {
         let _ = web.hide();
         redondear(&web);
         responder_avisos(&web);
+        quitar_scripts(&web)?;
+        web.navigate(url).map_err(|e| e.to_string())?;
         self.pestanas.push(Pestana { web: web.clone(), cargas, titulo: String::new() });
         self.activa = self.pestanas.len() - 1;
         self.marco.usar(Some(web))
@@ -377,13 +379,17 @@ fn imagen(web: &Webview, ligera: bool) -> Result<Vec<u8>, String> {
 #[cfg(not(target_os = "macos"))]
 fn imagen(_: &Webview, _: bool) -> Result<Vec<u8>, String> { Err("No disponible en este sistema".into()) }
 
-/// El complemento de diálogos cambia `alert` y `confirm` por versiones que preguntan a Quimera.
-/// La página no tiene ese permiso y una promesa cuenta como «sí»: se borraría sin preguntar.
-/// Tiene que registrarse antes que ese complemento.
-pub fn avisos_nativos<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    tauri::plugin::Builder::new("diseno-avisos").js_init_script(format!(
-        "if(window.__TAURI_INTERNALS__?.metadata?.currentWebview?.label?.startsWith('{PREFIJO}'))for(const n of ['alert','confirm']){{const f=window[n].bind(window);Object.defineProperty(window,n,{{get:()=>f,set(){{}}}})}}"
-    )).build()
+/// Tauri pone sus scripts en toda vista. Con ellos la página cree que es una app de escritorio
+/// (`isTauri`) y le pide sus datos a Quimera, y `confirm` contesta «sí» sin preguntar.
+/// Se retiran antes de cargarla: queda como en cualquier navegador.
+#[cfg(not(target_os = "macos"))]
+fn quitar_scripts(_: &Webview) -> Result<(), String> { Ok(()) }
+#[cfg(target_os = "macos")]
+fn quitar_scripts(web: &Webview) -> Result<(), String> {
+    web.with_webview(|w| unsafe {
+        let vista: &objc2_web_kit::WKWebView = &*w.inner().cast();
+        vista.configuration().userContentController().removeAllUserScripts();
+    }).map_err(|e| e.to_string())
 }
 
 #[cfg(not(target_os = "macos"))]

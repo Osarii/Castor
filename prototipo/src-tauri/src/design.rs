@@ -23,7 +23,6 @@ use tauri::{Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 mod sesion;
 mod nativa;
-pub use nativa::avisos_nativos;
 pub(crate) mod guardado;
 mod operaciones;
 use sesion::{Motor, NATIVA, Session};

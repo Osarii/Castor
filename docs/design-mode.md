@@ -28,6 +28,7 @@ En macOS, Diseño abre la página en una vista propia de Quimera (`design/nativa
 - **Lugar:** `VistaNativa.svelte` guarda el espacio y manda `layout`, que va sin turno para poder ocultar la página aunque esté cargando. La vista nativa siempre queda encima del HTML: con un menú, un diálogo o la paleta abiertos se deja su imagen (`still`) y se oculta. Todo menú nuevo tiene que estar en los selectores de `internet/geometria.ts`.
 - **Editar:** `editor.js` dibuja el contorno dentro de la página y anota el toque; Quimera lo consulta con `mark` y usa los mismos `inspect.js` y `previa.js` que CDP.
 - **Fotos:** solo al dibujar, exportar o guardar una captura; los campos privados se ocultan al tomarla.
+- **Como un navegador:** se retiran los scripts que Tauri pone en toda vista; si no, un proyecto Tauri (`isTauri`) cree estar en su app y pide sus datos a Quimera. Las confirmaciones de la página salen como hojas de macOS.
 - **Permisos:** la vista no recibe comandos de Tauri, cámara, micrófono ni descargas, usa datos temporales y solo navega a servidores locales. No filtra anuncios ni los recursos externos que pida la página; por eso no aparece «Protecciones».
 - **Varias vistas en «main»:** `get_webview_window("main")` devuelve `None` mientras la página está abierta. En Rust hay que usar `get_window("main")`.
 

@@ -5,7 +5,7 @@
   import { seguirVista, type AreaWeb } from '../internet/geometria';
   import { nombreElemento } from './edicionModelo';
   import { command, type Element } from './service';
-  import { esEscape, lugarPagina, type Toque } from './vistaNativaModelo';
+  import { esEscape, libreDeAviso, lugarPagina, type Toque } from './vistaNativaModelo';
 
   /** La página de verdad, en el navegador de Quimera. Este componente solo le guarda el lugar. */
   let { project, titulo, tamano, enabled, selected, onselect, onescape, onerror }: {
@@ -13,11 +13,11 @@
     onselect: (e: Element, styles: unknown) => void; onescape: () => void; onerror: (e: string) => void;
   } = $props();
   let hoja: HTMLDivElement, tinta: HTMLSpanElement;
-  let area = $state.raw<AreaWeb | null>(null), quieta = $state.raw<string | null>(null);
+  let area = $state.raw<AreaWeb | null>(null), aviso = $state.raw<AreaWeb | null>(null), quieta = $state.raw<string | null>(null);
   let turno = 0, cerrada = false, visible = false;
   const id = untrack(() => project);
   const ciclo = crearCiclo<unknown>((_, datos) => command(id, 'layout', datos));
-  const lugar = $derived(area && lugarPagina(area, tamano));
+  const lugar = $derived(area && lugarPagina(libreDeAviso(area, aviso), tamano));
   const esperar = (ms: number) => new Promise<null>(r => setTimeout(() => r(null), ms));
 
   async function colocar(destino: ReturnType<typeof lugarPagina> | null) {
@@ -49,6 +49,13 @@
     });
     return () => { detener(); cerrada = true; turno++; void ciclo.colocar({ visible: false }).catch(() => {}); };
   });
+
+  // El aviso de actualización flota sobre la esquina de abajo.
+  sondearVisible(() => {
+    const r = document.querySelector('.actualizador')?.getBoundingClientRect();
+    const siguiente = r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+    if (JSON.stringify(siguiente) !== JSON.stringify(aviso)) aviso = siguiente;
+  }, 1000);
 
   function marca() {
     const color = getComputedStyle(tinta);
