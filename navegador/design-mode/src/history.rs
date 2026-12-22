@@ -89,7 +89,15 @@ fn read(root: &Path, path: &str) -> Result<Option<String>, String> {
         Err(e) => Err(e.to_string()),
     }
 }
-fn write(root: &Path, path: &str, content: &Option<String>) -> Result<(), String> {
+pub(crate) fn read_text(root: &Path, path: &str) -> Result<Option<String>, String> {
+    read(root, path)?
+        .map(|s| {
+            let bytes = STANDARD.decode(s).map_err(|e| e.to_string())?;
+            String::from_utf8(bytes).map_err(|e| e.to_string())
+        })
+        .transpose()
+}
+pub(crate) fn write(root: &Path, path: &str, content: &Option<String>) -> Result<(), String> {
     let p = scoped_file(root, path)?;
     if let Some(s) = content {
         let bytes = STANDARD.decode(s).map_err(|e| e.to_string())?;

@@ -22,6 +22,7 @@ use std::{
 use tauri::{Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 mod sesion;
+pub(crate) mod guardado;
 mod operaciones;
 use sesion::Session;
 pub use sesion::DesignState;
@@ -29,6 +30,8 @@ pub use sesion::DesignState;
 enum CdpResult {
     Value(Value),
     Snapshot(Snapshot),
+    /// Muestra de un cambio: la página es la misma, solo cambia su imagen.
+    Edit(Value, Snapshot),
     Empty,
 }
 
@@ -115,6 +118,8 @@ pub async fn design_mode(
         crate::paquete_app::fuera_de_paquete(&directory)?;
         let landing_path = source::landing_path(&root)?;
         let (dev_command, dev_backend) = fiber_rs::arranque_proyecto::comandos_diseno(&root);
+        // Lo que Diseño sabe iniciar cuenta aunque la detección general no lo reconozca.
+        let dev_command = dev_command.or_else(|| quimera_design_mode::development::command(&root));
         let is_static = dev_command.is_none() && landing_path.is_some();
         {
             let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
@@ -298,6 +303,7 @@ pub async fn design_mode(
         .ok_or("Abre el proyecto primero")?;
     if [
         "inspect",
+        "edit_preview",
         "refresh",
         "input",
         "poll",
@@ -346,6 +352,9 @@ pub async fn design_mode(
             let b = b.get(operation != "poll");
             match operation.as_str() {
                 "inspect" => b.inspect(args["point"].clone()).map(CdpResult::Value),
+                "edit_preview" => b
+                    .preview_edit(args["edit"].clone())
+                    .map(|(value, snap)| CdpResult::Edit(value, snap)),
                 "tabs" => b.tabs().map(CdpResult::Value),
                 "protection_status" | "protection_enabled" | "protection_rules"
                 | "protection_reset" => {
@@ -445,6 +454,15 @@ pub async fn design_mode(
                 value["element"] = serde_json::to_value(e).map_err(|e| e.to_string())?;
                 return Ok(value);
             }
+            CdpResult::Edit(value, mut snap) => {
+                // Se conserva la selección: quien edita sigue sobre el mismo elemento.
+                let previa = s.page.as_deref().ok_or("Carga una página primero")?;
+                snap.session_id = s.generation.clone();
+                snap.elements = previa.elements.clone();
+                let snap = Arc::new(snap);
+                s.page = Some(Arc::clone(&snap));
+                return Ok(json!({"result":value,"page":snap.as_ref()}));
+            }
             CdpResult::Snapshot(mut snap) => {
                 if action == "element_capture" {
                     snap.session_id = uuid::Uuid::new_v4().to_string();
@@ -467,6 +485,14 @@ pub async fn design_mode(
             }
             CdpResult::Empty => return Ok(Value::Null),
         }
+    }
+    // Una página de proyecto a la vez: las otras se cierran y vuelven a iniciar al entrar a ellas.
+    if action == "server_start" {
+        let otras: Vec<_> = state.0.lock().map_err(|e| e.to_string())?.iter()
+            .filter(|(id, _)| **id != project).map(|(_, s)| s.server.clone()).collect();
+        tauri::async_runtime::spawn_blocking(move || {
+            for servidor in otras { drop(servidor.lock().unwrap_or_else(|e| e.into_inner()).take()); }
+        }).await.map_err(|e| e.to_string())?;
     }
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { sondearVisible } from '$lib/util/sondeo.svelte';
+  import { relleno } from '$lib/ui/movimiento';
   import Icono from "$lib/ui/Icono.svelte";
   import type { ProtectionStatus } from "./browserPrivacy";
   let {
@@ -7,7 +8,7 @@
     ready,
     blocked,
     address,
-    name,
+   
     history = [],
     hasPage,
     onopen,
@@ -17,7 +18,6 @@
     ready: boolean;
     blocked: boolean;
     address: string;
-    name: string;
     history?: string[];
     hasPage: boolean;
     onopen: (url: string) => void;
@@ -44,33 +44,24 @@
 
 <section class="start" class:start-empty={!ready} aria-label="Inicio del navegador">
   {#if !ready}
-    <div class="unconnected"><span><Icono nombre="globo" /></span><h2>Abre el proyecto para ver la página</h2><p>Al abrirlo se cargará la vista previa.</p></div>
+    <h2>Abrí el proyecto para ver la página</h2>
   {:else}
-  <header class="start-top">
-    <span class="session"><span class:connected={ready}></span>{name || "Tu espacio de trabajo"}</span>
-    <span class="connection">{ready ? "Proyecto conectado" : "Sin conexión al proyecto"}</span>
-  </header>
   <div class="center">
-    <h2>Un espacio para explorar.<br /><em>Y construir.</em></h2>
-    <div class="clock">
-      <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es-CR", {hour: "2-digit", minute: "2-digit"}).format(now)}</time>
-      <span>{new Intl.DateTimeFormat("es-CR", {weekday: "long", day: "numeric", month: "long"}).format(now)}</span>
-    </div>
+    <h2>¿Qué querés abrir?</h2>
+    <time datetime={now.toISOString()}>{new Intl.DateTimeFormat("es-CR", {weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit"}).format(now)}</time>
     <form onsubmit={(event) => {
       event.preventDefault();
       if (ready && !blocked && input.trim()) onopen(input.trim());
     }}>
-      <Icono nombre="buscar" />
-      <input aria-label="Abrir dirección local desde inicio" bind:value={input} placeholder="Abre la dirección de tu proyecto" spellcheck="false" />
+      <input aria-label="Abrir dirección local desde inicio" bind:value={input} placeholder="Dirección de tu proyecto" spellcheck="false" />
       <button disabled={!ready || blocked || !input.trim()} aria-label="Abrir dirección local"><Icono nombre="sig" /></button>
     </form>
-    <p class="hint">{ready ? "Navega por los servidores locales de tu proyecto." : "Selecciona un proyecto y pulsa «Abrir proyecto» para empezar."}</p>
-    {#if hasPage}<button class="resume" onclick={onresume}>Continuar en el proyecto <Icono nombre="sig" /></button>{/if}
+    {#if hasPage}<button class="control-vista primaria-vista" use:relleno onclick={onresume}>Volver a la página</button>{/if}
     {#if recent.length}
       <nav class="shortcuts" aria-label="Visitados en esta sesión">
         {#each recent as target}
           <button disabled={blocked || !ready} title={label(target)} onclick={() => onopen(target)}>
-            <span><Icono nombre="globo" /></span><small>{label(target)}</small>
+            {label(target)}
           </button>
         {/each}
       </nav>
@@ -80,55 +71,32 @@
     <div class="stats" aria-label="Actividad de esta sesión">
       <div><strong>{format(status?.adblock_blocked)}</strong><span>Anuncios y rastreadores bloqueados</span></div>
       <div><strong>{format(status?.checked)}</strong><span>Solicitudes revisadas</span></div>
-      <div><strong>{format(status?.policy_blocked)}</strong><span>Destinos bloqueados por la política local</span></div>
+      <div><strong>{format(status?.policy_blocked)}</strong><span>Otros destinos bloqueados</span></div>
     </div>
-    <p class="protection"><Icono nombre="escudo" />{status ? status.enabled ? "Protecciones activas" : "Bloqueo de anuncios pausado" : "Actividad disponible al abrir el proyecto"}<span>Esta sesión · Acceso local</span></p>
+    <p class="protection">{status ? status.enabled ? "Protecciones activas" : "Bloqueo de anuncios pausado" : "Se ve al abrir el proyecto"}</p>
   </footer>
   {/if}
 </section>
 
 <style>
-  .start {
-    min-height: 440px; height: 100%; box-sizing: border-box;
-    display: flex; flex-direction: column; padding: 24px clamp(20px, 4vw, 60px);
-    color: var(--txt); background: var(--panel); position: relative; isolation: isolate;
-    overflow: auto;
-  }
-  .start-top { display: flex; justify-content: space-between; gap: 16px; align-items: center; font-size: 0.6875rem; color: var(--txt2); }
-  .session { display: flex; gap: 8px; align-items: center; }
-  .session > span { width: 6px; height: 6px; border-radius: 50%; background: var(--txt3); }
-  .session > .connected { background: var(--txt2); box-shadow: 0 0 0 4px color-mix(in srgb, var(--txt2) 12%, transparent); }
-  .connection { font-size: 0.625rem; color: var(--txt3); }
-  .center { width: min(100%, 650px); margin: auto; padding: 44px 0; text-align: center; }
-  h2 { font-size: clamp(1.25rem, calc(2vw * var(--escala-texto, 1)), 1.75rem); font-weight: 450; line-height: 1.25; letter-spacing: -.03em; margin: 24px 0; }
-  h2 em { font-family: Georgia, serif; font-weight: 400; color: var(--txt2); }
-  .clock { display: flex; flex-direction: column; gap: 4px; margin-bottom: 26px; }
-  time { font-size: 1.6875rem; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-  .clock > span { font-size: 0.6875rem; color: var(--txt3); }
-  form { display: flex; align-items: center; gap: 12px; padding: 8px 9px 8px 18px; border: 1px solid var(--linea2); border-radius: var(--r-boton); background: var(--campo); box-shadow: none; }
-  form:has(input:focus-visible) { outline: 2px solid var(--focus-line); outline-offset: 3px; }
-  form :global(.ic) { color: var(--txt2); flex-shrink: 0; }
-  input { min-width: 0; width: 100%; background: transparent !important; border: 0 !important; padding: 10px 0 !important; outline: 0; font: inherit; font-size: 0.75rem; }
-  form button { display: grid; place-items: center; border: 0 !important; border-radius: 12px !important; background: var(--txt) !important; padding: 10px !important; }
-  form button :global(.ic) { color: var(--bg); }
-  .hint { font-size: 0.625rem; line-height: 1.6; color: var(--txt3); margin: 14px 0 0; }
-  .resume { display: inline-flex; gap: 8px; align-items: center; margin-top: 18px; background: transparent !important; border: 0 !important; font-size: 0.6875rem; color: var(--pri-t) !important; }
-  .shortcuts { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
-  .shortcuts button { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 80px; padding: 6px !important; border: 0 !important; background: transparent !important; }
-  .shortcuts button > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--panel); border: 1px solid var(--linea); }
-  .shortcuts small { max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.625rem; color: var(--txt2); }
-  button:focus-visible { outline: 2px solid var(--focus-line); outline-offset: 3px; }
-  button:disabled { opacity: .45; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--linea2); padding: 22px 0; gap: 24px; }
-  .stats strong { display: block; font-size: 1.5625rem; font-weight: 450; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-  .stats span { display: block; font-size: 0.625rem; color: var(--txt2); line-height: 1.5; margin-top: 4px; }
-  .protection { display: flex; align-items: center; gap: 7px; font-size: 0.625rem; color: var(--txt2); margin: 0; padding-bottom: 2px; flex-wrap: wrap; }
-  .protection :global(.ic) { width: 14px; height: 14px; color: var(--txt2); }
-  .protection > span { margin-left: auto; color: var(--txt3); }
-  .start-empty { min-height:320px; display:grid; place-items:center; padding:24px; }
-  .unconnected { display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
-  .unconnected > span { width:48px; height:48px; display:grid; place-items:center; background:var(--sel); border:1px solid var(--focus-line); color:var(--pri-t); border-radius:14px; }
-  .unconnected h2 { font: 650 1.125rem/1.3 var(--sans); letter-spacing:-.03em; margin:0; }
-  .unconnected p { font-size: 0.8125rem; color:var(--txt2); margin:0; }
-  @media (max-width: 600px) { .connection { display: none; } .start { padding: 18px; } .stats { gap: 12px; } .center { padding-block: 30px; } .protection > span { margin-left: 0; } }
+  .start { display:flex; flex-direction:column; align-items:center; box-sizing:border-box; min-height:100%; padding:24px; text-align:center; }
+  .start-empty { justify-content:center; }
+  .center { display:grid; justify-items:center; inline-size:min(100%, 620px); margin:auto; }
+  h2 { margin:0; font-size:clamp(34px, 5vw, 46px); line-height:1.05; }
+  time { margin:8px 0 22px; color:var(--txt2); font-size:17px; font-variant-numeric:tabular-nums; }
+  form { display:flex; align-items:center; inline-size:100%; margin-bottom:16px; padding:6px 6px 6px 20px; border-radius:26px; background:var(--hoy-fila); }
+  form:has(input:focus-visible) { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  input { flex:1; min-width:0; block-size:40px; border:0; outline:none; background:none; color:var(--txt); font-size:16px; }
+  form button { display:grid; place-items:center; inline-size:40px; block-size:40px; border-radius:50%; color:var(--txt2); }
+  form button:hover:not(:disabled) { background:var(--hoy-suave); color:var(--hoy-titulo); }
+  .shortcuts { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin-top:16px; }
+  .shortcuts button { min-block-size:32px; padding:0 12px; border-radius:16px; color:var(--txt2); font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+  .shortcuts button:hover:not(:disabled) { background:var(--hoy-fila); color:var(--hoy-titulo); }
+  button:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+  button:disabled { opacity:.5; }
+  footer { color:var(--txt2); font-size:14px; }
+  .stats { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 22px; }
+  .stats > div { display:flex; gap:6px; }
+  .stats strong { color:var(--txt); font-weight:600; font-variant-numeric:tabular-nums; }
+  .protection { margin:6px 0 0; }
 </style>

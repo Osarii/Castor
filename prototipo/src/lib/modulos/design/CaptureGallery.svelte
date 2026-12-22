@@ -22,21 +22,23 @@
 </script>
 
 <section aria-label="Capturas y comparación">
-  <h2>Capturas · {captures.length}</h2>
+  <h2>Capturas{#if captures.length} <small>{captures.length}</small>{/if}</h2>
+  {#if !captures.length}<p>Todavía no hay capturas. Hacé una desde «Más», «Dibujar sobre una captura».</p>{:else}
   <label
     >Antes<select aria-label="Captura anterior" bind:value={before}
-      ><option value="">Elegir captura</option>{#each captures as c}<option
+      ><option value="">Elegí una captura</option>{#each captures as c}<option
           value={c.id}>{c.comment || c.original.title}</option
         >{/each}</select
     ></label
   >
   <label
     >Después<select aria-label="Captura posterior" bind:value={after}
-      ><option value="">Elegir captura</option>{#each captures as c}<option
+      ><option value="">Elegí una captura</option>{#each captures as c}<option
           value={c.id}>{c.comment || c.original.title}</option
         >{/each}</select
     ></label
   >
+  {/if}
   {#if a && b}{#if comparable(a.original, b.original)}<div class="compare">
         <figure>
           <CaptureView capture={a} />
@@ -47,8 +49,8 @@
           <figcaption>Después</figcaption>
         </figure>
       </div>{:else}<p role="alert">
-        Las capturas tienen distintas URL o dimensiones. Repite la captura con
-        el mismo viewport antes de compararlas.
+        Las capturas tienen distintas URL o dimensiones. Repetí la captura con
+        el mismo tamaño para compararlas.
       </p>{/if}{/if}
   {#if error}<p role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
@@ -83,44 +85,10 @@
 </section>
 
 <style>
-  h2 {
-    font-size: 0.9375rem;
-  }
-  article {
-    border: 1px solid var(--linea);
-    padding: 10px;
-    border-radius: 8px;
-    margin: 12px 0;
-  }
-  p,
-  small {
-    font-size: 0.75rem;
-    overflow-wrap: anywhere;
-  }
-  label {
-    display: block;
-    font-size: 0.75rem;
-    margin: 8px 0;
-  }
-  select,
-  button {
-    font: inherit;
-    max-width: 100%;
-    padding: 7px;
-    border: 1px solid var(--linea);
-    border-radius: 6px;
-    background: var(--panel);
-    color: inherit;
-  }
-  .compare {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
-  figure {
-    margin: 0;
-  }
-  figcaption {
-    font-size: 0.6875rem;
-  }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  figure { margin:0; }
+  figcaption { color:var(--txt2); font-size:14px; }
+  article :global(svg) { margin:8px 0; border-radius:8px; }
+  article > button { margin-inline-start:-12px; }
+  [role='alert'] { color:var(--hoy-rojo-texto); }
 </style>

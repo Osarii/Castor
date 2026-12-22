@@ -100,7 +100,7 @@ Inventario de todas las referencias a tokens, `color-mix` y colores literales en
 | `src/lib/modulos/design/HistoryPanel.svelte` | `--linea`, `--panel` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/design/LodgePreview.svelte` | `--focus-line`, `--panel-2`, `--prif` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/design/ScreenshotEditor.svelte` | `#0009`, `#ef4444`, `--bg`, `--focus-line`, `--linea`, `--panel`, `--panel-2`, `--txt` | Superficies y texto base: conservar; estados: familia correspondiente. |
-| `src/lib/modulos/design/VisualStyles.svelte` | `#fff`, `--bg`, `--f-etiqueta`, `--focus-line`, `--linea`, `--okf`, `--panel`, `--panel-2`, `--pri-t`, `--rojof`, `--sel`, `--txt`, `--txt2` | Superficies y texto base: conservar; estados: familia correspondiente. |
+| `src/lib/modulos/design/EditorElemento.svelte` | `#fff`, `--bg`, `--f-etiqueta`, `--focus-line`, `--linea`, `--okf`, `--panel`, `--panel-2`, `--pri-t`, `--rojof`, `--sel`, `--txt`, `--txt2` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/design/design-mode.css` | `--atn`, `--atnf`, `--bg`, `--campo`, `--control-suave`, `--f-sec`, `--focus-line`, `--linea`, `--linea2`, `--marco-linea`, `--mono`, `--ok`, `--panel`, `--pri`, `--pri-t`, `--r-boton`, `--r-control`, `--r-panel`, `--rojo`, `--rojof`, `--segmento-fondo`, `--sel`, `--sobre-pri`, `--sombra-tarjeta`, `--txt`, `--txt2`, `--workspace` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/design/visualStyles.ts` | `#000000` | Superficies y texto base: conservar; estados: familia correspondiente. |
 | `src/lib/modulos/escucha/BandejaReportes.svelte` | `--f-sec`, `--txt2` | Superficies y texto base: conservar; estados: familia correspondiente. |
@@ -361,7 +361,7 @@ Lista exacta de archivos del encargo (incluye documentación, fixtures y pruebas
 - `src/lib/modulos/design/CaptureView.svelte`
 - `src/lib/modulos/design/LodgePreview.svelte`
 - `src/lib/modulos/design/ScreenshotEditor.svelte`
-- `src/lib/modulos/design/VisualStyles.svelte`
+- `src/lib/modulos/design/EditorElemento.svelte`
 - `src/lib/modulos/design/visualStyles.ts`
 - `src/lib/modulos/escucha/escucha.css`
 - `src/lib/modulos/hoy/Hoy.svelte`

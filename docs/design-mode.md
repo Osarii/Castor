@@ -8,7 +8,7 @@ Rama: `feat/design-mode-lodge`, basada en `experimentos/servo-lodge`. El editor 
 | --- | --- |
 | Workspace | Pantalla Svelte dentro de DEVSEC, proyecto/repositorio activo, exploración de archivos fuente, lectura de código, paneles redimensionables y estilos que reutilizan las variables de Quimera. |
 | Navegador | Adaptador Lodge para documentos estáticos y adaptador CDP para Chromium/Chrome/Edge. Navegación, historial, recarga, hasta cinco pestañas, clics, escritura, teclas, desplazamiento y viewports de escritorio/tableta/móvil. Al abrir un proyecto, prioriza `index.html` en raíz, `public/`, `src/`, `dist/`, `build/` y `www/`; si la URL raíz muestra un índice, informa y ofrece abrir la ruta encontrada. |
-| Servidor de desarrollo | Rust inicia únicamente el script `dev` de `package.json` con Bun, guarda un log y detiene el proceso que inició. La navegación confirma si el servidor responde. |
+| Servidor de desarrollo | Rust inicia el comando del proyecto (`quimera:dev`, `arranque.ts` o `dev`/`start`), guarda un log y detiene el proceso que inició. La navegación confirma si el servidor responde. |
 | Selección | Hover con etiqueta y dimensiones, selección por posición o selector, selección del padre y Escape. Las coordenadas se transforman al viewport real. El modo de diseño no envía los clics al proyecto. |
 | Inspector | HTML acotado y saneado, texto visible, atributos permitidos, accesibilidad, selector, rectángulo, contexto padre/hijos y copia del elemento. CDP obtiene estilos computados, inline, valores del padre y reglas CSS accesibles con su procedencia. |
 | Anotaciones | SQLite por proyecto: creación, edición, eliminación, regreso por selector, selección individual/múltiple y estados de ejecución. No se borran por un error de envío ni al ejecutar Fiber. |
@@ -33,15 +33,15 @@ Reabrir el mismo proyecto reutiliza su navegador, página, servidor y estado de 
 
 Las pruebas de interfaz incluyen el workspace completo con un transporte de prueba: configuración, escritura agrupada, modo sin paneles, ajuste de la página y restauración de una sesión. Las pruebas Rust usan Chromium y Vite reales para comprobar cancelación de cargas lentas y recuperación posterior, historial entre documentos y anclas, navegación, viewport entre pestañas, recarga, observación del DOM y HMR. No se interpreta el transporte de prueba como una validación del IPC de una aplicación Tauri abierta.
 
-## Panel de estilos visuales
+## Editar desde la página
 
-Dentro de Design Mode, la pestaña **Visual** es la entrada predeterminada del panel derecho. Muestra el selector y las dimensiones del elemento seleccionado y agrupa los controles en Colores, Tipografía, Espaciado y tamaño, Bordes y sombra y Distribución. Los valores iniciales proceden de los estilos computados reales; las propiedades que Lodge no proporciona permanecen sin especificar.
+Entrar a **Diseño** abre el proyecto, inicia su página y la muestra, sin configurar nada. `development.rs` prefiere `quimera:dev` y `arranque.ts` (página y servidor de datos), usa puertos libres propios y completa el `PATH` mínimo que recibe una app abierta desde el Finder. Si la página no abre, la pantalla muestra lo que dijo el proyecto y «Intentar de nuevo».
 
-Los campos modificados se marcan y el resumen permite revisar únicamente los cambios. El panel valida los valores CSS, permite restablecer el borrador y conserva la entrada ante un error al guardar. Cambiar a otra pestaña no destruye el editor. Mientras hay un borrador se pausa la captura automática para evitar que una actualización de fondo quite la selección.
+**Editar** abre el panel. Al tocar un elemento se puede cambiar su texto y sus estilos: `edit_preview` lo muestra en la página al instante, sin tocar archivos. **Guardar cambio** (`edit_apply`, `edicion.rs`) escribe solo cuando hay un único lugar en el código; después la pantalla comprueba que la página quedó como se pidió y, si no, revierte y lo dice. **Deshacer** usa la reversión del historial. No interviene ningún agente ni se gasta cuota.
 
-**Guardar cambios visuales** crea una anotación mediante el comando Rust existente, vinculada al proyecto, generación y nodo seleccionado. La instrucción conserva propiedades, valores anteriores y valores deseados. La anotación aparece en la bandeja y puede enviarse al chat o ejecutarse con Fiber. Guardar la anotación no modifica temporalmente el DOM ni equivale a editar el código: la interfaz muestra que la ejecución sigue pendiente.
+El cambio se guarda en el historial local del proyecto solo si esos archivos no tenían cambios previos (`guardado.rs`), para no frenar la unión de una fase.
 
-Las pruebas cubren selección de propiedades, colores computados, validación CSS, preservación de borradores, cambio de pestañas y el recorrido del workspace hasta el comando de anotación. El flujo hacia Rust reutiliza la persistencia y las comprobaciones de sesión existentes.
+Cuando el texto se arma en el código, sale de datos o el estilo está repartido, se ofrece **Pedir a Quimera**: una misión corta sobre los archivos candidatos (`mission_scope`), con confirmación porque usa cuota. **Dejar anotado** conserva el pedido para después.
 
 ## Arquitectura
 

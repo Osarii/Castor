@@ -1,4 +1,16 @@
 use super::*;
+use super::guardado;
+use quimera_design_mode::{edicion::Cambio, inspection::Element};
+
+fn elegido(session: &Session, data: &Value) -> Result<Element, String> {
+    let page = session.page.as_ref().ok_or("Carga una página primero")?;
+    if data["session_id"].as_str() != Some(&page.session_id) {
+        return Err("La selección pertenece a otra navegación".into());
+    }
+    let node = data["node"].as_u64().ok_or("Nodo requerido")?;
+    page.elements.iter().find(|e| u64::from(e.node) == node).cloned()
+        .ok_or_else(|| "Elemento no encontrado".into())
+}
 
 pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project: String, session: Session, action: String, data: Value) -> Result<Value, String> {
         let open_store = || -> Result<Store, String> {
@@ -16,6 +28,30 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
                 &session.root,
                 data["path"].as_str().ok_or("Archivo requerido")?
             )?)),
+            // Escribe un texto o un estilo en su archivo, sin agente.
+            "edit_apply" => {
+                let element = elegido(&session, &data)?;
+                let cambio: Cambio = serde_json::from_value(data["edit"].clone()).map_err(|e| e.to_string())?;
+                let antes = guardado::pendientes(&session.root);
+                let operacion = open_store()?.edit_directly(&project, &session.root, &element, &cambio)?;
+                let archivos: Vec<String> = operacion.files.iter().map(|f| f.path.clone()).collect();
+                let guardada = guardado::guardar(&session.root, &antes, &archivos, "Diseño: cambio desde la página");
+                Ok(json!({"id":operacion.id,"files":archivos,"saved":guardada}))
+            }
+            // Lo que un agente necesita para cambiar estas anotaciones, leído del proyecto.
+            "mission_scope" => {
+                let ids: Vec<String> = serde_json::from_value(data["annotation_ids"].clone()).map_err(|e| e.to_string())?;
+                let mut files: Vec<String> = Vec::new();
+                for a in open_store()?.list(&project)?.iter().filter(|a| ids.contains(&a.id)) {
+                    for c in source::locate(&session.root, &a.element)? {
+                        let prueba = c.file.contains(".test.") || c.file.split('/').any(|p| matches!(p, "tests" | "pruebas" | "docs"));
+                        if !prueba && !c.file.ends_with(".map") && !files.contains(&c.file) && files.len() < 12 {
+                            files.push(c.file);
+                        }
+                    }
+                }
+                Ok(json!({"base_commit":fiber_rs::safe_git::head_sha(&session.root)?,"files":files}))
+            }
             "prepare_context" => {
                 let annotations: Vec<String> =
                     serde_json::from_value(data["annotation_ids"].clone())
@@ -197,8 +233,11 @@ pub(super) fn ejecutar(app_handle: tauri::AppHandle, directory: PathBuf, project
             .map_err(|e| e.to_string()),
             "operation_diff" => Ok(json!(open_store()?.operation_diff(&project, id)?)),
             "operation_revert" => {
-                serde_json::to_value(open_store()?.revert_operation(&project, id, &session.root)?)
-                    .map_err(|e| e.to_string())
+                let antes = guardado::pendientes(&session.root);
+                let operacion = open_store()?.revert_operation(&project, id, &session.root)?;
+                let archivos: Vec<String> = operacion.files.iter().map(|f| f.path.clone()).collect();
+                guardado::guardar(&session.root, &antes, &archivos, "Diseño: deshace un cambio");
+                serde_json::to_value(operacion).map_err(|e| e.to_string())
             }
             "annotations" => {
                 serde_json::to_value(open_store()?.list(&project)?).map_err(|e| e.to_string())

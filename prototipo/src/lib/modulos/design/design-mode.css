@@ -1,492 +1,92 @@
-.design-workspace {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--txt);
-  background: transparent;
-}
-.design-workspace header,
-.design-workspace .project-bar,
-.design-workspace .toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.design-workspace header {
-  justify-content: space-between;
-}
+/* Diseño dentro del proyecto: la página ocupa todo, una sola barra arriba y los paneles solo cuando hacen falta. */
+.design-workspace { box-sizing:border-box; display:flex; flex-direction:column; gap:12px; height:100%; min-height:0; padding:12px 24px 18px; color:var(--txt); background:transparent; font-size:14px; }
 
-.design-workspace h2 {
-  font-size: 0.875rem;
-  margin: 12px 0;
-}
-.design-workspace small {
-  font-size: 0.6875rem;
-  color: var(--txt2);
-}
-.design-workspace label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 0.75rem;
-}
-.design-workspace input,
-.design-workspace select,
-.design-workspace textarea,
-.design-workspace button {
-  font: inherit;
-  color: inherit;
-  background: var(--panel);
-  border: 1px solid var(--linea);
-  border-radius: var(--r-control);
-  padding: 9px;
-}
-.design-workspace button {
-  cursor: default;
-}
-.design-workspace button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.design-workspace .grow,
-.design-workspace .toolbar form {
-  flex: 1;
-}
-.design-workspace .toolbar form {
-  display: flex;
-  gap: 6px;
-}
-.design-workspace .toolbar input {
-  width: 100%;
-}
+/* Avisos: una línea, sin caja. */
+.design-workspace .aviso { display:flex; flex:none; align-items:center; gap:10px; margin:0; padding-inline-start:12px; color:var(--txt2); font-size:14px; }
+.design-workspace .aviso > span { flex:1; overflow-wrap:anywhere; }
+.design-workspace .aviso.error { color:var(--hoy-rojo-texto); }
+.design-workspace .ultimo-mensaje { max-width:60ch; font-size:14px; }
+.design-workspace .conexion-preview .server-output { inline-size:min(720px, 100%); margin-top:18px; text-align:start; }
+.design-workspace .server-output { flex:none; max-height:150px; margin:0; padding:12px 14px; overflow:auto; border-radius:12px; background:var(--hoy-fila); font:13px/1.5 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; }
 
-.design-workspace .error {
-  background: var(--rojof);
-  border: 1px solid var(--rojo);
-}
-.design-workspace .panels {
-  flex: 1;
-  overflow: hidden;
-}
-.design-workspace aside {
-  padding: 14px;
-  overflow: auto;
-  background: var(--panel);
-}
+/* Página y paneles. */
+.design-workspace .panels { display:grid; flex:1; grid-template-columns:minmax(0, 1fr); gap:26px; min-height:0; }
+.design-workspace .panels[hidden] { display:none; }
+.design-workspace .panels:has(> .lado-diseno:not([hidden])) { grid-template-columns:minmax(0, 1fr) 300px; }
+.design-workspace .panels:has(> .explorer:not([hidden])) { grid-template-columns:220px minmax(0, 1fr); }
+.design-workspace .panels:has(> .explorer:not([hidden])):has(> .lado-diseno:not([hidden])) { grid-template-columns:220px minmax(0, 1fr) 300px; }
+.design-workspace main { min-width:0; min-height:0; overflow:hidden; border-radius:12px; }
+.design-workspace aside { min-width:0; min-height:0; overflow:auto; padding:2px; scrollbar-width:none; }
 
-.design-workspace .explorer button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  margin-bottom: 6px;
-  overflow-wrap: anywhere;
-}
-.design-workspace .inspector {
-  min-width: 260px;
-  border-left: 1px solid var(--linea);
-}
-.design-workspace main {
-  flex: 1;
-  min-width: 200px;
-  overflow: hidden;
-}
+/* Texto y campos de los paneles. */
+.design-workspace h2 { margin:14px 0 4px; color:var(--hoy-titulo); font-size:20px; font-weight:700; line-height:1.15; overflow-wrap:anywhere; }
+.design-workspace h2 small { margin-inline-start:4px; font-size:15px; }
+.design-workspace aside p { margin:6px 0; color:var(--txt2); line-height:1.45; overflow-wrap:anywhere; }
+.design-workspace small { color:var(--txt2); font-size:14px; overflow-wrap:anywhere; }
+.design-workspace label { display:flex; flex-direction:column; gap:5px; margin:12px 0 0; color:var(--hoy-titulo); font-size:14px; font-weight:600; }
+.design-workspace label:has(> input[type='checkbox']) { flex-direction:row; align-items:center; gap:8px; color:var(--txt); font-weight:500; }
+.design-workspace :is(aside, .configurar, .shield-panel) :is(input:not([type='checkbox'], [type='color']), select, textarea) { box-sizing:border-box; inline-size:100%; min-inline-size:0; min-block-size:36px; padding:8px 12px; border:0; border-radius:12px; background:var(--hoy-fila); color:var(--txt); font-size:15px; font-weight:400; }
+.design-workspace .shield-panel textarea { background:var(--hoy-suave-hover); }
+.design-workspace textarea { resize:vertical; }
+.design-workspace input[type='checkbox'] { accent-color:var(--hoy-lleno); }
+.design-workspace :is(input, textarea)::placeholder { color:var(--txt2); opacity:1; }
+.design-workspace :is(aside, .configurar, .shield-panel, .aviso, .conexion-preview) :is(input, select, textarea, button, summary):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-2px; }
+.design-workspace :is(aside, .shield-panel, .aviso) button:not(.control-vista, [role='switch']) { min-block-size:32px; padding:4px 12px; border-radius:16px; color:var(--txt2); font-size:14px; font-weight:600; text-align:start; cursor:default; }
+.design-workspace :is(aside, .shield-panel, .aviso) button:not(.control-vista, [role='switch'], :disabled):hover { background:var(--hoy-fila); color:var(--hoy-titulo); }
+.design-workspace :is(aside, .shield-panel) button:disabled { opacity:.5; }
+.design-workspace summary { color:var(--txt2); font-weight:600; cursor:default; }
+.design-workspace summary:hover { color:var(--hoy-titulo); }
+.design-workspace aside details { margin-top:12px; }
+.design-workspace code { font-size:13px; overflow-wrap:anywhere; }
+.design-workspace aside pre { margin:8px 0; padding:12px; border-radius:12px; background:var(--hoy-fila); font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.design-workspace aside dl { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; margin:8px 0; }
+.design-workspace aside dt { color:var(--txt2); overflow-wrap:anywhere; }
+.design-workspace aside dd { margin:0; overflow-wrap:anywhere; }
+.design-workspace article { margin:0; padding:12px 0; }
+.design-workspace article + article { border-top:1px solid var(--hoy-suave); }
+.design-workspace article > strong { display:block; margin-top:6px; overflow-wrap:anywhere; }
+.design-workspace article p { white-space:pre-wrap; }
+.design-workspace article > div { display:flex; flex-wrap:wrap; gap:2px; margin:4px 0 0 -12px; }
+.design-workspace .acciones-diseno { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; }
+.design-workspace .estado-agente.quieto { display:none; }
 
-.design-workspace pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 0.6875rem;
-}
-.design-workspace dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  font-size: 0.75rem;
-  gap: 6px;
-}
-.design-workspace dd {
-  margin: 0;
-}
-.design-workspace article {
-  border: 1px solid var(--linea);
-  border-radius: 8px;
-  padding: 10px;
-  margin: 10px 0;
-}
-.design-workspace article p {
-  white-space: pre-wrap;
-}
-.design-workspace article div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 8px;
-}
-.design-workspace small {
-  display: block;
-  overflow-wrap: anywhere;
-  margin-top: 8px;
-}
-.design-workspace .primary {
-  width: 100%;
-  margin-top: 12px;
-}
-.design-workspace code {
-  font-size: 0.6875rem;
-}
-.design-workspace textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
-@container ventana (max-width:1000px) {
-  .design-workspace .project-bar {
-    flex-wrap: wrap;
-  }
-  .design-workspace .toolbar {
-    flex-wrap: wrap;
-  }
-}
-.design-workspace .source-view {
-  height: 100%;
-  overflow: auto;
-  padding: 12px;
-}
-.design-workspace .source-view pre {
-  white-space: pre;
-  overflow: auto;
-  font-size: 0.75rem;
-}
-.design-workspace :focus-visible {
-  outline: 2px solid var(--focus-line);
-  outline-offset: 2px;
-}
+/* Selector del panel y del explorador: la opción activa se marca quieta. */
+.design-workspace .modos-panel { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.design-workspace .modos-panel > div, .design-workspace .explorer > nav { display:flex; gap:2px; }
+.design-workspace :is(.modos-panel, .explorer > nav) button[aria-pressed='true'] { background:var(--hoy-suave); color:var(--hoy-titulo); }
+.design-workspace .explorer > nav { margin-bottom:10px; }
+.design-workspace .explorer > button { display:block; inline-size:100%; border-radius:9px; font-weight:500; }
+.design-workspace .explorer > button.active { background:var(--hoy-suave); color:var(--hoy-titulo); }
+.design-workspace .archivo-preview code { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-.design-workspace .toolbar {
-  flex-wrap: wrap;
-}
-.design-workspace .toolbar form {
-  min-width: 240px;
-}
-/* Browser shell: compact chrome, generous canvas, quiet project controls. */
-.design-workspace {
-  box-sizing: border-box;
-}
+/* Sin página: el centro dice qué hacer. */
+.design-workspace :is(.conexion-preview, .configurar.sola) { display:grid; align-content:center; justify-items:center; box-sizing:border-box; min-height:100%; padding:24px; text-align:center; }
+.design-workspace .configurar.sola { flex:1; min-height:0; overflow:auto; }
+.design-workspace :is(.conexion-preview, .configurar.sola) h2 { margin:0; font-size:clamp(34px, 5vw, 46px); line-height:1.05; text-wrap:balance; }
+.design-workspace :is(.conexion-preview, .configurar.sola) > p { max-width:36em; margin:10px 0 0; color:var(--txt2); font-size:17px; line-height:1.45; overflow-wrap:anywhere; }
+.design-workspace :is(.conexion-preview, .configurar.sola) .acciones-diseno { justify-content:center; margin-top:22px; }
+#seccion-activa .estilo-proyecto .design-workspace :is(.conexion-preview, .configurar.sola) .control-vista { min-height:46px; padding:0 24px; border-radius:23px; font-size:16px; font-weight:650; }
+.design-workspace .configurar { flex:none; }
+.design-workspace .campos { display:flex; flex-wrap:wrap; gap:0 14px; inline-size:min(620px, 100%); text-align:start; }
+.design-workspace .campos .grow { flex:1 1 260px; }
+.design-workspace .configurar.sola .campos { margin-top:12px; }
 
-.design-workspace .workspace-status {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--txt2);
-}
-.design-workspace .status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--txt2);
-}
-.design-workspace .status-dot.connected {
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--ok)14;
-}
-.design-workspace .status-dot.loading {
-  background: var(--atn);
-  animation: browser-pulse 1s ease-in-out infinite alternate;
-}
+.design-workspace .source-view { height:100%; overflow:auto; scrollbar-width:thin; }
+.design-workspace .source-view header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.design-workspace .source-view pre { font:13px/1.75 var(--mono); }
 
-.design-workspace .project-setup summary {
-  display: flex;
-  align-items: center;
-  cursor: default;
-  font-size: 0.8125rem;
-  list-style: none;
-}
-.design-workspace .project-setup summary::-webkit-details-marker {
-  display: none;
-}
-.design-workspace .project-mark {
-  display: grid;
-  place-items: center;
-  font-weight: 600;
-}
-.design-workspace .setup-caption {
-  color: var(--txt2);
-}
-.design-workspace .project-setup .project-bar {
-  align-items: end;
-}
-.design-workspace .project-bar.server-controls {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border: 1px solid var(--linea);
-  border-radius: 10px;
-  background: var(--panel);
-}
-.design-workspace .server-controls small {
-  flex: 1 1 420px;
-  min-width: 0;
-  margin: 0;
-  line-height: 1.55;
-}
-.design-workspace .server-controls code { overflow-wrap: anywhere; }
-.design-workspace .server-controls .server-message { flex-basis: 100%; color: var(--txt2); }
-.design-workspace .server-controls .server-output { flex-basis: 100%; max-height: 150px; overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--linea); border-radius: var(--r-control); background: var(--campo); color: var(--txt2); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--f-sec)/1.5 var(--mono); }
-.design-workspace .selection-hint {
-  flex: none;
-  margin: 0;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--atnf);
-  color: var(--txt2);
-  font-size: var(--f-sec);
-}
-.design-workspace .project-setup label {
-  gap: 7px;
-  color: var(--txt2);
-  font-size: 0.6875rem;
-}
-.design-workspace .project-setup input,
-.design-workspace .project-setup select {
-  background: var(--bg);
-  color: var(--txt);
-}
-.design-workspace button {
-  font-size: 0.75rem;
-}
-.design-workspace button:not(:disabled):hover {
-  border-color: var(--txt2);
-  background: var(--bg);
-}
-.design-workspace button[aria-pressed="true"],
-.design-workspace .active {
-  outline: none;
-  color: var(--txt);
-  background: var(--sel);
-  border-color: var(--focus-line);
-}
-
-.design-workspace .server-controls button:not(.control-vista) {
-  padding: 5px 9px;
-  font-size: 0.6875rem;
-}
-.design-workspace .server-controls small {
-  margin: 0;
-}
-
-.design-workspace .browser-navigation form {
-  gap: 0;
-  overflow: hidden;
-}
-.design-workspace .browser-navigation form input {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  font-size: 0.75rem;
-  min-width: 0;
-}
-.design-workspace .browser-navigation form button {
-  background: transparent;
-}
-.design-workspace .browser-navigation label {
-  flex-direction: row;
-  align-items: center;
-  font-size: 0;
-}
-.design-workspace .browser-navigation label select {
-  font-size: 0.6875rem;
-  padding: 7px;
-}
-.design-workspace .browser-context {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--txt2);
-}
-.design-workspace .browser-context > span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.design-workspace .browser-context > div {
-  flex-shrink: 0;
-}
-.design-workspace .quiet-button {
-  background: transparent;
-  border-color: transparent;
-  padding: 4px 7px;
-  font-size: 0.6875rem;
-}
-
-.design-workspace main {
-  background: var(--panel);
-}
-.design-workspace .inspector {
-  width: 300px;
-}
-.design-workspace .inspector > nav {
-  display: flex;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--linea);
-}
-.design-workspace .inspector > nav button {
-  flex: 1;
-}
-.design-workspace .explorer {
-  width: 190px;
-  border-right: 1px solid var(--linea);
-}
-.design-workspace .explorer button {
-  border: 0;
-  background: transparent;
-  padding: 7px 8px;
-  border-radius: 5px;
-}
-.design-workspace .explorer nav {
-  display: flex;
-  gap: 4px;
-  padding-bottom: 12px;
-}
-
-.design-workspace.focus-browser .explorer,
-.design-workspace.focus-browser .inspector {
-  display: none;
-}
-.design-workspace .error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  font-size: 0.75rem;
-  border-radius: 8px;
-  margin: 0 0 10px;
-}
-@keyframes browser-pulse {
-  to {
-    opacity: 0.4;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .design-workspace .status-dot.loading {
-    animation: none;
-  }
+@container ventana (max-width:1100px) {
+  .design-workspace .panels { gap:20px; }
+  .design-workspace .panels:has(> .lado-diseno:not([hidden])) { grid-template-columns:minmax(0, 1fr) 262px; }
+  .design-workspace .panels:has(> .explorer:not([hidden])) { grid-template-columns:180px minmax(0, 1fr); }
+  .design-workspace .panels:has(> .explorer:not([hidden])):has(> .lado-diseno:not([hidden])) { grid-template-columns:150px minmax(0, 1fr) 262px; }
 }
 @container ventana (max-width:760px) {
-
-  .design-workspace .setup-caption {
-    display: none;
-  }
-  .design-workspace .project-setup .project-bar {
-    align-items: stretch;
-  }
-  .design-workspace .browser-context {
-    padding: 7px 0;
-  }
+  .design-workspace { overflow:auto; }
+  .design-workspace .barra-diseno { flex-wrap:wrap; }
+  .design-workspace .panels.panels { display:flex; flex:none; flex-direction:column; }
+  .design-workspace .panels[hidden].panels { display:none; }
+  .design-workspace .panels > main { order:-1; min-height:360px; }
 }
-.design-workspace .inspector > p {
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  color: var(--txt2);
-}
-/* Compacto: configuración, servidor, pestañas, navegación y contexto forman un solo bloque. */
-
-.design-workspace .workspace-status { margin-left: 12px; font-size: 0.6875rem; white-space: nowrap; }
-.design-workspace .project-setup .project-bar { flex-wrap: wrap; }
-.design-workspace .server-controls { margin: 0; padding: 6px 8px; border: 1px solid var(--linea); border-radius: var(--r-panel) var(--r-panel) 0 0; background: var(--panel); }
-.design-workspace .browser-navigation { gap: 6px; flex-wrap: wrap; }
-
-.design-workspace .browser-navigation button { padding: 5px 8px; }
-.design-workspace .browser-navigation form input { padding: 6px 10px; }
-.design-workspace .browser-navigation form { flex: 1 1 220px; }
-
-.design-workspace .explorer nav button, .design-workspace .inspector > nav button { white-space: nowrap; }
-.design-workspace .inspector > nav { overflow-x: auto; scrollbar-width: none; }
-@container ventana (max-width:1100px) { .design-workspace .explorer { width: 150px; } .design-workspace .inspector { width: 260px; min-width: 220px; } }
-
-/* Keep inspector tabs and fields usable in narrow/resized panels. */
-.design-workspace .inspector nav { display: flex; flex-wrap: wrap; gap: 6px; background: var(--panel); z-index: 2; padding-block: 8px; }
-.design-workspace .inspector input, .design-workspace .inspector select { min-width: 0; width: 100%; box-sizing: border-box; }
-.design-workspace .inspector dd { overflow-wrap: anywhere; }
-.design-workspace .inspector > div { min-width: 0; }
-
-/* Vistas claro/oscuro: proyecto, navegador y herramientas como superficies separadas. */
-.design-workspace { gap:16px; padding:0; min-height:100%; }
-.design-workspace .project-setup { border:1px solid var(--linea); margin:0; flex:none; }
-.design-workspace .project-setup summary { gap:12px; }
-.design-workspace .project-mark { background:var(--sel); color:var(--pri-t); border:1px solid var(--focus-line); }
-.design-workspace .project-setup summary > span:nth-child(2) { font-weight:650; }
-.design-workspace .setup-caption { margin-left:auto; padding:8px 10px; border:1px solid var(--linea2); border-radius:8px; font-size: 0.75rem; }
-.design-workspace .project-setup .project-bar { padding:0 17px 17px; gap:12px; }
-.design-workspace .project-bar input, .design-workspace .project-bar select { min-height:36px; }
-.design-workspace .project-bar > button:not(.control-vista) { min-height:36px; background:var(--pri); border-color: var(--pri-t); color:var(--sobre-pri); font-weight:650; }
-.design-workspace .project-setup .project-bar > .control-vista { min-height:36px; }
-.design-workspace .server-controls, .design-workspace .browser-navigation { background:var(--panel); border:1px solid var(--linea); border-radius:10px; padding:9px 12px; }
-.design-workspace .server-controls { border-bottom:1px solid var(--linea); }
-.design-workspace .browser-navigation button, .design-workspace .browser-navigation input { min-height:34px; }
-.design-workspace .browser-navigation form { min-width:0; }
-.design-workspace .browser-navigation input { min-width:0; }
-.design-workspace .browser-context { min-height:36px; padding:0; font-size: 0.9375rem; font-weight:600; flex:none; }
-.design-workspace .browser-context > div { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
-.design-workspace .browser-context .quiet-button { min-height:34px; padding:6px 10px; border:1px solid var(--linea2); color:var(--txt); }
-.design-workspace .browser-context .quiet-button[aria-pressed="true"] { background:var(--sel); border-color:var(--focus-line); outline:0; }
-.design-workspace .panels { display:grid; grid-template-columns:minmax(200px, 220px) minmax(0,1fr) minmax(260px,300px); gap:12px; border:0; border-radius:0; background:transparent; min-height:360px; }
-.design-workspace .panels:has(> .explorer[hidden]) { grid-template-columns:minmax(0,1fr) minmax(260px,300px); }
-.design-workspace .panels:has(> .inspector[hidden]) { grid-template-columns:minmax(200px, 220px) minmax(0,1fr); }
-.design-workspace .panels:has(> .explorer[hidden]):has(> .inspector[hidden]), .design-workspace.focus-browser .panels { grid-template-columns:minmax(0,1fr); }
-.design-workspace .panels > aside { width:auto; min-width:0; max-width:none; resize:none; border:1px solid var(--linea); border-radius:12px; padding:14px; background:var(--panel); }
-.design-workspace .panels > main { min-width:0; border:1px solid var(--linea); border-radius:12px; background:var(--workspace); }
-.design-workspace .inspector > nav { border:1px solid var(--linea); border-radius:9px; padding:4px; gap:3px; position:static; margin-bottom:16px; }
-.design-workspace .inspector > nav button { padding:7px; min-height:32px; background:transparent; border:0; font-size: 0.6875rem; }
-.design-workspace .inspector > nav button[aria-pressed="true"] { background:var(--panel); outline:0; }
-.design-workspace .source-view { background:var(--panel); }
-.design-workspace .explorer .archivo-preview { display:block; width:100%; min-width:0; text-align:start; overflow:hidden; }
-.design-workspace .archivo-preview code { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
-.design-workspace .conexion-preview { display:grid; align-content:center; justify-items:start; min-height:260px; height:100%; padding:20px; gap:8px; font-size:13px; }
-.design-workspace .conexion-preview h2 { font-size:16px; margin:0; }
-.design-workspace .conexion-preview p { margin:0; color:var(--txt2); overflow-wrap:anywhere; }
-.design-workspace .conexion-preview > code { max-width:100%; overflow-wrap:anywhere; font-size:12px; }
-@container ventana (max-width:900px) {
-  .design-workspace .panels { grid-template-columns:minmax(0,1fr) minmax(240px,280px); }
-  .design-workspace .panels:has(> .inspector[hidden]) { grid-template-columns:minmax(0,1fr); }
-  .design-workspace .panels > main { grid-area:1 / 1; }
-  .design-workspace .panels > .explorer { grid-area:2 / 1 / 3 / -1; min-width:0; max-height:170px; }
-  .design-workspace .panels > .inspector { grid-area:1 / 2; }
-  .design-workspace .project-setup summary { flex-wrap:wrap; }
-}
-@container ventana (max-width:650px) {
-  .design-workspace .panels, .design-workspace .panels:has(> .explorer[hidden]) { display:flex; flex-direction:column; overflow:visible; }
-  .design-workspace .panels > main { min-height:360px; flex:none; width:100%; }
-  .design-workspace .panels > aside { width:100%; }
-  .design-workspace .panels > .explorer { order:1; }
-  .design-workspace .panels > .inspector { order:2; }
-  .design-workspace .viewport-stage { height:360px; }
-  .design-workspace .browser-context { flex-wrap:wrap; gap:8px; }
-  .design-workspace .workspace-status { margin-left:0; }
-  .design-workspace .project-setup summary > span:nth-child(2) { font-size: 1rem; }
-}
-
-/* Window surfaces inside the design workspace retain the existing tools. */
-.design-workspace .project-setup { background:var(--panel); border-radius:10px; box-shadow:var(--sombra-tarjeta); }
-.design-workspace .project-setup summary { min-height:64px; padding:14px; }
-.design-workspace .project-setup summary > span:nth-child(2) { font-size:1rem; letter-spacing:-.02em; }
-.design-workspace .project-mark { width:32px; height:32px; border-radius:8px; font-size:.875rem; }
-.design-workspace .panels > main, .design-workspace .panels > aside { border-radius:10px; }
-.design-workspace .inspector > nav { background:var(--campo); }
-/* Un solo marco para pestañas y página; las herramientas mantienen su flujo. */
-.design-workspace .browser-frame { display:flex; flex:1; min-height:0; background:var(--panel); border-radius:var(--r-panel); }
-.design-workspace .browser-body { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; gap:8px; padding:6px; overflow:auto; }
-.design-workspace .browser-navigation { border:0; border-radius:0; padding:0; background:transparent; }
-.design-workspace .browser-navigation > button { border:0; border-radius:var(--r-boton); background:transparent; min-width:36px; min-height:36px; }
-.design-workspace .browser-navigation form { max-width:48rem; margin-inline:auto; border:1px solid var(--linea2); border-radius:var(--r-boton); background:var(--campo); }
-.design-workspace .browser-navigation form:has(input:focus-visible) { outline:2px solid var(--focus-line); outline-offset:1px; }
-.design-workspace .browser-navigation form input:focus-visible { outline:none; }
-.design-workspace .browser-navigation form button { border:0; border-radius:var(--r-boton); }
-.design-workspace .panels > main, .design-workspace .panels > aside { border-color:var(--marco-linea); box-shadow:none; }
-.design-workspace .browser-context .quiet-button { border-color:transparent; border-radius:var(--r-boton); background:var(--control-suave); font-size:var(--f-sec); }
-.design-workspace .browser-context .quiet-button:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
-
-.design-workspace .project-setup { box-shadow:none; border-radius:0; }
-.design-workspace .herramientas-preview { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-block:5px; border-block:1px solid var(--linea); }
-.design-workspace .herramientas-preview label { display:flex; align-items:center; gap:5px; color:var(--txt2); font-size:12px; }
-.design-workspace .herramientas-preview .control-vista { min-height:28px; }
-.design-workspace .browser-context .control-vista { min-height:28px; }
-.design-workspace .inspector > nav.segmentado-vista { display:flex; align-items:center; justify-content:start; overflow:auto; border:0; gap:1px; padding:2px; background:var(--segmento-fondo); }
-.design-workspace .inspector > nav.segmentado-vista button { min-height:24px; padding:0 6px; border:0; }
+/* Pestañas del navegador: sin barra propia. */
+.design-workspace > nav.pestanas { padding:0; border-bottom:0; background:transparent; }

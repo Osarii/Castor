@@ -65,6 +65,23 @@ impl ProcessGroup {
         }
     }
 
+    /// Pide al grupo que termine y espera a su líder; quien llama siempre cierra después.
+    pub fn terminate(&mut self, limit: std::time::Duration) {
+        #[cfg(unix)]
+        if let Some(child) = &self.0 {
+            unsafe extern "C" {
+                fn kill(pid: i32, signal: i32) -> i32;
+            }
+            unsafe { kill(-(child.id() as i32), 15) };
+            let deadline = std::time::Instant::now() + limit;
+            while std::time::Instant::now() < deadline && matches!(self.exited(), Ok(false)) {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = limit;
+    }
+
     pub fn close(&mut self) -> io::Result<Option<ExitStatus>> {
         let Some(mut child) = self.0.take() else {
             return Ok(None);
@@ -86,6 +103,12 @@ impl ProcessGroup {
                 if error.raw_os_error() == Some(3) {
                     break;
                 } // ESRCH: the group is already empty.
+                // macOS answers EPERM when only the unreaped leader is left.
+                if error.raw_os_error() == Some(1)
+                    && matches!(child.try_wait(), Ok(Some(_)))
+                {
+                    break;
+                }
                 self.0 = Some(child);
                 return Err(error);
             }

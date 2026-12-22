@@ -193,6 +193,11 @@
     computed,
     inline: JSON.stringify(inline),
     details: {
+      // Texto propio, editable solo si es un único tramo.
+      own_text: (() => {
+        const own = [...e.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE && c.nodeValue.trim());
+        return own.length === 1 && own[0].nodeValue.length <= 2000 ? own[0].nodeValue.trim() : null;
+      })(),
       styles: { inline, parent_values: inherited, rules: rules.slice(0, 30) },
       parent: e.parentElement
         ? {

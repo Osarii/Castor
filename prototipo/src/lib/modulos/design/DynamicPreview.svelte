@@ -2,6 +2,7 @@
   import { BrowserInputQueue } from "./inputQueue";
   import { previewPoint } from "./previewGeometry";
   import { onDestroy, onMount } from "svelte";
+  import { nombreElemento } from "./edicionModelo";
   import { command, type Snapshot, type Element } from "./service";
   let {
     page,
@@ -13,6 +14,7 @@
     onpage,
     onerror,
     onactivity = () => {},
+    ontamano = () => {},
   }: {
     page: Snapshot;
     project: string;
@@ -23,6 +25,7 @@
     onpage: (p: Snapshot) => void;
     onerror: (e: string) => void;
     onactivity?: (active: boolean) => void;
+    ontamano?: (ancho: number, alto: number) => void;
   } = $props();
   let stage: HTMLDivElement | undefined;
   let space = $state({ width: 0, height: 0 });
@@ -36,7 +39,7 @@
     if (!stage) return;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      if (width !== space.width || height !== space.height) space = { width, height };
+      if (width !== space.width || height !== space.height) { space = { width, height }; ontamano(Math.round(width), Math.round(height)); }
     });
     observer.observe(stage);
     return () => observer.disconnect();
@@ -208,17 +211,15 @@
       draggable="false"
       decoding="async"
     />
-    {#if validSize && ((enabled && hover) || selected)}{@const element = enabled ? (hover ?? selected!) : selected!}
+    {#each validSize ? [selected, enabled && hover?.selector !== selected?.selector ? hover : null] : [] as element, i (i)}{#if element}
       <div
-        class="highlight"
+        class="highlight" class:tentativo={i === 1}
         style={`left:${(100 * element.rect.x) / page.width}%;top:${(100 * element.rect.y) / page.height}%;width:${(100 * element.rect.width) / page.width}%;height:${(100 * element.rect.height) / page.height}%`}
       >
         <span
-          >{element.selector} · {Math.round(element.rect.width)} × {Math.round(
-            element.rect.height,
-          )}</span
+          >{nombreElemento(element)}</span
         >
-      </div>{/if}
+      </div>{/if}{/each}
   </div>
 </div>
 
@@ -227,11 +228,9 @@
     height: 100%;
     width: 100%;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-    padding: 12px;
     box-sizing: border-box;
-    background: var(--bg);
     overflow: hidden;
   }
   .keyboard-capture {
@@ -247,6 +246,7 @@
   }
   .viewport {
     position: relative;
+    border-radius: 12px;
     width: 100%;
     background: var(--centro);
     overflow: hidden;
@@ -265,16 +265,20 @@
     box-sizing: border-box;
     pointer-events: none;
     border: 2px solid var(--inspeccion);
-    background: color-mix(in srgb, var(--inspeccion) 14%, transparent);
+    border-radius: 3px;
   }
+  .tentativo { border-width: 1px; }
   .highlight span {
     position: absolute;
     bottom: 100%;
     left: 0;
     background: var(--inspeccion);
     color: var(--sobre-inspeccion);
-    font: 0.6875rem monospace;
-    padding: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 4px 6px;
+    border-radius: 4px 4px 0 0;
     white-space: nowrap;
     max-width: 300px;
     overflow: hidden;

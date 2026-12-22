@@ -86,43 +86,13 @@
       <pre>{diff}</pre>
     </details>{/if}
   {#if !operations.length}<p>
-      Las ejecuciones de Fiber registran aquí sus archivos y resultados.
+      Todavía no hay cambios aplicados desde Diseño.
     </p>{/if}
 </section>
 
 <style>
-  h2 {
-    font-size: 0.9375rem;
-  }
-  article {
-    padding: 12px;
-    border: 1px solid var(--linea);
-    border-radius: 8px;
-    margin: 10px 0;
-  }
-  button {
-    font: inherit;
-    background: var(--panel);
-    color: inherit;
-    border: 1px solid var(--linea);
-    padding: 8px;
-    border-radius: 6px;
-    margin: 3px;
-  }
-  pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    max-height: 400px;
-    overflow: auto;
-    font-size: 0.6875rem;
-  }
-  p {
-    font-size: 0.75rem;
-  }
-  ul {
-    padding-left: 18px;
-  }
-  code {
-    font-size: 0.6875rem;
-  }
+  ul { margin:4px 0; padding:0; list-style:none; }
+  article > button { margin-inline-start:-12px; }
+  pre { max-height:400px; overflow:auto; }
+  p[role='alert'] { color:var(--hoy-rojo-texto); }
 </style>

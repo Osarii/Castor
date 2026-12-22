@@ -15,23 +15,28 @@ pub struct StaticServer {
     worker: Option<JoinHandle<()>>,
 }
 
-pub fn dev_script(root: &Path) -> Result<Option<(String, String)>, String> {
+/// Gestor y script de `carpeta` (vacía para la raíz). El candado puede estar en la raíz.
+pub fn dev_script(root: &Path, carpeta: &str) -> Result<Option<(String, String)>, String> {
     let root = crate::source::project_root(root)?;
-    if !root.join("package.json").try_exists().map_err(|e| e.to_string())? { return Ok(None); }
-    let package: serde_json::Value = serde_json::from_str(&crate::source::read_source(&root, "package.json")?)
+    let base = root.join(carpeta);
+    if !base.join("package.json").try_exists().map_err(|e| e.to_string())? { return Ok(None); }
+    let archivo = if carpeta.is_empty() { "package.json".into() } else { format!("{carpeta}/package.json") };
+    let package: serde_json::Value = serde_json::from_str(&crate::source::read_source(&root, &archivo)?)
         .map_err(|e| format!("No se pudo leer package.json: {e}"))?;
     let script = ["dev", "start"].into_iter()
         .find(|name| package["scripts"][*name].as_str().is_some_and(|s| !s.trim().is_empty()));
     let Some(script) = script else { return Ok(None); };
-    let manager = if root.join("bun.lock").exists() || root.join("bun.lockb").exists() { "bun" }
-        else if root.join("pnpm-lock.yaml").exists() { "pnpm" }
-        else if root.join("yarn.lock").exists() { "yarn" }
-        else { "npm" };
+    let hay = |nombre: &str| base.join(nombre).exists() || root.join(nombre).exists();
+    let manager = if hay("bun.lock") || hay("bun.lockb") { "bun" }
+        else if hay("pnpm-lock.yaml") { "pnpm" }
+        else if hay("yarn.lock") { "yarn" }
+        else if hay("package-lock.json") { "npm" }
+        else { "bun" };
     Ok(Some((manager.into(), script.into())))
 }
 
 pub fn dev_command(root: &Path) -> Result<Option<String>, String> {
-    Ok(dev_script(root)?.map(|(manager, script)| format!("{manager} run {script}")))
+    Ok(dev_script(root, "")?.map(|(manager, script)| format!("{manager} run {script}")))
 }
 
 fn decode_path(raw: &str) -> Result<String, String> {
@@ -98,6 +103,8 @@ impl Drop for StaticServer {
 }
 
 fn serve(mut stream: TcpStream, root: &Path, address: &str) -> std::io::Result<()> {
+    // En macOS la conexión hereda el modo sin espera del servidor y se cortaba antes de leer.
+    stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_millis(300)))?;
     stream.set_write_timeout(Some(Duration::from_millis(300)))?;
     let mut request = Vec::new();

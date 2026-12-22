@@ -1,12 +1,11 @@
 <script lang="ts">
   import InspectorDiseno from './InspectorDiseno.svelte';
-  import { plegable } from '$lib/ui/transicion';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
   const { abrirChat, nav } = usarNavegacion();
   import "./design-mode.css";
   import BrowserHub from "./BrowserHub.svelte";
   import Pestanas from "../internet/Pestanas.svelte";
-  import Icono from "$lib/ui/Icono.svelte";
+  import BarraDiseno from "./BarraDiseno.svelte";
   import CargaEscritorio from "$lib/ui/CargaEscritorio.svelte";
   import { servidoresVista } from "./servidoresVista.svelte";
   import { createPreviewOwner } from "./previewOwner";
@@ -15,7 +14,6 @@
   import { getContext, onMount, untrack } from "svelte";
   import { open as abrirDialogo } from "@tauri-apps/plugin-dialog";
   import { relleno } from '$lib/ui/movimiento';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { alCompletarAgente } from './eventosAgente';
   import DynamicPreview from "./DynamicPreview.svelte";
@@ -29,6 +27,7 @@
   import { publicarSesionDiseno } from "$lib/servicios/capturaFase";
   import { abrirTerminalHumana } from "$lib/modulos/terminal/servicio";
   import { comandoProyecto, direccionPredeterminada, direccionProyecto, estadoVistaPrevia, nombreArchivoCorto } from "./vistaPreviaModelo";
+  import { errorAgente, paraGuardar, quedoAplicada, type Edicion, type Muestra } from "./edicionModelo";
   import type { Informe } from '../importacion/importacionModelo';
   let project = $state(""),
     repo = $state(""),
@@ -49,8 +48,10 @@
   let previewInteracting = $state(false);
   let incluirDetallesPagina = $state(true);
   const blocked = $derived(busy || previewInteracting);
-  let focusBrowser = $state(false), home = $state(true); let explorerVisible = $state(true), inspectorVisible = $state(true);
-  let viewport = $state("1000x700");
+  let home = $state(true);
+  // Arranca con la página sola: los paneles se abren al anotar o desde «Más».
+  let explorerVisible = $state(false), inspectorVisible = $state(false), configurando = $state(false), protecciones = $state(false);
+  let viewport = $state("ajustar"), hoja = $state({ ancho: 0, alto: 0 });
   let files = $state<{ path: string; bytes: number }[]>([]),
     fileText = $state(""),
     filePath = $state(""),
@@ -62,7 +63,7 @@
   >([]);
   let selectorText = $state("");
   let drawPage = $state<Snapshot | null>(null);
-  let tab = $state("visual"),
+  let tab = $state("anotar"),
     draw = $state(false),
     styles = $state<unknown>(null),
     captures = $state<Capture[]>([]),
@@ -82,9 +83,9 @@
     return landingPath && direccion === direccionPredeterminada ? landingUrl(direccion, landingPath) : direccion;
   });
   let consultado = $state(false), conectando = $state(false);
-  let abrirImportado = $state(false);
+  let abrirImportado = $state(false), intentado = $state('');
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
-  const estadoPreview = $derived(estadoVistaPrevia(ready, !!page, abrirImportado || conectando || (ready && !consultado)));
+  const estadoPreview = $derived(estadoVistaPrevia(ready, !!page, abrirImportado || conectando || (serverStarted && !page) || (ready && !consultado)));
   let directoryListing = $derived(page ? isDirectoryListing(page) : false);
   $effect(() => {
     const id = project;
@@ -109,8 +110,10 @@
     });
   });
   $effect(() => {
-    if (!abrirImportado || busy || !visible() || nav.pestana !== 'diseno') return;
+    // Entrar a Diseño basta para ver la página: abre el proyecto y la inicia una sola vez.
+    if (!project || !repo || ready || busy || !visible() || nav.pestana !== 'diseno' || intentado === `${project}\n${repo}`) return;
     abrirImportado = false;
+    intentado = `${project}\n${repo}`;
     untrack(() => void run(() => conectarProyecto()));
   });
   $effect(() => {
@@ -178,7 +181,7 @@
     expired = false;
     resumeUrl = null;
     ready = false;
-    abrirImportado = false;
+    abrirImportado = false; intentado = ''; edicionHecha = null;
     consultado = conectando = false;
     home = true;
     exportMessage = "";
@@ -210,16 +213,16 @@
     excludedCaptures = [];
   }
   function selectElement(element: Element, css: unknown) {
+    if (visualPending) { exportMessage = "Guardá o descartá el cambio antes de elegir otra cosa."; return; }
+    exportMessage = "";
     selected = element;
     styles = css;
     candidates = [];
     selectorText = element.selector;
-    // Picking ends as soon as an element is chosen. Keep the selection pinned
-    // so the user can edit it without another pointer move replacing it.
-    enabled = false;
-    tab = "visual";
+    // Con el panel abierto, tocar la página siempre elige; el puntero solo dibuja un contorno.
+    enabled = true;
+    if (tab !== "inspector") tab = "anotar";
     inspectorVisible = true;
-    focusBrowser = false;
     if (page) page.elements = [...page.elements.filter(old => old.node !== element.node), element];
   }
   async function open(resuming = false, omitirAutoNavegacion = false) {
@@ -231,7 +234,7 @@
     ({ annotations, captures, operations, files } = loaded);
     fileText = "";
     filePath = "";
-    ready = true; expired = false; if (!resuming) resumeUrl = null;
+    ready = true; configurando = false; expired = false; if (!resuming) resumeUrl = null;
     page = restored.page ?? null;
     home = !page;
     serverStarted = restored.server_running ?? false;
@@ -239,13 +242,13 @@
     staticProject = !!restored.static_url;
     comandoDetectado = restored.dev_command ?? "";
     comandoBackend = restored.dev_backend ?? "";
-    consultado = staticProject;
+    // Con comando propio se inicia en su dirección: la habitual puede ser de otro proyecto.
+    consultado = staticProject || !!comandoDetectado;
     if (restored.static_url) url = restored.static_url;
     else if (!resuming) url = esperada;
     agent = restored.agent ?? { status: "idle" };
     if (page) {
       url = page.url;
-      viewport = `${page.width}x${page.height}`;
       const tabs = await command<typeof browserTabs>(id, "tabs");
       if (project !== id || repo !== carpeta) return false;
       browserTabs = tabs;
@@ -258,7 +261,7 @@
   }
   async function conectarProyecto() {
     conectando = true;
-    try { await open(); }
+    try { if (await open() && !page && !staticProject && devCommand) await iniciarServidor(); }
     finally { conectando = false; }
   }
   async function elegirRepositorio() {
@@ -275,17 +278,28 @@
     await open();
   }
   async function iniciarServidor() {
-    const result = await command<{ started: boolean; url?: string | null; output?: string }>(project, "server_start");
-    serverStarted = result.started;
-    if (result.url) {
-      serverUrl = result.url;
-      serverMessage = "Vista previa lista.";
-      serverOutput = "";
-      await navigate(result.url);
-    } else {
-      serverMessage = "Servidor iniciado, pero no se detectó su dirección. Revisa la salida y abre la URL local desde la barra.";
-      serverOutput = result.output ?? "";
+    if (serverStarted) return void await mirarServidor();
+    serverMessage = serverOutput = "";
+    try {
+      const result = await command<{ started: boolean; url?: string | null }>(project, "server_start");
+      serverStarted = result.started;
+      if (result.url) { serverUrl = result.url; await navigate(result.url); }
+    } catch (e) {
+      const [titulo, ...detalle] = String(e).replace(/^Error:\s*/, "").split("\n");
+      serverMessage = titulo; serverOutput = detalle.join("\n");
     }
+  }
+  /** Compilar puede tardar: se consulta hasta que la página responda o se cierre. */
+  async function mirarServidor() {
+    const id = project;
+    const estado = await command<{ running: boolean; url?: string | null; output?: string }>(id, "server_status").catch(() => null);
+    if (!estado || project !== id) return;
+    serverStarted = estado.running;
+    serverOutput = estado.output ?? "";
+    if (estado.running && estado.url && !page && estado.url !== serverUrl) {
+      serverUrl = estado.url;
+      await navigate(estado.url);
+    } else if (!estado.running && !page) serverMessage = "La página del proyecto se cerró antes de abrir.";
   }
   async function navigate(target = url, position?: number) {
     if (expired) {
@@ -320,13 +334,13 @@
     const id = project, direccion = esperada;
     if (busy || filePath) return;
     const responde = await command<boolean>(id, 'preview_probe', { url: direccion }).catch(() => false);
-    if (nav.pestana !== 'diseno' || project !== id || esperada !== direccion || consultandoInforme || !ready || expired || busy || page || filePath) return;
+    if (nav.pestana !== 'diseno' || project !== id || esperada !== direccion || consultandoInforme || !ready || comandoDetectado || expired || busy || page || filePath) return;
     consultado = true;
     if (!responde) return;
     conectando = true;
     try { await run(() => navigate(direccion)); }
     finally { conectando = false; }
-  }, 2500, () => nav.pestana === 'diseno' && ready && !consultandoInforme && !expired && !staticProject && !page && !filePath);
+  }, 2500, () => nav.pestana === 'diseno' && ready && !comandoDetectado && !consultandoInforme && !expired && !staticProject && !page && !filePath);
 
   async function abrirTerminal(evento: Event) {
     try { await abrirTerminalHumana(evento, { repo, proyectoId: project, comando: devCommand }); }
@@ -397,7 +411,6 @@
     home = false;
     page = await command<Snapshot>(project, action, data);
     url = page.url;
-    viewport = `${page.width}x${page.height}`;
     selected = null;
     browserTabs = await command(project, "tabs");
   }
@@ -412,43 +425,23 @@
     selected = null;
   }
   async function executeAgent() {
-    const context = chats.contextos[project];
-    if (!context?.test_command)
-      throw new Error(
-        "Configura el repositorio, commit base, archivos y comando de pruebas en el chat antes de ejecutar.",
-      );
-    const prepared = await command<{ objective: string }>(
-      project,
-      "prepare_context",
-      {
-        annotation_ids: annotations
-          .filter((a) => !excludedAnnotations.includes(a.id))
-          .map((a) => a.id),
-        capture_ids: captures
-          .filter((c) => !excludedCaptures.includes(c.id))
-          .map((c) => c.id),
-      },
-    );
-    const files = [
-      ...new Set([...context.archivos_codigo, ...context.archivos_pruebas]),
-    ];
+    const ids = annotations.filter((a) => !excludedAnnotations.includes(a.id) && a.status !== "completed").map((a) => a.id);
+    const prepared = await command<{ objective: string }>(project, "prepare_context", {
+      annotation_ids: ids,
+      capture_ids: captures.filter((c) => !excludedCaptures.includes(c.id)).map((c) => c.id),
+    });
+    // El proyecto dice dónde está el código y en qué punto va; no hay que configurar nada.
+    const alcance = await command<{ base_commit: string; files: string[] }>(project, "mission_scope", { annotation_ids: ids });
+    const files = alcance.files.length ? alcance.files : [...new Set(chats.contextos[project]?.archivos_codigo ?? [])];
+    if (!files.length) throw new Error("No encontré en el código lo que elegiste. Tocá algo con texto o un bloque más grande.");
     const manifest = {
       schema: "orchestor.mission/v1",
-      name: "Quimera Design Mode",
-      project: {
-        id: source?.trabajo_id ?? project,
-        repo,
-        base_commit: context.base_commit,
-        test_command: context.test_command,
-      },
+      name: "Cambio desde Diseño",
+      project: { id: source?.trabajo_id ?? project, repo, base_commit: alcance.base_commit, test_command: chats.contextos[project]?.test_command || undefined },
       objective: prepared.objective,
       assignments: [{ id: "design-edit", agent: "codex", write_scope: files }],
       authorized_files: files,
-      budget: {
-        max_provider_invocations: 3,
-        max_repairs: 0,
-        timeout_per_invocation_ms: 120000,
-      },
+      budget: { max_provider_invocations: 3, max_repairs: 0, timeout_per_invocation_ms: 300000 },
     };
     let beforeCaptureId: string | undefined;
     if (page) {
@@ -460,14 +453,12 @@
       });
       beforeCaptureId = before.id;
     }
-    agent = await command(project, "agent_start", {
+    agent = await command<Record<string, unknown>>(project, "agent_start", {
       manifest,
-      annotation_ids: annotations
-        .filter((a) => !excludedAnnotations.includes(a.id))
-        .map((a) => a.id),
+      annotation_ids: ids,
       confirmed: true,
       before_capture_id: beforeCaptureId,
-    });
+    }).catch((e) => { throw new Error(errorAgente(e)); });
     confirmRun = false;
     await refreshData();
   }
@@ -521,27 +512,74 @@
       .catch((e) => (error = String(e)))
       .finally(() => (polling = false));
   }, 1500, () => nav.pestana === "diseno" && ready && !!page && !home && !draw && !enabled && !previewInteracting && !selected, false);
+  let vueltas = 0;
   sondearVisible(async () => {
-    if (!ready || busy || previewInteracting || !serverStarted) return;
-    const current = project;
-    await command<{ running: boolean; url?: string | null; output?: string }>(project, "server_status")
-      .then((status) => {
-        if (project !== current) return;
-        serverStarted = status.running;
-        if (status.url && status.running && !page && status.url !== serverUrl) {
-          serverUrl = status.url;
-          serverMessage = "Vista previa lista.";
-          serverOutput = "";
-          void run(() => navigate(status.url!));
-        }
-        if (!status.url && status.output) serverOutput = status.output;
-        if (!status.running && !page) {
-          serverMessage = "El servidor se detuvo antes de cargar la página. Revisa la salida para ver el error.";
-          serverOutput = status.output ?? "";
-        }
-      })
-      .catch(() => {});
-  }, 5000, () => ready && serverStarted, false);
+    if (!ready || busy || previewInteracting || !serverStarted || (page && ++vueltas % 6)) return;
+    await run(mirarServidor);
+  }, 1000, () => ready && serverStarted, false);
+  // La página se dibuja al tamaño de la hoja; con un panel abierto conserva el suyo.
+  $effect(() => {
+    if (viewport !== "ajustar" || !page || busy || expired || previewInteracting || inspectorVisible || explorerVisible || filePath || home) return;
+    const width = Math.min(2560, Math.max(320, hoja.ancho)), height = Math.min(1440, Math.max(240, hoja.alto));
+    if (!hoja.ancho || (Math.abs(page.width - width) < 2 && Math.abs(page.height - height) < 2)) return;
+    const reloj = setTimeout(() => void run(() => browserAction("viewport", { width, height })), 180);
+    return () => clearTimeout(reloj);
+  });
+
+  // Edición directa: se prueba en la página y se escribe en el código sin usar agentes.
+  let edicionHecha = $state<{ id: string; archivos: string[]; guardada: boolean } | null>(null);
+  async function probar(edicion: Edicion | null): Promise<Muestra | null> {
+    if (!page) return null;
+    const { result, page: vista } = await command<{ result: Muestra; page: Snapshot }>(project, "edit_preview", { edit: edicion });
+    page = vista;
+    // El cambio puede mover el elemento: el marco lo sigue.
+    if (selected && result.rect) selected = { ...selected, rect: result.rect };
+    return edicion ? result : null;
+  }
+  /** Devuelve por qué no se pudo escribir, o null si quedó. */
+  async function guardar(edicion: Edicion, muestra: Muestra): Promise<string | null> {
+    let motivo: string | null = null;
+    await run(async () => {
+      if (!selected || !page) return;
+      const datos = { node: selected.node, session_id: page.session_id, edit: paraGuardar(edicion, muestra) };
+      let hecha: { id: string; files: string[]; saved: boolean };
+      try { hecha = await command(project, "edit_apply", datos); }
+      catch (e) { motivo = String(e).replace(/^Error:\s*/, "").replace(/\.$/, ""); return; }
+      visualPending = false;
+      await probar(null).catch(() => {});
+      const elemento = await comprobar(edicion, muestra);
+      if (!elemento) {
+        await command(project, "operation_revert", { id: hecha.id });
+        motivo = "Lo probé en el código y la página no cambió, así que lo dejé como estaba";
+        await refresh();
+        return;
+      }
+      edicionHecha = { id: hecha.id, archivos: hecha.files, guardada: hecha.saved };
+      operations = await command(project, "operations");
+      selected = null;
+      enabled = true;
+    }, true);
+    return motivo;
+  }
+  async function comprobar(edicion: Edicion, muestra: Muestra): Promise<Element | null> {
+    for (let i = 0; i < 9; i++) {
+      await new Promise(r => setTimeout(r, 350));
+      // Un proyecto sin recarga propia necesita volver a cargar para mostrar el archivo nuevo.
+      page = await command<Snapshot>(project, i === 4 || (i === 0 && staticProject) ? "navigate" : "refresh", { url, width: 1000 });
+      const visto = await command<{ element: Element }>(project, "inspect", { point: { selector: edicion.selector } }).catch(() => null);
+      if (visto && quedoAplicada(visto.element, edicion, muestra)) return visto.element;
+    }
+    return null;
+  }
+  let verSalida = $state(false);
+  const deshacer = () => run(async () => {
+    if (!edicionHecha) return;
+    await command(project, "operation_revert", { id: edicionHecha.id });
+    edicionHecha = null; selected = null;
+    operations = await command(project, "operations");
+    await new Promise(r => setTimeout(r, 500));
+    if (staticProject) await navigate(url); else await refresh();
+  });
   sondearVisible(async () => {
     if (previewInteracting) return;
     if (completionPending && ready && !busy) {
@@ -592,6 +630,33 @@
       window.open(destino, "_blank", "noopener,noreferrer");
     }
   }
+  const viendoHistorial = $derived(tab === "captures" || tab === "history");
+  const anotando = $derived(inspectorVisible && !viendoHistorial);
+  function alternarAnotar() {
+    if (anotando) {
+      inspectorVisible = enabled = false;
+      if (visualPending) void probar(null).catch(() => {});
+      visualPending = false;
+      selected = null;
+      return;
+    }
+    tab = "anotar";
+    inspectorVisible = enabled = true;
+  }
+  function verHistorial() {
+    if (!viendoHistorial) tab = "captures";
+    enabled = false;
+    inspectorVisible = true;
+  }
+  const detenerServidor = () => run(async () => {
+    await command(project, "server_stop");
+    serverStarted = false;
+    serverMessage = "";
+    page = selected = null;
+    serverOutput = "";
+    serverUrl = "";
+  });
+  const cancelarCarga = () => void command(project, "cancel").then(() => (page = selected = null)).catch((e) => (error = String(e)));
 </script>
 <svelte:window
   onkeydowncapture={(e) => {
@@ -600,194 +665,69 @@
       draw = false;
     } else if (e.key === "Escape" && (enabled || selected || editing)) {
       e.preventDefault();
-      selected = null;
-      enabled = false;
-      editing = null;
+      if (editing) editing = null;
+      else if (selected) { if (visualPending) void probar(null).catch(() => {}); visualPending = false; selected = null; }
+      else inspectorVisible = enabled = false;
     }
   }}
 />
-<section
-  class="design-workspace vista-escritorio"
-  class:focus-browser={focusBrowser}
-  aria-busy={busy}
->
-  <details use:plegable class="project-setup" open={!ready}>
-    <summary
-      ><span class="project-mark"
-        >{(source?.nombre ?? "P").slice(0, 1).toUpperCase()}</span
-      ><span>{source?.nombre ?? "Elegir un proyecto"}</span><span class="setup-caption"
-        >{ready ? "Cambiar configuración" : "Configurar"}</span
-      ><span class="workspace-status" role="status"
-        ><span class="status-dot" class:connected={!!page} class:loading={busy}
-        ></span>{busy ? "Cargando…" : page ? "Vista activa" : "Sin conectar"}</span
-      ></summary
-    >
-    <div class="project-bar">
-      <label
-        >Proyecto<select
-          disabled={blocked}
-          bind:value={project}
+<section class="design-workspace vista-escritorio" aria-busy={busy} aria-label="Diseño">
+  {#if ready}
+    <BarraDiseno conPagina={!!page} bloqueado={blocked} ocupado={busy} bind:url bind:tamano={viewport} {anotando} explorador={explorerVisible}
+      conPaneles={explorerVisible || inspectorVisible} pestanas={browserTabs.length} corriendo={serverStarted} puedeAbrirFuera={serverStarted || staticProject || !!devCommand} {configurando}
+      alAtras={() => void run(() => browserAction("history_back"))} alAdelante={() => void run(() => browserAction("history_forward"))}
+      alRecargar={() => void run(() => navigate(url, index))} alIr={() => void run(() => navigate())}
+      alTamano={() => void run(async () => {
+        if (viewport === "ajustar") return;
+        const [width, height] = viewport.split("x").map(Number);
+        await browserAction("viewport", { width, height });
+      })}
+      alAnotar={alternarAnotar} alCancelar={cancelarCarga} alHistorial={verHistorial}
+      alDibujar={() => void run(async () => { await refresh(); drawPage = page; draw = true; })}
+      alExportar={() => void run(async () => { exportMessage = await exportPreview(page, null); })}
+      alActualizar={() => void run(refresh)} alExplorador={() => (explorerVisible = !explorerVisible)}
+      alSoloPagina={() => { explorerVisible = inspectorVisible = enabled = false; }}
+      alPestana={() => void run(() => browserAction("tab_new", { url }))} alAbrirFuera={() => void run(abrirEnNavegadorExterno)}
+      alSalida={() => (verSalida = !verSalida)} alInicio={() => (home = true)} alProtecciones={() => (protecciones = true)} alDetener={() => void detenerServidor()}
+      alConfigurar={() => (configurando = !configurando)} />
+    {#if browserTabs.length > 1}<Pestanas tabs={browserTabs} ocupado={blocked} limite={5} puedeCrear={!!page}
+      alAbrir={id => void run(() => browserAction("tab_switch", { id }))}
+      alCerrar={id => void run(() => browserAction("tab_close", { id }))}
+      alCrear={() => void run(() => browserAction("tab_new", { url }))} />{/if}
+  {/if}
+  {#if error}<p role="alert" class="aviso error"><span><strong>No se pudo completar la acción.</strong> {error}</span>
+    <button class="control-vista fantasma" onclick={() => (error = "")}>Cerrar aviso</button></p>{/if}
+  {#if exportMessage}<p class="aviso" role="status">{exportMessage}</p>
+  {:else if edicionHecha}<p class="aviso" role="status"><span>Listo. Quedó en {edicionHecha.archivos.join(" y ")}{edicionHecha.guardada ? "" : ", sin guardar en el historial del proyecto"}.</span>
+    <button class="control-vista" disabled={blocked} onclick={deshacer}>Deshacer</button><button class="control-vista fantasma" onclick={() => (edicionHecha = null)}>Cerrar</button></p>{/if}
+  {#if verSalida && page}<pre class="server-output" aria-label="Mensajes del proyecto">{serverOutput || "Todavía no hay mensajes."}</pre>{/if}
+  {#if ready && directoryListing && landingPath}<p class="aviso"><LandingNotice path={landingPath} disabled={blocked} open={() => void run(() => navigate(landingUrl(url, landingPath)))} /></p>{/if}
+  {#if (!ready && !busy && estadoPreview !== 'conectando') || configurando}
+    <section class="configurar" class:sola={!ready} aria-label="Configuración de la vista previa">
+      {#if !ready}<h2>Abrí la página del proyecto</h2><p>Quimera la muestra acá para que la recorrás y anotés cambios.</p>{/if}
+      <div class="campos">
+        <label>Proyecto<select disabled={blocked} bind:value={project}
           onchange={(event) => {
             const id = event.currentTarget.value;
             resetView();
-            repo =
-              proyectos.lista.find((p) => p.id === id)?.repo ??
-              chats.contextos[id]?.repo ??
-              "";
-          }}
-          ><option value="">Seleccionar proyecto</option
-          >{#each proyectos.lista as p}<option value={p.id}>{p.nombre}</option
-            >{/each}</select
-        ></label
-      >
-      <label class="grow"
-        >Repositorio local<input
-          disabled={blocked}
-          bind:value={repo}
-          placeholder="Ruta del repositorio Git"
-          oninput={() => (ready = false)}
-        /></label
-      >
-      <button class="control-vista" disabled={blocked} onclick={() => void elegirRepositorio()}>Elegir carpeta</button>
-      <button use:relleno class="control-vista primaria-vista" disabled={!project || !repo || blocked} onclick={() => run(conectarProyecto)}
-        >Abrir proyecto</button
-      >
-    </div>
-  </details>
-  {#if ready && (staticProject || serverStarted || serverMessage || serverOutput || (!page && (devCommand || !landingPath)))}<div class="project-bar server-controls">
-      {#if staticProject}<small>Página estática servida desde la carpeta del proyecto.</small>
-      {:else if !serverStarted && !page && devCommand}<small>Inicia la vista previa del proyecto con <code>{devCommand}</code>.</small>
-      {:else if !serverStarted && !page && !landingPath}<small>El repositorio todavía no tiene una página de inicio. Crea una página inicial para usar la vista previa.</small>{/if}
-      {#if !staticProject && devCommand && !serverStarted}<button use:relleno class="control-vista primaria-vista" disabled={blocked} onclick={() => run(iniciarServidor)}>Iniciar vista previa</button>{/if}
-      {#if serverStarted || staticProject || devCommand}<button class="control-vista" disabled={blocked} onclick={() => run(abrirEnNavegadorExterno)}>Abrir en navegador</button>{/if}
-      {#if !staticProject && !devCommand && !landingPath}<button class="control-vista" disabled={blocked} onclick={() => run(crearPaginaInicial)}>Crear página inicial</button>{/if}
-      {#if serverStarted}<button
-        class="control-vista"
-        disabled={blocked || !serverStarted}
-        onclick={() =>
-          run(async () => {
-            await command(project, "server_stop");
-            serverStarted = false;
-            serverMessage = "Servidor detenido.";
-            serverOutput = "";
-            serverUrl = "";
-          })}>Detener servidor</button
-      >{/if}
-      {#if serverMessage}<small class="server-message" role="status">{serverMessage}</small>{/if}
-      {#if serverOutput}<pre class="server-output">{serverOutput}</pre>{/if}
-    </div>{/if}
-  <div class="browser-frame">
-  {#if ready}<Pestanas tabs={browserTabs} ocupado={blocked} limite={5} puedeCrear={!!page} puedeCerrar={browserTabs.length > 1}
-    alAbrir={id => void run(() => browserAction("tab_switch", { id }))}
-    alCerrar={id => void run(() => browserAction("tab_close", { id }))}
-    alCrear={() => void run(() => browserAction("tab_new", { url }))} />{/if}
-  <div class="browser-body">
-  <div class="toolbar browser-navigation" hidden={!ready}>
-    <button
-      aria-label="Atrás"
-      disabled={blocked || !page}
-      onclick={() => run(() => browserAction("history_back"))}><Icono nombre="atras" /></button
-    >
-    <button
-      aria-label="Adelante"
-      disabled={blocked || !page}
-      onclick={() => run(() => browserAction("history_forward"))}><Icono nombre="sig" /></button
-    >
-    <button
-      aria-label="Recargar"
-      disabled={blocked || !page}
-      onclick={() => run(() => navigate(url, index))}><Icono nombre="girando" /></button
-    >
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        void run(() => navigate());
-      }}
-    >
-      <input
-        aria-label="Dirección del servidor local"
-        bind:value={url}
-      /><button disabled={!ready || blocked}>Ir</button>
-    </form>
-    {#if directoryListing && landingPath}<LandingNotice path={landingPath} disabled={!ready || blocked} open={() => void run(() => navigate(landingUrl(url, landingPath)))} />{/if}
-    </div>
-    <div class="herramientas-preview" role="group" aria-label="Herramientas de la vista previa">
-    <button use:relleno class="control-vista primaria-vista" use:relleno
-      disabled={!page}
-      aria-pressed={enabled}
-      onclick={() => {
-        enabled = !enabled;
-        if (!enabled) selected = null;
-      }}><Icono nombre="cursor" />{enabled ? "Terminar de anotar" : "Anotar"}</button>
-    <label
-      >Tamaño<select class="control-vista"
-        bind:value={viewport}
-        disabled={blocked || !page}
-        onchange={() =>
-          run(async () => {
-            const [width, height] = viewport.split("x").map(Number);
-            await browserAction("viewport", { width, height });
-          })}
-        ><option value="390x844">Móvil · 390 × 844</option><option
-          value="768x1024">Tableta · 768 × 1024</option
-        ><option value="1000x700">Escritorio · 1000 × 700</option><option
-          value="1440x900">Amplio · 1440 × 900</option
-        ></select
-      ></label
-    >
-    <button class="control-vista"
-      disabled={!page || blocked}
-      onclick={() => run(async () => {
-        exportMessage = await exportPreview(page, null);
-      })}><Icono nombre="descargar" />Exportar captura</button
-    ><button
-      disabled={!page || blocked}
-      onclick={() =>
-        run(async () => {
-          await refresh();
-          drawPage = page;
-          draw = true;
-        })}><Icono nombre="cursor" />Dibujar sobre captura</button
-    ><button class="control-vista" disabled={!page || blocked} onclick={() => run(refresh)}
-      ><Icono nombre="girando" />Actualizar vista</button
-    >
-    {#if busy}<button
-        onclick={() =>
-          command(project, "cancel")
-            .then(() => (page = selected = null))
-            .catch((e) => (error = String(e)))}>Cancelar</button
-      >{/if}
-  </div>
-  {#if enabled}<p class="selection-hint" role="status">Haz clic en un elemento de la vista para seleccionarlo. Pulsa Esc para salir.</p>{/if}
-  {#if exportMessage}<p role="status">{exportMessage}</p>{/if}
-  <div class="browser-context">
-    <span>{page?.title || "Vista previa"}</span>
-    <div>
-      <button class="control-vista fantasma" aria-label="Mostrar u ocultar explorador" aria-pressed={explorerVisible && !focusBrowser} onclick={() => { explorerVisible = !explorerVisible; focusBrowser = false; }}><Icono nombre="notas" />Explorador</button><button class="control-vista fantasma" aria-label="Mostrar u ocultar panel inspector" aria-pressed={inspectorVisible && !focusBrowser} onclick={() => { inspectorVisible = !inspectorVisible; focusBrowser = false; }}><Icono nombre="panel" />Inspector</button>
-      {#if page}<span class="viewport-size">{page.width} × {page.height}</span
-        >{/if}<button
-        class="control-vista fantasma"
-        disabled={!page}
-        aria-pressed={focusBrowser}
-        onclick={() => (focusBrowser = !focusBrowser)}
-        >{focusBrowser ? "Mostrar paneles" : "Solo navegador"}</button
-      >
-    </div>
-  </div>
-  {#if error}<p role="alert" class="error">
-      <strong>No se pudo completar la acción.</strong>
-      {error}<button
-        class="quiet-button"
-        onclick={() => (error = "")}
-        aria-label="Cerrar mensaje de error">×</button
-      >
-    </p>{/if}
-  <div class="panels">
-    <aside class="explorer" hidden={!ready || !explorerVisible || focusBrowser}>
+            repo = proyectos.lista.find((p) => p.id === id)?.repo ?? chats.contextos[id]?.repo ?? "";
+          }}>
+          <option value="">Elegí un proyecto</option>
+          {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
+        </select></label>
+        <label class="grow">Carpeta del proyecto<input disabled={blocked} bind:value={repo} placeholder="Ruta de la carpeta" oninput={() => (ready = false)} /></label>
+      </div>
+      <div class="acciones-diseno">
+        <button use:relleno class="control-vista primaria-vista" disabled={!project || !repo || blocked} onclick={() => run(conectarProyecto)}>Abrir proyecto</button>
+        <button class="control-vista fantasma" disabled={blocked} onclick={() => void elegirRepositorio()}>Elegir otra carpeta</button>
+      </div>
+    </section>
+  {/if}
+  <div class="panels" hidden={!ready && estadoPreview !== 'conectando'}>
+    <aside class="explorer" aria-label="Archivos y elementos" hidden={!ready || !explorerVisible}>
       <nav aria-label="Explorador">
-        <button onclick={() => (explorerTab = "files")}>Archivos</button><button
-          onclick={() => (explorerTab = "elements")}>Elementos</button
-        >
+        <button aria-pressed={explorerTab === "files"} onclick={() => (explorerTab = "files")}>Archivos</button>
+        <button aria-pressed={explorerTab === "elements"} onclick={() => (explorerTab = "elements")}>Elementos</button>
       </nav>
       {#if explorerTab === "files"}{#each files as file (file.path)}<button
             class="archivo-preview" title={file.path} aria-label={file.path}
@@ -799,51 +739,54 @@
                 filePath = file.path;
                 home = false;
               })}><code>{nombreArchivoCorto(file.path)}</code></button
-          >{/each}{:else}<h2>Elementos</h2>
+          >{/each}{:else}
         {#if page}{#each page.elements as element}<button
               class:active={selected?.node === element.node}
               onclick={() => {
                 selectElement(element, element.computed);
               }}><code>{element.selector}</code></button
             >{/each}{:else}<p>
-            Abre un proyecto y carga su servidor local.
+            Abrí una página para ver sus elementos.
           </p>{/if}
       {/if}
     </aside>
-    <main><BrowserHub {project} {ready} {blocked} bind:home hasPage={!!page || !!filePath} name={source?.nombre ?? ""} address={url} {history} onopen={(target) => run(() => navigate(target))}>
+    <main><BrowserHub {project} {ready} {blocked} bind:home bind:protecciones hasPage={!!page || !!filePath} name={source?.nombre ?? ""} address={url} {history} onopen={(target) => run(() => navigate(target))}>
       {#snippet sinPagina()}
         <section class="conexion-preview" aria-label="Conexión de la vista previa">
           {#if estadoPreview === 'conectando'}
-            <p><CargaEscritorio mensaje="Conectando con la vista previa…" forma="cifra" /> <span aria-hidden="true">Conectando con la vista previa…</span></p>
+            <p><CargaEscritorio mensaje="Abriendo la página…" forma="cifra" /> <span aria-hidden="true">Abriendo la página…</span></p>
+            {#if serverOutput}<p class="ultimo-mensaje">{serverOutput.trim().split("\n").at(-1)}</p>{/if}
           {:else if estadoPreview === 'sin-servidor'}
-            <h2>La página del proyecto no está corriendo</h2>
-            {#if devCommand}
-              {#if comandoBackend}
-                <p>Inicia el backend desde la carpeta del proyecto.</p>
-                <code class="seleccionable">{comandoBackend}</code>
-                <p>En otra terminal, inicia la interfaz desde la misma carpeta.</p>
-              {:else}
-                <p>Inicia el servidor desde la carpeta del proyecto.</p>
-              {/if}
-              <code class="seleccionable">{devCommand}</code>
+            {#if !devCommand && !landingPath}
+              <h2>Todavía no hay una página</h2>
+              <p>Creá una página inicial para verla y anotarla desde acá.</p>
             {:else}
-              <p>No se pudo identificar el comando para iniciar este proyecto.</p>
+              <h2>{serverMessage ? "La página no abrió" : "La página está detenida"}</h2>
+              {#if serverMessage}<p>{serverMessage}</p>{#if serverOutput}<pre class="server-output" aria-label="Mensajes del proyecto">{serverOutput}</pre>{/if}
+              {:else if devCommand}<p>Iniciala para verla y cambiarla desde acá.</p>
+              {:else}<p>No encontré cómo iniciarla. Si ya está abierta en otra dirección, escribila arriba.</p>{/if}
             {/if}
-            <p>Quimera comprueba <code class="seleccionable">{esperada}</code>. Si el servidor indica otra dirección, escríbela arriba.</p>
-            <button use:relleno class="control-vista primaria-vista" use:relleno onclick={abrirTerminal} disabled={blocked || !repo}><EtiquetaRodante>Abrir en Terminal</EtiquetaRodante></button>
+            <div class="acciones-diseno">
+              {#if devCommand && !serverStarted}
+                <button use:relleno class="control-vista primaria-vista" onclick={() => run(iniciarServidor)} disabled={blocked}>{serverMessage ? "Intentar de nuevo" : "Iniciar la página"}</button>
+              {:else if !devCommand && !landingPath}
+                <button use:relleno class="control-vista primaria-vista" onclick={() => run(crearPaginaInicial)} disabled={blocked}>Crear página inicial</button>
+              {/if}
+              <button class="control-vista fantasma" onclick={abrirTerminal} disabled={blocked || !repo}>Abrir en Terminal</button>
+            </div>
           {:else}
-            <p>Abre el proyecto para cargar su vista previa.</p>
+            <p>Abrí el proyecto para ver su página.</p>
           {/if}
         </section>
       {/snippet}
       {#snippet children()}
       {#if filePath}<section class="source-view">
           <header>
-            <code>{filePath}</code><button
+            <code>{filePath}</code><button class="control-vista"
               onclick={() => {
                 filePath = "";
                 fileText = "";
-              }}>Volver a vista previa</button
+              }}>Volver a la página</button
             >
           </header>
           <pre>{fileText}</pre>
@@ -860,6 +803,7 @@
           }}
           onerror={(e) => (error = e)}
           onactivity={(active) => (previewInteracting = active)}
+          ontamano={(ancho, alto) => (hoja = { ancho, alto })}
         />{/if}
       {/snippet}</BrowserHub>
     </main>
@@ -867,7 +811,6 @@
       {project}
       {ready}
       {inspectorVisible}
-      {focusBrowser}
       {blocked}
       bind:tab
       bind:visualPending
@@ -899,9 +842,10 @@
       {save}
       {send}
       {executeAgent}
+      alCerrar={() => { if (anotando) alternarAnotar(); else inspectorVisible = enabled = false; }}
+      {probar}
+      {guardar}
     />
-  </div>
-  </div>
   </div>
 </section>
 {#if draw && drawPage}<ScreenshotEditor
@@ -915,5 +859,6 @@
       });
       await refreshData();
       tab = "captures";
+      inspectorVisible = true;
     }}
   />{/if}

@@ -122,6 +122,9 @@ fn executable() -> Result<PathBuf, String> {
     }
     Err("Instala Chromium/Chrome/Edge o configura CASTOR_CHROMIUM_BIN".into())
 }
+/// Dos puntos por píxel: la captura se ve nítida en pantallas Retina.
+const SCALE: u32 = 2;
+
 impl Browser {
     pub fn launch(data: &Path) -> Result<Self, String> {
         Self::launch_inner(data, false)
@@ -209,26 +212,28 @@ impl Browser {
                 .timeout(Duration::from_secs(5))
                 .build()
                 .map_err(|e| e.to_string())?;
-            let targets: Value = client
-                .get(format!("http://127.0.0.1:{port}/json/list"))
-                .send()
-                .map_err(|e| e.to_string())?
-                .error_for_status()
-                .map_err(|e| e.to_string())?
-                .json()
-                .map_err(|e| e.to_string())?;
-            let target = targets
-                .as_array()
-                .and_then(|a| a.iter().find(|t| t["type"] == "page"))
-                .ok_or("Pestaña CDP ausente")?["id"]
-                .as_str()
-                .ok_or("ID de pestaña ausente")?
-                .to_owned();
-            let ws = targets
-                .as_array()
-                .and_then(|a| a.iter().find(|t| t["type"] == "page"))
-                .and_then(|t| t["webSocketDebuggerUrl"].as_str())
-                .ok_or("Pestaña CDP ausente")?;
+            // El puerto puede responder un instante antes de que exista la primera pestaña.
+            let page = loop {
+                let targets: Value = client
+                    .get(format!("http://127.0.0.1:{port}/json/list"))
+                    .send()
+                    .map_err(|e| e.to_string())?
+                    .error_for_status()
+                    .map_err(|e| e.to_string())?
+                    .json()
+                    .map_err(|e| e.to_string())?;
+                let page = targets
+                    .as_array()
+                    .and_then(|a| a.iter().find(|t| t["type"] == "page"))
+                    .cloned();
+                match page {
+                    Some(page) => break page,
+                    None if Instant::now() > deadline => return Err("Pestaña CDP ausente".to_owned()),
+                    None => std::thread::sleep(Duration::from_millis(40)),
+                }
+            };
+            let target = page["id"].as_str().ok_or("ID de pestaña ausente")?.to_owned();
+            let ws = page["webSocketDebuggerUrl"].as_str().ok_or("Pestaña CDP ausente")?;
             let (mut socket, _) = tungstenite::connect(ws).map_err(|e| e.to_string())?;
             if let MaybeTlsStream::Plain(stream) = socket.get_mut() {
                 stream
@@ -268,7 +273,7 @@ impl Browser {
         self.call("Runtime.enable", json!({}))?;
         self.call(
             "Emulation.setDeviceMetricsOverride",
-            json!({"width":self.viewport.0,"height":self.viewport.1,"deviceScaleFactor":1,"mobile":false}),
+            json!({"width":self.viewport.0,"height":self.viewport.1,"deviceScaleFactor":SCALE,"mobile":false}),
         )?;
         self.call(
             "Fetch.enable",
@@ -546,6 +551,18 @@ impl Browser {
         }
         Ok(result)
     }
+    /// Muestra un cambio en la página abierta sin tocar archivos. Sin datos, quita la muestra.
+    pub fn preview_edit(&mut self, edit: Value) -> Result<(Value, Snapshot), String> {
+        if edit.to_string().len() > 20_000 {
+            return Err("El cambio es demasiado largo".into());
+        }
+        let script = include_str!("scripts/previa.js").trim().trim_end_matches(';');
+        let result = self.evaluate(format!("({script})({edit})"))?;
+        if result.is_null() {
+            return Err("Ese elemento ya no está en la página".into());
+        }
+        Ok((result, self.capture()?))
+    }
     pub fn capture(&mut self) -> Result<Snapshot, String> {
         let meta = self.evaluate(
             "({url:location.href,title:document.title,width:innerWidth,height:innerHeight,scroll_x:scrollX,scroll_y:scrollY,revision:window.__quimeraRevision||0})".into(),
@@ -594,7 +611,7 @@ impl Browser {
         }
         self.call(
             "Emulation.setDeviceMetricsOverride",
-            json!({"width":width,"height":height,"deviceScaleFactor":1,"mobile":false}),
+            json!({"width":width,"height":height,"deviceScaleFactor":SCALE,"mobile":false}),
         )?;
         self.viewport = (width, height);
         self.capture()
@@ -612,15 +629,15 @@ impl Browser {
         let right = (element.rect.x + element.rect.width)
             .max(0.)
             .ceil()
-            .min(image.width() as f32) as u32;
+            .min(snap.width) as u32;
         let bottom = (element.rect.y + element.rect.height)
             .max(0.)
             .ceil()
-            .min(image.height() as f32) as u32;
+            .min(snap.height) as u32;
         if x >= right || y >= bottom {
             return Err("El elemento está fuera del viewport".into());
         }
-        let crop = image.crop_imm(x, y, right - x, bottom - y);
+        let crop = image.crop_imm(x * SCALE, y * SCALE, (right - x) * SCALE, (bottom - y) * SCALE);
         let mut output = std::io::Cursor::new(Vec::new());
         crop.write_to(&mut output, image::ImageFormat::Png)
             .map_err(|e| e.to_string())?;

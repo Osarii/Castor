@@ -79,7 +79,7 @@ fn rechaza_enlaces_a_archivos_y_carpetas_fuera_del_proyecto() {
 fn detecta_dev_sin_ejecutar_el_script_y_permite_package_sin_dev() {
     let dir = project();
     fs::write(dir.path().join("package.json"), r#"{"scripts":{"dev":"touch ejecutado"}}"#).unwrap();
-    assert_eq!(dev_command(dir.path()).unwrap(), Some("bun run dev"));
+    assert_eq!(dev_command(dir.path()).unwrap().as_deref(), Some("bun run dev"));
     assert!(!dir.path().join("ejecutado").exists());
     fs::write(dir.path().join("package.json"), r#"{"scripts":{"build":"vite build"}}"#).unwrap();
     assert_eq!(dev_command(dir.path()).unwrap(), None);

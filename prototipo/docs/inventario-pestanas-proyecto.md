@@ -94,14 +94,14 @@ La misma barra de pestañas sirve para dos pantallas distintas: el **proyecto** 
 | Función actual | Destino |
 |---|---|
 | Elegir proyecto, repositorio y carpeta | «Más», «Cambiar configuración». Se abre sola si falta |
-| Iniciar o detener la vista previa, salida del servidor, crear página inicial, abrir en navegador | Iniciar y crear, en el centro cuando no hay página; lo demás, en «Más» |
+| Iniciar (ahora se inicia sola) o detener la vista previa, salida del servidor, crear página inicial, abrir en navegador | Iniciar y crear, en el centro cuando no hay página; lo demás, en «Más» |
 | Pestañas del navegador (hasta cinco) | Igual, solo si hay más de una; «Nueva pestaña» en «Más» |
 | Atrás, Adelante, Recargar, dirección, aviso de página de inicio | Una sola barra |
 | Tamaño: móvil, tableta, escritorio, amplio | Igual |
-| Anotar, elegir un elemento, Esc para salir | Igual; abre el panel de la derecha |
+| Anotar, elegir un elemento, Esc para salir | «Editar»: cambia texto y estilos en vivo y los guarda en el código; «Dejar anotado» conserva la anotación |
 | Exportar captura, dibujar sobre captura, actualizar vista, cancelar | «Más»; Cancelar queda a la vista mientras carga |
 | Explorador de archivos y elementos; Solo navegador | «Más»; arranca con el navegador solo |
-| Estilos, Inspector, Capturas (antes y después), Historial (diferencias, revertir) | Panel de la derecha |
+| Estilos (dentro de «Editar»), Inspector («Detalles»), Capturas (antes y después), Historial (diferencias, revertir) | Panel de la derecha |
 | Anotaciones: incluir, editar, eliminar, volver; enviar; ejecutar con Fiber; cancelar misión | Igual, en el panel |
 | Inicio del navegador y direcciones recientes; protecciones, filtros, actividad por dominio | «Más» |
 | Instrucciones si no se identifica el servidor; Abrir en Terminal | Igual, en el centro |

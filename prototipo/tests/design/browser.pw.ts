@@ -104,7 +104,7 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
   );
   expect(requests).toBeLessThan(11);
   await page.getByRole("button", { name: "Solo navegador" }).click();
-  await expect(page.locator(".inspector")).not.toBeVisible();
+  await expect(page.locator(".lado-diseno")).not.toBeVisible();
   await expect(page.locator(".explorer")).not.toBeVisible();
   const frame = await preview.boundingBox();
   const area = await page.locator(".design-workspace main").boundingBox();
@@ -115,13 +115,13 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
     area!.x + area!.width + 1,
   );
   await page.getByRole("button", { name: "Mostrar paneles" }).click();
-  await expect(page.locator(".inspector")).toBeVisible();
+  await expect(page.locator(".lado-diseno")).toBeVisible();
   await page.locator(".project-setup summary").click();
   await page
     .getByRole("button", { name: "Abrir proyecto", exact: true })
     .click();
   await expect(preview).toBeVisible();
-  await page.getByRole("button", { name: "Anotar", exact: true }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
   await preview.click({ position: { x: 80, y: 80 } });
   const pollCount = await page.evaluate(() => ((window as any).__calls as any[]).filter(c => c.action === "poll").length);
   // Selection must survive longer than the automatic refresh interval.
@@ -129,22 +129,11 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
   expect(await page.evaluate(() => ((window as any).__calls as any[]).filter(c => c.action === "poll").length)).toBe(pollCount);
   await page.getByRole("button", { name: "Elementos", exact: true }).click();
   await expect(page.locator(".explorer button.active")).toContainText("#cta");
-  const visual = page.getByRole("region", { name: "Estilos visuales" });
-  await visual
-    .getByRole("textbox", { name: "Tamaño", exact: true })
-    .fill("22px");
-  await page.getByRole("button", { name: "Inspector", exact: true }).click();
-  await page.getByRole("button", { name: "Estilos", exact: true }).click();
-  await expect(
-    visual.getByRole("textbox", { name: "Tamaño", exact: true }),
-  ).toHaveValue("22px");
-  await visual
-    .getByRole("button", { name: "Guardar cambios visuales" })
-    .click();
-  await expect(visual.getByRole("status")).toContainText("Anotación guardada");
-  await expect(page.locator(".inspector article")).toContainText(
-    "font-size: 22px;",
-  );
+  const panel = page.locator(".lado-diseno");
+  await panel.getByRole("textbox", { name: "Letra", exact: true }).fill("22px");
+  await panel.getByRole("button", { name: "Detalles", exact: true }).click();
+  await panel.getByRole("button", { name: "Editar", exact: true }).click();
+  await expect(panel.getByRole("textbox", { name: "Letra", exact: true })).toHaveValue("22px");
   await page.screenshot({ path: testInfo.outputPath("workspace.png") });
   await page.evaluate(() => {
     const style = document.documentElement.style;
@@ -171,38 +160,26 @@ test("workspace exposes a focused browser and batches actual keyboard input", as
   ).toBe(true);
 });
 
-test("visual styles save a source-edit instruction and retain invalid drafts", async ({
+test("visual styles save only edited values and retain invalid drafts", async ({
   page,
 }) => {
   await page.locator("#toggle").click();
   await page
     .getByRole("button", { name: "Vista estática Lodge: Proyecto de prueba" })
     .click({ position: { x: 80, y: 50 } });
-  const panel = page.getByRole("region", { name: "Estilos visuales" });
-  await panel
-    .getByRole("textbox", { name: "Tamaño", exact: true })
-    .fill("20px");
-  await panel
-    .getByRole("textbox", { name: "Texto", exact: true })
-    .fill("#17493a");
-  await panel.getByRole("button", { name: "Guardar cambios visuales" }).click();
-  await expect(page.locator("#saved")).toContainText("font-size: 20px;");
-  await expect(page.locator("#saved")).toContainText("color: #17493a;");
-  await expect(panel.getByRole("status")).toContainText(
-    "Pendiente de ejecutar",
-  );
-  await panel
-    .getByRole("textbox", { name: "Tamaño", exact: true })
-    .fill("incorrecto");
-  await panel.getByRole("button", { name: "Guardar cambios visuales" }).click();
-  await expect(panel.getByRole("alert")).toContainText("Valor no válido");
-  await expect(
-    panel.getByRole("textbox", { name: "Tamaño", exact: true }),
-  ).toHaveValue("incorrecto");
-  await panel.getByRole("button", { name: "Restablecer", exact: true }).click();
-  await expect(
-    panel.getByRole("button", { name: "Guardar cambios visuales" }),
-  ).toBeDisabled();
+  const letra = page.getByRole("textbox", { name: "Letra", exact: true });
+  const guardar = page.getByRole("button", { name: "Guardar cambio", exact: true });
+  await expect(guardar).toBeDisabled();
+  await letra.fill("20px");
+  await page.getByRole("textbox", { name: "Color", exact: true }).fill("#17493a");
+  await guardar.click();
+  await expect(page.locator("#saved")).toContainText('"font-size":"20px"');
+  await expect(page.locator("#saved")).toContainText('"color":"#17493a"');
+  await letra.fill("incorrecto");
+  await expect(page.getByRole("alert")).toContainText("Ese valor no sirve");
+  await expect(letra).toHaveValue("incorrecto");
+  await page.getByRole("button", { name: "Descartar", exact: true }).click();
+  await expect(guardar).toBeDisabled();
 });
 
 

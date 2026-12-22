@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { segmentado } from '$lib/ui/movimiento';
+  import Icono from '$lib/ui/Icono.svelte';
+  import { relleno } from '$lib/ui/movimiento';
   import { plegable } from '$lib/ui/transicion';
-  import VisualStyles from './VisualStyles.svelte';
+  import EditorElemento from './EditorElemento.svelte';
+  import { nombreElemento, type Edicion, type Muestra } from './edicionModelo';
   import CaptureGallery from './CaptureGallery.svelte';
   import HistoryPanel from './HistoryPanel.svelte';
   import { exportPreview } from './exportPreview';
   import { command, type Element, type Snapshot, type Annotation, type Capture, type Operation, type Candidate } from './service';
-  let { project, ready, inspectorVisible, focusBrowser, blocked, tab = $bindable(), visualPending = $bindable(), selected = $bindable(), page, annotations = $bindable(), captures, operations, excludedAnnotations = $bindable(), excludedCaptures = $bindable(), selectorText = $bindable(), drawPage = $bindable(), draw = $bindable(), styles, candidates, comment = $bindable(), editing = $bindable(), exportMessage = $bindable(), error = $bindable(), enabled = $bindable(), incluirDetallesPagina = $bindable(), confirmRun = $bindable(), agent, run, refreshData, selectElement, navigate, locate, save, send, executeAgent }: {
+  let { project, ready, inspectorVisible, blocked, tab = $bindable(), visualPending = $bindable(), selected = $bindable(), page, annotations = $bindable(), captures, operations, excludedAnnotations = $bindable(), excludedCaptures = $bindable(), selectorText = $bindable(), drawPage = $bindable(), draw = $bindable(), styles, candidates, comment = $bindable(), editing = $bindable(), exportMessage = $bindable(), error = $bindable(), enabled = $bindable(), incluirDetallesPagina = $bindable(), confirmRun = $bindable(), agent, run, refreshData, selectElement, navigate, locate, save, send, executeAgent, alCerrar, probar, guardar }: {
     project: string;
     ready: boolean;
     inspectorVisible: boolean;
-    focusBrowser: boolean;
     blocked: boolean;
     tab: string;
     visualPending: boolean;
@@ -42,41 +43,24 @@
     save: () => Promise<void>;
     send: () => Promise<void>;
     executeAgent: () => Promise<void>;
+    alCerrar: () => void;
+    probar: (edicion: Edicion | null) => Promise<Muestra | null>;
+    guardar: (edicion: Edicion, muestra: Muestra) => Promise<string | null>;
   } = $props();
+  const historial = $derived(tab === 'captures' || tab === 'history');
+  const modos = $derived(historial ? [['captures', 'Capturas'], ['history', 'Historial']] : [['anotar', 'Editar'], ['inspector', 'Detalles']]);
 </script>
-    <aside class="inspector" hidden={!ready || !inspectorVisible || focusBrowser}>
-      <nav class="segmentado-vista" aria-label="Panel de diseño" use:segmentado={{ valor: tab, rapido: true }}>
-        <button onclick={() => (tab = "visual")} aria-pressed={tab === "visual"}
-          >Estilos</button
-        >
-        <button
-          onclick={() => (tab = "inspector")}
-          aria-pressed={tab === "inspector"}>Inspector</button
-        ><button
-          onclick={() => (tab = "captures")}
-          aria-pressed={tab === "captures"}>Capturas</button
-        ><button
-          onclick={() => (tab = "history")}
-          aria-pressed={tab === "history"}>Historial</button
-        >
-      </nav>
-      <div hidden={tab !== "visual"}>
-        <VisualStyles
-          element={selected}
-          disabled={blocked}
-          onpending={(pending) => (visualPending = pending)}
-          onsave={(instruction) =>
-            run(async () => {
-              if (!selected || !page)
-                throw new Error("Selecciona un elemento.");
-              await command(project, "annotate", {
-                node: selected.node,
-                session_id: page.session_id,
-                comment: instruction,
-              });
-              annotations = await command(project, "annotations");
-            }, true)}
-        />
+    <aside class="lado-diseno" aria-label={historial ? 'Capturas e historial' : 'Editar'} hidden={!ready || !inspectorVisible}>
+      <div class="modos-panel">
+        <div role="group" aria-label="Qué ver en el panel">
+          {#each modos as [id, texto] (id)}<button type="button" onclick={() => (tab = id)} aria-pressed={tab === id}>{texto}</button>{/each}
+        </div>
+        <button type="button" class="control-vista icono-vista" aria-label="Cerrar panel" title="Cerrar panel" onclick={alCerrar}><Icono nombre="cerrar" /></button>
+      </div>
+      <div hidden={tab !== "anotar" || !!editing}>
+        <EditorElemento elemento={selected} bloqueado={blocked} bind:pedido={comment} alProbar={probar} alGuardar={guardar}
+          alPendiente={(pendiente) => (visualPending = pendiente)} alAnotar={() => void run(save)}
+          alPedir={() => void run(async () => { await save(); confirmRun = true; })} />
       </div>
       {#if tab === "captures"}<CaptureGallery
           {captures}
@@ -95,7 +79,7 @@
           {project}
           {operations}
           onchange={refreshData}
-        />{:else}{#if tab !== "visual"}<h2>Inspector</h2>
+        />{:else}{#if tab === "inspector"}
           <label
             >Selector CSS<input
               bind:value={selectorText}
@@ -183,22 +167,16 @@
                   >Coincidencia candidata; revisar antes de editar.</small
                 >
               </p>{/each}
-          {:else}<p>Activa «Anotar» y selecciona un elemento.</p>{/if}
-          <label
-            >Instrucción<textarea
-              bind:value={comment}
-              rows="4"
-              placeholder="Describe el cambio que necesitas"
-              maxlength="8000"
-            ></textarea></label
-          >
-          <button
-            disabled={blocked || !comment.trim() || (!selected && !editing)}
-            onclick={() => run(save)}
-            >{editing ? "Guardar comentario" : "Crear anotación"}</button
-          >
+          {:else}<p>Elegí algo de la página o buscalo por su selector.</p>{/if}
+        {:else if editing}
+          <h2>Editar anotación</h2>
+          <label>Qué querés cambiar<textarea bind:value={comment} rows="4" maxlength="8000"></textarea></label>
+          <div class="acciones-diseno">
+            <button class="control-vista primaria-vista" use:relleno disabled={blocked || !comment.trim()} onclick={() => run(save)}>Guardar anotación</button>
+            <button class="control-vista fantasma" onclick={() => { editing = null; comment = ''; }}>Cancelar</button>
+          </div>
         {/if}
-        <h2>Anotaciones · {annotations.length}</h2>
+        {#if annotations.length}<h2>Pedidos anotados <small>{annotations.length}</small></h2>{/if}
         {#each annotations as a}<article>
             <label
               ><input
@@ -209,15 +187,16 @@
                     ? excludedAnnotations.filter((id) => id !== a.id)
                     : [...excludedAnnotations, a.id];
                 }}
-              />Incluir en solicitud</label
-            ><strong>{a.element.selector}</strong>
+              />Incluir</label
+            ><strong>{nombreElemento(a.element)}</strong>
             <p>{a.comment}</p>
-            <small>{a.status} · {a.page_url}</small>
+            <small>{({ pending: 'Sin pedir', running: 'En curso', completed: 'Listo', failed: 'No se pudo', cancelled: 'Cancelado' } as Record<string, string>)[a.status] ?? a.status}</small>
             <div>
               <button
                 onclick={() => {
                   editing = a.id;
                   comment = a.comment;
+                  tab = 'anotar';
                 }}>Editar</button
               ><button
                 onclick={() =>
@@ -242,36 +221,40 @@
               >
             </div>
           </article>{/each}
-        <label><input type="checkbox" bind:checked={incluirDetallesPagina} />Incluir detalles de la página</label><button
-          class="primary"
+        {#if annotations.length || captures.length}
+        <label><input type="checkbox" bind:checked={incluirDetallesPagina} />Incluir detalles de la página</label>
+        <div class="acciones-diseno"><button
+          class="control-vista" title="Usa cuota del agente."
           disabled={blocked ||
             (annotations.length === 0 && captures.length === 0)}
-          onclick={() => run(send)}>Continuar · enviar anotaciones (consume cuota)</button
+          onclick={() => run(send)}>Llevar al chat</button
         >
         <button
-          class="quiet-button"
+          class="control-vista fantasma"
           disabled={blocked ||
             agent.status === "running" ||
             (annotations.length === 0 && captures.length === 0)}
-          onclick={() => (confirmRun = true)}>Preparar ejecución con Fiber</button
+          onclick={() => (confirmRun = true)}>Pedir a Quimera</button
         >
+        </div>
+                {/if}
         {#if confirmRun}<div role="alert">
             <p>
-              Fiber modificará los archivos autorizados y utilizará cuota de los
-              proveedores configurados.
+              Quimera cambia el código y prueba el proyecto. Usa cuota de tus agentes.
             </p>
             <button disabled={blocked} onclick={() => run(executeAgent)}
-              >Continuar · ejecutar (consume cuota)</button
+              >Empezar</button
             ><button onclick={() => (confirmRun = false)}>Cancelar</button>
           </div>{/if}
-        <p role="status">
-          Agente · {(
+        <p role="status" class="estado-agente" class:quieto={agent.status === "idle"}>
+          {(
             {
               idle: "En espera",
-              running: "En ejecución",
-              VERIFIED: "Verificado",
-              FAILED: "Falló",
-              BLOCKED: "Bloqueado",
+              running: "Quimera está haciendo el cambio…",
+              VERIFIED: "Cambio listo y comprobado.",
+              failed: "No se pudo hacer el cambio.",
+              FAILED: "No se pudo hacer el cambio.",
+              BLOCKED: "El cambio quedó detenido.",
               cancelled: "Cancelado",
             } as Record<string, string>
           )[String(agent.status)] ?? String(agent.status)}
@@ -280,11 +263,7 @@
             onclick={() =>
               run(async () => {
                 await command(project, "agent_cancel");
-              })}>Cancelar misión</button
+              })}>Cancelar pedido</button
           >{/if}
-
-        <small
-          >Las anotaciones y capturas se conservan. El historial registra los
-          archivos anteriores y posteriores a la ejecución.</small
-        >{/if}
+{/if}
     </aside>

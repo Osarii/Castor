@@ -8,6 +8,7 @@ pub mod source;
 pub mod store;
 
 pub mod development;
+pub mod edicion;
 
 pub mod context;
 

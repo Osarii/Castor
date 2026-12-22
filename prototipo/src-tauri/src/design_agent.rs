@@ -91,6 +91,9 @@ pub fn start(
         executor: executor.clone(),
     };
     let project = project.to_owned();
+    let root = root.to_owned();
+    let archivos = manifest.authorized_files.clone();
+    let antes = crate::design::guardado::pendientes(&root);
     std::thread::spawn(move || {
         let _reserva = reserva;
         let _ = app.emit(
@@ -117,6 +120,11 @@ pub fn start(
             store.finish_operation(&project, &operation.id, value.clone())
         });
         let mut value = value;
+        if annotation_status == "completed" {
+            let tocados: Vec<String> = crate::design::guardado::pendientes(&root)
+                .into_iter().filter(|a| archivos.contains(a)).collect();
+            value["saved"] = json!(crate::design::guardado::guardar(&root, &antes, &tocados, "Diseño: cambio pedido desde la página"));
+        }
         if let Err(e) = persist {
             value["persistence_error"] = json!(e);
         }

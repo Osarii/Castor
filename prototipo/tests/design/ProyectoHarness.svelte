@@ -17,6 +17,43 @@
   extras.escritorio_fases = () => null;
   extras.preparacion_estado = () => ({ presente: consulta.has('preparacion'), aprobado: false, hash: 'abc123', preparacion: ['bun install'], limpieza: [], red: true, timeout_segundos: 300, commit: 'a1b2c3d' });
   extras.dependencias_estado = () => null;
+  // Diseño: &pagina=si carga una página de mentira; =quieta dice que no está corriendo; sin nada, no hay página.
+  const pagina = consulta.get('pagina'), notas: Record<string, unknown>[] = [];
+  let ventana = [1000, 700], sesion = 0;
+  const libros = Array.from({ length: 6 }, (_, i) => ({ x: 70 + i * 146, y: 230, width: 126, height: 190 }));
+  const elemento = (i: number) => ({ node: i + 1, parent: null, tag: 'img', selector: `#libro-${i + 1}`, attributes: {}, text: '', html: `<img id="libro-${i + 1}">`, rect: libros[i], computed: { color: 'rgb(30,34,46)', 'font-size': '16px', padding: '0px' }, inline: '' });
+  function foto() {
+    const [width, height] = ventana, c = document.createElement('canvas'), g = c.getContext('2d')!;
+    c.width = width; c.height = height;
+    g.fillStyle = 'rgb(251,250,247)'; g.fillRect(0, 0, width, height);
+    g.fillStyle = 'rgb(34,38,46)'; g.font = '700 46px sans-serif'; g.fillText('Tu biblioteca', 70, 110);
+    g.font = '20px sans-serif'; g.fillText('Seguí donde quedaste', 70, 150);
+    libros.forEach((l, i) => { g.fillStyle = `hsl(${i * 47} 18% 76%)`; g.fillRect(l.x, l.y, l.width, l.height); });
+    return { session_id: String(++sesion), url: 'http://127.0.0.1:5173/', title: 'Vigilia de libros', width, height, elements: libros.map((_, i) => elemento(i)), paint: [], capabilities: ['cdp'], screenshot: c.toDataURL().split(',')[1] };
+  }
+  // &puente: habla con el motor real de Diseño sobre una copia de prueba (solo en este equipo).
+  if (consulta.has('puente')) extras.design_mode = async args => {
+    const r = await (await fetch('http://127.0.0.1:5198', { method: 'POST', body: JSON.stringify(args) })).json();
+    if (r.err) throw r.err;
+    return r.ok;
+  };
+  else extras.design_mode = args => {
+    const { action, data = {} } = args as { action: string; data?: Record<string, never> };
+    if (action === 'open') return { page: pagina === 'si' ? foto() : null, server_running: pagina === 'si', dev_command: pagina ? 'bun run dev' : null };
+    if (action === 'viewport') ventana = [data.width, data.height];
+    if (action === 'annotate') { notas.push({ id: `n${notas.length}`, page_url: 'http://127.0.0.1:5173/', element: elemento(1), comment: data.comment, status: 'pending' }); return notas.at(-1); }
+    if (action === 'annotations') return structuredClone(notas);
+    if (action === 'inspect') return { element: elemento(1), styles: {} };
+    if (action === 'files') return ['src/App.svelte', 'src/biblioteca.rs', 'src/estilos.css'].map(path => ({ path, bytes: 100 }));
+    if (action === 'read_file') return '<h1>Tu biblioteca</h1>';
+    if (action === 'captures' || action === 'operations') return [];
+    if (action === 'tabs') return [{ id: 'a', title: 'Biblioteca', url: 'http://127.0.0.1:5173/', active: true }, ...(consulta.has('pestanas') ? [{ id: 'b', title: 'Ajustes', url: 'http://127.0.0.1:5173/ajustes', active: false }] : [])];
+    if (action === 'protection_status' || action === 'protection_enabled') return { engine: 'x', enabled: true, checked: 12, adblock_blocked: 3, policy_blocked: 1, allowed: 8, custom_rules: '', hosts: [] };
+    if (action === 'poll' ) return null;
+    if (action === 'preview_probe') return false;
+    if (['navigate', 'refresh', 'input', 'viewport', 'history_back', 'history_forward', 'tab_new', 'tab_switch', 'tab_close'].includes(action)) return foto();
+    return true;
+  };
   const pasosEjemplo = ([['pensamiento', 'Revisa el plan', 0, 30, 'implementador'], ['lectura', 'Lee el proyecto', 34, 36, 'implementador'], ['edicion', 'instalador.rs', 72, 60, 'implementador'], ['edicion', 'biblioteca.rs', 96, 40, 'implementador'], ['comando', 'bun test', 142, 36, 'implementador'], ['comando', 'preparar instalador', 180, 20, 'implementador']] as const)
     .map(([tipo, titulo, s, dur, rol], i) => ({ id: `p${i}`, ts: inicio + s * 1000, tipo, titulo, ruta: tipo === 'edicion' || tipo === 'lectura' ? `src/${titulo}` : null, comando: tipo === 'comando' ? titulo : null,
       duracion_ms: dur * 1000, fallo: false, en_curso: vivo && i === 5, cuerpo: tipo === 'comando' && i === 4 ? '23 pass\n0 fail' : null, codigo_salida: tipo === 'comando' ? 0 : null, agente: 'codex', rol }));

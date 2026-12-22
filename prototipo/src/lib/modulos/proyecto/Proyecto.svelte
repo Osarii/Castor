@@ -159,7 +159,7 @@
     {#if errorTerminal}<EstadoVacio tipo="error" titulo="No se pudo abrir la terminal" detalle={errorTerminal} />{/if}
     {#if tarea}<div class="aviso-corrida" class:centrado={nav.pestana === 'chat'} hidden={enPortada || nav.pestana !== 'chat' && nav.pestana !== 'fases'}><CorridaDetenida objetivo={tarea} /></div>{/if}
     <div class="cuerpo-proyecto" data-momento-contenido>
-    <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && nav.pestana === 'chat' && !enPortada} class:portada={enPortada} class:hoja-fases={!enPortada && nav.pestana === 'fases'} use:scrollSuave={{ delegar: true }}>
+    <div class="vista desplazable-vista" class:codigo={nav.pestana === 'codigo'} class:area-tarea={tarea && nav.pestana === 'chat' && !enPortada} class:portada={enPortada} class:hoja-diseno={!enPortada && nav.pestana === 'diseno'} class:hoja-fases={!enPortada && nav.pestana === 'fases'} use:scrollSuave={{ delegar: true }}>
     {#if enPortada && !(verInforme && importacion)}
       {#key proyecto.id}<PortadaProyecto {proyecto} tareas={tareasProyecto} enfocada={idPrincipal} repo={contextoReal?.repo ?? ''} {nuevaTarea} elegir={elegirTarea} abrir={abrirTarea} />{/key}
     {:else if nav.pestana === 'codigo'}
@@ -237,6 +237,8 @@
   .vista { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; padding-inline:var(--espacio-vista); padding-block-start:var(--espacio-vista); }
   .vista.codigo { grid-template-rows:minmax(0,1fr); }
   .vista.hoja-fases { padding:18px clamp(24px, 4cqi, 64px) 32px 58px; }
+  .vista.hoja-diseno { grid-template-rows:minmax(0,1fr); padding:0; overflow:hidden; }
+  .hoja-diseno .contenido-pestana { min-height:0; }
   .vista.portada { padding:0; overflow-x:hidden; }
   .vista.codigo > :global(*) { grid-area:1/1; }
   .elegir-tarea { min-width:0; }

@@ -13,7 +13,6 @@ const excepcionesCss: Record<string, readonly string[]> = {
   'lib/ui/Actualizacion.svelte': ['@keyframes pulso', 'pulso 1.5s ease-in-out infinite'],
   'lib/ui/TrazaAgente.svelte': ['@keyframes pulso', 'pulso 1.5s ease-in-out infinite alternate', 'none'],
   'lib/ui/Grabador.svelte': ['@keyframes pulso-rec', 'pulso-rec 1.4s ease-out infinite', 'none'],
-  'lib/modulos/design/design-mode.css': ['@keyframes browser-pulse', 'browser-pulse 1s ease-in-out infinite alternate', 'none'],
   'lib/ui/accesibilidad.css': ['none !important', 'paused !important'],
 };
 const cuadrosPermitidos: Record<string, number> = {

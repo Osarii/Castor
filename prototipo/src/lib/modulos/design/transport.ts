@@ -19,6 +19,7 @@ const browserActions = new Set([
   "input",
   "poll",
   "inspect",
+  "edit_preview",
   "refresh",
   "viewport",
   "tabs",
