@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Component } from 'svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import { aparecer } from '$lib/ui/movimiento';
   import { limpiarErrorBiblioteca } from '$lib/modulos/skills/catalogoServicio';
   import { camposTecnicos, sinDecidir, type Decisiones } from './decisionesModelo';
@@ -24,7 +26,9 @@
   let preparando = $state('');
   let errores = $state<Record<string, string>>({});
   let confirmada = $state('');
-  const id = $props.id();
+  let verDecisiones = $state(false);
+  let avanzado = $state(false);
+  let verBiblioteca = $state(false);
   const campos = Object.entries(camposTecnicos) as [keyof typeof camposTecnicos, string][];
 
   async function preparar(skill: Skill) {
@@ -66,67 +70,73 @@
 </script>
 
 {#if decisiones}
-<section aria-labelledby={id} class="decisiones">
-  <h3 {id}>Decisiones</h3>
-  <fieldset disabled={deshabilitado} aria-label="Stack y otras decisiones">
-    <div class="campos">
-      {#each campos as [clave, etiqueta] (clave)}
-        <label>{etiqueta}
-          <input bind:value={decisiones[clave]} maxlength="180" placeholder={sinDecidir} spellcheck={clave !== 'comando_correr' && clave !== 'test_command'} />
-        </label>
-      {/each}
-    </div>
-    <label>Motivo del stack<input bind:value={decisiones.motivo} maxlength="180" /></label>
-    {#each decisiones.otras as otra (otra)}
-      <div class="otra">
-        <label>{otra.tema}<input bind:value={otra.eleccion} maxlength="180" placeholder={sinDecidir} /></label>
-        <p class="seleccionable">{otra.motivo}</p>
-      </div>
-    {/each}
-  </fieldset>
-  <fieldset disabled={deshabilitado} aria-label="Skills y plugins">
-    <legend>Skills y plugins</legend>
-    {#if aviso}<p role="status" class="seleccionable">{aviso}</p>{/if}
-    {#each decisiones.skills as skill (skill.id)}
-      <div class="skill">
-        <label class="elegir"><input type="checkbox" bind:checked={skill.elegida} /><strong>{skill.nombre}</strong></label>
-        <p class="seleccionable">{skill.motivo}</p>
-        {#if errores[skill.id]}
-          <p role="alert" class="seleccionable">Skill «{skill.nombre}»: {errores[skill.id]}</p>
-          <button type="button" class="control-vista" aria-label={`Cerrar error de ${skill.nombre}`}
-            onclick={() => { errores[skill.id] = ''; }}>Cerrar</button>
-        {/if}
-        {#if skill.elegida}
-          <div class="uso">
-            <label>Usar en
-              <select aria-label={'Fases para ' + skill.nombre} multiple size={Math.min(4, fases.length)}
-                value={skill.fases.length ? skill.fases : fases.map(f => f.id)}
-                onchange={e => {
-                  const seleccion = Array.from(e.currentTarget.selectedOptions, o => o.value);
-                  if (seleccion.length) skill.fases = seleccion;
-                  else for (const opcion of e.currentTarget.options) opcion.selected = !skill.fases.length || skill.fases.includes(opcion.value);
-                }}>
-                {#each fases as fase (fase.id)}<option value={fase.id}>{fase.titulo}</option>{/each}
-              </select>
+<SeccionPagina titulo="Decisiones del plan" plegable bind:abierta={verDecisiones}>
+  <div class="decisiones">
+    <SeccionPagina titulo="Herramientas y pruebas" plegable bind:abierta={avanzado}>
+      <fieldset disabled={deshabilitado} aria-label="Herramientas y pruebas">
+        <div class="campos">
+          {#each campos as [clave, etiqueta] (clave)}
+            <label>{etiqueta}
+              <input bind:value={decisiones[clave]} maxlength="180" placeholder={sinDecidir} spellcheck={clave !== 'comando_correr' && clave !== 'test_command'} />
             </label>
-            {#if skill.estado === 'instalada'}
-              <small role="status" use:aparecer={{ vars: { opacidad: 0, y: 3 }, dur: confirmada === skill.id ? .14 : 0 }}>
-                {skill.tipo === 'plugins' ? 'Activo en Claude aislado' : 'Instalada en el proyecto'}
-              </small>
-            {:else}
-              <button class="control-vista" type="button" disabled={!!preparando || !!revision || !!activacion}
-                onclick={() => preparar(skill)}>
-                {preparando === skill.id ? 'Preparando revisión…' : skill.estado === 'inactiva' ? 'Revisar activación' : 'Revisar instalación'}
-              </button>
+          {/each}
+        </div>
+        <label>Por qué se eligieron estas herramientas<input bind:value={decisiones.motivo} maxlength="180" /></label>
+      </fieldset>
+    </SeccionPagina>
+    <fieldset disabled={deshabilitado} aria-label="Otras decisiones">
+      {#each decisiones.otras as otra (otra)}
+        <div class="otra">
+          <label>{otra.tema}<input bind:value={otra.eleccion} maxlength="180" placeholder={sinDecidir} /></label>
+          <p class="seleccionable">{otra.motivo}</p>
+        </div>
+      {/each}
+    </fieldset>
+    {#if aviso}<p role="status" class="seleccionable">{aviso}</p>{/if}
+    <SeccionPagina titulo="Skills y plugins" cuenta={decisiones.skills.length || undefined} plegable bind:abierta={verBiblioteca}>
+      <fieldset disabled={deshabilitado} aria-label="Skills y plugins">
+        {#each decisiones.skills as skill (skill.id)}
+          <div class="skill">
+            <label class="elegir"><input type="checkbox" bind:checked={skill.elegida} /><strong>{skill.nombre}</strong></label>
+            <p class="seleccionable">{skill.motivo}</p>
+            {#if errores[skill.id]}
+              <p role="alert" class="seleccionable">Skill «{skill.nombre}»: {errores[skill.id]}</p>
+              <BotonPagina tamano="fila" variante="discreto" aria-label={`Cerrar error de ${skill.nombre}`}
+                onclick={() => { errores[skill.id] = ''; }}>Cerrar</BotonPagina>
+            {/if}
+            {#if skill.elegida}
+              <div class="uso">
+                <label>Usar en
+                  <select aria-label={'Fases para ' + skill.nombre} multiple size={Math.min(4, fases.length)}
+                    value={skill.fases.length ? skill.fases : fases.map(f => f.id)}
+                    onchange={e => {
+                      const seleccion = Array.from(e.currentTarget.selectedOptions, o => o.value);
+                      if (seleccion.length) skill.fases = seleccion;
+                      else for (const opcion of e.currentTarget.options) opcion.selected = !skill.fases.length || skill.fases.includes(opcion.value);
+                    }}>
+                    {#each fases as fase (fase.id)}<option value={fase.id}>{fase.titulo}</option>{/each}
+                  </select>
+                </label>
+                {#if skill.estado === 'instalada'}
+                  <small role="status" use:aparecer={{ vars: { opacidad: 0, y: 3 }, dur: confirmada === skill.id ? .14 : 0 }}>
+                    {skill.tipo === 'plugins' ? 'Activo en Claude aislado' : 'Instalada en el proyecto'}
+                  </small>
+                {:else}
+                  <BotonPagina tamano="fila" variante="suave" disabled={!!preparando || !!revision || !!activacion}
+                    onclick={() => preparar(skill)}>
+                    {preparando === skill.id ? 'Preparando revisión…' : skill.estado === 'inactiva' ? 'Revisar activación' : 'Revisar instalación'}
+                  </BotonPagina>
+                {/if}
+              </div>
             {/if}
           </div>
-        {/if}
-      </div>
-    {:else}
-      <p>El coordinador no propuso skills de la biblioteca para este plan.</p>
-    {/each}
-  </fieldset>
-</section>
+        {:else}
+          <p>Este plan no propone skills de la biblioteca.</p>
+        {/each}
+      </fieldset>
+    </SeccionPagina>
+  </div>
+</SeccionPagina>
 {/if}
 
 {#if revision?.tipo === 'skills'}
@@ -141,18 +151,17 @@
 {/if}
 
 <style>
-  .decisiones, fieldset, label, .skill, .otra { display:grid; gap:6px; min-width:0; }
-  .decisiones { border-block:1px solid var(--linea); padding-block:10px; gap:10px; font-size:var(--f-base); }
-  h3, p { margin:0; }
-  h3, legend { font-size:var(--f-base); font-weight:600; }
-  legend { padding:0; margin-block-end:4px; }
+  .decisiones, fieldset, label, .skill, .otra { display:grid; gap:8px; min-width:0; }
+  .decisiones { gap:14px; font-size:14px; }
+  p { margin:0; }
   fieldset { margin:0; padding:0; border:0; min-inline-size:0; }
-  .campos { display:grid; gap:6px 10px; grid-template-columns:repeat(auto-fit,minmax(min(100%, 190px),1fr)); }
-  input:not([type="checkbox"]), select { width:100%; min-width:0; padding:4px 7px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); color:var(--txt); font:inherit; }
-  input:not([type="checkbox"]) { min-height:28px; }
-  .skill, .otra { border-top:1px solid var(--linea); padding-block:6px; }
+  fieldset:empty { display:none; }
+  .campos { display:grid; gap:9px 12px; grid-template-columns:repeat(auto-fit,minmax(min(100%, 190px),1fr)); }
+  input:not([type="checkbox"]), select { width:100%; min-width:0; padding:7px 10px; border:0; border-radius:8px; background:var(--hoy-suave); color:var(--txt); font:inherit; }
+  input:not([type="checkbox"]) { min-height:34px; }
+  .skill + .skill { margin-block-start:12px; }
   .elegir, .uso { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
   .uso label { flex:1 1 12rem; }
-  small, p { color:var(--txt2); font-size:var(--f-etiqueta); overflow-wrap:anywhere; }
-  [role="alert"] { color:var(--rojo); }
+  small, p { color:var(--txt2); font-size:13px; overflow-wrap:anywhere; }
+  [role="alert"] { color:var(--hoy-rojo-texto); }
 </style>

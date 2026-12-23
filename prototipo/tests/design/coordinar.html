@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es-CR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coordinar · ensayo</title>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+    import { mount } from 'svelte';
+    const consulta = new URLSearchParams(location.search);
+    const tema = consulta.get('tema') === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = tema;
+    localStorage.setItem('castor-theme', tema);
+    localStorage.setItem('quimera:inspector', 'false');
+    mockWindows('main');
+    mockIPC((comando, args) => window.responderEnsayoCoordinar?.(comando, args), { shouldMockEvents: true });
+    const { default: CoordinarHarness } = await import('./CoordinarHarness.svelte');
+    mount(CoordinarHarness, { target: document.getElementById('app') });
+  </script>
+</body>
+</html>

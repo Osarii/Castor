@@ -9,22 +9,33 @@ export type ContextoCoordinador = {
   archivos_codigo: string[]; archivos_pruebas: string[]; test_command: string;
 };
 
-export function combinarContextoPreparado<T extends {
-  repo: string;
-  base_commit: string;
-  archivos_codigo: string[];
-  archivos_pruebas: string[];
-  carpeta_docs?: string;
-  test_command?: string;
-}>(previo: T, detectado: ContextoCoordinador): T & { test_command: string } {
+type CamposContexto = Pick<ContextoCoordinador, 'repo' | 'base_commit' | 'test_command'>;
+
+export function contextoCoordinadorParaGuardar<T extends Pick<ContextoCoordinador, 'archivos_codigo' | 'archivos_pruebas'>>(
+  previo: T, editado: CamposContexto, detectado?: CamposContexto,
+) {
   return {
     ...previo,
-    repo: detectado.repo || previo.repo,
-    base_commit: detectado.base_commit || previo.base_commit,
-    test_command: detectado.test_command || previo.test_command || '',
+    repo: detectado?.repo || editado.repo,
+    base_commit: detectado?.base_commit || editado.base_commit,
+    test_command: detectado?.test_command || editado.test_command,
     archivos_codigo: [...previo.archivos_codigo],
     archivos_pruebas: [...previo.archivos_pruebas],
   };
+}
+
+type CamposAlcance = { proyecto: string; codigo: string; pruebas: string };
+
+export function camposAlcanceDelProyecto(proyecto: string, anterior?: CamposAlcance): CamposAlcance {
+  return anterior?.proyecto === proyecto ? anterior : { proyecto, codigo: '', pruebas: '' };
+}
+
+export function archivosDelPlan({ codigo, pruebas }: CamposAlcance) {
+  const rutas = (texto: string) => texto.split('\n').map(ruta => ruta.trim()).filter(Boolean);
+  const archivosCodigo = rutas(codigo);
+  const archivosPruebas = rutas(pruebas);
+  const autorizados = [...archivosCodigo, ...archivosPruebas];
+  return { archivosCodigo, archivosPruebas, autorizados: autorizados.length ? autorizados : ['**'] };
 }
 
 export function cambiarAgente(plan: NuevoObjetivoInput, id: string, agente: Agente): NuevoObjetivoInput {

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { plegable } from '$lib/ui/transicion';
-  import { onMount } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { proyectos, nav, chats, tareasUI, cargarTareas, tareasVisibles, agregarMensajeChat, obtenerContextoLocal, guardarContextoLocal } from '$lib/estado';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { authFde } from '$lib/estado/authEscritorio.svelte';
@@ -9,20 +8,29 @@
   import SelectorRoles from '$lib/modulos/persistente/SelectorRoles.svelte';
   import { aplicarRolesAManifiesto, crearConfigRolesPorDefecto } from '$lib/util/rolesAgentes';
   import FasesPrevistas from '$lib/modulos/persistente/FasesPrevistas.svelte';
-  import { crearObjetivoPorFases, type CapaStack, type RevisionFases } from '$lib/servicios/vistaFases';
-  import { servicioObjetivos } from '$lib/servicios/objetivos';
-  import type { NuevoObjetivoInput } from '$lib/servicios/objetivos';
+  import { ESTADO_FASES_VACIO, type EstadoFasesPrevistas } from '$lib/modulos/persistente/planFasesModelo';
+  import { crearObjetivoPorFases, type CapaStack, type RevisionFases, type AgentePlan } from '$lib/servicios/vistaFases';
+  import { servicioObjetivos, type NuevoObjetivoInput } from '$lib/servicios/objetivos';
   import { agruparTareas } from '$lib/modulos/hoy/hoyModelo';
-  import { estadoHazProyecto, estiloHaz } from '$lib/ui/hazBordeModelo';
+  import { ladosDeTareas } from '$lib/modulos/hoy/portadaHoyModelo';
+  import FiguraProyecto from '$lib/modulos/hoy/FiguraProyecto.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import FocoPagina from '$lib/ui/pagina/FocoPagina.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import FilaPagina from '$lib/ui/pagina/FilaPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { estadoHazProyecto, estiloHaz } from '$lib/ui/hazBordeModelo';
   import { servicioCoordinador as servicio } from './servicio';
-  import { combinarContextoPreparado } from './modelo';
+  import { archivosDelPlan, camposAlcanceDelProyecto, contextoCoordinadorParaGuardar } from './modelo';
+  import { accionSeguimiento, faltaParaPlanificar, operacionCoordinador, pedidoDictado, planCerrado, ultimaPreparacion } from './coordinadorVistaModelo';
   import type { Estado } from '../modelo';
   import SeguimientoCoordinador from './SeguimientoCoordinador.svelte';
   import EditorDecisiones from './EditorDecisiones.svelte';
   import { ajustarSkillsPorFase, aplicarDecisiones, validarDecisionesAprobadas, type Decisiones } from './decisionesModelo';
-  import type { AgentePlan } from '$lib/servicios/vistaFases';
 
   let { alEstado, alEscuchar, alOcuparVoz, visible = true }: {
     alEstado: (estado: Estado, texto: string) => void;
@@ -30,23 +38,67 @@
     alOcuparVoz: (activo: boolean) => void;
     visible?: boolean;
   } = $props();
-  let campoPedido: HTMLTextAreaElement;
 
-  let proyecto = $state(nav.proyecto || chats.activoProyectoId || ''), pedido = $state(''), repo = $state(''), base = $state(''), pruebas = $state('');
-  let codigo = $state(''), archivosPruebas = $state('');
-  let error = $state(''), aviso = $state('');
-  let ocupado = $state(false), vigente = true;
-  let deteniendo = $state<string[]>([]);
-  let guardado = $state(false);
+  const id = $props.id();
+  const numero = new Intl.NumberFormat('es-CR');
+  const preparacion = ultimaPreparacion();
+  const ejecutar = operacionCoordinador();
+  let vigente = true;
+  let contenedor: HTMLElement;
+  let campoPedido = $state<HTMLTextAreaElement>();
+  let campoBuscar = $state<HTMLInputElement>();
+  let lista = $state<HTMLElement>();
+
+  let proyecto = $state(nav.proyecto || chats.activoProyectoId || '');
+  let pedido = $state(''), pedidoPlan = $state('');
+  let repo = $state(''), base = $state(''), pruebas = $state('');
+  let camposArchivos = $state(camposAlcanceDelProyecto(''));
+  let error = $state(''), errorPreparar = $state(''), errorAgentes = $state(''), aviso = $state('');
+  let preparando = $state(false), accionEnCurso = $state(''), guardando = $state(false), vozOcupada = $state(false);
+  let preparandoPedido = $state(false), eligiendo = $state(false), filtro = $state('');
+  let avanzado = $state(false), verRoles = $state(false), editandoPlan = $state(false);
+  let paso = $state<'pedido' | 'plan'>('pedido');
+  let planEnFoco = $state('');
+  let versionPlan = $state(0);
   let decisiones = $state<Decisiones>();
-  let contextoDetectado: Awaited<ReturnType<typeof servicio.preparar>> | undefined;
+  let planificador = $state<ReturnType<typeof FasesPrevistas>>();
+  let estadoPlan = $state<EstadoFasesPrevistas>(ESTADO_FASES_VACIO);
   let solicitudId = crypto.randomUUID();
+  const planesSinArrancar = new Set<string>();
+  let inventario: Awaited<ReturnType<typeof servicio.preparar>> | undefined;
   let roles = $state(crearConfigRolesPorDefecto());
   let cuentaCodex = $state(''), cuentaClaude = $state(''), cuentaAgy = $state('');
-  let agentes = $state<typeof roles.implementador.agente[]>([]);
+  let agentes = $state<typeof roles.implementador.agente[]>();
   let revisores = $state<import('$lib/util/rolesAgentes').AgenteRol[]>([]);
-  function cargarAgentes() {
-    void detectarRoles().then(resultado => {
+
+  const grupos = $derived(agruparTareas(tareasVisibles()));
+  const vinculados = $derived(grupos.get(proyecto) ?? []);
+  const activos = $derived(vinculados.filter(v => !planCerrado(v.objetivo))
+    .sort((a, b) => b.objetivo.creado_en.localeCompare(a.objetivo.creado_en)));
+  const activo = $derived(activos.find(v => v.id === planEnFoco) ?? activos[0]);
+  const elegido = $derived(proyectos.lista.find(p => p.id === proyecto));
+  const proyectoMotor = $derived(elegido?.trabajo_id ?? proyecto);
+  const resumenPedido = $derived(pedidoPlan.length <= 100 && !pedidoPlan.includes('\n')
+    ? pedidoPlan : `Pedido · ${numero.format(pedidoPlan.length)} caracteres`);
+  const seguimiento = $derived(!!activo && !preparandoPedido && paso === 'pedido');
+  const ocupado = $derived(estadoPlan.cargando || estadoPlan.creando || guardando || !!accionEnCurso);
+  const motivo = $derived(error || (!seguimiento ? errorPreparar || errorAgentes : ''));
+  const listaFiltrada = $derived(proyectos.lista.filter(p =>
+    p.nombre.toLocaleLowerCase('es-CR').includes(filtro.trim().toLocaleLowerCase('es-CR'))));
+  const faltaPedido = $derived(faltaParaPlanificar({
+    proyecto: elegido?.id ?? '', pedido, cuenta: '', ocupado: preparando || ocupado || vozOcupada, guardado: false, contexto: { repo, base },
+  }));
+  const faltaPlan = $derived(faltaParaPlanificar({
+    proyecto: elegido?.id ?? '', pedido, cuenta: '', ocupado: preparando || ocupado, guardado: false,
+    contexto: { repo, base }, requisitoPlan: estadoPlan.faltaPlan,
+  }));
+  $effect(() => alEstado(motivo ? 'error' : ocupado || preparando ? 'pensando' : 'reposo',
+    motivo || (ocupado || preparando ? 'Consultando el coordinador…' : 'Coordinador disponible')));
+
+  async function cargarAgentes() {
+    errorAgentes = '';
+    try {
+      const resultado = await detectarRoles();
       if (!vigente) return;
       agentes = resultado.agentes;
       revisores = resultado.revisores;
@@ -55,239 +107,510 @@
       cuentaCodex = resultado.cuentas.codex ?? '';
       cuentaClaude = resultado.cuentas.claude ?? '';
       cuentaAgy = resultado.cuentas.agy ?? '';
-    }).catch(() => { if (vigente) error = 'No se pudieron consultar los agentes.'; });
+    } catch { if (vigente) errorAgentes = 'No se pudieron consultar los agentes.'; }
   }
-  $effect(cargarAgentes);
-  const id = $props.id();
-  const numero = new Intl.NumberFormat('es-CR');
-  const grupos = $derived(agruparTareas(tareasVisibles()));
-  const vinculados = $derived(grupos.get(proyecto) ?? []);
-  const proyectoMotor = $derived(proyectos.lista.find(p => p.id === proyecto)?.trabajo_id ?? proyecto);
-  const lineas = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
-  $effect(() => alEstado(error ? 'error' : ocupado ? 'pensando' : 'reposo',
-    error || (ocupado ? 'Consultando el coordinador…' : 'Coordinador disponible')));
 
-  function cambiarProyecto() {
-    contextoDetectado = undefined;
-    const c = obtenerContextoLocal(proyecto);
-    repo = proyectos.lista.find(p => p.id === proyecto)?.repo || c.repo || '';
-    base = c.base_commit || proyectos.lista.find(p => p.id === proyecto)?.base_commit || ''; pruebas = c.test_command || '';
-    codigo = c.archivos_codigo.join('\n'); archivosPruebas = c.archivos_pruebas.join('\n');
-    guardado = false; error = ''; aviso = ''; solicitudId = crypto.randomUUID();
-    if (proyecto) void ejecutar(preparar);
+  async function enfocarTitulo() {
+    await tick();
+    contenedor?.querySelector<HTMLElement>('h1')?.focus();
   }
-  async function preparar() {
-    const id = proyecto;
-    const c = await servicio.preparar(id, repo);
-    if (!vigente || id !== proyecto) return;
-    contextoDetectado = c;
-    const combinado = combinarContextoPreparado(obtenerContextoLocal(id), c);
-    repo = combinado.repo;
-    base = combinado.base_commit;
-    pruebas = combinado.test_command;
-    codigo = '';
-    archivosPruebas = '';
-    guardarContextoLocal(id, combinado);
+
+  async function abrirProyectos() {
+    if (ocupado || vozOcupada) return;
+    eligiendo = true;
+    filtro = '';
+    await tick();
+    (campoBuscar ?? lista?.querySelector<HTMLElement>('[data-fila]')
+      ?? contenedor?.querySelector<HTMLElement>('[data-volver-proyectos]'))?.focus();
   }
-  async function ejecutar(fn: () => Promise<void>) {
+
+  async function cerrarProyectos() {
+    eligiendo = false;
+    await tick();
+    contenedor?.querySelector<HTMLElement>('[data-elegir-proyecto]')?.focus();
+  }
+
+  function cambiarProyecto(nuevo: string) {
     if (ocupado) return;
-    ocupado = true; error = ''; aviso = '';
-    try { await fn(); } catch (e) { if (vigente) error = String(e); }
-    finally { if (vigente) ocupado = false; }
+    if (nuevo === proyecto) { void cerrarProyectos(); return; }
+    reiniciarPlan();
+    pedidoPlan = '';
+    proyecto = nuevo;
+    preparandoPedido = !!pedido.trim();
+    void cerrarProyectos();
+    cargarContexto();
+    void preparar();
   }
+
+  function cargarContexto() {
+    inventario = undefined;
+    const c = obtenerContextoLocal(proyecto);
+    repo = c.repo || elegido?.repo || '';
+    base = c.base_commit || elegido?.base_commit || '';
+    pruebas = c.test_command || '';
+    camposArchivos = camposAlcanceDelProyecto(proyecto, camposArchivos);
+    error = ''; aviso = '';
+  }
+
+  function contextoParaGuardar(actual: string, detectado?: typeof inventario) {
+    return contextoCoordinadorParaGuardar(obtenerContextoLocal(actual), {
+      repo, base_commit: base, test_command: pruebas,
+    }, detectado);
+  }
+
+  async function preparar() {
+    if (!proyecto) return;
+    const vigentePreparar = preparacion.iniciar();
+    const actual = proyecto;
+    preparando = true;
+    errorPreparar = '';
+    try {
+      const c = await servicio.preparar(actual, repo);
+      if (!vigentePreparar()) return;
+      inventario = c;
+      const combinado = contextoParaGuardar(actual, c);
+      repo = combinado.repo;
+      base = combinado.base_commit;
+      pruebas = combinado.test_command;
+      guardarContextoLocal(actual, combinado);
+    } catch (e) { if (vigentePreparar()) errorPreparar = e instanceof Error ? e.message : String(e); }
+    finally { if (vigentePreparar()) preparando = false; }
+  }
+
+  function reiniciarPlan() {
+    planificador?.reiniciar();
+    estadoPlan = ESTADO_FASES_VACIO;
+    decisiones = undefined;
+    solicitudId = crypto.randomUUID();
+    versionPlan++;
+    paso = 'pedido';
+    avanzado = false;
+    verRoles = false;
+    editandoPlan = false;
+  }
+
+  async function abrirPedido() {
+    preparandoPedido = true;
+    paso = 'pedido';
+    error = ''; aviso = '';
+    await tick();
+    campoPedido?.focus();
+  }
+
+  function guardarContextoEditado() {
+    if (!proyecto || preparando || ocupado) return;
+    guardarContextoLocal(proyecto, contextoParaGuardar(proyecto));
+    errorPreparar = '';
+    if (paso === 'plan' && estadoPlan.tieneOriginal) {
+      // Cualquier corrección del contexto debe volver a pasar por la planificación.
+      planificador?.reiniciar();
+      solicitudId = crypto.randomUUID();
+    }
+  }
+
+  function revisarPlan() {
+    if (faltaPedido.deshabilitado) return;
+    if (pedidoPlan !== pedido) {
+      reiniciarPlan();
+      pedidoPlan = pedido;
+    }
+    paso = 'plan';
+    editandoPlan = false;
+    void enfocarTitulo();
+  }
+
   function planificarConDecisiones(texto: string, agente: AgentePlan, cuenta: string, confirmado: boolean, modelo?: string, stack?: CapaStack[]) {
+    const detectado = inventario?.repo === repo.trim() ? inventario : undefined;
+    const { archivosCodigo, archivosPruebas } = archivosDelPlan(camposArchivos);
     return servicio.planificarDecisiones(texto, {
       proyecto_id: proyectoMotor, repo: repo.trim(), base_commit: base.trim(), test_command: pruebas.trim(),
-      archivos_codigo: contextoDetectado?.repo === repo.trim() ? contextoDetectado.archivos_codigo : lineas(codigo),
-      archivos_pruebas: contextoDetectado?.repo === repo.trim() ? contextoDetectado.archivos_pruebas : lineas(archivosPruebas),
+      archivos_codigo: archivosCodigo.length ? archivosCodigo : detectado?.archivos_codigo ?? [],
+      archivos_pruebas: archivosPruebas.length ? archivosPruebas : detectado?.archivos_pruebas ?? [],
     }, agente, cuenta, confirmado, modelo, proyectoMotor, stack);
   }
   async function guardar(revision: RevisionFases, decisiones?: Decisiones) {
-    const p = proyectos.lista.find(p => p.id === proyecto);
-    if (!p || !base.trim()) throw new Error('Elige un proyecto con repositorio y commit base.');
-    if (!decisiones) throw new Error('Prepara y revisa las decisiones antes de empezar.');
-    validarDecisionesAprobadas(decisiones, revision.fasesEditadas, roles.implementador.agente);
-    const alcance = [...lineas(codigo), ...lineas(archivosPruebas)];
-    const agente = roles.implementador.agente;
-    const manifiesto = aplicarRolesAManifiesto({
-      schema: 'orchestor.mission/v1',
-      project: { id: p.trabajo_id ?? p.id, repo: repo.trim(), base_commit: base.trim(), test_command: decisiones.test_command.trim() || undefined },
-      datos_proyecto: { decisiones: { ...decisiones, skills: decisiones.skills.filter(s => s.elegida) } },
-      objective: revision.prompt.slice(0, 1200), authorized_files: alcance.length ? alcance : ['**'],
-      assignments: [{ id: 'principal', agent: agente, write_scope: alcance.length ? alcance : ['**'] }],
-    }, roles);
-    const plan: NuevoObjetivoInput = {
-      solicitud_id: solicitudId, titulo: pedido.trim().slice(0, 200),
-      cuenta_codex: cuentaCodex || undefined, cuenta_claude: cuentaClaude || undefined, cuenta_agy: cuentaAgy || undefined,
-      politica: { permisos: 'medio', modo: 'autonomo_controlado', intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1 },
-      tareas: [{ id: 'principal', criterio: pedido.trim().slice(0, 600), depende_de: [], revision_manual: false,
-        variantes: [{ agente, manifiesto }] }],
-    };
-    const objetivo = await crearObjetivoPorFases(revision.prompt, repo.trim(), plan, {
-      ...revision, fasesEditadas: aplicarDecisiones(revision.fasesEditadas, decisiones),
-    });
-    guardado = true;
-    agregarMensajeChat(proyecto, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}.`, objetivoId: objetivo.id });
-    tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
-    try { await servicioObjetivos.continuar(objetivo.id, true, true); aviso = 'Plan enviado al coordinador.'; }
-    catch (e) { aviso = `El objetivo quedó en pausa. ${String(e)}`; }
-    await cargarTareas(true);
-  }
-  function continuar(id: string, tarea?: string) {
-    void ejecutar(async () => {
-      const o = tareasUI.objetivos.find(o => o.id === id);
-      if (!o) return;
-      if (o.pausado) tarea = undefined;
-      await servicio.continuar(id, true, tarea); await cargarTareas(true);
-    });
-  }
-  async function detener(id: string) {
-    if (deteniendo.includes(id)) return;
-    deteniendo = [...deteniendo, id];
+    guardando = true;
+    error = ''; aviso = '';
     try {
-      await servicio.detener(id); await cargarTareas(true);
-      if (vigente) aviso = 'Detención solicitada al motor. Se conserva el trabajo realizado.';
-    } catch (e) { if (vigente) error = String(e); }
-    finally { if (vigente) deteniendo = deteniendo.filter(x => x !== id); }
+      const p = proyectos.lista.find(p => p.id === proyecto);
+      if (!p || !repo.trim() || !base.trim()) throw new Error('Prepará el proyecto antes de empezar.');
+      if (!decisiones) throw new Error('Prepará y revisá las decisiones antes de empezar.');
+      validarDecisionesAprobadas(decisiones, revision.fasesEditadas, roles.implementador.agente);
+      const { autorizados } = archivosDelPlan(camposArchivos);
+      const agente = roles.implementador.agente;
+      const manifiesto = aplicarRolesAManifiesto({
+        schema: 'orchestor.mission/v1',
+        project: { id: p.trabajo_id ?? p.id, repo: repo.trim(), base_commit: base.trim(), test_command: decisiones.test_command.trim() || undefined },
+        datos_proyecto: { decisiones: { ...decisiones, skills: decisiones.skills.filter(s => s.elegida) } },
+        objective: revision.prompt.slice(0, 1200), authorized_files: autorizados,
+        assignments: [{ id: 'principal', agent: agente, write_scope: autorizados }],
+      }, roles);
+      const plan: NuevoObjetivoInput = {
+        solicitud_id: solicitudId, titulo: pedido.trim().slice(0, 200),
+        cuenta_codex: cuentaCodex || undefined, cuenta_claude: cuentaClaude || undefined, cuenta_agy: cuentaAgy || undefined,
+        politica: { permisos: 'medio', modo: 'autonomo_controlado', intentos_por_agente: 1, intentos_totales: 1, sustituciones: 0, estancamiento: 1 },
+        tareas: [{ id: 'principal', criterio: pedido.trim().slice(0, 600), depende_de: [], revision_manual: false,
+          variantes: [{ agente, manifiesto }] }],
+      };
+      const objetivo = await crearObjetivoPorFases(revision.prompt, repo.trim(), plan, {
+        ...revision, fasesEditadas: aplicarDecisiones(revision.fasesEditadas, decisiones),
+      });
+      planEnFoco = objetivo.id;
+      agregarMensajeChat(p.id, { rol: 'asistente', texto: `Plan del coordinador: ${objetivo.titulo}.`, objetivoId: objetivo.id });
+      registrarObjetivo(objetivo);
+      planesSinArrancar.add(objetivo.id);
+      try {
+        registrarObjetivo(await servicioObjetivos.continuar(objetivo.id, true, true));
+        planesSinArrancar.delete(objetivo.id);
+        aviso = 'Plan enviado al coordinador.';
+      } catch (e) { error = `El plan se guardó, pero no pudo empezar. ${e instanceof Error ? e.message : String(e)}`; }
+      await cargarTareas(true);
+      pedido = '';
+      pedidoPlan = '';
+      estadoPlan = ESTADO_FASES_VACIO;
+      preparandoPedido = false;
+      paso = 'pedido';
+      solicitudId = crypto.randomUUID();
+      void enfocarTitulo();
+    } finally { guardando = false; }
   }
-  // App ya sondea si hay una ventana visible; cubrir el panda abierto con todas minimizadas.
+
+  function registrarObjetivo(objetivo: Awaited<ReturnType<typeof servicio.detener>>) {
+    tareasUI.objetivos = [...tareasUI.objetivos.filter(o => o.id !== objetivo.id), objetivo];
+  }
+
+  function actuar(id: string, tarea?: string) {
+    const objetivo = vinculados.find(v => v.id === id)?.objetivo;
+    const fase = tarea ? objetivo?.tareas.find(t => t.id === tarea) : undefined;
+    if (!objetivo || ocupado || (tarea && !fase)) return;
+    const accion = accionSeguimiento(objetivo, fase);
+    if (!accion) return;
+    void ejecutar(async () => {
+      accionEnCurso = accion;
+      aviso = '';
+      try {
+        const estado = accion === 'detener' ? await servicio.detener(id)
+          : !tarea && planesSinArrancar.has(id) ? await servicioObjetivos.continuar(id, true, true)
+          : await servicio.continuar(id, true, tarea);
+        registrarObjetivo(estado);
+        if (accion === 'reanudar') planesSinArrancar.delete(id);
+        await cargarTareas(true);
+        aviso = accion === 'detener' ? 'Se solicitó detener el plan. Se conserva el trabajo realizado.' : 'Se solicitó continuar el plan.';
+      } finally { accionEnCurso = ''; }
+    }, mensaje => { if (vigente) error = mensaje; });
+  }
+
+  function refrescar() {
+    error = ''; aviso = '';
+    void cargarTareas(true);
+  }
+
+  // La app ya sondea si hay una ventana visible. Este sondeo cubre el asistente sin sesión.
   sondearVisible(cargarTareas, 5000, () => vinculados.length > 0 && !authFde.usuario, false);
   onMount(() => {
+    void cargarAgentes();
     void cargarTareas();
-    if (proyecto) cambiarProyecto();
-    return () => { vigente = false; };
+    if (proyecto) {
+      cargarContexto();
+      void preparar();
+    }
+    return () => { vigente = false; preparacion.invalidar(); };
   });
 </script>
 
-{#snippet encabezado(titulo: string, listo: boolean)}
-  <header class="encabezado">
-    <h3>{titulo}</h3>
-    {#if listo}<span class="listo"><Icono nombre="check" />Listo</span>{/if}
-  </header>
+<svelte:window onkeydown={evento => {
+            if (evento.key === 'Escape' && visible && eligiendo && !evento.defaultPrevented) {
+              evento.preventDefault();
+              void cerrarProyectos();
+            }
+          }} />
+
+{#snippet selectorProyecto()}
+  <BotonPagina data-elegir-proyecto variante="discreto" tamano="fila" disabled={ocupado || vozOcupada}
+    aria-expanded={eligiendo} aria-controls={id + '-proyectos'} onclick={abrirProyectos}>
+    {seguimiento ? 'Cambiar proyecto' : elegido?.nombre ?? 'Elegir proyecto'}<IndicadorDespliegue abierto={eligiendo} />
+  </BotonPagina>
 {/snippet}
 
-<section class="planificador" aria-label="Coordinador de agentes">
-  <p class="introduccion">Divide un pedido grande en fases para tus agentes</p>
-
-  <Tarjeta>
-    {@render encabezado('1 · Proyecto', !!proyecto)}
-    <fieldset disabled={ocupado || guardado} aria-label="Proyecto">
-      <div class="proyectos" role="group" aria-label="Proyectos disponibles">
-        {#each proyectos.lista as p (p.id)}
-          {@const estado = estadoHazProyecto(grupos.get(p.id) ?? [])}
-          {@const estilo = estiloHaz(estado)}
-          <button class="proyecto" type="button" aria-pressed={proyecto === p.id} title={p.nombre} style:--borde-estado={estilo?.color}
-            onclick={() => { if (proyecto !== p.id) { proyecto = p.id; cambiarProyecto(); } }}>
-            <strong>{p.nombre}</strong>
-            {#if estilo}<small>{estilo.etiqueta}</small>{/if}
-          </button>
-        {:else}
-          <p>Todavía no hay proyectos disponibles.</p>
-        {/each}
-      </div>
-      <p role="status">
-        {#if repo}
-          Carpeta: {repo} · Base Git: {base ? base.slice(0, 8) : 'Sin detectar'} · Pruebas: {pruebas || 'El plan propondrá cómo verificar el proyecto'}
-        {:else}
-          {proyecto ? 'Prepararé una carpeta dedicada si el proyecto aún no tiene repositorio.' : 'Elige un proyecto para consultar su carpeta, base Git y pruebas.'}
-        {/if}
-      </p>
-      <details use:plegable>
-        <summary>Avanzado · contexto y permisos del plan</summary>
-        <div class="campos">
-          <label>Repositorio<input bind:value={repo} /></label>
-          <label>Base Git (SHA-1)<input bind:value={base} maxlength="40" /></label>
-          <label>Comando de pruebas del motor<input bind:value={pruebas} /></label>
-          <label>Archivos de código autorizados, uno por línea<textarea bind:value={codigo} rows="3"></textarea></label>
-          <label>Archivos de pruebas autorizados, uno por línea<textarea bind:value={archivosPruebas} rows="3"></textarea></label>
-        </div>
-      </details>
+{#snippet contextoAvanzado()}
+  <SeccionPagina titulo="Avanzado" plegable bind:abierta={avanzado}>
+    <fieldset class="contexto-coordinar" disabled={ocupado || preparando} aria-label="Contexto y permisos del plan">
+      <label>Repositorio<input bind:value={repo} onchange={guardarContextoEditado} /></label>
+      <label>Base Git (SHA-1)<input bind:value={base} onchange={guardarContextoEditado} maxlength="40" /></label>
+      <label>Comando de pruebas<input bind:value={pruebas} onchange={guardarContextoEditado} /></label>
+      <label>Archivos de código autorizados, uno por línea<textarea bind:value={camposArchivos.codigo} onchange={guardarContextoEditado} rows="3"></textarea></label>
+      <label>Archivos de pruebas autorizados, uno por línea<textarea bind:value={camposArchivos.pruebas} onchange={guardarContextoEditado} rows="3"></textarea></label>
+      <BotonPagina variante="suave" tamano="fila" onclick={preparar} disabled={!proyecto}>Volver a preparar el proyecto</BotonPagina>
     </fieldset>
-  </Tarjeta>
+  </SeccionPagina>
+{/snippet}
 
-  <Tarjeta>
-      {@render encabezado('2 · Pedido', !!pedido.trim())}
-      <textarea aria-label="Pedido" aria-describedby={id + '-caracteres'} disabled={ocupado || guardado}
-        bind:this={campoPedido} bind:value={pedido} rows="4" maxlength="2000"
-        placeholder="Describe el pedido que quieres dividir en fases"></textarea>
-      <div class="pedido-acciones">
-        <p id={id + '-caracteres'} class="contador" aria-label={numero.format(pedido.length) + ' de 2 000 caracteres'}>
-          {numero.format(pedido.length)} / {numero.format(2000)}
-        </p>
-        {#if visible}
-          <ControlDictado deshabilitado={ocupado || guardado} {alEscuchar} alOcupar={alOcuparVoz}
-            alTexto={dictado => {
-              pedido = [pedido.trimEnd(), dictado].filter(Boolean).join(' ');
-              campoPedido?.focus();
-            }} />
-        {/if}
-      </div>
-      {#if pedido.length > 2000}<p role="status">Acorta el pedido a 2 000 caracteres antes de planificar.</p>{/if}
-  </Tarjeta>
+<div class="coordinar-pagina" bind:this={contenedor}>
+  <PaginaQuimera etiqueta="Coordinar">
+    {#snippet foco()}
+      {#if eligiendo}
+        <FocoPagina titulo="Elegí un proyecto" tamano="compacto" />
+      {:else if seguimiento && activo}
+        <SeguimientoCoordinador parte="foco" {proyecto} {vinculados} {activo} {ocupado} {accionEnCurso} {actuar} {refrescar} nuevo={abrirPedido} />
+      {:else if paso === 'plan'}
+        <FocoPagina titulo={estadoPlan.planListo && !editandoPlan ? 'Revisá el plan' : 'Prepará el plan'} tamano="compacto" />
+      {:else}
+        <FocoPagina titulo="¿Qué querés construir?" />
+      {/if}
+    {/snippet}
 
-  {#if aviso}<p role="status">{aviso}</p>{/if}
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#if guardado}
-    <button class="control-vista" type="button" onclick={() => { guardado = false; pedido = ''; aviso = ''; solicitudId = crypto.randomUUID(); }}>Preparar otro pedido</button>
-  {:else if proyecto && repo && base && pedido.trim()}
-    <Tarjeta>
-      <p>Planificar consume cuota y requiere confirmación. Revisa el plan y los archivos propuestos antes de guardar.</p>
-      <details use:plegable>
-        <summary>Roles y cuentas de ejecución</summary>
-        <p>Continuar consume cuota y respeta el modo de permisos elegido. El modo Completo permite continuar sin otra aprobación.</p>
-        <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy deshabilitado={ocupado || !agentes.length} opciones={agentes} {revisores} compacto />
-      </details>
-      <FasesPrevistas prompt={pedido} {repo} agente={roles.implementador.agente} proveedoresPermitidos={agentes} proyectoPlan={proyectoMotor}
-        concurrenciaMaximaFases={2} onCrear={guardar} {planificarConDecisiones} bind:decisiones
-        alCambiarFases={(origen, destino, accion) => { if (decisiones) ajustarSkillsPorFase(decisiones, origen, destino, accion); }}>
-        {#snippet editarDecisiones(actual, aviso, deshabilitado, fases)}
-          {#if decisiones}
-            {#key actual}
-              <EditorDecisiones bind:decisiones {aviso} {deshabilitado} {fases}
-                proyecto={{ id: proyectoMotor, nombre: proyectos.lista.find(p => p.id === proyecto)?.nombre ?? proyecto }} />
-            {/key}
+    <div class="coordinar-contenido">
+      {#if eligiendo}
+        <div id={id + '-proyectos'} class="selector-proyectos">
+          <div class="herramientas-proyectos">
+            {#if proyectos.lista.length > 6}
+              <input class="buscar-proyecto" type="search" bind:this={campoBuscar} bind:value={filtro} placeholder="Buscar proyecto" aria-label="Buscar proyecto" onkeydown={evento => {
+                if (evento.key !== 'ArrowDown') return;
+                evento.preventDefault();
+                lista?.querySelector<HTMLElement>('[data-fila]')?.focus();
+              }} />
+            {/if}
+            <BotonPagina data-volver-proyectos variante="discreto" tamano="fila" onclick={cerrarProyectos}>Volver</BotonPagina>
+          </div>
+          {#if listaFiltrada.length}
+            <nav aria-label="Proyectos disponibles" use:navegarFilas bind:this={lista}>
+              {#each listaFiltrada as p (p.id)}
+                {@const tareas = grupos.get(p.id) ?? []}
+                {@const lados = ladosDeTareas(tareas)}
+                {@const estado = estadoHazProyecto(tareas)}
+                {@const elegido = proyecto === p.id}
+                <FilaPagina nombre={p.nombre} estado={elegido ? 'Elegido' : estiloHaz(estado)?.etiqueta ?? 'Sin plan'}
+                  tono={estado === 'curso' ? 'trabaja' : estado === 'necesita' || estado === 'error' ? 'atencion' : estado === 'terminado' ? 'listo' : 'pendiente'}
+                  onclick={() => cambiarProyecto(p.id)}>
+                  {#snippet marca()}
+                    {#if lados}<FiguraProyecto {lados} tamano={42} />
+                    {:else}<Icono nombre="nodo" tamano={30} />{/if}
+                  {/snippet}
+                </FilaPagina>
+              {/each}
+            </nav>
+          {:else}
+            <VacioPagina frase={filtro ? 'No se encontraron proyectos' : 'Todavía no hay proyectos disponibles'}>
+              {#snippet accion()}
+                <BotonPagina variante="suave" tamano="fila" onclick={() => {
+                  if (filtro) { filtro = ''; campoBuscar?.focus(); }
+                  else void cerrarProyectos();
+                }}>{filtro ? 'Limpiar búsqueda' : 'Volver al pedido'}</BotonPagina>
+              {/snippet}
+            </VacioPagina>
           {/if}
-        {/snippet}
-      </FasesPrevistas>
-    </Tarjeta>
-  {/if}
+        </div>
+      {:else if seguimiento && activo}
+        <div class="resumen-coordinar">{@render selectorProyecto()}</div>
+        <SeguimientoCoordinador parte="detalle" {proyecto} {vinculados} {activo} {ocupado} {accionEnCurso} {actuar} {refrescar} nuevo={abrirPedido} />
+        {@render contextoAvanzado()}
+      {:else if paso === 'pedido'}
+        {#if proyectos.cargado && !proyectos.lista.length}
+          <p role="status">Todavía no hay proyectos disponibles.</p>
+        {/if}
+        <div class="pedido-coordinar">
+          <textarea class="campo-pedido" aria-label="Pedido" aria-describedby={id + '-caracteres'} disabled={ocupado}
+            bind:this={campoPedido} bind:value={pedido} rows="4" maxlength="2000"
+            oninput={() => { preparandoPedido = true; error = ''; aviso = ''; }}
+            placeholder="Contá qué querés hacer y cómo sabrías que quedó listo"></textarea>
+          <div class="pedido-acciones">
+            {@render selectorProyecto()}
+            <div class="pedido-utiles">
+              <p id={id + '-caracteres'} aria-label={numero.format(pedido.length) + ' de 2 000 caracteres'}>{numero.format(pedido.length)} / {numero.format(2000)}</p>
+              {#if visible}
+                <ControlDictado deshabilitado={ocupado} {alEscuchar} alOcupar={activo => {
+                vozOcupada = activo;
+                alOcuparVoz(activo);
+              }}
+                  alTexto={dictado => {
+                    pedido = pedidoDictado(pedido, dictado);
+                    preparandoPedido = true;
+                    error = '';
+                    campoPedido?.focus();
+                  }} />
+              {/if}
+            </div>
+          </div>
+          {#if pedido.length > 2000}<p role="status">Acortá el pedido a 2 000 caracteres.</p>{/if}
+          {#if preparando}
+            <p class="solo-lectura" role="status">Preparando el proyecto…</p>
+          {/if}
+          <div class="acciones-coordinar">
+            <BotonPagina disabled={faltaPedido.deshabilitado} onclick={revisarPlan}>
+              {preparando ? 'Preparando el proyecto…' : faltaPedido.frase || 'Preparar el plan'}
+            </BotonPagina>
+            {#if activo && preparandoPedido}
+              <BotonPagina variante="suave" disabled={vozOcupada} onclick={() => { preparandoPedido = false; error = ''; aviso = ''; void enfocarTitulo(); }}>Ver plan activo</BotonPagina>
+            {/if}
+          </div>
+        </div>
+        {#if proyecto}{@render contextoAvanzado()}{/if}
+        {#if elegido && !activo}
+          <SeguimientoCoordinador parte="detalle" {proyecto} {vinculados} {ocupado} {accionEnCurso} {actuar} {refrescar} nuevo={abrirPedido} />
+        {/if}
+      {:else}
+        <div class="resumen-coordinar">
+          <p>{resumenPedido}</p>
+          <BotonPagina variante="discreto" tamano="fila" disabled={ocupado} onclick={abrirPedido}>Corregir pedido</BotonPagina>
+          {@render selectorProyecto()}
+          {#if estadoPlan.planListo && !editandoPlan}
+            <BotonPagina variante="discreto" tamano="fila" disabled={ocupado}
+              onclick={() => { editandoPlan = true; void enfocarTitulo(); }}>Ajustar planificación</BotonPagina>
+          {/if}
+        </div>
+      {/if}
 
-  <SeguimientoCoordinador {proyecto} {vinculados} {ocupado} {deteniendo} {continuar} {detener} />
-</section>
+      {#if pedidoPlan && proyecto}
+        <div class="plan-coordinar" hidden={paso !== 'plan' || eligiendo || seguimiento}>
+          {#key versionPlan}
+            <FasesPrevistas bind:this={planificador} prompt={pedidoPlan} {repo} agente={roles.implementador.agente}
+              proveedoresPermitidos={agentes} proyectoPlan={proyectoMotor} concurrenciaMaximaFases={2}
+              onCrear={guardar} {planificarConDecisiones} bind:decisiones accionesExternas
+              vista={estadoPlan.planListo && !editandoPlan ? 'fases' : 'revision'}
+              alCambiarEstado={estado => {
+                const listo = estado.planListo && untrack(() => !estadoPlan.planListo && paso === 'plan');
+                estadoPlan = estado;
+                if (listo) { editandoPlan = false; void enfocarTitulo(); }
+              }}
+              alCambiarFases={(origen, destino, accion) => { if (decisiones) ajustarSkillsPorFase(decisiones, origen, destino, accion); }}>
+              {#snippet editarDecisiones(actual, aviso, deshabilitado, fases)}
+                {#key actual}
+                  <EditorDecisiones bind:decisiones {aviso} {deshabilitado} {fases}
+                    proyecto={{ id: proyectoMotor, nombre: elegido?.nombre ?? proyecto }} />
+                {/key}
+              {/snippet}
+            </FasesPrevistas>
+          {/key}
+          <div class="acciones-coordinar">
+            {#if estadoPlan.planListo}
+              {#if editandoPlan}
+                <BotonPagina disabled={ocupado} onclick={() => { editandoPlan = false; void enfocarTitulo(); }}>Ver fases</BotonPagina>
+              {:else}
+                <BotonPagina ocupado={estadoPlan.creando || guardando} textoOcupado="Creando el plan…"
+                  disabled={!estadoPlan.puedeCrear || !repo.trim() || !base.trim()} onclick={() => planificador?.crear()}>Empezar</BotonPagina>
+              {/if}
+            {:else}
+              <BotonPagina ocupado={estadoPlan.cargando} textoOcupado="Consultando al agente…"
+                disabled={faltaPlan.deshabilitado || !estadoPlan.puedePlanificar} onclick={() => planificador?.planificar()}>
+                {faltaPlan.frase || 'Planificar'}
+              </BotonPagina>
+            {/if}
+          </div>
+          <SeccionPagina titulo="Roles y cuentas de ejecución" plegable bind:abierta={verRoles}>
+            <p>Continuar consume cuota y usa los permisos elegidos.</p>
+            <SelectorRoles bind:roles bind:cuentaCodex bind:cuentaClaude bind:cuentaAgy
+              deshabilitado={ocupado || !agentes?.length} opciones={agentes ?? []} {revisores} compacto />
+          </SeccionPagina>
+          {@render contextoAvanzado()}
+        </div>
+      {/if}
+
+      {#if !eligiendo}
+        {#if aviso}<p role="status">{aviso}</p>{/if}
+        {#if error}<p role="alert">{error}</p>{/if}
+        {#if errorPreparar && !seguimiento}
+          <div class="acciones-coordinar">
+            <p role="alert">{errorPreparar}</p>
+            <BotonPagina variante="suave" tamano="fila" disabled={preparando || ocupado} onclick={preparar}>Reintentar preparación</BotonPagina>
+          </div>
+        {/if}
+        {#if errorAgentes && !seguimiento}
+          <div class="acciones-coordinar">
+            <p role="alert">{errorAgentes}</p>
+            <BotonPagina variante="suave" tamano="fila" disabled={ocupado} onclick={cargarAgentes}>Consultar agentes de nuevo</BotonPagina>
+          </div>
+        {/if}
+      {/if}
+    </div>
+  </PaginaQuimera>
+</div>
 
 <style>
-  .planificador { container-type:inline-size; display:grid; gap:12px; min-width:0; font-family:var(--sans); }
-  .introduccion { font-size:var(--f-base); }
-  p,h3 { margin:0; overflow-wrap:anywhere; }
-  p { color:var(--txt2); font-size:var(--f-sec); line-height:1.45; }
-  h3 { font-size:var(--f-base); }
-  .encabezado,.listo { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
-  .encabezado { justify-content:space-between; }
-  .listo { gap:4px; color:var(--salvia-estado, var(--ok)); font-size:var(--f-sec); }
-  .listo :global(.ic) { width:14px; height:14px; }
-  fieldset,.campos,label { display:grid; gap:8px; min-width:0; }
-  fieldset { border:0; margin:0; padding:0; }
-  label { font-size:var(--f-sec); }
-  input,textarea { width:100%; min-width:0; padding:7px 9px; border:1px solid var(--linea2); border-radius:var(--r-control); font:inherit; background:var(--campo); color:var(--txt); }
+  .coordinar-pagina { display:flex; min-width:0; min-height:100%; background:var(--hoy-fondo); font:14px/1.45 var(--sans); }
+  .coordinar-pagina :global(.pagina-quimera > .ancho > .foco),
+  .coordinar-pagina :global(.pagina-quimera > .ancho > .contenido) { padding-inline:clamp(20px,5cqi,64px); }
+  .coordinar-pagina :global(.pagina-quimera > .ancho > .foco) { padding-block:clamp(24px,6vh,64px) 0; }
+  .coordinar-pagina :global(.pagina-quimera > .ancho > .contenido) { padding-block-start:22px; }
+  .coordinar-pagina :global(.foco-pagina:not(.con-figura)) { min-height:0; padding:0; }
+  .coordinar-pagina :global(h1:focus-visible) { outline:2px solid var(--hoy-titulo); outline-offset:4px; }
+  .coordinar-contenido { display:grid; gap:20px; min-width:0; max-width:790px; }
+  .pedido-coordinar, .plan-coordinar, .selector-proyectos { display:grid; gap:14px; min-width:0; }
+  .plan-coordinar[hidden] { display:none; }
+  .plan-coordinar { gap:22px; }
+  p { margin:0; color:var(--txt2); overflow-wrap:anywhere; }
+  input, textarea { box-sizing:border-box; width:100%; min-width:0; padding:9px 12px; border:0; border-radius:10px; background:var(--hoy-suave); color:var(--txt); font:inherit; }
   textarea { resize:vertical; }
-  summary { cursor:default; padding-block:6px; font-size:var(--f-sec); }
-  .proyectos {
-    display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); grid-auto-rows:3.5rem;
-    gap:8px; max-height:calc(10.5rem + 20px); overflow:auto; overscroll-behavior:contain; padding:2px;
+  .campo-pedido { padding:15px 18px; min-height:132px; font-size:18px; line-height:1.5; }
+  input:focus-visible, textarea:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:3px; }
+  .pedido-acciones, .pedido-utiles, .resumen-coordinar, .acciones-coordinar { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; min-width:0; }
+  .pedido-acciones { justify-content:space-between; }
+  .pedido-utiles { margin-inline-start:auto; font-variant-numeric:tabular-nums; font-size:13px; }
+  .pedido-acciones :global([data-elegir-proyecto]), .resumen-coordinar :global(.boton-pagina) { text-align:start; justify-content:flex-start; max-width:100%; }
+  .pedido-acciones :global([data-elegir-proyecto]) { margin-inline-start:-15px; color:var(--txt); }
+  .resumen-coordinar p { white-space:pre-wrap; }
+  .resumen-coordinar { gap:2px 8px; }
+  .resumen-coordinar p { width:100%; }
+  .resumen-coordinar :global(.boton-pagina:first-of-type) { margin-inline-start:-15px; }
+  .pedido-utiles :global(.dictado .placa) { border:0; box-shadow:none; background:var(--hoy-fila); }
+  .pedido-utiles :global(.dictado :is(p,button,small,.tiempo)) { font-size:13px; }
+  .pedido-utiles :global(.dictado .texto-reducido) { white-space:normal; overflow-wrap:anywhere; }
+  .solo-lectura { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .buscar-proyecto { max-width:24rem; }
+  .herramientas-proyectos { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+  nav { display:grid; gap:1px; padding-inline:12px; }
+  .contexto-coordinar, .contexto-coordinar label { display:grid; gap:7px; min-width:0; }
+  .contexto-coordinar { border:0; padding:0; margin:0; gap:12px; }
+  .contexto-coordinar :global(.boton-pagina) { justify-self:start; }
+  [role="alert"] { color:var(--hoy-rojo-texto); white-space:pre-wrap; }
+
+  /* Las piezas compartidas conservan sus controles y reciben la presentación de Coordinar. */
+  .plan-coordinar :global(:is(.fases-previstas, .tarjeta-rol, .fp-item)) {
+    background:transparent;
+    border:0;
+    border-radius:0;
+    overflow:visible;
+    padding:0;
   }
-  .proyecto {
-    position:relative; display:grid; align-content:center; gap:2px; min-width:0; padding:6px 10px;
-    border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); text-align:start; color:var(--txt);
+  .plan-coordinar :global(.fases-previstas .fp-lista) { display:grid; gap:10px; }
+  .plan-coordinar :global(.fp-item:not(:has(details[open])) .edicion-fase) { display:none; }
+  .plan-coordinar :global(.fp-tit .categoria-semantica) {
+    margin-inline-start:7px;
+    padding:0;
+    border:0;
+    background:none;
+    color:var(--txt2);
+    font-size:13px;
+    white-space:normal;
   }
-  .proyecto:not([aria-pressed='true']) { border-color:var(--borde-estado, var(--linea2)); }
-  .proyecto:hover:not(:disabled) { background:var(--hover); }
-  .proyecto[aria-pressed='true'] { border-color:var(--atn); box-shadow:inset 0 0 0 1px var(--atn); }
-  .proyecto :is(strong,small) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .proyecto small { color:var(--txt2); font-size:var(--f-etiqueta); }
-  button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible { outline:2px solid var(--focus-line); outline-offset:2px; }
-  .proyecto:focus-visible { outline-offset:-4px; }
-  .pedido-acciones { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
-  .contador { text-align:end; font-variant-numeric:tabular-nums; }
-  button.control-vista { white-space:normal; }
-  [role='alert'] { color:var(--rojo); }
+  .plan-coordinar :global(.fases-previstas .fp-tit strong) { font-size:16px; }
+  .plan-coordinar :global(.fases-previstas .fp-tit) { min-height:0; }
+  .plan-coordinar :global(.fases-previstas .revision > h3) { font:700 23px var(--titulo); }
+  .plan-coordinar :global(.fases-previstas > :is(.preparacion, .revision)) { gap:14px; }
+  .plan-coordinar :global(:is(.fases-previstas, .selector-roles) :is(label, legend, small, .rol-lbl, .rol-error, .rol-ayuda, .control-vista, .rec-meta, .paso-meta, .pastilla-semantica)) {
+    font-size: max(13px, 0.8125rem);
+    overflow-wrap:anywhere;
+  }
+  .plan-coordinar :global(:is(.fases-previstas, .selector-roles) :is(input:not([type="checkbox"]), select, textarea)) {
+    border:0;
+    border-radius:8px;
+    background:var(--hoy-suave);
+    font-size:14px;
+  }
+  .plan-coordinar :global(.fases-previstas .control-vista) {
+    background:var(--hoy-suave) !important;
+    border:0;
+    box-shadow:none;
+    border-radius:17px;
+    color:var(--txt);
+    min-height:34px;
+    white-space:normal;
+    text-align:start;
+  }
+  .plan-coordinar :global(.fases-previstas .control-vista:hover:not(:disabled)) { background:var(--hoy-suave-hover) !important; }
+  .plan-coordinar :global(:is(.rol-ayuda, .rol-lbl, .rol-error, .cuenta-fase, .rec-meta, .rec-siempre)) { font-size:13px; }
+  .plan-coordinar :global(.fases-previstas .fp-error) { background:none; padding:0; color:var(--hoy-rojo-texto); }
+  .coordinar-pagina :global(.boton-pagina) { white-space:normal; }
+  @container (max-width:520px) {
+    .plan-coordinar :global(.selector-roles .rol-controles) { grid-template-columns:minmax(0,1fr); }
+  }
 </style>

@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
 import { crearServicioCoordinador } from './servicio';
-import { avisoObjetivo, cambiarAgente, combinarContextoPreparado, cuentasDelPlan, faltaParaPlanificar, leerPlan, mensajePlanificacion } from './modelo';
+import {
+  archivosDelPlan, avisoObjetivo, cambiarAgente, camposAlcanceDelProyecto, contextoCoordinadorParaGuardar,
+  cuentasDelPlan, faltaParaPlanificar, leerPlan, mensajePlanificacion,
+} from './modelo';
 import { estadoHazSeguimiento, metricasSeguimiento } from './coordinadorVistaModelo';
 import { servicioObjetivos, type NuevoObjetivoInput, type ObjetivoPersistente } from '$lib/servicios/objetivos';
 import type { invoke } from '@tauri-apps/api/core';
@@ -229,7 +232,7 @@ test('preparar contexto preserva archivos autorizados y carpeta_docs guardados d
     archivos_pruebas: ['tests/otro.test.ts'],
     test_command: '',
   };
-  const combinado = combinarContextoPreparado(previo, detectado);
+  const combinado = contextoCoordinadorParaGuardar(previo, previo, detectado);
   expect(combinado).toEqual({
     repo: '/proyecto',
     base_commit: 'a'.repeat(40),
@@ -237,5 +240,52 @@ test('preparar contexto preserva archivos autorizados y carpeta_docs guardados d
     archivos_pruebas: ['src/app.test.ts'],
     carpeta_docs: 'docs/especificaciones',
     test_command: 'bun test src',
+  });
+});
+
+test('al elegir un proyecto, las listas del chat y del inventario no limitan el plan nuevo', () => {
+  const guardado = { ...contexto, archivos_codigo: ['src/chat.ts'], archivos_pruebas: ['tests/chat.test.ts'] };
+  const detectado = { ...contexto, archivos_codigo: ['src/detectado.ts'], archivos_pruebas: ['tests/detectado.test.ts'] };
+  const preparado = contextoCoordinadorParaGuardar(guardado, guardado, detectado);
+
+  const campos = camposAlcanceDelProyecto(preparado.proyecto_id);
+  expect(campos).toEqual({ proyecto: preparado.proyecto_id, codigo: '', pruebas: '' });
+  expect(archivosDelPlan(campos)).toEqual({ archivosCodigo: [], archivosPruebas: [], autorizados: ['**'] });
+});
+
+test('los archivos de Avanzado se conservan al volver a preparar y se vacían al cambiar de proyecto', () => {
+  const escrito = { ...camposAlcanceDelProyecto('mapa'), codigo: ' src/mapa.ts\n\n', pruebas: '\n tests/mapa.test.ts ' };
+  const mismoProyecto = camposAlcanceDelProyecto('mapa', escrito);
+
+  expect(mismoProyecto).toEqual(escrito);
+  expect(archivosDelPlan(mismoProyecto)).toEqual({
+    archivosCodigo: ['src/mapa.ts'], archivosPruebas: ['tests/mapa.test.ts'],
+    autorizados: ['src/mapa.ts', 'tests/mapa.test.ts'],
+  });
+  const otroProyecto = camposAlcanceDelProyecto('biblioteca', mismoProyecto);
+  expect(otroProyecto).toEqual({ proyecto: 'biblioteca', codigo: '', pruebas: '' });
+  expect(archivosDelPlan(camposAlcanceDelProyecto('mapa', otroProyecto)).autorizados).toEqual(['**']);
+  expect(archivosDelPlan({ ...mismoProyecto, codigo: '\n ', pruebas: ' ' }).autorizados).toEqual(['**']);
+});
+
+test('editar el contexto o limpiar Avanzado conserva las listas guardadas del chat', () => {
+  const guardado = { ...contexto, archivos_codigo: ['src/chat.ts'], archivos_pruebas: ['tests/chat.test.ts'] };
+  const editado = { ...contexto, repo: '/otro', base_commit: 'c'.repeat(40), test_command: '' };
+  const campos = camposAlcanceDelProyecto(contexto.proyecto_id);
+  for (const alcance of [archivosDelPlan({ ...campos, codigo: 'src/plan.ts', pruebas: 'tests/plan.test.ts' }), archivosDelPlan(campos)]) {
+    const cambios = {
+      ...editado, archivos_codigo: alcance.archivosCodigo, archivos_pruebas: alcance.archivosPruebas,
+    };
+    const guardable = contextoCoordinadorParaGuardar(guardado, cambios);
+    expect(guardable).toEqual({ ...guardado, repo: editado.repo, base_commit: editado.base_commit, test_command: '' });
+  }
+});
+
+test('el botón usa los requisitos del proveedor seleccionado y de la carpeta', () => {
+  const campos = { proyecto: 'p', pedido: 'Un mapa', cuenta: '', ocupado: false, guardado: false, contexto: { repo: '/mapa', base: 'abc' } };
+  expect(faltaParaPlanificar(campos).deshabilitado).toBe(false);
+  expect(faltaParaPlanificar({ ...campos, contexto: { ...campos.contexto, base: ' ' } }).frase).toBe('Falta preparar el proyecto');
+  expect(faltaParaPlanificar({ ...campos, requisitoPlan: 'Falta elegir el modelo' })).toMatchObject({
+    frase: 'Falta elegir el modelo', deshabilitado: true,
   });
 });
