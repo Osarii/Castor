@@ -1,14 +1,14 @@
 <script lang="ts">
-  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
-  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
+  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import BannerFuenteRankings from './BannerFuenteRankings.svelte';
   import DetalleElemento from './DetalleElemento.svelte';
   import DetalleEmpresa from './DetalleEmpresa.svelte';
@@ -30,6 +30,7 @@
   import { servicioRankings } from './rankingsServicio';
   import { esErrorSinConexion } from './rankingsUi';
   import type { ContextoInstalacionUi } from './instalacionModelo';
+
   let {
     alIrAGithub,
     contextoInstalacion,
@@ -37,6 +38,7 @@
     alIrAGithub: () => void;
     contextoInstalacion?: ContextoInstalacionUi;
   } = $props();
+
   let respuesta = $state<RespuestaEmpresas | null>(null);
   let origen = $state<FiltroOrigenEmpresa>('todas');
   let orden = $state<OrdenEmpresas>('instalaciones');
@@ -57,6 +59,9 @@
   let detalleElemento = $state<DetalleElementoDatos | null>(null);
   let cargandoElemento = $state(false);
   let errorElemento = $state('');
+
+  let mostrarBloqueadas = $state(false);
+  let ayudaAbierta = $state(false);
 
   let turnoEmpresas = 0;
   let turnoDetalleEmpresa = 0;
@@ -80,8 +85,6 @@
       if (actual === turnoEmpresas) cargando = false;
     }
   }
-
-  let mostrarBloqueadas = $state(false);
 
   async function abrirEmpresa(slug: string, forzar = false) {
     if (slug !== empresaSlug) mostrarBloqueadas = false;
@@ -170,6 +173,11 @@
       agrupadas.oficiales.length > 0 &&
       agrupadas.comunidad.length > 0,
   );
+  const resumenExtra = $derived(
+    respuesta
+      ? `${respuesta.totalEmpresas.toLocaleString('es-CR')} empresas · ${respuesta.totalOficiales.toLocaleString('es-CR')} oficiales · ${respuesta.totalComunidad.toLocaleString('es-CR')} comunitarias · ${filtradas.length.toLocaleString('es-CR')} coincidencias`
+      : '',
+  );
   const falloSinRed = $derived(error !== '' && esErrorSinConexion(error, sinConexion));
 
   onMount(() => {
@@ -191,7 +199,7 @@
 </script>
 
 {#snippet listaEmpresas(items: ResumenEmpresa[])}
-  <ul class="rejilla-biblioteca" aria-busy={cargando} use:navegarFilas>
+  <ul class="lista-plana" aria-busy={cargando} use:navegarFilas>
     {#each items as emp (emp.slug)}
       <TarjetaEmpresa
         empresa={emp}
@@ -207,192 +215,175 @@
   </ul>
 {/snippet}
 
-<PaginaHerramienta cabeceraLocal titulo="Por empresa" ocupado={cargando}>
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Empresas" valor={respuesta?.totalEmpresas} />
-      <TarjetaMetrica etiqueta="Con colección oficial" valor={respuesta?.totalOficiales} />
-      <TarjetaMetrica etiqueta="Con colección comunitaria" valor={respuesta?.totalComunidad} />
-      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? filtradas.length : null} />
-    {/snippet}
-<section class="empresas" aria-label="Colecciones por empresa">
-  <BannerFuenteRankings
-    {metadatos}
-    aviso={respuesta?.aviso ?? ''}
-    {cargando}
-    {sinConexion}
-    etiquetaActualizar="Actualizar empresas"
-    alActualizar={() => cargarEmpresas(true)}
-  />
-  <ComoFunciona><p>Las colecciones oficiales y comunitarias pueden pertenecer a una misma empresa.</p></ComoFunciona>
-  <nav class="origenes" aria-label="Filtrar empresas por origen">
-    {#each filtrosOrigenEmpresa as filtro (filtro.id)}
-      {@const total = cuentaOrigen(filtro.id)}
-      <button
-        type="button"
-        class="b chico"
-        aria-pressed={origen === filtro.id}
-        onclick={() => { origen = filtro.id; }}
-      >
-        {filtro.nombre}
-        {#if total !== null}
-          <span class="cuenta mono">{total.toLocaleString('es-CR')}</span>
-        {/if}
-      </button>
-    {/each}
-  </nav>
-  <div class="controles">
-    <div class="campo">
-      <label for="busqueda-empresas">Buscar empresa</label>
-      <div class="entrada">
-        <Icono nombre="buscar" />
-        <input
-          id="busqueda-empresas"
-          type="search"
-          bind:value={texto}
-          maxlength="80"
-          placeholder="Nombre, identificador o descripción"
-        />
-        {#if texto}
-          <button type="button" onclick={() => { texto = ''; }} aria-label="Limpiar búsqueda de empresas">
-            <Icono nombre="cerrar" />
-          </button>
-        {/if}
-      </div>
-    </div>
-    <div class="campo">
-      <label for="orden-empresas">Ordenar por</label>
-      <select id="orden-empresas" bind:value={orden} disabled={!respuesta}>
-        {#each ordenesEmpresa as opcion (opcion.id)}
-          <option value={opcion.id}>{opcion.nombre}</option>
-        {/each}
-      </select>
-    </div>
-  </div>
-  {#if error && !respuesta}
-    {#if falloSinRed}
-      <div class="vacio tarjeta vacio-alerta" role="alert">
-        <div class="circ"><Icono nombre="wifi" /></div>
-        <strong>Sin conexión y sin caché local</strong>
-        <p>{error}</p>
-        <div class="acciones-estado">
-          <button type="button" class="b chico" onclick={() => cargarEmpresas(true)}>Reintentar</button>
-          <button type="button" class="b chico primario" onclick={alIrAGithub}>Explorar en GitHub</button>
-        </div>
-      </div>
-    {:else}
-      <div class="banda" role="alert">
-        <Icono nombre="alerta" />
-        <div class="tx">
-          <strong>No se pudo cargar el listado por empresa</strong>
-          <span>{error}</span>
-        </div>
-        <div class="acciones-estado">
-          <button type="button" class="b chico" onclick={() => cargarEmpresas(true)}>Reintentar</button>
-          <button type="button" class="b chico primario" onclick={alIrAGithub}>Explorar en GitHub</button>
-        </div>
-      </div>
-    {/if}
-  {:else if error}
-    <div class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>Error al actualizar empresas</strong>
-        <span>{error}</span>
-      </div>
-      <button type="button" class="b chico" onclick={() => cargarEmpresas(true)}>Reintentar</button>
-    </div>
-  {/if}
-  {#if cargando && !respuesta}
-    <div class="esqueleto esqueleto-tarjetas" role="status" aria-label="Cargando empresas">
-      <i></i><i></i><i></i><i></i>
-    </div>
-  {:else if respuesta}
-    <div class="barra-estado">
-      <p class="nota" aria-live="polite">
-        {#if filtradas.length === 0}
-          Sin empresas para los filtros actuales.
-        {:else}
-          Mostrando {filtradas.length.toLocaleString('es-CR')} de {respuesta.totalEmpresas.toLocaleString('es-CR')} empresas.
-          Se distingue el contenido oficial del de la comunidad. Una empresa puede incluir ambos.
-        {/if}
-      </p>
-      {#if cargando}
-        <span class="nota" role="status">Actualizando…</span>
-      {/if}
-    </div>
+<div class="vista-dividida" class:con-detalle={empresaSlug !== null}>
+  <PaginaQuimera etiqueta="Colecciones por empresa">
+    <section class="empresas" aria-label="Colecciones por empresa">
+      <header class="cabecera-seccion">
+        <h1>Por empresa</h1>
+      </header>
 
-    <div class="cuerpo" class:con-detalle={empresaSlug !== null}>
-      <div class="columna-lista">
-        {#if respuesta.items.length === 0}
-          <Tarjeta><EstadoVacio icono="maletin" titulo="No hay empresas disponibles">
-            <button class="control-vista" onclick={() => cargarEmpresas(true)}>Actualizar</button>
-          </EstadoVacio></Tarjeta>
-        {:else if filtradas.length === 0}
-          <Tarjeta><EstadoVacio icono="buscar" titulo="No hay empresas que coincidan"
-            detalle="Cambia el texto de búsqueda o el filtro de origen.">
-            <button class="control-vista" onclick={limpiarFiltros}>Limpiar filtros</button>
-          </EstadoVacio></Tarjeta>
-        {:else if mostrarPorSecciones}
-          <div class="grupo-empresas">
-            <div class="grupo-cabecera">
-              <h3>Con contenido oficial</h3>
-              <span class="pil trabajando">{agrupadas.oficiales.length}</span>
-            </div>
-            {@render listaEmpresas(agrupadas.oficiales)}
-          </div>
+      <BannerFuenteRankings
+        {metadatos}
+        {resumenExtra}
+        aviso={respuesta?.aviso ?? ''}
+        {cargando}
+        {sinConexion}
+        etiquetaActualizar="Actualizar empresas"
+        alActualizar={() => cargarEmpresas(true)}
+      />
 
-          <div class="grupo-empresas">
-            <div class="grupo-cabecera">
-              <h3>Mantenidas por la comunidad</h3>
-              <PastillaCategoria texto={agrupadas.comunidad.length} />
-            </div>
-            {@render listaEmpresas(agrupadas.comunidad)}
-          </div>
-        {:else}
-          {@render listaEmpresas(filtradas)}
-        {/if}
-      </div>
-
-      {#if empresaSlug !== null}
-        {#key empresaSlug}
-        <InspectorBiblioteca {teclado} enfocar={teclado} alCerrar={elementoId ? cerrarElemento : cerrarEmpresa}>
-        {#if elementoId !== null}
-          <div class="panel-elemento">
-            <button type="button" class="b chico fantasma volver" onclick={cerrarElemento}>
-              <Icono nombre="atras" />
-              Volver a {detalleEmpresa?.empresa.name ?? 'la empresa'}
-            </button>
-            <DetalleElemento
-              detalle={detalleElemento}
-              cargandoDetalle={cargandoElemento}
-              errorDetalle={errorElemento}
-              {contextoInstalacion}
-              alCerrar={cerrarElemento}
-              alReintentarDetalle={() => { if (elementoId) void abrirElemento(elementoId); }}
-            />
-          </div>
-        {:else}
-          <DetalleEmpresa
-            detalle={detalleEmpresa}
-            cargando={cargandoEmpresa}
-            error={errorEmpresa}
-            elementoActivoId={elementoId}
-            {contextoInstalacion}
-            alCerrar={cerrarEmpresa}
-            alReintentar={() => { if (empresaSlug) void abrirEmpresa(empresaSlug, true); }}
-            {mostrarBloqueadas} alCambiarBloqueadas={activo => { mostrarBloqueadas = activo; if (empresaSlug) void abrirEmpresa(empresaSlug); }}
-            alSeleccionarComponente={abrirElemento}
+      <div class="filtros-linea">
+        <div class="buscador">
+          <Icono nombre="buscar" tamano={16} />
+          <input
+            id="busqueda-empresas"
+            type="search"
+            aria-label="Buscar empresa"
+            bind:value={texto}
+            maxlength="80"
+            placeholder="Nombre, identificador o descripción"
           />
-        {/if}
-        </InspectorBiblioteca>
-        {/key}
+          {#if texto}
+            <button type="button" class="limpiar-btn" onclick={() => { texto = ''; }} aria-label="Limpiar búsqueda de empresas">
+              <Icono nombre="cerrar" tamano={14} />
+            </button>
+          {/if}
+        </div>
+
+        <nav class="origenes" aria-label="Filtrar empresas por origen">
+          {#each filtrosOrigenEmpresa as filtro (filtro.id)}
+            {@const total = cuentaOrigen(filtro.id)}
+            <button
+              type="button"
+              class="filtro-btn"
+              aria-pressed={origen === filtro.id}
+              onclick={() => { origen = filtro.id; }}
+            >
+              {filtro.nombre}{#if total !== null} · {total.toLocaleString('es-CR')}{/if}
+            </button>
+          {/each}
+        </nav>
+
+        <select id="orden-empresas" aria-label="Ordenar por" bind:value={orden} disabled={!respuesta}>
+          {#each ordenesEmpresa as opcion (opcion.id)}
+            <option value={opcion.id}>{opcion.nombre}</option>
+          {/each}
+        </select>
+      </div>
+
+      {#if error && !respuesta}
+        <div class="aviso-error" role="alert">
+          <div class="tx">
+            <strong><Icono nombre="alerta" tamano={15} /> {falloSinRed ? 'Sin conexión y sin caché local' : 'No se pudo cargar el listado por empresa'}</strong>
+            <span>{error}</span>
+          </div>
+          <div class="acciones-estado">
+            <BotonPagina variante="suave" tamano="fila" onclick={() => cargarEmpresas(true)}>Reintentar</BotonPagina>
+            <BotonPagina variante="lleno" tamano="fila" onclick={alIrAGithub}>Explorar en GitHub</BotonPagina>
+          </div>
+        </div>
+      {:else if error}
+        <div class="aviso-error" role="alert">
+          <div class="tx">
+            <strong><Icono nombre="alerta" tamano={15} /> Error al actualizar empresas</strong>
+            <span>{error}</span>
+          </div>
+          <BotonPagina variante="suave" tamano="fila" onclick={() => cargarEmpresas(true)}>Reintentar</BotonPagina>
+        </div>
       {/if}
+
+      {#if cargando && !respuesta}
+        <div class="silueta-lista" role="status" aria-label="Cargando empresas">
+          <i></i><i></i><i></i><i></i>
+        </div>
+      {:else if respuesta}
+        <div class="barra-estado">
+          <p class="nota" aria-live="polite">
+            {#if filtradas.length === 0}
+              Sin empresas para los filtros actuales.
+            {:else}
+              Mostrando {filtradas.length.toLocaleString('es-CR')} de {respuesta.totalEmpresas.toLocaleString('es-CR')} empresas.
+            {/if}
+          </p>
+          {#if cargando}
+            <span class="nota" role="status">Actualizando…</span>
+          {/if}
+        </div>
+
+        <div class="columna-lista">
+          {#if respuesta.items.length === 0}
+            <VacioPagina frase="No hay empresas disponibles.">
+              {#snippet accion()}<BotonPagina variante="suave" tamano="fila" onclick={() => cargarEmpresas(true)}>Actualizar</BotonPagina>{/snippet}
+            </VacioPagina>
+          {:else if filtradas.length === 0}
+            <VacioPagina frase="No hay empresas que coincidan con el texto o el filtro de origen.">
+              {#snippet accion()}<BotonPagina variante="suave" tamano="fila" onclick={limpiarFiltros}>Limpiar filtros</BotonPagina>{/snippet}
+            </VacioPagina>
+          {:else if mostrarPorSecciones}
+            <SeccionPagina titulo="Con contenido oficial" cuenta={agrupadas.oficiales.length}>
+              {@render listaEmpresas(agrupadas.oficiales)}
+            </SeccionPagina>
+            <SeccionPagina titulo="Mantenidas por la comunidad" cuenta={agrupadas.comunidad.length}>
+              {@render listaEmpresas(agrupadas.comunidad)}
+            </SeccionPagina>
+          {:else}
+            {@render listaEmpresas(filtradas)}
+          {/if}
+        </div>
+      {/if}
+
+      <details use:plegable class="como-funciona" bind:open={ayudaAbierta}>
+        <summary>
+          <span>Cómo funciona</span>
+          <IndicadorDespliegue abierto={ayudaAbierta} />
+        </summary>
+        <p class="como-texto">Las colecciones oficiales y comunitarias pueden pertenecer a una misma empresa. Se distingue el contenido oficial del de la comunidad.</p>
+      </details>
+    </section>
+  </PaginaQuimera>
+
+  {#if empresaSlug !== null}
+    <div class="panel-inspector">
+      {#key empresaSlug}
+        <InspectorBiblioteca {teclado} enfocar={teclado} alCerrar={elementoId ? cerrarElemento : cerrarEmpresa}>
+          {#if elementoId !== null}
+            <div class="panel-elemento">
+              <div class="volver-barra">
+                <BotonPagina variante="discreto" tamano="fila" onclick={cerrarElemento}>
+                  <Icono nombre="atras" tamano={15} />
+                  Volver a {detalleEmpresa?.empresa.name ?? 'la empresa'}
+                </BotonPagina>
+              </div>
+              <DetalleElemento
+                detalle={detalleElemento}
+                cargandoDetalle={cargandoElemento}
+                errorDetalle={errorElemento}
+                {contextoInstalacion}
+                alCerrar={cerrarElemento}
+                alReintentarDetalle={() => { if (elementoId) void abrirElemento(elementoId); }}
+              />
+            </div>
+          {:else}
+            <DetalleEmpresa
+              detalle={detalleEmpresa}
+              cargando={cargandoEmpresa}
+              error={errorEmpresa}
+              elementoActivoId={elementoId}
+              {contextoInstalacion}
+              alCerrar={cerrarEmpresa}
+              alReintentar={() => { if (empresaSlug) void abrirEmpresa(empresaSlug, true); }}
+              {mostrarBloqueadas}
+              alCambiarBloqueadas={activo => { mostrarBloqueadas = activo; if (empresaSlug) void abrirEmpresa(empresaSlug); }}
+              alSeleccionarComponente={abrirElemento}
+            />
+          {/if}
+        </InspectorBiblioteca>
+      {/key}
     </div>
   {/if}
-</section>
-</PaginaHerramienta>
+</div>
 
 <style>
-  .empresas { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); } h3, p { margin: 0; } .origenes { display: flex; flex-wrap: wrap; gap: 0.4rem; } .controles { display: grid; grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr); gap: 0.65rem; align-items: end; } .controles select { height: 36px; width: 100%; } .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; } .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; } .columna-lista { display: grid; gap: 1rem; min-width: 0; } .grupo-empresas { display: grid; gap: 0.55rem; min-width: 0; } .grupo-cabecera { display: flex; align-items: center; gap: 0.5rem; } .grupo-cabecera h3 { font-size: var(--f-vista); font-weight: 650; } .panel-elemento { display: grid; gap: 0.5rem; min-width: 0; }
-  .volver { justify-self: start; } @container biblioteca (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 600px) { .controles { grid-template-columns: minmax(0, 1fr); } }
+  .vista-dividida { flex: 1; min-height: 0; min-width: 0; display: flex; } .panel-inspector { flex: 0 0 clamp(320px, 38%, 480px); min-width: 0; min-height: 0; overflow: auto; background: var(--hoy-fila); } .empresas { display: grid; gap: 18px; min-width: 0; color: var(--txt); } h1 { margin: 0; font: 700 clamp(28px, 3.8cqi, 42px)/1.05 var(--titulo); letter-spacing: -0.025em; color: var(--hoy-titulo); } .filtros-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 65%, transparent); } .buscador { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 15rem; min-width: 0; min-height: 34px; padding: 0 12px; border-radius: 17px; background: var(--hoy-suave); color: var(--txt2); } .buscador input { flex: 1; min-width: 0; padding: 6px 0; border: 0; background: transparent; color: var(--txt); font: 400 14px var(--sans); } .buscador input:focus-visible { outline: none; } .buscador:focus-within { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; } .limpiar-btn { display: inline-grid; place-items: center; padding: 4px; border: 0; border-radius: 50%; background: transparent; color: var(--txt2); } .limpiar-btn:hover { background: var(--hoy-suave-hover); color: var(--txt); } .origenes { display: flex; flex-wrap: wrap; gap: 4px; } .filtro-btn { min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; background: transparent; color: var(--txt2); font: 500 13px var(--sans); } .filtro-btn:hover { background: var(--hoy-suave); color: var(--txt); } .filtro-btn[aria-pressed='true'] { background: var(--hoy-suave-hover); color: var(--hoy-titulo); font-weight: 600; } .filtro-btn:focus-visible, .filtros-linea select:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; } .filtros-linea select { min-height: 34px; padding: 4px 10px; border: 0; border-radius: 17px; background: var(--hoy-suave); color: var(--txt); font: 500 13px var(--sans); } .aviso-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); font-size: 14px; } .aviso-error .tx { display: grid; gap: 2px; flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; } .aviso-error strong { display: flex; align-items: center; gap: 6px; color: var(--hoy-rojo-texto); } .aviso-error span { color: var(--txt2); font-size: 13px; } .acciones-estado { display: flex; flex-wrap: wrap; gap: 8px; } .silueta-lista { display: grid; gap: 10px; } .silueta-lista i { display: block; height: 54px; border-radius: 12px; background: var(--hoy-suave); } .barra-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .nota { margin: 0; font-size: 13px; color: var(--txt2); } .columna-lista { display: grid; gap: 24px; min-width: 0; } .lista-plana { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; } .panel-elemento { display: grid; gap: 4px; min-width: 0; } .volver-barra { padding: 12px 18px 0; } .como-funciona { padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); font-size: 13px; color: var(--txt2); } .como-funciona summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; font-weight: 600; cursor: default; } .como-funciona summary::-webkit-details-marker { display: none; } .como-texto { margin: 8px 0 0; max-width: 68ch; line-height: 1.5; }
+  @container biblioteca (max-width: 820px) { .vista-dividida.con-detalle { flex-direction: column; } .panel-inspector { flex: 0 0 auto; max-height: 55vh; } }
 </style>

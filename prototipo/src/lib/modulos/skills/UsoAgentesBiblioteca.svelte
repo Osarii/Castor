@@ -1,8 +1,9 @@
 <script lang="ts">
-  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
-  import { untrack } from 'svelte';
   import { plegable } from '$lib/ui/transicion';
+  import { untrack } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
   import { formatearBytes, nombreTipoSingular } from './catalogoModelo';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
   import { servicioInstalacion } from './instalacionServicio';
@@ -27,6 +28,7 @@
   let estado = $state<EstadoUsoAgentes | null>(null);
   let cargando = $state(false);
   let error = $state('');
+  let detalleAbierto = $state(false);
   let turno = 0;
 
   async function cargar(idProyecto: string) {
@@ -69,18 +71,17 @@
 </script>
 
 {#if enTauri}
-  <section class="uso-agentes tarjeta" aria-label="Uso de instalados en Claude, Codex y Gravity">
+  <section class="uso-agentes" aria-label="Uso de instalados en Claude, Codex y Gravity">
     <header class="cabecera">
       <div class="titulo-grupo">
         <div class="fila-titulo">
-          <Icono nombre="nodo" />
-          <h3>Uso en agentes (Claude, Codex y Gravity)</h3>
+          <h2>Uso en agentes (Claude, Codex y Gravity)</h2>
           {#if estado}
-            <span class={`pil ${estado.activo ? 'trabajando' : 'hecha'}`}>
+            <span class="estado-uso" class:activo={estado.activo}>
               {estado.activo ? 'Activo en implementador' : 'Sin cambios en agentes'}
             </span>
             {#if estado.pendientePruebaReal}
-              <span class="pil necesita">Falta prueba con agentes reales</span>
+              <span class="aviso-prueba">Falta prueba con agentes reales</span>
             {/if}
           {/if}
         </div>
@@ -96,83 +97,62 @@
         </p>
         {#if estado?.activo}
           <div
-            class="barra-ctx"
+            class="pista-contexto"
             role="progressbar"
             aria-label="Uso del límite de contexto de biblioteca"
             aria-valuenow={pctContexto}
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            <span class="barra-ctx-fill" class:alto={pctContexto >= 85} style={`transform: scaleX(${Math.max(0, Math.min(100, pctContexto)) / 100})`}></span>
+            <span class="relleno-contexto" class:alto={pctContexto >= 85} style={`transform: scaleX(${Math.max(0, Math.min(100, pctContexto)) / 100})`}></span>
           </div>
         {/if}
       </div>
 
-      <button
-        type="button"
-        class="b chico"
-        disabled={cargando}
-        onclick={() => { void cargar(proyectoId); }}
-      >
-        <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
+      <BotonPagina variante="discreto" tamano="fila" disabled={cargando} ocupado={cargando} textoOcupado="Comprobando…" onclick={() => { void cargar(proyectoId); }}>
         Comprobar
-      </button>
+      </BotonPagina>
     </header>
 
     {#if error}
-      <div class="banda" role="alert">
-        <Icono nombre="alerta" />
-        <div class="tx">
-          <strong>No se pudo comprobar la entrega a agentes</strong>
-          <span>{error}</span>
-        </div>
-      </div>
+      <p class="aviso-error" role="alert"><strong>No se pudo comprobar la entrega a agentes:</strong> {error}</p>
     {:else if cargando && !estado}
-      <div class="esqueleto" role="status" aria-label="Comprobando compatibilidad con agentes">
-        <i></i><i></i>
-      </div>
+      <p class="nota" role="status">Comprobando compatibilidad con agentes…</p>
     {:else if estado}
       {#if estado.problemasIntegridad.length > 0}
-        <div class="banda" role="alert">
-          <Icono nombre="alerta" />
-          <div class="tx">
-            <strong>Integridad por revisar</strong>
-            <span>{estado.problemasIntegridad.join(' ')}</span>
-          </div>
-        </div>
+        <p class="aviso-error" role="alert">
+          <strong>Integridad por revisar:</strong> {estado.problemasIntegridad.join(' ')}
+        </p>
       {/if}
 
-      <ul class="rejilla-agentes" aria-label="Compatibilidad por agente">
+      <ul class="lista-agentes" aria-label="Compatibilidad por agente">
         {#each estado.agentesSoportados as ag (ag.id)}
           {@const badge = etiquetaEstadoAgente(ag.estado)}
-          <li class="tarjeta-agente">
+          <li>
             <div class="agente-top">
               <strong>{ag.nombre}</strong>
-              <span class={`pil ${badge.clase}`}>{badge.texto}</span>
+              <span class="estado-agente" class:activo={badge.clase === 'trabajando'} class:alerta={badge.clase === 'necesita' || badge.clase === 'error'}>
+                {badge.texto}
+              </span>
             </div>
-            <p>{ag.entrega}</p>
+            <p class="desc">{ag.entrega}</p>
             <p class="nota">{ag.restricciones}</p>
-            <p class="nota-real">{ag.notaReal}</p>
+            {#if ag.notaReal}<p class="nota-real">{ag.notaReal}</p>{/if}
           </li>
         {/each}
       </ul>
 
       {#if conIgnorados.length > 0}
-        <div class="banda aviso" role="status">
-          <Icono nombre="escudo" />
-          <div class="tx">
-            <strong>Campos del catálogo ignorados por seguridad</strong>
-            <span>
-              {#each conIgnorados as el, i (el.id)}
-                {i > 0 ? ' · ' : ''}{el.name} ({el.camposIgnorados.join(', ')})
-              {/each}
-            </span>
-          </div>
-        </div>
+        <p class="aviso-seguridad" role="status">
+          <strong>Campos del catálogo ignorados por seguridad:</strong>
+          {#each conIgnorados as el, i (el.id)}
+            {i > 0 ? ' · ' : ''}{el.name} ({el.camposIgnorados.join(', ')})
+          {/each}
+        </p>
       {/if}
 
-      <div class="nota-mcp">
-        <Icono nombre="candado" />
+      <p class="nota-mcp">
+        <Icono nombre="candado" tamano={15} />
         <span>
           <strong>MCPs y plugins:</strong>
           {#if (estado.reforzadosActivos ?? 0) > 0}
@@ -184,15 +164,15 @@
           Los servidores MCP solo se entregan al implementador de Claude dentro del aislamiento;
           en Codex y Gravity quedan bloqueados por seguridad.
         </span>
-      </div>
+      </p>
 
-      <details use:plegable class="desplegable">
-        <summary class="con-flecha">
-          <Icono nombre="codigo" />
+      <details use:plegable class="desplegable" bind:open={detalleAbierto}>
+        <summary>
           <span>
             Ver detalles de entrega ({elementosActivos.length}
             {elementosActivos.length === 1 ? 'elemento activo' : 'elementos activos'} y reglas)
           </span>
+          <IndicadorDespliegue abierto={detalleAbierto} />
         </summary>
 
         <div class="detalle-cuerpo">
@@ -205,12 +185,12 @@
           {#if elementosActivos.length > 0}
             <ul class="lista-aportes" aria-label="Archivos aportados al implementador">
               {#each elementosActivos as el (el.id)}
-                <li class="aporte-item">
+                <li>
                   <div class="aporte-top">
                     <strong>{el.name}</strong>
-                    <PastillaCategoria texto={nombreTipoSingular(el.tipo)} />
+                    <span class="nota">{nombreTipoSingular(el.tipo)}</span>
                     {#if el.camposIgnorados.length > 0}
-                      <span class="pil necesita">Ignora: {el.camposIgnorados.join(', ')}</span>
+                      <span class="nota-real">Ignora: {el.camposIgnorados.join(', ')}</span>
                     {/if}
                   </div>
                   <p class="rutas mono">{el.rutasAportes.join(' · ')}</p>
@@ -225,34 +205,35 @@
 {/if}
 
 <style>
-  .uso-agentes { display: grid; gap: 0.75rem; padding: 0.85rem 1rem; min-width: 0; }
-  .cabecera { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.5rem 0.75rem; }
-  .titulo-grupo { display: grid; gap: 0.35rem; min-width: 0; flex: 1 1 18rem; }
-  .fila-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
-  .fila-titulo :global(.ic) { color: var(--pri-t); flex: none; }
-  h3, p, ul { margin: 0; }
-  h3 { font-size: 0.9375rem; font-weight: 650; }
-  p { color: var(--txt2); font-size: var(--f-sec); line-height: 1.45; overflow-wrap: anywhere; }
-  .barra-ctx { height: 6px; max-width: 24rem; border-radius: var(--r-boton); background: var(--campo); border: 1px solid var(--linea); overflow: hidden; }
-  .barra-ctx-fill { display: block; width: 100%; height: 100%; background: var(--pri); border-radius: var(--r-boton); transform-origin: left center;  }
-  .barra-ctx-fill.alto { background: var(--atn); }
-  .nota-real { color: var(--atn); font-size: var(--f-etiqueta); }
-  .rejilla-agentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.55rem; list-style: none; padding: 0; }
-  .tarjeta-agente { display: grid; gap: 0.3rem; padding: 0.65rem 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); align-content: start; }
-  .agente-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
-  .agente-top strong { color: var(--txt); font-size: var(--f-base); }
-  .desplegable { border-top: 1px solid var(--linea); padding-top: 0.6rem; }
-  .desplegable summary { font-size: var(--f-sec); font-weight: 600; color: var(--txt2); }
-  .detalle-cuerpo { display: grid; gap: 0.65rem; padding-top: 0.6rem; }
-  .reglas { display: grid; gap: 0.25rem; padding-left: 1.1rem; color: var(--txt2); font-size: var(--f-sec); line-height: 1.45; }
-  .lista-aportes { display: grid; gap: 0.4rem; list-style: none; padding: 0; }
-  .aporte-item { display: grid; gap: 0.25rem; padding: 0.5rem 0.65rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); }
-  .aporte-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
-  .aporte-top strong { color: var(--txt); font-size: var(--f-sec); }
-  .rutas { color: var(--txt3); font-size: var(--f-etiqueta); overflow-wrap: anywhere; }
-  .nota-mcp { display: flex; align-items: start; gap: 0.5rem; padding: 0.6rem 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); color: var(--txt2); line-height: 1.45; }
-  .nota-mcp :global(.ic) { flex: none; margin-top: 2px; color: var(--txt3); }
-  @container biblioteca (max-width: 520px) {
-    .uso-agentes { padding: 0.75rem 0.85rem; }
-  }
+  .uso-agentes { display: grid; gap: 14px; padding-top: 18px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); min-width: 0; }
+  .cabecera { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+  .titulo-grupo { display: grid; gap: 4px; min-width: 0; flex: 1 1 20rem; }
+  .fila-titulo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+  h2 { margin: 0; font: 700 21px/1.15 var(--titulo); letter-spacing: -0.015em; color: var(--hoy-titulo); }
+  .estado-uso { font-size: 13px; color: var(--txt2); }
+  .estado-uso.activo { color: var(--hoy-verde); font-weight: 500; }
+  .aviso-prueba, .nota-real, .alerta { font-size: 13px; color: var(--hoy-rojo-texto); margin: 0; }
+  .nota, .desc { margin: 0; font-size: 13px; color: var(--txt2); line-height: 1.45; overflow-wrap: anywhere; }
+  .desc { color: var(--txt); font-size: 14px; }
+  .pista-contexto { height: 7px; max-width: 22rem; margin-top: 4px; border-radius: 4px; background: var(--figura-pendiente); overflow: hidden; }
+  .relleno-contexto { display: block; width: 100%; height: 100%; background: var(--figura-lista); transform-origin: left center; }
+  .relleno-contexto.alto { background: var(--figura-atencion); }
+  .aviso-error, .aviso-seguridad { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--hoy-fila); font-size: 13px; color: var(--txt2); line-height: 1.45; }
+  .aviso-error strong { color: var(--hoy-rojo-texto); }
+  .aviso-seguridad strong { color: var(--txt); }
+  .lista-agentes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .lista-agentes li { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 45%, transparent); }
+  .agente-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 15px; }
+  .estado-agente { font-size: 13px; color: var(--txt2); }
+  .estado-agente.activo { color: var(--hoy-verde); }
+  .nota-mcp { margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--txt2); line-height: 1.45; }
+  .nota-mcp :global(.ic) { flex: none; margin-top: 2px; }
+  .desplegable { font-size: 13px; color: var(--txt2); }
+  .desplegable summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; font-weight: 600; cursor: default; }
+  .desplegable summary::-webkit-details-marker { display: none; }
+  .detalle-cuerpo { display: grid; gap: 10px; margin-top: 10px; }
+  .reglas { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; line-height: 1.45; }
+  .lista-aportes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .aporte-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; }
+  .rutas { margin: 2px 0 0; font-size: 13px; color: var(--txt3); overflow-wrap: anywhere; }
 </style>

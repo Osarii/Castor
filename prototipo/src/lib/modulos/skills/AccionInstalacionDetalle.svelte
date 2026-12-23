@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import type { DetalleElemento } from './catalogoModelo';
   import { estadoTamanoInstalacion } from './instalacionLimitesModelo';
   import {
@@ -28,88 +29,67 @@
 </script>
 
 {#if esTipoInstalable(detalle.tipo)}
-  <section class="bloque accion-instalacion" aria-label="Instalación">
+  <section class="accion-instalacion" aria-label="Instalación">
     {#if elegibilidad.bloqueado}
-      <div class="banda" role="status">
-        <Icono nombre="candado" />
+      <div class="aviso-bloqueado" role="status">
+        <Icono nombre="candado" tamano={16} />
         <div class="tx">
           <strong>Instalación bloqueada (DO_NOT_INSTALL)</strong>
           <span>Skillspector marcó este elemento como no seguro. Quimera impide instalarlo.</span>
         </div>
       </div>
     {:else if !contextoInstalacion || !proyecto}
-      <div class="caja-estado">
-        <div class="linea-titulo">
-          <Icono nombre="maletin" />
-          <strong>Instalación por proyecto</strong>
-        </div>
-        <p class="nota">
-          Crea o selecciona un proyecto para revisar todos los archivos e instalar este elemento.
-        </p>
+      <div class="estado-accion">
+        <strong>Instalación por proyecto</strong>
+        <p class="nota">Crea o selecciona un proyecto para revisar todos los archivos e instalar este elemento.</p>
         <p class="nota">{NOTA_ALMACENAMIENTO_QUIMERA}</p>
       </div>
     {:else if instalado}
-      <div class="caja-estado instalado">
-        <div class="linea-titulo">
-          <Icono nombre="hecho" />
+      <div class="estado-accion">
+        <p class="linea-estado">
           <strong>Instalado en {proyecto.nombre}</strong>
-          <span class="pil trabajando">Activo</span>
+          <span class="estado-ok">Activo</span>
+        </p>
+        <div class="acciones">
+          <BotonPagina
+            variante="lleno"
+            tamano="fila"
+            disabled={preparandoAlguno || tamano.deshabilitado}
+            ocupado={preparandoEste}
+            textoOcupado="Comprobando…"
+            title={tamano.motivo}
+            onclick={() => contextoInstalacion.alSolicitarInstalacion(detalle.id, true)}
+          >
+            Buscar actualización
+          </BotonPagina>
+          <BotonPagina variante="suave" tamano="fila" onclick={() => contextoInstalacion.alVerInstalado(detalle.id)}>
+            Ver en Mis instalados
+          </BotonPagina>
         </div>
         <p class="nota mono">
           Commit {formatearCommitCorto(instalado.commitSha)} · sha256:{formatearShaCorto(instalado.sha256Total)}
         </p>
-        <div class="acciones">
-          <button
-            type="button"
-            class="b chico primario"
-            disabled={preparandoAlguno || tamano.deshabilitado}
-            title={tamano.motivo}
-            onclick={() => contextoInstalacion.alSolicitarInstalacion(detalle.id, true)}
-          >
-            <Icono nombre="girando" clase={preparandoEste ? 'gira' : ''} />
-            {preparandoEste ? 'Comprobando…' : 'Buscar actualización'}
-          </button>
-          <button
-            type="button"
-            class="b chico"
-            onclick={() => contextoInstalacion.alVerInstalado(detalle.id)}
-          >
-            <Icono nombre="ojo" />
-            Ver en Mis instalados
-          </button>
-        </div>
       </div>
     {:else}
-      <div class="caja-estado">
-        <div class="linea-titulo">
-          <Icono nombre="descargar" />
-          <strong>Instalar en {proyecto.nombre}</strong>
-          {#if elegibilidad.requierePrecaucion}
-            <span class="pil necesita">Precaución</span>
-          {/if}
-        </div>
-        <p class="nota">
-          Verás todos los archivos fijados a commit y huella SHA-256 antes de aprobar.
-          {NOTA_ALMACENAMIENTO_QUIMERA}
-        </p>
+      <div class="estado-accion">
         <div class="acciones">
-          <button
-            type="button"
-            class="b chico primario"
+          <BotonPagina
+            variante="lleno"
+            tamano="portada"
             disabled={preparandoAlguno || tamano.deshabilitado}
+            ocupado={preparandoEste}
+            textoOcupado="Preparando revisión…"
             title={tamano.motivo}
             onclick={() => contextoInstalacion.alSolicitarInstalacion(detalle.id, false)}
           >
-            <Icono nombre={preparandoEste ? 'girando' : 'descargar'} clase={preparandoEste ? 'gira' : ''} />
-            {#if preparandoEste}
-              Preparando revisión…
-            {:else if elegibilidad.requierePrecaucion}
-              Revisar e instalar (con aviso)
-            {:else}
-              Revisar e instalar
-            {/if}
-          </button>
+            {elegibilidad.requierePrecaucion ? 'Revisar e instalar (con aviso)' : 'Revisar e instalar'}
+          </BotonPagina>
         </div>
+        <p class="nota">
+          {#if elegibilidad.requierePrecaucion}<span class="precaucion">Precaución · </span>{/if}
+          Instalar en <strong>{proyecto.nombre}</strong>. Verás todos los archivos fijados a commit y huella SHA-256 antes de aprobar.
+          {NOTA_ALMACENAMIENTO_QUIMERA}
+        </p>
       </div>
     {/if}
     {#if tamano.deshabilitado}
@@ -119,50 +99,14 @@
 {/if}
 
 <style>
-  .accion-instalacion {
-    display: grid;
-    gap: 0.5rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--linea);
-    min-width: 0;
-  }
-  .caja-estado {
-    display: grid;
-    gap: 0.5rem;
-    padding: 0.75rem 0.85rem;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--campo);
-  }
-  .caja-estado.instalado {
-    border-color: color-mix(in srgb, var(--ok) 45%, var(--linea));
-    background: var(--okf);
-  }
-  .linea-titulo {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: var(--f-base);
-    color: var(--txt);
-  }
-  .linea-titulo :global(.ic) {
-    color: var(--pri-t);
-    flex: none;
-  }
-  .caja-estado.instalado .linea-titulo :global(.ic) {
-    color: var(--ok);
-  }
-  .acciones {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-  }
-  p { margin: 0; }
-  .nota {
-    font-size: var(--f-sec);
-    color: var(--txt2);
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-  }
+  .accion-instalacion { display: grid; gap: 8px; min-width: 0; }
+  .estado-accion { display: grid; gap: 8px; }
+  .linea-estado { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px; }
+  .estado-ok { color: var(--hoy-verde); font-weight: 600; font-size: 13px; }
+  .precaucion { color: var(--hoy-rojo-texto); font-weight: 600; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .nota { margin: 0; font-size: 13px; color: var(--txt2); line-height: 1.45; overflow-wrap: anywhere; }
+  .aviso-bloqueado { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--hoy-fondo); color: var(--hoy-rojo-texto); font-size: 13px; }
+  .aviso-bloqueado .tx { display: grid; gap: 2px; }
+  .aviso-bloqueado span { color: var(--txt2); }
 </style>

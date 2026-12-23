@@ -1,14 +1,14 @@
 <script lang="ts">
-  import MostrarBloqueadas from './MostrarBloqueadas.svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
+  import { plegable } from '$lib/ui/transicion';
   import { onMount } from 'svelte';
   import Icono from '$lib/ui/Icono.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
+  import MostrarBloqueadas from './MostrarBloqueadas.svelte';
+  import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import BannerFuenteRankings from './BannerFuenteRankings.svelte';
   import DetalleElemento from './DetalleElemento.svelte';
   import FilaRanking from './FilaRanking.svelte';
@@ -55,6 +55,7 @@
   let errorDetalle = $state('');
 
   let mostrarBloqueadas = $state(false);
+  let ayudaAbierta = $state(false);
   let turnoLista = 0;
   let turnoDetalle = 0;
 
@@ -115,7 +116,7 @@
     detalle = null;
     errorDetalle = '';
     cargandoDetalle = false;
-    if (listaElementos?.closest('.cuerpo')?.contains(document.activeElement)) {
+    if (listaElementos?.closest('.vista-dividida')?.contains(document.activeElement)) {
       (filaOrigen?.isConnected ? filaOrigen : listaElementos?.querySelector<HTMLButtonElement>('button[data-fila]'))?.focus();
     }
     filaOrigen = undefined;
@@ -158,7 +159,7 @@
   );
   const resumenExtra = $derived.by(() => {
     if (!respuesta) return '';
-    return `${respuesta.items.length.toLocaleString('es-CR')} de ${respuesta.total.toLocaleString('es-CR')} en ${nombreListaRanking(respuesta.lista)}`;
+    return `${respuesta.items.length.toLocaleString('es-CR')} de ${respuesta.total.toLocaleString('es-CR')} en ${nombreListaRanking(respuesta.lista)} · ${respuesta.tiposDisponibles.length} tipos`;
   });
   const falloSinRed = $derived(error !== '' && esErrorSinConexion(error, sinConexion));
 
@@ -179,200 +180,191 @@
   });
 </script>
 
-<PaginaHerramienta cabeceraLocal titulo="Rankings" ocupado={cargando}>
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Posiciones devueltas" valor={respuesta?.items.length} />
-      <TarjetaMetrica etiqueta="Total de la fuente" valor={respuesta?.total} />
-      <TarjetaMetrica etiqueta="Tipos disponibles" valor={respuesta?.tiposDisponibles.length} />
-    {/snippet}
-<section class="rankings" aria-label="Rankings de la biblioteca">
-  <nav class="listas" aria-label="Tipo de ranking">
-    {#each listasRanking as opcion (opcion.id)}
-      <button
-        type="button"
-        class="b pestana-ranking"
-        aria-pressed={lista === opcion.id}
-        onclick={() => elegirLista(opcion.id)}
-      >
-        <Icono nombre={iconoListaRanking(opcion.id)} />
-        <span>{opcion.nombre}</span>
-      </button>
-    {/each}
-  </nav>
+<div class="vista-dividida" class:con-detalle={seleccionId !== null}>
+  <PaginaQuimera etiqueta="Rankings de la biblioteca">
+    <section class="rankings" aria-label="Rankings de la biblioteca">
+      <header class="cabecera-seccion">
+        <h1>Rankings</h1>
+      </header>
 
-  <BannerFuenteRankings
-    {metadatos}
-    {resumenExtra}
-    aviso={respuesta?.aviso ?? ''}
-    {cargando}
-    {sinConexion}
-    etiquetaActualizar="Actualizar rankings"
-    alActualizar={() => cargarRanking(true)}
-  />
+      <BannerFuenteRankings
+        {metadatos}
+        {resumenExtra}
+        aviso={respuesta?.aviso ?? ''}
+        {cargando}
+        {sinConexion}
+        etiquetaActualizar="Actualizar rankings"
+        alActualizar={() => cargarRanking(true)}
+      />
 
-  <div class="barra-filtros">
-    <div class="filtros-izq">
-      <ComoFunciona><p>{infoListaActiva.descripcion}</p></ComoFunciona>
-      {#if tiposVisibles.length > 0}
-        <nav class="tipos" aria-label="Filtrar ranking por tipo">
-          <button
-            type="button"
-            class="b chico"
-            aria-pressed={tipo === 'todos'}
-            onclick={() => elegirTipo('todos')}
-          >
-            Todos
-          </button>
-          {#each tiposVisibles as t (t.id)}
+      <div class="filtros-linea">
+        <nav class="listas" aria-label="Tipo de ranking">
+          {#each listasRanking as opcion (opcion.id)}
             <button
               type="button"
-              class="b chico"
-              aria-pressed={tipo === t.id}
-              onclick={() => elegirTipo(t.id)}
+              class="filtro-btn"
+              aria-pressed={lista === opcion.id}
+              onclick={() => elegirLista(opcion.id)}
             >
-              {t.nombre}
+              <Icono nombre={iconoListaRanking(opcion.id)} tamano={15} />
+              <span>{opcion.nombre}</span>
             </button>
           {/each}
         </nav>
-      {/if}
-    </div>
 
-    <MostrarBloqueadas cantidad={respuesta?.bloqueadas ?? 0} activo={mostrarBloqueadas}
-      alCambiar={activo => { mostrarBloqueadas = activo; void cargarRanking(); }} />
-    <div class="campo limite">
-      <label for="limite-ranking">Mostrar</label>
-      <select
-        id="limite-ranking"
-        bind:value={limite}
-        disabled={cargando}
-        onchange={cambiarLimite}
-      >
-        {#each LIMITES as opcion (opcion)}
-          <option value={opcion}>Top {opcion}</option>
-        {/each}
-      </select>
-    </div>
-  </div>
-
-  {#if error && !respuesta}
-    {#if falloSinRed}
-      <div class="vacio tarjeta vacio-alerta" role="alert">
-        <div class="circ"><Icono nombre="wifi" /></div>
-        <strong>Sin conexión y sin caché local</strong>
-        <p>{error}</p>
-        <div class="acciones-estado">
-          <button type="button" class="b chico" onclick={() => cargarRanking(true)}>Reintentar</button>
-          <button type="button" class="b chico primario" onclick={alIrAGithub}>Explorar en GitHub</button>
-        </div>
-      </div>
-    {:else}
-      <div class="banda" role="alert">
-        <Icono nombre="alerta" />
-        <div class="tx">
-          <strong>No se pudieron cargar los rankings</strong>
-          <span>{error}</span>
-        </div>
-        <div class="acciones-estado">
-          <button type="button" class="b chico" onclick={() => cargarRanking(true)}>Reintentar</button>
-          <button type="button" class="b chico primario" onclick={alIrAGithub}>Explorar en GitHub</button>
-        </div>
-      </div>
-    {/if}
-  {:else if error}
-    <div class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>Error al actualizar el ranking</strong>
-        <span>{error}</span>
-      </div>
-      <button type="button" class="b chico" onclick={() => cargarRanking(true)}>Reintentar</button>
-    </div>
-  {/if}
-
-  {#if cargando && !respuesta}
-    <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando rankings">
-      <i></i><i></i><i></i><i></i><i></i>
-    </div>
-  {:else if respuesta}
-    <div class="barra-estado">
-      <p class="nota" aria-live="polite">
-        {#if respuesta.items.length === 0}
-          Sin elementos disponibles para esta selección.
-        {:else}
-          {infoListaActiva.nombre} · métrica principal: <strong>{infoListaActiva.metricaPrincipal}</strong>.
-        {/if}
-      </p>
-      {#if cargando}
-        <span class="nota" role="status">Actualizando…</span>
-      {/if}
-    </div>
-
-    <div class="cuerpo" class:con-detalle={seleccionId !== null}>
-      <div class="columna-lista">
-        {#if respuesta.items.length === 0}
-          <Tarjeta><EstadoVacio icono="onda" titulo="No hay elementos en este ranking" detalle={infoListaActiva.nombre}>
-            {#if tipo !== 'todos'}<button class="control-vista" onclick={() => elegirTipo('todos')}>Ver todos los tipos</button>
-            {:else}<button class="control-vista" onclick={() => cargarRanking(true)}>Actualizar</button>{/if}
-          </EstadoVacio></Tarjeta>
-        {:else}
-          <ol class="rejilla-biblioteca" bind:this={listaElementos} use:navegarFilas={'button[data-fila]'} aria-busy={cargando}>
-            {#each respuesta.items as item (claveElemento(item))}
-              <FilaRanking
-                {item}
-                lista={respuesta.lista}
-                activo={seleccionId !== null && seleccionId === item.catalogoId}
-                estadoProyecto={estadoEnProyecto(item.catalogoId)}
-                alAbrirDetalle={abrirDetalle}
-              />
+        {#if tiposVisibles.length > 0}
+          <select
+            id="tipo-ranking"
+            aria-label="Filtrar ranking por tipo"
+            value={tipo}
+            onchange={(e) => elegirTipo(e.currentTarget.value as FiltroTipoRanking)}
+          >
+            <option value="todos">Todos los tipos</option>
+            {#each tiposVisibles as t (t.id)}
+              <option value={t.id}>{t.nombre}</option>
             {/each}
-          </ol>
+          </select>
         {/if}
+
+        <select
+          id="limite-ranking"
+          aria-label="Mostrar"
+          bind:value={limite}
+          disabled={cargando}
+          onchange={cambiarLimite}
+        >
+          {#each LIMITES as opcion (opcion)}
+            <option value={opcion}>Top {opcion}</option>
+          {/each}
+        </select>
+
+        <MostrarBloqueadas cantidad={respuesta?.bloqueadas ?? 0} activo={mostrarBloqueadas}
+          alCambiar={activo => { mostrarBloqueadas = activo; void cargarRanking(); }} />
       </div>
 
-      {#if seleccionId !== null}
-        {#key seleccionId}
-          <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
-            <DetalleElemento
-              {detalle}
-              {cargandoDetalle}
-              {errorDetalle}
-              {contextoInstalacion}
-              alCerrar={cerrarDetalle}
-              alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
-            />
-          </InspectorBiblioteca>
-        {/key}
-
+      {#if error && !respuesta}
+        <div class="aviso-error" role="alert">
+          <div class="tx">
+            <strong><Icono nombre="alerta" tamano={15} /> {falloSinRed ? 'Sin conexión y sin caché local' : 'No se pudieron cargar los rankings'}</strong>
+            <span>{error}</span>
+          </div>
+          <div class="acciones-estado">
+            <BotonPagina variante="suave" tamano="fila" onclick={() => cargarRanking(true)}>Reintentar</BotonPagina>
+            <BotonPagina variante="lleno" tamano="fila" onclick={alIrAGithub}>Explorar en GitHub</BotonPagina>
+          </div>
+        </div>
+      {:else if error}
+        <div class="aviso-error" role="alert">
+          <div class="tx">
+            <strong><Icono nombre="alerta" tamano={15} /> Error al actualizar el ranking</strong>
+            <span>{error}</span>
+          </div>
+          <BotonPagina variante="suave" tamano="fila" onclick={() => cargarRanking(true)}>Reintentar</BotonPagina>
+        </div>
       {/if}
+
+      {#if cargando && !respuesta}
+        <div class="silueta-lista" role="status" aria-label="Cargando rankings">
+          <i></i><i></i><i></i><i></i><i></i>
+        </div>
+      {:else if respuesta}
+        <div class="barra-estado">
+          <p class="nota" aria-live="polite">
+            {#if respuesta.items.length === 0}
+              Sin elementos disponibles para esta selección.
+            {:else}
+              {infoListaActiva.nombre} · métrica principal: <strong>{infoListaActiva.metricaPrincipal}</strong>.
+            {/if}
+          </p>
+          {#if cargando}
+            <span class="nota" role="status">Actualizando…</span>
+          {/if}
+        </div>
+
+        <div class="columna-lista">
+          {#if respuesta.items.length === 0}
+            <VacioPagina frase={`No hay elementos en ${infoListaActiva.nombre}.`}>
+              {#snippet accion()}
+                {#if tipo !== 'todos'}
+                  <BotonPagina variante="suave" tamano="fila" onclick={() => elegirTipo('todos')}>Ver todos los tipos</BotonPagina>
+                {:else}
+                  <BotonPagina variante="suave" tamano="fila" onclick={() => cargarRanking(true)}>Actualizar</BotonPagina>
+                {/if}
+              {/snippet}
+            </VacioPagina>
+          {:else}
+            <ol class="lista-plana" bind:this={listaElementos} use:navegarFilas={'button[data-fila]'} aria-busy={cargando}>
+              {#each respuesta.items as item (claveElemento(item))}
+                <FilaRanking
+                  {item}
+                  lista={respuesta.lista}
+                  activo={seleccionId !== null && seleccionId === item.catalogoId}
+                  estadoProyecto={estadoEnProyecto(item.catalogoId)}
+                  alAbrirDetalle={abrirDetalle}
+                />
+              {/each}
+            </ol>
+          {/if}
+        </div>
+      {/if}
+
+      <details use:plegable class="como-funciona" bind:open={ayudaAbierta}>
+        <summary>
+          <span>Cómo funciona</span>
+          <IndicadorDespliegue abierto={ayudaAbierta} />
+        </summary>
+        <p class="como-texto">{infoListaActiva.descripcion}</p>
+      </details>
+    </section>
+  </PaginaQuimera>
+
+  {#if seleccionId !== null}
+    <div class="panel-inspector">
+      {#key seleccionId}
+        <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
+          <DetalleElemento
+            {detalle}
+            {cargandoDetalle}
+            {errorDetalle}
+            {contextoInstalacion}
+            alCerrar={cerrarDetalle}
+            alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
+          />
+        </InspectorBiblioteca>
+      {/key}
     </div>
   {/if}
-</section>
-</PaginaHerramienta>
+</div>
 
 <style>
-  .rankings { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
-  p { margin: 0; }
-  .listas { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .pestana-ranking {
-    background: var(--panel);
-    border-color: var(--linea);
-    color: var(--txt2);
-    font-weight: 550;
-  }
-  .pestana-ranking:hover:not(:disabled) {
-    background: var(--hover);
-    border-color: var(--linea2);
-    color: var(--txt);
-  }
-  .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1rem; }
-  .filtros-izq { display: grid; gap: 0.5rem; min-width: 0; flex: 1 1 20rem; }
-  .tipos { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  .limite { min-width: 7.5rem; }
-  .limite select { height: 36px; width: 100%; }
-  .acciones-estado { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .barra-estado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  @container biblioteca (max-width: 520px) {
-    .limite { width: 100%; }
+  .vista-dividida { flex: 1; min-height: 0; min-width: 0; display: flex; }
+  .panel-inspector { flex: 0 0 clamp(320px, 38%, 480px); min-width: 0; min-height: 0; overflow: auto; background: var(--hoy-fila); }
+  .rankings { display: grid; gap: 18px; min-width: 0; color: var(--txt); }
+  h1 { margin: 0; font: 700 clamp(28px, 3.8cqi, 42px)/1.05 var(--titulo); letter-spacing: -0.025em; color: var(--hoy-titulo); }
+  .filtros-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 65%, transparent); }
+  .listas { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-end: auto; }
+  .filtro-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; background: transparent; color: var(--txt2); font: 500 13px var(--sans); }
+  .filtro-btn:hover { background: var(--hoy-suave); color: var(--txt); }
+  .filtro-btn[aria-pressed='true'] { background: var(--hoy-suave-hover); color: var(--hoy-titulo); font-weight: 600; }
+  .filtro-btn:focus-visible, .filtros-linea select:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
+  .filtros-linea select { min-height: 34px; padding: 4px 10px; border: 0; border-radius: 17px; background: var(--hoy-suave); color: var(--txt); font: 500 13px var(--sans); }
+  .aviso-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); font-size: 14px; }
+  .aviso-error .tx { display: grid; gap: 2px; flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+  .aviso-error strong { display: flex; align-items: center; gap: 6px; color: var(--hoy-rojo-texto); }
+  .aviso-error span { color: var(--txt2); font-size: 13px; }
+  .acciones-estado { display: flex; flex-wrap: wrap; gap: 8px; }
+  .silueta-lista { display: grid; gap: 10px; }
+  .silueta-lista i { display: block; height: 54px; border-radius: 12px; background: var(--hoy-suave); }
+  .barra-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .nota { margin: 0; font-size: 13px; color: var(--txt2); }
+  .nota strong { color: var(--txt); }
+  .columna-lista { display: grid; gap: 12px; min-width: 0; }
+  .lista-plana { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .como-funciona { padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); font-size: 13px; color: var(--txt2); }
+  .como-funciona summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; font-weight: 600; cursor: default; }
+  .como-funciona summary::-webkit-details-marker { display: none; }
+  .como-texto { margin: 8px 0 0; max-width: 68ch; line-height: 1.5; }
+  @container biblioteca (max-width: 820px) { .vista-dividida.con-detalle { flex-direction: column; }
+  .panel-inspector { flex: 0 0 auto; max-height: 55vh; }
   }
 </style>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
 
   let { mensaje, error }: { mensaje: string; error: string } = $props();
   let aviso = $state<HTMLElement>();
@@ -13,7 +12,13 @@
 </script>
 
 {#if mensaje || error}
-  <Tarjeta>
-    <p tabindex="-1" bind:this={aviso} role={error ? 'alert' : 'status'}>{error || mensaje}</p>
-  </Tarjeta>
+  <p class="estado-papelera" class:error tabindex="-1" bind:this={aviso} role={error ? 'alert' : 'status'}>
+    {error || mensaje}
+  </p>
 {/if}
+
+<style>
+  .estado-papelera { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--hoy-fila); color: var(--txt); font-size: 14px; overflow-wrap: anywhere; }
+  .estado-papelera.error { color: var(--hoy-rojo-texto); }
+  .estado-papelera:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
+</style>

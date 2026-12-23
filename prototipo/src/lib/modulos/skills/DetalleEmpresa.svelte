@@ -1,6 +1,8 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
   import MostrarBloqueadas from './MostrarBloqueadas.svelte';
   import TarjetaCatalogo from './TarjetaCatalogo.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
@@ -27,7 +29,8 @@
     alCerrar,
     alReintentar,
     alSeleccionarComponente,
-    mostrarBloqueadas, alCambiarBloqueadas,
+    mostrarBloqueadas,
+    alCambiarBloqueadas,
   }: {
     detalle: DetalleEmpresa | null;
     cargando?: boolean;
@@ -43,6 +46,8 @@
 
   let abriendoUrl = $state<string | null>(null);
   let errorEnlace = $state('');
+  let tecnicoAbierto = $state(false);
+  let refsAbiertas = $state(false);
 
   const empresa = $derived(detalle?.empresa ?? null);
   const insigniaOrigen = $derived(empresa ? insigniaOrigenEmpresa(empresa.official, empresa.componentesOficiales, empresa.componentesComunidad) : null);
@@ -87,139 +92,68 @@
   }
 </script>
 
-<aside class="detalle-empresa tarjeta" aria-label="Detalle de empresa">
+<aside class="detalle-empresa" aria-label="Detalle de empresa">
   <header class="cabecera">
     <div class="titulo-grupo">
       {#if empresa && insigniaOrigen}
+        <p class="contexto" title={insigniaOrigen.detalle}>{insigniaOrigen.etiqueta} · {empresa.slug}</p>
         <div class="identidad">
-          <span
-            class="monograma"
-            class:oficial={empresa.official}
-            aria-hidden="true"
-          >
+          <span class="monograma" class:oficial={empresa.official} aria-hidden="true">
             {inicialesEmpresa(empresa.name)}
           </span>
-          <div class="titulos">
-            <div class="etiquetas">
-              <span class={`pil ${insigniaOrigen.clase}`} title={insigniaOrigen.detalle}>
-                {insigniaOrigen.etiqueta}
-              </span>
-              <span class="slug mono">{empresa.slug}</span>
-            </div>
-            <h3>{empresa.name}</h3>
-          </div>
+          <h3>{empresa.name}</h3>
         </div>
       {:else}
         <h3>Detalle de empresa</h3>
       {/if}
     </div>
-    <button type="button" class="b chico fantasma" onclick={alCerrar} aria-label="Cerrar detalle de empresa">
-      <Icono nombre="cerrar" />
+    <BotonPagina variante="discreto" tamano="fila" onclick={alCerrar} aria-label="Cerrar detalle de empresa">
+      <Icono nombre="cerrar" tamano={15} />
       Cerrar
-    </button>
+    </BotonPagina>
   </header>
 
   {#if cargando && !detalle}
-    <div class="esqueleto" role="status" aria-label="Cargando detalle de empresa">
+    <div class="silueta" role="status" aria-label="Cargando detalle de empresa">
       <i></i><i></i><i></i>
     </div>
   {:else if error}
-    <div class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>No se pudo cargar la empresa</strong>
-        <span>{error}</span>
-      </div>
-      <button type="button" class="b chico" onclick={alReintentar}>Reintentar</button>
+    <div class="aviso-error" role="alert">
+      <strong><Icono nombre="alerta" tamano={15} /> No se pudo cargar la empresa</strong>
+      <span>{error}</span>
+      <div><BotonPagina variante="suave" tamano="fila" onclick={alReintentar}>Reintentar</BotonPagina></div>
     </div>
   {:else if detalle && empresa && insigniaOrigen && metadatos && estadoComponentes}
     {#if cargando}
       <p class="nota" role="status">Actualizando datos de la empresa…</p>
     {/if}
 
-    <section class="origen" aria-label="Origen y fuente del dato">
-      <p class="detalle-origen">{insigniaOrigen.detalle}</p>
-      <p class="nota">
-        Fuente: <strong class="mono">{metadatos.nombreFuente}</strong> · Fecha del dato:
-        <strong>{metadatos.fechaTexto}</strong> · {metadatos.desdeCache ? 'Caché local' : 'Actualizado'}.
-      </p>
-      <p class="nota">{metadatos.alcanceCifras}</p>
-      {#if detalle.aviso}
-        <p class="nota aviso-texto">{detalle.aviso}</p>
-      {/if}
-    </section>
+    <p class="descripcion">{empresa.description || 'Sin descripción indicada en el catálogo.'}</p>
 
-    <section class="bloque" aria-label="Resumen de la empresa">
-      <p class="descripcion">{empresa.description || 'Sin descripción indicada en el catálogo.'}</p>
-
-      <dl class="metricas">
-        <div>
-          <dt>Instalaciones en catálogo</dt>
-          <dd class="mono">{formatearNumero(empresa.installs)}</dd>
-        </div>
-        <div>
-          <dt>Componentes reportados</dt>
-          <dd class="mono">{formatearNumero(empresa.totalComponentes)}</dd>
-        </div>
-        <div>
-          <dt>Último añadido</dt>
-          <dd>{empresa.lastAdded ? formatearFechaDato(empresa.lastAdded, detalle.actualizadoEn) : 'Sin dato'}</dd>
-        </div>
-      </dl>
-
-      {#if urlSitio || urlGithub}
-        <div class="enlaces">
-          {#if urlSitio}
-            <button
-              type="button"
-              class="b chico"
-              disabled={abriendoUrl !== null}
-              title={urlSitio}
-              onclick={() => void abrirExterno(urlSitio)}
-            >
-              <Icono nombre="globo" />
-              {abriendoUrl === urlSitio ? 'Abriendo…' : 'Sitio web'}
-            </button>
-          {/if}
-          {#if urlGithub}
-            <button
-              type="button"
-              class="b chico"
-              disabled={abriendoUrl !== null}
-              title={urlGithub}
-              onclick={() => void abrirExterno(urlGithub)}
-            >
-              <Icono nombre="codigo" />
-              {abriendoUrl === urlGithub ? 'Abriendo…' : 'GitHub'}
-            </button>
-          {/if}
-        </div>
-        {#if errorEnlace}
-          <p class="ayuda mal" role="alert">{errorEnlace}</p>
+    {#if urlSitio || urlGithub}
+      <div class="enlaces">
+        {#if urlSitio}
+          <BotonPagina variante="suave" tamano="fila" disabled={abriendoUrl !== null} title={urlSitio} onclick={() => void abrirExterno(urlSitio)}>
+            <Icono nombre="globo" tamano={15} />
+            {abriendoUrl === urlSitio ? 'Abriendo…' : 'Sitio web'}
+          </BotonPagina>
         {/if}
+        {#if urlGithub}
+          <BotonPagina variante="suave" tamano="fila" disabled={abriendoUrl !== null} title={urlGithub} onclick={() => void abrirExterno(urlGithub)}>
+            <Icono nombre="codigo" tamano={15} />
+            {abriendoUrl === urlGithub ? 'Abriendo…' : 'GitHub'}
+          </BotonPagina>
+        {/if}
+      </div>
+      {#if errorEnlace}
+        <p class="error" role="alert">{errorEnlace}</p>
       {/if}
-    </section>
-
-    {#if conteos.length > 0}
-      <section class="bloque" aria-label="Distribución por tipo">
-        <h4>Conteos declarados por tipo</h4>
-        <dl class="metricas">
-          {#each conteos as conteo (conteo.tipo)}
-            <div>
-              <dt>{conteo.nombre}</dt>
-              <dd class="mono">{formatearNumero(conteo.cantidad)}</dd>
-            </div>
-          {/each}
-        </dl>
-      </section>
     {/if}
 
     <section class="bloque" aria-label="Componentes de la empresa">
       <div class="comp-cabecera">
         <h4>Componentes</h4>
-        <span class={`pil ${estadoComponentes.disponibles ? 'trabajando' : 'hecha'}`}>
-          {estadoComponentes.etiqueta}
-        </span>
+        <span class="nota" class:disponible={estadoComponentes.disponibles}>{estadoComponentes.etiqueta}</span>
       </div>
       <p class="nota">{estadoComponentes.detalle}</p>
       <MostrarBloqueadas cantidad={detalle.bloqueadas ?? 0} activo={mostrarBloqueadas} alCambiar={alCambiarBloqueadas} />
@@ -244,11 +178,12 @@
       {/if}
 
       {#if detalle.componentesNoResueltos.length > 0}
-        <details use:plegable class="no-resueltos">
-          <summary class="con-flecha">
-            Referencias sin coincidencia exacta ({detalle.componentesNoResueltos.length})
+        <details use:plegable class="plegable" bind:open={refsAbiertas}>
+          <summary>
+            <span>Referencias sin coincidencia exacta ({detalle.componentesNoResueltos.length})</span>
+            <IndicadorDespliegue abierto={refsAbiertas} />
           </summary>
-          <ul>
+          <ul class="no-resueltos">
             {#each detalle.componentesNoResueltos as referencia, idx (`${idx}-${referencia}`)}
               <li class="mono">{referencia}</li>
             {/each}
@@ -256,39 +191,68 @@
         </details>
       {/if}
     </section>
+
+    <details use:plegable class="plegable" bind:open={tecnicoAbierto} aria-label="Origen y fuente del dato">
+      <summary>
+        <span>Datos técnicos y fuente</span>
+        <IndicadorDespliegue abierto={tecnicoAbierto} />
+      </summary>
+      <div class="tecnico">
+        <p class="nota">{insigniaOrigen.detalle}</p>
+        <p class="nota">
+          Fuente: <strong>{metadatos.nombreFuente}</strong> · Fecha del dato:
+          <strong>{metadatos.fechaTexto}</strong> · {metadatos.desdeCache ? 'Caché local' : 'Actualizado'}.
+        </p>
+        <p class="nota">{metadatos.alcanceCifras}</p>
+        {#if detalle.aviso}<p class="nota aviso">{detalle.aviso}</p>{/if}
+
+        <dl class="metricas" aria-label="Resumen de la empresa">
+          <div><dt>Instalaciones en catálogo</dt><dd>{formatearNumero(empresa.installs)}</dd></div>
+          <div><dt>Componentes reportados</dt><dd>{formatearNumero(empresa.totalComponentes)}</dd></div>
+          <div><dt>Último añadido</dt><dd>{empresa.lastAdded ? formatearFechaDato(empresa.lastAdded, detalle.actualizadoEn) : 'Sin dato'}</dd></div>
+        </dl>
+        {#if conteos.length}
+          <dl class="metricas" aria-label="Distribución por tipo">
+            {#each conteos as conteo (conteo.tipo)}
+              <div><dt>{conteo.nombre}</dt><dd>{formatearNumero(conteo.cantidad)}</dd></div>
+            {/each}
+          </dl>
+        {/if}
+      </div>
+    </details>
   {/if}
 </aside>
 
 <style>
-  .detalle-empresa { display: grid; gap: 0.875rem; padding: 1rem; align-content: start; min-width: 0; }
-  .cabecera { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; }
-  .titulo-grupo { min-width: 0; }
-  .identidad { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-  .monograma {
-    display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none;
-    border-radius: var(--r-sm); background: var(--campo); border: 1px solid var(--linea);
-    color: var(--txt2); font: 700 0.875rem var(--mono);
-  }
-  .monograma.oficial { background:transparent; border-color:var(--linea2); color:var(--txt2); }
-  .titulos { display: grid; gap: 0.25rem; min-width: 0; }
-  .etiquetas { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-  .slug { font-size: var(--f-etiqueta); color: var(--txt3); }
-  h3, h4, p, dl, dd, ul { margin: 0; }
-  h3 { font-size: 1.0625rem; font-weight: 650; overflow-wrap: anywhere; }
-  h4 { font-size: var(--f-base); font-weight: 650; }
-  .bloque { display: grid; gap: 0.55rem; padding-top: 0.75rem; border-top: 1px solid var(--linea); min-width: 0; }
-  .origen { display: grid; gap: 0.45rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); min-width: 0; }
-  .detalle-origen { font-size: var(--f-sec); color: var(--txt); line-height: 1.45; }
-  .descripcion { color: var(--txt); line-height: 1.55; overflow-wrap: anywhere; }
-  .metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 0.5rem 0.75rem; font-size: var(--f-sec); }
-  .metricas > div { display: grid; gap: 0.15rem; min-width: 0; }
-  dt { font-size: var(--f-etiqueta); color: var(--txt3); }
-  dd { color: var(--txt); font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-  .enlaces { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-  .comp-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem; }
-  .lista-componentes { display: grid; gap: 0.45rem; list-style: none; padding: 0; min-width: 0; }
-  .no-resueltos { font-size: var(--f-sec); color: var(--txt2); }
-  .no-resueltos summary { color: var(--txt3); font-weight: 550; }
-  .no-resueltos ul { padding-left: 1.1rem; margin-top: 0.35rem; display: grid; gap: 0.2rem; max-height: 8rem; overflow: auto; }
-  @container biblioteca (max-width: 520px) { .detalle-empresa { padding: 0.85rem; } }
+  .detalle-empresa { display: grid; gap: 18px; padding: 22px 20px; align-content: start; min-width: 0; color: var(--txt); }
+  .cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .titulo-grupo { display: grid; gap: 6px; min-width: 0; }
+  .contexto { margin: 0; font-size: 13px; color: var(--txt2); overflow-wrap: anywhere; }
+  .identidad { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .monograma { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--hoy-suave); color: var(--txt); font: 700 13px/1 var(--titulo); }
+  .monograma.oficial { background: var(--hoy-suave-hover); color: var(--hoy-titulo); }
+  h3 { margin: 0; font: 700 28px/1.08 var(--titulo); color: var(--hoy-titulo); overflow-wrap: anywhere; }
+  h4 { margin: 0; font: 600 16px/1.2 var(--sans); color: var(--txt); }
+  .descripcion { margin: 0; font-size: 15px; line-height: 1.5; color: var(--txt); overflow-wrap: anywhere; }
+  .enlaces { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bloque { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); min-width: 0; }
+  .comp-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .nota { margin: 0; font-size: 13px; line-height: 1.45; color: var(--txt2); overflow-wrap: anywhere; }
+  .nota.disponible { color: var(--hoy-verde); font-weight: 500; }
+  .nota.aviso, .error { color: var(--hoy-rojo-texto); font-size: 13px; margin: 0; }
+  .lista-componentes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .plegable { padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); font-size: 13px; color: var(--txt2); }
+  .plegable summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; font-weight: 600; color: var(--txt2); cursor: default; }
+  .plegable summary::-webkit-details-marker { display: none; }
+  .plegable summary:hover { color: var(--txt); }
+  .tecnico { display: grid; gap: 10px; margin-top: 10px; }
+  .metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 10px 14px; margin: 0; }
+  .metricas > div { display: grid; gap: 2px; }
+  dt { font-size: 13px; color: var(--txt3); }
+  dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; }
+  .no-resueltos { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 13px; max-height: 10rem; overflow: auto; }
+  .silueta { display: grid; gap: 10px; }
+  .silueta i { display: block; height: 18px; border-radius: 8px; background: var(--hoy-suave); }
+  .aviso-error { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fondo); font-size: 13px; }
+  .aviso-error strong { display: flex; align-items: center; gap: 6px; color: var(--hoy-rojo-texto); }
 </style>

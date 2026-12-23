@@ -1,9 +1,9 @@
 <script lang="ts">
-  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
-  import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { untrack } from 'svelte';
+  import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { modalNativo } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import ResumenAnalisisReforzado from './ResumenAnalisisReforzado.svelte';
   import {
     formatearBytes,
@@ -119,7 +119,7 @@
 </script>
 
 <dialog
-  class="modal-reforzado modal-biblioteca tarjeta"
+  class="modal-quimera"
   use:modalNativo transition:alternarMovimiento|global={caja}
   aria-modal="true"
   aria-labelledby="titulo-aprobacion-l5"
@@ -128,14 +128,10 @@
 >
   <header class="cabecera">
     <div class="titulos">
-      <div class="etiquetas">
-        <span class="pil necesita">Aprobación reforzada</span>
-        <PastillaCategoria texto={nombreTipoSingular(propuesta.tipo)} />
-        <span class={`pil ${seguridad.clase}`}>{seguridad.etiqueta}</span>
-        {#if propuesta.esActualizacion}
-          <span class="pil necesita">Actualización (vuelve a apagado)</span>
-        {/if}
-      </div>
+      <p class="contexto">
+        Aprobación reforzada · {nombreTipoSingular(propuesta.tipo)} · <span class:alerta={seguridad.bloqueado || seguridad.clase === 'necesita'}>{seguridad.etiqueta}</span>
+        {#if propuesta.esActualizacion} · Actualización (vuelve a apagado){/if}
+      </p>
       <h3 id="titulo-aprobacion-l5">
         {propuesta.esActualizacion ? 'Revisar actualización reforzada' : 'Revisar MCP o plugin'}: {propuesta.name}
       </h3>
@@ -144,15 +140,15 @@
         Se guarda <strong>apagado por defecto</strong>; para activarlo se exigirá una segunda confirmación.
       </p>
     </div>
-    <button type="button" class="b chico fantasma" disabled={aprobando} onclick={cancelar} aria-label="Cerrar revisión reforzada">
-      <Icono nombre="cerrar" />
+    <BotonPagina variante="discreto" tamano="fila" disabled={aprobando} onclick={cancelar} aria-label="Cerrar revisión reforzada">
+      <Icono nombre="cerrar" tamano={15} />
       Cerrar
-    </button>
+    </BotonPagina>
   </header>
 
   <div class="contenido">
-    <div class="banda aviso" role="status">
-      <Icono nombre="candado" />
+    <div class="aviso-estado precaucion" role="status">
+      <Icono nombre="candado" tamano={16} />
       <div class="tx">
         <strong>Apagado por defecto y dentro del aislamiento</strong>
         <span>
@@ -167,8 +163,8 @@
     <ResumenAnalisisReforzado analisis={propuesta.analisis} />
 
     {#if propuesta.requiereConfirmarPrecaucion}
-      <section class="banda aviso" role="status" aria-label="Aviso de precaución">
-        <Icono nombre="alerta" />
+      <section class="aviso-estado precaucion" role="status" aria-label="Aviso de precaución">
+        <Icono nombre="alerta" tamano={16} />
         <div class="tx">
           <strong>Aviso de precaución (CAUTION · Skillspector)</strong>
           <span>Revisión de terceros ({propuesta.skillspector?.issueCount ?? 0} hallazgos). Lee todos los archivos con cuidado.</span>
@@ -181,7 +177,7 @@
     {/if}
 
     <dl class="ficha" aria-label="Integridad y metadatos">
-      <div><dt>Licencia</dt><dd class:aviso-texto={sinLicencia}>{sinLicencia ? 'Sin dato en el catálogo' : textoLicencia(propuesta.license)}</dd></div>
+      <div><dt>Licencia</dt><dd class:alerta={sinLicencia}>{sinLicencia ? 'Sin dato en el catálogo' : textoLicencia(propuesta.license)}</dd></div>
       <div><dt>Autor</dt><dd>{textoAutor(propuesta.author)}</dd></div>
       <div><dt>Commit fijado</dt><dd class="mono" title={propuesta.commitSha}>{formatearCommitCorto(propuesta.commitSha)}</dd></div>
       <div><dt>Huella SHA-256</dt><dd class="mono" title={propuesta.sha256Total}>{formatearShaCorto(propuesta.sha256Total)}</dd></div>
@@ -189,8 +185,8 @@
     </dl>
 
     {#if propuesta.esActualizacion}
-      <div class="banda aviso" role="status">
-        <Icono nombre="ordenar" />
+      <div class="aviso-estado" role="status">
+        <Icono nombre="ordenar" tamano={16} />
         <div class="tx">
           <strong>{propuesta.hayCambios ? 'Comparación con la versión instalada' : 'Ya tienes esta misma versión'}</strong>
           <span class="mono">
@@ -207,19 +203,18 @@
     <section class="visor-seccion" aria-label="Revisión obligatoria de archivos">
       <div class="visor-cabecera">
         <div class="visor-titulo">
-          <div class="visor-titulo-linea">
-            <h4>Todos los archivos</h4>
-            <span class={`pil mono ${progreso.completo ? 'trabajando' : 'necesita'}`}>
+          <h4>
+            Todos los archivos
+            <span class="progreso" class:completo={progreso.completo}>
               {progreso.revisados}/{progreso.total} revisados
             </span>
-          </div>
+          </h4>
           <p class="nota">Debes inspeccionar todos los archivos fijados antes de guardar.</p>
         </div>
         {#if !progreso.completo && progreso.siguientePendiente}
-          <button type="button" class="b chico" onclick={irAlSiguientePendiente}>
-            <Icono nombre="sig" />
+          <BotonPagina variante="suave" tamano="fila" onclick={irAlSiguientePendiente}>
             Siguiente pendiente
-          </button>
+          </BotonPagina>
         {/if}
       </div>
 
@@ -231,24 +226,22 @@
             <li>
               <button
                 type="button"
-                class="item-archivo tarjeta-interactiva"
+                class="item-archivo"
                 class:activo={archivoActual?.rutaRelativa === arch.rutaRelativa}
                 aria-current={archivoActual?.rutaRelativa === arch.rutaRelativa ? 'true' : undefined}
                 onclick={() => seleccionarArchivo(arch.rutaRelativa)}
               >
-                <div class="item-top">
+                <span class="item-top">
                   <span class="mono ruta">{arch.rutaRelativa}</span>
-                  <span class={`pil ${visto ? 'trabajando' : 'necesita'}`}>{visto ? 'Visto' : 'Pendiente'}</span>
-                </div>
-                <div class="item-meta mono">
+                  <span class="estado-visto" class:visto>{visto ? 'Visto' : 'Pendiente'}</span>
+                </span>
+                <span class="item-meta mono">
                   <span>{formatearBytes(arch.bytes)}</span>
-                  {#if bloqueado}
-                    <span class="pil error">Bloqueado</span>
-                  {/if}
+                  {#if bloqueado}<span class="alerta">Bloqueado</span>{/if}
                   {#if propuesta.esActualizacion}
-                    <span class={`pil ${claseEstadoCambio(arch.estadoCambio)}`}>{etiquetaEstadoCambio(arch.estadoCambio)}</span>
+                    <span class={claseEstadoCambio(arch.estadoCambio)}>{etiquetaEstadoCambio(arch.estadoCambio)}</span>
                   {/if}
-                </div>
+                </span>
               </button>
             </li>
           {/each}
@@ -256,11 +249,9 @@
 
         {#if archivoActual}
           <div class="marco-codigo">
-            <div class="codigo-meta mono">
-              <span>{archivoActual.rutaRelativa}</span>
-              <span>{formatearBytes(archivoActual.bytes)}</span>
-              <span title={archivoActual.sha256}>sha256:{formatearShaCorto(archivoActual.sha256)}</span>
-            </div>
+            <p class="codigo-meta mono">
+              {archivoActual.rutaRelativa} · {formatearBytes(archivoActual.bytes)} · <span title={archivoActual.sha256}>sha256:{formatearShaCorto(archivoActual.sha256)}</span>
+            </p>
             <pre class="codigo"><code>{archivoActual.contenido}</code></pre>
           </div>
         {/if}
@@ -276,8 +267,8 @@
     </label>
 
     {#if error}
-      <div class="banda" role="alert">
-        <Icono nombre="alerta" />
+      <div class="aviso-estado error" role="alert">
+        <Icono nombre="alerta" tamano={16} />
         <div class="tx"><strong>No se pudo guardar</strong><span>{error}</span></div>
       </div>
     {/if}
@@ -288,42 +279,64 @@
       {estadoAprobacion.ok ? 'Listo para guardar en estado apagado. Podrás activarlo después con segunda confirmación.' : estadoAprobacion.motivo}
     </p>
     <div class="acciones-pie">
-      <button type="button" class="b" disabled={aprobando} onclick={cancelar}>Cancelar</button>
-      <button type="button" class="b primario" disabled={!estadoAprobacion.ok || aprobando} onclick={aprobar}>
-        <Icono nombre={aprobando ? 'girando' : 'check'} clase={aprobando ? 'gira' : ''} />
-        {aprobando ? 'Guardando…' : propuesta.esActualizacion ? 'Actualizar (queda apagado)' : 'Guardar apagado en proyecto'}
-      </button>
+      <BotonPagina variante="discreto" tamano="fila" disabled={aprobando} onclick={cancelar}>Cancelar</BotonPagina>
+      <BotonPagina
+        variante="lleno"
+        tamano="fila"
+        disabled={!estadoAprobacion.ok || aprobando}
+        ocupado={aprobando}
+        textoOcupado="Guardando…"
+        onclick={aprobar}
+      >
+        {propuesta.esActualizacion ? 'Actualizar (queda apagado)' : 'Guardar apagado en proyecto'}
+      </BotonPagina>
     </div>
   </footer>
 </dialog>
 
 <style>
-  .modal-reforzado { width: min(68rem, calc(100vw - 2rem)); }
-  .titulos { display: grid; gap: 0.35rem; min-width: 0; flex: 1; }
-  .etiquetas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  h3, h4, p, dl, dd, ul { margin: 0; }
-  h3 { font-size: var(--f-dialogo); font-weight: 650; overflow-wrap: anywhere; }
-  h4 { font-size: var(--f-base); font-weight: 650; }
-  .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0.5rem 0.9rem; padding: 0.75rem 0.85rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); font-size: var(--f-sec); }
-  dt { font-size: var(--f-etiqueta); color: var(--txt3); }
-  dd { color: var(--txt); font-weight: 600; overflow-wrap: anywhere; }
-  .visor-seccion { display: grid; gap: 0.55rem; min-width: 0; }
-  .visor-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .visor-titulo { display: grid; gap: 0.2rem; }
-  .visor-titulo-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
-  .visor-grid { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); gap: 0.75rem; min-width: 0; align-items: start; }
-  .lista-archivos { display: grid; gap: 0.4rem; list-style: none; padding: 0; max-height: 18rem; overflow: auto; }
-  .item-archivo { display: grid; gap: 0.25rem; width: 100%; padding: 0.55rem 0.65rem; text-align: left; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); color: var(--txt); }
-  .item-top, .item-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem; }
-  .item-meta { font-size: var(--f-etiqueta); color: var(--txt3); }
-  .ruta { overflow-wrap: anywhere; font-size: var(--f-sec); }
-  .codigo { padding: 0.7rem; max-height: 18rem; overflow: auto; color: var(--txt); font: 400 0.75rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: default; }
-  .caja-confirmacion { padding: 0.75rem 0.85rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); font-weight: 550; }
-  .caja-confirmacion:has(input:checked) { border-color: color-mix(in srgb, var(--pri) 55%, var(--linea)); background: var(--prif); }
-  .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  @media (max-width: 820px) {
-    .visor-grid { grid-template-columns: minmax(0, 1fr); }
-    .lista-archivos { max-height: 11rem; }
+  .modal-quimera { width: min(68rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 0; border-radius: 16px; background: var(--hoy-fondo); color: var(--txt); font: 14px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; box-shadow: 0 20px 60px color-mix(in srgb, var(--bg) 55%, transparent); }
+  .modal-quimera::backdrop { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+  .cabecera { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; padding: 20px 24px 16px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); }
+  .titulos { display: grid; gap: 4px; min-width: 0; flex: 1; }
+  .contexto { margin: 0; font-size: 13px; color: var(--txt2); }
+  h3 { margin: 0; font: 700 clamp(24px, 3vw, 32px)/1.06 var(--titulo); letter-spacing: -0.02em; color: var(--hoy-titulo); overflow-wrap: anywhere; }
+  h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font: 600 15px var(--sans); color: var(--txt); }
+  .progreso { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--hoy-rojo-texto); }
+  .progreso.completo { color: var(--hoy-verde); }
+  .contenido { overflow: auto; overscroll-behavior: contain; padding: 18px 24px; display: grid; gap: 16px; align-content: start; }
+  .ficha, .marco-codigo { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); }
+  .nota, .codigo-meta { margin: 0; font-size: 13px; color: var(--txt2); line-height: 1.45; overflow-wrap: anywhere; }
+  .alerta { color: var(--hoy-rojo-texto); font-weight: 500; }
+  .aviso-estado { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); font-size: 13px; }
+  .aviso-estado.precaucion > :global(.ic), .aviso-estado.error > :global(.ic), .aviso-estado.precaucion strong, .aviso-estado.error strong { color: var(--hoy-rojo-texto); }
+  .aviso-estado .tx { display: grid; gap: 4px; flex: 1; min-width: 0; }
+  .aviso-estado span { color: var(--txt2); line-height: 1.45; }
+  .ficha { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 10px 16px; margin: 0; }
+  .ficha > div { display: grid; gap: 2px; }
+  dt { font-size: 13px; color: var(--txt3); }
+  dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--txt); overflow-wrap: anywhere; }
+  .visor-seccion { display: grid; gap: 10px; min-width: 0; }
+  .visor-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .visor-titulo { display: grid; gap: 2px; }
+  .visor-grid { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); gap: 12px; min-width: 0; align-items: start; }
+  .lista-archivos { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 18rem; overflow: auto; }
+  .item-archivo { display: grid; gap: 4px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--txt); text-align: start; }
+  .item-archivo:hover, .item-archivo.activo { background: var(--hoy-fila); }
+  .item-top, .item-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+  .ruta { font-size: 13px; overflow-wrap: anywhere; }
+  .item-meta { font-size: 13px; color: var(--txt3); }
+  .estado-visto { font-size: 13px; color: var(--hoy-rojo-texto); font-weight: 500; }
+  .estado-visto.visto { color: var(--hoy-verde); }
+  .codigo { margin: 0; max-height: 18rem; overflow: auto; color: var(--txt); font: 400 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .casilla { display: flex; align-items: flex-start; gap: 8px; color: var(--txt); font-size: 13px; line-height: 1.45; }
+  .casilla span { color: var(--txt); }
+  .caja-confirmacion { padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); font-weight: 500; }
+  .pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 24px; background: var(--hoy-fila); border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); }
+  .pie .nota { flex: 1 1 18rem; }
+  .acciones-pie { display: flex; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 820px) { .modal-quimera { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .visor-grid { grid-template-columns: minmax(0, 1fr); }
+  .lista-archivos { max-height: 11rem; }
   }
 </style>

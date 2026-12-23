@@ -14,14 +14,15 @@
   $effect(() => { void consultar(); });
 </script>
 
-<label>
+<label class="usar-siempre">
   <input type="checkbox" checked={marcada} disabled={deshabilitado}
     onchange={e => void consultar([{ id, marcada: e.currentTarget.checked }])} />
-  Usar siempre en todos los proyectos
+  <span>Usar siempre en todos los proyectos</span>
 </label>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <style>
-  label { display: flex; align-items: center; gap: 6px; font-size: var(--f-sec); color: var(--txt2); }
-  p { margin: 0; font-size: var(--f-sec); color: var(--rojo); }
+  .usar-siempre { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--txt2); }
+  .usar-siempre input:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
+  .error { margin: 0; font-size: 13px; color: var(--hoy-rojo-texto); }
 </style>

@@ -1,32 +1,27 @@
 <script lang="ts">
-  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
+  import { plegable } from '$lib/ui/transicion';
+  import { untrack } from 'svelte';
   import { menuEntidad } from '$lib/shell/menuEntidad';
+  import Icono from '$lib/ui/Icono.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { contarValoresDistintos } from '$lib/ui/pagina/metricasHerramientasModelo';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
   import AvisoCopiaBiblioteca from './AvisoCopiaBiblioteca.svelte';
   import MenuBiblioteca from './MenuBiblioteca.svelte';
-  import { navegarFilas } from '$lib/ui/listaEscritorio';
   import InspectorBiblioteca from './InspectorBiblioteca.svelte';
-  import { untrack } from 'svelte';
-  import Icono from '$lib/ui/Icono.svelte';
   import UsarSiempre from './UsarSiempre.svelte';
   import DetalleInstaladoPanel from './DetalleInstalado.svelte';
   import UsoAgentesBiblioteca from './UsoAgentesBiblioteca.svelte';
   import {
     formatearBytes, formatearFechaUnix,
     insigniaSeguridad, nombreTipoSingular,
-    textoAutor,
-    textoLicencia,
   } from './catalogoModelo';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
   import {
     NOTA_ALMACENAMIENTO_QUIMERA,
-    formatearCommitCorto,
-    formatearShaCorto,
     tiposInstalables,
     type DetalleInstalado,
     type FiltroTipoInstalado,
@@ -34,6 +29,7 @@
     type RespuestaInstalados,
   } from './instalacionModelo';
   import { servicioInstalacion } from './instalacionServicio';
+
   let {
     proyecto,
     respuesta,
@@ -44,7 +40,8 @@
     alRecargar,
     alSolicitarActualizacion,
     alQuitarElemento,
-    desinstalando, alDesinstalar,
+    desinstalando,
+    alDesinstalar,
     alIrACatalogo,
     alLimpiarFoco,
   }: {
@@ -56,11 +53,13 @@
     focoId?: string | null;
     alRecargar: () => void;
     alSolicitarActualizacion: (id: string) => void;
-    desinstalando: boolean; alDesinstalar: (id: string) => void;
+    desinstalando: boolean;
+    alDesinstalar: (id: string) => void;
     alQuitarElemento: (id: string) => Promise<void>;
     alIrACatalogo: () => void;
     alLimpiarFoco: () => void;
   } = $props();
+
   let tipo = $state<FiltroTipoInstalado>('todos');
   let texto = $state('');
   let filaOrigen = $state<HTMLButtonElement>();
@@ -73,7 +72,9 @@
   let confirmarQuitarId = $state<string | null>(null);
   let quitandoId = $state<string | null>(null);
   let errorAccion = $state('');
+  let ayudaAbierta = $state(false);
   let turnoDetalle = 0;
+
   async function abrirDetalle(id: string, evento?: MouseEvent) {
     if (evento?.currentTarget instanceof HTMLButtonElement) {
       filaOrigen = evento.currentTarget.closest('li')?.querySelector<HTMLButtonElement>('.item-principal') ?? evento.currentTarget;
@@ -99,17 +100,19 @@
       if (actual === turnoDetalle) cargandoDetalle = false;
     }
   }
+
   function cerrarDetalle() {
     ++turnoDetalle;
     seleccionId = null;
     detalle = null;
     errorDetalle = '';
     cargandoDetalle = false;
-    if (listaElementos?.closest('.cuerpo')?.contains(document.activeElement)) {
+    if (listaElementos?.closest('.vista-dividida')?.contains(document.activeElement)) {
       (filaOrigen?.isConnected ? filaOrigen : listaElementos?.querySelector<HTMLButtonElement>('button.item-principal'))?.focus();
     }
     filaOrigen = undefined;
   }
+
   async function confirmarQuitar(id: string) {
     if (quitandoId) return;
     quitandoId = id;
@@ -124,6 +127,7 @@
       quitandoId = null;
     }
   }
+
   let ultimoProyectoId: string | null = null;
   $effect(() => {
     const proyId = proyecto?.id ?? null;
@@ -141,6 +145,7 @@
       }
     });
   });
+
   $effect(() => {
     const id = focoId;
     const proyId = proyecto?.id;
@@ -151,6 +156,7 @@
       }
     });
   });
+
   const filtrados = $derived.by(() => {
     const lista = respuesta?.elementos ?? [];
     const palabras = texto.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
@@ -161,238 +167,220 @@
       return palabras.every(p => bolsa.includes(p));
     });
   });
+
   const firmaInstalados = $derived(
     (respuesta?.elementos ?? []).map(el => `${el.id}:${el.sha256Total}`).join('|'),
   );
+
+  const resumenLinea = $derived.by(() => {
+    if (!proyecto) return '';
+    if (!respuesta) return `Instalados en ${proyecto.nombre}`;
+    const tiposCount = contarValoresDistintos(respuesta.elementos.map(e => e.tipo));
+    return `${respuesta.total} ${respuesta.total === 1 ? 'instalada' : 'instaladas'} en ${proyecto.nombre} · ${tiposCount} ${tiposCount === 1 ? 'tipo' : 'tipos'} · ${filtrados.length} ${filtrados.length === 1 ? 'coincidencia' : 'coincidencias'}`;
+  });
 </script>
-<PaginaHerramienta cabeceraLocal titulo="Instaladas" ocupado={cargando}>
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Instaladas" valor={respuesta?.total} />
-      <TarjetaMetrica etiqueta="Tipos instalados" valor={respuesta ? contarValoresDistintos(respuesta.elementos.map(e => e.tipo)) : null} />
-      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta ? filtrados.length : null} />
-    {/snippet}
-<section class="instalados" aria-label="Mis instalados">
-  {#if !proyecto}
-    <Tarjeta><EstadoVacio icono="maletin" titulo="Selecciona o crea un proyecto"
-      detalle="Las skills instaladas se guardan en este equipo y cada proyecto elige cuáles usa.">
-      <button class="control-vista" onclick={alIrACatalogo}>Explorar catálogo</button>
-    </EstadoVacio></Tarjeta>
-  {:else}
-    <div class="resumen-cabecera tarjeta">
-      <div class="meta">
-        <p>
-          Instalados en <strong>{proyecto.nombre}</strong>
-          {#if respuesta}
-            · {respuesta.total} elementos
-          {/if}
-        </p>
-      </div>
-      <button type="button" class="b chico" disabled={cargando} onclick={alRecargar}>
-        <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
-        Actualizar lista
-      </button>
-    </div>
-    <ComoFunciona>
-      <p>{NOTA_ALMACENAMIENTO_QUIMERA}</p>
-      {#if respuesta}<p class="mono">{respuesta.ubicacion}</p>{/if}
-    </ComoFunciona>
-    <UsoAgentesBiblioteca proyectoId={proyecto.id} {firmaInstalados} />
-    <div class="barra-filtros">
-      <nav class="tipos" aria-label="Filtrar instalados por tipo">
-        <button type="button" class="b chico" aria-pressed={tipo === 'todos'} onclick={() => { tipo = 'todos'; }}>
-          Todos
-          {#if respuesta}<span class="cuenta mono">{respuesta.elementos.length}</span>{/if}
-        </button>
-        {#each tiposInstalables as t (t.id)}
-          <button type="button" class="b chico" aria-pressed={tipo === t.id} onclick={() => { tipo = t.id; }}>
-            {t.nombre}
-            {#if respuesta}<span class="cuenta mono">{respuesta.conteos[t.id] ?? 0}</span>{/if}
-          </button>
-        {/each}
-      </nav>
-      <div class="campo buscador">
-        <label for="busqueda-instalados">Buscar en instalados</label>
-        <div class="entrada">
-          <Icono nombre="buscar" />
-          <input
-            id="busqueda-instalados"
-            type="search"
-            bind:value={texto}
-            maxlength="80"
-            placeholder="Nombre, categoría o ruta"
-          />
-          {#if texto}
-            <button type="button" onclick={() => { texto = ''; }} aria-label="Limpiar búsqueda de instalados">
-              <Icono nombre="cerrar" />
+
+<div class="vista-dividida" class:con-detalle={seleccionId !== null}>
+  <PaginaQuimera etiqueta="Mis instalados">
+    <section class="instalados" aria-label="Mis instalados">
+      <header class="cabecera-seccion">
+        <div class="titulo-linea">
+          <h1>Instaladas</h1>
+          {#if resumenLinea}<p class="resumen-callado">{resumenLinea}</p>{/if}
+        </div>
+        {#if proyecto}
+          <BotonPagina variante="suave" tamano="fila" disabled={cargando} ocupado={cargando} textoOcupado="Actualizando…" onclick={alRecargar}>
+            Actualizar lista
+          </BotonPagina>
+        {/if}
+      </header>
+
+      {#if !proyecto}
+        <VacioPagina frase="Seleccioná o creá un proyecto. Las skills instaladas se guardan en este equipo y cada proyecto elige cuáles usa.">
+          {#snippet accion()}<BotonPagina variante="lleno" tamano="fila" onclick={alIrACatalogo}>Explorar catálogo</BotonPagina>{/snippet}
+        </VacioPagina>
+      {:else}
+        <div class="filtros-linea">
+          <div class="buscador">
+            <Icono nombre="buscar" tamano={16} />
+            <input
+              id="busqueda-instalados"
+              type="search"
+              aria-label="Buscar en instalados"
+              bind:value={texto}
+              maxlength="80"
+              placeholder="Buscar por nombre, categoría o ruta"
+            />
+            {#if texto}
+              <button type="button" class="limpiar-btn" onclick={() => { texto = ''; }} aria-label="Limpiar búsqueda de instalados">
+                <Icono nombre="cerrar" tamano={14} />
+              </button>
+            {/if}
+          </div>
+
+          <nav class="tipos" aria-label="Filtrar instalados por tipo">
+            <button type="button" class="filtro-btn" aria-pressed={tipo === 'todos'} onclick={() => { tipo = 'todos'; }}>
+              Todos{#if respuesta} · {respuesta.elementos.length}{/if}
             </button>
-          {/if}
+            {#each tiposInstalables as t (t.id)}
+              <button type="button" class="filtro-btn" aria-pressed={tipo === t.id} onclick={() => { tipo = t.id; }}>
+                {t.nombre}{#if respuesta} · {respuesta.conteos[t.id] ?? 0}{/if}
+              </button>
+            {/each}
+          </nav>
         </div>
-      </div>
-    </div>
-    {#if error}
-      <div class="banda" role="alert">
-        <Icono nombre="alerta" />
-        <div class="tx">
-          <strong>No se pudo leer «Mis instalados»</strong>
-          <span>{error}</span>
-        </div>
-        <button type="button" class="b chico" onclick={alRecargar}>Reintentar</button>
-      </div>
-    {/if}
-    {#if errorAccion}
-      <div class="banda" role="alert">
-        <Icono nombre="alerta" />
-        <div class="tx">
-          <strong>Error en la acción</strong>
-          <span>{errorAccion}</span>
-        </div>
-        <button type="button" class="b chico fantasma" onclick={() => { errorAccion = ''; }}>Cerrar</button>
-      </div>
-    {/if}
-    {#if cargando && !respuesta}
-      <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando elementos instalados">
-        <i></i><i></i><i></i>
-      </div>
-    {:else if respuesta && respuesta.elementos.length === 0}
-      <Tarjeta><EstadoVacio icono="descargar" titulo={`Sin elementos instalados en ${proyecto.nombre}`}
-        detalle="Consulta el catálogo para revisar los archivos y las condiciones de instalación.">
-        <button class="control-vista" onclick={alIrACatalogo}>Ir al catálogo</button>
-      </EstadoVacio></Tarjeta>
-    {:else if respuesta}
-      <div class="cuerpo" class:con-detalle={seleccionId !== null} class:inspector-fijo={filtrados.length > 0}>
-        <div class="columna-lista">
-          {#if filtrados.length === 0}
-            <Tarjeta><EstadoVacio icono="buscar" titulo="Sin coincidencias"
-              detalle="Cambia el tipo o el texto de búsqueda.">
-              <button class="control-vista" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</button>
-            </EstadoVacio></Tarjeta>
-          {:else}
-            <Tarjeta titulo="Inventario">
-            <ul class="lista-inventario" bind:this={listaElementos} use:navegarFilas={'button.item-principal'}>
-              {#each filtrados as el (el.id)}
-                {@const copia = respuesta?.revisiones?.find(copia => copia.id === el.id)}
-                {@const seg = insigniaSeguridad(copia ? copia.revision : el.skillspector)}
-                {@const preparandoEste = preparandoId === el.id}
-                {@const quitandoEste = quitandoId === el.id}
-                <li class="tarjeta-interactiva" class:activo={seleccionId === el.id}>
-                  <button
-                    type="button"
-                    class="item-principal"
-                    aria-current={seleccionId === el.id ? 'true' : undefined}
-                    onclick={(e) => abrirDetalle(el.id, e)}
-                    oncontextmenu={e => void menuEntidad(e, { tipo: 'skill', abrir: () => void abrirDetalle(el.id), ruta: respuesta?.ubicacion })}
-                  >
-                    <div class="item-top">
-                      <div class="item-titulo">
-                        <strong>{el.name}</strong>
-                        <span class="pil trabajando">Instalado</span>
-                        <PastillaCategoria texto={nombreTipoSingular(el.tipo)} />
-                        <PastillaCategoria texto={el.category} />
-                      </div>
-                      <span class={`pil ${seg.clase}`}>{seg.etiqueta}</span>
-                    </div>
-                    <p class="desc">{el.description || 'Sin descripción indicada.'}</p>
-                    <div class="item-meta">
-                      <span>Autor: <strong>{textoAutor(el.author)}</strong></span>
-                      <span>Licencia: <strong>{textoLicencia(el.license)}</strong></span>
-                      <span class="mono" title={el.commitSha}>commit:{formatearCommitCorto(el.commitSha)}</span>
-                      <span class="mono" title={el.sha256Total}>sha256:{formatearShaCorto(el.sha256Total)}</span>
-                      <span class="mono">{el.archivos.length} {el.archivos.length === 1 ? 'archivo' : 'archivos'} · {formatearBytes(el.bytesTotales)}</span>
-                      <span>Actualizado: {formatearFechaUnix(el.actualizadoEn)}</span>
-                    </div>
-                  </button>
-                  {#if proyecto.id === 'equipo' && el.tipo === 'skills'}<UsarSiempre id={el.id} deshabilitado={copia?.bloqueada} />{/if}
-                  {#if copia}<AvisoCopiaBiblioteca {copia} {desinstalando} alDesinstalar={() => alDesinstalar(el.id)} />{/if}
-                  <MenuBiblioteca nombre={el.name}>
-                    <button type="button" class="b chico" data-cierra-popover onclick={(e) => abrirDetalle(el.id, e)}>
-                      <Icono nombre="ojo" />
-                      Ver archivos
-                    </button>
-                    <button
-                      type="button"
-                      class="b chico"
-                      disabled={preparandoId !== null || quitandoId !== null || copia?.bloqueada}
-                      onclick={() => alSolicitarActualizacion(el.id)}
-                    >
-                      <Icono nombre="girando" clase={preparandoEste ? 'gira' : ''} />
-                      {preparandoEste ? 'Comprobando…' : 'Actualizar'}
-                    </button>
-                    {#if !copia?.bloqueada && confirmarQuitarId === el.id}
-                      <span class="grupo-confirmar">
-                        <button
-                          type="button"
-                          class="b chico peligro"
-                          disabled={quitandoId !== null}
-                          onclick={() => confirmarQuitar(el.id)}
-                        >
-                          {quitandoEste ? 'Quitando…' : 'Confirmar quitar'}
-                        </button>
-                        <button
-                          type="button"
-                          class="b chico fantasma"
-                          disabled={quitandoId !== null}
-                          onclick={() => { confirmarQuitarId = null; }}
-                        >
-                          Cancelar
-                        </button>
-                      </span>
-                    {:else if !copia?.bloqueada}
+
+        {#if error}
+          <div class="aviso-error" role="alert">
+            <div class="tx">
+              <strong><Icono nombre="alerta" tamano={15} /> No se pudo leer «Mis instalados»</strong>
+              <span>{error}</span>
+            </div>
+            <BotonPagina variante="suave" tamano="fila" onclick={alRecargar}>Reintentar</BotonPagina>
+          </div>
+        {/if}
+
+        {#if errorAccion}
+          <div class="aviso-error" role="alert">
+            <div class="tx">
+              <strong><Icono nombre="alerta" tamano={15} /> Error en la acción</strong>
+              <span>{errorAccion}</span>
+            </div>
+            <BotonPagina variante="discreto" tamano="fila" onclick={() => { errorAccion = ''; }}>Cerrar</BotonPagina>
+          </div>
+        {/if}
+
+        {#if cargando && !respuesta}
+          <div class="silueta-lista" role="status" aria-label="Cargando elementos instalados">
+            <i></i><i></i><i></i>
+          </div>
+        {:else if respuesta && respuesta.elementos.length === 0}
+          <VacioPagina frase={`Sin elementos instalados en ${proyecto.nombre}. Consultá el catálogo para revisar los archivos y las condiciones de instalación.`}>
+            {#snippet accion()}<BotonPagina variante="lleno" tamano="fila" onclick={alIrACatalogo}>Ir al catálogo</BotonPagina>{/snippet}
+          </VacioPagina>
+        {:else if respuesta}
+          <div class="columna-lista">
+            {#if filtrados.length === 0}
+              <VacioPagina frase="Sin coincidencias. Cambiá el tipo o el texto de búsqueda.">
+                {#snippet accion()}<BotonPagina variante="suave" tamano="fila" onclick={() => { tipo = 'todos'; texto = ''; }}>Limpiar filtros</BotonPagina>{/snippet}
+              </VacioPagina>
+            {:else}
+              <ul class="lista-plana" bind:this={listaElementos} use:navegarFilas={'button.item-principal'}>
+                {#each filtrados as el (el.id)}
+                  {@const copia = respuesta?.revisiones?.find(copia => copia.id === el.id)}
+                  {@const seg = insigniaSeguridad(copia ? copia.revision : el.skillspector)}
+                  {@const preparandoEste = preparandoId === el.id}
+                  {@const quitandoEste = quitandoId === el.id}
+                  <li class="fila-envoltorio" class:activo={seleccionId === el.id}>
+                    <div class="fila-principal">
                       <button
                         type="button"
-                        class="b chico peligro"
-                        disabled={preparandoId !== null || quitandoId !== null}
-                        onclick={() => { confirmarQuitarId = el.id; }}
+                        class="item-principal"
+                        aria-current={seleccionId === el.id ? 'true' : undefined}
+                        onclick={(e) => abrirDetalle(el.id, e)}
+                        oncontextmenu={e => void menuEntidad(e, { tipo: 'skill', abrir: () => void abrirDetalle(el.id), ruta: respuesta?.ubicacion })}
                       >
-                        <Icono nombre="cerrar" />
-                        Quitar
+                        <span class="marca" aria-hidden="true">
+                          <Icono nombre={el.tipo === 'agents' ? 'nodo' : 'libro'} tamano={20} />
+                        </span>
+                        <span class="cuerpo-fila">
+                          <span class="linea-nombre">
+                            <strong class="nombre">{el.name}</strong>
+                            <span class="meta-inline">
+                              Instalado · {nombreTipoSingular(el.tipo)} · {el.category}
+                              · <span class:alerta={seg.bloqueado || seg.clase === 'necesita'}>{seg.etiqueta}</span>
+                            </span>
+                          </span>
+                          <span class="desc">{el.description || 'Sin descripción indicada.'}</span>
+                          <span class="meta-chica">
+                            {el.archivos.length} {el.archivos.length === 1 ? 'archivo' : 'archivos'} · {formatearBytes(el.bytesTotales)} · {formatearFechaUnix(el.actualizadoEn)}
+                          </span>
+                        </span>
                       </button>
+
+                      <div class="acciones-fila">
+                        <MenuBiblioteca nombre={el.name}>
+                          <button type="button" data-cierra-popover onclick={(e) => abrirDetalle(el.id, e)}>
+                            <Icono nombre="ojo" tamano={15} />
+                            Ver archivos
+                          </button>
+                          <button
+                            type="button"
+                            disabled={preparandoId !== null || quitandoId !== null || copia?.bloqueada}
+                            onclick={() => alSolicitarActualizacion(el.id)}
+                          >
+                            <Icono nombre="girando" tamano={15} clase={preparandoEste ? 'gira' : ''} />
+                            {preparandoEste ? 'Comprobando…' : 'Actualizar'}
+                          </button>
+                          {#if !copia?.bloqueada && confirmarQuitarId === el.id}
+                            <button type="button" class="peligro" disabled={quitandoId !== null} onclick={() => confirmarQuitar(el.id)}>
+                              {quitandoEste ? 'Quitando…' : 'Confirmar quitar'}
+                            </button>
+                            <button type="button" disabled={quitandoId !== null} onclick={() => { confirmarQuitarId = null; }}>
+                              Cancelar
+                            </button>
+                          {:else if !copia?.bloqueada}
+                            <button type="button" class="peligro" disabled={preparandoId !== null || quitandoId !== null} onclick={() => { confirmarQuitarId = el.id; }}>
+                              <Icono nombre="cerrar" tamano={15} />
+                              Quitar
+                            </button>
+                          {/if}
+                        </MenuBiblioteca>
+                      </div>
+                    </div>
+
+                    {#if proyecto.id === 'equipo' && el.tipo === 'skills'}
+                      <div class="fila-extra"><UsarSiempre id={el.id} deshabilitado={copia?.bloqueada} /></div>
                     {/if}
-                  </MenuBiblioteca>
-                </li>
-              {/each}
-            </ul>
-            </Tarjeta>
-          {/if}
-        </div>
-        {#if seleccionId !== null}
-          {#key seleccionId}
-          <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
-            <DetalleInstaladoPanel
-                {detalle}
-                cargando={cargandoDetalle}
-                error={errorDetalle}
-                preparandoActualizacion={preparandoId === seleccionId}
-                quitando={quitandoId === seleccionId}
-                alCerrar={cerrarDetalle}
-                alReintentar={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
-                alActualizar={alSolicitarActualizacion}
-                alQuitar={confirmarQuitar}
-              />
-          </InspectorBiblioteca>
-        {/key}
-        {:else if filtrados.length}
-          <p class="inspector-vacio estado-escritorio">Selecciona un elemento para ver su ficha.</p>
+                    {#if copia}
+                      <div class="fila-extra"><AvisoCopiaBiblioteca {copia} {desinstalando} alDesinstalar={() => alDesinstalar(el.id)} /></div>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
         {/if}
-      </div>
-    {/if}
+
+        <UsoAgentesBiblioteca proyectoId={proyecto.id} {firmaInstalados} />
+
+        <details use:plegable class="como-funciona" bind:open={ayudaAbierta}>
+          <summary>
+            <span>Cómo funciona</span>
+            <IndicadorDespliegue abierto={ayudaAbierta} />
+          </summary>
+          <div class="como-cuerpo">
+            <p>{NOTA_ALMACENAMIENTO_QUIMERA}</p>
+            {#if respuesta}<p class="mono">{respuesta.ubicacion}</p>{/if}
+          </div>
+        </details>
+      {/if}
+    </section>
+  </PaginaQuimera>
+
+  {#if seleccionId !== null}
+    <div class="panel-inspector">
+      {#key seleccionId}
+        <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
+          <DetalleInstaladoPanel
+            {detalle}
+            cargando={cargandoDetalle}
+            error={errorDetalle}
+            preparandoActualizacion={preparandoId === seleccionId}
+            quitando={quitandoId === seleccionId}
+            alCerrar={cerrarDetalle}
+            alReintentar={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
+            alActualizar={alSolicitarActualizacion}
+            alQuitar={confirmarQuitar}
+          />
+        </InspectorBiblioteca>
+      {/key}
+    </div>
   {/if}
-</section>
-</PaginaHerramienta>
+</div>
+
 <style>
-  .instalados { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
-  p { margin: 0; color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
-  .resumen-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.75rem 0.95rem; }
-  .barra-filtros { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.6rem 1rem; }
-  .meta { display: grid; gap: 0.2rem; min-width: 0; flex: 1 1 18rem; }
-  .tipos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .buscador { flex: 1 1 14rem; max-width: 24rem; }
-  .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  .item-principal { display: grid; gap: 0.45rem; text-align: left; width: 100%; color: var(--txt); border-radius: var(--r-sm); }
-  .item-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
-  .item-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
-  .item-titulo strong { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
-  .desc { font-size: var(--f-base); color: var(--txt2); line-height: 1.45; }
-  .item-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; font-size: var(--f-sec); color: var(--txt3); }
-  .item-meta strong { color: var(--txt2); font-weight: 600; }
-  @container biblioteca (max-width: 520px) { .buscador { max-width: none; width: 100%; } }
+  .vista-dividida { flex: 1; min-height: 0; min-width: 0; display: flex; } .panel-inspector { flex: 0 0 clamp(320px, 38%, 480px); min-width: 0; min-height: 0; overflow: auto; background: var(--hoy-fila); } .instalados { display: grid; gap: 18px; min-width: 0; color: var(--txt); } .cabecera-seccion { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; } .titulo-linea { display: grid; gap: 4px; flex: 1 1 20rem; min-width: 0; } h1 { margin: 0; font: 700 clamp(28px, 3.8cqi, 42px)/1.05 var(--titulo); letter-spacing: -0.025em; color: var(--hoy-titulo); } .resumen-callado { margin: 0; font-size: 13px; color: var(--txt2); font-variant-numeric: tabular-nums; } .filtros-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 65%, transparent); } .buscador { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 15rem; min-width: 0; min-height: 34px; padding: 0 12px; border-radius: 17px; background: var(--hoy-suave); color: var(--txt2); } .buscador input { flex: 1; min-width: 0; padding: 6px 0; border: 0; background: transparent; color: var(--txt); font: 400 14px var(--sans); } .buscador input:focus-visible { outline: none; } .buscador:focus-within { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; } .limpiar-btn { display: inline-grid; place-items: center; padding: 4px; border: 0; border-radius: 50%; background: transparent; color: var(--txt2); } .tipos { display: flex; flex-wrap: wrap; gap: 4px; } .filtro-btn { min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; background: transparent; color: var(--txt2); font: 500 13px var(--sans); } .filtro-btn:hover { background: var(--hoy-suave); color: var(--txt); } .filtro-btn[aria-pressed='true'] { background: var(--hoy-suave-hover); color: var(--hoy-titulo); font-weight: 600; } .filtro-btn:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; } .aviso-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); font-size: 14px; } .aviso-error .tx { display: grid; gap: 2px; flex: 1 1 16rem; min-width: 0; } .aviso-error strong { display: flex; align-items: center; gap: 6px; color: var(--hoy-rojo-texto); } .aviso-error span { color: var(--txt2); font-size: 13px; } .silueta-lista { display: grid; gap: 10px; } .silueta-lista i { display: block; height: 60px; border-radius: 12px; background: var(--hoy-suave); } .lista-plana { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .fila-envoltorio { display: grid; gap: 6px; margin-inline: -12px; padding: 6px 12px; border-radius: 12px; } .fila-envoltorio:hover, .fila-envoltorio:focus-within, .fila-envoltorio.activo { background: var(--hoy-fila); } .fila-principal { display: flex; align-items: center; gap: 10px; min-width: 0; } .item-principal { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 14px; padding: 6px 0; border: 0; border-radius: 10px; background: transparent; color: var(--txt); text-align: start; } .item-principal:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; } .marca { display: grid; place-items: center; width: 36px; padding-top: 2px; flex: none; color: var(--txt2); } .cuerpo-fila { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; } .linea-nombre { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; } .nombre { font: 600 17px/1.28 var(--sans); color: var(--txt); } .meta-inline { font-size: 13px; color: var(--txt2); } .meta-inline .alerta { color: var(--hoy-rojo-texto); font-weight: 500; } .desc { font-size: 14px; line-height: 1.4; color: var(--txt2); overflow-wrap: anywhere; } .meta-chica { font-size: 13px; color: var(--txt3); font-variant-numeric: tabular-nums; } .acciones-fila { flex: none; opacity: 0; } .fila-envoltorio:hover .acciones-fila, .fila-envoltorio:focus-within .acciones-fila, .fila-envoltorio.activo .acciones-fila { opacity: 1; }
+  @media (hover: none) { .acciones-fila { opacity: 1; } } .fila-extra { padding-inline-start: 50px; } .como-funciona { padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); font-size: 13px; color: var(--txt2); } .como-funciona summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; font-weight: 600; cursor: default; } .como-funciona summary::-webkit-details-marker { display: none; } .como-cuerpo { display: grid; gap: 6px; margin-top: 8px; max-width: 68ch; } .como-cuerpo p { margin: 0; line-height: 1.5; }
+  @container biblioteca (max-width: 820px) { .vista-dividida.con-detalle { flex-direction: column; } .panel-inspector { flex: 0 0 auto; max-height: 55vh; } }
 </style>

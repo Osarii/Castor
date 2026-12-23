@@ -3,9 +3,9 @@
   import { tick, untrack } from 'svelte';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { desde, duraciones } from '$lib/ui/movimiento';
-  import './biblioteca.css';
   import { nav, proyectos } from '$lib/estado';
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import CabeceraBiblioteca from './CabeceraBiblioteca.svelte';
   import InstaladosBiblioteca from './InstaladosBiblioteca.svelte';
   import ModalActivarReforzado from './ModalActivarReforzado.svelte';
@@ -13,22 +13,18 @@
   import ModalAprobacionReforzada from './ModalAprobacionReforzada.svelte';
   import SkillsLocalesBiblioteca from './SkillsLocalesBiblioteca.svelte';
   import ReforzadosBiblioteca from './ReforzadosBiblioteca.svelte';
+  import EstadoPapeleraBiblioteca from './EstadoPapeleraBiblioteca.svelte';
+  import PortadaBiblioteca from './PortadaBiblioteca.svelte';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
-  import {
-    resolverProyectoDestino,
-    type ContextoInstalacionUi, type ElementoInstalado, type PropuestaInstalacion,
-    type ProyectoDestino, type RespuestaInstalados,
-  } from './instalacionModelo';
+  import { resolverProyectoDestino, type ContextoInstalacionUi, type ElementoInstalado, type PropuestaInstalacion, type ProyectoDestino, type RespuestaInstalados } from './instalacionModelo';
   import { servicioInstalacion } from './instalacionServicio';
   import { respuestaDelProyecto } from './proyectoRespuesta';
   import type { ContextoReforzadoUi, ElementoReforzado, PropuestaReforzada, RespuestaReforzados } from './reforzadoModelo';
   import { servicioReforzado } from './reforzadoServicio';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
-
-  import EstadoPapeleraBiblioteca from './EstadoPapeleraBiblioteca.svelte';
   import { estadoPapeleraBiblioteca } from './papeleraBiblioteca.svelte';
   import type { OrigenCopia } from './seguridadBibliotecaModelo';
-  import PortadaBiblioteca from './PortadaBiblioteca.svelte';
+
   type SeccionPanel = 'portada' | 'catalogo' | 'rankings' | 'empresas' | 'instalados' | 'reforzados' | 'github' | 'locales';
   const enTauri = esEntornoTauri();
   let seccion = $state<SeccionPanel>('portada');
@@ -123,7 +119,7 @@
       if (actual === turnoReforzados && proyectoActivo?.id === proyectoId) respuestaReforzados = datos;
     } catch (e) {
       if (actual === turnoReforzados) {
-          errorReforzados = limpiarErrorBiblioteca(e, 'No se pudo cargar «MCPs y plugins».');
+        errorReforzados = limpiarErrorBiblioteca(e, 'No se pudo cargar «MCPs y plugins».');
       }
     } finally {
       if (actual === turnoReforzados) cargandoReforzados = false;
@@ -272,8 +268,7 @@
     reforzado: contextoReforzado,
   });
 </script>
-
-<section class="panel-skills panel-aplicacion vista-escritorio" aria-label="Skills y plugins">
+<section class="panel-skills" aria-label="Skills y plugins">
   <CabeceraBiblioteca
     {seccion}
     {listaProyectos}
@@ -283,18 +278,18 @@
   >
     {#snippet avisos()}
       {#if errorInstalacion}
-        <div class="banda" role="alert">
-          <Icono nombre="alerta" />
-          <div class="tx"><strong>No se pudo preparar la revisión</strong><span>{errorInstalacion}</span></div>
-          <button type="button" class="b chico fantasma" onclick={() => { errorInstalacion = ''; }}>Cerrar</button>
+        <div class="aviso-biblioteca error" role="alert">
+          <Icono nombre="alerta" tamano={18} />
+          <div class="aviso-texto"><strong>No se pudo preparar la revisión</strong><span>{errorInstalacion}</span></div>
+          <BotonPagina variante="discreto" tamano="fila" onclick={() => { errorInstalacion = ''; }}>Cerrar</BotonPagina>
         </div>
       {/if}
 
       {#if avisoInstalacion}
-        <div class="banda exito" role="status">
-          <Icono nombre="hecho" />
-          <div class="tx"><strong>Biblioteca actualizada</strong><span>{avisoInstalacion}</span></div>
-          <button type="button" class="b chico fantasma" onclick={() => { avisoInstalacion = ''; }}>Cerrar</button>
+        <div class="aviso-biblioteca exito" role="status">
+          <Icono nombre="hecho" tamano={18} />
+          <div class="aviso-texto"><strong>Biblioteca actualizada</strong><span>{avisoInstalacion}</span></div>
+          <BotonPagina variante="discreto" tamano="fila" onclick={() => { avisoInstalacion = ''; }}>Cerrar</BotonPagina>
         </div>
       {/if}
 
@@ -317,30 +312,34 @@
         alDesinstalar={id => desinstalar('local', id)}
         bind:revisiones={papelera.revisionesLocales} bind:totalDetectadas={totalLocales} />
 
-      {#if seccion !== 'portada' && !visitadas.includes(seccion)}<p role="status" class="estado-escritorio">Abriendo sección…</p>{/if}
+      {#if seccion !== 'portada' && !visitadas.includes(seccion)}
+        <p role="status" class="estado-carga">Abriendo sección…</p>
+      {/if}
 
       {#if visitadas.includes('catalogo')}
-        <div hidden={seccion !== 'catalogo'}>
-          {#await import('./CatalogoBiblioteca.svelte')}<p role="status">Abriendo catálogo…</p>
+        <div class="panel-seccion" hidden={seccion !== 'catalogo'}>
+          {#await import('./CatalogoBiblioteca.svelte')}<p role="status" class="estado-carga">Abriendo catálogo…</p>
           {:then modulo}<modulo.default alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion}
             alActualizar={() => { void cargarInstalados(); papelera.reescanear(); }} />
-          {:catch}<p role="alert">No se pudo abrir el catálogo.</p>{/await}
+          {:catch}<p role="alert" class="estado-error">No se pudo abrir el catálogo.</p>{/await}
         </div>
       {/if}
       {#if visitadas.includes('rankings')}
-        <div hidden={seccion !== 'rankings'}>
-          {#await import('./RankingsBiblioteca.svelte')}<p role="status">Abriendo rankings…</p>
+        <div class="panel-seccion" hidden={seccion !== 'rankings'}>
+          {#await import('./RankingsBiblioteca.svelte')}<p role="status" class="estado-carga">Abriendo rankings…</p>
           {:then modulo}<modulo.default alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
-          {:catch}<p role="alert">No se pudieron abrir los rankings.</p>{/await}
+          {:catch}<p role="alert" class="estado-error">No se pudieron abrir los rankings.</p>{/await}
         </div>
       {/if}
       {#if seccion === 'empresas' && visitadas.includes('empresas')}
-        {#await import('./EmpresasBiblioteca.svelte')}<p role="status">Abriendo empresas…</p>
-        {:then modulo}<modulo.default alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
-        {:catch}<p role="alert">No se pudieron abrir las empresas.</p>{/await}
+        <div class="panel-seccion">
+          {#await import('./EmpresasBiblioteca.svelte')}<p role="status" class="estado-carga">Abriendo empresas…</p>
+          {:then modulo}<modulo.default alIrAGithub={() => { seccion = 'github'; }} {contextoInstalacion} />
+          {:catch}<p role="alert" class="estado-error">No se pudieron abrir las empresas.</p>{/await}
+        </div>
       {/if}
       {#if seccion === 'instalados' || visitadas.includes('instalados')}
-        <div hidden={seccion !== 'instalados'}>
+        <div class="panel-seccion" hidden={seccion !== 'instalados'}>
           <InstaladosBiblioteca
             proyecto={destinoSkills}
             respuesta={instaladosActuales}
@@ -358,7 +357,7 @@
         </div>
       {/if}
       {#if seccion === 'reforzados' || visitadas.includes('reforzados')}
-        <div hidden={seccion !== 'reforzados'}>
+        <div class="panel-seccion" hidden={seccion !== 'reforzados'}>
           <ReforzadosBiblioteca
             proyecto={proyectoActivo}
             respuesta={reforzadosActuales}
@@ -376,9 +375,11 @@
         </div>
       {/if}
       {#if seccion === 'github' && visitadas.includes('github')}
-        {#await import('./ExploradorGithub.svelte')}<p role="status">Abriendo GitHub…</p>
-        {:then modulo}<modulo.default />
-        {:catch}<p role="alert">No se pudo abrir el explorador de GitHub.</p>{/await}
+        <div class="panel-seccion">
+          {#await import('./ExploradorGithub.svelte')}<p role="status" class="estado-carga">Abriendo GitHub…</p>
+          {:then modulo}<modulo.default />
+          {:catch}<p role="alert" class="estado-error">No se pudo abrir el explorador de GitHub.</p>{/await}
+        </div>
       {/if}
     </div>
   </CabeceraBiblioteca>
@@ -392,3 +393,6 @@
     <ModalActivarReforzado proyecto={proyectoActivo} elemento={activarObjetivo} alActivado={alActivadoReforzado} alCancelar={() => { activarObjetivo = null; }} />
   {/if}
 </section>
+<style>
+  .panel-skills { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; background: var(--hoy-fondo); color: var(--txt); font: 14px/1.4 var(--sans); } .biblioteca-seccion { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; } .panel-seccion { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; } .panel-seccion[hidden] { display: none; } .estado-carga, .estado-error { margin: 0; padding: 24px clamp(20px, 3.6cqi, 48px); font-size: 14px; color: var(--txt2); } .estado-error { color: var(--hoy-rojo-texto); } .aviso-biblioteca { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-radius: 12px; background: var(--hoy-fila); font-size: 14px; color: var(--txt); } .aviso-biblioteca.error { color: var(--hoy-rojo-texto); } .aviso-biblioteca.exito :global(.ic) { color: var(--hoy-verde); } .aviso-texto { flex: 1 1 16rem; display: flex; flex-wrap: wrap; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; } .aviso-texto strong { font-weight: 600; color: var(--txt); } .aviso-biblioteca.error .aviso-texto strong { color: var(--hoy-rojo-texto); } .aviso-texto span { color: var(--txt2); }
+</style>

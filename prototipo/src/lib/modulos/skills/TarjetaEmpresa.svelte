@@ -30,135 +30,61 @@
       empresa.componentesResueltos,
     ),
   );
+  const metaLinea = $derived.by(() => {
+    const partes = [origenInfo.etiqueta];
+    if (empresa.totalComponentes !== null) partes.push(`${formatearNumero(empresa.totalComponentes)} componentes`);
+    if (conteos.length > 0) partes.push(conteos.slice(0, 3).map(c => `${c.nombre} ${formatearNumero(c.cantidad)}`).join(' · '));
+    if (empresa.lastAdded) partes.push(`Último: ${formatearFechaDato(empresa.lastAdded, actualizadoEn)}`);
+    return partes.join(' · ');
+  });
 </script>
 
 <li>
   <button
     type="button"
-    class="empresa-card tarjeta tarjeta-interactiva"
-    class:activo={activa}
+    class="fila-empresa"
+    class:activa
     aria-current={activa ? 'true' : undefined}
     data-fila
     onclick={e => alSeleccionar(empresa.slug, e)}
   >
-    <div class="card-top">
-      <div class="identidad">
-        <span class="monograma" class:oficial={empresa.official} aria-hidden="true">
-          {inicialesEmpresa(empresa.name)}
-        </span>
-        <div class="nombre-grupo">
-          <strong class="titulo-ficha">{empresa.name}</strong>
-          <span class="slug mono">{empresa.slug}</span>
-        </div>
-      </div>
-      <span class={`pil ${origenInfo.clase}`} title={origenInfo.detalle}>
-        {origenInfo.etiqueta}
+    <span class="monograma" class:oficial={empresa.official} aria-hidden="true">
+      {inicialesEmpresa(empresa.name)}
+    </span>
+    <span class="principal">
+      <span class="linea-nombre">
+        <strong class="nombre">{empresa.name}</strong>
+        <span class="meta-inline" class:oficial={empresa.official} title={estadoComp.detalle}>{metaLinea}</span>
       </span>
-    </div>
-
-    <p class="desc ficha-descripcion" title={empresa.description}>{empresa.description || 'Sin descripción indicada en el catálogo.'}</p>
-
-    <div class="cifras">
-      <span class="mono"><strong>{formatearNumero(empresa.installs)}</strong> instalaciones</span>
-      {#if empresa.totalComponentes !== null}
-        <span class="mono"><strong>{formatearNumero(empresa.totalComponentes)}</strong> componentes</span>
-      {/if}
-      {#if empresa.lastAdded}
-        <span>Último añadido: {formatearFechaDato(empresa.lastAdded, actualizadoEn)}</span>
-      {/if}
-    </div>
-
-    {#if conteos.length > 0}
-      <div class="conteos" aria-label="Conteos por tipo">
-        {#each conteos.slice(0, 4) as conteo (conteo.tipo)}
-          <span class="conteo">
-            <span>{conteo.nombre}</span>
-            <span class="mono">{formatearNumero(conteo.cantidad)}</span>
-          </span>
-        {/each}
-        {#if conteos.length > 4}
-          <span class="conteo mono">+{conteos.length - 4} tipos</span>
-        {/if}
-      </div>
-    {/if}
-
-    <p class="estado-comp" title={estadoComp.detalle}>{estadoComp.etiqueta} <span class="ficha-accion" aria-hidden="true">Ver ficha →</span></p>
+      <span class="desc" title={empresa.description}>{empresa.description || 'Sin descripción indicada en el catálogo.'}</span>
+    </span>
+    <span class="derecha">
+      <span class="accion-fila" aria-hidden="true">Ver ficha</span>
+      <span class="metrica">{formatearNumero(empresa.installs)} instal.</span>
+    </span>
   </button>
 </li>
 
 <style>
-  p { margin: 0; }
-  .empresa-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    width: 100%;
-    height: 100%;
-    padding: 0.9rem 1rem;
-    text-align: left;
-    color: var(--txt);
-    content-visibility: auto;
-    contain-intrinsic-size: auto 168px;
+  .fila-empresa { display: flex; align-items: center; gap: 14px; width: calc(100% + 24px); min-height: 62px; margin-inline: -12px; padding: 10px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--txt); text-align: start; content-visibility: auto; contain-intrinsic-size: auto 64px; }
+  .fila-empresa:hover, .fila-empresa:focus-visible, .fila-empresa.activa { background: var(--hoy-fila); }
+  .fila-empresa:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: -2px; }
+  .monograma { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--hoy-suave); color: var(--txt); font: 700 13px/1 var(--titulo); letter-spacing: 0.02em; }
+  .monograma.oficial { background: var(--hoy-suave-hover); color: var(--hoy-titulo); }
+  .principal { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .linea-nombre { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .nombre { font: 600 17px/1.28 var(--sans); color: var(--txt); }
+  .meta-inline { font-size: 13px; color: var(--txt2); }
+  .meta-inline.oficial { color: var(--hoy-verde); font-weight: 500; }
+  .desc { font-size: 14px; line-height: 1.4; color: var(--txt2); overflow-wrap: anywhere; }
+  .derecha { display: flex; align-items: center; gap: 12px; flex: none; text-align: end; }
+  .accion-fila { padding: 5px 12px; border-radius: 14px; background: var(--hoy-suave); color: var(--txt); font-size: 13px; font-weight: 600; opacity: 0; }
+  .fila-empresa:hover .accion-fila, .fila-empresa:focus-visible .accion-fila, .fila-empresa.activa .accion-fila { opacity: 1; }
+  .metrica { min-width: 5.5rem; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--txt2); white-space: nowrap; }
+  @media (hover: none) { .accion-fila { opacity: 1; }
   }
-  .card-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: start;
-    justify-content: space-between;
-    gap: 0.45rem 0.6rem;
-  }
-  .identidad { display: flex; align-items: center; gap: 0.65rem; min-width: 0; flex: 1 1 11rem; }
-  .monograma {
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    flex: none;
-    border-radius: var(--r-sm);
-    background: var(--campo);
-    border: 1px solid var(--linea);
-    color: var(--txt2);
-    font: 700 0.8125rem var(--mono);
-  }
-  .monograma.oficial { background:transparent; border-color:var(--linea2); color:var(--txt2); }
-  .nombre-grupo { display: grid; gap: 0.1rem; min-width: 0; }
-  .nombre-grupo strong { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
-  .slug { font-size: var(--f-etiqueta); color: var(--txt3); overflow-wrap: anywhere; }
-  .desc {
-    font-size: var(--f-base);
-    color: var(--txt2);
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-  }
-  .cifras {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem 0.85rem;
-    font-size: var(--f-sec);
-    color: var(--txt3);
-  }
-  .cifras strong { color: var(--txt); font-weight: 650; }
-  .conteos { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  .conteo {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: var(--f-etiqueta);
-    color: var(--txt2);
-    background: var(--campo);
-    border: 1px solid var(--linea);
-    border-radius: var(--r-boton);
-    padding: 0.12rem 0.5rem;
-  }
-  .estado-comp {
-    display:flex; gap:6px; width:100%; flex-wrap:wrap;
-    margin-top: auto;
-    padding-top: 0.45rem;
-    border-top: 1px solid color-mix(in srgb, var(--linea) 65%, transparent);
-    font-size: var(--f-etiqueta);
-    color: var(--txt3);
-  }
-  @container biblioteca (max-width: 480px) {
-    .empresa-card { padding: 0.75rem 0.85rem; }
+  @container biblioteca (max-width: 560px) { .fila-empresa { flex-wrap: wrap; gap: 6px 12px; }
+  .derecha { width: 100%; padding-inline-start: 48px; justify-content: space-between; }
+  .metrica { min-width: 0; }
   }
 </style>

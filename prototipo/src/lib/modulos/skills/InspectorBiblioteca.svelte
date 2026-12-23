@@ -23,3 +23,7 @@
 <div class="inspector-biblioteca" bind:this={panel} in:alternarMovimiento={fundido} use:escape>
   {@render children()}
 </div>
+
+<style>
+  .inspector-biblioteca { min-width: 0; min-height: 100%; background: var(--hoy-fila); color: var(--txt); }
+</style>

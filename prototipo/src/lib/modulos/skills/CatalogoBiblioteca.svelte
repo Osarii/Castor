@@ -1,13 +1,13 @@
 <script lang="ts">
+  import { plegable } from '$lib/ui/transicion';
   import { interfaz } from '$lib/shell/escritorio.svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { untrack } from 'svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
   import DetalleElemento from './DetalleElemento.svelte';
   import InspectorBiblioteca from './InspectorBiblioteca.svelte';
   import TarjetaCatalogo from './TarjetaCatalogo.svelte';
@@ -56,6 +56,7 @@
   let detalle = $state<DetalleDatos | null>(null);
   let cargandoDetalle = $state(false);
   let errorDetalle = $state('');
+  let ayudaAbierta = $state(false);
 
   let turnoLista = 0;
   let turnoDetalle = 0;
@@ -110,7 +111,7 @@
     detalle = null;
     errorDetalle = '';
     cargandoDetalle = false;
-    if (listaElementos?.closest('.cuerpo')?.contains(document.activeElement)) {
+    if (listaElementos?.closest('.vista-dividida')?.contains(document.activeElement)) {
       (filaOrigen?.isConnected ? filaOrigen : listaElementos?.querySelector<HTMLButtonElement>('button[data-fila]'))?.focus();
     }
     filaOrigen = undefined;
@@ -186,253 +187,216 @@
     return () => { ++turnoLista; };
   });
 </script>
+<div class="vista-dividida" class:con-detalle={seleccionId !== null}>
+  <PaginaQuimera etiqueta="Catálogo completo de la biblioteca">
+    <section class="catalogo" aria-label="Catálogo completo de la biblioteca">
+      <header class="cabecera-seccion">
+        <div class="titulo-linea">
+          <h1>Catálogo</h1>
+          <p class="resumen-callado" aria-live="polite" aria-atomic="true">
+            <strong>{respuesta?.fuente || 'Catálogo de componentes'}</strong>
+            {#if respuesta}
+              · {respuesta.desdeCache ? 'Caché local' : 'Catálogo actualizado'}
+              · {formatearFechaUnix(respuesta.actualizadoEn)}
+              · {respuesta.totalCatalogo.toLocaleString('es-CR')} elementos
+              · {respuesta.totalFiltrados.toLocaleString('es-CR')} coincidencias
+              · {respuesta.categorias.length.toLocaleString('es-CR')} categorías
+            {/if}
+          </p>
+        </div>
+        <BotonPagina variante="suave" tamano="fila" disabled={cargando} ocupado={cargando} textoOcupado="Actualizando…" onclick={() => cargarCatalogo(true)}>
+          Actualizar catálogo
+        </BotonPagina>
+      </header>
 
-<PaginaHerramienta cabeceraLocal titulo="Catálogo" ocupado={cargando}>
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Elementos" valor={respuesta?.totalCatalogo} />
-      <TarjetaMetrica etiqueta="Coincidencias" valor={respuesta?.totalFiltrados} />
-      <TarjetaMetrica etiqueta="Categorías" valor={respuesta?.categorias.length} />
-    {/snippet}
-<section class="catalogo" aria-label="Catálogo completo de la biblioteca">
-  <div class="resumen-fuente tarjeta">
-    <div class="meta-fuente" aria-live="polite" aria-atomic="true">
-      <p><strong>{respuesta?.fuente || "Catálogo de componentes"}</strong></p>
-      {#if respuesta}
-        <p class="nota">
-          {respuesta.desdeCache ? 'Caché local' : 'Catálogo actualizado'} ·
-          {formatearFechaUnix(respuesta.actualizadoEn)} ·
-          {respuesta.totalCatalogo.toLocaleString('es-CR')} elementos.
-        </p>
+      {#if respuesta?.aviso}
+        <p class="aviso-linea" role="status"><strong>Aviso del catálogo:</strong> {respuesta.aviso}</p>
       {/if}
-    </div>
-    <button type="button" class="b chico" disabled={cargando} onclick={() => cargarCatalogo(true)}>
-      <Icono nombre="girando" clase={cargando ? 'gira' : ''} />
-      Actualizar catálogo
-    </button>
-  </div>
 
-  <ComoFunciona><p>Los datos provienen de aitmpl.com. Las descargas corresponden a las instalaciones registradas por ese catálogo.</p></ComoFunciona>
-  {#if respuesta?.aviso}
-    <div class="banda aviso" role="status">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>Aviso del catálogo</strong>
-        <span>{respuesta.aviso}</span>
-      </div>
-    </div>
-  {/if}
-
-  <nav class="tipos" aria-label="Tipos del catálogo">
-    <button type="button" class="b chico" aria-pressed={tipo === 'todos'} onclick={() => elegirTipo('todos')}>
-      Todos
-      {#if respuesta}<span class="cuenta mono">{respuesta.totalCatalogo.toLocaleString('es-CR')}</span>{/if}
-    </button>
-    {#each tiposVisibles as t (t.id)}
-      {@const totalTipo = respuesta?.conteos[t.id] ?? 0}
-      <button type="button" class="b chico" aria-pressed={tipo === t.id} onclick={() => elegirTipo(t.id)}>
-        {t.nombre}
-        {#if respuesta}<span class="cuenta mono">{totalTipo.toLocaleString('es-CR')}</span>{/if}
-      </button>
-    {/each}
-  </nav>
-
-  {#if respuesta}
-    <nav class="grupos" aria-label="Categorías del catálogo">
-      <button type="button" class="b chico" aria-pressed={grupo === 'todas'} onclick={() => elegirGrupo('todas')}>
-        Todas
-        <span class="cuenta mono">{totalPorGrupos.toLocaleString('es-CR')}</span>
-      </button>
-      {#each gruposVisibles as g (g.id)}
-        <button
-          type="button"
-          class="b chico"
-          title={g.descripcion}
-          aria-pressed={grupo === g.id}
-          onclick={() => elegirGrupo(g.id)}
-        >
-          <Icono nombre={g.icono} />
-          {g.nombre}
-          <span class="cuenta mono">{(conteosPorGrupo[g.id] ?? 0).toLocaleString('es-CR')}</span>
-        </button>
-      {/each}
-    </nav>
-  {/if}
-
-  <form class="controles" onsubmit={e => e.preventDefault()} aria-label="Buscar y filtrar catálogo">
-    <div class="campo buscador">
-      <label for="busqueda-biblioteca">Buscar en el catálogo</label>
-      <div class="entrada">
-        <Icono nombre="buscar" />
-        <input
-          id="busqueda-biblioteca"
-          type="search"
-          bind:value={texto}
-          oninput={() => { pagina = 1; }}
-          maxlength="120"
-          placeholder="Nombre, resumen en español, autor o etiqueta"
-        />
-        {#if texto}
-          <button type="button" onclick={() => { texto = ''; pagina = 1; }} aria-label="Limpiar búsqueda">
-            <Icono nombre="cerrar" />
-          </button>
-        {/if}
-      </div>
-    </div>
-
-    <div class="campo filtro">
-      <label for="seguridad-biblioteca">Revisión de seguridad</label>
-      <select
-        id="seguridad-biblioteca"
-        bind:value={seguridad}
-        disabled={cargando}
-        onchange={() => { pagina = 1; }}
-      >
-        <option value="todos">Todas</option>
-        <option value="SAFE">Revisado (SAFE)</option>
-        <option value="CAUTION">Precaución</option>
-        <option value="DO_NOT_INSTALL">Bloqueado (DO_NOT_INSTALL)</option>
-        <option value="sin_revision">Sin revisión</option>
-      </select>
-    </div>
-    <MostrarBloqueadas cantidad={respuesta?.bloqueadas ?? 0} activo={mostrarBloqueadas}
-      alCambiar={activo => { mostrarBloqueadas = activo; pagina = 1; }} />
-  </form>
-
-  {#if error && !respuesta}
-    <div class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>No se pudo abrir el catálogo de aitmpl.com</strong>
-        <span>{error}</span>
-      </div>
-      <div class="acciones-error">
-        <button type="button" class="b chico" onclick={() => cargarCatalogo(true)}>Reintentar</button>
-        <button type="button" class="b chico primario" onclick={alIrAGithub}>Explorar en GitHub</button>
-      </div>
-    </div>
-  {:else if error}
-    <div class="banda" role="alert">
-      <Icono nombre="alerta" />
-      <div class="tx">
-        <strong>Catálogo sin actualizar</strong>
-        <span>{error}</span>
-      </div>
-      <button type="button" class="b chico" onclick={() => cargarCatalogo(true)}>Reintentar</button>
-    </div>
-  {/if}
-
-  {#if cargando && !respuesta}
-    <div class="esqueleto esqueleto-lista" role="status" aria-label="Cargando catálogo">
-      <i></i><i></i><i></i><i></i>
-    </div>
-  {:else if respuesta}
-    <div class="barra-resultados">
-      <p class="nota" aria-live="polite">
-        {#if respuesta.totalFiltrados === 0}
-          Sin coincidencias para los filtros actuales.
-        {:else}
-          Mostrando {rango.desde.toLocaleString('es-CR')}–{rango.hasta.toLocaleString('es-CR')} de {respuesta.totalFiltrados.toLocaleString('es-CR')}
-        {/if}
-      </p>
-      {#if cargando}
-        <span class="nota" role="status">Actualizando…</span>
-      {/if}
-    </div>
-
-    <div class="cuerpo" class:con-detalle={seleccionId !== null}>
-      <div class="columna-lista" bind:this={listaElementos}>
-        {#if respuesta.totalFiltrados === 0}
-          <Tarjeta><EstadoVacio icono="buscar" titulo="Sin resultados en el catálogo"
-            detalle="Cambia la búsqueda, la categoría o el filtro de seguridad.">
-            {#if hayFiltrosActivos}<button class="control-vista" onclick={limpiarFiltros}>Limpiar filtros</button>
-            {:else}<button class="control-vista" onclick={() => cargarCatalogo(true)}>Actualizar catálogo</button>{/if}
-          </EstadoVacio></Tarjeta>
-        {:else}
-          <ul class="rejilla-biblioteca" use:navegarFilas={'button[data-fila]'} aria-busy={cargando}>
-            {#each respuesta.items as item (item.id)}
-              <TarjetaCatalogo
-                nombre={item.name}
-                archivosCantidad={item.archivosCantidad}
-                bytesTotales={item.bytesTotales}
-                tipo={item.tipo}
-                resumen={item.resumenEs ?? item.descriptionCorta}
-                skillspector={item.skillspector}
-                descargas={item.downloads}
-                estadoProyecto={estadoEnProyecto(item.id)}
-                activo={seleccionId === item.id}
-                alAbrir={e => abrirDetalle(item.id, e)}
-              />
-            {/each}
-          </ul>
-
-          {#if totalPaginas > 1}
-            <nav class="paginacion" aria-label="Paginación del catálogo">
-              <button
-                type="button"
-                class="b chico"
-                disabled={cargando || paginaActual <= 1}
-                onclick={() => irAPagina(paginaActual - 1)}
-              >
-                <Icono nombre="atras" />
-                Anterior
-              </button>
-              <span class="nota mono">
-                Página {paginaActual} de {totalPaginas}
-              </span>
-              <button
-                type="button"
-                class="b chico"
-                disabled={cargando || paginaActual >= totalPaginas}
-                onclick={() => irAPagina(paginaActual + 1)}
-              >
-                Siguiente
-                <Icono nombre="sig" />
-              </button>
-            </nav>
+      <form class="filtros-linea" onsubmit={e => e.preventDefault()} aria-label="Buscar y filtrar catálogo">
+        <div class="buscador">
+          <Icono nombre="buscar" tamano={16} />
+          <input
+            id="busqueda-biblioteca"
+            type="search"
+            aria-label="Buscar en el catálogo"
+            bind:value={texto}
+            oninput={() => { pagina = 1; }}
+            maxlength="120"
+            placeholder="Buscar por nombre, resumen, autor o etiqueta"
+          />
+          {#if texto}
+            <button type="button" class="limpiar-btn" onclick={() => { texto = ''; pagina = 1; }} aria-label="Limpiar búsqueda">
+              <Icono nombre="cerrar" tamano={14} />
+            </button>
           {/if}
-        {/if}
-      </div>
+        </div>
 
-      {#if seleccionId !== null}
-        {#key seleccionId}
-          <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
-            <DetalleElemento
-              {detalle}
-              {cargandoDetalle}
-              {errorDetalle}
-              {contextoInstalacion}
-              alCerrar={cerrarDetalle}
-              alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
-            />
-          </InspectorBiblioteca>
-        {/key}
+        <select
+          id="tipo-biblioteca"
+          aria-label="Filtrar por tipo"
+          value={tipo}
+          onchange={(e) => elegirTipo(e.currentTarget.value as FiltroTipo)}
+        >
+          <option value="todos">Todos los tipos{respuesta ? ` (${respuesta.totalCatalogo.toLocaleString('es-CR')})` : ''}</option>
+          {#each tiposVisibles as t (t.id)}
+            <option value={t.id}>{t.nombre}{respuesta ? ` (${(respuesta.conteos[t.id] ?? 0).toLocaleString('es-CR')})` : ''}</option>
+          {/each}
+        </select>
+
+        {#if respuesta}
+          <select
+            id="grupo-biblioteca"
+            aria-label="Filtrar por categoría"
+            value={grupo}
+            onchange={(e) => elegirGrupo(e.currentTarget.value as FiltroGrupo)}
+          >
+            <option value="todas">Todas las categorías ({totalPorGrupos.toLocaleString('es-CR')})</option>
+            {#each gruposVisibles as g (g.id)}
+              <option value={g.id}>{g.nombre} ({(conteosPorGrupo[g.id] ?? 0).toLocaleString('es-CR')})</option>
+            {/each}
+          </select>
+        {/if}
+
+        <select
+          id="seguridad-biblioteca"
+          aria-label="Revisión de seguridad"
+          bind:value={seguridad}
+          disabled={cargando}
+          onchange={() => { pagina = 1; }}
+        >
+          <option value="todos">Seguridad: todas</option>
+          <option value="SAFE">Revisado (SAFE)</option>
+          <option value="CAUTION">Precaución</option>
+          <option value="DO_NOT_INSTALL">Bloqueado (DO_NOT_INSTALL)</option>
+          <option value="sin_revision">Sin revisión</option>
+        </select>
+
+        <MostrarBloqueadas cantidad={respuesta?.bloqueadas ?? 0} activo={mostrarBloqueadas}
+          alCambiar={activo => { mostrarBloqueadas = activo; pagina = 1; }} />
+      </form>
+
+      {#if error && !respuesta}
+        <div class="aviso-error" role="alert">
+          <div class="tx">
+            <strong><Icono nombre="alerta" tamano={15} /> No se pudo abrir el catálogo de aitmpl.com</strong>
+            <span>{error}</span>
+          </div>
+          <div class="acciones-error">
+            <BotonPagina variante="suave" tamano="fila" onclick={() => cargarCatalogo(true)}>Reintentar</BotonPagina>
+            <BotonPagina variante="lleno" tamano="fila" onclick={alIrAGithub}>Explorar en GitHub</BotonPagina>
+          </div>
+        </div>
+      {:else if error}
+        <div class="aviso-error" role="alert">
+          <div class="tx">
+            <strong><Icono nombre="alerta" tamano={15} /> Catálogo sin actualizar</strong>
+            <span>{error}</span>
+          </div>
+          <BotonPagina variante="suave" tamano="fila" onclick={() => cargarCatalogo(true)}>Reintentar</BotonPagina>
+        </div>
       {/if}
+
+      {#if cargando && !respuesta}
+        <div class="silueta-lista" role="status" aria-label="Cargando catálogo">
+          <i></i><i></i><i></i><i></i><i></i>
+        </div>
+      {:else if respuesta}
+        <div class="barra-resultados">
+          <p class="nota" aria-live="polite">
+            {#if respuesta.totalFiltrados === 0}
+              Sin coincidencias para los filtros actuales.
+            {:else}
+              Mostrando {rango.desde.toLocaleString('es-CR')}–{rango.hasta.toLocaleString('es-CR')} de {respuesta.totalFiltrados.toLocaleString('es-CR')}
+            {/if}
+          </p>
+          {#if cargando}
+            <span class="nota" role="status">Actualizando…</span>
+          {/if}
+          {#if hayFiltrosActivos}
+            <BotonPagina variante="discreto" tamano="fila" onclick={limpiarFiltros}>Limpiar filtros</BotonPagina>
+          {/if}
+        </div>
+
+        <div class="columna-lista" bind:this={listaElementos}>
+          {#if respuesta.totalFiltrados === 0}
+            <VacioPagina frase="Sin resultados en el catálogo. Probá cambiar la búsqueda, la categoría o el filtro de seguridad.">
+              {#snippet accion()}
+                {#if hayFiltrosActivos}
+                  <BotonPagina variante="suave" tamano="fila" onclick={limpiarFiltros}>Limpiar filtros</BotonPagina>
+                {:else}
+                  <BotonPagina variante="suave" tamano="fila" onclick={() => cargarCatalogo(true)}>Actualizar catálogo</BotonPagina>
+                {/if}
+              {/snippet}
+            </VacioPagina>
+          {:else}
+            <ul class="lista-plana" use:navegarFilas={'button[data-fila]'} aria-busy={cargando}>
+              {#each respuesta.items as item (item.id)}
+                <TarjetaCatalogo
+                  nombre={item.name}
+                  archivosCantidad={item.archivosCantidad}
+                  bytesTotales={item.bytesTotales}
+                  tipo={item.tipo}
+                  resumen={item.resumenEs ?? item.descriptionCorta}
+                  skillspector={item.skillspector}
+                  descargas={item.downloads}
+                  estadoProyecto={estadoEnProyecto(item.id)}
+                  activo={seleccionId === item.id}
+                  alAbrir={e => abrirDetalle(item.id, e)}
+                />
+              {/each}
+            </ul>
+
+            {#if totalPaginas > 1}
+              <nav class="paginacion" aria-label="Paginación del catálogo">
+                <BotonPagina variante="suave" tamano="fila" disabled={cargando || paginaActual <= 1} onclick={() => irAPagina(paginaActual - 1)}>
+                  <Icono nombre="atras" tamano={15} />
+                  Anterior
+                </BotonPagina>
+                <span class="nota">Página {paginaActual} de {totalPaginas}</span>
+                <BotonPagina variante="suave" tamano="fila" disabled={cargando || paginaActual >= totalPaginas} onclick={() => irAPagina(paginaActual + 1)}>
+                  Siguiente
+                  <Icono nombre="sig" tamano={15} />
+                </BotonPagina>
+              </nav>
+            {/if}
+          {/if}
+        </div>
+      {/if}
+
+      <details use:plegable class="como-funciona" bind:open={ayudaAbierta}>
+        <summary>
+          <span>Cómo funciona</span>
+          <IndicadorDespliegue abierto={ayudaAbierta} />
+        </summary>
+        <p class="como-texto">Los datos provienen de aitmpl.com. Las descargas corresponden a las instalaciones registradas por ese catálogo.</p>
+      </details>
+    </section>
+  </PaginaQuimera>
+
+  {#if seleccionId !== null}
+    <div class="panel-inspector">
+      {#key seleccionId}
+        <InspectorBiblioteca {teclado} enfocar={teclado && !!filaOrigen} alCerrar={cerrarDetalle}>
+          <DetalleElemento
+            {detalle}
+            {cargandoDetalle}
+            {errorDetalle}
+            {contextoInstalacion}
+            alCerrar={cerrarDetalle}
+            alReintentarDetalle={() => { if (seleccionId) void abrirDetalle(seleccionId); }}
+          />
+        </InspectorBiblioteca>
+      {/key}
     </div>
   {/if}
-</section>
-</PaginaHerramienta>
-
+</div>
 <style>
-  .catalogo { display: grid; gap: 0.875rem; min-width: 0; color: var(--txt); }
-  p { margin: 0; }
-  p { color: var(--txt2); line-height: 1.5; overflow-wrap: anywhere; }
-  .resumen-fuente {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 0.55rem 1rem; padding: 0.75rem 0.95rem;
-  }
-  .meta-fuente { display: grid; gap: 0.2rem; min-width: 0; flex: 1 1 18rem; }
-  .tipos, .grupos { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .controles {
-    display: grid; grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr);
-    gap: 0.65rem; align-items: end;
-  }
-  .controles select { height: 36px; width: 100%; }
-  .acciones-error { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .barra-resultados { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .columna-lista { display: grid; gap: 0.75rem; min-width: 0; }
-  .paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding-top: 0.25rem; }
-  @container biblioteca (max-width: 560px) {
-    .controles { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 560px) { .controles { grid-template-columns: minmax(0, 1fr); } }
+  .vista-dividida { flex: 1; min-height: 0; min-width: 0; display: flex; } .panel-inspector { flex: 0 0 clamp(320px, 38%, 480px); min-width: 0; min-height: 0; overflow: auto; background: var(--hoy-fila); } .catalogo { display: grid; gap: 18px; min-width: 0; color: var(--txt); } .cabecera-seccion { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; } .titulo-linea { display: grid; gap: 4px; min-width: 0; flex: 1 1 20rem; } h1 { margin: 0; font: 700 clamp(28px, 3.8cqi, 42px)/1.05 var(--titulo); letter-spacing: -0.025em; color: var(--hoy-titulo); } .resumen-callado { margin: 0; font-size: 13px; color: var(--txt2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .resumen-callado strong { color: var(--txt); font-weight: 600; } .aviso-linea { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--hoy-fila); font-size: 13px; color: var(--txt2); } .aviso-linea strong { color: var(--txt); } .filtros-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 65%, transparent); } .buscador { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 16rem; min-width: 0; min-height: 34px; padding: 0 12px; border-radius: 17px; background: var(--hoy-suave); color: var(--txt2); } .buscador input { flex: 1; min-width: 0; padding: 6px 0; border: 0; background: transparent; color: var(--txt); font: 400 14px var(--sans); } .buscador input:focus-visible { outline: none; } .buscador:focus-within { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; } .limpiar-btn { display: inline-grid; place-items: center; padding: 4px; border: 0; border-radius: 50%; background: transparent; color: var(--txt2); } .limpiar-btn:hover { background: var(--hoy-suave-hover); color: var(--txt); } .filtros-linea select { min-height: 34px; max-width: 15rem; padding: 4px 10px; border: 0; border-radius: 17px; background: var(--hoy-suave); color: var(--txt); font: 500 13px var(--sans); } .filtros-linea select:hover:not(:disabled) { background: var(--hoy-suave-hover); } .filtros-linea select:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; } .aviso-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); font-size: 14px; } .aviso-error .tx { display: grid; gap: 2px; flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; } .aviso-error strong { display: flex; align-items: center; gap: 6px; color: var(--hoy-rojo-texto); } .aviso-error span { color: var(--txt2); font-size: 13px; } .acciones-error { display: flex; flex-wrap: wrap; gap: 8px; } .silueta-lista { display: grid; gap: 10px; } .silueta-lista i { display: block; height: 54px; border-radius: 12px; background: var(--hoy-suave); } .barra-resultados { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .nota { margin: 0; font-size: 13px; color: var(--txt2); font-variant-numeric: tabular-nums; } .columna-lista { display: grid; gap: 12px; min-width: 0; } .lista-plana { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; } .paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); } .como-funciona { padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); font-size: 13px; color: var(--txt2); } .como-funciona summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; font-weight: 600; cursor: default; } .como-funciona summary::-webkit-details-marker { display: none; } .como-texto { margin: 8px 0 0; max-width: 68ch; line-height: 1.5; }
+  @container biblioteca (max-width: 820px) { .vista-dividida.con-detalle { flex-direction: column; } .panel-inspector { flex: 0 0 auto; max-height: 55vh; } }
+  .con-detalle .buscador { flex-basis: 12rem; }
+  @container (max-width: 600px) { .con-detalle .buscador { flex-basis: 100%; } }
+  .filtros-linea select { field-sizing: content; width: auto; }
+  #seguridad-biblioteca { field-sizing: content; width: auto; max-width: 100%; padding-inline-end: 16px; flex: 0 1 auto; }
+  @container biblioteca (max-width: 560px) { .filtros-linea select { max-width: none; flex: 1 1 10rem; } }
 </style>

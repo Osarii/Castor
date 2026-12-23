@@ -1,9 +1,9 @@
 <script lang="ts">
-  import PastillaCategoria from '$lib/ui/PastillaCategoria.svelte';
-  import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { untrack } from 'svelte';
+  import { alternarMovimiento, caja } from '$lib/ui/movimiento';
   import { modalNativo } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import ResumenAnalisisReforzado from './ResumenAnalisisReforzado.svelte';
   import { nombreTipoSingular } from './catalogoModelo';
   import { limpiarErrorBiblioteca } from './catalogoServicio';
@@ -100,7 +100,7 @@
 </script>
 
 <dialog
-  class="modal-activar modal-biblioteca tarjeta"
+  class="modal-quimera"
   use:modalNativo transition:alternarMovimiento|global={caja}
   aria-modal="true"
   aria-labelledby="titulo-activar-l5"
@@ -109,29 +109,28 @@
 >
   <header class="cabecera">
     <div class="titulos">
-      <div class="etiquetas">
-        <span class="pil necesita">Paso {paso} de 2 · {paso === 1 ? 'Primera confirmación' : 'Segunda confirmación'}</span>
-        <PastillaCategoria texto={nombreTipoSingular(elemento.tipo)} />
-      </div>
+      <p class="contexto">
+        Paso {paso} de 2 · {paso === 1 ? 'Primera confirmación' : 'Segunda confirmación'} · {nombreTipoSingular(elemento.tipo)}
+      </p>
       <h3 id="titulo-activar-l5">Activar en {proyecto.nombre}: {elemento.name}</h3>
       <p class="nota mono">
         Commit {formatearCommitCorto(elemento.commitSha)} · sha256:{formatearShaCorto(elemento.sha256Total)}
       </p>
     </div>
-    <button type="button" class="b chico fantasma" disabled={activando} onclick={alCancelar} aria-label="Cancelar activación">
-      <Icono nombre="cerrar" />
+    <BotonPagina variante="discreto" tamano="fila" disabled={activando} onclick={alCancelar} aria-label="Cancelar activación">
+      <Icono nombre="cerrar" tamano={15} />
       Cerrar
-    </button>
+    </BotonPagina>
   </header>
 
   <div class="contenido">
     <ol class="pasos-ind" aria-label="Progreso de activación">
       <li class:actual={paso === 1} class:hecho={paso === 2}>
-        <span class="num mono">{paso === 2 ? '✓' : '1'}</span>
+        <span class="num">{paso === 2 ? '✓' : '1'}</span>
         <span>Revisión de riesgos y aislamiento</span>
       </li>
       <li class:actual={paso === 2}>
-        <span class="num mono">2</span>
+        <span class="num">2</span>
         <span>Confirmación escrita ({PALABRA_CONFIRMACION_ACTIVAR})</span>
       </li>
     </ol>
@@ -164,28 +163,25 @@
           <input type="checkbox" bind:checked={confSegunda} disabled={activando} />
           <span>Confirmo por segunda vez que quiero activar «{elemento.name}» en este proyecto.</span>
         </label>
-        <div class="campo">
+        <div class="campo-confirmar">
           <label for="campo-confirmar-activar">
             Escribe <span class="mono">{PALABRA_CONFIRMACION_ACTIVAR}</span> para confirmar
           </label>
-          <div class="entrada">
-            <Icono nombre="escudo" />
-            <input
-              id="campo-confirmar-activar"
-              type="text"
-              bind:value={textoConfirmacion}
-              disabled={activando}
-              autocomplete="off"
-              placeholder={PALABRA_CONFIRMACION_ACTIVAR}
-            />
-          </div>
+          <input
+            id="campo-confirmar-activar"
+            type="text"
+            bind:value={textoConfirmacion}
+            disabled={activando}
+            autocomplete="off"
+            placeholder={PALABRA_CONFIRMACION_ACTIVAR}
+          />
         </div>
       </section>
     {/if}
 
     {#if error}
-      <div class="banda" role="alert">
-        <Icono nombre="alerta" />
+      <div class="aviso-estado error" role="alert">
+        <Icono nombre="alerta" tamano={16} />
         <div class="tx"><strong>No se pudo activar</strong><span>{error}</span></div>
       </div>
     {/if}
@@ -197,42 +193,58 @@
     </p>
     <div class="acciones-pie">
       {#if paso === 2}
-        <button type="button" class="b" disabled={activando} onclick={() => { paso = 1; }}>
-          <Icono nombre="atras" />
+        <BotonPagina variante="discreto" tamano="fila" disabled={activando} onclick={() => { paso = 1; }}>
           Volver al paso 1
-        </button>
+        </BotonPagina>
       {/if}
-      <button type="button" class="b" disabled={activando} onclick={alCancelar}>Cancelar</button>
+      <BotonPagina variante="discreto" tamano="fila" disabled={activando} onclick={alCancelar}>Cancelar</BotonPagina>
       {#if paso === 1}
-        <button type="button" class="b primario" disabled={!estadoPaso.ok} onclick={avanzarASegunda}>
-          <Icono nombre="sig" />
+        <BotonPagina variante="lleno" tamano="fila" disabled={!estadoPaso.ok} onclick={avanzarASegunda}>
           Continuar a 2.ª confirmación
-        </button>
+        </BotonPagina>
       {:else}
-        <button type="button" class="b primario" disabled={!estadoPaso.ok || activando} onclick={confirmarActivacion}>
-          <Icono nombre={activando ? 'girando' : 'escudo'} clase={activando ? 'gira' : ''} />
-          {activando ? 'Activando…' : 'Confirmar y activar'}
-        </button>
+        <BotonPagina
+          variante="lleno"
+          tamano="fila"
+          disabled={!estadoPaso.ok || activando}
+          ocupado={activando}
+          textoOcupado="Activando…"
+          onclick={confirmarActivacion}
+        >
+          Confirmar y activar
+        </BotonPagina>
       {/if}
     </div>
   </footer>
 </dialog>
 
 <style>
-  .modal-activar { width: min(56rem, calc(100vw - 2rem)); }
-  .titulos { display: grid; gap: 0.3rem; min-width: 0; flex: 1; }
-  .etiquetas { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  h3, h4, p { margin: 0; }
-  h3 { font-size: var(--f-dialogo); font-weight: 650; overflow-wrap: anywhere; }
-  h4 { font-size: var(--f-base); font-weight: 650; }
-  .pasos-ind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
-  .pasos-ind li { display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.75rem; border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--campo); color: var(--txt3); font-size: var(--f-sec); font-weight: 550; }
-  .pasos-ind li.actual { background: var(--prif); border-color: color-mix(in srgb, var(--pri) 55%, var(--linea)); color: var(--pri-t); font-weight: 650; }
-  .pasos-ind li.hecho { background: var(--okf); border-color: color-mix(in srgb, var(--ok) 45%, var(--linea)); color: var(--ok); }
-  .pasos-ind .num { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: var(--r-boton); border: 1px solid currentColor; font-size: var(--f-etiqueta); flex: none; }
-  .paso-bloque { display: grid; gap: 0.65rem; padding: 0.85rem 0.95rem; border: 1px solid var(--linea2); border-radius: var(--r-sm); background: var(--campo); }
-  .paso-bloque.segunda { border-color: color-mix(in srgb, var(--pri) 65%, var(--linea)); }
-  .casilla { display: flex; align-items: start; gap: 0.5rem; color: var(--txt); font-size: var(--f-sec); line-height: 1.45; cursor: default; }
-  .acciones-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  @media (max-width: 560px) { .pasos-ind { grid-template-columns: minmax(0, 1fr); } }
+  .modal-quimera { width: min(56rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 0; border-radius: 16px; background: var(--hoy-fondo); color: var(--txt); font: 14px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; box-shadow: 0 20px 60px color-mix(in srgb, var(--bg) 55%, transparent); }
+  .modal-quimera::backdrop { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+  .cabecera { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; padding: 20px 24px 16px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); }
+  .titulos { display: grid; gap: 4px; min-width: 0; flex: 1; }
+  .contexto { margin: 0; font-size: 13px; color: var(--txt2); }
+  h3 { margin: 0; font: 700 clamp(24px, 3vw, 32px)/1.06 var(--titulo); letter-spacing: -0.02em; color: var(--hoy-titulo); overflow-wrap: anywhere; }
+  h4 { margin: 0; font: 600 15px var(--sans); color: var(--txt); }
+  .contenido { overflow: auto; overscroll-behavior: contain; padding: 18px 24px; display: grid; gap: 16px; align-content: start; }
+  .pasos-ind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
+  .pasos-ind li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--hoy-fila); color: var(--txt3); font-size: 13px; font-weight: 500; }
+  .pasos-ind li.actual { color: var(--hoy-titulo); font-weight: 600; }
+  .pasos-ind li.hecho { color: var(--hoy-verde); }
+  .num { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--hoy-suave); font-size: 13px; font-weight: 600; flex: none; }
+  .paso-bloque { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--hoy-fila); }
+  .casilla { display: flex; align-items: flex-start; gap: 8px; color: var(--txt); font-size: 13px; line-height: 1.45; }
+  .campo-confirmar { display: grid; gap: 6px; font-size: 13px; color: var(--txt2); }
+  .campo-confirmar input { max-width: 18rem; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 10px; background: var(--hoy-suave); color: var(--txt); font: 500 14px var(--mono); }
+  .campo-confirmar input:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
+  .nota { margin: 0; font-size: 13px; color: var(--txt2); line-height: 1.45; }
+  .aviso-estado { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--hoy-fila); font-size: 13px; }
+  .aviso-estado > :global(.ic), .aviso-estado strong { color: var(--hoy-rojo-texto); }
+  .aviso-estado .tx { display: grid; gap: 2px; }
+  .pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 24px; background: var(--hoy-fila); border-top: 1px solid color-mix(in srgb, var(--linea) 60%, transparent); }
+  .pie .nota { flex: 1 1 18rem; }
+  .acciones-pie { display: flex; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 560px) { .modal-quimera { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .pasos-ind { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>
