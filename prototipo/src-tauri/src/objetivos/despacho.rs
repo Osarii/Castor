@@ -349,6 +349,7 @@ pub fn prevalidar_inicio(data: &Path, id: &str, plan_aprobado: bool) -> Result<(
     candidato.desbloquear_plan_automatico();
     candidato.pausado = false;
 
+    let en_copias = fiber_rs::autonomia::usa_copias_de_fase(&candidato, misiones());
     for (i, tarea) in candidato.tareas.iter().enumerate() {
         if candidato.lista(i) {
             let variante = tarea.entrada.variantes.get(tarea.variante)
@@ -358,7 +359,11 @@ pub fn prevalidar_inicio(data: &Path, id: &str, plan_aprobado: bool) -> Result<(
             manifiesto.turno.preparacion_automatica = objetivo.ejecucion_automatica();
             fiber_rs::mission::validar_manifiesto(&manifiesto)?;
             crate::dependencias::pruebas::plan_aprobado(Path::new(&manifiesto.project.repo), &manifiesto.project.base_commit, data)?;
-            fiber_rs::agents::ejecutor_desde_env(manifiesto, &entorno)?;
+            if en_copias && tarea.checkpoint.is_some() {
+                fiber_rs::agents::prevalidar_fase_guardada(manifiesto, &entorno)?;
+            } else {
+                fiber_rs::agents::ejecutor_desde_env(manifiesto, &entorno)?;
+            }
         }
     }
     if !(0..candidato.tareas.len()).any(|i| candidato.lista(i)) {
@@ -525,6 +530,36 @@ mod tests {
         assert!(final_obj.pausado);
         assert!(final_obj.avisos.is_empty());
         let _ = std::fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn la_comprobacion_previa_no_frena_trabajo_guardado_porque_main_avanzo() {
+        use fiber_rs::{objetivos::CheckpointTarea, permisos::ModoPermisos, safe_git::{git_seguro, inicializar_repo_desechable}};
+        let raiz = std::env::temp_dir().join(format!("quimera-previa-{}", uuid::Uuid::new_v4()));
+        let (repo, data) = (raiz.join("repo"), raiz.join("data"));
+        let base = inicializar_repo_desechable(&repo).unwrap();
+        let entrada: NuevoObjetivo = serde_json::from_value(serde_json::json!({"solicitud_id":uuid::Uuid::new_v4(),"titulo":"App",
+            "politica":Politica { permisos: Some(ModoPermisos::Completo), modo: Modo::AutonomoControlado, ..Default::default() },
+            "tareas":[{"id":"fase","criterio":"fase","variantes":[{"agente":"codex","manifiesto":{"schema":"orchestor.mission/v1",
+                "objective":"fase","project":{"id":"p","repo":repo,"base_commit":base},"authorized_files":["a.txt"],
+                "assignments":[{"id":"a","agent":"codex","write_scope":["a.txt"]}],
+                "datos_proyecto":{"plan_fase":{"id":"fase","titulo":"fase","area":"otro","archivos":["a.txt"],"pruebas":["Comprueba"]}}}}]}]})).unwrap();
+        let mut o = entrada.construir();
+        o.tareas[0].checkpoint = Some(CheckpointTarea { run_id: uuid::Uuid::new_v4().to_string(), base_commit: base,
+            base_rama: None, archivos_tocados: vec!["a.txt".into()] });
+        let mut store = StorePorOperacion::nuevo(data.clone());
+        store.crear(&o).unwrap();
+        // El resultado depende de los agentes instalados en esta máquina; aquí solo importa la base.
+        let error = |data: &Path| prevalidar(data, &o.id).err().unwrap_or_default();
+        git_seguro(&repo, &["commit", "--allow-empty", "-m", "avance"]).unwrap();
+        let adelantado = error(&data);
+        assert!(!adelantado.contains("cambió"), "{adelantado}");
+        git_seguro(&repo, &["checkout", "--orphan", "otra"]).unwrap();
+        git_seguro(&repo, &["commit", "--allow-empty", "-m", "aparte"]).unwrap();
+        assert!(error(&data).contains("La base cambió"));
+        store.cambiar(&o.id, "sin_checkpoint", &mut |o| { o.tareas[0].checkpoint = None; Ok(()) }).unwrap();
+        assert!(error(&data).contains("El repositorio cambió"));
+        std::fs::remove_dir_all(raiz).unwrap();
     }
 
     #[test]

@@ -55,6 +55,19 @@ pub(crate) fn integrar_pendientes(store: &mut dyn ObjetivosStore, data: &Path, o
         let tid = &t.entrada.id;
         let Err(error) = integrar(store, data, &o.id, tid, None, true) else { continue };
         if error.starts_with("STORE_LOCKED:") { continue; }
+        if error.starts_with("CONFLICTO_INTEGRACION:")
+            && t.mision.as_deref().is_some_and(|run| crate::fase_silencio::retomada_con_base_atrasada(data, run)) {
+            // Lo que ya se había rescatado una vez no se descarta solo: decide la persona.
+            let aviso = format!("Fase '{tid}': terminó y se verificó, pero choca con cambios que el proyecto recibió mientras tanto. Su trabajo sigue en la rama {}. Únela a mano y reanuda el proyecto, o reejecuta la fase. {error}",
+                t.rama_fase.as_deref().unwrap_or_default());
+            store.cambiar(&o.id, "integracion_automatica_en_conflicto", &mut |obj| {
+                if obj.cancelado || !pendiente_de_integrar(obj, tid) { return Ok(()); }
+                obj.pausado = true;
+                if obj.avisos.len() < 100 && !obj.avisos.contains(&aviso) { obj.avisos.push(aviso.clone()); }
+                Ok(())
+            })?;
+            return Ok(());
+        }
         let (motivo, bloqueada) = if error.starts_with("CONFLICTO_INTEGRACION:") {
             match reejecutar(store, data, &o.id, tid, Reejecucion::ConflictoAutomatico, None, None) {
                 Ok(_) => continue,

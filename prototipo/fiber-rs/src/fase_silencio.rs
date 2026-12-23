@@ -242,9 +242,40 @@ fn reconstruir(data: &Path, m: &ManifiestoMision, c: &CheckpointTarea, run: &str
 pub fn retomar(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, run: &str) -> Result<FaseWorktree, String> {
     uuid::Uuid::parse_str(&checkpoint.run_id).map_err(|e| e.to_string())?;
     uuid::Uuid::parse_str(run).map_err(|e| e.to_string())?;
-    if crate::safe_git::head_sha(Path::new(&m.project.repo))? != checkpoint.base_commit {
-        return Err("La base cambió desde el último intento. El trabajo sigue guardado; elige «Empezar de cero» para usar la base actual.".into());
+    let atrasada = exigir_base_vigente(Path::new(&m.project.repo), &checkpoint.base_commit)?;
+    let fase = retomar_sobre_su_base(data, m, checkpoint, run)?;
+    if atrasada {
+        let ruta = ruta_meta(data, run);
+        let guardado = leer_meta(&ruta).and_then(|mut meta| {
+            meta["retomada"] = true.into();
+            escribir_meta(&ruta, &meta)
+        });
+        if let Err(e) = guardado {
+            let devuelta = devolver(data, &fase, Some(checkpoint));
+            return Err(format!("No se pudo guardar el checkpoint retomado: {e}; reversión: {devuelta:?}"));
+        }
     }
+    Ok(fase)
+}
+
+/// La fase sigue sobre su base original y la integración une lo que avanzó mientras tanto.
+/// Devuelve si el proyecto ya va por delante de esa base.
+pub(crate) fn exigir_base_vigente(repo: &Path, base: &str) -> Result<bool, String> {
+    let actual = crate::safe_git::head_sha(repo)?;
+    if actual == base { return Ok(false); }
+    match crate::safe_git::es_ancestro(repo, base, &actual) {
+        Ok(true) => Ok(true),
+        Ok(false) => Err("La base cambió: la rama actual del proyecto ya no contiene el commit desde el que partió la fase (otra rama o historia reescrita). El trabajo sigue guardado; vuelve a la rama original para continuar o elige «Empezar de cero» para usar la base actual.".into()),
+        Err(e) => Err(format!("La base cambió y no se pudo comprobar si el proyecto conserva el commit desde el que partió la fase: {e}. El trabajo sigue guardado; elige «Empezar de cero» para usar la base actual.")),
+    }
+}
+
+/// `true` si la corrida continuó trabajo guardado con el proyecto ya por delante de su base.
+pub(crate) fn retomada_con_base_atrasada(data: &Path, run: &str) -> bool {
+    uuid::Uuid::parse_str(run).is_ok() && leer_meta(&ruta_meta(data, run)).is_ok_and(|meta| meta["retomada"] == true)
+}
+
+fn retomar_sobre_su_base(data: &Path, m: &ManifiestoMision, checkpoint: &CheckpointTarea, run: &str) -> Result<FaseWorktree, String> {
     let anterior = listar_fases(data).into_iter().find(|f| f.run_id == checkpoint.run_id);
     let Some(anterior) = anterior else { return reconstruir(data, m, checkpoint, run, None) };
     let repo = Path::new(&m.project.repo);

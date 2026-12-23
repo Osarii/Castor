@@ -563,6 +563,17 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     if head_sha(&repo)? != manifiesto.project.base_commit {
         return Err("El repositorio cambió desde el commit base del manifiesto".into());
     }
+    construir_desde_env(manifiesto, env)
+}
+
+/// Comprueba una fase con trabajo guardado: correrá en una copia creada sobre su base, no sobre el HEAD.
+pub fn prevalidar_fase_guardada(manifiesto: ManifiestoMision, env: &HashMap<String, String>) -> Result<(), String> {
+    crate::fase_silencio::exigir_base_vigente(std::path::Path::new(&manifiesto.project.repo), &manifiesto.project.base_commit)?;
+    construir_desde_env(manifiesto, env).map(|_| ())
+}
+
+fn construir_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, String>) -> Result<Arc<dyn EjecutorMision>, String> {
+    let repo = PathBuf::from(&manifiesto.project.repo);
     let data = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(std::path::Path::new);
     if !manifiesto.turno.preparacion_automatica
         || crate::preparacion::estado(&repo, &manifiesto.project.base_commit, data).is_ok_and(|e| e.presente && e.aprobado)

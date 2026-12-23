@@ -217,10 +217,7 @@ fn completar_base_integrada(store: &mut dyn ObjetivosStore, o: &Objetivo, i: usi
     for previa in o.tareas.iter().filter(|p| t.entrada.depende_de.contains(&p.entrada.id)) {
         let integrada = previa.integrada_en.as_deref()
             .ok_or_else(|| format!("Falta el registro de integración de '{}'", previa.entrada.id))?;
-        if !crate::safe_git::es_ancestro(ruta, integrada, &base)?
-            || previa.candidato_reversion.as_ref().is_some_and(|r| {
-                crate::safe_git::es_ancestro(ruta, &r.commit, &base).unwrap_or(true)
-            }) {
+        if !conserva_integracion(ruta, previa, integrada, &base, &base)? {
             return Err(format!("La rama actual no conserva la integración de '{}'", previa.entrada.id));
         }
     }
@@ -241,6 +238,27 @@ fn completar_base_integrada(store: &mut dyn ObjetivosStore, o: &Objetivo, i: usi
         actual.revision_plan += 1;
         Ok(())
     })?;
+    Ok(())
+}
+
+/// La base contiene lo que integró la fase previa y el proyecto no lo revirtió después.
+fn conserva_integracion(repo: &Path, previa: &Tarea, integrada: &str, base: &str, actual: &str) -> Result<bool, String> {
+    Ok(crate::safe_git::es_ancestro(repo, integrada, base)?
+        && !previa.candidato_reversion.as_ref().is_some_and(|r| {
+            crate::safe_git::es_ancestro(repo, &r.commit, actual).unwrap_or(true)
+        }))
+}
+
+/// Con el proyecto por delante, lo guardado solo sirve si sus dependencias siguen siendo las de su base.
+fn exigir_dependencias_del_checkpoint(o: &Objetivo, i: usize, repo: &Path, base: &str) -> Result<(), String> {
+    if !crate::fase_silencio::exigir_base_vigente(repo, base)? { return Ok(()); }
+    let actual = crate::safe_git::head_sha(repo)?;
+    for previa in o.tareas.iter().filter(|p| o.tareas[i].entrada.depende_de.contains(&p.entrada.id)) {
+        let Some(integrada) = previa.integrada_en.as_deref() else { continue };
+        if !conserva_integracion(repo, previa, integrada, base, &actual)? {
+            return Err(format!("La integración de '{}' cambió después de guardar este trabajo, que sigue disponible", previa.entrada.id));
+        }
+    }
     Ok(())
 }
 
@@ -296,7 +314,10 @@ fn lanzar<'scope, 'env, 'a>(
     } else { Ok(None) };
     let checkpoint = tarea.checkpoint.as_ref().or(recuperado.as_ref().ok().and_then(Option::as_ref));
     let retomada = match recuperado.as_ref().map_err(Clone::clone).and_then(|_| {
-        checkpoint.map(|c| crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)).transpose()
+        checkpoint.map(|c| {
+            exigir_dependencias_del_checkpoint(o, i, Path::new(&manifiesto.project.repo), &c.base_commit)?;
+            crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)
+        }).transpose()
     }) {
         Ok(fase) => fase,
         Err(e) => {

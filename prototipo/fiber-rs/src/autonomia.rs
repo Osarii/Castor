@@ -485,7 +485,7 @@ mod concurrente;
 mod despacho;
 pub(crate) mod intento;
 mod reauditoria;
-pub use despacho::{paso, paso_objetivo};
+pub use despacho::{paso, paso_objetivo, usa_copias_de_fase};
 
 mod trabajador;
 pub use trabajador::{iniciar, Trabajador};

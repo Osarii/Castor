@@ -101,7 +101,7 @@ export function decidirAccionesFase(objetivo: ObjetivoPersistente, t: TareaObjet
   }
   if (gestionar && ['pendiente', 'esperando_aprobacion', 'fallida'].includes(t.estado)) mas.push('descartar');
   if (enCurso) mas.push('cancelar');
-  if (!automatica && puedeReejecutarFase(t)) mas.push('reejecutar');
+  if (puedeReejecutarFase(t)) mas.push('reejecutar');
   if (objetivo.politica.permisos == null && objetivo.pausado && !objetivo.cancelado &&
       !objetivo.tareas.some(puedeCancelarFase) && puedeAmpliarAlcance(t)) mas.push('ampliar');
 

@@ -90,9 +90,7 @@ fn paso_filtrado(
         if o.pausado || o.cancelado || o.vencido {
             continue;
         }
-        let ajuste_con_checkpoint = o.tareas.iter().enumerate().any(|(i, t)|
-            (t.ajuste_proximo_intento.is_some() && t.checkpoint.is_some() || !t.destrabador.recursos.is_empty()) && o.lista_en(i, ahora_secs));
-        if o.ejecucion_automatica() || super::concurrente::limite_efectivo(o, misiones) > 1 || ajuste_con_checkpoint {
+        if usa_copias_de_fase(o, misiones) {
             if super::concurrente::paso_concurrente(store, ejecutor, data_dir, misiones, &o.id)? {
                 return Ok(true);
             }
@@ -223,6 +221,13 @@ fn paso_filtrado(
     }
 
     Ok(false)
+}
+
+/// `true` si las fases del objetivo trabajan en su propia copia y no en la carpeta del proyecto.
+pub fn usa_copias_de_fase(o: &Objetivo, misiones: &MisionesActivas) -> bool {
+    let ajuste_con_checkpoint = o.tareas.iter().enumerate().any(|(i, t)|
+        (t.ajuste_proximo_intento.is_some() && t.checkpoint.is_some() || !t.destrabador.recursos.is_empty()) && o.lista(i));
+    o.ejecucion_automatica() || super::concurrente::limite_efectivo(o, misiones) > 1 || ajuste_con_checkpoint
 }
 
 pub(super) fn fallar_por_presupuesto(store: &mut dyn ObjetivosStore, id: &str, tid: &str) -> Result<(), String> {
