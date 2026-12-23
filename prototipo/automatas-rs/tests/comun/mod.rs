@@ -24,6 +24,7 @@ pub fn entrada(carpeta: PathBuf, disparador: Disparador) -> EntradaAutomatizacio
         nombre: "Resumen semanal de facturas".into(),
         disparador,
         pasos: vec![Paso::Agente {
+            fallos: Default::default(),
             id: String::new(),
             nombre: None,
             agente: "codex".into(),

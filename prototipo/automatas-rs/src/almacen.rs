@@ -112,10 +112,7 @@ impl Almacen {
                     "carpeta",
                     "fase",
                 ],
-            ) || valor["pasos"]
-                .as_array()
-                .is_some_and(|p| p.iter().any(|p| !conocido(p, &["agente"])))
-            {
+            ) {
                 continue;
             }
             let mut a: Automatizacion = serde_json::from_value(valor).map_err(|_| danado(&ruta))?;
@@ -371,6 +368,7 @@ impl Almacen {
         if let Some(resumen) = &mut corrida.resumen {
             recortar_resumen(resumen);
         }
+        crate::acotar_corrida(&mut corrida);
         let mut lista = self.leer_corridas(&corrida.automatizacion_id)?;
         let anterior = lista
             .iter_mut()

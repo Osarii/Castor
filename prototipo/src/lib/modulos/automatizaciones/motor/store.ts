@@ -44,7 +44,7 @@ export function crearStore(cliente: ReturnType<typeof crearCliente>, entregar: (
   async function recibir({ automatizacion_id: id, corrida }: Cambio) {
     if (corrida.prueba) return;
     registrar(id, [corrida]);
-    const terminal = corrida.estado === 'lista' || corrida.estado === 'error';
+    const terminal = corrida.estado === 'lista' || corrida.estado === 'lista_con_avisos' || corrida.estado === 'error';
     const entregarSalida = terminal && !entregadas.has(corrida.id) && !entregando.has(corrida.id);
     if (!entregarSalida && !consultada) return;
     if (entregarSalida) entregando.add(corrida.id);

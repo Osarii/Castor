@@ -39,6 +39,9 @@ impl<'a> Codex<'a> {
 }
 
 impl Ejecutor for Codex<'_> {
+    fn agotado(&self) -> bool {
+        Instant::now() >= self.limite
+    }
     fn correr(&self, paso: &Paso, prompt: &str, cancelar: &AtomicBool) -> Result<String, String> {
         if crate::prueba_ui::activa() {
             return Err(
@@ -47,7 +50,10 @@ impl Ejecutor for Codex<'_> {
         }
         let Paso::Agente {
             cuenta, carpeta, ..
-        } = paso;
+        } = paso
+        else {
+            return Err("Se esperaba un paso de agente.".into());
+        };
         let binario =
             resolver_binario("codex", None).ok_or("Codex no está instalado en este equipo.")?;
         let almacen = crate::cuentas_codex::almacen_agente(self.app, Proveedor::Codex)

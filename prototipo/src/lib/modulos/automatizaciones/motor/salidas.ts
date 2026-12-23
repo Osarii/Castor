@@ -7,7 +7,7 @@ export function crearEntrega(deps: {
 }) {
   return async (a: Automatizacion, c: Corrida) => {
     if (c.prueba) return;
-    if (c.estado !== 'lista' && c.estado !== 'error') return;
+    if (c.estado !== 'lista' && c.estado !== 'lista_con_avisos' && c.estado !== 'error') return;
     const extracto = (c.resumen?.trim() || c.error?.trim() || '').split(/\r?\n/).slice(0, 4).join('\n').slice(0, 600);
     const estado = nombresEstado[c.estado];
     const tareas: Promise<unknown>[] = [];

@@ -10,7 +10,9 @@ impl Ejecutor for Facturador {
     fn correr(&self, paso: &Paso, prompt: &str, _: &AtomicBool) -> Result<String, String> {
         assert!(prompt.contains("Resume las facturas de la carpeta."));
         assert!(prompt.contains("Trabajas en solo lectura"));
-        let Paso::Agente { carpeta, .. } = paso;
+        let Paso::Agente { carpeta, .. } = paso else {
+            panic!("Se esperaba un agente")
+        };
         let mut archivos: Vec<_> = fs::read_dir(carpeta)
             .unwrap()
             .map(|archivo| archivo.unwrap().path())

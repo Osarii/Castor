@@ -2,8 +2,8 @@
   import { relleno } from '$lib/ui/movimiento';
   import type { CuentaCodex } from '$lib/servicios/cuentasCodex';
   import type { Automatizacion, Disparador, EntradaAutomatizacion } from './motor/modelo';
-  import { diasSemana, nuevoPaso } from './motor/modelo';
-  import PasoAgente from './PasoAgente.svelte';
+  import { diasSemana } from './motor/modelo';
+  import ListaPasos from './ListaPasos.svelte';
   import { motor } from './motor/estado';
 
   let { borrador = $bindable(), automatizacion, proyectos, cuentas, ocupado, error, guardar, ejecutar, pausar, borrar, focusNombre = false }: {
@@ -43,13 +43,6 @@
 
   function alternarDia(d: Extract<Disparador, { tipo: 'semanal' }>, dia: number) {
     d.dias = d.dias.includes(dia) ? d.dias.filter(i => i !== dia) : [...d.dias, dia].sort((a, b) => a - b);
-  }
-
-  function mover(desde: number, hasta: number) {
-    const pasos = [...borrador.pasos];
-    const [paso] = pasos.splice(desde, 1);
-    pasos.splice(hasta, 0, paso);
-    borrador.pasos = pasos;
   }
 
   function volverDelBorrado() {
@@ -126,16 +119,8 @@
 
     <section class="auto-bloque">
       <h3>Pasos</h3>
-      <ol>
-        {#each borrador.pasos as paso, i (paso)}
-          <li>
-            <PasoAgente bind:paso={borrador.pasos[i]} indice={i} total={borrador.pasos.length}
-              automatizacion={borrador} {cuentas} {ocupado} {mover} quitar={() => borrador.pasos.splice(i, 1)} />
-          </li>
-        {/each}
-      </ol>
-      <button type="button" class="control-vista" disabled={borrador.pasos.length >= 5}
-        onclick={() => borrador.pasos.push(nuevoPaso(cuentas.find(c => c.elegida)?.id ?? null))}>Agregar paso</button>
+      <ListaPasos bind:pasos={borrador.pasos} automatizacion={borrador} {cuentas} {ocupado} />
+
     </section>
 
     <section class="auto-bloque">
@@ -170,8 +155,6 @@
   fieldset { min-width:0; margin:0; padding:0; border:0; }
   h3 { margin:0; font-size:13px; }
   p { margin:0; }
-  ol { list-style:none; padding:0; margin:0; }
-  li + li { border-top:1px solid var(--linea); margin-top:8px; padding-top:10px; }
   .campos { border-top:0; }
   .casilla { display:flex; align-items:center; gap:7px; }
   .casilla input { margin:0; accent-color:var(--boton-pri); }

@@ -5,7 +5,19 @@ export type Disparador =
   | { tipo: 'fase'; proyecto_id: string }
   | { tipo: 'diario'; hora: string }
   | { tipo: 'semanal'; dias: number[]; hora: string };
-export type Paso = { id?: string; nombre?: string | null; tipo: 'agente'; agente: 'codex'; cuenta: string | null; instruccion: string; carpeta: string };
+export type Operador = 'igual' | 'distinto' | 'contiene' | 'no_contiene' | 'vacio' | 'no_vacio' | 'mayor' | 'menor';
+export type Regla = { valor: string; operador: Operador; comparar: string };
+export type Paso = {
+  id?: string; nombre?: string | null; tipo: string;
+  agente?: 'codex'; cuenta?: string | null; instruccion?: string; carpeta?: string;
+  reglas?: Regla[]; union?: 'todas' | 'alguna'; si?: Paso[]; no?: Paso[];
+  lista?: string; tope?: number; pasos?: Paso[];
+  reintentos?: number; espera_segundos?: number; si_falla?: 'detener' | 'seguir';
+};
+export type PasoAgente = Paso & { tipo: 'agente'; agente: 'codex'; cuenta: string | null; instruccion: string; carpeta: string };
+export type PasoCondicion = Paso & { tipo: 'condicion'; reglas: Regla[]; si: Paso[]; no: Paso[] };
+export type PasoRepetir = Paso & { tipo: 'repetir'; lista: string; pasos: Paso[] };
+import { validarPasos, normalizarPasos } from './control';
 export type Salida = { aviso: boolean; chat_proyecto: boolean };
 export type Automatizacion = {
   id: string; proyecto_id: string; nombre: string; disparador: Disparador;
@@ -14,20 +26,21 @@ export type Automatizacion = {
 export type EntradaAutomatizacion = Omit<Automatizacion, 'creada' | 'proxima' | 'id'> & { id: string | null };
 export type Corrida = {
   id: string; automatizacion_id: string; proyecto_id: string; inicio: number; fin: number | null;
-  estado: 'corriendo' | 'lista' | 'error' | 'cancelada';
+  estado: 'corriendo' | 'lista' | 'error' | 'cancelada' | 'lista_con_avisos' | 'omitida';
   motivo: 'horario' | 'manual' | 'atrasada' | 'disparador';
   pasos?: RegistroPaso[]; disparador?: unknown; prueba?: boolean;
   resumen: string | null; error: string | null;
 };
 export type RegistroPaso = {
   id: string; nombre: string | null; estado: Corrida['estado']; inicio: number; fin: number | null;
+  ruta?: string; intento?: number; reintentos?: number;
   entrada: string; salida: string | null; salida_json: unknown; error: string | null;
 };
 export type Cambio = { automatizacion_id: string; corrida: Corrida };
 
 export const diasSemana = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 export const nombresEstado: Record<Corrida['estado'], string> = {
-  corriendo: 'En curso', lista: 'Lista', error: 'Error', cancelada: 'Cancelada',
+  corriendo: 'En curso', lista: 'Lista', error: 'Error', cancelada: 'Cancelada', lista_con_avisos: 'Lista con avisos', omitida: 'Omitida',
 };
 export const nombresMotivo: Record<Corrida['motivo'], string> = {
   disparador: 'Por un cambio', horario: 'Programada', manual: 'Manual', atrasada: 'Atrasada: la app estaba cerrada',
@@ -47,24 +60,7 @@ export function validar(entrada: EntradaAutomatizacion): string | null {
     if (d.extension && !/^[a-z0-9]{1,32}$/i.test(d.extension)) return 'Escribí la extensión sin punto, solo con letras y números.';
   }
   if (d.tipo === 'fase' && !d.proyecto_id) return 'Elegí el proyecto de la fase.';
-  if (!entrada.pasos.length || entrada.pasos.length > 5) return 'Agrega entre uno y cinco pasos.';
-  const anteriores = new Set<string>();
-  for (const [i, paso] of entrada.pasos.entries()) {
-    const id = paso.id || `paso_${i + 1}`;
-    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id) || anteriores.has(id)) return `Revisá el identificador del paso ${i + 1}.`;
-    if (paso.nombre && [...paso.nombre].length > 120) return 'El nombre del paso admite hasta 120 caracteres.';
-    for (const fragmento of paso.instruccion.split('{{').slice(1)) {
-      const fin = fragmento.indexOf('}}');
-      if (fin < 0) return 'Falta cerrar una referencia con }}.';
-      const ruta = fragmento.slice(0, fin).trim();
-      if (ruta !== 'fecha' && !/^(pasos\.[a-zA-Z0-9_-]+\.salida(\.[^.{}]+)*|disparador\.[^.{}]+(\.[^.{}]+)*)$/.test(ruta)) return `La referencia «${ruta}» no es válida.`;
-      if (ruta.startsWith('pasos.') && !anteriores.has(ruta.split('.')[1])) return `La referencia «${ruta}» debe apuntar a un paso anterior.`;
-    }
-    anteriores.add(id);
-    if (fueraDeLimite(paso.instruccion, 8000)) return `Escribe una instrucción de 1 a 8000 caracteres en el paso ${i + 1}.`;
-    if (!paso.carpeta.startsWith('/')) return `Elige una carpeta con ruta absoluta en el paso ${i + 1}.`;
-  }
-  return null;
+  return validarPasos(entrada.pasos);
 }
 
 const enumerar = new Intl.ListFormat('es-CR');
@@ -97,7 +93,7 @@ export function duracion(inicio: number, fin: number): string {
   return `${Math.floor(segundos / 60)} min ${segundos % 60} s`;
 }
 
-export function nuevoPaso(cuenta: string | null): Paso {
+export function nuevoPaso(cuenta: string | null): PasoAgente {
   return { id: crypto.randomUUID(), nombre: null, tipo: 'agente', agente: 'codex', cuenta, instruccion: '', carpeta: '' };
 }
 
@@ -115,6 +111,15 @@ export function editarEntrada(a: Automatizacion): EntradaAutomatizacion {
   return {
     id: a.id, proyecto_id: a.proyecto_id, nombre: a.nombre, pausada: a.pausada,
     disparador: a.disparador.tipo === 'semanal' ? { ...a.disparador, dias: [...a.disparador.dias] } : { ...a.disparador },
-    pasos: a.pasos.map((p, i) => ({ ...p, id: p.id || `paso_${i + 1}` })), salida: { ...a.salida },
+    pasos: normalizarPasos(a.pasos), salida: { ...a.salida },
   };
+}
+
+export function textoRuta(ruta: string): string {
+  return ruta.split('/').filter(Boolean).map((parte, i) => {
+    if (i % 2 === 0) return parte;
+    if (parte === 'si') return 'Si se cumple';
+    if (parte === 'no') return 'Si no se cumple';
+    return /^\d+$/.test(parte) ? `Vuelta ${parte}` : parte;
+  }).join(' / ');
 }

@@ -2,7 +2,7 @@
   import { plegable } from '$lib/ui/transicion';
   import { onDestroy } from 'svelte';
   import { crearCliente } from './motor/servicio';
-  import { nombresEstado, type Corrida, type EntradaAutomatizacion } from './motor/modelo';
+  import { nombresEstado, textoRuta, type Corrida, type EntradaAutomatizacion } from './motor/modelo';
   let { automatizacion, pasoId, ocupado }: { automatizacion: EntradaAutomatizacion; pasoId: string; ocupado: boolean } = $props();
   const cliente = crearCliente();
   let entrada = $state('');
@@ -12,7 +12,7 @@
   let error = $state('');
   let desescuchar: (() => void) | undefined;
   let destruido = false;
-  const resultado = $derived(corrida?.pasos?.find(p => p.id === pasoId));
+  const resultado = $derived(corrida?.pasos?.filter(p => p.id === pasoId).at(-1));
   const activa = $derived(iniciando || corrida?.estado === 'corriendo');
   async function probar() {
     error = ''; iniciando = true;
@@ -49,7 +49,7 @@
   <summary>Probar este paso</summary>
   <label class="auto-campo">Entrada de ejemplo<textarea rows="3" bind:value={entrada} disabled={activa}></textarea></label>
   <p class="auto-meta">Usa cuota de Codex. No se guarda en el historial ni cambia la próxima fecha.</p>
-  <p class="auto-meta">El ejemplo reemplaza la salida de los pasos anteriores. Si escribís JSON, también sirve para los campos y los datos del disparador.</p>
+  <p class="auto-meta">El ejemplo reemplaza la salida de los pasos anteriores. Si escribís JSON, también sirve para los campos y los datos del disparador. Para pasos internos, incluí elemento e indice en el JSON.</p>
   <div class="auto-controles">
     <button type="button" class="control-vista" disabled={ocupado || activa} onclick={probar}>Probar paso</button>
     {#if corrida?.estado === 'corriendo'}<button type="button" class="control-vista" disabled={cancelando} onclick={cancelar}>{cancelando ? 'Cancelando…' : 'Cancelar prueba'}</button>{/if}
@@ -60,10 +60,18 @@
     {#if resultado.salida}<p>Salida</p><pre class="seleccionable">{resultado.salida}</pre>{/if}
     {#if resultado.error}<p class="auto-error seleccionable" role="alert">{resultado.error}</p>{/if}
   {/if}
+  {#if corrida?.pasos?.some(p => p.ruta)}
+    <p>Recorrido</p>
+    {#each corrida.pasos.filter(p => p.ruta) as p}
+      <p class="auto-meta ruta">{textoRuta(p.ruta ?? '')} · {p.nombre || p.id} · {nombresEstado[p.estado]}{p.intento ? ` · Intento ${p.intento}` : ''}</p>
+      {#if p.error}<p class="auto-error seleccionable">{p.error}</p>{/if}
+    {/each}
+  {/if}
   {#if corrida?.error}<p class="auto-error seleccionable" role="alert">{corrida.error}</p>{/if}
   {#if error}<p class="auto-error seleccionable" role="alert">{error}</p>{/if}
 </details>
 <style>
   details { margin-block:10px; }
+  .ruta { overflow-wrap:anywhere; }
   pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
 </style>

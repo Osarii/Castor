@@ -71,7 +71,7 @@
       cuentas = await crearServicioCuentasAgente('codex').listar();
       const elegida = cuentas.find(c => c.elegida)?.id;
       if (elegida && borrador?.id === null) {
-        for (const paso of borrador.pasos) if (paso.cuenta === null) paso.cuenta = elegida;
+        for (const paso of borrador.pasos) if (paso.tipo === 'agente' && paso.cuenta === null) paso.cuenta = elegida;
       }
     } catch (e) { errorCuentas = String(e); }
     finally { cargandoCuentas = false; }
@@ -235,10 +235,10 @@
   .con-inspector { grid-template-columns:minmax(185px, 1fr) minmax(275px, 1.5fr); }
   .inspector { border-inline-start:1px solid var(--linea); background:var(--panel); scroll-padding-top:46px; }
   .cabecera-inspector {
-    display:flex; gap:8px; align-items:center; min-height:42px; padding:5px 12px;
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-height:42px; padding:5px 12px;
     position:sticky; top:0; z-index:1; background:var(--panel); border-bottom:1px solid var(--linea);
   }
-  .cabecera-inspector h3 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0; font-size:15px; }
+  .cabecera-inspector h3 { flex:1; min-width:0; overflow-wrap:anywhere; margin:0; font-size:15px; }
   .mensaje-lista { padding:8px 12px; margin:0; }
   .mensaje-lista p { margin:0 0 6px; }
   .mensaje-lista button { white-space:normal; text-align:start; }

@@ -65,7 +65,92 @@ pub enum Paso {
         cuenta: Option<String>,
         instruccion: String,
         carpeta: PathBuf,
+        #[serde(flatten)]
+        fallos: Fallos,
     },
+    Condicion {
+        id: String,
+        #[serde(default)]
+        nombre: Option<String>,
+        reglas: Vec<Regla>,
+        #[serde(default)]
+        union: Union,
+        si: Vec<Paso>,
+        no: Vec<Paso>,
+        #[serde(flatten)]
+        fallos: Fallos,
+    },
+    Repetir {
+        id: String,
+        #[serde(default)]
+        nombre: Option<String>,
+        lista: String,
+        #[serde(default = "tope_predeterminado")]
+        tope: u32,
+        pasos: Vec<Paso>,
+        #[serde(flatten)]
+        fallos: Fallos,
+    },
+    #[serde(untagged)]
+    Desconocido(serde_json::Value),
+}
+
+fn tope_predeterminado() -> u32 {
+    20
+}
+fn espera_predeterminada() -> u32 {
+    5
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fallos {
+    #[serde(default)]
+    pub reintentos: u32,
+    #[serde(default = "espera_predeterminada")]
+    pub espera_segundos: u32,
+    #[serde(default)]
+    pub si_falla: SiFalla,
+}
+impl Default for Fallos {
+    fn default() -> Self {
+        Self {
+            reintentos: 0,
+            espera_segundos: 5,
+            si_falla: SiFalla::Detener,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SiFalla {
+    #[default]
+    Detener,
+    Seguir,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Union {
+    #[default]
+    Todas,
+    Alguna,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Regla {
+    pub valor: String,
+    pub operador: Operador,
+    #[serde(default)]
+    pub comparar: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Operador {
+    Igual,
+    Distinto,
+    Contiene,
+    NoContiene,
+    Vacio,
+    NoVacio,
+    Mayor,
+    Menor,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +185,12 @@ pub struct RegistroPaso {
     pub estado: Estado,
     pub inicio: i64,
     pub fin: Option<i64>,
+    #[serde(default)]
+    pub ruta: String,
+    #[serde(default)]
+    pub intento: u32,
+    #[serde(default)]
+    pub reintentos: u32,
     pub entrada: String,
     pub salida: Option<String>,
     pub salida_json: Option<serde_json::Value>,
@@ -113,6 +204,8 @@ pub enum Estado {
     Lista,
     Error,
     Cancelada,
+    ListaConAvisos,
+    Omitida,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,21 +261,10 @@ pub(crate) fn hora_local(hora: &str) -> Option<NaiveTime> {
 
 impl EntradaAutomatizacion {
     pub fn validar_paso(&self, indice: usize) -> Result<(), String> {
-        let paso = self.pasos.get(indice).ok_or("No se encontró el paso.")?;
-        paso.validar()?;
-        let mut anteriores = std::collections::HashSet::new();
-        for (i, p) in self.pasos.iter().take(indice + 1).enumerate() {
-            let id = p.id(i);
-            validar_id(&id)?;
-            if anteriores.contains(&id) {
-                return Err(format!("El paso «{id}» está repetido."));
-            }
-            if i < indice {
-                anteriores.insert(id);
-            }
-        }
-        let Paso::Agente { instruccion, .. } = paso;
-        crate::datos::validar_referencias(instruccion, &anteriores, &paso.id(indice))
+        let mut pasos = self.pasos.clone();
+        Paso::normalizar(&mut pasos);
+        let paso = pasos.get(indice).ok_or("No se encontró el paso.")?;
+        crate::control::preparar_prueba(&pasos, &paso.id(indice)).map(|_| ())
     }
     pub fn validar(&self) -> Result<(), String> {
         validar_id(&self.proyecto_id)?;
@@ -234,41 +316,66 @@ impl EntradaAutomatizacion {
                 );
             }
         }
-        if !(1..=5).contains(&self.pasos.len()) {
-            return Err("La automatización debe tener entre 1 y 5 pasos.".into());
-        }
-        let mut anteriores = std::collections::HashSet::new();
-        for (i, paso) in self.pasos.iter().enumerate() {
-            paso.validar()?;
-            let id = paso.id(i);
-            validar_id(&id)?;
-            if !anteriores.insert(id.clone()) {
-                return Err(format!("El paso «{id}» está repetido."));
-            }
-            let Paso::Agente { instruccion, .. } = paso;
-            crate::datos::validar_referencias(instruccion, &anteriores, &id)?;
-        }
-        Ok(())
+        crate::control::validar_pasos(&self.pasos)
     }
 }
 
 impl Paso {
     pub fn id(&self, indice: usize) -> String {
-        let Self::Agente { id, .. } = self;
+        let id = match self {
+            Self::Agente { id, .. } | Self::Condicion { id, .. } | Self::Repetir { id, .. } => {
+                id.as_str()
+            }
+            Self::Desconocido(v) => v["id"].as_str().unwrap_or(""),
+        };
         if id.is_empty() {
             format!("paso_{}", indice + 1)
         } else {
-            id.clone()
+            id.into()
+        }
+    }
+    pub fn nombre(&self) -> Option<String> {
+        match self {
+            Self::Agente { nombre, .. }
+            | Self::Condicion { nombre, .. }
+            | Self::Repetir { nombre, .. } => nombre.clone(),
+            Self::Desconocido(v) => v["nombre"].as_str().map(str::to_owned),
+        }
+    }
+    pub fn fallos(&self) -> Fallos {
+        match self {
+            Self::Agente { fallos, .. }
+            | Self::Condicion { fallos, .. }
+            | Self::Repetir { fallos, .. } => fallos.clone(),
+            Self::Desconocido(_) => Fallos::default(),
         }
     }
     pub fn normalizar(pasos: &mut [Self]) {
         for (i, paso) in pasos.iter_mut().enumerate() {
             let nuevo = paso.id(i);
-            let Self::Agente { id, .. } = paso;
-            *id = nuevo;
+            match paso {
+                Self::Agente { id, .. } => *id = nuevo,
+                Self::Condicion { id, si, no, .. } => {
+                    *id = nuevo;
+                    Self::normalizar(si);
+                    Self::normalizar(no);
+                }
+                Self::Repetir { id, pasos, .. } => {
+                    *id = nuevo;
+                    Self::normalizar(pasos);
+                }
+                Self::Desconocido(_) => {}
+            }
         }
     }
     pub fn validar(&self) -> Result<(), String> {
+        let fallos = self.fallos();
+        if fallos.reintentos > 3 || !(5..=600).contains(&fallos.espera_segundos) {
+            return Err("Revisá los reintentos y la espera (5 a 600 segundos).".into());
+        }
+        if self.nombre().is_some_and(|n| n.chars().count() > 120) {
+            return Err("El nombre del paso admite hasta 120 caracteres.".into());
+        }
         match self {
             Self::Agente {
                 agente,
@@ -296,6 +403,21 @@ impl Paso {
                     );
                 }
             }
+            Self::Condicion { reglas, .. } if reglas.is_empty() => {
+                return Err("Agregá una regla a la condición.".into());
+            }
+            Self::Repetir { tope, .. } if !(1..=100).contains(tope) => {
+                return Err("El tope debe ser de 1 a 100.".into());
+            }
+            Self::Desconocido(v)
+                if matches!(
+                    v["tipo"].as_str(),
+                    Some("agente" | "condicion" | "repetir") | None
+                ) =>
+            {
+                return Err("El paso tiene datos inválidos.".into());
+            }
+            _ => {}
         }
         Ok(())
     }

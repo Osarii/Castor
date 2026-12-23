@@ -34,6 +34,7 @@ fn entrada(
         nombre: instruccion.into(),
         disparador,
         pasos: vec![Paso::Agente {
+            fallos: Default::default(),
             id: String::new(),
             nombre: None,
             agente: "codex".into(),
@@ -67,7 +68,9 @@ struct Ocupado {
 
 impl Ejecutor for Ocupado {
     fn correr(&self, paso: &Paso, _: &str, cancelar: &AtomicBool) -> Result<String, String> {
-        let Paso::Agente { instruccion, .. } = paso;
+        let Paso::Agente { instruccion, .. } = paso else {
+            panic!("Se esperaba un agente")
+        };
         let activas = self.simultaneas.fetch_add(1, Ordering::SeqCst) + 1;
         self.maximo.fetch_max(activas, Ordering::SeqCst);
         self.inicio.send(instruccion.clone()).unwrap();
@@ -382,6 +385,7 @@ fn prueba_aislada_usa_ejemplo_y_no_toca_historial_ni_horario() {
         Disparador::Intervalo { minutos: 60 },
     );
     e.pasos.push(Paso::Agente {
+        fallos: Default::default(),
         id: "segundo".into(),
         nombre: None,
         agente: "codex".into(),
@@ -470,6 +474,7 @@ fn prueba_del_primer_paso_recibe_json_y_permite_un_borrador_incompleto() {
     e.nombre.clear();
     e.proyecto_id.clear();
     e.pasos.push(Paso::Agente {
+        fallos: Default::default(),
         id: "pendiente".into(),
         nombre: None,
         agente: "codex".into(),
@@ -503,4 +508,58 @@ fn prueba_del_primer_paso_recibe_json_y_permite_un_borrador_incompleto() {
     assert_eq!(fin.estado, Estado::Lista);
     assert_eq!(fin.pasos.len(), 1);
     assert!(motor.almacen.listar(None).unwrap().is_empty());
+}
+
+#[test]
+fn prueba_aislada_de_repetir_y_condicion() {
+    let datos = Datos::nuevos();
+    let (motor, despertar) = Motor::con_progreso(
+        &datos.0,
+        |a, c, s, cambio| automatas_rs::ejecutar_con(a, &Resumen, c, s, || 1001, cambio),
+        || Ok(Default::default()),
+    );
+    let mut e = entrada(&datos, "uno", "Ejemplo", Disparador::Manual);
+    e.pasos = serde_json::from_value(serde_json::json!([{
+        "tipo":"repetir","id":"r","lista":"{{disparador.items}}",
+        "pasos":[{"tipo":"condicion","id":"c","reglas":[{"valor":"{{elemento}}","operador":"igual","comparar":"CRC"}],"si":[],"no":[]}]
+    }])).unwrap();
+    let primera = motor
+        .probar(e.clone(), "r", r#"{"items":["CRC","USD"]}"#.into(), 1000)
+        .unwrap();
+    let segunda = motor
+        .probar(e, "c", r#"{"elemento":"CRC","indice":1}"#.into(), 1000)
+        .unwrap();
+    let (enviar, cambios) = mpsc::channel();
+    motor
+        .vigilar(
+            despertar,
+            || 1000,
+            move |c| {
+                let _ = enviar.send(c);
+            },
+        )
+        .unwrap();
+    let mut resultados = std::collections::HashMap::new();
+    while resultados.len() < 2 {
+        let c = cambios
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap()
+            .corrida;
+        if c.estado != Estado::Corriendo {
+            resultados.insert(c.id.clone(), c);
+        }
+    }
+    assert_eq!(
+        resultados[&primera.id].pasos[0].salida_json,
+        Some(serde_json::json!([true, false]))
+    );
+    assert_eq!(
+        resultados[&segunda.id].pasos[0].salida_json,
+        Some(serde_json::json!(true))
+    );
+    assert!(
+        resultados
+            .values()
+            .all(|c| c.estado == Estado::Lista && c.prueba)
+    );
 }

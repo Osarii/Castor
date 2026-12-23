@@ -159,24 +159,18 @@ impl Motor {
         mut ejemplo: String,
         instante: i64,
     ) -> Result<Corrida, String> {
-        if !(1..=5).contains(&entrada.pasos.len()) {
-            return Err("La automatización debe tener entre 1 y 5 pasos.".into());
+        if !(1..=20).contains(&entrada.pasos.len()) {
+            return Err("La automatización debe tener entre 1 y 20 pasos.".into());
         }
         automatas_rs::Paso::normalizar(&mut entrada.pasos);
-        let indice = entrada
-            .pasos
-            .iter()
-            .enumerate()
-            .position(|(i, p)| p.id(i) == paso_id)
-            .ok_or("No se encontró el paso.")?;
-        entrada.validar_paso(indice)?;
+        let (paso, anteriores) = automatas_rs::preparar_prueba(&entrada.pasos, paso_id)?;
         automatas_rs::recortar_resumen(&mut ejemplo);
-        let mut a = Automatizacion {
+        let a = Automatizacion {
             id: format!("prueba-{}", uuid::Uuid::new_v4()),
             proyecto_id: entrada.proyecto_id,
             nombre: entrada.nombre,
             disparador: automatas_rs::Disparador::Manual,
-            pasos: entrada.pasos.clone(),
+            pasos: vec![paso],
             salida: entrada.salida,
             pausada: false,
             creada: instante,
@@ -193,20 +187,22 @@ impl Motor {
             }
             _ => serde_json::json!({"entrada": ejemplo}),
         };
-        for (i, p) in a.pasos.iter().take(indice).enumerate() {
+        for id in anteriores {
             corrida.pasos.push(automatas_rs::RegistroPaso {
-                id: p.id(i),
+                id,
                 nombre: None,
                 estado: Estado::Lista,
                 inicio: instante,
                 fin: Some(instante),
+                ruta: String::new(),
+                intento: 1,
+                reintentos: 0,
                 entrada: String::new(),
                 salida: Some(ejemplo.clone()),
                 salida_json: serde_json::from_str(&ejemplo).ok(),
                 error: None,
             });
         }
-        a.pasos = vec![a.pasos[indice].clone()];
         let mut trabajos = self.bloquear()?;
         if trabajos.en_cola.len() >= 50 {
             return Err("Esperá a que termine alguna prueba.".into());

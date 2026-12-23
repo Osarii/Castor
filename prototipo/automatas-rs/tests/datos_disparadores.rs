@@ -29,6 +29,7 @@ fn falso(salidas: &[&str]) -> Falso {
 }
 fn paso(datos: &comun::Datos, id: &str, instruccion: &str) -> Paso {
     Paso::Agente {
+        fallos: Default::default(),
         id: id.into(),
         nombre: Some(id.into()),
         agente: "codex".into(),

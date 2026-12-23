@@ -40,15 +40,20 @@ fn valida_limites_formatos_e_identificadores() {
         instruccion,
         carpeta,
         ..
-    } = &mut entrada.pasos[0];
+    } = &mut entrada.pasos[0]
+    else {
+        panic!("Se esperaba un agente")
+    };
     *instruccion = "é".repeat(8001);
     *carpeta = "relativa".into();
     assert!(entrada.validar().unwrap_err().contains("8000"));
-    let Paso::Agente { instruccion, .. } = &mut entrada.pasos[0];
+    let Paso::Agente { instruccion, .. } = &mut entrada.pasos[0] else {
+        panic!("Se esperaba un agente")
+    };
     instruccion.pop();
     assert!(entrada.validar().unwrap_err().contains("ruta absoluta"));
     entrada.pasos.clear();
-    assert!(entrada.validar().unwrap_err().contains("1 y 5"));
+    assert!(entrada.validar().unwrap_err().contains("1 y 20"));
     for id in ["", "../facturas", "a/b", r"a\b", "té", &"a".repeat(101)] {
         assert!(automatas_rs::validar_id(id).is_err());
     }
@@ -240,6 +245,7 @@ fn encadena_el_contexto_recorta_utf8_y_respeta_la_cancelacion() {
     let almacen = Almacen::nuevo(&datos.0);
     let mut entrada = comun::entrada(datos.0.clone(), Disparador::Manual);
     entrada.pasos.push(Paso::Agente {
+        fallos: Default::default(),
         id: String::new(),
         nombre: None,
         agente: "codex".into(),

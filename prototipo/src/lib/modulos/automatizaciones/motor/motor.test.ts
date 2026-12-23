@@ -57,9 +57,9 @@ test('aplica los límites de caracteres y de pasos, incluso con caracteres suple
   expect(validar({ ...e, nombre: '  ' })).toContain('nombre');
   expect(validar({ ...e, nombre: '📁'.repeat(120) })).toBeNull();
   expect(validar({ ...e, nombre: 'a'.repeat(121) })).toContain('nombre');
-  expect(validar({ ...e, pasos: [] })).toContain('cinco');
-  expect(validar({ ...e, pasos: Array(6).fill(e.pasos[0]) })).toContain('cinco');
-  expect(validar({ ...e, pasos: Array.from({ length: 5 }, (_, i) => ({ ...e.pasos[0], id: `paso_${i}`, instruccion: 'a'.repeat(8000) })) })).toBeNull();
+  expect(validar({ ...e, pasos: [] })).toContain('20');
+  expect(validar({ ...e, pasos: Array.from({ length: 21 }, (_, i) => ({ ...e.pasos[0], id: `p_${i}` })) })).toContain('20');
+  expect(validar({ ...e, pasos: Array.from({ length: 20 }, (_, i) => ({ ...e.pasos[0], id: `paso_${i}`, instruccion: 'a'.repeat(8000) })) })).toBeNull();
   expect(validar({ ...e, pasos: [{ ...e.pasos[0], instruccion: ' '.repeat(10) }] })).toContain('instrucción');
   expect(validar({ ...e, pasos: [{ ...e.pasos[0], instruccion: 'a'.repeat(8001) }] })).toContain('instrucción');
   expect(validar({ ...e, pasos: [{ ...e.pasos[0], carpeta: 'Facturas' }] })).toContain('absoluta');

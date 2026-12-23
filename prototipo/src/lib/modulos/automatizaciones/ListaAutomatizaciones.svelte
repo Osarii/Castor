@@ -54,7 +54,7 @@
     width:100%; padding:5px 12px; gap:2px 8px; min-height:36px; text-align:start;
     border:0; border-radius:0; cursor:default; font-size:13px;
   }
-  .nombre, small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nombre, small, .estado { overflow-wrap:anywhere; }
   .nombre { font-weight:600; }
   small,.estado { color:var(--txt2); font-size:11px; font-variant-numeric:tabular-nums; }
   small { grid-column:2 / -1; }
