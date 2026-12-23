@@ -1,19 +1,18 @@
 <script lang="ts">
-  import { escalonarTarjetas } from '$lib/ui/movimiento/vista.svelte';
-  import { relleno } from '$lib/ui/movimiento';
   import { onDestroy, onMount, untrack } from 'svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { proyectos, cargarProyectos, chats } from '$lib/estado';
   import { apps } from '$lib/servicios/apps';
   import { previewApp } from '$lib/modulos/apps/preview.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import Icono from '$lib/ui/Icono.svelte';
   import ProyectoNavegador from './ProyectoNavegador.svelte';
   import { tareasVisibles } from '$lib/estado/tareas.svelte';
+  import { ladosDeTareas } from '../hoy/portadaHoyModelo';
   import { agruparTareas } from '../hoy/hoyModelo';
   import { ultimoIntegrado } from '../proyecto/cierre/recorridoModelo';
   import { enEscritorio } from '$lib/shell/escritorio.svelte';
@@ -122,6 +121,13 @@
     else await (await import('@tauri-apps/plugin-opener')).openUrl(url);
   }
 
+  async function abrirAfuera(url: string) {
+    error = '';
+    reintentar = () => void abrirAfuera(url);
+    try { await abrirEnSistema(url); }
+    catch (e) { if (!destruido) error = String(e); }
+  }
+
   function atajoDireccion(e: KeyboardEvent) {
     if (!visible || e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'l') return;
     e.preventDefault();
@@ -132,9 +138,15 @@
 
 <svelte:window onkeydown={atajoDireccion} />
 
-<section class="panel-aplicacion vista-escritorio" aria-busy={ocupado} aria-label="Navegador de Internet">
-  <PaginaHerramienta titulo="Navegador" soloBarra>
-    {#snippet controles()}
+<section class="navegador" class:abierta={!!pagina.url} aria-busy={ocupado} aria-label="Navegador de Internet">
+  <div class="cabecera">
+    {#if !pagina.url}<h1>¿Adónde querés ir?</h1>{/if}
+    <div class="herramientas">
+    {#if pagina.tabs.length}
+      <Pestanas discreta tabs={pagina.tabs} {ocupado} limite={12} puedeCrear={!!pagina.url}
+        alAbrir={id => void ejecutar('tab_switch', { id })} alCerrar={id => void ejecutar('tab_close', { id })}
+        alCrear={() => { if (pagina.url) void ejecutar('tab_new', { url: pagina.url }); }} />
+    {/if}
       <form class="navegacion" id="navegacion-internet" onsubmit={e => { e.preventDefault(); navegar(); }}>
         {#if pagina.url}
           <div class="historial">
@@ -144,89 +156,90 @@
           </div>
         {/if}
         <div class="direccion">
-          <input aria-label="Dirección o búsqueda" aria-keyshortcuts="Meta+L Control+L" title="Enfocar dirección (⌘L)" placeholder="Dirección o búsqueda" bind:this={direccion} bind:value={entrada}
+          <input aria-label="Dirección o búsqueda" aria-keyshortcuts="Meta+L Control+L" title={pagina.url ? entrada : "Enfocar dirección (⌘L)"} placeholder="Dirección o búsqueda" bind:this={direccion} bind:value={entrada}
             onfocus={() => editando = true} onblur={() => editando = false} />
         </div>
+        <BotonPagina tamano={pagina.url ? 'fila' : 'portada'} variante={pagina.url ? 'discreto' : 'lleno'} type="submit" aria-label="Ir a la dirección o buscar" disabled={ocupado || !entrada.trim()}><Icono nombre="buscar" />{#if !pagina.url}Ir{/if}</BotonPagina>
       </form>
-    {/snippet}
-    {#snippet principal()}
-      <button class="control-vista primaria-vista" use:relleno form="navegacion-internet" type="submit" disabled={ocupado || !entrada.trim()}>
-        <Icono nombre="buscar" /><EtiquetaRodante>Ir</EtiquetaRodante>
-      </button>
-    {/snippet}
-  </PaginaHerramienta>
-
+      {#if pagina.url}
+        <BotonPagina tamano="fila" variante="discreto" disabled={!visible} aria-label="Enfocar página" title="Enfocar página" onclick={() => ejecutar('focus')}><Icono nombre="cursor" /></BotonPagina>
+        <BotonPagina tamano="fila" variante="discreto" onclick={() => pagina.url && void abrirAfuera(pagina.url)} title="Abrir afuera" aria-label="Abrir afuera"><Icono nombre="globo" /></BotonPagina>
+      {/if}
+    </div>
+  </div>
   {#if error}
     <div class="aviso">
       <span role="alert">{error}</span>
-      {#if reintentar}<button class="control-vista" onclick={() => reintentar?.()}>Reintentar</button>{/if}
+      {#if reintentar}<BotonPagina tamano="fila" variante="suave" onclick={() => reintentar?.()}>Reintentar</BotonPagina>{/if}
     </div>
   {/if}
   {#if ocupado && pagina.url}<p class="estado-escritorio" role="status">Abriendo página…</p>{/if}
-    {#if pagina.tabs.length}
-      <Pestanas tabs={pagina.tabs} {ocupado} limite={12} puedeCrear={!!pagina.url}
-        alAbrir={id => void ejecutar('tab_switch', { id })} alCerrar={id => void ejecutar('tab_close', { id })}
-        alCrear={() => { if (pagina.url) void ejecutar('tab_new', { url: pagina.url }); }} />
-    {/if}
   <div class="cuerpo" data-momento-contenido>
-    <div class="pagina" bind:this={visor}
-      use:escalonarTarjetas={{ pantalla: 'navegador', lista: !!pagina.url || proyectos.cargado, visible }}>
-      {#if pagina.url}
-        <div class="inicio">
-          <button class="control-vista" disabled={!visible} onclick={() => ejecutar('focus')}>Enfocar página</button>
-        </div>
-      {:else if ocupado}
+    <div class="pagina" bind:this={visor}>
+      {#if !pagina.url && ocupado}
         <div class="inicio"><CargaEscritorio mensaje="Abriendo página…" /></div>
-      {:else}
-        <PaginaHerramienta sinEntrada expandir>
+      {:else if !pagina.url}
+        <PaginaQuimera etiqueta="Vistas locales">
           {#if pruebaSinProyecto}
-            <Tarjeta titulo="Prueba local activa">
+            <SeccionPagina titulo="Prueba local activa">
               <div class="prueba">
                 <span class="seleccionable">{pruebaSinProyecto.url}</span>
-                <button class="control-vista" onclick={() => pruebaSinProyecto && void abrirPreview(pruebaSinProyecto.url)}>Abrir en el navegador</button>
+                <BotonPagina tamano="fila" variante="suave" onclick={() => pruebaSinProyecto && void abrirPreview(pruebaSinProyecto.url)}>Abrir en el navegador</BotonPagina>
               </div>
-            </Tarjeta>
+            </SeccionPagina>
           {/if}
           {#if proyectos.cargando && !locales.length}<CargaEscritorio mensaje="Buscando proyectos locales…" />{/if}
           {#if proyectos.error}
-            <EstadoVacio tipo="error" titulo={locales.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error.mensaje}>
-              <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
-            </EstadoVacio>
+            <div role="alert"><VacioPagina frase={locales.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'}>{#snippet accion()}
+              <BotonPagina tamano="fila" variante="suave" onclick={cargarProyectos}>Reintentar</BotonPagina>
+            {/snippet}</VacioPagina><p>{proyectos.error.mensaje}</p></div>
           {/if}
           {#if locales.length}
-            <h2>Vistas previas de proyectos</h2>
+            <SeccionPagina titulo="Vistas locales de proyectos">
             <div class="proyectos" use:navegarFilas>
               {#each locales as { proyecto, carpeta, objetivo, mision } (proyecto.id)}
-                <ProyectoNavegador id={proyecto.id} nombre={proyecto.nombre} {carpeta} {objetivo} {mision} {visible}
+                <ProyectoNavegador id={proyecto.id} nombre={proyecto.nombre} {carpeta} {objetivo} {mision} {visible} lados={ladosDeTareas(grupos.get(proyecto.id) ?? [])}
                   prueba={carpeta && previewApp.activa?.repo === carpeta ? previewApp.activa?.url : undefined}
                   abrirDiseno={() => irProyecto(proyecto.id, 'diseno')} abrirNavegador={abrirEnSistema}
                   abrirWeb={url => irDiseno(proyecto.id, url)} />
               {/each}
-            </div>
+            </div></SeccionPagina>
           {:else if !pruebaSinProyecto && !proyectos.cargando && !proyectos.error}
-            <EstadoVacio icono="globo" titulo="Abre una página" detalle={enEscritorio ? 'Escribe una dirección o búsqueda.' : 'El navegador integrado está disponible en la aplicación de escritorio.'}>
-              {#if enEscritorio}<button class="control-vista" onclick={() => direccion?.focus()}>Escribir dirección</button>{/if}
-            </EstadoVacio>
+            <VacioPagina frase={enEscritorio ? 'No hay proyectos con vista local.' : 'El navegador integrado está disponible en la aplicación de escritorio.'}>{#snippet accion()}
+              {#if enEscritorio}<BotonPagina tamano="fila" variante="suave" onclick={() => direccion?.focus()}>Escribir dirección</BotonPagina>{/if}
+            {/snippet}</VacioPagina>
           {/if}
-        </PaginaHerramienta>
+        </PaginaQuimera>
       {/if}
     </div>
   </div>
 </section>
 
 <style>
-  .navegacion { display:flex; align-items:center; flex-wrap:wrap; flex:none; gap:6px; max-width:100%; }
-  .historial { display:flex; gap:2px; }
-  .direccion { display:flex; align-items:center; flex:1 1 180px; min-width:0; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
-  .direccion:has(input:focus-visible) { outline:2px solid var(--focus-line); outline-offset:1px; }
-  .direccion input { flex:1; min-width:0; min-height:32px; padding:0 8px; border:0; background:transparent; color:var(--txt); font:inherit; }
+  .navegador { display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; background:var(--hoy-fondo); font:14px/1.4 var(--sans); container-type:inline-size; }
+  .cabecera { flex:none; padding:clamp(24px,7vh,68px) 24px 12px; display:grid; justify-items:center; gap:22px; }
+  h1 { margin:0; font:700 clamp(38px,5.3cqi,62px)/1.04 var(--titulo); text-align:center; color:var(--hoy-titulo); }
+  .herramientas { display:flex; align-items:center; gap:8px; width:min(100%,720px); min-width:0; }
+  .navegacion { display:flex; align-items:center; gap:8px; flex:1; min-width:0; }
+  .historial button { display:grid; place-items:center; width:30px; height:32px; border-radius:8px; }
+  .historial button:hover { background:var(--hoy-fila); }
+  .historial { display:flex; gap:2px; flex:none; }
+  .direccion { display:flex; align-items:center; flex:1; min-width:0; border-radius:26px; background:var(--hoy-suave); }
+  .direccion:has(input:focus-visible) { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
+  .direccion input { flex:1; min-width:0; min-height:50px; padding:0 20px; border:0; background:transparent; color:var(--txt); font:18px var(--sans); }
   .direccion input:focus-visible { outline:none; }
-  .aviso { display:flex; align-items:center; gap:8px; padding:6px 12px; color:var(--rojo); font-size:var(--f-sec); overflow-wrap:anywhere; }
+  .abierta .cabecera { padding:6px 10px; gap:0; }
+  .abierta .herramientas { width:100%; flex-wrap:wrap; }
+  .abierta .herramientas > :global(.boton-pagina) { padding-inline:8px; }
+  .abierta .herramientas :global(nav) { flex:1 1 320px; max-width:48%; }
+  .abierta .navegacion { flex:1 1 230px; }
+  .abierta .navegacion :global(.boton-pagina) { padding-inline:8px; }
+  .abierta .direccion input { min-height:32px; padding:0 12px; font-size:14px; }
+  .aviso { display:flex; align-items:center; gap:8px; padding:6px 12px; color:var(--hoy-rojo-texto); font-size:14px; overflow-wrap:anywhere; }
   .cuerpo,.pagina { display:flex; min-width:0; min-height:0; flex:1; }
   .cuerpo { overflow:hidden; }
-  .pagina { flex-direction:column; overflow:auto; background:var(--centro); }
-  h2 { margin:0; color:var(--txt2); font-size:var(--f-vista); }
-  .proyectos { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+  .pagina { flex-direction:column; overflow:auto; background:var(--hoy-fondo); }
+  .proyectos { display:grid; gap:8px; }
   .prueba { display:flex; gap:8px; align-items:center; flex-wrap:wrap; overflow-wrap:anywhere; }
   .inicio { display:grid; gap:12px; align-content:start; padding:12px; }
 </style>

@@ -5,17 +5,18 @@
   import { enEscritorio } from '$lib/shell/escritorio.svelte';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
-  import Icono from '$lib/ui/Icono.svelte';
-  import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
-  import { superficieTarjeta } from '$lib/ui/movimiento';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import FiguraProyecto from '../hoy/FiguraProyecto.svelte';
+  import type { TonoLado } from '../hoy/portadaHoyModelo';
   import { activarDesdeTexto } from '$lib/ui/tarjetaAccion';
+  import Icono from '$lib/ui/Icono.svelte';
   import AccionAbrirWeb from '../proyecto/cierre/AccionAbrirWeb.svelte';
   import { leerCaptura, leerCierre } from '../proyecto/cierre/servicio';
   import type { CierreProyecto } from '../proyecto/cierre/recorridoModelo';
   import { capturaMasReciente, direccionLocal, estadoServidor, textoServidor } from './proyectosNavegadorModelo';
 
-  let { id, nombre, carpeta, objetivo, mision, prueba, visible, abrirDiseno, abrirNavegador, abrirWeb }: {
-    id: string; nombre: string; carpeta?: string; objetivo?: string; mision?: string; prueba?: string; visible: boolean;
+  let { id, nombre, carpeta, objetivo, mision, prueba, visible, lados, abrirDiseno, abrirNavegador, abrirWeb }: {
+    id: string; nombre: string; carpeta?: string; objetivo?: string; mision?: string; prueba?: string; visible: boolean; lados?: TonoLado[];
     abrirDiseno: () => void; abrirNavegador: (url: string) => Promise<void>; abrirWeb: (url: string) => void;
   } = $props();
   let tarjeta = $state<HTMLElement>();
@@ -106,7 +107,7 @@
   }
 </script>
 
-<article class="proyecto tarjeta-accion" bind:this={tarjeta} data-entrada-tarjeta use:superficieTarjeta use:activarDesdeTexto>
+<article class="proyecto" bind:this={tarjeta} use:activarDesdeTexto>
   <div class="miniatura">
     {#if imagen && !falloImagen}
       <img src={`data:image/png;base64,${imagen}`} alt={`Última captura de ${nombre}`} decoding="async" loading="lazy" onerror={() => falloImagen = true} />
@@ -115,26 +116,25 @@
     {/if}
   </div>
   <div class="ficha">
-    <h3>{nombre}</h3>
+    <h3>{#if lados}<span role="img" aria-label={`Avance del proyecto · ${lados.filter(lado => lado === "lista").length} de ${lados.length} lados listos`}><FiguraProyecto {lados} tamano={42} /></span>{/if}{nombre}</h3>
     {#if carpeta || prueba}
       <div class="servidor" data-estado={estado} aria-live="polite">
-        <PuntoAgente estado={estado === 'levantando' ? 'Trabajando' : estado === 'caido' ? 'Requiere atención' : undefined} animar={visible} />
         {prueba && responde === undefined ? 'Prueba local registrada' : textoServidor[estado]}
       </div>
       {#if url}<small class="seleccionable" title={url}>{url}</small>{/if}
     {/if}
     <div class="acciones">
       {#if puedeAbrir}
-        <button class="control-vista" class:abrir-tarjeta={!carpeta} data-fila={!carpeta ? '' : undefined} onclick={abrir} disabled={abriendo}>
+        <BotonPagina tamano="fila" variante="discreto" class={!carpeta ? "abrir-tarjeta" : ""} data-fila={!carpeta ? '' : undefined} onclick={abrir} disabled={abriendo}>
           {abriendo ? 'Abriendo…' : 'Abrir en el navegador'}
           {#if !carpeta}<span class="flecha-tarjeta" aria-hidden="true">↗</span>{/if}
-        </button>
+        </BotonPagina>
       {/if}
-      {#if carpeta}<button class="control-vista abrir-tarjeta" data-fila onclick={abrirDiseno}>Abrir en Diseño<span class="flecha-tarjeta" aria-hidden="true">↗</span></button>{/if}
+      {#if carpeta}<BotonPagina tamano="fila" variante="suave" class="abrir-tarjeta" data-fila onclick={abrirDiseno}>Abrir en Diseño</BotonPagina>{/if}
       {#if objetivo && cierre?.estado === 'terminado' && cierre.web}
         <AccionAbrirWeb {objetivo} proyecto={id} cierreVerificado={cierre} />
       {:else if carpeta && url && (estado === 'activo' || (prueba && responde === undefined))}
-        <button class="control-vista" onclick={() => url && abrirWeb(url)}>Abrir la web</button>
+        <BotonPagina tamano="fila" variante="discreto" onclick={() => url && abrirWeb(url)}>Abrir la web</BotonPagina>
       {/if}
     </div>
     {#if error}<small class="error seleccionable" role="alert">{error}</small>{/if}
@@ -142,15 +142,19 @@
 </article>
 
 <style>
-  .proyecto { display:grid; grid-template-columns:minmax(110px, 36%) minmax(0,1fr); min-width:0; overflow:hidden; border:1px solid var(--linea); border-top-color:var(--borde-superior-tarjeta); border-radius:var(--r-md); }
-  .miniatura { display:grid; place-content:center; place-items:center; gap:5px; position:relative; min-height:86px; background:var(--campo); color:var(--txt2); font-size:var(--f-sec); text-align:center; }
-  img { display:block; position:absolute; width:100%; height:100%; object-fit:cover; object-position:top; }
-  .ficha { min-width:0; padding:10px; display:grid; align-content:start; gap:5px; }
-  h3 { margin:0; color:var(--txt); font-size:var(--f-base); overflow-wrap:anywhere; }
-  .servidor,.ficha small { color:var(--txt2); font-size:var(--f-sec); overflow-wrap:anywhere; }
+  .proyecto { position:relative; display:grid; grid-template-columns:140px minmax(0,1fr); min-width:0; align-items:center; gap:16px; padding:8px 0; }
+  .proyecto :global(.abrir-tarjeta:not(:disabled)::after) { content:""; position:absolute; inset:0; border-radius:12px; cursor:pointer; }
+  .proyecto :global(:is(button:not(.abrir-tarjeta), a, .seleccionable)) { position:relative; z-index:1; }
+  .proyecto:hover, .proyecto:focus-within { background:var(--hoy-fila); border-radius:12px; }
+  .miniatura { display:grid; place-content:center; place-items:center; gap:5px; position:relative; min-height:72px; background:var(--hoy-suave); color:var(--txt2); font-size:14px; text-align:center; }
+  img { display:block; position:absolute; width:100%; height:100%; object-fit:contain; object-position:top; }
+  .ficha { min-width:0; padding:0; display:grid; align-content:start; gap:4px; }
+  h3 { display:flex; align-items:center; gap:8px; margin:0; color:var(--txt); font:600 17px/1.3 var(--sans); overflow-wrap:anywhere; }
+  .servidor,.ficha small { color:var(--txt2); font-size:14px; overflow-wrap:anywhere; }
   .servidor { display:flex; align-items:center; }
-  .servidor[data-estado='activo'] { color:var(--txt2); }
-  .servidor[data-estado='caido'],.ficha .error { color:var(--rojo); }
+  .servidor[data-estado='activo'] { color:var(--hoy-verde); }
+  .servidor[data-estado='caido'],.ficha .error { color:var(--hoy-rojo-texto); }
   .acciones { display:flex; gap:5px; flex-wrap:wrap; }
-  @container aplicacion (max-width:450px) { .proyecto { grid-template-columns:1fr; } }
+  @container (min-width:700px) { .ficha { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; } .acciones { grid-column:2; grid-row:1 / span 3; justify-content:flex-end; } }
+  @container (max-width:450px) { .proyecto { grid-template-columns:1fr; } }
 </style>

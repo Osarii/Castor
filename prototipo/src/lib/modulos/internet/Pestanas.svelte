@@ -3,18 +3,18 @@
   import { navegarPestanas } from '$lib/ui/listaEscritorio';
   import Icono from '$lib/ui/Icono.svelte';
   import type { PaginaInternet } from './servicio';
-  let { tabs, ocupado, limite, puedeCrear, puedeCerrar = true, alAbrir, alCerrar, alCrear }: {
-    tabs: PaginaInternet['tabs']; ocupado: boolean; limite: number; puedeCrear: boolean; puedeCerrar?: boolean;
+  let { tabs, ocupado, limite, puedeCrear, puedeCerrar = true, discreta = false, alAbrir, alCerrar, alCrear }: {
+    tabs: PaginaInternet['tabs']; ocupado: boolean; limite: number; puedeCrear: boolean; puedeCerrar?: boolean; discreta?: boolean;
     alAbrir: (id: string) => void; alCerrar: (id: string) => void; alCrear: () => void;
   } = $props();
   let compacta = $state(false);
 </script>
 
-<nav class="pestanas" class:compacta aria-label="Pestañas del navegador">
+<nav class="pestanas" class:compacta class:discreta aria-label="Pestañas del navegador">
   <button class="alternar" aria-label={compacta ? 'Expandir pestañas' : 'Contraer pestañas'} aria-expanded={!compacta} title={compacta ? 'Expandir pestañas' : 'Contraer pestañas'} onclick={() => compacta = !compacta}>
     <Icono nombre="panel" /><span class="etiqueta">Pestañas</span>
   </button>
-  <div class="lista" use:navegarPestanas use:segmentado={{ valor: tabs.find(tab => tab.active)?.id, subrayado: true }}>
+  <div class="lista" use:navegarPestanas use:segmentado={{ valor: tabs.find(tab => tab.active)?.id, subrayado: !discreta }}>
     {#each tabs as tab (tab.id)}
       <div class="pestana" class:activa={tab.active}>
         <button class="abrir" data-fila data-medicion="Cambiar de pestaña del navegador" aria-pressed={!!tab.active} aria-label="Abrir pestaña {tab.title || tab.url}" title={tab.title || tab.url} aria-current={tab.active ? 'page' : undefined} disabled={ocupado} onclick={() => alAbrir(tab.id)}>
@@ -41,5 +41,10 @@
   .cerrar :global(.ic) { width:14px; height:14px; }
   .alternar, .crear { flex:none; }
   .compacta .etiqueta, .alternar .etiqueta, .crear .etiqueta { display:none; }
+  .discreta { background:transparent; border:0; }
+  .discreta .pestana { max-width:220px; }
+  .discreta .etiqueta { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; text-align:start; }
+  .discreta button { height:auto; min-height:32px; }
+  .discreta .activa .abrir { background:var(--hoy-fila); border-radius:8px; box-shadow:none; }
   @media(pointer:coarse) { .pestanas button { min-height:44px; } }
 </style>
