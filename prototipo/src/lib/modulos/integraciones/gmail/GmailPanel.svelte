@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import BotonNuevo from '$lib/ui/botones/BotonNuevo.svelte';
+  import { navegarFilas } from '$lib/ui/listaEscritorio';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import { integraciones, mensajeSeguro } from '../comun/servicio';
   import { conectarOauth } from '../oauth-pkce';
   import type { DetalleGmail, MensajeGmail } from '../comun/tipos';
@@ -42,24 +43,39 @@
 <section class="proveedor" aria-label="Integración con Gmail">
   {#if !conectado}
     <p>Google abrirá el navegador del sistema para solicitar acceso a mensajes recientes y envío de correo.</p>
-    <BotonNuevo variante="primario" cargando={cargando} onclick={conectar}>Conectar Gmail</BotonNuevo>
+    <BotonPagina tamano="fila" ocupado={cargando} onclick={conectar}>Conectar Gmail</BotonPagina>
   {:else}
-    <div class="cabecera"><strong>Gmail conectado</strong><BotonNuevo onclick={cargar} disabled={cargando}>Actualizar mensajes</BotonNuevo></div>
+    <div class="cabecera">
+      <h3>Mensajes recientes</h3>
+      <BotonPagina tamano="fila" variante="discreto" onclick={cargar} disabled={cargando}>Actualizar mensajes</BotonPagina>
+    </div>
+    {#if cargando}<p role="status">Cargando mensajes…</p>{:else if !mensajes.length}<p role="status">No hay mensajes recientes en la bandeja de entrada.</p>{/if}
+    <div class="mensajes" role="group" aria-label="Mensajes recientes" use:navegarFilas>{#each mensajes as mensaje (mensaje.id)}<button class="mensaje" data-fila aria-current={detalle?.id === mensaje.id ? 'true' : undefined} onclick={() => void leer(mensaje.id)}><strong>{encabezado(mensaje, 'Subject') || '(sin asunto)'}</strong><span>{encabezado(mensaje, 'From')}</span><small>{mensaje.snippet}</small></button>{/each}</div>
+    {#if detalle}<article><div class="cabecera"><h3>{detalle.asunto || '(sin asunto)'}</h3><BotonPagina tamano="fila" variante="discreto" aria-label="Cerrar mensaje" onclick={() => detalle = null}>Cerrar</BotonPagina></div><p>De: {detalle.de}</p><p>{detalle.fecha}</p><pre>{detalle.texto}</pre></article>{/if}
     <form onsubmit={e => { e.preventDefault(); void enviar(); }}>
       <h3>Redactar</h3><label>Para<input type="email" autocomplete="off" bind:value={para} required /></label>
       <label>Asunto<input bind:value={asunto} maxlength="998" /></label><label>Mensaje<textarea bind:value={texto} rows="4" maxlength="200000"></textarea></label>
-      <BotonNuevo type="submit" variante="primario" cargando={cargando} disabled={!para.trim()}>Enviar correo</BotonNuevo>
+      <BotonPagina tamano="fila" type="submit" ocupado={cargando} disabled={!para.trim()}>Enviar correo</BotonPagina>
     </form>
-    <h3>Mensajes recientes</h3>
-    {#if cargando}<p role="status">Cargando mensajes…</p>{:else if !mensajes.length}<p role="status">No hay mensajes recientes en la bandeja de entrada.</p>{/if}
-    <div class="mensajes">{#each mensajes as mensaje (mensaje.id)}<button class="mensaje" aria-current={detalle?.id === mensaje.id ? 'true' : undefined} onclick={() => void leer(mensaje.id)}><strong>{encabezado(mensaje, 'Subject') || '(sin asunto)'}</strong><span>{encabezado(mensaje, 'From')}</span><small>{mensaje.snippet}</small></button>{/each}</div>
-    {#if detalle}<article><div class="cabecera"><h3>{detalle.asunto || '(sin asunto)'}</h3><BotonNuevo variante="fantasma" ariaLabel="Cerrar mensaje" onclick={() => detalle = null}>Cerrar</BotonNuevo></div><p>De: {detalle.de}</p><p>{detalle.fecha}</p><pre>{detalle.texto}</pre></article>{/if}
   {/if}
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error} {conectado ? 'Revisá la conexión y volvé a intentar.' : 'Volvé a intentar la conexión.'}</p>{/if}
 </section>
 
 <style>
-  .proveedor{display:grid;gap:12px}.proveedor p{margin:0;color:var(--txt2);font-size:var(--f-sec);line-height:1.5}.proveedor h3{margin:0;font-size:.9rem}.cabecera{display:flex;align-items:center;gap:8px}.cabecera strong{margin-right:auto}
-  form{display:grid;gap:8px;padding:12px;border:1px solid var(--linea);border-radius:10px}label{display:grid;gap:5px;font-size:var(--f-sec)}input,textarea{min-width:0;padding:8px;border:1px solid var(--linea2);border-radius:8px;background:var(--campo);color:var(--txt);font:inherit}textarea{resize:vertical}
-  .mensajes{display:grid;gap:6px}.mensaje{display:grid;gap:3px;text-align:left;padding:10px;border:1px solid var(--linea);border-radius:8px;background:var(--panel-2);color:var(--txt)}.mensaje:hover{border-color:var(--focus-line)}.mensaje span,.mensaje small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2)}article{display:grid;gap:8px;padding:12px;border:1px solid var(--linea2);border-radius:10px;background:var(--panel-2)}article pre{margin:0;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+  .proveedor, form, label, article { display:grid; gap:9px; min-width:0; }
+  .proveedor { gap:14px; justify-items:start; }
+  form, .mensajes, article { width:100%; }
+  form { justify-items:start; }
+  label { width:100%; color:var(--txt2); }
+  h3 { margin:0; font:700 21px/1.15 var(--titulo); }
+  p, small, .mensaje span { margin:0; color:var(--txt2); font-size:14px; }
+  input, textarea { box-sizing:border-box; width:100%; padding:8px 10px; border:0; border-radius:8px; background:var(--hoy-suave); color:var(--txt); font:inherit; }
+  input:focus-visible, textarea:focus-visible, .mensaje:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
+  textarea { resize:vertical; }
+  .cabecera { display:flex; width:100%; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+  .mensajes { display:grid; gap:5px; }
+  .mensaje { display:grid; gap:3px; text-align:start; padding:7px 8px; border-radius:9px; overflow-wrap:anywhere; }
+  .mensaje:hover, .mensaje[aria-current='true'] { background:var(--hoy-suave); }
+  pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; user-select:text; }
+  [role='alert'] { color:var(--hoy-rojo-texto); }
 </style>

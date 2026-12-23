@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import BotonNuevo from '$lib/ui/botones/BotonNuevo.svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import type { FilaComplemento, GrupoComplementos } from './IntegracionesPanel.svelte';
   import { abrirTerminal } from '$lib/shell/accionesSeccion';
   import { enTauri as esEntornoTauri } from '$lib/util/tauri';
   import {
@@ -8,23 +9,33 @@
     type EstadoDevtools, type RepositorioGitHub, type PullRequestGitHub,
   } from './devtools';
 
-  let { repo = '' }: { repo?: string } = $props();
+  let { repo = '', contenido }: { repo?: string; contenido: Snippet<[GrupoComplementos]> } = $props();
   const enTauri = esEntornoTauri();
   let estado = $state<EstadoDevtools | null>(null);
   let repos = $state<RepositorioGitHub[]>([]);
   let pullRequests = $state<PullRequestGitHub[]>([]);
   let cargando = $state(false);
-  let error = $state('');
+  let error = $state(''), errorEstado = $state('');
+  let consultandoEstado = $state(false);
   let aviso = $state('');
   let coleccion = $state('');
 
+  const sinDato = $derived(consultandoEstado ? 'Consultando…' : enTauri ? 'Sin confirmar' : 'Disponible en escritorio');
+  const filas = $derived<FilaComplemento[]>([
+    { id: 'github', nombre: 'GitHub', icono: 'codigo', accion: estado?.github.disponible && !estado.github.conectado ? 'Conectar' : 'Abrir',
+      estado: !estado ? sinDato : !estado.github.disponible ? 'Falta instalar GitHub CLI' : estado.github.conectado ? 'Conectado' : 'Falta iniciar sesión',
+      atencion: !!estado && !estado.github.disponible },
+    { id: 'postman', nombre: 'Postman', icono: 'herramienta', accion: 'Abrir',
+      estado: !estado ? sinDato : estado.postman.disponible ? 'Disponible' : 'Falta instalar Postman CLI',
+      atencion: !!estado && !estado.postman.disponible },
+  ]);
   onMount(() => { if (enTauri) void actualizar(); });
 
   async function actualizar() {
-    cargando = true; error = '';
+    consultandoEstado = true; errorEstado = '';
     try { estado = await consultarEstadoDevtools(); }
-    catch (e) { error = mensaje(e, 'No se pudo consultar el estado de las herramientas.'); }
-    finally { cargando = false; }
+    catch (e) { errorEstado = mensaje(e, 'No se pudo consultar el estado de las herramientas.'); }
+    finally { consultandoEstado = false; }
   }
 
   async function cargarGitHub() {
@@ -37,7 +48,7 @@
   }
 
   async function elegirColeccion() {
-    if (!repo) { error = 'Abre un proyecto local antes de elegir una colección.'; return; }
+    if (!repo) { error = 'Abrí un proyecto local antes de elegir una colección.'; return; }
     error = ''; aviso = '';
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
@@ -54,7 +65,7 @@
   async function ejecutar() {
     if (!repo || !coleccion || cargando) return;
     const nombre = coleccion.split(/[\\/]/).at(-1) ?? 'colección';
-    if (!confirm(`Postman ejecutará todas las solicitudes y scripts de «${nombre}». La colección puede enviar datos a los servicios configurados y modificar información remota. ¿Quieres continuar?`)) return;
+    if (!confirm(`Postman ejecutará todas las solicitudes y scripts de «${nombre}». La colección puede enviar datos a los servicios configurados y modificar información remota. ¿Querés continuar?`)) return;
     cargando = true; error = ''; aviso = '';
     try { aviso = await ejecutarColeccionPostman(repo, coleccion); }
     catch (e) { error = mensaje(e, 'La colección de Postman no pudo completarse.'); }
@@ -66,10 +77,10 @@
     try {
       await navigator.clipboard.writeText('gh auth login --web --git-protocol https');
       abrirTerminal(repo ? { repo } : undefined);
-      aviso = 'Se abrió la terminal del proyecto y se copió el comando de acceso. Pégalo allí para completar la autorización de GitHub.';
+      aviso = 'Se abrió la terminal del proyecto y se copió el comando de acceso. Pegalo ahí para completar la autorización de GitHub.';
     } catch {
       abrirTerminal(repo ? { repo } : undefined);
-      error = 'Se abrió la terminal. Ejecuta: gh auth login --web --git-protocol https';
+      error = 'Se abrió la terminal. Ejecutá: gh auth login --web --git-protocol https';
     }
   }
 
@@ -79,54 +90,62 @@
   }
 </script>
 
-<section class="devtools" aria-label="Herramientas para desarrollar">
-  <header>
-    <div><p class="kicker">DESARROLLO</p><h2>Código y pruebas de API</h2>
-      <p>Conecta tus repositorios y ejecuta pruebas de API desde el proyecto activo.</p>
-    </div>
-    <BotonNuevo onclick={actualizar} disabled={cargando}>Actualizar</BotonNuevo>
-  </header>
-  {#if !enTauri}<p class="nota">GitHub CLI y Postman CLI están disponibles en la aplicación de escritorio de Quimera.</p>{/if}
-
-  <div class="grid">
-    <article class="tool">
-      <div class="identidad"><span class="marca github" aria-hidden="true">GH</span><div><h3>GitHub</h3><p>Repositorios y pull requests</p></div>
-        <span class="estado" class:ok={estado?.github.conectado}>
-          <i></i>{#if !estado}Consultando…{:else if !estado.github.disponible}Instala GitHub CLI{:else if estado.github.conectado}Conectado{:else}Inicia sesión{/if}
-        </span>
-      </div>
-      {#if estado?.github.conectado}
-        <BotonNuevo onclick={cargarGitHub} disabled={cargando}>Ver repositorios y pull requests</BotonNuevo>
-        {#if repos.length}<ul>{#each repos as r (r.nameWithOwner)}<li><strong>{r.nameWithOwner}</strong>{#if r.isPrivate}<span>Privado</span>{/if}</li>{/each}</ul>{/if}
-        {#if repo && !pullRequests.length && !cargando}<p class="nota">No hay pull requests abiertos para el proyecto activo.</p>{/if}
-        {#if pullRequests.length}<ul aria-label="Pull requests del proyecto">{#each pullRequests as pr (pr.number)}<li><strong>#{pr.number} {pr.title}</strong><span>{pr.author.login}</span></li>{/each}</ul>{/if}
-      {:else if estado?.github.disponible}
-        <p class="nota">Quimera usa tu sesión segura de GitHub CLI; no copia ni guarda el token.</p>
-        <div class="comando"><code>gh auth login --web --git-protocol https</code>
-          <BotonNuevo variante="primario" onclick={conectarGitHub}>Conectar GitHub</BotonNuevo>
-          <BotonNuevo onclick={actualizar} disabled={cargando}>Ya inicié sesión · actualizar</BotonNuevo>
-        </div>
-      {:else}<p class="nota">Instala GitHub CLI para consultar repositorios y pull requests desde aquí.</p>{/if}
-    </article>
-
-    <article class="tool">
-      <div class="identidad"><span class="marca postman" aria-hidden="true">P</span><div><h3>Postman</h3><p>Pruebas de API locales</p></div>
-        <span class="estado" class:ok={estado?.postman.disponible}><i></i>{!estado ? 'Consultando…' : estado.postman.disponible ? 'Disponible' : 'Instala Postman CLI'}</span>
-      </div>
-      <p class="nota">Selecciona una colección del proyecto. Quimera limita la lectura de archivos al repositorio y no publica el reporte de ejecución.</p>
-      {#if coleccion}<p class="archivo" title={coleccion}>{coleccion.split(/[\\/]/).at(-1)}</p>{/if}
+{#snippet detalle(id: string)}
+  {#if id === 'github'}
+    {#if estado?.github.conectado}
+      <BotonPagina tamano="fila" variante="suave" onclick={cargarGitHub} disabled={cargando}>Ver repositorios y pull requests</BotonPagina>
+      {#if repos.length}
+        <ul aria-label="Repositorios">{#each repos as r (r.nameWithOwner)}
+          <li><strong>{r.nameWithOwner}</strong>{#if r.isPrivate}<span>Privado</span>{/if}</li>
+        {/each}</ul>
+      {/if}
+      {#if repo && !pullRequests.length && !cargando}<p>No hay pull requests abiertos para el proyecto activo.</p>{/if}
+      {#if pullRequests.length}
+        <ul aria-label="Pull requests del proyecto">{#each pullRequests as pr (pr.number)}
+          <li><strong>#{pr.number} {pr.title}</strong><span>{pr.author.login}</span></li>
+        {/each}</ul>
+      {/if}
+    {:else if estado?.github.disponible}
+      <p>Quimera usa tu sesión de GitHub CLI. La credencial queda en GitHub CLI.</p>
+      <code>gh auth login --web --git-protocol https</code>
       <div class="acciones">
-        <BotonNuevo onclick={elegirColeccion} disabled={!estado?.postman.disponible || cargando || !repo}>Elegir colección</BotonNuevo>
-        <BotonNuevo variante="primario" onclick={ejecutar} disabled={!coleccion || cargando}>Ejecutar pruebas</BotonNuevo>
+        <BotonPagina tamano="fila" onclick={conectarGitHub}>Conectar GitHub</BotonPagina>
+        <BotonPagina tamano="fila" variante="discreto" onclick={actualizar} disabled={consultandoEstado || cargando}>Ya inicié sesión · actualizar</BotonPagina>
       </div>
-    </article>
-  </div>
+    {:else if estado}
+      <p>Instalá GitHub CLI para ver repositorios y pull requests. Después actualizá el estado.</p>
+    {:else}
+      <p>{enTauri ? 'Actualizá el estado de GitHub.' : 'Abrí Quimera de escritorio para usar GitHub CLI.'}</p>
+    {/if}
+  {:else}
+    {#if estado && !estado.postman.disponible}<p>Instalá Postman CLI y después actualizá el estado.</p>{/if}
+    {#if !enTauri}<p>Abrí Quimera de escritorio para usar Postman CLI.</p>{/if}
+    {#if !repo}<p>Abrí un proyecto local para elegir una colección.</p>{/if}
+    <p>Elegí una colección del proyecto. Quimera lee archivos del repositorio y mantiene el reporte en este equipo.</p>
+    {#if coleccion}<p title={coleccion}>{coleccion.split(/[\\/]/).at(-1)}</p>{/if}
+    <div class="acciones">
+      <BotonPagina tamano="fila" variante="suave" onclick={elegirColeccion} disabled={!estado?.postman.disponible || cargando || !repo}>Elegir colección</BotonPagina>
+      <BotonPagina tamano="fila" onclick={ejecutar} disabled={!coleccion || cargando}>Ejecutar pruebas</BotonPagina>
+    </div>
+  {/if}
   {#if cargando}<p role="status">Trabajando…</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if aviso}<p class="aviso" role="status">{aviso}</p>{/if}
-</section>
+  {#if error}<p role="alert">{error} Si el problema sigue, actualizá el estado de la herramienta.</p>{/if}
+  {#if aviso}<p role="status">{aviso}</p>{/if}
+{/snippet}
+
+{#snippet avisos()}
+  {#if consultandoEstado}<p role="status">Consultando GitHub y Postman…</p>{/if}
+  {#if errorEstado}<p role="alert">{errorEstado} Probá «Actualizar estado» de nuevo.</p>{/if}
+{/snippet}
+
+{@render contenido({ filas, detalle, actualizar, actualizando: consultandoEstado, avisos })}
 
 <style>
-  .devtools{display:grid;gap:12px;max-width:920px}.devtools header{display:flex;align-items:start;justify-content:space-between;gap:12px}.devtools header>div{display:grid;gap:5px}.kicker{margin:0;color:var(--pri-t);font-size:.7rem;font-weight:700;letter-spacing:.12em}.devtools h2,.devtools h3,.devtools p{margin:0}.devtools h2{font-size:1.15rem}.devtools header p:not(.kicker){color:var(--txt2);font-size:var(--f-sec)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:10px}.tool{display:grid;align-content:start;gap:11px;min-width:0;padding:14px;border:1px solid var(--linea);border-radius:12px;background:var(--panel)}.identidad{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:10px}.identidad h3{font-size:.95rem}.identidad p,.nota{color:var(--txt2);font-size:var(--f-sec);line-height:1.45}.marca{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;font-weight:800}.github{background:var(--panel-2);color:var(--txt)}.postman{background:transparent;color:var(--txt2)}.estado{display:flex;align-items:center;gap:6px;color:var(--txt3);font-size:.7rem;white-space:nowrap}.estado i{width:7px;height:7px;border-radius:50%;background:var(--txt3)}.estado.ok{color:var(--txt2)}.estado.ok i{background:var(--txt3)}.comando{display:grid;gap:9px}.comando code,.archivo{overflow:hidden;text-overflow:ellipsis;padding:8px;border-radius:8px;background:var(--panel-2);font-family:var(--font-mono,monospace);font-size:.75rem}.acciones{display:flex;flex-wrap:wrap;gap:8px}.tool ul{display:grid;gap:6px;margin:0;padding:0;list-style:none}.tool li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--linea);font-size:.78rem}.tool li strong{overflow:hidden;text-overflow:ellipsis}.tool li span{color:var(--txt2);white-space:nowrap}.error{color:var(--error);font-size:var(--f-sec)}.aviso{color:var(--ok);font-size:var(--f-sec)}
-  @media(max-width:520px){.devtools header{display:grid}.identidad{grid-template-columns:38px minmax(0,1fr)}.estado{grid-column:2}}
+  p, span, code { color:var(--txt2); margin:0; overflow-wrap:anywhere; }
+  code { font-size:13px; user-select:text; }
+  [role='alert'] { color:var(--hoy-rojo-texto); }
+  .acciones { display:flex; flex-wrap:wrap; gap:6px; }
+  ul { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
+  li { overflow-wrap:anywhere; }
+  li span { margin-inline-start:8px; }
 </style>

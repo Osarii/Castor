@@ -3,8 +3,10 @@
   import { leerVersiones, guardarVersion, eliminarVersion, conHistorialExclusivo } from './notasVersiones';
   import { seleccionarVersion, type HistorialNotas } from './modelo';
   import { plegable } from '$lib/ui/transicion';
+  import IndicadorDespliegue from '$lib/ui/pagina/IndicadorDespliegue.svelte';
 
   let { contenido, historial = $bindable() }: { contenido: string; historial: HistorialNotas } = $props();
+  let abierto = $state(false);
   let seleccionId = $state('');
   let confirmarEliminacion = $state(false);
   let copiandoVersion = $state(false);
@@ -32,7 +34,7 @@
     try {
       await copiarNotas(seleccion.texto);
       avisoVersion = 'Versión copiada al portapapeles.';
-    } catch { errorVersion = 'No se pudo copiar la versión. Puedes seleccionar su texto y copiarlo.'; }
+    } catch { errorVersion = 'No se pudo copiar la versión. Podés seleccionar su texto y copiarlo.'; }
     finally { copiandoVersion = false; }
   }
   function exportarRevision() {
@@ -41,8 +43,8 @@
     try {
       const nombre = `quimera-notas-version-${numero}.md`;
       exportarNotas(seleccion.texto, nombre);
-      avisoVersion = `Descarga solicitada: ${nombre}. Si no aparece, usa Copiar versión.`;
-    } catch { errorVersion = 'No se pudo solicitar la descarga de la versión. Usa Copiar versión.'; }
+      avisoVersion = `Descarga solicitada: ${nombre}. Si no aparece, usá Copiar versión.`;
+    } catch { errorVersion = 'No se pudo solicitar la descarga de la versión. Usá Copiar versión.'; }
   }
   async function eliminarRevision() {
     if (!seleccion || !confirmarEliminacion) return;
@@ -62,8 +64,8 @@
   }
 </script>
 
-<details use:plegable>
-  <summary class="control-vista">Versiones locales <span data-chevron aria-hidden="true">›</span></summary>
+<details use:plegable bind:open={abierto}>
+  <summary>Versiones locales <IndicadorDespliegue {abierto} /></summary>
   <div class="historial">
     <div class="acciones">
       <button class="control-vista" type="button" onclick={() => { historial = leerVersiones(); seleccionId = ''; confirmarEliminacion = false; limpiarAvisoVersion(); }}>Recargar versiones</button>
@@ -74,7 +76,7 @@
     {:else}
       <label for="notas-versiones">Revisiones ({historial.versiones.length}/10)</label>
       <select id="notas-versiones" bind:this={selector} bind:value={seleccionId} onchange={() => { confirmarEliminacion = false; limpiarAvisoVersion(); }}>
-        <option value="">{historial.versiones.length ? 'Selecciona una versión' : 'Sin versiones guardadas'}</option>
+        <option value="">{historial.versiones.length ? 'Seleccioná una versión' : 'Sin versiones guardadas'}</option>
         {#each historial.versiones as version, indice (version.id)}
           <option value={version.id}>Versión {indice + 1} · {new Date(version.fecha).toLocaleString('es-CR')}</option>
         {/each}
@@ -90,7 +92,7 @@
         </div>
         {#if confirmarEliminacion}
           <div class="confirmacion" role="group" aria-label="Confirmar eliminación">
-            <p>¿Eliminar la versión {numero}? No podrás recuperarla. Los apuntes se conservan.</p>
+            <p>¿Eliminar la versión {numero}? La eliminación es permanente. Los apuntes se conservan.</p>
             <div class="acciones">
               <button class="control-vista" type="button" onclick={eliminarRevision}>Confirmar eliminación</button>
               <button class="control-vista" type="button" onclick={cancelarEliminacion}>Cancelar</button>
@@ -105,9 +107,16 @@
 </details>
 
 <style>
+  summary { display:flex; list-style:none; align-items:center; gap:6px; width:fit-content; color:var(--txt2); cursor:pointer; }
+  summary::-webkit-details-marker { display:none; }
+  summary::before { display:none; }
   .historial,.confirmacion { display:grid; gap:8px; padding-block:8px; }
   .acciones { display:flex; flex-wrap:wrap; gap:6px; }
-  p { margin:0; color:var(--txt2); }
-  select,textarea { width:100%; padding:6px; border:1px solid var(--linea); border-radius:var(--r-control); background:var(--campo); color:var(--txt); font:inherit; }
+  button { min-height:34px; border:0; border-radius:17px; background:transparent; color:var(--txt); font:600 14px var(--sans); }
+  button:hover, summary:hover { background:var(--hoy-fila); }
+  :is(button, summary, select, textarea):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
+  p { margin:0; color:var(--txt2); overflow-wrap:anywhere; }
+  [role='alert'] { color:var(--hoy-rojo-texto); }
+  select, textarea { box-sizing:border-box; width:100%; padding:8px 10px; border:0; border-radius:8px; background:var(--hoy-suave); color:var(--txt); font:inherit; }
   textarea { min-height:7rem; resize:vertical; user-select:text; }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import BotonNuevo from '$lib/ui/botones/BotonNuevo.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import { integraciones, mensajeSeguro } from '../comun/servicio';
   import type { ListaTrello, TableroTrello, TarjetaTrello } from '../comun/tipos';
   import { notificar } from '$lib/ui/notificaciones/estado.svelte';
@@ -63,18 +63,18 @@
 
 <section class="proveedor" aria-label="Integración con Trello">
   {#if !conectado}
-    <p>Conecta Trello con una clave API y un token personal. Las credenciales se validan y se guardan en el llavero del sistema.</p>
+    <p>Conectá Trello con una clave API y un token personal. Las credenciales se validan y se guardan en el llavero del sistema.</p>
     <label>Clave API de Trello<input autocomplete="off" spellcheck="false" bind:value={apiKey} /></label>
     <label>Token personal<input type="password" autocomplete="new-password" bind:value={token} /></label>
-    <BotonNuevo variante="primario" cargando={cargando} disabled={!apiKey.trim() || !token.trim()} onclick={conectar}>Conectar Trello</BotonNuevo>
+    <BotonPagina tamano="fila" ocupado={cargando} disabled={!apiKey.trim() || !token.trim()} onclick={conectar}>Conectar Trello</BotonPagina>
   {:else}
-    <div class="cabecera"><strong>Trello conectado</strong><BotonNuevo onclick={cargarTableros} disabled={cargando}>Actualizar</BotonNuevo></div>
-    <label>Tablero<select value={tablero} onchange={e => void cargarListas(e.currentTarget.value)}><option value="">Elige un tablero</option>{#each tableros as b (b.id)}<option value={b.id}>{b.name}</option>{/each}</select></label>
+    <div class="cabecera"><BotonPagina tamano="fila" variante="suave" onclick={cargarTableros} disabled={cargando}>Actualizar</BotonPagina></div>
+    <label>Tablero<select value={tablero} onchange={e => void cargarListas(e.currentTarget.value)}><option value="">Elegí un tablero</option>{#each tableros as b (b.id)}<option value={b.id}>{b.name}</option>{/each}</select></label>
     {#if tablero}
       <form onsubmit={e => { e.preventDefault(); void crearTarjeta(); }}>
-        <label>Lista para la nueva tarjeta<select bind:value={listaNueva}><option value="">Elige una lista</option>{#each listas as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select></label>
+        <label>Lista para la nueva tarjeta<select bind:value={listaNueva}><option value="">Elegí una lista</option>{#each listas as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select></label>
         <label>Nombre<input bind:value={titulo} maxlength="200" /></label><label>Descripción<textarea bind:value={descripcion} maxlength="10000" rows="2"></textarea></label>
-        <BotonNuevo type="submit" variante="primario" cargando={cargando} disabled={!listaNueva || !titulo.trim()}>Crear tarjeta</BotonNuevo>
+        <BotonPagina tamano="fila" type="submit"  ocupado={cargando} disabled={!listaNueva || !titulo.trim()}>Crear tarjeta</BotonPagina>
       </form>
       {#if cargando}<p role="status">Cargando listas y tarjetas…</p>{:else if !listas.length}<p role="status">Este tablero no tiene listas abiertas.</p>{:else if !tarjetas.length}<p role="status">No hay tarjetas abiertas en este tablero.</p>{/if}
       {#each listas as l (l.id)}
@@ -83,9 +83,9 @@
             <article><strong>{t.name}</strong>
               {#if edicion === t.id}
                 <label>Nombre<input bind:value={tituloEdicion} maxlength="200" /></label><label>Descripción<textarea bind:value={descripcionEdicion} rows="2"></textarea></label>
-                <BotonNuevo onclick={() => void guardarEdicion(t.id)} cargando={cargando}>Guardar</BotonNuevo><BotonNuevo variante="fantasma" onclick={() => edicion = ''}>Cancelar</BotonNuevo>
+                <BotonPagina tamano="fila" variante="suave" onclick={() => void guardarEdicion(t.id)} ocupado={cargando}>Guardar</BotonPagina><BotonPagina tamano="fila" variante="discreto" onclick={() => edicion = ''}>Cancelar</BotonPagina>
               {:else}
-                {#if t.desc}<p>{t.desc}</p>{/if}<div class="acciones"><BotonNuevo onclick={() => editar(t)}>Editar</BotonNuevo>
+                {#if t.desc}<p>{t.desc}</p>{/if}<div class="acciones"><BotonPagina tamano="fila" variante="suave" onclick={() => editar(t)}>Editar</BotonPagina>
                   <select aria-label={`Mover ${t.name} a otra lista`} value={t.idList} onchange={e => void mover(t, e.currentTarget.value)}>{#each listas as destino (destino.id)}<option value={destino.id}>{destino.name}</option>{/each}</select>
                 </div>
               {/if}
@@ -95,12 +95,21 @@
       {/each}
     {/if}
   {/if}
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">{error} {conectado ? 'Revisá la conexión y volvé a intentar.' : 'Revisá la clave y el token antes de volver a intentar.'}</p>{/if}
 </section>
 
 <style>
-  .proveedor{display:grid;gap:12px}.proveedor p{margin:0;color:var(--txt2);font-size:var(--f-sec);line-height:1.5}.proveedor label{display:grid;gap:5px;font-size:var(--f-sec)}
-  input,textarea,select{min-width:0;padding:8px;border:1px solid var(--linea2);border-radius:8px;background:var(--campo);color:var(--txt);font:inherit}textarea{resize:vertical}.cabecera,.acciones{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.cabecera strong{margin-right:auto}
-  form{display:grid;gap:8px;padding:12px;border:1px solid var(--linea);border-radius:10px}.lista{display:grid;gap:8px}.lista h3{margin:4px 0;font-size:.9rem}article{display:grid;gap:7px;padding:10px;border:1px solid var(--linea);border-radius:9px;background:var(--panel-2)}article strong{overflow-wrap:anywhere}
-  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+  .proveedor, form, label, .lista, article { display:grid; gap:8px; min-width:0; }
+  .proveedor { gap:14px; justify-items:start; }
+  form, .proveedor > label, .lista { width:100%; }
+  form, article { justify-items:start; }
+  article > label { width:100%; }
+  h3 { margin:0; font:700 21px/1.15 var(--titulo); }
+  p, label { margin:0; color:var(--txt2); }
+  input, select, textarea { box-sizing:border-box; min-width:0; max-width:100%; padding:8px 10px; border:0; border-radius:8px; background:var(--hoy-suave); color:var(--txt); font:inherit; }
+  :is(input, select, textarea):focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
+  textarea { resize:vertical; }
+  article { padding-block-start:4px; }
+  .acciones { display:flex; flex-wrap:wrap; gap:6px; }
+  [role='alert'] { color:var(--hoy-rojo-texto); }
 </style>
