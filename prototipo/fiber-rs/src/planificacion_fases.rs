@@ -57,6 +57,8 @@ pub struct FasePrevista {
     pub motivo_fase_unica: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lote_datos: Option<LoteDatos>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requisitos: Vec<String>,
 }
 
 fn es_letra_espanol_ruta(c: char) -> bool {

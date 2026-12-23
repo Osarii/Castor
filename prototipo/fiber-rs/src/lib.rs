@@ -46,6 +46,7 @@ pub mod actividad_corrida;
 pub mod registro_fallos;
 pub mod destrabador;
 pub mod planificacion_fases;
+pub mod requisitos_plan;
 pub mod evidencia_fase;
 pub mod scope_audit;
 pub mod objetivo_alcance;
