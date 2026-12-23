@@ -218,6 +218,24 @@ fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
 }
 
 #[test]
+fn ui_escribir_valida_16000_bytes_utf8_antes_de_conectar() {
+    let _guard = entorno();
+    let data_sin_puente = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
+
+    std::env::set_var("CASTOR_MCP_PERMITIR_UI", "1");
+    let mut texto = "á\"\n\0".repeat(3_200);
+    assert_eq!(texto.len(), 16_000);
+    let dentro_del_limite = llamar(&data_sin_puente, "ui_escribir", json!({"ref": "e1", "texto": texto}));
+
+    texto.push('x');
+    let fuera_del_limite = llamar(&data_sin_puente, "ui_escribir", json!({"ref": "e1", "texto": texto}));
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+
+    assert!(dentro_del_limite.unwrap_err().contains("ui-bridge.json"));
+    assert!(fuera_del_limite.unwrap_err().contains("16000 bytes UTF-8"));
+}
+
+#[test]
 fn ui_mcp_usa_el_puente_del_padre_de_fiber_con_permiso() {
     let _guard = entorno();
     let raiz = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
@@ -415,6 +433,8 @@ fn protocolo_y_errores() {
     for name in ["ui_snapshot","ui_click","ui_escribir","ui_tecla","ui_esperar","ui_texto"] {
         assert!(listado.as_array().unwrap().iter().any(|tool|tool["name"]==name),"falta {name} en tools/list");
     }
+    let escribir = listado.as_array().unwrap().iter().find(|tool| tool["name"] == "ui_escribir").unwrap();
+    assert_eq!(escribir["inputSchema"]["properties"]["texto"]["maxLength"], 16_000);
     assert_eq!(
         procesar(&d, r#"{"id":3,"method":"nope"}"#)["error"]["code"],
         -32601

@@ -1,3 +1,4 @@
+use super::ui::UI_MAX_TEXTO_ESCRIBIR;
 use serde_json::{json, Value};
 
 pub(super) fn herramienta(name: &str, description: &str, schema: Value) -> Value {
@@ -116,7 +117,19 @@ pub(super) fn herramientas() -> Vec<Value> {
         ),
         herramienta("ui_snapshot", "Lee título, URL y elementos interactivos visibles de la ventana de Quimera; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),
         herramienta("ui_click", "Activa un elemento del último ui_snapshot; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32}}), &["ref"])),
-        herramienta("ui_escribir", "Escribe en un campo por referencia; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"ref":{"type":"string","minLength":1,"maxLength":32},"texto":{"type":"string","maxLength":10000},"enviar":{"type":"boolean"}}), &["ref","texto"])),
+        herramienta(
+            "ui_escribir",
+            "Escribe en un campo por referencia. Requiere CASTOR_MCP_PERMITIR_UI=1.",
+            obj(json!({
+                "ref": {"type": "string", "minLength": 1, "maxLength": 32},
+                "texto": {
+                    "type": "string",
+                    "maxLength": UI_MAX_TEXTO_ESCRIBIR,
+                    "description": format!("Hasta {UI_MAX_TEXTO_ESCRIBIR} bytes UTF-8.")
+                },
+                "enviar": {"type": "boolean"}
+            }), &["ref", "texto"]),
+        ),
         herramienta("ui_tecla", "Envía una tecla o combinación de hasta cuatro modificadores (Control/Ctrl, Meta/Cmd/⌘, Shift, Alt) y una tecla permitida; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"tecla":{"type":"string","minLength":1,"maxLength":32}}), &["tecla"])),
         herramienta("ui_esperar", "Espera texto visible hasta timeout_ms (1..=30000); requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({"texto":{"type":"string","minLength":1,"maxLength":1000},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000}}), &["texto"])),
         herramienta("ui_texto", "Lee el texto visible de la ventana; requiere CASTOR_MCP_PERMITIR_UI=1.", obj(json!({}), &[])),

@@ -1,9 +1,11 @@
-use super::js::{accion_valida, js_accion, valida_token};
+use super::js::{accion_valida, js_accion, valida_token, MAX_REF, MAX_TEXT};
 use serde_json::{json, Value};
 use std::{io::{Read, Write}, net::TcpStream, sync::{mpsc, Mutex}, time::Duration};
 use tauri::WebviewWindow;
 
-const MAX_BODY: usize = 16 * 1024;
+// El JSON compacto de «escribir» más hasta 6 bytes (\u00XX) por byte de texto y ref.
+const MAX_BODY: usize = r#"{"accion":"escribir","ref":"","texto":"","enviar":false}"#.len()
+    + 6 * (MAX_TEXT + MAX_REF);
 
 fn respuesta(window: &WebviewWindow, js: String) -> Result<Value, String> {
     let (tx, rx) = mpsc::channel();
@@ -76,6 +78,23 @@ fn cabecera_unica<'a>(headers: &'a str, nombre: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cuerpo_admite_texto_de_16000_bytes_con_escape_maximo() {
+        let texto = "\0".repeat(16_000);
+        let body = json!({
+            "accion": "escribir",
+            "ref": "\0".repeat(16),
+            "texto": texto,
+            "enviar": false
+        }).to_string();
+
+        assert_eq!(body.matches(r"\u0000").count(), 16_016);
+        assert_eq!(body.len(), MAX_BODY);
+        let input = serde_json::from_str(&body).unwrap();
+        assert_eq!(accion_valida(&input), Ok("escribir"));
+        assert_eq!(input["texto"], texto);
+    }
+
     #[test]
     fn cabeceras_insensibles_a_mayusculas_y_sin_duplicados() {
         let h = "POST /ui HTTP/1.1\r\nhOsT: 127.0.0.1:1234\r\nAUTHORIZATION: Bearer token\r\n\r\n";

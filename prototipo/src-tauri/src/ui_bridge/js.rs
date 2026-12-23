@@ -1,7 +1,8 @@
 use fiber_rs::mcp::analizar_tecla;
 use serde_json::Value;
 
-pub(super) const MAX_TEXT: usize = 8_000;
+pub(super) const MAX_TEXT: usize = 16_000;
+pub(super) const MAX_REF: usize = 16;
 pub(super) const MAX_WAIT: u64 = 30_000;
 
 pub(super) fn valida_token(token: &str, esperado: &str) -> bool {
@@ -18,8 +19,8 @@ pub(super) fn accion_valida(v: &Value) -> Result<&str, &'static str> {
     let accion = v["accion"].as_str().ok_or("Acción requerida")?;
     match accion {
         "snapshot" | "texto" => Ok(accion),
-        "click" if v["ref"].as_str().is_some_and(|s| s.len() <= 16) => Ok(accion),
-        "escribir" if v["ref"].as_str().is_some_and(|s| s.len() <= 16)
+        "click" if v["ref"].as_str().is_some_and(|s| s.len() <= MAX_REF) => Ok(accion),
+        "escribir" if v["ref"].as_str().is_some_and(|s| s.len() <= MAX_REF)
             && v["texto"].as_str().is_some_and(|s| s.len() <= MAX_TEXT) => Ok(accion),
         "esperar" if v["texto"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 500)
             && v["timeout_ms"].as_u64().is_some_and(|n| n <= MAX_WAIT) => Ok(accion),

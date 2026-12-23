@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use super::*;
 
 pub(super) const UI_MAX_RESPUESTA: usize = 128 * 1024;
+pub(super) const UI_MAX_TEXTO_ESCRIBIR: usize = 16_000;
 
 fn leer_config_puente(data: &Path) -> Result<Value, String> {
     const ARCHIVO: &str = "ui-bridge.json";
@@ -65,7 +66,9 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
         "ui_click" => json!({"accion":"click","ref":ui_ref(args)?}),
         "ui_escribir" => {
             let texto = args.get("texto").and_then(Value::as_str).ok_or("Falta argumento válido 'texto'")?;
-            if texto.len() > 10_000 { return Err("texto supera 10000 bytes".into()); }
+            if texto.len() > UI_MAX_TEXTO_ESCRIBIR {
+                return Err(format!("texto supera {UI_MAX_TEXTO_ESCRIBIR} bytes UTF-8"));
+            }
             json!({"accion":"escribir","ref":ui_ref(args)?,"texto":texto,"enviar":args.get("enviar").and_then(Value::as_bool).unwrap_or(false)})
         }
         "ui_tecla" => {
