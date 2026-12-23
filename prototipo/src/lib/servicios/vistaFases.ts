@@ -68,7 +68,8 @@ export interface FasePrevista {
   endpoints?: string[];
   depende_de?: string[];
   motivo_fase_unica?: string;
-  requisitos?: string[];
+  /** Puntos del pedido y la posición, desde 1, del criterio que los comprueba. */
+  cubre?: { punto: string; criterio: number }[];
   lote_datos?: { serie: string; desde: number; hasta: number; total: number; bytes_estimados: number };
 }
 
@@ -132,6 +133,8 @@ export interface DatoFaltante {
   clave: string;
   pregunta: string;
   obligatorio: boolean;
+  /** Fase que usa el dato, si la pregunta llegó con el plan. */
+  fase?: string;
 }
 
 export interface RevisionPedido {
@@ -152,29 +155,19 @@ export function detectarContextoProyecto(repo: string): Promise<ContextoProyecto
   return invoke<ContextoProyectoDetectado>('detectar_contexto_proyecto', { repo });
 }
 
-export type TipoRequisito = 'funcion' | 'restriccion' | 'proceso' | 'exclusion';
-export interface RequisitoPlan {
-  id: string;
-  texto: string;
-  tipo: TipoRequisito;
-  fragmentos: string[];
-  de_la_persona?: boolean;
-}
-export interface RevisionRequisitos {
-  requisitos: RequisitoPlan[];
-  fragmentos: { id: string; texto: string; titulos: number[] }[];
+/** Fragmento numerado del pedido original. `titulos` son posiciones en la lista de títulos. */
+export interface PuntoPlan { id: string; texto: string; titulos: number[] }
+export interface FueraPlan { id: string; tipo: 'contexto' | 'proceso' | 'exclusion'; motivo: string }
+export interface CoberturaPlan {
+  puntos: PuntoPlan[];
   titulos: string[];
-  contexto: { id: string; motivo: string }[];
+  fuera: FueraPlan[];
+  aviso?: string;
+  datos?: { tipo_proyecto?: TipoProyecto; palabras_skills: string[]; datos_faltantes: DatoFaltante[] };
 }
-export type AvancePorPartes = { etapa: 'esqueleto' | 'control' | 'extraccion' }
-  | { etapa: 'detalle'; numero: number; total: number };
-
-export function extraerRequisitosPlan(
-  prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean,
-  modeloPlan?: string, proyectoPlan?: string,
-): Promise<RevisionRequisitos> {
-  return invoke('extraer_requisitos_plan', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
-}
+/** `cobertura` solo llega en pedidos largos. */
+export interface PlanRevisable { fases: FasePrevista[]; cobertura?: CoberturaPlan }
+export type AvancePorPartes = { etapa: 'plan' | 'guardando' } | { etapa: 'faltantes'; cantidad: number };
 
 export function planificarFases(
   prompt: string,
@@ -185,10 +178,10 @@ export function planificarFases(
   modeloPlan?: string,
   proyectoPlan?: string,
   stackElegido?: CapaStack[],
-  revision?: { requisitos: RequisitoPlan[]; alAvanzar: (avance: AvancePorPartes) => void },
-): Promise<FasePrevista[]> {
-  const avance = revision && new Channel<AvancePorPartes>(revision.alAvanzar);
-  return invoke<FasePrevista[]>('planificar_fases', {
+  largo?: { pedirDatos: boolean; alAvanzar: (avance: AvancePorPartes) => void },
+): Promise<PlanRevisable> {
+  const avance = largo && new Channel<AvancePorPartes>(largo.alAvanzar);
+  return invoke<PlanRevisable>('planificar_fases', {
     prompt,
     repo,
     agente,
@@ -197,7 +190,7 @@ export function planificarFases(
     modeloPlan,
     proyectoPlan,
     ...(stackElegido?.length ? { stackElegido } : {}),
-    ...(revision ? { requisitosRevisados: revision.requisitos, avance } : {}),
+    ...(largo ? { pedirDatos: largo.pedirDatos, avance } : {}),
   });
 }
 
@@ -205,7 +198,8 @@ export interface RevisionFases {
   prompt: string;
   pedidoOriginal?: string;
   fasesEditadas: FasePrevista[];
-  revisionRequisitos?: { requisitos: RequisitoPlan[]; retirados: string[] };
+  /** Puntos de un pedido largo que no van en ninguna fase. */
+  revisionPuntos?: { fuera: string[]; retirados: string[] };
   concurrenciaMaximaFases: number;
   repartirCuentas: boolean;
   cuentasFases: Record<string, string>;
@@ -285,7 +279,7 @@ export function crearObjetivoPorFases(
     concurrenciaMaximaFases: opciones.concurrenciaMaximaFases ?? 1,
     repartirCuentas: opciones.repartirCuentas ?? false,
     ...(opciones.fasesEditadas ? { fasesEditadas: opciones.fasesEditadas } : {}),
-    ...(opciones.revisionRequisitos ? { revisionRequisitos: opciones.revisionRequisitos } : {}),
+    ...(opciones.revisionPuntos ? { revisionPuntos: opciones.revisionPuntos } : {}),
     cuentasFases: opciones.cuentasFases && Object.keys(opciones.cuentasFases).length ? opciones.cuentasFases : null,
     cuentasReparto: opciones.cuentasReparto && Object.keys(opciones.cuentasReparto).length ? opciones.cuentasReparto : null,
     ...(opciones.stackElegido?.length ? { stackElegido: opciones.stackElegido } : {}),

@@ -1,5 +1,6 @@
 import type { Decisiones } from '$lib/modulos/asistente/coordinador/decisionesModelo';
-import type { AvancePorPartes, DatoFaltante, FasePrevista, RevisionRequisitos } from '$lib/servicios/vistaFases';
+import type { AvancePorPartes, DatoFaltante, FasePrevista } from '$lib/servicios/vistaFases';
+import type { RevisionCobertura } from './coberturaPlanModelo';
 
 /** Lo que el asistente lleva hecho y no cabe en el borrador: sobrevive a cerrar la ventana y a reiniciar. */
 export interface AvancePlan {
@@ -12,9 +13,8 @@ export interface AvancePlan {
   decisiones?: Decisiones;
   avisoDecisiones: string;
   error: string | null;
-  revisionRequisitos?: { pedido: string; lista: RevisionRequisitos };
+  cobertura?: RevisionCobertura;
   avancePorPartes?: { pedido: string; avance: AvancePorPartes };
-  requisitosRetirados?: string[];
 }
 
 interface Entrada { repo: string; original: string; avance: AvancePlan }
@@ -59,9 +59,17 @@ export function guardarAvance(repo: string, original: string, avance: AvancePlan
   escribir(almacen, [{ repo, original, avance }, ...sinEsta(leerEntradas(almacen), repo, original)]);
 }
 
+/** El método anterior guardaba requisitos revisados aparte: su plan no se puede crear y se vuelve a armar. */
+function adaptarAnterior(avance: AvancePlan): AvancePlan {
+  const { revisionRequisitos, requisitosRetirados: _, ...resto } = avance as AvancePlan & { revisionRequisitos?: unknown; requisitosRetirados?: unknown };
+  if (resto.avancePorPartes && !['plan', 'faltantes', 'guardando'].includes(resto.avancePorPartes.avance?.etapa)) delete resto.avancePorPartes;
+  return revisionRequisitos ? { ...resto, fases: [], planificado: '', planificadoStack: '[]' } : resto;
+}
+
 export function leerAvance(repo: string, original: string, almacen = almacenLocal()): AvancePlan | undefined {
   if (!almacen || !original) return undefined;
-  return leerEntradas(almacen).find(e => e.repo === repo && e.original === original)?.avance;
+  const avance = leerEntradas(almacen).find(e => e.repo === repo && e.original === original)?.avance;
+  return avance && adaptarAnterior(avance);
 }
 
 export function olvidarAvance(repo: string, original: string, almacen = almacenLocal()) {

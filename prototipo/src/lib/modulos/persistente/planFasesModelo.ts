@@ -104,6 +104,10 @@ export function puedeEditarEstructura(fases: FasePrevista[], i: number, accion: 
   return accion !== 'unir' || (fases.length > 2 && vecina.area === fase.area);
 }
 
+/** Sin repetidas ni citas a criterios que ya no están. */
+export const citasUnicas = (citas: NonNullable<FasePrevista['cubre']>) =>
+  [...new Map(citas.filter(c => c.criterio > 0).map(c => [`${c.punto}:${c.criterio}`, c])).values()];
+
 export function editarEstructura(
   fases: FasePrevista[], i: number, accion: EdicionFase, idNuevo?: string,
 ): FasePrevista[] {
@@ -131,16 +135,20 @@ export function editarEstructura(
     return lista.map(f => f.id === idNuevo ? f : { ...f, depende_de: f.depende_de?.map(d => d === fase.id ? idNuevo : d) });
   }
   const siguiente = fases[i + 1];
+  const criterios = unir(fase.criterios, siguiente.criterios);
+  const cubre = citasUnicas([fase, siguiente].flatMap(f => (f.cubre ?? []).map(({ punto, criterio }) => (
+    { punto, criterio: criterios.indexOf(f.criterios?.[criterio - 1] ?? '') + 1 }
+  ))));
   lista.splice(i, 2, {
     ...fase, titulo: [fase.titulo, siguiente.titulo].join(' / '),
     objetivo: [fase.objetivo, siguiente.objetivo].filter(Boolean).join('\n'),
     detalle: [fase.detalle, siguiente.detalle].join('\n'),
     archivos: unir(fase.archivos, siguiente.archivos),
     pasos: unir(fase.pasos, siguiente.pasos),
-    criterios: unir(fase.criterios, siguiente.criterios),
+    criterios,
     pruebas: unir(fase.pruebas, siguiente.pruebas),
     endpoints: unir(fase.endpoints, siguiente.endpoints),
-    ...(fase.requisitos || siguiente.requisitos ? { requisitos: unir(fase.requisitos, siguiente.requisitos) } : {}),
+    ...(cubre.length ? { cubre } : {}),
     ruta_captura: fase.ruta_captura ?? siguiente.ruta_captura,
     depende_de: unir(fase.depende_de, siguiente.depende_de).filter(d => d !== fase.id && d !== siguiente.id),
   });

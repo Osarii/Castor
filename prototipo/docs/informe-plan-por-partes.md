@@ -1,43 +1,68 @@
-# Planificar por partes y controlar los requisitos
+# Planificar un pedido largo en una consulta y controlar sus puntos
 
-Rama `codex/plan-por-partes`, con base `f7e6a4a0`. El flujo por partes se usa cuando la especificación para el plan supera 4.000 bytes UTF-8. El tope del pedido sigue en 16.000 bytes.
+Rama `claude/plan-una-consulta`, con base `713537e5`. Reemplaza el método por partes, que extraía requisitos, armaba un esqueleto y detallaba cada fase por separado. El método nuevo se usa cuando la especificación supera 4.000 bytes UTF-8. Hasta ese tamaño, las instrucciones y las consultas son las de antes. El tope del pedido sigue en 16.000 bytes.
 
-## Cambios por fase
+## Cómo funciona
 
-1. **Modelo y control en Rust.** `requisitos_plan` numera párrafos, viñetas y filas de tabla. Conserva los títulos como contexto y valida que cada fragmento esté clasificado. El esqueleto debe asignar todas las funciones y restricciones. El detalle debe dar una posición de criterio válida para cada función o restricción asignada. Rust une los detalles y sus dependencias, rechaza versiones en conflicto y mantiene las reglas de fases y lotes. `FasePrevista` omite `requisitos` al guardar una lista vacía.
-2. **Consultas y comandos.** La extracción exige la autorización de cuota y la cuenta del planificador. Tras la revisión, el agente arma un esqueleto y detalla una fase a la vez. Cada detalle recibe el stack, las reglas generales, sus requisitos con el origen y los archivos de las fases anteriores. Las respuestas parciales usan sus propios formatos de reintento. El plan unido pasa por `leer_plan_reparado` antes de instalar. La caché conserva la clave existente y guarda el plan con la lista revisada. El consumo y la comprobación de HEAD siguen en el flujo de planificación.
-3. **Pantalla.** Nuevo proyecto muestra una lista editable con los fragmentos de origen y un bloque plegado para el contexto. Antes de armar las fases, indica el rango de consultas. La etapa real y los cambios hechos en la lista se recuperan con el borrador. La cuenta de asignación incluye funciones y restricciones. Unir y partir conservan los IDs. Quitar una fase señala qué requisitos quedan sin fase y ofrece retirarlos o volver a planificar.
+1. **Rust numera el pedido** (`requisitos_plan::fragmentar`). Cada párrafo, viñeta o fila de tabla recibe un id. Los títulos quedan en su lugar.
+2. **Una consulta arma el plan completo.** El pedido viaja una sola vez, ya numerado. Además de las fases, el agente devuelve `cobertura` (por fase y posición de criterio, qué puntos comprueba) y `fuera` (puntos de contexto, proceso o exclusión, con motivo).
+3. **Rust comprueba la cobertura.** Una cita a un punto o criterio inexistente no cuenta, y ese punto queda sin cubrir.
+4. **Hay como máximo una segunda consulta.** Si la primera respuesta es inválida, es la corrección. Si el plan es válido pero olvida puntos, es una consulta corta con esos puntos y un resumen de las fases. Rust suma los agregados al final de cada fase; si los de una fase incumplen las reglas del plan, esa fase queda como estaba.
+5. **Lo que siga faltando lo resuelve la persona.** El plan se muestra con los puntos sin cubrir, que se asignan a una fase o se retiran. También ocurre si la consulta corta falla.
 
-## Pruebas antes y después
+## Consultas por caso
+
+| Caso | Consultas |
+| --- | ---: |
+| Todo cubierto en la primera respuesta | 1 |
+| Primera respuesta válida con puntos olvidados | 2 |
+| Primera respuesta inválida, aunque la corrección olvide puntos | 2 |
+| Corrección también inválida (error) | 2 |
+| La persona reintenta después de ese error | 1 más, a partir de la respuesta guardada |
+| Reabrir un plan listo o con puntos pendientes | 0 |
+| Reintentar cuando falló la instalación de paquetes | 0 |
+
+El plan se guarda con su cobertura antes de instalar y otra vez con el HEAD nuevo. La caché con la forma anterior `{plan, requisitos}` se ignora sin error, y los objetivos ya creados se siguen leyendo.
+
+## Revisión inicial
+
+En pedidos largos ya no se hace. La pantalla descartaba el texto mejorado y solo usaba `tipo_proyecto`, `palabras_skills`, el stack y las preguntas de datos faltantes. El tipo, las palabras y las preguntas se piden ahora en la única consulta. El stack se puede elegir antes de planificar; si no se elige, las instrucciones conservan la misma regla para decidirlo.
+
+Las preguntas aparecen con el plan, ya no antes. Cada respuesta se agrega como criterio a la fase que la usa, sin otra consulta, y «Crear proyecto» queda bloqueado hasta responder o elegir «Que Quimera lo decida».
+
+## Creación
+
+`crear_objetivo_por_fases` vuelve a numerar el pedido y rechaza los puntos que no estén cubiertos, declarados fuera por el agente o retirados por la persona. Las citas se quitan antes de crear el objetivo para no sumar texto a cada fase.
+
+## Bytes de instrucciones
+
+Medido con un pedido real de 12.367 bytes y 89 puntos, sin consultar a ningún agente. Son los textos que genera la aplicación con inventario vacío, sin los mensajes propios del proveedor.
+
+| Método | Consultas | Bytes |
+| --- | ---: | ---: |
+| Anterior, 6 fases | 8 | 136.538 |
+| Nuevo, todo cubierto | 1 | 24.329 |
+| Nuevo, con 4 puntos olvidados | 2 | 33.910 (24.329 + 9.581) |
+| Plan corto aplicado al mismo pedido, como referencia | 1 | 21.766 |
+
+La fila del método anterior no incluye la revisión inicial, que era una novena consulta. Las fases y respuestas son simuladas, así que el tamaño de la segunda consulta depende del plan real. La corrección de una respuesta inválida repite las instrucciones y agrega la respuesta rechazada; no está en la tabla.
+
+Para repetir la medición del método nuevo, desde `src-tauri`: `QUIMERA_PEDIDO_MEDICION=/ruta/PEDIDO.md cargo test medir_un_pedido -- --ignored --nocapture`. La del anterior se hizo con el código de `713537e5`.
+
+## Pruebas
 
 | Corrida | Antes | Después |
 | --- | ---: | ---: |
-| `cargo test --locked` en `fiber-rs` | 839 aprobadas, 19 fallidas, 20 ignoradas | 843 aprobadas, las mismas 19 fallidas, 20 ignoradas |
-| `cargo test --locked` en `src-tauri` | 296 aprobadas, 0 fallidas, 2 ignoradas | 301 aprobadas, 0 fallidas, 2 ignoradas |
-| `bun test` | 1.394 aprobadas, 12 fallidas | 1.397 aprobadas, las mismas 12 fallidas |
-| `bun run check` | 5 archivos por encima de 950 líneas | 4 archivos preexistentes por encima de 950 líneas |
-| `svelte-check` directo, con el mismo `tsconfig.json` | 2.900 diagnósticos de error | 2.936 diagnósticos de error |
-| Playwright con Bun | 40 pruebas bloqueadas al iniciar el navegador | 42 bloqueadas al iniciar el navegador, incluidas las dos nuevas |
+| `fiber-rs`, biblioteca | 862 aprobadas | 865 aprobadas, 0 fallidas |
+| `src-tauri` | 304 aprobadas | 309 aprobadas, 0 fallidas |
+| `bun test` | 1.397 aprobadas, 12 fallidas | 1.404 aprobadas, las mismas 12 fallidas |
+| `svelte-check` | 0 errores | 0 errores |
 
-Las 19 pruebas de aislamiento de `fiber-rs` toparon con `sandbox-exec: sandbox_apply: Operation not permitted`. La suite se detuvo al final de las pruebas de biblioteca en ambas corridas. Una corrida intermedia de Tauri falló en `design::nativa::tests::avisa_cuando_nadie_atiende`, que espera una conexión rechazada después de liberar un puerto. La corrida completa posterior pasó. Los 12 fallos de Bun corresponden a las mismas pruebas de paleta y formato de fecha que fallaban antes.
+Las 12 fallas son de paleta y formato de fecha. `bun run build` pasa. `scripts/lineas.ts` marca los mismos 4 archivos que antes.
 
-`bun run check` se detuvo en el límite de líneas. La ejecución directa de `svelte-check` produjo diagnósticos adicionales en los componentes de la revisión, asociados a la resolución de `svelte/types/index.d.ts` como módulo y a la inferencia de elementos como `unknown`. `bun run build` pasó y el compilador de Svelte compiló los componentes nuevos y el arnés sin avisos.
+El arnés `tests/design/plan-por-partes.html` se recorrió en un navegador a 1100×700 con respuestas simuladas: planificar, reabrir con la consulta en curso, asignar, retirar, unir, partir, quitar y crear. El foco pasa al punto siguiente o al resumen.
 
-Las pruebas simuladas cubren los tres tipos de omisión, las posiciones de criterio inválidas, el aislamiento de requisitos por fase, la reanudación desde la cuarta fase, la equivalencia de validación con el método corto y la creación de un objetivo a partir del plan guardado. Las pruebas de interfaz con Bun cubren la edición de requisitos, la recuperación del borrador y de la etapa activa, y unir, partir y quitar fases.
+## Pendientes
 
-## Pedido sintético
-
-El pedido tiene 10.038 bytes, cuatro fases previstas y 44 requisitos. Son 40 funciones, dos restricciones, una regla de proceso y una exclusión. Incluye viñetas, una tabla y fragmentos de contexto.
-
-| Método | Consultas sin correcciones | Bytes UTF-8 de instrucciones |
-| --- | ---: | ---: |
-| Anterior | 1 | 19.437 |
-| Por partes | 6 | 90.929 |
-
-En el método por partes, la extracción usó 12.737 bytes y el esqueleto 17.599. Los cuatro detalles usaron 14.996, 15.094, 15.141 y 15.362 bytes. Son tamaños de las instrucciones que genera la aplicación con inventario simulado vacío, sin mensajes propios del proveedor ni la revisión previa del pedido. El reintento del ensayo reutilizó el esqueleto y los tres detalles aceptados.
-
-## Pendientes y entrega
-
-- La comprobación visual y de teclado a 1100×700 en tema claro y oscuro quedó bloqueada. Chromium abortó en `MachPortRendezvousServer` con `Permission denied (1100)`. La solicitud para ejecutar Playwright y las pruebas de aislamiento fuera del sandbox devolvió `approval request failed`.
-- La comparación con un pedido y un agente reales queda pendiente para Jared. Las pruebas usaron respuestas simuladas.
-- Los cambios quedaron en el worktree. Git devolvió `Operation not permitted` al crear `.git/worktrees/plan-por-partes/index.lock` y la solicitud de escalación devolvió `approval request failed`. Quedaron tres parches, uno por fase, como alternativa a los commits bloqueados. No se hizo push.
+- Probar con un agente real: falta saber cuántos puntos olvida y si respeta el formato de `cobertura`.
+- Ver la pantalla dentro de la aplicación. La prueba de Playwright está actualizada, pero no se ejecutó porque en este equipo no están sus navegadores.

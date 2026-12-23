@@ -126,7 +126,6 @@ export function queFaltaNuevaTarea(datos: DatosNuevaTarea): string {
   if (datos.creando || datos.planificando) return '';
   const faltante = queFaltaDatos(datos);
   if (faltante) return faltante;
-  if (datos.planListo) return '';
   return datos.faltaPlan;
 }
 

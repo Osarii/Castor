@@ -20,8 +20,8 @@
   import PastillaAreaFase from './PastillaAreaFase.svelte';
   import InstalacionStack from './InstalacionStack.svelte';
   import { guardarAvance, leerAvance, olvidarAvance, type AvancePlan } from './avancePlanModelo';
-  import RequisitosPlan from './RequisitosPlan.svelte';
-  import { coberturaRequisitos, hayPlanEnCurso, listaParaPedido, mensajeAvancePlan, seguirPlanEnCurso, usaPlanPorPartes } from './requisitosPlanModelo';
+  import PuntosPlan from './PuntosPlan.svelte';
+  import { AVISO_CONSULTAS, editarCriterios, faltaResolver, fasesConRespuestas, hayPlanEnCurso, mensajeAvancePlan, nuevaRevision, seguirPlanEnCurso, usaPlanPorPartes } from './coberturaPlanModelo';
   import Icono from '$lib/ui/Icono.svelte';
   import CampoSugerencia from '$lib/ui/CampoSugerencia.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
@@ -29,11 +29,10 @@
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import {
     planificarFases,
-    extraerRequisitosPlan,
-    type RequisitoPlan,
     mejorarPromptFases,
     type RevisionFases,
     type FasePrevista,
+    type PlanRevisable,
     type AgentePlan,
     type CapaStack,
     type DatoFaltante,
@@ -133,7 +132,7 @@
       }
       recuperarAvance();
       void tick().then(() => {
-        if (!desmontado && listaRequisitos && !planListo && hayPlanEnCurso(clavePlan(repo.trim(), textoPlan, requisitosVigentes))) {
+        if (!desmontado && porPartes && !planListo && hayPlanEnCurso(clavePlan(repo.trim(), textoPlan))) {
           void detallar(false);
         }
       });
@@ -265,7 +264,7 @@
     stackSugerido = undefined;
     datosFaltantes = undefined; respuestasNegocio = {};
     decisiones = undefined; avisoDecisiones = ''; pregunta = '';
-    revisionRequisitos = undefined; avancePorPartes = undefined; requisitosRetirados = [];
+    cobertura = undefined; avancePorPartes = undefined;
   });
   $effect(() => {
     if (!proveedorInicialAplicado) return;
@@ -286,13 +285,13 @@
     const avance = leerAvance(repo.trim(), original);
     if (!avance) return;
     ({ datosFaltantes, respuestasNegocio, pregunta, fases, planificado, planificadoStack, decisiones, avisoDecisiones, error,
-      revisionRequisitos, avancePorPartes, requisitosRetirados = [] } = avance);
+      cobertura, avancePorPartes } = avance);
   }
   $effect(() => {
     if (!proveedorInicialAplicado) return;
     guardarAvance(repo.trim(), original, $state.snapshot({
       datosFaltantes, respuestasNegocio, pregunta, fases, planificado, planificadoStack, decisiones, avisoDecisiones, error,
-      revisionRequisitos, avancePorPartes, requisitosRetirados,
+      cobertura, avancePorPartes,
     }));
   });
   let cargando = $state(false);
@@ -302,10 +301,8 @@
   let fases = $state<FasePrevista[]>([]);
   let creando = $state(false);
   let errorCrear = $state('');
-  let revisionRequisitos = $state<AvancePlan['revisionRequisitos']>();
+  let cobertura = $state<AvancePlan['cobertura']>();
   let avancePorPartes = $state<AvancePlan['avancePorPartes']>();
-  let requisitosRetirados = $state<string[]>([]);
-  let tituloRequisitos = $state<HTMLDivElement>();
   let desmontado = false;
   onDestroy(() => { desmontado = true; });
 
@@ -317,32 +314,29 @@
   const textoBase = $derived((original ? aceptado : prompt).trim());
   const textoPlan = $derived(pedidoConDatosNegocio(textoBase, preguntasPlan, respuestasNegocio));
   const porPartes = $derived(!planificarConDecisiones && usaPlanPorPartes(textoPlan));
-  const listaRequisitos = $derived(listaParaPedido(revisionRequisitos, textoPlan));
-  const requisitosVigentes = $derived(listaRequisitos?.requisitos.filter(r => !requisitosRetirados.includes(r.id)) ?? []);
+  const coberturaActual = $derived(cobertura?.pedido === textoPlan ? cobertura : undefined);
+  const puntos = $derived(new Map(coberturaActual?.plan.puntos.map(p => [p.id, p.texto.trim()])));
   $effect(() => {
-    if (revisionRequisitos && !listaRequisitos) { revisionRequisitos = undefined; requisitosRetirados = []; }
     if (avancePorPartes && avancePorPartes.pedido !== textoPlan) avancePorPartes = undefined;
   });
-  const cobertura = $derived(coberturaRequisitos(requisitosVigentes, fases));
   const ultimoAvance = $derived(avancePorPartes?.pedido === textoPlan ? mensajeAvancePlan(avancePorPartes.avance) : undefined);
-  const etiquetaPlan = $derived(porPartes ? (listaRequisitos ? 'Armar fases' : 'Revisar requisitos') : undefined);
+  const etiquetaPlan = $derived(porPartes ? 'Armar el plan' : undefined);
   const huellaStackActual = $derived(JSON.stringify(stackParaEnvio(stackRecomendado)));
   const planListo = $derived(
     !faltaNegocio && fases.length > 0 && textoPlan === planificado && huellaStackActual === planificadoStack,
   );
   const faltaPlan = $derived.by(() => {
-    if (planListo) return '';
+    if (planListo) return coberturaActual ? faltaResolver(coberturaActual, fases) : '';
     if (!repo.trim() && !asegurarCarpeta) return 'Falta elegir la carpeta';
     if (!textoBase) return 'Falta describir qué debe hacer';
     if (faltaNegocio) return faltaNegocio;
     if (proveedorCuenta && !cuentaPlanificacion) return 'Falta elegir la cuenta';
     if (esDirecto && !modeloPlan) return 'Falta elegir el modelo';
     if (!confirmado) return 'Falta autorizar la planificación';
-    if (listaRequisitos?.requisitos.some(r => !r.texto.trim())) return 'Completá el texto de cada requisito';
     return '';
   });
   const puedePlanificar = $derived(!cargando && !redactandoSkill && !creando && !faltaPlan);
-  const puedeCrear = $derived(planListo && !cobertura.faltan.length && !creando && !cargando && !redactandoSkill && !cargandoCuentas);
+  const puedeCrear = $derived(planListo && !faltaPlan && !creando && !cargando && !redactandoSkill && !cargandoCuentas);
 
   $effect(() => {
     alCambiarEstado?.({
@@ -363,9 +357,10 @@
 
   export async function planificar() {
     if (!puedePlanificar) return;
-    if (revisarAntesDePlanificar && !datosFaltantes) {
+    // En un pedido largo, lo que averigua la revisión llega con el plan y no gasta otra consulta.
+    if (revisarAntesDePlanificar && !datosFaltantes && !porPartes) {
       await detallar(true, Boolean(original));
-      if (!datosFaltantes || !puedePlanificar || porPartes) return;
+      if (!datosFaltantes || !puedePlanificar) return;
     }
     if (!original) {
       const base = prompt.trim();
@@ -382,7 +377,7 @@
 
   export function reiniciar() {
     olvidarAvance(repo.trim(), original);
-    revisionRequisitos = undefined; avancePorPartes = undefined; requisitosRetirados = [];
+    cobertura = undefined; avancePorPartes = undefined;
     confirmado = false;
     original = '';
     aceptado = '';
@@ -434,8 +429,8 @@
     return true;
   }
 
-  function clavePlan(ruta: string, texto: string, requisitos: RequisitoPlan[]) {
-    return JSON.stringify([ruta, texto, huellaStackActual, proveedorPlan, cuentaConsulta, modeloPlan, proyectoPlan, requisitos]);
+  function clavePlan(ruta: string, texto: string) {
+    return JSON.stringify([ruta, texto, huellaStackActual, proveedorPlan, cuentaConsulta, modeloPlan, proyectoPlan]);
   }
 
   async function detallar(mejorar: boolean, conservarRevision = false) {
@@ -484,7 +479,7 @@
         const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado);
         if (sigueVigente()) {
           original = texto;
-          if (!conservarRevision || !aceptado.trim()) aceptado = !planificarConDecisiones && usaPlanPorPartes(texto) ? texto : propuesta.prompt;
+          if (!conservarRevision || !aceptado.trim()) aceptado = propuesta.prompt;
           tipoProyecto = tipoProyectoInicial ?? propuesta.tipo_proyecto;
           stackSugerido = normalizarStackDelModelo(propuesta.stack);
           stackRecomendado = combinarStackRevision(stackRecomendado, stackSugerido, { conservarRevision, esApp });
@@ -498,38 +493,28 @@
         }
       } else {
         const vigente = () => sigueVigente() && textoPlan === texto;
-        const listaActual = listaParaPedido(revisionRequisitos, texto);
-        if (porPartes && !listaActual) {
-          avancePorPartes = { pedido: texto, avance: { etapa: 'extraccion' } };
-          const lista = await extraerRequisitosPlan(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado);
-          if (vigente()) {
-            revisionRequisitos = { pedido: texto, lista };
-            avancePorPartes = undefined;
-            requisitosRetirados = [];
-            await tick();
-            tituloRequisitos?.focus();
-          }
-          return;
-        }
-        const revisados = porPartes && listaActual ? $state.snapshot(requisitosVigentes) : undefined;
-        if (revisados) avancePorPartes = { pedido: texto, avance: { etapa: 'esqueleto' } };
+        const largo = porPartes;
+        const pedirDatos = revisarAntesDePlanificar && !datosFaltantes;
+        if (largo) avancePorPartes = { pedido: texto, avance: { etapa: 'plan' } };
         const stackEnvio = stackParaEnvio(stackRecomendado);
         const huellaEnvio = JSON.stringify(stackEnvio);
         const pedirFases = (alAvanzar?: (avance: NonNullable<AvancePlan['avancePorPartes']>['avance']) => void) =>
           planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado,
-            stackEnvio, revisados && alAvanzar ? { requisitos: revisados, alAvanzar } : undefined);
-        const resultado = planificarConDecisiones
+            stackEnvio, alAvanzar ? { pedirDatos, alAvanzar } : undefined);
+        const resultado: Partial<PlanRevisable> & { decisiones?: Decisiones; aviso?: string; pregunta?: string } = planificarConDecisiones
           ? await planificarConDecisiones(texto, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, stackEnvio)
-          : { fases: revisados
-              ? await seguirPlanEnCurso(clavePlan(ruta, texto, revisados), pedirFases, avance => {
-                  if (!desmontado && vigente()) avancePorPartes = { pedido: texto, avance };
-                })
-              : await pedirFases() };
+          : largo
+            ? await seguirPlanEnCurso(clavePlan(ruta, texto), pedirFases, avance => {
+                if (!desmontado && vigente()) avancePorPartes = { pedido: texto, avance };
+              })
+            : await pedirFases();
         if (vigente()) {
           avancePorPartes = undefined;
-          if (revisados && listaActual) {
-            revisionRequisitos = { pedido: texto, lista: { ...listaActual, requisitos: revisados } };
-            requisitosRetirados = [];
+          cobertura = resultado.cobertura && nuevaRevision(texto, resultado.cobertura);
+          const datos = resultado.cobertura?.datos;
+          if (datos) {
+            tipoProyecto ??= datos.tipo_proyecto;
+            if (!palabrasSkills.length) palabrasSkills = datos.palabras_skills;
           }
           if (resultado.pregunta) {
             plantearPregunta(resultado.pregunta);
@@ -539,12 +524,11 @@
           fases = explicitarDependencias(resultado.fases ?? []);
           planificado = resultado.pregunta ? '' : texto;
           planificadoStack = resultado.pregunta ? '[]' : huellaEnvio;
-          if (desmontado && revisados) {
+          if (desmontado && largo) {
             const guardado = leerAvance(ruta, original);
-            if (guardado?.avancePorPartes?.pedido === texto &&
-              JSON.stringify(guardado.revisionRequisitos?.lista.requisitos.filter(r => !guardado.requisitosRetirados?.includes(r.id))) === JSON.stringify(revisados)) {
-              guardarAvance(ruta, original, { ...guardado, revisionRequisitos: $state.snapshot(revisionRequisitos),
-                fases: $state.snapshot(fases), planificado, planificadoStack, avancePorPartes: undefined, requisitosRetirados: [], error: null });
+            if (guardado?.avancePorPartes?.pedido === texto) {
+              guardarAvance(ruta, original, { ...guardado, cobertura: $state.snapshot(cobertura),
+                fases: $state.snapshot(fases), planificado, planificadoStack, avancePorPartes: undefined, error: null });
             }
           }
         }
@@ -578,9 +562,11 @@
       const opciones: RevisionFases = {
         prompt: planificado,
         pedidoOriginal: original || prompt,
-        fasesEditadas: $state.snapshot(fases),
-        ...(listaRequisitos ? { revisionRequisitos: {
-          requisitos: $state.snapshot(listaRequisitos.requisitos), retirados: $state.snapshot(requisitosRetirados),
+        fasesEditadas: coberturaActual
+          ? fasesConRespuestas($state.snapshot(fases), coberturaActual.plan.datos?.datos_faltantes ?? [], coberturaActual.respuestas)
+          : $state.snapshot(fases),
+        ...(coberturaActual ? { revisionPuntos: {
+          fuera: coberturaActual.plan.fuera.map(f => f.id), retirados: $state.snapshot(coberturaActual.retirados),
         } } : {}),
         concurrenciaMaximaFases: concurrencia,
         repartirCuentas,
@@ -601,17 +587,6 @@
     }
   }
 
-  function editarLista(requisitos: RequisitoPlan[]) {
-    if (listaRequisitos) revisionRequisitos = { pedido: textoPlan, lista: { ...listaRequisitos, requisitos } };
-    if (planListo) { planificado = ''; fases = []; }
-  }
-
-  function volverAPlanificar() {
-    planificado = '';
-    fases = [];
-    void detallar(false);
-  }
-
   function cambiarEstructura(i: number, accion: 'unir' | 'partir') {
     const actual = fases[i].id;
     const destino = accion === 'partir' ? crypto.randomUUID() : fases[i + 1]?.id;
@@ -623,6 +598,17 @@
     fases = nuevas;
   }
 </script>
+
+{#snippet preguntas(datos: DatoFaltante[], respuestas: Record<string, string>)}
+  {#each datos as dato (dato.clave)}
+    <label>
+      <span>{dato.pregunta}</span>
+      <textarea bind:value={respuestas[dato.clave]} required maxlength={MAX_RESPUESTA_NEGOCIO} rows="2"></textarea>
+    </label>
+    <button type="button" class="control-vista" aria-pressed={respuestas[dato.clave] === DECIDE_QUIMERA}
+      onclick={() => (respuestas[dato.clave] = DECIDE_QUIMERA)}>Que Quimera lo decida</button>
+  {/each}
+{/snippet}
 
 <div class="fases-previstas">
   <div class="preparacion" hidden={vista === 'fases'}>
@@ -657,7 +643,13 @@
     <InstalacionStack {repo} ocupado={cargando} reintentar={() => void detallar(false)} />
     {#if !original}
       {#if !repo.trim() && !asegurarCarpeta}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
-      {#if accionesExternas}
+      {#if porPartes}
+        <p class="fp-detalle">{AVISO_CONSULTAS}</p>
+        {#if !accionesExternas}
+          <button type="button" class="control-vista primaria-vista" use:relleno disabled={!puedePlanificar}
+            onclick={() => void planificar()}>{cargando ? 'Armando el plan…' : etiquetaPlan}</button>
+        {/if}
+      {:else if accionesExternas}
         <div class="fp-cab">
           <button type="button" class="control-vista"
             disabled={cargando || (!repo.trim() && !asegurarCarpeta) || !prompt.trim() || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan)}
@@ -675,14 +667,7 @@
       </div>
       {#if preguntasPlan.length}
         <fieldset disabled={cargando || creando} aria-label="Datos del negocio">
-          {#each preguntasPlan as dato (dato.clave)}
-            <label>
-              <span>{dato.pregunta}</span>
-              <textarea bind:value={respuestasNegocio[dato.clave]} required maxlength={MAX_RESPUESTA_NEGOCIO} rows="2"></textarea>
-            </label>
-            <button type="button" class="control-vista" aria-pressed={respuestasNegocio[dato.clave] === DECIDE_QUIMERA}
-              onclick={() => (respuestasNegocio[dato.clave] = DECIDE_QUIMERA)}>Que Quimera lo decida</button>
-          {/each}
+          {@render preguntas(preguntasPlan, respuestasNegocio)}
           {#if faltaNegocio}<p class="fp-detalle" role="status">{faltaNegocio}</p>{/if}
         </fieldset>
       {/if}
@@ -696,13 +681,7 @@
       </div>
     {/if}
 
-    {#if porPartes && listaRequisitos}
-      <div class="revision-requisitos" tabindex="-1" bind:this={tituloRequisitos}>
-        <RequisitosPlan lista={listaRequisitos} ocupado={cargando || creando} alCambiar={editarLista} />
-      </div>
-    {:else if porPartes && original}
-      <p class="fp-detalle">Extraer la lista de requisitos usa una consulta, sin contar correcciones.</p>
-    {/if}
+    {#if porPartes && original && !planListo}<p class="fp-detalle">{AVISO_CONSULTAS}</p>{/if}
 
     <RecomendacionesProyecto
       bind:this={recRef}
@@ -716,7 +695,7 @@
       {tipoProyecto}
       bind:stack={stackRecomendado}
       {stackSugerido}
-      mostrarStack={esApp || (revisarAntesDePlanificar && Boolean(original))}
+      mostrarStack={esApp || (revisarAntesDePlanificar && (porPartes || Boolean(original)))}
       {palabrasSkills}
       bind:skillsMarcadas
       deshabilitado={cargando || creando}
@@ -730,19 +709,16 @@
       {#if errorCrear}<p class="fp-error" role="alert">{errorCrear}</p>{/if}
       {#if decisiones && editarDecisiones}{@render editarDecisiones(decisiones, avisoDecisiones, creando || cargando, fases)}{/if}
       <h3>Fases previstas</h3>
-      {#if listaRequisitos}
-        <p class="fp-detalle" role="status">{cobertura.asignados} de {cobertura.total} requisitos asignados</p>
-        {#if cobertura.faltan.length}
-          <p class="fp-error" role="alert">Quedaron requisitos sin fase.</p>
-          <ul>
-            {#each cobertura.faltan as requisito (requisito.id)}
-              <li>{requisito.id} · {requisito.texto}
-                <button type="button" class="control-vista" onclick={() => (requisitosRetirados = [...requisitosRetirados, requisito.id])}>Retirar {requisito.id}</button>
-              </li>
-            {/each}
-          </ul>
-          <button type="button" class="control-vista" disabled={cargando || creando || !confirmado} onclick={volverAPlanificar}>Volver a planificar</button>
+      {#if coberturaActual}
+        <PuntosPlan revision={coberturaActual} {fases} ocupado={cargando || creando}
+          alCambiar={(revision, nuevas) => { cobertura = revision; fases = nuevas; }} />
+        {#if coberturaActual.plan.datos?.datos_faltantes.length}
+          <fieldset disabled={cargando || creando} aria-label="Datos que faltan">
+            <p class="fp-detalle">Tus respuestas se agregan a las fases. No usan otra consulta.</p>
+            {@render preguntas(coberturaActual.plan.datos.datos_faltantes, coberturaActual.respuestas)}
+          </fieldset>
         {/if}
+        {#if !accionesExternas && faltaPlan}<p class="fp-detalle" role="status">{faltaPlan}</p>{/if}
       {/if}
       {#if fases.length === 1}<p class="fp-detalle">{fases[0].motivo_fase_unica}</p>{/if}
       <ol class="fp-lista" aria-label="Fases previstas">
@@ -751,10 +727,10 @@
           <li class="fp-item">
             <details use:plegable>
               <summary class="fp-tit"><strong>{i + 1}. {fase.titulo}</strong><PastillaAreaFase area={fase.area} /></summary>
-              {#if fase.requisitos?.length}
-                <ul aria-label="Requisitos asignados a esta fase">
-                  {#each requisitosVigentes.filter(r => fase.requisitos?.includes(r.id)) as requisito (requisito.id)}
-                    <li>{requisito.id} · {requisito.texto}</li>
+              {#if coberturaActual && fase.cubre?.length}
+                <ul class="puntos-fase" aria-label="Puntos del pedido que cubre esta fase">
+                  {#each fase.cubre as cita (cita.punto + ':' + cita.criterio)}
+                    <li>{puntos.get(cita.punto)} <small>Criterio {cita.criterio}</small></li>
                   {/each}
                 </ul>
               {/if}
@@ -765,7 +741,11 @@
                 <label>Detalle<textarea rows="2" bind:value={fase.detalle}></textarea></label>
                 {#each [['pasos', 'Pasos'], ['archivos', 'Archivos previstos'], ['criterios', 'Criterios de aceptación'], ['pruebas', 'Pruebas'], ['endpoints', 'Rutas de la API (GET)'], ['depende_de', 'Dependencias (ID)']] as [campo, etiqueta] (campo)}
                   {@const clave = campo as 'pasos' | 'archivos' | 'criterios' | 'pruebas' | 'endpoints' | 'depende_de'}
-                  <label>{etiqueta}<textarea rows="2" value={fase[clave]?.join('\n') ?? ''} onchange={(e) => (fase[clave] = lineas(e.currentTarget.value))}></textarea></label>
+                  <label>{etiqueta}<textarea rows="2" value={fase[clave]?.join('\n') ?? ''} onchange={(e) => {
+                    const valores = lineas(e.currentTarget.value);
+                    if (clave === 'criterios') fases[i] = editarCriterios(fase, valores);
+                    else fase[clave] = valores;
+                  }}></textarea></label>
                 {/each}
                 <label>Ruta de captura<input value={fase.ruta_captura ?? ''} onchange={e => (fase.ruta_captura = e.currentTarget.value.trim() || undefined)} /></label>
                 {#if !decisiones}<label>Comando de pruebas<input value={fase.comando_pruebas ?? ''} onchange={e => (fase.comando_pruebas = e.currentTarget.value.trim() || undefined)} /></label>{/if}
@@ -793,13 +773,16 @@
               </fieldset>
             </details>
             <p class="fp-detalle">{fase.objetivo || fase.detalle}</p>
-            {#if fase.requisitos?.length}<p class="fp-detalle">Requisitos · {fase.requisitos.join(', ')}</p>{/if}
+            {#if coberturaActual && fase.cubre?.length}
+              {@const cantidad = new Set(fase.cubre.map(c => c.punto)).size}
+              <p class="fp-detalle">Cubre {cantidad} {cantidad === 1 ? 'punto' : 'puntos'} del pedido</p>
+            {/if}
             <div class="edicion-fase" aria-label={'Editar orden de ' + fase.titulo}>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'subir')} onclick={() => (fases = editarEstructura(fases, i, 'subir'))}>Subir</button>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'bajar')} onclick={() => (fases = editarEstructura(fases, i, 'bajar'))}>Bajar</button>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'unir')} onclick={() => cambiarEstructura(i, 'unir')}>Unir con la siguiente</button>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'partir')} onclick={() => cambiarEstructura(i, 'partir')}>Partir</button>
-              {#if listaRequisitos}<button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'quitar')}
+              {#if coberturaActual}<button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'quitar')}
                 onclick={() => (fases = editarEstructura(fases, i, 'quitar'))}>Quitar fase</button>{/if}
             </div>
           </li>
@@ -817,8 +800,7 @@
 </div>
 
 <style>
-  .revision-requisitos { min-inline-size: 0; overflow-wrap: anywhere; }
-  .revision-requisitos:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 3px; }
+  .puntos-fase { display: grid; gap: 6px; margin: 0; padding: 6px 0; list-style: none; font-size: .8125rem; color: var(--txt2); overflow-wrap: anywhere; }
   .fases-previstas, .preparacion, .revision, fieldset {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
