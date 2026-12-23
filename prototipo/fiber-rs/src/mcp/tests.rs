@@ -92,6 +92,84 @@ fn entorno() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
+fn guardar_catalogo_mcp(carpeta: &Path, fuente: &str) {
+    use crate::biblioteca::{cache, esquema::{CatalogoValidado, VERSION_CATALOGO}};
+    let catalogo = CatalogoValidado {
+        version: VERSION_CATALOGO,
+        elementos: vec![],
+        conteos: Default::default(),
+    };
+    cache::guardar_catalogo(carpeta, fuente, cache::ahora_unix(), &catalogo).unwrap();
+}
+
+fn estado_cache_mcp(data: &Path) -> Value {
+    let servidor = ServidorMcp::nuevo(Arc::new(EjecutorFailClosed));
+    let respuesta = procesar_con_servidor(
+        data,
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"biblioteca_estado_cache"}}"#,
+        None,
+        &servidor,
+    );
+    assert_ne!(respuesta["result"]["isError"], true, "{respuesta}");
+    serde_json::from_str(respuesta["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn biblioteca_mcp_lee_la_biblioteca_hermana_de_fiber_y_desde_la_raiz() {
+    let raiz = std::env::temp_dir().join(format!("mcp-biblioteca-{}", Uuid::new_v4()));
+    let fiber = raiz.join("fiber");
+    let biblioteca = raiz.join("biblioteca");
+    fs::create_dir_all(&fiber).unwrap();
+    fs::create_dir_all(biblioteca.join("proyectos")).unwrap();
+    guardar_catalogo_mcp(&biblioteca, "hermana");
+
+    for datos in [&fiber, &raiz] {
+        let estado = estado_cache_mcp(datos);
+        assert_eq!(estado["disponible"], true);
+        assert_eq!(estado["fuente"], "hermana");
+    }
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
+fn biblioteca_mcp_lee_el_catalogo_hermano_sin_proyectos() {
+    let raiz = std::env::temp_dir().join(format!("mcp-biblioteca-{}", Uuid::new_v4()));
+    let fiber = raiz.join("fiber");
+    fs::create_dir_all(&fiber).unwrap();
+    guardar_catalogo_mcp(&raiz.join("biblioteca"), "solo catálogo");
+
+    let estado = estado_cache_mcp(&fiber);
+    assert_eq!(estado["disponible"], true);
+    assert_eq!(estado["fuente"], "solo catálogo");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
+fn biblioteca_mcp_prefiere_la_biblioteca_dentro_de_fiber() {
+    let raiz = std::env::temp_dir().join(format!("mcp-biblioteca-{}", Uuid::new_v4()));
+    let fiber = raiz.join("fiber");
+    guardar_catalogo_mcp(&raiz.join("biblioteca"), "hermana");
+    guardar_catalogo_mcp(&fiber.join("biblioteca"), "local");
+
+    let estado = estado_cache_mcp(&fiber);
+    assert_eq!(estado["disponible"], true);
+    assert_eq!(estado["fuente"], "local");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
+fn biblioteca_mcp_solo_busca_en_el_padre_si_la_carpeta_es_fiber() {
+    let raiz = std::env::temp_dir().join(format!("mcp-biblioteca-{}", Uuid::new_v4()));
+    let datos = raiz.join("datos");
+    fs::create_dir_all(&datos).unwrap();
+    guardar_catalogo_mcp(&raiz.join("biblioteca"), "hermana");
+
+    assert_eq!(estado_cache_mcp(&datos)["disponible"], false);
+    guardar_catalogo_mcp(&datos.join("biblioteca"), "local");
+    assert_eq!(estado_cache_mcp(&datos)["fuente"], "local");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
 fn puente_falso(data: &Path, status: u16, registro: Arc<Mutex<Vec<Value>>>) -> u16 {
     use std::net::TcpListener;
     let listener=TcpListener::bind("127.0.0.1:0").unwrap();
