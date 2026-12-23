@@ -180,7 +180,7 @@ pub(crate) fn archivos_visibles(repo: &Path) -> Result<Vec<String>, String> {
     Ok(rutas)
 }
 
-pub(crate) fn actualizar_info_exclude(repo: &Path, patrones: &[String]) -> Result<(), String> {
+pub(crate) fn ruta_info_exclude(repo: &Path) -> Result<PathBuf, String> {
     let common = git_trim(
         repo,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -188,7 +188,11 @@ pub(crate) fn actualizar_info_exclude(repo: &Path, patrones: &[String]) -> Resul
     let common_canon = Path::new(&common)
         .canonicalize()
         .map_err(|e| format!("No se pudo resolver el directorio común de Git: {e}"))?;
-    let exclude = ruta_sin_enlaces(&common_canon, "info/exclude")?;
+    ruta_sin_enlaces(&common_canon, "info/exclude")
+}
+
+pub(crate) fn actualizar_info_exclude(repo: &Path, patrones: &[String]) -> Result<(), String> {
+    let exclude = ruta_info_exclude(repo)?;
     let anterior = match fs::read_to_string(&exclude) {
         Ok(contenido) => contenido,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),

@@ -284,12 +284,35 @@ pub fn instalar(
     opciones: &OpcionesInstalacion,
 ) -> Result<ResultadoInstalacion, String> {
     let limpio = git::estado_cambios(repo)?.is_empty();
-    let resultado = instalar_interno(repo, plan, opciones, &[]);
+    let resultado = instalar_interno(repo, plan, opciones, &[], None);
     if resultado.is_err() && limpio { git::revertir_cambios(repo, &git::estado_cambios(repo)?)?; }
     resultado
 }
 
-fn instalar_interno(repo: &Path, plan: &PlanInstalacion, opciones: &OpcionesInstalacion, manifiestos: &[String]) -> Result<ResultadoInstalacion, String> {
+fn detalle_fallo(salida: &SalidaComando, ecosistema: &str) -> String {
+    let stderr = salida.stderr.trim();
+    let stdout = salida.stdout.trim();
+    if stderr.is_empty() {
+        return if stdout.is_empty() { format!("código {:?}", salida.codigo) } else { stdout.to_owned() };
+    }
+    if ecosistema != "Cargo" {
+        return stderr.to_owned();
+    }
+    let mut detalle = match stderr.split_once("\nerror:") {
+        Some((previo, error)) if !stderr.starts_with("error:") => format!("error:{error}\n{previo}"),
+        _ => stderr.to_owned(),
+    };
+    if !stdout.is_empty() {
+        detalle.push('\n');
+        detalle.push_str(stdout);
+    }
+    detalle
+}
+
+fn instalar_interno(
+    repo: &Path, plan: &PlanInstalacion, opciones: &OpcionesInstalacion,
+    manifiestos: &[String], lock_cargo_a_actualizar: Option<&str>,
+) -> Result<ResultadoInstalacion, String> {
     let inicio = Instant::now();
     let raiz = git::raiz_repo(repo)?;
     let head_inicial = git::head_sha(&raiz)
@@ -347,7 +370,8 @@ fn instalar_interno(repo: &Path, plan: &PlanInstalacion, opciones: &OpcionesInst
     let mut regenerado = false;
     for ruta in &plan.lockfiles_permitidos {
         let archivo = git::ruta_sin_enlaces(&raiz, ruta)?;
-        if archivo.is_file() && !git::lockfile_propio(&raiz, ruta)? {
+        // Al agregar crates, Cargo usa el lock anterior para conservar las versiones compatibles.
+        if Some(ruta.as_str()) != lock_cargo_a_actualizar && archivo.is_file() && !git::lockfile_propio(&raiz, ruta)? {
             fs::remove_file(archivo).map_err(|e| format!("No se pudo regenerar {ruta}: {e}"))?;
             regenerado = true;
         }
@@ -371,13 +395,7 @@ fn instalar_interno(repo: &Path, plan: &PlanInstalacion, opciones: &OpcionesInst
             Ok(salida) if salida.exito => {}
             Ok(salida) => {
                 let _ = git::restaurar_head_y_rama(&raiz, &head_inicial, rama_inicial.as_deref());
-                let detalle = if !salida.stderr.trim().is_empty() {
-                    salida.stderr.trim().to_owned()
-                } else if !salida.stdout.trim().is_empty() {
-                    salida.stdout.trim().to_owned()
-                } else {
-                    format!("código {:?}", salida.codigo)
-                };
+                let detalle = detalle_fallo(&salida, &paso.ecosistema);
                 return Err(format!(
                     "Falló la instalación de {}: {detalle}",
                     paso.ecosistema
@@ -408,12 +426,12 @@ fn instalar_interno(repo: &Path, plan: &PlanInstalacion, opciones: &OpcionesInst
             return Err(format!("La instalación alteró el manifiesto {ruta}; se restauró el proyecto."));
         }
     }
-    // Un workspace recién provisionado debe conservar su resolución para las fases offline.
-    if sucios_antes.iter().any(|c| c.es_nuevo && c.ruta == "Cargo.toml")
-        && plan.lockfiles_permitidos.iter().any(|p| p == "Cargo.lock")
-        && git::ruta_sin_enlaces(&raiz, "Cargo.lock")?.is_file()
+    // Las fases offline necesitan la resolución actualizada aunque el proyecto ignore el lock.
+    if let Some(ruta) = lock_cargo_a_actualizar
+        && plan.lockfiles_permitidos.iter().any(|p| p == ruta)
+        && git::ruta_sin_enlaces(&raiz, ruta)?.is_file()
     {
-        git::git_crudo(&raiz, &["add", "--force", "--", "Cargo.lock"])?;
+        git::git_crudo(&raiz, &["add", "--force", "--", ruta])?;
     }
     let cambios = git::estado_cambios(&raiz)?;
     if cambios.is_empty() {

@@ -1,7 +1,7 @@
 use crate::{OpcionesInstalacion, ProyectoCargo, ResultadoInstalacion, git};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, io::Write, path::Path};
+use std::{collections::BTreeSet, fs, io::Write, path::{Path, PathBuf}};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -144,19 +144,28 @@ pub fn instalar_proyecto_con_cargo(
         scripts.entry("dev").or_insert(json!("bun --watch src/index.ts"));
     }
     let bytes = serde_json::to_vec_pretty(&valor).map_err(|e| e.to_string())?;
-    let base_cargo = cargo_nuevo.map(|_| Ok::<_, String>((git::head_sha(&raiz)?, git::rama_actual(&raiz)?))).transpose()?;
-    let lock_nuevo = cargo_nuevo.map(|_| git::ruta_sin_enlaces(&raiz, "Cargo.lock")).transpose()?;
-    let lock_previo = lock_nuevo.as_ref().and_then(|ruta| fs::read(ruta).ok());
+    let base_cargo = cargo.filter(|_| cargo_nuevo.is_some() || !crates.is_empty())
+        .map(|_| Ok::<_, String>((git::head_sha(&raiz)?, git::rama_actual(&raiz)?))).transpose()?;
+    let mut manifiesto_cargo_previo = None;
+    let mut lock_previo = None;
+    let mut exclude_previo = None;
     let mut creados = Vec::new();
     let resultado = (|| {
         let mut manifiestos: Vec<String> = Vec::new();
+        let mut cargo_modificado = cargo_nuevo.map(|_| "Cargo.toml");
         if tocar_paquetes {
             fs::write(&manifiesto, bytes).map_err(|e| e.to_string())?;
             manifiestos.push("package.json".into());
         }
         if let (Some(ruta), false) = (&ruta_cargo, crates.is_empty()) {
+            let archivo = git::ruta_sin_enlaces(&raiz, ruta)?;
+            let previo = fs::read(&archivo).map_err(|e| e.to_string())?;
+            let (archivo, previo) = manifiesto_cargo_previo.insert((archivo, previo));
             agregar_crates(&raiz, ruta, &crates, opciones)?;
-            manifiestos.push(ruta.clone());
+            if fs::read(archivo).map_err(|e| e.to_string())? != *previo {
+                manifiestos.push(ruta.clone());
+                cargo_modificado = Some(ruta.as_str());
+            }
         }
         if let Some(cargo) = cargo_nuevo {
             for (ruta, contenido) in cargo.archivos_nuevos(&raiz, crates.iter().any(|d| d.nombre == "tauri-build"))? {
@@ -182,18 +191,25 @@ pub fn instalar_proyecto_con_cargo(
             }
         }
         let mut plan = crate::planificar(&raiz)?.ok_or("No hay un gestor compatible para las dependencias del plan")?;
-        if cargo_nuevo.is_some() {
+        let lock_cargo = if let Some(manifiesto) = cargo_modificado {
+            let paso = plan.pasos.iter_mut()
+                .filter(|p| p.ecosistema == "Cargo" && Path::new(manifiesto).starts_with(&p.carpeta))
+                .max_by_key(|p| p.carpeta.len())
+                .ok_or("No se encontró el paso Cargo del manifiesto modificado")?;
             // Fiber prueba en otros worktrees que comparten la caché normal de Cargo,
             // igual que cargo add. La caché local del instalador se queda en este árbol.
-            for paso in &mut plan.pasos {
-                if paso.ecosistema == "Cargo" && paso.carpeta.is_empty()
-                    && let Some(comando) = paso.comando.strip_prefix(r#"CARGO_HOME="$PWD/.quimera-deps/cargo" "#)
-                {
-                    paso.comando = comando.strip_suffix(" --locked").unwrap_or(comando).to_owned();
-                }
-            }
-        }
-        crate::instalar_interno(&raiz, &plan, opciones, &manifiestos).map(Some)
+            let comando = paso.comando.strip_suffix(" --locked").unwrap_or(&paso.comando);
+            let prefijo = comando.strip_suffix(r#"CARGO_HOME="$PWD/.quimera-deps/cargo" cargo fetch"#)
+                .ok_or("Comando Cargo inesperado en el plan de instalación")?;
+            paso.comando = format!("{prefijo}cargo fetch");
+            let lock = if paso.carpeta.is_empty() { "Cargo.lock".into() } else { format!("{}/Cargo.lock", paso.carpeta) };
+            lock_previo = Some(guardar_archivo(git::ruta_sin_enlaces(&raiz, &lock)?)?);
+            exclude_previo = Some(guardar_archivo(git::ruta_info_exclude(&raiz)?)?);
+            Some(lock)
+        } else {
+            None
+        };
+        crate::instalar_interno(&raiz, &plan, opciones, &manifiestos, lock_cargo.as_deref()).map(Some)
     })();
     if resultado.is_err() {
         if let Some((head, rama)) = base_cargo {
@@ -205,15 +221,35 @@ pub fn instalar_proyecto_con_cargo(
         for destino in creados {
             quitar_archivo_nuevo(&destino)?;
         }
-        if let Some(ruta) = lock_nuevo {
-            match lock_previo {
-                Some(bytes) => fs::write(&ruta, bytes).map_err(|e| e.to_string())?,
-                None => quitar_archivo_nuevo(&ruta)?,
-            }
+        if let Some(lock) = lock_previo {
+            restaurar_archivo(lock)?;
+        }
+        if let Some((archivo, previo)) = manifiesto_cargo_previo {
+            fs::write(archivo, previo).map_err(|e| e.to_string())?;
         }
         match anterior { Some(bytes) => fs::write(manifiesto, bytes).map_err(|e| e.to_string())?, None => { let _ = fs::remove_file(manifiesto); } }
+        if let Some(exclude) = exclude_previo {
+            restaurar_archivo(exclude)?;
+            // Limpia también los archivos que las exclusiones temporales ocultaron.
+            git::revertir_cambios(&raiz, &git::estado_cambios(&raiz)?)?;
+        }
     }
     resultado
+}
+
+fn guardar_archivo(ruta: PathBuf) -> Result<(PathBuf, Option<Vec<u8>>), String> {
+    match fs::read(&ruta) {
+        Ok(bytes) => Ok((ruta, Some(bytes))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((ruta, None)),
+        Err(e) => Err(format!("No se pudo leer {}: {e}", ruta.display())),
+    }
+}
+
+fn restaurar_archivo((ruta, previo): (PathBuf, Option<Vec<u8>>)) -> Result<(), String> {
+    match previo {
+        Some(bytes) => fs::write(&ruta, bytes).map_err(|e| format!("No se pudo restaurar {}: {e}", ruta.display())),
+        None => quitar_archivo_nuevo(&ruta),
+    }
 }
 
 fn quitar_archivo_nuevo(ruta: &Path) -> Result<(), String> {
@@ -230,8 +266,11 @@ fn agregar_crates(raiz: &Path, manifiesto: &str, crates: &[&Dependencia], opcion
         return Err(format!("Ruta incompatible con Cargo: {manifiesto}"));
     }
     // `cargo add` también toca el lockfile; se restaura y `cargo fetch` lo resuelve en la instalación.
-    let locks = ["Cargo.lock".to_owned(), Path::new(manifiesto).with_file_name("Cargo.lock").to_string_lossy().into_owned()];
-    let previos: Vec<_> = locks.iter().map(|r| (raiz.join(r), fs::read(raiz.join(r)).ok())).collect();
+    if crates.is_empty() { return Ok(()); }
+    let previos = Path::new(manifiesto).ancestors().skip(1).map(|dir| {
+        let lock = dir.join("Cargo.lock");
+        guardar_archivo(git::ruta_sin_enlaces(raiz, &lock.to_string_lossy())?)
+    }).collect::<Result<Vec<_>, _>>()?;
     let resultado = (|| {
         for d in crates {
             let salida = opciones.ejecutar(&crate::ComandoInstalacion {
@@ -239,16 +278,13 @@ fn agregar_crates(raiz: &Path, manifiesto: &str, crates: &[&Dependencia], opcion
                 comando: comando_cargo_add(manifiesto, d),
             })?;
             if !salida.exito {
-                return Err(format!("Falló la instalación de Cargo ({}): {}", d.nombre, salida.stderr.trim()));
+                return Err(format!("Falló la instalación de Cargo ({}): {}", d.nombre, crate::detalle_fallo(&salida, "Cargo")));
             }
         }
         Ok(())
     })();
-    for (ruta, bytes) in previos {
-        match bytes {
-            Some(bytes) => fs::write(ruta, bytes).map_err(|e| e.to_string())?,
-            None => { let _ = fs::remove_file(ruta); }
-        }
+    for previo in previos {
+        restaurar_archivo(previo)?;
     }
     resultado
 }
@@ -328,33 +364,130 @@ mod tests {
     ) -> (std::path::PathBuf, Vec<String>, Result<Option<ResultadoInstalacion>, String>) {
         use crate::{ComandoInstalacion, EjecutorComando, SalidaComando};
         use std::sync::{Arc, Mutex};
-        struct Anota(Arc<Mutex<Vec<String>>>, bool);
+        struct Anota {
+            comandos: Arc<Mutex<Vec<String>>>,
+            fallar_fetch: bool,
+            locks: Vec<(PathBuf, String)>,
+        }
         impl EjecutorComando for Anota {
             fn ejecutar(&self, c: &ComandoInstalacion) -> Result<SalidaComando, String> {
-                self.0.lock().unwrap().push(c.comando.clone());
+                self.comandos.lock().unwrap().push(c.comando.clone());
                 if c.comando.starts_with("cargo add") {
                     let manifiesto = c.comando.split_whitespace().nth(3).unwrap();
                     let ruta = c.repo.join(manifiesto);
                     let previo = fs::read_to_string(&ruta).unwrap();
-                    fs::write(ruta, format!("{previo}# {}\n", c.comando)).unwrap();
+                    fs::write(&ruta, format!("{previo}# {}\n", c.comando)).unwrap();
+                    fs::write(ruta.with_file_name("Cargo.lock"), "resuelto por cargo add").unwrap();
                 }
-                let falla = self.1 && c.comando == "cargo fetch";
-                if falla { fs::write(c.repo.join("Cargo.lock"), "incompleto").unwrap(); }
+                let fetch = c.comando == "cargo fetch" || c.comando.ends_with(" && cargo fetch");
+                let falla = self.fallar_fetch && fetch;
+                if fetch {
+                    for (ruta, esperado) in &self.locks {
+                        assert_eq!(&fs::read_to_string(ruta).unwrap(), esperado);
+                    }
+                    let lock = if falla { "incompleto" } else { "resuelto\n" };
+                    fs::write(c.repo.join(&c.carpeta).join("Cargo.lock"), lock).unwrap();
+                }
                 Ok(SalidaComando {
                     exito: !falla, codigo: Some(i32::from(falla)), stdout: String::new(),
-                    stderr: if falla { "Registro inaccesible".into() } else { String::new() },
+                    stderr: if falla {
+                        "warning: unused build dependency tauri-build\nerror: Registro inaccesible\n\nCaused by:\n  tiempo agotado".into()
+                    } else { String::new() },
                 })
             }
         }
         let repo = repo_temporal(archivos);
+        let exclude = git::ruta_info_exclude(&repo).unwrap();
+        let exclude_antes = fs::read(&exclude).ok();
         let comandos = Arc::new(Mutex::new(Vec::new()));
-        let opciones = OpcionesInstalacion::con_ejecutor(Anota(comandos.clone(), fallar_fetch));
+        let locks = archivos.iter().filter(|(ruta, _)| Path::new(ruta).ends_with("Cargo.lock"))
+            .map(|(ruta, bytes)| (repo.join(ruta), (*bytes).to_owned())).collect();
+        let opciones = OpcionesInstalacion::con_ejecutor(Anota { comandos: comandos.clone(), fallar_fetch, locks });
         let resultado = match cargo {
             Some(cargo) => instalar_proyecto_con_cargo(&repo, deps, Some(cargo), &opciones),
             None => instalar_proyecto(&repo, deps, &opciones),
         };
+        if fallar_fetch {
+            assert_eq!(fs::read(exclude).ok(), exclude_antes);
+        }
         let comandos = comandos.lock().unwrap().clone();
         (repo, comandos, resultado)
+    }
+
+    const TOML_EXISTENTE: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n";
+    const LOCK_EXISTENTE: &str = "version = 4\n";
+
+    fn comprobar_fetch_despues_de_agregar(manifiesto: &str, lock: &str, fetch: &str) {
+        for ignorar in ["", lock] {
+            let (repo, comandos, resultado) = instalar_en(
+                &[(manifiesto, TOML_EXISTENTE), (lock, LOCK_EXISTENTE), (".gitignore", ignorar)],
+                &[dep("itoa", "1", "cargo")], None, false,
+            );
+            assert_eq!(comandos, [format!("cargo add --manifest-path {manifiesto} itoa@1"), fetch.into()]);
+            let resultado = resultado.unwrap().unwrap();
+            assert_eq!(resultado.lockfiles, [lock]);
+            assert_eq!(git::git_crudo(&repo, &["show", &format!("HEAD:{lock}")]).unwrap(), "resuelto\n");
+            fs::remove_dir_all(repo).unwrap();
+        }
+    }
+
+    #[test]
+    fn segundo_plan_instala_en_cargo_existente() {
+        comprobar_fetch_despues_de_agregar("Cargo.toml", "Cargo.lock", "cargo fetch");
+    }
+
+    #[test]
+    fn segundo_plan_instala_en_src_tauri_sin_workspace() {
+        comprobar_fetch_despues_de_agregar(
+            "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "cd './src-tauri' && cargo fetch",
+        );
+    }
+
+    #[test]
+    fn plan_sin_crates_nuevas_conserva_locked() {
+        let cargo = ProyectoCargo::desde_fases([["src/lib.rs"]]);
+        let repo = repo_temporal(&[("Cargo.toml", TOML_EXISTENTE), ("Cargo.lock", LOCK_EXISTENTE)]);
+        // El lock pertenece al primer plan y el segundo solo debe descargarlo.
+        let head = git::head_sha(&repo).unwrap();
+        git::registrar_instalacion(&repo, &head).unwrap();
+        struct Verifica;
+        impl crate::EjecutorComando for Verifica {
+            fn ejecutar(&self, c: &crate::ComandoInstalacion) -> Result<crate::SalidaComando, String> {
+                assert_eq!(c.comando, r#"CARGO_HOME="$PWD/.quimera-deps/cargo" cargo fetch --locked"#);
+                assert_eq!(fs::read_to_string(c.repo.join("Cargo.lock")).unwrap(), LOCK_EXISTENTE);
+                Ok(crate::SalidaComando { exito: true, codigo: Some(0), stdout: String::new(), stderr: String::new() })
+            }
+        }
+        let resultado = instalar_proyecto_con_cargo(
+            &repo, &[], Some(&cargo), &OpcionesInstalacion::con_ejecutor(Verifica),
+        ).unwrap().unwrap();
+        assert!(resultado.commit.is_none());
+        fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn fetch_fallido_revierte_cargo_existente_con_lock_versionado_o_ignorado() {
+        for ignorar in ["", "Cargo.lock\n"] {
+            let (repo, comandos, resultado) = instalar_en(
+                &[("Cargo.toml", TOML_EXISTENTE), ("Cargo.lock", LOCK_EXISTENTE), (".gitignore", ignorar)],
+                &[dep("itoa", "1", "cargo")], None, true,
+            );
+            assert_eq!(comandos, ["cargo add --manifest-path Cargo.toml itoa@1", "cargo fetch"]);
+            let error = resultado.unwrap_err();
+            assert!(error.starts_with("Falló la instalación de Cargo: error: Registro inaccesible"), "{error}");
+            assert!(error.contains("warning: unused build dependency tauri-build"));
+            assert!(error.contains("Caused by:\n  tiempo agotado"));
+            assert_eq!(fs::read_to_string(repo.join("Cargo.toml")).unwrap(), TOML_EXISTENTE);
+            assert_eq!(fs::read_to_string(repo.join("Cargo.lock")).unwrap(), LOCK_EXISTENTE);
+            assert!(git::estado_cambios(&repo).unwrap().is_empty());
+            assert_eq!(git::git_trim(&repo, &["log", "-1", "--format=%s"]).unwrap(), "init");
+            assert_eq!(git::rama_actual(&repo).unwrap().as_deref(), Some("refs/heads/main"));
+            assert_eq!(
+                git::git_trim(&repo, &["ls-files", "--", "Cargo.lock"]).unwrap(),
+                if ignorar.is_empty() { "Cargo.lock" } else { "" },
+            );
+            fs::remove_dir_all(repo).unwrap();
+        }
     }
 
     #[test]
@@ -457,6 +590,37 @@ mod tests {
         assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
         git::git_crudo(&repo, &["worktree", "remove", candidato.to_str().unwrap()]).unwrap();
         fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    #[ignore = "Descarga itoa y ryu en dos planes y los prueba offline en un worktree nuevo"]
+    fn descarga_crates_del_segundo_plan_para_los_worktrees_de_las_fases() {
+        let repo = repo_temporal(&[(".gitignore", "target/\n"), ("servidor/src/lib.rs", r#"
+#[test]
+fn formatea() {
+    assert_eq!(itoa::Buffer::new().format(42), "42");
+    assert_eq!(ryu::Buffer::new().format(1.5), "1.5");
+}
+"#)]);
+        let cargo = ProyectoCargo::desde_fases([["servidor/src/lib.rs"]]);
+        let opciones = OpcionesInstalacion::default();
+        instalar_proyecto_con_cargo(&repo, &[dep("itoa", "1", "cargo")], Some(&cargo), &opciones).unwrap();
+        let lock_primero = fs::read_to_string(repo.join("Cargo.lock")).unwrap();
+        let resultado = instalar_proyecto_con_cargo(
+            &repo, &[dep("ryu", "1", "cargo")], Some(&cargo), &opciones,
+        ).unwrap().unwrap();
+        assert_eq!(resultado.lockfiles, ["Cargo.lock"]);
+        let lock = git::git_crudo(&repo, &["show", "HEAD:Cargo.lock"]).unwrap();
+        assert!(lock.contains(lock_primero.split("[[package]]").find(|p| p.contains("name = \"itoa\"")).unwrap()));
+        assert!(lock.contains("name = \"ryu\""));
+
+        let candidato = repo.with_extension("fase");
+        git::git_crudo(&repo, &["worktree", "add", "--detach", candidato.to_str().unwrap(), "HEAD"]).unwrap();
+        let salida = std::process::Command::new(env!("CARGO"))
+            .args(["test", "--offline", "--locked"]).current_dir(&candidato).output().unwrap();
+        git::git_crudo(&repo, &["worktree", "remove", candidato.to_str().unwrap()]).unwrap();
+        fs::remove_dir_all(repo).unwrap();
+        assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
     }
 
 }

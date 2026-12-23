@@ -69,9 +69,10 @@ impl ProyectoCargo {
     }
 
     pub(crate) fn manifiesto_existente(&self, repo: &Path) -> Result<Option<String>, String> {
-        let candidatas = ["src-tauri/Cargo.toml".to_owned(), "Cargo.toml".to_owned()]
-            .into_iter()
-            .chain(self.carpetas.iter().map(|dir| ruta(dir, "Cargo.toml")));
+        // Las fases pueden apuntar a un miembro de un workspace con raíz virtual.
+        let candidatas = std::iter::once("src-tauri/Cargo.toml".to_owned())
+            .chain(self.carpetas.iter().map(|dir| ruta(dir, "Cargo.toml")))
+            .chain(std::iter::once("Cargo.toml".to_owned()));
         for ruta in candidatas {
             if git::ruta_sin_enlaces(repo, &ruta)?.is_file() {
                 return Ok(Some(ruta));
