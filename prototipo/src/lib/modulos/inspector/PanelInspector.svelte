@@ -3,7 +3,8 @@
   import { onMount, tick } from 'svelte';
   import { proyectosConCarpeta } from '$lib/modulos/terminal/terminalVistaModelo';
   import Inspector from './Inspector.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
 
   let elegido = $state('');
@@ -22,7 +23,7 @@
 
 {#snippet selector()}
   {#if proyectos.lista.length}
-    <select class="control-vista" aria-label="Proyecto que inspeccionar" bind:this={selectorProyecto} value={proyecto?.id}
+    <select class="selector-proyecto" aria-label="Proyecto que inspeccionar" bind:this={selectorProyecto} value={proyecto?.id}
       onchange={e => elegirProyecto(e.currentTarget.value)}>
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
     </select>
@@ -31,23 +32,35 @@
 
 {#snippet estado()}
   {#if proyectos.error}
-    <EstadoVacio tipo="error" titulo="No se pudieron actualizar los proyectos" detalle={proyectos.error.mensaje}>
-      <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
-    </EstadoVacio>
+    <div role="alert">
+      <VacioPagina frase={`No se pudieron actualizar los proyectos · ${proyectos.error.mensaje}`}>
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={cargarProyectos}>Reintentar</BotonPagina>{/snippet}
+      </VacioPagina>
+    </div>
   {:else if proyectos.cargando && !proyecto}
     <CargaEscritorio mensaje="Cargando proyectos…" />
   {:else if !proyecto}
-    <EstadoVacio icono="codigo" titulo="No hay proyectos para inspeccionar">
-      <button class="control-vista" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</button>
-    </EstadoVacio>
+    <VacioPagina frase="No hay proyectos para inspeccionar">
+      {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</BotonPagina>{/snippet}
+    </VacioPagina>
   {/if}
 {/snippet}
 
 {#key proyecto?.id}
-  <Inspector {repo} integrada={false} proyecto={proyecto?.nombre} totalProyectos={proyectos.cargado || proyectos.lista.length ? proyectos.lista.length : undefined}
+  <Inspector {repo} integrada={false} totalProyectos={proyectos.cargado || proyectos.lista.length ? proyectos.lista.length : undefined}
     {conCarpeta} controles={selector} estado={!proyecto || proyectos.error ? estado : undefined} />
 {/key}
 
 <style>
-  select { max-width:min(35cqw,18rem); }
+  .selector-proyecto {
+    box-sizing: border-box;
+    max-width: min(35cqw, 18rem);
+    min-height: 34px;
+    padding: 6px 30px 6px 12px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--hoy-suave);
+    color: var(--txt);
+    font: 14px var(--sans);
+  }
 </style>

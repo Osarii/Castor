@@ -39,7 +39,7 @@ test('las colecciones cargan el proyecto y la vista solicitados', async () => {
   expect(fuente).toContain('{#key `${id}:${repo}:${claveProyecto}:${intentoColecciones}`}');
   expect(fuente).toContain("{#await import('./ColeccionesCerebro.svelte')}");
   expect(fuente).toContain('<CargaEscritorio');
-  expect(fuente).toContain('<EstadoVacio tipo="error"');
+  expect(fuente).toContain('<VacioPagina');
   const colecciones = await leer('./ColeccionesCerebro.svelte');
   expect(colecciones).toContain('if (!montada) return false;');
   expect(colecciones).toContain('leerCasosVerificados(proyecto, commit)');

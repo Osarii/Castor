@@ -1,29 +1,28 @@
 <script lang="ts">
-  import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   let { consulta = $bindable(), filtroEstado = $bindable(), filtroTipo = $bindable(), filtroPrioridad = $bindable(), total, limpiarFiltros }: {
     consulta: string; filtroEstado: string; filtroTipo: string; filtroPrioridad: string; total: number; limpiarFiltros: () => void;
   } = $props();
 </script>
 
-<div class="barra-herramientas">
-  <div class="buscador entrada">
-    <Icono nombre="buscar" />
+<div class="barra-filtros">
+  <div class="buscador-reportes">
     <input
       type="search"
-      placeholder="Buscar por referencia, título, descripción, pasos o contacto…"
+      placeholder="Buscar reportes"
       bind:value={consulta}
-      aria-label="Buscar en reportes de Escucha"
+      aria-label="Buscar en reportes de Escucha por título, descripción, pasos o contacto"
     />
     {#if consulta}
-      <button type="button" aria-label="Borrar búsqueda" onclick={() => (consulta = '')}>✕</button>
+      <button type="button" class="limpiar-busqueda" aria-label="Borrar búsqueda" onclick={() => (consulta = '')}>✕</button>
     {/if}
   </div>
 
   <div class="filtros-grupo">
-    <label class="filtro-item entrada">
-      <span>Estado:</span>
-      <select bind:value={filtroEstado}>
-        <option value="todos">Todos ({total})</option>
+    <label class="filtro-item">
+      <span class="solo-lectores">Estado</span>
+      <select aria-label="Filtrar por estado" bind:value={filtroEstado}>
+        <option value="todos">Estado: Todos ({total})</option>
         <option value="nuevo">Nuevo</option>
         <option value="en_revision">En revisión</option>
         <option value="planificado">Planificado</option>
@@ -32,20 +31,20 @@
       </select>
     </label>
 
-    <label class="filtro-item entrada">
-      <span>Tipo:</span>
-      <select bind:value={filtroTipo}>
-        <option value="todos">Todos los tipos</option>
+    <label class="filtro-item">
+      <span class="solo-lectores">Tipo</span>
+      <select aria-label="Filtrar por tipo" bind:value={filtroTipo}>
+        <option value="todos">Tipo: Todos</option>
         <option value="bug">Error (bug)</option>
         <option value="recomendacion">Idea</option>
         <option value="experiencia">Experiencia</option>
       </select>
     </label>
 
-    <label class="filtro-item entrada">
-      <span>Prioridad:</span>
-      <select bind:value={filtroPrioridad}>
-        <option value="todos">Todas</option>
+    <label class="filtro-item">
+      <span class="solo-lectores">Prioridad</span>
+      <select aria-label="Filtrar por prioridad" bind:value={filtroPrioridad}>
+        <option value="todos">Prioridad: Todas</option>
         <option value="alta">Alta</option>
         <option value="media">Media</option>
         <option value="baja">Baja</option>
@@ -53,7 +52,7 @@
     </label>
 
     {#if consulta || filtroEstado !== 'todos' || filtroTipo !== 'todos' || filtroPrioridad !== 'todos'}
-      <button type="button" class="b fantasma chico" onclick={limpiarFiltros}>Limpiar</button>
+      <BotonPagina tamano="fila" variante="discreto" onclick={limpiarFiltros}>Limpiar</BotonPagina>
     {/if}
   </div>
 </div>

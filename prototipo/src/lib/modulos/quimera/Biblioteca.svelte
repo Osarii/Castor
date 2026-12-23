@@ -3,26 +3,26 @@
   import { enTauri, servicios } from '$lib/servicios';
   import { proyectos, chats, cargarProyectos, normalizarErrorServidor } from '$lib/estado';
   import { irProyecto, irSeccion } from '$lib/estado/navegacion.svelte';
-  import PestanasSeccion from '$lib/ui/PestanasSeccion.svelte';
   import { leerCasosVerificados, resolverBaseCasos } from '$lib/modulos/cerebro/casosVerificados';
   import { baseCasos, permiteLeerHead } from '$lib/modulos/cerebro/cerebroVistaModelo';
   import type { CasoMemoria } from '$lib/servicios/objetivos';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import FilaPagina from '$lib/ui/pagina/FilaPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
+  import { alternarMovimiento, duraciones } from '$lib/ui/movimiento';
+  import '../cerebro/cerebro.css';
   import { estadoBusqueda, type RespuestaBusqueda } from './busqueda';
   import { fichasDeBusqueda, fichasRegistradas, filtrarColeccion, type Coleccion } from './bibliotecaModelo';
 
   let consulta = $state(''), seleccion = $state('');
   let coleccion = $state<Coleccion | 'portada'>('portada');
   let proyectoElegido = $state(''), sha = $state(''), consultaCasos = $state(0);
+  let avanzadoAbierto = $state(false);
   let lectura = $state.raw<{ id: string; commit: string; casos: CasoMemoria[]; hora: number }>();
   let errorCasos = $state(''), cargandoCasos = $state(false);
   const origenCasos = $derived(proyectos.lista.find(p => p.id === proyectoElegido) ?? proyectos.lista[0]);
@@ -48,16 +48,15 @@
   const proyecto = $derived(proyectos.lista.find(p => p.id === activa?.proyecto));
   const porcentaje = new Intl.NumberFormat('es-CR', { style: 'percent', maximumFractionDigits: 1 });
   const categorias = [
-    { id: 'todos', titulo: 'Resultados', icono: 'buscar' },
-    { id: 'proyecto', titulo: 'Proyectos', icono: 'panel' },
-    { id: 'caso', titulo: 'Casos verificados', icono: 'notas' },
+    { id: 'todos', titulo: 'Resultados' },
+    { id: 'proyecto', titulo: 'Proyectos' },
+    { id: 'caso', titulo: 'Casos verificados' },
   ] as const;
   const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
 
   onMount(() => {
     if (!nativa) return;
     if (!proyectos.cargado && !proyectos.cargando) void cargarProyectos();
-
   });
 
   $effect(() => {
@@ -107,190 +106,232 @@
   }
 
   async function abrirFicha(ficha: NonNullable<typeof activa>, puntero: boolean) {
-    cambiarColeccion(ficha.tipo, puntero);
+    conPuntero = puntero;
     seleccion = ficha.id;
+    if (coleccion === 'portada') cambiarColeccion(ficha.tipo, puntero);
     await tick();
-    listaColeccion?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+    listaColeccion?.querySelector<HTMLButtonElement>('[aria-current="true"] [data-fila]')?.focus();
   }
 
+  function tituloCategoria(tipo: string) {
+    return categorias.find(categoria => categoria.id === tipo)?.titulo ?? tipo;
+  }
 </script>
 
-<section class="panel-aplicacion vista-escritorio" aria-label="Biblioteca">
-  <PaginaHerramienta titulo="Casos" soloBarra>
-    {#snippet controles()}
-      {#if nativa}
-        <label class="buscar">
-          <Icono nombre="buscar" />
-          <input type="search" bind:this={entradaBusqueda} bind:value={consulta} placeholder="Buscar problema o cliente" aria-label="Buscar en la biblioteca"
-            oninput={e => cambiarColeccion(e.currentTarget.value.trim() ? 'todos' : 'portada')}
-            onkeydown={e => { if (e.key === 'Escape' && consulta) { e.stopPropagation(); cambiarColeccion('portada'); } }} />
-        </label>
+{#snippet foco()}
+  <section class="foco-buscar" aria-label="Buscar casos">
+    <h1 class="titulo-buscar" tabindex="-1">¿Qué problema ya resolviste antes?</h1>
+    {#if nativa}
+      <form class="barra-buscar" onsubmit={e => { e.preventDefault(); void buscar(); }}>
+        <input type="search" bind:this={entradaBusqueda} bind:value={consulta}
+          placeholder="Buscar problema o cliente" aria-label="Buscar en la biblioteca"
+          oninput={e => cambiarColeccion(e.currentTarget.value.trim() ? 'todos' : 'portada')}
+          onkeydown={e => { if (e.key === 'Escape' && consulta) { e.stopPropagation(); cambiarColeccion('portada'); } }} />
+        <BotonPagina type="submit" variante="lleno">Buscar casos</BotonPagina>
+      </form>
+      <div class="filtros-coleccion" role="group" aria-label="Colecciones">
+        <button type="button" class:activa={coleccion === 'portada'} aria-pressed={coleccion === 'portada'} onclick={() => cambiarColeccion('portada', true)}>Todo</button>
+        {#if consultaNormalizada}
+          <button type="button" class:activa={coleccion === 'todos'} aria-pressed={coleccion === 'todos'} onclick={() => cambiarColeccion('todos', true)}>Resultados ({visibles.length})</button>
+        {/if}
+        <button type="button" class:activa={coleccion === 'proyecto'} aria-pressed={coleccion === 'proyecto'} onclick={() => cambiarColeccion('proyecto', true)}>Proyectos ({proyectos.lista.length})</button>
+        <button type="button" class:activa={coleccion === 'caso'} aria-pressed={coleccion === 'caso'} onclick={() => cambiarColeccion('caso', true)}>Casos verificados ({verificados.length})</button>
+      </div>
+    {/if}
+  </section>
+{/snippet}
+
+<section class="panel-aplicacion biblioteca-pagina" aria-label="Biblioteca">
+  <BarraHerramientas titulo="Casos" />
+  <PaginaQuimera etiqueta="Casos" {foco}>
+    {#if !nativa}
+      <VacioPagina frase="Abrí la app de escritorio para consultar tu biblioteca.">
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</BotonPagina>{/snippet}
+      </VacioPagina>
+    {:else}
+      <div class="resumen-fila">
+        <p class="resumen-callado">
+          {#if proyectos.cargado || proyectos.lista.length}{proyectos.lista.length} {proyectos.lista.length === 1 ? 'proyecto' : 'proyectos'}{/if}
+          {lecturaActual ? ` · ${lecturaActual.casos.length} ${lecturaActual.casos.length === 1 ? 'caso verificado' : 'casos verificados'} · Actualizado ${fecha.format(lecturaActual.hora)}` : ''}
+        </p>
+        <BotonPagina tamano="fila" variante="discreto" onclick={cargarProyectos} disabled={proyectos.cargando}>
+          {proyectos.cargando ? 'Actualizando…' : 'Actualizar proyectos'}
+        </BotonPagina>
+      </div>
+
+      {#if busqueda.tipo === 'error'}
+        <div role="alert">
+          <VacioPagina frase={`No se pudo consultar la biblioteca · ${busqueda.mensaje}`}>
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => revision++}>Reintentar</BotonPagina>{/snippet}
+          </VacioPagina>
+        </div>
+      {:else if coleccion !== 'proyecto' && errorCasos}
+        <div role="alert">
+          <VacioPagina frase={`${lecturaActual ? 'Casos sin actualizar' : 'No se pudieron consultar los casos'} · ${errorCasos}`}>
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => consultaCasos++}>Reintentar</BotonPagina>{/snippet}
+          </VacioPagina>
+        </div>
+      {:else if proyectos.error}
+        <div role="alert">
+          <VacioPagina frase={`${proyectos.lista.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} · ${proyectos.error.mensaje}`}>
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={cargarProyectos}>Reintentar</BotonPagina>{/snippet}
+          </VacioPagina>
+        </div>
       {/if}
-    {/snippet}
-    {#snippet principal()}
-      {#if coleccion === 'caso'}
-        <button class="control-vista primaria-vista" use:relleno form="consulta-casos" type="submit" disabled={cargandoCasos || !origenCasos}>
-          <Icono nombre="buscar" /><EtiquetaRodante>Consultar casos</EtiquetaRodante>
-        </button>
-      {:else if proyecto && coleccion === 'proyecto'}
-        <button class="control-vista primaria-vista" use:relleno onclick={() => proyecto && irProyecto(proyecto.id)}>
-          <EtiquetaRodante>Abrir proyecto</EtiquetaRodante>
-        </button>
-      {:else if nativa}
-        <button class="control-vista primaria-vista" use:relleno onclick={buscar}><Icono nombre="buscar" /><EtiquetaRodante>Buscar casos</EtiquetaRodante></button>
+
+      {#if visibles.length}
+        <SeccionPagina titulo={coleccion === 'proyecto' ? 'Proyectos' : coleccion === 'caso' ? 'Casos verificados' : consultaNormalizada ? 'Resultados' : 'Registros recientes'} cuenta={visibles.length}>
+          <nav aria-label={consultaNormalizada ? 'Resultados de búsqueda' : 'Registros de la biblioteca'} bind:this={listaColeccion} use:navegarFilas>
+            {#each visibles as ficha (ficha.id)}
+              {@const elegida = activa?.id === ficha.id && coleccion !== 'portada'}
+              <div class="fila-envuelta" class:activa={elegida} aria-current={elegida ? 'true' : undefined}>
+                <FilaPagina nombre={ficha.titulo} estado={ficha.metadatos || tituloCategoria(ficha.tipo)}
+                  tono={ficha.tipo === 'caso' ? 'listo' : 'pendiente'}
+                  dato={ficha.similitud !== undefined ? porcentaje.format(ficha.similitud) : ficha.fecha}
+                  onclick={e => abrirFicha(ficha, e.detail > 0)} />
+              </div>
+            {/each}
+          </nav>
+        </SeccionPagina>
+
+        {#if activa && coleccion !== 'portada'}
+          <article class="detalle-abierto" aria-label="Detalle del registro" in:alternarMovimiento={fundido}>
+            <p class="contexto-detalle">{tituloCategoria(activa.tipo)}{activa.metadatos ? ` · ${activa.metadatos}` : ''}</p>
+            <h3>{activa.titulo}</h3>
+            {#if activa.detalle && activa.detalle !== activa.titulo}
+              <p class="texto-detalle">{activa.detalle}</p>
+            {/if}
+            <p class="nota-callada">
+              {#if activa.fecha}{activa.fecha}{/if}
+              {#if activa.similitud !== undefined}{activa.fecha ? ' · ' : ''}Coincidencia {porcentaje.format(activa.similitud)}{/if}
+            </p>
+            {#if proyecto}
+              <div class="acciones-detalle">
+                <BotonPagina tamano="fila" variante="suave" onclick={() => proyecto && irProyecto(proyecto.id)}>Abrir proyecto</BotonPagina>
+              </div>
+            {/if}
+          </article>
+        {/if}
+      {:else if busqueda.tipo !== 'error' && !(coleccion === 'caso' && errorCasos) && !proyectos.error}
+        {#if busqueda.tipo === 'buscando' || proyectos.cargando || (coleccion === 'caso' && cargandoCasos)}
+          <CargaEscritorio mensaje={consultaNormalizada ? 'Buscando casos…' : 'Cargando registros…'} />
+        {:else if consultaNormalizada}
+          <VacioPagina frase="No hay coincidencias en la biblioteca">
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => { cambiarColeccion('portada'); void buscar(); }}>Limpiar búsqueda</BotonPagina>{/snippet}
+          </VacioPagina>
+        {:else if coleccion === 'caso' && origenCasos}
+          <VacioPagina frase={lecturaActual ? 'No hay casos verificados para este commit' : 'Consultá los casos de un commit en Avanzado'}>
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => { avanzadoAbierto = true; void tick().then(() => entradaSha?.focus()); }}>Elegir commit</BotonPagina>{/snippet}
+          </VacioPagina>
+        {:else}
+          <VacioPagina frase="Todavía no hay proyectos en la biblioteca">
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</BotonPagina>{/snippet}
+          </VacioPagina>
+        {/if}
       {/if}
-    {/snippet}
-    {#snippet secundarias()}
-      <button class="control-vista" data-cierra-popover onclick={cargarProyectos} disabled={!nativa || proyectos.cargando}>Actualizar proyectos</button>
-    {/snippet}
-  </PaginaHerramienta>
-  {#if !nativa}
-    <PaginaHerramienta expandir>
-      <Tarjeta><EstadoVacio icono="libro" titulo="Biblioteca de Quimera" detalle="Abre la app de escritorio para consultar tu biblioteca." /></Tarjeta>
-    </PaginaHerramienta>
-  {:else}
-    <PestanasSeccion etiqueta="Colecciones"
-      activa={coleccion} seleccionar={(id, e) => cambiarColeccion(id as typeof coleccion, e.detail > 0)}
-      secciones={[{ filas: [{ id: 'portada', titulo: 'Portada', icono: 'mosaico' }] },
-        { titulo: 'Colecciones', filas: categorias.filter(c => c.id !== 'todos' || !!consultaNormalizada).map(c => ({
-          ...c, cantidad: c.id === 'proyecto' ? proyectos.lista.length : c.id === 'caso' ? verificados.length : visibles.length,
-        })) }]}>
-      <PaginaHerramienta expandir ocupado={proyectos.cargando || (coleccion === 'caso' && cargandoCasos) || busqueda.tipo === 'buscando'}>
-        {#snippet metricas()}
-          {#if coleccion === 'caso'}
-            <TarjetaMetrica etiqueta="Casos verificados" valor={lecturaActual?.casos.length} />
-            <TarjetaMetrica etiqueta="Commit consultado" valor={lecturaActual?.commit.slice(0, 12)} detalle={lecturaActual?.commit} />
-            <TarjetaMetrica etiqueta="Última lectura" valor={lecturaActual ? fecha.format(lecturaActual.hora) : undefined} />
-          {:else if coleccion === 'proyecto'}
-            <TarjetaMetrica etiqueta="Proyectos" valor={proyectos.cargado || proyectos.lista.length ? proyectos.lista.length : undefined} />
-            <TarjetaMetrica etiqueta="Proyecto seleccionado" valor={proyecto?.nombre} />
-            <TarjetaMetrica etiqueta="Tareas recientes del proyecto" valor={proyecto?.tareas.length} />
-          {:else}
-            <TarjetaMetrica etiqueta="Proyectos" valor={proyectos.cargado || proyectos.lista.length ? proyectos.lista.length : undefined} />
-            <TarjetaMetrica etiqueta="Casos verificados" valor={lecturaActual?.casos.length} detalle={origenCasos?.nombre} />
-            <TarjetaMetrica etiqueta="Última lectura de casos" valor={lecturaActual ? fecha.format(lecturaActual.hora) : undefined} />
-          {/if}
-        {/snippet}
-        {#if coleccion === 'caso'}
-          <Tarjeta titulo="Origen de los casos">
-            <form id="consulta-casos" class="fuente-casos" onsubmit={e => { e.preventDefault(); sha = String(new FormData(e.currentTarget).get('sha') ?? '').trim(); consultaCasos++; }}>
-              <select class="control-vista" aria-label="Proyecto de los casos verificados" value={origenCasos?.id} disabled={!proyectos.lista.length}
+
+      <SeccionPagina titulo="Avanzado" plegable bind:abierta={avanzadoAbierto}>
+        <form id="consulta-casos" class="form-avanzado" onsubmit={e => { e.preventDefault(); sha = String(new FormData(e.currentTarget).get('sha') ?? '').trim(); consultaCasos++; }}>
+          <div class="campos-avanzado">
+            <label class="campo-avanzado">
+              <span>Proyecto</span>
+              <select aria-label="Proyecto de los casos verificados" value={origenCasos?.id} disabled={!proyectos.lista.length}
                 onchange={e => { proyectoElegido = e.currentTarget.value; sha = ''; }}>
                 {#if !proyectos.lista.length}<option value="">Sin proyectos</option>{/if}
                 {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
               </select>
+            </label>
+            <label class="campo-avanzado">
+              <span>SHA del commit base</span>
               {#key origenCasos?.id}
-                <input name="sha" bind:this={entradaSha} aria-label="SHA del commit base" placeholder="SHA del commit base" maxlength="40"
+                <input name="sha" bind:this={entradaSha} aria-label="SHA del commit base" placeholder="SHA completo (o vacío para HEAD)" maxlength="40"
                   pattern="[a-fA-F0-9]{40}" required={!baseCasos(referencia) && !permiteLeerHead(carpeta, referencia)} />
               {/key}
-            </form>
-          </Tarjeta>
-        {/if}
-        {#if busqueda.tipo === 'error' || (coleccion !== 'proyecto' && errorCasos) || proyectos.error}
-          <Tarjeta>
-            {#if busqueda.tipo === 'error'}
-              <EstadoVacio tipo="error" titulo="No se pudo consultar la biblioteca" detalle={busqueda.mensaje}>
-                <button class="control-vista" onclick={() => revision++}>Reintentar</button>
-              </EstadoVacio>
-            {:else if coleccion !== 'proyecto' && errorCasos}
-              <EstadoVacio tipo="error" titulo={lecturaActual ? 'Casos sin actualizar' : 'No se pudieron consultar los casos'} detalle={errorCasos}>
-                <button class="control-vista" onclick={() => consultaCasos++}>Reintentar</button>
-              </EstadoVacio>
-            {:else if proyectos.error}
-              <EstadoVacio tipo="error" titulo={proyectos.lista.length ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error.mensaje}>
-                <button class="control-vista" onclick={cargarProyectos}>Reintentar</button>
-              </EstadoVacio>
-            {/if}
-          </Tarjeta>
-        {/if}
-        {#if coleccion === 'portada' && registros.length}
-          <Tarjeta titulo="Registros de la biblioteca">
-            <nav aria-label="Registros de la biblioteca" use:navegarFilas>
-              {#each registros.slice(0, 6) as ficha (ficha.id)}
-                <button class="fila-escritorio" data-fila onclick={e => abrirFicha(ficha, e.detail > 0)}>
-                  <Icono nombre={ficha.tipo === 'proyecto' ? 'maletin' : 'libro'} />
-                  <span class="fila-principal">{ficha.titulo}</span><small>{ficha.metadatos}</small>
-                </button>
-              {/each}
-            </nav>
-          </Tarjeta>
-        {:else if activa}
-          <div class="columnas-herramienta">
-            <Tarjeta titulo={coleccion === 'proyecto' ? 'Proyectos' : coleccion === 'caso' ? 'Casos verificados' : 'Resultados'}>
-              <nav aria-label={consultaNormalizada ? 'Resultados de búsqueda' : 'Registros de la biblioteca'} bind:this={listaColeccion} use:navegarFilas>
-                {#each visibles as ficha (ficha.id)}
-                  <button class="fila-escritorio ficha" data-fila aria-current={activa?.id === ficha.id ? 'true' : undefined}
-                    onclick={e => { conPuntero = e.detail > 0; seleccion = ficha.id; }}>
-                    <strong title={ficha.titulo}>{ficha.titulo}</strong>
-                    {#if ficha.metadatos}<small title={ficha.metadatos}>{ficha.metadatos}</small>{/if}
-                  </button>
-                {/each}
-              </nav>
-            </Tarjeta>
-            <Tarjeta>
-              {#key activa.id}
-                <article in:alternarMovimiento={fundido}>
-                  <h3>{activa.titulo}</h3>
-                  <dl>
-                    <div><dt>Colección</dt><dd>{categorias.find(categoria => categoria.id === activa?.tipo)?.titulo}</dd></div>
-                    {#if activa.metadatos}<div><dt>Referencia</dt><dd>{activa.metadatos}</dd></div>{/if}
-                    {#if activa.fecha}<div><dt>Fecha</dt><dd>{activa.fecha}</dd></div>{/if}
-                    {#if activa.similitud !== undefined}<div><dt>Coincidencia</dt><dd>{porcentaje.format(activa.similitud)}</dd></div>{/if}
-                  </dl>
-                  {#if activa.detalle && activa.detalle !== activa.titulo}<p class="detalle">{activa.detalle}</p>{/if}
-                  {#if proyecto && coleccion !== 'proyecto'}
-                    <button class="control-vista" onclick={() => proyecto && irProyecto(proyecto.id)}>Abrir proyecto</button>
-                  {/if}
-                </article>
-              {/key}
-            </Tarjeta>
+            </label>
           </div>
-        {:else if busqueda.tipo !== 'error' && !(coleccion === 'caso' && errorCasos) && !proyectos.error}
-          <Tarjeta>
-            {#if busqueda.tipo === 'buscando' || proyectos.cargando || (coleccion === 'caso' && cargandoCasos)}
-              <CargaEscritorio mensaje={consultaNormalizada ? 'Buscando casos…' : 'Cargando registros…'} />
-            {:else if consultaNormalizada}
-              <EstadoVacio icono="buscar" titulo="No hay coincidencias en la biblioteca">
-                <button class="control-vista" onclick={() => { cambiarColeccion('portada'); void buscar(); }}>Limpiar búsqueda</button>
-              </EstadoVacio>
-            {:else if coleccion === 'caso' && origenCasos}
-              <EstadoVacio icono="libro" titulo={lecturaActual ? 'No hay casos verificados para este commit' : 'Consulta los casos de un commit'}>
-                <button class="control-vista" onclick={() => entradaSha?.focus()}>Elegir commit</button>
-              </EstadoVacio>
-            {:else}
-              <EstadoVacio icono="libro" titulo="Todavía no hay proyectos en la biblioteca">
-                <button class="control-vista" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</button>
-              </EstadoVacio>
-            {/if}
-          </Tarjeta>
-        {/if}
-        <ComoFunciona>
-          {#if coleccion === 'caso'}
-            <p>La consulta usa el proyecto y un SHA completo de Git. Si dejas el campo vacío, usa el commit base registrado o HEAD de la carpeta local cuando esté disponible.</p>
-          {:else}
-            <p>La biblioteca reúne proyectos y casos verificados del motor. La búsqueda consulta registros por problema o cliente.</p>
+          <div class="acciones-detalle">
+            <BotonPagina tamano="fila" variante="suave" type="submit" disabled={cargandoCasos || !origenCasos}
+              ocupado={cargandoCasos} textoOcupado="Consultando…">Consultar casos</BotonPagina>
+          </div>
+          {#if lecturaActual}
+            <p class="nota-callada">Commit consultado: <code>{lecturaActual.commit}</code> · {lecturaActual.casos.length} casos</p>
           {/if}
-        </ComoFunciona>
-      </PaginaHerramienta>
-    </PestanasSeccion>
-  {/if}
+          <p class="nota-callada">Si dejás el campo vacío, usa el commit base registrado o HEAD de la carpeta local cuando esté disponible.</p>
+        </form>
+      </SeccionPagina>
+    {/if}
+  </PaginaQuimera>
 </section>
 
 <style>
-  .fuente-casos { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-  .fuente-casos input { min-height:32px; padding:0 8px; }
-  .buscar { display:flex; align-items:center; gap:6px; padding:0 8px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
-  .buscar input { border:0; padding:0; min-width:0; width:min(24cqw,16rem); min-height:30px; color:var(--txt); background:transparent; font:inherit; }
-  .ficha { display:grid; gap:3px; }
-  .ficha :is(strong,small) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  article { overflow-wrap:anywhere; }
-  article h3 { margin:0; font-size:var(--f-base); user-select:text; }
-  dl { margin:10px 0; }
-  dl div { display:grid; grid-template-columns:minmax(66px,.5fr) minmax(0,1fr); gap:8px; padding:8px 0; border-bottom:1px solid var(--linea); }
-  dt { color:var(--txt2); }
-  dd { margin:0; font-variant-numeric:tabular-nums; user-select:text; }
-  .detalle { line-height:1.55; white-space:pre-wrap; user-select:text; }
-  @container aplicacion (max-width:620px) {
-    .buscar input { width:140px; }
+  .biblioteca-pagina {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    background: var(--hoy-fondo);
+    color: var(--txt);
+    font: 14px/1.45 var(--sans);
+    container-type: inline-size;
   }
+  .foco-buscar { display: grid; gap: 18px; max-width: 760px; padding-block: clamp(12px, 3vh, 32px) 6px; }
+  .titulo-buscar {
+    margin: 0;
+    color: var(--hoy-titulo);
+    font: 700 clamp(30px, 5cqi, 54px)/1.05 var(--titulo);
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .barra-buscar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .barra-buscar input {
+    flex: 1 1 260px;
+    box-sizing: border-box;
+    min-height: 50px;
+    padding: 10px 20px;
+    border: 0;
+    border-radius: 25px;
+    background: var(--hoy-suave);
+    color: var(--txt);
+    font: 16px var(--sans);
+  }
+  .barra-buscar input:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
+  .filtros-coleccion { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filtros-coleccion button {
+    min-height: 34px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 17px;
+    background: transparent;
+    color: var(--txt2);
+    font: 500 14px var(--sans);
+  }
+  .filtros-coleccion button:hover { background: var(--hoy-fila); color: var(--txt); }
+  .filtros-coleccion button.activa { background: var(--hoy-suave); color: var(--hoy-titulo); font-weight: 600; }
+  .filtros-coleccion button:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
+  .resumen-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .resumen-callado { margin: 0; color: var(--txt2); font-size: 14px; }
+  .fila-envuelta { border-radius: 12px; }
+  .fila-envuelta.activa :global(.fila-pagina) { background: var(--hoy-fila); }
+  .detalle-abierto { display: grid; gap: 10px; max-width: 720px; padding-block: 16px 6px; border-top: 1px solid var(--linea); }
+  .contexto-detalle { margin: 0; color: var(--txt2); font-size: 14px; font-weight: 600; }
+  .detalle-abierto h3 { margin: 0; color: var(--hoy-titulo); font: 700 24px/1.15 var(--titulo); user-select: text; }
+  .texto-detalle { margin: 0; color: var(--txt); font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .nota-callada { margin: 0; color: var(--txt2); font-size: 13px; overflow-wrap: anywhere; }
+  .nota-callada code { font-family: var(--mono); font-size: 13px; }
+  .acciones-detalle { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+  .form-avanzado { display: grid; gap: 12px; max-width: 680px; padding-block: 6px; }
+  .campos-avanzado { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+  .campo-avanzado { display: grid; gap: 6px; color: var(--txt2); font-size: 14px; }
+  .campo-avanzado :is(select, input) {
+    box-sizing: border-box;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--hoy-suave);
+    color: var(--txt);
+    font: 14px var(--sans);
+  }
+  .campo-avanzado input { font-family: var(--mono); }
+  .campo-avanzado :is(select, input):focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
 </style>

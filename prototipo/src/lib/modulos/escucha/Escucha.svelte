@@ -6,15 +6,14 @@
   import "./escucha.css";
   import { onMount } from 'svelte';
 
-  import { abrirTrabajo, cargarTrabajos, trabajos } from '$lib/estado/trabajos.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
+  import { abrirTrabajo, cargarTrabajos } from '$lib/estado/trabajos.svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import Icono from '$lib/ui/Icono.svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
+  import { alternarMovimiento, duraciones } from '$lib/ui/movimiento';
   import ModalAuditoria from './ModalAuditoria.svelte';
   import FiltrosReportes from './FiltrosReportes.svelte';
   import BandejaReportes from './BandejaReportes.svelte';
@@ -22,7 +21,7 @@
   import ModalNuevoReporte from './ModalNuevoReporte.svelte';
   import ModalSeguimiento from './ModalSeguimiento.svelte';
   import {
-    descargarArchivo, ETIQUETAS_ESTADO,
+    descargarArchivo,
     parsearComprobante,
     servicioEscucha,
     type AdjuntoEscucha,
@@ -76,7 +75,7 @@
   let cargandoAuditoria = $state(false);
   let pestanaAuditoria = $state(false);
 
-  // Modal / panel de nuevo reporte manual (para recepción directa)
+  // Modal / panel de nuevo reporte manual
   let modalNuevo = $state(false);
   let nuevoTipo = $state<TipoReporte>('bug');
   let nuevoTitulo = $state('');
@@ -107,7 +106,6 @@
   } | null>(null);
   let segError = $state<string | null>(null);
 
-  // Detección de cambios sin guardar
   const cambiosPendientes = $derived.by(() => {
     if (!seleccionado) return false;
     return (
@@ -117,12 +115,12 @@
     );
   });
 
-  // Lista filtrada reactiva
   const resumen = $derived(resumirReportes(reportes));
   const reportesFiltrados = $derived(filtrarReportes(reportes, { consulta, estado: filtroEstado, tipo: filtroTipo, prioridad: filtroPrioridad }));
+  const porResponder = $derived(reportesFiltrados.filter(r => r.status === 'nuevo' || r.status === 'en_revision'));
+  const otrosReportes = $derived(reportesFiltrados.filter(r => r.status !== 'nuevo' && r.status !== 'en_revision'));
   const mutando = $derived(guardandoSeguimiento || guardandoFiber || creandoTrabajo || ocupado);
 
-  // Carga inicial
   onMount(() => {
     void cargarLista();
   });
@@ -155,7 +153,7 @@
     if (seleccionadoId === r.id && cambiosPendientes) return;
     if (cambiosPendientes) {
       const confirmar = window.confirm(
-        'Tienes cambios sin guardar en el reporte actual. ¿Deseas descartarlos?',
+        'Tenés cambios sin guardar en el reporte actual. ¿Deseás descartarlos?',
       );
       if (!confirmar) return;
     }
@@ -169,7 +167,6 @@
     prioridadEditada = r.priority;
     notasEditadas = r.notes || '';
 
-    // Inicializar campos de Fiber con la propuesta guardada o derivarlos del reporte
     if (r.mission) {
       objetivoFiber = r.mission.objective || '';
       criteriosFiber = r.mission.criteria || '';
@@ -219,7 +216,7 @@
   async function rotarClave() {
     if (!seleccionado || ocupado) return;
     const seguro = window.confirm(
-      'La clave privada anterior dejará de funcionar de inmediato. ¿Deseas generar una nueva clave y descargar el nuevo comprobante?',
+      'La clave privada anterior dejará de funcionar de inmediato. ¿Querés generar una nueva clave y descargar el nuevo comprobante?',
     );
     if (!seguro) return;
 
@@ -241,11 +238,11 @@
     const obj = objetivoFiber.trim();
     const crit = criteriosFiber.trim();
     if (!obj) {
-      errorGeneral = 'Especifica el objetivo para la misión de Fiber.';
+      errorGeneral = 'Indicá el objetivo para la misión.';
       return;
     }
     if (!crit) {
-      errorGeneral = 'Especifica los criterios de aceptación para Fiber.';
+      errorGeneral = 'Indicá los criterios de aceptación.';
       return;
     }
 
@@ -262,7 +259,7 @@
       );
       seleccionado.mission = mision;
       reportes = reportes.map((r) => (r.id === seleccionado.id ? { ...r, mission: mision } : r));
-      avisoExito = 'Propuesta de misión guardada. Puedes exportarla o crear el trabajo en Supabase.';
+      avisoExito = 'Propuesta guardada. Podés exportarla o crear el trabajo en Supabase.';
     } catch (err) {
       errorGeneral = err instanceof Error ? err.message : 'No se pudo guardar la propuesta.';
     } finally {
@@ -273,16 +270,15 @@
   function exportarJsonFiber() {
     if (!seleccionado?.mission) return;
     descargarArchivo(`quimera-mision-${seleccionado.id.slice(0, 8)}.json`, seleccionado.mission);
-    avisoExito = 'Archivo de propuesta JSON exportado para Fiber.';
+    avisoExito = 'Archivo de propuesta JSON exportado.';
   }
 
-  /** Crea un trabajo real en la tabla `trabajos` de Supabase a partir del reporte revisado. */
   async function transferirATrabajoFiber() {
     if (!seleccionado || creandoTrabajo) return;
     const obj = objetivoFiber.trim();
     const crit = criteriosFiber.trim();
     if (!obj || !crit) {
-      errorGeneral = 'Revisa y completa el objetivo y los criterios antes de crear el trabajo.';
+      errorGeneral = 'Revisá y completá el objetivo y los criterios antes de crear el trabajo.';
       return;
     }
 
@@ -299,9 +295,8 @@
 
       seleccionado.trabajo_id = trabajoId;
       reportes = reportes.map((r) => (r.id === seleccionado.id ? { ...r, trabajo_id: trabajoId } : r));
-      avisoExito = `Trabajo «${titulo}» creado en Supabase con éxito.`;
+      avisoExito = `Trabajo «${titulo}» creado en Supabase.`;
 
-      // Actualizar la lista global de trabajos si está montada
       void cargarTrabajos();
     } catch (err) {
       errorGeneral = err instanceof Error ? err.message : 'No se pudo crear el trabajo en Supabase.';
@@ -328,7 +323,6 @@
     }
   }
 
-  // Carga de adjuntos en formulario nuevo
   async function alSeleccionarArchivos(e: Event) {
     const input = e.target as HTMLInputElement;
     const files = input.files;
@@ -411,10 +405,8 @@
       reportes = [reporte, ...reportes];
       seleccionarReporte(reporte);
 
-      // Descargar comprobante de seguimiento
       descargarArchivo(`quimera-seguimiento-${reporte.id.slice(0, 8)}.json`, comprobante);
 
-      // Limpiar formulario y cerrar modal
       nuevoTitulo = '';
       nuevaDescripcion = '';
       nuevosPasos = '';
@@ -425,7 +417,7 @@
       nuevosArchivos = [];
       modalNuevo = false;
 
-      avisoExito = 'Reporte creado con éxito. El comprobante de seguimiento se descargó en tu equipo.';
+      avisoExito = 'Reporte creado. El comprobante de seguimiento se descargó en tu equipo.';
     } catch (err) {
       nuevoError = err instanceof Error ? err.message : 'No se pudo crear el reporte.';
     } finally {
@@ -433,7 +425,6 @@
     }
   }
 
-  // Consulta de seguimiento público
   async function cargarComprobanteArchivo(e: Event) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -468,127 +459,160 @@
 </script>
 
 <div class="escucha-ambito">
-<section class="panel-aplicacion vista-escritorio" aria-label="Reportes">
-  <PaginaHerramienta titulo="Reportes" expandir ocupado={cargando}>
-    {#snippet secundarias()}
-      <button class="control-vista" data-cierra-popover onclick={cargarLista} disabled={cargando || mutando || nuevoEnviando}><Icono nombre="girando" />{errorCarga ? 'Reintentar' : 'Actualizar'}</button>
-      <button
-        type="button"
-        class="control-vista"
-        data-cierra-popover
-        onclick={() => {
-          modalSeguimiento = true;
-          segResultado = null;
-          segError = null;
-        }}
-      >
-        <Icono nombre="ojo" />Consultar seguimiento
-      </button>
-    {/snippet}
-    {#snippet principal()}
-      <button
-        type="button"
-        class="control-vista primaria-vista"
-        use:relleno
-        onclick={() => {
-          modalNuevo = true;
-          nuevoError = null;
-        }}
-      >
-        <Icono nombre="mas" /><EtiquetaRodante>Nuevo reporte</EtiquetaRodante>
-      </button>
-    {/snippet}
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="En bandeja" valor={cargado ? resumen.bandeja : undefined} />
-      <TarjetaMetrica etiqueta="En seguimiento" valor={cargado ? resumen.seguimiento : undefined} />
-      <TarjetaMetrica etiqueta="Resueltos" valor={cargado ? resumen.resueltos : undefined} />
-      <TarjetaMetrica etiqueta="Cerrados" valor={cargado ? resumen.cerrados : undefined} />
-    {/snippet}
-    {#if errorCarga}
-      <Tarjeta>
-        <EstadoVacio tipo="error" titulo={cargado ? 'Reportes sin actualizar' : 'No se pudieron cargar los reportes'} detalle={errorCarga}>
-          <button class="control-vista" onclick={cargarLista} disabled={cargando || mutando || nuevoEnviando}>Reintentar</button>
-        </EstadoVacio>
-      </Tarjeta>
-    {/if}
-
-    {#if avisoExito}
-      <div class="alerta exito" role="status">
-        <Icono nombre="check" />
-        <span>{avisoExito}</span>
-        <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar confirmación" onclick={() => (avisoExito = null)}><Icono nombre="cerrar" /></button>
-      </div>
-    {/if}
-
-    {#if errorGeneral}
-      <div class="alerta error" role="alert">
-        <Icono nombre="alerta" />
-        <span>{errorGeneral}</span>
-        <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar aviso de error" onclick={() => (errorGeneral = null)}><Icono nombre="cerrar" /></button>
-      </div>
-    {/if}
-
-    {#if reportes.length}
-      <FiltrosReportes bind:consulta bind:filtroEstado bind:filtroTipo bind:filtroPrioridad total={reportes.length} {limpiarFiltros} />
-    {/if}
-    {#if reportesFiltrados.length || seleccionado}
-      <div class="columnas-herramienta">
-        <Tarjeta titulo="Bandeja">
-          {#if reportesFiltrados.length}
-            <BandejaReportes {reportesFiltrados} {cargando} {mutando} {seleccionadoId} {seleccionarReporte} />
-          {:else}
-            <EstadoVacio icono="buscar" titulo="Sin coincidencias">
-              <button class="control-vista" onclick={limpiarFiltros}>Restablecer filtros</button>
-            </EstadoVacio>
-          {/if}
-        </Tarjeta>
-        {#if seleccionado}
-          <Tarjeta>
-          {#key seleccionado.id}
-            <div in:alternarMovimiento={fundido}>
-              <DetalleReporte {seleccionado} bind:estadoEditado bind:prioridadEditada bind:notasEditadas bind:objetivoFiber bind:criteriosFiber {cambiosPendientes} {guardandoSeguimiento} {guardandoFiber} {creandoTrabajo} {ocupado} {guardarSeguimiento} {guardarPropuestaFiber} {exportarJsonFiber} {transferirATrabajoFiber} {irAlTrabajoCreado} {rotarClave} {verAuditoria} />
-            </div>
-          {/key}
-          </Tarjeta>
+  <section class="panel-aplicacion escucha-pagina" aria-label="Reportes">
+    <BarraHerramientas titulo="Reportes" />
+    <div class="herramientas-escucha">
+      {#if cargado}
+        <p class="resumen-callado">
+          {resumen.bandeja} en bandeja · {resumen.seguimiento} en seguimiento · {resumen.resueltos} {resumen.resueltos === 1 ? 'resuelto' : 'resueltos'} · {resumen.cerrados} {resumen.cerrados === 1 ? 'cerrado' : 'cerrados'}
+        </p>
+      {/if}
+      <div class="acciones-barra">
+        <BotonPagina tamano="fila" variante="discreto" onclick={cargarLista} disabled={cargando || mutando || nuevoEnviando}
+          ocupado={cargando} textoOcupado="Actualizando…">
+          {errorCarga ? 'Reintentar' : 'Actualizar'}
+        </BotonPagina>
+        <BotonPagina tamano="fila" variante="suave" onclick={() => { modalSeguimiento = true; segResultado = null; segError = null; }}>
+          Consultar seguimiento
+        </BotonPagina>
+        {#if !cargado || reportes.length || errorCarga}
+          <BotonPagina tamano="fila" variante="lleno" onclick={() => { modalNuevo = true; nuevoError = null; }}>
+            Nuevo reporte
+          </BotonPagina>
         {/if}
       </div>
-    {:else if !errorCarga}
-      <Tarjeta>
+    </div>
+
+    <PaginaQuimera etiqueta="Reportes">
+      {#if errorCarga}
+        <div role="alert">
+          <VacioPagina frase={`${cargado ? 'Reportes sin actualizar' : 'No se pudieron cargar los reportes'} · ${errorCarga}`}>
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={cargarLista} disabled={cargando || mutando || nuevoEnviando}>Reintentar</BotonPagina>{/snippet}
+          </VacioPagina>
+        </div>
+      {/if}
+
+      {#if avisoExito}
+        <div class="alerta exito" role="status">
+          <Icono nombre="check" tamano={16} />
+          <span>{avisoExito}</span>
+          <button type="button" class="btn-cerrar-aviso" aria-label="Cerrar confirmación" onclick={() => (avisoExito = null)}>✕</button>
+        </div>
+      {/if}
+
+      {#if errorGeneral}
+        <div class="alerta error" role="alert">
+          <Icono nombre="alerta" tamano={16} />
+          <span>{errorGeneral}</span>
+          <button type="button" class="btn-cerrar-aviso" aria-label="Cerrar aviso de error" onclick={() => (errorGeneral = null)}>✕</button>
+        </div>
+      {/if}
+
+      {#if reportes.length}
+        <FiltrosReportes bind:consulta bind:filtroEstado bind:filtroTipo bind:filtroPrioridad total={reportes.length} {limpiarFiltros} />
+      {/if}
+
+      {#if reportesFiltrados.length || seleccionado}
+        <div class="escucha-layout">
+          <div class="bandeja-columna">
+            {#if porResponder.length}
+              <SeccionPagina titulo="Necesitan respuesta" cuenta={porResponder.length}>
+                <BandejaReportes reportesFiltrados={porResponder} {cargando} {mutando} {seleccionadoId} {seleccionarReporte} urge etiqueta="Reportes por responder" />
+              </SeccionPagina>
+            {/if}
+            {#if otrosReportes.length}
+              <SeccionPagina titulo="Otros reportes" cuenta={otrosReportes.length}>
+                <BandejaReportes reportesFiltrados={otrosReportes} {cargando} {mutando} {seleccionadoId} {seleccionarReporte} etiqueta="Otros reportes" />
+              </SeccionPagina>
+            {/if}
+            {#if !reportesFiltrados.length}
+              <VacioPagina frase="Sin coincidencias">
+                {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={limpiarFiltros}>Restablecer filtros</BotonPagina>{/snippet}
+              </VacioPagina>
+            {/if}
+          </div>
+
+          {#if seleccionado}
+            <div class="detalle-columna">
+              {#key seleccionado.id}
+                <div in:alternarMovimiento={fundido}>
+                  <DetalleReporte {seleccionado} bind:estadoEditado bind:prioridadEditada bind:notasEditadas bind:objetivoFiber bind:criteriosFiber {cambiosPendientes} {guardandoSeguimiento} {guardandoFiber} {creandoTrabajo} {ocupado} {guardarSeguimiento} {guardarPropuestaFiber} {exportarJsonFiber} {transferirATrabajoFiber} {irAlTrabajoCreado} {rotarClave} {verAuditoria} />
+                </div>
+              {/key}
+            </div>
+          {/if}
+        </div>
+      {:else if !errorCarga}
         {#if cargando || !cargado}
           <CargaEscritorio mensaje="Cargando reportes…" />
         {:else if reportes.length}
-          <EstadoVacio icono="buscar" titulo="Sin coincidencias">
-            <button class="control-vista" onclick={limpiarFiltros}>Restablecer filtros</button>
-          </EstadoVacio>
+          <VacioPagina frase="Sin coincidencias">
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={limpiarFiltros}>Restablecer filtros</BotonPagina>{/snippet}
+          </VacioPagina>
         {:else}
-          <EstadoVacio icono="onda" titulo="Todavía no hay reportes">
-            <button class="control-vista" onclick={() => { modalNuevo = true; nuevoError = null; }}>Nuevo reporte</button>
-          </EstadoVacio>
+          <VacioPagina frase="Todavía no hay reportes">
+            {#snippet accion()}<BotonPagina tamano="fila" variante="lleno" onclick={() => { modalNuevo = true; nuevoError = null; }}>Nuevo reporte</BotonPagina>{/snippet}
+          </VacioPagina>
         {/if}
-      </Tarjeta>
-    {/if}
-    <ComoFunciona>
-      <p>La bandeja reúne los reportes nuevos del portal de Escucha y los que registres aquí. Los reportes en revisión o planificados cuentan como seguimiento.</p>
-    </ComoFunciona>
-  </PaginaHerramienta>
-</section>
+      {/if}
 
-{#if pestanaAuditoria}
-  <ModalAuditoria {auditoria} {cargandoAuditoria} alCerrar={() => (pestanaAuditoria = false)} />
-{/if}
+      <p class="nota-pie">La bandeja reúne los reportes nuevos del portal de Escucha y los que registrés acá.</p>
+    </PaginaQuimera>
+  </section>
 
-{#if modalNuevo}
-  <ModalNuevoReporte
-    bind:nuevoTipo bind:nuevoTitulo bind:nuevaDescripcion bind:nuevosPasos bind:nuevoEsperado
-    bind:nuevoNombre bind:nuevoEmail bind:nuevoConsentimiento
-    {nuevosArchivos} {cargandoArchivos} {nuevoError} {nuevoEnviando} {enviarNuevoReporte}
-    {alSeleccionarArchivos} {eliminarAdjuntoNuevo} alCerrar={() => (modalNuevo = false)}
-  />
-{/if}
+  {#if pestanaAuditoria}
+    <ModalAuditoria {auditoria} {cargandoAuditoria} alCerrar={() => (pestanaAuditoria = false)} />
+  {/if}
 
-{#if modalSeguimiento}
-  <ModalSeguimiento bind:segId bind:segToken {segCargando} {segResultado} {segError}
-    {cargarComprobanteArchivo} {consultarSeguimiento} alCerrar={() => (modalSeguimiento = false)} />
-{/if}
+  {#if modalNuevo}
+    <ModalNuevoReporte
+      bind:nuevoTipo bind:nuevoTitulo bind:nuevaDescripcion bind:nuevosPasos bind:nuevoEsperado
+      bind:nuevoNombre bind:nuevoEmail bind:nuevoConsentimiento
+      {nuevosArchivos} {cargandoArchivos} {nuevoError} {nuevoEnviando} {enviarNuevoReporte}
+      {alSeleccionarArchivos} {eliminarAdjuntoNuevo} alCerrar={() => (modalNuevo = false)}
+    />
+  {/if}
 
+  {#if modalSeguimiento}
+    <ModalSeguimiento bind:segId bind:segToken {segCargando} {segResultado} {segError}
+      {cargarComprobanteArchivo} {consultarSeguimiento} alCerrar={() => (modalSeguimiento = false)} />
+  {/if}
 </div>
+
+<style>
+  .escucha-pagina {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    background: var(--hoy-fondo);
+    color: var(--txt);
+    font: 14px/1.45 var(--sans);
+    container-type: inline-size;
+  }
+  .herramientas-escucha {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    width: min(100%, 1240px);
+    box-sizing: border-box;
+    margin-inline: auto;
+    padding: 8px clamp(20px, 5cqi, 64px) 8px clamp(20px, 3.6cqi, 48px);
+  }
+  .acciones-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .resumen-callado { margin: 0; color: var(--txt2); font-size: 14px; }
+  .escucha-layout {
+    display: grid;
+    grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+    gap: 28px 44px;
+    align-items: start;
+  }
+  .bandeja-columna { display: grid; gap: 26px; min-width: 0; }
+  .detalle-columna { min-width: 0; }
+  .nota-pie { margin: 8px 0 0; max-width: 65ch; color: var(--txt3); font-size: 13px; }
+  @container (max-width: 820px) {
+    .escucha-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  }
+</style>

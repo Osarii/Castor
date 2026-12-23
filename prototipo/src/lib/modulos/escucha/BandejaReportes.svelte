@@ -1,34 +1,38 @@
 <script lang="ts">
-  import Icono from '$lib/ui/Icono.svelte';
+  import FilaPagina from '$lib/ui/pagina/FilaPagina.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type ReporteEscucha } from '$lib/servicios/escucha';
-  let { reportesFiltrados, cargando, mutando, seleccionadoId, seleccionarReporte }: {
+  let { reportesFiltrados, cargando, mutando, seleccionadoId, seleccionarReporte, urge = false, etiqueta = 'Bandeja de reportes' }: {
     reportesFiltrados: ReporteEscucha[]; cargando: boolean; mutando: boolean; seleccionadoId: string | null;
     seleccionarReporte: (r: ReporteEscucha, puntero: boolean) => void;
+    urge?: boolean;
+    etiqueta?: string;
   } = $props();
   const fecha = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'short' });
 </script>
 
-<nav aria-label="Bandeja de reportes" aria-busy={cargando} use:navegarFilas>
-  <ul>
+<nav aria-label={etiqueta} aria-busy={cargando} use:navegarFilas>
+  <ul class="lista-reportes">
     {#each reportesFiltrados as r (r.id)}
-      <li>
-        <button type="button" class="fila-escritorio reporte" data-fila
-          aria-current={r.id === seleccionadoId ? 'true' : undefined} aria-disabled={mutando || undefined}
-          onclick={e => seleccionarReporte(r, e.detail > 0)}>
-          <Icono nombre={r.trabajo_id ? 'maletin' : 'chat'} />
-          <span class="fila-principal"><strong title={r.title}>{r.title}</strong><small>{ETIQUETAS_TIPO[r.kind]} · {ETIQUETAS_ESTADO[r.status]}</small></span>
-          {#if Number.isFinite(Date.parse(r.creado))}<time datetime={r.creado}>{fecha.format(new Date(r.creado))}</time>{/if}
-        </button>
+      {@const activa = r.id === seleccionadoId}
+      <li class:activa aria-current={activa ? 'true' : undefined}>
+        <FilaPagina
+          nombre={r.title}
+          estado={`${ETIQUETAS_TIPO[r.kind]} · ${ETIQUETAS_ESTADO[r.status]}${r.trabajo_id ? ' · Con trabajo' : ''}`}
+          tono={r.status === 'resuelto' ? 'listo' : urge ? 'atencion' : 'pendiente'}
+          dato={Number.isFinite(Date.parse(r.creado)) ? fecha.format(new Date(r.creado)) : undefined}
+          urge={urge && !activa}
+          disabled={mutando}
+          onclick={e => seleccionarReporte(r, e.detail > 0)}
+        />
       </li>
     {/each}
   </ul>
 </nav>
 
 <style>
-  ul { list-style:none; padding:0; margin:0; }
-  .reporte { padding-block:3px; }
-  .reporte .fila-principal { display:grid; gap:2px; }
-  .reporte strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  time { color:var(--txt2); font-size:var(--f-sec); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .lista-reportes { display: grid; gap: 2px; list-style: none; padding: 0; margin: 0; }
+  li { border-radius: 12px; }
+  li.activa :global(.fila-pagina) { background: var(--hoy-fila); }
+  li :global(.fila-pagina .dato) { font-size: 13px; font-weight: 500; }
 </style>

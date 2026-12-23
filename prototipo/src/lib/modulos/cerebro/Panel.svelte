@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { relleno } from '$lib/ui/movimiento';
   import { proyectos, chats, nav, cargarProyectos, irSeccion } from '$lib/estado';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
   import './cerebro.css';
   import { repositorioProyecto } from './modelo';
 
@@ -28,19 +26,16 @@
   const claveProyecto = $derived(proyecto?.trabajo_id || id);
   const ajustesEquipo = $derived(activa.id === 'Cupos' || activa.id === 'Gasto');
   const coleccion = $derived(activa.id === 'Memoria' || activa.id === 'Preguntas' ? activa.id : null);
-
 </script>
 
 {#snippet controles()}
   {#if coleccion}
-    <label class="buscar"><Icono nombre="buscar" />
-      <input type="search" aria-label={`Buscar en ${activa.titulo}`} placeholder="Buscar en los registros"
-        bind:value={busqueda}
-        onkeydown={e => { if (e.key === 'Escape' && busqueda) { e.preventDefault(); e.stopPropagation(); busqueda = ''; } }} />
-    </label>
+    <input class="buscar-cerebro" type="search" aria-label={`Buscar en ${activa.titulo}`} placeholder="Buscar"
+      bind:value={busqueda}
+      onkeydown={e => { if (e.key === 'Escape' && busqueda) { e.preventDefault(); e.stopPropagation(); busqueda = ''; } }} />
   {/if}
   {#if !ajustesEquipo}
-    <select class="control-vista selector" aria-label="Proyecto" title={repo || undefined} value={id} disabled={!proyectos.lista.length}
+    <select class="selector-proyecto" aria-label="Proyecto" title={repo || undefined} value={id} disabled={!proyectos.lista.length}
       onchange={e => { elegido = e.currentTarget.value; busqueda = ''; }}>
       {#if !proyectos.lista.length}<option value="">Sin proyectos</option>{/if}
       {#each proyectos.lista as p (p.id)}<option value={p.id}>{p.nombre}</option>{/each}
@@ -49,31 +44,31 @@
 {/snippet}
 
 {#snippet errorProyectos()}
-  <EstadoVacio tipo="error" titulo={proyecto ? 'Proyectos sin actualizar' : 'No se pudieron cargar los proyectos'} detalle={proyectos.error?.mensaje}>
-    <button class="b control-vista" onclick={cargarProyectos}>Reintentar</button>
-  </EstadoVacio>
+  <VacioPagina frase={proyecto ? `Proyectos sin actualizar${proyectos.error?.mensaje ? ` · ${proyectos.error.mensaje}` : ''}` : `No se pudieron cargar los proyectos${proyectos.error?.mensaje ? ` · ${proyectos.error.mensaje}` : ''}`}>
+    {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={cargarProyectos}>Reintentar</BotonPagina>{/snippet}
+  </VacioPagina>
 {/snippet}
 
-<section class="panel-aplicacion cerebro-panel vista-escritorio" aria-label={activa.titulo}>
+<section class="panel-aplicacion cerebro-panel" aria-label={activa.titulo}>
   {#if coleccion}
-    <PaginaHerramienta titulo={activa.titulo} {controles} soloBarra>
-      {#snippet principal()}
-        <button class="control-vista primaria-vista" use:relleno disabled={!repo || !panelColeccion}
-          onclick={() => panelColeccion?.recargar()}><Icono nombre="girando" /><EtiquetaRodante>Actualizar</EtiquetaRodante></button>
-      {/snippet}
-    </PaginaHerramienta>
+    <BarraHerramientas titulo={activa.titulo} />
+    <div class="herramientas-cerebro">
+      {@render controles()}
+      <BotonPagina tamano="fila" variante="discreto" disabled={!repo || !panelColeccion}
+        onclick={() => panelColeccion?.recargar()}>Actualizar</BotonPagina>
+    </div>
   {/if}
   <div class="espacio">
     {#if proyectos.error && proyecto && !ajustesEquipo}
-      <div class="aviso">{@render errorProyectos()}</div>
+      <div class="aviso" role="alert">{@render errorProyectos()}</div>
     {/if}
     {#if proyecto && coleccion && repo}
       {#key `${id}:${repo}:${claveProyecto}:${intentoColecciones}`}
         {#await import('./ColeccionesCerebro.svelte')}
-          {@render respaldo('Abriendo colecciones…')}
+          {@render respaldo('Abriendo registros…')}
         {:then modulo}
           {#key coleccion}
-            <modulo.default {repo} proyecto={claveProyecto} activa={coleccion} {busqueda} bind:this={panelColeccion}
+            <modulo.default {repo} proyecto={claveProyecto} nombreProyecto={proyecto.nombre} activa={coleccion} {busqueda} bind:this={panelColeccion}
               limpiarBusqueda={() => busqueda = ''} />
           {/key}
         {:catch}
@@ -109,35 +104,61 @@
 </section>
 
 {#snippet respaldo(cargando?: string, reintentar?: () => void)}
-  {#snippet contenido()}
+  <PaginaQuimera etiqueta={activa.titulo}>
+    {#if !coleccion}
+      <div class="herramientas-cerebro sueltas">{@render controles()}</div>
+    {/if}
     {#if cargando}
       <CargaEscritorio mensaje={cargando} />
     {:else if reintentar}
-      <EstadoVacio tipo="error" titulo="No se pudo abrir esta sección">
-        <button class="b control-vista" onclick={reintentar}>Reintentar</button>
-      </EstadoVacio>
+      <VacioPagina frase="No se pudo abrir esta sección">
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={reintentar}>Reintentar</BotonPagina>{/snippet}
+      </VacioPagina>
     {:else if proyectos.error && !proyecto}
       {@render errorProyectos()}
     {:else}
-      <EstadoVacio titulo={proyecto ? 'Hace falta una carpeta local' : 'Abre o crea un proyecto para consultar sus registros'} icono="maletin">
-        <button class="b control-vista" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</button>
-      </EstadoVacio>
+      <VacioPagina frase={proyecto ? 'Hace falta una carpeta local para consultar sus registros' : 'Abrí o creá un proyecto para consultar sus registros'}>
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => irSeccion('lista-proyectos')}>Ver proyectos</BotonPagina>{/snippet}
+      </VacioPagina>
     {/if}
-  {/snippet}
-  {#if coleccion}
-    <PaginaHerramienta><Tarjeta>{@render contenido()}</Tarjeta></PaginaHerramienta>
-  {:else}
-    <PaginaHerramienta titulo={activa.titulo} descripcion="Consulta los datos disponibles para esta herramienta." {controles}>
-      <Tarjeta>{@render contenido()}</Tarjeta>
-    </PaginaHerramienta>
-  {/if}
+  </PaginaQuimera>
 {/snippet}
 
 <style>
-  .selector { max-width:min(20ch, 100%); }
-  .buscar { display:flex; align-items:center; gap:6px; padding:0 7px; border:1px solid var(--linea2); border-radius:var(--r-control); background:var(--campo); }
-  .buscar input { min-height:30px; width:min(25ch, 100%); min-width:0; border:0; background:transparent; color:var(--txt); font:inherit; }
-  .espacio { flex:1; display:flex; flex-direction:column; min-height:0; min-width:0; overflow:auto; }
-  .contenido { flex:1; }
-  .aviso { padding:8px; }
+  .herramientas-cerebro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    width: min(100%, 1240px);
+    box-sizing: border-box;
+    margin-inline: auto;
+    padding: 8px clamp(20px, 5cqi, 64px) 8px clamp(20px, 3.6cqi, 48px);
+  }
+  .herramientas-cerebro.sueltas { padding: 0; }
+  .buscar-cerebro {
+    box-sizing: border-box;
+    width: min(clamp(160px, 28cqi, 240px), 100%);
+    min-height: 34px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--hoy-suave);
+    color: var(--txt);
+    font: 14px var(--sans);
+  }
+  .selector-proyecto {
+    box-sizing: border-box;
+    max-width: min(24ch, 100%);
+    min-height: 34px;
+    padding: 6px 30px 6px 12px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--hoy-suave);
+    color: var(--txt);
+    font: 14px var(--sans);
+  }
+  .espacio { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: auto; }
+  .contenido { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .aviso { padding: 8px clamp(20px, 5cqi, 64px) 0 clamp(20px, 3.6cqi, 48px); }
 </style>

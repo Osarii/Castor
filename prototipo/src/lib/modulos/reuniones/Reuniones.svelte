@@ -5,23 +5,18 @@
   import { authFde } from '$lib/estado/authEscritorio.svelte';
   import { navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import { servicios } from '$lib/servicios';
-  import { alternarMovimiento, duraciones, relleno } from '$lib/ui/movimiento';
-  import BarraPestanas from '$lib/ui/BarraPestanas.svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
+  import { alternarMovimiento, duraciones } from '$lib/ui/movimiento';
+  import BarraHerramientas from '$lib/ui/BarraHerramientas.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
-  import { plegable } from '$lib/ui/transicion';
   import Propuesta from '../propuesta/Propuesta.svelte';
   import Conversacion from '../transcripciones/Conversacion.svelte';
   import { resumirContradicciones } from '../transcripciones/contradicciones';
   import { etiquetasPunto, mapearDetalleReunion } from './reunionesModelo';
-
   import { resumirReuniones } from '$lib/ui/pagina/metricasHerramientasModelo';
 
   type Detalle = ReturnType<typeof mapearDetalleReunion>;
@@ -32,11 +27,11 @@
   let marcas = $state.raw<Record<string, string>>({});
   let guardando = $state(false);
   let errorAccion = $state('');
+  let contradiccionesAbiertas = $state(false);
   const resumen = $derived(resumirReuniones(reuniones.lista));
   const sesion = $derived(reuniones.lista.find(r => r.id && r.id === seleccion) ?? reuniones.lista[0]);
   const propuestaEnFicha = $derived(!!sesion?.id && propuesta.datos?.proyecto.sesion_id === sesion.id);
   const fundido = { vars: { opacidad: 0 }, dur: duraciones.control, habilitado: () => conPuntero };
-  const opciones = [{ id: 'transcripcion', titulo: 'Transcripción' }, { id: 'puntos', titulo: 'Puntos extraídos' }] as const;
 
   onMount(() => { if (!reuniones.cargado && !reuniones.cargando) void cargarReuniones(); });
   $effect(() => {
@@ -68,10 +63,10 @@
     seleccion = id;
     conPuntero = puntero;
     errorAccion = '';
+    contradiccionesAbiertas = false;
   }
 
   function abrirProyecto(id: string) {
-
     navegacionPrincipal.irProyecto(id);
   }
 
@@ -86,137 +81,275 @@
       await Promise.all([cargarProyectos(), cargarReuniones()]);
       if (usuario === authFde.usuario && sesion?.id === id) consultar(id);
     } catch {
-      if (usuario === authFde.usuario && sesion?.id === id) errorAccion = 'No se pudo crear el proyecto. Puedes volver a intentar.';
+      if (usuario === authFde.usuario && sesion?.id === id) errorAccion = 'No se pudo crear el proyecto. Podés volver a intentar.';
     } finally { guardando = false; }
   }
-
 </script>
 
-<section class="panel-aplicacion vista-escritorio" aria-label="Reuniones">
-  <PaginaHerramienta titulo="Transcripciones" ocupado={reuniones.cargando} expandir>
-    {#snippet principal()}
-      <button class="control-vista primaria-vista" use:relleno disabled={reuniones.cargando} onclick={actualizar}>
-        <Icono nombre="girando" /><EtiquetaRodante>{reuniones.error ? 'Reintentar' : 'Actualizar'}</EtiquetaRodante>
-      </button>
-    {/snippet}
-    {#snippet metricas()}
-      <TarjetaMetrica etiqueta="Reuniones" valor={reuniones.cargado ? resumen.total : undefined} />
-      <TarjetaMetrica etiqueta="Clientes" valor={reuniones.cargado ? resumen.clientes : undefined} />
-      <TarjetaMetrica etiqueta="Registros consultables" valor={reuniones.cargado ? resumen.consultables : undefined} />
-    {/snippet}
-    {#if propuesta.datos && !propuestaEnFicha}<Tarjeta><Propuesta /></Tarjeta>{/if}
-    {#if reuniones.error}
-      <Tarjeta>
-        <EstadoVacio tipo="error" titulo={reuniones.lista.length ? 'Reuniones sin actualizar' : 'No se pudieron cargar las reuniones'}
-          detalle={reuniones.error.mensaje}>
-          <button class="control-vista" onclick={actualizar} disabled={reuniones.cargando}>Reintentar</button>
-        </EstadoVacio>
-      </Tarjeta>
+<section class="panel-aplicacion reuniones-pagina" aria-label="Reuniones">
+  <BarraHerramientas titulo="Transcripciones" />
+  <div class="herramientas-reuniones">
+    {#if reuniones.cargado}
+      <p class="resumen-callado">
+        {resumen.total} {resumen.total === 1 ? 'reunión' : 'reuniones'} · {resumen.clientes} {resumen.clientes === 1 ? 'cliente' : 'clientes'} · {resumen.consultables} consultables
+      </p>
     {/if}
-    {#if sesion}
-      <div class="columnas-herramienta">
-        <Tarjeta titulo="Reuniones registradas">
-          <nav aria-label="Reuniones registradas" use:navegarFilas>
-            {#each reuniones.lista as reunion, i (reunion.id ?? i)}
-              <button class="fila-escritorio reunion" data-fila disabled={!reunion.id}
-                aria-current={reunion === sesion ? 'true' : undefined} onclick={e => elegir(reunion.id, e.detail > 0)}>
-                <Icono nombre="video" />
-                <span class="fila-principal"><strong>{reunion.cliente}</strong><small>{reunion.cuando} · {reunion.hora}</small></span>
-                {#if reunion.id}<code title={reunion.id}>{reunion.id.slice(0, 8)}</code>{/if}
-                <small class="marca" title={reunion.id && marcas[reunion.id] ? 'Última marca transcrita' : 'Duración sin registrar'}>{reunion.id && marcas[reunion.id] || '—'}</small>
-              </button>
-            {/each}
-          </nav>
-        </Tarjeta>
-        <Tarjeta>
+    <BotonPagina tamano="fila" variante="discreto" disabled={reuniones.cargando}
+      ocupado={reuniones.cargando} textoOcupado="Actualizando…" onclick={actualizar}>
+      {reuniones.error ? 'Reintentar' : 'Actualizar'}
+    </BotonPagina>
+  </div>
+
+  {#if propuesta.datos && !propuestaEnFicha}
+    <div class="propuesta-suelta"><Propuesta /></div>
+  {/if}
+
+  {#if reuniones.error}
+    <div class="aviso-pagina" role="alert">
+      <VacioPagina frase={`${reuniones.lista.length ? 'Reuniones sin actualizar' : 'No se pudieron cargar las reuniones'} · ${reuniones.error.mensaje}`}>
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={actualizar} disabled={reuniones.cargando}>Reintentar</BotonPagina>{/snippet}
+      </VacioPagina>
+    </div>
+  {/if}
+
+  {#if sesion}
+    <div class="reuniones-layout">
+      <aside class="lista-reuniones" aria-label="Reuniones registradas">
+        <nav aria-label="Reuniones registradas" use:navegarFilas>
+          {#each reuniones.lista as reunion, i (reunion.id ?? i)}
+            <button type="button" class="fila-reunion" data-fila disabled={!reunion.id}
+              aria-current={reunion === sesion ? 'true' : undefined}
+              onclick={e => elegir(reunion.id, e.detail > 0)}>
+              <strong>{reunion.cliente}</strong>
+              <span class="meta-reunion">
+                <span>{reunion.cuando} · {reunion.hora}</span>
+                {#if reunion.id && marcas[reunion.id]}
+                  <span class="marca-duracion">{marcas[reunion.id]}</span>
+                {/if}
+              </span>
+            </button>
+          {/each}
+        </nav>
+      </aside>
+
+      <main class="documento-reunion" aria-label={`Transcripción de ${sesion.cliente}`}>
         {#key sesion.id}
-          <div in:alternarMovimiento={fundido}>
-            <header class="ficha">
-              <div><h3>{sesion.cliente}</h3><p>{sesion.cuando} · {sesion.hora} · {sesion.detalle}</p></div>
-              {#if detalle}
-                {#await detalle then datos}
-                  {#if datos.proyectoId}
-                    {@const id = datos.proyectoId}
-                    <button class="control-vista" onclick={() => abrirProyecto(id)}>Abrir proyecto</button>
-                  {:else if sesion.id && datos.estado === 'pendiente' && propuesta.datos?.proyecto.sesion_id !== sesion.id}
-                    {@const id = sesion.id}
-                    <button class="control-vista" disabled={guardando} onclick={() => crearProyecto(id)}>{guardando ? 'Creando…' : 'Crear proyecto'}</button>
-                  {/if}
-                {:catch}{/await}
-              {/if}
+          <article class="documento" in:alternarMovimiento={fundido}>
+            <header class="cabecera-doc">
+              <div class="titular-doc">
+                <h1>{sesion.cliente}</h1>
+                <p class="fecha-doc">{[sesion.cuando, sesion.hora, sesion.detalle].filter(Boolean).join(' · ')}</p>
+              </div>
+              <div class="acciones-doc">
+                {#if detalle}
+                  {#await detalle then datos}
+                    {#if datos.proyectoId}
+                      {@const id = datos.proyectoId}
+                      <BotonPagina tamano="fila" variante="suave" onclick={() => abrirProyecto(id)}>Abrir proyecto</BotonPagina>
+                    {:else if sesion.id && datos.estado === 'pendiente' && propuesta.datos?.proyecto.sesion_id !== sesion.id}
+                      {@const id = sesion.id}
+                      <BotonPagina tamano="fila" variante="lleno" disabled={guardando} ocupado={guardando} textoOcupado="Creando…" onclick={() => crearProyecto(id)}>Crear proyecto</BotonPagina>
+                    {/if}
+                  {:catch}{/await}
+                {/if}
+              </div>
             </header>
-            {#if errorAccion}<p class="estado-escritorio" role="alert">{errorAccion}</p>{/if}
+
+            {#if errorAccion}<p class="error-inline" role="alert">{errorAccion}</p>{/if}
+
             {#if detalle}
               {#await detalle}
                 <CargaEscritorio mensaje="Cargando el detalle de la reunión…" />
               {:then datos}
-                <p>{datos.marca ? `Última marca transcrita a los ${datos.marca}` : 'Duración sin registrar'}</p>
-                <BarraPestanas etiqueta="Detalle de la reunión" filas={opciones} activa={pestana}
-                  seleccionar={id => { pestana = id === 'puntos' ? 'puntos' : 'transcripcion'; }} />
+                <p class="nota-marca">{datos.marca ? `Última marca transcrita a los ${datos.marca}` : 'Duración sin registrar'}</p>
+
+                <div class="tabs-doc" role="tablist" aria-label="Detalle de la reunión">
+                  <button type="button" role="tab" aria-selected={pestana === 'transcripcion'} class:activa={pestana === 'transcripcion'}
+                    onclick={() => pestana = 'transcripcion'}>Transcripción</button>
+                  <button type="button" role="tab" aria-selected={pestana === 'puntos'} class:activa={pestana === 'puntos'}
+                    onclick={() => pestana = 'puntos'}>Puntos extraídos{datos.puntos.length ? ` (${datos.puntos.length})` : ''}</button>
+                </div>
+
                 {#if pestana === 'transcripcion'}
                   {#if datos.turnos.length}
                     {@const { choques, etiqueta } = resumirContradicciones(datos.turnos)}
                     {#if choques.length}
-                      <details use:plegable>
-                        <summary>Contradicciones · {etiqueta}</summary>
-                        <ul class="puntos">
+                      <SeccionPagina titulo={`Contradicciones · ${etiqueta}`} plegable bind:abierta={contradiccionesAbiertas}>
+                        <ul class="lista-puntos">
                           {#each choques as turno}
-                            <li><small>{turno.t}</small>{turno.texto}</li>
+                            <li><span class="etiqueta-punto">{turno.t}</span><span>{turno.texto}</span></li>
                           {/each}
                         </ul>
-                      </details>
-                    {:else}<p>{etiqueta}</p>{/if}
+                      </SeccionPagina>
+                    {:else}
+                      <p class="nota-callada">{etiqueta}</p>
+                    {/if}
                     <Conversacion turnos={datos.turnos} />
-                  {:else}<EstadoVacio icono="chat" titulo="Sin turnos transcritos"><button class="control-vista" onclick={() => consultar(sesion?.id)}>Volver a consultar</button></EstadoVacio>{/if}
+                  {:else}
+                    <VacioPagina frase="Sin turnos transcritos">
+                      {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => consultar(sesion?.id)}>Volver a consultar</BotonPagina>{/snippet}
+                    </VacioPagina>
+                  {/if}
                 {:else}
                   {#if datos.puntos.length}
-                    <ul class="puntos">
+                    <ul class="lista-puntos">
                       {#each datos.puntos as punto}
-                        <li><small>{etiquetasPunto[punto.tipo] ?? punto.tipo}</small><strong>{punto.texto}</strong>
+                        <li>
+                          <span class="etiqueta-punto">{etiquetasPunto[punto.tipo] ?? punto.tipo}</span>
+                          <strong>{punto.texto}</strong>
                           {#if punto.pregunta}<p>{punto.pregunta}</p>{/if}
                         </li>
                       {/each}
                     </ul>
-                  {:else}<EstadoVacio icono="notas" titulo="Sin puntos extraídos"><button class="control-vista" onclick={() => pestana = 'transcripcion'}>Ver transcripción</button></EstadoVacio>{/if}
+                  {:else}
+                    <VacioPagina frase="Sin puntos extraídos">
+                      {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => pestana = 'transcripcion'}>Ver transcripción</BotonPagina>{/snippet}
+                    </VacioPagina>
+                  {/if}
                 {/if}
-                {#if propuestaEnFicha}<Propuesta />{/if}
+                {#if propuestaEnFicha}<div class="propuesta-ficha"><Propuesta /></div>{/if}
               {:catch}
-                <EstadoVacio tipo="error" titulo="No se pudo cargar el detalle de la reunión">
-                  <button class="control-vista" onclick={() => consultar(sesion?.id)}>Reintentar</button>
-                </EstadoVacio>
+                <div role="alert">
+                  <VacioPagina frase="No se pudo cargar el detalle de la reunión">
+                    {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => consultar(sesion?.id)}>Reintentar</BotonPagina>{/snippet}
+                  </VacioPagina>
+                </div>
               {/await}
-            {:else}<EstadoVacio icono="chat" titulo="Esta reunión no tiene una transcripción disponible"><button class="control-vista" onclick={actualizar}>Actualizar</button></EstadoVacio>{/if}
-          </div>
+            {:else}
+              <VacioPagina frase="Esta reunión no tiene una transcripción disponible">
+                {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={actualizar}>Actualizar</BotonPagina>{/snippet}
+              </VacioPagina>
+            {/if}
+          </article>
         {/key}
-        </Tarjeta>
-      </div>
-    {:else if !reuniones.error}
-      <Tarjeta>
-        {#if reuniones.cargando || !reuniones.cargado}
-          <CargaEscritorio mensaje="Cargando reuniones…" />
-        {:else}
-          <EstadoVacio icono="video" titulo="Todavía no hay reuniones">
-            <button class="control-vista" onclick={actualizar}>Actualizar</button>
-          </EstadoVacio>
-        {/if}
-      </Tarjeta>
-    {/if}
-    <ComoFunciona>
-      <p>Las reuniones aparecen cuando se recibe su transcripción. La última marca indica hasta dónde hay texto con hora registrada.</p>
-      <p>Desde la ficha puedes consultar los puntos extraídos y abrir o crear el proyecto vinculado cuando esté disponible.</p>
-    </ComoFunciona>
-  </PaginaHerramienta>
+      </main>
+    </div>
+  {:else if !reuniones.error}
+    <PaginaQuimera etiqueta="Reuniones">
+      {#if reuniones.cargando || !reuniones.cargado}
+        <CargaEscritorio mensaje="Cargando reuniones…" />
+      {:else}
+        <VacioPagina frase="Todavía no hay reuniones">
+          {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={actualizar}>Actualizar</BotonPagina>{/snippet}
+        </VacioPagina>
+      {/if}
+    </PaginaQuimera>
+  {/if}
 </section>
 
 <style>
-  .reunion { padding-block:3px; }
-  .reunion .fila-principal { display:grid; gap:2px; }
-  .reunion strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .marca,.reunion small { font-variant-numeric:tabular-nums; }
-  .ficha { display:flex; align-items:start; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; }
-  h3,p { margin:0; overflow-wrap:anywhere; }
-  p { color:var(--txt2); font-size:var(--f-sec); margin:4px 0; }
-  .puntos { list-style:none; margin:0 0 12px; padding:0; }
-  .puntos li { display:grid; gap:3px; padding:8px 0; border-bottom:1px solid var(--linea); overflow-wrap:anywhere; }
-  .puntos small { color:var(--txt2); }
+  .reuniones-pagina {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    background: var(--hoy-fondo);
+    color: var(--txt);
+    font: 14px/1.45 var(--sans);
+    container-type: inline-size;
+  }
+  .herramientas-reuniones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 8px clamp(20px, 4cqi, 48px);
+    border-bottom: 1px solid var(--linea);
+  }
+  .resumen-callado { margin: 0; color: var(--txt2); font-size: 14px; }
+  .aviso-pagina, .propuesta-suelta { padding: 12px clamp(20px, 4cqi, 48px) 0; }
+  .reuniones-layout {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+    min-height: 0;
+    min-width: 0;
+  }
+  .lista-reuniones {
+    min-width: 0;
+    overflow: auto;
+    padding: 14px 12px;
+    border-inline-end: 1px solid var(--linea);
+  }
+  .lista-reuniones nav { display: grid; gap: 2px; }
+  .fila-reunion {
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--txt);
+    text-align: start;
+  }
+  .fila-reunion:hover:not(:disabled) { background: var(--hoy-fila); }
+  .fila-reunion[aria-current='true'] { background: var(--hoy-suave); }
+  .fila-reunion:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: -2px; }
+  .fila-reunion:disabled { opacity: 0.55; }
+  .fila-reunion strong { font-size: 15px; font-weight: 600; color: var(--hoy-titulo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta-reunion { display: flex; justify-content: space-between; gap: 8px; color: var(--txt2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .marca-duracion { color: var(--txt3); font-family: var(--mono); }
+  .documento-reunion { min-width: 0; overflow: auto; padding: clamp(20px, 3cqi, 40px) clamp(24px, 5cqi, 64px); }
+  .documento { display: grid; gap: 18px; max-width: 780px; }
+  .cabecera-doc { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
+  .titular-doc { min-width: 0; display: grid; gap: 6px; }
+  .titular-doc h1 {
+    margin: 0;
+    color: var(--hoy-titulo);
+    font: 700 clamp(30px, 4.6cqi, 52px)/1.04 var(--titulo);
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
+  }
+  .fecha-doc { margin: 0; color: var(--txt2); font-size: 15px; }
+  .nota-marca, .nota-callada { margin: 0; color: var(--txt2); font-size: 13px; }
+  :is(.propuesta-ficha, .propuesta-suelta) :global(.propuesta button.b) {
+    min-height: 34px;
+    padding: 6px 15px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--hoy-suave);
+    color: var(--hoy-titulo);
+    box-shadow: none;
+  }
+  :is(.propuesta-ficha, .propuesta-suelta) :global(.propuesta button.b.primario) {
+    background: var(--hoy-lleno);
+    color: var(--hoy-sobre-lleno);
+  }
+  :is(.propuesta-ficha, .propuesta-suelta) :global(.propuesta button.b:focus-visible) {
+    outline: 2px solid var(--hoy-titulo);
+    outline-offset: 2px;
+  }
+  .error-inline { margin: 0; color: var(--hoy-rojo-texto); font-size: 14px; }
+  .tabs-doc { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--linea); }
+  .tabs-doc button {
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 17px;
+    background: transparent;
+    color: var(--txt2);
+    font: 500 14px var(--sans);
+  }
+  .tabs-doc button:hover { background: var(--hoy-fila); color: var(--txt); }
+  .tabs-doc button.activa { background: var(--hoy-suave); color: var(--hoy-titulo); font-weight: 600; }
+  .tabs-doc button:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 2px; }
+  .lista-puntos { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .lista-puntos li { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--linea); overflow-wrap: anywhere; }
+  .etiqueta-punto { color: var(--txt2); font-size: 13px; font-weight: 500; }
+  .lista-puntos strong { color: var(--txt); font-size: 16px; font-weight: 600; }
+  .lista-puntos p { margin: 0; color: var(--txt2); font-size: 14px; line-height: 1.5; }
+  .propuesta-ficha { padding-top: 12px; }
+  :is(.propuesta-ficha, .propuesta-suelta) :global(.propuesta.tarjeta) {
+    padding-inline: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  @container (max-width: 720px) {
+    .reuniones-layout { grid-template-columns: minmax(0, 1fr); }
+    .lista-reuniones { max-height: 220px; border-inline-end: 0; border-bottom: 1px solid var(--linea); }
+  }
 </style>

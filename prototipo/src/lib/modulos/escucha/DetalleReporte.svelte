@@ -1,6 +1,7 @@
 <script lang="ts">
   import { plegable } from '$lib/ui/transicion';
   import Icono from '$lib/ui/Icono.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import { decodificarBase64, descargarArchivo, ETIQUETAS_ESTADO, ETIQUETAS_TIPO, type AdjuntoEscucha, type ReporteEscucha, type EstadoReporte, type PrioridadReporte } from '$lib/servicios/escucha';
   let { seleccionado, estadoEditado = $bindable(), prioridadEditada = $bindable(), notasEditadas = $bindable(), objetivoFiber = $bindable(), criteriosFiber = $bindable(), cambiosPendientes, guardandoSeguimiento, guardandoFiber, creandoTrabajo, ocupado, guardarSeguimiento, guardarPropuestaFiber, exportarJsonFiber, transferirATrabajoFiber, irAlTrabajoCreado, rotarClave, verAuditoria }: {
     seleccionado: ReporteEscucha;
@@ -39,245 +40,208 @@
     }
   }
 </script>
-        <article class="detalle-contenido">
-          <!-- Encabezado del reporte -->
-          <header class="detalle-cab">
-            <div class="detalle-meta">
-              <span class="mono">REFERENCIA #{seleccionado.id}</span>
-              <span class="badge-tipo {seleccionado.kind}">{ETIQUETAS_TIPO[seleccionado.kind]}</span>
-              <span class="fecha-hora">Recibido {new Date(seleccionado.creado).toLocaleString('es-CR')}</span>
+
+<article class="detalle-contenido">
+  <header class="detalle-cab">
+    <div class="detalle-meta">
+      <span class="etiqueta-tipo {seleccionado.kind}">{ETIQUETAS_TIPO[seleccionado.kind]}</span>
+      <span class="etiqueta-estado {seleccionado.status}">{ETIQUETAS_ESTADO[seleccionado.status]}</span>
+      <span>Recibido {new Date(seleccionado.creado).toLocaleString('es-CR')}</span>
+    </div>
+    <h2 class="detalle-titulo">{seleccionado.title}</h2>
+
+    <div class="detalle-contacto">
+      {#if seleccionado.consent && (seleccionado.name || seleccionado.email)}
+        <span class="contacto-dato"><Icono nombre="usuario" tamano={15} />{seleccionado.name || 'Sin nombre'}</span>
+        {#if seleccionado.email}
+          <span class="contacto-dato">{seleccionado.email}</span>
+        {/if}
+      {:else}
+        <span class="contacto-dato"><Icono nombre="candado" tamano={15} />Reporte anónimo</span>
+      {/if}
+      {#if seleccionado.version}
+        <span class="contacto-dato mono">v{seleccionado.version}</span>
+      {/if}
+      {#if seleccionado.platform}
+        <span class="contacto-dato mono">{seleccionado.platform}</span>
+      {/if}
+    </div>
+  </header>
+
+  <section class="bloque-seccion">
+    <h3 class="seccion-subtitulo">Descripción del problema o propuesta</h3>
+    <p class="texto-cuerpo">{seleccionado.description}</p>
+
+    {#if seleccionado.steps}
+      <h4 class="seccion-subsubtitulo">Pasos para reproducir</h4>
+      <pre class="bloque-codigo">{seleccionado.steps}</pre>
+    {/if}
+
+    {#if seleccionado.expected}
+      <h4 class="seccion-subsubtitulo">Resultado esperado</h4>
+      <p class="texto-cuerpo">{seleccionado.expected}</p>
+    {/if}
+
+    {#if seleccionado.adjuntos && seleccionado.adjuntos.length > 0}
+      <h4 class="seccion-subsubtitulo">Archivos adjuntos ({seleccionado.adjuntos.length})</h4>
+      {#if errorAdjunto}
+        <div class="alerta error" role="alert">
+          <Icono nombre="alerta" tamano={16} />
+          <span>{errorAdjunto}</span>
+          <button type="button" class="btn-cerrar-aviso" aria-label="Cerrar aviso de error del adjunto" onclick={() => (errorAdjunto = null)}>✕</button>
+        </div>
+      {/if}
+      <div class="lista-adjuntos">
+        {#each seleccionado.adjuntos as adj (adj.id)}
+          <div class="item-adjunto">
+            <Icono nombre="adjunto" tamano={16} />
+            <div class="adj-info">
+              <b class="adj-nombre">{adj.nombre}</b>
+              <span class="adj-tamano mono">{(adj.tamano / 1024).toFixed(1)} KB · {adj.mime}</span>
             </div>
-            <h2 class="detalle-titulo">{seleccionado.title}</h2>
+            <BotonPagina tamano="fila" variante="suave" onclick={() => descargarAdjunto(adj)}>Descargar</BotonPagina>
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </section>
 
-            <div class="detalle-contacto">
-              {#if seleccionado.consent && (seleccionado.name || seleccionado.email)}
-                <span class="contacto-dato"><Icono nombre="usuario" />{seleccionado.name || 'Sin nombre'}</span>
-                {#if seleccionado.email}
-                  <span class="contacto-dato">✉ {seleccionado.email}</span>
-                {/if}
-              {:else}
-                <span class="contacto-dato muted"><Icono nombre="candado" />Reporte anónimo (sin datos de contacto)</span>
-              {/if}
-              {#if seleccionado.version}
-                <span class="contacto-dato mono">v{seleccionado.version}</span>
-              {/if}
-              {#if seleccionado.platform}
-                <span class="contacto-dato mono">{seleccionado.platform}</span>
-              {/if}
-            </div>
-          </header>
+  <section class="bloque-seccion">
+    <div class="seccion-cab">
+      <h3 class="seccion-subtitulo">Clasificación y notas internas</h3>
+      {#if cambiosPendientes}
+        <span class="badge-cambios">Cambios sin guardar</span>
+      {/if}
+    </div>
 
-          <!-- Sección 1: Contenido reportado -->
-          <section class="bloque-seccion">
-            <h3 class="seccion-subtitulo">Descripción del problema o propuesta</h3>
-            <p class="texto-cuerpo">{seleccionado.description}</p>
+    <div class="fila-campos">
+      <label class="campo-label">
+        <span>Estado actual</span>
+        <select bind:value={estadoEditado} class="input-select">
+          <option value="nuevo">Nuevo</option>
+          <option value="en_revision">En revisión</option>
+          <option value="planificado">Planificado</option>
+          <option value="resuelto">Resuelto</option>
+          <option value="cerrado">Cerrado</option>
+        </select>
+      </label>
 
-            {#if seleccionado.steps}
-              <h4 class="seccion-subsubtitulo">Pasos para reproducir</h4>
-              <pre class="bloque-codigo">{seleccionado.steps}</pre>
-            {/if}
+      <label class="campo-label">
+        <span>Prioridad</span>
+        <select bind:value={prioridadEditada} class="input-select">
+          <option value="alta">Alta</option>
+          <option value="media">Media</option>
+          <option value="baja">Baja</option>
+        </select>
+      </label>
+    </div>
 
-            {#if seleccionado.expected}
-              <h4 class="seccion-subsubtitulo">Resultado esperado</h4>
-              <p class="texto-cuerpo">{seleccionado.expected}</p>
-            {/if}
+    <label class="campo-label">
+      <span>Notas internas (privadas, nunca visibles en el seguimiento público)</span>
+      <textarea
+        bind:value={notasEditadas}
+        rows="4"
+        maxlength="5000"
+        placeholder="Escribí análisis interno, contexto o acuerdos…"
+      ></textarea>
+    </label>
 
-            <!-- Adjuntos -->
-            {#if seleccionado.adjuntos && seleccionado.adjuntos.length > 0}
-              <h4 class="seccion-subsubtitulo">Archivos adjuntos ({seleccionado.adjuntos.length})</h4>
-              {#if errorAdjunto}
-                <div class="alerta error" role="alert">
-                  <Icono nombre="alerta" />
-                  <span>{errorAdjunto}</span>
-                  <button type="button" class="b fantasma chico solo-icono btn-cerrar-aviso" aria-label="Cerrar aviso de error del adjunto" onclick={() => (errorAdjunto = null)}><Icono nombre="cerrar" /></button>
-                </div>
-              {/if}
-              <div class="lista-adjuntos">
-                {#each seleccionado.adjuntos as adj (adj.id)}
-                  <div class="item-adjunto">
-                    <Icono nombre="adjunto" />
-                    <div class="adj-info">
-                      <b class="adj-nombre">{adj.nombre}</b>
-                      <span class="adj-tamano mono">{(adj.tamano / 1024).toFixed(1)} KB · {adj.mime}</span>
-                    </div>
-                    <button
-                      type="button"
-                      class="b chico"
-                      onclick={() => descargarAdjunto(adj)}
-                    >
-                      <Icono nombre="descargar" />Descargar
-                    </button>
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </section>
+    <div class="barra-acciones-form">
+      <BotonPagina tamano="fila" variante="lleno" disabled={!cambiosPendientes || guardandoSeguimiento}
+        ocupado={guardandoSeguimiento} textoOcupado="Guardando…" onclick={guardarSeguimiento}>
+        Guardar seguimiento
+      </BotonPagina>
+    </div>
 
-          <!-- Sección 2: Clasificación y Seguimiento FDE -->
-          <section class="bloque-seccion">
-            <div class="seccion-cab">
-              <h3 class="seccion-subtitulo">Clasificación y notas internas</h3>
-              {#if cambiosPendientes}
-                <span class="badge-cambios">Cambios sin guardar</span>
-              {/if}
-            </div>
+    {#if seleccionado.history && seleccionado.history.length > 0}
+      <details use:plegable class="acordeon-historial">
+        <summary>Historial de cambios de estado ({seleccionado.history.length})</summary>
+        <ol class="linea-historial">
+          {#each seleccionado.history as h, idx (idx)}
+            <li>
+              <b>{ETIQUETAS_ESTADO[h.status] || h.status}</b>
+              <span class="h-fecha">{new Date(h.at).toLocaleString('es-CR')}</span>
+            </li>
+          {/each}
+        </ol>
+      </details>
+    {/if}
+  </section>
 
-            <div class="fila-campos">
-              <label class="campo-label">
-                <span>Estado actual:</span>
-                <select bind:value={estadoEditado} class="input-select">
-                  <option value="nuevo">Nuevo</option>
-                  <option value="en_revision">En revisión</option>
-                  <option value="planificado">Planificado</option>
-                  <option value="resuelto">Resuelto</option>
-                  <option value="cerrado">Cerrado</option>
-                </select>
-              </label>
+  <section class="bloque-seccion">
+    <div class="fibra-cab">
+      <h3 class="seccion-subtitulo">Convertir en trabajo</h3>
+      {#if seleccionado.trabajo_id}
+        <span class="badge-trabajo-creado">
+          <Icono nombre="check" tamano={16} />Trabajo activo en Supabase
+        </span>
+      {/if}
+    </div>
 
-              <label class="campo-label">
-                <span>Prioridad:</span>
-                <select bind:value={prioridadEditada} class="input-select">
-                  <option value="alta">Alta</option>
-                  <option value="media">Media</option>
-                  <option value="baja">Baja</option>
-                </select>
-              </label>
-            </div>
+    <p class="fibra-guia">
+      Revisá el objetivo y los criterios de aceptación antes de crear el trabajo.
+    </p>
 
-            <label class="campo-label">
-              <span>Notas internas del FDE (privadas, nunca visibles en el seguimiento público):</span>
-              <textarea
-                bind:value={notasEditadas}
-                rows="4"
-                maxlength="5000"
-                placeholder="Escribe análisis interno, contexto o acuerdos técnicos…"
-              ></textarea>
-            </label>
+    <label class="campo-label">
+      <span>Objetivo de la misión (hasta 5000 caracteres)</span>
+      <textarea
+        bind:value={objetivoFiber}
+        rows="4"
+        maxlength="5000"
+        placeholder="Objetivo conciso para los agentes…"
+      ></textarea>
+    </label>
 
-            <div class="barra-acciones-form">
-              <button
-                type="button"
-                class="b primario"
-                disabled={!cambiosPendientes || guardandoSeguimiento}
-                onclick={guardarSeguimiento}
-              >
-                {guardandoSeguimiento ? 'Guardando…' : 'Guardar seguimiento'}
-              </button>
-            </div>
+    <label class="campo-label">
+      <span>Criterios de aceptación (hasta 3000 caracteres)</span>
+      <textarea
+        bind:value={criteriosFiber}
+        rows="3"
+        maxlength="3000"
+        placeholder="Criterios verificables…"
+      ></textarea>
+    </label>
 
-            <!-- Historial de estados -->
-            {#if seleccionado.history && seleccionado.history.length > 0}
-              <details use:plegable class="acordeon-historial">
-                <summary class="mono">Historial de cambios de estado ({seleccionado.history.length})</summary>
-                <ol class="linea-historial">
-                  {#each seleccionado.history as h, idx (idx)}
-                    <li>
-                      <span class="h-punto"></span>
-                      <div class="h-datos">
-                        <b>{ETIQUETAS_ESTADO[h.status] || h.status}</b>
-                        <span class="mono h-fecha">{new Date(h.at).toLocaleString('es-CR')}</span>
-                      </div>
-                    </li>
-                  {/each}
-                </ol>
-              </details>
-            {/if}
-          </section>
+    <div class="fibra-botones">
+      <BotonPagina tamano="fila" variante="suave" disabled={guardandoFiber}
+        ocupado={guardandoFiber} textoOcupado="Guardando…" onclick={guardarPropuestaFiber}>
+        Guardar propuesta
+      </BotonPagina>
 
-          <!-- Sección 3: REPORTE → FIBER (Punto 4 de la tarea) -->
-          <section class="bloque-seccion fibra-box">
-            <div class="fibra-cab">
-              <div>
-                <span class="mono">INTEGRACIÓN CON FIBER</span>
-                <h3 class="seccion-subtitulo">Reporte → Fiber</h3>
-              </div>
-              {#if seleccionado.trabajo_id}
-                <span class="badge-trabajo-creado">
-                  <Icono nombre="check" />Trabajo activo en Supabase
-                </span>
-              {/if}
-            </div>
+      {#if seleccionado.mission}
+        <BotonPagina tamano="fila" variante="discreto" onclick={exportarJsonFiber}>Exportar JSON</BotonPagina>
+      {/if}
 
-            <p class="fibra-guia">
-              Revisa y sintetiza el objetivo y los criterios de aceptación antes de enviarlo a Fiber.
-              Al crear el trabajo en Supabase, quedará registrado en tu tablero de trabajos y podrás lanzarlo directamente.
-            </p>
+      {#if seleccionado.trabajo_id}
+        <BotonPagina tamano="fila" variante="lleno" onclick={irAlTrabajoCreado}>Abrir en Trabajos y Lanzar</BotonPagina>
+      {:else}
+        <BotonPagina tamano="fila" variante="lleno" disabled={creandoTrabajo}
+          ocupado={creandoTrabajo} textoOcupado="Creando en Supabase…" onclick={transferirATrabajoFiber}>
+          Crear trabajo en Supabase
+        </BotonPagina>
+      {/if}
+    </div>
+  </section>
 
-            <div class="campo-label">
-              <span>Objetivo de la misión (hasta 5000 caracteres):</span>
-              <textarea
-                bind:value={objetivoFiber}
-                rows="4"
-                maxlength="5000"
-                placeholder="Objetivo conciso para los agentes de Fiber…"
-              ></textarea>
-            </div>
+  <section class="bloque-seccion dos-columnas">
+    <div>
+      <h4 class="seccion-subsubtitulo">Comprobante de seguimiento</h4>
+      <p class="texto-ayuda">
+        El usuario consulta el estado con su clave privada. Si la perdió, podés generar una nueva.
+      </p>
+      <BotonPagina tamano="fila" variante="suave" disabled={ocupado} onclick={rotarClave}>
+        Reemplazar clave privada
+      </BotonPagina>
+    </div>
 
-            <div class="campo-label">
-              <span>Criterios de aceptación (hasta 3000 caracteres):</span>
-              <textarea
-                bind:value={criteriosFiber}
-                rows="3"
-                maxlength="3000"
-                placeholder="Criterios verificables (ej: pruebas pasan, comportamiento corregido)…"
-              ></textarea>
-            </div>
-
-            <div class="fibra-botones">
-              <button
-                type="button"
-                class="b"
-                disabled={guardandoFiber}
-                onclick={guardarPropuestaFiber}
-              >
-                {guardandoFiber ? 'Guardando…' : 'Guardar propuesta'}
-              </button>
-
-              {#if seleccionado.mission}
-                <button type="button" class="b" onclick={exportarJsonFiber}>
-                  <Icono nombre="descargar" />Exportar JSON
-                </button>
-              {/if}
-
-              {#if seleccionado.trabajo_id}
-                <button type="button" class="b primario" onclick={irAlTrabajoCreado}>
-                  <Icono nombre="sig" />Abrir en Trabajos y Lanzar
-                </button>
-              {:else}
-                <button
-                  type="button"
-                  class="b primario"
-                  disabled={creandoTrabajo}
-                  onclick={transferirATrabajoFiber}
-                >
-                  <Icono nombre="play" />
-                  {creandoTrabajo ? 'Creando en Supabase…' : 'Crear trabajo en Supabase'}
-                </button>
-              {/if}
-            </div>
-          </section>
-
-          <!-- Sección 4: Clave y Auditoría -->
-          <section class="bloque-seccion dos-columnas">
-            <div>
-              <h4 class="seccion-subsubtitulo">Comprobante de seguimiento</h4>
-              <p class="texto-ayuda">
-                El usuario consulta el estado con su clave privada. Solo se guarda el hash. Si el usuario perdió su clave, puedes generar una nueva.
-              </p>
-              <button type="button" class="b chico" disabled={ocupado} onclick={rotarClave}>
-                Reemplazar clave privada
-              </button>
-            </div>
-
-            <div>
-              <h4 class="seccion-subsubtitulo">Auditoría de acciones</h4>
-              <p class="texto-ayuda">
-                Registro persistente de triaje, rotación de claves y preparación de misiones.
-              </p>
-              <button type="button" class="b chico" onclick={verAuditoria}>
-                Consultar acciones
-              </button>
-            </div>
-          </section>
-        </article>
-
+    <div>
+      <h4 class="seccion-subsubtitulo">Auditoría de acciones</h4>
+      <p class="texto-ayuda">
+        Registro de triaje, rotación de claves y preparación de misiones.
+      </p>
+      <BotonPagina tamano="fila" variante="suave" onclick={verAuditoria}>
+        Consultar acciones
+      </BotonPagina>
+    </div>
+  </section>
+</article>

@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import FocoPagina from '$lib/ui/pagina/FocoPagina.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import FilaPagina from '$lib/ui/pagina/FilaPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { onMount } from 'svelte';
-  import { relleno } from '$lib/ui/movimiento';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { activarImpacto, analizarImpacto, estadoImpacto } from './servicio';
   import { nombreCambio, resumenImpacto, type EstadoImpacto, type InformeImpacto } from './impacto';
@@ -42,73 +42,80 @@
   onMount(() => { void ejecutar(consultar); return () => { montado = false; }; });
 </script>
 
-<PaginaHerramienta titulo="Impacto" descripcion="Identifica los usos afectados por cambios en el código." {controles} {ocupado}>
-  {#snippet principal()}
-    <button class="b primaria-vista" use:relleno disabled={ocupado} onclick={() => ejecutar(analizar)}>Analizar cambios locales</button>
-  {/snippet}
-  {#snippet secundarias()}
-    <button class="b control-vista" data-cierra-popover disabled={ocupado} onclick={() => ejecutar(consultar)}>Actualizar estado</button>
-  {/snippet}
-  {#snippet tarjetaEstado()}
-    {#if estado}
-      <TarjetaEstado nombre="Comprobación automática" activo={estado.activo}
-        deshabilitado={ocupado || (!estado.directorio_activo && !estado.activo)}
-        detalle={estado.activo ? 'Comprueba los cambios de los agentes antes de avanzar o integrar.' : estado.directorio_activo ? 'Puedes analizar los cambios manualmente.' : 'Activa el Directorio de código para habilitar esta comprobación.'}
-        revision={informe ? `Último análisis local · ${informe.base.slice(0, 12)}` : undefined}
-        alternar={() => ejecutar(activar)} />
-    {/if}
-  {/snippet}
-  {#snippet metricas()}
-    <TarjetaMetrica etiqueta="Cambios" valor={informe?.cambios.length} />
-    <TarjetaMetrica etiqueta="Archivos antes" valor={informe?.archivos_antes} />
-    <TarjetaMetrica etiqueta="Archivos ahora" valor={informe?.archivos_despues} />
-    <TarjetaMetrica etiqueta="Referencias sin resolver" valor={informe?.referencias_sin_resolver} />
-  {/snippet}
-  <Tarjeta titulo="Cambios de impacto">
+{#snippet foco()}
+  <FocoPagina tamano="compacto" titulo="Impacto"
+    detalle={estado ? (estado.activo ? 'Comprueba los cambios de los agentes antes de avanzar o integrar.' : estado.directorio_activo ? 'Podés analizar los cambios manualmente.' : 'Activá el Directorio de código para habilitar esta comprobación.') : 'Identificá los usos afectados por cambios en el código.'}>
+    {#snippet acciones()}
+      {#if controles}{@render controles()}{/if}
+      <BotonPagina tamano="fila" variante="lleno" disabled={ocupado} ocupado={ocupado} textoOcupado="Analizando…" onclick={() => ejecutar(analizar)}>
+        Analizar cambios locales
+      </BotonPagina>
+      {#if estado}
+        <BotonPagina tamano="fila" variante="suave" disabled={ocupado || (!estado.directorio_activo && !estado.activo)} onclick={() => ejecutar(activar)}>
+          {estado.activo ? 'Pausar comprobación' : 'Activar comprobación'}
+        </BotonPagina>
+      {/if}
+      <BotonPagina tamano="fila" variante="discreto" disabled={ocupado} onclick={() => ejecutar(consultar)}>Actualizar estado</BotonPagina>
+    {/snippet}
+  </FocoPagina>
+{/snippet}
+
+<PaginaQuimera etiqueta="Impacto" {foco}>
+  {#if informe}
+    <p class="resumen-callado">
+      {informe.cambios.length} {informe.cambios.length === 1 ? 'cambio' : 'cambios'} · {informe.archivos_antes} archivos antes · {informe.archivos_despues} ahora · {informe.referencias_sin_resolver} sin resolver · Base <code>{informe.base.slice(0, 12)}</code>
+    </p>
+  {/if}
+  <SeccionPagina titulo="Cambios de impacto" cuenta={informe?.cambios.length}>
     {#if error}
-      <EstadoVacio tipo="error" titulo="No se pudo comprobar el impacto" detalle={error}>
-        <button class="b control-vista" onclick={() => ejecutar(estado ? analizar : consultar)}>Reintentar</button>
-      </EstadoVacio>
+      <div role="alert">
+        <VacioPagina frase={`No se pudo comprobar el impacto · ${error}`}>
+          {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => ejecutar(estado ? analizar : consultar)}>Reintentar</BotonPagina>{/snippet}
+        </VacioPagina>
+      </div>
     {:else if ocupado && !informe}
-      <EstadoVacio tipo="cargando" titulo="Comprobando impacto…" />
+      <CargaEscritorio mensaje="Comprobando impacto…" />
     {:else if !informe || !informe.cambios.length}
-      <EstadoVacio icono={informe ? 'check' : 'onda'} titulo={informe ? resumenImpacto(informe) : 'Analiza los cambios para encontrar sus usos'}>
-        <button class="b control-vista" disabled={ocupado} onclick={() => ejecutar(analizar)}>{informe ? 'Volver a analizar' : 'Analizar ahora'}</button>
-      </EstadoVacio>
+      <VacioPagina frase={informe ? resumenImpacto(informe) : 'Analizá los cambios para encontrar sus usos'}>
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" disabled={ocupado} onclick={() => ejecutar(analizar)}>{informe ? 'Volver a analizar' : 'Analizar ahora'}</BotonPagina>{/snippet}
+      </VacioPagina>
     {:else}
       <ul use:navegarFilas>
         {#each informe.cambios as cambio}
-          <li><button class="b fila-escritorio" data-fila aria-current={cambioElegido === cambio ? 'true' : undefined} onclick={() => cambioElegido = cambio}>
-            <span class="fila-principal"><strong>{nombreCambio(cambio)}</strong><small>{cambio.archivo}{cambio.simbolo ? ` · ${cambio.simbolo}` : ''}</small></span>
-            <span data-nivel={cambio.nivel}>{cambio.nivel === 'rompe' ? 'Crítico' : cambio.nivel === 'revisar' ? 'Revisar' : 'Sin usos identificados'}</span>
-          </button></li>
+          <li class="fila-envuelta" class:activa={cambioElegido === cambio}>
+            <FilaPagina nombre={nombreCambio(cambio)}
+              estado={`${cambio.archivo}${cambio.simbolo ? ` · ${cambio.simbolo}` : ''}`}
+              tono={cambio.nivel === 'rompe' ? 'error' : cambio.nivel === 'revisar' ? 'atencion' : 'listo'}
+              dato={cambio.nivel === 'rompe' ? 'Crítico' : cambio.nivel === 'revisar' ? 'Revisar' : 'Sin usos'}
+              onclick={() => cambioElegido = cambio} />
+          </li>
         {/each}
       </ul>
     {/if}
-    {#each informe?.hallazgos.filter(h => !h.archivo) ?? [] as h}<p role="status">{h.mensaje}</p>{/each}
-  </Tarjeta>
+    {#each informe?.hallazgos.filter(h => !h.archivo) ?? [] as h}<p class="resumen-callado" role="status">{h.mensaje}</p>{/each}
+  </SeccionPagina>
   {#if cambioElegido}
-    <Tarjeta titulo={`Usos de ${cambioElegido.simbolo || cambioElegido.archivo}`}>
+    <SeccionPagina titulo={`Usos de ${cambioElegido.simbolo || cambioElegido.archivo}`}>
       {#if cambioElegido.usuarios.length}
-        <ul>{#each cambioElegido.usuarios as usuario}<li><code>{usuario}</code></li>{/each}</ul>
+        <ul class="lista-usos">{#each cambioElegido.usuarios as usuario}<li><code>{usuario}</code></li>{/each}</ul>
       {:else}
-        <EstadoVacio icono="nodo" titulo="Este cambio no tiene usos locales identificados">
-          <button class="b control-vista" onclick={() => cambioElegido = undefined}>Cerrar detalle</button>
-        </EstadoVacio>
+        <VacioPagina frase="Este cambio no tiene usos locales identificados">
+          {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => cambioElegido = undefined}>Cerrar detalle</BotonPagina>{/snippet}
+        </VacioPagina>
       {/if}
-    </Tarjeta>
+    </SeccionPagina>
   {/if}
-  <ComoFunciona>
-    <p>Compara los cambios locales con el commit base y busca consumidores de archivos y símbolos borrados o de firmas modificadas. Las dependencias externas pueden aparecer como referencias sin resolver.</p>
-    <p>Hasta 256 archivos por árbol, 64 KiB por archivo, 4 MiB de fuentes por árbol y 8 segundos. Muestra hasta 256 cambios y 16 consumidores por cambio. El análisis es local y no ejecuta el código.</p>
-    {#if informe?.limitaciones.length}<ul>{#each informe.limitaciones as limite}<li>{limite}</li>{/each}</ul>{/if}
-  </ComoFunciona>
-</PaginaHerramienta>
+  <p class="nota-pie">Compara los cambios locales con el commit base sin ejecutar el código.</p>
+  {#if informe?.limitaciones.length}
+    <ul class="nota-pie">{#each informe.limitaciones as limite}<li>{limite}</li>{/each}</ul>
+  {/if}
+</PaginaQuimera>
 
 <style>
-  li + li { border-top:1px solid var(--linea); }
-  small { display:block; }
-  [data-nivel] { font-size:var(--f-sec); }
-  [data-nivel='rompe'] { color:var(--rojo); }
-  [data-nivel='revisar'] { color:var(--atn); }
+  .resumen-callado { margin: 0; color: var(--txt2); font-size: 14px; }
+  .fila-envuelta { border-radius: 12px; }
+  .fila-envuelta.activa :global(.fila-pagina) { background: var(--hoy-fila); }
+  .lista-usos { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; }
+  code { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  .nota-pie { margin: 8px 0 0; max-width: 65ch; color: var(--txt3); font-size: 13px; }
 </style>

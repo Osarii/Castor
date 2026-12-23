@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import FocoPagina from '$lib/ui/pagina/FocoPagina.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import FilaPagina from '$lib/ui/pagina/FilaPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { onMount } from 'svelte';
-  import { relleno } from '$lib/ui/movimiento';
   import { navegarFilas } from '$lib/ui/listaEscritorio';
   import { plegable } from '$lib/ui/transicion';
   import { calcularDirectorio, desactivarDirectorio, estadoDirectorio } from './servicio';
@@ -36,109 +36,117 @@
   onMount(() => { void ejecutar(() => estadoDirectorio(repo)); return () => { montado = false; }; });
 </script>
 
-<PaginaHerramienta titulo="Directorio de código" descripcion="Explora los archivos del último commit y sus relaciones." {controles} {ocupado}>
-  {#snippet principal()}
-    <button class="b primaria-vista" use:relleno disabled={ocupado || !datos} onclick={calcular}>
-      {datos?.activo ? 'Actualizar directorio' : 'Calcular y activar'}
-    </button>
-  {/snippet}
-  {#snippet secundarias()}
-    <button class="b control-vista" data-cierra-popover disabled={ocupado} onclick={consultar}>Actualizar estado</button>
-  {/snippet}
-  {#snippet tarjetaEstado()}
-    {#if datos}
-      <TarjetaEstado nombre="Contexto de código para agentes" activo={datos.activo} deshabilitado={ocupado}
-        detalle={datos.activo ? 'Los agentes reciben los archivos relacionados con sus tareas.' : 'Los agentes trabajan sin contexto del directorio.'}
-        revision={indice ? `Último índice · ${indice.commit.slice(0, 12)}` : undefined}
-        alternar={() => datos?.activo ? ejecutar(() => desactivarDirectorio(repo)) : calcular()} />
-    {/if}
-  {/snippet}
-  {#snippet metricas()}
-    <TarjetaMetrica etiqueta="Commit indexado" valor={indice?.commit.slice(0, 12)} detalle={indice?.commit} />
-    <TarjetaMetrica etiqueta="Archivos" valor={indice?.archivos.length} detalle={indice?.parcial ? `Índice parcial · ${indice.omitidos} omitidos` : undefined} />
-    <TarjetaMetrica etiqueta="Relaciones" valor={indice?.relaciones.length} />
-    <TarjetaMetrica etiqueta="Sin resolver" valor={indice?.sin_resolver} />
-  {/snippet}
+{#snippet foco()}
+  <FocoPagina tamano="compacto" titulo="Directorio de código"
+    detalle={datos ? (datos.activo ? 'Los agentes reciben los archivos relacionados con sus tareas.' : 'Los agentes trabajan sin contexto del directorio.') : 'Explorá los archivos del último commit y sus relaciones.'}>
+    {#snippet acciones()}
+      {#if controles}{@render controles()}{/if}
+      <BotonPagina tamano="fila" variante="lleno" disabled={ocupado || !datos} ocupado={ocupado} textoOcupado="Actualizando…" onclick={calcular}>
+        {datos?.activo ? 'Actualizar directorio' : 'Calcular y activar'}
+      </BotonPagina>
+      {#if datos}
+        <BotonPagina tamano="fila" variante="suave" disabled={ocupado}
+          onclick={() => datos?.activo ? ejecutar(() => desactivarDirectorio(repo)) : calcular()}>
+          {datos.activo ? 'Pausar contexto' : 'Activar contexto'}
+        </BotonPagina>
+      {/if}
+      <BotonPagina tamano="fila" variante="discreto" disabled={ocupado} onclick={consultar}>Actualizar estado</BotonPagina>
+    {/snippet}
+  </FocoPagina>
+{/snippet}
+
+<PaginaQuimera etiqueta="Directorio de código" {foco}>
+  {#if indice}
+    <p class="resumen-callado">
+      {indice.archivos.length} {indice.archivos.length === 1 ? 'archivo' : 'archivos'} · {indice.relaciones.length} relaciones · {indice.sin_resolver} sin resolver · Commit <code>{indice.commit.slice(0, 12)}</code>{#if indice.parcial} · Índice parcial ({indice.omitidos} omitidos){/if}
+    </p>
+  {/if}
   {#if error}
-    <Tarjeta>
-      <EstadoVacio tipo="error" titulo="No se pudo actualizar el directorio" detalle={error}>
-        <button class="b control-vista" onclick={consultar}>Volver a consultar</button>
-      </EstadoVacio>
-    </Tarjeta>
+    <div role="alert">
+      <VacioPagina frase={`No se pudo actualizar el directorio · ${error}`}>
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={consultar}>Volver a consultar</BotonPagina>{/snippet}
+      </VacioPagina>
+    </div>
   {/if}
   {#if indice}
     <div class="columnas">
-      <Tarjeta titulo={`Árbol del código · ${archivos.length.toLocaleString('es-CR')}`}>
+      <SeccionPagina titulo="Árbol del código" cuenta={archivos.length}>
         {#if archivos.length}
           <ul class="arbol" aria-label="Archivos del commit" use:navegarFilas={'[data-fila]'}>
             {#each carpetas as grupo (grupo.carpeta)}
               <li><details use:plegable open={Boolean(busqueda) || grupo.rutas.includes(elegido)}>
                 <summary data-fila>{grupo.carpeta || 'Raíz del proyecto'} <small>({grupo.rutas.length})</small></summary>
                 <ul>{#each grupo.rutas as archivo (archivo)}
-                  <li><button class="b fila-escritorio" data-fila aria-current={elegido === archivo ? 'true' : undefined}
+                  <li><button class="archivo-fila" data-fila aria-current={elegido === archivo ? 'true' : undefined}
                     onclick={() => elegido = archivo}>{archivo.slice(grupo.carpeta ? grupo.carpeta.length + 1 : 0)}</button></li>
                 {/each}</ul>
               </details></li>
             {/each}
           </ul>
         {:else}
-          <EstadoVacio icono="buscar" titulo={busqueda.trim() ? 'El filtro no encontró archivos en este índice' : 'El commit no contiene archivos de código indexados'}>
-            {#if busqueda.trim() && limpiarBusqueda}
-              <button class="b control-vista" onclick={limpiarBusqueda}>Limpiar búsqueda</button>
+          <VacioPagina frase={busqueda.trim() ? 'El filtro no encontró archivos en este índice' : 'El commit no contiene archivos de código indexados'}>
+            {#snippet accion()}
+              {#if busqueda.trim() && limpiarBusqueda}
+                <BotonPagina tamano="fila" variante="suave" onclick={limpiarBusqueda}>Limpiar búsqueda</BotonPagina>
+              {:else}
+                <BotonPagina tamano="fila" variante="suave" disabled={ocupado} onclick={calcular}>Actualizar directorio</BotonPagina>
+              {/if}
+            {/snippet}
+          </VacioPagina>
+        {/if}
+      </SeccionPagina>
+      {#if archivos.length || elegido}
+        <SeccionPagina titulo="Relaciones directas">
+          {#if elegido}
+            <p class="archivo-elegido"><code>{elegido}</code></p>
+            {#if relaciones.length}
+              <ul class="lista-relaciones" aria-label="Relaciones del archivo seleccionado" use:navegarFilas>
+                {#each relaciones as r}
+                  {@const destino = r.desde === elegido ? r.hacia : r.desde}
+                  <li>
+                    <FilaPagina nombre={destino} estado={r.desde === elegido ? `Importa (${r.tipo})` : `Usado por (${r.tipo})`}
+                      tono="pendiente" onclick={() => elegido = destino} />
+                  </li>
+                {/each}
+              </ul>
             {:else}
-              <button class="b control-vista" disabled={ocupado} onclick={calcular}>Actualizar directorio</button>
+              <VacioPagina frase="Sin relaciones locales para este archivo">
+                {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => elegido = ''}>Quitar selección</BotonPagina>{/snippet}
+              </VacioPagina>
             {/if}
-          </EstadoVacio>
-        {/if}
-      </Tarjeta>
-      {#if archivos.length || elegido}<Tarjeta titulo="Relaciones directas">
-        {#if elegido}
-          <code>{elegido}</code>
-          {#if relaciones.length}
-            <ul aria-label="Relaciones del archivo seleccionado" use:navegarFilas>
-              {#each relaciones as r}
-                <li><button class="b fila-escritorio relacion" data-fila onclick={() => elegido = r.desde === elegido ? r.hacia : r.desde}>
-                  <strong>{r.desde === elegido ? r.hacia : r.desde}</strong>
-                  <small>{r.desde === elegido ? `Importa (${r.tipo})` : `Usado por (${r.tipo})`}</small>
-                </button></li>
-              {/each}
-            </ul>
-          {:else}
-            <EstadoVacio icono="nodo" titulo="Sin relaciones locales para este archivo">
-              <button class="b control-vista" onclick={() => elegido = ''}>Quitar selección</button>
-            </EstadoVacio>
+          {:else if archivos.length}
+            <VacioPagina frase="Elegí un archivo para consultar sus relaciones">
+              {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => elegido = archivos[0]}>Ver primer archivo</BotonPagina>{/snippet}
+            </VacioPagina>
           {/if}
-        {:else if archivos.length}
-          <EstadoVacio icono="nodo" titulo="Selecciona un archivo para consultar sus relaciones">
-            <button class="b control-vista" onclick={() => elegido = archivos[0]}>Ver primer archivo</button>
-          </EstadoVacio>
-        {/if}
-      </Tarjeta>{/if}
+        </SeccionPagina>
+      {/if}
     </div>
   {:else if !error}
-    <Tarjeta titulo="Árbol y relaciones">
-      {#if ocupado}
-        <EstadoVacio tipo="cargando" titulo="Cargando el directorio…" />
-      {:else}
-        <EstadoVacio icono="codigo" titulo="Calcula el índice para explorar el código">
-          <button class="b control-vista" disabled={!datos} onclick={calcular}>Calcular y activar</button>
-        </EstadoVacio>
-      {/if}
-    </Tarjeta>
+    {#if ocupado}
+      <CargaEscritorio mensaje="Cargando el directorio…" />
+    {:else}
+      <VacioPagina frase="Calculá el índice para explorar el código">
+        {#snippet accion()}<BotonPagina tamano="fila" variante="suave" disabled={!datos} onclick={calcular}>Calcular y activar</BotonPagina>{/snippet}
+      </VacioPagina>
+    {/if}
   {/if}
-  <ComoFunciona>
-    <p>Se lee el último commit y se excluyen los cambios locales. El análisis estático aproxima las relaciones. Las referencias sin resolver pueden incluir dependencias externas y rutas calculadas.</p>
-    <p>Admite TypeScript, Svelte, Rust y Python. Procesa hasta 256 archivos, 64 KiB por archivo, 4 MiB de fuentes y 8 segundos. Conserva tres commits por proyecto y aporta hasta 4 KiB de contexto por turno. El cálculo no ejecuta el código.</p>
-  </ComoFunciona>
-</PaginaHerramienta>
+  <p class="nota-pie">Se lee el último commit y se excluyen los cambios locales. Admite TypeScript, Svelte, Rust y Python sin ejecutar código.</p>
+</PaginaQuimera>
 
 <style>
-  .columnas { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:14px; }
-  .arbol { max-height:24rem; overflow:auto; }
-  summary { padding-inline:6px; border-radius:var(--r-control); cursor:default; }
-  summary:hover { background:var(--hover); }
-  details > ul { padding-inline-start:12px; }
-  .relacion { align-items:start; flex-direction:column; gap:2px; }
-  small { color:var(--txt2); }
-  code { overflow-wrap:anywhere; }
+  .resumen-callado { margin: 0; color: var(--txt2); font-size: 14px; }
+  .columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 28px; }
+  .arbol { max-height: 28rem; overflow: auto; }
+  summary { padding: 6px 8px; border-radius: 8px; color: var(--txt); font-size: 14px; cursor: default; }
+  summary:hover { background: var(--hoy-fila); }
+  details > ul { padding-inline-start: 14px; }
+  .archivo-fila { width: 100%; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--txt2); font-size: 14px; text-align: start; }
+  .archivo-fila:hover { background: var(--hoy-fila); color: var(--txt); }
+  .archivo-fila[aria-current='true'] { background: var(--hoy-suave); color: var(--hoy-titulo); font-weight: 600; }
+  .archivo-elegido { margin: 0 0 8px; color: var(--txt2); font-size: 13px; overflow-wrap: anywhere; }
+  .lista-relaciones { display: grid; gap: 2px; }
+  small { color: var(--txt2); font-size: 13px; }
+  code { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  .nota-pie { margin: 8px 0 0; max-width: 65ch; color: var(--txt3); font-size: 13px; }
 </style>

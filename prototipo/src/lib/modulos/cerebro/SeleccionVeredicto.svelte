@@ -1,15 +1,14 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
-  import EtiquetaRodante from '$lib/ui/botones/EtiquetaRodante.svelte';
-  import { relleno } from '$lib/ui/movimiento';
+  import PaginaQuimera from '$lib/ui/pagina/PaginaQuimera.svelte';
+  import FocoPagina from '$lib/ui/pagina/FocoPagina.svelte';
+  import SeccionPagina from '$lib/ui/pagina/SeccionPagina.svelte';
+  import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
+  import VacioPagina from '$lib/ui/pagina/VacioPagina.svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { tick } from 'svelte';
   import { cargarTareas, tareasUI, tareasVisibles } from '$lib/estado';
   import { puedeIntegrarFase } from '$lib/modulos/persistente/faseModelo';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
   import Veredicto from './Veredicto.svelte';
 
   let { proyectoId, controles }: { proyectoId: string; controles?: Snippet } = $props();
@@ -49,15 +48,28 @@
 </script>
 
 {#snippet metricas()}
-  <TarjetaMetrica etiqueta="Fases por integrar" valor={tareasUI.cargado ? fases.length : undefined} />
-  <TarjetaMetrica etiqueta="Tareas con fases por integrar" valor={tareasUI.cargado ? new Set(fases.map(f => f.objetivo)).size : undefined} />
-  <TarjetaMetrica etiqueta="Tareas del proyecto" valor={tareasUI.cargado ? tareas.length : undefined} />
+  {#if tareasUI.cargado}
+    <p class="resumen-callado">
+      {fases.length} {fases.length === 1 ? 'fase por integrar' : 'fases por integrar'} · {new Set(fases.map(f => f.objetivo)).size} tareas con pendientes · {tareas.length} tareas del proyecto
+    </p>
+  {/if}
 {/snippet}
 
 {#snippet ayuda()}
-  <ComoFunciona>
-    <p>El veredicto cubre las comprobaciones habilitadas para el commit candidato y la rama de destino. Las pruebas y la auditoría corresponden a la verificación previa. La revisión de integración no vuelve a ejecutar esas pruebas ni arranca la app.</p>
-  </ComoFunciona>
+  <p class="nota-pie">El veredicto cubre las comprobaciones habilitadas para el commit candidato y la rama de destino. No vuelve a ejecutar pruebas ni arranca la app.</p>
+{/snippet}
+
+{#snippet foco()}
+  <FocoPagina tamano="compacto" titulo="Integración de fases" detalle="Revisá las comprobaciones de una fase antes de integrarla.">
+    {#snippet acciones()}
+      {#if controles}{@render controles()}{/if}
+      {#if elegida}
+        <button bind:this={boton} type="button" class="boton-revisar" disabled={ocupado} onclick={() => { revision = elegida; mensaje = ''; }}>
+          Revisar integración
+        </button>
+      {/if}
+    {/snippet}
+  </FocoPagina>
 {/snippet}
 
 <div tabindex="-1" bind:this={contenido}>
@@ -65,39 +77,47 @@
     <Veredicto objetivo={revision.objetivo} tarea={revision.fase} {ocupado} {controles} {metricas} {ayuda}
       ejecutarAccion={(fn, exito) => void ejecutar(fn, exito)} cerrar={() => void cerrar()} />
   {:else}
-    <PaginaHerramienta titulo="Integración de fases" descripcion="Revisa las comprobaciones de una fase antes de integrarla." {controles} {ocupado} {metricas}>
-      {#snippet principal()}
+    <PaginaQuimera etiqueta="Integración de fases" {foco}>
+      {@render metricas()}
+      {#if mensaje}<p class="aviso-estado" role="status">{mensaje}</p>{/if}
+      <SeccionPagina titulo="Fases por integrar">
         {#if elegida}
-          <button bind:this={boton} class="b primaria-vista" use:relleno disabled={ocupado} onclick={() => { revision = elegida; mensaje = ''; }}>
-            <EtiquetaRodante>Revisar integración</EtiquetaRodante>
-          </button>
-        {/if}
-      {/snippet}
-      {#if mensaje}<Tarjeta><p role="status">{mensaje}</p></Tarjeta>{/if}
-      <Tarjeta titulo="Fases por integrar">
-        {#if elegida}
-          <label>Fase por integrar
+          <label class="campo-select">
+            <span>Fase por integrar</span>
             <select disabled={ocupado} value={clave(elegida)} onchange={e => seleccion = e.currentTarget.value}>
               {#each fases as f (clave(f))}<option value={clave(f)}>{f.titulo}</option>{/each}
             </select>
           </label>
         {:else if tareasUI.error}
-          <EstadoVacio tipo="error" titulo="No se pudo actualizar el estado de las tareas">
-            <button class="b control-vista" onclick={() => void cargarTareas(true)}>Reintentar</button>
-          </EstadoVacio>
+          <VacioPagina frase="No se pudo actualizar el estado de las tareas">
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => void cargarTareas(true)}>Reintentar</BotonPagina>{/snippet}
+          </VacioPagina>
         {:else if tareasUI.cargando}
-          <EstadoVacio tipo="cargando" titulo="Cargando fases…" />
+          <CargaEscritorio mensaje="Cargando fases…" />
         {:else}
-          <EstadoVacio icono="check" titulo="El proyecto no tiene fases pendientes de integración">
-            <button class="b control-vista" onclick={() => void cargarTareas(true)}>Actualizar fases</button>
-          </EstadoVacio>
+          <VacioPagina frase="El proyecto no tiene fases pendientes de integración">
+            {#snippet accion()}<BotonPagina tamano="fila" variante="suave" onclick={() => void cargarTareas(true)}>Actualizar fases</BotonPagina>{/snippet}
+          </VacioPagina>
         {/if}
-      </Tarjeta>
+      </SeccionPagina>
       {@render ayuda()}
-    </PaginaHerramienta>
+    </PaginaQuimera>
   {/if}
 </div>
 
 <style>
-  label { max-width:36rem; }
+  .resumen-callado { margin: 0; color: var(--txt2); font-size: 14px; }
+  .aviso-estado { margin: 0; color: var(--hoy-verde); font-size: 15px; font-weight: 500; }
+  .campo-select { display: grid; gap: 6px; max-width: 36rem; color: var(--txt2); font-size: 14px; }
+  .boton-revisar {
+    min-height: 34px;
+    padding: 7px 15px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--hoy-lleno);
+    color: var(--hoy-sobre-lleno);
+    font: 600 14px var(--sans);
+  }
+  .boton-revisar:hover:not(:disabled) { background: var(--hoy-lleno-hover); }
+  .nota-pie { margin: 8px 0 0; max-width: 65ch; color: var(--txt3); font-size: 13px; }
 </style>
