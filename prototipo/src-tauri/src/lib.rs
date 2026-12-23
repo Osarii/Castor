@@ -194,7 +194,7 @@ pub fn run() {
             }
             if prueba_ui::activa() && (matches!(invoke.message.command(),
                 "iniciar_mision_fiber" | "chat_quimera" | "asistente_consultar" | "crear_objetivo_por_fases"
-                | "planificar_fases" | "extraer_requisitos_plan" | "planificar_decisiones" | "mejorar_prompt_fases"
+                | "planificar_fases" | "planificar_decisiones" | "mejorar_prompt_fases"
                 | "redactar_skill_proyecto" | "aceptar_plan_importacion"
             ) || (invoke.message.command() == "preguntar_fase_en_curso" && !plan_vivo::demo_activo())) {
                 invoke.resolver.reject("La ejecución de agentes está desactivada en el modo de prueba de interfaz");
@@ -363,7 +363,6 @@ pub fn run() {
             vista_fases::detectar_contexto_proyecto,
             vista_fases::actividad_corrida,
             vista_fases::planificar_fases,
-            plan_por_partes::extraer_requisitos_plan,
             instalador_plan::instalacion_stack_estado,
             vista_fases::planificar_decisiones,
             vista_fases::mejorar_prompt_fases,

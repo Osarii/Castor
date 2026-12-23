@@ -68,6 +68,7 @@ pub(super) fn ajustar_recomendaciones(
                     clave: NOMBRE.into(),
                     pregunta: "¿Cómo se llama el negocio o la marca?".into(),
                     obligatorio: true,
+                    fase: None,
                 },
             );
             revision.datos_faltantes.truncate(MAX_DATOS_FALTANTES);

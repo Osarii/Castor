@@ -4,7 +4,8 @@ fn con_reintento<T>(
     instrucciones: &str, previa: Option<&str>, validar: impl Fn(&str) -> Result<T, String>,
     invocar: impl FnMut(&str) -> Result<(String, Option<String>), String>, memoria: Option<&std::path::Path>,
 ) -> Result<(T, Option<String>), String> {
-    super::con_reintento(instrucciones, previa, validar, invocar, memoria, true)
+    super::con_reintento(instrucciones, previa, validar, invocar, memoria, ModoConsulta::Plan)
+        .map(|r| (r.valor, r.modelo))
 }
 
 #[test]
@@ -67,7 +68,7 @@ fn reintento_es_uno_solo_y_acota_la_respuesta() {
     }, None).unwrap_err();
     assert_eq!(llamadas, 2);
     assert!(error.contains("tras un reintento: mal"));
-    assert!(instrucciones_reintento("p", &"ñ".repeat(100_000), "mal", true).chars().count() < 17_000);
+    assert!(instrucciones_reintento("p", &"ñ".repeat(100_000), "mal", ModoConsulta::Plan).chars().count() < 17_000);
 }
 
 #[test]

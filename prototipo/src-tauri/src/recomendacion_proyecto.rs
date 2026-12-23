@@ -48,7 +48,12 @@ pub struct DatoFaltante {
     pub clave: String,
     pub pregunta: String,
     pub obligatorio: bool,
+    /// Fase que usa el dato, cuando la pregunta llega junto con el plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fase: Option<String>,
 }
+
+pub const PEDIR_DATOS_FALTANTES: &str = "En datos_faltantes, lista hasta 5 datos del negocio que necesite el pedido y que la persona no dio, sin escribir «por confirmar» en el prompt. Cada objeto tiene {clave, pregunta, obligatorio}: clave en minúsculas con guiones bajos (usa nombre_negocio para la marca, negocio o proyecto), pregunta en español de una línea sin rutas ni URLs y obligatorio booleano. El nombre es obligatorio si el proyecto tiene una marca visible. Si el nombre ya aparece en el pedido, copia el nombre literal en nombre_negocio_en_pedido. Si es un cambio puntual a un proyecto existente, omite datos_faltantes.";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RevisionPedido {
