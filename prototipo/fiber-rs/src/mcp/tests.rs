@@ -170,12 +170,11 @@ fn biblioteca_mcp_solo_busca_en_el_padre_si_la_carpeta_es_fiber() {
     fs::remove_dir_all(raiz).unwrap();
 }
 
-fn puente_falso(data: &Path, status: u16, registro: Arc<Mutex<Vec<Value>>>) -> u16 {
+fn puente_falso(data: &Path, status: u16, requests: usize, registro: Arc<Mutex<Vec<Value>>>) -> u16 {
     use std::net::TcpListener;
     let listener=TcpListener::bind("127.0.0.1:0").unwrap();
     let port=listener.local_addr().unwrap().port();
     fs::write(data.join("ui-bridge.json"),json!({"puerto":port,"token":"0123456789abcdef0123456789abcdef"}).to_string()).unwrap();
-    let requests=if status==200 {6} else {1};
     thread::spawn(move || { for _ in 0..requests {
         let (mut stream,_)=listener.accept().unwrap();
         let mut req=Vec::new(); let mut buf=[0;1024]; let mut header_end=None; let mut content_len=0usize;
@@ -193,7 +192,7 @@ fn puente_falso(data: &Path, status: u16, registro: Arc<Mutex<Vec<Value>>>) -> u
 #[test]
 fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
     let _guard=entorno(); let data=std::env::temp_dir().join(format!("mcp-ui-{}",Uuid::new_v4())); fs::create_dir_all(&data).unwrap();
-    let registro=Arc::new(Mutex::new(Vec::new())); puente_falso(&data,200,registro.clone());
+    let registro=Arc::new(Mutex::new(Vec::new())); puente_falso(&data,200,6,registro.clone());
     std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
     assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("CASTOR_MCP_PERMITIR_UI=1"));
     std::env::set_var("CASTOR_MCP_PERMITIR_UI","1");
@@ -206,16 +205,134 @@ fn herramientas_ui_envian_acciones_y_validan_permiso_y_puente() {
         ("ui_texto",json!({})),
     ] { assert!(llamar(&data,name,args).unwrap()["ok"].as_bool().unwrap()); }
     assert_eq!(*registro.lock().unwrap(),vec![json!({"accion":"snapshot"}),json!({"accion":"click","ref":"e1"}),json!({"accion":"escribir","ref":"e2","texto":"hola","enviar":true}),json!({"accion":"tecla","tecla":"Control+N"}),json!({"accion":"esperar","texto":"listo","timeout_ms":100}),json!({"accion":"texto"})]);
-    let auth=Arc::new(Mutex::new(Vec::new())); let mut cfg:Value=serde_json::from_slice(&fs::read(data.join("ui-bridge.json")).unwrap()).unwrap(); let port=puente_falso(&data,401,auth);
+    let auth=Arc::new(Mutex::new(Vec::new())); let mut cfg:Value=serde_json::from_slice(&fs::read(data.join("ui-bridge.json")).unwrap()).unwrap(); let port=puente_falso(&data,401,1,auth);
     cfg["puerto"]=json!(port); cfg["token"]=json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); fs::write(data.join("ui-bridge.json"),cfg.to_string()).unwrap();
     assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("401"));
-    let errors=Arc::new(Mutex::new(Vec::new())); puente_falso(&data,400,errors);
+    let errors=Arc::new(Mutex::new(Vec::new())); puente_falso(&data,400,1,errors);
     let error=llamar(&data,"ui_click",json!({"ref":"e27"})).unwrap_err();
     assert!(error.contains("HTTP 400") && error.contains("referencia e27") && error.contains("ui_snapshot"),"{error}");
     fs::remove_file(data.join("ui-bridge.json")).unwrap();
     assert!(llamar(&data,"ui_texto",json!({})).unwrap_err().contains("ui-bridge.json"));
     assert!(llamar(&data,"ui_click",json!({"ref":"../../x"})).is_err());
     std::env::remove_var("CASTOR_MCP_PERMITIR_UI"); let _=fs::remove_dir_all(data);
+}
+
+#[test]
+fn ui_mcp_usa_el_puente_del_padre_de_fiber_con_permiso() {
+    let _guard = entorno();
+    let raiz = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
+    let fiber = raiz.join("fiber");
+    fs::create_dir_all(&fiber).unwrap();
+    let registro = Arc::new(Mutex::new(Vec::new()));
+    puente_falso(&raiz, 200, 1, registro.clone());
+
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+    let error = llamar(&fiber, "ui_texto", json!({})).unwrap_err();
+    assert!(error.contains("Acceso a UI denegado"), "{error}");
+    assert!(registro.lock().unwrap().is_empty());
+
+    std::env::set_var("CASTOR_MCP_PERMITIR_UI", "1");
+    let respuesta = llamar(&fiber, "ui_texto", json!({})).unwrap();
+    assert_eq!(respuesta["texto"], "visible");
+    assert_eq!(*registro.lock().unwrap(), vec![json!({"accion":"texto"})]);
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
+fn ui_mcp_no_busca_en_el_padre_de_una_carpeta_distinta_de_fiber() {
+    let _guard = entorno();
+    let raiz = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
+    let datos = raiz.join("datos");
+    fs::create_dir_all(&datos).unwrap();
+    let registro = Arc::new(Mutex::new(Vec::new()));
+    puente_falso(&raiz, 200, 1, registro.clone());
+
+    std::env::set_var("CASTOR_MCP_PERMITIR_UI", "1");
+    let error = llamar(&datos, "ui_texto", json!({})).unwrap_err();
+    assert!(error.contains("No se encontró el puente de UI"), "{error}");
+    assert!(registro.lock().unwrap().is_empty());
+    assert_eq!(llamar(&raiz, "ui_texto", json!({})).unwrap()["texto"], "visible");
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
+fn ui_mcp_prefiere_el_puente_local_y_devuelve_sus_errores() {
+    let _guard = entorno();
+    let raiz = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
+    let fiber = raiz.join("fiber");
+    fs::create_dir_all(&fiber).unwrap();
+    let padre = Arc::new(Mutex::new(Vec::new()));
+    let local = Arc::new(Mutex::new(Vec::new()));
+    puente_falso(&raiz, 200, 1, padre.clone());
+    puente_falso(&fiber, 200, 1, local.clone());
+
+    std::env::set_var("CASTOR_MCP_PERMITIR_UI", "1");
+    assert_eq!(llamar(&fiber, "ui_texto", json!({})).unwrap()["texto"], "visible");
+    assert_eq!(*local.lock().unwrap(), vec![json!({"accion":"texto"})]);
+
+    let ruta = fiber.join("ui-bridge.json");
+    for (contenido, esperado) in [
+        ("{".to_owned(), "ui-bridge.json inválido"),
+        (json!({"puerto":0}).to_string(), "Puerto inválido"),
+        (json!({"puerto":1,"token":"corto"}).to_string(), "Token inválido"),
+        (" ".repeat(4097), "supera 4096 bytes"),
+    ] {
+        fs::write(&ruta, contenido).unwrap();
+        let error = llamar(&fiber, "ui_texto", json!({})).unwrap_err();
+        assert!(error.contains(esperado), "{error}");
+    }
+    assert!(padre.lock().unwrap().is_empty());
+    fs::remove_file(ruta).unwrap();
+    assert_eq!(llamar(&fiber, "ui_texto", json!({})).unwrap()["texto"], "visible");
+    assert_eq!(*padre.lock().unwrap(), vec![json!({"accion":"texto"})]);
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn ui_mcp_rechaza_un_puente_simbolico_en_la_carpeta_padre() {
+    let _guard = entorno();
+    let raiz = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
+    let fiber = raiz.join("fiber");
+    let destino = raiz.join("destino");
+    fs::create_dir_all(&fiber).unwrap();
+    fs::create_dir_all(&destino).unwrap();
+    let registro = Arc::new(Mutex::new(Vec::new()));
+    puente_falso(&destino, 200, 1, registro.clone());
+    std::os::unix::fs::symlink(destino.join("ui-bridge.json"), raiz.join("ui-bridge.json")).unwrap();
+
+    std::env::set_var("CASTOR_MCP_PERMITIR_UI", "1");
+    let error = llamar(&fiber, "ui_texto", json!({})).unwrap_err();
+    assert!(error.contains("enlace simbólico"), "{error}");
+    assert!(registro.lock().unwrap().is_empty());
+    assert_eq!(llamar(&destino, "ui_texto", json!({})).unwrap()["texto"], "visible");
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+    fs::remove_dir_all(raiz).unwrap();
+}
+
+#[test]
+fn ui_mcp_avisa_si_el_puerto_del_puente_esta_cerrado_y_conserva_el_archivo() {
+    let _guard = entorno();
+    let raiz = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
+    let fiber = raiz.join("fiber");
+    fs::create_dir_all(&fiber).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let puerto = listener.local_addr().unwrap().port();
+    let ruta = raiz.join("ui-bridge.json");
+    let config = json!({"puerto":puerto,"token":"0123456789abcdef0123456789abcdef"}).to_string();
+    fs::write(&ruta, &config).unwrap();
+    drop(listener);
+
+    std::env::set_var("CASTOR_MCP_PERMITIR_UI", "1");
+    let error = llamar(&fiber, "ui_texto", json!({})).unwrap_err();
+    assert!(error.contains("sesión anterior"), "{error}");
+    assert!(error.contains("versión de desarrollo de Quimera con CASTOR_UI_BRIDGE=1"), "{error}");
+    assert_eq!(fs::read_to_string(ruta).unwrap(), config);
+    std::env::remove_var("CASTOR_MCP_PERMITIR_UI");
+    fs::remove_dir_all(raiz).unwrap();
 }
 
 #[test]

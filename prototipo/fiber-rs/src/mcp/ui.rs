@@ -1,8 +1,60 @@
-use std::{fs, io::{Read, Write}, net::{TcpStream, ToSocketAddrs}, path::Path, time::Duration};
+use std::{fs, io::{ErrorKind, Read, Write}, net::{TcpStream, ToSocketAddrs}, path::Path, time::Duration};
 use serde_json::{json, Value};
 use super::*;
 
 pub(super) const UI_MAX_RESPUESTA: usize = 128 * 1024;
+
+fn leer_config_puente(data: &Path) -> Result<Value, String> {
+    const ARCHIVO: &str = "ui-bridge.json";
+    const MAX_BYTES: u64 = 4096;
+    let error_busqueda = |e| format!("No se encontró el puente de UI (ui-bridge.json): {e}");
+    let local = data.join(ARCHIVO);
+    let (ruta, en_padre) = match fs::symlink_metadata(&local) {
+        Ok(_) => (local, false),
+        Err(e) if e.kind() == ErrorKind::NotFound && data.file_name().is_some_and(|n| n == "fiber") => {
+            let padre = data.parent().ok_or_else(|| error_busqueda(e))?;
+            let ruta = padre.join(ARCHIVO);
+            let metadata = fs::symlink_metadata(&ruta).map_err(error_busqueda)?;
+            if metadata.file_type().is_symlink() {
+                return Err("ui-bridge.json en la carpeta padre no puede ser un enlace simbólico".into());
+            }
+            (ruta, true)
+        }
+        Err(e) => return Err(error_busqueda(e)),
+    };
+
+    let mut opciones = fs::OpenOptions::new();
+    opciones.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let flags = if en_padre { libc::O_NOFOLLOW } else { 0 };
+        opciones.custom_flags(flags | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    if en_padre {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        opciones.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
+    }
+    let archivo = opciones.open(ruta).map_err(|e| format!("No se pudo abrir ui-bridge.json: {e}"))?;
+    let metadata = archivo.metadata().map_err(|e| e.to_string())?;
+    if en_padre && metadata.file_type().is_symlink() {
+        return Err("ui-bridge.json en la carpeta padre no puede ser un enlace simbólico".into());
+    }
+    if !metadata.is_file() {
+        return Err("ui-bridge.json debe ser un archivo regular".into());
+    }
+    if metadata.len() > MAX_BYTES {
+        return Err("ui-bridge.json supera 4096 bytes".into());
+    }
+    let mut bytes = Vec::new();
+    archivo.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("ui-bridge.json supera 4096 bytes".into());
+    }
+    serde_json::from_slice(&bytes).map_err(|e| format!("ui-bridge.json inválido: {e}"))
+}
 
 pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, String> {
     if std::env::var("CASTOR_MCP_PERMITIR_UI").as_deref() != Ok("1") {
@@ -30,15 +82,18 @@ pub(super) fn ui_llamar(data: &Path, name: &str, args: &Value) -> Result<Value, 
         "ui_texto" => json!({"accion":"texto"}),
         _ => unreachable!(),
     };
-    let config = data.join("ui-bridge.json");
-    let metadata=fs::metadata(&config).map_err(|e| format!("No se encontró el puente de UI (ui-bridge.json): {e}"))?;
-    if metadata.len()>4096 { return Err("ui-bridge.json supera 4096 bytes".into()); }
-    let cfg: Value=serde_json::from_slice(&fs::read(&config).map_err(|e|e.to_string())?).map_err(|e|format!("ui-bridge.json inválido: {e}"))?;
+    let cfg = leer_config_puente(data)?;
     let port=cfg.get("puerto").and_then(Value::as_u64).filter(|p| (1..=65535).contains(p)).ok_or("Puerto inválido en ui-bridge.json")? as u16;
     let token=cfg.get("token").and_then(Value::as_str).filter(|s|s.len()==32 && s.bytes().all(|b| b.is_ascii_hexdigit())).ok_or("Token inválido en ui-bridge.json")?;
     let socket=("127.0.0.1",port).to_socket_addrs().map_err(|e|e.to_string())?.next().ok_or("No se pudo resolver localhost")?;
     if !socket.ip().is_loopback() { return Err("El puente UI solo admite localhost".into()); }
-    let mut stream=TcpStream::connect_timeout(&socket,Duration::from_secs(2)).map_err(|e|format!("No se pudo conectar al puente de UI en localhost:{port}: {e}"))?;
+    let mut stream = TcpStream::connect_timeout(&socket, Duration::from_secs(2)).map_err(|e| {
+        if e.kind() == ErrorKind::ConnectionRefused {
+            "El puente de UI quedó de una sesión anterior. Abra la versión de desarrollo de Quimera con CASTOR_UI_BRIDGE=1.".into()
+        } else {
+            format!("No se pudo conectar al puente de UI en localhost:{port}: {e}")
+        }
+    })?;
     // El puente espera hasta 35 s al webview (y ui_esperar hasta 30 s): el cliente debe esperar más que eso.
     stream.set_read_timeout(Some(Duration::from_secs(45))).map_err(|e|e.to_string())?;
     stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|e|e.to_string())?;
