@@ -80,20 +80,30 @@ impl FaseWorktree {
 
     /// Registra en la rama de la fase lo que dejó el agente y devuelve el SHA del commit.
     pub fn confirmar(&self, mensaje: &str) -> Result<String, String> {
-        self.confirmar_con_arbol(mensaje, None)
+        self.confirmar_fase(mensaje, None, &["**".into()])
     }
 
+    #[cfg(test)]
     pub(crate) fn confirmar_auditada(&self, mensaje: &str, arbol: &str) -> Result<String, String> {
-        self.confirmar_con_arbol(mensaje, Some(arbol))
+        self.confirmar_fase(mensaje, Some(arbol), &["**".into()])
     }
 
-    fn confirmar_con_arbol(&self, mensaje: &str, auditado: Option<&str>) -> Result<String, String> {
+    /// Deja fuera del commit lo que generó una herramienta sin estar en el `alcance` de la fase.
+    pub(crate) fn confirmar_fase(&self, mensaje: &str, auditado: Option<&str>, alcance: &[String]) -> Result<String, String> {
         let wt = self.ruta();
         // La exclusión exacta en la raíz usa [n] para que Git no intente agregar la carpeta ignorada.
         let mut args = vec!["add", "-A", "--", ".", ":(exclude,icase).quimera", ":(exclude,icase).quimera/**", ":(top,glob,exclude)[n]ode_modules", ":(glob,exclude)**/node_modules/**"];
         let caches: Vec<_> = crate::dependencias_stack::CACHES_PRUEBAS.iter().flat_map(|p| [format!(":(top,glob,exclude)[{}]{}", &p[..1], &p[1..]), format!(":(glob,exclude)**/{p}/**")]).collect();
         args.extend(caches.iter().map(String::as_str));
         git_seguro(wt, &args)?;
+        let preparados = git_seguro(wt, &["diff", "--cached", "--name-only", "--no-renames", "-z"])?;
+        let generados: Vec<_> = preparados.split_terminator('\0')
+            .filter(|ruta| crate::generados::omitible(wt, ruta, alcance)).collect();
+        for bloque in generados.chunks(200) {
+            let mut args = vec!["--literal-pathspecs", "reset", "-q", "HEAD", "--"];
+            args.extend(bloque);
+            git_seguro(wt, &args)?;
+        }
         let reservados = git_seguro(wt, &["diff", "--cached", "--name-only", "-z"])?;
         if reservados.split_terminator('\0').any(crate::contratos::es_reservado) {
             return Err("MODULOS_RESERVADO: .quimera/ nunca se confirma".into());

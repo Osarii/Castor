@@ -221,8 +221,8 @@ pub(super) fn completar_evidencia(
 }
 
 /// Respaldo completo contra la base, incluidos archivos heredados del intento anterior.
-pub(super) fn completar_candidato(ev: &mut EvidenciaCorrida, repo: &Path, base: &str) -> Result<(), String> {
-    let archivos = crate::safe_git::archivos_modificados(repo)?;
+pub(super) fn completar_candidato(ev: &mut EvidenciaCorrida, repo: &Path, base: &str, alcance: &[String]) -> Result<(), String> {
+    let archivos = crate::generados::modificados(repo, alcance)?;
     crate::secretos::revisar_archivos(repo, &archivos)?;
     let diffs = crate::evidence::diff_checkpoint(repo, base, &archivos)?;
     for diff in &diffs {

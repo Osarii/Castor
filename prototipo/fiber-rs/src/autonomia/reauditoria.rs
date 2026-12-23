@@ -113,15 +113,16 @@ fn comando_con_proveedor(
         if status == "VERIFIED" {
             ev.changed_files = archivos.clone();
             ev.file_diffs = crate::evidence::diff_fase(repo, &snapshot.base)?;
+            crate::generados::limpiar_evidencia(&mut ev, repo, &m.authorized_files);
             if let Some(fase) = &fase {
-                let sha = fase.confirmar_auditada(&format!("Fase {tid} ({run}) reauditada"), &snapshot.arbol)?;
+                let sha = fase.confirmar_fase(&format!("Fase {tid} ({run}) reauditada"), Some(&snapshot.arbol), &m.authorized_files)?;
                 resultado_fase = Some(super::intento::ResultadoFase { rama: fase.rama.clone(), commit: Some(sha) });
             }
         }
         guardar_resultado(data, &ev)?;
         if status != "VERIFIED" {
             if let Some(fase) = &fase {
-                obj.tareas[i].checkpoint = crate::fase_silencio::conservar(data, fase, false)?;
+                obj.tareas[i].checkpoint = crate::fase_silencio::conservar_en_alcance(data, fase, false, &m.authorized_files)?;
             }
         }
         if !obj.tareas[i].uso_intentos.iter().any(|uso| uso.mision == run) {

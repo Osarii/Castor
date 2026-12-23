@@ -97,8 +97,10 @@ fn aviso_local(motivo: &str, rutas: &[String], automatico: bool, solucion: &str)
     }
 }
 
-fn comprobar_cambios_seguidos(repo: &Path, automatico: bool) -> Result<(), String> {
-    let rutas = archivos_seguidos_modificados(repo)?;
+/// Lo que regenera una herramienta fuera del `alcance` no impide fusionar: si la rama lo toca, Git se niega.
+fn comprobar_cambios_seguidos(repo: &Path, automatico: bool, alcance: &[String]) -> Result<(), String> {
+    let mut rutas = archivos_seguidos_modificados(repo)?;
+    rutas.retain(|r| !crate::generados::omitible(repo, r, alcance));
     if rutas.is_empty() {
         return Ok(());
     }
@@ -154,12 +156,15 @@ fn integrar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid:
         .and_then(|v| v.manifiesto.pointer("/project/repo")).and_then(Value::as_str)
         .ok_or("Falta repo en el manifiesto")?.to_string();
     let repo = Path::new(&repo_txt);
+    let alcance: Vec<String> = tarea.entrada.variantes.get(tarea.variante)
+        .and_then(|v| serde_json::from_value(v.manifiesto["authorized_files"].clone()).ok())
+        .unwrap_or_else(|| vec!["**".into()]);
 
     comprobar_bloqueo_host(repo)?;
     let destino = git_seguro(repo, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .map_err(|_| "El repositorio está en HEAD desacoplado; cambie a una rama antes de integrar".to_string())?;
     let base_destino = head_sha(repo)?;
-    comprobar_cambios_seguidos(repo, automatico)?;
+    comprobar_cambios_seguidos(repo, automatico, &alcance)?;
     let tip = git_seguro(repo, &["rev-parse", "--verify", &format!("refs/heads/{rama}^{{commit}}")])
         .map_err(|_| format!("La rama {rama} de la fase ya no existe"))?;
     if automatico && tarea.commit_fase.is_none() {
@@ -203,7 +208,7 @@ fn integrar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid:
         })?;
     }
 
-    comprobar_cambios_seguidos(repo, automatico)?;
+    comprobar_cambios_seguidos(repo, automatico, &alcance)?;
     let choques = rutas_en_choque(repo, &base_destino, &tip)?;
     if !choques.is_empty() {
         return Err(aviso_choque_con_sueltos(&choques, automatico));
@@ -245,7 +250,7 @@ fn integrar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, tid:
             if !rutas.is_empty() {
                 return Err(aviso_choque_con_sueltos(&rutas, automatico));
             }
-            comprobar_cambios_seguidos(repo, automatico)?;
+            comprobar_cambios_seguidos(repo, automatico, &["**".into()])?;
             return Err(e);
         }
         let motivo = format!("CONFLICTO_INTEGRACION: la rama {rama} no se integra limpiamente: conflicto en {choques}");

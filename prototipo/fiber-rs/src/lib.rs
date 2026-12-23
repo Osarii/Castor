@@ -15,6 +15,7 @@ pub mod apps;
 pub mod biblioteca;
 
 pub mod evidence;
+mod generados;
 pub mod datos_locales;
 pub mod entrega_pr;
 pub mod isolation;

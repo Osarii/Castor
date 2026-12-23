@@ -125,8 +125,14 @@ pub(crate) fn checkpoint(data: &Path, fase: &FaseWorktree) -> Result<Option<Chec
     }))
 }
 
+#[cfg(test)]
 pub(crate) fn conservar(data: &Path, fase: &FaseWorktree, desde_pruebas: bool) -> Result<Option<CheckpointTarea>, String> {
-    let archivos = crate::safe_git::archivos_modificados(fase.ruta())?;
+    conservar_en_alcance(data, fase, desde_pruebas, &["**".into()])
+}
+
+/// Guarda el trabajo de la fase, sin lo que generó una herramienta fuera del `alcance`.
+pub(crate) fn conservar_en_alcance(data: &Path, fase: &FaseWorktree, desde_pruebas: bool, alcance: &[String]) -> Result<Option<CheckpointTarea>, String> {
+    let archivos = crate::generados::modificados(fase.ruta(), alcance)?;
     if !crate::objetivo_resultado::ruta_resultado(data, &fase.run_id).is_ok_and(|ruta| ruta.is_file()) {
         crate::relevo_fase::guardar_cierre(data, &fase.run_id, fase.ruta(), &archivos, Some("INTENTO_INTERRUMPIDO"));
     }
@@ -157,18 +163,21 @@ pub(crate) fn recuperar(data: &Path, m: &ManifiestoMision, run: &str) -> Result<
         return Ok(None);
     }
     if let Some(fase) = listar_fases(data).into_iter().find(|f| f.run_id == run) {
-        if fase.ruta().is_dir() { return conservar(data, &fase, false); }
+        if fase.ruta().is_dir() { return conservar_en_alcance(data, &fase, false, &m.authorized_files); }
         if let Some(c) = checkpoint(data, &fase)? { return Ok(Some(c)); }
     }
     let c = desde_resultado(data, m, run)?;
-    if c.is_none() && crate::objetivo_resultado::leer_evidencia(data, run)?.is_some_and(|ev| !ev.changed_files.is_empty()) {
+    if c.is_none() && crate::objetivo_resultado::leer_evidencia(data, run)?.is_some_and(|ev| ev.changed_files.iter().any(|p| !crate::generados::sin_autorizar(p, &m.authorized_files))) {
         return Err("No se pudo recuperar el trabajo guardado: faltan parches completos. Conserva el respaldo o elige «Empezar de cero».".into());
     }
     Ok(c)
 }
 
 pub(crate) fn desde_resultado(data: &Path, m: &ManifiestoMision, run: &str) -> Result<Option<CheckpointTarea>, String> {
-    let Some(ev) = crate::objetivo_resultado::leer_evidencia(data, run)? else { return Ok(None) };
+    let Some(mut ev) = crate::objetivo_resultado::leer_evidencia(data, run)? else { return Ok(None) };
+    let alcance = ev.alcance_con_instalacion(&m.authorized_files);
+    ev.changed_files.retain(|p| !crate::generados::sin_autorizar(p, &alcance));
+    ev.file_diffs.retain(|d| !crate::generados::sin_autorizar(&d.path, &alcance));
     if ev.project_id != m.project.id || ev.objective != m.objective {
         return Err("El resultado guardado pertenece a otro proyecto u objetivo".into());
     }
@@ -185,7 +194,7 @@ pub(crate) fn desde_resultado(data: &Path, m: &ManifiestoMision, run: &str) -> R
 fn reconstruir(data: &Path, m: &ManifiestoMision, c: &CheckpointTarea, run: &str, meta: Option<&Value>) -> Result<FaseWorktree, String> {
     if c.base_commit != m.project.base_commit { return Err("La base del punto de control cambió".into()); }
     let mut m = m.clone();
-    let diffs: Vec<crate::evidence::DiffArchivo> = if let Some(p) = meta.and_then(|v| v.get("parches")) {
+    let mut diffs: Vec<crate::evidence::DiffArchivo> = if let Some(p) = meta.and_then(|v| v.get("parches")) {
         if let Some(rutas) = meta.and_then(|v| v.get("archivos_instalacion")) {
             m.authorized_files.extend(serde_json::from_value::<Vec<String>>(rutas.clone()).map_err(|e| e.to_string())?);
         }
@@ -196,6 +205,10 @@ fn reconstruir(data: &Path, m: &ManifiestoMision, c: &CheckpointTarea, run: &str
         m.authorized_files = ev.alcance_con_instalacion(&m.authorized_files);
         ev.file_diffs
     };
+    // Los puntos de control anteriores incluían lo que generan las herramientas.
+    diffs.retain(|d| !crate::generados::sin_autorizar(&d.path, &m.authorized_files));
+    let tocados: Vec<_> = c.archivos_tocados.iter()
+        .filter(|a| !crate::generados::sin_autorizar(a, &m.authorized_files)).collect();
     if diffs.is_empty() || diffs.iter().any(|d| d.truncated || d.resumen || d.patch.is_empty()
         || !c.archivos_tocados.contains(&d.path) || crate::evidence::es_basura_del_sistema(&d.path)) {
         return Err("Los parches del candidato no están completos".into());
@@ -208,7 +221,7 @@ fn reconstruir(data: &Path, m: &ManifiestoMision, c: &CheckpointTarea, run: &str
         let _ = fs::remove_file(parche);
         aplicado?;
         let (_, archivos) = capturar(&fase, &m)?;
-        if archivos.iter().any(|a| !c.archivos_tocados.contains(a)) || c.archivos_tocados.iter().any(|a| !archivos.contains(a)) {
+        if archivos.iter().any(|a| !c.archivos_tocados.contains(a)) || tocados.iter().any(|a| !archivos.contains(a)) {
             return Err("Los archivos reconstruidos no coinciden con el punto de control".into());
         }
         let ruta = ruta_meta(data, run);

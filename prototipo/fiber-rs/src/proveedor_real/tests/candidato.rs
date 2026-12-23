@@ -342,3 +342,33 @@ fn pruebas_con_stdout_conservan_el_aviso_de_limpieza_en_evidencia() {
     assert!(resultado.output.contains(crate::isolation::AVISO_PROCESOS_PRUEBAS));
     fs::remove_dir_all(repo).unwrap();
 }
+
+#[test]
+fn los_esquemas_de_tauri_no_frenan_al_implementador_ni_a_las_pruebas() {
+    const ESQUEMA: &str = "src-tauri/gen/schemas/desktop-schema.json";
+    struct Regenera(AislamientoGuion);
+    impl Aislamiento for Regenera {
+        fn nombre(&self) -> &'static str { "regenera-esquemas" }
+        fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            if sol.programa == "fake-test" { fs::write(sol.cwd.join(ESQUEMA), "pruebas").unwrap(); }
+            self.0.ejecutar(sol)
+        }
+    }
+    let (cfg, _, repo) = cfg_con_repo();
+    fs::create_dir_all(repo.join("src-tauri/gen/schemas")).unwrap();
+    fs::write(repo.join(ESQUEMA), "base").unwrap();
+    git_seguro(&repo, &["add", "."]).unwrap();
+    git_seguro(&repo, &["commit", "-m", "base con esquema"]).unwrap();
+    let base = crate::safe_git::head_sha(&repo).unwrap();
+    let manifiesto = manifiesto_prueba(base.clone());
+    let proveedor = ProveedorMisionReal::nuevo(cfg, Arc::new(Regenera(AislamientoGuion {
+        auditor_stdout: r#"{"result":"{\"verdict\":\"PASS\",\"findings\":[],\"reviewed_files\":[\"src/a.js\",\"src/b.js\"]}"}"#.into(),
+        codex_archivos: vec!["src/a.js".into(), ESQUEMA.into(), "src-tauri/gen/schemas/capabilities.json".into()],
+        prompts_auditor: Default::default(), comandos_pruebas_vistos: Default::default(),
+    })), vec!["fake-test".into()], true, Arc::new(AtomicBool::new(false)))
+        .con_contexto_auditoria(base, manifiesto.authorized_files.clone());
+    let res = ejecutar_mision_s0(&manifiesto, &proveedor);
+    assert_eq!(res.status, "VERIFIED", "{res:?}");
+    assert_eq!(res.changed_files, ["src/a.js", "src/b.js"]);
+    fs::remove_dir_all(repo).unwrap();
+}

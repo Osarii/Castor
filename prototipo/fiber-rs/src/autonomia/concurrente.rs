@@ -395,12 +395,14 @@ fn lanzar<'scope, 'env, 'a>(
             Err(_) => evidencia_fallida(&hilo_run, &manifiesto_fase, "FASE_PANIC: el ejecutor de la fase terminó con un pánico".into()),
         };
         completar_evidencia(&mut evidencia, Path::new(&ruta), archivos_antes, &hilo_identidad, prueba.as_deref());
+        let alcance = evidencia.alcance_con_instalacion(&manifiesto_fase.authorized_files);
+        crate::generados::limpiar_evidencia(&mut evidencia, Path::new(&ruta), &alcance);
         if cancelar.load(std::sync::atomic::Ordering::SeqCst) && evidencia.status == "VERIFIED" {
             evidencia.status = "CANCELLED".into();
             evidencia.reason = Some("RUN_CANCELLED".into());
         }
         if evidencia.status != "VERIFIED" {
-            let _ = super::intento::completar_candidato(&mut evidencia, Path::new(&ruta), &manifiesto_fase.project.base_commit);
+            let _ = super::intento::completar_candidato(&mut evidencia, Path::new(&ruta), &manifiesto_fase.project.base_commit, &alcance);
         }
         crate::secretos::redactar_evidencia(&mut evidencia);
         crate::relevo_fase::guardar_cierre(data_dir, &hilo_run, Path::new(&ruta), &evidencia.changed_files,
@@ -433,6 +435,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     let cancelada = actual.cancelado || vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
     let reanudar = cancelada && (crate::corrida_silencio::reanudacion_solicitada(&actual, &vuelo.tarea_id)
         || actual.tareas.iter().any(|t| t.entrada.id == vuelo.tarea_id && t.destrabador.cancelando.as_deref() == Some(&vuelo.run_id)));
+    let alcance = evidencia.alcance_con_instalacion(&vuelo.manifiesto.authorized_files);
     let mut commit = None;
     if !cancelada && es_exito(&evidencia, &vuelo.manifiesto) {
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
@@ -440,11 +443,8 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
             .and_then(|archivos| crate::secretos::revisar_archivos(vuelo.fase.ruta(), &archivos))
             .and_then(|()| {
                 let mensaje = format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id);
-                if let Some(arbol) = evidencia.extra.pointer("/audit_snapshot/arbol").and_then(Value::as_str) {
-                    vuelo.fase.confirmar_auditada(&mensaje, arbol)
-                } else {
-                    vuelo.fase.confirmar(&mensaje)
-                }
+                let arbol = evidencia.extra.pointer("/audit_snapshot/arbol").and_then(Value::as_str);
+                vuelo.fase.confirmar_fase(&mensaje, arbol, &alcance)
             });
         match confirmado {
             Ok(sha) => commit = Some(sha),
@@ -452,7 +452,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
                 evidencia.status = "FAILED".into();
                 evidencia.reason = Some("FASE_COMMIT_FALLIDO".into());
                 evidencia.error = Some(e);
-                let _ = super::intento::completar_candidato(&mut evidencia, vuelo.fase.ruta(), &vuelo.fase.base_commit);
+                let _ = super::intento::completar_candidato(&mut evidencia, vuelo.fase.ruta(), &vuelo.fase.base_commit, &alcance);
                 crate::relevo_fase::guardar_cierre(data_dir, &vuelo.run_id, vuelo.fase.ruta(), &evidencia.changed_files,
                     evidencia.reason.as_deref());
                 guardar_resultado(data_dir, &evidencia)?;
@@ -463,7 +463,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     let checkpoint = if commit.is_none() {
         let desde_pruebas = !cancelada && !matches!(evidencia.reason.as_deref(),
             Some(crate::mission_orchestration::FALLO_PRUEBAS | "MAX_REPAIRS_EXCEEDED" | "REPAIR_NO_CHANGES" | "REPAIR_REPEATED_CAUSE" | "AUDITOR_BLOCK" | "AUDITOR_REPAIR"));
-        match crate::fase_silencio::conservar(data_dir, &vuelo.fase, desde_pruebas) {
+        match crate::fase_silencio::conservar_en_alcance(data_dir, &vuelo.fase, desde_pruebas, &alcance) {
             Ok(c) => c,
             Err(e) => { error_checkpoint = Some(e); None }
         }

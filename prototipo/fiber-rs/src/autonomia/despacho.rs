@@ -194,6 +194,8 @@ fn paso_filtrado(
             });
             completar_evidencia(&mut evidencia, repo, archivos_antes, &identidad_git_antes,
                 tarea.entrada.prueba_aceptacion.as_deref());
+            let alcance = evidencia.alcance_con_instalacion(&manifiesto.authorized_files);
+            crate::generados::limpiar_evidencia(&mut evidencia, repo, &alcance);
             crate::secretos::redactar_evidencia(&mut evidencia);
 
             // Guardar la evidencia final en `objetivos-resultados/`

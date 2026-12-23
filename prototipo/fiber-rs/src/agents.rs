@@ -755,7 +755,7 @@ impl EjecutorMision for EjecutorAgentes {
             res.error = Some(motivo);
         }
         let tarea_modulos = crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id,
-            crate::safe_git::archivos_modificados(&self.config.worktree)?);
+            crate::generados::modificados(&self.config.worktree, &manifiesto.authorized_files)?);
         crate::contratos::motor::con_contexto(Some(contexto_modulos), || {
             crate::contratos::motor::terminar(&tarea_modulos, &mut res);
         });
@@ -763,7 +763,7 @@ impl EjecutorMision for EjecutorAgentes {
         let dictamen = proveedor.ultimo_dictamen().unwrap_or_else(|| json!({
             "audit_findings": [], "audit_raw_verdict": null, "audit_response_excerpt": "",
         }));
-        let (file_diffs, diff_error) = match crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit) {
+        let (mut file_diffs, diff_error) = match crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit) {
             Ok(diffs) => (diffs, None),
             Err(error) => {
                 let aviso = crate::secretos::redactar(&error);
@@ -787,6 +787,7 @@ impl EjecutorMision for EjecutorAgentes {
                 alcance_efectivo.push(ruta.clone());
             }
         }
+        file_diffs.retain(|d| !crate::generados::omitible(&self.config.worktree, &d.path, &alcance_efectivo));
         let avisos_alcance: Vec<String> = res
             .pruebas_autorizadas
             .iter()

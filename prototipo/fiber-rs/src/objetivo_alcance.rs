@@ -73,8 +73,14 @@ impl AjusteIntento {
         if tarea.entrada.archivos_aceptacion.iter().any(|p| ruta_autorizada(p, rutas)) {
             return Err("El alcance nuevo incluye archivos de aceptación protegidos".into());
         }
-        if tarea.checkpoint.as_ref().is_some_and(|c|
-            !crate::scope_audit::auditar_alcance(&c.archivos_tocados, rutas).ok) {
+        let anterior = tarea.entrada.variantes.get(tarea.variante)
+            .and_then(|v| serde_json::from_value::<ManifiestoMision>(v.manifiesto.clone()).ok())
+            .map(|m| m.authorized_files).unwrap_or_else(|| vec!["**".into()]);
+        if tarea.checkpoint.as_ref().is_some_and(|c| {
+            let archivos: Vec<_> = c.archivos_tocados.iter()
+                .filter(|r| !crate::generados::sin_autorizar(r, &anterior)).cloned().collect();
+            !crate::scope_audit::auditar_alcance(&archivos, rutas).ok
+        }) {
             return Err("El alcance nuevo debe incluir los archivos del trabajo guardado".into());
         }
         for variante in &tarea.entrada.variantes {
@@ -165,5 +171,16 @@ mod tests {
         o.tareas[0].estado = EstadoTarea::Pendiente;
         o.tareas[0].entrada.archivos_aceptacion = vec!["aceptacion.rs".into()];
         assert!(ampliar(&mut o, "web", true).is_err());
+    }
+
+    #[test]
+    fn los_esquemas_de_un_checkpoint_viejo_no_impiden_ajustar_el_alcance() {
+        let mut o = guardado();
+        let ajuste = AjusteIntento { texto: "sigue".into(), alcance: Some(vec!["src/**".into()]) };
+        for (extra, admite) in [("src-tauri/gen/schemas/x.json", true), ("nuevo.txt", false)] {
+            o.tareas[0].checkpoint = Some(crate::objetivos::CheckpointTarea { run_id: uuid::Uuid::new_v4().to_string(),
+                base_commit: "a".repeat(40), base_rama: None, archivos_tocados: vec!["src/a.rs".into(), extra.into()] });
+            assert_eq!(ajuste.validar(&o.tareas[0]).is_ok(), admite, "{extra}");
+        }
     }
 }

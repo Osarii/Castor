@@ -618,6 +618,9 @@ impl ProveedorMision for ProveedorMisionReal {
             .cloned().collect::<std::collections::BTreeSet<_>>()
             .into_iter().collect();
         crate::secretos::revisar_archivos(&self.config.worktree, &archivos)?;
+        let alcance = self.alcance_actual();
+        let archivos: Vec<String> = archivos.into_iter()
+            .filter(|r| !crate::generados::omitible(&self.config.worktree, r, &alcance)).collect();
         let tarea = crate::contratos::Tarea { archivos: archivos.clone(), ..tarea };
         let hallazgos_fin = crate::contratos::motor::con_contexto(
             self.contexto_modulos.clone(),
@@ -657,7 +660,7 @@ impl ProveedorMision for ProveedorMisionReal {
         let repo = guard.as_ref().map_or(&self.config.worktree, |c| &c.ruta);
         self.preparar_dependencias(repo, true)?;
         self.exigir_instalacion(repo)?;
-        archivos_modificados(repo)
+        crate::generados::modificados(repo, &self.alcance_actual())
     }
 
     fn archivos_instalacion(&self) -> Vec<String> { self.archivos_instalados() }

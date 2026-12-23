@@ -99,6 +99,9 @@ impl ProveedorMisionReal {
         rutas.extend(self.archivos_instalados());
         rutas.sort();
         rutas.dedup();
+        // Compilar las pruebas regenera estos archivos: no cuentan como un cambio del candidato.
+        let alcance = self.alcance_actual();
+        rutas.retain(|r| !crate::generados::omitible(ruta_candidato, r, &alcance));
         // La huella se toma después de generar los lockfiles autorizados.
         let antes = huella_candidato(ruta_candidato, &rutas)?;
         let tmp = ruta_candidato.join(".fiber-tmp");
