@@ -47,6 +47,11 @@
 
   const cargarProyecto = () => import('$lib/modulos/proyecto/Proyecto.svelte');
   const { nav, resolverFases, irSeccion, irProyecto, irTarea, irPestana, retroceder } = usarNavegacion();
+  const SECCIONES_HOY: readonly (typeof nav.seccion)[] = [
+    'bot-quimera', 'apps', 'agentes', 'skills', 'terminal', 'navegador', 'notas',
+    'complementos', 'cerebro', 'preguntas', 'biblioteca', 'reuniones', 'reportes',
+    'inspector', 'coordinar', 'automatizaciones',
+  ];
   const tareas = $derived(tareasVisibles());
   const grupos = $derived(agruparTareas(tareas));
   $effect.pre(() => { resolverFases(); });
@@ -56,8 +61,7 @@
   const mostrarHoy = $derived(!nav.proyecto && (nav.seccion === 'hoy' || !!seccionDeHoy(nav.seccion)));
   // Las pantallas con el estilo de Hoy comparten su fondo hasta el borde de la ventana.
   const fondoHoy = $derived(mostrarHoy || !!nav.proyecto || ['fases-proyecto', 'lista-proyectos', 'proyectos'].includes(nav.seccion));
-  // Solo el color: el inspector de estas vistas sigue siendo el suyo.
-  const estiloHoy = $derived(fondoHoy || ['bot-quimera', 'apps', 'agentes'].includes(nav.seccion));
+  const estiloHoy = $derived(fondoHoy || SECCIONES_HOY.includes(nav.seccion));
   const cierres = usarBitacora(() => tareas.filter(t => mostrarHoy || t.objetivo.tareas.some(f => f.estado === 'verificada')), verificacionesDesdeBitacora, servicioObjetivos.historial);
   const atencionHoyActual = $derived(atencionHoy(tareas, cierres.datos, datos.ahora));
   const siguiente = $derived(siguienteQueNecesita(mostrarHoy ? atencionHoyActual.decisiones : tareas, nav.tarea));
@@ -701,7 +705,7 @@
   .barra.plegada { padding-inline-start:78px; }
   .barra h1 { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin:0; }
   .espacio { flex:1 0 20px; align-self:stretch; }
-  .barra :is(button,select) { height:28px; min-height:28px; flex:none; }
+  .barra button { height:28px; min-height:28px; flex:none; }
   .barra .buscar { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
   kbd { color:var(--txt3); font-size:11px; }
   .controles-vista { min-width:0; background:transparent; }
