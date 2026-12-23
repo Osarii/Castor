@@ -34,6 +34,8 @@ export interface EstadoFasesPrevistas {
   puedePlanificar: boolean;
   puedeCrear: boolean;
   faltaPlan: string;
+  etiquetaPlan?: string;
+  mensajeAvance?: string;
 }
 
 export const ESTADO_FASES_VACIO: EstadoFasesPrevistas = {
@@ -88,11 +90,12 @@ export function explicitarDependencias(fases: FasePrevista[]) {
   }));
 }
 
-type EdicionFase = 'subir' | 'bajar' | 'unir' | 'partir';
+type EdicionFase = 'subir' | 'bajar' | 'unir' | 'partir' | 'quitar';
 
 export function puedeEditarEstructura(fases: FasePrevista[], i: number, accion: EdicionFase): boolean {
   const fase = fases[i];
   if (!fase || fase.lote_datos) return false;
+  if (accion === 'quitar') return fases.length > 2;
   if (accion === 'partir') {
     return fases.length < 50 && fases.filter(f => !f.lote_datos || f.lote_datos.desde === 1).length < 6;
   }
@@ -108,6 +111,10 @@ export function editarEstructura(
   const fase = fases[i];
   const unir = (a: string[] = [], b: string[] = []) => [...new Set([...a, ...b])];
   const lista = [...fases];
+  if (accion === 'quitar') {
+    lista.splice(i, 1);
+    return lista.map(f => ({ ...f, depende_de: unir(f.depende_de?.flatMap(d => d === fase.id ? fase.depende_de ?? [] : [d])) }));
+  }
   if (accion === 'subir' || accion === 'bajar') {
     const j = i + (accion === 'subir' ? -1 : 1);
     [lista[i], lista[j]] = [lista[j], lista[i]];
@@ -133,6 +140,7 @@ export function editarEstructura(
     criterios: unir(fase.criterios, siguiente.criterios),
     pruebas: unir(fase.pruebas, siguiente.pruebas),
     endpoints: unir(fase.endpoints, siguiente.endpoints),
+    ...(fase.requisitos || siguiente.requisitos ? { requisitos: unir(fase.requisitos, siguiente.requisitos) } : {}),
     ruta_captura: fase.ruta_captura ?? siguiente.ruta_captura,
     depende_de: unir(fase.depende_de, siguiente.depende_de).filter(d => d !== fase.id && d !== siguiente.id),
   });

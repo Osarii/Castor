@@ -729,7 +729,7 @@
       {#if cargaPlan}
         <section class="carga-plan" aria-label="Progreso de planificación">
           <div class="carga-plan-texto">
-            <span class="carga-plan-mensaje" aria-live="polite">{cargaPlan.mensaje}</span>
+            <span class="carga-plan-mensaje" aria-live="polite">{estadoPlan.mensajeAvance ?? cargaPlan.mensaje}</span>
             <span class="carga-plan-tiempo tiempo">{cargaPlan.tiempo}</span>
           </div>
           <div class="carga-plan-barra" role="progressbar" aria-label={cargaPlan.etiquetaBarra}>
@@ -742,7 +742,7 @@
         <div class="pie-acciones">
           {#if paso > 1}<button type="button" class="control-vista" onclick={volver} disabled={estaOcupado}>Atrás</button>{/if}
           <button type="button" class="control-vista" onclick={cerrar} disabled={estaOcupado}>Cancelar</button>
-          <button type="button" use:relleno class="control-vista primaria-vista" onclick={accionPrincipal} disabled={pie.deshabilitado}>{pie.etiqueta}</button>
+          <button type="button" use:relleno class="control-vista primaria-vista" onclick={accionPrincipal} disabled={pie.deshabilitado}>{paso === 2 && !estadoPlan.cargando && !estadoPlan.planListo ? (estadoPlan.etiquetaPlan ?? pie.etiqueta) : pie.etiqueta}</button>
         </div>
       </footer>
     </div>

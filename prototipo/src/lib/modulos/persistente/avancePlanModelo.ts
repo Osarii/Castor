@@ -1,5 +1,5 @@
 import type { Decisiones } from '$lib/modulos/asistente/coordinador/decisionesModelo';
-import type { DatoFaltante, FasePrevista } from '$lib/servicios/vistaFases';
+import type { AvancePorPartes, DatoFaltante, FasePrevista, RevisionRequisitos } from '$lib/servicios/vistaFases';
 
 /** Lo que el asistente lleva hecho y no cabe en el borrador: sobrevive a cerrar la ventana y a reiniciar. */
 export interface AvancePlan {
@@ -12,6 +12,9 @@ export interface AvancePlan {
   decisiones?: Decisiones;
   avisoDecisiones: string;
   error: string | null;
+  revisionRequisitos?: { pedido: string; lista: RevisionRequisitos };
+  avancePorPartes?: { pedido: string; avance: AvancePorPartes };
+  requisitosRetirados?: string[];
 }
 
 interface Entrada { repo: string; original: string; avance: AvancePlan }

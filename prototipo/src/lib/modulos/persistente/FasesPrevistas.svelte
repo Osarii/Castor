@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onDestroy, tick, type Snippet } from 'svelte';
   import type { Decisiones } from '$lib/modulos/asistente/coordinador/decisionesModelo';
   import { invoke } from '@tauri-apps/api/core';
   import { plegable } from '$lib/ui/transicion';
@@ -19,7 +19,9 @@
   } from './planFasesModelo';
   import PastillaAreaFase from './PastillaAreaFase.svelte';
   import InstalacionStack from './InstalacionStack.svelte';
-  import { guardarAvance, leerAvance, olvidarAvance } from './avancePlanModelo';
+  import { guardarAvance, leerAvance, olvidarAvance, type AvancePlan } from './avancePlanModelo';
+  import RequisitosPlan from './RequisitosPlan.svelte';
+  import { coberturaRequisitos, hayPlanEnCurso, listaParaPedido, mensajeAvancePlan, seguirPlanEnCurso, usaPlanPorPartes } from './requisitosPlanModelo';
   import Icono from '$lib/ui/Icono.svelte';
   import CampoSugerencia from '$lib/ui/CampoSugerencia.svelte';
   import SelectorCuentaFase from './SelectorCuentaFase.svelte';
@@ -27,6 +29,8 @@
   import { crearServicioCuentasAgente } from '$lib/servicios/cuentasCodex';
   import {
     planificarFases,
+    extraerRequisitosPlan,
+    type RequisitoPlan,
     mejorarPromptFases,
     type RevisionFases,
     type FasePrevista,
@@ -128,6 +132,11 @@
         tipoProyecto = tipoProyectoInicial;
       }
       recuperarAvance();
+      void tick().then(() => {
+        if (!desmontado && listaRequisitos && !planListo && hayPlanEnCurso(clavePlan(repo.trim(), textoPlan, requisitosVigentes))) {
+          void detallar(false);
+        }
+      });
       return;
     }
     if (agenteActual === ultimoAgenteProp) return;
@@ -256,6 +265,7 @@
     stackSugerido = undefined;
     datosFaltantes = undefined; respuestasNegocio = {};
     decisiones = undefined; avisoDecisiones = ''; pregunta = '';
+    revisionRequisitos = undefined; avancePorPartes = undefined; requisitosRetirados = [];
   });
   $effect(() => {
     if (!proveedorInicialAplicado) return;
@@ -275,12 +285,14 @@
   function recuperarAvance() {
     const avance = leerAvance(repo.trim(), original);
     if (!avance) return;
-    ({ datosFaltantes, respuestasNegocio, pregunta, fases, planificado, planificadoStack, decisiones, avisoDecisiones, error } = avance);
+    ({ datosFaltantes, respuestasNegocio, pregunta, fases, planificado, planificadoStack, decisiones, avisoDecisiones, error,
+      revisionRequisitos, avancePorPartes, requisitosRetirados = [] } = avance);
   }
   $effect(() => {
     if (!proveedorInicialAplicado) return;
     guardarAvance(repo.trim(), original, $state.snapshot({
       datosFaltantes, respuestasNegocio, pregunta, fases, planificado, planificadoStack, decisiones, avisoDecisiones, error,
+      revisionRequisitos, avancePorPartes, requisitosRetirados,
     }));
   });
   let cargando = $state(false);
@@ -290,6 +302,13 @@
   let fases = $state<FasePrevista[]>([]);
   let creando = $state(false);
   let errorCrear = $state('');
+  let revisionRequisitos = $state<AvancePlan['revisionRequisitos']>();
+  let avancePorPartes = $state<AvancePlan['avancePorPartes']>();
+  let requisitosRetirados = $state<string[]>([]);
+  let tituloRequisitos = $state<HTMLDivElement>();
+  let desmontado = false;
+  onDestroy(() => { desmontado = true; });
+
   const preguntasPlan = $derived([
     ...(datosFaltantes ?? []),
     ...(pregunta ? [{ clave: 'pregunta_planificador', pregunta, obligatorio: true }] : []),
@@ -297,6 +316,16 @@
   const faltaNegocio = $derived(errorDatosNegocio(preguntasPlan, respuestasNegocio));
   const textoBase = $derived((original ? aceptado : prompt).trim());
   const textoPlan = $derived(pedidoConDatosNegocio(textoBase, preguntasPlan, respuestasNegocio));
+  const porPartes = $derived(!planificarConDecisiones && usaPlanPorPartes(textoPlan));
+  const listaRequisitos = $derived(listaParaPedido(revisionRequisitos, textoPlan));
+  const requisitosVigentes = $derived(listaRequisitos?.requisitos.filter(r => !requisitosRetirados.includes(r.id)) ?? []);
+  $effect(() => {
+    if (revisionRequisitos && !listaRequisitos) { revisionRequisitos = undefined; requisitosRetirados = []; }
+    if (avancePorPartes && avancePorPartes.pedido !== textoPlan) avancePorPartes = undefined;
+  });
+  const cobertura = $derived(coberturaRequisitos(requisitosVigentes, fases));
+  const ultimoAvance = $derived(avancePorPartes?.pedido === textoPlan ? mensajeAvancePlan(avancePorPartes.avance) : undefined);
+  const etiquetaPlan = $derived(porPartes ? (listaRequisitos ? 'Armar fases' : 'Revisar requisitos') : undefined);
   const huellaStackActual = $derived(JSON.stringify(stackParaEnvio(stackRecomendado)));
   const planListo = $derived(
     !faltaNegocio && fases.length > 0 && textoPlan === planificado && huellaStackActual === planificadoStack,
@@ -309,10 +338,11 @@
     if (proveedorCuenta && !cuentaPlanificacion) return 'Falta elegir la cuenta';
     if (esDirecto && !modeloPlan) return 'Falta elegir el modelo';
     if (!confirmado) return 'Falta autorizar la planificación';
+    if (listaRequisitos?.requisitos.some(r => !r.texto.trim())) return 'Completá el texto de cada requisito';
     return '';
   });
   const puedePlanificar = $derived(!cargando && !redactandoSkill && !creando && !faltaPlan);
-  const puedeCrear = $derived(planListo && !creando && !cargando && !redactandoSkill && !cargandoCuentas);
+  const puedeCrear = $derived(planListo && !cobertura.faltan.length && !creando && !cargando && !redactandoSkill && !cargandoCuentas);
 
   $effect(() => {
     alCambiarEstado?.({
@@ -326,6 +356,8 @@
       puedePlanificar,
       puedeCrear,
       faltaPlan,
+      etiquetaPlan,
+      mensajeAvance: cargando ? ultimoAvance : undefined,
     });
   });
 
@@ -333,7 +365,7 @@
     if (!puedePlanificar) return;
     if (revisarAntesDePlanificar && !datosFaltantes) {
       await detallar(true, Boolean(original));
-      if (!datosFaltantes || !puedePlanificar) return;
+      if (!datosFaltantes || !puedePlanificar || porPartes) return;
     }
     if (!original) {
       const base = prompt.trim();
@@ -350,6 +382,7 @@
 
   export function reiniciar() {
     olvidarAvance(repo.trim(), original);
+    revisionRequisitos = undefined; avancePorPartes = undefined; requisitosRetirados = [];
     confirmado = false;
     original = '';
     aceptado = '';
@@ -401,6 +434,10 @@
     return true;
   }
 
+  function clavePlan(ruta: string, texto: string, requisitos: RequisitoPlan[]) {
+    return JSON.stringify([ruta, texto, huellaStackActual, proveedorPlan, cuentaConsulta, modeloPlan, proyectoPlan, requisitos]);
+  }
+
   async function detallar(mejorar: boolean, conservarRevision = false) {
     if (cargando || !cuentaConsulta || !confirmado || (esDirecto && !modeloPlan) || (!mejorar && (faltaNegocio || !textoBase))) return;
     const texto = mejorar ? prompt.trim() : textoPlan;
@@ -411,6 +448,7 @@
     if (!texto || (!ruta && !asegurarCarpeta)) return;
     cargando = true;
     etapaCarga = mejorar ? 'revisando' : 'planificando';
+    if (mejorar || !porPartes) avancePorPartes = undefined;
     agenteEnCurso = agenteConsultado;
     error = null;
     try {
@@ -446,7 +484,7 @@
         const propuesta = await mejorarPromptFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado);
         if (sigueVigente()) {
           original = texto;
-          if (!conservarRevision || !aceptado.trim()) aceptado = propuesta.prompt;
+          if (!conservarRevision || !aceptado.trim()) aceptado = !planificarConDecisiones && usaPlanPorPartes(texto) ? texto : propuesta.prompt;
           tipoProyecto = tipoProyectoInicial ?? propuesta.tipo_proyecto;
           stackSugerido = normalizarStackDelModelo(propuesta.stack);
           stackRecomendado = combinarStackRevision(stackRecomendado, stackSugerido, { conservarRevision, esApp });
@@ -459,12 +497,40 @@
           fases = [];
         }
       } else {
+        const vigente = () => sigueVigente() && textoPlan === texto;
+        const listaActual = listaParaPedido(revisionRequisitos, texto);
+        if (porPartes && !listaActual) {
+          avancePorPartes = { pedido: texto, avance: { etapa: 'extraccion' } };
+          const lista = await extraerRequisitosPlan(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado);
+          if (vigente()) {
+            revisionRequisitos = { pedido: texto, lista };
+            avancePorPartes = undefined;
+            requisitosRetirados = [];
+            await tick();
+            tituloRequisitos?.focus();
+          }
+          return;
+        }
+        const revisados = porPartes && listaActual ? $state.snapshot(requisitosVigentes) : undefined;
+        if (revisados) avancePorPartes = { pedido: texto, avance: { etapa: 'esqueleto' } };
         const stackEnvio = stackParaEnvio(stackRecomendado);
         const huellaEnvio = JSON.stringify(stackEnvio);
+        const pedirFases = (alAvanzar?: (avance: NonNullable<AvancePlan['avancePorPartes']>['avance']) => void) =>
+          planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoConsultado,
+            stackEnvio, revisados && alAvanzar ? { requisitos: revisados, alAvanzar } : undefined);
         const resultado = planificarConDecisiones
           ? await planificarConDecisiones(texto, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, stackEnvio)
-          : { fases: await planificarFases(texto, ruta, agenteConsultado, cuentaConsulta, confirmado, modeloPlan || undefined, proyectoPlan, stackEnvio) };
-        if (sigueVigente()) {
+          : { fases: revisados
+              ? await seguirPlanEnCurso(clavePlan(ruta, texto, revisados), pedirFases, avance => {
+                  if (!desmontado && vigente()) avancePorPartes = { pedido: texto, avance };
+                })
+              : await pedirFases() };
+        if (vigente()) {
+          avancePorPartes = undefined;
+          if (revisados && listaActual) {
+            revisionRequisitos = { pedido: texto, lista: { ...listaActual, requisitos: revisados } };
+            requisitosRetirados = [];
+          }
           if (resultado.pregunta) {
             plantearPregunta(resultado.pregunta);
           }
@@ -473,6 +539,14 @@
           fases = explicitarDependencias(resultado.fases ?? []);
           planificado = resultado.pregunta ? '' : texto;
           planificadoStack = resultado.pregunta ? '[]' : huellaEnvio;
+          if (desmontado && revisados) {
+            const guardado = leerAvance(ruta, original);
+            if (guardado?.avancePorPartes?.pedido === texto &&
+              JSON.stringify(guardado.revisionRequisitos?.lista.requisitos.filter(r => !guardado.requisitosRetirados?.includes(r.id))) === JSON.stringify(revisados)) {
+              guardarAvance(ruta, original, { ...guardado, revisionRequisitos: $state.snapshot(revisionRequisitos),
+                fases: $state.snapshot(fases), planificado, planificadoStack, avancePorPartes: undefined, requisitosRetirados: [], error: null });
+            }
+          }
         }
       }
     } catch (e) {
@@ -505,6 +579,9 @@
         prompt: planificado,
         pedidoOriginal: original || prompt,
         fasesEditadas: $state.snapshot(fases),
+        ...(listaRequisitos ? { revisionRequisitos: {
+          requisitos: $state.snapshot(listaRequisitos.requisitos), retirados: $state.snapshot(requisitosRetirados),
+        } } : {}),
         concurrenciaMaximaFases: concurrencia,
         repartirCuentas,
         cuentasFases: cuentasFasesParaEnvio(cuentasFases, fases.filter(f => {
@@ -522,6 +599,17 @@
     } finally {
       creando = false;
     }
+  }
+
+  function editarLista(requisitos: RequisitoPlan[]) {
+    if (listaRequisitos) revisionRequisitos = { pedido: textoPlan, lista: { ...listaRequisitos, requisitos } };
+    if (planListo) { planificado = ''; fases = []; }
+  }
+
+  function volverAPlanificar() {
+    planificado = '';
+    fases = [];
+    void detallar(false);
   }
 
   function cambiarEstructura(i: number, accion: 'unir' | 'partir') {
@@ -563,6 +651,9 @@
     <label><input type="checkbox" bind:checked={confirmado} disabled={cargando || creando} /> Autorizo revisar el pedido y planificar con el agente seleccionado. {proveedorPlan === 'ollama' ? 'Se ejecuta localmente.' : 'Puede consumir cuota o generar costo.'}</label>
     {#if errorCuentas}<p class="fp-error" role="alert">{errorCuentas}</p>{/if}
     {#if error}<p class="fp-error" role="alert">{error}</p>{/if}
+    {#if ultimoAvance && (!accionesExternas || !cargando)}
+      <p class="fp-detalle" role="status">{cargando ? ultimoAvance : `Última etapa · ${ultimoAvance}`}</p>
+    {/if}
     <InstalacionStack {repo} ocupado={cargando} reintentar={() => void detallar(false)} />
     {#if !original}
       {#if !repo.trim() && !asegurarCarpeta}<p class="fp-detalle">Indica la carpeta del repositorio para preparar el plan.</p>{/if}
@@ -600,9 +691,17 @@
         {#if !accionesExternas}
           <button type="button" class="control-vista"
             disabled={!puedePlanificar}
-            onclick={() => void detallar(false)}>{cargando ? 'Planificando…' : 'Aceptar pedido y planificar'}</button>
+            onclick={() => void detallar(false)}>{cargando ? 'Planificando…' : (etiquetaPlan ?? 'Aceptar pedido y planificar')}</button>
         {/if}
       </div>
+    {/if}
+
+    {#if porPartes && listaRequisitos}
+      <div class="revision-requisitos" tabindex="-1" bind:this={tituloRequisitos}>
+        <RequisitosPlan lista={listaRequisitos} ocupado={cargando || creando} alCambiar={editarLista} />
+      </div>
+    {:else if porPartes && original}
+      <p class="fp-detalle">Extraer la lista de requisitos usa una consulta, sin contar correcciones.</p>
     {/if}
 
     <RecomendacionesProyecto
@@ -631,6 +730,20 @@
       {#if errorCrear}<p class="fp-error" role="alert">{errorCrear}</p>{/if}
       {#if decisiones && editarDecisiones}{@render editarDecisiones(decisiones, avisoDecisiones, creando || cargando, fases)}{/if}
       <h3>Fases previstas</h3>
+      {#if listaRequisitos}
+        <p class="fp-detalle" role="status">{cobertura.asignados} de {cobertura.total} requisitos asignados</p>
+        {#if cobertura.faltan.length}
+          <p class="fp-error" role="alert">Quedaron requisitos sin fase.</p>
+          <ul>
+            {#each cobertura.faltan as requisito (requisito.id)}
+              <li>{requisito.id} · {requisito.texto}
+                <button type="button" class="control-vista" onclick={() => (requisitosRetirados = [...requisitosRetirados, requisito.id])}>Retirar {requisito.id}</button>
+              </li>
+            {/each}
+          </ul>
+          <button type="button" class="control-vista" disabled={cargando || creando || !confirmado} onclick={volverAPlanificar}>Volver a planificar</button>
+        {/if}
+      {/if}
       {#if fases.length === 1}<p class="fp-detalle">{fases[0].motivo_fase_unica}</p>{/if}
       <ol class="fp-lista" aria-label="Fases previstas">
         {#each fases as fase, i (fase.id)}
@@ -638,6 +751,13 @@
           <li class="fp-item">
             <details use:plegable>
               <summary class="fp-tit"><strong>{i + 1}. {fase.titulo}</strong><PastillaAreaFase area={fase.area} /></summary>
+              {#if fase.requisitos?.length}
+                <ul aria-label="Requisitos asignados a esta fase">
+                  {#each requisitosVigentes.filter(r => fase.requisitos?.includes(r.id)) as requisito (requisito.id)}
+                    <li>{requisito.id} · {requisito.texto}</li>
+                  {/each}
+                </ul>
+              {/if}
               <fieldset disabled={creando || cargando}>
                 <label>Título<input bind:value={fase.titulo} /></label>
                 <label>Área<select bind:value={fase.area}>{#each Object.entries(AREAS_FASE) as [area, etiqueta] (area)}<option value={area}>{etiqueta}</option>{/each}</select></label>
@@ -673,11 +793,14 @@
               </fieldset>
             </details>
             <p class="fp-detalle">{fase.objetivo || fase.detalle}</p>
+            {#if fase.requisitos?.length}<p class="fp-detalle">Requisitos · {fase.requisitos.join(', ')}</p>{/if}
             <div class="edicion-fase" aria-label={'Editar orden de ' + fase.titulo}>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'subir')} onclick={() => (fases = editarEstructura(fases, i, 'subir'))}>Subir</button>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'bajar')} onclick={() => (fases = editarEstructura(fases, i, 'bajar'))}>Bajar</button>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'unir')} onclick={() => cambiarEstructura(i, 'unir')}>Unir con la siguiente</button>
               <button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'partir')} onclick={() => cambiarEstructura(i, 'partir')}>Partir</button>
+              {#if listaRequisitos}<button type="button" class="control-vista" disabled={creando || !puedeEditarEstructura(fases, i, 'quitar')}
+                onclick={() => (fases = editarEstructura(fases, i, 'quitar'))}>Quitar fase</button>{/if}
             </div>
           </li>
         {/each}
@@ -694,6 +817,8 @@
 </div>
 
 <style>
+  .revision-requisitos { min-inline-size: 0; overflow-wrap: anywhere; }
+  .revision-requisitos:focus-visible { outline: 2px solid var(--hoy-titulo); outline-offset: 3px; }
   .fases-previstas, .preparacion, .revision, fieldset {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

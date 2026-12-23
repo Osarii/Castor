@@ -1,5 +1,5 @@
 // Servicio para fases detalladas, commit HEAD y actividad en vivo de corridas.
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { prepararPermisos } from '$lib/modulos/permisos/servicio';
 import type { NuevoObjetivoInput, ObjetivoPersistente } from './objetivos';
 import type { PasoLineaActividad, TipoCuerpoPaso } from './vistaCambios';
@@ -68,6 +68,7 @@ export interface FasePrevista {
   endpoints?: string[];
   depende_de?: string[];
   motivo_fase_unica?: string;
+  requisitos?: string[];
   lote_datos?: { serie: string; desde: number; hasta: number; total: number; bytes_estimados: number };
 }
 
@@ -151,6 +152,30 @@ export function detectarContextoProyecto(repo: string): Promise<ContextoProyecto
   return invoke<ContextoProyectoDetectado>('detectar_contexto_proyecto', { repo });
 }
 
+export type TipoRequisito = 'funcion' | 'restriccion' | 'proceso' | 'exclusion';
+export interface RequisitoPlan {
+  id: string;
+  texto: string;
+  tipo: TipoRequisito;
+  fragmentos: string[];
+  de_la_persona?: boolean;
+}
+export interface RevisionRequisitos {
+  requisitos: RequisitoPlan[];
+  fragmentos: { id: string; texto: string; titulos: number[] }[];
+  titulos: string[];
+  contexto: { id: string; motivo: string }[];
+}
+export type AvancePorPartes = { etapa: 'esqueleto' | 'control' | 'extraccion' }
+  | { etapa: 'detalle'; numero: number; total: number };
+
+export function extraerRequisitosPlan(
+  prompt: string, repo: string, agente: AgentePlan, cuenta: string, confirmado: boolean,
+  modeloPlan?: string, proyectoPlan?: string,
+): Promise<RevisionRequisitos> {
+  return invoke('extraer_requisitos_plan', { prompt, repo, agente, cuenta, confirmado, modeloPlan, proyectoPlan });
+}
+
 export function planificarFases(
   prompt: string,
   repo: string,
@@ -160,7 +185,9 @@ export function planificarFases(
   modeloPlan?: string,
   proyectoPlan?: string,
   stackElegido?: CapaStack[],
+  revision?: { requisitos: RequisitoPlan[]; alAvanzar: (avance: AvancePorPartes) => void },
 ): Promise<FasePrevista[]> {
+  const avance = revision && new Channel<AvancePorPartes>(revision.alAvanzar);
   return invoke<FasePrevista[]>('planificar_fases', {
     prompt,
     repo,
@@ -170,6 +197,7 @@ export function planificarFases(
     modeloPlan,
     proyectoPlan,
     ...(stackElegido?.length ? { stackElegido } : {}),
+    ...(revision ? { requisitosRevisados: revision.requisitos, avance } : {}),
   });
 }
 
@@ -177,6 +205,7 @@ export interface RevisionFases {
   prompt: string;
   pedidoOriginal?: string;
   fasesEditadas: FasePrevista[];
+  revisionRequisitos?: { requisitos: RequisitoPlan[]; retirados: string[] };
   concurrenciaMaximaFases: number;
   repartirCuentas: boolean;
   cuentasFases: Record<string, string>;
@@ -256,6 +285,7 @@ export function crearObjetivoPorFases(
     concurrenciaMaximaFases: opciones.concurrenciaMaximaFases ?? 1,
     repartirCuentas: opciones.repartirCuentas ?? false,
     ...(opciones.fasesEditadas ? { fasesEditadas: opciones.fasesEditadas } : {}),
+    ...(opciones.revisionRequisitos ? { revisionRequisitos: opciones.revisionRequisitos } : {}),
     cuentasFases: opciones.cuentasFases && Object.keys(opciones.cuentasFases).length ? opciones.cuentasFases : null,
     cuentasReparto: opciones.cuentasReparto && Object.keys(opciones.cuentasReparto).length ? opciones.cuentasReparto : null,
     ...(opciones.stackElegido?.length ? { stackElegido: opciones.stackElegido } : {}),
