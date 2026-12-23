@@ -1,3 +1,4 @@
+use fiber_rs::requisitos_plan::{Requisito, UMBRAL_PLAN_POR_PARTES};
 use fiber_rs::{
     actividad_corrida,
     agents::{ConfigAgentes, RolAgente, construir_solicitud_rol},
@@ -84,6 +85,7 @@ pub async fn actividad_corrida(
 #[tauri::command]
 pub async fn planificar_fases(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     prompt: String,
     repo: String,
     agente: String,
@@ -92,18 +94,30 @@ pub async fn planificar_fases(
     modelo_plan: Option<String>,
     proyecto_plan: Option<String>,
     stack_elegido: Option<Vec<crate::recomendacion_proyecto::CapaStack>>,
+    requisitos_revisados: Option<Vec<Requisito>>,
+    avance: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
     crate::coordinador::validar_confirmacion(cuenta.as_deref(), confirmado)?;
     proveedor_planificador(&agente)?;
     let stack = crate::recomendacion_proyecto::validar_stack_elegido(stack_elegido)?;
     let data = directorio_datos(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let cuenta = cuenta.as_deref().ok_or("Elegí una cuenta para planificar.")?;
+        if prompt.len() > UMBRAL_PLAN_POR_PARTES {
+            validar_prompt(&prompt)?;
+            let requisitos = requisitos_revisados.as_deref().ok_or("Revisá la lista de requisitos antes de planificar este pedido.")?;
+            let planificador = crate::plan_por_partes::Planificador {
+                data: &data, repo: std::path::Path::new(&repo), agente: &agente, cuenta,
+                modelo: modelo_plan.as_deref(), proyecto: proyecto_plan.as_deref(),
+            };
+            return crate::plan_por_partes::planificar(planificador, &prompt, &stack, requisitos, avance.map(|id| id.channel_on(webview)));
+        }
         planificar_fases_bloqueante(
             prompt,
             repo,
             &data,
             &agente,
-            cuenta.as_deref().ok_or("Elige una cuenta para planificar.")?,
+            cuenta,
             modelo_plan.as_deref(),
             proyecto_plan.as_deref(),
             &stack,
@@ -151,7 +165,7 @@ pub async fn planificar_decisiones(
             exigir_runner(&prompt, &stack, &ruta)?;
             consultar_planificador(
                 &data, &ruta, &agente, &cuenta, modelo_plan.as_deref(), proyecto_plan.as_deref(),
-                &mensaje, true, |texto| leer_plan_con_decisiones(texto, &ruta),
+                &mensaje, ModoConsulta::Plan, |texto| leer_plan_con_decisiones(texto, &ruta),
             )?
         };
         if head_sha(&ruta)? != head {
@@ -209,7 +223,7 @@ pub async fn mejorar_prompt_fases(
             contenido = fiber_rs::planificacion_fases::CONTENIDO_DEL_PEDIDO,
         );
         let proyecto_existente = proyecto_plan.as_deref().is_some_and(|id| !id.trim().is_empty());
-        consultar_planificador(&data, &PathBuf::from(repo), &agente, &cuenta, modelo_plan.as_deref(), proyecto_plan.as_deref(), &instrucciones, false, |texto| {
+        consultar_planificador(&data, &PathBuf::from(repo), &agente, &cuenta, modelo_plan.as_deref(), proyecto_plan.as_deref(), &instrucciones, ModoConsulta::Otra, |texto| {
             leer_especificacion(texto, &prompt, proyecto_existente)
         })
     }).await.map_err(|e| format!("Fallo interno al revisar el pedido: {e}"))?
@@ -249,7 +263,7 @@ pub async fn redactar_skill_proyecto(
             modelo_plan.as_deref(),
             proyecto_plan.as_deref(),
             &instrucciones,
-            false,
+            ModoConsulta::Otra,
             fiber_rs::biblioteca::skill_generada::validar_skill_md,
         )
     })
@@ -257,7 +271,7 @@ pub async fn redactar_skill_proyecto(
     .map_err(|e| format!("Fallo interno al redactar la skill: {e}"))?
 }
 
-fn validar_prompt(prompt: &str) -> Result<(), String> {
+pub(crate) fn validar_prompt(prompt: &str) -> Result<(), String> {
     if prompt.trim().is_empty() || prompt.len() > 16000 {
         return Err("La especificación está vacía o supera 16 KB.".into());
     }
@@ -295,6 +309,7 @@ pub async fn crear_objetivo_por_fases(
     cuentas_reparto: Option<fiber_rs::reparto_cuentas::CuentasDisponibles>,
     stack_elegido: Option<Vec<crate::recomendacion_proyecto::CapaStack>>,
     tipo_proyecto: Option<String>,
+    revision_requisitos: Option<crate::plan_por_partes::RevisionParaCrear>,
 ) -> Result<serde_json::Value, String> {
     let stack = crate::recomendacion_proyecto::validar_stack_elegido(stack_elegido)?;
     let tipo = crate::recomendacion_proyecto::validar_tipo_proyecto(tipo_proyecto.as_deref());
@@ -303,12 +318,15 @@ pub async fn crear_objetivo_por_fases(
         let ruta = std::path::Path::new(&repo);
         let head = head_sha(ruta).map_err(|e| format!("Repositorio inválido o sin commits: {e}"))?;
         let clave = clave_cache_con_stack(&prompt, &repo, &head, &stack);
-        let previstas = leer_cache_clave(&data, &clave)?
+        let entrada_cache = leer_cache_entrada(&data, &clave)?
             .ok_or("No hay fases previstas guardadas para este prompt, repositorio y HEAD")?;
+        let (guardado, requisitos) = entrada_cache.en_partes();
+        let (previstas, dependencias) = (guardado.fases, guardado.dependencias);
         let instalacion_en_fase = fiber_rs::dependencias_stack::instalacion_en_fase();
         let padre = if instalacion_en_fase { None } else { crate::instalador::padre_instalacion(ruta, &head)? };
-        let guardado = leer_plan_para_crear(&data, &prompt, &repo, &stack, &clave, padre.as_deref())?;
-        let dependencias = guardado.map_or_else(Vec::new, |p| p.dependencias);
+        let dependencias = if requisitos.is_some() { dependencias } else {
+            leer_plan_para_crear(&data, &prompt, &repo, &stack, &clave, padre.as_deref())?.map_or_else(Vec::new, |p| p.dependencias)
+        };
         let comando_plantilla = plantilla
             .get("tareas")
             .and_then(serde_json::Value::as_array)
@@ -324,6 +342,7 @@ pub async fn crear_objetivo_por_fases(
         let mut plan = preparar_plan_para_crear(
             &repo, &previstas, fases_editadas.as_deref(), dependencias, comando_plantilla.as_deref(),
         )?;
+        crate::plan_por_partes::validar_revision_para_crear(&mut plan.fases, requisitos.as_deref(), revision_requisitos.as_ref())?;
         let permisos_confirmados = plantilla.get("permisos_confirmados") == Some(&serde_json::Value::Bool(true));
         let mut entrada: fiber_rs::objetivos::NuevoObjetivo = serde_json::from_value(plantilla)
             .map_err(|e| format!("Plantilla de objetivo inválida: {e}"))?;
@@ -394,7 +413,11 @@ pub async fn crear_objetivo_por_fases(
             }
             let nueva_clave = clave_cache_con_stack(&prompt, &repo, &nuevo_head, &stack);
             crate::instalador_plan::guardar_plan(&data, &nueva_clave, &plan)?;
-            escribir_cache_clave(&data, &nueva_clave, &plan.fases)?;
+            if let Some(requisitos) = &requisitos {
+                escribir_cache_revisado(&data, &nueva_clave, &previstas, &plan.dependencias, requisitos)?;
+            } else {
+                escribir_cache_clave(&data, &nueva_clave, &plan.fases)?;
+            }
         }
         let mut datos = serde_json::to_value(objetivo).map_err(|e| e.to_string())?;
         datos["permisos_confirmados"] = serde_json::Value::Bool(permisos_confirmados);
@@ -460,7 +483,7 @@ fn clave_cache(prompt: &str, repo: &str, head: &str) -> String {
         Sha256::digest(serde_json::to_vec(&("dependencias-v1", prompt, repo, head)).expect("tupla serializable"))
     )
 }
-fn clave_cache_con_stack(
+pub(crate) fn clave_cache_con_stack(
     prompt: &str,
     repo: &str,
     head: &str,
@@ -482,6 +505,35 @@ fn leer_cache_clave(
     data: &std::path::Path,
     key: &str,
 ) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+    leer_cache_entrada(data, key).map(|e| e.map(CacheFases::en_partes).map(|(plan, _)| plan.fases))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum CacheFases {
+    ConRevision { plan: fiber_rs::plan_stack::PlanProyecto, requisitos: Vec<Requisito> },
+    Anterior(Vec<fiber_rs::planificacion_fases::FasePrevista>),
+}
+
+impl CacheFases {
+    fn en_partes(self) -> (fiber_rs::plan_stack::PlanProyecto, Option<Vec<Requisito>>) {
+        match self {
+            Self::ConRevision { plan, requisitos } => (plan, Some(requisitos)),
+            Self::Anterior(fases) => (fiber_rs::plan_stack::PlanProyecto { fases, dependencias: vec![] }, None),
+        }
+    }
+}
+
+pub(crate) fn leer_cache_revisado(
+    data: &std::path::Path, key: &str, revision: &[Requisito],
+) -> Result<Option<Vec<fiber_rs::planificacion_fases::FasePrevista>>, String> {
+    Ok(match leer_cache_entrada(data, key)? {
+        Some(CacheFases::ConRevision { plan, requisitos }) if requisitos == revision => Some(plan.fases),
+        _ => None,
+    })
+}
+
+fn leer_cache_entrada(data: &std::path::Path, key: &str) -> Result<Option<CacheFases>, String> {
     let path = ruta_cache(data, key);
     match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
@@ -522,13 +574,26 @@ fn escribir_cache_clave(
     key: &str,
     fases: &[fiber_rs::planificacion_fases::FasePrevista],
 ) -> Result<(), String> {
+    let bytes = serde_json::to_vec(fases).map_err(|e| e.to_string())?;
+    escribir_cache_bytes(data, key, &bytes)
+}
+
+fn escribir_cache_revisado(
+    data: &std::path::Path, key: &str, fases: &[fiber_rs::planificacion_fases::FasePrevista],
+    dependencias: &[fiber_rs::dependencias_stack::Dependencia], requisitos: &[Requisito],
+) -> Result<(), String> {
+    let bytes = serde_json::to_vec(&serde_json::json!({"plan": {"fases": fases, "dependencias": dependencias}, "requisitos": requisitos}))
+        .map_err(|e| e.to_string())?;
+    escribir_cache_bytes(data, key, &bytes)
+}
+
+fn escribir_cache_bytes(data: &std::path::Path, key: &str, bytes: &[u8]) -> Result<(), String> {
     let path = ruta_cache(data, key);
     use std::io::Write;
     fiber_rs::datos_locales::crear_directorio(path.parent().unwrap()).map_err(|e| e.to_string())?;
     let temporal = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-    let bytes = serde_json::to_vec(fases).map_err(|e| e.to_string())?;
     let resultado = fiber_rs::datos_locales::opciones_archivo().create_new(true).write(true).open(&temporal)
-        .and_then(|mut archivo| archivo.write_all(&bytes))
+        .and_then(|mut archivo| archivo.write_all(bytes))
         .and_then(|()| std::fs::rename(&temporal, path));
     if resultado.is_err() { let _ = std::fs::remove_file(&temporal); }
     resultado.map_err(|e| e.to_string())
@@ -586,26 +651,60 @@ fn planificar_fases_bloqueante(
     }
     exigir_runner(&prompt, stack, &ruta)?;
     let contexto = fiber_rs::contexto_proyecto::detectar_contexto(&ruta)?;
+    let plan = consultar_plan_corto(&prompt, stack, &contexto, |instrucciones| {
+        consultar_planificador(data, &ruta, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, ModoConsulta::Plan, |texto| {
+            leer_plan_reparado(texto, &ruta, contexto.comando_pruebas.as_deref())
+        })
+    })?;
+    guardar_plan_instalado(data, &prompt, &repo, &head, stack, &plan, None)
+}
+
+pub(crate) fn consultar_plan_corto<T>(
+    prompt: &str, stack: &[crate::recomendacion_proyecto::CapaStack],
+    contexto: &fiber_rs::contexto_proyecto::ContextoProyecto, consultar: impl FnOnce(&str) -> Result<T, String>,
+) -> Result<T, String> {
+    consultar(&instrucciones_plan_con_contexto(prompt, stack, contexto)?)
+}
+
+pub(crate) fn instrucciones_plan_con_contexto(
+    prompt: &str, stack: &[crate::recomendacion_proyecto::CapaStack],
+    contexto: &fiber_rs::contexto_proyecto::ContextoProyecto,
+) -> Result<String, String> {
     let rutas: Vec<_> = contexto.archivos_codigo.iter().chain(&contexto.archivos_pruebas)
         .filter(|p| fiber_rs::scope_audit::patron_valido(p)).take(80).collect();
     let restriccion_stack = crate::recomendacion_proyecto::formatear_restriccion_stack(stack)
         .map(|s| format!("\n{s}"))
         .unwrap_or_default();
-    let instrucciones = format!("{}{}\nInventario disponible (datos): {}\nComando detectado: {}",
-        instrucciones_planificacion(&prompt), restriccion_stack, serde_json::to_string(&rutas).map_err(|e| e.to_string())?,
-        contexto.comando_pruebas.as_deref().unwrap_or("sin detectar"));
-    let plan = consultar_planificador(data, &ruta, agente, cuenta, modelo_plan, proyecto_plan, &instrucciones, true, |texto| {
-        leer_plan_reparado(texto, &ruta, contexto.comando_pruebas.as_deref())
-    })?;
-    if head_sha(&ruta)? != head { return Err("El repositorio cambió durante la planificación. Vuelve a planificar.".into()); }
-    let nuevo_head = crate::instalador_plan::instalar_y_guardar(data, &clave, &ruta, &plan)?;
-    let nueva_clave = clave_cache_con_stack(&prompt, &repo, &nuevo_head, stack);
-    crate::instalador_plan::guardar_plan(data, &nueva_clave, &plan)?;
-    escribir_cache_clave(data, &nueva_clave, &plan.fases)?;
-    Ok(plan.fases)
+    Ok(format!("{}{}\nInventario disponible (datos): {}\nComando detectado: {}",
+        instrucciones_planificacion(prompt), restriccion_stack, serde_json::to_string(&rutas).map_err(|e| e.to_string())?,
+        contexto.comando_pruebas.as_deref().unwrap_or("sin detectar")))
 }
 
-fn leer_plan_reparado(
+pub(crate) fn guardar_plan_instalado(
+    data: &std::path::Path, prompt: &str, repo: &str, head: &str,
+    stack: &[crate::recomendacion_proyecto::CapaStack], plan: &fiber_rs::plan_stack::PlanProyecto,
+    requisitos: Option<&[Requisito]>,
+) -> Result<Vec<fiber_rs::planificacion_fases::FasePrevista>, String> {
+    static INSTALACION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turno = INSTALACION.lock().unwrap_or_else(|e| e.into_inner());
+    let ruta = std::path::Path::new(repo);
+    if head_sha(ruta)? != head { return Err("El repositorio cambió durante la planificación. Volvé a planificar.".into()); }
+    let clave = clave_cache_con_stack(prompt, repo, head, stack);
+    if let Some(requisitos) = requisitos {
+        if let Some(fases) = leer_cache_revisado(data, &clave, requisitos)? { return Ok(fases); }
+    }
+    let nuevo_head = crate::instalador_plan::instalar_y_guardar(data, &clave, ruta, plan)?;
+    let nueva_clave = clave_cache_con_stack(prompt, repo, &nuevo_head, stack);
+    crate::instalador_plan::guardar_plan(data, &nueva_clave, plan)?;
+    if let Some(requisitos) = requisitos {
+        escribir_cache_revisado(data, &nueva_clave, &plan.fases, &plan.dependencias, requisitos)?;
+    } else {
+        escribir_cache_clave(data, &nueva_clave, &plan.fases)?;
+    }
+    Ok(plan.fases.clone())
+}
+
+pub(crate) fn leer_plan_reparado(
     texto: &str,
     repo: &std::path::Path,
     comando_base: Option<&str>,
@@ -622,7 +721,7 @@ fn leer_plan_reparado(
 }
 
 /// Falla antes de invocar al agente cuando el stack no tiene un ejecutor de pruebas admitido.
-fn exigir_runner(
+pub(crate) fn exigir_runner(
     prompt: &str,
     stack: &[crate::recomendacion_proyecto::CapaStack],
     repo: &std::path::Path,
@@ -634,7 +733,7 @@ fn exigir_runner(
     fiber_rs::plan_stack::exigir_runner(prompt, &codigo, repo)
 }
 
-fn validar_cuenta_planificador(data: &std::path::Path, agente: &str, cuenta: &str) -> Result<Option<&'static str>, String> {
+pub(crate) fn validar_cuenta_planificador(data: &std::path::Path, agente: &str, cuenta: &str) -> Result<Option<&'static str>, String> {
     let Some((proveedor, clave)) = proveedor_planificador(agente)? else {
         if cuenta == fiber_rs::cuentas_agente::PREDETERMINADA { return Ok(None); }
         return Err("Este agente usa su configuración en Ajustes.".into());
@@ -644,18 +743,21 @@ fn validar_cuenta_planificador(data: &std::path::Path, agente: &str, cuenta: &st
     Ok(Some(clave))
 }
 
-fn consultar_planificador<T>(
+#[derive(Clone, Copy)]
+pub(crate) enum ModoConsulta { Plan, Partes, Otra }
+
+pub(crate) fn consultar_planificador<T>(
     data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
     modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str,
-    es_plan: bool, validar: impl Fn(&str) -> Result<T, String>,
+    modo: ModoConsulta, validar: impl Fn(&str) -> Result<T, String>,
 ) -> Result<T, String> {
     let memoria = ruta_respuesta(data, repo, instrucciones);
-    consultar_con_memoria(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar, Some(&memoria), es_plan)
+    consultar_con_memoria(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar, Some(&memoria), modo)
         .map(|(valor, _)| valor)
 }
 
 /// Última respuesta del agente para una misma consulta: sobrevive a cerrar la ventana o reiniciar.
-fn ruta_respuesta(data: &std::path::Path, repo: &std::path::Path, instrucciones: &str) -> PathBuf {
+pub(crate) fn ruta_respuesta(data: &std::path::Path, repo: &std::path::Path, instrucciones: &str) -> PathBuf {
     use sha2::{Digest, Sha256};
     let clave = serde_json::to_vec(&(repo, instrucciones)).expect("tupla serializable");
     data.join("planificacion-respuestas").join(format!("{:x}.txt", Sha256::digest(clave)))
@@ -674,7 +776,7 @@ pub(crate) fn consultar_planificador_con_modelo<T>(
     data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
     modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str, validar: impl Fn(&str) -> Result<T, String>,
 ) -> Result<(T, Option<String>), String> {
-    consultar_con_memoria(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar, None, false)
+    consultar_con_memoria(data, repo, agente, cuenta, modelo_plan, proyecto_plan, instrucciones, validar, None, ModoConsulta::Otra)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -682,7 +784,7 @@ fn consultar_con_memoria<T>(
     data: &std::path::Path, repo: &std::path::Path, agente: &str, cuenta: &str,
     modelo_plan: Option<&str>, proyecto_plan: Option<&str>, instrucciones: &str, validar: impl Fn(&str) -> Result<T, String>,
     memoria: Option<&std::path::Path>,
-    es_plan: bool,
+    modo: ModoConsulta,
 ) -> Result<(T, Option<String>), String> {
     let clave = validar_cuenta_planificador(data, agente, cuenta)?;
     let repo_id = repo.to_string_lossy();
@@ -692,14 +794,15 @@ fn consultar_con_memoria<T>(
     if let Some(valor) = previa.as_deref().and_then(|texto| validar(texto).ok()) {
         return Ok((valor, None));
     }
+    let unir_plan = !matches!(modo, ModoConsulta::Partes);
     if crate::planificador_api::admite(agente) {
         let modelo = modelo_plan.filter(|m| !m.is_empty() && m.len() <= 128).ok_or("Selecciona un modelo para planificar.")?;
         let invocar = |consulta: &str| {
             let texto = crate::planificador_api::consultar(data, repo, proyecto, agente, modelo, consulta)?;
             Ok((texto, Some(modelo.into())))
         };
-        if es_plan {
-            return con_reintento(instrucciones, previa.as_deref(), validar, invocar, memoria);
+        if !matches!(modo, ModoConsulta::Otra) {
+            return con_reintento(instrucciones, previa.as_deref(), validar, invocar, memoria, unir_plan);
         }
         let (texto, modelo) = invocar(instrucciones)?;
         guardar_respuesta(memoria, &texto);
@@ -750,22 +853,23 @@ fn consultar_con_memoria<T>(
         }
         let texto = extraer_texto(agente, &salida.stdout);
         Ok((texto, modelo))
-    }, memoria)
+    }, memoria, unir_plan)
 }
 
 /// Una consulta y, si su respuesta no valida, un solo reintento que le dice al agente qué corregir.
 /// Con una respuesta rechazada de antes, la primera consulta ya parte de ella.
-fn con_reintento<T>(
+pub(crate) fn con_reintento<T>(
     instrucciones: &str,
     previa: Option<&str>,
     validar: impl Fn(&str) -> Result<T, String>,
     mut invocar: impl FnMut(&str) -> Result<(String, Option<String>), String>,
     memoria: Option<&std::path::Path>,
+    unir_plan: bool,
 ) -> Result<(T, Option<String>), String> {
     let mut consultar = |rechazada: Option<(&str, &str)>| {
-        let consulta = rechazada.map(|(texto, error)| instrucciones_reintento(instrucciones, texto, error));
+        let consulta = rechazada.map(|(texto, error)| instrucciones_reintento(instrucciones, texto, error, unir_plan));
         let (texto, modelo) = invocar(consulta.as_deref().unwrap_or(instrucciones))?;
-        let texto = rechazada.and_then(|(base, _)| fiber_rs::plan_stack::unir_reintento(base, &texto))
+        let texto = rechazada.filter(|_| unir_plan).and_then(|(base, _)| fiber_rs::plan_stack::unir_reintento(base, &texto))
             .unwrap_or(texto);
         guardar_respuesta(memoria, &texto);
         Ok::<_, String>((texto, modelo))
@@ -788,10 +892,10 @@ fn con_reintento<T>(
         .map_err(|e| format!("El agente devolvió una respuesta inválida tras un reintento: {e}"))
 }
 
-fn instrucciones_reintento(instrucciones: &str, rechazada: &str, error: &str) -> String {
+fn instrucciones_reintento(instrucciones: &str, rechazada: &str, error: &str, unir_plan: bool) -> String {
     // La respuesta se acota para no desbordar los argumentos del agente.
     let recortada: String = rechazada.chars().take(16_000).collect();
-    let arreglo = if fiber_rs::plan_stack::es_respuesta_con_fases(rechazada) {
+    let arreglo = if unir_plan && fiber_rs::plan_stack::es_respuesta_con_fases(rechazada) {
         "Esta instrucción reemplaza el formato de respuesta anterior para el reintento. Devuelve solo un objeto JSON con `fases`, que incluya únicamente las fases que cambian, cada una completa y con el mismo id. Mantén en depende_de todas las dependencias de fase que correspondan. Si hacen falta paquetes adicionales, incluye `dependencias_nuevas` con solo las entradas nuevas. Si el arreglo requiere agregar, eliminar o reordenar fases, devuelve el plan completo con fases y dependencias."
     } else {
         "Corrige ese error, revisa las demás reglas y devuelve de nuevo la respuesta completa en el mismo formato."
@@ -825,322 +929,9 @@ fn extraer_texto(agente: &str, stdout: &str) -> String {
 pub(crate) use crate::rutas_datos::directorio_datos;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reintento_incluye_el_error_y_la_respuesta_rechazada() {
-        let mut enviadas = Vec::new();
-        let (valor, _) = con_reintento(
-            "PLANIFICA",
-            None,
-            |t| if t == "buena" { Ok(t.to_owned()) } else { Err("La fase de integración debe depender del frontend y del backend.".into()) },
-            |instrucciones| {
-                enviadas.push(instrucciones.to_owned());
-                Ok((if enviadas.len() == 1 { "plan \"malo\"" } else { "buena" }.to_owned(), None))
-            },
-            None,
-        ).unwrap();
-        assert_eq!(valor, "buena");
-        assert_eq!(enviadas.len(), 2);
-        assert_eq!(enviadas[0], "PLANIFICA");
-        assert!(enviadas[1].starts_with("PLANIFICA"));
-        assert!(enviadas[1].contains("debe depender del frontend y del backend"));
-        assert!(enviadas[1].contains(r#"plan \"malo\""#));
-    }
-
-    #[test]
-    fn replantea_25_partidos_y_devuelve_el_motivo_si_el_agente_no_corrige() {
-        let fase = |desde, hasta| serde_json::json!({
-            "id": format!("partidos-{desde}"), "titulo": "Partidos", "area": "datos",
-            "detalle": "Crear las fichas", "archivos": [format!("datos/partidos-{desde}.json")],
-            "lote_datos": { "serie": "partidos", "desde": desde, "hasta": hasta, "total": 25, "bytes_estimados": 100_000 }
-        });
-        let plan = |fases| serde_json::json!({ "dependencias": [], "fases": fases }).to_string();
-        let sobredimensionado = plan(vec![fase(1, 25)]);
-        let corregido = plan(vec![fase(1, 8), fase(9, 16), fase(17, 24), fase(25, 25)]);
-        let instrucciones = instrucciones_planificacion("Crear 25 partidos");
-        assert!(instrucciones.contains(fiber_rs::planificacion_fases::REGLA_LOTES));
-        let motivo = "«Partidos» prevé 25 entidades. Divide la fase en al menos 4 lotes de hasta 8 entidades cada uno.";
-        let (resultado, _) = con_reintento(&instrucciones, None, fiber_rs::plan_stack::leer, |consulta| {
-            let respuesta = if consulta == instrucciones {
-                sobredimensionado.clone()
-            } else {
-                assert!(consulta.contains(motivo));
-                corregido.clone()
-            };
-            Ok((respuesta, None))
-        }, None).unwrap();
-        assert_eq!(resultado.fases.len(), 4);
-
-        let error = con_reintento(&instrucciones, None, fiber_rs::plan_stack::leer, |_| {
-            Ok((sobredimensionado.clone(), None))
-        }, None).unwrap_err();
-        assert!(error.ends_with(motivo), "{error}");
-    }
-
-    #[test]
-    fn reintento_es_uno_solo_y_acota_la_respuesta() {
-        let mut llamadas = 0;
-        let error = con_reintento::<()>("p", None, |_| Err("mal".into()), |_| {
-            llamadas += 1;
-            Ok(("x".repeat(100_000), None))
-        }, None).unwrap_err();
-        assert_eq!(llamadas, 2);
-        assert!(error.contains("tras un reintento: mal"));
-        assert!(instrucciones_reintento("p", &"ñ".repeat(100_000), "mal").chars().count() < 17_000);
-    }
-
-    #[test]
-    fn una_respuesta_rechazada_antes_se_corrige_en_vez_de_empezar_de_cero() {
-        let mut enviadas = Vec::new();
-        con_reintento("PLANIFICA", Some("plan viejo"),
-            |t| if t == "buena" { Ok(()) } else { Err("faltan pruebas".into()) },
-            |i| { enviadas.push(i.to_owned()); Ok(("buena".into(), None)) }, None).unwrap();
-        assert_eq!(enviadas.len(), 1);
-        assert!(enviadas[0].contains("plan viejo") && enviadas[0].contains("faltan pruebas"));
-    }
-
-    #[test]
-    fn una_respuesta_guardada_valida_no_vuelve_a_consultar_al_agente() {
-        let data = tempfile_repo();
-        let repo = std::path::Path::new("/repo");
-        guardar_respuesta(Some(&ruta_respuesta(&data, repo, "PLANIFICA")), "guardada");
-        let valor = consultar_planificador(&data, repo, "ollama", "predeterminada", None, None, "PLANIFICA", false,
-            |t| if t == "guardada" { Ok(t.to_owned()) } else { Err("mal".into()) }).unwrap();
-        assert_eq!(valor, "guardada");
-        assert_ne!(ruta_respuesta(&data, repo, "PLANIFICA"), ruta_respuesta(&data, repo, "OTRA"));
-        let _ = std::fs::remove_dir_all(data);
-    }
-
-    fn fase_para_reintento(id: usize, archivo: &str, comando: &str) -> serde_json::Value {
-        serde_json::json!({
-            "id": id, "titulo": format!("Fase {id}"), "area": "otro",
-            "objetivo": "Implementar", "detalle": "Implementar y probar",
-            "pasos": ["Escribir"], "criterios": ["Compila"], "pruebas": ["Verificar"],
-            "archivos": [archivo], "comando_pruebas": comando,
-            "motivo_fase_unica": "Cambio puntual"
-        })
-    }
-
-    #[test]
-    fn provisiona_cargo_y_repara_bun_sin_reconsultar_al_agente() {
-        let repo = tempfile_repo();
-        for (archivo, comando, manifiesto) in [
-            ("src/lib.rs", "cargo test --offline", None),
-            ("servidor/src/lib.rs", "cargo test --offline", None),
-            ("src/test.ts", "bun test", Some("package.json")),
-            ("web/src/test.ts", "bun test", Some("web/package.json")),
-        ] {
-            let previa = serde_json::json!({
-                "fases": [fase_para_reintento(1, archivo, comando)], "dependencias": []
-            }).to_string();
-            let (plan, _) = con_reintento("PLANIFICA", Some(&previa),
-                |texto| leer_plan_reparado(texto, &repo, None),
-                |_| panic!("La respuesta se puede reparar sin consultar al agente"), None).unwrap();
-            assert_eq!(plan.fases[0].archivos, std::iter::once(archivo).chain(manifiesto).collect::<Vec<_>>());
-            fiber_rs::plan_stack::validar_con_contexto(&plan, &repo, None).unwrap();
-        }
-        std::fs::remove_dir_all(repo).unwrap();
-    }
-
-    #[test]
-    fn pide_solo_las_fases_que_cambian_y_acepta_un_plan_completo() {
-        let repo = tempfile_repo();
-        let fases: Vec<_> = (1..=7).map(|i| fase_para_reintento(i, &format!("src/{i}.rs"), "cargo test --offline")).collect();
-        let anterior = serde_json::json!({"fases": fases, "dependencias": []}).to_string();
-        let completo = serde_json::json!({"fases": &fases[..6], "dependencias": []}).to_string();
-        let mut llamadas = 0;
-        let (plan, _) = con_reintento("PLANIFICA", None,
-            |texto| leer_plan_reparado(texto, &repo, None), |consulta| {
-                llamadas += 1;
-                if llamadas == 1 {
-                    return Ok((anterior.clone(), None));
-                }
-                assert!(consulta.contains("El plan debe tener entre una y seis fases."));
-                assert!(consulta.contains("únicamente las fases que cambian"));
-                assert!(consulta.contains("con el mismo id"));
-                Ok((completo.clone(), None))
-            }, None).unwrap();
-        assert_eq!(llamadas, 2);
-        assert_eq!(plan.fases.len(), 6);
-        std::fs::remove_dir_all(repo).unwrap();
-    }
-
-    #[test]
-    fn une_la_fase_corregida_y_guarda_el_plan_si_aun_falla() {
-        let repo = tempfile_repo();
-        let memoria = repo.join("planificacion-respuestas").join("prueba.txt");
-        let primera = fase_para_reintento(1, "src/lib.rs", "cargo test --offline");
-        let segunda = fase_para_reintento(2, "src/api.rs", "cargo test --offline");
-        let mut invalida = primera.clone();
-        invalida["criterios"] = serde_json::json!([]);
-        let anterior = serde_json::json!({"fases": [invalida, segunda], "dependencias": []}).to_string();
-
-        let mut arreglo = serde_json::json!({"fases": [primera]});
-        arreglo["fases"][0]["pruebas"] = serde_json::json!([]);
-        let mut llamadas = 0;
-        let error = con_reintento("PLANIFICA", None, |texto| leer_plan_reparado(texto, &repo, None), |_| {
-            llamadas += 1;
-            Ok((if llamadas == 1 { anterior.clone() } else { arreglo.to_string() }, None))
-        }, Some(&memoria)).unwrap_err();
-        assert_eq!(llamadas, 2);
-        assert!(error.starts_with("El agente devolvió una respuesta inválida tras un reintento:"));
-        let guardada = std::fs::read_to_string(&memoria).unwrap();
-        let guardado: serde_json::Value = serde_json::from_str(&guardada).unwrap();
-        assert_eq!(guardado["fases"][0], arreglo["fases"][0]);
-        assert_eq!(guardado["fases"][1], segunda);
-
-        let (plan, _) = con_reintento("PLANIFICA", Some(&guardada),
-            |texto| leer_plan_reparado(texto, &repo, None),
-            |_| Ok((serde_json::json!({"fases": [primera]}).to_string(), None)),
-            Some(&memoria)).unwrap();
-        assert_eq!(plan.fases.len(), 2);
-        assert_eq!(plan.fases[1].archivos, ["src/api.rs"]);
-        std::fs::remove_dir_all(repo).unwrap();
-    }
-
-    #[test]
-    fn instrucciones_declaran_las_reglas_que_se_validan() {
-        let texto = instrucciones_planificacion("pedido");
-        assert!(texto.contains(fiber_rs::planificacion_fases::REGLAS_DEL_PLAN));
-        for regla in ["ruta_captura", "depende_de", "area \"otro\"", "cargo test", "Cargo.toml"] {
-            assert!(fiber_rs::planificacion_fases::REGLAS_DEL_PLAN.contains(regla), "{regla}");
-        }
-    }
-
-    #[test]
-    fn stack_swift_se_rechaza_antes_de_invocar_al_agente() {
-        let repo = tempfile_repo();
-        let stack = [crate::recomendacion_proyecto::CapaStack {
-            capa: "frontend".into(), tecnologia: "SwiftUI".into(), motivo: String::new(),
-        }];
-        assert!(exigir_runner("Una app", &stack, &repo).unwrap_err().contains("no se gastó cuota"));
-        assert!(exigir_runner("Una app", &[], &repo).is_ok());
-        let _ = std::fs::remove_dir_all(repo);
-    }
-
-    fn tempfile_repo() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("planificador-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[test]
-    fn coordinador_devuelve_pregunta_o_fases_con_decisiones() {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let (pregunta, fases) = leer_plan_con_decisiones(r#"{"pregunta":"¿Qué plataforma necesitas?"}"#, repo).unwrap();
-        assert!(pregunta["pregunta"].is_string());
-        assert!(fases.is_none());
-        assert!(leer_plan_con_decisiones(r#"{"pregunta":"¿Qué plataforma?","fases":[]}"#, repo).is_err());
-        let plan = serde_json::json!({"dependencias": [],
-            "decisiones": {"lenguaje":"Rust"},
-            "fases": [{
-                "id":"a", "titulo":"Pruebas", "area":"pruebas", "detalle":"Cubrir validación",
-                "objetivo":"Verificar entrada", "pasos":["Agregar"] , "criterios":["Pasa"],
-                "pruebas":["Cargo"], "archivos":["tests/a.rs"], "motivo_fase_unica":"Cambio puntual"
-            }]
-        });
-        let (respuesta, fases) = leer_plan_con_decisiones(&plan.to_string(), repo).unwrap();
-        assert_eq!(respuesta["decisiones"]["lenguaje"], "Rust");
-        assert_eq!(fases.unwrap()[0].id, "a");
-    }
-
-    #[test]
-    fn acepta_especificacion_y_pedido_puntual_sin_inflarlo() {
-        let puntual = "Corrige el typo de la cabecera.";
-        let propuesta = "Objetivo: tienda de accesorios. Público: por confirmar. Precio: por confirmar.";
-        for texto in [puntual, propuesta] {
-            let respuesta = serde_json::json!({"prompt":texto}).to_string();
-            assert_eq!(leer_especificacion(&respuesta, "", false).unwrap().prompt, texto);
-        }
-        assert!(leer_especificacion(r#"{"prompt":" "}"#, "", false).is_err());
-    }
-
-    #[test]
-    fn planificador_rechaza_proveedor_y_cuentas_antes_de_acceder_al_repo() {
-        assert!(proveedor_planificador("automatico").is_err());
-        for agente in ["codex", "claude", "agy"] {
-            assert!(proveedor_planificador(agente).is_ok());
-            let error = planificar_fases_bloqueante(
-                "pedido".into(), "/repo-inexistente".into(),
-                std::path::Path::new("/almacen-inexistente"), agente, "../otra", None, None, &[],
-            ).unwrap_err();
-            assert!(error.contains("ID de cuenta inválido"), "{error}");
-            let error = planificar_fases_bloqueante(
-                "pedido".into(), "/repo-inexistente".into(),
-                std::path::Path::new("/almacen-inexistente"), agente, "inexistente", None, None, &[],
-            ).unwrap_err();
-            assert!(error.contains("Cuenta no encontrada"), "{error}");
-        }
-    }
-
-    #[test]
-    fn clave_cache_depende_de_prompt_repo_y_head() {
-        let base = clave_cache("pedido", "/repo", "head1");
-        assert_eq!(base, clave_cache("pedido", "/repo", "head1"));
-        assert_ne!(base, clave_cache("otro", "/repo", "head1"));
-        assert_ne!(base, clave_cache("pedido", "/otro", "head1"));
-        assert_ne!(base, clave_cache("pedido", "/repo", "head2"));
-    }
-
-    #[test]
-    fn cache_json_se_escribe_y_se_lee_desde_directorio_temporal() {
-        let data = std::env::temp_dir().join(format!("fases-cache-{}", uuid::Uuid::new_v4()));
-        let fases: Vec<fiber_rs::planificacion_fases::FasePrevista> = serde_json::from_str(r#"[{"id":"a","titulo":"A","area":"backend","detalle":"detalle","archivos":["src/a.rs"]}]"#).unwrap();
-        escribir_cache(&data, "pedido", "/repo", "head", &fases).unwrap();
-        assert_eq!(
-            leer_cache_clave(&data, &clave_cache("pedido", "/repo", "head")).unwrap(),
-            Some(fases)
-        );
-        assert_eq!(
-            leer_cache_clave(&data, &clave_cache("otro", "/repo", "head")).unwrap(),
-            None
-        );
-        let _ = std::fs::remove_dir_all(data);
-    }
-
-    #[test]
-    fn cache_antigua_sin_depende_de_se_sigue_leyendo() {
-        let fases: Vec<fiber_rs::planificacion_fases::FasePrevista> = serde_json::from_str(r#"[{"id":"a","titulo":"A","area":"backend","detalle":"detalle","archivos":["src/a.rs"]}]"#).unwrap();
-        assert_eq!(fases[0].depende_de, None);
-    }
-
-    #[test]
-    fn preparacion_del_chat_no_invoca_planificador_en_segundo_plano() {
-        let chat = include_str!("chat.rs");
-        assert!(!chat.contains("preparar_en_segundo_plano"));
-        assert!(!chat.contains("planificar_fases"));
-        for confirmado in [None, Some(false)] {
-            assert!(crate::coordinador::validar_confirmacion(Some("predeterminada"), confirmado).is_err());
-        }
-    }
-}
+#[path = "vista_fases_tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod pruebas_instrucciones {
-    use super::instrucciones_planificacion;
-
-    #[test]
-    fn mini_tickets_encarga_crear_datos_con_cantidad_y_solucion_unica() {
-        for cantidad in [10, 180] {
-            let pedido = format!("Crear Mini Tickets con {cantidad} tickets fijos, tres soluciones y una sola correcta. Que Quimera lo decida.");
-            let instrucciones = instrucciones_planificacion(&pedido);
-            for criterio in ["encarga a una fase crearlos", "cantidad exacta pedida", "campos completos", "sin repetirse", "exactamente una correcta por ticket", "escribe esa decisión en el plan"] {
-                assert!(instrucciones.contains(criterio));
-            }
-            assert!(instrucciones.ends_with(&format!("Solicitud: {pedido}")));
-        }
-    }
-
-    #[test]
-    fn el_plan_pide_pruebas_dentro_de_cada_fase_de_codigo() {
-        let t = instrucciones_planificacion("añadir repetir");
-        assert!(t.contains("incluye en sus archivos las pruebas"));
-        assert!(t.contains("no dejes las pruebas de una fase para otra posterior"));
-        assert!(t.contains("Si el inventario está vacío"));
-        assert!(t.contains("funcione desde la raíz del repositorio en el candidato aislado"));
-        assert!(t.contains("rutas locales que empiezan con /, sin método, sin dominio y con valores de ejemplo en lugar de parámetros (por ejemplo /api/campanas/1)"));
-        assert!(t.ends_with("Solicitud: añadir repetir"));
-    }
-}
+#[path = "vista_fases_instrucciones_tests.rs"]
+mod pruebas_instrucciones;
