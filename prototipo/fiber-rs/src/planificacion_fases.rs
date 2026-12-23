@@ -57,8 +57,20 @@ pub struct FasePrevista {
     pub motivo_fase_unica: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lote_datos: Option<LoteDatos>,
+    /// Puntos del pedido que comprueba cada criterio de esta fase.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cubre: Vec<Cita>,
+    /// Solo para leer planes guardados por el método de varias consultas.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requisitos: Vec<String>,
+}
+
+/// `criterio` es la posición, desde 1, dentro de los criterios de la fase.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Cita {
+    pub punto: String,
+    pub criterio: usize,
 }
 
 fn es_letra_espanol_ruta(c: char) -> bool {

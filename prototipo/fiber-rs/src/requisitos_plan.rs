@@ -1,8 +1,7 @@
-//! Requisitos y cobertura estructural de un plan por partes.
-use crate::dependencias_stack::{Dependencia, validar_dependencias};
-use crate::plan_stack::PlanProyecto;
-use crate::planificacion_fases::{FasePrevista, LoteDatos, validar_plan_nuevo};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+//! Puntos numerados de un pedido largo y control de que el plan los cubra todos.
+use crate::planificacion_fases::{Cita, FasePrevista};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 
 pub const UMBRAL_PLAN_POR_PARTES: usize = 4_000;
@@ -110,368 +109,335 @@ fn es_vineta(linea: &str) -> bool {
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
 }
 
+impl Fragmentacion {
+    /// Los separadores sin letras ni números no piden nada: no se numeran ni se controlan.
+    pub fn puntos(&self) -> impl Iterator<Item = &Fragmento> {
+        self.fragmentos
+            .iter()
+            .filter(|f| f.texto.chars().any(char::is_alphanumeric))
+    }
+
+    /// El pedido completo una sola vez: títulos en su lugar y cada punto con su número.
+    pub fn numerado(&self) -> String {
+        let mut salida = String::new();
+        let mut siguiente = 0;
+        for f in &self.fragmentos {
+            let hasta = f.titulos.last().map_or(0, |i| i + 1);
+            while siguiente < hasta {
+                salida.push_str(&self.titulos[siguiente]);
+                siguiente += 1;
+            }
+            if f.texto.chars().any(char::is_alphanumeric) {
+                salida.push_str(&format!("[{}] ", f.id));
+            }
+            salida.push_str(&f.texto);
+        }
+        salida.extend(self.titulos[siguiente..].iter().map(String::as_str));
+        salida
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum TipoRequisito {
-    Funcion,
-    Restriccion,
+pub enum TipoFuera {
+    Contexto,
     Proceso,
     Exclusion,
 }
 
-impl TipoRequisito {
-    pub fn exige_criterio(self) -> bool {
-        matches!(self, Self::Funcion | Self::Restriccion)
-    }
-}
-
+/// Punto que el agente declaró fuera de las fases, con su motivo.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Requisito {
+pub struct Fuera {
     pub id: String,
-    pub texto: String,
-    pub tipo: TipoRequisito,
-    pub fragmentos: Vec<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub de_la_persona: bool,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ContextoFragmento {
-    pub id: String,
+    pub tipo: TipoFuera,
     pub motivo: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RequisitosExtraidos {
-    pub requisitos: Vec<Requisito>,
-    pub contexto: Vec<ContextoFragmento>,
-}
+pub const FORMATO_COBERTURA: &str = r#"La solicitud viene numerada: cada punto empieza con [Fn] y los títulos dan contexto. Agrega al mismo objeto JSON dos campos más. cobertura indica, por id de fase, qué puntos comprueba cada criterio, con la posición del criterio desde 1 y los números de punto: {"fase-1":{"1":[3,4],"2":[7]}}. Cita un punto solo donde un criterio lo comprueba de verdad. Si un punto tiene varias exigencias, cítalo en todos los criterios que correspondan, también en fases distintas. fuera lista los puntos que no van en ninguna fase: [{"puntos":[1],"tipo":"contexto","motivo":"Presenta el taller"}], con tipo contexto, proceso (cómo se ejecuta el trabajo) o exclusion (lo que no se hace) y un motivo de pocas palabras. Las condiciones que debe cumplir el resultado se citan en cobertura. Cada punto aparece en cobertura o en fuera; antes de responder recorre los números uno por uno. No repitas el texto de los puntos."#;
 
-fn leer<T: DeserializeOwned>(texto: &str) -> Result<T, String> {
-    if texto.len() > 64 * 1024 {
-        return Err("La respuesta supera 64 KiB.".into());
-    }
-    let texto = texto.trim();
-    let json = texto
-        .strip_prefix("```json")
-        .and_then(|s| s.strip_suffix("```"))
-        .unwrap_or(texto);
-    serde_json::from_str(json).map_err(|e| format!("JSON inválido: {e}"))
-}
-
-pub fn validar_lista(requisitos: &[Requisito], fragmentos: &[Fragmento]) -> Result<(), String> {
-    let existentes: HashSet<_> = fragmentos.iter().map(|f| f.id.as_str()).collect();
-    let mut ids = HashSet::new();
-    for r in requisitos {
-        if !r.id.strip_prefix('R').is_some_and(|n| {
-            n.parse::<u32>().is_ok_and(|n| n > 0)
-                && !n.starts_with('0')
-                && n.bytes().all(|c| c.is_ascii_digit())
-        }) || !ids.insert(&r.id)
-        {
-            return Err(format!("ID de requisito inválido o repetido: {}.", r.id));
-        }
-        if r.texto.trim().is_empty() || r.fragmentos.is_empty() && !r.de_la_persona {
-            return Err(format!(
-                "{} necesita texto y al menos un fragmento de origen.",
-                r.id
-            ));
-        }
-        let mut vistos = HashSet::new();
-        for f in &r.fragmentos {
-            if !existentes.contains(f.as_str()) || !vistos.insert(f) {
-                return Err(format!(
-                    "{} cita un fragmento inexistente o repetido: {f}.",
-                    r.id
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-pub fn leer_requisitos(
-    texto: &str,
-    fragmentos: &[Fragmento],
-) -> Result<RequisitosExtraidos, String> {
-    let respuesta: RequisitosExtraidos = leer(texto)?;
-    validar_lista(&respuesta.requisitos, fragmentos)?;
-    let mut usados: HashSet<_> = respuesta
-        .requisitos
+/// Acepta `3`, `"3"` y `"F3"`; lo que no exista se descarta y el punto queda sin cubrir.
+fn ids_de(valor: &Value, puntos: &HashSet<&str>) -> Vec<String> {
+    let lista = match valor {
+        Value::Array(lista) => lista.as_slice(),
+        otro => std::slice::from_ref(otro),
+    };
+    lista
         .iter()
-        .flat_map(|r| &r.fragmentos)
-        .collect();
-    if respuesta.requisitos.iter().any(|r| r.de_la_persona) {
-        return Err("Solo la persona puede marcar requisitos como propios.".into());
+        .filter_map(|v| match v {
+            Value::Number(n) => Some(format!("F{n}")),
+            Value::String(s) => Some(format!("F{}", s.trim().trim_start_matches(['F', 'f']))),
+            _ => None,
+        })
+        .filter(|id| puntos.contains(id.as_str()))
+        .collect()
+}
+
+fn citar(fase: &mut FasePrevista, punto: String, criterio: usize) {
+    let cita = Cita { punto, criterio };
+    if !fase.cubre.contains(&cita) {
+        fase.cubre.push(cita);
     }
-    for c in &respuesta.contexto {
-        if c.motivo.trim().is_empty()
-            || !fragmentos.iter().any(|f| f.id == c.id)
-            || !usados.insert(&c.id)
-        {
-            return Err(format!(
-                "Contexto inválido, repetido o ya asignado: {}.",
-                c.id
-            ));
-        }
-    }
-    let faltan: Vec<_> = fragmentos
+}
+
+fn criterio_existe(fase: &FasePrevista, posicion: usize) -> bool {
+    posicion
+        .checked_sub(1)
+        .and_then(|i| fase.criterios.get(i))
+        .is_some_and(|c| !c.trim().is_empty())
+}
+
+fn leer_fuera(valor: &Value, puntos: &HashSet<&str>) -> Vec<Fuera> {
+    let mut vistos = HashSet::new();
+    valor
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            let tipo = serde_json::from_value(v["tipo"].clone()).ok()?;
+            let motivo = v["motivo"].as_str()?.trim();
+            (!motivo.is_empty()).then(|| (ids_de(&v["puntos"], puntos), tipo, motivo.to_owned()))
+        })
+        .flat_map(|(ids, tipo, motivo)| {
+            ids.into_iter().map(move |id| Fuera {
+                id,
+                tipo,
+                motivo: motivo.clone(),
+            })
+        })
+        .filter(|f| vistos.insert(f.id.clone()))
+        .collect()
+}
+
+fn ids_puntos(partes: &Fragmentacion) -> HashSet<&str> {
+    partes.puntos().map(|f| f.id.as_str()).collect()
+}
+
+fn citados(fases: &[FasePrevista]) -> HashSet<&str> {
+    fases
         .iter()
-        .filter(|f| !usados.contains(&f.id))
-        .map(|f| format!("{}: {}", f.id, f.texto))
-        .collect();
-    if !faltan.is_empty() {
-        return Err(format!("Fragmentos sin clasificar:\n{}", faltan.join("\n")));
-    }
-    Ok(respuesta)
+        .flat_map(|f| f.cubre.iter().map(|c| c.punto.as_str()))
+        .collect()
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FaseEsqueleto {
-    pub id: String,
-    pub titulo: String,
-    pub area: String,
-    pub objetivo: String,
-    pub depende_de: Vec<String>,
-    pub requisitos: Vec<String>,
-    pub lote_datos: Option<LoteDatos>,
-    pub motivo_fase_unica: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Esqueleto {
-    pub esquema: Vec<FaseEsqueleto>,
-    pub dependencias: Vec<Dependencia>,
-}
-
-pub fn validar_asignacion<'a>(
-    fases: impl IntoIterator<Item = &'a [String]>,
-    requisitos: &[Requisito],
-) -> Result<(), String> {
-    let mut asignados = HashSet::new();
-    for ids in fases {
-        let mut vistos = HashSet::new();
-        for id in ids {
-            if !vistos.insert(id) {
-                return Err(format!("La fase repite el requisito {id}."));
-            }
-            match requisitos.iter().find(|r| &r.id == id) {
-                Some(r) if r.tipo == TipoRequisito::Exclusion => {
-                    return Err(format!("{id} es una exclusión y no se puede asignar."));
-                }
-                None => return Err(format!("El requisito {id} no existe.")),
-                Some(_) => {
-                    asignados.insert(id);
-                }
-            }
-        }
-    }
-    let faltan: Vec<_> = requisitos
-        .iter()
-        .filter(|r| r.tipo.exige_criterio() && !asignados.contains(&r.id))
-        .map(|r| format!("{}: {}", r.id, r.texto))
-        .collect();
-    if !faltan.is_empty() {
-        return Err(format!("Requisitos sin fase:\n{}", faltan.join("\n")));
-    }
-    Ok(())
-}
-
-pub fn leer_esqueleto(texto: &str, requisitos: &[Requisito]) -> Result<Esqueleto, String> {
-    let esqueleto: Esqueleto = leer(texto)?;
-    validar_dependencias(&esqueleto.dependencias)?;
-    validar_asignacion(
-        esqueleto.esquema.iter().map(|f| f.requisitos.as_slice()),
-        requisitos,
+/// Anota en cada fase los puntos que cubre y devuelve los declarados fuera.
+/// Una cita a una fase, un punto o un criterio que no existe se descarta: ese punto queda sin
+/// cubrir y sale en la consulta corta, en lugar de rechazar todo el plan.
+pub fn aplicar_cobertura(
+    respuesta: &Value,
+    fases: &mut [FasePrevista],
+    partes: &Fragmentacion,
+) -> Result<Vec<Fuera>, String> {
+    let puntos = ids_puntos(partes);
+    let cobertura = respuesta["cobertura"].as_object().ok_or(
+        "Falta el campo cobertura con los puntos que comprueba cada criterio, por id de fase.",
     )?;
-    let mut anteriores = HashSet::new();
-    for f in &esqueleto.esquema {
-        let deps: HashSet<_> = f.depende_de.iter().collect();
-        if deps.len() != f.depende_de.len() || !deps.is_subset(&anteriores) {
-            return Err(format!(
-                "{} debe depender solo de fases anteriores y sin repetirlas.",
-                f.id
-            ));
-        }
-        if f.id.trim().is_empty()
-            || f.titulo.trim().is_empty()
-            || f.objetivo.trim().is_empty()
-            || !matches!(
-                f.area.as_str(),
-                "frontend" | "backend" | "integracion" | "docs" | "pruebas" | "datos" | "otro"
-            )
-            || !anteriores.insert(&f.id)
-        {
-            return Err(format!(
-                "La fase {} necesita id único, título, objetivo y área válidos.",
-                f.id
-            ));
+    for fase in fases.iter_mut() {
+        fase.cubre.clear();
+        for (criterio, citas) in cobertura.get(&fase.id).and_then(Value::as_object).into_iter().flatten() {
+            let Some(criterio) = criterio.trim().parse().ok().filter(|&c| criterio_existe(fase, c)) else {
+                continue;
+            };
+            for punto in ids_de(citas, &puntos) {
+                citar(fase, punto, criterio);
+            }
         }
     }
-    // La validación de lotes también exige archivos propios. Se verifican los reales al unir.
-    let para_validar: Vec<_> = esqueleto
-        .esquema
+    let citados = citados(fases);
+    if citados.is_empty() {
+        return Err("El campo cobertura no cita ningún punto existente con un criterio existente.".into());
+    }
+    let mut fuera = leer_fuera(&respuesta["fuera"], &puntos);
+    fuera.retain(|f| !citados.contains(f.id.as_str()));
+    Ok(fuera)
+}
+
+/// Puntos que no cubre ninguna fase ni figuran entre los resueltos de otra forma.
+pub fn sin_cubrir<'a>(
+    partes: &'a Fragmentacion,
+    fases: &[FasePrevista],
+    resueltos: &HashSet<&str>,
+) -> Vec<&'a Fragmento> {
+    let citados = citados(fases);
+    partes
+        .puntos()
+        .filter(|f| !citados.contains(f.id.as_str()) && !resueltos.contains(f.id.as_str()))
+        .collect()
+}
+
+pub fn ids_fuera(fuera: &[Fuera]) -> HashSet<&str> {
+    fuera.iter().map(|f| f.id.as_str()).collect()
+}
+
+/// Consulta corta: solo los puntos olvidados y un resumen de las fases.
+pub fn instrucciones_agregados(
+    partes: &Fragmentacion,
+    faltan: &[&Fragmento],
+    fases: &[FasePrevista],
+) -> String {
+    let mut titulos_usados = HashSet::new();
+    let mut texto = String::new();
+    for f in faltan {
+        for &i in &f.titulos {
+            if titulos_usados.insert(i) {
+                texto.push_str(&partes.titulos[i]);
+            }
+        }
+        texto.push_str(&format!("[{}] {}", f.id, f.texto));
+        if !texto.ends_with('\n') {
+            texto.push('\n');
+        }
+    }
+    let resumen: Vec<_> = fases
         .iter()
-        .enumerate()
-        .map(|(i, f)| FasePrevista {
-            id: f.id.clone(),
-            titulo: f.titulo.clone(),
-            depende_de: Some(f.depende_de.clone()),
-            archivos: vec![format!("lote-{i}.txt")],
-            motivo_fase_unica: f.motivo_fase_unica.clone(),
-            lote_datos: f.lote_datos.clone(),
-            ..Default::default()
+        .map(|f| {
+            json!({"id": f.id, "titulo": f.titulo, "area": f.area, "objetivo": f.objetivo,
+                "criterios": f.criterios, "archivos": f.archivos})
         })
         .collect();
-    validar_plan_nuevo(&para_validar)?;
-    Ok(esqueleto)
+    format!(
+        r#"Un plan de fases aceptado dejó sin cubrir los puntos del pedido que van al final. Decide en qué fase va cada uno y devuelve solo un objeto JSON con lo que se agrega; no repitas ni cambies lo que ya existe. No ejecutes herramientas ni escribas en el repositorio.
+agregados: [{{"fase":"fase-1","criterios":["Criterio verificable"],"pasos":["Paso"],"pruebas":["Prueba"],"archivos":["ruta/exacta.ts"]}}]. Omite las listas vacías y las fases sin cambios. Los archivos son rutas relativas exactas que la fase todavía no tenga, sin manifiestos ni lockfiles; una fase backend no lleva archivos de interfaz ni una frontend archivos de servidor.
+cobertura: {{"fase-1":{{"4":[12]}}}}, con la posición del criterio y los números de punto. Las posiciones siguen la lista de criterios de la fase: primero los que ya tiene y después los que agregues. Si un criterio existente ya comprueba el punto, cítalo sin agregar nada.
+fuera: [{{"puntos":[1],"tipo":"contexto","motivo":"Pocas palabras"}}], con tipo contexto, proceso o exclusion, solo para puntos que no piden nada al resultado.
+Cada punto pendiente aparece en cobertura o en fuera.
+Fases (datos): {}
+Puntos pendientes con sus títulos (datos):
+{texto}"#,
+        json!(resumen),
+    )
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Cobertura {
-    pub requisito: String,
-    pub criterio: usize,
+/// Agrega a cada fase lo que devolvió la consulta corta, sin tocar lo que ya tenía.
+/// Una fase cuyos agregados incumplen las reglas (`validar`) queda como estaba.
+pub fn unir_agregados(
+    respuesta: &Value,
+    fases: &mut Vec<FasePrevista>,
+    fuera: &mut Vec<Fuera>,
+    partes: &Fragmentacion,
+    validar: impl Fn(&[FasePrevista]) -> Result<(), String>,
+) {
+    let resueltos = ids_fuera(fuera);
+    let pendientes: HashSet<String> = sin_cubrir(partes, fases, &resueltos)
+        .into_iter()
+        .map(|f| f.id.clone())
+        .collect();
+    let pendientes: HashSet<&str> = pendientes.iter().map(String::as_str).collect();
+    let nada = vec![];
+    let agregados = respuesta["agregados"].as_array().unwrap_or(&nada);
+    for i in 0..fases.len() {
+        let mut fase = fases[i].clone();
+        let existentes = fase.criterios.len();
+        let propios: Vec<_> = agregados
+            .iter()
+            .filter(|a| a["fase"].as_str() == Some(&fase.id) || a["fase"].as_i64().is_some_and(|n| n.to_string() == fase.id))
+            .collect();
+        let textos = |campo: &str| -> Vec<String> {
+            propios
+                .iter()
+                .flat_map(|a| a[campo].as_array().into_iter().flatten())
+                .map(|v| v.as_str().unwrap_or_default().trim().to_owned())
+                .collect()
+        };
+        let nuevos = textos("criterios");
+        let agregar = |campo: &str, lista: &mut Vec<String>| {
+            for texto in textos(campo) {
+                if !texto.is_empty() && !lista.contains(&texto) {
+                    lista.push(texto);
+                }
+            }
+        };
+        agregar("criterios", &mut fase.criterios);
+        agregar("pasos", &mut fase.pasos);
+        agregar("pruebas", &mut fase.pruebas);
+        agregar("archivos", &mut fase.archivos);
+        for (criterio, citas) in respuesta["cobertura"][&fase.id].as_object().into_iter().flatten() {
+            let Ok(posicion) = criterio.trim().parse::<usize>() else {
+                continue;
+            };
+            // Un criterio repetido no se agrega dos veces: la cita pasa al que ya estaba.
+            let posicion = if posicion <= existentes {
+                Some(posicion)
+            } else {
+                nuevos
+                    .get(posicion - existentes - 1)
+                    .and_then(|texto| fase.criterios.iter().position(|c| c == texto))
+                    .map(|i| i + 1)
+            };
+            let Some(posicion) = posicion.filter(|&p| criterio_existe(&fase, p)) else {
+                continue;
+            };
+            for punto in ids_de(citas, &pendientes) {
+                citar(&mut fase, punto, posicion);
+            }
+        }
+        if fase == fases[i] {
+            continue;
+        }
+        let anterior = std::mem::replace(&mut fases[i], fase);
+        if let Err(e) = validar(fases) {
+            eprintln!("No se unieron los agregados de la fase {}: {e}", anterior.id);
+            fases[i] = anterior;
+        }
+    }
+    let citados = citados(fases);
+    fuera.extend(
+        leer_fuera(&respuesta["fuera"], &pendientes)
+            .into_iter()
+            .filter(|f| !citados.contains(f.id.as_str())),
+    );
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DetalleFase {
-    pub fase: FasePrevista,
-    pub cobertura: Vec<Cobertura>,
+/// Lo que la persona resolvió en pantalla sin asignarlo a una fase.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct RevisionPuntos {
+    /// Puntos que deja fuera porque así los declaró el agente.
     #[serde(default)]
-    pub dependencias_nuevas: Vec<Dependencia>,
+    pub fuera: Vec<String>,
+    #[serde(default)]
+    pub retirados: Vec<String>,
 }
 
-pub fn leer_detalle(
-    texto: &str,
-    esquema: &FaseEsqueleto,
-    requisitos: &[Requisito],
-) -> Result<DetalleFase, String> {
-    let detalle: DetalleFase = leer(texto)?;
-    validar_detalle(&detalle, esquema, requisitos)?;
-    Ok(detalle)
-}
-
-fn validar_detalle(
-    detalle: &DetalleFase,
-    esquema: &FaseEsqueleto,
-    requisitos: &[Requisito],
+/// Impide crear el proyecto mientras quede un punto del pedido sin fase ni decisión.
+pub fn validar_creacion(
+    partes: &Fragmentacion,
+    fases: &[FasePrevista],
+    fuera: &[Fuera],
+    revision: &RevisionPuntos,
 ) -> Result<(), String> {
-    let f = &detalle.fase;
-    if f.id != esquema.id
-        || f.titulo != esquema.titulo
-        || f.area != esquema.area
-        || f.objetivo != esquema.objetivo
-        || f.depende_de.as_ref() != Some(&esquema.depende_de)
-        || f.requisitos != esquema.requisitos
-        || f.lote_datos != esquema.lote_datos
-        || f.motivo_fase_unica != esquema.motivo_fase_unica
-    {
-        return Err(format!(
-            "Conservá los datos del esqueleto para {} ({}), incluidos sus requisitos: {}.",
-            esquema.id,
-            esquema.titulo,
-            esquema.requisitos.join(", ")
-        ));
-    }
-    if f.agente.is_some() || f.cuenta.is_some() {
-        return Err("La persona elige los agentes y sus cuentas.".into());
-    }
-    let mut cubiertos = HashSet::new();
-    for c in &detalle.cobertura {
-        if !f.requisitos.contains(&c.requisito) || !cubiertos.insert(&c.requisito) {
-            return Err(format!(
-                "Cobertura repetida o ajena a la fase {}: {}.",
-                f.id, c.requisito
-            ));
-        }
-        if c.criterio
-            .checked_sub(1)
-            .and_then(|i| f.criterios.get(i))
-            .is_none_or(|s| s.trim().is_empty())
-        {
-            return Err(format!(
-                "{} indica la posición de criterio inexistente {} en la fase {}.",
-                c.requisito, c.criterio, f.id
-            ));
-        }
-    }
-    let faltan: Vec<_> = requisitos
-        .iter()
-        .filter(|r| {
-            r.tipo.exige_criterio() && f.requisitos.contains(&r.id) && !cubiertos.contains(&r.id)
-        })
-        .map(|r| format!("{}: {}", r.id, r.texto))
-        .collect();
-    if !faltan.is_empty() {
-        return Err(format!(
-            "Requisitos sin criterio en la fase {}:\n{}",
-            f.id,
-            faltan.join("\n")
-        ));
-    }
-    Ok(())
-}
-
-pub fn unir_dependencias(
-    base: &mut Vec<Dependencia>,
-    nuevas: &[Dependencia],
-) -> Result<(), String> {
-    let mut resultado = base.clone();
-    for nueva in nuevas {
-        validar_dependencias(std::slice::from_ref(nueva))?;
-        if let Some(anterior) = resultado
-            .iter_mut()
-            .find(|d| d.nombre == nueva.nombre && d.es_cargo() == nueva.es_cargo())
-        {
-            if anterior.version != nueva.version {
+    let puntos = ids_puntos(partes);
+    let declarados = ids_fuera(fuera);
+    for fase in fases {
+        for c in &fase.cubre {
+            if !puntos.contains(c.punto.as_str()) || !criterio_existe(fase, c.criterio) {
                 return Err(format!(
-                    "Versiones incompatibles de {}: {} y {}.",
-                    nueva.nombre, anterior.version, nueva.version
+                    "«{}» cita {} en el criterio {}, que no existe.",
+                    fase.titulo, c.punto, c.criterio
                 ));
             }
-            anterior.desarrollo &= nueva.desarrollo;
-        } else {
-            resultado.push(nueva.clone());
         }
     }
-    validar_dependencias(&resultado)?;
-    *base = resultado;
-    Ok(())
-}
-
-pub fn unir(
-    esqueleto: Esqueleto,
-    detalles: Vec<DetalleFase>,
-    requisitos: &[Requisito],
-) -> Result<PlanProyecto, String> {
-    if detalles.len() != esqueleto.esquema.len() {
-        return Err("Faltan detalles del esqueleto.".into());
+    if let Some(id) = revision.fuera.iter().find(|id| !declarados.contains(id.as_str())) {
+        return Err(format!("El agente no declaró fuera el punto {id}."));
     }
-    let mut dependencias = esqueleto.dependencias;
-    let mut fases = Vec::with_capacity(detalles.len());
-    for (esquema, detalle) in esqueleto.esquema.iter().zip(detalles) {
-        validar_detalle(&detalle, esquema, requisitos)?;
-        unir_dependencias(&mut dependencias, &detalle.dependencias_nuevas)?;
-        fases.push(detalle.fase);
+    if let Some(id) = revision.retirados.iter().find(|id| !puntos.contains(id.as_str())) {
+        return Err(format!("El punto retirado {id} no existe."));
     }
-    validar_asignacion(fases.iter().map(|f| f.requisitos.as_slice()), requisitos)?;
-    Ok(PlanProyecto {
-        fases,
-        dependencias,
-    })
+    let resueltos = revision.fuera.iter().chain(&revision.retirados).map(String::as_str).collect();
+    let faltan = sin_cubrir(partes, fases, &resueltos);
+    if faltan.is_empty() {
+        return Ok(());
+    }
+    let lista: Vec<_> = faltan.iter().map(|f| format!("{}: {}", f.id, f.texto.trim())).collect();
+    Err(format!(
+        "Quedan puntos del pedido sin resolver. Asignalos a una fase o retiralos:\n{}",
+        lista.join("\n")
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::plan_stack::PlanProyecto;
 
     #[test]
     fn separa_parrafos_vinetas_y_filas_con_sus_titulos() {
@@ -499,47 +465,92 @@ mod tests {
         assert_eq!(partes.titulos.last().unwrap(), "## Próxima versión\n");
     }
 
-    #[test]
-    fn lectura_rechaza_fragmentos_perdidos_o_inventados() {
-        let partes = fragmentar("- Exportar\n- Sin Node\n");
-        let mut respuesta = json!({"requisitos":[{"id":"R1","texto":"Exportar","tipo":"funcion","fragmentos":["F1"]}],"contexto":[]});
-        assert!(
-            leer_requisitos(&respuesta.to_string(), &partes.fragmentos)
-                .unwrap_err()
-                .contains("F2: - Sin Node")
-        );
-        respuesta["requisitos"][0]["fragmentos"] = json!(["F3"]);
-        assert!(
-            leer_requisitos(&respuesta.to_string(), &partes.fragmentos)
-                .unwrap_err()
-                .contains("F3")
-        );
-        respuesta["requisitos"][0]["fragmentos"] = json!([]);
-        assert!(leer_requisitos(&respuesta.to_string(), &partes.fragmentos).is_err());
-        respuesta["requisitos"][0]["de_la_persona"] = json!(true);
-        assert!(
-            leer_requisitos(&respuesta.to_string(), &partes.fragmentos)
-                .unwrap_err()
-                .contains("persona")
-        );
+    fn plan() -> Vec<FasePrevista> {
+        serde_json::from_value(json!([
+            {"id":"a","titulo":"A","area":"docs","detalle":"","archivos":["a.md"],"pasos":["Uno"],
+                "criterios":["Exporta","Importa"],"pruebas":["Leer"]},
+            {"id":"b","titulo":"B","area":"docs","detalle":"","archivos":["b.md"],"criterios":["Borra"]}
+        ]))
+        .unwrap()
     }
 
     #[test]
-    fn dependencias_repetidas_se_unen_y_versiones_distintas_se_rechazan() {
-        let runtime: Dependencia =
-            serde_json::from_value(json!({"nombre":"csv","version":"1","ecosistema":"cargo"}))
-                .unwrap();
-        let mut dev = runtime.clone();
-        dev.desarrollo = true;
-        let mut deps = vec![dev];
-        unir_dependencias(&mut deps, std::slice::from_ref(&runtime)).unwrap();
-        assert_eq!(deps, [runtime.clone()]);
-        let mut incompatible = runtime;
-        incompatible.version = "2".into();
+    fn numera_una_sola_vez_y_conserva_los_titulos_en_su_lugar() {
+        let pedido = "Intro\n\n# Uno\n\n## Vacío\n\n# Dos\n- A\n\nX | Y\n--- | ---\n1 | 2\n\n## Final\n";
+        let partes = fragmentar(pedido);
         assert_eq!(
-            unir_dependencias(&mut deps, &[incompatible]).unwrap_err(),
-            "Versiones incompatibles de csv: 1 y 2."
+            partes.numerado(),
+            "[F1] Intro\n# Uno\n## Vacío\n# Dos\n[F2] - A\n[F3] X | Y\n--- | ---\n[F5] 1 | 2\n## Final\n"
         );
+        let ids: Vec<_> = partes.puntos().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, ["F1", "F2", "F3", "F5"]);
+    }
+
+    #[test]
+    fn citas_inexistentes_dejan_el_punto_sin_cubrir() {
+        let partes = fragmentar("- Uno\n- Dos\n- Tres\n- Cuatro\n- Cinco\n");
+        let mut fases = plan();
+        let fuera = aplicar_cobertura(
+            &json!({"cobertura":{"a":{"1":[1,"F2",99],"3":[3]},"zz":{"1":[4]},"b":{"1":["2"]}},
+                "fuera":[{"puntos":[1,4],"tipo":"contexto","motivo":"Datos"},{"puntos":[5],"tipo":"contexto","motivo":" "}]}),
+            &mut fases,
+            &partes,
+        )
+        .unwrap();
+        assert_eq!(fuera, [Fuera { id: "F4".into(), tipo: TipoFuera::Contexto, motivo: "Datos".into() }]);
+        let faltan = sin_cubrir(&partes, &fases, &ids_fuera(&fuera));
+        assert_eq!(faltan.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["F3", "F5"]);
+        assert_eq!(fases[1].cubre, [Cita { punto: "F2".into(), criterio: 1 }]);
+        for mala in [json!({}), json!({"cobertura":[]}), json!({"cobertura":{"a":{"9":[1]}}})] {
+            assert!(aplicar_cobertura(&mala, &mut fases, &partes).unwrap_err().contains("cobertura"));
+        }
+    }
+
+    #[test]
+    fn unir_agregados_solo_suma_y_descarta_la_fase_que_no_valida() {
+        let partes = fragmentar("- Uno\n- Dos\n- Tres\n- Cuatro\n");
+        let mut fases = plan();
+        let mut fuera =
+            aplicar_cobertura(&json!({"cobertura":{"a":{"1":[1]}}}), &mut fases, &partes).unwrap();
+        let antes = fases.clone();
+        let respuesta = json!({
+            "agregados":[
+                {"fase":"a","criterios":["Importa","Avisa"],"pasos":["Uno","Avisar"],"pruebas":["Ver aviso"],"archivos":["aviso.md"]},
+                {"fase":"b","criterios":["Prohibido"]}],
+            "cobertura":{"a":{"3":[2],"4":[3,1]},"b":{"2":[4]}},
+            "fuera":[{"puntos":[1],"tipo":"contexto","motivo":"No corresponde"}]});
+        unir_agregados(&respuesta, &mut fases, &mut fuera, &partes, |fases| {
+            if fases[1].criterios.len() > 1 { Err("No".into()) } else { Ok(()) }
+        });
+        assert_eq!(fases[1], antes[1]);
+        assert_eq!(fases[0].criterios, ["Exporta", "Importa", "Avisa"]);
+        assert_eq!(fases[0].pasos, ["Uno", "Avisar"]);
+        assert_eq!(fases[0].archivos, ["a.md", "aviso.md"]);
+        let citas: Vec<_> = fases[0].cubre.iter().map(|c| (c.punto.as_str(), c.criterio)).collect();
+        assert_eq!(citas, [("F1", 1), ("F2", 2), ("F3", 3)]);
+        assert!(fuera.is_empty());
+        assert_eq!(sin_cubrir(&partes, &fases, &HashSet::new())[0].id, "F4");
+    }
+
+    #[test]
+    fn la_creacion_exige_resolver_cada_punto() {
+        let partes = fragmentar("- Uno\n- Dos\n- Tres\n");
+        let mut fases = plan();
+        let fuera = aplicar_cobertura(
+            &json!({"cobertura":{"a":{"1":[1]}},"fuera":[{"puntos":[2],"tipo":"proceso","motivo":"Orden"}]}),
+            &mut fases, &partes).unwrap();
+        let revision = |fuera: &[&str], retirados: &[&str]| RevisionPuntos {
+            fuera: fuera.iter().map(|s| s.to_string()).collect(),
+            retirados: retirados.iter().map(|s| s.to_string()).collect(),
+        };
+        let validar = |fases: &[FasePrevista], r| validar_creacion(&partes, fases, &fuera, &r);
+        assert!(validar(&fases, revision(&["F2"], &[])).unwrap_err().contains("F3: - Tres"));
+        assert!(validar(&fases, revision(&[], &["F3"])).unwrap_err().contains("F2: - Dos"));
+        validar(&fases, revision(&["F2"], &["F3"])).unwrap();
+        assert!(validar(&fases, revision(&["F2", "F3"], &[])).unwrap_err().contains("F3"));
+        assert!(validar(&fases, revision(&["F2"], &["F3", "F9"])).unwrap_err().contains("F9"));
+        fases[0].criterios.clear();
+        assert!(validar(&fases, revision(&["F2"], &["F3"])).unwrap_err().contains("F1"));
     }
 
     #[test]
@@ -548,7 +559,8 @@ mod tests {
         let guardado = json!({"fases":[fase.clone()],"dependencias":[]});
         let plan: PlanProyecto = serde_json::from_value(guardado.clone()).unwrap();
         assert_eq!(serde_json::to_value(plan).unwrap(), guardado);
-        let objetivo = json!({"plan_fase": fase});
+        let mut objetivo = json!({"plan_fase": fase});
+        objetivo["plan_fase"]["requisitos"] = json!(["R1"]);
         #[derive(Serialize, Deserialize)]
         struct DatosObjetivo {
             plan_fase: FasePrevista,

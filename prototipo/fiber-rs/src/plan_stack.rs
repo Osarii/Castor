@@ -12,7 +12,7 @@ pub struct PlanProyecto {
 
 pub const FORMATO: &str = "Devuelve un objeto JSON con fases y dependencias. dependencias es la lista COMPLETA de paquetes runtime y desarrollo según el stack elegido y todas las fases; cada entrada contiene nombre, version (versión o rango numérico), desarrollo (booleano) y ecosistema (\"npm\" para paquetes de JavaScript/TypeScript, que instala Bun, o \"cargo\" para crates de Rust). Usa [] si no hay dependencias. Solo paquetes de registro; nunca URLs, git+, rutas locales ni scripts. Antes de la fase 1 Quimera crea package.json y los scripts base de Bun cuando corresponda, crea los Cargo.toml de las crates y del workspace Rust e instala los paquetes y crates del plan. Ninguna fase edita manifiestos ni lockfiles ni exige generarlos o versionarlos.";
 
-fn leer_json(texto: &str) -> Result<Value, String> {
+pub fn leer_json(texto: &str) -> Result<Value, String> {
     if texto.len() > 64 * 1024 { return Err("El plan supera 64 KiB.".into()); }
     let texto = texto.trim().strip_prefix("```json").and_then(|s| s.trim_end().strip_suffix("```" )).unwrap_or(texto).trim();
     serde_json::from_str(texto).map_err(|e| format!("Plan inválido: {e}"))
@@ -43,7 +43,7 @@ pub fn unir_reintento(rechazada: &str, respuesta: &str) -> Option<String> {
     plan.get("dependencias")?.as_array()?;
     let arreglo = leer_json(respuesta).ok()?;
     let campos = arreglo.as_object()?;
-    if campos.keys().any(|k| !matches!(k.as_str(), "fases" | "dependencias_nuevas")) {
+    if campos.keys().any(|k| !matches!(k.as_str(), "fases" | "dependencias_nuevas" | "cobertura" | "fuera")) {
         return None;
     }
     let cambios = arreglo["fases"].as_array()?;
@@ -58,6 +58,16 @@ pub fn unir_reintento(rechazada: &str, respuesta: &str) -> Option<String> {
     }
     if let Some(nuevas) = arreglo.get("dependencias_nuevas") {
         plan.get_mut("dependencias")?.as_array_mut()?.extend(nuevas.as_array()?.iter().cloned());
+    }
+    // En un pedido largo, las citas viajan con el plan: las fases que no cambian conservan las suyas.
+    if let Some(cobertura) = arreglo.get("cobertura") {
+        match plan.get_mut("cobertura").and_then(Value::as_object_mut) {
+            Some(actual) => actual.extend(cobertura.as_object()?.clone()),
+            None => plan["cobertura"] = cobertura.clone(),
+        }
+    }
+    if let Some(fuera) = arreglo.get("fuera") {
+        plan["fuera"] = fuera.clone();
     }
     Some(plan.to_string())
 }
