@@ -30,10 +30,11 @@ pub(super) struct Codex<'a> {
 }
 
 impl<'a> Codex<'a> {
-    pub(super) fn nuevo(app: &'a AppHandle) -> Self {
+    pub(super) fn nuevo(app: &'a AppHandle, tiempo_activo: i64) -> Self {
         Self {
             app,
-            limite: Instant::now() + PLAZO,
+            limite: Instant::now()
+                + PLAZO.saturating_sub(Duration::from_millis(tiempo_activo.max(0) as u64)),
         }
     }
 }
@@ -43,6 +44,25 @@ impl Ejecutor for Codex<'_> {
         Instant::now() >= self.limite
     }
     fn correr(&self, paso: &Paso, prompt: &str, cancelar: &AtomicBool) -> Result<String, String> {
+        self.consultar(paso, prompt, cancelar, false)
+    }
+    fn correr_completo(
+        &self,
+        paso: &Paso,
+        prompt: &str,
+        cancelar: &AtomicBool,
+    ) -> Result<String, String> {
+        self.consultar(paso, prompt, cancelar, true)
+    }
+}
+impl Codex<'_> {
+    fn consultar(
+        &self,
+        paso: &Paso,
+        prompt: &str,
+        cancelar: &AtomicBool,
+        completo: bool,
+    ) -> Result<String, String> {
         if crate::prueba_ui::activa() {
             return Err(
                 "La ejecución de agentes está desactivada en el modo de prueba de interfaz.".into(),
@@ -74,12 +94,13 @@ impl Ejecutor for Codex<'_> {
         let entrada = (cfg!(windows) && prompt.len() > 12 * 1024).then_some(prompt);
         let argumento = entrada.map_or(prompt, |_| "-");
         let mut comando = comando(&binario, &cuenta, carpeta, &salida, argumento);
-        ejecutar_cli(
+        ejecutar_cli_con_salida(
             &mut comando,
             &salida,
             entrada,
             cancelar,
             self.limite.saturating_duration_since(Instant::now()),
+            completo,
         )
     }
 }
@@ -139,12 +160,24 @@ impl Drop for Temporal {
     }
 }
 
+#[cfg(test)]
 fn ejecutar_cli(
     comando: &mut Command,
     salida: &Path,
     entrada: Option<&str>,
     cancelar: &AtomicBool,
     plazo: Duration,
+) -> Result<String, String> {
+    ejecutar_cli_con_salida(comando, salida, entrada, cancelar, plazo, false)
+}
+
+fn ejecutar_cli_con_salida(
+    comando: &mut Command,
+    salida: &Path,
+    entrada: Option<&str>,
+    cancelar: &AtomicBool,
+    plazo: Duration,
+    completo: bool,
 ) -> Result<String, String> {
     if cancelar.load(Ordering::SeqCst) {
         return Err(CANCELADA.into());
@@ -213,15 +246,33 @@ fn ejecutar_cli(
         let [stdout, stderr] = registros;
         return Err(diagnostico(&stdout, &stderr).into());
     }
+    leer_resumen(salida, completo)
+}
+
+fn leer_resumen(salida: &Path, completo: bool) -> Result<String, String> {
+    const MAX_COMPLETO: usize = 1024 * 1024;
     let mut bytes = Vec::new();
     File::open(salida)
-        .and_then(|archivo| archivo.take(64 * 1024 + 4).read_to_end(&mut bytes))
+        .and_then(|archivo| {
+            if completo {
+                archivo
+                    .take((MAX_COMPLETO + 1) as u64)
+                    .read_to_end(&mut bytes)
+            } else {
+                archivo.take(64 * 1024 + 4).read_to_end(&mut bytes)
+            }
+        })
         .map_err(|_| "Codex terminó sin guardar un resumen.")?;
+    if completo && bytes.len() > MAX_COMPLETO {
+        return Err("La salida del agente supera 1 MB.".into());
+    }
     let mut resumen = String::from_utf8_lossy(&bytes).into_owned();
     if resumen.trim().is_empty() {
         return Err("Codex terminó sin guardar un resumen.".into());
     }
-    recortar_resumen(&mut resumen);
+    if !completo {
+        recortar_resumen(&mut resumen);
+    }
     Ok(resumen)
 }
 

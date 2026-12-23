@@ -10,6 +10,7 @@ export type Regla = { valor: string; operador: Operador; comparar: string };
 export type Paso = {
   id?: string; nombre?: string | null; tipo: string;
   agente?: 'codex'; cuenta?: string | null; instruccion?: string; carpeta?: string;
+  titulo?: string | null; contenido?: string; reemplazar?: boolean;
   reglas?: Regla[]; union?: 'todas' | 'alguna'; si?: Paso[]; no?: Paso[];
   lista?: string; tope?: number; pasos?: Paso[];
   reintentos?: number; espera_segundos?: number; si_falla?: 'detener' | 'seguir';
@@ -26,11 +27,15 @@ export type Automatizacion = {
 export type EntradaAutomatizacion = Omit<Automatizacion, 'creada' | 'proxima' | 'id'> & { id: string | null };
 export type Corrida = {
   id: string; automatizacion_id: string; proyecto_id: string; inicio: number; fin: number | null;
-  estado: 'corriendo' | 'lista' | 'error' | 'cancelada' | 'lista_con_avisos' | 'omitida';
+  estado: 'corriendo' | 'lista' | 'error' | 'cancelada' | 'lista_con_avisos' | 'omitida' | 'espera_aprobacion' | 'rechazada' | 'ejecutando';
   motivo: 'horario' | 'manual' | 'atrasada' | 'disparador';
   pasos?: RegistroPaso[]; disparador?: unknown; prueba?: boolean;
+  solicitud?: Solicitud | null; revision?: number;
   resumen: string | null; error: string | null;
 };
+export type Solicitud = { id: string; automatizacion_id: string; corrida_id: string; ruta: string; fecha: number; huella: string;
+  accion: ArchivoResuelto };
+export type ArchivoResuelto = { destino: string; contenido: string; anterior: string | null; huella_anterior: string | null };
 export type RegistroPaso = {
   id: string; nombre: string | null; estado: Corrida['estado']; inicio: number; fin: number | null;
   ruta?: string; intento?: number; reintentos?: number;
@@ -40,7 +45,7 @@ export type Cambio = { automatizacion_id: string; corrida: Corrida };
 
 export const diasSemana = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 export const nombresEstado: Record<Corrida['estado'], string> = {
-  corriendo: 'En curso', lista: 'Lista', error: 'Error', cancelada: 'Cancelada', lista_con_avisos: 'Lista con avisos', omitida: 'Omitida',
+  corriendo: 'En curso', lista: 'Lista', error: 'Error', cancelada: 'Cancelada', lista_con_avisos: 'Lista con avisos', omitida: 'Omitida', espera_aprobacion: 'Espera tu aprobación', rechazada: 'Rechazada', ejecutando: 'Escribiendo',
 };
 export const nombresMotivo: Record<Corrida['motivo'], string> = {
   disparador: 'Por un cambio', horario: 'Programada', manual: 'Manual', atrasada: 'Atrasada: la app estaba cerrada',

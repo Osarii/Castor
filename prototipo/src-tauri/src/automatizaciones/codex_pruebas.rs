@@ -119,3 +119,18 @@ fn cancela_el_cli_activo_y_aplica_el_plazo() {
     .unwrap_err();
     assert!(error.contains("límite de tiempo"));
 }
+
+#[test]
+fn salida_completa_tiene_tope_sin_recorte() {
+    let temporal = Temporal::nuevo().unwrap();
+    let salida = temporal.0.join("resumen.md");
+    let texto = "x".repeat(1024 * 1024);
+    fs::write(&salida, &texto).unwrap();
+    assert_eq!(leer_resumen(&salida, true).unwrap(), texto);
+    fs::write(&salida, texto + "x").unwrap();
+    assert_eq!(
+        leer_resumen(&salida, true).unwrap_err(),
+        "La salida del agente supera 1 MB."
+    );
+    assert!(leer_resumen(&salida, false).is_ok());
+}

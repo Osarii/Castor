@@ -17,6 +17,8 @@ export function crearCliente(invocar: typeof invoke = invoke, escuchar: typeof l
     ejecutar: (id: string) => invocar<Corrida>('automatizaciones_ejecutar', { id }),
     corridas: (id: string) => invocar<Corrida[]>('automatizaciones_corridas', { id }),
     probarPaso: (automatizacion: EntradaAutomatizacion, pasoId: string, entrada: string) => invocar<Corrida>('automatizaciones_probar_paso', { automatizacion, pasoId, entrada }),
+    aprobar: (id: string, huella: string) => invocar<void>("automatizaciones_aprobar", { id, huella }),
+    rechazar: (id: string) => invocar<void>("automatizaciones_rechazar", { id }),
     cancelar: (corridaId: string) => invocar<void>('automatizaciones_cancelar', { corridaId }),
     escuchar: (recibir: (cambio: Cambio) => void) =>
       escuchar<Cambio>('automatizaciones:cambio', ({ payload }) => recibir(payload), { target: 'main' }),

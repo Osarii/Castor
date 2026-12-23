@@ -563,3 +563,67 @@ fn prueba_aislada_de_repetir_y_condicion() {
             .all(|c| c.estado == Estado::Lista && c.prueba)
     );
 }
+
+#[test]
+fn las_corridas_en_espera_liberan_los_trabajadores_y_se_reanudan() {
+    let datos = Datos::nuevos();
+    let (motor, despertar) = motor(&datos, Resumen);
+    let carpeta = fs::canonicalize(&datos.0).unwrap();
+    let instante = ahora();
+    let mut e = entrada(&datos, "uno", "Archivo", Disparador::Manual);
+    e.pasos = vec![Paso::Archivo {
+        id: "archivo".into(),
+        titulo: None,
+        carpeta: carpeta.clone(),
+        nombre: "resultado.txt".into(),
+        contenido: "Texto aprobado".into(),
+        reemplazar: false,
+        fallos: Default::default(),
+    }];
+    let a = motor.almacen.guardar(e.clone(), instante).unwrap();
+    let (enviar, cambios) = mpsc::channel();
+    motor
+        .vigilar(
+            despertar,
+            move || instante,
+            move |c| {
+                let _ = enviar.send(c);
+            },
+        )
+        .unwrap();
+    let plazo = Duration::from_secs(3);
+    let mut solicitudes = Vec::new();
+    for _ in 0..3 {
+        let c = motor.manual(&a.id, instante).unwrap();
+        loop {
+            let cambio = cambios.recv_timeout(plazo).unwrap().corrida;
+            if cambio.id == c.id && cambio.estado == Estado::EsperaAprobacion {
+                solicitudes.push(cambio.solicitud.unwrap());
+                break;
+            }
+        }
+    }
+    assert!(motor.bloquear().unwrap().activos.is_empty());
+    assert!(!carpeta.join("resultado.txt").exists());
+    motor
+        .aprobar(&solicitudes[0].id, &solicitudes[0].huella)
+        .unwrap();
+    loop {
+        let cambio = cambios.recv_timeout(plazo).unwrap().corrida;
+        if cambio.id == solicitudes[0].corrida_id && cambio.estado == Estado::Lista {
+            break;
+        }
+    }
+    assert_eq!(
+        fs::read_to_string(carpeta.join("resultado.txt")).unwrap(),
+        "Texto aprobado"
+    );
+    assert!(
+        motor
+            .aprobar(&solicitudes[0].id, &solicitudes[0].huella)
+            .is_err()
+    );
+    motor.rechazar(&solicitudes[1].id).unwrap();
+    motor.cancelar(&solicitudes[2].corrida_id).unwrap();
+    assert!(motor.almacen.solicitudes().unwrap().is_empty());
+}

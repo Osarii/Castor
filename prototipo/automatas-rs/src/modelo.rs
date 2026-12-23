@@ -68,6 +68,19 @@ pub enum Paso {
         #[serde(flatten)]
         fallos: Fallos,
     },
+    Archivo {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        titulo: Option<String>,
+        carpeta: PathBuf,
+        nombre: String,
+        contenido: String,
+        #[serde(default)]
+        reemplazar: bool,
+        #[serde(flatten)]
+        fallos: Fallos,
+    },
     Condicion {
         id: String,
         #[serde(default)]
@@ -176,6 +189,14 @@ pub struct Corrida {
     pub disparador: serde_json::Value,
     #[serde(default)]
     pub prueba: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solicitud: Option<crate::Solicitud>,
+    #[serde(default)]
+    pub tiempo_activo: i64,
+    #[serde(default)]
+    pub reanudada: bool,
+    #[serde(default)]
+    pub revision: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +227,9 @@ pub enum Estado {
     Cancelada,
     ListaConAvisos,
     Omitida,
+    EsperaAprobacion,
+    Rechazada,
+    Ejecutando,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,6 +256,10 @@ impl Corrida {
             pasos: Vec::new(),
             disparador: serde_json::Value::Null,
             prueba: false,
+            solicitud: None,
+            tiempo_activo: 0,
+            reanudada: false,
+            revision: 0,
         }
     }
 }
@@ -323,9 +351,10 @@ impl EntradaAutomatizacion {
 impl Paso {
     pub fn id(&self, indice: usize) -> String {
         let id = match self {
-            Self::Agente { id, .. } | Self::Condicion { id, .. } | Self::Repetir { id, .. } => {
-                id.as_str()
-            }
+            Self::Archivo { id, .. }
+            | Self::Agente { id, .. }
+            | Self::Condicion { id, .. }
+            | Self::Repetir { id, .. } => id.as_str(),
             Self::Desconocido(v) => v["id"].as_str().unwrap_or(""),
         };
         if id.is_empty() {
@@ -339,12 +368,14 @@ impl Paso {
             Self::Agente { nombre, .. }
             | Self::Condicion { nombre, .. }
             | Self::Repetir { nombre, .. } => nombre.clone(),
+            Self::Archivo { titulo, .. } => titulo.clone(),
             Self::Desconocido(v) => v["nombre"].as_str().map(str::to_owned),
         }
     }
     pub fn fallos(&self) -> Fallos {
         match self {
-            Self::Agente { fallos, .. }
+            Self::Archivo { fallos, .. }
+            | Self::Agente { fallos, .. }
             | Self::Condicion { fallos, .. }
             | Self::Repetir { fallos, .. } => fallos.clone(),
             Self::Desconocido(_) => Fallos::default(),
@@ -354,7 +385,7 @@ impl Paso {
         for (i, paso) in pasos.iter_mut().enumerate() {
             let nuevo = paso.id(i);
             match paso {
-                Self::Agente { id, .. } => *id = nuevo,
+                Self::Archivo { id, .. } | Self::Agente { id, .. } => *id = nuevo,
                 Self::Condicion { id, si, no, .. } => {
                     *id = nuevo;
                     Self::normalizar(si);
@@ -368,8 +399,19 @@ impl Paso {
             }
         }
     }
+    pub fn cambia(&self) -> bool {
+        match self {
+            Self::Archivo { .. } => true,
+            Self::Condicion { si, no, .. } => si.iter().chain(no).any(Self::cambia),
+            Self::Repetir { pasos, .. } => pasos.iter().any(Self::cambia),
+            _ => false,
+        }
+    }
     pub fn validar(&self) -> Result<(), String> {
         let fallos = self.fallos();
+        if self.cambia() && fallos.reintentos != 0 {
+            return Err("Los pasos que hacen cambios no admiten reintentos.".into());
+        }
         if fallos.reintentos > 3 || !(5..=600).contains(&fallos.espera_segundos) {
             return Err("Revisá los reintentos y la espera (5 a 600 segundos).".into());
         }
@@ -403,6 +445,24 @@ impl Paso {
                     );
                 }
             }
+            Self::Archivo {
+                carpeta, nombre, ..
+            } => {
+                if !carpeta.is_absolute()
+                    || !carpeta.is_dir()
+                    || carpeta.to_string_lossy().contains("{{")
+                {
+                    return Err("Elegí una carpeta fija existente.".into());
+                }
+                let mut literal = nombre.clone();
+                for (referencia, _) in crate::datos::referencias(nombre)? {
+                    literal = literal.replacen(referencia, "dato", 1);
+                }
+                if crate::cambios::contiene_texto_invisible(nombre) {
+                    return Err("El nombre del archivo no es válido.".into());
+                }
+                crate::validar_nombre_archivo(&literal)?;
+            }
             Self::Condicion { reglas, .. } if reglas.is_empty() => {
                 return Err("Agregá una regla a la condición.".into());
             }
@@ -412,7 +472,7 @@ impl Paso {
             Self::Desconocido(v)
                 if matches!(
                     v["tipo"].as_str(),
-                    Some("agente" | "condicion" | "repetir") | None
+                    Some("agente" | "condicion" | "repetir" | "archivo") | None
                 ) =>
             {
                 return Err("El paso tiene datos inválidos.".into());

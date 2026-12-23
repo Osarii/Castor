@@ -72,9 +72,9 @@
         {#if c.resumen}<ResumenMarkdown texto={c.resumen} />
         {:else if !c.error && c.estado !== 'corriendo'}<p class="auto-meta">Sin resumen.</p>{/if}
       </details>
-      {#if c.estado === 'corriendo'}
+      {#if c.estado === 'corriendo' || c.estado === 'espera_aprobacion'}
         <div class="auto-controles progreso">
-          <span role="status"><PuntoAgente estado="Trabajando" animar={visible} />En curso</span>
+          <span role="status">{#if c.estado === "corriendo"}<PuntoAgente estado="Trabajando" animar={visible} />{/if}{nombresEstado[c.estado]}</span>
           <button type="button" class="control-vista" disabled={cancelando !== null} onclick={() => cancelar(c.id)}>{cancelando === c.id ? 'Cancelando…' : 'Cancelar'}</button>
         </div>
         {#if errores[c.id]}<p class="auto-error seleccionable" role="alert">{errores[c.id]}</p>{/if}

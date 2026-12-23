@@ -1,3 +1,10 @@
+mod aprobaciones;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod archivo_unix;
+
+mod cambios;
+pub use cambios::*;
+
 mod almacen;
 mod control;
 mod datos;

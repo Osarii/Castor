@@ -73,7 +73,12 @@ pub(super) fn escribir(ruta: &Path, datos: &impl Serialize) -> Result<(), String
             .and_then(|_| archivo.sync_all())
             .map_err(|_| fallo)?;
         drop(archivo);
-        fs::rename(&temporal, ruta).map_err(|_| fallo)
+        fs::rename(&temporal, ruta).map_err(|_| fallo)?;
+        #[cfg(unix)]
+        File::open(padre)
+            .and_then(|f| f.sync_all())
+            .map_err(|_| fallo)?;
+        Ok(())
     })();
     if resultado.is_err() {
         let _ = fs::remove_file(temporal);

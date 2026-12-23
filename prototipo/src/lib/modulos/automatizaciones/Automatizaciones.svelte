@@ -12,6 +12,7 @@
   import EditorAutomatizacion from './EditorAutomatizacion.svelte';
   import CorridasAutomatizacion from './CorridasAutomatizacion.svelte';
   import RecordatoriosAnteriores from './RecordatoriosAnteriores.svelte';
+  import EsperaAprobacion from './EsperaAprobacion.svelte';
   import './automatizaciones.css';
 
   const visible = getContext<() => boolean>('quimera:seccion-visible') ?? (() => true);
@@ -176,6 +177,7 @@
           <button class="control-vista" onclick={() => void motor.iniciar().then(cargar).catch(() => {})}>Restablecer conexión</button>
         </div>
       {/if}
+      <EsperaAprobacion solicitudes={Object.values($motor.corridas).flat().flatMap(c => c.estado === "espera_aprobacion" && c.solicitud ? [c.solicitud] : [])} />
       <ListaAutomatizaciones lista={resultados} proyectos={proyectos.lista} corridas={$motor.corridas} seleccion={borrador?.id ?? null}
         bind:elemento={filas} {abrir} />
       {#if !leyendo && !errorLectura && !resultados.length}

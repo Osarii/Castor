@@ -18,6 +18,8 @@ const CORRIDA_ACTIVA: &str = "Espera a que termine o cancela la corrida.";
 pub struct Almacen {
     pub(crate) directorio: PathBuf,
     mutaciones: Mutex<()>,
+    pub(crate) puntos_cerrados: Mutex<Vec<Corrida>>,
+    pub(crate) registrar_aviso: fn(&str),
 }
 
 #[derive(Deserialize, Serialize)]
@@ -31,7 +33,14 @@ impl Almacen {
         Self {
             directorio: datos.join("automatizaciones"),
             mutaciones: Mutex::new(()),
+            puntos_cerrados: Mutex::default(),
+            registrar_aviso: |mensaje| eprintln!("{mensaje}"),
         }
+    }
+
+    pub fn con_registro(mut self, registrar_aviso: fn(&str)) -> Self {
+        self.registrar_aviso = registrar_aviso;
+        self
     }
 
     pub(crate) fn bloquear(&self) -> Result<MutexGuard<'_, ()>, String> {
@@ -86,7 +95,7 @@ impl Almacen {
     ) -> Result<(), String> {
         let mut lista = self.leer_corridas(&a.id)?;
         lista.insert(0, corrida.clone());
-        lista.truncate(MAX_CORRIDAS);
+        conservar_corridas(&mut lista);
         escribir(&self.ruta_corridas(&a.id)?, &lista)
     }
 
@@ -244,6 +253,7 @@ impl Almacen {
         let _guardia = self.bloquear()?;
         let (proyecto, mut lista, i) = self.buscar(id)?;
         self.comprobar_inactiva(id)?;
+        self.anular_esperas(id, crate::ahora())?;
         lista.remove(i);
         self.escribir_proyecto(&self.ruta_proyecto(&proyecto)?, &lista)
     }
@@ -301,6 +311,9 @@ impl Almacen {
         let (_, mut lista, i) = self.buscar(id)?;
         self.comprobar_inactiva(id)?;
         let automatizacion = lista.swap_remove(i);
+        if limite_esperas(&self.leer_corridas(id)?) {
+            return Err("Ya hay cinco corridas esperando aprobación.".into());
+        }
         let corrida = self.registrar(
             &automatizacion,
             Motivo::Manual,
@@ -336,7 +349,7 @@ impl Almacen {
             self.escribir_proyecto(&self.ruta_proyecto(proyecto)?, &lista)?;
             return Ok(None);
         }
-        if corridas.iter().any(|c| c.estado == Estado::Corriendo) {
+        if limite_esperas(&corridas) || corridas.iter().any(|c| c.estado == Estado::Corriendo) {
             return Ok(None);
         }
         let corrida = self.registrar(a, motivo, ahora, corridas)?;
@@ -357,13 +370,25 @@ impl Almacen {
     ) -> Result<Corrida, String> {
         let corrida = Corrida::nueva(a, motivo, ahora);
         lista.insert(0, corrida.clone());
-        lista.truncate(MAX_CORRIDAS);
+        conservar_corridas(&mut lista);
         escribir(&self.ruta_corridas(&a.id)?, &lista)?;
         Ok(corrida)
     }
 
-    pub fn terminar(&self, mut corrida: Corrida) -> Result<(), String> {
+    pub fn terminar(&self, corrida: Corrida) -> Result<(), String> {
         let _guardia = self.bloquear()?;
+        if !self
+            .leer_corridas(&corrida.automatizacion_id)?
+            .iter()
+            .any(|c| c.id == corrida.id && c.estado == Estado::Corriendo)
+        {
+            return Err("No se encontró la corrida activa.".into());
+        }
+        self.actualizar_corrida(&corrida)
+    }
+
+    pub(crate) fn actualizar_corrida(&self, corrida: &Corrida) -> Result<(), String> {
+        let mut corrida = corrida.clone();
         validar_id(&corrida.id)?;
         if let Some(resumen) = &mut corrida.resumen {
             recortar_resumen(resumen);
@@ -372,7 +397,7 @@ impl Almacen {
         let mut lista = self.leer_corridas(&corrida.automatizacion_id)?;
         let anterior = lista
             .iter_mut()
-            .find(|c| c.id == corrida.id && c.estado == Estado::Corriendo)
+            .find(|c| c.id == corrida.id)
             .ok_or("No se encontró la corrida activa.")?;
         let ruta = self.ruta_corridas(&corrida.automatizacion_id)?;
         *anterior = corrida;
@@ -382,11 +407,18 @@ impl Almacen {
     pub fn recuperar(&self, ahora: i64) -> Result<Vec<String>, String> {
         let _guardia = self.bloquear()?;
         let mut errores = Vec::new();
+        if let Err(e) = self.recuperar_puntos_interno(ahora) {
+            errores.push(e);
+        }
         for id in archivos(&self.directorio.join("corridas"))? {
             let resultado = (|| {
                 let mut lista = self.leer_corridas(&id)?;
                 let mut cambio = false;
                 for corrida in lista.iter_mut().filter(|c| c.estado == Estado::Corriendo) {
+                    if self.ruta_punto(&corrida.id)?.exists() {
+                        continue;
+                    }
+                    corrida.revision += 1;
                     corrida.estado = Estado::Error;
                     corrida.fin = Some(ahora.max(corrida.inicio));
                     corrida.error = Some("La app se cerró durante la corrida.".into());
@@ -411,5 +443,27 @@ impl Almacen {
             }
         }
         Ok(errores)
+    }
+}
+
+pub(crate) fn limite_esperas(corridas: &[Corrida]) -> bool {
+    corridas
+        .iter()
+        .filter(|c| c.estado == Estado::EsperaAprobacion)
+        .count()
+        >= 5
+}
+fn conservar_corridas(lista: &mut Vec<Corrida>) {
+    while lista.len() > MAX_CORRIDAS {
+        if let Some(i) = lista.iter().rposition(|c| {
+            !matches!(
+                c.estado,
+                Estado::EsperaAprobacion | Estado::Corriendo | Estado::Ejecutando
+            )
+        }) {
+            lista.remove(i);
+        } else {
+            break;
+        }
     }
 }

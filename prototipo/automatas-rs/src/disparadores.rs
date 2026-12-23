@@ -135,10 +135,11 @@ impl Almacen {
         };
         let ruta = self.ruta_foto(&a.id)?;
         let anterior: Option<Foto> = leer(&ruta)?;
-        let activa = self
-            .leer_corridas(&a.id)?
-            .iter()
-            .any(|c| c.estado == crate::Estado::Corriendo);
+        let corridas = self.leer_corridas(&a.id)?;
+        let activa = crate::almacen::limite_esperas(&corridas)
+            || corridas
+                .iter()
+                .any(|c| c.estado == crate::Estado::Corriendo);
         let Some(mut foto) = anterior else {
             escribir(
                 &ruta,
@@ -155,8 +156,15 @@ impl Almacen {
         let mut peso = 0;
         if a.pausada {
             foto.entregada = actual.clone();
-        } else if !activa {
+        } else {
             for (id, valor) in &actual {
+                if estable && self.escritura_propia(id)? {
+                    foto.entregada.insert(id.clone(), valor.clone());
+                    continue;
+                }
+                if activa {
+                    continue;
+                }
                 if foto.entregada.get(id) == Some(valor)
                     || (estable && foto.anterior.get(id) != Some(valor))
                 {

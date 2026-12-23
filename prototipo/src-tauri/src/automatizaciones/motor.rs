@@ -17,7 +17,7 @@ const MAX_SIMULTANEAS: usize = 2;
 #[derive(Clone, Serialize)]
 pub(super) struct Cambio {
     automatizacion_id: String,
-    corrida: Corrida,
+    pub(super) corrida: Corrida,
 }
 
 struct Trabajo {
@@ -30,12 +30,16 @@ struct Trabajos {
     en_cola: VecDeque<Trabajo>,
     activos: HashMap<String, Arc<AtomicBool>>,
     por_guardar: Vec<Corrida>,
+    puntos_por_guardar: Vec<(Automatizacion, Corrida)>,
     cambios: Vec<Cambio>,
     ultima_foto: Option<i64>,
 }
 
 impl Trabajos {
-    fn notificar(&mut self, corrida: Corrida) {
+    fn notificar(&mut self, mut corrida: Corrida) {
+        if !corrida.prueba {
+            automatas_rs::acotar_corrida(&mut corrida);
+        }
         self.cambios.push(Cambio {
             automatizacion_id: corrida.automatizacion_id.clone(),
             corrida,
@@ -90,7 +94,7 @@ impl Motor {
     ) -> (Arc<Self>, Receiver<()>) {
         let (aviso, despertar) = mpsc::sync_channel(1);
         let motor = Self {
-            almacen: Almacen::nuevo(datos),
+            almacen: Almacen::nuevo(datos).con_registro(|mensaje| log::warn!("{mensaje}")),
             ejecutar: Box::new(ejecutar),
             trabajos: Mutex::default(),
             aviso,
@@ -108,6 +112,10 @@ impl Motor {
     pub(super) fn recuperar(&self, ahora: i64) -> Result<(), String> {
         for error in self.almacen.recuperar(ahora)? {
             log::warn!("{error}");
+        }
+        let mut trabajos = self.bloquear()?;
+        for (a, c) in self.almacen.recuperar_puntos(ahora)? {
+            trabajos.encolar(a, c);
         }
         Ok(())
     }
@@ -164,7 +172,13 @@ impl Motor {
         }
         automatas_rs::Paso::normalizar(&mut entrada.pasos);
         let (paso, anteriores) = automatas_rs::preparar_prueba(&entrada.pasos, paso_id)?;
-        automatas_rs::recortar_resumen(&mut ejemplo);
+        if paso.cambia() {
+            if ejemplo.len() > 512 * 1024 {
+                return Err("El ejemplo supera los 512 KB.".into());
+            }
+        } else {
+            automatas_rs::recortar_resumen(&mut ejemplo);
+        }
         let a = Automatizacion {
             id: format!("prueba-{}", uuid::Uuid::new_v4()),
             proyecto_id: entrada.proyecto_id,
@@ -212,9 +226,12 @@ impl Motor {
         Ok(corrida)
     }
 
-    fn progreso(&self, corrida: &Corrida) -> Result<(), String> {
+    fn progreso(&self, a: &Automatizacion, corrida: &Corrida) -> Result<(), String> {
         let mut trabajos = self.bloquear()?;
         if !corrida.prueba {
+            if a.pasos.iter().any(automatas_rs::Paso::cambia) && corrida.reanudada {
+                self.almacen.guardar_punto(a, corrida)?;
+            }
             self.almacen.terminar(corrida.clone())?;
         }
         trabajos.notificar(corrida.clone());
@@ -229,22 +246,73 @@ impl Motor {
             cancelar.store(true, Ordering::SeqCst);
         } else if let Some(i) = trabajos.en_cola.iter().position(|t| t.corrida.id == id) {
             let mut corrida = trabajos.en_cola[i].corrida.clone();
+            corrida.revision += 1;
             corrida.estado = Estado::Cancelada;
             corrida.fin = Some(ahora().max(corrida.inicio));
             if !corrida.prueba {
+                if corrida.reanudada {
+                    self.almacen
+                        .guardar_punto(&trabajos.en_cola[i].automatizacion, &corrida)?;
+                }
                 self.almacen.terminar(corrida.clone())?;
+                self.almacen.cerrar_punto(&corrida.id)?;
             }
             trabajos.en_cola.remove(i);
             trabajos.notificar(corrida);
         } else {
-            return Err("No se encontró la corrida activa.".into());
+            trabajos.notificar(self.almacen.cancelar_espera(id, ahora())?);
         }
+        let _ = self.aviso.try_send(());
+        Ok(())
+    }
+
+    pub(super) fn aprobar(&self, id: &str, huella: &str) -> Result<(), String> {
+        let mut trabajos = self.bloquear()?;
+        let solicitud = self.almacen.solicitudes()?.into_iter().find(|s| s.id == id);
+        let (a, c) = match self.almacen.aprobar(id, huella, ahora()) {
+            Ok(trabajo) => trabajo,
+            Err(e) => {
+                if let Some(s) = solicitud {
+                    if let Some(c) = self
+                        .almacen
+                        .corridas(&s.automatizacion_id)?
+                        .into_iter()
+                        .find(|c| c.id == s.corrida_id)
+                    {
+                        if c.estado != Estado::EsperaAprobacion {
+                            trabajos.notificar(c);
+                        }
+                    }
+                }
+                let _ = self.aviso.try_send(());
+                return Err(e);
+            }
+        };
+        trabajos.encolar(a, c);
+        let _ = self.aviso.try_send(());
+        Ok(())
+    }
+    pub(super) fn rechazar(&self, id: &str) -> Result<(), String> {
+        let mut trabajos = self.bloquear()?;
+        trabajos.notificar(self.almacen.rechazar(id, ahora())?);
         let _ = self.aviso.try_send(());
         Ok(())
     }
 
     fn revisar(self: &Arc<Self>, ahora: i64) -> Result<Vec<Cambio>, String> {
         let mut trabajos = self.bloquear()?;
+        for corrida in self.almacen.vencer(ahora)? {
+            trabajos.notificar(corrida);
+        }
+        for (a, c) in std::mem::take(&mut trabajos.puntos_por_guardar) {
+            match self.almacen.guardar_punto(&a, &c) {
+                Ok(()) => self.guardar_resultado(&mut trabajos, c),
+                Err(e) => {
+                    log::warn!("{e}");
+                    trabajos.puntos_por_guardar.push((a, c));
+                }
+            }
+        }
         for corrida in std::mem::take(&mut trabajos.por_guardar) {
             self.guardar_resultado(&mut trabajos, corrida);
         }
@@ -348,11 +416,14 @@ impl Motor {
                 .spawn(move || {
                     let resultado =
                         (motor.ejecutar)(&trabajo.automatizacion, trabajo.corrida, &senal, &|c| {
-                            if let Err(e) = motor.progreso(c) {
+                            if let Err(e) = motor.progreso(&trabajo.automatizacion, c) {
                                 log::warn!("{e}");
+                                if c.reanudada {
+                                    senal.store(true, Ordering::SeqCst);
+                                }
                             }
                         });
-                    motor.terminar(resultado);
+                    motor.terminar(&trabajo.automatizacion, resultado);
                 });
             if hilo.is_ok() {
                 trabajos.activos.insert(corrida.id, cancelar);
@@ -365,7 +436,7 @@ impl Motor {
         }
     }
 
-    fn terminar(&self, mut corrida: Corrida) {
+    fn terminar(&self, a: &Automatizacion, mut corrida: Corrida) {
         let Ok(mut trabajos) = self.bloquear() else {
             return;
         };
@@ -377,6 +448,21 @@ impl Motor {
             corrida.estado = Estado::Cancelada;
             corrida.resumen = None;
             corrida.error = None;
+            corrida.solicitud = None;
+            corrida.fin.get_or_insert_with(ahora);
+            for paso in &mut corrida.pasos {
+                if matches!(paso.estado, Estado::Corriendo | Estado::EsperaAprobacion) {
+                    paso.estado = Estado::Cancelada;
+                    paso.fin = corrida.fin;
+                }
+            }
+        }
+        if !corrida.prueba && a.pasos.iter().any(automatas_rs::Paso::cambia) {
+            if let Err(e) = self.almacen.guardar_punto(a, &corrida) {
+                log::warn!("{e}");
+                trabajos.puntos_por_guardar.push((a.clone(), corrida));
+                return;
+            }
         }
         self.guardar_resultado(&mut trabajos, corrida);
         let _ = self.aviso.try_send(());
@@ -388,7 +474,12 @@ impl Motor {
             return;
         }
         match self.almacen.terminar(corrida.clone()) {
-            Ok(()) => trabajos.notificar(corrida),
+            Ok(()) => {
+                if !matches!(corrida.estado, Estado::EsperaAprobacion | Estado::Corriendo) {
+                    let _ = self.almacen.cerrar_punto(&corrida.id);
+                }
+                trabajos.notificar(corrida);
+            }
             Err(error) => {
                 log::warn!("{error}");
                 trabajos.por_guardar.push(corrida);

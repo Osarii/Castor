@@ -269,3 +269,24 @@ test('las pruebas aisladas no entran al historial del cliente ni entregan avisos
   const entregar = crearEntrega({ avisosActivos: () => true, enviarAvisosSistema: async () => { entregas++; }, agregarMensajeChat: () => { entregas++; } });
   await entregar(a, { ...lista, prueba: true }); expect(entregas).toBe(0);
 });
+
+test('solicitud de aprobación envía únicamente el identificador y la huella', async () => {
+  const d = doble();
+  await d.cliente.aprobar('solicitud', 'sha256');
+  await d.cliente.rechazar('solicitud');
+  expect(d.llamadas).toEqual([
+    ['automatizaciones_aprobar', { id: 'solicitud', huella: 'sha256' }],
+    ['automatizaciones_rechazar', { id: 'solicitud' }],
+  ]);
+});
+
+test('una corrida vuelve a estar en curso tras aprobar y un evento viejo no restaura la solicitud', async () => {
+  const d = doble();
+  const store = crearStore(d.cliente, async () => {});
+  await store.iniciar();
+  d.emitir({ ...c, revision: 2, estado: 'espera_aprobacion' });
+  expect(get(store).corridas[a.id][0].estado).toBe('espera_aprobacion');
+  d.emitir({ ...c, revision: 4, estado: 'corriendo' });
+  d.emitir({ ...c, revision: 2, estado: 'espera_aprobacion' });
+  expect(get(store).corridas[a.id][0].estado).toBe('corriendo');
+});

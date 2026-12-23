@@ -30,9 +30,15 @@ export function crearStore(cliente: ReturnType<typeof crearCliente>, entregar: (
       const porId = new Map((e.corridas[id] ?? []).map(c => [c.id, c]));
       for (const c of nuevas) {
         const anterior = porId.get(c.id);
-        if (!anterior || anterior.estado === 'corriendo' || c.estado !== 'corriendo') porId.set(c.id, c);
+        if (!anterior || (c.revision ?? 0) > (anterior.revision ?? 0) || ((c.revision ?? 0) === (anterior.revision ?? 0) && (['corriendo', 'espera_aprobacion', 'ejecutando'].includes(anterior.estado) || c.estado !== 'corriendo'))) porId.set(c.id, c);
       }
-      const corridas = [...porId.values()].sort((a, b) => b.inicio - a.inicio).slice(0, 50);
+      const corridas = [...porId.values()].sort((a, b) => b.inicio - a.inicio);
+      while (corridas.length > 50) {
+        let i = corridas.length - 1;
+        while (i >= 0 && ['corriendo', 'espera_aprobacion', 'ejecutando'].includes(corridas[i].estado)) i--;
+        if (i < 0) break;
+        corridas.splice(i, 1);
+      }
       return { ...e, corridas: { ...e.corridas, [id]: corridas } };
     });
   }
@@ -106,6 +112,8 @@ export function crearStore(cliente: ReturnType<typeof crearCliente>, entregar: (
       registrar(id, [corrida]);
       return corrida;
     },
+    aprobar: cliente.aprobar,
+    rechazar: cliente.rechazar,
     cancelar: cliente.cancelar,
   };
 }

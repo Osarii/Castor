@@ -17,6 +17,14 @@ const MAX_CORRIDA: usize = 1_000_000;
 
 pub trait Ejecutor {
     fn correr(&self, paso: &Paso, prompt: &str, cancelar: &AtomicBool) -> Result<String, String>;
+    fn correr_completo(
+        &self,
+        paso: &Paso,
+        prompt: &str,
+        cancelar: &AtomicBool,
+    ) -> Result<String, String> {
+        self.correr(paso, prompt, cancelar)
+    }
     fn agotado(&self) -> bool {
         false
     }
@@ -122,11 +130,23 @@ pub fn ejecutar_con_espera(
         salida: a.salida.clone(),
         pausada: a.pausada,
     };
-    let inicio = reloj();
-    let espacio = serde_json::to_vec(&corrida).map_or(MAX_CORRIDA, |v| v.len()) + 4096;
+    let inicio = reloj().saturating_sub(corrida.tiempo_activo);
+    let reanudando = !corrida.prueba && !corrida.pasos.is_empty();
+    let conserva = a.pasos.iter().any(Paso::cambia);
+    let mut estructura = corrida.clone();
+    for p in &mut estructura.pasos {
+        p.entrada.clear();
+        p.salida = None;
+        p.salida_json = None;
+        p.error = None;
+    }
+    estructura.resumen = None;
+    let espacio = serde_json::to_vec(&estructura).map_or(MAX_CORRIDA, |v| v.len()) + 4096;
     let mut contexto = Contexto::default();
-    for p in &corrida.pasos {
-        contexto.pasos.insert(p.id.clone(), p.clone());
+    if corrida.prueba {
+        for p in &corrida.pasos {
+            contexto.pasos.insert(p.id.clone(), p.clone());
+        }
     }
     if corrida.prueba {
         contexto.elemento = corrida.disparador.get("elemento").cloned();
@@ -147,15 +167,19 @@ pub fn ejecutar_con_espera(
         avisos: false,
         espacio,
         registro_lleno: false,
+        reanudando,
+        conserva,
     };
     let resultado = (|| {
-        if !motor.corrida.prueba {
+        if !motor.corrida.prueba && !motor.corrida.reanudada {
             entrada.validar()?;
         }
         if control::costo(&a.pasos) > 100 {
             return Err("La corrida podría superar las 100 ejecuciones de agente.".into());
         }
-        if motor.corrida.disparador.to_string().len() > 64 * 1024 {
+        if !(motor.corrida.prueba && conserva)
+            && motor.corrida.disparador.to_string().len() > 64 * 1024
+        {
             return Err("Los datos del disparador superan el tamaño permitido.".into());
         }
         // El formato anterior comprobaba las referencias del disparador antes
@@ -178,8 +202,16 @@ pub fn ejecutar_con_espera(
         Ok(())
     })();
     let avisos = motor.avisos;
+    corrida.tiempo_activo = reloj().saturating_sub(inicio);
+    corrida.revision += 1;
+    if corrida.solicitud.is_some() && !cancelar.load(Ordering::SeqCst) {
+        corrida.estado = Estado::EsperaAprobacion;
+        corrida.fin = None;
+        return corrida;
+    }
     corrida.fin = Some(reloj().max(corrida.inicio));
     if cancelar.load(Ordering::SeqCst) {
+        corrida.solicitud = None;
         corrida.estado = Estado::Cancelada;
         corrida.resumen = None;
     } else {
@@ -198,7 +230,9 @@ pub fn ejecutar_con_espera(
             }
         }
     }
-    acotar_corrida(&mut corrida);
+    if !conserva {
+        acotar_corrida(&mut corrida);
+    }
     corrida
 }
 
@@ -213,6 +247,8 @@ struct Motor<'a, E: Ejecutor + ?Sized> {
     avisos: bool,
     espacio: usize,
     registro_lleno: bool,
+    reanudando: bool,
+    conserva: bool,
 }
 
 impl<E: Ejecutor + ?Sized> Motor<'_, E> {
@@ -245,8 +281,12 @@ impl<E: Ejecutor + ?Sized> Motor<'_, E> {
         Ok(())
     }
     fn emitir(&mut self) {
+        self.corrida.revision += 1;
         let mut copia = self.corrida.clone();
-        acotar_corrida(&mut copia);
+        copia.tiempo_activo = (self.reloj)().saturating_sub(self.inicio);
+        if !self.conserva {
+            acotar_corrida(&mut copia);
+        }
         (self.cambio)(&copia);
     }
     fn lista(
@@ -261,6 +301,9 @@ impl<E: Ejecutor + ?Sized> Motor<'_, E> {
                 .iter()
                 .any(|r| r.valor.contains("{{") || r.comparar.contains("{{")),
             Paso::Repetir { .. } => true,
+            Paso::Archivo {
+                nombre, contenido, ..
+            } => nombre.contains("{{") || contenido.contains("{{"),
             Paso::Desconocido(_) => false,
         });
         let mut anterior = None;
@@ -317,23 +360,66 @@ impl<E: Ejecutor + ?Sized> Motor<'_, E> {
         anterior: Option<&str>,
     ) -> Result<RegistroPaso, String> {
         let fallos = paso.fallos();
-        for intento in 1..=fallos.reintentos + 1 {
+        let previo = self
+            .reanudando
+            .then(|| {
+                self.corrida
+                    .pasos
+                    .iter()
+                    .rposition(|p| p.id == id && p.ruta == ruta && p.intento > 0)
+            })
+            .flatten();
+        let mut desde = 1;
+        if let Some(i) = previo {
+            let registro = &self.corrida.pasos[i];
+            match registro.estado {
+                Estado::Lista => return Ok(registro.clone()),
+                Estado::Error
+                    if registro.intento > fallos.reintentos
+                        && fallos.si_falla == SiFalla::Seguir =>
+                {
+                    self.avisos = true;
+                    return Ok(registro.clone());
+                }
+                Estado::Error if registro.intento > fallos.reintentos => {
+                    return Err(registro.error.clone().unwrap_or_default());
+                }
+                Estado::Error => desde = registro.intento + 1,
+                _ => desde = registro.intento,
+            }
+        }
+        for intento in desde..=fallos.reintentos + 1 {
             self.comprobar()?;
             let registro = self.registro(paso, id, ruta, intento, Estado::Corriendo);
-            let indice = self.corrida.pasos.len();
-            self.agregar_registro(registro)?;
+            let indice = if let Some(i) = previo.filter(|&i| {
+                self.corrida.pasos[i].estado == Estado::EsperaAprobacion
+                    || self.corrida.pasos[i].estado == Estado::Corriendo
+            }) {
+                self.corrida.pasos[i].estado = Estado::Corriendo;
+                i
+            } else {
+                let i = self.corrida.pasos.len();
+                self.agregar_registro(registro)?;
+                i
+            };
             let tramo = if intento == 1 {
                 id.to_owned()
             } else {
                 format!("{id} (intento {intento})")
             };
             let resultado = self.hacer(paso, &tramo, contexto, ruta, anterior, indice);
+            if self.corrida.solicitud.is_some() {
+                self.corrida.pasos[indice].estado = Estado::EsperaAprobacion;
+                return Err("Espera tu aprobación.".into());
+            }
             let resultado = self.comprobar().and(resultado);
             let registro = &mut self.corrida.pasos[indice];
             registro.fin = Some((self.reloj)().max(registro.inicio));
             match resultado {
                 Ok((mut salida, json)) => {
-                    recortar_resumen(&mut salida);
+                    if !self.conserva {
+                        recortar_resumen(&mut salida);
+                    }
                     registro.salida_json = json;
                     registro.salida = Some(salida.clone());
                     registro.estado = Estado::Lista;
@@ -379,7 +465,14 @@ impl<E: Ejecutor + ?Sized> Motor<'_, E> {
             let id = p.id(i);
             let mut r = self.registro(p, &id, ruta, 0, Estado::Omitida);
             r.fin = Some(r.inicio);
-            self.agregar_registro(r)?;
+            if !self
+                .corrida
+                .pasos
+                .iter()
+                .any(|p| p.id == id && p.ruta == ruta && p.estado == Estado::Omitida)
+            {
+                self.agregar_registro(r)?;
+            }
             match p {
                 Paso::Condicion { si, no, .. } => {
                     self.omitidos(si, &format!("{ruta}{id}/si/"))?;
@@ -422,10 +515,43 @@ impl<E: Ejecutor + ?Sized> Motor<'_, E> {
                 self.emitir();
                 resuelta?;
                 prompt.push_str(&format!("\n\n{SOLO_LECTURA}"));
-                let mut salida = self.ejecutor.correr(paso, &prompt, self.cancelar)?;
+                let mut salida = if self.conserva {
+                    self.ejecutor
+                        .correr_completo(paso, &prompt, self.cancelar)?
+                } else {
+                    self.ejecutor.correr(paso, &prompt, self.cancelar)?
+                };
+                if self.conserva && salida.len() > 1024 * 1024 {
+                    return Err("La salida del agente supera 1 MB.".into());
+                }
                 let json = datos::json_envuelto(&salida);
-                recortar_resumen(&mut salida);
+                if !self.conserva {
+                    recortar_resumen(&mut salida);
+                }
                 Ok((salida, json))
+            }
+            Paso::Archivo {
+                carpeta,
+                nombre,
+                contenido,
+                reemplazar,
+                ..
+            } => {
+                let nombre = datos::resolver(nombre, self.corrida, contexto, true)?;
+                let contenido = datos::resolver(contenido, self.corrida, contexto, true)?;
+                let accion = crate::Archivo::preparar(carpeta, &nombre, contenido, *reemplazar)?;
+                if self.corrida.prueba {
+                    let json = serde_json::to_value(&accion).map_err(|e| e.to_string())?;
+                    return Ok((json.to_string(), Some(json)));
+                }
+                self.comprobar()?;
+                self.corrida.solicitud = Some(crate::Solicitud::nueva(
+                    self.corrida,
+                    format!("{ruta}{id}"),
+                    (self.reloj)(),
+                    accion,
+                ));
+                Err("Espera tu aprobación.".into())
             }
             Paso::Condicion {
                 reglas,
@@ -468,7 +594,11 @@ impl<E: Ejecutor + ?Sized> Motor<'_, E> {
                 if omitida.is_empty() {
                     let mut r = self.registro(paso, otro, &ruta_omitida, 0, Estado::Omitida);
                     r.fin = Some(r.inicio);
-                    self.agregar_registro(r)?;
+                    if !self.corrida.pasos.iter().any(|p| {
+                        p.id == otro && p.ruta == ruta_omitida && p.estado == Estado::Omitida
+                    }) {
+                        self.agregar_registro(r)?;
+                    }
                 } else {
                     self.omitidos(omitida, &ruta_omitida)?;
                 }

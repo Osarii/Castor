@@ -33,6 +33,12 @@ fn validar_lista(
         let refs = |texto: &str| datos::validar_referencias(texto, &anteriores, &id, repetir);
         match paso {
             Paso::Agente { instruccion, .. } => refs(instruccion)?,
+            Paso::Archivo {
+                nombre, contenido, ..
+            } => {
+                refs(nombre)?;
+                refs(contenido)?;
+            }
             Paso::Condicion { reglas, si, no, .. } => {
                 for regla in reglas {
                     refs(&regla.valor)?;
@@ -63,7 +69,7 @@ pub fn costo(pasos: &[Paso]) -> u64 {
                 Paso::Agente { .. } => 1,
                 Paso::Condicion { si, no, .. } => costo(si).max(costo(no)),
                 Paso::Repetir { tope, pasos, .. } => u64::from(*tope).saturating_mul(costo(pasos)),
-                Paso::Desconocido(_) => 0,
+                Paso::Archivo { .. } | Paso::Desconocido(_) => 0,
             };
             base.saturating_mul(u64::from(p.fallos().reintentos) + 1)
         })
