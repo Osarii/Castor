@@ -45,3 +45,11 @@
 .ajustes-quimera .aj-aviso { margin:6px 0 0; font-size:14px; color:var(--txt2); overflow-wrap:anywhere; }
 .ajustes-quimera .aj-aviso.mal { color:var(--hoy-rojo-texto); }
 .ajustes-quimera .aj-valor { font-size:14px; color:var(--txt2); }
+/* Muestras de los dos temas: conservan sus colores aunque la app use el otro. */
+.ajustes-quimera .aj-claro { --m-fondo:#ebe6ed; --m-lado:#e9e6df; --m-raya:#c3bbc7; --m-figura:#2b3347; --m-titulo:#171c26; }
+.ajustes-quimera .aj-oscuro { --m-fondo:#12161f; --m-lado:#1e2534; --m-raya:#343e54; --m-figura:#f1ebec; --m-titulo:#f1ebec; }
+/* Agentes trae su propia página: dentro de Ajustes usa el fondo y los márgenes de esta. */
+.ajustes-quimera :is(.agentes, .agentes .pagina-quimera) { background:transparent; }
+.ajustes-quimera .agentes .pagina-quimera { overflow:visible; }
+.ajustes-quimera .agentes .herramientas-agentes { padding-inline:0; }
+.ajustes-quimera .agentes .pagina-quimera > .ancho > :is(.foco, .contenido) { padding-inline:0; }

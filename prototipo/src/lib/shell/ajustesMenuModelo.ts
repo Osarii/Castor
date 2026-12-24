@@ -7,6 +7,7 @@ export type PantallaMenu = { id: string; nombre: string };
 export const pantallasAjustes: Partial<Record<PestanaAjustes, readonly PantallaMenu[]>> = {
   ajustes: [{ id: 'cuenta', nombre: 'Cuenta' }, { id: 'compu', nombre: 'Esta compu' }, { id: 'voz', nombre: 'Voz' }, { id: 'avisos', nombre: 'Avisos' }],
   llaves: [{ id: 'sesiones', nombre: 'Sesiones' }, { id: 'keys', nombre: 'API keys' }],
+  'ajustes-agentes': [{ id: 'agentes', nombre: 'Agentes' }, { id: 'permisos', nombre: 'Permisos y ejecución' }],
   cuotas: [{ id: 'cuotas', nombre: 'Cuotas' }, { id: 'cupos', nombre: 'Reglas y modelos' }],
 };
 

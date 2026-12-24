@@ -6,6 +6,8 @@ export const interfaz = $state({
   error: '',
   fuentes: true,
   inspector: false,
+  /** Pantalla abierta dentro de Ajustes. */
+  pantallaAjustes: '',
   agente: '',
   accionAgentes: '',
   informeImportacion: undefined as { id: string; visible: boolean } | undefined,

@@ -668,8 +668,11 @@
 <style>
   .agentes { display:flex; flex-direction:column; height:100%; min-width:0; background:var(--hoy-fondo); font:14px/1.4 var(--sans); container-type:inline-size; }
   .herramientas-agentes { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; width:min(100%,1240px); box-sizing:border-box; margin-inline:auto; padding:8px clamp(16px,3.6cqi,48px); }
-  .embebida { height:auto; }
-  .embebida .espacio-trabajo { min-height:320px; max-height:65vh; }
+  /* Dentro de Ajustes usa el fondo y el desplazamiento de la página. */
+  .embebida { height:auto; background:transparent; }
+  .embebida .herramientas-agentes { padding-inline:0; justify-content:flex-end; }
+  .embebida :global(.pagina-quimera) { background:transparent; overflow:visible; }
+  .embebida :global(.pagina-quimera > .ancho) { padding-inline:0; }
   .agentes :global(.pagina-quimera) { scrollbar-gutter:stable; }
   .espacio-trabajo { display:flex; flex:1; min-height:0; min-width:0; }
   input { box-sizing:border-box; width:min(clamp(128px,24cqi,180px),100%); min-height:34px; padding:6px 12px; border:0; border-radius:17px; background:var(--hoy-suave); }

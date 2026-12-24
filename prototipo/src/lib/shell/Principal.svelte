@@ -230,7 +230,7 @@
 
   const grupo = $derived(grupoDe(nav.seccion));
   const enAjustes = $derived(!nav.proyecto && !!pestanaDeAjustes(nav.seccion));
-  const admiteInspector = $derived((!enAjustes && nav.seccion !== 'consumo') || nav.seccion === 'ajustes-agentes');
+  const admiteInspector = $derived((!enAjustes && nav.seccion !== 'consumo') || (nav.seccion === 'ajustes-agentes' && interfaz.pantallaAjustes !== 'permisos'));
   // Hoy abre con un solo foco: su inspector arranca cerrado y recuerda su propia elección.
   let inspectorHoy = $state(leerLocal('quimera:inspector-hoy') === 'true');
   const inspectorPedido = $derived(fondoHoy && !nav.proyecto ? inspectorHoy : interfaz.inspector);

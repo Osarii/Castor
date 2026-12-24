@@ -7,7 +7,7 @@
   import { elegirTema, tema, type PreferenciaTema } from '$lib/estado/tema.svelte';
   import { pestanaDeAjustes } from './navegacionModelo';
   import { pantallaActiva, seccionDePantalla, type PestanaAjustes } from './ajustesMenuModelo';
-  import { CLAVE_TRANSLUCIDEZ, enEscritorio, esMac, guardarLocal, leerLocal } from './escritorio.svelte';
+  import { CLAVE_TRANSLUCIDEZ, enEscritorio, esMac, guardarLocal, interfaz, leerLocal } from './escritorio.svelte';
   import LimiteVista from './LimiteVista.svelte';
   import { irSeccion, nav } from '$lib/estado/navegacion.svelte';
   import { abrirVistaDiferida } from './cargaVistaModelo';
@@ -17,6 +17,7 @@
   const pestana = $derived(pestanaDeAjustes(nav.seccion) ?? 'ajustes');
   const pantalla = $derived(pantallaActiva(pestana, nav.seccion, Object.fromEntries(elegidas)));
   const clave = $derived(`${pestana}:${pantalla ?? ''}`);
+  $effect.pre(() => { interfaz.pantallaAjustes = pantalla ?? ''; });
   let translucidez = $state(leerLocal(CLAVE_TRANSLUCIDEZ) !== 'false');
   let pagina = $state<HTMLElement>();
   $effect.pre(() => { void clave; if (pagina) pagina.scrollTop = 0; });
@@ -34,6 +35,8 @@
     'ajustes:voz': () => import('$lib/modulos/ajustes/Voz.svelte'),
     'llaves:sesiones': () => import('$lib/modulos/ajustes/Sesiones.svelte'),
     'llaves:keys': () => import('$lib/modulos/ajustes/ApiKeys.svelte'),
+    'ajustes-agentes:agentes': () => import('$lib/modulos/ajustes/RegistroAgentes.svelte'),
+    'ajustes-agentes:permisos': () => import('$lib/modulos/ajustes/PermisosEjecucion.svelte'),
     'cuotas:cuotas': () => import('$lib/modulos/cuotas/PanelCuotas.svelte'),
     'cuotas:cupos': () => import('$lib/modulos/ajustes/ReglasAjuste.svelte'),
     'ajustes:avisos': () => import('$lib/modulos/ajustes/AvisosSistema.svelte'),
@@ -67,8 +70,6 @@
         {/if}
       </div>
       {#await abrirVistaDiferida(() => import('$lib/modulos/ajustes/Ajustes.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default categoria="apariencia" />{/await}
-    {:else if pestana === 'ajustes-agentes'}
-      {#await abrirVistaDiferida(() => import('$lib/modulos/ajustes/Ajustes.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default categoria="agentes" />{/await}
     {:else if pestana === 'presupuesto'}
       {#await abrirVistaDiferida(() => import('$lib/modulos/cerebro/Cupos.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default vista="gasto" />{/await}
     {:else if !authFde.usuario?.esFde}
