@@ -74,7 +74,8 @@
 </div>
 
 <style>
-  .ajustes { height:100%; min-height:0; overflow:auto; scrollbar-gutter:stable; container-type:inline-size; color:var(--txt); font:14px/1.42 var(--sans); background:linear-gradient(90deg,var(--aj-velo),transparent 34%),linear-gradient(180deg,var(--aj-f1),var(--aj-f2) 46%,var(--aj-f3)); }
+  /* Sin anclaje: al cambiar de pantalla siempre se empieza desde arriba. */
+  .ajustes { height:100%; min-height:0; overflow:auto; overflow-anchor:none; scrollbar-gutter:stable; container-type:inline-size; color:var(--txt); font:14px/1.42 var(--sans); background:linear-gradient(90deg,var(--aj-velo),transparent 34%),linear-gradient(180deg,var(--aj-f1),var(--aj-f2) 46%,var(--aj-f3)); }
   .bloque { position:relative; isolation:isolate; display:grid; grid-template-columns:196px minmax(0,1fr); gap:clamp(28px,5cqi,76px); max-width:1320px; margin-inline:auto; padding:24px clamp(20px,4cqi,56px) 56px; }
   .malla { position:absolute; z-index:-1; top:0; right:0; width:62%; height:230px; opacity:.5; pointer-events:none; -webkit-mask:radial-gradient(75% 105% at 92% 0,black,transparent); mask:radial-gradient(75% 105% at 92% 0,black,transparent); }
   .malla path { fill:none; stroke:var(--aj-hilo); }

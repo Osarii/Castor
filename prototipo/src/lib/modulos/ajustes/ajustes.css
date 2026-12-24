@@ -42,7 +42,7 @@
 .ajustes-quimera .aj-forma { display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:640px; padding:10px 0 4px; }
 .ajustes-quimera .aj-forma .aj-campo { flex:1 1 220px; }
 .ajustes-quimera .aj-nota { margin:14px 0 0; max-width:62ch; font-size:14px; line-height:1.45; color:var(--txt2); }
-.ajustes-quimera .aj-aviso { margin:6px 0 0; font-size:14px; color:var(--txt2); overflow-wrap:anywhere; }
+.ajustes-quimera .aj-aviso { margin:6px 0 8px; font-size:14px; color:var(--txt2); overflow-wrap:anywhere; }
 .ajustes-quimera .aj-aviso.mal { color:var(--hoy-rojo-texto); }
 .ajustes-quimera .aj-valor { font-size:14px; color:var(--txt2); }
 /* Muestras de los dos temas: conservan sus colores aunque la app use el otro. */
@@ -53,3 +53,6 @@
 .ajustes-quimera .agentes .pagina-quimera { overflow:visible; }
 .ajustes-quimera .agentes .herramientas-agentes { padding-inline:0; }
 .ajustes-quimera .agentes .pagina-quimera > .ancho > :is(.foco, .contenido) { padding-inline:0; }
+/* El rojo queda para lo que necesita atención: una casilla marcada usa la tinta de los botones. */
+.ajustes-quimera input[type='checkbox']:not(.aj-int):checked { background:var(--hoy-lleno); border-color:var(--hoy-lleno); }
+.ajustes-quimera input[type='checkbox']:not(.aj-int):checked::after { border-color:var(--hoy-sobre-lleno); }
