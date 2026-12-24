@@ -66,6 +66,21 @@ impl Store {
             })
             .collect()
     }
+    /// Lee una sola captura: listar todas carga en memoria cada imagen del proyecto.
+    pub fn capture(&self, project: &str, id: &str) -> Result<Option<Capture>, String> {
+        self.0.execute_batch("CREATE TABLE IF NOT EXISTS design_captures(id TEXT PRIMARY KEY,project TEXT NOT NULL,data TEXT NOT NULL)").map_err(|e|e.to_string())?;
+        let mut q = self
+            .0
+            .prepare("SELECT data FROM design_captures WHERE project=?1 AND id=?2")
+            .map_err(|e| e.to_string())?;
+        let mut filas = q
+            .query_map(params![project, id], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        filas
+            .next()
+            .map(|r| serde_json::from_str(&r.map_err(|e| e.to_string())?).map_err(|e| e.to_string()))
+            .transpose()
+    }
     pub fn save_capture(
         &self,
         project: &str,

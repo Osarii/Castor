@@ -90,6 +90,53 @@ struct Detalle: Decodable, Hashable {
     }
 }
 
+enum Revision: String, ConRespaldo {
+    case aprobada, conCorrecciones = "con_correcciones", incompleta, desconocida
+    static let respaldo = Revision.desconocida
+    var texto: String? {
+        switch self {
+        case .aprobada: "Revisión aprobada"
+        case .conCorrecciones: "La revisión pidió correcciones"
+        case .incompleta: "Revisión incompleta"
+        case .desconocida: nil
+        }
+    }
+}
+
+enum Captura: String, ConRespaldo {
+    case antes, despues, movil, desconocida
+    static let respaldo = Captura.desconocida
+    var nombre: String { switch self { case .antes: "Antes"; case .despues: "Después"; case .movil: "En teléfono"; case .desconocida: "" } }
+}
+
+struct Archivo: Decodable, Hashable, Identifiable { let ruta: String; let agregadas: Int; let eliminadas: Int; var id: String { ruta } }
+
+struct DetalleFase: Decodable, Hashable {
+    let id: String
+    let titulo: String
+    let estado: EstadoFase
+    let posicion: Int
+    let total: Int
+    let agente: String
+    let revisor: String
+    let revision: Revision?
+    let pruebasPasadas: Int?
+    let duracionMs: Double?
+    let pasos: [Paso]
+    let supuestos: [String]
+    let archivos: [Archivo]
+    let totalArchivos: Int?
+    let capturas: [Captura]
+
+    /// Los archivos que la Mac no nombra: pasan el tope o tienen nombres reservados.
+    var otrosArchivos: Int { max(0, (totalArchivos ?? 0) - archivos.count) }
+    var duracion: String? {
+        guard let ms = duracionMs else { return nil }
+        let unidades: Set<Duration.UnitsFormatStyle.Unit> = ms < 60_000 ? [.seconds] : [.hours, .minutes]
+        return Duration.milliseconds(ms).formatted(.units(allowed: unidades, width: .abbreviated).locale(Locale(identifier: "es_CR")))
+    }
+}
+
 struct Lista: Decodable { let equipo: String; let proyectos: [Proyecto] }
 
 extension JSONDecoder {

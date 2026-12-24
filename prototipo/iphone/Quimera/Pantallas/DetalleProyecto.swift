@@ -4,6 +4,7 @@ struct PantallaProyecto: View {
     @Environment(Almacen.self) private var almacen
     @Environment(\.dismiss) private var cerrar
     let id: String
+    let salto: Namespace.ID
     let irAtencion: () -> Void
     @State private var porConfirmar: AccionPosible?
 
@@ -22,7 +23,7 @@ struct PantallaProyecto: View {
                     if p.estado == .atencion { atencion(p).padding(.top, 24).transition(Asomar()) } else if let d = detalle, p.estado == .trabajando { Actividad(detalle: d).padding(.top, 24).transition(Asomar()) }
                     else if detalle == nil { Cargador(tamano: 64).frame(maxWidth: .infinity).padding(.top, 40).transition(.opacity) }
                     controles(p).padding(.top, 20)
-                    Fases(fases: p.fases, actual: p.faseActual).padding(.top, 34)
+                    Fases(proyecto: id, fases: p.fases, actual: p.faseActual, salto: salto).padding(.top, 34)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 60)
@@ -66,10 +67,7 @@ struct PantallaProyecto: View {
 
     private func cabecera(_ p: Proyecto) -> some View {
         HStack(spacing: 14) {
-            Button { cerrar() } label: {
-                Image(systemName: "chevron.left").font(.headline).foregroundStyle(Color.texto).frame(width: 46, height: 46).background(Color.panel, in: .circle)
-            }
-            .buttonStyle(Tocable()).accessibilityLabel("Volver")
+            BotonVolver { cerrar() }
             Text(p.titulo).font(.headline).foregroundStyle(Color.texto).lineLimit(1)
             Spacer(minLength: 8)
             FiguraProyecto(fases: p.fases, gruesa: true).frame(width: 46)
@@ -106,6 +104,16 @@ struct PantallaProyecto: View {
         if almacen.falla != nil {
             Text("Sin conexión con la Mac. Los controles vuelven al reconectar.").font(.footnote).foregroundStyle(Color.texto3).padding(.top, 10)
         }
+    }
+}
+
+struct BotonVolver: View {
+    let accion: () -> Void
+    var body: some View {
+        Button(action: accion) {
+            Image(systemName: "chevron.left").font(.headline).foregroundStyle(Color.texto).frame(width: 46, height: 46).background(Color.panel, in: .circle)
+        }
+        .buttonStyle(Tocable()).accessibilityLabel("Volver")
     }
 }
 
@@ -173,29 +181,42 @@ private struct Actividad: View {
 }
 
 private struct Fases: View {
+    let proyecto: String
     let fases: [Fase]
     let actual: Int?
+    let salto: Namespace.ID
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(fases.enumerated()), id: \.element.id) { i, f in
+                let destino = Destino.fase(proyecto: proyecto, fase: f.id)
+                NavigationLink(value: destino) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(spacing: 0) {
-                        RoundedRectangle(cornerRadius: 2.5).fill(color(f.estado)).frame(width: 15, height: 15).rotationEffect(.degrees(45)).padding(.top, 4)
+                        RoundedRectangle(cornerRadius: 2.5).fill(f.estado.color).frame(width: 15, height: 15).rotationEffect(.degrees(45)).padding(.top, 4)
                         if i < fases.count - 1 { Rectangle().fill(f.estado == .verificada ? Color.crema : Color.apagado).frame(width: 2).frame(minHeight: 24, maxHeight: .infinity).padding(.top, 7).padding(.bottom, 3) }
                     }
                     .frame(width: 22)
                     Text(f.titulo).font(.body.weight(i == actual ? .semibold : .regular)).foregroundStyle(i == actual || f.estado == .verificada ? Color.texto : Color.texto3)
-                        .fixedSize(horizontal: false, vertical: true).padding(.bottom, 20)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.bottom, 20)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.apagado).padding(.top, 5)
                 }
+                .contentShape(.rect)
+                }
+                .buttonStyle(Tocable())
+                .origen(destino.origen, en: salto)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Fase \(i + 1), \(f.titulo), \(nombre(f.estado))")
+                .accessibilityLabel("Fase \(i + 1), \(f.titulo), \(f.estado.nombre)")
             }
         }
     }
-    private func color(_ e: EstadoFase) -> Color {
-        switch e { case .verificada: .crema; case .enCurso: .verde; case .atencion: .rojoClaro; case .pendiente, .descartada: .apagado }
+}
+
+extension EstadoFase {
+    var color: Color {
+        switch self { case .verificada: .crema; case .enCurso: .verde; case .atencion: .rojoClaro; case .pendiente, .descartada: .apagado }
     }
-    private func nombre(_ e: EstadoFase) -> String {
-        switch e { case .verificada: "verificada"; case .enCurso: "en curso"; case .atencion: "te necesita"; case .pendiente: "pendiente"; case .descartada: "descartada" }
+    var nombre: String {
+        switch self { case .verificada: "verificada"; case .enCurso: "en curso"; case .atencion: "te necesita"; case .pendiente: "pendiente"; case .descartada: "descartada" }
     }
 }

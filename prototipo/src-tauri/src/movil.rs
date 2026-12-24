@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use fiber_rs::resumen_movil::{self, AccionMovil};
+use fiber_rs::resumen_movil::{self, AccionMovil, CapturaMovil};
 use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
@@ -48,6 +48,30 @@ impl Motor for MotorQuimera {
             resumen_movil::detalle(&data?, &id, crate::objetivos::despacho::trabajando(&id))?
                 .map(|d| serde_json::to_value(d).map_err(|e| e.to_string()))
                 .transpose()
+        }))
+    }
+
+    fn fase(&self, id: String, fase: String) -> Futuro<Result<Option<Value>, String>> {
+        let data = crate::rutas_datos::directorio_datos(&self.0);
+        let datos = self.0.path().app_data_dir().map_err(|e| e.to_string());
+        Box::pin(leer(move || {
+            let (data, datos) = (data?, datos?);
+            let Some(mut d) = resumen_movil::detalle_fase(&data, &id, &fase)? else { return Ok(None) };
+            d.capturas = [CapturaMovil::Antes, CapturaMovil::Despues, CapturaMovil::Movil].into_iter()
+                .filter(|c| resumen_movil::captura(&data, &id, &fase, *c).ok().flatten()
+                    .is_some_and(|r| crate::captura_movil::existe(&datos, &r, *c)))
+                .collect();
+            serde_json::to_value(d).map(Some).map_err(|e| e.to_string())
+        }))
+    }
+
+    fn captura(&self, id: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>> {
+        let data = crate::rutas_datos::directorio_datos(&self.0);
+        let datos = self.0.path().app_data_dir().map_err(|e| e.to_string());
+        Box::pin(leer(move || {
+            let Some(cual) = CapturaMovil::desde(&cual) else { return Ok(None) };
+            let Some(registrada) = resumen_movil::captura(&data?, &id, &fase, cual)? else { return Ok(None) };
+            crate::captura_movil::imagen(&datos?, &registrada, cual)
         }))
     }
 

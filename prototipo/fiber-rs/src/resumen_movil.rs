@@ -6,11 +6,14 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::ahora_fase::{lenguaje_llano, texto_publicable};
+use crate::ahora_fase::{lenguaje_llano, ruta_publicable, texto_publicable};
 use crate::avance_fase::{avance_fase_tarea, EstadoPasoPlan};
 use crate::cuota_espera::{formatear_hora_local, nombre_proveedor};
 use crate::objetivos::{EstadoObjetivo, EstadoTarea, Objetivo, Tarea};
 use crate::objetivos_store::JsonObjetivosStore;
+
+mod fase;
+pub use fase::{captura, detalle_fase, ArchivoMovil, CapturaMovil, CapturaRegistrada, DetalleFaseMovil, RevisionMovil};
 
 const MAX_TITULO: usize = 160;
 const MAX_DETALLE: usize = 600;

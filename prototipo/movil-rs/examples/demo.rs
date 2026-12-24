@@ -40,6 +40,44 @@ impl Motor for Demo {
         });
         Box::pin(async { Ok(v) })
     }
+    fn fase(&self, id: String, fase: String) -> Futuro<Result<Option<Value>, String>> {
+        let v = self.0.lock().unwrap().iter().find(|p| p["id"] == id).and_then(|p| {
+            let fases = p["fases"].as_array()?;
+            let i = fases.iter().position(|f| f["id"] == fase)?;
+            let mut f = fases[i].clone();
+            let lista = f["estado"] == "verificada";
+            f["posicion"] = json!(i + 1);
+            f["total"] = json!(fases.len());
+            f["agente"] = json!("Codex");
+            f["revisor"] = json!("Claude");
+            f["pasos"] = json!([{ "texto": "Crear la base", "estado": if lista { "hecho" } else { "en_curso" } }, { "texto": "Mostrar los datos en la pantalla principal", "estado": if lista { "hecho" } else { "pendiente" } }]);
+            f["supuestos"] = json!([]);
+            f["archivos"] = json!([]);
+            f["capturas"] = json!([]);
+            if lista {
+                f["revision"] = json!("aprobada");
+                f["pruebas_pasadas"] = json!(48);
+                f["duracion_ms"] = json!(4_320_000);
+                f["supuestos"] = json!(["Los datos se guardan solo en este equipo."]);
+                f["archivos"] = json!([{ "ruta": "src/lib/reproductor/alineacion.ts", "agregadas": 212, "eliminadas": 18 }, { "ruta": "src/lib/datos.ts", "agregadas": 40, "eliminadas": 0 }]);
+                f["total_archivos"] = json!(5);
+                f["capturas"] = json!(["antes", "despues", "movil"]);
+            }
+            Some(f)
+        });
+        Box::pin(async { Ok(v) })
+    }
+    fn captura(&self, _: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>> {
+        let png: Option<&[u8]> = match cual.as_str() {
+            _ if fase != "fase-1" && fase != "fase-2" => None,
+            "antes" => Some(include_bytes!("../../../marca/modo-claro-oscuro.png")),
+            "despues" => Some(include_bytes!("../../../marca/quimera/app.png")),
+            "movil" => Some(include_bytes!("../../iphone/Quimera/Assets.xcassets/AppIcon.appiconset/icono.png")),
+            _ => None,
+        };
+        let png = png.map(<[u8]>::to_vec);
+        Box::pin(async { tokio::time::sleep(Duration::from_millis(500)).await; Ok(png) })
+    }
     fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>> {
         println!("acción: {pedido:?}");
         let mut todos = self.0.lock().unwrap();

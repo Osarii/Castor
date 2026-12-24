@@ -13,6 +13,12 @@ impl Motor for Falso {
         self.0.lock().unwrap().push(p.clone());
         Box::pin(async move { if p.accion == "pausar" { Ok(()) } else { Err(Rechazo::NoDisponible("Ya cambió.".into())) } })
     }
+    fn fase(&self, _: String, fase: String) -> Futuro<Result<Option<Value>, String>> {
+        Box::pin(async move { if fase == "roto" { Err("/ruta/privada".into()) } else { Ok((fase == "f").then(|| json!({ "id": fase }))) } })
+    }
+    fn captura(&self, _: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>> {
+        Box::pin(async move { Ok((fase == "f" && cual == "antes").then(|| vec![1, 2, 3])) })
+    }
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
         self.1.lock().unwrap().push(r.clone());
         Box::pin(async move { if r.mision == "vigente" { Ok(()) } else { Err(Rechazo::NoDisponible("Ya cambió.".into())) } })
@@ -137,4 +143,22 @@ async fn una_respuesta_exige_permiso_confirmacion_y_un_texto_valido() {
     let mut vieja = r("La 2");
     vieja["mision"] = json!("anterior");
     assert_eq!(b.enviar("respuestas", &token, vieja).await, 409);
+}
+
+#[tokio::test]
+async fn las_fases_y_sus_capturas_exigen_un_telefono_aprobado() {
+    let b = banco().await;
+    let token = b.vincular().await;
+    let (fase, captura) = ("/v1/proyectos/a/fases/f", "/v1/proyectos/a/fases/f/capturas/antes");
+    assert_eq!((b.pedir(fase, &token).await.0, b.pedir(captura, &token).await.0), (403, 403));
+    assert_eq!(b.pedir(captura, &"0".repeat(64)).await.0, 401);
+    b.puerta.aprobar(&b.puerta.estado().solicitud.unwrap().id).unwrap();
+    assert_eq!(b.pedir(fase, &token).await, (200, json!({ "id": "f" })));
+    assert_eq!(b.pedir("/v1/proyectos/a/fases/otra", &token).await.0, 404);
+    let (estado, cuerpo) = b.pedir("/v1/proyectos/a/fases/roto", &token).await;
+    assert!(estado == 500 && !cuerpo.to_string().contains("privada"));
+    let r = b.http.get(format!("{}{captura}", b.url)).bearer_auth(&token).send().await.unwrap();
+    assert_eq!((r.headers()["content-type"].to_str().unwrap(), r.headers()["cache-control"].to_str().unwrap()), ("image/png", "no-store"));
+    assert_eq!(r.bytes().await.unwrap().as_ref(), [1, 2, 3]);
+    assert_eq!(b.pedir("/v1/proyectos/a/fases/f/capturas/cap-1", &token).await.0, 404);
 }

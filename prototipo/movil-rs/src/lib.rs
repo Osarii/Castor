@@ -36,6 +36,9 @@ pub type Futuro<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub trait Motor: Send + Sync + 'static {
     fn listar(&self) -> Futuro<Result<Value, String>>;
     fn detalle(&self, id: String) -> Futuro<Result<Option<Value>, String>>;
+    fn fase(&self, proyecto: String, fase: String) -> Futuro<Result<Option<Value>, String>>;
+    /// Imagen PNG de la fase. `cual` es «antes», «despues» o «movil».
+    fn captura(&self, proyecto: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>>;
     fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>>;
     fn responder(&self, respuesta: Respuesta) -> Futuro<Result<(), Rechazo>>;
 }
@@ -133,6 +136,8 @@ impl Puerta {
             .route("/v1/estado", get(estado))
             .route("/v1/proyectos", get(proyectos))
             .route("/v1/proyectos/{id}", get(proyecto))
+            .route("/v1/proyectos/{id}/fases/{fase}", get(fase))
+            .route("/v1/proyectos/{id}/fases/{fase}/capturas/{cual}", get(captura))
             .route("/v1/proyectos/{id}/acciones", post(actuar))
             .route("/v1/proyectos/{id}/respuestas", post(responder).layer(DefaultBodyLimit::max(MAX_CUERPO_TEXTO)))
             .route("/v1/vinculo", delete(desvincular))
@@ -236,6 +241,22 @@ async fn proyecto(State(p): State<Puerta>, Ruta(id): Ruta<String>) -> Response {
         Ok(Some(v)) => Json(v).into_response(),
         Ok(None) => fallo(StatusCode::NOT_FOUND, "no_existe", "El proyecto ya no existe."),
         Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo leer el proyecto."),
+    }
+}
+
+async fn fase(State(p): State<Puerta>, Ruta((id, fase)): Ruta<(String, String)>) -> Response {
+    match p.motor.fase(id, fase).await {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => fallo(StatusCode::NOT_FOUND, "no_existe", "Esta fase ya no existe."),
+        Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo leer la fase."),
+    }
+}
+
+async fn captura(State(p): State<Puerta>, Ruta((id, fase, cual)): Ruta<(String, String, String)>) -> Response {
+    match p.motor.captura(id, fase, cual).await {
+        Ok(Some(png)) => ([(header::CONTENT_TYPE, "image/png")], png).into_response(),
+        Ok(None) => fallo(StatusCode::NOT_FOUND, "no_existe", "Esa captura ya no está en la Mac."),
+        Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo leer la captura."),
     }
 }
 

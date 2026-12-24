@@ -14,7 +14,7 @@ struct PantallaProyectos: View {
                     EstadoMac()
                 }
                 if let p = almacen.destacado {
-                    NavigationLink(value: p.id) { Portada(proyecto: p, entra: !almacen.armadas.contains(p.id)) }
+                    NavigationLink(value: Destino.proyecto(p.id)) { Portada(proyecto: p, entra: !almacen.armadas.contains(p.id)) }
                         .buttonStyle(Tocable())
                         .origen(p.id, en: salto)
                         .id(p.id)
@@ -24,7 +24,7 @@ struct PantallaProyectos: View {
                     if !almacen.pendientes.isEmpty { llamado.padding(.top, 28).transition(Asomar()) }
                     let resto = almacen.proyectos.reversed().filter { $0.id != p.id && $0.estado != .atencion }
                     VStack(spacing: 0) {
-                        ForEach(resto) { q in NavigationLink(value: q.id) { Fila(proyecto: q) }.buttonStyle(Tocable()).origen(q.id, en: salto).transition(Asomar()) }
+                        ForEach(resto) { q in NavigationLink(value: Destino.proyecto(q.id)) { Fila(proyecto: q) }.buttonStyle(Tocable()).origen(q.id, en: salto).transition(Asomar()) }
                     }
                     .padding(.top, 18)
                 } else if almacen.cargado {

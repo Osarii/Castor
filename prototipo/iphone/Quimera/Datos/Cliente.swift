@@ -65,6 +65,10 @@ struct Cliente: Sendable {
 
     func lista() async throws -> Lista { try await Self.pedir(conexion.direccion, "/v1/proyectos", token: conexion.token) }
     func detalle(_ id: String) async throws -> Detalle { try await Self.pedir(conexion.direccion, "/v1/proyectos/\(id)", token: conexion.token) }
+    func fase(_ id: String, de proyecto: String) async throws -> DetalleFase { try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/fases/\(id)", token: conexion.token) }
+    func captura(_ cual: Captura, fase: String, de proyecto: String) async throws -> Data {
+        try await Self.datos(conexion.direccion, "/v1/proyectos/\(proyecto)/fases/\(fase)/capturas/\(cual.rawValue)", token: conexion.token)
+    }
     func desvincular() async throws { let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/vinculo", metodo: "DELETE", token: conexion.token) }
 
     /// Solo se llama después de la confirmación del usuario.
@@ -84,6 +88,11 @@ struct Cliente: Sendable {
     private struct Rechazo: Decodable { let error: String; let mensaje: String }
 
     private static func pedir<T: Decodable>(_ destino: String, _ ruta: String, metodo: String = "GET", cuerpo: [String: Any]? = nil, token: String? = nil) async throws -> T {
+        let datos = try await datos(destino, ruta, metodo: metodo, cuerpo: cuerpo, token: token)
+        do { return try JSONDecoder.quimera.decode(T.self, from: datos) } catch { throw Falla.mensaje("Actualizá la app: la Mac respondió algo que esta versión no entiende.") }
+    }
+
+    private static func datos(_ destino: String, _ ruta: String, metodo: String = "GET", cuerpo: [String: Any]? = nil, token: String? = nil) async throws -> Data {
         guard let url = URL(string: "http://\(destino)\(ruta)") else { throw Falla.sinConexion }
         var p = URLRequest(url: url)
         p.httpMethod = metodo
@@ -98,9 +107,7 @@ struct Cliente: Sendable {
             throw Falla.sinConexion
         }
         let estado = (respuesta as? HTTPURLResponse)?.statusCode ?? 0
-        if (200..<300).contains(estado) {
-            do { return try JSONDecoder.quimera.decode(T.self, from: datos) } catch { throw Falla.mensaje("Actualizá la app: la Mac respondió algo que esta versión no entiende.") }
-        }
+        if (200..<300).contains(estado) { return datos }
         let rechazo = try? JSONDecoder.quimera.decode(Rechazo.self, from: datos)
         switch rechazo?.error {
         case "pendiente": throw Falla.porAprobar

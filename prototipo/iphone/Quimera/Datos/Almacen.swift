@@ -1,6 +1,13 @@
 import Foundation
 import Observation
 
+/// Pantallas a las que se entra desde la lista de proyectos.
+enum Destino: Hashable {
+    case proyecto(String), fase(proyecto: String, fase: String)
+    /// La figura o la fila de la que crece la pantalla.
+    var origen: String { switch self { case .proyecto(let id): id; case .fase(let p, let f): "\(p)/\(f)" } }
+}
+
 /// Estado de la app. Consulta la Mac mientras está a la vista y nunca supone el resultado de una acción.
 @MainActor @Observable
 final class Almacen {
@@ -10,6 +17,7 @@ final class Almacen {
     private(set) var vinculacion = Vinculacion.ninguna
     private(set) var proyectos: [Proyecto] = []
     private(set) var detalles: [String: Detalle] = [:]
+    private(set) var fases: [Destino: DetalleFase] = [:]
     private(set) var cargado = false
     private(set) var falla: Falla?
     private(set) var ultimaLectura: Date?
@@ -64,6 +72,30 @@ final class Almacen {
             }
             try? await Task.sleep(for: .seconds(3))
         }
+    }
+
+    /// La fase se vuelve a leer solo mientras puede cambiar; una verificada se lee una vez.
+    func seguirFase(_ destino: Destino) async {
+        guard case .fase(let proyecto, let id) = destino else { return }
+        while !Task.isCancelled {
+            if let conexion {
+                do {
+                    let f = try await Cliente(conexion: conexion).fase(id, de: proyecto)
+                    if fases[destino] != f { fases[destino] = f }
+                    if f.estado == .verificada { return }
+                } catch Falla.mensaje(let m) {
+                    // Una Mac con una versión anterior no conoce esta ruta.
+                    mensaje = m
+                    return
+                } catch { recibir(error, de: conexion) }
+            }
+            try? await Task.sleep(for: .seconds(4))
+        }
+    }
+
+    func captura(_ cual: Captura, de destino: Destino) async throws -> Data {
+        guard let conexion, case .fase(let proyecto, let id) = destino else { throw Falla.sinConexion }
+        return try await Cliente(conexion: conexion).captura(cual, fase: id, de: proyecto)
     }
 
     private func recibir(_ error: Error, de usada: Conexion) {
@@ -149,6 +181,7 @@ final class Almacen {
         conexion = nil
         proyectos = []
         detalles = [:]
+        fases = [:]
         armadas = []
         borradores = [:]
         vinculacion = .ninguna
@@ -157,10 +190,12 @@ final class Almacen {
     }
 
     #if DEBUG
-    static func muestra(_ lista: Lista, detalles: [Detalle] = []) -> Almacen {
+    static func muestra(_ lista: Lista, detalles: [Detalle] = [], fases: [Destino: DetalleFase] = [:]) -> Almacen {
+
         let a = Almacen(conexion: Conexion(direccion: "100.64.0.1:8790", token: "muestra", equipo: lista.equipo))
         a.proyectos = lista.proyectos
         a.detalles = Dictionary(uniqueKeysWithValues: detalles.map { ($0.proyecto.id, $0) })
+        a.fases = fases
         a.cargado = true
         a.ultimaLectura = .now
         return a

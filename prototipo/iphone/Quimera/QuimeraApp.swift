@@ -66,7 +66,7 @@ enum Seccion: CaseIterable {
 struct Principal: View {
     @Environment(Almacen.self) private var almacen
     @State var seccion = Seccion.proyectos
-    @State private var ruta: [String] = []
+    @State private var ruta: [Destino] = []
     @Namespace private var marca
     @Namespace private var salto
 
@@ -77,7 +77,15 @@ struct Principal: View {
                 NavigationStack(path: $ruta) {
                     PantallaProyectos(salto: salto, irAtencion: irAtencion)
                         .ocultarBarra()
-                        .navigationDestination(for: String.self) { PantallaProyecto(id: $0, irAtencion: irAtencion).ocultarBarra().crece(desde: $0, en: salto) }
+                        .navigationDestination(for: Destino.self) { d in
+                            Group {
+                                switch d {
+                                case .proyecto(let id): PantallaProyecto(id: id, salto: salto, irAtencion: irAtencion)
+                                case .fase: PantallaFase(destino: d)
+                                }
+                            }
+                            .ocultarBarra().crece(desde: d.origen, en: salto)
+                        }
                 }
                 .transition(.seccion)
             case .atencion: PantallaTeNecesita().transition(.seccion)

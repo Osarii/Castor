@@ -54,7 +54,13 @@ for n in [3, 4, 6, 7, 12] {
 }
 comprobar((0..<400).allSatisfy { t in (0..<6).allSatisfy { Vigas.rodando(6, $0, tiempo: Double(t) * 0.1, interior: 0.5).allSatisfy { hypot($0.x, $0.y) < 1.16 } } }, "el cargador nunca se sale")
 
-let a = Almacen.muestra(lista, detalles: [dv, dr])
+let faseLista = try leer(DetalleFase.self, #"{"id":"fase-1","titulo":"Datos locales y alineación de palabras","estado":"verificada","posicion":1,"total":6,"agente":"Codex","revisor":"Claude","revision":"aprobada","pruebas_pasadas":48,"duracion_ms":4320000,"pasos":[{"texto":"Guardar cada libro en la Mac","estado":"hecho"},{"texto":"Alinear el audio con el texto","estado":"hecho"}],"supuestos":["Los libros se guardan sin conexión."],"archivos":[{"ruta":"src/lib/reproductor/alineacion.ts","agregadas":212,"eliminadas":18},{"ruta":"src/lib/datos.ts","agregadas":40,"eliminadas":0}],"total_archivos":5,"capturas":["antes","despues","movil","otra"]}"#)
+comprobar(faseLista.capturas == [.antes, .despues, .movil, .desconocida] && faseLista.otrosArchivos == 3 && faseLista.revision == .aprobada, "lee una fase con capturas y archivos")
+comprobar(faseLista.duracion?.contains("1") == true && faseLista.duracion?.contains("12") == true, "la fase dice cuánto trabajó")
+let faseNueva = try leer(DetalleFase.self, #"{"id":"f","titulo":"F","estado":"pendiente","posicion":2,"total":2,"agente":"Codex","revisor":"Claude","pasos":[],"supuestos":[],"archivos":[],"capturas":[]}"#)
+comprobar(faseNueva.totalArchivos == nil && faseNueva.duracion == nil && faseNueva.revision == nil, "una fase sin correr no inventa datos")
+let destinoFase = Destino.fase(proyecto: "v", fase: "fase-1")
+let a = Almacen.muestra(lista, detalles: [dv, dr], fases: [destinoFase: faseLista])
 comprobar(a.destacado?.id == "v" && a.pendientes.map(\.id) == ["b"], "la portada muestra lo que se mueve")
 
 comprobar(Cronometro.texto(65) == "1:05" && Cronometro.texto(3_725) == "1:02:05", "el cronómetro muestra minutos y horas")
@@ -69,6 +75,10 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
         try await Task.sleep(for: .seconds(3))
         let l = try await c.lista()
         comprobar(l.proyectos.count == 4, "aprobado, lee los proyectos")
+        let f = try await c.fase("fase-1", de: "v")
+        comprobar(f.capturas.count == 3, "lee una fase")
+        comprobar(try await c.captura(.despues, fase: "fase-1", de: "v").starts(with: [0x89, 0x50]), "trae la captura")
+        do { _ = try await c.captura(.antes, fase: "fase-6", de: "v"); comprobar(false, "sin captura lo dice") } catch { comprobar((error as? Falla)?.texto.contains("ya no está") == true, "sin captura lo dice") }
         let avisoN = l.proyectos.first { $0.id == "n" }!.aviso!
         try await c.responder("La 3", a: avisoN.pregunta!, fase: avisoN.fase, en: "n")
         comprobar(try await c.detalle("n").proyecto.estado == .trabajando, "responde la pregunta y el proyecto sigue")
@@ -83,6 +93,11 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
         let lejos = Cliente(conexion: Conexion(direccion: "127.0.0.1:1", token: "x", equipo: ""))
         do { _ = try await lejos.lista(); comprobar(false, "sin Mac avisa que no hay conexión") } catch { comprobar(error as? Falla == .sinConexion, "sin Mac avisa que no hay conexión") }
     } catch { comprobar(false, "recorrido completo: \(error)") }
+}
+
+struct EnProyecto: View {
+    @Namespace private var salto
+    var body: some View { NavigationStack { PantallaProyecto(id: "v", salto: salto, irAtencion: {}) } }
 }
 
 if CommandLine.arguments.count > 1 {
@@ -103,7 +118,8 @@ if CommandLine.arguments.count > 1 {
         w.close()
     }
     foto("1-proyectos", Principal())
-    foto("2-proyecto", PantallaProyecto(id: "v", irAtencion: {}))
+    foto("2-proyecto", EnProyecto())
+    foto("2b-fase", PantallaFase(destino: destinoFase))
     foto("3-te-necesita", Principal(seccion: .atencion))
     foto("3b-pregunta", Pedido(proyecto: Proyecto(id: "n", titulo: "NetRadar", estado: .atencion, fases: lista.proyectos[3].fases, faseActual: 2, ahora: nil, agente: nil, aviso: conPregunta, acciones: [])).background(Color.rojo))
     foto("3c-respuesta", PantallaRespuesta(aviso: conPregunta, proyecto: lista.proyectos[3]))
