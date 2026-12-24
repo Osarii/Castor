@@ -337,12 +337,11 @@ fn ui_mcp_avisa_si_el_puerto_del_puente_esta_cerrado_y_conserva_el_archivo() {
     let raiz = std::env::temp_dir().join(format!("mcp-ui-{}", Uuid::new_v4()));
     let fiber = raiz.join("fiber");
     fs::create_dir_all(&fiber).unwrap();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let puerto = listener.local_addr().unwrap().port();
+    // Un puerto recién soltado lo puede tomar otra prueba en paralelo; el 1 es reservado y está cerrado.
+    let puerto = 1;
     let ruta = raiz.join("ui-bridge.json");
     let config = json!({"puerto":puerto,"token":"0123456789abcdef0123456789abcdef"}).to_string();
     fs::write(&ruta, &config).unwrap();
-    drop(listener);
 
     std::env::set_var("CASTOR_MCP_PERMITIR_UI", "1");
     let error = llamar(&fiber, "ui_texto", json!({})).unwrap_err();
