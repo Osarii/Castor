@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es-CR" data-theme="dark" data-dis="piezas">
+<html lang="es-CR" data-theme="dark" data-fondo="planos" data-dis="piezas">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -227,10 +227,24 @@ details{margin-top:26px;color:var(--txt2)}summary{font-weight:600;cursor:default
 [data-dis=piezas] .tarjeta .escena{padding-bottom:30px;gap:22px}
 .enc{margin:0 calc(-1*clamp(16px,3cqi,38px));padding:13px 24px;background:color-mix(in srgb,var(--p1) 55%,transparent);border-bottom:1px solid color-mix(in srgb,var(--hilo) 55%,transparent)}
 [data-theme=light] .enc{background:#e6e1e9}
+
+/* ---- fondo en tres planos: barra, página y card ---- */
+:root[data-dis=piezas][data-fondo=planos]{--f0:#0a0d13;--f1:#1d2534;--f2:#141a26;--f3:#0c0f16;--velo:#080a0f;--alza:#fff;--fondo:#171d29!important}
+:root[data-dis=piezas][data-fondo=planos][data-theme=light]{--f0:#d3cbd6;--f1:#faf8fa;--f2:#ebe6ed;--f3:#d9d2dd;--velo:#cfc6d3;--fondo:#f1edf2!important}
+:root[data-dis=piezas][data-fondo=planos] body{background:var(--f3)}:root[data-dis=piezas][data-fondo=planos] .lateral{background:var(--f0)}
+:root[data-dis=piezas][data-fondo=planos] .cuerpo{background:linear-gradient(90deg,color-mix(in srgb,var(--velo) 62%,transparent),transparent 34%),linear-gradient(180deg,var(--f1),var(--f2) 46%,var(--f3))}
+:root[data-dis=piezas][data-fondo=planos] :is(.barra,.pagina,main){background:none}
+:root[data-dis=piezas][data-fondo=planos] .tarjeta .escena{background:linear-gradient(180deg,color-mix(in srgb,var(--alza) 7%,transparent),color-mix(in srgb,var(--alza) 2.5%,transparent) 55%,transparent)}
+:root[data-dis=piezas][data-fondo=planos][data-theme=light] .tarjeta .escena{background:linear-gradient(180deg,#fffc,#fff5 60%,#fff0)}
+:root[data-dis=piezas][data-fondo=planos] .enc,:root[data-dis=piezas][data-fondo=planos][data-theme=light] .enc{background:none;border-bottom-color:color-mix(in srgb,var(--hilo) 38%,transparent)}
+:root[data-dis=piezas][data-fondo=planos] .fondo3 i:first-child{right:-150px;top:-385px;width:560px;opacity:.34}:root[data-dis=piezas][data-fondo=planos] .fondo3 i:last-child{display:none}
+:root[data-dis=piezas][data-fondo=planos] :is(.pie,.barra span:last-child){background:color-mix(in srgb,var(--alza) 8%,transparent)}
+:root[data-dis=piezas][data-fondo=planos][data-theme=light] :is(.pie,.barra span:last-child){background:#fff8}
+@container (max-width:620px){:root[data-dis=piezas][data-fondo=planos] .fondo3{display:none}}
 </style>
 </head>
 <body>
-<div class="mando"><b>Diseño</b><button data-dis="piezas">D · Trazos y piezas</button><button id="otra">Repetir animación</button><button data-dis="hoja">B · Hoja</button><button data-dis="mosaico">C · Mosaico</button><label>Estado <select id="estado"></select></label><button id="tema">Cambiar a claro</button><span>Los datos son inventados.</span></div>
+<div class="mando"><b>Diseño</b><button data-dis="piezas">D · Trazos y piezas</button><button id="otra">Repetir animación</button><button data-dis="hoja">B · Hoja</button><button data-dis="mosaico">C · Mosaico</button><label>Estado <select id="estado"></select></label><button id="fondo" aria-pressed="true">Fondo nuevo</button><button id="tema">Cambiar a claro</button><span>Los datos son inventados.</span></div>
 <div class="app">
 <aside class="lateral" aria-hidden="true"><span>Hoy</span><span>Proyectos</span><span>Conversar</span><span>Apps</span><small>Abiertos</small><span>Glosa</span><span>Vigilia de libros</span><span class="pie">Osarii · Ajustes</span></aside>
 <div class="cuerpo"><div class="barra"><span>Ajustes</span><span>Buscar o ir a… ⌘K</span></div>
@@ -385,7 +399,7 @@ document.addEventListener('click',e=>{const cg=e.target.closest('[data-cta]');if
 if(e.target.matches('[data-av]')){avOn=e.target.checked;document.querySelector('.enc span').textContent=avOn?'Activados':'Apagados';pintar();return;const H=document.querySelector('.cab');H.querySelector('h1').textContent=avOn?'Quimera te avisa':'Todo en silencio';H.querySelector('p').textContent=avOn?'Cuando algo termina o te necesita.':'Vas a tener que abrir Quimera para enterarte.';return}
 if(e.target.matches('[data-esc]')){escalera=e.target.checked;document.querySelector('.enc span').textContent=escalera?'Ahora usa Grande':'Apagada';ultima='';vivir();return}
 const t=e.target.closest('button');if(!t)return;
-if(t.id==='otra'){huella='';ultima='';antes=null;pintar()}else if('graba' in t.dataset){const g=document.querySelector('.tecs').classList.toggle('graba');t.textContent=g?'Apretá las teclas nuevas…':'Cambiar atajo'}else if(pant==='voz'&&t.parentElement.classList.contains('sel')&&document.documentElement.dataset.dis==='piezas'){voz=[...t.parentElement.children].indexOf(t);pintar()}else if(t.dataset.dis){dis(t.dataset.dis);pintar()}else if(t.dataset.ir){pant=t.dataset.ir;est=0;pintar();document.querySelector('.menu [aria-current]').focus({preventScroll:true})}
+if(t.id==='fondo'){const d=document.documentElement.dataset,n=d.fondo!=='planos';d.fondo=n?'planos':'liso';t.setAttribute('aria-pressed',n)}else if(t.id==='otra'){huella='';ultima='';antes=null;pintar()}else if('graba' in t.dataset){const g=document.querySelector('.tecs').classList.toggle('graba');t.textContent=g?'Apretá las teclas nuevas…':'Cambiar atajo'}else if(pant==='voz'&&t.parentElement.classList.contains('sel')&&document.documentElement.dataset.dis==='piezas'){voz=[...t.parentElement.children].indexOf(t);pintar()}else if(t.dataset.dis){dis(t.dataset.dis);pintar()}else if(t.dataset.ir){pant=t.dataset.ir;est=0;pintar();document.querySelector('.menu [aria-current]').focus({preventScroll:true})}
 else if('ed' in t.dataset){const f=document.querySelector('.editar');f.hidden=!f.hidden;if(!f.hidden)f.querySelector('input').focus()}
 else if(t.parentElement.classList.contains('sel'))for(const h of t.parentElement.children)h.setAttribute('aria-pressed',h===t)});
 document.querySelector('#estado').onchange=e=>{est=+e.target.value;pintar()};
