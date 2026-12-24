@@ -176,6 +176,10 @@ Se importan desde `$lib/ui/movimiento`. Las animaciones existentes conservan sus
 | `pasos(el, [{ x, en, curva }])` | Varios pasos en una sola animación, cada tramo con su curva. |
 | `revelarTexto`, `dividirTexto`, `mezclarTexto` | Texto por letras, palabras o renglones. El lector de pantalla recibe el texto completo. No usar en textos con enlaces. |
 | `dibujar` | Trazos SVG. Usa `stroke-dashoffset`, que el navegador repinta: conviene en trazos sueltos. |
+| `recorrer(trazo, { largo, dur, pausa })` | Un tramo corto viaja por un camino y se repite. Es para conexiones; nunca alrededor del borde de una tarjeta. |
+| `seguirCamino(el, puntos o trazo, { orientar, desde, hasta })` | Lleva un elemento por un camino, girándolo hacia donde va si se pide. |
+| `transformarForma(a, b)` | Convierte un polígono en otro. Devuelve los puntos para cada avance; sirve en SVG y en lienzo. |
+| `medirCamino`, `avanceEntre` | Las mismas cuentas para dibujar en un lienzo: punto, dirección, pedazo de camino y avance entre dos segundos con una curva del motor. |
 
 `libre: true` quita el tope de duración. Es para escenas; las vistas de Quimera siguen con los tokens de arriba.
 

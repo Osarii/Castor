@@ -10,7 +10,10 @@ export { anilloProgreso, arcoCuota, barridoCarga, brilloLinea, fundirSeleccion, 
 export { entradaLateral, momento, momentoSalida, salirMomento } from './momento';
 export { contar } from './cifra';
 export { dividirTexto, mezclarTexto, revelarTexto, type Division } from './texto';
-export { dibujar } from './trazo';
+export { dibujar, recorrer } from './trazo';
+export { seguirCamino } from './camino';
+export { avanceEntre, medirCamino, type Punto } from './caminoModelo';
+export { transformarForma } from './formaModelo';
 export { bucleLineal, fotogramas, giroContinuo } from './motor';
 export { porCuadro } from './cuadro';
 export { pantalla } from './pantalla';

@@ -1,4 +1,5 @@
-import { demoras, fotogramas, grupo, type Movimiento, type Opciones } from './motor';
+import { curvaCss, ms, puedeAnimar, type NombreCurva } from './curvas';
+import { crearAnimacion, demoras, fotogramas, grupo, type Movimiento, type Opciones } from './motor';
 
 type Trazo = SVGGeometryElement;
 
@@ -21,4 +22,29 @@ export function dibujar(objetivo: Trazo | Iterable<Trazo>, opciones: Pick<Opcion
     return fotogramas(trazo as unknown as HTMLElement, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
       opciones.dur ?? 1.2, opciones.curva ?? 'power2.inOut', esperas[i]);
   }));
+}
+
+/**
+ * Un tramo corto recorre el trazo de punta a punta: entra por el inicio y sale por el final, sin saltos.
+ * `largo` es la parte del trazo que ocupa y `pausa`, los segundos vacíos entre vueltas.
+ * Va sobre una copia del camino. Con movimiento reducido no se ve, y el camino de abajo queda quieto.
+ */
+export function recorrer(trazo: Trazo, { largo = .15, dur = 1.6, pausa = .6, retraso = 0, repetir = Infinity, curva = 'power2.inOut' }: {
+  largo?: number; dur?: number; pausa?: number; retraso?: number; repetir?: number; curva?: NombreCurva;
+} = {}): Movimiento {
+  const pedazo = Math.max(.01, Math.min(1, largo));
+  trazo.setAttribute('pathLength', '1');
+  trazo.style.vectorEffect = 'none';
+  trazo.style.strokeDasharray = `${pedazo} 3`;
+  // En reposo el tramo queda justo antes del inicio, fuera de la vista.
+  trazo.style.strokeDashoffset = String(pedazo);
+  if (!puedeAnimar(trazo) || !(dur > 0)) return grupo([]);
+  const ciclo = dur + Math.max(0, pausa);
+  const animacion = crearAnimacion(trazo, [
+    { strokeDashoffset: pedazo, offset: 0, easing: curvaCss(curva) },
+    { strokeDashoffset: -1, offset: dur / ciclo, easing: 'linear' },
+    ...(pausa > 0 ? [{ strokeDashoffset: -1, offset: 1 }] : []),
+  ], { duration: ms(ciclo), delay: ms(retraso), iterations: Math.max(0, repetir) + 1, fill: 'none' });
+  const matar = () => animacion.cancel();
+  return { terminado: animacion.finished.then(() => {}, () => {}), matar };
 }
