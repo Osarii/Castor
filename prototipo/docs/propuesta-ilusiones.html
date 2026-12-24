@@ -283,25 +283,34 @@ function cubos(l, t, truco) {
   tablero(l, t, 0.2, hexa(INTERIOR * 0.955), truco);
   base.forEach((b) => l.pol(b, l.t1, 1, true));
 }
-var NACE = 0.36;
-function tunel(l, t, truco) {
-  const s = INTERIOR * 0.985, u = t / 2.8, fr = u % 1, v = Math.floor(u), anillos = [];
-  for (let k = -2;k < 6; k++) {
-    const e = k - fr, esc = s ** e * 0.92;
-    if (esc < 1.36 && esc > NACE)
-      anillos.push({ e, esc, k });
-  }
-  const chica = anillos[anillos.length - 1], nace = Math.min(1, (chica.esc - NACE) / 0.1), marco = nace < 1 ? anillos[anillos.length - 2] : chica;
-  tablero(l, t, 0.115, rot(hexa(INTERIOR * 0.97), -marco.e * TAU2 / 6, marco.esc), truco);
-  for (const { e, esc, k } of anillos) {
-    const al = Math.min(1, Math.max(0, (1.35 - esc) / 0.4)) * (esc === chica.esc ? nace : 1), tono = ((k + v) % 2 + 2) % 2 ? l.t2 : l.t1;
-    base.forEach((b) => l.pol(rot(b, -e * TAU2 / 6, esc), tono, al, Math.max(0.45, Math.min(1, esc))));
+var suave = (k) => k * k * (3 - 2 * k);
+var centros = base.map((b) => [b.reduce((q, p) => q + p[0], 0) / b.length, b.reduce((q, p) => q + p[1], 0) / b.length]);
+var FONDO = 3.4;
+function suelta(i, giro, fuera) {
+  const [cx, cy] = centros[i], a = A0 + TAU2 / 6 * (i + 0.5);
+  return rot(base[i].map(([x, y]) => [x - cx, y - cy]), giro, 1, cx + Math.cos(a) * fuera, cy + Math.sin(a) * fuera);
+}
+function tunel(l, t) {
+  const s = INTERIOR * 0.985, u = t / 2.6, fr = u % 1, v = Math.floor(u);
+  for (let k = -1;k <= 4; k++) {
+    const e = k - fr;
+    if (e >= FONDO)
+      continue;
+    const esc0 = s ** e * 0.92;
+    if (esc0 > 1.35)
+      continue;
+    const n = e > 2 ? suave((FONDO - e) / (FONDO - 2)) : 1, esc = esc0 * n ** 0.8, abre = 1 - n;
+    if (esc < 0.004)
+      continue;
+    const x = (e + 0.1) / 1.5, pulso = x > 0 && x < 1 ? 0.075 * Math.sin(x * Math.PI) ** 2 : 0;
+    const al = Math.min(1, Math.max(0, (1.35 - esc) / 0.4)), tono = ((k + v) % 2 + 2) % 2 ? l.t2 : l.t1;
+    base.forEach((_, i) => l.pol(rot(suelta(i, abre * 1.5, abre * 0.3 + pulso), -e * TAU2 / 6 - abre * TAU2 / 3, esc), tono, al, Math.max(0.4, Math.min(1, esc))));
   }
 }
 var T = [
   { n: "Desde un solo ángulo", q: "Al abrir Quimera o un proyecto", d: "Parecen pedazos flotando sin orden. En un único punto de vista forman la figura completa.", k: "", foto: 3.1, f: unica },
   { n: "Cubos que suben y bajan", q: "Un agente trabajando", d: "Una ola pasa por los cubos dentro de la figura. Si cambiás la luz, lo que era un cubo parece un hueco.", k: "Cambiar la luz", foto: 0.7, f: cubos },
-  { n: "Túnel sin fin", q: "Un trabajo que sigue de noche", d: "Cada figura cabe justo en el hueco de la anterior. Entrás para siempre, y en el fondo los cubos siguen moviéndose.", k: "Cambiar la luz", foto: 0.6, f: tunel }
+  { n: "Túnel sin fin", q: "Un trabajo que sigue de noche", d: "Cada figura cabe justo en el hueco de la anterior. En el centro siempre nace otra: sus piezas giran, encajan y vienen hacia vos.", k: "", foto: 0.6, f: tunel }
 ];
 function dibujar(cv, i, t, truco = false) {
   const { clientWidth: w, clientHeight: h } = cv, e = Math.max(2, devicePixelRatio || 1);
