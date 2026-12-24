@@ -1,6 +1,6 @@
 //! Puerta con proyectos de mentira, en localhost, para probar la app en el simulador sin tocar Quimera.
 //! Muestra el código por pantalla y aprueba sola a los dos segundos.
-use movil_rs::{Futuro, Motor, PUERTO, Pedido, Puerta, Rechazo};
+use movil_rs::{Futuro, Motor, PUERTO, Pedido, Puerta, Rechazo, Respuesta};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -13,6 +13,10 @@ fn proyectos() -> Vec<Value> {
     };
     vec![
         json!({ "id": "c", "titulo": "Cenit", "estado": "pausado", "fase_actual": 2, "fases": fases(&["verificada", "verificada", "pendiente", "pendiente"]), "acciones": [{ "accion": "continuar", "usa_cuota": true }] }),
+        json!({ "id": "n", "titulo": "NetRadar", "estado": "atencion", "fase_actual": 1, "fases": fases(&["verificada", "atencion", "pendiente", "pendiente"]),
+            "aviso": { "fase": "fase-2", "titulo": "Hay una pregunta por responder", "detalle": "Quimera necesita una respuesta tuya para seguir. Se responde en la Mac.",
+                "pregunta": { "mision": "m-1", "texto": "¿Cómo querés ver los equipos de la red?\n1. Un mapa con la distancia aproximada.\n2. Una lista ordenada por señal.\n3. Las dos vistas, con un botón para cambiar." } },
+            "acciones": [] }),
         json!({ "id": "b", "titulo": "Brújula Tica", "estado": "atencion", "fase_actual": 1, "fases": fases(&["verificada", "atencion", "pendiente", "pendiente", "pendiente"]),
             "aviso": { "fase": "fase-2", "titulo": "La revisión quedó incompleta", "detalle": "El cambio es muy grande y el revisor no pudo leerlo completo. Al volver a auditar se revisa por partes.", "revisor": "Claude" },
             "acciones": [{ "accion": "volver_a_auditar", "fase": "fase-2", "usa_cuota": true }] }),
@@ -51,6 +55,22 @@ impl Motor for Demo {
                 Ok(())
             }
             _ => Err(Rechazo::NoDisponible("El proyecto cambió y esa acción ya no está disponible.".into())),
+        };
+        Box::pin(async move { tokio::time::sleep(Duration::from_millis(900)).await; resultado })
+    }
+    fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
+        println!("respuesta: {r:?}");
+        let mut todos = self.0.lock().unwrap();
+        let resultado = match todos.iter_mut().find(|p| p["id"] == r.proyecto && p["aviso"]["pregunta"]["mision"] == r.mision) {
+            Some(p) => {
+                p["estado"] = json!("trabajando");
+                p["fases"][1]["estado"] = json!("en_curso");
+                p["aviso"] = Value::Null;
+                p["ahora"] = json!("Leyendo tu respuesta.");
+                p["acciones"] = json!([{ "accion": "pausar", "usa_cuota": false }]);
+                Ok(())
+            }
+            None => Err(Rechazo::NoDisponible("Esa pregunta ya se respondió o cambió.".into())),
         };
         Box::pin(async move { tokio::time::sleep(Duration::from_millis(900)).await; resultado })
     }

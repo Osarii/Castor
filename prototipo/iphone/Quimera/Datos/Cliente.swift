@@ -74,6 +74,12 @@ struct Cliente: Sendable {
         let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/acciones", metodo: "POST", cuerpo: cuerpo, token: conexion.token)
     }
 
+    /// Solo se llama después de la confirmación del usuario.
+    func responder(_ texto: String, a pregunta: Pregunta, fase: String, en proyecto: String) async throws {
+        let cuerpo: [String: Any] = ["fase": fase, "mision": pregunta.mision, "respuesta": texto, "confirmado": true]
+        let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/respuestas", metodo: "POST", cuerpo: cuerpo, token: conexion.token)
+    }
+
     private struct Vacio: Decodable {}
     private struct Rechazo: Decodable { let error: String; let mensaje: String }
 

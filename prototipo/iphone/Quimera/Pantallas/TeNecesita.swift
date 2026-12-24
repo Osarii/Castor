@@ -28,7 +28,9 @@ struct PantallaTeNecesita: View {
 struct Pedido: View {
     @Environment(Almacen.self) private var almacen
     let proyecto: Proyecto
+    @State private var respondiendo = false
 
+    private var pregunta: Pregunta? { proyecto.aviso?.pregunta }
     private var detalle: Detalle? { almacen.detalles[proyecto.id] }
     private var accion: AccionPosible? {
         proyecto.acciones.first { $0.fase == proyecto.aviso?.fase && ($0.accion == .volverAAuditar || $0.accion == .continuar) }
@@ -41,7 +43,7 @@ struct Pedido: View {
             Text(proyecto.titulo).font(.headline).foregroundStyle(Color.sobreRojo)
             Text(proyecto.aviso?.titulo ?? "Te necesita").font(.system(size: 44, weight: .bold)).tracking(-1.2).foregroundStyle(Color.crema)
                 .minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-            Text(proyecto.aviso?.detalle ?? "").font(.title3).foregroundStyle(Color.sobreRojo).minimumScaleFactor(0.8).padding(.top, 12)
+            Text(proyecto.aviso?.cuerpo ?? "").font(.title3).foregroundStyle(Color.sobreRojo).minimumScaleFactor(0.8).padding(.top, 12)
             VStack(alignment: .leading, spacing: 4) {
                 if let n = detalle?.pruebasPasadas { Text(n == 1 ? "1 prueba pasa" : "\(n) pruebas pasan") }
                 if let n = detalle?.archivosCambiados { Text(n == 1 ? "1 archivo cambiado" : "\(n) archivos cambiados") }
@@ -49,7 +51,9 @@ struct Pedido: View {
             .font(.headline).foregroundStyle(Color.crema).padding(.top, 20).transition(Asomar())
             .animation(.cambio, value: detalle)
             Spacer(minLength: 20)
-            if let accion {
+            if pregunta != nil {
+                Button("Responder") { respondiendo = true }.buttonStyle(BotonLleno(tinta: .rojoHondo))
+            } else if let accion {
                 Text(nota(accion)).font(.subheadline).foregroundStyle(Color.sobreRojo).padding(.bottom, 14)
                 Deslizar(texto: accion.accion == .volverAAuditar ? "Deslizá para volver a auditar" : "Deslizá para continuar",
                          ocupado: almacen.ocupados.contains(proyecto.id)) { await almacen.actuar(accion, en: proyecto.id) }
@@ -62,6 +66,7 @@ struct Pedido: View {
         .padding(.top, 16)
         .padding(.bottom, 118)
         .task(id: proyecto.id) { await almacen.seguirDetalle(proyecto.id) }
+        .sheet(isPresented: $respondiendo) { if let a = proyecto.aviso { PantallaRespuesta(aviso: a, proyecto: proyecto) } }
     }
 
     private func nota(_ a: AccionPosible) -> String {
@@ -74,6 +79,7 @@ struct Pedido: View {
 struct Deslizar: View {
     let texto: String
     let ocupado: Bool
+    var nombre: String?
     let accion: () async -> Void
     @Environment(\.isEnabled) private var activo
     @State private var avance: CGFloat = 0
@@ -107,7 +113,7 @@ struct Deslizar: View {
         .allowsHitTesting(!ocupado)
         .sensoryFeedback(.success, trigger: enviado)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(texto.hasSuffix("auditar") ? "Volver a auditar" : "Continuar")
+        .accessibilityLabel(nombre ?? (texto.hasSuffix("auditar") ? "Volver a auditar" : "Continuar"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { if !ocupado && activo { enviar() } }
     }

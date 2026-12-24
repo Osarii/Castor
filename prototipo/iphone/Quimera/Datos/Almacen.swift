@@ -16,6 +16,8 @@ final class Almacen {
     /// Proyectos con una acción enviada cuyo efecto aún no se ve.
     private(set) var ocupados: Set<String> = []
     var mensaje: String?
+    /// Respuestas a medio escribir, por pregunta: cerrar la hoja o perder la señal no las borra.
+    var borradores: [String: String] = [:]
     /// Portadas que ya se armaron: volver de otra pestaña no repite la entrada.
     @ObservationIgnored var armadas: Set<String> = []
 
@@ -82,6 +84,22 @@ final class Almacen {
         await actualizar()
     }
 
+    /// Devuelve si la Mac la recibió. Si no, el borrador queda para volver a intentarlo.
+    func responder(_ aviso: Aviso, en id: String) async -> Bool {
+        guard let conexion, let pregunta = aviso.pregunta, ocupados.insert(id).inserted else { return false }
+        defer { ocupados.remove(id) }
+        let texto = Texto.limpio(borradores[pregunta.mision] ?? "")
+        var enviada = true
+        do { try await Cliente(conexion: conexion).responder(texto, a: pregunta, fase: aviso.fase, en: id) } catch {
+            enviada = false
+            mensaje = (error as? Falla)?.texto ?? Falla.sinConexion.texto
+        }
+        if enviada { borradores[pregunta.mision] = nil }
+        if let d = try? await Cliente(conexion: conexion).detalle(id) { detalles[id] = d }
+        await actualizar()
+        return enviada
+    }
+
     // MARK: Vinculación
 
     func vincular(_ codigo: CodigoMac, nombre: String) async {
@@ -132,6 +150,7 @@ final class Almacen {
         proyectos = []
         detalles = [:]
         armadas = []
+        borradores = [:]
         vinculacion = .ninguna
         cargado = false
         falla = nil

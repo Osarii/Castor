@@ -33,6 +33,10 @@ let lista = try leer(Lista.self, json), dv = try leer(Detalle.self, detalleVivo)
 comprobar(lista.proyectos.count == 5 && lista.proyectos[4].puede(.cancelarFase)?.fase == "fase-3", "lee la lista y sus acciones")
 comprobar(dv.proyecto.agente == "Codex" && dv.eventos.count == 4 && dv.inicio != nil, "lee el detalle con el proyecto incluido")
 comprobar(dr.pruebasPasadas == 48 && dr.archivosCambiados == 23 && dr.proyecto.aviso?.revisor == "Claude", "lee pruebas, archivos y revisor")
+comprobar(dr.proyecto.aviso?.pregunta == nil, "una Mac anterior sin preguntas se lee igual")
+let conPregunta = try leer(Aviso.self, #"{"fase":"fase-2","titulo":"Hay una pregunta por responder","detalle":"d","pregunta":{"mision":"m","texto":"¿Mapa?\n1. Sí"}}"#)
+comprobar(conPregunta.pregunta?.texto == "¿Mapa?\n1. Sí" && conPregunta.fase == "fase-2", "lee la pregunta con sus renglones")
+comprobar(!Texto.sirve(" \n ", maximo: 900) && Texto.sirve(String(repeating: "ñ", count: 900), maximo: 900) && !Texto.sirve(String(repeating: "👨‍👩‍👧", count: 200), maximo: 900), "mide el texto igual que la Mac")
 let futuro = try leer(Proyecto.self, #"{"id":"x","titulo":"X","estado":"nuevo","fases":[{"id":"f","titulo":"F","estado":"otro"}],"acciones":[{"accion":"borrar_todo","usa_cuota":false}]}"#)
 comprobar(futuro.estado == .enEspera && futuro.fases[0].estado == .pendiente && futuro.puede(.continuar) == nil, "un valor desconocido no rompe la lectura")
 
@@ -64,7 +68,11 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
         do { _ = try await Cliente.vincular(codigo, nombre: "Otro"); comprobar(false, "el código no se reutiliza") } catch { comprobar(true, "el código no se reutiliza") }
         try await Task.sleep(for: .seconds(3))
         let l = try await c.lista()
-        comprobar(l.proyectos.count == 3, "aprobado, lee los proyectos")
+        comprobar(l.proyectos.count == 4, "aprobado, lee los proyectos")
+        let avisoN = l.proyectos.first { $0.id == "n" }!.aviso!
+        try await c.responder("La 3", a: avisoN.pregunta!, fase: avisoN.fase, en: "n")
+        comprobar(try await c.detalle("n").proyecto.estado == .trabajando, "responde la pregunta y el proyecto sigue")
+        do { try await c.responder("La 3", a: avisoN.pregunta!, fase: avisoN.fase, en: "n"); comprobar(false, "una pregunta ya respondida se rechaza") } catch { comprobar((error as? Falla)?.texto.contains("ya se respondió") == true, "una pregunta ya respondida se rechaza") }
         let b = l.proyectos.first { $0.id == "b" }!
         let vuelta = b.puede(.volverAAuditar)!
         try await c.actuar(vuelta, en: "b")
@@ -97,6 +105,8 @@ if CommandLine.arguments.count > 1 {
     foto("1-proyectos", Principal())
     foto("2-proyecto", PantallaProyecto(id: "v", irAtencion: {}))
     foto("3-te-necesita", Principal(seccion: .atencion))
+    foto("3b-pregunta", Pedido(proyecto: Proyecto(id: "n", titulo: "NetRadar", estado: .atencion, fases: lista.proyectos[3].fases, faseActual: 2, ahora: nil, agente: nil, aviso: conPregunta, acciones: [])).background(Color.rojo))
+    foto("3c-respuesta", PantallaRespuesta(aviso: conPregunta, proyecto: lista.proyectos[3]))
     foto("4-ajustes", Principal(seccion: .ajustes))
     foto("5-vincular", PantallaVincular())
     foto("6-cargador", HStack(spacing: 30) { Cargador(tamano: 120); Cargador(tamano: 40); Cargador(tamano: 22); Logo(tamano: 120, fondo: .tinta) }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.fondo))

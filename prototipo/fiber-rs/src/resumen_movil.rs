@@ -55,6 +55,13 @@ pub struct FaseMovil {
     pub estado: EstadoFaseMovil,
 }
 
+/// Pregunta del agente. `mision` identifica la corrida que la hizo: al responder tiene que seguir siendo la misma.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PreguntaMovil {
+    pub mision: String,
+    pub texto: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AvisoMovil {
     pub fase: String,
@@ -62,6 +69,8 @@ pub struct AvisoMovil {
     pub detalle: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revisor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pregunta: Option<PreguntaMovil>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -254,7 +263,32 @@ fn aviso(o: &Objetivo, atencion: Option<usize>) -> Option<AvisoMovil> {
         titulo: titulo.into(),
         detalle: causa(&t.motivo).unwrap_or_else(|| recortar(&lenguaje_llano(sin_prefijo(&t.motivo), respaldo), MAX_DETALLE)),
         revisor: (t.estado == EstadoTarea::AuditoriaIncompleta).then(|| revisor(t)).flatten(),
+        pregunta: pregunta(t),
     })
+}
+
+fn pregunta(t: &Tarea) -> Option<PreguntaMovil> {
+    let (texto, mision) = crate::cerebro::preguntas::vigente(t)?;
+    Some(PreguntaMovil { mision: mision.into(), texto: limpiar_lineas(texto) })
+}
+
+/// Quita secretos y rutas de la Mac sin juntar los renglones: una pregunta con opciones se lee por partes.
+fn limpiar_lineas(texto: &str) -> String {
+    let lineas: Vec<_> = texto.lines().map(|l| crate::pregunta_fase::limpiar_texto_seguro(l, usize::MAX)).collect();
+    lineas.join("\n").trim().to_owned()
+}
+
+/// Datos con los que el motor registra la respuesta. La carpeta sale del plan guardado, nunca del teléfono.
+/// `None` cuando la pregunta ya se respondió, cambió o el proyecto se cerró.
+pub fn datos_respuesta(data: &Path, id: &str, fase: &str, mision: &str, respuesta: &str) -> Result<Option<serde_json::Value>, String> {
+    let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
+    let Some(o) = objetivos.iter().find(|o| o.id == id && !o.cancelado && !o.vencido) else { return Ok(None) };
+    let Some(t) = o.tareas.iter().find(|t| t.entrada.id == fase) else { return Ok(None) };
+    if crate::cerebro::preguntas::vigente(t).is_none_or(|(_, vigente)| vigente != mision) { return Ok(None); }
+    let repo = t.entrada.variantes.get(t.variante)
+        .and_then(|v| v.manifiesto["project"]["repo"].as_str())
+        .ok_or("El plan no indica la carpeta del proyecto")?;
+    Ok(Some(serde_json::json!({ "repo": repo, "objetivo": id, "tarea": fase, "mision": mision, "respuesta": respuesta })))
 }
 
 fn sin_prefijo(motivo: &str) -> &str {

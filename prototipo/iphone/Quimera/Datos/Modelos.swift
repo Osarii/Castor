@@ -30,7 +30,13 @@ enum EstadoPaso: String, ConRespaldo {
 
 struct AccionPosible: Decodable, Hashable { let accion: Accion; let fase: String?; let usaCuota: Bool }
 struct Fase: Decodable, Hashable, Identifiable { let id: String; let titulo: String; let estado: EstadoFase }
-struct Aviso: Decodable, Hashable { let fase: String; let titulo: String; let detalle: String; let revisor: String? }
+/// `mision` identifica la corrida que preguntó: la Mac rechaza una respuesta a una pregunta que ya cambió.
+struct Pregunta: Decodable, Hashable, Identifiable { let mision: String; let texto: String; var id: String { mision } }
+struct Aviso: Decodable, Hashable {
+    let fase: String; let titulo: String; let detalle: String; let revisor: String?; let pregunta: Pregunta?
+    /// Lo que hay que leer para decidir. El detalle de una pregunta manda a la Mac: el teléfono ya la puede responder.
+    var cuerpo: String { pregunta?.texto ?? detalle }
+}
 
 struct Proyecto: Decodable, Hashable, Identifiable {
     let id: String

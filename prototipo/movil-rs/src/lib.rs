@@ -26,6 +26,9 @@ use dispositivos::{Acceso, Dispositivos, SolicitudVisible, TelefonoVisible};
 
 pub const PUERTO: u16 = 8790;
 const MAX_CUERPO: usize = 4 * 1024;
+/// Solo para las rutas que reciben un texto escrito por la persona.
+const MAX_CUERPO_TEXTO: usize = 8 * 1024;
+pub const MAX_RESPUESTA: usize = 900;
 
 pub type Futuro<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -34,6 +37,7 @@ pub trait Motor: Send + Sync + 'static {
     fn listar(&self) -> Futuro<Result<Value, String>>;
     fn detalle(&self, id: String) -> Futuro<Result<Option<Value>, String>>;
     fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>>;
+    fn responder(&self, respuesta: Respuesta) -> Futuro<Result<(), Rechazo>>;
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -45,6 +49,18 @@ pub struct Pedido {
     #[serde(default)]
     pub fase: Option<String>,
     /// El teléfono lo envía después del gesto de confirmación.
+    pub confirmado: bool,
+}
+
+/// Respuesta a la pregunta de un agente. `mision` impide contestar una pregunta que ya cambió.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Respuesta {
+    #[serde(skip)]
+    pub proyecto: String,
+    pub fase: String,
+    pub mision: String,
+    pub respuesta: String,
     pub confirmado: bool,
 }
 
@@ -118,6 +134,7 @@ impl Puerta {
             .route("/v1/proyectos", get(proyectos))
             .route("/v1/proyectos/{id}", get(proyecto))
             .route("/v1/proyectos/{id}/acciones", post(actuar))
+            .route("/v1/proyectos/{id}/respuestas", post(responder).layer(DefaultBodyLimit::max(MAX_CUERPO_TEXTO)))
             .route("/v1/vinculo", delete(desvincular))
             .route_layer(middleware::from_fn_with_state(self.clone(), autorizar))
             .route("/v1/vincular", post(vincular))
@@ -225,9 +242,32 @@ async fn proyecto(State(p): State<Puerta>, Ruta(id): Ruta<String>) -> Response {
 async fn actuar(State(p): State<Puerta>, Ruta(id): Ruta<String>, Json(mut pedido): Json<Pedido>) -> Response {
     if !pedido.confirmado { return fallo(StatusCode::BAD_REQUEST, "sin_confirmar", "Confirmá la acción."); }
     pedido.proyecto = id;
-    // Aunque el teléfono pierda la señal, la acción iniciada termina.
-    match tokio::spawn(p.motor.actuar(pedido)).await {
-        Ok(Ok(())) => (StatusCode::ACCEPTED, Json(json!({ "ok": true }))).into_response(),
+    terminar(p.motor.actuar(pedido), StatusCode::ACCEPTED, |()| json!({ "ok": true })).await
+}
+
+/// Texto de la persona sin espacios sobrantes, o el motivo por el que no se acepta.
+fn texto_valido(texto: &str, maximo: usize) -> Result<String, String> {
+    let limpio = texto.trim();
+    if limpio.is_empty() { return Err("Escribí algo antes de enviar.".into()); }
+    if limpio.chars().count() > maximo { return Err(format!("Acortá el texto a {maximo} caracteres.")); }
+    if limpio.chars().any(|c| c.is_control() && c != '\n' && c != '\t') { return Err("El texto tiene caracteres no permitidos.".into()); }
+    Ok(limpio.to_owned())
+}
+
+async fn responder(State(p): State<Puerta>, Ruta(id): Ruta<String>, Json(mut r): Json<Respuesta>) -> Response {
+    if !r.confirmado { return fallo(StatusCode::BAD_REQUEST, "sin_confirmar", "Confirmá la respuesta."); }
+    match texto_valido(&r.respuesta, MAX_RESPUESTA) {
+        Ok(t) => r.respuesta = t,
+        Err(m) => return fallo(StatusCode::BAD_REQUEST, "texto", &m),
+    }
+    r.proyecto = id;
+    terminar(p.motor.responder(r), StatusCode::ACCEPTED, |()| json!({ "ok": true })).await
+}
+
+/// Aunque el teléfono pierda la señal, lo que ya empezó termina.
+async fn terminar<T: Send + 'static>(trabajo: Futuro<Result<T, Rechazo>>, bien: StatusCode, cuerpo: impl FnOnce(T) -> Value) -> Response {
+    match tokio::spawn(trabajo).await {
+        Ok(Ok(v)) => (bien, Json(cuerpo(v))).into_response(),
         Ok(Err(Rechazo::NoDisponible(m))) => fallo(StatusCode::CONFLICT, "no_disponible", &m),
         Ok(Err(Rechazo::Fallo(m))) => fallo(StatusCode::UNPROCESSABLE_ENTITY, "motor", &m),
         Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo completar la acción."),

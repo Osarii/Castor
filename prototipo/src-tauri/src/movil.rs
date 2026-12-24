@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fiber_rs::resumen_movil::{self, AccionMovil};
-use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo};
+use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
@@ -72,6 +72,26 @@ impl Motor for MotorQuimera {
             }
         })
     }
+
+    fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            let data = crate::rutas_datos::directorio_datos(&app).map_err(Rechazo::Fallo)?;
+            let datos = leer(move || resumen_movil::datos_respuesta(&data, &r.proyecto, &r.fase, &r.mision, &r.respuesta))
+                .await.map_err(|_| Rechazo::Fallo("Quimera no pudo leer la pregunta.".into()))?
+                .ok_or_else(|| rechazo_respuesta("CEREBRO_PREGUNTA_CAMBIO"))?;
+            crate::cerebro::cerebro(app, "responder".into(), datos).await.map(|_| ()).map_err(|e| rechazo_respuesta(&e))
+        })
+    }
+}
+
+/// Los códigos del motor se traducen: el teléfono solo recibe frases para la persona.
+fn rechazo_respuesta(error: &str) -> Rechazo {
+    if error.starts_with("CEREBRO_PREGUNTA_CAMBIO") { return Rechazo::NoDisponible("Esa pregunta ya se respondió o cambió.".into()); }
+    if error.starts_with("CEREBRO_DESPACHO") {
+        return Rechazo::Fallo("La respuesta quedó guardada, pero el agente no arrancó. Tocá Continuar en el proyecto.".into());
+    }
+    Rechazo::Fallo(fiber_rs::ahora_fase::lenguaje_llano(error, "Quimera no pudo guardar la respuesta. Probá de nuevo o respondé en la Mac."))
 }
 
 fn nombre_equipo() -> String {
@@ -114,6 +134,15 @@ pub fn telefono_quitar(movil: State<'_, Movil>, id: String) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn una_respuesta_rechazada_no_muestra_codigos_del_motor() {
+        assert!(matches!(rechazo_respuesta("CEREBRO_PREGUNTA_CAMBIO: actualiza"), Rechazo::NoDisponible(_)));
+        for e in ["CEREBRO_DESPACHO: respuesta guardada; continúa", "CEREBRO_PROYECTO: carpeta local no disponible", "STORE_LOCKED: ocupado"] {
+            let Rechazo::Fallo(m) = rechazo_respuesta(e) else { panic!("{e}") };
+            assert!(!m.contains("CEREBRO") && !m.contains("STORE"), "{m}");
+        }
+    }
 
     #[test]
     fn el_telefono_solo_alcanza_cinco_ordenes_del_motor() {

@@ -81,7 +81,7 @@ struct PantallaProyecto: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(p.aviso?.titulo ?? "Te necesita").font(.title3.bold()).foregroundStyle(Color.crema)
-                    Text(p.aviso?.detalle ?? "").font(.subheadline).foregroundStyle(Color.sobreRojo).lineLimit(3)
+                    Text(p.aviso?.cuerpo ?? "").font(.subheadline).foregroundStyle(Color.sobreRojo).lineLimit(3)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 12)

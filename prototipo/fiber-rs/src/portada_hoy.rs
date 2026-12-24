@@ -81,6 +81,7 @@ fn completar(data: &Path, o: &Objetivo, p: &mut ProyectoMovil) {
         titulo: "El cierre no terminó".into(),
         detalle: crate::hoy_resumen::resumir_objetivo(o, Some(&cierre), None, None).razon,
         revisor: None,
+        pregunta: None,
     });
 }
 
