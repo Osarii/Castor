@@ -74,6 +74,9 @@ final class Almacen {
             cargado = true
             falla = nil
             ultimaLectura = .now
+            #if os(iOS)
+            await Bloqueada.sincronizar(l.proyectos, con: conexion, abierta: true)
+            #endif
         } catch { recibir(error, de: conexion) }
     }
 
@@ -225,6 +228,9 @@ final class Almacen {
     }
 
     private func olvidar() {
+        #if os(iOS)
+        Task { await Bloqueada.quitar() }
+        #endif
         Llavero.guardar(nil)
         conexion = nil
         proyectos = []
@@ -242,7 +248,6 @@ final class Almacen {
 
     #if DEBUG
     static func muestra(_ lista: Lista, detalles: [Detalle] = [], fases: [Destino: DetalleFase] = [:], cuotas: [Cuota]? = nil, charlas: [Destino: [Turno]] = [:]) -> Almacen {
-
         let a = Almacen(conexion: Conexion(direccion: "100.64.0.1:8790", token: "muestra", equipo: lista.equipo))
         a.proyectos = lista.proyectos
         a.detalles = Dictionary(uniqueKeysWithValues: detalles.map { ($0.proyecto.id, $0) })

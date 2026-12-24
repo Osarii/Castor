@@ -66,6 +66,11 @@ tico.timeZone = TimeZone(identifier: "America/Costa_Rica")!
 let base = Date(timeIntervalSince1970: 1_798_135_200) // jueves 24 de diciembre de 2026, 12:00 en Costa Rica
 @MainActor func reinicio(_ s: Double) -> String { Ventana(disponible: 1, reinicio: base.timeIntervalSince1970 + s).cuando(ahora: base, calendario: tico) ?? "nada" }
 comprobar(reinicio(3600).contains("hoy, 1:00") && reinicio(86_400).contains("mañana") && reinicio(3 * 86_400).contains("domingo") && reinicio(9 * 86_400).contains("9 días") && reinicio(-5) == "nada", "dice cuándo se reinicia: \(reinicio(3600))")
+let trabajando = lista.proyectos.first { $0.estado == .trabajando }!
+let avance = Avance(trabajando, inicio: .now.addingTimeInterval(-734))
+comprobar(try JSONDecoder().decode(Avance.self, from: JSONEncoder().encode(avance)) == avance && avance.inicio != nil, "el avance llega igual a la pantalla bloqueada")
+comprobar(Avance.elegir(actual: trabajando.id, lista.proyectos)?.id == trabajando.id && Avance.elegir(actual: nil, lista.proyectos.filter { $0.estado != .trabajando }) == nil, "solo se muestra un proyecto que trabaja")
+comprobar(avance.linea(vieja: true) == "Sin datos recientes" && avance.linea(vieja: false).contains("en curso"), "un dato viejo lo dice")
 let destinoFase = Destino.fase(proyecto: "v", fase: "fase-1")
 let a = Almacen.muestra(lista, detalles: [dv, dr], fases: [destinoFase: faseLista], cuotas: cuotas, charlas: [destinoFase: [Turno(pregunta: "¿Qué hizo hasta ahora?", estado: .lista("Guardó los libros en la Mac y alineó el audio con el texto. Las 48 pruebas pasan.")), Turno(pregunta: "¿Cuánto le falta?")]])
 comprobar(a.destacado?.id == "v" && a.pendientes.map(\.id) == ["b"], "la portada muestra lo que se mueve")
@@ -135,6 +140,11 @@ if CommandLine.arguments.count > 1 {
     foto("3-te-necesita", Principal(seccion: .atencion))
     foto("3b-pregunta", Pedido(proyecto: Proyecto(id: "n", titulo: "NetRadar", estado: .atencion, fases: lista.proyectos[3].fases, faseActual: 2, ahora: nil, agente: nil, aviso: conPregunta, acciones: [])).background(Color.rojo))
     foto("3c-respuesta", PantallaRespuesta(aviso: conPregunta, proyecto: lista.proyectos[3]))
+    foto("5-bloqueada", VStack(spacing: 20) {
+        TarjetaAvance(titulo: trabajando.titulo, avance: avance, vieja: false).background(Color.fondo, in: .rect(cornerRadius: 24))
+        TarjetaAvance(titulo: trabajando.titulo, avance: avance, vieja: true).background(Color.fondo, in: .rect(cornerRadius: 24))
+        TarjetaAvance(titulo: "NetRadar", avance: Avance(lista.proyectos.first { $0.estado == .atencion }!, inicio: nil), vieja: false).background(Color.fondo, in: .rect(cornerRadius: 24))
+    }.padding(10).frame(maxHeight: .infinity).background(Color.apagado))
     foto("4b-cuotas", Principal(seccion: .cuotas))
     foto("4-ajustes", Principal(seccion: .ajustes))
     foto("5-vincular", PantallaVincular())

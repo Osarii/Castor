@@ -7,6 +7,13 @@ enum Avisos {
     static let tarea = "cr.quimera.iphone.revisar"
     private static let clave = "estados-vistos"
 
+    static var hayQueRevisar: Bool {
+        #if os(iOS)
+        if Bloqueada.encendida { return true }
+        #endif
+        return UserDefaults.standard.bool(forKey: "avisos")
+    }
+
     static func pedirPermiso() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
@@ -24,7 +31,11 @@ enum Avisos {
     }
 
     static func revisar() async {
-        guard UserDefaults.standard.bool(forKey: "avisos"), let c = Llavero.leer(), let l = try? await Cliente(conexion: c).lista() else { return }
+        guard hayQueRevisar, let c = Llavero.leer(), let l = try? await Cliente(conexion: c).lista() else { return }
+        #if os(iOS)
+        await Bloqueada.sincronizar(l.proyectos, con: c, abierta: false)
+        #endif
+        guard UserDefaults.standard.bool(forKey: "avisos") else { return }
         let antes = UserDefaults.standard.dictionary(forKey: clave) as? [String: String] ?? [:]
         for p in novedades(antes: antes, ahora: l.proyectos) {
             let n = UNMutableNotificationContent()

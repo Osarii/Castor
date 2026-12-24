@@ -1,15 +1,24 @@
 #!/bin/sh
 # Firma la app con la cuenta de Xcode, deja la .ipa en iphone/salida y la instala en el iPhone conectado.
 # Con una cuenta gratis la firma vence a los 7 días: volver a correrlo la renueva sin perder el vínculo.
+# Si Apple no admite la pantalla bloqueada con esa cuenta: SIN_ACTIVIDAD=1 ./instalar.sh
 set -e
 cd "$(dirname "$0")"
 equipo=${EQUIPO:-$(defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 2>/dev/null | sed -n 's/.*teamID = "\{0,1\}\([A-Z0-9]*\)"\{0,1\};.*/\1/p' | head -1)}
 [ -n "$equipo" ] || { echo "Falta iniciar sesión en Xcode, en Settings, Accounts."; exit 1; }
 iphone=${IPHONE:-$(xcrun devicectl list devices --hide-headers --filter "State BEGINSWITH 'connected' OR State BEGINSWITH 'available'" 2>/dev/null | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' | head -1)}
 [ -n "$iphone" ] || { echo "Conectá el iPhone por cable o a la misma red."; exit 1; }
+proyecto=Quimera.xcodeproj
+if [ -n "$SIN_ACTIVIDAD" ]; then
+  # Copia de paso del proyecto sin la extensión; al terminar se borra.
+  proyecto=QuimeraSinActividad.xcodeproj
+  trap 'rm -rf QuimeraSinActividad.xcodeproj' EXIT
+  mkdir -p "$proyecto"
+  grep -v 'solo-actividad' Quimera.xcodeproj/project.pbxproj > "$proyecto/project.pbxproj"
+fi
 rm -rf salida; mkdir -p salida/Payload
 # Compilar para el teléfono concreto lo registra en la cuenta; un archivo genérico no puede hacerlo.
-xcodebuild -project Quimera.xcodeproj -scheme Quimera -configuration Release -destination "id=$iphone" \
+xcodebuild -project "$proyecto" -scheme Quimera -configuration Release -destination "id=$iphone" \
   -derivedDataPath salida/datos -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$equipo" build -quiet
 app=salida/datos/Build/Products/Release-iphoneos/Quimera.app
 codesign --verify --deep --strict "$app"

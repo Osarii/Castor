@@ -30,7 +30,7 @@ struct QuimeraApp: App {
 
     private nonisolated func programar() {
         #if os(iOS)
-        guard UserDefaults.standard.bool(forKey: "avisos") else { return }
+        guard Avisos.hayQueRevisar else { return }
         let p = BGAppRefreshTaskRequest(identifier: Avisos.tarea)
         p.earliestBeginDate = .now.addingTimeInterval(15 * 60)
         try? BGTaskScheduler.shared.submit(p)
