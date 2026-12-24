@@ -268,10 +268,31 @@ fn clasificar_paso(paso: &PasoActividad) -> Option<CategoriaEvento> {
             return Some(CategoriaEvento::PruebasFallaronSinConteo);
         }
     }
-    if es_paso_reintento(paso) {
+    // La salida, el cierre y los avisos de una invocación llevan su rol: el inicio ya la contó.
+    let de_invocacion = paso.rol.is_some() || paso.titulo.contains(" · ");
+    if !de_invocacion && es_paso_reintento(paso) {
         return Some(CategoriaEvento::Reintento);
     }
     None
+}
+
+/// Clasifica la traza. Una corrección que sigue en un chat nuevo no es otra corrección.
+fn clasificar(pasos: &[PasoActividad]) -> Vec<(&PasoActividad, CategoriaEvento)> {
+    let mut continua = false;
+    let mut salida = Vec::new();
+    for paso in pasos {
+        if paso.titulo == crate::chat_nuevo::TITULO_CONTINUACION {
+            continua = true;
+            continue;
+        }
+        let es_continuacion = paso.tipo == "invocacion_inicio" && std::mem::take(&mut continua);
+        match clasificar_paso(paso) {
+            Some(CategoriaEvento::Reintento) if es_continuacion => {}
+            Some(categoria) => salida.push((paso, categoria)),
+            None => {}
+        }
+    }
+    salida
 }
 
 fn es_paso_cuota(paso: &PasoActividad) -> bool {
@@ -346,10 +367,7 @@ pub fn agrupar_eventos(pasos: &[PasoActividad]) -> (Vec<EventoAgrupado>, Option<
     let mut reintentos = 0usize;
     let mut agrupados: Vec<EventoAgrupado> = Vec::new();
 
-    for paso in pasos {
-        let Some(cat) = clasificar_paso(paso) else {
-            continue;
-        };
+    for (paso, cat) in clasificar(pasos) {
         match cat {
             CategoriaEvento::Arranque => arranques += 1,
             CategoriaEvento::EsperaCuota => cuotas += 1,
@@ -436,44 +454,42 @@ pub fn resumir_ahora(
     // Recorrer la traza para conocer el estado más reciente de pruebas, archivos, reintentos y cuota.
     let mut ultimo_archivo: Option<(String, bool)> = None;
     let mut ultima_prueba: Option<(bool, usize)> = None; // (fallo, cantidad)
-    let mut hubo_reintento = intentos > 1;
+    let mut correcciones = 0usize;
     let mut ultimo_fue_cuota = false;
 
-    for paso in pasos {
-        if let Some(cat) = clasificar_paso(paso) {
-            match cat {
-                CategoriaEvento::EsperaCuota => {
-                    ultimo_fue_cuota = true;
-                }
-                CategoriaEvento::Reintento => {
-                    hubo_reintento = true;
-                    ultimo_fue_cuota = false;
-                }
-                CategoriaEvento::ArchivoEditado(ruta) => {
-                    ultimo_archivo = Some((ruta, false));
-                    ultimo_fue_cuota = false;
-                }
-                CategoriaEvento::ArchivoFallido(ruta) => {
-                    ultimo_archivo = Some((ruta, true));
-                    ultimo_fue_cuota = false;
-                }
-                CategoriaEvento::PruebasFallaron(n) => {
-                    ultima_prueba = Some((true, n));
-                    ultimo_fue_cuota = false;
-                }
-                CategoriaEvento::PruebasFallaronSinConteo => {
-                    ultima_prueba = Some((true, 1));
-                    ultimo_fue_cuota = false;
-                }
-                CategoriaEvento::PruebasPasaron(n) => {
-                    ultima_prueba = Some((false, n));
-                    ultimo_fue_cuota = false;
-                }
-                CategoriaEvento::Arranque
-                | CategoriaEvento::ArchivoRevisado(_)
-                | CategoriaEvento::CapturaOk
-                | CategoriaEvento::CapturaFallo => {}
+    for (_, cat) in clasificar(pasos) {
+        match cat {
+            CategoriaEvento::EsperaCuota => {
+                ultimo_fue_cuota = true;
             }
+            CategoriaEvento::Reintento => {
+                correcciones += 1;
+                ultimo_fue_cuota = false;
+            }
+            CategoriaEvento::ArchivoEditado(ruta) => {
+                ultimo_archivo = Some((ruta, false));
+                ultimo_fue_cuota = false;
+            }
+            CategoriaEvento::ArchivoFallido(ruta) => {
+                ultimo_archivo = Some((ruta, true));
+                ultimo_fue_cuota = false;
+            }
+            CategoriaEvento::PruebasFallaron(n) => {
+                ultima_prueba = Some((true, n));
+                ultimo_fue_cuota = false;
+            }
+            CategoriaEvento::PruebasFallaronSinConteo => {
+                ultima_prueba = Some((true, 1));
+                ultimo_fue_cuota = false;
+            }
+            CategoriaEvento::PruebasPasaron(n) => {
+                ultima_prueba = Some((false, n));
+                ultimo_fue_cuota = false;
+            }
+            CategoriaEvento::Arranque
+            | CategoriaEvento::ArchivoRevisado(_)
+            | CategoriaEvento::CapturaOk
+            | CategoriaEvento::CapturaFallo => {}
         }
     }
 
@@ -534,11 +550,13 @@ pub fn resumir_ahora(
             format!("Fallaron {fallaron} pruebas y las está corrigiendo.")
         };
         (Some(detalle), EstadoActividadAhora::Reintentando)
-    } else if en_reparacion || hubo_reintento {
-        let detalle = if let Some((ruta, false)) = &ultimo_archivo {
-            format!("Está reintentando la corrección sobre {ruta}.")
-        } else {
-            "Está reintentando tras un fallo anterior.".to_owned()
+    } else if en_reparacion || correcciones > 0 || intentos > 1 {
+        let primera = intentos <= 1 && correcciones <= 1;
+        let detalle = match &ultimo_archivo {
+            Some((ruta, false)) if primera => format!("Está corrigiendo {ruta}."),
+            Some((ruta, false)) => format!("Está reintentando la corrección sobre {ruta}."),
+            _ if primera => "Está corrigiendo los puntos señalados.".to_owned(),
+            _ => "Está reintentando tras un fallo anterior.".to_owned(),
         };
         (Some(detalle), EstadoActividadAhora::Reintentando)
     } else if en_revision {
@@ -778,5 +796,61 @@ mod tests {
         assert!(!ruta_publicable(".quimera/avance.json"));
         assert!(!ruta_publicable("../secreto.env"));
         assert!(!ruta_publicable(".env"));
+    }
+
+    fn correccion_larga(prefijo: &str) -> Vec<PasoActividad> {
+        let evento = |id: String, tipo: &str| {
+            let mut p = paso(&id, tipo, "codex · reparación");
+            p.rol = Some("reparación".into());
+            p
+        };
+        let mut pasos = vec![evento(format!("{prefijo}-inicio"), "invocacion_inicio")];
+        pasos.extend((0..200).map(|i| {
+            let mut p = evento(format!("{prefijo}-{i}"), "salida");
+            p.cuerpo = Some(r#"{"type":"item.started"}"#.into());
+            p
+        }));
+        let mut archivo = evento(format!("{prefijo}-archivo"), "archivo");
+        archivo.ruta = Some("src/cola.rs".into());
+        let mut pruebas = evento(format!("{prefijo}-pruebas"), "salida");
+        pruebas.cuerpo = Some(" 3 pass\n 0 fail".into());
+        pasos.extend([archivo, pruebas, evento(format!("{prefijo}-recorte"), "recorte_salida"), evento(format!("{prefijo}-fin"), "fin")]);
+        pasos
+    }
+
+    fn cantidad(eventos: &[EventoAgrupado], texto: &str) -> usize {
+        eventos.iter().find(|e| e.texto == texto).map_or(0, |e| e.cantidad)
+    }
+
+    #[test]
+    fn una_correccion_con_muchos_eventos_cuenta_una_vez_y_no_es_un_reintento() {
+        let act = actividad_con(correccion_larga("a"), None);
+        let res = resumir_ahora(&AvanceFase::default(), Some(&act), None, 1, "codex");
+        assert_eq!(cantidad(&res.ultimos_eventos, "Reintento de corrección"), 1);
+        assert_eq!(cantidad(&res.ultimos_eventos, "Editó src/cola.rs"), 1);
+        assert_eq!(cantidad(&res.ultimos_eventos, "Pasaron 3 pruebas"), 1);
+        assert_eq!(res.resumen_repeticiones.as_deref(), Some("1 reintento"));
+        assert_eq!(res.frase, "Está corrigiendo src/cola.rs.");
+        assert_eq!(res.estado, EstadoActividadAhora::Reintentando);
+    }
+
+    #[test]
+    fn dos_correcciones_cuentan_dos_y_la_segunda_es_un_reintento() {
+        let mut pasos = correccion_larga("a");
+        pasos.extend(correccion_larga("b"));
+        let res = resumir_ahora(&AvanceFase::default(), Some(&actividad_con(pasos, None)), None, 1, "codex");
+        assert_eq!(cantidad(&res.ultimos_eventos, "Reintento de corrección"), 2);
+        assert_eq!(res.resumen_repeticiones.as_deref(), Some("2 reintentos"));
+        assert_eq!(res.frase, "Está reintentando la corrección sobre src/cola.rs.");
+    }
+
+    #[test]
+    fn una_correccion_que_sigue_en_un_chat_nuevo_cuenta_una_vez() {
+        let mut pasos = correccion_larga("a");
+        pasos.push(paso("continua", "etapa", crate::chat_nuevo::TITULO_CONTINUACION));
+        pasos.extend(correccion_larga("b"));
+        let (eventos, _) = agrupar_eventos(&pasos);
+        assert_eq!(cantidad(&eventos, "Reintento de corrección"), 1);
+        assert_eq!(cantidad(&eventos, "Editó src/cola.rs"), 2);
     }
 }
