@@ -10,7 +10,9 @@
 
 ## Empaquetar y comprobar la firma
 
-Desde `prototipo/`, ejecuta `bun run build:escritorio`. El script usa `APPLE_SIGNING_IDENTITY` si está definida. En macOS, si no recibe una identidad explícita ni un certificado de CI, busca la identidad local **Quimera** y le pasa su huella al empaquetador de Tauri. Si no existe, Tauri usa la configuración habitual con `signingIdentity` en `null`.
+Desde `prototipo/`, ejecuta `bun run build:escritorio`. El script usa `APPLE_SIGNING_IDENTITY` si está definida. En macOS, si no recibe una identidad explícita ni un certificado de CI, busca la identidad local **Quimera** y le pasa su huella al empaquetador de Tauri. Si no existe, usa el certificado **Apple Development** de la Mac. Sin ninguno de los dos, Tauri usa la configuración habitual con `signingIdentity` en `null`.
+
+Para desarrollo, ejecuta `bun run dev:escritorio` en lugar de `tauri dev`. Firma cada compilación con la misma identidad y el mismo identificador que la app instalada. La primera vez, macOS pide la contraseña del llavero: elige **Permitir siempre** para que recuerde el permiso en las siguientes.
 
 Si hay varias identidades llamadas **Quimera**, elige una huella de la lista de `security find-identity` y pásala en `APPLE_SIGNING_IDENTITY`. Con una sola identidad también puedes ejecutar `APPLE_SIGNING_IDENTITY=Quimera bun run build:escritorio`.
 

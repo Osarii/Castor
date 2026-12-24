@@ -571,3 +571,6 @@ fn un_tropiezo_del_destrabador_no_detiene_las_fases() {
         assert!(store.real.obtener(&o.id).unwrap().tareas[0].integrada_en.is_some());
     }
 }
+
+#[path = "no_frenar_tests.rs"]
+mod no_frenar;

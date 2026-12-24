@@ -245,6 +245,9 @@ mod banco_auditor;
 #[path = "tests/candidato.rs"]
 mod candidato;
 
+#[path = "tests/correccion.rs"]
+mod correccion;
+
 #[path = "tests/fase_node_e2e.rs"]
 mod fase_node_e2e;
 

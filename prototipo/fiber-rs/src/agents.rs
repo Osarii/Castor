@@ -563,6 +563,17 @@ pub fn ejecutor_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, St
     if head_sha(&repo)? != manifiesto.project.base_commit {
         return Err("El repositorio cambió desde el commit base del manifiesto".into());
     }
+    construir_desde_env(manifiesto, env)
+}
+
+/// Comprueba una fase con trabajo guardado: correrá en una copia creada sobre su base, no sobre el HEAD.
+pub fn prevalidar_fase_guardada(manifiesto: ManifiestoMision, env: &HashMap<String, String>) -> Result<(), String> {
+    crate::fase_silencio::exigir_base_vigente(std::path::Path::new(&manifiesto.project.repo), &manifiesto.project.base_commit)?;
+    construir_desde_env(manifiesto, env).map(|_| ())
+}
+
+fn construir_desde_env(manifiesto: ManifiestoMision, env: &HashMap<String, String>) -> Result<Arc<dyn EjecutorMision>, String> {
+    let repo = PathBuf::from(&manifiesto.project.repo);
     let data = env.get("ORCHESTOR_DATA_DIR").filter(|d| !d.is_empty()).map(std::path::Path::new);
     if !manifiesto.turno.preparacion_automatica
         || crate::preparacion::estado(&repo, &manifiesto.project.base_commit, data).is_ok_and(|e| e.presente && e.aprobado)
@@ -755,7 +766,7 @@ impl EjecutorMision for EjecutorAgentes {
             res.error = Some(motivo);
         }
         let tarea_modulos = crate::contratos::motor::tarea(&manifiesto, &self.config.worktree, run_id,
-            crate::safe_git::archivos_modificados(&self.config.worktree)?);
+            crate::generados::modificados(&self.config.worktree, &manifiesto.authorized_files)?);
         crate::contratos::motor::con_contexto(Some(contexto_modulos), || {
             crate::contratos::motor::terminar(&tarea_modulos, &mut res);
         });
@@ -763,7 +774,7 @@ impl EjecutorMision for EjecutorAgentes {
         let dictamen = proveedor.ultimo_dictamen().unwrap_or_else(|| json!({
             "audit_findings": [], "audit_raw_verdict": null, "audit_response_excerpt": "",
         }));
-        let (file_diffs, diff_error) = match crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit) {
+        let (mut file_diffs, diff_error) = match crate::evidence::diff_fase(&self.config.worktree, &manifiesto.project.base_commit) {
             Ok(diffs) => (diffs, None),
             Err(error) => {
                 let aviso = crate::secretos::redactar(&error);
@@ -787,6 +798,7 @@ impl EjecutorMision for EjecutorAgentes {
                 alcance_efectivo.push(ruta.clone());
             }
         }
+        file_diffs.retain(|d| !crate::generados::omitible(&self.config.worktree, &d.path, &alcance_efectivo));
         let avisos_alcance: Vec<String> = res
             .pruebas_autorizadas
             .iter()

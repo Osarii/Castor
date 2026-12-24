@@ -135,16 +135,14 @@ fn resultado_verificado(data: &Path, fase: &FaseWorktree) -> bool {
 }
 
 /// Hace el commit que faltó con las mismas compuertas que el cierre normal de una fase.
-fn entregar(data: &Path, tid: &str, fase: &FaseWorktree) -> Result<String, String> {
+fn entregar(data: &Path, tid: &str, fase: &FaseWorktree, alcance: &[String]) -> Result<String, String> {
     fase.quitar_candado_viejo();
     let archivos = crate::safe_git::archivos_modificados(fase.ruta())?;
     crate::secretos::revisar_archivos(fase.ruta(), &archivos)?;
     let mensaje = format!("Fase {tid} ({}) recuperada", fase.run_id);
     let evidencia = crate::objetivo_resultado::leer_evidencia(data, &fase.run_id)?;
-    match evidencia.as_ref().and_then(|ev| ev.extra.pointer("/audit_snapshot/arbol")).and_then(serde_json::Value::as_str) {
-        Some(arbol) => fase.confirmar_auditada(&mensaje, arbol),
-        None => fase.confirmar(&mensaje),
-    }
+    let arbol = evidencia.as_ref().and_then(|ev| ev.extra.pointer("/audit_snapshot/arbol")).and_then(serde_json::Value::as_str);
+    fase.confirmar_fase(&mensaje, arbol, alcance)
 }
 
 /// El resultado se verificó pero el proceso murió antes del commit: se confirma ahora o se pide revisión.
@@ -157,7 +155,11 @@ fn confirmar_huerfana(
     tarea_cache: &mut crate::objetivos::Tarea,
     informe: &mut InformeReconciliacion,
 ) -> Result<(), String> {
-    match fase.ruta().is_dir().then(|| entregar(data, tid, fase)) {
+    // Sin un plan legible no se sabe qué autorizaba la fase: no se omite nada.
+    let alcance = tarea_cache.entrada.variantes.get(tarea_cache.variante)
+        .and_then(|v| serde_json::from_value::<crate::mission::ManifiestoMision>(v.manifiesto.clone()).ok())
+        .map_or_else(|| vec!["**".into()], |m| m.authorized_files);
+    match fase.ruta().is_dir().then(|| entregar(data, tid, fase, &alcance)) {
         Some(Ok(sha)) => {
             fase.quitar_worktree();
             let rama = fase.rama.clone();
@@ -181,7 +183,7 @@ fn confirmar_huerfana(
         }
         Some(Err(error)) => {
             // La copia y la rama son lo único que tiene el trabajo aprobado: nunca se borran por un fallo de Git.
-            let checkpoint = crate::fase_silencio::conservar(data, fase, false).ok().flatten();
+            let checkpoint = crate::fase_silencio::conservar_en_alcance(data, fase, false, &alcance).ok().flatten();
             let motivo = format!("{ENTREGA_PENDIENTE}: {error}. El trabajo sigue en su copia; se volverá a intentar al abrir Quimera.");
             if tarea_cache.motivo == motivo { return Ok(()); }
             store.cambiar(objetivo, "entrega_pendiente", &mut |obj| {

@@ -94,7 +94,9 @@ export function presentarFase(objetivo: ObjetivoPersistente, fase: TareaObjetivo
   if (fase.motivo.startsWith('Se agotó el presupuesto de invocaciones del proyecto.')) {
     resumen = fase.motivo;
   } else if (fase.motivo.includes('no se pudo continuar desde el trabajo guardado')) {
-    resumen = 'No se pudo aplicar el trabajo guardado sobre la base actual. El respaldo sigue disponible. Puedes elegir «Empezar de cero».';
+    resumen = /La base cambió/.test(fase.motivo)
+      ? 'El proyecto está en otra rama o se reescribió su historia, y el trabajo guardado parte de un commit que ya no está. El respaldo sigue disponible. Vuelve a la rama original para continuar, o elige «Empezar de cero».'
+      : 'No se pudo continuar desde el trabajo guardado. El respaldo sigue disponible. Puedes elegir «Empezar de cero».';
   } else if (esperaCuota) {
     resumen = mensajeEsperaCuota(esperaCuota);
   } else if (descartada) {

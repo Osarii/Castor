@@ -28,6 +28,7 @@ test('un punto que no aplica explica la causa y conserva la opción explícita d
     motivo: 'BLOQUEO: no se pudo continuar desde el trabajo guardado: La base cambió',
     checkpoint: { run_id: 'anterior', archivos_tocados: ['src/main.ts'] } });
   expect(vista.resumen).toContain('El respaldo sigue disponible');
+  expect(vista.resumen).toContain('Vuelve a la rama original');
   expect(vista.reintento).toEqual([
     { accion: 'reintentar', texto: 'Continuar', principal: true, deshabilitado: false },
     { accion: 'desdeCero', texto: 'Empezar de cero', principal: false, deshabilitado: false },

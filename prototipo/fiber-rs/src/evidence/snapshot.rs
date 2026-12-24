@@ -22,7 +22,7 @@ impl SnapshotAuditoria {
     fn capturar_ignorando(repo: &Path, base: &str, alcance: &[String], ignorados: &[String]) -> Result<(Self, Vec<DiffArchivo>), String> {
         let commit = head_sha(repo)?;
         let rama = git_seguro(repo, &["branch", "--show-current"])?;
-        let fuera = crate::safe_git::archivos_modificados(repo)?.into_iter().find(|ruta| {
+        let fuera = crate::generados::modificados(repo, alcance)?.into_iter().find(|ruta| {
             !ignorados.contains(ruta) && !super::es_basura_del_sistema(ruta)
                 && !(crate::dependencias_stack::es_dependencia(ruta) && !crate::dependencias_stack::instalacion_en_fase())
                 && !crate::scope_audit::ruta_autorizada(ruta, alcance)

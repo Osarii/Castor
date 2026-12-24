@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
+    "dev:escritorio": "bun scripts/dev-escritorio.ts",
     "build:escritorio": "bun scripts/build-escritorio.ts",
     "dev:movil": "bun --bun vite --config vite.movil.config.ts",
     "build:movil": "bun --bun vite build --config vite.movil.config.ts && mv dist-movil/movil.html dist-movil/index.html",

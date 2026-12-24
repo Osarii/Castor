@@ -174,7 +174,7 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             }
             let mut fallos = Vec::new();
             let alcance = resultado.alcance_con_instalacion(&manifiesto.authorized_files);
-            if let Some(ruta) = resultado.changed_files.iter().find(|r| !crate::scope_audit::ruta_autorizada(r, &alcance)) {
+            if let Some(ruta) = resultado.changed_files.iter().find(|r| !crate::generados::sin_autorizar(r, &alcance) && !crate::scope_audit::ruta_autorizada(r, &alcance)) {
                 fallos.push(format!("alcance: archivo '{ruta}' fuera del alcance autorizado"));
             }
             if let Some(nombre) = tarea.entrada.prueba_aceptacion.as_deref() {
@@ -186,10 +186,10 @@ pub(super) fn ejecutar(data: &Path, mut store: JsonObjetivosStore, accion: &str,
             if resultado.status != "VERIFIED" || resultado.audit_verdict.as_deref() != Some("PASS") {
                 fallos.push("evidencia: resultado no era VERIFIED con auditoría PASS".into());
             }
-            let actuales = crate::safe_git::archivos_modificados(Path::new(&manifiesto.project.repo))?;
+            let actuales = crate::generados::modificados(Path::new(&manifiesto.project.repo), &alcance)?;
             if actuales.iter().any(|r| !checkpoint.archivos_tocados.contains(r))
-                || checkpoint.archivos_tocados.iter().any(|r| !actuales.contains(r))
-                || resultado.changed_files.iter().any(|r| !checkpoint.archivos_tocados.contains(r)) {
+                || checkpoint.archivos_tocados.iter().any(|r| !actuales.contains(r) && !crate::generados::sin_autorizar(r, &alcance))
+                || resultado.changed_files.iter().any(|r| !crate::generados::sin_autorizar(r, &alcance) && !checkpoint.archivos_tocados.contains(r)) {
                 fallos.push("diff: archivos modificados no coinciden con archivos_tocados del checkpoint".into());
             }
             if fallos.is_empty() {

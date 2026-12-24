@@ -217,10 +217,7 @@ fn completar_base_integrada(store: &mut dyn ObjetivosStore, o: &Objetivo, i: usi
     for previa in o.tareas.iter().filter(|p| t.entrada.depende_de.contains(&p.entrada.id)) {
         let integrada = previa.integrada_en.as_deref()
             .ok_or_else(|| format!("Falta el registro de integración de '{}'", previa.entrada.id))?;
-        if !crate::safe_git::es_ancestro(ruta, integrada, &base)?
-            || previa.candidato_reversion.as_ref().is_some_and(|r| {
-                crate::safe_git::es_ancestro(ruta, &r.commit, &base).unwrap_or(true)
-            }) {
+        if !conserva_integracion(ruta, previa, integrada, &base, &base)? {
             return Err(format!("La rama actual no conserva la integración de '{}'", previa.entrada.id));
         }
     }
@@ -241,6 +238,27 @@ fn completar_base_integrada(store: &mut dyn ObjetivosStore, o: &Objetivo, i: usi
         actual.revision_plan += 1;
         Ok(())
     })?;
+    Ok(())
+}
+
+/// La base contiene lo que integró la fase previa y el proyecto no lo revirtió después.
+fn conserva_integracion(repo: &Path, previa: &Tarea, integrada: &str, base: &str, actual: &str) -> Result<bool, String> {
+    Ok(crate::safe_git::es_ancestro(repo, integrada, base)?
+        && !previa.candidato_reversion.as_ref().is_some_and(|r| {
+            crate::safe_git::es_ancestro(repo, &r.commit, actual).unwrap_or(true)
+        }))
+}
+
+/// Con el proyecto por delante, lo guardado solo sirve si sus dependencias siguen siendo las de su base.
+fn exigir_dependencias_del_checkpoint(o: &Objetivo, i: usize, repo: &Path, base: &str) -> Result<(), String> {
+    if !crate::fase_silencio::exigir_base_vigente(repo, base)? { return Ok(()); }
+    let actual = crate::safe_git::head_sha(repo)?;
+    for previa in o.tareas.iter().filter(|p| o.tareas[i].entrada.depende_de.contains(&p.entrada.id)) {
+        let Some(integrada) = previa.integrada_en.as_deref() else { continue };
+        if !conserva_integracion(repo, previa, integrada, base, &actual)? {
+            return Err(format!("La integración de '{}' cambió después de guardar este trabajo, que sigue disponible", previa.entrada.id));
+        }
+    }
     Ok(())
 }
 
@@ -296,7 +314,10 @@ fn lanzar<'scope, 'env, 'a>(
     } else { Ok(None) };
     let checkpoint = tarea.checkpoint.as_ref().or(recuperado.as_ref().ok().and_then(Option::as_ref));
     let retomada = match recuperado.as_ref().map_err(Clone::clone).and_then(|_| {
-        checkpoint.map(|c| crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)).transpose()
+        checkpoint.map(|c| {
+            exigir_dependencias_del_checkpoint(o, i, Path::new(&manifiesto.project.repo), &c.base_commit)?;
+            crate::fase_silencio::retomar(data_dir, &manifiesto, c, &run_id)
+        }).transpose()
     }) {
         Ok(fase) => fase,
         Err(e) => {
@@ -395,12 +416,14 @@ fn lanzar<'scope, 'env, 'a>(
             Err(_) => evidencia_fallida(&hilo_run, &manifiesto_fase, "FASE_PANIC: el ejecutor de la fase terminó con un pánico".into()),
         };
         completar_evidencia(&mut evidencia, Path::new(&ruta), archivos_antes, &hilo_identidad, prueba.as_deref());
+        let alcance = evidencia.alcance_con_instalacion(&manifiesto_fase.authorized_files);
+        crate::generados::limpiar_evidencia(&mut evidencia, Path::new(&ruta), &alcance);
         if cancelar.load(std::sync::atomic::Ordering::SeqCst) && evidencia.status == "VERIFIED" {
             evidencia.status = "CANCELLED".into();
             evidencia.reason = Some("RUN_CANCELLED".into());
         }
         if evidencia.status != "VERIFIED" {
-            let _ = super::intento::completar_candidato(&mut evidencia, Path::new(&ruta), &manifiesto_fase.project.base_commit);
+            let _ = super::intento::completar_candidato(&mut evidencia, Path::new(&ruta), &manifiesto_fase.project.base_commit, &alcance);
         }
         crate::secretos::redactar_evidencia(&mut evidencia);
         crate::relevo_fase::guardar_cierre(data_dir, &hilo_run, Path::new(&ruta), &evidencia.changed_files,
@@ -433,6 +456,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     let cancelada = actual.cancelado || vuelo.reserva.cancelar.load(std::sync::atomic::Ordering::SeqCst);
     let reanudar = cancelada && (crate::corrida_silencio::reanudacion_solicitada(&actual, &vuelo.tarea_id)
         || actual.tareas.iter().any(|t| t.entrada.id == vuelo.tarea_id && t.destrabador.cancelando.as_deref() == Some(&vuelo.run_id)));
+    let alcance = evidencia.alcance_con_instalacion(&vuelo.manifiesto.authorized_files);
     let mut commit = None;
     if !cancelada && es_exito(&evidencia, &vuelo.manifiesto) {
         // `confirmar` hace `add -A`: se revisa todo lo modificado antes de crear el commit.
@@ -440,11 +464,8 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
             .and_then(|archivos| crate::secretos::revisar_archivos(vuelo.fase.ruta(), &archivos))
             .and_then(|()| {
                 let mensaje = format!("Fase {} ({})", vuelo.tarea_id, vuelo.run_id);
-                if let Some(arbol) = evidencia.extra.pointer("/audit_snapshot/arbol").and_then(Value::as_str) {
-                    vuelo.fase.confirmar_auditada(&mensaje, arbol)
-                } else {
-                    vuelo.fase.confirmar(&mensaje)
-                }
+                let arbol = evidencia.extra.pointer("/audit_snapshot/arbol").and_then(Value::as_str);
+                vuelo.fase.confirmar_fase(&mensaje, arbol, &alcance)
             });
         match confirmado {
             Ok(sha) => commit = Some(sha),
@@ -452,7 +473,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
                 evidencia.status = "FAILED".into();
                 evidencia.reason = Some("FASE_COMMIT_FALLIDO".into());
                 evidencia.error = Some(e);
-                let _ = super::intento::completar_candidato(&mut evidencia, vuelo.fase.ruta(), &vuelo.fase.base_commit);
+                let _ = super::intento::completar_candidato(&mut evidencia, vuelo.fase.ruta(), &vuelo.fase.base_commit, &alcance);
                 crate::relevo_fase::guardar_cierre(data_dir, &vuelo.run_id, vuelo.fase.ruta(), &evidencia.changed_files,
                     evidencia.reason.as_deref());
                 guardar_resultado(data_dir, &evidencia)?;
@@ -463,7 +484,7 @@ fn finalizar(store: &mut dyn ObjetivosStore, data_dir: &Path, objetivo_id: &str,
     let checkpoint = if commit.is_none() {
         let desde_pruebas = !cancelada && !matches!(evidencia.reason.as_deref(),
             Some(crate::mission_orchestration::FALLO_PRUEBAS | "MAX_REPAIRS_EXCEEDED" | "REPAIR_NO_CHANGES" | "REPAIR_REPEATED_CAUSE" | "AUDITOR_BLOCK" | "AUDITOR_REPAIR"));
-        match crate::fase_silencio::conservar(data_dir, &vuelo.fase, desde_pruebas) {
+        match crate::fase_silencio::conservar_en_alcance(data_dir, &vuelo.fase, desde_pruebas, &alcance) {
             Ok(c) => c,
             Err(e) => { error_checkpoint = Some(e); None }
         }

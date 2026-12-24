@@ -134,6 +134,13 @@ pub fn archivos_modificados(repo: &Path) -> Result<Vec<String>, String> {
         .filter(|ruta| !crate::evidence::es_basura_del_sistema(ruta)).collect())
 }
 
+/// Como `archivos_modificados`, pero un renombrado aparece como borrado y alta.
+pub(crate) fn archivos_modificados_sin_renombrados(repo: &Path) -> Result<Vec<String>, String> {
+    let salida = git_seguro_crudo(repo, &["--no-optional-locks", "status", "--porcelain", "-z", "-uall", "--no-renames"])?;
+    Ok(rutas_porcelain(&salida)?.into_iter()
+        .filter(|ruta| !crate::evidence::es_basura_del_sistema(ruta)).collect())
+}
+
 pub(crate) fn archivos_seguidos_modificados(repo: &Path) -> Result<Vec<String>, String> {
     let salida = git_seguro_crudo(repo, &["--no-optional-locks", "status", "--porcelain", "-z", "-uno"])?;
     rutas_porcelain(&salida)

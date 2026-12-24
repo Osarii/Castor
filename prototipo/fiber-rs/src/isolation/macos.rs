@@ -38,7 +38,9 @@ pub fn construir_perfil_seatbelt(solicitud: &SolicitudAislada) -> String {
         lineas.push("(deny network*)".to_string());
         if solicitud.modo == super::ModoAislamiento::Pruebas || solicitud.limpiar_descendientes {
             lineas.push(r#"(allow network-bind network-inbound (local ip "localhost:*"))"#.into());
-            lineas.push(r#"(allow network-outbound (remote ip "localhost:*"))"#.into());
+            // Una ventana de Tauri (WebKit) no abre ni una página local sin el socket de nombres del sistema.
+            // Las conexiones siguen limitadas a localhost; solo se permite consultar nombres.
+            lineas.push(r#"(allow network-outbound (remote ip "localhost:*") (literal "/private/var/run/mDNSResponder"))"#.into());
         }
         // Seatbelt exige localhost para loopback; rechaza direcciones IP literales.
         if let super::ModoAislamiento::VistaLocal(puerto) = solicitud.modo {
@@ -396,6 +398,8 @@ mod tests {
         assert!(local.contains("(deny network*)"));
         assert!(!perfil.contains("localhost:*"));
         assert_eq!(local.lines().filter(|l| !l.contains("localhost:*")).collect::<Vec<_>>().join("\n"), perfil.lines().collect::<Vec<_>>().join("\n"));
+        assert!(local.contains("mDNSResponder"), "sin este socket las ventanas de Tauri quedan en blanco");
+        assert!(!perfil.contains("mDNSResponder"), "el agente no gana la consulta de nombres");
         sol.modo = ModoAislamiento::ProyectoPrivado;
         assert!(construir_perfil_seatbelt(&sol).contains("localhost:*"));
         sol.permitir_red = true;

@@ -182,9 +182,10 @@ fn reintentar_con_candidato_conserva_checkpoint_y_base_original() {
     assert_eq!(tarea.entrada.variantes[0].manifiesto["project"]["base_commit"], caso.fase.base_commit);
     assert!(caso.fase.ruta().is_dir() && caso.meta().is_file());
     let m: ManifiestoMision = serde_json::from_value(tarea.entrada.variantes[0].manifiesto.clone()).unwrap();
-    let error = crate::fase_silencio::retomar(&caso.data, &m, tarea.checkpoint.as_ref().unwrap(), &Uuid::new_v4().to_string()).unwrap_err();
-    assert!(error.contains("La base cambió") && error.contains("Empezar de cero"));
-    assert_eq!(fs::read_to_string(caso.fase.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
+    let retomada = crate::fase_silencio::retomar(&caso.data, &m, tarea.checkpoint.as_ref().unwrap(), &Uuid::new_v4().to_string()).unwrap();
+    assert_eq!(retomada.base_commit, caso.fase.base_commit);
+    assert_eq!(crate::safe_git::head_sha(retomada.ruta()).unwrap(), caso.fase.base_commit);
+    assert_eq!(fs::read_to_string(retomada.ruta().join("candidato.txt")).unwrap(), "cambio parcial");
 }
 
 #[test]
@@ -409,7 +410,7 @@ fn ajuste_al_continuar_exige_pausa_y_confirmacion_y_conserva_la_base() {
     assert!(comando(&caso.data, ejecutor.clone(), "continuar", pedido.clone()).unwrap_err().contains("Confirma"));
     assert!(store.obtener(&caso.id).unwrap().tareas[0].ajuste_proximo_intento.is_none());
 
-    git_seguro(&caso.repo, &["commit", "--allow-empty", "-m", "Otra base"]).unwrap();
+    git_seguro(&caso.repo, &["commit", "--amend", "--allow-empty", "-m", "Otra base"]).unwrap();
     pedido["confirmado"] = json!(true);
     comando(&caso.data, ejecutor.clone(), "continuar", pedido).unwrap();
     paso_objetivo(&mut store, ejecutor.as_ref(), &caso.data, &MisionesActivas::nueva(1), &caso.id).unwrap();

@@ -163,3 +163,10 @@ test('la consigna completa se ofrece solo cuando el extracto recorta contenido',
   expect(extractoConsigna(consigna)).toEqual({ extracto: expect.stringMatching(/…$/), completa: consigna });
   expect(extractoConsigna(consigna).extracto.length).toBeLessThan(consigna.length);
 });
+
+test('un choque de lo retomado en un plan automático deja reejecutar la fase', () => {
+  const automatico = { politica: { ...objetivo.politica, modo: 'autonomo_controlado', permisos: 'completo' } } as const;
+  const verificada = { estado: 'verificada', rama_fase: 'castor/fase/a' } as const;
+  expect(decidir({ ...verificada, motivo: 'CONFLICTO_INTEGRACION: conflicto en app.txt' }, automatico).mas).toContain('reejecutar');
+  expect(decidir(verificada, automatico).mas).not.toContain('reejecutar');
+});
