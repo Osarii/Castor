@@ -115,6 +115,8 @@ impl Motor for MotorQuimera {
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
         let app = self.0.clone();
         Box::pin(async move {
+            // La copia de prueba conserva las carpetas reales de los proyectos: ahí no se despacha nada.
+            if crate::prueba_ui::activa() { return Err(Rechazo::NoDisponible("En el modo de prueba no se envían respuestas.".into())); }
             let data = crate::rutas_datos::directorio_datos(&app).map_err(Rechazo::Fallo)?;
             let datos = leer(move || resumen_movil::datos_respuesta(&data, &r.proyecto, &r.fase, &r.mision, &r.respuesta))
                 .await.map_err(|_| Rechazo::Fallo("Quimera no pudo leer la pregunta.".into()))?
@@ -167,6 +169,14 @@ pub fn iniciar(app: &AppHandle) {
     });
     if let Ok(p) = &puerta {
         if !crate::prueba_ui::activa() { tauri::async_runtime::spawn(p.clone().mantener()); }
+        // La copia de prueba nunca escucha en Tailscale. Ver docs/tester-codex.md.
+        #[cfg(debug_assertions)]
+        if let (Some(datos), Some(puerto)) = (crate::prueba_ui::datos(), std::env::var("CASTOR_PRUEBA_TELEFONO").ok().and_then(|v| v.parse().ok())) {
+            let (p, archivo) = (p.clone(), datos.join("telefono-prueba.txt"));
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = p.atender_prueba(puerto, archivo).await { eprintln!("La puerta de prueba del teléfono no abrió: {e}"); }
+            });
+        }
     }
     app.manage(Movil(puerta));
 }

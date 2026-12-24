@@ -166,6 +166,24 @@ impl Puerta {
     }
 
     /// Abre y cierra la puerta según haga falta. No termina.
+    /// Puerta de la Quimera de prueba: solo en debug, solo en esta Mac y con su propio puerto.
+    /// Escribe el código en `archivo` y aprueba al que lo use, porque ahí todos los datos son una copia.
+    #[cfg(debug_assertions)]
+    pub async fn atender_prueba(self, puerto: u16, archivo: std::path::PathBuf) -> std::io::Result<()> {
+        let oyente = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, puerto)).await?;
+        let puerto = oyente.local_addr()?.port();
+        let codigo = self.crear_codigo_para(Ipv4Addr::LOCALHOST).replace(&format!(":{PUERTO}#"), &format!(":{puerto}#"));
+        std::fs::write(archivo, codigo)?;
+        let puerta = self.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if let Some(s) = puerta.estado().solicitud { let _ = puerta.aprobar(&s.id); }
+            }
+        });
+        axum::serve(oyente, self.router()).await
+    }
+
     pub async fn mantener(self) {
         loop {
             let destino = if tomar(&self.dispositivos).necesita_puerta() { red::direccion_tailscale() } else { None };
