@@ -1,21 +1,34 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
-  import { relleno } from '$lib/ui/movimiento';
   import { servicioIphone, type EstadoIphone } from '$lib/servicios/iphone';
   import { generarMatrizQr } from '$lib/util/qr';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
+  import { enTauri } from '$lib/util/tauri';
+  import PantallaAjuste from '$lib/modulos/ajustes/PantallaAjuste.svelte';
+  import LineaAjuste from '$lib/modulos/ajustes/LineaAjuste.svelte';
+  import FiguraCamino from '$lib/modulos/ajustes/dibujo/FiguraCamino.svelte';
+  import CodigoQr from '$lib/modulos/ajustes/dibujo/CodigoQr.svelte';
+  import { seisLados } from '$lib/modulos/ajustes/dibujo/piezas';
   import { pasoIphone, tiempoRestante, ultimaVez } from './iphoneModelo';
+  import VincularQr from './VincularQr.svelte';
 
   let { visible = true }: { visible?: boolean } = $props();
+  const app = enTauri();
   let estado = $state<EstadoIphone | null>(null);
   let carga = $state('');
   let error = $state('');
   let ocupado = $state(false);
   const paso = $derived(estado ? pasoIphone(estado, Boolean(carga)) : null);
   const matriz = $derived(carga ? generarMatrizQr(carga) : null);
+  const telefonos = $derived(estado?.telefonos ?? []);
+  const falla = $derived(error || estado?.error || '');
+  const textos = $derived(!app ? ['Vinculá tu teléfono', 'Mostrá un código y escanealo con la cámara.']
+    : !paso ? [falla ? 'No se pudo comprobar la conexión' : 'Comprobando la conexión', '']
+    : paso === 'aprobar' ? [`«${estado?.solicitud?.nombre}» quiere vincularse`, 'Aprobalo solo si tu iPhone muestra este mismo número.']
+    : paso === 'codigo' ? ['Escaneá el código', 'Abrí Quimera en el iPhone y apuntá la cámara.']
+    : paso === 'sin_tailscale' ? ['Falta abrir Tailscale', 'Abrilo en esta Mac para conectar el iPhone. Si usás un nodo de salida, desactivalo.']
+    : paso === 'vinculado' ? [telefonos.length === 1 ? 'Tu iPhone está vinculado' : `${telefonos.length} iPhone vinculados`, 'Podés seguir y controlar tus proyectos desde cualquier lugar.']
+    : ['Llevá Quimera en tu iPhone', 'Necesita Tailscale con tu misma cuenta.']);
 
   const texto = (e: unknown) => e instanceof Error ? e.message : String(e);
 
@@ -39,75 +52,46 @@
     if (window.confirm(`¿Quitar «${nombre}»? Dejará de ver y controlar los proyectos.`)) void hacer(() => servicioIphone.quitar(id));
   }
 
-  sondearVisible(leer, 1500, () => visible);
+  sondearVisible(leer, 1500, () => visible && app);
   // Salir de la pantalla anula el código que quedó a la vista.
   onDestroy(() => { if (carga) void servicioIphone.olvidarCodigo().catch(() => {}); });
 </script>
 
-<Tarjeta titulo="Quimera en tu iPhone">
-  <div class="iphone" aria-busy={ocupado}>
-    {#if error || estado?.error}<p class="error" role="alert">{error || estado?.error}</p>{/if}
-    {#if !paso}
-      {#if !error}<EstadoVacio tipo="cargando" titulo="Comprobando la conexión…" />{/if}
-    {:else if paso === 'aprobar' && estado?.solicitud}
+{#snippet dibujo(ancho: number)}
+  {#if paso === 'aprobar' && estado?.solicitud}
+    <div class="centro" role="status"><strong class="cifras" aria-label={`Número ${estado.solicitud.comprobacion.split('').join(' ')}`}>{estado.solicitud.comprobacion}</strong>
+      <p>Va a poder ver tus proyectos, continuarlos, pausarlos, volver a auditar y cancelar fases.</p></div>
+  {:else if paso === 'codigo' && matriz && estado}
+    <div class="codigo"><CodigoQr {matriz} etiqueta="Código QR para vincular el iPhone" /><div><span>Vence en</span><strong class="tiempo">{tiempoRestante(estado.segundos_codigo ?? 0)}</strong></div></div>
+  {:else}
+    <FiguraCamino {ancho} lados={seisLados(telefonos.length ? 'lista' : 'pendiente')} numero={telefonos.length || ''}
+      filas={telefonos.length ? telefonos.slice(0, 3).map(t => ({ titulo: t.nombre, dice: ultimaVez(t.visto_en), tono: paso === 'sin_tailscale' ? 'quieto' as const : 'luz' as const })) : [{ titulo: 'Sin iPhone', dice: paso === 'sin_tailscale' ? 'Tailscale está cerrado' : 'Todavía no hay vínculo', tono: 'quieto' }]} />
+  {/if}
+{/snippet}
+
+<PantallaAjuste titulo={textos[0]} detalle={textos[1] || undefined} dibujo={app ? dibujo : undefined} encabezado="Quimera en tu iPhone" ocupado={ocupado || (app && !paso && !falla)}
+  estado={!paso ? undefined : paso === 'aprobar' ? 'Espera tu respuesta' : paso === 'codigo' ? 'Código activo' : paso === 'sin_tailscale' ? 'Sin conexión' : telefonos.length ? 'Vinculado' : 'Sin vincular'} mal={paso === 'aprobar' || paso === 'sin_tailscale'}>
+  {#snippet acciones()}
+    {#if paso === 'aprobar' && estado?.solicitud}
       {@const s = estado.solicitud}
-      <div class="centro" role="status">
-        <h3>«{s.nombre}» quiere vincularse</h3>
-        <strong class="cifras" aria-label={`Número ${s.comprobacion.split('').join(' ')}`}>{s.comprobacion}</strong>
-        <p>Aprobalo solo si tu iPhone muestra este mismo número. Podrá ver tus proyectos, continuarlos, pausarlos, volver a auditar y cancelar fases.</p>
-        <div class="acciones">
-          <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado} onclick={() => hacer(() => servicioIphone.responder(s.id, true))}>Aprobar</button>
-          <button type="button" class="control-vista" disabled={ocupado} onclick={() => hacer(() => servicioIphone.responder(s.id, false))}>Rechazar</button>
-        </div>
-      </div>
-    {:else if paso === 'codigo' && matriz && estado}
-      <div class="centro">
-        <div class="marco">
-          <svg viewBox="-3 -3 35 35" role="img" aria-label="Código QR para vincular el iPhone">
-            <rect x="-3" y="-3" width="35" height="35" fill="var(--blanco-qr)" />
-            {#each matriz as fila, r (r)}{#each fila as oscuro, c (c)}
-              {#if oscuro}<rect x={c} y={r} width="1" height="1" fill="var(--tinta-qr)" />{/if}
-            {/each}{/each}
-          </svg>
-        </div>
-        <p>Abrí Quimera en el iPhone y escaneá el código. Vence en <span class="tiempo">{tiempoRestante(estado.segundos_codigo ?? 0)}</span>.</p>
-        <button type="button" class="control-vista" disabled={ocupado} onclick={cancelar}>Cancelar</button>
-      </div>
-    {:else}
-      {#if paso === 'sin_tailscale'}
-        <p>Abrí Tailscale en esta Mac para conectar el iPhone. Si usás un nodo de salida, desactivalo.</p>
-      {:else if paso === 'inicio'}
-        <p>Seguí y controlá tus proyectos desde cualquier lugar. El iPhone necesita Tailscale con tu misma cuenta.</p>
-      {/if}
-      {#each estado?.telefonos ?? [] as t (t.id)}
-        <div class="telefono">
-          <Icono nombre="celular" />
-          <div><strong>{t.nombre}</strong><small>{ultimaVez(t.visto_en)}</small></div>
-          <button type="button" class="control-vista" disabled={ocupado} onclick={() => quitar(t.id, t.nombre)}>Quitar</button>
-        </div>
-      {/each}
-      {#if paso === 'inicio'}
-        <button type="button" class="control-vista primaria-vista" use:relleno disabled={ocupado} onclick={crear}>Vincular iPhone</button>
-      {:else if paso === 'vinculado'}
-        <button type="button" class="control-vista" disabled={ocupado} onclick={crear}>Vincular otro</button>
-      {/if}
-    {/if}
-  </div>
-</Tarjeta>
+      <button type="button" class="aj-b grande lleno" disabled={ocupado} onclick={() => hacer(() => servicioIphone.responder(s.id, true))}>Aprobar</button>
+      <button type="button" class="aj-b grande" disabled={ocupado} onclick={() => hacer(() => servicioIphone.responder(s.id, false))}>Rechazar</button>
+    {:else if paso === 'codigo'}<button type="button" class="aj-b grande" disabled={ocupado} onclick={cancelar}>Cancelar</button>
+    {:else if paso === 'inicio'}<button type="button" class="aj-b grande lleno" disabled={ocupado} onclick={crear}>Vincular iPhone</button>
+    {:else if paso === 'vinculado'}<button type="button" class="aj-b grande" disabled={ocupado} onclick={crear}>Vincular otro</button>{/if}
+  {/snippet}
+  {#if falla}<p class="aj-aviso mal" role="alert">{falla}</p>{/if}
+  {#each telefonos as t (t.id)}
+    <LineaAjuste titulo={t.nombre} detalle={`${ultimaVez(t.visto_en)}.`}>{#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} type="button" class="aj-b suelto" disabled={ocupado} onclick={() => quitar(t.id, t.nombre)}>Quitar</button>{/snippet}</LineaAjuste>
+  {/each}
+  <VincularQr {visible} />
+</PantallaAjuste>
 
 <style>
-  .iphone { display:grid; justify-items:start; gap:12px; }
-  p { margin:0; max-width:52ch; color:var(--txt2); }
-  .centro { display:grid; justify-items:center; justify-self:stretch; gap:14px; text-align:center; }
-  h3 { margin:0; font-size:1.125rem; overflow-wrap:anywhere; }
-  .marco { width:232px; aspect-ratio:1; overflow:hidden; border-radius:16px; }
-  svg { display:block; width:100%; shape-rendering:crispEdges; }
-  .cifras { font-size:2.75rem; line-height:1; letter-spacing:.08em; font-variant-numeric:tabular-nums; }
-  .tiempo { font-variant-numeric:tabular-nums; }
-  .acciones { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
-  .telefono { display:flex; justify-self:stretch; align-items:center; gap:12px; }
-  .telefono div { display:grid; flex:1; min-width:0; }
-  .telefono strong { overflow-wrap:anywhere; }
-  small { color:var(--txt3); }
-  .error { color:var(--rojo); }
+  .centro { display:grid; justify-items:center; align-content:center; gap:18px; min-height:236px; text-align:center; }
+  p:not(.aj-aviso) { margin:0; max-width:46ch; font-size:15px; color:var(--txt2); }
+  .cifras { font:700 96px/1 var(--titulo); letter-spacing:.08em; color:var(--hoy-titulo); font-variant-numeric:tabular-nums; }
+  .codigo { display:flex; flex-wrap:wrap; align-items:center; gap:24px 40px; min-height:236px; }
+  .codigo span { display:block; font-size:15px; color:var(--txt2); }
+  .tiempo { font:700 64px/1 var(--titulo); color:var(--hoy-titulo); font-variant-numeric:tabular-nums; }
 </style>

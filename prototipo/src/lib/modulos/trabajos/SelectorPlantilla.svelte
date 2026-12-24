@@ -48,8 +48,8 @@
 </script>
 
 <div class="plantilla">
-  <label for="esc-plantilla" class="mono">Plantilla (opcional)</label>
-  <select id="esc-plantilla" bind:value={elegida} disabled={cargando || !plantillas.length}>
+  <label for="esc-plantilla">Plantilla (opcional)</label>
+  <select id="esc-plantilla" class="aj-campo" bind:value={elegida} disabled={cargando || !plantillas.length}>
     <option value={null}>{cargando ? 'Cargando…' : plantillas.length ? 'Sin plantilla: el agente escribe todo' : 'No hay plantillas disponibles'}</option>
     {#each plantillas as p (p.nombre)}
       <option value={p.nombre}>{p.nombre}</option>
@@ -63,7 +63,7 @@
       {#each estados as e (e.hueco.nombre)}
         <li class="hueco {e.estado}">
           <div class="hueco-cab">
-            <span class="hueco-nombre mono">{e.hueco.nombre}</span>
+            <span class="hueco-nombre">{e.hueco.nombre}</span>
             <span class="hueco-estado">{ETIQUETA[e.estado]}</span>
           </div>
           <span class="hueco-desc">{e.hueco.descripcion}</span>
@@ -73,6 +73,7 @@
             <span class="hueco-valor">{e.valor} <small>· del proyecto</small></span>
           {:else}
             <input
+              class="aj-campo"
               type="text"
               value={extras[e.hueco.dato ?? ''] ?? ''}
               placeholder={e.estado === 'falta' ? 'Requerido para esta plantilla' : 'Opcional'}
@@ -84,7 +85,7 @@
         </li>
       {/each}
     </ul>
-    <p class="plantilla-resumen mono" aria-live="polite">
+    <p class="plantilla-resumen" aria-live="polite">
       {#if faltan.length}
         Faltan {faltan.length} {faltan.length === 1 ? 'dato' : 'datos'} del proyecto: no se puede lanzar hasta completarlos.
       {:else if aRedactar.length}
@@ -97,38 +98,14 @@
 </div>
 
 <style>
-  .plantilla { display: grid; gap: 8px; }
-  .plantilla select, .hueco input {
-    border: 1px solid var(--linea2);
-    border-radius: var(--r-sm);
-    background: var(--panel);
-    color: var(--txt);
-    padding: 8px 10px;
-    font: inherit;
-    font-size: 0.84375rem;
-    min-height: 40px;
-  }
-  .plantilla-desc { margin: 0; font-size: 0.8125rem; color: var(--txt2); }
-  .plantilla-err { margin: 0; font-size: 0.78125rem; color: var(--atn); }
-  .huecos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .hueco {
-    display: grid;
-    gap: 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--linea);
-    border-radius: var(--r-sm);
-    background: var(--panel);
-  }
-  .hueco.listo { border-color: var(--pri-t); box-shadow: 0 0 0 1px var(--pri-t); }
-  .hueco.falta { border-left-color: var(--atn); background: var(--atnf); }
-  .hueco.opcional, .hueco.redactar { border-left-color: var(--linea2); }
-  .hueco-cab { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .hueco-nombre { font-size: 0.75rem; color: var(--txt); }
-  .hueco-estado { font: 600 0.6875rem var(--mono); color: var(--txt3); }
-  .hueco.falta .hueco-estado { color: var(--atn); }
-  .hueco.listo .hueco-estado { color: var(--pri-t); }
-  .hueco-desc { font-size: 0.78125rem; color: var(--txt2); }
-  .hueco-valor { font-size: 0.84375rem; color: var(--txt); }
-  .hueco-valor small { color: var(--txt3); }
-  .plantilla-resumen { margin: 0; font-size: 0.75rem; color: var(--txt2); }
+  .plantilla { display:grid; gap:8px; }
+  .plantilla > label { font-size:15px; font-weight:600; }
+  p { margin:0; font-size:14px; color:var(--txt2); }
+  .plantilla-err { color:var(--hoy-rojo-texto); }
+  ul { display:grid; margin:0; padding:0; list-style:none; }
+  .hueco { display:grid; gap:5px; padding:10px 0; border-top:1px solid var(--aj-raya); }
+  .hueco-cab { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .hueco-nombre { font:500 14px var(--mono); color:var(--txt); } .hueco-estado { font-size:14px; color:var(--txt2); }
+  .falta .hueco-estado { color:var(--hoy-rojo-texto); }
+  .hueco-desc, small { font-size:14px; color:var(--txt2); } .hueco-valor { font-size:15px; color:var(--txt); }
 </style>

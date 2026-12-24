@@ -5,7 +5,7 @@
   import { pestanasAjustes } from '$lib/shell/navegacionModelo';
   import { pantallasAjustes, type PestanaAjustes } from '$lib/shell/ajustesMenuModelo';
 
-  let { pestana, pantalla, abrir }: { pestana: PestanaAjustes; pantalla?: string; abrir: (pestana: PestanaAjustes, pantalla?: string) => void } = $props();
+  let { pestana, pantalla, abrir, cerradas = [] }: { /** Opciones que no muestran sus pantallas porque todavía no se pueden usar. */ cerradas?: readonly PestanaAjustes[]; pestana: PestanaAjustes; pantalla?: string; abrir: (pestana: PestanaAjustes, pantalla?: string) => void } = $props();
   let menu: HTMLElement, guia: HTMLElement;
   let previo: number | undefined;
 
@@ -29,7 +29,7 @@
 <nav aria-label="Pantallas de Ajustes" bind:this={menu} use:navegarFilas>
   <div class="guia" bind:this={guia} aria-hidden="true"></div>
   {#each pestanasAjustes as opcion (opcion.id)}
-    {@const adentro = pantallasAjustes[opcion.id]}
+    {@const adentro = cerradas.includes(opcion.id) ? undefined : pantallasAjustes[opcion.id]}
     {@const abierta = pestana === opcion.id}
     <button type="button" data-fila class:abierta aria-expanded={adentro ? abierta : undefined} aria-current={abierta && !adentro ? 'page' : undefined}
       onclick={() => { if (!abierta) abrir(opcion.id); }}>{opcion.nombre}</button>

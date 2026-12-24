@@ -10,6 +10,7 @@ export type VistaTrabajos =
   | 'inicio'
   | 'tablero'
   | 'detalle'
+  | 'dispositivos'
   | 'avisos'
   | 'vincular'
   | 'privacidad'
@@ -140,6 +141,7 @@ export function alternarFijado(id: string) {
 }
 
 export function abrirHojaNuevo() {
+  trabajos.vista = 'tablero';
   trabajos.hojaNuevoAbierta = true;
 }
 

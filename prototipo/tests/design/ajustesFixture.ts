@@ -24,13 +24,17 @@ const cuentasAgente: Record<string, any[]> = {
   agy: [{ id: 'predeterminada', nombre: 'Principal', ruta: '/Users/ejemplo/.agy', predeterminada: true, elegida: true, sesion_iniciada: false, estado_sesion: 'no_comprobable', detalle: 'No se puede comprobar' }],
 };
 let llavesApi: any[] = caso === 'vacio' ? [] : [{ proveedor: 'anthropic', ultimos: 'a1b2', estado: 'valida', modo: 'automatico' }, { proveedor: 'deepseek', ultimos: '99zz', estado: caso === 'normal' ? 'invalida' : 'sin_probar', modo: 'api_key' }];
-let fases = 3;
+let fases = 3, conCodigo = 0;
 Object.assign(extras, {
   cuentas_agente_listar: (d: any) => { if (caso === 'error') throw 'x'; return structuredClone(cuentasAgente[d.proveedor]); },
   cuentas_agente_estado: (d: any) => cuentasAgente[d.proveedor].find(c => c.id === d.id),
   cuentas_agente_crear: (d: any) => ({ ...cuentasAgente.claude[1], id: 'nueva', nombre: d.nombre }),
   cuentas_agente_elegir: () => null,
   agentes_registro: () => ['codex', 'claude', 'agy', 'gemini', 'ollama'].map(id => ({ id, nombre: id, instalado: id !== 'gemini' || caso !== 'normal', estado_sesion: 'sesion_activa' })),
+  telefono_estado: () => { if (caso === 'error') throw 'No se pudo abrir la puerta del iPhone.'; const s = conCodigo ? Math.max(0, Math.round((conCodigo - Date.now()) / 1000)) : null;
+    return { direccion: caso === 'sin-sesion' ? null : '100.0.0.1', abierta: true, error: null, segundos_codigo: s, solicitud: caso === 'pendiente' ? { id: 's', nombre: 'iPhone de Jared', comprobacion: '4821' } : null,
+      telefonos: caso === 'vacio' ? [] : [{ id: 'i1', nombre: 'iPhone de Jared', vinculado_en: 1798000000, visto_en: Date.now() / 1000 - 20 }] }; },
+  telefono_codigo: () => { conCodigo = Date.now() + 120_000; return 'quimera://vincular?c=ENSAYO123'; }, telefono_olvidar_codigo: () => { conCodigo = 0; }, telefono_responder: () => null, telefono_quitar: () => null,
   ajuste_rtk: () => ({ activo: true, disponible: true }), guardar_ajuste_rtk: (d: any) => ({ activo: d.activo, disponible: true }),
   llavero_antigravity: () => ({ activo: false, fijado_por_entorno: false }), guardar_llavero_antigravity: (d: any) => ({ activo: d.activo, fijado_por_entorno: false }),
   api_keys_listar: () => { if (caso === 'error') throw 'El llavero no respondió.'; return llavesApi; },

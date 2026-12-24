@@ -14,6 +14,7 @@
   import Principal from '../../src/lib/shell/Principal.svelte';
   import AjustesIntegrados from '../../src/lib/shell/AjustesIntegrados.svelte';
 
+  import { prepararTelefono } from './telefonoFixture';
   import { servicioCuotas } from '../../src/lib/modulos/cuotas/servicio';
 
   // Datos ficticios. ?seccion=cuotas&tema=light&caso=pendiente
@@ -26,6 +27,7 @@
   };
   if (caso === 'error') authFde.errorCorreo = 'Ese correo pertenece a otra cuenta. Usa otro correo o consulta con la administración.';
   if (!['sin-leer', 'vacio', 'error'].includes(caso ?? '')) void servicioCuotas.listar().then(l => l.forEach(c => void servicioCuotas.consultar(c.proveedor, c.id)));
+  prepararTelefono(caso ?? 'normal');
   proyectos.cargado = true;
   tareasUI.cargado = true;
   usarNavegacion().irSeccion((q.get('seccion') ?? 'ajustes') as Seccion);

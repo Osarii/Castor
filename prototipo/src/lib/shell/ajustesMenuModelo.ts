@@ -9,6 +9,7 @@ export const pantallasAjustes: Partial<Record<PestanaAjustes, readonly PantallaM
   'ajustes-agentes': [{ id: 'agentes', nombre: 'Agentes' }, { id: 'permisos', nombre: 'Permisos y ejecución' }],
   llaves: [{ id: 'sesiones', nombre: 'Sesiones' }, { id: 'keys', nombre: 'API keys' }],
   cuotas: [{ id: 'cuotas', nombre: 'Cuotas' }, { id: 'cupos', nombre: 'Reglas y modelos' }],
+  trabajos: [{ id: 'inicio', nombre: 'Resumen' }, { id: 'tablero', nombre: 'Trabajos' }, { id: 'dispositivos', nombre: 'Dispositivos' }, { id: 'avisos', nombre: 'Avisos' }, { id: 'vincular', nombre: 'Vincular' }, { id: 'perfil', nombre: 'Perfil' }, { id: 'privacidad', nombre: 'Privacidad' }],
   apariencia: [{ id: 'tema', nombre: 'Tema' }, { id: 'accesibilidad', nombre: 'Accesibilidad' }],
 };
 

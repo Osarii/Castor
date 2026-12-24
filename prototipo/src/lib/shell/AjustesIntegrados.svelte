@@ -2,6 +2,8 @@
   import '$lib/modulos/ajustes/ajustes.css';
   import { SvelteMap } from 'svelte/reactivity';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import PantallaAjuste from '$lib/modulos/ajustes/PantallaAjuste.svelte';
+  import { irVistaTrabajos, trabajos, type VistaTrabajos } from '$lib/estado/trabajos.svelte';
   import MenuAjustes from '$lib/modulos/ajustes/MenuAjustes.svelte';
   import { authFde, AVISO_CONSULTOR } from '$lib/estado/authEscritorio.svelte';
   import { pestanaDeAjustes } from './navegacionModelo';
@@ -14,14 +16,19 @@
 
   const elegidas = new SvelteMap<string, string>();
   const pestana = $derived(pestanaDeAjustes(nav.seccion) ?? 'ajustes');
-  const pantalla = $derived(pantallaActiva(pestana, nav.seccion, Object.fromEntries(elegidas)));
-  const clave = $derived(`${pestana}:${pantalla ?? ''}`);
+  // Las pantallas de Teléfono las manda su propio estado: los avisos y los trabajos también las cambian.
+  const enTelefono = $derived(trabajos.vista === 'detalle' ? 'tablero' : trabajos.vista);
+  const pantalla = $derived(pantallaActiva(pestana, nav.seccion, { ...Object.fromEntries(elegidas), trabajos: enTelefono }));
+  // Teléfono no se vuelve a montar al cambiar de pantalla: mantiene la conexión.
+  const clave = $derived(pestana === 'trabajos' ? 'trabajos' : `${pestana}:${pantalla ?? ''}`);
+  const consultor = $derived(authFde.usuario?.esFde === true);
   $effect.pre(() => { interfaz.pantallaAjustes = pantalla ?? ''; });
   let pagina = $state<HTMLElement>();
-  $effect.pre(() => { void clave; if (pagina) pagina.scrollTop = 0; });
+  $effect.pre(() => { void clave; void trabajos.vista; void trabajos.seleccionadoId; if (pagina) pagina.scrollTop = 0; });
 
   function abrir(opcion: PestanaAjustes, destino?: string) {
-    if (destino) elegidas.set(opcion, destino);
+    if (opcion === 'trabajos' && destino) irVistaTrabajos(destino as VistaTrabajos);
+    else if (destino) elegidas.set(opcion, destino);
     irSeccion(destino ? seccionDePantalla(opcion, destino) : opcion);
   }
 
@@ -47,16 +54,18 @@
 <div class="ajustes ajustes-quimera" bind:this={pagina}>
   <div class="bloque">
     <svg class="malla" aria-hidden="true"><defs><pattern id="malla-ajustes" width="72" height="124.7" patternUnits="userSpaceOnUse"><path d="M36 0V20.8L0 41.6V83.1L36 103.9V124.7M36 20.8L72 41.6V83.1L36 103.9M36 20.8V62.35L0 83.1M36 62.35L72 83.1" /></pattern></defs><rect width="100%" height="100%" fill="url(#malla-ajustes)" /></svg>
-    <MenuAjustes {pestana} {pantalla} {abrir} />
+    <MenuAjustes {pestana} pantalla={pestana === 'trabajos' && !consultor ? undefined : pantalla} {abrir} cerradas={consultor ? [] : ['trabajos']} />
     <div class="contenido" id="contenido-ajustes">
     {#key clave}
     <LimiteVista mensaje="No se pudo mostrar esta pantalla de Ajustes.">
     {#if pantallas[clave]}
       {#await abrirVistaDiferida(pantallas[clave])}<CargaEscritorio mensaje="Abriendo la pantalla…" />{:then modulo}<modulo.default />{/await}
-    {:else if !authFde.usuario?.esFde}
-      <p role="status">{AVISO_CONSULTOR}</p>
+    {:else if !consultor}
+      <PantallaAjuste titulo="Teléfono es para consultores" detalle={AVISO_CONSULTOR}>
+        {#snippet acciones()}<button type="button" class="aj-b grande" onclick={() => irSeccion('ajustes')}>Ver mi cuenta</button>{/snippet}
+      </PantallaAjuste>
     {:else}
-      {#await abrirVistaDiferida(() => import('$lib/modulos/trabajos/Trabajos.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default />{/await}
+      {#await abrirVistaDiferida(() => import('$lib/modulos/trabajos/Trabajos.svelte'))}<CargaEscritorio mensaje="Abriendo Teléfono…" />{:then modulo}<modulo.default />{/await}
     {/if}
     </LimiteVista>
     {/key}

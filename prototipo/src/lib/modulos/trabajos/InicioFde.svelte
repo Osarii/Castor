@@ -3,104 +3,79 @@
     abrirTrabajo, avisos, conteoAvisosPendientes, irVistaTrabajos, resumenTrabajos, trabajoReciente, trabajos,
   } from '$lib/estado';
   import { authFde } from '$lib/estado/authEscritorio.svelte';
-  import Icono from '$lib/ui/Icono.svelte';
-  import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
-  import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import TarjetaEstado from '$lib/ui/pagina/TarjetaEstado.svelte';
-  import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
+  import type { TelefonoVinculado } from '$lib/servicios/iphone';
   import { etiquetaEstadoTrabajo } from '$lib/util/estadosTrabajo';
+  import PantallaAjuste from '$lib/modulos/ajustes/PantallaAjuste.svelte';
+  import LineaAjuste from '$lib/modulos/ajustes/LineaAjuste.svelte';
+  import FiguraCamino from '$lib/modulos/ajustes/dibujo/FiguraCamino.svelte';
+  import { seisLados } from '$lib/modulos/ajustes/dibujo/piezas';
+  import { ultimaVez } from './iphoneModelo';
 
-  let { enLinea, cargando, cargandoEquipos, errorMoviles, reintentar, abrirLista }: {
-    enLinea: boolean; cargando: boolean; cargandoEquipos: boolean; errorMoviles: string;
-    reintentar: () => Promise<void>; abrirLista: (e: MouseEvent) => void;
+  let { enLinea, cargando, cargandoEquipos, errorMoviles, iphones, reintentar }: {
+    enLinea: boolean; cargando: boolean; cargandoEquipos: boolean; errorMoviles: string; iphones: TelefonoVinculado[];
+    reintentar: () => Promise<void>;
   } = $props();
 
   const cifras = $derived(resumenTrabajos());
   const pendientes = $derived(conteoAvisosPendientes());
   const reciente = $derived(trabajoReciente());
-  const telefonos = $derived(authFde.dispositivosReales);
+  const telefonos = $derived([
+    ...iphones.map(t => ({ nombre: t.nombre, dice: ultimaVez(t.visto_en) })),
+    ...authFde.dispositivosReales.map(t => ({ nombre: t.nombre, dice: 'Vinculado' })),
+  ]);
+  const buscando = $derived(!telefonos.length && cargandoEquipos);
+  const falla = $derived(!enLinea || !!trabajos.error || !!errorMoviles);
+  const titulo = $derived(pendientes ? pendientes === 1 ? 'Un aviso espera tu respuesta' : `${pendientes} avisos esperan tu respuesta`
+    : buscando ? 'Buscando tu teléfono' : telefonos.length === 1 ? 'Tu teléfono está vinculado' : telefonos.length ? `${telefonos.length} teléfonos vinculados`
+    : errorMoviles ? 'No se pudo leer tu teléfono' : 'Llevá Quimera en el teléfono');
 </script>
 
-<PaginaHerramienta ocupado={cargando || cargandoEquipos}>
-  {#snippet tarjetaEstado()}
-    <TarjetaEstado activo={telefonos.length > 0}
-      nombre={telefonos.length === 1 ? 'Teléfono vinculado' : telefonos.length > 1 ? 'Teléfonos vinculados'
-        : cargandoEquipos ? 'Consultando teléfonos…' : errorMoviles ? 'Estado del teléfono sin actualizar' : 'Sin teléfono vinculado'}
-      detalle={telefonos.length ? telefonos.map(t => t.nombre).join(' · ') : 'Vincula Quimera móvil para recibir avisos de tus trabajos.'}>
-      {#snippet accion()}
-        <button class="control-vista" onclick={() => irVistaTrabajos('vincular')}><Icono nombre="qr" />Vincular por QR</button>
-      {/snippet}
-    </TarjetaEstado>
-  {/snippet}
-  {#snippet metricas()}
-    <button class="metrica" onclick={abrirLista}><TarjetaMetrica etiqueta="Activos" valor={trabajos.cargado ? cifras.activos : null} detalle="Incluye los que esperan" /></button>
-    <button class="metrica" onclick={() => irVistaTrabajos('avisos')}><TarjetaMetrica etiqueta="Esperando" valor={trabajos.cargado ? cifras.esperando : null} /></button>
-    <button class="metrica" onclick={abrirLista}><TarjetaMetrica etiqueta="Terminados" valor={trabajos.cargado ? cifras.terminados : null} /></button>
-  {/snippet}
+{#snippet telefono(x: number, cy: number)}
+  <g class="fono" class:vacio={!telefonos.length} transform="translate({x} {cy - 108})">
+    <path class="canto" d="M22 0h106l18 12v192l-18 12H22z" /><path class="cara" d="M0 11L11 0h106l11 11v194l-11 11H11L0 205z" />
+    <path class="raya" d="M46 14h36" />
+    {#if telefonos.length}<polygon class="figura" class:rojo={pendientes > 0} points="96,92 80,64.3 48,64.3 32,92 48,119.7 80,119.7" /><path class="barra" d="M24 156h80" /><path class="barra corta" d="M24 176h48" />{/if}
+  </g>
+{/snippet}
 
-  {#if !enLinea || trabajos.error || errorMoviles}
-    <Tarjeta><EstadoVacio tipo="error" titulo={enLinea ? 'Datos sin actualizar' : 'Sin conexión al servidor de trabajos'}
-      detalle={trabajos.error || (enLinea ? errorMoviles : 'Puedes consultar los datos cargados en solo lectura.')}>
-      <button class="control-vista" disabled={cargando || cargandoEquipos} onclick={reintentar}>Reintentar</button>
-    </EstadoVacio></Tarjeta>
+{#snippet dibujo(ancho: number)}
+  <FiguraCamino {ancho} lados={seisLados(telefonos.length ? 'lista' : 'pendiente', pendientes ? { 0: 'atencion', 1: 'atencion' } : {})} final={telefono}
+    filas={telefonos.length ? telefonos.slice(0, 3).map(t => ({ titulo: t.nombre, dice: pendientes ? 'Aviso sin responder' : t.dice, tono: pendientes ? 'corte' as const : 'luz' as const })) : [{ titulo: 'Sin teléfono', dice: 'Todavía no hay vínculo', tono: 'quieto' }]} />
+{/snippet}
+
+<PantallaAjuste {titulo} {dibujo} encabezado="Teléfono" mal={pendientes > 0 || !enLinea} ocupado={cargando || cargandoEquipos}
+  detalle={pendientes ? 'Podés responder acá o en el teléfono.' : telefonos.length ? 'Seguí tus trabajos y decidí desde cualquier lado.' : 'Escaneás un código y ves tus proyectos ahí.'}
+  estado={!enLinea ? 'Sin conexión' : pendientes ? 'Te necesita' : telefonos.length ? 'Vinculado' : 'Sin vincular'}
+  datos={trabajos.cargado ? [['Trabajos activos', String(cifras.activos)], ['Esperando', String(cifras.esperando)], ['Terminados', String(cifras.terminados)]] : []}>
+  {#snippet acciones()}
+    {#if pendientes}<button type="button" class="aj-b grande lleno" onclick={() => irVistaTrabajos('avisos')}>Responder</button>
+    {:else if !telefonos.length && !buscando}<button type="button" class="aj-b grande lleno" onclick={() => irVistaTrabajos('vincular')}>Vincular teléfono</button>{/if}
+  {/snippet}
+  {#if falla}
+    <LineaAjuste mal titulo={enLinea ? 'Hay datos sin actualizar' : 'Sin conexión con los trabajos'} detalle={trabajos.error || (enLinea ? errorMoviles : 'Podés ver lo que ya se cargó, pero no hacer cambios.')}>
+      {#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} type="button" class="aj-b" disabled={cargando || cargandoEquipos} onclick={reintentar}>Reintentar</button>{/snippet}
+    </LineaAjuste>
   {/if}
-
-  <div class="resumen">
-    <Tarjeta titulo="Últimos avisos">
-      {#if avisos.lista.length}
-        <ul>
-          {#each avisos.lista.slice(0, 5) as aviso (aviso.id)}
-            <li><div><strong>{aviso.titulo}</strong>{#if aviso.detalle}<small>{aviso.detalle}</small>{/if}</div>
-              <small>{aviso.resuelto ? 'Resuelto' : 'Pendiente'} · {aviso.cuando}</small></li>
-          {/each}
-        </ul>
-        {#if avisos.error}<p class="error" role="alert">{avisos.error} · Sin actualizar</p>{/if}
-        <button class="control-vista enlace" onclick={() => irVistaTrabajos('avisos')}>Ver avisos{pendientes ? ` · ${pendientes} pendientes` : ''}</button>
-      {:else if avisos.error}
-        <EstadoVacio tipo="error" titulo="No se pudieron consultar los avisos" detalle={avisos.error}>
-          <button class="control-vista" disabled={cargando} onclick={reintentar}>Reintentar</button>
-        </EstadoVacio>
-      {:else if cargando && !avisos.cargado}
-        <EstadoVacio tipo="cargando" titulo="Cargando avisos…" />
-      {:else}
-        <EstadoVacio icono="campana" titulo="Todavía no hay avisos">
-          <button class="control-vista" onclick={() => irVistaTrabajos('avisos')}>Abrir avisos</button>
-        </EstadoVacio>
-      {/if}
-    </Tarjeta>
-    <Tarjeta titulo="Trabajo reciente">
-      {#if reciente}
-        <button class="fila-escritorio" onclick={() => abrirTrabajo(reciente.id)}>
-          <span class="datos fila-principal"><strong>{reciente.titulo}</strong>
-            <small>{etiquetaEstadoTrabajo(reciente.estadoDb ?? reciente.estado)} · {reciente.empresario.nombre}</small>
-            {#if reciente.ultimoEvento}<small>{reciente.ultimoEvento}</small>{/if}
-          </span><Icono nombre="sig" />
-        </button>
-      {:else if cargando && !trabajos.cargado}
-        <EstadoVacio tipo="cargando" titulo="Cargando trabajos…" />
-      {:else}
-        <EstadoVacio icono="maletin" titulo="Sin trabajos recientes">
-          <button class="control-vista" onclick={abrirLista}>Ver trabajos</button>
-        </EstadoVacio>
-      {/if}
-    </Tarjeta>
-  </div>
-  <button class="control-vista enlace" onclick={() => irVistaTrabajos('privacidad')}><Icono nombre="candado" />Privacidad</button>
-</PaginaHerramienta>
+  <LineaAjuste titulo="Trabajo reciente" detalle={reciente ? [reciente.titulo, etiquetaEstadoTrabajo(reciente.estadoDb ?? reciente.estado), reciente.empresario.nombre].filter(Boolean).join(' · ') : cargando && !trabajos.cargado ? 'Leyendo tus trabajos…' : !trabajos.cargado ? 'Sin dato.' : 'Todavía no hay ninguno.'}>
+    {#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} type="button" class="aj-b" onclick={() => reciente ? abrirTrabajo(reciente.id) : irVistaTrabajos('tablero')}>{reciente ? 'Abrir trabajo' : 'Ver trabajos'}</button>{/snippet}
+    {#if reciente?.ultimoEvento}<p class="aj-aviso">{reciente.ultimoEvento}</p>{/if}
+  </LineaAjuste>
+  <LineaAjuste titulo="Últimos avisos" mal={!!avisos.error} detalle={avisos.error ? `No se pudieron actualizar. ${avisos.error}` : avisos.lista.length ? undefined : cargando && !avisos.cargado ? 'Leyendo tus avisos…' : 'Todavía no hay ninguno.'}>
+    {#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} type="button" class="aj-b" onclick={() => irVistaTrabajos('avisos')}>Ver avisos</button>{/snippet}
+    {#if avisos.lista.length}
+      <ul>{#each avisos.lista.slice(0, 5) as a (a.id)}<li><span><b>{a.titulo}</b>{a.detalle}</span><small class:rojo={!a.resuelto}>{a.resuelto ? 'Resuelto' : 'Pendiente'} · {a.cuando}</small></li>{/each}</ul>
+    {/if}
+  </LineaAjuste>
+</PantallaAjuste>
 
 <style>
-  .datos { display:grid; gap:3px; flex:1; min-width:0; }
-  p { margin:0; }
-  p,small { color:var(--txt2); font-size:var(--f-sec); }
-  .error { color:var(--error); }
-  .metrica { min-width:0; text-align:start; border-radius:12px; }
-  .metrica :global(dl) { height:100%; }
-  .metrica:hover :global(dl) { background:var(--hover); }
-  .resumen { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 19rem),1fr)); gap:14px; }
-  ul { list-style:none; margin:0; padding:0; }
-  li { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; padding:7px 0; }
-  li + li { border-top:1px solid var(--linea); }
-  li > div { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
-  .enlace { justify-self:start; }
+  .canto { fill:var(--aj-pieza-costado); } .cara { fill:var(--aj-pieza); }
+  .raya { stroke:var(--aj-hilo); stroke-width:4; }
+  .vacio .cara, .vacio .canto { fill:none; stroke:var(--aj-hilo); stroke-width:1.2; }
+  .figura { fill:none; stroke:var(--figura-lista); stroke-width:11; } .figura.rojo { stroke:var(--figura-atencion); }
+  .barra { stroke:var(--figura-lista); stroke-width:8; } .corta { stroke:var(--aj-hilo); }
+  ul { display:grid; gap:8px; margin:8px 0 4px; padding:0; list-style:none; }
+  li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 20px; font-size:14px; color:var(--txt2); }
+  li span { flex:1 1 260px; min-width:0; overflow-wrap:anywhere; } li b { margin-inline-end:8px; font-weight:600; color:var(--txt); }
+  small { font-size:14px; } .rojo { color:var(--hoy-rojo-texto); }
 </style>

@@ -137,7 +137,8 @@ test('las cuotas usan superficies opacas y las acciones secundarias usan el men�
   expect(cuotas).toContain('<PantallaAjuste');
   expect(cuotas).not.toMatch(/backdrop-filter|opacity:/);
   expect(cristal).not.toMatch(/--cuotas-(fondo|tarjeta)/);
-  const trabajos = await leer('../modulos/trabajos/Trabajos.svelte');
+  // Los filtros son la acción secundaria de Trabajos; las pantallas viven en el menú de Ajustes.
+  const trabajos = await leer('../modulos/trabajos/TableroTrabajos.svelte');
   expect(trabajos).toContain('use:plegable={{ popover: true, efecto: menu }}');
   expect(trabajos).toContain('data-cierra-popover');
   expect(trabajos).not.toContain('use:modalNativo');

@@ -52,7 +52,7 @@
     }
     const Ctor = constructorVoz();
     if (!Ctor) {
-      avisoVoz = 'Tu navegador no admite dictado por voz. Puedes escribir tu instrucción aquí o probar el grabador visual.';
+      avisoVoz = 'Acá no hay dictado por voz. Podés escribir la instrucción o probar el grabador.';
       return;
     }
     avisoVoz = null;
@@ -70,7 +70,7 @@
         usoVoz = true;
       };
       rec.onerror = () => {
-        avisoVoz = 'No se pudo escuchar el micrófono. Puedes escribir tu instrucción sin problema.';
+        avisoVoz = 'No se pudo escuchar el micrófono. Podés escribir la instrucción.';
         dictando = false;
       };
       rec.onend = () => {
@@ -81,7 +81,7 @@
       dictando = true;
       rec.start();
     } catch {
-      avisoVoz = 'No se pudo iniciar el dictado por voz. Puedes escribir tu instrucción aquí.';
+      avisoVoz = 'No se pudo iniciar el dictado por voz. Podés escribir la instrucción.';
       dictando = false;
     }
   }
@@ -104,159 +104,25 @@
   onDestroy(() => detenerDictado());
 </script>
 
-<div class="caja-wrap">
+<div class="caja">
   {#if !enLinea}
-    <div class="solo-lectura" role="status">
-      <span>Sin conexión · solo lectura.</span>
-      <button type="button" class="btn-reco" onclick={() => void reintentarConexion(cargarTrabajos)}>Reintentar</button>
-    </div>
+    <p class="aj-aviso mal" role="status">Sin conexión: solo podés leer. <button type="button" class="aj-b" onclick={() => void reintentarConexion(cargarTrabajos)}>Reintentar</button></p>
   {:else}
-    {#if dictando}
-      <div class="escuchando" role="status" aria-live="polite">
-        <span class="mono">Escuchando en tu navegador… tu audio no se comparte</span>
-        <Ondas n={48} semilla={11} pista="fde" alto={24} />
-      </div>
-    {/if}
-
-    <form class="caja" onsubmit={enviar}>
-      <button
-        type="button"
-        class="btn-mic"
-        class:activo={dictando}
-        aria-pressed={dictando}
-        aria-label={dictando ? 'Detener dictado por voz' : 'Dictar instrucción por voz'}
-        onclick={alternarDictado}
-      >
-        <Icono nombre={dictando ? 'micOff' : 'mic'} />
-      </button>
-
-      <label for="instruccion-input" class="sr-only">Escribe o dicta una instrucción</label>
-      <input
-        id="instruccion-input"
-        type="text"
-        placeholder="Escribe o dicta una instrucción…"
-        bind:value={texto}
-      />
-
-      <button
-        type="submit"
-        class="btn-enviar"
-        aria-label="Enviar instrucción"
-        disabled={enviando || !texto.trim()}
-      >
-        <Icono nombre="enviar" />
-      </button>
+    {#if dictando}<div class="escuchando" role="status"><span>Escuchando… tu audio no se comparte.</span><Ondas n={48} semilla={11} pista="fde" alto={24} /></div>{/if}
+    <form onsubmit={enviar}>
+      <button type="button" class="aj-b" aria-pressed={dictando} aria-label={dictando ? 'Detener dictado por voz' : 'Dictar instrucción por voz'} onclick={alternarDictado}><Icono nombre={dictando ? 'micOff' : 'mic'} /></button>
+      <input class="aj-campo" type="text" aria-label="Escribí o dictá una instrucción" placeholder="Escribí o dictá una instrucción…" bind:value={texto} />
+      <button type="submit" class="aj-b lleno" disabled={enviando || !texto.trim()}>{enviando ? 'Enviando…' : 'Enviar'}</button>
     </form>
-
-    {#if avisoVoz}
-      <div class="aviso-voz" role="status">
-        <p>{avisoVoz}</p>
-        <button type="button" class="trab-link link-grab" onclick={() => (mostrarGrabador = !mostrarGrabador)}>
-          {mostrarGrabador ? 'Ocultar prueba de audio local' : 'Probar grabador visual local'}
-        </button>
-      </div>
-    {/if}
-
-    {#if mostrarGrabador}
-      <div class="grab-box">
-        <Grabador
-          onterminar={() => (mostrarGrabador = false)}
-        />
-      </div>
-    {/if}
+    {#if avisoVoz}<p class="aj-aviso" role="status">{avisoVoz} <button type="button" class="aj-b suelto" onclick={() => (mostrarGrabador = !mostrarGrabador)}>{mostrarGrabador ? 'Ocultar grabador' : 'Probar grabador'}</button></p>{/if}
+    {#if mostrarGrabador}<Grabador onterminar={() => (mostrarGrabador = false)} />{/if}
   {/if}
 </div>
 
 <style>
-  .caja-wrap {
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid var(--linea);
-    display: grid;
-    gap: 10px;
-  }
-  .solo-lectura {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    padding: 12px 14px;
-    border-radius: 13px;
-    background: var(--atnf);
-    color: var(--atn);
-    font-size: 0.8125rem;
-    font-weight: 500;
-  }
-  .btn-reco {
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: 10px;
-    background: var(--panel);
-    color: var(--txt);
-    font-weight: 600;
-  }
-  .escuchando {
-    padding: 10px 12px;
-    border-radius: 12px;
-    background: var(--sel);
-    color: var(--pri-t);
-    display: grid;
-    gap: 6px;
-  }
-  .caja {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .caja input {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: 12px;
-    border: 1px solid var(--linea2);
-    background: var(--panel);
-    color: var(--txt);
-  }
-  .btn-mic, .btn-enviar {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
-    flex: none;
-  }
-  .btn-mic {
-    background: var(--panel);
-    border: 1px solid var(--linea2);
-    color: var(--txt2);
-  }
-  .btn-mic.activo {
-    background: var(--t-peligro);
-    border-color: transparent;
-    color: var(--sobre-error);
-  }
-  .btn-enviar {
-    background: var(--boton-pri);
-    color: var(--sobre-boton-pri);
-  }
-  .btn-enviar:disabled { opacity: 0.45; cursor: not-allowed; }
-  .aviso-voz {
-    padding: 10px 12px;
-    border-radius: 11px;
-    background: var(--panel);
-    color: var(--txt2);
-    font-size: 0.78125rem;
-    display: grid;
-    gap: 4px;
-  }
-  .aviso-voz p { margin: 0; }
-  .link-grab { justify-self: start; min-height: 36px; padding: 0; }
-  .grab-box {
-    padding: 12px;
-    border-radius: 14px;
-    background: var(--panel);
-    border: 1px solid var(--linea);
-  }
+  .caja { display:grid; gap:10px; margin-top:6px; }
+  form { display:flex; align-items:stretch; gap:8px; }
+  input { flex:1; }
+  form button :global(.ic) { width:18px; height:18px; }
+  .escuchando { display:grid; gap:6px; font-size:14px; color:var(--txt2); }
 </style>
