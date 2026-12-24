@@ -134,7 +134,8 @@ test('las cuotas usan superficies opacas y las acciones secundarias usan el menÃ
   const leer = (ruta: string) => Bun.file(new URL(ruta, import.meta.url)).text();
   const cuotas = await leer('../modulos/cuotas/PanelCuotas.svelte');
   const cristal = await leer('./glass.css');
-  expect(cuotas).toMatch(/section \{[^}]*background:var\(--panel\)/);
+  expect(cuotas).toContain('<PantallaAjuste');
+  expect(cuotas).not.toMatch(/backdrop-filter|opacity:/);
   expect(cristal).not.toMatch(/--cuotas-(fondo|tarjeta)/);
   const trabajos = await leer('../modulos/trabajos/Trabajos.svelte');
   expect(trabajos).toContain('use:plegable={{ popover: true, efecto: menu }}');

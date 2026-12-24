@@ -15,14 +15,16 @@
     children?: Snippet; ocupado?: boolean;
   } = $props();
   const id = $props.id();
-  let raiz: HTMLElement, h1: HTMLElement;
+  let raiz: HTMLElement;
   let ancho = $state(0);
   const corte = 'polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 13px) 100%,0 100%)';
+
+  // El texto se arma letra por letra: con otro título hace falta otro elemento.
+  const armar = (nodo: HTMLElement) => ({ destroy: mezclarTexto(nodo, { dur: .42 }).matar });
 
   onMount(() => {
     const hijos = (selector: string) => [...raiz.querySelectorAll<HTMLElement>(selector)];
     const marcha = [
-      mezclarTexto(h1, { dur: .42 }),
       desde(hijos(':scope > .cabeza > :is(.texto > p, .acciones), .texto > p'), { x: -18, opacidad: 0 }, { dur: .32, retraso: .1, curva: 'expo.out' }),
       desde(hijos(':scope > .lineas > *'), { x: -34, opacidad: 0 }, { dur: .38, retraso: .16, escalonar: .05, curva: 'expo.out' }),
       ...hijos(':scope > .card > .escena').map(e => fotogramas(e, [
@@ -38,7 +40,7 @@
 <section class="pantalla-ajuste" bind:this={raiz} aria-labelledby={`${id}-titulo`} aria-busy={ocupado}>
   <header class="cabeza">
     <div class="texto">
-      <h1 id={`${id}-titulo`} bind:this={h1}>{titulo}</h1>
+      {#key titulo}<h1 id={`${id}-titulo`} use:armar>{titulo}</h1>{/key}
       {#if detalle}<p class:alerta>{detalle}</p>{/if}
     </div>
     {#if acciones}<div class="acciones">{@render acciones()}</div>{/if}

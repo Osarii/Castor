@@ -14,6 +14,8 @@
   import Principal from '../../src/lib/shell/Principal.svelte';
   import AjustesIntegrados from '../../src/lib/shell/AjustesIntegrados.svelte';
 
+  import { servicioCuotas } from '../../src/lib/modulos/cuotas/servicio';
+
   // Datos ficticios. ?seccion=cuotas&tema=light&caso=pendiente
   const q = new URLSearchParams(location.search), caso = q.get('caso');
   iniciarAccesibilidad();
@@ -23,6 +25,7 @@
     correoPendiente: caso === 'pendiente' ? 'nuevo.correo.bastante.largo@ejemplo-de-empresa.com' : '',
   };
   if (caso === 'error') authFde.errorCorreo = 'Ese correo pertenece a otra cuenta. Usa otro correo o consulta con la administración.';
+  if (!['sin-leer', 'vacio', 'error'].includes(caso ?? '')) void servicioCuotas.listar().then(l => l.forEach(c => void servicioCuotas.consultar(c.proveedor, c.id)));
   proyectos.cargado = true;
   tareasUI.cargado = true;
   usarNavegacion().irSeccion((q.get('seccion') ?? 'ajustes') as Seccion);
