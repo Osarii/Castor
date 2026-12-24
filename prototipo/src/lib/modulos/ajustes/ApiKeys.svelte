@@ -1,149 +1,140 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
-  import { tick } from 'svelte';
-  import { relleno } from '$lib/ui/movimiento';
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
+  import { onMount, tick } from 'svelte';
+  import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
+  import PantallaAjuste from './PantallaAjuste.svelte';
+  import LineaAjuste from './LineaAjuste.svelte';
+  import SelectorAjuste from './SelectorAjuste.svelte';
+  import Prisma from './dibujo/Prisma.svelte';
+  import Camino from './dibujo/Camino.svelte';
 
-  const nombres = {
-    anthropic: 'Anthropic / Claude', openai: 'OpenAI / Codex',
-    deepseek: 'DeepSeek', google: 'Google / Gemini', openrouter: 'OpenRouter',
-  };
-  const estados = { valida: 'Válida', invalida: 'Inválida', sin_probar: 'Sin probar' };
+  const nombres = { anthropic: 'Anthropic', openai: 'OpenAI', deepseek: 'DeepSeek', google: 'Google', openrouter: 'OpenRouter' };
+  const usa: Partial<Record<Proveedor, string>> = { anthropic: 'Claude', openai: 'Codex', google: 'Gemini' };
+  const estados = { valida: 'Sirve', invalida: 'No sirve', sin_probar: 'Sin probar' };
   type Proveedor = keyof typeof nombres;
-  type Fila = {
-    proveedor: Proveedor; ultimos: string; estado: keyof typeof estados;
-    modo: 'suscripcion' | 'api_key' | 'automatico';
-  };
+  type Modo = 'suscripcion' | 'api_key' | 'automatico';
+  type Fila = { proveedor: Proveedor; ultimos: string; estado: keyof typeof estados; modo: Modo };
   type Prueba = { fila: Fila; error?: string };
+  const proveedores = Object.keys(nombres) as Proveedor[];
+
+  const id = $props.id();
   let filas = $state<Fila[]>([]);
-  let proveedor = $state<Proveedor>('anthropic');
+  let elegido = $state<Proveedor>();
   let llave = $state('');
   let editar = $state(false);
-  let reemplazo = $state(false);
-  let confirmar = $state<Proveedor>();
+  let confirmar = $state(false);
   let ocupado = $state(false);
   let cargado = $state(false);
-  let aviso = $state('');
-  let error = $state('');
-  let boton = $state<HTMLButtonElement>();
-  let campo = $state<HTMLInputElement>();
+  let aviso = $state(''), error = $state('');
+  let campo = $state<HTMLInputElement>(), boton = $state<HTMLButtonElement>();
+
+  const malas = $derived(filas.filter(f => f.estado === 'invalida'));
+  const proveedor = $derived(elegido ?? malas[0]?.proveedor ?? filas[0]?.proveedor ?? 'anthropic');
+  const fila = $derived(filas.find(f => f.proveedor === proveedor));
+  const conPlan = $derived(proveedor === 'anthropic' || proveedor === 'openai');
 
   async function operar(accion: () => Promise<void>) {
-    ocupado = true;
-    error = ''; aviso = '';
+    ocupado = true; error = ''; aviso = '';
     try { await accion(); }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     finally { ocupado = false; }
   }
+  const cargar = () => operar(async () => { filas = await invoke<Fila[]>('api_keys_listar'); cargado = true; });
+  onMount(() => { void cargar(); });
 
-  const cargar = () => operar(async () => {
-    filas = await invoke<Fila[]>('api_keys_listar');
-    cargado = true;
+  function elegir(p: Proveedor) { elegido = p; editar = false; confirmar = false; llave = ''; aviso = ''; error = ''; }
+  async function abrir() { elegido = proveedor; llave = ''; editar = true; await tick(); campo?.focus(); }
+  async function cerrar() { editar = false; llave = ''; await tick(); boton?.focus(); }
+  const poner = (nueva: Fila) => { filas = [...filas.filter(f => f.proveedor !== nueva.proveedor), nueva]; };
+
+  const probar = (p: Proveedor) => operar(async () => {
+    const r = await invoke<Prueba>('api_key_probar', { proveedor: p });
+    poner(r.fila);
+    error = r.error ?? '';
+    if (!error) aviso = `La llave de ${nombres[p]} sirve.`;
   });
-  $effect(() => { void cargar(); });
-
-  async function abrir(p?: Proveedor) {
-    reemplazo = !!p;
-    proveedor = p ?? (Object.keys(nombres) as Proveedor[]).find(id => !filas.some(f => f.proveedor === id)) ?? 'anthropic';
-    llave = ''; editar = true;
-    await tick();
-    campo?.focus();
-  }
-
-  async function cerrar() {
-    editar = false; llave = '';
-    await tick();
-    boton?.focus();
-  }
-
-  function actualizar(fila: Fila) {
-    filas = [...filas.filter(f => f.proveedor !== fila.proveedor), fila];
-  }
-
-  function probar(p: Proveedor) {
-    return operar(async () => {
-      const r = await invoke<Prueba>('api_key_probar', { proveedor: p });
-      actualizar(r.fila);
-      error = r.error ?? '';
-      if (!error) aviso = `API key de ${nombres[p]} válida.`;
-    });
-  }
-
-  function guardar() {
-    return operar(async () => {
-      const r = await invoke<Prueba>('api_key_guardar', { proveedor, llave });
-      actualizar(r.fila);
-      await cerrar();
-      error = r.error ?? '';
-      if (!error) aviso = 'API key guardada y válida.';
-    });
-  }
-
-  function eliminar(p: Proveedor) {
-    return operar(async () => {
-      await invoke('api_key_eliminar', { proveedor: p });
-      filas = filas.filter(f => f.proveedor !== p);
-      confirmar = undefined;
-      aviso = 'API key eliminada.';
-      boton?.focus();
-    });
-  }
+  const guardar = (p: Proveedor) => operar(async () => {
+    const r = await invoke<Prueba>('api_key_guardar', { proveedor: p, llave });
+    poner(r.fila);
+    await cerrar();
+    error = r.error ?? '';
+    if (!error) aviso = 'Llave guardada. Sirve.';
+  });
+  const eliminar = (p: Proveedor) => operar(async () => {
+    await invoke('api_key_eliminar', { proveedor: p });
+    filas = filas.filter(f => f.proveedor !== p);
+    confirmar = false;
+    aviso = 'Llave eliminada.';
+  });
+  const cambiarModo = (p: Proveedor, modo: Modo) => operar(async () => { poner(await invoke<Fila>('api_key_modo', { proveedor: p, modo })); });
 </script>
 
-<Tarjeta>
-  <div class="acciones">
-    <button bind:this={boton} type="button" class="control-vista primaria-vista" use:relleno onclick={() => abrir()} disabled={ocupado || !cargado || editar || filas.length === 5}>Agregar API key</button>
-  </div>
-  {#if editar}
-    <form class="fila-editor" onsubmit={e => { e.preventDefault(); void guardar(); }}
-      >
-      <label>Proveedor<select class="control-vista" bind:value={proveedor} disabled={ocupado || reemplazo}>
-        {#each Object.entries(nombres) as [id, nombre] (id)}
-          {#if reemplazo ? id === proveedor : !filas.some(f => f.proveedor === id)}<option value={id}>{nombre}</option>{/if}
-        {/each}
-      </select></label>
-      <label>API key<input bind:this={campo} class="control-vista" type="password" onkeydown={e => { if (e.key === 'Escape' && !ocupado) { e.stopPropagation(); void cerrar(); } }} bind:value={llave} autocomplete="off" spellcheck={false} required disabled={ocupado} /></label>
-      <button type="submit" class="control-vista" disabled={ocupado || !llave.trim()}>Guardar y probar</button>
-      <button type="button" class="control-vista" onclick={cerrar} disabled={ocupado}>Cancelar</button>
-    </form>
-  {/if}
-  {#if !cargado && ocupado}<p role="status">Consultando el llavero…</p>{/if}
-  {#if cargado && !filas.length && !editar}<p>Las API keys son opcionales y se guardan en el llavero del sistema.</p>{/if}
-  {#each filas as fila (fila.proveedor)}
-    <div class="fila">
-      <div><strong>{nombres[fila.proveedor]}</strong><div class="dato">•••• {fila.ultimos} · {estados[fila.estado]}</div></div>
-        <select class="control-vista" aria-label={`Autenticación de ${nombres[fila.proveedor]}`} value={fila.modo} disabled={ocupado}
-          onchange={e => { const modo = e.currentTarget.value; void operar(async () => {
-            actualizar(await invoke<Fila>('api_key_modo', { proveedor: fila.proveedor, modo }));
-          }); }}>
-          {#if fila.proveedor === 'anthropic' || fila.proveedor === 'openai'}<option value="suscripcion">Suscripción</option>
-          {:else}<option value="suscripcion">Desactivada</option>{/if}
-          <option value="api_key">API key</option>
-          {#if fila.proveedor === 'anthropic' || fila.proveedor === 'openai'}<option value="automatico">Automático</option>{/if}
-        </select>
-      <div class="acciones">
-        {#if confirmar === fila.proveedor}
-          <button type="button" class="control-vista" onclick={() => eliminar(fila.proveedor)} disabled={ocupado}>Confirmar eliminación</button>
-          <button type="button" class="control-vista" onclick={() => { confirmar = undefined; }} disabled={ocupado}>Cancelar</button>
-        {:else}
-          <button type="button" class="control-vista" onclick={() => probar(fila.proveedor)} disabled={ocupado || editar}>Probar</button>
-          <button type="button" class="control-vista" onclick={() => abrir(fila.proveedor)} disabled={ocupado || editar}>Reemplazar</button>
-          <button type="button" class="control-vista" onclick={() => { confirmar = fila.proveedor; }} disabled={ocupado || editar}>Eliminar</button>
-        {/if}
-      </div>
+{#snippet dibujo(ancho: number)}
+  {#if !cargado}<div class="hueco">{#if ocupado}<CargaEscritorio mensaje="Consultando el llavero…" />{:else}<p>Sin datos para mostrar.</p>{/if}</div>
+  {:else}
+    {@const porFila = ancho < 560 ? 3 : 5}
+    <div class="llaves" style:grid-template-columns="repeat({porFila},minmax(0,1fr))">
+      {#each proveedores as p (p)}
+        {@const f = filas.find(x => x.proveedor === p)}
+        <button type="button" aria-pressed={proveedor === p} disabled={ocupado} onclick={() => elegir(p)}>
+          <svg width="110" height="104" aria-hidden="true"><Prisma x={6} y={98} ancho={62} alto={f ? 72 : 22} d={30} hueca={!f} tono={f?.estado === 'invalida' ? 'rojo' : f?.estado === 'valida' ? 'lista' : 'pieza'} /></svg>
+          <strong>{nombres[p]}</strong><span>{f ? `•••• ${f.ultimos}` : 'Sin llave'}</span><b class:rojo={f?.estado === 'invalida'}>{f ? estados[f.estado] : '—'}</b>
+        </button>
+      {/each}
+      {#if porFila === 5}<svg class="piso" width={ancho} height="20" aria-hidden="true"><Camino puntos={[[8, 10], [ancho - 20, 10]]} tono={malas.length ? 'corte' : filas.some(f => f.estado === 'valida') ? 'luz' : 'quieto'} /></svg>{/if}
     </div>
-  {/each}
-  {#if ocupado && cargado}<p role="status">Procesando la solicitud…</p>{/if}
-  {#if aviso}<p role="status">{aviso}</p>{/if}
-  {#if error}<p role="alert">{error} {#if !cargado}<button class="control-vista" onclick={cargar}>Reintentar</button>{/if}</p>{/if}
-</Tarjeta>
+  {/if}
+{/snippet}
+
+<PantallaAjuste {dibujo} encabezado="Llavero" ocupado={ocupado} mal={malas.length > 0} alerta={!cargado && !!error}
+  titulo={!cargado ? (error ? 'No se pudo leer el llavero' : 'Leyendo tus llaves') : malas.length ? `La llave de ${nombres[malas[0].proveedor]} no sirve` : filas.length ? 'Tus llaves' : 'Sin llaves guardadas'}
+  detalle={!cargado ? error || undefined : malas.length ? 'Reemplazala o usá tu suscripción.' : filas.length ? 'Se guardan en el llavero de esta compu.' : 'Son opcionales. Se guardan en el llavero de esta compu.'}
+  estado={cargado ? (filas.length === 1 ? '1 guardada' : `${filas.length} guardadas`) : undefined}>
+  {#snippet acciones()}{#if !cargado && error}<button type="button" class="aj-b grande" onclick={cargar}>Reintentar</button>{/if}{/snippet}
+  {#if cargado}
+    <LineaAjuste titulo={nombres[proveedor]} mal={fila?.estado === 'invalida'} detalle={`${usa[proveedor] ? `La usa ${usa[proveedor]}. ` : ''}${fila ? `Termina en ${fila.ultimos}. ${estados[fila.estado]}.` : 'Todavía no tiene llave.'}`}>
+      {#snippet control(cid, ayuda)}
+        {#if confirmar && fila}
+          <button type="button" class="aj-b lleno" disabled={ocupado} onclick={() => eliminar(proveedor)}>Sí, eliminar</button>
+          <button type="button" class="aj-b suelto" disabled={ocupado} onclick={() => confirmar = false}>Cancelar</button>
+        {:else}
+          {#if fila}
+            <button type="button" class="aj-b suelto" disabled={ocupado || editar} onclick={() => { elegido = proveedor; confirmar = true; }}>Eliminar</button>
+            <button type="button" class="aj-b" disabled={ocupado || editar} onclick={() => probar(proveedor)}>Probar</button>
+          {/if}
+          <button bind:this={boton} id={cid} aria-describedby={ayuda} type="button" class="aj-b" class:lleno={!fila || fila.estado === 'invalida'} disabled={ocupado || editar} aria-expanded={editar} aria-controls={`${id}-forma`} onclick={abrir}>{fila ? 'Reemplazar' : 'Agregar llave'}</button>
+        {/if}
+      {/snippet}
+      <form id={`${id}-forma`} class="aj-forma" hidden={!editar} onsubmit={e => { e.preventDefault(); void guardar(proveedor); }}>
+        <input bind:this={campo} class="aj-campo" type="password" aria-label={`API key de ${nombres[proveedor]}`} placeholder="API key" autocomplete="off" spellcheck={false} required disabled={ocupado} bind:value={llave}
+          onkeydown={e => { if (e.key === 'Escape' && !ocupado) { e.stopPropagation(); void cerrar(); } }} />
+        <button type="submit" class="aj-b lleno" disabled={ocupado || !llave.trim()}>Guardar y probar</button>
+        <button type="button" class="aj-b suelto" disabled={ocupado} onclick={cerrar}>Cancelar</button>
+      </form>
+      {#if ocupado}<p class="aj-aviso" role="status">Un momento…</p>{/if}
+      {#if aviso}<p class="aj-aviso" role="status">{aviso}</p>{/if}
+      {#if error}<p class="aj-aviso mal" role="alert">{error}</p>{/if}
+    </LineaAjuste>
+    {#if fila}
+      <LineaAjuste titulo="Con qué entra" detalle={fila.modo === 'automatico' ? 'Usa tu suscripción y, si hace falta, la llave.' : fila.modo === 'api_key' ? 'Usa la llave. El proveedor cobra por uso.' : conPlan ? 'Usa tu suscripción. La llave queda guardada sin usarse.' : 'La llave queda guardada sin usarse.'}>
+        {#snippet control()}<SelectorAjuste etiqueta={`Con qué entra ${nombres[proveedor]}`} valor={fila.modo} disabled={ocupado} elegir={modo => cambiarModo(proveedor, modo)}
+          opciones={conPlan ? [['suscripcion', 'Suscripción'], ['api_key', 'Llave'], ['automatico', 'Automático']] : [['suscripcion', 'Apagada'], ['api_key', 'Llave']]} />{/snippet}
+      </LineaAjuste>
+    {/if}
+  {/if}
+</PantallaAjuste>
 
 <style>
-  .fila, .fila-editor { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 0; border-top:1px solid var(--linea); }
-  .fila > :first-child { flex:1; min-width:135px; }
-  .acciones { display:flex; flex-wrap:wrap; gap:5px; }
-  .fila-editor { align-items:end; }
-  .fila-editor label { display:grid; gap:4px; }
-  .dato, p { color:var(--txt2); font-size:.8125rem; }
-  [role=alert] { color:var(--rojo); overflow-wrap:anywhere; }
+  .hueco { display:grid; place-items:center; min-height:180px; color:var(--txt2); }
+  .hueco p { margin:0; }
+  .llaves { position:relative; display:grid; gap:18px 0; }
+  .piso { position:absolute; left:0; top:106px; pointer-events:none; overflow:visible; }
+  .llaves button { display:flex; flex-direction:column; align-items:flex-start; min-width:0; height:auto; padding:0 6px 6px; border-radius:0; font:400 15px/1.4 var(--sans); text-align:start; color:var(--txt2); }
+  .llaves button > svg { display:block; margin:0 0 30px -6px; max-width:100%; overflow:visible; }
+  .llaves strong { font-size:16px; font-weight:600; color:var(--txt); }
+  .llaves b { padding:2px 0 5px; border-bottom:3px solid transparent; font:700 22px/1.15 var(--titulo); color:var(--hoy-titulo); }
+  .llaves b.rojo { color:var(--hoy-rojo-texto); }
+  .llaves button:hover b { border-color:var(--aj-hilo); }
+  .llaves button[aria-pressed='true'] b { border-color:var(--hoy-titulo); }
+  .llaves button:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:2px; }
 </style>

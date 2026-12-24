@@ -6,6 +6,7 @@ export type PantallaMenu = { id: string; nombre: string };
 /** Pantallas de adentro de cada opción. Cuotas y Reglas son secciones propias de la navegación. */
 export const pantallasAjustes: Partial<Record<PestanaAjustes, readonly PantallaMenu[]>> = {
   ajustes: [{ id: 'cuenta', nombre: 'Cuenta' }, { id: 'compu', nombre: 'Esta compu' }, { id: 'voz', nombre: 'Voz' }, { id: 'avisos', nombre: 'Avisos' }],
+  llaves: [{ id: 'sesiones', nombre: 'Sesiones' }, { id: 'keys', nombre: 'API keys' }],
   cuotas: [{ id: 'cuotas', nombre: 'Cuotas' }, { id: 'cupos', nombre: 'Reglas y modelos' }],
 };
 

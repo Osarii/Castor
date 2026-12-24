@@ -18,7 +18,26 @@ const cerebro: Record<string, (d: any) => unknown> = {
   cupos_consultar: d => ({ clave: 'k', estado: structuredClone(reglas), lectura: lectura(d.proveedor, d.cuenta) }),
   cupos_confirmar: () => { reglas.cuentas = {}; return structuredClone(reglas); },
 };
+const cuentasAgente: Record<string, any[]> = {
+  codex: [['predeterminada', 'Principal', true], ['trabajo', 'Trabajo', false]].map(([id, nombre, p]) => ({ id, nombre, ruta: `/Users/ejemplo/.codex-${id}`, predeterminada: p, elegida: p, sesion_iniciada: true, estado_sesion: 'sesion_activa', detalle: '', correo: 'jared@ejemplo.com' })),
+  claude: [{ id: 'predeterminada', nombre: 'Principal', ruta: '/Users/ejemplo/.claude', predeterminada: true, elegida: true, sesion_iniciada: caso !== 'normal', estado_sesion: caso === 'normal' ? 'sin_sesion' : 'sesion_activa', detalle: '' }, { id: 'personal', nombre: 'Personal', ruta: '/Users/ejemplo/.claude-personal', predeterminada: false, elegida: false, sesion_iniciada: false, estado_sesion: 'sin_sesion', detalle: '' }],
+  agy: [{ id: 'predeterminada', nombre: 'Principal', ruta: '/Users/ejemplo/.agy', predeterminada: true, elegida: true, sesion_iniciada: false, estado_sesion: 'no_comprobable', detalle: 'No se puede comprobar' }],
+};
+let llavesApi: any[] = caso === 'vacio' ? [] : [{ proveedor: 'anthropic', ultimos: 'a1b2', estado: 'valida', modo: 'automatico' }, { proveedor: 'deepseek', ultimos: '99zz', estado: caso === 'normal' ? 'invalida' : 'sin_probar', modo: 'api_key' }];
+let fases = 3;
 Object.assign(extras, {
+  cuentas_agente_listar: (d: any) => { if (caso === 'error') throw 'x'; return structuredClone(cuentasAgente[d.proveedor]); },
+  cuentas_agente_estado: (d: any) => cuentasAgente[d.proveedor].find(c => c.id === d.id),
+  cuentas_agente_crear: (d: any) => ({ ...cuentasAgente.claude[1], id: 'nueva', nombre: d.nombre }),
+  cuentas_agente_elegir: () => null,
+  agentes_registro: () => ['codex', 'claude', 'agy', 'gemini', 'ollama'].map(id => ({ id, nombre: id, instalado: id !== 'gemini' || caso !== 'normal', estado_sesion: 'sesion_activa' })),
+  ajuste_rtk: () => ({ activo: true, disponible: true }), guardar_ajuste_rtk: (d: any) => ({ activo: d.activo, disponible: true }),
+  llavero_antigravity: () => ({ activo: false, fijado_por_entorno: false }), guardar_llavero_antigravity: (d: any) => ({ activo: d.activo, fijado_por_entorno: false }),
+  api_keys_listar: () => { if (caso === 'error') throw 'El llavero no respondió.'; return llavesApi; },
+  api_key_probar: (d: any) => ({ fila: { ...llavesApi.find(f => f.proveedor === d.proveedor), estado: 'valida' } }),
+  api_key_modo: (d: any) => ({ ...llavesApi.find(f => f.proveedor === d.proveedor), modo: d.modo }),
+  concurrencia_fases_global: () => { if (caso === 'error') throw 'x'; return fases; }, guardar_concurrencia_fases_global: (d: any) => { fases = d.maximo; },
+  ajuste_chat_nuevo: () => true, guardar_ajuste_chat_nuevo: () => null,
   escritorio_edicion: () => null,
   cuotas_cuentas: () => { if (caso === 'error') throw 'x'; return cuentas; },
   cuota_cuenta: (d: any) => lectura(d.proveedor, d.cuenta),

@@ -32,6 +32,8 @@
     'ajustes:cuenta': () => import('$lib/modulos/ajustes/Cuenta.svelte'),
     'ajustes:compu': () => import('$lib/modulos/ajustes/EstaCompu.svelte'),
     'ajustes:voz': () => import('$lib/modulos/ajustes/Voz.svelte'),
+    'llaves:sesiones': () => import('$lib/modulos/ajustes/Sesiones.svelte'),
+    'llaves:keys': () => import('$lib/modulos/ajustes/ApiKeys.svelte'),
     'cuotas:cuotas': () => import('$lib/modulos/cuotas/PanelCuotas.svelte'),
     'cuotas:cupos': () => import('$lib/modulos/ajustes/ReglasAjuste.svelte'),
     'ajustes:avisos': () => import('$lib/modulos/ajustes/AvisosSistema.svelte'),
@@ -67,8 +69,6 @@
       {#await abrirVistaDiferida(() => import('$lib/modulos/ajustes/Ajustes.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default categoria="apariencia" />{/await}
     {:else if pestana === 'ajustes-agentes'}
       {#await abrirVistaDiferida(() => import('$lib/modulos/ajustes/Ajustes.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default categoria="agentes" />{/await}
-    {:else if pestana === 'llaves'}
-      {#await abrirVistaDiferida(() => import('$lib/modulos/ajustes/CuentasIA.svelte'))}<CargaEscritorio mensaje="Cargando cuentas…" />{:then modulo}<modulo.default mac={esMac} />{/await}
     {:else if pestana === 'presupuesto'}
       {#await abrirVistaDiferida(() => import('$lib/modulos/cerebro/Cupos.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default vista="gasto" />{/await}
     {:else if !authFde.usuario?.esFde}
