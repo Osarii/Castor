@@ -51,7 +51,7 @@ struct Raiz: View {
         .background(Color.fondo.ignoresSafeArea())
         // Se consulta la Mac solo con la app a la vista.
         .task(id: "\(fase == .active)-\(almacen.conexion?.token ?? "")") { if fase == .active, almacen.conexion != nil { await almacen.seguir() } }
-        .alert("Quimera", isPresented: Binding(get: { almacen.mensaje != nil }, set: { if !$0 { almacen.mensaje = nil } })) {
+        .alert("Quimera", isPresented: Binding(get: { almacen.mensaje != nil && !almacen.hojaMuestraMensaje }, set: { if !$0 { almacen.mensaje = nil } })) {
             Button("Entendido") {}
         } message: { Text(almacen.mensaje ?? "") }
     }

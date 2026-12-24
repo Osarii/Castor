@@ -49,6 +49,8 @@ struct PantallaRespuesta: View {
         .background(Color.rojo)
         .presentationBackground(Color.rojo)
         .interactiveDismissDisabled(almacen.ocupados.contains(proyecto.id))
+        .onAppear { almacen.hojaMuestraMensaje = true }
+        .onDisappear { almacen.hojaMuestraMensaje = false }
         // El mensaje de la raíz queda tapado por la hoja: acá se muestra el mismo.
         .alert("Quimera", isPresented: Binding(get: { almacen.mensaje != nil }, set: { if !$0 { almacen.mensaje = nil } })) {
             Button("Entendido") {}

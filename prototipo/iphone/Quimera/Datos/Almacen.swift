@@ -37,6 +37,8 @@ final class Almacen {
     /// La Mac atiende una consulta a la vez, sin importar la fase.
     private(set) var preguntando = false
     var mensaje: String?
+    /// Con una hoja abierta el mensaje lo muestra ella: dos alertas a la vez cerraban la hoja sin decir nada.
+    var hojaMuestraMensaje = false
     /// Respuestas a medio escribir, por pregunta: cerrar la hoja o perder la señal no las borra.
     var borradores: [String: String] = [:]
     /// Portadas que ya se armaron: volver de otra pestaña no repite la entrada.

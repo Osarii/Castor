@@ -120,7 +120,7 @@ private struct Capturas: View {
                 HStack(spacing: 4) {
                     ForEach(disponibles, id: \.self) { c in
                         Button { withAnimation(.seleccion) { elegida = c } } label: {
-                            Text(c.nombre).font(.subheadline.weight(.semibold)).foregroundStyle(c == actual ? Color.tinta : .texto2).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(c.nombre).font(.subheadline.weight(.semibold)).foregroundStyle(c == actual ? Color.tinta : .texto2).lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 10)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background { if c == actual { Capsule().fill(Color.crema).matchedGeometryEffect(id: "marca", in: marca) } }
                                 .contentShape(.capsule)
