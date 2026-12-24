@@ -48,14 +48,18 @@ struct Conexion: Codable, Equatable {
 struct Vinculo: Decodable { let token: String; let comprobacion: String; let equipo: String }
 
 struct Cliente: Sendable {
-    private static let sesion: URLSession = {
+    private static let sesion = crearSesion(espera: 12)
+    /// Para lo que la Mac le consulta a un agente y puede tardar.
+    private static let sesionPaciente = crearSesion(espera: 75)
+
+    private static func crearSesion(espera: TimeInterval) -> URLSession {
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 12
+        c.timeoutIntervalForRequest = espera
         c.waitsForConnectivity = false
         c.httpCookieStorage = nil
         c.urlCache = nil
         return URLSession(configuration: c)
-    }()
+    }
 
     static func vincular(_ codigo: CodigoMac, nombre: String) async throws -> Vinculo {
         try await pedir(codigo.direccion, "/v1/vincular", metodo: "POST", cuerpo: ["codigo": codigo.codigo, "nombre": nombre])
@@ -65,6 +69,11 @@ struct Cliente: Sendable {
 
     func lista() async throws -> Lista { try await Self.pedir(conexion.direccion, "/v1/proyectos", token: conexion.token) }
     func detalle(_ id: String) async throws -> Detalle { try await Self.pedir(conexion.direccion, "/v1/proyectos/\(id)", token: conexion.token) }
+    func cuotas() async throws -> [Cuota] { (try await Self.pedir(conexion.direccion, "/v1/cuotas", token: conexion.token, paciente: true) as Cuotas).cuentas }
+    func fase(_ id: String, de proyecto: String) async throws -> DetalleFase { try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/fases/\(id)", token: conexion.token) }
+    func captura(_ cual: Captura, fase: String, de proyecto: String) async throws -> Data {
+        try await Self.datos(conexion.direccion, "/v1/proyectos/\(proyecto)/fases/\(fase)/capturas/\(cual.rawValue)", token: conexion.token)
+    }
     func desvincular() async throws { let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/vinculo", metodo: "DELETE", token: conexion.token) }
 
     /// Solo se llama después de la confirmación del usuario.
@@ -74,10 +83,28 @@ struct Cliente: Sendable {
         let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/acciones", metodo: "POST", cuerpo: cuerpo, token: conexion.token)
     }
 
+    /// Solo se llama después de la confirmación del usuario.
+    func responder(_ texto: String, a pregunta: Pregunta, fase: String, en proyecto: String) async throws {
+        let cuerpo: [String: Any] = ["fase": fase, "mision": pregunta.mision, "respuesta": texto, "confirmado": true]
+        let _: Vacio = try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/respuestas", metodo: "POST", cuerpo: cuerpo, token: conexion.token)
+    }
+
+    /// Solo se llama después de la confirmación del usuario: gasta cuota.
+    func preguntar(_ texto: String, fase: String, en proyecto: String) async throws -> String {
+        struct R: Decodable { let respuesta: String }
+        let r: R = try await Self.pedir(conexion.direccion, "/v1/proyectos/\(proyecto)/preguntas", metodo: "POST", cuerpo: ["fase": fase, "pregunta": texto, "confirmado": true], token: conexion.token, paciente: true)
+        return r.respuesta
+    }
+
     private struct Vacio: Decodable {}
     private struct Rechazo: Decodable { let error: String; let mensaje: String }
 
-    private static func pedir<T: Decodable>(_ destino: String, _ ruta: String, metodo: String = "GET", cuerpo: [String: Any]? = nil, token: String? = nil) async throws -> T {
+    private static func pedir<T: Decodable>(_ destino: String, _ ruta: String, metodo: String = "GET", cuerpo: [String: Any]? = nil, token: String? = nil, paciente: Bool = false) async throws -> T {
+        let datos = try await datos(destino, ruta, metodo: metodo, cuerpo: cuerpo, token: token, paciente: paciente)
+        do { return try JSONDecoder.quimera.decode(T.self, from: datos) } catch { throw Falla.mensaje("Actualizá la app: la Mac respondió algo que esta versión no entiende.") }
+    }
+
+    private static func datos(_ destino: String, _ ruta: String, metodo: String = "GET", cuerpo: [String: Any]? = nil, token: String? = nil, paciente: Bool = false) async throws -> Data {
         guard let url = URL(string: "http://\(destino)\(ruta)") else { throw Falla.sinConexion }
         var p = URLRequest(url: url)
         p.httpMethod = metodo
@@ -87,14 +114,12 @@ struct Cliente: Sendable {
             p.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let datos: Data, respuesta: URLResponse
-        do { (datos, respuesta) = try await sesion.data(for: p) } catch {
+        do { (datos, respuesta) = try await (paciente ? sesionPaciente : sesion).data(for: p) } catch {
             if Task.isCancelled { throw CancellationError() }
             throw Falla.sinConexion
         }
         let estado = (respuesta as? HTTPURLResponse)?.statusCode ?? 0
-        if (200..<300).contains(estado) {
-            do { return try JSONDecoder.quimera.decode(T.self, from: datos) } catch { throw Falla.mensaje("Actualizá la app: la Mac respondió algo que esta versión no entiende.") }
-        }
+        if (200..<300).contains(estado) { return datos }
         let rechazo = try? JSONDecoder.quimera.decode(Rechazo.self, from: datos)
         switch rechazo?.error {
         case "pendiente": throw Falla.porAprobar

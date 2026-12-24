@@ -4,6 +4,7 @@ mod internet;
 mod importacion;
 mod internet_policy;
 mod auth_github;
+mod captura_movil;
 mod movil;
 mod skills;
 mod cerebro;

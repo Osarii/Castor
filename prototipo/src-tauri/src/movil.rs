@@ -3,8 +3,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use fiber_rs::resumen_movil::{self, AccionMovil};
-use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo};
+use fiber_rs::resumen_movil::{self, AccionMovil, CapturaMovil};
+use crate::cuotas::resumen::ResumenCuotaCuenta;
+use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta, Consulta};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
@@ -51,6 +52,30 @@ impl Motor for MotorQuimera {
         }))
     }
 
+    fn fase(&self, id: String, fase: String) -> Futuro<Result<Option<Value>, String>> {
+        let data = crate::rutas_datos::directorio_datos(&self.0);
+        let datos = self.0.path().app_data_dir().map_err(|e| e.to_string());
+        Box::pin(leer(move || {
+            let (data, datos) = (data?, datos?);
+            let Some(mut d) = resumen_movil::detalle_fase(&data, &id, &fase)? else { return Ok(None) };
+            d.capturas = [CapturaMovil::Antes, CapturaMovil::Despues, CapturaMovil::Movil].into_iter()
+                .filter(|c| resumen_movil::captura(&data, &id, &fase, *c).ok().flatten()
+                    .is_some_and(|r| crate::captura_movil::existe(&datos, &r, *c)))
+                .collect();
+            serde_json::to_value(d).map(Some).map_err(|e| e.to_string())
+        }))
+    }
+
+    fn captura(&self, id: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>> {
+        let data = crate::rutas_datos::directorio_datos(&self.0);
+        let datos = self.0.path().app_data_dir().map_err(|e| e.to_string());
+        Box::pin(leer(move || {
+            let Some(cual) = CapturaMovil::desde(&cual) else { return Ok(None) };
+            let Some(registrada) = resumen_movil::captura(&data?, &id, &fase, cual)? else { return Ok(None) };
+            crate::captura_movil::imagen(&datos?, &registrada, cual)
+        }))
+    }
+
     fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>> {
         let app = self.0.clone();
         Box::pin(async move {
@@ -72,6 +97,61 @@ impl Motor for MotorQuimera {
             }
         })
     }
+
+    fn cuotas(&self) -> Futuro<Result<Value, String>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            Ok(crate::cuotas::cuotas_resumen_hoy(app).await?.iter().map(cuota_visible).collect())
+        })
+    }
+
+    fn preguntar(&self, c: Consulta) -> Futuro<Result<String, Rechazo>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            crate::plan_vivo::preguntar_desde_telefono(app, c.proyecto, c.fase, &c.pregunta).await.map_err(|e| rechazo_pregunta(&e))
+        })
+    }
+
+    fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            // La copia de prueba conserva las carpetas reales de los proyectos: ahí no se despacha nada.
+            if crate::prueba_ui::activa() { return Err(Rechazo::NoDisponible("En el modo de prueba no se envían respuestas.".into())); }
+            let data = crate::rutas_datos::directorio_datos(&app).map_err(Rechazo::Fallo)?;
+            let datos = leer(move || resumen_movil::datos_respuesta(&data, &r.proyecto, &r.fase, &r.mision, &r.respuesta))
+                .await.map_err(|_| Rechazo::Fallo("Quimera no pudo leer la pregunta.".into()))?
+                .ok_or_else(|| rechazo_respuesta("CEREBRO_PREGUNTA_CAMBIO"))?;
+            crate::cerebro::cerebro(app, "responder".into(), datos).await.map(|_| ()).map_err(|e| rechazo_respuesta(&e))
+        })
+    }
+}
+
+fn rechazo_pregunta(error: &str) -> Rechazo {
+    if error == crate::asistente::OCUPADO { return Rechazo::NoDisponible("Claude está contestando otra pregunta. Probá en un momento.".into()); }
+    Rechazo::Fallo(fiber_rs::ahora_fase::lenguaje_llano(error, "Claude no pudo responder. Probá de nuevo en un momento."))
+}
+
+/// Lo que el teléfono necesita de una cuenta. El motivo técnico se queda en la Mac.
+fn cuota_visible(c: &ResumenCuotaCuenta) -> Value {
+    let motivo = c.sin_dato.then(|| match c.motivo.as_deref() {
+        Some("Solo uso local") => "No informa cuánto queda.".into(),
+        m => fiber_rs::ahora_fase::lenguaje_llano(&fiber_rs::pregunta_fase::limpiar_texto_seguro(m.unwrap_or_default(), 160), "No se pudo leer la cuota."),
+    });
+    json!({
+        "id": c.id, "agente": c.proveedor_nombre, "cuenta": c.cuenta_nombre,
+        "sesion": c.sesion_disponible.map(|p| json!({ "disponible": p, "reinicio": c.sesion_reinicio_unix })),
+        "semana": c.semana_disponible.map(|p| json!({ "disponible": p, "reinicio": c.semana_reinicio_unix })),
+        "motivo": motivo,
+    })
+}
+
+/// Los códigos del motor se traducen: el teléfono solo recibe frases para la persona.
+fn rechazo_respuesta(error: &str) -> Rechazo {
+    if error.starts_with("CEREBRO_PREGUNTA_CAMBIO") { return Rechazo::NoDisponible("Esa pregunta ya se respondió o cambió.".into()); }
+    if error.starts_with("CEREBRO_DESPACHO") {
+        return Rechazo::Fallo("La respuesta quedó guardada, pero el agente no arrancó. Tocá Continuar en el proyecto.".into());
+    }
+    Rechazo::Fallo(fiber_rs::ahora_fase::lenguaje_llano(error, "Quimera no pudo guardar la respuesta. Probá de nuevo o respondé en la Mac."))
 }
 
 fn nombre_equipo() -> String {
@@ -89,6 +169,14 @@ pub fn iniciar(app: &AppHandle) {
     });
     if let Ok(p) = &puerta {
         if !crate::prueba_ui::activa() { tauri::async_runtime::spawn(p.clone().mantener()); }
+        // La copia de prueba nunca escucha en Tailscale. Ver docs/tester-codex.md.
+        #[cfg(debug_assertions)]
+        if let (Some(datos), Some(puerto)) = (crate::prueba_ui::datos(), std::env::var("CASTOR_PRUEBA_TELEFONO").ok().and_then(|v| v.parse().ok())) {
+            let (p, archivo) = (p.clone(), datos.join("telefono-prueba.txt"));
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = p.atender_prueba(puerto, archivo).await { eprintln!("La puerta de prueba del teléfono no abrió: {e}"); }
+            });
+        }
     }
     app.manage(Movil(puerta));
 }
@@ -114,6 +202,44 @@ pub fn telefono_quitar(movil: State<'_, Movil>, id: String) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn una_cuota_sin_dato_lo_dice_y_no_muestra_el_motivo_tecnico() {
+        let cuenta = |v: Value| cuota_visible(&serde_json::from_value(v).unwrap());
+        let base = json!({ "id": "codex:1", "proveedor": "codex", "proveedor_nombre": "Codex", "cuenta_id": "1", "cuenta_nombre": "Trabajo", "tono": "rojo", "sin_dato": false,
+            "sesion_disponible": 12, "sesion_reinicio_unix": 1_800_000_000u64 });
+        let v = cuenta(base.clone());
+        assert_eq!((&v["sesion"]["disponible"], &v["sesion"]["reinicio"]), (&json!(12), &json!(1_800_000_000u64)));
+        assert!(v["semana"].is_null() && v["motivo"].is_null() && v.get("cuenta_id").is_none());
+        let mut sin = base;
+        sin["sesion_disponible"] = Value::Null;
+        sin["sin_dato"] = json!(true);
+        sin["motivo"] = json!("CODEX_RPC stderr en /Users/persona/.codex/auth.json");
+        let v = cuenta(sin);
+        assert!(v["sesion"].is_null());
+        assert_eq!(v["motivo"], "No se pudo leer la cuota.");
+    }
+
+    #[test]
+    fn preguntar_sin_ventana_queda_solo_para_el_telefono() {
+        // El escritorio conserva su control y la entrada sin ventana no es un comando de la interfaz.
+        let (asistente, lib) = (include_str!("asistente.rs"), include_str!("lib.rs"));
+        let escritorio = asistente.split("pub(crate) async fn ejecutar_consulta_estructurada").nth(1).unwrap().split("consulta_sin_ventana(").next().unwrap();
+        assert!(escritorio.contains("is_focused") && escritorio.contains("return Err"));
+        assert!(!lib.contains("consulta_sin_ventana") && !lib.contains("preguntar_desde_telefono"));
+        assert!(matches!(rechazo_pregunta(crate::asistente::OCUPADO), Rechazo::NoDisponible(_)));
+        let Rechazo::Fallo(m) = rechazo_pregunta("stderr: {\"x\"} CLI_FAILED") else { panic!() };
+        assert!(!m.contains("stderr"));
+    }
+
+    #[test]
+    fn una_respuesta_rechazada_no_muestra_codigos_del_motor() {
+        assert!(matches!(rechazo_respuesta("CEREBRO_PREGUNTA_CAMBIO: actualiza"), Rechazo::NoDisponible(_)));
+        for e in ["CEREBRO_DESPACHO: respuesta guardada; continúa", "CEREBRO_PROYECTO: carpeta local no disponible", "STORE_LOCKED: ocupado"] {
+            let Rechazo::Fallo(m) = rechazo_respuesta(e) else { panic!("{e}") };
+            assert!(!m.contains("CEREBRO") && !m.contains("STORE"), "{m}");
+        }
+    }
 
     #[test]
     fn el_telefono_solo_alcanza_cinco_ordenes_del_motor() {

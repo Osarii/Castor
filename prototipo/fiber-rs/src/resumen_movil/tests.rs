@@ -121,3 +121,34 @@ fn recorta_textos_largos_sin_partir_caracteres() {
     assert_eq!(corto.chars().count(), 10);
     assert!(corto.ends_with('…'));
 }
+
+#[test]
+fn una_pregunta_llega_completa_y_solo_se_responde_la_vigente() {
+    let d = dir();
+    let creado = objetivo(&d, &[EstadoTarea::Verificada, EstadoTarea::Pendiente]);
+    let larga = format!("¿Cuál opción preferís?\n1. Mapa en {SECRETO}/mapa\n2. {}", "lista ".repeat(150));
+    let mision = uuid::Uuid::new_v4().to_string();
+    let mut store = StorePorOperacion::nuevo(d.clone());
+    store.cambiar(&creado.id, "preguntar", &mut |o| {
+        o.tareas[1].estado = EstadoTarea::EsperandoAprobacion;
+        o.tareas[1].motivo = format!("CEREBRO_PREGUNTA: {larga}");
+        o.tareas[1].mision = Some(mision.clone());
+        Ok(())
+    }).unwrap();
+    let p = listar(&d, &|_| false).unwrap().remove(0);
+    let aviso = p.aviso.unwrap();
+    let pregunta = aviso.pregunta.unwrap();
+    assert_eq!((aviso.fase.as_str(), pregunta.mision.as_str()), ("fase-2", mision.as_str()));
+    assert!(pregunta.texto.starts_with("¿Cuál opción preferís?\n1. Mapa en "), "{}", pregunta.texto);
+    assert!(pregunta.texto.chars().count() > MAX_DETALLE && !pregunta.texto.contains(SECRETO));
+
+    let datos = |fase: &str, mision: &str| datos_respuesta(&d, &creado.id, fase, mision, "La 2").unwrap();
+    let vigente = datos("fase-2", &mision).unwrap();
+    assert_eq!((vigente["repo"].as_str(), vigente["respuesta"].as_str()), (Some(SECRETO), Some("La 2")));
+    assert!(datos("fase-1", &mision).is_none());
+    assert!(datos("fase-2", "otra").is_none());
+    assert!(datos_respuesta(&d, "otro", "fase-2", &mision, "La 2").unwrap().is_none());
+    store.cambiar(&creado.id, "cancelar", &mut |o| { o.cancelado = true; Ok(()) }).unwrap();
+    assert!(datos("fase-2", &mision).is_none());
+    std::fs::remove_dir_all(d).unwrap();
+}

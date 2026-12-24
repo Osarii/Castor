@@ -159,20 +159,7 @@ pub async fn preguntar_fase_en_curso(
     if crate::plan_vivo_demo::activo() {
         return Ok(crate::plan_vivo_demo::responder_pregunta(&pregunta));
     }
-    let data = crate::rutas_datos::directorio_datos_o_temporal(&app);
-    let contexto = tauri::async_runtime::spawn_blocking(move || {
-        fiber_rs::pregunta_fase::armar_contexto_fase(&data, &objetivo_id, &tarea_id)
-    })
-    .await
-    .map_err(|e| format!("Fallo interno al preparar el contexto de la fase: {e}"))??;
-
-    let contexto_bytes = serde_json::to_string(&contexto).map(|s| s.len()).unwrap_or(0);
-    let datos = json!({
-        "pregunta": pregunta,
-        "contexto": contexto,
-    })
-    .to_string();
-
+    let (datos, contexto_bytes) = datos_pregunta(&app, objetivo_id, tarea_id, &pregunta).await?;
     let salida = crate::asistente::ejecutar_consulta_estructurada(
         app,
         id,
@@ -189,6 +176,41 @@ pub async fn preguntar_fase_en_curso(
         texto,
         contexto_bytes,
     })
+}
+
+/// Pregunta hecha desde el teléfono, con la cuenta de Claude elegida en Quimera y el mismo contexto de solo lectura.
+pub(crate) async fn preguntar_desde_telefono(app: tauri::AppHandle, objetivo_id: String, tarea_id: String, pregunta: &str) -> Result<String, String> {
+    let pregunta = fiber_rs::pregunta_fase::validar_pregunta(pregunta)?;
+    let (datos, _) = datos_pregunta(&app, objetivo_id, tarea_id, &pregunta).await?;
+    let salida = crate::asistente::consulta_sin_ventana(
+        app,
+        uuid::Uuid::new_v4().to_string(),
+        crate::asistente::IA::Claude,
+        None,
+        INSTRUCCIONES_PREGUNTA_FASE.into(),
+        esquema_respuesta_texto(),
+        datos,
+    )
+    .await?;
+    validar_salida_pregunta(&salida)
+}
+
+/// Pregunta y contexto limpio de la fase, con el tamaño del contexto.
+async fn datos_pregunta(app: &tauri::AppHandle, objetivo_id: String, tarea_id: String, pregunta: &str) -> Result<(String, usize), String> {
+    let data = crate::rutas_datos::directorio_datos_o_temporal(app);
+    let contexto = tauri::async_runtime::spawn_blocking(move || {
+        fiber_rs::pregunta_fase::armar_contexto_fase(&data, &objetivo_id, &tarea_id)
+    })
+    .await
+    .map_err(|e| format!("Fallo interno al preparar el contexto de la fase: {e}"))??;
+
+    let contexto_bytes = serde_json::to_string(&contexto).map(|s| s.len()).unwrap_or(0);
+    let datos = json!({
+        "pregunta": pregunta,
+        "contexto": contexto,
+    })
+    .to_string();
+    Ok((datos, contexto_bytes))
 }
 
 #[cfg(test)]

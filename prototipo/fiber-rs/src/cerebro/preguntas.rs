@@ -45,6 +45,11 @@ pub(crate) fn esperando(t: &Tarea) -> bool {
     t.estado == EstadoTarea::EsperandoAprobacion && es_error(&t.motivo)
 }
 
+/// Texto y corrida de la pregunta vigente. Una respuesta solo vale para esa misma corrida.
+pub(crate) fn vigente(t: &Tarea) -> Option<(&str, &str)> {
+    esperando(t).then(|| t.motivo.trim_start_matches(PREFIJO)).zip(t.mision.as_deref())
+}
+
 /// No se devuelve el coste de invocaciones reales: solo la reserva que no llegó a usarse.
 pub(crate) fn conciliar(o: &mut Objetivo, i: usize, e: &EvidenciaCorrida, cancelada: bool) -> bool {
     if !es_pregunta(e) { return false }

@@ -31,6 +31,16 @@ Tauri dirige sus datos y logs a la copia. En macOS 14 o posterior, WebKit admini
 
 El escritorio abre con `prueba@quimera.local` directamente en debug con el modo de prueba activo. Usá la compilación de Tauri del ejemplo para que el frontend también se construya en modo debug. La sesión ficticia se mantiene en memoria y omite la autenticación de Supabase y GitHub. El servidor embebido usa un token nuevo en memoria, conserva el identificador de la cuenta local de la copia y cambia allí el hash del token. En modo de prueba se omiten la instancia única, la recuperación automática de objetivos y el vigilante de cuota. Fiber conserva el ejecutor `fail_closed` y las acciones de objetivos que pueden iniciar trabajo quedan deshabilitadas.
 
+## Probar la app del iPhone contra la copia
+
+Agregá `CASTOR_PRUEBA_TELEFONO=8791` al arrancar. La puerta del teléfono escucha solo en `127.0.0.1` con ese puerto, deja el código en `$datos/telefono-prueba.txt` y aprueba sola al simulador que lo use. Existe solo en debug y con el modo de prueba activo; las respuestas que despachan agentes y las consultas a la IA siguen apagadas.
+
+```sh
+SIMCTL_CHILD_QUIMERA_CODIGO="$(cat "$datos/telefono-prueba.txt")" xcrun simctl launch booted cr.quimera.iphone
+```
+
+Un simulador puede guardar un vínculo anterior con la Mac real: usá uno sin vincular o compilá la app con otro identificador.
+
 ## Leer el puente
 
 Desde otra terminal define `datos` con la misma ruta. `ui-bridge.json` tiene tres campos cuando el modo de prueba está activo.

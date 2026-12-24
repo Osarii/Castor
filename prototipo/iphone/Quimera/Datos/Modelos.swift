@@ -30,7 +30,13 @@ enum EstadoPaso: String, ConRespaldo {
 
 struct AccionPosible: Decodable, Hashable { let accion: Accion; let fase: String?; let usaCuota: Bool }
 struct Fase: Decodable, Hashable, Identifiable { let id: String; let titulo: String; let estado: EstadoFase }
-struct Aviso: Decodable, Hashable { let fase: String; let titulo: String; let detalle: String; let revisor: String? }
+/// `mision` identifica la corrida que preguntó: la Mac rechaza una respuesta a una pregunta que ya cambió.
+struct Pregunta: Decodable, Hashable, Identifiable { let mision: String; let texto: String; var id: String { mision } }
+struct Aviso: Decodable, Hashable {
+    let fase: String; let titulo: String; let detalle: String; let revisor: String?; let pregunta: Pregunta?
+    /// Lo que hay que leer para decidir. El detalle de una pregunta manda a la Mac: el teléfono ya la puede responder.
+    var cuerpo: String { pregunta?.texto ?? detalle }
+}
 
 struct Proyecto: Decodable, Hashable, Identifiable {
     let id: String
@@ -83,6 +89,89 @@ struct Detalle: Decodable, Hashable {
         archivosCambiados = try c.decodeIfPresent(Int.self, forKey: .archivosCambiados)
     }
 }
+
+enum Revision: String, ConRespaldo {
+    case aprobada, conCorrecciones = "con_correcciones", incompleta, desconocida
+    static let respaldo = Revision.desconocida
+    var texto: String? {
+        switch self {
+        case .aprobada: "Revisión aprobada"
+        case .conCorrecciones: "La revisión pidió correcciones"
+        case .incompleta: "Revisión incompleta"
+        case .desconocida: nil
+        }
+    }
+}
+
+enum Captura: String, ConRespaldo {
+    case antes, despues, movil, desconocida
+    static let respaldo = Captura.desconocida
+    var nombre: String { switch self { case .antes: "Antes"; case .despues: "Después"; case .movil: "En teléfono"; case .desconocida: "" } }
+}
+
+struct Archivo: Decodable, Hashable, Identifiable { let ruta: String; let agregadas: Int; let eliminadas: Int; var id: String { ruta } }
+
+struct DetalleFase: Decodable, Hashable {
+    let id: String
+    let titulo: String
+    let estado: EstadoFase
+    let posicion: Int
+    let total: Int
+    let agente: String
+    let revisor: String
+    let revision: Revision?
+    let pruebasPasadas: Int?
+    let duracionMs: Double?
+    let pasos: [Paso]
+    let supuestos: [String]
+    let archivos: [Archivo]
+    let totalArchivos: Int?
+    let capturas: [Captura]
+
+    /// Los archivos que la Mac no nombra: pasan el tope o tienen nombres reservados.
+    var otrosArchivos: Int { max(0, (totalArchivos ?? 0) - archivos.count) }
+    var duracion: String? {
+        guard let ms = duracionMs else { return nil }
+        let unidades: Set<Duration.UnitsFormatStyle.Unit> = ms < 60_000 ? [.seconds] : [.hours, .minutes]
+        return Duration.milliseconds(ms).formatted(.units(allowed: unidades, width: .abbreviated).locale(Locale(identifier: "es_CR")))
+    }
+}
+
+/// Una ventana de uso: la sesión de unas horas o la semana.
+struct Ventana: Decodable, Hashable {
+    let disponible: Int
+    let reinicio: Double?
+
+    func cuando(ahora: Date = .now, calendario: Calendar = .current) -> String? {
+        guard let reinicio else { return nil }
+        let fecha = Date(timeIntervalSince1970: reinicio)
+        guard fecha > ahora else { return nil }
+        var hora = Date.FormatStyle(date: .omitted, time: .shortened).locale(Locale(identifier: "es_CR"))
+        hora.timeZone = calendario.timeZone
+        let dias = calendario.dateComponents([.day], from: calendario.startOfDay(for: ahora), to: calendario.startOfDay(for: fecha)).day ?? 0
+        var dia = Date.FormatStyle().weekday(.wide).locale(Locale(identifier: "es_CR"))
+        dia.timeZone = calendario.timeZone
+        let cual = dias == 0 ? "hoy" : dias == 1 ? "mañana" : dias < 7 ? "el \(fecha.formatted(dia))" : "en \(dias) días"
+        return dias < 7 ? "Se reinicia \(cual), \(fecha.formatted(hora))" : "Se reinicia \(cual)"
+    }
+}
+
+struct Cuota: Decodable, Hashable, Identifiable {
+    let id: String
+    let agente: String
+    let cuenta: String
+    let sesion: Ventana?
+    let semana: Ventana?
+    let motivo: String?
+
+    /// La ventana que frena primero: con la semana agotada no sirve que la sesión esté llena.
+    var limite: (ventana: Ventana, nombre: String)? {
+        guard let sesion else { return semana.map { ($0, "de la semana") } }
+        guard let semana, semana.disponible < sesion.disponible else { return (sesion, "de la sesión") }
+        return (semana, "de la semana")
+    }
+}
+struct Cuotas: Decodable { let cuentas: [Cuota] }
 
 struct Lista: Decodable { let equipo: String; let proyectos: [Proyecto] }
 

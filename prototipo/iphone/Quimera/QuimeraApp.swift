@@ -30,7 +30,7 @@ struct QuimeraApp: App {
 
     private nonisolated func programar() {
         #if os(iOS)
-        guard UserDefaults.standard.bool(forKey: "avisos") else { return }
+        guard Avisos.hayQueRevisar else { return }
         let p = BGAppRefreshTaskRequest(identifier: Avisos.tarea)
         p.earliestBeginDate = .now.addingTimeInterval(15 * 60)
         try? BGTaskScheduler.shared.submit(p)
@@ -51,22 +51,22 @@ struct Raiz: View {
         .background(Color.fondo.ignoresSafeArea())
         // Se consulta la Mac solo con la app a la vista.
         .task(id: "\(fase == .active)-\(almacen.conexion?.token ?? "")") { if fase == .active, almacen.conexion != nil { await almacen.seguir() } }
-        .alert("Quimera", isPresented: Binding(get: { almacen.mensaje != nil }, set: { if !$0 { almacen.mensaje = nil } })) {
+        .alert("Quimera", isPresented: Binding(get: { almacen.mensaje != nil && !almacen.hojaMuestraMensaje }, set: { if !$0 { almacen.mensaje = nil } })) {
             Button("Entendido") {}
         } message: { Text(almacen.mensaje ?? "") }
     }
 }
 
 enum Seccion: CaseIterable {
-    case proyectos, atencion, ajustes
-    var icono: String { switch self { case .proyectos: "hexagon.fill"; case .atencion: "bell.fill"; case .ajustes: "gearshape.fill" } }
-    var nombre: String { switch self { case .proyectos: "Proyectos"; case .atencion: "Te necesita"; case .ajustes: "Ajustes" } }
+    case proyectos, atencion, cuotas, ajustes
+    var icono: String { switch self { case .proyectos: "hexagon.fill"; case .atencion: "bell.fill"; case .cuotas: "gauge.with.dots.needle.50percent"; case .ajustes: "gearshape.fill" } }
+    var nombre: String { switch self { case .proyectos: "Proyectos"; case .atencion: "Te necesita"; case .cuotas: "Cuotas"; case .ajustes: "Ajustes" } }
 }
 
 struct Principal: View {
     @Environment(Almacen.self) private var almacen
     @State var seccion = Seccion.proyectos
-    @State private var ruta: [String] = []
+    @State private var ruta: [Destino] = []
     @Namespace private var marca
     @Namespace private var salto
 
@@ -77,10 +77,19 @@ struct Principal: View {
                 NavigationStack(path: $ruta) {
                     PantallaProyectos(salto: salto, irAtencion: irAtencion)
                         .ocultarBarra()
-                        .navigationDestination(for: String.self) { PantallaProyecto(id: $0, irAtencion: irAtencion).ocultarBarra().crece(desde: $0, en: salto) }
+                        .navigationDestination(for: Destino.self) { d in
+                            Group {
+                                switch d {
+                                case .proyecto(let id): PantallaProyecto(id: id, salto: salto, irAtencion: irAtencion)
+                                case .fase: PantallaFase(destino: d)
+                                }
+                            }
+                            .ocultarBarra().crece(desde: d.origen, en: salto)
+                        }
                 }
                 .transition(.seccion)
             case .atencion: PantallaTeNecesita().transition(.seccion)
+            case .cuotas: PantallaCuotas().transition(.seccion)
             case .ajustes: PantallaAjustes().transition(.seccion)
             }
             if ruta.isEmpty || seccion != .proyectos { barra.transition(Asomar(desde: 60)) }

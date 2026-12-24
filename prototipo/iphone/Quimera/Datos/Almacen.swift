@@ -1,6 +1,21 @@
 import Foundation
 import Observation
 
+/// Pantallas a las que se entra desde la lista de proyectos.
+enum Destino: Hashable {
+    case proyecto(String), fase(proyecto: String, fase: String)
+    /// La figura o la fila de la que crece la pantalla.
+    var origen: String { switch self { case .proyecto(let id): id; case .fase(let p, let f): "\(p)/\(f)" } }
+}
+
+/// Una pregunta a la IA y lo que contestó. Vive hasta que se cierra la app.
+struct Turno: Identifiable, Equatable {
+    enum Estado: Equatable { case esperando, lista(String), fallida(String) }
+    let id = UUID()
+    let pregunta: String
+    var estado = Estado.esperando
+}
+
 /// Estado de la app. Consulta la Mac mientras está a la vista y nunca supone el resultado de una acción.
 @MainActor @Observable
 final class Almacen {
@@ -10,12 +25,22 @@ final class Almacen {
     private(set) var vinculacion = Vinculacion.ninguna
     private(set) var proyectos: [Proyecto] = []
     private(set) var detalles: [String: Detalle] = [:]
+    private(set) var fases: [Destino: DetalleFase] = [:]
+    private(set) var cuotas: [Cuota]?
+    private(set) var fallaCuotas: String?
     private(set) var cargado = false
     private(set) var falla: Falla?
     private(set) var ultimaLectura: Date?
     /// Proyectos con una acción enviada cuyo efecto aún no se ve.
     private(set) var ocupados: Set<String> = []
+    private(set) var charlas: [Destino: [Turno]] = [:]
+    /// La Mac atiende una consulta a la vez, sin importar la fase.
+    private(set) var preguntando = false
     var mensaje: String?
+    /// Con una hoja abierta el mensaje lo muestra ella: dos alertas a la vez cerraban la hoja sin decir nada.
+    var hojaMuestraMensaje = false
+    /// Respuestas a medio escribir, por pregunta: cerrar la hoja o perder la señal no las borra.
+    var borradores: [String: String] = [:]
     /// Portadas que ya se armaron: volver de otra pestaña no repite la entrada.
     @ObservationIgnored var armadas: Set<String> = []
 
@@ -49,6 +74,9 @@ final class Almacen {
             cargado = true
             falla = nil
             ultimaLectura = .now
+            #if os(iOS)
+            await Bloqueada.sincronizar(l.proyectos, con: conexion, abierta: true)
+            #endif
         } catch { recibir(error, de: conexion) }
     }
 
@@ -62,6 +90,46 @@ final class Almacen {
             }
             try? await Task.sleep(for: .seconds(3))
         }
+    }
+
+    /// La fase se vuelve a leer solo mientras puede cambiar; una verificada se lee una vez.
+    func seguirFase(_ destino: Destino) async {
+        guard case .fase(let proyecto, let id) = destino else { return }
+        while !Task.isCancelled {
+            if let conexion {
+                do {
+                    let f = try await Cliente(conexion: conexion).fase(id, de: proyecto)
+                    if fases[destino] != f { fases[destino] = f }
+                    if f.estado == .verificada { return }
+                } catch Falla.mensaje(let m) {
+                    // Una Mac con una versión anterior no conoce esta ruta.
+                    mensaje = m
+                    return
+                } catch { recibir(error, de: conexion) }
+            }
+            try? await Task.sleep(for: .seconds(4))
+        }
+    }
+
+    func leerCuotas() async {
+        guard let conexion else { return }
+        do {
+            let c = try await Cliente(conexion: conexion).cuotas()
+            guard conexion == self.conexion else { return }
+            cuotas = c
+            fallaCuotas = nil
+        } catch is CancellationError {} catch {
+            guard !Task.isCancelled else { return }
+            if case .mensaje(let m) = error as? Falla { fallaCuotas = m } else {
+                fallaCuotas = Falla.sinConexion.texto
+                recibir(error, de: conexion)
+            }
+        }
+    }
+
+    func captura(_ cual: Captura, de destino: Destino) async throws -> Data {
+        guard let conexion, case .fase(let proyecto, let id) = destino else { throw Falla.sinConexion }
+        return try await Cliente(conexion: conexion).captura(cual, fase: id, de: proyecto)
     }
 
     private func recibir(_ error: Error, de usada: Conexion) {
@@ -80,6 +148,39 @@ final class Almacen {
         }
         if let d = try? await Cliente(conexion: conexion).detalle(id) { detalles[id] = d }
         await actualizar()
+    }
+
+    /// Devuelve si la Mac la recibió. Si no, el borrador queda para volver a intentarlo.
+    func responder(_ aviso: Aviso, en id: String) async -> Bool {
+        guard let conexion, let pregunta = aviso.pregunta, ocupados.insert(id).inserted else { return false }
+        defer { ocupados.remove(id) }
+        let texto = Texto.limpio(borradores[pregunta.mision] ?? "")
+        var enviada = true
+        do { try await Cliente(conexion: conexion).responder(texto, a: pregunta, fase: aviso.fase, en: id) } catch {
+            enviada = false
+            mensaje = (error as? Falla)?.texto ?? Falla.sinConexion.texto
+        }
+        if enviada { borradores[pregunta.mision] = nil }
+        if let d = try? await Cliente(conexion: conexion).detalle(id) { detalles[id] = d }
+        await actualizar()
+        return enviada
+    }
+
+    /// Sigue aunque se cierre la hoja: la cuota ya se está usando y la respuesta no se pierde.
+    func preguntar(_ texto: String, sobre destino: Destino) {
+        guard let conexion, case .fase(let proyecto, let fase) = destino, !preguntando else { return }
+        let turno = Turno(pregunta: Texto.limpio(texto))
+        charlas[destino, default: []].append(turno)
+        preguntando = true
+        Task {
+            var estado: Turno.Estado
+            do { estado = .lista(try await Cliente(conexion: conexion).preguntar(turno.pregunta, fase: fase, en: proyecto)) } catch {
+                estado = .fallida((error as? Falla)?.texto ?? Falla.sinConexion.texto)
+            }
+            preguntando = false
+            guard conexion == self.conexion, let i = charlas[destino]?.firstIndex(where: { $0.id == turno.id }) else { return }
+            charlas[destino]?[i].estado = estado
+        }
     }
 
     // MARK: Vinculación
@@ -127,21 +228,32 @@ final class Almacen {
     }
 
     private func olvidar() {
+        #if os(iOS)
+        Task { await Bloqueada.quitar() }
+        #endif
         Llavero.guardar(nil)
         conexion = nil
         proyectos = []
         detalles = [:]
+        fases = [:]
+        cuotas = nil
+        fallaCuotas = nil
         armadas = []
+        borradores = [:]
+        charlas = [:]
         vinculacion = .ninguna
         cargado = false
         falla = nil
     }
 
     #if DEBUG
-    static func muestra(_ lista: Lista, detalles: [Detalle] = []) -> Almacen {
+    static func muestra(_ lista: Lista, detalles: [Detalle] = [], fases: [Destino: DetalleFase] = [:], cuotas: [Cuota]? = nil, charlas: [Destino: [Turno]] = [:]) -> Almacen {
         let a = Almacen(conexion: Conexion(direccion: "100.64.0.1:8790", token: "muestra", equipo: lista.equipo))
         a.proyectos = lista.proyectos
         a.detalles = Dictionary(uniqueKeysWithValues: detalles.map { ($0.proyecto.id, $0) })
+        a.fases = fases
+        a.cuotas = cuotas
+        a.charlas = charlas
         a.cargado = true
         a.ultimaLectura = .now
         return a

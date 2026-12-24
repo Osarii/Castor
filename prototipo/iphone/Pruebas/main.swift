@@ -33,6 +33,10 @@ let lista = try leer(Lista.self, json), dv = try leer(Detalle.self, detalleVivo)
 comprobar(lista.proyectos.count == 5 && lista.proyectos[4].puede(.cancelarFase)?.fase == "fase-3", "lee la lista y sus acciones")
 comprobar(dv.proyecto.agente == "Codex" && dv.eventos.count == 4 && dv.inicio != nil, "lee el detalle con el proyecto incluido")
 comprobar(dr.pruebasPasadas == 48 && dr.archivosCambiados == 23 && dr.proyecto.aviso?.revisor == "Claude", "lee pruebas, archivos y revisor")
+comprobar(dr.proyecto.aviso?.pregunta == nil, "una Mac anterior sin preguntas se lee igual")
+let conPregunta = try leer(Aviso.self, #"{"fase":"fase-2","titulo":"Hay una pregunta por responder","detalle":"d","pregunta":{"mision":"m","texto":"¿Mapa?\n1. Sí"}}"#)
+comprobar(conPregunta.pregunta?.texto == "¿Mapa?\n1. Sí" && conPregunta.fase == "fase-2", "lee la pregunta con sus renglones")
+comprobar(!Texto.sirve(" \n ", maximo: 900) && Texto.sirve(String(repeating: "ñ", count: 900), maximo: 900) && !Texto.sirve(String(repeating: "👨‍👩‍👧", count: 200), maximo: 900), "mide el texto igual que la Mac")
 let futuro = try leer(Proyecto.self, #"{"id":"x","titulo":"X","estado":"nuevo","fases":[{"id":"f","titulo":"F","estado":"otro"}],"acciones":[{"accion":"borrar_todo","usa_cuota":false}]}"#)
 comprobar(futuro.estado == .enEspera && futuro.fases[0].estado == .pendiente && futuro.puede(.continuar) == nil, "un valor desconocido no rompe la lectura")
 
@@ -50,7 +54,25 @@ for n in [3, 4, 6, 7, 12] {
 }
 comprobar((0..<400).allSatisfy { t in (0..<6).allSatisfy { Vigas.rodando(6, $0, tiempo: Double(t) * 0.1, interior: 0.5).allSatisfy { hypot($0.x, $0.y) < 1.16 } } }, "el cargador nunca se sale")
 
-let a = Almacen.muestra(lista, detalles: [dv, dr])
+let faseLista = try leer(DetalleFase.self, #"{"id":"fase-1","titulo":"Datos locales y alineación de palabras","estado":"verificada","posicion":1,"total":6,"agente":"Codex","revisor":"Claude","revision":"aprobada","pruebas_pasadas":48,"duracion_ms":4320000,"pasos":[{"texto":"Guardar cada libro en la Mac","estado":"hecho"},{"texto":"Alinear el audio con el texto","estado":"hecho"}],"supuestos":["Los libros se guardan sin conexión."],"archivos":[{"ruta":"src/lib/reproductor/alineacion.ts","agregadas":212,"eliminadas":18},{"ruta":"src/lib/datos.ts","agregadas":40,"eliminadas":0}],"total_archivos":5,"capturas":["antes","despues","movil","otra"]}"#)
+comprobar(faseLista.capturas == [.antes, .despues, .movil, .desconocida] && faseLista.otrosArchivos == 3 && faseLista.revision == .aprobada, "lee una fase con capturas y archivos")
+comprobar(faseLista.duracion?.contains("1") == true && faseLista.duracion?.contains("12") == true, "la fase dice cuánto trabajó")
+let faseNueva = try leer(DetalleFase.self, #"{"id":"f","titulo":"F","estado":"pendiente","posicion":2,"total":2,"agente":"Codex","revisor":"Claude","pasos":[],"supuestos":[],"archivos":[],"capturas":[]}"#)
+comprobar(faseNueva.totalArchivos == nil && faseNueva.duracion == nil && faseNueva.revision == nil, "una fase sin correr no inventa datos")
+let cuotas = try leer(Cuotas.self, #"{"cuentas":[{"id":"claude:p","agente":"Claude","cuenta":"Predeterminada","sesion":{"disponible":72,"reinicio":\#(Int(Date.now.timeIntervalSince1970) + 5000)},"semana":{"disponible":64,"reinicio":null},"motivo":null},{"id":"codex:p","agente":"Codex","cuenta":"Predeterminada","sesion":{"disponible":46,"reinicio":null},"semana":{"disponible":8,"reinicio":\#(Int(Date.now.timeIntervalSince1970) + 200_000)}},{"id":"claude:2","agente":"Claude","cuenta":"Trabajo","sesion":{"disponible":91,"reinicio":null}},{"id":"agy:p","agente":"Gravity","cuenta":"Predeterminada","sesion":null,"semana":null,"motivo":"No se pudo leer la cuota."}]}"#).cuentas
+comprobar(cuotas[1].limite?.nombre == "de la semana" && cuotas[2].limite?.nombre == "de la sesión" && cuotas[3].limite == nil, "manda la ventana que se acaba primero")
+var tico = Calendar(identifier: .gregorian)
+tico.timeZone = TimeZone(identifier: "America/Costa_Rica")!
+let base = Date(timeIntervalSince1970: 1_798_135_200) // jueves 24 de diciembre de 2026, 12:00 en Costa Rica
+@MainActor func reinicio(_ s: Double) -> String { Ventana(disponible: 1, reinicio: base.timeIntervalSince1970 + s).cuando(ahora: base, calendario: tico) ?? "nada" }
+comprobar(reinicio(3600).contains("hoy, 1:00") && reinicio(86_400).contains("mañana") && reinicio(3 * 86_400).contains("domingo") && reinicio(9 * 86_400).contains("9 días") && reinicio(-5) == "nada", "dice cuándo se reinicia: \(reinicio(3600))")
+let trabajando = lista.proyectos.first { $0.estado == .trabajando }!
+let avance = Avance(trabajando, inicio: .now.addingTimeInterval(-734))
+comprobar(try JSONDecoder().decode(Avance.self, from: JSONEncoder().encode(avance)) == avance && avance.inicio != nil, "el avance llega igual a la pantalla bloqueada")
+comprobar(Avance.elegir(actual: trabajando.id, lista.proyectos)?.id == trabajando.id && Avance.elegir(actual: nil, lista.proyectos.filter { $0.estado != .trabajando }) == nil, "solo se muestra un proyecto que trabaja")
+comprobar(avance.linea(vieja: true) == "Sin datos recientes" && avance.linea(vieja: false).contains("en curso"), "un dato viejo lo dice")
+let destinoFase = Destino.fase(proyecto: "v", fase: "fase-1")
+let a = Almacen.muestra(lista, detalles: [dv, dr], fases: [destinoFase: faseLista], cuotas: cuotas, charlas: [destinoFase: [Turno(pregunta: "¿Qué hizo hasta ahora?", estado: .lista("Guardó los libros en la Mac y alineó el audio con el texto. Las 48 pruebas pasan.")), Turno(pregunta: "¿Cuánto le falta?")]])
 comprobar(a.destacado?.id == "v" && a.pendientes.map(\.id) == ["b"], "la portada muestra lo que se mueve")
 
 comprobar(Cronometro.texto(65) == "1:05" && Cronometro.texto(3_725) == "1:02:05", "el cronómetro muestra minutos y horas")
@@ -64,7 +86,18 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
         do { _ = try await Cliente.vincular(codigo, nombre: "Otro"); comprobar(false, "el código no se reutiliza") } catch { comprobar(true, "el código no se reutiliza") }
         try await Task.sleep(for: .seconds(3))
         let l = try await c.lista()
-        comprobar(l.proyectos.count == 3, "aprobado, lee los proyectos")
+        comprobar(l.proyectos.count == 4, "aprobado, lee los proyectos")
+        comprobar(try await c.cuotas().count == 4, "lee las cuotas")
+        comprobar(try await c.preguntar("¿lenta?", fase: "fase-3", en: "v").contains("Falta un paso"), "espera una respuesta que tarda 14 segundos")
+        do { _ = try await c.preguntar("ocupada", fase: "fase-3", en: "v"); comprobar(false, "si Claude está ocupado lo dice") } catch { comprobar((error as? Falla)?.texto.contains("otra pregunta") == true, "si Claude está ocupado lo dice") }
+        let f = try await c.fase("fase-1", de: "v")
+        comprobar(f.capturas.count == 3, "lee una fase")
+        comprobar(try await c.captura(.despues, fase: "fase-1", de: "v").starts(with: [0x89, 0x50]), "trae la captura")
+        do { _ = try await c.captura(.antes, fase: "fase-6", de: "v"); comprobar(false, "sin captura lo dice") } catch { comprobar((error as? Falla)?.texto.contains("ya no está") == true, "sin captura lo dice") }
+        let avisoN = l.proyectos.first { $0.id == "n" }!.aviso!
+        try await c.responder("La 3", a: avisoN.pregunta!, fase: avisoN.fase, en: "n")
+        comprobar(try await c.detalle("n").proyecto.estado == .trabajando, "responde la pregunta y el proyecto sigue")
+        do { try await c.responder("La 3", a: avisoN.pregunta!, fase: avisoN.fase, en: "n"); comprobar(false, "una pregunta ya respondida se rechaza") } catch { comprobar((error as? Falla)?.texto.contains("ya se respondió") == true, "una pregunta ya respondida se rechaza") }
         let b = l.proyectos.first { $0.id == "b" }!
         let vuelta = b.puede(.volverAAuditar)!
         try await c.actuar(vuelta, en: "b")
@@ -75,6 +108,11 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
         let lejos = Cliente(conexion: Conexion(direccion: "127.0.0.1:1", token: "x", equipo: ""))
         do { _ = try await lejos.lista(); comprobar(false, "sin Mac avisa que no hay conexión") } catch { comprobar(error as? Falla == .sinConexion, "sin Mac avisa que no hay conexión") }
     } catch { comprobar(false, "recorrido completo: \(error)") }
+}
+
+struct EnProyecto: View {
+    @Namespace private var salto
+    var body: some View { NavigationStack { PantallaProyecto(id: "v", salto: salto, irAtencion: {}) } }
 }
 
 if CommandLine.arguments.count > 1 {
@@ -95,8 +133,19 @@ if CommandLine.arguments.count > 1 {
         w.close()
     }
     foto("1-proyectos", Principal())
-    foto("2-proyecto", PantallaProyecto(id: "v", irAtencion: {}))
+    foto("2-proyecto", EnProyecto())
+    foto("2b-fase", PantallaFase(destino: destinoFase))
+    foto("2c-preguntar", PantallaPreguntar(destino: destinoFase, titulo: faseLista.titulo))
+    foto("2d-sugerencias", PantallaPreguntar(destino: .fase(proyecto: "v", fase: "fase-2"), titulo: "Biblioteca de escritorio"))
     foto("3-te-necesita", Principal(seccion: .atencion))
+    foto("3b-pregunta", Pedido(proyecto: Proyecto(id: "n", titulo: "NetRadar", estado: .atencion, fases: lista.proyectos[3].fases, faseActual: 2, ahora: nil, agente: nil, aviso: conPregunta, acciones: [])).background(Color.rojo))
+    foto("3c-respuesta", PantallaRespuesta(aviso: conPregunta, proyecto: lista.proyectos[3]))
+    foto("5-bloqueada", VStack(spacing: 20) {
+        TarjetaAvance(titulo: trabajando.titulo, avance: avance, vieja: false).background(Color.fondo, in: .rect(cornerRadius: 24))
+        TarjetaAvance(titulo: trabajando.titulo, avance: avance, vieja: true).background(Color.fondo, in: .rect(cornerRadius: 24))
+        TarjetaAvance(titulo: "NetRadar", avance: Avance(lista.proyectos.first { $0.estado == .atencion }!, inicio: nil), vieja: false).background(Color.fondo, in: .rect(cornerRadius: 24))
+    }.padding(10).frame(maxHeight: .infinity).background(Color.apagado))
+    foto("4b-cuotas", Principal(seccion: .cuotas))
     foto("4-ajustes", Principal(seccion: .ajustes))
     foto("5-vincular", PantallaVincular())
     foto("6-cargador", HStack(spacing: 30) { Cargador(tamano: 120); Cargador(tamano: 40); Cargador(tamano: 22); Logo(tamano: 120, fondo: .tinta) }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.fondo))
