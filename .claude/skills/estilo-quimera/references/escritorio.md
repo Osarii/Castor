@@ -57,11 +57,13 @@ Usá `var(--titulo)` y `var(--sans)`, nunca un nombre de fuente. `app.css` 505�
 - Botón de portada: alto 50, relleno 0 26, radio 25, 17px/650; separación 10. Uno lleno y como máximo uno suave.
 - Botón de fila: alto 34, relleno 0 15, radio 17, 14px/600.
 - Fila: alto mínimo 58, radio 12, sale −12px a los lados para alinear el texto con el título.
-- Barra: alto 9, radio 3, separación 5. Menú lateral: 232 de ancho, filas de 36, radio 9, 14px/500.
+- Barra: alto 9, radio 3, separación 5. Menú lateral: 232 de ancho; Hoy, Proyectos, Conversar y Apps en `--titulo` grande sin ícono, y la selección con corte diagonal.
+- Barra de arriba: buscador y botones de 36 de alto, sin borde y con esquinas cortadas. Barra de abajo: `shell/BarraEstado.svelte`, con una barra inclinada por cuenta.
+- Iconos: `<Icono nombre>` con los trazos propios de `src/lib/iconosTrazos.ts` (24×24, rectas, detalle al 60 %). Si falta uno, dibujalo ahí; muestra en `tests/design/iconos.html`. No uses `lucide-svelte`.
 
 ### `FiguraProyecto` (`HOY/FiguraProyecto.svelte`)
-Portada: `inline-size:min(100%,440px,50vh)`, sin `tamano`. Lista: `tamano={42}`. Menú: 18 o 20 con `gruesa`, porque la viga fina se pierde. Color según `--figura-*`: para otro fondo, redefiní esas variables en el contenedor.
-Ilusiones, solo en la figura grande: `presenta` (llega desde otro ángulo la primera vez) e `ilusion` (`cubos` de día, `tunel` de noche, con un agente trabajando). Con `ilusion` no pongas nada en el centro.
+Portada: `inline-size:min(100%,440px,50vh)`, sin `tamano`. Lista: `tamano={42}`. Menú: 34 y barra de abajo: 24, con `gruesa`, porque la viga fina se pierde; `viva` si alguien trabaja. Color según `--figura-*`: para otro fondo, redefiní esas variables en el contenedor.
+Ilusiones, solo en la figura grande: `presenta` (llega desde otro ángulo la primera vez) e `ilusion` (`cubos` de día, `tunel` de noche, con un agente trabajando). Quieta, la figura lleva el túnel detenido adentro. El centro queda libre: los números van en el texto. Si de verdad hace falta un número o una letra, pasá `centro` y no se dibuja nada adentro.
 
 ## 3. Recetas
 - **Portada:** `HOY/PortadaHoy.svelte`. Figura a la izquierda; a la derecha proyecto → título → detalle → dato → acciones → nota. Tres estados: trabaja, te necesita, reposo. La elige Rust (`fiber-rs/src/portada_hoy.rs`), no Svelte.
