@@ -671,7 +671,8 @@ fn ejecutar_ciclos(
                         let continua = if corrige {
                             !salida.archivos_modificados.is_empty() && crate::chat_nuevo::correccion_pendiente(repo)
                         } else {
-                            nuevos.len() < total_pasos && nuevos.is_superset(&terminados) && nuevos != terminados
+                            nuevos.len() < total_pasos && nuevos.is_superset(&terminados)
+                                && (nuevos != terminados || !salida.archivos_modificados.is_empty())
                         };
                         if !continua
                             || !proveedor.hay_presupuesto_para_auditar(disponibles_para_chat)

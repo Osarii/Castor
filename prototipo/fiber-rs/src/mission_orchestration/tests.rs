@@ -780,6 +780,7 @@ mod chat_nuevo {
         Coopera,
         Ignora,
         SinAvance,
+        PasoParcial,
         SinNotas,
         Cuota,
         Cancela,
@@ -833,7 +834,7 @@ mod chat_nuevo {
             fs::create_dir_all(self.repo.join(".quimera")).unwrap();
             let cantidad = match self.conducta {
                 Conducta::Ignora => self.pasos,
-                Conducta::SinAvance => 1,
+                Conducta::SinAvance | Conducta::PasoParcial => 1,
                 _ => sesion.min(self.pasos),
             };
             fs::write(self.repo.join(crate::avance_fase::ARCHIVO_AVANCE),
@@ -926,6 +927,11 @@ mod chat_nuevo {
     fn sin_avance_nuevo_o_sin_notas_de_la_sesion_no_abre_otro_chat() {
         correr(Conducta::SinAvance, 8, 10, None, true, "codex", 2, "AUDITOR_PASS");
         correr(Conducta::SinNotas, 8, 10, None, true, "codex", 1, "AUDITOR_PASS");
+    }
+
+    #[test]
+    fn archivos_nuevos_sin_completar_un_paso_abren_otro_chat_hasta_el_tope() {
+        correr(Conducta::PasoParcial, 8, 20, None, true, "codex", 6, "AUDITOR_PASS");
     }
 
     #[test]
