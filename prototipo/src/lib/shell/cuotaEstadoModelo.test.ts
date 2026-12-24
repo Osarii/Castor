@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { resumirCuotas, type CuotaCuenta } from './cuotaEstadoModelo';
+import { cuotasBarra, resumirCuotas, type CuotaCuenta } from './cuotaEstadoModelo';
 import type { Ventana } from '$lib/modulos/cuotas/modelo';
 
 const ahora = new Date(2026, 11, 7, 12).getTime();
@@ -32,4 +32,24 @@ test('distingue agotamiento, reinicio desconocido y ausencia de dato', () => {
   const { cuota } = resumirCuotas([cuenta('claude', 'Personal', { ...ventana(100), resetsAt: null })], ahora);
   expect(cuota).toMatchObject({ agotada: true });
   expect(cuota.texto).toContain('0 % · sin hora de reinicio');
+});
+
+test('la barra muestra cada cuenta y el número de la que más tiene', () => {
+  const [codex, claude, gravity] = cuotasBarra([
+    cuenta('codex', 'Principal', ventana(100), ventana(20, 10080)),
+    cuenta('codex', 'Trabajo', ventana(30), ventana(45, 10080)),
+    cuenta('claude', 'Personal', ventana(100)),
+    cuenta('agy', 'Sin sesión'),
+  ], ahora);
+  expect(codex).toMatchObject({ proveedor: 'Codex', cuentas: [0, 55], texto: '55 %', agotada: false });
+  expect(codex.detalle).toContain('Codex · Principal · sesión 0 %');
+  expect(claude).toMatchObject({ cuentas: [0], agotada: true });
+  expect(claude.texto).toStartWith('vuelve a las');
+  expect(gravity).toMatchObject({ cuentas: [null], texto: 'sin dato', agotada: false });
+});
+
+test('una cuenta sin leer no se cuenta como agotada', () => {
+  expect(cuotasBarra([cuenta('codex', 'Principal', ventana(100)), cuenta('codex', 'Otra')], ahora)[0]).toMatchObject({ agotada: false, texto: '0 %' });
+  expect(cuotasBarra([cuenta('claude', 'Personal', { ...ventana(100), resetsAt: null })], ahora)[0]).toMatchObject({ agotada: true, texto: 'sin cuota' });
+  expect(cuotasBarra([], ahora)).toEqual([]);
 });

@@ -144,7 +144,7 @@ test('el orbe monta un solo canvas y las listas de avisos y fases tienen claves 
 test('las regiones del escritorio no fuerzan capas ni contienen animaciones infinitas', async () => {
   const rutas = [
     '../../app.css', './base.css', './vistaEscritorio.css', './DiffPrompt.svelte',
-    '../shell/ListaFuentes.svelte', '../shell/Principal.svelte', '../modulos/proyecto/Proyecto.svelte',
+    '../shell/ListaFuentes.svelte', '../shell/BarraEstado.svelte', '../shell/Principal.svelte', '../modulos/proyecto/Proyecto.svelte',
     '../modulos/persistente/FasesResumen.svelte', '../modulos/persistente/LineaTiempoTraza.svelte',
   ];
   const regiones = /\.(?:fuentes|fila|destino|barra|controles-vista|estado|inspector|barra-tarea|cabecera|fases|resumen-fases|cuerpo|traza|barra-panel|seleccion-suave)(?![\w-])/;

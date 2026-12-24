@@ -10,6 +10,21 @@ export const tema = consulta.get('tema') ?? 'dark';
 const extra = Number(consulta.get('proyectos') ?? 0);
 /** Respuestas que agrega cada ensayo. */
 export const extras: Record<string, (datos?: Record<string, unknown>) => unknown> = {};
+// La barra de abajo: ?barra=normal|agotada|motor|sin-dato
+const barra = consulta.get('barra') ?? 'normal';
+const usos: Record<string, [number, number]> = barra === 'agotada'
+  ? { 'codex:a': [100, 40], 'codex:b': [100, 100], 'claude:a': [38, 20], 'agy:a': [12, 40] }
+  : { 'codex:a': [18, 45], 'codex:b': [100, 60], 'claude:a': [38, 20], 'agy:a': [12, 40] };
+const enHoras = (h: number) => Math.floor(Date.now() / 1000) + h * 3600;
+if (barra !== 'sin-dato') Object.assign(extras, {
+  estado_fiber: () => ({ conectado: barra !== 'motor' }),
+  listar_consumo: () => ({ ilegibles: 0, filas: [{ run_id: 'r', objetivo_id: null, objetivo_titulo: null, fase: null, fecha: Date.now(), en_curso: false,
+    recibos: [{ agent: 'codex', role: 'constructor', modelo: 'gpt', fecha_ms: Date.now(), uso: { entrada: 700_000, salida: 67_000, cache_lectura: 25_000_000 }, costo_api: { usd: 5.49, fecha_tarifa: '2026-11-27' } }] }] }),
+  actividad_corrida: datos => ({ pasos: [], total: 0, ultimo_evento_ms: Date.now(), paso_vivo: { tipo: 'agente', inicio_ms: Date.now() - 60_000, agente: String(datos?.mision).startsWith('m0') ? 'agy' : 'codex', rol: 'constructor' } }),
+  cuotas_cuentas: () => [['codex', 'a', 'Principal'], ['codex', 'b', 'Trabajo'], ['claude', 'a', 'Principal'], ['agy', 'a', 'Principal'], ['agy', 'sin', 'Personal']].map(([proveedor, id, nombre]) => ({ proveedor, id, nombre })),
+  cuota_cuenta: datos => { const u = usos[`${datos?.proveedor}:${datos?.cuenta}`]; return { proveedor: datos?.proveedor, cuenta: datos?.cuenta, recibidoEn: Date.now(), motivo: null,
+    datos: u ? { primary: { usedPercent: u[0], windowDurationMins: 300, resetsAt: enHoras(2) }, secondary: { usedPercent: u[1], windowDurationMins: 10080, resetsAt: enHoras(50) } } : null }; },
+} satisfies typeof extras);
 export const pedidos: { comando: string; accion?: string; datos?: unknown }[] = [];
 
 type Fase = ObjetivoPersistente['tareas'][number]['estado'];

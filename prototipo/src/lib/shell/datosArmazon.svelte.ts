@@ -4,7 +4,7 @@ import { consultarAccesosAgentes, consultarRegistro, type EstadoAgente, type Lla
 import { abreviarTokens, type ListadoConsumo, type Precios } from '$lib/servicios/consumo';
 import { consumoDelDia, resumirConsumo } from '$lib/modulos/ajustes/consumoVistaModelo';
 import { servicioCuotas } from '$lib/modulos/cuotas/servicio';
-import { resumirCuotas, type CuotaCuenta } from './cuotaEstadoModelo';
+import { cuotasBarra, resumirCuotas, type CuotaCuenta } from './cuotaEstadoModelo';
 import { enEscritorio, leerLocal } from './escritorio.svelte';
 import { motivoCuotaAgotada, type EstadoLlave } from './armazonModelo';
 import { conPlazo } from '$lib/util/conPlazo';
@@ -17,6 +17,7 @@ export function usarDatosArmazon() {
   let motor = $state<boolean>();
   let registro = $state.raw<EstadoAgente[]>();
   let consumo = $state<string>();
+  let costoHoy = $state<string>();
   let usoHoy = $state.raw<{ listado: ListadoConsumo; precios: Precios }>();
   let cargando = $state(enEscritorio);
   let accesos = $state.raw<LlaveAgente[]>();
@@ -37,7 +38,7 @@ export function usarDatosArmazon() {
       if (!vigente) return;
       cargando = false;
       motor = estado.status === 'fulfilled' && estado.value.conectado;
-      if (listado.status === 'rejected') { consumo = undefined; usoHoy = undefined; return; }
+      if (listado.status === 'rejected') { consumo = costoHoy = undefined; usoHoy = undefined; return; }
       let precios: Precios = {};
       try { precios = JSON.parse(leerLocal('castor.consumo.modelos.v1') ?? '{}') ?? {}; } catch { /* Se aplican las tarifas integradas. */ }
       usoHoy = { listado: listado.value, precios };
@@ -47,6 +48,7 @@ export function usarDatosArmazon() {
       if (entrada != null || salida != null) datos.push(`${abreviarTokens((entrada ?? 0) + (salida ?? 0))} tokens de entrada y salida`);
       if (cache_lectura != null) datos.push(`${abreviarTokens(cache_lectura)} reutilizados`);
       if (cache_escritura != null) datos.push(`${abreviarTokens(cache_escritura)} guardados en caché`);
+      costoHoy = datos[0];
       consumo = datos.join(' · ');
     }, 30000, true, true);
     const detenerRegistro = sondear(async () => {
@@ -76,9 +78,10 @@ export function usarDatosArmazon() {
     return () => { vigente = false; detenerEstado(); detenerRegistro(); detenerLlaves(); detenerCuotas(); };
   });
   const cuotas = $derived(resumirCuotas(cuotasLeidas.values(), ahora));
+  const barras = $derived(cuotasBarra(cuotasLeidas.values(), ahora));
   return {
     get motor() { return motor; }, get registro() { return registro; }, get cargando() { return cargando; },
-    get consumo() { return consumo; }, get cuota() { return cuotas.cuota; }, get llaves() { return llaves; },
+    get consumo() { return consumo; }, get costoHoy() { return costoHoy; }, get cuota() { return cuotas.cuota; }, get cuotasBarra() { return barras; }, get llaves() { return llaves; },
     get ahora() { return ahora; },
     get accesos() { return accesos; },
     get usoHoy() { return usoHoy; }, get cuentasCuota() { return cuotasLeidas; },

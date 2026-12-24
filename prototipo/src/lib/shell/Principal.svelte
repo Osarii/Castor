@@ -1,11 +1,11 @@
 <script lang="ts">
   import { contarCriterios, resumirObjetivo } from './resumenFaseModelo';
-  import { alternarMovimiento, contar, relleno, scrollSuave } from '$lib/ui/movimiento';
+  import { alternarMovimiento, relleno, scrollSuave } from '$lib/ui/movimiento';
   import { despuesDePintar } from '$lib/ui/movimiento/cuadro';
   import { usarCambioVista } from '$lib/ui/movimiento/vista.svelte';
   import CargaEscritorio from '$lib/ui/CargaEscritorio.svelte';
   import { textoHumano } from '$lib/modulos/persistente/textoHumanoModelo';
-  import { actividadConAnalisis, textoAgentes, textoVerificadas } from './contadorEstadoModelo';
+  import { actividadConAnalisis } from './contadorEstadoModelo';
   import { abrirTareaTablero, abrirTerminal } from './accionesSeccion';
   import { terminalesUI } from '$lib/modulos/terminal/estado.svelte';
   import { onMount, setContext, tick, untrack } from 'svelte';
@@ -37,6 +37,7 @@
   import Icono from '$lib/ui/Icono.svelte';
   import PuntoAgente from '$lib/ui/PuntoAgente.svelte';
   import ListaFuentes from './ListaFuentes.svelte';
+  import BarraEstado from './BarraEstado.svelte';
   import SuperficieSeccion from './SuperficieSeccion.svelte';
   import SeccionDiferida, { precargarSeccion } from './SeccionDiferida.svelte';
   import LimiteVista from './LimiteVista.svelte';
@@ -146,14 +147,16 @@
         const trabajo = grupos.get(p.id) ?? [];
         const importado = chats.contextos[p.id]?.importacion;
         const analizando = !!actividadImportacion[p.id];
-        const trabajando = trabajo.some(t => t.estado === 'trabajando');
+        const enCurso = trabajo.filter(t => t.estado === 'trabajando');
+        const enPausa = enCurso.length > 0 && enCurso.every(t => t.objetivo.pausado && !t.objetivo.tareas.some(f => f.estado === 'en_curso'));
+        const trabajando = enCurso.length > 0 && !enPausa;
         if (!importado && p.id !== nav.proyecto && !proyectoVisible(p.estado, trabajo, preferenciasNavegacion.fijados.includes(p.id))) return [];
         return [{ id: `proyecto:${p.id}`, nombre: p.nombre, ruta: importado?.repo || p.repo,
           urlGithub: importado?.url, lados: ladosDeTareas(trabajo) ?? [],
           subdetalle: importado ? `${importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'} · ${importado.rama}` : undefined,
           trabajando: trabajando || analizando,
           detalle: analizando ? 'Analizando' : trabajo.some(t => t.estado === 'necesita' || t.estado === 'error')
-          ? 'Requiere atención' : trabajando ? 'Trabajando'
+          ? 'Requiere atención' : trabajando ? 'Trabajando' : enPausa ? 'En pausa'
           : importado?.estado === 'analizando' ? 'Informe pendiente'
           : importado ? (trabajo.length && trabajo.every(t => t.estado === 'hecha') ? 'Verificado' : estadoImportacion[importado.estado])
           : p.estadoTexto || 'Sin dato' }];
@@ -402,13 +405,12 @@
   });
 
   let verEstadoMotor = $state(false);
-  const motor = $derived(datos.motor == null ? 'Motor sin dato' : datos.motor ? 'Motor en línea' : 'Motor desconectado');
-  const cuota = $derived(datos.cuota);
-  const destinoCuota = () => irSeccion('cuotas');
-  const destinoConsumo = () => irSeccion('consumo');
-  function contextoEstado(evento: MouseEvent, text: string, action: () => void) {
-    void menuEntidad(evento, { tipo: 'herramienta', acciones: [{ id: 'abrir', text, action }] });
-  }
+  // La figura de la barra es la del primer proyecto en el que se trabaja.
+  const ladosActivos = $derived.by(() => {
+    const nombre = actividad.values().next().value?.[0].proyecto;
+    const id = nombre && proyectos.lista.find(p => p.nombre === nombre)?.id;
+    return id ? ladosDeTareas(grupos.get(id) ?? []) : undefined;
+  });
   const consumo = $derived(datos.consumo ?? 'Sin dato');
   $effect(() => {
     if (!enEscritorio || !esMac) return;
@@ -504,7 +506,7 @@
   {/if}
 {/snippet}
 
-<div class="armazon" class:de-hoy={estiloHoy}>
+<div class="armazon" class:de-hoy={estiloHoy} class:de-ajustes={enAjustes}>
   <div class="cuerpos">
     {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {herramientas} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
@@ -632,37 +634,9 @@
     </div>
   {/if}
   {#if interfaz.error}<div class="fallo" role="alert"><span class="seleccionable">{interfaz.error}</span><button class="control-vista" onclick={() => interfaz.error = ''}>Cerrar aviso</button></div>{/if}
-  <footer class="estado" aria-label="Estado de Quimera">
-    {#snippet indicadorMotor()}<Icono nombre="onda" tamano={14} /><span class="etiqueta-estado">{motor}</span>{/snippet}
-    {#if mostrarHoy && datos.motor !== false}
-      <span class="estado-motor" class:en-linea={datos.motor} title={motor}>{@render indicadorMotor()}</span>
-    {:else}
-      <button class:en-linea={datos.motor} class:desconectado={datos.motor === false} title={motor}
-        aria-expanded={verEstadoMotor} onclick={() => { verEstadoMotor = !verEstadoMotor; }}>{@render indicadorMotor()}</button>
-    {/if}
-    <button class="estado-agentes" data-recorrido="trabajando" onclick={() => seleccionar('agentes')}
-      oncontextmenu={e => contextoEstado(e, 'Ver agentes', () => seleccionar('agentes'))}
-      title={actividadVigente ? textoAgentes(actividad.size) : 'Actividad sin dato'} aria-label={actividadVigente ? textoAgentes(actividad.size) : 'Ver agentes'}>
-      <Icono nombre="agente" tamano={14} />{#if actividadVigente && actividad.size > 0}<PuntoAgente estado="Trabajando" />{/if}<span class="etiqueta-estado" aria-hidden="true">
-        {#if actividadVigente}<span use:contar={{ valor: actividad.size, entrada: false, cambios: true }}></span> {actividad.size === 1 ? 'agente trabajando' : 'agentes trabajando'}
-        {:else}Actividad sin dato{/if}
-      </span>
-    </button>
-    <button class="estado-verificadas" onclick={() => irSeccion('terminadas-hoy')} aria-label={verificadasHoy === undefined ? 'Ver verificaciones' : textoVerificadas(verificadasHoy)}>
-      <Icono nombre="check" tamano={14} /><span class="etiqueta-estado" aria-hidden="true">
-        {#if verificadasHoy !== undefined}<span use:contar={{ valor: verificadasHoy, entrada: false, cambios: true }}></span> {verificadasHoy === 1 ? 'verificada hoy' : 'verificadas hoy'}
-        {:else}Verificaciones sin dato{/if}
-      </span>
-    </button>
-    <button class="estado-consumo" aria-label={'Ver consumo de hoy · ' + consumo} title={'Consumo de hoy · ' + consumo} onclick={destinoConsumo}
-      oncontextmenu={e => contextoEstado(e, 'Ver consumo', destinoConsumo)}>
-      <Icono nombre="modelo" tamano={14} /><span class="etiqueta-estado">Consumo hoy · {consumo}</span>
-    </button>
-    <button class="estado-cuota" class:cuota-agotada={cuota.agotada} aria-label={`Ver cuotas por cuenta · ${cuota.texto}`} title={cuota.detalle} onclick={destinoCuota}
-      oncontextmenu={e => contextoEstado(e, 'Ver cuotas por cuenta', destinoCuota)}>
-      <Icono nombre="reloj" tamano={14} /><span class="etiqueta-estado">{cuota.texto}</span>
-    </button>
-  </footer>
+  <BarraEstado {datos} activos={actividadVigente ? [...actividad.values()] : undefined} lados={ladosActivos} verificadas={verificadasHoy}
+    detalleMotor={mostrarHoy && datos.motor !== false ? undefined : verEstadoMotor} alternarMotor={() => verEstadoMotor = !verEstadoMotor}
+    abrirAgentes={() => seleccionar('agentes')} abrirVerificadas={() => irSeccion('terminadas-hoy')} abrirConsumo={() => irSeccion('consumo')} abrirCuotas={() => irSeccion('cuotas')} />
 </div>
 
 <Paleta {ejecutar} registro={registrados} {habilitadas} />
@@ -696,8 +670,7 @@
   .barra { display:flex; align-items:center; gap:8px; height:52px; flex:none; padding:0 12px; border-bottom:1px solid var(--linea); background:var(--lado); }
   :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) .barra { background:var(--lado-translucido); }
   /* En claro, el menú y el pie toman el tono de Hoy; las demás vistas conservan su base cálida. */
-  :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy { --menu-fondo:var(--hoy-fila); --menu-activo:var(--hoy-suave-hover); --control-suave:var(--hoy-suave); }
-  :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy > footer.estado { background:var(--hoy-fila); }
+  :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon:is(.de-hoy,.de-ajustes) { --menu-fondo:var(--hoy-fila); --menu-activo:var(--hoy-suave-hover); --control-suave:var(--hoy-suave); }
   .armazon.de-hoy :is(.inspector,.redimensionar) { --panel:var(--hoy-fila); --centro:var(--hoy-fondo); --linea:var(--hoy-suave-hover); }
   .barra.de-hoy { border-bottom-color:transparent; background:var(--hoy-fondo) !important; }
   /* Ajustes degrada su fondo desde el borde de arriba: la barra es su primer tramo. */
@@ -719,21 +692,6 @@
   .inspector,.reserva-inspector { width:min(var(--ancho-inspector),40%); flex:none; }
   .inspector { position:absolute; inset:0 0 0 auto; z-index:9; min-height:0; overflow:auto; background:var(--panel); box-shadow:var(--sombra-flotante); }
   .redimensionar { position:relative; z-index:9; width:5px; margin:0; flex:none; touch-action:none; background:linear-gradient(90deg,var(--centro) 2px,var(--linea) 2px 3px,var(--panel) 3px); cursor:col-resize; }
-  .estado { height:32px; display:flex; align-items:stretch; flex:none; min-width:0; overflow:clip; white-space:nowrap; font-size:12px; border-top:1px solid var(--linea); background:var(--lado); color:var(--txt2); font-variant-numeric:tabular-nums; }
-  .estado :is(button,.estado-motor) { position:relative; display:flex; min-width:0; align-items:center; gap:5px; padding:0 9px; border-inline-end:1px solid var(--linea); }
-  .estado :is(button,.estado-motor) :global(svg) { flex:none; }
-  .estado button:focus-visible { outline-offset:-2px; }
-  .etiqueta-estado { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .estado .estado-consumo { flex:0 8 auto; max-width:38%; }
-  .estado .estado-cuota { flex:0 2 auto; }
-  .estado button:hover { background:var(--hover); color:var(--txt); }
-  .estado button:active { background:var(--sel); }
-  .cuota-agotada { color:var(--atn); }
-  @media (max-width:1120px) { .estado .estado-verificadas { display:none; } }
-  @media (max-width:640px) { .estado .estado-consumo { display:none; } }
-  @media (max-width:420px) { .estado .estado-agentes { display:none; } }
   .detalle-motor { color:var(--txt); }
-  .en-linea { color:var(--txt2); }
-  .desconectado { color:var(--atn); }
   .fallo { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 12px; background:var(--panel); color:var(--rojo); border-top:1px solid var(--linea); }
 </style>
