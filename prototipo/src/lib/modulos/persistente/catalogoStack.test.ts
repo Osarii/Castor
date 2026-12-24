@@ -18,7 +18,7 @@ describe('selector de stack del pedido', () => {
       expect(new Set(opciones.map(o => o.nombre)).size).toBe(opciones.length);
       expect(opciones.every(o => o.nombre && o.descripcion)).toBe(true);
     }
-    expect(CATALOGO_STACK.animacion.map(o => o.nombre)).toEqual(['Motion', 'GSAP', 'solo CSS']);
+    expect(CATALOGO_STACK.animacion.map(o => o.nombre)).toEqual(['Motor propio', 'Motion', 'GSAP', 'solo CSS']);
     expect(CATALOGO_STACK.pruebas.map(o => o.nombre)).toEqual([
       'Bun test',
       'Pytest',
@@ -44,6 +44,7 @@ describe('selector de stack del pedido', () => {
     expect(normalizarTecnologiaRecomendada('frontend', 'Svelte Kit + Svelte 5')).toBe('SvelteKit');
     expect(normalizarTecnologiaRecomendada('frontend', 'HTML/CSS')).toBe('HTML + CSS + JavaScript (sin framework)');
     expect(normalizarTecnologiaRecomendada('frontend', 'Svelte 5 con GSAP 3')).toBe('Svelte 5 + Vite + GSAP');
+    expect(normalizarTecnologiaRecomendada('frontend', 'Tauri 2 + Svelte 5 + motor propio')).toBe('Tauri (interfaz web + Rust) + Motor propio');
     expect(normalizarTecnologiaRecomendada('frontend', 'React Native + Expo')).toBe('React Native con Expo');
     expect(normalizarTecnologiaRecomendada('frontend', 'React Native')).toBe('React Native con Expo');
     expect(normalizarTecnologiaRecomendada('frontend', 'Tauri 2 + Svelte 5')).toBe('Tauri (interfaz web + Rust)');

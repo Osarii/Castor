@@ -42,6 +42,7 @@ export const MODELOS_SUGERIDOS: Record<AgenteRol, ReadonlyArray<{ valor: string;
     { valor: 'gpt-6-luna', etiqueta: 'gpt-6-luna' },
   ],
   antigravity: [
+    { valor: 'gemini-helium', etiqueta: 'gemini-helium' },
     { valor: 'gemini-4-neon', etiqueta: 'gemini-4-neon' },
     { valor: 'gemini-4-carbon', etiqueta: 'gemini-4-carbon' },
     { valor: 'gemini-4-hydrogen', etiqueta: 'gemini-4-hydrogen' },

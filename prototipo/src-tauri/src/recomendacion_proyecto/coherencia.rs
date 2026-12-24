@@ -80,8 +80,20 @@ pub(super) fn ajustar_recomendaciones(
         .flat_map(|texto| texto.split(['.', ';', '\n']))
         .any(|fragmento| pide_animacion_o_interaccion(&normalizar(fragmento)))
     {
-        ajustar_frontend(&mut revision.stack);
+        ajustar_frontend(&mut revision.stack, pide_motor_propio(&original));
     }
+}
+
+/// El pedido exige un motor de animación propio en lugar de una biblioteca.
+fn pide_motor_propio(texto: &str) -> bool {
+    [
+        "motor propio",
+        "motor de movimiento propio",
+        "motor de animacion propio",
+        "motor de animaciones propio",
+    ]
+    .iter()
+    .any(|frase| texto.contains(frase))
 }
 
 fn nombre_explicito(pedido: &str, evidencia: Option<&str>) -> bool {
@@ -208,7 +220,7 @@ fn pide_animacion_o_interaccion(texto: &str) -> bool {
     false
 }
 
-fn ajustar_frontend(stack: &mut Vec<CapaStack>) {
+fn ajustar_frontend(stack: &mut Vec<CapaStack>, motor_propio: bool) {
     let indice = stack.iter().position(|capa| capa.capa == "frontend");
     let base = indice
         .map(|i| normalizar(&stack[i].tecnologia))
@@ -250,7 +262,9 @@ fn ajustar_frontend(stack: &mut Vec<CapaStack>) {
             "javascript" | "js" | "javascript puro" | "js puro"
         );
     let reemplazar = indice.is_none() || (!moderno && estatico);
+    let propio = base.contains("motor propio");
     let libreria = palabras.iter().copied().find_map(|p| match p {
+        _ if propio => Some("Motor propio"),
         "motion" => Some("Motion"),
         "gsap" => Some("GSAP"),
         "anime" | "animejs" => Some("Anime.js"),
@@ -264,7 +278,7 @@ fn ajustar_frontend(stack: &mut Vec<CapaStack>) {
             capa: "frontend".into(),
             tecnologia: format!(
                 "React + Vite + TypeScript + {}",
-                libreria.unwrap_or("Motion")
+                libreria.unwrap_or(if motor_propio { "Motor propio" } else { "Motion" })
             ),
             motivo: MOTIVO_ANIMACION.into(),
         })
@@ -276,7 +290,7 @@ fn ajustar_frontend(stack: &mut Vec<CapaStack>) {
         (None, Some(capa)) => stack.insert(0, capa),
         (Some(i), None) if libreria.is_none() => {
             let tecnologia = &mut stack[i].tecnologia;
-            let complemento = " + Motion";
+            let complemento = if motor_propio { " + Motor propio" } else { " + Motion" };
             if let Some((fin, _)) = tecnologia
                 .char_indices()
                 .nth(MAX_TECNOLOGIA_CHARS - complemento.len())
@@ -429,6 +443,26 @@ mod tests {
             .stack[0]
                 .tecnologia,
             "Astro con islas + CSS + GSAP"
+        );
+    }
+
+    #[test]
+    fn motor_propio_reemplaza_a_motion() {
+        assert_eq!(
+            revisar(
+                "App con animaciones. Usa el motor de movimiento propio, sin bibliotecas",
+                "app",
+                Some("Tauri 2 + Svelte 5")
+            )
+            .stack[0]
+                .tecnologia,
+            "Tauri 2 + Svelte 5 + Motor propio"
+        );
+        assert_eq!(
+            revisar("Interactive landing", "landing", Some("Svelte 5 + Motor propio"))
+                .stack[0]
+                .tecnologia,
+            "Svelte 5 + Motor propio"
         );
     }
 

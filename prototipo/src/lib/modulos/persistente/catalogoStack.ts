@@ -28,6 +28,7 @@ export const CATALOGO_STACK: Record<CapaStackNombre | 'animacion', readonly Opci
     { nombre: 'Terminal (sin interfaz gráfica)', descripcion: 'Aplicación de línea de comandos sin ventanas ni interfaz gráfica.', alias: /^(?:terminal|cli|consola|sin interfaz(?:\s+gr[áa]fica)?)\b/i },
   ],
   animacion: [
+    { nombre: 'Motor propio', descripcion: 'Motor de animación hecho dentro del proyecto, sin bibliotecas externas.' },
     { nombre: 'Motion', descripcion: 'Transiciones, gestos y animaciones de interfaz.' },
     { nombre: 'GSAP', descripcion: 'Control de secuencias y animaciones complejas.' },
     { nombre: 'solo CSS', descripcion: 'Transiciones y animaciones con las funciones de CSS.' },
@@ -78,7 +79,7 @@ export const CATALOGO_STACK: Record<CapaStackNombre | 'animacion', readonly Opci
 
 export function separarFrontend(tecnologia: string): { base: string; animacion: string } {
   // Estos sufijos incluyen los complementos que ya reconoce la revisión del pedido.
-  const sufijo = tecnologia.match(/(?:\s*\+\s*|\s+(?:con|y|with|and)\s+)(framer motion|motion|gsap|solo css|anime\.js|lottie|popmotion|velocity)(?:\s+v?\d+(?:\.\d+)*)?$/i);
+  const sufijo = tecnologia.match(/(?:\s*\+\s*|\s+(?:con|y|with|and)\s+)(motor propio|framer motion|motion|gsap|solo css|anime\.js|lottie|popmotion|velocity)(?:\s+v?\d+(?:\.\d+)*)?$/i);
   if (!sufijo) return { base: tecnologia, animacion: '' };
   const nombre = sufijo[1];
   const animacion = nombre.toLowerCase() === 'framer motion'

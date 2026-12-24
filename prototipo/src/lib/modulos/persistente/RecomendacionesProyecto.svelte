@@ -87,6 +87,9 @@
 
   // «Actualizar» oculta lo mostrado y no elegido; las elegidas se quedan.
   let descartadas = $state.raw<ReadonlySet<string>>(new Set());
+  // Instaladas en esta sesión desde las recomendaciones: van primero y marcadas.
+  let recientes = $state.raw<ReadonlySet<string>>(new Set());
+  let filtroSkills = $state('');
   let recarga = $state(0);
   let actualizando = $state(false);
   let avisoRecomendaciones = $state('');
@@ -107,6 +110,24 @@
   const skillsInstaladas = $derived(
     candidatasInstaladas.filter(s => usaSiempre(s) || estaMarcada(s.name) || !descartadas.has(s.name.toLowerCase())),
   );
+  const filtroNormalizado = $derived(filtroSkills.trim().toLowerCase());
+  const skillsFiltradas = $derived(
+    filtroNormalizado
+      ? skillsInstaladas.filter(s => `${s.name} ${s.description ?? ''}`.toLowerCase().includes(filtroNormalizado))
+      : skillsInstaladas,
+  );
+  const esReciente = (s: SkillInstaladaRecomendada) => recientes.has(s.name.toLowerCase());
+  // Las principales no dependen de la casilla, para que una fila no salte de grupo al marcarla.
+  const skillsPrincipales = $derived(
+    [...skillsFiltradas.filter(esReciente), ...skillsFiltradas.filter(s => !esReciente(s) && (s.recomendada || usaSiempre(s)))],
+  );
+  const skillsOtras = $derived(skillsFiltradas.filter(s => !esReciente(s) && !s.recomendada && !usaSiempre(s)));
+  const otrasConMarcadas = $derived(skillsOtras.filter(s => estaMarcada(s.name)).length);
+
+  function origenCorto(skill: SkillInstaladaRecomendada) {
+    return skill.origen === 'instalada' ? 'Biblioteca' : skill.etiquetaOrigen.split(' · ')[0];
+  }
+
   const nombresExcluidos = $derived(
     new Set([
       ...descartadas,
@@ -377,7 +398,21 @@
   function alAprobarInstalacion(instalado: ElementoInstalado) {
     propuestaActiva = null;
     instaladas = [...instaladas.filter(i => i.id !== instalado.id), instalado];
-    avisoGuardado = `Skill «${instalado.name}» instalada. Márcala para usarla en este proyecto.`;
+    recientes = new Set([...recientes, instalado.name.toLowerCase()]);
+    filtroSkills = '';
+    avisoGuardado = '';
+    // Quien pulsa «Instalar» quiere usarla: queda marcada para este proyecto.
+    void alternarSkill({
+      id: instalado.id,
+      name: instalado.name,
+      description: instalado.description,
+      origen: 'instalada',
+      etiquetaOrigen: 'Instalada desde la biblioteca',
+      sha256Total: instalado.sha256Total,
+      conflicto: false,
+      puntaje: 0,
+      recomendada: false,
+    }, true);
   }
 
   async function redactarSkill() {
@@ -458,49 +493,77 @@
           deshabilitado={deshabilitado || redactandoSkill} />
       {/if}
 
+      {#snippet filaSkill(skill: SkillInstaladaRecomendada)}
+        {@const siempre = usaSiempre(skill)}
+        {@const activa = siempre || estaMarcada(skill.name)}
+        <li class="rec-fila" class:activa>
+          <label class="rec-fila-check" title={skill.description || skill.name}>
+            <input
+              type="checkbox"
+              checked={activa}
+              disabled={deshabilitado || siempre || skill.conflicto}
+              onchange={(e) => void alternarSkill(skill, e.currentTarget.checked)}
+            />
+            <span class="rec-fila-texto">
+              <span class="rec-fila-nombre">
+                <strong>{skill.name}</strong>
+                <small class="rec-meta">{origenCorto(skill)}</small>
+                {#if esReciente(skill)}<span class="rec-insignia trabajando">Recién instalada</span>{/if}
+                {#if skill.conflicto}<span class="rec-insignia necesita">Conflicto</span>{/if}
+              </span>
+              {#if skill.description}
+                <span class="rec-fila-desc">{skill.description}</span>
+              {/if}
+            </span>
+          </label>
+          <label class="rec-fila-siempre" title="Usar en todos los proyectos">
+            <input type="checkbox" role="switch" checked={siempre} disabled={deshabilitado || skill.conflicto}
+              aria-label={`Usar siempre ${skill.name}`}
+              onchange={(e) => void alternarSiempre(skill, e.currentTarget.checked)} />
+            <span>Siempre</span>
+          </label>
+          {#if erroresSkills[skill.name]}
+            <div class="rec-error rec-fila-error" role="alert">
+              <span>{erroresSkills[skill.name]}</span>
+              <button type="button" class="control-vista" aria-label={`Cerrar error de ${skill.name}`}
+                onclick={() => { erroresSkills[skill.name] = ''; }}>Cerrar</button>
+            </div>
+          {/if}
+        </li>
+      {/snippet}
+
       {#if skillsInstaladas.length > 0}
-        <section class="rec-seccion" aria-label="Skills instaladas recomendadas">
-          <h4>Skills instaladas</h4>
-          <p class="rec-motivo">Solo se usan las que marques.</p>
-          <ul class="rec-lista-skills">
-            {#each skillsInstaladas as skill (skill.name)}
-              {@const siempre = usaSiempre(skill)}
-              {@const activa = siempre || estaMarcada(skill.name)}
-              <li class="rec-skill-item">
-                <label class="rec-skill-check">
-                  <input
-                    type="checkbox"
-                    checked={activa}
-                    disabled={deshabilitado || siempre || skill.conflicto}
-                    onchange={(e) => void alternarSkill(skill, e.currentTarget.checked)}
-                  />
-                  <span class="rec-skill-cuerpo">
-                    <span class="rec-skill-titulo">
-                      <strong>{skill.name}</strong>
-                      <small class="rec-meta">{skill.etiquetaOrigen}</small>
-                      {#if skill.recomendada}<span class="rec-insignia">Recomendada</span>{/if}
-                    </span>
-                    {#if skill.description}
-                      <span class="rec-motivo">{skill.description}</span>
-                    {/if}
-                  </span>
-                </label>
-                <label class="rec-siempre">
-                  <input type="checkbox" checked={siempre} disabled={deshabilitado || skill.conflicto}
-                    aria-label={`Usar siempre ${skill.name}`}
-                    onchange={(e) => void alternarSiempre(skill, e.currentTarget.checked)} />
-                  Usar siempre
-                </label>
-                {#if erroresSkills[skill.name]}
-                  <div class="rec-error" role="alert">
-                    <span>Skill «{skill.name}»: {erroresSkills[skill.name]}</span>
-                    <button type="button" class="control-vista" aria-label={`Cerrar error de ${skill.name}`}
-                      onclick={() => { erroresSkills[skill.name] = ''; }}>Cerrar</button>
-                  </div>
-                {/if}
-              </li>
-            {/each}
-          </ul>
+        <section class="rec-seccion" aria-label="Skills instaladas">
+          <div class="rec-skills-cabecera">
+            <h4>Skills instaladas</h4>
+            <span class="rec-meta">Solo se usan las que marques.</span>
+            {#if skillsInstaladas.length > 8}
+              <input class="rec-filtro" type="search" placeholder="Buscar skill" aria-label="Buscar entre las skills instaladas"
+                bind:value={filtroSkills} />
+            {/if}
+          </div>
+          {#if skillsPrincipales.length > 0}
+            <ul class="rec-filas">
+              {#each skillsPrincipales as skill (skill.name)}
+                {@render filaSkill(skill)}
+              {/each}
+            </ul>
+          {/if}
+          {#if skillsOtras.length > 0}
+            <details class="rec-otras" use:plegable open={skillsPrincipales.length === 0 || otrasConMarcadas > 0 || Boolean(filtroNormalizado)}>
+              <summary class="rec-otras-resumen">
+                Otras instaladas ({skillsOtras.length}){otrasConMarcadas ? ` · ${otrasConMarcadas} marcada${otrasConMarcadas === 1 ? '' : 's'}` : ''}
+              </summary>
+              <ul class="rec-filas">
+                {#each skillsOtras as skill (skill.name)}
+                  {@render filaSkill(skill)}
+                {/each}
+              </ul>
+            </details>
+          {/if}
+          {#if skillsFiltradas.length === 0}
+            <p class="rec-meta">Ninguna skill coincide con «{filtroSkills.trim()}».</p>
+          {/if}
         </section>
       {/if}
 
@@ -710,17 +773,6 @@
     background: var(--panel);
     min-width: 0;
   }
-  .rec-skill-check {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    min-width: 0;
-  }
-  .rec-skill-check input[type="checkbox"] {
-    flex: none;
-    margin-top: 2px;
-  }
-  .rec-siempre { display: flex; align-items: center; gap: 6px; padding-left: 22px; font-size: var(--f-etiqueta); color: var(--txt3); }
   .rec-catalogo-fila {
     display: flex;
     align-items: flex-start;
@@ -757,6 +809,110 @@
     border-color: var(--atencion);
     color: var(--atencion);
   }
+  .rec-skills-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+  .rec-filtro {
+    margin-left: auto;
+    width: min(180px, 100%);
+    padding: 3px 8px;
+    background: var(--panel);
+    border: 1px solid var(--linea2);
+    border-radius: var(--r-sm);
+    color: var(--txt);
+    font-size: var(--f-etiqueta);
+  }
+  .rec-filas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--linea);
+    border-radius: var(--r-sm);
+    background: var(--panel);
+    min-width: 0;
+  }
+  .rec-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 10px;
+    padding: 5px 8px;
+    min-width: 0;
+  }
+  .rec-fila + .rec-fila { border-top: 1px solid var(--linea); }
+  .rec-fila.activa { background: color-mix(in srgb, var(--txt) 4%, transparent); }
+  .rec-fila-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    cursor: pointer;
+  }
+  .rec-fila-check input { flex: none; margin: 0; }
+  .rec-fila-texto {
+    display: grid;
+    min-width: 0;
+  }
+  .rec-fila-nombre {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--f-sec);
+    white-space: nowrap;
+  }
+  .rec-fila-nombre strong { overflow: hidden; text-overflow: ellipsis; }
+  .rec-fila-desc {
+    font-size: var(--f-etiqueta);
+    color: var(--txt3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rec-fila-siempre {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--f-etiqueta);
+    color: var(--txt3);
+    cursor: pointer;
+  }
+  .rec-fila-siempre input[role="switch"] {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 24px;
+    height: 14px;
+    margin: 0;
+    border-radius: var(--r-capsula);
+    background: var(--linea2);
+    cursor: pointer;
+  }
+  .rec-fila-siempre input[role="switch"]::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--txt2);
+  }
+  .rec-fila-siempre input[role="switch"]:checked { background: var(--ok); }
+  .rec-fila-siempre input[role="switch"]:checked::after { transform: translateX(10px); background: var(--panel); }
+  .rec-fila-siempre input[role="switch"]:disabled { opacity: .5; cursor: default; }
+  .rec-fila-error { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+  .rec-otras { min-width: 0; }
+  .rec-otras-resumen {
+    cursor: pointer;
+    padding: 2px 0 6px;
+    font-size: var(--f-sec);
+    color: var(--txt2);
+  }
+  .rec-otras[open] > .rec-otras-resumen { padding-bottom: 6px; }
   .rec-crear-skill {
     justify-items: start;
   }
