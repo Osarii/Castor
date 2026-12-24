@@ -239,7 +239,7 @@ fn registrar_reparacion(instrucciones: &str, hallazgos: &[(&str, &str)]) -> Repa
 }
 
 #[test]
-fn repair_con_plan_largo_conserva_el_hallazgo_propio_y_el_tope() {
+fn repair_con_plan_largo_conserva_el_hallazgo_propio_completo() {
     let plan = "Prepará la landing. ".repeat(140);
     let motivo = format!("La captura muestra un formulario sin estilo. {}", "á".repeat(2500));
     let doble = registrar_reparacion(&plan, &[("src/a.js", &motivo)]);
@@ -250,7 +250,7 @@ fn repair_con_plan_largo_conserva_el_hallazgo_propio_y_el_tope() {
     assert_eq!(prompts[0].0, "codex-1");
     let detalle = prompts[0].1.strip_prefix(&format!("{plan}\n\n")).unwrap();
     assert!(detalle.starts_with("Hallazgos del auditor a corregir:\n- src/a.js: La captura muestra un formulario sin estilo."));
-    assert_eq!(detalle.chars().count(), 2000);
+    assert!(detalle.ends_with(&motivo));
 }
 
 #[test]

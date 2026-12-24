@@ -154,7 +154,7 @@ impl ProveedorMisionReal {
         let Some((data, mision)) = &self.registro_actividad else { return; };
         let paso = crate::actividad_corrida::PasoActividad {
             id: self.siguiente_actividad.fetch_add(1, Ordering::SeqCst).to_string(),
-            tipo: "etapa".into(), titulo: "Siguió en un chat nuevo para gastar menos".into(),
+            tipo: "etapa".into(), titulo: crate::chat_nuevo::TITULO_CONTINUACION.into(),
             subtitulo: Some(format!("{tokens} tokens estimados en el chat anterior")),
             ruta: None, duracion_ms: None, fallo: false, en_curso: false,
             cuerpo_tipo: None, cuerpo: None, comando: None, codigo_salida: None,

@@ -18,8 +18,16 @@ const BYTES_POR_TOKEN: usize = 4;
 const UMBRAL_TOKENS: usize = 100_000;
 const UMBRAL_TOKENS_CON_HERRAMIENTAS: usize = 50_000;
 const UMBRAL_LLAMADAS: usize = 60;
+// Una corrección debería cerrar antes: si llega aquí, la conversación ya cuesta más que releer lo necesario.
+const UMBRAL_TOKENS_CORRECCION: usize = 40_000;
+const UMBRAL_LLAMADAS_CORRECCION: usize = 40;
+/// Título del evento que precede al inicio de una sesión de continuación.
+pub(crate) const TITULO_CONTINUACION: &str = "Siguió en un chat nuevo para gastar menos";
+const PENDIENTES: &str = ".quimera/correccion.json";
+const MAX_PENDIENTES: usize = 16 * 1024;
 pub(crate) const MAX_SESIONES: u32 = 6;
 pub(crate) const CONSIGNA: &str = "\nAl terminar cada paso, después de actualizar `.quimera/avance.json` y `.quimera/estado.md`, revisa si existe `.quimera/cerrar-sesion`. Si existe y quedan pasos, termina tu turno ahí: otra sesión continuará. Revisa `avance.json` al empezar para continuar desde los pasos registrados.";
+pub(crate) const CONSIGNA_CORRECCION: &str = "\nEn el comando que comprueba cada punto, revisa también si existe `.quimera/cerrar-sesion`. Si existe y todavía quedan puntos por corregir, escribe `.quimera/estado.md` con lo hecho y lo que falta, escribe `.quimera/correccion.json` con {\"pendientes\":[\"punto que falta\"]} y termina tu turno ahí: otra sesión continuará con la lista completa. Si ya no queda ninguno, no escribas `correccion.json`.";
 
 pub fn activo(datos: &Path) -> bool {
     fs::read(datos.join(AJUSTE)).ok().as_deref() != Some(b"false")
@@ -35,6 +43,7 @@ pub fn guardar(datos: &Path, activo: bool) -> Result<(), String> {
 pub(crate) fn limpiar_senal(repo: &Path) {
     if crate::scope_audit::ruta_segura(repo, ".quimera").is_ok() {
         let _ = fs::remove_file(repo.join(SENAL));
+        let _ = fs::remove_file(repo.join(PENDIENTES));
     }
 }
 
@@ -102,6 +111,11 @@ impl Contexto {
         self.tokens() >= UMBRAL_TOKENS
             || (self.tokens() >= UMBRAL_TOKENS_CON_HERRAMIENTAS && self.llamadas >= UMBRAL_LLAMADAS)
     }
+
+    fn conviene_cerrar_correccion(&self) -> bool {
+        self.conviene_cerrar()
+            || (self.tokens() >= UMBRAL_TOKENS_CORRECCION && self.llamadas >= UMBRAL_LLAMADAS_CORRECCION)
+    }
 }
 
 fn tamano(valor: &Value) -> usize {
@@ -126,6 +140,7 @@ pub struct Sesion {
     por_api: AtomicBool,
     pub(crate) anterior: Option<Reanudacion>,
     pub(crate) puede_pedir_cierre: bool,
+    correccion: bool,
 }
 
 impl Sesion {
@@ -140,7 +155,13 @@ impl Sesion {
             por_api: AtomicBool::new(false),
             anterior,
             puede_pedir_cierre,
+            correccion: false,
         }
+    }
+
+    pub(crate) fn para_correccion(mut self, correccion: bool) -> Self {
+        self.correccion = correccion;
+        self
     }
 
     pub(crate) fn comenzar(&self, prompt: &str) {
@@ -164,7 +185,8 @@ impl Sesion {
     pub(crate) fn observar(&self, linea: &str) {
         let mut contexto = self.contexto.lock().unwrap();
         contexto.sumar(linea);
-        if self.puede_pedir_cierre && !contexto.cierre_pedido && contexto.conviene_cerrar() {
+        let conviene = if self.correccion { contexto.conviene_cerrar_correccion() } else { contexto.conviene_cerrar() };
+        if self.puede_pedir_cierre && !contexto.cierre_pedido && conviene {
             contexto.cierre_pedido = self.crear_senal().is_ok();
         }
     }
@@ -210,6 +232,14 @@ pub(crate) fn terminados(repo: &Path, total: usize) -> BTreeSet<usize> {
         .flat_map(|r| r.terminados)
         .filter(|&indice| indice < total)
         .collect()
+}
+
+/// La corrección declaró puntos sin resolver al cerrar su sesión.
+pub(crate) fn correccion_pendiente(repo: &Path) -> bool {
+    crate::scope_audit::ruta_segura(repo, PENDIENTES).ok()
+        .and_then(|ruta| crate::relevo_fase::leer_regular(&ruta, MAX_PENDIENTES))
+        .and_then(|(texto, _)| serde_json::from_str::<Value>(&texto).ok())
+        .is_some_and(|v| v["pendientes"].as_array().is_some_and(|p| !p.is_empty()))
 }
 
 pub(crate) fn objetivo_permite(datos: &Path, objetivo_id: Option<&str>) -> bool {
@@ -279,5 +309,21 @@ mod tests {
         contexto.llamadas = 0;
         contexto.bytes = UMBRAL_TOKENS * BYTES_POR_TOKEN;
         assert!(contexto.conviene_cerrar());
+    }
+
+    #[test]
+    fn la_correccion_cierra_antes_y_tambien_exige_ambas_senales() {
+        let mut contexto = Contexto {
+            bytes: UMBRAL_TOKENS_CORRECCION * BYTES_POR_TOKEN,
+            llamadas: UMBRAL_LLAMADAS_CORRECCION,
+            ..Default::default()
+        };
+        assert!(contexto.conviene_cerrar_correccion());
+        assert!(!contexto.conviene_cerrar());
+        contexto.llamadas -= 1;
+        assert!(!contexto.conviene_cerrar_correccion());
+        contexto.llamadas += 1;
+        contexto.bytes -= BYTES_POR_TOKEN;
+        assert!(!contexto.conviene_cerrar_correccion());
     }
 }

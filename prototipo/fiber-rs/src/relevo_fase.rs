@@ -14,6 +14,10 @@ pub(crate) const CARPETA_COPIAS: &str = "objetivos-resultados/relevos";
 pub(crate) const CONSIGNA: &str = "
 Crea `.quimera/estado.md` en la copia de trabajo. Reescríbelo al terminar cada paso del plan y antes de entregar a revisión. Escribe primero un temporal en la misma carpeta y renómbralo a estado.md para conservar la versión anterior si se interrumpe la escritura. Usa como máximo 6 KB y estas secciones: «Hecho», «Decisiones y por qué», «Hallazgos» (archivos clave y comandos útiles), «Qué no funcionó» y «Pendiente y siguiente paso». Si encuentras problemas fuera de la tarea, anótalos al final bajo el encabezado Markdown «## Propuestas», con una viñeta «- » por problema, dentro del mismo límite. Evita repetir los pasos de avance.json. Omite salidas de comandos, datos completos y secretos.";
 
+/// Una corrección es corta: sus notas se escriben al final, no después de cada punto.
+pub(crate) const CONSIGNA_CORRECCION: &str = "
+Escribe `.quimera/estado.md` en la copia de trabajo una sola vez, al terminar. Escribe primero un temporal en la misma carpeta y renómbralo a estado.md. Usa como máximo 6 KB y estas secciones: «Hecho», «Decisiones y por qué», «Hallazgos» (archivos clave y comandos útiles), «Qué no funcionó» y «Pendiente y siguiente paso». Conserva del relevo lo que siga vigente. Si encuentras problemas fuera de la tarea, anótalos al final bajo el encabezado Markdown «## Propuestas», con una viñeta «- » por problema, dentro del mismo límite. Omite salidas de comandos, datos completos y secretos.";
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Relevo {
@@ -33,7 +37,7 @@ pub(crate) struct Relevo {
     hallazgos: Option<String>,
 }
 
-fn leer_regular(ruta: &Path, limite: usize) -> Option<(String, Option<u64>)> {
+pub(crate) fn leer_regular(ruta: &Path, limite: usize) -> Option<(String, Option<u64>)> {
     let meta = fs::symlink_metadata(ruta).ok()?;
     if !meta.is_file() || meta.len() > limite as u64 {
         return None;
