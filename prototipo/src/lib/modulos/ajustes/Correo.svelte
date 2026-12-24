@@ -1,50 +1,12 @@
 <script lang="ts">
-  import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
-  import ComoFunciona from '$lib/ui/pagina/ComoFunciona.svelte';
   import { authFde, cambiarCorreoEscritorio, cerrarSesionEscritorio, actualizarCorreoEscritorio, reenviarCorreoEscritorio } from '$lib/estado/authEscritorio.svelte';
-  import FilaAjuste from './FilaAjuste.svelte';
   import { estadoCorreo } from '$lib/estado/correo';
-  let { alSalir = cerrarSesionEscritorio, escritorio = false }: { alSalir?: () => Promise<void>; escritorio?: boolean } = $props();
+  let { alSalir = cerrarSesionEscritorio }: { alSalir?: () => Promise<void> } = $props();
   const ocupado = $derived(authFde.guardandoCorreo || authFde.actualizandoCorreo);
   const id = $props.id();
   let correo = $state('');
 </script>
 
-{#if escritorio}
-  <Tarjeta titulo="Sesión de Quimera">
-    <FilaAjuste titulo="Cerrar sesión" descripcion={authFde.usuario?.github ? 'El acceso a tu cuenta sigue siendo con GitHub.' : undefined}>
-      {#snippet control(controlId, ayuda)}
-        <button id={controlId} aria-describedby={ayuda} type="button" class="control-vista" disabled={ocupado || authFde.cerrandoSesion} onclick={() => void alSalir()}>{authFde.cerrandoSesion ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
-      {/snippet}
-    </FilaAjuste>
-    {#if authFde.error}<p class="error" role="alert">{authFde.error}</p>{/if}
-  </Tarjeta>
-  <Tarjeta titulo="Correo electrónico">
-    <FilaAjuste titulo="Actualizar estado" descripcion={authFde.usuario ? estadoCorreo(authFde.usuario) : 'Sin sesión iniciada.'}>
-      {#snippet control(controlId, ayuda)}
-        <button id={controlId} aria-describedby={ayuda} type="button" class="control-vista" disabled={ocupado} onclick={() => void actualizarCorreoEscritorio()}>{authFde.actualizandoCorreo ? 'Actualizando…' : 'Actualizar estado'}</button>
-      {/snippet}
-    </FilaAjuste>
-    {#if authFde.usuario?.correoPendiente}
-      <FilaAjuste titulo="Reenviar confirmación" descripcion={authFde.usuario.correoPendiente}>
-        {#snippet control(controlId, ayuda)}
-          <button id={controlId} aria-describedby={ayuda} type="button" class="control-vista" disabled={ocupado} onclick={() => void reenviarCorreoEscritorio()}>Reenviar</button>
-        {/snippet}
-      </FilaAjuste>
-    {/if}
-    <form onsubmit={(e) => { e.preventDefault(); void cambiarCorreoEscritorio(correo); }}>
-      <FilaAjuste titulo="Añadir o cambiar el correo" descripcion={authFde.usuario?.correo || 'Sin correo vinculado'}>
-        {#snippet control(controlId, ayuda)}
-          <input id={controlId} type="email" autocomplete="email" required aria-describedby={ayuda} bind:value={correo} disabled={ocupado} />
-        {/snippet}
-      </FilaAjuste>
-      <button type="submit" class="control-vista" disabled={ocupado}>{authFde.guardandoCorreo ? 'Enviando…' : 'Solicitar cambio de correo'}</button>
-    </form>
-    {#if authFde.errorCorreo}<p class="error" role="alert">{authFde.errorCorreo}</p>{/if}
-    {#if authFde.mensajeCorreo}<p role="status">{authFde.mensajeCorreo}</p>{/if}
-  </Tarjeta>
-  <ComoFunciona><p>El correo actual se conserva hasta confirmar el cambio. Si la página del enlace no carga, pulsa «Actualizar estado» en Quimera para comprobarlo.</p></ComoFunciona>
-{:else}
 <section aria-labelledby={`${id}-cuenta`}>
   <h2 id={`${id}-cuenta`}>Cuenta</h2>
   {#if authFde.cargando}
@@ -76,7 +38,6 @@
   <button type="button" class="b fantasma" disabled={ocupado || authFde.cerrandoSesion} onclick={() => void alSalir()}>{authFde.cerrandoSesion ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
   {#if authFde.error}<p class="error" role="alert">{authFde.error}</p>{/if}
 </section>
-{/if}
 
 <style>
   section { padding:10px; background:var(--panel-2); border:1px solid var(--linea); border-radius:var(--r-panel); }

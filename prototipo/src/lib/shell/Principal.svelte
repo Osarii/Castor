@@ -508,7 +508,7 @@
   <div class="cuerpos">
     {#if interfaz.fuentes}<ListaFuentes grupos={fuentes} {herramientas} {activa} {seleccionar} {prepararAgentes} nuevaApp={() => creandoApp = true} />{/if}
     <div class="centro">
-      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={estiloHoy} class:sin-titulo={mostrarHoy || !!proyecto} data-tauri-drag-region>
+      <header class="barra vista-escritorio" class:plegada={!interfaz.fuentes && esMac && enEscritorio} class:de-hoy={estiloHoy} class:de-ajustes={enAjustes} class:sin-titulo={mostrarHoy || !!proyecto} data-tauri-drag-region>
         <h1 data-tauri-drag-region>{titulo}</h1>
         <div class="espacio" data-tauri-drag-region></div>
         <div class="controles-vista vista-escritorio" bind:this={cabecera}></div>
@@ -520,7 +520,7 @@
         {#if admiteInspector}<button class="control-vista icono-vista" bind:this={botonInspector} aria-label="Inspector" aria-pressed={mostrarInspector} title="Mostrar u ocultar inspector" onclick={alternarInspector}><Icono nombre="panel" /></button>{/if}
       </header>
       <div class="trabajo" style:--ancho-inspector={`${inspectorAncho}px`}>
-        <main id="seccion-activa" class:ajustes-integrados={enAjustes} tabindex="-1" bind:this={contenido} use:observarFase use:scrollSuave={{ delegar: true }}>
+        <main id="seccion-activa" tabindex="-1" bind:this={contenido} use:observarFase use:scrollSuave={{ delegar: true }}>
           <LimiteVista mensaje="No se pudo mostrar el área de trabajo.">
           {#if terminalesUI.solicitudes.length}
             {@const vista = cargarSeccion('terminal')!}
@@ -700,6 +700,8 @@
   :global(:root:is([data-theme='light'], [data-tema='claro'])) .armazon.de-hoy > footer.estado { background:var(--hoy-fila); }
   .armazon.de-hoy :is(.inspector,.redimensionar) { --panel:var(--hoy-fila); --centro:var(--hoy-fondo); --linea:var(--hoy-suave-hover); }
   .barra.de-hoy { border-bottom-color:transparent; background:var(--hoy-fondo) !important; }
+  /* Ajustes degrada su fondo desde el borde de arriba: la barra es su primer tramo. */
+  .barra.de-ajustes { border-bottom-color:transparent; background:linear-gradient(90deg,var(--aj-velo),transparent 34%),var(--aj-f1) !important; }
   /* La portada ya dice de qué trata la pantalla; el título queda para lectores de pantalla. */
   .barra.sin-titulo h1 { width:1px; height:1px; clip-path:inset(50%); }
   .barra.plegada { padding-inline-start:78px; }
@@ -713,7 +715,6 @@
   .controles-vista :global(.herramientas-escritorio) { height:auto; min-height:0; padding:0; border:0; background:transparent; }
   .controles-vista :global(.titulo-seccion) { display:none; }
   main { min-width:0; min-height:0; flex:1; overflow:hidden; background:var(--centro); container:ventana / inline-size; }
-  :global(:root[data-translucida]:not([data-solido], [data-solido-sistema])) main.ajustes-integrados:has(:global(.barra-ajustes)) { background:transparent; }
   .trabajo { position:relative; overflow:clip; }
   .inspector,.reserva-inspector { width:min(var(--ancho-inspector),40%); flex:none; }
   .inspector { position:absolute; inset:0 0 0 auto; z-index:9; min-height:0; overflow:auto; background:var(--panel); box-shadow:var(--sombra-flotante); }

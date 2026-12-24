@@ -113,6 +113,7 @@
   --progreso-tinta:#7b882b;
   --punto-lienzo:#a69fab;
   --menu-fondo:var(--lado); --menu-activo:var(--sel);
+  --aj-f1:#faf8fa; --aj-velo:rgb(207 198 211 / .62);
   --hoy-fondo:#e5e1e6; --hoy-suave:#d5ced8; --hoy-suave-hover:#cac2ce; --hoy-fila:#dbd5dd;
   --hoy-titulo:#171c26; --hoy-lleno:#171c26; --hoy-lleno-hover:#2a3244; --hoy-sobre-lleno:#f1ebec;
   --hoy-verde:#59631c; --hoy-rojo-texto:#802330;
@@ -189,6 +190,7 @@
   --progreso-tinta:#a8b64f;
   --punto-lienzo:#343e54;
   --menu-fondo:#0e121a; --menu-activo:#1e2534;
+  --aj-f1:#1d2534; --aj-velo:rgb(8 10 15 / .62);
   --hoy-fondo:#12161f; --hoy-suave:#1e2534; --hoy-suave-hover:#29324a; --hoy-fila:#19202d;
   --hoy-titulo:#f1ebec; --hoy-lleno:#f1ebec; --hoy-lleno-hover:#ffffff; --hoy-sobre-lleno:#171c26;
   --hoy-verde:#a8b64f; --hoy-rojo-texto:#eb8f9b;

@@ -27,10 +27,11 @@ export function dibujar(objetivo: Trazo | Iterable<Trazo>, opciones: Pick<Opcion
 /**
  * Un tramo corto recorre el trazo de punta a punta: entra por el inicio y sale por el final, sin saltos.
  * `largo` es la parte del trazo que ocupa y `pausa`, los segundos vacíos entre vueltas.
+ * Con `vuelve` avanza hasta esa parte del camino y se devuelve, como algo que no logra pasar.
  * Va sobre una copia del camino. Con movimiento reducido no se ve, y el camino de abajo queda quieto.
  */
-export function recorrer(trazo: Trazo, { largo = .15, dur = 1.6, pausa = .6, retraso = 0, repetir = Infinity, curva = 'power2.inOut' }: {
-  largo?: number; dur?: number; pausa?: number; retraso?: number; repetir?: number; curva?: NombreCurva;
+export function recorrer(trazo: Trazo, { largo = .15, dur = 1.6, pausa = .6, retraso = 0, repetir = Infinity, curva = 'power2.inOut', vuelve }: {
+  largo?: number; dur?: number; pausa?: number; retraso?: number; repetir?: number; curva?: NombreCurva; vuelve?: number;
 } = {}): Movimiento {
   const pedazo = Math.max(.01, Math.min(1, largo));
   trazo.setAttribute('pathLength', '1');
@@ -40,7 +41,12 @@ export function recorrer(trazo: Trazo, { largo = .15, dur = 1.6, pausa = .6, ret
   trazo.style.strokeDashoffset = String(pedazo);
   if (!puedeAnimar(trazo) || !(dur > 0)) return grupo([]);
   const ciclo = dur + Math.max(0, pausa);
-  const animacion = crearAnimacion(trazo, [
+  const animacion = crearAnimacion(trazo, vuelve !== undefined ? [
+    { strokeDashoffset: pedazo, offset: 0, easing: curvaCss(curva) },
+    { strokeDashoffset: pedazo - Math.max(0, Math.min(1, vuelve)), offset: dur / ciclo * .5, easing: curvaCss(curva) },
+    { strokeDashoffset: pedazo, offset: dur / ciclo, easing: 'linear' },
+    { strokeDashoffset: pedazo, offset: 1 },
+  ] : [
     { strokeDashoffset: pedazo, offset: 0, easing: curvaCss(curva) },
     { strokeDashoffset: -1, offset: dur / ciclo, easing: 'linear' },
     ...(pausa > 0 ? [{ strokeDashoffset: -1, offset: 1 }] : []),

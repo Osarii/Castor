@@ -94,6 +94,7 @@ En el armazón 01c, el área activa, las pestañas internas, Ajustes y el detall
 | Carga localizada | Tras 80 ms, las filas, la cabecera del inspector o las cifras reservan su forma. El brillo usa un recorrido de 1,6 s solo durante la espera. Las primeras ocho filas visibles se presentan separadas por 25 ms. |
 | Barra de estado | `contar` interpola actividad y verificaciones durante 140 ms desde el valor que se está mostrando. El texto accesible presenta el dato final de inmediato. |
 | Inspector | El panel recorre su propio ancho en 140 ms. El centro adopta su ancho final al inicio y cruza el fundido con el ancho anterior. Las fichas cambian con un fundido de 128 ms. |
+| Ajustes | Al abrir una pantalla, el título se arma, la tarjeta se despliega desde su línea media y las filas entran escalonadas, todo en menos de 600 ms. La guía del menú se desliza a la opción elegida. Los caminos llevan un tramo que los recorre solo si la conexión existe; si está cortada, se devuelve. Quietos con movimiento reducido o ventana sin foco. |
 | Hoy y agentes | El conteo de decisiones pulsa al cambiar. El punto de trabajo respira en un ciclo de 2,8 s mientras el registro indique actividad. Una fase recién verificada confirma su fila durante 200 ms y FLIP acompaña los cambios visibles de grupo. |
 | Menús, hojas y confirmaciones | Los menús usan una escala inicial de .97 en 140 ms, desde el control que los abrió. La hoja de creación usa .97 en 160 ms. La copia y la autorización muestran `rebotarConfirmacion` tras la respuesta satisfactoria. |
 
@@ -176,7 +177,7 @@ Se importan desde `$lib/ui/movimiento`. Las animaciones existentes conservan sus
 | `pasos(el, [{ x, en, curva }])` | Varios pasos en una sola animación, cada tramo con su curva. |
 | `revelarTexto`, `dividirTexto`, `mezclarTexto` | Texto por letras, palabras o renglones. El lector de pantalla recibe el texto completo. No usar en textos con enlaces. |
 | `dibujar` | Trazos SVG. Usa `stroke-dashoffset`, que el navegador repinta: conviene en trazos sueltos. |
-| `recorrer(trazo, { largo, dur, pausa })` | Un tramo corto viaja por un camino y se repite. Es para conexiones; nunca alrededor del borde de una tarjeta. |
+| `recorrer(trazo, { largo, dur, pausa, vuelve })` | Un tramo corto viaja por un camino y se repite. Con `vuelve`, llega hasta esa parte y se devuelve: una conexión cortada. Es para conexiones; nunca alrededor del borde de una tarjeta. |
 | `seguirCamino(el, puntos o trazo, { orientar, desde, hasta })` | Lleva un elemento por un camino, girándolo hacia donde va si se pide. |
 | `transformarForma(a, b)` | Convierte un polígono en otro. Devuelve los puntos para cada avance; sirve en SVG y en lienzo. |
 | `medirCamino`, `avanceEntre` | Las mismas cuentas para dibujar en un lienzo: punto, dirección, pedazo de camino y avance entre dos segundos con una curva del motor. |
