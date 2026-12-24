@@ -7,4 +7,4 @@ export type NombreIcono =
   | "campana" | "fijar" | "menu" | "cerrar" | "ordenar" | "wifi" | "usuario"
   | "chat" | "globo" | "ajustes" | "codigo" | "notas" | "ventanas" | "mosaico"
   | "pausa" | "agente" | "modelo" | "herramienta" | "imagen"
-  | "copiar" | "abajo" | "bajar" | "reintentar";
+  | "copiar" | "abajo" | "bajar" | "reintentar" | "fallo" | "espera";

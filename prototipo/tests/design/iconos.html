@@ -1,0 +1,6 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Iconos · ensayo</title><style>body{margin:0;padding:24px;background:#12161f;color:#e5e1e6;font:12px sans-serif;display:grid;grid-template-columns:repeat(10,1fr);gap:18px}div{display:grid;justify-items:center;gap:8px}span{display:flex;gap:12px;align-items:center}</style></head><body><script type="module">
+import { mount } from 'svelte'; import Icono from '/src/lib/ui/Icono.svelte'; import { trazosIcono } from '/src/lib/iconosTrazos.ts';
+// Todos los iconos propios, a 32 px y al tamaño real del menú.
+for (const nombre of Object.keys(trazosIcono)) { const d = document.createElement('div'), s = document.createElement('span'); d.append(s, nombre); document.body.append(d);
+  mount(Icono, { target: s, props: { nombre, tamano: 34 } }); mount(Icono, { target: s, props: { nombre, tamano: 16 } }); }
+</script></body></html>
