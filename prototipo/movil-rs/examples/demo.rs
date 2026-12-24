@@ -96,6 +96,18 @@ impl Motor for Demo {
         };
         Box::pin(async move { tokio::time::sleep(Duration::from_millis(900)).await; resultado })
     }
+    fn cuotas(&self) -> Futuro<Result<Value, String>> {
+        let ahora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            Ok(json!([
+                { "id": "codex:p", "agente": "Codex", "cuenta": "Predeterminada", "sesion": { "disponible": 46, "reinicio": ahora + 7_200 }, "semana": { "disponible": 8, "reinicio": ahora + 200_000 }, "motivo": null },
+                { "id": "claude:p", "agente": "Claude", "cuenta": "Predeterminada", "sesion": { "disponible": 72, "reinicio": ahora + 9_000 }, "semana": { "disponible": 64, "reinicio": ahora + 300_000 }, "motivo": null },
+                { "id": "claude:2", "agente": "Claude", "cuenta": "Trabajo", "sesion": { "disponible": 91, "reinicio": null }, "semana": null, "motivo": null },
+                { "id": "agy:p", "agente": "Gravity", "cuenta": "Predeterminada", "sesion": null, "semana": null, "motivo": "No se pudo leer la cuota." }
+            ]))
+        })
+    }
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
         println!("respuesta: {r:?}");
         let mut todos = self.0.lock().unwrap();

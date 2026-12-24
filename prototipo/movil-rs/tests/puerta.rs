@@ -19,6 +19,7 @@ impl Motor for Falso {
     fn captura(&self, _: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>> {
         Box::pin(async move { Ok((fase == "f" && cual == "antes").then(|| vec![1, 2, 3])) })
     }
+    fn cuotas(&self) -> Futuro<Result<Value, String>> { Box::pin(async { Ok(json!([{ "id": "codex:1" }])) }) }
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
         self.1.lock().unwrap().push(r.clone());
         Box::pin(async move { if r.mision == "vigente" { Ok(()) } else { Err(Rechazo::NoDisponible("Ya cambió.".into())) } })
@@ -71,9 +72,11 @@ async fn un_telefono_solo_entra_tras_aprobarlo_y_pierde_acceso_al_quitarlo() {
     let (estado, cuerpo) = b.pedir("/v1/proyectos", &token).await;
     assert_eq!((estado, cuerpo["error"].as_str()), (403, Some("pendiente")));
     assert_eq!(b.actuar(&token, json!({ "accion": "pausar", "confirmado": true })).await, 403);
+    assert_eq!(b.pedir("/v1/cuotas", &token).await.0, 403);
     let id = b.puerta.estado().solicitud.unwrap().id;
     b.puerta.aprobar(&id).unwrap();
     assert_eq!(b.pedir("/v1/proyectos", &token).await, (200, json!({ "equipo": "Mac de prueba", "proyectos": [{ "id": "a" }] })));
+    assert_eq!(b.pedir("/v1/cuotas", &token).await, (200, json!({ "cuentas": [{ "id": "codex:1" }] })));
     b.puerta.quitar(&id).unwrap();
     assert_eq!(b.pedir("/v1/estado", &token).await.0, 401);
     assert!(b.motor.0.lock().unwrap().is_empty());

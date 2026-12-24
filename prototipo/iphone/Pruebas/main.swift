@@ -59,8 +59,15 @@ comprobar(faseLista.capturas == [.antes, .despues, .movil, .desconocida] && fase
 comprobar(faseLista.duracion?.contains("1") == true && faseLista.duracion?.contains("12") == true, "la fase dice cuánto trabajó")
 let faseNueva = try leer(DetalleFase.self, #"{"id":"f","titulo":"F","estado":"pendiente","posicion":2,"total":2,"agente":"Codex","revisor":"Claude","pasos":[],"supuestos":[],"archivos":[],"capturas":[]}"#)
 comprobar(faseNueva.totalArchivos == nil && faseNueva.duracion == nil && faseNueva.revision == nil, "una fase sin correr no inventa datos")
+let cuotas = try leer(Cuotas.self, #"{"cuentas":[{"id":"claude:p","agente":"Claude","cuenta":"Predeterminada","sesion":{"disponible":72,"reinicio":\#(Int(Date.now.timeIntervalSince1970) + 5000)},"semana":{"disponible":64,"reinicio":null},"motivo":null},{"id":"codex:p","agente":"Codex","cuenta":"Predeterminada","sesion":{"disponible":46,"reinicio":null},"semana":{"disponible":8,"reinicio":\#(Int(Date.now.timeIntervalSince1970) + 200_000)}},{"id":"claude:2","agente":"Claude","cuenta":"Trabajo","sesion":{"disponible":91,"reinicio":null}},{"id":"agy:p","agente":"Gravity","cuenta":"Predeterminada","sesion":null,"semana":null,"motivo":"No se pudo leer la cuota."}]}"#).cuentas
+comprobar(cuotas[1].limite?.nombre == "de la semana" && cuotas[2].limite?.nombre == "de la sesión" && cuotas[3].limite == nil, "manda la ventana que se acaba primero")
+var tico = Calendar(identifier: .gregorian)
+tico.timeZone = TimeZone(identifier: "America/Costa_Rica")!
+let base = Date(timeIntervalSince1970: 1_798_135_200) // jueves 24 de diciembre de 2026, 12:00 en Costa Rica
+@MainActor func reinicio(_ s: Double) -> String { Ventana(disponible: 1, reinicio: base.timeIntervalSince1970 + s).cuando(ahora: base, calendario: tico) ?? "nada" }
+comprobar(reinicio(3600).contains("hoy, 1:00") && reinicio(86_400).contains("mañana") && reinicio(3 * 86_400).contains("domingo") && reinicio(9 * 86_400).contains("9 días") && reinicio(-5) == "nada", "dice cuándo se reinicia: \(reinicio(3600))")
 let destinoFase = Destino.fase(proyecto: "v", fase: "fase-1")
-let a = Almacen.muestra(lista, detalles: [dv, dr], fases: [destinoFase: faseLista])
+let a = Almacen.muestra(lista, detalles: [dv, dr], fases: [destinoFase: faseLista], cuotas: cuotas)
 comprobar(a.destacado?.id == "v" && a.pendientes.map(\.id) == ["b"], "la portada muestra lo que se mueve")
 
 comprobar(Cronometro.texto(65) == "1:05" && Cronometro.texto(3_725) == "1:02:05", "el cronómetro muestra minutos y horas")
@@ -75,6 +82,7 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
         try await Task.sleep(for: .seconds(3))
         let l = try await c.lista()
         comprobar(l.proyectos.count == 4, "aprobado, lee los proyectos")
+        comprobar(try await c.cuotas().count == 4, "lee las cuotas")
         let f = try await c.fase("fase-1", de: "v")
         comprobar(f.capturas.count == 3, "lee una fase")
         comprobar(try await c.captura(.despues, fase: "fase-1", de: "v").starts(with: [0x89, 0x50]), "trae la captura")
@@ -123,6 +131,7 @@ if CommandLine.arguments.count > 1 {
     foto("3-te-necesita", Principal(seccion: .atencion))
     foto("3b-pregunta", Pedido(proyecto: Proyecto(id: "n", titulo: "NetRadar", estado: .atencion, fases: lista.proyectos[3].fases, faseActual: 2, ahora: nil, agente: nil, aviso: conPregunta, acciones: [])).background(Color.rojo))
     foto("3c-respuesta", PantallaRespuesta(aviso: conPregunta, proyecto: lista.proyectos[3]))
+    foto("4b-cuotas", Principal(seccion: .cuotas))
     foto("4-ajustes", Principal(seccion: .ajustes))
     foto("5-vincular", PantallaVincular())
     foto("6-cargador", HStack(spacing: 30) { Cargador(tamano: 120); Cargador(tamano: 40); Cargador(tamano: 22); Logo(tamano: 120, fondo: .tinta) }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.fondo))

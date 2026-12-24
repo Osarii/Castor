@@ -137,6 +137,42 @@ struct DetalleFase: Decodable, Hashable {
     }
 }
 
+/// Una ventana de uso: la sesión de unas horas o la semana.
+struct Ventana: Decodable, Hashable {
+    let disponible: Int
+    let reinicio: Double?
+
+    func cuando(ahora: Date = .now, calendario: Calendar = .current) -> String? {
+        guard let reinicio else { return nil }
+        let fecha = Date(timeIntervalSince1970: reinicio)
+        guard fecha > ahora else { return nil }
+        var hora = Date.FormatStyle(date: .omitted, time: .shortened).locale(Locale(identifier: "es_CR"))
+        hora.timeZone = calendario.timeZone
+        let dias = calendario.dateComponents([.day], from: calendario.startOfDay(for: ahora), to: calendario.startOfDay(for: fecha)).day ?? 0
+        var dia = Date.FormatStyle().weekday(.wide).locale(Locale(identifier: "es_CR"))
+        dia.timeZone = calendario.timeZone
+        let cual = dias == 0 ? "hoy" : dias == 1 ? "mañana" : dias < 7 ? "el \(fecha.formatted(dia))" : "en \(dias) días"
+        return dias < 7 ? "Se reinicia \(cual), \(fecha.formatted(hora))" : "Se reinicia \(cual)"
+    }
+}
+
+struct Cuota: Decodable, Hashable, Identifiable {
+    let id: String
+    let agente: String
+    let cuenta: String
+    let sesion: Ventana?
+    let semana: Ventana?
+    let motivo: String?
+
+    /// La ventana que frena primero: con la semana agotada no sirve que la sesión esté llena.
+    var limite: (ventana: Ventana, nombre: String)? {
+        guard let sesion else { return semana.map { ($0, "de la semana") } }
+        guard let semana, semana.disponible < sesion.disponible else { return (sesion, "de la sesión") }
+        return (semana, "de la semana")
+    }
+}
+struct Cuotas: Decodable { let cuentas: [Cuota] }
+
 struct Lista: Decodable { let equipo: String; let proyectos: [Proyecto] }
 
 extension JSONDecoder {

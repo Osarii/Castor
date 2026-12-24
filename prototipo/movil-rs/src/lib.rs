@@ -40,6 +40,7 @@ pub trait Motor: Send + Sync + 'static {
     /// Imagen PNG de la fase. `cual` es «antes», «despues» o «movil».
     fn captura(&self, proyecto: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>>;
     fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>>;
+    fn cuotas(&self) -> Futuro<Result<Value, String>>;
     fn responder(&self, respuesta: Respuesta) -> Futuro<Result<(), Rechazo>>;
 }
 
@@ -134,6 +135,7 @@ impl Puerta {
     pub fn router(&self) -> Router {
         Router::new()
             .route("/v1/estado", get(estado))
+            .route("/v1/cuotas", get(cuotas))
             .route("/v1/proyectos", get(proyectos))
             .route("/v1/proyectos/{id}", get(proyecto))
             .route("/v1/proyectos/{id}/fases/{fase}", get(fase))
@@ -233,6 +235,13 @@ async fn proyectos(State(p): State<Puerta>) -> Response {
     match p.motor.listar().await {
         Ok(v) => Json(json!({ "equipo": &*p.equipo, "proyectos": v })).into_response(),
         Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo leer los proyectos."),
+    }
+}
+
+async fn cuotas(State(p): State<Puerta>) -> Response {
+    match p.motor.cuotas().await {
+        Ok(v) => Json(json!({ "cuentas": v })).into_response(),
+        Err(_) => fallo(StatusCode::INTERNAL_SERVER_ERROR, "motor", "Quimera no pudo leer las cuotas."),
     }
 }
 

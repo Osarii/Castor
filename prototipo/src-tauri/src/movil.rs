@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fiber_rs::resumen_movil::{self, AccionMovil, CapturaMovil};
+use crate::cuotas::resumen::ResumenCuotaCuenta;
 use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
@@ -97,6 +98,13 @@ impl Motor for MotorQuimera {
         })
     }
 
+    fn cuotas(&self) -> Futuro<Result<Value, String>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            Ok(crate::cuotas::cuotas_resumen_hoy(app).await?.iter().map(cuota_visible).collect())
+        })
+    }
+
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
         let app = self.0.clone();
         Box::pin(async move {
@@ -107,6 +115,20 @@ impl Motor for MotorQuimera {
             crate::cerebro::cerebro(app, "responder".into(), datos).await.map(|_| ()).map_err(|e| rechazo_respuesta(&e))
         })
     }
+}
+
+/// Lo que el teléfono necesita de una cuenta. El motivo técnico se queda en la Mac.
+fn cuota_visible(c: &ResumenCuotaCuenta) -> Value {
+    let motivo = c.sin_dato.then(|| match c.motivo.as_deref() {
+        Some("Solo uso local") => "No informa cuánto queda.".into(),
+        m => fiber_rs::ahora_fase::lenguaje_llano(&fiber_rs::pregunta_fase::limpiar_texto_seguro(m.unwrap_or_default(), 160), "No se pudo leer la cuota."),
+    });
+    json!({
+        "id": c.id, "agente": c.proveedor_nombre, "cuenta": c.cuenta_nombre,
+        "sesion": c.sesion_disponible.map(|p| json!({ "disponible": p, "reinicio": c.sesion_reinicio_unix })),
+        "semana": c.semana_disponible.map(|p| json!({ "disponible": p, "reinicio": c.semana_reinicio_unix })),
+        "motivo": motivo,
+    })
 }
 
 /// Los códigos del motor se traducen: el teléfono solo recibe frases para la persona.
@@ -158,6 +180,23 @@ pub fn telefono_quitar(movil: State<'_, Movil>, id: String) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn una_cuota_sin_dato_lo_dice_y_no_muestra_el_motivo_tecnico() {
+        let cuenta = |v: Value| cuota_visible(&serde_json::from_value(v).unwrap());
+        let base = json!({ "id": "codex:1", "proveedor": "codex", "proveedor_nombre": "Codex", "cuenta_id": "1", "cuenta_nombre": "Trabajo", "tono": "rojo", "sin_dato": false,
+            "sesion_disponible": 12, "sesion_reinicio_unix": 1_800_000_000u64 });
+        let v = cuenta(base.clone());
+        assert_eq!((&v["sesion"]["disponible"], &v["sesion"]["reinicio"]), (&json!(12), &json!(1_800_000_000u64)));
+        assert!(v["semana"].is_null() && v["motivo"].is_null() && v.get("cuenta_id").is_none());
+        let mut sin = base;
+        sin["sesion_disponible"] = Value::Null;
+        sin["sin_dato"] = json!(true);
+        sin["motivo"] = json!("CODEX_RPC stderr en /Users/persona/.codex/auth.json");
+        let v = cuenta(sin);
+        assert!(v["sesion"].is_null());
+        assert_eq!(v["motivo"], "No se pudo leer la cuota.");
+    }
 
     #[test]
     fn una_respuesta_rechazada_no_muestra_codigos_del_motor() {

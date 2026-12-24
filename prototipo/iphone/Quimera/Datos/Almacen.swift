@@ -18,6 +18,8 @@ final class Almacen {
     private(set) var proyectos: [Proyecto] = []
     private(set) var detalles: [String: Detalle] = [:]
     private(set) var fases: [Destino: DetalleFase] = [:]
+    private(set) var cuotas: [Cuota]?
+    private(set) var fallaCuotas: String?
     private(set) var cargado = false
     private(set) var falla: Falla?
     private(set) var ultimaLectura: Date?
@@ -90,6 +92,22 @@ final class Almacen {
                 } catch { recibir(error, de: conexion) }
             }
             try? await Task.sleep(for: .seconds(4))
+        }
+    }
+
+    func leerCuotas() async {
+        guard let conexion else { return }
+        do {
+            let c = try await Cliente(conexion: conexion).cuotas()
+            guard conexion == self.conexion else { return }
+            cuotas = c
+            fallaCuotas = nil
+        } catch is CancellationError {} catch {
+            guard !Task.isCancelled else { return }
+            if case .mensaje(let m) = error as? Falla { fallaCuotas = m } else {
+                fallaCuotas = Falla.sinConexion.texto
+                recibir(error, de: conexion)
+            }
         }
     }
 
@@ -182,6 +200,8 @@ final class Almacen {
         proyectos = []
         detalles = [:]
         fases = [:]
+        cuotas = nil
+        fallaCuotas = nil
         armadas = []
         borradores = [:]
         vinculacion = .ninguna
@@ -190,12 +210,13 @@ final class Almacen {
     }
 
     #if DEBUG
-    static func muestra(_ lista: Lista, detalles: [Detalle] = [], fases: [Destino: DetalleFase] = [:]) -> Almacen {
+    static func muestra(_ lista: Lista, detalles: [Detalle] = [], fases: [Destino: DetalleFase] = [:], cuotas: [Cuota]? = nil) -> Almacen {
 
         let a = Almacen(conexion: Conexion(direccion: "100.64.0.1:8790", token: "muestra", equipo: lista.equipo))
         a.proyectos = lista.proyectos
         a.detalles = Dictionary(uniqueKeysWithValues: detalles.map { ($0.proyecto.id, $0) })
         a.fases = fases
+        a.cuotas = cuotas
         a.cargado = true
         a.ultimaLectura = .now
         return a

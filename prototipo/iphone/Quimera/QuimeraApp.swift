@@ -58,9 +58,9 @@ struct Raiz: View {
 }
 
 enum Seccion: CaseIterable {
-    case proyectos, atencion, ajustes
-    var icono: String { switch self { case .proyectos: "hexagon.fill"; case .atencion: "bell.fill"; case .ajustes: "gearshape.fill" } }
-    var nombre: String { switch self { case .proyectos: "Proyectos"; case .atencion: "Te necesita"; case .ajustes: "Ajustes" } }
+    case proyectos, atencion, cuotas, ajustes
+    var icono: String { switch self { case .proyectos: "hexagon.fill"; case .atencion: "bell.fill"; case .cuotas: "gauge.with.dots.needle.50percent"; case .ajustes: "gearshape.fill" } }
+    var nombre: String { switch self { case .proyectos: "Proyectos"; case .atencion: "Te necesita"; case .cuotas: "Cuotas"; case .ajustes: "Ajustes" } }
 }
 
 struct Principal: View {
@@ -89,6 +89,7 @@ struct Principal: View {
                 }
                 .transition(.seccion)
             case .atencion: PantallaTeNecesita().transition(.seccion)
+            case .cuotas: PantallaCuotas().transition(.seccion)
             case .ajustes: PantallaAjustes().transition(.seccion)
             }
             if ruta.isEmpty || seccion != .proyectos { barra.transition(Asomar(desde: 60)) }
