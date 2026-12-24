@@ -37,6 +37,7 @@
     'llaves:keys': () => import('$lib/modulos/ajustes/ApiKeys.svelte'),
     'ajustes-agentes:agentes': () => import('$lib/modulos/ajustes/RegistroAgentes.svelte'),
     'ajustes-agentes:permisos': () => import('$lib/modulos/ajustes/PermisosEjecucion.svelte'),
+    'presupuesto:': () => import('$lib/modulos/ajustes/Presupuesto.svelte'),
     'cuotas:cuotas': () => import('$lib/modulos/cuotas/PanelCuotas.svelte'),
     'cuotas:cupos': () => import('$lib/modulos/ajustes/ReglasAjuste.svelte'),
     'ajustes:avisos': () => import('$lib/modulos/ajustes/AvisosSistema.svelte'),
@@ -70,8 +71,6 @@
         {/if}
       </div>
       {#await abrirVistaDiferida(() => import('$lib/modulos/ajustes/Ajustes.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default categoria="apariencia" />{/await}
-    {:else if pestana === 'presupuesto'}
-      {#await abrirVistaDiferida(() => import('$lib/modulos/cerebro/Cupos.svelte'))}<CargaEscritorio mensaje="Cargando preferencias…" />{:then modulo}<modulo.default vista="gasto" />{/await}
     {:else if !authFde.usuario?.esFde}
       <p role="status">{AVISO_CONSULTOR}</p>
     {:else}
