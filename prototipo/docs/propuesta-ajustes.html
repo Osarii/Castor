@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es-CR" data-theme="dark">
+<html lang="es-CR" data-theme="dark" data-dis="hoja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -88,10 +88,49 @@ details{margin-top:26px;color:var(--txt2)}summary{font-weight:600;cursor:default
 @container (max-width:760px){.bloque{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:8px}.menu{position:static;display:flex;flex-wrap:wrap;margin:0 -10px}.menu button{width:auto}.menu .sub{order:9;flex-basis:100%;display:flex;flex-wrap:wrap;padding:0}
 .foco.fig{grid-template-columns:120px minmax(0,1fr)}.cuenta{grid-template-columns:1fr 1fr}.cuenta>:first-child{grid-column:1}.cuenta>:last-child{grid-column:2;grid-row:1;justify-self:end}}
 @media(max-width:760px){.lateral{display:none}}
+
+/* ---- profundidad: fondo < hoja < tarjeta < control ---- */
+:root{--n0:#0d1017;--n1:#171c27;--n2:#212939;--n3:#303a51;--raya:#2c3548;--som:0 1px 2px #0006,0 10px 28px #0000004d}
+:root[data-theme=light]{--n0:#cfc8d2;--n1:#e5e1e6;--n2:#f6f3f6;--n3:#ddd6df;--raya:#e0dae2;--som:0 1px 2px #171c2614,0 10px 26px #171c261c}
+:root:not([data-dis=plano]){--fondo:var(--n0);--lado:var(--n0)}
+:root:not([data-dis=plano]) .caja{--suave:var(--n3);--suave-h:var(--raya);--figura-pendiente:var(--n3);background:var(--n2);border-radius:18px;box-shadow:var(--som)}
+:root[data-theme=dark]:not([data-dis=plano]) .caja{--figura-pendiente:#3d4964}
+:root[data-theme=light]:not([data-dis=plano]) .caja{--figura-pendiente:#cbc3cf;--suave-h:#cfc7d2}
+:root:not([data-dis=plano]) :is(.fila,.cuenta){margin-inline:0;padding:13px 20px;border-radius:0}
+:root:not([data-dis=plano]) :is(.fila,.cuenta):is(:hover,:focus-within){background:none}
+:root:not([data-dis=plano]) .caja>:is(.fila,.cuenta)+:is(.fila,.cuenta){border-top:1px solid var(--raya)}
+:root:not([data-dis=plano]) .caja>:is(.editar,.modelos){padding-inline:20px}
+:root:not([data-dis=plano]) .caja>:is(.nota,.numeros){padding:16px 20px;max-width:none}
+:root:not([data-dis=plano]) .seccion>h2{margin:0 0 10px 4px}
+:root:not([data-dis=plano]) .menu{--fila:var(--n1);--suave:var(--n2)}
+:root:not([data-dis=plano]) .foco{--suave:var(--n2);--suave-h:var(--n3)}
+/* B: hoja levantada */
+[data-dis=hoja] .cuerpo{padding:0 12px 12px 0}
+[data-dis=hoja] .pagina{overflow:hidden}
+[data-dis=hoja] .bloque{height:100%;max-width:none;margin:0;grid-template-columns:208px minmax(0,1fr);gap:14px;padding:0}
+[data-dis=hoja] .menu{padding:10px 0;margin:0;position:static}
+[data-dis=hoja] main{--fondo:var(--n1);max-width:none;overflow:auto;background:var(--n1);border-radius:20px;box-shadow:var(--som);padding:30px clamp(20px,4cqi,60px) 48px}
+[data-dis=hoja] main>*{max-width:980px;margin-inline:auto}
+[data-dis=hoja] main>.guardar{margin-inline:max(0px,(100% - 980px)/2)}
+/* C: mosaico */
+[data-dis=mosaico] main{--fondo:var(--n2);max-width:1040px}
+:root[data-dis=mosaico]:not(#x) .foco{--suave:var(--n3);--suave-h:var(--raya);padding:28px 30px;border-radius:22px;background:var(--n2);box-shadow:var(--som)}
+[data-dis=mosaico] .seccion{margin-top:22px}
+[data-dis=mosaico] .foco+.seccion:not(:has(h2)){margin-top:14px}
+[data-dis=mosaico] .caja.rejilla{background:none!important;box-shadow:none!important;border-radius:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+[data-dis=mosaico] .rejilla>:is(.fila,.cuenta){background:var(--n2)!important;border:0!important;border-radius:18px!important;box-shadow:var(--som);padding:18px 20px!important}
+[data-dis=mosaico] .rejilla>.fila{flex-wrap:wrap;align-content:space-between;min-height:118px}
+[data-dis=mosaico] .rejilla>.fila .que{flex-basis:100%}
+[data-dis=mosaico] .rejilla>:is(.editar,.modelos){grid-column:1/-1;max-width:none;background:var(--n2);border-radius:18px;padding:16px 20px;margin:0}
+[data-dis=mosaico] .cuenta{grid-template-columns:1fr 1fr;gap:16px 20px}
+[data-dis=mosaico] .cuenta>:first-child{grid-column:1;grid-row:1}[data-dis=mosaico] .cuenta>:last-child{grid-column:2;grid-row:1;justify-self:end}
+@container (max-width:760px){[data-dis=hoja] .bloque{height:auto;grid-template-columns:minmax(0,1fr)}[data-dis=mosaico] .caja.rejilla{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){[data-dis=hoja] .cuerpo{padding-inline-start:12px}}
+@container (max-width:760px){.pagina:has(main){overflow:auto}}
 </style>
 </head>
 <body>
-<div class="mando"><b>Propuesta</b><label>Estado <select id="estado"></select></label><button id="tema">Cambiar a claro</button><span>Los datos son inventados. El resto de la app está solo de referencia.</span></div>
+<div class="mando"><b>Diseño</b><button data-dis="tarjetas">A · Tarjetas</button><button data-dis="hoja">B · Hoja al frente</button><button data-dis="mosaico">C · Mosaico</button><button data-dis="plano">El anterior</button><label>Estado <select id="estado"></select></label><button id="tema">Cambiar a claro</button><span>Los datos son inventados.</span></div>
 <div class="app">
 <aside class="lateral" aria-hidden="true"><span>Hoy</span><span>Proyectos</span><span>Conversar</span><span>Apps</span><small>Abiertos</small><span>Glosa</span><span>Vigilia de libros</span><span class="pie">Osarii · Ajustes</span></aside>
 <div class="cuerpo"><div class="barra"><span>Ajustes</span><span>Buscar o ir a… ⌘K</span></div>
@@ -106,7 +145,7 @@ const b=(t,c='',x='')=>`<button class="b ${c}" ${x}>${t}</button>`;
 const fila=(t,s,c,k='')=>`<div class="fila"><div class="que"><strong>${t}</strong>${s?`<small class="${k}">${s}</small>`:''}</div>${c}</div>`;
 const int=(on,l,x='')=>`<input class="int" type="checkbox" role="switch" aria-label="${l}" ${on?'checked':''} ${x}>`;
 const sel=(ops,i=0)=>`<div class="sel">${ops.map((o,j)=>`<button aria-pressed="${i===j}">${o}</button>`).join('')}</div>`;
-const sec=(t,c)=>`<section class="seccion">${t?`<h2>${t}</h2>`:''}${c}</section>`;
+const sec=(t,c)=>`<section class="seccion">${t?`<h2>${t}</h2>`:''}<div class="caja ${/class="(fila|cuenta)"/.test(c)&&(c.match(/class="(fila|cuenta)"/g).length>1)?'rejilla':''}">${c}</div></section>`;
 const como=p=>`<details><summary>Cómo funciona</summary>${p.map(x=>`<p>${x}</p>`).join('')}</details>`;
 const vent=(n,q,r)=>`<div class="v"><div class="l"><span>${n}</span><b>${q===null?'Sin dato':q?'Queda '+q+' %':'Agotada'}</b></div><div class="pista ${q!==null&&q<10?'r':''}"><i style="width:${q||0}%"></i></div><small class="${q===0?'rojo':''}">${r}</small></div>`;
 const cta=(n,s,v1,v2,k='')=>`<div class="cuenta"><div><strong>${n}</strong><small class="${k}">${s}</small></div>${v1}${v2}<button class="b ch alp">Consultar</button></div>`;
@@ -152,14 +191,15 @@ function pintar(){const g=MENU.find(m=>m[1].some(s=>s[0]===pant));
 document.querySelector('.menu').innerHTML=MENU.map(([n,s])=>{const ab=n===g[0],solo=s.length===1;return `<button data-ir="${s[0][0]}" ${solo?(ab?'aria-current="page"':''):`aria-expanded="${ab}"`}>${n}</button>${ab&&!solo?`<div class="sub">${s.map(([i,t])=>`<button data-ir="${i}" ${i===pant?'aria-current="page"':''}>${t}</button>`).join('')}</div>`:''}`}).join('');
 const e=document.querySelector('#estado'),l=ESTADOS[pant]||['Sin dibujar todavía'];e.innerHTML=l.map((x,i)=>`<option value="${i}">${x}</option>`).join('');e.value=est;
 document.querySelector('#m').innerHTML=P[pant]?P[pant]():foco(g[1].find(s=>s[0]===pant)[1],OTRAS[pant])+'<p class="nota">Esta pantalla la dibujo directo en la app, con lo que apruebes acá.</p>';
-location.hash=pant+'.'+est+'.'+document.documentElement.dataset.theme}
+location.hash=pant+'.'+est+'.'+document.documentElement.dataset.theme+'.'+document.documentElement.dataset.dis}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-if(t.dataset.ir){pant=t.dataset.ir;est=0;pintar();document.querySelector('.menu [aria-current]').focus({preventScroll:true})}
+if(t.dataset.dis){dis(t.dataset.dis);pintar()}else if(t.dataset.ir){pant=t.dataset.ir;est=0;pintar();document.querySelector('.menu [aria-current]').focus({preventScroll:true})}
 else if('ed' in t.dataset){const f=document.querySelector('.editar');f.hidden=!f.hidden;if(!f.hidden)f.querySelector('input').focus()}
 else if(t.parentElement.classList.contains('sel'))for(const h of t.parentElement.children)h.setAttribute('aria-pressed',h===t)});
 document.querySelector('#estado').onchange=e=>{est=+e.target.value;pintar()};
 const tema=t=>{document.documentElement.dataset.theme=t;document.querySelector('#tema').textContent=t==='dark'?'Cambiar a claro':'Cambiar a oscuro'};
 document.querySelector('#tema').onclick=()=>{tema(document.documentElement.dataset.theme==='dark'?'light':'dark');pintar()};
-const h=location.hash.slice(1).split('.');if(h[0]&&(P[h[0]]||OTRAS[h[0]])){pant=h[0];est=+h[1]||0;if(h[2])tema(h[2])}
+const dis=d=>{document.documentElement.dataset.dis=d;for(const x of document.querySelectorAll('.mando [data-dis]'))x.setAttribute('aria-pressed',x.dataset.dis===d)};dis('hoja');
+const h=location.hash.slice(1).split('.');if(h[0]&&(P[h[0]]||OTRAS[h[0]])){pant=h[0];est=+h[1]||0;if(h[2])tema(h[2]);if(h[3])dis(h[3])}
 pintar();
 </script></body></html>
