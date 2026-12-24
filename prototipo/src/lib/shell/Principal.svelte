@@ -517,7 +517,7 @@
         {#if verProyectos}
           <button class="control-vista primaria-vista" use:relleno onclick={crearProyecto}>Crear proyecto</button>
         {/if}
-        <button class="control-vista buscar" title="Buscar o ir a…" data-recorrido="buscar" onclick={abrirPaletaDesde}><Icono nombre="buscar" tamano={14} /><span>Buscar o ir a…</span><kbd>{esMac ? '⌘K' : 'Ctrl+K'}</kbd></button>
+        <button class="buscar" title="Buscar o ir a…" data-recorrido="buscar" onclick={abrirPaletaDesde}><Icono nombre="buscar" tamano={17} /><span>Buscar o ir a…</span><kbd>{esMac ? '⌘K' : 'Ctrl K'}</kbd></button>
         {#if !enEscritorio}<button class="control-vista icono-vista" aria-label="Lista de fuentes" aria-pressed={interfaz.fuentes} title="Mostrar u ocultar lista de fuentes" onclick={() => ejecutar('fuentes')}><Icono nombre="menu" /></button>{/if}
         {#if admiteInspector}<button class="control-vista icono-vista" bind:this={botonInspector} aria-label="Inspector" aria-pressed={mostrarInspector} title="Mostrar u ocultar inspector" onclick={alternarInspector}><Icono nombre="panel" /></button>{/if}
       </header>
@@ -681,8 +681,25 @@
   .barra h1 { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin:0; }
   .espacio { flex:1 0 20px; align-self:stretch; }
   .barra button { height:28px; min-height:28px; flex:none; }
-  .barra .buscar { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
-  kbd { color:var(--txt3); font-size:11px; }
+  .barra .buscar { display:flex; align-items:center; gap:10px; width:248px; height:36px; padding:0 18px 0 14px; border-radius:0; white-space:nowrap; text-align:start;
+    background:var(--hoy-suave); color:var(--txt2); font:500 14px/1 var(--sans); clip-path:polygon(13px 0,100% 0,calc(100% - 13px) 100%,0 100%); }
+  .barra.de-ajustes .buscar { background:var(--hoy-suave-hover); }
+  .barra .buscar:hover { background:var(--hoy-suave-hover); color:var(--hoy-titulo); }
+  .barra .buscar:focus-visible { outline:2px solid var(--hoy-titulo); outline-offset:-4px; }
+  .barra .buscar > span { flex:1; }
+  .buscar kbd { padding:0; border:0; background:none; color:inherit; font:600 13px/1 var(--sans); }
+  .barra .icono-vista { width:36px; height:36px; border:0; border-radius:0; box-shadow:none; background:transparent; color:var(--txt2); }
+  .barra .icono-vista:hover { color:var(--hoy-titulo); }
+  .barra .icono-vista[aria-pressed='true'] { background:var(--hoy-suave); color:var(--hoy-titulo); clip-path:polygon(6px 0,100% 0,100% calc(100% - 10px),calc(100% - 6px) 100%,0 100%,0 10px); }
+  /* Los botones de cada pantalla hablan igual que el buscador que tienen al lado. */
+  .barra .controles-vista :global(:is(button,summary):not([role='tab'],[role='radio'],.aj-b)), .barra > .primaria-vista { height:36px; min-height:36px; padding-inline:16px; border:0; border-radius:0; box-shadow:none; font:600 14px/1 var(--sans);
+    background:var(--hoy-suave); color:var(--txt); clip-path:polygon(6px 0,100% 0,100% calc(100% - 10px),calc(100% - 6px) 100%,0 100%,0 10px); }
+  .barra .controles-vista :global(:is(button,summary):not([role='tab'],[role='radio'],.aj-b):hover:not(:disabled)) { background:var(--hoy-suave-hover); color:var(--hoy-titulo); }
+  .barra .controles-vista :global(.primaria-vista), .barra > .primaria-vista { background:var(--hoy-lleno) !important; color:var(--hoy-sobre-lleno) !important; }
+  .barra > .primaria-vista:hover, .barra .controles-vista :global(.primaria-vista:hover:not(:disabled)) { background:var(--hoy-lleno-hover) !important; }
+  .barra .controles-vista :global(button:focus-visible), .barra > .primaria-vista:focus-visible { outline:2px solid currentColor; outline-offset:-4px; }
+  @media (max-width:1020px) { .barra .buscar { width:auto; } .barra .buscar > span { display:none; } }
+  .controles-vista, .controles-vista :global(.herramientas-escritorio) { flex-wrap:nowrap; }
   .controles-vista { min-width:0; background:transparent; }
   .controles-vista:empty { display:none; }
   .controles-vista :global(.herramientas-escritorio) { height:auto; min-height:0; padding:0; border:0; background:transparent; }
