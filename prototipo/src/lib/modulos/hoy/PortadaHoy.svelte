@@ -5,6 +5,7 @@
   import CaminosHoy from './CaminosHoy.svelte';
   import BotonAccionHoy from './BotonAccionHoy.svelte';
   import FiguraProyecto from './FiguraProyecto.svelte';
+  import { ilusionTrabajo } from './ilusionesModelo';
   import { accionPendiente, clavePortada, cuentaFases, ladosProyecto, ladosReposo, notaCuota, textoTrabajo } from './portadaHoyModelo';
 
   let { portada, nombre, alVerFase, alRevisar, alNuevo, alConversar, alMenu }: {
@@ -48,10 +49,8 @@
   {#key clavePortada(portada)}
     {#if alerta}<CaminosHoy {figura} {texto} lados={lados.length} />{/if}
     <div class="figura" bind:this={figura} role="img" aria-label={cuenta?.lectura ?? `${portada.listos} de ${portada.proyectos.length} proyectos terminados`}>
-      <FiguraProyecto {lados} viva={trabajando || alerta} todas={alerta && !lados.includes('atencion')} entra />
-      {#if trabajando && cuenta}
-        <p class="numero" aria-hidden="true"><b>{cuenta.numero}</b><small>de {cuenta.total}</small></p>
-      {:else if !foco && portada.listos}
+      <FiguraProyecto {lados} viva={trabajando || alerta} todas={alerta && !lados.includes('atencion')} entra presenta="hoy" ilusion={trabajando ? ilusionTrabajo() : undefined} />
+      {#if !foco && portada.listos}
         <p class="numero" aria-hidden="true"><b>{portada.listos}</b><small>{portada.listos === 1 ? 'listo' : 'listos'}</small></p>
       {/if}
     </div>
@@ -74,7 +73,7 @@
         {#if nota}<p id="nota-portada" class="nota">{nota}</p>{/if}
       {:else if foco}
         <h2 id="titulo-portada" tabindex="-1">{nombre}</h2>
-        <p class="agente">{textoTrabajo(foco)}</p>
+        <p class="agente">{textoTrabajo(foco)}{#if cuenta}{" · "}{cuenta.lectura.toLowerCase()}{/if}</p>
         <p class="detalle" title={foco.ahora}>
           {#if fase}<strong>{fase.titulo}</strong>{/if}
           {#if foco.ahora && foco.ahora !== fase?.titulo}<span>{foco.ahora}</span>{/if}

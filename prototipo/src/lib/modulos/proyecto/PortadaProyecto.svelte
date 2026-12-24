@@ -142,10 +142,10 @@
   {#if tarea && fila}
     {#key tarea.id}
       <div data-origen-tarea={tarea.id}>
-        <FocoFases {fila} {estado} {entra} titulo="titulo-portada">
+        <FocoFases {fila} {estado} {entra} presenta={proyecto.id} titulo="titulo-portada">
           {#if texto.sobre}<p class="proyecto" class:neutra={estado !== 'atencion'}>{texto.sobre}</p>{/if}
           <h2 id="titulo-portada" tabindex="-1">{texto.titulo}</h2>
-          {#if texto.agente}<p class="agente">{texto.agente}</p>{/if}
+          {#if texto.agente}<p class="agente">{texto.agente}{#if indice !== undefined}{" · fase "}{indice + 1} de {fases.length}{/if}</p>{/if}
           {#if texto.detalle}<p class="detalle seleccionable" aria-live={estado === 'trabajando' ? 'polite' : undefined}>{texto.detalle}</p>{/if}
           <div class="acciones-fases">
             {#if cierreFallido}

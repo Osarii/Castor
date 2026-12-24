@@ -34,6 +34,16 @@ La secuencia completa puede llegar a 780 ms. Los controles responden desde que a
 
 ## Superficies
 
+### Ilusiones de la figura grande
+
+Las eligió Jared en `docs/propuesta-ilusiones.html`. Viven en `src/lib/modulos/hoy/ilusionesModelo.ts`, conservan el color de cada fase y se dibujan en el mismo lienzo de `FiguraProyecto`.
+
+- **Desde un solo ángulo** (`entra` + `presenta`): los pedazos flotan a distinta distancia y al llegar de frente forman la figura. 2,4 s, `power2.inOut`. Sale una vez al abrir Quimera y una vez por proyecto; en las visitas siguientes queda el armado de 900 ms. Los botones responden desde el principio.
+- **Cubos que suben y bajan** (`ilusion="cubos"`): mientras un agente trabaja, una ola de 2,8 s recorre los cubos dentro de la figura.
+- **Túnel sin fin** (`ilusion="tunel"`): lo mismo entre las 21:00 y las 6:00. Ciclo de 2,6 s.
+
+Con cubos o túnel no va el número en el centro: la fase se lee en la línea del agente. Sin foco quedan donde iban; con movimiento reducido se ven quietos. No van en figuras de lista ni cuando algo te necesita.
+
 ### Proyecto abierto
 
 - **Cabecera y Portada:** `FiguraProyecto` con `cambia` anima solo el lado de la fase que cambió de estado. El texto del estado pasa con `cambio`. Los caminos rojos aparecen únicamente en el foco de Portada.

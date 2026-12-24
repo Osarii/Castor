@@ -2,15 +2,18 @@
   import { untrack, type Snippet } from 'svelte';
   import CaminosHoy from '$lib/modulos/hoy/CaminosHoy.svelte';
   import FiguraProyecto from '$lib/modulos/hoy/FiguraProyecto.svelte';
+  import { ilusionTrabajo } from '$lib/modulos/hoy/ilusionesModelo';
   import type { EstadoProyectoHoy } from '$lib/servicios/planVivo';
   import { desde, revelarTexto } from '$lib/ui/movimiento';
   import { faseEnJuego, ladosTarea, type FilaTablero } from './fasesModelo';
 
-  let { fila, estado, entra = false, titulo, children }: {
+  let { fila, estado, entra = false, presenta, titulo, children }: {
     fila: Pick<FilaTablero, 'fases' | 'total' | 'verificadas'>;
     estado: EstadoProyectoHoy;
     /** Arma la figura al aparecer; al pasar de un proyecto a otro ya no hace falta. */
     entra?: boolean;
+    /** Lo que se está abriendo: la primera vez, la figura llega desde otro ángulo. */
+    presenta?: string;
     /** Id del título que escribe el contenido. */
     titulo: string;
     children: Snippet;
@@ -47,12 +50,11 @@
 <section class="foco-fases" aria-labelledby={titulo} data-estado={estado}>
   <CaminosHoy {figura} {texto} lados={lados.length} activo={alerta} />
   <div class="figura" bind:this={figura} role="img" aria-label={trabajando && enJuego !== undefined ? `Fase ${enJuego + 1} de ${total}` : `${fila.verificadas} de ${total} fases verificadas`}>
-    <FiguraProyecto {lados} viva={trabajando || alerta} todas={alerta && !lados.includes('atencion')} entra={armar} cambia />
-    {#if total && !alerta}
+    <FiguraProyecto {lados} viva={trabajando || alerta} todas={alerta && !lados.includes('atencion')} entra={armar} {presenta} cambia ilusion={trabajando ? ilusionTrabajo() : undefined} />
+    {#if total && !alerta && !trabajando}
       {#key estado}
         <p class="numero" aria-hidden="true" use:entrar>
-          {#if trabajando && enJuego !== undefined}<b>{enJuego + 1}</b><small>de {total}</small>
-          {:else}<b>{fila.verificadas}</b><small>{fila.verificadas === total ? fila.verificadas === 1 ? 'lista' : 'listas' : `de ${total}`}</small>{/if}
+          <b>{fila.verificadas}</b><small>{fila.verificadas === total ? fila.verificadas === 1 ? 'lista' : 'listas' : `de ${total}`}</small>
         </p>
       {/key}
     {/if}

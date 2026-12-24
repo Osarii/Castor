@@ -49,7 +49,7 @@
   {:else}
     <h2 id="titulo-fases" tabindex="-1">{nombre}</h2>
     {#if trabajando}
-      <p class="agente">{textoTrabajo({ agente: resumen?.agente })}</p>
+      <p class="agente">{textoTrabajo({ agente: resumen?.agente })}{#if enJuego !== undefined}{" · fase "}{enJuego + 1} de {total}{/if}</p>
       <p class="detalle">{fase ? tituloFase(fase) : resumen?.ahora ?? ''}</p>
     {:else}
       <p class="detalle">

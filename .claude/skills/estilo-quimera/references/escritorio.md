@@ -61,6 +61,7 @@ Usá `var(--titulo)` y `var(--sans)`, nunca un nombre de fuente. `app.css` 505�
 
 ### `FiguraProyecto` (`HOY/FiguraProyecto.svelte`)
 Portada: `inline-size:min(100%,440px,50vh)`, sin `tamano`. Lista: `tamano={42}`. Menú: 18 o 20 con `gruesa`, porque la viga fina se pierde. Color según `--figura-*`: para otro fondo, redefiní esas variables en el contenedor.
+Ilusiones, solo en la figura grande: `presenta` (llega desde otro ángulo la primera vez) e `ilusion` (`cubos` de día, `tunel` de noche, con un agente trabajando). Con `ilusion` no pongas nada en el centro.
 
 ## 3. Recetas
 - **Portada:** `HOY/PortadaHoy.svelte`. Figura a la izquierda; a la derecha proyecto → título → detalle → dato → acciones → nota. Tres estados: trabaja, te necesita, reposo. La elige Rust (`fiber-rs/src/portada_hoy.rs`), no Svelte.

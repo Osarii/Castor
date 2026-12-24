@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
+  import { carasAngulo, carasCubos, carasTunel, DURACION_ANGULO, hueco, presentar, type Cara, type Ilusion } from './ilusionesModelo';
   import { cambioLado, DURACION_ARMADO, DURACION_CAMBIO, esperaCambio, separarViga, vigasProyecto, type TonoLado } from './portadaHoyModelo';
 
-  let { lados, tamano, viva = false, todas = false, entra = false, gruesa = false, cambia = false }: {
+  let { lados, tamano, viva = false, todas = false, entra = false, gruesa = false, cambia = false, presenta, ilusion }: {
     lados: readonly TonoLado[];
     tamano?: number;
     /** La viga de la fase en curso late y la que falló parpadea. */
@@ -15,6 +17,10 @@
     gruesa?: boolean;
     /** Anima el lado de la fase que cambia de estado. */
     cambia?: boolean;
+    /** Con `entra`, la primera vez que se abre esto la figura llega desde otro ángulo. */
+    presenta?: string;
+    /** Lo que pasa dentro de la figura grande mientras un agente trabaja. Nada va encima del centro. */
+    ilusion?: Ilusion;
   } = $props();
 
   // El latido es lento y le alcanza con 30 cuadros; el armado usa todos los de la pantalla.
@@ -28,13 +34,19 @@
   // Fuera del efecto: un cambio de fase no vuelve a armar la figura.
   let inicio: number | undefined;
   let previos: TonoLado[] | undefined;
+  // La ilusión guarda su tiempo: sin foco queda donde iba y sigue desde ahí.
+  let tiempo = 700, marca: number | undefined;
+  // Desde qué ángulo llega se decide una sola vez, al montar.
+  const angulo = untrack(() => entra && presentar(presenta));
+  const duraEntrada = angulo ? DURACION_ANGULO : DURACION_ARMADO;
 
   $effect(() => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const tonos = firma.split(',') as TonoLado[];
     const [late, arma, gruesas, completa] = [...modo].map(v => v === '1');
-    let colores: Record<TonoLado, string>;
+    let colores: Record<TonoLado, string>, fondo: string;
+    const dentro = ilusion;
     let pendiente = true, ultimo = -Infinity;
     // Si cambió la cantidad de fases es otra figura: no hay un lado que seguir.
     let origen = cambia && previos?.length === tonos.length && previos.some((t, i) => t !== tonos[i]) ? previos : undefined;
@@ -53,12 +65,55 @@
       const centro = lado / 2, util = arma ? lado / HOLGURA : lado, radio = util / 2 * Math.cos(Math.PI / tonos.length) * .94;
       ctx.lineWidth = Math.max(1, util * .016);
       ctx.lineJoin = 'round';
-      for (const [i, { puntos: base, tono, alfa }] of vigasProyecto(tonos, ms, gruesas, completa).entries()) {
-        const paso = origen && cambio !== undefined ? cambioLado(origen[i], tono, cambio) : undefined;
-        const puntos = paso?.fuera ? separarViga(base, tonos.length, i, paso.fuera) : base;
+      const via = (puntos: readonly (readonly [number, number])[]) => {
         ctx.beginPath();
         for (const [i, [x, y]] of puntos.entries()) ctx[i ? 'lineTo' : 'moveTo'](centro + x * radio, centro + y * radio);
         ctx.closePath();
+      };
+      const caras = (lista: Cara[], alfa = 1) => {
+        const borde = ctx.lineWidth;
+        for (const c of lista) {
+          if (c.alfa * alfa <= 0) continue;
+          via(c.puntos);
+          ctx.globalAlpha = c.alfa * alfa;
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = colores[c.tono];
+          ctx.fill();
+          if (c.sombra) {
+            ctx.globalAlpha = c.alfa * alfa * c.sombra;
+            ctx.fillStyle = fondo;
+            ctx.fill();
+          }
+          if (!c.orla) continue;
+          // El corte entre piezas deja ver el fondo, igual que en la figura quieta.
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.globalAlpha = c.alfa * alfa;
+          ctx.lineWidth = Math.max(.6, borde * c.orla);
+          ctx.stroke();
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        ctx.lineWidth = borde;
+        ctx.globalAlpha = 1;
+      };
+      const llegando = arma && ms !== null && ms < duraEntrada;
+      if (angulo && llegando) return caras(carasAngulo(tonos, ms));
+      // Dentro de la figura no empieza nada hasta que termina de llegar.
+      const aparece = !dentro || llegando ? 0 : ms === null || !arma ? 1 : Math.min(1, (ms - duraEntrada) / 500);
+      if (dentro === 'tunel' && aparece) {
+        return caras(carasTunel(tonos, tiempo));
+      } else if (dentro === 'cubos' && aparece) {
+        ctx.save();
+        via(hueco(tonos.length));
+        ctx.clip();
+        caras(carasCubos(tiempo), aparece);
+        ctx.restore();
+      }
+      for (const [i, { puntos: base, tono, alfa }] of vigasProyecto(tonos, angulo && ms !== null ? ms + DURACION_ARMADO : ms, gruesas, completa).entries()) {
+        const paso = origen && cambio !== undefined ? cambioLado(origen[i], tono, cambio) : undefined;
+        const puntos = paso?.fuera ? separarViga(base, tonos.length, i, paso.fuera) : base;
+        via(puntos);
         // El contorno se recorta: deja ver el fondo en cualquier tema.
         ctx.globalCompositeOperation = 'destination-out';
         ctx.globalAlpha = 1;
@@ -82,31 +137,35 @@
     const reloj = lienzoVisible(canvas, ahora => {
       const quieta = movimientoReducido() || !document.hasFocus();
       if (quieta) origen = undefined;
-      if (quieta || !(late || arma || origen)) {
+      if (quieta || !(late || arma || origen || dentro)) {
         if (pendiente) pintar(null);
         pendiente = false;
         // Ya se vio completa: al volver el foco no se arma otra vez.
-        inicio ??= ahora - DURACION_ARMADO;
+        inicio ??= ahora - duraEntrada - 500;
+        marca = undefined;
         return false;
       }
-      const armando = arma && (inicio === undefined || ahora - inicio < DURACION_ARMADO);
-      if (!pendiente && !armando && !origen && ahora - ultimo < INTERVALO) return true;
+      const armando = arma && (inicio === undefined || ahora - inicio < duraEntrada + (dentro ? 500 : 0));
+      if (!pendiente && !armando && !origen && !dentro && ahora - ultimo < INTERVALO) return true;
       ultimo = ahora;
       pendiente = false;
+      if (dentro) tiempo += Math.min(100, ahora - (marca ?? ahora));
+      marca = ahora;
       if (arma) inicio ??= ahora;
       const ms = arma ? ahora - inicio! : ahora + DURACION_ARMADO;
-      const armada = ms >= DURACION_ARMADO;
+      const armada = ms >= duraEntrada;
       if (origen) {
         inicioCambio ??= ahora;
         if (ahora - inicioCambio >= finCambio) origen = undefined;
       }
       pintar(armada && !late ? null : ms, origen && ahora - inicioCambio!);
-      return late || !armada || !!origen;
+      return late || !armada || !!origen || !!dentro;
     });
     function repintar() {
       const estilo = getComputedStyle(canvas);
       const leer = (nombre: string) => estilo.getPropertyValue(nombre).trim();
       colores = { lista: leer('--figura-lista'), curso: leer('--figura-curso'), atencion: leer('--figura-atencion'), pendiente: leer('--figura-pendiente') };
+      fondo = leer('--hoy-fondo');
       pendiente = true;
       reloj.pedir();
     }
